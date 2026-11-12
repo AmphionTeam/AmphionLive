@@ -29,10 +29,14 @@ import type {
 import {
   frontendConfigured,
   frontendEnvironment,
+  liveCodeConfigPath,
+  loadLiveCodeConfig,
   projectConfigPath,
   projectConfigTrusted,
   projectEndpointFields,
+  recommendedConfigPath,
   resolveRealtimeOptions,
+  saveLiveCodeConfig,
   setEnvVariable,
   userConfigPath,
   type LiveCodeConfig,
@@ -1017,6 +1021,7 @@ export class LiveCodeController {
     };
   }
 
+  private frontendConfigured(): boolean {
     return frontendConfigured(this.dependencies);
   }
 
@@ -1076,8 +1081,12 @@ export class LiveCodeController {
   }
 
   /**
+   * Reads and edits the realtime frontend configuration.
+   *
    * A bare `/live config` shows the active settings and offers to edit one; a
    * field name edits it through a dialog, and `field value` without one. Only
+   * the frontend section is touched, so the backend and audio sections of an
+   * existing file survive.
    */
   async configure(args: string): Promise<void> {
     if (this.session || this.startPromise || this.stopPromise) {
@@ -1087,6 +1096,7 @@ export class LiveCodeController {
     const path =
       this.dependencies.configPath ??
       liveCodeConfigPath(undefined, process.cwd(), frontendEnvironment()) ??
+      recommendedConfigPath();
     let config: LiveCodeConfig;
     try {
       // A first run has no file yet; the first edit creates it.
@@ -1119,6 +1129,7 @@ export class LiveCodeController {
     await this.editField(config, path, field);
   }
 
+  private showConfiguration(config: LiveCodeConfig, path: string): void {
     const frontend = config.frontend ?? {};
     const key = frontendEnvironment()[frontend.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY'];
     const lines = [
@@ -1174,6 +1185,7 @@ export class LiveCodeController {
     if (field.key === 'apiKey') {
       const name = config.frontend?.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY';
       try {
+        setEnvVariable(join(dirname(path), '.env'), name, value);
       } catch (error) {
         this.notify(`LiveCode · ${failureReason(error)}`, 'warning');
         return;

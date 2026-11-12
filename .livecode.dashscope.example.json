@@ -1,0 +1,20 @@
+{
+  "frontend": {
+    "provider": "openai-realtime",
+    "transport": "websocket",
+    "protocol": "qwen-audio-realtime",
+    "authHeader": "bearer",
+    "apiKeyEnv": "DASHSCOPE_API_KEY",
+    "baseUrl": "https://dashscope.aliyuncs.com",
+    "websocketUrl": "wss://dashscope.aliyuncs.com/api-ws/v1/realtime",
+    "model": "qwen-audio-3.0-realtime-plus",
+    "voice": "longanqian"
+  },
+  "backend": {
+    "command": "codex",
+    "args": []
+  },
+  "audio": {
+    "binaryPath": "/absolute/path/to/livecode-voice"
+  }
+}

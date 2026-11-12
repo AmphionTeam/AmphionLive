@@ -234,6 +234,7 @@ export function readLiveCodeExport(
 
 function readSessionLog(path: string): SessionLogEntry[] {
   const entries: SessionLogEntry[] = [];
+  for (const line of readFileSync(path, 'utf8').split('\n')) {
     if (!line.trim()) continue;
     try {
       entries.push(JSON.parse(line) as SessionLogEntry);
@@ -277,6 +278,7 @@ export interface TranscriptMessage {
 export function readTranscript(path: string): TranscriptMessage[] {
   const messages: TranscriptMessage[] = [];
   let lastAssistantId: string | undefined;
+  for (const line of readFileSync(path, 'utf8').split('\n')) {
     if (!line.trim()) continue;
     let row: Record<string, unknown>;
     try {

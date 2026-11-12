@@ -26,7 +26,9 @@ import type {
   AgentMessageKind,
   AudioEngine,
   BackendEvent,
+  DelegationMode,
   Delivery,
+  DelegationRequest,
   DeviceSelection,
   DiagnosticLogger,
   Disposable,
@@ -34,6 +36,8 @@ import type {
   FrontendProtocol,
   HarnessAdapter,
   ImageInput,
+  LiveCodeState,
+  LiveCodeStateEvent,
   LiveStatus,
   MemoryStore,
   RealtimeEvent,
@@ -241,9 +245,11 @@ export class Orchestrator {
    */
   private unsaid: Array<{at: number; text: string}> = [];
   private stopPromise: Promise<void> | undefined;
+  private readonly stateListeners = new Set<(event: LiveCodeStateEvent) => void>();
   private readonly noticeListeners = new Set<
     (notice: FrontendNotice, delivery: Delivery) => void
   >();
+  private lastState: LiveCodeState | undefined;
   private readonly protocol: FrontendProtocol;
   // Typed text and images, numbered as the voice model saw them.
   private readonly pastes = new Map<number, string>();
@@ -269,19 +275,35 @@ export class Orchestrator {
     ];
   }
 
+  onState(listener: (event: LiveCodeStateEvent) => void): Disposable {
+    this.stateListeners.add(listener);
+    return {dispose: () => this.stateListeners.delete(listener)};
+  }
+
   /** Every notice the frontend was given, with what it sent; for recordings and logs. */
   onNotice(listener: (notice: FrontendNotice, delivery: Delivery) => void): Disposable {
     this.noticeListeners.add(listener);
     return {dispose: () => this.noticeListeners.delete(listener)};
   }
 
+  /** Public control boundary for hosts; voice and typed input share the same routing. */
+  delegate(delegationId: string, request: DelegationRequest): Promise<void> {
+    const operation = this.delegations.then(() =>
+      this.handleDelegation(delegationId, request.text, undefined, request.mode)
+    );
+    this.delegations = operation.catch(() => undefined);
+    return operation;
+  }
+
   async start(): Promise<void> {
+    if (this.stopPromise) throw new Error('LiveCode session has stopped');
     const context = await this.harness.readContext();
     const initialItems = selectContext(
       context,
       this.options.contextBudgetTokens ?? DEFAULT_CONTEXT_BUDGET_TOKENS
     );
     const savedMemories = await this.savedMemories();
+    if (this.stopPromise) throw new Error('LiveCode session has stopped');
     this.harness.setVoiceApprovals?.(this.protocol.voiceApproval);
     try {
       await this.provider.connect(
@@ -296,7 +318,9 @@ export class Orchestrator {
       this.providerReady = true;
       // Push-to-talk starts closed, before the first captured frame can be sent.
       await this.enqueueGate(() => this.applyGate(this.gateWanted()));
+      if (this.stopPromise) throw new Error('LiveCode session has stopped');
       await this.audio.openDevices(this.options.deviceSelection);
+      if (this.stopPromise) throw new Error('LiveCode session has stopped');
     } catch (error) {
       await this.stop().catch(() => undefined);
       throw error;
@@ -628,6 +652,7 @@ export class Orchestrator {
     if (!this.stopPromise) this.showUnsaid();
     this.stopPromise ??= (async () => {
       clearInterval(this.levelTimer);
+      this.emitState('idle');
       clearTimeout(this.progressTimer);
       clearTimeout(this.updateTimer);
       clearTimeout(this.talkTimer);
@@ -765,6 +790,7 @@ export class Orchestrator {
         break;
       case 'delegation.created':
         this.log(`delegation.created ${event.delegationId}: ${event.text}`);
+        this.enqueueDelegation(event.delegationId, event.text, undefined, event.mode);
         break;
       case 'memory.requested':
         void this.editMemory(event.op, event.text);
@@ -772,9 +798,11 @@ export class Orchestrator {
       case 'error':
         this.log('realtime provider error');
         this.harness.ui.notify(`LiveCode: ${event.message}`, 'warning');
+        this.emitState('error', event.message);
         break;
       case 'closed':
         this.log(`connection closed (${event.cause ?? 'unknown cause'}): ${event.reason}`);
+        this.emitState('disconnected', event.reason);
         this.end(event.reason ? `Disconnected: ${event.reason}` : 'Disconnected');
         break;
     }
@@ -1066,9 +1094,16 @@ export class Orchestrator {
     this.redirection = undefined;
   }
 
+  private enqueueDelegation(
+    delegationId: string,
+    text: string,
+    origin?: 'transcript',
+    requestedMode?: DelegationMode
+  ): void {
     if (this.delegationIds.has(delegationId)) return;
     this.delegationIds.add(delegationId);
     this.delegations = this.delegations
+      .then(() => this.handleDelegation(delegationId, text, origin, requestedMode))
       .catch(() => {
         if (this.stopPromise) return;
         this.log('delegation handling failed');
@@ -1079,6 +1114,7 @@ export class Orchestrator {
   private async handleDelegation(
     delegationId: string,
     text: string,
+    origin?: 'transcript',
     requestedMode?: DelegationMode,
     /**
      * The text is the draft the user sent from the composer: their own words, sent on
@@ -1165,7 +1201,9 @@ export class Orchestrator {
       this.clearRedirection();
     }
     const running = this.task;
+    // An explicit mode decides; without one, a correction worded as such still interrupts.
     const interrupt =
+      request.interrupt ||
       (!requestedMode && !sent && running !== null && taskRedirection(request.text) !== undefined);
     const mode = !running ? 'new' : interrupt ? 'interrupt' : 'steer';
     // A correction is urgent and goes straight through, as does what the user typed or sent
@@ -1202,10 +1240,14 @@ export class Orchestrator {
     try {
       taskId = await this.harness.submit({
         text: attachments.text,
+        mode,
+        delegationId,
         ...(origin ? {origin} : {}),
         ...(attachments.images.length ? {images: attachments.images} : {}),
+        // The tail of the conversation, so the backend sees more than the final sentence.
         context: this.exchanges
           .flatMap(exchange => exchange.turns)
+          .slice(-12)
           .map(turn => ({role: turn.role, content: turn.text})),
       });
     } catch (error) {
@@ -1229,6 +1271,7 @@ export class Orchestrator {
       running?.taskId === taskId && !interrupt ? running.instructions : new Set<string>();
     instructions.add(instruction);
     this.task = {taskId, delegationId, instructions};
+    if (mode === 'interrupt') this.emitState('interrupted');
     if (running) {
       this.notify({type: 'accepted', delegationId, as: interrupt ? 'interrupt' : 'steer'});
     }
@@ -1545,6 +1588,15 @@ export class Orchestrator {
   private updateStatus(): void {
     if (this.stopPromise) return;
     this.harness.ui.setStatus(this.describeStatus());
+    this.emitState(
+      this.approvals.length > 0
+        ? 'waiting-approval'
+        : this.speech === 'speaking'
+          ? 'speaking'
+          : this.task
+            ? 'working'
+            : 'listening'
+    );
   }
 
   private describeStatus(): LiveStatus {
@@ -1565,6 +1617,23 @@ export class Orchestrator {
 
   private log(message: string): void {
     this.options.log?.(`[livecode:core] ${message}`);
+  }
+
+  private emitState(state: LiveCodeState, detail?: string): void {
+    if (state === this.lastState && !detail) return;
+    this.lastState = state;
+    const event: LiveCodeStateEvent = {
+      state,
+      timestamp: Date.now(),
+      ...(detail ? {detail} : {}),
+    };
+    for (const listener of this.stateListeners) {
+      try {
+        listener(event);
+      } catch {
+        /* UI observers cannot interrupt the session. */
+      }
+    }
   }
 }
 

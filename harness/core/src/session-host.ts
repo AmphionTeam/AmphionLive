@@ -171,6 +171,7 @@ async function startAttempt(plan: LiveSessionPlan): Promise<StartedSession> {
     );
     provider = frontend.provider;
     plan.checkpoint?.();
+    // The transport has to be chosen before the session opens devices.
     if (frontend.transport) {
       audio.setTransportMode?.(frontend.transport.mode, frontend.transport.outputSampleRate);
     }

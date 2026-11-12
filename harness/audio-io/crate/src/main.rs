@@ -5,6 +5,7 @@ mod devices;
 mod ipc;
 mod peer;
 mod playout;
+mod raw;
 mod recording;
 mod virtual_io;
 
@@ -17,11 +18,13 @@ use devices::{list_devices, open_input, open_output, DeviceKind};
 use ipc::{read_request, write_outbound, Outbound, Response};
 use peer::Peer;
 use playout::Playout;
+use raw::{RawCapture, RawPlayout};
 use recording::{epoch_ms, LiveRecording};
 use tokio::sync::mpsc;
 use virtual_io::VirtualIo;
 
 const PROTOCOL_VERSION: u32 = 3;
+const PCM_SAMPLE_RATE: u32 = 24_000;
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -47,6 +50,8 @@ async fn main() -> Result<()> {
     let shared_audio = AudioShared::new()?;
     let mut capture: Option<Capture> = None;
     let mut playout: Option<Playout> = None;
+    let mut raw_capture: Option<RawCapture> = None;
+    let mut raw_playout: Option<RawPlayout> = None;
     let mut audio_health: Option<AudioHealth> = None;
     let mut virtual_io: Option<VirtualIo> = None;
 
@@ -81,12 +86,25 @@ async fn main() -> Result<()> {
                 }
                 "sendData" => {
                     let message = request.message.context("sendData requires message")?;
+                    if let Some(raw) = raw_playout.as_ref() {
+                        if message.get("type").and_then(|value| value.as_str())
+                            == Some("audio.play")
+                        {
+                            let audio = message
+                                .get("audio")
+                                .and_then(|value| value.as_str())
+                                .context("audio.play requires audio")?;
                             // A malformed chunk is dropped; it must not end the session.
                             if let Err(error) = raw.push_base64(audio) {
                                 eprintln!("[livecode:audio] dropped raw audio chunk: {error:#}");
                             }
+                        } else {
+                            bail!("raw audio mode only accepts audio.play messages");
+                        }
+                    } else {
                         let peer = peer.as_ref().context("offer must be sent first")?;
                         peer.send_data(message).await?;
+                    }
                     Ok(Response::default())
                 }
                 "listDevices" => {
@@ -101,6 +119,10 @@ async fn main() -> Result<()> {
                     })
                 }
                 "openDevices" => {
+                    if let Some(mut active) = raw_playout.take() {
+                        active.stop().await;
+                    }
+                    drop(raw_capture.take());
                     if let Some(mut active) = playout.take() {
                         active.stop().await;
                     }
@@ -199,11 +221,17 @@ async fn main() -> Result<()> {
                         ..Response::default()
                     })
                 }
+                "openRawDevices" => {
                     if let Some(mut active) = playout.take() {
                         active.stop().await;
                     }
                     drop(capture.take());
+                    if let Some(mut active) = raw_playout.take() {
+                        active.stop().await;
+                    }
+                    drop(raw_capture.take());
                     drop(virtual_io.take());
+                    audio_health = None;
                     let health = AudioHealth::default();
                     let mut reply = Response::default();
                     let (opened_input, opened_output, processing) = if request.virtual_devices
@@ -231,20 +259,34 @@ async fn main() -> Result<()> {
                             request.output_device_id.as_deref(),
                             shared_audio.clone(),
                             health.clone(),
+                            false,
+                        )?;
                         (input, output, true)
                     };
+                    eprintln!(
                         "[livecode:audio] raw devices opened (input {} Hz, output {} Hz, {} channels{})",
                         opened_input.sample_rate,
                         opened_output.sample_rate,
                         opened_output.channels,
                         if virtual_io.is_some() { ", virtual" } else { "" }
+                    );
+                    raw_playout = Some(RawPlayout::start(
+                        opened_output,
                         shared_audio.clone(),
                         health.clone(),
+                        request.output_sample_rate.unwrap_or(PCM_SAMPLE_RATE),
+                    )?);
+                    raw_capture = Some(RawCapture::start(
+                        opened_input,
+                        outbound_tx.clone(),
                         shared_audio.clone(),
                         health.clone(),
+                        request.input_sample_rate.unwrap_or(PCM_SAMPLE_RATE),
                         processing,
+                    )?);
                     audio_health = Some(health);
                     Ok(reply)
+                }
                 "setAudioControls" => {
                     let microphone_muted = request
                         .microphone_muted
@@ -276,6 +318,10 @@ async fn main() -> Result<()> {
                         active.stop().await;
                     }
                     drop(capture.take());
+                    if let Some(mut active) = raw_playout.take() {
+                        active.stop().await;
+                    }
+                    drop(raw_capture.take());
                     drop(virtual_io.take());
                     audio_health = None;
                     if let Some(peer) = peer.as_ref() {

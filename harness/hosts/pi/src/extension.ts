@@ -1,5 +1,6 @@
 import type {ExtensionAPI, ExtensionContext} from '@earendil-works/pi-coding-agent';
 import {isKittyProtocolActive, type AutocompleteItem, type KeyId} from '@earendil-works/pi-tui';
+import {
   DETAILS_HINT,
   LiveCodeController,
   diagnosticLog,
@@ -106,6 +107,10 @@ export function createLiveCodeExtension(
         shell.setContext(context);
         const text = command.trim();
         if (text.startsWith('/') && (await adapter.runCommand(text))) {
+          return {
+            content: [{type: 'text', text: `Ran ${text}.`}],
+            details: {command: text},
+          };
         }
         const available = pi
           .getCommands()

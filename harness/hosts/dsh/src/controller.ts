@@ -25,6 +25,8 @@ import type {DesktopVoicePet} from './desktop.js';
 export interface LiveCodeDshDependencies {
   createAudioEngine?: () => AudioEngine;
   createProvider?: (credential: CodexCredential) => RealtimeProvider;
+  /** Builds the configured voice frontend; production uses the frontend registry. */
+  createFrontendProvider?: (config: RealtimeApiOptions) => RealtimeProvider;
   /** Frontend settings that win over the LiveCode configuration file. */
   realtime?: Partial<RealtimeApiOptions>;
   /** The LiveCode configuration file; defaults to LIVECODE_CONFIG, ./.livecode.json, then ~/.config/livecode/config.json. */

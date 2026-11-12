@@ -203,6 +203,22 @@ export interface HarnessUi {
   showDraft?(draft: DraftView | null): void;
 }
 
+export type LiveCodeState =
+  | 'idle'
+  | 'listening'
+  | 'speaking'
+  | 'working'
+  | 'waiting-approval'
+  | 'interrupted'
+  | 'error'
+  | 'disconnected';
+
+export interface LiveCodeStateEvent {
+  state: LiveCodeState;
+  detail?: string;
+  timestamp: number;
+}
+
 export type SubmitMode = 'new' | 'steer' | 'interrupt';
 
 /**
@@ -213,6 +229,13 @@ export type SubmitMode = 'new' | 'steer' | 'interrupt';
  * whose text is the user's words and is not read for control words.
  */
 export type DelegationMode = 'new' | 'steer' | 'interrupt' | 'control' | 'task' | 'cancel';
+
+export interface DelegationRequest {
+  text: string;
+  /** Optional for legacy providers; new providers should always send it. */
+  mode?: DelegationMode;
+}
+
 /** What the user sends a session besides speech; the host reports it as it happens. */
 export type UserInput =
   | {type: 'text'; text: string}
@@ -321,6 +344,12 @@ export type RealtimeEvent =
   | {type: 'output_transcript.added'; transcript: string}
   /** A finished turn; `transcript` is authoritative when non-empty. */
   | {type: 'turn.done'; role: 'user' | 'assistant'; transcript: string}
+  | {
+      type: 'delegation.created';
+      delegationId: string;
+      text: string;
+      mode?: DelegationMode;
+    }
   /** The user asked to remember a note, or to forget one; `text` is the saved note verbatim. */
   | {type: 'memory.requested'; op: 'add' | 'remove'; text: string}
   | {type: 'error'; message: string}
@@ -449,6 +478,15 @@ export interface AudioEngine {
   applyAnswer(sdp: string): Promise<void>;
   onTransportEvent(listener: (event: AudioTransportEvent) => void): Disposable;
   sendData(message: unknown): void;
+  /**
+   * Selects the media transport before the orchestrator opens devices. WebRTC
+   * keeps the peer connection; the raw PCM modes open devices directly and
+   * exchange `audio.input`/`audio.play` frames instead of media tracks.
+   *
+   * `outputSampleRate` is the rate the frontend sends its audio at. Zeros and
+   * omissions fall back to the engine default (24 kHz).
+   */
+  setTransportMode?(mode: AudioTransportMode, outputSampleRate?: number): void;
   openDevices(selection?: DeviceSelection): Promise<void>;
   inspectLevels(): Promise<AudioLevels>;
   /** While suppressed, received speech is dropped, including speech already queued for playout. */
@@ -457,3 +495,9 @@ export interface AudioEngine {
   setMicrophoneMuted(muted: boolean): Promise<void>;
   close(): Promise<void>;
 }
+
+/**
+ * How the audio engine carries media. Full-duplex frontend models use a raw
+ * PCM websocket; `qwen-websocket` is the same path with 16 kHz capture.
+ */
+export type AudioTransportMode = 'webrtc' | 'websocket' | 'qwen-websocket' | 'duplex-websocket';

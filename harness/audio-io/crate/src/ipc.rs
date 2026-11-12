@@ -21,6 +21,10 @@ pub struct Request {
     pub input_device_id: Option<String>,
     #[serde(rename = "outputDeviceId")]
     pub output_device_id: Option<String>,
+    #[serde(rename = "inputSampleRate")]
+    pub input_sample_rate: Option<u32>,
+    #[serde(rename = "outputSampleRate")]
+    pub output_sample_rate: Option<u32>,
     #[serde(rename = "microphoneMuted")]
     pub microphone_muted: Option<bool>,
     #[serde(rename = "speakerSuppressed")]

@@ -109,15 +109,62 @@ you talk.
 # ~/.config/livecode/.env, readable only by you (chmod 600)
 OPENAI_API_KEY=<your key>
 ```
+
+### OpenAI Realtime
+
+```json
+{
+  "frontend": {
+    "provider": "openai-realtime",
+    "protocol": "openai-realtime",
+    "transport": "webrtc",
+    "apiKeyEnv": "OPENAI_API_KEY",
+    "model": "gpt-realtime-2.1-mini",
+    "voice": "marin"
+  }
+}
+```
+
 `"transport": "websocket"` sends raw PCM over a WebSocket instead. LiveCode applies proxy
 variables to WebRTC call setup and sets no proxy of its own for a WebSocket session
 ([details](../reference/configuration.md#settings)).
+
+### Azure OpenAI Realtime
+
+```json
+{
+  "frontend": {
+    "provider": "openai-realtime",
+    "protocol": "azure-openai-realtime",
+    "transport": "webrtc",
     "baseUrl": "https://<resource>.openai.azure.com/openai/v1",
+    "deployment": "<deployment-name>",
+    "authHeader": "api-key",
+    "apiKeyEnv": "AZURE_OPENAI_API_KEY"
+  }
+}
+```
+
 Replace the placeholders. LiveCode builds both endpoints from `baseUrl` alone, so it must
 include Azure's API path (`/openai/v1` here). This recipe has not been verified against a
 live Azure resource.
 
 ### DashScope (Qwen Audio Realtime)
+
+```json
+{
+  "frontend": {
+    "provider": "openai-realtime",
+    "protocol": "qwen-audio-realtime",
+    "transport": "websocket",
+    "websocketUrl": "wss://dashscope.aliyuncs.com/api-ws/v1/realtime",
+    "apiKeyEnv": "DASHSCOPE_API_KEY",
+    "model": "qwen-audio-3.0-realtime-plus",
+    "voice": "longanqian"
+  }
+}
+```
+
 For a workspace with a host and key of its own, set `websocketUrl` to
 `wss://<workspace-host>/api-ws/v1/realtime` and `model` to one the workspace offers, such
 as `qwen-audio-3.1-realtime-plus`. Keep `"transport": "websocket"`: without it, LiveCode

@@ -919,6 +919,9 @@ export class PiHarnessAdapter implements HarnessAdapter {
     });
     this.pi.on('before_agent_start', event => {
       if (this.listeners.size === 0) return undefined;
+      return {
+        systemPrompt: `${event.systemPrompt}\n\n${VOICE_AGENT_GUIDANCE}`,
+      };
     });
     // Pi keeps steer messages queued through an abort and offers extensions no
     // queue clear, so a steer superseded by an interrupt would still reach the

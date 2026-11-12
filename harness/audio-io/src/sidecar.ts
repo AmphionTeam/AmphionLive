@@ -22,6 +22,12 @@ export interface AudioLevels {
   speakerPeak: number;
 }
 
+/**
+ * Media transport the engine should use. The raw PCM modes open devices
+ * directly and exchange `audio.input`/`audio.play` frames instead of tracks.
+ */
+export type AudioTransportMode = 'webrtc' | 'websocket' | 'qwen-websocket' | 'duplex-websocket';
+
 export type AudioTransportEvent =
   | {type: 'state'; state: string}
   | {type: 'data'; message: unknown}
@@ -50,6 +56,8 @@ interface Response {
   end?: number;
 }
 
+type Frame =
+  | Response
   | {
       type: string;
       id?: undefined;
@@ -71,6 +79,9 @@ export class SidecarAudioEngine {
     {resolve: (response: Response) => void; reject: (error: Error) => void}
   >();
   private transportListeners: Array<(event: AudioTransportEvent) => void> = [];
+  private transportMode: AudioTransportMode = 'webrtc';
+  /** Playout rate the active frontend sends; the engine resamples to the device. */
+  private outputSampleRate = DEFAULT_OUTPUT_SAMPLE_RATE;
   private controls = {microphoneMuted: false, speakerSuppressed: false};
   private controlQueue: Promise<void> = Promise.resolve();
   private playbackListeners: Array<(event: PlaybackEvent) => void> = [];
@@ -95,26 +106,57 @@ export class SidecarAudioEngine {
     await this.request({type: 'applyAnswer', sdp});
   }
 
+  onTransportEvent(listener: (event: AudioTransportEvent) => void): {
+    dispose(): void;
+  } {
     this.transportListeners.push(listener);
     return {
       dispose: () => {
+        this.transportListeners = this.transportListeners.filter(
+          candidate => candidate !== listener
+        );
       },
     };
   }
 
   sendData(message: unknown): void {
     this.request({type: 'sendData', message}).catch(() => {
+      this.emitTransport({
+        type: 'error',
+        message: 'Could not send realtime data',
+      });
     });
   }
 
   async openDevices(selection: DeviceSelection = {}): Promise<void> {
+    const {clockEpochMs} = await this.request({
+      type: this.transportMode === 'webrtc' ? 'openDevices' : 'openRawDevices',
+      ...(this.transportMode === 'webrtc'
+        ? {}
+        : {
+            inputSampleRate: inputSampleRate(this.transportMode),
+            outputSampleRate: this.outputSampleRate,
+          }),
+      ...selection,
+    });
     this.clockEpochMs = clockEpochMs;
+  }
+
+  setTransportMode(mode: AudioTransportMode, outputSampleRate?: number): void {
+    this.transportMode = mode;
+    if (mode !== 'webrtc') {
+      this.outputSampleRate =
+        outputSampleRate && outputSampleRate > 0 ? outputSampleRate : DEFAULT_OUTPUT_SAMPLE_RATE;
+    }
+  }
+
   /**
    * With a `recordDir`, the wall-clock time of the first recorded sample in
    * epoch milliseconds: recording times are seconds after it.
    */
   get recordingEpochMs(): number | undefined {
     return this.clockEpochMs;
+  }
 
   /**
    * Opens virtual devices on one 10 ms clock instead of real ones. Microphone
@@ -125,6 +167,14 @@ export class SidecarAudioEngine {
    */
   async openVirtual(recordDir?: string): Promise<number> {
     // A raw PCM frontend (setTransportMode) gets the same clock behind its own transport.
+    const {clockEpochMs} = await this.request({
+      type: this.transportMode === 'webrtc' ? 'openDevices' : 'openRawDevices',
+      ...(this.transportMode === 'webrtc'
+        ? {}
+        : {
+            inputSampleRate: inputSampleRate(this.transportMode),
+            outputSampleRate: this.outputSampleRate,
+          }),
       virtual: true,
       recordDir,
     });
@@ -154,6 +204,10 @@ export class SidecarAudioEngine {
 
   async inspectLevels(): Promise<AudioLevels> {
     const response = await this.request({type: 'inspectLevels'});
+    return {
+      microphonePeak: response.microphonePeak ?? 0,
+      speakerPeak: response.speakerPeak ?? 0,
+    };
   }
 
   async setSpeakerSuppressed(suppressed: boolean): Promise<void> {
@@ -205,6 +259,8 @@ export class SidecarAudioEngine {
 
   private async spawnChild(): Promise<void> {
     const child = spawn(this.binaryPath ?? findAudioEngineBinary(), [], {
+      stdio: ['pipe', 'pipe', 'pipe'],
+    });
     this.child = child;
     this.pending = Buffer.alloc(0);
     child.stdin!.on('error', () => undefined);
@@ -299,6 +355,20 @@ export class SidecarAudioEngine {
   }
 }
 
+/**
+ * Playout rate assumed when a frontend does not name one. Both the OpenAI
+ * Realtime and the DashScope Audio APIs return 24 kHz mono PCM.
+ */
+const DEFAULT_OUTPUT_SAMPLE_RATE = 24_000;
+
+/**
+ * Capture rate for the raw PCM transports, in Hz. The engine resamples from the
+ * device rate, so the value only has to match what the frontend expects.
+ */
+function inputSampleRate(mode: AudioTransportMode): number {
+  return mode === 'qwen-websocket' || mode === 'duplex-websocket' ? 16_000 : 24_000;
+}
+
 /** Encodes a recorded track (s16le mono, 48 kHz) as 16 kHz mono 16-bit FLAC. */
 export async function encodeFlac(
   pcmPath: string,
@@ -306,9 +376,14 @@ export async function encodeFlac(
   binaryPath = findAudioEngineBinary()
 ): Promise<void> {
   await promisify(execFile)(binaryPath, ['encode-flac', pcmPath, flacPath]);
+}
+
 /** Resolves the prebuilt binary from the platform package installed as an optional dependency. */
 export function findAudioEngineBinary(): string {
   try {
+    const {binary} = require(`${packageName}/package.json`) as {
+      binary: string;
+    };
     return require.resolve(`${packageName}/${binary}`);
   } catch {
     throw new Error(

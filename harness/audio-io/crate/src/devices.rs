@@ -154,6 +154,7 @@ impl OutputSink {
         self.producer
             .push_slice(&samples[..samples.len().min(room)]);
     }
+
     /// How long audio pushed now waits in the queue: what is queued, or the
     /// silence a dry queue is primed with.
     pub fn wait(&self) -> Duration {
@@ -165,6 +166,10 @@ impl OutputSink {
         Duration::from_secs_f64(samples as f64 / self.channels as f64 / f64::from(self.sample_rate))
     }
 
+    /// Frames waiting for the device, so a producer can pace itself instead of overflowing.
+    pub fn queued_frames(&self) -> usize {
+        self.producer.occupied_len() / self.channels
+    }
 }
 
 /// The device-callback side of the playout queue.

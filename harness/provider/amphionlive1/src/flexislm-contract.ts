@@ -21,6 +21,9 @@ export const MEMORY_TOOL = {
   description:
     "Add a note to the user's saved memories, or remove one, when the user asks. For remove, text " +
     'is the saved note exactly as listed.',
+  parameters: {
+    type: 'object',
+    additionalProperties: false,
     required: ['op', 'text'],
     properties: {
       op: {type: 'string', enum: [...MEMORY_OPS]},

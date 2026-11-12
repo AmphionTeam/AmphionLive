@@ -1,0 +1,17 @@
+{
+  "frontend": {
+    "provider": "openai-realtime",
+    "transport": "webrtc",
+    "protocol": "openai-realtime",
+    "authHeader": "bearer",
+    "apiKeyEnv": "LIVECODE_REALTIME_API_KEY",
+    "baseUrl": "https://api.openai.com/v1",
+    "model": "gpt-realtime-2.1-mini",
+    "voice": "marin",
+    "transcriptionModel": "gpt-4o-mini-transcribe"
+  },
+  "backend": {
+    "command": "codex",
+    "args": []
+  }
+}

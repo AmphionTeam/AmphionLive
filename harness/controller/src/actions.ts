@@ -110,7 +110,57 @@ export interface ConfigField {
   /** The label the settings menu shows. */
   label: string;
   /** The prompt of the input dialog, and what completion says about the field. */
+  title: string;
+  placeholder?: string;
+}
+
+/** Everything `/live config` edits, in the order the menu shows it. */
 export const CONFIG_FIELDS: readonly ConfigField[] = [
+  {
+    key: 'provider',
+    label: 'Frontend',
+    title: 'Realtime frontend provider',
+    placeholder: 'openai-realtime',
+  },
+  {
+    key: 'model',
+    label: 'Model',
+    title: 'Realtime model',
+    placeholder: 'qwen-audio-3.1-realtime-plus',
+  },
+  {key: 'voice', label: 'Voice', title: 'Voice', placeholder: 'longanqian'},
+  {
+    key: 'protocol',
+    label: 'Protocol',
+    title: 'Wire protocol',
+    placeholder: 'qwen-audio-realtime',
+  },
+  {
+    key: 'transport',
+    label: 'Transport',
+    title: 'Transport (webrtc or websocket)',
+    placeholder: 'websocket',
+  },
+  {
+    key: 'websocketUrl',
+    label: 'WebSocket URL',
+    title: 'WebSocket endpoint',
+    placeholder: 'wss://host/api-ws/v1/realtime',
+  },
+  {
+    key: 'baseUrl',
+    label: 'Base URL',
+    title: 'HTTP base URL',
+    placeholder: 'https://host',
+  },
+  {
+    key: 'apiKey',
+    label: 'API key',
+    title: 'API key (written to the .env beside the configuration)',
+  },
+];
+
+/** Settings are matched without regard to case, so `apiKey` and `apikey` both work. */
 export function findConfigField(name: string | undefined): ConfigField | undefined {
   if (!name) return undefined;
   const wanted = name.toLowerCase();

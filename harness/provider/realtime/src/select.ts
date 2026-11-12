@@ -1,4 +1,5 @@
 import {frontendConfigured, resolveRealtimeOptions} from './config.js';
+import type {RealtimeApiOptions} from './options.js';
 import {createFrontend} from './registry.js';
 import type {RealtimeFrontend} from './registry.js';
 
@@ -15,6 +16,7 @@ export interface SelectFrontendOptions {
    * a host that wraps the registry's frontend (Full-Duplex-Coding-Bench's voice
    * session). What it returns is set up like the registry's own.
    */
+  createFrontendProvider?: (config: RealtimeApiOptions) => RealtimeProvider;
   /** The frontend without a `frontend` section: the Codex voice login. */
   codex(): Promise<RealtimeProvider>;
 }

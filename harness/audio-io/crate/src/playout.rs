@@ -258,11 +258,13 @@ fn new_decoder() -> Result<Decoder> {
     Decoder::new(PROCESSING_SAMPLE_RATE, Channels::Mono).context("could not create Opus decoder")
 }
 
+pub(crate) enum OutputRateConverter {
     Passthrough,
     Resampling(Box<Fft<f32>>),
 }
 
 impl OutputRateConverter {
+    pub(crate) fn new(output_rate: u32) -> Result<Self> {
         if output_rate == PROCESSING_SAMPLE_RATE {
             return Ok(Self::Passthrough);
         }
@@ -278,6 +280,7 @@ impl OutputRateConverter {
         .map(Self::Resampling)
     }
 
+    pub(crate) fn process_block(&mut self, input: &[f32], output: &mut Vec<f32>) -> Result<()> {
         match self {
             Self::Passthrough => output.extend_from_slice(input),
             Self::Resampling(resampler) => {
@@ -305,6 +308,7 @@ impl OutputRateConverter {
     }
 }
 
+pub(crate) fn interleave_mono(samples: &[f32], channels: usize) -> Vec<f32> {
     let mut interleaved = Vec::with_capacity(samples.len() * channels);
     for sample in samples {
         interleaved.extend(std::iter::repeat_n(*sample, channels));
