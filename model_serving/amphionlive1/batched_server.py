@@ -1,0 +1,459 @@
+"""Many realtime FlexiSLM duplex sessions on one GPU, over the same WebSocket protocol as ``server.py``.
+
+
+Each connection is one independent session (``batched_engine``): the Thinker steps of all sessions run batched,
+dots speaks from a pool of talker processes (``--talker-procs``, optionally on another GPU: ``--talker-device``).
+The protocol is ``server.py``'s byte for byte (session.start / session.ready / binary PCM / input.text / reply.* /
+yield / tool_call / stats / error), with additions a client never sees unless it asks:
+
+- when ``--max-sessions`` are connected, a new connection gets ``{"type": "error", "message": "server full"}`` and is
+  closed (the single-session server says "another session is running");
+- ``session.ready`` carries ``model``, the checkpoint answering the call (``/status`` has it as ``checkpoint``);
+- ``GET /healthz`` (200 once warmed up) and ``GET /status`` (JSON: active_sessions, capacity, speaking,
+  frame_ms_p50/p99, input_lag_ms_p50/p99, ...) on the same port, for a gateway's admission and monitoring.
+
+Long calls and user captions (``long_session``, ``user_asr``; additive, older clients ignore them):
+
+- ``{"type": "user.text", "delta": "...", "final": false}``: the user's speech as text, appended to the current
+  line; ``{"type": "user.text", "delta": "", "final": true, "text": "<the whole line>"}`` ends the line (after
+- ``{"type": "session.continued", "reason": "context_limit", "frame": f, "context_tokens": n}``: the session reached
+  ``--continue-at`` of its ``--max-slots`` Thinker cache and was continued in place at a quiet point (a fresh state
+  with the same mode / memories / voice plus a transcript of the call); audio, events and frame numbers go on.
+  A reply cut by a forced switch at the hard limit ends with ``reply.done`` reason ``context_limit``.
+  Off by default (``--continuation`` turns it on; off, a session ends with an error at the cache limit, as before).
+
+Reply ids are unique per session (``session id << 32``) and talker output is routed by session, so a late patch of
+one session never reaches another (``model_entry.isolate_reply_ids`` is not needed).
+
+Recording (``--record-dir``, off by default): every call in its own folder (``recording.py``), named by the
+``record_id`` the gateway puts in ``session.start`` so the gateway's log of the call lands next to it. No new
+recording starts while the disk has less than ``--record-min-free-gb`` free; ``--record-stereo`` adds the stereo mix.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import http
+import json
+import signal
+import time
+from pathlib import Path
+from typing import Optional
+
+import numpy as np
+import torch
+import yaml
+
+
+INPUT_SR = 16000
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_CONFIG = REPO_ROOT / 'config/model.yaml'
+VOICES_DIR = REPO_ROOT / 'voices'
+
+
+# Settings that differ between training runs and change what the model expects at inference. The v2 run
+# (checkpoint-5000 on) needs header_frames: 1 and talker_number_words: true; checkpoint-4000 of the first run has
+# neither. Serving a v2 checkpoint with the whole header per frame gives no replies, or a header the model was never
+# trained on if it is patched in per frame.
+
+
+class BatchedServer:
+    def __init__(self, args):
+        self.args = args
+        cfg = yaml.safe_load(Path(args.config).read_text())
+        self.base_cfg = dict(cfg)
+        self.checkpoint = str(args.checkpoint)     # changes with a hot swap
+        self.run, source = run_settings(args, cfg)
+        cfg.update(self.run)       # the talker processes read talker_number_words from cfg
+        print(f'[serve] run settings {self.run} from {source}', flush=True)
+        cfg['attn_implementation'] = 'sdpa'
+        self.device = torch.device('cuda')
+        self.ready = False
+        t = time.time()
+        self.talker = None
+        thread = args.talker_mode == 'thread'
+
+        def start_talker():
+            return TalkerPool(cfg, args.checkpoint, args.voice_ref, procs=args.talker_procs,
+                              device=args.talker_device, eos_threshold=args.eos_threshold,
+                              optimize=args.dots_optimize, warmup_patches=args.warmup_patches,
+                              cpu_threads=args.cpu_threads,
+                              thread=thread,
+                              options={'cached_vocoder': args.vocoder == 'cached', 'ode_steps': args.ode_steps,
+                                       'vocoder_bf16': args.vocoder_bf16,
+                                       'batch_vocoder': args.talker_batch,
+                                       'batched_dots': args.batched_dots, 'max_replies': args.max_sessions,
+                                       'batched_dit': args.batched_dit, 'dit_rows': args.dit_rows,
+                                       'dit_patches': args.dit_patches})
+        if args.talker_procs > 0 and not thread:
+            self.talker = start_talker()           # its own processes: loads while the Thinker does
+        self.model, tokenizer = load_model(cfg, args.checkpoint, self.device, with_dots=False)
+        self.contract, contract_path = checkpoint_contract(args.checkpoint)
+        print(f'[serve] frontend contract {self.contract["protocol"]} ({contract_path.name})', flush=True)
+        framed, header = self.run['header_frames'], list(self.layout.header_ids)
+        if framed and framed < len(header) and framed != 1:
+            raise SystemExit(f'header_frames {framed}: the server supports 1 or the whole header')
+        # header_frames 1: only <|im_start|> takes a frame; the rest of the header is written between frames.
+        header_tail = header[1:] if framed in (0, 1) else None
+        print(f'[serve] Thinker loaded in {time.time() - t:.0f} s; reply header '
+              f'{"with first word" if framed == 0 else "one frame" if header_tail else "one frame per token"}; talker numbers as '
+              f'{"words" if self.run["talker_number_words"] else "digits"}', flush=True)
+        if args.cpu_threads > 0:
+            torch.set_num_threads(args.cpu_threads)
+        if args.talker_procs > 0 and thread:
+            # Threads in this process: load and warm up (compiling and capturing graphs) before the engine captures
+            # its own, never at the same time.
+            self.talker = start_talker()
+            print(f'[serve] talker threads ready ({self.talker.wait_ready():.0f} s with warm-up, '
+                  f'{args.talker_procs} on {args.talker_device}, low-priority stream)', flush=True)
+        self.engine = Engine(self.model, self.layout, max_sessions=args.max_sessions, max_slots=args.max_slots,
+                             talker=self.talker, coalesce_ms=args.coalesce_ms, prefill_chunk=args.prefill_chunk,
+                             cuda_graph=args.cuda_graph, decode_defaults=self.decode_settings(),
+                             log=lambda line: print(line, flush=True), max_backlog_frames=args.max_backlog_frames,
+                             header_tail=header_tail, decision_with_word=framed == 0,
+        self.engine.talker_number_words = self.run['talker_number_words']
+        self._setup_long(cfg, args)
+        self.engine.warm_up()
+        if self.talker is not None and not thread:
+            print(f'[serve] talker pool ready ({self.talker.wait_ready():.0f} s with warm-up, '
+                  f'{args.talker_procs} processes on {args.talker_device})', flush=True)
+        torch.cuda.empty_cache()
+        self.engine.start()
+        self.commit = source_commit(REPO_ROOT)
+        self.ready = True
+
+    def _setup_long(self, cfg: dict, args) -> None:
+        transcriber = None
+        if args.user_asr:
+            t = time.time()
+            transcriber = make_transcriber(cfg['encoder_path'], self.device, max_rows=args.max_sessions,
+                                           language=args.asr_language, final_silence_frames=max(1, args.asr_final_ms // 80),
+                                           cuda_graph=args.cuda_graph)
+            n = transcriber.warm_up()
+            print(f'[serve] user transcriber ready in {time.time() - t:.0f} s ({n} graphs)', flush=True)
+        policy = Policy(args.max_slots, continue_at=args.continue_at, fmt=args.continue_format,
+                        budget=args.continue_budget, method=args.continue_method,
+                        trim=args.continue_trim, evict_window=args.evict_window or None)
+        self.engine.long = BatchedLongSessions(self.engine, transcriber=transcriber, continuation=args.continuation,
+                                               policy=policy, log=lambda line: print(line, flush=True))
+
+    def voice_path(self, name) -> str:
+        folder = Path(self.args.voices_dir)
+        name = str(name).strip().lower() if name else name
+        for candidate in (f'{name}_en_ref_16k.wav', f'{name}_ref_16k.wav', f'{name}.wav'):
+            if name and '/' not in str(name) and (folder / candidate).is_file():
+                return str(folder / candidate)
+        return self.args.voice_ref
+
+    def decode_settings(self, overrides: Optional[dict] = None) -> dict:
+        a = self.args
+        settings = {'start_pad_bias': a.start_pad_bias, 'opening_pad_bias': a.opening_pad_bias,
+                    'yield_window': a.yield_window, 'yield_threshold': a.yield_threshold, 'eos_threshold': a.eos_threshold,
+                    'bias_window': None if a.bias_window is None else list(a.bias_window)}
+        for key, value in (overrides or {}).items():
+            if key not in settings or value is None or key == 'eos_threshold':
+                continue
+            if key == 'bias_window':
+                settings[key] = [int(v) for v in value]
+            elif key == 'yield_window':
+                settings[key] = int(value)
+            else:
+                settings[key] = float(value)
+        return settings
+
+    async def process_request(self, connection, request):
+        path = request.path.split('?', 1)[0]
+        if path == '/healthz':
+            if self.ready:
+                return connection.respond(http.HTTPStatus.OK, 'ready\n')
+            return connection.respond(http.HTTPStatus.SERVICE_UNAVAILABLE, 'loading\n')
+        if path == '/status':
+            try:
+                body = dict(self.engine.status(), ready=self.ready, checkpoint=Path(self.checkpoint).name,
+            except Exception as error:      # racing the engine thread; the next poll gets it
+                body = {'ready': self.ready, 'error': repr(error)}
+            return connection.respond(http.HTTPStatus.OK, json.dumps(body) + '\n')
+        return None
+
+    def drain(self) -> None:
+        self.engine.draining = True
+        print(f'[serve] draining: {len(self.engine.sessions)} call(s) open, admitting none until restart', flush=True)
+
+    def request_swap(self) -> None:
+        """SIGUSR1: swap in the checkpoint named in --swap-file once no session is open (``hot_swap``)."""
+        path = Path(self.args.swap_file) if self.args.swap_file else None
+        result = path.with_name(path.name + '.result') if path else None
+
+        def report(body: dict) -> None:
+            print(f'[swap] {body}', flush=True)
+            if result is not None:
+                result.write_text(json.dumps(body) + '\n')
+        try:
+            request = json.loads(path.read_text())
+        except Exception as error:
+            report({'ok': False, 'error': f'cannot read --swap-file: {error!r}'})
+            return
+
+        def settings(checkpoint: str, req: dict):
+            ns = argparse.Namespace(checkpoint=checkpoint, config=self.args.config,
+                                    header_frames=str(req.get('header_frames', 'auto')),
+                                    talker_number_words=str(req.get('talker_number_words', 'auto')),
+                                    speech_delay_frames=str(req.get('speech_delay_frames', 'auto')))
+            return run_settings(ns, self.base_cfg)
+
+        def done(future) -> None:
+            try:
+                swapped = future.result()
+            except Exception as error:
+                report({'ok': False, 'checkpoint': self.checkpoint, 'error': f'{type(error).__name__}: {error}'})
+                return
+            self.checkpoint, self.run = swapped['checkpoint'], swapped['run']
+            report(dict(swapped, ok=True))
+        print(f'[swap] requested: {request}; waiting for open sessions to end, admitting none', flush=True)
+        try:
+            future = self.engine.when_idle(lambda: hot_swap.swap(
+                self.engine, self.checkpoint, request, settings, log=lambda line: print(line, flush=True)))
+        except RuntimeError as error:
+            report({'ok': False, 'error': str(error)})
+            return
+        future.add_done_callback(done)
+
+    async def handle(self, ws):
+        first = json.loads(await ws.recv())
+        mode = first.get('mode', 'delegation')
+        if first.get('type') != 'session.start' or mode not in MODES:
+            await ws.send(json.dumps({'type': 'error', 'message': f'expected session.start with mode in {MODES}'}))
+            return
+        loop = asyncio.get_running_loop()
+        out: asyncio.Queue = asyncio.Queue()
+
+        def emit(events):
+            loop.call_soon_threadsafe(out.put_nowait, events)
+        memories = [str(m) for m in first.get('memories') or []]
+        voice = first.get('voice')
+        overrides = first.get('decode') or {}
+        qa_system = first.get('qa_system') if self.args.allow_prompt_overrides and mode == 'qa' else None
+        if not (isinstance(qa_system, str) and 0 < len(qa_system) <= 4000):
+            qa_system = None
+        try:
+            tools = session_tools(first.get('session_tools'), self.contract)
+        except ValueError as error:
+            await ws.send(json.dumps({'type': 'error', 'message': str(error)}))
+            return
+        sid = self.engine.open(emit, mode=mode, memories=memories, voice=self.voice_path(voice),
+                               decode=self.decode_settings(overrides), qa_system=qa_system, session_tools=tools)
+        if sid is None:
+            await ws.send(json.dumps({'type': 'error', 'message': 'server full'}))
+            await ws.close()
+            return
+        if self.args.allow_long_overrides and isinstance(first.get('long'), dict):
+            s = self.engine.sessions.get(sid)
+            if s is not None:
+                s.long_overrides = first['long']      # read at the session's first continuation check
+        print(f'[serve] session {sid} start: {mode}, voice {Path(self.voice_path(voice)).name}, '
+              f'{len(memories)} memories, decode {self.decode_settings(overrides)}'
+              + (f', qa_system {qa_system!r}' if qa_system else ''), flush=True)
+        session = self.engine.sessions.get(sid)
+        recorder = self.open_recorder(first, sid, mode, voice, overrides, session)
+        closed = asyncio.Event()
+        ready = asyncio.Event()
+        sender = asyncio.create_task(self._send(ws, out, ready, closed, sid, recorder))
+        try:
+            await asyncio.wait({asyncio.ensure_future(ready.wait()), asyncio.ensure_future(closed.wait())},
+                               return_when=asyncio.FIRST_COMPLETED)
+            if closed.is_set():
+                return
+            # model: the checkpoint answering this call (it can change between calls with a hot swap).
+            await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'input_sample_rate': INPUT_SR,
+                                      'output_sample_rate': DOTS_SR, 'frame_ms': 80,
+            async for message in ws:
+                if closed.is_set():
+                    break
+                if isinstance(message, bytes):
+                    data = message[:len(message) // 2 * 2]
+                    if recorder is not None:
+                        recorder.audio_in(data)
+                    pcm = np.frombuffer(data, dtype='<i2').astype(np.float32) / 32768.0
+                    self.engine.audio(sid, torch.from_numpy(pcm))
+                    continue
+                frame = json.loads(message)
+                if recorder is not None:
+                    recorder.event(dict(frame, type='client.' + str(frame.get('type'))))
+                if frame.get('type') == 'input.text' and frame.get('role') in ('user', 'tool') and frame.get('text'):
+                elif frame.get('type') == 'session.end':
+                    break
+        except Exception as error:      # the client went away
+            print(f'[serve] session {sid} connection ended: {error!r}', flush=True)
+        finally:
+            self.engine.close(sid)
+            try:
+                await asyncio.wait_for(closed.wait(), 10)
+                await asyncio.wait_for(sender, 5)
+            except (asyncio.TimeoutError, Exception):
+                sender.cancel()
+            if recorder is not None:
+                try:
+                    folder = await asyncio.get_running_loop().run_in_executor(
+                        None, recorder.close, session, self.layout.tokenizer)
+                    print(f'[serve] session {sid} recorded {folder.name}', flush=True)
+                except Exception as error:
+                    print(f'[serve] session {sid} recording failed: {error!r}', flush=True)
+            print(f'[serve] session {sid} closed', flush=True)
+
+    def open_recorder(self, first: dict, sid: int, mode: str, voice, overrides: dict, session):
+        """A CallRecorder for this call, or None (recording off, the disk low, or the folder not writable)."""
+        root = self.args.record_dir
+        if not root:
+            return None
+        try:
+            if free_gb(root) < self.args.record_min_free_gb:
+                print(f'[serve] session {sid} not recorded: under {self.args.record_min_free_gb:g} GB free', flush=True)
+                return None
+            name = record_name(first.get('record_id'), mode, sid)
+            recorder = CallRecorder(root, name, {
+                'mode': mode, 'voice': Path(self.voice_path(voice)).stem, 'engine': 'batched', 'sid': sid,
+                'checkpoint': self.checkpoint, 'source_commit': self.commit,
+                'decode': self.decode_settings(overrides), 'memories': len(first.get('memories') or []),
+                stereo=self.args.record_stereo)
+        except OSError as error:
+            print(f'[serve] session {sid} not recorded: {error!r}', flush=True)
+            return None
+        recorder.event(dict(first, type='client.session.start'))
+        if session is not None:
+            session.trace = []      # frames.jsonl
+        return recorder
+
+    async def _send(self, ws, out: asyncio.Queue, ready: asyncio.Event, closed: asyncio.Event, sid: int,
+                    recorder: Optional[CallRecorder] = None):
+        try:
+            while True:
+                events = await out.get()
+                for event in events:
+                    kind = event['type']
+                    if kind == '_ready':
+                        ready.set()
+                        continue
+                    if kind == '_closed':
+                        closed.set()
+                        if any(e['type'] == 'error' for e in events):
+                            await ws.close()
+                        return
+                    if recorder is not None:
+                        recorder.event(event)
+                    if not ready.is_set() and kind != 'error':
+                        continue
+                    pcm = event.pop('pcm48k', None)
+                    if pcm is not None:
+                        await ws.send((pcm.clamp(-1, 1) * 32767).round().to(torch.int16).numpy().astype('<i2').tobytes())
+                        continue
+                    if kind == 'tool_call' or self.args.verbose:
+                        print(f'[serve] s{sid} {kind} frame {event.get("frame")}: '
+                              f'{ {k: v for k, v in event.items() if k not in ("type", "frame")} }', flush=True)
+                    await ws.send(json.dumps(event, ensure_ascii=False))
+        except Exception:
+            closed.set()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--checkpoint', required=True)
+    ap.add_argument('--config', default=str(DEFAULT_CONFIG))
+    ap.add_argument('--host', default='127.0.0.1')
+    ap.add_argument('--port', type=int, default=8765)
+    ap.add_argument('--voice-ref', default=str(VOICES_DIR / 'serena_en_ref_16k.wav'))
+    ap.add_argument('--voices-dir', default=str(VOICES_DIR))
+    ap.add_argument('--yield-threshold', type=float, default=0.25)
+    ap.add_argument('--yield-window', type=int, default=3)
+    ap.add_argument('--eos-threshold', type=float, default=0.8)
+    ap.add_argument('--start-pad-bias', type=float, default=-1.5)
+    ap.add_argument('--bias-window', type=int, nargs=2, default=[6, 38], metavar=('FROM', 'TO'))
+    ap.add_argument('--opening-pad-bias', type=float, default=None,
+                    help="start bias until a session's first reply (default: --start-pad-bias)")
+    ap.add_argument('--dots-optimize', action=argparse.BooleanOptionalAction, default=True)
+    ap.add_argument('--no-cuda-graph', dest='cuda_graph', action='store_false')
+    ap.add_argument('--max-sessions', type=int, default=32, help='concurrent sessions (Thinker cache rows)')
+    ap.add_argument('--max-slots', type=int, default=16384, help='Thinker cache slots per session')
+    ap.add_argument('--talker-procs', type=int, default=2,
+                    help='talker processes; each speaks ~2.9 replies at once in real time (0: no speech)')
+    ap.add_argument('--talker-mode', choices=['thread', 'process'], default='thread',
+                    help='thread: talkers in this process on a low-priority CUDA stream (the engine keeps priority on '
+                         'a shared GPU); process: their own processes (GPU time-sliced with the engine)')
+    ap.add_argument('--talker-device', default='cuda', help='GPU for the talker processes, e.g. cuda:1')
+    ap.add_argument('--vocoder', choices=['cached', 'windowed'], default='cached',
+                    help="cached: per-layer streaming caches (same audio, ~2x faster); windowed: dots' own stream_step")
+    ap.add_argument('--talker-batch', action=argparse.BooleanOptionalAction, default=True,
+                    help='decode the vocoder of all replies a talker process speaks in one batched call per cycle')
+    ap.add_argument('--batched-dots', action=argparse.BooleanOptionalAction, default=False,
+                    help="all replies a talker process speaks step together (batched_dots: LLM rows, vocoder)")
+    ap.add_argument('--batched-dit', action=argparse.BooleanOptionalAction, default=False,
+                    help='with --batched-dots: the DiT ODE and the patch encoder of all replies in one call each '
+                         '(batched_dit; KV pool rows, ~0.97 GB each at --dit-patches 128)')
+    ap.add_argument('--dit-rows', type=int, default=8,
+                    help='replies with a DiT / patch encoder pool row (more speak at once on dots\' own path)')
+    ap.add_argument('--dit-patches', type=int, default=128,
+                    help='DiT pool row length in patches (160 ms each); longer replies continue on dots\' own path')
+    ap.add_argument('--ode-steps', type=int, default=10, help='dots DiT Euler steps per patch')
+    ap.add_argument('--vocoder-bf16', action='store_true', help='vocoder decoder in bf16 (~33 dB SNR vs fp32)')
+    ap.add_argument('--coalesce-ms', type=float, default=12.0,
+                    help='a step waits up to this long after its first ready frame for the other sessions')
+    ap.add_argument('--prefill-chunk', type=int, default=256,
+                    help='slots of a prompt / insert prefilled between two steps')
+    ap.add_argument('--max-backlog-frames', type=int, default=125,
+                    help='close the session furthest behind once it is this many frames late (overload; 0: never)')
+    ap.add_argument('--cpu-threads', type=int, default=4)
+    ap.add_argument('--warmup-patches', type=int, default=499)
+    ap.add_argument('--verbose', action='store_true')
+    ap.add_argument('--speech-delay-frames', choices=['auto', '1', '2'], default='auto')
+    ap.add_argument('--header-frames', choices=['auto', '0', '1', 'full'], default='auto',
+                    help="frames the reply header takes: 1 for the v2 run (checkpoint-5000 on), full for checkpoint-4000; "
+                         "auto reads the run's train_config.yaml, else config/model.yaml")
+    ap.add_argument('--talker-number-words', choices=['auto', 'on', 'off'], default='auto',
+                    help='the talker reads numbers as words (v2 run: on); auto as --header-frames')
+    ap.add_argument('--max-gpu-gb', type=float, default=0.0,
+                    help='at most this much GPU memory (GiB) for this process; 0: no limit')
+    ap.add_argument('--swap-file', default='',
+                    help='JSON naming another checkpoint ({"checkpoint": ..., "header_frames": ..., '
+                         '"talker_number_words": ...}); SIGUSR1 swaps it in without a restart (hot_swap)')
+    ap.add_argument('--record-dir', default='',
+                    help='record every call (mic, speech, events, per-frame trace) in a folder here (recording.py); '
+                         'empty: off')
+    ap.add_argument('--record-stereo', action='store_true',
+                    help='also write stereo_48k.wav (user left, assistant right; rebuildable from the other two)')
+    ap.add_argument('--record-min-free-gb', type=float, default=100.0,
+                    help='start no recording while the record dir has less than this free')
+    add_long_arguments(ap)
+    ap.add_argument('--allow-prompt-overrides', action='store_true',
+                    help='experiments: a qa session.start may carry "qa_system", its own system prompt (never in production)')
+    ap.add_argument('--allow-long-overrides', action='store_true',
+                    help='experiments: session.start may carry "long": {continue_at, fmt, method, trim, ...}')
+    args = ap.parse_args()
+    if args.batched_dit and not args.batched_dots:
+        ap.error('--batched-dit needs --batched-dots')
+    if args.talker_mode == 'thread':
+        import sys
+        sys.setswitchinterval(0.001)     # the engine thread waits less for the GIL behind the talker threads
+    if args.max_gpu_gb > 0:
+        # A hard ceiling for an instance sharing the card (the standby beside the live one): past it this process
+        # gets an out-of-memory error instead of taking what the other one needs.
+        total = torch.cuda.get_device_properties(0).total_memory / 1024 ** 3
+        torch.cuda.set_per_process_memory_fraction(min(1.0, args.max_gpu_gb / total))
+        print(f'[serve] GPU memory capped at {args.max_gpu_gb:g} of {total:.0f} GiB', flush=True)
+    server = BatchedServer(args)
+
+    async def run():
+        from websockets.asyncio.server import serve
+        if args.swap_file:
+            asyncio.get_running_loop().add_signal_handler(signal.SIGUSR1, server.request_swap)
+        # SIGUSR2: drain before a restart (open calls finish, no new one; /status capacity 0, draining true).
+        asyncio.get_running_loop().add_signal_handler(signal.SIGUSR2, server.drain)
+        async with serve(server.handle, args.host, args.port, max_size=2 ** 22, ping_interval=20,
+                         process_request=server.process_request):
+            print(f'[serve] listening on ws://{args.host}:{args.port} (up to {args.max_sessions} sessions)', flush=True)
+            await asyncio.Future()
+
+    with torch.no_grad():
+        asyncio.run(run())
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,60 @@
+{
+  "protocol": "livecode_v2",
+  "system_prompt": "You are LiveCode, the voice of a coding assistant. You talk with the user; a background coding agent does the work in their workspace.\nInputs: the user's voice; [USER TEXT #n] for typed or pasted text and [USER TEXT #n SUMMARY] for a long paste; [USER IMAGE #n] for images; [USER TYPING]; and <tool_response> events from the agent: progress, or result with done, failed or stopped.\nUse delegate for anything that needs the workspace, and memory only when the user asks you to remember or forget something.",
+  "tool_schemas": [
+    {
+      "name": "delegate",
+      "description": "Hand the user's request to the background coding agent. kind is task for a request or a follow-up, interrupt to correct or replace the goal, cancel to stop the running task. text is the user's own words; typed, pasted and image input appear as [paste #n] and [image #n].",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text",
+          "kind"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "task",
+              "interrupt",
+              "cancel"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "memory",
+      "description": "Add a note to the user's saved memories, or remove one, when the user asks. For remove, text is the saved note exactly as listed.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "op",
+          "text"
+        ],
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "add",
+              "remove"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  ],
+  "sha256": "88542ef58ab5b97d24d690e5a41dd32580dec4ccbc0e5dd78d7439e2a38f9fba",
+  "qa_system_prompt": "You are a helpful voice assistant. You talk with the user by voice and answer their questions directly.",
+  "qa_sha256": "66cab32dc55d5415130e79feea0b386829a63186e0118556ed51851854585be4"
+}

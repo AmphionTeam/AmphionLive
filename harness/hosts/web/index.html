@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>LiveCode 语音</title>
+  <meta name="description" content="LiveCode 全双工语音对话（测试版）">
+  <meta name="theme-color" content="#0F1115">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="LiveCode 语音">
+  <meta name="referrer" content="no-referrer">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+<main class="app">
+  <header class="app-header">
+    <div class="app-brand"><img src="icons/icon.svg" width="32" height="32" alt=""><span>LiveCode<span class="brand-divider">/</span><span class="brand-product">语音</span></span></div>
+    <span class="app-edition">VOICE WORKSPACE</span>
+  </header>
+
+  <!-- 登录 -->
+  <section id="view-login" class="view view-login" hidden>
+    <div class="brand">
+      <svg class="logo" width="56" height="56" viewBox="0 0 56 56" aria-hidden="true">
+        <circle cx="28" cy="28" r="27" fill="#171A21" stroke="#2A2F3A"/>
+        <path d="M14 28v0M19 22v12M24 17v22M29 23v10M34 19v18M39 25v6M44 28v0" stroke="#F4B860" stroke-width="3" stroke-linecap="round"/>
+      </svg>
+      <h1>LiveCode 语音</h1>
+    </div>
+    <div class="grow"></div>
+    <div class="stack-16">
+      <button id="feishu" type="button" class="btn btn-primary btn-56" hidden>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>
+        <span id="feishuLabel">使用飞书登录</span>
+      </button>
+      <div id="inviteDivider" class="divider"><span></span>或使用邀请码<span></span></div>
+      <form id="inviteForm" class="stack-8" autocomplete="off">
+        <label for="invite" class="label">邀请码</label>
+        <div class="row-10">
+          <input id="invite" class="input mono" placeholder="例如 LC-7K2P-9QXM" autocapitalize="characters" spellcheck="false" enterkeyhint="go">
+          <button id="redeem" type="submit" class="btn btn-quiet btn-52">兑换</button>
+        </div>
+        <div id="nameRow" class="stack-8" hidden>
+          <label for="inviteName" class="label">怎么称呼你</label>
+          <input id="inviteName" class="input" placeholder="显示名，例如 小王" maxlength="32" enterkeyhint="go">
+        </div>
+      </form>
+      <p id="loginError" class="error-text" role="alert" hidden></p>
+      <p class="note">公司同事用飞书直接登录；外部同事请向管理员要邀请码。登录后，每个人有独立的对话，互不影响。</p>
+      <p class="note privacy-note">对话音频和文字会记录在服务器，用于质量检查与问题排查。请勿提供敏感信息。</p>
+      <details class="advanced">
+        <summary>高级：直接输入访问密钥</summary>
+        <form id="keyForm" class="stack-8" autocomplete="off">
+          <div class="row-10">
+            <input id="key" class="input mono" type="password" placeholder="lck_… 或测试令牌" autocapitalize="off" spellcheck="false">
+            <button type="submit" class="btn btn-quiet btn-52">使用</button>
+          </div>
+          <label class="check"><input id="rememberKey" type="checkbox" checked> 在本机记住（仅限自己的设备）</label>
+        </form>
+      </details>
+    </div>
+  </section>
+
+  <!-- 准备开始 -->
+  <section id="view-ready" class="view view-ready" hidden>
+    <header class="topbar">
+      <div class="who">
+        <div id="avatar" class="avatar">用</div>
+        <div class="who-text">
+          <div id="userName" class="who-name">—</div>
+          <div class="who-status"><span id="statusDot" class="dot"></span><span id="statusText">检查服务中…</span></div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+      <button id="openVoiceprint" type="button" class="voiceprint-chip" aria-label="声纹" hidden>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><path d="M17 9v4M20 7.5v7"/></svg>
+        <span id="voiceprintLabel">声纹</span>
+      </button>
+      <button id="openSettings" type="button" class="icon-btn" aria-label="设置">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </button>
+      </div>
+    </header>
+    <div class="ready-heading"><span class="eyebrow">LiveCode</span><h1>语音对话</h1></div>
+    <div class="stack-12 voice-picker">
+      <div class="label">音色</div>
+      <div id="voices" class="chips" role="radiogroup" aria-label="音色"></div>
+    </div>
+    <div class="start-area">
+      <div id="readyNotice" class="notice" role="status" hidden></div>
+      <p id="agentReadyStatus" class="note" role="status" hidden></p>
+      <button id="start" type="button" class="start" aria-label="开始对话">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/></svg>
+        <span>开始对话</span>
+      </button>
+      <div class="hint">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/></svg>
+        戴耳机效果最好；外放时已开启回声消除
+      </div>
+    </div>
+  </section>
+
+  <!-- 通话中 -->
+  <section id="view-talking" class="view view-talking" hidden>
+    <header class="talk-top">
+      <div class="talk-heading"><h1>语音对话</h1><div id="pill" class="pill" data-state="connecting"><span class="dot"></span><span id="pillText">正在连接…</span></div></div>
+      <div id="timer" class="mono timer">00:00</div>
+    </header>
+    <div id="workspaceTabs" class="workspace-tabs" role="tablist" aria-label="通话内容" hidden>
+      <button id="conversationTab" type="button" role="tab" aria-selected="true" aria-controls="conversationPane"><span data-icon="messages-square"></span>对话</button>
+      <button id="tasksTab" type="button" role="tab" aria-selected="false" aria-controls="taskPane" tabindex="-1"><span data-icon="list-checks"></span>任务<span id="taskTabStatus" class="tab-status">等待中</span></button>
+    </div>
+    <div id="conversationLayout" class="conversation-layout" data-pane="conversation">
+    <div id="conversationPane" class="conversation-pane" role="tabpanel" aria-labelledby="conversationTab">
+    <div class="wave-card" aria-hidden="true">
+      <div class="wave-row"><div class="wave-label">助手</div><canvas id="waveBot" class="wave wave-bot"></canvas></div>
+      <div class="wave-row"><div class="wave-label">你</div><canvas id="waveUser" class="wave wave-user"></canvas></div>
+    </div>
+    <div class="transcript-heading"><h2>对话记录</h2><button id="latestCaption" type="button" class="latest-caption" hidden><span data-icon="arrow-down"></span>最新回复</button></div>
+    <div id="captions" class="captions" aria-live="polite"></div>
+    <div id="statsLine" class="mono stats-line" hidden>输入延迟 – · 帧耗时 –</div>
+    <div id="netHint" class="stats-line net-hint" role="status" hidden></div>
+    <form id="textForm" class="stack-8 text-row" autocomplete="off" hidden>
+      <textarea id="text" class="input textarea" rows="3" placeholder="贴入代码或文字后，用语音说怎么处理" spellcheck="false"></textarea>
+      <div class="row-10 space">
+        <label for="text" class="note">附加文字</label>
+        <button type="submit" class="btn btn-quiet btn-48">附加</button>
+      </div>
+    </form>
+    </div>
+    <aside id="taskPane" class="task-pane" role="tabpanel" aria-labelledby="tasksTab" hidden>
+      <header class="task-panel-header"><div><span data-icon="list-checks"></span><h2>任务进展</h2><span id="taskCount" class="task-count">0</span></div><span id="taskOverview" class="task-overview" role="status">等待任务</span></header>
+      <div id="taskConnection" class="task-connection" role="status" hidden></div>
+      <div id="tasksEmpty" class="tasks-empty"><span data-icon="activity"></span><p>暂无任务</p></div>
+      <div id="tasks" class="tasks" aria-live="polite" hidden></div>
+    </aside>
+    </div>
+    <div class="controls">
+      <div class="ctl">
+        <button id="mute" type="button" class="round round-64" aria-label="静音麦克风" aria-pressed="false">
+          <svg class="ico-mic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/></svg>
+          <svg class="ico-muted" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2l20 20"/><path d="M9 9v1a3 3 0 0 0 5.1 2.1M15 9.3V5a3 3 0 0 0-5.9-.7"/><path d="M5 10a7 7 0 0 0 11.8 5.1M19 10a7 7 0 0 1-.4 2.3"/><path d="M12 17v4"/></svg>
+        </button>
+        <span id="muteLabel">静音</span>
+      </div>
+      <div class="ctl">
+        <button id="end" type="button" class="round round-84 danger" aria-label="结束对话">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+        </button>
+        <span>结束</span>
+      </div>
+      <div class="ctl">
+        <button id="typeToggle" type="button" class="round round-64" aria-label="附加文字" aria-pressed="false">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>
+        </button>
+        <span>附加文字</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 繁忙 · 排队 -->
+  <section id="view-busy" class="view view-busy" hidden>
+    <header class="navbar">
+      <button id="busyBack" type="button" class="icon-btn back" aria-label="返回">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+    </header>
+    <div class="busy-center">
+      <div class="queue-ring">
+        <div class="queue-core">
+          <div class="queue-k">你排在第</div>
+          <div id="queuePos" class="mono queue-n">–</div>
+          <div class="queue-k">位</div>
+        </div>
+      </div>
+      <div class="stack-10">
+        <h1 class="h1-22">现在使用的人有点多</h1>
+        <p class="body-15">已为你排队，轮到时会自动接通。<br>请保持页面在前台。</p>
+        <p id="busyRetry" class="note mono" aria-live="polite"></p>
+      </div>
+    </div>
+    <div class="stack-12">
+      <label class="toggle-row" for="vibrate"><span>轮到我时振动提醒</span><input id="vibrate" type="checkbox" checked></label>
+      <button id="busyCancel" type="button" class="btn btn-quiet btn-52">取消排队</button>
+    </div>
+  </section>
+
+  <!-- 访问凭证 -->
+  <section id="view-tokens" class="view view-tokens" hidden>
+    <header class="navbar">
+      <button id="tokensBack" type="button" class="icon-btn back" aria-label="返回">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <h1 id="tokensTitle" class="h1-18">设置</h1>
+    </header>
+    <div id="modeBlock" class="stack-12" hidden>
+      <label class="agent-switch"><span class="item-title">服务端 Agent</span>
+        <input id="serverAgent" type="checkbox" role="switch" aria-describedby="hostedStatus">
+      </label>
+      <button id="agentCard" type="button" class="agent-card" hidden>
+        <span class="item-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>
+        <span class="item-text"><span id="agentName" class="item-title">—</span><span id="agentSub" class="item-sub">—</span></span>
+        <span class="agent-change">更换</span>
+      </button>
+      <div id="hostedControls" class="stack-12" hidden>
+        <p id="hostedStatus" class="body-14" role="status">尚未启动</p>
+        <p id="hostedError" class="error-text" role="alert" hidden></p>
+        <button id="startHosted" type="button" class="btn btn-quiet btn-48" hidden>重新连接</button>
+      </div>
+      <p id="agentError" class="error-text" role="status" hidden></p>
+    </div>
+    <button id="openKeys" type="button" class="memory-entry">
+      <span class="item-icon" data-icon="key-round"></span>
+      <span class="item-text"><span class="item-title">API / SK</span><span class="item-sub">个人密钥与模型接入</span></span>
+      <span data-icon="chevron-right"></span>
+    </button>
+    <button id="openAdmin" type="button" class="admin-entry" hidden>
+      <span class="item-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 4v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V6l8-4z"/><path d="M9 12l2 2 4-4"/></svg></span>
+      <span class="item-text"><span class="item-title">管理</span><span class="item-sub">邀请码、用户、在线会话、审计</span></span>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+    </button>
+    <button id="openMemory" type="button" class="memory-entry" hidden>
+      <span class="item-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6c0 2.2 1.2 3.6 2 4.6.6.8 1 1.4 1 2.4v1h6v-1c0-1 .4-1.6 1-2.4.8-1 2-2.4 2-4.6a6 6 0 0 0-6-6z"/><path d="M9.5 21h5"/></svg></span>
+      <span class="item-text"><span class="item-title">我的记忆</span><span id="memorySub" class="item-sub">让模型记住你的偏好</span></span>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+    </button>
+    <div class="stack-10">
+      <div class="label">已授权的设备</div>
+      <div id="devices" class="list"></div>
+      <p id="devicesNote" class="note" hidden>其中也包括你现在用的这个浏览器，撤销后需要重新登录。</p>
+    </div>
+    <div class="stack-10">
+      <div class="label">接入 Pi 客户端</div>
+      <div class="card stack-12">
+        <p class="body-14">在电脑终端的 Pi 中输入下面的命令，然后在这个网页上确认授权，无需复制密钥。</p>
+        <div class="codebox"><code class="mono">/live login</code>
+          <button id="copyLogin" type="button" class="copy-btn" aria-label="复制命令">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+    <details class="advanced">
+      <summary>高级设置</summary>
+      <div class="stack-12">
+        <button id="downloadHosted" type="button" class="text-action" hidden>导出工作区文件（ZIP）</button>
+        <p id="hostedExportStatus" class="note" role="status" hidden></p>
+        <button id="connectComputer" type="button" class="text-action">连接我的电脑</button>
+        <button id="modeQa" type="button" class="text-action" hidden>切回语音问答</button>
+        <label class="stack-8"><span class="label">服务器地址（一般不用改）</span>
+          <input id="server" class="input mono" type="url" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <label class="stack-8"><span class="label">音频压缩</span>
+          <select id="codecPref" class="input">
+            <option value="auto">自动：蜂窝网络或网速慢时压缩（Opus）</option>
+            <option value="opus">总是压缩（Opus，省流量）</option>
+            <option value="pcm">不压缩（PCM，Wi-Fi 下音质最稳）</option>
+          </select></label>
+        <label class="check"><input id="showDetails" type="checkbox"> 通话时显示连接详情（延迟、帧耗时、码率、卡顿，排查问题时用）</label>
+        <label id="labsRow" class="check" hidden><input id="labsDelegation" type="checkbox"> 实验功能：我的记忆、声纹字幕</label>
+      </div>
+    </details>
+    <div class="grow"></div>
+    <p class="note privacy-note">对话音频和文字会记录在服务器，用于质量检查与问题排查。请勿提供敏感信息。</p>
+    <button id="logout" type="button" class="btn btn-danger-text btn-48">退出登录并撤销所有设备</button>
+    <p id="versionLine" class="note mono version-line"></p>
+  </section>
+
+  <section id="view-keys" class="view view-tokens" hidden>
+    <header class="navbar">
+      <button id="keysBack" type="button" class="icon-btn back" aria-label="返回设置" title="返回设置"><span data-icon="chevron-left"></span></button>
+      <h1 class="h1-18">API / SK</h1>
+      <div class="grow"></div>
+      <button id="keysRefresh" type="button" class="icon-btn" aria-label="刷新密钥与接口" title="刷新密钥与接口"><span data-icon="refresh-cw"></span></button>
+    </header>
+    <p id="keysAccount" class="body-14"></p>
+    <form id="skForm" class="stack-12">
+      <label class="stack-8"><span class="label">密钥名称</span><input id="keyName" class="input" maxlength="64" required placeholder="例如：LiveCode 开发" autocomplete="off"></label>
+      <label class="stack-8"><span class="label">有效期</span><select id="keyDays" class="input"><option value="7">7 天</option><option value="30">30 天</option><option value="90" selected>90 天</option><option value="365">365 天</option></select></label>
+      <button id="createKey" type="submit" class="btn btn-quiet btn-48">创建 SK</button>
+    </form>
+    <p id="keyError" class="error-text" role="alert" hidden></p>
+    <div id="newKey" class="stack-12" hidden>
+      <p class="body-14">SK 仅显示这一次。请保存到你自己的环境变量或密钥管理器，离开本页后无法再次查看。</p>
+      <div class="codebox"><code id="newKeyText" class="mono key-text"></code><button id="copyKey" type="button" class="copy-btn" aria-label="复制 SK" title="复制 SK"><span data-icon="copy"></span></button></div>
+      <button id="hideKey" type="button" class="text-action">已保存，隐藏 SK</button>
+    </div>
+    <div class="stack-10"><h2 class="h1-18">我的密钥</h2><div id="keyList" class="list" aria-label="个人密钥" aria-live="polite"></div></div>
+    <div class="stack-12 api-connection">
+      <h2 class="h1-18">模型接入</h2>
+      <p id="modelError" class="error-text" role="alert" hidden></p>
+      <div id="modelInfo" class="stack-12" hidden>
+        <div class="stack-8"><span class="label">Base URL</span><div class="codebox"><code id="modelBase" class="mono"></code><button id="copyBase" type="button" class="copy-btn" aria-label="复制 Base URL" title="复制 Base URL"><span data-icon="copy"></span></button></div></div>
+        <div class="stack-8"><span class="label">模型</span><code id="modelId" class="mono"></code></div>
+        <div class="stack-8"><span class="label">实时语音 WebSocket</span><div class="codebox"><code id="modelEndpoint" class="mono"></code><button id="copyEndpoint" type="button" class="copy-btn" aria-label="复制模型接口" title="复制模型接口"><span data-icon="copy"></span></button></div></div>
+        <p class="note">使用 Authorization: Bearer &lt;SK&gt;。双向语音协议为 FlexiSLM，支持实时发送和接收音频；不支持 OpenAI Chat Completions 协议。</p>
+      </div>
+      <a class="text-action" href="api-guide.html">查看完整接入指南</a>
+      <a class="text-action" href="https://ccnuebbmik1f.feishu.cn/docx/WTCqdV1lroW47FxJPMrceOjQnAb">飞书接入文档</a>
+      <a class="text-action" href="realtime_client.py" download>下载 Python 调用示例</a>
+    </div>
+  </section>
+
+  <!-- 选择电脑 -->
+  <section id="view-agents" class="view view-tokens" hidden>
+    <header class="navbar">
+      <button id="agentsBack" type="button" class="icon-btn back" aria-label="返回">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <h1 class="h1-18">选择电脑</h1>
+      <div class="grow"></div>
+      <button id="agentsRefresh" type="button" class="icon-btn" aria-label="刷新">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
+      </button>
+    </header>
+    <p class="body-14">选择要执行任务的电脑</p>
+    <p id="agentListStatus" class="body-14" role="status" hidden></p>
+    <div id="agentList" class="list"></div>
+    <details id="agentSteps" class="stack-12">
+      <summary class="item-title">连接一台电脑</summary>
+      <p id="agentLoggedIn" class="body-14" hidden></p>
+      <ol class="steps">
+        <li>在电脑终端的 Pi 中输入 <code class="mono">/live login</code>，在这个网页上确认授权。</li>
+        <li>再输入 <code class="mono">/live remote on</code>，让这台电脑接受远程指挥（底部出现「Remote · ready」）。用 DSH 的话，登录还是在 Pi 里做，然后在 DSH 的对话里输入同一条命令，列表里会多出一台名字带「DSH」的电脑。</li>
+        <li>回到这里点右上角刷新，选择这台电脑。</li>
+      </ol>
+      <div class="codebox"><code class="mono">/live login</code>
+        <button id="copyLogin2" type="button" class="copy-btn" aria-label="复制命令">复制</button>
+      </div>
+      <div class="codebox"><code class="mono">/live remote on</code>
+        <button id="copyRemote" type="button" class="copy-btn" aria-label="复制命令">复制</button>
+      </div>
+    </details>
+    <div id="agentDisconnect" class="stack-12">
+      <div class="item-title">如何断开</div>
+      <ul class="steps">
+        <li>只结束这次指挥：通话页点红色按钮结束通话，电脑上正在执行的任务会一起取消；只想停掉某个任务，点任务卡片上的「停止」。</li>
+        <li>暂时不让电脑接受远程指挥：在电脑的 Pi 或 DSH 中输入 <code class="mono">/live remote off</code>，或者直接退出它。之后电脑在这里显示为离线。</li>
+        <li>让这台电脑彻底退出登录：在电脑的 Pi 中输入 <code class="mono">/live logout</code>；电脑不在身边时，到「设置 → 访问凭证 → 已授权的设备」撤销它，约 2 秒内断开。</li>
+      </ul>
+      <div class="codebox"><code class="mono">/live remote off</code>
+        <button id="copyRemoteOff" type="button" class="copy-btn" aria-label="复制命令">复制</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 我的记忆 -->
+  <section id="view-memory" class="view view-admin" hidden>
+    <header class="navbar">
+      <button id="memoryBack" type="button" class="icon-btn back" aria-label="返回">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <h1 class="h1-18">我的记忆</h1>
+    </header>
+    <div id="memoryRoot" class="stack-16"></div>
+  </section>
+
+  <!-- 声纹（实验功能） -->
+  <section id="view-voiceprint" class="view view-admin" hidden>
+    <header class="navbar">
+      <button id="voiceprintBack" type="button" class="icon-btn back" aria-label="返回">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <h1 class="h1-18">声纹</h1>
+    </header>
+    <div id="voiceprintRoot" class="stack-16"></div>
+  </section>
+
+  <!-- 管理 -->
+  <section id="view-admin" class="view view-admin" hidden>
+    <header class="navbar">
+      <button id="adminBack" type="button" class="icon-btn back" aria-label="返回">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <h1 class="h1-18">管理</h1>
+    </header>
+    <div id="adminRoot" class="stack-16"></div>
+  </section>
+
+  <div id="sheet" class="sheet-backdrop" hidden>
+    <div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="sheetTitle" aria-describedby="sheetBody">
+      <h2 id="sheetTitle" class="h1-18"></h2>
+      <p id="sheetBody" class="body-15"></p>
+      <div class="stack-10">
+        <button id="sheetOk" type="button" class="btn btn-56"></button>
+        <button id="sheetCancel" type="button" class="btn btn-outline">取消</button>
+        <p id="sheetNote" class="note" hidden></p>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</main>
+</body>
+</html>

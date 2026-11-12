@@ -1,0 +1,430 @@
+"""One live duplex session: the model's frame loop driven by microphone audio as it arrives.
+
+Each 80 ms frame runs once its user audio is in (``LiveUserEncoder``): one Thinker step over the KV cache, the
+yield head, and a dots patch on the frames the talker is due. Text the frontend sends (typed text, backend
+notices) is read before the next frame, as training places inserts. A tool call is written out between frames;
+audio that arrives meanwhile waits and the frames catch up after it.
+
+``push_audio`` returns what happened, in order, as events:
+
+- ``reply.started``: the Thinker opened a reply (its audio starts ``SPEECH_DELAY_FRAMES`` later).
+- ``reply.text``: new text of the reply (``delta``).
+- ``audio``: 48 kHz float audio of one dots patch (160 ms).
+- ``yield``: the user cut in; the talker stopped. The frontend drops audio it has not played.
+- ``reply.done``: the reply ended (``reason`` eos, yield, next_reply or session_end) with its ``text``.
+- ``tool_call``: a ``<tool_call>`` (``name``, ``arguments``, raw ``text``).
+"""
+from __future__ import annotations
+
+import re
+import time
+from typing import Optional
+
+import torch
+
+
+
+
+MODES = ('qa', 'delegation')
+_FUNCTION = re.compile(r'<function=([^>]+)>(.*?)</function>', re.S)
+_PARAMETER = re.compile(r'<parameter=([^>]+)>(.*?)</parameter>', re.S)
+
+
+def parse_tool_call(text: str) -> dict:
+    """``<tool_call><function=NAME><parameter=KEY>VALUE</parameter>...</function></tool_call>``, as MiMo writes it."""
+    match = _FUNCTION.search(text)
+    if match is None:
+        return {'name': None, 'arguments': {}}
+    return {'name': match.group(1).strip(), 'arguments': {k.strip(): v for k, v in _PARAMETER.findall(match.group(2))}}
+
+
+def checked_tool_call(text: str) -> dict:
+    """``parse_tool_call`` for a complete, well-formed envelope only; anything else raises before it is dispatched.
+    Values stay strings; checking them against the offered schemas is the client's job."""
+    begin, end = '<tool_call>', '</tool_call>'
+    if not text.startswith(begin) or not text.endswith(end):
+        raise ValueError('Invalid generated tool call: incomplete envelope')
+    body = text[len(begin):-len(end)].strip()
+    match = _FUNCTION.fullmatch(body)
+    if match is None or re.fullmatch(r'[^\s<>]+', match.group(1).strip()) is None:
+        raise ValueError('Invalid generated tool call: malformed function')
+    arguments, previous = {}, 0
+    payload = match.group(2)
+    for parameter in _PARAMETER.finditer(payload):
+        if payload[previous:parameter.start()].strip():
+            raise ValueError('Invalid generated tool call: malformed parameters')
+        key, value = parameter.groups()
+        key = key.strip()
+        if re.fullmatch(r'[^\s<>]+', key) is None or key in arguments:
+            raise ValueError('Invalid generated tool call: malformed or duplicate parameter')
+        arguments[key] = value
+        previous = parameter.end()
+    if payload[previous:].strip():
+        raise ValueError('Invalid generated tool call: malformed parameters')
+    return {'name': match.group(1).strip(), 'arguments': arguments}
+
+
+def decode_tool_call_tokens(step, *, open_id: int, close_id: int, stop_ids, max_tokens: int) -> list[int]:
+    """The call's tokens through ``</tool_call>``; a call that writes a frame/chat boundary or a nested
+    ``<tool_call>``, or does not close within ``max_tokens``, raises."""
+    call, last = [open_id], open_id
+    forbidden = set(stop_ids) | {open_id}
+    while last != close_id and len(call) < max_tokens:
+        last = int(step(last))
+        if last in forbidden:
+            raise ValueError('Invalid generated tool call: unexpected control boundary')
+        call.append(last)
+    if last != close_id:
+        raise ValueError(f'Invalid generated tool call: exceeded {max_tokens} tokens without closing')
+    return call
+
+
+class GraphedThinker:
+    """The Thinker over a static KV cache, its one-slot step replayed from a CUDA graph.
+
+    Eager, a one-slot step spends ~41 ms launching ~1700 small kernels for ~14 ms of GPU work; replayed, it takes
+    ~16 ms. Needs ``sdpa`` attention (flash-attention 2 reads a static cache's padding and syncs with the host).
+    """
+
+    def __init__(self, model, max_len: int = 16384):
+        from transformers import StaticCache
+        self.causal = model._causal()
+        if self.causal.config._attn_implementation != 'sdpa':
+            raise ValueError('GraphedThinker needs attn_implementation sdpa')
+        self.device = self.causal.get_input_embeddings().weight.device
+        self.max_len = int(max_len)
+        self.cache = StaticCache(config=self.causal.config, max_cache_len=self.max_len)
+
+    def reset(self) -> None:
+        self.cache.reset()
+        self.pos = 0
+
+    def __call__(self, embeds: torch.Tensor, *, return_all: bool = False) -> torch.Tensor:
+        """Slots [1, T, H] in at the next positions; the last slot's hidden state out."""
+        n = embeds.shape[1]
+        if self.pos + n > self.max_len:
+            raise RuntimeError(f'session reached the {self.max_len}-slot Thinker cache')
+        else:
+            positions = torch.arange(self.pos, self.pos + n, device=self.device)
+            hidden = self.causal.model(inputs_embeds=embeds, past_key_values=self.cache, use_cache=True,
+                                       cache_position=positions).last_hidden_state[0]
+            if not return_all:
+                hidden = hidden[-1]
+                self._capture(embeds)      # this step ran for real; the capture itself runs nothing
+        self.pos += n
+        return hidden
+
+    def _capture(self, embeds: torch.Tensor) -> None:
+        side = torch.cuda.Stream(self.device)
+        side.wait_stream(torch.cuda.current_stream(self.device))
+        torch.cuda.current_stream(self.device).wait_stream(side)
+
+
+class LiveDuplexSession:
+    def __init__(self, model, layout, *, mode: str = 'qa', memories=(), talker=None, g_cond=None,
+                 yield_threshold: float = 0.25, eos_threshold: float = 0.8, start_pad_bias: float = 0.0,
+                 bias_window: Optional[tuple[int, int]] = None, voice_rms: float = 0.02,
+                 max_tool_tokens: int = 512, thinker: Optional[GraphedThinker] = None, yield_window: int = 3,
+                 talker_number_words: bool = False, header_tail: Optional[list[int]] = None,
+                 decision_with_word: bool = False, speech_delay: int = dx.SPEECH_DELAY_FRAMES,
+                 min_user_speech_frames: int = 0, defer_listening_during_text: bool = False,
+        """``talker``: a ``ProcessTalker``, or None for the talker inline (``model.dots`` with ``g_cond``).
+        ``thinker``: a ``GraphedThinker`` (reset here), or None for the dynamic-cache Thinker.
+        Serving defaults are W=3 at threshold 0.25, matching the deployment launcher.
+        ``yield_window`` W > 1 fires on 1 - prod(1 - p) over the last W eligible frames
+        (checkpoint-4000 on: W=3 at 0.25; one-frame yield labels spread a stop over 2-3 frames).
+        ``talker_number_words``: the inline talker reads numbers as words (checkpoints trained with
+        ``talker_number_words``); a ``ProcessTalker`` reads it from its own config.
+        ``header_tail`` (checkpoints trained with ``header_frames: 1``, the v2 run): once the Thinker writes
+        ``<|im_start|>``, these tokens (``assistant\n<think></think>``) are fed between frames, as in training, and the
+        reply text starts on the next frame. None: the whole header takes one frame per token (checkpoint-4000).
+        The system prompt and tools are ``layout``'s contract (the checkpoint's); ``session_tools`` (delegation, through
+        ``layout.session_tools``): the client's tools, rendered after delegate and memory."""
+        if mode not in MODES:
+            raise ValueError(f'mode must be one of {MODES}, got {mode!r}')
+        self.model, self.layout, self.mode = model, layout, mode
+        if talker is None and model.dots is not None:
+            talker = LocalTalker(TalkerWorker(model, g_cond, eos_threshold=eos_threshold,
+                                              number_words=talker_number_words))
+        self.talker, self.rid = talker, 0
+        self.yield_threshold, self.yield_window = yield_threshold, max(1, int(yield_window))
+        self.recent: list[float] = []      # yield probabilities of the last eligible frames
+        self.trace: Optional[list[dict]] = None   # set to [] to record every frame (serve --record-dir)
+        self.pending_trace: list[int] = []
+        self.start_pad_bias, self.max_tool_tokens = start_pad_bias, max_tool_tokens
+        # bias_window (a, b): the bias applies only from a to b frames after the user's speech last ended (an
+        # energy VAD on the microphone, frame f hearing block f - 1), and only until a reply starts. Every training
+        # reply starts on one frame after the user stops; past it the model never saw a late start, so a bias that
+        # rescues missed replies would otherwise also start replies in silence (repeating its last turn).
+        self.bias_window, self.voice_rms = bias_window, float(voice_rms)
+        # A stop needs the user to have been talking this many 80 ms blocks (energy VAD on the microphone, one
+        # quiet block tolerated), like a VAD cascade's barge-in: a cough or a short word does not cut the reply. 0: off.
+        self.min_user_speech_frames = int(min_user_speech_frames)
+        self.yields_held = 0
+        if defer_listening_during_text:
+            raise ValueError('TEXT audio deferral was retired; use immediate listening')
+        self.defer_listening_during_text = False
+        self.yield_audio_history = None
+        self.listening_trace = []
+        self.yield_pending = False   # the head fired on speech too short so far; fires once it lasts
+        self.block_rms: list[float] = []      # microphone RMS per 80 ms block, in order
+        self.audio_tail = torch.zeros(0)
+        self.last_voice_frame: Optional[int] = None
+        self.answered = True                  # no user speech is waiting for a reply
+        self.causal = model._causal()
+        self.embed = self.causal.get_input_embeddings()
+        self.device = self.embed.weight.device
+        self.tok_pad, self.im_start, self.im_end = model.pad_id, model.im_start, model.im_end
+        self.header_last = layout.header_ids[-1]
+        self.header_tail = list(header_tail) if header_tail else None
+        # header_frames 0 (v3): the turn's first token is written right after the header, in the <|im_start|> frame;
+        # speech_delay: the first dots patch is due that many frames after the reply opens.
+        self.decision_with_word, self.speech_delay = bool(decision_with_word), int(speech_delay)
+        self.tool_open, self.tool_close = getattr(model, 'tool_call_ids', (None, None))
+        self.state = {'z': None, 'cache': None}
+        self.thinker = thinker
+        if thinker is not None:
+            thinker.reset()
+        self.pending: list[list[int]] = []          # messages read before the next frame
+        self.f = 0
+        self.prev, self.consumed, self.is_open, self.in_header = self.tok_pad, False, False, False
+        self.reply: Optional[dict] = None
+        self.frame_seconds: list[float] = []
+        tools = list(session_tools or []) if mode == 'delegation' else []
+        with torch.no_grad(), self._autocast():
+            ids = torch.tensor(self.system_ids, device=self.device)
+            e = self.embed(ids)[None]
+            self._run(e, torch.zeros_like(e), torch.zeros(1, len(self.system_ids), dtype=torch.bool, device=self.device))
+
+    # ---------------------------------------------------------------- inputs
+
+    def insert(self, role: str, text: str) -> None:
+        """A message the Thinker reads before the next frame: ``user`` for typed text, ``tool`` for backend notices."""
+        self.pending.append(self.layout.message_ids(role, text))
+
+    @torch.no_grad()
+        self._observe_voice(pcm)
+        ready = self.encoder.push(pcm)
+        events = []
+        with self._autocast():
+            while self.f < ready:
+                frame = self.encoder.frames[self.f]
+                self.encoder.frames[self.f] = None      # each frame is read once
+                    events.extend(self._step(frame))
+            return events + self._talker_events()
+
+    def _observe_voice(self, pcm: torch.Tensor) -> None:
+        audio = torch.cat([self.audio_tail, pcm.reshape(-1).float().cpu()])
+        whole = audio.numel() // FRAME_SAMPLES * FRAME_SAMPLES
+        if whole:
+            blocks = audio[:whole].reshape(-1, FRAME_SAMPLES)
+            self.block_rms.extend(blocks.pow(2).mean(1).sqrt().tolist())
+        self.audio_tail = audio[whole:]
+
+    def _bias_open(self, f: int) -> bool:
+        """Whether the start bias applies on frame ``f`` (see ``bias_window``)."""
+        if self.bias_window is None:
+            return True
+        block = f - self.model.user_lag
+        if 0 <= block < len(self.block_rms) and self.block_rms[block] >= self.voice_rms:
+            self.last_voice_frame, self.answered = f, False
+        if self.answered or self.last_voice_frame is None:
+            return False
+        since = f - self.last_voice_frame
+        return self.bias_window[0] <= since <= self.bias_window[1]
+
+    def _user_run(self, f: int) -> int:
+        """Blocks of user speech ending at the block frame ``f`` hears (one quiet block tolerated), up to the gate."""
+        block, run, quiet = f - self.model.user_lag, 0, 0
+        while 0 <= block < len(self.block_rms) and run < self.min_user_speech_frames:
+            if self.block_rms[block] >= self.voice_rms:
+                run, quiet = run + 1, 0
+            else:
+                quiet += 1
+                if quiet > 1:
+                    break
+            block -= 1
+        return run
+
+    def close(self) -> list[dict]:
+        events = self._talker_events() + self._finish_reply('session_end')
+        return events
+
+    @property
+    def backlog_frames(self) -> int:
+        """Frames whose audio is in but that have not run yet (after a tool call, or when the GPU falls behind)."""
+        return len(self.encoder.frames) - self.f
+
+    # ---------------------------------------------------------------- one frame
+
+    def _autocast(self):
+        return torch.autocast(self.device.type, dtype=torch.bfloat16, enabled=self.device.type == 'cuda')
+
+    def _run(self, embeds: torch.Tensor, users: torch.Tensor, closed: torch.Tensor, *, return_all: bool = False) -> torch.Tensor:
+        """Slots through fusion and the Thinker cache; returns the last hidden state."""
+            fused, z = self.model.fusion(embeds, users, closed, history=self.state['z'])
+            self.state['z'] = (z if self.state['z'] is None else torch.cat([self.state['z'], z], dim=1))[:, -self.hist_len:]
+        if self.thinker is not None:
+            return self.thinker(fused.to(embeds.dtype), return_all=True) if return_all else self.thinker(fused.to(embeds.dtype))
+        out = self.causal.model(inputs_embeds=fused.to(embeds.dtype), past_key_values=self.state['cache'], use_cache=True)
+        self.state['cache'] = out.past_key_values
+        rows = out.last_hidden_state[0]
+        return rows if return_all else rows[-1]
+
+    def _tell(self, *message) -> None:
+        self.talker.send(message)
+
+    def _finish_reply(self, reason: str) -> list[dict]:
+        reply, self.reply = self.reply, None
+        if reply is None:
+            return []
+        if reason != 'eos':
+            self._tell('end', reply['rid'])
+        return [{'type': 'reply.done', 'frame': self.f, 'reason': reason, 'text': mimo_decode(self.model, reply['ids'])}]
+
+    def _talker_events(self) -> list[dict]:
+        """Speech of the current reply; its end when dots stops. Output of replies already closed is dropped."""
+        if self.talker is None:
+            return []
+        events = []
+        for item in self.talker.poll():
+            current = self.reply is not None and item[1] == self.reply['rid']
+            if item[0] == 'audio' and current:
+                events.append({'type': 'audio', 'frame': item[2], 'pcm48k': item[3]})
+            elif item[0] == 'done' and current:
+                events += self._finish_reply(item[2])
+        return events
+
+    def _step(self, user_frame: torch.Tensor) -> list[dict]:
+        model, device, f = self.model, self.device, self.f
+        tick = time.perf_counter()
+        events: list[dict] = []
+        if self.pending:
+            self.pending_trace = [t for message in self.pending for t in message]
+            ids = torch.tensor([[t for message in self.pending for t in message]], device=device)
+            self.pending = []
+            e = self.embed(ids)
+            self._run(e, torch.zeros_like(e), torch.zeros(ids.shape, dtype=torch.bool, device=device))
+        token_in, consumed = self.prev, self.consumed
+        if token_in == self.im_start:
+            self.is_open = True
+        closed = not (self.is_open or consumed) or (token_in == self.tok_pad and not consumed)
+        if token_in == self.im_end or consumed:
+            self.is_open = False
+        e = self.embed(torch.tensor([[token_in]], device=device))
+        if consumed:
+            e = model.control_embedding.weight[dx.YIELD_SLOT].to(e.dtype)[None, None]
+        u = model.project_user(user_frame.to(device)[None]).to(self.embed.weight.dtype)[None]
+        self.listening_trace.append({'source_frame':f, 'processed_frame':f,
+                                     'delay_frames':0, 'deferred':False})
+        h = self._run(e, u, torch.tensor([[closed]], device=device))
+        logits = self.causal.lm_head(h)
+        bias_open = self._bias_open(f)
+        if self.start_pad_bias and bias_open and not self.is_open and not self.in_header:
+            logits = logits.clone()
+            logits[..., self.tok_pad] += self.start_pad_bias
+        token = int(logits.argmax())
+        ylogit, self.yield_audio_history = yield_logits(model, h, user_frame.to(device),
+            audio_history=getattr(self, 'yield_audio_history', None), return_history=True)
+        yprob = float(ylogit.sigmoid())
+        if self.trace is not None:
+            # How sure the pad was: its logit over the best other token (< 0 means something else won).
+            others = logits.float().clone()
+            others[..., self.tok_pad] = float('-inf')
+            best = int(others.argmax())
+            self.trace.append({'f': f, 't': round(time.time(), 3), 'tok': token, 'p_yield': round(yprob, 4),
+                               'pad_margin': round(float(logits[..., self.tok_pad].float() - others[..., best]), 3),
+                               'alt': best, 'closed': bool(closed), 'consumed': bool(consumed),
+                               'inserted': len(self.pending_trace), 'listening_deferred':False,
+                               'replayed_audio_frames':0, 'listening_queue_frames':0,
+                               'replay_compute_ms':0.})
+            self.pending_trace = []
+        if consumed:
+            token = self.tok_pad
+        reply = self.reply
+        # Evaluate yield while the reply is speaking (without a Talker: until its text ends).
+        voice = self._user_run(f) if self.min_user_speech_frames > 0 else 0
+        fires, score = advance_yield(self, yprob, speaking=speaking, consumed=consumed, user_run=voice)
+        keep = 1. - score
+        if token == self.tool_open and self.tool_open is not None and reply is not None and not reply['ids']:
+            self._tell('next_patch', reply['rid'], f + 1 + self.speech_delay)
+        if reply is not None and not reply['text_finished'] and token not in (self.tok_pad, self.tool_open):
+            if token == self.im_end:
+                reply['text_finished'] = True
+                self._tell('finished', reply['rid'])
+            else:
+                reply['ids'].append(token)
+                self._tell('token', reply['rid'], token, h.detach())
+                text = mimo_decode(model, reply['ids'])
+                if len(text) > reply['sent_chars'] and not text.endswith('\ufffd'):
+                    events.append({'type': 'reply.text', 'frame': f, 'delta': text[reply['sent_chars']:]})
+                    reply['sent_chars'] = len(text)
+        if self.header_tail and token == self.im_start and not consumed:
+            # One-frame header: the rest is fixed text, written between frames (open, no user audio).
+            previous = self.im_start
+            for forced in self.header_tail:
+                e = self.embed(torch.tensor([[previous]], device=device))
+                self._run(e, torch.zeros_like(e), torch.zeros(1, 1, dtype=torch.bool, device=device))
+                previous = forced
+            token, self.is_open, self.in_header = self.header_tail[-1], True, True
+            if self.decision_with_word:
+                # The turn's first token, right after the header (training's out slot). A reply opens on this frame;
+                # a tool call is written below and its reply opens on the next frame. The talker pairs a first word
+                # with this frame's state, as training pairs it with the onset frame.
+                e = self.embed(torch.tensor([[previous]], device=device))
+                logits = self.causal.lm_head(self._run(e, torch.zeros_like(e),
+                                                       torch.zeros(1, 1, dtype=torch.bool, device=device))).clone()
+                logits[..., self.tok_pad] = float('-inf')
+                first, self.in_header = int(logits.argmax()), False
+                events += self._finish_reply('next_reply')
+                self.rid += 1
+                self.answered = True
+                self._tell('start', self.rid, f - 1)     # the talker counts from the frame before the reply opens
+                tool = first == self.tool_open and self.tool_open is not None
+                self._tell('next_patch', self.rid, f + (1 if tool else 0) + self.speech_delay)
+                events.append({'type': 'reply.started', 'frame': f})
+                if first == self.im_end:
+                    reply['text_finished'] = True
+                    self._tell('finished', self.rid)
+                elif not tool:
+                    reply['ids'].append(first)
+                    self._tell('token', self.rid, first, h.detach())
+                token = first
+        if token == self.im_start:
+            self.in_header = True
+        elif self.in_header and token == self.header_last:
+            self.in_header = False
+            events += self._finish_reply('next_reply')
+            self.rid += 1
+            self.answered = True
+            self._tell('start', self.rid, f)
+            if self.speech_delay != dx.SPEECH_DELAY_FRAMES:
+                self._tell('next_patch', self.rid, f + 1 + self.speech_delay)
+            events.append({'type': 'reply.started', 'frame': f})
+        if fires:
+            events.append({'type': 'yield', 'frame': f, 'prob': 1.0 - keep,
+                           'audio_source_frame':f,
+                           'deferred_frames':0})
+            self._tell('yield', reply['rid'])
+        self._tell('frame', f, time.time())
+        events += self._talker_events()
+        if token == self.tool_open and self.tool_open is not None and not consumed:
+            def next_tool_token(last):
+                e = self.embed(torch.tensor([[last]], device=device))
+                h = self._run(e, torch.zeros_like(e), torch.zeros(1, 1, dtype=torch.bool, device=device))
+                return int(self.causal.lm_head(h).argmax())
+            call = decode_tool_call_tokens(next_tool_token, open_id=token, close_id=self.tool_close,
+                                           stop_ids=(self.tok_pad, self.im_start, self.im_end),
+                                           max_tokens=self.max_tool_tokens)
+            text = mimo_decode(model, call, keep_special=True)
+            events.append({'type': 'tool_call', 'frame': f, 'text': text, **checked_tool_call(text)})
+            token = call[-1]
+            if self.reply is not None and not self.reply['ids']:
+                self._tell('next_patch', self.reply['rid'], f + 1 + self.speech_delay)
+        self.prev = pad_after_yield(token, fires, self.tok_pad)
+        self.consumed = fires
+        if device.type == 'cuda':
+            torch.cuda.synchronize(device)
+        self.frame_seconds.append(time.perf_counter() - tick)
+        self.f += 1
+        return events

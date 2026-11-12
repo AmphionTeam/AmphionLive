@@ -1,0 +1,382 @@
+
+
+tunnel. You talk and it talks back, at the same time: it listens while it speaks, stops when you interrupt, and in
+
+ laptop (macOS)                                              GPU node
+ ┌──────────────────────────────────────┐   ssh -L 8765      ┌──────────────────────────────────────────────┐
+ │  mic ─ echo-cancelled PCM16 16 kHz ──┼── binary frames ──▶│  Nemotron encoder (streaming, CUDA graph)    │
+ │  speaker ◀─ PCM16 48 kHz ────────────┼◀── binary frames ──│  MiMo Thinker, 1 step / 80 ms (CUDA graph)   │
+ │  events: reply / yield / tool_call ◀─┼◀── JSON ───────────│  dots.tts talker, 160 ms patches (own proc.) │
+ │  agent notices, typed text ──────────┼── JSON ───────────▶│  records every session                       │
+ │  coding agent (Pi's model) ◀ delegate│                    └──────────────────────────────────────────────┘
+ └──────────────────────────────────────┘
+```
+
+
+Contents: [Quick start](#quick-start) · [1. GPU node](#1-the-gpu-node) · [2. Environment](#2-python-environment) ·
+[3. Models](#3-models) · [4. Server](#4-run-the-server) · [5. Tunnel](#5-the-ssh-tunnel) ·
+[8. Behaviour](#8-what-to-expect-from-checkpoint-4000) · [9. Troubleshooting](#9-troubleshooting) ·
+[10. Code](#10-code-map)
+
+
+## Quick start
+
+On the GPU node:
+
+```bash
+bash scripts/setup_env.sh                       # Python env at ./.env: 10-20 min, once
+conda activate ./.env
+# edit config/model.yaml: paths to the three base models (section 3)
+python scripts/check_env.py --checkpoint /path/to/checkpoint-4000
+CKPT=/path/to/checkpoint-4000 bash scripts/start_server.sh
+tail -f runs/server_$(hostname)_8765.log        # wait for "listening on ws://127.0.0.1:8765" (5-15 min)
+```
+
+On the laptop:
+
+```bash
+ssh -N -L 8765:127.0.0.1:8765 -p <ssh port> <user>@<gpu node>     # leave it running
+echo '{"frontend": {"provider": "flexislm-duplex", "websocketUrl": "ws://127.0.0.1:8765", "voice": "serena"}}' \
+  > ~/.config/livecode/config.json
+pi                                               # then type /live and talk
+```
+
+The rest of this guide explains each step.
+
+## 1. The GPU node
+
+| Need | |
+| --- | --- |
+| GPU | one NVIDIA GPU with ≥ 40 GB: A100 / A800 80 GB, H20, H800. The Thinker uses ~25 GB, the talker process ~10 GB. The driver must support CUDA 12.8 (`nvidia-smi` shows "CUDA Version: 12.8" or higher). |
+| CPU | the frame loop is bound by Python and kernel launches, so CPU speed matters more than GPU speed (see [speed](#speed)). Any recent server CPU works; 4 free cores are enough. |
+| Disk | ~15 GB for the environment, ~30 GB for the base models, plus the checkpoint (~27 GB). |
+| Software | Linux, `git`, conda (Miniconda is enough), network access to PyPI, download.pytorch.org, GitHub and (for the models) Hugging Face. No CUDA toolkit needed. |
+| Access | SSH from your laptop to the node (for the tunnel). |
+
+## 2. Python environment
+
+`scripts/setup_env.sh` builds everything from nothing into a conda environment (Python 3.12):
+
+```bash
+bash scripts/setup_env.sh                    # at ./.env
+bash scripts/setup_env.sh /data/envs/flexislm-serve      # anywhere else
+CONDA=/opt/miniconda3/bin/conda bash scripts/setup_env.sh  # if conda is not on PATH
+```
+
+What it installs, pinned to the versions this was tested with:
+
+1. **torch 2.10.0 + torchaudio 2.10.0**, CUDA 12.8 wheels from download.pytorch.org.
+2. **requirements.txt**: transformers 5.14.1 (MiMo-V2.6 is a Qwen3.5 model, which needs transformers 5), websockets,
+   soundfile, numpy 1.26, …, with `constraints.txt` keeping torch/transformers/numpy where they are.
+3. **NeMo** from github.com/NVIDIA-NeMo/Speech at commit `097dfe9e2f`: the Nemotron streaming encoder. Its `asr`
+   extra pins transformers ≤ 4.52, which MiMo can't use, so NeMo is installed with `--no-deps` and its dependencies
+   from `requirements-nemo.txt` (the same list without that pin).
+4. **dots.tts** from github.com/rednote-hilab/dots.tts at commit `b65ca71`, cloned into `third_party/dots.tts`
+   (gitignored): the talker. It is imported from `third_party/dots.tts/src`, not pip-installed, because its package
+   metadata asks for numpy ≥ 2.2.6 while NeMo's numba needs numpy < 2 (the parts used here run on numpy 1.26). Its
+   runtime dependencies (plus `torchdiffeq`, which it imports without declaring) are in `requirements.txt`.
+5. Runs `scripts/check_env.py`.
+
+Then activate it (`conda activate ./.env`) or point the launcher at its python (`PY=./.env/bin/python`).
+
+To do it by hand, run the same commands as the script. Check the result any time with:
+
+```bash
+python scripts/check_env.py --checkpoint /path/to/checkpoint-4000
+```
+
+It checks Python, torch with a GPU, transformers' Qwen3.5 support, NeMo, websockets, dots.tts, the frontend contract,
+the three base-model paths in `config/model.yaml` and the checkpoint files, and prints `all good`.
+
+## 3. Models
+
+### The checkpoint
+
+The fine-tuned FlexiSLM checkpoint is a directory (for example `checkpoint-4000/`) with:
+
+| File | What |
+| --- | --- |
+| `lm.pt` | the Thinker (MiMo text stack), ~18 GB |
+| `audio_proj.pt` | the projector from encoder frames to Thinker embeddings |
+| `heads.pt` | the user-channel fusion and the yield head |
+| `bridge.pt` | the Thinker → talker bridge |
+| `dots_core.pt` | the talker (dots.tts), ~9 GB |
+| `dots_tokenizer/`, `duplex_config.json`, `trainer_state.pt` | not read by the server |
+
+### The base models
+
+The server builds the model from three public releases and replaces their weights with the checkpoint's (the
+encoder stays as released). Download them once, e.g. with the Hugging Face CLI from the environment
+(`pip install -U "huggingface_hub[cli]"` if `hf` is missing):
+
+```bash
+hf download XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B --local-dir /data/models/MiMo-V2.6-Distill-Qwen-9B     # ~18 GB
+hf download nvidia/nemotron-3.5-asr-streaming-0.6b --local-dir /data/models/nemotron-3.5-asr-streaming-0.6b  # ~5 GB
+hf download dots-studio/dots.tts-soar --local-dir /data/models/dots.tts-soar                         # ~5 GB
+```
+
+Then set the paths in `config/model.yaml` (the encoder path is the `.nemo` file inside its folder):
+
+```yaml
+mimo_path: /data/models/MiMo-V2.6-Distill-Qwen-9B
+encoder_path: /data/models/nemotron-3.5-asr-streaming-0.6b/nemotron-3.5-asr-streaming-0.6b.nemo
+dots_path: /data/models/dots.tts-soar
+```
+
+The rest of `config/model.yaml` is the architecture the checkpoint was trained with; leave it as it is. If the
+models are already on shared storage, point at those copies instead of downloading.
+
+## 4. Run the server
+
+### Start, check, stop
+
+```bash
+CKPT=/path/to/checkpoint-4000 bash scripts/start_server.sh                    # port 8765, GPU 0
+CKPT=/path/to/checkpoint-4000 PORT=8766 GPU=1 bash scripts/start_server.sh    # another port / GPU
+CKPT=/path/to/checkpoint-4000 bash scripts/start_server.sh --start-pad-bias 0 # extra flags go to the server
+bash scripts/stop_server.sh                                                    # stop (only this server's processes)
+```
+
+`start_server.sh` uses the `python` on PATH (or `PY=/path/to/env/bin/python`), checks the checkpoint and dots.tts,
+
+- **Loading takes 5–15 minutes.** The Thinker loads, then the talker process loads dots and compiles its fast
+  path, covering every size a reply can grow to, so no live reply stalls on a compile. The server is ready when the
+  log prints `listening on ws://127.0.0.1:PORT`.
+- **One session at a time per server.** A second client is refused with `another session is running`. For two
+  people, start two servers on two GPUs or ports.
+- **It binds 127.0.0.1 only**: reach it through an SSH tunnel (section 5).
+- **Restarting drops whoever is connected.**
+- The log has one line per session (`session start: <mode>, voice <name>, decode {...}, N prompt tokens`), one
+  `[talker] reply N: ...` line per reply (talker step times; `slow steps` lists any over 0.5 s), every tool call,
+  and on close the lag percentiles and the recording directory.
+
+### Settings
+
+everything.
+
+| Flag | Default | What it does |
+| --- | --- | --- |
+| `--start-pad-bias -1.5 --bias-window 6 38` | on | The model sometimes misses the moment to start replying after you stop talking (it wanted to, by a small margin, and stays silent). This lowers the "stay silent" logit by 1.5, only 0.5–3 s after your speech ends (microphone energy) and only until a reply starts. `--start-pad-bias 0` turns it off. |
+| `--opening-pad-bias` | off | Batched server only. A stronger start bias (e.g. `-3.5`) used instead of `--start-pad-bias` until the session's first reply, then the usual bias. A lone opening "hello" otherwise waits 6–12 s for an answer; on 13 replayed calls `-3.5` brought the first reply to 2.5–3.1 s without changing later turns (a whole-call `-3.5` tripled the replies of a 70 s call). Side effect: a long pause inside the opening sentence can draw an "ok, go on". |
+| `--yield-window 3 --yield-threshold 0.25` | on | Stop talking (yield) when the combined yield probability of the last 3 frames, 1 − Π(1 − p), reaches 0.25. |
+| `--talker process` | on | dots runs in its own process on the same GPU, beside the 80 ms frame loop. `inline` is simpler but needs a fast CPU. |
+| `--cpu-threads 4` | on | torch CPU threads per process. One thread per visible core (often 100+) burns a container's CPU quota and throttles the frame loop. Applied before the warm-up: compiled code records the thread count, and a later change recompiles it live. |
+| `--dots-optimize` | on | dots' compiled fast path. Needed for real time. |
+| `--voice-ref`, `--voices-dir` | `voices/serena_en_ref_16k.wav`, `voices/` | The default voice, and where named voices live. |
+| `--record-dir` | `runs/recordings` | Every session is recorded (section 7). `--record-dir ''` turns it off. |
+| `--eos-threshold 0.8` | | When dots ends a reply's speech. |
+| `--max-slots 16384` | | Thinker cache length: one slot per 80 ms frame plus prompt, typed text and tool calls (about 20 min of talk per session). |
+| `--no-cuda-graph` | off | The eager Thinker (41 ms a frame instead of 16), for debugging. |
+
+How the start bias was chosen: four real delegation sessions (85 user turns, counting short ones like "okay")
+replayed into one server under each setting:
+
+| Setting | User turns answered | Unprompted replies | "Bye" replies |
+| --- | --- | --- | --- |
+| no bias | 13/85 (15%) | 2 | 0 |
+| **−1.5, frames 6–38 (default)** | **34/85 (40%)** | **0** | **2** |
+| −1.0, frames 6–38 | 34/85 (40%) | 1 | 4 |
+| −1.5, frames 8–16 | 33/85 (39%) | 1 | 2 |
+| −1.0, frames 8–20 | 29/85 (34%) | 2 | 5 |
+
+A client can override these for one session without a restart:
+`{"type": "session.start", ..., "decode": {"start_pad_bias": -1.0, "bias_window": [8, 20]}}` (keys:
+`start_pad_bias`, `opening_pad_bias` (batched server), `bias_window`, `yield_window`, `yield_threshold`; logged and saved in each recording's
+`meta.json`). Replaying one recording under several settings is how the table above was made
+(`tools/live_replay_check.py`, section 7).
+
+### Voices
+
+`voices/` holds five reference recordings, picked by name per session (LiveCode's `/live voice`):
+`serena`, `vivian`, `sohee`, `ono_anna` (English, female) and `ryan` (English, male). The default is `serena`. To add a
+voice, drop a 16 kHz mono WAV of 5–10 s of clean speech into `voices/` as `NAME_ref_16k.wav`. Voices the model was
+not trained with work, but the trained five sound most natural.
+
+### Speed
+
+A frame must take under 80 ms on average. Measured with the defaults:
+
+| Node | Frame loop p50 (while talking) | Talker step (per 160 ms patch) |
+| --- | --- | --- |
+| A800, AMD EPYC 7763 | 30 ms | 54 ms |
+| H20, Xeon Platinum 8558 | 27 ms | 52 ms |
+| A100, EPYC 7742 2.25 GHz, busy shared host | ~60 ms | 55–90 ms |
+
+The Thinker's per-frame step and the encoder's chunk step replay from CUDA graphs (the Thinker on a static KV cache
+with sdpa attention), so most of the remaining time is Python and kernel launches.
+
+## 5. The SSH tunnel
+
+From the laptop, keep this running while you use LiveCode:
+
+```bash
+ssh -N -o ServerAliveInterval=15 -L 8765:127.0.0.1:8765 -p <ssh port> <user>@<gpu node>
+```
+
+The local port (first 8765) is what LiveCode connects to; the second is the server's `PORT`. With a password login,
+install your key once (`ssh-copy-id -p <port> <user>@<node>`) so the tunnel can reconnect. A recreated container has
+a new host key: `ssh-keygen -R "[<host>]:<port>"`.
+
+Check the tunnel and the server without LiveCode (needs `websockets`, `numpy`, `soundfile` on the laptop):
+
+```bash
+python tools/live_replay_check.py some_16k_mono.wav ws://127.0.0.1:8765 qa
+```
+
+It prints `session.ready`, then each reply as it happens, and per reply whether the speech kept up with real time.
+
+
+
+### Build
+
+Needs Node.js 22.19+ (or 24+), pnpm 9+, and Rust (`cargo`) for the audio engine.
+
+```bash
+pnpm install && pnpm build
+pnpm audio:package            # builds the audio engine; the raw-PCM transport this frontend uses needs a recent build
+```
+
+after every rebuild**: it loads the extension at startup.
+
+### Configure the voice frontend
+
+`~/.config/livecode/config.json` (the file Pi reads by default; delete it to go back to Pi's own voice):
+
+```json
+{"frontend": {"provider": "flexislm-duplex", "websocketUrl": "ws://127.0.0.1:8765", "voice": "serena"}}
+```
+
+To keep your usual setup, put it in another file and start Pi with `LIVECODE_CONFIG=<file> pi` instead.
+No API key is needed for this frontend.
+
+### The coding agent (delegation mode)
+
+In delegation mode the model's `delegate` calls go to Pi's own coding agent, which uses Pi's current model. That
+model must be reachable from your network. OpenAI/Codex logins fail from some regions with
+`unsupported_country_region_territory`; DeepSeek works, for example:
+
+```bash
+security add-generic-password -a "$USER" -s pi-deepseek -w '<deepseek api key>' -U      # macOS Keychain
+```
+
+then in `~/.pi/agent/auth.json` add
+
+```json
+"deepseek": {"type": "api_key", "key": "!security find-generic-password -ws 'pi-deepseek'"}
+```
+
+and choose the model in Pi with `/model`, or set `"defaultProvider": "deepseek", "defaultModel": "deepseek-flash"`
+in `~/.pi/agent/settings.json`. Check with `pi auth check --provider deepseek` (prints `ready`). The env var
+`DEEPSEEK_API_KEY=... pi` also works.
+
+### Use
+
+Start `pi` in the project you want to work on, then:
+
+| In Pi | |
+| --- | --- |
+| `/live` (Ctrl+Shift+L) | voice on / off |
+| `/live mode` | pick `delegation` (hands coding work to the agent) or `qa` (plain voice assistant): a new voice session in that mode. Typed: `/live mode qa`, `/live qa`, `/live delegation`. |
+| `/live voice` | pick a voice: a new voice session with it. Typed: `/live voice ryan`. |
+| `/live status` | which frontend and endpoint this Pi uses, e.g. `LiveCode · flexislm-duplex (ready) · ... · duplex-websocket · ws://127.0.0.1:8765` |
+| `/live mute`, `/live ptt on` | mute the microphone; push-to-talk (F8) |
+| `/live text off` | stop sending what you type in Pi's editor to the model (on by default while voice is on) |
+
+`/live mode` and `/live voice` last until Pi exits; `/live config voice <name>` writes the file. Each session starts
+from an empty context.
+
+Echo cancellation and noise suppression on the Mac normally keep the model's own voice out of the microphone, so
+laptop speakers work. If the model starts answering itself (repeating its own last line), noise suppression was
+off: use headphones.
+
+## 7. Recordings and debugging
+
+Every session is saved in `runs/recordings/<YYYYmmdd-HHMMSS>_<mode>/`:
+
+| File | |
+| --- | --- |
+| `user_16k.wav` | the microphone exactly as the server received it |
+| `assistant_48k.wav`, `stereo_48k.wav` | the model's speech, each patch at the frame that produced it; stereo = you on the left, the model on the right |
+| `events.jsonl` | every event with wall time: `reply.started` / `reply.done`, `yield`, `tool_call`, `client.input.text` (what LiveCode sent: typed text, agent notices), `stats` |
+| `frames.jsonl` | one line per 80 ms frame: `tok` (the Thinker's token), `pad_margin` (how much "stay silent" beat the runner-up: near 0 = it almost spoke), `alt` (the runner-up), `p_yield`, `inserted` (text read before the frame) |
+| `meta.json` | mode, voice, checkpoint, settings, microphone level per second |
+
+Tools:
+
+```bash
+# what was actually said: Whisper transcripts with timestamps, written to user_transcript.json (GPU, ~3 GB)
+WHISPER=openai/whisper-large-v3 python tools/transcribe_live_recordings.py runs/recordings/<session>
+# per user turn: replied after how long, or how close it came; every tool call, yield and reply
+python tools/live_recording_report.py runs/recordings/<session>
+# replay a recording into a server at real time (on the laptop through the tunnel, or on the node)
+python tools/live_replay_check.py runs/recordings/<session>/user_16k.wav ws://127.0.0.1:8765 delegation
+```
+
+The report shows each of your turns with the delay before the reply, or `NO REPLY (closest: pad by X over
+'<|im_start|>')` when the model almost started. Replaying the same `user_16k.wav` into servers with different
+settings or checkpoints compares them on identical input.
+
+## 8. What to expect from checkpoint-4000
+
+The serving pipeline runs in real time. These are behaviours of the model itself, seen in live sessions:
+
+- **Reply starts.** Replies start 0.6–1.4 s after you stop talking. Without the start bias it often doesn't reply
+  at all; with it, it answers most questions, but occasionally replies to an unclear sound, often with
+  "Bye, talk soon."
+- **Mishearing.** "Oh, I mean… the file" was delegated as "Oh, I mean the docs folder"; "Please search for the
+  weather today" became "Presearch for the water today". Typing the corrected word works: typed text goes to the
+  model (as `[USER TEXT #n]`) and on to the agent.
+- **Over-delegating.** It sometimes sends small talk to the agent ("Yeah, good, thanks.").
+- **Repeats.** It can send the same request twice in a row; LiveCode drops a delegation that repeats the previous
+  one within 30 s.
+- **Memory.** It rarely saves a standing instruction ("from now on, call me …") as a memory.
+- **Languages.** It follows the language you speak (English and Chinese tested).
+
+## 9. Troubleshooting
+
+| Symptom | Cause / fix |
+| --- | --- |
+| `setup_env.sh`: `CondaToSNonInteractiveError` | an older copy of the script: it now creates the env from conda-forge. Or run the two `conda tos accept ...` commands it prints. |
+| `setup_env.sh`: pip keeps retrying a host (`NameResolutionError`, `Retrying ...`) | the node's pip config (`pip config list`) names an index it can't reach: `PIP_CONFIG_FILE=/dev/null bash scripts/setup_env.sh`, or set your mirror with `PIP_INDEX_URL=...`. |
+| `check_env.py`: transformers without Qwen3.5 | transformers older than 5: reinstall with `-c constraints.txt`. |
+| `check_env.py`: CUDA GPU fails | no GPU visible, or the driver is older than CUDA 12.8. |
+| `dots.tts source not found` | `third_party/dots.tts` is missing: run `scripts/setup_env.sh`, or clone it at `b65ca71` and set `FLEXISLM_DOTS_SRC=<clone>/src`. |
+| `missing <checkpoint>/lm.pt` from the launcher | `CKPT` must be the checkpoint directory itself. |
+| Out of GPU memory while loading | the GPU is shared: pick a free one with `GPU=`, or stop the other job. |
+| LiveCode: `FlexiSLM server did not get ready in time` / connection refused | the tunnel is down, or the server is still loading (its log). |
+| `FlexiSLM server refused the session: another session is running` | one session per server: close the other client, or start a second server. |
+| `FlexiSLM server closed the connection` | the server was restarted or crashed: read its log. |
+| You hear Pi's built-in voice instead | Pi found no frontend config: check `~/.config/livecode/config.json`; `/live status` must name `flexislm-duplex`. A session started before the config took effect keeps its frontend: `/live` off and on. |
+| `Realtime API key is missing` | LiveCode older than main: pull and rebuild. |
+| `/live mode` or `/live voice` does nothing | LiveCode older than main, or Pi not restarted after the rebuild. |
+| Choppy or late speech | the stats (`input_lag_ms`) and the log's `packet_to_frames` / `collect` lines: above ~300 ms the node is too slow. Use `--talker process` and `--cpu-threads 4` (the defaults), or a node with a faster CPU. |
+| `[talker] reply N: ... slow steps` with multi-second steps | dots recompiled during a reply. Restart with `TORCH_LOGS=recompiles` in the environment; the log names the guard that failed. |
+| `OAuth refresh failed ... unsupported_country_region_territory` | Pi's coding agent can't reach OpenAI: switch it to DeepSeek (section 6). |
+| The model answers itself / repeats its own last line | its voice reaches your microphone: headphones, or turn macOS noise suppression on. |
+| `[paste #1]` in a delegation you didn't paste | text typed in Pi's editor goes to the model while voice is on: `/live text off`. |
+
+## 10. Code map
+
+| File | Role |
+| --- | --- |
+| `config/model.yaml` | base-model paths and architecture |
+| `scripts/` | `setup_env.sh`, `check_env.py`, `start_server.sh`, `stop_server.sh` |
+| `tools/` | recording report, Whisper transcripts, replay check |
+
+### WebSocket protocol
+
+JSON text messages for control, binary messages for audio. The microphone is the model's clock: a frame runs when
+its audio has arrived, so audio must keep flowing (LiveCode sends silence while muted).
+
+| Direction | Message | Fields |
+| --- | --- | --- |
+| client → server | `session.start` (first) | `mode: "qa" \| "delegation"`, `memories` (saved notes), `voice`, optional `decode` overrides |
+| server → client | `session.ready` | `mode`, `input_sample_rate` 16000, `output_sample_rate` 48000, `frame_ms` 80; or `error` |
+| client → server | binary | microphone audio, PCM16 LE mono 16 kHz, any packet size |
+| client → server | `input.text` | `role: "user"` (typed text, as `[USER TEXT #n]\n...`) or `"tool"` (agent notices: `progress\n...`, `result done\n...`, `result failed`, `result stopped`), `text` |
+| server → client | binary | speech, PCM16 LE mono 48 kHz, one 160 ms patch per message |
+| server → client | `reply.started`, `reply.text` (`delta`), `reply.done` (`reason`, `text`) | the reply being spoken |
+| server → client | `yield` | you cut in and the talker stopped: drop queued speech |
+| server → client | `tool_call` | `name`, `arguments`, `text` (raw `<tool_call>`) |
+| server → client | `stats` | `frame`, `backlog_frames`, `input_lag_ms`, `frame_ms_p50`, `frame_ms_max`, every 2 s |
+| client → server | `session.end` | |

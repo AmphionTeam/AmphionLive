@@ -1,0 +1,127 @@
+"""What the Thinker reads besides audio: the system prompt per mode, and messages inserted between frames.
+
+The prompt and tool list are the frontend contract the checkpoint was trained on: ``config/frontend_contract.json``
+(LiveCode-V1, checkpoint-4000 to the v2 run) or ``config/frontend_contract_v3.json`` (the v3 run), named by the
+checkpoint's ``duplex_config.json``. LiveCode checks the same hash. They must reach the model byte for byte.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+from typing import Optional
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+CONTRACT_PATH = REPO_ROOT / 'config/frontend_contract.json'
+SR = 16000          # microphone / encoder rate
+DOTS_SR = 48000     # dots speech rate
+
+
+def _frontend_tools(contract: dict) -> list[dict]:
+    """The tool list in the chat-template form MiMo renders (``tools=[...]``)."""
+    return [{'type': 'function', 'function': schema} for schema in contract['tool_schemas']]
+
+
+def load_contract(path: Path = CONTRACT_PATH) -> dict:
+    contract = json.loads(Path(path).read_text(encoding='utf-8'))
+    tools = json.dumps(_frontend_tools(contract), separators=(',', ':'), ensure_ascii=False)
+    got = hashlib.sha256(f"{contract['system_prompt']}\n{tools}".encode('utf-8')).hexdigest()
+    if got != contract['sha256']:
+        raise ValueError(f'{path}: the prompt and tools hash to {got}, the file says {contract["sha256"]}')
+    qa = hashlib.sha256(contract['qa_system_prompt'].encode('utf-8')).hexdigest()
+    if qa != contract['qa_sha256']:
+        raise ValueError(f'{path}: qa_system_prompt hashes to {qa}, the file says {contract["qa_sha256"]}')
+    return contract
+
+
+def checkpoint_contract(checkpoint) -> tuple[dict, Path]:
+    """The contract a checkpoint was trained on: its ``duplex_config.json`` names the training repo's contract file
+    (``frontend_contract``, v3 on; none before) and records its ``frontend_contract_sha256``. The file of the same
+    name in ``config/`` is used, and must hash to what the checkpoint recorded."""
+    cfg_path = Path(checkpoint) / 'duplex_config.json'
+    cfg = json.loads(cfg_path.read_text(encoding='utf-8')) if cfg_path.is_file() else {}
+    path = REPO_ROOT / 'config' / Path(cfg.get('frontend_contract') or CONTRACT_PATH.name).name
+    if not path.is_file():
+        raise ValueError(f'{cfg_path} names the frontend contract {cfg["frontend_contract"]}, '
+                         f'which this package does not have ({path})')
+    contract = load_contract(path)
+    recorded = cfg.get('frontend_contract_sha256')
+    if recorded and recorded != contract['sha256']:
+        raise ValueError(f'{cfg_path}: trained on frontend contract {recorded}, {path} is {contract["sha256"]}')
+    return contract, path
+
+
+CONTRACT = load_contract()
+FRONTEND_TOOLS = _frontend_tools(CONTRACT)
+QA_SYSTEM_PROMPT = CONTRACT['qa_system_prompt']
+
+
+def saved_memories_block(notes: list[str]) -> str:
+    """The notes saved before the session, as the prompt lists them; empty when there are none."""
+    return 'Saved memories:\n' + '\n'.join(f'- {note}' for note in notes) if notes else ''
+
+
+def frontend_system_text(memories=(), contract: Optional[dict] = None) -> str:
+    """Delegation mode's system message: the contract's prompt, then the saved memories when there are any."""
+    block = saved_memories_block([' '.join(str(m).split()) for m in memories if str(m).strip()])
+    return (contract or CONTRACT)['system_prompt'] + (f'\n\n{block}' if block else '')
+
+
+def session_tools(tools, contract: Optional[dict] = None) -> list[dict]:
+    """A delegation client's own tools (``session.start`` ``session_tools``) as training renders them after delegate
+    and memory: ``{name, description, parameters}`` each, with the contract's ``tool_text_rewrites`` applied (v3: the
+    client's livecode_* / dsh_* controls keep their names, their descriptions lose the LiveCode name)."""
+    tools = tools or []
+    if not isinstance(tools, list) or not all(
+            isinstance(tool, dict) and isinstance(tool.get('name'), str) and isinstance(tool.get('description'), str)
+            and isinstance(tool.get('parameters'), dict) for tool in tools):
+        raise ValueError('session_tools must be a list of {name, description, parameters}')
+    tools = [{'name': tool['name'], 'description': tool['description'], 'parameters': tool['parameters']}
+             for tool in tools]
+    taken = {schema['name'] for schema in (contract or CONTRACT)['tool_schemas']}
+    names = [tool['name'] for tool in tools]
+    if len(set(names)) != len(names) or taken & set(names):
+        raise ValueError(f'session_tools names must be unique and not {sorted(taken)}')
+    rewrites = (contract or CONTRACT).get('tool_text_rewrites')
+    if tools and rewrites:
+        text = json.dumps(tools, ensure_ascii=False)
+        for old, new in rewrites:
+            text = text.replace(old, new)
+        tools = json.loads(text)
+    return tools
+
+
+class MimoSessionLayout:
+    """MiMo chat pieces as the model reads them (thinking disabled), for one frontend contract."""
+
+        self.tokenizer = tokenizer
+        self.contract = contract or CONTRACT
+        self.frontend_tools = _frontend_tools(self.contract)
+        rendered = tokenizer.apply_chat_template(
+            [{'role': 'user', 'content': 'U'}, {'role': 'assistant', 'content': 'A'}],
+            tokenize=False, enable_thinking=False)
+        head = rendered.split('<|im_end|>', 1)[1]
+        header, tail = head.split('A', 1)
+        if not header.startswith('<|im_start|>assistant') or not tail.startswith('<|im_end|>'):
+            raise ValueError(f'unexpected MiMo chat template {rendered!r}')
+        self.header_ids = self.ids(header)        # the reply header the Thinker writes before a reply
+        self.im_end = tokenizer.convert_tokens_to_ids('<|im_end|>')
+
+    def ids(self, text: str) -> list[int]:
+        return self.tokenizer(text, add_special_tokens=False).input_ids
+
+    def system_text(self, mode: str, memories=()) -> str:
+
+    def system_ids(self, text: str, tools: bool | list = True) -> list[int]:
+        """The system message as MiMo's template writes it, with the tools block in delegation mode. A list adds
+        those session tools ({name, description, parameters}, already through ``session_tools``) after delegate
+        and memory."""
+        if isinstance(tools, list):
+            block = self.frontend_tools + [{'type': 'function', 'function': tool} for tool in tools]
+        else:
+        rendered = self.tokenizer.apply_chat_template(
+            [{'role': 'system', 'content': text}], tools=block, tokenize=False, enable_thinking=False)
+        return self.ids(rendered)
+
+    def message_ids(self, role: str, text: str) -> list[int]:
+        return self.ids(f'<|im_start|>{role}\n{text}<|im_end|>')

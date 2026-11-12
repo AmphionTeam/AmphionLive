@@ -1,0 +1,245 @@
+"""The FlexiSLM duplex model, for inference: build it and load a checkpoint.
+
+Parts (module names match the checkpoint's state dicts):
+
+- Thinker: MiMo-V2.6-Distill-Qwen-9B (``Qwen3_5ForCausalLM``, text stack only) reading one slot per 80 ms frame.
+- User channel: a frozen cache-aware Nemotron streaming encoder (``encoder.py``) and ``audio_proj``, an MLP from
+  encoder frames to Thinker embeddings.
+- ``fusion``: mixes each slot's text (or yield) embedding with the user's audio embedding over a causal 38-frame
+  window (``UserChannelFusion``).
+- ``control_head`` / ``control_embedding``: the yield head (slot 0 = stop talking) and the embedding the next slot
+  reads after a yield.
+- Talker: dots.tts (``third_party/dots.tts``), speaking each reply patch by patch (160 ms), with ``bridge`` adding a
+  projection of the Thinker state that wrote each text token to that token's dots embedding.
+
+A checkpoint directory holds ``lm.pt`` and ``audio_proj.pt`` (Thinker), ``heads.pt`` (fusion and yield head),
+``bridge.pt`` and ``dots_core.pt`` (talker), with ``dots_tokenizer/``.
+"""
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+from typing import Optional
+
+import torch
+import torch.nn.functional as F
+from torch import nn
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DOTS_SRC = Path(os.environ.get('FLEXISLM_DOTS_SRC', REPO_ROOT / 'third_party/dots.tts/src'))
+
+SPEECH_DELAY_FRAMES = 2       # a reply's first dots patch is generated two frames after its first text slot
+FRAMES_PER_PATCH = 2          # one dots patch (160 ms) per two 80 ms frames
+USER_FRAME_LAG = 1            # frame f hears the encoder frame over audio block f - 1
+CONTROL_SLOTS = 5
+YIELD_SLOT = 0
+DOTS_YIELD_TOKEN = '<|audio_gen_yield|>'
+
+
+def dots_on_path() -> None:
+    if not (DOTS_SRC / 'dots_tts').is_dir():
+        raise FileNotFoundError(f'dots.tts source not found at {DOTS_SRC} (see README: third_party/dots.tts)')
+    if str(DOTS_SRC) not in sys.path:
+        sys.path.insert(0, str(DOTS_SRC))
+
+
+class AudioProjector(nn.Module):
+    """LayerNorm, then a two-layer MLP from encoder frames to Thinker embeddings."""
+
+    def __init__(self, in_dim: int = ENCODER_DIM, hidden_size: int = 4096):
+        super().__init__()
+        self.norm = nn.LayerNorm(in_dim)
+        self.fc1 = nn.Linear(in_dim, hidden_size)
+        self.fc2 = nn.Linear(hidden_size, hidden_size)
+
+    def forward(self, x):
+        return self.fc2(F.gelu(self.fc1(self.norm(x))))
+
+
+class Thinker(nn.Module):
+    """The MiMo text stack plus the user-audio encoder and projector."""
+
+    def __init__(self, mimo_path: str, encoder: NemotronStreamingEncoder, attn_implementation: str = 'sdpa'):
+        super().__init__()
+        from transformers.models.qwen3_5 import Qwen3_5ForCausalLM
+        self.lm = Qwen3_5ForCausalLM.from_pretrained(mimo_path, dtype=torch.bfloat16,
+                                                     attn_implementation=attn_implementation)
+        self.lm.requires_grad_(False)
+        self.encoder = encoder
+        self.audio_proj = AudioProjector(encoder.dim, self.lm.config.hidden_size)
+
+    def _causal(self):
+        return self.lm
+
+
+class _WindowLayer(nn.Module):
+    """Pre-norm GELU block whose attention reaches ``lookback`` earlier frames."""
+
+    def __init__(self, dim: int, num_heads: int, ffn_dim: int, lookback: int):
+        super().__init__()
+        self.num_heads, self.lookback = num_heads, lookback
+        self.norm1 = nn.LayerNorm(dim)
+        self.qkv = nn.Linear(dim, 3 * dim)
+        self.out_proj = nn.Linear(dim, dim)
+        self.norm2 = nn.LayerNorm(dim)
+        self.linear1 = nn.Linear(dim, ffn_dim)
+        self.linear2 = nn.Linear(ffn_dim, dim)
+        self.relative_bias = nn.Parameter(torch.zeros(num_heads, lookback + 1))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        b, t, d = x.shape
+        q, k, v = self.qkv(self.norm1(x)).view(b, t, 3, self.num_heads, d // self.num_heads).permute(2, 0, 3, 1, 4)
+        index = torch.arange(t, device=x.device)
+        distance = index[:, None] - index[None, :]
+        bias = self.relative_bias[:, distance.clamp(0, self.lookback)]
+        bias = bias.masked_fill((distance < 0) | (distance > self.lookback), float('-inf'))
+        attn = F.scaled_dot_product_attention(q, k, v, attn_mask=bias.to(q.dtype).unsqueeze(0))
+        x = x + self.out_proj(attn.transpose(1, 2).reshape(b, t, d))
+        return x + self.linear2(F.gelu(self.linear1(self.norm2(x))))
+
+
+class UserChannelFusion(nn.Module):
+    """The Thinker input per slot: the carrier (the text or yield embedding on open slots, the user embedding on
+    closed ones) plus ``open_user_scale * user`` on open slots plus ``residual_scale * up(LN(window))``, where the
+
+    def __init__(self, hidden_size: int, *, dim: int = 1024, window_frames: int = 38, num_layers: int = 2,
+        super().__init__()
+        self.hidden_size, self.dim, self.window_frames = int(hidden_size), int(dim), int(window_frames)
+        self.carrier_proj = nn.Linear(hidden_size, dim, bias=False)
+        self.user_proj = nn.Linear(hidden_size, dim, bias=False)
+        self.window_pad = nn.Parameter(torch.zeros(dim))
+        lookback = self.window_frames - 1
+        self.window_transformer = nn.ModuleList(
+            _WindowLayer(dim, num_heads, ffn_mult * dim, lookback // num_layers + int(i < lookback % num_layers))
+            for i in range(num_layers))
+        self.norm = nn.LayerNorm(dim)
+        self.up_proj = nn.Linear(dim, hidden_size, bias=False)
+        self.residual_scale = nn.Parameter(torch.zeros(()))
+        self.open_user_scale = nn.Parameter(torch.zeros(()))
+
+    def window(self, z: torch.Tensor) -> torch.Tensor:
+        pad = self.window_pad.to(z.dtype).expand(z.shape[0], self.window_frames - 1, -1)
+        x = torch.cat([pad, z], dim=1)
+        for layer in self.window_transformer:
+            x = layer(x)
+        return x[:, self.window_frames - 1:]
+
+    def forward(self, text: torch.Tensor, user: torch.Tensor, closed: torch.Tensor,
+                history: Optional[torch.Tensor] = None):
+        """text, user [B, T, H]; closed [B, T]. ``history`` [B, W, dim]: earlier ``z`` (incremental decode).
+        Returns the Thinker input [B, T, H] and this call's ``z``."""
+        closed = closed.unsqueeze(-1)
+        carrier = torch.where(closed, user, text)
+        z = self.carrier_proj(carrier) + self.user_proj(user)
+        if history is None:
+            window = self.window(z)
+        else:
+            window = self.window(torch.cat([history, z], dim=1))[:, history.shape[1]:]
+        open_user = torch.where(closed, torch.zeros_like(user), user)
+        return carrier + self.open_user_scale * open_user + self.residual_scale * self.up_proj(self.norm(window)), z
+
+
+class ThinkerTalkerBridge(nn.Module):
+    """``text_scale * W(LN(h))``: what the Thinker state ``h`` adds to a dots text-token embedding."""
+
+    def __init__(self, thinker_dim: int = 4096, talker_dim: int = 1536):
+        super().__init__()
+        self.norm = nn.LayerNorm(thinker_dim)
+        self.proj = nn.Linear(thinker_dim, talker_dim, bias=False)
+        self.text_scale = nn.Parameter(torch.tensor(0.0))
+
+    def condition(self, hidden: torch.Tensor) -> torch.Tensor:
+        return self.text_scale * self.proj(self.norm(hidden))
+
+
+class FlexiSLMDuplex(nn.Module):
+    """Thinker, fusion, yield head and (optionally) dots with its bridge, plus the MiMo token ids the loop needs."""
+
+    def __init__(self, thinker: Thinker, dots, tokenizer, *, fusion_dim: int = 1024, fusion_window: int = 38,
+        super().__init__()
+        self.thinker, self.dots = thinker, dots
+        hidden = int(thinker.lm.config.hidden_size)
+        self.control_embedding = nn.Embedding(CONTROL_SLOTS, hidden)
+        self.control_head = nn.Linear(hidden, CONTROL_SLOTS)
+        self.audio_yield_head = None
+        if yield_audio_config is not None:
+            options = dict(yield_audio_config)
+            audio_dim = int(thinker.encoder.dim)
+            if options.pop('audio_dim', audio_dim) != audio_dim:
+                raise ValueError('yield audio_dim must match the frozen encoder')
+        self.bridge = None if dots is None else ThinkerTalkerBridge(hidden, int(dots.core.llm.config.hidden_size))
+        self.mimo_tokenizer = tokenizer
+        self.pad_id = int(tokenizer.pad_token_id)
+        self.im_start = int(tokenizer.convert_tokens_to_ids('<|im_start|>'))
+        self.im_end = int(tokenizer.convert_tokens_to_ids('<|im_end|>'))
+        self.tool_call_ids = (int(tokenizer.convert_tokens_to_ids('<tool_call>')),
+                              int(tokenizer.convert_tokens_to_ids('</tool_call>')))
+        self.user_lag = USER_FRAME_LAG
+
+    def _causal(self):
+        return self.thinker._causal()
+
+    def project_user(self, frames: torch.Tensor) -> torch.Tensor:
+        proj = self.thinker.audio_proj
+        return proj(frames.to(dtype=next(proj.parameters()).dtype))
+
+
+def load_dots_tokenizer(dots_path: str):
+    """dots' tokenizer plus the duplex yield token."""
+    from transformers import AddedToken, AutoTokenizer
+    tok = AutoTokenizer.from_pretrained(dots_path, local_files_only=True)
+    if DOTS_YIELD_TOKEN not in tok.get_vocab():
+        tok.add_tokens([AddedToken(DOTS_YIELD_TOKEN, special=True, normalized=False)], special_tokens=True)
+    return tok
+
+
+def load_dots(dots_path: str, device):
+    """dots.tts from its release, its vocabulary grown by ``<|audio_gen_yield|>`` (the checkpoint's
+    ``dots_core.pt`` then replaces every weight)."""
+    dots_on_path()
+    from dots_tts.models.dots_tts.model import DotsTtsModel
+    dots = DotsTtsModel.from_pretrained(dots_path)
+    tok = load_dots_tokenizer(dots_path)
+    if len(tok) != len(dots.tokenizer):
+        dots.core.llm.resize_token_embeddings(len(tok), mean_resizing=False)
+        dots.tokenizer = tok
+        dots.core.tokenizer = tok
+    return dots.to(device)
+
+
+def load_model(cfg: dict, checkpoint: str, device, *, with_dots: bool = True):
+    """The model on ``device`` with ``checkpoint``'s weights, in eval mode, and the MiMo tokenizer.
+    ``with_dots=False`` leaves the talker out (it runs in its own process, ``talker.ProcessTalker``)."""
+    from transformers import AutoTokenizer
+    ckpt = Path(checkpoint)
+    tokenizer = AutoTokenizer.from_pretrained(cfg['mimo_path'])
+    encoder = NemotronStreamingEncoder(cfg['encoder_path'], cfg['att_context_size'])
+    thinker = Thinker(cfg['mimo_path'], encoder, attn_implementation=cfg.get('attn_implementation', 'sdpa'))
+    # State dicts go through host memory: a second copy of the 18 GB Thinker does not fit beside it on a 40 GB card.
+    thinker.lm.load_state_dict(torch.load(ckpt / 'lm.pt', map_location='cpu'))
+    thinker.audio_proj.load_state_dict(torch.load(ckpt / 'audio_proj.pt', map_location='cpu'))
+    thinker.to(device)
+    thinker.audio_proj.float()
+    dots = load_dots(cfg['dots_path'], device) if with_dots else None
+    heads = torch.load(ckpt / 'heads.pt', map_location='cpu')
+    model = FlexiSLMDuplex(thinker, dots, tokenizer, fusion_dim=int(cfg.get('fusion_dim', 1024)),
+    validate_audio_yield_checkpoint(model, heads)
+        model.fusion.load_state_dict(heads['fusion'])
+    model.control_embedding.load_state_dict(heads['control_embedding'])
+    model.control_head.load_state_dict(heads['control_head'])
+        model.fusion.to(device)
+    model.control_embedding.to(device)
+    model.control_head.to(device)
+    if model.audio_yield_head is not None:
+        model.audio_yield_head.load_state_dict(heads['audio_yield_head'])
+        model.audio_yield_head.to(device)
+    if dots is not None:
+        model.bridge.load_state_dict(torch.load(ckpt / 'bridge.pt', map_location='cpu'))
+        model.bridge.to(device)
+        dots.core.load_state_dict(torch.load(ckpt / 'dots_core.pt', map_location='cpu'))
+    model.eval()
+    if dots is not None:
+        dots.set_optimize(False)
+    return model, tokenizer

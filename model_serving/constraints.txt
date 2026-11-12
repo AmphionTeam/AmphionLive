@@ -1,0 +1,6 @@
+# Keep the source installs (NeMo, dots.tts) from moving these.
+torch==2.10.0
+torchaudio==2.10.0
+transformers==5.14.1
+tokenizers==0.22.2
+numpy==1.26.4

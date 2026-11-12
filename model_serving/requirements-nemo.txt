@@ -1,0 +1,46 @@
+# NeMo's runtime dependencies (its requirements.txt, requirements_asr.txt and requirements_lightning.txt at 097dfe9e2f)
+# without its transformers<=4.52 pin: MiMo-V2.6 needs transformers 5, and the NeMo ASR modules used here work with it.
+# NeMo itself goes in with --no-deps (scripts/setup_env.sh):
+#   pip install --no-deps "nemo_toolkit @ git+https://github.com/NVIDIA-NeMo/Speech.git@097dfe9e2f"
+#   pip install -r requirements-nemo.txt -c constraints.txt
+# Versions: the environment this was tested in.
+braceexpand==0.1.7
+cloudpickle==3.0.0
+editdistance==0.8.1
+einops==0.8.2
+fiddle==0.3.0
+fsspec==2024.12.0
+g2p-en==2.1.0
+hydra-core==1.3.2
+jiwer==4.0.0
+kaldi-python-io==1.2.2
+lhotse==1.32.2
+librosa==0.11.0
+lightning==2.4.0
+marshmallow==3.26.2
+numba==0.67.0
+omegaconf==2.3.0
+onnx==1.17.0
+optuna==4.9.0
+peft==0.20.0
+protobuf==4.24.4
+pyannote.core==5.0.0
+pyannote.metrics==3.2.1
+pydub==0.25.1
+pyloudnorm==0.2.0
+python-dateutil==2.9.0.post0
+resampy==0.4.3
+ruamel.yaml==0.18.17
+scikit-learn==1.9.0
+scipy==1.17.1
+sentencepiece==0.2.2
+sox==1.5.0
+tensorboard==2.20.0
+text-unidecode==1.3
+texterrors==0.5.1
+torchmetrics==1.9.0
+wandb==0.28.0
+webdataset==1.0.2
+wget==3.2
+whisper_normalizer==0.1.15
+wrapt==2.3.0

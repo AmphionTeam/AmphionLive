@@ -1,0 +1,16 @@
+# Base models and architecture of the FlexiSLM duplex checkpoints (checkpoint-4000).
+  # huggingface.co/XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B (the Thinker; the checkpoint's lm.pt replaces its weights)
+  # huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b, the .nemo file (frozen user-audio encoder)
+  # huggingface.co/dots-studio/dots.tts-soar (the talker; the checkpoint's dots_core.pt replaces its weights)
+
+# Architecture: must match the checkpoint.
+att_context_size: [56, 1]      # Nemotron chunked attention: 56 frames back, 1 ahead (160 ms chunks)
+fusion_dim: 1024
+fusion_window_frames: 38       # the user-channel fusion window (38 x 80 ms)
+thinker_hidden_size: 4096
+
+# Run settings, used only when the checkpoint has no train_config.yaml in or beside its directory (copy the run's
+# train_config.yaml next to the checkpoint, or pass --header-frames / --talker-number-words). These defaults are
+# checkpoint-4000's; the v2 run (checkpoint-5000 on) needs header_frames: 1 and talker_number_words: true.
+header_frames: null            # null: the whole reply header, one token per frame; 1: only <|im_start|> takes a frame
+talker_number_words: false     # the talker reads numbers as words

@@ -1,0 +1,995 @@
+"""The talker: dots.tts speaking each reply patch by patch (160 ms) from the Thinker's text.
+
+``DotsTurn`` is one reply on the Thinker clock: each due step pushes one dots text token (with the Thinker state that
+wrote it, through the bridge) and decodes one patch, or stalls until the next token's word is complete.
+
+``TalkerWorker`` drives replies from messages, in the order the frame loop produces them:
+
+- ``('start', rid, f)``: a reply opened at frame ``f``; its first patch is due ``SPEECH_DELAY_FRAMES`` later.
+- ``('token', rid, token, hidden)``: one reply text token and the Thinker state that wrote it.
+- ``('finished', rid)``: the reply's ``<|im_end|>``.
+- ``('next_patch', rid, f)``: a tool call moved the reply's first patch.
+- ``('yield', rid)``: the user cut in; the talker steps ``<|audio_gen_yield|>`` and stops.
+- ``('frame', f)``: frame ``f`` is over; the talker runs if a patch is due.
+- ``('end', rid)``: the frame loop closed the reply (a new one started, or the session ended).
+
+It answers ``('audio', rid, f, pcm48k)`` and ``('done', rid, reason)``. ``LocalTalker`` runs it inline in the frame
+loop; ``ProcessTalker`` runs it in its own process on the same GPU, so dots' patches don't add to the Thinker's
+80 ms budget (both are bound by kernel launches, not by the GPU).
+"""
+from __future__ import annotations
+
+import os
+import queue
+import time
+import types
+from pathlib import Path
+from typing import Optional
+
+import soundfile as sf
+import torch
+
+
+
+class DotsTurn:
+    """dots for one reply, driven on the Thinker clock: one text slot, then one patch."""
+
+    # Process-wide talker options (``TalkerPool`` sets them in its processes): the cached streaming vocoder
+    # (``stream_vocoder``: same audio, ~13 instead of ~28 ms a patch on an H20) and the ODE steps.
+    cached_vocoder = False
+    ode_steps = 10
+    # Leave the decoder of each patch to the caller (``_pool_main`` runs all replies' patches of a cycle as one
+    # batch, ``BatchVocoder``); the LSTM front runs here, in order. Needs ``cached_vocoder``.
+    batch_vocoder = False
+
+    def __init__(self, model, g_cond, *, eos_threshold: float, ode=None, max_patches: int = 500):
+        ode = ode or ('euler', DotsTurn.ode_steps, 1.2)
+        dx.dots_on_path()
+        from dots_tts.data.pipelines.tts_pipeline import TTS_INTERLEAVE_PREFIX
+        self.model, self.dots = model, model.dots
+        tok = self.dots.tokenizer
+        self.prefix = tok.encode(TTS_INTERLEAVE_PREFIX, add_special_tokens=False)
+        self.tce = self.dots.core.text_cond_end_id
+        self.yield_id = tok.convert_tokens_to_ids(dx.DOTS_YIELD_TOKEN)
+        device = next(self.dots.core.parameters()).device
+        # dots keeps its LLM StaticCache and FM buffers in workspaces shared by every reply (fixed addresses for its
+        # compiled steps), and allocating a reply resets them: park the reply that holds them first.
+        owner = getattr(self.dots, '_flexislm_owner', None)
+        if owner is not None:
+            owner._park()
+        self.saved = None
+        self.state = self.dots._allocate_generate_state(max_audio_patch_count=max_patches, device=device,
+                                                        dtype=torch.bfloat16 if device.type == 'cuda' else torch.float32)
+        self.dots._flexislm_owner = self
+        self.vocoder = self.dots._get_vocoder_inference()
+        self.voc_state = self.vocoder.init_stream_state(batch_size=1, chunk_size=self.dots.core.latent_patch_size)
+        self.svoc = None
+        self.pending: list[torch.Tensor] = []      # decoder inputs waiting for the batched vocoder
+        if DotsTurn.cached_vocoder:
+            self.svoc = StreamingVocoder(self.vocoder)
+        self.g_cond, self.eos_threshold, self.ode = g_cond, eos_threshold, ode
+        self.started, self.tce_pushed, self.done = False, False, False
+        self.chunks, self.patches = [], 0
+
+    # Several replies (one per session) can share one dots: the one stepping holds the shared workspaces; the
+    # others keep a copy of their part (``_park``) and put it back when they step again (``_acquire``). About
+    # 0.1 ms per switch: the LLM cache up to its length, the FM buffers up to theirs.
+
+    def _shared(self):
+        st = self.state
+        layers = getattr(st.llm_state.cache, 'layers', None) or []
+        return layers, st.fm_sequence, st.fm_cfg_sequence
+
+    def _park(self) -> None:
+        if self.done or getattr(self.dots, '_flexislm_owner', None) is not self:
+            return
+        layers, fm, cfg = self._shared()
+        n, m = int(self.state.llm_state.seq_len), int(self.state.fm_seq_len)
+        if self.state.llm_hiddens is not None:     # an output buffer of the compiled step the next reply reuses
+            self.state.llm_hiddens = self.state.llm_hiddens.clone()
+        self.saved = {
+            'kv': [(l.keys[:, :, :n].clone(), l.values[:, :, :n].clone(), l.cumulative_length.clone())
+                   if getattr(l, 'is_initialized', False) else None for l in layers],
+            'fm': None if fm is None else fm[:, :m].clone(), 'cfg': None if cfg is None else cfg[:, :m].clone()}
+        self.dots._flexislm_owner = None
+
+    def _acquire(self) -> None:
+        owner = getattr(self.dots, '_flexislm_owner', None)
+        if owner is self:
+            return
+        if owner is not None:
+            owner._park()
+        saved, (layers, fm, cfg) = self.saved, self._shared()
+        if saved is None:
+            raise RuntimeError('dots reply lost its workspace (parked without a copy)')
+        for layer, kv in zip(layers, saved['kv']):
+            if kv is None or not getattr(layer, 'is_initialized', False):
+                continue
+            n = kv[0].shape[2]
+            layer.keys.zero_()
+            layer.values.zero_()
+            layer.keys[:, :, :n].copy_(kv[0])
+            layer.values[:, :, :n].copy_(kv[1])
+            layer.cumulative_length.copy_(kv[2])
+        for buf, part in ((fm, saved['fm']), (cfg, saved['cfg'])):
+            if buf is not None:
+                buf.zero_()
+                buf[:, :part.shape[1]].copy_(part)
+        self.saved = None
+        self.dots._flexislm_owner = self
+
+    def _push(self, ids: list[int], hidden_rows: list[Optional[torch.Tensor]]):
+        if not self.started:
+            ids, hidden_rows = self.prefix + ids, [None] * len(self.prefix) + hidden_rows
+            self.started = True
+        llm = self.dots.core.llm
+        dev = llm.get_input_embeddings().weight.device
+        emb = llm.get_input_embeddings()(torch.tensor([ids], device=dev))
+        rows = [r for r in hidden_rows if r is not None]
+        if rows and self.model.bridge is not None:
+            mask = torch.tensor([[r is not None for r in hidden_rows]], device=dev)
+            ctx = torch.zeros(1, len(ids), rows[0].shape[-1], device=dev, dtype=rows[0].dtype)
+            for i, r in enumerate(hidden_rows):
+                if r is not None:
+                    ctx[0, i] = r
+            emb = emb + (self.model.bridge.condition(ctx.to(self.model.bridge.proj.weight.dtype))
+                         * mask[..., None]).to(emb.dtype)
+        fast = bool(getattr(self.dots, '_optimize_enabled', False))
+        _, self.state.llm_hiddens, _ = self.dots._get_llm_inference().step(
+            self.state.llm_state, inputs_embeds=emb, request_logits=False, optimize=fast, compile_static=fast,
+            max_sequence_length=self.dots._llm_max_sequence_length)
+        self.dots._append_hidden_chunk(self.state, self.state.llm_hiddens)
+
+    def eos_prob(self) -> float:
+        return float(self.dots.core.eos_proj(self.state.llm_hiddens).float().softmax(-1)[0, -1, 1])
+
+    def _patch(self) -> None:
+        patch = self.dots._decode_next_audio(self.state, g_cond=self.g_cond, ode_method=self.ode[0],
+                                             num_steps=self.ode[1], guidance_scale=self.ode[2])
+        self.dots._consume_audio_patch(self.state, audio_patch=patch)
+        self.patches += 1
+        fast = bool(getattr(self.dots, '_optimize_enabled', False))
+        if self.svoc is not None and DotsTurn.batch_vocoder:
+            self.pending.append(self.svoc.front(self.dots.core.io_helper.denormalize(patch)))
+            return
+        if self.svoc is not None:
+            chunk = self.svoc.step(self.dots.core.io_helper.denormalize(patch))
+        else:
+            chunk = self.vocoder.stream_step(self.dots.core.io_helper.denormalize(patch), self.voc_state,
+                                             optimize=fast, profile_step=self.patches, use_compiled=fast)
+        self.chunks.append(chunk.reshape(-1).float().cpu())
+
+    def step(self, token: Optional[int], hidden_row, text_finished: bool) -> str:
+        """One slot + patch. Returns 'patch', 'stall', or 'eos'."""
+        if token is not None or text_finished or self.tce_pushed:
+            self._acquire()
+        if token is not None:
+            self._push([token], [hidden_row])
+        elif text_finished and not self.tce_pushed:
+            self._push([self.tce], [None])
+            self.tce_pushed = True
+        elif self.tce_pushed:
+            self.dots._append_hidden_chunk(self.state, self.state.llm_hiddens)
+        else:
+            return 'stall'
+        stop = self.tce_pushed and self.eos_prob() > self.eos_threshold
+        self._patch()
+        if stop or self.patches >= 500:
+            self._release()
+            self.done = True
+            return 'eos'
+        return 'patch'
+
+    def push_yield(self) -> float:
+        """Text step ``<|audio_gen_yield|>``; returns the EOS probability on the stop patch."""
+        self._acquire()
+        self._push([self.yield_id], [None])
+        prob = self.eos_prob()
+        self._release()
+        self.done = True
+        return prob
+
+    def _release(self) -> None:
+        if getattr(self.dots, '_flexislm_owner', None) is self:
+            self.dots._flexislm_owner = None
+        self.saved = None
+
+
+@torch.no_grad()   # the grad mode is part of every compiled graph's guards: match the live loop
+def warm_up_talker(model, g_cond, patches: int = 499) -> float:
+    """One throw-away dots turn of ``patches`` patches, so each growth bucket of dots' compiled caches
+    (DiT KV cache, patch-encoder mask, flex-attention block mask; they double as a reply grows) is
+    compiled before a live reply reaches it. Each bucket otherwise stalls one frame for seconds.
+    Returns the wall time. Only useful with ``model.dots.set_optimize(True)``."""
+    start = time.perf_counter()
+    turn = DotsTurn(model, g_cond, eos_threshold=2.0)   # never stops on EOS
+    ids = turn.dots.tokenizer('The quick brown fox jumps over the lazy dog. ' * 80, add_special_tokens=False).input_ids
+    k = 0
+    while not turn.done and turn.patches < patches:
+        turn.step(ids[k] if k < len(ids) else None, None, k >= len(ids))
+        k += 1
+    return time.perf_counter() - start
+
+
+def _boundary_after(text: str, end: int) -> bool:
+    """A dots token is stable once its word is complete: a non-alphanumeric character follows it."""
+    return any(not ch.isalnum() for ch in text[end:])
+
+
+def mimo_decode(model, ids: list[int], keep_special: bool = False) -> str:
+    if not ids:
+        return ''
+    return model.mimo_tokenizer.decode(ids, skip_special_tokens=not keep_special)
+
+
+def pad_after_yield(token: int, fired: bool, pad: int) -> int:
+    """The frame after a yield consumes it; its input is the yield embedding, then pad history."""
+    return pad if fired else token
+
+
+def load_wave(path: str) -> torch.Tensor:
+    """A reference recording as 16 kHz mono float."""
+    dx.dots_on_path()
+    from dots_tts.utils.audio import high_quality_resample
+    wave, sr = sf.read(path, dtype='float32', always_2d=True)
+    wave = torch.from_numpy(wave.mean(1)).contiguous()
+    if sr != SR:
+        wave = high_quality_resample(wave[None], orig_sr=sr, target_sr=SR)[0]
+    return wave
+
+
+def voice_condition(model, wave16: torch.Tensor, device):
+    """dots' speaker conditioning for a 16 kHz reference recording: the voice the replies are spoken in."""
+    dx.dots_on_path()
+    from dots_tts.utils.audio import high_quality_resample
+    ref48 = high_quality_resample(wave16[None], orig_sr=SR, target_sr=DOTS_SR)[0]
+    return model.dots._prepare_prompt_conditioning(ref48.to(device), use_prompt_prefill=False).g_cond
+
+
+class TalkerWorker:
+    def __init__(self, model, g_cond, *, eos_threshold: float = 0.8, batched=None, dit=None, enc=None,
+                 number_words: bool = False):
+        """``model`` needs ``dots``, ``bridge`` and ``mimo_tokenizer`` (a FlexiSLMDuplex with dots has them).
+        ``number_words``: dots reads the reply with numbers in words (``talker_text``), for checkpoints trained with
+        ``talker_number_words``; a number that may still grow is held back, as in training.
+        ``batched``: a ``batched_dots.BatchedDotsLLM``; replies are then ``BatchedTurn`` and the process steps them
+        with ``plan_frame`` / ``finish_frame`` around one ``BatchedDotsStep`` for all sessions."""
+        self.model, self.g_cond, self.eos_threshold = model, g_cond, eos_threshold
+        self.number_words = number_words
+        self.batched = batched
+        self.dit, self.enc = dit, enc          # batched_dit pools (with ``batched``), or None
+        self.device = next(model.dots.core.parameters()).device
+        self.reply = None
+        self.log = None     # set to a callable to get one line per finished reply (statuses, step times)
+
+    def handle(self, message: tuple) -> list[tuple]:
+        kind, reply = message[0], self.reply
+        if kind == 'start':
+            _, rid, f = message
+            self._report()
+            self.reply = {'rid': rid, 'ids': [], 'hidden': [], 'text_finished': False, 'pushed': 0,
+                          'text': '', 'mimo_ends': [], 'dots': None,
+                          'next_patch': f + 1 + dx.SPEECH_DELAY_FRAMES, 'yield': False, 'trace': [],
+                          'talker': self._new_turn()}
+            return []
+        if kind == 'frame':
+            if reply is None:
+                return []
+            sent = message[2] if len(message) > 2 else None
+            return self._frame(message[1], None if sent is None else time.time() - sent)
+        if reply is None or message[1] != reply['rid']:
+            return []
+        if kind == 'token':
+            hidden = message[3]
+            if not isinstance(hidden, torch.Tensor):      # from ProcessTalker: (float32 array, dtype name)
+                hidden = torch.from_numpy(hidden[0]).to(self.device, getattr(torch, hidden[1]))
+            reply['ids'].append(message[2])
+            # Decoded once per token: the text, and its length after each token (to pair dots tokens with states).
+            reply['text'] = mimo_decode(self.model, reply['ids'])
+            reply['mimo_ends'].append(len(reply['text']))
+            reply['dots'] = None
+            reply['hidden'].append(hidden.to(self.device))
+        elif kind == 'finished':
+            reply['text_finished'] = True
+            reply['dots'] = None       # a held-back trailing number is final now
+        elif kind == 'next_patch':
+            reply['next_patch'] = message[2]
+        elif kind == 'yield':
+            reply['yield'] = True
+        elif kind == 'end':
+            self._report()
+            reply['talker']._release()
+            self.reply = None
+        return []
+
+    def _report(self) -> None:
+        reply = self.reply
+        if self.log is None or reply is None or not reply['trace']:
+            return
+        trace = reply['trace']
+        stalls = [f for f, status, _, _ in trace if status == 'stall']
+        steps = [took for _, status, took, _ in trace if status != 'stall']
+        lags = [lag for *_, lag in trace if lag is not None]
+        self.log(f"[talker] reply {reply['rid']}: {len(steps)} patches, {len(stalls)} stalls "
+                 f"(frames {stalls[:12]}{'...' if len(stalls) > 12 else ''}), step ms mean "
+                 f"{1000 * sum(steps) / max(1, len(steps)):.0f} max {1000 * max(steps, default=0):.0f}, "
+                 f"queue lag ms max {1000 * max(lags, default=0):.0f}, text_finished {reply['text_finished']}"
+                 + (f", slow steps (patch index: ms) {slow}" if (slow := [(i, round(1000 * took)) for i, (_, status, took, _)
+                    in enumerate(trace) if status != 'stall' and took > 0.5]) else ''))
+
+    def _new_turn(self):
+        if self.batched is not None:
+            return BatchedTurn(self.model, self.g_cond, self.batched, eos_threshold=self.eos_threshold,
+                               ode=('euler', DotsTurn.ode_steps, 1.2), dit=self.dit, enc=self.enc)
+        return DotsTurn(self.model, self.g_cond, eos_threshold=self.eos_threshold)
+
+    def _frame(self, f: int, lag=None) -> list[tuple]:
+        plan, out = self.plan_frame(f, lag)
+        if plan is None:
+            return out
+        talker = plan['reply']['talker']
+        before, pending = len(talker.chunks), len(talker.pending)
+        status = talker.step(*plan['args'])
+        audio = [('audio', plan['rid'], f, chunk) for chunk in talker.chunks[before:]]
+        audio += [('audio_pending', plan['rid'], f, talker) for _ in range(len(talker.pending) - pending)]
+        talker.chunks = []
+        return self.finish_frame(plan, status, audio)
+
+    def plan_frame(self, f: int, lag=None):
+        """Frame ``f``'s talker step, decided now (the text known so far): (plan, []) when a step is due, else
+        (None, outputs). ``finish_frame`` books the step's result."""
+        reply = self.reply
+        if reply is None:
+            return None, []
+        tick = time.perf_counter()
+        talker, rid = reply['talker'], reply['rid']
+        if talker.done or f < reply['next_patch']:
+            return None, []
+        if reply['yield']:
+            talker.push_yield()
+            self._report()
+            self.reply = None
+            return None, [('done', rid, 'yield')]
+        text = reply['text']
+        if reply['dots'] is None:      # dots tokens of the text so far, once per text change
+            said, said_ends, stable = text, None, len(text)
+            if self.number_words:
+                stable = talker_text.stable_length(text, reply['text_finished'])
+                said, said_ends = talker_text.spoken(text[:stable])
+            enc = self.model.dots.tokenizer(said, add_special_tokens=False, return_offsets_mapping=True)
+            reply['dots'] = (list(enc.input_ids), [end for _, end in enc['offset_mapping']], said, said_ends,
+                             stable == len(text))
+        dots_ids, ends, said, said_ends, whole = reply['dots']
+        j = reply['pushed']
+        final = j < len(ends) and ((reply['text_finished'] and whole) or _boundary_after(said, ends[j]))
+        hidden_row = None
+        if final:
+            # The Thinker position that wrote it: by its end in the Thinker's text (a number's words end where it does).
+            source_end = ends[j] if said_ends is None or not ends[j] else said_ends[ends[j] - 1]
+            mimo_ends = reply['mimo_ends']
+            pos = next((i for i, end in enumerate(mimo_ends) if end >= source_end), len(mimo_ends) - 1)
+            hidden_row = reply['hidden'][max(0, pos)]
+        return {'reply': reply, 'rid': rid, 'f': f, 'final': final, 'tick': tick, 'lag': lag,
+                'args': (dots_ids[j] if final else None, hidden_row, reply['text_finished'] and j >= len(ends))}, []
+
+    def finish_frame(self, plan: dict, status: str, audio: list) -> list[tuple]:
+        reply, rid, f, final = plan['reply'], plan['rid'], plan['f'], plan['final']
+        out = list(audio)
+        reply['trace'].append((f, status, time.perf_counter() - plan['tick'], plan['lag']))
+        if status == 'stall':
+            reply['next_patch'] = f + 1
+        else:
+            reply['pushed'] += int(final)
+            reply['next_patch'] = f + dx.FRAMES_PER_PATCH
+            if status == 'eos':
+                if self.reply is reply:
+                    self._report()
+                    self.reply = None
+                out.append(('done', rid, 'eos'))
+        return out
+
+
+@torch.no_grad()
+def warm_up_bridge(model, g_cond, patches: int = 499) -> float:
+    """A throw-away turn shaped like a live reply: a short text whose tokens carry Thinker states, then speech with
+    no new text (after ``<|text_cond_end|>``) up to ``patches``. warm_up_talker feeds no states and never runs out of
+    text, so without this each dots cache growth bucket compiles during the first live replies that reach it: patches
+    stall for 5-20 s."""
+    start = time.perf_counter()
+    turn = DotsTurn(model, g_cond, eos_threshold=2.0)    # never stops on EOS
+    ids = turn.dots.tokenizer('Sure, here is what I found in the code.', add_special_tokens=False).input_ids
+    dim = model.bridge.norm.normalized_shape[0]
+    device = next(model.bridge.parameters()).device
+    k = 0
+    while not turn.done and turn.patches < patches:
+        hidden = torch.randn(dim, device=device, dtype=torch.bfloat16) if k < len(ids) else None
+        turn.step(ids[k] if k < len(ids) else None, hidden, k >= len(ids))
+        k += 1
+    return time.perf_counter() - start
+
+
+class LocalTalker:
+    """The talker inline in the frame loop: every message is handled at once."""
+
+    def __init__(self, worker: TalkerWorker):
+        self.worker, self.out = worker, []
+
+    def send(self, message: tuple) -> None:
+        self.out.extend(self.worker.handle(message))
+
+    def poll(self) -> list[tuple]:
+        out, self.out = self.out, []
+        return out
+
+    def close(self) -> None:
+        pass
+
+
+def exit_with_parent() -> None:
+    """A talker process ends when the server that started it dies, even by SIGKILL (Linux parent-death signal);
+    the loops below also check the parent pid while idle, for platforms without it."""
+    import signal
+    import sys
+    if not sys.platform.startswith('linux'):
+        return
+    try:
+        import ctypes
+        libc = ctypes.CDLL('libc.so.6', use_errno=True)
+        libc.prctl(1, signal.SIGTERM)          # PR_SET_PDEATHSIG
+        if os.getppid() == 1:                  # the parent already died before prctl
+            os._exit(0)
+    except OSError:
+        pass
+
+
+def _talker_main(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float, optimize: bool,
+                 warmup_patches: int, inbox, outbox, cpu_threads: int = 0):
+    exit_with_parent()
+    parent = os.getppid()
+    torch.set_grad_enabled(False)
+    from transformers import AutoTokenizer
+    device = torch.device('cuda')
+    t = time.time()
+    # Weights in host memory first, cast, then onto the GPU: loading dots in fp32 on the GPU and casting there peaks
+    # at about twice its bf16 size, which a server sharing the card (a standby beside the live one) cannot spare.
+    dots = dx.load_dots(cfg['dots_path'], 'cpu')
+    bridge = dx.ThinkerTalkerBridge(int(cfg.get('thinker_hidden_size', 4096)),
+                                    int(dots.core.llm.config.hidden_size)).to(device)
+    ckpt = Path(checkpoint)
+    bridge.load_state_dict(torch.load(ckpt / 'bridge.pt', map_location='cpu'))
+    dots.core.load_state_dict(torch.load(ckpt / 'dots_core.pt', map_location='cpu'))
+    dots.eval()
+    if optimize:
+        dots.core.to(torch.bfloat16)
+    dots.to(device)
+    if optimize:
+        dots.set_optimize(True)
+    model = types.SimpleNamespace(dots=dots, bridge=bridge, mimo_tokenizer=AutoTokenizer.from_pretrained(cfg['mimo_path']))
+    if cpu_threads > 0:
+        # Before the warm-up: torch.compile guards on the thread count, so changing it later makes every warmed-up
+        # graph recompile during live replies (5-20 s stalls).
+        torch.set_num_threads(cpu_threads)
+    with torch.autocast('cuda', dtype=torch.bfloat16):
+        g_cond = voice_condition(model, load_wave(voice_ref), device)
+        if optimize and warmup_patches > 0:
+            warm_up_talker(model, g_cond, warmup_patches)
+            warm_up_bridge(model, g_cond, patches=warmup_patches)
+    worker = TalkerWorker(model, g_cond, eos_threshold=eos_threshold,
+                          number_words=bool(cfg.get('talker_number_words', False)))
+    voices = {voice_ref: g_cond}
+    worker.log = lambda line: print(line, flush=True)
+    outbox.put(('ready', time.time() - t))
+    with torch.autocast('cuda', dtype=torch.bfloat16):
+        while True:
+            try:
+                message = inbox.get(timeout=5)
+            except queue.Empty:
+                if os.getppid() != parent:      # the server died without closing us: free the GPU
+                    return
+                continue
+            if message[0] == 'reset':
+                worker.reply = None
+                if len(message) > 1 and message[1]:     # the session's voice: a reference recording
+                    if message[1] not in voices:
+                        voices[message[1]] = voice_condition(model, load_wave(message[1]), device)
+                    worker.g_cond = voices[message[1]]
+                continue
+            if message[0] == 'close':
+                return
+            for item in worker.handle(message):
+                if item[0] == 'audio':      # numpy pickles inline; a tensor would go by fd and wait on this process
+                    item = item[:3] + (item[3].numpy(), time.time())
+                outbox.put(item)
+
+
+class ProcessTalker:
+    """The talker in a child process on the same GPU, fed by queue; ``poll`` collects what it has produced."""
+
+    def __init__(self, cfg: dict, checkpoint: str, voice_ref: str, *, eos_threshold: float = 0.8,
+                 optimize: bool = True, warmup_patches: int = 499, cpu_threads: int = 0):
+        import torch.multiprocessing as mp
+        ctx = mp.get_context('spawn')
+        self.inbox, self.outbox = ctx.Queue(), ctx.Queue()
+        self.process = ctx.Process(target=_talker_main, daemon=True,
+                                   args=(cfg, checkpoint, voice_ref, eos_threshold, optimize, warmup_patches,
+                                         self.inbox, self.outbox, cpu_threads))
+        self.process.start()
+        self.delays: list[float] = []    # patch made -> collected by the frame loop, seconds
+
+    def wait_ready(self, timeout: float = 3600.0) -> float:
+        message = self.outbox.get(timeout=timeout)
+        if message[0] != 'ready':
+            raise RuntimeError(f'talker process: {message}')
+        return message[1]
+
+    def send(self, message: tuple) -> None:
+        if message[0] == 'token':
+            # Plain arrays pickle inline; torch would share the tensor by fd, a handshake with the busy child.
+            hidden = message[3].detach()
+            message = message[:3] + ((hidden.float().cpu().numpy(), str(hidden.dtype).split('.')[-1]),)
+        self.inbox.put(message)
+
+    def poll(self) -> list[tuple]:
+        out = []
+        while True:
+            try:
+                item = self.outbox.get_nowait()
+            except queue.Empty:
+                return out
+            if item[0] == 'audio':
+                self.delays.append(time.time() - item[4])
+                item = item[:3] + (torch.from_numpy(item[3]),)
+            out.append(item)
+
+    def reset(self, voice_ref: str | None = None) -> None:
+        """A new session: forget any reply (its late audio is dropped by reply id); speak with ``voice_ref``."""
+        self.inbox.put(('reset', voice_ref))
+
+    def close(self) -> None:
+        self.inbox.put(('close',))
+        self.process.join(timeout=10)
+
+
+def _pool_main(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float, optimize: bool,
+               warmup_patches: int, inbox, outbox, cpu_threads: int = 0, device: str = 'cuda',
+               options: Optional[dict] = None):
+    """One talker process of a ``TalkerPool``: a ``TalkerWorker`` per session, all on one dots (``DotsTurn`` parks
+    the shared workspaces of the replies not stepping). Messages are handled in arrival order.
+
+    In thread mode (``options['thread']``) it runs inside the server process instead: everything (loading, warm-up,
+    the compiled graphs, every cycle) on its own low-priority CUDA stream, so the engine's high-priority stream gets
+    the GPU first; and between cycles it waits while ``options['pause']`` (a ``threading.Event``) is set."""
+    options = options or {}
+    if options.get('thread'):
+        low = torch.cuda.Stream(torch.device(device), priority=0)        # 0 is the lowest priority
+        with torch.cuda.stream(low):
+            return _pool_body(cfg, checkpoint, voice_ref, eos_threshold, optimize, warmup_patches, inbox, outbox,
+                              0, device, options)
+    exit_with_parent()                  # a process of its own: end with the server
+    return _pool_body(cfg, checkpoint, voice_ref, eos_threshold, optimize, warmup_patches, inbox, outbox,
+                      cpu_threads, device, options)
+
+
+def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float, optimize: bool,
+               warmup_patches: int, inbox, outbox, cpu_threads: int, device: str, options: dict):
+    torch.set_grad_enabled(False)
+    from transformers import AutoTokenizer
+    device = torch.device(device)
+    if device.type == 'cuda' and device.index is not None:
+        torch.cuda.set_device(device)
+    t = time.time()
+    # Weights in host memory first, cast, then onto the GPU: loading dots in fp32 on the GPU and casting there peaks
+    # at about twice its bf16 size, which a server sharing the card (a standby beside the live one) cannot spare.
+    dots = dx.load_dots(cfg['dots_path'], 'cpu')
+    bridge = dx.ThinkerTalkerBridge(int(cfg.get('thinker_hidden_size', 4096)),
+                                    int(dots.core.llm.config.hidden_size)).to(device)
+    ckpt = Path(checkpoint)
+    bridge.load_state_dict(torch.load(ckpt / 'bridge.pt', map_location='cpu'))
+    dots.core.load_state_dict(torch.load(ckpt / 'dots_core.pt', map_location='cpu'))
+    dots.eval()
+    if optimize:
+        dots.core.to(torch.bfloat16)
+    dots.to(device)
+    if optimize:
+        dots.set_optimize(True)
+    DotsTurn.cached_vocoder = bool(options.get('cached_vocoder', False))
+    DotsTurn.ode_steps = int(options.get('ode_steps', 10))
+    DotsTurn.batch_vocoder = DotsTurn.cached_vocoder and bool(options.get('batch_vocoder', False))
+    batcher = None
+    if DotsTurn.batch_vocoder:
+        batcher = BatchVocoder()
+    stepper = llm_rows = dit = enc = None
+    if options.get('batched_dots'):
+        # Every reply's step of a cycle in phases (batched_dots): LLM rows pooled, vocoder batched.
+        DotsTurn.cached_vocoder, DotsTurn.batch_vocoder, batcher = True, False, None
+        llm_rows = BatchedDotsLLM(dots.core, max_rows=int(options.get('max_replies', 32)))
+        if options.get('batched_dit'):
+            # ... and the DiT ODE and the patch encoder of every reply with a pool row in one call each.
+            dit, enc = make_batched_dit(dots, rows=int(options.get('dit_rows', 8)),
+                                        patches=int(options.get('dit_patches', 128)),
+                                        nfe=int(options.get('ode_steps', 10)))
+        stepper = BatchedDotsStep(llm_rows, dit=dit, enc=enc)
+    if options.get('vocoder_bf16'):
+        dots.vocoder.decoder.to(torch.bfloat16)
+    model = types.SimpleNamespace(dots=dots, bridge=bridge, mimo_tokenizer=AutoTokenizer.from_pretrained(cfg['mimo_path']))
+    if cpu_threads > 0:
+        torch.set_num_threads(cpu_threads)
+    voices = {}
+
+    def voice(path):
+        path = path or voice_ref
+        if path not in voices:
+            voices[path] = voice_condition(model, load_wave(path), device)
+        return voices[path]
+    with torch.autocast('cuda', dtype=torch.bfloat16):
+        g_cond = voice(voice_ref)
+        if optimize and warmup_patches > 0:
+            keep, DotsTurn.batch_vocoder = DotsTurn.batch_vocoder, False
+            warm_up_talker(model, g_cond, warmup_patches)
+            warm_up_bridge(model, g_cond, patches=warmup_patches)
+            DotsTurn.batch_vocoder = keep
+        if batcher is not None:     # capture the batch graphs now, not during the first replies
+            _warm_batch_vocoder(model, g_cond, batcher)
+        if stepper is not None:
+            _warm_batched_dots(model, g_cond, llm_rows, stepper, dit, enc)
+    workers: dict[int, TalkerWorker] = {}
+    outbox.put(('ready', time.time() - t))
+    import os
+    parent = os.getppid()
+    with torch.autocast('cuda', dtype=torch.bfloat16):
+        while True:
+            # One cycle: every message queued now (all sessions' frames that are due), each session's patch computed
+            # in order; with the batched vocoder, all of the cycle's patches are then decoded in one call.
+            try:
+                messages = [inbox.get(timeout=5)]
+            except queue.Empty:
+                if os.getppid() != parent:      # the server died without closing us: free the GPU
+                    return
+                continue
+            pause = options.get('pause')
+            if pause is not None:               # the engine is behind: let it have the GPU first (bounded)
+                waited = 0.0
+                while pause.is_set() and waited < options.get('max_pause', 0.2):
+                    time.sleep(0.005)
+                    waited += 0.005
+            while len(messages) < 512:
+                try:
+                    messages.append(inbox.get_nowait())
+                except queue.Empty:
+                    break
+            outputs, round_, planned = [], [], set()
+            for message in messages:
+                kind = message[0]
+                if kind == 'close_all':
+                    return
+                if kind == 'ping':          # answered after everything queued before it
+                    outputs.append((None, ('pong', message[1])))
+                    continue
+                if kind == 'swap':          # another checkpoint's weights in place (hot_swap), answered like a ping
+                    _, key, swap_ckpt, files, number_words = message
+                    try:
+                        swap_talker(dots, bridge, swap_ckpt, files)
+                        cfg['talker_number_words'] = bool(number_words)
+                        voices.clear()      # voice conditioning comes from dots
+                    except Exception as error:
+                        import traceback
+                        traceback.print_exc()
+                        outputs.append((None, ('error', ('swap', key), f'{type(error).__name__}: {error}')))
+                    outputs.append((None, ('pong', key)))
+                    continue
+                sid = message[1]
+                try:
+                    if stepper is not None and sid in planned and (kind != 'msg' or message[2][0] != 'token'):
+                        _flush(stepper, outputs, round_)        # this session's earlier frame runs first
+                        planned.clear()
+                    if kind == 'open':
+                        workers[sid] = TalkerWorker(model, voice(message[2]), eos_threshold=eos_threshold,
+                                                    batched=llm_rows, dit=dit, enc=enc,
+                                                    number_words=bool(cfg.get('talker_number_words', False)))
+                        workers[sid].log = lambda line, sid=sid: print(f'[talker s{sid}] {line[9:]}', flush=True)
+                    elif kind == 'close':
+                        worker = workers.pop(sid, None)
+                        if worker is not None and worker.reply is not None:
+                            worker.reply['talker']._release()
+                    elif sid in workers and stepper is not None and message[2][0] == 'frame':
+                        sent = message[2][2] if len(message[2]) > 2 else None
+                        plan, out = workers[sid].plan_frame(message[2][1], None if sent is None else time.time() - sent)
+                        outputs.extend((sid, item) for item in out)
+                        if plan is not None:
+                            plan['worker'] = workers[sid]
+                            outputs.append((sid, ('plan', plan)))
+                            round_.append(len(outputs) - 1)
+                            planned.add(sid)
+                    elif sid in workers:
+                        outputs.extend((sid, item) for item in workers[sid].handle(message[2]))
+                except Exception as error:      # this session's talker fails; the others go on
+                    import traceback
+                    traceback.print_exc()
+                    workers.pop(sid, None)
+                    outputs.append((None, ('error', sid, f'{type(error).__name__}: {error}')))
+            if stepper is not None:
+                _flush(stepper, outputs, round_)
+            if batcher is not None:
+                _run_batch_vocoder(batcher, outputs)
+            for sid, item in _expand(outputs):
+                if sid is None:
+                    outbox.put(item)
+                    continue
+                if item[0] == 'audio':
+                    item = item[:3] + (item[3].numpy(), time.time())
+                outbox.put(('out', sid, item))
+
+
+def _flush(stepper, outputs: list, round_: list) -> None:
+    """Run the planned steps of this round as one ``BatchedDotsStep`` and put each one's outputs (audio, maybe
+    'done') where its plan was. A failing round fails only its sessions."""
+    if not round_:
+        return
+    plans = [outputs[i][1][1] for i in round_]
+    try:
+        results = stepper.run([(p['reply']['talker'], *p['args']) for p in plans])
+    except Exception as error:
+        import traceback
+        traceback.print_exc()
+        for i, p in zip(round_, plans):
+            outputs[i] = (None, ('error', outputs[i][0], f'{type(error).__name__}: {error}'))
+        round_.clear()
+        return
+    for i, p, (status, audio) in zip(round_, plans, results):
+        items = [] if audio is None else [('audio', p['rid'], p['f'], audio.reshape(-1).float().cpu())]
+        outputs[i] = (outputs[i][0], ('many', p['worker'].finish_frame(p, status, items)))
+    round_.clear()
+
+
+def _expand(outputs: list):
+    for sid, item in outputs:
+        if item[0] == 'many':
+            for sub in item[1]:
+                yield sid, sub
+        else:
+            yield sid, item
+
+
+def make_batched_dit(dots, *, rows: int, patches: int = 128, nfe: int = 10, compile: bool = True):
+    """``--batched-dit``: the DiT pool (``rows`` replies of up to ``patches`` patches; longer ones continue on dots'
+    own path) and the patch encoder pool (same rows, whole replies)."""
+    sampling = dots.config.sampling
+    mode = sampling.solver if sampling is not None else dots.core.mode
+    solver = dots._get_dit_solver(solver_mode=mode)
+    lens = tuple(b for b in (64, 128, 256, 512) if b < patches) + (int(patches),)
+    dit = BatchedDiT(solver, max_rows=rows, max_patches=patches, len_buckets=lens, nfe=nfe, compile=compile)
+    enc = BatchedPatchEncoder(dots._get_patch_encoder_inference(), max_rows=rows, max_patches=512, compile=compile)
+    return dit, enc
+
+
+def _warm_batched_dots(model, g_cond, llm, stepper, dit=None, enc=None) -> None:
+    """Capture the batched LLM graphs and every vocoder bucket with throw-away replies, before live replies; with
+    batched_dit, compile and capture the DiT and patch encoder graphs of every bucket too."""
+    llm.capture_all()
+    if dit is not None:
+        t = time.time()
+        dit.modulations(g_cond)
+        n = dit.capture_all() + enc.capture_all()
+        print(f'[talker] batched DiT / patch encoder: {n} graphs in {time.time() - t:.0f} s', flush=True)
+    n = stepper.voc.BUCKETS[-1]
+    turns = [BatchedTurn(model, g_cond, llm, eos_threshold=2.0, dit=dit, enc=enc)
+             for _ in range(min(n, len(llm.free)))]
+    ids = model.dots.tokenizer('Warm up the batched talker for every bucket now please.',
+                               add_special_tokens=False).input_ids
+    for k, b in enumerate((len(turns), len(turns)) + tuple(stepper.voc.BUCKETS)):
+        stepper.run([(t, ids[k % len(ids)], None, False) for t in turns[:min(b, len(turns))]])
+    for t in turns:
+        t._release()
+
+
+def _run_batch_vocoder(batcher, outputs: list) -> None:
+    """Replace each ``audio_pending`` placeholder with its patch's audio: round k decodes every reply's k-th
+    pending patch in one batched call (a reply that made two patches this cycle needs two rounds, in order)."""
+    slots = [i for i, (_, item) in enumerate(outputs) if item[0] == 'audio_pending']
+    if not slots:
+        return
+    queues: dict[int, list[int]] = {}
+    turns_of: dict[int, DotsTurn] = {}
+    for i in slots:
+        queues.setdefault(id(outputs[i][1][3]), []).append(i)
+        turns_of[id(outputs[i][1][3])] = outputs[i][1][3]
+    k = 0
+    while True:
+        round_ = [q[k] for q in queues.values() if len(q) > k]
+        if not round_:
+            break
+        turns = [outputs[i][1][3] for i in round_]
+        audio = batcher.run([(t.svoc, t.pending[k]) for t in turns])
+        for i, a in zip(round_, audio):
+            sid, item = outputs[i]
+            outputs[i] = (sid, ('audio', item[1], item[2], a.reshape(-1).float().cpu()))
+        k += 1
+    for turn in turns_of.values():
+        turn.pending.clear()
+
+
+def _warm_batch_vocoder(model, g_cond, batcher) -> None:
+    """Capture the batched vocoder graph of every bucket (with throw-away replies)."""
+    n = batcher.BUCKETS[-1]
+    turns = [DotsTurn(model, g_cond, eos_threshold=2.0) for _ in range(n)]
+    ids = model.dots.tokenizer('Warm up the batched vocoder for every bucket now please.',
+                               add_special_tokens=False).input_ids
+    k = 0
+    for b in (n, n) + tuple(batcher.BUCKETS):    # two full rounds make every row batchable, then each bucket
+        for t in turns:
+            t.step(ids[k % len(ids)], None, False)
+        k += 1
+        batcher.run([(t.svoc, t.pending[-1]) for t in turns[:b]])
+        for t in turns:
+            t.pending.clear()
+    for t in turns:
+        t._release()
+
+
+class TalkerPool:
+    """``procs`` talker processes (on ``device``, which may be another GPU), each speaking for the sessions assigned
+    to it (fewest sessions first). Output is routed back by session id, so a session never receives another's
+    audio, whatever reply ids are in flight."""
+
+    def __init__(self, cfg: dict, checkpoint: str, voice_ref: str, *, procs: int = 2, device: str = 'cuda',
+                 eos_threshold: float = 0.8, optimize: bool = True, warmup_patches: int = 499, cpu_threads: int = 0,
+                 options: Optional[dict] = None, thread: bool = False):
+        """``thread``: the talkers run as threads of this process on a low-priority CUDA stream (``_pool_main``)
+        instead of processes, so on a shared GPU they only fill the gaps the engine leaves; ``pause`` holds them
+        back while the engine catches up."""
+        import threading
+        import torch.multiprocessing as mp
+        ctx = mp.get_context('spawn')
+        self.inboxes, self.outboxes, self.processes = [], [], []
+        self.thread = bool(thread)
+        self.paused = threading.Event()
+        for _ in range(int(procs)):
+            if self.thread:
+                inbox, outbox = queue.Queue(), queue.Queue()
+                process = threading.Thread(target=_pool_main, daemon=True, name='talker',
+                                           args=(cfg, checkpoint, voice_ref, eos_threshold, optimize,
+                                                 warmup_patches, inbox, outbox, 0, device,
+                                                 dict(options or {}, thread=True, pause=self.paused)))
+            else:
+                inbox, outbox = ctx.Queue(), ctx.Queue()
+                process = ctx.Process(target=_pool_main, daemon=True,
+                                      args=(cfg, checkpoint, voice_ref, eos_threshold, optimize, warmup_patches,
+                                            inbox, outbox, cpu_threads, device, options))
+            process.start()
+            self.inboxes.append(inbox)
+            self.outboxes.append(outbox)
+            self.processes.append(process)
+        self.assigned: dict[int, int] = {}
+        self.out: dict[int, list] = {}
+        self.errors: dict[int, str] = {}
+        self.delays: list[float] = []
+        self.pongs: set = set()
+
+    def wait_ready(self, timeout: float = 3600.0) -> float:
+        took = 0.0
+        for outbox in self.outboxes:
+            message = outbox.get(timeout=timeout)
+            if message[0] != 'ready':
+                raise RuntimeError(f'talker process: {message}')
+            took = max(took, message[1])
+        return took
+
+    def open(self, sid: int, voice: Optional[str]) -> 'SessionTalker':
+        load = [0] * len(self.inboxes)
+        for k in self.assigned.values():
+            load[k] += 1
+        k = min(range(len(load)), key=lambda i: load[i])
+        self.assigned[sid] = k
+        self.out[sid] = []
+        self.inboxes[k].put(('open', sid, voice))
+        return SessionTalker(self, sid)
+
+    def close(self, sid: int) -> None:
+        k = self.assigned.pop(sid, None)
+        self.out.pop(sid, None)
+        if k is not None:
+            self.inboxes[k].put(('close', sid))
+
+    def send(self, sid: int, message: tuple) -> None:
+        k = self.assigned.get(sid)
+        if k is None:
+            return
+        if message[0] == 'token':
+            hidden = message[3].detach()
+            message = message[:3] + ((hidden.float().cpu().numpy(), str(hidden.dtype).split('.')[-1]),)
+        self.inboxes[k].put(('msg', sid, message))
+
+    def collect(self) -> None:
+        for outbox in self.outboxes:
+            while True:
+                try:
+                    item = outbox.get_nowait()
+                except queue.Empty:
+                    break
+                if item[0] == 'error':
+                    self.errors[item[1]] = item[2]
+                    continue
+                if item[0] == 'pong':
+                    self.pongs.add(item[1])
+                    continue
+                _, sid, item = item
+                if sid not in self.out:
+                    continue         # a closed session's late output
+                if item[0] == 'audio':
+                    self.delays.append(time.time() - item[4])
+                    item = item[:3] + (torch.from_numpy(item[3]),)
+                self.out[sid].append(item)
+        if len(self.delays) > 20000:
+            del self.delays[:10000]
+
+    def has_output(self, sid: int) -> bool:
+        return bool(self.out.get(sid))
+
+    def take(self, sid: int) -> list:
+        out = self.out.get(sid) or []
+        if out:
+            self.out[sid] = []
+        return out
+
+    def status(self) -> dict:
+        load = [0] * len(self.inboxes)
+        for k in self.assigned.values():
+            load[k] += 1
+        d = sorted(self.delays[-2000:])
+        return {'procs': len(self.inboxes), 'sessions_per_proc': load,
+                'alive': [p.is_alive() for p in self.processes],
+                'collect_lag_ms_p99': round(1000 * d[int(len(d) * .99)], 1) if d else None}
+
+    def pause(self, on: bool) -> None:
+        """Thread mode: hold the talkers between cycles (at most ~0.2 s each) while the engine is behind."""
+        if on:
+            self.paused.set()
+        else:
+            self.paused.clear()
+
+    def drain(self, timeout: float = 600.0) -> None:
+        """Wait until every process has handled everything sent so far."""
+        token = time.time()
+        for inbox in self.inboxes:
+            inbox.put(('ping', (token, id(inbox))))
+        want = {(token, id(inbox)) for inbox in self.inboxes}
+        end = time.time() + timeout
+        while not want <= self.pongs and time.time() < end:
+            self.collect()
+            time.sleep(0.01)
+
+    def swap(self, checkpoint: str, files, number_words: bool, timeout: float = 900.0) -> None:
+        """Every talker process loads ``files`` of ``checkpoint`` into its loaded weights (no session open)."""
+        token = ('swap', time.time())
+        for inbox in self.inboxes:
+            inbox.put(('swap', (token, id(inbox)), str(checkpoint), list(files), bool(number_words)))
+        want = {(token, id(inbox)) for inbox in self.inboxes}
+        end = time.time() + timeout
+        while not want <= self.pongs and time.time() < end:
+            self.collect()
+            time.sleep(0.01)
+        failed = [self.errors.pop(('swap', key)) for key in want if ('swap', key) in self.errors]
+        if failed or not want <= self.pongs:
+            raise RuntimeError(f'talker swap failed: {failed or "timed out"}')
+
+    def shutdown(self) -> None:
+        for inbox in self.inboxes:
+            inbox.put(('close_all',))
+        for p in self.processes:
+            p.join(timeout=10)
+
+
+class SessionTalker:
+    """One session's view of a ``TalkerPool`` (the ``send`` / ``poll`` of ``ProcessTalker``)."""
+
+    def __init__(self, pool: TalkerPool, sid: int):
+        self.pool, self.sid = pool, sid
+
+    def send(self, message: tuple) -> None:
+        self.pool.send(self.sid, message)
+
+    def poll(self) -> list[tuple]:
+        self.pool.collect()
+        if self.sid in self.pool.errors:
+            raise RuntimeError(f'talker: {self.pool.errors.pop(self.sid)}')
+        return self.pool.take(self.sid)
