@@ -1,0 +1,271 @@
+# Install from source
+
+Build LiveCode from a checkout, load it into Pi, Claude Code, Codex CLI or DSH, and start a
+first voice session.
+
+Use this route to work on LiveCode, to get [what 0.1.0 lacks](install.md#what-010-does-not-have),
+or for Codex CLI, which has no published package. Every step ends with a check: stop at the
+first that fails and see [troubleshooting.md](troubleshooting.md). Steps 4, 7 and 8 differ
+by host: follow only the part for yours. The published packages are in
+[install.md](install.md), the development loop in
+[development.md](../contributing/development.md), and what was tried by hand under
+
+| Host | Version | Sidecar platforms |
+| --- | --- | --- |
+| Pi | 1.1.0 or newer | Linux x64 (including WSL 2 with WSLg), macOS arm64 |
+| Claude Code | a version that loads plugin hook modules (CI runs 2.1.318) | Linux x64, macOS arm64 |
+| Codex CLI | a version with `codex plugin` and lifecycle hooks (CI runs 0.166.0) | Linux x64, macOS arm64 |
+| DSH | DeepSeek Harness desktop 0.2.0-rc.2 | macOS arm64, Linux x64 |
+
+## Let your coding agent do it
+
+Paste this into a coding agent that can run shell commands, with your host filled in:
+
+```text
+Set up LiveCode for <your host: Pi, Claude Code, Codex CLI or DSH> on this machine.
+
+   and follow docs/get-started/from-source.md in the clone, only the parts for my host.
+2. Run each step's check before the next; skip anything already installed at a recent
+   enough version.
+3. Ask me before any command that needs sudo, changes my shell profile, or changes how my
+   credentials are stored. Never print or commit login tokens.
+4. DSH: quit it before editing its profile; keep every existing setting, only add LiveCode.
+5. Stop and tell me if a check fails and docs/get-started/troubleshooting.md doesn't
+   fix it.
+6. For signing in, the browser audio check, restarting my host and the first voice session,
+   tell me exactly what to do and wait.
+
+End with a short summary: what you installed, what you skipped, what I still need to do.
+```
+
+## 1. System packages
+
+The sidecar is a Rust program that builds the Opus codec from source, so it needs a C
+toolchain and CMake, and on Linux also `pkg-config` and the ALSA headers. It uses CoreAudio
+on macOS, and PulseAudio or PipeWire's PulseAudio server on Linux, falling back to ALSA.
+
+| System | Install |
+| --- | --- |
+| macOS | `xcode-select --install`, then `brew install cmake git` |
+| Debian, Ubuntu | `sudo apt update`, then `sudo apt install -y build-essential cmake pkg-config libasound2-dev pulseaudio-utils git` |
+| Fedora | `sudo dnf install -y gcc gcc-c++ make cmake pkgconf-pkg-config alsa-lib-devel pulseaudio-utils git` |
+
+Check, and if `pactl info` fails, see [No sound server](troubleshooting.md#no-sound-server):
+
+```bash
+cmake --version                    # macOS: prints a version
+xcode-select -p                    # macOS: prints the developer tools folder
+pkg-config --modversion alsa       # Linux: prints a version
+pactl info | grep "Server Name"    # Linux: names the PulseAudio or PipeWire server
+```
+
+## 2. Node.js and pnpm
+
+Install Node.js 22.19 or newer and pnpm 9 or newer. Any Node.js version manager works; with
+[fnm](https://github.com/Schniz/fnm):
+
+```bash
+curl -fsSL https://fnm.vercel.app/install | bash
+# open a new shell, then:
+fnm install 22
+fnm default 22
+corepack enable
+corepack prepare pnpm@9 --activate
+node --version                                    # v22.19.0 or newer
+node -p "process.platform + '-' + process.arch"   # linux-x64 or darwin-arm64
+pnpm --version                                    # 9 or newer
+```
+
+## 3. Rust
+
+The build uses `~/.cargo/bin/cargo` whenever it exists, even if another `cargo` comes first
+on your `PATH`; update that one with `rustup update` when it is too old.
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+. "$HOME/.cargo/env"
+cargo --version   # 1.82 or newer
+```
+
+## 4. Your host and a ChatGPT sign-in
+
+Install your host if you do not have it yet:
+
+| Host | Install | Check |
+| --- | --- | --- |
+| Pi | `npm install -g @earendil-works/pi-coding-agent` | `pi --version` prints 1.1.0 or newer |
+| Claude Code | `npm install -g @anthropic-ai/claude-code` | `claude --version` prints a version |
+| Codex CLI | `npm install -g @openai/codex` | `codex plugin --help` lists `marketplace` |
+| DSH | install the desktop app, launch it once so it creates its profile, then quit it fully | `ls ~/.dsh/profiles/desktop/package.json` finds the manifest |
+
+Then sign in for voice, with its checks, as in
+[install.md, step 3](install.md#3-sign-in-for-voice): Pi uses its own `/login`; Claude Code,
+Codex CLI and DSH read the Codex CLI's file-backed login. A coding agent hands this to you.
+
+## 5. Build LiveCode
+
+The repository is private: you need a GitHub account with access to it, and Git signed in
+over HTTPS (for example with `gh auth login`) or an SSH key. Keep the folder after setup:
+every host loads LiveCode from it.
+
+```bash
+cd LiveCode
+pnpm install
+pnpm build
+pnpm audio:package
+pnpm test                                                                                    # all tests pass
+```
+
+`pnpm audio:package` compiles the sidecar (`cargo build --release --locked`; the first build
+`pnpm dsh:install` does the same three steps with a frozen lockfile and builds only
+`livecode-dsh` and the shared packages it depends on.
+
+## 6. Check your audio (optional, no account needed)
+
+Run the audio check on the sidecar step 5 built. Without a path, `pnpm audio:doctor` first
+builds a debug sidecar with Cargo (`LIVECODE_AUDIO_BINARY` names a binary instead).
+
+```bash
+```
+
+It lists your microphones and speakers and prints a local address. Check: open it and run
+the browser check as in [install.md, step 5](install.md#5-check-your-audio-optional).
+
+## 7. Add LiveCode to your host
+
+Run these from the LiveCode folder. Each host then runs LiveCode from the checkout, so a
+rebuild needs no reinstall ([Update](#update)). In Pi or Claude Code, `/live status` prints
+`LiveCode · Codex voice (gpt-live-1-codex) · ChatGPT login · no frontend configured`.
+
+### Pi
+
+```bash
+pi install ./packages/adapter-pi
+```
+
+### Claude Code
+
+`--plugin-dir` loads the plugin for that session only, and the plugin runs LiveCode's host
+or put the flag in an alias with the absolute path.
+
+```bash
+claude --plugin-dir "$PWD/packages/adapter-claude/plugin"
+```
+
+### Codex CLI
+
+Put the plugin's commands on your `PATH`, then register the plugin with Codex CLI.
+`livecode-codex install` runs `codex plugin marketplace add` with the plugin folder, then
+`codex plugin add livecode-codex@livecode`; Codex CLI copies the plugin into its own cache,
+under `$CODEX_HOME/plugins/cache/livecode/`.
+
+```bash
+livecode-codex install
+which livecode-codex-host livecode-codex-hook     # both resolve
+codex plugin list                                 # lists livecode-codex@livecode as installed, enabled
+```
+
+Then start Codex CLI, open `/hooks`, and review and enable LiveCode's seven hooks:
+`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`, `Interrupt` and
+`SessionEnd`. Start or resume a session afterwards: the `SessionStart` hook hands LiveCode
+the session it serves. If `/hooks` lists none, run `livecode-codex install` again.
+
+### DSH
+
+With DSH quit, merge the two profile manifest entries as in [install.md, DSH](install.md#dsh),
+keeping every existing entry, but point the dependency at your checkout with an absolute
+path: `"livecode-dsh": "link:/absolute/path/to/LiveCode/packages/adapter-dsh"`. Do not
+install the separate `dsh-pet` plugin: LiveCode ships its own pet assets.
+
+```bash
+PROFILE="$HOME/.dsh/profiles/desktop"   # or your profile's folder
+pnpm --dir "$PROFILE" install
+pnpm --dir "$PROFILE" list livecode-dsh --depth 0   # shows a link: to your LiveCode folder
+```
+
+The first time the pet starts, LiveCode downloads Electron's runtime (the version pinned in
+To download it ahead, for example before going offline, run
+`pnpm --filter livecode-dsh exec install-electron` in the LiveCode folder. Check: after
+restarting DSH and opening a conversation, the message box shows LiveCode's microphone
+button and `/live` is a command.
+
+## 8. First voice session
+
+Only you can start the first voice session; a coding agent doing the setup stops here. For
+Pi, Claude Code and DSH, follow [install.md, step 6](install.md#6-first-voice-session).
+
+### Codex CLI
+
+Start Codex CLI in any project and type `$live start`: Codex CLI calls LiveCode's `live`
+tool and voice starts. Say "What files are in this folder?" The coding agent works in the
+same conversation while you hear short answers. Type `$live stop` to stop. You can also
+invoke `$live` (or pick `live` in `/skills`) and ask in plain words, such as "start voice"
+or "turn on push-to-talk".
+
+## Update
+
+Build output is not tracked by git, so rebuild after every pull or branch switch, or a host
+keeps loading the old build:
+
+```bash
+cd LiveCode
+git pull
+pnpm install
+pnpm build
+pnpm audio:package
+git log -1 --oneline   # the commit you pulled
+```
+
+Then restart your host: Pi and Claude Code fully, a new session for Codex CLI, and quit DSH
+fully and reopen it. For Codex CLI, also run `livecode-codex install` again so Codex CLI
+copies the current plugin files. Check: after the restart, `/live status` (Codex CLI:
+`$live status`) still prints its `LiveCode ·` line in Pi, Claude Code and Codex CLI.
+
+## Switch between a source install and the published packages
+
+Load only one copy of LiveCode into a host: remove one route before adding the other.
+Settings, recordings and exports are shared by both routes and stay where they are.
+
+| Host | From the published package to source | From source to the published package |
+| --- | --- | --- |
+| Claude Code | pass the checkout's plugin folder to `--plugin-dir` instead | pass the published package's folder instead |
+| Codex CLI | no published package | no published package |
+
+Before switching to the published packages, remove `draft` and `switches.draft` from
+`~/.config/livecode/config.json`, or 0.1.0 stops voice
+([What 0.1.0 does not have](install.md#what-010-does-not-have) has the messages).
+
+Check: `pi list`, or the `--plugin-dir` you start Claude Code with, shows only the route you
+want. For DSH, only one of these lists anything:
+`pnpm --dir "$PROFILE" list livecode-dsh --depth 0` (the `link:` of a source install) or
+
+## Uninstall
+
+| Host | Remove |
+| --- | --- |
+| Pi | `pi remove ./packages/adapter-pi`, from the LiveCode folder |
+| Claude Code | start Claude Code without `--plugin-dir`, and drop the alias if you made one |
+| Codex CLI | `livecode-codex uninstall`, then `codex plugin marketplace remove livecode` and `pnpm remove --global livecode-codex` |
+| DSH | take `livecode-dsh` out of `dependencies` and `dsh.profile.bundles`, run `pnpm --dir "$PROFILE" install`, and restart DSH |
+
+`livecode-codex uninstall` runs `codex plugin remove livecode-codex@livecode`, which removes
+the plugin and its cached copy but leaves the `livecode` marketplace registered; the second
+command removes that. Then delete the LiveCode folder.
+
+```bash
+codex plugin list           # Codex CLI: no longer lists livecode-codex@livecode
+which livecode-codex        # Codex CLI: prints nothing
+```
+
+### Data LiveCode leaves behind
+
+Uninstalling removes code, not what LiveCode wrote: delete what you no longer want from
+[Where LiveCode stores data](../reference/configuration.md#where-livecode-stores-data), for
+both routes. Codex CLI's hook context files (`~/.codex/livecode/plugin/context/`) hold each
+session's full `SessionStart` input, are never cleaned up, and are safe to delete while
+Codex CLI is not running. Remove the Codex CLI login, `$CODEX_HOME/auth.json`, only to sign
+out of Codex CLI too: it belongs to the Codex CLI, and LiveCode only renews it.
+
+```bash
+ls -d ~/.config/livecode ~/.pi/agent/livecode-* ~/.claude/livecode ~/.codex/livecode ~/.dsh/livecode-* 2>/dev/null   # prints only what you kept
+```

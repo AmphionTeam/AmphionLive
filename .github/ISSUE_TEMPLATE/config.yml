@@ -1,0 +1,6 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation
+    about: Install, host guides, configuration and troubleshooting.
+  - name: Contributing
+    about: How to set up a checkout, the workflow and the checks.

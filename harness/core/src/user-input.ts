@@ -1,0 +1,42 @@
+/**
+ * Text and images the user sends while talking. The voice model sees each one numbered as it
+ * arrives and refers to it as `[paste #n]` or `[image #n]`; the runtime puts the real text and
+ * images back before the coding agent gets the instruction. The rules follow the delegation
+ * training data (Duplex `local/delegation_v1/common.py`).
+ */
+
+/** Text longer than this reaches the voice model as a notice, then as a summary. */
+export const LONG_PASTE_CHARS = 1500;
+/** A summary of a long paste is cut to this. */
+export const SUMMARY_MAX_CHARS = 1200;
+/** An unsent draft is announced once it has been typed for this long. */
+export const TYPING_NOTICE_MS = 10_000;
+
+const PASTE_REF = /\[paste #(\d+)\]/gi;
+const IMAGE_REF = /\[image #(\d+)\]/g;
+
+/** Numbers of the `[paste #n]` references in a delegation, in order of appearance. */
+export function pasteRefs(text: string): number[] {
+  return [...text.matchAll(PASTE_REF)].map(match => Number(match[1]));
+}
+
+/** Numbers of the `[image #n]` references in a delegation, in order of appearance. */
+export function imageRefs(text: string): number[] {
+  return [...text.matchAll(IMAGE_REF)].map(match => Number(match[1]));
+}
+
+/**
+ * The delegation the coding agent receives: each known `[paste #n]` becomes a pointer and the
+ * full texts follow once, in order of first use. Unknown references stay as written.
+ */
+export function expandPastes(text: string, pastes: ReadonlyMap<number, string>): string {
+  const used: number[] = [];
+  const body = text.replace(PASTE_REF, (match, digits: string) => {
+    const n = Number(digits);
+    if (!pastes.has(n)) return match;
+    if (!used.includes(n)) used.push(n);
+    return `(pasted text #${n}, below)`;
+  });
+  if (used.length === 0) return text;
+  return [body, ...used.map(n => `Pasted text #${n}:\n${pastes.get(n)}`)].join('\n\n');
+}

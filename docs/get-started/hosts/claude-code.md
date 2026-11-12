@@ -1,0 +1,128 @@
+# LiveCode in Claude Code
+
+LiveCode adds voice to Claude Code as a plugin: you talk, a voice model answers, and real
+work goes to Claude in the same conversation. Install it with
+
+The plugin is a hooks module (the mod), which adds `/live`, LiveCode's part of the prompt
+footer and Claude's `say` tool, plus a host process that holds the microphone, the speaker
+and the voice model.
+
+## Install
+
+| Route | Command | Notes |
+| --- | --- | --- |
+| From source | `claude --plugin-dir "$PWD/packages/adapter-claude/plugin"` | In a built checkout; the host runs from its `dist/`, so run `pnpm build` after a pull |
+
+`--plugin-dir` loads the plugin for that session only, so start Claude Code the same way
+each time. The plugin needs a Claude Code version that loads hooks modules.
+
+## Start a voice session
+
+1. Have a ChatGPT voice login, unless a `frontend` section names another voice model
+   login file, never the system keyring
+2. Optional, while voice is off: `/live devices` picks the microphone and speaker.
+3. Run `/live`. The first `/live` of a session starts the host process, and the mod waits
+   up to 20 s for it. The footer shows `◌ LiveCode connecting…`, then
+   `● LiveCode listening`. A slow host brings a toast; one that cannot start gets a reply
+   with the reason and how to update the plugin
+4. Speak. Real work becomes a prompt in this conversation.
+5. Run `/live` again to stop.
+
+Voice belongs to one conversation: `/clear` and resuming another conversation stop it, and
+the host ends when Claude Code exits. A session that never runs `/live` starts no LiveCode
+process, unless notify and remember are both on or Claude calls `say`.
+
+## Commands
+
+**Tab** completes actions, then the fields `/live config` edits. A switch without `on` or
+`off` reports its state.
+
+| Command | What it does |
+| --- | --- |
+| `/live` | Turn voice on or off (also `/live toggle`) |
+| `/live start`, `/live stop` | Turn voice on, or off |
+| `/live setup` | Every switch in one list in a pane; rows toggle at once, **Done** closes it |
+| `/live talk` | Say one thing; starts the host and voice when they are off |
+| `/live status` | Show the voice frontend in use |
+| `/live export` | Pick one past voice session, or `all`, and write it as JSON with Claude Code's transcript (internal) |
+| `/live mode qa`, `/live mode delegation`, `/live qa`, `/live delegation` | FlexiSLM only: Q&A or delegation, as a new voice session (internal) |
+
+LiveCode gives Claude one tool:
+
+| Tool | What it does |
+| --- | --- |
+| `say` (`mcp__livecode__say`) | Says a `remind` (a reminder you asked for) or a `report` (an update on long work) aloud while Claude works. In Claude's tool list while notify is on, otherwise behind tool search. Starts the host if none runs; with voice and notify off, it answers that voice is off |
+
+## What you see
+
+**Prompt footer.** One dim line after Claude Code's own items, while voice is on:
+`⏵⏵ auto mode on · 1 shell · ● LiveCode listening ▃ · › fix the tests`.
+
+| Mark and word | Meaning |
+| --- | --- |
+| `◌ connecting…` | Voice is starting |
+| `● listening`, with a meter | Listening |
+| `● hearing you`, `● speaking` | You are talking; the voice is talking |
+| `◌ stopping…`, `◌ choosing devices` | Voice is stopping; `/live devices` is open |
+| `○ ended`, `✕ unavailable` | The session ended or could not start; the reason follows and also appears as a notice |
+
+Then, when they apply: `mic muted`, `/live talk to talk` (push-to-talk, not talking),
+`talking`, `draft in the prompt · Enter to send`, `Claude working`, a short reason, and up
+to 80 characters of speech in progress after `›` for you or `✦` for the voice. An ended or
+failed session leaves its line for 10 s. With agent notices on and voice off, the footer
+reads `○ LiveCode standby`, with `/live talk to talk` when push-to-talk is on.
+
+**Conversation rows.** Each line of the voice conversation appears as a `livecode:` row:
+yours after `› `, the voice's as it said them. Lines that repeat what Claude Code shows
+(your request as sent, a result read aloud) are left out. Short notices are toasts;
+warnings, errors and notices over 100 characters are `livecode:` rows, so nothing is cut
+off. When voice stops, the whole voice conversation goes into the session as a hidden row
+headed `[LiveCode voice conversation]`, so Claude knows what was said.
+
+**Dialogs.** `/live setup`, `devices`, `config`, `mode`, `voice` and `export` ask in a
+LiveCode pane at the bottom of the screen. A pane your command opens shows at any width; a
+later question waits until the terminal is 144 columns wide, and a toast says so. **Esc**
+closes the pane and dismisses the question. On Claude Code's mobile surface the pane asks
+you to answer in the terminal; in `claude --print` every question is dismissed.
+
+## Where files go
+
+| What | Where | Override |
+| --- | --- | --- |
+| Settings, remembered switches, `draft.model`, saved memories | `~/.config/livecode/`; a project's `.livecode.json` can hold the `frontend` | `LIVECODE_CONFIG` |
+| LiveCode's data for Claude Code | `~/.claude/livecode/` | `LIVECODE_CLAUDE_DIR`, not `CLAUDE_CONFIG_DIR` |
+| Session log, written once voice is used | `sessions/<session-id>.jsonl` in the data folder | Follows the data folder |
+| Autostart marker, while notify and remember are on | `autostart` in the data folder | Follows the data folder |
+| Recordings (internal) | `recordings/` in the data folder | `LIVECODE_RECORD_DIR` |
+| Exports (internal): `<session-id>.json`, plus `.voice.jsonl` and `.agent.jsonl` with samples | `exports/` in the data folder | `LIVECODE_EXPORT_DIR` |
+| Claude Code's transcript that an export reads | `~/.claude/projects/*/<session-id>.jsonl` | `CLAUDE_CONFIG_DIR` |
+| Host socket, removed when the host exits | `$TMPDIR/livecode-claude-<pid>-<hex>.sock` | `LIVECODE_CLAUDE_SOCKET` |
+| Host error output, the mod's diagnostics | Claude Code's debug log | |
+| Diagnostics | Not kept | `LIVECODE_LOG`, a file path |
+
+`LIVECODE_CLAUDE_NODE` and `LIVECODE_CLAUDE_HOST` pick the Node.js executable and the host
+script the mod starts. Their defaults and the full list are in
+
+## Known limitations
+
+- Voice never answers Claude Code's permission prompts: answer them on screen.
+- No LiveCode key binding: no talk key, no hold to talk, no shortcut for voice or mute.
+  Push-to-talk is `/live talk`, one utterance per run.
+- Only a typed prompt's text reaches a voice model that reads typed input; Claude Code then
+  drops the prompt, attachments such as pasted images included.
+- Subagents are not followed: only the main conversation gives spoken progress and takes
+  steers.
+- Once voice has run, LiveCode follows Claude's turns until Claude Code exits, even after
+  `/live stop`, `/clear` or a resume, and keeps Claude's system prompt and tool list in its
+  session log for export.
+- A host that speaks another protocol version than the mod is refused for the session:
+  restart Claude Code after an update.
+- `/live export all` is not an action: run `/live export` and pick `all`.
+
+## Verified on
+
+| Check | Claude Code version | Platform |
+| --- | --- | --- |
+| Voice sessions by hand | 2.1.296 | Linux x64 (WSL) |
+
+macOS arm64 is expected to work but is not verified. Native Windows is not supported.

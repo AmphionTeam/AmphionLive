@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "./dist"
+  },
+  "include": [
+    "src/**/*",
+    "plugin/hooks/protocol.ts"
+  ],
+  "references": [
+  ]
+}

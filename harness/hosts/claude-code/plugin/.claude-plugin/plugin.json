@@ -1,0 +1,9 @@
+{
+  "name": "livecode",
+  "version": "0.1.0",
+  "description": "LiveCode: talk to Claude Code through a real-time voice frontend",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "LiveCode"
+  }
+}

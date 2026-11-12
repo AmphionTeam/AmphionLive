@@ -1,0 +1,39 @@
+[package]
+name = "livecode-voice"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+description = "Audio sidecar for LiveCode: devices, AEC, Opus, WebRTC media."
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "livecode-voice"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+bytes = "1"
+flacenc = "0.5"
+hound = "3.5"
+opus = "0.4"
+ringbuf = "0.4"
+rubato = "5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sonora = "0.2"
+tokio = { version = "1", features = ["io-std", "io-util", "macros", "rt-multi-thread", "sync", "time"] }
+webrtc = "0.17.2"
+
+# PulseAudio covers WSLg, traditional PulseAudio, and PipeWire's Pulse-compatible
+# server. CPAL automatically prefers it on Linux and falls back to ALSA.
+[target.'cfg(target_os = "linux")'.dependencies]
+cpal = { version = "0.18", features = ["pulseaudio"] }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+cpal = "0.18"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true

@@ -1,0 +1,6 @@
+  LiveStatus,
+  SessionMark,
+  TranscriptEntry,
+          title: approval.title,
+          summary: approval.summary,
+          riskCategory: approval.riskCategory,

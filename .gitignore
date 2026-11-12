@@ -1,0 +1,12 @@
+node_modules
+dist
+*.log
+.DS_Store
+docs/DEBUGLOG.md
+docs/CHECKLOG.md
+*.tsbuildinfo
+/data/
+
+# Local install of DSH and Pi for manual testing (see .test-env/README.md).
+/.test-env/
+

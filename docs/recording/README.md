@@ -1,0 +1,154 @@
+
+
+
+
+
+| Kept apart for | Because |
+| --- | --- |
+
+### When it loads
+
+| Moment | What loads |
+| --- | --- |
+| End of a recorded session | The package root: dataset builders and the FLAC writers |
+
+### What it holds
+
+| Part | Files | What it does |
+| --- | --- | --- |
+| Voice log | `src/voice-log.ts` | `withVoiceLog` wraps the frontend of every voice session, recorded or not, and hands each item (session setup, both sides' speech, delegations, memory calls, context) to the host's session log; `/live export` reads it back |
+| Recording | `src/live-recording.ts`, `src/delegation-tracker.ts` | Collects transcripts, playback spans, delegations, tool calls and notices on the recording's clock while the sidecar records both audio tracks |
+| Datasets | `src/dataset.ts`, `src/live-dataset.ts`, `src/writer.ts` | Builds `sessions.jsonl` records, splices the tracks and encodes 16 kHz FLAC through the sidecar |
+| Exports and fine-tuning formats | `src/export-format.ts` | The session export type (`LiveCodeExport`) and the pure builders for the voice and agent training formats; each host's writer is its adapter's `export.ts` |
+
+## Boundary rules
+
+1. **Hosts import only the pure subpaths at startup.** The four in
+   only host-neutral formats and builders.
+   [Changing the trained contract](../architecture/frontends.md#changing-the-trained-contract)
+   describes. Wire up only what the training data has (the `delegate` and `memory` tools;
+   [why](../project/decisions.md#2026-11-04-wire-up-only-what-the-training-data-has-delegate-and-memory)).
+   product actions, and user docs mark them "(internal)".
+
+## Data governance
+
+A recording is personal data: a person's voice, whatever else the microphone heard, and the
+coding agent's view of a codebase. Treat every recording, export and session log as
+confidential.
+
+### What a recording contains
+
+`/live record on` writes, for each later voice session, a dataset, a session export with
+full-length audio and fine-tuning samples, and raw tracks until they are written up
+([files](datasets.md#directory-layout),
+[directories](../reference/configuration.md#where-livecode-stores-data)). Together they hold:
+
+| Data | What it includes |
+| --- | --- |
+| Microphone audio | Anything the microphone picked up while open, other people in the room included |
+| The voice model's side | Its audio as the speaker played it, transcripts of both sides, its instructions, initial context and saved memories |
+| The coding agent's conversation | System prompt and tools, the user's messages with pasted text and images, reasoning, and every tool call and result: file contents, command output and anything secret the agent read. In Pi, Claude Code and DSH, also the session's earlier conversation |
+| Metadata | Working directories, session ids, model names and timestamps |
+
+What each track holds and what each host keeps are in [datasets.md](datasets.md).
+
+### What every voice session keeps
+
+Recording or not, every voice session writes its voice log (text, no audio) to the host's
+session log, and `/live export` turns it into export files. The paths are in
+[configuration.md](../reference/configuration.md#where-livecode-stores-data).
+
+| Host | Where the voice log goes |
+| --- | --- |
+| Pi | `livecode-voice`, `livecode-agent-setup`, `livecode-mark` and `livecode-exchange` entries in Pi's own session file |
+| Claude Code | LiveCode's `<session-id>.jsonl`, created on first voice use; the agent's system prompt and tools are added whenever they change |
+| Codex CLI | LiveCode's `<thread-id>.jsonl`. At every Codex CLI session start, voice or not, the SessionStart hook also writes its input to `plugin/context/<session-id>.json`, and nothing deletes it |
+| DSH | The conversation's own event log, through the log-only `/live-export-log` command. Once a conversation has used LiveCode, every later model request of its agent is captured with its full input (system prompt, messages, tools) whenever the plugin is loaded, recording or not |
+
+### Consent and who may record
+
+- Recording is for the LiveCode team's research. Record only yourself, or people who agreed
+  beforehand and know what the files above contain.
+- LiveCode asks nobody for consent. Only the person at the host sees the recording switch
+  and the notices when a recorded session starts and ends. Tell anyone within range of the
+  microphone.
+- Do not record work on code or data you may not share: the agent side of an export carries
+  file contents and command output.
+- Recording changes nothing about what leaves the machine: the audio goes to the frontend's
+  service in every session ([voice.md](../user-guide/voice.md#what-is-sent-where)). Whether a
+  FlexiSLM server keeps audio is up to its operators; LiveCode cannot see it.
+
+### File permissions
+
+LiveCode makes some files owner-only and leaves the rest to the process umask; with the
+common umask `022` those are `0644`, readable by other local users.
+
+| Host | Owner-only | Left to the umask |
+| --- | --- | --- |
+| Pi | Nothing | Recordings and exports |
+| Claude Code | The session log (`0600`) | Recordings and exports |
+| Codex CLI | Session log (`0600`, directory `0700`), hook context, export JSON and JSONL, including a recording's (`0600`) | Dataset files, FLAC and raw tracks |
+| DSH | Export JSON and JSONL and every `.dsh-session.jsonl`, including a recording's (`0600`) | Dataset files, FLAC and raw tracks |
+
+On a shared machine, run `umask 077` before you start the host, or keep the recording and
+export directories inside a directory only you can read, set in the environment the host
+starts from:
+
+```bash
+mkdir -p ~/livecode-private && chmod 700 ~/livecode-private
+export LIVECODE_RECORD_DIR=~/livecode-private/recordings
+export LIVECODE_EXPORT_DIR=~/livecode-private/exports   # Pi ignores this variable
+ls -ld ~/livecode-private   # drwx------
+```
+
+### Retention and sharing
+
+Retention is yours. LiveCode deletes only the raw tracks once a recording is written; it
+never deletes recordings or session logs, and session logs keep growing. A later
+`/live export` of the same session replaces the earlier export in Pi, Claude Code and DSH;
+Codex CLI writes a separate file each time. A Pi or DSH voice log lives inside that
+session's own log, so it goes when the session does.
+
+Never commit recordings. The default recording and export directories are outside any
+checkout; if you point `LIVECODE_RECORD_DIR` or a synthetic run's `--out` into the
+repository, use `data/` at the root, which `.gitignore` excludes (`/data/`). Never attach
+recordings, exports or session logs to issues, pull requests or chats; share them only with
+people covered by the same consent.
+
+## FlexiSLM
+
+FlexiSLM is the team's full-duplex voice model. The lab holds only its client, the
+`flexislm-duplex` (delegation) and `flexislm-duplex-qa` (Q&A) frontends
+([what each gets](../architecture/frontends.md#the-flexislm-duplex-runtime)); this
+repository ships no FlexiSLM server, model or endpoint.
+
+### Access
+
+`flexislm_serve`, the server in the team's FlexiSLM training code, serves the model. There is
+no public endpoint and no hosted service, and this repository cannot tell you where a server
+runs or how many sessions it takes: ask the project lead for access. Then point
+`frontend.websocketUrl` in your own config file at the server, or at the local end of an SSH
+port forward; [voice-frontends.md](../user-guide/voice-frontends.md#flexislm-lab) has the
+config and the `/live status` check.
+
+| Failure | Message |
+| --- | --- |
+| No `frontend.websocketUrl` | `flexislm-duplex needs frontend.websocketUrl` |
+| The server refuses the start | `FlexiSLM server refused the session: …` with the server's reason |
+
+### What FlexiSLM receives
+
+The server gets the microphone audio (16 kHz PCM, silence while the microphone is closed),
+the mode, the voice name, and, in delegation mode, the saved memories, typed text and what
+LiveCode tells the voice model about the task. Any API key that resolves for the frontend
+(such as `LIVECODE_REALTIME_API_KEY` set for OpenAI in the environment or a `.env`) goes
+along as `authorization: Bearer <key>`: unset it before you connect to FlexiSLM.
+
+### FlexiSLM and recording
+
+`/live record` records nothing with FlexiSLM. On real devices the sidecar records only for
+WebRTC frontends, and FlexiSLM uses a raw PCM WebSocket, so the session ends with "Nothing
+was recorded." FlexiSLM also never sends user transcripts, which live datasets are built
+from. Pacing, the frame protocol and the mode switches (`/live mode`, `/live qa`,
+`/live delegation`; not in DSH) are in
+[architecture/frontends.md](../architecture/frontends.md#the-flexislm-duplex-runtime).

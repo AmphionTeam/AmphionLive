@@ -1,0 +1,90 @@
+# Features by host
+
+What LiveCode supports in each host: Pi, DSH, Claude Code and Codex CLI.
+
+How each feature behaves is described once, in [voice.md](voice.md) and
+[switches.md](switches.md). Each host's commands, screens, files and the versions it was
+
+The tables describe the source on `main`. The published 0.1.0 packages predate several
+rows, among them draft mode, saved memories and the Codex CLI plugin
+([install.md](../get-started/install.md) lists what 0.1.0 lacks). The Codex CLI plugin is
+not published, so its column describes a build from source
+([from-source.md](../get-started/from-source.md)).
+
+"Yes" means supported. "No" means not yet: a feature that lands in one host stays "No" in
+the others until it is ported. "n/a" means it does not apply. Rows marked (internal) are
+lab features.
+
+## Keeping these tables current
+
+A pull request that adds, removes or changes a feature in any host updates these tables in
+every column it affects, and checks [switches.md](switches.md#differences-by-host) and the
+host page too.
+
+## Voice session
+
+| Feature | Pi | DSH | Claude Code | Codex CLI |
+| --- | --- | --- | --- | --- |
+| Turn voice on and off | `/live`, `/live start`, `/live stop` | `/live`, `/live start`, `/live stop`, the pet, the mic button | `/live`, `/live start`, `/live stop` | `$live`, then ask to start or stop |
+| Keyboard shortcut to toggle voice | **Ctrl+Shift+L** | No | No | No |
+| Mute (`/live mute`, `/live unmute`) | Yes, also **Ctrl+Shift+M** | No | Yes | Yes |
+| Push-to-talk (`/live ptt on` / `off`) | Yes | Yes, also the mic button | Yes | Yes |
+| Talk with push-to-talk on | Hold or tap **F8** | Hold or tap **F8** in the DSH window | `/live talk`, one utterance | Ask to `talk`, one utterance |
+| Talk key set by `LIVECODE_PTT_KEY` | Any Pi key name | `F1` to `F12` | n/a | n/a |
+| Microphone and speaker picker (`/live devices`) | Yes | Yes, also in the voice window | Yes | With MCP elicitation |
+| Devices kept across restarts | No | No | No | No |
+| Fall back to the system default when a chosen device is gone | Yes | Yes | Yes | Yes |
+| Choose the voice model (`frontend` in the config) | Yes | Yes | Yes | Yes |
+| Show or edit the frontend (`/live status`, `/live config`) | Yes | No | Yes | Yes |
+| Pick a voice (`/live voice`) | With a configured frontend | The nine `gpt-live-1-codex` voices, any frontend | With a configured frontend | With a configured frontend |
+| FlexiSLM delegation or Q&A (`/live mode`, `qa`, `delegation`) (internal) | Yes | No | Yes | Yes |
+
+Devices last until the host restarts (in Codex CLI, until the session ends); see
+[switches.md](switches.md#devices).
+
+## Switches
+
+| Feature | Pi | DSH | Claude Code | Codex CLI |
+| --- | --- | --- | --- | --- |
+| Draft mode (`/live draft on` / `off`) | Yes, in the editor | No | Yes, in the prompt | No |
+| Agent notices (`/live notify on` / `off`) | Yes, `livecode_say` tool | No | Yes, `say` tool | Yes, `say` tool |
+| Connect only when needed | Yes | No | Yes | Yes |
+| Typed input to a voice model that reads it (`/live text`) | Text and images | No | Text only | Text and images you ask LiveCode to pass on |
+| All switches in one list (`/live setup`) | Yes | No | Yes | As an MCP form, without draft mode |
+| Keep the switches across restarts (`/live remember`) | Yes | No | Yes | Yes |
+
+## Conversation
+
+| Feature | Pi | DSH | Claude Code | Codex CLI |
+| --- | --- | --- | --- | --- |
+| Delegate requests to the coding agent word for word | Yes | Yes | Yes | Yes |
+| Steer, interrupt or cancel a running task by voice | Yes | Yes | Yes | Yes, between tool calls |
+| Spoken progress notes during long tasks | Yes | Yes | Yes | Yes |
+| Answer approval requests by voice (cloud voice models) | Yes | Yes | No: its own dialog | No: its own dialog |
+| Barge-in: the voice stops when you talk | Yes | Yes | Yes | Yes |
+| A delegated host command (starting with `/`) runs as a command | Extension commands; prompt templates and skills become tasks | DSH commands | Built-in, plugin and MCP commands; skills and your own commands become tasks | LiveCode's own actions only |
+| Saved memories (FlexiSLM in delegation mode) | Yes | Yes | Yes | Yes |
+| Voice transcript added to the agent's conversation when voice stops | Yes, as a hidden message | Yes | Yes | No |
+
+## What you see
+
+| Feature | Pi | DSH | Claude Code | Codex CLI |
+| --- | --- | --- | --- | --- |
+| Live captions | Above the input box | Speech bubble above the pet; full text in the voice window | In the prompt footer | None; each LiveCode tool result carries the current caption |
+| Voice exchange history | In the chat | In the voice window, paged | In the chat, as rows under the `livecode` plugin name | In the chat, as Codex CLI relays the `listen` results |
+| Voice state | Status line | Pet animation; details in the voice window | Prompt footer | In every LiveCode tool result; ask for it |
+| Animated desktop pet with a speech bubble | n/a | Yes | n/a | n/a |
+| Pet mode or the character-free Plain mode | n/a | The pet's menu, the window button, or `/live mode pet` / `plain` | n/a | n/a |
+| API for an existing third-party pet | n/a | `livecode-dsh/pet-api` (experimental; [dsh-pet-api.md](../reference/dsh-pet-api.md)) | n/a | n/a |
+
+## Lab (internal)
+
+| Feature | Pi | DSH | Claude Code | Codex CLI |
+| --- | --- | --- | --- | --- |
+| Record sessions as a dataset (`/live record on` / `off`) | Yes | Yes | Yes | Yes |
+| Export a past session (`/live export`) | One session or all | Current, all, or by session ID | One session or all | The current session |
+| Voice and agent fine-tuning JSONL in exports | Yes | Yes | Yes | Yes |
+| Copy of the host's own session log beside the export | No | Yes, `<session-id>.dsh-session.jsonl` (`<recording-id>` for a recording) | No | No |
+
+The Pi, Claude Code and Codex CLI exports read the host's own session log into the export
+JSON; only DSH also writes a copy of it.

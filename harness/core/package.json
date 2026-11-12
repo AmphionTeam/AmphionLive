@@ -1,0 +1,50 @@
+{
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    "./cloud-notices": {
+      "types": "./dist/cloud-notices.d.ts",
+      "default": "./dist/cloud-notices.js"
+    },
+    "./user-input": {
+      "types": "./dist/user-input.d.ts",
+      "default": "./dist/user-input.js"
+    },
+    "./host-support": {
+      "types": "./dist/host-support.d.ts",
+      "default": "./dist/host-support.js"
+    },
+    "./task-reporter": {
+      "types": "./dist/task-reporter.d.ts",
+      "default": "./dist/task-reporter.js"
+    },
+    "./codex-auth": {
+      "types": "./dist/codex-auth.d.ts",
+      "default": "./dist/codex-auth.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc --build",
+    "clean": "rm -rf dist tsconfig.tsbuildinfo",
+    "test": "vitest",
+    "lint": "gts lint",
+    "fix": "gts fix"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "typescript": "^5.5.4",
+    "vitest": "^2.0.5"
+  }
+}

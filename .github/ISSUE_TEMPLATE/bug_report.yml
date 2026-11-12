@@ -1,0 +1,113 @@
+name: Bug report
+description: LiveCode does something wrong, or not what its docs say.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+
+        **Never paste tokens, API keys, the contents of `auth.json` or `.env`, server addresses or account names.** Remove them from logs before you paste.
+  - type: dropdown
+    id: host
+    attributes:
+      label: Host
+      description: The app you use LiveCode in. Pick every host where you see the problem.
+      multiple: true
+      options:
+        - Pi
+        - Claude Code
+        - Codex CLI
+        - DSH
+    validations:
+      required: true
+  - type: input
+    id: host-version
+    attributes:
+      label: Host version
+      description: For example the output of `pi --version`, `claude --version` or `codex --version`, or the DSH app version.
+    validations:
+      required: false
+  - type: input
+    id: livecode-version
+    attributes:
+      label: LiveCode version or commit
+      description: The package version for a published install, or `git rev-parse --short HEAD` for a source checkout.
+      placeholder: 0.1.0, or a commit such as ece5bf7
+    validations:
+      required: true
+  - type: dropdown
+    id: install-route
+    attributes:
+      label: Install route
+      description: Codex CLI has no published package; it installs from a source checkout only.
+      options:
+        - Published package from GitHub Packages
+        - Source checkout
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Linux x64
+        - Linux x64 on WSL 2
+        - macOS arm64
+        - Other (say which under Anything else)
+    validations:
+      required: true
+  - type: dropdown
+    id: frontend
+    attributes:
+      label: Voice frontend
+      description: The voice model LiveCode used. `/live status` (`$live status` in Codex CLI) shows it.
+      options:
+        - ChatGPT voice login (default, gpt-live-1-codex)
+        - OpenAI Realtime (protocol openai-realtime)
+        - Azure OpenAI Realtime (protocol azure-openai-realtime)
+        - Qwen Audio Realtime (protocol qwen-audio-realtime)
+        - FlexiSLM (flexislm-duplex or flexislm-duplex-qa, internal)
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What you ran or said, in order, starting from a fresh host session.
+      placeholder: |
+        1. Start the host
+        2. Run /live
+        3. Say "What files are in this folder?"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+      description: What happened instead, with the exact notice or status text you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: LIVECODE_LOG excerpt
+      description: |
+        Start the host with `LIVECODE_LOG` set to a file, reproduce the problem, and paste the lines around it. In Codex CLI, look for `diagnostic` entries in the session log under `$CODEX_HOME/livecode/sessions/`. Remove anything secret first.
+      render: text
+    validations:
+      required: false
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else
+      description: Headphones or speakers, audio devices, network or proxy, other plugins that use the microphone.
+    validations:
+      required: false

@@ -1,0 +1,218 @@
+# Install the published packages
+
+Install the published LiveCode 0.1.0 into Pi, Claude Code or DSH, with nothing to build,
+and start a first voice session.
+
+The packages, all at version 0.1.0, are private: they install for people with access to the
+LiveCode repository. Each loads into the host you already have and does not include or
+replace it. Codex CLI and
+[what 0.1.0 does not have](#what-010-does-not-have) need a [source install](from-source.md);
+failed checks are in [troubleshooting.md](troubleshooting.md).
+
+| Host | Package | How it loads |
+| --- | --- | --- |
+
+## What 0.1.0 does not have
+
+The rest of the docs describe `main`. Only a source install has these:
+
+- Draft mode (`/live draft`) in Pi and Claude Code, and saved memories (`memories.json`)
+  for a voice frontend with a memory tool.
+- The shared `/live` controller: Pi and Claude Code each carry their own copy, Claude Code
+  starts LiveCode's host process with every session instead of on the first `/live`, and a
+  host that fails to start says only "the voice host is not running".
+- Spoken stop phrases ("Cancel that. Stop.", `算了，别做了`) that reliably stop the task with
+  the ChatGPT voice login.
+- Full failure reasons: 0.1.0 cuts them at 120 characters, so a fix at the end can be lost.
+  Claude Code shows long notices as a narrow toast instead of a chat line.
+- The right sign-in hint: Claude Code's "login is required" suggests a plain `codex login`,
+  which can keep the login in the OS keyring, where LiveCode cannot read it; sign in as in
+  [step 3](#3-sign-in-for-voice) instead.
+- `/live notify off` leaves push-to-talk on even when `/live notify on` turned it on.
+- A bare `/live text` is an unknown action instead of reporting the state; `/live stop`
+  says nothing while voice is off; `/live devices` does nothing while voice is on instead
+  of saying to stop voice first; the device list does not mark PulseAudio monitor sources.
+- DSH does not download the desktop pet's Electron runtime ([step 4](#dsh) has the
+  command), and a `LIVECODE_PTT_KEY` other than an uppercase `F1` to `F12` stops the DSH
+  plugin from loading.
+- A user config holding `draft` or `switches.draft` (written by a source install) stops
+  voice with `Unknown LiveCode configuration field: draft` or
+  `Unknown configuration field: switches.draft`; remove those keys.
+
+## 1. Let npm read the scope
+
+Create a classic GitHub personal access token with the `read:packages` scope (**Settings**,
+**Developer settings**, **Personal access tokens**, **Tokens (classic)**) and add it to
+`~/.npmrc`, which Pi, npm and pnpm read. Keep it out of shell history and repositories.
+
+```ini
+@petrichor20211:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=<your token>
+```
+
+([what those mean](troubleshooting.md#install)).
+
+## 2. Check the requirements
+
+| Need | Detail |
+| --- | --- |
+| Node.js 22.19 or newer | the Pi and DSH packages declare it, and Claude Code's needs it through its `undici` dependency; Claude Code runs LiveCode's host on the `node` on its `PATH` |
+| pnpm | DSH only: it installs the package into the DSH profile |
+| Linux x64 | glibc 2.31 or newer (Ubuntu 20.04, Debian 11, Fedora 32 and later), the ALSA library (`libasound2`, present on desktop systems), a PulseAudio or PipeWire sound server; WSL 2 works through WSLg; no build tools or headers |
+| or macOS on Apple silicon | an arm64 Node.js; when voice first starts, allow microphone access for the terminal that runs Pi or Claude Code, or for DSH |
+
+```bash
+node --version                                    # v22.19.0 or newer
+node -p "process.platform + '-' + process.arch"   # linux-x64 or darwin-arm64
+ldd --version | head -n 1                         # Linux: glibc 2.31 or newer
+ldconfig -p | grep libasound.so.2                 # Linux: lists the ALSA library
+pactl info | grep "Server Name"                   # Linux: names the PulseAudio or PipeWire server
+```
+
+If `pactl info` (from `pulseaudio-utils`) fails, see
+[No sound server](troubleshooting.md#no-sound-server).
+
+## 3. Sign in for voice
+
+The default voice frontend is the ChatGPT voice login: the voice model `gpt-live-1-codex`,
+signed in with the ChatGPT account you use for Codex, whose usage voice sessions count
+toward. The coding agent keeps its host's model. To use another voice model, such as one
+reached with an OpenAI Realtime API key, [configure a frontend](../user-guide/voice-frontends.md)
+and skip this step.
+
+### Sign in from Pi
+
+Start `pi`, run `/login openai-codex`, and sign in with your ChatGPT account. LiveCode tries
+Pi's `/login openai` first (only when its token carries a ChatGPT account id), then
+`/login openai-codex`, then the Codex CLI login file below.
+
+Check: `pi auth check --provider openai-codex` prints `ready` (Pi versions without `pi auth`
+show the result of `/login` in Pi itself).
+
+### Sign in for Claude Code, Codex CLI and DSH
+
+These hosts read the Codex CLI's ChatGPT login from `auth.json` in `CODEX_HOME` (by default
+`~/.codex`), not a Claude or DeepSeek login, an OpenAI API key, or a Codex CLI login made
+with an API key or kept in the OS keyring. Sign in with file-backed storage for this one
+command; your Codex CLI configuration is not changed:
+
+```bash
+npm install -g @openai/codex                     # if you do not have the Codex CLI
+codex -c 'cli_auth_credentials_store="file"' login
+test -s "${CODEX_HOME:-$HOME/.codex}/auth.json" && echo "login file present"   # prints: login file present
+codex login status                                                            # prints: Logged in using ChatGPT
+```
+
+Never print, copy or commit the contents of `auth.json`. When voice starts, LiveCode renews
+an access token that has expired or expires within 5 minutes, using the stored refresh
+token, and writes it back to the same file, so the Codex CLI keeps working. Sign in again
+only when voice says the login could not be renewed. A custom `CODEX_HOME` must be visible
+to the host too: an app started from Finder or a launcher does not inherit your terminal's
+variables. A browser sign-in that cannot reach its local callback port is under
+[Sign-in](troubleshooting.md#sign-in).
+
+## 4. Add LiveCode to your host
+
+Follow only your host's part. Then, in Pi or a Claude Code session started with
+`--plugin-dir`, `/live status` prints
+`LiveCode · Codex voice (gpt-live-1-codex) · ChatGPT login · no frontend configured`
+without opening the microphone. Codex CLI has no published package (`npm install` fails
+with `E404`): install it [from source](from-source.md#codex-cli).
+
+### Pi
+
+```bash
+```
+
+### Claude Code
+
+The package root is a Claude Code plugin folder, with LiveCode's host in its `dist/`:
+
+```bash
+```
+
+`--plugin-dir` loads the plugin for that session only, so start Claude Code the same way
+each time, for example with an alias. Or set `CLAUDE_CODE_PLUGIN_DIRS` to the same folder in
+your shell profile; Claude Code reads it at startup along with `--plugin-dir`.
+
+```bash
+```
+
+### DSH
+
+Launch DSH once so it creates its profile, then quit it fully. With DSH quit, merge two
+entries into the profile manifest, `~/.dsh/profiles/desktop/package.json` for the default
+desktop profile. Keep every existing dependency, bundle and setting, and add `livecode-dsh`
+to the existing `bundles` list once (the two bundles shown stand for yours):
+
+```json
+{
+  "dsh": {"profile": {"bundles": ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app", "livecode-dsh"]}}
+}
+```
+
+Both are needed: the dependency installs the package under the name `livecode-dsh`, and the
+bundle entry loads that name. Do not edit `cordis.yml`, `cordis.patch.yml` or the DSH app itself. Install
+the profile's dependencies (pnpm lists the package under its own name, not the alias):
+
+```bash
+PROFILE="$HOME/.dsh/profiles/desktop"   # or your profile's folder
+pnpm --dir "$PROFILE" install
+```
+
+The desktop pet runs on Electron, and in 0.1.0 nothing downloads Electron's runtime.
+Download it once with Electron's own installer, resolved through the installed package:
+
+```bash
+ELECTRON_INSTALLER=$(node -p 'const {createRequire} = require("node:module"); createRequire(createRequire(process.argv[1] + "/").resolve("livecode-dsh/package.json")).resolve("electron/install.js")' "$PROFILE")
+node "$ELECTRON_INSTALLER"
+test -s "$(dirname "$ELECTRON_INSTALLER")/path.txt" && echo "Electron runtime present"   # prints: Electron runtime present
+```
+
+## 5. Check your audio (optional)
+
+installed sidecar, no account or checkout. Download it (or use **Download raw file** on
+GitHub), find the sidecar (Pi's packages are under `~/.pi/agent/npm`, Claude Code's under
+`npm root -g`, DSH's in the profile), and run the script with one of the printed paths:
+
+```bash
+gh api repos/petrichor20211/LiveCode/contents/spikes/audio-engine-doctor.mjs \
+  -H 'Accept: application/vnd.github.raw' > audio-engine-doctor.mjs
+find ~/.pi/agent/npm "$(npm root -g)" ~/.dsh/profiles -path '*livecode-voice-*/bin/livecode-voice' 2>/dev/null
+node audio-engine-doctor.mjs <path printed above>
+```
+
+It lists your devices (`Input devices:`, `Output devices:`) and serves
+`http://127.0.0.1:<port>`, a page that loops a test tone and your microphone through the
+sidecar. Open it (on WSL, a Windows browser works), lower the volume, and click
+**Start diagnostic**. Check: the three live checks turn green, the terminal prints
+`Browser check passed:` lines, and the microphone meters move when you speak. **Ctrl+C**
+stops it.
+
+## 6. First voice session
+
+Use headphones; with speakers, see [Audio and echo](troubleshooting.md#audio-and-echo) if
+LiveCode interrupts itself. Codex CLI's first session is in
+[from-source.md](from-source.md#8-first-voice-session).
+
+| Host | Start | Check | Stop |
+| --- | --- | --- | --- |
+| Pi | `pi` in any project; `/live devices`; `/live` or **Ctrl+Shift+L** | status line: `● LiveCode` with a level meter | `/live` |
+| Claude Code | started with `--plugin-dir` as in step 4; `/live devices`; `/live` | prompt footer: `● LiveCode listening` | `/live` |
+| DSH | open a conversation; click the desktop pet; allow microphone access if asked | replies in a speech bubble above the pet | click the pet, or `/live stop` |
+
+`/live devices` picks your microphone and speaker; Pi keeps the choice until it restarts.
+In DSH, opening a conversation brings up the pet and a microphone button in the message box.
+Then say "What files are in this folder?" You hear a short answer while the coding agent
+does the work on screen. DSH's pet right-click menu and voice window are in Chinese; the
+
+## Update and uninstall
+
+| Host | Update, then restart | Uninstall |
+| --- | --- | --- |
+| DSH | `pnpm --dir "$PROFILE" update livecode-dsh`; quit DSH fully and reopen it | take `livecode-dsh` out of `dependencies` and `dsh.profile.bundles`, run `pnpm --dir "$PROFILE" install`, and restart DSH |
+
+0.1.0 is the only published version, so updates matter once a newer one exists:
+`pi list` no longer lists livecode-pi and `npm ls -g --depth 0` no longer lists
+[Where LiveCode stores data](../reference/configuration.md#where-livecode-stores-data) lists
+every folder per host. Remove the two `~/.npmrc` lines when no other package needs them.

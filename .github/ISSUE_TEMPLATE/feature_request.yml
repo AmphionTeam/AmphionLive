@@ -1,0 +1,65 @@
+name: Feature request
+description: Propose something LiveCode should do.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What you are trying to do, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What LiveCode should do. Describe what the user says, hears and sees.
+    validations:
+      required: true
+  - type: dropdown
+    id: hosts
+    attributes:
+      label: Hosts
+      description: The hosts this is for.
+      multiple: true
+      options:
+        - Pi
+        - Claude Code
+        - Codex CLI
+        - DSH
+        - All hosts
+        - None (HaaS, or not tied to a host)
+    validations:
+      required: true
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Layer
+      options:
+        - Core (orchestration every host and frontend shares)
+        - Controller (/live behavior shared by Pi, Claude Code and Codex CLI)
+        - Frontend (how one voice model is reached or words a notice)
+        - Adapter (one host's events or UI)
+        - Lab (recording, datasets, exports, FlexiSLM, benchmarks)
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Other ways to solve the problem, including doing it outside LiveCode, and why they fall short.
+    validations:
+      required: false
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Scope
+      options:
+        - label: The voice model would need no behavior that FlexiSLM was not trained on, or this says so above.
+          required: false
+        - label: This does not need LiveCode to modify a host itself.
+          required: false

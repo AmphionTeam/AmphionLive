@@ -1,0 +1,1336 @@
+/**
+ * Everything `/live` does, for any host: the switches and where they are
+ * remembered, voice on and off, push-to-talk, agent notices that connect on
+ * demand, devices, the frontend configuration, and recording. A host plugs in
+ * its adapter and a `HostShell` (how it asks the person questions, reads a
+ * talk key, offers the say tool) and keeps only what its agent's API dictates.
+ *
+ * Loading this module is cheap. The core, the frontends, the audio engine and
+ * the Codex login load on the first `/live start` (or `/live devices`,
+ * `/live status`), so a host that never uses voice never pays for it. The
+ * given for `/live export`, records sessions, and brings the full-duplex
+ * frontends.
+ */
+import {existsSync} from 'node:fs';
+import {basename, dirname, join} from 'node:path';
+import type {
+  AgentMessageKind,
+  AudioDevice,
+  AudioEngine,
+  CodexCredential,
+  DeviceSelection,
+  DiagnosticLogger,
+  HarnessAdapter,
+  LiveSession,
+  LiveStatus,
+  OrchestratorOptions,
+  RealtimeProvider,
+  TalkGesture,
+import {
+  frontendConfigured,
+  frontendEnvironment,
+  projectConfigPath,
+  projectConfigTrusted,
+  projectEndpointFields,
+  resolveRealtimeOptions,
+  setEnvVariable,
+  userConfigPath,
+  type LiveCodeConfig,
+  type LiveCodeFrontendConfig,
+  type LiveCodeSwitches,
+  type RealtimeApiOptions,
+  type ResolvedFrontendOptions,
+import {
+  CONFIG_FIELDS,
+  SWITCH_VERBS,
+  findConfigField,
+  liveCommand,
+  liveUsage,
+  setupHint,
+  setupRows,
+  type ActionShell,
+  type ConfigField,
+  type SetupRow,
+  type SetupSwitch,
+  type Switches,
+} from './actions.js';
+import {
+  DETAILS_HINT,
+  createAudioEngine,
+  createCodexProvider,
+  diagnosticLog,
+  type TransportDependencies,
+} from './diagnostics.js';
+
+/** The frontend registry, loaded on the first start with the lab's frontends registered. */
+
+/** The frontends `/live qa` and `/live delegation` switch between. */
+const FLEXISLM_FRONTENDS = ['flexislm-duplex', 'flexislm-duplex-qa'];
+/** Reference voices the FlexiSLM server knows by name (Duplex config/flexislm/voices). */
+const FLEXISLM_VOICES = ['serena', 'vivian', 'sohee', 'ono_anna', 'ryan'];
+/** `/live mode` choices: the mode and what it is for. */
+const FLEXISLM_MODES: ReadonlyArray<readonly ['delegation' | 'qa', string]> = [
+  ['delegation', 'LiveCode: hands work to the coding agent'],
+  ['qa', 'plain voice assistant, no tools'],
+];
+/** The model the Codex voice login talks to, when no other frontend is configured. */
+const CODEX_VOICE_MODEL = 'gpt-live-1-codex';
+/** A session voice opened on demand closes after this much quiet. */
+const ON_DEMAND_IDLE_MS = 30_000;
+
+type Level = 'info' | 'warning' | 'error';
+
+/** What the controller needs from a host's adapter beyond the core contract. */
+export interface ControlledHarness extends HarnessAdapter {
+  /** The status the session last reported, if it runs. */
+  readonly currentStatus: LiveStatus | undefined;
+  /** Replies to work the user typed are read out while the agent may speak. */
+  reportTypedRuns: boolean;
+  /** What the agent asked to have said while no voice listens. */
+  onUnheard: ((kind: AgentMessageKind, text: string) => void) | undefined;
+  onStatus: ((status: LiveStatus | undefined) => void) | undefined;
+  /** Voice is off but connects when needed; the status says so. */
+  setStandby(standby: boolean, pushToTalk: boolean): void;
+  /** The model the next session uses, for the status before the session confirms it. */
+  expectFrontendModel(model: string | undefined): void;
+  recordVoiceItem(item: VoiceLogItem): void;
+  clearStatus(): void;
+  clearUi(): void;
+  /** Has the voice tell the user something; false while no voice can hear it. */
+  sayToUser(kind: AgentMessageKind, text: string): boolean;
+  /** Reports whether the person has an unsent draft; undefined when the host cannot tell. */
+  watchDraft(listener: (typing: boolean) => void): (() => void) | undefined;
+  /** The host model that answers `complete`, when one is named; `draft.model` in the config sets it. */
+  completionModel: string | undefined;
+}
+
+/** Records one voice session; `/live record on` makes one per session. */
+export interface SessionRecorder {
+  readonly id: string;
+  /** Raw tracks while the session runs. */
+  readonly rawDir: string;
+  /** Where the dataset and the export go. */
+  readonly outDir: string;
+  /** Subscribes before the session starts, so nothing said is missed. */
+  attach(audio: AudioEngine, provider: RealtimeProvider): void;
+  /** What the session tells its voice frontend, as it tells it. */
+  observe(session: LiveSession): void;
+  /** Writes the dataset once the session has closed its audio. */
+  finish(): Promise<{sessions: number; exported?: Promise<string>}>;
+  /** Drops the recording of a session that never started. */
+  discard(): void;
+}
+
+/** The host's side of `/live`: questions, the talk key, the say tool, its own actions. */
+export interface HostShell extends ActionShell {
+  /** Whether a person is at the prompt to answer dialogs and press keys. */
+  interactive(): boolean;
+  /** Push-to-talk turned on or off: a host reads its talk key, or stops. */
+  pushToTalkChanged?(enabled: boolean): void;
+  /** The switches changed, or were restored: a host offers the say tool, or tells its mod. */
+  switchesChanged(switches: Switches): void;
+  /** Picks one option; resolves to its index, or -1 when dismissed. */
+  select(title: string, options: string[]): Promise<number>;
+  /** Asks for a line of text; resolves to it, or null when dismissed. */
+  input(title: string, options: {value?: string; placeholder?: string}): Promise<string | null>;
+  /**
+   * Shows the switches as a list; `apply` runs for each change, and the
+   * promise resolves once the list is closed.
+   */
+  setup(
+    rows: SetupRow[],
+    hint: string,
+    apply: (id: SetupSwitch, enabled: boolean) => Promise<void>
+  ): Promise<void>;
+  /** The recorder for a session started with recording on; loaded on first use. */
+  createRecorder(): Promise<SessionRecorder>;
+  /** Actions of the host's own, by verb, such as `export`. */
+  actions?: Record<string, () => Promise<void> | void>;
+}
+
+export interface ControllerDependencies extends TransportDependencies {
+  /** Builds the configured voice frontend; production uses the frontend registry. */
+  createFrontendProvider?: (config: RealtimeApiOptions) => RealtimeProvider;
+  /** Frontend settings that win over the LiveCode configuration file. */
+  realtime?: Partial<RealtimeApiOptions>;
+  /** The LiveCode configuration file; defaults to the usual search. */
+  configPath?: string;
+  /** How long an on-demand session stays connected once quiet; tests shorten it. */
+  onDemandIdleMs?: number;
+  createSession?: (
+    harness: HarnessAdapter,
+    provider: RealtimeProvider,
+    audio: AudioEngine,
+    options: OrchestratorOptions
+  ) => LiveSession;
+  log?: DiagnosticLogger;
+}
+
+export class LiveCodeController {
+  private readonly lockToken = Symbol('livecode-microphone-owner');
+  private session: LiveSession | undefined;
+  private startPromise: Promise<void> | undefined;
+  private stopPromise: Promise<void> | undefined;
+  private deviceSelection: DeviceSelection | undefined;
+  private recorder: SessionRecorder | undefined;
+  private readonly pendingExports = new Set<Promise<void>>();
+  private recordingEnabled = false;
+  private pushToTalk = false;
+  /** `/live draft on`: what the user says waits in the composer for them to check and send. */
+  private draftMode = false;
+  private typedInput = true;
+  /** `/live notify on`: the coding agent may have the voice remind the user or report. */
+  private agentVoice = false;
+  /** `notify on` turned push-to-talk on, so `notify off` turns it off again. */
+  private pushToTalkForNotices = false;
+  /** Voice stands by between messages instead of staying connected. */
+  private connectOnDemand = false;
+  /** The running session was opened on demand and closes once quiet. */
+  private onDemand = false;
+  private idleTimer: NodeJS.Timeout | undefined;
+  // What the agent asked to have said while voice was off, waiting for it to connect.
+  private readonly unheard: Array<{kind: AgentMessageKind; text: string}> = [];
+  private connecting: Promise<void> | undefined;
+  /** `/live remember on`: the switches above survive a restart. */
+  private rememberSwitches = false;
+  private stopWatchingDraft: (() => void) | undefined;
+  // Gestures made while the session the talk key started is still connecting.
+  private earlyGestures: TalkGesture[] | undefined;
+  private frontendOverride: string | undefined;
+  private voiceOverride: string | undefined;
+  private realtimeModule: RealtimeModule | undefined;
+  /** `/live setup` changes apply one at a time, in order. */
+  private applying: Promise<void> = Promise.resolve();
+  private readonly log: DiagnosticLogger | undefined;
+  /** Resolves once remembered switches are read; every command waits for it. */
+  readonly ready: Promise<void>;
+
+  constructor(
+    private readonly adapter: ControlledHarness,
+    private readonly shell: HostShell,
+    private readonly dependencies: ControllerDependencies = {}
+  ) {
+    this.log = dependencies.log ?? diagnosticLog;
+    this.ready = this.restoreSwitches().then(() => this.syncSwitches());
+  }
+
+  /** The switches as they stand. */
+  get switches(): Switches {
+    return {
+      ptt: this.pushToTalk,
+      draft: this.draftMode,
+      notify: this.agentVoice,
+      ondemand: this.connectOnDemand,
+      text: this.typedInput,
+      record: this.recordingEnabled,
+      remember: this.rememberSwitches,
+    };
+  }
+
+  /** Voice is on, or on its way. */
+  }
+
+  // ---- /live ------------------------------------------------------------------
+
+  /**
+   * Runs one `/live` command; failures never escape. A voice start that failed is
+   * already on screen as the unavailable status, and a stop ends voice anyway; any
+   * other failure is shown here,
+   * since a dialog the host cannot open, or an export, fails nowhere else.
+   */
+  async run(args: string): Promise<void> {
+    try {
+      await this.ready;
+      await this.dispatch(args);
+    } catch (error) {
+      this.log?.(`/live ${args} failed: ${failureReason(error)}`);
+      // Stopping ends voice whatever failed on the way, so it has nothing to report.
+      const stopping = /^(?:stop|toggle)?$/.test(args.trim().toLowerCase());
+      if (!stopping && this.adapter.currentStatus?.state !== 'unavailable') {
+        this.notify(`LiveCode ${args.trim() || 'toggle'} failed: ${failureReason(error)}`, 'error');
+      }
+    }
+  }
+
+  private async dispatch(args: string): Promise<void> {
+    const trimmed = args.trim();
+    const action = trimmed.toLowerCase() || 'toggle';
+    // `config`, `mode` and `voice` take arguments, so they match on their first word.
+    const [verb] = action.split(/\s+/, 1);
+    const actions = this.shell.actions;
+    const own = actions && Object.hasOwn(actions, action) ? actions[action] : undefined;
+    if (action === 'start') await this.start();
+    else if (action === 'stop' && !this.running) this.notify('LiveCode voice is already off.');
+    else if (action === 'stop') await this.stop();
+    else if (action === 'toggle') await this.toggle();
+    else if (action === 'talk') this.tap();
+    else if (action === 'record on' || action === 'record off')
+      await this.setRecording(action === 'record on');
+    else if (action === 'record') this.reportRecording();
+    else if (action === 'text on' || action === 'text off')
+      await this.setTypedInput(action === 'text on');
+    else if (action === 'text') this.reportTypedInput();
+    else if (action === 'mute' || action === 'unmute') await this.setMuted(action === 'mute');
+    else if (action === 'ptt on' || action === 'ptt off')
+      await this.setPushToTalk(action === 'ptt on');
+    else if (action === 'ptt') this.reportPushToTalk();
+    else if (action === 'draft on' || action === 'draft off')
+      await this.setDraftMode(action === 'draft on');
+    else if (action === 'draft') this.reportDraftMode();
+    else if (action === 'devices') await this.selectDevices();
+    else if (action === 'status') await this.showStatus();
+    else if (verb === 'mode') await this.setDuplexMode(action.slice(verb.length).trim());
+    else if (action === 'qa' || action === 'delegation') await this.setDuplexMode(action);
+    else if (verb === 'voice') await this.setVoice(trimmed.slice(verb.length).trim());
+    else if (verb === 'config') await this.configure(trimmed.slice(verb.length).trim());
+    else if (action === 'notify on' || action === 'notify off')
+      await this.setAgentVoice(action === 'notify on');
+    else if (action === 'notify') this.reportAgentVoice();
+    else if (action === 'setup') await this.setup();
+    else if (action === 'remember on' || action === 'remember off')
+      await this.setRemember(action === 'remember on');
+    else if (action === 'remember') this.reportRemember();
+    else if (own) await own();
+    else if ((SWITCH_VERBS as readonly string[]).includes(verb))
+      this.notify(
+        `${this.live(verb)} takes on or off, such as ${this.live(`${verb} on`)}.`,
+        'warning'
+      );
+    else
+      this.notify(
+        `Unknown ${this.live()} action "${trimmed}". ${liveUsage(this.shell)}`,
+        'warning'
+      );
+  }
+
+  /** An action as the person runs it in this host: "/live ptt off", or Codex's "$live ptt off". */
+  private live(args = ''): string {
+    return liveCommand(this.shell, args);
+  }
+
+  private notify(message: string, level: Level = 'info'): void {
+    this.adapter.ui.notify(message, level);
+  }
+
+  // ---- Push-to-talk -------------------------------------------------------------
+
+  /**
+   * Push-to-talk applies to the running session and every later one. With a
+   * talk key, holding it talks and tapping it says one thing; without one, a
+   * press is a tap: it hears one utterance, and pressing again stops listening.
+   */
+  async setPushToTalk(enabled: boolean, quiet = false): Promise<void> {
+    // A talk key is pressed at a terminal; `/live talk` is a command any session can run.
+    if (enabled && this.shell.talk.key && !this.shell.interactive()) {
+      this.notify('Push-to-talk needs an interactive session.');
+      return;
+    }
+    this.pushToTalk = enabled;
+    this.pushToTalkForNotices = false;
+    await this.persistSwitches();
+    this.shell.pushToTalkChanged?.(enabled);
+    this.syncSwitches();
+    if (!quiet) {
+      this.notify(
+        enabled
+          ? `LiveCode push-to-talk is on: ${this.shell.talk.instruction}.`
+          : 'LiveCode push-to-talk is off; the microphone is open while voice is on.'
+      );
+    }
+    if (this.startPromise) await this.startPromise.catch(() => undefined);
+    await this.session?.setTalkMode?.(enabled ? 'push' : 'open').catch(() => undefined);
+  }
+
+  reportPushToTalk(): void {
+    const {key} = this.shell.talk;
+    this.notify(
+      `LiveCode push-to-talk is ${this.pushToTalk ? `on${key ? ` (${key})` : ''}` : 'off'}. Use ${this.live(`ptt ${this.pushToTalk ? 'off' : 'on'}`)} to switch.`
+    );
+  }
+
+  // ---- Draft mode ---------------------------------------------------------------
+
+  /**
+   * Draft mode: what the user says is put in the composer for them to check
+   * and send, cleaned up by a quick model, instead of going to the agent at
+   * once. Applies to the running session and every later one.
+   */
+  async setDraftMode(enabled: boolean, quiet = false): Promise<void> {
+    this.draftMode = enabled;
+    await this.persistSwitches();
+    this.session?.setDraftMode?.(enabled);
+    this.syncSwitches();
+    // Turned on mid-session, the composer is watched from now on, so a cleared draft is dropped.
+    if (enabled && this.session && !this.startPromise && !this.stopWatchingDraft) {
+      this.watchDraft(this.session);
+    }
+    if (quiet) return;
+    const {composer} = this.shell;
+    this.notify(
+      enabled
+        ? `LiveCode draft mode is on: what you say is put in the ${composer}, cleaned up, and sent when you press Enter. Say cancel or clear the ${composer} to drop it.`
+        : 'LiveCode draft mode is off: what you say goes to the agent at once.'
+    );
+  }
+
+  reportDraftMode(): void {
+    this.notify(
+      `LiveCode draft mode is ${this.draftMode ? 'on' : 'off'}. Use ${this.live(`draft ${this.draftMode ? 'off' : 'on'}`)} to switch.`
+    );
+  }
+
+  /** One press without a release, as `/live talk`: with voice off and push-to-talk on, it starts voice. */
+  tap(): void {
+    if (!this.pushToTalk) {
+      this.notify(
+        `Push-to-talk is off; the microphone is open while voice is on. ${this.live('ptt on')} turns it on.`
+      );
+      return;
+    }
+    for (const gesture of ['down', 'tap'] as const) this.gesture(gesture);
+  }
+
+  /** A talk-key gesture; the first press with voice off starts voice and is replayed to it. */
+  gesture(gesture: TalkGesture): void {
+    if (this.earlyGestures) {
+      this.earlyGestures.push(gesture);
+      return;
+    }
+    if (this.session && !this.startPromise && !this.stopPromise) {
+      this.session.pushToTalk?.(gesture);
+      return;
+    }
+    if (gesture !== 'down' || this.session || this.startPromise || this.stopPromise) return;
+    const early: TalkGesture[] = ['down'];
+    this.earlyGestures = early;
+    void this.start(this.agentVoice && this.connectOnDemand)
+      .then(() => {
+        if (this.earlyGestures !== early) return;
+        this.earlyGestures = undefined;
+        for (const queued of early) this.session?.pushToTalk?.(queued);
+      })
+      .catch(() => {
+        // The status bar already shows why voice did not start.
+        if (this.earlyGestures === early) this.earlyGestures = undefined;
+      });
+  }
+
+  /** Drops gestures queued for a session that will not be started by them. */
+  dropGestures(): void {
+    this.earlyGestures = undefined;
+  }
+
+  // ---- Session ------------------------------------------------------------------
+
+  async toggle(): Promise<void> {
+    if (this.session || this.startPromise || this.stopPromise) await this.stop();
+    else await this.start();
+  }
+
+  /**
+   * `onDemand`: started because the agent had something to say or the talk
+   * key was pressed while notices stand by; such a session closes once quiet.
+   * Any other start keeps the session until it is stopped.
+   */
+  async start(onDemand = false): Promise<void> {
+    await this.ready;
+    if (!onDemand) this.keepSession();
+    if (this.stopPromise) await this.stopPromise.catch(() => undefined);
+    if (this.session || this.startPromise) return;
+    this.onDemand = onDemand;
+    this.startPromise = this.startInternal(this.recordingEnabled);
+    try {
+      await this.startPromise;
+    } finally {
+      this.startPromise = undefined;
+      this.syncSwitches();
+      // The session reported listening while it was still starting.
+      this.watchIdle(this.adapter.currentStatus);
+    }
+  }
+
+  async stop(): Promise<void> {
+    if (this.startPromise) await this.startPromise.catch(() => undefined);
+    if (this.stopPromise) {
+      await this.stopPromise.catch(() => undefined);
+      return;
+    }
+    const session = this.session;
+    if (!session) {
+      this.releaseMicrophone();
+      this.adapter.clearStatus();
+      return;
+    }
+    this.session = undefined;
+    this.keepSession();
+    this.syncSwitches();
+    this.stopPromise = (async () => {
+      try {
+        this.unwatchDraft();
+        this.adapter.ui.setStatus({state: 'stopping'});
+        await session.stop();
+      } finally {
+        this.releaseMicrophone();
+        this.adapter.clearUi();
+        await this.finishRecording();
+      }
+    })();
+    try {
+      await this.stopPromise;
+    } finally {
+      this.stopPromise = undefined;
+    }
+  }
+
+  /** Waits for session exports that were still being written. */
+  async exportsDone(): Promise<void> {
+    await Promise.all(this.pendingExports);
+  }
+
+  async setMuted(muted: boolean): Promise<void> {
+    if (this.startPromise) await this.startPromise.catch(() => undefined);
+    if (this.stopPromise) await this.stopPromise.catch(() => undefined);
+    const session = this.session;
+    if (!session) {
+      this.notify('LiveCode voice is not on.');
+      return;
+    }
+    if (!session.setMuted) {
+      this.notify('Microphone mute is not available in this session.');
+      return;
+    }
+    try {
+      await session.setMuted(muted);
+    } catch (error) {
+      this.notify(
+        `Microphone ${muted ? 'mute' : 'unmute'} failed: ${failureReason(error)}`,
+        'error'
+      );
+    }
+  }
+
+  async toggleMuted(): Promise<void> {
+    if (this.startPromise) await this.startPromise.catch(() => undefined);
+    await this.setMuted(!this.session?.muted);
+  }
+
+  /** True when the listening session took the typed text and its images. */
+  receiveInput(text: string, images: Array<{data: string; mimeType: string}> = []): boolean {
+    const session = this.session;
+    if (!session || this.startPromise || this.stopPromise) return false;
+    // A draft waiting in the composer is what Enter sends, however it was edited; its images
+    // follow it (the draft is only handled after this call returns, so they arrive first).
+    if (session.draftPending && text.trim() && session.sendDraft?.(text)) {
+      if (session.receiveUserInput) {
+        for (const image of images) session.receiveUserInput({type: 'image', image});
+      }
+      return true;
+    }
+    if (!this.typedInput || !session.receiveUserInput) return false;
+    // The first input tells whether this frontend reads typed input at all.
+    const [first, ...rest] = [
+      ...images.map(image => ({type: 'image' as const, image})),
+      ...(text.trim() ? [{type: 'text' as const, text}] : []),
+    ];
+    if (!first || !session.receiveUserInput(first)) return false;
+    for (const input of rest) session.receiveUserInput(input);
+    return true;
+  }
+
+  private keepSession(): void {
+    this.onDemand = false;
+    clearTimeout(this.idleTimer);
+    this.idleTimer = undefined;
+  }
+
+  private async startInternal(record: boolean): Promise<void> {
+    let realtime: RealtimeModule;
+    let recorder: SessionRecorder | undefined;
+    try {
+      [{startLiveSession, memoriesBeside}, {withVoiceLog}, realtime] = await Promise.all([
+        this.realtime(),
+      ]);
+      if (record) recorder = await this.shell.createRecorder();
+    } catch (error) {
+      // Before the session host runs nothing else reports it, and a start must never fail unseen.
+      this.adapter.ui.setStatus({state: 'unavailable', reason: failureReason(error)});
+      throw error;
+    }
+    // The footer and a failure notice name the model before the session confirms it.
+    this.adapter.expectFrontendModel(this.expectedModel());
+    try {
+      const started = await startLiveSession({
+        harness: this.adapter,
+        owner: this.lockToken,
+        createAudioEngine: () => createAudioEngine(this.dependencies),
+        createFrontend: () =>
+          realtime.selectFrontend({
+            realtime: this.realtimeOverrides(),
+            configPath: this.dependencies.configPath,
+            createFrontendProvider: this.dependencies.createFrontendProvider,
+            codex: async () => this.createProvider(await this.adapter.getCodexCredential()),
+          }),
+        deviceSelection: this.deviceSelection,
+        observe: (audio, provider) => {
+          const logged = withVoiceLog(provider, item => this.adapter.recordVoiceItem(item));
+          if (!recorder) return {provider: logged};
+          this.recorder = recorder;
+          recorder.attach(audio, logged);
+          return {provider: logged, recordDir: recorder.rawDir};
+        },
+        abandon: () => {
+          this.recorder?.discard();
+          this.recorder = undefined;
+        },
+        options: {
+          ...(this.log ? {log: this.log} : {}),
+          talkMode: this.pushToTalk ? 'push' : 'open',
+          draftMode: this.draftMode,
+          memory: memoriesBeside(this.userConfigFile()),
+        },
+        created: session => {
+          this.session = session;
+          // Draft mode switched while the session was starting applies to it too.
+          session.setDraftMode?.(this.draftMode);
+          this.recorder?.observe(session);
+        },
+        onEnded: session => this.handleSessionEnded(session),
+        ...(this.dependencies.createSession
+          ? {createSession: this.dependencies.createSession}
+          : {}),
+      });
+      if (started.deviceSelection) this.deviceSelection = started.deviceSelection;
+      this.watchDraft(started.session);
+      if (this.recorder) {
+        this.notify(`Recording this LiveCode session to ${this.recorder.outDir}`);
+      }
+    } catch (error) {
+      this.session = undefined;
+      throw error;
+    }
+  }
+
+  /** The session stopped itself and left its reason in the status bar. */
+  private handleSessionEnded(session: LiveSession | undefined): void {
+    if (this.session !== session) return;
+    this.session = undefined;
+    this.keepSession();
+    this.syncSwitches();
+    this.unwatchDraft();
+    this.releaseMicrophone();
+    void this.finishRecording();
+  }
+
+  /**
+   * Watches the composer while something needs it: a frontend that reads typed
+   * input learns of an unsent draft, and a draft-mode draft the user clears is
+   * dropped.
+   */
+  private watchDraft(session: LiveSession): void {
+    const receive = session.receiveUserInput?.bind(session);
+    const reads = receive?.({type: 'draft', typing: false}) === true;
+    if (!reads && !this.draftMode) return;
+    this.stopWatchingDraft = this.adapter.watchDraft(typing => {
+      if (reads && this.typedInput) receive?.({type: 'draft', typing});
+      if (!typing && session.draftPending) session.discardDraft?.();
+    });
+  }
+
+  private unwatchDraft(): void {
+    this.stopWatchingDraft?.();
+    this.stopWatchingDraft = undefined;
+  }
+
+  /** Writes the recorded session as a dataset once its audio is closed. */
+  private async finishRecording(): Promise<void> {
+    const recorder = this.recorder;
+    if (!recorder) return;
+    this.recorder = undefined;
+    try {
+      const {sessions, exported} = await recorder.finish();
+      this.notify(
+        sessions > 0
+          ? `Recorded ${sessions} dataset session${sessions === 1 ? '' : 's'} to ${recorder.outDir}. Writing the session export…`
+          : 'Nothing was recorded.'
+      );
+      if (exported) {
+        const pending = exported.then(
+          path => this.notify(`Session export written: ${basename(path)}`),
+          error => {
+            this.log?.(`session export ${recorder.id} failed: ${failureReason(error)}`);
+            this.notify(
+              `Session export for ${recorder.id} failed; the dataset is kept.${DETAILS_HINT}`,
+              'error'
+            );
+          }
+        );
+        this.pendingExports.add(pending);
+        void pending.finally(() => this.pendingExports.delete(pending));
+      }
+    } catch (error) {
+      this.notify(
+        `Recording failed: ${failureReason(error)}. Raw audio kept in ${recorder.rawDir}`,
+        'error'
+      );
+    }
+  }
+
+  private releaseMicrophone(): void {
+    microphoneLock.release(this.lockToken);
+  }
+
+  // ---- Switches -----------------------------------------------------------------
+
+  /** Applies to sessions started after this call; a running session keeps its mode. */
+  async setRecording(enabled: boolean, quiet = false): Promise<void> {
+    this.recordingEnabled = enabled;
+    await this.persistSwitches();
+    if (quiet) return;
+    const running = this.session || this.startPromise;
+    this.notify(
+      enabled
+        ? `LiveCode recording is on${running ? ' from the next session' : ''}. Every voice session is recorded as a dataset.`
+        : `LiveCode recording is off${running && this.recorder ? ' from the next session' : ''}.`
+    );
+  }
+
+  reportRecording(): void {
+    this.notify(
+      `LiveCode recording is ${this.recordingEnabled ? 'on' : 'off'}. Use ${this.live(`record ${this.recordingEnabled ? 'off' : 'on'}`)} to switch.`
+    );
+  }
+
+  /** On, typed input goes to a frontend that reads it while voice is on; off, it goes to the agent. */
+  async setTypedInput(enabled: boolean, quiet = false): Promise<void> {
+    this.typedInput = enabled;
+    await this.persistSwitches();
+    this.syncSwitches();
+    if (quiet) return;
+    this.notify(
+      enabled
+        ? 'While LiveCode voice is on, what you type goes to a voice frontend that reads typed input, which passes it on with your request. Long text is summarized first.'
+        : 'What you type goes straight to the agent, even while voice is on.'
+    );
+  }
+
+  reportTypedInput(): void {
+    this.notify(
+      `LiveCode typed input to voice is ${this.typedInput ? 'on' : 'off'}. Use ${this.live(`text ${this.typedInput ? 'off' : 'on'}`)} to switch.`
+    );
+  }
+
+  /**
+   * On, the coding agent reaches the user by voice. By default voice stays
+   * connected, in push-to-talk, as Codex keeps its own session: what the
+   * agent says is heard within a second or two. With "connect only when
+   * needed", voice stands by instead and connects for each message, a few
+   * seconds slower but metered only while it talks. Off leaves a running
+   * session alone. `wait: false` starts voice without waiting for it.
+   */
+  async setAgentVoice(
+    enabled: boolean,
+    {quiet = false, wait = true}: {quiet?: boolean; wait?: boolean} = {}
+  ): Promise<void> {
+    this.agentVoice = enabled;
+    await this.persistSwitches();
+    let pushToTalkChanged = false;
+    if (enabled && !this.pushToTalk && this.shell.interactive()) {
+      await this.setPushToTalk(true, true);
+      this.pushToTalkForNotices = pushToTalkChanged = true;
+    } else if (!enabled && this.pushToTalkForNotices && this.pushToTalk) {
+      // The user did not ask for push-to-talk; notices did, and they are off now.
+      await this.setPushToTalk(false, true);
+      pushToTalkChanged = true;
+    }
+    this.syncSwitches();
+    const starting = enabled && !this.connectOnDemand && !this.session && !this.startPromise;
+    if (!quiet) {
+      const talk = !this.pushToTalk
+        ? ''
+        : pushToTalkChanged
+          ? ` Push-to-talk is on: ${this.shell.talk.hint}`
+          : ` ${this.shell.talk.hint}`;
+      this.notify(
+        !enabled
+          ? `The coding agent no longer speaks to you on its own; replies to what you said are still read out.${pushToTalkChanged ? ' Push-to-talk is off again.' : ''}`
+          : this.connectOnDemand
+            ? `LiveCode agent notices are on. Voice connects when the coding agent has something to tell you and disconnects after ${this.idleMs() / 1000} s of quiet.${talk}`
+            : `LiveCode agent notices are on: voice stays connected and the coding agent tells you when it finishes or has something to say.${talk}`
+      );
+    }
+    if (!starting) return;
+    const started = this.start().catch(() => undefined);
+    if (wait) await started;
+  }
+
+  reportAgentVoice(): void {
+    this.notify(
+      this.agentVoice
+        ? `LiveCode agent notices are on: ${this.connectOnDemand ? 'voice connects when the coding agent has something to tell you' : 'the coding agent tells you by voice when it finishes or has something to say'}. Use ${this.live('notify off')} to switch.`
+        : `LiveCode agent notices are off. Use ${this.live('notify on')} to switch.`
+    );
+  }
+
+  /**
+   * "Connect only when needed": voice stands by between messages instead of
+   * staying connected. Applies from the next session; a running one turns into
+   * the new kind.
+   */
+  async setConnectOnDemand(enabled: boolean): Promise<void> {
+    this.connectOnDemand = enabled;
+    await this.persistSwitches();
+    if (!this.session) return;
+    if (enabled && this.agentVoice) {
+      this.onDemand = true;
+      this.watchIdle(this.adapter.currentStatus);
+    } else {
+      this.keepSession();
+    }
+  }
+
+  private idleMs(): number {
+    return this.dependencies.onDemandIdleMs ?? ON_DEMAND_IDLE_MS;
+  }
+
+  /** `/live setup`: every switch in one list; each change applies at once. */
+  async setup(): Promise<void> {
+    if (!this.shell.interactive()) {
+      this.notify('LiveCode setup needs the interactive terminal.');
+      return;
+    }
+    await this.shell.setup(
+      setupRows(this.switches, this.shell),
+      setupHint(this.shell),
+      (id, enabled) => this.applySetupSwitch(id, enabled)
+    );
+  }
+
+  /** One `/live setup` switch changed. Changes apply one at a time, in order. */
+  applySetupSwitch(id: string, enabled: boolean): Promise<void> {
+    this.applying = this.applying
+      .then(async () => {
+        if (id === 'ptt') await this.setPushToTalk(enabled, true);
+        else if (id === 'draft') await this.setDraftMode(enabled, true);
+        // Connecting must not hold the list open.
+        else if (id === 'notify') await this.setAgentVoice(enabled, {quiet: true, wait: false});
+        else if (id === 'ondemand') await this.setConnectOnDemand(enabled);
+        else if (id === 'text') await this.setTypedInput(enabled, true);
+        else if (id === 'record') await this.setRecording(enabled, true);
+        else if (id === 'remember') await this.setRemember(enabled, true);
+      })
+      .catch(() => undefined);
+    return this.applying;
+  }
+
+  /**
+   * On, the `/live` switches keep their values across restarts, in the user's
+   * config file; off, they reset to their defaults when the host restarts.
+   */
+  async setRemember(enabled: boolean, quiet = false): Promise<void> {
+    const path = this.userConfigFile();
+    try {
+      this.saveSwitches(enabled ? this.currentSwitches() : undefined);
+    } catch (error) {
+      this.notify(`LiveCode · ${failureReason(error)}`, 'warning');
+      return;
+    }
+    this.rememberSwitches = enabled;
+    this.syncSwitches();
+    if (quiet) return;
+    const {product} = this.shell;
+    this.notify(
+      enabled
+        ? `LiveCode keeps its switches (notify, ptt, draft, text, record, connect only when needed) across ${product} restarts, in ${path}.`
+        : `LiveCode switches reset to their defaults when ${product} restarts.`
+    );
+  }
+
+  reportRemember(): void {
+    const {product} = this.shell;
+    this.notify(
+      this.rememberSwitches
+        ? `LiveCode keeps its switches across ${product} restarts (${this.userConfigFile()}). Use ${this.live('remember off')} to reset them on restart.`
+        : `LiveCode switches reset when ${product} restarts. Use ${this.live('remember on')} to keep them.`
+    );
+  }
+
+  /**
+   * Applies what an earlier run left in the user's config: the switches it
+   * remembered, and the model that cleans drafts up. A broken file leaves the
+   * defaults.
+   */
+  private async restoreSwitches(): Promise<void> {
+    try {
+      const path = this.userConfigFile();
+      const config = existsSync(path) ? loadLiveCodeConfig(path, process.cwd(), {}) : {};
+      if (config.draft?.model) this.adapter.completionModel = config.draft.model;
+      const {switches} = config;
+      if (!switches?.remember) return;
+      this.rememberSwitches = true;
+      this.agentVoice = switches.notify ?? this.agentVoice;
+      this.pushToTalk = switches.ptt ?? this.pushToTalk;
+      this.draftMode = switches.draft ?? this.draftMode;
+      this.typedInput = switches.text ?? this.typedInput;
+      this.recordingEnabled = switches.record ?? this.recordingEnabled;
+      this.connectOnDemand = switches.ondemand ?? this.connectOnDemand;
+    } catch (error) {
+      // Hosts show plugin errors next to the editor; a bad file must not.
+      this.log?.(`reading remembered switches failed: ${failureReason(error)}`);
+    }
+  }
+
+  private currentSwitches(): LiveCodeSwitches {
+    return {
+      remember: true,
+      notify: this.agentVoice,
+      ptt: this.pushToTalk,
+      draft: this.draftMode,
+      text: this.typedInput,
+      record: this.recordingEnabled,
+      ondemand: this.connectOnDemand,
+    };
+  }
+
+  /** Keeps a changed switch when switches are remembered; a failed write says so. */
+  private async persistSwitches(): Promise<void> {
+    if (!this.rememberSwitches) return;
+    try {
+      this.saveSwitches(this.currentSwitches());
+    } catch (error) {
+      this.notify(`LiveCode could not remember this switch: ${failureReason(error)}`, 'warning');
+    }
+  }
+
+  /** Writes the switches into the user's config, leaving its other sections alone. */
+  private saveSwitches(switches: LiveCodeSwitches | undefined): void {
+    const path = this.userConfigFile();
+    const config: LiveCodeConfig = existsSync(path)
+      ? loadLiveCodeConfig(path, process.cwd(), {})
+      : {};
+    if (switches) config.switches = switches;
+    else if (config.switches) delete config.switches;
+    else return;
+    saveLiveCodeConfig(config, path);
+  }
+
+  /** The user's own config file: remembered switches live here, saved memories beside it. */
+  private userConfigFile(): string {
+    return this.dependencies.configPath ?? userConfigPath();
+  }
+
+  // ---- Agent notices ------------------------------------------------------------
+
+  /** Connects voice to say what the agent asked for; it disconnects again once quiet. */
+  private speakOnDemand(kind: AgentMessageKind, text: string): void {
+    this.unheard.push({kind, text});
+    this.connecting ??= this.connectToSpeak().finally(() => {
+      this.connecting = undefined;
+    });
+  }
+
+  private async connectToSpeak(): Promise<void> {
+    try {
+      if (this.startPromise) await this.startPromise;
+      else await this.start(this.connectOnDemand);
+    } catch {
+      // The failure is already on screen; the messages follow below.
+    }
+    const messages = this.unheard.splice(0);
+    if (!this.session) {
+      // Never lose what the agent wanted said: show it instead.
+      for (const message of messages) {
+        this.notify(`LiveCode could not connect to say: ${message.text}`, 'warning');
+      }
+      return;
+    }
+    for (const message of messages) this.adapter.sayToUser(message.kind, message.text);
+  }
+
+  /**
+   * A session voice opened on demand closes after a quiet spell: nobody talks,
+   * the voice is silent, and no voice task or approval waits.
+   */
+  private watchIdle(status: LiveStatus | undefined): void {
+    const idle =
+      this.onDemand &&
+      this.session !== undefined &&
+      !this.startPromise &&
+      !this.stopPromise &&
+      status?.state === 'listening' &&
+      !status.working &&
+      (status.talk ?? 'idle') === 'idle';
+    if (!idle) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = undefined;
+      return;
+    }
+    if (this.idleTimer) return;
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = undefined;
+      if (this.onDemand) void this.stop().catch(() => undefined);
+    }, this.idleMs());
+    this.idleTimer.unref?.();
+  }
+
+  /**
+   * Wires the adapter for the switches as they stand, and tells the host, which
+   * offers the agent the say tool while notices are on. A host calls it again
+   * when its agent session restarts and the tool set with it.
+   */
+  syncSwitches(): void {
+    this.adapter.reportTypedRuns = this.agentVoice;
+    this.adapter.onUnheard = this.agentVoice
+      ? (kind, text) => this.speakOnDemand(kind, text)
+      : undefined;
+    this.adapter.onStatus = status => this.watchIdle(status);
+    // With voice off, notices still connect it when the agent has something to say.
+    this.adapter.setStandby(this.agentVoice, this.pushToTalk);
+    try {
+      this.shell.switchesChanged(this.switches);
+    } catch (error) {
+      this.log?.(`applying the switches failed: ${failureReason(error)}`);
+    }
+  }
+
+  // ---- Frontend configuration ---------------------------------------------------
+
+  /** The registry with every frontend registered, the lab's included. */
+  private async realtime(): Promise<RealtimeModule> {
+    if (!this.realtimeModule) {
+      const [realtime, lab] = await Promise.all([
+      ]);
+      lab.registerLabFrontends();
+      this.realtimeModule = realtime;
+    }
+    return this.realtimeModule;
+  }
+
+  private realtimeOverrides(): Partial<RealtimeApiOptions> | undefined {
+    if (!this.frontendOverride && !this.voiceOverride) return this.dependencies.realtime;
+    return {
+      ...this.dependencies.realtime,
+      ...(this.frontendOverride ? {provider: this.frontendOverride} : {}),
+      ...(this.voiceOverride ? {voice: this.voiceOverride} : {}),
+    };
+  }
+
+    return frontendConfigured(this.dependencies);
+  }
+
+  /** The frontend this host would build now, or undefined when none is configured or it is invalid. */
+  private configuredFrontend(): ResolvedFrontendOptions | undefined {
+    try {
+        : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** The voice model the next session will use; undefined when the configuration is invalid. */
+  private expectedModel(): string | undefined {
+    try {
+      if (!this.frontendConfigured()) return CODEX_VOICE_MODEL;
+      return this.configuredFrontend()?.model;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** Reports the configured frontend without opening a microphone or a session. */
+  async showStatus(): Promise<void> {
+    let realtime: ResolvedFrontendOptions | undefined;
+    try {
+      if (!this.frontendConfigured()) {
+        this.notify(
+          `LiveCode · Codex voice (${CODEX_VOICE_MODEL}) · ChatGPT login · no frontend configured`
+        );
+        return;
+      }
+      realtime = resolveRealtimeOptions(
+        this.realtimeOverrides(),
+        false,
+        this.dependencies.configPath
+      );
+    } catch (error) {
+      this.notify(
+        `LiveCode · Frontend configuration is invalid: ${failureReason(error)}`,
+        'warning'
+      );
+      return;
+    }
+    const registry = await this.realtime();
+    const name = realtime.provider ?? 'openai-realtime';
+    const frontend = registry.listFrontends().includes(name)
+      ? registry.createFrontend(name, realtime)
+      : undefined;
+    const setup = frontend?.configure?.();
+    const endpoint = realtime.websocketUrl ?? realtime.baseUrl ?? 'default';
+    const state = frontend?.frontend.implemented === false ? 'reserved' : 'configured';
+    this.notify(
+      `LiveCode · ${name} (${state}) · ${realtime.protocol ?? 'openai-realtime'}` +
+        `${setup ? ` · ${setup.transportMode}` : ''} · ${endpoint}`
+    );
+  }
+
+  /**
+   * A bare `/live config` shows the active settings and offers to edit one; a
+   * field name edits it through a dialog, and `field value` without one. Only
+   */
+  async configure(args: string): Promise<void> {
+    if (this.session || this.startPromise || this.stopPromise) {
+      this.notify('Stop the session before reconfiguring', 'warning');
+      return;
+    }
+    const path =
+      this.dependencies.configPath ??
+      liveCodeConfigPath(undefined, process.cwd(), frontendEnvironment()) ??
+    let config: LiveCodeConfig;
+    try {
+      // A first run has no file yet; the first edit creates it.
+      config = existsSync(path)
+        ? loadLiveCodeConfig(path, process.cwd(), frontendEnvironment())
+        : {};
+    } catch (error) {
+      this.notify(`LiveCode · ${failureReason(error)}`, 'warning');
+      return;
+    }
+    if (!args) {
+      this.showConfiguration(config, path);
+      if (this.shell.interactive()) await this.editField(config, path);
+      return;
+    }
+    const [field, ...rest] = args.split(/\s+/);
+    const value = rest.join(' ').trim();
+    if (value && field.toLowerCase() === 'apikey') {
+      // A key typed after the command stays in the input history and the session log.
+      this.notify(
+        `LiveCode · Run ${this.live('config apiKey')} with no value and enter the key in the dialog, or put it in the .env yourself`,
+        'warning'
+      );
+      return;
+    }
+    if (value) {
+      await this.writeField(config, path, field, value);
+      return;
+    }
+    await this.editField(config, path, field);
+  }
+
+    const frontend = config.frontend ?? {};
+    const key = frontendEnvironment()[frontend.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY'];
+    const lines = [
+      `model ${frontend.model ?? '(default)'}`,
+      `voice ${frontend.voice ?? '(default)'}`,
+      `protocol ${frontend.protocol ?? 'openai-realtime'}`,
+      `url ${frontend.websocketUrl ?? frontend.baseUrl ?? '(default)'}`,
+      `key ${key ? `set (${frontend.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY'})` : 'missing'}`,
+    ];
+    this.notify(`LiveCode · ${path}\n\n${lines.join('\n')}`);
+  }
+
+  private async editField(
+    config: LiveCodeConfig,
+    path: string,
+    preselected?: string
+  ): Promise<void> {
+    let field = findConfigField(preselected);
+    if (preselected && !field) {
+      this.notify(`LiveCode · Unknown setting "${preselected}"`, 'warning');
+      return;
+    }
+    if (!field) {
+      const index = await this.shell.select(
+        'LiveCode setting',
+        CONFIG_FIELDS.map(candidate => candidate.label)
+      );
+      field = CONFIG_FIELDS[index];
+    }
+    if (!field) return;
+    const current = String(
+      (config.frontend ?? {})[field.key as keyof LiveCodeFrontendConfig] ?? ''
+    );
+    const value = await this.shell.input(field.title, {
+      ...(field.key === 'apiKey' ? {} : {value: current}),
+      ...(field.placeholder ? {placeholder: field.placeholder} : {}),
+    });
+    if (value === null) return;
+    await this.writeField(config, path, field.key, value.trim(), field);
+  }
+
+  private async writeField(
+    config: LiveCodeConfig,
+    path: string,
+    key: string,
+    value: string,
+    field: ConfigField | undefined = findConfigField(key)
+  ): Promise<void> {
+    if (!field) {
+      this.notify(`LiveCode · Unknown setting "${key}"`, 'warning');
+      return;
+    }
+    if (field.key === 'apiKey') {
+      const name = config.frontend?.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY';
+      try {
+      } catch (error) {
+        this.notify(`LiveCode · ${failureReason(error)}`, 'warning');
+        return;
+      }
+      process.env[name] = value;
+      this.notify(`LiveCode · ${name} saved to ${join(dirname(path), '.env')}`);
+      return;
+    }
+    const previous = config.frontend;
+    config.frontend = {...config.frontend, [field.key]: value};
+    try {
+      saveLiveCodeConfig(config, path);
+    } catch (error) {
+      config.frontend = previous;
+      this.notify(`LiveCode · ${failureReason(error)}`, 'warning');
+      return;
+    }
+    this.notify(`LiveCode · ${field.key} = ${value}`);
+    if (
+      path === projectConfigPath() &&
+      !projectConfigTrusted() &&
+      projectEndpointFields(config).length
+    ) {
+      this.notify(
+        `LiveCode · ${field.key} in a project .livecode.json is refused at session start. Put it in ~/.config/livecode/config.json or set LIVECODE_TRUST_PROJECT_CONFIG=1`,
+        'warning'
+      );
+      return;
+    }
+    await this.showStatus();
+  }
+
+  private async restartVoice(): Promise<void> {
+    await this.stop();
+    await this.start();
+  }
+
+  async setVoice(name: string): Promise<void> {
+    const realtime = this.configuredFrontend();
+    if (!realtime) {
+      this.notify(
+        `The Codex voice login has one voice; ${this.live('voice')} picks one for a configured voice frontend (${this.live('config')}).`,
+        'warning'
+      );
+      return;
+    }
+    const flexislm = FLEXISLM_FRONTENDS.includes(realtime.provider ?? '');
+    const choices = flexislm ? ` · choices: ${FLEXISLM_VOICES.join(', ')}` : '';
+    if (!name) {
+      if (!flexislm || !this.shell.interactive()) {
+        this.notify(`LiveCode voice: ${realtime.voice}${choices}`);
+        return;
+      }
+      const index = await this.shell.select(
+        'LiveCode voice',
+        FLEXISLM_VOICES.map(voice => (voice === realtime.voice ? `${voice} (current)` : voice))
+      );
+      if (index < 0) return;
+      name = FLEXISLM_VOICES[index];
+    }
+    if (flexislm) name = name.toLowerCase();
+    if (flexislm && !FLEXISLM_VOICES.includes(name)) {
+      this.notify(`Unknown FlexiSLM voice ${name}${choices}`, 'warning');
+      return;
+    }
+    this.voiceOverride = name;
+    await this.restartVoice();
+    this.notify(`LiveCode voice: ${name} · new session`);
+  }
+
+  async setDuplexMode(mode: string): Promise<void> {
+    if (!provider || !FLEXISLM_FRONTENDS.includes(provider)) {
+      this.notify(
+        `${this.live('mode')} switches a FlexiSLM frontend; the configured one is ${provider ?? 'the Codex voice login'}.`,
+        'warning'
+      );
+      return;
+    }
+    const current = provider === 'flexislm-duplex-qa' ? 'qa' : 'delegation';
+    if (!mode) {
+      if (!this.shell.interactive()) {
+        this.notify(`LiveCode mode: ${current} · choices: delegation, qa`);
+        return;
+      }
+      const index = await this.shell.select(
+        'LiveCode mode',
+        FLEXISLM_MODES.map(
+          ([name, summary]) => `${name}${name === current ? ' (current)' : ''} · ${summary}`
+        )
+      );
+      if (index < 0) return;
+      mode = FLEXISLM_MODES[index][0];
+    }
+    if (mode !== 'qa' && mode !== 'delegation') {
+      this.notify(`Unknown LiveCode mode ${mode} · choices: delegation, qa`, 'warning');
+      return;
+    }
+    this.frontendOverride = mode === 'qa' ? 'flexislm-duplex-qa' : 'flexislm-duplex';
+    await this.restartVoice();
+    this.notify(`LiveCode · FlexiSLM ${mode === 'qa' ? 'Q&A' : 'delegation'} mode · new session`);
+  }
+
+  // ---- Devices --------------------------------------------------------------------
+
+  async selectDevices(): Promise<void> {
+    if (this.session || this.startPromise || this.stopPromise) {
+      this.notify(`LiveCode devices: stop voice first (${this.live('stop')}), then pick them.`);
+      return;
+    }
+    if (!this.shell.interactive()) {
+      this.notify('LiveCode devices: picking them needs the interactive terminal.');
+      return;
+    }
+    this.adapter.ui.setStatus({state: 'devices'});
+    let audio: AudioEngine | undefined;
+    try {
+      audio = await createAudioEngine(this.dependencies);
+      const [inputs, outputs] = await Promise.all([
+        audio.listDevices('input'),
+        audio.listDevices('output'),
+      ]);
+      const inputDeviceId = await this.selectDevice('Select microphone', inputs);
+      if (inputDeviceId === null) return;
+      const outputDeviceId = await this.selectDevice('Select speaker', outputs);
+      if (outputDeviceId === null) return;
+      this.deviceSelection = {inputDeviceId, outputDeviceId};
+      const name = (devices: AudioDevice[], id: string | undefined) =>
+        devices.find(device => device.id === id)?.name ?? 'system default';
+      this.notify(
+        `LiveCode devices: microphone ${name(inputs, inputDeviceId)}, speaker ${name(outputs, outputDeviceId)}. Kept until ${this.shell.product} restarts.`
+      );
+    } catch (error) {
+      this.notify(`LiveCode devices: ${failureReason(error)}`, 'warning');
+    } finally {
+      await audio?.close().catch(() => undefined);
+      this.adapter.clearStatus();
+    }
+  }
+
+  private async selectDevice(
+    title: string,
+    devices: AudioDevice[]
+  ): Promise<string | undefined | null> {
+    const index = await this.shell.select(title, [
+      'System default',
+      ...devices.map(
+        (device, at) =>
+          `${at + 1}. ${device.name}${loopback(device) ? ' (what a speaker plays, not a microphone)' : ''}`
+      ),
+    ]);
+    if (index < 0) return null;
+    return index === 0 ? undefined : devices[index - 1]?.id;
+  }
+
+  private createProvider(credential: CodexCredential): Promise<RealtimeProvider> {
+    return createCodexProvider(this.dependencies, credential, this.log);
+  }
+}
+
+/** A PulseAudio monitor: it records what an output plays, so voice would hear itself. */
+function loopback(device: AudioDevice): boolean {
+  return device.id.endsWith('.monitor') || /^monitor of /i.test(device.name);
+}

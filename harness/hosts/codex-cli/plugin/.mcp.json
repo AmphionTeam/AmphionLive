@@ -1,0 +1,29 @@
+    "livecode": {
+      "command": "livecode-codex-host",
+      "env_vars": [
+        "CODEX_HOME",
+        "LIVECODE_CODEX_DIR",
+        "LIVECODE_CONFIG",
+        "LIVECODE_TRUST_PROJECT_CONFIG",
+        "LIVECODE_LOG",
+        "LIVECODE_RECORD_DIR",
+        "LIVECODE_RECORD_MAX_BYTES",
+        "LIVECODE_EXPORT_DIR",
+        "LIVECODE_AEC_DELAY_MS",
+        "LIVECODE_REALTIME_API_KEY",
+        "LIVECODE_REALTIME_BASE_URL",
+        "LIVECODE_REALTIME_MODEL",
+        "LIVECODE_REALTIME_VOICE",
+        "OPENAI_API_KEY",
+        "AZURE_OPENAI_API_KEY",
+        "DASHSCOPE_API_KEY",
+        "HTTPS_PROXY",
+        "HTTP_PROXY",
+        "ALL_PROXY",
+        "NO_PROXY",
+        "https_proxy",
+        "http_proxy",
+        "all_proxy",
+        "no_proxy"
+      ]
+    }

@@ -1,0 +1,200 @@
+# LiveCode in DSH
+
+LiveCode adds voice to DSH (DeepSeek Harness), the desktop app: you talk to a desktop pet
+or a floating voice window, and what you ask goes to the coding agent in the DSH
+a profile bundle, never modifies the DSH app, and has its own, smaller set of `/live`
+actions in DSH.
+
+## Install
+
+| Route | How | Notes |
+| --- | --- | --- |
+
+## Start a voice session
+
+1. Have a ChatGPT voice login, unless a `frontend` section names another voice model
+   its own: LiveCode reads the Codex CLI login file, never the system keyring, and a
+   DeepSeek login does not replace it
+2. Open a conversation. The pet appears on the desktop and a microphone button in the
+   message box. Nothing listens until you start voice.
+3. Optional, while voice is off: pick devices with `/live devices` and a voice with
+   `/live voice`, or with the voice window's buttons.
+4. Click the pet, click the microphone button, or run `/live`. Allow microphone access if
+   the system asks. DSH's Trajectory tab shows `LiveCode voice started`.
+5. Say "What files are in this folder?" The reply shows in a speech bubble above the pet
+   while you hear it, and the coding agent's work appears in the conversation.
+6. Click the pet again, or run `/live stop`, to end voice. The Trajectory tab shows
+   `LiveCode voice ended · <n> exchanges · <s>s`.
+
+Voice belongs to the conversation that started it; elsewhere the microphone button says
+"Voice is on in another session" and opens the owning one. Selecting another conversation
+does not move voice or the pet: stop voice first. Minimizing DSH keeps voice and the pet;
+quitting DSH ends both.
+
+The pet's first start downloads Electron's runtime; in a checkout,
+`pnpm --filter livecode-dsh exec install-electron` fetches it ahead, and a failed download
+crashed pet comes back after 1 s, then after waits that double up to 30 s; it never starts
+voice by itself.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `/live`, `/live toggle` | Start voice in this conversation; if voice is on in any conversation, stop it |
+| `/live start` | Start voice in this conversation; refused while voice is on in another one |
+| `/live stop` | Stop voice, whichever conversation started it |
+| `/live mode`, `/live mode pet` / `plain` | Show the presentation mode, or switch between the pet and the voice window, which also undoes `/live surface external`; voice keeps running |
+| `/live ptt`, `/live ptt on` / `off` | Show whether push-to-talk is on and the talk key; turn [push-to-talk](#push-to-talk) on, or go back to the open microphone |
+| `/live devices` | Pick the microphone, then the speaker, in a DSH question; voice must be off |
+| `/live voice` | Pick the voice for later sessions; voice must be off |
+| `/live record` / `on` / `off` | Show or switch recording (internal) |
+| `/live export` / `current` / `all` / `<session-id>` | Export LiveCode conversations (internal) |
+
+Any other action, such as `mute`, `draft`, `notify`, `text`, `setup`, `remember` or
+`config`, is refused as unknown.
+
+### Desktop and message-box controls
+
+| Control | What it does |
+| --- | --- |
+| Click the pet | Off: start voice, with push-to-talk off. Connecting: cancel. On: stop voice |
+| Drag the pet | Move it (a press that moves 6 pixels or more is a drag); the position is kept |
+| Right-click the pet or the voice window | The menu below |
+| Voice window footer | **开始语音** / **停止语音** (starting turns push-to-talk off); **音频设备** (Audio devices) and **选择音色** (Pick voice) while voice is off; **开启录制** / **关闭录制** (recording, from the next session) |
+| **回到桌宠 ↗** (Back to the pet), or closing the voice window | Back to pet mode; voice keeps running |
+| Microphone button | Off: start voice here, keeping the push-to-talk setting. Connecting: cancel. On: switch between the open microphone and push-to-talk, without stopping voice. In another conversation: open the owning one |
+
+The menu offers **开始语音** (Start voice), **取消连接** (Cancel connecting),
+**切换为持续聆听** (Switch to continuous listening, which turns push-to-talk off) and
+**停止语音** (Stop voice) as the state allows, then **切换为语音窗口** (Switch to the voice
+window), or **切换为桌宠** (Switch to the pet) in the voice window. The device and voice
+buttons ask in DSH; cancelling keeps the current choice and shows no error. LiveCode keeps
+the whole pet inside the nearest display's work area at startup, after a drag, and when a
+display is added, removed or resized, and shows an error dialog if it cannot read or write
+the position file.
+
+### Push-to-talk
+
+
+- It is off by default. `/live ptt on`, or the microphone button while voice is on, turns
+  it on. Starting voice from the pet or the voice window turns it off; `/live`,
+  `/live start` and the microphone button keep it.
+- The key is **F8** while the DSH window has keyboard focus, in either mode, also while you
+  type in the message box; it is not a system-wide hotkey. It works in the conversation
+  that owns voice, or in any one while voice is off, and not while voice starts or stops.
+- With **Ctrl**, **Shift**, **Alt** or **Meta** held, or while an input method is
+  composing, the key does nothing for LiveCode.
+- A press of 500 ms or longer is a hold; a shorter one is a tap.
+- With voice off, the key starts voice: a key still held when startup finishes opens
+  input, a finished tap opens one utterance, and a long hold released before then leaves
+  input closed.
+- Losing window focus, hiding or leaving the page, or changing conversation cancels the
+  press at once, without the tail, and the next conversation does not inherit it.
+- `LIVECODE_PTT_KEY` takes `F1` through `F12` in any case (`f9` works), from the
+  environment DSH starts with; any other value keeps **F8** and logs a warning. The key is
+  shows it.
+
+### Devices and voice
+
+- `/live devices` asks "Select microphone", then "Select speaker", each starting with
+  **System default**. While voice is on it answers "Stop LiveCode voice before picking
+  devices." A device gone at start falls back to the system default with a warning, and an
+  unreadable device list fails the start.
+- `/live voice` asks "Select voice" with the nine voices `gpt-live-1-codex` accepts
+  (`LIVECODE_VOICES`; cove without a pick, `DEFAULT_VOICE`, both in
+  while voice is on ("Stop LiveCode voice before picking a voice.").
+- Only the ChatGPT voice login speaks the pick: `openai-realtime` keeps its configured
+  voice, and a FlexiSLM frontend receives the picked name in place of its own, which its
+  server replaces with its default voice. With a configured frontend, set the voice in the
+  config file and make no pick.
+
+### Recording and export (internal)
+
+`<id>.dsh-session.jsonl` native log DSH writes. The voice window's record button sets the
+same switch as `/live record on`. `/live export` asks in a DSH question for
+"All LiveCode sessions" or a conversation that used LiveCode, labeled
+`<working directory> · <session id>`; `current`, `all` or a session id export without
+asking.
+
+## What you see
+
+**Pet mode** (the default). The pet floats above other windows, on every desktop and over
+full-screen apps, without a Dock or taskbar entry. It looks idle while voice is off or
+listening, and changes for hearing you, speaking, a running task and a pending approval. A
+speech bubble above it (below it near the top of the screen) shows the latest 90
+characters of the voice model's words as it speaks them, for 12 s after the speech ends;
+it clears when voice stops or the conversation changes, and never takes focus or clicks.
+
+**Plain mode.** The voice window replaces the pet, floats above other windows and follows
+the system's light or dark appearance. It shows the voice state and the bound
+conversation's title, with its id under **会话信息** (Session info); the conversation, your
+lines as **你** (You) and its lines as **LiveCode**, with live captions and
+**加载更早对话** (Load earlier conversation); warnings, errors and approvals as rows, with
+a pending approval's title, summary and the words to answer it; and the
+[footer buttons](#desktop-and-message-box-controls).
+
+**Microphone button.** It follows DSH's language (English or Chinese). Its icon is filled
+while voice is on with the open microphone, and with push-to-talk only while you hold the
+key or a tapped utterance is open. Its tooltip gives the state and, with push-to-talk on,
+"Hold F8 to talk · Tap to say one turn".
+
+**The conversation.** A delegated request appears as your message, and the agent works on
+it as usual; the spoken exchange reaches the agent as context (`User: …` and
+`LiveCode: …` lines) without starting a turn. `/live` rows render as nothing. Other
+conversations see only that voice is on elsewhere, never its captions, exchanges or
+approvals.
+
+**The Trajectory tab.** LiveCode rows: each exchange, the `LiveCode voice started` and
+`LiveCode voice ended` marks, `Approval asked by voice: …` and `Voice approval cancelled`,
+`LiveCode info|warning|error: …` notices (the exchanges handed to the agent among them),
+mode, push-to-talk and recording changes, and export reports. `/live devices`,
+`/live voice` and the reply to an unknown action get no row.
+
+**Approvals.** With a cloud voice model, an approval is asked by voice and goes to DSH's
+own prompt after 60 s without a spoken answer. With FlexiSLM it stays in DSH's prompt
+
+## Where files go
+
+| What | Where | Override |
+| --- | --- | --- |
+| Settings | `.livecode.json` in the DSH app's working directory, else `~/.config/livecode/config.json` | `LIVECODE_CONFIG` |
+| Saved memories | `memories.json` beside your own config file, by default `~/.config/livecode/memories.json` | `LIVECODE_CONFIG` |
+| ChatGPT voice login, read and renewed in place | `~/.codex/auth.json` | `CODEX_HOME` |
+| Each agent model request, with a pointer to its reply, and the voice log, recording on or not | Hidden `/live-export-log` rows in the conversation's own DSH session log | None |
+| Recordings (internal) | `~/.dsh/livecode-recordings/` | `LIVECODE_RECORD_DIR` |
+| Raw audio of a recording, until its export succeeds | `raw/<UTC stamp>_<uuid>/` in the recording directory | Follows `LIVECODE_RECORD_DIR` |
+| Exports (internal) | `$DSH_HOME/livecode-exports/`, else `~/.dsh/livecode-exports/` | `LIVECODE_EXPORT_DIR` |
+| Pet position | `~/.dsh/livecode-desktop/position.json` | None |
+| Devices, voice, push-to-talk, recording, mode, surface | In memory only | None |
+| Diagnostics | Not kept | `LIVECODE_LOG`, a file path |
+
+Set variables in the environment DSH starts with: an app started from the desktop does
+not inherit them from your terminal. `DSH_HOME` moves only the exports. The full list is
+
+## Known limitations
+
+- No draft mode, agent notices, typed input to the voice model (typed text and images go
+  to the coding agent only), `/live setup`, `/live remember`, `/live status` or
+  `/live config`.
+- No `/live qa` or `/live delegation`: name `flexislm-duplex-qa` or `flexislm-duplex` in
+  the config file instead.
+- No microphone mute: no `/live mute`, `/live unmute` or mute button. Use push-to-talk.
+- No keyboard shortcut turns voice off; with push-to-talk on, the talk key starts it.
+- **F8** does nothing while DSH is minimized or the pet or the voice window has focus.
+- Every `/live` setting is lost when DSH or the plugin restarts.
+- The pet's tooltip and menu and the voice window are in Chinese only.
+- No pet or voice window without the DSH desktop app (the DSH Web profile in a browser).
+- Open items, not checked in the official DSH app: **F8** push-to-talk with a real
+  microphone in pet and plain mode; a spoken request, its task and its spoken result while
+  DSH is minimized; the speech bubble on screen (checked only in a browser preview); any
+
+## Verified on
+
+| Platform | DSH | Status |
+| --- | --- | --- |
+| macOS arm64 | DSH desktop 0.2.0-rc.2 | Verified in the official app; the open items are under [Known limitations](#known-limitations) |
+| Linux x64 | DSH desktop | Expected to work, not verified |
+| Windows, macOS x64 | Any | Not supported: no audio sidecar package |
+
+LiveCode is built against DSH 0.2.0-rc.2; the audio sidecar ships for Linux x64 and macOS
+arm64 only.

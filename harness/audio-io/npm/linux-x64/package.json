@@ -1,0 +1,21 @@
+{
+  "version": "0.1.0",
+  "description": "Linux x64 binary for the LiveCode audio engine",
+  "license": "MIT",
+  "os": [
+    "linux"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "files": [
+    "bin"
+  ],
+  "binary": "bin/livecode-voice",
+  "bin": {
+    "livecode-voice": "bin/livecode-voice"
+  },
+  "scripts": {
+    "prepack": "node ../../../../spikes/stage-audio-platform.mjs --platform linux --arch x64"
+  }
+}

@@ -1,0 +1,105 @@
+# LiveCode in Pi
+
+LiveCode adds voice to Pi, the terminal coding agent, as a Pi extension: you talk, a voice
+model answers, and real work goes to Pi's coding agent in the same session. Install it with
+
+## Install
+
+| Route | Command | Notes |
+| --- | --- | --- |
+| From source | `pi install ./packages/adapter-pi` | In a built checkout; a rebuild needs no reinstall |
+
+Pi loads the extension at startup, so restart Pi after installing or updating it.
+
+## Start a voice session
+
+1. Sign in with `/login openai-codex`, unless a `frontend` section names another voice
+2. Optional, while voice is off: `/live devices` picks the microphone and speaker.
+3. Run `/live` or press **Ctrl+Shift+L**. The status line shows `○ LiveCode connecting…`,
+   then `● LiveCode` with a level meter and the voice model's name. If voice cannot start,
+   it shows `✕ LiveCode unavailable` with the reason, and voice turns off
+4. Speak. Real work becomes a task for Pi's coding agent in this session.
+5. Run `/live` or press **Ctrl+Shift+L** again to stop. Voice also stops when the Pi
+   session shuts down.
+
+## Commands
+
+**Tab** completes actions, then the fields `/live config` edits. A switch without `on` or
+`off` reports its state.
+
+| Command | What it does |
+| --- | --- |
+| `/live`, **Ctrl+Shift+L** | Turn voice on or off (also `/live toggle`) |
+| `/live start`, `/live stop` | Turn voice on, or off |
+| `/live setup` | Every switch in one Pi settings list; changes apply at once |
+| `/live talk` | Say one thing, as a tap does; completion does not offer it |
+| `/live status` | Show the voice frontend in use |
+| `/live export` | Pick one past session, or `all`, and write it as JSON (internal) |
+| `/live mode qa`, `/live mode delegation`, `/live qa`, `/live delegation` | FlexiSLM only: Q&A or delegation, as a new voice session (internal) |
+
+LiveCode also gives Pi's coding agent two tools:
+
+| Tool | What it does |
+| --- | --- |
+| `livecode_say` | Offered while notify is on. Says a `remind` or a `report` (the default) aloud while the agent works; connects voice when it is off |
+| `slash_command` | Always offered. Runs an extension command such as `/live stop` without a turn, so you can ask the agent to turn voice off; `?` lists the commands |
+
+## What you see
+
+**Status line.** A state mark, a level meter for whichever side is audible, the state and
+the voice model, from the moment voice starts connecting:
+`● LiveCode ▄ speaking · gpt-live-1-codex · working`.
+
+| Mark and word | Meaning |
+| --- | --- |
+| `○ connecting…` | Voice is starting |
+| `●` with a meter and no word | Listening |
+| `● hearing`, `● speaking` | You are talking; the voice is talking |
+| `▲ approval` | An approval waits for a spoken answer |
+| `○ stopping…`, `○ choosing devices` | Voice is stopping; `/live devices` is open |
+| `○ ended`, `✕ unavailable` | The session ended or could not start; the reason follows and also appears as a notice |
+
+Then, when they apply: `mic muted`, `hold F8 to talk` (push-to-talk, not talking; the key
+shows in capitals), `talking` (key held) or `talking · F8 to stop` (after a tap),
+`draft in the editor · Enter to send`, `working` (a task runs), and a short reason. An ended
+or failed session leaves its line for 10 s. With agent notices on and voice off, the line
+reads `○ LiveCode standby`, with `F8 to talk` when push-to-talk is on.
+
+**Captions and approval cards.** Above the editor, the last two lines of live speech: `›`
+for you, `✦` for the voice. While an approval waits, a card takes their place: the risk,
+the action, a short summary, `Say "approve" or "deny"`, and the time left.
+
+**History.** Each exchange goes into the chat under a thin accent rule. Lines that repeat
+what Pi shows (your request as sent, a result read aloud) and filler appear only when you
+expand it, each with a note saying which it is. Dividers mark each session:
+`✦ LiveCode on · 14:02`, and `✦ LiveCode off · 3m 12s · 4 exchanges` with the reason.
+
+## Where files go
+
+| What | Where | Override |
+| --- | --- | --- |
+| Settings, remembered switches, `draft.model`, saved memories | `~/.config/livecode/config.json`, `memories.json` beside it; a project's `.livecode.json` can hold the `frontend` | `LIVECODE_CONFIG` |
+| Exchanges, session marks, voice log, agent setup, hidden transcript | The Pi session file | Where Pi keeps its sessions |
+| Recordings (internal) | `~/.pi/agent/livecode-recordings/` | `LIVECODE_RECORD_DIR` |
+| Exports (internal) | `~/.pi/agent/livecode-exports/` | None |
+| Sessions `/live export` lists | `~/.pi/agent/sessions/` | `PI_CODING_AGENT_DIR` (its `sessions/`) |
+| Diagnostics | Not kept | `LIVECODE_LOG`, a file path |
+
+
+## Known limitations
+
+- Voice answers only `pi:confirmation:v1` approvals from other Pi extensions; LiveCode
+- `/live export` always writes to `~/.pi/agent/livecode-exports/`, following neither
+  `LIVECODE_EXPORT_DIR` nor `PI_CODING_AGENT_DIR`.
+- `/live export all` is not an action: run `/live export` and pick `all`.
+- Push-to-talk, `/live setup`, `/live devices` and `/live export` need Pi's interactive
+  terminal; elsewhere they say so and do nothing.
+- The talk key works only while Pi's terminal has focus; it is not a system-wide hotkey.
+
+## Verified on
+
+| Check | Pi version | Platform |
+| --- | --- | --- |
+| Voice sessions in a real terminal | Not recorded | Linux x64 (including WSL 2 with WSLg), macOS arm64 |
+
+The package declares Pi `^1.1.0` as its peer. Native Windows is not supported.
