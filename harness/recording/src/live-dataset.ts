@@ -79,10 +79,18 @@ const UTTERANCE_GAP_SECONDS = 1.5;
 // A user transcript settles shortly after the speech it transcribes.
 const TRANSCRIPT_LAG_SECONDS = 0.5;
 
+/** A completed playback can leave echo on the user track after AEC. */
+function possibleEcho(span: Span, playbacks: readonly (Span & {truncated: boolean})[]): boolean {
+  return playbacks.some(
+    playback => !playback.truncated && playback.start <= span.start && span.end <= playback.end
+  );
+}
+
 /**
  * One turn per user transcript. Its utterance is the run of speech that ended
  * just before the transcript settled; everything from that utterance until
  * the next belongs to the turn. Transcripts with no speech under them are
+ * dropped, and so is speech no transcript claims, echo included.
  */
 export function buildLiveTurns(timeline: LiveTimeline): RecordedTurn[] {
   const byTime = <T extends {at: number}>(items: T[]) => [...items].sort((a, b) => a.at - b.at);
@@ -90,8 +98,14 @@ export function buildLiveTurns(timeline: LiveTimeline): RecordedTurn[] {
   const utterances: Array<Span & {text: string}> = [];
   let claimed = -Infinity;
   for (const transcript of byTime(timeline.userTranscripts)) {
+    const available = speech.filter(
       span => span.end > claimed && span.end <= transcript.at + TRANSCRIPT_LAG_SECONDS
     );
+    // Prefer the real utterance to echo of its acknowledgement. Overlap alone
+    // cannot prove echo: keep it when a transcript has no other speech to claim,
+    // and always keep speech over a truncated reply (barge-in).
+    const clean = available.filter(span => !possibleEcho(span, timeline.playbacks));
+    const candidates = clean.length ? clean : available;
     const last = candidates.at(-1);
     if (!last) continue;
     let first = last;
@@ -100,6 +114,7 @@ export function buildLiveTurns(timeline: LiveTimeline): RecordedTurn[] {
       first = candidates[index];
     }
     utterances.push({start: first.start, end: last.end, text: transcript.text});
+    claimed = available.at(-1)!.end;
   }
 
   const turnOf = (at: number) => {

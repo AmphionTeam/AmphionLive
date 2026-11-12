@@ -5,6 +5,8 @@
 // - Pi: the extension registers /live, and loading it starts nothing of the sidecar;
 // - DSH: installed under its bundle name, the host plugin and pet API import;
 // - Claude Code: the plugin folder is the package root and its host announces a socket;
+// - Codex: the official plugin assets load and its MCP server answers without voice;
+// - all four resolve this platform's sidecar binary, which starts and answers.
 //
 // Run with `pnpm package:check`, which builds and stages the sidecar first.
 import assert from 'node:assert/strict';
@@ -24,6 +26,8 @@ const repositoryRoot = fileURLToPath(new URL('../', import.meta.url));
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const voicePackage = `${SCOPE}/livecode-voice-${platform()}-${arch()}`;
 
+function run(command, args, cwd, env = process.env) {
+  const result = spawnSync(command, args, {cwd, env, encoding: 'utf8'});
   assert.equal(
     result.status,
     0,
@@ -142,8 +146,10 @@ async function checkPi(installRoot) {
 
   // Loading the extension must leave the sidecar and voice stack for /live start.
   const loaded = new Set();
+  const packageUrl = pathToFileURL(await realpath(packageRoot)).href;
   registerHooks({
     load(url, context, nextLoad) {
+      if (url.startsWith(packageUrl)) loaded.add(fileURLToPath(url));
       return nextLoad(url, context);
     },
   });
@@ -184,6 +190,7 @@ async function checkPi(installRoot) {
   const holdsSidecar = async path =>
     /class SidecarAudioEngine\b|\bSidecarAudioEngine = class\b/.test(await readFile(path, 'utf8'));
   const bundled = [];
+  for (const path of await scripts(packageRoot)) if (await holdsSidecar(path)) bundled.push(await realpath(path));
   assert.ok(bundled.length > 0, 'No bundled module holds the sidecar engine; the check measures nothing');
   for (const path of loaded) {
     assert.ok(!bundled.includes(path), `Loading the Pi extension loaded the sidecar engine (${path})`);
@@ -249,6 +256,7 @@ const temporaryRoot = await mkdtemp(join(tmpdir(), 'livecode-package-check-'));
 let server;
 try {
   const staged = join(temporaryRoot, 'staged');
+  const manifests = await stage(staged, ['pi', 'dsh', 'claude', 'codex', 'voice']);
   assert.ok(
     manifests.some(manifest => manifest.name === voicePackage),
     `No ${voicePackage} was staged; run pnpm audio:package`
@@ -274,11 +282,21 @@ try {
   const version = manifests[0].version;
 
   const roots = {
+    codex: await (async root => {
+      await install(root, registry, {[`${SCOPE}/livecode-codex`]: version});
+      const packageRoot = join(root, 'node_modules', SCOPE, 'livecode-codex');
+      const plugin = JSON.parse(await readFile(join(packageRoot, '.codex-plugin/plugin.json'), 'utf8'));
+      assert.equal(plugin.name, 'livecode-codex');
+      assert.equal(existsSync(join(packageRoot, 'native')), false, 'Plugin must not contain a host CLI');
+      assert.ok(existsSync(join(packageRoot, '.mcp.json')));
+      assert.ok(existsSync(join(packageRoot, 'skills/live/SKILL.md')));
       assert.equal(
         existsSync(join(packageRoot, 'plugin.json')),
         false,
         'A root plugin.json makes Codex ignore the hooks in .codex-plugin/plugin.json'
       );
+      return packageRoot;
+    })(join(temporaryRoot, 'codex')),
     pi: await (async root => {
       await install(root, registry, {[`${SCOPE}/livecode-pi`]: version});
       return checkPi(root);
@@ -314,6 +332,7 @@ try {
   }
 
   console.log(
+    `Installed ${[...records.keys()].join(', ')} from a scoped registry; Pi, DSH, Claude Code and Codex load and share ${voicePackage}.`
   );
 } finally {
   if (server) await new Promise(resolveClose => server.close(resolveClose));

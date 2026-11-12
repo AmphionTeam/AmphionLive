@@ -60,10 +60,13 @@ export class LiveRecorder {
     }
     const timeline = this.recording.timeline;
     timeline.speech = detectSpeech(readFileSync(userTrack));
+    const groups = groupTurns(buildLiveTurns(timeline), MAX_SESSION_SECONDS);
     for (const [index, turns] of groups.entries()) {
       const options = {
         id: `${this.id}_${String(index).padStart(4, '0')}`,
+        recordingId: this.id,
         mode: 'live' as const,
+        harness: 'pi' as const,
         seed: null,
         maxWaitSeconds: null,
         maxSessionSeconds: MAX_SESSION_SECONDS,

@@ -1,5 +1,6 @@
 name: Release
 
+# Publishes the Pi, DSH, Claude Code and Codex plugins and the sidecar platform packages to
 # GitHub Packages. A `v<version>` tag publishes; a manual run stages and dry-runs
 # unless `publish` is ticked. See docs/contributing/releasing.md.
 on:
@@ -114,6 +115,7 @@ jobs:
           flags=()
           if [ "$PUBLISH" != true ]; then flags+=(--dry-run); fi
           # Platform packages first: the plugins name them as optional dependencies.
+          for name in voice-linux-x64 voice-darwin-arm64 pi dsh claude codex; do
             dir="$RUNNER_TEMP/release/$name"
             spec=$(node -p "const p = require('$dir/package.json'); p.name + '@' + p.version")
             # A rerun after a partial publish finishes the rest; a version cannot be published twice.

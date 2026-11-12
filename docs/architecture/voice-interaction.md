@@ -275,6 +275,7 @@ It goes on with the proposed action, risk category, target and details (untruste
 requesting extension wrote them), asks to explain the risk briefly, says "End with exactly:
 Say approve or deny.", and states that exactly `approve` or `deny` becomes one delegation of
 that word while any other speech is asked again.
+
 - A whole-body `approve` or `deny` calls `harness.answerApproval`; the voice hears "Approval
   recorded. Wait for the operation result." or "Denial recorded. Tell the user the
   operation was denied." A failed answer reprompts.

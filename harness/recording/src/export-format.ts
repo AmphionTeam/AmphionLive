@@ -1,3 +1,5 @@
+import type {VoiceLogItem} from './voice-log.js';
+
 // The codex provider prefixes every delegation context append with this.
 const BACKEND_PREFIX = '[BACKEND] ';
 // The realtime model delegates natively; fine-tuning formats express that as a tool call.
@@ -14,6 +16,35 @@ const DELEGATE_TOOL: FineTuneTool = {
     },
   },
 };
+export interface SpokenLine {
+/** Audio-aligned voice message, independent of the audio engine implementation. */
+export type VoiceMessage =
+  | {
+      role: 'user';
+      type: 'speech';
+      t: number;
+      text: string;
+      audio: {track: 'user'; start: number; end: number};
+    }
+  | {
+      role: 'assistant';
+      type: 'speech';
+      t: number;
+      text: string;
+      audio: {track: 'assistant'; start: number; end: number; truncated: boolean} | null;
+    }
+  | {role: 'assistant'; type: 'delegation'; t: number; id: string; text: string}
+  | {
+      role: 'system';
+      type: 'context';
+      t: number;
+      channel: Channel;
+      delegationId: string | null;
+      text: string;
+    };
+
+export type ExportEvent =
+      /** Native tool call id; missing in logs that never stored one. */
 /**
  * A notice the runtime gave the voice frontend, before any frontend worded it.
  * A recording made with one frontend can be rendered for another from these,
@@ -28,8 +59,11 @@ export interface FrontendNoticeRecord {
 
   /** What the runtime told the voice frontend, as the recorder saw it. */
   notices?: FrontendNoticeRecord[];
+    harness?: 'pi' | 'dsh' | 'claude' | 'codex';
   /** Present for `/live record` sessions: the notices behind the voice model's backend context. */
   frontend?: {notices: FrontendNoticeRecord[]};
+  /** Missing historical model inputs or unsupported conversion details. */
+  warnings?: string[];
 /** A message in the OpenAI chat fine-tuning format. */
 export type FineTuneMessage =
   | {role: 'system'; content: string}
@@ -71,6 +105,10 @@ export interface FineTuneExport {
   agent: FineTuneSample[];
 }
 
+/** Converts the captured input and output of one realtime session to a training sample. */
+export function buildVoiceSample(
+  setup: Extract<VoiceLogItem, {kind: 'session'}>,
+  items: readonly VoiceLogItem[]
 ): FineTuneSample {
   const messages: FineTuneMessage[] = [{role: 'system', content: setup.instructions}];
   for (const item of setup.initialItems) {
@@ -107,6 +145,8 @@ export interface FineTuneExport {
         tool_calls: [
           {
             id: `memory_${++memoryCalls}`,
+            type: 'function',
+            function: {
               name: MEMORY_TOOL.name,
               arguments: JSON.stringify({op: item.op, text: item.text}),
             },
@@ -130,3 +170,8 @@ export interface FineTuneExport {
       ? [DELEGATE_TOOL, {type: 'function', function: MEMORY_TOOL}]
       : [DELEGATE_TOOL],
   };
+export function spokenVoice(
+  events: readonly ExportEvent[],
+export function buildAgentMessages(
+  events: readonly ExportEvent[],
+      // Pair by the native id; fall back to the oldest open call of that name for logs without

@@ -1,0 +1,70 @@
+/** Pickers routed through dsh's user-questions seam. */
+import type {DshAgent, DshUserQuestions} from './dsh-types.js';
+
+/**
+ * Asks the user to pick a microphone and speaker through the host's question
+ * surface (the web client renders the option list). Returns undefined when no
+ * question service exists or the user declined.
+ */
+export async function selectDevices(
+  userQuestions: DshUserQuestions | undefined,
+  agent: DshAgent,
+  inputs: readonly AudioDevice[],
+  outputs: readonly AudioDevice[]
+): Promise<DeviceSelection | undefined> {
+  if (!userQuestions) return undefined;
+  const inputDeviceId = await selectOne(userQuestions, agent, 'input', 'Select microphone', inputs);
+  if (inputDeviceId === null) return undefined;
+  const outputDeviceId = await selectOne(userQuestions, agent, 'output', 'Select speaker', outputs);
+  if (outputDeviceId === null) return undefined;
+  return {
+    ...(inputDeviceId ? {inputDeviceId} : {}),
+    ...(outputDeviceId ? {outputDeviceId} : {}),
+  };
+}
+
+/**
+ * Asks the user to pick a voice timbre for the next session through the host's
+ * question surface. Returns the voice name, undefined when no question service
+ * exists, or null when the user declined or the answer was not a known voice.
+ */
+export async function selectVoice(
+  userQuestions: DshUserQuestions | undefined,
+  agent: DshAgent
+): Promise<string | undefined | null> {
+  if (!userQuestions) return undefined;
+  const answer = await userQuestions.ask({
+    agent,
+    questions: [
+      {
+        id: 'voice',
+        question: 'Select voice',
+        options: LIVECODE_VOICES.map(voice => ({label: voice})),
+      },
+    ],
+  });
+  const selected = answer.answers.find(item => item.id === 'voice')?.selected[0];
+  return selected !== undefined &&
+    LIVECODE_VOICES.includes(selected as (typeof LIVECODE_VOICES)[number])
+    ? selected
+    : null;
+}
+
+/** Returns the picked device id, undefined for "system default", or null on decline. */
+async function selectOne(
+  userQuestions: DshUserQuestions,
+  agent: DshAgent,
+  id: string,
+  question: string,
+  devices: readonly AudioDevice[]
+): Promise<string | undefined | null> {
+  const options = [{label: 'System default'}, ...devices.map(device => ({label: device.name}))];
+  const answer = await userQuestions.ask({
+    agent,
+    questions: [{id, question, options}],
+  });
+  const label = answer.answers.find(item => item.id === id)?.selected[0];
+  if (typeof label !== 'string') return null;
+  const device = devices.find(item => item.name === label);
+  return device ? device.id : undefined;
+}

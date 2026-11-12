@@ -12,6 +12,10 @@ Inside a DSH client module, after LiveCode's client module has mounted
 explicitly chosen conversation. Wire the commands to your pet's menu, on explicit user
 actions only, and drive its state from `watch()`. `showVoiceState`, `clearVoiceState` and
 `reportError` stand for your pet's own functions:
+
+```ts
+import {createPetVoice} from 'livecode-dsh/pet-api';
+
 const voice = createPetVoice(
   {commands: ctx.get('remote.commands'), livecodeVoice: ctx.get('remote.livecodeVoice')},
   selectedSessionId

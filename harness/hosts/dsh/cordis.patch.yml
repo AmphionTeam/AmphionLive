@@ -1,0 +1,9 @@
+# livecode-dsh — bundle patch. One host row; the browser half ships through
+# exports["./client"] and is loaded by dsh-client-modules.
+# Insert by relative path, not bare package name: packaged runtimes resolve bare
+# specifiers against the host install's node_modules (bareModuleBaseUrl), where a
+# profile-local link:/file: package does not exist. `./dist/index.js` is anchored
+# beside this patch file into a file URL, so it resolves in every install mode.
+- insert:
+    - id: livecode-dsh
+      name: './dist/index.js'

@@ -1,4 +1,92 @@
+import {spawn, type ChildProcess} from 'node:child_process';
+import {createRequire} from 'node:module';
+import {readFileSync, existsSync} from 'node:fs';
+import {dirname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {createInterface} from 'node:readline';
+import {DesktopVoiceBridge, type DesktopVoiceOwner} from './desktop-bridge.js';
+
+/** Owns the separate Electron surface and tears it down with the host plugin. */
+export class DesktopVoicePet {
+  private readonly bridge: DesktopVoiceBridge;
+  private child: ChildProcess | undefined;
+  private closing: Promise<void> | undefined;
+
+  constructor(
+    owner: DesktopVoiceOwner,
+    private readonly onExit: () => void = () => {}
+  ) {
+    this.bridge = new DesktopVoiceBridge(owner);
+  }
+
+  async start(): Promise<void> {
+    const require = createRequire(import.meta.url);
+    const root = dirname(require.resolve('electron/package.json'));
+    // Never let require('electron') synchronously download a runtime in the host event loop.
     const executable = await electronRuntime(root);
+    const address = await this.bridge.listen();
+    const env = {...process.env};
+    delete env.ELECTRON_RUN_AS_NODE;
+    const child = spawn(
+      executable,
+      [fileURLToPath(new URL('../desktop/main.cjs', import.meta.url))],
+      {
+        env: {
+          ...env,
+          LIVECODE_DESKTOP_ORIGIN: address.origin,
+          LIVECODE_DESKTOP_TOKEN: address.token,
+        },
+        stdio: ['ignore', 'pipe', 'inherit'],
+      }
+    );
+    this.child = child;
+    child.once('exit', () => {
+      this.onExit();
+      void this.dispose();
+    });
+    await new Promise<void>((resolve, reject) => {
+      const lines = createInterface({input: child.stdout!});
+      const finish = (error?: Error) => {
+        clearTimeout(timeout);
+        lines.close();
+        child.removeListener('error', failed);
+        child.removeListener('exit', exited);
+        if (error) reject(error);
+        else resolve();
+      };
+      const failed = (error: Error) => finish(error);
+      const exited = () => finish(new Error('Desktop pet exited before becoming ready'));
+      const timeout = setTimeout(() => finish(new Error('Desktop pet readiness timed out')), 15000);
+      lines.on('line', line => {
+        if (line === 'livecode-desktop-ready') finish();
+      });
+      child.once('error', failed);
+      child.once('exit', exited);
+    });
+  }
+
+  dispose(): Promise<void> {
+    if (this.closing) return this.closing;
+    this.closing = this.close();
+    return this.closing;
+  }
+
+  private async close(): Promise<void> {
+    const child = this.child;
+    this.child = undefined;
+    if (child?.pid !== undefined && child.exitCode === null && child.signalCode === null) {
+      await new Promise<void>(resolve => {
+        const timer = setTimeout(() => child.kill('SIGKILL'), 3000);
+        child.once('exit', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+        child.kill();
+      });
+    }
+    await this.bridge.dispose();
+  }
+}
 
 /** The Electron executable, when its runtime has been downloaded. */
 function installedRuntime(root: string): string | undefined {

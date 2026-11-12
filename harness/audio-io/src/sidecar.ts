@@ -71,6 +71,8 @@ export class SidecarAudioEngine {
     {resolve: (response: Response) => void; reject: (error: Error) => void}
   >();
   private transportListeners: Array<(event: AudioTransportEvent) => void> = [];
+  private controls = {microphoneMuted: false, speakerSuppressed: false};
+  private controlQueue: Promise<void> = Promise.resolve();
   private playbackListeners: Array<(event: PlaybackEvent) => void> = [];
   private clockEpochMs: number | undefined;
 
@@ -155,7 +157,24 @@ export class SidecarAudioEngine {
   }
 
   async setSpeakerSuppressed(suppressed: boolean): Promise<void> {
+    await this.setAudioControls({speakerSuppressed: suppressed});
+  }
+
+  async setMicrophoneMuted(muted: boolean): Promise<void> {
+    await this.setAudioControls({microphoneMuted: muted});
+  }
+
+  /** The sidecar takes both flags in one message, so each update re-sends the pair. */
+  private async setAudioControls(
+    patch: Partial<{microphoneMuted: boolean; speakerSuppressed: boolean}>
+  ): Promise<void> {
+    const update = this.controlQueue.then(async () => {
+      const controls = {...this.controls, ...patch};
+      await this.request({type: 'setAudioControls', ...controls});
+      this.controls = controls;
     });
+    this.controlQueue = update.catch(() => undefined);
+    await update;
   }
 
   async close(): Promise<void> {

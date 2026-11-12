@@ -1,4 +1,8 @@
+import type {
+  AudioEngine,
+  Channel,
   Delivery,
+  Disposable,
   FrontendNotice,
   RealtimeEvent,
   RealtimeItem,
@@ -51,6 +55,10 @@ export function withVoiceLog(
       record({kind: 'delegation', at: now, id: event.delegationId, text: event.text});
     } else if (event.type === 'memory.requested') {
       record({kind: 'memory', at: now, op: event.op, text: event.text});
+    }
+  };
+
+  return {
     get protocol() {
       return provider.protocol;
     },
@@ -66,6 +74,9 @@ export function withVoiceLog(
         instructions: options.instructions,
         initialItems: options.initialItems,
         ...(options.savedMemories ? {savedMemories: [...options.savedMemories]} : {}),
+      });
+    },
+    onEvent: listener => provider.onEvent(listener),
     deliver(notice: FrontendNotice): Delivery {
       const delivery = provider.deliver(notice);
       const at = Date.now();
@@ -73,6 +84,10 @@ export function withVoiceLog(
         record({kind: 'context', at, ...(delegationId ? {delegationId} : {}), channel, text});
       }
       return delivery;
+    },
+    setInputPaused(paused: boolean): void {
+      provider.setInputPaused?.(paused);
+    },
     async close(): Promise<void> {
       subscription?.dispose();
       subscription = undefined;

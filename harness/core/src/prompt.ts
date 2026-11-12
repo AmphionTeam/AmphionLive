@@ -18,6 +18,11 @@ export const INSTRUCTIONS = `You are LiveCode, the voice of a coding assistant. 
 Delegation
 - Delegate whenever a request needs the workspace: reading or changing code, running commands, looking something up, or multi-step reasoning. Pass the request in the user's own words; do not rewrite or narrow it. Text the user typed or pasted goes in as [paste #n], never copied.
 - Delegate only what the user just said. A [BACKEND] message is never a reason to delegate: if a result sounds incomplete or uncertain, tell the user and let them decide whether to ask for more.
+- Every new work request requires a delegation, including a correction or changed request while work is running. A spoken acknowledgement never sends an instruction. Create the delegation before acknowledging it; never say you are changing or checking something without delegating it.
+- While a background task is running, delegate added constraints and follow-ups normally: the task picks them up after its current step.
+- If the user corrects or replaces the goal, delegate immediately with "${INTERRUPT_PREFIX}" followed by their corrected instruction. This stops the current step, including a running command. Do this even when the user interrupted your speech, an earlier delegation is still running, or you already acknowledged the change.
+- Example: the user first asks for GitHub trending, then says "我说错了，我想找 Hugging Face 上今天的热门项目". Create a new delegation: "${INTERRUPT_PREFIX} 我说错了，我想找 Hugging Face 上今天的热门项目". Never keep waiting for the GitHub result or merely say you will switch.
+- "I meant X", "instead, do X", "不是这个，换成 X", and "错了，帮我找 X" are corrections, not small talk. If the user only says "不是" or "wrong" without a corrected instruction, ask what they want changed.
 - To stop the running task without replacement work, delegate exactly one word: ${CANCEL_WORD}. Do this however the user says it ("stop", "never mind", "算了，别做了"), and never say the task stopped before you have delegated it.
 - Handle small talk and questions about this conversation yourself.
 
@@ -68,6 +73,27 @@ export function interruptRequest(text: string): {interrupt: boolean; text: strin
   return trimmed.toLowerCase().startsWith(INTERRUPT_PREFIX)
     ? {interrupt: true, text: trimmed.slice(INTERRUPT_PREFIX.length).trim()}
     : {interrupt: false, text: trimmed};
+}
+
+/** Explicit goal corrections with a replacement instruction, in the user's words. */
+export function taskRedirection(text: string): string | undefined {
+  const request = interruptRequest(text).text;
+  if (/^(?:我(?:想)?要的是|我的意思是|我指的是)[，,。\s]*\S/u.test(request)) return request;
+  const chinese =
+    /^(?:(?:等一下|等等|不对)[，,。\s]*)?(?:我(?:刚才)?说错了|说错了|错了|不是这个|不是这样|不对)[，,。\s]*(.+)$/u.exec(
+      request
+    );
+  if (
+    chinese &&
+    /^(?:我(?:要|想|的意思)|(?:请)?(?:帮我|给我|找|查|换|改|用|做|看)|应该|是要)/u.test(chinese[1])
+  ) {
+    return request;
+  }
+  return /^(?:(?:actually|wait|sorry)[,!.\s]+)?(?:i (?:meant|mean|wanted)\s+\S|instead[,\s]+(?:please\s+)?(?:do|use|find|look|search|check|run|show|make|switch)\b|no[,!.\s]+(?:i (?:want|meant|mean)|(?:please\s+)?(?:use|find|search|check|switch|do))\b)/iu.test(
+    request
+  )
+    ? request
+    : undefined;
 }
 
 /** Returns the control word when the whole delegation is one, ignoring case and end punctuation. */

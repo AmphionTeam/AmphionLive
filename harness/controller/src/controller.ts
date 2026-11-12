@@ -228,6 +228,8 @@ export class LiveCodeController {
   }
 
   /** Voice is on, or on its way. */
+  get running(): boolean {
+    return this.session !== undefined || this.startPromise !== undefined;
   }
 
   // ---- /live ------------------------------------------------------------------
@@ -487,6 +489,7 @@ export class LiveCodeController {
     await Promise.all(this.pendingExports);
   }
 
+  /** Mutes or restores the microphone while voice is on; reports through a notice. */
   async setMuted(muted: boolean): Promise<void> {
     if (this.startPromise) await this.startPromise.catch(() => undefined);
     if (this.stopPromise) await this.stopPromise.catch(() => undefined);

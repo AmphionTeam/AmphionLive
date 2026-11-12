@@ -1,0 +1,45 @@
+---
+name: live
+description: Use LiveCode voice in the current official Codex session. Start or stop voice, listen to spoken work, report results and speak progress using the LiveCode MCP tools.
+---
+
+Use the installed LiveCode MCP tools. Obtain the exact `sessionId` from the
+LiveCode SessionStart hook context; never invent or borrow another session's id.
+If context is missing, tell the user to review the plugin hooks in Codex and resume
+the session. Never change hook trust or permissions yourself.
+
+For a voice conversation:
+
+1. Call `live` with the requested action (`start` by default).
+2. Call `listen` with this session id. Display useful settled transcript/status
+   messages in normal Codex output. Continue listening while the user wants voice.
+3. For each `new` instruction, perform that work in this same Codex conversation
+   using the normal coding tools and normal approval dialogs. Include supplied
+   images only when the current model can read them. Do not start another Codex.
+4. Apply `append` instructions to the named logical task. For `interrupt` or
+   `cancel`, stop that logical task at the next safe boundary and call
+   `task_result` with `aborted: true` before starting replacement work. Hooks may
+   supply these instructions between tool calls; they cannot terminate a tool that
+   is already executing. Never claim such a tool has stopped until it has.
+5. Call `task_result` with the task id and actual result/error, then listen again.
+   Use `say` for short reports/reminders only when notifications are enabled.
+6. Call `live` with `stop` when the user ends the conversation. Native Esc/interrupt
+   and SessionEnd hooks also stop voice and release its audio resources.
+
+Settings use `live` actions such as `config`, `voice`, `devices`, `setup`, `mute`,
+`unmute`, `ptt on/off`, `talk`, `notify on/off`, `remember on/off`, and `record on/off`.
+MCP setting dialogs require client elicitation support. For text configuration,
+pass an explicit config field and value instead.
+
+When the user asks to send typed text or an image to the running voice frontend,
+call `live` with action `input`, `text` and optional `images` (base64 `data` and
+`mimeType`). This requires text mode and a frontend that supports the input.
+Do not submit the same request to the coding agent again after it is accepted.
+The plugin does not automatically intercept the native Codex composer.
+
+This plugin does not replace Codex or install a patched CLI. Official plugin
+interfaces do not expose direct composer editing, F8 handlers, fixed terminal
+captions, independent host-model completion, or native approval-response handles.
+Do not promise these features, use private APIs, approve tools by voice, or change
+the user's native approval policy. Ask the user to stop Codex's own voice mode
+before opening LiveCode audio. Native tool output/diffs/approvals stay in Codex.

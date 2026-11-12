@@ -25,6 +25,8 @@ const START_TIMEOUT_MS = 40_000;
 export interface LiveSession {
   start(): Promise<void>;
   stop(): Promise<void>;
+  /** Drops or restores microphone frames; resolves when the engine confirms. */
+  setMuted?(muted: boolean): Promise<void>;
   readonly muted?: boolean;
   setTalkMode?(mode: TalkMode): Promise<void>;
   pushToTalk?(gesture: TalkGesture): void;
@@ -249,9 +251,19 @@ async function availableDevices(
 ): Promise<DeviceSelection | undefined> {
   if (!remembered) return undefined;
   const selection = {...remembered};
+  for (const [kind, key, label] of [
+    ['input', 'inputDeviceId', 'microphone'],
+    ['output', 'outputDeviceId', 'speaker'],
+  ] as const) {
+    const id = selection[key];
+    if (id === undefined) continue;
     // A failed listing fails the start: the session must not quietly use another device.
     if ((await audio.listDevices(kind)).some(device => device.id === id)) continue;
     delete selection[key];
     harness.ui.notify(
+      `The selected ${label} is no longer available; using the system default ${label}.`,
+      'warning'
+    );
+  }
   return selection;
 }

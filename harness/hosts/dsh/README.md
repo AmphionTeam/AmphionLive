@@ -1,3 +1,5 @@
+# livecode-dsh
+
 LiveCode for DSH (DeepSeek Harness), the desktop app: a DSH profile plugin that adds voice
 sessions, a desktop pet and a floating voice window, while the coding agent in the DSH
 Packages and installed into a DSH profile under the name `livecode-dsh`.
@@ -42,6 +44,8 @@ pnpm dsh:install   # pnpm install --frozen-lockfile, then builds livecode-dsh, i
 pnpm exec vitest run --dir tests adapter-dsh   # the tests/adapter-dsh-* files; all pass
 pnpm typecheck                                  # no errors
 pnpm --filter livecode-dsh lint                 # no errors
+```
+
 - The `pi-livecode-*` packages `pnpm dsh:install` builds are shared code, not an install of
   Pi. After a change here, `pnpm --filter livecode-dsh build` (`tsc --build`, then
   `scripts/build-client.mjs`) is enough; after one in a workspace dependency, run

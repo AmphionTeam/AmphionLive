@@ -1,4 +1,5 @@
 // Stages the packages LiveCode publishes to GitHub Packages, one folder each, ready
+// for `npm publish`: the four plugins (Pi, DSH, Claude Code, Codex) with the shared
 // workspace code bundled in, and the audio sidecar's platform packages they share.
 //
 //
@@ -21,11 +22,23 @@ const repositoryRoot = fileURLToPath(new URL('../', import.meta.url));
  * the adapter folder; `provided` names imports the host program supplies.
  */
 export const PLUGINS = {
+  codex: {
+    name: `${SCOPE}/livecode-codex`,
+    description: 'LiveCode voice plugin for the official Codex CLI',
+    entries: ['src/install.js', 'src/host.js', 'src/hook.js'],
     // No plugin.json at the root: Codex then reads it instead of .codex-plugin/plugin.json
     // and finds none of the hooks.
+    copy: {
+      '.codex-plugin/plugin.json': 'plugin/.codex-plugin/plugin.json',
+      '.mcp.json': 'plugin/.mcp.json',
+      '.agents/plugins/marketplace.json': 'plugin/.agents/plugins/marketplace.json',
+      hooks: 'plugin/hooks',
+      skills: 'plugin/skills',
       'README.md': 'README.md',
     },
     provided: [],
+    fields: ['bin'],
+  },
   pi: {
     name: `${SCOPE}/livecode-pi`,
     description: 'LiveCode voice sessions for the Pi coding agent',
@@ -221,6 +234,7 @@ export async function stagePlugin(id, out) {
     const pluginManifest = join(target, '.claude-plugin/plugin.json');
     await writeJson(pluginManifest, {...(await readJson(pluginManifest)), version: source.version});
   }
+  if (id === 'codex') {
     const pluginManifest = join(target, '.codex-plugin/plugin.json');
     await writeJson(pluginManifest, {...(await readJson(pluginManifest)), version: source.version});
   }

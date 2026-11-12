@@ -45,6 +45,16 @@ export interface StepActivity {
 export type AgentMessageKind = 'remind' | 'report' | 'result';
 
 export type BackendEvent =
+  /** An accepted voice instruction, before it can produce task events. */
+  | {
+      type: 'task.submitted';
+      taskId: TaskId;
+      delegationId: string;
+      mode: SubmitMode;
+      text: string;
+      /** A correction recovered from a user transcript rather than a server delegation. */
+      origin?: 'transcript';
+    }
   | {type: 'task.started'; taskId: TaskId}
   /** Tool activity: known to the voice model, not spoken. */
   | {type: 'progress'; taskId: TaskId; text: string}
@@ -67,6 +77,7 @@ export type BackendEvent =
    * The agent finished a reply, but the task goes on because instructions
    * arrived meanwhile. The reply is a result in its own right.
    */
+  | {type: 'task.replied'; taskId: TaskId; result: string; delegationIds?: string[]}
   /** `aborted` when the task was stopped rather than broken. */
   | {type: 'task.failed'; taskId: TaskId; error: string; aborted?: boolean}
   | {
@@ -101,12 +112,28 @@ export type LiveState =
   | 'ended'
   | 'unavailable';
 
+/** Whether the microphone is always heard, or only while the talk key is used. */
+export type TalkMode = 'open' | 'push';
+
+/** A talk-key press, hold release, tap release, or immediate cancellation of listening. */
+export type TalkGesture = 'down' | 'up' | 'tap' | 'cancel';
+
+/**
+ * Push-to-talk listening: `idle` waits for the key, `held` hears while it is
+ * held, `turn` hears one utterance after a tap.
+ */
+export type Talk = 'idle' | 'held' | 'turn';
+
 export interface LiveStatus {
   state: LiveState;
   /** A background task is running. */
   working?: boolean;
   /** Why the session ended or could not start. */
   reason?: string;
+  /** The microphone is muted; user speech is not sent to the voice model. */
+  muted?: boolean;
+  /** Present while push-to-talk is on. */
+  talk?: Talk;
   /** A spoken request waits in the composer for the user to check and send. */
   draft?: boolean;
 }
@@ -228,6 +255,8 @@ export interface Submission {
   mode: SubmitMode;
   /** The voice model's delegation this instruction came from. */
   delegationId?: string;
+  /** A correction recovered from a user transcript rather than a server delegation. */
+  origin?: 'transcript';
   /** The tail of the voice conversation, oldest first. */
   context?: ContextItem[];
   /** Images the instruction refers to, in the order it names them. */
@@ -391,6 +420,8 @@ export interface RealtimeProvider {
   onEvent(listener: (event: RealtimeEvent) => void): Disposable;
   /** Tells the voice model about something; it words the notice itself. */
   deliver(notice: FrontendNotice): Delivery;
+  /** Stops or resumes the voice model hearing input audio; its replies still play. */
+  setInputPaused?(paused: boolean): void;
   close(): Promise<void>;
 }
 
@@ -422,5 +453,7 @@ export interface AudioEngine {
   inspectLevels(): Promise<AudioLevels>;
   /** While suppressed, received speech is dropped, including speech already queued for playout. */
   setSpeakerSuppressed(suppressed: boolean): Promise<void>;
+  /** While muted, captured microphone audio is dropped before it reaches the peer. */
+  setMicrophoneMuted(muted: boolean): Promise<void>;
   close(): Promise<void>;
 }

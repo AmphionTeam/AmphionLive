@@ -1,0 +1,4 @@
+{
+  "name": "livecode",
+  "plugins": [{"name": "livecode-codex", "source": "./"}]
+}

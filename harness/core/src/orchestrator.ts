@@ -19,6 +19,7 @@ import {
   interruptRequest,
   selectContext,
   stopRequest,
+  taskRedirection,
   truncateMiddle,
 } from './prompt.js';
 import type {
@@ -37,12 +38,31 @@ import type {
   MemoryStore,
   RealtimeEvent,
   RealtimeProvider,
+  Talk,
+  TalkGesture,
+  TalkMode,
   TaskId,
   StepActivity,
   TranscriptEntry,
   UpdateSource,
   UserInput,
 } from './types.js';
+
+/**
+ * The voices `gpt-live-1-codex` accepts at session start, from Codex's V3 voice
+ * contract. GA realtime voices (`marin`, `ash`, …) are rejected by this model.
+ */
+export const LIVECODE_VOICES = [
+  'arbor',
+  'breeze',
+  'cove',
+  'ember',
+  'juniper',
+  'maple',
+  'sol',
+  'spruce',
+  'vale',
+] as const;
 
 export interface OrchestratorOptions {
   model?: string;
@@ -52,6 +72,8 @@ export interface OrchestratorOptions {
   /** Wait before each attempt to reopen lost audio devices. Defaults to 500 ms. */
   audioRecoveryDelayMs?: number;
   log?: DiagnosticLogger;
+  /** Defaults to `open`: the microphone is heard unless muted. */
+  talkMode?: TalkMode;
   /**
    * Draft mode: a spoken request is shown in the composer for the user to
    * check and send instead of going to the coding agent at once. Off by default.
@@ -85,6 +107,14 @@ const EXCHANGE_SETTLE_MS = 1200;
 const TURN_STALE_MS = 6000;
 // Recent harness text that speech is compared against to drop repeats.
 const MAX_ECHO_SOURCES = 6;
+// Give the server's delegation time to arrive before repairing an explicit correction.
+const REDIRECTION_GRACE_MS = 800;
+// How long a recovered correction can still be echoed by the server's late delegation.
+const RECOVERED_ECHO_MS = 10_000;
+// The microphone stays open this long after the talk key is released, so the last word is not cut.
+const TALK_RELEASE_TAIL_MS = 250;
+// A tap that is followed by no speech stops listening after this long.
+const TALK_TURN_SILENCE_MS = 8000;
 
 /** A cloud realtime model: approvals are answered by voice and missed corrections repaired. */
 const CLOUD_PROTOCOL: FrontendProtocol = {voiceApproval: true, repairsCorrections: true};
@@ -96,11 +126,21 @@ interface ActiveTask {
   instructions: Set<string>;
 }
 
+interface PendingSubmission {
+  events: BackendEvent[];
+}
+
 /** A request waiting in the composer; the delegation it reports under is the first one drafted. */
 interface PendingDraft {
   delegationId: string;
   /** Cancels the cleanups still running once the draft is sent or dropped. */
   refinements: AbortController;
+}
+
+interface Redirection {
+  text: string;
+  revision: number;
+  timer: NodeJS.Timeout;
 }
 
 type Speech = 'idle' | 'hearing' | 'speaking';
@@ -114,6 +154,9 @@ interface Turn extends TranscriptEntry {
   working: boolean;
   /** An assistant turn that speaks a [BACKEND] message rather than answering the user. */
   prompted?: boolean;
+  /** One revision per utterance, including a late authoritative correction. */
+  userRevision?: number;
+  redirectionText?: string;
 }
 
 /** One round of conversation, shown in the harness once it settles. */
@@ -146,8 +189,18 @@ export class Orchestrator {
   private readonly requests: string[] = [];
   private readonly results: string[] = [];
   private startedAt: number | undefined;
+  private micMuted = false;
+  // Whether the engine drops microphone frames and the model's input is paused, as last confirmed.
+  private gateClosed = false;
+  private providerReady = false;
+  private gateQueue: Promise<void> = Promise.resolve();
+  private mode: TalkMode;
   private draftMode: boolean;
   private draft: PendingDraft | undefined;
+  private talk: Talk = 'idle';
+  private talkTimer: NodeJS.Timeout | undefined;
+  // The key press that ended a one-turn listen; its release must not start another.
+  private talkCancelled = false;
   private speech: Speech = 'idle';
   private speakerActiveAt = 0;
   private pendingUpdate: {text: string; source?: UpdateSource; activity?: StepActivity} | undefined;
@@ -156,8 +209,21 @@ export class Orchestrator {
   private lastUpdateAt = -Infinity;
   private updateTimer: NodeJS.Timeout | undefined;
   private delegations: Promise<void> = Promise.resolve();
+  private pendingSubmission: PendingSubmission | undefined;
+  private readonly delegationIds = new Set<string>();
+  private readonly localDelegations = new Set<string>();
+  private redirection: Redirection | undefined;
+  private userRevision = 0;
+  private redirectionSequence = 0;
   private stopRepair: NodeJS.Timeout | undefined;
   private cancelledAt = -Infinity;
+  private readonly deliveredInstructions: Array<{
+    text: string;
+    revision: number;
+    at: number;
+    recovered: boolean;
+    claimed: boolean;
+  }> = [];
   private progress: string[] = [];
   // What the coding agent asked to have said, waiting for the user to stop talking.
   private agentMessages: Array<{kind: AgentMessageKind; text: string}> = [];
@@ -193,6 +259,7 @@ export class Orchestrator {
     private readonly audio: AudioEngine,
     private readonly options: OrchestratorOptions = {}
   ) {
+    this.mode = options.talkMode ?? 'open';
     // Draft mode needs a composer to draft in; a host without one sends as usual.
     this.draftMode = (options.draftMode ?? false) && harness.ui.showDraft !== undefined;
     this.protocol = provider.protocol ?? CLOUD_PROTOCOL;
@@ -226,6 +293,9 @@ export class Orchestrator {
         },
         this.audio
       );
+      this.providerReady = true;
+      // Push-to-talk starts closed, before the first captured frame can be sent.
+      await this.enqueueGate(() => this.applyGate(this.gateWanted()));
       await this.audio.openDevices(this.options.deviceSelection);
     } catch (error) {
       await this.stop().catch(() => undefined);
@@ -313,6 +383,84 @@ export class Orchestrator {
       this.notify({type: 'user.text.summary', n, summary: summary.slice(0, SUMMARY_MAX_CHARS)});
     } catch {
       if (!this.stopPromise) this.log(`summary of user text #${n} failed`);
+    }
+  }
+
+  /** Whether captured microphone audio reaches the voice model. */
+  get muted(): boolean {
+    return this.micMuted;
+  }
+
+  /**
+   * Drops or restores microphone frames and pauses or resumes the voice model's
+   * input, so a muted user is not heard even if a frame slips through. While
+   * muted the user cannot barge in; the level meter still shows local pickup.
+   *
+   * Intents run in invocation order. The flag and its status publish only after
+   * the audio engine confirms; a failed control rejects with the previously
+   * confirmed flag intact, and an intent still queued or in flight when stop
+   * begins rejects instead of resurrecting a dead session's mute state.
+   */
+  setMuted(muted: boolean): Promise<void> {
+    return this.enqueueGate(() => this.applyMuted(muted));
+  }
+
+  get talkMode(): TalkMode {
+    return this.mode;
+  }
+
+  /**
+   * Switches between an always-open microphone and push-to-talk, where the
+   * user is heard only while `pushToTalk` gestures open the microphone. Mute
+   * still applies on top of either mode.
+   */
+  setTalkMode(mode: TalkMode): Promise<void> {
+    if (this.stopPromise) {
+      return Promise.reject(new Error('talk mode rejected: session is stopping'));
+    }
+    if (this.mode === mode) return Promise.resolve();
+    this.mode = mode;
+    clearTimeout(this.talkTimer);
+    this.talk = 'idle';
+    this.talkCancelled = false;
+    this.log(`talk mode ${mode}`);
+    this.updateStatus();
+    return this.enqueueGate(() => this.applyGate(this.gateWanted())).catch(error => {
+      this.end('Microphone control failed');
+      throw error;
+    });
+  }
+
+  /**
+   * Applies one talk-key gesture while push-to-talk is on. Holding the key
+   * hears the user until a short tail after release; a tap hears one
+   * utterance, and pressing again during it stops listening. Cancellation
+   * closes either kind of listen immediately, without the release tail.
+   */
+  pushToTalk(gesture: TalkGesture): void {
+    if (this.mode !== 'push' || this.stopPromise) return;
+    if (gesture === 'cancel') {
+      clearTimeout(this.talkTimer);
+      this.talkCancelled = false;
+      this.changeTalk('idle');
+      return;
+    }
+    if (gesture === 'down') {
+      clearTimeout(this.talkTimer);
+      this.talkCancelled = this.talk === 'turn';
+      this.changeTalk(this.talkCancelled ? 'idle' : 'held');
+      return;
+    }
+    if (this.talkCancelled) {
+      this.talkCancelled = false;
+      return;
+    }
+    if (this.talk !== 'held') return;
+    if (gesture === 'tap') {
+      this.changeTalk('turn');
+      this.closeTalkAfter(TALK_TURN_SILENCE_MS);
+    } else {
+      this.closeTalkAfter(TALK_RELEASE_TAIL_MS);
     }
   }
 
@@ -418,6 +566,63 @@ export class Orchestrator {
     }
   }
 
+  private closeTalkAfter(ms: number): void {
+    clearTimeout(this.talkTimer);
+    this.talkTimer = setTimeout(() => this.changeTalk('idle'), ms);
+    this.talkTimer.unref();
+  }
+
+  private changeTalk(talk: Talk): void {
+    if (this.talk === talk) return;
+    this.talk = talk;
+    this.log(`talk ${talk}`);
+    this.updateStatus();
+    this.enqueueGate(async () => {
+      if (!this.stopPromise) await this.applyGate(this.gateWanted());
+    }).catch(() => this.end('Microphone control failed'));
+  }
+
+  /** Microphone controls run in invocation order. */
+  private enqueueGate(task: () => Promise<void>): Promise<void> {
+    const run = this.gateQueue.then(task);
+    this.gateQueue = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
+  }
+
+  /** Whether the user must go unheard: muted, or push-to-talk with the key unused. */
+  private gateWanted(muted = this.micMuted): boolean {
+    return muted || (this.mode === 'push' && this.talk === 'idle');
+  }
+
+  private async applyMuted(muted: boolean): Promise<void> {
+    if (this.stopPromise) throw new Error('microphone control rejected: session is stopping');
+    if (this.micMuted === muted) return;
+    await this.applyGate(this.gateWanted(muted));
+    if (this.stopPromise) throw new Error('microphone control rejected: session is stopping');
+    this.micMuted = muted;
+    this.log(`microphone ${muted ? 'muted' : 'unmuted'}`);
+    this.updateStatus();
+  }
+
+  private async applyGate(closed: boolean): Promise<void> {
+    if (this.stopPromise) throw new Error('microphone control rejected: session is stopping');
+    // Before connect completes, controls only record intent; start applies it before opening devices.
+    if (!this.providerReady || this.gateClosed === closed) return;
+    // The model is told to listen before frames flow and to stop after they stop.
+    if (!closed) this.provider.setInputPaused?.(false);
+    try {
+      await this.audio.setMicrophoneMuted(closed);
+    } catch (error) {
+      if (!closed) this.provider.setInputPaused?.(true);
+      throw error;
+    }
+    if (closed) this.provider.setInputPaused?.(true);
+    this.gateClosed = closed;
+  }
+
   async stop(): Promise<void> {
     // Whatever was still to be said is shown, not lost with the session.
     if (!this.stopPromise) this.showUnsaid();
@@ -425,6 +630,7 @@ export class Orchestrator {
       clearInterval(this.levelTimer);
       clearTimeout(this.progressTimer);
       clearTimeout(this.updateTimer);
+      clearTimeout(this.talkTimer);
       this.clearTyping();
       this.summaries.abort();
       if (this.draft) {
@@ -432,6 +638,7 @@ export class Orchestrator {
         this.draft = undefined;
         this.harness.ui.showDraft?.(null);
       }
+      this.clearRedirection();
       clearTimeout(this.stopRepair);
       this.levelTimer = undefined;
       for (const subscription of this.subscriptions) subscription.dispose();
@@ -542,7 +749,10 @@ export class Orchestrator {
     switch (event.type) {
       case 'input_transcript.added':
         if (event.transcript.trim()) this.reportCutOff();
+        if (event.transcript.trim() && !this.openTurns.user) this.clearRedirection();
         if (event.transcript.trim()) this.playback.inputStarted(this.replyPending);
+        // A tapped turn is being spoken; it now ends with the utterance, not the silence timeout.
+        if (event.transcript.trim() && this.talk === 'turn') clearTimeout(this.talkTimer);
         this.appendTranscript('user', event.transcript);
         break;
       case 'output_transcript.added':
@@ -617,8 +827,17 @@ export class Orchestrator {
       if (earlier && !earlier.done) {
         earlier.text = authoritative;
         earlier.done = true;
+        earlier.settledAt = Date.now();
+        if (role === 'user') this.observeRedirection(earlier);
         return;
       }
+      if (
+        role === 'user' &&
+        earlier?.done &&
+        earlier.text === authoritative &&
+        Date.now() - (earlier.settledAt ?? 0) < REDIRECTION_GRACE_MS
+      )
+        return;
       const prompted = role === 'assistant' && this.replyPending;
       this.turnEnded(role);
       this.settle({
@@ -731,8 +950,10 @@ export class Orchestrator {
     }
   }
 
+  /** Tells barge-in handling, and a tapped push-to-talk turn, that a turn ended. */
   private turnEnded(role: Role): void {
     if (role === 'user') {
+      if (this.talk === 'turn') this.changeTalk('idle');
       this.playback.inputFinished(this.replyPending);
     } else {
       this.playback.outputFinished();
@@ -769,15 +990,56 @@ export class Orchestrator {
         listener(delivered, delivery);
       } catch {
         /* Observers cannot interrupt the session. */
+      }
     }
     return delivery;
   }
 
+  /** Repairs explicit goal corrections when the model only acknowledges them aloud. */
+  private observeRedirection(turn: Turn): void {
+    const revision = (turn.userRevision ??= ++this.userRevision);
     if (revision < this.userRevision || !this.protocol.repairsCorrections) return;
+    const correction = taskRedirection(turn.text);
+    if (correction && turn.redirectionText && sameRequest(turn.redirectionText, correction)) return;
+    this.clearRedirection();
+    turn.redirectionText = correction;
+    if (
+      !correction ||
+      // Without running work a correction is ordinary speech for the voice model to handle.
+      (!this.task && !this.pendingSubmission) ||
+      this.approvals.length > 0
+    )
+      return;
+    // The delegation can arrive before the authoritative user transcript. One that followed
+    // the start of this speech answers it however worded; a turn that never streamed has no
+    // start time, so its delegation must match the words.
+    const delivered = this.deliveredInstructions.find(
+      item =>
+        !item.claimed &&
+        item.revision >= this.userRevision - 1 &&
+        (item.at > turn.timestamp || sameRequest(item.text, correction))
+    );
+    if (delivered) {
+      delivered.claimed = true;
+      return;
+    }
+    this.progress = [];
     clearTimeout(this.progressTimer);
     this.progressTimer = undefined;
     this.clearPendingUpdate();
     this.spokenUpdate = undefined;
+    const timer = setTimeout(() => {
+      if (this.stopPromise || this.redirection?.revision !== revision) return;
+      this.redirection = undefined;
+      const delegationId = `livecode-redirect-${++this.redirectionSequence}`;
+      this.localDelegations.add(delegationId);
+      this.log('recovering an explicit correction without a server delegation');
+      this.enqueueDelegation(delegationId, `interrupt: ${correction}`, 'transcript');
+    }, REDIRECTION_GRACE_MS);
+    timer.unref();
+    this.redirection = {text: correction, revision, timer};
+  }
+
   /**
    * Stops the task when the user only asked to stop and the model delegated something
    * else, or nothing: it may repeat the task, or only say it stopped.
@@ -792,12 +1054,20 @@ export class Orchestrator {
       this.stopRepair = undefined;
       if (this.stopPromise || this.task !== task || this.cancelledAt >= turn.timestamp) return;
       const delegationId = `livecode-stop-${++this.redirectionSequence}`;
+      this.localDelegations.add(delegationId);
       this.log('recovering a spoken stop without a server cancel');
       this.enqueueDelegation(delegationId, CANCEL_WORD, 'transcript', 'cancel');
     }, REDIRECTION_GRACE_MS);
     this.stopRepair.unref();
   }
 
+  private clearRedirection(): void {
+    if (this.redirection) clearTimeout(this.redirection.timer);
+    this.redirection = undefined;
+  }
+
+    if (this.delegationIds.has(delegationId)) return;
+    this.delegationIds.add(delegationId);
     this.delegations = this.delegations
       .catch(() => {
         if (this.stopPromise) return;
@@ -806,12 +1076,16 @@ export class Orchestrator {
       });
   }
 
+  private async handleDelegation(
+    delegationId: string,
+    text: string,
     requestedMode?: DelegationMode,
     /**
      * The text is the draft the user sent from the composer: their own words, sent on
      * purpose, so it is neither drafted again nor read for markers, repeats or corrections.
      */
     sent = false
+  ): Promise<void> {
     if (this.stopPromise) return;
     // A `task` or `cancel` delegation, or a sent draft, carries the user's own words: never markers.
     const literal = requestedMode === 'task' || requestedMode === 'cancel' || sent;
@@ -862,12 +1136,38 @@ export class Orchestrator {
       return;
     }
     if (this.stopPromise) return;
+    const latestUser = this.exchanges
       .flatMap(exchange => exchange.turns)
+      .filter(turn => turn.role === 'user')
+      .at(-1);
+    const recovered =
+      origin === undefined &&
       !sent &&
+      this.deliveredInstructions.some(
+        item =>
+          item.recovered &&
+          Date.now() - item.at < RECOVERED_ECHO_MS &&
+          sameRequest(item.text, request.text) &&
+          !(
+            latestUser &&
+            (latestUser.userRevision ?? 0) > item.revision &&
+            sameRequest(latestUser.text, request.text)
+          )
+      );
+    if (recovered) {
       this.notify({type: 'repeated', delegationId});
+      return;
+    }
+    // A delegation during the grace period is the model acting on the correction, however worded.
     const claimed = origin === 'transcript' || (!sent && this.redirection !== undefined);
+    if (claimed) {
+      request.interrupt = true;
+      this.clearRedirection();
+    }
     const running = this.task;
+    const interrupt =
       (!requestedMode && !sent && running !== null && taskRedirection(request.text) !== undefined);
+    const mode = !running ? 'new' : interrupt ? 'interrupt' : 'steer';
     // A correction is urgent and goes straight through, as does what the user typed or sent
     // from the composer; anything else waits for the user in draft mode.
     if (
@@ -888,11 +1188,18 @@ export class Orchestrator {
       this.notify({type: 'repeated', delegationId});
       return;
     }
+    if (interrupt) {
+      this.progress = [];
       clearTimeout(this.progressTimer);
       this.progressTimer = undefined;
       this.clearPendingUpdate();
       this.spokenUpdate = undefined;
+    }
     this.log(`delegation ${delegationId} submitted as ${mode}`);
+    const pending: PendingSubmission = {events: []};
+    this.pendingSubmission = pending;
+    let taskId: TaskId;
+    try {
       taskId = await this.harness.submit({
         text: attachments.text,
         ...(origin ? {origin} : {}),
@@ -901,14 +1208,32 @@ export class Orchestrator {
           .flatMap(exchange => exchange.turns)
           .map(turn => ({role: turn.role, content: turn.text})),
       });
+    } catch (error) {
+      this.pendingSubmission = undefined;
+      for (const event of pending.events) this.handleBackendEvent(event);
+      throw error;
+    }
+    this.pendingSubmission = undefined;
     if (this.stopPromise) return;
     remember(this.requests, request.text);
+    this.deliveredInstructions.push({
+      text: request.text,
+      revision: this.userRevision,
+      at: Date.now(),
+      recovered: origin === 'transcript',
+      claimed,
+    });
+    if (this.deliveredInstructions.length > MAX_ECHO_SOURCES) this.deliveredInstructions.shift();
     if (!running) this.spokenUpdate = undefined;
+    const instructions =
+      running?.taskId === taskId && !interrupt ? running.instructions : new Set<string>();
     instructions.add(instruction);
     this.task = {taskId, delegationId, instructions};
     if (running) {
       this.notify({type: 'accepted', delegationId, as: interrupt ? 'interrupt' : 'steer'});
     }
+    // submit can synchronously start or finish work before its promise returns.
+    for (const event of pending.events) this.handleBackendEvent(event);
     this.updateStatus();
   }
 
@@ -958,6 +1283,7 @@ export class Orchestrator {
   }
 
   private async cancelTask(delegationId: string): Promise<void> {
+    this.clearRedirection();
     this.cancelledAt = Date.now();
     const task = this.task;
     if (!task) {
@@ -1016,12 +1342,24 @@ export class Orchestrator {
       this.flushAgentMessages();
       return;
     }
+    if (event.type === 'task.submitted') return;
+    if (this.pendingSubmission) {
+      this.pendingSubmission.events.push(event);
+      return;
+    }
 
     const task = this.task;
     if (!task || event.taskId !== task.taskId) return;
+    if (this.redirection) {
+      // The user replaced this request; its late results must not be read aloud.
+      if (event.type === 'task.finished' || event.type === 'task.failed') {
         this.task = null;
         this.progress = [];
         this.clearPendingUpdate();
+        this.updateStatus();
+      }
+      return;
+    }
     switch (event.type) {
       case 'progress':
         this.progress.push(event.text);
@@ -1211,7 +1549,18 @@ export class Orchestrator {
 
   private describeStatus(): LiveStatus {
     const working = this.task !== null;
+    const status: LiveStatus =
+      this.approvals.length > 0
+        ? {state: 'approval', working}
+        : this.speech === 'hearing'
+          ? {state: 'hearing', working}
+          : this.speech === 'speaking'
+            ? {state: 'speaking', working}
+            : {state: 'listening', working};
+    if (this.micMuted) status.muted = true;
+    if (this.mode === 'push') status.talk = this.talk;
     if (this.draft) status.draft = true;
+    return status;
   }
 
   private log(message: string): void {
@@ -1244,6 +1593,13 @@ function normalizeInstruction(text: string): string {
     .replace(/\s+/g, ' ')
     .replace(/[\s.!?,;:。！？，；：、]+$/u, '')
     .trim();
+}
+
+/** Matches a correction echoed by the server, allowing an omitted lead-in. */
+function sameRequest(left: string, right: string): boolean {
+  const a = normalizeInstruction(interruptRequest(left).text);
+  const b = normalizeInstruction(interruptRequest(right).text);
+  return a === b || (Math.min(a.length, b.length) >= 6 && (a.endsWith(b) || b.endsWith(a)));
 }
 
 /** Keeps the newest few non-empty texts. */

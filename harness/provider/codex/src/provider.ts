@@ -37,6 +37,7 @@ type ClientMessage =
       type: 'session.context.append';
       channel: Channel;
       content: Array<{type: 'input_text'; text: string}>;
+    }
   | {type: 'input_audio.pause' | 'input_audio.resume' | 'session.close'};
 
 export interface CodexTransportOptions extends CodexCredential {
@@ -73,10 +74,12 @@ export class CodexLiveProvider implements RealtimeProvider {
         this.startup?.reject(transientError('Realtime session did not start', RETRY_AFTER_MS));
       } else {
         this.log(`WebRTC peer never connected (last transport state: ${this.lastTransportState})`);
+        this.startup?.reject(
           transientError(
             `${PEER_NOT_CONNECTED_MESSAGE} (transport: ${this.lastTransportState})`,
             RETRY_AFTER_LINGERING_CALL_MS
           )
+        );
       }
       abort.abort();
     }, SESSION_START_TIMEOUT_MS);
@@ -141,6 +144,11 @@ export class CodexLiveProvider implements RealtimeProvider {
         content: [{type: 'input_text', text: chunk}],
       });
     }
+  }
+
+  /** Speech sent while paused gets no transcript or reply; a turn already heard still completes. */
+  setInputPaused(paused: boolean): void {
+    this.send({type: paused ? 'input_audio.pause' : 'input_audio.resume'});
   }
 
   async close(): Promise<void> {
@@ -267,12 +275,20 @@ export class CodexLiveProvider implements RealtimeProvider {
           item?.type === 'delegation' &&
           item.target === 'client' &&
           typeof item.id === 'string' &&
+          item.id.trim() !== '' &&
           text
         ) {
           this.emit({type: 'delegation.created', delegationId: item.id, text});
         } else {
+          const parts = Array.isArray(item?.content)
+            ? item.content.map(part => String(asRecord(part)?.type)).join(',')
+            : typeof item?.content;
           this.log(
+            `delegation ignored (type ${String(item?.type)}, target ${String(item?.target)}, id ${typeof item?.id === 'string' && item.id.trim() ? 'present' : 'missing'}, content ${parts}, text ${text ? 'present' : 'empty'})`
           );
+          if (item?.target === 'client') {
+            this.emit({type: 'error', message: 'The voice model sent an unreadable delegation.'});
+          }
         }
         break;
       }
@@ -348,9 +364,15 @@ function transcriptText(event: Record<string, unknown>): string | undefined {
 }
 
 function contentText(value: unknown): string {
+  if (typeof value === 'string') return value.trim();
   if (!Array.isArray(value)) return '';
   return value
     .map(asRecord)
+    .filter(
+      part =>
+        (part?.type === 'input_text' || part?.type === 'text' || part?.type === 'output_text') &&
+        typeof part.text === 'string'
+    )
     .map(part => part!.text as string)
     .join('')
     .trim();

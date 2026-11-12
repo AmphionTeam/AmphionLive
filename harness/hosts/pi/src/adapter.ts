@@ -1,4 +1,5 @@
 import type {
+  ContextEvent,
   ExtensionAPI,
   ExtensionContext,
   MessageEndEvent,
@@ -89,11 +90,51 @@ interface MessageLike {
   stopReason?: string;
 }
 
+/**
+ * A running task being aborted so new instructions can replace its current
+ * step. The interrupt lives until the aborted run's agent_settled resumes it:
+ * late steers and interrupts join `texts` without a second abort, and the task
+ * is never reported for the aborted step.
+ */
 interface Interrupt {
   taskId: TaskId;
   texts: string[];
+  /** Delegations whose texts joined the redirect payload, in order. */
+  delegationIds: string[];
+}
+
+/** An interrupt submitted before its task started; fires once the run exists. */
+interface PendingRedirect {
   taskId: TaskId;
   texts: string[];
+  delegationIds: string[];
+}
+
+/** A `new` submission waiting for the work ahead of it to settle. */
+interface DeferredSubmission {
+  taskId: TaskId;
+  text: string;
+  delegationIds: string[];
+}
+
+/** Delegations a delivered payload carries, matched at their user message_start. */
+interface PendingAdmission {
+  text: string;
+  delegationIds: string[];
+  /**
+   * The payload went out as a steer, so it sits in Pi's steering queue until
+   * admitted. Queued texts survive an abort and can be neutralized by the
+   * context transform; prompt-delivered texts are already the run's own input.
+   */
+  queued?: boolean;
+  /** A settled run already carried this queued steer to Pi's next run. */
+  deferred?: boolean;
+}
+
+/** Delegation ids admitted into a task, and how many earlier replies reported. */
+interface TaskDelegations {
+  admitted: string[];
+  reported: number;
 }
 
 interface TurnEntryData {
@@ -135,6 +176,29 @@ export class PiHarnessAdapter implements HarnessAdapter {
   });
   private taskError: string | undefined;
   private interrupt: Interrupt | undefined;
+  // An interrupt waiting on a task whose run has not emitted agent_start yet.
+  private pendingInterrupt: PendingRedirect | undefined;
+  // Instructions that joined a task whose run has not emitted agent_start yet.
+  private pendingJoins: PendingAdmission[] = [];
+  // `new` submissions queued behind a task or a redirect already in flight.
+  private deferredSubmissions: DeferredSubmission[] = [];
+  // Delivered payloads whose user message_start admits their delegations.
+  private pendingAdmissions: PendingAdmission[] = [];
+  private readonly taskDelegations = new Map<TaskId, TaskDelegations>();
+  // Queued steer texts superseded by an interrupt, waiting to be admitted so
+  // their actual message identity (timestamp) can be captured. Pi keeps them
+  // in the steering queue and the transcript; matching them by text alone
+  // would also hit an identical earlier turn or a genuine resend. Each records
+  // the run it was superseded in: once a later run completes, Pi's steering
+  // queue has drained, so a text still waiting was dropped and must not catch
+  // an unrelated message with the same words.
+  private supersededQueueTexts: Array<{text: string; run: number}> = [];
+  // agent_start count, voice listener or not.
+  private runSequence = 0;
+  // Superseded messages identified at their message_start. The context
+  // transform removes exactly these — by timestamp and text — from what the
+  // model sees on every request, for the rest of the Pi session.
+  private supersededMessages: Array<{text: string; timestamp: number | undefined}> = [];
   private status: LiveStatus | undefined;
   private renderedStatus: string | undefined;
   private statusTimer: NodeJS.Timeout | undefined;
@@ -202,29 +266,127 @@ export class PiHarnessAdapter implements HarnessAdapter {
   }
 
   async submit({text, mode, delegationId, origin}: Submission): Promise<TaskId> {
+    // Anything said while a step is being stopped joins the redirecting turn;
+    // a second abort while the first is in flight would only lose the join.
     if (mode !== 'new' && this.interrupt) {
+      const interrupt = this.interrupt;
+      if (delegationId) {
+        interrupt.delegationIds.push(delegationId);
+        this.emitSubmitted(interrupt.taskId, delegationId, 'steer', text, origin);
+      }
+      interrupt.texts.push(text);
+      return interrupt.taskId;
+    }
+    // An interrupt on a task that has not started supersedes the instructions
+    // already joined to it: the fresh run is aborted as soon as it exists.
+    if (mode === 'interrupt' && this.pendingTaskId && !this.activeTaskId) {
+      const taskId = this.pendingTaskId;
+      if (delegationId) this.emitSubmitted(taskId, delegationId, 'interrupt', text, origin);
+      this.pendingJoins = [];
+      const pending = this.pendingInterrupt ?? {taskId, texts: [], delegationIds: []};
+      if (delegationId) pending.delegationIds.push(delegationId);
+      pending.texts.push(text);
+      this.pendingInterrupt = pending;
+      return taskId;
+    }
+    // Instructions after a pre-start interrupt join its redirect payload.
+    if (mode !== 'new' && this.pendingInterrupt) {
+      const pending = this.pendingInterrupt;
+      if (delegationId) {
+        pending.delegationIds.push(delegationId);
+        this.emitSubmitted(pending.taskId, delegationId, 'steer', text, origin);
+      }
+      pending.texts.push(text);
+      return pending.taskId;
+    }
+    // A task was accepted but Pi has not started its turn yet. Further
+    // instructions join it and go out as steers once the run exists.
+    if (mode !== 'new' && this.pendingTaskId && !this.activeTaskId) {
+      const taskId = this.pendingTaskId;
+      const delegationIds = delegationId ? [delegationId] : [];
+      if (delegationId) this.emitSubmitted(taskId, delegationId, 'steer', text, origin);
+      this.pendingJoins.push({text, delegationIds});
+      return taskId;
     }
     if (mode === 'steer' && this.activeTaskId) {
+      // Pi delivers a steer once the running tool calls finish. Queued steers
+      // are tracked even without a delegation: an interrupt must be able to
+      // neutralize a not-yet-admitted one.
       const taskId = this.activeTaskId;
+      this.pendingAdmissions.push({
+        text,
+        delegationIds: delegationId ? [delegationId] : [],
+        queued: true,
+      });
+      if (delegationId) {
+        this.emitSubmitted(taskId, delegationId, 'steer', text, origin);
+      }
+      this.contain(() => this.deliver(text, 'steer'));
+      return taskId;
     }
     // Pi's steer would wait for running tools. Abort the current step instead,
     // then resend the instruction as the same task's next turn.
     if (mode === 'interrupt' && this.activeTaskId) {
       const taskId = this.activeTaskId;
+      if (delegationId) this.emitSubmitted(taskId, delegationId, 'interrupt', text, origin);
+      this.startInterrupt(taskId, [text], delegationId ? [delegationId] : []);
       return taskId;
     }
     const taskId = this.createTaskId();
+    if (delegationId) this.emitSubmitted(taskId, delegationId, 'new', text, origin);
+    // A fresh task cannot start while a run or a redirect is in flight; it goes
+    // out when the work ahead of it settles.
+    if (
+      this.activeTaskId ||
+      this.interrupt ||
+      this.pendingTaskId ||
+      this.deferredSubmissions.length > 0
+    ) {
+      this.deferredSubmissions.push({
+        taskId,
+        text,
+        delegationIds: delegationId ? [delegationId] : [],
+      });
+      return taskId;
+    }
+    if (delegationId) this.pendingAdmissions.push({text, delegationIds: [delegationId]});
     this.pendingTaskId = taskId;
+    try {
       this.deliver(text);
+    } catch {
+      this.pendingTaskId = undefined;
+      this.emit({type: 'task.failed', taskId, error: 'The instruction could not be delivered'});
+    }
     return taskId;
   }
 
   async cancel(taskId: TaskId): Promise<void> {
+    // A cancelled redirect dies with the task: the late settle must neither
+    // resume the instruction nor report the task a second time.
     if (this.interrupt?.taskId === taskId) {
+      this.clearInterrupt();
       this.emit({type: 'task.failed', taskId, error: 'Task aborted', aborted: true});
+      this.contain(() => this.context?.abort());
+      return;
+    }
+    // Accepted work Pi never started reports once; a stray later start is an
+    // orphan Pi turn the adapter never claimed.
+    if (taskId === this.pendingTaskId) {
       this.pendingTaskId = undefined;
+      this.pendingJoins = [];
+      this.pendingInterrupt = undefined;
       this.emit({type: 'task.failed', taskId, error: 'Task aborted', aborted: true});
+      this.contain(() => this.context?.abort());
+      return;
+    }
+    const deferred = this.deferredSubmissions.findIndex(item => item.taskId === taskId);
+    if (deferred >= 0) {
+      this.deferredSubmissions.splice(deferred, 1);
       this.emit({type: 'task.failed', taskId, error: 'Task aborted', aborted: true});
+      return;
+    }
+    if (taskId !== this.activeTaskId) return;
+    this.contain(() => this.requireContext().abort());
   }
 
   async listCommands(): Promise<HarnessCommand[]> {
@@ -255,23 +417,127 @@ export class PiHarnessAdapter implements HarnessAdapter {
     this.pi.sendUserMessage(text, Object.keys(options).length > 0 ? options : undefined);
   }
 
+  /**
+   * Stops the current step and holds the redirect until the run settles. The
+   * task stops reporting immediately so the aborted step's progress and result
+   * are never spoken. The interrupt supersedes everything the task had in
+   * flight: admitted-but-unanswered delegations are marked settled so no reply
+   * names them again, and steer texts still waiting in Pi's queue — abort does
+   * not drain it and the extension surface has no queue clear — are recorded so
+   * the context transform keeps them from ever reaching the model.
+   */
+  private startInterrupt(taskId: TaskId, texts: string[], delegationIds: string[]): void {
+    this.activeTaskId = undefined;
     this.completedReply = undefined;
+    this.resetProgress();
     this.reporter.unwatch();
+    const record = this.taskDelegations.get(taskId);
+    if (record) record.reported = record.admitted.length;
+    for (const admission of this.pendingAdmissions.splice(0)) {
+      if (admission.queued) {
+        this.supersededQueueTexts.push({text: admission.text, run: this.runSequence});
+      }
+    }
+    this.interrupt = {taskId, texts: [...texts], delegationIds: [...delegationIds]};
+    // A failed abort leaves the run going; its ordinary settle still resumes.
+    this.contain(() => this.requireContext().abort());
+  }
+
+  /**
+   * Continues an interrupted task with the instructions that interrupted it.
+   * Runs only inside the aborted run's own agent_settled — never on an idle
+   * check, which could fire while the settle is still being emitted.
+   */
   private resumeInterrupted(): void {
     const interrupt = this.interrupt;
     if (!interrupt) return;
     const text = interrupt.texts.join('\n\n');
+    this.clearInterrupt();
     this.pendingTaskId = interrupt.taskId;
+    if (interrupt.delegationIds.length > 0) {
+      this.pendingAdmissions.push({text, delegationIds: [...interrupt.delegationIds]});
+    }
+    try {
       this.deliver(text);
+    } catch {
+      this.pendingTaskId = undefined;
+      this.emit({
+        type: 'task.failed',
+        taskId: interrupt.taskId,
+        error: 'The instruction could not be delivered',
+      });
+    }
   }
 
   private clearInterrupt(): void {
     this.interrupt = undefined;
   }
 
+  /**
+   * A steer that arrived as the run settled starts Pi's next run, which
+   * continues this task; the reply so far answers the earlier instructions.
+   * A queued steer that a later run settled without admitting was dropped by
+   * Pi, so it no longer holds the task open.
+   */
+  private deferSteeredReply(taskId: TaskId, aborted: boolean): boolean {
+    this.pendingAdmissions = this.pendingAdmissions.filter(entry => !entry.deferred);
+    const queued = this.pendingAdmissions.filter(entry => entry.queued);
+    if (aborted || this.taskError || queued.length === 0) return false;
+    for (const entry of queued) entry.deferred = true;
+    const record = this.taskDelegations.get(taskId);
+    const delegationIds = record ? record.admitted.slice(record.reported) : [];
+    if (record) record.reported = record.admitted.length;
+    this.emit({
+      type: 'task.replied',
+      taskId,
+      result: this.lastAssistantText,
+      ...(delegationIds.length > 0 ? {delegationIds} : {}),
+    });
+    this.pendingTaskId = taskId;
     this.activeTaskId = undefined;
     this.lastAssistantText = '';
+    return true;
+  }
+
+  /** Sends the next `new` submission once nothing is running or redirecting. */
+  private drainDeferred(): void {
+    if (this.activeTaskId || this.pendingTaskId || this.interrupt) return;
+    const next = this.deferredSubmissions.shift();
+    if (!next) return;
+    this.pendingTaskId = next.taskId;
+    if (next.delegationIds.length > 0) {
+      this.pendingAdmissions.push({text: next.text, delegationIds: [...next.delegationIds]});
+    }
+    try {
+      this.deliver(next.text);
+    } catch {
       this.pendingTaskId = undefined;
+      this.emit({
+        type: 'task.failed',
+        taskId: next.taskId,
+        error: 'The instruction could not be delivered',
+      });
+      this.drainDeferred();
+    }
+  }
+
+  private emitSubmitted(
+    taskId: TaskId,
+    delegationId: string,
+    mode: SubmitMode,
+    text: string,
+    origin?: 'transcript'
+  ): void {
+    this.emit({
+      type: 'task.submitted',
+      taskId,
+      delegationId,
+      mode,
+      text,
+      ...(origin ? {origin} : {}),
+    });
+  }
+
   async answerApproval(requestId: string, approved: boolean): Promise<void> {
     const pending = this.confirmations.get(requestId);
     if (!pending || pending.request.expiresAt <= Date.now()) {
@@ -332,6 +598,11 @@ export class PiHarnessAdapter implements HarnessAdapter {
           this.releaseConfirmations();
           this.typedTaskIds.clear();
           this.reporter.unwatch();
+          this.clearInterrupt();
+          this.pendingInterrupt = undefined;
+          this.pendingJoins = [];
+          this.deferredSubmissions = [];
+          this.pendingAdmissions = [];
         }
       },
     };
@@ -649,9 +920,37 @@ export class PiHarnessAdapter implements HarnessAdapter {
     this.pi.on('before_agent_start', event => {
       if (this.listeners.size === 0) return undefined;
     });
+    // Pi keeps steer messages queued through an abort and offers extensions no
+    // queue clear, so a steer superseded by an interrupt would still reach the
+    // model after the redirect lands — re-asserting the old instruction as the
+    // newest input. The transform removes exactly the messages identified at
+    // their message_start (timestamp plus text), on every request, for the
+    // rest of the Pi session — voice listener or not.
+    this.pi.on('context', (event: ContextEvent, context) => {
+      try {
+        if (this.supersededMessages.length === 0) return undefined;
+        this.updateContext(context);
+        const remaining = this.supersededMessages.map(entry => ({...entry}));
+        const messages = (event.messages as Array<MessageLike & {timestamp?: unknown}>).filter(
+          message => {
+            if (message.role !== 'user') return true;
+            const timestamp = typeof message.timestamp === 'number' ? message.timestamp : undefined;
+            const index = remaining.findIndex(
+              entry =>
+                entry.timestamp === timestamp && entry.text === textFromContent(message.content)
+            );
+            if (index < 0) return true;
+            remaining.splice(index, 1);
+            return false;
+          }
+        );
+        return messages.length === event.messages.length
+          ? undefined
+          : {messages: messages as ContextEvent['messages']};
       } catch {
         return undefined;
       }
+    });
     this.pi.events.on(CONFIRMATION_REQUESTED_EVENT, value => {
       this.contain(() => this.handleConfirmationRequested(value));
     });
@@ -662,6 +961,13 @@ export class PiHarnessAdapter implements HarnessAdapter {
       this.contain(() => {
         this.releaseConfirmations();
         this.seenConfirmationIds.clear();
+        this.clearInterrupt();
+        this.pendingInterrupt = undefined;
+        this.pendingJoins = [];
+        this.deferredSubmissions = [];
+        this.pendingAdmissions = [];
+        this.supersededQueueTexts = [];
+        this.supersededMessages = [];
         this.voiceUsed = false;
         this.recordedSetup = undefined;
         this.updateContext(context);
@@ -677,6 +983,7 @@ export class PiHarnessAdapter implements HarnessAdapter {
     });
     this.pi.on('agent_start', (_event, context) => {
       this.contain(() => {
+        this.runSequence += 1;
         // Pi restarts the loop within one run; only the run's first start decides.
         if (!this.activeTaskId && !this.untrackedRun && this.listeners.size === 0) {
           this.untrackedRun = {reply: ''};
@@ -697,10 +1004,27 @@ export class PiHarnessAdapter implements HarnessAdapter {
         this.lastAssistantText = '';
         this.completedReply = undefined;
         this.emit({type: 'task.started', taskId});
+        if (this.pendingInterrupt) {
+          // A pre-start interrupt supersedes the instructions that joined
+          // before it: abort the fresh run instead of delivering them.
+          const pending = this.pendingInterrupt;
+          this.pendingInterrupt = undefined;
+          this.pendingJoins = [];
+          this.startInterrupt(taskId, pending.texts, pending.delegationIds);
+          return;
+        }
+        // Instructions that joined before the run existed go out as steers.
+        for (const join of this.pendingJoins.splice(0)) {
+          this.pendingAdmissions.push({...join, queued: true});
+          this.contain(() => this.deliver(join.text, 'steer'));
+        }
       });
     });
     this.pi.on('message_start', (event, context) => {
       this.contain(() => {
+        // Suppression bookkeeping outlives the voice session: a superseded
+        // steer admitted after the listener dropped must still be recorded.
+        this.captureSuperseded(event);
         if (this.listeners.size === 0) return;
         this.updateContext(context);
         this.handleMessageStart(event);
@@ -737,6 +1061,12 @@ export class PiHarnessAdapter implements HarnessAdapter {
     });
     this.pi.on('agent_settled', (event, context) => {
       this.contain(() => {
+        // An abort keeps Pi's steering queue; a completed run has drained it.
+        if (!event.aborted) {
+          this.supersededQueueTexts = this.supersededQueueTexts.filter(
+            entry => entry.run >= this.runSequence
+          );
+        }
         const untracked = this.untrackedRun;
         this.untrackedRun = undefined;
         if (untracked) {
@@ -751,10 +1081,17 @@ export class PiHarnessAdapter implements HarnessAdapter {
         this.reporter.unwatch();
         const taskId = this.activeTaskId;
         this.completedReply = undefined;
+        if (this.interrupt) {
+          // The aborted run settled: the same task resumes with the
+          // redirecting instructions instead of reporting an abort.
           this.lastAssistantText = '';
           this.taskError = undefined;
+          this.resumeInterrupted();
           return;
         }
+        if (taskId) {
+          const deferred = this.deferSteeredReply(taskId, event.aborted === true);
+          if (deferred) return;
           if (event.aborted) {
             this.emit({type: 'task.failed', taskId, error: 'Task aborted', aborted: true});
           } else if (this.taskError) {
@@ -769,9 +1106,13 @@ export class PiHarnessAdapter implements HarnessAdapter {
             this.reportTypedRun(taskId, this.lastAssistantText);
           }
           this.typedTaskIds.delete(taskId);
+          this.taskDelegations.delete(taskId);
           this.activeTaskId = undefined;
+        }
         this.lastAssistantText = '';
         this.taskError = undefined;
+        // The queue of fresh tasks advances once nothing is running anymore.
+        this.drainDeferred();
       });
     });
   }
@@ -878,12 +1219,66 @@ export class PiHarnessAdapter implements HarnessAdapter {
   /**
    * A message queued while the agent replied, such as a steer or follow-up,
    * continues the run past that reply; the reply is delivered now, since the
+   * task's eventual result will be a later one. The reply names the exact
+   * delegations admitted before it was made, so queued-but-unadmitted work is
+   * not reported as answered.
    */
   private handleMessageStart(event: MessageStartEvent): void {
     const message = event.message as MessageLike;
+    const role = message.role;
     const taskId = this.activeTaskId;
     const reply = this.completedReply;
     this.completedReply = undefined;
+    if (!taskId || !reply || role === 'assistant' || role === 'toolResult') {
+      if (role === 'user') this.admit(taskId, message);
+      return;
+    }
+    const record = this.taskDelegations.get(taskId);
+    const delegationIds = record ? record.admitted.slice(record.reported) : [];
+    if (record) record.reported = record.admitted.length;
+    if (role === 'user') this.admit(taskId, message);
+    this.emit({
+      type: 'task.replied',
+      taskId,
+      result: reply,
+      ...(delegationIds.length > 0 ? {delegationIds} : {}),
+    });
+  }
+
+  /**
+   * A superseded steer still queued when the interrupt began admits late —
+   * typically inside the resumed run. Its message_start pins the exact
+   * message (timestamp and text) so the context transform suppresses that
+   * message and no other, however similar.
+   */
+  private captureSuperseded(event: MessageStartEvent): void {
+    if (this.supersededQueueTexts.length === 0) return;
+    const message = event.message as MessageLike & {timestamp?: unknown};
+    if (message.role !== 'user') return;
+    const text = textFromContent(message.content);
+    const index = this.supersededQueueTexts.findIndex(entry => entry.text === text);
+    if (index < 0) return;
+    this.supersededQueueTexts.splice(index, 1);
+    this.supersededMessages.push({
+      text,
+      timestamp: typeof message.timestamp === 'number' ? message.timestamp : undefined,
+    });
+  }
+
+  /**
+   * A delivered payload's user message admits the delegations it carries into
+   * the task. Pi matches queued messages by text, so admission is matched the
+   * same way; texts Pi rewrote (expanded commands) simply never admit.
+   */
+  private admit(taskId: TaskId | undefined, message: MessageLike): void {
+    if (!taskId) return;
+    const text = textFromContent(message.content);
+    const index = this.pendingAdmissions.findIndex(entry => entry.text === text);
+    if (index < 0) return;
+    const [entry] = this.pendingAdmissions.splice(index, 1);
+    const record = this.taskDelegations.get(taskId) ?? {admitted: [], reported: 0};
+    record.admitted.push(...entry.delegationIds);
+    this.taskDelegations.set(taskId, record);
   }
 
   /** The final assistant message of a task is its result. */

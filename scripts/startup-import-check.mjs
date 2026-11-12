@@ -28,13 +28,22 @@ const standIn = () =>
   new Proxy(() => {}, {get: () => standIn(), apply: () => standIn()});
 extension.default(standIn());
 
+// Importing the Codex adapter cannot start a native process or load audio/frontends.
+
 // Guard against the hook silently not running.
 assert.ok(
   requested.has('@earendil-works/pi-tui'),
   'resolve hook saw no imports; the check is not measuring anything',
 );
 
+// Pure helpers share recording and export logic without loading package indexes.
+const allowedSpecifiers = new Set([
+]);
+
 const loaded = deferredPackages.filter(name =>
+  [...requested].some(
+    specifier => packageName(specifier) === name && !allowedSpecifiers.has(specifier),
+  ),
 );
 assert.deepEqual(
   loaded,

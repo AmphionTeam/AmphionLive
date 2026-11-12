@@ -86,12 +86,15 @@ export class LiveRecording {
   /** Kept apart from the timeline so a frontend's own wording can be rebuilt from them. */
   readonly notices: RecordedNotice[] = [];
   private audio: RecordingAudio | undefined;
+  private readonly delegations = new DelegationTracker();
   private readonly rawDelegations = new Map<string, unknown>();
   private readonly toolCalls = new Map<string, RecordedToolCall>();
   private readonly cleanups: Array<() => void> = [];
 
   /** `rawDir` holds the raw tracks while the session runs. */
   constructor(readonly rawDir: string) {
+    this.delegations.useRaw(delegationId => this.rawDelegations.get(delegationId));
+    this.timeline.delegations = this.delegations.records;
   }
 
   /** The wall-clock time of the tracks' time 0, once recording has begun. */
@@ -147,9 +150,12 @@ export class LiveRecording {
 
   /** A tool call the agent made, filed under the delegation it works for. */
   toolStarted(callId: string, name: string, args: unknown): void {
+    const delegation = this.delegations.toolTarget();
     const at = this.clock();
     if (!delegation || at === undefined) return;
     const call: RecordedToolCall = {at, name, arguments: args, isError: null, result: null};
+    this.toolCalls.set(callId, call);
+    delegation.toolCalls.push(call);
   }
 
   toolEnded(callId: string, isError: boolean | null, result: string | null): void {
@@ -210,6 +216,7 @@ export class LiveRecording {
     } else if (isEvent(event, 'task.replied')) {
       this.delegations.outcome(event.taskId, 'replied', event.result, at, event.delegationIds);
     } else if (isEvent(event, 'task.failed')) {
+      this.delegations.outcome(event.taskId, 'failed', null, at);
     }
   }
 }

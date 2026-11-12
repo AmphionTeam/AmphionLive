@@ -1,0 +1,128 @@
+/** The /live human command: voice session control with no model turn. */
+import type {DshCommandDefinition} from './dsh-types.js';
+import type {LiveCodeController} from './controller.js';
+import {decodeLivecodeNote, encodeLivecodeNote, LIVE_NOTE_COMMAND} from './notes.js';
+
+export function liveCommand(controller: LiveCodeController): DshCommandDefinition {
+  return {
+    name: 'live',
+    description: 'Control LiveCode voice, record sessions, or export model conversations',
+    input: {
+      hint: 'start | stop | toggle | mode [pet|plain] | record [on|off] | export [current|all|session-id] | ptt [on|off] | devices | voice',
+    },
+    handler: async invocation => {
+      const input = invocation.rawInput.trim();
+      const action = input.toLowerCase() || 'toggle';
+      try {
+        const gesture =
+          /^ptt (down|up|tap|cancel) ([a-zA-Z0-9-]{1,128}) ([a-zA-Z0-9-]{1,128}) (0|[1-9][0-9]*)$/.exec(
+            input
+          );
+        if (gesture) {
+          const generation = Number(gesture[4]);
+          if (!Number.isSafeInteger(generation)) throw new Error('Invalid PTT generation.');
+          return {
+            kind: 'success',
+            text: await controller.pushToTalk(
+              invocation.agent,
+              gesture[1] as 'down' | 'up' | 'tap' | 'cancel',
+              gesture[2],
+              gesture[3],
+              generation
+            ),
+          };
+        }
+        const match = /^export(?:\s+(.*))?$/i.exec(input);
+        if (match)
+          return await controller.exportSession(
+            invocation.agent,
+            match[1]?.trim() ?? '',
+            invocation.signal
+          );
+        switch (action) {
+          case 'surface external':
+          case 'surface builtin':
+            return {
+              kind: 'success',
+              text: controller.setExternalSurface(action === 'surface external'),
+            };
+          case 'start-owned':
+            return {kind: 'success', text: await controller.startOwned(invocation.agent)};
+          case 'stop-owned':
+            return {kind: 'success', text: await controller.stopOwned(invocation.agent)};
+          case 'start':
+            return {kind: 'success', text: await controller.start(invocation.agent)};
+          case 'stop':
+            return {kind: 'success', text: await controller.stop()};
+          case 'toggle':
+            return {kind: 'success', text: await controller.toggle(invocation.agent)};
+          case 'mode pet':
+          case 'mode plain':
+            return {
+              kind: 'success',
+              text: await controller.setMode(
+                invocation.agent,
+                action === 'mode pet' ? 'pet' : 'plain'
+              ),
+            };
+          case 'mode':
+            return {kind: 'success', text: await controller.reportMode(invocation.agent)};
+          case 'record on':
+          case 'record off':
+            return {
+              kind: 'success',
+              text: await controller.setRecording(invocation.agent, action === 'record on'),
+            };
+          case 'record':
+            return {kind: 'success', text: await controller.reportRecording(invocation.agent)};
+          case 'ptt':
+            return {kind: 'success', text: await controller.reportTalkMode(invocation.agent)};
+          case 'ptt on':
+          case 'ptt off':
+            return {
+              kind: 'success',
+              text: await controller.setTalkMode(
+                invocation.agent,
+                action === 'ptt on' ? 'push' : 'open'
+              ),
+            };
+          case 'devices':
+            return {kind: 'success', text: await controller.selectDevices(invocation.agent)};
+          case 'voice':
+            return {kind: 'success', text: await controller.selectVoice(invocation.agent)};
+          default:
+            return {
+              kind: 'error',
+              text: `Unknown /live action "${action}". Use start, stop, toggle, mode [pet|plain], record [on|off], export [current|all|session-id], ptt [on|off], devices, or voice.`,
+            };
+        }
+      } catch (error) {
+        return {
+          kind: 'error',
+          text: `LiveCode failed: ${error instanceof Error ? error.message : String(error)}`,
+        };
+      }
+    },
+  };
+}
+
+/**
+ * The internal publish command. LiveCode runs it programmatically to place
+ * voice rows and state into the session log as command results; the client
+ * renders them through the commandview slot. `recordInput: false` keeps the
+ * note out of `command/run` args — the result text is the single copy.
+ */
+export function liveNoteCommand(): DshCommandDefinition {
+  return {
+    name: LIVE_NOTE_COMMAND,
+    description: 'LiveCode voice rows (published automatically by /live)',
+    recordInput: false,
+    handler: invocation => {
+      const note = decodeLivecodeNote(invocation.rawInput);
+      if (!note) {
+        return {kind: 'error', text: '/live-note carries a LiveCode note payload'};
+      }
+      return {kind: 'success', text: encodeLivecodeNote(note)};
+    },
+  };
+}

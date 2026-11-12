@@ -1,10 +1,83 @@
+{
   "version": "0.1.0",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
+    "dist",
+    "lib",
+    "assets",
+    "cordis.patch.yml",
+    "desktop"
   ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./client": {
+      "default": "./lib/client.js"
+    },
+    "./pet-adapter-example": {
+      "types": "./dist/pet-adapter-example.d.ts",
+      "default": "./dist/pet-adapter-example.js"
+    },
+    "./dsh-pet-link": {
+      "types": "./dist/dsh-pet-link.d.ts",
+      "default": "./dist/dsh-pet-link.js"
+    },
+    "./pet-api": {
+      "types": "./dist/pet-api.d.ts",
+      "default": "./dist/pet-api.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-api-gateway",
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-typert-registry"
+      ]
+    }
+  },
+  "scripts": {
+    "build": "tsc --build && node scripts/build-client.mjs",
+    "clean": "rm -rf dist lib tsconfig.tsbuildinfo",
+    "test": "vitest",
+    "lint": "gts lint",
+    "fix": "gts fix"
+  },
+  "dependencies": {
+    "@deepseek-ai/dsh-typert-protocol": "0.2.0-rc.2",
+    "electron": "44.9.0",
+    "zod": "4.6.5"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.4"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "^4.0.4",
+    "@types/node": "^20.0.0",
+    "@types/react": "18.3.1",
+    "@types/react-dom": "18.3.0",
+    "esbuild": "^0.28.2",
+    "jsdom": "24.1.3",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "typescript": "^5.5.4",
+    "vitest": "^2.0.5"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}

@@ -11,6 +11,7 @@ export {
   renderCloudNotice,
 } from './cloud-notices.js';
 export type {ContextSink} from './cloud-notices.js';
+export {LIVECODE_VOICES, Orchestrator} from './orchestrator.js';
 export {
   ACTIVITY_FIRST_MS,
   ACTIVITY_REPEAT_MS,
@@ -40,6 +41,7 @@ export {
   interruptRequest,
   selectContext,
   stopRequest,
+  taskRedirection,
   truncateMiddle,
 } from './prompt.js';
 export type {

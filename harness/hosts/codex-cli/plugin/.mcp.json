@@ -1,3 +1,5 @@
+{
+  "mcpServers": {
     "livecode": {
       "command": "livecode-codex-host",
       "env_vars": [
@@ -27,3 +29,5 @@
         "no_proxy"
       ]
     }
+  }
+}

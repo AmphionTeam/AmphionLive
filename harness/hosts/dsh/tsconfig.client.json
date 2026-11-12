@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "jsx": "react-jsx",
+    "rootDir": "./src",
+    "outDir": "./node_modules/.cache/client-types",
+    "emitDeclarationOnly": true,
+    "tsBuildInfoFile": "./node_modules/.cache/tsconfig.client.tsbuildinfo",
+    "types": [
+      "react",
+      "react-dom",
+      "node"
+    ]
+  },
+  "include": [
+    "src/client/**/*",
+    "src/notes.ts",
+    "src/export-log-protocol.ts",
+    "src/voice-protocol.ts",
+    "src/voice-history.ts",
+    "src/dsh-types.ts"
+  ],
+  "references": [
+  ]
+}

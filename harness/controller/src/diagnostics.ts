@@ -1,3 +1,7 @@
+import {appendFileSync} from 'node:fs';
+import type {
+  AudioEngine,
+  CodexCredential,
   DiagnosticLogger,
   RealtimeProvider,
 

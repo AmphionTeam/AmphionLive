@@ -1,11 +1,17 @@
 node_modules
 dist
+dist-tests/
 *.log
 .DS_Store
 docs/DEBUGLOG.md
 docs/CHECKLOG.md
 *.tsbuildinfo
+# Local artifacts from the superseded host prototype; never packaged.
 /data/
+# Local agent instructions and notes; not for GitHub.
+AGENTS.md
+CLAUDE.md
+CHANGELOG.md
 
 # Local install of DSH and Pi for manual testing (see .test-env/README.md).
 /.test-env/

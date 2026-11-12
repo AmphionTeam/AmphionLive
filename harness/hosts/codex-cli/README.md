@@ -1,3 +1,5 @@
+# LiveCode plugin for Codex CLI
+
 `livecode-codex` installs LiveCode into the official Codex CLI as a plugin: an MCP server,
 seven lifecycle hooks and the `live` skill. You type `$live start` and talk, and Codex CLI
 does the spoken work in the same conversation with its usual tools and approvals. It shares
@@ -13,6 +15,9 @@ and Claude Code adapters, and never patches, bundles or replaces Codex CLI.
 
 | Topic | Page |
 | --- | --- |
+
+## How it works
+
 The published package root is the plugin; in a checkout the plugin files are in `plugin/`
 and the code in `src/`.
 
@@ -38,7 +43,9 @@ LiveCode's own to the progress reporter and the recorder, and they and UserPromp
 hand waiting instructions to the model as `additionalContext`.
 
 ## Build and verify
+
 From the repository root:
+
 ```bash
 pnpm typecheck               # exits 0
 pnpm test                    # every test file passes
@@ -47,6 +54,7 @@ pnpm lint                    # exits 0
 pnpm check:startup-imports   # exits 0
 pnpm package:check           # ends with "Installed … from a scoped registry; …"
 ```
+
 - `pnpm package:check` needs Rust. It installs every staged package from a local registry,
   `LIVECODE_TEST_CODEX` naming one) it registers and removes the plugin in an isolated
   `CODEX_HOME` and checks MCP discovery, the hook context, `live status` and shutdown;

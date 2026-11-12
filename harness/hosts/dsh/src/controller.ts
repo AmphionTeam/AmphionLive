@@ -1,9 +1,28 @@
+/** Owns one voice session lifecycle: transports, microphone lock, start/stop. */
+import type {
   AudioEngine,
   CodexCredential,
   DeviceSelection,
   HarnessAdapter,
   OrchestratorOptions,
   RealtimeProvider,
+  TalkGesture,
+  TalkMode,
+import type {Context} from '@deepseek-ai/cordis';
+import {DshHarnessAdapter} from './adapter.js';
+import type {DshAgent, DshCommandResult, DshCommandRuntime, DshUserQuestions} from './dsh-types.js';
+import {LivecodeExportJournal} from './export-log.js';
+import {runDshExport} from './export-command.js';
+import {freezeDshSession} from './session-log.js';
+import {noticeNote, publishLivecodeNote} from './notes.js';
+import {selectDevices, selectVoice} from './devices.js';
+import {DshLiveRecorder} from './recording.js';
+import {foldLivecodeHistory} from './voice-history.js';
+import {LivecodeVoiceRuntime} from './voice-runtime.js';
+import type {LivecodeUiMode} from './voice-protocol.js';
+import type {DesktopVoicePet} from './desktop.js';
+
+export interface LiveCodeDshDependencies {
   createAudioEngine?: () => AudioEngine;
   createProvider?: (credential: CodexCredential) => RealtimeProvider;
   /** Frontend settings that win over the LiveCode configuration file. */
@@ -16,21 +35,431 @@
     audio: AudioEngine,
     options: OrchestratorOptions
   ) => LiveSession;
+  /** Where recording (`/live record on`) writes datasets. Defaults to LIVECODE_RECORD_DIR or ~/.dsh/livecode-recordings. */
+  recordDir?: string;
+  /** Where `/live export` writes sessions. Defaults to ~/.dsh/livecode-exports. */
+  exportDir?: string;
+}
+
+interface TalkOperation {
+  readonly agent: DshAgent;
+  readonly token: string;
+  readonly generation: number;
+  intent: TalkGesture;
+}
+
+class StartCancelled extends Error {}
+
+/** Start/stop/toggle/devices against the agent that invoked /live. */
+export class LiveCodeController {
+  private readonly ctx: Context;
+  /** The shared realtime voice source; the plugin service and client read it. */
+  readonly runtime: LivecodeVoiceRuntime;
   private readonly lockToken = Symbol('livecode-microphone-owner');
+  private adapter: DshHarnessAdapter | undefined;
+  private agent: DshAgent | undefined;
+  private session: LiveSession | undefined;
+  private voiceSessionId: string | undefined;
+  private agentDisposedListener: (() => void) | undefined;
   private startPromise: Promise<void> | undefined;
   private stopPromise: Promise<void> | undefined;
   private deviceSelection: DeviceSelection | undefined;
+  private voice: string | undefined;
+  private recorder: DshLiveRecorder | undefined;
+  private recordingEnabled = false;
+  private talkMode: TalkMode = 'open';
+  private startGeneration = 0;
+  private talkOperation: TalkOperation | undefined;
+  private readonly retiredTalkTokens = new Set<string>();
+  private readonly exportJournal: LivecodeExportJournal;
+  private readonly pendingExports = new Set<Promise<void>>();
+  private exportLoggingInstalled = false;
+  private desktop: DesktopVoicePet | undefined;
+  private desktopAgent: DshAgent | undefined;
+  private desktopStarting: Promise<void> | undefined;
+  private desktopRetry: ReturnType<typeof setTimeout> | undefined;
+  private desktopFailures = 0;
+  private disposed = false;
+
+  constructor(
+    ctx: Context,
+    private readonly dependencies: LiveCodeDshDependencies,
+    runtime?: LivecodeVoiceRuntime
+  ) {
+    this.ctx = ctx;
+    this.runtime = runtime ?? new LivecodeVoiceRuntime(ctx);
+    this.exportJournal = new LivecodeExportJournal(ctx, diagnosticLog);
+  }
+
+  installExportLogging(): void {
+    if (this.exportLoggingInstalled) return;
+    this.exportLoggingInstalled = true;
+    this.exportJournal.install();
+  }
+
+  async exportSession(
+    agent: DshAgent,
+    target: string,
+    signal: AbortSignal
+  ): Promise<DshCommandResult> {
+    if (agent.session.id === this.agent?.session.id) await this.adapter?.flushNotes();
+    return runDshExport(this.ctx, agent, target, signal, {
+      outDir: this.dependencies.exportDir,
+      journal: this.exportJournal,
+      notify: (message, level) => this.notifyExport(agent, message, level),
+    });
+  }
+
+  async dispose(): Promise<void> {
+    this.disposed = true;
+    clearTimeout(this.desktopRetry);
+    // A failed startup is reported to its caller; it must not skip voice teardown.
+    await Promise.allSettled([this.desktopStarting]);
+    await this.desktop?.dispose();
+    this.desktop = undefined;
+    this.runtime.setDesktopConnected(false);
+    try {
+      await this.stop();
+    } finally {
+      try {
+        while (this.pendingExports.size) await Promise.all([...this.pendingExports]);
+      } finally {
+        await this.exportJournal.dispose();
+      }
+    }
+  }
+
+  get running(): boolean {
+    return this.session !== undefined || this.startPromise !== undefined;
+  }
+
+  async toggle(agent: DshAgent): Promise<string> {
     if (this.session || this.startPromise || this.stopPromise) {
       await this.stop();
+      return 'LiveCode voice stopped.';
+    }
+    return await this.start(agent);
+  }
+
+  /** Applies to later voice sessions; a running session keeps its recording mode. */
+  async setRecording(agent: DshAgent, enabled: boolean): Promise<string> {
     this.recordingEnabled = enabled;
     const running = this.session || this.startPromise;
+    return this.recordingNotice(
+      agent,
       enabled
         ? `LiveCode recording is on${running ? ' from the next session' : ''}. Every /live session is recorded as a dataset.`
+        : `LiveCode recording is off${running && this.recorder ? ' from the next session' : ''}.`
+    );
+  }
+
+  async reportRecording(agent: DshAgent): Promise<string> {
+    return this.recordingNotice(
+      agent,
+      `LiveCode recording is ${this.recordingEnabled ? 'on' : 'off'}. Use /live record ${this.recordingEnabled ? 'off' : 'on'} to switch.`
+    );
+  }
+
+  /** Switches the DSH voice presentation between direct pet mode and character-free plain mode. */
+  async setMode(agent: DshAgent, mode: LivecodeUiMode): Promise<string> {
+    this.runtime.setExternalSurface(false);
+    this.runtime.setUiMode(mode);
+    return this.recordingNotice(
+      agent,
+      mode === 'pet'
+        ? 'LiveCode UI mode is pet (direct pet conversation).'
+        : 'LiveCode UI mode is plain (window without character).'
+    );
+  }
+
+  async reportMode(agent: DshAgent): Promise<string> {
+    const mode = this.runtime.getUiMode();
+    const other: LivecodeUiMode = mode === 'pet' ? 'plain' : 'pet';
+    return this.recordingNotice(
+      agent,
+      `LiveCode UI mode is ${mode}. Use /live mode ${other} to switch.`
+    );
+  }
+
+  /** Settings notices use the same durable voice history even while voice is off. */
+  private async recordingNotice(agent: DshAgent, text: string): Promise<string> {
+    try {
+      const commands = this.ctx.get('commands') as DshCommandRuntime;
+      await publishLivecodeNote(commands, agent, noticeNote(text, 'info'));
+    } catch {
+      // The command result still reports the setting if note publication fails.
+    }
+    return text;
+  }
+
+  /** Attach the visible session without starting audio; active voice retains ownership. */
+  async attachDesktop(agent: DshAgent): Promise<void> {
+    if ((!process.versions.electron && !process.env.DSH_DESKTOP_NODE_EXECUTABLE) || this.disposed)
+      return;
+    if (!this.running) this.desktopAgent = agent;
+    if (this.desktopStarting) return this.desktopStarting;
+    if (this.desktop) return;
+    clearTimeout(this.desktopRetry);
+    this.desktopRetry = undefined;
+    const starting = this.openDesktop();
+    this.desktopStarting = starting;
+    try {
+      await starting;
+    } finally {
+      if (this.desktopStarting === starting) this.desktopStarting = undefined;
+    }
+  }
+
+  private retryDesktop(): void {
+    if (this.disposed || this.desktopRetry || !this.desktopAgent) return;
+    const delay = Math.min(30000, 1000 * 2 ** Math.min(this.desktopFailures++, 5));
+    this.desktopRetry = setTimeout(() => {
+      this.desktopRetry = undefined;
+      if (this.disposed || !this.desktopAgent) return;
+      void this.attachDesktop(this.desktopAgent).catch(error => {
+        console.error('LiveCode desktop recovery failed:', error);
+        this.retryDesktop();
+      });
+    }, delay);
+    this.desktopRetry.unref();
+  }
+
+  private async openDesktop(): Promise<void> {
+    const {DesktopVoicePet} = await import('./desktop.js');
+    if (this.disposed) return;
+    const desktop = new DesktopVoicePet(
+      {
+        snapshot: () => {
+          const owner = this.desktopAgent;
+          if (!owner) return null;
+          const events = owner.session.snapshotEvents();
+          let title: unknown;
+          for (let index = events.length - 1; index >= 0; index--) {
+            if (events[index].type !== 'session/title') continue;
+            title = (events[index].data as {title: unknown}).title;
+            break;
+          }
+          if (title !== undefined && typeof title !== 'string')
+            throw new Error('Invalid DSH session title');
+          return {
+            ...this.runtime.viewFor(owner.id),
+            sessionTitle: title ?? null,
+            recordingEnabled: this.recordingEnabled,
+          };
+        },
+        history: (sessionId, beforeSeq) => {
+          const owner = this.desktopAgent;
+          if (!owner || owner.id !== sessionId) throw new Error('Desktop session changed');
+          return foldLivecodeHistory(owner.session.snapshotEvents(), {limit: 50, beforeSeq});
+        },
+        command: async command => {
+          const owner = this.desktopAgent;
+          if (this.disposed || !owner || owner.id !== command.sessionId)
+            throw new Error('Desktop session changed');
+          if (command.action === 'start') {
+            await this.setTalkMode(owner, 'open');
+            await this.start(owner);
+          } else if (command.action === 'stop') await this.stop();
+          else if (command.action === 'listen') await this.setTalkMode(owner, 'open');
+          else if (command.action === 'devices') await this.selectDevices(owner);
+          else if (command.action === 'voice') await this.selectVoice(owner);
+          else if (command.action === 'ptt-on' || command.action === 'ptt-off')
+            await this.setTalkMode(owner, command.action === 'ptt-on' ? 'push' : 'open');
+          else if (command.action === 'record-on' || command.action === 'record-off')
+            await this.setRecording(owner, command.action === 'record-on');
+          else await this.setMode(owner, command.action === 'mode-pet' ? 'pet' : 'plain');
+        },
+      },
+      () => {
+        if (this.desktop !== desktop) return;
+        this.desktop = undefined;
+        this.runtime.setDesktopConnected(false);
+        this.retryDesktop();
+      }
+    );
+    this.desktop = desktop;
+    try {
+      await desktop.start();
+      if (!this.disposed) this.runtime.setDesktopConnected(true);
+    } catch (error) {
+      this.desktop = undefined;
+      await desktop.dispose();
+      throw error;
+    }
+  }
+
+  async start(agent: DshAgent): Promise<string> {
+    if (this.disposed) throw new Error('LiveCode controller is disposed');
+    const requestedGeneration = this.runtime.controlGeneration;
+    if (this.stopPromise) {
+      await this.stopPromise;
+      if (requestedGeneration !== this.runtime.controlGeneration)
+        return 'LiveCode start cancelled.';
+    }
+    if (this.session || this.startPromise) {
+      if (this.agent?.id === agent.id) return 'LiveCode voice is already on.';
+      return 'LiveCode voice is already on in another session. Stop it first with /live stop.';
+    }
+    const record = this.recordingEnabled;
+    const generation = ++this.startGeneration;
+    const starting = this.startInternal(agent, record, generation);
+    this.startPromise = starting;
+    try {
+      await starting;
+      return record
+        ? 'LiveCode voice on, recording this session as a dataset.'
+        : 'LiveCode voice on.';
+    } catch (error) {
+      if (error instanceof StartCancelled) return 'LiveCode start cancelled.';
+      throw error;
+    } finally {
+      if (this.startPromise === starting) this.startPromise = undefined;
+    }
+  }
+
+  async startOwned(agent: DshAgent): Promise<string> {
+    if (this.agent && this.agent.id !== agent.id)
+      throw new Error('Voice belongs to another session.');
+    return this.start(agent);
+  }
+
+  async stopOwned(agent: DshAgent): Promise<string> {
+    if (this.agent && this.agent.id !== agent.id)
+      throw new Error('Voice belongs to another session.');
+    return this.stop();
+  }
+
+  setExternalSurface(enabled: boolean): string {
+    this.runtime.setExternalSurface(enabled);
+    return enabled
+      ? 'LiveCode presentation delegated to external pet. Use /live surface builtin to restore.'
+      : 'LiveCode built-in presentation restored.';
+  }
+
+  async stop(): Promise<string> {
+    if (this.stopPromise) {
+      await this.stopPromise;
+      return 'LiveCode voice stopped.';
+    }
+    const wasRunning = this.running;
+    this.startGeneration += 1;
+    this.runtime.invalidateControls();
+    this.talkOperation = undefined;
+    this.session?.pushToTalk?.('cancel');
+    const voiceSessionId = this.voiceSessionId;
+    if (voiceSessionId !== undefined) this.runtime.stopping(voiceSessionId);
+    // Install the stop fence before awaiting startup, so no new gesture can
+    // acquire intent while a cancelled startup is draining its resources.
+    const stopping = Promise.resolve().then(async () => {
       if (this.startPromise) await this.startPromise.catch(() => undefined);
       const session = this.session;
       if (!session) {
         this.releaseMicrophone();
+        return;
+      }
+      this.session = undefined;
+      const adapter = this.adapter;
+      const agent = this.agent;
+      const recorder = this.recorder;
+      this.adapter = undefined;
+      this.recorder = undefined;
+      this.voiceSessionId = undefined;
+      try {
+        adapter?.ui.setStatus({state: 'stopping'});
+        await session.stop();
+      } finally {
+        const endedAt = Date.now();
+        this.releaseMicrophone();
+        this.unlistenAgentDisposed();
+        await this.finalizeSession(adapter, agent, recorder, voiceSessionId, endedAt);
+        this.agent = undefined;
+      }
+    });
+    this.stopPromise = stopping;
+    try {
+      await stopping;
+      return wasRunning ? 'LiveCode voice stopped.' : 'LiveCode voice is not on.';
+    } finally {
+      if (this.stopPromise === stopping) this.stopPromise = undefined;
+    }
+  }
+
+  async reportTalkMode(agent: DshAgent): Promise<string> {
+    return this.recordingNotice(
+      agent,
+      `LiveCode PTT is ${this.talkMode === 'push' ? 'on' : 'off'}. Key: ${this.runtime.pttKey}. Use /live ptt on|off.`
+    );
+  }
+
+  async setTalkMode(agent: DshAgent, mode: TalkMode): Promise<string> {
+    if (this.agent && this.agent !== agent) throw new Error('Voice belongs to another session.');
+    this.talkOperation = undefined;
+    this.session?.pushToTalk?.('cancel');
+    this.talkMode = mode;
+    this.runtime.setTalkMode(mode);
+    // Gesture generations are independent of the startup cancellation generation.
+    this.runtime.invalidateControls();
+    if (this.session?.setTalkMode) await this.session.setTalkMode(mode);
+    return this.reportTalkMode(agent);
+  }
+
+  /** Gestures update intent synchronously, including while startup is awaiting I/O. */
+  async pushToTalk(
+    agent: DshAgent,
+    gesture: TalkGesture,
+    token: string,
+    epoch: string,
+    generation: number
+  ): Promise<string> {
+    if (epoch !== this.runtime.hostEpoch) throw new Error('The voice host changed.');
+    const previous = this.talkOperation;
+    if (gesture !== 'down') {
+      if (
+        !previous ||
+        previous.token !== token ||
+        previous.agent !== agent ||
+        previous.generation !== generation
+      ) {
+        this.retireTalkToken(token);
+        return 'Stale PTT gesture ignored.';
+      }
+      if (gesture === 'cancel' || previous.intent === 'down') {
+        previous.intent = gesture;
+        if (!this.startPromise) this.session?.pushToTalk?.(gesture);
+      }
+      if (gesture === 'cancel' || gesture === 'up') this.retireTalkToken(token);
+      return 'PTT gesture applied.';
+    }
+    if (this.retiredTalkTokens.has(token)) return 'Stale PTT gesture ignored.';
+    if (previous?.token === token) return 'PTT gesture already applied.';
+    if (generation !== this.runtime.controlGeneration)
+      throw new Error('The voice session changed.');
+    if (this.talkMode !== 'push') throw new Error('Enable /live ptt on first.');
+    if (this.stopPromise) throw new Error('Voice is stopping.');
+    if (this.agent && this.agent !== agent) throw new Error('Voice belongs to another session.');
+    if (previous) this.retireTalkToken(previous.token);
+    const operation: TalkOperation = {agent, token, generation, intent: 'down'};
+    this.talkOperation = operation;
+    if (!this.running) {
+      await this.start(agent);
+    } else if (!this.startPromise) {
+      this.session?.pushToTalk?.('down');
+    }
+    return 'PTT gesture applied.';
+  }
+
+  private retireTalkToken(token: string): void {
+    this.retiredTalkTokens.add(token);
+    if (this.retiredTalkTokens.size > 256) {
+      this.retiredTalkTokens.delete(this.retiredTalkTokens.values().next().value!);
+    }
+  }
+
+  /** Lets the user pick devices through the host question surface. */
+  async selectDevices(agent: DshAgent): Promise<string> {
     if (this.session || this.startPromise || this.stopPromise) {
+      return 'Stop LiveCode voice before picking devices.';
+    }
     let audio: AudioEngine | undefined;
     try {
       audio = await this.createAudioEngine();
@@ -38,13 +467,60 @@
         audio.listDevices('input'),
         audio.listDevices('output'),
       ]);
+      const userQuestions = this.ctx.get('userQuestions') as DshUserQuestions | undefined;
+      const selection = await selectDevices(userQuestions, agent, inputs, outputs);
+      if (!selection) {
+        return userQuestions
+          ? 'No device selection made.'
+          : 'Device selection is not available in this host.';
+      }
+      this.deviceSelection = selection;
+      return `Microphone and speaker saved${selection.inputDeviceId || selection.outputDeviceId ? `: ${[selection.inputDeviceId, selection.outputDeviceId].filter(Boolean).join(' / ')}` : ' (system default)'}.`;
+    } finally {
+      await audio?.close().catch(() => undefined);
+    }
+  }
+
+  /** Lets the user pick the voice timbre used by the next session. */
+  async selectVoice(agent: DshAgent): Promise<string> {
+    if (this.session || this.startPromise || this.stopPromise) {
+      return 'Stop LiveCode voice before picking a voice.';
+    }
+    const userQuestions = this.ctx.get('userQuestions') as DshUserQuestions | undefined;
+    const voice = await selectVoice(userQuestions, agent);
+    if (voice === undefined) {
+      return userQuestions
+        ? 'No voice selection made.'
+        : 'Voice selection is not available in this host.';
+    }
+    if (voice === null) return 'No voice selection made.';
+    this.voice = voice;
+    return `Voice set to ${voice}.`;
+  }
+
+  private async startInternal(agent: DshAgent, record: boolean, generation: number): Promise<void> {
+    this.desktopAgent = agent;
+    const voiceSessionId = this.runtime.begin(agent.id);
+    this.voiceSessionId = voiceSessionId;
+    const adapter = new DshHarnessAdapter(this.ctx, agent, this.runtime, voiceSessionId);
+    this.adapter = adapter;
+    this.agent = agent;
+    this.listenAgentDisposed(agent);
+    adapter.installGuidance();
     // The started session, until the start is complete; a later failure must stop it.
     let live: LiveSession | undefined;
+    try {
       // Loaded on the first start, so registering the plugin stays cheap. The lab
       // registers its full-duplex frontends with the registry selectFrontend reads.
       const [{startLiveSession, memoriesBeside}, {selectFrontend, userConfigPath}] =
         await Promise.all([
         ]);
+      const checkStart = (): void => {
+        if (generation !== this.startGeneration || this.agent !== agent) {
+          throw new StartCancelled('Voice start was cancelled.');
+        }
+      };
+      checkStart();
       const talkMode = this.talkMode;
       const started = await startLiveSession({
         harness: adapter,
@@ -59,7 +535,10 @@
           }),
         deviceSelection: this.deviceSelection,
         observe: (audio, provider) => {
+          this.exportJournal.track(agent);
           const logged = withVoiceLog(provider, item =>
+            this.exportJournal.recordVoice(agent, voiceSessionId, item)
+          );
           if (!record) return {provider: logged};
           this.recorder = new DshLiveRecorder(
             this.ctx,
@@ -76,11 +555,14 @@
         },
         options: {
           talkMode,
+          ...(this.voice ? {voice: this.voice} : {}),
+          ...(diagnosticLog ? {log: diagnosticLog} : {}),
           memory: memoriesBeside(this.dependencies.configPath ?? userConfigPath()),
         },
         checkpoint: checkStart,
         isCancellation: error => error instanceof StartCancelled,
         created: session => {
+          this.session = session;
           this.recorder?.observe(session);
         },
         onEnded: session => this.handleSessionEnded(session),
@@ -93,22 +575,187 @@
       live = session;
       // The talk mode may have changed while the session started.
       if (talkMode !== this.talkMode) await session.setTalkMode?.(this.talkMode);
+      checkStart();
+      const operation = this.talkOperation;
+      if (this.talkMode === 'push' && operation?.agent === agent) {
+        if (operation.intent === 'down' || operation.intent === 'tap') {
+          session.pushToTalk?.('down');
+          if (operation.intent === 'tap') session.pushToTalk?.('tap');
+        }
+      }
+      if (this.recorder) {
+        adapter.ui.notify(`Recording this LiveCode session to ${this.recorder.outDir}`, 'info');
+      }
+      this.runtime.live(voiceSessionId);
+    } catch (error) {
+      this.session = undefined;
       // startLiveSession undoes its own failures; one after it returned is undone here.
       if (live) {
         this.recorder?.discard();
         this.recorder = undefined;
         await live.stop().catch(() => undefined);
+        this.releaseMicrophone();
+        adapter.ui.setAudioLevels(null);
+        adapter.ui.setStatus(
+          error instanceof StartCancelled
+            ? {state: 'ended'}
+            : {state: 'unavailable', reason: failureReason(error)}
+        );
       }
+      await adapter.flushNotes().catch(() => undefined);
+      adapter.dispose();
+      if (error instanceof StartCancelled) this.runtime.end(voiceSessionId);
+      else this.runtime.fail(voiceSessionId, failureReason(error));
+      this.adapter = undefined;
+      this.agent = undefined;
+      this.voiceSessionId = undefined;
+      this.unlistenAgentDisposed();
       throw error;
     }
   }
 
   /** The session stopped itself and left its reason in the status bar. */
   private handleSessionEnded(session: LiveSession | undefined): void {
+    if (!session || this.session !== session) return;
+    this.startGeneration += 1;
+    this.runtime.invalidateControls();
+    this.talkOperation = undefined;
     this.session = undefined;
     this.releaseMicrophone();
+    this.unlistenAgentDisposed();
+    const adapter = this.adapter;
+    const voiceSessionId = this.voiceSessionId;
+    const agent = this.agent;
+    const recorder = this.recorder;
+    const endedAt = Date.now();
+    this.adapter = undefined;
+    this.recorder = undefined;
+    this.voiceSessionId = undefined;
+    this.agent = undefined;
+    const finalizer = this.finalizeSession(adapter, agent, recorder, voiceSessionId, endedAt);
+    this.stopPromise = finalizer;
+    void finalizer.finally(() => {
+      if (this.stopPromise === finalizer) this.stopPromise = undefined;
+    });
+  }
+
+  /** Drains final records before freezing the log; audio encoding runs afterwards. */
+  private async finalizeSession(
+    adapter: DshHarnessAdapter | undefined,
+    agent: DshAgent | undefined,
+    recorder: DshLiveRecorder | undefined,
+    voiceSessionId: string | undefined,
+    endedAt: number
+  ): Promise<void> {
+    try {
+      if (adapter) await adapter.flushNotes();
+      await this.exportJournal.flush(agent?.session.id);
+      if (agent) {
+        for (const error of this.exportJournal.getErrors(agent.session.id)) {
+          adapter?.ui.notify(
+            `Some model conversation records could not be saved: ${failureReason(error)}`,
+            'warning'
+          );
+        }
+      }
+      if (recorder) {
+        const snapshot = agent ? freezeDshSession(agent.session, endedAt) : undefined;
+        const {sessions, exported} = await recorder.finish({
+          session: snapshot,
+          endedAt,
+          voiceSessionId,
+          warnings: agent
+            ? this.exportJournal
+                .getErrors(agent.session.id)
+                .map(error => `Model capture failed: ${error}`)
+            : undefined,
+        });
+        adapter?.ui.notify(
+          sessions > 0
+            ? `Recorded ${sessions} dataset session${sessions === 1 ? '' : 's'} to ${recorder.outDir}`
+            : exported
+              ? 'No dataset turns; writing the full session export.'
+              : 'Nothing was recorded.',
+          'info'
+        );
+        if (exported && agent) {
+          const owner = agent;
+          const pending = exported
+            .then(
+              async result => {
+                await this.notifyExport(
+                  owner,
+                  `Session export saved to ${result.path}${result.warnings.length ? `\n${result.warnings.join('\n')}` : ''}`,
+                  result.warnings.length ? 'warning' : 'info'
+                );
+              },
+              async error => {
+                diagnosticLog?.(
+                  `session export failed: ${error instanceof Error ? error.stack : String(error)}`
+                );
+                await publishLivecodeNote(
+                  this.ctx.commands,
+                  owner,
+                  noticeNote(
+                    `Session export failed: ${failureReason(error)}. Raw audio kept in ${recorder.rawDir}`,
+                    'error'
+                  )
+                );
+              }
+            )
+            .catch(error => diagnosticLog?.(`export notice failed: ${String(error)}`));
+          this.pendingExports.add(pending);
+          void pending.then(() => this.pendingExports.delete(pending));
+        }
+      }
+      if (adapter) await adapter.flushNotes();
+    } catch (error) {
+      diagnosticLog?.(
+        `recording finalization failed: ${error instanceof Error ? error.stack : String(error)}`
+      );
+      adapter?.ui.notify(
+        `Recording failed: ${failureReason(error)}${recorder ? `. Raw audio kept in ${recorder.rawDir}` : ''}`,
+        'error'
+      );
+      await adapter?.flushNotes().catch(() => undefined);
+    } finally {
+      adapter?.dispose();
+      if (voiceSessionId !== undefined) this.runtime.end(voiceSessionId);
+    }
+  }
+
+  /** Keep batch reports within the voice Remote's per-note boundary. */
+  private async notifyExport(
+    agent: DshAgent,
+    message: string,
+    level: 'info' | 'warning' | 'error'
+  ): Promise<void> {
+    for (const chunk of message.match(/.{1,8192}/gsu) ?? ['']) {
+      await publishLivecodeNote(this.ctx.commands, agent, noticeNote(chunk, level));
+    }
+  }
+
+  private listenAgentDisposed(agent: DshAgent): void {
+    this.unlistenAgentDisposed();
+    this.agentDisposedListener = agent.ctx.on('agent/disposed', () => {
+      void this.stop();
+    });
+  }
+
+  private unlistenAgentDisposed(): void {
+    this.agentDisposedListener?.();
+    this.agentDisposedListener = undefined;
+  }
+
   private createAudioEngine(): Promise<AudioEngine> {
     return createAudioEngine(this.dependencies);
+  }
+
   private createProvider(credential: CodexCredential): Promise<RealtimeProvider> {
     return createCodexProvider(this.dependencies, credential);
+  }
+
+  private releaseMicrophone(): void {
     microphoneLock.release(this.lockToken);
+  }
+}

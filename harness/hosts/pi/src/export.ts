@@ -1,3 +1,21 @@
+import type {
+  ExportEvent,
+  FineTuneExport,
+  FineTuneMessage,
+  FineTuneSample,
+  LiveCodeExport,
+  ReadExportOptions,
+  SpokenLine,
+export type {
+  FineTuneExport,
+  FineTuneMessage,
+  FineTuneSample,
+  FineTuneTool,
+  LiveCodeExport,
+  ReadExportOptions,
+  RecordingInfo,
+  TrainingAgentMessage,
+  TrainingVoiceMessage,
 import type {AgentSetup} from './adapter.js';
 import type {VoiceLogItem} from './voice-log.js';
 
@@ -41,6 +59,7 @@ async function loadExport(
         ? {provider: projected.model.provider, id: projected.model.modelId}
         : null,
     ...(options.notices ? {frontend: {notices: options.notices}} : {}),
+      agent: buildAgentMessages(events, clock),
   return {exported, fineTune};
 }
 
@@ -62,6 +81,7 @@ function voiceSamples(entries: RawEntry[], window?: {from: number; to: number}):
       // Speech is stamped when it started, so a user turn that settled after the
       // delegation it caused still comes first.
       rest.sort((a, b) => a.at - b.at);
+      return buildVoiceSample(setup, rest);
     })
     .filter(sample => sample.messages.some(message => message.role !== 'system'));
 }

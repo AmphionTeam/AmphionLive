@@ -10,9 +10,12 @@
 
 
 
+
+
 ```bash
 
 ## Talking to it
+
 | You want to | Say or do |
 | --- | --- |
 | Start work | "Add a retry to the upload function." |
@@ -21,6 +24,7 @@
 | Stop the task | "Cancel.", "Stop.", "Never mind.", "算了，别做了" |
 | Check progress | "What are you doing right now?" |
 | Cut the voice off | Start talking; it stops speaking. |
+
 
 ## Documentation
 

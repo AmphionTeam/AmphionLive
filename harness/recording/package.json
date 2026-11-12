@@ -11,10 +11,21 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./voice-log": {
+      "types": "./dist/voice-log.d.ts",
+      "default": "./dist/voice-log.js"
+    },
+    "./export-format": {
+      "types": "./dist/export-format.d.ts",
+      "default": "./dist/export-format.js"
+    },
     "./live-recording": {
       "types": "./dist/live-recording.d.ts",
       "default": "./dist/live-recording.js"
     },
+    "./delegation-tracker": {
+      "types": "./dist/delegation-tracker.d.ts",
+      "default": "./dist/delegation-tracker.js"
     }
   },
   "scripts": {
