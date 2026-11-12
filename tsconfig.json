@@ -2,26 +2,37 @@
   "files": [],
   "references": [
     {
+      "path": "harness/core"
     },
     {
+      "path": "harness/provider/codex"
     },
     {
+      "path": "harness/provider/realtime"
     },
     {
+      "path": "harness/provider/amphionlive1"
     },
     {
+      "path": "harness/audio-io"
     },
     {
+      "path": "harness/recording"
     },
     {
+      "path": "harness/controller"
     },
     {
+      "path": "harness/hosts/pi"
     },
     {
+      "path": "harness/hosts/dsh"
     },
     {
+      "path": "harness/hosts/claude-code"
     },
     {
+      "path": "harness/hosts/codex-cli"
     }
   ]
 }

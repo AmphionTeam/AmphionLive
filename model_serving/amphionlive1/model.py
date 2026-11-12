@@ -26,6 +26,9 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from amphionlive1.encoder import ENCODER_DIM, NemotronStreamingEncoder
+from amphionlive1.interleave_config import interleave_config
+from amphionlive1.yield_head import CausalAudioYieldHead, audio_yield_is_banded, validate_audio_yield_checkpoint
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DOTS_SRC = Path(os.environ.get('FLEXISLM_DOTS_SRC', REPO_ROOT / 'third_party/dots.tts/src'))
@@ -103,8 +106,13 @@ class _WindowLayer(nn.Module):
 class UserChannelFusion(nn.Module):
     """The Thinker input per slot: the carrier (the text or yield embedding on open slots, the user embedding on
     closed ones) plus ``open_user_scale * user`` on open slots plus ``residual_scale * up(LN(window))``, where the
+    window is a causal ``window_frames`` band over ``carrier_proj(carrier) + user_proj(user)``.
+
+    ``open_user_norm`` (V5 checkpoints, whose fusion state holds ``text_rms``): the open-slot user term is each
+    frame's user embedding scaled to RMS ``text_rms``, as in training (Duplex models.duplex.UserChannelFusion)."""
 
     def __init__(self, hidden_size: int, *, dim: int = 1024, window_frames: int = 38, num_layers: int = 2,
+                 num_heads: int = 8, ffn_mult: int = 4, open_user_norm: bool = False):
         super().__init__()
         self.hidden_size, self.dim, self.window_frames = int(hidden_size), int(dim), int(window_frames)
         self.carrier_proj = nn.Linear(hidden_size, dim, bias=False)
@@ -118,6 +126,9 @@ class UserChannelFusion(nn.Module):
         self.up_proj = nn.Linear(dim, hidden_size, bias=False)
         self.residual_scale = nn.Parameter(torch.zeros(()))
         self.open_user_scale = nn.Parameter(torch.zeros(()))
+        self.open_user_norm = bool(open_user_norm)
+        if self.open_user_norm:
+            self.register_buffer('text_rms', torch.zeros(()))
 
     def window(self, z: torch.Tensor) -> torch.Tensor:
         pad = self.window_pad.to(z.dtype).expand(z.shape[0], self.window_frames - 1, -1)
@@ -138,7 +149,14 @@ class UserChannelFusion(nn.Module):
         else:
             window = self.window(torch.cat([history, z], dim=1))[:, history.shape[1]:]
         open_user = torch.where(closed, torch.zeros_like(user), user)
+        if self.open_user_norm:
+            rms = open_user.float().pow(2).mean(-1, keepdim=True).add(1e-6).sqrt()
+            open_user = (open_user.float() * (self.text_rms / rms)).to(user.dtype)
         return carrier + self.open_user_scale * open_user + self.residual_scale * self.up_proj(self.norm(window)), z
+
+
+def checkpoint_open_user_norm(heads: dict) -> bool:
+    return 'text_rms' in heads.get('fusion', {})
 
 
 class ThinkerTalkerBridge(nn.Module):
@@ -158,9 +176,16 @@ class FlexiSLMDuplex(nn.Module):
     """Thinker, fusion, yield head and (optionally) dots with its bridge, plus the MiMo token ids the loop needs."""
 
     def __init__(self, thinker: Thinker, dots, tokenizer, *, fusion_dim: int = 1024, fusion_window: int = 38,
+                 yield_audio_config: Optional[dict] = None, yield_audio_banded: bool = False,
+                 open_user_norm: bool = False, interleave: Optional[dict] = None):
         super().__init__()
         self.thinker, self.dots = thinker, dots
         hidden = int(thinker.lm.config.hidden_size)
+        self.interleave = interleave_config(interleave)
+        if self.interleave and (open_user_norm or yield_audio_config is not None):
+            raise ValueError('interleaved checkpoints cannot contain fusion/direct-audio yield branches')
+        self.fusion = None if self.interleave else UserChannelFusion(hidden, dim=fusion_dim, window_frames=fusion_window,
+                                        open_user_norm=open_user_norm)
         self.control_embedding = nn.Embedding(CONTROL_SLOTS, hidden)
         self.control_head = nn.Linear(hidden, CONTROL_SLOTS)
         self.audio_yield_head = None
@@ -169,6 +194,9 @@ class FlexiSLMDuplex(nn.Module):
             audio_dim = int(thinker.encoder.dim)
             if options.pop('audio_dim', audio_dim) != audio_dim:
                 raise ValueError('yield audio_dim must match the frozen encoder')
+            self.audio_yield_head = CausalAudioYieldHead(hidden, audio_dim,
+                                                        window_layer=_WindowLayer if yield_audio_banded else None,
+                                                        **options)
         self.bridge = None if dots is None else ThinkerTalkerBridge(hidden, int(dots.core.llm.config.hidden_size))
         self.mimo_tokenizer = tokenizer
         self.pad_id = int(tokenizer.pad_token_id)
@@ -209,6 +237,12 @@ def load_dots(dots_path: str, device):
     return dots.to(device)
 
 
+def checkpoint_fusion_window(heads: dict) -> int:
+    # Each fusion layer learns one relative-bias column per accessible frame, including the current one.
+    return 1 + sum(tensor.shape[-1] - 1 for name, tensor in heads['fusion'].items()
+                   if name.startswith('window_transformer.') and name.endswith('.relative_bias'))
+
+
 def load_model(cfg: dict, checkpoint: str, device, *, with_dots: bool = True):
     """The model on ``device`` with ``checkpoint``'s weights, in eval mode, and the MiMo tokenizer.
     ``with_dots=False`` leaves the talker out (it runs in its own process, ``talker.ProcessTalker``)."""
@@ -224,11 +258,27 @@ def load_model(cfg: dict, checkpoint: str, device, *, with_dots: bool = True):
     thinker.audio_proj.float()
     dots = load_dots(cfg['dots_path'], device) if with_dots else None
     heads = torch.load(ckpt / 'heads.pt', map_location='cpu')
+    layout = interleave_config(heads.get('interleave_config'))
+    if 'duplex_interleave' in cfg and interleave_config(cfg['duplex_interleave']) != layout:
+        raise ValueError('checkpoint/config interleave mismatch')
+    if layout and 'fusion' in heads:
+        raise ValueError('interleaved checkpoint contains obsolete fusion weights')
+    fusion_window = (checkpoint_fusion_window(heads) if heads.get('yield_audio_config') is not None
+                     else int(cfg.get('fusion_window_frames', 38)))
     model = FlexiSLMDuplex(thinker, dots, tokenizer, fusion_dim=int(cfg.get('fusion_dim', 1024)),
+                           fusion_window=fusion_window,
+                           yield_audio_config=cfg.get('yield_audio_head', heads.get('yield_audio_config')),
+                           yield_audio_banded=audio_yield_is_banded(heads),
+                           open_user_norm=checkpoint_open_user_norm(heads), interleave=layout)
+    import json
+    metadata = json.loads((ckpt / 'duplex_config.json').read_text()) if (ckpt / 'duplex_config.json').exists() else {}
+    model.delay = int(metadata.get('speech_delay_frames', cfg.get('speech_delay_frames', 2)))
     validate_audio_yield_checkpoint(model, heads)
+    if model.fusion is not None:
         model.fusion.load_state_dict(heads['fusion'])
     model.control_embedding.load_state_dict(heads['control_embedding'])
     model.control_head.load_state_dict(heads['control_head'])
+    if model.fusion is not None:
         model.fusion.to(device)
     model.control_embedding.to(device)
     model.control_head.to(device)

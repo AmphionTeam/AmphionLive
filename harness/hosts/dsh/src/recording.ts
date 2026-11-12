@@ -6,6 +6,13 @@ import {
   LiveRecording,
   type RecordingAudio,
   type RecordingSession,
+} from '@amphionlive/recording/live-recording';
+import type {
+  AudioEngine,
+  FrontendNotice,
+  HarnessAdapter,
+  RealtimeProvider,
+} from '@amphionlive/core';
 import type {Context, DshAgent, DshAnyEvent, DshSession} from './dsh-types.js';
 import {freezeDshSession, seqRange, writeSessionLog} from './session-log.js';
 
@@ -127,6 +134,7 @@ export class DshLiveRecorder {
       groupTurns,
       writeDatasetSession,
       writeRecordingTracks,
+    } = await import('@amphionlive/recording');
     this.recording.timeline.speech = detectSpeech(readFileSync(userTrack));
     const timeline = structuredClone(this.recording.timeline);
     const stopSeconds = Math.max(0, (endedAt - epoch) / 1000);

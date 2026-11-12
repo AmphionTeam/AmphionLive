@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import torch
 
+from amphionlive1.encoder import FRAME_SAMPLES
 
 HOP = 160          # mel hop (10 ms)
 HALF_WINDOW = 256  # n_fft // 2: a centred frame reads this far either side
@@ -335,6 +336,7 @@ class BatchedEncoder:
         s.accept(out[0, :, :int(out_len[0])].transpose(0, 1).clone())
 
     def _batched(self, items):
+        from amphionlive1.batched_thinker import bucket_for
         n = len(items)
         if not self.cuda_graph:
             idx = torch.tensor([s.row for s, _ in items], device=self.device)

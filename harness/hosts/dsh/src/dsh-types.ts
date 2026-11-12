@@ -7,6 +7,7 @@
  * supplied by the dsh host. Keep members minimal and additive.
  */
 import type {Context} from '@deepseek-ai/cordis';
+import type {Disposable} from '@amphionlive/core';
 
 export type DshSessionId = string;
 export type DshAgentStatus = 'idle' | 'running';

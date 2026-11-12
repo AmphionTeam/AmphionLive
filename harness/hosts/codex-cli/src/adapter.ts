@@ -11,6 +11,11 @@ import type {
   Submission,
   TaskId,
   TranscriptEntry,
+} from '@amphionlive/core';
+import type {ControlledHarness} from '@amphionlive/controller';
+import {readCodexCliCredential} from '@amphionlive/core/codex-auth';
+import {TaskReporter} from '@amphionlive/core/task-reporter';
+import type {VoiceLogItem} from '@amphionlive/recording/voice-log';
 
 export interface ToolListener {
   started(id: string, name: string, input: unknown): void;

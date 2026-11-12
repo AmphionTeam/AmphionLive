@@ -1,5 +1,6 @@
 import type {ExtensionAPI, ExtensionContext} from '@earendil-works/pi-coding-agent';
 import {isKittyProtocolActive, type AutocompleteItem, type KeyId} from '@earendil-works/pi-tui';
+import {failureReason} from '@amphionlive/core/host-support';
 import {
   DETAILS_HINT,
   LiveCodeController,
@@ -10,6 +11,7 @@ import {
   type HostShell,
   type SetupRow,
   type SetupSwitch,
+} from '@amphionlive/controller';
 import type {TObject, TOptional, TString} from 'typebox';
 import {PiHarnessAdapter} from './adapter.js';
 import type {LiveCodeListProgress} from './export.js';
@@ -18,9 +20,15 @@ import {openSetup} from './setup.js';
 import type {LiveRecorder} from './recording.js';
 
 export interface LiveCodeExtensionDependencies extends ControllerDependencies {
+  /** Pi session root for tests. Production lists `~/.pi/agent/sessions`. */
+  sessionsDir?: string;
+  /** Directory that receives `<session-id>.json`. Production uses `~/.pi/agent/livecode-exports`. */
+  exportDir?: string;
+  /** Where recording (`/live record on`) writes datasets, session exports and audio. Production uses `LIVECODE_RECORD_DIR` or `~/.pi/agent/livecode-recordings`. */
   recordDir?: string;
 }
 
+const EXPORT_WIDGET_KEY = 'livecode-export';
 /** The push-to-talk key, as a Pi key id. */
 const TALK_KEY = (process.env.LIVECODE_PTT_KEY?.trim().toLowerCase() || 'f8') as KeyId;
 const TALK_KEY_NAME = TALK_KEY.toUpperCase();
@@ -194,6 +202,8 @@ export function createLiveCodeExtension(
       await runSafely(shell, context, async () => {
         shell.releaseTalkKey();
         await controller.stop();
+        // Pi may exit right after this; a half-written export would lose the tracks.
+        await controller.exportsDone();
         adapter.clearUi();
       });
     });
@@ -332,14 +342,105 @@ class PiShell implements HostShell {
   }
 }
 
+async function runExport(
   context: ExtensionContext,
+  dependencies: LiveCodeExtensionDependencies
+): Promise<void> {
+  if (context.hasUI === false) {
+    context.ui.notify('LiveCode export needs an interactive session.', 'info');
+    return;
+  }
   const {NotLiveCodeSessionError, listLiveCodeSessions, writeLiveCodeExport} = await import(
     './export.js'
   );
+  let sessions: Awaited<ReturnType<typeof listLiveCodeSessions>>;
+  try {
+    context.ui.setWidget(EXPORT_WIDGET_KEY, ['Scanning sessions…']);
     await new Promise(resolve => setImmediate(resolve));
+    sessions = await listLiveCodeSessions(dependencies.sessionsDir, progress => {
+      context.ui.setWidget(EXPORT_WIDGET_KEY, [formatExportProgress(progress)]);
+    });
+  } catch (error) {
+    context.ui.notify(`LiveCode export failed: ${failureReason(error)}`, 'error');
+    return;
+  } finally {
+    context.ui.setWidget(EXPORT_WIDGET_KEY, undefined);
+  }
+  if (sessions.length === 0) {
+    context.ui.notify('No LiveCode sessions to export.', 'info');
+    return;
+  }
+  const labels = uniqueLabels(sessions);
+  const selected = await context.ui.select('Export a LiveCode session', ['all', ...labels]);
+  if (!selected) return;
+  const index = labels.indexOf(selected);
+  const chosen = selected === 'all' ? sessions : index >= 0 ? [sessions[index]] : [];
+  if (chosen.length === 0) return;
+  const confirmed = await context.ui.confirm(
+    'Export session log',
+    selected === 'all'
+      ? `Write the full LiveCode log for all ${sessions.length} ${
+          sessions.length === 1 ? 'session' : 'sessions'
+        }?`
+      : `Write the full LiveCode log for ${chosen[0].id}?`
+  );
+  if (!confirmed) return;
+  // One session that cannot be exported must not stop the others.
+  const written: string[] = [];
+  const skipped: string[] = [];
+  const failed: string[] = [];
+  for (const session of chosen) {
+    try {
+      written.push(await writeLiveCodeExport(session.path, dependencies.exportDir));
+    } catch (error) {
+      if (error instanceof NotLiveCodeSessionError) {
+        skipped.push(session.id);
+      } else {
+        failed.push(session.id);
         (dependencies.log ?? diagnosticLog)?.(
           `export of ${session.path} failed: ${failureReason(error)}`
         );
+      }
+    }
+  }
+  context.ui.notify(exportSummary(written, skipped, failed), failed.length > 0 ? 'error' : 'info');
+}
+
+function exportSummary(written: string[], skipped: string[], failed: string[]): string {
+  if (written.length + skipped.length + failed.length === 1) {
+    if (written.length === 1) return `LiveCode log written to ${written[0]}`;
+    if (skipped.length === 1) {
+      return `Nothing to export: ${skipped[0]} has no LiveCode voice on its current branch.`;
+    }
+    return `LiveCode export failed for ${failed[0]}.${DETAILS_HINT}`;
+  }
+  const parts: string[] = [];
+  if (written.length > 0) parts.push(`LiveCode logs written:\n${written.join('\n')}`);
+  if (skipped.length > 0) {
+    parts.push(`Skipped, no LiveCode voice on the current branch:\n${skipped.join('\n')}`);
+  }
+  if (failed.length > 0) parts.push(`Failed:\n${failed.join('\n')}${DETAILS_HINT}`);
+  return parts.join('\n');
+}
+
+/** Picker labels, made unique so a choice names exactly one file (copied sessions share an id). */
+function uniqueLabels(sessions: Array<{label: string; path: string}>): string[] {
+  const counts = new Map<string, number>();
+  for (const {label} of sessions) counts.set(label, (counts.get(label) ?? 0) + 1);
+  return sessions.map(({label, path}) =>
+    (counts.get(label) ?? 0) > 1 ? `${label}  ${path}` : label
+  );
+}
+
+function formatExportProgress(progress: LiveCodeListProgress): string {
+  const width = 24;
+  const ratio = progress.total === 0 ? 0 : progress.loaded / progress.total;
+  const filled = Math.min(width, Math.round(ratio * width));
+  const bar = `${'█'.repeat(filled)}${'░'.repeat(width - filled)}`;
+  const noun = progress.found === 1 ? 'session' : 'sessions';
+  return `Scanning sessions  ${bar}  ${progress.loaded}/${progress.total} · ${progress.found} ${noun}`;
+}
+
 async function runSafely(
   shell: PiShell,
   context: ExtensionContext,

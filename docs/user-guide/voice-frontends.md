@@ -20,7 +20,7 @@ applies to the next session without restarting the host.
 | OpenAI Realtime (`gpt-realtime-2.1-mini` unless you name another) | `provider` `openai-realtime`, `protocol` `openai-realtime` | WebRTC, or raw PCM over WebSocket | API key |
 | Azure OpenAI Realtime | `protocol` `azure-openai-realtime` | WebRTC, or raw PCM over WebSocket | API key, usually in an `api-key` header |
 | Qwen Audio Realtime (DashScope) | `protocol` `qwen-audio-realtime` | Raw PCM over WebSocket: 16 kHz up, 24 kHz down | API key |
-| FlexiSLM (lab) | `provider` `flexislm-duplex` or `flexislm-duplex-qa` | Its own raw PCM WebSocket: 16 kHz up, 48 kHz down | None |
+| FlexiSLM (lab) | `provider` `amphionlive-1` or `amphionlive-1-qa` | Its own raw PCM WebSocket: 16 kHz up, 48 kHz down | None |
 
 ## Check which voice model is active
 
@@ -177,6 +177,7 @@ tries WebRTC call setup at `baseUrl` (by default OpenAI's). `/live status` then 
 FlexiSLM is the team's full-duplex research voice model, trained for LiveCode. Its server,
 `flexislm_serve`, and its weights are not in this repository and there is no public
 endpoint, so you need access to a GPU machine that runs it, in practice as a team member
+([access](../recording/README.md#access)). For a server that listens only on that machine's
 loopback interface, forward its port and point `websocketUrl` at the local end:
 
 ```bash
@@ -186,19 +187,19 @@ ssh -N -L 8765:127.0.0.1:8765 <gpu-host>
 ```json
 {
   "frontend": {
-    "provider": "flexislm-duplex",
+    "provider": "amphionlive-1",
     "websocketUrl": "ws://127.0.0.1:8765",
     "voice": "serena"
   }
 }
 ```
 
-`flexislm-duplex` is delegation mode, which hands coding work to the agent;
-`flexislm-duplex-qa` answers on its own, with no tools. No key is needed, and its voices
+`amphionlive-1` is delegation mode, which hands coding work to the agent;
+`amphionlive-1-qa` answers on its own, with no tools. No key is needed, and its voices
 and ignored fields are in [configuration.md](../reference/configuration.md#frontend).
 Check: `/live status` answers without opening the microphone or connecting, and shows the
 unused default protocol:
-`flexislm-duplex (configured) · openai-realtime · duplex-websocket · ws://127.0.0.1:8765`.
+`amphionlive-1 (configured) · openai-realtime · duplex-websocket · ws://127.0.0.1:8765`.
 
 ## Switch back to the ChatGPT voice login
 
@@ -224,6 +225,8 @@ not in a `.env` file.
 ## Host notes
 
 Everything else on this page applies to all four hosts; each host's page has more
+([Pi](../get-started/hosts/pi.md), [Claude Code](../get-started/hosts/claude-code.md),
+[Codex CLI](../get-started/hosts/codex-cli.md), [DSH](../get-started/hosts/dsh.md)).
 
 | Host | Commands | Project `.livecode.json` | Note |
 | --- | --- | --- | --- |

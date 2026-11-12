@@ -1,9 +1,14 @@
 # 批处理多会话引擎
 
+> 文中提到的 `tools/` 基准与检查脚本随基准一起在 EmiliaDuplex 中维护，不在本仓库；测量结果保留作参考。
+
+`amphionlive1.batched_server` 是在一张卡上同时服务多路独立全双工会话的服务端。它和单会话的
+`amphionlive1.server` 共用模型代码和 WebSocket 协议，客户端（LiveCode `amphionlive-1` provider、手机网页）
 不需要任何修改。容量数据见 `docs/BENCHMARK-H20.md`。
 
 ## 1. 结构
 
+```text
 WebSocket 连接（asyncio 线程） ──音频 / 文本──▶ Engine.inbox ──▶ 引擎线程（单线程，独占 GPU 调度）
      ▲                                                              │ 1. 取出各会话的音频、插入、开 / 关
      │ 事件（按会话）                                                 │ 2. BatchedEncoder：所有会话已凑齐的 chunk 一次前向
@@ -66,6 +71,7 @@ TalkerPool（K 个进程，可放在其他 GPU）◀── 按会话路由的消
 ## 3. 参数
 
 ```bash
+python -m amphionlive1.batched_server --checkpoint CKPT --config CFG --host 127.0.0.1 --port 8767 \
   --max-sessions 32 --max-slots 8192 --talker-procs 2 --talker-device cuda \
   --yield-window 3 --yield-threshold 0.25 --start-pad-bias -1.5 --bias-window 6 38
 ```
@@ -172,6 +178,7 @@ talker 改为服务进程内的线程（`--talker-mode thread`，默认），跑
 ### 6.2 建议配置与容量（单张 H20，与生产同卡替换）
 
 ```bash
+python -m amphionlive1.batched_server --checkpoint CKPT --config CFG --host 127.0.0.1 --port 8767 \
   --max-sessions 16 --max-slots 16384 --talker-procs 1 --talker-mode thread --batched-dots \
   --yield-window 3 --yield-threshold 0.25 --start-pad-bias -1.5 --bias-window 6 38
 ```
@@ -206,6 +213,7 @@ talker 改为服务进程内的线程（`--talker-mode thread`，默认），跑
 
 1. 新 release 目录：`releases/flexislm-batched-<sha>/flexislm-serve`（`feat/batched-engine`，`third_party/dots.tts` 同提交 `b65ca71`），不覆盖现有 release。
 2. 停模型：`sudo systemctl stop livecode-duplex-model`（先用网关 `/status` 确认没有通话）。
+3. `service/service.py start` 的命令改为上面的 `-m amphionlive1.batched_server ...`，**不要经过 `model_entry.py`**（批处理服务端自带 `/healthz` 和编号隔离，`model_entry` 会给 `serve` 重复传 `process_request`）；`current` 指向新 release；`preflight` 的空闲显存要求从 40 GB 调到约 46 GB。
 4. 网关：`DUPLEX_UPSTREAMS=ws://127.0.0.1:8767=8`（见 6.2 的取值依据），`DUPLEX_WORKER_STATUS=1`，重启网关。
 5. `sudo systemctl start livecode-duplex-model`，等 `service.py ready`（约 5 分钟：Thinker 加载、talker 预热、graph 捕获串行进行）。
 
@@ -233,12 +241,14 @@ talker 改为服务进程内的线程（`--talker-mode thread`，默认），跑
   会挤占 Thinker，只应在 talker 单独放卡时使用。
 - dots 长回复超过 64 patch 时有一次约 0.6 s 的分桶增长停顿（单会话版本同样存在）。
 - 多路时 token 与单路可能在打平处不同（bf16 批处理数值），不影响行为但不能逐 token 复现单会话结果。
+- 录音（`--record-dir`，默认关）：见 `amphionlive1/recording.py`。每通电话一个文件夹，名字用网关在 `session.start` 里给的 `record_id`，网关把它那一侧的记录（用户、客户端、结束原因、文字记录）写成同一文件夹里的 `gateway.json`；`meta.json` 的 `t0` 与网关时间同一时钟，`events.jsonl` 的 `t`、`frames.jsonl` 的 `f`（×80 ms）都能对到 `user_16k.wav`。原始流边录边写盘，结束时在线程池里转成 WAV；默认不写可重算的 `stereo_48k.wav`（`--record-stereo`）；剩余空间低于 `--record-min-free-gb`（默认 100）时不再开新录音。
 - 编码器和 Thinker 步在同一线程顺序执行；60 路以上需要更多卡（多 worker 由网关分配）。
 
 ## 8. 下一步设计
 
 ### 8.1 DiT 与 patch 编码器跨行批处理（`--batched-dit`，2026-10-23 实现与实测）
 
+分支 `feat/batched-dit`（基于 `release/batched-20261022`），默认关闭。代码 `amphionlive1/batched_dit.py`，接入
 `batched_dots.BatchedDotsStep` / `BatchedTurn` 和 `talker._pool_body`（`make_batched_dit`）。
 
 **结论先说**：dots 单独测（不带 Thinker），实时说话路数从 6 路（现生产 `--batched-dots`）提高到 **14 路**（16 路差约 2%），
@@ -246,6 +256,7 @@ talker 改为服务进程内的线程（`--talker-mode thread`，默认），跑
 CER 相同）没有达到**，原因是 bf16 舍入经 10 步 CFG ODE 放大，dots 自己换一个注意力后端也达不到（见下文）。是否以「ASR CER 不劣化
 + 人工试听」替代原容差、是否上线，需要协调者决定。同卡带 Thinker 的全栈说话路数**没有实测**（需要生产停机窗口）。
 
+**实现**
 
 **DiT（`BatchedDiT`）**
 
@@ -274,6 +285,7 @@ CER 相同）没有达到**，原因是 bf16 舍入经 10 步 CFG ODE 放大，d
 **正在说话**的回复按需分配同样大小的 DiT 缓存（64 / 128 / 256 / 512 patch 档：0.47 / 0.94 / 1.9 / 3.8 GB），批处理后这部分只在
 超长回复和池满时才分配。
 
+**等价性（H20，2026-10-23）**
 
 | 检查 | 结果 |
 | --- | --- |
@@ -301,6 +313,7 @@ CER 相同）没有达到**，原因是 bf16 舍入经 10 步 CFG ODE 放大，d
   偏离和这个是同一量级，12 句 ASR CER 没有变差。音频在 H20 `dev/batched-dit/runs/bench/dit/`（`dit_ref_*` 生产路径、`dit_alone_*`、
   `dit_batch4_*`、`dit_long_*`），**需要人工试听**后再定。
 
+**速度（dots 单独，不带 Thinker；同卡上有生产服务在跑，负载不受控）**
 
 锁步（每轮所有回复都出 patch，第 40–60 个 patch，`dit_bench`）：
 
@@ -331,6 +344,7 @@ CER 相同）没有达到**，原因是 bf16 舍入经 10 步 CFG ODE 放大，d
 拖慢了生产（该次生产测试作废）；10:40 开始的生产路径复测，启动阶段也与那次测试的最后一分钟重叠。之后的开发测试都先征得协调者同意，
 不与生产测试重叠。证据：`docs/bench/dit-20261023.jsonl`、`docs/bench/talker-dit-20261023.jsonl`。
 
+**整机显存估算（97.9 GB 卡，现生产约 60.2 GB，含监听侧 16 路）**
 
 | 配置 | 生产进程 | + CLAP 1.2 + Teffic 11.2 后剩余 | Teffic 停止时剩余 |
 | --- | ---: | ---: | ---: |
@@ -341,6 +355,7 @@ CER 相同）没有达到**，原因是 bf16 舍入经 10 步 CFG ODE 放大，d
 （池 + graph 的增量按上面的精确大小加 1 GB 估；超长回复转交 dots 时仍按需分配逐行缓存，与现在相同。）16 行与监听侧 16 路、
 Teffic 同时运行放得下，但开发窗口只剩约 4 GB（留 3 GB 余量后）；8 行留得多，但实时只能覆盖 8 路池内回复。
 
+**生产切换方案（未执行，由协调者安排）**
 
 - 发布目录：`releases/flexislm-batcheddit-<sha>/flexislm-serve`（`feat/batched-dit` 提交，`third_party/dots.tts` 同 `b65ca71`），
   不覆盖现有 `flexislm-batched-9dfba29`。
@@ -367,6 +382,7 @@ Teffic 同时运行放得下，但开发窗口只剩约 4 GB（留 3 GB 余量�
   batched-dit）仍要约 45 GB，也放不下。接近零停机的办法只有：低峰时段切换，切换前网关把新会话排队（`DUPLEX_QUEUE_TIMEOUT`
   需要大于约 6 分钟，否则排队的人会超时），或者用第二张卡先起新实例再切网关。
 
+**未做 / 后续**
 
 - 同卡全栈（Thinker + 批处理 dots）压测（需要停机窗口）。
 - 批内逐位确定性：要让所有 GEMM 和 inductor kernel 与行数无关，需要按形状逐个补齐或固定 kernel，本轮只验证了原因。

@@ -7,8 +7,10 @@ import process from 'node:process';
 import {fileURLToPath} from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const manifest = path.join(root, 'harness/audio-io/crate/Cargo.toml');
 const executable = process.platform === 'win32' ? 'livecode-voice.exe' : 'livecode-voice';
 const requestedBinary = process.argv[2] ?? process.env.LIVECODE_AUDIO_BINARY;
+const debugBinary = path.join(root, 'harness/audio-io/crate/target/debug', executable);
 
 function resolveBinary() {
   if (requestedBinary) {

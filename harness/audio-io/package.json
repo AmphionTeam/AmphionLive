@@ -1,4 +1,6 @@
 {
+  "name": "@amphionlive/audio-io",
+  "license": "MIT",
   "version": "0.1.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -25,5 +27,7 @@
     "vitest": "^2.0.5"
   },
   "optionalDependencies": {
+    "@amphionteam/livecode-voice-darwin-arm64": "workspace:*",
+    "@amphionteam/livecode-voice-linux-x64": "workspace:*"
   }
 }

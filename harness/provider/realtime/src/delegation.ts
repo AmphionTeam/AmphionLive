@@ -1,3 +1,4 @@
+import type {DelegationMode, DelegationRequest} from '@amphionlive/core';
 
 const MODES: readonly DelegationMode[] = ['new', 'steer', 'interrupt', 'control'];
 

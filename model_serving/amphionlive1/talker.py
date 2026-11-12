@@ -29,6 +29,9 @@ from typing import Optional
 import soundfile as sf
 import torch
 
+from amphionlive1 import model as dx
+from amphionlive1 import talker_text
+from amphionlive1.layout import DOTS_SR, SR
 
 
 class DotsTurn:
@@ -66,6 +69,7 @@ class DotsTurn:
         self.svoc = None
         self.pending: list[torch.Tensor] = []      # decoder inputs waiting for the batched vocoder
         if DotsTurn.cached_vocoder:
+            from amphionlive1.stream_vocoder import StreamingVocoder
             self.svoc = StreamingVocoder(self.vocoder)
         self.g_cond, self.eos_threshold, self.ode = g_cond, eos_threshold, ode
         self.started, self.tce_pushed, self.done = False, False, False
@@ -319,6 +323,7 @@ class TalkerWorker:
 
     def _new_turn(self):
         if self.batched is not None:
+            from amphionlive1.batched_dots import BatchedTurn
             return BatchedTurn(self.model, self.g_cond, self.batched, eos_threshold=self.eos_threshold,
                                ode=('euler', DotsTurn.ode_steps, 1.2), dit=self.dit, enc=self.enc)
         return DotsTurn(self.model, self.g_cond, eos_threshold=self.eos_threshold)
@@ -597,10 +602,12 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
     DotsTurn.batch_vocoder = DotsTurn.cached_vocoder and bool(options.get('batch_vocoder', False))
     batcher = None
     if DotsTurn.batch_vocoder:
+        from amphionlive1.stream_vocoder import BatchVocoder
         batcher = BatchVocoder()
     stepper = llm_rows = dit = enc = None
     if options.get('batched_dots'):
         # Every reply's step of a cycle in phases (batched_dots): LLM rows pooled, vocoder batched.
+        from amphionlive1.batched_dots import BatchedDotsLLM, BatchedDotsStep
         DotsTurn.cached_vocoder, DotsTurn.batch_vocoder, batcher = True, False, None
         llm_rows = BatchedDotsLLM(dots.core, max_rows=int(options.get('max_replies', 32)))
         if options.get('batched_dit'):
@@ -668,6 +675,7 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
                 if kind == 'swap':          # another checkpoint's weights in place (hot_swap), answered like a ping
                     _, key, swap_ckpt, files, number_words = message
                     try:
+                        from amphionlive1.hot_swap import swap_talker
                         swap_talker(dots, bridge, swap_ckpt, files)
                         cfg['talker_number_words'] = bool(number_words)
                         voices.clear()      # voice conditioning comes from dots
@@ -753,6 +761,7 @@ def _expand(outputs: list):
 def make_batched_dit(dots, *, rows: int, patches: int = 128, nfe: int = 10, compile: bool = True):
     """``--batched-dit``: the DiT pool (``rows`` replies of up to ``patches`` patches; longer ones continue on dots'
     own path) and the patch encoder pool (same rows, whole replies)."""
+    from amphionlive1.batched_dit import BatchedDiT, BatchedPatchEncoder
     sampling = dots.config.sampling
     mode = sampling.solver if sampling is not None else dots.core.mode
     solver = dots._get_dit_solver(solver_mode=mode)
@@ -765,6 +774,7 @@ def make_batched_dit(dots, *, rows: int, patches: int = 128, nfe: int = 10, comp
 def _warm_batched_dots(model, g_cond, llm, stepper, dit=None, enc=None) -> None:
     """Capture the batched LLM graphs and every vocoder bucket with throw-away replies, before live replies; with
     batched_dit, compile and capture the DiT and patch encoder graphs of every bucket too."""
+    from amphionlive1.batched_dots import BatchedTurn
     llm.capture_all()
     if dit is not None:
         t = time.time()

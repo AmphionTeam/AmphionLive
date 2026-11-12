@@ -203,9 +203,11 @@ class BatchedTurn:
 
     def __init__(self, model, g_cond, llm: BatchedDotsLLM, *, eos_threshold: float, ode=('euler', 10, 1.2),
                  max_patches: int = 500, dit=None, enc=None):
+        from amphionlive1 import model as dx
         dx.dots_on_path()
         from dots_tts.data.pipelines.tts_pipeline import TTS_INTERLEAVE_PREFIX
         from dots_tts.models.dots_tts.model import _GenerateState
+        from amphionlive1.stream_vocoder import StreamingVocoder
         self.model, self.dots, self.llm = model, model.dots, llm
         tok = self.dots.tokenizer
         self.prefix = tok.encode(TTS_INTERLEAVE_PREFIX, add_special_tokens=False)
@@ -370,6 +372,7 @@ class BatchedDotsStep:
     def __init__(self, llm: BatchedDotsLLM, vocoder_batch=None, dit=None, enc=None):
         """``dit`` / ``enc``: ``batched_dit.BatchedDiT`` / ``BatchedPatchEncoder`` (``--batched-dit``): the DiT ODE
         and the patch encoder of every reply with a row in one call each. Without them each reply runs dots' own."""
+        from amphionlive1.stream_vocoder import BatchVocoder
         self.llm = llm
         self.voc = vocoder_batch or BatchVocoder()
         self.dit, self.enc = dit, enc

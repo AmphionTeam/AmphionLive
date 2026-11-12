@@ -33,6 +33,7 @@ listen through a running voice session. Without a shared direction, two things g
 
 - **Service code leaks into Voice Coding's hot paths**: host startup, the agent's tool
   loop, the default frontend, prompts and recording.
+- **Contracts are frozen too early or never labeled.** `harness/core/src/types.ts` changed
   in 23 of the 206 commits on `main`, too often for a semver promise, while code LiveCode
   does not ship already relies on unversioned surfaces: the FlexiSLM frames, the
   voice-session driver and the Codex CLI MCP tools.
@@ -41,8 +42,12 @@ Concrete defects in `main` that this design addresses:
 
 | Defect | Evidence |
 | --- | --- |
+| One frontend's login sits on the host contract | `getCodexCredential` at `harness/core/src/types.ts:305`; used only by the `codex` callback at `harness/controller/src/controller.ts:592` and `harness/hosts/dsh/src/controller.ts:545`; yet every adapter and the testkit's fake harness (`packages/testkit/src/fake-harness.ts:87`) must implement it, and a harness that is not a plugin host has no Codex login to return |
+| Slash commands are required of every host | `listCommands` and `runCommand` at `types.ts:311-313`; Codex CLI returns `[]` (`harness/hosts/codex-cli/src/adapter.ts:213`) |
+| The agent guidance is copied | `VOICE_AGENT_GUIDANCE` is byte-identical in `harness/hosts/pi/src/adapter.ts:79`, `harness/hosts/claude-code/src/adapter.ts:28` and `harness/hosts/dsh/src/adapter.ts:50` |
 | `say` is implemented per host | `sayToUser` in `adapter-pi/src/adapter.ts:596`, `adapter-claude/src/adapter.ts:391` and `adapter-codex/src/adapter.ts:231`, each with its own tool wiring (`livecode_say` at `adapter-pi/src/extension.ts:152`, `adapter-claude/src/server.ts:125`, the `say` MCP tool in `adapter-codex/src/host.ts`); it returns only whether voice was there to hear it |
 | Codex CLI reads remove what they return | `splice(0)` at `adapter-codex/src/adapter.ts:178` and `:211`; two `listen` callers each see part of the conversation |
+| The FlexiSLM wire has no version | `FlexiSlmClientFrame` and `FlexiSlmServerFrame` at `harness/provider/amphionlive1/src/flexislm.ts:67-104` |
 
 ## Proposal
 
@@ -57,6 +62,8 @@ on. HaaS is built from three things LiveCode already has, each behind a clear bo
   outside this repository.
 - **The core run headless as a remote executor** beside the customer's harness. The
   executor on PR #64 builds an unchanged `Orchestrator` with a gateway-backed frontend and
+  a silent audio engine (`harness/recording/src/remote-executor.ts:412-419` and
+  `RemoteSessionFrontend` in `harness/recording/src/remote.ts`, on `feat/remote-delegation`),
   so no new architecture is needed.
 - **The harness seam**, `HarnessAdapter`, through which every coding host already joins and
   a customer's agent joins next.
@@ -72,6 +79,7 @@ coding user's default frontend never switches to a service without an explicit s
 ```text
  Hosts       Pi extension    Claude Code mod+host   Codex CLI MCP+hooks       DSH plugin
                   │                 │                      │                      │
+ Controller  harness/controller: /live, switches, agent notices,           DSH's own
              recording; one HostShell per host                              controller
                   └─────────────────┬──────────────────────┘                      │
  Core        startLiveSession → Orchestrator (one task slot) ◄─────────────────────┘
@@ -112,6 +120,7 @@ a version or an additive-only promise.
 
 | Name | What | Stability | Guarded by | Change in this design |
 | --- | --- | --- | --- | --- |
+| A | Host seam: `HarnessAdapter`, `BackendEvent`, `Submission` | Internal, no semver | `tests/harness-contract.test.ts` against Pi, DSH, Claude Code and Codex CLI | Required: `submit`, `cancel`, `onBackendEvent`, `answerApproval`, `readContext`, `recordTranscript`, `ui`. `listCommands` and `runCommand` become optional. `getCodexCredential` is removed: the `codex()` option of `selectFrontend` (`harness/provider/realtime/src/select.ts:22`) obtains the credential itself |
 | H | Controller seam: `HostShell` | Internal | The host tests that run the controller: `tests/adapter-pi.test.ts`, `tests/adapter-claude-plugin.test.ts`, `tests/adapter-codex.test.ts` | Unchanged; nothing host-specific moves into the controller |
 | B | Frontend seam: `RealtimeProvider`, `FrontendNotice`, `FrontendProtocol` | Internal | `tests/flexislm-contract.test.ts` for FlexiSLM's wording | Unchanged; each frontend words notices itself through `deliver` |
 | C | Audio seam: `AudioEngine` | Internal | `tests/audio-engine.test.ts` | Unchanged; a `none` transport replaces stubbing when a second user needs it |
@@ -120,6 +129,7 @@ a version or an additive-only promise.
 | E | `tools/lib/voice-session.mjs`, used by Full-Duplex-Coding-Bench | Public, additive-only | Its header and `tests/voice-session.test.mjs` | Unchanged, not expanded |
 | F | Codex CLI MCP tools `live`, `listen`, `task_result`, `say` | Public to Codex's agent through the `live` skill | `tests/adapter-codex.test.ts` | Become the Codex CLI transport of V |
 | V | Voice API v1 | Public at 0.x, local only | New tests per primitive | See [Voice API v1](#voice-api-v1) |
+| agent.v1 | Gateway ⇄ executor frames (`AGENT_PROTOCOL` in `harness/recording/src/remote.ts` on PR #64) | Public, owned by the gateway's owner | Spec and fixtures on both sides | Off `main`; see [Hosted-service boundary](#hosted-service-boundary) |
 
 A change to W, D, E or V without a version bump (for E, anything but an additive change)
 is a review block; a change to an internal seam updates every adapter and its contract test
@@ -136,6 +146,7 @@ no new model behavior and no network exposure.
 
 | Call | Does | Returns |
 | --- | --- | --- |
+| `say(text, {source, kind})` | Queues something for the user to hear. `kind` is `remind`, `report` or `result` (`AgentMessageKind` in `harness/core/src/types.ts`). Relay only: the voice model words the text, as `agent.message` does today | `spoken`, `interrupted` or `unavailable`, once settled |
 | `events({since})` | Reads the conversation from a cursor as typed events: user speech, assistant speech and state changes | The events and the next cursor; reading never removes anything |
 
 - **One `say`.** It lives once in the controller, replacing the three `sayToUser` copies
@@ -212,11 +223,13 @@ scope and out of this repository.
 - **The remote executor is just another host**, an adapter behind A built from the
   unchanged `Orchestrator`. The orchestrator is not forked, moved into the gateway or made
   multi-tenant: core holds one session per process (`microphoneLock`
+  in `harness/core/src/host-support.ts`).
 - **agent.v1 carries only core-produced text.** An executor sends the gateway only event
   text core produced, and `input.text` with `role: tool` is accepted only from core-produced
   notices, never a third party: the model treats tool input as trusted backend events, and
   LiveCode already treats approval text from other extensions as untrusted data.
 - **No seams for a distribution.** `main` adds no extension point for the Amphion
+  distribution. `registerFrontendExtension` (`harness/provider/realtime/src/extensions.ts:37`
   on `community/next`) waits for a consumer in `main` (rule 7); if it lands, a default
   frontend it describes applies only after the user signs in on purpose, and `/live status`
   names it. A fix found on that branch comes to `main` as its own pull request.
@@ -239,11 +252,13 @@ Until this design is accepted or replaced, contributors place a change by these 
    dialogs, configuration, recording, `say`, `events`); host differences go through
    `HostShell`, and nothing in it is specific to one host.
 3. **Frontend**: how one voice model is reached or words a notice. Cloud prompts change in
+   `harness/core/src/prompt.ts`; FlexiSLM wording changes in the training code first,
    then the fixture is regenerated, then the code (`flexislm-contract.ts`).
 4. **Adapter**: one host's events or UI. Text several hosts share, such as
    `VOICE_AGENT_GUIDANCE`, is defined once, not copied.
 5. **Lab**: research (recording, datasets, exports, the FlexiSLM frontend, benchmarks). Its
    index and frontends load only through `import()` on first use, such as `/live start` or
+   `/live export`; only the pure subpaths `scripts/startup-import-check.mjs` allows load
    earlier.
 6. **Nowhere in `main`**: code for one business consumer, model-facing behavior the
    training data lacks, anything loaded at host startup for a hosted feature, and server
@@ -266,11 +281,13 @@ they disagreed:
 
 | Question | Resolution | Why |
 | --- | --- | --- |
+| SDK now (platform) or later (coding first) | Later, but split | The credential and slash-command leaks already cost `main` (a login only one frontend uses, required of every host; Codex CLI's empty `listCommands`) and are cheap to fix, so they move to Phase 1. Persona injection has no second user: the executor on #64 still fronts a coding agent (Pi or DSH), and FlexiSLM's server builds its own prompt (`harness/core/src/prompt.ts:12-14`). Persona injection, a media transport split, a session observer stream and publishing wait for a non-coding consumer (Phase 5) |
 | HaaS as an SDK (platform) or hosted voice plus executor (hosted) | Hosted voice plus bring-your-own executor first | It is the only HaaS shape running today, and the executor reuses the `Orchestrator`, so it needs no new architecture |
 | `ToolActivityEvent` in core (hosted) or not (coding first) | Not now | It carries raw tool arguments and results off the machine, for one consumer; reconsider when a local consumer, such as lab trajectory export, needs it too. Tenancy, capacity and an executor SDK stay on the gateway side |
 | Land the extension mechanism (hosted) or block it (coding first) | Neither for now: it waits for a consumer in `main` | Its one consumer is the Amphion distribution, which does not merge back (2026-11-06). The startup-cost objection was partly overstated, since the Pi `tool_call` gate is registered only when some plugin asks for it; but the plugin APIs differ per host and cover only Pi and DSH, and the gate is awaited on every tool call |
 | Public protocol: the trained text (hosted) or `FrontendNotice` (platform) | W is public as a frame protocol; `role: tool` text comes only from core | Both lenses' "do not" lists agree that third parties never write trusted tool input |
 | `ask` and `verbatim` in v1 (platform) or excluded (coding first) | Excluded | They are not in FlexiSLM's training data; #67 itself asks whether `ask` can wait |
+| Persona and coding wording hard-coded | Left as they are, on purpose | The coding wording at `orchestrator.ts:316`, `prompt.ts:4,16` and `harness/provider/realtime/src/delegation.ts:10` is right for the coding product and is not a defect |
 
 ## Not in scope
 
@@ -307,6 +324,7 @@ Only the project lead can answer these.
 8. The repository has no top-level `LICENSE` file and the plugin packages declare no
    license; only the audio sidecar declares one (MIT, in its crate and the two
    `livecode-voice-<platform>` packages), and the DSH pet animations carry their own
+   (`harness/hosts/dsh/assets/pet/LICENSE.dsh-pet`). Which license covers LiveCode
    itself, and should a top-level license file be added before any public surface is
    announced?
 

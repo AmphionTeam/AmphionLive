@@ -8,6 +8,11 @@ import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'n
 import {readdir, stat} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {basename, join, resolve} from 'node:path';
+import {
+  buildAgentMessages,
+  buildVoiceSample,
+  spokenVoice,
+} from '@amphionlive/recording/export-format';
 import type {
   ExportEvent,
   FineTuneExport,
@@ -16,6 +21,8 @@ import type {
   LiveCodeExport,
   ReadExportOptions,
   SpokenLine,
+} from '@amphionlive/recording/export-format';
+import type {VoiceLogItem} from '@amphionlive/recording/voice-log';
 import type {AgentSetup} from './protocol.js';
 import {liveCodeClaudeDir, type SessionLogEntry} from './session-log.js';
 export type {
@@ -23,6 +30,7 @@ export type {
   LiveCodeExport,
   ReadExportOptions,
   RecordingInfo,
+} from '@amphionlive/recording/export-format';
 
 const VOICE_MODEL = 'gpt-live-1-codex';
 

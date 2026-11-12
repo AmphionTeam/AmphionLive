@@ -1,6 +1,7 @@
 import {chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
+import type {RealtimeProvider} from '@amphionlive/core';
 import type {RealtimeApiOptions} from './options.js';
 
 export type {RealtimeApiOptions} from './options.js';
@@ -232,6 +233,7 @@ export function resolveFrontendConfig(
   const apiKeyEnv = frontend.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY';
   const apiKey = overrides.apiKey ?? env[apiKeyEnv] ?? '';
   // A local deployment (FlexiSLM) usually takes no key; send one only if set.
+  const keyed = !KEYLESS_FRONTENDS.includes(frontend.provider ?? '');
   if (requireApiKey && keyed && !apiKey.trim())
     throw new Error(`Realtime API key is missing. Set ${apiKeyEnv}.`);
   const options = {

@@ -13,9 +13,14 @@ in [voice-interaction.md](voice-interaction.md).
 
 | Frontend (`frontend.provider`) | Class and package | Audio transport | Turn-taking | How it is told things |
 | --- | --- | --- | --- | --- |
+| ChatGPT voice login (no `frontend` section): `gpt-live-1-codex` | `CodexLiveProvider`, `@amphionlive/provider-codex` | WebRTC | The model decides when to speak; server-side client delegation | `cloud-notices`: `[BACKEND]` context, receipts, voice approvals |
+| `openai-realtime` (OpenAI, Azure, Qwen) | `OpenAIRealtimeProvider`, `@amphionlive/provider-realtime` | WebRTC, or raw PCM over WebSocket (`websocket`, `qwen-websocket`) | Half duplex, server-side turn detection; a `delegate` tool | `cloud-notices` |
+| `amphionlive-1`, `amphionlive-1-qa` | `FlexiSlmDuplexFrontend`, `@amphionlive/provider-amphionlive1` | Raw PCM over WebSocket (`duplex-websocket`) | Full duplex, one model step per 80 ms | Delegation mode: the trained event format (`flexislm-contract.ts`). Q&A mode: nothing |
 
 ## The contracts
 
+All are in `harness/core/src/types.ts`, except `RealtimeFrontend` and `FrontendSetup`
+(`harness/provider/realtime/src/registry.ts`).
 
 ### `RealtimeProvider`
 
@@ -87,6 +92,7 @@ of opening a microphone.
 
 ## Selecting a frontend
 
+`selectFrontend` (`harness/provider/realtime/src/select.ts`) picks it the same way for
 every host:
 
 1. No `frontend` section and no host override: the host's `codex()` callback, the ChatGPT
@@ -101,15 +107,20 @@ every host:
    the frontend's own. The session host applies the transport before any device opens
    ([voice-interaction.md](voice-interaction.md#how-a-session-starts)).
 
+**Registry** (`harness/provider/realtime/src/registry.ts`): maps names to factories; a later
+`registerFrontend` replaces an earlier one. Loading `@amphionlive/provider-realtime`
+registers `openai-realtime`, and loading `@amphionlive/provider-amphionlive1` registers the two
 FlexiSLM names (`registerLabFrontends`). The shared controller imports both at the first
 voice start, or at `/live status` or a `/live config` change with a frontend configured; the
 DSH controller at `/live start`. Nothing loads them when a host starts.
 
+**Validation** (`harness/provider/realtime/src/config.ts`) runs whenever a config file is
 read, including at host startup to restore remembered switches, before the lab loads. It
 accepts a `frontend.provider` in `BUILTIN_FRONTENDS` or already registered, and only the
 `frontend` fields on its allow-list. A file that fails makes `/live status` report an
 invalid configuration and leaves the switches at their defaults.
 
+Three lists in `harness/provider/realtime/src/protocols.ts` decide the rest:
 
 | List | Effect |
 | --- | --- |
@@ -119,10 +130,12 @@ invalid configuration and leaves the switches at their defaults.
 
 ## Cloud frontends
 
+Both word notices with `deliverCloudNotice` (`harness/core/src/cloud-notices.ts`) and get
 the cloud prompt, voice approvals and correction repair.
 
 ### ChatGPT voice login: `gpt-live-1-codex`
 
+`CodexLiveProvider` (`harness/provider/codex/src/provider.ts`) signs in with the ChatGPT
 credential the host supplies (`HarnessAdapter.getCodexCredential`, per host in
 [hosts.md](hosts.md)) and sets up one WebRTC call. It asks for server-side client delegation
 (`delegation: {type: 'client', ack_filler: true}`) and sends the startup context as
@@ -142,11 +155,13 @@ credential the host supplies (`HarnessAdapter.getCodexCredential`, per host in
   given).
 - `setInputPaused` sends `input_audio.pause` and `input_audio.resume`, so the server ignores
   audio that still arrives; `close` sends `session.close` to free the call.
+- It accepts only the nine voices in `LIVECODE_VOICES` (`harness/core/src/orchestrator.ts`)
   and rejects general realtime voices such as `marin`; only DSH offers a choice
   ([switches.md](../user-guide/switches.md#voice)).
 
 ### `openai-realtime`
 
+`OpenAIRealtimeProvider` (`harness/provider/realtime/src/provider.ts`) speaks three wire
 protocols, chosen by `frontend.protocol`:
 
 | Protocol | Notes |
@@ -166,9 +181,10 @@ protocols, chosen by `frontend.protocol`:
 - On WebSocket, captured `audio.input` frames go out as `input_audio_buffer.append`, and
   `response.audio.delta` speech plays through `audio.play`.
 
-## The FlexiSLM duplex runtime
+## The amphionlive-1 runtime
 
 Lab material (internal): access and data governance are in
+[the lab README](../recording/README.md).
 
 FlexiSLM is the team's full-duplex voice model, served by `flexislm_serve` from the Duplex
 repository. The server runs one model step per 80 ms of microphone audio and streams the
@@ -178,8 +194,8 @@ when to talk. Reaching a server and configuring the frontend is in
 
 | Name | Mode | What the model gets |
 | --- | --- | --- |
-| `flexislm-duplex` | `delegation` | The trained delegation prompt and its two tools, `delegate` (`kind`: `task`, `interrupt`, `cancel`) and `memory` (`op`: `add`, `remove`), with the user's saved memories; backend events in the trained format |
-| `flexislm-duplex-qa` | `qa` | The plain spoken Q&A prompt: no tools, no notices, only the microphone |
+| `amphionlive-1` | `delegation` | The trained delegation prompt and its two tools, `delegate` (`kind`: `task`, `interrupt`, `cancel`) and `memory` (`op`: `add`, `remove`), with the user's saved memories; backend events in the trained format |
+| `amphionlive-1-qa` | `qa` | The plain spoken Q&A prompt: no tools, no notices, only the microphone |
 
 The server builds the prompt and renders the tools for either mode. Every session starts
 from an empty context, so in the shared controller `/live mode`, `/live qa` and
@@ -190,6 +206,7 @@ the [frame protocol](#the-frame-protocol).
 
 ### What the frontend does
 
+`FlexiSlmDuplexFrontend` (`harness/provider/amphionlive1/src/flexislm.ts`):
 
 - Declares the protocol in the [`FrontendProtocol`](#frontendprotocol) table and asks for
   the `duplex-websocket` transport: 16 kHz capture, playout at `frontend.outputSampleRate`
@@ -212,9 +229,11 @@ The client receives no user transcript, so core's barge-in, correction repair an
 user's side of captions and exchanges do not apply; only the model's replies are shown.
 For the same reason, and because the raw transport records no audio on real devices,
 `/live record` yields nothing with FlexiSLM
+([lab/README.md](../recording/README.md#flexislm-and-recording)).
 
 ### How FlexiSLM is told things
 
+`FlexiSlmRuntime` (`harness/provider/amphionlive1/src/flexislm-runtime.ts`) words notices with the
 functions in `flexislm-contract.ts` and decides when they may go. In Q&A mode `deliver`
 drops everything. Each message goes to the server as `input.text` with the role in the last
 column.
@@ -271,11 +290,27 @@ sends and reads (`FlexiSlmClientFrame`, `FlexiSlmServerFrame`).
 
 ### Changing the trained contract
 
+AmphionLive-V1 learned its behavior from data, so the runtime must send what the training
+data holds, byte for byte. The contract has two halves in this repository:
 
+- `model_serving/config/frontend_contract*.json`, one file per training protocol: the system prompt,
+  the tool schemas and their hashes. The server builds each session's prompt and tools from
+  the file the checkpoint names, and refuses a file whose hash does not match.
+- `harness/provider/amphionlive1/src/flexislm-contract.ts`: the delegate kinds, the memory
+  tool, every event template and the pacing numbers the harness sends.
 
+`tests/amphionlive1-contract.test.ts` fails when the two halves disagree, and
+`model_serving/tests/test_contracts.py` when a contract file and its hashes do. Change the contract
+in this order:
+
+1. Change the training data first, so the model and the contract agree.
+2. Add or change the contract file in `model_serving/config/` with its new hashes.
 3. Change `flexislm-contract.ts`, and `flexislm-runtime.ts` if the wording or pacing logic
+   changes, in the same pull request.
 
 ```bash
+pnpm exec vitest run tests/amphionlive1-contract.test.ts   # expect: every test passes
+python -m pytest model_serving/tests/test_contracts.py
 ```
 
 ## Writing a frontend
@@ -290,7 +325,10 @@ Return from `configure()` the `transportMode` whose capture rate your model take
 ([audio-engine.md](audio-engine.md#transports)). The session host sets it, so never call
 `audio.setTransportMode` yourself.
 
+The example is a file you would create, `harness/provider/amphionlive1/src/line-voice.ts`: a
 half-duplex model behind a local WebSocket that follows the cloud `INSTRUCTIONS` and so
+reuses the cloud wording. It type-checks against `harness/core/src/types.ts` and
+`harness/provider/realtime/src/registry.ts`, has the required members (`frontend`,
 `connect`, `onEvent`, `deliver`, `close`) and `configure`, and leaves out the optional
 `protocol` (so core treats it as a cloud model) and `setInputPaused`. Its server sends
 `ready`, then LiveCode's own `RealtimeEvent` objects; a real server needs a mapping.
@@ -304,11 +342,14 @@ import type {
   FrontendNotice,
   RealtimeEvent,
   SessionOptions,
+} from '@amphionlive/core';
+import {deliverCloudNotice} from '@amphionlive/core/cloud-notices';
 import type {
   FrontendMetadata,
   FrontendSetup,
   RealtimeApiOptions,
   RealtimeFrontend,
+} from '@amphionlive/provider-realtime';
 
 export class LineVoiceFrontend implements RealtimeFrontend {
   readonly frontend: FrontendMetadata = {
@@ -403,6 +444,7 @@ What core relies on beyond the types:
 
 ### 2. Register it and make it selectable
 
+Register the factory in `registerLabFrontends()` in `harness/provider/amphionlive1/src/index.ts`,
 where the hosts load frontends; a host never loads a module outside the lab that calls
 `registerFrontend`.
 
@@ -413,19 +455,28 @@ import {LineVoiceFrontend} from './line-voice.js';
 registerFrontend('line-voice', options => new LineVoiceFrontend(options));
 ```
 
+In `harness/provider/realtime/src/protocols.ts`, add `'line-voice'` to `BUILTIN_FRONTENDS`
 (so a config naming it validates before the lab loads), to `KEYLESS_FRONTENDS` (the local
 server takes no key), and to `FRONTEND_MODEL_NAMES`, for example `'line-voice':
 'line-voice'` (so status does not name the OpenAI default model). Then select it in
 `~/.config/livecode/config.json`:
+
+```json
 {"frontend": {"provider": "line-voice", "websocketUrl": "ws://127.0.0.1:9000"}}
+```
+
 A setting the configuration lacks goes into `RealtimeApiOptions` (`options.ts`),
 `LiveCodeFrontendConfig` and the `frontend` allow-list in `validateConfig` (with a type check
 of its own unless it is a non-empty string, the only type the validator accepts by
 default), and is mapped in `resolveFrontendConfig` (all three in
+`harness/provider/realtime/src/config.ts`). For `/live config` to edit it too, see
 [controller.md](controller.md#add-a-live-config-field).
+
 ### 3. Check it
+
 Build the workspace, then run `/live status` in a host. It builds the frontend and reads
 `configure()` without opening a microphone:
+
 ```bash
 pnpm build   # expect: every package builds without errors
 ```
@@ -435,6 +486,8 @@ LiveCode · line-voice (configured) · openai-realtime · websocket · ws://127.
 ```
 
 The protocol in the status line is `frontend.protocol` (default `openai-realtime`), which
+this frontend ignores. A test of a new frontend goes where
+[testing.md](../contributing/testing.md#where-tests-go) says.
 
 Before you merge: the constructor opens nothing (`/live status` builds the frontend),
 `deliver` never throws and returns what it sent, `connect` rejects with a message naming

@@ -44,8 +44,10 @@ It has two product lines that share one core:
 
 | Audience | What they need | Where they start |
 | --- | --- | --- |
+| Coding users (Voice Coding) | Voice for the agent they already use, one plugin per host, nothing else in their setup changing | [Install](../get-started/install.md), then [Pi](../get-started/hosts/pi.md), [Claude Code](../get-started/hosts/claude-code.md), [Codex CLI](../get-started/hosts/codex-cli.md) or [DSH](../get-started/hosts/dsh.md) |
 | Teams and companies (HaaS) | Their own agent reachable by voice without building a voice stack: sign-in, a voice model, the interaction, an executor next to the agent | [design/voice-platform.md](../design/voice-platform.md) |
 | Integrators | A small, tested contract for adding a harness or a voice frontend, and the few public surfaces: the DSH pet API and the voice-session driver | [hosts.md](../architecture/hosts.md), [frontends.md](../architecture/frontends.md), [dsh-pet-api.md](../reference/dsh-pet-api.md) |
+| Researchers | Recorded sessions, datasets and exports, the FlexiSLM frontend, a voice benchmark that drives real sessions | [lab/README.md](../recording/README.md) |
 
 ## Neither line may degrade the other
 
@@ -66,12 +68,15 @@ It has two product lines that share one core:
 - **Not an agent framework.** LiveCode delegates: the harness plans the work and runs the
   tools.
 - **Not a published SDK, yet.** The workspace packages are not published; each host's
+  package bundles them, and the contracts in `harness/core/src/types.ts` change often with
   no semver promise. HaaS starts as a service and an executor; an SDK waits for a customer
   who needs one.
 - **Not a multi-tenant core.** One voice session per process holds the microphone
+  (`microphoneLock` in `harness/core/src/host-support.ts`). Sign-in, quotas and many users
   belong to the hosted service, which runs one executor per session.
 - **Not a clone of the OpenAI Realtime API.** FlexiSLM's client streams audio and text, and
   the model decides on every 80 ms step whether to speak or yield (`FRAME_MS` in
+  `harness/provider/amphionlive1/src/flexislm.ts`); the client never asks for a response.
 
 ## What it will not do
 
@@ -89,11 +94,16 @@ It has two product lines that share one core:
 
 | | Product | Lab |
 | --- | --- | --- |
+| Packages | `harness/core`, `harness/controller`, `harness/provider/*`, `harness/audio-io`, the host adapters | `harness/recording` (`@amphionlive/recording`) |
+| Holds | Everything a coding user runs | `/live record` and `/live export`, datasets and fine-tuning formats, the voice model's log |
 | Loads | With the host plugin, kept cheap | On first use, such as `/live start` or `/live export`, through `import()`; only a few pure helper subpaths load earlier |
 | Promise | Stable behavior for users of every host | Moves as fast as the research needs; marked "(internal)" in user docs |
 
 The split keeps research-only code out of what every coding user installs and loads
 ([why](decisions.md#2026-10-24-research-code-moves-to-the-lab-package)). Recorded LiveCode
+sessions become AmphionLive-V1's training data. Training data and benchmarks live in
+EmiliaDuplex; AmphionLive does not start a benchmark from CI or a pull request. Recording
+and data governance are in [recording/README.md](../recording/README.md).
 
 ## Product principles
 
@@ -120,6 +130,7 @@ The split keeps research-only code out of what every coding user installs and lo
   event wording and pacing in its training data (`flexislm-contract.ts`, checked against a
   fixture generated from the training code); a change goes to the training data first.
   LiveCode wires up the two tools the data has, `delegate` and `memory`, and adds none. The
+  cloud models' instructions in `harness/core/src/prompt.ts` are LiveCode's own and change
   with those models.
 
 The architecture principles behind these, including no abstraction without a second

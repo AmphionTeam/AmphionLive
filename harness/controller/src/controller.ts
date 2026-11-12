@@ -8,6 +8,7 @@
  * Loading this module is cheap. The core, the frontends, the audio engine and
  * the Codex login load on the first `/live start` (or `/live devices`,
  * `/live status`), so a host that never uses voice never pays for it. The
+ * lab (@amphionlive/recording) loads with them: it logs what the voice model is
  * given for `/live export`, records sessions, and brings the full-duplex
  * frontends.
  */
@@ -26,6 +27,9 @@ import type {
   OrchestratorOptions,
   RealtimeProvider,
   TalkGesture,
+} from '@amphionlive/core';
+import {failureReason, microphoneLock} from '@amphionlive/core/host-support';
+import type {VoiceLogItem} from '@amphionlive/recording/voice-log';
 import {
   frontendConfigured,
   frontendEnvironment,
@@ -44,6 +48,7 @@ import {
   type LiveCodeSwitches,
   type RealtimeApiOptions,
   type ResolvedFrontendOptions,
+} from '@amphionlive/provider-realtime/config';
 import {
   CONFIG_FIELDS,
   SWITCH_VERBS,
@@ -67,9 +72,10 @@ import {
 } from './diagnostics.js';
 
 /** The frontend registry, loaded on the first start with the lab's frontends registered. */
+type RealtimeModule = typeof import('@amphionlive/provider-realtime');
 
 /** The frontends `/live qa` and `/live delegation` switch between. */
-const FLEXISLM_FRONTENDS = ['flexislm-duplex', 'flexislm-duplex-qa'];
+const FLEXISLM_FRONTENDS = ['amphionlive-1', 'amphionlive-1-qa'];
 /** Reference voices the FlexiSLM server knows by name (Duplex config/flexislm/voices). */
 const FLEXISLM_VOICES = ['serena', 'vivian', 'sohee', 'ono_anna', 'ryan'];
 /** `/live mode` choices: the mode and what it is for. */
@@ -177,6 +183,7 @@ export class LiveCodeController {
   private stopPromise: Promise<void> | undefined;
   private deviceSelection: DeviceSelection | undefined;
   private recorder: SessionRecorder | undefined;
+  /** Session exports still being written after their recording stopped. */
   private readonly pendingExports = new Set<Promise<void>>();
   private recordingEnabled = false;
   private pushToTalk = false;
@@ -200,7 +207,9 @@ export class LiveCodeController {
   private stopWatchingDraft: (() => void) | undefined;
   // Gestures made while the session the talk key started is still connecting.
   private earlyGestures: TalkGesture[] | undefined;
+  /** `/live qa` or `/live delegation`: the FlexiSLM frontend chosen over the configured one. */
   private frontendOverride: string | undefined;
+  /** `/live voice <name>`: the voice chosen over the configured one. */
   private voiceOverride: string | undefined;
   private realtimeModule: RealtimeModule | undefined;
   /** `/live setup` changes apply one at a time, in order. */
@@ -551,10 +560,15 @@ export class LiveCodeController {
   }
 
   private async startInternal(record: boolean): Promise<void> {
+    let startLiveSession: typeof import('@amphionlive/core').startLiveSession;
+    let memoriesBeside: typeof import('@amphionlive/core').memoriesBeside;
+    let withVoiceLog: typeof import('@amphionlive/recording/voice-log').withVoiceLog;
     let realtime: RealtimeModule;
     let recorder: SessionRecorder | undefined;
     try {
       [{startLiveSession, memoriesBeside}, {withVoiceLog}, realtime] = await Promise.all([
+        import('@amphionlive/core'),
+        import('@amphionlive/recording/voice-log'),
         this.realtime(),
       ]);
       if (record) recorder = await this.shell.createRecorder();
@@ -1005,6 +1019,8 @@ export class LiveCodeController {
   private async realtime(): Promise<RealtimeModule> {
     if (!this.realtimeModule) {
       const [realtime, lab] = await Promise.all([
+        import('@amphionlive/provider-realtime'),
+        import('@amphionlive/provider-amphionlive1'),
       ]);
       lab.registerLabFrontends();
       this.realtimeModule = realtime;
@@ -1012,6 +1028,7 @@ export class LiveCodeController {
     return this.realtimeModule;
   }
 
+  /** Frontend settings that win over the file: the host's own, then `/live qa|delegation`. */
   private realtimeOverrides(): Partial<RealtimeApiOptions> | undefined {
     if (!this.frontendOverride && !this.voiceOverride) return this.dependencies.realtime;
     return {
@@ -1028,6 +1045,8 @@ export class LiveCodeController {
   /** The frontend this host would build now, or undefined when none is configured or it is invalid. */
   private configuredFrontend(): ResolvedFrontendOptions | undefined {
     try {
+      return this.frontendConfigured()
+        ? resolveRealtimeOptions(this.realtimeOverrides(), false, this.dependencies.configPath)
         : undefined;
     } catch {
       return undefined;
@@ -1218,11 +1237,17 @@ export class LiveCodeController {
     await this.showStatus();
   }
 
+  /** A new voice session in the current settings: the running one ends, or voice turns on. */
   private async restartVoice(): Promise<void> {
     await this.stop();
     await this.start();
   }
 
+  /**
+   * `/live voice <name>` speaks with another voice; a bare `/live voice` picks one from a list
+   * (FlexiSLM's reference voices). Either way voice restarts as a new session. The file keeps
+   * its voice (`/live config voice` changes it).
+   */
   async setVoice(name: string): Promise<void> {
     const realtime = this.configuredFrontend();
     if (!realtime) {
@@ -1246,6 +1271,7 @@ export class LiveCodeController {
       if (index < 0) return;
       name = FLEXISLM_VOICES[index];
     }
+    // The FlexiSLM server names its reference voices in lowercase.
     if (flexislm) name = name.toLowerCase();
     if (flexislm && !FLEXISLM_VOICES.includes(name)) {
       this.notify(`Unknown FlexiSLM voice ${name}${choices}`, 'warning');
@@ -1256,7 +1282,13 @@ export class LiveCodeController {
     this.notify(`LiveCode voice: ${name} · new session`);
   }
 
+  /**
+   * `/live mode qa|delegation` switches a FlexiSLM frontend between plain Q&A and LiveCode
+   * delegation; a bare `/live mode` picks one from a list. The model starts every session from
+   * an empty context, so voice restarts as a new session in that mode.
+   */
   async setDuplexMode(mode: string): Promise<void> {
+    const provider = this.configuredFrontend()?.provider;
     if (!provider || !FLEXISLM_FRONTENDS.includes(provider)) {
       this.notify(
         `${this.live('mode')} switches a FlexiSLM frontend; the configured one is ${provider ?? 'the Codex voice login'}.`,
@@ -1264,7 +1296,7 @@ export class LiveCodeController {
       );
       return;
     }
-    const current = provider === 'flexislm-duplex-qa' ? 'qa' : 'delegation';
+    const current = provider === 'amphionlive-1-qa' ? 'qa' : 'delegation';
     if (!mode) {
       if (!this.shell.interactive()) {
         this.notify(`LiveCode mode: ${current} · choices: delegation, qa`);
@@ -1283,7 +1315,7 @@ export class LiveCodeController {
       this.notify(`Unknown LiveCode mode ${mode} · choices: delegation, qa`, 'warning');
       return;
     }
-    this.frontendOverride = mode === 'qa' ? 'flexislm-duplex-qa' : 'flexislm-duplex';
+    this.frontendOverride = mode === 'qa' ? 'amphionlive-1-qa' : 'amphionlive-1';
     await this.restartVoice();
     this.notify(`LiveCode · FlexiSLM ${mode === 'qa' ? 'Q&A' : 'delegation'} mode · new session`);
   }

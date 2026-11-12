@@ -15,6 +15,7 @@ import type {
   LiveStatus,
   SessionMark,
   TranscriptEntry,
+} from '@amphionlive/core';
 import type {DshAgent, DshCommandRuntime} from './dsh-types.js';
 
 export const LIVE_NOTE_COMMAND = 'live-note';

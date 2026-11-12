@@ -28,10 +28,13 @@ microphone. A failed retry shows the retry's reason. The code side is in
 | --- | --- |
 | `npm error code E401` | The token in `~/.npmrc` is missing, expired, or lacks `read:packages`. Create a classic token ([install.md, step 1](install.md#1-let-npm-read-the-scope)). |
 | `E404` from `npm.pkg.github.com` for `livecode-pi`, `livecode-claude` or `livecode-dsh` | The token's account cannot see the LiveCode repository. Ask for access. |
+| `E404` from `registry.npmjs.org` for any `@amphionteam/…` package | `~/.npmrc` lacks the `@petrichor20211:registry=https://npm.pkg.github.com` line, so npm asked the public registry. |
+| `E404` for `@amphionteam/livecode-codex` | It is not published. [Install from source](from-source.md#codex-cli). |
 | `Could not find the audio engine binary for <platform>-<arch>…` | Only `linux-x64` and `darwin-arm64` have a sidecar package; on Apple silicon, `node -p process.arch` must print `arm64`. If npm skipped optional dependencies (`--omit=optional`, or `optional=false` in `.npmrc`), install again without that. In a checkout, run `pnpm audio:package`. |
 | The build stops in `alsa-sys` with `Pkg-config failed - usually this is because alsa development headers are not installed` | Install `libasound2-dev` (Debian, Ubuntu) or `alsa-lib-devel` (Fedora) ([from-source.md, step 1](from-source.md#1-system-packages)). The build already uses `/usr/bin/pkg-config`, so a Conda `pkg-config` first on `PATH` is not the cause. |
 | The build stops in `opusic-sys` asking whether `cmake` is installed | Install CMake and a C toolchain ([from-source.md, step 1](from-source.md#1-system-packages)). |
 | Cargo says a package `cannot be built because it requires rustc <version> or newer` | Run `rustup update`. The build uses `~/.cargo/bin/cargo` whenever it exists, even when another `cargo` comes first on `PATH`. |
+| `pnpm --dir harness/hosts/codex-cli link --global` cannot find the global bin directory | Run `pnpm setup`, open a new shell, and link again. |
 | Warnings about the other platform's sidecar package during `pnpm install` | Expected: each sidecar package installs only on its own platform. |
 | A host still behaves like before after `git pull` | Build output is not tracked by git. Run `pnpm install`, `pnpm build` and `pnpm audio:package`, then restart the host ([from-source.md, Update](from-source.md#update)). |
 
@@ -131,7 +134,7 @@ key and the lookup order are in [configuration.md](../reference/configuration.md
 | `<path>/.livecode.json sets baseUrl, … which decide where your API key is sent. …` | A project configuration may not choose where your key goes. Move those fields to `~/.config/livecode/config.json`, point `LIVECODE_CONFIG` at the file, or set `LIVECODE_TRUST_PROJECT_CONFIG=1` if you trust the project. |
 | `frontend.websocketUrl must be a ws(s) URL without embedded credentials` or `frontend.baseUrl must be an HTTP(S) URL without embedded credentials` | Use a `ws://`, `wss://`, `http://` or `https://` URL with no user name or password. |
 | `frontend.websocketUrl is required for the qwen-audio-realtime protocol` | Add `frontend.websocketUrl`. |
-| (internal) `flexislm-duplex needs frontend.websocketUrl`, `FlexiSLM server refused the session: <reason>`, or `voice did not start within 40 s` with a FlexiSLM frontend | Point `frontend.websocketUrl` at a running `flexislm_serve` that accepts the session. |
+| (internal) `amphionlive-1 needs frontend.websocketUrl`, `FlexiSLM server refused the session: <reason>`, or `voice did not start within 40 s` with a FlexiSLM frontend | Point `frontend.websocketUrl` at a running `flexislm_serve` that accepts the session. |
 | No sound, or sound at the wrong speed, with a WebSocket frontend | `frontend.outputSampleRate` does not match the rate the model sends. |
 
 ## Pi
@@ -147,6 +150,7 @@ key and the lookup order are in [configuration.md](../reference/configuration.md
 | --- | --- |
 | `/live` is an unknown command | Claude Code started without `--plugin-dir`, or with a folder that is not the plugin; it must contain `.claude-plugin/plugin.json`. |
 | `LiveCode: the voice host is slow to start; /live waits for it.` or `LiveCode: the voice host is still starting; try again in a moment.` | LiveCode's host process did not announce itself within 20 s. Wait a moment and run `/live` again. |
+| `LiveCode: the voice host could not start: <reason>. Update livecode-claude (…) and restart Claude Code.` | The reason names the cause. The host runs on the `node` on Claude Code's `PATH` (`LIVECODE_CLAUDE_NODE` names another), which must be Node.js 22.19 or newer. In a checkout, run `pnpm build` so `harness/hosts/claude-code/dist/src/host.js` exists; with the published package, install it again. Then restart Claude Code. |
 | `LiveCode: the voice host speaks protocol <n>, this mod <m>. …` | The plugin folder and the host come from different versions. Update or rebuild both and restart Claude Code; no other host starts in that session. |
 | 0.1.0: `LiveCode: the voice host is not running.` | The host failed to start, and 0.1.0 gives no reason. Start Claude Code with `--debug-file <path>` and look for `livecode-host:` and `livecode:` lines in that file. |
 
@@ -156,6 +160,7 @@ key and the lookup order are in [configuration.md](../reference/configuration.md
 | --- | --- |
 | `LiveCode needs its SessionStart hook context. Review LiveCode's hooks in /hooks, then start or resume the session. If /hooks lists none, run livecode-codex install again.` | Do as it says. The `SessionStart` hook records the session for LiveCode, so a session started before you enabled the hooks has to be resumed. |
 | `/hooks` lists no LiveCode hooks | Run `livecode-codex install` again; `codex plugin list` must list `livecode-codex@livecode` as installed and enabled. |
+| `livecode-codex`, `livecode-codex-host` or `livecode-codex-hook` is not found | They are not on `PATH`. Run `pnpm --dir harness/hosts/codex-cli link --global` in the checkout (after `pnpm setup` if pnpm asks), then check with `which livecode-codex-host livecode-codex-hook`. |
 | `Saved draft mode requires composer access. Run the LiveCode action "draft off" first.` | Draft mode was remembered in Pi or Claude Code, and Pi, Claude Code and Codex CLI share the remembered switches. Run `$live draft off`; this turns draft mode off for the other hosts too. |
 | `this Codex client cannot open MCP setting dialogs. Name what you want instead, such as "ptt on" or "config voice marin"; devices stay the system default.` | Name the setting and value in your request instead of opening a dialog. |
 | `Realtime API key is missing` although the variable is set in your shell | Codex CLI passes the MCP server only the variables in [configuration.md](../reference/configuration.md#codex-cli-passes-only-listed-variables). Keep any other key in `~/.config/livecode/.env` or save it with `$live config apiKey`. |
@@ -181,6 +186,7 @@ key and the lookup order are in [configuration.md](../reference/configuration.md
 `livecode-dsh` bundle), `pnpm --dir "$PROFILE" install` ran, and one of these lists it:
 
 ```bash
+pnpm --dir "$PROFILE" list @amphionteam/livecode-dsh --depth 0   # published package
 pnpm --dir "$PROFILE" list livecode-dsh --depth 0                   # source install
 ```
 

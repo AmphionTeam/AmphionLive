@@ -68,6 +68,8 @@ Use the canonical terms in [glossary.md](../glossary.md).
 | notice (`FrontendNotice`) | event, when a notice is meant |
 | DSH, Codex CLI, ChatGPT voice login, FlexiSLM | Dsh; Codex alone for the host; Codex voice; LiveCode-V1 |
 
+Name packages by npm name in prose (`@amphionlive/core`) and by folder in file tables
+(`harness/core`).
 
 ## Formatting
 
@@ -83,6 +85,7 @@ Use the canonical terms in [glossary.md](../glossary.md).
 - Diagrams are ASCII in `text` fences. A flow fits on one line where it can:
   `voice model -> core -> adapter -> coding agent`.
 - Relative links between docs, with GitHub anchors. Package READMEs are published, so they
+  link with absolute URLs under `https://github.com/AmphionTeam/AmphionLive/blob/main/`.
 - Mark lab material "(internal)".
 
 ## Page shapes
@@ -99,6 +102,7 @@ Use the canonical terms in [glossary.md](../glossary.md).
 | Contributing | `CONTRIBUTING.md`, `docs/contributing/` | Rules and procedures as lists and tables |
 | Project, design | `docs/project/`, `docs/design/` | Positioning and decisions; proposals with a status ([design/README.md](../design/README.md)) |
 | Lab | `docs/lab/` | Internal research material, marked in its first line |
+| Package README | `harness/hosts/codex-cli/`, `harness/hosts/dsh/` | What it is, absolute links, build and verify; release staging copies it, so it stays at that path |
 
 Every host page has these sections, in order: a goal sentence with links to install and
 the shared guides; `## Install`; `## Start a voice session`; `## Commands`
@@ -153,6 +157,7 @@ repository. Add every new doc to [docs/README.md](../README.md) in the same pull
 | `/live` in the controller | [controller.md](../architecture/controller.md) |
 | The sidecar or its IPC | [audio-engine.md](../architecture/audio-engine.md) |
 | The DSH pet API | [dsh-pet-api.md](../reference/dsh-pet-api.md) |
+| A dataset or export format | [datasets.md](../recording/datasets.md) |
 | A check, script, workflow or toolchain version | [testing.md](testing.md) or [development.md](development.md) |
 | The release process | [releasing.md](releasing.md) |
 | Scope or direction | [decisions.md](../project/decisions.md), as a dated entry |
@@ -161,6 +166,7 @@ repository. Add every new doc to [docs/README.md](../README.md) in the same pull
 
 ## The docs check
 
+`pnpm docs:check` (`scripts/check-docs.mjs`) runs in CI on every pull request. It reads
 every Markdown file git lists, except the agent skills in `packages/*/plugin/skills/`, and
 prints `path:line: message` per problem.
 

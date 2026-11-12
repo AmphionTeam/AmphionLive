@@ -8,6 +8,7 @@ import {dirname, join, resolve} from 'node:path';
 import {createInterface} from 'node:readline';
 // The plugin root is the staged package (dist/host.js beside the manifests), not the source tree.
 if (!process.argv[2]) {
+  console.error('Usage: node scripts/codex-cli-host-smoke.mjs <staged-package>/dist/host.js (pnpm package:check runs it)');
   process.exit(2);
 }
 const host = resolve(process.argv[2]);

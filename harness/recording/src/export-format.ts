@@ -1,3 +1,5 @@
+import type {Channel, FrontendNotice} from '@amphionlive/core';
+import {MEMORY_TOOL, savedMemoriesBlock} from '@amphionlive/provider-amphionlive1/contract';
 import type {VoiceLogItem} from './voice-log.js';
 
 // The codex provider prefixes every delegation context append with this.
@@ -16,7 +18,13 @@ const DELEGATE_TOOL: FineTuneTool = {
     },
   },
 };
+
 export interface SpokenLine {
+  role: 'user' | 'assistant';
+  text: string;
+  echo?: 'request' | 'result' | 'filler';
+}
+
 /** Audio-aligned voice message, independent of the audio engine implementation. */
 export type VoiceMessage =
   | {
@@ -44,7 +52,69 @@ export type VoiceMessage =
     };
 
 export type ExportEvent =
+  | {type: 'spoken'; startedAt: string; endedAt: string | null; lines: SpokenLine[]}
+  | {type: 'user'; at: string; text: string}
+  | {
+      type: 'assistant';
+      at: string;
+      model?: string;
+      stopReason?: string;
+      thinking: string | null;
+      text: string;
       /** Native tool call id; missing in logs that never stored one. */
+      toolCalls: Array<{id?: string; name: string; arguments: unknown}>;
+      usage: {input: number; output: number; reasoning: number};
+    }
+  | {
+      type: 'tool_result';
+      at: string;
+      toolCallId?: string;
+      name: string;
+      isError: boolean;
+      text: string;
+    };
+
+/** One side of the voice session as a training message; `t` is seconds on the recording's clock. */
+export type TrainingVoiceMessage = (
+  | VoiceMessage
+  | {
+      role: 'user' | 'assistant';
+      type: 'speech';
+      t?: number;
+      text: string;
+      echo?: SpokenLine['echo'];
+    }
+) & {at: string};
+
+/** One message of the coding agent's conversation, in the order it happened. */
+export type TrainingAgentMessage = (
+  | {role: 'user'; content: string}
+  | {
+      role: 'assistant';
+      model?: string;
+      stopReason?: string;
+      thinking: string | null;
+      content: string;
+      toolCalls: Array<{id: string; name: string; arguments: unknown}>;
+      usage: {input: number; output: number; reasoning: number};
+    }
+  | {role: 'tool'; toolCallId: string | null; name: string; isError: boolean; content: string}
+) & {at: string; t?: number};
+
+/** The recorded audio of a `/live record` session; every `t` and `audio` span indexes into it. */
+export interface RecordingInfo {
+  id: string;
+  /** Wall-clock time of the tracks' time 0. */
+  epochMs: number;
+  startedAt: string;
+  sampleRate: number;
+  durationSeconds: number;
+  /** Full-length FLAC tracks next to the export, both starting at time 0. */
+  audio: {user: string; assistant: string};
+  /** The segmented `sessions.jsonl` sessions written from the same recording. */
+  datasetSessions: string[];
+}
+
 /**
  * A notice the runtime gave the voice frontend, before any frontend worded it.
  * A recording made with one frontend can be rendered for another from these,
@@ -57,13 +127,48 @@ export interface FrontendNoticeRecord {
   notice: FrontendNotice;
 }
 
+export interface ReadExportOptions {
+  /** Keep only what happened in this wall-clock range (epoch ms). */
+  window?: {from: number; to: number};
+  recording?: RecordingInfo;
+  /** The voice side as the recorder saw it, with audio spans; replaces the text-only one. */
+  voice?: VoiceMessage[];
   /** What the runtime told the voice frontend, as the recorder saw it. */
   notices?: FrontendNoticeRecord[];
+}
+
+export interface LiveCodeExport {
+  session: {
+    id: string;
     harness?: 'pi' | 'dsh' | 'claude' | 'codex';
+    cwd: string;
+    path: string;
+    model: {provider: string; id: string} | null;
+    thinkingLevel: string;
+    voice: {
+      model: string;
+      startedAt?: string;
+      endedAt?: string;
+      exchanges: number;
+      durationMs?: number;
+    };
+  };
+  /** Present for `/live record` sessions. */
+  recording?: RecordingInfo;
   /** Present for `/live record` sessions: the notices behind the voice model's backend context. */
   frontend?: {notices: FrontendNoticeRecord[]};
+  /** The same session in the shape each model trains on: two interleaved message lists. */
+  training: {
+    /** The realtime voice model: user speech, its own speech, delegations, and backend context. */
+    voice: TrainingVoiceMessage[];
+    /** The coding agent: user, assistant (thinking, text, tool calls) and tool results. */
+    agent: TrainingAgentMessage[];
+  };
+  events: ExportEvent[];
   /** Missing historical model inputs or unsupported conversion details. */
   warnings?: string[];
+}
+
 /** A message in the OpenAI chat fine-tuning format. */
 export type FineTuneMessage =
   | {role: 'system'; content: string}
@@ -125,6 +230,8 @@ export function buildVoiceSample(
       open = undefined;
       messages.push({role: item.role, content: item.text});
     } else if (item.kind === 'delegation') {
+      messages.push({
+        role: 'assistant',
         content: null,
         tool_calls: [
           {
@@ -141,6 +248,8 @@ export function buildVoiceSample(
       messages.push(open.message);
     } else if (item.kind === 'memory') {
       // As trained: the call gets no tool message.
+      messages.push({
+        role: 'assistant',
         content: null,
         tool_calls: [
           {
@@ -170,8 +279,77 @@ export function buildVoiceSample(
       ? [DELEGATE_TOOL, {type: 'function', function: MEMORY_TOOL}]
       : [DELEGATE_TOOL],
   };
+}
+
+/** The voice side from the session log alone: settled lines, with no audio to point at. */
 export function spokenVoice(
   events: readonly ExportEvent[],
+  clock: (iso: string) => {t?: number}
+): TrainingVoiceMessage[] {
+  const messages: TrainingVoiceMessage[] = [];
+  for (const event of events) {
+    if (event.type !== 'spoken') continue;
+    for (const line of event.lines) {
+      messages.push({
+        role: line.role,
+        type: 'speech',
+        text: line.text,
+        ...(line.echo ? {echo: line.echo} : {}),
+        at: event.startedAt,
+        ...clock(event.startedAt),
+      });
+    }
+  }
+  return messages;
+}
+
+/** The agent conversation with tool results paired to the calls that asked for them. */
 export function buildAgentMessages(
   events: readonly ExportEvent[],
+  clock: (iso: string) => {t?: number}
+): TrainingAgentMessage[] {
+  const messages: TrainingAgentMessage[] = [];
+  // Calls still waiting for a result, in the order they were made.
+  const pending: Array<{id: string; name: string}> = [];
+  let calls = 0;
+  for (const event of events) {
+    if (event.type === 'user') {
+      messages.push({role: 'user', content: event.text, at: event.at, ...clock(event.at)});
+    } else if (event.type === 'assistant') {
+      const toolCalls = event.toolCalls.map(call => {
+        const id = call.id ?? `call_${++calls}`;
+        pending.push({id, name: call.name});
+        return {id, name: call.name, arguments: call.arguments};
+      });
+      messages.push({
+        role: 'assistant',
+        ...(event.model ? {model: event.model} : {}),
+        ...(event.stopReason ? {stopReason: event.stopReason} : {}),
+        thinking: event.thinking,
+        content: event.text,
+        toolCalls,
+        usage: event.usage,
+        at: event.at,
+        ...clock(event.at),
+      });
+    } else if (event.type === 'tool_result') {
       // Pair by the native id; fall back to the oldest open call of that name for logs without
+      // ids. A result whose call is outside the kept window stays unpaired.
+      let index = event.toolCallId ? pending.findIndex(call => call.id === event.toolCallId) : -1;
+      if (index < 0 && !event.toolCallId) {
+        index = pending.findIndex(call => call.name === event.name);
+      }
+      const [call] = index >= 0 ? pending.splice(index, 1) : [];
+      messages.push({
+        role: 'tool',
+        toolCallId: call?.id ?? null,
+        name: event.name,
+        isError: event.isError,
+        content: event.text,
+        at: event.at,
+        ...clock(event.at),
+      });
+    }
+  }
+  return messages;
+}

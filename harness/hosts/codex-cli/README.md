@@ -9,12 +9,17 @@ and Claude Code adapters, and never patches, bundles or replaces Codex CLI.
 ## Status
 
 - **Not published.** The published 0.1.0 has no Codex CLI plugin, so
+  `npm install -g @amphionteam/livecode-codex` fails with `E404`; install it
+  [from source](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/get-started/from-source.md#codex-cli).
 - **Checked with** Codex CLI 0.165.0 and 0.166.0; CI pins 0.166.0. A spoken session with a
   physical microphone has not been verified with the plugin.
 - **Outside the plugin interface:** draft mode, a talk key, terminal captions and spoken
+  approvals ([known limitations](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/get-started/hosts/codex-cli.md#known-limitations)).
 
 | Topic | Page |
 | --- | --- |
+| Commands, tools, what you see, where files go, environment variables | [Codex CLI guide](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/get-started/hosts/codex-cli.md) |
+| The hooks, the cooperative hand-off and the adapter contract | [hosts architecture](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/architecture/hosts.md#codex-cli-mcp-server-hooks-and-the-live-skill) |
 
 ## How it works
 
@@ -33,6 +38,7 @@ and the code in `src/`.
 | `livecode-codex-hook` (`src/hook.ts`) | The hook command |
 
 Keep no `plugin.json` at the plugin root: Codex CLI then reads it instead of
+`.codex-plugin/plugin.json` and finds none of the hooks. `pnpm package:check` rejects one.
 
 Every tool requires the exact `sessionId` the SessionStart hook supplies and returns a
 snapshot of the session: `running`, `status`, `switches`, waiting `instructions` and
@@ -56,8 +62,12 @@ pnpm package:check           # ends with "Installed … from a scoped registry; 
 ```
 
 - `pnpm package:check` needs Rust. It installs every staged package from a local registry,
+  then runs `scripts/codex-cli-host-smoke.mjs`: with `codex` on the `PATH` (or
   `LIVECODE_TEST_CODEX` naming one) it registers and removes the plugin in an isolated
   `CODEX_HOME` and checks MCP discovery, the hook context, `live status` and shutdown;
   without Codex CLI it checks the MCP server alone.
 - `pnpm check:startup-imports` loads only the package's `index`, not `host.js`, so it does
   not guard what the MCP server imports at startup.
+- New tests go where
+  [testing.md](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/contributing/testing.md#where-tests-go)
+  says.

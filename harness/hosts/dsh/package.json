@@ -1,4 +1,6 @@
 {
+  "name": "@amphionlive/host-dsh",
+  "license": "MIT",
   "version": "0.1.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -60,6 +62,13 @@
   "dependencies": {
     "@deepseek-ai/dsh-typert-protocol": "0.2.0-rc.2",
     "electron": "44.9.0",
+    "@amphionlive/audio-io": "workspace:*",
+    "@amphionlive/controller": "workspace:*",
+    "@amphionlive/core": "workspace:*",
+    "@amphionlive/recording": "workspace:*",
+    "@amphionlive/provider-amphionlive1": "workspace:*",
+    "@amphionlive/provider-codex": "workspace:*",
+    "@amphionlive/provider-realtime": "workspace:*",
     "zod": "4.6.5"
   },
   "peerDependencies": {

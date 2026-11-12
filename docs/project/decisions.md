@@ -50,6 +50,8 @@ purpose.
   exact text, as trained, with no receipt to the model and a notice to the user.
 - **Why:** No host implemented the `HarnessAdapter.memory` port, so trained `memory` calls
   were dropped and the list was always empty; a store in core works in every host.
+- **Evidence:** #81 (`ece5bf7`); `harness/core/src/memories.ts`; `OrchestratorOptions.memory`
+  in `harness/core/src/orchestrator.ts`. Supersedes the optional `HarnessAdapter.memory`
   port added in #53.
 
 ## 2026-11-05: Drop LiveCode-V1; FlexiSLM is the one trained frontend
@@ -60,6 +62,7 @@ purpose.
   wording, delegate kinds, memory tool and pacing of `livecode_v1`, its training protocol.
 - **Why:** FlexiSLM is the model in training for LiveCode (#81); the LiveCode-V1 code served
   only the other model, and what both share stays in one place.
+- **Evidence:** #81 (`ece5bf7`); `harness/provider/amphionlive1/src/flexislm-contract.ts` and its
   [fixture and test](../architecture/frontends.md#changing-the-trained-contract).
 
 ## 2026-11-04: Wire up only what the training data has: `delegate` and `memory`
@@ -72,6 +75,7 @@ purpose.
   to model-facing behavior start in the training data.
 - **Evidence:** #79 (closed unmerged for that reason; branch `docs/livecode-note-tool` keeps
   the generic session-tool plumbing); #81 ("only connects what the training data already
+  has"); `DELEGATE_KINDS`, `MEMORY_OPS` in `harness/provider/amphionlive1/src/flexislm-contract.ts`.
 
 ## 2026-11-04: The Codex CLI plugin carries only its Codex manifest
 
@@ -88,11 +92,13 @@ purpose.
 
 - **Decision:** CI compares launch to first model request with and without LiveCode for Pi,
   Claude Code and Codex CLI, and DSH's launch to a usable web UI, on pinned host versions
+  (the startup comparisons, not carried into AmphionLive); overhead is
   report-only unless a manual run sets `max_overhead_ms`, and since #69 the Codex CLI job
   fails when Codex CLI does not discover every LiveCode hook.
 - **Why:** LiveCode must not slow its host's startup (#24) and only DSH had a measurement;
   the Codex CLI comparison is what showed its hooks never loaded.
 - **Evidence:** #68 (`d884b4f`); `.github/workflows/host-startup.yml`,
+  `scripts/host-startup-benchmark.mjs`; `.github/workflows/dsh-startup.yml` (`005bc5d`).
 
 ## 2026-10-28: Codex CLI through its official plugin interfaces, with Codex unmodified
 
@@ -104,6 +110,8 @@ purpose.
   making host extension permission the distribution contract; public plugin APIs keep
   LiveCode installable into the user's Codex CLI and consistent with the other hosts.
 - **Evidence:** #65 (`332e801`); `git show ece5bf7:docs/topics/codex-cli-adapter/progress.md`
+  ("Issues and capability boundaries"); `harness/hosts/codex-cli/src/host.ts` (tools);
+  `answerApproval` in `harness/hosts/codex-cli/src/adapter.ts`.
 
 ## 2026-10-25: Draft mode is an opt-in switch, with no talk-key binding
 
@@ -115,18 +123,23 @@ purpose.
 - **Why:** A misheard coding request costs an agent turn and another to undo it, and a
   switch keeps the default flow; DSH, and later Codex CLI (#65), expose neither the
   composer nor a one-shot model call to plugins.
+- **Evidence:** #63 (`8fc9ce6`); `harness/core/src/draft.ts`.
 
 ## 2026-10-24: Research code moves to the lab package
 
 - **Decision:** Recording and dataset building, the export and fine-tuning formats, the
+  voice model's log and the experimental full-duplex frontends live in `harness/recording`
+  (`@amphionlive/recording`). Product packages reach its index and frontends only through
   `import()`, apart from its [pure helper subpaths](../architecture/overview.md#packages);
   `provider-realtime` registers only the cloud frontend, and the lab its own when loaded.
 - **Why:** The plugins, and so every install, carried as much research code as product
   code; a separate package bundles as its own chunk and could be published apart.
+- **Evidence:** #62 (`891e184`); `scripts/startup-import-check.mjs` (deferred packages and the
   allowed pure subpaths).
 
 ## 2026-10-24: One `/live` controller for the terminal hosts; DSH keeps its own
 
+- **Decision:** `harness/controller` (`@amphionlive/controller`) holds what each host's
   `/live` had copied (switches and where they are remembered, voice on and off,
   push-to-talk, agent notices, devices, frontend configuration, recording), and a host
   plugs in its adapter and a `HostShell`. It served Pi and Claude Code, then Codex CLI
@@ -135,6 +148,8 @@ purpose.
 - **Why:** Pi and Claude Code carried the same controller twice (37 methods in common) and
   had started to drift; DSH's generation-cancelled starts, talk tokens and desktop pet have
   no counterpart in the terminal hosts.
+- **Evidence:** #62 (`a8c9163`); `HostShell` in `harness/controller/src/controller.ts`;
+  `harness/hosts/dsh/src/controller.ts`.
 
 ## 2026-10-24: The Claude Code host starts on demand
 
@@ -144,11 +159,13 @@ purpose.
   relay the agent's turns, tools and drafts (mod protocol version 2).
 - **Why:** A session that never uses voice should not pay for a second process or stream
   every turn to it.
+- **Evidence:** #62 (`b9170f8`); `harness/hosts/claude-code/plugin/hooks/protocol.ts`.
 
 ## 2026-10-22: Release host packages to GitHub Packages with the shared code bundled
 
 - **Decision:** Each host ships as one package under `@petrichor20211`, plus one sidecar
   package per platform, with the unpublished workspace packages bundled in by
+  `scripts/stage-release.mjs` (dynamic imports kept as separate chunks); GitHub Packages
   serves them to people with repository access, not the public npm registry. Package names
   and what has shipped: [releasing.md](../contributing/releasing.md).
 - **Why:** Users install a host plugin without a clone or a Rust toolchain, while the
@@ -162,6 +179,7 @@ purpose.
 - **Why:** In review, a voice approval held by the mod blocked every later mod event for up
   to 120 s; hosts that own their approval UI keep it.
 - **Evidence:** #59 (`02a916a`, "Review fixes"); `answerApproval` in
+  `harness/hosts/claude-code/src/adapter.ts` and `harness/hosts/codex-cli/src/adapter.ts`.
 
 ## 2026-10-21: The voice benchmark lives in its own repository
 
@@ -180,6 +198,7 @@ purpose.
 - **Decision:** `/live notify on` connects voice in push-to-talk and keeps it connected, so
   the agent is heard within a second or two; the opt-in "Connect only when needed"
   (`switches.ondemand`) connects when the agent has something to say and disconnects after
+  30 s of quiet (`ON_DEMAND_IDLE_MS` in `harness/controller/src/controller.ts`).
 - **Why:** Codex's own voice host keeps its realtime session open, sending silence while
   muted rather than reconnecting; a fresh connect took about 3.5 s.
 - **Evidence:** `98623e2`; `fdefdbe` (the earlier on-demand default it replaced).
@@ -197,6 +216,7 @@ purpose.
   API lets an existing pet keep its own presentation.
 - **Evidence:** `e998cf8`; `034c6d5`; `577b66f` (the ignored mode switch);
   `git show ece5bf7:docs/topics/dsh-external-pet/progress.md` ("Goal and decision");
+  `git show ece5bf7:docs/topics/dsh-desktop-voice/progress.md`; `harness/hosts/dsh/src/pet-api.ts`.
 
 ## 2026-10-18: One seam for hosts and one for voice frontends
 
@@ -210,6 +230,7 @@ purpose.
 - **Why:** The host and the voice frontend are what varies; each adapter copied progress
   logic and startup, and core worded every message for the cloud models, so a trained
   frontend or another host meant another copy.
+- **Evidence:** #53 (`4d57880`); `harness/core/src/types.ts`; `tests/harness-contract.test.ts`.
 
 ## 2026-10-16: The voice frontend comes from the configuration
 
@@ -221,6 +242,7 @@ purpose.
   unless the user sets `LIVECODE_TRUST_PROJECT_CONFIG=1`.
 - **Why:** The Codex realtime endpoint is private and may change, so the voice model must be
   replaceable; a cloned repository must not choose where the user's key is sent.
+- **Evidence:** #50 (`261d174`); `83d8554`; `harness/provider/realtime/src/config.ts`
   (`ENDPOINT_FIELDS`, `projectConfigTrusted`).
 
 ## 2026-10-11: The voice stack loads on the first `/live start`
@@ -231,6 +253,7 @@ purpose.
 - **Why:** On a WSL checkout on a Windows drive, LiveCode's share of Pi startup fell from
   about 8.1 s to 0.7 s, with about 0.1 s on the first `/live start`; the check caught a
   top-level import that loaded a second copy of Pi.
+- **Evidence:** #17 (`761cdce`, `67bda6d`, `d0174a8`); `scripts/startup-import-check.mjs`.
 
 ## 2026-10-10: Plans live on the roadmap project, history in commits
 
@@ -267,12 +290,15 @@ purpose.
   on another plugin, and everything above `RealtimeProvider` stays independent of any one
   voice model.
 - **Why:** The protocol is small (8 server and 5 client event types in
+  `harness/provider/codex/src/provider.ts`) while the interaction state machine is the hard
   part and belongs in a host-independent core; the Codex realtime endpoint is private,
   reached by imitating Codex Desktop's requests, and may change or require attestation.
 - **Evidence:** `git show 18d4510:docs/ROADMAP.md` (sections 1.2 and 1.5);
+  `harness/core/src/types.ts` (`RealtimeProvider`).
 
 ## 2026-10-09: The audio engine is a Rust sidecar built from published crates
 
+- **Decision:** `harness/audio-io` is a small Rust process, LiveCode's glue over
   published crates (device I/O, echo cancellation, resampling, Opus, WebRTC), driven over
   stdio with length-prefixed JSON frames and shipped as one prebuilt binary package per
   platform: a separate process, not a Node native module, that does not depend on core.
@@ -281,3 +307,4 @@ purpose.
   too heavy, and copying Codex's or another plugin's audio source was ruled out; a separate
   process isolates native crashes from the host and works with any host.
 - **Evidence:** `git show 18d4510:docs/ROADMAP.md` (section 1.6); `2e5208a`; `9f42b45`
+  (removed `CodexVoiceHostEngine`); `harness/audio-io/crate/`.

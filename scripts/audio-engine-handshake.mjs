@@ -3,6 +3,7 @@ import {spawn} from 'node:child_process';
 import path from 'node:path';
 
 const executable = process.platform === 'win32' ? 'livecode-voice.exe' : 'livecode-voice';
+const binary = process.argv[2] ?? path.resolve('harness/audio-io/crate/target/debug', executable);
 const child = spawn(binary, [], {stdio: ['pipe', 'pipe', 'inherit']});
 const exit = new Promise((resolve, reject) => {
   child.once('error', reject);

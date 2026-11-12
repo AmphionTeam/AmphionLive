@@ -2,7 +2,7 @@
 
 What a reviewer checks on a LiveCode pull request: where a change belongs, which surfaces
 need a version bump, and what blocks a merge. The workflow is in
-[CONTRIBUTING.md](../../CONTRIBUTING.md), the code rules in [coding-style.md](coding-style.md)
+[CONTRIBUTING.md](../../.github/CONTRIBUTING.md), the code rules in [coding-style.md](coding-style.md)
 and the checks in [testing.md](testing.md).
 
 ## How review works
@@ -12,7 +12,7 @@ and the checks in [testing.md](testing.md).
 - One change per pull request; unrelated fixes, renames and formatting get their own.
 - Fill in the template: what changed, why, which hosts, how it was tested, startup impact,
   the docs and feature matrix updated.
-- Run the [checks](../../CONTRIBUTING.md#checks-before-a-pull-request) and review your diff
+- Run the [checks](../../.github/CONTRIBUTING.md#checks-before-a-pull-request) and review your diff
   against the checklist below before asking for review.
 - Say how you tested, with host versions and platforms. Keep "verified" (you ran it) apart
   from "expected"; a voice change tested only on fakes says so.
@@ -31,7 +31,9 @@ and the checks in [testing.md](testing.md).
 A **block** must be fixed before merge:
 
 - CI fails, or a check from the pull request list fails locally.
+- New logic has no test where [testing.md](testing.md#where-tests-go) puts it.
 - The wrong layer, or a change that belongs nowhere in main ([Layering](#layering)).
+- A versioned surface changed without its bump.
 - Host startup made more expensive without a stated reason.
 - A secret, credential, server address, account name or personal absolute path in the
   diff; user data written readable by others.
@@ -47,7 +49,14 @@ approval.
 
 ### Correctness and tests
 
+- [ ] New logic has a test ([where](testing.md#where-tests-go)); a bug fix has a test that
   fails without it.
+- [ ] A contract change in `harness/core/src/types.ts` updates every implementation in the
+  same pull request: every adapter for `HarnessAdapter`; every frontend for
+  `RealtimeProvider`.
+- [ ] A change to the AmphionLive-V1 contract changes `model_serving/config/` and
+  `harness/provider/amphionlive1` together, and `tests/amphionlive1-contract.test.ts` passes.
+- [ ] A new host covers every touch point in [hosts.md](../architecture/hosts.md).
 - [ ] Every callback a host calls catches its own failures; each `catch` reports, falls back
   or retries, or says in one line why it drops the error.
 - [ ] A path that starts voice also stops it: a failed start closes what it opened.
@@ -60,6 +69,13 @@ Ask in this order:
 
 | The change is about | It belongs in | Watch for |
 | --- | --- | --- |
+| Orchestration every host and frontend shares: the task slot, pacing, approvals, typed input, notices | core (`harness/core`) | No host, frontend or UI import; no npm dependencies |
+| `/live` behavior shared by Pi, Claude Code and Codex CLI: actions, switches, dialogs, configuration, recording, the say tool | controller (`harness/controller`) | Nothing host-specific; differences go through `HostShell`. DSH gets a feature only when it is ported to its own controller |
+| How one voice model is reached, or how it words a notice | the frontend: `harness/provider/codex`, `harness/provider/realtime`, `harness/provider/amphionlive1/src` | Cloud and FlexiSLM wording rules in [Model-facing behavior](#model-facing-behavior) |
+| Translating one host's events or UI | that host's adapter (`harness/hosts/*`) | Text shared by hosts is not copied again; the four copies of `VOICE_AGENT_GUIDANCE` change together ([which](../architecture/voice-interaction.md#what-each-prompt-is-for)) |
+| Recording sessions and exporting them | `harness/recording` | Its root loads only on demand (`/live start`, `/live export`); hosts load only its startup-safe subpaths |
+| Serving AmphionLive-V1 | `model_serving/` | Changes to what a session is told change the contract on both sides |
+| Training data and benchmarks | EmiliaDuplex | Not in this repository |
 | Something for one business customer, model-facing behavior the training data lacks, a hosted feature loaded at host startup, or server addresses, credentials or account IDs | nowhere in main | Its own repository or deployment |
 
 Two rules apply to every layer:
@@ -76,10 +92,12 @@ A versioned surface changed without a version bump is a block: the sidecar IPC, 
 Claude Code mod and host wire, the DSH pet API, the DSH voice remote, the voice-session
 driver, the FlexiSLM frames and delegation contract, the Pi confirmation events, and the
 Codex CLI MCP tools with their skill ([overview.md](../architecture/overview.md#public-surfaces)
+has each version and rule). Workspace packages are unpublished; tests, not versions, hold their
 contracts.
 
 - [ ] A new config key or environment variable is in
   [configuration.md](../reference/configuration.md) with its default.
+- [ ] A dataset or export format change updates [datasets.md](../recording/datasets.md).
 - [ ] A release version change sets the same version in the four adapters and both
   platform packages ([releasing.md](releasing.md)).
 
@@ -102,6 +120,7 @@ contracts.
   the default mode.
 - [ ] A project-level `.livecode.json` cannot set endpoint fields (`baseUrl`,
   `websocketUrl`, `apiKeyEnv`, `authHeader`) unless `LIVECODE_TRUST_PROJECT_CONFIG=1`
+  (`ENDPOINT_FIELDS` in `harness/provider/realtime/src/config.ts`).
 - [ ] Nothing opens the microphone unless the user started voice or turned on a switch that
   starts it (the talk key, or agent notices connecting when the agent has something to
   say), and nothing records unless the user turned recording on.
@@ -114,6 +133,8 @@ contracts.
 - [ ] A FlexiSLM wording change goes to Duplex, the FlexiSLM training repository, first;
   then the fixture is regenerated and `flexislm-contract.ts` changed to match
   ([frontends.md](../architecture/frontends.md#changing-the-trained-contract)).
+- [ ] Cloud instructions change only in `harness/core/src/prompt.ts`, cloud notice wording
+  only in `harness/core/src/cloud-notices.ts`.
 - [ ] Approval text stays untrusted: the model treats titles and summaries as data, and only
   a whole-utterance `approve` or `deny` answers.
 - [ ] Words the model or the user sees are quoted in the pull request, so a reviewer can

@@ -1,5 +1,6 @@
 """Many realtime FlexiSLM duplex sessions on one GPU, over the same WebSocket protocol as ``server.py``.
 
+python -m amphionlive1.batched_server --checkpoint /path/to/checkpoint-4000 [--port 8765] [--max-sessions 32]
 
 Each connection is one independent session (``batched_engine``): the Thinker steps of all sessions run batched,
 dots speaks from a pool of talker processes (``--talker-procs``, optionally on another GPU: ``--talker-device``).
@@ -16,6 +17,7 @@ Long calls and user captions (``long_session``, ``user_asr``; additive, older cl
 
 - ``{"type": "user.text", "delta": "...", "final": false}``: the user's speech as text, appended to the current
   line; ``{"type": "user.text", "delta": "", "final": true, "text": "<the whole line>"}`` ends the line (after
+  ``--asr-final-ms`` without new words, at a continuation, or at the session's end). ``--user-asr`` turns it on; it is off.
 - ``{"type": "session.continued", "reason": "context_limit", "frame": f, "context_tokens": n}``: the session reached
   ``--continue-at`` of its ``--max-slots`` Thinker cache and was continued in place at a quiet point (a fresh state
   with the same mode / memories / voice plus a transcript of the call); audio, events and frame numbers go on.
@@ -33,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import http
 import json
 import signal
@@ -44,6 +47,14 @@ import numpy as np
 import torch
 import yaml
 
+from amphionlive1 import hot_swap
+from amphionlive1.batched_engine import Engine
+from amphionlive1.engine import MODES
+from amphionlive1.long_session import add_long_arguments
+from amphionlive1.recording import CallRecorder, free_gb, record_name, source_commit
+from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
+from amphionlive1.model import load_model
+from amphionlive1.talker import TalkerPool
 
 INPUT_SR = 16000
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -55,11 +66,13 @@ VOICES_DIR = REPO_ROOT / 'voices'
 # (checkpoint-5000 on) needs header_frames: 1 and talker_number_words: true; checkpoint-4000 of the first run has
 # neither. Serving a v2 checkpoint with the whole header per frame gives no replies, or a header the model was never
 # trained on if it is patched in per frame.
+from amphionlive1.run_settings import RUN_KEYS, run_settings
 
 
 class BatchedServer:
     def __init__(self, args):
         self.args = args
+        self.interruption = 'model_yield'
         cfg = yaml.safe_load(Path(args.config).read_text())
         self.base_cfg = dict(cfg)
         self.checkpoint = str(args.checkpoint)     # changes with a hot swap
@@ -89,6 +102,10 @@ class BatchedServer:
             self.talker = start_talker()           # its own processes: loads while the Thinker does
         self.model, tokenizer = load_model(cfg, args.checkpoint, self.device, with_dots=False)
         self.contract, contract_path = checkpoint_contract(args.checkpoint)
+        self.layout = MimoSessionLayout(tokenizer, self.contract,
+                                        assistant_instructions=args.assistant_instructions,
+                                        qa_assistant_prompt=args.qa_assistant_prompt)
+        self.instructions_sha256 = hashlib.sha256(args.assistant_instructions.encode()).hexdigest()
         print(f'[serve] frontend contract {self.contract["protocol"]} ({contract_path.name})', flush=True)
         framed, header = self.run['header_frames'], list(self.layout.header_ids)
         if framed and framed < len(header) and framed != 1:
@@ -111,6 +128,12 @@ class BatchedServer:
                              cuda_graph=args.cuda_graph, decode_defaults=self.decode_settings(),
                              log=lambda line: print(line, flush=True), max_backlog_frames=args.max_backlog_frames,
                              header_tail=header_tail, decision_with_word=framed == 0,
+                             speech_delay=self.run['speech_delay_frames'],
+                             native_listening_threshold=(args.listening_yield_threshold
+                                                         if args.native_listening else None),
+                             native_resume_pad_bias=args.listening_resume_pad_bias,
+                             native_settling_frames=args.listening_settling_frames,
+                             encoder_cuda_graph=args.encoder_cuda_graph)
         self.engine.talker_number_words = self.run['talker_number_words']
         self._setup_long(cfg, args)
         self.engine.warm_up()
@@ -123,14 +146,18 @@ class BatchedServer:
         self.ready = True
 
     def _setup_long(self, cfg: dict, args) -> None:
+        from amphionlive1.long_session import BatchedLongSessions, Policy
         transcriber = None
         if args.user_asr:
+            from amphionlive1.user_asr import make_transcriber
             t = time.time()
             transcriber = make_transcriber(cfg['encoder_path'], self.device, max_rows=args.max_sessions,
                                            language=args.asr_language, final_silence_frames=max(1, args.asr_final_ms // 80),
                                            cuda_graph=args.cuda_graph)
             n = transcriber.warm_up()
             print(f'[serve] user transcriber ready in {time.time() - t:.0f} s ({n} graphs)', flush=True)
+        else:
+            print(f'[serve] user ASR off; interruption uses {self.interruption}', flush=True)
         policy = Policy(args.max_slots, continue_at=args.continue_at, fmt=args.continue_format,
                         budget=args.continue_budget, method=args.continue_method,
                         trim=args.continue_trim, evict_window=args.evict_window or None)
@@ -170,6 +197,11 @@ class BatchedServer:
         if path == '/status':
             try:
                 body = dict(self.engine.status(), ready=self.ready, checkpoint=Path(self.checkpoint).name,
+                            run=self.run, user_asr=self.args.user_asr,
+                            interruption=self.interruption,
+                            assistant_instructions_sha256=self.instructions_sha256,
+                            qa_assistant_prompt=self.args.qa_assistant_prompt,
+                            decode=self.decode_settings()) if self.ready else {'ready': False}
             except Exception as error:      # racing the engine thread; the next poll gets it
                 body = {'ready': self.ready, 'error': repr(error)}
             return connection.respond(http.HTTPStatus.OK, json.dumps(body) + '\n')
@@ -266,6 +298,14 @@ class BatchedServer:
             # model: the checkpoint answering this call (it can change between calls with a hot swap).
             await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'input_sample_rate': INPUT_SR,
                                       'output_sample_rate': DOTS_SR, 'frame_ms': 80,
+                                      'model': Path(self.checkpoint).name, 'user_asr': self.args.user_asr,
+                                      'interruption': self.interruption,
+                                      'result_speech': True,
+                                      'assistant_instructions_sha256': self.instructions_sha256,
+                                      'qa_assistant_prompt': self.args.qa_assistant_prompt,
+                                      'decode': self.decode_settings(overrides),
+                                      'native_listening': (self.engine.native_listening.status()
+                                                           if self.engine.native_listening else None)}))
             async for message in ws:
                 if closed.is_set():
                     break
@@ -280,6 +320,12 @@ class BatchedServer:
                 if recorder is not None:
                     recorder.event(dict(frame, type='client.' + str(frame.get('type'))))
                 if frame.get('type') == 'input.text' and frame.get('role') in ('user', 'tool') and frame.get('text'):
+                    spoken = frame.get('spoken')
+                    if spoken is not None and (frame['role'] != 'tool' or not isinstance(spoken, str)
+                                               or not 0 < len(spoken) <= 600
+                                               or not str(frame['text']).startswith('result ')):
+                        raise ValueError('invalid spoken tool result')
+                    self.engine.insert(sid, frame['role'], str(frame['text']), spoken)
                 elif frame.get('type') == 'session.end':
                     break
         except Exception as error:      # the client went away
@@ -314,6 +360,9 @@ class BatchedServer:
                 'mode': mode, 'voice': Path(self.voice_path(voice)).stem, 'engine': 'batched', 'sid': sid,
                 'checkpoint': self.checkpoint, 'source_commit': self.commit,
                 'decode': self.decode_settings(overrides), 'memories': len(first.get('memories') or []),
+                'run': self.run, 'assistant_instructions_sha256': self.instructions_sha256,
+                'qa_assistant_prompt': self.args.qa_assistant_prompt}
+                | ({'qa_system': session.qa_system} if getattr(session, 'qa_system', None) else {}),
                 stereo=self.args.record_stereo)
         except OSError as error:
             print(f'[serve] session {sid} not recorded: {error!r}', flush=True)
@@ -364,6 +413,18 @@ def main():
     ap.add_argument('--voices-dir', default=str(VOICES_DIR))
     ap.add_argument('--yield-threshold', type=float, default=0.25)
     ap.add_argument('--yield-window', type=int, default=3)
+    ap.add_argument('--native-listening', action='store_true',
+                    help='independent audio-listening cache with the same model and native yield head')
+    ap.add_argument('--listening-yield-threshold', type=float, default=0.01,
+                    help='native listening head calibration (separate from the speaking-head threshold)')
+    ap.add_argument('--listening-resume-pad-bias', type=float, default=-3.5,
+                    help='opening bias only while awaiting the answer after a native listening yield')
+    ap.add_argument('--listening-settling-frames', type=int, default=4,
+                    help='initial listener frames retained in cache but excluded from yield accumulation')
+    ap.add_argument('--assistant-instructions-file', default='',
+                    help='trusted server-owned UTF-8 conversation instructions appended to the trained prompt')
+    ap.add_argument('--qa-assistant-prompt', action='store_true',
+                    help='QA uses the trained assistant prompt and saved memories, with memory as its only tool')
     ap.add_argument('--eos-threshold', type=float, default=0.8)
     ap.add_argument('--start-pad-bias', type=float, default=-1.5)
     ap.add_argument('--bias-window', type=int, nargs=2, default=[6, 38], metavar=('FROM', 'TO'))
@@ -371,6 +432,8 @@ def main():
                     help="start bias until a session's first reply (default: --start-pad-bias)")
     ap.add_argument('--dots-optimize', action=argparse.BooleanOptionalAction, default=True)
     ap.add_argument('--no-cuda-graph', dest='cuda_graph', action='store_false')
+    ap.add_argument('--no-encoder-cuda-graph', dest='encoder_cuda_graph', action='store_false',
+                    help='run the streaming audio encoder eagerly while retaining Thinker graphs')
     ap.add_argument('--max-sessions', type=int, default=32, help='concurrent sessions (Thinker cache rows)')
     ap.add_argument('--max-slots', type=int, default=16384, help='Thinker cache slots per session')
     ap.add_argument('--talker-procs', type=int, default=2,
@@ -427,6 +490,10 @@ def main():
     ap.add_argument('--allow-long-overrides', action='store_true',
                     help='experiments: session.start may carry "long": {continue_at, fmt, method, trim, ...}')
     args = ap.parse_args()
+    args.assistant_instructions = (Path(args.assistant_instructions_file).read_text(encoding='utf-8').strip()
+                                   if args.assistant_instructions_file else '')
+    if len(args.assistant_instructions) > 4000:
+        ap.error('assistant instructions must be at most 4000 characters')
     if args.batched_dit and not args.batched_dots:
         ap.error('--batched-dit needs --batched-dots')
     if args.talker_mode == 'thread':

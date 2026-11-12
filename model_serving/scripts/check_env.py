@@ -42,12 +42,14 @@ check('websockets', lambda: version('websockets'))
 
 
 def dots():
+    from amphionlive1.model import DOTS_SRC, dots_on_path
     dots_on_path()
     importlib.import_module('dots_tts.models.dots_tts.model')
     return str(DOTS_SRC)
 
 
 check('dots.tts', dots)
+check('amphionlive1', lambda: (importlib.import_module('amphionlive1.layout'), 'frontend contract hash ok')[1])
 
 print('models')
 import yaml

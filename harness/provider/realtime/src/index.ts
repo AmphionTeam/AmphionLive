@@ -1,6 +1,7 @@
 import {registerFrontend} from './registry.js';
 import {OpenAIRealtimeProvider} from './provider.js';
 
+// The lab's full-duplex frontends register themselves from @amphionlive/provider-amphionlive1.
 registerFrontend('openai-realtime', options => new OpenAIRealtimeProvider(options));
 
 export {OpenAIRealtimeProvider} from './provider.js';

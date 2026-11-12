@@ -1,12 +1,23 @@
 {
+  "name": "amphionlive",
+  "license": "MIT",
   "version": "0.1.0",
+  "description": "AmphionLive: a framework for full-duplex voice conversations, real-time interaction and agent integration",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "pnpm -r run build",
     "typecheck": "tsc -b tsconfig.json",
+    "test": "vitest run --config config/vitest.config.ts",
+    "check:startup-imports": "node scripts/startup-import-check.mjs",
+    "audio:doctor": "node scripts/audio-engine-doctor.mjs",
+    "audio:package": "node scripts/stage-audio-platform.mjs --build",
+    "package:check": "pnpm build && pnpm audio:package && node scripts/package-check.mjs",
+    "release:stage": "node scripts/stage-release.mjs",
     "lint": "pnpm -r run lint",
+    "docs:check": "node scripts/check-docs.mjs",
     "clean": "pnpm -r run clean && rm -rf node_modules",
+    "dsh:install": "pnpm install --frozen-lockfile && pnpm --filter '@amphionlive/host-dsh...' build && pnpm audio:package"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.0.4",
@@ -30,5 +41,21 @@
   "engines": {
     "node": ">=20.0.0",
     "pnpm": ">=9.0.0"
+  },
+  "eslintConfig": {
+    "extends": "./node_modules/gts/",
+    "root": true,
+    "ignorePatterns": [
+      "dist/",
+      "crate/",
+      "npm/*/bin/"
+    ]
+  },
+  "prettier": {
+    "bracketSpacing": false,
+    "singleQuote": true,
+    "trailingComma": "es5",
+    "arrowParens": "avoid",
+    "printWidth": 100
   }
 }

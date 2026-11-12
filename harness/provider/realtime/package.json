@@ -1,4 +1,6 @@
 {
+  "name": "@amphionlive/provider-realtime",
+  "license": "MIT",
   "version": "0.1.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -24,6 +26,7 @@
     "fix": "gts fix"
   },
   "dependencies": {
+    "@amphionlive/core": "workspace:*",
     "undici": "^8.10.2"
   },
   "devDependencies": {

@@ -143,6 +143,8 @@ async function provide(installRoot, from, name) {
 
 async function checkPi(installRoot) {
   const packageRoot = join(installRoot, 'node_modules', SCOPE, 'livecode-pi');
+  await provide(installRoot, 'harness/hosts/pi', '@earendil-works/pi-tui');
+  await provide(installRoot, 'harness/hosts/pi', 'typebox');
 
   // Loading the extension must leave the sidecar and voice stack for /live start.
   const loaded = new Set();
@@ -201,6 +203,7 @@ async function checkPi(installRoot) {
 async function checkDsh(installRoot) {
   // Installed under its bundle name: DSH profiles list bundles by package name.
   const packageRoot = join(installRoot, 'node_modules/livecode-dsh');
+  await provide(installRoot, 'harness/hosts/dsh', '@deepseek-ai/cordis');
   for (const path of ['cordis.patch.yml', 'lib/client.js', 'desktop/main.cjs', 'assets/pet']) {
     assert.ok(existsSync(join(packageRoot, path)), `livecode-dsh is missing ${path}`);
   }
@@ -295,6 +298,7 @@ try {
         false,
         'A root plugin.json makes Codex ignore the hooks in .codex-plugin/plugin.json'
       );
+      await runAsync(process.execPath, [join(repositoryRoot,'scripts/codex-cli-host-smoke.mjs'),join(packageRoot,'dist/host.js')],root);
       return packageRoot;
     })(join(temporaryRoot, 'codex')),
     pi: await (async root => {
@@ -315,6 +319,7 @@ try {
     for (const path of await scripts(packageRoot)) {
       assert.doesNotMatch(
         await readFile(path, 'utf8'),
+        /(from|import\()\s*["']@amphionlive\//,
         `${id}: ${path} imports an unpublished workspace package`
       );
     }
@@ -323,6 +328,7 @@ try {
   // One sidecar check: each plugin resolves the same platform package.
   const binaries = await Promise.all(Object.values(roots).map(sidecarOf));
   const {SidecarAudioEngine} = await import(
+    pathToFileURL(join(repositoryRoot, 'harness/audio-io/dist/index.js')).href
   );
   const audio = new SidecarAudioEngine(binaries[0]);
   try {

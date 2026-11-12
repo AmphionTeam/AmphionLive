@@ -14,6 +14,8 @@ import {
   type LiveCodeExport,
   type ReadExportOptions,
   type SpokenLine,
+} from '@amphionlive/recording/export-format';
+import type {VoiceLogItem} from '@amphionlive/recording/voice-log';
 import type {DshAnyEvent, DshModelMessage, DshSession} from './dsh-types.js';
 import {readExportLogs} from './export-log.js';
 import {decodeLivecodeNote, LIVE_NOTE_COMMAND, type LivecodeNote} from './notes.js';
@@ -210,6 +212,10 @@ export function readDshLiveCodeExport(
     },
     ...(options.recording ? {recording: options.recording} : {}),
     ...(options.notices ? {frontend: {notices: options.notices}} : {}),
+    training: {
+      voice: options.voice
+        ? options.voice.map(message => ({
+            ...message,
             at: iso((options.recording?.epochMs ?? 0) + message.t * 1000),
           }))
         : spokenVoice(events, clock),

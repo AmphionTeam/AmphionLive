@@ -11,8 +11,17 @@ Commands run from the repository root unless stated.
 
 | Directory | Holds |
 | --- | --- |
+| `harness/` | The pnpm workspace packages: `core`, `controller`, `audio-io`, `recording`, `hosts/*` and `provider/*`; each one's npm name, role and load time is in [overview.md](../architecture/overview.md#packages) |
+| `model_serving/` | The AmphionLive-V1 server, in Python, with its own tests in `model_serving/tests/` ([model_serving/README.md](../../model_serving/README.md)) |
+| `tests/` | The Vitest suite ([testing.md](testing.md#where-tests-go)) |
+| `scripts/` | Maintained Node scripts behind the root scripts and CI: sidecar and release staging, the installed-package check, the startup-import check, the docs check, account-free sidecar probes |
 | `docs/` | This documentation; the map is [docs/README.md](../README.md) |
+| `.github/` | CI and release workflows; pull request and issue templates |
 
+Local and never committed: `node_modules/`, every `dist/`, `harness/hosts/dsh/lib/`
+(the DSH client bundle), `harness/audio-io/crate/target/`,
+`harness/audio-io/npm/*/bin/`, the root `data/` (dataset output), `model_serving/third_party/`,
+`model_serving/weights/`, `model_serving/runs/`, and `.env`,
 `.livecode.json`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`.
 
 ## Build
@@ -24,20 +33,26 @@ pnpm audio:package   # the Rust sidecar, in release mode
 ```
 
 `pnpm audio:package` runs `cargo build --release --locked` and copies the binary into
+`harness/audio-io/npm/<platform>-<arch>/bin/`, where the hosts find it. It uses
 `~/.cargo/bin/cargo` whenever that file exists, even if another `cargo` is first on
 `PATH`, and on Linux sets `PKG_CONFIG=/usr/bin/pkg-config` whenever that file exists.
 
 | Root script | What it does |
 | --- | --- |
+| `pnpm build` | Each package's `build` (`tsc --build`; the DSH host also bundles its browser client with esbuild) |
 | `pnpm test`, `pnpm test:watch` | Vitest on `tests/`; watch mode |
 | `pnpm audio:package` | Builds the sidecar in release mode and stages it for this platform |
 | `pnpm audio:doctor` | Builds a debug sidecar and serves a browser audio diagnostic on `127.0.0.1` |
+| `pnpm dsh:install` | Installs, builds `@amphionlive/host-dsh` and its dependencies, runs `pnpm audio:package` |
+| `pnpm clean` | Removes each package's `dist/` and build info (and the DSH host's `lib/`), then the root `node_modules/` |
 
 The check scripts (`pnpm typecheck`, `lint`, `check:startup-imports`, `docs:check`,
+`package:check`) are in
 [testing.md](testing.md#checks). To build one package and the workspace packages it
 depends on, filter with a trailing `...`, as the workflows do:
 
 ```bash
+pnpm --filter '@amphionlive/host-claude-code...' build
 ```
 
 ### What to rerun after a change
@@ -58,8 +73,12 @@ one only when its plugin folder changes. First-time steps per host, with checks:
 
 | Host | Link once | After `pnpm build` |
 | --- | --- | --- |
+| Pi | `pi install ./packages/adapter-pi`; Pi loads `harness/hosts/pi/dist/index.js` | Restart Pi |
 | Claude Code | Start it with `claude --plugin-dir "$PWD/packages/adapter-claude/plugin"` each time | Restart Claude Code |
+| Codex CLI | `pnpm --dir harness/hosts/codex-cli link --global`, then `livecode-codex install`, then review the hooks in `/hooks` | Start Codex CLI again; also run `livecode-codex install` when files under `harness/hosts/codex-cli/plugin/` changed |
+| DSH | Add `harness/hosts/dsh` as a `link:` dependency and a bundle in the DSH profile's `package.json`, then `pnpm --dir <profile> install` | Quit DSH fully and reopen it |
 
+- **Claude Code.** The mod starts the host from `harness/hosts/claude-code/dist/src/host.js`
   ([hosts.md](../architecture/hosts.md#host-lifecycle)). A host that announces another
   `PROTOCOL_VERSION` is ended with a toast, and no other starts until the next Claude Code
   session. A mismatch means a stale build: run `pnpm build`.
@@ -87,10 +106,13 @@ tail -f "$HOME/livecode.log"   # timestamped lines appear after /live start
 
 - An export failure notice ends with "Set LIVECODE_LOG to keep the details." without
   `LIVECODE_LOG` and "Details are in LIVECODE_LOG." with it (`DETAILS_HINT` in
+  `harness/controller/src/diagnostics.ts`).
 - `/live status` (`$live status` in Codex CLI) shows which frontend the controller will
   use, or why its configuration is invalid.
 - The hosts drop the sidecar's stderr: its `[livecode:audio]` status lines, such as the
   measured echo delay, and its audio threads' failure lines. To read it, run
+  `pnpm audio:doctor`, `node scripts/audio-engine-handshake.mjs [binary]`, or
+  `node scripts/start-probe.mjs --run`, which prints sidecar and frontend lines for one real
   `/live start` in Pi on your account ([testing.md](testing.md#checks) lists what each
   needs).
 
@@ -100,11 +122,20 @@ Per-host session logs, recordings and exports, and the variables that move them,
 
 ## Tests while you work
 
+`pnpm test` runs the Vitest suite against workspace sources: no build, microphone, account or
+GPU. The model's tests run with pytest from the model's environment.
 
 ```bash
+pnpm exec vitest run tests/web-serve.test.ts                       # one file
+pnpm exec vitest run tests/web-serve.test.ts -t "subprotocol"      # matching test names
+pnpm exec vitest                                                   # rerun on save
+python -m pytest model_serving/tests -k contract                   # the model's tests
 ```
 
-checks run as listed in [CONTRIBUTING.md](../../CONTRIBUTING.md#checks-before-a-pull-request).
+Vitest strips types, and `pnpm typecheck` covers the packages, not `tests/`. Where a test
+goes and the aliases a new subpath export needs are in [testing.md](testing.md#write-tests). The Claude Code mod's tests
+(`harness/hosts/claude-code/plugin/tests/`) are excluded from Vitest; they and the Rust
+checks run as listed in [CONTRIBUTING.md](../../.github/CONTRIBUTING.md#checks-before-a-pull-request).
 
 ## Toolchain versions
 
@@ -112,13 +143,22 @@ The declared versions disagree:
 
 | Tool | Declared or used | Where |
 | --- | --- | --- |
+| Node.js | `>=20.0.0` | Root `package.json` `engines`, and `@amphionlive/core`, `@amphionlive/controller`, `@amphionlive/recording`, `@amphionlive/provider-amphionlive1`, `@amphionlive/host-claude-code`, `@amphionlive/host-codex-cli`, `@amphionlive/host-web` |
+| Node.js | `>=22.19.0` | `@amphionlive/host-pi`, `@amphionlive/host-dsh`, `@amphionlive/provider-codex`, `@amphionlive/provider-realtime`; `undici` 8, which those frontend packages and `@amphionlive/provider-amphionlive1` depend on, requires it |
 | Node.js | 22 and 24 | `ci.yml` test matrix |
+| Node.js | 24 | The `docs` job in `ci.yml` and the release workflow |
+| Node.js | `node20` | esbuild target of the published bundles (`scripts/stage-release.mjs`) |
 | Node.js types | `@types/node` `^20.0.0` | Root `devDependencies` |
 | pnpm | `>=9.0.0` | Root `engines`; there is no `packageManager` field |
 | pnpm | 9 | `ci.yml`, `release.yml` |
 | TypeScript, gts, Vitest, esbuild | `^5.5.4`, `^5.3.1`, `^2.0.5`, `0.28.2` | Root `devDependencies` |
+| Rust | `rust-version` 1.82, edition 2021 | `harness/audio-io/crate/Cargo.toml`; no `rust-toolchain` file; releases build with the current stable |
+| Python | 3.12 | The model server (`model_serving/scripts/setup_env.sh`) and the `model` job in `ci.yml`; `tests/amphionlive1-contract.test.ts` runs `python3` with the standard library only |
 
 In practice, use Node.js 22.19 or newer (CI tests 22 and 24) and pnpm 9 or newer. The
 sidecar ships only for `linux-x64` (built against glibc 2.31) and `darwin-arm64`.
 
+## Script output
 
+Release staging writes under `node_modules/.cache/livecode-release/`. Benchmarks are not part
+of this repository; they live with the data in EmiliaDuplex.

@@ -4,6 +4,7 @@ A host plugs into LiveCode through its adapter, which implements core's `Harness
 contract; this page has that contract and how Pi, Claude Code, Codex CLI and DSH each meet
 it. What `/live` adds on top is in [controller.md](controller.md), the hand-off between the
 two models in [voice-interaction.md](voice-interaction.md), and what users see on each host
+page under `docs/hosts/`, starting with [hosts/pi.md](../get-started/hosts/pi.md).
 
 ```text
 host events and UI <-> adapter (HarnessAdapter, ControlledHarness) <-> core and the controller
@@ -13,6 +14,7 @@ host events and UI <-> adapter (HarnessAdapter, ControlledHarness) <-> core and 
 
 ### `HarnessAdapter`
 
+`HarnessAdapter` (`harness/core/src/types.ts`) is everything core needs from a host. The
 optional members switch features off where a host lacks them.
 
 | Member | What core expects | When it is called |
@@ -33,10 +35,12 @@ optional members switch features off where a host lacks them.
 
 An adapter emits the `BackendEvent`s in
 [voice-interaction.md](voice-interaction.md#what-the-adapters-send), and feeds agent text
+and tool activity through `TaskReporter` (`@amphionlive/core/task-reporter`) rather than
 emitting `update` events itself.
 
 ### Task semantics
 
+Every adapter meets the same task semantics:
 
 - a new task reports from start to its final reply under one task id;
 - a steer reaches the running task without stopping its step;
@@ -49,12 +53,14 @@ emitting `update` events itself.
 ### `ControlledHarness`
 
 A host on the shared controller also implements `ControlledHarness`
+(`harness/controller/src/controller.ts`), whose members are in
 [controller.md](controller.md#what-the-controller-needs-from-the-adapter). The Codex CLI
 adapter declares the interface; the Pi and Claude Code adapters declare `HarnessAdapter`
 and satisfy it structurally.
 
 ## Pi
 
+`harness/hosts/pi` is a Pi extension. `createLiveCodeExtension` (`src/extension.ts`)
 builds `PiHarnessAdapter`, `PiShell` and the controller, and registers `/live`,
 **Ctrl+Shift+L**, **Ctrl+Shift+M**, the `livecode_say` tool and the `slash_command` tool,
 with which the coding agent runs any extension command (such as `/live stop`) without a
@@ -82,6 +88,7 @@ Pi keeps queued steers through an abort, so a steer that an interrupt superseded
 still reach the model; the adapter's `context` transform removes exactly those messages
 from every later request.
 
+Voice approvals use Pi's confirmation events (`harness/hosts/pi/src/confirmation.ts`).
 LiveCode listens for `pi:confirmation:v1:requested` and `pi:confirmation:v1:cancelled`,
 answers each request it takes with `pi:confirmation:v1:acknowledged:<requestId>` before
 raising `approval.requested`, and sends the decision as
@@ -92,10 +99,12 @@ answers it.
 
 ## Claude Code: mod and host
 
+Claude Code runs plugin code without Node, so `harness/hosts/claude-code` has two halves:
 
 - **The mod**, `plugin/hooks/register.tsx`, a hooks module inside Claude Code. It imports
   only files inside `plugin/` and the `claude-code` runtime, so it keeps its own copies of
   the controller's `/live` tables (`LIVE_ACTIONS`, `DIALOG_ACTIONS`, `CONFIG_KEYS`), which
+  change together with `harness/controller/src/actions.ts`.
   It registers `/live` and the `say` tool, draws LiveCode's part of the prompt footer and
   the dialog pane, edits the prompt box for drafts, offers typed prompts to the host, and
   relays the agent's turns, steps and tools while the host asks for them.
@@ -169,10 +178,14 @@ To change the wire, edit only `protocol.ts` (pure types and constants: the mod h
 Node) and bump `PROTOCOL_VERSION` when an older mod and a newer host could not understand
 each other. Handle a new `ModEvent` in `LiveCodeHost.handle`, a new `HostMessage` in the
 mod's message handler, and mirror dialog request shapes in `plugin/types/index.d.ts`.
+The mod's own tests (`plugin/tests/livecode.test.ts`) run under `claude plugin test`, not
+`pnpm test`.
 
 ## Codex CLI: MCP server, hooks and the `$live` skill
 
+`harness/hosts/codex-cli` is a plugin for the official Codex CLI, which it never patches or
 replaces. Its manifest, `.codex-plugin/plugin.json`, names the skills, the MCP server
+(`.mcp.json`) and the hooks (`hooks/hooks.json`). In the package `scripts/stage-release.mjs`
 stages, the root is the plugin; a checkout keeps it in `plugin/`. The data directory is in
 [configuration.md](../reference/configuration.md#codex-cli).
 
@@ -230,12 +243,14 @@ closes the session.
 
 The official plugin interfaces give LiveCode no way to edit the composer, bind a key, draw
 fixed captions, run a completion on the host's model, or answer a native approval
+(`SKILL.md`, [codex-cli.md](../get-started/hosts/codex-cli.md#known-limitations)). So push-to-talk is
 the `talk` action, draft mode is refused (`PluginSession.control`), and settings dialogs
 use MCP elicitation. The skill asks the user to stop Codex CLI's own voice mode before
 LiveCode opens audio.
 
 ## DSH: its own controller
 
+`harness/hosts/dsh` is a Cordis plugin for the DSH desktop app; LiveCode never modifies
 DSH itself. It keeps its own `LiveCodeController` (`src/controller.ts`) instead of the
 shared one, because:
 
@@ -251,8 +266,11 @@ shared one, because:
 
 It shares `startLiveSession` and `memoriesBeside` (core), `selectFrontend` with the lab's
 frontends registered, `withVoiceLog` (lab), `microphoneLock` and `failureReason`
+(`@amphionlive/core/host-support`), and only `createAudioEngine`, `createCodexProvider` and
+`diagnosticLog` from `@amphionlive/controller`. Nothing else in the shared controller
 reaches DSH: `setup`, `notify`, `remember`, `text`, `draft`, `mute`, `talk`, `status`,
 `config` and the FlexiSLM `mode` are not DSH actions, and a feature added to
+`harness/controller` must be ported to `src/commands.ts` and the DSH controller to reach
 DSH.
 
 | DSH `/live` action | What it does |
@@ -267,6 +285,8 @@ DSH.
 
 `/live-note` and `/live-export-log` are LiveCode's own log-only commands, which the adapter
 hides from `listCommands` and `runCommand`. The user-facing side is in
+[hosts/dsh.md](../get-started/hosts/dsh.md), the package in
+[harness/hosts/dsh/README.md](../../harness/hosts/dsh/README.md), and the public pet
 API in [reference/dsh-pet-api.md](../reference/dsh-pet-api.md).
 
 ### How DSH meets the contract
@@ -290,11 +310,17 @@ API in [reference/dsh-pet-api.md](../reference/dsh-pet-api.md).
 
 | Host | Loaded with the host | Loaded on first use | Guarded by |
 | --- | --- | --- | --- |
+| Pi | The extension: the controller, and only the pure subpaths of core and recording and `@amphionlive/provider-realtime/config` that `scripts/startup-import-check.mjs` allows. Tool schemas are plain JSON Schema, so TypeBox stays unloaded | What [controller.md](controller.md#what-loads-when) lists, when an action first needs it; recorder and export modules when used | `pnpm check:startup-imports` |
+| Claude Code | The mod only: no Node, no workspace code | The host process on the first `/live` or `say` call, or with the session when the autostart file exists; inside it, the controller's rules | Nothing automated |
+| Codex CLI | The MCP server for every session, which imports the controller and the audio engine client; the hook command at each hook event | A session's controller on its first LiveCode tool call; core, the frontends and the sidecar process on `start` | `pnpm check:startup-imports` (the adapter's index only) |
+| DSH | The Cordis plugin: its controller, adapter, voice runtime and export journal, and `@amphionlive/core`'s root, which `src/devices.ts` imports for `LIVECODE_VOICES`; the client bundle in the DSH client | `@amphionlive/provider-realtime` and `@amphionlive/provider-amphionlive1` on the first voice start; the Electron helper when a client first watches a session's voice state (`livecodeVoice.watch`), in the desktop app only | Nothing automated |
 
+- A module a host loads at startup imports only `@amphionlive/controller` and pure
   subpaths; everything else waits behind `import()`. The two exceptions are in the table:
   the Codex CLI MCP server's `src/runtime.ts` imports the audio engine client at launch
   (the sidecar process still starts only on first use), and DSH loads core's root. No
   import check covers DSH.
+- `scripts/stage-release.mjs` bundles each plugin with esbuild code splitting, so a dynamic
   import stays a lazy chunk. A new pure subpath follows
   [overview.md](overview.md#constraints-learned-the-hard-way).
 
@@ -303,6 +329,10 @@ API in [reference/dsh-pet-api.md](../reference/dsh-pet-api.md).
 Every touch point, in the order a new adapter meets them. Pi's adapter is the most complete
 reference; Codex CLI's is the smallest.
 
+1. **Package.** Create `harness/hosts/<host>` named `@amphionlive/host-<host>`, with
+   workspace dependencies like `harness/hosts/pi/package.json`, a project reference for each
+   of them in its `tsconfig.json`, and its own reference in the root `tsconfig.json`;
+   `tests/workspace.test.ts` checks both.
 2. **Adapter.** Implement `HarnessAdapter`, and `ControlledHarness` for the shared
    controller. Feed agent text and tool activity through `TaskReporter`, keep interrupting
    a step in the adapter, throw from `answerApproval` if the host keeps its approvals, and
@@ -318,12 +348,20 @@ reference; Codex CLI's is the smallest.
 4. **Say tool.** Offer a tool that calls `sayToUser`, switched by `HostShell.switchesChanged`
    while `notify` is on, and report typed-work results with `sayToUser('result', …)` while
    `reportTypedRuns` is true.
+5. **Tests.** Cover the adapter's task semantics ([above](#task-semantics)) in
+   `tests/host-<host>.test.ts` ([testing.md](../contributing/testing.md#where-tests-go)).
 6. **Recording and export.** Write the recorder (`src/recording.ts`) and export writer
    (`src/export.ts`) with the host's own `harness` value, and add that value to
+   `HarnessName` (`harness/recording/src/dataset.ts`), the `harness` union
+   (`harness/recording/src/export-format.ts`) ([recording](../recording/README.md)).
 7. **Startup.** If the host loads the adapter at launch, import its built entry in
+   `scripts/startup-import-check.mjs`, and keep heavy imports behind `import()`.
+8. **Release.** Add an entry to `PLUGINS` in `scripts/stage-release.mjs` (directory, scoped
    name, description, entries, copied files, host-provided imports, manifest fields),
    carry the version into any host manifest as the Claude Code and Codex CLI entries do,
+   add a check and its stage id to `scripts/package-check.mjs`, and add the package to the
    publish loop in `.github/workflows/release.yml`. All published packages share one version.
+9. **Docs.** Write `docs/get-started/hosts/<host>.md` in the host-page shape
     ([docs-style.md](../contributing/docs-style.md#page-shapes)); add a column to
     [features.md](../user-guide/features.md) and to
     [switches.md](../user-guide/switches.md#differences-by-host); add its variables and

@@ -66,6 +66,7 @@ export type {
   DeviceSelection,
   DiagnosticLogger,
   ExchangeLine,
+  ExchangeTiming,
   FrontendNotice,
   FrontendProtocol,
   Disposable,

@@ -15,11 +15,15 @@ const executable =
   requestedPlatform === 'win32' ? 'livecode-voice.exe' : 'livecode-voice';
 const packageRoot = join(
   repositoryRoot,
+  'harness',
+  'audio-io',
   'npm',
   target,
 );
 const source = join(
   repositoryRoot,
+  'harness',
+  'audio-io',
   'crate',
   'target',
   'release',
@@ -53,6 +57,7 @@ if (shouldBuild) {
       '--release',
       '--locked',
       '--manifest-path',
+      join(repositoryRoot, 'harness/audio-io/crate/Cargo.toml'),
     ],
     {env, stdio: 'inherit'},
   );

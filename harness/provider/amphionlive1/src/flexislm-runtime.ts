@@ -1,3 +1,4 @@
+import type {Delivery, FrontendNotice} from '@amphionlive/core';
 import {
   PROGRESS_GAP_MS,
   RESULT_FAILED_EVENT,

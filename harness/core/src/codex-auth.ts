@@ -130,6 +130,7 @@ async function readAuth(path: string): Promise<StoredAuth | undefined> {
 function usableCredential(stored: StoredAuth, validAt: number): CodexCliCredential | undefined {
   const tokens = stored.tokens ?? {};
   const accessToken = tokens.access_token;
+  if (typeof accessToken !== 'string' || accessToken.length === 0) return undefined;
   if (tokenExpired(accessToken, validAt)) return undefined;
   const storedAccountId =
     typeof tokens.account_id === 'string' && tokens.account_id.length > 0

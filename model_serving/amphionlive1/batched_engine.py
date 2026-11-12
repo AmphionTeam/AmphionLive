@@ -44,6 +44,12 @@ from typing import Callable, Optional
 
 import torch
 
+from amphionlive1 import model as dx
+from amphionlive1.batched_thinker import BatchedThinker
+from amphionlive1.encoder import FRAME_SAMPLES
+from amphionlive1.engine import MODES, checked_tool_call
+from amphionlive1.live_encoder import BatchedEncoder, PooledUserEncoder
+from amphionlive1.talker import mimo_decode, pad_after_yield
 
 
 class SessionClosed(Exception):
@@ -105,11 +111,13 @@ class BatchedSession:
         self.lags: list[float] = []
         self.started = time.time()
         self.talker = None
+        self.forced_speech = collections.deque()
+        self.speech_after_prefill = None
+        self.native_resume_pending = False
 
     # ---------------------------------------------------------------- inputs
 
     def observe_voice(self, pcm: torch.Tensor) -> None:
-            except Exception as error:
         audio = torch.cat([self.audio_tail, pcm.reshape(-1).float()])
         whole = audio.numel() // FRAME_SAMPLES * FRAME_SAMPLES
         if whole:
@@ -162,19 +170,32 @@ class BatchedSession:
             self.is_open = False
         bias_open = self._bias_open(f)
         start = self.start_pad_bias if self.replied or self.opening_pad_bias is None else self.opening_pad_bias
+        listener = getattr(self.engine, 'native_listening', None)
+        if self.native_resume_pending and listener is not None:
+            start = listener.resume_pad_bias
         bias = float(start) if start and bias_open and not self.is_open and not self.in_header else 0.0
         self._closed_in = closed
         return {'row': self.row, 'token': token_in, 'yield_in': consumed, 'user': frame, 'closed': closed,
                 'bias': bias}
 
     def frame_output(self, token: int, alt: int, margin: float, yprob: float, hidden: torch.Tensor,
+                     step_seconds: float, listening: Optional[dict] = None) -> list[dict]:
         f, consumed = self.f, self.consumed
         events: list[dict] = []
+        forced_word = bool(self.forced_speech) and not consumed
+        if forced_word:
+            token = self.forced_speech.popleft()
         if self.trace is not None:
             self.trace.append({'f': f, 't': round(time.time(), 3), 'tok': token, 'p_yield': round(yprob, 4),
                                'pad_margin': round(margin, 3), 'alt': alt, 'closed': bool(self._closed_in),
+                               'consumed': bool(consumed), 'inserted': 0})
+            if listening is not None:
+                self.trace[-1]['native_listening'] = dict(listening)
+        if consumed:
             token = self.tok_pad
         reply = self.reply
+        speaking = (reply is not None and reply['rid'] not in self.yielded_rids
+                    and (self.talker is not None or not reply['text_finished']))
         if not consumed and speaking:
             self.recent = (self.recent + [yprob])[-self.yield_window:]
         else:
@@ -183,6 +204,15 @@ class BatchedSession:
         for prob in self.recent:
             keep *= 1.0 - prob
         fires = bool(self.recent) and 1.0 - keep >= self.yield_threshold
+        source = 'model_yield'
+        if listening is not None:
+            # The independent lane owns both detection and state promotion. A competing speaking-head
+            # yield would discard this lane before it has retained the complete new question.
+            fires, keep = listening['fires'], 1.0 - listening['score']
+            if fires:
+                token = self.tok_pad
+        if fires and forced_word:
+            token = self.tok_pad
         if token == self.tool_open and reply is not None and not reply['ids']:
             self._tell('next_patch', reply['rid'], f + 1 + self.speech_delay)
         if reply is not None and not reply['text_finished'] and token not in (self.tok_pad, self.tool_open):
@@ -209,11 +239,23 @@ class BatchedSession:
             events += self._finish_reply('next_reply')
             self.rid += 1
             self.answered = self.replied = True
+            self.native_resume_pending = False
             self.reply = reply = {'rid': self.rid, 'ids': [], 'text_finished': False, 'sent_chars': 0}
             self._tell('start', self.rid, f)
             self._tell('next_patch', self.rid, f + 1 + self.speech_delay)
             events.append({'type': 'reply.started', 'frame': f})
         if fires:
+            self.forced_speech.clear()
+            event = {'type': 'yield', 'frame': f, 'prob': 1.0 - keep, 'source': source}
+            if listening is not None and listening['fires']:
+                self.native_resume_pending = True
+                event.update(readout='native_listening', threshold=listening['threshold'],
+                             window=listening['window'])
+            self.engine.log(f'[yield] session {self.sid} frame {f} source {source} model_prob {1.0 - keep:.4f}')
+            if listening is not None and listening['fires']:
+                self.engine.log(f'[native listening] session {self.sid} frame {f} '
+                                f'score {listening["score"]:.6f} threshold {listening["threshold"]}')
+            events.append(event)
             self.yielded_rids.add(reply['rid'])   # its audio still in flight is dropped (the client flushed)
             self._tell('yield', reply['rid'])
         if self.reply is not None:
@@ -239,11 +281,14 @@ class BatchedSession:
     def tool_output(self, token: int) -> list[dict]:
         tool = self.tool
         if tool.get('word_step'):
+            if self.forced_speech:
+                token = self.forced_speech.popleft()
             self.tool = None
             self.in_header = False
             events = self._finish_reply('next_reply')
             self.rid += 1
             self.answered = self.replied = True
+            self.native_resume_pending = False
             self.reply = reply = {'rid': self.rid, 'ids': [], 'text_finished': False, 'sent_chars': 0}
             f = tool['f']
             self._tell('start', self.rid, f - 1)
@@ -274,18 +319,44 @@ class BatchedSession:
                     self.tool = None
             return []
         if token in (self.tok_pad, self.im_start, self.im_end, self.tool_open):
+            return self._reject_tool_call('control_boundary')
         tool['call'].append(token)
         tool['last'] = token
         if token != self.tool_close and len(tool['call']) < self.max_tool_tokens:
             return []
+        if token != self.tool_close:
+            return self._reject_tool_call('token_limit')
         text = mimo_decode(self.model, tool['call'], keep_special=True)
+        try:
+            parsed = checked_tool_call(text)
+        except ValueError:
+            return self._reject_tool_call('malformed_envelope')
+        self.tool = None
+        events = [{'type': 'tool_call', 'frame': tool['f'], 'text': text, **parsed}]
         if self.reply is not None and not self.reply['ids']:
             self._tell('next_patch', self.reply['rid'], tool['f'] + 1 + self.speech_delay)
         self.prev = pad_after_yield(token, tool['fires'], self.tok_pad)
         self.consumed = tool['fires']
         return events
 
+    def _reject_tool_call(self, reason: str) -> list[dict]:
+        tool, self.tool = self.tool, None
+        # The sampled boundary/closing token has not entered KV yet. Close the partial assistant turn
+        # before a normal tool response, without dispatching the malformed call or spending audio frames.
+        recovery = [self.tool_close, self.im_end] + self.layout.message_ids(
+            'tool', 'result failed\nThe generated tool call was invalid and was not executed. '
+            'Continue helping the user. If a tool is needed, generate a complete valid call.')
+        chunk = self.engine.prefill_chunk
+        for i in range(0, len(recovery), chunk):
+            self.prefill_queue.append((recovery[i:i + chunk], 'tool_recovery', False))
         self.prev, self.consumed, self.is_open, self.in_header = self.tok_pad, False, False, False
+        self.recent = []
+        self.engine.rejected_tool_calls += 1
+        self.engine.log(f'[engine] session {self.sid} rejected tool call: {reason}, '
+                        f'frame {tool["f"]}, tokens {len(tool["call"])}; continuing')
+        return self._finish_reply('tool_rejected') + [
+            {'type': 'tool_call.rejected', 'frame': tool['f'], 'reason': reason, 'tokens': len(tool['call'])}]
+
     # ---------------------------------------------------------------- talker
 
     def _tell(self, *message) -> None:
@@ -323,8 +394,14 @@ class Engine:
                  coalesce_ms: float = 12.0, prefill_chunk: int = 256, cuda_graph: bool = True,
                  len_buckets=None, log: Callable[[str], None] = print, decode_defaults: Optional[dict] = None,
                  max_backlog_frames: int = 125, header_tail: Optional[list[int]] = None,
+                 decision_with_word: bool = False, speech_delay: int = dx.SPEECH_DELAY_FRAMES,
+                 native_listening_threshold: Optional[float] = None,
+                 native_resume_pad_bias: float = -3.5, native_settling_frames: int = 4,
+                 encoder_cuda_graph: bool = True):
         """``header_tail``: for checkpoints trained with ``header_frames: 1``, the reply header after
         ``<|im_start|>`` (``layout.header_ids[1:]``), written between frames; None writes it one frame per token."""
+        if getattr(model, 'interleave', None):
+            raise ValueError('6T12A requires amphionlive1.server; the legacy batched scheduler is incompatible')
         self.model, self.layout = model, layout
         self.header_tail = list(header_tail) if header_tail else None
         self.decision_with_word, self.speech_delay = decision_with_word, int(speech_delay)
@@ -334,7 +411,16 @@ class Engine:
         self.max_sessions = int(max_sessions)
         self.thinker = BatchedThinker(model, max_rows=self.max_sessions, max_len=max_slots, len_buckets=len_buckets,
                                       cuda_graph=cuda_graph)
+        self.native_listening = None
+        if native_listening_threshold is not None:
+            from amphionlive1.native_listening import NativeListening
+            listening_thinker = BatchedThinker(model, max_rows=self.max_sessions, max_len=max_slots,
+                                               len_buckets=len_buckets, cuda_graph=cuda_graph)
+            self.native_listening = NativeListening(listening_thinker, threshold=native_listening_threshold,
+                                                    resume_pad_bias=native_resume_pad_bias,
+                                                    settling_frames=native_settling_frames)
         self.encoder = BatchedEncoder(model.thinker.encoder, max_rows=self.max_sessions, device=self.device,
+                                      cuda_graph=cuda_graph and encoder_cuda_graph)
         self.talker = talker
         self.coalesce = coalesce_ms / 1000.0
         self.prefill_chunk = int(prefill_chunk)
@@ -359,6 +445,7 @@ class Engine:
         self.lags: collections.deque = collections.deque(maxlen=20000)
         self.refused = 0
         self.closed_with_error = 0
+        self.rejected_tool_calls = 0
         self.thread: Optional[threading.Thread] = None
         self.running = False
         self.long = None      # long_session.BatchedLongSessions: user captions and continuation past the cache
@@ -375,6 +462,9 @@ class Engine:
         if capture and self.thinker.cuda_graph:
             n = self.thinker.capture_all()
             self.log(f'[engine] captured {n} Thinker graphs')
+            if self.native_listening is not None:
+                n = self.native_listening.thinker.capture_all()
+                self.log(f'[engine] captured {n} native listening graphs')
         # Encoder: a first chunk and the graphed chunk at each row bucket.
         encs = [PooledUserEncoder(self.encoder, user_lag=self.model.user_lag) for _ in range(self.max_sessions)]
         for e in encs:
@@ -399,6 +489,8 @@ class Engine:
 
     @torch.no_grad()
     def _prefill_ids(self, r: int, ids: list[int], first: bool = False) -> None:
+        if self.native_listening is not None:
+            self.native_listening.invalidate(r)
         embed = self.model._causal().get_input_embeddings()
         with torch.autocast(self.device.type, dtype=torch.bfloat16, enabled=self.device.type == 'cuda'):
             e = embed(torch.tensor(ids, device=self.device))[None]
@@ -472,6 +564,8 @@ class Engine:
     def audio(self, sid: int, pcm: torch.Tensor) -> None:
         self.inbox.put(('audio', sid, pcm, time.time()))
 
+    def insert(self, sid: int, role: str, text: str, spoken: Optional[str] = None) -> None:
+        self.inbox.put(('insert', sid, role, text, spoken))
 
     def close(self, sid: int) -> None:
         self.inbox.put(('close', sid))
@@ -619,6 +713,13 @@ class Engine:
                     if self.long is not None:
                         self.long.on_insert(s, item[2], item[3])
                     ids = self.layout.message_ids(item[2], item[3])
+                    speech = None
+                    if len(item) > 4 and item[4] is not None:
+                        speech = self.layout.ids(item[4])
+                        controls = {s.im_start, s.im_end, s.tool_open, s.tool_close, s.tok_pad}
+                        if any(token in controls for token in speech):
+                            raise ValueError('spoken result contains protocol control tokens')
+                    s.inserts.append((s.frames_ready, ids, speech))
                     self._emit(s, [{'type': 'input.read', 'role': item[2], 'frame': s.f}])
                 elif kind == 'close':
                     self._remove(s, s.close_events())
@@ -661,6 +762,10 @@ class Engine:
         """At most ``prefill_chunk`` slots of one session's prompt or insert, round robin over the sessions."""
         for s in self.rows:
             if s is not None and not s.closed and s.due_insert() and not s.prefill_queue:
+                insert = s.inserts.popleft()
+                s.native_resume_pending = False
+                _, ids = insert[:2]
+                s.speech_after_prefill = insert[2] if len(insert) > 2 else None
                 for i in range(0, len(ids), self.prefill_chunk):
                     s.prefill_queue.append((ids[i:i + self.prefill_chunk], 'insert', False))
         pending = [s for s in self.rows if s is not None and not s.closed and s.prefill_queue]
@@ -678,6 +783,10 @@ class Engine:
                 traceback.print_exc()
             self._fail(s, error)
             return
+        if not s.prefill_queue and s.speech_after_prefill is not None:
+            header = [] if self.header_tail else self.layout.header_ids[1:]
+            s.forced_speech = collections.deque([s.im_start] + header + s.speech_after_prefill + [s.im_end])
+            s.speech_after_prefill = None
         if kind == 'prompt' and not s.prefill_queue:
             snap = self.thinker.snapshot(s.row)      # the next session with this prompt starts from it
             snap['ids'] = list(s.system_ids)
@@ -707,7 +816,11 @@ class Engine:
             return
         n_rows = len(self.rows)
         t = time.perf_counter()
+        listening_rows = (self.native_listening.prepare(self.thinker, rows, kinds)
+                          if self.native_listening is not None else [])
         token, alt, margin, yprob, hidden = self.thinker.step(rows, n_rows)
+        listening = (self.native_listening.step(self.thinker, listening_rows, n_rows)
+                     if self.native_listening is not None else {})
         took = time.perf_counter() - t
         h1 = time.perf_counter()
         self.step_seconds.append(took)
@@ -720,6 +833,8 @@ class Engine:
                 if kind == 'tool':
                     events = s.tool_output(token[r])
                 else:
+                    events = s.frame_output(token[r], alt[r], margin[r], yprob[r], hidden[r].detach(), took,
+                                            listening=listening.get(r))
                     if s.lags:
                         self.lags.append(s.lags[-1])
             except Exception as error:
@@ -761,9 +876,13 @@ class Engine:
             if r != last:
                 moved = self.rows[last]
                 self.thinker.move_row(last, r)
+                if self.native_listening is not None:
+                    self.native_listening.move_row(last, r)
                 self.rows[r] = moved
                 moved.row = r
             self.rows.pop()
+            if self.native_listening is not None:
+                self.native_listening.invalidate(last)
         with self.lock:
             self.sessions.pop(s.sid, None)
         lag = sorted(s.lags)
@@ -803,5 +922,8 @@ class Engine:
                 'encoder_ms_p50': pct(list(self.encoder_seconds)[-500:], .5),
                 'encoder_ms_p99': pct(list(self.encoder_seconds)[-500:], .99),
                 'tick_late_ms_p99': pct(list(self.tick_late)[-500:], .99),
+                'refused': self.refused, 'closed_with_error': self.closed_with_error,
+                'rejected_tool_calls': self.rejected_tool_calls, 'shed_overloaded': self.shed,
+                'native_listening': self.native_listening.status() if self.native_listening is not None else None,
                 'talker': None if self.talker is None else self.talker.status(),
                 'long': None if self.long is None else self.long.status()}

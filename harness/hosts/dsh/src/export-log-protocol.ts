@@ -1,3 +1,4 @@
+import type {VoiceLogItem} from '@amphionlive/recording/voice-log';
 import type {DshGenerateOptions, DshModelMessage, DshModelTool} from './dsh-types.js';
 
 /** A known, log-only command carrier; never a message on the agent surface. */

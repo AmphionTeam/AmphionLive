@@ -1,5 +1,8 @@
 {
+  "name": "@amphionlive/provider-amphionlive1",
+  "license": "MIT",
   "version": "0.1.0",
+  "description": "Voice frontend for AmphionLive-V1, the full-duplex model served from model_serving/: delegation and Q&A modes over 80 ms frames",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -11,6 +14,9 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./contract": {
+      "types": "./dist/flexislm-contract.d.ts",
+      "default": "./dist/flexislm-contract.js"
     }
   },
   "scripts": {
@@ -20,10 +26,13 @@
     "fix": "gts fix"
   },
   "dependencies": {
+    "@amphionlive/core": "workspace:*",
+    "@amphionlive/provider-realtime": "workspace:*",
     "undici": "^8.10.2"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
+    "typescript": "^5.5.4"
   },
   "engines": {
     "node": ">=20.0.0"

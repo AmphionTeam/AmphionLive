@@ -4,6 +4,8 @@ What LiveCode supports in each host: Pi, DSH, Claude Code and Codex CLI.
 
 How each feature behaves is described once, in [voice.md](voice.md) and
 [switches.md](switches.md). Each host's commands, screens, files and the versions it was
+verified on are on its page: [Pi](../get-started/hosts/pi.md), [DSH](../get-started/hosts/dsh.md),
+[Claude Code](../get-started/hosts/claude-code.md), [Codex CLI](../get-started/hosts/codex-cli.md).
 
 The tables describe the source on `main`. The published 0.1.0 packages predate several
 rows, among them draft mode, saved memories and the Codex CLI plugin

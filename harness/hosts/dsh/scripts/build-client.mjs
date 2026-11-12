@@ -28,6 +28,7 @@ const result = buildSync({
     '@deepseek-ai/dsh-client-ui-slots',
     '@deepseek-ai/dsh-client-ui-primitives',
     '@deepseek-ai/dsh-client-ui-dockkit',
+    '@amphionlive/core',
   ],
   write: false,
   logLevel: 'warning',

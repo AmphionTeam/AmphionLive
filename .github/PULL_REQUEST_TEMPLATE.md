@@ -37,7 +37,12 @@
 
 ## Checklist
 
+- [ ] `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm check:startup-imports` and `pnpm docs:check` pass, and `python -m pytest model_serving/tests` when `model_serving/` changed
 - [ ] Rust changes pass `cargo fmt --check`, `cargo clippy -- -D warnings` and `cargo test` (or no Rust changed)
+- [ ] New logic has tests; an AmphionLive-V1 contract change updates `model_serving/config/` and `harness/provider/amphionlive1` together
+- [ ] The change sits in the right layer ([code-review.md](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/contributing/code-review.md#layering))
+- [ ] A changed versioned surface has its version bumped ([list](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/contributing/code-review.md#public-surfaces-and-versions))
+- [ ] The voice model gets no behavior AmphionLive-V1 was not trained on
 - [ ] Docs and `docs/user-guide/features.md` are updated, or nothing user-visible changed
 - [ ] No secrets, server addresses, personal paths or local files (`.env`, `.livecode.json`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`)
 - [ ] Commits follow Conventional Commits, one change per commit

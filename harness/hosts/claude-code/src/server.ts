@@ -1,5 +1,7 @@
 import {createServer, type Server} from 'node:http';
 import {rmSync} from 'node:fs';
+import {failureReason} from '@amphionlive/core/host-support';
+import {LiveCodeController} from '@amphionlive/controller';
 import {ClaudeHarnessAdapter} from './adapter.js';
 import {LineLink} from './link.js';
 import {PROTOCOL_VERSION, type ModEvent, type ModReply} from './protocol.js';

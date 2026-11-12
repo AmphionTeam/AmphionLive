@@ -157,6 +157,12 @@ export interface ExchangeLine {
   echo?: LineEcho;
 }
 
+/** When the first line of an exchange started, and when its last line settled. */
+export interface ExchangeTiming {
+  startedAt: number;
+  endedAt: number;
+}
+
 export interface ApprovalView {
   title: string;
   summary: string;
@@ -167,6 +173,7 @@ export interface ApprovalView {
 }
 
 export type SessionMark =
+  | {kind: 'started'; at: number; model?: string}
   | {
       kind: 'ended';
       at: number;
@@ -194,6 +201,7 @@ export interface HarnessUi {
   /** `null` clears the caption. */
   setCaption(caption: Caption | null): void;
   /** Adds one settled round of conversation to the harness transcript. */
+  showExchange(lines: ExchangeLine[], timing?: ExchangeTiming): void;
   /** The approval awaiting a spoken answer; `null` clears it. */
   showApproval(approval: ApprovalView | null): void;
   showSessionMark(mark: SessionMark): void;

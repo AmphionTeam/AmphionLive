@@ -2,11 +2,16 @@
 
 LiveCode adds voice to Pi, the terminal coding agent, as a Pi extension: you talk, a voice
 model answers, and real work goes to Pi's coding agent in the same session. Install it with
+[install](../install.md#pi) or [from source](../from-source.md#pi);
+shared behavior is in [voice](../../user-guide/voice.md) and
+[switches](../../user-guide/switches.md), and how the extension is built in
+[hosts.md](../../architecture/hosts.md#pi).
 
 ## Install
 
 | Route | Command | Notes |
 | --- | --- | --- |
+| Published 0.1.0 | `pi install npm:@amphionteam/livecode-pi` | After the one-time registry setup; no draft mode ([What 0.1.0 does not have](../install.md#what-010-does-not-have)) |
 | From source | `pi install ./packages/adapter-pi` | In a built checkout; a rebuild needs no reinstall |
 
 Pi loads the extension at startup, so restart Pi after installing or updating it.
@@ -14,10 +19,13 @@ Pi loads the extension at startup, so restart Pi after installing or updating it
 ## Start a voice session
 
 1. Sign in with `/login openai-codex`, unless a `frontend` section names another voice
+   model ([voice frontends](../../user-guide/voice-frontends.md)).
+   [Sign in from Pi](../install.md#sign-in-from-pi) lists every login it tries.
 2. Optional, while voice is off: `/live devices` picks the microphone and speaker.
 3. Run `/live` or press **Ctrl+Shift+L**. The status line shows `○ LiveCode connecting…`,
    then `● LiveCode` with a level meter and the voice model's name. If voice cannot start,
    it shows `✕ LiveCode unavailable` with the reason, and voice turns off
+   ([troubleshooting](../troubleshooting.md)).
 4. Speak. Real work becomes a task for Pi's coding agent in this session.
 5. Run `/live` or press **Ctrl+Shift+L** again to stop. Voice also stops when the Pi
    session shuts down.
@@ -32,8 +40,19 @@ Pi loads the extension at startup, so restart Pi after installing or updating it
 | `/live`, **Ctrl+Shift+L** | Turn voice on or off (also `/live toggle`) |
 | `/live start`, `/live stop` | Turn voice on, or off |
 | `/live setup` | Every switch in one Pi settings list; changes apply at once |
+| `/live mute`, `/live unmute`, **Ctrl+Shift+M** | [Mute](../../user-guide/switches.md#mute) the microphone |
+| `/live ptt on`, `/live ptt off` | [Push-to-talk](../../user-guide/switches.md#push-to-talk) with the talk key |
+| **F8**, or the key `LIVECODE_PTT_KEY` names | With push-to-talk on: hold to talk, tap to say one thing ([the talk key](../../user-guide/switches.md#the-talk-key-in-a-terminal)) |
 | `/live talk` | Say one thing, as a tap does; completion does not offer it |
+| `/live draft on`, `/live draft off` | [Draft mode](../../user-guide/switches.md#draft-mode) in Pi's editor |
+| `/live text on`, `/live text off` | [Typed input](../../user-guide/switches.md#typed-input), images included |
+| `/live notify on`, `/live notify off` | [Agent notices](../../user-guide/switches.md#agent-notices) with the `livecode_say` tool |
+| `/live remember on`, `/live remember off` | [Keep the switches](../../user-guide/switches.md#remember) across Pi restarts |
+| `/live devices` | [Pick the microphone and speaker](../../user-guide/switches.md#devices) |
 | `/live status` | Show the voice frontend in use |
+| `/live config [field [value]]` | Show or edit the `frontend` while voice is off ([voice frontends](../../user-guide/voice-frontends.md)) |
+| `/live voice [name]` | [Pick the voice](../../user-guide/switches.md#voice) of a configured frontend |
+| `/live record on`, `/live record off` | [Record voice sessions](../../user-guide/switches.md#recording-internal) (internal) |
 | `/live export` | Pick one past session, or `all`, and write it as JSON (internal) |
 | `/live mode qa`, `/live mode delegation`, `/live qa`, `/live delegation` | FlexiSLM only: Q&A or delegation, as a new voice session (internal) |
 
@@ -85,10 +104,13 @@ expand it, each with a note saying which it is. Dividers mark each session:
 | Sessions `/live export` lists | `~/.pi/agent/sessions/` | `PI_CODING_AGENT_DIR` (its `sessions/`) |
 | Diagnostics | Not kept | `LIVECODE_LOG`, a file path |
 
+File formats are in [datasets](../../recording/datasets.md), the full list in
+[configuration](../../reference/configuration.md#where-livecode-stores-data).
 
 ## Known limitations
 
 - Voice answers only `pi:confirmation:v1` approvals from other Pi extensions; LiveCode
+  gates no tool itself ([approvals by voice](../../user-guide/voice.md#approvals-by-voice)).
 - `/live export` always writes to `~/.pi/agent/livecode-exports/`, following neither
   `LIVECODE_EXPORT_DIR` nor `PI_CODING_AGENT_DIR`.
 - `/live export all` is not an action: run `/live export` and pick `all`.

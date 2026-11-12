@@ -1,5 +1,6 @@
 # The `/live` controller
 
+The controller (`@amphionlive/controller`, `harness/controller`) is everything `/live` does
 in Pi, Claude Code and Codex CLI: actions, switches, agent notices, on-demand voice,
 frontend configuration and diagnostics. What each switch does for the user is in
 [switches.md](../user-guide/switches.md), the adapter contract in [hosts.md](hosts.md),
@@ -11,6 +12,7 @@ and DSH has [its own controller](hosts.md#dsh-its-own-controller).
 
 ## What the controller owns
 
+`LiveCodeController` (`harness/controller/src/controller.ts`) is built from the host's
 adapter (a `ControlledHarness`), its `HostShell`, and optional `ControllerDependencies`,
 through which tests inject transports and frontends and a host can inject its own audio
 engine factory, logger or config path (Codex CLI injects the first two).
@@ -21,9 +23,13 @@ memories into the session; it hands a recorded session to the host's recorder an
 for its export. The host's UI, agent API and keys come through the adapter and
 `HostShell`; the conversation is core's `Orchestrator`
 ([voice-interaction.md](voice-interaction.md)), frontends come from the registry in
+`@amphionlive/provider-realtime`, and audio from the audio engine.
 
 | Host | Where the controller is built | How many |
 | --- | --- | --- |
+| Pi | `createLiveCodeExtension` in `harness/hosts/pi/src/extension.ts` | One per Pi process |
+| Claude Code | `LiveCodeHost` in `harness/hosts/claude-code/src/server.ts` | One per host process; it follows the Claude Code session across `/clear` and resume |
+| Codex CLI | `PluginSession` in `harness/hosts/codex-cli/src/runtime.ts` | One per Codex CLI session id, created on that session's first LiveCode tool call |
 
 `run(args)` is the entry for a `/live` command; key bindings and the talk command call
 methods such as `toggle()` and `tap()` directly. `run` waits for `ready` (the remembered
@@ -34,10 +40,16 @@ notice.
 ### What loads when
 
 Besides its own files and Node built-ins, the module imports only
+`@amphionlive/core/host-support` and `@amphionlive/provider-realtime/config`. The `/live`
 tables (actions, `/live config` fields, `/live setup` rows) are pure data in
+`harness/controller/src/actions.ts`, so a host can complete before anything heavy loads.
 
 | Loaded | When |
 | --- | --- |
+| `@amphionlive/core`, `@amphionlive/recording/voice-log` | The first voice start |
+| `@amphionlive/provider-realtime` and `@amphionlive/provider-amphionlive1`, which registers the FlexiSLM frontends | The first voice start, or `/live status` or a `/live config` change with a frontend configured |
+| `@amphionlive/audio-io` | The first voice start or `/live devices`, unless the host injects `createAudioEngine` (Codex CLI does) |
+| `@amphionlive/provider-codex` | A voice start with no frontend configured: the ChatGPT voice login |
 | The host's recorder | The start of a session recorded with `/live record on` (`HostShell.createRecorder`) |
 
 ## Actions
@@ -104,6 +116,7 @@ object, which `/live setup` lists and `HostShell.switchesChanged` receives.
 
 `remember` keeps the switches in the user's own config file
 (`ControllerDependencies.configPath`, else `userConfigPath` in
+`harness/provider/realtime/src/config.ts`), which `ready` reads once, at construction.
 How the `switches` section is read and written is in
 [configuration.md](../reference/configuration.md#switches); a failed write shows a warning,
 an unreadable file is logged, not shown, and devices, the `/live voice` and `/live mode`
@@ -124,6 +137,9 @@ tool, and the final reply to work the user typed is read out as well.
 
 | Host | Say tool | Kinds | Offered | Defined in |
 | --- | --- | --- | --- | --- |
+| Pi | `livecode_say` | `remind`, or `report` (the default) | Registered inactive; `PiShell.switchesChanged` makes it active while `notify` is on, whether or not voice runs | `harness/hosts/pi/src/extension.ts` |
+| Claude Code | `say` (the model sees `mcp__livecode__say`) | `remind` or `report`, required | Registered by the mod at every session start; in the prompt's tool list while `ModSwitches.say` (`notify`) is on, otherwise behind tool search. A call starts the host when none runs | `harness/hosts/claude-code/plugin/hooks/register.tsx`, `harness/hosts/claude-code/src/server.ts` |
+| Codex CLI | MCP tool `say` | `report`, `remind` or `result` | Always listed; refuses with an error while `notify` is off | `harness/hosts/codex-cli/src/host.ts` |
 | DSH | None | | | |
 
 ```text
@@ -174,6 +190,8 @@ the Codex CLI adapter shows none.
 
 ## `HostShell`: what each host supplies
 
+`HostShell` (`harness/controller/src/controller.ts`) extends `ActionShell`
+(`harness/controller/src/actions.ts`), which changes the wording of actions and notices.
 
 | Member | Pi (`PiShell`) | Claude Code (`ClaudeShell`) | Codex CLI (`CodexShell`) |
 | --- | --- | --- | --- |
@@ -210,6 +228,7 @@ host implements it is in [hosts.md](hosts.md).
 
 ## Diagnostics
 
+`diagnosticLog` (`harness/controller/src/diagnostics.ts`) appends timestamped lines to the
 file `LIVECODE_LOG` names. Whether it is set is decided once, when the module loads, and a
 failed write is ignored. `DETAILS_HINT` ends failure notices with "Details are in
 LIVECODE_LOG." or "Set LIVECODE_LOG to keep the details."
@@ -225,6 +244,7 @@ host keeps its logs is in
 
 ## Add a `/live` action
 
+1. **Table.** Add a `LiveAction` to `liveActions()` in `harness/controller/src/actions.ts`;
    set `lab: true` for recording, export or FlexiSLM-only actions so `liveUsage` lists it
    after the product actions, and add a verb that asks the user something to
    `DIALOG_ACTIONS`.
@@ -233,9 +253,18 @@ host keeps its logs is in
    `this.live(...)`, so Codex CLI reads `$live`.
 3. **Claude Code mod.** The mod cannot import the controller: update `LIVE_ACTIONS`, and
    `DIALOG_ACTIONS` for a dialog action so the mod opens the pane before the host asks, in
+   `harness/hosts/claude-code/plugin/hooks/protocol.ts`, so the copies match.
 4. **Codex CLI.** If its coding agent should offer the action, name it in the `live` tool's
+   description (`harness/hosts/codex-cli/src/host.ts`) and in
+   `harness/hosts/codex-cli/plugin/skills/live/SKILL.md`. If the plugin cannot do it, refuse
    it in `PluginSession.control` (`runtime.ts`), as draft mode is.
+5. **DSH.** DSH's `/live` (`harness/hosts/dsh/src/commands.ts`) inherits nothing from the
    controller; port the action there if DSH needs it.
+6. **Test.** Cover the action's notices, usage line and completions, and its `$live`
+   wording, in `tests/` ([testing.md](../contributing/testing.md#where-tests-go)). Run
+   `pnpm build`, `pnpm test` and `pnpm check:startup-imports`.
+7. **Docs.** Add it to the `Commands` table of each host page ([Pi](../get-started/hosts/pi.md),
+   [Claude Code](../get-started/hosts/claude-code.md), [Codex CLI](../get-started/hosts/codex-cli.md)), to
    [switches.md](../user-guide/switches.md) if it is a switch, and to
    [features.md](../user-guide/features.md) in every column it affects.
 
@@ -252,10 +281,12 @@ verb (`ondemand` has none):
    handle it in `applySetupSwitch`, `currentSwitches` and `restoreSwitches`; and name it
    in `setRemember`'s notice and the `remember on` description in `liveActions()`.
 3. Add the key to `LiveCodeSwitches` and to the `switches` allow-list of `validateConfig`
+   (`harness/provider/realtime/src/config.ts`), or saving the remembered switches fails
    with "Unknown configuration field".
 4. If hosts react to it, call `syncSwitches` from the setter and react in each
    `HostShell.switchesChanged`. If Codex CLI cannot support it, filter its row in
    `CodexShell.setup`, as for `draft`.
+5. Test that `remember on` keeps it across a restart.
 
 ### Add a `/live config` field
 

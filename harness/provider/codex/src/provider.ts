@@ -11,6 +11,9 @@ import type {
   RealtimeEvent,
   RealtimeProvider,
   SessionOptions,
+} from '@amphionlive/core';
+import {deliverCloudNotice} from '@amphionlive/core/cloud-notices';
+import {transientError} from '@amphionlive/core/host-support';
 import {EnvHttpProxyAgent, fetch as undiciFetch} from 'undici';
 
 const DEFAULT_BASE_URL = 'https://chatgpt.com/backend-api/codex';
@@ -171,6 +174,9 @@ export class CodexLiveProvider implements RealtimeProvider {
     const dispatcher = new EnvHttpProxyAgent(proxyOptions(this.options.env));
     try {
       this.log('posting WebRTC offer');
+      let response;
+      try {
+        response = await (this.options.fetch ?? undiciFetch)(
           `${baseUrl}/realtime/calls?intent=quicksilver&architecture=avas`,
           {
             method: 'POST',
@@ -189,8 +195,11 @@ export class CodexLiveProvider implements RealtimeProvider {
             }),
           }
         );
+      } catch (error) {
+        if (signal.aborted) throw error;
         const failure = realtimeFetchError(error);
         throw transientError(failure.message, RETRY_AFTER_MS, failure.cause);
+      }
       if (response.status !== 201) {
         this.log(`call setup failed (HTTP ${response.status})`);
         const message = `Failed to initiate call: HTTP ${response.status}`;
@@ -397,6 +406,7 @@ export function utf8Chunks(text: string, maxBytes: number): string[] {
   return chunks;
 }
 
+/** Proxy settings forwarded by the harness; unset values fall back to process.env, as in Pi. */
 function proxyOptions(env: Record<string, string> | undefined): EnvHttpProxyAgent.Options {
   const lookup = (name: string) =>
     Object.entries(env ?? {}).find(([key]) => key.toLowerCase() === name)?.[1];
@@ -406,4 +416,28 @@ function proxyOptions(env: Record<string, string> | undefined): EnvHttpProxyAgen
     httpsProxy: lookup('https_proxy') ?? allProxy,
     noProxy: lookup('no_proxy'),
   };
+}
+
+/** undici hides the socket error behind "fetch failed"; keep the cause code. */
+function realtimeFetchError(error: unknown): Error {
+  if (!(error instanceof Error) || error.message !== 'fetch failed') {
+    return error instanceof Error ? error : new Error(String(error));
+  }
+  const code = nestedErrorCode(error);
+  return new Error(
+    code
+      ? `Could not reach the Codex realtime API (${code})`
+      : 'Could not reach the Codex realtime API',
+    {cause: error}
+  );
+}
+
+function nestedErrorCode(error: unknown): string | undefined {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current && typeof current === 'object'; depth++) {
+    const code = (current as {code?: unknown}).code;
+    if (typeof code === 'string' && code.length > 0) return code;
+    current = (current as {cause?: unknown}).cause;
+  }
+  return undefined;
 }

@@ -5,6 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
+        Thanks for reporting. Check [troubleshooting](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/get-started/troubleshooting.md) first; many start failures have a known fix.
 
         **Never paste tokens, API keys, the contents of `auth.json` or `.env`, server addresses or account names.** Remove them from logs before you paste.
   - type: dropdown
@@ -66,7 +67,7 @@ body:
         - OpenAI Realtime (protocol openai-realtime)
         - Azure OpenAI Realtime (protocol azure-openai-realtime)
         - Qwen Audio Realtime (protocol qwen-audio-realtime)
-        - FlexiSLM (flexislm-duplex or flexislm-duplex-qa, internal)
+        - FlexiSLM (amphionlive-1 or amphionlive-1-qa, internal)
         - Not sure
     validations:
       required: true

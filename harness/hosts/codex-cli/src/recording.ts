@@ -4,6 +4,9 @@ import {
   LiveRecording,
   type RecordingAudio,
   type RecordingSession,
+} from '@amphionlive/recording/live-recording';
+import type {VoiceMessage} from '@amphionlive/recording';
+import type {AudioEngine, Disposable, FrontendNotice, RealtimeProvider} from '@amphionlive/core';
 import type {CodexHarnessAdapter} from './adapter.js';
 import {writeLiveCodeExport, type RecordingInfo} from './export.js';
 import {dataDir} from './session-log.js';
@@ -74,6 +77,7 @@ export class LiveRecorder {
     }
     const timeline = this.recording.timeline;
     const {buildLiveTurns, buildVoiceMessages, detectSpeech, groupTurns, writeDatasetSession} =
+      await import('@amphionlive/recording');
     timeline.speech = detectSpeech(readFileSync(userTrack));
     const groups = groupTurns(buildLiveTurns(timeline), MAX_SESSION_SECONDS);
     const ids: string[] = [];
@@ -105,6 +109,7 @@ export class LiveRecorder {
     datasetSessions: string[],
     voice: VoiceMessage[]
   ): Promise<string> {
+    const {writeRecordingTracks} = await import('@amphionlive/recording');
     const tracks = await writeRecordingTracks(this.rawDir, this.outDir, this.id);
     const sessionLog = this.sessionLog ?? this.harness.sessionLogPath;
     if (!sessionLog) {

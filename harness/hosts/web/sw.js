@@ -4,6 +4,8 @@
  * (the WebSocket and /healthz are outside the scope and never cached).
  */
 const CACHE = 'livecode-app-v35'; // keep WEB_VERSION in app.js in step
+const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'client.js', 'audio.js', 'opus.js', 'auth.js', 'waveform.js', 'admin.js', 'qr.js', 'memory.js', 'voiceprint.js', 'task-card.js', 'capture-worklet.js',
+  'playback-worklet.js', 'ui-icons.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)).then(() => self.skipWaiting()));

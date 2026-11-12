@@ -73,6 +73,7 @@ export type {
   LivecodeVoiceLifecycle,
   LivecodeVoiceView,
 } from './voice-protocol.js';
+export {readCodexCliCredential, extractAccountId} from '@amphionlive/core/codex-auth';
 export {LiveCodeController} from './controller.js';
 export type {LiveCodeDshDependencies} from './controller.js';
 export {selectDevices} from './devices.js';

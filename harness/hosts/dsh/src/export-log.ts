@@ -1,5 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import type {Context} from '@deepseek-ai/cordis';
+import type {DiagnosticLogger} from '@amphionlive/core';
+import type {VoiceLogItem} from '@amphionlive/recording/voice-log';
 import type {
   DshAgent,
   DshAnyEvent,

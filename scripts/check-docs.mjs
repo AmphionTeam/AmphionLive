@@ -6,6 +6,7 @@
 //   pnpm docs:check
 //
 // It reads every Markdown file git lists (tracked, or untracked and not ignored) except the
+// agent skills under harness/hosts/*/plugin/skills/, and prints `path:line: message` for each
 // problem. See docs/contributing/testing.md.
 import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync, realpathSync} from 'node:fs';
@@ -13,6 +14,7 @@ import {join, posix, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 /** Agent skills follow their host's skill format, not the docs style. */
+const SKIPPED = /^harness\/hosts\/[^/]+\/plugin\/skills\//;
 /** GitHub's pull request and issue templates fill a form, so they need no H1. */
 const TEMPLATE =
   /^\.github\/(pull_request_template\.md$|pull_request_template\/|issue_template\/)/i;

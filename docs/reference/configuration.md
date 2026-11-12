@@ -84,7 +84,7 @@ frontend it names, by default `openai-realtime`, which needs an API key.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `provider` | string | `openai-realtime` | The frontend: `openai-realtime`, `flexislm-duplex` (FlexiSLM in delegation mode) or `flexislm-duplex-qa` (FlexiSLM without tools). Cannot name the ChatGPT voice login |
+| `provider` | string | `openai-realtime` | The frontend: `openai-realtime`, `amphionlive-1` (FlexiSLM in delegation mode) or `amphionlive-1-qa` (FlexiSLM without tools). Cannot name the ChatGPT voice login |
 | `protocol` | string | `openai-realtime` | Wire protocol of `openai-realtime`: `openai-realtime`, `azure-openai-realtime` or `qwen-audio-realtime`. FlexiSLM ignores it |
 | `transport` | `webrtc` or `websocket` | `webrtc` | How `openai-realtime` carries audio: WebRTC, or raw PCM over a WebSocket; `qwen-audio-realtime` needs `websocket`. FlexiSLM ignores it and always uses its own raw PCM WebSocket |
 | `websocketUrl` | `ws:` or `wss:` URL | `<baseUrl>/realtime`, with `wss:` for an `https:` base | WebSocket endpoint. `openai-realtime` adds `?model=<model>` when it has no `model` parameter; FlexiSLM uses it as it is. Required by FlexiSLM, and by `qwen-audio-realtime` unless `baseUrl` is set. Endpoint field |
@@ -104,6 +104,10 @@ editor. In Pi, Claude Code and Codex CLI, `/live voice` overrides `voice` for an
 configured frontend, and `/live mode`, `/live qa` and `/live delegation` override a
 FlexiSLM `provider`, until the host restarts and without changing the file
 ([DSH](../user-guide/voice-frontends.md#dsh) differs). Defaults live in
+`harness/provider/realtime/src/config.ts`; the output rates come from the audio engine
+for OpenAI (`harness/audio-io/src/sidecar.ts`) and from the frontends for Qwen
+(`harness/provider/realtime/src/provider.ts`) and FlexiSLM
+(`harness/provider/amphionlive1/src/flexislm.ts`).
 
 ### `switches`
 
@@ -144,6 +148,7 @@ after a host restart.
 `outputDeviceId`) and the top-level `transcriptPath` pass validation, but nothing reads
 them. Pick the microphone and speaker with `/live devices`, which keeps the choice until
 the host restarts. The audio engine binary always comes from the
+`@amphionteam/livecode-voice-<platform>-<arch>` package installed with LiveCode (in a
 checkout, the one `pnpm audio:package` stages).
 
 ## API keys and .env files
@@ -232,6 +237,7 @@ Do not set these; they are listed for readers of the code.
 | `LIVECODE_DESKTOP_ORIGIN`, `LIVECODE_DESKTOP_TOKEN` | set by LiveCode | DSH | Address and token of the local bridge, passed to the desktop window process. The window deletes the token from its environment after reading it. |
 | `DSH_DESKTOP_NODE_EXECUTABLE` | set by DSH | DSH | LiveCode opens its desktop window only when DSH runs under Electron or sets this variable. |
 | `ELECTRON_RUN_AS_NODE` | none | DSH | Removed from the desktop window's environment so Electron starts as an app. |
+| `LIVECODE_RECORD_MAX_BYTES` | none | Codex CLI | Listed in the Codex CLI plugin's variables, but nothing reads it. DSH's 64 KiB limit on one voice-history record is a constant in `harness/hosts/dsh/src/voice-protocol.ts`. |
 
 ### Development and lab tools (internal)
 
@@ -239,10 +245,13 @@ Do not set these; they are listed for readers of the code.
 | --- | --- | --- | --- |
 | `LIVECODE_AUDIO_BINARY` | the debug build the script makes | `pnpm audio:doctor` | Audio engine binary to test; a path argument wins. Voice sessions ignore it. |
 | `PKG_CONFIG` | set to `/usr/bin/pkg-config` on Linux when that file exists | `pnpm audio:package`, `pnpm audio:doctor` | `pkg-config` for the Rust build; the scripts override any value you set. |
+| `LIVECODE_TEST_CODEX` | `codex` | `scripts/codex-cli-host-smoke.mjs` | Codex CLI executable for the package smoke test. |
+| `PORT`, `AMPHIONLIVE_MODEL_URL` | `8790`, `ws://127.0.0.1:8765` | `harness/hosts/web/serve.mjs` | The browser client's local port and the model server it forwards to; `--port` and `--model` win ([web.md](../get-started/hosts/web.md)). |
 
 ### Codex CLI passes only listed variables
 
 Codex CLI starts LiveCode's MCP server with only the environment variables that
+`harness/hosts/codex-cli/plugin/.mcp.json` lists:
 
 ```text
 CODEX_HOME  LIVECODE_CODEX_DIR  LIVECODE_CONFIG  LIVECODE_TRUST_PROJECT_CONFIG  LIVECODE_LOG
@@ -259,6 +268,7 @@ reads.
 ## Where LiveCode stores data
 
 Paths are the defaults; the last column names what moves each one. Recording and export
+formats are in [lab/datasets.md](../recording/datasets.md).
 
 ### Every host
 

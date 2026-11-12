@@ -1,4 +1,6 @@
 {
+  "name": "@amphionlive/host-claude-code",
+  "license": "MIT",
   "version": "0.1.0",
   "type": "module",
   "main": "./dist/src/index.js",
@@ -25,6 +27,12 @@
     "fix": "gts fix"
   },
   "dependencies": {
+    "@amphionlive/audio-io": "workspace:*",
+    "@amphionlive/controller": "workspace:*",
+    "@amphionlive/core": "workspace:*",
+    "@amphionlive/recording": "workspace:*",
+    "@amphionlive/provider-codex": "workspace:*",
+    "@amphionlive/provider-realtime": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

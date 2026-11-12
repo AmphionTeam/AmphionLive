@@ -5,6 +5,7 @@ host, and [Differences by host](#differences-by-host) lists what varies.
 
 Run a switch as `/live <action>` in Pi and Claude Code, such as `/live ptt on`; in Codex
 CLI, invoke `$live` and ask for it in plain words ("ptt on"). DSH has its own, smaller set
+([dsh.md](../get-started/hosts/dsh.md)). Without `on` or `off`, a switch shows its state. Keys and
 variables are in [configuration.md](../reference/configuration.md), and timings with their
 constants in
 [voice-interaction.md](../architecture/voice-interaction.md#behavior-constants).
@@ -40,6 +41,7 @@ voice is on.
 
 Pi reads **F8**, or the Pi key name `LIVECODE_PTT_KEY` sets before Pi starts, such as
 `f9`; while push-to-talk is on, the key never reaches Pi's editor. DSH reads its own key
+in the DSH window ([dsh.md](../get-started/hosts/dsh.md)).
 
 | Terminal | A tap is | A hold ends |
 | --- | --- | --- |
@@ -150,6 +152,7 @@ Codex CLI, until the session ends). The config file keeps its own `voice`, which
   no choice and say so. DSH's `/live voice` offers the nine `gpt-live-1-codex` voices
   (arbor, breeze, cove, ember, juniper, maple, sol, spruce, vale; cove by default)
   whatever the frontend, but only the ChatGPT voice login speaks with the pick
+  ([dsh.md](../get-started/hosts/dsh.md#devices-and-voice)).
 - **Configured frontend:** `/live voice <name>` starts a new voice session with that
   voice, ending the running one or turning voice on. A bare `/live voice` lists FlexiSLM's
   voices (serena, vivian, sohee, ono_anna, ryan), or shows the current voice of other
@@ -174,9 +177,11 @@ export (`<recording-id>.json`) in a second message.
 On real devices only a WebRTC frontend records audio: the ChatGPT voice login, or
 `openai-realtime` with `"transport": "webrtc"`. With FlexiSLM or any
 `"transport": "websocket"` setup, the session ends with "Nothing was recorded."
+([datasets.md](../recording/datasets.md#what-can-be-recorded)). Recordings go to
 `LIVECODE_RECORD_DIR`, by default under the host's data directory (each host page's "Where
 files go"). `/live export` (internal) writes a past session to JSON
 ([features.md](features.md) per host); layout, formats and write failures are in
+[datasets.md](../recording/datasets.md).
 
 ## Differences by host
 

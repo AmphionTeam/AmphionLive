@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {TaskReporter} from '@amphionlive/core/task-reporter';
 import type {
   ApprovalView,
   BackendEvent,
@@ -6,6 +7,7 @@ import type {
   ContextItem,
   Disposable,
   ExchangeLine,
+  ExchangeTiming,
   HarnessAdapter,
   HarnessCommand,
   HarnessUi,
@@ -15,7 +17,9 @@ import type {
   Submission,
   TaskId,
   TranscriptEntry,
+} from '@amphionlive/core';
 import type {Context} from '@deepseek-ai/cordis';
+import {CODEX_SIGN_IN_COMMAND, readCodexCliCredential} from '@amphionlive/core/codex-auth';
 import type {
   DshAgent,
   DshAssistantStreamRecord,

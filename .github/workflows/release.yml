@@ -40,8 +40,10 @@ jobs:
         with:
           node-version: 24
       - name: Build the release sidecar
+        run: node scripts/stage-audio-platform.mjs --build
       - name: Check the glibc floor
         run: |
+          newest=$(objdump -T harness/audio-io/npm/linux-x64/bin/livecode-voice | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1)
           echo "The sidecar needs $newest"
           if [ "$(printf '%s\n' "$newest" GLIBC_2.31 | sort -V | tail -1)" != GLIBC_2.31 ]; then
             echo "The sidecar needs a glibc newer than 2.31" >&2
@@ -50,6 +52,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: voice-linux-x64
+          path: harness/audio-io/npm/linux-x64/bin/
           if-no-files-found: error
 
   sidecar-macos:
@@ -62,9 +65,11 @@ jobs:
         with:
           node-version: 24
       - name: Build the release sidecar
+        run: node scripts/stage-audio-platform.mjs --build
       - uses: actions/upload-artifact@v4
         with:
           name: voice-darwin-arm64
+          path: harness/audio-io/npm/darwin-arm64/bin/
           if-no-files-found: error
 
   publish:
@@ -84,9 +89,11 @@ jobs:
           node-version: 24
           cache: pnpm
           registry-url: https://npm.pkg.github.com
+          scope: '@amphionteam'
       - name: Check the tag names the package version
         if: github.event_name == 'push'
         run: |
+          version=$(node -p "require('./harness/hosts/pi/package.json').version")
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
             echo "Tag $GITHUB_REF_NAME does not match package version $version" >&2
             exit 1
@@ -100,13 +107,16 @@ jobs:
       - name: Place the sidecar binaries
         run: |
           for target in linux-x64 darwin-arm64; do
+            bin=harness/audio-io/npm/$target/bin
             mkdir -p "$bin"
             cp "$RUNNER_TEMP/voice/voice-$target/livecode-voice" "$bin/"
             # Artifacts drop the executable bit.
             chmod +x "$bin/livecode-voice"
           done
       - name: Check the packages install and load
+        run: node scripts/package-check.mjs
       - name: Stage the packages
+        run: node scripts/stage-release.mjs --out "$RUNNER_TEMP/release"
       - name: Publish
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

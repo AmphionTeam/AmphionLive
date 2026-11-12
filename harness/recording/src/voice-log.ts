@@ -8,6 +8,7 @@ import type {
   RealtimeItem,
   RealtimeProvider,
   SessionOptions,
+} from '@amphionlive/core';
 
 /**
  * One thing the realtime voice model was given or said, in epoch ms. Together

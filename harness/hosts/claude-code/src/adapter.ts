@@ -15,6 +15,10 @@ import type {
   Submission,
   TaskId,
   TranscriptEntry,
+} from '@amphionlive/core';
+import {readCodexCliCredential} from '@amphionlive/core/codex-auth';
+import {TaskReporter, targetOf} from '@amphionlive/core/task-reporter';
+import type {VoiceLogItem} from '@amphionlive/recording/voice-log';
 import type {ModLink} from './link.js';
 import {voiceTranscript, type AgentSetup, type ModSwitches, type StepChunk} from './protocol.js';
 import type {SessionLog} from './session-log.js';

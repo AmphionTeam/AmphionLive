@@ -1,12 +1,18 @@
 node_modules
 dist
 dist-tests/
+harness/hosts/dsh/lib/
 *.log
 .DS_Store
 docs/DEBUGLOG.md
 docs/CHECKLOG.md
 *.tsbuildinfo
+harness/audio-io/crate/target
+harness/audio-io/npm/*/bin/
 # Local artifacts from the superseded host prototype; never packaged.
+harness/hosts/codex-cli/native/*/codex*
+harness/hosts/codex-cli/native/*/bwrap
+harness/hosts/codex-cli/native/*/receipt.json
 /data/
 # Local agent instructions and notes; not for GitHub.
 AGENTS.md
@@ -22,3 +28,5 @@ CHANGELOG.md
 # Local install of DSH and Pi for manual testing (see .test-env/README.md).
 /.test-env/
 
+harness/hosts/claude-code/plugin/.claude-plugin/types/
+harness/hosts/claude-code/plugin/tsconfig.json

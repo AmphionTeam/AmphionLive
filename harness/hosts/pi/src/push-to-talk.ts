@@ -1,4 +1,5 @@
 import {isKeyRelease, isKeyRepeat, matchesKey, parseKey, type KeyId} from '@earendil-works/pi-tui';
+import type {TalkGesture} from '@amphionlive/core';
 
 export type KeyEvent = 'press' | 'repeat' | 'release';
 

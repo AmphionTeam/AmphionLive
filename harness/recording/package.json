@@ -1,5 +1,8 @@
 {
+  "name": "@amphionlive/recording",
+  "license": "MIT",
   "version": "0.1.0",
+  "description": "Session recording for the harness: voice logs, recorded sessions and their export as datasets",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -36,6 +39,9 @@
     "fix": "gts fix"
   },
   "dependencies": {
+    "@amphionlive/audio-io": "workspace:*",
+    "@amphionlive/core": "workspace:*",
+    "@amphionlive/provider-amphionlive1": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

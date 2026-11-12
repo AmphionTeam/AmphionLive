@@ -11,11 +11,16 @@ failed checks are in [troubleshooting.md](troubleshooting.md).
 
 | Host | Package | How it loads |
 | --- | --- | --- |
+| [Pi](hosts/pi.md) | `@amphionteam/livecode-pi` | `pi install` |
+| [Claude Code](hosts/claude-code.md) | `@amphionteam/livecode-claude` | `claude --plugin-dir` |
+| [Codex CLI](hosts/codex-cli.md) | not published | [Install from source](from-source.md#codex-cli) |
+| [DSH](hosts/dsh.md) (DeepSeek Harness desktop 0.2.0-rc.2) | `@amphionteam/livecode-dsh` | a dependency in the DSH profile |
 
 ## What 0.1.0 does not have
 
 The rest of the docs describe `main`. Only a source install has these:
 
+- Codex CLI support: `@amphionteam/livecode-codex` is not published.
 - Draft mode (`/live draft`) in Pi and Claude Code, and saved memories (`memories.json`)
   for a voice frontend with a memory tool.
 - The shared `/live` controller: Pi and Claude Code each carry their own copy, Claude Code
@@ -50,6 +55,7 @@ Create a classic GitHub personal access token with the `read:packages` scope (**
 //npm.pkg.github.com/:_authToken=<your token>
 ```
 
+Check: `npm view @amphionteam/livecode-pi version` prints `0.1.0`, not `E401` or `E404`
 ([what those mean](troubleshooting.md#install)).
 
 ## 2. Check the requirements
@@ -60,6 +66,7 @@ Create a classic GitHub personal access token with the `read:packages` scope (**
 | pnpm | DSH only: it installs the package into the DSH profile |
 | Linux x64 | glibc 2.31 or newer (Ubuntu 20.04, Debian 11, Fedora 32 and later), the ALSA library (`libasound2`, present on desktop systems), a PulseAudio or PipeWire sound server; WSL 2 works through WSLg; no build tools or headers |
 | or macOS on Apple silicon | an arm64 Node.js; when voice first starts, allow microphone access for the terminal that runs Pi or Claude Code, or for DSH |
+| Sidecar | installed by npm as an optional dependency of the host package: `@amphionteam/livecode-voice-linux-x64` or `@amphionteam/livecode-voice-darwin-arm64`; no other platform has one (not native Windows, Linux arm64 or Intel Macs) |
 
 ```bash
 node --version                                    # v22.19.0 or newer
@@ -122,6 +129,8 @@ with `E404`): install it [from source](from-source.md#codex-cli).
 ### Pi
 
 ```bash
+pi install npm:@amphionteam/livecode-pi
+pi list   # lists npm:@amphionteam/livecode-pi
 ```
 
 ### Claude Code
@@ -129,6 +138,9 @@ with `E404`): install it [from source](from-source.md#codex-cli).
 The package root is a Claude Code plugin folder, with LiveCode's host in its `dist/`:
 
 ```bash
+npm install -g @amphionteam/livecode-claude
+ls "$(npm root -g)/@amphionteam/livecode-claude/.claude-plugin/plugin.json"   # the file exists
+claude --plugin-dir "$(npm root -g)/@amphionteam/livecode-claude"
 ```
 
 `--plugin-dir` loads the plugin for that session only, so start Claude Code the same way
@@ -136,6 +148,7 @@ each time, for example with an alias. Or set `CLAUDE_CODE_PLUGIN_DIRS` to the sa
 your shell profile; Claude Code reads it at startup along with `--plugin-dir`.
 
 ```bash
+alias claude-live='claude --plugin-dir "$(npm root -g)/@amphionteam/livecode-claude"'
 ```
 
 ### DSH
@@ -147,6 +160,7 @@ to the existing `bundles` list once (the two bundles shown stand for yours):
 
 ```json
 {
+  "dependencies": {"livecode-dsh": "npm:@amphionteam/livecode-dsh@^0.1.0"},
   "dsh": {"profile": {"bundles": ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app", "livecode-dsh"]}}
 }
 ```
@@ -158,6 +172,7 @@ the profile's dependencies (pnpm lists the package under its own name, not the a
 ```bash
 PROFILE="$HOME/.dsh/profiles/desktop"   # or your profile's folder
 pnpm --dir "$PROFILE" install
+pnpm --dir "$PROFILE" list @amphionteam/livecode-dsh --depth 0   # lists @amphionteam/livecode-dsh 0.1.0
 ```
 
 The desktop pet runs on Electron, and in 0.1.0 nothing downloads Electron's runtime.
@@ -171,6 +186,7 @@ test -s "$(dirname "$ELECTRON_INSTALLER")/path.txt" && echo "Electron runtime pr
 
 ## 5. Check your audio (optional)
 
+The script `scripts/audio-engine-doctor.mjs` checks audio with only Node.js and the
 installed sidecar, no account or checkout. Download it (or use **Download raw file** on
 GitHub), find the sidecar (Pi's packages are under `~/.pi/agent/npm`, Claude Code's under
 `npm root -g`, DSH's in the profile), and run the script with one of the printed paths:
@@ -205,14 +221,19 @@ LiveCode interrupts itself. Codex CLI's first session is in
 In DSH, opening a conversation brings up the pet and a microphone button in the message box.
 Then say "What files are in this folder?" You hear a short answer while the coding agent
 does the work on screen. DSH's pet right-click menu and voice window are in Chinese; the
+[DSH page](hosts/dsh.md) explains them.
 
 ## Update and uninstall
 
 | Host | Update, then restart | Uninstall |
 | --- | --- | --- |
+| Pi | `pi update npm:@amphionteam/livecode-pi` (a plain `pi update` updates Pi itself); restart Pi | `pi remove npm:@amphionteam/livecode-pi` |
+| Claude Code | `npm update -g @amphionteam/livecode-claude`; restart Claude Code | `npm uninstall -g @amphionteam/livecode-claude`, and stop passing `--plugin-dir` |
 | DSH | `pnpm --dir "$PROFILE" update livecode-dsh`; quit DSH fully and reopen it | take `livecode-dsh` out of `dependencies` and `dsh.profile.bundles`, run `pnpm --dir "$PROFILE" install`, and restart DSH |
 
 0.1.0 is the only published version, so updates matter once a newer one exists:
+`npm view @amphionteam/livecode-pi version` prints the newest. After an uninstall,
 `pi list` no longer lists livecode-pi and `npm ls -g --depth 0` no longer lists
+`@amphionteam/livecode-claude`. Settings, recordings, exports and logs stay;
 [Where LiveCode stores data](../reference/configuration.md#where-livecode-stores-data) lists
 every folder per host. Remove the two `~/.npmrc` lines when no other package needs them.

@@ -3,29 +3,39 @@
 LiveCode adds voice to the official Codex CLI as a plugin, without patching or replacing
 it: you ask for voice with `$live`, and what you say becomes work in the same Codex CLI
 conversation, with its usual tools and approvals. Install it
+[from source](../from-source.md#codex-cli); shared behavior is in
+[voice](../../user-guide/voice.md) and [switches](../../user-guide/switches.md), and how the
 plugin is built in
+[hosts.md](../../architecture/hosts.md#codex-cli-mcp-server-hooks-and-the-live-skill).
 
 The plugin is an MCP server with four tools, seven lifecycle hooks and the `live` skill.
 
 ## Install
 
+`@amphionteam/livecode-codex` is not published (the published 0.1.0 has no Codex CLI
 plugin), so `npm install -g` fails with `E404`. In a built checkout:
 
 ```bash
+pnpm --dir harness/hosts/codex-cli link --global   # run `pnpm setup` first if pnpm asks for PNPM_HOME
 livecode-codex install                            # prints "LiveCode installed. …"
 which livecode-codex-host livecode-codex-hook     # prints two paths
 ```
 
 Both commands must be on the `PATH` Codex CLI runs with. `livecode-codex install` does not
 trust the hooks for you, and Codex CLI keeps its own copy of the plugin files: run it again
+after a change under `harness/hosts/codex-cli/plugin/`.
+[From source](../from-source.md#codex-cli) has updating and uninstalling.
 
 ## Start a voice session
 
 1. In Codex CLI, open `/hooks` and trust LiveCode's seven hooks, then start or resume a
    session so that SessionStart runs. If `/hooks` lists none, run `livecode-codex install`
+   again ([troubleshooting](../troubleshooting.md#codex-cli)).
 2. Turn off Codex CLI's built-in voice mode: both want the microphone.
 3. Have a ChatGPT voice login, unless a `frontend` section names another voice model
+   ([voice frontends](../../user-guide/voice-frontends.md)). LiveCode reads the Codex CLI
    login file, never the system keyring
+   ([Sign in for Claude Code, Codex CLI and DSH](../install.md#sign-in-for-claude-code-codex-cli-and-dsh)).
 4. Type `$live start`, or pick `live` in `/skills` and ask it to start. Codex CLI calls the
    `live` tool, then `listen`. The microphone opens only on this explicit start.
 5. Speak. Codex CLI does the work in this conversation, with its normal tools and approval
@@ -42,11 +52,20 @@ its state, and notices name actions the same way, as `$live …`.
 | Command | What it does |
 | --- | --- |
 | `$live start`, `$live stop` | Turn voice on, or off (`$live toggle` switches) |
+| `$live mute`, `$live unmute` | [Mute](../../user-guide/switches.md#mute) the microphone |
+| `$live ptt on`, `$live ptt off` | [Push-to-talk](../../user-guide/switches.md#push-to-talk): LiveCode hears you only after `$live talk` |
 | `$live talk` | Say one thing; starts voice when it is off |
+| `$live notify on`, `$live notify off` | [Agent notices](../../user-guide/switches.md#agent-notices) with the `say` tool; each tool call of typed work is announced as `Using tool: <name>` |
+| `$live text on`, `$live text off` | [Typed input](../../user-guide/switches.md#typed-input): whether what `input` passes on reaches the voice model |
 | `$live input` | Pass typed text or images to the voice model; Codex CLI's composer is not intercepted |
+| `$live remember on`, `$live remember off` | [Keep the switches](../../user-guide/switches.md#remember) across Codex CLI restarts |
+| `$live devices` | [Pick the microphone and speaker](../../user-guide/switches.md#devices) in a form; without forms, the system defaults stay |
 | `$live status` | Show the voice frontend in use |
+| `$live config`, `$live config <field> <value>` | Show or edit the `frontend` while voice is off ([voice frontends](../../user-guide/voice-frontends.md)); without forms, name the field and value |
+| `$live voice`, `$live voice <name>` | [Pick the voice](../../user-guide/switches.md#voice) of a configured frontend |
 | `$live setup` | Every switch except draft mode in one form |
 | `$live draft off` | The only draft action: turns off a draft mode remembered in another host; `draft on` and a bare `draft` are refused |
+| `$live record on`, `$live record off` | [Record voice sessions](../../user-guide/switches.md#recording-internal) (internal) |
 | `$live export` | Export the current session, with Codex CLI's own rollout (internal) |
 | `$live mode qa`, `$live mode delegation`, `$live qa`, `$live delegation` | FlexiSLM only: Q&A or delegation, as a new voice session (internal) |
 | **Esc** | Interrupts Codex CLI's turn; the Interrupt hook then stops voice and drops LiveCode's tasks |
@@ -90,9 +109,12 @@ Codex CLI's own dialog.
 | Codex CLI's rollout that an export reads | The transcript path Codex CLI gives the SessionStart hook | |
 
 `<session-id>` and `<thread-id>` are the same id, the one SessionStart hands over. File
+formats are in [datasets](../../recording/datasets.md), the full list in
+[configuration](../../reference/configuration.md#where-livecode-stores-data).
 
 Codex CLI passes the MCP server only basics such as `HOME` and `PATH` and the variables
 `plugin/.mcp.json` names
+([the list](../../reference/configuration.md#codex-cli-passes-only-listed-variables)). Keep a
 key under any other name, such as one a frontend's `apiKeyEnv` names, in
 `~/.config/livecode/.env`; a variable that does reach the server wins over the file.
 `$live config apiKey` asks for the key in a form and refuses one typed after the command,
@@ -137,6 +159,7 @@ them with private APIs.
 | Check | Codex CLI version | Platform |
 | --- | --- | --- |
 | Scripted end-to-end turn against a local model endpoint, with the default and a custom `CODEX_HOME`: every hook but Interrupt runs, `live status` answers, the session log records the hook events | 0.165.0, 0.166.0 | Not recorded |
+| [`pnpm package:check`](../../contributing/releasing.md#check-before-a-release) with the real `codex` in an isolated home: register, MCP discovery, hook context, status, shutdown, remove | 0.165.0 (last recorded run) | macOS arm64, Linux x64 (WSL); which version ran where is not recorded |
 | A spoken session with a physical microphone | Not verified | |
 
 Native Windows is not supported.

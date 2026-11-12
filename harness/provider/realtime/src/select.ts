@@ -1,3 +1,4 @@
+import type {FrontendChoice, RealtimeProvider} from '@amphionlive/core';
 import {frontendConfigured, resolveRealtimeOptions} from './config.js';
 import type {RealtimeApiOptions} from './options.js';
 import {createFrontend} from './registry.js';

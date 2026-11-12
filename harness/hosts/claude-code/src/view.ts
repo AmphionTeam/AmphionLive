@@ -1,4 +1,5 @@
 // The voice session in Claude Code: a line of the prompt footer, and transcript lines.
+import type {Caption, ExchangeLine, LiveState, LiveStatus} from '@amphionlive/core';
 
 const LEVEL_GLYPHS = '▁▂▃▄▅▆▇█';
 const MAX_REASON_CHARS = 80;

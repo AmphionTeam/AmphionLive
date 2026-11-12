@@ -46,13 +46,21 @@ def weather_voice_summary(body):
 
 def hosted_voice_result(text):
     """A finished Agent turn can be a clarification or unavailable answer, not a successful lookup."""
+    status, separator, body = text.partition("\n")
+    if status == "result done":
         summary = weather_voice_summary(body)
         if summary:
+            return "result done\n" + summary
+    if status in ("result done", "result failed", "result stopped") and separator:
+        conclusion = re.split(r'\n(?:来源|复核时间|检索时间)：|\n(?:Sources:|Checked at:)', body, maxsplit=1)[0].strip()
         if conclusion and len(conclusion) <= 600 and not re.search(r'https?://', conclusion):
+            # Keep provenance and audit timestamps in the task card, including on failure.
+            text = status + "\n" + conclusion
     if text.startswith("result done\n"):
         body = text.partition("\n")[2]
         if re.match(r"(?:本次无法|本次结果未能完成可靠性核对|未能从来源中核实|无法取得|未找到这个城市|请告诉我.*城市|请先补充|需要先确认|"
                     r"could not|unable to|please (?:specify|provide|confirm))", body, re.I):
+            return "result failed\n" + body
     return text
 
 

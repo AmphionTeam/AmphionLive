@@ -154,6 +154,8 @@ type Role = TranscriptEntry['role'];
 interface Turn extends TranscriptEntry {
   /** The server confirmed the turn with turn.done. */
   done: boolean;
+  /** Epoch ms when this turn settled. */
+  settledAt?: number;
   /** A background task was running when the turn settled. */
   working: boolean;
   /** An assistant turn that speaks a [BACKEND] message rather than answering the user. */
@@ -304,10 +306,12 @@ export class Orchestrator {
     );
     const savedMemories = await this.savedMemories();
     if (this.stopPromise) throw new Error('LiveCode session has stopped');
+    const model = this.options.model ?? DEFAULT_MODEL;
     this.harness.setVoiceApprovals?.(this.protocol.voiceApproval);
     try {
       await this.provider.connect(
         {
+          model,
           voice: this.options.voice ?? DEFAULT_VOICE,
           instructions: INSTRUCTIONS,
           initialItems,
@@ -327,6 +331,7 @@ export class Orchestrator {
     }
 
     this.startedAt = Date.now();
+    this.harness.ui.showSessionMark({kind: 'started', at: this.startedAt, model});
     this.updateStatus();
     this.flushAgentMessages();
     this.levelTimer = setInterval(() => void this.pollAudioLevels(), LEVEL_POLL_INTERVAL_MS);
@@ -895,6 +900,7 @@ export class Orchestrator {
    * turn after a full round starts the next round.
    */
   private settle(turn: Turn): void {
+    turn.settledAt = Date.now();
     turn.working = this.task !== null;
     if (turn.role === 'user') {
       this.observeRedirection(turn);
@@ -937,12 +943,19 @@ export class Orchestrator {
     if (!exchange || exchange.shown || exchange.turns.length === 0) return;
     clearTimeout(this.exchangeTimer);
     exchange.shown = true;
+    const turns = exchange.turns;
     this.harness.ui.showExchange(
+      turns.map(({role, text, working}) => {
         const echo = classifyLine(
           {role, text},
           {requests: this.requests, results: this.results, working}
         );
         return echo ? {role, text, echo} : {role, text};
+      }),
+      {
+        startedAt: turns[0].timestamp,
+        endedAt: turns[turns.length - 1].settledAt ?? Date.now(),
+      }
     );
   }
 

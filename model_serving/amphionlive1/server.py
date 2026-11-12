@@ -1,5 +1,6 @@
-"""Realtime FlexiSLM duplex over one WebSocket, for LiveCode's ``flexislm-duplex`` frontend.
+"""Realtime FlexiSLM duplex over one WebSocket, for LiveCode's ``amphionlive-1`` frontend.
 
+python -m amphionlive1.server --checkpoint /path/to/checkpoint-4000 [--port 8765]
 
 The defaults are the recommended settings (README: Settings); every flag is listed by ``--help``.
 
@@ -24,6 +25,8 @@ Server to client:
   {"type": "stats", "frame": f, "backlog_frames": n, "input_lag_ms": l, "frame_ms_p50": x, "frame_ms_max": y}
       every 2 s; input_lag_ms is how long the newest audio waited before its frames ran
   {"type": "error", "message": "..."}
+  {"type": "user.text", "delta": "...", "final": false}   only with ``--user-asr`` (off by default): a caption,
+                         not an input. The server loads no separate ASR or VAD model.
   {"type": "session.continued", "reason": "context_limit", "frame": f, "context_tokens": n}
                          the Thinker cache reached --continue-at of --max-slots; the session went on in place from a
                          fresh state plus a transcript of the call (``long_session``); a reply cut by a forced
@@ -49,6 +52,11 @@ import numpy as np
 import torch
 import yaml
 
+from amphionlive1.engine import MODES, GraphedThinker, LiveDuplexSession
+from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
+from amphionlive1.long_session import Policy, SingleLongSession, add_long_arguments
+from amphionlive1.model import load_model
+from amphionlive1.talker import ProcessTalker, load_wave, voice_condition, warm_up_bridge, warm_up_talker
 
 INPUT_SR = 16000
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -128,6 +136,11 @@ class SessionRecorder:
 # (checkpoint-5000 on) needs header_frames: 1 and talker_number_words: true; checkpoint-4000 of the first run has
 # neither. Serving a v2 checkpoint with the whole header per frame gives no replies, or a header the model was never
 # trained on if it is patched in per frame.
+from amphionlive1.run_settings import RUN_KEYS, run_settings
+
+
+class _SessionFailed(RuntimeError):
+    """A model-step failure has already been reported; the session must stop."""
 
 
 class Server:
@@ -185,11 +198,15 @@ class Server:
         self.thinker = GraphedThinker(self.model, args.max_slots) if args.cuda_graph else None
         self.transcriber, self.long = None, None
         if args.user_asr:
+            from amphionlive1.user_asr import make_transcriber
             self.transcriber = make_transcriber(cfg['encoder_path'], self.device, max_rows=2,
                                                 language=args.asr_language,
                                                 final_silence_frames=max(1, args.asr_final_ms // 80),
                                                 cuda_graph=args.cuda_graph)
             self.transcriber.warm_up()
+            print('[serve] user ASR on: Nemotron RNNT captions only; not fed to the Thinker', flush=True)
+        else:
+            print('[serve] user ASR off; no VAD model', flush=True)
         for mode in MODES:     # first-use allocations, kernels and CUDA graphs, before anyone is waiting
             session = self.new_session(mode, [])
             session.push_audio(torch.zeros(INPUT_SR * 3))   # past the first encoder chunk: captures its graph
@@ -330,9 +347,19 @@ class Server:
             print('[serve] session closed', flush=True)
 
     def _work(self, session: LiveDuplexSession, work: queue.Queue, loop, out: asyncio.Queue):
+        try:
+            self._work_inner(session, work, loop, out)
+        except _SessionFailed:
+            session.close()
         except Exception as error:
             import traceback
             traceback.print_exc()
+            loop.call_soon_threadsafe(out.put_nowait, {
+                'type': 'error', 'message': f'{type(error).__name__}: {error}',
+                '_fatal': True, '_t': time.time()})
+            session.close()
+
+    def _work_inner(self, session: LiveDuplexSession, work: queue.Queue, loop, out: asyncio.Queue):
         """The GPU side: every queued packet at once, so frames that fell behind catch up in one go."""
         recorder = self.recorder
 
@@ -388,24 +415,42 @@ class Server:
                 last_stats = time.time()
 
     def _push(self, session, pcm, emit):
+        def deliver(events):
             for event in events:
                 if event['type'] in ('tool_call', 'session.continued') or self.args.verbose:
                     print(f'[serve] {event["type"]} frame {event.get("frame")}: '
                           f'{ {k: v for k, v in event.items() if k not in ("type", "frame", "pcm48k")} }', flush=True)
                 emit(event)
+
+        def frame_done(events):
+            # Sent as soon as the frame is done: after a stall the backlog catches up in this one push, and the
+            # reply's first speech must not wait for all of it.
+            if self.long is not None:
+                self.long.observe(events)
+            deliver(events)
+        try:
+            session.push_audio(pcm, on_frame=frame_done)
+            if self.long is not None:
+                deliver(self.long.after_push())
         except Exception as error:
             import traceback
             traceback.print_exc()
+            emit({'type': 'error', 'message': f'{type(error).__name__}: {error}', '_fatal': True})
+            raise _SessionFailed(str(error)) from error
 
     async def _send(self, ws, out: asyncio.Queue):
         while True:
             event = await out.get()
+            fatal = event.pop('_fatal', False)
             self.send_delays.append(time.time() - event.pop('_t'))
             pcm = event.pop('pcm48k', None)
             if pcm is not None:
                 await ws.send((pcm.clamp(-1, 1) * 32767).round().to(torch.int16).numpy().astype('<i2').tobytes())
             else:
                 await ws.send(json.dumps(event, ensure_ascii=False))
+            if fatal:
+                await ws.close(code=1011, reason='model step failed')
+                return
 
 
 def main():

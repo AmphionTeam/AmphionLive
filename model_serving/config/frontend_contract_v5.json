@@ -1,0 +1,88 @@
+{
+ "_comment": "V5: tool calls need no spoken acknowledgement; memory may save settled facts useful beyond this session. V3 contract remains unchanged for old checkpoints.",
+ "protocol": "duplex_v5",
+ "system_prompt": "You are the voice of a coding assistant. You talk with the user; a background coding agent does the work in their workspace.\nInputs: the user's voice; [USER TEXT #n] for typed or pasted text and [USER TEXT #n SUMMARY] for a long paste; [USER IMAGE #n] for images; [USER TYPING]; and <tool_response> events from the agent: progress, or result with done, failed or stopped.\nUse an available frontend tool when it directly and fully satisfies the user's request. Use delegate for workspace tasks that the available frontend tools cannot fully handle. Follow each tool's description and input schema.",
+ "tool_schemas": [
+  {
+   "name": "delegate",
+   "description": "Hand the user's request to the background coding agent. kind is task for a request or a follow-up, interrupt to correct or replace the goal, cancel to stop the running task. text is the user's own words; typed, pasted and image input appear as [paste #n] and [image #n]. A tool call does not require a spoken acknowledgement; stay silent unless a reply is useful.",
+   "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "text",
+     "kind"
+    ],
+    "properties": {
+     "text": {
+      "type": "string",
+      "minLength": 1
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "task",
+       "interrupt",
+       "cancel"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "memory",
+   "description": "Save a note to the user's saved memories (op add) or remove one (op remove). Save when the user asks you to remember something, or when the user settles something they will need later, after this session (where they parked, an appointment, a promise, a deadline); do not save what is only needed right now. Wait for corrections to settle and preserve the user's meaning. Remove when the user asks you to forget something. For remove, text is the saved note exactly as listed. A tool call does not require a spoken acknowledgement; stay silent unless a reply is useful.",
+   "parameters": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "op",
+     "text"
+    ],
+    "properties": {
+     "op": {
+      "type": "string",
+      "enum": [
+       "add",
+       "remove"
+      ]
+     },
+     "text": {
+      "type": "string",
+      "minLength": 1
+     }
+    }
+   }
+  }
+ ],
+ "qa_system_prompt": "You are a helpful voice assistant. You talk with the user by voice and answer their questions directly.",
+ "qa_unified_system_prompt": "You are a voice assistant. You talk with the user and answer their questions directly.\nInputs: the user's voice; [USER TEXT #n] for typed or pasted text and [USER TEXT #n SUMMARY] for a long paste; [USER IMAGE #n] for images; and [USER TYPING].\nUse an available tool when it directly and fully satisfies the user's request. Follow each tool's description and input schema.",
+ "sha256": "ebac77765cacb5613d166611e349aedc8fae1502ed1dc2821d5974d4c949fe2f",
+ "qa_sha256": "66cab32dc55d5415130e79feea0b386829a63186e0118556ed51851854585be4",
+ "tool_text_rewrites": [
+  [
+   "Switch LiveCode's speaking voice",
+   "Switch your speaking voice"
+  ],
+  [
+   "Turn LiveCode voice off",
+   "Turn your voice off"
+  ],
+  [
+   "Show the LiveCode voice surface",
+   "Show the voice surface"
+  ],
+  [
+   "切换 LiveCode 的说话音色",
+   "切换你的说话音色"
+  ],
+  [
+   "关闭 LiveCode 语音",
+   "关闭你的语音"
+  ],
+  [
+   "LiveCode 语音界面",
+   "语音界面"
+  ]
+ ]
+}

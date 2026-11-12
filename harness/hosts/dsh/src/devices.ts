@@ -1,4 +1,5 @@
 /** Pickers routed through dsh's user-questions seam. */
+import {LIVECODE_VOICES, type AudioDevice, type DeviceSelection} from '@amphionlive/core';
 import type {DshAgent, DshUserQuestions} from './dsh-types.js';
 
 /**

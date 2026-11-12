@@ -10,6 +10,8 @@ import {
 import {createServer, request, type Server} from 'node:http';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import {LiveCodeController} from '@amphionlive/controller';
+import {SidecarAudioEngine} from '@amphionlive/audio-io';
 import {CodexHarnessAdapter} from './adapter.js';
 import {CodexShell, type Elicit} from './shell.js';
 import {MAX_RPC_BYTES, object, sessionId, string} from './bridge.js';

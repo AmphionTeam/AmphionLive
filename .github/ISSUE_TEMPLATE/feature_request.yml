@@ -5,6 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
+        LiveCode is the voice interface between people and agent harnesses: Voice Coding plugins for the coding agent you already use, and HaaS for a team's own agent. Read [vision](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/project/vision.md) for what it is and will not do, and [decisions](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/project/decisions.md) for what was already decided.
   - type: textarea
     id: problem
     attributes:
@@ -38,6 +39,7 @@ body:
     id: layer
     attributes:
       label: Layer
+      description: Where the change would live, per the [decision rules](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/contributing/code-review.md#layering).
       options:
         - Core (orchestration every host and frontend shares)
         - Controller (/live behavior shared by Pi, Claude Code and Codex CLI)

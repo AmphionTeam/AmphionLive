@@ -1,0 +1,137 @@
+// harness/hosts/web/serve.mjs: the browser client against a model server without the account gateway.
+import {ChildProcess, spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {AddressInfo, createServer, Server, Socket, connect} from 'node:net';
+import {resolve} from 'node:path';
+import {afterAll, beforeAll, describe, expect, it} from 'vitest';
+
+const SERVE = resolve(__dirname, '../harness/hosts/web/serve.mjs');
+
+/** A stand-in model server: answers any WebSocket upgrade with 101, then echoes bytes and records the request. */
+function fakeModel(): Promise<{server: Server; port: number; requests: string[]}> {
+  const requests: string[] = [];
+  const server = createServer(socket => {
+    let buffered = '';
+    const onData = (chunk: Buffer) => {
+      buffered += chunk.toString('latin1');
+      const end = buffered.indexOf('\r\n\r\n');
+      if (end < 0) return;
+      socket.off('data', onData);
+      requests.push(buffered.slice(0, end));
+      socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n');
+      const rest = buffered.slice(end + 4);
+      if (rest) socket.write(Buffer.from(rest, 'latin1'));
+      socket.pipe(socket);
+    };
+    socket.on('data', onData);
+  });
+  return new Promise(done =>
+    server.listen(0, '127.0.0.1', () =>
+      done({server, port: (server.address() as AddressInfo).port, requests})
+    )
+  );
+}
+
+async function freePort(): Promise<number> {
+  const server = createServer().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const {port} = server.address() as AddressInfo;
+  server.close();
+  return port;
+}
+
+/** Sends a raw upgrade request through serve.mjs; resolves with the response head and what follows it. */
+function upgrade(port: number, headers: string[], payload: string): Promise<{head: string; body: string}> {
+  return new Promise((done, fail) => {
+    const socket: Socket = connect(port, '127.0.0.1', () => {
+      socket.write(
+        [
+          'GET /?access_token=nothing HTTP/1.1',
+          `Host: 127.0.0.1:${port}`,
+          'Upgrade: websocket',
+          'Connection: Upgrade',
+          'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==',
+          'Sec-WebSocket-Version: 13',
+          ...headers,
+          '',
+          '',
+        ].join('\r\n')
+      );
+      socket.write(payload);
+    });
+    let received = '';
+    socket.on('data', chunk => {
+      received += chunk.toString('latin1');
+      const end = received.indexOf('\r\n\r\n');
+      if (end >= 0 && received.length >= end + 4 + payload.length) {
+        socket.destroy();
+        done({head: received.slice(0, end), body: received.slice(end + 4)});
+      }
+    });
+    socket.on('error', fail);
+  });
+}
+
+describe('serve.mjs', () => {
+  let model: Awaited<ReturnType<typeof fakeModel>>;
+  let child: ChildProcess;
+  let base: string;
+  let port: number;
+
+  beforeAll(async () => {
+    model = await fakeModel();
+    port = await freePort();
+    base = `http://127.0.0.1:${port}`;
+    child = spawn(process.execPath, [SERVE, '--port', String(port), '--model', `ws://127.0.0.1:${model.port}`], {
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    await once(child.stdout!, 'data');
+  });
+
+  afterAll(() => {
+    child.kill();
+    model.server.close();
+  });
+
+  it('tells the app there is no gateway', async () => {
+    const response = await fetch(`${base}/auth/methods`);
+    expect(await response.json()).toEqual({local: true});
+    expect((await fetch(`${base}/auth/keys`)).status).toBe(404);
+  });
+
+  it('serves the app and nothing outside it', async () => {
+    const page = await fetch(`${base}/app/`);
+    expect(page.status).toBe(200);
+    expect(page.headers.get('content-type')).toContain('text/html');
+    expect((await fetch(`${base}/app/client.js`)).status).toBe(200);
+    expect((await fetch(`${base}/app/%2e%2e/serve.mjs`)).status).toBe(404);
+    expect((await fetch(`${base}/app/..%2f..%2fpackage.json`)).status).toBe(404);
+    expect((await fetch(`${base}/`, {redirect: 'manual'})).headers.get('location')).toBe('/app/');
+  });
+
+  it('forwards a WebSocket and answers the PCM subprotocol the model server leaves out', async () => {
+    const {head, body} = await upgrade(port, ['Sec-WebSocket-Protocol: livecode.opus.v1, livecode.pcm.v1'], 'frames');
+    expect(head).toMatch(/^HTTP\/1\.1 101/);
+    expect(head).toContain('Sec-WebSocket-Protocol: livecode.pcm.v1');
+    expect(body).toBe('frames');
+    const forwarded = model.requests.at(-1)!;
+    expect(forwarded.split('\r\n')[0]).toBe('GET / HTTP/1.1');
+    expect(forwarded).toContain(`Host: 127.0.0.1:${model.port}`);
+    expect(forwarded).not.toMatch(/sec-websocket-protocol/i);
+  });
+
+  it('names no subprotocol when the client offered none', async () => {
+    const {head} = await upgrade(port, [], 'x');
+    expect(head).not.toMatch(/sec-websocket-protocol/i);
+  });
+
+  it('reports a model server that is not there', async () => {
+    const down = await freePort();
+    const lonely = spawn(process.execPath, [SERVE, '--port', String(await freePort()), '--model', `ws://127.0.0.1:${down}`]);
+    const line = String((await once(lonely.stdout!, 'data'))[0]);
+    const address = line.match(/http:\/\/localhost:(\d+)/)![1];
+    const response = await fetch(`http://127.0.0.1:${address}/healthz`);
+    lonely.kill();
+    expect(response.status).toBe(503);
+  });
+});

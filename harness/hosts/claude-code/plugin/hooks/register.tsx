@@ -38,6 +38,7 @@ const READY_TIMEOUT_MS = 20_000;
 /** A toast shows a few short lines; a longer notice goes in the conversation. */
 const TOAST_CHARS = 100;
 const REINSTALL =
+  'Update livecode-claude (npm install -g @amphionteam/livecode-claude; in a checkout, pnpm build) and restart Claude Code.';
 
 const footer = atom({plugin: 'livecode', key: 'footer'} as const, null);
 const dialog = atom({plugin: 'livecode', key: 'dialog'} as const, null);

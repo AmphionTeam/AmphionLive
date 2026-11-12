@@ -3,6 +3,8 @@ import type {RealtimeProtocol} from './protocols.js';
 
 /** Everything a frontend needs to reach its endpoint. */
 export interface RealtimeApiOptions {
+  /** Frontend name, as `frontend.provider`; an override wins over the file (`/live qa`). */
+  provider?: string;
   apiKey: string;
   baseUrl?: string;
   transport?: 'webrtc' | 'websocket';

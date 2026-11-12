@@ -1,6 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Documentation
+    url: https://github.com/AmphionTeam/AmphionLive/blob/main/docs/README.md
     about: Install, host guides, configuration and troubleshooting.
   - name: Contributing
+    url: https://github.com/AmphionTeam/AmphionLive/blob/main/.github/CONTRIBUTING.md
     about: How to set up a checkout, the workflow and the checks.

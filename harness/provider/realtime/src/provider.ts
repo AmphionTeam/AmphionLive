@@ -8,6 +8,8 @@ import type {
   FrontendNotice,
   RealtimeEvent,
   SessionOptions,
+} from '@amphionlive/core';
+import {deliverCloudNotice} from '@amphionlive/core/cloud-notices';
 import {
   EnvHttpProxyAgent,
   FormData,

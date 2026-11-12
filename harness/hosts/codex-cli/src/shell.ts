@@ -5,6 +5,7 @@ import type {
   SetupRow,
   SetupSwitch,
   Switches,
+} from '@amphionlive/controller';
 import type {CodexHarnessAdapter} from './adapter.js';
 import {dataDir} from './session-log.js';
 

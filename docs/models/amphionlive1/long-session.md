@@ -1,5 +1,7 @@
 # 长会话续接与用户语音转写
 
+> 文中提到的 `tools/` 基准与检查脚本随基准一起在 EmiliaDuplex 中维护，不在本仓库；测量结果保留作参考。
+
 分支 `feat/long-session`（基于 `feat/batched-engine`）。两件事：
 
 1. **用户侧转写**：服务端把用户说的话转成文字，发 `user.text` 事件（客户端字幕、续接时的对话记录）。
@@ -32,6 +34,7 @@
   （`user.text {delta, final, text?}`、`session.continued {reason}`）。
 - 两个服务端的模块文档（`server.py`、`batched_server.py` 开头）已写入这些事件。
 
+## 2. 用户侧转写（`amphionlive1/user_asr.py`）
 
 用户编码器就是 `nemotron-3.5-asr-streaming-0.6b` 的编码器。这个 `.nemo` 里的完整模型是
 `EncDecRNNTBPEModelWithPrompt`：编码器输出拼一个 128 维语言 one-hot（`auto` = 101），经 `prompt_kernel`
@@ -55,6 +58,7 @@
 | 每 chunk p50 / p99（ms） | 1.36 / 1.38 | 2.12 / 2.15 | 3.33 / 3.35 | 4.41 / 4.45 |
 
 即每 80 ms 帧约 0.7 ms（1 路）到 2.2 ms（64 路，全部一起）。64 路时引擎每轮约 62 ms / 80 ms，
+转写再加 ~4 ms；不需要时可 `--no-user-asr` 关掉。最早一版逐 token 同步主机的实现是 22 ms（B=1），已弃用。
 
 准确率（macOS `say` 合成，每句前加 0.5 s 静音，模拟真实通话里说话前的静音；`docs/bench/long/result-graph.json`
 是不加静音的版本）：
@@ -88,6 +92,7 @@
      正好是批处理那条线正在改的文件。
   如果 (b) 的质量问题（第 4 节）解决不了，(a) 值得作为对照实验：只要在 `BatchedThinker` 里加每行位置偏移即可。
 
+### (b) 服务端无缝重开——已实现（`amphionlive1/long_session.py`）
 
 - 会话记录 `ConversationLog`：用户语音（转写的 final 行）、`input.text` 插入原文（打字 `[USER TEXT #n]`、
   后台 `<tool_response>`）、回复文本（`reply.done`）、工具调用原文；按开始的帧排序。
@@ -179,11 +184,17 @@
 
 - 生产网关 `DUPLEX_MAX_SESSION_SECONDS` 默认 1200 s（20 分钟），会先于 21 分钟的缓存上限把通话断掉；
   要让续接生效，需要调高这个值（以及确认 `--max-slots`）。
+- 默认参数：`--user-asr` 关，服务不加载 RNNT 转写头；`--continuation` **默认关**（鉴于第 4 节的质量结论；关闭时行为与之前一样：
+  到上限时该会话以 error 结束）。需要字幕时加 `--user-asr`，实验或灰度续接时加 `--continuation`。
 
 ## 6. 文件
 
 | 文件 | 内容 |
 | --- | --- |
+| `amphionlive1/user_asr.py` | RNNT 头、批处理流式贪心、字幕事件 |
+| `amphionlive1/long_session.py` | 会话记录、上下文构建、切换策略、批处理钩子 `BatchedLongSessions`、单会话 `SingleLongSession`、命令行参数 |
+| `amphionlive1/batched_engine.py` | 钩子 6 处（`self.long`：admit、编码后、插入、预填充前、关闭、`/status` 的 `long` 字段） |
+| `amphionlive1/batched_server.py`、`server.py` | 参数与构建；协议文档 |
 | `tests/test_user_asr.py`、`tests/test_long_session.py` | CPU 测试（`CUDA_VISIBLE_DEVICES= python -m unittest tests.test_user_asr tests.test_long_session tests.test_batched`，18 项） |
 | `tools/eval_user_asr.py` | 转写准确率与耗时 |
 | `tools/long_session_check.py` | 端到端长通话检查 |
@@ -199,6 +210,7 @@
 由 `service/service.py start` 经 `service/model_entry.py` 启动。补丁只含转写，不含续接：
 
 - 分支 `prod/user-asr`（基于 `04c723a`，即生产现状；问答记忆版本不上线，部署以此分支为准）。`prod/user-asr-on-qa-memories` 仅作备用。
+- 改动：新增 `amphionlive1/user_asr.py`，`server.py` 加 `UserCaptions`（包装会话编码器的 `push`，帧被读取前转写；
   转写异常只打日志，不影响通话）与参数 `--user-asr`（默认开）/`--asr-language`/`--asr-final-ms`。
   `engine.py`、`layout.py` 不动，所以叠在问答记忆那一版上不冲突。`service.py`、`model_entry.py` 不用改。
 - 头部权重缓存 `/data2/livecode-duplex/cache/flexislm-serve/rnnt_head_*.pt` 已在 dev 中生成（与服务同一个 `XDG_CACHE_HOME`），
@@ -207,7 +219,9 @@
 部署（需协调者同意，部署时以当时的 `current` 为底）：
 
 1. `B=$(readlink -f /data2/livecode-duplex/current)`；新目录 `releases/<B 的名字>-userasr-<sha>/flexislm-serve`，
+   `cp -a $B/.` 过去，再覆盖 `amphionlive1/server.py`、新增 `amphionlive1/user_asr.py`（取自与 B 同底的补丁分支；
    B 若不是 `04c723a` 或 `b88a697`，先把补丁 rebase 到 B 对应的提交，冲突只可能在 `server.py`）。
+2. 新目录里 `python -m py_compile amphionlive1/*.py`，`CUDA_VISIBLE_DEVICES= python -m unittest tests.test_user_asr`。
 3. `ln -sfn <新目录> /data2/livecode-duplex/current.new && mv -T current.new current`；`sudo systemctl restart livecode-duplex-model`；
    等 `service.py ready`。
 

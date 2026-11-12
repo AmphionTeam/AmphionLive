@@ -1,6 +1,11 @@
 # Base models and architecture of the FlexiSLM duplex checkpoints (checkpoint-4000).
+# The three paths are Hugging Face downloads (README: Base models); point them at your copies. A relative path is
+# read from model_serving/, where the scripts start the server, so the default layout is model_serving/weights/<name>.
+mimo_path: weights/MiMo-V2.6-Distill-Qwen-9B
   # huggingface.co/XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B (the Thinker; the checkpoint's lm.pt replaces its weights)
+encoder_path: weights/nemotron-3.5-asr-streaming-0.6b/nemotron-3.5-asr-streaming-0.6b.nemo
   # huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b, the .nemo file (frozen user-audio encoder)
+dots_path: weights/dots.tts-soar
   # huggingface.co/dots-studio/dots.tts-soar (the talker; the checkpoint's dots_core.pt replaces its weights)
 
 # Architecture: must match the checkpoint.

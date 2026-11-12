@@ -22,8 +22,13 @@ from typing import Optional
 
 import torch
 
+from amphionlive1.yield_head import yield_logits
 
+from amphionlive1.deferred_listening import advance_yield
 
+from amphionlive1 import model as dx
+from amphionlive1.live_encoder import LiveUserEncoder
+from amphionlive1.talker import LocalTalker, TalkerWorker, mimo_decode, pad_after_yield
 
 MODES = ('qa', 'delegation')
 _FUNCTION = re.compile(r'<function=([^>]+)>(.*?)</function>', re.S)
@@ -84,6 +89,9 @@ class GraphedThinker:
 
     Eager, a one-slot step spends ~41 ms launching ~1700 small kernels for ~14 ms of GPU work; replayed, it takes
     ~16 ms. Needs ``sdpa`` attention (flash-attention 2 reads a static cache's padding and syncs with the host).
+    One cache serves one session at a time: ``reset`` zeroes it in place (the graphs keep their addresses).
+    Several slots at once (the prompt, inserts) run eagerly into the same cache, except slot counts listed in
+    ``graph_sizes``, which get a graph of their own too (the fixed reply header of interleaved checkpoints).
     """
 
     def __init__(self, model, max_len: int = 16384):
@@ -94,6 +102,8 @@ class GraphedThinker:
         self.device = self.causal.get_input_embeddings().weight.device
         self.max_len = int(max_len)
         self.cache = StaticCache(config=self.causal.config, max_cache_len=self.max_len)
+        self.graphs, self.pos = {}, 0     # slot count -> (graph, slot, slot_pos, out)
+        self.graph_sizes = {1}
 
     def reset(self) -> None:
         self.cache.reset()
@@ -104,20 +114,34 @@ class GraphedThinker:
         n = embeds.shape[1]
         if self.pos + n > self.max_len:
             raise RuntimeError(f'session reached the {self.max_len}-slot Thinker cache')
+        if n in self.graphs:
+            graph, slot, slot_pos, out = self.graphs[n]
+            slot.copy_(embeds)
+            slot_pos.copy_(torch.arange(self.pos, self.pos + n, device=self.device))
+            graph.replay()
+            hidden = out[0].clone() if return_all else out[0, -1].clone()
         else:
             positions = torch.arange(self.pos, self.pos + n, device=self.device)
             hidden = self.causal.model(inputs_embeds=embeds, past_key_values=self.cache, use_cache=True,
                                        cache_position=positions).last_hidden_state[0]
             if not return_all:
                 hidden = hidden[-1]
+            if n in self.graph_sizes:
                 self._capture(embeds)      # this step ran for real; the capture itself runs nothing
         self.pos += n
         return hidden
 
     def _capture(self, embeds: torch.Tensor) -> None:
+        slot = embeds.detach().clone()
+        slot_pos = torch.arange(self.pos, self.pos + embeds.shape[1], device=self.device)
         side = torch.cuda.Stream(self.device)
         side.wait_stream(torch.cuda.current_stream(self.device))
         torch.cuda.current_stream(self.device).wait_stream(side)
+        graph = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(graph):
+            out = self.causal.model(inputs_embeds=slot, past_key_values=self.cache, use_cache=True,
+                                    cache_position=slot_pos).last_hidden_state
+        self.graphs[embeds.shape[1]] = (graph, slot, slot_pos, out)
 
 
 class LiveDuplexSession:
@@ -128,6 +152,8 @@ class LiveDuplexSession:
                  talker_number_words: bool = False, header_tail: Optional[list[int]] = None,
                  decision_with_word: bool = False, speech_delay: int = dx.SPEECH_DELAY_FRAMES,
                  min_user_speech_frames: int = 0, defer_listening_during_text: bool = False,
+                 session_tools: Optional[list[dict]] = None, offline: bool = False,
+                 system_ids: Optional[list[int]] = None):
         """``talker``: a ``ProcessTalker``, or None for the talker inline (``model.dots`` with ``g_cond``).
         ``thinker``: a ``GraphedThinker`` (reset here), or None for the dynamic-cache Thinker.
         Serving defaults are W=3 at threshold 0.25, matching the deployment launcher.
@@ -176,11 +202,15 @@ class LiveDuplexSession:
         self.device = self.embed.weight.device
         self.tok_pad, self.im_start, self.im_end = model.pad_id, model.im_start, model.im_end
         self.header_last = layout.header_ids[-1]
+        if thinker is not None:
+            thinker.graph_sizes.add(len(layout.header_ids))     # an interleaved reply header is one forward
         self.header_tail = list(header_tail) if header_tail else None
         # header_frames 0 (v3): the turn's first token is written right after the header, in the <|im_start|> frame;
         # speech_delay: the first dots patch is due that many frames after the reply opens.
         self.decision_with_word, self.speech_delay = bool(decision_with_word), int(speech_delay)
         self.tool_open, self.tool_close = getattr(model, 'tool_call_ids', (None, None))
+        self.hist_len = model.fusion.window_frames - 1 if model.fusion is not None else 0
+        self.encoder = None if offline else LiveUserEncoder(model.thinker.encoder, user_lag=model.user_lag, device=self.device)
         self.state = {'z': None, 'cache': None}
         self.thinker = thinker
         if thinker is not None:
@@ -191,6 +221,7 @@ class LiveDuplexSession:
         self.reply: Optional[dict] = None
         self.frame_seconds: list[float] = []
         tools = list(session_tools or []) if mode == 'delegation' else []
+        self.system_ids = list(system_ids) if system_ids is not None else layout.system_ids(layout.system_text(mode, memories), tools=tools or mode == 'delegation')
         with torch.no_grad(), self._autocast():
             ids = torch.tensor(self.system_ids, device=self.device)
             e = self.embed(ids)[None]
@@ -203,6 +234,11 @@ class LiveDuplexSession:
         self.pending.append(self.layout.message_ids(role, text))
 
     @torch.no_grad()
+    def push_audio(self, pcm: torch.Tensor, on_frame=None) -> list[dict]:
+        """16 kHz mono float audio in; events of every frame it completes (and talker audio so far) out.
+
+        With ``on_frame``, each frame's events go to it as soon as that frame is done and nothing is returned:
+        frames that fell behind catch up in one push, and their speech must not wait for the whole backlog."""
         self._observe_voice(pcm)
         ready = self.encoder.push(pcm)
         events = []
@@ -210,10 +246,18 @@ class LiveDuplexSession:
             while self.f < ready:
                 frame = self.encoder.frames[self.f]
                 self.encoder.frames[self.f] = None      # each frame is read once
+                if on_frame is None:
                     events.extend(self._step(frame))
+                elif done := self._step(frame):
+                    on_frame(done)
+        if on_frame is None:
             return events + self._talker_events()
+        if tail := self._talker_events():
+            on_frame(tail)
+        return []
 
     def _observe_voice(self, pcm: torch.Tensor) -> None:
+        from amphionlive1.encoder import FRAME_SAMPLES
         audio = torch.cat([self.audio_tail, pcm.reshape(-1).float().cpu()])
         whole = audio.numel() // FRAME_SAMPLES * FRAME_SAMPLES
         if whole:
@@ -262,6 +306,9 @@ class LiveDuplexSession:
 
     def _run(self, embeds: torch.Tensor, users: torch.Tensor, closed: torch.Tensor, *, return_all: bool = False) -> torch.Tensor:
         """Slots through fusion and the Thinker cache; returns the last hidden state."""
+        if self.model.fusion is None:
+            fused = torch.where(closed[..., None], users, embeds)
+        else:
             fused, z = self.model.fusion(embeds, users, closed, history=self.state['z'])
             self.state['z'] = (z if self.state['z'] is None else torch.cat([self.state['z'], z], dim=1))[:, -self.hist_len:]
         if self.thinker is not None:
@@ -272,6 +319,26 @@ class LiveDuplexSession:
         return rows if return_all else rows[-1]
 
     def _tell(self, *message) -> None:
+        # A header/tool call is not evidence of speech. Hold Talker startup until
+        # the first spoken token; tool-only turns must never synthesize audio.
+        if self.talker is None:
+            return
+        pending = getattr(self, '_pending_talker_starts', None)
+        if pending is None:
+            pending = self._pending_talker_starts = {}
+        kind = message[0]
+        if kind == 'start':
+            pending[message[1]] = [message]
+            return
+        if kind == 'next_patch' and message[1] in pending:
+            pending[message[1]] = [pending[message[1]][0], message]
+            return
+        if kind in ('finished', 'end', 'yield') and message[1] in pending:
+            pending.pop(message[1])
+            return
+        if kind == 'token':
+            for held in pending.pop(message[1], ()):
+                self.talker.send(held)
         self.talker.send(message)
 
     def _finish_reply(self, reason: str) -> list[dict]:
@@ -296,6 +363,9 @@ class LiveDuplexSession:
         return events
 
     def _step(self, user_frame: torch.Tensor) -> list[dict]:
+        if getattr(self.model, 'interleave', None):
+            from amphionlive1.interleave import step_interleaved
+            return step_interleaved(self, user_frame)
         model, device, f = self.model, self.device, self.f
         tick = time.perf_counter()
         events: list[dict] = []
@@ -343,6 +413,7 @@ class LiveDuplexSession:
             token = self.tok_pad
         reply = self.reply
         # Evaluate yield while the reply is speaking (without a Talker: until its text ends).
+        speaking = reply is not None and not reply.get('speech_pending', False) and (self.talker is not None or not reply['text_finished'])
         voice = self._user_run(f) if self.min_user_speech_frames > 0 else 0
         fires, score = advance_yield(self, yprob, speaking=speaking, consumed=consumed, user_run=voice)
         keep = 1. - score
@@ -352,7 +423,10 @@ class LiveDuplexSession:
             if token == self.im_end:
                 reply['text_finished'] = True
                 self._tell('finished', reply['rid'])
+                if not reply['ids']:
+                    events += self._finish_reply('eos')
             else:
+                reply['speech_pending'] = False
                 reply['ids'].append(token)
                 self._tell('token', reply['rid'], token, h.detach())
                 text = mimo_decode(model, reply['ids'])
@@ -379,6 +453,7 @@ class LiveDuplexSession:
                 events += self._finish_reply('next_reply')
                 self.rid += 1
                 self.answered = True
+                self.reply = reply = {'rid': self.rid, 'ids': [], 'text_finished': False, 'sent_chars': 0, 'speech_pending': True}
                 self._tell('start', self.rid, f - 1)     # the talker counts from the frame before the reply opens
                 tool = first == self.tool_open and self.tool_open is not None
                 self._tell('next_patch', self.rid, f + (1 if tool else 0) + self.speech_delay)
@@ -386,7 +461,9 @@ class LiveDuplexSession:
                 if first == self.im_end:
                     reply['text_finished'] = True
                     self._tell('finished', self.rid)
+                    events += self._finish_reply('eos')
                 elif not tool:
+                    reply['speech_pending'] = False
                     reply['ids'].append(first)
                     self._tell('token', self.rid, first, h.detach())
                 token = first
@@ -397,6 +474,7 @@ class LiveDuplexSession:
             events += self._finish_reply('next_reply')
             self.rid += 1
             self.answered = True
+            self.reply = reply = {'rid': self.rid, 'ids': [], 'text_finished': False, 'sent_chars': 0, 'speech_pending': True}
             self._tell('start', self.rid, f)
             if self.speech_delay != dx.SPEECH_DELAY_FRAMES:
                 self._tell('next_patch', self.rid, f + 1 + self.speech_delay)

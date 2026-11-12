@@ -380,6 +380,7 @@ export async function encodeFlac(
 
 /** Resolves the prebuilt binary from the platform package installed as an optional dependency. */
 export function findAudioEngineBinary(): string {
+  const packageName = `@amphionteam/livecode-voice-${process.platform}-${process.arch}`;
   try {
     const {binary} = require(`${packageName}/package.json`) as {
       binary: string;

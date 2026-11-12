@@ -5,6 +5,8 @@ change or stop work, and what is sent where.
 
 Switches are in [switches.md](switches.md), host support in [features.md](features.md),
 other voice models in [voice-frontends.md](voice-frontends.md), and each host's commands
+on its page: [Pi](../get-started/hosts/pi.md), [Claude Code](../get-started/hosts/claude-code.md),
+[Codex CLI](../get-started/hosts/codex-cli.md), [DSH](../get-started/hosts/dsh.md).
 
 ## How a conversation works
 
@@ -107,7 +109,7 @@ are not using the talk key.
 
 With [typed input](switches.md#typed-input) on (the default), what you type while voice is
 on goes to the voice model if it reads typed input, which only FlexiSLM in delegation mode
-(`flexislm-duplex`) does; with the cloud voice models it goes to the agent as usual. With
+(`amphionlive-1`) does; with the cloud voice models it goes to the agent as usual. With
 FlexiSLM:
 
 - Each text and image is numbered. The voice model names it `[paste #n]` or `[image #n]`

@@ -5,6 +5,7 @@
  * the Client Remote mount cannot drift.
  */
 import {z} from 'zod';
+import type {ApprovalView, LiveStatus} from '@amphionlive/core';
 import type {LivecodeNote} from './notes.js';
 import type {DshTypertContribution, DshTypertRemoteContribution} from './dsh-types.js';
 

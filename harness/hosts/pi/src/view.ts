@@ -8,6 +8,7 @@ import type {
   LiveStatus,
   SessionMark,
   TranscriptEntry,
+} from '@amphionlive/core';
 
 /** The slice of Pi's theme the views use; tests pass an identity theme. */
 export interface Paint {

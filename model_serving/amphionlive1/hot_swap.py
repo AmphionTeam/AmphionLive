@@ -24,6 +24,9 @@ from pathlib import Path
 
 import torch
 
+from amphionlive1.model import checkpoint_fusion_window, checkpoint_open_user_norm
+from amphionlive1.yield_head import validate_audio_yield_checkpoint
+
 THINKER_FILES = ('lm.pt', 'audio_proj.pt', 'heads.pt')
 TALKER_FILES = ('bridge.pt', 'dots_core.pt')
 
@@ -61,10 +64,24 @@ def _load(path: Path):
 def swap_thinker(model, checkpoint: str, files) -> None:
     """``files`` of ``checkpoint`` into the loaded Thinker, fusion and control heads, in place."""
     ckpt = Path(checkpoint)
+    heads = _load(ckpt / 'heads.pt') if 'heads.pt' in files else None
+    if heads is not None:
+        if heads.get('interleave_config') != getattr(model, 'interleave', None):
+            raise ValueError('interleave layout changed; restart with the new checkpoint')
+        if heads.get('interleave_config') and 'fusion' in heads:
+            raise ValueError('interleaved checkpoint contains fusion weights')
+        validate_audio_yield_checkpoint(model, heads)
+        if (heads.get('yield_audio_config') is not None
+                and checkpoint_fusion_window(heads) != model.fusion.window_frames):
+            raise ValueError('V4 fusion window changed; restart with the new checkpoint')
+        if model.fusion is not None and checkpoint_open_user_norm(heads) != model.fusion.open_user_norm:
+            raise ValueError('open-user normalization changed; restart with the new checkpoint')
     if 'lm.pt' in files:
         model.thinker.lm.load_state_dict(_load(ckpt / 'lm.pt'))
     if 'audio_proj.pt' in files:
         model.thinker.audio_proj.load_state_dict(_load(ckpt / 'audio_proj.pt'))
+    if heads is not None:
+        if model.fusion is not None:
             model.fusion.load_state_dict(heads['fusion'])
         model.control_embedding.load_state_dict(heads['control_embedding'])
         model.control_head.load_state_dict(heads['control_head'])
@@ -94,6 +111,7 @@ def swap(engine, current: str, request: dict, run_settings, log=print) -> dict:
     if not Path(checkpoint).is_dir():
         raise FileNotFoundError(f'no checkpoint at {checkpoint}')
     run, source = run_settings(checkpoint, request)
+    from amphionlive1.layout import checkpoint_contract
     old_contract, _ = checkpoint_contract(current)
     new_contract, _ = checkpoint_contract(checkpoint)
     if new_contract['sha256'] != old_contract['sha256']:

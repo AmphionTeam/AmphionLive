@@ -8,9 +8,15 @@ import type {
   RealtimeProvider,
   TalkGesture,
   TalkMode,
+} from '@amphionlive/core';
+import {createAudioEngine, createCodexProvider, diagnosticLog} from '@amphionlive/controller';
 import type {Context} from '@deepseek-ai/cordis';
 import {DshHarnessAdapter} from './adapter.js';
 import type {DshAgent, DshCommandResult, DshCommandRuntime, DshUserQuestions} from './dsh-types.js';
+import type {LiveSession} from '@amphionlive/core';
+import {failureReason, microphoneLock} from '@amphionlive/core/host-support';
+import {withVoiceLog} from '@amphionlive/recording/voice-log';
+import type {RealtimeApiOptions} from '@amphionlive/provider-realtime';
 import {LivecodeExportJournal} from './export-log.js';
 import {runDshExport} from './export-command.js';
 import {freezeDshSession} from './session-log.js';
@@ -516,6 +522,9 @@ export class LiveCodeController {
       // registers its full-duplex frontends with the registry selectFrontend reads.
       const [{startLiveSession, memoriesBeside}, {selectFrontend, userConfigPath}] =
         await Promise.all([
+          import('@amphionlive/core'),
+          import('@amphionlive/provider-realtime'),
+          import('@amphionlive/provider-amphionlive1'),
         ]);
       const checkStart = (): void => {
         if (generation !== this.startGeneration || this.agent !== agent) {

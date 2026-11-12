@@ -15,12 +15,14 @@ Match the code around you first; where it has no convention, follow this page.
   Do not wrap what Node, the standard library or a dependency already provides.
 - **English in code**: comments, log messages, command help. Only text the user sees (the
   DSH pet's buttons and menu) may use another language; recognized phrases such as the
+  Chinese stop words in `harness/core/src/prompt.ts` are data.
 - **Sparse comments.** One line, only for what the code cannot say: a constraint, a
   reason, a unit. The longer why goes in the commit, the pull request or a design doc.
 - **No process markers**: no `TODO` or `FIXME` without an issue link, no status markers
   (`[FIX]`, `P1`, `step 3`), no hand-written level prefixes in log text.
 - **No provenance.** Code does not name the tool, agent, session or ticket that wrote it,
   or where a snippet came from. A contract kept in step with another repository names its
+  source (`harness/provider/amphionlive1/src/flexislm-contract.ts` and `model_serving/config/`).
 - **No dead code**: no unreachable branches, unused parameters, commented-out blocks or
   stubs kept for later. Git keeps the history.
 - **Fail loudly.** A failure the user can act on reaches them with its reason; one nobody
@@ -39,8 +41,9 @@ Match the code around you first; where it has no convention, follow this page.
 | --- | --- |
 | `.eslintrc.json` | Extends gts; ignores `dist/`, `crate/` and `npm/*/bin/` |
 | `.prettierrc.cjs` | gts Prettier settings (single quotes, no bracket spacing, ES5 trailing commas, no parentheses around a single arrow parameter) with `printWidth` 100 |
-| `tsconfig.base.json` | `strict`, `target` ES2022, `module` and `moduleResolution` Node16, `composite`, declarations and source maps; extends gts's `tsconfig-google.json`, which adds `noImplicitReturns`, `noFallthroughCasesInSwitch` and `allowUnreachableCode: false` |
+| `config/tsconfig.base.json` | `strict`, `target` ES2022, `module` and `moduleResolution` Node16, `composite`, declarations and source maps; extends gts's `tsconfig-google.json`, which adds `noImplicitReturns`, `noFallthroughCasesInSwitch` and `allowUnreachableCode: false` |
 
+`pnpm lint` skips `tests/` and `scripts/`; format those by the same rules.
 `pnpm -r run fix` runs `gts fix` in every package.
 
 ### Naming
@@ -51,6 +54,7 @@ Match the code around you first; where it has no convention, follow this page.
 | Classes, interfaces, type aliases | PascalCase, no `I` prefix | `LiveCodeController`, `HarnessAdapter` |
 | Module constants | UPPER_SNAKE_CASE | `LONG_PASTE_CHARS`, `PROTOCOL_VERSION` |
 | Files | kebab-case; React components in PascalCase | `session-host.ts`, `MicButton.tsx` |
+| Workspace packages | `pi-livecode-<name>`; host packages `livecode-<host>`, except Pi's `pi-livecode` | `@amphionlive/core`, `livecode-dsh` |
 | Private members | The `private` and `readonly` modifiers, not a leading `_` or `#` | |
 
 Names say what a thing is, not how it is computed; single letters only for loop indices
@@ -66,16 +70,22 @@ and math.
   extension entry, which Pi requires.
 - **Type-only imports stay type-only** (`import type`, erased by TypeScript), so startup
   code can name types from a package that must not load yet, as
+  `harness/controller/src/controller.ts` does with `@amphionlive/core`.
 - **Heavy code loads on first use** with `await import()`, usually at `/live start`: the
+  audio engine, the root of `@amphionlive/core`, the frontends, the lab, and Pi's own
   package, whose static import loads a second copy of Pi (about 25 s on a WSL `/mnt`
   checkout). TypeBox never loads. What loads when and the checks that enforce it:
   [hosts.md](../architecture/hosts.md#startup-and-lazy-loading).
 - **Startup-safe helpers are subpath exports** that import nothing heavy, listed in
   [overview.md](../architecture/overview.md#packages) and as `allowedSpecifiers` in
+  `scripts/startup-import-check.mjs`. `@amphionlive/provider-amphionlive1` is a subpath so the
   controller can `await import()` the FlexiSLM frontends without the rest of the lab. A new
   subpath follows [overview.md](../architecture/overview.md#constraints-learned-the-hard-way).
 - **No work at import time in library modules.** Process-level effects (redirecting the
+  console, reading stdin) belong to entry points (`harness/hosts/codex-cli/src/host.ts`).
   The one exception is a frontend registering itself: `openai-realtime` in
+  `@amphionlive/provider-realtime`, the FlexiSLM frontends in `@amphionlive/provider-amphionlive1`.
+- **`@amphionlive/core` has no npm dependencies**: Node built-ins only, never a host,
   frontend or UI package.
 
 ### Types
@@ -83,6 +93,7 @@ and math.
 - `strict` is on, and `packages/*/src` has no `any`; outside data is `unknown` until
   checked.
 - Closed sets are string literal unions or `as const` arrays, never `enum`.
+- Contracts between layers are interfaces in `harness/core/src/types.ts`; an optional
   capability is an optional method (`showDraft?`) that the caller checks for.
 - Exported functions and public methods declare their return type.
 
@@ -91,6 +102,8 @@ and math.
 - Validate anything from another process (a socket, stdio, the desktop helper, a file
   another program wrote) before use, with size limits where a peer could send too much.
 - Use what the package already uses: zod in the DSH adapter
+  (`harness/hosts/dsh/src/voice-protocol.ts`); small guards and the 32 MiB
+  `MAX_RPC_BYTES` in the Codex CLI adapter (`harness/hosts/codex-cli/src/bridge.ts`). No
   schema library in core.
 
 ### Errors
@@ -119,6 +132,7 @@ and math.
   processes keep stdout for their protocol and send `console.log` and `console.info` to
   stderr at the top of `src/host.ts`. Only entry points print (the `livecode-codex`
   installer, the Codex CLI hook). Known DSH exceptions: `console.error` in
+  `harness/hosts/dsh/src/controller.ts`, `console.warn` in `voice-runtime.ts`; add no more.
 - **Messages for the person go through the host's `notify`** (`HarnessUi.notify(message,
   level)`). A notice answers something the person did; it is not a progress log. A failure
   notice may end with `DETAILS_HINT`, which points at `LIVECODE_LOG`.
@@ -127,6 +141,7 @@ and math.
   entries in Codex CLI. Terse English, lowercase, no level prefix: `session export failed: …`.
 - **A component that shares the log tags its lines**: `[livecode:core]` (the orchestrator)
   and `[livecode:codex]` (the ChatGPT voice login frontend) in one private `log` method;
+  `harness/audio-io/src/sidecar.ts` writes `[livecode:audio]` at each call.
 
 ### Configuration and constants
 
@@ -151,6 +166,8 @@ and math.
 
 ### Tests
 
+- New logic gets a test where [testing.md](testing.md#where-tests-go) says, with no
+  microphone, account, network or GPU.
 - A test name is a sentence about behavior:
   `it('closes both transports when startup fails', …)`.
 - File kinds, type-check projects and `// @vitest-environment jsdom`:
@@ -158,6 +175,7 @@ and math.
 
 ## Rust (the audio sidecar)
 
+The crate `livecode-voice` in `harness/audio-io/crate`: edition 2021, `rust-version`
 1.82, no `rustfmt.toml` or clippy configuration.
 
 - **Format and lint** with `cargo fmt` and `cargo clippy -- -D warnings`. CI runs neither;
@@ -183,7 +201,12 @@ and math.
 - **Tests** live in a `#[cfg(test)] mod tests` at the bottom of their module, with
   `#[tokio::test]` for async code.
 
+## Python (model serving)
 
+Python is the model server's language (`model_serving/`); the harness has none.
 
+- The server's dependencies are pinned in `model_serving/requirements.txt`, `requirements-nemo.txt`
+  and `constraints.txt`; `model_serving/scripts/setup_env.sh` installs them.
+- Code that runs on a CPU gets a pytest test in `model_serving/tests/`.
 - Python follows its own conventions (snake_case, a module docstring) and the principles
   above.

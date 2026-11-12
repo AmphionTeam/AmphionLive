@@ -1,4 +1,5 @@
 {
+  "extends": "../../../config/tsconfig.base.json",
   "compilerOptions": {
     "rootDir": "./src",
     "outDir": "./dist"
@@ -7,5 +8,11 @@
     "src/**/*"
   ],
   "references": [
+    {"path": "../../core"},
+    {"path": "../../provider/codex"},
+    {"path": "../../audio-io"},
+    {"path": "../../controller"},
+    {"path": "../../provider/realtime"},
+    {"path": "../../recording"}
   ]
 }

@@ -1,3 +1,6 @@
+import type {DiagnosticLogger, HarnessUi} from '@amphionlive/core';
+import {failureReason} from '@amphionlive/core/host-support';
+import {DETAILS_HINT} from '@amphionlive/controller';
 import {NotLiveCodeSessionError, listLiveCodeSessions, writeLiveCodeExport} from './export.js';
 import type {ModLink} from './link.js';
 import {liveCodeClaudeDir} from './session-log.js';

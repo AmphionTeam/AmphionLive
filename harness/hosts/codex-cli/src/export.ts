@@ -1,14 +1,22 @@
 import {createReadStream, existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import {createInterface} from 'node:readline';
 import {basename, join} from 'node:path';
+import {
+  buildVoiceSample,
+  buildAgentMessages,
+  spokenVoice,
+} from '@amphionlive/recording/export-format';
 import type {
   ExportEvent,
   FineTuneMessage,
   FineTuneSample,
   LiveCodeExport,
   ReadExportOptions,
+} from '@amphionlive/recording/export-format';
+import type {VoiceLogItem} from '@amphionlive/recording/voice-log';
 import {object, string, number} from './bridge.js';
 import {dataDir} from './session-log.js';
+export type {RecordingInfo} from '@amphionlive/recording/export-format';
 
 async function* lines(path: string): AsyncGenerator<Record<string, unknown>> {
   const input = createReadStream(path, {encoding: 'utf8'});

@@ -4,6 +4,12 @@ import assert from 'node:assert/strict';
 import {registerHooks} from 'node:module';
 
 const deferredPackages = [
+  '@amphionlive/audio-io',
+  '@amphionlive/core',
+  '@amphionlive/provider-amphionlive1',
+  '@amphionlive/provider-codex',
+  '@amphionlive/provider-realtime',
+  '@amphionlive/recording',
   'typebox',
 ];
 
@@ -20,6 +26,7 @@ const packageName = specifier =>
     ? specifier.split('/').slice(0, 2).join('/')
     : specifier.split('/')[0];
 
+const extension = await import('../harness/hosts/pi/dist/index.js');
 
 // Register with a stand-in Pi API so registration-time imports count too.
 // Every property is a callable that returns another stand-in, so nested
@@ -29,6 +36,7 @@ const standIn = () =>
 extension.default(standIn());
 
 // Importing the Codex adapter cannot start a native process or load audio/frontends.
+await import('../harness/hosts/codex-cli/dist/src/index.js');
 
 // Guard against the hook silently not running.
 assert.ok(
@@ -38,6 +46,17 @@ assert.ok(
 
 // Pure helpers share recording and export logic without loading package indexes.
 const allowedSpecifiers = new Set([
+  '@amphionlive/recording/delegation-tracker',
+  '@amphionlive/recording/live-recording',
+  '@amphionlive/recording/voice-log',
+  '@amphionlive/recording/export-format',
+  '@amphionlive/core/task-reporter',
+  '@amphionlive/core/cloud-notices',
+  '@amphionlive/core/user-input',
+  '@amphionlive/core/host-support',
+  '@amphionlive/core/codex-auth',
+  '@amphionlive/provider-realtime/config',
+  '@amphionlive/provider-amphionlive1/contract',
 ]);
 
 const loaded = deferredPackages.filter(name =>

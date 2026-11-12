@@ -2,6 +2,10 @@
 
 LiveCode adds voice to Claude Code as a plugin: you talk, a voice model answers, and real
 work goes to Claude in the same conversation. Install it with
+[install](../install.md#claude-code) or
+[from source](../from-source.md#claude-code); shared behavior is in
+[voice](../../user-guide/voice.md) and [switches](../../user-guide/switches.md), and how the
+plugin is built in [hosts.md](../../architecture/hosts.md#claude-code-mod-and-host).
 
 The plugin is a hooks module (the mod), which adds `/live`, LiveCode's part of the prompt
 footer and Claude's `say` tool, plus a host process that holds the microphone, the speaker
@@ -11,6 +15,7 @@ and the voice model.
 
 | Route | Command | Notes |
 | --- | --- | --- |
+| Published 0.1.0 | `npm install -g @amphionteam/livecode-claude`, then `claude --plugin-dir "$(npm root -g)/@amphionteam/livecode-claude"` | After the one-time registry setup; no draft mode, and the host starts with every session ([What 0.1.0 does not have](../install.md#what-010-does-not-have)) |
 | From source | `claude --plugin-dir "$PWD/packages/adapter-claude/plugin"` | In a built checkout; the host runs from its `dist/`, so run `pnpm build` after a pull |
 
 `--plugin-dir` loads the plugin for that session only, so start Claude Code the same way
@@ -19,12 +24,15 @@ each time. The plugin needs a Claude Code version that loads hooks modules.
 ## Start a voice session
 
 1. Have a ChatGPT voice login, unless a `frontend` section names another voice model
+   ([voice frontends](../../user-guide/voice-frontends.md)). LiveCode reads the Codex CLI
    login file, never the system keyring
+   ([Sign in for Claude Code, Codex CLI and DSH](../install.md#sign-in-for-claude-code-codex-cli-and-dsh)).
 2. Optional, while voice is off: `/live devices` picks the microphone and speaker.
 3. Run `/live`. The first `/live` of a session starts the host process, and the mod waits
    up to 20 s for it. The footer shows `◌ LiveCode connecting…`, then
    `● LiveCode listening`. A slow host brings a toast; one that cannot start gets a reply
    with the reason and how to update the plugin
+   ([troubleshooting](../troubleshooting.md#claude-code)).
 4. Speak. Real work becomes a prompt in this conversation.
 5. Run `/live` again to stop.
 
@@ -42,8 +50,18 @@ process, unless notify and remember are both on or Claude calls `say`.
 | `/live` | Turn voice on or off (also `/live toggle`) |
 | `/live start`, `/live stop` | Turn voice on, or off |
 | `/live setup` | Every switch in one list in a pane; rows toggle at once, **Done** closes it |
+| `/live mute`, `/live unmute` | [Mute](../../user-guide/switches.md#mute) the microphone |
+| `/live ptt on`, `/live ptt off` | [Push-to-talk](../../user-guide/switches.md#push-to-talk): LiveCode hears you only after `/live talk` |
 | `/live talk` | Say one thing; starts the host and voice when they are off |
+| `/live draft on`, `/live draft off` | [Draft mode](../../user-guide/switches.md#draft-mode) in the prompt box, cleaned up by `haiku` or `draft.model` |
+| `/live text on`, `/live text off` | [Typed input](../../user-guide/switches.md#typed-input), text only |
+| `/live notify on`, `/live notify off` | [Agent notices](../../user-guide/switches.md#agent-notices) with the `say` tool |
+| `/live remember on`, `/live remember off` | [Keep the switches](../../user-guide/switches.md#remember); with notify also on, the host starts with every session, so `say` is offered from the start |
+| `/live devices` | [Pick the microphone and speaker](../../user-guide/switches.md#devices) |
 | `/live status` | Show the voice frontend in use |
+| `/live config [field [value]]` | Show or edit the `frontend` while voice is off ([voice frontends](../../user-guide/voice-frontends.md)) |
+| `/live voice [name]` | [Pick the voice](../../user-guide/switches.md#voice) of a configured frontend |
+| `/live record on`, `/live record off` | [Record voice sessions](../../user-guide/switches.md#recording-internal) (internal) |
 | `/live export` | Pick one past voice session, or `all`, and write it as JSON with Claude Code's transcript (internal) |
 | `/live mode qa`, `/live mode delegation`, `/live qa`, `/live delegation` | FlexiSLM only: Q&A or delegation, as a new voice session (internal) |
 
@@ -102,6 +120,8 @@ you to answer in the terminal; in `claude --print` every question is dismissed.
 
 `LIVECODE_CLAUDE_NODE` and `LIVECODE_CLAUDE_HOST` pick the Node.js executable and the host
 script the mod starts. Their defaults and the full list are in
+[configuration](../../reference/configuration.md#where-livecode-stores-data), file formats in
+[datasets](../../recording/datasets.md).
 
 ## Known limitations
 

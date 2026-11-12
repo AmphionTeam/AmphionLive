@@ -11,6 +11,7 @@ core -> SidecarAudioEngine (src/sidecar.ts) -> stdin/stdout IPC -> livecode-voic
 
 ## What it is
 
+| Part of `@amphionlive/audio-io` | Duty |
 | --- | --- |
 | `livecode-voice` (`crate/`) | The Rust sidecar; a separate process, so native audio crashes stay out of the host and any host can drive it |
 | `SidecarAudioEngine` (`src/sidecar.ts`) | The TypeScript client; spawns the sidecar on first use and drives it over stdin and stdout |
@@ -21,6 +22,7 @@ writes only the glue: `cpal` (devices), `sonora` (echo cancellation, noise suppr
 gain control), `opus`, `webrtc` (the peer connection) and `rubato` (resampling).
 
 `findAudioEngineBinary` takes the binary from the platform package installed as an
+optional dependency, `@amphionteam/livecode-voice-<platform>-<arch>`. With none it fails:
 "Could not find the audio engine binary for <platform>-<arch>. Reinstall the LiveCode
 package so npm adds <package>; in a LiveCode checkout, run pnpm audio:package." A locally
 built binary has no runtime override: `LIVECODE_AUDIO_BINARY` is read only by
@@ -161,6 +163,7 @@ device timestamps, and the time each captured block waits before processing.
 
 The hosts create the client without a logger, so the sidecar's stderr, delay lines
 included, never reaches `LIVECODE_LOG`. `pnpm audio:doctor`
+prints it.
 
 ## Recording and virtual devices
 
@@ -171,6 +174,7 @@ tracks there, s16le mono at 48 kHz, one processing block at a time:
   push-to-talk is idle.
 - `assistant.pcm`: what the speaker played, tapped from the output callback and aligned to
   the microphone by the configured delay (`LIVECODE_AEC_DELAY_MS`, else 50 ms, never less
+  than 60 ms), not the measured one ([datasets.md](../recording/datasets.md#how-the-tracks-are-made)
   says what that means for a recording). When the queue drifts more than 40 ms from its
   target, one sample is dropped or repeated.
 - `playback` events mark assistant speech spans. A pause under 80 blocks (800 ms) stays
@@ -178,6 +182,7 @@ tracks there, s16le mono at 48 kHz, one processing block at a time:
 
 Virtual devices (`virtual: true`, behind `openDevices` or `openRawDevices`) replace the
 microphone and speaker with one 10 ms clock, for synthetic dataset runs
+([datasets.md](../recording/datasets.md)). WAV files queued with `injectAudio` are the only
 microphone audio, played back to back after what is already queued; capture skips echo
 cancellation, noise suppression and gain control; playout drains in real time; and with
 `recordDir` both tracks share one timeline.
@@ -206,14 +211,17 @@ the `libpulse-dev` the release job installs, and a missing `/dev/snd` on WSL is 
 the WSLg PulseAudio socket is reachable.
 
 ```bash
+pnpm audio:package   # expect: "Staged @amphionteam/livecode-voice-<platform>-<arch> from ..."
 pnpm audio:doctor    # expect: "Open http://127.0.0.1:<port> in a browser, then click ..."
 ```
 
+`pnpm audio:package` (`scripts/stage-audio-platform.mjs --build`) builds and stages the
 release binary ([development.md](../contributing/development.md#build)); on Linux it points
 `PKG_CONFIG` at `/usr/bin/pkg-config` so a conda environment cannot shadow the system ALSA
 metadata. A platform package builds only on its own platform: the staging script refuses
 other targets, and the Opus library (`opusic-sys`, built with CMake) and `ring` compile C
 for the target machine. The two, `linux-x64` and `darwin-arm64`, are workspace packages
+under `harness/audio-io/npm/` that declare the binary under `bin` so npm keeps it
 executable.
 
 A new platform joins `optionalDependencies` only once its workspace package exists or it
@@ -234,8 +242,10 @@ is published: pnpm drops unresolvable entries from the lockfile, and CI's
 
 | Check | Covers |
 | --- | --- |
+| `cargo test --manifest-path harness/audio-io/crate/Cargo.toml` | Echo delay tracking, Opus decode and concealment, raw playout pacing and suppression, recording alignment, virtual clock, IPC schema |
 | `pnpm audio:doctor` | Two-way Opus over WebRTC with a browser peer, levels, controls and the echo reference; no ChatGPT account |
 
+`cargo clippy`, the handshake (`node scripts/audio-engine-handshake.mjs <binary>`) and
 `pnpm package:check`, with what each check needs, are in
 [testing.md](../contributing/testing.md#checks); CI runs none of the Rust checks
 ([what CI does not check](../contributing/testing.md#what-ci-does-not-check)).

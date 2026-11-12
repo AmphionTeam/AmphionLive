@@ -148,6 +148,88 @@ export function buildLiveTurns(timeline: LiveTimeline): RecordedTurn[] {
   return turns;
 }
 
+/**
+ * The voice model's side of a session as one interleaved message list, the
+ * shape a frontend model trains on: what the user said, what the model said
+ * (and handed to the backend), and what the backend told it in between.
+ * `t` is seconds on the recording's clock; `audio` points into the tracks.
+ */
+export type VoiceMessage =
+  | {
+      role: 'user';
+      type: 'speech';
+      t: number;
+      text: string;
+      audio: {track: 'user'; start: number; end: number};
+    }
+  | {
+      role: 'assistant';
+      type: 'speech';
+      t: number;
+      text: string;
+      /** Null when the transcript has no playback span, such as a reply that never played. */
+      audio: {track: 'assistant'; start: number; end: number; truncated: boolean} | null;
+    }
+  | {role: 'assistant'; type: 'delegation'; t: number; id: string; text: string}
+  | {
+      role: 'system';
+      type: 'context';
+      t: number;
+      channel: RecordedContext['channel'];
+      delegationId: string | null;
+      text: string;
+    };
+
+export function buildVoiceMessages(timeline: LiveTimeline): VoiceMessage[] {
+  const messages: VoiceMessage[] = [];
+  for (const turn of buildLiveTurns(timeline)) {
+    messages.push({
+      role: 'user',
+      type: 'speech',
+      t: turn.user.start,
+      text: turn.user.text,
+      audio: {track: 'user', start: turn.user.start, end: turn.user.end},
+    });
+  }
+  for (const delegation of timeline.delegations) {
+    messages.push({
+      role: 'assistant',
+      type: 'delegation',
+      t: delegation.at,
+      id: delegation.id,
+      text: delegation.text,
+    });
+  }
+  for (const item of timeline.context) {
+    messages.push({
+      role: 'system',
+      type: 'context',
+      t: item.at,
+      channel: item.channel,
+      delegationId: item.delegationId,
+      text: item.text,
+    });
+  }
+  const playbacks = [...timeline.playbacks].sort((a, b) => a.start - b.start);
+  const used = new Set<Span>();
+  for (const reply of [...timeline.replies].sort((a, b) => a.at - b.at)) {
+    // A reply settles as its audio ends, so it transcribes the latest span that began before it.
+    const span = playbacks.filter(candidate => candidate.start <= reply.at).at(-1);
+    const audio = span && !used.has(span) ? span : undefined;
+    if (audio) used.add(audio);
+    messages.push({
+      role: 'assistant',
+      type: 'speech',
+      t: audio ? audio.start : reply.at,
+      text: reply.text,
+      audio: audio
+        ? {track: 'assistant', start: audio.start, end: audio.end, truncated: audio.truncated}
+        : null,
+    });
+  }
+  return messages.sort((a, b) => a.t - b.t);
+}
+
 /** Splits turns into sessions no longer than `maxSeconds`, never inside a turn. */
 export function groupTurns(turns: RecordedTurn[], maxSeconds: number): RecordedTurn[][] {
   const groups: RecordedTurn[][] = [];

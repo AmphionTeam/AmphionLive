@@ -40,6 +40,8 @@ from typing import Callable, Optional
 
 import torch
 
+from amphionlive1.encoder import FRAME_SAMPLES
+from amphionlive1.layout import QA_SYSTEM_PROMPT, frontend_system_text
 
 FORMATS = ('turns', 'system', 'typed', 'none')
 METHODS = ('reopen', 'evict')
@@ -99,6 +101,7 @@ def build_context(layout, entries: list[dict], *, mode: str, memories=(), system
     session's own prompt (``turns`` keeps it as it is; by default it is rebuilt from mode and memories)."""
     if fmt not in FORMATS:
         raise ValueError(f'fmt must be one of {FORMATS}')
+    base = QA_SYSTEM_PROMPT if mode == 'qa' else frontend_system_text(memories)
     tools = mode == 'delegation'
     pieces = []           # newest first: (token count, ids or line)
     used = 0
@@ -363,8 +366,10 @@ class BatchedLongSessions:
             budget=policy.budget_for(len(system_ids)), entry_chars=policy.entry_chars)
         old = th.pos[s.row]
         r = s.row
+        th.reset_row(r)
         snap = engine._best_prefix(new_system)
         if snap is not None:
+            th.restore(r, snap)
             rest = new_system[snap['pos']:]
         else:
             rest = list(new_system)
@@ -502,6 +507,9 @@ class SingleLongSession:
 def add_long_arguments(ap) -> None:
     """The command-line flags of both servers for user captions and continuation."""
     import argparse
+    ap.add_argument('--user-asr', action=argparse.BooleanOptionalAction, default=False,
+                    help="off: the server loads no ASR decoder. On: send the user's speech as user.text captions "
+                         "from the Nemotron RNNT head; that text is not model input unless --continuation")
     ap.add_argument('--asr-language', default='auto', help="the RNNT's language prompt (auto, zh-CN, en-US, ...)")
     ap.add_argument('--asr-final-ms', type=int, default=800, help='a caption line ends after this much without words')
     ap.add_argument('--continuation', action=argparse.BooleanOptionalAction, default=False,

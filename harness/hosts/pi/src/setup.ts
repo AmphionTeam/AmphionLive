@@ -1,5 +1,6 @@
 import type {ExtensionContext} from '@earendil-works/pi-coding-agent';
 import {Container, SettingsList, type SettingItem} from '@earendil-works/pi-tui';
+import type {SetupRow, SetupSwitch} from '@amphionlive/controller';
 
 const ON = 'on';
 const OFF = 'off';

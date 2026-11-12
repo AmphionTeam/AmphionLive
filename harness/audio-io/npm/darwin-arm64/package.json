@@ -1,0 +1,22 @@
+{
+  "name": "@amphionteam/livecode-voice-darwin-arm64",
+  "version": "0.1.0",
+  "description": "macOS arm64 binary for the LiveCode audio engine",
+  "license": "MIT",
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "arm64"
+  ],
+  "files": [
+    "bin"
+  ],
+  "binary": "bin/livecode-voice",
+  "bin": {
+    "livecode-voice": "bin/livecode-voice"
+  },
+  "scripts": {
+    "prepack": "node ../../../../spikes/stage-audio-platform.mjs --platform darwin --arch arm64"
+  }
+}

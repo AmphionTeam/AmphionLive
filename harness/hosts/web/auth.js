@@ -22,6 +22,9 @@
  *   GET  /auth/feishu/start   full-page navigation into the company SSO; back on /app/ holding the refresh cookie
  *                             (then /auth/refresh), or /app/?loginError=expired|identity|unavailable|account
  *
+ * Local mode (serve.mjs, no gateway): GET /auth/methods answers {local: true}; there are no accounts, the socket
+ * carries no credential and every other /auth call is a 404.
+ *
  * Field names are read leniently (access_token|token, ticket|ws_ticket, display_name|name, ...).
  * The access token lives in memory only. A manually entered key (lck_... or the legacy shared token) is the
  * fallback before phase A is deployed: it is used as the Bearer for /auth/ws-ticket, and when that endpoint does
@@ -121,6 +124,7 @@ export class Auth {
   constructor({fetchImpl = (...args) => globalThis.fetch(...args), base = ''} = {}) {
     this.fetch = fetchImpl;
     this.base = base;
+    this.mode = 'none'; // 'none' | 'account' | 'key' | 'local'
     this.accessToken = undefined;
     this.expiresAt = 0;
     this.user = undefined;
@@ -135,6 +139,7 @@ export class Auth {
   get displayName() {
     if (this.user?.display_name || this.user?.name) return this.user.display_name || this.user.name;
     if (this.mode === 'key') return this.key?.startsWith('lck_') ? '个人密钥' : '测试令牌';
+    if (this.mode === 'local') return '本机';
     return '';
   }
 
@@ -235,7 +240,13 @@ export class Auth {
   }
 
   /** The Bearer value for /auth calls, refreshing the access token when it is about to expire. */
+  /** Local mode: talk to the model server through serve.mjs, without an account. */
+  useLocal() {
+    this.mode = 'local';
+  }
+
   async bearer() {
+    if (this.mode === 'local') return '';
     if (this.mode === 'key') return this.key;
     if (this.mode !== 'account') throw new AuthError('auth', '请先登录。');
     if (Date.now() > this.expiresAt - 60000) await this.refresh();
@@ -244,6 +255,7 @@ export class Auth {
 
   /** An authenticated /auth call; one silent refresh on 401 in account mode. */
   async api(method, path, body) {
+    if (this.mode === 'local') return (await this.request(method, path, {body})).data;
     try {
       return (await this.request(method, path, {body, bearer: await this.bearer()})).data;
     } catch (error) {
@@ -265,6 +277,7 @@ export class Auth {
 
   /** What to put on the WebSocket URL: {ticket} normally, {token} for a manual key before phase A exists. */
   async socketCredential() {
+    if (this.mode === 'local') return {};
     const ask = async () => this.request('POST', '/auth/ws-ticket', {body: {}, bearer: await this.bearer(),
       allow: this.mode === 'key' ? [401, 404, 405] : [404, 405]});
     let result = await ask().catch(async error => {
@@ -334,6 +347,7 @@ export class Auth {
     try {
       const {status, data} = await this.request('GET', '/auth/methods', {allow: [401, 404, 405]});
       if (status !== 200) return {feishu: false, invite: true};
+      if (data.local === true) return {local: true, feishu: false, invite: false};
       return {feishu: data.feishu === true, invite: data.invite !== false};
     } catch {
       return {feishu: false, invite: true};

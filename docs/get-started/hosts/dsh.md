@@ -2,6 +2,11 @@
 
 LiveCode adds voice to DSH (DeepSeek Harness), the desktop app: you talk to a desktop pet
 or a floating voice window, and what you ask goes to the coding agent in the DSH
+conversation. Install it with [install](../install.md#dsh) or
+[from source](../from-source.md#dsh); shared behavior is in
+[voice](../../user-guide/voice.md) and [switches](../../user-guide/switches.md), how the plugin
+is built in [hosts.md](../../architecture/hosts.md#dsh-its-own-controller), and a third-party
+pet can drive it through the [DSH pet API](../../reference/dsh-pet-api.md). LiveCode loads as
 a profile bundle, never modifies the DSH app, and has its own, smaller set of `/live`
 actions in DSH.
 
@@ -9,12 +14,16 @@ actions in DSH.
 
 | Route | How | Notes |
 | --- | --- | --- |
+| Published 0.1.0 | Add `@amphionteam/livecode-dsh` to a DSH profile under the name `livecode-dsh`, after the one-time registry setup | Electron's runtime needs a manual download, and a `LIVECODE_PTT_KEY` other than an uppercase `F1` to `F12` stops the plugin loading ([What 0.1.0 does not have](../install.md#what-010-does-not-have)) |
+| From source | Build the workspace and link `harness/hosts/dsh` into the profile | Rebuild after every pull, then quit DSH fully and reopen it |
 
 ## Start a voice session
 
 1. Have a ChatGPT voice login, unless a `frontend` section names another voice model
+   ([voice frontends](../../user-guide/voice-frontends.md)). DSH has no ChatGPT sign-in of
    its own: LiveCode reads the Codex CLI login file, never the system keyring, and a
    DeepSeek login does not replace it
+   ([Sign in for Claude Code, Codex CLI and DSH](../install.md#sign-in-for-claude-code-codex-cli-and-dsh)).
 2. Open a conversation. The pet appears on the desktop and a microphone button in the
    message box. Nothing listens until you start voice.
 3. Optional, while voice is off: pick devices with `/live devices` and a voice with
@@ -33,6 +42,7 @@ quitting DSH ends both.
 
 The pet's first start downloads Electron's runtime; in a checkout,
 `pnpm --filter livecode-dsh exec install-electron` fetches it ahead, and a failed download
+names the command to run ([troubleshooting](../troubleshooting.md#dsh)). A
 crashed pet comes back after 1 s, then after waits that double up to 30 s; it never starts
 voice by itself.
 
@@ -49,6 +59,7 @@ voice by itself.
 | `/live voice` | Pick the voice for later sessions; voice must be off |
 | `/live record` / `on` / `off` | Show or switch recording (internal) |
 | `/live export` / `current` / `all` / `<session-id>` | Export LiveCode conversations (internal) |
+| `/live surface external` / `builtin` | Hide LiveCode's pet and window for an [external pet](../../reference/dsh-pet-api.md), or bring them back |
 
 Any other action, such as `mute`, `draft`, `notify`, `text`, `setup`, `remember` or
 `config`, is refused as unknown.
@@ -75,6 +86,7 @@ the position file.
 
 ### Push-to-talk
 
+Hold and tap work as in [switches.md](../../user-guide/switches.md#push-to-talk). In DSH:
 
 - It is off by default. `/live ptt on`, or the microphone button while voice is on, turns
   it on. Starting voice from the pet or the voice window turns it off; `/live`,
@@ -92,6 +104,7 @@ the position file.
   press at once, without the tail, and the next conversation does not inherit it.
 - `LIVECODE_PTT_KEY` takes `F1` through `F12` in any case (`f9` works), from the
   environment DSH starts with; any other value keeps **F8** and logs a warning. The key is
+  parsed in `harness/hosts/dsh/src/voice-runtime.ts`; the microphone button's tooltip
   shows it.
 
 ### Devices and voice
@@ -102,6 +115,7 @@ the position file.
   unreadable device list fails the start.
 - `/live voice` asks "Select voice" with the nine voices `gpt-live-1-codex` accepts
   (`LIVECODE_VOICES`; cove without a pick, `DEFAULT_VOICE`, both in
+  `harness/core/src/orchestrator.ts`). The pick applies to later sessions and is refused
   while voice is on ("Stop LiveCode voice before picking a voice.").
 - Only the ChatGPT voice login speaks the pick: `openai-realtime` keeps its configured
   voice, and a FlexiSLM frontend receives the picked name in place of its own, which its
@@ -110,6 +124,8 @@ the position file.
 
 ### Recording and export (internal)
 
+Recording and export work as in [switches.md](../../user-guide/switches.md#recording-internal)
+and [datasets.md](../../recording/datasets.md#export-sessions), which also describes the extra
 `<id>.dsh-session.jsonl` native log DSH writes. The voice window's record button sets the
 same switch as `/live record on`. `/live export` asks in a DSH question for
 "All LiveCode sessions" or a conversation that used LiveCode, labeled
@@ -152,6 +168,7 @@ mode, push-to-talk and recording changes, and export reports. `/live devices`,
 
 **Approvals.** With a cloud voice model, an approval is asked by voice and goes to DSH's
 own prompt after 60 s without a spoken answer. With FlexiSLM it stays in DSH's prompt
+([approvals by voice](../../user-guide/voice.md#approvals-by-voice)).
 
 ## Where files go
 
@@ -170,13 +187,14 @@ own prompt after 60 s without a spoken answer. With FlexiSLM it stays in DSH's p
 
 Set variables in the environment DSH starts with: an app started from the desktop does
 not inherit them from your terminal. `DSH_HOME` moves only the exports. The full list is
+in [configuration](../../reference/configuration.md#where-livecode-stores-data).
 
 ## Known limitations
 
 - No draft mode, agent notices, typed input to the voice model (typed text and images go
   to the coding agent only), `/live setup`, `/live remember`, `/live status` or
   `/live config`.
-- No `/live qa` or `/live delegation`: name `flexislm-duplex-qa` or `flexislm-duplex` in
+- No `/live qa` or `/live delegation`: name `amphionlive-1-qa` or `amphionlive-1` in
   the config file instead.
 - No microphone mute: no `/live mute`, `/live unmute` or mute button. Use push-to-talk.
 - No keyboard shortcut turns voice off; with push-to-talk on, the talk key starts it.
@@ -187,6 +205,7 @@ not inherit them from your terminal. `DSH_HOME` moves only the exports. The full
 - Open items, not checked in the official DSH app: **F8** push-to-talk with a real
   microphone in pet and plain mode; a spoken request, its task and its spoken result while
   DSH is minimized; the speech bubble on screen (checked only in a browser preview); any
+  third-party pet through the [pet API](../../reference/dsh-pet-api.md).
 
 ## Verified on
 

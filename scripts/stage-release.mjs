@@ -2,8 +2,10 @@
 // for `npm publish`: the four plugins (Pi, DSH, Claude Code, Codex) with the shared
 // workspace code bundled in, and the audio sidecar's platform packages they share.
 //
+//   node scripts/stage-release.mjs [--out <dir>] [--only pi,dsh,claude,codex,voice]
 //
 // Run after `pnpm build`; a platform package is staged only when its binary is in
+// harness/audio-io/npm/<platform>/bin (see `pnpm audio:package`).
 import assert from 'node:assert/strict';
 import {existsSync, readdirSync} from 'node:fs';
 import {cp, mkdir, readFile, rm, writeFile} from 'node:fs/promises';
@@ -12,7 +14,9 @@ import {basename, dirname, join, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 
+export const SCOPE = '@amphionteam';
 export const REGISTRY = 'https://npm.pkg.github.com';
+const REPOSITORY = 'git+https://github.com/AmphionTeam/AmphionLive.git';
 
 const repositoryRoot = fileURLToPath(new URL('../', import.meta.url));
 
@@ -23,6 +27,7 @@ const repositoryRoot = fileURLToPath(new URL('../', import.meta.url));
  */
 export const PLUGINS = {
   codex: {
+    dir: 'harness/hosts/codex-cli',
     name: `${SCOPE}/livecode-codex`,
     description: 'LiveCode voice plugin for the official Codex CLI',
     entries: ['src/install.js', 'src/host.js', 'src/hook.js'],
@@ -40,6 +45,7 @@ export const PLUGINS = {
     fields: ['bin'],
   },
   pi: {
+    dir: 'harness/hosts/pi',
     name: `${SCOPE}/livecode-pi`,
     description: 'LiveCode voice sessions for the Pi coding agent',
     entries: ['index.js'],
@@ -48,6 +54,7 @@ export const PLUGINS = {
     fields: ['pi', 'exports', 'main', 'types'],
   },
   dsh: {
+    dir: 'harness/hosts/dsh',
     name: `${SCOPE}/livecode-dsh`,
     description: 'LiveCode voice sessions for DeepSeek Harness (dsh)',
     entries: ['index.js', 'pet-api.js', 'dsh-pet-link.js', 'pet-adapter-example.js'],
@@ -62,6 +69,7 @@ export const PLUGINS = {
     fields: ['dsh', 'exports', 'main', 'types'],
   },
   claude: {
+    dir: 'harness/hosts/claude-code',
     name: `${SCOPE}/livecode-claude`,
     description: 'LiveCode voice sessions for Claude Code',
     // Built beside the mod's protocol file, so the host is dist/src/host.js in the checkout.
@@ -96,8 +104,14 @@ const packageOf = specifier =>
 const isBuiltin = specifier =>
   specifier.startsWith('node:') || builtinModules.includes(packageOf(specifier));
 
+/** The folders that hold workspace packages, one package per subfolder; the platform packages sit deeper. */
+const WORKSPACE_DIRS = ['harness', 'harness/hosts', 'harness/provider'];
+
+/** Every workspace package by name. */
 async function workspace() {
   const packages = new Map();
+  for (const dir of WORKSPACE_DIRS) for (const entry of readdirSync(join(repositoryRoot, dir), {withFileTypes: true})) {
+    const root = join(repositoryRoot, dir, entry.name);
     if (!entry.isDirectory() || !existsSync(join(root, 'package.json'))) continue;
     const manifest = await readJson(join(root, 'package.json'));
     packages.set(manifest.name, {manifest, root});
@@ -197,6 +211,7 @@ export async function stagePlugin(id, out) {
     type: 'module',
     engines: source.engines,
   };
+  const audio = packages.get('@amphionlive/audio-io');
   if (bundled.some(input => input.startsWith(audio.root))) {
     // The sidecar binary each platform resolves at run time; see findAudioEngineBinary.
     manifest.optionalDependencies = Object.fromEntries(
@@ -248,6 +263,7 @@ export async function stagePlugin(id, out) {
 
 /** Writes each platform package whose binary has been staged; returns their manifests. */
 export async function stageVoice(out) {
+  const platforms = join(repositoryRoot, 'harness/audio-io/npm');
   const staged = [];
   for (const entry of readdirSync(platforms, {withFileTypes: true})) {
     if (!entry.isDirectory()) continue;

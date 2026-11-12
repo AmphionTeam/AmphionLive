@@ -26,11 +26,14 @@ Multi-slot inputs (the system prompt, inserts, a session's first chunked prefill
 """
 from __future__ import annotations
 
+from collections import defaultdict
 from typing import Optional
 
 import torch
 import torch.nn.functional as F
 
+from amphionlive1 import model as dx
+from amphionlive1.yield_head import yield_logits
 
 ROW_BUCKETS = (1, 2, 4, 8, 12, 16, 24, 32, 40, 48, 56, 64)
 
@@ -86,6 +89,7 @@ class BatchedThinker:
         fusion = model.fusion
         self.hist_len = fusion.window_frames - 1
         self.zhist = torch.zeros(R, self.hist_len, fusion.dim, dtype=dtype, device=self.device)
+        self.audio_yield_history = [None] * R if getattr(model, 'audio_yield_head', None) is not None else None
         self.pos = [0] * R                      # host copy of each row's slot count
         # RoPE position = slot + rope_off[row]: 0 unless the row's middle was evicted (``evict``, an experiment).
         self.rope_off = torch.zeros(R, dtype=torch.long, device=self.device)
@@ -110,10 +114,13 @@ class BatchedThinker:
 
     # ---------------------------------------------------------------- rows
 
+    def reset_row(self, r: int, *, preserve_audio_history: bool = False) -> None:
         for i in self.conv:
             self.conv[i][r].zero_()
             self.rec[i][r].zero_()
         self.zhist[r].zero_()
+        if self.audio_yield_history is not None and not preserve_audio_history:
+            self.audio_yield_history[r] = None
         self.pos[r] = 0
         self.rope_off[r] = 0
 
@@ -127,17 +134,24 @@ class BatchedThinker:
             self.conv[i][dst].copy_(self.conv[i][src])
             self.rec[i][dst].copy_(self.rec[i][src])
         self.zhist[dst].copy_(self.zhist[src])
+        if self.audio_yield_history is not None:
+            self.audio_yield_history[dst] = self.audio_yield_history[src]
         self.pos[dst] = n
         self.rope_off[dst] = self.rope_off[src]
 
     def snapshot(self, r: int) -> dict:
         """Row ``r``'s state, to start other rows from (the shared system prompt)."""
         n = self.pos[r]
+        snap = {'pos': n, 'K': {i: self.K[i][r, :, :n].clone() for i in self.K},
                 'V': {i: self.V[i][r, :, :n].clone() for i in self.V},
                 'conv': {i: self.conv[i][r].clone() for i in self.conv},
                 'rec': {i: self.rec[i][r].clone() for i in self.rec}, 'z': self.zhist[r].clone(),
                 'rope_off': int(self.rope_off[r])}
+        if self.audio_yield_history is not None:
+            snap['audio_yield_history'] = self.audio_yield_history[r]
+        return snap
 
+    def restore(self, r: int, snap: dict, *, preserve_audio_history: bool = False) -> None:
         n = snap['pos']
         for i in self.K:
             self.K[i][r, :, :n].copy_(snap['K'][i])
@@ -146,6 +160,8 @@ class BatchedThinker:
             self.conv[i][r].copy_(snap['conv'][i])
             self.rec[i][r].copy_(snap['rec'][i])
         self.zhist[r].copy_(snap['z'])
+        if self.audio_yield_history is not None and not preserve_audio_history:
+            self.audio_yield_history[r] = snap['audio_yield_history']
         self.rope_off[r] = snap.get('rope_off', 0)
         self.pos[r] = n
 
@@ -387,8 +403,31 @@ class BatchedThinker:
         for row in rows:
             self.pos[row['row']] += 1
         token, alt, margin, yprob, hidden = out
+        if self.audio_yield_history is not None and users:
+            yprob = self._audio_yield_probs(users, hidden, yprob)
         host = torch.stack([token.float(), alt.float(), margin.float(), yprob.float()]).cpu()
         return host[0].long().tolist(), host[1].long().tolist(), host[2].tolist(), host[3].tolist(), hidden
+
+    def _audio_yield_probs(self, users, hidden, legacy_probs):
+        # Group only physical frames by available history. Keeping this outside the Thinker
+        # graph avoids padding the causal window or updating idle, prompt and tool slots.
+        histories = self.audio_yield_history
+        groups = defaultdict(list)
+        for r, _ in users:
+            history = histories[r]
+            groups[0 if history is None else history.shape[1]].append(r)
+        probs = legacy_probs.clone()
+        with self._autocast():
+            for length, rows in groups.items():
+                index = torch.tensor(rows, device=self.device)
+                past = torch.cat([histories[r] for r in rows]) if length else None
+                logits, new_history = yield_logits(
+                    self.model, hidden.index_select(0, index)[:, None], self.in_user.index_select(0, index)[:, None],
+                    audio_history=past, return_history=True)
+                probs.index_copy_(0, index, logits[:, 0].sigmoid())
+                for r, history in zip(rows, new_history.split(1)):
+                    histories[r] = history
+        return probs
 
     def _capture(self, b: int, Lb: int) -> _Graph:
         """Capture the (b, Lb) step. The warm-up runs use all-inactive rows, so no state changes."""
@@ -404,6 +443,7 @@ class BatchedThinker:
         graph = torch.cuda.CUDAGraph()
         if self.pool is None:
             self.pool = torch.cuda.graph_pool_handle()
+        with torch.cuda.graph(graph, pool=self.pool, stream=side, capture_error_mode='thread_local'):
             out = self._step_body(b, Lb)
         self.in_active[:b].copy_(saved[0])
         self.in_pos[:b].copy_(saved[1])

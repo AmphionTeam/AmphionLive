@@ -1,15 +1,31 @@
+# Recording
 
+Recording voice sessions and exporting them as data (`harness/recording`), for research
+rather than for the person talking to their coding agent. Its formats follow what the
+models train on, so they change with the research; they are not a stable interface.
 
+File formats and per-host commands are in [datasets.md](datasets.md). How a frontend talks
+to AmphionLive-V1 is in [architecture/frontends.md](../architecture/frontends.md); generators
+of synthetic sessions and the benchmarks live with the training data in EmiliaDuplex.
 
+## What it is
 
+`harness/recording` (`@amphionlive/recording`) is a workspace package, not published on its
+own: the release build bundles it into each host plugin as separate chunks that load only
+when needed.
 
 | Kept apart for | Because |
 | --- | --- |
+| Cost | Recording and FLAC encoding are heavy; a host that never uses them must not pay for them at startup |
+| Scope | Dataset and fine-tuning formats follow what the models train on, not what a user needs; product code (`core`, the `controller`) stays free of them |
+| Stability | Its formats and commands change with the research; at startup product code may load only four narrow subpaths ([Boundary rules](#boundary-rules)) |
 
 ### When it loads
 
 | Moment | What loads |
 | --- | --- |
+| Host startup | At most the pure subpaths `@amphionlive/recording/voice-log`, `/export-format`, `/live-recording` and `/delegation-tracker`. They load only Node built-ins, each other, the AmphionLive-V1 contract constants (`@amphionlive/provider-amphionlive1/contract`) and `@amphionlive/core/user-input`, and do no I/O when loaded |
+| `/live export` | The host's export writer, which uses `@amphionlive/recording/export-format` |
 | End of a recorded session | The package root: dataset builders and the FLAC writers |
 
 ### What it holds
@@ -24,10 +40,23 @@
 ## Boundary rules
 
 1. **Hosts import only the pure subpaths at startup.** The four in
+   [When it loads](#when-it-loads) are the only recording imports allowed while a host
+   loads. `scripts/startup-import-check.mjs` lists them, and `pnpm check:startup-imports`
+   (in CI) fails when loading the Pi extension or the Codex CLI adapter pulls in any other
+   part. Keep those modules free of I/O at load and of heavy imports.
+2. **Host-specific code stays in the adapters.** Each adapter owns its recorder
+   (`harness/hosts/*/src/recording.ts`) and export writer (`export.ts`); this package holds
    only host-neutral formats and builders.
+3. **The trained contract is changed on both sides together.** The export describes memory
+   calls with the AmphionLive-V1 contract, which changes as
    [Changing the trained contract](../architecture/frontends.md#changing-the-trained-contract)
    describes. Wire up only what the training data has (the `delegate` and `memory` tools;
    [why](../project/decisions.md#2026-11-04-wire-up-only-what-the-training-data-has-delegate-and-memory)).
+4. **A format change updates its doc.** A new `sessions.jsonl` field goes into
+   `DatasetEvent` or `DatasetSession` (`harness/recording/src/dataset.ts`) and
+   [datasets.md](datasets.md); a new host name goes into `HarnessName` (`dataset.ts`).
+5. **Research actions stay marked.** `record`, `export`, `mode`, `qa` and `delegation` carry
+   `lab: true` in `harness/controller/src/actions.ts`; `/live` usage lists them after the
    product actions, and user docs mark them "(internal)".
 
 ## Data governance
@@ -118,8 +147,8 @@ people covered by the same consent.
 ## FlexiSLM
 
 FlexiSLM is the team's full-duplex voice model. The lab holds only its client, the
-`flexislm-duplex` (delegation) and `flexislm-duplex-qa` (Q&A) frontends
-([what each gets](../architecture/frontends.md#the-flexislm-duplex-runtime)); this
+`amphionlive-1` (delegation) and `amphionlive-1-qa` (Q&A) frontends
+([what each gets](../architecture/frontends.md#the-amphionlive-1-runtime)); this
 repository ships no FlexiSLM server, model or endpoint.
 
 ### Access
@@ -133,8 +162,10 @@ config and the `/live status` check.
 
 | Failure | Message |
 | --- | --- |
-| No `frontend.websocketUrl` | `flexislm-duplex needs frontend.websocketUrl` |
+| No `frontend.websocketUrl` | `amphionlive-1 needs frontend.websocketUrl` |
 | The server refuses the start | `FlexiSLM server refused the session: …` with the server's reason |
+| The server is not ready within the 40 s every host gives a start (`START_TIMEOUT_MS`, `harness/core/src/session-host.ts`) | `voice did not start within 40 s` |
+| The same in a driver that builds the `Orchestrator` directly: the frontend's own 60 s (`READY_TIMEOUT_MS`) runs out | `FlexiSLM server did not get ready in time` |
 
 ### What FlexiSLM receives
 
@@ -151,4 +182,4 @@ WebRTC frontends, and FlexiSLM uses a raw PCM WebSocket, so the session ends wit
 was recorded." FlexiSLM also never sends user transcripts, which live datasets are built
 from. Pacing, the frame protocol and the mode switches (`/live mode`, `/live qa`,
 `/live delegation`; not in DSH) are in
-[architecture/frontends.md](../architecture/frontends.md#the-flexislm-duplex-runtime).
+[architecture/frontends.md](../architecture/frontends.md#the-amphionlive-1-runtime).

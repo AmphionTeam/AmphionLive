@@ -94,8 +94,14 @@ def session_tools(tools, contract: Optional[dict] = None) -> list[dict]:
 class MimoSessionLayout:
     """MiMo chat pieces as the model reads them (thinking disabled), for one frontend contract."""
 
+    def __init__(self, tokenizer, contract: Optional[dict] = None, *, assistant_instructions: str = '',
+                 qa_assistant_prompt: bool = False):
+        if not isinstance(assistant_instructions, str) or len(assistant_instructions) > 4000:
+            raise ValueError('assistant instructions must be at most 4000 characters')
         self.tokenizer = tokenizer
         self.contract = contract or CONTRACT
+        self.assistant_instructions = assistant_instructions.strip()
+        self.qa_assistant_prompt = bool(qa_assistant_prompt)
         self.frontend_tools = _frontend_tools(self.contract)
         rendered = tokenizer.apply_chat_template(
             [{'role': 'user', 'content': 'U'}, {'role': 'assistant', 'content': 'A'}],
@@ -111,6 +117,10 @@ class MimoSessionLayout:
         return self.tokenizer(text, add_special_tokens=False).input_ids
 
     def system_text(self, mode: str, memories=()) -> str:
+        base = (self.contract['qa_system_prompt'] if mode == 'qa' and not self.qa_assistant_prompt
+                else frontend_system_text(memories, self.contract))
+        return base + ('\n\nConversation guidelines:\n' + self.assistant_instructions
+                       if self.assistant_instructions else '')
 
     def system_ids(self, text: str, tools: bool | list = True) -> list[int]:
         """The system message as MiMo's template writes it, with the tools block in delegation mode. A list adds
@@ -118,7 +128,12 @@ class MimoSessionLayout:
         and memory."""
         if isinstance(tools, list):
             block = self.frontend_tools + [{'type': 'function', 'function': tool} for tool in tools]
+        elif tools:
+            block = self.frontend_tools
+        elif self.qa_assistant_prompt:
+            block = [tool for tool in self.frontend_tools if tool['function']['name'] == 'memory']
         else:
+            block = None
         rendered = self.tokenizer.apply_chat_template(
             [{'role': 'system', 'content': text}], tools=block, tokenize=False, enable_thinking=False)
         return self.ids(rendered)

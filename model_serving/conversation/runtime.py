@@ -6,6 +6,7 @@ import time
 
 from .config import POLICY_VERSION, RoutingConfig
 from .legacy import HOSTED_REALTIME_POLICY, PROGRESS_REQUEST, hosted_turn_kind, legacy_tool_payload
+from .capabilities import HOSTED_CAPABILITIES
 from .presentation import WAITING_LINES, hosted_voice_result, waiting_phase
 
 WAITING_QUIET_SECONDS = 2.5
@@ -41,6 +42,7 @@ class ConversationState:
         self.waiting_index = 0
         self.waiting_notice_at = self.voice_at = self.user_at = 0.0
         self.voice_busy = False
+        self.result_speech = False
         self.delegated_text = ""
         self.task_titles = {}
         self.dialogue_task = False
@@ -58,6 +60,7 @@ class ConversationState:
         self.call_sequence = 0
         self.shadow_turns = {}
         self.call_records = {}
+        self.model_call_frame = -1
 
     def close_conversation(self):
         self.stop_waiting()
@@ -85,6 +88,8 @@ class ConversationState:
 
     def user_speech(self, frame):
         self.user_at = time.monotonic()
+        if self.policy_mode == "model_native":
+            return
         # Finish the utterance already in flight at cancellation before accepting a new turn.
         if isinstance(frame.get("delta"), str) and frame["delta"].strip():
             self.stop_direct_reply()
@@ -129,6 +134,9 @@ class ConversationRuntime:
 
     @staticmethod
     def policy_memories(link):
+        if not link.agent.credential or link.agent.credential[0] != "hosted":
+            return []
+        return [HOSTED_CAPABILITIES if link.policy_mode == "model_native" else HOSTED_REALTIME_POLICY]
 
     def prepare_start(self, link, start):
         start["memories"] = self.policy_memories(link) + start["memories"]
@@ -151,6 +159,8 @@ class ConversationRuntime:
         link.stop_direct_reply()
         link.cancelled_utterance = link.asr_open
         for record in link.call_records.values():
+            if not record["superseded"]:
+                record["cancelled"] = True
             record["superseded"] = True
 
     def accept_agent_frame(self, link, frame):
@@ -167,6 +177,9 @@ class ConversationRuntime:
                 or frame.get("type") == "task.update" and frame.get("status") in ("running", "needs_confirm")
                 or frame.get("type") == "input.text"):
             return False
+        stopped = (frame.get("type") == "input.text" and isinstance(text, str) and text.startswith("result stopped")
+                   or frame.get("type") == "task.update" and frame.get("status") == "stopped")
+        if record["superseded"] and not (link.cancelled and record.get("cancelled") and stopped):
             self.log("conversation_stale_result", sid=link.session.id, call_id=context["call_id"])
             return False
         if frame.get("type") == "input.text" and isinstance(text, str) and text.startswith("result "):
@@ -256,6 +269,7 @@ class ConversationRuntime:
 
     def observe_user(self, link, frame):
         if link.policy_mode == "model_native":
+            return
         if not frame.get("final") or not link.user_text or link.detached or link.cancelled \
                 or link.mode != "delegation" or not link.agent.credential or link.agent.credential[0] != "hosted":
             return
@@ -309,6 +323,8 @@ class ConversationRuntime:
 
     def observe_voice(self, link, frame):
         kind = frame.get("type")
+        if kind == "session.ready":
+            link.result_speech = frame.get("result_speech") is True
         if kind == "reply.started":
             link.reply_turn = link.user_turn
             link.stop_direct_reply()
@@ -328,6 +344,8 @@ class ConversationRuntime:
         if not link.waiting_active or link.detached or link.cancelled:
             return
         if link.agent.credential and link.agent.credential[0] == "hosted":
+            self.log("agent_progress_voice_blocked", sid=link.session.id, initial=initial)
+            return
         line = "好，我来看看。" if initial else WAITING_LINES[link.waiting_phase][link.waiting_index % 2]
         link.waiting_index += 1
         link.waiting_notice_at = time.monotonic()
@@ -347,7 +365,10 @@ class ConversationRuntime:
         link.waiting_phase = "working"
         link.waiting_index = 0
         link.waiting_notice_at = link.voice_at = time.monotonic()
+        # Hosted task cards carry progress. Only terminal results or an explicit user status question
+        # may enter the speech model; periodic notices make it repeat its own acknowledgement.
         if link.agent.credential and link.agent.credential[0] == "hosted":
+            return
 
         async def keep_company():
             try:
@@ -412,12 +433,24 @@ class ConversationRuntime:
                 self.shadow(link, model_call=frame)
             native = link.policy_mode == "model_native"
             if native:
+                model_frame = frame.get("frame")
+                if recovered or link.detached or not self.valid_call(frame) or type(model_frame) is not int or model_frame < 0:
                     self.log("conversation_invalid_call", sid=link.session.id)
                     return False
+                # Model frames, rather than optional ASR captions, identify new actions. Old/replayed
+                # frames cannot dispatch again; a later identical request is a new model decision.
+                if model_frame <= link.model_call_frame:
                     self.log("conversation_duplicate_call", sid=link.session.id, turn=link.user_turn)
                     return False
+                link.model_call_frame = model_frame
+                link.user_turn += 1
+                if frame.get("name") == "delegate" and frame["arguments"]["kind"] == "task":
+                    if link.cancelled:
                         for record in link.call_records.values():
+                            if record["delegate"] and not record["result_seen"]:
                                 link.outstanding = max(0, link.outstanding - 1)
+                            record["superseded"] = record["result_seen"] = True
+                    link.cancelled = False
             if frame.get("name") == "delegate":
                 arguments = frame.get("arguments") if isinstance(frame.get("arguments"), dict) else {}
                 cancelling = isinstance(arguments, dict) and arguments.get("kind") == "cancel"
@@ -457,8 +490,10 @@ class ConversationRuntime:
                         return False
                 if not cancelling:
                     link.delegated_turn = link.user_turn
+                    link.delegated_text = arguments["text"] if native else link.user_text
                     link.dialogue_task = not native and bool(re.search(r"翻译|translate", link.user_text, re.I)) \
                         and not re.search(r"文件|目录|仓库|readme|\.[a-z]{1,5}\b", link.user_text, re.I)
+                    if not native and link.mode == "delegation" and link.agent.credential and link.agent.credential[0] == "hosted":
                         self.start_waiting(link)
                 link.outstanding += 1
             payload = dict(frame)

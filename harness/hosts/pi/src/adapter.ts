@@ -28,6 +28,7 @@ import type {
   Submission,
   TaskId,
   TranscriptEntry,
+} from '@amphionlive/core';
 import {
   CONFIRMATION_ACKNOWLEDGED_PREFIX,
   CONFIRMATION_CANCELLED_EVENT,
@@ -41,6 +42,8 @@ import {
   sameConfirmation,
   type ConfirmationRequest,
 } from './confirmation.js';
+import {extractAccountId, readCodexCliCredential, tokenExpired} from '@amphionlive/core/codex-auth';
+import {TaskReporter} from '@amphionlive/core/task-reporter';
 import {describeStreaming} from './progress.js';
 import {pressedKey} from './push-to-talk.js';
 import {reasoningSummary} from './reasoning.js';
@@ -151,6 +154,8 @@ export interface AgentSetup {
 
 interface ExchangeEntryData {
   lines: ExchangeLine[];
+  startedAt?: number;
+  endedAt?: number;
 }
 
 /** Maps Pi's extension API and event stream onto the harness-neutral core API. */
@@ -249,12 +254,25 @@ export class PiHarnessAdapter implements HarnessAdapter {
     this.context = context;
   }
 
+  /** Where Pi keeps this session's log; undefined when the session is not saved. */
+  sessionFile(): string | undefined {
+    return this.context?.sessionManager.getSessionFile() ?? undefined;
+  }
+
   async getCodexCredential(): Promise<CodexCredential> {
     const context = this.requireContext();
+    // /login openai is Pi's current ChatGPT sign-in. Its token can start voice
+    // only when it carries a ChatGPT account id; the Responses-only grant does not.
+    const resolved =
+      (await readProviderCredential(context, 'openai', true)) ??
+      (await readProviderCredential(context, 'openai-codex', false)) ??
       (await readCodexCliCredential());
+    if (!resolved) {
       throw new Error(
+        'ChatGPT voice login is required. /login openai works when the token includes a ChatGPT account id; otherwise run /login openai-codex.'
       );
     }
+    return {...resolved, sessionId: context.sessionManager.getSessionId()};
   }
 
   async readContext(): Promise<ContextItem[]> {
@@ -775,7 +793,12 @@ export class PiHarnessAdapter implements HarnessAdapter {
       this.caption = caption;
       this.renderWidget();
     },
+    showExchange: (lines, timing) => {
       if (lines.length === 0) return;
+      const data: ExchangeEntryData = timing
+        ? {lines, startedAt: timing.startedAt, endedAt: timing.endedAt}
+        : {lines};
+      this.contain(() => this.pi.appendEntry<ExchangeEntryData>(EXCHANGE_ENTRY_TYPE, data));
     },
     showApproval: approval => {
       this.approval = approval;
@@ -1382,8 +1405,17 @@ function textFromContent(content: unknown): string {
     .join('\n');
 }
 
+async function readProviderCredential(
+  context: ExtensionContext,
+  providerId: string,
+  requireAccountId: boolean
+): Promise<Omit<CodexCredential, 'sessionId'> | undefined> {
+  const auth = await context.modelRegistry.getProviderAuth(providerId);
   const accessToken = auth?.auth.apiKey ?? readBearerToken(auth?.auth.headers?.Authorization);
+  if (!accessToken || tokenExpired(accessToken)) return undefined;
+  const accountId =
     readHeader(auth?.auth.headers, 'chatgpt-account-id') ?? extractAccountId(accessToken);
+  if (requireAccountId && !accountId) return undefined;
   const headers = Object.fromEntries(
     Object.entries(auth?.auth.headers ?? {}).filter(
       (entry): entry is [string, string] => typeof entry[1] === 'string'
@@ -1391,9 +1423,13 @@ function textFromContent(content: unknown): string {
   );
   return {
     accessToken,
+    accountId,
     ...(auth?.auth.baseUrl ? {baseUrl: auth.auth.baseUrl} : {}),
     ...(Object.keys(headers).length > 0 ? {headers} : {}),
     ...(auth?.env ? {env: auth.env} : {}),
+  };
+}
+
 function readBearerToken(value: string | null | undefined): string | undefined {
   if (!value) return undefined;
   const match = /^Bearer\s+(.+)$/i.exec(value);

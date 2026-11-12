@@ -1,9 +1,19 @@
+# AmphionLive-V1 model server
 
+Serve AmphionLive-V1 (the FlexiSLM full-duplex speech model) live, and talk to it through your microphone from any
+AmphionLive host: Pi, Claude Code, Codex CLI, DSH or the browser client.
 
+The model runs as a WebSocket service on a GPU node. The harness runs on your laptop and reaches it through an SSH
 tunnel. You talk and it talks back, at the same time: it listens while it speaks, stops when you interrupt, and in
+delegation mode hands coding work to your coding agent and tells you what the agent found.
 
+This directory serves the model; it does not train it. The training code for AmphionLive-V1 will be published on a
+dedicated training branch of this repository (in preparation).
+
+```text
  laptop (macOS)                                              GPU node
  ┌──────────────────────────────────────┐   ssh -L 8765      ┌──────────────────────────────────────────────┐
+ │ AmphionLive host (amphionlive-1)   │ ─────────────────▶ │ amphionlive1.server         127.0.0.1:8765 │
  │  mic ─ echo-cancelled PCM16 16 kHz ──┼── binary frames ──▶│  Nemotron encoder (streaming, CUDA graph)    │
  │  speaker ◀─ PCM16 48 kHz ────────────┼◀── binary frames ──│  MiMo Thinker, 1 step / 80 ms (CUDA graph)   │
  │  events: reply / yield / tool_call ◀─┼◀── JSON ───────────│  dots.tts talker, 160 ms patches (own proc.) │
@@ -12,18 +22,26 @@ tunnel. You talk and it talks back, at the same time: it listens while it speaks
  └──────────────────────────────────────┘
 ```
 
+This directory is the model side of the AmphionLive repository; the client side is `harness/` at the repository
+root. Checkpoints, base models, the Python environment, `third_party/`, `weights/`, `runs/` and recordings are not
+committed.
 
 Contents: [Quick start](#quick-start) · [1. GPU node](#1-the-gpu-node) · [2. Environment](#2-python-environment) ·
 [3. Models](#3-models) · [4. Server](#4-run-the-server) · [5. Tunnel](#5-the-ssh-tunnel) ·
+[6. Harness](#6-the-harness-on-the-laptop) · [7. Recordings](#7-recordings-and-debugging) ·
 [8. Behaviour](#8-what-to-expect-from-checkpoint-4000) · [9. Troubleshooting](#9-troubleshooting) ·
 [10. Code](#10-code-map)
 
+Further reading: [batched engine](../docs/models/amphionlive1/batched-engine.md) ·
+[long sessions](../docs/models/amphionlive1/long-session.md) ·
+[conversation runtime](../docs/models/amphionlive1/conversation-runtime.md)
 
 ## Quick start
 
 On the GPU node:
 
 ```bash
+git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive/model_serving
 bash scripts/setup_env.sh                       # Python env at ./.env: 10-20 min, once
 conda activate ./.env
 # edit config/model.yaml: paths to the three base models (section 3)
@@ -36,7 +54,8 @@ On the laptop:
 
 ```bash
 ssh -N -L 8765:127.0.0.1:8765 -p <ssh port> <user>@<gpu node>     # leave it running
-echo '{"frontend": {"provider": "flexislm-duplex", "websocketUrl": "ws://127.0.0.1:8765", "voice": "serena"}}' \
+cd AmphionLive && pnpm install && pnpm build && pnpm audio:package
+echo '{"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765", "voice": "serena"}}' \
   > ~/.config/livecode/config.json
 pi                                               # then type /live and talk
 ```
@@ -138,6 +157,7 @@ bash scripts/stop_server.sh                                                    #
 ```
 
 `start_server.sh` uses the `python` on PATH (or `PY=/path/to/env/bin/python`), checks the checkpoint and dots.tts,
+starts `python -m amphionlive1.server` detached, and logs to `runs/server_<host>_<port>.log`.
 
 - **Loading takes 5–15 minutes.** The Thinker loads, then the talker process loads dots and compiles its fast
   path, covering every size a reply can grow to, so no live reply stalls on a compile. The server is ready when the
@@ -152,6 +172,7 @@ bash scripts/stop_server.sh                                                    #
 
 ### Settings
 
+The server's defaults are the recommended settings for checkpoint-4000; `python -m amphionlive1.server --help` lists
 everything.
 
 | Flag | Default | What it does |
@@ -225,17 +246,24 @@ python tools/live_replay_check.py some_16k_mono.wav ws://127.0.0.1:8765 qa
 
 It prints `session.ready`, then each reply as it happens, and per reply whether the speech kept up with real time.
 
+## 6. The harness on the laptop
 
+The `amphionlive-1` frontends live in `harness/provider/amphionlive1`. This section uses Pi; the other hosts take the
+same `frontend` configuration ([hosts](../docs/get-started/hosts)), and the browser client needs no build at all
+([web](../docs/get-started/hosts/web.md)).
 
 ### Build
 
 Needs Node.js 22.19+ (or 24+), pnpm 9+, and Rust (`cargo`) for the audio engine.
 
 ```bash
+git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
 pnpm install && pnpm build
 pnpm audio:package            # builds the audio engine; the raw-PCM transport this frontend uses needs a recent build
 ```
 
+The harness runs inside Pi. Pi loads it from `harness/hosts/pi`: check that `~/.pi/agent/settings.json` lists
+`"packages": ["<path>/AmphionLive/harness/hosts/pi"]`, or run `pi install ./harness/hosts/pi` once. **Restart Pi
 after every rebuild**: it loads the extension at startup.
 
 ### Configure the voice frontend
@@ -243,7 +271,7 @@ after every rebuild**: it loads the extension at startup.
 `~/.config/livecode/config.json` (the file Pi reads by default; delete it to go back to Pi's own voice):
 
 ```json
-{"frontend": {"provider": "flexislm-duplex", "websocketUrl": "ws://127.0.0.1:8765", "voice": "serena"}}
+{"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765", "voice": "serena"}}
 ```
 
 To keep your usual setup, put it in another file and start Pi with `LIVECODE_CONFIG=<file> pi` instead.
@@ -278,7 +306,7 @@ Start `pi` in the project you want to work on, then:
 | `/live` (Ctrl+Shift+L) | voice on / off |
 | `/live mode` | pick `delegation` (hands coding work to the agent) or `qa` (plain voice assistant): a new voice session in that mode. Typed: `/live mode qa`, `/live qa`, `/live delegation`. |
 | `/live voice` | pick a voice: a new voice session with it. Typed: `/live voice ryan`. |
-| `/live status` | which frontend and endpoint this Pi uses, e.g. `LiveCode · flexislm-duplex (ready) · ... · duplex-websocket · ws://127.0.0.1:8765` |
+| `/live status` | which frontend and endpoint this Pi uses, e.g. `LiveCode · amphionlive-1 (ready) · ... · duplex-websocket · ws://127.0.0.1:8765` |
 | `/live mute`, `/live ptt on` | mute the microphone; push-to-talk (F8) |
 | `/live text off` | stop sending what you type in Pi's editor to the model (on by default while voice is on) |
 
@@ -346,7 +374,7 @@ The serving pipeline runs in real time. These are behaviours of the model itself
 | LiveCode: `FlexiSLM server did not get ready in time` / connection refused | the tunnel is down, or the server is still loading (its log). |
 | `FlexiSLM server refused the session: another session is running` | one session per server: close the other client, or start a second server. |
 | `FlexiSLM server closed the connection` | the server was restarted or crashed: read its log. |
-| You hear Pi's built-in voice instead | Pi found no frontend config: check `~/.config/livecode/config.json`; `/live status` must name `flexislm-duplex`. A session started before the config took effect keeps its frontend: `/live` off and on. |
+| You hear Pi's built-in voice instead | Pi found no frontend config: check `~/.config/livecode/config.json`; `/live status` must name `amphionlive-1`. A session started before the config took effect keeps its frontend: `/live` off and on. |
 | `Realtime API key is missing` | LiveCode older than main: pull and rebuild. |
 | `/live mode` or `/live voice` does nothing | LiveCode older than main, or Pi not restarted after the rebuild. |
 | Choppy or late speech | the stats (`input_lag_ms`) and the log's `packet_to_frames` / `collect` lines: above ~300 ms the node is too slow. Use `--talker process` and `--cpu-threads 4` (the defaults), or a node with a faster CPU. |
@@ -359,6 +387,13 @@ The serving pipeline runs in real time. These are behaviours of the model itself
 
 | File | Role |
 | --- | --- |
+| `amphionlive1/server.py` | WebSocket server: one session at a time, voices, per-session settings, stats, `SessionRecorder` |
+| `amphionlive1/engine.py` | `LiveDuplexSession`: the frame loop (one Thinker step per 80 ms of microphone audio, the yield window, the gated start bias, typed text and agent notices read between frames, tool calls); `GraphedThinker` (static cache + CUDA graph) |
+| `amphionlive1/live_encoder.py` | streaming Nemotron encoding: mel frames as their audio arrives, cache-aware chunks, CUDA graphs |
+| `amphionlive1/talker.py` | dots.tts reply by reply (`DotsTurn`, `TalkerWorker`), inline or in its own process (`ProcessTalker`), warm-ups |
+| `amphionlive1/model.py` | the model and checkpoint loading |
+| `amphionlive1/layout.py` | system prompts per mode, the frontend contract (`config/frontend_contract.json`), message formatting |
+| `amphionlive1/encoder.py` | the Nemotron encoder (NeMo) |
 | `config/model.yaml` | base-model paths and architecture |
 | `scripts/` | `setup_env.sh`, `check_env.py`, `start_server.sh`, `stop_server.sh` |
 | `tools/` | recording report, Whisper transcripts, replay check |

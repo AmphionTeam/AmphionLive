@@ -1,3 +1,4 @@
+import {LONG_PASTE_CHARS} from '@amphionlive/core/user-input';
 
 /**
  * The delegation contract the FlexiSLM model was trained on (Duplex's training protocol
@@ -66,6 +67,7 @@ export function activityText(tool: string | undefined, seconds: number): string 
 // ---- user-side inputs --------------------------------------------------------------------
 
 export const USER_TYPING_MESSAGE = '[USER TYPING]';
+// The paste rules themselves are the runtime's, in @amphionlive/core/user-input.
 export {
   LONG_PASTE_CHARS,
   SUMMARY_MAX_CHARS,
@@ -73,6 +75,7 @@ export {
   expandPastes,
   imageRefs,
   pasteRefs,
+} from '@amphionlive/core/user-input';
 
 export function userTextMessage(n: number, text: string): string {
   if (text.length <= LONG_PASTE_CHARS) return `[USER TEXT #${n}]\n${text}`;

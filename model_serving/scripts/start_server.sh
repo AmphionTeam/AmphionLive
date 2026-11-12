@@ -33,5 +33,6 @@ fi
 
 cd "$ROOT"
 CUDA_VISIBLE_DEVICES="$GPU" PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}" setsid nohup "$PY" -W ignore \
+  -m amphionlive1.server --checkpoint "$CKPT" --port "$PORT" "$@" > "$LOG" 2>&1 < /dev/null &
 echo "pid $! port $PORT gpu $GPU"
 echo "log $LOG   (ready when it prints: listening on ws://127.0.0.1:$PORT)"

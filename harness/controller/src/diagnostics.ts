@@ -4,6 +4,7 @@ import type {
   CodexCredential,
   DiagnosticLogger,
   RealtimeProvider,
+} from '@amphionlive/core';
 
 /** Appends timestamped diagnostics to the file named by LIVECODE_LOG, when set. */
 export const diagnosticLog: DiagnosticLogger | undefined = process.env.LIVECODE_LOG
@@ -30,6 +31,7 @@ export interface TransportDependencies {
 /** The injected audio engine, or the sidecar, loaded on first use. */
 export async function createAudioEngine(dependencies: TransportDependencies): Promise<AudioEngine> {
   if (dependencies.createAudioEngine) return dependencies.createAudioEngine();
+  const {SidecarAudioEngine} = await import('@amphionlive/audio-io');
   return new SidecarAudioEngine();
 }
 
@@ -40,5 +42,6 @@ export async function createCodexProvider(
   log: DiagnosticLogger | undefined = diagnosticLog
 ): Promise<RealtimeProvider> {
   if (dependencies.createProvider) return dependencies.createProvider(credential);
+  const {CodexLiveProvider} = await import('@amphionlive/provider-codex');
   return new CodexLiveProvider({...credential, log});
 }

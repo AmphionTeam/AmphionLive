@@ -3,6 +3,8 @@
 // Times are seconds on the recording's clock until they are remapped onto the
 // session.
 
+export const DATASET_SAMPLE_RATE = 16_000;
+export const RECORDED_SAMPLE_RATE = 48_000;
 const BYTES_PER_SAMPLE = 2;
 
 export interface SourceRef {

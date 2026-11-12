@@ -149,6 +149,16 @@ async function boot() {
     applyMethods();
   });
   let restored = 'none';
+  await methodsLoaded;
+  if (methods.local) {
+    auth.useLocal(); // serve.mjs: no gateway, no accounts
+    restored = 'local';
+  } else {
+    try {
+      restored = await auth.restore();
+    } catch (error) {
+      loginError(error.message);
+    }
   }
   if (ssoError !== null && !auth.signedIn) loginError(LOGIN_ERRORS[ssoError] ?? '登录没有完成，请重试。');
   if (restored === 'none') {

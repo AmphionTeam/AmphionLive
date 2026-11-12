@@ -1,0 +1,14 @@
+{
+  "name": "@amphionlive/host-web",
+  "license": "MIT",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser client for AmphionLive-V1: talk to the model from a phone or laptop browser",
+  "type": "module",
+  "scripts": {
+    "start": "node serve.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

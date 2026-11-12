@@ -10,6 +10,8 @@ change:
 
 | The change | Examples |
 | --- | --- |
+| Adds or reshapes a seam | A new interface or optional capability in `harness/core/src/types.ts`; a method moved between `HarnessAdapter`, `RealtimeProvider`, `AudioEngine` and the controller's `HostShell` |
+| Changes a public surface | The DSH pet API (`PET_API_VERSION`), the Codex CLI MCP tools, the AmphionLive-V1 frame protocol and trained contract, a voice API |
 | Changes model-facing behavior | A tool the voice model can call, the wording or timing of what a frontend hears, the delegation contract, anything copied from training data |
 | Changes behavior across hosts | A feature every host must offer, a new host, a change to what `/live` means, a new default |
 

@@ -1,3 +1,4 @@
+import type {RealtimeProvider} from '@amphionlive/core';
 import {DEFAULT_FRONTEND} from './protocols.js';
 import type {AudioTransportMode} from './protocols.js';
 import type {RealtimeApiOptions} from './options.js';

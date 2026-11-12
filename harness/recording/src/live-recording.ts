@@ -6,6 +6,7 @@ import {dirname} from 'node:path';
 import type {RecordedDelegation} from './dataset.js';
 import {DelegationTracker} from './delegation-tracker.js';
 import type {LiveTimeline} from './live-dataset.js';
+import type {PlaybackEvent} from '@amphionlive/audio-io';
 
 interface Subscription {
   dispose(): void;

@@ -1,5 +1,13 @@
 packages:
+  - 'harness/*'
+  - 'harness/hosts/*'
+  - 'harness/provider/*'
+  - 'harness/audio-io/npm/*'
 allowBuilds:
   '@google/genai': false
   esbuild: true
   protobufjs: false
+# gts runs the eslint it depends on by name; pnpm 10 no longer hoists it to the root by default.
+publicHoistPattern:
+  - '*eslint*'
+  - '*prettier*'

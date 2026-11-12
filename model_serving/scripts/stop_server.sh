@@ -3,6 +3,7 @@
 # Nothing else is touched, so it is safe on a node shared with other jobs.
 #   bash scripts/stop_server.sh
 set -euo pipefail
+servers=$(pgrep -f 'python.* -m amphionlive1.server' || true)
 if [[ -z "$servers" ]]; then
   echo "no server running"
   exit 0

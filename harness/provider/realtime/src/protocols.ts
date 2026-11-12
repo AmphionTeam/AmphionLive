@@ -12,7 +12,10 @@ export type RealtimeProtocol = 'openai-realtime' | 'azure-openai-realtime' | 'qw
 export type AudioTransportMode = 'webrtc' | 'websocket' | 'qwen-websocket' | 'duplex-websocket';
 
 /** Frontend names the configuration validator accepts as built-ins. */
-export const KEYLESS_FRONTENDS: readonly string[] = ['flexislm-duplex', 'flexislm-duplex-qa'];
+export const BUILTIN_FRONTENDS = ['openai-realtime', 'amphionlive-1', 'amphionlive-1-qa'] as const;
+
+/** Frontends served from a local deployment, which usually takes no key. */
+export const KEYLESS_FRONTENDS: readonly string[] = ['amphionlive-1', 'amphionlive-1-qa'];
 
 export const DEFAULT_FRONTEND = 'openai-realtime';
 
@@ -21,8 +24,8 @@ export const DEFAULT_FRONTEND = 'openai-realtime';
  * owns the model, and the OpenAI default would name one it never runs.
  */
 export const FRONTEND_MODEL_NAMES: Readonly<Record<string, string>> = {
-  'flexislm-duplex': 'FlexiSLM',
-  'flexislm-duplex-qa': 'FlexiSLM',
+  'amphionlive-1': 'FlexiSLM',
+  'amphionlive-1-qa': 'FlexiSLM',
 };
 
 export const PROTOCOLS: readonly RealtimeProtocol[] = [

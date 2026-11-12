@@ -7,6 +7,7 @@
  */
 import {randomUUID} from 'node:crypto';
 import type {Context} from '@deepseek-ai/cordis';
+import type {ApprovalView, LiveStatus, TalkMode} from '@amphionlive/core';
 import {decodeLivecodeNote, LIVE_NOTE_COMMAND} from './notes.js';
 import type {DshAnyEvent, DshSession} from './dsh-types.js';
 import {foldLivecodeHistory, VISIBLE_NOTE_KINDS} from './voice-history.js';

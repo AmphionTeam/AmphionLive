@@ -1,4 +1,6 @@
 {
+  "name": "@amphionlive/controller",
+  "license": "MIT",
   "version": "0.1.0",
   "type": "module",
   "main": "./dist/index.js",
@@ -20,6 +22,12 @@
     "fix": "gts fix"
   },
   "dependencies": {
+    "@amphionlive/audio-io": "workspace:*",
+    "@amphionlive/core": "workspace:*",
+    "@amphionlive/recording": "workspace:*",
+    "@amphionlive/provider-amphionlive1": "workspace:*",
+    "@amphionlive/provider-codex": "workspace:*",
+    "@amphionlive/provider-realtime": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

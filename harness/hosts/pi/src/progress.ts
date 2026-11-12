@@ -1,4 +1,5 @@
 // What a streaming Pi message is busy with, for voice progress while nothing else is said.
+import {targetOf} from '@amphionlive/core/task-reporter';
 
 /** What a streaming assistant message is producing right now. */
 export function describeStreaming(message: unknown): string {

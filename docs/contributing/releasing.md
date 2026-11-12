@@ -10,13 +10,22 @@ Six packages, under the `@petrichor20211` scope on GitHub Packages, all at one v
 
 | Package | Built from | Holds |
 | --- | --- | --- |
+| `@amphionteam/livecode-pi` | `harness/hosts/pi` | The Pi extension |
+| `@amphionteam/livecode-dsh` | `harness/hosts/dsh` | The DSH host plugin, the client bundle, the desktop pet and its assets, and the pet API. Installed under the alias `livecode-dsh`, its bundle name in a DSH profile |
+| `@amphionteam/livecode-claude` | `harness/hosts/claude-code` | The Claude Code plugin at the package root, and its host in `dist/` (`livecode-claude-host`) |
+| `@amphionteam/livecode-codex` | `harness/hosts/codex-cli` | The Codex CLI plugin manifests, MCP server, lifecycle hooks and `$live` skill, and the `livecode-codex`, `livecode-codex-host` and `livecode-codex-hook` commands |
+| `@amphionteam/livecode-voice-linux-x64` | `harness/audio-io/npm/linux-x64` | The sidecar binary for Linux x64 |
+| `@amphionteam/livecode-voice-darwin-arm64` | `harness/audio-io/npm/darwin-arm64` | The sidecar binary for macOS on Apple silicon |
 
+- The other workspace packages (core, the controller, the frontends, recording, the audio
+  engine's TypeScript half, the browser client) are not published. `scripts/stage-release.mjs`
   bundles what each plugin uses into it with esbuild (ESM, target `node20`), keeping
   dynamic imports as separate chunks, so the voice stack waits for `/live start`, and
   third-party imports as npm dependencies.
 - A plugin that bundles the audio engine lists both platform packages as optional
   dependencies at its own version; npm installs the matching one. Type declarations ship
   only where they import no workspace package.
+- Staging copies `harness/hosts/codex-cli/README.md` and `harness/hosts/dsh/README.md`
   into their packages, so their links are absolute GitHub URLs.
 - No host source, host change or host binary ships: the DSH package's `cordis.patch.yml`
   only adds LiveCode's plugin to DSH's plugin list. Rust is used only for the sidecar.
@@ -24,11 +33,15 @@ Six packages, under the `@petrichor20211` scope on GitHub Packages, all at one v
 ## Versioning
 
 - One version covers all six packages: the `version` in the four adapters' `package.json`
+  (`harness/hosts/pi`, `adapter-dsh`, `adapter-claude`, `adapter-codex`) and both
+  platform packages (`harness/audio-io/npm/linux-x64`, `darwin-arm64`). Staging
   refuses mixed versions.
 - Staging writes the package version into the Claude Code and Codex CLI manifests
   (`plugin/.claude-plugin/plugin.json`, `plugin/.codex-plugin/plugin.json`); the checked-in
   version does not ship. No release step reads the versions of the root `package.json`,
+  the unpublished packages or the Rust crate (`harness/audio-io/crate/Cargo.toml`).
 - A release is the tag `v<version>` on the `main` commit it publishes; the workflow checks
+  the tag only against `harness/hosts/pi/package.json`.
 - A published version cannot be published again, and the workflow skips it; to fix a
   release, raise the version and release again.
 - Versions are below 1.0, with no written compatibility policy, no changelog file
@@ -52,6 +65,7 @@ pnpm package:check
 ```
 
 This runs `pnpm build`, `pnpm audio:package` (a release build of this machine's sidecar,
+copied into its platform package) and `node scripts/package-check.mjs`. It needs Rust, a
 Linux x64 or macOS arm64 machine, and network access to the npm registry. The check:
 
 1. Stages and packs the four plugins and every platform package whose binary is present
@@ -67,6 +81,7 @@ Linux x64 or macOS arm64 machine, and network access to the npm registry. The ch
    - Claude Code: the manifest carries the package version, `claude plugin validate` passes
      when `claude` is on `PATH`, and the host starts and announces itself.
    - Codex CLI: the package has the plugin manifest, `.mcp.json` and the `live` skill, and
+     no root `plugin.json` (it would hide the hooks). `scripts/codex-cli-host-smoke.mjs`
      registers and removes the plugin with `codex` when it is on `PATH` (or
      `LIVECODE_TEST_CODEX` names it) and checks the SessionStart hook's context, MCP
      discovery of `live`, `listen`, `task_result` and `say`, status and shutdown, without
@@ -116,6 +131,7 @@ Pushing a `v*` tag publishes.
 | --- | --- | --- |
 | `sidecar-linux` | An `ubuntu:20.04` container on `ubuntu-24.04` | Builds the release sidecar and fails if it needs a glibc newer than 2.31, so it runs on Ubuntu 20.04 and newer |
 | `sidecar-macos` | `macos-14` | Builds the release sidecar for `darwin-arm64` |
+| `publish` | `ubuntu-24.04`, Node.js 24, pnpm 9 | For a tag, checks that it names the version; runs `pnpm build`; places both sidecars; runs `node scripts/package-check.mjs`; stages the packages; publishes the two platform packages first, then the Pi, DSH, Claude Code and Codex CLI plugins |
 
 - The publish step skips an already-published version, so rerunning a run that failed
   partway publishes the rest. It publishes with the workflow's `GITHUB_TOKEN`, and a second

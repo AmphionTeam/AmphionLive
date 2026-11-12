@@ -9,6 +9,7 @@ first that fails and see [troubleshooting.md](troubleshooting.md). Steps 4, 7 an
 by host: follow only the part for yours. The published packages are in
 [install.md](install.md), the development loop in
 [development.md](../contributing/development.md), and what was tried by hand under
+"Verified on" on each host page (for example [Pi](hosts/pi.md#verified-on)).
 
 | Host | Version | Sidecar platforms |
 | --- | --- | --- |
@@ -24,6 +25,7 @@ Paste this into a coding agent that can run shell commands, with your host fille
 ```text
 Set up LiveCode for <your host: Pi, Claude Code, Codex CLI or DSH> on this machine.
 
+1. Clone https://github.com/AmphionTeam/AmphionLive.git (ask me where if I haven't said)
    and follow docs/get-started/from-source.md in the clone, only the parts for my host.
 2. Run each step's check before the next; skip anything already installed at a recent
    enough version.
@@ -109,14 +111,18 @@ over HTTPS (for example with `gh auth login`) or an SSH key. Keep the folder aft
 every host loads LiveCode from it.
 
 ```bash
+git clone https://github.com/AmphionTeam/AmphionLive.git
 cd LiveCode
 pnpm install
 pnpm build
 pnpm audio:package
 pnpm test                                                                                    # all tests pass
+ls -l harness/audio-io/npm/$(node -p "process.platform+'-'+process.arch")/bin/livecode-voice   # the sidecar exists
 ```
 
 `pnpm audio:package` compiles the sidecar (`cargo build --release --locked`; the first build
+takes a few minutes), copies it into `harness/audio-io/npm/<platform>-<arch>/bin/`, and
+ends with `Staged @amphionteam/livecode-voice-<platform>-<arch> from …`. For DSH alone,
 `pnpm dsh:install` does the same three steps with a frozen lockfile and builds only
 `livecode-dsh` and the shared packages it depends on.
 
@@ -126,6 +132,7 @@ Run the audio check on the sidecar step 5 built. Without a path, `pnpm audio:doc
 builds a debug sidecar with Cargo (`LIVECODE_AUDIO_BINARY` names a binary instead).
 
 ```bash
+pnpm audio:doctor harness/audio-io/npm/$(node -p "process.platform+'-'+process.arch")/bin/livecode-voice
 ```
 
 It lists your microphones and speakers and prints a local address. Check: open it and run
@@ -141,14 +148,17 @@ rebuild needs no reinstall ([Update](#update)). In Pi or Claude Code, `/live sta
 
 ```bash
 pi install ./packages/adapter-pi
+pi list   # lists the path of harness/hosts/pi in your checkout
 ```
 
 ### Claude Code
 
 `--plugin-dir` loads the plugin for that session only, and the plugin runs LiveCode's host
+from `harness/hosts/claude-code/dist/src/host.js`. Start Claude Code the same way each time,
 or put the flag in an alias with the absolute path.
 
 ```bash
+ls harness/hosts/claude-code/plugin/.claude-plugin/plugin.json harness/hosts/claude-code/dist/src/host.js   # both exist
 claude --plugin-dir "$PWD/packages/adapter-claude/plugin"
 ```
 
@@ -160,6 +170,7 @@ Put the plugin's commands on your `PATH`, then register the plugin with Codex CL
 under `$CODEX_HOME/plugins/cache/livecode/`.
 
 ```bash
+pnpm --dir harness/hosts/codex-cli link --global   # run `pnpm setup` first if pnpm asks for PNPM_HOME
 livecode-codex install
 which livecode-codex-host livecode-codex-hook     # both resolve
 codex plugin list                                 # lists livecode-codex@livecode as installed, enabled
@@ -184,6 +195,7 @@ pnpm --dir "$PROFILE" list livecode-dsh --depth 0   # shows a link: to your Live
 ```
 
 The first time the pet starts, LiveCode downloads Electron's runtime (the version pinned in
+`harness/hosts/dsh/package.json`, over 100 MB), so the pet is slower to appear that once.
 To download it ahead, for example before going offline, run
 `pnpm --filter livecode-dsh exec install-electron` in the LiveCode folder. Check: after
 restarting DSH and opening a conversation, the message box shows LiveCode's microphone
@@ -228,8 +240,10 @@ Settings, recordings and exports are shared by both routes and stay where they a
 
 | Host | From the published package to source | From source to the published package |
 | --- | --- | --- |
+| Pi | `pi remove npm:@amphionteam/livecode-pi`, then step 7 | `pi remove ./packages/adapter-pi`, then [install.md, step 4](install.md#4-add-livecode-to-your-host) |
 | Claude Code | pass the checkout's plugin folder to `--plugin-dir` instead | pass the published package's folder instead |
 | Codex CLI | no published package | no published package |
+| DSH | change the dependency to `link:/absolute/path/to/LiveCode/packages/adapter-dsh` and run `pnpm --dir "$PROFILE" install` | change it to `npm:@amphionteam/livecode-dsh@^0.1.0`, run `pnpm --dir "$PROFILE" install`, and download the Electron runtime as in [install.md](install.md#dsh) |
 
 Before switching to the published packages, remove `draft` and `switches.draft` from
 `~/.config/livecode/config.json`, or 0.1.0 stops voice
@@ -238,6 +252,7 @@ Before switching to the published packages, remove `draft` and `switches.draft` 
 Check: `pi list`, or the `--plugin-dir` you start Claude Code with, shows only the route you
 want. For DSH, only one of these lists anything:
 `pnpm --dir "$PROFILE" list livecode-dsh --depth 0` (the `link:` of a source install) or
+`pnpm --dir "$PROFILE" list @amphionteam/livecode-dsh --depth 0` (the published package).
 
 ## Uninstall
 
@@ -253,6 +268,7 @@ the plugin and its cached copy but leaves the `livecode` marketplace registered;
 command removes that. Then delete the LiveCode folder.
 
 ```bash
+pi list                     # Pi: no longer lists harness/hosts/pi
 codex plugin list           # Codex CLI: no longer lists livecode-codex@livecode
 which livecode-codex        # Codex CLI: prints nothing
 ```

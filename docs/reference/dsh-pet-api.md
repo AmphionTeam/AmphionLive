@@ -2,6 +2,7 @@
 
 This page is for developers of an existing DSH desktop pet, or another DSH client module,
 who want their character to show LiveCode's voice state and offer voice controls in place
+of LiveCode's own pet. How DSH users talk to LiveCode is in [dsh.md](../get-started/hosts/dsh.md); how
 the DSH host plugin is built is in
 [hosts.md](../architecture/hosts.md#dsh-its-own-controller).
 
@@ -107,6 +108,7 @@ until it is stopped.
 running session and later ones, until the DSH plugin restarts. It rejects while another
 conversation owns voice. The talk key (**F8**, or `LIVECODE_PTT_KEY`) stays in LiveCode's
 DSH client: the API offers no hold or tap gestures
+([what users see](../get-started/hosts/dsh.md#push-to-talk)).
 
 `setSurface('external')` hides LiveCode's own pet, speech bubble and voice window, so only
 your pet presents voice; `setSurface('builtin')` brings them back. Neither stops voice or
@@ -156,6 +158,7 @@ On any of these, clear your voice animation, report the error, and create a fres
 | Error | When |
 | --- | --- |
 | `Unsupported LiveCode wire version` | A frame's `schemaVersion` is not `1` |
+| `LiveCode resync required; reconnect the pet binding` | The host's queue for this watcher overflowed: more than 128 notes or 512 KiB waiting (`MAX_QUEUED_NOTES`, `MAX_QUEUED_NOTE_BYTES` in `harness/hosts/dsh/src/voice-runtime.ts`) |
 | `Invalid LiveCode stream ordering; reconnect the pet binding` | A live view carries a different `hostEpoch` from the snapshot, or a revision not newer than the last one |
 | `LiveCode session mismatch` | A view is for another conversation |
 | `LiveCode voice stream ended; reconnect the pet binding` | The stream ended while the binding was still active |
@@ -218,12 +221,16 @@ animation it was given.
 also disposes the binding, and `done` rejects on a stream, transport or dsh-pet error. It
 adds no menu entries, never starts voice, and does not change the pet's configuration.
 Maintainers check it against an isolated upstream dsh-pet with
+`node scripts/dsh-pet-link-probe.mjs <base-url>` after `pnpm build`.
 
 ## Versioning
 
+The API is experimental: `PET_API_VERSION` is `1` (`harness/hosts/dsh/src/pet-api.ts`),
 and names, fields and behavior can change in any release; check `version`.
 
 The published package carries these entry points without TypeScript types: release
+staging (`scripts/stage-release.mjs`) ships a type declaration only when the files it
+imports reach no workspace package, and `pet-api.d.ts` reaches `@amphionlive/core` through
 `voice-protocol.d.ts`. Type them from this page or from a checkout.
 
 ## Known limitations

@@ -26,8 +26,22 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm build
+      # tests/amphionlive1-contract.test.ts also runs model_serving/ code, with the runner's python3 (standard library only).
       - run: pnpm test
       - run: pnpm check:startup-imports
+      - run: pnpm typecheck
+
+  model:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      # CPU only: the tests cover the contracts and the server's settings, not the GPU path.
+      - run: pip install --index-url https://download.pytorch.org/whl/cpu torch==2.10.0
+      - run: pip install pytest pyyaml
+      - run: python -m pytest -q model_serving/tests
 
   docs:
     runs-on: ubuntu-latest

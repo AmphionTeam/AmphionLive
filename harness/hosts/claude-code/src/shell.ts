@@ -6,6 +6,7 @@
  */
 import {mkdirSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';
+import {failureReason} from '@amphionlive/core/host-support';
 import {
   diagnosticLog,
   type ActionShell,
@@ -13,6 +14,7 @@ import {
   type HostShell,
   type SetupRow,
   type Switches,
+} from '@amphionlive/controller';
 import type {ClaudeHarnessAdapter} from './adapter.js';
 import {runExport} from './export-command.js';
 import type {ModLink} from './link.js';

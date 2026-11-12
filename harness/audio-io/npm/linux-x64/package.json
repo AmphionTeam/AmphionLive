@@ -1,4 +1,5 @@
 {
+  "name": "@amphionteam/livecode-voice-linux-x64",
   "version": "0.1.0",
   "description": "Linux x64 binary for the LiveCode audio engine",
   "license": "MIT",

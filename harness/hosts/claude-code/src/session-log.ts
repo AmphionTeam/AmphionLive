@@ -7,6 +7,8 @@
 import {appendFileSync, mkdirSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname, join} from 'node:path';
+import type {ExchangeLine, SessionMark, TranscriptEntry} from '@amphionlive/core';
+import type {VoiceLogItem} from '@amphionlive/recording/voice-log';
 import type {AgentSetup} from './protocol.js';
 
 export type SessionLogEntry =
