@@ -70,7 +70,7 @@ export const TOOLS = [
   {
     name: 'task_result',
     description:
-      'Report the outcome of a task obtained from LiveCode. For an interrupt/cancel, stop that logical task at a safe boundary and report aborted=true before replacement work. This does not bypass native approvals.',
+      'Report the outcome of a task obtained from LiveCode. Put the substantive result in normal Codex assistant output first: this tool delivers the spoken result but does not render a terminal result card. For an interrupt/cancel, stop that logical task at a safe boundary and report aborted=true before replacement work. This does not bypass native approvals.',
     inputSchema: schema(
       {
         taskId: {type: 'string'},
