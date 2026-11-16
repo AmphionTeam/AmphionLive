@@ -33,7 +33,7 @@ import torch
 import torch.nn.functional as F
 
 from amphionlive1 import model as dx
-from amphionlive1.yield_head import yield_logits
+from amphionlive1.yield_head import default_yield_readout, readout_yield_logits
 
 ROW_BUCKETS = (1, 2, 4, 8, 12, 16, 24, 32, 40, 48, 56, 64)
 
@@ -90,6 +90,8 @@ class BatchedThinker:
         self.hist_len = fusion.window_frames - 1
         self.zhist = torch.zeros(R, self.hist_len, fusion.dim, dtype=dtype, device=self.device)
         self.audio_yield_history = [None] * R if getattr(model, 'audio_yield_head', None) is not None else None
+        # What the yield head reads on text-writing rows (``yield_head.readout_yield_logits``); the server may set it.
+        self.yield_readout = default_yield_readout(model)
         self.pos = [0] * R                      # host copy of each row's slot count
         # RoPE position = slot + rope_off[row]: 0 unless the row's middle was evicted (``evict``, an experiment).
         self.rope_off = torch.zeros(R, dtype=torch.long, device=self.device)
@@ -404,11 +406,11 @@ class BatchedThinker:
             self.pos[row['row']] += 1
         token, alt, margin, yprob, hidden = out
         if self.audio_yield_history is not None and users:
-            yprob = self._audio_yield_probs(users, hidden, yprob)
+            yprob = self._audio_yield_probs(users, hidden, yprob, closed)
         host = torch.stack([token.float(), alt.float(), margin.float(), yprob.float()]).cpu()
         return host[0].long().tolist(), host[1].long().tolist(), host[2].tolist(), host[3].tolist(), hidden
 
-    def _audio_yield_probs(self, users, hidden, legacy_probs):
+    def _audio_yield_probs(self, users, hidden, legacy_probs, closed):
         # Group only physical frames by available history. Keeping this outside the Thinker
         # graph avoids padding the causal window or updating idle, prompt and tool slots.
         histories = self.audio_yield_history
@@ -421,9 +423,10 @@ class BatchedThinker:
             for length, rows in groups.items():
                 index = torch.tensor(rows, device=self.device)
                 past = torch.cat([histories[r] for r in rows]) if length else None
-                logits, new_history = yield_logits(
+                text = torch.tensor([not closed[r] for r in rows], device=self.device)[:, None]
+                logits, new_history, _, _ = readout_yield_logits(
                     self.model, hidden.index_select(0, index)[:, None], self.in_user.index_select(0, index)[:, None],
-                    audio_history=past, return_history=True)
+                    audio_history=past, text=text, readout=self.yield_readout)
                 probs.index_copy_(0, index, logits[:, 0].sigmoid())
                 for r, history in zip(rows, new_history.split(1)):
                     histories[r] = history

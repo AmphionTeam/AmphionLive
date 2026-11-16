@@ -460,9 +460,10 @@ def _talker_main(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: floa
     dots = dx.load_dots(cfg['dots_path'], 'cpu')
     bridge = dx.ThinkerTalkerBridge(int(cfg.get('thinker_hidden_size', 4096)),
                                     int(dots.core.llm.config.hidden_size)).to(device)
-    ckpt = Path(checkpoint)
-    bridge.load_state_dict(torch.load(ckpt / 'bridge.pt', map_location='cpu'))
-    dots.core.load_state_dict(torch.load(ckpt / 'dots_core.pt', map_location='cpu'))
+    source = dx.talker_weights(Path(checkpoint), cfg.get('talker_from'))
+    if source is not None:
+        bridge.load_state_dict(torch.load(source / 'bridge.pt', map_location='cpu'))
+        dots.core.load_state_dict(torch.load(source / 'dots_core.pt', map_location='cpu'))
     dots.eval()
     if optimize:
         dots.core.to(torch.bfloat16)
@@ -588,9 +589,10 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
     dots = dx.load_dots(cfg['dots_path'], 'cpu')
     bridge = dx.ThinkerTalkerBridge(int(cfg.get('thinker_hidden_size', 4096)),
                                     int(dots.core.llm.config.hidden_size)).to(device)
-    ckpt = Path(checkpoint)
-    bridge.load_state_dict(torch.load(ckpt / 'bridge.pt', map_location='cpu'))
-    dots.core.load_state_dict(torch.load(ckpt / 'dots_core.pt', map_location='cpu'))
+    source = dx.talker_weights(Path(checkpoint), cfg.get('talker_from'))
+    if source is not None:
+        bridge.load_state_dict(torch.load(source / 'bridge.pt', map_location='cpu'))
+        dots.core.load_state_dict(torch.load(source / 'dots_core.pt', map_location='cpu'))
     dots.eval()
     if optimize:
         dots.core.to(torch.bfloat16)

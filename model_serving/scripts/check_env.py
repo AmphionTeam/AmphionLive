@@ -58,8 +58,12 @@ for key in ('mimo_path', 'encoder_path', 'dots_path'):
     check(f'{key}: {cfg[key]}', lambda p=cfg[key]: None if Path(p).exists() else (_ for _ in ()).throw(
         FileNotFoundError('missing (edit config/model.yaml)')))
 if args.checkpoint:
-    for name in ('lm.pt', 'audio_proj.pt', 'heads.pt', 'bridge.pt', 'dots_core.pt'):
-        check(f'checkpoint {name}', lambda n=name: None if (Path(args.checkpoint) / n).is_file() else (_ for _ in ()).throw(
-            FileNotFoundError(str(Path(args.checkpoint) / n))))
+    ckpt = Path(args.checkpoint)
+    # lm.pt, or lora.pt for LoRA checkpoints; no talker files for checkpoints trained without speech (dots as released).
+    thinker = 'lm.pt' if (ckpt / 'lm.pt').is_file() or not (ckpt / 'lora.pt').is_file() else 'lora.pt'
+    talker = ('bridge.pt', 'dots_core.pt') if (ckpt / 'bridge.pt').is_file() or (ckpt / 'dots_core.pt').is_file() else ()
+    for name in (thinker, 'audio_proj.pt', 'heads.pt') + talker:
+        check(f'checkpoint {name}', lambda n=name: None if (ckpt / n).is_file() else (_ for _ in ()).throw(
+            FileNotFoundError(str(ckpt / n))))
 print('all good' if ok else 'some checks failed')
 sys.exit(0 if ok else 1)

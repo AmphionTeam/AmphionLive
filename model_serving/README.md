@@ -120,7 +120,16 @@ The fine-tuned FlexiSLM checkpoint is a directory (for example `checkpoint-4000/
 | `heads.pt` | the user-channel fusion and the yield head |
 | `bridge.pt` | the Thinker → talker bridge |
 | `dots_core.pt` | the talker (dots.tts), ~9 GB |
-| `dots_tokenizer/`, `duplex_config.json`, `trainer_state.pt` | not read by the server |
+| `dots_tokenizer/`, `trainer_state.pt` | not read by the server |
+| `duplex_config.json` | the frontend contract it was trained on, its talker delay and (LoRA checkpoints) the adapters' rank, alpha and base |
+
+LoRA checkpoints (V4.1 on) hold `lora.pt` (the Thinker's adapters) in place of `lm.pt`. The server merges the
+adapters into the base they were trained on when it loads: `duplex_config.json` names it (`init_from`: an ASR
+LoRA checkpoint whose own base is MiMo as released, or a Stage-3 checkpoint's `lm.pt`). A copied checkpoint
+whose base path does not exist on this machine needs `--thinker-base pretrained` (or `--thinker-base
+/path/to/lm.pt`). Checkpoints trained without speech (V4.1) have no `bridge.pt` or `dots_core.pt`: dots.tts then
+speaks as released, reading the reply text with a zero bridge, unless `--talker-from` names another checkpoint
+whose talker to use.
 
 ### The base models
 
@@ -180,6 +189,9 @@ everything.
 | `--start-pad-bias -1.5 --bias-window 6 38` | on | The model sometimes misses the moment to start replying after you stop talking (it wanted to, by a small margin, and stays silent). This lowers the "stay silent" logit by 1.5, only 0.5–3 s after your speech ends (microphone energy) and only until a reply starts. `--start-pad-bias 0` turns it off. |
 | `--opening-pad-bias` | off | Batched server only. A stronger start bias (e.g. `-3.5`) used instead of `--start-pad-bias` until the session's first reply, then the usual bias. A lone opening "hello" otherwise waits 6–12 s for an answer; on 13 replayed calls `-3.5` brought the first reply to 2.5–3.1 s without changing later turns (a whole-call `-3.5` tripled the replies of a 70 s call). Side effect: a long pause inside the opening sentence can draw an "ok, go on". |
 | `--yield-window 3 --yield-threshold 0.25` | on | Stop talking (yield) when the combined yield probability of the last 3 frames, 1 − Π(1 − p), reaches 0.25. |
+| `--yield-readout auto` | `either` on V4.1 | V4.1's yield head also has a learned null state for the Thinker's. The Thinker state that writes reply text hides interruptions the head's audio window still hears, and the null state misses typed barge-ins (no audio), so on text-writing frames `either` takes the larger of the two probabilities; other frames read the Thinker state. `real` or `null` read one of them on every text frame. Checkpoints without a null state always read `real`. |
+| `--min-user-speech-frames 0` | off | A stop needs this many 80 ms blocks of user speech (microphone energy, one quiet block tolerated), like a VAD cascade's barge-in; a cough or a short word does not cut the reply. |
+| `--talker-from`, `--thinker-base` | off | Another checkpoint's talker, and the base a LoRA checkpoint merges into ([The checkpoint](#the-checkpoint)). |
 | `--talker process` | on | dots runs in its own process on the same GPU, beside the 80 ms frame loop. `inline` is simpler but needs a fast CPU. |
 | `--cpu-threads 4` | on | torch CPU threads per process. One thread per visible core (often 100+) burns a container's CPU quota and throttles the frame loop. Applied before the warm-up: compiled code records the thread count, and a later change recompiles it live. |
 | `--dots-optimize` | on | dots' compiled fast path. Needed for real time. |

@@ -54,6 +54,7 @@ from amphionlive1.long_session import add_long_arguments
 from amphionlive1.recording import CallRecorder, free_gb, record_name, source_commit
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
 from amphionlive1.model import load_model
+from amphionlive1.yield_head import YIELD_READOUTS
 from amphionlive1.talker import TalkerPool
 
 INPUT_SR = 16000
@@ -74,6 +75,9 @@ class BatchedServer:
         self.args = args
         self.interruption = 'model_yield'
         cfg = yaml.safe_load(Path(args.config).read_text())
+        for key in ('talker_from', 'thinker_base'):
+            if getattr(args, key, None):
+                cfg[key] = getattr(args, key)
         self.base_cfg = dict(cfg)
         self.checkpoint = str(args.checkpoint)     # changes with a hot swap
         self.run, source = run_settings(args, cfg)
@@ -134,6 +138,9 @@ class BatchedServer:
                              native_resume_pad_bias=args.listening_resume_pad_bias,
                              native_settling_frames=args.listening_settling_frames,
                              encoder_cuda_graph=args.encoder_cuda_graph)
+        if args.yield_readout != 'auto':
+            self.engine.thinker.yield_readout = args.yield_readout
+        print(f'[serve] yield readout on text frames: {self.engine.thinker.yield_readout}', flush=True)
         self.engine.talker_number_words = self.run['talker_number_words']
         self._setup_long(cfg, args)
         self.engine.warm_up()
@@ -425,6 +432,10 @@ def main():
                     help='trusted server-owned UTF-8 conversation instructions appended to the trained prompt')
     ap.add_argument('--qa-assistant-prompt', action='store_true',
                     help='QA uses the trained assistant prompt and saved memories, with memory as its only tool')
+    ap.add_argument('--yield-readout', choices=('auto',) + YIELD_READOUTS, default='auto',
+                    help='yield head state on text-writing frames (server.py --yield-readout)')
+    ap.add_argument('--talker-from', default=None, help="another checkpoint's talker (server.py --talker-from)")
+    ap.add_argument('--thinker-base', default=None, help='LoRA checkpoints: the base (server.py --thinker-base)')
     ap.add_argument('--eos-threshold', type=float, default=0.8)
     ap.add_argument('--start-pad-bias', type=float, default=-1.5)
     ap.add_argument('--bias-window', type=int, nargs=2, default=[6, 38], metavar=('FROM', 'TO'))
