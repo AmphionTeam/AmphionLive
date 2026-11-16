@@ -46,6 +46,7 @@ import torch
 
 from amphionlive1 import model as dx
 from amphionlive1.batched_thinker import BatchedThinker
+from amphionlive1.deferred_listening import advance_yield
 from amphionlive1.encoder import FRAME_SAMPLES
 from amphionlive1.engine import MODES, checked_tool_call
 from amphionlive1.live_encoder import BatchedEncoder, PooledUserEncoder
@@ -63,7 +64,8 @@ class BatchedSession:
                  yield_threshold: float = 0.25, eos_threshold: float = 0.8, start_pad_bias: float = 0.0,
                  bias_window: Optional[tuple[int, int]] = None, voice_rms: float = 0.02,
                  max_tool_tokens: int = 512, yield_window: int = 1, emit: Callable[[list], None] = None,
-                 opening_pad_bias: Optional[float] = None, qa_system: Optional[str] = None, session_tools=None):
+                 opening_pad_bias: Optional[float] = None, qa_system: Optional[str] = None, session_tools=None,
+                 min_user_speech_frames: int = 0):
         if mode not in MODES:
             raise ValueError(f'mode must be one of {MODES}, got {mode!r}')
         model, layout = engine.model, engine.layout
@@ -73,6 +75,8 @@ class BatchedSession:
         self.rid = sid << 32
         self.yield_threshold, self.yield_window = yield_threshold, max(1, int(yield_window))
         self.recent: list[float] = []
+        # A yield needs this many 80 ms blocks of user speech (engine.LiveDuplexSession, deferred_listening.advance_yield).
+        self.min_user_speech_frames, self.yield_pending, self.yields_held = int(min_user_speech_frames), False, 0
         self.trace: Optional[list[dict]] = None
         self.start_pad_bias, self.max_tool_tokens = start_pad_bias, max_tool_tokens
         # Before the session's first reply a lone greeting ("你好") hardly tips the model into answering, while a
@@ -135,6 +139,19 @@ class BatchedSession:
         since = f - self.last_voice_frame
         return self.bias_window[0] <= since <= self.bias_window[1]
 
+    def _user_run(self, f: int) -> int:
+        """Blocks of user speech ending at the block frame ``f`` hears (one quiet block tolerated), up to the gate."""
+        block, run, quiet = f - self.model.user_lag, 0, 0
+        while 0 <= block < len(self.block_rms) and run < self.min_user_speech_frames:
+            if self.block_rms[block] >= self.voice_rms:
+                run, quiet = run + 1, 0
+            else:
+                quiet += 1
+                if quiet > 1:
+                    break
+            block -= 1
+        return run
+
     @property
     def frames_ready(self) -> int:
         return 0 if self.encoder is None else len(self.encoder.frames)
@@ -196,14 +213,9 @@ class BatchedSession:
         reply = self.reply
         speaking = (reply is not None and reply['rid'] not in self.yielded_rids
                     and (self.talker is not None or not reply['text_finished']))
-        if not consumed and speaking:
-            self.recent = (self.recent + [yprob])[-self.yield_window:]
-        else:
-            self.recent = []
-        keep = 1.0
-        for prob in self.recent:
-            keep *= 1.0 - prob
-        fires = bool(self.recent) and 1.0 - keep >= self.yield_threshold
+        voice = self._user_run(f) if self.min_user_speech_frames > 0 else 0
+        fires, score = advance_yield(self, yprob, speaking=speaking, consumed=consumed, user_run=voice)
+        keep = 1.0 - score
         source = 'model_yield'
         if listening is not None:
             # The independent lane owns both detection and state promotion. A competing speaking-head
@@ -538,7 +550,8 @@ class Engine:
                                start_pad_bias=d.get('start_pad_bias', 0.0),
                                bias_window=None if d.get('bias_window') is None else tuple(d['bias_window']),
                                yield_window=d.get('yield_window', 1),
-                               opening_pad_bias=d.get('opening_pad_bias'), qa_system=qa_system, session_tools=session_tools)
+                               opening_pad_bias=d.get('opening_pad_bias'), qa_system=qa_system, session_tools=session_tools,
+                               min_user_speech_frames=d.get('min_user_speech_frames') or 0)
             s.memories = list(memories)
             self.sessions[sid] = s
         self.inbox.put(('open', sid))

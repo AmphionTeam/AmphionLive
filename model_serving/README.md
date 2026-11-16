@@ -131,6 +131,9 @@ whose base path does not exist on this machine needs `--thinker-base pretrained`
 speaks as released, reading the reply text with a zero bridge, unless `--talker-from` names another checkpoint
 whose talker to use.
 
+V4.1 writes a reply's tool call on its decision frame before the first spoken word. The Talker prepares the
+voice at that decision, while the Thinker writes the call; a tool-only reply produces no speech.
+
 ### The base models
 
 The server builds the model from three public releases and replaces their weights with the checkpoint's (the
@@ -153,6 +156,34 @@ dots_path: /data/models/dots.tts-soar
 
 The rest of `config/model.yaml` is the architecture the checkpoint was trained with; leave it as it is. If the
 models are already on shared storage, point at those copies instead of downloading.
+
+### V4.1 checkpoint-6000 on COS
+
+The verified inference package is in `ap-guangzhou` under
+`cos://amphion-slm-resource-1373259071/livecode/`:
+
+| Artifact | Key under `livecode/` |
+| --- | --- |
+| Checkpoint and saved training config | `checkpoint-6000-v4.1/` |
+| Thinker base | `weights/MiMo-V2.6-Distill-Qwen-9B/` |
+| User-audio encoder | `weights/nemotron-3.5-asr-streaming-0.6b/` |
+| Talker | `weights/dots.tts-soar/` |
+| Portable model paths | `model-v4.1-6000.yaml` |
+| SHA256/CRC64 inventory | `manifest-v4.1-6000.json` |
+| Restore instructions | `RESTORE-v4.1-6000.md` |
+
+Download the checkpoint, `weights/` and portable YAML into `model_serving/`, preserving their relative layout.
+This LoRA applies directly to released MiMo; the portable YAML sets `thinker_base: pretrained`. From
+`model_serving/`, after installing the serving environment:
+
+```bash
+CKPT="$PWD/checkpoint-6000-v4.1" bash scripts/start_server.sh --config "$PWD/model-v4.1-6000.yaml"
+```
+
+`--decode-preset auto` selects V4.1's threshold **0.03**, window **3**, three-frame speech gate and start bias
+**−1.5** in frames **10–38**; `--yield-readout auto` selects **real**. Explicit flags override the preset.
+The package contains 54 objects (30.1 GB), verified by size and whole-file COS CRC64 on 2026-11-16. It is an
+inference checkpoint; its completion marker records no optimizer states.
 
 ## 4. Run the server
 
@@ -181,16 +212,21 @@ starts `python -m amphionlive1.server` detached, and logs to `runs/server_<host>
 
 ### Settings
 
-The server's defaults are the recommended settings for checkpoint-4000; `python -m amphionlive1.server --help` lists
-everything.
+The decode settings (start bias, yield threshold and window, speech gate) default to the checkpoint family's tuned
+preset, `--decode-preset auto`: `v4.1` for a checkpoint whose yield head has a null state (V4.1 on), `v3` otherwise.
+A flag given explicitly wins over the preset, and the log's first lines say which preset filled which flags
+(`[serve] decode preset v4.1 for yield_threshold, ...`). Both servers apply the same presets. How the presets were
+tuned, and how to tune one for a new checkpoint: [tuning/README.md](tuning/README.md).
+`python -m amphionlive1.server --help` lists everything.
 
 | Flag | Default | What it does |
 | --- | --- | --- |
-| `--start-pad-bias -1.5 --bias-window 6 38` | on | The model sometimes misses the moment to start replying after you stop talking (it wanted to, by a small margin, and stays silent). This lowers the "stay silent" logit by 1.5, only 0.5–3 s after your speech ends (microphone energy) and only until a reply starts. `--start-pad-bias 0` turns it off. |
+| `--decode-preset auto` | auto | `v3` or `v4.1` (above), or name one to use it whatever the checkpoint. |
+| `--start-pad-bias -1.5 --bias-window 6 38` | v3 (v4.1: `-1.5`, `10 38`) | The model sometimes misses the moment to start replying after you stop talking (it wanted to, by a small margin, and stays silent). This lowers the "stay silent" logit by 1.5, only 0.5–3 s after your speech ends (microphone energy) and only until a reply starts. `--start-pad-bias 0` turns it off. |
 | `--opening-pad-bias` | off | Batched server only. A stronger start bias (e.g. `-3.5`) used instead of `--start-pad-bias` until the session's first reply, then the usual bias. A lone opening "hello" otherwise waits 6–12 s for an answer; on 13 replayed calls `-3.5` brought the first reply to 2.5–3.1 s without changing later turns (a whole-call `-3.5` tripled the replies of a 70 s call). Side effect: a long pause inside the opening sentence can draw an "ok, go on". |
-| `--yield-window 3 --yield-threshold 0.25` | on | Stop talking (yield) when the combined yield probability of the last 3 frames, 1 − Π(1 − p), reaches 0.25. |
+| `--yield-window 3 --yield-threshold 0.25` | v3 (v4.1: `3`, `0.03`) | Stop talking (yield) when the combined yield probability of the last 3 frames, 1 − Π(1 − p), reaches the threshold. |
 | `--yield-readout auto` | `real` | V4.1's yield head also has a learned null state for the Thinker's, read in training on dropped frames. On text-writing frames `null` reads it instead of the Thinker state and `either` takes the larger of the two probabilities; other frames always read the Thinker state. On V4.1's held-out sessions the null state added false stops without catching more barge-ins, so `auto` reads the Thinker state. |
-| `--min-user-speech-frames 0` | off | A stop needs this many 80 ms blocks of user speech (microphone energy, one quiet block tolerated), like a VAD cascade's barge-in; a cough or a short word does not cut the reply. |
+| `--min-user-speech-frames 0` | v3 (v4.1: `3`) | A stop needs this many 80 ms blocks of user speech (microphone energy, one quiet block tolerated), like a VAD cascade's barge-in; a cough or a short word does not cut the reply. V4.1's low threshold relies on it: without it, false stops more than double. |
 | `--talker-from`, `--thinker-base` | off | Another checkpoint's talker, and the base a LoRA checkpoint merges into ([The checkpoint](#the-checkpoint)). |
 | `--talker process` | on | dots runs in its own process on the same GPU, beside the 80 ms frame loop. `inline` is simpler but needs a fast CPU. |
 | `--cpu-threads 4` | on | torch CPU threads per process. One thread per visible core (often 100+) burns a container's CPU quota and throttles the frame loop. Applied before the warm-up: compiled code records the thread count, and a later change recompiles it live. |
@@ -201,7 +237,7 @@ everything.
 | `--max-slots 16384` | | Thinker cache length: one slot per 80 ms frame plus prompt, typed text and tool calls (about 20 min of talk per session). |
 | `--no-cuda-graph` | off | The eager Thinker (41 ms a frame instead of 16), for debugging. |
 
-V4.1 checkpoints (checkpoint-6000 tuned on held-out traces, not on the benchmarks):
+The `v4.1` preset (checkpoint-6000 tuned on held-out traces, not on the benchmarks) is, written out:
 
 ```bash
 --yield-readout real --yield-threshold 0.03 --yield-window 3 --min-user-speech-frames 3 \
@@ -233,7 +269,8 @@ replayed into one server under each setting:
 
 A client can override these for one session without a restart:
 `{"type": "session.start", ..., "decode": {"start_pad_bias": -1.0, "bias_window": [8, 20]}}` (keys:
-`start_pad_bias`, `opening_pad_bias` (batched server), `bias_window`, `yield_window`, `yield_threshold`; logged and saved in each recording's
+`start_pad_bias`, `opening_pad_bias` (batched server), `bias_window`, `yield_window`, `yield_threshold`,
+`min_user_speech_frames`; logged and saved in each recording's
 `meta.json`). Replaying one recording under several settings is how the table above was made
 (`tools/live_replay_check.py`, section 7).
 
@@ -425,7 +462,9 @@ The serving pipeline runs in real time. These are behaviours of the model itself
 | `amphionlive1/model.py` | the model and checkpoint loading |
 | `amphionlive1/layout.py` | system prompts per mode, the frontend contract (`config/frontend_contract.json`), message formatting |
 | `amphionlive1/encoder.py` | the Nemotron encoder (NeMo) |
+| `amphionlive1/decode_presets.py` | the tuned decode settings per checkpoint family (`--decode-preset`) |
 | `config/model.yaml` | base-model paths and architecture |
+| `tuning/` | decode tuning for a new checkpoint: traces, scoring, the selection rule ([tuning/README.md](tuning/README.md)) |
 | `scripts/` | `setup_env.sh`, `check_env.py`, `start_server.sh`, `stop_server.sh` |
 | `tools/` | recording report, Whisper transcripts, replay check |
 

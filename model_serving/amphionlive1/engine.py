@@ -324,6 +324,7 @@ class LiveDuplexSession:
     def _tell(self, *message) -> None:
         # A header/tool call is not evidence of speech. Hold Talker startup until
         # the first spoken token; tool-only turns must never synthesize audio.
+        # The voice setup (prepare) goes now, so it runs while the Thinker picks the first word or writes a call.
         if self.talker is None:
             return
         pending = getattr(self, '_pending_talker_starts', None)
@@ -332,12 +333,14 @@ class LiveDuplexSession:
         kind = message[0]
         if kind == 'start':
             pending[message[1]] = [message]
+            self.talker.send(('prepare', message[1]))
             return
         if kind == 'next_patch' and message[1] in pending:
             pending[message[1]] = [pending[message[1]][0], message]
             return
         if kind in ('finished', 'end', 'yield') and message[1] in pending:
             pending.pop(message[1])
+            self.talker.send(('end', message[1]))      # the prepared turn never speaks
             return
         if kind == 'token':
             for held in pending.pop(message[1], ()):

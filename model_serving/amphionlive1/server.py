@@ -139,6 +139,7 @@ class SessionRecorder:
 # (checkpoint-5000 on) needs header_frames: 1 and talker_number_words: true; checkpoint-4000 of the first run has
 # neither. Serving a v2 checkpoint with the whole header per frame gives no replies, or a header the model was never
 # trained on if it is patched in per frame.
+from amphionlive1.decode_presets import add_decode_preset_argument, apply_decode_preset
 from amphionlive1.run_settings import RUN_KEYS, run_settings
 
 
@@ -474,20 +475,23 @@ def main():
                     help='default voice: a reference recording')
     ap.add_argument('--voices-dir', default=str(VOICES_DIR),
                     help='session.start "voice": NAME picks NAME_en_ref_16k.wav (or NAME_ref_16k.wav) here')
-    ap.add_argument('--yield-threshold', type=float, default=0.25)
-    ap.add_argument('--yield-window', type=int, default=3,
-                    help='stop talking when 1 - prod(1 - p) over the last N frames reaches --yield-threshold')
+    add_decode_preset_argument(ap)
+    ap.add_argument('--yield-threshold', type=float, default=None, help='default: --decode-preset')
+    ap.add_argument('--yield-window', type=int, default=None,
+                    help='stop talking when 1 - prod(1 - p) over the last N frames reaches --yield-threshold '
+                         '(default: --decode-preset)')
     ap.add_argument('--yield-readout', choices=('auto',) + YIELD_READOUTS, default='auto',
                     help='what the yield head reads on text-writing frames: the Thinker state (real), its null state '
                          '(null, V4.1 on) or the larger of the two (either); auto: real')
-    ap.add_argument('--min-user-speech-frames', type=int, default=0,
-                    help='a yield needs this many 80 ms blocks of user speech (microphone energy VAD); 0: off')
+    ap.add_argument('--min-user-speech-frames', type=int, default=None,
+                    help='a yield needs this many 80 ms blocks of user speech (microphone energy VAD); 0: off '
+                         '(default: --decode-preset)')
     ap.add_argument('--eos-threshold', type=float, default=0.8)
-    ap.add_argument('--start-pad-bias', type=float, default=-1.5,
-                    help='added to the pad logit when a reply may start (0 turns it off)')
-    ap.add_argument('--bias-window', type=int, nargs=2, default=[6, 38], metavar=('FROM', 'TO'),
+    ap.add_argument('--start-pad-bias', type=float, default=None,
+                    help='added to the pad logit when a reply may start (0 turns it off; default: --decode-preset)')
+    ap.add_argument('--bias-window', type=int, nargs=2, default=None, metavar=('FROM', 'TO'),
                     help='apply --start-pad-bias only FROM..TO frames after the user stops talking, until a reply '
-                         'starts (6 38: 0.5-3 s)')
+                         'starts (6 38: 0.5-3 s; default: --decode-preset)')
     ap.add_argument('--dots-optimize', action=argparse.BooleanOptionalAction, default=True,
                     help="dots' compiled fast path (the warm-up compiles it); needed for real time")
     ap.add_argument('--talker-from', default=None,
@@ -516,6 +520,8 @@ def main():
                     help='the talker reads numbers as words (v2 run: on); auto as --header-frames')
     add_long_arguments(ap)
     args = ap.parse_args()
+    preset, filled = apply_decode_preset(args)
+    print(f'[serve] decode preset {preset} for {", ".join(filled) or "nothing (all set by flags)"}', flush=True)
     server = Server(args)
 
     async def run():
