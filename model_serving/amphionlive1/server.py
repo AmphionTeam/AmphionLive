@@ -11,7 +11,8 @@ own process.
 
 Client to server:
   {"type": "session.start", "mode": "qa" | "delegation", "memories": ["..."], "voice": "serena"}   first message
-                         (optional "decode": {"start_pad_bias", "bias_window", "yield_window", "yield_threshold"}
+                         (optional "decode": {"start_pad_bias", "bias_window", "yield_window", "yield_threshold",
+                                              "yield_readout", "min_user_speech_frames"}
                           overrides the server's flags for this session)
                          (voice: serena, vivian, sohee, ono_anna, ryan; anything else is the default)
   binary: microphone audio, PCM16 little-endian mono 16 kHz, any packet size, sent as it is captured
@@ -56,6 +57,7 @@ from amphionlive1.engine import MODES, GraphedThinker, LiveDuplexSession
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
 from amphionlive1.long_session import Policy, SingleLongSession, add_long_arguments
 from amphionlive1.model import load_model
+from amphionlive1.yield_head import YIELD_READOUTS
 from amphionlive1.talker import ProcessTalker, load_wave, voice_condition, warm_up_bridge, warm_up_talker
 
 INPUT_SR = 16000
@@ -86,7 +88,8 @@ class SessionRecorder:
         self.speech: list[tuple[int, np.ndarray]] = []
         self.meta = {'mode': mode, 'voice': voice, 'checkpoint': args.checkpoint, 'started': time.ctime(self.start),
                      'yield_threshold': args.yield_threshold, 'yield_window': args.yield_window,
-                     'eos_threshold': args.eos_threshold, 'start_pad_bias': args.start_pad_bias}
+                     'eos_threshold': args.eos_threshold, 'start_pad_bias': args.start_pad_bias,
+                     'yield_readout': args.yield_readout, 'min_user_speech_frames': args.min_user_speech_frames}
 
     def audio_in(self, data: bytes) -> None:
         self.mic.write(data)
@@ -136,6 +139,7 @@ class SessionRecorder:
 # (checkpoint-5000 on) needs header_frames: 1 and talker_number_words: true; checkpoint-4000 of the first run has
 # neither. Serving a v2 checkpoint with the whole header per frame gives no replies, or a header the model was never
 # trained on if it is patched in per frame.
+from amphionlive1.decode_presets import add_decode_preset_argument, apply_decode_preset
 from amphionlive1.run_settings import RUN_KEYS, run_settings
 
 
@@ -147,6 +151,9 @@ class Server:
     def __init__(self, args):
         self.args = args
         cfg = yaml.safe_load(Path(args.config).read_text())
+        for key in ('talker_from', 'thinker_base'):
+            if getattr(args, key, None):
+                cfg[key] = getattr(args, key)
         self.run, source = run_settings(args, cfg)
         cfg.update(self.run)       # the talker process reads talker_number_words from cfg
         print(f'[serve] run settings {self.run} from {source}', flush=True)
@@ -232,14 +239,18 @@ class Server:
         a = self.args
         settings = {'start_pad_bias': a.start_pad_bias, 'yield_window': a.yield_window,
                     'yield_threshold': a.yield_threshold,
-                    'bias_window': None if a.bias_window is None else list(a.bias_window)}
+                    'bias_window': None if a.bias_window is None else list(a.bias_window),
+                    'yield_readout': None if a.yield_readout == 'auto' else a.yield_readout,
+                    'min_user_speech_frames': a.min_user_speech_frames}
         for key, value in (overrides or {}).items():
             if key not in settings or value is None:
                 continue
             if key == 'bias_window':
                 settings[key] = [int(v) for v in value]
-            elif key == 'yield_window':
+            elif key in ('yield_window', 'min_user_speech_frames'):
                 settings[key] = int(value)
+            elif key == 'yield_readout':
+                settings[key] = None if value == 'auto' else str(value)
             else:
                 settings[key] = float(value)
         return settings
@@ -263,7 +274,8 @@ class Server:
                                  yield_window=d['yield_window'], talker_number_words=self.number_words,
                                  header_tail=self.header_tail, decision_with_word=self.decision_with_word,
                                  speech_delay=self.speech_delay,
-                                 session_tools=tools,
+                                 session_tools=tools, yield_readout=d['yield_readout'],
+                                 min_user_speech_frames=d['min_user_speech_frames'],
                                  bias_window=None if d['bias_window'] is None else tuple(d['bias_window']))
 
     async def handle(self, ws):
@@ -463,17 +475,31 @@ def main():
                     help='default voice: a reference recording')
     ap.add_argument('--voices-dir', default=str(VOICES_DIR),
                     help='session.start "voice": NAME picks NAME_en_ref_16k.wav (or NAME_ref_16k.wav) here')
-    ap.add_argument('--yield-threshold', type=float, default=0.25)
-    ap.add_argument('--yield-window', type=int, default=3,
-                    help='stop talking when 1 - prod(1 - p) over the last N frames reaches --yield-threshold')
+    add_decode_preset_argument(ap)
+    ap.add_argument('--yield-threshold', type=float, default=None, help='default: --decode-preset')
+    ap.add_argument('--yield-window', type=int, default=None,
+                    help='stop talking when 1 - prod(1 - p) over the last N frames reaches --yield-threshold '
+                         '(default: --decode-preset)')
+    ap.add_argument('--yield-readout', choices=('auto',) + YIELD_READOUTS, default='auto',
+                    help='what the yield head reads on text-writing frames: the Thinker state (real), its null state '
+                         '(null, V4.1 on) or the larger of the two (either); auto: real')
+    ap.add_argument('--min-user-speech-frames', type=int, default=None,
+                    help='a yield needs this many 80 ms blocks of user speech (microphone energy VAD); 0: off '
+                         '(default: --decode-preset)')
     ap.add_argument('--eos-threshold', type=float, default=0.8)
-    ap.add_argument('--start-pad-bias', type=float, default=-1.5,
-                    help='added to the pad logit when a reply may start (0 turns it off)')
-    ap.add_argument('--bias-window', type=int, nargs=2, default=[6, 38], metavar=('FROM', 'TO'),
+    ap.add_argument('--start-pad-bias', type=float, default=None,
+                    help='added to the pad logit when a reply may start (0 turns it off; default: --decode-preset)')
+    ap.add_argument('--bias-window', type=int, nargs=2, default=None, metavar=('FROM', 'TO'),
                     help='apply --start-pad-bias only FROM..TO frames after the user stops talking, until a reply '
-                         'starts (6 38: 0.5-3 s)')
+                         'starts (6 38: 0.5-3 s; default: --decode-preset)')
     ap.add_argument('--dots-optimize', action=argparse.BooleanOptionalAction, default=True,
                     help="dots' compiled fast path (the warm-up compiles it); needed for real time")
+    ap.add_argument('--talker-from', default=None,
+                    help="another checkpoint's talker (bridge.pt, dots_core.pt); default: the checkpoint's, or "
+                         'dots.tts as released when it has none (checkpoints trained without speech)')
+    ap.add_argument('--thinker-base', default=None,
+                    help="LoRA checkpoints: the base the adapters merge into ('pretrained' or an lm.pt), when the "
+                         "checkpoint's training-time base path is not on this machine")
     ap.add_argument('--talker', choices=['inline', 'process'], default='process',
                     help='dots in the frame loop, or in its own process on the same GPU')
     ap.add_argument('--no-cuda-graph', dest='cuda_graph', action='store_false',
@@ -494,6 +520,8 @@ def main():
                     help='the talker reads numbers as words (v2 run: on); auto as --header-frames')
     add_long_arguments(ap)
     args = ap.parse_args()
+    preset, filled = apply_decode_preset(args)
+    print(f'[serve] decode preset {preset} for {", ".join(filled) or "nothing (all set by flags)"}', flush=True)
     server = Server(args)
 
     async def run():

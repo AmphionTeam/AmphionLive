@@ -5,6 +5,9 @@ wrote it, through the bridge) and decodes one patch, or stalls until the next to
 
 ``TalkerWorker`` drives replies from messages, in the order the frame loop produces them:
 
+- ``('prepare', rid)``: a reply was decided; set up its turn (dots' interleave prefix into the LLM cache), with no
+  patch due until its ``start``. The voice setup then runs while the Thinker picks the first word or writes a tool
+  call; a reply that never speaks (a tool call alone) gets ``end`` and makes no sound.
 - ``('start', rid, f)``: a reply opened at frame ``f``; its first patch is due ``SPEECH_DELAY_FRAMES`` later.
 - ``('token', rid, token, hidden)``: one reply text token and the Thinker state that wrote it.
 - ``('finished', rid)``: the reply's ``<|im_end|>``.
@@ -122,7 +125,15 @@ class DotsTurn:
         self.saved = None
         self.dots._flexislm_owner = self
 
-    def _push(self, ids: list[int], hidden_rows: list[Optional[torch.Tensor]]):
+    def prepare(self) -> None:
+        """dots' interleave prefix into the LLM cache ahead of the reply's first word (it doesn't depend on the text).
+        Only the last slot of a push reaches the FM sequence (hidden_patch_size 1), so the first word pushed alone
+        afterwards gives what prefix and word pushed together do."""
+        if not self.started:
+            self._acquire()
+            self._push([], [], append=False)
+
+    def _push(self, ids: list[int], hidden_rows: list[Optional[torch.Tensor]], append: bool = True):
         if not self.started:
             ids, hidden_rows = self.prefix + ids, [None] * len(self.prefix) + hidden_rows
             self.started = True
@@ -142,7 +153,8 @@ class DotsTurn:
         _, self.state.llm_hiddens, _ = self.dots._get_llm_inference().step(
             self.state.llm_state, inputs_embeds=emb, request_logits=False, optimize=fast, compile_static=fast,
             max_sequence_length=self.dots._llm_max_sequence_length)
-        self.dots._append_hidden_chunk(self.state, self.state.llm_hiddens)
+        if append:
+            self.dots._append_hidden_chunk(self.state, self.state.llm_hiddens)
 
     def eos_prob(self) -> float:
         return float(self.dots.core.eos_proj(self.state.llm_hiddens).float().softmax(-1)[0, -1, 1])
@@ -207,6 +219,7 @@ def warm_up_talker(model, g_cond, patches: int = 499) -> float:
     Returns the wall time. Only useful with ``model.dots.set_optimize(True)``."""
     start = time.perf_counter()
     turn = DotsTurn(model, g_cond, eos_threshold=2.0)   # never stops on EOS
+    turn.prepare()       # as a live reply starts: the prefix alone (its own compiled length), then word by word
     ids = turn.dots.tokenizer('The quick brown fox jumps over the lazy dog. ' * 80, add_special_tokens=False).input_ids
     k = 0
     while not turn.done and turn.patches < patches:
@@ -268,13 +281,19 @@ class TalkerWorker:
 
     def handle(self, message: tuple) -> list[tuple]:
         kind, reply = message[0], self.reply
-        if kind == 'start':
-            _, rid, f = message
-            self._report()
-            self.reply = {'rid': rid, 'ids': [], 'hidden': [], 'text_finished': False, 'pushed': 0,
-                          'text': '', 'mimo_ends': [], 'dots': None,
-                          'next_patch': f + 1 + dx.SPEECH_DELAY_FRAMES, 'yield': False, 'trace': [],
-                          'talker': self._new_turn()}
+        if kind in ('prepare', 'start'):
+            rid = message[1]
+            if reply is None or reply['rid'] != rid:
+                self._report()
+                if reply is not None and not reply['talker'].done:
+                    reply['talker']._release()
+                # No patch is due until the reply's start.
+                self.reply = reply = {'rid': rid, 'ids': [], 'hidden': [], 'text_finished': False, 'pushed': 0,
+                                      'text': '', 'mimo_ends': [], 'dots': None, 'next_patch': float('inf'),
+                                      'yield': False, 'trace': [], 'talker': self._new_turn()}
+                reply['talker'].prepare()
+            if kind == 'start':
+                reply['next_patch'] = message[2] + 1 + dx.SPEECH_DELAY_FRAMES
             return []
         if kind == 'frame':
             if reply is None:
@@ -402,6 +421,7 @@ def warm_up_bridge(model, g_cond, patches: int = 499) -> float:
     stall for 5-20 s."""
     start = time.perf_counter()
     turn = DotsTurn(model, g_cond, eos_threshold=2.0)    # never stops on EOS
+    turn.prepare()
     ids = turn.dots.tokenizer('Sure, here is what I found in the code.', add_special_tokens=False).input_ids
     dim = model.bridge.norm.normalized_shape[0]
     device = next(model.bridge.parameters()).device
@@ -460,9 +480,10 @@ def _talker_main(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: floa
     dots = dx.load_dots(cfg['dots_path'], 'cpu')
     bridge = dx.ThinkerTalkerBridge(int(cfg.get('thinker_hidden_size', 4096)),
                                     int(dots.core.llm.config.hidden_size)).to(device)
-    ckpt = Path(checkpoint)
-    bridge.load_state_dict(torch.load(ckpt / 'bridge.pt', map_location='cpu'))
-    dots.core.load_state_dict(torch.load(ckpt / 'dots_core.pt', map_location='cpu'))
+    source = dx.talker_weights(Path(checkpoint), cfg.get('talker_from'))
+    if source is not None:
+        bridge.load_state_dict(torch.load(source / 'bridge.pt', map_location='cpu'))
+        dots.core.load_state_dict(torch.load(source / 'dots_core.pt', map_location='cpu'))
     dots.eval()
     if optimize:
         dots.core.to(torch.bfloat16)
@@ -588,9 +609,10 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
     dots = dx.load_dots(cfg['dots_path'], 'cpu')
     bridge = dx.ThinkerTalkerBridge(int(cfg.get('thinker_hidden_size', 4096)),
                                     int(dots.core.llm.config.hidden_size)).to(device)
-    ckpt = Path(checkpoint)
-    bridge.load_state_dict(torch.load(ckpt / 'bridge.pt', map_location='cpu'))
-    dots.core.load_state_dict(torch.load(ckpt / 'dots_core.pt', map_location='cpu'))
+    source = dx.talker_weights(Path(checkpoint), cfg.get('talker_from'))
+    if source is not None:
+        bridge.load_state_dict(torch.load(source / 'bridge.pt', map_location='cpu'))
+        dots.core.load_state_dict(torch.load(source / 'dots_core.pt', map_location='cpu'))
     dots.eval()
     if optimize:
         dots.core.to(torch.bfloat16)

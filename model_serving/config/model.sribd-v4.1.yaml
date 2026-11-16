@@ -1,0 +1,13 @@
+# SRIBD shared filesystem, V4.1 main run checkpoint-6000.
+# Run model_serving/scripts/start_server.sh with --config config/model.sribd-v4.1.yaml.
+mimo_path: /F00120260003/flexislm_project/model/MiMo-V2.6-Distill-Qwen-9B
+encoder_path: /F00120260003/flexislm_project/Duplex/model/nemotron-3.5-asr-streaming-0.6b/nemotron-3.5-asr-streaming-0.6b.nemo
+dots_path: /F00120260003/flexislm_project/model/dots.tts-soar
+thinker_base: pretrained
+att_context_size: [56, 1]
+fusion_dim: 1024
+fusion_window_frames: 37
+thinker_hidden_size: 4096
+header_frames: 0
+talker_number_words: true
+speech_delay_frames: 1

@@ -22,7 +22,7 @@ from typing import Optional
 
 import torch
 
-from amphionlive1.yield_head import yield_logits
+from amphionlive1.yield_head import default_yield_readout, readout_yield_logits
 
 from amphionlive1.deferred_listening import advance_yield
 
@@ -153,12 +153,14 @@ class LiveDuplexSession:
                  decision_with_word: bool = False, speech_delay: int = dx.SPEECH_DELAY_FRAMES,
                  min_user_speech_frames: int = 0, defer_listening_during_text: bool = False,
                  session_tools: Optional[list[dict]] = None, offline: bool = False,
-                 system_ids: Optional[list[int]] = None):
+                 system_ids: Optional[list[int]] = None, yield_readout: Optional[str] = None):
         """``talker``: a ``ProcessTalker``, or None for the talker inline (``model.dots`` with ``g_cond``).
         ``thinker``: a ``GraphedThinker`` (reset here), or None for the dynamic-cache Thinker.
         Serving defaults are W=3 at threshold 0.25, matching the deployment launcher.
         ``yield_window`` W > 1 fires on 1 - prod(1 - p) over the last W eligible frames
         (checkpoint-4000 on: W=3 at 0.25; one-frame yield labels spread a stop over 2-3 frames).
+        ``yield_readout`` (``yield_head.readout_yield_logits``): the state the yield head reads on text-writing frames;
+        None: ``real`` (``yield_head.default_yield_readout``).
         ``talker_number_words``: the inline talker reads numbers as words (checkpoints trained with
         ``talker_number_words``); a ``ProcessTalker`` reads it from its own config.
         ``header_tail`` (checkpoints trained with ``header_frames: 1``, the v2 run): once the Thinker writes
@@ -175,6 +177,7 @@ class LiveDuplexSession:
         self.talker, self.rid = talker, 0
         self.yield_threshold, self.yield_window = yield_threshold, max(1, int(yield_window))
         self.recent: list[float] = []      # yield probabilities of the last eligible frames
+        self.yield_readout = yield_readout or default_yield_readout(model)
         self.trace: Optional[list[dict]] = None   # set to [] to record every frame (serve --record-dir)
         self.pending_trace: list[int] = []
         self.start_pad_bias, self.max_tool_tokens = start_pad_bias, max_tool_tokens
@@ -321,6 +324,7 @@ class LiveDuplexSession:
     def _tell(self, *message) -> None:
         # A header/tool call is not evidence of speech. Hold Talker startup until
         # the first spoken token; tool-only turns must never synthesize audio.
+        # The voice setup (prepare) goes now, so it runs while the Thinker picks the first word or writes a call.
         if self.talker is None:
             return
         pending = getattr(self, '_pending_talker_starts', None)
@@ -329,12 +333,14 @@ class LiveDuplexSession:
         kind = message[0]
         if kind == 'start':
             pending[message[1]] = [message]
+            self.talker.send(('prepare', message[1]))
             return
         if kind == 'next_patch' and message[1] in pending:
             pending[message[1]] = [pending[message[1]][0], message]
             return
         if kind in ('finished', 'end', 'yield') and message[1] in pending:
             pending.pop(message[1])
+            self.talker.send(('end', message[1]))      # the prepared turn never speaks
             return
         if kind == 'token':
             for held in pending.pop(message[1], ()):
@@ -394,8 +400,9 @@ class LiveDuplexSession:
             logits = logits.clone()
             logits[..., self.tok_pad] += self.start_pad_bias
         token = int(logits.argmax())
-        ylogit, self.yield_audio_history = yield_logits(model, h, user_frame.to(device),
-            audio_history=getattr(self, 'yield_audio_history', None), return_history=True)
+        ylogit, self.yield_audio_history, yreal, ynull = readout_yield_logits(
+            model, h, user_frame.to(device), audio_history=self.yield_audio_history,
+            text=torch.tensor(not closed, device=device), readout=self.yield_readout)
         yprob = float(ylogit.sigmoid())
         if self.trace is not None:
             # How sure the pad was: its logit over the best other token (< 0 means something else won).
@@ -403,6 +410,9 @@ class LiveDuplexSession:
             others[..., self.tok_pad] = float('-inf')
             best = int(others.argmax())
             self.trace.append({'f': f, 't': round(time.time(), 3), 'tok': token, 'p_yield': round(yprob, 4),
+                               'p_real': round(float(yreal.sigmoid()), 4),
+                               'p_null': None if ynull is None else round(float(ynull.sigmoid()), 4),
+                               'open': bool(self.is_open or self.in_header),
                                'pad_margin': round(float(logits[..., self.tok_pad].float() - others[..., best]), 3),
                                'alt': best, 'closed': bool(closed), 'consumed': bool(consumed),
                                'inserted': len(self.pending_trace), 'listening_deferred':False,
@@ -414,6 +424,8 @@ class LiveDuplexSession:
         reply = self.reply
         # Evaluate yield while the reply is speaking (without a Talker: until its text ends).
         speaking = reply is not None and not reply.get('speech_pending', False) and (self.talker is not None or not reply['text_finished'])
+        if self.trace is not None:
+            self.trace[-1].update(speaking=speaking, rid=None if reply is None else reply['rid'])
         voice = self._user_run(f) if self.min_user_speech_frames > 0 else 0
         fires, score = advance_yield(self, yprob, speaking=speaking, consumed=consumed, user_run=voice)
         keep = 1. - score
@@ -450,6 +462,12 @@ class LiveDuplexSession:
                                                        torch.zeros(1, 1, dtype=torch.bool, device=device))).clone()
                 logits[..., self.tok_pad] = float('-inf')
                 first, self.in_header = int(logits.argmax()), False
+                tool_only = first == self.tool_open and self.tool_open is not None and \
+                    getattr(model, 'call_after_reply', False)
+            if self.decision_with_word and tool_only:
+                # Speak first: a call alone in its message, after a reply's words. The reply keeps speaking.
+                token = first
+            elif self.decision_with_word:
                 events += self._finish_reply('next_reply')
                 self.rid += 1
                 self.answered = True
@@ -497,6 +515,12 @@ class LiveDuplexSession:
             text = mimo_decode(model, call, keep_special=True)
             events.append({'type': 'tool_call', 'frame': f, 'text': text, **checked_tool_call(text)})
             token = call[-1]
+            if getattr(model, 'call_after_reply', False) and token == self.tool_close and \
+                    (self.reply is None or self.reply['ids'] or self.reply['text_finished']):
+                # A tool-only message ends with <|im_end|> written after the call (training's last out slot): the
+                # call's close goes in, and <|im_end|> is the next frame's input.
+                next_tool_token(token)
+                token, self.is_open = self.im_end, False
             if self.reply is not None and not self.reply['ids']:
                 self._tell('next_patch', self.reply['rid'], f + 1 + self.speech_delay)
         self.prev = pad_after_yield(token, fires, self.tok_pad)

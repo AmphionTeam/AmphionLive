@@ -49,11 +49,13 @@ import yaml
 
 from amphionlive1 import hot_swap
 from amphionlive1.batched_engine import Engine
+from amphionlive1.decode_presets import add_decode_preset_argument, apply_decode_preset
 from amphionlive1.engine import MODES
 from amphionlive1.long_session import add_long_arguments
 from amphionlive1.recording import CallRecorder, free_gb, record_name, source_commit
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
 from amphionlive1.model import load_model
+from amphionlive1.yield_head import YIELD_READOUTS
 from amphionlive1.talker import TalkerPool
 
 INPUT_SR = 16000
@@ -74,6 +76,9 @@ class BatchedServer:
         self.args = args
         self.interruption = 'model_yield'
         cfg = yaml.safe_load(Path(args.config).read_text())
+        for key in ('talker_from', 'thinker_base'):
+            if getattr(args, key, None):
+                cfg[key] = getattr(args, key)
         self.base_cfg = dict(cfg)
         self.checkpoint = str(args.checkpoint)     # changes with a hot swap
         self.run, source = run_settings(args, cfg)
@@ -134,6 +139,9 @@ class BatchedServer:
                              native_resume_pad_bias=args.listening_resume_pad_bias,
                              native_settling_frames=args.listening_settling_frames,
                              encoder_cuda_graph=args.encoder_cuda_graph)
+        if args.yield_readout != 'auto':
+            self.engine.thinker.yield_readout = args.yield_readout
+        print(f'[serve] yield readout on text frames: {self.engine.thinker.yield_readout}', flush=True)
         self.engine.talker_number_words = self.run['talker_number_words']
         self._setup_long(cfg, args)
         self.engine.warm_up()
@@ -176,13 +184,14 @@ class BatchedServer:
         a = self.args
         settings = {'start_pad_bias': a.start_pad_bias, 'opening_pad_bias': a.opening_pad_bias,
                     'yield_window': a.yield_window, 'yield_threshold': a.yield_threshold, 'eos_threshold': a.eos_threshold,
-                    'bias_window': None if a.bias_window is None else list(a.bias_window)}
+                    'bias_window': None if a.bias_window is None else list(a.bias_window),
+                    'min_user_speech_frames': a.min_user_speech_frames}
         for key, value in (overrides or {}).items():
             if key not in settings or value is None or key == 'eos_threshold':
                 continue
             if key == 'bias_window':
                 settings[key] = [int(v) for v in value]
-            elif key == 'yield_window':
+            elif key in ('yield_window', 'min_user_speech_frames'):
                 settings[key] = int(value)
             else:
                 settings[key] = float(value)
@@ -411,8 +420,11 @@ def main():
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--voice-ref', default=str(VOICES_DIR / 'serena_en_ref_16k.wav'))
     ap.add_argument('--voices-dir', default=str(VOICES_DIR))
-    ap.add_argument('--yield-threshold', type=float, default=0.25)
-    ap.add_argument('--yield-window', type=int, default=3)
+    add_decode_preset_argument(ap)
+    ap.add_argument('--yield-threshold', type=float, default=None, help='default: --decode-preset')
+    ap.add_argument('--yield-window', type=int, default=None, help='default: --decode-preset')
+    ap.add_argument('--min-user-speech-frames', type=int, default=None,
+                    help='a yield needs this many 80 ms blocks of user speech (server.py; default: --decode-preset)')
     ap.add_argument('--native-listening', action='store_true',
                     help='independent audio-listening cache with the same model and native yield head')
     ap.add_argument('--listening-yield-threshold', type=float, default=0.01,
@@ -425,9 +437,14 @@ def main():
                     help='trusted server-owned UTF-8 conversation instructions appended to the trained prompt')
     ap.add_argument('--qa-assistant-prompt', action='store_true',
                     help='QA uses the trained assistant prompt and saved memories, with memory as its only tool')
+    ap.add_argument('--yield-readout', choices=('auto',) + YIELD_READOUTS, default='auto',
+                    help='yield head state on text-writing frames (server.py --yield-readout)')
+    ap.add_argument('--talker-from', default=None, help="another checkpoint's talker (server.py --talker-from)")
+    ap.add_argument('--thinker-base', default=None, help='LoRA checkpoints: the base (server.py --thinker-base)')
     ap.add_argument('--eos-threshold', type=float, default=0.8)
-    ap.add_argument('--start-pad-bias', type=float, default=-1.5)
-    ap.add_argument('--bias-window', type=int, nargs=2, default=[6, 38], metavar=('FROM', 'TO'))
+    ap.add_argument('--start-pad-bias', type=float, default=None, help='default: --decode-preset')
+    ap.add_argument('--bias-window', type=int, nargs=2, default=None, metavar=('FROM', 'TO'),
+                    help='default: --decode-preset')
     ap.add_argument('--opening-pad-bias', type=float, default=None,
                     help="start bias until a session's first reply (default: --start-pad-bias)")
     ap.add_argument('--dots-optimize', action=argparse.BooleanOptionalAction, default=True)
@@ -490,6 +507,8 @@ def main():
     ap.add_argument('--allow-long-overrides', action='store_true',
                     help='experiments: session.start may carry "long": {continue_at, fmt, method, trim, ...}')
     args = ap.parse_args()
+    preset, filled = apply_decode_preset(args)
+    print(f'[serve] decode preset {preset} for {", ".join(filled) or "nothing (all set by flags)"}', flush=True)
     args.assistant_instructions = (Path(args.assistant_instructions_file).read_text(encoding='utf-8').strip()
                                    if args.assistant_instructions_file else '')
     if len(args.assistant_instructions) > 4000:

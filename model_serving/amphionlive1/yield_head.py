@@ -12,10 +12,13 @@ class CausalAudioYieldHead(nn.Module):
     History stores projected *input* rows, so full-session, chunked and one-frame
     evaluation have the same receptive field. No future audio or text is read.
     The zero output projection preserves the legacy yield logit at initialization.
+    ``null_hidden`` (V4.1 on) adds the learned stand-in for the Thinker state that training reads on dropped frames
+    (``yield_logits(..., drop=)``); serving reads it on text-writing frames, where the Thinker state hides
+    interruptions the audio window carries.
     """
     def __init__(self, hidden_size: int, audio_dim: int, *, dim: int = 256,
                  window_frames: int = 38, num_layers: int = 2, num_heads: int = 4,
-                 ffn_mult: int = 4, window_layer=None):
+                 ffn_mult: int = 4, window_layer=None, null_hidden: bool = False):
         super().__init__()
         values = (hidden_size, audio_dim, dim, window_frames, num_layers, num_heads, ffn_mult)
         if any(isinstance(v, bool) or not isinstance(v, int) or v < 1 for v in values):
@@ -24,6 +27,10 @@ class CausalAudioYieldHead(nn.Module):
             raise ValueError('yield audio dim must be divisible by num_heads')
         self.config = dict(audio_dim=audio_dim, dim=dim, window_frames=window_frames,
                            num_layers=num_layers, num_heads=num_heads, ffn_mult=ffn_mult)
+        # The config key exists only when enabled, so checkpoints without it validate unchanged.
+        self.null_hidden = nn.Parameter(torch.zeros(hidden_size)) if null_hidden else None
+        if null_hidden:
+            self.config['null_hidden'] = True
         self.window_frames = window_frames
         self.audio_proj = nn.Sequential(nn.LayerNorm(audio_dim), nn.Linear(audio_dim, dim))
         self.thinker_proj = nn.Sequential(nn.LayerNorm(hidden_size), nn.Linear(hidden_size, dim))
@@ -74,10 +81,18 @@ class CausalAudioYieldHead(nn.Module):
 
 
 def yield_logits(model, hidden: torch.Tensor, audio: torch.Tensor | None = None, *,
-                 audio_history: torch.Tensor | None = None, return_history: bool = False):
-    """Legacy yield logit plus the optional V4 residual; all callers use this readout."""
-    logits = model.control_head(hidden.to(model.control_head.weight.dtype))[..., 0]
+                 audio_history: torch.Tensor | None = None, return_history: bool = False,
+                 drop: torch.Tensor | None = None):
+    """Legacy yield logit plus the optional V4 residual; all callers use this readout.
+
+    ``drop`` (bool, ``hidden``'s leading shape) reads the head's null state in place of the Thinker state on those
+    rows, for both the legacy logit and the residual, as training's ``yield_hidden_drop`` does."""
     head = getattr(model, 'audio_yield_head', None)
+    if drop is not None:
+        if head is None or head.null_hidden is None:
+            raise ValueError('dropping the Thinker state needs a V4 yield head with null_hidden')
+        hidden = torch.where(drop.to(hidden.device)[..., None], head.null_hidden.to(hidden.dtype), hidden)
+    logits = model.control_head(hidden.to(model.control_head.weight.dtype))[..., 0]
     history = None
     if head is not None:
         if audio is None:
@@ -119,3 +134,29 @@ def validate_audio_yield_checkpoint(model, state: dict):
         raise ValueError('V4 audio yield checkpoint/config mismatch or missing weights')
     elif head.banded != audio_yield_is_banded(state):
         raise ValueError('V4 audio yield attention layout changed; restart with the new checkpoint')
+
+
+YIELD_READOUTS = ('real', 'null', 'either')
+
+
+def default_yield_readout(model) -> str:
+    """Read the Thinker state for every checkpoint. V4.1 held-out tuning found that the null-state readout adds
+    false stops without enough additional barge-ins to justify them. ``null`` and ``either`` remain available;
+    see tuning/README.md for the scoring definitions, measured tradeoffs and checkpoint-specific settings."""
+    return 'real'
+
+
+def readout_yield_logits(model, hidden: torch.Tensor, audio: torch.Tensor, *, audio_history=None,
+                         text: torch.Tensor, readout: str = 'real'):
+    """The serving yield logit under ``readout`` on text-writing frames (``text``, bool, the logit's shape):
+    ``real`` reads the Thinker state everywhere; ``null`` reads the head's null state on text frames; ``either``
+    takes the larger of the two there. The Thinker state hides interruptions on text frames and the null state hides
+    typed barge-ins (no user audio), so ``either`` keeps both. Other frames always read the real state.
+    Returns (logits, new audio history, real logits, null logits or None)."""
+    if readout not in YIELD_READOUTS:
+        raise ValueError(f'yield readout must be one of {YIELD_READOUTS}, got {readout!r}')
+    real, history = yield_logits(model, hidden, audio, audio_history=audio_history, return_history=True)
+    if readout == 'real' or not bool(text.any()):
+        return real, history, real, None
+    null = yield_logits(model, hidden, audio, audio_history=audio_history, drop=text.reshape(real.shape))
+    return (null if readout == 'null' else torch.maximum(real.float(), null.float())), history, real, null
