@@ -189,9 +189,20 @@ everything.
 | `--start-pad-bias -1.5 --bias-window 6 38` | on | The model sometimes misses the moment to start replying after you stop talking (it wanted to, by a small margin, and stays silent). This lowers the "stay silent" logit by 1.5, only 0.5–3 s after your speech ends (microphone energy) and only until a reply starts. `--start-pad-bias 0` turns it off. |
 | `--opening-pad-bias` | off | Batched server only. A stronger start bias (e.g. `-3.5`) used instead of `--start-pad-bias` until the session's first reply, then the usual bias. A lone opening "hello" otherwise waits 6–12 s for an answer; on 13 replayed calls `-3.5` brought the first reply to 2.5–3.1 s without changing later turns (a whole-call `-3.5` tripled the replies of a 70 s call). Side effect: a long pause inside the opening sentence can draw an "ok, go on". |
 | `--yield-window 3 --yield-threshold 0.25` | on | Stop talking (yield) when the combined yield probability of the last 3 frames, 1 − Π(1 − p), reaches 0.25. |
-| `--yield-readout auto` | `either` on V4.1 | V4.1's yield head also has a learned null state for the Thinker's. The Thinker state that writes reply text hides interruptions the head's audio window still hears, and the null state misses typed barge-ins (no audio), so on text-writing frames `either` takes the larger of the two probabilities; other frames read the Thinker state. `real` or `null` read one of them on every text frame. Checkpoints without a null state always read `real`. |
+| `--yield-readout auto` | `real` | V4.1's yield head also has a learned null state for the Thinker's, read in training on dropped frames. On text-writing frames `null` reads it instead of the Thinker state and `either` takes the larger of the two probabilities; other frames always read the Thinker state. On V4.1's held-out sessions the null state added false stops without catching more barge-ins, so `auto` reads the Thinker state. |
 | `--min-user-speech-frames 0` | off | A stop needs this many 80 ms blocks of user speech (microphone energy, one quiet block tolerated), like a VAD cascade's barge-in; a cough or a short word does not cut the reply. |
 | `--talker-from`, `--thinker-base` | off | Another checkpoint's talker, and the base a LoRA checkpoint merges into ([The checkpoint](#the-checkpoint)). |
+
+V4.1 checkpoints (checkpoint-6000 tuned on held-out traces, not on the benchmarks):
+
+```bash
+--yield-readout real --yield-threshold 0.10 --yield-window 3 --min-user-speech-frames 3 \
+--start-pad-bias -1.5 --bias-window 10 38
+```
+
+Against `--yield-threshold 0.25 --start-pad-bias 0`, on 75 held-out simulated sessions and 23 LiveCode recordings:
+barge-in stops 66% → 76% (1.0 s after the user starts, on average), false stops 0.15 → 0.07 per minute of speech,
+recorded turns answered 78% → 87%, and replies started inside the user's turn 3.1% → 4.1%.
 | `--talker process` | on | dots runs in its own process on the same GPU, beside the 80 ms frame loop. `inline` is simpler but needs a fast CPU. |
 | `--cpu-threads 4` | on | torch CPU threads per process. One thread per visible core (often 100+) burns a container's CPU quota and throttles the frame loop. Applied before the warm-up: compiled code records the thread count, and a later change recompiles it live. |
 | `--dots-optimize` | on | dots' compiled fast path. Needed for real time. |

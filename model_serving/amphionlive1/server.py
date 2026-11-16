@@ -479,8 +479,7 @@ def main():
                     help='stop talking when 1 - prod(1 - p) over the last N frames reaches --yield-threshold')
     ap.add_argument('--yield-readout', choices=('auto',) + YIELD_READOUTS, default='auto',
                     help='what the yield head reads on text-writing frames: the Thinker state (real), its null state '
-                         '(null) or the larger of the two (either); auto: either when the checkpoint has a null '
-                         'state (V4.1 on), else real')
+                         '(null, V4.1 on) or the larger of the two (either); auto: real')
     ap.add_argument('--min-user-speech-frames', type=int, default=0,
                     help='a yield needs this many 80 ms blocks of user speech (microphone energy VAD); 0: off')
     ap.add_argument('--eos-threshold', type=float, default=0.8)

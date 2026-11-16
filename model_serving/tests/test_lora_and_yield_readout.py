@@ -68,7 +68,7 @@ def _model(null_hidden: bool):
 
 def test_readout_reads_null_state_only_on_text_frames():
     model = _model(True)
-    assert model.audio_yield_head.config['null_hidden'] is True and default_yield_readout(model) == 'either'
+    assert model.audio_yield_head.config['null_hidden'] is True and default_yield_readout(model) == 'real'
     h, a = torch.randn(8), torch.randn(6)
     real, _, r, n = readout_yield_logits(model, h, a, text=torch.tensor(True), readout='real')
     assert n is None and torch.equal(real, r)

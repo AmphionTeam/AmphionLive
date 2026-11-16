@@ -140,9 +140,11 @@ YIELD_READOUTS = ('real', 'null', 'either')
 
 
 def default_yield_readout(model) -> str:
-    """``either`` for checkpoints whose yield head has a null state (V4.1 on), else ``real``."""
-    head = getattr(model, 'audio_yield_head', None)
-    return 'either' if head is not None and head.null_hidden is not None else 'real'
+    """``real`` for every checkpoint. On V4.1 checkpoint-6000's held-out traces (75 sim sessions, 106 barge-ins) the
+    null state added stops in silence and on distractors without catching more barge-ins than the Thinker state:
+    at threshold 0.10, window 3, 3-block speech gate, real 76% success at 0.07 false stops per minute of speech,
+    either 74% at 0.12. ``null`` / ``either`` stay available for checkpoints where it helps."""
+    return 'real'
 
 
 def readout_yield_logits(model, hidden: torch.Tensor, audio: torch.Tensor, *, audio_history=None,
