@@ -165,7 +165,7 @@ models are already on shared storage, point at those copies instead of downloadi
 
 ### V4.1 checkpoint-6000 on SRIBD
 
-For a deployment on our shared server, use the `codex/v4.1-inference` branch in your own checkout and run on
+For a deployment on our shared server, use the `v4.1-serving` branch in your own checkout and run on
 an allocated GPU node with `/F00120260003` mounted. The checkpoint and base models already exist there;
 use [config/model.sribd-v4.1.yaml](config/model.sribd-v4.1.yaml).
 
