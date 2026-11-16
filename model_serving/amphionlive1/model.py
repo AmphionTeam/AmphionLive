@@ -377,4 +377,7 @@ def load_model(cfg: dict, checkpoint: str, device, *, with_dots: bool = True):
     model.eval()
     if dots is not None:
         dots.set_optimize(False)
+    # Speak first (V4.2 on, Duplex fused_call_after_reply): a reply's tool call follows its words as a tool-only
+    # message; the frame loops write it without cutting the reply that is still being spoken.
+    model.call_after_reply = bool(checkpoint_metadata(ckpt).get('fused_call_after_reply'))
     return model, tokenizer

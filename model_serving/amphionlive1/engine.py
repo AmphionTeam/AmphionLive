@@ -324,6 +324,7 @@ class LiveDuplexSession:
     def _tell(self, *message) -> None:
         # A header/tool call is not evidence of speech. Hold Talker startup until
         # the first spoken token; tool-only turns must never synthesize audio.
+        # The voice setup (prepare) goes now, so it runs while the Thinker picks the first word or writes a call.
         if self.talker is None:
             return
         pending = getattr(self, '_pending_talker_starts', None)
@@ -332,12 +333,14 @@ class LiveDuplexSession:
         kind = message[0]
         if kind == 'start':
             pending[message[1]] = [message]
+            self.talker.send(('prepare', message[1]))
             return
         if kind == 'next_patch' and message[1] in pending:
             pending[message[1]] = [pending[message[1]][0], message]
             return
         if kind in ('finished', 'end', 'yield') and message[1] in pending:
             pending.pop(message[1])
+            self.talker.send(('end', message[1]))      # the prepared turn never speaks
             return
         if kind == 'token':
             for held in pending.pop(message[1], ()):
@@ -459,6 +462,12 @@ class LiveDuplexSession:
                                                        torch.zeros(1, 1, dtype=torch.bool, device=device))).clone()
                 logits[..., self.tok_pad] = float('-inf')
                 first, self.in_header = int(logits.argmax()), False
+                tool_only = first == self.tool_open and self.tool_open is not None and \
+                    getattr(model, 'call_after_reply', False)
+            if self.decision_with_word and tool_only:
+                # Speak first: a call alone in its message, after a reply's words. The reply keeps speaking.
+                token = first
+            elif self.decision_with_word:
                 events += self._finish_reply('next_reply')
                 self.rid += 1
                 self.answered = True
@@ -506,6 +515,12 @@ class LiveDuplexSession:
             text = mimo_decode(model, call, keep_special=True)
             events.append({'type': 'tool_call', 'frame': f, 'text': text, **checked_tool_call(text)})
             token = call[-1]
+            if getattr(model, 'call_after_reply', False) and token == self.tool_close and \
+                    (self.reply is None or self.reply['ids'] or self.reply['text_finished']):
+                # A tool-only message ends with <|im_end|> written after the call (training's last out slot): the
+                # call's close goes in, and <|im_end|> is the next frame's input.
+                next_tool_token(token)
+                token, self.is_open = self.im_end, False
             if self.reply is not None and not self.reply['ids']:
                 self._tell('next_patch', self.reply['rid'], f + 1 + self.speech_delay)
         self.prev = pad_after_yield(token, fires, self.tok_pad)
