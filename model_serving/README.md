@@ -202,7 +202,7 @@ were checked on 2026-11-16; the runtime check verifies access and packages on th
 ### V4.1 checkpoint-6000 on COS
 
 The verified inference package is in `ap-guangzhou` under
-`cos://amphion-slm-resource-1373259071/livecode/`:
+`cos://<private-bucket>/livecode/` (request the bucket name privately):
 
 | Artifact | Key under `livecode/` |
 | --- | --- |
