@@ -163,6 +163,70 @@ dots_path: /data/models/dots.tts-soar
 The rest of `config/model.yaml` is the architecture the checkpoint was trained with; leave it as it is. If the
 models are already on shared storage, point at those copies instead of downloading.
 
+### V4.1 checkpoint-6000 on SRIBD
+
+For a deployment on our shared server, use the `codex/v4.1-inference` branch in your own checkout and run on
+an allocated GPU node with `/F00120260003` mounted. The checkpoint and base models already exist there;
+use [config/model.sribd-v4.1.yaml](config/model.sribd-v4.1.yaml).
+
+| Artifact | Existing server path |
+| --- | --- |
+| V4.1 main checkpoint-6000 | `/F00120260003/flexislm_project/jiaqi/checkpoint_outputs/train_duplex_streaming_ml_alldata_v4_1/checkpoint-6000` |
+| MiMo base | `/F00120260003/flexislm_project/model/MiMo-V2.6-Distill-Qwen-9B` |
+| Nemotron encoder | `/F00120260003/flexislm_project/Duplex/model/nemotron-3.5-asr-streaming-0.6b/nemotron-3.5-asr-streaming-0.6b.nemo` |
+| dots.tts Talker | `/F00120260003/flexislm_project/model/dots.tts-soar` |
+
+The shared configuration sets `thinker_base: pretrained`, matching this checkpoint's LoRA. It also records the
+37-frame fusion window, header mode and one-frame speech delay. The server automatically uses yield threshold
+**0.03**, window **3**, a three-frame speech gate and **real** readout.
+
+From your checkout's `model_serving/`, reuse the existing server environment and dots source:
+
+```bash
+# Choose your allocated GPU and a free port.
+export GPU=0 PORT=8765
+export PY=/F00120260003/flexislm_project/jiaqi/envs/fslm-stream/bin/python
+export CKPT=/F00120260003/flexislm_project/jiaqi/checkpoint_outputs/train_duplex_streaming_ml_alldata_v4_1/checkpoint-6000
+export FLEXISLM_DOTS_SRC=/F00120260003/flexislm_project/jiaqi/flexislm-serve/third_party/dots.tts/src
+export LD_LIBRARY_PATH=/F00120260003/flexislm_project/miniconda3/envs/duplex/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+
+CUDA_VISIBLE_DEVICES="$GPU" "$PY" scripts/check_env.py \
+  --checkpoint "$CKPT" --config config/model.sribd-v4.1.yaml
+bash scripts/start_server.sh --config config/model.sribd-v4.1.yaml
+```
+
+The check should print `all good`. The launcher prints the log path; wait for `listening on ws://127.0.0.1:PORT`
+before connecting. The SSH tunnel and client connection are described in section 5 below. These shared paths
+were checked on 2026-11-16; the runtime check verifies access and packages on the GPU node you actually use.
+
+### V4.1 checkpoint-6000 on COS
+
+The verified inference package is in `ap-guangzhou` under
+`cos://amphion-slm-resource-1373259071/livecode/`:
+
+| Artifact | Key under `livecode/` |
+| --- | --- |
+| Checkpoint and saved training config | `checkpoint-6000-v4.1/` |
+| Thinker base | `weights/MiMo-V2.6-Distill-Qwen-9B/` |
+| User-audio encoder | `weights/nemotron-3.5-asr-streaming-0.6b/` |
+| Talker | `weights/dots.tts-soar/` |
+| Portable model paths | `model-v4.1-6000.yaml` |
+| SHA256/CRC64 inventory | `manifest-v4.1-6000.json` |
+| Restore instructions | `RESTORE-v4.1-6000.md` |
+
+Download the checkpoint, `weights/` and portable YAML into `model_serving/`, preserving their relative layout.
+This LoRA applies directly to released MiMo; the portable YAML sets `thinker_base: pretrained`. From
+`model_serving/`, after installing the serving environment:
+
+```bash
+CKPT="$PWD/checkpoint-6000-v4.1" bash scripts/start_server.sh --config "$PWD/model-v4.1-6000.yaml"
+```
+
+`--decode-preset auto` selects V4.1's threshold **0.03**, window **3**, three-frame speech gate and start bias
+**−1.5** in frames **10–38**; `--yield-readout auto` selects **real**. Explicit flags override the preset.
+The package contains 54 objects (30.1 GB), verified by size and whole-file COS CRC64 on 2026-11-16. It is an
+inference checkpoint; its completion marker records no optimizer states.
+
 ## 4. Run the server
 
 ### Start, check, stop

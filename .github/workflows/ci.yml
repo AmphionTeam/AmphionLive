@@ -40,7 +40,7 @@ jobs:
           python-version: '3.12'
       # CPU only: the tests cover the contracts and the server's settings, not the GPU path.
       - run: pip install --index-url https://download.pytorch.org/whl/cpu torch==2.10.0
-      - run: pip install pytest pyyaml
+      - run: pip install pytest pyyaml numpy soundfile
       - run: python -m pytest -q model_serving/tests
 
   docs:

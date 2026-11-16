@@ -31,7 +31,7 @@ Confirmed across two independent runs (previous run: N=4 p50=1254 ms, N=8=2589 m
 
 ## N=8 Per-Session TTFA — Bimodal Pattern
 
-```
+```text
 [0]  3338 ms  ██████████████████████████  Batch-2
 [1]  1656 ms  █████████████              Batch-1
 [2]  3347 ms  ██████████████████████████  Batch-2

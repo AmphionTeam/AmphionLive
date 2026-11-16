@@ -140,11 +140,9 @@ YIELD_READOUTS = ('real', 'null', 'either')
 
 
 def default_yield_readout(model) -> str:
-    """``real`` for every checkpoint. On V4.1 checkpoint-6000's held-out traces (75 sim sessions, 89 barge-ins) the
-    null state added stops in silence and on distractors and caught about as many barge-ins as the Thinker state:
-    window 3, 3-block speech gate, threshold 0.03, real stops 96% within 1.6 s with 0.12 false stops per minute
-    of speech, either 98% with 0.19; at 0.10, real 92% / 0.07, either 94% / 0.12. ``null`` / ``either`` stay
-    available for checkpoints where it helps (tuning/README.md)."""
+    """Read the Thinker state for every checkpoint. V4.1 held-out tuning found that the null-state readout adds
+    false stops without enough additional barge-ins to justify them. ``null`` and ``either`` remain available;
+    see tuning/README.md for the scoring definitions, measured tradeoffs and checkpoint-specific settings."""
     return 'real'
 
 
