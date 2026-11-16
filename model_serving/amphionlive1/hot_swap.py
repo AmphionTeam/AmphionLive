@@ -64,6 +64,9 @@ def _load(path: Path):
 def swap_thinker(model, checkpoint: str, files) -> None:
     """``files`` of ``checkpoint`` into the loaded Thinker, fusion and control heads, in place."""
     ckpt = Path(checkpoint)
+    if not (ckpt / 'lm.pt').is_file():
+        # The adapters merge into base weights at load; swapping them in place would need the base again.
+        raise ValueError(f'{ckpt} is a LoRA checkpoint (no lm.pt); restart with it instead of swapping')
     heads = _load(ckpt / 'heads.pt') if 'heads.pt' in files else None
     if heads is not None:
         if heads.get('interleave_config') != getattr(model, 'interleave', None):
