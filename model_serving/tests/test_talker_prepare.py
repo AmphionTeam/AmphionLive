@@ -1,4 +1,4 @@
-"""The talker's voice setup at the reply decision (prepare), ahead of the first word."""
+"""Reply allocation at decision must preserve V2 prefix-plus-first-token decoding."""
 from types import SimpleNamespace
 
 from amphionlive1 import model as dx
@@ -11,7 +11,7 @@ class FakeTurn:
         self.prepared = self.released = self.done = False
 
     def prepare(self):
-        self.prepared = True
+        raise AssertionError("V2 parity: do not prefill the prefix before the first word")
 
     def _release(self):
         self.released = True
@@ -24,10 +24,10 @@ def worker():
     return w
 
 
-def test_prepare_sets_up_the_turn_with_no_patch_due():
+def test_prepare_allocates_without_prefilling_or_a_patch_due():
     w = worker()
     w.handle(('prepare', 7))
-    assert w.reply['rid'] == 7 and w.reply['talker'].prepared
+    assert w.reply['rid'] == 7 and not w.reply['talker'].prepared
     assert w.reply['next_patch'] == float('inf')
 
 
@@ -40,10 +40,10 @@ def test_start_after_prepare_keeps_the_prepared_turn():
     assert w.reply['next_patch'] == 101 + dx.SPEECH_DELAY_FRAMES
 
 
-def test_start_without_prepare_still_prepares():
+def test_start_without_prepare_allocates_without_prefilling():
     w = worker()
     w.handle(('start', 3, 10))
-    assert w.reply['talker'].prepared and w.reply['next_patch'] == 11 + dx.SPEECH_DELAY_FRAMES
+    assert not w.reply['talker'].prepared and w.reply['next_patch'] == 11 + dx.SPEECH_DELAY_FRAMES
 
 
 def test_a_new_reply_releases_a_prepared_one():

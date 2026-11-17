@@ -138,7 +138,8 @@ Tool calls come in two orders, read from `duplex_config.json`:
 - **Speak first (`fused_call_after_reply`, V4.2 on).** The call follows the reply's words as a tool-only message.
   The server writes it while the reply keeps speaking.
 
-In both orders the talker sets up a reply's voice at its decision frame, so a call doesn't hold that up too.
+In both orders the talker allocates a reply at its decision frame. The interleave prefix and first text token
+are decoded together, matching V2 serving; the prefix is not prefilled separately before the first word.
 
 ### The base models
 
