@@ -67,6 +67,10 @@ class RecordingTests(unittest.TestCase):
             self.assertFalse(rec.recording_health(self.root,100)['ok'])
         with patch.object(rec,'free_gb',return_value=150),patch.object(rec.tempfile,'TemporaryFile',side_effect=PermissionError('read only')):
             self.assertFalse(rec.recording_health(self.root,100)['ok'])
+    def test_real_low_capacity_and_non_directory_are_rejected(self):
+        self.assertFalse(rec.recording_health(self.root, rec.free_gb(self.root)+1)['ok'])
+        not_dir=self.root/'not-a-directory';not_dir.write_text('x')
+        self.assertFalse(rec.recording_health(not_dir, 0)['ok'])
     def test_failed_stream_not_relabelled_complete(self):
         r=self.recorder();r.audio_in(b'\x01\x00'*160);r.failed(OSError('lost write'));r.close()
         self.assertEqual(json.loads((r.dir/'recording.json').read_text())['status'], 'failed')
