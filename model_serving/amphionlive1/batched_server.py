@@ -52,7 +52,7 @@ from amphionlive1.batched_engine import Engine
 from amphionlive1.decode_presets import add_decode_preset_argument, apply_decode_preset
 from amphionlive1.engine import MODES
 from amphionlive1.long_session import add_long_arguments
-from amphionlive1.recording import CallRecorder, free_gb, record_name, source_commit
+from amphionlive1.recording import CallRecorder, recording_health, record_name, source_commit
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS
@@ -200,9 +200,9 @@ class BatchedServer:
     async def process_request(self, connection, request):
         path = request.path.split('?', 1)[0]
         if path == '/healthz':
-            if self.ready:
+            if self.ready and self.recording_status()['ok']:
                 return connection.respond(http.HTTPStatus.OK, 'ready\n')
-            return connection.respond(http.HTTPStatus.SERVICE_UNAVAILABLE, 'loading\n')
+            return connection.respond(http.HTTPStatus.SERVICE_UNAVAILABLE, 'loading or recording unavailable\n')
         if path == '/status':
             try:
                 body = dict(self.engine.status(), ready=self.ready, checkpoint=Path(self.checkpoint).name,
@@ -210,11 +210,16 @@ class BatchedServer:
                             interruption=self.interruption,
                             assistant_instructions_sha256=self.instructions_sha256,
                             qa_assistant_prompt=self.args.qa_assistant_prompt,
-                            decode=self.decode_settings()) if self.ready else {'ready': False}
+                            decode=self.decode_settings(), recording=self.recording_status()) if self.ready else {'ready': False}
+                if self.ready and not body['recording']['ok']:
+                    body['ready'] = False
             except Exception as error:      # racing the engine thread; the next poll gets it
                 body = {'ready': self.ready, 'error': repr(error)}
             return connection.respond(http.HTTPStatus.OK, json.dumps(body) + '\n')
         return None
+
+    def recording_status(self):
+        return recording_health(self.args.record_dir, self.args.record_min_free_gb)
 
     def drain(self) -> None:
         self.engine.draining = True
@@ -295,7 +300,15 @@ class BatchedServer:
               f'{len(memories)} memories, decode {self.decode_settings(overrides)}'
               + (f', qa_system {qa_system!r}' if qa_system else ''), flush=True)
         session = self.engine.sessions.get(sid)
-        recorder = self.open_recorder(first, sid, mode, voice, overrides, session)
+        try:
+            recorder = self.open_recorder(first, sid, mode, voice, overrides, session)
+        except Exception as error:
+            self.engine.close(sid)
+            print(f'[recording] P0 session {sid} rejected before ready: {error!r}', flush=True)
+            await ws.send(json.dumps({'type': 'error', 'code': 'recording_unavailable',
+                                      'message': '录音存储暂不可用，请稍后重试。'}))
+            await ws.close(code=1011, reason='recording unavailable')
+            return
         closed = asyncio.Event()
         ready = asyncio.Event()
         sender = asyncio.create_task(self._send(ws, out, ready, closed, sid, recorder))
@@ -321,13 +334,21 @@ class BatchedServer:
                 if isinstance(message, bytes):
                     data = message[:len(message) // 2 * 2]
                     if recorder is not None:
-                        recorder.audio_in(data)
+                        try:
+                            recorder.audio_in(data)
+                        except Exception as error:
+                            recorder.failed(error)
+                            raise
                     pcm = np.frombuffer(data, dtype='<i2').astype(np.float32) / 32768.0
                     self.engine.audio(sid, torch.from_numpy(pcm))
                     continue
                 frame = json.loads(message)
                 if recorder is not None:
-                    recorder.event(dict(frame, type='client.' + str(frame.get('type'))))
+                    try:
+                        recorder.event(dict(frame, type='client.' + str(frame.get('type'))))
+                    except Exception as error:
+                        recorder.failed(error)
+                        raise
                 if frame.get('type') == 'input.text' and frame.get('role') in ('user', 'tool') and frame.get('text'):
                     spoken = frame.get('spoken')
                     if spoken is not None and (frame['role'] != 'tool' or not isinstance(spoken, str)
@@ -339,6 +360,8 @@ class BatchedServer:
                     break
         except Exception as error:      # the client went away
             print(f'[serve] session {sid} connection ended: {error!r}', flush=True)
+            if recorder is not None and recorder.failure:
+                await ws.close(code=1011, reason='recording failed')
         finally:
             self.engine.close(sid)
             try:
@@ -356,14 +379,15 @@ class BatchedServer:
             print(f'[serve] session {sid} closed', flush=True)
 
     def open_recorder(self, first: dict, sid: int, mode: str, voice, overrides: dict, session):
-        """A CallRecorder for this call, or None (recording off, the disk low, or the folder not writable)."""
+        """Recording is mandatory when configured; any storage failure rejects admission."""
         root = self.args.record_dir
         if not root:
             return None
+        recorder = None
         try:
-            if free_gb(root) < self.args.record_min_free_gb:
-                print(f'[serve] session {sid} not recorded: under {self.args.record_min_free_gb:g} GB free', flush=True)
-                return None
+            health = self.recording_status()
+            if not health['ok']:
+                raise OSError(health.get('error', 'recording unavailable'))
             name = record_name(first.get('record_id'), mode, sid)
             recorder = CallRecorder(root, name, {
                 'mode': mode, 'voice': Path(self.voice_path(voice)).stem, 'engine': 'batched', 'sid': sid,
@@ -373,10 +397,15 @@ class BatchedServer:
                 'qa_assistant_prompt': self.args.qa_assistant_prompt}
                 | ({'qa_system': session.qa_system} if getattr(session, 'qa_system', None) else {}),
                 stereo=self.args.record_stereo)
-        except OSError as error:
-            print(f'[serve] session {sid} not recorded: {error!r}', flush=True)
-            return None
-        recorder.event(dict(first, type='client.session.start'))
+            recorder.event(dict(first, type='client.session.start'))
+        except Exception as error:
+            if recorder is not None:
+                try:
+                    recorder.failed(error)
+                finally:
+                    for handle in recorder.handles:
+                        handle.close()
+            raise
         if session is not None:
             session.trace = []      # frames.jsonl
         return recorder
@@ -397,7 +426,11 @@ class BatchedServer:
                             await ws.close()
                         return
                     if recorder is not None:
-                        recorder.event(event)
+                        try:
+                            recorder.event(event)
+                        except Exception as error:
+                            recorder.failed(error)
+                            raise
                     if not ready.is_set() and kind != 'error':
                         continue
                     pcm = event.pop('pcm48k', None)
@@ -410,6 +443,9 @@ class BatchedServer:
                     await ws.send(json.dumps(event, ensure_ascii=False))
         except Exception:
             closed.set()
+            if recorder is not None and recorder.failure:
+                self.engine.close(sid)
+                await ws.close(code=1011, reason='recording failed')
 
 
 def main():
