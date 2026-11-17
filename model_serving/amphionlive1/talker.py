@@ -484,6 +484,8 @@ def _talker_main(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: floa
     if source is not None:
         bridge.load_state_dict(torch.load(source / 'bridge.pt', map_location='cpu'))
         dots.core.load_state_dict(torch.load(source / 'dots_core.pt', map_location='cpu'))
+    print(f'[talker] weights: {source if source is not None else cfg["dots_path"]} '
+          f'({"trained donor" if source is not None else "released dots.tts"})', flush=True)
     dots.eval()
     if optimize:
         dots.core.to(torch.bfloat16)
@@ -613,6 +615,8 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
     if source is not None:
         bridge.load_state_dict(torch.load(source / 'bridge.pt', map_location='cpu'))
         dots.core.load_state_dict(torch.load(source / 'dots_core.pt', map_location='cpu'))
+    print(f'[talker] weights: {source if source is not None else cfg["dots_path"]} '
+          f'({"trained donor" if source is not None else "released dots.tts"})', flush=True)
     dots.eval()
     if optimize:
         dots.core.to(torch.bfloat16)
