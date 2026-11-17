@@ -100,6 +100,29 @@ class AdmissionTests(unittest.IsolatedAsyncioTestCase):
         engine.close.assert_called_once_with(7)
         self.assertTrue(ws.closed)
 
+    async def test_output_write_failure_closes_without_sending_audio(self):
+        path=Path(__file__).parents[1]/'amphionlive1/batched_server.py'
+        tree=ast.parse(path.read_text());cls=next(x for x in tree.body if isinstance(x,ast.ClassDef) and x.name=='BatchedServer')
+        methods=[x for x in cls.body if isinstance(x,ast.AsyncFunctionDef) and x.name=='_send']
+        from typing import Optional
+        ns={'asyncio':asyncio,'json':json,'Optional':Optional,'CallRecorder':rec.CallRecorder}
+        exec(compile(ast.Module(body=methods,type_ignores=[]),str(path),'exec'),ns)
+        class WS:
+            sent=[]
+            async def send(self,data):self.sent.append(data)
+            async def close(self,**kw):self.closed=True
+        with tempfile.TemporaryDirectory() as tmp:
+            r=rec.CallRecorder(tmp,'20261118-080000_qa-abcdef12',{})
+            r.speech.close();r.speech=Mock(write=Mock(side_effect=OSError('injected ENOSPC')))
+            out=asyncio.Queue();await out.put([{'type':'audio','pcm48k':np.ones(3840,dtype='float32'),'frame':1}])
+            engine=SimpleNamespace(close=Mock());server=SimpleNamespace(engine=engine)
+            ready=asyncio.Event();ready.set();closed=asyncio.Event();ws=WS()
+            await ns['_send'](server,ws,out,ready,closed,7,r)
+            self.assertTrue(ws.closed);self.assertTrue(closed.is_set());self.assertEqual(ws.sent,[])
+            engine.close.assert_called_once_with(7)
+            self.assertIsNotNone(r.failure)
+            for h in r.handles:h.close()
+
 if __name__=='__main__':unittest.main()
 
 class ShortWriteTests(unittest.TestCase):
