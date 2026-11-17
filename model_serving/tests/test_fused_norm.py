@@ -90,9 +90,10 @@ class FusedNormTests(unittest.TestCase):
             got = module.Qwen3_5RMSNormGated.forward(norm, x, gate)
         finally:
             fused_norm.uninstall()
-        gap = (got.float() - reference.float()).abs().max().item()
-        self.assertLessEqual(gap, 0.05, f'max gap {gap}')
-        torch.testing.assert_close(got.float(), reference.float(), rtol=2e-2, atol=3e-2)
+        # Both roundings of the eager chain are reproduced, so this must be exact, not close:
+        # a single ulp can flip a greedy argmax and change the spoken wording.
+        self.assertTrue(torch.equal(got, reference),
+                        f'max gap {(got.float() - reference.float()).abs().max().item()}')
 
     def test_gamma_cache_rebuilds_after_weight_load(self):
         _cuda_ready(self)

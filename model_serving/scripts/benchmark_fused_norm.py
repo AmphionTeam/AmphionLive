@@ -84,12 +84,36 @@ def measure(model, args, mode):
         step_once()
         trace.append(int(row['token']))
 
+    # Same-input hidden-state comparison: the token trace shows the samples agree, this bounds how
+    # far the two implementations drift inside the model before that argmax.
+    hidden_trace = []
+    if args.compare_steps > 0:
+        fresh()
+        for _ in range(args.compare_steps):
+            out = thinker.step([row], 1)
+            row['token'] = out[0][0]
+            hidden_trace.append(out[4][0].float().cpu())
+
+    if args.trace_output and mode == 'fused':
+        profiled = 12
+        with torch.profiler.profile(activities=[torch.profiler.ProfilerActivity.CPU,
+                                               torch.profiler.ProfilerActivity.CUDA]) as prof:
+            for _ in range(profiled):
+                thinker.step([row], 1, graph=False)
+            torch.cuda.synchronize()
+        target = Path(args.trace_output)
+        prof.export_chrome_trace(str(target.with_suffix('.trace.json')))
+        target.with_suffix('.operators.txt').write_text(
+            prof.key_averages().table(sort_by='self_device_time_total', row_limit=30))
+        print(json.dumps({'stage': 'trace', 'output': str(target.with_suffix('.trace.json'))}), flush=True)
+
     result = {'mode': mode, 'attention_bucket': Lb, 'context_slots': args.context,
               'graph_compute': summary(gpu_ms), 'host_feedback_decode': summary(host_ms),
               'token_trace': trace, 'fused_installed': fused_norm.installed()}
     del thinker, graph
     torch.cuda.synchronize()
-    return result
+    # Hidden rows stay out of the report: they are compared in memory, not serialised.
+    return result, hidden_trace
 
 
 def main():
@@ -102,6 +126,8 @@ def main():
     parser.add_argument('--repeats', type=int, default=3)
     parser.add_argument('--warm', type=int, default=8)
     parser.add_argument('--tokens', type=int, default=8)
+    parser.add_argument('--compare-steps', type=int, default=0, help='same-input hidden comparison length')
+    parser.add_argument('--trace-output', default='', help='eager chrome trace for the fused run')
     parser.add_argument('--max-len', type=int, default=2048)
     parser.add_argument('--mem-fraction', type=float, default=0.30)
     parser.add_argument('--modes', default='baseline,fused')
@@ -122,12 +148,14 @@ def main():
               'dtype': str(next(model._causal().parameters()).dtype),
               'loaded_seconds': time.monotonic() - started, 'runs': []}
 
+    hidden_by_mode = {}
     try:
         for mode in [m.strip() for m in args.modes.split(',') if m.strip()]:
             gc.collect()
             torch.cuda.empty_cache()
-            item = measure(model, args, mode)
+            item, hidden = measure(model, args, mode)
             report['runs'].append(item)
+            hidden_by_mode[mode] = hidden
             print(json.dumps(item), flush=True)
     finally:
         fused_norm.uninstall()
@@ -143,6 +171,20 @@ def main():
             'fused_steps_per_second': fused['graph_compute']['steps_per_second'],
             'token_trace_identical': base['token_trace'] == fused['token_trace'],
         }
+        base_hidden = hidden_by_mode.get('baseline') or []
+        fused_hidden = hidden_by_mode.get('fused') or []
+        if base_hidden and len(base_hidden) == len(fused_hidden):
+            gaps = [(a - b).abs().max().item() for a, b in zip(base_hidden, fused_hidden)]
+            cosines = [torch.nn.functional.cosine_similarity(a.flatten(), b.flatten(), dim=0).item()
+                       for a, b in zip(base_hidden, fused_hidden)]
+            report['delta'].update({
+                'hidden_steps': len(gaps),
+                'hidden_max_abs_diff': max(gaps),
+                'hidden_mean_abs_diff': sum(gaps) / len(gaps),
+                'hidden_min_cosine': min(cosines),
+                'hidden_rel_rms': (sum(((a - b).float().pow(2).mean().item()) for a, b in zip(base_hidden, fused_hidden))
+                                   / len(gaps)) ** 0.5,
+            })
         print(json.dumps(report['delta']), flush=True)
 
     Path(args.output).parent.mkdir(parents=True, exist_ok=True)

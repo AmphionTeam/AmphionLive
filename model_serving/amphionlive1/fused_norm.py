@@ -59,7 +59,11 @@ if _TRITON:
         n = x * tl.rsqrt(var + eps)
         w = tl.load(W + cols, mask=mask, other=0.0).to(tl.float32)
         g = tl.load(G + row * N + cols, mask=mask, other=0.0).to(tl.float32)
-        y = n * w * (g * tl.sigmoid(g))
+        # transformers rounds twice here: norm -> input dtype, then weight * that in bf16, then
+        # the gate multiply. Reproduce both roundings so the fused path is bit-identical, not
+        # merely close: at batch=1 one ulp can flip a greedy argmax and change the reply wording.
+        y = (n.to(Y.dtype.element_ty).to(tl.float32) * w).to(Y.dtype.element_ty).to(tl.float32)
+        y = y * (g * tl.sigmoid(g))
         tl.store(Y + row * N + cols, y.to(Y.dtype.element_ty), mask=mask)
 
 
