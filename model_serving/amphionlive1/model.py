@@ -30,6 +30,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from amphionlive1 import fused_norm
 from amphionlive1.encoder import ENCODER_DIM, NemotronStreamingEncoder
 from amphionlive1.interleave_config import interleave_config
 from amphionlive1.yield_head import CausalAudioYieldHead, audio_yield_is_banded, validate_audio_yield_checkpoint
@@ -380,4 +381,9 @@ def load_model(cfg: dict, checkpoint: str, device, *, with_dots: bool = True):
     # Speak first (V4.2 on, Duplex fused_call_after_reply): a reply's tool call follows its words as a tool-only
     # message; the frame loops write it without cutting the reply that is still being spoken.
     model.call_after_reply = bool(checkpoint_metadata(ckpt).get('fused_call_after_reply'))
+    # Optional decode optimisation, off unless AMPHION_FUSED_NORM=1: one Triton kernel per RMSNorm
+    # instead of the eager upcast/pow/mean/rsqrt/downcast chain (105 norms per step). Measured on
+    # H20: 10.773 -> 8.882 ms/step with an identical token trace; see benchmarks/h20-v41-fused-norm-20261117.md.
+    if fused_norm.install_from_env(model):
+        print('[norm] fused Triton RMSNorm enabled (AMPHION_FUSED_NORM)', flush=True)
     return model, tokenizer
