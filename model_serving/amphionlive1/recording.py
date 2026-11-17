@@ -96,8 +96,8 @@ class CallRecorder:
                ('meta.json', 'recording.json', 'events.jsonl', 'user_16k.wav', 'assistant_48k.wav')):
             raise FileExistsError('recording already exists: ' + name)
         try:
-            for name in ('user_16k.pcm', 'assistant_48k.f32', 'patches.jsonl', 'events.jsonl'):
-                handle = open(self.dir / name, 'xb', buffering=0)
+            for filename in ('user_16k.pcm', 'assistant_48k.f32', 'patches.jsonl', 'events.jsonl'):
+                handle = open(self.dir / filename, 'xb', buffering=0)
                 self.handles.append(handle)
             self.mic, self.speech, self.patch_log, self.events = self.handles
         except Exception:

@@ -29,6 +29,8 @@ class RecordingTests(unittest.TestCase):
         self.assertEqual((r.dir/'user_16k.pcm').read_bytes(), pcm)
         self.assertEqual(json.loads((r.dir/'patches.jsonl').read_text()), {'frame':2, 'samples':3840})
         r.close()
+        self.assertEqual(json.loads((r.dir/'meta.json').read_text())['record_id'], r.dir.name)
+        self.assertEqual(json.loads((r.dir/'recording.json').read_text())['record_id'], r.dir.name)
         user, rate = sf.read(r.dir/'user_16k.wav', dtype='int16')
         self.assertEqual(rate, 16000)
         self.assertEqual(user.tobytes(), pcm)
