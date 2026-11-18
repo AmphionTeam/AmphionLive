@@ -65,5 +65,8 @@ if args.checkpoint:
     for name in (thinker, 'audio_proj.pt', 'heads.pt') + talker:
         check(f'checkpoint {name}', lambda n=name: None if (ckpt / n).is_file() else (_ for _ in ()).throw(
             FileNotFoundError(str(ckpt / n))))
+if cfg.get('talker_from'):
+    from amphionlive1.model import talker_weights
+    check('trained Talker donor', lambda: str(talker_weights(Path(args.checkpoint or '.'), cfg['talker_from'])))
 print('all good' if ok else 'some checks failed')
 sys.exit(0 if ok else 1)

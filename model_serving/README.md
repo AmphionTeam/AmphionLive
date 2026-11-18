@@ -138,7 +138,8 @@ Tool calls come in two orders, read from `duplex_config.json`:
 - **Speak first (`fused_call_after_reply`, V4.2 on).** The call follows the reply's words as a tool-only message.
   The server writes it while the reply keeps speaking.
 
-In both orders the talker sets up a reply's voice at its decision frame, so a call doesn't hold that up too.
+In both orders the talker allocates a reply at its decision frame. The interleave prefix and first text token
+are decoded together, matching V2 serving; the prefix is not prefilled separately before the first word.
 
 ### The base models
 
@@ -174,9 +175,12 @@ use [config/model.sribd-v4.1.yaml](config/model.sribd-v4.1.yaml).
 | V4.1 main checkpoint-6000 | `/F00120260003/flexislm_project/jiaqi/checkpoint_outputs/train_duplex_streaming_ml_alldata_v4_1/checkpoint-6000` |
 | MiMo base | `/F00120260003/flexislm_project/model/MiMo-V2.6-Distill-Qwen-9B` |
 | Nemotron encoder | `/F00120260003/flexislm_project/Duplex/model/nemotron-3.5-asr-streaming-0.6b/nemotron-3.5-asr-streaming-0.6b.nemo` |
-| dots.tts Talker | `/F00120260003/flexislm_project/model/dots.tts-soar` |
+| dots.tts base (tokenizer, vocoder, speaker encoder) | `/F00120260003/flexislm_project/model/dots.tts-soar` |
+| Trained V2 checkpoint-14000 Talker | `/F00120260003/flexislm_project/jiaqi/checkpoint_outputs/train_duplex_streaming_ml_alldata_v2/checkpoint-14000` |
 
-The shared configuration sets `thinker_base: pretrained`, matching this checkpoint's LoRA. It also records the
+The shared configuration sets `thinker_base: pretrained`, matching this checkpoint's LoRA, and pins
+`talker_from` to V2 checkpoint-14000 (`bridge.pt` and `dots_core.pt`). Missing donor files fail loading rather than
+falling back to released dots.tts. It also records the
 37-frame fusion window, header mode and one-frame speech delay. The server automatically uses yield threshold
 **0.03**, window **3**, a three-frame speech gate and **real** readout.
 
@@ -209,13 +213,18 @@ The verified inference package is in `ap-guangzhou` under
 | Checkpoint and saved training config | `checkpoint-6000-v4.1/` |
 | Thinker base | `weights/MiMo-V2.6-Distill-Qwen-9B/` |
 | User-audio encoder | `weights/nemotron-3.5-asr-streaming-0.6b/` |
-| Talker | `weights/dots.tts-soar/` |
+| dots.tts base (tokenizer, vocoder, speaker encoder) | `weights/dots.tts-soar/` |
+| Trained V2 checkpoint-14000 Talker | `talker-v2-14000/` (`bridge.pt`, `dots_core.pt`, provenance) |
+| AmphionLive serving source package | `AmphionLive-v4.1-serving.tar.gz` |
 | Portable model paths | `model-v4.1-6000.yaml` |
 | SHA256/CRC64 inventory | `manifest-v4.1-6000.json` |
 | Restore instructions | `RESTORE-v4.1-6000.md` |
 
-Download the checkpoint, `weights/` and portable YAML into `model_serving/`, preserving their relative layout.
-This LoRA applies directly to released MiMo; the portable YAML sets `thinker_base: pretrained`. From
+Download the checkpoint, `weights/`, `talker-v2-14000/` and portable YAML into `model_serving/`, preserving their relative layout.
+This LoRA applies directly to released MiMo; the portable YAML sets `thinker_base: pretrained` and
+`talker_from: talker-v2-14000`. The same portable settings are in
+[config/model.cos-v4.1.yaml](config/model.cos-v4.1.yaml). V4.1 has no saved speech weights, so this explicit
+donor is required to use the selected trained Talker. From
 `model_serving/`, after installing the serving environment:
 
 ```bash
@@ -224,8 +233,9 @@ CKPT="$PWD/checkpoint-6000-v4.1" bash scripts/start_server.sh --config "$PWD/mod
 
 `--decode-preset auto` selects V4.1's threshold **0.03**, window **3**, three-frame speech gate and start bias
 **−1.5** in frames **10–38**; `--yield-readout auto` selects **real**. Explicit flags override the preset.
-The package contains 54 objects (30.1 GB), verified by size and whole-file COS CRC64 on 2026-11-16. It is an
-inference checkpoint; its completion marker records no optimizer states.
+The base package was verified by size and whole-file COS CRC64 on 2026-11-16; the V2-14000 donor and
+updated deployment package were added on 2026-11-17. `manifest-v4.1-6000.json` records the current files,
+sizes and checksums. This is an inference checkpoint; its completion marker records no optimizer states.
 
 ## 4. Run the server
 
