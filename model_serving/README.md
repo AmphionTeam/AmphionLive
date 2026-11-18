@@ -247,6 +247,12 @@ post-trained paralinguistic dots.tts `dots-soar-nv26-5ds-ref3s-frozenhead-step-0
 start the server with the other YAML; the Thinker checkpoint and decode settings stay the same. The startup log
 prints `bridge on` or `bridge off (text only)`. If `talker_from` is also set, only its `dots_core.pt` is loaded.
 
+Paralinguistic tags: with `talker_tags: {tokens: [...], boundary_rate: 0.15}` in the model YAML, a session opened
+with `Engine.open(..., talker_tags=True)` has tags such as `[Laughter]` inserted into the text its Talker reads
+(never into the Thinker's reply or captions): at least one per reply after its first word/punctuation boundary (or at
+its end), each later boundary with probability `boundary_rate`. Placement is seeded by reply id and position, so
+streaming never changes tokens already sent. Each tag must be a single added token of the dots.tts in `dots_path`.
+
 ## 4. Run the server
 
 ### Start, check, stop

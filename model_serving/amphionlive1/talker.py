@@ -32,7 +32,7 @@ import soundfile as sf
 import torch
 
 from amphionlive1 import model as dx
-from amphionlive1 import talker_text
+from amphionlive1 import talker_tags, talker_text
 from amphionlive1.layout import DOTS_SR, SR
 
 
@@ -254,7 +254,7 @@ def voice_condition(model, wave16: torch.Tensor, device):
 
 class TalkerWorker:
     def __init__(self, model, g_cond, *, eos_threshold: float = 0.8, batched=None, dit=None, enc=None,
-                 number_words: bool = False):
+                 number_words: bool = False, tags: Optional[dict] = None):
         """``model`` needs ``dots``, ``bridge`` and ``mimo_tokenizer`` (a FlexiSLMDuplex with dots has them).
         ``number_words``: dots reads the reply with numbers in words (``talker_text``), for checkpoints trained with
         ``talker_number_words``; a number that may still grow is held back, as in training.
@@ -262,6 +262,7 @@ class TalkerWorker:
         with ``plan_frame`` / ``finish_frame`` around one ``BatchedDotsStep`` for all sessions."""
         self.model, self.g_cond, self.eos_threshold = model, g_cond, eos_threshold
         self.number_words = number_words
+        self.tags = tags        # talker_tags.spec: paralinguistic tags inserted into what the talker reads
         self.batched = batched
         self.dit, self.enc = dit, enc          # batched_dit pools (with ``batched``), or None
         self.device = next(model.dots.core.parameters()).device
@@ -368,6 +369,12 @@ class TalkerWorker:
             if self.number_words:
                 stable = talker_text.stable_length(text, reply['text_finished'])
                 said, said_ends = talker_text.spoken(text[:stable])
+            if self.tags is not None:
+                said, said_ends, placed = talker_tags.insert(said, said_ends, rid, reply['text_finished'] and
+                                                             stable == len(text), self.tags)
+                if placed != reply.setdefault('tags', []) and self.log is not None:
+                    self.log(f'[talker] tags {placed}')
+                reply['tags'] = placed
             enc = self.model.dots.tokenizer(said, add_special_tokens=False, return_offsets_mapping=True)
             reply['dots'] = (list(enc.input_ids), [end for _, end in enc['offset_mapping']], said, said_ends,
                              stable == len(text))
@@ -642,6 +649,7 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
     model = types.SimpleNamespace(dots=dots, bridge=bridge, mimo_tokenizer=AutoTokenizer.from_pretrained(cfg['mimo_path']))
     if cpu_threads > 0:
         torch.set_num_threads(cpu_threads)
+    tag_spec = talker_tags.spec(cfg.get('talker_tags'))
     voices = {}
 
     def voice(path):
@@ -714,7 +722,8 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
                     if kind == 'open':
                         workers[sid] = TalkerWorker(model, voice(message[2]), eos_threshold=eos_threshold,
                                                     batched=llm_rows, dit=dit, enc=enc,
-                                                    number_words=bool(cfg.get('talker_number_words', False)))
+                                                    number_words=bool(cfg.get('talker_number_words', False)),
+                                                    tags=tag_spec if len(message) > 3 and message[3] else None)
                         workers[sid].log = lambda line, sid=sid: print(f'[talker s{sid}] {line[9:]}', flush=True)
                     elif kind == 'close':
                         worker = workers.pop(sid, None)
@@ -905,14 +914,14 @@ class TalkerPool:
             took = max(took, message[1])
         return took
 
-    def open(self, sid: int, voice: Optional[str]) -> 'SessionTalker':
+    def open(self, sid: int, voice: Optional[str], tags: bool = False) -> 'SessionTalker':
         load = [0] * len(self.inboxes)
         for k in self.assigned.values():
             load[k] += 1
         k = min(range(len(load)), key=lambda i: load[i])
         self.assigned[sid] = k
         self.out[sid] = []
-        self.inboxes[k].put(('open', sid, voice))
+        self.inboxes[k].put(('open', sid, voice, bool(tags)))
         return SessionTalker(self, sid)
 
     def close(self, sid: int) -> None:

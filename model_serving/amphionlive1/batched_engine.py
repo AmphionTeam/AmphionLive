@@ -550,8 +550,9 @@ class Engine:
     # ---------------------------------------------------------------- connection side (any thread)
 
     def open(self, emit, *, mode: str, memories=(), voice=None, decode: Optional[dict] = None,
-             qa_system: Optional[str] = None, session_tools=None) -> Optional[int]:
-        """A new session, or None when full. ``emit(events)`` is called from the engine thread."""
+             qa_system: Optional[str] = None, session_tools=None, talker_tags: bool = False) -> Optional[int]:
+        """A new session, or None when full. ``emit(events)`` is called from the engine thread.
+        ``talker_tags``: insert the model YAML's ``talker_tags`` into this session's talker text (``talker_tags.py``)."""
         with self.lock:
             if len(self.sessions) >= self.max_sessions or self.idle_task is not None or self.draining:
                 self.refused += 1
@@ -568,6 +569,7 @@ class Engine:
                                min_user_speech_frames=d.get('min_user_speech_frames') or 0,
                                yield_speech_grace_frames=d.get('yield_speech_grace_frames', 0))
             s.memories = list(memories)
+            s.talker_tags = talker_tags
             self.sessions[sid] = s
         self.inbox.put(('open', sid))
         return sid
@@ -778,7 +780,7 @@ class Engine:
         if self.long is not None:
             self.long.attach(s, getattr(s, 'memories', ()))
         if self.talker is not None:
-            s.talker = self.talker.open(s.sid, s.voice)
+            s.talker = self.talker.open(s.sid, s.voice, tags=getattr(s, 'talker_tags', False))
         if not s.prefill_queue:
             self._ready(s)
 
