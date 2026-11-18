@@ -12,7 +12,8 @@ own process.
 Client to server:
   {"type": "session.start", "mode": "qa" | "delegation", "memories": ["..."], "voice": "serena"}   first message
                          (optional "decode": {"start_pad_bias", "bias_window", "yield_window", "yield_threshold",
-                                              "yield_readout", "min_user_speech_frames"}
+                                              "yield_readout", "min_user_speech_frames", "yield_speech_grace_frames",
+                                              "yield_null_logit_penalty"}
                           overrides the server's flags for this session)
                          (voice: serena, vivian, sohee, ono_anna, ryan; anything else is the default)
   binary: microphone audio, PCM16 little-endian mono 16 kHz, any packet size, sent as it is captured
@@ -57,7 +58,7 @@ from amphionlive1.engine import MODES, GraphedThinker, LiveDuplexSession
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
 from amphionlive1.long_session import Policy, SingleLongSession, add_long_arguments
 from amphionlive1.model import load_model
-from amphionlive1.yield_head import YIELD_READOUTS
+from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
 from amphionlive1.talker import ProcessTalker, load_wave, voice_condition, warm_up_bridge, warm_up_talker
 
 INPUT_SR = 16000
@@ -139,6 +140,7 @@ class SessionRecorder:
 # (checkpoint-5000 on) needs header_frames: 1 and talker_number_words: true; checkpoint-4000 of the first run has
 # neither. Serving a v2 checkpoint with the whole header per frame gives no replies, or a header the model was never
 # trained on if it is patched in per frame.
+from amphionlive1.deferred_listening import speech_grace_frames
 from amphionlive1.decode_presets import add_decode_preset_argument, apply_decode_preset
 from amphionlive1.run_settings import RUN_KEYS, run_settings
 
@@ -240,15 +242,21 @@ class Server:
         settings = {'start_pad_bias': a.start_pad_bias, 'yield_window': a.yield_window,
                     'yield_threshold': a.yield_threshold,
                     'bias_window': None if a.bias_window is None else list(a.bias_window),
+                    'yield_null_logit_penalty': getattr(a, 'yield_null_logit_penalty', 0.0),
                     'yield_readout': None if a.yield_readout == 'auto' else a.yield_readout,
-                    'min_user_speech_frames': a.min_user_speech_frames}
+                    'min_user_speech_frames': a.min_user_speech_frames,
+                    'yield_speech_grace_frames': getattr(a, 'yield_speech_grace_frames', 0)}
         for key, value in (overrides or {}).items():
             if key not in settings or value is None:
                 continue
             if key == 'bias_window':
                 settings[key] = [int(v) for v in value]
+            elif key == 'yield_speech_grace_frames':
+                settings[key] = speech_grace_frames(value)
             elif key in ('yield_window', 'min_user_speech_frames'):
                 settings[key] = int(value)
+            elif key == 'yield_null_logit_penalty':
+                settings[key] = null_logit_penalty(value)
             elif key == 'yield_readout':
                 settings[key] = None if value == 'auto' else str(value)
             else:
@@ -275,7 +283,9 @@ class Server:
                                  header_tail=self.header_tail, decision_with_word=self.decision_with_word,
                                  speech_delay=self.speech_delay,
                                  session_tools=tools, yield_readout=d['yield_readout'],
+                                 yield_null_logit_penalty=d['yield_null_logit_penalty'],
                                  min_user_speech_frames=d['min_user_speech_frames'],
+                                 yield_speech_grace_frames=d['yield_speech_grace_frames'],
                                  bias_window=None if d['bias_window'] is None else tuple(d['bias_window']))
 
     async def handle(self, ws):
@@ -326,7 +336,8 @@ class Server:
         worker.start()
         await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'input_sample_rate': INPUT_SR,
                                   'output_sample_rate': DOTS_SR, 'frame_ms': 80,
-                                  'model': Path(self.args.checkpoint).name}))
+                                  'model': Path(self.args.checkpoint).name,
+                                  'decode': dict(self.decode_settings(overrides), yield_readout=session.yield_readout)}))
         sender = asyncio.create_task(self._send(ws, out))
         try:
             async for message in ws:
@@ -476,6 +487,10 @@ def main():
     ap.add_argument('--voices-dir', default=str(VOICES_DIR),
                     help='session.start "voice": NAME picks NAME_en_ref_16k.wav (or NAME_ref_16k.wav) here')
     add_decode_preset_argument(ap)
+    ap.add_argument('--yield-null-logit-penalty', type=null_logit_penalty, default=0.0,
+                    help='subtract from the auxiliary logit before the maximum in --yield-readout either')
+    ap.add_argument('--yield-speech-grace-frames', type=speech_grace_frames, default=0,
+                    help='retain confirmed speech for a delayed model yield score (0–20 frames of 80 ms)')
     ap.add_argument('--yield-threshold', type=float, default=None, help='default: --decode-preset')
     ap.add_argument('--yield-window', type=int, default=None,
                     help='stop talking when 1 - prod(1 - p) over the last N frames reaches --yield-threshold '

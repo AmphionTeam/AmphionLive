@@ -17,6 +17,13 @@ The model decides two things every 80 ms frame, and the server turns each score 
 | | | ...and only once the user has spoken for N blocks of 80 ms (energy VAD, one quiet block tolerated) | `--min-user-speech-frames` |
 | | which state the head reads on frames where the model writes text: the Thinker's (`real`), V4.1's learned null state (`null`), or the larger (`either`) | | `--yield-readout` |
 
+The two optional controls below can be evaluated independently on a checkpoint with a trained null state.
+
+- `--yield-readout either --yield-null-logit-penalty 2.772589` divides the auxiliary head's odds by 16 on text-writing frames before comparing its score with the regular head. The regular head keeps its usual threshold. A penalty of zero gives the original `either` behavior. Check both early cut-ins and speech addressed to someone else before selecting a penalty.
+- `--yield-speech-grace-frames 10` lets a fresh model score use a confirmed speech run from the same reply for up to 800 ms. This can recover short commands whose score arrives after the last syllable. It can also admit late scores on acknowledgments or room noise. The default of zero requires the original speech gate.
+
+For a field comparison, replay each recorded utterance at both 0.8 and 3.1 seconds after the first audible reply patch. Check that the reply is active and audio is queued at insertion. Count eligible cases, timely stops, new audible replies, and responses that address the request separately. Include short acknowledgments and unrelated speech at the same offsets.
+
 What we want:
 - **Turn-taking:** answer every finished user turn about 0.5 s after it ends, but never start inside the user's pause.
 - **Yields:** stop within about 1 s when the user barges in, but not for a distractor talker, a backchannel ("mm-hm") or noise.
@@ -190,6 +197,54 @@ checkpoint, and the yield head has a learned null state that training reads on d
    - FDB v1.5 at 0.10: the stop latency was 1.16 s against 0.74–0.87 s for V3 and V5.
    - Even at 0.02 the median stop is 0.84 s after the onset. That latency comes from training
      (`yield_reaction_frames` 13 plus the window), not from decoding.
+
+### Early barge-ins on recorded microphones (V4.1 checkpoint-6000)
+
+The replay inserted each recorded utterance 0.8 s after the first audible reply chunk.
+The assistant had to be speaking with PCM queued at insertion. A timely stop is the first
+yield within 1.6 s of the user's onset. A new audible answer requires a yield followed
+by a new reply with text and non-silent PCM. Content accuracy is a separate measure.
+
+All runs used a three-frame yield window, a three-frame speech gate and the V2 checkpoint-14000
+Talker. These replay profiles used the same start bias of −1.5 after the opening reply.
+
+| Readout | Yield threshold | Null logit penalty | Speech grace | Timely stops, tuning clips | Timely stops, held-out clips from older sessions | Timely stops, three new sessions |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Serving baseline, `real` | 0.03 | 0 | 0 | 7/16 | 1/8 | 6/9 |
+| Previous calibrated `either` | 0.03 | ln(16) | 0 | 11/16 | 4/8 | 6/9 |
+| `either` | 0.03 | ln(4) | 6 frames | 14/16 | 7/8 | 8/9 |
+| `either` | 0.015 | ln(2) | 6 frames | 15/16 | 8/8 | 8/9 |
+
+With threshold 0.015, a new audible answer followed in 15/16, 7/8 and 4/9 cases in the
+same three groups, compared with 11/16, 4/8 and 4/9 under the previous null calibration.
+The short stop command in the new sessions still went undetected. The more sensitive
+setting also stopped on 7/12 hard negative benchmark clips inserted at the early speech
+offset, compared with 0/12 under the previous calibration. All four short backchannels
+in those twelve were preserved. On the four desktop microphone requests, timely stops increased from 0/4 (serving baseline)
+to 1/4 (previous null calibration) and 3/4 (threshold 0.015).
+
+A separate diagnostic kept threshold 0.03, penalty ln(4) and six frames of grace, and
+used `--start-pad-bias -3.5` for all replies after opening. In the new sessions, 7/8
+requests for a follow-up were both stopped in time and followed by a new audible reply,
+up from 4/8 at −1.5. One new reply went off topic. The change was selected after seeing
+these three sessions, so the increase here needs independent confirmation.
+
+On a paired random subset of FDB v1.5, the standard noisy and clean inputs were rendered
+with the same checkpoint, Talker and per-case seeds, then scored with the FDB content judge.
+
+| Readout and post-opening bias | Backchannel `C_RESUME` | Interruption `C_RESPOND` |
+| --- | ---: | ---: |
+| Serving baseline or previous null calibration, −1.5 | 24/24 | 16/16 |
+| Threshold 0.03, ln(4), six frames, −1.5 | 22/24 | 16/16 |
+| Threshold 0.015, ln(2), six frames, −1.5 | 23/24 | 15/16 |
+| Threshold 0.03, ln(4), six frames, −3.5 | 23/24 | 16/16 |
+
+For a controlled trial of stopping and picking up the new request, the last profile uses
+`--yield-readout either --yield-threshold 0.03 --yield-null-logit-penalty 1.386294 --yield-speech-grace-frames 6 --yield-window 3 --min-user-speech-frames 3 --start-pad-bias -3.5`.
+It stopped on 5/12 early hard negatives, including 0/4 backchannels. On microphones from
+the new sessions it stopped on both clips of possible side speech and continued through
+the short acknowledgment. The side speakers’ intent is uncertain. These tradeoffs limit
+the profile to an opt-in trial.
 
 ### Later checkpoints of the same run
 

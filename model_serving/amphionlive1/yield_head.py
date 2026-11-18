@@ -1,6 +1,8 @@
 """V4 yield readout with a causal path from frozen encoder audio, outside text fusion."""
 from __future__ import annotations
 
+import math
+
 import torch
 from torch import nn
 
@@ -139,6 +141,13 @@ def validate_audio_yield_checkpoint(model, state: dict):
 YIELD_READOUTS = ('real', 'null', 'either')
 
 
+def null_logit_penalty(value) -> float:
+    penalty = float(value)
+    if not math.isfinite(penalty) or penalty < 0:
+        raise ValueError('yield_null_logit_penalty must be finite and nonnegative')
+    return penalty
+
+
 def default_yield_readout(model) -> str:
     """Read the Thinker state for every checkpoint. V4.1 held-out tuning found that the null-state readout adds
     false stops without enough additional barge-ins to justify them. ``null`` and ``either`` remain available;
@@ -147,7 +156,7 @@ def default_yield_readout(model) -> str:
 
 
 def readout_yield_logits(model, hidden: torch.Tensor, audio: torch.Tensor, *, audio_history=None,
-                         text: torch.Tensor, readout: str = 'real'):
+                         text: torch.Tensor, readout: str = 'real', null_penalty: float = 0.0):
     """The serving yield logit under ``readout`` on text-writing frames (``text``, bool, the logit's shape):
     ``real`` reads the Thinker state everywhere; ``null`` reads the head's null state on text frames; ``either``
     takes the larger of the two there. The Thinker state hides interruptions on text frames and the null state hides
@@ -159,4 +168,7 @@ def readout_yield_logits(model, hidden: torch.Tensor, audio: torch.Tensor, *, au
     if readout == 'real' or not bool(text.any()):
         return real, history, real, None
     null = yield_logits(model, hidden, audio, audio_history=audio_history, drop=text.reshape(real.shape))
-    return (null if readout == 'null' else torch.maximum(real.float(), null.float())), history, real, null
+    # Calibrate the auxiliary branch in log-odds space; the native real score
+    # stays a lower bound, including on mixed batches of open and closed slots.
+    selected = null if readout == 'null' else torch.maximum(real.float(), null.float() - null_penalty)
+    return selected, history, real, null
