@@ -234,12 +234,6 @@ class BatchedTurn:
         self.dit_row = self.enc_row = None
         self.dit_off, self.enc_off = dit is None, enc is None
 
-    def prepare(self) -> None:
-        """dots' interleave prefix into this reply's LLM row ahead of its first word (``DotsTurn.prepare``): the first
-        word is then a one-slot step that batches with the other replies instead of a prefill of its own."""
-        if not self.started:
-            self.llm.prefill(self.row, self._embed([], []))
-
     def _embed(self, ids, hidden_rows):
         if not self.started:
             ids, hidden_rows = self.prefix + ids, [None] * len(self.prefix) + hidden_rows

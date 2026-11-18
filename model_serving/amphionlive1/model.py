@@ -373,6 +373,8 @@ def load_model(cfg: dict, checkpoint: str, device, *, with_dots: bool = True):
         if source is not None:
             model.bridge.load_state_dict(torch.load(source / 'bridge.pt', map_location='cpu'))
             dots.core.load_state_dict(torch.load(source / 'dots_core.pt', map_location='cpu'))
+        print(f'[talker] weights: {source if source is not None else cfg["dots_path"]} '
+              f'({"trained donor" if source is not None else "released dots.tts"})', flush=True)
         model.bridge.to(device)
     model.eval()
     if dots is not None:
