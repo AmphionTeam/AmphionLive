@@ -410,11 +410,13 @@ def warm_up_bridge(model, g_cond, patches: int = 499) -> float:
     start = time.perf_counter()
     turn = DotsTurn(model, g_cond, eos_threshold=2.0)    # never stops on EOS
     ids = turn.dots.tokenizer('Sure, here is what I found in the code.', add_special_tokens=False).input_ids
-    dim = model.bridge.norm.normalized_shape[0]
-    device = next(model.bridge.parameters()).device
+    bridge = model.bridge
+    dim = bridge.norm.normalized_shape[0] if bridge is not None else 0
+    device = next(bridge.parameters()).device if bridge is not None else None
     k = 0
     while not turn.done and turn.patches < patches:
-        hidden = torch.randn(dim, device=device, dtype=torch.bfloat16) if k < len(ids) else None
+        hidden = (torch.randn(dim, device=device, dtype=torch.bfloat16)
+                  if bridge is not None and k < len(ids) else None)
         turn.step(ids[k] if k < len(ids) else None, hidden, k >= len(ids))
         k += 1
     return time.perf_counter() - start
@@ -465,14 +467,17 @@ def _talker_main(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: floa
     # Weights in host memory first, cast, then onto the GPU: loading dots in fp32 on the GPU and casting there peaks
     # at about twice its bf16 size, which a server sharing the card (a standby beside the live one) cannot spare.
     dots = dx.load_dots(cfg['dots_path'], 'cpu')
-    bridge = dx.ThinkerTalkerBridge(int(cfg.get('thinker_hidden_size', 4096)),
-                                    int(dots.core.llm.config.hidden_size)).to(device)
+    bridge = (dx.ThinkerTalkerBridge(int(cfg.get('thinker_hidden_size', 4096)),
+                                     int(dots.core.llm.config.hidden_size)).to(device)
+              if dx.talker_bridge_enabled(cfg) else None)
     source = dx.talker_weights(Path(checkpoint), cfg.get('talker_from'))
     if source is not None:
-        bridge.load_state_dict(torch.load(source / 'bridge.pt', map_location='cpu'))
+        if bridge is not None:
+            bridge.load_state_dict(torch.load(source / 'bridge.pt', map_location='cpu'))
         dots.core.load_state_dict(torch.load(source / 'dots_core.pt', map_location='cpu'))
     print(f'[talker] weights: {source if source is not None else cfg["dots_path"]} '
-          f'({"trained donor" if source is not None else "released dots.tts"})', flush=True)
+          f'({"trained donor" if source is not None else "released dots.tts"}); '
+          f'bridge {"on" if bridge is not None else "off (text only)"}', flush=True)
     dots.eval()
     if optimize:
         dots.core.to(torch.bfloat16)
@@ -596,14 +601,17 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
     # Weights in host memory first, cast, then onto the GPU: loading dots in fp32 on the GPU and casting there peaks
     # at about twice its bf16 size, which a server sharing the card (a standby beside the live one) cannot spare.
     dots = dx.load_dots(cfg['dots_path'], 'cpu')
-    bridge = dx.ThinkerTalkerBridge(int(cfg.get('thinker_hidden_size', 4096)),
-                                    int(dots.core.llm.config.hidden_size)).to(device)
+    bridge = (dx.ThinkerTalkerBridge(int(cfg.get('thinker_hidden_size', 4096)),
+                                     int(dots.core.llm.config.hidden_size)).to(device)
+              if dx.talker_bridge_enabled(cfg) else None)
     source = dx.talker_weights(Path(checkpoint), cfg.get('talker_from'))
     if source is not None:
-        bridge.load_state_dict(torch.load(source / 'bridge.pt', map_location='cpu'))
+        if bridge is not None:
+            bridge.load_state_dict(torch.load(source / 'bridge.pt', map_location='cpu'))
         dots.core.load_state_dict(torch.load(source / 'dots_core.pt', map_location='cpu'))
     print(f'[talker] weights: {source if source is not None else cfg["dots_path"]} '
-          f'({"trained donor" if source is not None else "released dots.tts"})', flush=True)
+          f'({"trained donor" if source is not None else "released dots.tts"}); '
+          f'bridge {"on" if bridge is not None else "off (text only)"}', flush=True)
     dots.eval()
     if optimize:
         dots.core.to(torch.bfloat16)

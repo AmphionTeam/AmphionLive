@@ -237,6 +237,16 @@ The base package was verified by size and whole-file COS CRC64 on 2026-11-16; th
 updated deployment package were added on 2026-11-17. `manifest-v4.1-6000.json` records the current files,
 sizes and checksums. This is an inference checkpoint; its completion marker records no optimizer states.
 
+### Text-only Talker (switchable TTS)
+
+`talker_bridge: false` in the model YAML drops the Thinker→Talker bridge: no `bridge.pt` is loaded, the
+`4096 → 1536` projection, its norm and scale are not created, and dots.tts reads the reply text only. Use it
+for a dots.tts that was not trained with the bridge, set as `dots_path` with no `talker_from`.
+[config/model.cos-v4.1-paraling-tts.yaml](config/model.cos-v4.1-paraling-tts.yaml) does this for the
+post-trained paralinguistic dots.tts `dots-soar-nv26-5ds-ref3s-frozenhead-step-00008191`. To switch Talkers,
+start the server with the other YAML; the Thinker checkpoint and decode settings stay the same. The startup log
+prints `bridge on` or `bridge off (text only)`. If `talker_from` is also set, only its `dots_core.pt` is loaded.
+
 ## 4. Run the server
 
 ### Start, check, stop

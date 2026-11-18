@@ -1,0 +1,16 @@
+# V4.1 checkpoint-6000 with the post-trained paralinguistic dots.tts as the Talker, text only (no bridge).
+# Put the dots.tts directory dots-soar-nv26-5ds-ref3s-frozenhead-step-00008191/ under weights/.
+mimo_path: weights/MiMo-V2.6-Distill-Qwen-9B
+encoder_path: weights/nemotron-3.5-asr-streaming-0.6b/nemotron-3.5-asr-streaming-0.6b.nemo
+dots_path: weights/dots-soar-nv26-5ds-ref3s-frozenhead-step-00008191
+att_context_size:
+- 56
+- 1
+fusion_dim: 1024
+fusion_window_frames: 37
+thinker_hidden_size: 4096
+header_frames: 0
+talker_number_words: true
+talker_bridge: false
+thinker_base: pretrained
+speech_delay_frames: 1

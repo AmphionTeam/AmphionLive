@@ -98,7 +98,7 @@ def swap_thinker(model, checkpoint: str, files) -> None:
 def swap_talker(dots, bridge, checkpoint: str, files) -> None:
     """The talker's ``files`` of ``checkpoint`` into its loaded dots and bridge, in place (bf16 stays bf16)."""
     ckpt = Path(checkpoint)
-    if 'bridge.pt' in files:
+    if 'bridge.pt' in files and bridge is not None:     # a text-only talker (talker_bridge: false) has none
         bridge.load_state_dict(_load(ckpt / 'bridge.pt'))
     if 'dots_core.pt' in files:
         dots.core.load_state_dict(_load(ckpt / 'dots_core.pt'))
