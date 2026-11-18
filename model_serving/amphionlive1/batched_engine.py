@@ -46,7 +46,7 @@ import torch
 
 from amphionlive1 import model as dx
 from amphionlive1.batched_thinker import BatchedThinker
-from amphionlive1.deferred_listening import advance_yield
+from amphionlive1.deferred_listening import advance_yield, speech_grace_frames
 from amphionlive1.encoder import FRAME_SAMPLES
 from amphionlive1.engine import MODES, checked_tool_call
 from amphionlive1.live_encoder import BatchedEncoder, PooledUserEncoder
@@ -65,7 +65,7 @@ class BatchedSession:
                  bias_window: Optional[tuple[int, int]] = None, voice_rms: float = 0.02,
                  max_tool_tokens: int = 512, yield_window: int = 1, emit: Callable[[list], None] = None,
                  opening_pad_bias: Optional[float] = None, qa_system: Optional[str] = None, session_tools=None,
-                 min_user_speech_frames: int = 0):
+                 min_user_speech_frames: int = 0, yield_speech_grace_frames: int = 0):
         if mode not in MODES:
             raise ValueError(f'mode must be one of {MODES}, got {mode!r}')
         model, layout = engine.model, engine.layout
@@ -74,6 +74,8 @@ class BatchedSession:
         # Reply ids are unique across sessions (talker output is routed by session too).
         self.rid = sid << 32
         self.yield_threshold, self.yield_window = yield_threshold, max(1, int(yield_window))
+        self.yield_speech_grace_frames = speech_grace_frames(yield_speech_grace_frames)
+        self.last_confirmed_speech = None
         self.recent: list[float] = []
         # A yield needs this many 80 ms blocks of user speech (engine.LiveDuplexSession, deferred_listening.advance_yield).
         self.min_user_speech_frames, self.yield_pending, self.yields_held = int(min_user_speech_frames), False, 0
@@ -563,7 +565,8 @@ class Engine:
                                bias_window=None if d.get('bias_window') is None else tuple(d['bias_window']),
                                yield_window=d.get('yield_window', 1),
                                opening_pad_bias=d.get('opening_pad_bias'), qa_system=qa_system, session_tools=session_tools,
-                               min_user_speech_frames=d.get('min_user_speech_frames') or 0)
+                               min_user_speech_frames=d.get('min_user_speech_frames') or 0,
+                               yield_speech_grace_frames=d.get('yield_speech_grace_frames', 0))
             s.memories = list(memories)
             self.sessions[sid] = s
         self.inbox.put(('open', sid))

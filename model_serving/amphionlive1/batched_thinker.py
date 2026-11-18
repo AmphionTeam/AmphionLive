@@ -91,6 +91,7 @@ class BatchedThinker:
         self.zhist = torch.zeros(R, self.hist_len, fusion.dim, dtype=dtype, device=self.device)
         self.audio_yield_history = [None] * R if getattr(model, 'audio_yield_head', None) is not None else None
         # What the yield head reads on text-writing rows (``yield_head.readout_yield_logits``); the server may set it.
+        self.yield_null_logit_penalty = 0.0
         self.yield_readout = default_yield_readout(model)
         self.pos = [0] * R                      # host copy of each row's slot count
         # RoPE position = slot + rope_off[row]: 0 unless the row's middle was evicted (``evict``, an experiment).
@@ -426,7 +427,8 @@ class BatchedThinker:
                 text = torch.tensor([not closed[r] for r in rows], device=self.device)[:, None]
                 logits, new_history, _, _ = readout_yield_logits(
                     self.model, hidden.index_select(0, index)[:, None], self.in_user.index_select(0, index)[:, None],
-                    audio_history=past, text=text, readout=self.yield_readout)
+                    audio_history=past, text=text, readout=self.yield_readout,
+                    null_penalty=self.yield_null_logit_penalty)
                 probs.index_copy_(0, index, logits[:, 0].sigmoid())
                 for r, history in zip(rows, new_history.split(1)):
                     histories[r] = history

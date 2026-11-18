@@ -49,13 +49,14 @@ import yaml
 
 from amphionlive1 import hot_swap
 from amphionlive1.batched_engine import Engine
+from amphionlive1.deferred_listening import speech_grace_frames
 from amphionlive1.decode_presets import add_decode_preset_argument, apply_decode_preset
 from amphionlive1.engine import MODES
 from amphionlive1.long_session import add_long_arguments
 from amphionlive1.recording import CallRecorder, free_gb, record_name, source_commit
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
 from amphionlive1.model import load_model
-from amphionlive1.yield_head import YIELD_READOUTS
+from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
 from amphionlive1.talker import TalkerPool
 
 INPUT_SR = 16000
@@ -139,6 +140,7 @@ class BatchedServer:
                              native_resume_pad_bias=args.listening_resume_pad_bias,
                              native_settling_frames=args.listening_settling_frames,
                              encoder_cuda_graph=args.encoder_cuda_graph)
+        self.engine.thinker.yield_null_logit_penalty = args.yield_null_logit_penalty
         if args.yield_readout != 'auto':
             self.engine.thinker.yield_readout = args.yield_readout
         print(f'[serve] yield readout on text frames: {self.engine.thinker.yield_readout}', flush=True)
@@ -185,12 +187,15 @@ class BatchedServer:
         settings = {'start_pad_bias': a.start_pad_bias, 'opening_pad_bias': a.opening_pad_bias,
                     'yield_window': a.yield_window, 'yield_threshold': a.yield_threshold, 'eos_threshold': a.eos_threshold,
                     'bias_window': None if a.bias_window is None else list(a.bias_window),
-                    'min_user_speech_frames': a.min_user_speech_frames}
+                    'min_user_speech_frames': a.min_user_speech_frames,
+                    'yield_speech_grace_frames': getattr(a, 'yield_speech_grace_frames', 0)}
         for key, value in (overrides or {}).items():
             if key not in settings or value is None or key == 'eos_threshold':
                 continue
             if key == 'bias_window':
                 settings[key] = [int(v) for v in value]
+            elif key == 'yield_speech_grace_frames':
+                settings[key] = speech_grace_frames(value)
             elif key in ('yield_window', 'min_user_speech_frames'):
                 settings[key] = int(value)
             else:
@@ -210,6 +215,8 @@ class BatchedServer:
                             interruption=self.interruption,
                             assistant_instructions_sha256=self.instructions_sha256,
                             qa_assistant_prompt=self.args.qa_assistant_prompt,
+                            yield_readout=self.engine.thinker.yield_readout,
+                            yield_null_logit_penalty=self.engine.thinker.yield_null_logit_penalty,
                             decode=self.decode_settings()) if self.ready else {'ready': False}
             except Exception as error:      # racing the engine thread; the next poll gets it
                 body = {'ready': self.ready, 'error': repr(error)}
@@ -313,6 +320,8 @@ class BatchedServer:
                                       'assistant_instructions_sha256': self.instructions_sha256,
                                       'qa_assistant_prompt': self.args.qa_assistant_prompt,
                                       'decode': self.decode_settings(overrides),
+                                      'yield_readout': self.engine.thinker.yield_readout,
+                                      'yield_null_logit_penalty': self.engine.thinker.yield_null_logit_penalty,
                                       'native_listening': (self.engine.native_listening.status()
                                                            if self.engine.native_listening else None)}))
             async for message in ws:
@@ -369,6 +378,8 @@ class BatchedServer:
                 'mode': mode, 'voice': Path(self.voice_path(voice)).stem, 'engine': 'batched', 'sid': sid,
                 'checkpoint': self.checkpoint, 'source_commit': self.commit,
                 'decode': self.decode_settings(overrides), 'memories': len(first.get('memories') or []),
+                'yield_readout': self.engine.thinker.yield_readout,
+                'yield_null_logit_penalty': self.engine.thinker.yield_null_logit_penalty,
                 'run': self.run, 'assistant_instructions_sha256': self.instructions_sha256,
                 'qa_assistant_prompt': self.args.qa_assistant_prompt}
                 | ({'qa_system': session.qa_system} if getattr(session, 'qa_system', None) else {}),
@@ -421,6 +432,10 @@ def main():
     ap.add_argument('--voice-ref', default=str(VOICES_DIR / 'serena_en_ref_16k.wav'))
     ap.add_argument('--voices-dir', default=str(VOICES_DIR))
     add_decode_preset_argument(ap)
+    ap.add_argument('--yield-null-logit-penalty', type=null_logit_penalty, default=0.0,
+                    help='subtract from the auxiliary logit before the maximum in --yield-readout either')
+    ap.add_argument('--yield-speech-grace-frames', type=speech_grace_frames, default=0,
+                    help='retain confirmed speech for a delayed model yield score (0–20 frames of 80 ms)')
     ap.add_argument('--yield-threshold', type=float, default=None, help='default: --decode-preset')
     ap.add_argument('--yield-window', type=int, default=None, help='default: --decode-preset')
     ap.add_argument('--min-user-speech-frames', type=int, default=None,
