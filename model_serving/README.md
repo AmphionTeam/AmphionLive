@@ -252,6 +252,9 @@ with `Engine.open(..., talker_tags=True)` has tags such as `[Laughter]` inserted
 (never into the Thinker's reply or captions): at least one per reply after its first word/punctuation boundary (or at
 its end), each later boundary with probability `boundary_rate`. Placement is seeded by reply id and position, so
 streaming never changes tokens already sent. Each tag must be a single added token of the dots.tts in `dots_path`.
+The server opens a session that way when its `session.start` carries `"talker_tags": true` (a gateway sets it; strip
+it from clients). `talker_line: paraling` in the YAML is reported as `talker_line` in `/status` (default `standard`),
+so a gateway can route calls to servers by the TTS chain a user picked.
 
 ## 4. Run the server
 

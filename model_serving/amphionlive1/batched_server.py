@@ -77,6 +77,8 @@ class BatchedServer:
         self.args = args
         self.interruption = 'model_yield'
         cfg = yaml.safe_load(Path(args.config).read_text())
+        # Which TTS chain this server speaks with (/status talker_line), so a gateway can route by a user's choice.
+        self.talker_line = cfg.get('talker_line', 'standard')
         for key in ('talker_from', 'thinker_base'):
             if getattr(args, key, None):
                 cfg[key] = getattr(args, key)
@@ -211,6 +213,7 @@ class BatchedServer:
         if path == '/status':
             try:
                 body = dict(self.engine.status(), ready=self.ready, checkpoint=Path(self.checkpoint).name,
+                            talker_line=self.talker_line,
                             run=self.run, user_asr=self.args.user_asr,
                             interruption=self.interruption,
                             assistant_instructions_sha256=self.instructions_sha256,
@@ -289,7 +292,8 @@ class BatchedServer:
             await ws.send(json.dumps({'type': 'error', 'message': str(error)}))
             return
         sid = self.engine.open(emit, mode=mode, memories=memories, voice=self.voice_path(voice),
-                               decode=self.decode_settings(overrides), qa_system=qa_system, session_tools=tools)
+                               decode=self.decode_settings(overrides), qa_system=qa_system, session_tools=tools,
+                               talker_tags=first.get('talker_tags') is True)
         if sid is None:
             await ws.send(json.dumps({'type': 'error', 'message': 'server full'}))
             await ws.close()
