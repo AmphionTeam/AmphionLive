@@ -121,7 +121,8 @@ class CallRecorder:
         if self.stereo:
             user, _ = sf.read(self.dir / 'user_16k.wav', dtype='float32')
             assistant, _ = sf.read(self.dir / 'assistant_48k.wav', dtype='float32')
-            user48 = np.interp(np.arange(total) / 3.0, np.arange(len(user)), user, right=0.0).astype(np.float32)
+            user48 = (np.interp(np.arange(total) / 3.0, np.arange(len(user)), user, right=0.0).astype(np.float32)
+                      if len(user) else np.zeros(total, dtype=np.float32))
             sf.write(self.dir / 'stereo_48k.wav', np.stack([user48, assistant[:total]], 1), OUTPUT_SR)
         mic_pcm.unlink()
         speech_raw.unlink()

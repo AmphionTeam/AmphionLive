@@ -54,6 +54,7 @@ from amphionlive1.decode_presets import add_decode_preset_argument, apply_decode
 from amphionlive1.engine import MODES
 from amphionlive1.long_session import add_long_arguments
 from amphionlive1.recording import CallRecorder, free_gb, record_name, source_commit
+from amphionlive1.greeting import add_greeting_arguments, send_greeting
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
@@ -324,6 +325,7 @@ class BatchedServer:
                                       'yield_null_logit_penalty': self.engine.thinker.yield_null_logit_penalty,
                                       'native_listening': (self.engine.native_listening.status()
                                                            if self.engine.native_listening else None)}))
+            await send_greeting(ws, self.args, first, self.voice_path(voice), recorder)
             async for message in ws:
                 if closed.is_set():
                     break
@@ -431,6 +433,7 @@ def main():
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--voice-ref', default=str(VOICES_DIR / 'serena_en_ref_16k.wav'))
     ap.add_argument('--voices-dir', default=str(VOICES_DIR))
+    add_greeting_arguments(ap)
     add_decode_preset_argument(ap)
     ap.add_argument('--yield-null-logit-penalty', type=null_logit_penalty, default=0.0,
                     help='subtract from the auxiliary logit before the maximum in --yield-readout either')

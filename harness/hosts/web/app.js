@@ -759,6 +759,7 @@ function connect(current, credential) {
     updatePill(current);
     requestWakeLock(current);
   });
+  session.on('greeting', buffer => { if (mine()) current.audio.playGreeting(buffer); });
   session.on('audio', buffer => (current.downlink ? current.downlink.decode(buffer) : current.audio.play(buffer)));
   session.on('flush', () => {
     current.downlink?.flush(); // packets still decoding belong to the interrupted line
@@ -1689,7 +1690,7 @@ function openMemory() {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v35';
+const WEB_VERSION = 'v36';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

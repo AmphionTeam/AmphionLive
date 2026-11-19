@@ -86,6 +86,8 @@ export class SidecarAudioEngine {
   private controlQueue: Promise<void> = Promise.resolve();
   private playbackListeners: Array<(event: PlaybackEvent) => void> = [];
   private clockEpochMs: number | undefined;
+  private rawDevicesReady = false;
+  private pendingGreeting: unknown;
 
   constructor(
     private readonly binaryPath?: string,
@@ -120,6 +122,15 @@ export class SidecarAudioEngine {
   }
 
   sendData(message: unknown): void {
+    if (
+      this.transportMode === 'duplex-websocket' &&
+      !this.rawDevicesReady &&
+      (message as {greeting?: boolean} | undefined)?.greeting === true
+    ) {
+      // session.ready can arrive before the orchestrator opens the devices.
+      this.pendingGreeting = message;
+      return;
+    }
     this.request({type: 'sendData', message}).catch(() => {
       this.emitTransport({
         type: 'error',
@@ -139,7 +150,7 @@ export class SidecarAudioEngine {
           }),
       ...selection,
     });
-    this.clockEpochMs = clockEpochMs;
+    this.devicesOpened(clockEpochMs);
   }
 
   setTransportMode(mode: AudioTransportMode, outputSampleRate?: number): void {
@@ -179,8 +190,18 @@ export class SidecarAudioEngine {
       recordDir,
     });
     if (clockEpochMs === undefined) throw new Error('Audio engine returned no clock epoch');
-    this.clockEpochMs = clockEpochMs;
+    this.devicesOpened(clockEpochMs);
     return clockEpochMs;
+  }
+
+  private devicesOpened(clockEpochMs: number | undefined): void {
+    this.clockEpochMs = clockEpochMs;
+    this.rawDevicesReady = this.transportMode !== 'webrtc';
+    if (this.pendingGreeting) {
+      const greeting = this.pendingGreeting;
+      this.pendingGreeting = undefined;
+      this.sendData(greeting);
+    }
   }
 
   /** Queues a WAV file as microphone speech after anything already queued. */
