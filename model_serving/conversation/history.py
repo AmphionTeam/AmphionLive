@@ -1,7 +1,28 @@
 """Bounded, per-call voice history for text-only backend requests."""
+from functools import lru_cache
 import json
 import math
+import re
 import time
+
+
+@lru_cache(maxsize=1)
+def _language_detector():
+    # The gateway can be upgraded separately from the serving environment.
+    try:
+        from eld import LanguageDetector
+    except ImportError:
+        return None
+    return LanguageDetector()
+
+
+def _query_language(query):
+    detector = _language_detector()
+    if detector is None:
+        return None
+    prose = re.sub(r'```[\s\S]*?(?:```|$)|`[^`]*`|https?://\S+', ' ', query[:1000])
+    result = detector.detect(prose)
+    return result.language if result.language and result.is_reliable() else None
 
 
 class VoiceHistory:
@@ -95,13 +116,23 @@ def with_voice_context(payload, history, *, hosted):
     excerpt = query if len(query) <= 1000 else query[:500] + '…' + query[-499:]
     label = 'Current user question in their own words (possibly partial)' if wording else 'Current request'
     quoted = json.dumps(excerpt, ensure_ascii=False).replace('[', r'\u005b')
+    detected = _query_language(query)
+    explicit = re.search(r'(?:^|[.!?;,，。！？；\n])\s*(?:请你?|麻烦你?)?((?:用|以)[\u3400-\u9fff]{1,10}?(?:语|文|话)\s*(?:回答|回复|作答))', query) or re.search(
+        r'(?:^|[.!?;,，。！？；\n])\s*(?:please\s+)?((?:answer|respond|reply)\s+(?:only\s+)?in\s+(?:(?:simplified|traditional|brazilian|european)\s+)?[a-z]+)', query, re.I)
+    if explicit:
+        hint = 'Follow this explicit reply instruction from the user: ' + json.dumps(explicit.group(1), ensure_ascii=False) + '.\n'
+    elif detected:
+        hint = (f'Detected question language: {detected}. Use {detected} for an ordinary answer. '
+                'A requested translation or output language takes priority.\n')
+    else:
+        hint = ''
     language = ("Reply to the person who asked the question below. The task above is a handoff that may have been "
                 "translated. Choose the language from the grammar of their question below, and honor any explicit "
                 "request for a different output language. Use that language throughout your response, including when "
-                f"summarizing sources.\n{label}:\n{quoted}")
+                f"summarizing sources.\n{hint}{label}:\n{quoted}")
     # This field also lets a hosted bridge carry the cue beyond the transport's 8000-character task limit.
     fits = len(request) + len(language) + 2 <= 8000
-    payload['reply_language'] = {'query': excerpt, 'in_task': fits}
+    payload['reply_language'] = {'query': excerpt, 'in_task': fits, 'detected': detected}
     if not fits:
         return payload
     prefix = request

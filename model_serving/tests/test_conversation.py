@@ -246,13 +246,30 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Current request:", prompt)
         self.assertNotIn("Current user question in their own words", prompt)
 
+    async def test_detected_language_is_a_default_and_code_only_input_has_no_hint(self):
+        from conversation.history import _language_detector
+        if _language_detector() is None:
+            self.skipTest('ELD is optional for a separately deployed gateway')
+        runtime, link, agent, _, _, _ = self.make()
+        link.user_speech({"delta": "What does the word 火车 mean?", "final": False})
+        await runtime.from_model(link, self.call("解释火车的意思。"))
+        self.assertEqual(agent[-1]["reply_language"]["detected"], "en")
+        self.assertIn("Detected question language: en.", agent[-1]["arguments"]["text"])
+        self.final(runtime, link, "What does the word 火车 mean?")
+        await runtime.from_model(link, self.call("`git log`", frame=13))
+        self.assertIsNone(agent[-1]["reply_language"]["detected"])
+        self.assertNotIn("Detected question language:", agent[-1]["arguments"]["text"])
+
     async def test_language_rule_with_no_transcript_and_with_typed_override(self):
         runtime, link, agent, _, _, _ = self.make()
         await runtime.from_model(link, self.call("How far is it?"))
         self.assertIn("Current request:", agent[-1]["arguments"]["text"])
         runtime.typed(link, "请用法语回答：火车是什么？")
         await runtime.from_model(link, self.call("Explain what a train is.", frame=13))
-        self.assertIn('Current user question in their own words (possibly partial):\n"请用法语回答：火车是什么？"', agent[-1]["arguments"]["text"])
+        prompt = agent[-1]["arguments"]["text"]
+        self.assertIn('Current user question in their own words (possibly partial):\n"请用法语回答：火车是什么？"', prompt)
+        self.assertIn('explicit reply instruction from the user: "用法语回答"', prompt)
+        self.assertNotIn('Detected question language: zh', prompt)
 
     async def test_native_dispatches_model_call_without_waiting_for_optional_asr(self):
         runtime, link, agent, phone, _, _ = self.make()

@@ -334,7 +334,10 @@ user's words by default. The backend prompt labels the conversation as backgroun
 Typed input and available partial captions can also provide context. A later ASR final updates subsequent
 requests. Each handoff asks the backend to reply in the language of the current spoken or typed question,
 including when the frontend paraphrases it in another language. An explicit request for an output language
-takes precedence. When the current transcript is unavailable, the backend uses the current task wording.
+takes precedence. The gateway and local hosts identify the query language locally when confidence is high.
+Install `eld==1.0.6` in a separately managed Python gateway to enable the language hint. The backend still
+receives the original wording when detection is inconclusive. When the current transcript is unavailable,
+the backend uses the current task wording.
 An action can dispatch as soon as the frontend produces it.
 
 Both serving commands accept `--no-user-asr` to disable microphone transcription. To use Qwen3-ASR-0.6B,

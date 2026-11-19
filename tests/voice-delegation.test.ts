@@ -39,7 +39,7 @@ it('delivers the voice dialogue and current request to the backend model', async
     frame({type: 'user.text', delta: '', final: true, text: 'Friday afternoon.'});
     frame({type: 'reply.started'});
     frame({type: 'reply.text', delta: 'How many passengers?'});
-    frame({type: 'user.text', delta: 'Two people.', final: false});
+    frame({type: 'user.text', delta: 'What does the word 火车 mean?', final: false});
     expect(audio.setSpeakerSuppressed).not.toHaveBeenCalled();
     frame({type: 'yield'});
     frame({type: 'reply.text', delta: 'never delivered'});
@@ -53,12 +53,13 @@ it('delivers the voice dialogue and current request to the backend model', async
     const [request] = backend.takeInstructions();
     expect(request.text).toContain('"role":"user","content":"Friday afternoon."');
     expect(request.text).toContain('"role":"assistant","content":"How many passengers?"');
-    expect(request.text).toContain('"role":"user","content":"Two people."');
+    expect(request.text).toContain('"role":"user","content":"What does the word 火车 mean?"');
     expect(request.text).not.toMatch(/Fare|never delivered/);
     expect(request.text).toContain(
-      'Current user question in their own words (possibly partial):\n"Two people."'
+      'Current user question in their own words (possibly partial):\n"What does the word 火车 mean?"'
     );
     expect(request.text.startsWith('Find the train.')).toBe(true);
+    expect(request.text).toContain('Detected question language: en.');
   } finally {
     await session.stop();
   }
@@ -75,8 +76,16 @@ it('chooses the language per request even with stale history or no transcript', 
     context: [],
     mode: 'steer',
   });
-  expect(explicit).toContain('honor any explicit request for a different output language.');
+  expect(explicit).toContain('explicit reply instruction from the user: "用西班牙语回答"');
   expect(explicit).toContain(
     'Current user question in their own words (possibly partial):\n"请用西班牙语回答：什么是火车？"'
   );
+});
+
+it('leaves quoted and negated language requests in context', () => {
+  for (const query of ["What does 'reply in Spanish' mean?", 'Please do not reply in French.']) {
+    const prompt = submissionPrompt({text: query, mode: 'new', context: [], queryLanguage: 'en'});
+    expect(prompt).toContain('Detected question language: en.');
+    expect(prompt).not.toContain('Follow this explicit reply instruction');
+  }
 });

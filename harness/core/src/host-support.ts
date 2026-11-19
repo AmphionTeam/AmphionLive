@@ -6,7 +6,7 @@
 import type {Submission} from './types.js';
 
 /** Local hosts consume a voice handoff as one text prompt. */
-export function submissionPrompt({text, context, userQuery}: Submission): string {
+export function submissionPrompt({text, context, userQuery, queryLanguage}: Submission): string {
   // Preassembled redirects and ordinary host submissions carry no voice envelope.
   if (context === undefined && userQuery === undefined) return text;
   const turns = (context ?? []).slice(-12).map(({role, content}) => ({
@@ -20,10 +20,27 @@ export function submissionPrompt({text, context, userQuery}: Submission): string
   const label = userQuery
     ? 'Current user question in their own words (possibly partial)'
     : 'Current request';
+  const explicit =
+    query.match(
+      /(?:^|[.!?;,，。！？；\n])\s*(?:请你?|麻烦你?)?((?:用|以)[\u3400-\u9fff]{1,10}?(?:语|文|话)\s*(?:回答|回复|作答))/u
+    ) ??
+    query.match(
+      /(?:^|[.!?;,，。！？；\n])\s*(?:please\s+)?((?:answer|respond|reply)\s+(?:only\s+)?in\s+(?:(?:simplified|traditional|brazilian|european)\s+)?[a-z]+)/i
+    );
+  let hint = '';
+  if (explicit) {
+    hint =
+      'Follow this explicit reply instruction from the user: ' +
+      JSON.stringify(explicit[1]) +
+      '.\n';
+  } else if (queryLanguage) {
+    hint = `Detected question language: ${queryLanguage}. Use ${queryLanguage} for an ordinary answer. A requested translation or output language takes priority.\n`;
+  }
   parts.push(
     'Reply to the person who asked the question below. The task above is a handoff that may have been translated. ' +
       'Choose the language from the grammar of their question below, and honor any explicit request for a different output language. ' +
       'Use that language throughout your response, including when summarizing sources.\n' +
+      hint +
       label +
       ':\n' +
       JSON.stringify(excerpt)

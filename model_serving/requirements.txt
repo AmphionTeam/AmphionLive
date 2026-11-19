@@ -23,3 +23,4 @@ torchdiffeq==0.2.5         # dots.tts imports it (not in its own dependency list
 #   while NeMo's numba needs numpy<2, and the parts of dots used here run on numpy 1.26 (its other deps are above).
 
 webrtcvad-wheels==2.0.14   # CPU speech detection for post-reply sleep and optional Qwen captions
+eld==1.0.6                 # offline language identification for backend handoffs (gateway environment)

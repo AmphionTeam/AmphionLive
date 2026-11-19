@@ -290,6 +290,8 @@ export interface Submission {
   origin?: 'transcript';
   /** Latest user wording for this handoff, when captured before dispatch. */
   userQuery?: string;
+  /** Confident language identification of the query, before any handoff translation. */
+  queryLanguage?: string;
   /** The tail of the voice conversation, oldest first. */
   context?: ContextItem[];
   /** Images the instruction refers to, in the order it names them. */

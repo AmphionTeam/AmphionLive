@@ -44,7 +44,9 @@
   "engines": {
     "node": ">=20.0.0"
   },
-  "dependencies": {},
+  "dependencies": {
+    "eld": "2.1.1"
+  },
   "devDependencies": {
     "@types/node": "^20.0.0",
     "typescript": "^5.5.4",

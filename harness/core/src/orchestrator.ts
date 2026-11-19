@@ -1266,15 +1266,22 @@ export class Orchestrator {
     const currentUser = turns
       .filter(turn => turn.role === 'user' && turn.timestamp > lastDispatch)
       .at(-1);
+    const userQuery = sent || origin === 'transcript' ? request.text : currentUser?.text;
     let taskId: TaskId;
     try {
+      const {eld} = await import('eld/small');
+      const prose = (userQuery || request.text)
+        .slice(0, 1000)
+        .replace(/```[\s\S]*?(?:```|$)|`[^`]*`|https?:\/\/\S+/g, ' ');
+      const detected = eld.detect(prose);
       taskId = await this.harness.submit({
         text: attachments.text,
         mode,
         delegationId,
         ...(origin ? {origin} : {}),
         ...(attachments.images.length ? {images: attachments.images} : {}),
-        userQuery: sent || origin === 'transcript' ? request.text : currentUser?.text,
+        userQuery,
+        queryLanguage: detected.isReliable() ? detected.language : undefined,
         context: turns.map(turn => ({role: turn.role, content: turn.text})),
       });
     } catch (error) {
