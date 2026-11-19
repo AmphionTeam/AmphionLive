@@ -328,8 +328,10 @@ A client can override these for one session without a restart:
 
 ### Conversation history and idle inference
 
-On a delegation, the backend receives up to 12 recent turns from the current call, in order, with user and
-assistant roles. Each turn contributes up to 1,000 characters. Streaming Nemotron RNNT captions supply the
+On a delegation, the web coding backend receives recent user and assistant turns from the current call in
+chronological order. The structured transcript holds up to 128 turns and 24,000 characters of text. Long
+calls retain the most recent turns. If the last 12 exceed the budget, each still gets an excerpt. A single
+turn contributes up to 8,000 characters. Streaming Nemotron RNNT captions supply the
 user's words by default. The backend prompt labels the conversation as background to the current task.
 Typed input and available partial captions can also provide context. A later ASR final updates subsequent
 requests. Each handoff asks the backend to reply in the language of the current spoken or typed question,
@@ -340,9 +342,20 @@ receives the original wording when detection is inconclusive. When the current t
 the backend uses the current task wording.
 An action can dispatch as soon as the frontend produces it.
 
-The separately packaged H20 DSH worker for `livecode-dsh:20261119-session` has its own backend prompt and
-bridge. From the worker package root, run `git apply --check <patch>` and `git apply <patch>` with the
-[hosted worker patch](patches/h20-hosted-worker-language.patch), then run `npm ci` before building the image.
+The hosted web worker combines the structured voice transcript with the original task at dispatch. Its own
+prior requests, assistant messages and tool results stay in the native DSH session for that authenticated
+workspace across web calls and worker restarts. DSH compacts older context when the model window fills.
+The private session log stays on the existing workspace volume and counts toward its storage quota.
+An unreadable log or conflicting owner causes the worker to report a startup error.
+
+Build the worker from the repository root with
+`docker build -f model_serving/hosted/Dockerfile -t livecode-dsh:voice-context model_serving`.
+It targets `livecode-dsh:20261119-prompt` and also accepts
+`--build-arg HOSTED_BASE_IMAGE=livecode-dsh:20261119-session`. Roll out the conversation gateway runtime
+and the built worker image together. An older gateway can provide its smaller monitor transcript.
+On a Linux host with Docker and Python `aiohttp`, run
+`python model_serving/hosted/check_web_context.py livecode-dsh:voice-context` to check the worker’s actual
+model HTTP requests across calls, a restart and two isolated workspaces using a local provider fixture.
 
 Both serving commands accept `--no-user-asr` to disable microphone transcription. To use Qwen3-ASR-0.6B,
 start the optional sidecar and pass `--qwen-asr-url http://127.0.0.1:8802/transcribe` to the duplex server.

@@ -5,14 +5,30 @@
 
 import type {Submission} from './types.js';
 
+export const MAX_RECENT_VOICE_TURNS = 128;
+
 /** Local hosts consume a voice handoff as one text prompt. */
 export function submissionPrompt({text, context, userQuery, queryLanguage}: Submission): string {
   // Preassembled redirects and ordinary host submissions carry no voice envelope.
   if (context === undefined && userQuery === undefined) return text;
-  const turns = (context ?? []).slice(-12).map(({role, content}) => ({
-    role,
-    content: content.slice(-1000),
-  }));
+  const turns = (context ?? [])
+    .slice(-MAX_RECENT_VOICE_TURNS)
+    .map(({role, content}) => ({role, content}));
+  let budget = 24000;
+  let total = turns.reduce((sum, turn) => sum + Math.min(8000, turn.content.length), 0);
+  while (turns.length > 12 && total > budget) {
+    total -= Math.min(8000, turns.shift()!.content.length);
+  }
+  // Share space among the retained turns, giving unused space from short answers to longer ones.
+  const shortestFirst = [...turns].sort((a, b) => a.content.length - b.content.length);
+  for (const [i, turn] of shortestFirst.entries()) {
+    const limit = Math.min(8000, Math.floor(budget / (turns.length - i)));
+    if (turn.content.length > limit) {
+      const left = Math.floor(limit / 2);
+      turn.content = turn.content.slice(0, left) + '…' + turn.content.slice(left + 1 - limit);
+    }
+    budget -= turn.content.length;
+  }
   const parts = [text];
   if (turns.length) parts.push('Recent voice conversation (background)\n' + JSON.stringify(turns));
   const query = userQuery?.trim() || text;

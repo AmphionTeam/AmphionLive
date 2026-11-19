@@ -160,7 +160,7 @@ item to attach to, so `cloud-notices` sends them as session context prefixed `[B
 13. **Submit.** An interrupt first clears unsent progress and the spoken opening.
     `harness.submit` gets one `Submission`: `text` (pastes expanded), `mode`,
     `delegationId`, `origin: 'transcript'` for recovered delegations, `images`, and
-    `context` (up to 12 recent turns including available partial captions and typed input). The slot becomes
+    `context` (up to 128 recent turns including available partial captions and typed input). The slot becomes
     `{taskId, delegationId, instructions}`; a steer keeps the instruction set, a new task or
     interrupt starts a fresh one. If a task was running, the voice model gets a commentary
     receipt, not meant to be spoken: "Steer received: the background agent will apply it
@@ -462,7 +462,7 @@ in [controller.md](controller.md#on-demand-voice-and-standby).
 | A settled caption lingers; the status leaves "speaking" | 1.5 s; 1.5 s after the speaker falls quiet | `CAPTION_LINGER_MS`, `SPEAKER_IDLE_MS`, `harness/core/src/orchestrator.ts` |
 | Correction and stop repair grace | 800 ms | `REDIRECTION_GRACE_MS`, `harness/core/src/orchestrator.ts` |
 | A late server copy of a recovered correction is dropped | within 10 s | `RECOVERED_ECHO_MS`, `harness/core/src/orchestrator.ts` |
-| Voice turns sent with each submission | the last 12 | a literal in `harness/core/src/orchestrator.ts` |
+| Voice turns sent with each submission | up to 128 within a 24,000-character text budget | `harness/core/src/host-support.ts` |
 | Startup context | newest messages under 5000 tokens at 3 characters per token, one developer message | `DEFAULT_CONTEXT_BUDGET_TOKENS`, `harness/core/src/orchestrator.ts`; `CHARS_PER_TOKEN`, `harness/core/src/prompt.ts` |
 | Echo marking | the last 6 requests and results; 0.7 similarity, 0.6 containment, filler up to 10 tokens | `MAX_ECHO_SOURCES`, `harness/core/src/orchestrator.ts`; `REQUEST_SIMILARITY`, `RESULT_CONTAINMENT`, `FILLER_MAX_TOKENS`, `harness/core/src/echo.ts` |
 | Audio level poll | every 100 ms | `LEVEL_POLL_INTERVAL_MS`, `harness/core/src/orchestrator.ts` |

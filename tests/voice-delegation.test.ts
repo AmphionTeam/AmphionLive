@@ -89,3 +89,23 @@ it('leaves quoted and negated language requests in context', () => {
     expect(prompt).not.toContain('Follow this explicit reply instruction');
   }
 });
+
+it('retains all short recent turns and shares the text budget when turns are long', () => {
+  const context = Array.from({length: 30}, (_, i) => ({
+    role: 'assistant' as const,
+    content: 'turn ' + i,
+  }));
+  const prompt = submissionPrompt({text: 'Continue.', mode: 'new', context});
+  expect(prompt).toContain('"content":"turn 0"');
+  expect(prompt).toContain('"content":"turn 29"');
+  const long = context.map(({role, content}) => ({
+    role,
+    content: content + 'x'.repeat(9000) + content,
+  }));
+  const turns = JSON.parse(
+    submissionPrompt({text: 'Continue.', mode: 'new', context: long}).split('\n')[3]
+  );
+  expect(turns).toHaveLength(12);
+  expect(turns[0].content).toMatch(/^turn 18.*….*turn 18$/);
+  expect(turns[11].content).toMatch(/^turn 29.*….*turn 29$/);
+});

@@ -208,7 +208,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.final(runtime, link, latest)
         await runtime.from_model(link, self.call("Summarize."))
         self.assertEqual(agent[0]["original_user_text"], latest.strip())
-        self.assertEqual(len(agent[0]["voice_context"][0]["content"]), 1000)
+        self.assertEqual(agent[0]["voice_context"][0]["content"], latest.strip())
         await runtime.from_model(link, self.call("Check it again.", frame=13))
         self.assertEqual(len(agent), 2)
         self.assertNotIn("original_user_text", agent[1])
@@ -428,3 +428,40 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_web_handoff_preserves_recent_turns_independently_of_task_size():
+    from conversation.history import VoiceHistory, with_voice_context
+
+    history = VoiceHistory()
+    for i in range(30):
+        history.add('user' if i % 2 == 0 else 'assistant', f'turn {i}', i)
+    request = 'x' * 8000
+    payload = with_voice_context({'name': 'delegate', 'arguments': {'kind': 'task', 'text': request}},
+                                 history, hosted=True)
+    assert payload['arguments']['text'] == payload['voice_handoff']['task'] == request
+    assert [turn['content'] for turn in payload['voice_context']] == [f'turn {i}' for i in range(30)]
+
+    for i in range(12):
+        history.add('assistant', f'begin {i}' + 'x' * 9000 + f'end {i}', 50 + i)
+    snapshot = history.snapshot()
+    assert len(snapshot) == 12
+    assert sum(len(turn['content']) for turn in snapshot) == 24000
+    for i, turn in enumerate(snapshot):
+        assert turn['content'].startswith(f'begin {i}') and turn['content'].endswith(f'end {i}')
+
+
+def test_legacy_text_keeps_excerpts_of_each_recent_turn_in_the_wire_budget():
+    from conversation.history import VoiceHistory, with_voice_context
+
+    history = VoiceHistory()
+    for i in range(8):
+        history.add('user' if i % 2 == 0 else 'assistant', f'Start {i} ' + 'a' * 1800 + f' end {i}', i)
+    payload = with_voice_context({'name': 'delegate', 'arguments': {'kind': 'task', 'text': 'Continue.'}},
+                                 history, hosted=False)
+    text = payload['arguments']['text']
+    assert len(text) <= 8000
+    turns = json.loads(text.split('Recent voice conversation (background)\n')[1].splitlines()[0])
+    assert len(turns) == 8
+    assert all(t['content'].startswith(f'Start {i} ') and t['content'].endswith(f' end {i}')
+               for i, t in enumerate(turns))

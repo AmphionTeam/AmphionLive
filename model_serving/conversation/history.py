@@ -25,6 +25,18 @@ def _query_language(query):
     return result.language if result.language and result.is_reliable() else None
 
 
+def _excerpt(text, limit):
+    if len(text) <= limit:
+        return text
+    left = limit // 2
+    right = limit - left - 1
+    return text[:left] + '…' + (text[-right:] if right else '')
+
+
+MAX_RECENT_TURNS = 128
+VOICE_TEXT_BUDGET = 24000
+
+
 class VoiceHistory:
     def __init__(self):
         self.turns = []
@@ -40,16 +52,16 @@ class VoiceHistory:
         if role == 'user' and (self.last_user is None or started >= self.last_user[0]):
             # A short history excerpt must never be mislabeled as the user's complete instruction.
             self.last_user = (started, text if len(text) <= 8000 else None)
-        self.turns.append((started, role, text[-1000:]))
+        self.turns.append((started, role, _excerpt(text, 8000)))
         self.turns.sort(key=lambda item: item[0])
-        self.turns = self.turns[-12:]
+        self.turns = self.turns[-MAX_RECENT_TURNS:]
 
     def caption(self, frame):
         delta = frame.get('delta')
         now = time.monotonic()
         started, text = self.open.get('user', (now, ''))
         if isinstance(delta, str):
-            text = (text + delta)[-1000:]
+            text = _excerpt(text + delta, 8000)
         if frame.get('final'):
             age = frame.get('asr_age_ms')
             if isinstance(age, (int, float)) and math.isfinite(age) and age >= 0:
@@ -66,7 +78,7 @@ class VoiceHistory:
             self.open['assistant'] = (time.monotonic(), '')
         elif kind == 'reply.text' and not self.yielded and isinstance(frame.get('delta'), str):
             started, text = self.open.get('assistant', (time.monotonic(), ''))
-            self.open['assistant'] = (started, (text + frame['delta'])[-1000:])
+            self.open['assistant'] = (started, _excerpt(text + frame['delta'], 8000))
         elif kind in ('reply.done', 'yield') and not self.yielded:
             started, text = self.open.pop('assistant', (time.monotonic(), ''))
             self.yielded = kind == 'yield'
@@ -84,7 +96,56 @@ class VoiceHistory:
 
     def snapshot(self):
         items = self.turns + [(start, role, text) for role, (start, text) in self.open.items() if text.strip()]
-        return [{'role': role, 'content': text} for _, role, text in sorted(items, key=lambda x: x[0])[-12:]]
+        recent = sorted(items, key=lambda x: x[0])[-MAX_RECENT_TURNS:]
+        size = sum(len(text) for _, _, text in recent)
+        while len(recent) > 12 and size > VOICE_TEXT_BUDGET:
+            size -= len(recent.pop(0)[2])
+        # Share a text budget across turns. Short answers leave more space for longer ones.
+        remaining, budget = len(recent), VOICE_TEXT_BUDGET
+        turns = [None] * remaining
+        for index in sorted(range(remaining), key=lambda i: len(recent[i][2])):
+            _, role, text = recent[index]
+            content = _excerpt(text, budget // remaining)
+            turns[index] = {'role': role, 'content': content}
+            remaining -= 1
+            budget -= len(content)
+        return turns
+
+
+def _inline_history(turns, room):
+    """Fit excerpts from all recent speakers in the legacy text field where possible."""
+    def line(turn, limit):
+        item = {**turn, 'content': _excerpt(turn['content'], limit)}
+        # The bridge expands paste/image references before submitting the task.
+        return json.dumps(item, ensure_ascii=False).replace('[', r'\u005b')
+
+    def render(selected, limit):
+        return '[' + ', '.join(line(turn, limit) for turn in selected) + ']'
+
+    if not turns or room < 1:
+        return ''
+    full = render(turns, 8000)
+    if len(full) <= room:
+        return full
+    # When even small excerpts cannot fit, the latest turns have priority.
+    start = len(turns)
+    minimum = 0
+    for turn in reversed(turns):
+        minimum += len(line(turn, 24)) + 2
+        if minimum > room:
+            break
+        start -= 1
+    if start == len(turns):
+        return ''
+    selected = turns[start:]
+    low, high = 24, max(24, max(len(t['content']) for t in selected))
+    while low < high:
+        middle = (low + high + 1) // 2
+        if len(render(selected, middle)) <= room:
+            low = middle
+        else:
+            high = middle - 1
+    return render(selected, low)
 
 
 def with_voice_context(payload, history, *, hosted):
@@ -109,9 +170,6 @@ def with_voice_context(payload, history, *, hosted):
     # Reserve room for the full instruction on transports with an 8000-character task limit.
     if not isinstance(request, str) or not request.strip() or request.lstrip().startswith('/'):
         return payload
-    # The bridge expands bracketed paste/image references anywhere in the task.
-    # Escape their opening bracket inside historical JSON strings.
-    lines = [json.dumps(turn, ensure_ascii=False).replace('[', r'\u005b') for turn in turns]
     query = wording or request
     excerpt = query if len(query) <= 1000 else query[:500] + '…' + query[-499:]
     label = 'Current user question in their own words (possibly partial)' if wording else 'Current request'
@@ -133,15 +191,15 @@ def with_voice_context(payload, history, *, hosted):
     # This field also lets a hosted bridge carry the cue beyond the transport's 8000-character task limit.
     fits = len(request) + len(language) + 2 <= 8000
     payload['reply_language'] = {'query': excerpt, 'in_task': fits, 'detected': detected}
+    if hosted:
+        # A web worker formats these fields after receiving the length-limited tool call.
+        # Never infer the original task by splitting user-controlled prompt delimiters.
+        payload['voice_handoff'] = {'task': request, 'instruction': language}
     if not fits:
         return payload
-    prefix = request
-    while lines:
-        background = '[' + ', '.join(lines) + ']'
-        candidate = f'{request}\n\nRecent voice conversation (background)\n{background}'
-        if len(candidate) + len(language) + 2 <= 8000:
-            prefix = candidate
-            break
-        lines.pop(0)
+    header = '\n\nRecent voice conversation (background)\n'
+    room = 8000 - len(request) - len(language) - 2 - len(header)
+    background = _inline_history(turns, room)
+    prefix = request + header + background if background else request
     payload['arguments'] = {**arguments, key: f'{prefix}\n\n{language}'}
     return payload

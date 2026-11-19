@@ -121,3 +121,9 @@ python3 -m unittest discover -s tests -p test_conversation.py -q
 
 该更新不包含未通过的音频重听或上下文快照实验。H20 继续使用模型 yield 加 Silero 声学确认，
 主动 VAD 补充与 ASR 均关闭；重叠插话漏答仍属于已知限制。
+
+
+The web worker joins the gateway’s structured voice turns to the original task before handing it to DSH.
+DSH resumes the same private workspace session on later calls and after worker restarts, including its
+previous assistant replies and tool results. Older backend context follows DSH’s model-window compaction.
+See the [worker build and context limits](../../../model_serving/README.md#conversation-history-and-idle-inference).

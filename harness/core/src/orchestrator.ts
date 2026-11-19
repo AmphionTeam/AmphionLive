@@ -1,5 +1,5 @@
 import {draftCompletion, refinedDraft} from './draft.js';
-import {failureReason} from './host-support.js';
+import {failureReason, MAX_RECENT_VOICE_TURNS} from './host-support.js';
 import {classifyLine} from './echo.js';
 import {Playback} from './playback.js';
 import {
@@ -368,7 +368,7 @@ export class Orchestrator {
         const n = this.pastes.size + 1;
         this.pastes.set(n, input.text);
         this.typedTurns.push({role: 'user', text: input.text, timestamp: Date.now()});
-        if (this.typedTurns.length > 12) this.typedTurns.shift();
+        if (this.typedTurns.length > MAX_RECENT_VOICE_TURNS) this.typedTurns.shift();
         this.clearTyping();
         this.log(`user text #${n} (${input.text.length} characters)`);
         this.notify({type: 'user.text', n, text: input.text});
@@ -1255,13 +1255,13 @@ export class Orchestrator {
     const pending: PendingSubmission = {events: []};
     this.pendingSubmission = pending;
     const turns = [
-      ...this.exchanges.slice(-12).flatMap(exchange => exchange.turns),
+      ...this.exchanges.slice(-MAX_RECENT_VOICE_TURNS).flatMap(exchange => exchange.turns),
       ...this.typedTurns,
       ...Object.values(this.openTurns),
     ]
       .filter(turn => turn.text.trim())
       .sort((a, b) => a.timestamp - b.timestamp)
-      .slice(-12);
+      .slice(-MAX_RECENT_VOICE_TURNS);
     const lastDispatch = this.deliveredInstructions.at(-1)?.at ?? -Infinity;
     const currentUser = turns
       .filter(turn => turn.role === 'user' && turn.timestamp > lastDispatch)

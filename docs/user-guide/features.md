@@ -60,7 +60,7 @@ Devices last until the host restarts (in Codex CLI, until the session ends); see
 | Feature | Pi | DSH | Claude Code | Codex CLI |
 | --- | --- | --- | --- | --- |
 | Delegate requests to the coding agent word for word | Yes | Yes | Yes | Yes |
-| Include recent voice turns in an AmphionLive delegation | Yes | Yes | Yes | Yes |
+| Include recent user and assistant voice turns alongside the coding agent’s own session history | Yes | Yes | Yes | Yes |
 | Choose the delegated reply language from the current question or an explicit user request | Yes | Yes | Yes | Yes |
 | Pause AmphionLive inference after three seconds of post-reply silence and resume on speech | Yes | Yes | Yes | Yes |
 | Steer, interrupt or cancel a running task by voice | Yes | Yes | Yes | Yes, between tool calls |
