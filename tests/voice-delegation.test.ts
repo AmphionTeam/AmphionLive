@@ -1,4 +1,5 @@
 import {expect, it, vi} from 'vitest';
+import {submissionPrompt} from '../harness/core/src/host-support.js';
 import type {AudioEngine} from '../harness/core/src/types.js';
 import {Orchestrator} from '../harness/core/src/orchestrator.js';
 import {CodexHarnessAdapter} from '../harness/hosts/codex-cli/src/adapter.js';
@@ -54,8 +55,28 @@ it('delivers the voice dialogue and current request to the backend model', async
     expect(request.text).toContain('"role":"assistant","content":"How many passengers?"');
     expect(request.text).toContain('"role":"user","content":"Two people."');
     expect(request.text).not.toMatch(/Fare|never delivered/);
-    expect(request.text.endsWith('Find the train.')).toBe(true);
+    expect(request.text).toContain(
+      'Current user question in their own words (possibly partial):\n"Two people."'
+    );
+    expect(request.text.startsWith('Find the train.')).toBe(true);
   } finally {
     await session.stop();
   }
+});
+
+it('chooses the language per request even with stale history or no transcript', () => {
+  const context = [{role: 'user' as const, content: '上次的问题。'}];
+  const french = submissionPrompt({text: 'Que signifie 火车 ?', context, mode: 'new'});
+  expect(french).toContain('Current request:');
+  expect(french).toMatch(/Current request:\n"Que signifie 火车/);
+  const explicit = submissionPrompt({
+    text: 'Explain what a train is.',
+    userQuery: '请用西班牙语回答：什么是火车？',
+    context: [],
+    mode: 'steer',
+  });
+  expect(explicit).toContain('honor any explicit request for a different output language.');
+  expect(explicit).toContain(
+    'Current user question in their own words (possibly partial):\n"请用西班牙语回答：什么是火车？"'
+  );
 });

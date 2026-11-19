@@ -51,6 +51,16 @@ class VoiceHistory:
             self.yielded = kind == 'yield'
             self.add('assistant', text if self.yielded else frame.get('text', text), started)
 
+    def current_user_wording(self):
+        users = [(started, text) for started, role, text in self.turns if role == 'user']
+        if self.last_user and self.last_user[1]:
+            users.append(self.last_user)
+        if 'user' in self.open:
+            users.append(self.open['user'])
+        # A delayed ASR final retains its utterance start, so an earlier call cannot set the language.
+        return max((item for item in users if item[0] > self.dispatched_at),
+                   default=(0., ''), key=lambda item: (item[0], len(item[1])))[1]
+
     def snapshot(self):
         items = self.turns + [(start, role, text) for role, (start, text) in self.open.items() if text.strip()]
         return [{'role': role, 'content': text} for _, role, text in sorted(items, key=lambda x: x[0])[-12:]]
@@ -62,16 +72,17 @@ def with_voice_context(payload, history, *, hosted):
     if payload.get('name') != 'delegate' or not isinstance(arguments, dict) or arguments.get('kind') == 'cancel':
         return payload
     turns = history.snapshot()
-    if not turns:
-        return payload
-    payload = dict(payload, voice_context=turns)
+    wording = history.current_user_wording()
+    payload = dict(payload)
+    if turns:
+        payload['voice_context'] = turns
     if hosted:
         # The hosted reply verifier and its intent filters prefer the current user's own words.
         if history.last_user and history.turns[-1][1] == 'user':
             started, latest = history.last_user
             if latest and started > history.dispatched_at and not history.open.get('user'):
                 payload.setdefault('original_user_text', latest)
-        history.dispatched_at = time.monotonic()
+    history.dispatched_at = time.monotonic()
     key = 'text' if 'text' in arguments else 'task'
     request = arguments.get(key, '')
     # Reserve room for the full instruction on transports with an 8000-character task limit.
@@ -80,11 +91,26 @@ def with_voice_context(payload, history, *, hosted):
     # The bridge expands bracketed paste/image references anywhere in the task.
     # Escape their opening bracket inside historical JSON strings.
     lines = [json.dumps(turn, ensure_ascii=False).replace('[', r'\u005b') for turn in turns]
+    query = wording or request
+    excerpt = query if len(query) <= 1000 else query[:500] + '…' + query[-499:]
+    label = 'Current user question in their own words (possibly partial)' if wording else 'Current request'
+    quoted = json.dumps(excerpt, ensure_ascii=False).replace('[', r'\u005b')
+    language = ("Reply to the person who asked the question below. The task above is a handoff that may have been "
+                "translated. Choose the language from the grammar of their question below, and honor any explicit "
+                "request for a different output language. Use that language throughout your response, including when "
+                f"summarizing sources.\n{label}:\n{quoted}")
+    # This field also lets a hosted bridge carry the cue beyond the transport's 8000-character task limit.
+    fits = len(request) + len(language) + 2 <= 8000
+    payload['reply_language'] = {'query': excerpt, 'in_task': fits}
+    if not fits:
+        return payload
+    prefix = request
     while lines:
         background = '[' + ', '.join(lines) + ']'
-        prompt = f'{request}\n\nRecent voice conversation (background)\n{background}'
-        if len(prompt) <= 8000:
-            payload['arguments'] = {**arguments, key: prompt}
+        candidate = f'{request}\n\nRecent voice conversation (background)\n{background}'
+        if len(candidate) + len(language) + 2 <= 8000:
+            prefix = candidate
             break
         lines.pop(0)
+    payload['arguments'] = {**arguments, key: f'{prefix}\n\n{language}'}
     return payload

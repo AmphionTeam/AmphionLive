@@ -288,6 +288,8 @@ export interface Submission {
   delegationId?: string;
   /** A correction recovered from a user transcript rather than a server delegation. */
   origin?: 'transcript';
+  /** Latest user wording for this handoff, when captured before dispatch. */
+  userQuery?: string;
   /** The tail of the voice conversation, oldest first. */
   context?: ContextItem[];
   /** Images the instruction refers to, in the order it names them. */

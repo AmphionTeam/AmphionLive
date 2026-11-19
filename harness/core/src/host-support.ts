@@ -5,14 +5,30 @@
 
 import type {Submission} from './types.js';
 
-/** Text-only host APIs carry the recent voice turns as quoted background to the current request. */
-export function submissionPrompt({text, context}: Submission): string {
-  if (!context?.length) return text;
-  const turns = context.slice(-12).map(({role, content}) => ({
+/** Local hosts consume a voice handoff as one text prompt. */
+export function submissionPrompt({text, context, userQuery}: Submission): string {
+  // Preassembled redirects and ordinary host submissions carry no voice envelope.
+  if (context === undefined && userQuery === undefined) return text;
+  const turns = (context ?? []).slice(-12).map(({role, content}) => ({
     role,
     content: content.slice(-1000),
   }));
-  return `Recent voice conversation (background)\n${JSON.stringify(turns)}\n\nCurrent request\n${text}`;
+  const parts = [text];
+  if (turns.length) parts.push('Recent voice conversation (background)\n' + JSON.stringify(turns));
+  const query = userQuery?.trim() || text;
+  const excerpt = query.length <= 1000 ? query : query.slice(0, 500) + '…' + query.slice(-499);
+  const label = userQuery
+    ? 'Current user question in their own words (possibly partial)'
+    : 'Current request';
+  parts.push(
+    'Reply to the person who asked the question below. The task above is a handoff that may have been translated. ' +
+      'Choose the language from the grammar of their question below, and honor any explicit request for a different output language. ' +
+      'Use that language throughout your response, including when summarizing sources.\n' +
+      label +
+      ':\n' +
+      JSON.stringify(excerpt)
+  );
+  return parts.join('\n\n');
 }
 
 const LOCK = Symbol.for('livecode.microphone-owner');

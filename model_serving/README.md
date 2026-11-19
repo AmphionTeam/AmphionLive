@@ -332,7 +332,10 @@ On a delegation, the backend receives up to 12 recent turns from the current cal
 assistant roles. Each turn contributes up to 1,000 characters. Streaming Nemotron RNNT captions supply the
 user's words by default. The backend prompt labels the conversation as background to the current task.
 Typed input and available partial captions can also provide context. A later ASR final updates subsequent
-requests. An action can dispatch as soon as the frontend produces it.
+requests. Each handoff asks the backend to reply in the language of the current spoken or typed question,
+including when the frontend paraphrases it in another language. An explicit request for an output language
+takes precedence. When the current transcript is unavailable, the backend uses the current task wording.
+An action can dispatch as soon as the frontend produces it.
 
 Both serving commands accept `--no-user-asr` to disable microphone transcription. To use Qwen3-ASR-0.6B,
 start the optional sidecar and pass `--qwen-asr-url http://127.0.0.1:8802/transcribe` to the duplex server.

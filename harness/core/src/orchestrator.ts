@@ -1254,6 +1254,18 @@ export class Orchestrator {
     this.log(`delegation ${delegationId} submitted as ${mode}`);
     const pending: PendingSubmission = {events: []};
     this.pendingSubmission = pending;
+    const turns = [
+      ...this.exchanges.slice(-12).flatMap(exchange => exchange.turns),
+      ...this.typedTurns,
+      ...Object.values(this.openTurns),
+    ]
+      .filter(turn => turn.text.trim())
+      .sort((a, b) => a.timestamp - b.timestamp)
+      .slice(-12);
+    const lastDispatch = this.deliveredInstructions.at(-1)?.at ?? -Infinity;
+    const currentUser = turns
+      .filter(turn => turn.role === 'user' && turn.timestamp > lastDispatch)
+      .at(-1);
     let taskId: TaskId;
     try {
       taskId = await this.harness.submit({
@@ -1262,16 +1274,8 @@ export class Orchestrator {
         delegationId,
         ...(origin ? {origin} : {}),
         ...(attachments.images.length ? {images: attachments.images} : {}),
-        // The tail of the conversation, so the backend sees more than the final sentence.
-        context: [
-          ...this.exchanges.slice(-12).flatMap(exchange => exchange.turns),
-          ...this.typedTurns,
-          ...Object.values(this.openTurns),
-        ]
-          .filter(turn => turn.text.trim())
-          .sort((a, b) => a.timestamp - b.timestamp)
-          .slice(-12)
-          .map(turn => ({role: turn.role, content: turn.text})),
+        userQuery: sent || origin === 'transcript' ? request.text : currentUser?.text,
+        context: turns.map(turn => ({role: turn.role, content: turn.text})),
       });
     } catch (error) {
       this.pendingSubmission = undefined;

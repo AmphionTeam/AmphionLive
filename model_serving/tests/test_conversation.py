@@ -220,13 +220,39 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         prompt = agent[0]["arguments"]["text"]
         self.assertIn("[paste #1]", prompt)
         self.assertNotIn("[paste #7]", prompt)
-        self.assertEqual(json.loads(prompt.splitlines()[-1])[0]["content"], "See [paste #7].")
+        self.assertEqual(json.loads(prompt.split("Recent voice conversation (background)\n")[1].splitlines()[0])[0]["content"], "See [paste #7].")
         await runtime.from_model(link, self.call("/status", frame=13))
         self.assertEqual(agent[1]["arguments"]["text"], "/status")
         request = "a" * 8000
         await runtime.from_model(link, self.call(request, frame=14))
         self.assertEqual(agent[2]["arguments"]["text"], request)
         self.assertTrue(agent[2]["voice_context"])
+        self.assertFalse(agent[2]["reply_language"]["in_task"])
+
+    async def test_reply_language_tracks_current_query_even_when_handoff_changes_language(self):
+        runtime, link, agent, _, _, _ = self.make()
+        self.final(runtime, link, "之前我们在讨论火车。")
+        await runtime.from_model(link, self.call("讨论火车。"))
+        runtime.observe_voice(link, {"type": "reply.done", "text": "还想知道什么？"})
+        link.user_speech({"delta": "What does 高铁 mean?", "final": False})
+        await runtime.from_model(link, self.call("解释一下高铁。", frame=13))
+        prompt = agent[-1]["arguments"]["text"]
+        self.assertIn('Current user question in their own words (possibly partial):\n"What does 高铁 mean?"', prompt)
+        self.assertIn("explicit request for a different output language", prompt)
+        self.assertNotIn("original_user_text", agent[-1])
+        self.final(runtime, link, "What does 高铁 mean?")
+        await runtime.from_model(link, self.call("Comment dit-on train en japonais ?", frame=14))
+        prompt = agent[-1]["arguments"]["text"]
+        self.assertIn("Current request:", prompt)
+        self.assertNotIn("Current user question in their own words", prompt)
+
+    async def test_language_rule_with_no_transcript_and_with_typed_override(self):
+        runtime, link, agent, _, _, _ = self.make()
+        await runtime.from_model(link, self.call("How far is it?"))
+        self.assertIn("Current request:", agent[-1]["arguments"]["text"])
+        runtime.typed(link, "请用法语回答：火车是什么？")
+        await runtime.from_model(link, self.call("Explain what a train is.", frame=13))
+        self.assertIn('Current user question in their own words (possibly partial):\n"请用法语回答：火车是什么？"', agent[-1]["arguments"]["text"])
 
     async def test_native_dispatches_model_call_without_waiting_for_optional_asr(self):
         runtime, link, agent, phone, _, _ = self.make()
