@@ -1,3 +1,4 @@
+import {submissionPrompt} from '@amphionlive/core/host-support';
 import type {
   AgentMessageKind,
   BackendEvent,
@@ -154,7 +155,7 @@ export class CodexHarnessAdapter implements ControlledHarness {
         id,
         input: {
           mode: 'new',
-          text: work.redirect.map(item => item.text).join('\n\n'),
+          text: work.redirect.map(submissionPrompt).join('\n\n'),
           images: work.redirect.flatMap(item => item.images ?? []),
         },
         started: false,
@@ -281,7 +282,7 @@ export class CodexHarnessAdapter implements ControlledHarness {
     this.outbox.push({
       taskId,
       mode,
-      text: input.text,
+      text: submissionPrompt(input),
       ...(input.images?.length ? {images: input.images} : {}),
     });
     this.changed();

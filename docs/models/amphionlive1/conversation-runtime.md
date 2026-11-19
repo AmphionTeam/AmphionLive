@@ -20,7 +20,7 @@
 | 模式 | 执行决策 | 用途 |
 | --- | --- | --- |
 | `legacy` | 兼容策略主动派活，原生调用受旧规则约束 | 显式兼容配置，依赖用户 ASR |
-| `model_native` | 仅合法的原生模型调用，不改写任务参数，不按主题拦截 | H20 当前部署配置；须配套支持关联封套的执行端 |
+| `model_native` | 仅执行合法的原生模型调用，派发给 Agent 时附上会话上下文 | H20 当前部署配置；须配套支持关联封套的执行端 |
 | `shadow` | 只执行兼容策略，观察原生调用并记录差异 | 采集漏调用/差异证据，不双重执行 |
 
 原生调用一经模型生成并通过协议校验即派发，不等待 ASR，不使用 ASR 文本识别意图，
@@ -54,7 +54,7 @@ python3 -c 'import conversation_loader; print(conversation_loader.API_VERSION)'
 
 ```bash
 DUPLEX_CONVERSATION_MODE=model_native
-DUPLEX_USER_ASR=0
+DUPLEX_USER_ASR=1
 # 以下两项仅在使用兼容模式或账号灰度时需要。
 DUPLEX_DIRECT_REPLY_TIMEOUT=4
 # DUPLEX_CONVERSATION_USERS_FILE=/data2/livecode-duplex/config/conversation-users.json
@@ -75,12 +75,12 @@ DUPLEX_DIRECT_REPLY_TIMEOUT=4
 不能通过放宽校验上线。镜像 `livecode-dsh:20261105-conversation-r1` 已包含适配和预热池支持，
 `image` 和 `pool_image` 必须一起切换。先核对在用容器；不能给旧池分配的账号直接开启 native。
 
-模型独立服务默认 `--no-user-asr`，H20 launcher 默认 `DUPLEX_USER_ASR=0`；需要字幕才显式设置 1。
+模型独立服务默认启用编码器流式转写。部署时若 launcher 显式关闭字幕，设置 `DUPLEX_USER_ASR=1` 可开启。委派时携带本次会话最近 12 条用户和助手消息，托管执行器与结果核验器均从任务正文读取上下文。
 关闭的是 Nemotron RNNT 转写头，语音编码器仍负责给 Thinker 输入音频。
 `session.ready` 和模型 `/status` 上报 `user_asr`、`interruption=model_yield`。
 用户字幕关闭后网页不再显示“这句没识别出文字”。声纹字幕为另行主动开启的实验功能。
 打断由模型 yield 预测控制；浏览器音量检测只更新“正在听”指示，不清空播放队列，
-只有收到模型 `yield` 才立即清空播放并等候下一次 `reply.started`。没有额外加载 VAD 模型。
+只有收到模型 `yield` 才立即清空播放并等候下一次 `reply.started`。回复结束后的空闲检测使用 CPU WebRTC VAD。
 
 ## 排查与回退
 

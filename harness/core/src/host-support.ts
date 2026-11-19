@@ -3,6 +3,18 @@
  * module imports nothing, so a host can use it while it starts.
  */
 
+import type {Submission} from './types.js';
+
+/** Text-only host APIs carry the recent voice turns as quoted background to the current request. */
+export function submissionPrompt({text, context}: Submission): string {
+  if (!context?.length) return text;
+  const turns = context.slice(-12).map(({role, content}) => ({
+    role,
+    content: content.slice(-1000),
+  }));
+  return `Recent voice conversation (background)\n${JSON.stringify(turns)}\n\nCurrent request\n${text}`;
+}
+
 const LOCK = Symbol.for('livecode.microphone-owner');
 
 type LockStore = Record<symbol, symbol | undefined>;

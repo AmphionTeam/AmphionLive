@@ -5,6 +5,7 @@ import re
 import time
 
 from .config import POLICY_VERSION, RoutingConfig
+from .history import VoiceHistory, with_voice_context
 from .legacy import HOSTED_REALTIME_POLICY, PROGRESS_REQUEST, hosted_turn_kind, legacy_tool_payload
 from .capabilities import HOSTED_CAPABILITIES
 from .presentation import WAITING_LINES, hosted_voice_result, waiting_phase
@@ -32,6 +33,7 @@ class ConversationState:
         self.asr_open = False
         self.cancelled_utterance = False
         self.user_text = ""
+        self.history = VoiceHistory()
         self.user_turn = 0
         self.delegated_turn = -1
         self.recovered_turn = -1
@@ -87,6 +89,7 @@ class ConversationState:
                 and now - self.waiting_notice_at >= WAITING_NOTICE_SECONDS)
 
     def user_speech(self, frame):
+        self.history.caption(frame)
         self.user_at = time.monotonic()
         if self.policy_mode == "model_native":
             return
@@ -146,6 +149,7 @@ class ConversationRuntime:
 
     def typed(self, link, text):
         if text.strip():
+            link.history.add('user', text, time.monotonic())
             link.stop_direct_reply()
             link.cancelled = link.cancelled_utterance = False
             link.voice_gate = link.voice_gate_read = False
@@ -322,6 +326,7 @@ class ConversationRuntime:
         link.direct_reply_task = asyncio.create_task(recover())
 
     def observe_voice(self, link, frame):
+        link.history.reply(frame)
         kind = frame.get("type")
         if kind == "session.ready":
             link.result_speech = frame.get("result_speech") is True
@@ -519,6 +524,8 @@ class ConversationRuntime:
                 if len(link.call_records) > 512:
                     del link.call_records[next(iter(link.call_records))]
             payload["conversation"] = dict(frame["conversation"])
+            payload = with_voice_context(payload, link.history,
+                                         hosted=bool(link.agent.credential and link.agent.credential[0] == 'hosted'))
             await self.to_agent(link, payload)
             link.reply_turn = link.user_turn
             link.stop_direct_reply()

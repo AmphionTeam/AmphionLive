@@ -160,7 +160,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         link.user_speech(frame)
         runtime.observe_user(link, frame)
 
-    async def test_native_never_uses_legacy_routing_or_rewrites_model_arguments(self):
+    async def test_native_preserves_model_action_and_adds_context_on_hosted_delivery(self):
         runtime, link, agent, _, model, _ = self.make()
         with patch("conversation.runtime.hosted_turn_kind", side_effect=AssertionError("legacy decision")), \
                 patch("conversation.runtime.legacy_tool_payload", side_effect=AssertionError("legacy rewrite")):
@@ -168,9 +168,65 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(agent)
             call = self.call("查询天气能力示例")
             await runtime.from_model(link, call)
-            self.assertEqual(agent[0]["arguments"], {"kind": "task", "text": "查询天气能力示例"})
-            self.assertNotIn("original_user_text", agent[0])
+            self.assertEqual(call["arguments"], {"kind": "task", "text": "查询天气能力示例"})
+            self.assertTrue(agent[0]["arguments"]["text"].startswith("查询天气能力示例"))
+            self.assertIn("你会查天气吗", agent[0]["arguments"]["text"])
+            self.assertEqual(agent[0]["original_user_text"], "你会查天气吗")
             self.assertFalse(model)
+
+    async def test_hosted_executor_and_verifier_receive_prior_voice_turns(self):
+        runtime, link, agent, _, _, _ = self.make()
+        self.final(runtime, link, "We leave Friday.")
+        runtime.observe_voice(link, {"type": "reply.started"})
+        runtime.observe_voice(link, {"type": "reply.text", "delta": "From which city?"})
+        runtime.observe_voice(link, {"type": "reply.done", "text": "From which city?"})
+        link.user_speech({"delta": "Shenzhen", "final": False})
+        self.final(runtime, link, "Shenzhen.")
+        call = self.call("Find trains.")
+        await runtime.from_model(link, call)
+        self.assertEqual(call["arguments"]["text"], "Find trains.")
+        turns = agent[0]["voice_context"]
+        self.assertEqual([(t["role"], t["content"]) for t in turns],
+                         [("user", "We leave Friday."), ("assistant", "From which city?"), ("user", "Shenzhen.")])
+        prompt = agent[0]["arguments"]["text"]
+        self.assertIn(json.dumps(turns, ensure_ascii=False), prompt)
+        self.assertTrue(prompt.startswith("Find trains."))
+        self.assertTrue(runtime.accept_agent_frame(link, {"type": "task.update", "status": "running",
+                                                        "conversation": agent[0]["conversation"]}))
+        self.assertEqual(ConversationState().history.snapshot(), [])
+
+    async def test_personal_agent_receives_voice_history_in_its_task_text(self):
+        runtime, link, agent, _, _, _ = self.make(credential=None)
+        self.final(runtime, link, "There are two passengers.")
+        await runtime.from_model(link, self.call("Find trains."))
+        self.assertIn("two passengers", agent[0]["arguments"]["text"])
+        self.assertNotIn("original_user_text", agent[0])
+
+    async def test_hosted_current_user_text_is_whole_and_not_reused_for_a_later_call(self):
+        runtime, link, agent, _, _, _ = self.make()
+        latest = "Please preserve the start. " + "detail " * 200
+        self.final(runtime, link, latest)
+        await runtime.from_model(link, self.call("Summarize."))
+        self.assertEqual(agent[0]["original_user_text"], latest.strip())
+        self.assertEqual(len(agent[0]["voice_context"][0]["content"]), 1000)
+        await runtime.from_model(link, self.call("Check it again.", frame=13))
+        self.assertEqual(len(agent), 2)
+        self.assertNotIn("original_user_text", agent[1])
+
+    async def test_voice_context_preserves_commands_and_attachment_references(self):
+        runtime, link, agent, _, _, _ = self.make()
+        self.final(runtime, link, "See [paste #7].")
+        await runtime.from_model(link, self.call("Inspect [paste #1]."))
+        prompt = agent[0]["arguments"]["text"]
+        self.assertIn("[paste #1]", prompt)
+        self.assertNotIn("[paste #7]", prompt)
+        self.assertEqual(json.loads(prompt.splitlines()[-1])[0]["content"], "See [paste #7].")
+        await runtime.from_model(link, self.call("/status", frame=13))
+        self.assertEqual(agent[1]["arguments"]["text"], "/status")
+        request = "a" * 8000
+        await runtime.from_model(link, self.call(request, frame=14))
+        self.assertEqual(agent[2]["arguments"]["text"], request)
+        self.assertTrue(agent[2]["voice_context"])
 
     async def test_native_dispatches_model_call_without_waiting_for_optional_asr(self):
         runtime, link, agent, phone, _, _ = self.make()

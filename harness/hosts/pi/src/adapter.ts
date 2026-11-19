@@ -1,3 +1,4 @@
+import {submissionPrompt} from '@amphionlive/core/host-support';
 import type {
   ContextEvent,
   ExtensionAPI,
@@ -283,14 +284,16 @@ export class PiHarnessAdapter implements HarnessAdapter {
       .filter((item): item is ContextItem => item !== undefined);
   }
 
-  async submit({text, mode, delegationId, origin}: Submission): Promise<TaskId> {
+  async submit(input: Submission): Promise<TaskId> {
+    const {mode, delegationId, origin} = input;
+    const text = this.findCommand(input.text) ? input.text : submissionPrompt(input);
     // Anything said while a step is being stopped joins the redirecting turn;
     // a second abort while the first is in flight would only lose the join.
     if (mode !== 'new' && this.interrupt) {
       const interrupt = this.interrupt;
       if (delegationId) {
         interrupt.delegationIds.push(delegationId);
-        this.emitSubmitted(interrupt.taskId, delegationId, 'steer', text, origin);
+        this.emitSubmitted(interrupt.taskId, delegationId, 'steer', input.text, origin);
       }
       interrupt.texts.push(text);
       return interrupt.taskId;
@@ -299,7 +302,7 @@ export class PiHarnessAdapter implements HarnessAdapter {
     // already joined to it: the fresh run is aborted as soon as it exists.
     if (mode === 'interrupt' && this.pendingTaskId && !this.activeTaskId) {
       const taskId = this.pendingTaskId;
-      if (delegationId) this.emitSubmitted(taskId, delegationId, 'interrupt', text, origin);
+      if (delegationId) this.emitSubmitted(taskId, delegationId, 'interrupt', input.text, origin);
       this.pendingJoins = [];
       const pending = this.pendingInterrupt ?? {taskId, texts: [], delegationIds: []};
       if (delegationId) pending.delegationIds.push(delegationId);
@@ -312,7 +315,7 @@ export class PiHarnessAdapter implements HarnessAdapter {
       const pending = this.pendingInterrupt;
       if (delegationId) {
         pending.delegationIds.push(delegationId);
-        this.emitSubmitted(pending.taskId, delegationId, 'steer', text, origin);
+        this.emitSubmitted(pending.taskId, delegationId, 'steer', input.text, origin);
       }
       pending.texts.push(text);
       return pending.taskId;
@@ -322,7 +325,7 @@ export class PiHarnessAdapter implements HarnessAdapter {
     if (mode !== 'new' && this.pendingTaskId && !this.activeTaskId) {
       const taskId = this.pendingTaskId;
       const delegationIds = delegationId ? [delegationId] : [];
-      if (delegationId) this.emitSubmitted(taskId, delegationId, 'steer', text, origin);
+      if (delegationId) this.emitSubmitted(taskId, delegationId, 'steer', input.text, origin);
       this.pendingJoins.push({text, delegationIds});
       return taskId;
     }
@@ -337,7 +340,7 @@ export class PiHarnessAdapter implements HarnessAdapter {
         queued: true,
       });
       if (delegationId) {
-        this.emitSubmitted(taskId, delegationId, 'steer', text, origin);
+        this.emitSubmitted(taskId, delegationId, 'steer', input.text, origin);
       }
       this.contain(() => this.deliver(text, 'steer'));
       return taskId;
@@ -346,12 +349,12 @@ export class PiHarnessAdapter implements HarnessAdapter {
     // then resend the instruction as the same task's next turn.
     if (mode === 'interrupt' && this.activeTaskId) {
       const taskId = this.activeTaskId;
-      if (delegationId) this.emitSubmitted(taskId, delegationId, 'interrupt', text, origin);
+      if (delegationId) this.emitSubmitted(taskId, delegationId, 'interrupt', input.text, origin);
       this.startInterrupt(taskId, [text], delegationId ? [delegationId] : []);
       return taskId;
     }
     const taskId = this.createTaskId();
-    if (delegationId) this.emitSubmitted(taskId, delegationId, 'new', text, origin);
+    if (delegationId) this.emitSubmitted(taskId, delegationId, 'new', input.text, origin);
     // A fresh task cannot start while a run or a redirect is in flight; it goes
     // out when the work ahead of it settles.
     if (

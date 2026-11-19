@@ -351,7 +351,7 @@ export type RealtimeEvent =
   | {type: 'input_transcript.added'; transcript: string}
   | {type: 'output_transcript.added'; transcript: string}
   /** A finished turn; `transcript` is authoritative when non-empty. */
-  | {type: 'turn.done'; role: 'user' | 'assistant'; transcript: string}
+  | {type: 'turn.done'; role: 'user' | 'assistant'; transcript: string; startedAt?: number}
   | {
       type: 'delegation.created';
       delegationId: string;
@@ -436,6 +436,8 @@ export interface Delivery {
 
 /** How the core drives a frontend beyond the notices it words itself. */
 export interface FrontendProtocol {
+  /** The frontend controls speaker interruption using its model's yield events. */
+  nativeInterruption?: boolean;
   /** The model answers approvals by voice; otherwise they are answered on screen. */
   voiceApproval: boolean;
   /** A correction the model only acknowledged is delegated for it. */

@@ -10,11 +10,11 @@ def parse(*argv):
     return parser.parse_args(list(argv))
 
 
-def test_no_asr_decoder_and_no_continuation_by_default():
+def test_encoder_captions_and_idle_pause_by_default():
     args = parse()
-    assert args.user_asr is False and args.continuation is False
+    assert args.user_asr and args.idle_pause and not args.continuation and args.qwen_asr_url is None
 
 
-def test_captions_and_continuation_are_opt_in():
-    args = parse('--user-asr', '--continuation', '--asr-language', 'zh-CN')
-    assert args.user_asr and args.continuation and args.asr_language == 'zh-CN'
+def test_asr_and_idle_can_be_disabled_independently_of_continuation():
+    args = parse('--no-user-asr', '--no-idle-pause', '--continuation', '--asr-language', 'zh-CN')
+    assert not args.user_asr and not args.idle_pause and args.continuation and args.asr_language == 'zh-CN'

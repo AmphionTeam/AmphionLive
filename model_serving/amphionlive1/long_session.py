@@ -311,7 +311,7 @@ class BatchedLongSessions:
         th = self.engine.thinker
         for s in sessions:
             st = getattr(s, 'long', None)
-            if st is None or not s.ready or s.closed or s.row is None:
+            if st is None or not s.ready or s.closed or s.row is None or (s.idle and s.idle.paused):
                 continue
             if not hasattr(st, 'policy'):
                 st.policy = self.policy.with_overrides(getattr(s, 'long_overrides', None))
@@ -507,9 +507,11 @@ class SingleLongSession:
 def add_long_arguments(ap) -> None:
     """The command-line flags of both servers for user captions and continuation."""
     import argparse
-    ap.add_argument('--user-asr', action=argparse.BooleanOptionalAction, default=False,
-                    help="off: the server loads no ASR decoder. On: send the user's speech as user.text captions "
-                         "from the Nemotron RNNT head; that text is not model input unless --continuation")
+    ap.add_argument('--user-asr', action=argparse.BooleanOptionalAction, default=True,
+                    help="send user.text captions for backend conversation history (default: encoder RNNT)")
+    ap.add_argument('--qwen-asr-url', help='use the optional Qwen3-ASR-0.6B /transcribe endpoint for user captions')
+    ap.add_argument('--idle-pause', action=argparse.BooleanOptionalAction, default=True,
+                    help='suspend model steps after a finished reply and three seconds of microphone silence')
     ap.add_argument('--asr-language', default='auto', help="the RNNT's language prompt (auto, zh-CN, en-US, ...)")
     ap.add_argument('--asr-final-ms', type=int, default=800, help='a caption line ends after this much without words')
     ap.add_argument('--continuation', action=argparse.BooleanOptionalAction, default=False,

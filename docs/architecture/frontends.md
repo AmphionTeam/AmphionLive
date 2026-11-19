@@ -225,8 +225,8 @@ the [frame protocol](#the-frame-protocol).
   when constructed with a logger; `registerLabFrontends` passes none, so hosts log nothing
   from it.
 
-The client receives no user transcript, so core's barge-in, correction repair and the
-user's side of captions and exchanges do not apply; only the model's replies are shown.
+The client forwards user ASR deltas and finalized lines into captions and the backend conversation history.
+The frontend handles interruption through the model’s yield events.
 For the same reason, and because the raw transport records no audio on real devices,
 `/live record` yields nothing with FlexiSLM
 ([lab/README.md](../recording/README.md#flexislm-and-recording)).

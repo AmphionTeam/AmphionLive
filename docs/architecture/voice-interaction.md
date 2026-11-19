@@ -160,7 +160,7 @@ item to attach to, so `cloud-notices` sends them as session context prefixed `[B
 13. **Submit.** An interrupt first clears unsent progress and the spoken opening.
     `harness.submit` gets one `Submission`: `text` (pastes expanded), `mode`,
     `delegationId`, `origin: 'transcript'` for recovered delegations, `images`, and
-    `context` (the last 12 settled voice turns). The slot becomes
+    `context` (up to 12 recent turns including available partial captions and typed input). The slot becomes
     `{taskId, delegationId, instructions}`; a steer keeps the instruction set, a new task or
     interrupt starts a fresh one. If a task was running, the voice model gets a commentary
     receipt, not meant to be spoken: "Steer received: the background agent will apply it
@@ -407,7 +407,7 @@ These rules decide what the user hears and sees, not what the agent receives.
 - **Barge-in.** When user speech starts while the speaker plays, a speakable waits for its
   reply, or a reply is in progress, `Playback` (`harness/core/src/playback.ts`) suppresses
   the speaker and the engine drops queued and arriving audio, until the first speech that
-  answers the new input. It needs user transcripts, which FlexiSLM does not send
+  answers the new input. AmphionLive handles speaker interruption through native yield events
   ([frontends.md](frontends.md#what-the-frontend-does)).
 - **Cut-off notices.** A result, failure or agent message the user talked over is shown by
   the host instead, as is whatever is unsaid when the session stops

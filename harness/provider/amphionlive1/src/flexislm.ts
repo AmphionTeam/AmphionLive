@@ -79,6 +79,7 @@ export type FlexiSlmClientFrame =
 /** Server → client JSON frames; the model's speech comes as binary PCM16 48 kHz frames. */
 export type FlexiSlmServerFrame =
   | {type: 'session.ready'; mode: FlexiSlmMode; output_sample_rate: number}
+  | {type: 'user.text'; delta: string; final: boolean; text?: string; asr_age_ms?: number}
   | {type: 'reply.started'; frame: number}
   | {type: 'reply.text'; frame: number; delta: string}
   | {type: 'reply.done'; frame: number; reason: string; text: string}
@@ -140,6 +141,7 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
     this.frontend = METADATA[mode];
     const delegation = mode === 'delegation';
     this.protocol = {
+      nativeInterruption: true,
       voiceApproval: false,
       repairsCorrections: false,
       userInput: delegation,
@@ -289,19 +291,35 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
 
   private handleFrame(frame: FlexiSlmServerFrame): void {
     switch (frame.type) {
+      case 'user.text':
+        if (frame.final) {
+          this.emit({
+            type: 'turn.done',
+            role: 'user',
+            transcript: frame.text ?? '',
+            ...(typeof frame.asr_age_ms === 'number' && Number.isFinite(frame.asr_age_ms)
+              ? {startedAt: Date.now() - Math.max(0, frame.asr_age_ms)}
+              : {}),
+          });
+        } else if (frame.delta) {
+          this.emit({type: 'input_transcript.added', transcript: frame.delta});
+        }
+        break;
       case 'reply.started':
         this.endSpeech();
         this.suppressSpeaker(false);
         break;
       case 'reply.text':
+        if (this.speakerSuppressed) break;
         this.speech += frame.delta;
         this.emit({type: 'output_transcript.added', transcript: frame.delta});
         break;
       case 'reply.done':
-        this.endSpeech();
+        if (!this.speakerSuppressed) this.endSpeech(frame.text || this.speech);
         break;
       case 'yield':
         // The rest of the cut-off line must not play.
+        this.endSpeech();
         this.suppressSpeaker(true);
         break;
       case 'tool_call':
@@ -362,9 +380,9 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
   }
 
   /** Only what was said reaches the transcript; a reply cut by a yield keeps what came before. */
-  private endSpeech(): void {
-    if (!this.speech) return;
-    this.emit({type: 'turn.done', role: 'assistant', transcript: this.speech});
+  private endSpeech(transcript = this.speech): void {
+    if (!transcript) return;
+    this.emit({type: 'turn.done', role: 'assistant', transcript});
     this.speech = '';
   }
 

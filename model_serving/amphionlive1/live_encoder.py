@@ -142,6 +142,12 @@ class LiveUserEncoder:
                     self.mel, self.mel_base = self.mel[:, keep_mel:], self.mel_base + keep_mel
         return len(self.frames)
 
+    def reset_acoustic_cache(self):
+        """Start a new utterance after skipped silence, keeping the mel clock and emitted frame indices."""
+        initial = self.enc.get_initial_cache_state(batch_size=1, dtype=torch.float32, device=self.device)
+        for cache, initial_cache in zip(self.cache, initial):
+            cache.copy_(initial_cache)
+
     def _graph(self):
         """The shared graphed step, holding this session's caches."""
         if not self.cuda_graph:
@@ -207,11 +213,22 @@ class PooledUserEncoder(LiveUserEncoder):
         self.audio = torch.cat([self.audio, pcm.to(torch.float32).reshape(-1).cpu()])
         return len(self.frames)
 
+    def reset_acoustic_cache(self):
+        self.pool.reset_row(self.row)
+
+    @property
+    def next_mel_end(self):
+        return self.mel_used + (self.first_mel if not self.mel_used else self.chunk_mel)
+
+    @property
+    def chunk_ready(self):
+        return self.samples >= (self.next_mel_end - 1) * HOP + HALF_WINDOW
+
     def next_chunk(self):
         """The next chunk's mel ``[feat, len]`` and whether it is the first, or None while its audio is incomplete."""
         first = self.mel_used == 0
-        end = self.mel_used + (self.first_mel if first else self.chunk_mel)
-        if self.samples < (end - 1) * HOP + HALF_WINDOW:
+        end = self.next_mel_end
+        if not self.chunk_ready:
             return None
         with torch.autocast(device_type=self.device.type, enabled=False):
             self._extend_mel(end)
@@ -286,12 +303,15 @@ class BatchedEncoder:
         if not self.free:
             raise RuntimeError('encoder pool full')
         r = self.free.pop()
+        self.reset_row(r)
+        return r
+
+    def reset_row(self, r: int) -> None:
         for c, init in zip(self.cache, self.initial):
             if c.dim() > 1:
                 c[:, r:r + 1].copy_(init)
             else:
                 c[r:r + 1].copy_(init)
-        return r
 
     def free_row(self, r: int) -> None:
         self.free.append(r)

@@ -17,7 +17,7 @@ Long calls and user captions (``long_session``, ``user_asr``; additive, older cl
 
 - ``{"type": "user.text", "delta": "...", "final": false}``: the user's speech as text, appended to the current
   line; ``{"type": "user.text", "delta": "", "final": true, "text": "<the whole line>"}`` ends the line (after
-  ``--asr-final-ms`` without new words, at a continuation, or at the session's end). ``--user-asr`` turns it on; it is off.
+  ``--asr-final-ms`` without new words, at a continuation, or at the session's end). ``--no-user-asr`` disables captions.
 - ``{"type": "session.continued", "reason": "context_limit", "frame": f, "context_tokens": n}``: the session reached
   ``--continue-at`` of its ``--max-slots`` Thinker cache and was continued in place at a quiet point (a fresh state
   with the same mode / memories / voice plus a transcript of the call); audio, events and frame numbers go on.
@@ -49,6 +49,7 @@ import yaml
 
 from amphionlive1 import hot_swap
 from amphionlive1.batched_engine import Engine
+from amphionlive1.qwen_captions import QwenCaptions
 from amphionlive1.deferred_listening import speech_grace_frames
 from amphionlive1.decode_presets import add_decode_preset_argument, apply_decode_preset
 from amphionlive1.engine import MODES
@@ -139,7 +140,7 @@ class BatchedServer:
                                                          if args.native_listening else None),
                              native_resume_pad_bias=args.listening_resume_pad_bias,
                              native_settling_frames=args.listening_settling_frames,
-                             encoder_cuda_graph=args.encoder_cuda_graph)
+                             encoder_cuda_graph=args.encoder_cuda_graph, idle_pause=args.idle_pause)
         self.engine.thinker.yield_null_logit_penalty = args.yield_null_logit_penalty
         if args.yield_readout != 'auto':
             self.engine.thinker.yield_readout = args.yield_readout
@@ -158,7 +159,7 @@ class BatchedServer:
     def _setup_long(self, cfg: dict, args) -> None:
         from amphionlive1.long_session import BatchedLongSessions, Policy
         transcriber = None
-        if args.user_asr:
+        if args.user_asr and not args.qwen_asr_url:
             from amphionlive1.user_asr import make_transcriber
             t = time.time()
             transcriber = make_transcriber(cfg['encoder_path'], self.device, max_rows=args.max_sessions,
@@ -166,6 +167,8 @@ class BatchedServer:
                                            cuda_graph=args.cuda_graph)
             n = transcriber.warm_up()
             print(f'[serve] user transcriber ready in {time.time() - t:.0f} s ({n} graphs)', flush=True)
+        elif args.user_asr:
+            print('[serve] user ASR: Qwen caption sidecar', flush=True)
         else:
             print(f'[serve] user ASR off; interruption uses {self.interruption}', flush=True)
         policy = Policy(args.max_slots, continue_at=args.continue_at, fmt=args.continue_format,
@@ -305,6 +308,8 @@ class BatchedServer:
         recorder = self.open_recorder(first, sid, mode, voice, overrides, session)
         closed = asyncio.Event()
         ready = asyncio.Event()
+        captions = (QwenCaptions(self.args.qwen_asr_url, lambda event: self.engine.caption(sid, event), self.args.asr_final_ms)
+                    if self.args.user_asr and self.args.qwen_asr_url else None)
         sender = asyncio.create_task(self._send(ws, out, ready, closed, sid, recorder))
         try:
             await asyncio.wait({asyncio.ensure_future(ready.wait()), asyncio.ensure_future(closed.wait())},
@@ -315,6 +320,7 @@ class BatchedServer:
             await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'input_sample_rate': INPUT_SR,
                                       'output_sample_rate': DOTS_SR, 'frame_ms': 80,
                                       'model': Path(self.checkpoint).name, 'user_asr': self.args.user_asr,
+                                      'idle_pause': self.args.idle_pause,
                                       'interruption': self.interruption,
                                       'result_speech': True,
                                       'assistant_instructions_sha256': self.instructions_sha256,
@@ -329,6 +335,8 @@ class BatchedServer:
                     break
                 if isinstance(message, bytes):
                     data = message[:len(message) // 2 * 2]
+                    if captions:
+                        captions.push(data)
                     if recorder is not None:
                         recorder.audio_in(data)
                     pcm = np.frombuffer(data, dtype='<i2').astype(np.float32) / 32768.0
@@ -349,6 +357,8 @@ class BatchedServer:
         except Exception as error:      # the client went away
             print(f'[serve] session {sid} connection ended: {error!r}', flush=True)
         finally:
+            if captions:
+                await captions.close()
             self.engine.close(sid)
             try:
                 await asyncio.wait_for(closed.wait(), 10)

@@ -254,6 +254,7 @@ export class Orchestrator {
   private lastState: LiveCodeState | undefined;
   private readonly protocol: FrontendProtocol;
   // Typed text and images, numbered as the voice model saw them.
+  private readonly typedTurns: TranscriptEntry[] = [];
   private readonly pastes = new Map<number, string>();
   private readonly images = new Map<number, ImageInput>();
   private imageCount = 0;
@@ -366,6 +367,8 @@ export class Orchestrator {
         if (!input.text.trim()) return false;
         const n = this.pastes.size + 1;
         this.pastes.set(n, input.text);
+        this.typedTurns.push({role: 'user', text: input.text, timestamp: Date.now()});
+        if (this.typedTurns.length > 12) this.typedTurns.shift();
         this.clearTyping();
         this.log(`user text #${n} (${input.text.length} characters)`);
         this.notify({type: 'user.text', n, text: input.text});
@@ -778,9 +781,11 @@ export class Orchestrator {
   private handleRealtimeEvent(event: RealtimeEvent): void {
     switch (event.type) {
       case 'input_transcript.added':
-        if (event.transcript.trim()) this.reportCutOff();
+        if (event.transcript.trim() && !this.protocol.nativeInterruption) {
+          this.reportCutOff();
+          this.playback.inputStarted(this.replyPending);
+        }
         if (event.transcript.trim() && !this.openTurns.user) this.clearRedirection();
-        if (event.transcript.trim()) this.playback.inputStarted(this.replyPending);
         // A tapped turn is being spoken; it now ends with the utterance, not the silence timeout.
         if (event.transcript.trim() && this.talk === 'turn') clearTimeout(this.talkTimer);
         this.appendTranscript('user', event.transcript);
@@ -791,7 +796,7 @@ export class Orchestrator {
         break;
       case 'turn.done':
         this.log(`turn.done ${event.role}: ${event.transcript}`);
-        this.finishTurn(event.role, event.transcript);
+        this.finishTurn(event.role, event.transcript, event.startedAt);
         break;
       case 'delegation.created':
         this.log(`delegation.created ${event.delegationId}: ${event.text}`);
@@ -837,7 +842,7 @@ export class Orchestrator {
    * Settles the open turn of `role`. A turn.done for a turn that already
    * settled without one only corrects the stored text.
    */
-  private finishTurn(role: Role, transcript = ''): void {
+  private finishTurn(role: Role, transcript = '', startedAt?: number): void {
     const authoritative = transcript.trim();
     const turn = this.openTurns[role];
     // A reply that began after the notice and was spoken through delivered it.
@@ -876,7 +881,7 @@ export class Orchestrator {
       this.settle({
         role,
         text: authoritative,
-        timestamp: Date.now(),
+        timestamp: startedAt ?? Date.now(),
         done: true,
         working: false,
         prompted,
@@ -995,7 +1000,7 @@ export class Orchestrator {
   private turnEnded(role: Role): void {
     if (role === 'user') {
       if (this.talk === 'turn') this.changeTalk('idle');
-      this.playback.inputFinished(this.replyPending);
+      if (!this.protocol.nativeInterruption) this.playback.inputFinished(this.replyPending);
     } else {
       this.playback.outputFinished();
       this.replyPending = false;
@@ -1258,8 +1263,13 @@ export class Orchestrator {
         ...(origin ? {origin} : {}),
         ...(attachments.images.length ? {images: attachments.images} : {}),
         // The tail of the conversation, so the backend sees more than the final sentence.
-        context: this.exchanges
-          .flatMap(exchange => exchange.turns)
+        context: [
+          ...this.exchanges.slice(-12).flatMap(exchange => exchange.turns),
+          ...this.typedTurns,
+          ...Object.values(this.openTurns),
+        ]
+          .filter(turn => turn.text.trim())
+          .sort((a, b) => a.timestamp - b.timestamp)
           .slice(-12)
           .map(turn => ({role: turn.role, content: turn.text})),
       });

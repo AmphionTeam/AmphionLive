@@ -184,8 +184,8 @@
 
 - 生产网关 `DUPLEX_MAX_SESSION_SECONDS` 默认 1200 s（20 分钟），会先于 21 分钟的缓存上限把通话断掉；
   要让续接生效，需要调高这个值（以及确认 `--max-slots`）。
-- 默认参数：`--user-asr` 关，服务不加载 RNNT 转写头；`--continuation` **默认关**（鉴于第 4 节的质量结论；关闭时行为与之前一样：
-  到上限时该会话以 error 结束）。需要字幕时加 `--user-asr`，实验或灰度续接时加 `--continuation`。
+- 本节实验时的参数：`--user-asr` 关，服务不加载 RNNT 转写头；`--continuation` **默认关**（鉴于第 4 节的质量结论；关闭时行为与之前一样：
+  到上限时该会话以 error 结束）。当前服务默认开启编码器字幕，`--no-user-asr` 可关闭。实验或灰度续接时加 `--continuation`。
 
 ## 6. 文件
 

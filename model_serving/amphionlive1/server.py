@@ -27,8 +27,8 @@ Server to client:
   {"type": "stats", "frame": f, "backlog_frames": n, "input_lag_ms": l, "frame_ms_p50": x, "frame_ms_max": y}
       every 2 s; input_lag_ms is how long the newest audio waited before its frames ran
   {"type": "error", "message": "..."}
-  {"type": "user.text", "delta": "...", "final": false}   only with ``--user-asr`` (off by default): a caption,
-                         not an input. The server loads no separate ASR or VAD model.
+  {"type": "user.text", "delta": "...", "final": false}   streaming encoder caption for the backend conversation history.
+                         Use --no-user-asr to disable captions.
   {"type": "session.continued", "reason": "context_limit", "frame": f, "context_tokens": n}
                          the Thinker cache reached --continue-at of --max-slots; the session went on in place from a
                          fresh state plus a transcript of the call (``long_session``); a reply cut by a forced
@@ -54,6 +54,7 @@ import numpy as np
 import torch
 import yaml
 
+from amphionlive1.idle import PostReplyIdle, listening
 from amphionlive1.engine import MODES, GraphedThinker, LiveDuplexSession
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
 from amphionlive1.long_session import Policy, SingleLongSession, add_long_arguments
@@ -98,7 +99,7 @@ class SessionRecorder:
     def event(self, event: dict) -> None:
         pcm = event.get('pcm48k')
         if pcm is not None:
-            self.speech.append((int(event['frame']), pcm.numpy().copy()))
+            self.speech.append((int(event.get('capture_frame', event['frame'])), pcm.numpy().copy()))
             return
         row = {k: v for k, v in event.items() if not k.startswith('_')}
         row['t'] = round(time.time() - self.start, 3)
@@ -140,6 +141,7 @@ class SessionRecorder:
 # (checkpoint-5000 on) needs header_frames: 1 and talker_number_words: true; checkpoint-4000 of the first run has
 # neither. Serving a v2 checkpoint with the whole header per frame gives no replies, or a header the model was never
 # trained on if it is patched in per frame.
+from amphionlive1.qwen_captions import QwenCaptions
 from amphionlive1.deferred_listening import speech_grace_frames
 from amphionlive1.decode_presets import add_decode_preset_argument, apply_decode_preset
 from amphionlive1.run_settings import RUN_KEYS, run_settings
@@ -206,7 +208,7 @@ class Server:
             print(f'[serve] talker process ready ({self.talker.wait_ready():.0f} s with warm-up)', flush=True)
         self.thinker = GraphedThinker(self.model, args.max_slots) if args.cuda_graph else None
         self.transcriber, self.long = None, None
-        if args.user_asr:
+        if args.user_asr and not args.qwen_asr_url:
             from amphionlive1.user_asr import make_transcriber
             self.transcriber = make_transcriber(cfg['encoder_path'], self.device, max_rows=2,
                                                 language=args.asr_language,
@@ -214,8 +216,10 @@ class Server:
                                                 cuda_graph=args.cuda_graph)
             self.transcriber.warm_up()
             print('[serve] user ASR on: Nemotron RNNT captions only; not fed to the Thinker', flush=True)
+        elif args.user_asr:
+            print('[serve] user ASR: Qwen caption sidecar', flush=True)
         else:
-            print('[serve] user ASR off; no VAD model', flush=True)
+            print('[serve] user ASR off', flush=True)
         for mode in MODES:     # first-use allocations, kernels and CUDA graphs, before anyone is waiting
             session = self.new_session(mode, [])
             session.push_audio(torch.zeros(INPUT_SR * 3))   # past the first encoder chunk: captures its graph
@@ -332,16 +336,26 @@ class Server:
             policy=Policy(self.args.max_slots, continue_at=self.args.continue_at, fmt=self.args.continue_format,
                           budget=self.args.continue_budget, method=self.args.continue_method,
                         trim=self.args.continue_trim, evict_window=self.args.evict_window or None), log=lambda line: print(line, flush=True))
+        def wake():
+            session.encoder.reset_acoustic_cache()
+            if self.transcriber:
+                self.long.pending.extend(self.transcriber.restart_utterance(self.long.st.stream))
+        session.idle = PostReplyIdle(on_wake=wake) if self.args.idle_pause else None
         worker = threading.Thread(target=self._work, args=(session, work, loop, out), daemon=True)
         worker.start()
         await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'input_sample_rate': INPUT_SR,
                                   'output_sample_rate': DOTS_SR, 'frame_ms': 80,
-                                  'model': Path(self.args.checkpoint).name,
+                                  'model': Path(self.args.checkpoint).name, 'user_asr': self.args.user_asr,
+                                  'idle_pause': self.args.idle_pause,
                                   'decode': dict(self.decode_settings(overrides), yield_readout=session.yield_readout)}))
         sender = asyncio.create_task(self._send(ws, out))
+        captions = (QwenCaptions(self.args.qwen_asr_url, lambda e: work.put(('caption', e)), self.args.asr_final_ms)
+                    if self.args.user_asr and self.args.qwen_asr_url else None)
         try:
             async for message in ws:
                 if isinstance(message, bytes):
+                    if captions:
+                        captions.push(message[:len(message) // 2 * 2])
                     if recorder is not None:
                         recorder.audio_in(message[:len(message) // 2 * 2])
                     pcm = np.frombuffer(message[:len(message) // 2 * 2], dtype='<i2').astype(np.float32) / 32768.0
@@ -357,6 +371,8 @@ class Server:
         except Exception as error:      # the client went away
             print(f'[serve] connection ended: {error!r}', flush=True)
         finally:
+            if captions:
+                await captions.close()
             work.put(('close',))
             await loop.run_in_executor(None, worker.join)
             sender.cancel()
@@ -403,10 +419,15 @@ class Server:
                 items.append(work.get_nowait())
             audio, closing = [], False
             for item in items:
-                if item[0] == 'insert':
+                if item[0] == 'caption':
+                    self.long.observe([item[1]])
+                    emit(item[1])
+                elif item[0] == 'insert':
                     if audio:       # audio before the text runs first
                         self._push(session, torch.cat(audio), emit)
                         audio = []
+                    if session.idle:
+                        session.idle.inserted()
                     session.insert(item[1], item[2])
                     if self.long is not None:
                         self.long.on_insert(item[1], item[2])
@@ -432,6 +453,7 @@ class Server:
                 recent = session.frame_seconds[-50:]
                 lag = self.lags['packet_to_frames'][-1] if self.lags['packet_to_frames'] else 0.0
                 emit({'type': 'stats', 'frame': session.f, 'backlog_frames': session.backlog_frames,
+                      'idle_paused': bool(session.idle and session.idle.paused),
                       'input_lag_ms': round(1000 * lag),
                       'frame_ms_p50': round(1000 * statistics.median(recent), 1),
                       'frame_ms_max': round(1000 * max(recent), 1)})
@@ -448,13 +470,23 @@ class Server:
         def frame_done(events):
             # Sent as soon as the frame is done: after a stall the backlog catches up in this one push, and the
             # reply's first speech must not wait for all of it.
+            if session.idle:
+                session.idle.observe(events)
             if self.long is not None:
+                deliver(self.long.take_captions())
                 self.long.observe(events)
             deliver(events)
         try:
-            session.push_audio(pcm, on_frame=frame_done)
-            if self.long is not None:
-                deliver(self.long.after_push())
+            # Recheck the model state between encoder chunks when the transport delivers a burst.
+            packets = pcm.split(2560) if session.idle else (pcm,)
+            for packet in packets:
+                if session.idle:
+                    packet = session.idle.admit(packet, listening(session))
+                    if not packet.numel():
+                        continue
+                session.push_audio(packet, on_frame=frame_done)
+                if self.long is not None:
+                    deliver(self.long.after_push())
         except Exception as error:
             import traceback
             traceback.print_exc()

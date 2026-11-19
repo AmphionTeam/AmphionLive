@@ -326,6 +326,29 @@ A client can override these for one session without a restart:
 `meta.json`). Replaying one recording under several settings is how the table above was made
 (`tools/live_replay_check.py`, section 7).
 
+### Conversation history and idle inference
+
+On a delegation, the backend receives up to 12 recent turns from the current call, in order, with user and
+assistant roles. Each turn contributes up to 1,000 characters. Streaming Nemotron RNNT captions supply the
+user's words by default. The backend prompt labels the conversation as background to the current task.
+Typed input and available partial captions can also provide context. A later ASR final updates subsequent
+requests. An action can dispatch as soon as the frontend produces it.
+
+Both serving commands accept `--no-user-asr` to disable microphone transcription. To use Qwen3-ASR-0.6B,
+start the optional sidecar and pass `--qwen-asr-url http://127.0.0.1:8802/transcribe` to the duplex server.
+Qwen transcribes speech segments asynchronously and supplies completed lines. An overloaded or unavailable
+sidecar can leave gaps in the transcript. [Sidecar setup](amphionlive1/CAPTIONS.md)
+
+After an audible reply ends, both servers check incoming microphone audio with CPU WebRTC VAD. After three
+seconds of silence, a session in the closed listening state stops sending audio to the encoder and advancing
+the Thinker. The timer allows for audio still queued for playback at the server's output rate. On speech,
+the server retains the Thinker history, starts a fresh acoustic and RNNT decoding context for the new utterance,
+and replays up to 160 ms of buffered microphone audio before the onset.
+The VAD runs on 20 ms windows, and the gate admits 80 ms model frames. Microphone capture continues during
+the pause. Typed messages and tool results that arrive while paused wait for speech. Set `--no-idle-pause`
+to keep the audio clock running continuously. Stats expose `idle_paused`. After a pause, `frame` counts model
+frames and `capture_frame` includes skipped microphone time for recording alignment.
+
 ### Voices
 
 `voices/` holds five reference recordings, picked by name per session (LiveCode's `/live voice`):
