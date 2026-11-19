@@ -16,12 +16,14 @@ Client to server:
                                               "yield_null_logit_penalty"}
                           overrides the server's flags for this session)
                          (voice: serena, vivian, sohee, ono_anna, ryan; anything else is the default)
+                         (greeting: true enables the pre-rendered connection greeting)
   binary: microphone audio, PCM16 little-endian mono 16 kHz, any packet size, sent as it is captured
   {"type": "input.text", "role": "user" | "tool", "text": "..."}   read before the next frame
                          (typed text as ``[USER TEXT #n]\\n...``; backend notices as ``progress\\n...``,
                           ``result done\\n...``, ``result failed``, ``result stopped``)
 Server to client:
   {"type": "session.ready", "input_sample_rate": 16000, "output_sample_rate": 48000, "frame_ms": 80, ...}
+  {"type": "session.greeting", "sample_rate": 48000, "text": "...", "audio": "<base64 PCM16>"}   optional
   binary: the assistant's speech, PCM16 little-endian mono 48 kHz, one 160 ms patch per message
   {"type": "reply.started" | "reply.text" | "reply.done" | "yield" | "tool_call", ...}   see engine.py
   {"type": "stats", "frame": f, "backlog_frames": n, "input_lag_ms": l, "frame_ms_p50": x, "frame_ms_max": y}
@@ -55,6 +57,7 @@ import torch
 import yaml
 
 from amphionlive1.engine import MODES, GraphedThinker, LiveDuplexSession
+from amphionlive1.greeting import add_greeting_arguments, send_greeting
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
 from amphionlive1.long_session import Policy, SingleLongSession, add_long_arguments
 from amphionlive1.model import load_model
@@ -100,7 +103,7 @@ class SessionRecorder:
     def event(self, event: dict) -> None:
         pcm = event.get('pcm48k')
         if pcm is not None:
-            self.speech.append((int(event['frame']), pcm.numpy().copy()))
+            self.speech.append((int(event['frame']), np.asarray(pcm).copy()))
             return
         row = {k: v for k, v in event.items() if not k.startswith('_')}
         row['t'] = round(time.time() - self.start, 3)
@@ -116,15 +119,19 @@ class SessionRecorder:
         sf.write(self.dir / 'user_16k.wav', raw, INPUT_SR)
         (self.dir / 'user_16k.pcm').unlink()
         user = raw.astype(np.float32) / 32768.0
-        total = max(len(user) * 3, max((f * 3840 + len(p) for f, p in self.speech), default=0))
-        assistant = np.zeros(total, dtype=np.float32)
+        spans = []
         cursor = 0
-        for frame, pcm in self.speech:          # a patch never overlaps the one before it, as a player queues
+        for frame, pcm in self.speech:
             at = max(cursor, frame * 3840)
-            assistant[at:at + len(pcm)] = pcm[:total - at]
             cursor = at + len(pcm)
+            spans.append((at, cursor, pcm))
+        total = max(len(user) * 3, cursor)
+        assistant = np.zeros(total, dtype=np.float32)
+        for start, end, pcm in spans:
+            assistant[start:end] = pcm
         sf.write(self.dir / 'assistant_48k.wav', assistant, DOTS_SR)
-        user48 = np.interp(np.arange(total) / 3.0, np.arange(len(user)), user, right=0.0).astype(np.float32)
+        user48 = (np.interp(np.arange(total) / 3.0, np.arange(len(user)), user, right=0.0).astype(np.float32)
+                  if len(user) else np.zeros(total, dtype=np.float32))
         sf.write(self.dir / 'stereo_48k.wav', np.stack([user48, assistant], 1), DOTS_SR)
         decode = lambda t: tokenizer.decode([t], skip_special_tokens=False)
         with open(self.dir / 'frames.jsonl', 'w') as f:
@@ -339,12 +346,13 @@ class Server:
                         trim=self.args.continue_trim, evict_window=self.args.evict_window or None), log=lambda line: print(line, flush=True))
         worker = threading.Thread(target=self._work, args=(session, work, loop, out), daemon=True)
         worker.start()
-        await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'input_sample_rate': INPUT_SR,
-                                  'output_sample_rate': DOTS_SR, 'frame_ms': 80,
-                                  'model': Path(self.args.checkpoint).name,
-                                  'decode': dict(self.decode_settings(overrides), yield_readout=session.yield_readout)}))
         sender = asyncio.create_task(self._send(ws, out))
         try:
+            await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'input_sample_rate': INPUT_SR,
+                                      'output_sample_rate': DOTS_SR, 'frame_ms': 80,
+                                      'model': Path(self.args.checkpoint).name,
+                                      'decode': dict(self.decode_settings(overrides), yield_readout=session.yield_readout)}))
+            await send_greeting(ws, self.args, first, self.voice_path(voice), recorder)
             async for message in ws:
                 if isinstance(message, bytes):
                     if recorder is not None:
@@ -491,6 +499,7 @@ def main():
                     help='default voice: a reference recording')
     ap.add_argument('--voices-dir', default=str(VOICES_DIR),
                     help='session.start "voice": NAME picks NAME_en_ref_16k.wav (or NAME_ref_16k.wav) here')
+    add_greeting_arguments(ap)
     add_decode_preset_argument(ap)
     ap.add_argument('--yield-null-logit-penalty', type=null_logit_penalty, default=0.0,
                     help='subtract from the auxiliary logit before the maximum in --yield-readout either')

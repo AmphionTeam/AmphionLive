@@ -32,6 +32,8 @@
  *
  * Server -> client
  *   {"type":"session.ready","input_sample_rate":16000,"output_sample_rate":48000,"frame_ms":80}
+ *   {"type":"session.greeting","sample_rate":48000,"text":"...","audio":"<base64 PCM16>"}
+ *        one pre-rendered clip sent to clients that send greeting:true, in either transport.
  *   binary: assistant speech, PCM16 little-endian mono 48 kHz; any size (the live server sends 80 ms = 7680 bytes,
  *        older notes say 160 ms), so the player must not assume one
  *   {"type":"reply.started","frame":n}                          a new reply; play its audio again
@@ -67,6 +69,7 @@
 
 export const INPUT_SAMPLE_RATE = 16000;
 export const OUTPUT_SAMPLE_RATE = 48000;
+const MAX_GREETING_BASE64_LENGTH = (4 * OUTPUT_SAMPLE_RATE * 2 * 4) / 3;
 export const READY_TIMEOUT_MS = 90000;
 export const OPUS_PROTOCOL = 'livecode.opus.v1';
 export const PCM_PROTOCOL = 'livecode.pcm.v1';
@@ -217,6 +220,7 @@ export async function probeHealth(httpBase, token, fetchImpl = globalThis.fetch,
  *   state {state}            connecting | starting | live | closing | closed
  *   transport {transport}    'opus' | 'pcm', from the negotiated subprotocol, on open
  *   ready {frame}            session.ready
+ *   greeting ArrayBuffer     one pre-rendered clip as 48 kHz PCM16
  *   audio ArrayBuffer        PCM16 48 kHz, or one Opus packet when transport is 'opus', to play
  *                            (never emitted after a yield until the next reply.started)
  *   flush                    drop all unplayed audio now (barge-in)
@@ -245,6 +249,7 @@ export class DuplexSession {
     this.listeners = new Map();
     this.state = 'idle';
     this.ready = false;
+    this.greetingReceived = false;
     this.opened = false;
     this.suppressed = false;
     this.failure = undefined;
@@ -297,7 +302,7 @@ export class DuplexSession {
       this.transport = socket.protocol === OPUS_PROTOCOL ? 'opus' : 'pcm';
       this.emit('transport', {transport: this.transport});
       this.setState('starting');
-      const start = {type: 'session.start', mode: this.mode, voice: this.voice};
+      const start = {type: 'session.start', mode: this.mode, voice: this.voice, greeting: true};
       if (this.mode === 'delegation') start.agent_id = this.agentId;
       if (this.voiceprint) start.voiceprint = this.voiceprint;
       this.sendJson(start);
@@ -337,6 +342,19 @@ export class DuplexSession {
         this.readyInfo = frame;
         this.setState('live');
         this.emit('ready', frame);
+        return;
+      case 'session.greeting':
+        if (this.state !== 'live' || this.greetingReceived || frame.sample_rate !== OUTPUT_SAMPLE_RATE ||
+            typeof frame.audio !== 'string' || !frame.audio.length || frame.audio.length > MAX_GREETING_BASE64_LENGTH) return;
+        try {
+          const raw = atob(frame.audio);
+          if (raw.length === 0 || raw.length % 2) return;
+          const pcm = Uint8Array.from(raw, byte => byte.charCodeAt(0));
+          this.greetingReceived = true;
+          this.emit('greeting', pcm.buffer);
+        } catch {
+          // Invalid optional audio should not end the conversation.
+        }
         return;
       case 'reply.started':
         this.suppressed = false;

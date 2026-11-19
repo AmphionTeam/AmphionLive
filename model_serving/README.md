@@ -26,7 +26,7 @@ This directory is the model side of the AmphionLive repository; the client side 
 root. Checkpoints, base models, the Python environment, `third_party/`, `weights/`, `runs/` and recordings are not
 committed.
 
-Contents: [Quick start](#quick-start) · [1. GPU node](#1-the-gpu-node) · [2. Environment](#2-python-environment) ·
+Contents: [Quick start](#quick-start) · [Connection greeting](#connection-greeting) · [1. GPU node](#1-the-gpu-node) · [2. Environment](#2-python-environment) ·
 [3. Models](#3-models) · [4. Server](#4-run-the-server) · [5. Tunnel](#5-the-ssh-tunnel) ·
 [6. Harness](#6-the-harness-on-the-laptop) · [7. Recordings](#7-recordings-and-debugging) ·
 [8. Behaviour](#8-what-to-expect-from-checkpoint-4000) · [9. Troubleshooting](#9-troubleshooting) ·
@@ -61,6 +61,26 @@ pi                                               # then type /live and talk
 ```
 
 The rest of this guide explains each step.
+
+## Connection greeting
+
+AmphionLive clients request a short greeting on every new voice connection. The single-session and batched servers
+choose one of the 15 pre-rendered English lines for the resolved voice. Both Q&A and delegation use the same clips.
+The microphone continues to feed the model and the greeting plays through the client's echo-cancelled voice path.
+If recording is enabled, the greeting starts the assistant track and microphone samples go to the user track.
+A model yield can discard ordinary reply audio while the greeting continues.
+
+The recordings ship in `greetings/` for the five built-in voices. To regenerate them or prepare clips for
+custom references, run from `model_serving/` with the model environment active:
+
+```bash
+python scripts/generate_greetings.py --dots-path /path/to/dots.tts-soar
+```
+
+Use `--voices-dir` and `--output-dir` to generate for a custom set, then point the server's `--greetings-dir` at
+that output. A reference without matching clips connects immediately. `--no-greeting` disables the feature on
+the server. The `session.start` field `greeting: true` advertises the client's support for the
+`session.greeting` JSON frame. Its `audio` is base64-encoded 48 kHz mono PCM16, independent of the reply transport.
 
 ## 1. The GPU node
 

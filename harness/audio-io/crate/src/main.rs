@@ -95,7 +95,9 @@ async fn main() -> Result<()> {
                                 .and_then(|value| value.as_str())
                                 .context("audio.play requires audio")?;
                             // A malformed chunk is dropped; it must not end the session.
-                            if let Err(error) = raw.push_base64(audio) {
+                            let greeting = message.get("greeting").and_then(|value| value.as_bool())
+                                == Some(true);
+                            if let Err(error) = raw.push_base64(audio, greeting) {
                                 eprintln!("[livecode:audio] dropped raw audio chunk: {error:#}");
                             }
                         } else {
