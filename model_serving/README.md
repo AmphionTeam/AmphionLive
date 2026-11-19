@@ -340,6 +340,10 @@ receives the original wording when detection is inconclusive. When the current t
 the backend uses the current task wording.
 An action can dispatch as soon as the frontend produces it.
 
+The separately packaged H20 DSH worker for `livecode-dsh:20261119-session` has its own backend prompt and
+bridge. From the worker package root, run `git apply --check <patch>` and `git apply <patch>` with the
+[hosted worker patch](patches/h20-hosted-worker-language.patch), then run `npm ci` before building the image.
+
 Both serving commands accept `--no-user-asr` to disable microphone transcription. To use Qwen3-ASR-0.6B,
 start the optional sidecar and pass `--qwen-asr-url http://127.0.0.1:8802/transcribe` to the duplex server.
 Qwen transcribes speech segments asynchronously and supplies completed lines. An overloaded or unavailable
