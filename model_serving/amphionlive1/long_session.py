@@ -258,6 +258,8 @@ class BatchedLongSessions:
             self.caption_pool = BatchedEncoder(engine.model.thinker.encoder, max_rows=engine.max_sessions,
                                                device=engine.device, cuda_graph=engine.encoder.cuda_graph,
                                                use_prime=False)
+            # Lazy capture on the engine thread races the Talker's CUDA random draws.
+            self.caption_pool.capture_all()
 
     def attach(self, s, memories=()) -> None:
         stream = self.transcriber.open() if self.transcriber is not None else None

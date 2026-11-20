@@ -336,6 +336,14 @@ class BatchedEncoder:
     def free_row(self, r: int) -> None:
         self.free.append(r)
 
+    @torch.no_grad()
+    def capture_all(self) -> None:
+        """Prepare every full-cache batch shape before a threaded Talker starts serving."""
+        if self.cuda_graph:
+            for b in self.row_buckets:
+                if b not in self.graphs:
+                    self.graphs[b] = _GraphedBatchStep(self, b)
+
     def close(self) -> None:
         self.graphs.clear()
 
