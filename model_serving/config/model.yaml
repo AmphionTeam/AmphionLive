@@ -9,6 +9,7 @@ dots_path: weights/dots.tts-soar
   # huggingface.co/dots-studio/dots.tts-soar (the talker; the checkpoint's dots_core.pt replaces its weights)
 
 # Architecture: must match the checkpoint.
+encoder_prime_frames: 76
 att_context_size: [56, 1]      # Nemotron chunked attention: 56 frames back, 1 ahead (160 ms chunks)
 fusion_dim: 1024
 fusion_window_frames: 38       # the user-channel fusion window (38 x 80 ms)
