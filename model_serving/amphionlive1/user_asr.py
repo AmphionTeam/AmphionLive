@@ -10,7 +10,8 @@ The user encoder is the encoder of ``nemotron-3.5-asr-streaming-0.6b``, an RNNT 
 
 The duplex encoder runs NeMo's cache-aware streaming step, whose frames equal the offline encoder's
 (``live_encoder``), so greedy RNNT decoding of those frames as they arrive gives the offline greedy transcript. The
-head is a few small matrices per frame: it adds no encoder work.
+head is a few small matrices per frame. When the Thinker uses a silence prime, captions use a separate cold
+stream of the same encoder to preserve their acoustic inputs.
 
 ``UserTranscriber`` decodes many streams at once (one row each, the prediction-net state pooled), frame by frame,
 and turns each stream's tokens into caption events:

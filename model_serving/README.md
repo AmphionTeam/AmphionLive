@@ -164,6 +164,14 @@ dots_path: /data/models/dots.tts-soar
 The rest of `config/model.yaml` is the architecture the checkpoint was trained with; leave it as it is. If the
 models are already on shared storage, point at those copies instead of downloading.
 
+Serving defaults to `encoder_prime_frames: 76`, including with older model YAML files. This gives the frozen
+speech encoder 6.08 seconds of synthetic silence once at model load. Each call starts from a private copy of
+that state. The first microphone frame reaches the Thinker on its usual clock. Both streaming servers support
+this setting. Whole-file inference uses the same prefix and discards its output frames.
+Set `encoder_prime_frames: 0` for cold-start comparisons. Use an even frame count to preserve the encoder's two-frame chunk alignment. When live captions are enabled
+alongside priming, captions run a second streaming encoder pass with the same weights and the original cold
+initial state. Measure capacity with captions enabled before sizing a deployment.
+
 ### V4.1 checkpoint-6000 on SRIBD
 
 For a deployment on our shared server, use the `v4.1-serving` branch in your own checkout and run on
