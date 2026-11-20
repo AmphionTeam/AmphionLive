@@ -85,13 +85,14 @@ def test_whole_file_preserves_lengths(encoder):
 def test_caption_sessions_keep_cold_features(encoder):
     model = SimpleNamespace(thinker=SimpleNamespace(encoder=encoder), user_lag=1)
     device = next(encoder.parameters()).device
-    pool = BatchedEncoder(encoder, max_rows=1)
-    engine = SimpleNamespace(model=model, encoder=pool, max_sessions=1, device=device,
+    pool = BatchedEncoder(encoder, max_rows=2)
+    engine = SimpleNamespace(model=model, encoder=pool, max_sessions=2, device=device,
                              thinker=SimpleNamespace(max_len=2048))
     transcriber = Mock()
     transcriber.run.return_value = {}
     transcriber.finalize.return_value = []
     long = BatchedLongSessions(engine, transcriber=transcriber)
+    assert set(long.caption_pool.graphs) == set(long.caption_pool.row_buckets)
     pcm = torch.randn(1280 * 7, generator=torch.Generator().manual_seed(92)) * .1
     reference = LiveUserEncoder(encoder, user_lag=1, use_prime=False)
     reference.push(pcm)
@@ -119,6 +120,6 @@ def test_caption_sessions_keep_cold_features(encoder):
         else:
             long.detach(session)
             mic.close()
-            assert len(long.caption_pool.free) == 1
+            assert len(long.caption_pool.free) == 2
     pool.close()
     long.caption_pool.close()
