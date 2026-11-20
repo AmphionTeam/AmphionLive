@@ -71,6 +71,7 @@ export type FlexiSlmClientFrame =
       memories: string[];
       /** A reference voice the server knows by name (`frontend.voice`); others get its default. */
       voice: string;
+      prompt_language?: 'en' | 'zh';
     }
   /** Read by the model before its next frame: typed text as `user`, backend events as `tool`. */
   | {type: 'input.text'; role: 'user' | 'tool'; text: string}
@@ -78,7 +79,12 @@ export type FlexiSlmClientFrame =
 
 /** Server → client JSON frames; the model's speech comes as binary PCM16 48 kHz frames. */
 export type FlexiSlmServerFrame =
-  | {type: 'session.ready'; mode: FlexiSlmMode; output_sample_rate: number}
+  | {
+      type: 'session.ready';
+      mode: FlexiSlmMode;
+      output_sample_rate: number;
+      prompt_language?: 'en' | 'zh';
+    }
   | {type: 'reply.started'; frame: number}
   | {type: 'reply.text'; frame: number; delta: string}
   | {type: 'reply.done'; frame: number; reason: string; text: string}
@@ -179,6 +185,7 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
           mode: this.mode,
           memories: this.mode === 'delegation' ? [...(session.savedMemories ?? [])] : [],
           voice: session.voice,
+          ...(this.options.promptLanguage ? {prompt_language: this.options.promptLanguage} : {}),
         });
       });
       socket.addEventListener('message', event => {
@@ -189,6 +196,14 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
         const frame = parseFrame(event.data);
         if (frame?.type === 'session.ready' && !this.ready) {
           clearTimeout(timer);
+          if (
+            this.options.promptLanguage &&
+            frame.prompt_language !== this.options.promptLanguage
+          ) {
+            reject(new Error('AmphionLive did not confirm the requested system prompt language'));
+            socket.close();
+            return;
+          }
           this.ready = true;
           resolve();
           return;

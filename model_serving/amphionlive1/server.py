@@ -264,7 +264,7 @@ class Server:
         return settings
 
     def new_session(self, mode: str, memories: list[str], voice=None, overrides: Optional[dict] = None,
-                    tools=None) -> LiveDuplexSession:
+                    tools=None, system_text: Optional[str] = None) -> LiveDuplexSession:
         a = self.args
         d = self.decode_settings(overrides)
         voice = self.voice_path(voice)
@@ -282,7 +282,7 @@ class Server:
                                  yield_window=d['yield_window'], talker_number_words=self.number_words,
                                  header_tail=self.header_tail, decision_with_word=self.decision_with_word,
                                  speech_delay=self.speech_delay,
-                                 session_tools=tools, yield_readout=d['yield_readout'],
+                                 session_tools=tools, system_text=system_text, yield_readout=d['yield_readout'],
                                  yield_null_logit_penalty=d['yield_null_logit_penalty'],
                                  min_user_speech_frames=d['min_user_speech_frames'],
                                  yield_speech_grace_frames=d['yield_speech_grace_frames'],
@@ -311,11 +311,13 @@ class Server:
         voice = first.get('voice')
         overrides = first.get('decode') or {}
         try:
+            language = first.get('prompt_language', self.args.prompt_language)
+            system = self.layout.system_text(mode, memories, language=language)
             tools = session_tools(first.get('session_tools'), self.contract)
         except ValueError as error:
             await ws.send(json.dumps({'type': 'error', 'message': str(error)}))
             return
-        session = await loop.run_in_executor(None, self.new_session, mode, memories, voice, overrides, tools)
+        session = await loop.run_in_executor(None, self.new_session, mode, memories, voice, overrides, tools, system)
         print(f'[serve] session start: {mode}, voice {Path(self.voice_path(voice)).name}, {len(memories)} memories, '
               f'decode {self.decode_settings(overrides)}, '
               f'{len(session.system_ids)} prompt tokens',
@@ -325,6 +327,7 @@ class Server:
             recorder = SessionRecorder(self.args.record_dir, mode, Path(self.voice_path(voice)).stem, self.args)
             recorder.meta.update(self.decode_settings(overrides))
             recorder.meta['run'] = self.run
+            recorder.meta['prompt_language'] = language
             session.trace = []
         self.recorder = recorder
         self.long = SingleLongSession(
@@ -334,7 +337,7 @@ class Server:
                         trim=self.args.continue_trim, evict_window=self.args.evict_window or None), log=lambda line: print(line, flush=True))
         worker = threading.Thread(target=self._work, args=(session, work, loop, out), daemon=True)
         worker.start()
-        await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'input_sample_rate': INPUT_SR,
+        await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'prompt_language': language, 'input_sample_rate': INPUT_SR,
                                   'output_sample_rate': DOTS_SR, 'frame_ms': 80,
                                   'model': Path(self.args.checkpoint).name,
                                   'decode': dict(self.decode_settings(overrides), yield_readout=session.yield_readout)}))
@@ -478,6 +481,7 @@ class Server:
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument('--prompt-language', choices=('en', 'zh'), default='en', help='default system prompt language')
     ap.add_argument('--checkpoint', required=True, help='checkpoint directory (lm.pt, heads.pt, bridge.pt, dots_core.pt, ...)')
     ap.add_argument('--config', default=str(DEFAULT_CONFIG), help='base model paths and architecture (config/model.yaml)')
     ap.add_argument('--host', default='127.0.0.1')
