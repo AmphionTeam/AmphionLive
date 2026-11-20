@@ -377,6 +377,9 @@ def load_model(cfg: dict, checkpoint: str, device, *, with_dots: bool = True):
               f'({"trained donor" if source is not None else "released dots.tts"})', flush=True)
         model.bridge.to(device)
     model.eval()
+    if 'encoder_prime_frames' in cfg:
+        from amphionlive1.live_encoder import build_silence_prime
+        encoder.silence_prime = build_silence_prime(encoder, cfg['encoder_prime_frames'])
     if dots is not None:
         dots.set_optimize(False)
     # Speak first (V4.2 on, Duplex fused_call_after_reply): a reply's tool call follows its words as a tool-only
