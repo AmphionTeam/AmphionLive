@@ -12,7 +12,7 @@ import {icon, mountIcons} from './ui-icons.js';
 
 const $ = id => document.getElementById(id);
 const VIEWS = ['login', 'ready', 'talking', 'busy', 'tokens', 'keys', 'admin', 'agents', 'memory', 'voiceprint'];
-const PREFS = {voice: 'livecode.app.voice', server: 'livecode.app.server', codec: 'livecode.app.codec',
+const PREFS = {promptLanguage: 'livecode.app.promptLanguage', voice: 'livecode.app.voice', server: 'livecode.app.server', codec: 'livecode.app.codec',
   mode: 'livecode.app.mode', agent: 'livecode.app.agent', labs: 'livecode.app.labs', details: 'livecode.app.details',
   voiceprint: 'livecode.app.voiceprint', execution: 'livecode.app.execution', serverAgent: 'livecode.app.serverAgent'};
 const LOGIN_ERRORS = {
@@ -649,7 +649,7 @@ function startCall() {
     return;
   }
   const agent = mode === 'delegation' ? selectedAgent() : undefined;
-  const current = {audio, voice, attempt: 0, queuedSince: 0, captions: 0, mode, agent, tasks: new Map(), confirms: []};
+  const current = {audio, voice, promptLanguage: pref.get(PREFS.promptLanguage) || undefined, attempt: 0, queuedSince: 0, captions: 0, mode, agent, tasks: new Map(), confirms: []};
   call = current;
   readyNotice('');
   resetTalking();
@@ -716,7 +716,7 @@ function connect(current, credential) {
   if (current.voiceprint && !['off', 'fallback'].includes(current.focus?.state))
     current.focus = {state: 'pending', heard: false, misses: 0};
   current.focusLine = undefined;
-  const session = new DuplexSession({url: serverUrl(), credential, voice: current.voice, mode: current.mode,
+  const session = new DuplexSession({url: serverUrl(), credential, voice: current.voice, mode: current.mode, promptLanguage: current.promptLanguage,
     agentId: current.agent?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus)});
   current.session = session;
   const mine = () => call === current && current.session === session;
@@ -1533,6 +1533,8 @@ function wireTokens() {
     pref.set(PREFS.server, value);
     if (value) toast('服务器地址已保存，下次通话生效。');
   });
+  $('promptLanguage').value = pref.get(PREFS.promptLanguage) || '';
+  $('promptLanguage').addEventListener('change', () => pref.set(PREFS.promptLanguage, $('promptLanguage').value));
   $('codecPref').value = pref.get(PREFS.codec) || 'auto';
   $('codecPref').addEventListener('change', () => pref.set(PREFS.codec, $('codecPref').value === 'auto' ? '' : $('codecPref').value));
 }

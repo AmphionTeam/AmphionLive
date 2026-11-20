@@ -153,6 +153,7 @@ class LiveDuplexSession:
                  decision_with_word: bool = False, speech_delay: int = dx.SPEECH_DELAY_FRAMES,
                  min_user_speech_frames: int = 0, defer_listening_during_text: bool = False,
                  session_tools: Optional[list[dict]] = None, offline: bool = False,
+                 system_text: Optional[str] = None,
                  system_ids: Optional[list[int]] = None, yield_readout: Optional[str] = None):
         """``talker``: a ``ProcessTalker``, or None for the talker inline (``model.dots`` with ``g_cond``).
         ``thinker``: a ``GraphedThinker`` (reset here), or None for the dynamic-cache Thinker.
@@ -224,7 +225,11 @@ class LiveDuplexSession:
         self.reply: Optional[dict] = None
         self.frame_seconds: list[float] = []
         tools = list(session_tools or []) if mode == 'delegation' else []
-        self.system_ids = list(system_ids) if system_ids is not None else layout.system_ids(layout.system_text(mode, memories), tools=tools or mode == 'delegation')
+        self.system_text = system_text
+        if system_ids is None and self.system_text is None:
+            self.system_text = layout.system_text(mode, memories)
+        self.system_tools = tools or mode == 'delegation'
+        self.system_ids = list(system_ids) if system_ids is not None else layout.system_ids(self.system_text, tools=self.system_tools)
         with torch.no_grad(), self._autocast():
             ids = torch.tensor(self.system_ids, device=self.device)
             e = self.embed(ids)[None]
