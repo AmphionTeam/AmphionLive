@@ -232,7 +232,7 @@ export async function probeHealth(httpBase, token, fetchImpl = globalThis.fetch,
  *   closed {kind, message, retryable, code}
  */
 export class DuplexSession {
-  constructor({url, token, credential, voice = 'serena', mode = 'qa', agentId, voiceprint,
+  constructor({url, token, credential, voice = 'serena', mode = 'qa', promptLanguage, agentId, voiceprint,
     WebSocketImpl = globalThis.WebSocket, readyTimeoutMs = READY_TIMEOUT_MS, protocols = []} = {}) {
     this.agentId = agentId;
     this.voiceprint = voiceprint;
@@ -243,6 +243,7 @@ export class DuplexSession {
     this.url = url;
     this.token = token;
     this.voice = voice;
+    this.promptLanguage = promptLanguage;
     this.mode = mode;
     this.WebSocketImpl = WebSocketImpl;
     this.readyTimeoutMs = readyTimeoutMs;
@@ -304,6 +305,7 @@ export class DuplexSession {
       this.setState('starting');
       const start = {type: 'session.start', mode: this.mode, voice: this.voice, greeting: true};
       if (this.mode === 'delegation') start.agent_id = this.agentId;
+      if (this.promptLanguage) start.prompt_language = this.promptLanguage;
       if (this.voiceprint) start.voiceprint = this.voiceprint;
       this.sendJson(start);
     };
@@ -337,6 +339,10 @@ export class DuplexSession {
     switch (frame.type) {
       case 'session.ready':
         if (this.ready) return;
+        if (this.promptLanguage && frame.prompt_language !== this.promptLanguage) {
+          this.fail('server', '服务器未确认所选的系统提示词语言。');
+          return;
+        }
         this.ready = true;
         clearTimeout(this.readyTimer);
         this.readyInfo = frame;

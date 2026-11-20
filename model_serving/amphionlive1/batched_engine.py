@@ -65,7 +65,7 @@ class BatchedSession:
                  bias_window: Optional[tuple[int, int]] = None, voice_rms: float = 0.02,
                  max_tool_tokens: int = 512, yield_window: int = 1, emit: Callable[[list], None] = None,
                  opening_pad_bias: Optional[float] = None, qa_system: Optional[str] = None, session_tools=None,
-                 min_user_speech_frames: int = 0, yield_speech_grace_frames: int = 0):
+                 system_text: Optional[str] = None, min_user_speech_frames: int = 0, yield_speech_grace_frames: int = 0):
         if mode not in MODES:
             raise ValueError(f'mode must be one of {MODES}, got {mode!r}')
         model, layout = engine.model, engine.layout
@@ -103,8 +103,9 @@ class BatchedSession:
         self.voice = voice
         # qa_system: an experiment's own QA prompt (batched_server --allow-prompt-overrides); the trained one otherwise.
         self.qa_system = qa_system if mode == 'qa' else None
-        system = self.qa_system or layout.system_text(mode, memories)
-        self.system_ids = layout.system_ids(system, tools=(session_tools or True) if mode == 'delegation' else False)
+        self.system_text = self.qa_system or system_text or layout.system_text(mode, memories)
+        self.system_tools = (session_tools or True) if mode == 'delegation' else False
+        self.system_ids = layout.system_ids(self.system_text, tools=self.system_tools)
         self.prefill_queue: collections.deque = collections.deque()   # (token ids, kind) not yet in the cache
         self.inserts: collections.deque = collections.deque()         # (frames before it, token ids)
         self.row: Optional[int] = None
@@ -551,7 +552,7 @@ class Engine:
     # ---------------------------------------------------------------- connection side (any thread)
 
     def open(self, emit, *, mode: str, memories=(), voice=None, decode: Optional[dict] = None,
-             qa_system: Optional[str] = None, session_tools=None) -> Optional[int]:
+             qa_system: Optional[str] = None, session_tools=None, system_text: Optional[str] = None) -> Optional[int]:
         """A new session, or None when full. ``emit(events)`` is called from the engine thread."""
         with self.lock:
             if len(self.sessions) >= self.max_sessions or self.idle_task is not None or self.draining:
@@ -566,6 +567,7 @@ class Engine:
                                bias_window=None if d.get('bias_window') is None else tuple(d['bias_window']),
                                yield_window=d.get('yield_window', 1),
                                opening_pad_bias=d.get('opening_pad_bias'), qa_system=qa_system, session_tools=session_tools,
+                               system_text=system_text,
                                min_user_speech_frames=d.get('min_user_speech_frames') or 0,
                                yield_speech_grace_frames=d.get('yield_speech_grace_frames', 0))
             s.memories = list(memories)
