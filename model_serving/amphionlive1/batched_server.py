@@ -285,12 +285,14 @@ class BatchedServer:
         if not (isinstance(qa_system, str) and 0 < len(qa_system) <= 4000):
             qa_system = None
         try:
+            language = first.get('prompt_language', self.args.prompt_language)
+            system = self.layout.system_text(mode, memories, language=language)
             tools = session_tools(first.get('session_tools'), self.contract)
         except ValueError as error:
             await ws.send(json.dumps({'type': 'error', 'message': str(error)}))
             return
         sid = self.engine.open(emit, mode=mode, memories=memories, voice=self.voice_path(voice),
-                               decode=self.decode_settings(overrides), qa_system=qa_system, session_tools=tools)
+                               decode=self.decode_settings(overrides), qa_system=qa_system, session_tools=tools, system_text=system)
         if sid is None:
             await ws.send(json.dumps({'type': 'error', 'message': 'server full'}))
             await ws.close()
@@ -313,7 +315,7 @@ class BatchedServer:
             if closed.is_set():
                 return
             # model: the checkpoint answering this call (it can change between calls with a hot swap).
-            await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'input_sample_rate': INPUT_SR,
+            await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'prompt_language': language, 'input_sample_rate': INPUT_SR,
                                       'output_sample_rate': DOTS_SR, 'frame_ms': 80,
                                       'model': Path(self.checkpoint).name, 'user_asr': self.args.user_asr,
                                       'interruption': self.interruption,
@@ -383,7 +385,8 @@ class BatchedServer:
                 'yield_readout': self.engine.thinker.yield_readout,
                 'yield_null_logit_penalty': self.engine.thinker.yield_null_logit_penalty,
                 'run': self.run, 'assistant_instructions_sha256': self.instructions_sha256,
-                'qa_assistant_prompt': self.args.qa_assistant_prompt}
+                'qa_assistant_prompt': self.args.qa_assistant_prompt,
+                'prompt_language': first.get('prompt_language', self.args.prompt_language)}
                 | ({'qa_system': session.qa_system} if getattr(session, 'qa_system', None) else {}),
                 stereo=self.args.record_stereo)
         except OSError as error:
@@ -427,6 +430,7 @@ class BatchedServer:
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument('--prompt-language', choices=('en', 'zh'), default='en', help='default system prompt language')
     ap.add_argument('--checkpoint', required=True)
     ap.add_argument('--config', default=str(DEFAULT_CONFIG))
     ap.add_argument('--host', default='127.0.0.1')

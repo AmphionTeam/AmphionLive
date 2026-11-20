@@ -54,6 +54,7 @@ def checkpoint_contract(checkpoint) -> tuple[dict, Path]:
 CONTRACT = load_contract()
 FRONTEND_TOOLS = _frontend_tools(CONTRACT)
 QA_SYSTEM_PROMPT = CONTRACT['qa_system_prompt']
+CHINESE_SYSTEM_PROMPTS = json.loads((REPO_ROOT / 'config/system_prompts_zh.json').read_text(encoding='utf-8'))
 
 
 def saved_memories_block(notes: list[str]) -> str:
@@ -116,9 +117,17 @@ class MimoSessionLayout:
     def ids(self, text: str) -> list[int]:
         return self.tokenizer(text, add_special_tokens=False).input_ids
 
-    def system_text(self, mode: str, memories=()) -> str:
+    def system_text(self, mode: str, memories=(), *, language: str = 'en') -> str:
         base = (self.contract['qa_system_prompt'] if mode == 'qa' and not self.qa_assistant_prompt
                 else frontend_system_text(memories, self.contract))
+        if language not in ('en', 'zh'):
+            raise ValueError('prompt_language must be en or zh')
+        if language == 'zh':
+            key = 'qa_system_prompt' if mode == 'qa' and not self.qa_assistant_prompt else 'system_prompt'
+            original = self.contract[key]
+            if original not in CHINESE_SYSTEM_PROMPTS:
+                raise ValueError('no Chinese translation for this checkpoint system prompt')
+            base = CHINESE_SYSTEM_PROMPTS[original] + base[len(original):]
         return base + ('\n\nConversation guidelines:\n' + self.assistant_instructions
                        if self.assistant_instructions else '')
 

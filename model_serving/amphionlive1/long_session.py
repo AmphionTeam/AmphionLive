@@ -96,14 +96,14 @@ def _system_line(e: dict) -> str:
     return f"You: {e['text']}" + (' (interrupted)' if e.get('cut') else '')
 
 
-def build_context(layout, entries: list[dict], *, mode: str, memories=(), system_ids=None, fmt: str = 'turns',
+def build_context(layout, entries: list[dict], *, mode: str, memories=(), system_ids=None, system_text=None, system_tools=None, fmt: str = 'turns',
                   budget: int = 2000, entry_chars: int = 1200) -> tuple[list[int], list[list[int]], int]:
     """(system ids, messages to read after it, transcript tokens) for a continued session. ``system_ids``: the
     session's own prompt (``turns`` keeps it as it is; by default it is rebuilt from mode and memories)."""
     if fmt not in FORMATS:
         raise ValueError(f'fmt must be one of {FORMATS}')
-    base = QA_SYSTEM_PROMPT if mode == 'qa' else frontend_system_text(memories)
-    tools = mode == 'delegation'
+    base = system_text or (QA_SYSTEM_PROMPT if mode == 'qa' else frontend_system_text(memories))
+    tools = mode == 'delegation' if system_tools is None else system_tools
     pieces = []           # newest first: (token count, ids or line)
     used = 0
     typed = sum(1 for e in entries if e['kind'] == 'speech')
@@ -383,6 +383,7 @@ class BatchedLongSessions:
             entries = trim_tail(entries)
         new_system, messages, used = build_context(
             engine.layout, entries, mode=s.mode, memories=mode_memories, system_ids=system_ids, fmt=policy.fmt,
+            system_text=getattr(s, 'system_text', None), system_tools=getattr(s, 'system_tools', None),
             budget=policy.budget_for(len(system_ids)), entry_chars=policy.entry_chars)
         old = th.pos[s.row]
         r = s.row
@@ -504,7 +505,7 @@ class SingleLongSession:
             entries = trim_tail(entries)
         new_system, messages, used = build_context(
             s.layout, entries, mode=self.mode, memories=self.memories, system_ids=self.system_ids_base,
-            fmt=self.policy.fmt,
+            fmt=self.policy.fmt, system_text=getattr(s, 'system_text', None), system_tools=getattr(s, 'system_tools', None),
             budget=self.policy.budget_for(len(self.system_ids_base)), entry_chars=self.policy.entry_chars)
         old = s.thinker.pos
         s.thinker.reset()
