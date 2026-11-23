@@ -331,7 +331,7 @@ class BatchedLongSessions:
         th = self.engine.thinker
         for s in sessions:
             st = getattr(s, 'long', None)
-            if st is None or not s.ready or s.closed or s.row is None:
+            if st is None or not s.ready or s.closed or s.row is None or (s.idle and s.idle.paused):
                 continue
             if not hasattr(st, 'policy'):
                 st.policy = self.policy.with_overrides(getattr(s, 'long_overrides', None))
@@ -437,6 +437,7 @@ class SingleLongSession:
         self.pending: list[dict] = []
         self.system_ids_base = list(session.system_ids)
         self.inserts_waiting = 0
+        self.cold_encoder = None
         if transcriber is not None:
             enc = session.encoder
             push = enc.push
@@ -444,6 +445,7 @@ class SingleLongSession:
             mic = session.model.thinker.encoder
             cold = (LiveUserEncoder(mic, user_lag=session.model.user_lag, device=enc.device, use_prime=False)
                     if getattr(mic, 'silence_prime', None) is not None else None)
+            self.cold_encoder = cold
 
             def push_and_transcribe(pcm):
                 n = push(pcm)
@@ -460,6 +462,12 @@ class SingleLongSession:
                     self.pending += events
                 return n
             enc.push = push_and_transcribe
+
+    def restart_utterance(self) -> None:
+        if self.cold_encoder is not None:
+            self.cold_encoder.reset_acoustic_cache()
+        if self.st.stream is not None:
+            self.pending.extend(self.transcriber.restart_utterance(self.st.stream))
 
     def on_insert(self, role: str, text: str) -> None:
         self.st.log.add('insert', role, text, self.s.f)
@@ -538,6 +546,8 @@ def add_long_arguments(ap) -> None:
     ap.add_argument('--user-asr', action=argparse.BooleanOptionalAction, default=False,
                     help="off: the server loads no ASR decoder. On: send the user's speech as user.text captions "
                          "from the Nemotron RNNT head; that text is not model input unless --continuation")
+    ap.add_argument('--idle-pause', action=argparse.BooleanOptionalAction, default=True,
+                    help='suspend model steps after a finished reply and three seconds of microphone silence')
     ap.add_argument('--asr-language', default='auto', help="the RNNT's language prompt (auto, zh-CN, en-US, ...)")
     ap.add_argument('--asr-final-ms', type=int, default=800, help='a caption line ends after this much without words')
     ap.add_argument('--continuation', action=argparse.BooleanOptionalAction, default=False,

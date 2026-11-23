@@ -140,7 +140,7 @@ class BatchedServer:
                                                          if args.native_listening else None),
                              native_resume_pad_bias=args.listening_resume_pad_bias,
                              native_settling_frames=args.listening_settling_frames,
-                             encoder_cuda_graph=args.encoder_cuda_graph)
+                             encoder_cuda_graph=args.encoder_cuda_graph, idle_pause=args.idle_pause)
         self.engine.thinker.yield_null_logit_penalty = args.yield_null_logit_penalty
         if args.yield_readout != 'auto':
             self.engine.thinker.yield_readout = args.yield_readout
@@ -318,6 +318,7 @@ class BatchedServer:
             await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'prompt_language': language, 'input_sample_rate': INPUT_SR,
                                       'output_sample_rate': DOTS_SR, 'frame_ms': 80,
                                       'model': Path(self.checkpoint).name, 'user_asr': self.args.user_asr,
+                                      'idle_pause': self.args.idle_pause,
                                       'interruption': self.interruption,
                                       'result_speech': True,
                                       'assistant_instructions_sha256': self.instructions_sha256,
