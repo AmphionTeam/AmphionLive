@@ -145,17 +145,21 @@ asking.
 
 **Pet mode** (the default). The pet floats above other windows, on every desktop and over
 full-screen apps, without a Dock or taskbar entry. It looks idle while voice is off or
-listening, and changes for hearing you, speaking, a running task and a pending approval. A
+listening, and changes for hearing you, speaking, a running task and a pending approval.
+While voice is on, a label under it names the state (在听你说, 正在说, 工作中, 等你确认,
+or 按住 F8 说话 with push-to-talk) and a ring at its feet takes the state's color; with
+voice off the label appears only on hover. A
 speech bubble above it (below it near the top of the screen) shows the latest 90
 characters of the voice model's words as it speaks them, for 12 s after the speech ends;
 it clears when voice stops or the conversation changes, and never takes focus or clicks.
 
 **Plain mode.** The voice window replaces the pet, floats above other windows and follows
-the system's light or dark appearance. It shows the voice state and the bound
+the system's light or dark appearance. Under the pet's face and the conversation's title,
+a status card shows the voice state with a waveform and how to talk now. It also shows the bound
 conversation's title, with its id under **会话信息** (Session info); the conversation, your
 lines as **你** (You) and its lines as **LiveCode**, with live captions and
 **加载更早对话** (Load earlier conversation); warnings, errors and approvals as rows, with
-a pending approval's title, summary and the words to answer it; and the
+a pending approval as a card with its tool, summary and the words to answer it; and the
 [footer buttons](#desktop-and-message-box-controls).
 
 **Microphone button.** It follows DSH's language (English or Chinese). Its icon is filled
