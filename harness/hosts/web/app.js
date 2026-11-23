@@ -9,7 +9,7 @@ import {MemoryView} from './memory.js';
 import {VoiceprintView} from './voiceprint.js';
 import {attachActivity, hasSummary, renderActivity} from './task-card.js';
 import {icon, mountIcons} from './ui-icons.js';
-import {WorkspacePreview, answerFromSite, demoAutoApproves, demoHasPageTools, demoRank, demoSessionTools,
+import {WorkspacePreview, answerFromSite, demoAutoApproves, demoHasPageTools, demoIsGame, demoRank, demoSessionTools,
   demoVoiceInstructions, demoWorkspace, demoWorkspaces, loadDemoWorkspaces, runDemoTool}
   from './workspace-preview.js';
 
@@ -401,7 +401,8 @@ function renderDemoPicker() {
     });
     return chip;
   }));
-  const sites = mode === 'delegation' && execution === 'computer' && demoHasPageTools(selectedAgent());
+  const sites = mode === 'delegation' && execution === 'computer' && demoHasPageTools(selectedAgent())
+    && !demoIsGame(selectedAgent());
   $('demoDelegateRow').hidden = !sites;
   $('demoDelegateNote').hidden = !sites;
   $('demoDelegate').checked = demoDelegating();
@@ -794,7 +795,8 @@ function connect(current, credential) {
   current.focusLine = undefined;
   // A site demo either delegates to its computer (no page tools) or runs on the page tools alone, with no computer
   // attached, so nothing can be handed off; other workspaces delegate as always.
-  const pageToolsOnly = current.mode === 'delegation' && demoHasPageTools(current.agent) && !demoDelegating();
+  const pageToolsOnly = current.mode === 'delegation' && demoHasPageTools(current.agent)
+    && (demoIsGame(current.agent) || !demoDelegating());   // a game always plays on its own tools
   const session = new DuplexSession({url: serverUrl(), credential, voice: current.voice, mode: current.mode, promptLanguage: current.promptLanguage,
     agentId: pageToolsOnly ? undefined : current.agent?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
     memories: current.mode === 'delegation' ? demoVoiceInstructions(current.agent, !pageToolsOnly) : [],
@@ -1541,6 +1543,7 @@ function heard(current, delta, text) {
  * the model the result, as compact JSON. The model sometimes repeats a call on the next frames; one run is enough.
  */
 async function runClientTool(current, session, frame) {
+  if (current.pageToolsOnly && demoIsGame(current.agent)) return runGameTool(current, session, frame);
   if (frame.name === 'delegate' && current.pageToolsOnly) {
     // The model sometimes ends its answer to a page tool with a delegate call for the same request: a result would
     // start another reply that says the answer again. As for the page tools below: none until the user speaks.
@@ -1589,6 +1592,50 @@ async function runClientTool(current, session, frame) {
   session.sendToolResult(text);
   // No task card for these (nothing is delegated): the conversation shows the call and what it returned.
   toolCaption(frame, {state: result.error ? 'failed' : 'done', result, ms: performance.now() - started});
+}
+
+// A spoken request may take several moves ("right three, then down two"): each result lets the model make the next
+// call, up to this many before the user speaks again. But the model also plays on by itself (a finished challenge,
+// then the next one, its board, its stars), so a finished challenge waits for the user, and switching or restarting
+// a challenge only answers a request: it must be the first call after the user spoke.
+const GAME_CALLS_PER_REQUEST = 6;
+const GAME_LEVEL_TOOLS = new Set(['choose_level', 'restart_level']);
+
+/** A game call (demoIsGame): the game page in the call's preview runs it; its JSON result goes back to the model. */
+async function runGameTool(current, session, frame) {
+  if (frame.name === 'delegate') {
+    const names = demoSessionTools(current.agent).map(tool => tool.name).join(', ');
+    const text = `result failed\nThere is no computer on this call. Use the game tools (${names}), `
+      + 'or tell the user briefly that the game cannot do that.';
+    session.sendToolResult(text);
+    toolCaption(frame, {state: 'refused', result: text, note: '游戏里不委派，请模型用游戏工具'});
+    return;
+  }
+  if ((current.lastSpokeAt ?? 0) > (current.gameTurnAt ?? 0)) {
+    current.gameTurnAt = Date.now();
+    current.gameCalls = 0;
+    current.gameHold = false;
+  }
+  // Not run, and no result: any result starts another reply, while none lets the model fall quiet.
+  const skip = current.gameHold ? '挑战已完成，等用户说下一步，未执行，也不回结果'
+    : GAME_LEVEL_TOOLS.has(frame.name) && current.gameCalls > 0 ? '换关或重来只在用户要求时执行，未执行，也不回结果'
+      : current.gameCalls >= GAME_CALLS_PER_REQUEST ? `这次请求已经走了 ${GAME_CALLS_PER_REQUEST} 步，等用户再说话` : '';
+  if (skip) {
+    toolCaption(frame, {state: 'skipped', note: skip});
+    return;
+  }
+  current.gameCalls = (current.gameCalls ?? 0) + 1;
+  const started = performance.now();
+  const result = await runDemoTool(current.agent, frame, current.heard ?? '', preview.frame)
+    .catch(error => ({ok: false, error: error.message}));
+  if (call !== current || current.session !== session) return;
+  if (!result) {
+    toolCaption(frame, {state: 'forwarded', note: '由网关处理'});   // memory: the gateway's
+    return;
+  }
+  if (result.challenge_complete === true) current.gameHold = true;
+  session.sendToolResult(JSON.stringify(result));
+  toolCaption(frame, {state: result.ok === false ? 'failed' : 'done', result, ms: performance.now() - started});
 }
 
 /** The computer asks before a risky step; one sheet at a time, 120 s, no answer = refused by the computer. */

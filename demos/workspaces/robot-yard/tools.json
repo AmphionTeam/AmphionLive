@@ -1,0 +1,49 @@
+[
+  {
+    "name": "move_robot",
+    "description": "Move the robot in a straight line on the game board, one cell per step. It stops early at a wall or the edge of the board, pushes a box that is in its way (one box at a time; a box cannot be pushed into a wall, the edge or another object) and picks up stars and the key it passes over. Returns where the robot ended up, what happened and whether the challenge is complete.",
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["direction", "steps"],
+      "properties": {
+        "direction": {"type": "string", "enum": ["up", "down", "left", "right"], "description": "up is toward row 1 at the top of the board, left toward column A"},
+        "steps": {"type": "integer", "minimum": 1, "maximum": 8, "description": "how many cells to move"}
+      }
+    }
+  },
+  {
+    "name": "go_to",
+    "description": "Walk the robot along the shortest free path to a target, never pushing boxes: an object on the board (flag, star, key, door, red_box, blue_box, red_pad, blue_pad; for a box or the door it stops next to it) or a cell such as C4 (columns A-I, rows 1-7). To push a box, use move_robot.",
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target"],
+      "properties": {
+        "target": {"type": "string", "description": "an object name (flag, star, key, door, red_box, blue_box, red_pad, blue_pad) or a cell like C4"}
+      }
+    }
+  },
+  {
+    "name": "look",
+    "description": "Describe the board: the current challenge and its goal, where the robot is, where every object is, and what is left to do.",
+    "parameters": {"type": "object", "additionalProperties": false, "properties": {}}
+  },
+  {
+    "name": "restart_level",
+    "description": "Put the current challenge back to how it started.",
+    "parameters": {"type": "object", "additionalProperties": false, "properties": {}}
+  },
+  {
+    "name": "choose_level",
+    "description": "Switch to another challenge by its number, 1 to 5.",
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level"],
+      "properties": {
+        "level": {"type": "integer", "minimum": 1, "maximum": 5}
+      }
+    }
+  }
+]
