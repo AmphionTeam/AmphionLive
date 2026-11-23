@@ -46,12 +46,19 @@ def test_preset_fills_only_unset_flags(tmp_path):
     assert name == 'v4.1' and 'yield_threshold' not in filled
     assert args.yield_threshold == 0.1
     assert args.min_user_speech_frames == 3 and args.bias_window == [10, 38]
+    assert args.yield_speech_grace_frames == 3
+
+    strict = args_for(ckpt, '--yield-speech-grace-frames', '0')
+    _, filled = apply_decode_preset(strict)
+    assert strict.yield_speech_grace_frames == 0
+    assert 'yield_speech_grace_frames' not in filled
 
 
 def test_explicit_preset_overrides_detection(tmp_path):
     args = args_for(save_heads(tmp_path / 'v41', null_hidden=True), '--decode-preset', 'v3')
     assert apply_decode_preset(args)[0] == 'v3'
     assert args.yield_threshold == 0.25 and args.min_user_speech_frames == 0
+    assert args.yield_speech_grace_frames == 0
 
 
 def gated(rms, gate=3):
@@ -89,6 +96,9 @@ def test_delayed_score_can_use_confirmed_speech_from_the_same_reply():
         state.rid += int(next_reply)
         return advance_yield(state, 0.04, speaking=True, user_run=1)[0]
 
+    preset_grace = DECODE_PRESETS['v4.1']['yield_speech_grace_frames']
+    assert run(preset_grace, gap=3)
+    assert not run(preset_grace, gap=4)
     assert run(10)
     assert not run(0)
     assert not run(10, gap=11)

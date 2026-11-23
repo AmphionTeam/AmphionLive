@@ -508,8 +508,9 @@ def main():
     add_initial_silence_argument(ap)
     ap.add_argument('--yield-null-logit-penalty', type=null_logit_penalty, default=0.0,
                     help='subtract from the auxiliary logit before the maximum in --yield-readout either')
-    ap.add_argument('--yield-speech-grace-frames', type=speech_grace_frames, default=0,
-                    help='retain confirmed speech for a delayed model yield score (0–20 frames of 80 ms)')
+    ap.add_argument('--yield-speech-grace-frames', type=speech_grace_frames, default=None,
+                    help='retain confirmed speech for a delayed model yield score (0–20 frames of 80 ms, '
+                         'default: --decode-preset)')
     ap.add_argument('--yield-threshold', type=float, default=None, help='default: --decode-preset')
     ap.add_argument('--yield-window', type=int, default=None, help='default: --decode-preset')
     ap.add_argument('--min-user-speech-frames', type=int, default=None,

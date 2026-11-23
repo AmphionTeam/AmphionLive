@@ -20,7 +20,7 @@ The model decides two things every 80 ms frame, and the server turns each score 
 The two optional controls below can be evaluated independently on a checkpoint with a trained null state.
 
 - `--yield-readout either --yield-null-logit-penalty 2.772589` divides the auxiliary head's odds by 16 on text-writing frames before comparing its score with the regular head. The regular head keeps its usual threshold. A penalty of zero gives the original `either` behavior. Check both early cut-ins and speech addressed to someone else before selecting a penalty.
-- `--yield-speech-grace-frames 10` lets a fresh model score use a confirmed speech run from the same reply for up to 800 ms. This can recover short commands whose score arrives after the last syllable. It can also admit late scores on acknowledgments or room noise. The default of zero requires the original speech gate.
+- `--yield-speech-grace-frames 10` lets a fresh model score use a confirmed speech run from the same reply for up to 800 ms. This can recover short commands whose score arrives after the last syllable. It can also admit late scores on acknowledgments or room noise. The `v4.1` preset uses 3 frames (240 ms). Set the flag to `0` to require current speech confirmation.
 
 For a field comparison, replay each recorded utterance at both 0.8 and 3.1 seconds after the first audible reply patch. Check that the reply is active and audio is queued at insertion. Count eligible cases, timely stops, new audible replies, and responses that address the request separately. Include short acknowledgments and unrelated speech at the same offsets.
 

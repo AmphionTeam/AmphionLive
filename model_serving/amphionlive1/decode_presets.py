@@ -10,17 +10,19 @@ from pathlib import Path
 
 import torch
 
-DECODE_KEYS = ('yield_threshold', 'yield_window', 'min_user_speech_frames', 'start_pad_bias', 'bias_window')
+DECODE_KEYS = ('yield_threshold', 'yield_window', 'min_user_speech_frames', 'yield_speech_grace_frames',
+               'start_pad_bias', 'bias_window')
 
 DECODE_PRESETS = {
     # V2/V3 runs (checkpoint-4000 on): the start bias chosen on four replayed real delegation sessions.
     'v3': {'yield_threshold': 0.25, 'yield_window': 3, 'min_user_speech_frames': 0, 'start_pad_bias': -1.5,
-           'bias_window': [6, 38]},
+           'bias_window': [6, 38], 'yield_speech_grace_frames': 0},
     # V4.1 checkpoint-6000, traced on 75 held-out simulated sessions and 23 LiveCode recordings: 96% of barge-ins
     # stopped within 1.6 s (0.87 s on average), 0.07 stops a minute on distractors and backchannels, 87% of
     # recorded turns answered. The 3-block speech gate is what keeps the low threshold off distractors.
+    # Hold that gate for 240 ms within the same reply so a late score can still trigger a stop.
     'v4.1': {'yield_threshold': 0.03, 'yield_window': 3, 'min_user_speech_frames': 3, 'start_pad_bias': -1.5,
-             'bias_window': [10, 38]},
+             'bias_window': [10, 38], 'yield_speech_grace_frames': 3},
 }
 
 
@@ -39,8 +41,8 @@ def checkpoint_preset(ckpt) -> str:
 
 def add_decode_preset_argument(ap) -> None:
     ap.add_argument('--decode-preset', choices=('auto',) + tuple(DECODE_PRESETS), default='auto',
-                    help='recommended --yield-threshold/--yield-window/--min-user-speech-frames/--start-pad-bias/'
-                         '--bias-window for the checkpoint family (flags given explicitly win); auto: v4.1 for a '
+                    help='recommended --yield-threshold/--yield-window/--min-user-speech-frames/'
+                         '--yield-speech-grace-frames/--start-pad-bias/--bias-window for the checkpoint family (flags given explicitly win); auto: v4.1 for a '
                          'null-state yield head, else v3')
 
 
