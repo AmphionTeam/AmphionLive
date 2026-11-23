@@ -16,6 +16,12 @@ def speech_detector():
     return lambda pcm16: vad.is_speech(pcm16, 16000)
 
 
+def block_has_speech(detector, block) -> bool:
+    """Whether an 80 ms block of 16 kHz float audio holds speech: any of its 20 ms pieces, by ``detector``."""
+    raw = block.mul(32768).clamp(-32768, 32767).to(torch.int16).numpy().astype('<i2', copy=False).tobytes()
+    return any(detector(raw[i:i + 2 * VAD_SAMPLES]) for i in range(0, len(raw) - 2 * VAD_SAMPLES + 1, 2 * VAD_SAMPLES))
+
+
 class PostReplyIdle:
     def __init__(self, detector=None, *, on_wake=None):
         self.speech = detector or speech_detector()
@@ -79,9 +85,7 @@ class PostReplyIdle:
         whole = pcm.numel() // SAMPLES * SAMPLES
         for offset in range(0, whole, SAMPLES):
             block = pcm[offset:offset + SAMPLES]
-            raw = block.mul(32768).clamp(-32768, 32767).to(torch.int16).numpy().astype('<i2', copy=False).tobytes()
-            decisions = [self.speech(raw[i:i + 2 * VAD_SAMPLES]) for i in range(0, len(raw), 2 * VAD_SAMPLES)]
-            voice = any(decisions)
+            voice = block_has_speech(self.speech, block)
             if voice:
                 if self.paused:
                     if self.on_wake:

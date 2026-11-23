@@ -16,6 +16,7 @@ audio that arrives meanwhile waits and the frames catch up after it.
 """
 from __future__ import annotations
 
+import math
 import re
 import time
 from typing import Optional
@@ -28,6 +29,7 @@ from amphionlive1.deferred_listening import advance_yield, speech_grace_frames
 
 from amphionlive1 import model as dx
 from amphionlive1.live_encoder import LiveUserEncoder
+from amphionlive1.idle import block_has_speech, speech_detector
 from amphionlive1.talker import LocalTalker, TalkerWorker, mimo_decode, pad_after_yield
 
 MODES = ('qa', 'delegation')
@@ -155,7 +157,8 @@ class LiveDuplexSession:
                  session_tools: Optional[list[dict]] = None, offline: bool = False,
                  system_text: Optional[str] = None,
                  system_ids: Optional[list[int]] = None, yield_readout: Optional[str] = None,
-                 yield_speech_grace_frames: int = 0, yield_null_logit_penalty: float = 0.0):
+                 yield_speech_grace_frames: int = 0, yield_null_logit_penalty: float = 0.0,
+                 force_reply_after: float = 0.0, force_min_speech: float = 0.4):
         """``talker``: a ``ProcessTalker``, or None for the talker inline (``model.dots`` with ``g_cond``).
         ``thinker``: a ``GraphedThinker`` (reset here), or None for the dynamic-cache Thinker.
         Serving defaults are W=3 at threshold 0.25, matching the deployment launcher.
@@ -169,7 +172,11 @@ class LiveDuplexSession:
         ``<|im_start|>``, these tokens (``assistant\n<think></think>``) are fed between frames, as in training, and the
         reply text starts on the next frame. None: the whole header takes one frame per token (checkpoint-4000).
         The system prompt and tools are ``layout``'s contract (the checkpoint's); ``session_tools`` (delegation, through
-        ``layout.session_tools``): the client's tools, rendered after delegate and memory."""
+        ``layout.session_tools``): the client's tools, rendered after delegate and memory.
+        ``force_reply_after`` (seconds, 0: off): when the user has spoken (WebRTC VAD, at least ``force_min_speech``
+        seconds while no reply plays) and that much silence follows without a reply, the next token is forced to
+        ``<|im_start|>``: the model still chooses the reply's first word or tool call. A turn the model misses
+        (it waits for more, e.g. after a trailing phrase) then gets an answer instead of silence."""
         if mode not in MODES:
             raise ValueError(f'mode must be one of {MODES}, got {mode!r}')
         self.model, self.layout, self.mode = model, layout, mode
@@ -205,6 +212,13 @@ class LiveDuplexSession:
         self.audio_tail = torch.zeros(0)
         self.last_voice_frame: Optional[int] = None
         self.answered = True                  # no user speech is waiting for a reply
+        # Forced reply start (force_reply_after): WebRTC VAD per 80 ms block, and the speech since the last reply.
+        self.force_frames = math.ceil(float(force_reply_after) / 0.08 - 1e-9) if force_reply_after else 0
+        self.force_min_blocks = max(1, math.ceil(float(force_min_speech) / 0.08 - 1e-9))
+        self.vad = speech_detector() if self.force_frames else None
+        self.block_voice: list[bool] = []
+        self.force_voice_blocks = 0
+        self.force_last_voice: Optional[int] = None
         self.causal = model._causal()
         self.embed = self.causal.get_input_embeddings()
         self.device = self.embed.weight.device
@@ -275,7 +289,29 @@ class LiveDuplexSession:
         if whole:
             blocks = audio[:whole].reshape(-1, FRAME_SAMPLES)
             self.block_rms.extend(blocks.pow(2).mean(1).sqrt().tolist())
+            if self.vad is not None:
+                self.block_voice.extend(block_has_speech(self.vad, block) for block in blocks)
         self.audio_tail = audio[whole:]
+
+    def _force_reply(self, f: int) -> bool:
+        """Whether frame ``f`` must open a reply (see ``force_reply_after``). Speech counts only while no reply is
+        playing, so the assistant's own voice in the microphone never asks for another reply."""
+        if not self.force_frames:
+            return False
+        block = f - self.model.user_lag
+        if self.reply is None and 0 <= block < len(self.block_voice) and self.block_voice[block]:
+            self.force_voice_blocks += 1
+            self.force_last_voice = f
+        if self.force_last_voice is None or self.force_voice_blocks < self.force_min_blocks:
+            return False
+        if self.reply is not None or self.is_open or self.in_header or self.consumed:
+            return False
+        return f - self.force_last_voice >= self.force_frames
+
+    def _mark_answered(self) -> None:
+        """A reply started: the user's speech so far is answered."""
+        self.answered = True
+        self.force_voice_blocks, self.force_last_voice = 0, None
 
     def _bias_open(self, f: int) -> bool:
         """Whether the start bias applies on frame ``f`` (see ``bias_window``)."""
@@ -409,6 +445,9 @@ class LiveDuplexSession:
             logits = logits.clone()
             logits[..., self.tok_pad] += self.start_pad_bias
         token = int(logits.argmax())
+        force_start = token == self.tok_pad and self._force_reply(f)
+        if force_start:
+            token = self.im_start
         ylogit, self.yield_audio_history, yreal, ynull = readout_yield_logits(
             model, h, user_frame.to(device), audio_history=self.yield_audio_history,
             text=torch.tensor(not closed, device=device), readout=self.yield_readout,
@@ -427,7 +466,7 @@ class LiveDuplexSession:
                                'alt': best, 'closed': bool(closed), 'consumed': bool(consumed),
                                'inserted': len(self.pending_trace), 'listening_deferred':False,
                                'replayed_audio_frames':0, 'listening_queue_frames':0,
-                               'replay_compute_ms':0.})
+                               'replay_compute_ms':0., 'forced': force_start})
             self.pending_trace = []
         if consumed:
             token = self.tok_pad
@@ -480,12 +519,12 @@ class LiveDuplexSession:
             elif self.decision_with_word:
                 events += self._finish_reply('next_reply')
                 self.rid += 1
-                self.answered = True
+                self._mark_answered()
                 self.reply = reply = {'rid': self.rid, 'ids': [], 'text_finished': False, 'sent_chars': 0, 'speech_pending': True}
                 self._tell('start', self.rid, f - 1)     # the talker counts from the frame before the reply opens
                 tool = first == self.tool_open and self.tool_open is not None
                 self._tell('next_patch', self.rid, f + (1 if tool else 0) + self.speech_delay)
-                events.append({'type': 'reply.started', 'frame': f})
+                events.append({'type': 'reply.started', 'frame': f, **({'forced': True} if force_start else {})})
                 if first == self.im_end:
                     reply['text_finished'] = True
                     self._tell('finished', self.rid)
@@ -501,7 +540,7 @@ class LiveDuplexSession:
             self.in_header = False
             events += self._finish_reply('next_reply')
             self.rid += 1
-            self.answered = True
+            self._mark_answered()
             self.reply = reply = {'rid': self.rid, 'ids': [], 'text_finished': False, 'sent_chars': 0, 'speech_pending': True}
             self._tell('start', self.rid, f)
             if self.speech_delay != dx.SPEECH_DELAY_FRAMES:

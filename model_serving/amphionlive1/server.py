@@ -13,7 +13,7 @@ Client to server:
   {"type": "session.start", "mode": "qa" | "delegation", "memories": ["..."], "voice": "serena"}   first message
                          (optional "decode": {"start_pad_bias", "bias_window", "yield_window", "yield_threshold",
                                               "yield_readout", "min_user_speech_frames", "yield_speech_grace_frames",
-                                              "yield_null_logit_penalty"}
+                                              "yield_null_logit_penalty", "force_reply_after"}
                           overrides the server's flags for this session)
                          (voice: serena, vivian, sohee, ono_anna, ryan; anything else is the default)
                          (greeting: true enables the pre-rendered connection greeting)
@@ -226,6 +226,9 @@ class Server:
             print('[serve] user ASR off', flush=True)
         if args.idle_pause:
             print('[serve] post-reply idle pause: WebRTC VAD, 3 seconds', flush=True)
+        if args.force_reply_after:
+            print(f'[serve] unanswered speech: reply forced after {args.force_reply_after:g} s of silence (WebRTC VAD)',
+                  flush=True)
         for mode in MODES:     # first-use allocations, kernels and CUDA graphs, before anyone is waiting
             session = self.new_session(mode, [])
             session.push_audio(torch.zeros(INPUT_SR * 3))   # past the first encoder chunk: captures its graph
@@ -255,7 +258,8 @@ class Server:
                     'yield_null_logit_penalty': getattr(a, 'yield_null_logit_penalty', 0.0),
                     'yield_readout': None if a.yield_readout == 'auto' else a.yield_readout,
                     'min_user_speech_frames': a.min_user_speech_frames,
-                    'yield_speech_grace_frames': getattr(a, 'yield_speech_grace_frames', 0)}
+                    'yield_speech_grace_frames': getattr(a, 'yield_speech_grace_frames', 0),
+                    'force_reply_after': getattr(a, 'force_reply_after', 0.0)}
         for key, value in (overrides or {}).items():
             if key not in settings or value is None:
                 continue
@@ -296,6 +300,7 @@ class Server:
                                  yield_null_logit_penalty=d['yield_null_logit_penalty'],
                                  min_user_speech_frames=d['min_user_speech_frames'],
                                  yield_speech_grace_frames=d['yield_speech_grace_frames'],
+                                 force_reply_after=d['force_reply_after'],
                                  bias_window=None if d['bias_window'] is None else tuple(d['bias_window']))
 
     async def handle(self, ws):
@@ -540,6 +545,9 @@ def main():
     ap.add_argument('--bias-window', type=int, nargs=2, default=None, metavar=('FROM', 'TO'),
                     help='apply --start-pad-bias only FROM..TO frames after the user stops talking, until a reply '
                          'starts (6 38: 0.5-3 s; default: --decode-preset)')
+    ap.add_argument('--force-reply-after', type=float, default=2.5, metavar='SECONDS',
+                    help='when the user spoke (WebRTC VAD) and this much silence follows with no reply, force the '
+                         'reply to start; the model still writes it (0 turns it off)')
     ap.add_argument('--dots-optimize', action=argparse.BooleanOptionalAction, default=True,
                     help="dots' compiled fast path (the warm-up compiles it); needed for real time")
     ap.add_argument('--talker-from', default=None,
