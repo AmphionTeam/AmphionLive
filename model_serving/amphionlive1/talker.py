@@ -42,7 +42,7 @@ DEFAULT_INITIAL_SILENCE_PATCHES = 2
 def add_initial_silence_argument(parser):
     parser.add_argument('--talker-initial-silence-patches', type=int, choices=(0, 1, 2),
                         default=DEFAULT_INITIAL_SILENCE_PATCHES,
-                        help='silent 160 ms acoustic patches at the start of each reply (default: %(default)s)')
+                        help='internal silent patches before speech, omitted from playback (default: %(default)s)')
 
 
 @torch.no_grad()
@@ -60,7 +60,7 @@ def initial_silence_patches(dots, count: int) -> tuple[torch.Tensor, ...]:
 
 
 def apply_initial_silence(patch, silence_patches, index, text_finished):
-    """Use the same patch for acoustic history and playback. A short reply can reach its text end early."""
+    """Use the same patch for acoustic history and vocoder state. Short replies can reach their text end early."""
     if index < len(silence_patches) and not text_finished:
         return silence_patches[index].to(patch)
     return patch
@@ -368,16 +368,23 @@ class TalkerWorker:
         return DotsTurn(self.model, self.g_cond, eos_threshold=self.eos_threshold)
 
     def _frame(self, f: int, lag=None) -> list[tuple]:
-        plan, out = self.plan_frame(f, lag)
-        if plan is None:
-            return out
-        talker = plan['reply']['talker']
-        before, pending = len(talker.chunks), len(talker.pending)
-        status = talker.step(*plan['args'])
-        audio = [('audio', plan['rid'], f, chunk) for chunk in talker.chunks[before:]]
-        audio += [('audio_pending', plan['rid'], f, talker) for _ in range(len(talker.pending) - pending)]
-        talker.chunks = []
-        return self.finish_frame(plan, status, audio)
+        outputs = []
+        while True:
+            plan, events = self.plan_frame(f, lag)
+            outputs.extend(events)
+            if plan is None:
+                return outputs
+            talker = plan['reply']['talker']
+            pending = len(talker.pending)
+            status = talker.step(*plan['args'])
+            audio = [] if plan['preroll'] else [('audio', plan['rid'], f, chunk) for chunk in talker.chunks]
+            # Even hidden patches must advance a deferred vocoder's decoder state in order.
+            audio.extend(('audio_pending', plan['rid'], f, talker, not plan['preroll'])
+                         for _ in range(len(talker.pending) - pending))
+            talker.chunks.clear()
+            outputs.extend(self.finish_frame(plan, status, audio))
+            if status != 'patch' or not plan['preroll']:
+                return outputs
 
     def plan_frame(self, f: int, lag=None):
         """Frame ``f``'s talker step, decided now (the text known so far): (plan, []) when a step is due, else
@@ -413,7 +420,9 @@ class TalkerWorker:
             mimo_ends = reply['mimo_ends']
             pos = next((i for i, end in enumerate(mimo_ends) if end >= source_end), len(mimo_ends) - 1)
             hidden_row = reply['hidden'][max(0, pos)]
-        return {'reply': reply, 'rid': rid, 'f': f, 'final': final, 'tick': tick, 'lag': lag,
+        preroll = final and not talker.tce_pushed and talker.patches < len(talker.initial_silence)
+        return {'worker': self, 'reply': reply, 'rid': rid, 'f': f, 'final': final, 'tick': tick, 'lag': lag,
+                'preroll': preroll,
                 'args': (dots_ids[j] if final else None, hidden_row, reply['text_finished'] and j >= len(ends))}, []
 
     def finish_frame(self, plan: dict, status: str, audio: list) -> list[tuple]:
@@ -424,7 +433,7 @@ class TalkerWorker:
             reply['next_patch'] = f + 1
         else:
             reply['pushed'] += int(final)
-            reply['next_patch'] = f + dx.FRAMES_PER_PATCH
+            reply['next_patch'] = f if plan['preroll'] else f + dx.FRAMES_PER_PATCH
             if status == 'eos':
                 if self.reply is reply:
                     self._report()
@@ -713,7 +722,7 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
                     messages.append(inbox.get_nowait())
                 except queue.Empty:
                     break
-            outputs, round_, planned = [], [], set()
+            outputs, round_, planned = [], [], {}
             for message in messages:
                 kind = message[0]
                 if kind == 'close_all':
@@ -736,7 +745,9 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
                     continue
                 sid = message[1]
                 try:
-                    if stepper is not None and sid in planned and (kind != 'msg' or message[2][0] != 'token'):
+                    # A preroll frame may consume several already-stable tokens. Finish it before
+                    # admitting text that arrived after that frame.
+                    if sid in planned and (planned[sid] or kind != 'msg' or message[2][0] != 'token'):
                         _flush(stepper, outputs, round_)        # this session's earlier frame runs first
                         planned.clear()
                     if kind == 'open':
@@ -753,10 +764,9 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
                         plan, out = workers[sid].plan_frame(message[2][1], None if sent is None else time.time() - sent)
                         outputs.extend((sid, item) for item in out)
                         if plan is not None:
-                            plan['worker'] = workers[sid]
                             outputs.append((sid, ('plan', plan)))
                             round_.append(len(outputs) - 1)
-                            planned.add(sid)
+                            planned[sid] = plan['preroll']
                     elif sid in workers:
                         outputs.extend((sid, item) for item in workers[sid].handle(message[2]))
                 except Exception as error:      # this session's talker fails; the others go on
@@ -780,22 +790,33 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
 def _flush(stepper, outputs: list, round_: list) -> None:
     """Run the planned steps of this round as one ``BatchedDotsStep`` and put each one's outputs (audio, maybe
     'done') where its plan was. A failing round fails only its sessions."""
-    if not round_:
-        return
-    plans = [outputs[i][1][1] for i in round_]
-    try:
-        results = stepper.run([(p['reply']['talker'], *p['args']) for p in plans])
-    except Exception as error:
-        import traceback
-        traceback.print_exc()
-        for i, p in zip(round_, plans):
-            outputs[i] = (None, ('error', outputs[i][0], f'{type(error).__name__}: {error}'))
-        round_.clear()
-        return
-    for i, p, (status, audio) in zip(round_, plans, results):
-        items = [] if audio is None else [('audio', p['rid'], p['f'], audio.reshape(-1).float().cpu())]
-        outputs[i] = (outputs[i][0], ('many', p['worker'].finish_frame(p, status, items)))
+    pending = [(i, outputs[i][1][1]) for i in round_]
     round_.clear()
+    for i, _ in pending:
+        outputs[i] = (outputs[i][0], ('many', []))
+    while pending:
+        try:
+            results = stepper.run([(p['reply']['talker'], *p['args']) for _, p in pending])
+        except Exception as error:
+            import traceback
+            traceback.print_exc()
+            for i, _ in pending:
+                outputs[i] = (None, ('error', outputs[i][0], f'{type(error).__name__}: {error}'))
+            return
+        following = []
+        for (i, p), (status, audio) in zip(pending, results):
+            events = outputs[i][1][1]
+            items = []
+            if audio is not None and not p['preroll']:
+                items.append(('audio', p['rid'], p['f'], audio.reshape(-1).float().cpu()))
+            worker = p['worker']
+            events.extend(worker.finish_frame(p, status, items))
+            if p['preroll'] and status == 'patch':
+                next_plan, extra = worker.plan_frame(p['f'], p['lag'])
+                events.extend(extra)
+                if next_plan is not None:
+                    following.append((i, next_plan))
+        pending = following
 
 
 def _expand(outputs: list):
@@ -861,7 +882,11 @@ def _run_batch_vocoder(batcher, outputs: list) -> None:
         audio = batcher.run([(t.svoc, t.pending[k]) for t in turns])
         for i, a in zip(round_, audio):
             sid, item = outputs[i]
-            outputs[i] = (sid, ('audio', item[1], item[2], a.reshape(-1).float().cpu()))
+            _, rid, frame, _, emit = item
+            if emit:
+                outputs[i] = (sid, ('audio', rid, frame, a.reshape(-1).float().cpu()))
+            else:
+                outputs[i] = (sid, ('many', []))
         k += 1
     for turn in turns_of.values():
         turn.pending.clear()
