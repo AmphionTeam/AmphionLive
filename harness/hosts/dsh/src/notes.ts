@@ -55,7 +55,7 @@ export interface LivecodeNoticeNote {
 export interface LivecodeApprovalNote {
   readonly kind: 'approval';
   readonly data: {
-    readonly kind: 'pending' | 'cancelled';
+    readonly kind: 'pending' | 'cancelled' | 'allowed-once' | 'rejected' | 'handed-off';
     readonly title?: string;
     readonly summary?: string;
     readonly riskCategory?: string;
@@ -136,7 +136,11 @@ export function noticeNote(message: string, level: 'info' | 'warning' | 'error')
   return {kind: 'notice', data: {message, level}};
 }
 
-export function approvalNote(approval: ApprovalView | null): LivecodeNote {
+/** A withdrawn approval records how it was settled; without one it was cancelled. */
+export function approvalNote(
+  approval: ApprovalView | null,
+  outcome?: 'allowed-once' | 'rejected' | 'handed-off'
+): LivecodeNote {
   return {
     kind: 'approval',
     data: approval
@@ -146,6 +150,6 @@ export function approvalNote(approval: ApprovalView | null): LivecodeNote {
           summary: approval.summary,
           riskCategory: approval.riskCategory,
         }
-      : {kind: 'cancelled'},
+      : {kind: outcome ?? 'cancelled'},
   };
 }

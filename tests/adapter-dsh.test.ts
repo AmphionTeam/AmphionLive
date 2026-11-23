@@ -209,7 +209,7 @@ describe('DshHarnessAdapter', () => {
     vi.useRealTimers();
   });
 
-  it('fails an interrupted task whose turn never stops', async () => {
+  it('queues the redirect behind a turn that never stops instead of dropping it', async () => {
     vi.useFakeTimers();
     agent.whenIdle = () => new Promise<void>(() => {});
     const taskId = await adapter.submit({text: 'work', mode: 'new'});
@@ -217,12 +217,45 @@ describe('DshHarnessAdapter', () => {
     agent.status = 'running';
     await adapter.submit({text: 'redirect', mode: 'interrupt'});
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(events.at(-1)).toEqual({type: 'task.failed', taskId, error: 'Agent did not stop'});
-    expect(agent.followups).toHaveLength(1);
-    const next = await adapter.submit({text: 'next', mode: 'new'});
-    expect(next).not.toBe(taskId);
+    expect(events.at(-1)).toMatchObject({type: 'update', taskId});
+    expect(agent.followups.map(message => message.content)).toEqual([
+      [{type: 'text', text: 'work'}],
+      [{type: 'text', text: 'redirect'}],
+    ]);
+    // The stuck turn's own end is not read out as the redirect's result.
+    emitSession(makeEvent(2, 'turn/end', {reason: {kind: 'completed'}}));
+    expect(events.filter(event => event.type === 'task.finished')).toEqual([]);
+    emitSession(makeEvent(3, 'turn/start', {turn: 2}));
+    expect(events.at(-1)).toEqual({type: 'task.started', taskId});
     adapter.dispose();
     vi.useRealTimers();
+  });
+
+  it('starts a voice task inside the running turn that admits it', async () => {
+    emitSession(makeEvent(1, 'turn/start', {turn: 1}));
+    agent.status = 'running';
+    const taskId = await adapter.submit({text: 'also run the tests', mode: 'new'});
+    const message = agent.followups.at(-1)!;
+    emitSession(makeEvent(2, 'user/message', message));
+    expect(events.at(-1)).toEqual({type: 'task.started', taskId});
+    emitSession(makeEvent(3, 'turn/end', {reason: {kind: 'completed'}}));
+    expect(events.at(-1)).toMatchObject({type: 'task.finished', taskId});
+  });
+
+  it('cancels a voice task still queued behind a typed turn without stopping that turn', async () => {
+    emitSession(makeEvent(1, 'turn/start', {turn: 1}));
+    agent.status = 'running';
+    const taskId = await adapter.submit({text: 'queued', mode: 'new'});
+    let cleared = 0;
+    (agent as {inbox: unknown}).inbox = {
+      nextTurn: [agent.followups.at(-1)!],
+      nextStep: [],
+      clear: () => cleared++,
+    };
+    await adapter.cancel(taskId);
+    expect(cleared).toBe(1);
+    expect(agent.cancels).toEqual([]);
+    expect(events.at(-1)).toMatchObject({type: 'task.failed', taskId, aborted: true});
   });
 
   it('keeps the queued task when the interrupting cancel throws', async () => {

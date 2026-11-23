@@ -551,10 +551,24 @@ describe('DSH push-to-talk keyboard', () => {
     }
   );
 
+  it.each(['blur', 'hidden', 'pagehide'] as const)(
+    'keeps a tapped turn listening on %s',
+    async reason => {
+      key('keydown');
+      key('keyup');
+      await flush();
+      if (reason === 'blur') window.dispatchEvent(new Event('blur'));
+      if (reason === 'pagehide') window.dispatchEvent(new Event('pagehide'));
+      if (reason === 'hidden') {
+        vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+        document.dispatchEvent(new Event('visibilitychange'));
+      }
+      await flush();
+      expect(setup.executed).toEqual([command('down'), command('tap')]);
+    }
+  );
+
   it.each([
-    'blur',
-    'hidden',
-    'pagehide',
     'selection',
     'stale',
     'resync',
@@ -570,16 +584,6 @@ describe('DSH push-to-talk keyboard', () => {
     key('keyup');
     await flush();
     switch (reason) {
-      case 'blur':
-        window.dispatchEvent(new Event('blur'));
-        break;
-      case 'hidden':
-        vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
-        document.dispatchEvent(new Event('visibilitychange'));
-        break;
-      case 'pagehide':
-        window.dispatchEvent(new Event('pagehide'));
-        break;
       case 'selection':
         setup.sessions.setMain('sb');
         break;
@@ -879,12 +883,27 @@ describe('MicButton', () => {
     const {container, unmount} = await renderMic({snapshot: base, controls});
     const button = container.querySelector<HTMLButtonElement>('.livecode-mic')!;
     await act(async () => button.click());
-    expect(button.getAttribute('aria-label')).toBe(en['mic.error']);
+    expect(button.getAttribute('aria-label')).toBe(`${en['mic.error']}: start failed`);
     expect(button.disabled).toBe(false);
     fail = false;
     await act(async () => button.click());
     expect(calls).toEqual(['start', 'start']);
     expect(button.getAttribute('aria-label')).toBe(en['mic.start']);
+    await unmount();
+  });
+
+  it('keeps a slow connection cancellable while its start is still running', async () => {
+    const base = readySnapshot(viewFor('sa', 'connecting'));
+    const stop = vi.fn(async () => null);
+    const {container, unmount} = await renderMic({
+      snapshot: {...base, controlPending: true},
+      controls: fakeControls({stop}),
+    });
+    const button = container.querySelector<HTMLButtonElement>('.livecode-mic')!;
+    expect(button.getAttribute('aria-label')).toBe(en['mic.cancelStart']);
+    expect(button.disabled).toBe(false);
+    await act(async () => button.click());
+    expect(stop).toHaveBeenCalledTimes(1);
     await unmount();
   });
 

@@ -1,7 +1,7 @@
 /** DSH-native session reads converted to the shared LiveCode export format. */
 import {mkdir, mkdtemp, rename, rm, writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
-import {join, resolve} from 'node:path';
+import {isAbsolute, join, resolve} from 'node:path';
 import {
   buildAgentMessages,
   buildVoiceSample,
@@ -61,10 +61,20 @@ export class NotLiveCodeSessionError extends Error {
 }
 
 export function defaultExportDir(): string {
-  return (
-    process.env.LIVECODE_EXPORT_DIR ??
-    join(process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'livecode-exports')
-  );
+  const configured = process.env.LIVECODE_EXPORT_DIR;
+  return configured
+    ? expandHome(configured)
+    : join(process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'livecode-exports');
+}
+
+/**
+ * `~` as a shell would expand it. DSH started from the Dock runs in `/`, so a
+ * relative directory would land there; it resolves against the home folder.
+ */
+export function expandHome(path: string): string {
+  if (path === '~') return homedir();
+  if (path.startsWith('~/')) return join(homedir(), path.slice(2));
+  return isAbsolute(path) ? path : join(homedir(), path);
 }
 
 /** No agent is resumed and no model is called while interpreting a detached session. */

@@ -1,3 +1,10 @@
+const APPROVAL_SETTLED = {
+  cancelled: '确认已取消',
+  'allowed-once': '已语音批准',
+  rejected: '已语音拒绝',
+  'handed-off': '语音未及时确认，请在 DSH 窗口里处理',
+};
+
 /** Session-scoped presentation of confirmed exchanges and unfinished live captions. */
 export class Transcript {
   sessionId;
@@ -47,7 +54,7 @@ export class Transcript {
       const {kind, data} = record.note;
       if (kind === 'exchange') return data.lines;
       if (kind === 'notice' && data.level !== 'info') return [{role:'notice',text:data.message}];
-      if (kind === 'approval') return [{role:'notice',text:data.kind === 'pending' ? `等待确认：${data.title}` : '确认已结束'}];
+      if (kind === 'approval') return [{role:'notice',text:data.kind === 'pending' ? `等待确认：${data.title}` : APPROVAL_SETTLED[data.kind] ?? '确认已结束'}];
       return [];
     });
   }

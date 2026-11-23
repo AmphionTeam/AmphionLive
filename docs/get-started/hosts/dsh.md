@@ -78,19 +78,25 @@ Any other action, such as `mute`, `draft`, `notify`, `text`, `setup`, `remember`
 The menu offers **开始语音** (Start voice), **取消连接** (Cancel connecting),
 **切换为持续聆听** (Switch to continuous listening, which turns push-to-talk off) and
 **停止语音** (Stop voice) as the state allows, then **切换为语音窗口** (Switch to the voice
-window), or **切换为桌宠** (Switch to the pet) in the voice window. The device and voice
-buttons ask in DSH; cancelling keeps the current choice and shows no error. LiveCode keeps
-the whole pet inside the nearest display's work area at startup, after a drag, and when a
-display is added, removed or resized, and shows an error dialog if it cannot read or write
-the position file.
+window), or **切换为桌宠** (Switch to the pet) in the voice window. With voice off, the
+pet's menu also offers **隐藏桌宠（开始语音时再出现）** (Hide the pet until voice starts).
+The device and voice buttons ask in DSH, without a time limit; cancelling keeps the current
+choice and shows no error, and a pick adds a notice naming the devices or voice. LiveCode
+keeps the whole pet inside the nearest display's work area at startup, after a drag, and
+when a display is added, removed or resized; only a drag saves its position, so a monitor
+that comes back gets the pet back. Errors appear in a dialog that does not stop the pet.
+
+The pet starts beside the conversation's voice controls and never holds them back: on the
+first start it downloads Electron's runtime, for up to 10 minutes, while the microphone
+button already works. A failed start is retried, from 1 s doubling to 30 s.
 
 ### Push-to-talk
 
 Hold and tap work as in [switches.md](../../user-guide/switches.md#push-to-talk). In DSH:
 
 - It is off by default. `/live ptt on`, or the microphone button while voice is on, turns
-  it on. Starting voice from the pet or the voice window turns it off; `/live`,
-  `/live start` and the microphone button keep it.
+  it on. Starting voice from the pet or the voice window turns it off, with a notice only
+  when it was on; `/live`, `/live start` and the microphone button keep it.
 - The key is **F8** while the DSH window has keyboard focus, in either mode, also while you
   type in the message box; it is not a system-wide hotkey. It works in the conversation
   that owns voice, or in any one while voice is off, and not while voice starts or stops.
@@ -100,8 +106,11 @@ Hold and tap work as in [switches.md](../../user-guide/switches.md#push-to-talk)
 - With voice off, the key starts voice: a key still held when startup finishes opens
   input, a finished tap opens one utterance, and a long hold released before then leaves
   input closed.
-- Losing window focus, hiding or leaving the page, or changing conversation cancels the
-  press at once, without the tail, and the next conversation does not inherit it.
+- Losing window focus, hiding or leaving the page cancels a key still held down, at once
+  and without the tail; an utterance opened by a tap keeps listening. Changing
+  conversation cancels either, and the next conversation does not inherit it.
+- On a Mac keyboard **F8** is the play/pause media key by default: press **fn**+**F8**, or
+  turn on *Use F1, F2, etc. keys as standard function keys* in System Settings.
 - `LIVECODE_PTT_KEY` takes `F1` through `F12` in any case (`f9` works), from the
   environment DSH starts with; any other value keeps **F8** and logs a warning. The key is
   parsed in `harness/hosts/dsh/src/voice-runtime.ts`; the microphone button's tooltip
@@ -152,7 +161,10 @@ a pending approval's title, summary and the words to answer it; and the
 **Microphone button.** It follows DSH's language (English or Chinese). Its icon is filled
 while voice is on with the open microphone, and with push-to-talk only while you hold the
 key or a tapped utterance is open. Its tooltip gives the state and, with push-to-talk on,
-"Hold F8 to talk · Tap to say one turn".
+"Hold F8 to talk · Tap to say one turn". After a failed command it turns red with the
+reason in its tooltip, until voice changes state; while voice is connecting it cancels,
+even before the start command returns. If the host stops answering, the button shows the
+voice state as syncing and reconnects by itself.
 
 **The conversation.** A delegated request appears as your message, and the agent works on
 it as usual; the spoken exchange reaches the agent as context (`User: …` and
@@ -161,13 +173,15 @@ conversations see only that voice is on elsewhere, never its captions, exchanges
 approvals.
 
 **The Trajectory tab.** LiveCode rows: each exchange, the `LiveCode voice started` and
-`LiveCode voice ended` marks, `Approval asked by voice: …` and `Voice approval cancelled`,
+`LiveCode voice ended` marks, `Approval asked by voice: …` and how it was settled
+(allowed once, rejected, cancelled, or left to DSH's prompt),
 `LiveCode info|warning|error: …` notices (the exchanges handed to the agent among them),
 mode, push-to-talk and recording changes, and export reports. `/live devices`,
 `/live voice` and the reply to an unknown action get no row.
 
 **Approvals.** With a cloud voice model, an approval is asked by voice and goes to DSH's
-own prompt after 60 s without a spoken answer. With FlexiSLM it stays in DSH's prompt
+own prompt after 60 s without a spoken answer, and the Trajectory row says so. With
+FlexiSLM it stays in DSH's prompt
 ([approvals by voice](../../user-guide/voice.md#approvals-by-voice)).
 
 ## Where files go
@@ -184,6 +198,9 @@ own prompt after 60 s without a spoken answer. With FlexiSLM it stays in DSH's p
 | Pet position | `~/.dsh/livecode-desktop/position.json` | None |
 | Devices, voice, push-to-talk, recording, mode, surface | In memory only | None |
 | Diagnostics | Not kept | `LIVECODE_LOG`, a file path |
+
+`LIVECODE_RECORD_DIR` and `LIVECODE_EXPORT_DIR` expand `~`, and a relative path is taken
+from your home folder, since DSH started from the Dock runs in `/`.
 
 Set variables in the environment DSH starts with: an app started from the desktop does
 not inherit them from your terminal. `DSH_HOME` moves only the exports. The full list is

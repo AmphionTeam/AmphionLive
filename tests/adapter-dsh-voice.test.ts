@@ -742,6 +742,22 @@ describe('LivecodeVoiceService', () => {
   });
 });
 
+describe('LivecodeVoiceService desktop pet', () => {
+  it('streams voice state while the pet is still starting', async () => {
+    const ctx = new Context();
+    const runtime = new LivecodeVoiceRuntime(ctx);
+    const shown: string[] = [];
+    const service = new LivecodeVoiceService(ctx, runtime, agent => shown.push(agent.id));
+    const agent = {id: 's1', session: new FakeSession('s1'), status: 'idle'} as never;
+    const signal = new AbortController();
+    const iterator = service.watch(agent, signal.signal)[Symbol.asyncIterator]();
+    expect((await iterator.next()).value?.type).toBe('snapshot');
+    expect(shown).toEqual(['s1']);
+    signal.abort();
+    runtime.dispose();
+  });
+});
+
 describe('livecodeVoice strict PTT codec', () => {
   const descriptor = livecodeVoiceClientContribution.descriptors.find(
     item => item.method === 'watch'
