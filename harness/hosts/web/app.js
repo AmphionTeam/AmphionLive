@@ -9,7 +9,8 @@ import {MemoryView} from './memory.js';
 import {VoiceprintView} from './voiceprint.js';
 import {attachActivity, hasSummary, renderActivity} from './task-card.js';
 import {icon, mountIcons} from './ui-icons.js';
-import {WorkspacePreview, demoAutoApproves, demoRank, demoWorkspace, demoWorkspaces, loadDemoWorkspaces}
+import {WorkspacePreview, demoAutoApproves, demoRank, demoVoiceInstructions, demoWorkspace, demoWorkspaces,
+  loadDemoWorkspaces}
   from './workspace-preview.js';
 
 const $ = id => document.getElementById(id);
@@ -131,7 +132,9 @@ async function boot() {
   wireReady();
   wireTalking();
   wireTokens();
-  preview = new WorkspacePreview($('previewPane'), {confirmReset: confirmWorkspaceReset, icon});
+  preview = new WorkspacePreview($('previewPane'), {confirmReset: confirmWorkspaceReset, icon,
+    // On a phone the page is a tab of its own: bring it up when the agent opens a page.
+    onNavigate: () => matchMedia('(max-width: 759px)').matches && selectWorkspacePane('preview')});
   readyPreview = new WorkspacePreview($('readyPreview'), {confirmReset: confirmWorkspaceReset, icon});
   loadDemoWorkspaces().then(() => {
     if (!call) setMode(mode);
@@ -771,7 +774,8 @@ function connect(current, credential) {
     current.focus = {state: 'pending', heard: false, misses: 0};
   current.focusLine = undefined;
   const session = new DuplexSession({url: serverUrl(), credential, voice: current.voice, mode: current.mode, promptLanguage: current.promptLanguage,
-    agentId: current.agent?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus)});
+    agentId: current.agent?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
+    memories: current.mode === 'delegation' ? demoVoiceInstructions(current.agent) : []});
   current.session = session;
   const mine = () => call === current && current.session === session;
   const codecFailed = message => {

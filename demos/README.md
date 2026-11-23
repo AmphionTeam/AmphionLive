@@ -46,7 +46,11 @@ Open `http://127.0.0.1:18864/app/`, open 高级：直接输入访问密钥 on th
 `<demo-dir>/pi-config/browser-key`; the browser keeps it. The first start makes that key, for a 演示 account
 that the Pis use too.
 
-Use `127.0.0.1` rather than `localhost`: browsers share cookies between ports of one host name, and another
+To put the demo in front of a gateway that already runs, so people keep their usual address and sign-in, set
+`EXTERNAL_GATEWAY`, `GATEWAY_STATE` (that gateway's state folder, where the key is made), `ACCOUNT_USER` (the
+account people sign in with), `DEMO_PORT` and `DEMO_HOST` in `demo.env`; see the top of `run-demo.sh`.
+
+Otherwise, use `127.0.0.1` rather than `localhost`: browsers share cookies between ports of one host name, and another
 gateway on `localhost` would otherwise share this one's sign-in cookie. Previews are on port 18867.
 
 ## Limits

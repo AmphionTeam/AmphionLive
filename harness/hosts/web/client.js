@@ -232,9 +232,10 @@ export async function probeHealth(httpBase, token, fetchImpl = globalThis.fetch,
  *   closed {kind, message, retryable, code}
  */
 export class DuplexSession {
-  constructor({url, token, credential, voice = 'serena', mode = 'qa', promptLanguage, agentId, voiceprint,
+  constructor({url, token, credential, voice = 'serena', mode = 'qa', promptLanguage, agentId, voiceprint, memories = [],
     WebSocketImpl = globalThis.WebSocket, readyTimeoutMs = READY_TIMEOUT_MS, protocols = []} = {}) {
     this.agentId = agentId;
+    this.memories = memories; // notes for the voice model's system prompt; the gateway adds the account's own
     this.voiceprint = voiceprint;
     this.protocols = protocols;
     this.credential = credential ?? {token};
@@ -307,6 +308,7 @@ export class DuplexSession {
       if (this.mode === 'delegation') start.agent_id = this.agentId;
       if (this.promptLanguage) start.prompt_language = this.promptLanguage;
       if (this.voiceprint) start.voiceprint = this.voiceprint;
+      if (this.memories.length) start.memories = this.memories;
       this.sendJson(start);
     };
     socket.onmessage = event => this.handleMessage(event.data);

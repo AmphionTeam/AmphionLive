@@ -4,13 +4,18 @@
  * an account gateway.
  *
  *   node demos/server.mjs --workspaces <dir> [--port 18864] [--preview-port 18867]
- *                         [--gateway http://127.0.0.1:18865] [--auto-approve]
+ *                         [--gateway http://127.0.0.1:18865] [--auto-approve] [--gateway-origin <origin>]
+ *
+ * --gateway-origin: the browser origin the gateway allows, when this server is opened at another address
+ * (another port of an existing setup). Requests from this server's own pages are forwarded with that Origin.
  *
  * On --port:
  *   /app/...                           the web client (harness/hosts/web)
  *   GET  /demo/workspaces              {preview_port, auto_approve, workspaces: [{name, title}]} in demo order;
  *                                      auto_approve (--auto-approve): the app approves the demo agents' requests
- *   GET  /demo/workspaces/<name>/version   {version, page_version}: version changes whenever a file changes;
+ *   POST /demo/workspaces/<name>/navigate  {page, lang?}: shows that page of the workspace in its preview (the
+ *                                          coding agent's navigate tool calls this; no Origin or same-origin only)
+ *   GET  /demo/workspaces/<name>/version   {version, page_version, nav}: version changes whenever a file changes;
  *                                          page_version only when one changes other than by the page's own saves
  *   GET  /demo/workspaces/<name>/files     {version, files: [{path, size, kind}]}, kind text, image or other
  *   GET  /demo/workspaces/<name>/file?path=<path>   a text file's contents (up to 512 KB)
@@ -31,7 +36,7 @@
  * Depends on nothing but Node.
  */
 import {createReadStream, readFileSync} from 'node:fs';
-import {cp, mkdir, readdir, rename, rm, stat, writeFile} from 'node:fs/promises';
+import {cp, mkdir, readdir, readFile, rename, rm, stat, writeFile} from 'node:fs/promises';
 import {createServer, request as httpRequest} from 'node:http';
 import {connect} from 'node:net';
 import {extname, join, normalize, resolve} from 'node:path';
@@ -69,6 +74,13 @@ const previewPort = Number(option('--preview-port', '18867'));
 const autoApprove = process.argv.includes('--auto-approve');
 const gateway = new URL(option('--gateway', 'http://127.0.0.1:18865'));
 const gatewayPort = Number(gateway.port || 80);
+const gatewayOrigin = option('--gateway-origin', '');
+
+/** The Origin to forward: the gateway's allowed one in place of this server's own, when --gateway-origin is set. */
+function forwardedOrigin(request) {
+  const origin = request.headers.origin;
+  return gatewayOrigin && origin === `http://${request.headers.host}` ? gatewayOrigin : origin;
+}
 const workspacesOption = option('--workspaces', '');
 if (!workspacesOption) {
   console.error('--workspaces <dir> is required: the folder that holds the live copies of the demo workspaces');
@@ -162,6 +174,55 @@ async function seedMissing() {
   }
 }
 
+/**
+ * Where the coding agent last pointed the preview: {page, seq}, kept in a hidden file in the workspace so every
+ * demo server on these workspaces sees it.
+ */
+const NAV_FILE = '.navigate.json';
+
+async function readNav(name) {
+  try {
+    return JSON.parse(await readFile(join(LIVE, name, NAV_FILE), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+async function readBody(request, limit = 16 * 1024) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > limit) throw new Error('too_large');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+/** Points a workspace's preview at one of its pages: `page` is a path in it, with an optional #anchor. */
+async function navigate(request, response, name) {
+  if (request.headers.origin && !sameOrigin(request)) return json(response, 403, {ok: false, error: 'origin'});
+  let body;
+  try {
+    body = JSON.parse(await readBody(request));
+  } catch {
+    return json(response, 400, {ok: false, error: 'not_json'});
+  }
+  const [pathPart, anchor] = String(body.page ?? '').trim().replace(/^\/+/, '').split('#');
+  const path = pathPart.split('?')[0] || 'index.html';
+  const root = join(LIVE, name);
+  const file = normalize(join(root, path));
+  const hidden = path.split('/').some(part => part.startsWith('.') || SKIP.has(part));
+  const info = file.startsWith(root + '/') && !hidden ? await stat(file).catch(() => undefined) : undefined;
+  if (!info?.isFile()) return json(response, 404, {ok: false, error: 'no_such_page', page: path});
+  const lang = body.lang === 'zh' || body.lang === 'en' ? body.lang : undefined;
+  const page = `${path}${lang ? `?lang=${lang}` : ''}${anchor ? `#${anchor}` : ''}`;
+  const seq = ((await readNav(name))?.seq ?? 0) + 1;
+  await writeFile(join(root, NAV_FILE), JSON.stringify({page, seq}));
+  console.log(`navigate ${name} ${page}`);
+  return json(response, 200, {ok: true, page});
+}
+
 /** A browser POST from a page on this server, judged by its Origin (or Referer) host. */
 function sameOrigin(request) {
   const source = request.headers.origin ?? request.headers.referer;
@@ -174,8 +235,10 @@ function sameOrigin(request) {
 }
 
 function forward(request, response) {
+  const headers = {...request.headers};
+  if (headers.origin) headers.origin = forwardedOrigin(request);
   const upstream = httpRequest({host: gateway.hostname, port: gatewayPort, method: request.method, path: request.url,
-    headers: request.headers}, forwarded => {
+    headers}, forwarded => {
     response.writeHead(forwarded.statusCode, forwarded.headers);
     forwarded.pipe(response);
   });
@@ -191,12 +254,13 @@ async function demoApi(request, response, pathname) {
   if (pathname === '/demo/workspaces' && request.method === 'GET') {
     return json(response, 200, {ok: true, preview_port: previewPort, auto_approve: autoApprove, workspaces: MANIFEST});
   }
-  const match = /^\/demo\/workspaces\/([\w-]+)\/(version|files|file|reset)$/.exec(pathname);
+  const match = /^\/demo\/workspaces\/([\w-]+)\/(version|files|file|reset|navigate)$/.exec(pathname);
   if (!match || !NAMES.has(match[1])) return json(response, 404, {ok: false, error: 'not_found'});
   const [, name, action] = match;
   if (action === 'version' && request.method === 'GET') {
     const files = await listFiles(join(LIVE, name));
-    return json(response, 200, {ok: true, version: versionOf(files), page_version: pageVersion(name, files)});
+    return json(response, 200, {ok: true, version: versionOf(files), page_version: pageVersion(name, files),
+      nav: await readNav(name)});
   }
   if (action === 'files' && request.method === 'GET') {
     const files = await listFiles(join(LIVE, name));
@@ -215,6 +279,7 @@ async function demoApi(request, response, pathname) {
     response.writeHead(200, {'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store'});
     return createReadStream(file).pipe(response);
   }
+  if (action === 'navigate' && request.method === 'POST') return navigate(request, response, name);
   if (action === 'reset' && request.method === 'POST') {
     if (!sameOrigin(request)) return json(response, 403, {ok: false, error: 'origin'});
     await reset(name);
@@ -246,7 +311,10 @@ const app = createServer((request, response) => {
 app.on('upgrade', (request, client, head) => {
   const upstream = connect(gatewayPort, gateway.hostname, () => {
     const lines = [`${request.method} ${request.url} HTTP/${request.httpVersion}`];
-    for (let i = 0; i < request.rawHeaders.length; i += 2) lines.push(`${request.rawHeaders[i]}: ${request.rawHeaders[i + 1]}`);
+    for (let i = 0; i < request.rawHeaders.length; i += 2) {
+      const name = request.rawHeaders[i];
+      lines.push(`${name}: ${name.toLowerCase() === 'origin' ? forwardedOrigin(request) : request.rawHeaders[i + 1]}`);
+    }
     upstream.write(`${lines.join('\r\n')}\r\n\r\n`);
     if (head.length) upstream.write(head);
     client.pipe(upstream).pipe(client);

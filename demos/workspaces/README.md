@@ -7,7 +7,7 @@ lists them in the order the web app shows them, with their display names.
 | Folder | Shown as | Starts as | Good for |
 |---|---|---|---|
 | [todo-list](todo-list/) | 待办清单 | A to-do app whose items are in `todos.json` | Adding app features, editing data |
-| [homepage](homepage/) | 个人主页 | A personal homepage | Restyling, building from a pasted image |
+| [drwuz](drwuz/) | drwuz.com | A copy of drwuz.com, with a `navigate` tool for the agent | Navigating and asking about a site by voice |
 | [solar-system](solar-system/) | 太阳系 | A canvas animation of the planets | Changing an animation |
 | [blank](blank/) | 空白项目 | An empty page with a stylesheet and a script | Building something from scratch |
 | [sorting](sorting/) | 排序可视化 | A step-by-step sorting visualizer | Learning, asking about pasted code |
@@ -21,7 +21,10 @@ Every starter follows the same rules, so the coding agent and the preview pane c
   `script.js`.
 - Data the coding agent should see lives in workspace files, not in browser storage: the to-do list keeps its
   items in `todos.json` and saves them back through the demo server (`PUT` of a top-level `.json` file).
-- Visible text is Chinese. Code and comments are English.
+- Visible text is Chinese (drwuz is the real bilingual site). Code and comments are English.
 - Each folder has a short README that says where things are, for the agent as much as for people.
 
-To add a starter, add its folder and an entry in `workspaces.json`; the folder name is the workspace name.
+To add a starter, add its folder and an entry in `workspaces.json`; the folder name is the workspace name. An
+entry may also have `voice`: lines the web app adds to the voice model's system prompt (as memories) on calls to
+that workspace. drwuz uses them so the voice model hands "go to the news page" to the computer instead of saying
+it cannot open a browser.

@@ -9,4 +9,6 @@ project: when someone asks about "the project", "the page" or "this app", they m
   no code blocks unless asked.
 - The page is shown live beside the conversation and reloads when files change. There is no build step and
   nothing to install.
+- You have a `navigate` tool that opens a page of this project in the preview people are watching. When they ask
+  to see something, or ask a question a page answers, navigate there first, then answer.
 - If a request is unclear, ask one short question instead of exploring.

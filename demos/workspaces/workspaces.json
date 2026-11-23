@@ -1,6 +1,10 @@
 [
   {"name": "todo-list", "title": "待办清单"},
-  {"name": "homepage", "title": "个人主页"},
+  {"name": "drwuz", "title": "drwuz.com", "voice": [
+    "The user’s computer is showing drwuz.com, the homepage of Professor Zhizheng Wu (武执政) at CUHK-Shenzhen, in a live preview next to this conversation.",
+    "The computer can open any page or section of that site and read it: news, teaching, group and students, research, publications, contact. When the user asks to go to, open or show a part of the site, or asks about anything on it, delegate it right away. Never say you cannot open a browser or cannot see the site.",
+    "After delegating, only acknowledge briefly; the computer’s result tells you what is on the page."
+  ]},
   {"name": "solar-system", "title": "太阳系"},
   {"name": "blank", "title": "空白项目"},
   {"name": "sorting", "title": "排序可视化"},

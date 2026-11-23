@@ -4,8 +4,9 @@
  *
  *   GET  /demo/workspaces                  {preview_port, auto_approve, workspaces: [{name, title}]}; anything
  *                                          else: no demo
- *   GET  /demo/workspaces/<name>/version   {version, page_version}: any file changed / changed other than by
- *                                          the page's own saves (only those reload the page)
+ *   GET  /demo/workspaces/<name>/version   {version, page_version, nav}: any file changed / changed other than
+ *                                          by the page's own saves (only those reload the page) / {page, seq}, the
+ *                                          page the coding agent last showed with its navigate tool
  *   GET  /demo/workspaces/<name>/files     {version, files: [{path, size, kind}]}
  *   GET  /demo/workspaces/<name>/file?path=<path>   a text file
  *   POST /demo/workspaces/<name>/reset
@@ -30,7 +31,8 @@ export async function loadDemoWorkspaces() {
     demo = {
       origin: `${location.protocol}//${location.hostname}:${data.preview_port}`,
       autoApprove: data.auto_approve === true,
-      byName: new Map(data.workspaces.map((w, order) => [w.name, {name: w.name, title: w.title || w.name, order}])),
+      byName: new Map(data.workspaces.map((w, order) => [w.name, {name: w.name, title: w.title || w.name, order,
+        voice: Array.isArray(w.voice) ? w.voice.filter(line => typeof line === 'string') : []}])),
     };
   } catch {
     // Not a demo server.
@@ -50,6 +52,11 @@ export function demoWorkspace(agent) {
 /** Whether the demo server approves this computer's confirmations without asking (its demo agents only). */
 export function demoAutoApproves(agent) {
   return Boolean(demo?.autoApprove && demoWorkspace(agent));
+}
+
+/** What the voice model should know when talking about this computer's demo workspace (workspaces.json `voice`). */
+export function demoVoiceInstructions(agent) {
+  return demoWorkspace(agent)?.voice ?? [];
 }
 
 /** Orders computers: demo workspaces first, in demo order. */
@@ -113,10 +120,15 @@ const PAGE = ''; // the tab id of the rendered page; files use their path
  * are marked, and the tabs of changed files the viewer is not looking at get a dot.
  */
 export class WorkspacePreview {
-  /** @param {HTMLElement} root  @param {{confirmReset: (workspace) => Promise<boolean>, icon: (name) => Element}} options */
-  constructor(root, {confirmReset, icon}) {
+  /**
+   * @param {HTMLElement} root
+   * @param {{confirmReset: (workspace) => Promise<boolean>, icon: (name) => Element, onNavigate?: () => void}} options
+   *   onNavigate: the coding agent just showed a page (the caller may bring the view into sight)
+   */
+  constructor(root, {confirmReset, icon, onNavigate}) {
     this.root = root;
     this.confirmReset = confirmReset;
+    this.onNavigate = onNavigate;
     this.workspace = undefined;
     root.replaceChildren();
     const header = element('header', 'task-panel-header');
@@ -171,7 +183,8 @@ export class WorkspacePreview {
     if (workspace && workspace === this.workspace) return true;
     this.hide();
     if (!workspace) return false;
-    Object.assign(this, {workspace, version: undefined, pageVersion: undefined, files: [], texts: new Map(),
+    Object.assign(this, {workspace, version: undefined, pageVersion: undefined, navSeq: undefined, page: '',
+      files: [], texts: new Map(),
       changed: new Map(), unseen: new Set(), tab: PAGE});
     this.root.hidden = false;
     this.title.textContent = `预览 · ${workspace.title}`;
@@ -195,9 +208,12 @@ export class WorkspacePreview {
     const workspace = this.workspace;
     if (!workspace || this.busy) return;
     try {
-      const {version, page_version: pageVersion} =
+      const {version, page_version: pageVersion, nav} =
         await getJson(`/demo/workspaces/${encodeURIComponent(workspace.name)}/version`);
       if (workspace !== this.workspace) return;
+      // The agent's navigate tool: show that page. The first look only records where things stand.
+      if (nav && this.navSeq !== undefined && nav.seq !== this.navSeq) this.goTo(nav.page);
+      this.navSeq = nav?.seq ?? 0;
       // The page's own saves (a to-do it just added) show in the file tabs but do not reload it.
       const outside = this.pageVersion !== undefined && pageVersion !== this.pageVersion;
       this.pageVersion = pageVersion;
@@ -247,8 +263,22 @@ export class WorkspacePreview {
   /** (Re)loads the page; `fresh` also clears what pages saved in the browser (after a reset). */
   loadPage(fresh = false) {
     if (fresh) resetSince.delete(this.workspace.name);
-    const path = `/${this.workspace.name}/?v=${Date.now()}`; // a new query makes the frame load again
+    // The current page (home unless the agent showed another), with a new query so the frame loads again.
+    const url = new URL(`${demo.origin}/${this.workspace.name}/${this.page}`);
+    url.searchParams.set('v', String(Date.now()));
+    const path = url.pathname + url.search + url.hash;
     this.frame.src = fresh ? `${demo.origin}/__reset?next=${encodeURIComponent(path)}` : demo.origin + path;
+    this.openLink.href = `${demo.origin}/${this.workspace.name}/${this.page}`;
+  }
+
+  /** Shows a page of the workspace (a path with optional ?lang= and #anchor) on the 页面 tab. */
+  goTo(page) {
+    this.page = page;
+    this.tab = PAGE;
+    this.loadPage();
+    this.render();
+    this.status(`打开了 ${page.split('?')[0]}${page.includes('#') ? `#${page.split('#')[1]}` : ''}`);
+    this.onNavigate?.();
   }
 
   select(tab) {
@@ -305,7 +335,7 @@ export class WorkspacePreview {
     try {
       await resetWorkspace(workspace.name);
       if (workspace !== this.workspace) return;
-      Object.assign(this, {version: undefined, texts: new Map(), changed: new Map(), unseen: new Set()});
+      Object.assign(this, {version: undefined, texts: new Map(), changed: new Map(), unseen: new Set(), page: ''});
       await this.refresh({reloadPage: true, fresh: true});
       this.status('已重置为最初的文件');
     } catch (error) {
