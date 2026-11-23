@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>排序可视化</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>排序可视化</h1>
+    <div class="controls">
+      <label>算法
+        <select id="algorithm"></select>
+      </label>
+      <label>数量 <span id="sizeValue"></span>
+        <input id="size" type="range" min="5" max="120">
+      </label>
+      <label>速度
+        <input id="speed" type="range" min="1" max="10">
+      </label>
+      <button id="shuffle" type="button">打乱</button>
+      <button id="start" type="button" class="primary">开始</button>
+    </div>
+  </header>
+  <main>
+    <div id="bars" class="bars"></div>
+    <p class="stats">
+      比较 <strong id="comparisons">0</strong> 次 · 交换 <strong id="swaps">0</strong> 次 ·
+      <span id="status">准备好了</span>
+    </p>
+  </main>
+  <script src="algorithms.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>

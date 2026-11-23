@@ -10,6 +10,9 @@ const icons = {
   'arrow-down': [['path', {d: 'M12 5v14'}], ['path', {d: 'm19 12-7 7-7-7'}]],
   activity: [['path', {d: 'M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2'}]],
   square: [['rect', {width: '18', height: '18', x: '3', y: '3', rx: '2'}]],
+  monitor: [['rect', {width: '20', height: '14', x: '2', y: '3', rx: '2'}], ['path', {d: 'M8 21h8'}], ['path', {d: 'M12 17v4'}]],
+  'rotate-ccw': [['path', {d: 'M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8'}], ['path', {d: 'M3 3v5h5'}]],
+  'external-link': [['path', {d: 'M15 3h6v6'}], ['path', {d: 'M10 14 21 3'}], ['path', {d: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'}]],
 };
 
 export function icon(name) {

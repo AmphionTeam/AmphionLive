@@ -9,6 +9,8 @@ import {MemoryView} from './memory.js';
 import {VoiceprintView} from './voiceprint.js';
 import {attachActivity, hasSummary, renderActivity} from './task-card.js';
 import {icon, mountIcons} from './ui-icons.js';
+import {WorkspacePreview, demoAutoApproves, demoRank, demoWorkspace, demoWorkspaces, loadDemoWorkspaces}
+  from './workspace-preview.js';
 
 const $ = id => document.getElementById(id);
 const VIEWS = ['login', 'ready', 'talking', 'busy', 'tokens', 'keys', 'admin', 'agents', 'memory', 'voiceprint'];
@@ -58,6 +60,8 @@ let waveLoop = false;
 let adminView;
 let memoryView;
 let voiceprintView;
+let preview; // the demo workspace view in a call (workspace-preview.js); shows nothing outside a demo server
+let readyPreview; // the same on the start screen, for the workspace picked there
 let voiceprintsOn = false; // the gateway has the service and this credential is an account
 let mode = 'qa'; // 'qa' | 'delegation' (remote delegation, shown only when the gateway has /auth/agents)
 let agents = [];
@@ -127,6 +131,12 @@ async function boot() {
   wireReady();
   wireTalking();
   wireTokens();
+  preview = new WorkspacePreview($('previewPane'), {confirmReset: confirmWorkspaceReset, icon});
+  readyPreview = new WorkspacePreview($('readyPreview'), {confirmReset: confirmWorkspaceReset, icon});
+  loadDemoWorkspaces().then(() => {
+    if (!call) setMode(mode);
+    if (view === 'agents') renderAgentList();
+  });
 
   // an invite link (#invite=CODE, from an admin's QR code): prefill, then drop it from the address bar
   const invite = new URLSearchParams(location.hash.slice(1)).get('invite');
@@ -321,9 +331,10 @@ function setMode(next, target = execution) {
   $('downloadHosted').hidden = !hosted.agent_id;
   $('downloadHosted').disabled = hostedPending || hostedDownloadPending;
   $('downloadHosted').textContent = hostedDownloadPending ? '正在导出…' : '导出工作区文件（ZIP）';
-  $('agentName').textContent = agent ? `${agent.name}${agent.workspace ? ` · ${agent.workspace}` : ''}` : '未选择电脑';
+  $('agentName').textContent = agent ? agentTitle(agent) : '未选择电脑';
   $('agentSub').textContent = agent ? agentState(agent).text : '点这里选择一台电脑';
   renderHostedConnection();
+  renderDemoPicker();
 }
 
 function renderHostedConnection() {
@@ -342,6 +353,48 @@ function openAgents() {
   refreshAgents();
 }
 
+/** "Computer · folder", or "Demo title · computer" for a demo workspace. */
+function agentTitle(agent) {
+  const demo = demoWorkspace(agent);
+  if (demo) return `${demo.title} · ${agent.name || agent.agent_id}`;
+  return `${agent.name || agent.agent_id}${agent.workspace ? ` · ${agent.workspace}` : ''}`;
+}
+
+function confirmWorkspaceReset(workspace) {
+  return confirmSheet({title: `重置「${workspace.title}」？`, body: '工作区里的文件会恢复成最初的版本，之后做的修改都会丢失。',
+    action: '重置', danger: true});
+}
+
+/** On the start screen of a demo server: one chip per demo workspace, picking the computer that works in it. */
+function renderDemoPicker() {
+  const list = demoWorkspaces();
+  $('demoPicker').hidden = !list.length || !agentsAvailable;
+  if ($('demoPicker').hidden) return;
+  const computers = agents.filter(a => a.kind !== 'server');
+  $('demoWorkspaces').replaceChildren(...list.map(workspace => {
+    const agent = computers.find(a => a.workspace === workspace.name && a.online)
+      ?? computers.find(a => a.workspace === workspace.name);
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'chip';
+    chip.setAttribute('role', 'radio');
+    chip.textContent = workspace.title;
+    chip.disabled = !agent?.online || agent.busy;
+    chip.title = agent ? agentState(agent).text : '这个工作区的电脑没有连接';
+    chip.setAttribute('aria-checked', String(mode === 'delegation' && execution === 'computer' && agent?.agent_id === agentId));
+    chip.addEventListener('click', () => {
+      agentId = agent.agent_id;
+      pref.set(PREFS.agent, agentId);
+      pref.set(PREFS.serverAgent, 'off');
+      setMode('delegation', 'computer');
+    });
+    return chip;
+  }));
+  const picked = mode === 'delegation' && execution === 'computer' && !call && readyPreview.show(selectedAgent());
+  if (!picked) readyPreview.hide();
+  $('view-ready').classList.toggle('with-preview', picked);
+}
+
 function renderAgentList() {
   const box = $('agentList');
   box.replaceChildren();
@@ -353,7 +406,7 @@ function renderAgentList() {
   box.hidden = computers.length === 0;
   if (!computers.length) showSignedInComputers();
   const order = {online: 0, busy: 1, offline: 2};
-  for (const a of computers.sort((x, y) => order[agentState(x).state] - order[agentState(y).state])) {
+  for (const a of computers.sort((x, y) => demoRank(x) - demoRank(y) || order[agentState(x).state] - order[agentState(y).state])) {
     const {state, text} = agentState(a);
     const item = document.createElement('button');
     item.type = 'button';
@@ -367,7 +420,7 @@ function renderAgentList() {
     body.className = 'item-text';
     const title = document.createElement('span');
     title.className = 'item-title';
-    title.textContent = `${a.name || a.agent_id}${a.workspace ? ` · ${a.workspace}` : ''}`;
+    title.textContent = agentTitle(a);
     const sub = document.createElement('span');
     sub.className = 'item-sub';
     const dot = document.createElement('span');
@@ -651,6 +704,7 @@ function startCall() {
   const agent = mode === 'delegation' ? selectedAgent() : undefined;
   const current = {audio, voice, attempt: 0, queuedSince: 0, captions: 0, mode, agent, tasks: new Map(), confirms: []};
   call = current;
+  readyPreview.hide();
   readyNotice('');
   resetTalking();
   setPill('connecting', '正在连接…');
@@ -902,8 +956,10 @@ function endCall(message, level = 'info') {
     current.audio.stop();
     current.wakeLock?.release().catch(() => undefined);
   }
+  preview.hide();
   stopWaves();
   if (view === 'talking' || view === 'busy') show('ready');
+  renderDemoPicker();
   readyNotice(message, level);
 }
 
@@ -927,14 +983,18 @@ function wireTalking() {
     captionsFollow = true;
     scrollCaptions();
   });
-  for (const [id, pane] of [['conversationTab', 'conversation'], ['tasksTab', 'tasks']]) {
+  for (const [id, pane] of PANE_TABS) {
     $(id).addEventListener('click', () => selectWorkspacePane(pane));
     $(id).addEventListener('keydown', event => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
-      const next = event.key === 'Home' ? 'conversation' : event.key === 'End' ? 'tasks' : pane === 'tasks' ? 'conversation' : 'tasks';
+      const shown = PANE_TABS.filter(([tab]) => !$(tab).hidden);
+      const at = shown.findIndex(([tab]) => tab === id);
+      const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+      const [nextTab, next] = event.key === 'Home' ? shown[0] : event.key === 'End' ? shown.at(-1)
+        : shown[(at + step + shown.length) % shown.length];
       selectWorkspacePane(next);
-      $(next === 'tasks' ? 'tasksTab' : 'conversationTab').focus();
+      $(nextTab).focus();
     });
   }
   $('end').addEventListener('click', () => endCall(''));
@@ -984,6 +1044,10 @@ function resetTalking() {
   $('taskPane').hidden = mode !== 'delegation';
   $('workspaceTabs').hidden = mode !== 'delegation';
   $('conversationLayout').dataset.mode = mode;
+  // A demo workspace (demos/server.mjs) shows its page beside the conversation, reloading as files change.
+  const previewing = mode === 'delegation' && preview.show(call?.agent);
+  $('previewTab').hidden = !previewing;
+  $('conversationLayout').dataset.preview = previewing ? 'on' : 'off';
   $('taskConnection').hidden = true;
   $('latestCaption').hidden = true;
   selectWorkspacePane('conversation');
@@ -1219,9 +1283,11 @@ function scrollCaptions() {
   $('latestCaption').hidden = captionsFollow || !box.children.length;
 }
 
+const PANE_TABS = [['conversationTab', 'conversation'], ['tasksTab', 'tasks'], ['previewTab', 'preview']];
+
 function selectWorkspacePane(pane) {
   $('conversationLayout').dataset.pane = pane;
-  for (const [id, value] of [['conversationTab', 'conversation'], ['tasksTab', 'tasks']]) {
+  for (const [id, value] of PANE_TABS) {
     $(id).setAttribute('aria-selected', String(value === pane));
     $(id).tabIndex = value === pane ? 0 : -1;
   }
@@ -1232,14 +1298,17 @@ function selectWorkspacePane(pane) {
 
 function syncWorkspaceAccessibility() {
   const mobile = matchMedia('(max-width: 759px)').matches && mode === 'delegation';
-  const taskSelected = $('conversationLayout').dataset.pane === 'tasks';
-  $('conversationPane').inert = mobile && taskSelected;
-  $('taskPane').inert = mobile && !taskSelected;
-  for (const [id, label] of [['conversationPane', '对话记录'], ['taskPane', '任务进展']]) {
+  const selected = $('conversationLayout').dataset.pane;
+  $('conversationPane').inert = mobile && selected !== 'conversation';
+  $('taskPane').inert = mobile && selected !== 'tasks';
+  $('previewPane').inert = mobile && selected !== 'preview';
+  const panes = [['conversationPane', '对话记录', 'conversationTab'], ['taskPane', '任务进展', 'tasksTab'],
+    ['previewPane', '预览', 'previewTab']];
+  for (const [id, label, tab] of panes) {
     $(id).setAttribute('role', mobile ? 'tabpanel' : 'region');
     if (mobile) {
       $(id).removeAttribute('aria-label');
-      $(id).setAttribute('aria-labelledby', id === 'conversationPane' ? 'conversationTab' : 'tasksTab');
+      $(id).setAttribute('aria-labelledby', tab);
     } else {
       $(id).removeAttribute('aria-labelledby');
       $(id).setAttribute('aria-label', label);
@@ -1386,6 +1455,11 @@ function renderTask(current, t) {
 
 /** The computer asks before a risky step; one sheet at a time, 120 s, no answer = refused by the computer. */
 function askConfirm(current, req) {
+  if (demoAutoApproves(current.agent)) {
+    current.session?.confirm(req.confirm_id, true);
+    toast(`已自动批准：${req.summary || '一个需要确认的操作'}`);
+    return;
+  }
   current.confirms.push(req);
   if (!current.confirming) nextConfirm(current);
 }
@@ -1689,7 +1763,7 @@ function openMemory() {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v35';
+const WEB_VERSION = 'v36';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

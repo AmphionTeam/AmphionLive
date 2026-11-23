@@ -543,6 +543,51 @@ input[type="number"].input { -moz-appearance: textfield; }
 .btn, .input, .card, .item, .agent-card, .agent-switch, .admin-entry, .memory-entry, .notice, .advanced { border-radius: 8px; }
 button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 button:not(:disabled) { cursor: pointer; }
+/* Demo workspaces (workspace-preview.js): the workspace page right of the conversation, above the tasks. */
+.reset-workspace { display: inline-flex; align-items: center; gap: 6px; }
+.preview-pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.preview-pane .task-panel-header h2 { white-space: nowrap; }
+.preview-actions { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.preview-actions .task-overview { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 6px; }
+.preview-actions .icon-btn { width: 36px; height: 36px; border-radius: 6px; display: inline-flex; align-items: center;
+  justify-content: center; }
+.preview-frame { flex: 1 1 0; min-height: 0; width: 100%; border: 1px solid var(--line); border-radius: 8px;
+  background: #fff; }
+/* A tab for the rendered page, then one per file; a file shows with line numbers and its last change marked. */
+.preview-tabs { display: flex; flex: none; gap: 2px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
+.preview-tab { position: relative; flex: none; min-height: 36px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent;
+  background: none; color: var(--muted); font: 12px var(--mono); }
+.preview-tab:first-child { font: 13px var(--sans); }
+.preview-tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.preview-tab-dot { position: absolute; top: 8px; right: 3px; width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
+.preview-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.preview-body > * { flex: 1 1 0; min-height: 0; }
+.code-view { position: relative; margin: 0; overflow: auto; padding: 12px 0; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); color: var(--text-2); font: 12.5px/1.65 var(--mono); tab-size: 2; counter-reset: line; }
+.code-view code { display: block; min-width: max-content; }
+.code-line { position: relative; display: block; min-height: 1.65em; padding: 0 16px 0 56px; white-space: pre; }
+.code-line::before { content: counter(line); counter-increment: line; position: absolute; left: 0; width: 40px;
+  text-align: right; color: var(--faint); }
+.code-line.changed { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); color: var(--text); }
+.preview-image { object-fit: contain; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.preview-note { flex: none !important; margin: 0; padding-top: 40px; color: var(--muted); font-size: 13px; text-align: center; }
+/* On the start screen: under the workspace picker, or beside everything on a wide screen. */
+.ready-preview { height: 460px; flex: none; }
+@media (min-width: 1100px) {
+  .view-ready.with-preview { max-width: none; display: grid; grid-template-columns: minmax(420px, 600px) minmax(0, 1fr);
+    grid-template-rows: repeat(10, auto) 1fr; column-gap: 40px; row-gap: 24px; align-items: start; }
+  .view-ready.with-preview > * { grid-column: 1; }
+  .view-ready.with-preview > .ready-preview { grid-column: 2; grid-row: 1 / -1; position: sticky; top: 16px;
+    height: calc(100dvh - 120px); }
+}
+@media (min-width: 760px) {
+  .app:has(.conversation-layout[data-preview="on"]) { max-width: none; }
+  .conversation-layout[data-preview="on"] { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.5fr);
+    grid-template-rows: minmax(0, 2.4fr) minmax(0, 1fr); grid-template-areas: "conversation preview" "conversation tasks"; }
+  .conversation-layout[data-preview="on"] .conversation-pane { grid-area: conversation; }
+  .conversation-layout[data-preview="on"] .task-pane { grid-area: tasks; border-top: 1px solid var(--line); padding-top: 16px; }
+  .conversation-layout .preview-pane { grid-area: preview; padding: 20px 0 16px 32px; border-left: 1px solid var(--line); }
+}
 @media (hover: hover) {
   .icon-btn:hover, .round:not(.danger):hover, .latest-caption:hover { background: var(--line); }
   .task > summary:hover .task-title { color: var(--accent-text); }
@@ -551,6 +596,7 @@ button:not(:disabled) { cursor: pointer; }
   .view-talking { padding: 0 24px; }
   .conversation-pane { padding-right: 20px; }
   .task-pane { padding-left: 20px; }
+  .conversation-layout .preview-pane { padding-left: 20px; }
   .task { padding: 12px; }
   .task > summary .task-head { grid-template-columns: minmax(0, 1fr) auto; }
   .task-title { grid-column: 1 / -1; grid-row: 2; }
@@ -582,6 +628,11 @@ button:not(:disabled) { cursor: pointer; }
   .conversation-pane, .task-pane { flex: 1 1 0; padding: 16px 0 12px; gap: 12px; border: 0; }
   .conversation-layout[data-mode="delegation"][data-pane="tasks"] .conversation-pane,
   .conversation-layout[data-mode="delegation"][data-pane="conversation"] .task-pane { display: none; }
+  .conversation-layout .preview-pane { flex: 1 1 0; padding: 12px 0; }
+  .ready-preview { height: 70dvh; }
+  .preview-actions .task-overview { display: none; }
+  .conversation-layout[data-pane="preview"] .conversation-pane, .conversation-layout[data-pane="preview"] .task-pane,
+  .conversation-layout:not([data-pane="preview"]) .preview-pane { display: none; }
   .wave-card { padding-bottom: 12px; }
   .wave-bot { height: 28px; }
   .wave-user { height: 16px; }

@@ -1,0 +1,8 @@
+[
+  {"name": "todo-list", "title": "待办清单"},
+  {"name": "homepage", "title": "个人主页"},
+  {"name": "solar-system", "title": "太阳系"},
+  {"name": "blank", "title": "空白项目"},
+  {"name": "sorting", "title": "排序可视化"},
+  {"name": "star-catcher", "title": "接星星"}
+]

@@ -92,6 +92,10 @@
       <div class="label">音色</div>
       <div id="voices" class="chips" role="radiogroup" aria-label="音色"></div>
     </div>
+    <div id="demoPicker" class="stack-12 voice-picker" hidden>
+      <div class="label">演示工作区</div>
+      <div id="demoWorkspaces" class="chips" role="radiogroup" aria-label="演示工作区"></div>
+    </div>
     <div class="start-area">
       <div id="readyNotice" class="notice" role="status" hidden></div>
       <p id="agentReadyStatus" class="note" role="status" hidden></p>
@@ -104,6 +108,7 @@
         戴耳机效果最好；外放时已开启回声消除
       </div>
     </div>
+    <aside id="readyPreview" class="preview-pane ready-preview" aria-label="工作区预览" hidden></aside>
   </section>
 
   <!-- 通话中 -->
@@ -115,6 +120,7 @@
     <div id="workspaceTabs" class="workspace-tabs" role="tablist" aria-label="通话内容" hidden>
       <button id="conversationTab" type="button" role="tab" aria-selected="true" aria-controls="conversationPane"><span data-icon="messages-square"></span>对话</button>
       <button id="tasksTab" type="button" role="tab" aria-selected="false" aria-controls="taskPane" tabindex="-1"><span data-icon="list-checks"></span>任务<span id="taskTabStatus" class="tab-status">等待中</span></button>
+      <button id="previewTab" type="button" role="tab" aria-selected="false" aria-controls="previewPane" tabindex="-1" hidden><span data-icon="monitor"></span>预览</button>
     </div>
     <div id="conversationLayout" class="conversation-layout" data-pane="conversation">
     <div id="conversationPane" class="conversation-pane" role="tabpanel" aria-labelledby="conversationTab">
@@ -140,6 +146,7 @@
       <div id="tasksEmpty" class="tasks-empty"><span data-icon="activity"></span><p>暂无任务</p></div>
       <div id="tasks" class="tasks" aria-live="polite" hidden></div>
     </aside>
+    <section id="previewPane" class="preview-pane" role="tabpanel" aria-labelledby="previewTab" hidden></section>
     </div>
     <div class="controls">
       <div class="ctl">

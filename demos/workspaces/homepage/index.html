@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>林小雨 · 插画与前端</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav class="topbar">
+    <a class="logo" href="#top">小雨</a>
+    <div class="links">
+      <a href="#about">关于</a>
+      <a href="#works">作品</a>
+      <a href="#contact">联系</a>
+      <button id="themeToggle" type="button" aria-label="切换深色模式">◐</button>
+    </div>
+  </nav>
+
+  <header id="top" class="hero">
+    <p class="eyebrow">插画师 · 前端开发</p>
+    <h1>你好，我是林小雨。<br>我画画，也写网页。</h1>
+    <p class="lead">喜欢把手绘的温度带进屏幕里。现在住在深圳，接受插画和小型网站的合作。</p>
+    <div class="actions">
+      <a class="button primary" href="#works">看看作品</a>
+      <a class="button" href="#contact">联系我</a>
+    </div>
+  </header>
+
+  <section id="about" class="section">
+    <h2>关于我</h2>
+    <div class="about">
+      <p>
+        美术学院插画专业毕业，后来自学了前端。工作里一半时间画画，一半时间把画变成能动、能点的网页。
+        最近在做一套给儿童读物用的插画，也在折腾 CSS 动画。
+      </p>
+      <ul class="skills">
+        <li>手绘插画</li>
+        <li>品牌视觉</li>
+        <li>HTML / CSS</li>
+        <li>JavaScript</li>
+        <li>网页动画</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="works" class="section">
+    <h2>作品</h2>
+    <div class="works">
+      <article class="work">
+        <div class="art art-1"></div>
+        <h3>雨天的猫</h3>
+        <p>儿童绘本插画，共 24 页。</p>
+      </article>
+      <article class="work">
+        <div class="art art-2"></div>
+        <h3>夏日汽水</h3>
+        <p>饮料品牌的包装插画与活动页。</p>
+      </article>
+      <article class="work">
+        <div class="art art-3"></div>
+        <h3>城市夜行</h3>
+        <p>一组夜景插画，做成了会动的网页。</p>
+      </article>
+      <article class="work">
+        <div class="art art-4"></div>
+        <h3>小小天气站</h3>
+        <p>用插画图标做的天气小网页。</p>
+      </article>
+    </div>
+  </section>
+
+  <footer id="contact" class="section contact">
+    <h2>一起做点什么？</h2>
+    <p>邮件写信给我，通常两天内回复。</p>
+    <a class="button primary" href="mailto:hello@example.com">hello@example.com</a>
+    <p class="copyright">© <span id="year"></span> 林小雨</p>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
