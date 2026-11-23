@@ -183,7 +183,7 @@ const approvalDataSchema = z.discriminatedUnion('kind', [
     summary: z.string().optional(),
     riskCategory: z.string().optional(),
   }),
-  z.strictObject({kind: z.literal('cancelled')}),
+  z.strictObject({kind: z.enum(['cancelled', 'allowed-once', 'rejected', 'handed-off'])}),
 ]);
 
 const noteSchema = z.discriminatedUnion('kind', [

@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {existsSync, readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
+import {expandHome} from './export.js';
 import {
   LiveRecording,
   type RecordingAudio,
@@ -36,7 +37,8 @@ export interface DshRecordingResult {
 
 /** Where `/live record` writes datasets: `LIVECODE_RECORD_DIR`, or under the dsh home. */
 export function recordingDir(): string {
-  return process.env.LIVECODE_RECORD_DIR ?? join(homedir(), '.dsh', 'livecode-recordings');
+  const configured = process.env.LIVECODE_RECORD_DIR;
+  return configured ? expandHome(configured) : join(homedir(), '.dsh', 'livecode-recordings');
 }
 
 /**

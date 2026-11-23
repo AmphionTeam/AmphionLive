@@ -34,7 +34,8 @@ export function MicButton({
   t,
 }: MicButtonProps): ReactElement | null {
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  // The failure is shown until voice changes state, with its reason in the tooltip.
+  const [failure, setFailure] = useState<{reason: string; lifecycle: string} | null>(null);
   const snapshot = useVoice?.(current => current);
   if (snapshot === undefined || controls === undefined || !snapshot.available) return null;
 
@@ -51,12 +52,13 @@ export function MicButton({
 
   const run = (work: () => Promise<string | null>) => {
     setBusy(true);
-    setFailed(false);
+    setFailure(null);
+    const failed = (reason: string) => setFailure({reason, lifecycle});
     void work()
       .then(error => {
-        if (error !== null) setFailed(true);
+        if (error !== null) failed(error);
       })
-      .catch(() => setFailed(true))
+      .catch(error => failed(error instanceof Error ? error.message : String(error)))
       .finally(() => setBusy(false));
   };
 
@@ -93,10 +95,16 @@ export function MicButton({
     action = () => run(() => controls.setTalkMode('push'));
   }
 
-  if (failed) {
-    title = t('mic.error');
+  const reason =
+    failure !== null && failure.lifecycle === lifecycle
+      ? failure.reason
+      : snapshot.controlError ?? null;
+  if (reason !== null && !elsewhere) {
+    title = `${t('mic.error')}: ${reason}`;
     tone = 'error';
   }
+  // A slow connection stays cancellable while its start command is still running.
+  const cancellable = stateKnown && lifecycle === 'connecting';
   const hint = pushToTalkHint(snapshot, t);
 
   return (
@@ -104,7 +112,9 @@ export function MicButton({
       type="button"
       className={`livecode-mic livecode-mic-${tone}`}
       data-live={live || undefined}
-      disabled={locked === true || busy || snapshot.controlPending || action === null}
+      disabled={
+        locked === true || action === null || (!cancellable && (busy || snapshot.controlPending))
+      }
       title={hint === null ? title : `${title} · ${hint}`}
       aria-label={title}
       aria-pressed={lifecycle === 'on' ? pushMode : undefined}

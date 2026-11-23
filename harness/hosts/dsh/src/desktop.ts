@@ -11,6 +11,8 @@ export class DesktopVoicePet {
   private readonly bridge: DesktopVoiceBridge;
   private child: ChildProcess | undefined;
   private closing: Promise<void> | undefined;
+  /** Ends a first-start runtime download when the plugin unloads. */
+  private readonly abort = new AbortController();
 
   constructor(
     owner: DesktopVoiceOwner,
@@ -23,7 +25,8 @@ export class DesktopVoicePet {
     const require = createRequire(import.meta.url);
     const root = dirname(require.resolve('electron/package.json'));
     // Never let require('electron') synchronously download a runtime in the host event loop.
-    const executable = await electronRuntime(root);
+    const executable = await electronRuntime(root, this.abort.signal);
+    if (this.abort.signal.aborted) throw new Error('Desktop pet start cancelled');
     const address = await this.bridge.listen();
     const env = {...process.env};
     delete env.ELECTRON_RUN_AS_NODE;
@@ -67,6 +70,7 @@ export class DesktopVoicePet {
 
   dispose(): Promise<void> {
     if (this.closing) return this.closing;
+    this.abort.abort();
     this.closing = this.close();
     return this.closing;
   }
@@ -88,6 +92,9 @@ export class DesktopVoicePet {
   }
 }
 
+/** A stalled download gives up instead of holding the pet back forever. */
+const INSTALL_TIMEOUT_MS = 10 * 60_000;
+
 /** The Electron executable, when its runtime has been downloaded. */
 function installedRuntime(root: string): string | undefined {
   const pathFile = join(root, 'path.txt');
@@ -100,12 +107,17 @@ function installedRuntime(root: string): string | undefined {
  * Electron no longer downloads its runtime when it is installed, and package managers
  * skip install scripts by default; so the first start downloads it, in a child process.
  */
-async function electronRuntime(root: string): Promise<string> {
+async function electronRuntime(root: string, signal: AbortSignal): Promise<string> {
   const ready = installedRuntime(root);
   if (ready) return ready;
   const installer = join(root, 'install.js');
   const code = await new Promise<number | null>(resolve => {
-    const child = spawn(process.execPath, [installer], {cwd: root, stdio: 'ignore'});
+    const child = spawn(process.execPath, [installer], {
+      cwd: root,
+      stdio: 'ignore',
+      signal,
+      timeout: INSTALL_TIMEOUT_MS,
+    });
     child.once('error', () => resolve(null));
     child.once('exit', resolve);
   });

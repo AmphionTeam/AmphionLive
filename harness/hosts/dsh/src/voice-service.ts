@@ -18,7 +18,7 @@ export class LivecodeVoiceService extends Service {
   constructor(
     ctx: Context,
     runtime: LivecodeVoiceRuntime,
-    private readonly attachDesktop?: (agent: DshAgent) => Promise<void>
+    private readonly showDesktop?: (agent: DshAgent) => void
   ) {
     super(ctx, LIVECODE_VOICE_SERVICE);
     this.runtime = runtime;
@@ -30,7 +30,8 @@ export class LivecodeVoiceService extends Service {
   }
 
   async *watch(agent: DshAgent, signal: AbortSignal): AsyncIterable<LivecodeVoiceFrame> {
-    await this.attachDesktop?.(agent);
+    // The pet starts beside the stream; its download or failure never delays voice state.
+    this.showDesktop?.(agent);
     if (!signal.aborted) yield* this.runtime.watch(agent.session, signal);
   }
 }
