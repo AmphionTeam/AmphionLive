@@ -215,7 +215,7 @@ installer never trusts the hooks for the user: they are reviewed in Codex CLI's 
 | `setVoiceApprovals`, `summarizeText`, `complete` | Not implemented: no paste summaries and no draft cleanup |
 | `ui` | State returned in MCP results: the status, the caption, and messages (notices and settled exchange lines) that `listen` and every tool call hand back. No level meter, no approval card, no `showDraft`: draft mode is refused |
 | `watchDraft`, `setStandby`, `expectFrontendModel` | No-ops |
-| Voice guidance | None; the `SessionStart` hook adds a short context ("LiveCode plugin is available…"), and the skill carries the instructions |
+| Voice guidance | The `live` skill carries `VOICE_AGENT_GUIDANCE`'s three points, since a plugin cannot edit Codex CLI's system prompt; the `SessionStart` hook adds a short context ("LiveCode plugin is available…") |
 
 ### The cooperative hand-off
 

@@ -2,6 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {CodexHarnessAdapter} from '@amphionlive/host-codex-cli';
 import type {BackendEvent} from '@amphionlive/core';
 import {readFileSync} from 'node:fs';
+import {VOICE_AGENT_GUIDANCE} from '../harness/hosts/pi/src/adapter.js';
 
 function fixture() {
   const adapter = new CodexHarnessAdapter('thread-a');
@@ -90,5 +91,16 @@ describe('Codex official-plugin handoff', () => {
     expect(mcp.mcpServers.livecode.command).toBe('livecode-codex-host');
     expect(manifest.bin.codex).toBeUndefined();
     expect(manifest.files).toEqual(['dist', 'plugin']);
+  });
+  it('carries the voice guidance the other hosts add to the prompt in the live skill', () => {
+    const flat = (text: string) => text.replace(/\s+/g, ' ');
+    const skill = flat(readFileSync('harness/hosts/codex-cli/plugin/skills/live/SKILL.md', 'utf8'));
+    const points = VOICE_AGENT_GUIDANCE.split('\n- ').slice(1).map(flat);
+    expect(points).toHaveLength(3);
+    expect(skill).toContain(points[0]);
+    expect(skill).toContain(points[2]);
+    // The final reply point also names task_result, which is what the voice reads out.
+    expect(skill).toContain('Open your final reply, and the `task_result` text, with');
+    expect(skill).toContain(points[1].replace(/^Open your final reply with /, ''));
   });
 });
