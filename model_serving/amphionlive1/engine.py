@@ -160,7 +160,7 @@ class LiveDuplexSession:
                  system_text: Optional[str] = None,
                  system_ids: Optional[list[int]] = None, yield_readout: Optional[str] = None,
                  yield_speech_grace_frames: int = 0, yield_null_logit_penalty: float = 0.0, force_yield_after: float = 0.0,
-                 force_reply_after: float = 0.0, force_min_speech: float = 0.4,
+                 force_reply_after: float = 0.0, force_min_speech: float = 0.4, force_result_after: float = 0.0,
                  reply_overlap: str = DEFAULT_REPLY_OVERLAP, reply_gap_ms: int = DEFAULT_REPLY_GAP_MS):
         """``talker``: a ``ProcessTalker``, or None for the talker inline (``model.dots`` with ``g_cond``).
         ``thinker``: a ``GraphedThinker`` (reset here), or None for the dynamic-cache Thinker.
@@ -179,7 +179,10 @@ class LiveDuplexSession:
         ``force_reply_after`` (seconds, 0: off): when the user has spoken (WebRTC VAD, at least ``force_min_speech``
         seconds while no reply plays) and that much silence follows without a reply, the next token is forced to
         ``<|im_start|>``: the model still chooses the reply's first word or tool call. A turn the model misses
-        (it waits for more, e.g. after a trailing phrase) then gets an answer instead of silence."""
+        (it waits for more, e.g. after a trailing phrase) then gets an answer instead of silence.
+        ``force_result_after`` (seconds, 0: off): the same for a backend's final result (``result done`` or
+        ``result failed``): that many seconds with no reply playing and the user quiet after it is read, and a reply
+        is forced, so a result is never read in silence."""
         if mode not in MODES:
             raise ValueError(f'mode must be one of {MODES}, got {mode!r}')
         self.model, self.layout, self.mode = model, layout, mode
@@ -230,6 +233,8 @@ class LiveDuplexSession:
         self.block_voice: list[bool] = []
         self.force_voice_blocks = 0
         self.force_last_voice: Optional[int] = None
+        self.result_frames = math.ceil(float(force_result_after) / 0.08 - 1e-9) if force_result_after else 0
+        self.result_wait: Optional[int] = None  # idle frames since an unanswered final result was read
         self.causal = model._causal()
         self.embed = self.causal.get_input_embeddings()
         self.device = self.embed.weight.device
@@ -269,6 +274,8 @@ class LiveDuplexSession:
     def insert(self, role: str, text: str) -> None:
         """A message the Thinker reads before the next frame: ``user`` for typed text, ``tool`` for backend notices."""
         self.pending.append(self.layout.message_ids(role, text))
+        if role == 'tool' and self.result_frames and text.startswith(('result done', 'result failed')):
+            self.result_wait = 0
 
     @torch.no_grad()
     def push_audio(self, pcm: torch.Tensor, on_frame=None) -> list[dict]:
@@ -307,6 +314,8 @@ class LiveDuplexSession:
     def _force_reply(self, f: int) -> bool:
         """Whether frame ``f`` must open a reply (see ``force_reply_after``). Speech counts only while no reply is
         playing, so the assistant's own voice in the microphone never asks for another reply."""
+        if self._result_unanswered(f):
+            return True
         if not self.force_frames:
             return False
         block = f - self.model.user_lag
@@ -319,9 +328,22 @@ class LiveDuplexSession:
             return False
         return f - self.force_last_voice >= self.force_frames
 
+    def _result_unanswered(self, f: int) -> bool:
+        """Whether a final result has waited ``force_result_after`` idle frames (no reply, the user quiet)."""
+        if self.result_wait is None:
+            return False
+        block = f - self.model.user_lag
+        talking = 0 <= block < len(self.block_rms) and self.block_rms[block] >= USER_SPEECH_RMS
+        if self.reply is not None or self.is_open or self.in_header or self.consumed or talking:
+            self.result_wait = 0
+            return False
+        self.result_wait += 1
+        return self.result_wait >= self.result_frames
+
     def _mark_answered(self) -> None:
         """A reply started: the user's speech so far is answered."""
         self.answered = True
+        self.result_wait = None
         self.force_voice_blocks, self.force_last_voice = 0, None
 
     def _bias_open(self, f: int) -> bool:

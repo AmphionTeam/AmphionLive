@@ -15,6 +15,8 @@ def session(voice, *, after=2.5, min_speech=0.4, lag=0):
     s.force_voice_blocks, s.force_last_voice = 0, None
     s.reply, s.is_open, s.in_header, s.consumed = None, False, False, False
     s.answered = True
+    s.block_rms = [0.1 if v else 0.0 for v in voice]
+    s.result_frames, s.result_wait = 0, None
     return s
 
 
@@ -62,3 +64,36 @@ def test_not_while_a_reply_is_open():
     s = session([True] * 13 + [False] * 60)
     s.is_open = True
     assert first_forced(s, 73) is None
+
+
+def result_session(after=1.5, rms=()):
+    s = session([False] * 80)
+    s.block_rms = list(rms) + [0.0] * (80 - len(rms))
+    s.result_frames = math.ceil(after / 0.08 - 1e-9)
+    s.pending, s.layout = [], SimpleNamespace(message_ids=lambda role, text: [role, text])
+    return s
+
+
+def test_an_unanswered_result_forces_a_reply():
+    s = result_session()
+    s.insert('tool', 'result done\nStar 最多的是 Emilia-NV')
+    assert first_forced(s, 80) == 18    # 1.5 s: 19 idle frames, counted from frame 0
+
+
+def test_progress_and_answered_results_do_not_force():
+    s = result_session()
+    s.insert('tool', 'progress\nreading the page')
+    assert first_forced(s, 80) is None
+    s.insert('tool', 'result done\nok')
+    s._mark_answered()                  # the model answered on its own
+    assert first_forced(s, 80) is None
+
+
+def test_the_wait_restarts_while_the_user_talks_or_a_reply_plays():
+    s = result_session(rms=[0.0] * 10 + [0.1] * 10)
+    s.insert('tool', 'result failed\nno such page')
+    assert first_forced(s, 80) == 20 + 19 - 1    # counted again from frame 20, after the talk
+    s = result_session()
+    s.insert('tool', 'result done\nok')
+    s.reply = {'rid': 1}
+    assert first_forced(s, 40) is None
