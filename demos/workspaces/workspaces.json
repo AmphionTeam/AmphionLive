@@ -1,5 +1,4 @@
 [
-  {"name": "todo-list", "title": "待办清单"},
   {
     "name": "drwuz",
     "summary": "Zhizheng Wu (武执政) is an Associate Professor at The Chinese University of Hong Kong, Shenzhen. Ph.D. from Nanyang Technological University; previously at Meta, Apple, the University of Edinburgh and Microsoft Research Asia. He initiated the open-source projects Merlin, Amphion and Emilia, and the first ASVspoof and Voice Conversion Challenges; he is on the editorial boards of IEEE/ACM TASLP and IEEE Signal Processing Letters. His group works on speech generation, audio understanding and trustworthy AI: 28 students (14 Ph.D., 12 M.Phil., 2 M.Sc.) and 9 alumni. He teaches Generative Models, Programming Methodology, Fundamentals of Speech and Language Processing, Natural Language Processing and others. Latest: a keynote at ISCSLP 2026 (November 2026).",
@@ -115,6 +114,7 @@
       {"page": "repos/Jarvis-Demo.html", "about": "Demo page for Jarvis: Coordination Deserves a Brain of Its Own in Agentic Interactive Models", "text": "readme/Jarvis-Demo.md"}
     ]
   },
+  {"name": "todo-list", "title": "待办清单"},
   {
     "name": "robot-yard",
     "title": "机器人仓库",

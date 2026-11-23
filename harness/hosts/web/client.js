@@ -1,5 +1,5 @@
 /*
- * LiveCode duplex voice client: the WebSocket protocol logic, shared by the browser app and the Node tests.
+ * AmphionLive-1 duplex voice client: the WebSocket protocol logic, shared by the browser app and the Node tests.
  * No DOM, no Web Audio here; audio arrives and leaves as PCM16 ArrayBuffers.
  *
  * PROTOCOL NOTES (one WebSocket per conversation; this client relies on nothing else)
