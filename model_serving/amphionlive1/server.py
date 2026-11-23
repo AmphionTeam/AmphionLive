@@ -14,7 +14,7 @@ Client to server:
                          (optional "decode": {"start_pad_bias", "bias_window", "yield_window", "yield_threshold",
                                               "yield_readout", "min_user_speech_frames", "yield_speech_grace_frames",
                                               "yield_null_logit_penalty", "force_reply_after", "force_yield_after",
-                                              "force_result_after"}
+                                              "force_result_after", "replay_barge_in"}
                           overrides the server's flags for this session)
                          (voice: serena, vivian, sohee, ono_anna, ryan; anything else is the default)
                          (greeting: true enables the pre-rendered connection greeting)
@@ -272,7 +272,8 @@ class Server:
                     'yield_speech_grace_frames': getattr(a, 'yield_speech_grace_frames', 0),
                     'force_reply_after': getattr(a, 'force_reply_after', 0.0),
                     'force_yield_after': getattr(a, 'force_yield_after', 0.0),
-                    'force_result_after': getattr(a, 'force_result_after', 0.0)}
+                    'force_result_after': getattr(a, 'force_result_after', 0.0),
+                    'replay_barge_in': getattr(a, 'replay_barge_in', True)}
         for key, value in (overrides or {}).items():
             if key not in settings or value is None:
                 continue
@@ -280,6 +281,8 @@ class Server:
                 settings[key] = [int(v) for v in value]
             elif key == 'yield_speech_grace_frames':
                 settings[key] = speech_grace_frames(value)
+            elif key == 'replay_barge_in':
+                settings[key] = value is True or str(value).lower() in ('1', 'true', 'on')
             elif key in ('yield_window', 'min_user_speech_frames'):
                 settings[key] = int(value)
             elif key == 'yield_null_logit_penalty':
@@ -314,7 +317,7 @@ class Server:
                                  min_user_speech_frames=d['min_user_speech_frames'],
                                  yield_speech_grace_frames=d['yield_speech_grace_frames'],
                                  force_reply_after=d['force_reply_after'], force_yield_after=d['force_yield_after'],
-                                 force_result_after=d['force_result_after'],
+                                 force_result_after=d['force_result_after'], replay_barge_in=d['replay_barge_in'],
                                  reply_overlap=a.reply_overlap, reply_gap_ms=a.reply_gap_ms,
                                  bias_window=None if d['bias_window'] is None else tuple(d['bias_window']))
 
@@ -579,6 +582,10 @@ def main():
     ap.add_argument('--force-result-after', type=float, default=0.0, metavar='SECONDS',
                     help='when a backend final result (result done/failed) has been read and this long passes with '
                          'no reply and the user quiet, force a reply to start (default 0: off)')
+    ap.add_argument('--replay-barge-in', action=argparse.BooleanOptionalAction, default=True,
+                    help='after a yield, feed the user audio spoken over the cut reply again as listening slots, so the '
+                         'next reply hears the whole interruption (it reached the Thinker only faintly while the reply '
+                         'was being written)')
     ap.add_argument('--force-reply-after', type=float, default=2.5, metavar='SECONDS',
                     help='when the user spoke (WebRTC VAD) and this much silence follows with no reply, force the '
                          'reply to start; the model still writes it (0 turns it off)')

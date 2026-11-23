@@ -19,6 +19,7 @@ from __future__ import annotations
 import math
 import re
 import time
+from collections import deque
 from typing import Optional
 
 import torch
@@ -161,7 +162,8 @@ class LiveDuplexSession:
                  system_ids: Optional[list[int]] = None, yield_readout: Optional[str] = None,
                  yield_speech_grace_frames: int = 0, yield_null_logit_penalty: float = 0.0, force_yield_after: float = 0.0,
                  force_reply_after: float = 0.0, force_min_speech: float = 0.4, force_result_after: float = 0.0,
-                 reply_overlap: str = DEFAULT_REPLY_OVERLAP, reply_gap_ms: int = DEFAULT_REPLY_GAP_MS):
+                 reply_overlap: str = DEFAULT_REPLY_OVERLAP, reply_gap_ms: int = DEFAULT_REPLY_GAP_MS,
+                 replay_barge_in: bool = True, replay_max_frames: int = 25):
         """``talker``: a ``ProcessTalker``, or None for the talker inline (``model.dots`` with ``g_cond``).
         ``thinker``: a ``GraphedThinker`` (reset here), or None for the dynamic-cache Thinker.
         Serving defaults are W=3 at threshold 0.25, matching the deployment launcher.
@@ -182,7 +184,12 @@ class LiveDuplexSession:
         (it waits for more, e.g. after a trailing phrase) then gets an answer instead of silence.
         ``force_result_after`` (seconds, 0: off): the same for a backend's final result (``result done`` or
         ``result failed``): that many seconds with no reply playing and the user quiet after it is read, and a reply
-        is forced, so a result is never read in silence."""
+        is forced, so a result is never read in silence.
+        ``replay_barge_in``: while the Thinker writes a reply its slots carry the text, and the user's audio reaches it
+        only faintly (``open_user_scale`` and the fusion window); what the user says over a reply is mostly not heard.
+        When a yield cuts the reply, the user's frames from the start of their speech in it (at most
+        ``replay_max_frames``) are fed again, after the yield slot, as listening slots (zero time, like inserts), so
+        the next reply answers the whole interruption."""
         if mode not in MODES:
             raise ValueError(f'mode must be one of {MODES}, got {mode!r}')
         self.model, self.layout, self.mode = model, layout, mode
@@ -235,6 +242,9 @@ class LiveDuplexSession:
         self.force_last_voice: Optional[int] = None
         self.result_frames = math.ceil(float(force_result_after) / 0.08 - 1e-9) if force_result_after else 0
         self.result_wait: Optional[int] = None  # idle frames since an unanswered final result was read
+        self.replay_barge_in, self.replay_max_frames = bool(replay_barge_in), max(1, int(replay_max_frames))
+        self.recent_users = deque(maxlen=64)    # (frame, projected user audio, closed) of the last frames
+        self.replay: Optional[list] = None      # the cut reply's open-slot user frames, fed after the yield slot
         self.causal = model._causal()
         self.embed = self.causal.get_input_embeddings()
         self.device = self.embed.weight.device
@@ -357,6 +367,25 @@ class LiveDuplexSession:
             return False
         since = f - self.last_voice_frame
         return self.bias_window[0] <= since <= self.bias_window[1]
+
+    def _barge_frames(self, f: int, reply: Optional[dict]) -> list:
+        """The projected user audio of the open (text-carrying) slots of ``reply`` since the user's speech in it
+        began (pauses of up to three blocks belong to it), up to frame ``f``: what ``replay_barge_in`` feeds again."""
+        if not self.replay_barge_in or reply is None:
+            return []
+        start, onset, quiet = reply.get('start_f', 0), None, 0
+        for g in range(f, max(start, f - 63) - 1, -1):
+            block = g - self.model.user_lag
+            if 0 <= block < len(self.block_rms) and self.block_rms[block] >= USER_SPEECH_RMS:
+                onset, quiet = g, 0
+            else:
+                quiet += 1
+                if quiet > 3 and onset is not None:
+                    break
+        if onset is None:
+            return []
+        frames = [u for g, u, closed in self.recent_users if onset <= g <= f and not closed]
+        return frames[-self.replay_max_frames:]
 
     def _talked_over(self, f: int, speaking: bool) -> bool:
         """Whether the user has talked over the speaking reply for force_yield_blocks (pauses of up to three blocks
@@ -512,6 +541,16 @@ class LiveDuplexSession:
         self.listening_trace.append({'source_frame':f, 'processed_frame':f,
                                      'delay_frames':0, 'deferred':False})
         h = self._run(e, u, torch.tensor([[closed]], device=device))
+        self.recent_users.append((f, u.detach(), bool(closed)))
+        replayed = 0
+        if consumed and self.replay is not None:
+            # After the yield slot: the interruption the user spoke over the reply, heard again as listening slots,
+            # with this slot's own audio (the yield embedding carried it) last.
+            users = torch.cat(self.replay + [u], dim=1)
+            replayed = users.shape[1]
+            pads = self.embed(torch.full((1, replayed), self.tok_pad, dtype=torch.long, device=device))
+            self._run(pads, users, torch.ones(1, replayed, dtype=torch.bool, device=device))
+        self.replay = None
         logits = self.causal.lm_head(h)
         bias_open = self._bias_open(f)
         if self.start_pad_bias and bias_open and not self.is_open and not self.in_header:
@@ -538,7 +577,7 @@ class LiveDuplexSession:
                                'pad_margin': round(float(logits[..., self.tok_pad].float() - others[..., best]), 3),
                                'alt': best, 'closed': bool(closed), 'consumed': bool(consumed),
                                'inserted': len(self.pending_trace), 'listening_deferred':False,
-                               'replayed_audio_frames':0, 'listening_queue_frames':0,
+                               'replayed_audio_frames':replayed, 'listening_queue_frames':0,
                                'replay_compute_ms':0., 'forced': force_start})
             self.pending_trace = []
         if consumed:
@@ -624,6 +663,7 @@ class LiveDuplexSession:
                 self._tell('next_patch', self.rid, f + 1 + self.speech_delay)
             events.append({'type': 'reply.started', 'frame': f})
         if fires:
+            self.replay = self._barge_frames(f, reply) or None
             events.append({'type': 'yield', 'frame': f, 'prob': 1.0 - keep,
                            'audio_source_frame':f,
                            'deferred_frames':0})
