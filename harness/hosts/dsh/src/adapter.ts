@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {basename} from 'node:path';
 import {TaskReporter} from '@amphionlive/core/task-reporter';
 import type {
   ApprovalView,
@@ -160,7 +161,13 @@ export class DshHarnessAdapter implements HarnessAdapter {
    */
   async readContext(): Promise<ContextItem[]> {
     const items: ContextItem[] = [];
+    // Each DSH conversation works in its own directory: the header's cwd until a change.
+    let directory = this.agent.session.header?.cwd;
     for (const event of this.agent.session.snapshotEvents()) {
+      if (event.type === 'working-directory/change') {
+        directory = (event.data as {cwd?: unknown}).cwd;
+        continue;
+      }
       const user = eventData(event, 'user/message');
       if (user) {
         if (user.source && !CONTEXT_SOURCES.has(user.source.kind)) continue;
@@ -174,6 +181,9 @@ export class DshHarnessAdapter implements HarnessAdapter {
         if (content) items.push({role: 'assistant', content});
       }
     }
+    // Newest, so it outlasts a long conversation in the context budget.
+    if (typeof directory === 'string' && directory)
+      items.push({role: 'user', content: workspaceLine(directory)});
     return items;
   }
 
@@ -846,6 +856,11 @@ export class DshHarnessAdapter implements HarnessAdapter {
 }
 
 /** One user-role message with a fresh identity, matching createUserMessage. */
+/** Tells the voice which project the conversation is in, so requests about it are delegated. */
+export function workspaceLine(directory: string): string {
+  return `(This conversation works in the project ${JSON.stringify(basename(directory) || directory)}, at ${directory}. The coding agent can read and change its files.)`;
+}
+
 function createUserMessage(
   text: string,
   source: DshUserMessage['source'] = {kind: 'user'}

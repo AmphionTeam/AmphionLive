@@ -170,7 +170,11 @@ reason in its tooltip, until voice changes state; while voice is connecting it c
 even before the start command returns. If the host stops answering, the button shows the
 voice state as syncing and reconnects by itself.
 
-**The conversation.** A delegated request appears as your message, and the agent works on
+**The conversation.** Voice starts with the conversation so far, without what DSH adds for
+the agent (workspace instructions, runtime context, skill lists), and is told the
+conversation's workspace, the directory you picked for it or its latest change. So "look
+at my code" goes to the agent in that workspace. FlexiSLM starts each session without either.
+A delegated request appears as your message, and the agent works on
 it as usual; the spoken exchange reaches the agent as context (`User: …` and
 `LiveCode: …` lines) without starting a turn. `/live` rows render as nothing. Other
 conversations see only that voice is on elsewhere, never its captions, exchanges or

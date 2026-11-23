@@ -3,6 +3,7 @@ import {Orchestrator, type BackendEvent} from '@amphionlive/core';
 import {DelegationTracker} from '@amphionlive/recording';
 import {FakeAudioEngine, FakeProvider} from './support/testkit/index.js';
 import {decodeLivecodeNote, DshHarnessAdapter, liveNoteCommand} from '@amphionlive/host-dsh';
+import {workspaceLine} from '../harness/hosts/dsh/src/adapter.js';
 import type {
   DshAnyEvent,
   DshApprovalRequestEvent,
@@ -605,6 +606,19 @@ describe('DshHarnessAdapter', () => {
       {role: 'user', content: 'build it'},
       {role: 'assistant', content: 'built'},
     ]);
+  });
+
+  it("tells the voice the conversation's current workspace", async () => {
+    (agent.session as {header?: object}).header = {cwd: '/work/old'};
+    agent.session.events.push(
+      makeEvent(1, 'user/message', {content: [{type: 'text', text: 'hi'}]}),
+      makeEvent(2, 'working-directory/change', {cwd: '/work/AmphionLive'})
+    );
+    expect(await adapter.readContext()).toEqual([
+      {role: 'user', content: 'hi'},
+      {role: 'user', content: workspaceLine('/work/AmphionLive')},
+    ]);
+    expect(workspaceLine('/work/AmphionLive')).toContain('"AmphionLive"');
   });
 
   it('leaves what DSH injects for the agent out of the voice context', async () => {
