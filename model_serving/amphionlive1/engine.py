@@ -159,7 +159,7 @@ class LiveDuplexSession:
                  session_tools: Optional[list[dict]] = None, offline: bool = False,
                  system_text: Optional[str] = None,
                  system_ids: Optional[list[int]] = None, yield_readout: Optional[str] = None,
-                 yield_speech_grace_frames: int = 0, yield_null_logit_penalty: float = 0.0,
+                 yield_speech_grace_frames: int = 0, yield_null_logit_penalty: float = 0.0, force_yield_after: float = 0.0,
                  force_reply_after: float = 0.0, force_min_speech: float = 0.4,
                  reply_overlap: str = DEFAULT_REPLY_OVERLAP, reply_gap_ms: int = DEFAULT_REPLY_GAP_MS):
         """``talker``: a ``ProcessTalker``, or None for the talker inline (``model.dots`` with ``g_cond``).
@@ -193,6 +193,10 @@ class LiveDuplexSession:
         self.reply_overlap, self.draining = reply_overlap, set()
         self.yield_threshold, self.yield_window = yield_threshold, max(1, int(yield_window))
         self.yield_speech_grace_frames = speech_grace_frames(yield_speech_grace_frames)
+        # Forced barge-in: this many 80 ms blocks of the user talking over a speaking reply stop it whatever the
+        # yield score (ckpt-6000's scores often stay under the threshold for a whole sentence).
+        self.force_yield_blocks = math.ceil(float(force_yield_after) / 0.08 - 1e-9) if force_yield_after else 0
+        self.talk_over_run, self.talk_over_quiet = 0, 0
         self.last_confirmed_speech = None
         self.recent: list[float] = []      # yield probabilities of the last eligible frames
         self.yield_null_logit_penalty = null_logit_penalty(yield_null_logit_penalty)
@@ -331,6 +335,21 @@ class LiveDuplexSession:
             return False
         since = f - self.last_voice_frame
         return self.bias_window[0] <= since <= self.bias_window[1]
+
+    def _talked_over(self, f: int, speaking: bool) -> bool:
+        """Whether the user has talked over the speaking reply for force_yield_blocks (pauses of up to three blocks
+        do not reset the count)."""
+        if not self.force_yield_blocks or not speaking:
+            self.talk_over_run, self.talk_over_quiet = 0, 0
+            return False
+        block = f - self.model.user_lag
+        if 0 <= block < len(self.block_rms) and self.block_rms[block] >= USER_SPEECH_RMS:
+            self.talk_over_run, self.talk_over_quiet = self.talk_over_run + 1, 0
+        else:
+            self.talk_over_quiet += 1
+            if self.talk_over_quiet > 3:
+                self.talk_over_run, self.talk_over_quiet = 0, 0
+        return self.talk_over_run >= self.force_yield_blocks
 
     def _user_run(self, f: int) -> int:
         """Blocks of user speech ending at the block frame ``f`` hears (one quiet block tolerated), up to the gate."""
@@ -509,6 +528,8 @@ class LiveDuplexSession:
             self.trace[-1].update(speaking=speaking, rid=None if reply is None else reply['rid'])
         voice = self._user_run(f) if self.min_user_speech_frames > 0 else 0
         fires, score = advance_yield(self, yprob, speaking=speaking, consumed=consumed, user_run=voice)
+        if self._talked_over(f, speaking and not consumed) and not fires:
+            fires, score = True, 1.0
         keep = 1. - score
         if token == self.tool_open and self.tool_open is not None and reply is not None and not reply['ids']:
             self._tell('next_patch', reply['rid'], f + 1 + self.speech_delay)

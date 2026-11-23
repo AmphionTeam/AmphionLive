@@ -13,7 +13,7 @@ Client to server:
   {"type": "session.start", "mode": "qa" | "delegation", "memories": ["..."], "voice": "serena"}   first message
                          (optional "decode": {"start_pad_bias", "bias_window", "yield_window", "yield_threshold",
                                               "yield_readout", "min_user_speech_frames", "yield_speech_grace_frames",
-                                              "yield_null_logit_penalty", "force_reply_after"}
+                                              "yield_null_logit_penalty", "force_reply_after", "force_yield_after"}
                           overrides the server's flags for this session)
                          (voice: serena, vivian, sohee, ono_anna, ryan; anything else is the default)
                          (greeting: true enables the pre-rendered connection greeting)
@@ -267,7 +267,8 @@ class Server:
                     'yield_readout': None if a.yield_readout == 'auto' else a.yield_readout,
                     'min_user_speech_frames': a.min_user_speech_frames,
                     'yield_speech_grace_frames': getattr(a, 'yield_speech_grace_frames', 0),
-                    'force_reply_after': getattr(a, 'force_reply_after', 0.0)}
+                    'force_reply_after': getattr(a, 'force_reply_after', 0.0),
+                    'force_yield_after': getattr(a, 'force_yield_after', 0.0)}
         for key, value in (overrides or {}).items():
             if key not in settings or value is None:
                 continue
@@ -308,7 +309,7 @@ class Server:
                                  yield_null_logit_penalty=d['yield_null_logit_penalty'],
                                  min_user_speech_frames=d['min_user_speech_frames'],
                                  yield_speech_grace_frames=d['yield_speech_grace_frames'],
-                                 force_reply_after=d['force_reply_after'],
+                                 force_reply_after=d['force_reply_after'], force_yield_after=d['force_yield_after'],
                                  reply_overlap=a.reply_overlap, reply_gap_ms=a.reply_gap_ms,
                                  bias_window=None if d['bias_window'] is None else tuple(d['bias_window']))
 
@@ -564,6 +565,9 @@ def main():
     ap.add_argument('--bias-window', type=int, nargs=2, default=None, metavar=('FROM', 'TO'),
                     help='apply --start-pad-bias only FROM..TO frames after the user stops talking, until a reply '
                          'starts (6 38: 0.5-3 s; default: --decode-preset)')
+    ap.add_argument('--force-yield-after', type=float, default=0.0, metavar='SECONDS',
+                    help='when the user talks over a speaking reply this long (microphone level, short pauses '
+                         'allowed), stop the reply as a barge-in even if the yield score stays low (default 0: off)')
     ap.add_argument('--force-reply-after', type=float, default=2.5, metavar='SECONDS',
                     help='when the user spoke (WebRTC VAD) and this much silence follows with no reply, force the '
                          'reply to start; the model still writes it (0 turns it off)')
