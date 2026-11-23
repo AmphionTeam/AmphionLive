@@ -5,9 +5,12 @@ import json
 from types import SimpleNamespace
 import wave
 
+import pytest
 import torch
-from websockets.asyncio.client import connect
-from websockets.asyncio.server import serve
+
+pytest.importorskip('websockets')  # the serving runtime has it; the CPU CI image does not
+from websockets.asyncio.client import connect  # noqa: E402
+from websockets.asyncio.server import serve  # noqa: E402
 
 from amphionlive1.batched_engine import BatchedSession
 from amphionlive1.batched_server import BatchedServer
