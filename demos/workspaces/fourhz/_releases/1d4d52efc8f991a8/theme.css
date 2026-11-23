@@ -618,3 +618,29 @@ html[data-theme] body[data-page=docs] #app .fh-start-options h3{font-size:16px;l
 html[data-theme] body[data-page=docs] #app .fh-start-options p{font-size:13px;line-height:1.65;margin:0 0 16px}
 html[data-theme] body[data-page=docs] #app .fh-start-options span{font-size:12px}
 html[data-theme] body[data-page=docs] #app .fh-start-footer{margin:28px 0 0}
+
+/* Speech guide on the local homepage. */
+.fh-speech-guide {
+  box-sizing: border-box;
+  width: min(100%, var(--fh-page-width, 1280px));
+  margin: 0 auto;
+  padding: clamp(3rem, 7vw, 6rem) var(--fh-page-gutter, 5vw);
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: clamp(2rem, 7vw, 7rem);
+  text-align: start;
+}
+.fh-speech-guide, .fh-guide-topics section { scroll-margin-top: 6rem; }
+.fh-speech-guide h2, .fh-speech-guide h3 { line-height: 1.15; margin: 0; text-wrap: balance; }
+.fh-speech-guide h2 { font-size: clamp(2rem, 4vw, 3.75rem); letter-spacing: -.04em; }
+.fh-speech-guide h3 { font-size: clamp(1.35rem, 2.1vw, 2rem); letter-spacing: -.02em; }
+.fh-speech-guide p { font-size: 1.05rem; line-height: 1.6; max-width: 62ch; margin: .85rem 0 1rem; }
+.fh-speech-guide nav ul { list-style: none; margin: 1.5rem 0 0; padding: 0; }
+.fh-speech-guide nav li { margin: .65rem 0; }
+.fh-speech-guide a { color: inherit; text-decoration: underline; text-underline-offset: .2em; }
+.fh-guide-links { display: flex; flex-wrap: wrap; column-gap: 1.25rem; row-gap: .5rem; }
+.fh-guide-topics section { padding: 1.65rem 0; border-top: 1px solid color-mix(in srgb, currentColor 23%, transparent); }
+.fh-guide-topics section:first-child { padding-top: 0; border-top: 0; }
+@media (max-width: 760px) {
+  .fh-speech-guide { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; }
+}

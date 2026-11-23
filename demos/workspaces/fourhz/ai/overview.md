@@ -2,6 +2,15 @@
 
 4Hz provides speech transcription, speaker processing and voice analysis tools for people working with audio, developers and teams. Users can explore capabilities online or integrate the APIs into their applications.
 
+## Homepage topic index
+
+- [Live and recorded speech transcription](/#speech-transcription)
+- [Speaker diarization and voiceprints](/#speaker-diarization)
+- [Target-speaker transcription](/#target-speaker)
+- [Emotion cues in speech](/#voice-emotion)
+- [Audio deepfake detection](/#audio-deepfakes)
+- [Getting started with the speech APIs](/#speech-api)
+
 ## Capabilities
 
 - **Speech-to-Text API**: Convert speech into text using realtime, pre-recorded or synchronous processing. Optional text cleanup and translation depend on the selected interface and its parameters.

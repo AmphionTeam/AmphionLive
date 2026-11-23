@@ -1,3 +1,4 @@
+import {homeGuide} from './home-guide.js';
 import {homeUseCases} from './home-use-cases.js';
 import {mountHomeVoiceSignal} from './home-voice-signal.js';
 import {mountPublicPricing} from './public-pricing.js';
@@ -124,9 +125,9 @@ function notFoundPage(){return `<section class="fh-not-found" aria-labelledby="n
 function bars(orange=false){return `<div class="feature-illustration ${orange?'orange':''}" aria-hidden="true">${Array.from({length:34},(_,i)=>`<span class="bar b${i%9}"></span>`).join('')}</div>`;}
 function home(){
  const original=brandHome();
- if(new URL(location.href).searchParams.get('home')==='classic')return original;
+ if(new URL(location.href).searchParams.get('home')==='classic')return original+homeGuide(getLocale());
  // Retain the previous homepage for local comparison. The rest of the site is shared.
- return homeShowcase({introMarkup:brandHomeIntro()})+homeUseCases()+`<fourhz-benchmark variant="preview" lang="${getLocale()}" details-href="#/benchmark"></fourhz-benchmark>`+homeClosing();
+ return homeShowcase({introMarkup:brandHomeIntro()})+homeGuide(getLocale())+homeUseCases()+`<fourhz-benchmark variant="preview" lang="${getLocale()}" details-href="#/benchmark"></fourhz-benchmark>`+homeClosing();
 }
 function benchmarkPage(){return `<fourhz-benchmark lang="${getLocale()}"></fourhz-benchmark>`;}
 function audioPlayer(url,label,attributes=''){return `<div class="audio-player" role="group" aria-label="${esc(label)}"><audio preload="metadata" src="${url}" data-audio-label="${esc(label)}" ${attributes}></audio>${btn('▶','toggle-playback','quiet',`aria-label="${esc(tr('player.play',{label}))}"`)}<input type="range" min="0" max="0" step="0.01" value="0" data-audio-seek disabled aria-label="${esc(tr('player.position',{label}))}"><span class="audio-time">0:00 / —</span>${btn(tr('player.mute'),'toggle-mute','quiet',`aria-label="${esc(tr('player.muteRecording',{label}))}"`)}<p class="error audio-error" role="alert"></p></div>`;}
@@ -280,7 +281,16 @@ document.addEventListener('input',e=>{const id=e.target.id;if(id==='task-query'&
 document.addEventListener('change',e=>{if(e.target.dataset.taskFilter&&taskFilters[route]){taskFilters[route][e.target.dataset.taskFilter]=e.target.value;refreshTaskList();}if(e.target.id==='dev-language'){devSettings.language=e.target.value;refreshDevCode();}if(e.target.id==='dev-speed'){devSettings.speed=e.target.value;refreshDevCode();}if(e.target.id==='dev-outcome'){devSettings.scenario=e.target.value;$('#dev-response').innerHTML=devResponse(state.devCapability);$('#dev-outcome').focus();}if(e.target.id==='speech-voice'){speechPreview.stop();localVoiceURI=e.target.value;}if(e.target.id==='interface-language'){setLocale(e.target.value);return;}if(e.target.dataset.clip&&e.target.files[0])prepareReference(e.target.files[0],Number(e.target.dataset.clip)-1);if(e.target.dataset.cropSource!==undefined&&e.target.files[0])loadCropSource(e.target.files[0]);if(e.target.id==='enrollment-consent'){enrollmentDraft.consent=e.target.checked;enrollmentDraft.error=null;refreshEnrollment();}if(e.target.id==='crop-slot'&&cropSession)cropSession.index=Number(e.target.value);if(['crop-start','crop-end','crop-position'].includes(e.target.id)&&cropSession){const value=e.target.valueAsNumber;if(e.target.id==='crop-position'){const length=cropSession.end-cropSession.start;cropSession.start=value;cropSession.end=value+length;}else cropSession[e.target.id==='crop-start'?'start':'end']=value;updateCrop();}if(e.target.dataset.file){const f=e.target.files[0];if(f)selectFile(f,e.target.dataset.file);}if(e.target.id==='detect-scenario'){state.detectScenario=e.target.value;results.detect=exampleResult('detect',media.detect);render();}if(e.target.id==='owner-scenario'){state.ownerScenario=e.target.value;results.owner=exampleResult('owner',media.owner);render();}if(e.target.id==='owner-select'){state.ownerId=e.target.value;results.owner=null;}if(e.target.id==='tts-speed'){state.speed=e.target.value;refreshTts();}if(e.target.name==='voice'){state.voice=e.target.value;refreshTts();}if(['tts-text','tts-title','tts-voice-id','tts-speed'].includes(e.target.id)||e.target.name==='voice')save();if(e.target.id==='owner-select')render();});
 document.addEventListener('keydown',e=>{const modal=$('#modal-root .modal');if(!modal)return;if(e.key==='Escape')closeModal();if(e.key==='Tab'){const nodes=Array.from(modal.querySelectorAll('button:not(:disabled),input:not([hidden]):not(:disabled),select:not(:disabled),a,textarea:not(:disabled)'));const first=nodes[0],last=nodes.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}});
 function handleRouteChange(){authModal.close();trialExperience.leave();discardMicrophone();speechPreview.stop();if(busy)cancelRecording();closeModal();route=routeFromHash();error='';render();if(previewFocus){previewFocus=false;focusResult();}else window.scrollTo({top:0});if(route==='owners'&&state.services.owner&&!state.ownersLoaded)loadOwners();}
-window.addEventListener('hashchange',handleRouteChange);
+function homeGuideTarget() {
+  const target = document.getElementById(location.hash.slice(1));
+  return target?.closest('.fh-speech-guide') ? target : null;
+}
+window.addEventListener('hashchange', () => {
+  // A native homepage fragment keeps the mounted player and the browser's anchor scroll.
+  if (route === 'home' && routeFromHash() === 'home' && homeGuideTarget()) return;
+  handleRouteChange();
+  homeGuideTarget()?.scrollIntoView();
+});
 window.addEventListener('beforeunload',()=>{discardMicrophone();speechPreview.dispose();resetEnrollment();closeCrop();if(busy)cancelRecording();save();Object.values(media).forEach(m=>{if(m?.url)URL.revokeObjectURL(m.url);});state.versions.forEach(v=>{if(v.url)URL.revokeObjectURL(v.url);});});
 window.addEventListener('fourhz:localechange',()=>{trialExperience.leave();
   authModal.close();
@@ -293,6 +303,7 @@ window.addEventListener('fourhz:localechange',()=>{trialExperience.leave();
   render();
 });
 loadConfig();
+homeGuideTarget()?.scrollIntoView();
 // Begin safe navigation reads when the user points at or focuses an entry.
 // Guest allocation is only warmed on explicit experience intent, never page load.
 let lastWarmTarget='',lastWarmAt=0;
