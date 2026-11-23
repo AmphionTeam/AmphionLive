@@ -119,10 +119,15 @@ class NemotronStreamingEncoder(nn.Module):
         padding-only frame is dropped, so lengths are ceil(samples / 1280).
         """
         lengths = lengths.to(device=wave.device, dtype=torch.long)
+        prime = getattr(self, 'silence_prime', None)
+        prefix = prime.frames if prime is not None else 0
+        if prefix:
+            wave = torch.nn.functional.pad(wave, (prefix * FRAME_SAMPLES, 0))
+            lengths = lengths + prefix * FRAME_SAMPLES
         # bf16 encoding drifts by about 5% relative to fp32.
         with torch.autocast(device_type=wave.device.type, enabled=False):
             feats, feat_lens = self.preprocessor(input_signal=wave.float(), length=lengths)
             encoded, encoded_lens = self.encoder(audio_signal=feats, length=feat_lens)
-        frames = torch.minimum(self.num_frames(lengths), encoded_lens)
-        encoded = encoded.transpose(1, 2)[:, :int(frames.max())]
+        frames = (torch.minimum(self.num_frames(lengths), encoded_lens) - prefix).clamp_min(0)
+        encoded = encoded.transpose(1, 2)[:, prefix:prefix + int(frames.max())]
         return encoded, frames

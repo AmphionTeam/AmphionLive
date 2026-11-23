@@ -46,7 +46,7 @@ import torch
 
 from amphionlive1 import model as dx
 from amphionlive1.batched_thinker import BatchedThinker
-from amphionlive1.deferred_listening import advance_yield
+from amphionlive1.deferred_listening import advance_yield, speech_grace_frames
 from amphionlive1.encoder import FRAME_SAMPLES
 from amphionlive1.engine import MODES, checked_tool_call
 from amphionlive1.live_encoder import BatchedEncoder, PooledUserEncoder
@@ -65,7 +65,7 @@ class BatchedSession:
                  bias_window: Optional[tuple[int, int]] = None, voice_rms: float = 0.02,
                  max_tool_tokens: int = 512, yield_window: int = 1, emit: Callable[[list], None] = None,
                  opening_pad_bias: Optional[float] = None, qa_system: Optional[str] = None, session_tools=None,
-                 min_user_speech_frames: int = 0):
+                 min_user_speech_frames: int = 0, account_instructions: str = '', yield_speech_grace_frames: int = 0):
         if mode not in MODES:
             raise ValueError(f'mode must be one of {MODES}, got {mode!r}')
         model, layout = engine.model, engine.layout
@@ -74,6 +74,8 @@ class BatchedSession:
         # Reply ids are unique across sessions (talker output is routed by session too).
         self.rid = sid << 32
         self.yield_threshold, self.yield_window = yield_threshold, max(1, int(yield_window))
+        self.yield_speech_grace_frames = speech_grace_frames(yield_speech_grace_frames)
+        self.last_confirmed_speech = None
         self.recent: list[float] = []
         # A yield needs this many 80 ms blocks of user speech (engine.LiveDuplexSession, deferred_listening.advance_yield).
         self.min_user_speech_frames, self.yield_pending, self.yields_held = int(min_user_speech_frames), False, 0
@@ -101,7 +103,7 @@ class BatchedSession:
         self.voice = voice
         # qa_system: an experiment's own QA prompt (batched_server --allow-prompt-overrides); the trained one otherwise.
         self.qa_system = qa_system if mode == 'qa' else None
-        system = self.qa_system or layout.system_text(mode, memories)
+        system = self.qa_system or layout.system_text(mode, memories, account_instructions=account_instructions)
         self.system_ids = layout.system_ids(system, tools=(session_tools or True) if mode == 'delegation' else False)
         self.prefill_queue: collections.deque = collections.deque()   # (token ids, kind) not yet in the cache
         self.inserts: collections.deque = collections.deque()         # (frames before it, token ids)
@@ -109,6 +111,7 @@ class BatchedSession:
         self.ready = False            # prompt in the cache, session.ready sent
         self.closed = False
         self.encoder: Optional[PooledUserEncoder] = None
+        self.caption_encoder: Optional[PooledUserEncoder] = None
         self.frame_ready_at: list[float] = []     # per encoder frame: arrival of the audio that completed it
         self.last_audio_at = 0.0
         self.frame_seconds: list[float] = []
@@ -548,7 +551,8 @@ class Engine:
     # ---------------------------------------------------------------- connection side (any thread)
 
     def open(self, emit, *, mode: str, memories=(), voice=None, decode: Optional[dict] = None,
-             qa_system: Optional[str] = None, session_tools=None) -> Optional[int]:
+             qa_system: Optional[str] = None, session_tools=None, account_instructions: str = '',
+             talker_tags: bool = False) -> Optional[int]:
         """A new session, or None when full. ``emit(events)`` is called from the engine thread."""
         with self.lock:
             if len(self.sessions) >= self.max_sessions or self.idle_task is not None or self.draining:
@@ -563,8 +567,11 @@ class Engine:
                                bias_window=None if d.get('bias_window') is None else tuple(d['bias_window']),
                                yield_window=d.get('yield_window', 1),
                                opening_pad_bias=d.get('opening_pad_bias'), qa_system=qa_system, session_tools=session_tools,
-                               min_user_speech_frames=d.get('min_user_speech_frames') or 0)
+                               min_user_speech_frames=d.get('min_user_speech_frames') or 0,
+                               account_instructions=account_instructions,
+                               yield_speech_grace_frames=d.get('yield_speech_grace_frames', 0))
             s.memories = list(memories)
+            s.talker_tags = talker_tags
             self.sessions[sid] = s
         self.inbox.put(('open', sid))
         return sid
@@ -729,6 +736,8 @@ class Engine:
                         continue
                     s.observe_voice(item[2])
                     s.encoder.push(item[2])
+                    if s.caption_encoder is not None:
+                        s.caption_encoder.push(item[2])
                     s.last_audio_at = item[3]
                 elif kind == 'insert':
                     # After the frames whose audio came before it (as the single-session loop runs them first).
@@ -775,7 +784,7 @@ class Engine:
         if self.long is not None:
             self.long.attach(s, getattr(s, 'memories', ()))
         if self.talker is not None:
-            s.talker = self.talker.open(s.sid, s.voice)
+            s.talker = self.talker.open(s.sid, s.voice, tags=getattr(s, 'talker_tags', False))
         if not s.prefill_queue:
             self._ready(s)
 

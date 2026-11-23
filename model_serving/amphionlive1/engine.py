@@ -22,9 +22,9 @@ from typing import Optional
 
 import torch
 
-from amphionlive1.yield_head import default_yield_readout, readout_yield_logits
+from amphionlive1.yield_head import default_yield_readout, null_logit_penalty, readout_yield_logits
 
-from amphionlive1.deferred_listening import advance_yield
+from amphionlive1.deferred_listening import advance_yield, speech_grace_frames
 
 from amphionlive1 import model as dx
 from amphionlive1.live_encoder import LiveUserEncoder
@@ -153,7 +153,8 @@ class LiveDuplexSession:
                  decision_with_word: bool = False, speech_delay: int = dx.SPEECH_DELAY_FRAMES,
                  min_user_speech_frames: int = 0, defer_listening_during_text: bool = False,
                  session_tools: Optional[list[dict]] = None, offline: bool = False,
-                 system_ids: Optional[list[int]] = None, yield_readout: Optional[str] = None):
+                 system_ids: Optional[list[int]] = None, yield_readout: Optional[str] = None,
+                 yield_speech_grace_frames: int = 0, yield_null_logit_penalty: float = 0.0):
         """``talker``: a ``ProcessTalker``, or None for the talker inline (``model.dots`` with ``g_cond``).
         ``thinker``: a ``GraphedThinker`` (reset here), or None for the dynamic-cache Thinker.
         Serving defaults are W=3 at threshold 0.25, matching the deployment launcher.
@@ -176,7 +177,10 @@ class LiveDuplexSession:
                                               number_words=talker_number_words))
         self.talker, self.rid = talker, 0
         self.yield_threshold, self.yield_window = yield_threshold, max(1, int(yield_window))
+        self.yield_speech_grace_frames = speech_grace_frames(yield_speech_grace_frames)
+        self.last_confirmed_speech = None
         self.recent: list[float] = []      # yield probabilities of the last eligible frames
+        self.yield_null_logit_penalty = null_logit_penalty(yield_null_logit_penalty)
         self.yield_readout = yield_readout or default_yield_readout(model)
         self.trace: Optional[list[dict]] = None   # set to [] to record every frame (serve --record-dir)
         self.pending_trace: list[int] = []
@@ -402,7 +406,8 @@ class LiveDuplexSession:
         token = int(logits.argmax())
         ylogit, self.yield_audio_history, yreal, ynull = readout_yield_logits(
             model, h, user_frame.to(device), audio_history=self.yield_audio_history,
-            text=torch.tensor(not closed, device=device), readout=self.yield_readout)
+            text=torch.tensor(not closed, device=device), readout=self.yield_readout,
+            null_penalty=self.yield_null_logit_penalty)
         yprob = float(ylogit.sigmoid())
         if self.trace is not None:
             # How sure the pad was: its logit over the best other token (< 0 means something else won).

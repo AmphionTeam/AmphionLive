@@ -32,7 +32,7 @@ import soundfile as sf
 import torch
 
 from amphionlive1 import model as dx
-from amphionlive1 import talker_text
+from amphionlive1 import talker_tags, talker_text
 from amphionlive1.layout import DOTS_SR, SR
 
 
@@ -254,7 +254,7 @@ def voice_condition(model, wave16: torch.Tensor, device):
 
 class TalkerWorker:
     def __init__(self, model, g_cond, *, eos_threshold: float = 0.8, batched=None, dit=None, enc=None,
-                 number_words: bool = False):
+                 number_words: bool = False, tags: Optional[dict] = None):
         """``model`` needs ``dots``, ``bridge`` and ``mimo_tokenizer`` (a FlexiSLMDuplex with dots has them).
         ``number_words``: dots reads the reply with numbers in words (``talker_text``), for checkpoints trained with
         ``talker_number_words``; a number that may still grow is held back, as in training.
@@ -262,6 +262,7 @@ class TalkerWorker:
         with ``plan_frame`` / ``finish_frame`` around one ``BatchedDotsStep`` for all sessions."""
         self.model, self.g_cond, self.eos_threshold = model, g_cond, eos_threshold
         self.number_words = number_words
+        self.tags = tags        # talker_tags.spec: paralinguistic tags inserted into what the talker reads
         self.batched = batched
         self.dit, self.enc = dit, enc          # batched_dit pools (with ``batched``), or None
         self.device = next(model.dots.core.parameters()).device
@@ -368,6 +369,12 @@ class TalkerWorker:
             if self.number_words:
                 stable = talker_text.stable_length(text, reply['text_finished'])
                 said, said_ends = talker_text.spoken(text[:stable])
+            if self.tags is not None:
+                said, said_ends, placed = talker_tags.insert(said, said_ends, rid, reply['text_finished'] and
+                                                             stable == len(text), self.tags)
+                if placed != reply.setdefault('tags', []) and self.log is not None:
+                    self.log(f'[talker] tags {placed}')
+                reply['tags'] = placed
             enc = self.model.dots.tokenizer(said, add_special_tokens=False, return_offsets_mapping=True)
             reply['dots'] = (list(enc.input_ids), [end for _, end in enc['offset_mapping']], said, said_ends,
                              stable == len(text))
@@ -410,11 +417,13 @@ def warm_up_bridge(model, g_cond, patches: int = 499) -> float:
     start = time.perf_counter()
     turn = DotsTurn(model, g_cond, eos_threshold=2.0)    # never stops on EOS
     ids = turn.dots.tokenizer('Sure, here is what I found in the code.', add_special_tokens=False).input_ids
-    dim = model.bridge.norm.normalized_shape[0]
-    device = next(model.bridge.parameters()).device
+    bridge = model.bridge
+    dim = bridge.norm.normalized_shape[0] if bridge is not None else 0
+    device = next(bridge.parameters()).device if bridge is not None else None
     k = 0
     while not turn.done and turn.patches < patches:
-        hidden = torch.randn(dim, device=device, dtype=torch.bfloat16) if k < len(ids) else None
+        hidden = (torch.randn(dim, device=device, dtype=torch.bfloat16)
+                  if bridge is not None and k < len(ids) else None)
         turn.step(ids[k] if k < len(ids) else None, hidden, k >= len(ids))
         k += 1
     return time.perf_counter() - start
@@ -465,14 +474,17 @@ def _talker_main(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: floa
     # Weights in host memory first, cast, then onto the GPU: loading dots in fp32 on the GPU and casting there peaks
     # at about twice its bf16 size, which a server sharing the card (a standby beside the live one) cannot spare.
     dots = dx.load_dots(cfg['dots_path'], 'cpu')
-    bridge = dx.ThinkerTalkerBridge(int(cfg.get('thinker_hidden_size', 4096)),
-                                    int(dots.core.llm.config.hidden_size)).to(device)
+    bridge = (dx.ThinkerTalkerBridge(int(cfg.get('thinker_hidden_size', 4096)),
+                                     int(dots.core.llm.config.hidden_size)).to(device)
+              if dx.talker_bridge_enabled(cfg) else None)
     source = dx.talker_weights(Path(checkpoint), cfg.get('talker_from'))
     if source is not None:
-        bridge.load_state_dict(torch.load(source / 'bridge.pt', map_location='cpu'))
+        if bridge is not None:
+            bridge.load_state_dict(torch.load(source / 'bridge.pt', map_location='cpu'))
         dots.core.load_state_dict(torch.load(source / 'dots_core.pt', map_location='cpu'))
     print(f'[talker] weights: {source if source is not None else cfg["dots_path"]} '
-          f'({"trained donor" if source is not None else "released dots.tts"})', flush=True)
+          f'({"trained donor" if source is not None else "released dots.tts"}); '
+          f'bridge {"on" if bridge is not None else "off (text only)"}', flush=True)
     dots.eval()
     if optimize:
         dots.core.to(torch.bfloat16)
@@ -596,14 +608,17 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
     # Weights in host memory first, cast, then onto the GPU: loading dots in fp32 on the GPU and casting there peaks
     # at about twice its bf16 size, which a server sharing the card (a standby beside the live one) cannot spare.
     dots = dx.load_dots(cfg['dots_path'], 'cpu')
-    bridge = dx.ThinkerTalkerBridge(int(cfg.get('thinker_hidden_size', 4096)),
-                                    int(dots.core.llm.config.hidden_size)).to(device)
+    bridge = (dx.ThinkerTalkerBridge(int(cfg.get('thinker_hidden_size', 4096)),
+                                     int(dots.core.llm.config.hidden_size)).to(device)
+              if dx.talker_bridge_enabled(cfg) else None)
     source = dx.talker_weights(Path(checkpoint), cfg.get('talker_from'))
     if source is not None:
-        bridge.load_state_dict(torch.load(source / 'bridge.pt', map_location='cpu'))
+        if bridge is not None:
+            bridge.load_state_dict(torch.load(source / 'bridge.pt', map_location='cpu'))
         dots.core.load_state_dict(torch.load(source / 'dots_core.pt', map_location='cpu'))
     print(f'[talker] weights: {source if source is not None else cfg["dots_path"]} '
-          f'({"trained donor" if source is not None else "released dots.tts"})', flush=True)
+          f'({"trained donor" if source is not None else "released dots.tts"}); '
+          f'bridge {"on" if bridge is not None else "off (text only)"}', flush=True)
     dots.eval()
     if optimize:
         dots.core.to(torch.bfloat16)
@@ -634,6 +649,7 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
     model = types.SimpleNamespace(dots=dots, bridge=bridge, mimo_tokenizer=AutoTokenizer.from_pretrained(cfg['mimo_path']))
     if cpu_threads > 0:
         torch.set_num_threads(cpu_threads)
+    tag_spec = talker_tags.spec(cfg.get('talker_tags'))
     voices = {}
 
     def voice(path):
@@ -706,7 +722,8 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
                     if kind == 'open':
                         workers[sid] = TalkerWorker(model, voice(message[2]), eos_threshold=eos_threshold,
                                                     batched=llm_rows, dit=dit, enc=enc,
-                                                    number_words=bool(cfg.get('talker_number_words', False)))
+                                                    number_words=bool(cfg.get('talker_number_words', False)),
+                                                    tags=tag_spec if len(message) > 3 and message[3] else None)
                         workers[sid].log = lambda line, sid=sid: print(f'[talker s{sid}] {line[9:]}', flush=True)
                     elif kind == 'close':
                         worker = workers.pop(sid, None)
@@ -897,14 +914,14 @@ class TalkerPool:
             took = max(took, message[1])
         return took
 
-    def open(self, sid: int, voice: Optional[str]) -> 'SessionTalker':
+    def open(self, sid: int, voice: Optional[str], tags: bool = False) -> 'SessionTalker':
         load = [0] * len(self.inboxes)
         for k in self.assigned.values():
             load[k] += 1
         k = min(range(len(load)), key=lambda i: load[i])
         self.assigned[sid] = k
         self.out[sid] = []
-        self.inboxes[k].put(('open', sid, voice))
+        self.inboxes[k].put(('open', sid, voice, bool(tags)))
         return SessionTalker(self, sid)
 
     def close(self, sid: int) -> None:

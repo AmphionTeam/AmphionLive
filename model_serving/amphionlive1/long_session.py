@@ -42,6 +42,7 @@ import torch
 
 from amphionlive1.encoder import FRAME_SAMPLES
 from amphionlive1.layout import QA_SYSTEM_PROMPT, frontend_system_text
+from amphionlive1.live_encoder import BatchedEncoder, LiveUserEncoder, PooledUserEncoder
 
 FORMATS = ('turns', 'system', 'typed', 'none')
 METHODS = ('reopen', 'evict')
@@ -252,10 +253,19 @@ class BatchedLongSessions:
         self.log = log
         self.continued = 0
         self.asr_seconds: list[float] = []
+        self.caption_pool = None
+        if transcriber is not None and engine.encoder.prime is not None:
+            self.caption_pool = BatchedEncoder(engine.model.thinker.encoder, max_rows=engine.max_sessions,
+                                               device=engine.device, cuda_graph=engine.encoder.cuda_graph,
+                                               use_prime=False)
+            # Lazy capture on the engine thread races the Talker's CUDA random draws.
+            self.caption_pool.capture_all()
 
     def attach(self, s, memories=()) -> None:
         stream = self.transcriber.open() if self.transcriber is not None else None
         s.long = LongState(stream)
+        if self.caption_pool is not None:
+            s.caption_encoder = PooledUserEncoder(self.caption_pool, user_lag=self.engine.model.user_lag)
         s.long.memories = list(memories)
         emit = s.emit
 
@@ -268,6 +278,8 @@ class BatchedLongSessions:
         st = getattr(s, 'long', None)
         if st is None or st.stream is None:
             return
+        if s.caption_encoder is not None:
+            s.caption_encoder.close()
         events = self.transcriber.finalize(st.stream)
         self.transcriber.close(st.stream)
         if events:
@@ -281,10 +293,18 @@ class BatchedLongSessions:
     def after_encode(self, sessions) -> None:
         if self.transcriber is None:
             return
+        if self.caption_pool is not None:
+            self.caption_pool.run([s.caption_encoder for s in sessions if s.caption_encoder is not None and not s.closed])
         items = []
         for s in sessions:
             st = getattr(s, 'long', None)
             if st is None or st.stream is None or s.encoder is None or s.closed:
+                continue
+            if s.caption_encoder is not None:
+                frames = s.caption_encoder.frames
+                if frames:
+                    items.append((s, st, torch.stack(frames)))
+                    frames.clear()
                 continue
             frames = s.encoder.frames
             if len(frames) > st.asr_pos:
@@ -420,16 +440,23 @@ class SingleLongSession:
             enc = session.encoder
             push = enc.push
 
-            def push_and_transcribe(pcm, _push=push, _enc=enc):
-                n = _push(pcm)
-                if n > self.st.asr_pos:
-                    new = [fr for fr in _enc.frames[self.st.asr_pos:n] if fr is not None]
+            mic = session.model.thinker.encoder
+            cold = (LiveUserEncoder(mic, user_lag=session.model.user_lag, device=enc.device, use_prime=False)
+                    if getattr(mic, 'silence_prime', None) is not None else None)
+
+            def push_and_transcribe(pcm):
+                n = push(pcm)
+                if cold is None:
+                    new = [fr for fr in enc.frames[self.st.asr_pos:n] if fr is not None]
                     self.st.asr_pos = n
-                    if new:
-                        events = self.transcriber.run([(self.st.stream, torch.stack(new))]).get(self.st.stream, [])
-                        if events and self.st.line_frame is None and any(not e['final'] for e in events):
-                            self.st.line_frame = max(0, n - 2)
-                        self.pending += events
+                else:
+                    cold.push(pcm)
+                    new, cold.frames = cold.frames, []
+                if new:
+                    events = self.transcriber.run([(self.st.stream, torch.stack(new))]).get(self.st.stream, [])
+                    if events and self.st.line_frame is None and any(not e['final'] for e in events):
+                        self.st.line_frame = max(0, n - 2)
+                    self.pending += events
                 return n
             enc.push = push_and_transcribe
 

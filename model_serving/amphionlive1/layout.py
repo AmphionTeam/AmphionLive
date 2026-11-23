@@ -116,11 +116,11 @@ class MimoSessionLayout:
     def ids(self, text: str) -> list[int]:
         return self.tokenizer(text, add_special_tokens=False).input_ids
 
-    def system_text(self, mode: str, memories=()) -> str:
+    def system_text(self, mode: str, memories=(), *, account_instructions: str = '') -> str:
         base = (self.contract['qa_system_prompt'] if mode == 'qa' and not self.qa_assistant_prompt
                 else frontend_system_text(memories, self.contract))
-        return base + ('\n\nConversation guidelines:\n' + self.assistant_instructions
-                       if self.assistant_instructions else '')
+        guidelines = '\n\n'.join(text for text in (self.assistant_instructions, account_instructions) if text)
+        return base + ('\n\nConversation guidelines:\n' + guidelines if guidelines else '')
 
     def system_ids(self, text: str, tools: bool | list = True) -> list[int]:
         """The system message as MiMo's template writes it, with the tools block in delegation mode. A list adds
