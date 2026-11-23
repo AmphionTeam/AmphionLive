@@ -11,7 +11,7 @@ Packages and installed into a DSH profile under the name `livecode-dsh`.
 | Install | [The published package](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/get-started/install.md#dsh) or [from source](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/get-started/from-source.md) |
 | Drive LiveCode voice from an existing third-party pet | [DSH pet API (experimental)](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/reference/dsh-pet-api.md) |
 | How DSH meets the adapter contract, and its own controller | [Hosts architecture](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/architecture/hosts.md#dsh-its-own-controller) |
-| Recording and export formats | [Datasets](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/lab/datasets.md) |
+| Recording and export formats | [Datasets](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/recording/datasets.md) |
 
 ## What is in the package
 
@@ -48,7 +48,7 @@ packages the client module is injected with. The plugin's `Config` is empty.
 ```bash
 pnpm dsh:install   # pnpm install --frozen-lockfile, then builds livecode-dsh, its dependencies and the sidecar
 ls harness/hosts/dsh/dist/index.js harness/hosts/dsh/lib/client.js   # both files are listed
-pnpm exec vitest run --dir tests adapter-dsh   # the tests/adapter-dsh-* files; all pass
+pnpm test adapter-dsh                          # the tests/adapter-dsh-* files; all pass
 pnpm typecheck                                  # no errors
 pnpm --filter livecode-dsh lint                 # no errors
 ```
