@@ -91,6 +91,8 @@ export class LiveCodeController {
   private desktopRetry: ReturnType<typeof setTimeout> | undefined;
   private desktopFailures = 0;
   private disposed = false;
+  /** Bumped by each conversation switch, so only the newest one restarts voice. */
+  private followGeneration = 0;
 
   constructor(
     ctx: Context,
@@ -213,6 +215,24 @@ export class LiveCodeController {
    * Shows the pet for the conversation the user is looking at, in the background: a
    * slow first-start download or a failed helper never holds back the voice controls.
    */
+  /**
+   * One conversation, one voice: the client opened `agent`'s conversation, so voice
+   * running in another one moves here, with this conversation and its workspace.
+   */
+  followConversation(agent: DshAgent): void {
+    this.showDesktop(agent);
+    if (this.disposed || !this.agent || this.agent.id === agent.id) return;
+    if (!this.session && !this.startPromise) return;
+    const generation = ++this.followGeneration;
+    void (async () => {
+      await this.stop();
+      if (this.disposed || generation !== this.followGeneration || this.running) return;
+      await this.start(agent);
+    })().catch(error =>
+      console.error('LiveCode could not move voice to this conversation:', error)
+    );
+  }
+
   showDesktop(agent: DshAgent): void {
     void this.attachDesktop(agent).catch(error => {
       if (this.disposed) return;

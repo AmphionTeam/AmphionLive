@@ -792,6 +792,39 @@ describe('livecode-dsh plugin composition', () => {
     expect(app.get('livecodeVoice')).toBeUndefined();
   });
 
+  it('moves running voice to the conversation the client opens', async () => {
+    await execute('/live start');
+    expect(sessionStarted).toBe(1);
+    const other = new FakeAgent();
+    Object.defineProperty(other, 'id', {value: 'agent-2'});
+    const voice = app.get('livecodeVoice') as unknown as {
+      watch(agent: unknown, signal: AbortSignal): AsyncIterable<{type: string}>;
+    };
+    const watching = new AbortController();
+    const frames = voice.watch(other, watching.signal)[Symbol.asyncIterator]();
+    expect((await frames.next()).value?.type).toBe('snapshot');
+    await vi.waitFor(() => expect(sessionStarted).toBe(2));
+    expect(sessionStopped).toBe(1);
+    // The same conversation opened again leaves voice where it is.
+    const again = voice.watch(other, watching.signal)[Symbol.asyncIterator]();
+    await again.next();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(sessionStarted).toBe(2);
+    expect(sessionStopped).toBe(1);
+    watching.abort();
+  });
+
+  it('leaves voice off when the client opens a conversation', async () => {
+    const voice = app.get('livecodeVoice') as unknown as {
+      watch(agent: unknown, signal: AbortSignal): AsyncIterable<{type: string}>;
+    };
+    const watching = new AbortController();
+    await voice.watch(agent, watching.signal)[Symbol.asyncIterator]().next();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(sessionStarted).toBe(0);
+    watching.abort();
+  });
+
   it('flushes final notes through real command effects before unregistering', async () => {
     await execute('/live start');
     const before = commands.executed.length;

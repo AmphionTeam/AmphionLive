@@ -97,10 +97,9 @@ the bound one. While another conversation owns voice, both reject with
 | `start()` | Once voice is on, `LiveCode voice on.` (or `LiveCode voice on, recording this session as a dataset.`); `LiveCode voice is already on.`; `LiveCode start cancelled.` when a stop cancelled it |
 | `stop()` | `LiveCode voice stopped.`; `LiveCode voice is not on.` when voice was off. Called during a start, it cancels the start |
 
-A failed start, such as one without a ChatGPT voice login, rejects with the reason. Voice
-does not follow the user's selection: when the user selects another conversation, dispose
-the old binding and bind the selected one; a running voice session stays with its owner
-until it is stopped.
+A failed start, such as one without a ChatGPT voice login, rejects with the reason. When
+the user opens another conversation in DSH, a running voice session moves there by itself;
+dispose the old binding and bind the selected one to follow it.
 
 ### Talk mode and presentation
 

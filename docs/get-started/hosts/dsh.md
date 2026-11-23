@@ -35,10 +35,11 @@ actions in DSH.
 6. Click the pet again, or run `/live stop`, to end voice. The Trajectory tab shows
    `LiveCode voice ended · <n> exchanges · <s>s`.
 
-Voice belongs to the conversation that started it; elsewhere the microphone button says
-"Voice is on in another session" and opens the owning one. Selecting another conversation
-does not move voice or the pet: stop voice first. Minimizing DSH keeps voice and the pet;
-quitting DSH ends both.
+One conversation, one voice: voice belongs to the conversation you have open. Selecting
+another conversation while voice is on stops it in the old one and starts it in the new
+one, with that conversation and its workspace; the pet follows too. With two DSH windows
+on different conversations, the one that last opened or reconnected its conversation has
+voice. Minimizing DSH keeps voice and the pet; quitting DSH ends both.
 
 The pet's first start downloads Electron's runtime; in a checkout,
 `pnpm --filter livecode-dsh exec install-electron` fetches it ahead, and a failed download
@@ -73,7 +74,7 @@ Any other action, such as `mute`, `draft`, `notify`, `text`, `setup`, `remember`
 | Right-click the pet or the voice window | The menu below |
 | Voice window footer | **开始语音** / **停止语音** (starting turns push-to-talk off); **音频设备** (Audio devices) and **选择音色** (Pick voice) while voice is off; **开启录制** / **关闭录制** (recording, from the next session) |
 | **回到桌宠 ↗** (Back to the pet), or closing the voice window | Back to pet mode; voice keeps running |
-| Microphone button | Off: start voice here, keeping the push-to-talk setting. Connecting: cancel. On: switch between the open microphone and push-to-talk, without stopping voice. In another conversation: open the owning one |
+| Microphone button | Off: start voice here, keeping the push-to-talk setting. Connecting: cancel. On: switch between the open microphone and push-to-talk, without stopping voice. While voice moves to this conversation, after you selected it: open the one it is leaving |
 
 The menu offers **开始语音** (Start voice), **取消连接** (Cancel connecting),
 **切换为持续聆听** (Switch to continuous listening, which turns push-to-talk off) and

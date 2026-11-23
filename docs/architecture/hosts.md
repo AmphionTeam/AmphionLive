@@ -255,7 +255,9 @@ DSH itself. It keeps its own `LiveCodeController` (`src/controller.ts`) instead 
 shared one, because:
 
 - one DSH process serves many sessions and agents, and voice belongs to one agent at a
-  time: a start from another session is refused until voice stops;
+  time: the one whose conversation a client opened last. Opening another conversation
+  moves voice there (`followConversation` in `src/controller.ts`), and a command from
+  any other session is refused;
 - the voice window and desktop pet run in a separate Electron helper, and clients drive
   push-to-talk with operation tokens
   (`/live ptt down|up|tap|cancel <token> <epoch> <generation>`);

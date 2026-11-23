@@ -41,7 +41,7 @@ export function applyWith(ctx: Context, dependencies: LiveCodePluginDependencies
     new LiveCodeController(ctx, dependencies, runtime);
 
   ctx.effect(() => {
-    new LivecodeVoiceService(ctx, runtime, agent => controller.showDesktop(agent));
+    new LivecodeVoiceService(ctx, runtime, agent => controller.followConversation(agent));
     const unregisters = [
       ctx.commands.register(liveCommand(controller)),
       ctx.commands.register(liveNoteCommand()),
