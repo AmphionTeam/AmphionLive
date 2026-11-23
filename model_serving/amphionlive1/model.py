@@ -30,6 +30,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from amphionlive1 import fused_norm
 from amphionlive1.encoder import ENCODER_DIM, NemotronStreamingEncoder
 from amphionlive1.interleave_config import interleave_config
 from amphionlive1.yield_head import CausalAudioYieldHead, audio_yield_is_banded, validate_audio_yield_checkpoint
@@ -318,6 +319,12 @@ def load_thinker_weights(thinker: 'Thinker', ckpt: Path, cfg: dict, device) -> N
     thinker.audio_proj.to(device)
 
 
+def talker_bridge_enabled(cfg: dict) -> bool:
+    """``talker_bridge: false`` in the model config: the talker gets the reply text only, no Thinker states.
+    Required for a dots.tts that was not trained with the bridge (e.g. a post-trained release used as ``dots_path``)."""
+    return cfg.get('talker_bridge', True) is not False
+
+
 def talker_weights(ckpt: Path, talker_from: Optional[str] = None) -> Optional[Path]:
     """Where the talker's ``bridge.pt`` and ``dots_core.pt`` come from: ``talker_from`` (another checkpoint's
     talker), else the checkpoint. None when it has none (trained without speech): dots.tts as released, with the
@@ -370,12 +377,14 @@ def load_model(cfg: dict, checkpoint: str, device, *, with_dots: bool = True):
         model.audio_yield_head.to(device)
     if dots is not None:
         source = talker_weights(ckpt, cfg.get('talker_from'))
+        if not talker_bridge_enabled(cfg):
+            model.bridge = None
         if source is not None:
-            model.bridge.load_state_dict(torch.load(source / 'bridge.pt', map_location='cpu'))
+            if model.bridge is not None:
+                model.bridge.load_state_dict(torch.load(source / 'bridge.pt', map_location='cpu'))
             dots.core.load_state_dict(torch.load(source / 'dots_core.pt', map_location='cpu'))
-        print(f'[talker] weights: {source if source is not None else cfg["dots_path"]} '
-              f'({"trained donor" if source is not None else "released dots.tts"})', flush=True)
-        model.bridge.to(device)
+        if model.bridge is not None:
+            model.bridge.to(device)
     model.eval()
     from amphionlive1.live_encoder import build_silence_prime
     prime_frames = cfg.get('encoder_prime_frames', 76)
@@ -386,4 +395,9 @@ def load_model(cfg: dict, checkpoint: str, device, *, with_dots: bool = True):
     # Speak first (V4.2 on, Duplex fused_call_after_reply): a reply's tool call follows its words as a tool-only
     # message; the frame loops write it without cutting the reply that is still being spoken.
     model.call_after_reply = bool(checkpoint_metadata(ckpt).get('fused_call_after_reply'))
+    # Optional decode optimisation, off unless AMPHION_FUSED_NORM=1: one Triton kernel per RMSNorm
+    # instead of the eager upcast/pow/mean/rsqrt/downcast chain (105 norms per step). Measured on
+    # H20: 10.773 -> 8.882 ms/step with an identical token trace; see benchmarks/h20-v41-fused-norm-20261117.md.
+    if fused_norm.install_from_env(model):
+        print('[norm] fused Triton RMSNorm enabled (AMPHION_FUSED_NORM)', flush=True)
     return model, tokenizer

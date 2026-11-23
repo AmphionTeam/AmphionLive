@@ -53,7 +53,7 @@ from amphionlive1.deferred_listening import speech_grace_frames
 from amphionlive1.decode_presets import add_decode_preset_argument, apply_decode_preset
 from amphionlive1.engine import MODES
 from amphionlive1.long_session import add_long_arguments
-from amphionlive1.recording import CallRecorder, free_gb, record_name, source_commit
+from amphionlive1.recording import CallRecorder, recording_health, record_name, source_commit
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
@@ -77,6 +77,8 @@ class BatchedServer:
         self.args = args
         self.interruption = 'model_yield'
         cfg = yaml.safe_load(Path(args.config).read_text())
+        # Which TTS chain this server speaks with, for the gateway's routing by user setting (/status talker_line).
+        self.talker_line = cfg.get('talker_line', 'standard')
         for key in ('talker_from', 'thinker_base'):
             if getattr(args, key, None):
                 cfg[key] = getattr(args, key)
@@ -206,23 +208,29 @@ class BatchedServer:
     async def process_request(self, connection, request):
         path = request.path.split('?', 1)[0]
         if path == '/healthz':
-            if self.ready:
+            if self.ready and self.recording_status()['ok']:
                 return connection.respond(http.HTTPStatus.OK, 'ready\n')
-            return connection.respond(http.HTTPStatus.SERVICE_UNAVAILABLE, 'loading\n')
+            return connection.respond(http.HTTPStatus.SERVICE_UNAVAILABLE, 'loading or recording unavailable\n')
         if path == '/status':
             try:
                 body = dict(self.engine.status(), ready=self.ready, checkpoint=Path(self.checkpoint).name,
+                            talker_line=self.talker_line,
                             run=self.run, user_asr=self.args.user_asr,
                             interruption=self.interruption,
                             assistant_instructions_sha256=self.instructions_sha256,
                             qa_assistant_prompt=self.args.qa_assistant_prompt,
                             yield_readout=self.engine.thinker.yield_readout,
                             yield_null_logit_penalty=self.engine.thinker.yield_null_logit_penalty,
-                            decode=self.decode_settings()) if self.ready else {'ready': False}
+                            decode=self.decode_settings(), recording=self.recording_status()) if self.ready else {'ready': False}
+                if self.ready and not body['recording']['ok']:
+                    body['ready'] = False
             except Exception as error:      # racing the engine thread; the next poll gets it
                 body = {'ready': self.ready, 'error': repr(error)}
             return connection.respond(http.HTTPStatus.OK, json.dumps(body) + '\n')
         return None
+
+    def recording_status(self):
+        return recording_health(self.args.record_dir, self.args.record_min_free_gb)
 
     def drain(self) -> None:
         self.engine.draining = True
@@ -284,26 +292,57 @@ class BatchedServer:
         qa_system = first.get('qa_system') if self.args.allow_prompt_overrides and mode == 'qa' else None
         if not (isinstance(qa_system, str) and 0 < len(qa_system) <= 4000):
             qa_system = None
+        account_qa_system = first.get('account_qa_system')
+        account_instructions = first.get('account_instructions', '')
+        invalid_append = account_instructions and (not self.args.account_prompt_test or qa_system or
+                                                   not isinstance(account_instructions, str) or
+                                                   len(account_instructions) > 4000)
+        invalid_replace = 'account_qa_system' in first and (
+            not self.args.account_prompt_test or mode != 'qa' or qa_system or account_instructions or
+            not isinstance(account_qa_system, str) or not 0 < len(account_qa_system) <= 4000 or
+            not account_qa_system.strip() or '\0' in account_qa_system)
+        if invalid_append or invalid_replace:
+            await ws.send(json.dumps({'type': 'error', 'code': 'prompt_test_unavailable',
+                                      'message': 'Account prompt test is unavailable.'}))
+            return
         try:
             tools = session_tools(first.get('session_tools'), self.contract)
         except ValueError as error:
             await ws.send(json.dumps({'type': 'error', 'message': str(error)}))
             return
         sid = self.engine.open(emit, mode=mode, memories=memories, voice=self.voice_path(voice),
-                               decode=self.decode_settings(overrides), qa_system=qa_system, session_tools=tools)
+                               decode=self.decode_settings(overrides), qa_system=account_qa_system or qa_system, session_tools=tools,
+                               account_instructions=account_instructions,
+                               # Only the gateway decides (user chose the paralinguistic chain and landed on it).
+                               talker_tags=first.get('talker_tags') is True)
         if sid is None:
             await ws.send(json.dumps({'type': 'error', 'message': 'server full'}))
             await ws.close()
             return
-        if self.args.allow_long_overrides and isinstance(first.get('long'), dict):
-            s = self.engine.sessions.get(sid)
-            if s is not None:
-                s.long_overrides = first['long']      # read at the session's first continuation check
+        long_overrides = first.get('long') if self.args.allow_long_overrides else None
+        s = self.engine.sessions.get(sid)
+        if s is not None and (isinstance(long_overrides, dict) or account_instructions):
+            s.long_overrides = dict(long_overrides) if isinstance(long_overrides, dict) else {}
+            if account_instructions:
+                s.long_overrides['fmt'] = 'typed'
         print(f'[serve] session {sid} start: {mode}, voice {Path(self.voice_path(voice)).name}, '
               f'{len(memories)} memories, decode {self.decode_settings(overrides)}'
               + (f', qa_system {qa_system!r}' if qa_system else ''), flush=True)
         session = self.engine.sessions.get(sid)
-        recorder = self.open_recorder(first, sid, mode, voice, overrides, session)
+        prompt_hash = None
+        if account_qa_system and getattr(session, 'qa_system', None):
+            prompt_hash = hashlib.sha256(f'qa_system\0{session.qa_system}'.encode()).hexdigest()
+        elif account_instructions:
+            prompt_hash = hashlib.sha256(account_instructions.encode()).hexdigest()
+        try:
+            recorder = self.open_recorder(first, sid, mode, voice, overrides, session)
+        except Exception as error:
+            self.engine.close(sid)
+            print(f'[recording] P0 session {sid} rejected before ready: {error!r}', flush=True)
+            await ws.send(json.dumps({'type': 'error', 'code': 'recording_unavailable',
+                                      'message': '录音存储暂不可用，请稍后重试。'}))
+            await ws.close(code=1011, reason='recording unavailable')
+            return
         closed = asyncio.Event()
         ready = asyncio.Event()
         sender = asyncio.create_task(self._send(ws, out, ready, closed, sid, recorder))
@@ -319,6 +358,7 @@ class BatchedServer:
                                       'interruption': self.interruption,
                                       'result_speech': True,
                                       'assistant_instructions_sha256': self.instructions_sha256,
+                                      **({'account_prompt_sha256': prompt_hash} if prompt_hash else {}),
                                       'qa_assistant_prompt': self.args.qa_assistant_prompt,
                                       'decode': self.decode_settings(overrides),
                                       'yield_readout': self.engine.thinker.yield_readout,
@@ -331,13 +371,21 @@ class BatchedServer:
                 if isinstance(message, bytes):
                     data = message[:len(message) // 2 * 2]
                     if recorder is not None:
-                        recorder.audio_in(data)
+                        try:
+                            recorder.audio_in(data)
+                        except Exception as error:
+                            recorder.failed(error)
+                            raise
                     pcm = np.frombuffer(data, dtype='<i2').astype(np.float32) / 32768.0
                     self.engine.audio(sid, torch.from_numpy(pcm))
                     continue
                 frame = json.loads(message)
                 if recorder is not None:
-                    recorder.event(dict(frame, type='client.' + str(frame.get('type'))))
+                    try:
+                        recorder.event(dict(frame, type='client.' + str(frame.get('type'))))
+                    except Exception as error:
+                        recorder.failed(error)
+                        raise
                 if frame.get('type') == 'input.text' and frame.get('role') in ('user', 'tool') and frame.get('text'):
                     spoken = frame.get('spoken')
                     if spoken is not None and (frame['role'] != 'tool' or not isinstance(spoken, str)
@@ -349,6 +397,8 @@ class BatchedServer:
                     break
         except Exception as error:      # the client went away
             print(f'[serve] session {sid} connection ended: {error!r}', flush=True)
+            if recorder is not None and recorder.failure:
+                await ws.close(code=1011, reason='recording failed')
         finally:
             self.engine.close(sid)
             try:
@@ -366,14 +416,15 @@ class BatchedServer:
             print(f'[serve] session {sid} closed', flush=True)
 
     def open_recorder(self, first: dict, sid: int, mode: str, voice, overrides: dict, session):
-        """A CallRecorder for this call, or None (recording off, the disk low, or the folder not writable)."""
+        """Recording is mandatory when configured; any storage failure rejects admission."""
         root = self.args.record_dir
         if not root:
             return None
+        recorder = None
         try:
-            if free_gb(root) < self.args.record_min_free_gb:
-                print(f'[serve] session {sid} not recorded: under {self.args.record_min_free_gb:g} GB free', flush=True)
-                return None
+            health = self.recording_status()
+            if not health['ok']:
+                raise OSError(health.get('error', 'recording unavailable'))
             name = record_name(first.get('record_id'), mode, sid)
             recorder = CallRecorder(root, name, {
                 'mode': mode, 'voice': Path(self.voice_path(voice)).stem, 'engine': 'batched', 'sid': sid,
@@ -384,12 +435,25 @@ class BatchedServer:
                 'yield_null_logit_penalty': self.engine.thinker.yield_null_logit_penalty,
                 'run': self.run, 'assistant_instructions_sha256': self.instructions_sha256,
                 'qa_assistant_prompt': self.args.qa_assistant_prompt}
-                | ({'qa_system': session.qa_system} if getattr(session, 'qa_system', None) else {}),
+                | ({'qa_system': session.qa_system} if 'account_qa_system' not in first and
+                   getattr(session, 'qa_system', None) else {}),
                 stereo=self.args.record_stereo)
-        except OSError as error:
-            print(f'[serve] session {sid} not recorded: {error!r}', flush=True)
-            return None
-        recorder.event(dict(first, type='client.session.start'))
+            record_start = dict(first, type='client.session.start')
+            replacement = record_start.pop('account_qa_system', None)
+            instructions = record_start.pop('account_instructions', '')
+            if replacement:
+                record_start['account_prompt_sha256'] = hashlib.sha256(f'qa_system\0{replacement}'.encode()).hexdigest()
+            elif instructions:
+                record_start['account_prompt_sha256'] = hashlib.sha256(instructions.encode()).hexdigest()
+            recorder.event(record_start)
+        except Exception as error:
+            if recorder is not None:
+                try:
+                    recorder.failed(error)
+                finally:
+                    for handle in recorder.handles:
+                        handle.close()
+            raise
         if session is not None:
             session.trace = []      # frames.jsonl
         return recorder
@@ -410,7 +474,11 @@ class BatchedServer:
                             await ws.close()
                         return
                     if recorder is not None:
-                        recorder.event(event)
+                        try:
+                            recorder.event(event)
+                        except Exception as error:
+                            recorder.failed(error)
+                            raise
                     if not ready.is_set() and kind != 'error':
                         continue
                     pcm = event.pop('pcm48k', None)
@@ -423,6 +491,9 @@ class BatchedServer:
                     await ws.send(json.dumps(event, ensure_ascii=False))
         except Exception:
             closed.set()
+            if recorder is not None and recorder.failure:
+                self.engine.close(sid)
+                await ws.close(code=1011, reason='recording failed')
 
 
 def main():
@@ -522,9 +593,13 @@ def main():
     add_long_arguments(ap)
     ap.add_argument('--allow-prompt-overrides', action='store_true',
                     help='experiments: a qa session.start may carry "qa_system", its own system prompt (never in production)')
+    ap.add_argument('--account-prompt-test', action='store_true',
+                    help='accept account-specific test instructions from a trusted loopback gateway')
     ap.add_argument('--allow-long-overrides', action='store_true',
                     help='experiments: session.start may carry "long": {continue_at, fmt, method, trim, ...}')
     args = ap.parse_args()
+    if args.account_prompt_test and args.host not in ('127.0.0.1', '::1'):
+        ap.error('--account-prompt-test requires a loopback listener')
     preset, filled = apply_decode_preset(args)
     print(f'[serve] decode preset {preset} for {", ".join(filled) or "nothing (all set by flags)"}', flush=True)
     args.assistant_instructions = (Path(args.assistant_instructions_file).read_text(encoding='utf-8').strip()
