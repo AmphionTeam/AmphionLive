@@ -622,7 +622,13 @@ export class WorkspacePreview {
 export function siteAnswerAlreadySpoken(question, request, spoken, evidence) {
   const normalize = s => (s ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const compact = s => normalize(s).replaceAll(' ', '');
-  if (!question || compact(question) !== compact(request) || !evidence || !/[。.!！]\s*$/u.test(spoken)) return false;
+  if (!question || !request || !evidence || !/[。.!！]\s*$/u.test(spoken)) return false;
+  const query = compact(question), lookup = compact(request);
+  if (query !== lookup) {
+    // ASR may collapse the opening 这个 into one syllable. Keep the referent and the rest of the question exact.
+    const rest = lookup.match(/^这个(\p{Script=Han}{6,})$/u)?.[1];
+    if (!rest || query.replace(/^[这着个各具]/u, '') !== rest) return false;
+  }
   // A promise to look something up still needs the result, including when it mentions a known fact.
   if (/查一下|查一查|查查|看看|找一下|确认一下|稍等|等一下|让我|我来查|我会|let me|i['’]ll|i will|i(?:['’]m| am) (?:checking|looking)|one moment|hold on/iu.test(spoken)) return false;
   const source = normalize(evidence);
@@ -632,10 +638,25 @@ export function siteAnswerAlreadySpoken(question, request, spoken, evidence) {
     const phrase = words.slice(i - 2, i + 1).join(' ');
     if (/^[a-z][a-z0-9 -]{9,}$/u.test(phrase) && source.includes(phrase) && !asked.includes(phrase)) return true;
   }
-  const site = compact(evidence), query = compact(question);
+  const site = compact(evidence), answer = compact(spoken);
   // Chinese names and titles can differ only in punctuation or spaces between the model and the page.
-  for (const match of compact(spoken).matchAll(/(?=(\p{Script=Han}{6}))/gu)) {
+  for (const match of answer.matchAll(/(?=(\p{Script=Han}{6}))/gu)) {
     if (site.includes(match[1]) && !query.includes(match[1])) return true;
+  }
+  // A spoken affiliation can reorder the campus name or add 的 before a title.
+  // Require two independent details close together in a single source sentence.
+  const passages = evidence.split(/[。！？!?；;\n]/u).map(compact);
+  for (const match of answer.matchAll(/(?=(\p{Script=Han}{4}))/gu)) {
+    const first = match[1];
+    if (query.includes(first)) continue;
+    const nearby = answer.slice(match.index + first.length, match.index + first.length + 16);
+    for (const tail of nearby.matchAll(/(?=(\p{Script=Han}{3}))/gu)) {
+      const second = tail[1];
+      if (first.includes(second) || query.includes(second)) continue;
+      // Both fragments contain Han characters only, so they are literal regex text.
+      const pair = new RegExp(first + '.{0,16}' + second, 'u');
+      if (passages.some(line => pair.test(line))) return true;
+    }
   }
   return false;
 }
