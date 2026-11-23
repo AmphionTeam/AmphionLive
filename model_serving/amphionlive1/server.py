@@ -59,7 +59,8 @@ from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract,
 from amphionlive1.long_session import Policy, SingleLongSession, add_long_arguments
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
-from amphionlive1.talker import ProcessTalker, load_wave, voice_condition, warm_up_bridge, warm_up_talker
+from amphionlive1.talker import (ProcessTalker, add_initial_silence_argument, initial_silence_patches, load_wave,
+                                 voice_condition, warm_up_bridge, warm_up_talker)
 
 INPUT_SR = 16000
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -88,6 +89,7 @@ class SessionRecorder:
         self.events = open(self.dir / 'events.jsonl', 'w')
         self.speech: list[tuple[int, np.ndarray]] = []
         self.meta = {'mode': mode, 'voice': voice, 'checkpoint': args.checkpoint, 'started': time.ctime(self.start),
+                     'talker_initial_silence_patches': args.talker_initial_silence_patches,
                      'yield_threshold': args.yield_threshold, 'yield_window': args.yield_window,
                      'eos_threshold': args.eos_threshold, 'start_pad_bias': args.start_pad_bias,
                      'yield_readout': args.yield_readout, 'min_user_speech_frames': args.min_user_speech_frames}
@@ -156,6 +158,7 @@ class Server:
         for key in ('talker_from', 'thinker_base'):
             if getattr(args, key, None):
                 cfg[key] = getattr(args, key)
+        cfg['talker_initial_silence_patches'] = args.talker_initial_silence_patches
         self.run, source = run_settings(args, cfg)
         cfg.update(self.run)       # the talker process reads talker_number_words from cfg
         print(f'[serve] run settings {self.run} from {source}', flush=True)
@@ -196,6 +199,8 @@ class Server:
                 self.model.dots.core.to(torch.bfloat16)
                 self.model.dots.set_optimize(True)
             with torch.no_grad(), torch.autocast('cuda', dtype=torch.bfloat16):
+                self.model.talker_initial_silence = initial_silence_patches(self.model.dots,
+                                                                          args.talker_initial_silence_patches)
                 self.g_cond = self.g_conds[args.voice_ref] = voice_condition(
                     self.model, load_wave(args.voice_ref), self.device)
                 if args.dots_optimize and args.warmup_patches > 0:
@@ -515,6 +520,7 @@ def main():
     ap.add_argument('--thinker-base', default=None,
                     help="LoRA checkpoints: the base the adapters merge into ('pretrained' or an lm.pt), when the "
                          "checkpoint's training-time base path is not on this machine")
+    add_initial_silence_argument(ap)
     ap.add_argument('--talker', choices=['inline', 'process'], default='process',
                     help='dots in the frame loop, or in its own process on the same GPU')
     ap.add_argument('--no-cuda-graph', dest='cuda_graph', action='store_false',
