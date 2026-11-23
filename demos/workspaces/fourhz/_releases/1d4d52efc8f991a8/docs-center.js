@@ -25,7 +25,7 @@ import {groups,entries,aliases,contentKey} from './docs/catalog.js';
 const href=id=>`#/docs/${id}`;
 const isDocument=id=>entries.some(entry=>entry[0]===id);
 let contentPromise;
-function loadContent(){return contentPromise ||= fetch(new URL('./docs/content.json',import.meta.url)).then(r=>{if(!r.ok)throw Error('docs unavailable');return r.json();}).catch(error=>{contentPromise=null;throw error;});}
+function loadContent(){return contentPromise ||= fetch('/docs/content.json').then(r=>{if(!r.ok)throw Error('docs unavailable');return r.json();}).catch(error=>{contentPromise=null;throw error;});}
 function currentTopic(){const raw=routeLocation.hash.slice(2).split('/')[1]?.split('?')[0]||'start';return aliases[raw]||raw;}
 function title(item){return text(item[1],item[2]);}
 function searchTitle(item){const group=groups.find(group=>group[2].some(entry=>entry[0]===item[0]));return group?`${text(group[0],group[1])} · ${title(item)}`:title(item);}

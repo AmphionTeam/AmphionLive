@@ -59,7 +59,7 @@ from amphionlive1.greeting import add_greeting_arguments, send_greeting
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
-from amphionlive1.talker import TalkerPool, add_initial_silence_argument, add_reply_overlap_arguments
+from amphionlive1.talker import TalkerPool, add_initial_silence_argument, add_reply_overlap_arguments, add_run_ahead_arguments
 
 INPUT_SR = 16000
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -84,6 +84,8 @@ class BatchedServer:
         for key in ('talker_from', 'thinker_base'):
             if getattr(args, key, None):
                 cfg[key] = getattr(args, key)
+        cfg['talker_run_ahead_ms'] = args.talker_run_ahead_ms
+        cfg['talker_trim_lead_ms'] = args.talker_trim_lead_ms
         cfg['talker_initial_silence_patches'] = args.talker_initial_silence_patches
         cfg['reply_overlap'], cfg['reply_gap_ms'] = args.reply_overlap, args.reply_gap_ms
         self.base_cfg = dict(cfg)
@@ -198,12 +200,16 @@ class BatchedServer:
                     'yield_speech_grace_frames': getattr(a, 'yield_speech_grace_frames', 0),
                     'force_reply_after': getattr(a, 'force_reply_after', 0),
                     'force_result_after': getattr(a, 'force_result_after', 0),
-                    'force_yield_after': getattr(a, 'force_yield_after', 0)}
+                    'force_yield_after': getattr(a, 'force_yield_after', 0),
+                    'replay_barge_in': getattr(a, 'replay_barge_in', True)}
         for key, value in (overrides or {}).items():
             if key not in settings or value is None or key == 'eos_threshold':
                 continue
             if key == 'bias_window':
                 settings[key] = [int(v) for v in value]
+            elif key == 'replay_barge_in':
+                if isinstance(value, bool):
+                    settings[key] = value
             elif key == 'yield_speech_grace_frames':
                 settings[key] = speech_grace_frames(value)
             elif key in ('yield_window', 'min_user_speech_frames'):
@@ -366,6 +372,7 @@ class BatchedServer:
                                       'model': Path(self.checkpoint).name, 'user_asr': self.args.user_asr,
                                       'idle_pause': self.args.idle_pause,
                                       'interruption': self.interruption,
+                                      **({'audio_prime_ms': 100} if self.args.talker_run_ahead_ms else {}),
                                       'result_speech': True,
                                       'assistant_instructions_sha256': self.instructions_sha256,
                                       **({'account_prompt_sha256': prompt_hash} if prompt_hash else {}),
@@ -447,6 +454,8 @@ class BatchedServer:
             recorder = CallRecorder(root, name, {
                 'mode': mode, 'voice': Path(self.voice_path(voice)).stem, 'engine': 'batched', 'sid': sid,
                 'checkpoint': self.checkpoint, 'source_commit': self.commit,
+                'talker_run_ahead_ms': self.args.talker_run_ahead_ms,
+                'talker_trim_lead_ms': self.args.talker_trim_lead_ms,
                 'talker_initial_silence_patches': self.args.talker_initial_silence_patches,
                 'reply_overlap': self.args.reply_overlap, 'reply_gap_ms': self.args.reply_gap_ms,
                 'decode': self.decode_settings(overrides), 'memories': len(first.get('memories') or []),
@@ -527,6 +536,9 @@ def main():
     ap.add_argument('--voices-dir', default=str(VOICES_DIR))
     add_greeting_arguments(ap)
     add_decode_preset_argument(ap)
+    add_run_ahead_arguments(ap)
+    ap.add_argument('--replay-barge-in', action=argparse.BooleanOptionalAction, default=True,
+                    help='replay user speech over an interrupted reply as listening slots after the yield')
     add_initial_silence_argument(ap)
     add_reply_overlap_arguments(ap)
     add_tool_hold_argument(ap)

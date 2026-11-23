@@ -130,6 +130,11 @@ export class AudioIO {
     this.playback?.port.postMessage({type: 'flush'});
   }
 
+  /** How much speech to buffer before playing (never more than the player's default). */
+  setPrime(ms) {
+    if (Number.isFinite(ms) && ms > 0) this.playback?.port.postMessage({type: 'prime', ms});
+  }
+
   releaseMic() {
     for (const track of this.stream?.getTracks() ?? []) track.stop();
     this.stream = undefined;

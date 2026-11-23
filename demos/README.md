@@ -28,6 +28,18 @@ with its arguments, state and result.
 drwuz.com and fourhz.ai use this. fourhz.ai is a copied web app that needs a whole origin, so it is marked `root`
 and the preview port serves it at `/`.
 
+### Games
+
+A workspace with `"kind": "game"` is played by the voice model itself. Its tools are the game's own `tools.json`,
+offered as `session_tools`; the game page in the preview runs them: the web app posts each call into the preview
+iframe (`{type: 'amphion.tool', id, name, arguments}`) and sends the page's answer (`amphion.tool.result`) back to
+the model as the tool's result, which it speaks from. A game call never delegates (no computer is attached, and
+the switch is hidden; a `delegate` is answered as failed). A request may take several calls, up to six, so "right
+three, then down three" works; but a result that completes a challenge, and switching or restarting a challenge,
+wait for the user to speak, since the model otherwise plays on by itself.
+[Robot Yard](workspaces/robot-yard/) (机器人仓库) is the first: a robot on a grid, five challenges, moved with
+`move_robot`, `go_to` and `look`.
+
 ## How it fits together
 
 - [workspaces/](workspaces/): the starter files, and `workspaces.json` with their order and display names.

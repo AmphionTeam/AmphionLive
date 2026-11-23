@@ -14,7 +14,7 @@ Client to server:
                          (optional "decode": {"start_pad_bias", "bias_window", "yield_window", "yield_threshold",
                                               "yield_readout", "min_user_speech_frames", "yield_speech_grace_frames",
                                               "yield_null_logit_penalty", "force_reply_after", "force_yield_after",
-                                              "force_result_after"}
+                                              "force_result_after", "replay_barge_in"}
                           overrides the server's flags for this session)
                          (voice: serena, vivian, sohee, ono_anna, ryan; anything else is the default)
                          (greeting: true enables the pre-rendered connection greeting)
@@ -66,7 +66,7 @@ from amphionlive1.long_session import Policy, SingleLongSession, add_long_argume
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
 from amphionlive1.talker import (ProcessTalker, add_initial_silence_argument, add_reply_overlap_arguments,
-                                 initial_silence_patches, load_wave, voice_condition, warm_up_bridge, warm_up_talker)
+                                 add_run_ahead_arguments, initial_silence_patches, load_wave, voice_condition, warm_up_bridge, warm_up_talker)
 
 INPUT_SR = 16000
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -171,6 +171,8 @@ class Server:
                 cfg[key] = getattr(args, key)
         cfg['talker_initial_silence_patches'] = args.talker_initial_silence_patches
         cfg['reply_overlap'], cfg['reply_gap_ms'] = args.reply_overlap, args.reply_gap_ms
+        cfg['talker_run_ahead_ms'] = getattr(args, 'talker_run_ahead_ms', 0)
+        cfg['talker_trim_lead_ms'] = getattr(args, 'talker_trim_lead_ms', 0)
         self.run, source = run_settings(args, cfg)
         cfg.update(self.run)       # the talker process reads talker_number_words from cfg
         print(f'[serve] run settings {self.run} from {source}', flush=True)
@@ -270,7 +272,8 @@ class Server:
                     'yield_speech_grace_frames': getattr(a, 'yield_speech_grace_frames', 0),
                     'force_reply_after': getattr(a, 'force_reply_after', 0.0),
                     'force_yield_after': getattr(a, 'force_yield_after', 0.0),
-                    'force_result_after': getattr(a, 'force_result_after', 0.0)}
+                    'force_result_after': getattr(a, 'force_result_after', 0.0),
+                    'replay_barge_in': getattr(a, 'replay_barge_in', True)}
         for key, value in (overrides or {}).items():
             if key not in settings or value is None:
                 continue
@@ -278,6 +281,8 @@ class Server:
                 settings[key] = [int(v) for v in value]
             elif key == 'yield_speech_grace_frames':
                 settings[key] = speech_grace_frames(value)
+            elif key == 'replay_barge_in':
+                settings[key] = value is True or str(value).lower() in ('1', 'true', 'on')
             elif key in ('yield_window', 'min_user_speech_frames'):
                 settings[key] = int(value)
             elif key == 'yield_null_logit_penalty':
@@ -312,7 +317,7 @@ class Server:
                                  min_user_speech_frames=d['min_user_speech_frames'],
                                  yield_speech_grace_frames=d['yield_speech_grace_frames'],
                                  force_reply_after=d['force_reply_after'], force_yield_after=d['force_yield_after'],
-                                 force_result_after=d['force_result_after'],
+                                 force_result_after=d['force_result_after'], replay_barge_in=d['replay_barge_in'],
                                  reply_overlap=a.reply_overlap, reply_gap_ms=a.reply_gap_ms,
                                  bias_window=None if d['bias_window'] is None else tuple(d['bias_window']))
 
@@ -375,6 +380,9 @@ class Server:
             await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'prompt_language': language, 'input_sample_rate': INPUT_SR,
                                       'output_sample_rate': DOTS_SR, 'frame_ms': 80,
                                       'model': Path(self.args.checkpoint).name, 'idle_pause': self.args.idle_pause,
+                                      # Speech made ahead of real time needs less cushion in the player.
+                                      **({'audio_prime_ms': 100} if getattr(self.args, 'talker_run_ahead_ms', 0)
+                                         else {}),
                                       'decode': dict(self.decode_settings(overrides), yield_readout=session.yield_readout)}))
             await send_greeting(ws, self.args, first, self.voice_path(voice), recorder, language=language)
             async for message in ws:
@@ -575,6 +583,10 @@ def main():
     ap.add_argument('--force-result-after', type=float, default=0.0, metavar='SECONDS',
                     help='when a backend final result (result done/failed) has been read and this long passes with '
                          'no reply and the user quiet, force a reply to start (default 0: off)')
+    ap.add_argument('--replay-barge-in', action=argparse.BooleanOptionalAction, default=True,
+                    help='after a yield, feed the user audio spoken over the cut reply again as listening slots, so the '
+                         'next reply hears the whole interruption (it reached the Thinker only faintly while the reply '
+                         'was being written)')
     ap.add_argument('--force-reply-after', type=float, default=2.5, metavar='SECONDS',
                     help='when the user spoke (WebRTC VAD) and this much silence follows with no reply, force the '
                          'reply to start; the model still writes it (0 turns it off)')
@@ -588,6 +600,7 @@ def main():
                          "checkpoint's training-time base path is not on this machine")
     add_initial_silence_argument(ap)
     add_reply_overlap_arguments(ap)
+    add_run_ahead_arguments(ap)
     ap.add_argument('--talker', choices=['inline', 'process'], default='process',
                     help='dots in the frame loop, or in its own process on the same GPU')
     ap.add_argument('--no-cuda-graph', dest='cuda_graph', action='store_false',
