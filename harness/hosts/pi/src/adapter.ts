@@ -1221,10 +1221,8 @@ export class PiHarnessAdapter implements HarnessAdapter {
     }
   }
 
-  /**
-   * Sends progress as the message streams: text followed by thinking or a tool
-   * call is a progress note, so it is spoken before the tool arguments finish.
-   */
+  /** Pi can stream an entire final answer before it declares the message complete.
+   * A tool-call start confirms that the preceding text can be announced as progress. */
   private handleMessageUpdate(event: MessageUpdateEvent): void {
     if (!this.activeTaskId) return;
     const update = event.assistantMessageEvent as {
@@ -1239,10 +1237,7 @@ export class PiHarnessAdapter implements HarnessAdapter {
         this.reporter.messageStarted(() => describeStreaming(this.streamingMessage));
         break;
       case 'text_delta':
-        if (typeof update.delta === 'string') this.reporter.textDelta(update.delta);
-        break;
-      case 'thinking_start':
-        this.reporter.flush();
+        if (typeof update.delta === 'string') this.reporter.bufferText(update.delta);
         break;
       case 'toolcall_start':
         // Thinking is complete by now, so its summary stands in for missing text.
