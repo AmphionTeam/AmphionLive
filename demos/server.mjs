@@ -23,6 +23,7 @@
  *   anything else, WebSockets included  forwarded to the gateway
  * On --preview-port, a separate origin so a workspace page never shares storage with the app:
  *   /<name>/...                        the workspace's files, uncached
+ *   /...                               the `root` workspace's files (workspaces.json), for any other path
  *   PUT /<name>/<file>.json            the page saves its data into the workspace (JSON, up to 256 KB), where the
  *                                      coding agent can read and change it too
  *   /__reset?next=/<name>/             clears this origin's browser storage, then opens next
@@ -47,6 +48,11 @@ const SEEDS = join(HERE, 'workspaces');
 const APP = resolve(HERE, '../harness/hosts/web');
 const MANIFEST = JSON.parse(readFileSync(join(SEEDS, 'workspaces.json'), 'utf8'));
 const NAMES = new Set(MANIFEST.map(w => w.name));
+/**
+ * A copied web app that needs a whole origin (absolute paths, routes like /docs/start/): workspaces.json marks it
+ * `root`, and the preview port serves it at / for every path that is not another workspace's folder.
+ */
+const ROOT = MANIFEST.find(w => w.root)?.name;
 const LOOPBACK = '127.0.0.1';
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -209,14 +215,17 @@ async function navigate(request, response, name) {
     return json(response, 400, {ok: false, error: 'not_json'});
   }
   const [pathPart, anchor] = String(body.page ?? '').trim().replace(/^\/+/, '').split('#');
-  const path = pathPart.split('?')[0] || 'index.html';
+  const pathOnly = pathPart.split('?')[0];
+  // A folder route (the root app's /docs/start/) is its index.html.
+  const path = !pathOnly ? 'index.html' : pathOnly.endsWith('/') ? `${pathOnly}index.html` : pathOnly;
   const root = join(LIVE, name);
   const file = normalize(join(root, path));
   const hidden = path.split('/').some(part => part.startsWith('.') || SKIP.has(part));
   const info = file.startsWith(root + '/') && !hidden ? await stat(file).catch(() => undefined) : undefined;
   if (!info?.isFile()) return json(response, 404, {ok: false, error: 'no_such_page', page: path});
   const lang = body.lang === 'zh' || body.lang === 'en' ? body.lang : undefined;
-  const page = `${path}${lang ? `?lang=${lang}` : ''}${anchor ? `#${anchor}` : ''}`;
+  const shown = name === ROOT ? `/${pathOnly}` : path; // the root app's pages are the paths its own links use
+  const page = `${shown}${lang ? `?lang=${lang}` : ''}${anchor ? `#${anchor}` : ''}`;
   const seq = ((await readNav(name))?.seq ?? 0) + 1;
   await writeFile(join(root, NAV_FILE), JSON.stringify({page, seq}));
   console.log(`navigate ${name} ${page}`);
@@ -371,7 +380,14 @@ const preview = createServer((request, response) => {
     return response.end(RESET_PAGE);
   }
   const [, name, ...rest] = decodeURIComponent(url.pathname).split('/');
-  if (!NAMES.has(name)) return json(response, 404, {});
+  if (!NAMES.has(name) || name === ROOT) {
+    if (!ROOT) return json(response, 404, {});
+    const path = decodeURIComponent(url.pathname).slice(1);
+    return serveFile(response, join(LIVE, ROOT), path.endsWith('/') || !path ? `${path}index.html` : path, 'no-store')
+      .catch(() => {
+        if (!response.headersSent) json(response, 500, {});
+      });
+  }
   if (!rest.length) {
     response.writeHead(302, {location: `/${name}/`});
     return response.end();

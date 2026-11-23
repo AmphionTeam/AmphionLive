@@ -32,7 +32,11 @@ export async function loadDemoWorkspaces() {
       origin: `${location.protocol}//${location.hostname}:${data.preview_port}`,
       autoApprove: data.auto_approve === true,
       byName: new Map(data.workspaces.map((w, order) => [w.name, {name: w.name, title: w.title || w.name, order,
-        voice: Array.isArray(w.voice) ? w.voice.filter(line => typeof line === 'string') : []}])),
+        voice: Array.isArray(w.voice) ? w.voice.filter(line => typeof line === 'string') : [],
+        site: typeof w.site === 'string' ? w.site : w.name,
+        pages: Array.isArray(w.pages) ? w.pages.filter(p => typeof p?.page === 'string') : [],
+        root: w.root === true,
+        voiceDelegate: Array.isArray(w.voice_delegate) ? w.voice_delegate.filter(line => typeof line === 'string') : []}])),
     };
   } catch {
     // Not a demo server.
@@ -54,9 +58,102 @@ export function demoAutoApproves(agent) {
   return Boolean(demo?.autoApprove && demoWorkspace(agent));
 }
 
-/** What the voice model should know when talking about this computer's demo workspace (workspaces.json `voice`). */
-export function demoVoiceInstructions(agent) {
-  return demoWorkspace(agent)?.voice ?? [];
+/**
+ * What the voice model should know when talking about this computer's demo workspace: workspaces.json `voice`, or
+ * `voice_delegate` for a site whose call delegates (demoDelegates).
+ */
+export function demoVoiceInstructions(agent, delegating = true) {
+  const workspace = demoWorkspace(agent);
+  if (!workspace) return [];
+  return workspace.pages.length && delegating ? workspace.voiceDelegate : workspace.voice;
+}
+
+/** A site workspace (`pages`) can run its calls either way: delegating to the computer, or with the page tools only. */
+export function demoHasPageTools(agent) {
+  return Boolean(demoWorkspace(agent)?.pages.length);
+}
+
+/**
+ * The voice model's own tools for a demo workspace with `pages` in workspaces.json, so opening and reading a page needs
+ * no round trip to the coding agent: show_page opens one in the preview; read_page also returns its text, which the
+ * model answers or summarizes from. The frontend contract asks the model to prefer such tools when they fully do the
+ * job and to delegate the rest.
+ */
+const PAGE_TOOLS = new Set(['show_page', 'read_page']);
+
+export function demoSessionTools(agent) {
+  const workspace = demoWorkspace(agent);
+  if (!workspace?.pages.length) return [];
+  const map = `Pages: ${workspace.pages.map(p => `${p.page}${p.about ? ` (${p.about})` : ''}`).join('; ')}.`;
+  const parameters = {
+    type: 'object', additionalProperties: false, required: ['page', 'lang'],
+    properties: {
+      page: {type: 'string', enum: workspace.pages.map(p => p.page)},
+      lang: {type: 'string', enum: ['en', 'zh'], description: 'zh when the user speaks Chinese, en when they speak English'},
+    },
+  };
+  return [
+    {name: 'show_page', parameters, description: `Open a page or section of ${workspace.site} in the live preview the `
+      + `user is watching. Use it when the user only asks to go to, open or show part of the site; it returns no text. ${map}`},
+    {name: 'read_page', parameters, description: `Open a page or section of ${workspace.site} in the preview and return `
+      + 'its text, to answer any question about what is on the site (who, what, how many, when) or to summarize it; '
+      + `answer from the returned text. ${map}`},
+  ];
+}
+
+/**
+ * The visible text of a page (or one #section of it) in one language: the site marks the two with .en and .zh.
+ * `source`: a file to read instead (workspaces.json `text`), for a page the browser builds with script: Markdown as
+ * it is, HTML as below. A folder route is its index.html.
+ */
+async function pageText(name, page, lang, source) {
+  const [route, anchor] = (source ?? page).replace(/^\/+/, '').split('#');
+  const path = route.split('?')[0] || 'index.html';
+  const raw = await getText(name, path.endsWith('/') ? `${path}index.html` : path);
+  if (!/\.html?$/.test(path) && !path.endsWith('/')) return raw.replace(/\n{3,}/g, '\n\n').trim().slice(0, 900);
+  const doc = new DOMParser().parseFromString(raw, 'text/html');
+  doc.querySelectorAll('script, style, nav').forEach(node => node.remove());
+  doc.querySelectorAll(lang === 'zh' ? '.en' : '.zh').forEach(node => node.remove());
+  const node = (anchor && doc.getElementById(anchor)) || doc.querySelector('main') || doc.body;
+  // One line per heading, paragraph and list item, list items numbered, so names and counts come out right.
+  for (const list of node.querySelectorAll('ul, ol')) {
+    [...list.children].forEach((item, i) => item.prepend(`${i + 1}. `));
+    // The list's size in its section heading, so a count survives when the text below is cut short.
+    list.closest('section')?.querySelector('h1, h2, h3')?.append(` (${list.children.length})`);
+  }
+  for (const element of node.querySelectorAll('*')) element.append(' ');
+  for (const block of node.querySelectorAll('h1, h2, h3, h4, p, li, dt, dd, tr')) block.prepend('\n');
+  const clean = value => value.replace(/[ \t\u00a0]+/g, ' ').replace(/ *\n[\s]*/g, '\n').trim();
+  const text = clean(node.textContent);
+  if (text.length <= 900) return text; // short enough for the voice model to read in a moment before it answers
+  // A long page: its sections (with their list sizes) first, so the whole page is covered before the cut.
+  const outline = [...node.querySelectorAll('section h2, section h3')].map(h => clean(h.textContent)).join('; ');
+  return `${outline ? `Sections: ${outline}\n` : ''}${text}`.slice(0, 900);
+}
+
+/**
+ * Runs one of demoSessionTools' calls: returns the result to send back to the model, or null for a call that is not
+ * one of them (delegate and memory go to the gateway and the computer as before). `heard`: the conversation's last
+ * words (the user's, and the short line the model says before a call, in the user's language); the model tends to
+ * ask for English pages whatever the user speaks, so Chinese words pick the Chinese page.
+ */
+export async function runDemoTool(agent, call, heard = '') {
+  const workspace = demoWorkspace(agent);
+  if (!workspace?.pages.length || !PAGE_TOOLS.has(call?.name)) return null;
+  const {page} = call.arguments ?? {};
+  const lang = /[\u4e00-\u9fff]/.test(heard) ? 'zh' : heard.trim() ? 'en' : call.arguments?.lang === 'zh' ? 'zh' : 'en';
+  if (!workspace.pages.some(p => p.page === page)) return {error: `no page ${page}`};
+  const response = await fetch(`/demo/workspaces/${encodeURIComponent(workspace.name)}/navigate`, {
+    method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({page, lang}),
+  });
+  if (!response.ok) return {error: `the preview could not open ${page}`};
+  const result = {page, shown: true};
+  if (call.name === 'read_page') {
+    const source = workspace.pages.find(p => p.page === page)?.text;
+    if (source === undefined && workspace.root) result.note = 'this page has no text to read; it is shown on screen';
+    else result.text = await pageText(workspace.name, page, lang, source);
+  }
+  return result;
 }
 
 /** Orders computers: demo workspaces first, in demo order. */
@@ -169,7 +266,9 @@ export class WorkspacePreview {
     this.image = element('img', 'preview-image');
     this.image.alt = '';
     this.note = element('p', 'preview-note');
-    body.append(this.frame, this.code, this.image, this.note);
+    this.captionLine = element('div', 'preview-caption');
+    this.captionLine.setAttribute('aria-hidden', 'true'); // the conversation tab carries the same words
+    body.append(this.frame, this.code, this.image, this.note, this.captionLine);
     root.append(header, this.tabs, body);
   }
 
@@ -188,7 +287,7 @@ export class WorkspacePreview {
       changed: new Map(), unseen: new Set(), tab: PAGE});
     this.root.hidden = false;
     this.title.textContent = `预览 · ${workspace.title}`;
-    this.openLink.href = `${demo.origin}/${workspace.name}/`;
+    this.openLink.href = this.pageUrl('');
     this.status('');
     this.render();
     this.refresh({reloadPage: true, fresh: resetSince.has(workspace.name)});
@@ -202,6 +301,7 @@ export class WorkspacePreview {
     this.workspace = undefined;
     this.root.hidden = true;
     this.frame.removeAttribute('src');
+    this.captionLine.textContent = '';
   }
 
   async poll() {
@@ -264,11 +364,11 @@ export class WorkspacePreview {
   loadPage(fresh = false) {
     if (fresh) resetSince.delete(this.workspace.name);
     // The current page (home unless the agent showed another), with a new query so the frame loads again.
-    const url = new URL(`${demo.origin}/${this.workspace.name}/${this.page}`);
+    const url = new URL(this.pageUrl(this.page));
     url.searchParams.set('v', String(Date.now()));
     const path = url.pathname + url.search + url.hash;
     this.frame.src = fresh ? `${demo.origin}/__reset?next=${encodeURIComponent(path)}` : demo.origin + path;
-    this.openLink.href = `${demo.origin}/${this.workspace.name}/${this.page}`;
+    this.openLink.href = this.pageUrl(this.page);
   }
 
   /** Shows a page of the workspace (a path with optional ?lang= and #anchor) on the 页面 tab. */
@@ -287,8 +387,16 @@ export class WorkspacePreview {
     this.render();
   }
 
+  /** A page's address in the preview: the root workspace (workspaces.json `root`) is the whole preview origin. */
+  pageUrl(page) {
+    if (this.workspace.root) return `${demo.origin}/${page.replace(/^\/+/, '')}`;
+    return `${demo.origin}/${this.workspace.name}/${page}`;
+  }
+
   render() {
-    const tabs = [{id: PAGE, label: '页面'}, ...this.files.map(f => ({id: f.path, label: f.path}))];
+    // A copied web app has hundreds of files: its top-level ones are tabs, the rest stay out of the way.
+    const files = this.files.length > 40 ? this.files.filter(f => !f.path.includes('/')) : this.files;
+    const tabs = [{id: PAGE, label: '页面'}, ...files.map(f => ({id: f.path, label: f.path}))];
     this.tabs.replaceChildren(...tabs.map(({id, label}) => {
       const tab = element('button', 'preview-tab', label);
       tab.type = 'button';
@@ -303,7 +411,7 @@ export class WorkspacePreview {
     this.code.hidden = file?.kind !== 'text';
     this.image.hidden = file?.kind !== 'image';
     this.note.hidden = true;
-    if (file?.kind === 'image') this.image.src = `${demo.origin}/${this.workspace.name}/${file.path}?v=${this.version}`;
+    if (file?.kind === 'image') this.image.src = `${this.pageUrl(file.path)}?v=${this.version}`;
     if (file?.kind === 'text') this.renderCode(file.path);
   }
 
@@ -345,5 +453,10 @@ export class WorkspacePreview {
 
   status(text) {
     this.statusLine.textContent = text;
+  }
+
+  /** The model's current line, shown across the bottom of the page; '' clears it. */
+  caption(text) {
+    this.captionLine.textContent = text ?? '';
   }
 }

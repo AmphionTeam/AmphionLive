@@ -103,6 +103,9 @@
     <div id="demoPicker" class="stack-12 voice-picker" hidden>
       <div class="label">演示工作区</div>
       <div id="demoWorkspaces" class="chips" role="radiogroup" aria-label="演示工作区"></div>
+      <label id="demoDelegateRow" class="agent-switch demo-delegate" hidden><span class="item-title">委派给后端模型处理</span>
+        <input id="demoDelegate" type="checkbox" role="switch"></label>
+      <p id="demoDelegateNote" class="note demo-delegate-note" hidden></p>
     </div>
     <div class="start-area">
       <div id="readyNotice" class="notice" role="status" hidden></div>
@@ -276,6 +279,7 @@
             <option value="opus">总是压缩（Opus，省流量）</option>
             <option value="pcm">不压缩（PCM，Wi-Fi 下音质最稳）</option>
           </select></label>
+        <label class="check"><input id="liveCaptions" type="checkbox"> 实时字幕：通话时显示我说的话（识别结果）</label>
         <label class="check"><input id="showDetails" type="checkbox"> 通话时显示连接详情（延迟、帧耗时、码率、卡顿，排查问题时用）</label>
         <label id="labsRow" class="check" hidden><input id="labsDelegation" type="checkbox"> 实验功能：我的记忆、声纹字幕</label>
       </div>

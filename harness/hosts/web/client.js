@@ -76,12 +76,9 @@ export const PCM_PROTOCOL = 'livecode.pcm.v1';
 /** Subprotocols to offer: Opus first when this browser can do it, else none (today's raw PCM). */
 export const offeredProtocols = opusAvailable => (opusAvailable ? [OPUS_PROTOCOL, PCM_PROTOCOL] : []);
 
+// One voice for now: the server speaks with its reference recording whatever id comes; serena is the id it expects.
 export const VOICES = [
-  {id: 'serena', label: 'Serena（女声）'},
-  {id: 'vivian', label: 'Vivian（女声）'},
-  {id: 'sohee', label: 'Sohee（女声）'},
-  {id: 'ono_anna', label: 'Ono Anna（女声）'},
-  {id: 'ryan', label: 'Ryan（男声）'},
+  {id: 'serena', label: 'Amphion Female（女声）'},
 ];
 
 /**
@@ -232,10 +229,11 @@ export async function probeHealth(httpBase, token, fetchImpl = globalThis.fetch,
  *   closed {kind, message, retryable, code}
  */
 export class DuplexSession {
-  constructor({url, token, credential, voice = 'serena', mode = 'qa', promptLanguage, agentId, voiceprint, memories = [],
+  constructor({url, token, credential, voice = 'serena', mode = 'qa', promptLanguage, agentId, voiceprint, memories = [], tools = [],
     WebSocketImpl = globalThis.WebSocket, readyTimeoutMs = READY_TIMEOUT_MS, protocols = []} = {}) {
     this.agentId = agentId;
     this.memories = memories; // notes for the voice model's system prompt; the gateway adds the account's own
+    this.tools = tools; // delegation: this page's own tools ({name, description, parameters}), offered as session_tools
     this.voiceprint = voiceprint;
     this.protocols = protocols;
     this.credential = credential ?? {token};
@@ -309,6 +307,7 @@ export class DuplexSession {
       if (this.promptLanguage) start.prompt_language = this.promptLanguage;
       if (this.voiceprint) start.voiceprint = this.voiceprint;
       if (this.memories.length) start.memories = this.memories;
+      if (this.mode === 'delegation' && this.tools.length) start.session_tools = this.tools;
       this.sendJson(start);
     };
     socket.onmessage = event => this.handleMessage(event.data);
@@ -470,6 +469,11 @@ export class DuplexSession {
     const trimmed = String(text ?? '').trim();
     if (!trimmed || !this.ready) return false;
     return this.sendJson({type: 'input.text', role: 'user', text: trimmed});
+  }
+
+  /** Delegation: the result of one of this page's session tools, which the model reads as a tool message. */
+  sendToolResult(text) {
+    return this.ready && this.sendJson({type: 'input.text', role: 'tool', text: String(text)});
   }
 
   /** Delegation: answer the computer's confirm.request. */

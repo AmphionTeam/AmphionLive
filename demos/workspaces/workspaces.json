@@ -1,10 +1,72 @@
 [
   {"name": "todo-list", "title": "待办清单"},
-  {"name": "drwuz", "title": "drwuz.com", "voice": [
-    "The user’s computer is showing drwuz.com, the homepage of Professor Zhizheng Wu (武执政) at CUHK-Shenzhen, in a live preview next to this conversation.",
-    "The computer can open any page or section of that site and read it: news, teaching, group and students, research, publications, contact. When the user asks to go to, open or show a part of the site, or asks about anything on it, delegate it right away. Never say you cannot open a browser or cannot see the site.",
-    "After delegating, only acknowledge briefly; the computer’s result tells you what is on the page."
-  ]},
+  {
+    "name": "drwuz",
+    "title": "drwuz.com",
+    "site": "drwuz.com (Professor Zhizheng Wu’s homepage)",
+    "voice": [
+      "The user’s computer is showing drwuz.com, the homepage of Professor Zhizheng Wu (武执政) at CUHK-Shenzhen, in a live preview next to this conversation.",
+      "Use show_page to open parts of it and read_page to answer questions about it or summarize it, in the user’s language. Open only the page the user asked about, once, and after answering wait for the user; do not open other pages on your own. There is no computer on this call to hand work to: if these tools cannot do something, say so briefly instead of delegating."
+    ],
+    "voice_delegate": [
+      "The user’s computer is showing drwuz.com, the homepage of Professor Zhizheng Wu (武执政) at CUHK-Shenzhen, in a live preview next to this conversation.",
+      "The computer can open any page or section of that site and read it: news, teaching, group and students, research, publications, contact. When the user asks to go to, open or show a part of the site, or asks about anything on it, delegate it right away. Never say you cannot open a browser or cannot see the site.",
+      "After delegating, only acknowledge briefly; the computer’s result tells you what is on the page."
+    ],
+    "pages": [
+      {"page": "index.html", "about": "home"},
+      {"page": "index.html#latest", "about": "latest updates"},
+      {"page": "index.html#media", "about": "talks, interviews, videos"},
+      {"page": "index.html#research", "about": "research directions"},
+      {"page": "index.html#papers", "about": "representative papers"},
+      {"page": "index.html#about", "about": "biography"},
+      {"page": "index.html#open-source", "about": "Amphion, Emilia, Merlin"},
+      {"page": "index.html#challenges", "about": "ASVspoof, Voice Conversion Challenge"},
+      {"page": "index.html#service", "about": "academic service"},
+      {"page": "index.html#contact", "about": "contact"},
+      {"page": "news.html", "about": "all news by year"},
+      {"page": "group.html", "about": "the group: all students"},
+      {"page": "group.html#phd", "about": "Ph.D. students"},
+      {"page": "group.html#mphil", "about": "M.Phil. students"},
+      {"page": "group.html#msc", "about": "M.Sc. students"},
+      {"page": "group.html#alumni", "about": "alumni"},
+      {"page": "group.html#join", "about": "openings, joining the group"},
+      {"page": "teaching.html", "about": "courses"},
+      {"page": "publications.html", "about": "all publications by year"}
+    ]
+  },
+  {
+    "name": "fourhz",
+    "title": "fourhz.ai",
+    "root": true,
+    "site": "fourhz.ai (4Hz, speech AI products and APIs: speech-to-text, speaker diarization, target speaker recognition, emotion analysis, audio deepfake detection)",
+    "voice": [
+      "The user’s computer is showing fourhz.ai, the website of 4Hz (speech AI products and APIs), in a live preview next to this conversation.",
+      "Use show_page to open parts of it and read_page to answer questions about it or summarize it, in the user’s language. Open only the page the user asked about, once, and after answering wait for the user; do not open other pages on your own. There is no computer on this call to hand work to: if these tools cannot do something, say so briefly instead of delegating."
+    ],
+    "voice_delegate": [
+      "The user’s computer is showing fourhz.ai, the website of 4Hz (speech AI products and APIs), in a live preview next to this conversation.",
+      "The computer can open any page of that site and read it: products, playground, pricing, documentation, status. When the user asks to go to, open or show a part of the site, or asks about anything on it, delegate it right away. Never say you cannot open a browser or cannot see the site.",
+      "After delegating, only acknowledge briefly; the computer’s result tells you what is on the page."
+    ],
+    "pages": [
+      {"page": "/", "about": "home: what 4Hz is and does", "text": "ai/overview.md"},
+      {"page": "/products/transcription/", "about": "realtime speech-to-text API", "text": "discover/speech-to-text.html"},
+      {"page": "/products/file-transcription/", "about": "transcribing recorded files", "text": "discover/speech-to-text.html"},
+      {"page": "/products/speaker-diarization/", "about": "speaker diarization: who spoke when", "text": "discover/speaker-diarization.html"},
+      {"page": "/products/target-speaker/", "about": "target speaker recognition: transcribe the speaker you choose", "text": "discover/target-speaker.html"},
+      {"page": "/products/emotion-analysis/", "about": "emotion and sentiment analysis of voice", "text": "discover/voice-emotion.html"},
+      {"page": "/products/voiceprints/", "about": "voiceprint enrollment and management"},
+      {"page": "/detect/", "about": "audio deepfake detection: is this speech AI-generated", "text": "discover/ai-speech-detection.html"},
+      {"page": "/transcribe/", "about": "online playground to try transcription in the browser", "text": "ai/overview.md"},
+      {"page": "/billing/", "about": "pricing", "text": "llms/pricing.md"},
+      {"page": "/benchmark/", "about": "benchmark results"},
+      {"page": "/developer/", "about": "developer console, API keys", "text": "ai/agent-instructions.md"},
+      {"page": "/docs/start/", "about": "API documentation, getting started; models", "text": "llms/models.md"},
+      {"page": "/status/", "about": "service status"},
+      {"page": "/privacy/", "about": "privacy and audio data"}
+    ]
+  },
   {"name": "solar-system", "title": "太阳系"},
   {"name": "blank", "title": "空白项目"},
   {"name": "sorting", "title": "排序可视化"},
