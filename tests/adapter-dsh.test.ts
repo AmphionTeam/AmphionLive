@@ -606,4 +606,22 @@ describe('DshHarnessAdapter', () => {
       {role: 'assistant', content: 'built'},
     ]);
   });
+
+  it('leaves what DSH injects for the agent out of the voice context', async () => {
+    const said = (text: string, kind: string) =>
+      ({content: [{type: 'text', text}], source: {kind}}) as never;
+    agent.session.events.push(
+      makeEvent(1, 'user/message', said('The approval policy changed.', 'user-approval')),
+      makeEvent(2, 'user/message', said('看看这个项目的测试', 'user')),
+      makeEvent(3, 'user/message', said('<system-reminder>AGENTS.md …', 'agent-instructions')),
+      makeEvent(4, 'user/message', said('Current runtime context …', 'runtime-context')),
+      makeEvent(5, 'assistant/message', {stream: textStream('测试都通过了')}),
+      makeEvent(6, 'user/message', said('User: 好的', 'livecode-transcript'))
+    );
+    expect(await adapter.readContext()).toEqual([
+      {role: 'user', content: '看看这个项目的测试'},
+      {role: 'assistant', content: '测试都通过了'},
+      {role: 'user', content: 'User: 好的'},
+    ]);
+  });
 });

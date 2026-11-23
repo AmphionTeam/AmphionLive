@@ -57,6 +57,8 @@ const INTERRUPT_GIVE_UP_MS = 30_000;
 const APPROVAL_VOICE_TIMEOUT_MS = 60_000;
 /** Trajectory labels the injected transcript with this kind and shows it as a notice. */
 const TRANSCRIPT_SOURCE = {kind: 'livecode-transcript', form: 'notice'};
+/** User-message sources that are the conversation itself, not context DSH injects. */
+const CONTEXT_SOURCES = new Set(['user', TRANSCRIPT_SOURCE.kind]);
 
 type ApprovalOutcome = 'allowed-once' | 'rejected' | 'handed-off';
 
@@ -150,11 +152,18 @@ export class DshHarnessAdapter implements HarnessAdapter {
     return {...resolved, sessionId: this.agent.session.id};
   }
 
+  /**
+   * The conversation as the user had it, like Pi's: what the user said, earlier voice
+   * transcripts and the agent's replies. DSH also logs what it injects for the agent as user
+   * messages (workspace instructions, runtime and time context, skill catalogs), and those
+   * are neither the user's words nor something the voice should answer.
+   */
   async readContext(): Promise<ContextItem[]> {
     const items: ContextItem[] = [];
     for (const event of this.agent.session.snapshotEvents()) {
       const user = eventData(event, 'user/message');
       if (user) {
+        if (user.source && !CONTEXT_SOURCES.has(user.source.kind)) continue;
         const content = textFromContent(user.content);
         if (content) items.push({role: 'user', content});
         continue;
