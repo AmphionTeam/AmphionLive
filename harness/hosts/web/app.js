@@ -10,7 +10,7 @@ import {VoiceprintView} from './voiceprint.js';
 import {attachActivity, hasSummary, renderActivity} from './task-card.js';
 import {icon, mountIcons} from './ui-icons.js';
 import {WorkspacePreview, answerFromSite, demoAutoApproves, demoHasPageTools, demoIsGame, demoRank, demoSessionTools,
-  demoVoiceInstructions, demoWorkspace, demoWorkspaces, loadDemoWorkspaces, runDemoTool}
+  demoVoiceInstructions, demoWorkspace, demoWorkspaces, loadDemoWorkspaces, runDemoTool, siteAnswerAlreadySpoken}
   from './workspace-preview.js';
 
 const $ = id => document.getElementById(id);
@@ -524,7 +524,7 @@ async function downloadHosted() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'livecode-workspace.zip';
+    link.download = 'AmphionLive-1-workspace.zip';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     status.textContent = '已生成导出文件。';
@@ -875,6 +875,7 @@ function connect(current, credential) {
   });
   session.on('user.text', ({delta, final, text}) => {
     if (!mine()) return;
+    if (current.pageToolsOnly && final && text) current.lastSiteQuestion = text;
     heard(current, delta, text);
     if (focusActive(current)) return; // with a voiceprint, user.focus is the caption
     if (delta || text) clearVoice(current, true);
@@ -1301,6 +1302,7 @@ function startBotCaption(current) {
   finishBot(current);
   for (const old of $('captions').querySelectorAll('.cap.now')) old.classList.remove('now');
   current.bot = addCaption('bot', '');
+  current.bot.userTurn = current.lastSpokeAt;
   current.bot.el.classList.add('now', 'speaking');
 }
 
@@ -1558,9 +1560,19 @@ async function runClientTool(current, session, frame) {
     // No computer on this call: answer the request from the site (search, open the best page) as a finished task,
     // so the model has something to say; only when nothing matches is it told this cannot be done here.
     const started = performance.now();
-    const answer = await answerFromSite(current.agent, String(frame.arguments?.text ?? ''), current.heard ?? '')
+    const request = String(frame.arguments?.text ?? '');
+    const turn = current.lastSpokeAt;
+    const spoken = current.bot && current.bot.userTurn === turn ? current.bot.text.textContent : '';
+    const question = current.lastSiteQuestion;
+    const answer = await answerFromSite(current.agent, request, current.heard ?? '')
       .catch(() => null);
     if (call !== current || current.session !== session) return;
+    if (current.lastSpokeAt === turn && siteAnswerAlreadySpoken(question, request, spoken, answer?.text)) {
+      current.clientToolAt = Date.now();
+      toolCaption(frame, {state: 'answered', result: answer.text, ms: performance.now() - started,
+        note: '已回答同一问题，页面已打开'});
+      return;
+    }
     const text = answer?.text
       ?? 'result failed\nDelegation is off for this call and nothing on the site matches. Tell the user briefly.';
     session.sendToolResult(text);
@@ -1969,7 +1981,7 @@ function openMemory() {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v39';
+const WEB_VERSION = 'v40';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

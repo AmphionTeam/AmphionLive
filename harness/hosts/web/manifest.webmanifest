@@ -1,7 +1,7 @@
 {
-  "name": "LiveCode 语音",
-  "short_name": "LiveCode 语音",
-  "description": "LiveCode 全双工语音对话（测试版）",
+  "name": "AmphionLive-1 语音",
+  "short_name": "AmphionLive-1",
+  "description": "AmphionLive-1 全双工语音对话（测试版）",
   "lang": "zh-CN",
   "id": "./",
   "start_url": "./",

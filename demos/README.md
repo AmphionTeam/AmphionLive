@@ -1,7 +1,7 @@
 # Voice demo
 
 A web demo where people build and change small web pages by voice. The web app lists the demo workspaces
-(待办清单, drwuz.com, fourhz.ai, 太阳系, 空白项目, 排序可视化, 接星星) on its start screen. Pick one, start a call, and ask for
+(drwuz.com, fourhz.ai, AmphionTeam GitHub, 待办清单, 机器人仓库, 太阳系, 空白项目, 排序可视化, 接星星) on its start screen. Pick one, start a call, and ask for
 changes: the voice model hands them to a Pi coding agent working in that workspace.
 
 The picked workspace shows in a viewer on the start screen and beside the conversation during a call: a 页面 tab
