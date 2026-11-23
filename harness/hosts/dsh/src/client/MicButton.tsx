@@ -105,6 +105,8 @@ export function MicButton({
   }
   // A slow connection stays cancellable while its start command is still running.
   const cancellable = stateKnown && lifecycle === 'connecting';
+  const muted = !elsewhere && lifecycle === 'on' && view?.status?.muted === true;
+  if (muted) title = `${title} · ${t('status.muted')}`;
   const hint = pushToTalkHint(snapshot, t);
 
   return (
@@ -130,7 +132,9 @@ export function MicButton({
           stroke="currentColor"
           strokeWidth="2"
           fill={
-            live && (!pushMode || view?.status?.talk === 'held' || view?.status?.talk === 'turn')
+            live &&
+            !muted &&
+            (!pushMode || view?.status?.talk === 'held' || view?.status?.talk === 'turn')
               ? 'currentColor'
               : 'none'
           }
@@ -141,6 +145,17 @@ export function MicButton({
           strokeWidth="2"
           strokeLinecap="round"
         />
+        {muted && (
+          <line
+            x1="4"
+            y1="3"
+            x2="20"
+            y2="21"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+          />
+        )}
       </svg>
     </button>
   );

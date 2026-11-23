@@ -8,7 +8,7 @@ const {voiceActions, primaryVoiceAction, PetGesture} = require('./interactions.c
 const {PetSpeech, bubbleBounds} = require('./bubble.cjs');
 const speech = new PetSpeech();
 const commands = new Set();
-const pendingAction = () => commands.has('stop') ? 'stop' : commands.has('start') ? 'start' : commands.has('listen') ? 'listen' : commands.size ? 'settings' : null;
+const pendingAction = () => commands.has('stop') ? 'stop' : commands.has('start') ? 'start' : commands.has('listen') ? 'listen' : commands.has('mute') || commands.has('unmute') ? 'mute' : commands.size ? 'settings' : null;
 let gesture = null;
 let presentation;
 let ready = false;

@@ -29,7 +29,7 @@ host page too.
 | --- | --- | --- | --- | --- |
 | Turn voice on and off | `/live`, `/live start`, `/live stop` | `/live`, `/live start`, `/live stop`, the pet, the mic button | `/live`, `/live start`, `/live stop` | `$live`, then ask to start or stop |
 | Keyboard shortcut to toggle voice | **Ctrl+Shift+L** | No | No | No |
-| Mute (`/live mute`, `/live unmute`) | Yes, also **Ctrl+Shift+M** | No | Yes | Yes |
+| Mute (`/live mute`, `/live unmute`) | Yes, also **Ctrl+Shift+M** | Yes, also **Ctrl+Shift+M** and the pet's menu | Yes | Yes |
 | Push-to-talk (`/live ptt on` / `off`) | Yes | Yes, also the mic button | Yes | Yes |
 | Talk with push-to-talk on | Hold or tap **F8** | Hold or tap **F8** in the DSH window | `/live talk`, one utterance | Ask to `talk`, one utterance |
 | Talk key set by `LIVECODE_PTT_KEY` | Any Pi key name | `F1` to `F12` | n/a | n/a |

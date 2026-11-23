@@ -504,6 +504,15 @@ export class LivecodeClientVoice {
       if (view?.lifecycle === 'connecting') return this.runCommand(owner, '/live stop');
       return this.control(() => this.runCommand(owner, '/live stop'));
     },
+    /** Mutes or unmutes the microphone of the voice running in the viewed session. */
+    setMuted: (muted: boolean): Promise<string | null> =>
+      this.control(channel => {
+        const view = channel.snapshot().view;
+        if (view?.lifecycle !== 'on' || view.activeSessionId !== channel.sessionId) {
+          return Promise.resolve('voice is not on in this session');
+        }
+        return this.runCommand(channel.sessionId, `/live ${muted ? 'mute' : 'unmute'}`);
+      }),
     /** Changes input mode for the viewed session, including while voice is off. */
     setTalkMode: (mode: 'open' | 'push'): Promise<string | null> =>
       this.control(channel => {

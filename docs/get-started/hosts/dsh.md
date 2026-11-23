@@ -55,6 +55,7 @@ voice by itself.
 | `/live start` | Start voice in this conversation; refused while voice is on in another one |
 | `/live stop` | Stop voice, whichever conversation started it |
 | `/live mode`, `/live mode pet` / `plain` | Show the presentation mode, or switch between the pet and the voice window, which also undoes `/live surface external`; voice keeps running |
+| `/live mute` / `unmute` | Stop or restore the microphone while voice stays on, as in Pi; **Ctrl+Shift+M** toggles it while the DSH window has focus, and so does the pet's menu. Each voice session starts unmuted |
 | `/live ptt`, `/live ptt on` / `off` | Show whether push-to-talk is on and the talk key; turn [push-to-talk](#push-to-talk) on, or go back to the open microphone |
 | `/live devices` | Pick the microphone, then the speaker, in a DSH question; voice must be off |
 | `/live voice` | Pick the voice for later sessions; voice must be off |
@@ -62,8 +63,8 @@ voice by itself.
 | `/live export` / `current` / `all` / `<session-id>` | Export LiveCode conversations (internal) |
 | `/live surface external` / `builtin` | Hide LiveCode's pet and window for an [external pet](../../reference/dsh-pet-api.md), or bring them back |
 
-Any other action, such as `mute`, `draft`, `notify`, `text`, `setup`, `remember` or
-`config`, is refused as unknown.
+Any other action, such as `draft`, `notify`, `text`, `setup`, `remember` or `config`, is
+refused as unknown.
 
 ### Desktop and message-box controls
 
@@ -223,7 +224,6 @@ in [configuration](../../reference/configuration.md#where-livecode-stores-data).
   `/live config`.
 - No `/live qa` or `/live delegation`: name `amphionlive-1-qa` or `amphionlive-1` in
   the config file instead.
-- No microphone mute: no `/live mute`, `/live unmute` or mute button. Use push-to-talk.
 - No keyboard shortcut turns voice off; with push-to-talk on, the talk key starts it.
 - **F8** does nothing while DSH is minimized or the pet or the voice window has focus.
 - Every `/live` setting is lost when DSH or the plugin restarts.

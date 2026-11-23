@@ -17,6 +17,7 @@ function petStatus(view) {
   if (view.lifecycle === 'connecting') return '连接中…';
   if (view.lifecycle === 'stopping') return '停止中…';
   if (view.status?.state === 'unavailable') return '语音暂不可用';
+  if (view.status?.muted && clip !== 'speaking') return '麦克风已静音 · Ctrl+Shift+M';
   return STATUS[clip] ?? (view.talkMode === 'push' ? `按住 ${view.pttKey ?? 'F8'} 说话` : '聆听中');
 }
 function modeHint(view) {
@@ -24,6 +25,7 @@ function modeHint(view) {
   if (view.lifecycle === 'off') return '点击下方按钮开始，对话会发送到这个会话';
   if (view.lifecycle === 'connecting') return '正在建立语音连接';
   if (view.lifecycle === 'stopping') return '正在收尾';
+  if (view.status?.muted) return '麦克风已静音，按 Ctrl+Shift+M 或右键菜单取消';
   return view.talkMode === 'push'
     ? `按住 ${view.pttKey ?? 'F8'} 说话，轻按说一句`
     : '直接说话即可，随时可以打断';
@@ -114,6 +116,7 @@ window.livecodePet.subscribe(view => {
   }
   document.body.dataset.state = next;
   document.body.dataset.lifecycle = view?.lifecycle ?? 'off';
+  document.body.dataset.muted = String(view?.lifecycle === 'on' && Boolean(view.status?.muted));
   element('pet-status-text').textContent = petStatus(view);
   if (detailsMode) {
     const control = document.getElementById('voice-control');

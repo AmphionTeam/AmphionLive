@@ -125,7 +125,7 @@ const liveStatusSchema = z
     state: liveStateSchema,
     working: z.boolean().optional(),
     reason: z.string().max(1024).optional(),
-    muted: z.boolean().optional(), // Historical notes from the former DSH mute control.
+    muted: z.boolean().optional(),
     talk: z.enum(['idle', 'held', 'turn']).optional(),
   })
   .readonly();

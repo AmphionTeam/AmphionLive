@@ -316,6 +316,8 @@ export class LiveCodeController {
           else if (command.action === 'voice') await this.selectVoice(owner);
           else if (command.action === 'ptt-on' || command.action === 'ptt-off')
             await this.setTalkMode(owner, command.action === 'ptt-on' ? 'push' : 'open');
+          else if (command.action === 'mute' || command.action === 'unmute')
+            await this.setMuted(owner, command.action === 'mute');
           else if (command.action === 'record-on' || command.action === 'record-off')
             await this.setRecording(owner, command.action === 'record-on');
           else await this.setMode(owner, command.action === 'mode-pet' ? 'pet' : 'plain');
@@ -442,6 +444,22 @@ export class LiveCodeController {
       agent,
       `LiveCode PTT is ${this.talkMode === 'push' ? 'on' : 'off'}. Key: ${this.runtime.pttKey}. Use /live ptt on|off.`
     );
+  }
+
+  /**
+   * `/live mute` and `/live unmute`, as in Pi: while voice is on, the microphone stops
+   * reaching the voice model, on top of push-to-talk. Each new voice session starts unmuted.
+   */
+  async setMuted(agent: DshAgent, muted: boolean): Promise<string> {
+    if (this.startPromise) await this.startPromise.catch(() => undefined);
+    if (this.stopPromise) await this.stopPromise.catch(() => undefined);
+    const session = this.session;
+    if (!session) return 'LiveCode voice is not on.';
+    if (this.agent && this.agent.id !== agent.id)
+      throw new Error('Voice belongs to another session.');
+    if (!session.setMuted) return 'Microphone mute is not available in this session.';
+    await session.setMuted(muted);
+    return muted ? 'LiveCode microphone muted.' : 'LiveCode microphone unmuted.';
   }
 
   async setTalkMode(agent: DshAgent, mode: TalkMode): Promise<string> {

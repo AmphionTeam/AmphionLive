@@ -27,6 +27,7 @@ import type {
 } from '../harness/hosts/dsh/src/voice-protocol.js';
 import {en} from '../harness/hosts/dsh/src/client/locales.js';
 import {installPushToTalk} from '../harness/hosts/dsh/src/client/push-to-talk.js';
+import {installMuteShortcut} from '../harness/hosts/dsh/src/client/mute-shortcut.js';
 
 (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -918,5 +919,60 @@ describe('MicButton', () => {
     expect(button.disabled).toBe(true);
     expect(button.getAttribute('aria-label')).toBe(en['mic.syncing']);
     await unmount();
+  });
+});
+
+describe('DSH mute shortcut', () => {
+  const voiceWith = (view: object | null, sessionId = 'sa') => {
+    const setMuted = vi.fn(async () => null);
+    const voice = {
+      source: {getSnapshot: () => ({sessionId, session: view === null ? null : {view}})},
+      controls: {setMuted},
+    };
+    return {voice: voice as never, setMuted};
+  };
+  const press = (init: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent('keydown', {
+      code: 'KeyM',
+      ctrlKey: true,
+      shiftKey: true,
+      cancelable: true,
+      ...init,
+    });
+    document.dispatchEvent(event);
+    return event;
+  };
+
+  it('toggles mute with Ctrl+Shift+M while voice is on in this conversation, as in Pi', () => {
+    const on = {lifecycle: 'on', activeSessionId: 'sa', status: {state: 'listening'}};
+    const {voice, setMuted} = voiceWith(on);
+    const uninstall = installMuteShortcut(voice, document);
+    expect(press().defaultPrevented).toBe(true);
+    expect(setMuted).toHaveBeenCalledWith(true);
+    uninstall();
+    const muted = voiceWith({...on, status: {state: 'listening', muted: true}});
+    const again = installMuteShortcut(muted.voice, document);
+    press();
+    expect(muted.setMuted).toHaveBeenCalledWith(false);
+    again();
+  });
+
+  it('leaves the keys alone without voice here or with other modifiers', () => {
+    const cases = [
+      voiceWith({lifecycle: 'off', activeSessionId: null, status: null}),
+      voiceWith({lifecycle: 'on', activeSessionId: 'sb', status: {state: 'listening'}}),
+    ];
+    for (const {voice, setMuted} of cases) {
+      const uninstall = installMuteShortcut(voice, document);
+      expect(press().defaultPrevented).toBe(false);
+      expect(setMuted).not.toHaveBeenCalled();
+      uninstall();
+    }
+    const {voice, setMuted} = voiceWith({lifecycle: 'on', activeSessionId: 'sa', status: {}});
+    const uninstall = installMuteShortcut(voice, document);
+    press({metaKey: true});
+    press({shiftKey: false});
+    expect(setMuted).not.toHaveBeenCalled();
+    uninstall();
   });
 });

@@ -25,6 +25,8 @@ body[data-state="speaking"] { --state:var(--speaking); }
 body[data-state="working"] { --state:var(--working); }
 body[data-state="waiting"] { --state:var(--waiting); }
 body[data-lifecycle="connecting"],body[data-lifecycle="stopping"] { --state:var(--off); }
+/* Muted, she still speaks but no longer hears: the listening states go grey. */
+body[data-muted="true"]:not([data-state="speaking"]) { --state:var(--off); }
 
 /* ── Pet ─────────────────────────────────────────────── */
 #pet { width:100%; height:100%; position:relative; }

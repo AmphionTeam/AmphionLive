@@ -231,6 +231,7 @@ describe('livecode-dsh plugin composition', () => {
   let sessionStopped: number;
   const sessionGestures: TalkGesture[] = [];
   const sessionModes: TalkMode[] = [];
+  const sessionMutes: boolean[] = [];
   let releaseStart: (() => void) | undefined;
   let startGate: Promise<void> | undefined;
   let sessionOptions: OrchestratorOptions | undefined;
@@ -271,6 +272,7 @@ describe('livecode-dsh plugin composition', () => {
     vi.stubEnv('LIVECODE_PTT_KEY', 'F8');
     sessionGestures.length = 0;
     sessionModes.length = 0;
+    sessionMutes.length = 0;
     startGate = undefined;
     releaseStart = undefined;
     sessionOptions = undefined;
@@ -303,6 +305,9 @@ describe('livecode-dsh plugin composition', () => {
               },
               setTalkMode: async (mode: TalkMode) => {
                 sessionModes.push(mode);
+              },
+              setMuted: async (muted: boolean) => {
+                sessionMutes.push(muted);
               },
               pushToTalk: (gesture: TalkGesture) => sessionGestures.push(gesture),
             } as never;
@@ -405,21 +410,29 @@ describe('livecode-dsh plugin composition', () => {
     });
   }
 
-  it.each(['mute', 'unmute', 'mute old-voice', 'unmute old-voice'])(
-    'rejects removed /live %s controls while off and on',
-    async action => {
-      for (const start of [false, true]) {
-        if (start) await execute('/live start');
-        const result = await execute('/live ' + action);
-        expect(result?.result).toMatchObject({
-          kind: 'error',
-          text: expect.stringContaining('Unknown /live action'),
-        });
-      }
-      expect(sessionGestures).toEqual([]);
-      expect(sessionModes).toEqual([]);
-    }
-  );
+  it('mutes and unmutes the microphone while voice is on, as in Pi', async () => {
+    expect((await execute('/live mute'))?.result).toMatchObject({
+      kind: 'success',
+      text: 'LiveCode voice is not on.',
+    });
+    expect(sessionMutes).toEqual([]);
+    await execute('/live start');
+    expect((await execute('/live mute'))?.result).toMatchObject({
+      kind: 'success',
+      text: 'LiveCode microphone muted.',
+    });
+    await execute('/live unmute');
+    expect(sessionMutes).toEqual([true, false]);
+    expect(sessionGestures).toEqual([]);
+    expect(sessionModes).toEqual([]);
+  });
+
+  it.each(['mute old-voice', 'unmute old-voice'])('rejects /live %s', async action => {
+    expect((await execute('/live ' + action))?.result).toMatchObject({
+      kind: 'error',
+      text: expect.stringContaining('Unknown /live action'),
+    });
+  });
 
   it('queries and changes PTT independently of voice and UI presentation', async () => {
     expect((await execute('/live ptt'))?.result).toMatchObject({

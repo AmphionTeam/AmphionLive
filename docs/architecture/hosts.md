@@ -270,7 +270,7 @@ It shares `startLiveSession` and `memoriesBeside` (core), `selectFrontend` with 
 frontends registered, `withVoiceLog` (lab), `microphoneLock` and `failureReason`
 (`@amphionlive/core/host-support`), and only `createAudioEngine`, `createCodexProvider` and
 `diagnosticLog` from `@amphionlive/controller`. Nothing else in the shared controller
-reaches DSH: `setup`, `notify`, `remember`, `text`, `draft`, `mute`, `talk`, `status`,
+reaches DSH: `setup`, `notify`, `remember`, `text`, `draft`, `talk`, `status`,
 `config` and the FlexiSLM `mode` are not DSH actions, and a feature added to
 `harness/controller` must be ported to `src/commands.ts` and the DSH controller to reach
 DSH.
@@ -281,6 +281,7 @@ DSH.
 | `mode [pet\|plain]` | The desktop presentation |
 | `record [on\|off]` (internal) | Records sessions started after the change |
 | `export [current\|all\|<session-id>]` (internal) | Exports sessions without resuming their agents |
+| `mute`, `unmute` | The microphone, while voice is on, as in Pi |
 | `ptt [on\|off]` | Push-to-talk; the key is `LIVECODE_PTT_KEY`, **F1** to **F12**, by default **F8** |
 | `devices`, `voice` | Pickers, while voice is off; kept in memory only |
 | `start-owned`, `stop-owned`, `surface external\|builtin`, `ptt down\|up\|tap\|cancel …` | Hidden: used by the client, the voice window and the pet API |
@@ -296,7 +297,7 @@ API in [reference/dsh-pet-api.md](../reference/dsh-pet-api.md).
 | Member | How DSH meets it |
 | --- | --- |
 | `getCodexCredential` | The Codex CLI login file only, with the DSH session id |
-| `readContext` | The session's `user/message` and `assistant/message` events |
+| `readContext` | The user's own `user/message` events, earlier voice transcripts and `assistant/message` events, without what DSH injects for the agent; then one line naming the conversation's working directory |
 | `submit` | `new`: `agent.followup`. `steer`: `agent.steer`. `interrupt`: `agent.cancel({kind: 'user'})`, then a resubmission on the same task once the agent is idle; the task fails if the turn has not stopped after 30 s |
 | `listCommands`, `runCommand` | DSH's command runtime, without `/live-note` and `/live-export-log` |
 | `cancel` | `agent.cancel({kind: 'user'})`, for LiveCode's own task only |

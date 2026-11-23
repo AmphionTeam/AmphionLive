@@ -26,8 +26,9 @@ it('offers only lifecycle-appropriate voice actions and blocks repeated pending 
   expect(enabled('off')).toEqual(['start']);
   expect(enabled('connecting')).toEqual(['stop']);
   expect(enabled('stopping')).toEqual([]);
-  expect(enabled('on')).toEqual(['stop']);
-  expect(enabled('on','push')).toEqual(['listen','stop']);
+  expect(enabled('on')).toEqual(['mute','stop']);
+  expect(enabled('on','push')).toEqual(['listen','mute','stop']);
+  expect(voiceActions({lifecycle:'on', talkMode:'open', status:{muted:true}}, false).map(x=>x.action)).toContain('unmute');
   expect(enabled('off','open',true)).toEqual([]);
 });
 
