@@ -368,7 +368,7 @@ class Server:
                                       'output_sample_rate': DOTS_SR, 'frame_ms': 80,
                                       'model': Path(self.args.checkpoint).name, 'idle_pause': self.args.idle_pause,
                                       'decode': dict(self.decode_settings(overrides), yield_readout=session.yield_readout)}))
-            await send_greeting(ws, self.args, first, self.voice_path(voice), recorder)
+            await send_greeting(ws, self.args, first, self.voice_path(voice), recorder, language=language)
             async for message in ws:
                 if isinstance(message, bytes):
                     if recorder is not None:

@@ -19,14 +19,20 @@ def voice_folder(reference: Path) -> str:
     return reference.stem.removesuffix('_ref_16k').removesuffix('_en')
 
 
+def language_directory(root: Path, language: str) -> Path:
+    # Keep the original layout for English recordings, including custom directories.
+    return root / 'zh' if language == 'zh' else root
+
+
 def add_greeting_arguments(parser):
     parser.add_argument('--no-greeting', action='store_true',
                         help='disable the pre-rendered connection greeting')
     parser.add_argument('--greetings-dir', type=Path, default=GREETING_DIR,
-                        help='directory containing lines.txt and the pre-rendered greetings for each voice')
+                        help='directory containing the English greetings and an optional zh/ subdirectory')
 
 
-def choose_greeting(root: Path, reference: Path):
+def choose_greeting(root: Path, reference: Path, language: str = 'en'):
+    root = language_directory(root, language)
     folder = root / voice_folder(reference)
     try:
         expected = (folder / 'reference.sha256').read_text().strip()
@@ -46,12 +52,12 @@ def choose_greeting(root: Path, reference: Path):
     return lines[index], pcm
 
 
-async def send_greeting(ws, args, start, reference, recorder):
+async def send_greeting(ws, args, start, reference, recorder, *, language: str):
     # The flag also advertises support for protected playback. Keep legacy clients and
     # scripted model evaluations on their existing reply-only audio stream.
     if start.get('greeting') is not True or args.no_greeting:
         return
-    chosen = choose_greeting(args.greetings_dir, Path(reference))
+    chosen = choose_greeting(args.greetings_dir, Path(reference), language)
     if chosen is None:
         return
     text, pcm = chosen

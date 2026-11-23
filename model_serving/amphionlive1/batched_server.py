@@ -329,7 +329,7 @@ class BatchedServer:
                                       'yield_null_logit_penalty': self.engine.thinker.yield_null_logit_penalty,
                                       'native_listening': (self.engine.native_listening.status()
                                                            if self.engine.native_listening else None)}))
-            await send_greeting(ws, self.args, first, self.voice_path(voice), recorder)
+            await send_greeting(ws, self.args, first, self.voice_path(voice), recorder, language=language)
             async for message in ws:
                 if closed.is_set():
                     break

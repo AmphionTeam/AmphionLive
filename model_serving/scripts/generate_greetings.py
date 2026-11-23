@@ -12,7 +12,7 @@ import torch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from amphionlive1.greeting import GREETING_DIR, MAX_SECONDS, SAMPLE_RATE, voice_folder
+from amphionlive1.greeting import GREETING_DIR, MAX_SECONDS, SAMPLE_RATE, language_directory, voice_folder
 from amphionlive1.model import load_dots
 from amphionlive1.talker import load_wave
 
@@ -44,12 +44,14 @@ def main():
     parser.add_argument('--dots-path', required=True, help='path to dots.tts-soar')
     parser.add_argument('--voices-dir', type=Path, default=ROOT / 'voices')
     parser.add_argument('--output-dir', type=Path, default=GREETING_DIR)
+    parser.add_argument('--language', choices=('en', 'zh'), default='en')
     parser.add_argument('--cpu-threads', type=int, default=8)
     args = parser.parse_args()
 
-    lines = (GREETING_DIR / 'lines.txt').read_text().splitlines()
-    args.output_dir.mkdir(parents=True, exist_ok=True)
-    (args.output_dir / 'lines.txt').write_text('\n'.join(lines) + '\n')
+    lines = (language_directory(GREETING_DIR, args.language) / 'lines.txt').read_text().splitlines()
+    output_dir = language_directory(args.output_dir, args.language)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    (output_dir / 'lines.txt').write_text('\n'.join(lines) + '\n')
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     if device.type == 'cpu':
         torch.set_num_threads(args.cpu_threads)
@@ -66,7 +68,7 @@ def main():
         voice = voice_folder(reference)
         wave = load_wave(str(reference))[None]
         prompt_audio = high_quality_resample(wave, orig_sr=16000, target_sr=SAMPLE_RATE)[0].to(device)
-        folder = args.output_dir / voice
+        folder = output_dir / voice
         folder.mkdir(parents=True, exist_ok=True)
         (folder / 'reference.sha256').write_text(sha256(reference.read_bytes()).hexdigest() + '\n')
         for number, line in enumerate(lines, 1):
