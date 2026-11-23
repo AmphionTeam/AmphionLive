@@ -13,6 +13,7 @@
 #   MODEL_URL=ws://127.0.0.1:18842          # the model server, usually an SSH tunnel
 #   DEMO_PORT=18864 GATEWAY_PORT=18865 PREVIEW_PORT=18867   # optional; these are the defaults
 #   AUTO_APPROVE=1   # optional, the default: the web app approves the agents' confirmations by itself; 0 asks
+#   PI_THINKING=off  # optional, the default: the Pis answer without a thinking pass, which is much faster
 #
 # To put the demo in front of a gateway that already runs (and its accounts), add:
 #
@@ -146,7 +147,8 @@ JSON
     tmux new-session -d -s "$session" -x 160 -y 48 -c "$demo/workspaces/$name" \
       env HOME="$demo/homes/$name" PI_CODING_AGENT_DIR="$pi_dir" LIVECODE_CONFIG="$demo/pi-config/config.json" \
       DEMO_URL="http://127.0.0.1:$demo_port" \
-      "${PI_BIN:-pi}" --no-extensions --extension "$PI_EXTENSION" --extension "$repo/demos/pi-demo-tools.ts"
+      "${PI_BIN:-pi}" --thinking "${PI_THINKING:-off}" --no-extensions --extension "$PI_EXTENSION" \
+      --extension "$repo/demos/pi-demo-tools.ts"
   done
   for name in $names; do remote_on "$prefix-pi-$name"; done
   echo "demo: http://$demo_host:$demo_port/app/  (previews on $preview_port; tmux sessions $prefix-*)"

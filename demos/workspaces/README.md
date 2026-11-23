@@ -9,6 +9,7 @@ lists them in the order the web app shows them, with their display names.
 | [todo-list](todo-list/) | 待办清单 | A to-do app whose items are in `todos.json` | Adding app features, editing data |
 | [drwuz](drwuz/) | drwuz.com | A copy of drwuz.com, with a `navigate` tool for the agent | Navigating and asking about a site by voice |
 | [fourhz](fourhz/) | fourhz.ai | A copy of the fourhz.ai web app, served at the preview's root | Navigating and asking about a product site by voice |
+| [amphionteam](amphionteam/) | AmphionTeam GitHub | A GitHub-styled copy of github.com/AmphionTeam built by `demos/build-github-org.py` | Navigating an organization's projects by voice |
 | [solar-system](solar-system/) | 太阳系 | A canvas animation of the planets | Changing an animation |
 | [blank](blank/) | 空白项目 | An empty page with a stylesheet and a script | Building something from scratch |
 | [sorting](sorting/) | 排序可视化 | A step-by-step sorting visualizer | Learning, asking about pasted code |

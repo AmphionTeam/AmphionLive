@@ -15,9 +15,10 @@ import {fileURLToPath} from 'node:url';
 
 /**
  * Agent skills follow their host's skill format, not the docs style; a demo workspace copied from a live site
- * (demos/workspaces/fourhz) keeps that site's own Markdown, apart from the README and AGENTS.md written here.
+ * (demos/workspaces/fourhz, amphionteam) keeps that site's own Markdown, apart from the README and AGENTS.md
+ * written here.
  */
-const SKIPPED = /^harness\/hosts\/[^/]+\/plugin\/skills\/|^demos\/workspaces\/fourhz\/(?!README\.md$|AGENTS\.md$)/;
+const SKIPPED = /^harness\/hosts\/[^/]+\/plugin\/skills\/|^demos\/workspaces\/(fourhz|amphionteam)\/(?!README\.md$|AGENTS\.md$)/;
 /** GitHub's pull request and issue templates fill a form, so they need no H1. */
 const TEMPLATE =
   /^\.github\/(pull_request_template\.md$|pull_request_template\/|issue_template\/)/i;

@@ -67,6 +67,51 @@
       {"page": "/privacy/", "about": "privacy and audio data"}
     ]
   },
+  {
+    "name": "amphionteam",
+    "title": "AmphionTeam GitHub",
+    "digest_chars": 2500,
+    "site": "github.com/AmphionTeam (the Amphion team's GitHub organization: speech, audio and music research projects)",
+    "voice": [
+      "The user’s computer is showing github.com/AmphionTeam, the GitHub organization of the Amphion team (open-source speech, audio and music research projects), in a live preview next to this conversation.",
+      "Use show_page to open the overview, a section or a repository, and read_page to answer questions about a project or summarize it, in the user’s language. Open only the page the user asked about, once, and after answering wait for the user; do not open other pages on your own. There is no computer on this call to hand work to: if these tools cannot do something, say so briefly instead of delegating."
+    ],
+    "voice_delegate": [
+      "The user’s computer is showing github.com/AmphionTeam, the GitHub organization of the Amphion team, in a live preview next to this conversation.",
+      "The computer can open the overview or any repository page and read it. When the user asks to go to, open or show something there, or asks about any project, delegate it right away. Never say you cannot open a browser or cannot see the site.",
+      "After delegating, only acknowledge briefly; the computer’s result tells you what is on the page."
+    ],
+    "pages": [
+      {"page": "index.html", "about": "the organization: overview and all repositories", "text": "readme/profile.md"},
+      {"page": "index.html#repositories", "about": "list of repositories with stars", "text": "repos.txt"},
+      {"page": "index.html#spoken-language-models-and-voice-agents", "about": "Spoken language models and voice agents", "text": "readme/profile.md"},
+      {"page": "index.html#codecs-and-tokenizers", "about": "Codecs and tokenizers", "text": "readme/profile.md"},
+      {"page": "index.html#speech-and-music-generation-recognition", "about": "Speech and music generation, recognition", "text": "readme/profile.md"},
+      {"page": "index.html#datasets-and-benchmarks", "about": "Datasets and benchmarks", "text": "readme/profile.md"},
+      {"page": "index.html#get-involved", "about": "Get involved", "text": "readme/profile.md"},
+      {"page": "repos/Emilia-NV.html", "about": "Official Repository of Paper: \"Emilia-NV: A Non-Verbal Speech Dataset with Word-Level Annotation for Human-Like Speech M", "text": "readme/Emilia-NV.md"},
+      {"page": "repos/SpeechJudge.html", "about": "SpeechJudge: Towards Human-Level Judgment for Speech Naturalness (https://arxiv.org/abs/2511.07931)", "text": "readme/SpeechJudge.md"},
+      {"page": "repos/TaDiCodec.html", "about": "This repository contains a series of works on diffusion-based speech tokenizers, including the official implementation o", "text": "readme/TaDiCodec.md"},
+      {"page": "repos/SD-Eval.html", "about": "[NeurIPS 2024] SD-Eval: A Benchmark Dataset for Spoken Dialogue Understanding Beyond Words", "text": "readme/SD-Eval.md"},
+      {"page": "repos/FlexiCodec.html", "about": "[ICLR2026] FlexiCodec: A Dynamic Neural Audio Codec for Low Frame Rates", "text": "readme/FlexiCodec.md"},
+      {"page": "repos/AnyAccomp.html", "about": "AnyAccomp: Generalizable accompaniment generation for vocals and solo instruments, powered by a quantized melodic bottle", "text": "readme/AnyAccomp.md"},
+      {"page": "repos/VoxSafeBench.html", "about": "VoxSafeBench: Not Just What Is Said, but Who, How, and Where. A safety, fairness and privacy benchmark for speech langua", "text": "readme/VoxSafeBench.md"},
+      {"page": "repos/FlexiSLM.html", "about": "[EMNLP 2026] FlexiSLM: A Spoken Language Model with Dynamic and Controllable Frame Rates", "text": "readme/FlexiSLM.md"},
+      {"page": "repos/TARS.html", "about": "[ACL 2026] Closing the Modality Reasoning Gap for Speech Large Language Models", "text": "readme/TARS.md"},
+      {"page": "repos/NV-Bench.html", "about": "NV-Bench: Benchmark of Nonverbal Vocalization Synthesis for Expressive Text-to-Speech Generation", "text": "readme/NV-Bench.md"},
+      {"page": "repos/AmphionASR.html", "about": "AmphionASR: Personalized Context-Aware Speech Recognition", "text": "readme/AmphionASR.md"},
+      {"page": "repos/Jarvis.html", "about": "Jarvis: Coordination Deserves a Brain of Its Own in Agentic Interactive Models", "text": "readme/Jarvis.md"},
+      {"page": "repos/SA-Eval.html", "about": "SA-Eval: A benchmark for understanding audio with spoken instructions (audio event classification, captioning and questi", "text": "readme/SA-Eval.md"},
+      {"page": "repos/ParaBridge.html", "about": "Official git repository for ParaBridge", "text": "readme/ParaBridge.md"},
+      {"page": "repos/debatts.html", "about": "Debatts: Zero-shot text-to-speech for debate rebuttal, with the Debatts-Data dataset", "text": "readme/debatts.md"},
+      {"page": "repos/AURAL.html", "about": "AURAL: Adaptive Latent Reasoning with Joint Chunk for Speech Language Models", "text": "readme/AURAL.md"},
+      {"page": "repos/DuplexAgent-RSI-Demo.html", "about": "Demo page for DuplexAgent-RSI: Recursive Harness Improvement for Full-Duplex Voice Agent Collaboration", "text": "readme/DuplexAgent-RSI-Demo.md"},
+      {"page": "repos/VoxSafeBench_demopage.html", "about": "Demo page for VoxSafeBench", "text": "readme/VoxSafeBench_demopage.md"},
+      {"page": "repos/Zero-VC-demo.html", "about": "[Interspeech 2026] Demo page for Zero-VC: Zero-Lookahead Streaming Voice Conversion via Speaker Anonymization", "text": "readme/Zero-VC-demo.md"},
+      {"page": "repos/RealComm.html", "about": "Benchmarking and adapting audio deepfake detection over real communication channels.", "text": "readme/RealComm.md"},
+      {"page": "repos/Jarvis-Demo.html", "about": "Demo page for Jarvis: Coordination Deserves a Brain of Its Own in Agentic Interactive Models", "text": "readme/Jarvis-Demo.md"}
+    ]
+  },
   {"name": "solar-system", "title": "太阳系"},
   {"name": "blank", "title": "空白项目"},
   {"name": "sorting", "title": "排序可视化"},

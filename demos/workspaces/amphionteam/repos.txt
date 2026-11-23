@@ -1,0 +1,22 @@
+21 public repositories of AmphionTeam, most stars first:
+Emilia-NV: 96 stars, -; Official Repository of Paper: "Emilia-NV: A Non-Verbal Speech Dataset with Word-Level Annotation for Human-Like Speech Modeling" 
+SpeechJudge: 87 stars, Python; SpeechJudge: Towards Human-Level Judgment for Speech Naturalness (https://arxiv.org/abs/2511.07931)
+TaDiCodec: 79 stars, Python; This repository contains a series of works on diffusion-based speech tokenizers, including the official implementation of the paper: "TaDiCodec: Text-aware Diffusion Speech Tokenizer for Speech Language Modeling [NeurIPS 2025]" https://arxiv.org/pdf/2508.16790
+SD-Eval: 56 stars, Python; [NeurIPS 2024] SD-Eval: A Benchmark Dataset for Spoken Dialogue Understanding Beyond Words
+FlexiCodec: 55 stars, Python; [ICLR2026] FlexiCodec: A Dynamic Neural Audio Codec for Low Frame Rates
+AnyAccomp: 40 stars, Python; AnyAccomp: Generalizable accompaniment generation for vocals and solo instruments, powered by a quantized melodic bottleneck.
+VoxSafeBench: 40 stars, Python; VoxSafeBench: Not Just What Is Said, but Who, How, and Where. A safety, fairness and privacy benchmark for speech language models
+FlexiSLM: 34 stars, Python; [EMNLP 2026] FlexiSLM: A Spoken Language Model with Dynamic and Controllable Frame Rates
+TARS: 19 stars, Jupyter Notebook; [ACL 2026] Closing the Modality Reasoning Gap for Speech Large Language Models
+NV-Bench: 14 stars, Python; NV-Bench: Benchmark of Nonverbal Vocalization Synthesis for Expressive Text-to-Speech Generation
+AmphionASR: 14 stars, -; AmphionASR: Personalized Context-Aware Speech Recognition
+Jarvis: 11 stars, Python; Jarvis: Coordination Deserves a Brain of Its Own in Agentic Interactive Models
+SA-Eval: 8 stars, -; SA-Eval: A benchmark for understanding audio with spoken instructions (audio event classification, captioning and question answering)
+ParaBridge: 7 stars, Python; Official git repository for ParaBridge
+debatts: 5 stars, HTML; Debatts: Zero-shot text-to-speech for debate rebuttal, with the Debatts-Data dataset
+AURAL: 3 stars, Python; AURAL: Adaptive Latent Reasoning with Joint Chunk for Speech Language Models
+DuplexAgent-RSI-Demo: 2 stars, HTML; Demo page for DuplexAgent-RSI: Recursive Harness Improvement for Full-Duplex Voice Agent Collaboration
+VoxSafeBench_demopage: 0 stars, Python; Demo page for VoxSafeBench
+Zero-VC-demo: 0 stars, HTML; [Interspeech 2026] Demo page for Zero-VC: Zero-Lookahead Streaming Voice Conversion via Speaker Anonymization
+RealComm: 0 stars, -; Benchmarking and adapting audio deepfake detection over real communication channels.
+Jarvis-Demo: 0 stars, CSS; Demo page for Jarvis: Coordination Deserves a Brain of Its Own in Agentic Interactive Models

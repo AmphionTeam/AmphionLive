@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AmphionTeam/Jarvis</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <header class="top"><span class="mark">A</span><a href="../index.html">AmphionTeam</a></header>
+  <main>
+    <div class="crumbs"><a href="../index.html">AmphionTeam</a> / Jarvis</div>
+    <section class="repo-head"><h1>Jarvis</h1><p>Jarvis: Coordination Deserves a Brain of Its Own in Agentic Interactive Models</p><p class="meta"><span>★ 11 stars</span><span>Python</span><span>github.com/AmphionTeam/Jarvis</span></p></section>
+    <div class="readme"><p align="center">
+
+</p>
+<p align="center">
+<strong>Coordination Deserves a Brain of Its Own<br/>in Agentic Interactive Models</strong>
+</p>
+<p align="center">
+<a href="https://arxiv.org/abs/2610.23804" rel="noopener" target="_blank">arXiv paper 2610.23804</a>
+<a href="https://amphionteam.github.io/Jarvis-Demo/" rel="noopener" target="_blank">Demo page</a>
+<a href="#quick-start">Python 3.11</a>
+<a href="LICENSE">Apache-2.0 license</a>
+</p>
+<p align="center">
+<a href="https://arxiv.org/abs/2610.23804" rel="noopener" target="_blank">Paper</a>  · 
+  <a href="https://amphionteam.github.io/Jarvis-Demo/" rel="noopener" target="_blank">Watch demos</a>  · 
+  <a href="#quick-start">Quick start</a>  · 
+  <a href="#how-it-works">Architecture</a>  · 
+  <a href="docs/models.md">Model guide</a>  · 
+  <a href="README_zh.md">简体中文</a>
+</p>
+<p>Jarvis connects full-duplex conversation to background reasoning, tools and memory. Keep talking while tasks run, refine a request, interrupt a reply and return to its result later.</p>
+<table>
+<tr>
+<td valign="top" width="440">
+<p><strong><a href="#quick-start">Jarvis-Audio</a></strong></p>
+<p>Talk naturally while tools and tasks run.</p>
+<p><sub>Realtime-Venus-Audio · MiniCPM-o · NVIDIA VoiceChat</sub></p>
+</td>
+<td valign="top" width="440">
+<p><strong><a href="#jarvis-omni">Jarvis-Omni</a></strong></p>
+<p>Talk about your screen and game audio.</p>
+<p><sub>Venus-Omni · screen + game audio</sub></p>
+</td>
+</tr>
+</table>
+<p>Both share the same task ledger, asynchronous workers, memory and playback control.</p>
+<h2 id="demos">Demos</h2>
+<p>Click a preview to watch the recorded session.</p>
+<table>
+<tr>
+<td align="center" valign="top" width="33%">
+<a href="https://amphionteam.github.io/Jarvis-Demo/#demo-audio-daily-en" rel="noopener" target="_blank">Watch Jarvis handle conversation and background tasks in English</a>
+<br/><strong>English</strong>
+<br/><sub>Audio · daily tasks</sub>
+</td>
+<td align="center" valign="top" width="33%">
+<a href="https://amphionteam.github.io/Jarvis-Demo/#demo-audio-daily-zh" rel="noopener" target="_blank">Watch Jarvis handle conversation and background tasks in Chinese</a>
+<br/><strong>Chinese</strong>
+<br/><sub>Audio · daily tasks</sub>
+</td>
+<td align="center" valign="top" width="33%">
+<a href="https://amphionteam.github.io/Jarvis-Demo/#demo-audio-pvz" rel="noopener" target="_blank">Watch Jarvis give advice and play Plants vs. Zombies</a>
+<br/><strong>PvZ</strong>
+<br/><sub>Audio · shared play</sub>
+</td>
+</tr>
+<tr>
+<td align="center" valign="top" width="33%">
+<a href="https://amphionteam.github.io/Jarvis-Demo/#demo-audio-minecraft-1" rel="noopener" target="_blank">Watch Jarvis explore and build with the player in VoxeLibre</a>
+<br/><strong>VoxeLibre</strong>
+<br/><sub>Audio · explore &amp; build</sub>
+</td>
+<td align="center" valign="top" width="33%">
+<a href="https://amphionteam.github.io/Jarvis-Demo/#demo-omni-cs2" rel="noopener" target="_blank">Watch Jarvis provide screen-based tactical advice in CS2</a>
+<br/><strong>CS2</strong>
+<br/><sub>Omni · tactical advice</sub>
+</td>
+<td align="center" valign="top" width="33%">
+<a href="https://amphionteam.github.io/Jarvis-Demo/#demo-omni-lol" rel="noopener" target="_blank">Watch Jarvis follow the screen and advise a League of Legends player</a>
+<br/><strong>League of Legends</strong>
+<br/><sub>Omni · game context</sub>
+</td>
+</tr>
+</table>
+<h2 id="quick-start">Quick start</h2>
+<p><strong>Linux · Python 3.11 · NVIDIA GPU with BF16 support · a browser with microphone access</strong></p>
+<p>This example runs Venus and ASR on separate GPUs. See the <a href="docs/models.md">model guide</a> for GPU memory requirements and remote model services.</p>
+<h3 id="1-install">1. Install</h3>
+<pre><code class="language-bash">git clone https://github.com/AmphionTeam/Jarvis.git
+cd Jarvis
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install .
+cp .env.example .env
+</code></pre>
+<p>Fill in <code>WORKER_API_KEY</code> and <code>TYPESAFE_API_KEY</code> in <code>.env</code>. The default worker is DeepSeek; <code>WORKER_BASE_URL</code> and <code>WORKER_MODEL</code> select another compatible Chat Completions endpoint. JEV can also run as a <a href="docs/models.md#local-jev">local service</a>.</p>
+<h3 id="2-prepare-the-models">2. Prepare the models</h3>
+<pre><code class="language-bash">jarvis setup venus
+jarvis setup asr
+jarvis models download venus asr
+</code></pre>
+<p>Each model service gets its own Python environment. The small Audio and Omni adapters are included in this repository; base models are downloaded on demand.</p>
+<h3 id="3-start-talking">3. Start talking</h3>
+<p>Open three terminals and activate the harness environment in each with <code>source .venv/bin/activate</code>.</p>
+<p><strong>Terminal 1 · Speech model</strong></p>
+<pre><code class="language-bash">jarvis models serve venus --gpu 0
+</code></pre>
+<p><strong>Terminal 2 · Speech recognition</strong></p>
+<pre><code class="language-bash">jarvis models serve asr --gpu 1
+</code></pre>
+<p><strong>Terminal 3 · Application</strong>, once both models have loaded:</p>
+<pre><code class="language-bash">jarvis doctor
+jarvis serve
+</code></pre>
+<p>Open <strong>http://localhost:8765</strong>, choose a language, click <strong>开始对话 / Start conversation</strong>, and allow microphone access.</p>
+<details>
+<summary><strong>Things to try</strong></summary>
+
+- “Use a calculator to check 645 times 27.”
+- “Create a small HTML game with a restart button.”
+- “Change the game to a light theme.”
+- “Stop talking.” Then: “Read that result again.”
+- “Remember that I prefer concise answers.”
+
+</details>
+<details>
+<summary><strong>Running on a remote server</strong></summary>
+
+Forward the application port to your computer:
+
+
+<pre><code class="language-bash">ssh -N -L 8765:127.0.0.1:8765 user@server
+</code></pre>
+
+
+Open **http://localhost:8765** in your local browser. Microphone and screen capture also work when the application is served over HTTPS.
+
+</details>
+<h2 id="how-it-works">How it works</h2>
+<p></p>
+<p align="center"><sub><a href="docs/assets/architecture.svg">View architecture at full size</a></sub></p>
+<table>
+<thead>
+<tr>
+<th>Responsibility</th>
+<th>What Jarvis coordinates</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Delegation</strong></td>
+<td>The front model keeps the conversation moving. Venus uses a small adapter on its native control tokens while speech weights stay frozen.</td>
+</tr>
+<tr>
+<td><strong>Task versions</strong></td>
+<td>JEV chooses operations constructed from the current tasks. Refinements and cancellations name a specific task version.</td>
+</tr>
+<tr>
+<td><strong>Current results</strong></td>
+<td>Workers check context before executing tools. Task versions that have been replaced or cancelled stop delivering results.</td>
+</tr>
+<tr>
+<td><strong>Playback</strong></td>
+<td>Complete playback receipts confirm delivery. An interrupted result stays available to hear again.</td>
+</tr>
+<tr>
+<td><strong>Memory</strong></td>
+<td>Durable preferences and facts persist across sessions; temporary instructions stay with their task.</td>
+</tr>
+<tr>
+<td><strong>Visual evidence</strong></td>
+<td>Omni aligns media on one clock and checks visual claims before and during playback.</td>
+</tr>
+</tbody>
+</table>
+<p>Built-in tools cover calculation, web search and page reading, weather, news, document search, file creation and editing, and personal-memory retrieval. <a href="docs/extending.md">Add your own tool →</a></p>
+<h2 id="choose-a-frontend">Choose a frontend</h2>
+<table>
+<thead>
+<tr>
+<th>Frontend</th>
+<th>Background-work admission</th>
+<th>Start the application</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Realtime-Venus-Audio</td>
+<td>Native control-token gate</td>
+<td><code>jarvis serve --frontend venus</code></td>
+</tr>
+<tr>
+<td>MiniCPM-o</td>
+<td>Causal ASR admission, native text prefill for results</td>
+<td><code>jarvis serve --frontend minicpm</code></td>
+</tr>
+<tr>
+<td>NVIDIA VoiceChat</td>
+<td>Native function-call and result channels</td>
+<td><code>jarvis serve --frontend voicechat</code></td>
+</tr>
+<tr>
+<td>Venus-Omni</td>
+<td>Native audio-visual gate and visual evidence</td>
+<td><code>jarvis serve --mode omni</code></td>
+</tr>
+</tbody>
+</table>
+<p>Install and start the matching model service before changing the frontend. <a href="docs/models.md">Model installation and configuration →</a></p>
+<h2 id="jarvis-omni">Jarvis-Omni</h2>
+<p>Share a game window and talk about what is happening on screen. Jarvis-Omni combines Venus-Omni with a media timeline and visual evidence checks.</p>
+<details>
+<summary><strong>Install and run Jarvis-Omni</strong></summary>
+
+After installing the harness, install FFmpeg and prepare the local models:
+
+
+<pre><code class="language-bash">jarvis setup venus
+jarvis setup asr
+jarvis setup omni
+jarvis models download venus-omni asr jev-omni vision
+</code></pre>
+
+
+Set `GEMINI_API_KEY`, `GEMINI_BASE_URL` and `GEMINI_MODEL` in `.env` for visual review. Activate the harness environment and run each service in a **separate terminal**:
+
+| Terminal | Command |
+| --- | --- |
+| Speech model | `jarvis models serve venus-omni --gpu 0` |
+| Speech recognition | `jarvis models serve asr --gpu 1` |
+| Multimodal decisions | `jarvis models serve jev-omni --gpu 2` |
+| Visual descriptions | `jarvis models serve vision --gpu 3` |
+
+Once the services have loaded, start the application in another terminal:
+
+
+<pre><code class="language-bash">jarvis doctor --mode omni
+jarvis serve --mode omni --game cs2
+</code></pre>
+
+
+Open **http://localhost:8765**, start the conversation, and select a window with **选择游戏窗口 / Share game window**. Choose CS2 or League of Legends before sharing. Enable game audio in the browser's sharing dialog when available. The commentary selector controls how often Jarvis speaks proactively.
+
+</details>
+<p><a href="docs/models.md#visual-readers">Visual readers and included adapters →</a>  ·  <a href="docs/games.md">Screen and game setup →</a></p>
+<h2 id="game-integrations">Game integrations</h2>
+<table>
+<thead>
+<tr>
+<th>Game</th>
+<th>Interaction</th>
+<th>Setup</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PvZ web fan game</td>
+<td>Advice, single moves, and handing over or reclaiming play</td>
+<td><code>jarvis setup pvz</code>, then <code>jarvis serve --game pvz</code></td>
+</tr>
+<tr>
+<td>Luanti / VoxeLibre</td>
+<td>Explore a persistent world and cooperate on tasks</td>
+<td><code>jarvis setup voxel</code>, then <code>jarvis games start voxel</code></td>
+</tr>
+<tr>
+<td>CS2</td>
+<td>Screen-based conversation and tactical advice</td>
+<td><code>jarvis serve --mode omni --game cs2</code></td>
+</tr>
+<tr>
+<td>League of Legends</td>
+<td>Screen-based conversation, visual facts and advice</td>
+<td><code>jarvis serve --mode omni --game lol</code></td>
+</tr>
+</tbody>
+</table>
+<p>PvZ and VoxeLibre connect through game bridges with explicit action grants and engine receipts. CS2 and League of Legends use screen capture. <a href="docs/games.md">Installation, controls and ports →</a></p>
+<h2 id="configuration-and-extension">Configuration and extension</h2>
+<table>
+<thead>
+<tr>
+<th>Guide</th>
+<th>What you can do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="docs/models.md">Models and configuration</a></td>
+<td>Choose a frontend, plan GPU resources and connect model services.</td>
+</tr>
+<tr>
+<td><a href="docs/games.md">Game integrations</a></td>
+<td>Set up PvZ, Luanti / VoxeLibre and screen capture.</td>
+</tr>
+<tr>
+<td><a href="docs/extending.md">Extend Jarvis</a></td>
+<td>Register tools, connect a frontend and use the typed decision interface.</td>
+</tr>
+<tr>
+<td><a href="examples/">Examples</a></td>
+<td>Start from a custom tool or a model configuration.</td>
+</tr>
+</tbody>
+</table>
+<p><code>jarvis serve --config path/to/config.yaml</code> loads overrides for the packaged defaults. Environment variables configure credentials and endpoints. Runtime data defaults to <code>~/.local/share/jarvis</code>; set <code>JARVIS_DATA_DIR</code> or <code>JARVIS_MODEL_DIR</code> to choose storage locations.</p>
+<details>
+<summary><strong>Repository layout</strong></summary>
+<pre><code class="language-text">jarvis/
+  core/       Tasks, workers, tools, memory and playback
+  audio/      Native admission and frontend transports
+  omni/       Media timeline, visual claims and screen interaction
+  adapters/   Model inference services and native gates
+  games/      PvZ and VoxeLibre bridges
+  resources/  Prompts, browser client, defaults and small adapters
+examples/     Tool registration and configuration examples
+</code></pre>
+</details>
+<h2 id="citation">Citation</h2>
+<p>If Jarvis is useful in your research, please cite our paper:</p>
+<blockquote>
+<p><strong><a href="https://arxiv.org/abs/2610.23804" rel="noopener" target="_blank">Jarvis: Coordination Deserves a Brain of Its Own in Agentic Interactive Models</a></strong><br/>
+Yuxiang Wang, Shengbo Cai, Zhixian Zhao, Yingda Shen, Yuancheng Wang, Xueyao Zhang, Liqiang Zhang, Teddy Sun, Steve Yves, Zhizheng Wu<br/>
+<em>arXiv preprint arXiv:2610.23804</em>, 2026  ·  <a href="https://arxiv.org/abs/2610.23804" rel="noopener" target="_blank">Abstract</a>  ·  <a href="https://arxiv.org/pdf/2610.23804" rel="noopener" target="_blank">PDF</a></p>
+</blockquote>
+<pre><code class="language-bibtex">@misc{wang2026jarvis,
+  title         = {Jarvis: Coordination Deserves a Brain of Its Own in Agentic Interactive Models},
+  author        = {Wang, Yuxiang and Cai, Shengbo and Zhao, Zhixian and Shen, Yingda and Wang, Yuancheng and Zhang, Xueyao and Zhang, Liqiang and Sun, Teddy and Yves, Steve and Wu, Zhizheng},
+  year          = {2026},
+  eprint        = {2610.23804},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.SD},
+  url           = {https://arxiv.org/abs/2610.23804}
+}
+</code></pre>
+<h2 id="license">License</h2>
+<p>Original harness code and released adapters use <a href="LICENSE">Apache-2.0</a>. The VoxeLibre bridge and game patches retain their respective licenses. Downloaded models and games retain their upstream licenses; the PvZ fan game is for personal, noncommercial use. See <a href="licenses/THIRD_PARTY.md">third-party components</a>.</p></div>
+  </main>
+</body>
+</html>

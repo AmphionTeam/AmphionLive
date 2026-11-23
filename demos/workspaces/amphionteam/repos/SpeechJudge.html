@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AmphionTeam/SpeechJudge</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <header class="top"><span class="mark">A</span><a href="../index.html">AmphionTeam</a></header>
+  <main>
+    <div class="crumbs"><a href="../index.html">AmphionTeam</a> / SpeechJudge</div>
+    <section class="repo-head"><h1>SpeechJudge</h1><p>SpeechJudge: Towards Human-Level Judgment for Speech Naturalness (https://arxiv.org/abs/2511.07931)</p><p class="meta"><span>★ 87 stars</span><span>Python</span><span>github.com/AmphionTeam/SpeechJudge</span></p></section>
+    <div class="readme"><h1 id="speechjudge-towards-human-level-judgment-for-speech-naturalness">SpeechJudge: Towards Human-Level Judgment for Speech Naturalness</h1>
+<p><a href="https://arxiv.org/abs/2511.07931" rel="noopener" target="_blank">Paper</a>
+<a href="https://speechjudge.github.io/" rel="noopener" target="_blank">Demo</a>
+<a href="../repos/SpeechJudge.html">GitHub</a>
+<a href="https://huggingface.co/RMSnow/SpeechJudge-GRM" rel="noopener" target="_blank">HF Model</a>
+<a href="https://huggingface.co/datasets/RMSnow/SpeechJudge-Data" rel="noopener" target="_blank">HF Data</a>
+<a href="https://huggingface.co/spaces/yuantuo666/SpeechJudge-GRM" rel="noopener" target="_blank">HF Space</a></p>
+<p>Aligning large generative models with human feedback is a critical challenge. In speech synthesis, this is particularly pronounced due to the lack of a large-scale human preference dataset, which hinders the development of models that truly align with human perception. To address this, we introduce <strong>SpeechJudge</strong>, a comprehensive suite comprising a dataset, a benchmark, and a reward model centered on <strong><em>naturalness</em></strong>—one of the most fundamental subjective metrics for speech synthesis:</p>
+<ul>
+<li><strong>SpeechJudge-Data</strong>: a large-scale human feedback corpus of 99K speech pairs. The dataset is constructed using a diverse set of advanced zero-shot text-to-speech (TTS) models across diverse speech styles and multiple languages, with human annotations for both intelligibility and naturalness preference. </li>
+<li><strong>SpeechJudge-Eval</strong>: a challenging benchmark for speech naturalness judgment.</li>
+<li><strong>SpeechJudge-GRM</strong>: a generative reward model (GRM) based on Qwen2.5-Omni-7B. It is trained on SpeechJudge-Data via a two-stage post-training process: Supervised Fine-Tuning (SFT) with Chain-of-Thought rationales followed by Reinforcement Learning (RL) with GRPO on challenging cases.</li>
+</ul>
+<h2 id="todo">TODO</h2>
+<p>We plan to release the following components in the future:</p>
+<ul>
+<li>[x] <strong>SpeechJudge-Data</strong> and <strong>SpeechJudge-Eval</strong>: Release the 99K speech pairs dataset with human annotations.</li>
+<li>[x] <strong>SpeechJudge-GRM</strong>: <ul>
+<li>[x] Inference pipeline for pairwise speech comparison.</li>
+<li>[x] Add inference-time scaling support via vLLM.</li>
+<li>[ ] The two-stage "SFT+RL" training pipeline.</li>
+</ul>
+</li>
+</ul>
+<p>Stay tuned for updates!</p>
+<h2 id="speechjudge-data-and-speechjudge-eval">SpeechJudge-Data and SpeechJudge-Eval</h2>
+<p>The SpeechJudge-Data and SpeechJudge-Eval datasets are released at HuggingFace (see the <a href="https://huggingface.co/datasets/RMSnow/SpeechJudge-Data" rel="noopener" target="_blank">dataset page</a> for detailed documentation). </p>
+<p>You can load the dataset directly using the Hugging Face <code>datasets</code> library:</p>
+<pre><code class="language-python">from datasets import load_dataset
+
+# Load the entire dataset (all splits)
+ds = load_dataset("RMSnow/SpeechJudge-Data")
+
+# Load a specific split, e.g., the SpeechJudge-Eval benchmark (test split)
+test_ds = load_dataset("RMSnow/SpeechJudge-Data", split="test")
+</code></pre>
+<h2 id="speechjudge-grm">SpeechJudge-GRM</h2>
+<h3 id="features">Features</h3>
+<ul>
+<li><strong>Automated Naturalness Evaluation</strong>: Compare two TTS audio outputs and receive quantitative scores.</li>
+<li><strong>Multi-Criteria Speech Assessment</strong>: Evaluates based on:</li>
+<li>Prosody and Intonation</li>
+<li>Pacing and Rhythm</li>
+<li>Articulation and Clarity</li>
+<li>Overall Naturalness</li>
+<li><strong>Chain-of-Thought Reasoning</strong>: Provides explainable analysis with detailed reasoning process</li>
+<li><strong>Inference-time Scaling</strong>: Optional inference-time scaling for enhanced judgment accuracy。</li>
+</ul>
+<h3 id="installation">Installation</h3>
+<ol>
+<li>Clone this repository:</li>
+</ol>
+<pre><code class="language-bash">git clone https://github.com/AmphionTeam/SpeechJudge.git
+cd SpeechJudge
+</code></pre>
+<ol>
+<li>Install the required dependencies:</li>
+</ol>
+<pre><code class="language-bash">pip install transformers==4.52.3
+pip install accelerate
+pip install qwen-omni-utils
+</code></pre>
+<h3 id="usage">Usage</h3>
+<h4>Basic Usage</h4>
+<p>The main entry point is <code>infer/main_grm.py</code>. Here's a basic example:</p>
+<pre><code class="language-python">from infer.main_grm import load_model, compare_wavs
+
+# Load the SpeechJudge-GRM model (The checkpoint will be downloaded from https://huggingface.co/RMSnow/SpeechJudge-GRM.)
+model_path = "pretrained/SpeechJudge-GRM"  # The local dir to save the model
+model, processor = load_model(model_path)
+
+# The compared two speeches (and the corresponding text)
+target_text = "Your target text here"
+wav_path_a = "path/to/audio_a.wav"
+wav_path_b = "path/to/audio_b.wav"
+
+# Compare the two audio outputs
+rating, result = compare_wavs(processor, model, target_text, wav_path_a, wav_path_b)
+
+print(f"Output A score: {rating['output_a']}")
+print(f"Output B score: {rating['output_b']}")
+print(f"\nDetailed Analysis:\n{result}")
+</code></pre>
+<h4>Running the Example</h4>
+<p>The repository includes example audio files in <code>infer/examples/</code>. To run the provided example:</p>
+<pre><code class="language-bash">cd infer
+python main_grm.py
+</code></pre>
+<h4>Inference with vLLM</h4>
+<p>For enhanced performance and efficiency, SpeechJudge-GRM also supports inference via vLLM, which enables inference-time scaling for improved judgment accuracy. The implementation follows <a href="https://docs.vllm.ai/en/v0.9.2/examples/offline_inference/qwen2_5_omni.html" rel="noopener" target="_blank">vLLM's official documentation for Qwen2.5-Omni</a>. To run the example with vLLM:</p>
+<pre><code class="language-bash">cd infer
+python main_grm_vllm.py
+</code></pre>
+<h2 id="citation">Citation</h2>
+<p>If you use SpeechJudge in your research, please cite our paper:</p>
+<pre><code class="language-bibtex">@article{zhang2025speechjudge,
+  title={SpeechJudge: Towards Human-Level Judgment for Speech Naturalness},
+  author={Zhang, Xueyao and Wang, Chaoren and Liao, Huan and Li, Ziniu and Wang, Yuancheng and Wang, Li and Jia, Dongya and Chen, Yuanzhe and Li, Xiulin and Chen, Zhuo and Wu, Zhizheng},
+  journal={arXiv preprint arXiv:2511.07931},
+  year={2025}
+}
+</code></pre></div>
+  </main>
+</body>
+</html>

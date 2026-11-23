@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AmphionTeam/FlexiCodec</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <header class="top"><span class="mark">A</span><a href="../index.html">AmphionTeam</a></header>
+  <main>
+    <div class="crumbs"><a href="../index.html">AmphionTeam</a> / FlexiCodec</div>
+    <section class="repo-head"><h1>FlexiCodec</h1><p>[ICLR2026] FlexiCodec: A Dynamic Neural Audio Codec for Low Frame Rates</p><p class="meta"><span>★ 55 stars</span><span>Python</span><span>github.com/AmphionTeam/FlexiCodec</span></p></section>
+    <div class="readme"><h1 id="flexicodec-a-dynamic-neural-audio-codec-for-low-frame-rates">FlexiCodec: A Dynamic Neural Audio Codec for Low Frame Rates</h1>
+<p><a href="https://arxiv.org/abs/2510.00981" rel="noopener" target="_blank">ArXiv</a>
+<a href="https://flexicodec.github.io/" rel="noopener" target="_blank">Demo Page</a>
+<a href="https://openreview.net/forum?id=kYkfCs4ZAH" rel="noopener" target="_blank">OpenReview</a>
+<a href="https://github.com/jiaqili3/flexicodec_training_share" rel="noopener" target="_blank">Training Code</a></p>
+<h2 id="about">About</h2>
+<p>Neural audio codecs are foundational to speech language models. Recent studies have developed 12.5Hz low-frame-rate audio codecs, but even lower frame rate codecs remain underexplored.</p>
+<p>In this work, we develop FlexiCodec. FlexiCodec improves semantic preservation with a dynamic frame rate approach and introduces a novel architecture featuring an ASR feature-assisted dual stream encoding and Transformer bottlenecks. With dynamic frame rates, it uses less frames at information-sparse regions through adaptively merging semantically similar frames. A dynamic frame rate also allows FlexiCodec to support inference-time controllable frame rates between 3Hz and 12.5Hz.
+</p>
+<h2 id="installation">Installation</h2>
+<p>To install FlexiCodec for inference, you need to properly install torch and torchaudio in your environment first, and then run:</p>
+<pre><code class="language-bash">pip install flexicodec
+</code></pre>
+<p>Alternatively, you can clone the repository and install locally:</p>
+<pre><code class="language-bash">git clone https://github.com/AmphionTeam/FlexiCodec.git
+cd FlexiCodec
+pip install -e .
+</code></pre>
+<!-- # pip install -e . -->
+<h2 id="news">News</h2>
+<ul>
+<li>2026-07-01: We release FlexiSLM <a href="https://arxiv.org/abs/2606.31247" rel="noopener" target="_blank">ArXiv</a> <a href="../repos/FlexiSLM.html">Code</a> <a href="https://huggingface.co/datasets/FlexiSLM/FlexiSLM-Data-2M-s2s-compact" rel="noopener" target="_blank">data</a>
+, applying FlexiCodec to a speech-in-speech-out spoken language model, enabling dynamic and controllable frame rate.</li>
+<li>2026-04-26: FlexiCodec is presented in ICLR2026 poster (<a href="https://jiaqili3.github.io/assets/img/iclr2026.jpg" rel="noopener" target="_blank">picture</a>)</li>
+<li>2026-03-21: We release the training code of FlexiCodec in a separate repo <a href="https://github.com/jiaqili3/flexicodec_training_share" rel="noopener" target="_blank">Training Code</a></li>
+</ul>
+<h2 id="flexicodec">FlexiCodec</h2>
+<h3 id="inference-example-automatically-downloads-checkpoint-from-huggingface">Inference example (automatically downloads checkpoint from huggingface)</h3>
+<p>This code automatically downloads checkpoint from huggingface. If you prefer to download the checkpoint manually, there is another example below.</p>
+<pre><code class="language-python">import torch
+import torchaudio
+import soundfile as sf
+from flexicodec.infer import prepare_model, encode_flexicodec
+
+model_dict = prepare_model()
+
+# Load a real audio file
+audio_path = "./audio_examples/audio1.wav" # or replace with your own audio file
+audio_np, sample_rate = sf.read(audio_path, dtype="float32", always_2d=True)
+audio = torch.from_numpy(audio_np.T)
+# If this doesn't work, use `audio, sample_rate = torchaudio.load(audio_path)`
+
+with torch.no_grad():
+    encoded_output = encode_flexicodec(audio, model_dict, sample_rate, num_quantizers=8, merging_threshold=0.91)
+
+    reconstructed_audio = model_dict['model'].decode_from_codes(
+        semantic_codes=encoded_output['semantic_codes'],
+        acoustic_codes=encoded_output['acoustic_codes'],
+        token_lengths=encoded_output['token_lengths'],
+    )
+
+duration = audio.shape[-1] / sample_rate
+output_path = 'decoded_audio.wav'
+sf.write(output_path, reconstructed_audio.cpu().squeeze(1).T.numpy(), 16000)
+
+print(f"Saved decoded audio to {output_path}")
+print(f"This sample avg frame rate: {encoded_output['token_lengths'].shape[-1] / duration:.4f} frames/sec")
+</code></pre>
+<p>Notes:
+- You may tune the <code>num_quantizers=xxx</code> (min 1, max 24), <code>merging_threshold=xxx</code> (maximum 1.0) parameters. If you set <code>merging_threshold=1.0</code>, it will be a standard 12.5Hz neural audio codec. All of its <code>token_lengths</code> items will be 1. </p>
+<ul>
+<li>
+<p>Batched input is supported. You can directly pass audios shaped [B,T] to the script above, but the audio length information will be unavailable.
+To resolve this, you can additionally pass an <code>audio_lens</code> parameter to <code>encode_flexicodec</code>, and you can crop the output for each audio in <code>encoded_output[speech_token_len]</code>. </p>
+</li>
+<li>
+<p>To extract continuous features from the semantic tokens, use:
+  <code>python
+  feat = model_dict['model'].get_semantic_feature(encoded_output['semantic_codes'])</code></p>
+</li>
+</ul>
+<p><strong>Troubleshooting</strong>:
+- If you have huggingface connection issue, for mainland China users, you might need to execute <code>export HF_ENDPOINT=https://hf-mirror.com</code> in terminal, before running the code. </p>
+<h3 id="alternative-inference-example-manually-download-checkpoint">Alternative inference example (manually download checkpoint)</h3>
+<p>Run the following commands to download the checkpoint manually:</p>
+<pre><code class="language-bash">hf download FunAudioLLM/SenseVoiceSmall --local-dir ./checkpoints/SenseVoiceSmall
+hf download jiaqili3/flexicodec 12hz_v1_half.safetensors --local-dir ./checkpoints/flexicodec
+hf download jiaqili3/flexicodec 12hz_v1_half_config.yaml --local-dir ./checkpoints/flexicodec
+</code></pre>
+<p>Then, you can use the following code to do inference:</p>
+<pre><code class="language-python">import torch
+import torchaudio
+import soundfile as sf
+from flexicodec.infer import prepare_model, encode_flexicodec
+
+model_dict = prepare_model(sensevoice_small_path='./checkpoints/SenseVoiceSmall', ckpt_path='./checkpoints/flexicodec/12hz_v1_half.safetensors', config_path='./checkpoints/flexicodec/12hz_v1_half_config.yaml')
+
+# Load a real audio file
+audio_path = "./audio_examples/audio1.wav" # or replace with your own audio file
+audio_np, sample_rate = sf.read(audio_path, dtype="float32", always_2d=True)
+audio = torch.from_numpy(audio_np.T)
+# If this doesn't work, use `audio, sample_rate = torchaudio.load(audio_path)`
+
+with torch.no_grad():
+    encoded_output = encode_flexicodec(audio, model_dict, sample_rate, num_quantizers=8, merging_threshold=0.91)
+
+    reconstructed_audio = model_dict['model'].decode_from_codes(
+        semantic_codes=encoded_output['semantic_codes'],
+        acoustic_codes=encoded_output['acoustic_codes'],
+        token_lengths=encoded_output['token_lengths'],
+    )
+
+duration = audio.shape[-1] / sample_rate
+output_path = 'decoded_audio.wav'
+sf.write(output_path, reconstructed_audio.cpu().squeeze(1).T.numpy(), 16000)
+
+print(f"Saved decoded audio to {output_path}")
+print(f"This sample avg frame rate: {encoded_output['token_lengths'].shape[-1] / duration:.4f} frames/sec")
+</code></pre>
+<h2 id="flexicodec-tts">FlexiCodec-TTS</h2>
+<p>First, install additional dependencies:</p>
+<pre><code class="language-bash">sudo apt install espeak-ng
+pip install cached_path phonemizer openai-whisper
+</code></pre>
+<h3 id="flexicodec-based-ar-nar-tts-inference">FlexiCodec-based AR+NAR TTS Inference</h3>
+<p>The AR+NAR TTS system generates speech tokens from text using an autoregressive transformer model, and then uses the Voicebox NAR system to decode the tokens into audio.</p>
+<p>To perform complete text-to-speech with both AR generation and NAR decoding:</p>
+<pre><code class="language-python">import torch
+import torchaudio
+from flexicodec.ar_tts.inference_tts import tts_synthesize
+from flexicodec.ar_tts.modeling_artts import prepare_artts_model
+from flexicodec.nar_tts.inference_voicebox import prepare_voicebox_model
+from cached_path import cached_path
+
+# Prepare both AR and NAR models
+ar_checkpoint = cached_path('hf://jiaqili3/flexicodec/artts.safetensors')
+nar_checkpoint = cached_path('hf://jiaqili3/flexicodec/nartts.safetensors')
+
+ar_model_dict = prepare_artts_model(ar_checkpoint)
+nar_model_dict = prepare_voicebox_model(nar_checkpoint)
+
+# Full TTS synthesis
+output_audio, output_sr, duration_classes = tts_synthesize(
+    ar_model_dict=ar_model_dict,
+    nar_model_dict=nar_model_dict,
+    text="Hello, this is a complete text to speech example.",
+    language="en",
+    ref_audio_path="./audio_examples/1089-134686-0030.flac",  # Reference voice
+    ref_text="be ware of making that mistake",  # Optional reference text
+    merging_threshold=0.91,  # Frame rate control. Only two options supported: 0.91 or 0.86. If you set it to 0.91, the output is roughly 8Hz. The other option is about 6Hz.
+    beam_size=1,
+    top_k=25,
+    temperature=1.0,
+    predict_duration=True,
+    duration_top_k=1,
+    n_timesteps=15,  # NAR diffusion steps
+    cfg=2.0,  # NAR classifier-free guidance
+    rescale_cfg=0.75,  # NAR CFG rescaling
+    use_nar=True,  # Set to False for AR-only decoding
+)
+
+# Save output
+output_path = "output.wav"
+torchaudio.save(output_path, output_audio.unsqueeze(0) if output_audio.dim() == 1 else output_audio, output_sr)
+
+# Calculate and print frame rate
+duration = output_audio.shape[-1] / output_sr
+avg_frame_rate = duration_classes.shape[-1] / duration
+print(f"Saved output to {output_path}")
+print(f"This sample avg frame rate: {avg_frame_rate:.4f} frames/sec")
+</code></pre>
+<p><strong>Troubleshooting</strong>:
+- If you see error messages like "RuntimeError: Could not Load Libtorchcodec" or "TorchCodec is required for load_with_torchcodec. Please install torchcodec to use this function.", this means torchcodec is not installed properly. You can either (1) install the torchcodec compatible with your PyTorch by following <a href="https://github.com/meta-pytorch/torchcodec#compatibility-with-torch-versions" rel="noopener" target="_blank">link</a>, and make sure you have <code>ffmpeg</code> installed (e.g., <code>apt install ffmpeg</code>), or (2) use <code>soundfile</code> package to load and save audio.</p>
+<p><strong>Notes:</strong>
+- The FlexiCodec checkpoint used in our FlexiCodec-TTS and VoiceBox is an older FlexiCodec checkpoint (https://huggingface.co/jiaqili3/flexicodec/blob/main/nartts_flexicodec_only.safetensors). FlexiSLM uses this <code>nartts_flexicodec_only.safetensors</code> so that it can reuse this released Voicebox model and checkpoint.
+- <code>tts_synthesize</code> performs the full pipeline: AR generation + NAR decoding to audio
+- The function returns a tuple: <code>(output_audio, sample_rate, duration_classes)</code>
+- <code>duration_classes</code> contains the token durations which can be used to calculate the average frame rate
+- Reference audio (<code>ref_audio_path</code>) provides the voice/style characteristics
+- Reference text (<code>ref_text</code>) is optional and can help with prosody alignment
+- Set <code>use_nar=False</code> in <code>tts_synthesize</code> to use AR-only decoding (faster but lower quality)
+- <code>merging_threshold</code> controls the frame rate: 0.91 gives ~8.3Hz, 0.86 gives ~6.25Hz</p>
+<h3 id="flexicodec-based-voicebox-nar-inference">FlexiCodec-based Voicebox NAR Inference</h3>
+<p>The VoiceBox NAR system can decode FlexiCodec's RVQ-1 tokens into speech. It is used as the second stage in FlexiCodec-TTS, but can also be used standalone.
+To run NAR TTS inference using FlexiCodec-Voicebox:</p>
+<pre><code class="language-python">import torch
+import torchaudio
+from flexicodec.nar_tts.inference_voicebox import (
+    prepare_voicebox_model, 
+    infer_voicebox_tts
+)
+from cached_path import cached_path
+
+# Prepare VoiceBox model (loads model and vocoder)
+checkpoint_path = cached_path('hf://jiaqili3/flexicodec/nartts.safetensors')
+model_dict = prepare_voicebox_model(
+    checkpoint_path,
+    n_timesteps=15,          # Number of diffusion steps (default: 15)
+    cfg=2.0,                 # Classifier-free guidance scale (default: 2.0)
+    rescale_cfg=0.75,        # CFG rescaling factor (default: 0.75)
+)
+
+# Load ground truth audio (target content) and extract semantic tokens via FlexiCodec
+from flexicodec.infer import prepare_model as prepare_flexicodec_model, encode_flexicodec
+
+flexicodec_dict = prepare_flexicodec_model()
+gt_audio_path = "audio_examples/1089-134686-0030.flac"  # Ground truth (target content)
+gt_audio, gt_sr = torchaudio.load(gt_audio_path)
+
+# Extract semantic tokens and length_ids from ground truth audio
+with torch.no_grad():
+    encoded_output = encode_flexicodec(gt_audio, flexicodec_dict, gt_sr, merging_threshold=0.9) # You can use any merging threshold value here. 
+    audio_tokens = encoded_output['semantic_codes'].squeeze()  # [T] semantic token indices
+    length_ids = encoded_output['token_lengths'].squeeze()     # [T] duration classes
+
+# Load prompt audio (reference voice/style)
+prompt_audio_path = "audio_examples/1089-134686-0032.flac"  # Reference audio (voice/style)
+prompt_audio, _ = torchaudio.load(prompt_audio_path)
+
+# Run VoiceBox NAR inference
+output_audio, output_sr = infer_voicebox_tts(
+    model_dict=model_dict,
+    audio_tokens=audio_tokens,     # [T] semantic token indices from FlexiCodec
+    length_ids=length_ids,         # [T] duration classes from FlexiCodec
+    prompt_audio=prompt_audio,     # [1, T_audio] prompt audio tensor
+    prompt_audio_path=prompt_audio_path,  # Optional: for feature caching
+    framerate=1.0                  # Frame rate control (default: 1.0, max: 1.0)
+                                   # Lower values (e.g., 0.87, 0.91) enable dynamic merging
+)
+
+# Save output
+output_path = "output_nar.wav"
+torchaudio.save(output_path, output_audio.unsqueeze(0) if output_audio.dim() == 1 else output_audio, output_sr)
+
+# Calculate and print frame rate
+duration = output_audio.shape[-1] / output_sr
+avg_frame_rate = length_ids.shape[-1] / duration
+print(f"Saved output to {output_path}")
+print(f"This sample avg frame rate: {avg_frame_rate:.4f} frames/sec")
+</code></pre>
+<p><strong>Notes:</strong>
+- The FlexiCodec checkpoint used in our FlexiCodec-TTS and VoiceBox is an older FlexiCodec checkpoint (https://huggingface.co/jiaqili3/flexicodec/blob/main/nartts_flexicodec_only.safetensors). FlexiSLM uses this <code>nartts_flexicodec_only.safetensors</code> so that it can reuse this released Voicebox model.
+- The model automatically detects and uses CUDA, MPS (Apple Silicon), or CPU devices
+- <code>audio_tokens</code> are semantic token indices extracted from ground truth audio via FlexiCodec encoding (as shown above) or generated by an AR model
+- <code>length_ids</code> are duration classes for each token extracted from FlexiCodec encoding (optional, defaults to 1 for each token)
+- <code>prompt_audio</code> determines the voice/style characteristics of the output
+- The ground truth audio determines the semantic content of the output through its extracted tokens
+- Output sample rate is typically 16000 Hz or 24000 Hz depending on the model configuration
+- You can reuse <code>model_dict</code> for multiple inference calls to avoid reloading the model
+- <code>framerate</code> controls FlexiCodec's dynamic frame rate: lower values (e.g., 0.87, 0.91) enable merging for lower average frame rates, while 1.0 disables merging (standard 12.5Hz)</p>
+<h2 id="training-reference-implementations">Training reference implementations</h2>
+<ul>
+<li>For FlexiCodec: see https://github.com/jiaqili3/flexicodec_training_share</li>
+<li>For FlexiCodec-TTS:
+Inside <code>flexicodec/ar_tts/modeling_artts.py</code> and <code>flexicodec/nar_tts/modeling_voicebox.py</code> there are <code>training_forward</code> methods that receive audios and prepared sensevoice-small input "FBank" features. (<code>dl_output</code> dictionary containing <code>x</code> (the <a href="flexicodec/infer.py#L50"><code>feature_extractor</code></a> output), <code>x_lens</code> (length of each x before padding), <code>audio</code> (the 16khz audio tensor)). 
+Training can be replicated by passing the same data to the <code>training_forward</code> methods. </li>
+</ul>
+<p>If you need more code for training FlexiCodec-TTS, you can contact me or create an issue.</p>
+<h2 id="acknowledgements-citation">Acknowledgements &amp; Citation</h2>
+<ul>
+<li>Our codebase setup is based on <a href="https://github.com/jiaqili3/DualCodec" rel="noopener" target="_blank">DualCodec</a></li>
+<li>We thank the <a href="https://github.com/kyutai-labs/moshi" rel="noopener" target="_blank">Mimi Codec</a> for transformer implementations</li>
+</ul>
+<p>If you find our works useful, please consider citing as:</p>
+<pre><code class="language-biblatex">@article{li2025flexicodec,
+  title={FlexiCodec: A Dynamic Neural Audio Codec for Low Frame Rates},
+  author={Li, Jiaqi and Qian, Yao and Hu, Yuxuan and Zhang, Leying and Wang, Xiaofei and Lu, Heng and Thakker, Manthan and Li, Jinyu and Zhao, Sheng and Wu, Zhizheng},
+  journal={arXiv preprint arXiv:2510.00981},
+  year={2025}
+}
+
+@article{li2025dualcodec,
+  title={Dualcodec: A low-frame-rate, semantically-enhanced neural audio codec for speech generation},
+  author={Li, Jiaqi and Lin, Xiaolong and Li, Zhekai and Huang, Shixi and Wang, Yuancheng and Wang, Chaoren and Zhan, Zhenpeng and Wu, Zhizheng},
+  journal={Interspeech 2025},
+  year={2025}
+}
+</code></pre></div>
+  </main>
+</body>
+</html>

@@ -4,7 +4,8 @@ prompt, so a delegated question about the site is answered from the prompt inste
 
     python3 demos/build-site-digest.py            # every workspace in workspaces.json that has `pages`
 
-For each page in the workspace's `pages`: the text of the file named by `text`, or else the page's own HTML (one
+For each page in the workspace's `pages` (each cut to the entry's `digest_chars`, when it has one): the text of
+the file named by `text`, or else the page's own HTML (one
 #section of it when the page has an anchor), in English (elements of class `zh`, and `x-show` spans for Chinese,
 are dropped). fourhz.ai also gets the opening of each API document in docs/content.json. The digest goes between
 the BEGIN/END markers at the end of AGENTS.md (added the first time); each page is a fenced text block, so a
@@ -70,7 +71,9 @@ def digest(entry):
             continue  # a page of a web app without a text source has no text in its files
         seen.add(key)
         label = f"{page['page']} ({page.get('about', '')})" + (f', from {source}' if source else '')
-        parts.append((label, page_text(root, page)))
+        text = page_text(root, page)
+        cap = entry.get('digest_chars')  # a site with long pages (whole READMEs) keeps the start of each
+        parts.append((label, text if not cap or len(text) <= cap else text[:cap] + ' …'))
     parts += api_docs(root)
     lines = [BEGIN, '', '## Site content', '',
              'The text of the site, page by page, in English (the site also has Chinese versions). Answer from it; '
