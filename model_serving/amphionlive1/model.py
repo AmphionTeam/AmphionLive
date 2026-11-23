@@ -386,9 +386,10 @@ def load_model(cfg: dict, checkpoint: str, device, *, with_dots: bool = True):
         if model.bridge is not None:
             model.bridge.to(device)
     model.eval()
-    if 'encoder_prime_frames' in cfg:
-        from amphionlive1.live_encoder import build_silence_prime
-        encoder.silence_prime = build_silence_prime(encoder, cfg['encoder_prime_frames'])
+    from amphionlive1.live_encoder import build_silence_prime
+    prime_frames = cfg.get('encoder_prime_frames', 76)
+    encoder.silence_prime = build_silence_prime(encoder, prime_frames)
+    print(f'[model] speech encoder prime: {prime_frames} frames', flush=True)
     if dots is not None:
         dots.set_optimize(False)
     # Speak first (V4.2 on, Duplex fused_call_after_reply): a reply's tool call follows its words as a tool-only
