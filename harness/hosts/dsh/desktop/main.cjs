@@ -103,9 +103,12 @@ function secure(window) {
 }
 function openDetails() {
   if (details && !details.isDestroyed()) { details.show(); return; }
+  // Like the pet: on every desktop and over a full-screen DSH. It cannot go full screen
+  // itself, which would give it a space of its own.
   details = new BrowserWindow({...windowOptions(500, 660), title: 'LiveCode details',
-    alwaysOnTop: true});
+    alwaysOnTop: true, fullscreenable: false});
   secure(details);
+  details.setVisibleOnAllWorkspaces(true, {visibleOnFullScreen: true});
   details.loadFile(join(__dirname, 'pet.html'), {query: {details: '1'}});
   // Inactive: a helper restart must not pull focus, and the talk key, away from DSH.
   details.once('ready-to-show', () => { historyAt = 0; publish(); if (presentation === 'plain') details.showInactive(); });

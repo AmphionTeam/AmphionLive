@@ -154,7 +154,8 @@ speech bubble above it (below it near the top of the screen) shows the latest 90
 characters of the voice model's words as it speaks them, for 12 s after the speech ends;
 it clears when voice stops or the conversation changes, and never takes focus or clicks.
 
-**Plain mode.** The voice window replaces the pet, floats above other windows and follows
+**Plain mode.** The voice window replaces the pet and, like it, floats above other windows on
+every desktop and over full-screen apps, full-screen DSH included. It follows
 the system's light or dark appearance. Under the pet's face and the conversation's title,
 a status card shows the voice state with a waveform and how to talk now. It also shows the bound
 conversation's title, with its id under **会话信息** (Session info); the conversation, your
