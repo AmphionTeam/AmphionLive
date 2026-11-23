@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AmphionTeam/RealComm</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <header class="top"><span class="mark">A</span><a href="../index.html">AmphionTeam</a></header>
+  <main>
+    <div class="crumbs"><a href="../index.html">AmphionTeam</a> / RealComm</div>
+    <section class="repo-head"><h1>RealComm</h1><p>Benchmarking and adapting audio deepfake detection over real communication channels.</p><p class="meta"><span>★ 0 stars</span><span></span><span>github.com/AmphionTeam/RealComm</span></p></section>
+    <div class="readme"><h1 id="realcomm">RealComm</h1>
+<p><strong>A dataset and benchmark for audio deepfake detection over real communication channels</strong></p>
+<p><a href="https://wwwwwli.github.io/RealComm/" rel="noopener" target="_blank">Project page &amp; audio examples</a> · <a href="https://wwwwwli.github.io/RealComm/downloads/RealComm.pdf" rel="noopener" target="_blank">Manuscript draft</a> · <a href="https://huggingface.co/datasets/wli3221134/RealComm" rel="noopener" target="_blank">Dataset on Hugging Face</a> · <a href="https://tefficlabs.com/spoofradar" rel="noopener" target="_blank">Leaderboard · SpoofRadar</a></p>
+<p>RealComm is a dataset and benchmark for audio deepfake detection over real communication channels. It pairs digital speech with recordings of the same utterances transmitted through real mobile calls, covering different input configurations, device routes, and denoising settings. The study also introduces RealComm-Aug, a waveform augmentation pipeline, and evaluates its combination with real-call adaptation using RealCommTrain.</p>
+<p><strong>Release scope: benchmark only.</strong> The first data release will provide RealCommBench and its paired Digital/test references through manually approved Hugging Face access. RealCommTrain and the digital train/dev partitions are not included. The dataset repository remains private while the benchmark package and access terms are prepared.</p>
+<p>RealComm acquisition and device design</p>
+<h2 id="dataset">Dataset</h2>
+<p>The digital source pool contains 2,800 utterances, balanced across bona fide/synthetic speech and English/Mandarin. Synthetic speech covers CosyVoice2, F5-TTS, FlexiVoice, IndexTTS2, MaskGCT, Vevo2, and Minimax.</p>
+<table>
+<thead>
+<tr>
+<th>Partition</th>
+<th style="text-align: right;">Independent source utterances</th>
+<th style="text-align: right;">Call conditions per source</th>
+<th style="text-align: right;">Call recordings</th>
+<th>Release scope</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RealCommTrain / train</td>
+<td style="text-align: right;">224</td>
+<td style="text-align: right;">44</td>
+<td style="text-align: right;">9,856</td>
+<td>Not included</td>
+</tr>
+<tr>
+<td>RealCommTrain / dev</td>
+<td style="text-align: right;">56</td>
+<td style="text-align: right;">44</td>
+<td style="text-align: right;">2,464</td>
+<td>Not included</td>
+</tr>
+<tr>
+<td>RealCommBench / test</td>
+<td style="text-align: right;">560</td>
+<td style="text-align: right;">42</td>
+<td style="text-align: right;">23,520</td>
+<td>Included in the benchmark release</td>
+</tr>
+</tbody>
+</table>
+<p>The digital partitions contain 1,792 training, 448 development, and 560 test utterances. RealCommTrain records a subset of the digital training/development sources; RealCommBench records every digital test source. All versions of a source stay in the same partition.</p>
+<p>The benchmark release includes the <strong>560 paired digital test utterances</strong>, for a total of <strong>24,080 audio files</strong>. Digital training/development data and RealCommTrain remain unreleased.</p>
+<p>Call conditions cover <strong>OtA–Handset</strong>, <strong>OtA–Speakerphone</strong>, and <strong>LtM</strong> (line-to-microphone). OtA denotes over-the-air acoustic injection. Denoising labels distinguish <code>off</code>, <code>on</code>, and <code>not_available</code>; an unavailable switch does not mean denoising is off.</p>
+<h2 id="main-findings">Main findings</h2>
+<p>Complete RealComm evaluation results will be published and maintained on <a href="https://tefficlabs.com/spoofradar" rel="noopener" target="_blank">SpoofRadar</a>, our unified leaderboard for speech deepfake detection. This README summarizes the manuscript's fixed results; the platform will provide the full evaluation tables and subsequent updates. Model/checkpoint versions, evaluation protocols, and training settings will distinguish zero-shot benchmark entries from adaptation results.</p>
+<ul>
+<li><strong>Domain shift:</strong> real-call EER rises by 30.91–37.95 percentage points relative to digital speech for the detectors in the main comparison. Acoustic injection is consistently harder than wired injection.</li>
+<li><strong>RealComm-Aug:</strong> staged waveform augmentation models acoustic propagation, device processing, and call transmission. Augmentation alone lowers call EER for all three adaptation models.</li>
+<li><strong>Combined adaptation:</strong> simulated augmentation and RealCommTrain together yield the lowest pooled call EER for each of the three models.</li>
+<li><strong>Signal analysis:</strong> quality deterioration is associated with larger EER increases across recording conditions for the evaluated detectors. High-frequency energy loss alone does not explain condition difficulty.</li>
+</ul>
+<h3 id="zero-shot-benchmark">Zero-shot benchmark</h3>
+<p>EER (%) on Digital/test and RealCommBench, lower is better. The same source utterances are evaluated before and after real-call transmission; the detectors receive no RealComm adaptation.</p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th style="text-align: right;">Digital</th>
+<th style="text-align: right;">Call</th>
+<th style="text-align: right;">Increase (percentage points)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WavLM-L</td>
+<td style="text-align: right;">4.64</td>
+<td style="text-align: right;">40.00</td>
+<td style="text-align: right;">+35.36</td>
+</tr>
+<tr>
+<td>Whisper</td>
+<td style="text-align: right;">15.71</td>
+<td style="text-align: right;">47.88</td>
+<td style="text-align: right;">+32.17</td>
+</tr>
+<tr>
+<td>AASIST</td>
+<td style="text-align: right;">7.50</td>
+<td style="text-align: right;">40.19</td>
+<td style="text-align: right;">+32.69</td>
+</tr>
+<tr>
+<td>Teffic-Audio</td>
+<td style="text-align: right;">0.00</td>
+<td style="text-align: right;">37.95</td>
+<td style="text-align: right;">+37.95</td>
+</tr>
+<tr>
+<td>DF Arena</td>
+<td style="text-align: right;">7.86</td>
+<td style="text-align: right;">38.77</td>
+<td style="text-align: right;">+30.91</td>
+</tr>
+</tbody>
+</table>
+<p>The initial XLSR-SLS evaluation (38.57% digital / 50.31% call EER) is retained in the manuscript’s protocol discussion. Its weak digital baseline limits interpretation of the additional channel effect, so it is not included in the main comparisons.</p>
+<p>The manuscript also compares input configuration, denoising, language, and generation system in a unified figure.</p>
+<h3 id="adaptation-results">Adaptation results</h3>
+<p>Pooled RealCommBench EER (%), lower is better. F: frozen baseline; A: simulated augmentation; T: real-call adaptation; A+T: their combination.</p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th style="text-align: right;">F</th>
+<th style="text-align: right;">A</th>
+<th style="text-align: right;">T</th>
+<th style="text-align: right;">A+T</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WavLM-L</td>
+<td style="text-align: right;">40.00</td>
+<td style="text-align: right;">38.71</td>
+<td style="text-align: right;">35.48</td>
+<td style="text-align: right;"><strong>34.16</strong></td>
+</tr>
+<tr>
+<td>AASIST</td>
+<td style="text-align: right;">40.19</td>
+<td style="text-align: right;">38.49</td>
+<td style="text-align: right;">37.96</td>
+<td style="text-align: right;"><strong>36.90</strong></td>
+</tr>
+<tr>
+<td>Teffic-Audio</td>
+<td style="text-align: right;">37.94</td>
+<td style="text-align: right;">34.92</td>
+<td style="text-align: right;">23.84</td>
+<td style="text-align: right;"><strong>22.37</strong></td>
+</tr>
+</tbody>
+</table>
+<p>These are the manuscript's matched adaptation comparisons. Its separate zero-shot table reports Teffic-Audio at 37.95% under the original inference precision.</p>
+<p>T and A+T use RealCommTrain, which is not part of this release. The benchmark package supports evaluating detectors, but does not by itself enable reproduction of those adaptation training runs.</p>
+<p>Augmentation alone also improves ASVspoof 2021 LA EER for all three adaptation models. External-test improvements are not uniform: A+T raises In-the-Wild EER by 0.38, 0.78, and 0.85 percentage points for WavLM-L, AASIST, and Teffic-Audio. Figure 8 of the manuscript reports public-test changes on a shared scale.</p>
+<h2 id="realcomm-aug">RealComm-Aug</h2>
+<p>RealComm-Aug processing stages and output scenarios</p>
+<p>RealComm-Aug samples a scenario, then samples operations and parameters within it. Acoustic environment, device response and processing, file coding, and call transmission are organized in signal-flow order. Intermediate outputs cover conventional noise, reverberation, device, and file perturbations; call scenarios combine bandwidth changes, communication codecs, and waveform-based packet-loss simulation. An unchanged-input path is also retained.</p>
+<p>Bona fide and synthetic speech share the same augmentation distribution. Simulated call output is passed directly to the detector, without receiver-side acoustic replay. The figure is shared with the manuscript and project page.</p>
+<h2 id="data-access-and-use">Data access and use</h2>
+<p>Dataset: <a href="https://huggingface.co/datasets/wli3221134/RealComm" rel="noopener" target="_blank">RealComm on Hugging Face</a></p>
+<p><strong>Status: benchmark release in preparation.</strong> The repository is currently private. Manual approval is configured, but public access requests and audio downloads are not yet available.</p>
+<p>When the release opens, request access with your Hugging Face account. Approved users will download the data through an authenticated session.</p>
+<ul>
+<li>Use this package only for held-out evaluation. Select checkpoints, thresholds, and hyperparameters on independent training/development data, not on the released test set.</li>
+<li>Evaluate Digital/test (560 utterances) and RealCommBench (23,520 recordings) separately. Compute pooled EER from all scores; do not average subgroup EERs.</li>
+<li>Read the supplied manifests, retain source pairing, and use the same inference protocol across comparisons. Input configurations, routes, and denoising labels support optional subgroup analysis.</li>
+</ul>
+<p>Download instructions and the release license will be added with the data release. The current manuscript remains a draft; use its latest version for detailed protocols and results.</p>
+<p><strong>Why a benchmark-only release?</strong> RealComm follows a phased release strategy. This release prioritizes standardized evaluation and reproduction of the digital-to-call benchmark results. RealCommTrain, including its development split, is outside the scope of the current release; no release date is announced for those partitions.</p>
+<h2 id="resources">Resources</h2>
+<table>
+<thead>
+<tr>
+<th>Resource</th>
+<th>Availability</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://wwwwwli.github.io/RealComm/" rel="noopener" target="_blank">Project page and paired audio examples</a></td>
+<td>Available; English/Mandarin, bona fide/synthetic speech, and multiple call configurations</td>
+</tr>
+<tr>
+<td><a href="https://wwwwwli.github.io/RealComm/downloads/RealComm.pdf" rel="noopener" target="_blank">Manuscript draft</a></td>
+<td>Available; dataset design, benchmark, quality/spectral analysis, and adaptation</td>
+</tr>
+<tr>
+<td><a href="https://tefficlabs.com/spoofradar" rel="noopener" target="_blank">Leaderboard · SpoofRadar</a></td>
+<td>Platform available; complete RealComm evaluation results will be published here</td>
+</tr>
+<tr>
+<td><a href="https://huggingface.co/datasets/wli3221134/RealComm" rel="noopener" target="_blank">Benchmark dataset</a></td>
+<td>RealCommBench + Digital/test only; private preparation with manual approval configured</td>
+</tr>
+</tbody>
+</table></div>
+  </main>
+</body>
+</html>

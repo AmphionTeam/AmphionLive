@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AmphionTeam/AnyAccomp</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <header class="top"><span class="mark">A</span><a href="../index.html">AmphionTeam</a></header>
+  <main>
+    <div class="crumbs"><a href="../index.html">AmphionTeam</a> / AnyAccomp</div>
+    <section class="repo-head"><h1>AnyAccomp</h1><p>AnyAccomp: Generalizable accompaniment generation for vocals and solo instruments, powered by a quantized melodic bottleneck.</p><p class="meta"><span>★ 40 stars</span><span>Python</span><span>github.com/AmphionTeam/AnyAccomp</span></p></section>
+    <div class="readme"><h2 id="anyaccomp-generalizable-accompaniment-generation-via-quantized-melodic-bottleneck">AnyAccomp: Generalizable Accompaniment Generation via Quantized Melodic Bottleneck</h2>
+<div class="flex justify-center items-center gap-2 mt-6 mb-8">
+<a href="https://arxiv.org/abs/2509.14052" rel="noopener" target="_blank">Paper</a>
+<a href="../repos/AnyAccomp.html" target="_blank">Code</a>
+<a href="https://huggingface.co/amphion/anyaccomp" rel="noopener" target="_blank">Model</a>
+<a href="https://anyaccomp.github.io" rel="noopener" target="_blank">Online Demo
+</a>
+</div>
+<h2 id="overview">Overview</h2>
+<p>AnyAccomp is an accompaniment generation framework that addresses two critical challenges faced by existing accompaniment generation models:</p>
+<ol>
+<li>
+<p><strong>Generalization</strong>: Traditional models heavily rely on vocal separation, leading to suboptimal performance in real-world applications. AnyAccomp resolves this through its innovative quantized melodic bottleneck design.</p>
+</li>
+<li>
+<p><strong>Versatility</strong>: The framework extends beyond vocal accompaniment to support solo instruments, significantly broadening its application scenarios.</p>
+</li>
+</ol>
+<p>The workflow of AnyAccomp involves first extracting core melodic features using chromagrams and VQ-VAE, followed by generating matching accompaniments through a flow matching model based on these features.</p>
+<p>Experimental results demonstrate that AnyAccomp not only excels on traditional vocal separation datasets but also significantly outperforms existing solutions for clean vocals and solo instruments, providing a more flexible tool for music creation.</p>
+<p>framework</p>
+<h2 id="issues">Issues</h2>
+<p>If you encounter any issue when using AnyAccomp, feel free to open an issue in this repository. But please use <strong>English</strong> to describe, this will make it easier for keyword searching and more people to participate in the discussion.</p>
+<h2 id="demo-audio">Demo Audio</h2>
+<p>Before diving into the local setup, you can listen to our demo directly in your browser at <strong><a href="https://anyaccomp.github.io" rel="noopener" target="_blank">anyaccomp.github.io</a></strong></p>
+<h2 id="quickstart">Quickstart</h2>
+<p>To run this model, you need to follow the steps below:</p>
+<ol>
+<li>Clone the repository and install the environment.</li>
+<li>Run the Gradio demo / Inference script.</li>
+</ol>
+<h3 id="1-clone-and-environment">1. Clone and Environment</h3>
+<p>In this section, follow the steps below to clone the repository and install the environment.</p>
+<ol>
+<li>Clone the repository.</li>
+<li>Install the environment following the guide below.</li>
+</ol>
+<pre><code class="language-bash">git clone https://github.com/AmphionTeam/AnyAccomp.git
+
+# enter the repositry directory
+cd AnyAccomp
+</code></pre>
+<h3 id="2-download-the-pretrained-models">2. Download the Pretrained Models</h3>
+<p>We provide a simple Python script to download all the necessary pretrained models from Hugging Face into the correct directory.</p>
+<p>Before running the script, make sure you are in the <code>AnyAccomp</code> root directory.</p>
+<p>Run the following command:</p>
+<pre><code class="language-bash">python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='amphion/anyaccomp', local_dir='./pretrained', repo_type='model')"
+</code></pre>
+<p>If you have trouble connecting to Hugging Face, you can try switching to a mirror endpoint before running the command:</p>
+<pre><code class="language-bash">export HF_ENDPOINT=https://hf-mirror.com
+</code></pre>
+<h3 id="3-install-the-environment">3. Install the Environment</h3>
+<p>Before start installing, make sure you are under the <code>AnyAccomp</code> directory. If not, use <code>cd</code> to enter.</p>
+<pre><code class="language-bash">conda create -n anyaccomp python=3.9
+conda activate anyaccomp
+conda install -c conda-forge ffmpeg=4.0
+pip install -r requirements.txt 
+</code></pre>
+<h3 id="run-the-model">Run the Model</h3>
+<p>Once the setup is complete, you can run the model using either the Gradio demo or the inference script.</p>
+<h4>Run Gradio 🤗 Playground Locally</h4>
+<p>You can run the following command to interact with the playground:</p>
+<pre><code class="language-bash">python gradio_app.py
+</code></pre>
+<h4>Inference Script</h4>
+<p>If you want to infer several audios, you can use the python inference script from folder.</p>
+<pre><code class="language-bash">python infer_from_folder.py
+</code></pre>
+<p>By default, the script loads input audio from <code>./example/input</code> and saves the results to <code>./example/output</code>. You can customize these paths in the <a href="./anyaccomp/infer_from_folder.py">inference script</a>.</p>
+<h2 id="model-introduction">Model Introduction</h2>
+<p>We provide the following pretrained checkpoints:</p>
+<table>
+<thead>
+<tr>
+<th>Model Name</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://huggingface.co/amphion/anyaccomp/tree/main/pretrained/vq" rel="noopener" target="_blank">VQ</a></td>
+<td>Extracting core melodic features</td>
+</tr>
+<tr>
+<td><a href="https://huggingface.co/amphion/anyaccomp/tree/main/pretrained/flow_matching" rel="noopener" target="_blank">Flow Matching</a></td>
+<td>Generating matching accompaniments</td>
+</tr>
+<tr>
+<td><a href="https://huggingface.co/amphion/anyaccomp/tree/main/pretrained/vocoder" rel="noopener" target="_blank">Vocoder</a></td>
+<td>Generating matching accompaniments' audios</td>
+</tr>
+</tbody>
+</table>
+<p>You can download all pretrained checkpoints from <a href="https://huggingface.co/amphion/anyaccomp/tree/main" rel="noopener" target="_blank">HuggingFace</a> or use huggingface API.</p>
+<pre><code class="language-python">from huggingface_hub import hf_hub_download
+
+# download semantic codec ckpt
+semantic_code_ckpt = hf_hub_download("amphion/anyaccomp", filename="")
+
+# same for other models
+</code></pre>
+<p>If you having trouble connecting to HuggingFace, you try switch endpoint to mirror site:</p>
+<pre><code class="language-bash">export HF_ENDPOINT=https://hf-mirror.com
+</code></pre>
+<h2 id="citations">Citations</h2>
+<p>If you use AnyAccomp in your research, please cite the following paper:</p>
+<pre><code class="language-bibtex">@article{zhang2025anyaccomp,
+  title={AnyAccomp: Generalizable Accompaniment Generation via Quantized Melodic Bottleneck},
+  author={Zhang, Junan and Zhang, Yunjia and Zhang, Xueyao and Wu, Zhizheng},
+  journal={arXiv preprint arXiv:2509.14052},
+  year={2025}
+}
+</code></pre></div>
+  </main>
+</body>
+</html>

@@ -26,7 +26,7 @@ This directory is the model side of the AmphionLive repository; the client side 
 root. Checkpoints, base models, the Python environment, `third_party/`, `weights/`, `runs/` and recordings are not
 committed.
 
-Contents: [Quick start](#quick-start) · [1. GPU node](#1-the-gpu-node) · [2. Environment](#2-python-environment) ·
+Contents: [Quick start](#quick-start) · [Connection greeting](#connection-greeting) · [1. GPU node](#1-the-gpu-node) · [2. Environment](#2-python-environment) ·
 [3. Models](#3-models) · [4. Server](#4-run-the-server) · [5. Tunnel](#5-the-ssh-tunnel) ·
 [6. Harness](#6-the-harness-on-the-laptop) · [7. Recordings](#7-recordings-and-debugging) ·
 [8. Behaviour](#8-what-to-expect-from-checkpoint-4000) · [9. Troubleshooting](#9-troubleshooting) ·
@@ -61,6 +61,26 @@ pi                                               # then type /live and talk
 ```
 
 The rest of this guide explains each step.
+
+## Connection greeting
+
+AmphionLive clients request a short greeting on every new voice connection. The single-session and batched servers
+choose one of the 15 pre-rendered English lines for the resolved voice. Both Q&A and delegation use the same clips.
+The microphone continues to feed the model and the greeting plays through the client's echo-cancelled voice path.
+If recording is enabled, the greeting starts the assistant track and microphone samples go to the user track.
+A model yield can discard ordinary reply audio while the greeting continues.
+
+The recordings ship in `greetings/` for the five built-in voices. To regenerate them or prepare clips for
+custom references, run from `model_serving/` with the model environment active:
+
+```bash
+python scripts/generate_greetings.py --dots-path /path/to/dots.tts-soar
+```
+
+Use `--voices-dir` and `--output-dir` to generate for a custom set, then point the server's `--greetings-dir` at
+that output. A reference without matching clips connects immediately. `--no-greeting` disables the feature on
+the server. The `session.start` field `greeting: true` advertises the client's support for the
+`session.greeting` JSON frame. Its `audio` is base64-encoded 48 kHz mono PCM16, independent of the reply transport.
 
 ## 1. The GPU node
 
@@ -171,6 +191,13 @@ this setting. Whole-file inference uses the same prefix and discards its output 
 Set `encoder_prime_frames: 0` for cold-start comparisons. Use an even frame count to preserve the encoder's two-frame chunk alignment. When live captions are enabled
 alongside priming, captions run a second streaming encoder pass with the same weights and the original cold
 initial state. Measure capacity with captions enabled before sizing a deployment.
+
+### Post-reply idle pause
+
+After an audible reply ends, the server waits for the queued audio to finish and for three seconds of microphone
+silence. It then pauses encoder and Thinker steps. The microphone stream stays open. WebRTC VAD wakes the
+session on speech, with up to 160 ms of pre-roll and a reset to the configured encoder cache. The feature runs
+in both serving modes. Use `--no-idle-pause` to leave inference running through silence.
 
 ### V4.1 checkpoint-6000 on SRIBD
 
@@ -283,6 +310,8 @@ tuned, and how to tune one for a new checkpoint: [tuning/README.md](tuning/READM
 | --- | --- | --- |
 | `--decode-preset auto` | auto | `v3` or `v4.1` (above), or name one to use it whatever the checkpoint. |
 | `--start-pad-bias -1.5 --bias-window 6 38` | v3 (v4.1: `-1.5`, `10 38`) | The model sometimes misses the moment to start replying after you stop talking (it wanted to, by a small margin, and stays silent). This lowers the "stay silent" logit by 1.5, only 0.5–3 s after your speech ends (microphone energy) and only until a reply starts. `--start-pad-bias 0` turns it off. |
+| `--force-reply-after 2.5` | on | When you have spoken (WebRTC VAD, at least 0.4 s while no reply plays) and 2.5 s of silence follow without a reply, the next token is forced to `<|im_start|>`; the model still writes the reply. It catches turns the start bias cannot: V4.2 checkpoint-4000 never answers 「你帮我写个贪吃蛇的小游戏在这个网站」 (it waits for the phrase to go on) and answers it this way 2.5 s after you stop. Forced starts carry `"forced": true` on `reply.started` and in the frame trace. `0` turns it off; `decode` can set it per session. |
+| `--prompt-language zh` | `en` | Select the system prompt language for new calls. A client may set `prompt_language` to `en` or `zh` in `session.start`. The server echoes the selection in `session.ready`. Both Q&A and delegation support this setting. |
 | `--opening-pad-bias` | off | Batched server only. A stronger start bias (e.g. `-3.5`) used instead of `--start-pad-bias` until the session's first reply, then the usual bias. A lone opening "hello" otherwise waits 6–12 s for an answer; on 13 replayed calls `-3.5` brought the first reply to 2.5–3.1 s without changing later turns (a whole-call `-3.5` tripled the replies of a 70 s call). Side effect: a long pause inside the opening sentence can draw an "ok, go on". |
 | `--yield-window 3 --yield-threshold 0.25` | v3 (v4.1: `3`, `0.03`) | Stop talking (yield) when the combined yield probability of the last 3 frames, 1 − Π(1 − p), reaches the threshold. |
 | `--yield-readout auto` | `real` | V4.1's yield head also has a learned null state for the Thinker's, read in training on dropped frames. On text-writing frames `null` reads it instead of the Thinker state and `either` takes the larger of the two probabilities; other frames always read the Thinker state. On V4.1's held-out sessions the null state added false stops without catching more barge-ins, so `auto` reads the Thinker state. |
@@ -290,6 +319,11 @@ tuned, and how to tune one for a new checkpoint: [tuning/README.md](tuning/READM
 | `--yield-speech-grace-frames 0` | v3 (v4.1: `3`) | Keep confirmed user speech valid within the same reply for up to this many additional 80 ms frames. A fresh score must still cross the yield threshold. Explicit `0` disables the grace period. |
 | `--talker-from`, `--thinker-base` | off | Another checkpoint's talker, and the base a LoRA checkpoint merges into ([The checkpoint](#the-checkpoint)). |
 | `--talker-initial-silence-patches` | `2` | The talker conditions on two silent patches to improve opening-word pronunciation. It processes them as stable text becomes available and omits their audio from playback. Set to `1` for one patch or `0` to disable. Applies to single-session and batched serving. |
+| `--reply-overlap` | `queue` | A reply that starts while the previous one is still speaking (a tool result arrived, or the model added a second reply) waits: the previous reply says the rest of its text, then the new one speaks. `cut` stops the previous reply at once, as before, which the user hears as a sentence cut off and often said again. A barge-in (yield) still stops everything. Single-session and batched serving.  A reply the user talked over is cut instead, as a barge-in would, since the new reply answers them. |
+| `--reply-gap-ms` | `200` | The silence between a finished reply and the queued one after it. |
+| `--force-result-after` | `0` (off) | Seconds after a backend's final result (`result done` / `result failed`) is read with no reply playing and the user quiet, after which a reply is forced to start (the model still writes it), so a result is never read in silence. For example `1.5`. |
+| `--force-yield-after` | `0` (off) | Seconds of the user talking over a speaking reply (short pauses allowed) after which the reply stops as a barge-in even when the yield score stays low, as ckpt-6000's often do. Off unless set (for example `3`). |
+| `--hold-tool-while-speaking-ms` | `600` | A backend event (the agent's progress or result) that arrives while the user is talking waits until they have been quiet this long (at most 6 s), so the model reads the user's words first instead of answering the event and dropping them. `0` reads events at once. Single-session server only. |
 | `--talker process` | on | dots runs in its own process on the same GPU, beside the 80 ms frame loop. `inline` is simpler but needs a fast CPU. |
 | `--cpu-threads 4` | on | torch CPU threads per process. One thread per visible core (often 100+) burns a container's CPU quota and throttles the frame loop. Applied before the warm-up: compiled code records the thread count, and a later change recompiles it live. |
 | `--dots-optimize` | on | dots' compiled fast path. Needed for real time. |

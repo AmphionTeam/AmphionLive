@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AmphionTeam/debatts</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <header class="top"><span class="mark">A</span><a href="../index.html">AmphionTeam</a></header>
+  <main>
+    <div class="crumbs"><a href="../index.html">AmphionTeam</a> / debatts</div>
+    <section class="repo-head"><h1>debatts</h1><p>Debatts: Zero-shot text-to-speech for debate rebuttal, with the Debatts-Data dataset</p><p class="meta"><span>★ 5 stars</span><span>HTML</span><span>github.com/AmphionTeam/debatts</span></p></section>
+    <div class="readme"><h1 id="debatts">Debatts</h1>
+<h2 id="overview">Overview</h2>
+<p>Debatts is a novel zero-shot text-to-speech synthesis system designed for rebuttal, where a speaker synthesizes their own persuasive articulation given the context from the opposing side. This page provides an overview of the <strong>Debatts</strong> model, the <strong>Debatts-Data</strong> dataset, and demonstrates the performance of the system compared to baseline models.</p>
+<h2 id="abstract">Abstract</h2>
+<p>In debating, rebuttal is one of the most critical stages, where a speaker addresses the arguments presented by the opposing side. During this process, the speaker synthesizes their own persuasive articulation given the context from the opposing side. This work proposes a novel zero-shot text-to-speech synthesis system for rebuttal, namely <strong>Debatts</strong>. Debatts takes two speech prompts, one from the opposing side (i.e., opponent) and one from the speaker. The prompt from the opponent is supposed to provide debating style prosody, and the prompt from the speaker provides identity information. In particular, we pretrain the Debatts system from in-the-wild dataset, and integrate an additional reference encoder to take debating prompt for style. In addition, we also create a debating dataset to develop Debatts. In this setting, Debatts can generate a debating-style speech in rebuttal for any voices. Experimental results confirm the effectiveness of the proposed system in comparison with the classic zero-shot TTS systems.</p>
+<h2 id="the-debatts-data-dataset">The Debatts-Data Dataset</h2>
+<h3 id="overview">Overview</h3>
+<p>The <code>Debatts-Data</code> dataset is constructed from a vast collection of professional Mandarin speech data sourced from diverse video platforms and podcasts on the Internet. The in-the-wild collection approach ensures real and natural rebuttal speech. This is the first Mandarin rebuttal speech dataset for expressive text-to-speech synthesis. The dataset contains annotations of transcription, duration, and style embed.</p>
+<h3 id="dataset-statistics">Dataset Statistics</h3>
+<p>The following table provides a comparison of publicly available debate datasets:</p>
+<table>
+<thead>
+<tr>
+<th>Dataset</th>
+<th>Lang</th>
+<th>Num of Spks</th>
+<th>Duration (hrs)</th>
+<th>Text/Speech</th>
+<th>SR (kHz)</th>
+<th>Wild/Studio</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>V.Debate [1]</td>
+<td>EN</td>
+<td>-</td>
+<td>24 (E.)</td>
+<td>T</td>
+<td>-</td>
+<td>W</td>
+</tr>
+<tr>
+<td>Record [2]</td>
+<td>EN</td>
+<td>10</td>
+<td>6 (E.)</td>
+<td>T+S</td>
+<td>44.1</td>
+<td>S</td>
+</tr>
+<tr>
+<td>Rebuttal [3]</td>
+<td>EN</td>
+<td>14</td>
+<td>27 (E.)</td>
+<td>T+S</td>
+<td>-</td>
+<td>S</td>
+</tr>
+<tr>
+<td>DBates [4]</td>
+<td>EN</td>
+<td>140</td>
+<td>70 (E.)</td>
+<td>T+S</td>
+<td>16</td>
+<td>W</td>
+</tr>
+<tr>
+<td>Debatts-data</td>
+<td>ZH</td>
+<td>2350</td>
+<td>111.9</td>
+<td>T+S</td>
+<td>16</td>
+<td>W</td>
+</tr>
+</tbody>
+</table>
+<h3 id="references">References</h3>
+<ol>
+<li>Vivesdebate: A new annotated multilingual corpus of argumentation in a debate tournament. <em>Applied Sciences</em>, 11(15), 7160.</li>
+<li>A recorded debating dataset. <em>arXiv preprint arXiv:1709.06438</em>.</li>
+<li>A dataset of general-purpose rebuttal. <em>arXiv preprint arXiv:1909.00393</em>.</li>
+<li>Dbates: Dataset for discerning benefits of audio, textual, and facial expression features in competitive debate speeches. <em>IEEE Transactions on Affective Computing</em>, 14(2), 1028-1043.</li>
+</ol>
+<h2 id="the-debatts-data-preprocessing-pipeline">The Debatts-Data Preprocessing Pipeline</h2>
+<p><code>Debatts-Data Pipe</code> is the first open-source preprocessing pipeline designed to transform in-the-wild professional debating speech data into annotated, high-quality rebuttal data for text-to-speech generation. It encompasses five key steps:</p>
+<ol>
+<li>Moderator detection</li>
+<li>Rebuttal session extraction</li>
+<li>Speaker diarization</li>
+<li>Overlap deletion</li>
+<li>Merging and speech enhancement with metadata extraction</li>
+</ol>
+<p>The pipeline introduces a precise methodology for detecting moderators within extensive competitive speech datasets, facilitating the extraction of relevant sections based on moderator cues. This approach is adaptable to other languages with minimal modifications and can be extended to any context involving moderator-led discussions.</p>
+<h2 id="the-debatts-model-architecture">The Debatts Model Architecture</h2>
+<p><code>Debatts</code> is the first zero-shot debating text-to-speech (TTS) system that leverages the opponent's speech as a style prompt, alongside the target speaker's speech as a speaker identification prompt. It features a two-stage model architecture comprising:</p>
+<ol>
+<li><strong>Text-to-Semantic Stage</strong>: The model predicts target semantic tokens by integrating the semantic tokens from both the opponent and the target speaker, along with the text tokens.</li>
+<li><strong>Semantic-to-Acoustic Stage</strong>: The model generates speech with a debating style based on the concatenated target speaker's and predicted semantic tokens, combined with the target speaker's acoustic tokens.</li>
+</ol>
+<p>This approach enables the generation of natural and expressive rebuttal speech for any voice.</p>
+<h2 id="demos">Demos</h2>
+<p>In this section, we demonstrate the zero-shot TTS performance of the Debatts compared to the baseline models. The samples below highlight the effectiveness of Debatts in generating rebuttal-style speech in comparison to the baseline system. Some detailed explanations and examples can be found on link https://amphionspace.github.io/debatts/.</p></div>
+  </main>
+</body>
+</html>

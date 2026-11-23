@@ -15,6 +15,11 @@ wrote it, through the bridge) and decodes one patch, or stalls until the next to
 - ``('frame', f)``: frame ``f`` is over; the talker runs if a patch is due.
 - ``('end', rid)``: the frame loop closed the reply (a new one started, or the session ended).
 
+A reply that starts while another is still speaking waits by default (``overlap='queue'``): the speaking reply says
+the rest of its text, ``gap_ms`` of silence follows, then the next one speaks. A ``yield`` (the user cut in) stops
+the speaking reply and drops the waiting ones. ``overlap='cut'`` keeps the old behaviour: the new reply replaces the
+speaking one at once.
+
 It answers ``('audio', rid, f, pcm48k)`` and ``('done', rid, reason)``. ``LocalTalker`` runs it inline in the frame
 loop; ``ProcessTalker`` runs it in its own process on the same GPU, so dots' patches don't add to the Thinker's
 80 ms budget (both are bound by kernel launches, not by the GPU).
@@ -37,12 +42,28 @@ from amphionlive1.layout import DOTS_SR, SR
 
 
 DEFAULT_INITIAL_SILENCE_PATCHES = 2
+DEFAULT_REPLY_OVERLAP = 'queue'
+DEFAULT_REPLY_GAP_MS = 200
 
 
 def add_initial_silence_argument(parser):
     parser.add_argument('--talker-initial-silence-patches', type=int, choices=(0, 1, 2),
                         default=DEFAULT_INITIAL_SILENCE_PATCHES,
                         help='internal silent patches before speech, omitted from playback (default: %(default)s)')
+
+
+def add_reply_overlap_arguments(parser):
+    parser.add_argument('--reply-overlap', choices=('queue', 'cut'), default=DEFAULT_REPLY_OVERLAP,
+                        help='a reply that starts while another is still speaking: queue finishes the speaking one '
+                             'first; cut stops it at once (default: %(default)s)')
+    parser.add_argument('--reply-gap-ms', type=int, default=DEFAULT_REPLY_GAP_MS,
+                        help='silence between a finished reply and the queued one after it (default: %(default)s)')
+
+
+def reply_overlap(cfg: dict) -> dict:
+    """A talker process's TalkerWorker settings for replies that overlap (the server's --reply-overlap/-gap-ms)."""
+    return {'overlap': cfg.get('reply_overlap', DEFAULT_REPLY_OVERLAP),
+            'gap_ms': int(cfg.get('reply_gap_ms', DEFAULT_REPLY_GAP_MS))}
 
 
 @torch.no_grad()
@@ -285,8 +306,12 @@ def voice_condition(model, wave16: torch.Tensor, device):
 
 
 class TalkerWorker:
+    # A worker made without __init__ (tests, tools) behaves as before reply queueing: one reply, cut by the next.
+    overlap, gap_samples, waiting = 'cut', 0, ()
+
     def __init__(self, model, g_cond, *, eos_threshold: float = 0.8, batched=None, dit=None, enc=None,
-                 number_words: bool = False, tags: Optional[dict] = None):
+                 number_words: bool = False, tags: Optional[dict] = None, overlap: str = DEFAULT_REPLY_OVERLAP,
+                 gap_ms: int = DEFAULT_REPLY_GAP_MS):
         """``model`` needs ``dots``, ``bridge`` and ``mimo_tokenizer`` (a FlexiSLMDuplex with dots has them).
         ``number_words``: dots reads the reply with numbers in words (``talker_text``), for checkpoints trained with
         ``talker_number_words``; a number that may still grow is held back, as in training.
@@ -299,52 +324,112 @@ class TalkerWorker:
         self.dit, self.enc = dit, enc          # batched_dit pools (with ``batched``), or None
         self.device = next(model.dots.core.parameters()).device
         self.reply = None
+        self.waiting: list[dict] = []    # replies started while ``reply`` still speaks (overlap 'queue'), in order
+        self.overlap = overlap
+        self.gap_samples = max(0, int(DOTS_SR * gap_ms / 1000))
         self.log = None     # set to a callable to get one line per finished reply (statuses, step times)
+
+    def _speaking(self) -> bool:
+        """Whether a new reply must wait: the current one has words to say and has not been cut."""
+        reply = self.reply
+        if self.overlap != 'queue':
+            return False
+        if self.waiting:
+            return True
+        return reply is not None and not reply['talker'].done and not reply['yield'] and \
+            bool(reply['ids'] or reply['talker'].patches)
+
+    def _find(self, rid):
+        if self.reply is not None and self.reply['rid'] == rid:
+            return self.reply
+        return next((reply for reply in self.waiting if reply['rid'] == rid), None)
+
+    def _promote(self, f: int) -> None:
+        """The next waiting reply speaks now (its patches were due while it waited), after a gap of silence."""
+        self.reply = reply = self.waiting.pop(0)
+        if reply['next_patch'] != float('inf'):
+            reply['next_patch'] = min(reply['next_patch'], f + 1)
+        reply['gap'] = self.gap_samples > 0
 
     def handle(self, message: tuple) -> list[tuple]:
         kind, reply = message[0], self.reply
         if kind in ('prepare', 'start'):
             rid = message[1]
-            if reply is None or reply['rid'] != rid:
-                self._report()
-                if reply is not None and not reply['talker'].done:
-                    reply['talker']._release()
+            target = self._find(rid)
+            if target is None:
                 # No patch is due until the reply's start.
-                self.reply = reply = {'rid': rid, 'ids': [], 'hidden': [], 'text_finished': False, 'pushed': 0,
-                                      'text': '', 'mimo_ends': [], 'dots': None, 'next_patch': float('inf'),
-                                      'yield': False, 'trace': [], 'talker': self._new_turn()}
+                target = {'rid': rid, 'ids': [], 'hidden': [], 'text_finished': False, 'pushed': 0,
+                          'text': '', 'mimo_ends': [], 'dots': None, 'next_patch': float('inf'),
+                          'yield': False, 'trace': [], 'talker': self._new_turn(), 'gap': False}
+                if self._speaking():
+                    self.waiting.append(target)
+                else:
+                    self._report()
+                    if reply is not None and not reply['talker'].done:
+                        reply['talker']._release()
+                    self.reply = target
             if kind == 'start':
-                reply['next_patch'] = message[2] + 1 + dx.SPEECH_DELAY_FRAMES
+                target['next_patch'] = message[2] + 1 + dx.SPEECH_DELAY_FRAMES
             return []
         if kind == 'frame':
-            if reply is None:
+            if reply is None and not self.waiting:
                 return []
             sent = message[2] if len(message) > 2 else None
             return self._frame(message[1], None if sent is None else time.time() - sent)
-        if reply is None or message[1] != reply['rid']:
+        target = self._find(message[1])
+        if target is None:
+            return []
+        if kind == 'yield':
+            # The user cut in: the speaking reply stops at its next step and the waiting ones never speak.
+            dropped = [('done', waiting['rid'], 'yield') for waiting in self.waiting]
+            for waiting in self.waiting:
+                waiting['talker']._release()
+            self.waiting = []
+            if self.reply is not None:
+                self.reply['yield'] = True
+            return dropped
+        if target is not reply:
+            # A waiting reply: its text arrives as the Thinker writes it; it speaks after the current one.
+            if kind == 'token':
+                self._add_token(target, message)
+            elif kind == 'finished':
+                target['text_finished'], target['dots'] = True, None
+            elif kind == 'next_patch':
+                target['next_patch'] = message[2]
+            elif kind == 'end':
+                target['talker']._release()
+                self.waiting.remove(target)
             return []
         if kind == 'token':
-            hidden = message[3]
-            if not isinstance(hidden, torch.Tensor):      # from ProcessTalker: (float32 array, dtype name)
-                hidden = torch.from_numpy(hidden[0]).to(self.device, getattr(torch, hidden[1]))
-            reply['ids'].append(message[2])
-            # Decoded once per token: the text, and its length after each token (to pair dots tokens with states).
-            reply['text'] = mimo_decode(self.model, reply['ids'])
-            reply['mimo_ends'].append(len(reply['text']))
-            reply['dots'] = None
-            reply['hidden'].append(hidden.to(self.device))
+            self._add_token(reply, message)
         elif kind == 'finished':
             reply['text_finished'] = True
             reply['dots'] = None       # a held-back trailing number is final now
         elif kind == 'next_patch':
             reply['next_patch'] = message[2]
-        elif kind == 'yield':
-            reply['yield'] = True
         elif kind == 'end':
             self._report()
             reply['talker']._release()
             self.reply = None
         return []
+
+    def _add_token(self, reply: dict, message: tuple) -> None:
+        hidden = message[3]
+        if not isinstance(hidden, torch.Tensor):      # from ProcessTalker: (float32 array, dtype name)
+            hidden = torch.from_numpy(hidden[0]).to(self.device, getattr(torch, hidden[1]))
+        reply['ids'].append(message[2])
+        # Decoded once per token: the text, and its length after each token (to pair dots tokens with states).
+        reply['text'] = mimo_decode(self.model, reply['ids'])
+        reply['mimo_ends'].append(len(reply['text']))
+        reply['dots'] = None
+        reply['hidden'].append(hidden.to(self.device))
+
+    def release_all(self) -> None:
+        """The session is over: every reply, speaking or waiting, stops."""
+        for reply in [self.reply, *self.waiting]:
+            if reply is not None and not reply['talker'].done:
+                reply['talker']._release()
+        self.reply, self.waiting = None, []
 
     def _report(self) -> None:
         reply = self.reply
@@ -390,6 +475,8 @@ class TalkerWorker:
     def plan_frame(self, f: int, lag=None):
         """Frame ``f``'s talker step, decided now (the text known so far): (plan, []) when a step is due, else
         (None, outputs). ``finish_frame`` books the step's result."""
+        if (self.reply is None or self.reply['talker'].done) and self.waiting:
+            self._promote(f)
         reply = self.reply
         if reply is None:
             return None, []
@@ -435,6 +522,10 @@ class TalkerWorker:
     def finish_frame(self, plan: dict, status: str, audio: list) -> list[tuple]:
         reply, rid, f, final = plan['reply'], plan['rid'], plan['f'], plan['final']
         out = list(audio)
+        if reply.get('gap') and any(item[0] == 'audio' or (item[0] == 'audio_pending' and item[4]) for item in out):
+            # A queued reply's first sound: the silence between it and the reply before it.
+            out.insert(0, ('audio', rid, f, torch.zeros(self.gap_samples)))
+            reply['gap'] = False
         reply['trace'].append((f, status, time.perf_counter() - plan['tick'], plan['lag']))
         if status == 'stall':
             reply['next_patch'] = f + 1
@@ -445,6 +536,8 @@ class TalkerWorker:
                 if self.reply is reply:
                     self._report()
                     self.reply = None
+                    if self.waiting:
+                        self._promote(f)
                 out.append(('done', rid, 'eos'))
         return out
 
@@ -545,7 +638,7 @@ def _talker_main(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: floa
             warm_up_talker(model, g_cond, warmup_patches)
             warm_up_bridge(model, g_cond, patches=warmup_patches)
     worker = TalkerWorker(model, g_cond, eos_threshold=eos_threshold,
-                          number_words=bool(cfg.get('talker_number_words', False)))
+                          number_words=bool(cfg.get('talker_number_words', False)), **reply_overlap(cfg))
     voices = {voice_ref: g_cond}
     worker.log = lambda line: print(line, flush=True)
     outbox.put(('ready', time.time() - t))
@@ -558,7 +651,7 @@ def _talker_main(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: floa
                     return
                 continue
             if message[0] == 'reset':
-                worker.reply = None
+                worker.reply, worker.waiting = None, []
                 if len(message) > 1 and message[1]:     # the session's voice: a reference recording
                     if message[1] not in voices:
                         voices[message[1]] = voice_condition(model, load_wave(message[1]), device)
@@ -770,12 +863,14 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
                         workers[sid] = TalkerWorker(model, voice(message[2]), eos_threshold=eos_threshold,
                                                     batched=llm_rows, dit=dit, enc=enc,
                                                     number_words=bool(cfg.get('talker_number_words', False)),
-                                                    tags=tag_spec if len(message) > 3 and message[3] else None)
+                                                    tags=tag_spec if len(message) > 3 and message[3] else None,
+                                                    **reply_overlap(cfg))
+
                         workers[sid].log = lambda line, sid=sid: print(f'[talker s{sid}] {line[9:]}', flush=True)
                     elif kind == 'close':
                         worker = workers.pop(sid, None)
-                        if worker is not None and worker.reply is not None:
-                            worker.reply['talker']._release()
+                        if worker is not None:
+                            worker.release_all()
                     elif sid in workers and stepper is not None and message[2][0] == 'frame':
                         sent = message[2][2] if len(message[2]) > 2 else None
                         plan, out = workers[sid].plan_frame(message[2][1], None if sent is None else time.time() - sent)

@@ -39,3 +39,14 @@ def test_warm_up_without_a_bridge_feeds_text_and_no_states(monkeypatch):
     assert [s[0] for s in seen] == [1, 2, 3, None, None]
     assert all(hidden is None for _, hidden, _ in seen)
     assert [s[2] for s in seen] == [False, False, False, True, True]
+
+
+def test_explicit_zero_speech_delay_overrides_the_checkpoint(tmp_path):
+    from amphionlive1.run_settings import run_settings
+
+    (tmp_path / 'train_config.yaml').write_text('speech_delay_frames: 1\n')
+    args = SimpleNamespace(checkpoint=str(tmp_path), config='', speech_delay_frames='0')
+    settings, _ = run_settings(args, {})
+    assert settings['speech_delay_frames'] == 0
+    args.speech_delay_frames = 'auto'
+    assert run_settings(args, {})[0]['speech_delay_frames'] == 1

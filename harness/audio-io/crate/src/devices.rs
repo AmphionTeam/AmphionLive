@@ -123,20 +123,26 @@ impl OpenOutput {
 pub(crate) fn playout_queue(sample_rate: u32, channels: usize) -> (OutputSink, OutputSource) {
     let frames = |millis: usize| sample_rate as usize * millis / 1_000;
     let (producer, consumer) = HeapRb::new(frames(PLAYOUT_QUEUE_MILLIS) * channels).split();
+    let (protected, protected_rx) = HeapRb::new(frames(PLAYOUT_QUEUE_MILLIS) * channels).split();
     (
         OutputSink {
             producer,
+            protected,
             channels,
             sample_rate,
             prime_samples: frames(PLAYOUT_PRIME_MILLIS) * channels,
         },
-        OutputSource { consumer },
+        OutputSource {
+            consumer,
+            protected: protected_rx,
+        },
     )
 }
 
 /// The decoder side of the playout queue.
 pub struct OutputSink {
     producer: HeapProd<f32>,
+    protected: HeapProd<f32>,
     channels: usize,
     sample_rate: u32,
     prime_samples: usize,
@@ -144,46 +150,63 @@ pub struct OutputSink {
 
 impl OutputSink {
     pub fn push_interleaved(&mut self, samples: &[f32]) {
+        self.push(samples, false);
+    }
+
+    pub fn push_protected_interleaved(&mut self, samples: &[f32]) {
+        self.push(samples, true);
+    }
+
+    fn push(&mut self, samples: &[f32], protected: bool) {
         debug_assert_eq!(samples.len() % self.channels, 0);
-        if self.producer.is_empty() {
-            self.producer
-                .push_iter(std::iter::repeat_n(0.0, self.prime_samples));
+        let prime = self.queued_frames() == 0;
+        let producer = if protected {
+            &mut self.protected
+        } else {
+            &mut self.producer
+        };
+        if prime {
+            producer.push_iter(std::iter::repeat_n(0.0, self.prime_samples));
         }
         // Whole frames only, so a full queue never shifts channel alignment.
-        let room = self.producer.vacant_len() / self.channels * self.channels;
-        self.producer
-            .push_slice(&samples[..samples.len().min(room)]);
+        let room = producer.vacant_len() / self.channels * self.channels;
+        producer.push_slice(&samples[..samples.len().min(room)]);
     }
 
     /// How long audio pushed now waits in the queue: what is queued, or the
     /// silence a dry queue is primed with.
     pub fn wait(&self) -> Duration {
-        let samples = if self.producer.is_empty() {
-            self.prime_samples
+        let queued = self.queued_frames();
+        let frames = if queued == 0 {
+            self.prime_samples / self.channels
         } else {
-            self.producer.occupied_len()
+            queued
         };
-        Duration::from_secs_f64(samples as f64 / self.channels as f64 / f64::from(self.sample_rate))
+        Duration::from_secs_f64(frames as f64 / f64::from(self.sample_rate))
     }
 
     /// Frames waiting for the device, so a producer can pace itself instead of overflowing.
     pub fn queued_frames(&self) -> usize {
-        self.producer.occupied_len() / self.channels
+        (self.producer.occupied_len() + self.protected.occupied_len()) / self.channels
     }
 }
 
 /// The device-callback side of the playout queue.
 pub struct OutputSource {
     consumer: HeapCons<f32>,
+    protected: HeapCons<f32>,
 }
 
 impl OutputSource {
-    /// Fills one device period; suppressed audio is drained but not played.
+    /// Fills one device period, draining suppressed reply audio silently.
     pub fn fill(&mut self, output: &mut [f32], suppressed: bool) {
-        let read = self.consumer.pop_slice(output);
-        output[read..].fill(0.0);
+        let greeting_samples = self.protected.pop_slice(output);
+        let reply = &mut output[greeting_samples..];
+        let read = self.consumer.pop_slice(reply);
         if suppressed {
-            output.fill(0.0);
+            reply.fill(0.0);
+        } else {
+            reply[read..].fill(0.0);
         }
     }
 }

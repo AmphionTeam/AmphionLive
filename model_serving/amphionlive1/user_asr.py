@@ -209,11 +209,21 @@ class UserTranscriber:
     def open(self) -> UserStream:
         if not self.free:
             raise RuntimeError('transcriber full')
-        r = self.free.pop()
+        stream = UserStream(self.free.pop())
+        self._reset_prediction(stream.row)
+        return stream
+
+    def restart_utterance(self, stream: UserStream) -> list[dict]:
+        """Finish the current caption and reset its prediction state after omitted silence."""
+        events = self.finalize(stream)
+        self._reset_prediction(stream.row)
+        stream.idle = 0
+        return events
+
+    def _reset_prediction(self, r: int) -> None:
         self.h[:, r] = self.h0[:, 0]
         self.c[:, r] = self.c0[:, 0]
         self.g[r] = self.g0[0]
-        return UserStream(r)
 
     def close(self, stream: UserStream) -> None:
         if stream.row is not None:

@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AmphionTeam/TaDiCodec</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <header class="top"><span class="mark">A</span><a href="../index.html">AmphionTeam</a></header>
+  <main>
+    <div class="crumbs"><a href="../index.html">AmphionTeam</a> / TaDiCodec</div>
+    <section class="repo-head"><h1>TaDiCodec</h1><p>This repository contains a series of works on diffusion-based speech tokenizers, including the official implementation of the paper: &quot;TaDiCodec: Text-aware Diffusion Speech Tokenizer for Speech Language Modeling [NeurIPS 2025]&quot; https://arxiv.org/pdf/2508.16790</p><p class="meta"><span>★ 79 stars</span><span>Python</span><span>github.com/AmphionTeam/TaDiCodec</span></p></section>
+    <div class="readme"><div align="center">
+
+# 🎵 Diffusion-Speech-Tokenizer 🚀
+
+TaDiCodec
+Text-aware
+Diffusion
+Speech
+
+**🔬 Official PyTorch Implementation of TaDiCodec**
+
+<!-- *A series of works on diffusion-based speech tokenizers* -->
+<!-- TODO: replace the paper link to the arXiv link -->
+📄 **Paper**: [TaDiCodec: Text-aware Diffusion Speech Tokenizer for Speech Language Modeling [NeurIPS 2025]](https://arxiv.org/abs/2508.16790)
+
+[![GitHub Stars](https://img.shields.io/github/stars/AmphionTeam/Diffusion-Speech-Tokenizer?style=social)](https://github.com/AmphionTeam/Diffusion-Speech-Tokenizer)
+[![arXiv](https://img.shields.io/badge/arXiv-2508.16790-b31b1b.svg)](https://arxiv.org/abs/2508.16790)
+[![Demo](https://img.shields.io/badge/🎬%20Demo-tadicodec-green)](https://tadicodec.github.io/)
+[![Python](https://img.shields.io/badge/Python-3.8+-3776ab.svg)](https://www.python.org/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.0+-ee4c2c.svg)](https://pytorch.org/)
+[![Hugging Face](https://img.shields.io/badge/🤗%20HuggingFace-tadicodec-yellow)](https://huggingface.co/amphion/TaDiCodec)
+
+<!-- [![ModelScope](https://img.shields.io/badge/🔮%20ModelScope-tadicodec-blue)](https://modelscope.cn/models/amphion/TaDiCodec) -->
+</div>
+<hr/>
+<h2 id="overview">📋 Overview</h2>
+<p>This repository is designed to provide comprehensive implementations for our series of diffusion-based speech tokenizer research works. Currently, it primarily features <a href="https://arxiv.org/abs/2508.16790" rel="noopener" target="_blank"><strong>TaDiCodec</strong></a>, with plans to include additional in-progress works in the future. Specifically, the repository includes:</p>
+<ul>
+<li>🧠 A simple PyTorch implementation of the TaDiCodec tokenizer</li>
+<li>🎯 Token-based zero-shot TTS models based on TaDiCodec:</li>
+<li>🤖 Autoregressive based TTS models</li>
+<li>🌊 <a href="https://arxiv.org/abs/2409.00750" rel="noopener" target="_blank">Masked diffusion (a.k.a. Masked Genrative Model (MGM)</a> based TTS models</li>
+<li>🏋️ Training scripts for tokenizer and TTS models</li>
+<li>🤗 <a href="https://huggingface.co/amphion/tadicodec" rel="noopener" target="_blank">Hugging Face</a> and 🔮 <a href="https://modelscope.cn/models/amphion/tadicodec" rel="noopener" target="_blank">ModelScope</a> (to be updated) for easy access to pre-trained models</li>
+</ul>
+<p>Short Intro on <a href="https://arxiv.org/abs/2508.16790" rel="noopener" target="_blank"><strong>TaDiCodec: Text-aware Diffusion Speech Tokenizer for Speech Language Modeling</strong></a>:</p>
+<p>We introduce the <strong>T</strong>ext-<strong>a</strong>ware <strong>Di</strong>ffusion Transformer Speech <strong>Codec</strong> (TaDiCodec), a novel approach to speech tokenization that employs end-to-end optimization for quantization and reconstruction through a <strong>diffusion autoencoder</strong>, while integrating <strong>text guidance</strong> into the diffusion decoder to enhance reconstruction quality and achieve <strong>optimal compression</strong>. TaDiCodec achieves an extremely low frame rate of <strong>6.25 Hz</strong> and a corresponding bitrate of <strong>0.0875 kbps</strong> with a single-layer codebook for <strong>24 kHz speech</strong>, while maintaining superior performance on critical speech generation evaluation metrics such as Word Error Rate (WER), speaker similarity (SIM), and speech quality (UTMOS).</p>
+<!-- Notably, TaDiCodec employs a single-stage, end-to-end training paradigm, and obviating the need for auxiliary pre-trained models. -->
+<hr/>
+<h2 id="news-updates">📢 News &amp; Updates</h2>
+<div align="center">
+
+### 🔥 Latest Updates 🔥
+
+</div>
+<ul>
+<li><strong>🎉 [2025-09-19]</strong> TaDiCodec is accepted by NeurIPS 2025!</li>
+<li><strong>🚀 [2025-08-25]</strong> We release the offical implementation of TaDiCodec and the TTS models based on TaDiCodec.</li>
+<li><strong>🔥 [2025-08-25]</strong> TaDiCodec paper released! Check out our <a href="https://arxiv.org/abs/2508.16790" rel="noopener" target="_blank">arXiv preprint</a></li>
+<li><strong>📦 [2025-08-25]</strong> Added auto-download functionality from Hugging Face for all models!</li>
+</ul>
+<hr/>
+<h2 id="development-roadmap-todo-list">🚧 Development Roadmap &amp; TODO List</h2>
+<div align="center">
+
+**🔥 Current Status: Active Development 🔥**
+
+*This project is under active development. Check back frequently for updates!*
+
+</div>
+<h3 id="core-tadicodec-implementation">🎯 Core TaDiCodec Implementation</h3>
+<ul>
+<li>[x] 🏗️ <strong>Repository Structure Setup</strong></li>
+<li>[x] 📝 <strong>Documentation Framework</strong></li>
+<li>[x] 🧠 <strong>TaDiCodec Model Architecture</strong></li>
+<li>[x] NAR Llama-style transformers for encoder and decoder architectures</li>
+<li>[x] text-aware flow matching (diffusion) decoder</li>
+<li>[x] vocoder for mel2wav</li>
+<li>[x] ⚡ <strong>Inference Pipeline</strong></li>
+<li>[x] Basic inference pipeline</li>
+<li>[x] Auto-download from Hugging Face</li>
+<li>[ ] Add auto-ASR for text input</li>
+</ul>
+<h3 id="training-infrastructure">🎓 Training Infrastructure</h3>
+<ul>
+<li>[ ] 🏋️ <strong>TaDiCodec Training Scripts</strong></li>
+<li>[ ] 💾 <strong>Dataset and Dataloader</strong></li>
+</ul>
+<h3 id="text-to-speech-models">🎤 Text-to-Speech Models</h3>
+<ul>
+<li>[ ] 🤖 <strong>Autoregressive Models</strong></li>
+<li>[x] Model architecture</li>
+<li>[x] Pre-training models loading and inference</li>
+<li>[ ] Training scripts</li>
+<li>[ ] 🌊 <strong>Masked Diffusion Models</strong></li>
+<li>[x] Model architecture</li>
+<li>[x] Pre-training models loading and inference</li>
+<li>[ ] Training scripts</li>
+</ul>
+<h3 id="evaluation">📊 Evaluation</h3>
+<ul>
+<li>[ ] Add evaluation scripts</li>
+</ul>
+<h3 id="future-works">🪐 Future Works</h3>
+<ul>
+<li>[ ] 🛸 <strong>Diffusion-based Speech Tokenizer without text conditioning</strong></li>
+</ul>
+<hr/>
+<h2 id="pre-trained-models">🤗 Pre-trained Models</h2>
+<h3 id="model-zoo-ready-to-use">📦 Model Zoo - Ready to Use!</h3>
+<p><em>Download our pre-trained models for instant inference</em></p>
+<h3 id="tadicodec">🎵 TaDiCodec</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">Model</th>
+<th style="text-align: center;">🤗 Hugging Face</th>
+<th style="text-align: center;">👷 Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><strong>🚀 TaDiCodec</strong></td>
+<td style="text-align: center;"><a href="https://huggingface.co/amphion/TaDiCodec" rel="noopener" target="_blank">HF</a></td>
+<td style="text-align: center;">✅</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>🚀 TaDiCodec-old</strong></td>
+<td style="text-align: center;"><a href="https://huggingface.co/amphion/TaDiCodec-old" rel="noopener" target="_blank">HF</a></td>
+<td style="text-align: center;">🚧</td>
+</tr>
+</tbody>
+</table>
+<p><em>Note: TaDiCodec-old is the old version of TaDiCodec, the TaDiCodec-TTS-AR-Phi-3.5-4B is based on TaDiCodec-old.</em></p>
+<h3 id="tts-models">🎤 TTS Models</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">Model</th>
+<th style="text-align: center;">Type</th>
+<th style="text-align: center;">LLM</th>
+<th style="text-align: center;">🤗 Hugging Face</th>
+<th style="text-align: center;">👷 Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;"><strong>🤖 TaDiCodec-TTS-AR-Qwen2.5-0.5B</strong></td>
+<td style="text-align: center;">AR</td>
+<td style="text-align: center;">Qwen2.5-0.5B-Instruct</td>
+<td style="text-align: center;"><a href="https://huggingface.co/amphion/TaDiCodec-TTS-AR-Qwen2.5-0.5B" rel="noopener" target="_blank">HF</a></td>
+<td style="text-align: center;">✅</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>🤖 TaDiCodec-TTS-AR-Qwen2.5-3B</strong></td>
+<td style="text-align: center;">AR</td>
+<td style="text-align: center;">Qwen2.5-3B-Instruct</td>
+<td style="text-align: center;"><a href="https://huggingface.co/amphion/TaDiCodec-TTS-AR-Qwen2.5-3B" rel="noopener" target="_blank">HF</a></td>
+<td style="text-align: center;">✅</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>🤖 TaDiCodec-TTS-AR-Phi-3.5-4B</strong></td>
+<td style="text-align: center;">AR</td>
+<td style="text-align: center;">Phi-3.5-mini-instruct</td>
+<td style="text-align: center;"><a href="https://huggingface.co/amphion/TaDiCodec-TTS-AR-Phi-3.5-4B" rel="noopener" target="_blank">HF</a></td>
+<td style="text-align: center;">🚧</td>
+</tr>
+<tr>
+<td style="text-align: center;"><strong>🌊 TaDiCodec-TTS-MGM</strong></td>
+<td style="text-align: center;">MGM</td>
+<td style="text-align: center;">-</td>
+<td style="text-align: center;"><a href="https://huggingface.co/amphion/TaDiCodec-TTS-MGM" rel="noopener" target="_blank">HF</a></td>
+<td style="text-align: center;">✅</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>[ ] ModelScope will be updated soon.</li>
+</ul>
+<h3 id="quick-model-usage">🔧 Quick Model Usage</h3>
+<pre><code class="language-python"># 🤗 Load from Hugging Face with Auto-Download
+from models.tts.tadicodec.inference_tadicodec import TaDiCodecPipline
+from models.tts.llm_tts.inference_llm_tts import TTSInferencePipeline
+from models.tts.llm_tts.inference_mgm_tts import MGMInferencePipeline
+
+# Load TaDiCodec tokenizer (auto-downloads from HF if not found locally)
+tokenizer = TaDiCodecPipline.from_pretrained("amphion/TaDiCodec")
+
+# Load AR TTS model (auto-downloads from HF if not found locally)
+tts_model = TTSInferencePipeline.from_pretrained(
+    tadicodec_path="amphion/TaDiCodec",
+    llm_path="amphion/TaDiCodec-TTS-AR-Qwen2.5-0.5B"
+)
+
+# Load MGM TTS model (auto-downloads from HF if not found locally)
+mgm_model = MGMInferencePipeline.from_pretrained(
+    tadicodec_path="amphion/TaDiCodec",
+    mgm_path="amphion/TaDiCodec-TTS-MGM-0.6B"
+)
+
+# You can also use local paths if you have models downloaded
+# tts_model = TTSInferencePipeline.from_pretrained(
+#     tadicodec_path="./ckpt/TaDiCodec",
+#     llm_path="./ckpt/TaDiCodec-TTS-AR-Qwen2.5-0.5B"
+# )
+</code></pre>
+<hr/>
+<h2 id="quick-start">🚀 Quick Start</h2>
+<h3 id="installation">Installation</h3>
+<h4>Conda Linux</h4>
+<p>Select one of the 2 pytorch lines depending on your hardware</p>
+<pre><code class="language-bash"># Clone the repository
+git clone https://github.com/AmphionTeam/Diffusion-Speech-Tokenizer.git
+cd Diffusion-Speech-Tokenizer
+
+# Install dependencies
+conda create -n tadicodec python=3.10
+conda activate tadicodec
+pip install setuptools wheel psutil packaging ninja numpy hf_xet
+
+# pytorch
+# CUDA
+pip install torch==2.8.0 torchaudio --index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cu128
+# OR CPU only
+pip install torch==2.8.0 torchaudio
+
+pip install flash_attn==2.7.4.post1
+pip install -r requirements.txt
+</code></pre>
+<h4>Conda Windows</h4>
+<p>This assumes you are using powershell
+Select one of the 2 pytorch lines depending on your hardware
+Select one of the 2 flash_attn sections on if you want to use a pre-build whl or to compile your own</p>
+<pre><code class="language-powershell"># Clone the repository
+git clone https://github.com/AmphionTeam/Diffusion-Speech-Tokenizer.git
+cd Diffusion-Speech-Tokenizer
+
+# Install dependencies
+conda create -n tadicodec python=3.10
+conda activate tadicodec
+pip install setuptools wheel psutil packaging ninja numpy hf_xet
+
+# pytorch
+# CUDA
+pip install torch==2.8.0 torchaudio --index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cu128
+# OR CPU only
+pip install torch==2.8.0 torchaudio
+
+# flash_attn
+# use a pre-built wheel
+pip install https://huggingface.co/kim512/flash_attn-2.7.4.post1/resolve/main/flash_attn-2.7.4.post1-cu128-torch2.8.0-cp310-cp310-win_amd64.whl
+# OR compile your own, change MAX_JOBS to match your CPU, ideally 4 to 8. If you have lots of RAM make this number smaller.
+$Env:MAX_JOBS="6"
+$Env:CUDA_PATH="C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8"
+pip install -v flash-attn==2.7.4.post1 --no-build-isolation
+
+
+# install requirements
+pip install -r requirements.txt
+</code></pre>
+<h4>UV Linux</h4>
+<p>Select one of the 2 pytorch lines depending on your hardware</p>
+<pre><code class="language-bash"># Clone the repository
+git clone https://github.com/AmphionTeam/Diffusion-Speech-Tokenizer.git
+cd Diffusion-Speech-Tokenizer
+
+# Install python and dependencies
+uv python install 3.10
+uv venv --python 3.10
+uv pip install setuptools wheel psutil packaging ninja numpy hf_xet
+
+# pytorch
+# CUDA
+pip install torch==2.8.0 torchaudio --index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cu128
+# CPU only
+pip install torch==2.8.0 torchaudio
+
+pip install flash_attn==2.7.4.post1
+pip install -r requirements.txt
+</code></pre>
+<h4>UV Windows</h4>
+<p>This assumes you are using powershell
+Select one of the 2 pytorch lines depending on your hardware
+Select one of the 2 flash_attn sections on if you want to use a pre-build whl or to compile your own</p>
+<pre><code class="language-powershell"># Clone the repository
+git clone https://github.com/AmphionTeam/Diffusion-Speech-Tokenizer.git
+cd Diffusion-Speech-Tokenizer
+
+# Install python and dependencies
+uv python install 3.10
+uv venv --python 3.10
+uv pip install setuptools wheel psutil packaging ninja numpy hf_xet
+
+# pytorch
+# CUDA
+uv pip install torch==2.8.0 torchaudio --index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cu128
+# OR CPU only
+uv pip install torch==2.8.0 torchaudio
+
+# flash_attn
+# use a pre-built wheel
+uv pip install https://huggingface.co/kim512/flash_attn-2.7.4.post1/resolve/main/flash_attn-2.7.4.post1-cu128-torch2.8.0-cp310-cp310-win_amd64.whl
+# OR compile your own, change MAX_JOBS to match your CPU, ideally 4 to 8. If you have lots of RAM make this number smaller.
+$Env:MAX_JOBS="6"
+$Env:CUDA_PATH="C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8"
+uv pip install -v flash-attn==2.7.4.post1 --no-build-isolation
+
+
+# install requirements
+uv pip install -r requirements.txt
+</code></pre>
+<h3 id="auto-download-from-hugging-face">🔄 Auto-Download from Hugging Face</h3>
+<p>All models support automatic download from Hugging Face! Simply use the Hugging Face model ID instead of local paths:</p>
+<pre><code class="language-python"># Models will be automatically downloaded on first use
+from models.tts.tadicodec.inference_tadicodec import TaDiCodecPipline
+from models.tts.llm_tts.inference_llm_tts import TTSInferencePipeline
+
+# Auto-download TaDiCodec
+tokenizer = TaDiCodecPipline.from_pretrained("amphion/TaDiCodec")
+
+# Auto-download TTS pipeline (downloads both TaDiCodec and LLM)
+pipeline = TTSInferencePipeline.from_pretrained(
+    tadicodec_path="amphion/TaDiCodec",
+    llm_path="amphion/TaDiCodec-TTS-AR-Qwen2.5-0.5B"
+)
+</code></pre>
+<p><strong>Note</strong>: Models are cached locally after first download for faster subsequent use.</p>
+<h3 id="basic-usage">Basic Usage</h3>
+<p><strong>Please refer to the <a href="./use_examples">use_examples</a> folder for more detailed usage examples.</strong></p>
+<pre><code class="language-bash">cd Diffusion-Speech-Tokenizer
+
+# conda linux and windows
+conda activate tadicodec
+# UV linux
+./venv/Scripts/activate.sh
+# UV powershell
+.\.venv\Scripts\activate.ps1
+
+# download models
+python test_auto_download.py
+
+cd use_examples
+python test_auto_download.py
+python test_llm_tts.py
+python test_mgm_tts.py
+python test_rec.py
+
+</code></pre>
+<h4>Speech Tokenization and Reconstruction</h4>
+<pre><code class="language-python"># Example: Using TaDiCodec for speech tokenization
+import torch
+import soundfile as sf
+from models.tts.tadicodec.inference_tadicodec import TaDiCodecPipline
+
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+# Auto-download from Hugging Face if not found locally
+pipe = TaDiCodecPipline.from_pretrained(ckpt_dir="amphion/TaDiCodec", device=device)
+
+# Or use local path if you have models downloaded
+# pipe = TaDiCodecPipline.from_pretrained(ckpt_dir="./ckpt/TaDiCodec", device=device)
+
+# Text of the prompt audio
+prompt_text = "In short, we embarked on a mission to make America great again, for all Americans."
+# Text of the target audio
+target_text = "But to those who knew her well, it was a symbol of her unwavering determination and spirit."
+
+# Input audio path of the prompt audio
+prompt_speech_path = "./use_examples/test_audio/trump_0.wav"
+# Input audio path of the target audio
+speech_path = "./use_examples/test_audio/trump_1.wav"
+
+rec_audio = pipe(
+    text=target_text,
+    speech_path=speech_path,
+    prompt_text=prompt_text,
+    prompt_speech_path=prompt_speech_path
+)
+sf.write("./use_examples/test_audio/trump_rec.wav", rec_audio, 24000)
+</code></pre>
+<h4>Zero-shot TTS with TaDiCodec</h4>
+<pre><code class="language-python">import torch
+import soundfile as sf
+from models.tts.llm_tts.inference_llm_tts import TTSInferencePipeline
+# from models.tts.llm_tts.inference_mgm_tts import MGMInferencePipeline
+
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+# Create AR TTS pipeline with auto-download from Hugging Face
+pipeline = TTSInferencePipeline.from_pretrained(
+    tadicodec_path="amphion/TaDiCodec",
+    llm_path="amphion/TaDiCodec-TTS-AR-Qwen2.5-0.5B",
+    device=device,
+)
+
+# Or use local paths if you have models downloaded
+# pipeline = TTSInferencePipeline.from_pretrained(
+#     tadicodec_path="./ckpt/TaDiCodec",
+#     llm_path="./ckpt/TaDiCodec-TTS-AR-Qwen2.5-0.5B",
+#     device=device,
+# )
+
+# Generate speech with code-switching support
+audio = pipeline(
+    text="但是 to those who 知道 her well, it was a 标志 of her unwavering 决心 and spirit.",
+    prompt_text="In short, we embarked on a mission to make America great again, for all Americans.",
+    prompt_speech_path="./use_examples/test_audio/trump_0.wav",
+)
+
+sf.write("./use_examples/test_audio/lm_tts_output.wav", audio, 24000)
+</code></pre>
+<hr/>
+<h2 id="performance">📊 Performance</h2>
+<h3 id="tadicodec-performance-metrics">🏆 TaDiCodec Performance Metrics</h3>
+<p>TaDiCodec Performance Metrics</p>
+<h3 id="tts-model-performance-metrics">🎭 TTS Model Performance Metrics</h3>
+<p>TTS Model Performance Metrics</p>
+<hr/>
+<h2 id="training-examples">🛠️ Training Examples</h2>
+<h3 id="training-tadicodec">Training TaDiCodec</h3>
+<ul>
+<li>[ ] To be updated</li>
+</ul>
+<h3 id="training-tts-models">Training TTS Models</h3>
+<ul>
+<li>[ ] To be updated</li>
+</ul>
+<hr/>
+<h2 id="citation">📚 Citation</h2>
+<p>If you find this repository useful, please cite our paper:</p>
+<p>TaDiCodec:</p>
+<pre><code class="language-bibtex">@article{tadicodec2025,
+  title={TaDiCodec: Text-aware Diffusion Speech Tokenizer for Speech Language Modeling},
+  author={Yuancheng Wang, Dekun Chen, Xueyao Zhang, Junan Zhang, Jiaqi Li, Zhizheng Wu},
+  journal={arXiv preprint},
+  year={2025},
+  url={https://arxiv.org/abs/2508.16790}
+}
+</code></pre>
+<p>Amphion:</p>
+<pre><code class="language-bibtex">@inproceedings{amphion,
+    author={Xueyao Zhang and Liumeng Xue and Yicheng Gu and Yuancheng Wang and Jiaqi Li and Haorui He and Chaoren Wang and Ting Song and Xi Chen and Zihao Fang and Haopeng Chen and Junan Zhang and Tze Ying Tang and Lexiao Zou and Mingxuan Wang and Jun Han and Kai Chen and Haizhou Li and Zhizheng Wu},
+    title={Amphion: An Open-Source Audio, Music and Speech Generation Toolkit},
+    booktitle={{IEEE} Spoken Language Technology Workshop, {SLT} 2024},
+    year={2024}
+}
+</code></pre>
+<p>MaskGCT:</p>
+<pre><code class="language-bibtex">@inproceedings{wang2024maskgct,
+  author={Wang, Yuancheng and Zhan, Haoyue and Liu, Liwei and Zeng, Ruihong and Guo, Haotian and Zheng, Jiachen and Zhang, Qiang and Zhang, Xueyao and Zhang, Shunsi and Wu, Zhizheng},
+  title={MaskGCT: Zero-Shot Text-to-Speech with Masked Generative Codec Transformer},
+  booktitle    = {{ICLR}},
+  publisher    = {OpenReview.net},
+  year         = {2025}
+}
+</code></pre>
+<hr/>
+<h2 id="license">📄 License</h2>
+<p>TaDiCodec is licensed under the Apache 2.0.</p>
+<h2 id="acknowledgments">🙏 Acknowledgments</h2>
+<ul>
+<li>
+<p><strong>MGM-based TTS</strong> is built upon <a href="https://github.com/open-mmlab/Amphion/tree/main/models/tts/maskgct" rel="noopener" target="_blank">MaskGCT</a>.</p>
+</li>
+<li>
+<p><strong>Vocos vocoder</strong> is built upon <a href="https://github.com/gemelo-ai/vocos" rel="noopener" target="_blank">Vocos</a>.</p>
+</li>
+<li>
+<p><strong>NAR Llama-style transformers</strong> is built upon <a href="https://github.com/huggingface/transformers" rel="noopener" target="_blank">transformers</a>.</p>
+</li>
+<li>
+<p><strong>(Binary Spherical Quantization) BSQ</strong> is built upon <a href="https://github.com/lucidrains/vector-quantize-pytorch" rel="noopener" target="_blank">vector-quantize-pytorch</a> and <a href="https://github.com/zhaoyue-zephyrus/bsq-vit" rel="noopener" target="_blank">bsq-vit</a>.</p>
+</li>
+<li>
+<p><strong>Training codebase</strong> is built upon <a href="https://github.com/open-mmlab/Amphion" rel="noopener" target="_blank">Amphion</a> and <a href="https://github.com/huggingface/accelerate" rel="noopener" target="_blank">accelerate</a>.</p>
+</li>
+</ul>
+<hr/>
+<div align="center">
+
+## 🌟 Star History
+
+[![Star History Chart](https://api.star-history.com/svg?repos=AmphionTeam/Diffusion-Speech-Tokenizer&amp;type=Date)](https://star-history.com/#AmphionTeam/Diffusion-Speech-Tokenizer&amp;Date)
+
+---
+
+### 💫 Made with ❤️ for the Speech AI Community
+
+**🚀 If you find this project helpful, please consider giving it a ⭐!**
+
+<div style="margin: 20px 0;">
+Speech AI
+Deep Learning
+Audio Processing
+</div>
+
+*Building the future of speech synthesis, one token at a time* 🎯
+
+---
+
+<sub>🔔 **Stay Updated**: Watch this repository for the latest developments in diffusion-based speech tokenization!</sub>
+</div></div>
+  </main>
+</body>
+</html>

@@ -183,9 +183,14 @@ fn run_capture(
     Ok(())
 }
 
+struct PlayoutPacket {
+    samples: Vec<i16>,
+    greeting: bool,
+}
+
 pub struct RawPlayout {
     _output: OpenOutput,
-    input: mpsc::UnboundedSender<Vec<i16>>,
+    input: mpsc::UnboundedSender<PlayoutPacket>,
     stop: watch::Sender<bool>,
     worker: Option<tokio::task::JoinHandle<()>>,
 }
@@ -221,19 +226,25 @@ impl RawPlayout {
         })
     }
 
-    pub fn push_base64(&self, value: &str) -> Result<()> {
+    pub fn push_base64(&self, value: &str, greeting: bool) -> Result<()> {
         let bytes = STANDARD
             .decode(value)
             .context("raw audio is not valid base64")?;
         if bytes.len() % 2 != 0 {
             anyhow::bail!("raw audio has an odd byte length");
         }
+        if greeting
+            && (bytes.len() > 4 * PROCESSING_SAMPLE_RATE as usize * 2
+                || bytes.len() % (PROCESSING_BLOCK_SAMPLES * 2) != 0)
+        {
+            anyhow::bail!("invalid connection greeting PCM length");
+        }
         let samples = bytes
             .chunks_exact(2)
             .map(|chunk| i16::from_le_bytes([chunk[0], chunk[1]]))
             .collect();
         self.input
-            .send(samples)
+            .send(PlayoutPacket { samples, greeting })
             .map_err(|_| anyhow::anyhow!("raw playout worker stopped"))
     }
 
@@ -254,7 +265,7 @@ impl Drop for RawPlayout {
 }
 
 async fn run_playout(
-    mut input: mpsc::UnboundedReceiver<Vec<i16>>,
+    mut input: mpsc::UnboundedReceiver<PlayoutPacket>,
     mut stop: watch::Receiver<bool>,
     mut pipeline: RawPlayoutPipeline,
 ) -> Result<()> {
@@ -267,7 +278,12 @@ async fn run_playout(
             }
             packet = input.recv() => {
                 let Some(packet) = packet else { return Ok(()); };
-                pipeline.receive(&packet)?;
+                if packet.greeting {
+                    pipeline.greeting.extend(packet.samples.into_iter().map(|sample| f32::from(sample) / 32768.0));
+                    pipeline.render()?;
+                } else {
+                    pipeline.receive(&packet.samples)?;
+                }
             }
             _ = pacer.tick() => pipeline.render()?,
         }
@@ -285,6 +301,7 @@ struct RawPlayoutPipeline {
     resampler: Fft<f32>,
     queued: VecDeque<f32>,
     processed: VecDeque<f32>,
+    greeting: VecDeque<f32>,
     converter: OutputRateConverter,
     output_channels: usize,
     target_frames: usize,
@@ -315,6 +332,7 @@ impl RawPlayoutPipeline {
             resampler,
             queued: VecDeque::new(),
             processed: VecDeque::new(),
+            greeting: VecDeque::new(),
             converter: OutputRateConverter::new(output_rate)?,
             output_channels,
             target_frames: output_rate as usize * PLAYOUT_TARGET_MILLIS / 1_000,
@@ -349,12 +367,18 @@ impl RawPlayoutPipeline {
         if self.shared.speaker_suppressed() {
             self.queued.clear();
             self.processed.clear();
-            return Ok(());
         }
-        while self.processed.len() >= PROCESSING_BLOCK_SAMPLES
-            && self.sink.queued_frames() < self.target_frames
-        {
-            let block: Vec<f32> = self.processed.drain(..PROCESSING_BLOCK_SAMPLES).collect();
+        while self.sink.queued_frames() < self.target_frames {
+            let protected = !self.greeting.is_empty();
+            let samples = if protected {
+                &mut self.greeting
+            } else {
+                &mut self.processed
+            };
+            if samples.len() < PROCESSING_BLOCK_SAMPLES {
+                break;
+            }
+            let block: Vec<f32> = samples.drain(..PROCESSING_BLOCK_SAMPLES).collect();
             self.shared.observe_speaker(&block);
             let mut analyzed = [0.0_f32; PROCESSING_BLOCK_SAMPLES];
             {
@@ -372,7 +396,11 @@ impl RawPlayoutPipeline {
             let interleaved = interleave_mono(&at_device_rate, self.output_channels);
             // The canceller hears this block now; the speaker plays it after the queue.
             self.shared.record_render_wait(self.sink.wait());
-            self.sink.push_interleaved(&interleaved);
+            if protected {
+                self.sink.push_protected_interleaved(&interleaved);
+            } else {
+                self.sink.push_interleaved(&interleaved);
+            }
         }
         Ok(())
     }
@@ -426,6 +454,35 @@ mod tests {
         shared.set_controls(false, false);
         let mut output = vec![0.0_f32; 48_000];
         source.fill(&mut output, false);
+        pipeline.render().unwrap();
+        source.fill(&mut output, false);
+        assert!(output.iter().all(|sample| *sample == 0.0));
+    }
+
+    #[test]
+    fn connection_greeting_plays_through_suppression_with_reply_queued() {
+        let (sink, mut source) = playout_queue(48_000, 1);
+        let shared = AudioShared::new().unwrap();
+        let mut pipeline =
+            RawPlayoutPipeline::new(24_000, 48_000, 1, sink, shared.clone()).unwrap();
+        pipeline.greeting.extend(std::iter::repeat_n(0.125, 48_000));
+        pipeline.receive(&vec![16_000; 24_000]).unwrap();
+
+        let mut output = [0_f32; 480];
+        let mut greeting_samples = 0;
+        for tick in 0..125 {
+            if tick == 20 {
+                shared.set_controls(false, true);
+            }
+            pipeline.render().unwrap();
+            source.fill(&mut output, shared.speaker_suppressed());
+            assert!(output
+                .iter()
+                .all(|sample| *sample == 0.0 || *sample == 0.125));
+            greeting_samples += output.iter().filter(|sample| **sample == 0.125).count();
+        }
+        assert_eq!(greeting_samples, 48_000);
+        shared.set_controls(false, false);
         pipeline.render().unwrap();
         source.fill(&mut output, false);
         assert!(output.iter().all(|sample| *sample == 0.0));

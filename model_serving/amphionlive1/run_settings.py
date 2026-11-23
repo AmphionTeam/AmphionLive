@@ -25,8 +25,8 @@ def run_settings(args, cfg):
             found[key] = (value == 'on') if key == 'talker_number_words' else (None if value == 'full' else int(value))
             source += f' + command line ({key})'
     header = None if found['header_frames'] is None else int(found['header_frames'])
-    delay = int(found['speech_delay_frames'] or 2)
-    if header not in (None, 0, 1) or delay not in (1, 2):
+    delay = 2 if found['speech_delay_frames'] is None else int(found['speech_delay_frames'])
+    if header not in (None, 0, 1) or delay not in (0, 1, 2):
         raise ValueError(f'unsupported run settings: {found}')
     return dict(header_frames=header, talker_number_words=bool(found['talker_number_words']),
                 speech_delay_frames=delay), source

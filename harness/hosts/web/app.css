@@ -458,6 +458,8 @@ input[type="number"].input { -moz-appearance: textfield; }
 .ready-heading h1 { font-size: 28px; line-height: 1.4; font-weight: 600; margin: 6px 0 0; }
 .voice-picker { align-items: center; }
 .voice-picker .chips { justify-content: center; }
+.prompt-language-picker { flex-wrap: wrap; justify-content: center; }
+.prompt-language-picker select.input { appearance: auto; -webkit-appearance: auto; flex: 0 0 auto; }
 .chip { border-radius: 8px; }
 .start-area { min-height: 280px; padding: 16px 0 32px; }
 .start { width: 148px; height: 148px; box-shadow: none; }
@@ -543,6 +545,78 @@ input[type="number"].input { -moz-appearance: textfield; }
 .btn, .input, .card, .item, .agent-card, .agent-switch, .admin-entry, .memory-entry, .notice, .advanced { border-radius: 8px; }
 button:focus-visible, a:focus-visible, textarea:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 button:not(:disabled) { cursor: pointer; }
+/* Demo workspaces (workspace-preview.js): the workspace page right of the conversation, above the tasks. */
+.reset-workspace { display: inline-flex; align-items: center; gap: 6px; }
+.preview-pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.preview-pane .task-panel-header h2 { white-space: nowrap; }
+.preview-actions { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.preview-actions .task-overview { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 6px; }
+.preview-actions .icon-btn { width: 36px; height: 36px; border-radius: 6px; display: inline-flex; align-items: center;
+  justify-content: center; }
+.preview-frame { flex: 1 1 0; min-height: 0; width: 100%; border: 1px solid var(--line); border-radius: 8px;
+  background: #fff; }
+/* A tab for the rendered page, then one per file; a file shows with line numbers and its last change marked. */
+.preview-tabs { display: flex; flex: none; gap: 2px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); }
+.preview-tab { position: relative; flex: none; min-height: 36px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent;
+  background: none; color: var(--muted); font: 12px var(--mono); }
+.preview-tab:first-child { font: 13px var(--sans); }
+.preview-tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.preview-tab-dot { position: absolute; top: 8px; right: 3px; width: 6px; height: 6px; border-radius: 3px; background: var(--accent); }
+.preview-body { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.preview-body > * { flex: 1 1 0; min-height: 0; }
+.code-view { position: relative; margin: 0; overflow: auto; padding: 12px 0; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); color: var(--text-2); font: 12.5px/1.65 var(--mono); tab-size: 2; counter-reset: line; }
+.code-view code { display: block; min-width: max-content; }
+.code-line { position: relative; display: block; min-height: 1.65em; padding: 0 16px 0 56px; white-space: pre; }
+.code-line::before { content: counter(line); counter-increment: line; position: absolute; left: 0; width: 40px;
+  text-align: right; color: var(--faint); }
+.code-line.changed { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); color: var(--text); }
+.preview-image { object-fit: contain; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.preview-note { flex: none !important; margin: 0; padding-top: 40px; color: var(--muted); font-size: 13px; text-align: center; }
+/* On the start screen: under the workspace picker, or beside everything on a wide screen. */
+.ready-preview { height: 460px; flex: none; }
+@media (min-width: 1100px) {
+  .view-ready.with-preview { max-width: none; display: grid; grid-template-columns: minmax(420px, 600px) minmax(0, 1fr);
+    grid-template-rows: repeat(10, auto) 1fr; column-gap: 40px; row-gap: 24px; align-items: start; }
+  .view-ready.with-preview > * { grid-column: 1; }
+  .view-ready.with-preview > .ready-preview { grid-column: 2; grid-row: 1 / -1; position: sticky; top: 16px;
+    height: calc(100dvh - 120px); }
+}
+/* A demo site in a call: the page fills the call area at every width; 对话 and 任务 are tabs beside it, and the
+   controls stay below. The model's current line runs across the bottom of the page. */
+.app:has(.conversation-layout[data-preview="on"]) { max-width: none; }
+.view-talking:has(.conversation-layout[data-preview="on"]) { padding-left: 16px; padding-right: 16px; }
+.view-talking:has(.conversation-layout[data-preview="on"]) .workspace-tabs { display: flex; flex: none; gap: 24px;
+  border-bottom: 1px solid var(--line); }
+.view-talking:has(.conversation-layout[data-preview="on"]) .workspace-tabs button { min-height: 44px; display: inline-flex;
+  align-items: center; gap: 6px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted);
+  font: inherit; font-size: 14px; padding: 0 2px; }
+.view-talking:has(.conversation-layout[data-preview="on"]) .workspace-tabs button[aria-selected="true"] { color: var(--text);
+  border-bottom-color: var(--accent); }
+.conversation-layout[data-preview="on"] { display: flex; flex-direction: column; }
+.conversation-layout[data-preview="on"] > .conversation-pane, .conversation-layout[data-preview="on"] > .task-pane,
+.conversation-layout[data-preview="on"] > .preview-pane { flex: 1 1 0; min-height: 0; padding: 12px 0; border: 0; }
+.conversation-layout[data-preview="on"]:not([data-pane="conversation"]) > .conversation-pane,
+.conversation-layout[data-preview="on"]:not([data-pane="tasks"]) > .task-pane,
+.conversation-layout[data-preview="on"]:not([data-pane="preview"]) > .preview-pane { display: none; }
+.preview-body { position: relative; }
+.preview-caption { position: absolute; left: 12px; right: 12px; bottom: 12px; flex: none !important; padding: 10px 14px;
+  border-radius: 10px; background: rgba(15, 17, 21, 0.82); color: var(--text); font-size: 15px; line-height: 1.6;
+  pointer-events: none; }
+.preview-caption:empty { display: none; }
+.demo-delegate { width: 100%; max-width: 420px; align-self: center; }
+/* A voice-model tool call in the conversation (toolCaption): one line, the call's result when opened. */
+.cap.tool { flex: none; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface);
+  font-size: 13px; color: var(--muted); }
+.cap.tool summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.cap.tool summary code { font: 12px var(--mono); color: var(--text-2); overflow-wrap: anywhere; }
+.cap.tool .tool-state { margin-left: auto; font-size: 12px; }
+.cap.tool.tool-done .tool-state, .cap.tool.tool-delegated .tool-state, .cap.tool.tool-answered .tool-state { color: var(--online); }
+.cap.tool.tool-failed .tool-state, .cap.tool.tool-refused .tool-state { color: var(--danger); }
+.cap.tool.tool-skipped { opacity: 0.7; }
+.cap.tool .tool-detail { margin: 8px 0 0; max-height: 16em; overflow: auto; white-space: pre-wrap; font: 12px/1.55 var(--mono);
+  color: var(--text-2); }
+.demo-delegate-note { margin: 0; text-align: center; max-width: 420px; align-self: center; }
 @media (hover: hover) {
   .icon-btn:hover, .round:not(.danger):hover, .latest-caption:hover { background: var(--line); }
   .task > summary:hover .task-title { color: var(--accent-text); }
@@ -582,6 +656,11 @@ button:not(:disabled) { cursor: pointer; }
   .conversation-pane, .task-pane { flex: 1 1 0; padding: 16px 0 12px; gap: 12px; border: 0; }
   .conversation-layout[data-mode="delegation"][data-pane="tasks"] .conversation-pane,
   .conversation-layout[data-mode="delegation"][data-pane="conversation"] .task-pane { display: none; }
+  .conversation-layout .preview-pane { flex: 1 1 0; padding: 12px 0; }
+  .ready-preview { height: 70dvh; }
+  .preview-actions .task-overview { display: none; }
+  .conversation-layout[data-pane="preview"] .conversation-pane, .conversation-layout[data-pane="preview"] .task-pane,
+  .conversation-layout:not([data-pane="preview"]) .preview-pane { display: none; }
   .wave-card { padding-bottom: 12px; }
   .wave-bot { height: 28px; }
   .wave-user { height: 16px; }

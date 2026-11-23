@@ -14,7 +14,7 @@ from websockets.asyncio.server import serve  # noqa: E402
 
 from amphionlive1.batched_engine import BatchedSession
 from amphionlive1.batched_server import BatchedServer
-from amphionlive1.layout import CONTRACT, MimoSessionLayout
+from amphionlive1.layout import CHINESE_SYSTEM_PROMPTS, CONTRACT, MimoSessionLayout
 
 
 class ControlledEngine:
@@ -27,9 +27,9 @@ class ControlledEngine:
         self.layout = layout
         self.sessions = {}
 
-    def open(self, emit, *, mode, memories, account_instructions, qa_system, **_):
+    def open(self, emit, *, mode, memories, account_instructions, qa_system, system_text, **_):
         self.sessions[1] = BatchedSession(self, 1, emit=emit, mode=mode, memories=memories,
-                                          account_instructions=account_instructions, qa_system=qa_system)
+                                          account_instructions=account_instructions, qa_system=qa_system, system_text=system_text)
         emit([{'type': '_ready'}])
         return 1
 
@@ -55,6 +55,8 @@ def test_account_qa_prompt_replaces_system_text_and_records_only_digest(tmp_path
         server = BatchedServer.__new__(BatchedServer)
         server.args = SimpleNamespace(allow_prompt_overrides=False, account_prompt_test=True, talker_initial_silence_patches=2,
                                       allow_long_overrides=False, user_asr=False, qa_assistant_prompt=False,
+                                      prompt_language='en', idle_pause=False, reply_overlap='queue', reply_gap_ms=200,
+                                      hold_tool_while_speaking_ms=600,
                                       record_dir=tmp_path, record_min_free_gb=0, record_stereo=False, verbose=False)
         server.engine, server.contract, server.layout = ControlledEngine(layout), layout.contract, layout
         server.voice_path = lambda _: 'fixture.wav'
@@ -68,6 +70,9 @@ def test_account_qa_prompt_replaces_system_text_and_records_only_digest(tmp_path
         cases = [({'account_qa_system': edited}, edited, replacement_hash), ({}, original, None),
                  ({'account_instructions': edited}, original + '\n\nConversation guidelines:\n' + edited,
                   sha256(edited.encode()).hexdigest())]
+        cases.append(({'prompt_language': 'zh', 'account_instructions': edited},
+                      CHINESE_SYSTEM_PROMPTS[original] + '\n\nConversation guidelines:\n' + edited,
+                      sha256(edited.encode()).hexdigest()))
         async with serve(server.handle, '127.0.0.1', 0) as listener:
             url = f'ws://127.0.0.1:{listener.sockets[0].getsockname()[1]}'
             for index, (fields, expected, digest) in enumerate(cases):

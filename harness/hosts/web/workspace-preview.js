@@ -1,0 +1,568 @@
+/*
+ * Demo workspaces, when the page is served by demos/server.mjs: the workspace list in demo order, a live view of
+ * a workspace (its page and its files, in tabs), and a reset that puts the workspace's starter files back.
+ *
+ *   GET  /demo/workspaces                  {preview_port, auto_approve, workspaces: [{name, title}]}; anything
+ *                                          else: no demo
+ *   GET  /demo/workspaces/<name>/version   {version, page_version, nav}: any file changed / changed other than
+ *                                          by the page's own saves (only those reload the page) / {page, seq}, the
+ *                                          page the coding agent last showed with its navigate tool
+ *   GET  /demo/workspaces/<name>/files     {version, files: [{path, size, kind}]}
+ *   GET  /demo/workspaces/<name>/file?path=<path>   a text file
+ *   POST /demo/workspaces/<name>/reset
+ *
+ * Previews come from preview_port on this host, a separate origin, so a workspace page never shares storage
+ * with the app. A computer's workspace is the folder name it reports, which is how agents map to demos.
+ */
+
+const POLL_MS = 1000;
+
+let demo; // {origin, autoApprove, byName: Map(name -> {name, title, order})}, or undefined outside a demo server
+/** Workspaces reset since their page last loaded: what that page saved in the browser is cleared on next load. */
+const resetSince = new Set();
+
+/** Asks the server for its demo workspaces; resolves quietly to "none" anywhere else. */
+export async function loadDemoWorkspaces() {
+  try {
+    const response = await fetch('/demo/workspaces', {cache: 'no-store'});
+    if (!response.ok) return;
+    const data = await response.json();
+    if (!Number.isInteger(data.preview_port) || !Array.isArray(data.workspaces)) return;
+    demo = {
+      origin: `${location.protocol}//${location.hostname}:${data.preview_port}`,
+      autoApprove: data.auto_approve === true,
+      byName: new Map(data.workspaces.map((w, order) => [w.name, {name: w.name, title: w.title || w.name, order,
+        voice: Array.isArray(w.voice) ? w.voice.filter(line => typeof line === 'string') : [],
+        site: typeof w.site === 'string' ? w.site : w.name,
+        pages: Array.isArray(w.pages) ? w.pages.filter(p => typeof p?.page === 'string') : [],
+        root: w.root === true,
+        voiceDelegate: Array.isArray(w.voice_delegate) ? w.voice_delegate.filter(line => typeof line === 'string') : [],
+        summary: typeof w.summary === 'string' ? w.summary : ''}])),
+    };
+  } catch {
+    // Not a demo server.
+  }
+}
+
+/** The demo workspaces in demo order; empty outside a demo server. */
+export function demoWorkspaces() {
+  return demo ? [...demo.byName.values()] : [];
+}
+
+/** The demo workspace a computer works in, if it is one. */
+export function demoWorkspace(agent) {
+  return agent?.workspace ? demo?.byName.get(agent.workspace) : undefined;
+}
+
+/** Whether the demo server approves this computer's confirmations without asking (its demo agents only). */
+export function demoAutoApproves(agent) {
+  return Boolean(demo?.autoApprove && demoWorkspace(agent));
+}
+
+/**
+ * What the voice model should know when talking about this computer's demo workspace: workspaces.json `voice`, or
+ * `voice_delegate` for a site whose call delegates (demoDelegates).
+ */
+export function demoVoiceInstructions(agent, delegating = true) {
+  const workspace = demoWorkspace(agent);
+  if (!workspace) return [];
+  if (workspace.pages.length && delegating) return workspace.voiceDelegate;
+  // Without the computer the voice model answers basics (who, what) from a short summary of the site.
+  return workspace.summary ? [...workspace.voice, `About the site: ${workspace.summary}`] : workspace.voice;
+}
+
+/** A site workspace (`pages`) can run its calls either way: delegating to the computer, or with the page tools only. */
+export function demoHasPageTools(agent) {
+  return Boolean(demoWorkspace(agent)?.pages.length);
+}
+
+/**
+ * The voice model's own tools for a demo workspace with `pages` in workspaces.json, so opening and reading a page needs
+ * no round trip to the coding agent: show_page opens one in the preview; read_page also returns its text, which the
+ * model answers or summarizes from. The frontend contract asks the model to prefer such tools when they fully do the
+ * job and to delegate the rest.
+ */
+const PAGE_TOOLS = new Set(['show_page', 'read_page', 'search_site']);
+
+export function demoSessionTools(agent) {
+  const workspace = demoWorkspace(agent);
+  if (!workspace?.pages.length) return [];
+  const map = `Pages: ${workspace.pages.map(p => `${p.page}${p.about ? ` (${p.about})` : ''}`).join('; ')}.`;
+  const parameters = {
+    type: 'object', additionalProperties: false, required: ['page', 'lang'],
+    properties: {
+      page: {type: 'string', enum: workspace.pages.map(p => p.page)},
+      lang: {type: 'string', enum: ['en', 'zh'], description: 'zh when the user speaks Chinese, en when they speak English'},
+    },
+  };
+  return [
+    {name: 'show_page', parameters, description: `Open a page or section of ${workspace.site} in the live preview the `
+      + `user is watching. Use it when the user only asks to go to, open or show part of the site; it returns no text. ${map}`},
+    {name: 'read_page', parameters, description: `Open a page or section of ${workspace.site} in the preview and return `
+      + 'its text, to answer any question about what is on the site (who, what, how many, when) or to summarize it; '
+      + `answer from the returned text. ${map}`},
+    {name: 'search_site', description: `Search all of ${workspace.site} for a question when no single page above `
+      + 'obviously answers it (a person, a project, a product, a number, a date); opens the best page and returns the '
+      + 'matching passages to answer from.',
+    parameters: {type: 'object', additionalProperties: false, required: ['query'],
+      properties: {query: {type: 'string', description: 'the question or its key words, in the user\'s words'}}}},
+  ];
+}
+
+/**
+ * The visible text of a page (or one #section of it) in one language: the site marks the two with .en and .zh.
+ * `source`: a file to read instead (workspaces.json `text`), for a page the browser builds with script: Markdown as
+ * it is, HTML as below. A folder route is its index.html.
+ */
+async function pageText(name, page, lang, source, limit = 900) {
+  const [route, anchor] = (source ?? page).replace(/^\/+/, '').split('#');
+  const path = route.split('?')[0] || 'index.html';
+  const raw = await getText(name, path.endsWith('/') ? `${path}index.html` : path);
+  if (!/\.html?$/.test(path) && !path.endsWith('/')) return raw.replace(/\n{3,}/g, '\n\n').trim().slice(0, limit);
+  const doc = new DOMParser().parseFromString(raw, 'text/html');
+  doc.querySelectorAll('script, style, nav').forEach(node => node.remove());
+  doc.querySelectorAll(lang === 'zh' ? '.en' : '.zh').forEach(node => node.remove());
+  const node = (anchor && doc.getElementById(anchor)) || doc.querySelector('main') || doc.body;
+  // One line per heading, paragraph and list item, list items numbered, so names and counts come out right.
+  for (const list of node.querySelectorAll('ul, ol')) {
+    [...list.children].forEach((item, i) => item.prepend(`${i + 1}. `));
+    // The list's size in its section heading, so a count survives when the text below is cut short.
+    list.closest('section')?.querySelector('h1, h2, h3')?.append(` (${list.children.length})`);
+  }
+  for (const element of node.querySelectorAll('*')) element.append(' ');
+  for (const block of node.querySelectorAll('h1, h2, h3, h4, p, li, dt, dd, tr')) block.prepend('\n');
+  const clean = value => value.replace(/[ \t\u00a0]+/g, ' ').replace(/ *\n[\s]*/g, '\n').trim();
+  const text = clean(node.textContent);
+  if (text.length <= limit) return text; // short enough for the voice model to read in a moment before it answers
+  // A long page: its sections (with their list sizes) first, so the whole page is covered before the cut.
+  const outline = [...node.querySelectorAll('section h2, section h3')].map(h => clean(h.textContent)).join('; ');
+  return `${outline ? `Sections: ${outline}\n` : ''}${text}`.slice(0, limit);
+}
+
+/** Search terms: English words of three letters or more, and two-character pieces of Chinese. */
+function terms(query) {
+  const words = (query.toLowerCase().match(/[a-z0-9][a-z0-9.'-]{2,}/g) ?? []).filter(w => !STOP.has(w));
+  const cjk = [];
+  for (const run of query.match(/[\u4e00-\u9fff]+/g) ?? []) {
+    for (let i = 0; i + 1 < run.length; i++) if (!CJK_STOP.has(run.slice(i, i + 2))) cjk.push(run.slice(i, i + 2));
+  }
+  return [...new Set([...words, ...cjk])];
+}
+const STOP = new Set(['the', 'and', 'what', 'who', 'are', 'how', 'many', 'about', 'can', 'you', 'tell', 'this', 'that',
+  'his', 'her', 'their', 'there', 'does', 'did', 'with', 'for', 'show', 'please', 'introduce', 'check', 'look', 'open',
+  'page', 'site', 'project', 'projects', 'is', 'it', 'me', 'go', 'see', 'find', 'which', 'where', 'when', 'have']);
+const CJK_STOP = new Set(['帮我', '我看', '看一', '一下', '这个', '那个', '什么', '多少', '有没', '没有', '一下', '介绍', '告诉', '是什',
+  '你好', '请问', '哪些', '有哪', '我想', '想知', '知道']);
+
+/** Every page's text (longer than read_page's), per site and language, read once. */
+const siteTexts = new Map();
+async function allPages(workspace, lang) {
+  const key = `${workspace.name} ${lang}`;
+  if (!siteTexts.has(key)) {
+    siteTexts.set(key, Promise.all(workspace.pages
+      .filter(p => p.text !== undefined || !workspace.root)
+      .map(async p => ({page: p.page, about: p.about ?? '',
+        text: await pageText(workspace.name, p.page, lang, p.text, 6000).catch(() => '')}))));
+  }
+  return siteTexts.get(key);
+}
+
+/**
+ * The site's best answers to a question: the pages containing most of its terms (Chinese or English text, whichever
+ * matches more), each with the passages around the matches; empty when nothing matches.
+ */
+export async function searchSite(workspace, query, lang) {
+  const wanted = terms(query);
+  if (!wanted.length) return [];
+  const scored = [];
+  for (const language of lang === 'zh' ? ['zh', 'en'] : ['en', 'zh']) {
+    const pages = (await allPages(workspace, language)).map(p => ({...p, lower: `${p.about}\n${p.text}`.toLowerCase()}));
+    // A term on few pages (a name: FlexiSLM) counts for more than one on most of them (speech, model).
+    const weight = Object.fromEntries(wanted.map(t => [t,
+      Math.log(1 + pages.length / Math.max(1, pages.filter(p => p.lower.includes(t)).length))]));
+    for (const {page, about, text, lower} of pages) {
+      const hits = wanted.filter(t => lower.includes(t));
+      if (!hits.length) continue;
+      // Matches in the page's name and description count double: "FlexiSLM" picks repos/FlexiSLM.html.
+      const head = `${page}\n${about}`.toLowerCase();
+      const score = hits.reduce((n, t) => n + weight[t] * (10 + Math.min(lower.split(t).length - 1, 5)
+        + (head.includes(t) ? 10 : 0)), 0);
+      scored.push({page, about, text, hits, score, language});
+    }
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const seen = new Set();
+  return scored.filter(r => !seen.has(r.page) && seen.add(r.page)).slice(0, 2).map(r => {
+    const lower = r.text.toLowerCase();
+    const at = Math.max(0, Math.min(...r.hits.map(t => lower.indexOf(t)).filter(i => i >= 0)) - 150);
+    return {page: r.page, about: r.about, language: r.language, excerpt: r.text.slice(at, at + 700)};
+  });
+}
+
+/** Opens a page of the workspace in its preview (the demo server's navigate). */
+async function openPage(workspace, page, lang) {
+  const response = await fetch(`/demo/workspaces/${encodeURIComponent(workspace.name)}/navigate`, {
+    method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({page, lang}),
+  });
+  return response.ok;
+}
+
+/**
+ * A delegation on a call without the computer (the page tools only): answered from the site instead of refused, so
+ * "这个团队有多少人" still gets its answer. Returns the text of a finished task result, or null when nothing matches.
+ */
+export async function answerFromSite(agent, request, heard = '') {
+  const workspace = demoWorkspace(agent);
+  if (!workspace?.pages.length) return null;
+  const lang = /[\u4e00-\u9fff]/.test(`${heard}${request}`) ? 'zh' : 'en';
+  const found = await searchSite(workspace, request, lang);
+  if (!found.length) {
+    // Nothing matches word for word (often a Chinese question about an English-only site): the site's summary.
+    if (!workspace.summary) return null;
+    await openPage(workspace, workspace.pages[0].page, lang);
+    return {page: workspace.pages[0].page,
+      text: `result done\nAbout ${workspace.site} (its first page is on screen): ${workspace.summary}`};
+  }
+  await openPage(workspace, found[0].page, lang);
+  return {page: found[0].page,
+    text: `result done\nFrom ${workspace.site}, now on screen (${found[0].page}):\n`
+      + found.map(f => `[${f.page}] ${f.excerpt}`).join('\n')};
+}
+
+/**
+ * Runs one of demoSessionTools' calls: returns the result to send back to the model, or null for a call that is not
+ * one of them (delegate and memory go to the gateway and the computer as before). `heard`: the conversation's last
+ * words (the user's, and the short line the model says before a call, in the user's language); the model tends to
+ * ask for English pages whatever the user speaks, so Chinese words pick the Chinese page.
+ */
+export async function runDemoTool(agent, call, heard = '') {
+  const workspace = demoWorkspace(agent);
+  if (!workspace?.pages.length || !PAGE_TOOLS.has(call?.name)) return null;
+  const {page} = call.arguments ?? {};
+  const lang = /[\u4e00-\u9fff]/.test(heard) ? 'zh' : heard.trim() ? 'en' : call.arguments?.lang === 'zh' ? 'zh' : 'en';
+  if (call.name === 'search_site') {
+    const found = await searchSite(workspace, String(call.arguments?.query ?? ''), lang);
+    if (!found.length) {
+      if (!workspace.summary) return {matches: [], note: 'nothing on the site matches; say so briefly'};
+      await openPage(workspace, workspace.pages[0].page, lang);
+      return {shown: workspace.pages[0].page, matches: [], summary: workspace.summary,
+        note: 'no passage matches word for word; answer from the summary if it covers the question'};
+    }
+    await openPage(workspace, found[0].page, lang);
+    return {shown: found[0].page, matches: found.map(({page, about, excerpt}) => ({page, about, excerpt}))};
+  }
+  if (!workspace.pages.some(p => p.page === page)) return {error: `no page ${page}`};
+  if (!(await openPage(workspace, page, lang))) return {error: `the preview could not open ${page}`};
+  const result = {page, shown: true};
+  if (call.name === 'read_page') {
+    const source = workspace.pages.find(p => p.page === page)?.text;
+    if (source === undefined && workspace.root) result.note = 'this page has no text to read; it is shown on screen';
+    else result.text = await pageText(workspace.name, page, lang, source);
+  }
+  return result;
+}
+
+/** Orders computers: demo workspaces first, in demo order. */
+export function demoRank(agent) {
+  return demoWorkspace(agent)?.order ?? Number.MAX_SAFE_INTEGER;
+}
+
+/** Puts a demo workspace's starter files back. */
+export async function resetWorkspace(name) {
+  const response = await fetch(`/demo/workspaces/${encodeURIComponent(name)}/reset`, {method: 'POST'});
+  if (!response.ok) throw new Error(`重置失败（${response.status}）`);
+  resetSince.add(name);
+}
+
+async function getJson(url) {
+  const response = await fetch(url, {cache: 'no-store'});
+  if (!response.ok) throw new Error(String(response.status));
+  return response.json();
+}
+
+async function getText(name, path) {
+  const response = await fetch(`/demo/workspaces/${encodeURIComponent(name)}/file?path=${encodeURIComponent(path)}`,
+    {cache: 'no-store'});
+  if (!response.ok) throw new Error(String(response.status));
+  return response.text();
+}
+
+/** The lines of `after` that differ from `before`, as [from, to): the span between their common start and end. */
+export function changedLines(before, after) {
+  const a = before.split('\n');
+  const b = after.split('\n');
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let end = 0;
+  while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+  return [start, b.length - end];
+}
+
+/** Tabs after the page: index.html first, then styles, scripts, everything else, and the README last. */
+function fileRank(path) {
+  if (path === 'index.html') return 0;
+  if (/^readme\.md$/i.test(path)) return 5;
+  if (path.endsWith('.html')) return 1;
+  if (path.endsWith('.css')) return 2;
+  if (/\.m?js$/.test(path)) return 3;
+  return 4;
+}
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+const PAGE = ''; // the tab id of the rendered page; files use their path
+
+/**
+ * A live view of one demo workspace, built inside `root`: a tab with the rendered page and one per file. Every
+ * second it asks whether anything changed; then the page reloads, the files are read again, the lines that changed
+ * are marked, and the tabs of changed files the viewer is not looking at get a dot.
+ */
+export class WorkspacePreview {
+  /**
+   * @param {HTMLElement} root
+   * @param {{confirmReset: (workspace) => Promise<boolean>, icon: (name) => Element, onNavigate?: () => void}} options
+   *   onNavigate: the coding agent just showed a page (the caller may bring the view into sight)
+   */
+  constructor(root, {confirmReset, icon, onNavigate}) {
+    this.root = root;
+    this.confirmReset = confirmReset;
+    this.onNavigate = onNavigate;
+    this.workspace = undefined;
+    root.replaceChildren();
+    const header = element('header', 'task-panel-header');
+    const heading = element('div');
+    const glyph = element('span');
+    glyph.append(icon('monitor'));
+    this.title = element('h2', '', '预览');
+    heading.append(glyph, this.title);
+    const actions = element('div', 'preview-actions');
+    this.statusLine = element('span', 'task-overview');
+    this.statusLine.setAttribute('role', 'status');
+    const button = (name, label, onClick) => {
+      const node = element(onClick ? 'button' : 'a', 'icon-btn');
+      if (onClick) {
+        node.type = 'button';
+        node.addEventListener('click', onClick);
+      } else {
+        node.target = '_blank';
+        node.rel = 'noopener';
+      }
+      node.setAttribute('aria-label', label);
+      node.title = label;
+      node.append(icon(name));
+      return node;
+    };
+    this.openLink = button('external-link', '在新窗口打开页面');
+    actions.append(this.statusLine, button('refresh-cw', '刷新', () => this.refresh({reloadPage: true})), this.openLink,
+      button('rotate-ccw', '重置工作区', () => this.reset()));
+    header.append(heading, actions);
+    this.tabs = element('div', 'preview-tabs');
+    this.tabs.setAttribute('role', 'tablist');
+    this.tabs.setAttribute('aria-label', '页面和文件');
+    const body = element('div', 'preview-body');
+    this.frame = element('iframe', 'preview-frame');
+    this.frame.title = '工作区页面';
+    this.code = element('pre', 'code-view');
+    this.code.tabIndex = 0;
+    this.image = element('img', 'preview-image');
+    this.image.alt = '';
+    this.note = element('p', 'preview-note');
+    this.captionLine = element('div', 'preview-caption');
+    this.captionLine.setAttribute('aria-hidden', 'true'); // the conversation tab carries the same words
+    body.append(this.frame, this.code, this.image, this.note, this.captionLine);
+    root.append(header, this.tabs, body);
+  }
+
+  get active() {
+    return this.workspace !== undefined;
+  }
+
+  /** Shows the workspace of `agent`; hides the view when it is not a demo workspace. Returns whether shown. */
+  show(agent) {
+    const workspace = demoWorkspace(agent);
+    if (workspace && workspace === this.workspace) return true;
+    this.hide();
+    if (!workspace) return false;
+    Object.assign(this, {workspace, version: undefined, pageVersion: undefined, navSeq: undefined, page: '',
+      files: [], texts: new Map(),
+      changed: new Map(), unseen: new Set(), tab: PAGE});
+    this.root.hidden = false;
+    this.title.textContent = `预览 · ${workspace.title}`;
+    this.openLink.href = this.pageUrl('');
+    this.status('');
+    this.render();
+    this.refresh({reloadPage: true, fresh: resetSince.has(workspace.name)});
+    this.timer = setInterval(() => this.poll(), POLL_MS);
+    return true;
+  }
+
+  hide() {
+    clearInterval(this.timer);
+    this.timer = undefined;
+    this.workspace = undefined;
+    this.root.hidden = true;
+    this.frame.removeAttribute('src');
+    this.captionLine.textContent = '';
+  }
+
+  async poll() {
+    const workspace = this.workspace;
+    if (!workspace || this.busy) return;
+    try {
+      const {version, page_version: pageVersion, nav} =
+        await getJson(`/demo/workspaces/${encodeURIComponent(workspace.name)}/version`);
+      if (workspace !== this.workspace) return;
+      // The agent's navigate tool: show that page. The first look only records where things stand.
+      if (nav && this.navSeq !== undefined && nav.seq !== this.navSeq) this.goTo(nav.page);
+      this.navSeq = nav?.seq ?? 0;
+      // The page's own saves (a to-do it just added) show in the file tabs but do not reload it.
+      const outside = this.pageVersion !== undefined && pageVersion !== this.pageVersion;
+      this.pageVersion = pageVersion;
+      if (version !== this.version) await this.refresh({reloadPage: outside, announce: outside});
+    } catch {
+      // A missed poll is retried on the next tick.
+    }
+  }
+
+  /** Reads the file list and every text file again, marks what changed, and reloads the page if asked. */
+  async refresh({reloadPage = false, fresh = false, announce = false} = {}) {
+    const workspace = this.workspace;
+    if (!workspace || this.busy) return;
+    this.busy = true;
+    try {
+      const listing = await getJson(`/demo/workspaces/${encodeURIComponent(workspace.name)}/files`);
+      const files = listing.files.filter(f => f.kind !== 'other')
+        .sort((a, b) => fileRank(a.path) - fileRank(b.path) || a.path.localeCompare(b.path));
+      const texts = new Map();
+      await Promise.all(files.filter(f => f.kind === 'text').map(async f => {
+        texts.set(f.path, await getText(workspace.name, f.path).catch(() => undefined));
+      }));
+      if (workspace !== this.workspace) return;
+      const edited = [];
+      for (const [path, text] of texts) {
+        const before = this.texts.get(path);
+        if (text === undefined || this.version === undefined || text === before) continue;
+        this.changed.set(path, before === undefined ? [0, text.split('\n').length] : changedLines(before, text));
+        edited.push(path);
+        if (path !== this.tab) this.unseen.add(path);
+      }
+      for (const path of this.unseen) if (!texts.has(path) && !files.some(f => f.path === path)) this.unseen.delete(path);
+      Object.assign(this, {files, texts, version: listing.version});
+      if (!files.some(f => f.path === this.tab)) this.tab = PAGE;
+      if (reloadPage) this.loadPage(fresh);
+      if (announce && edited.length) {
+        this.status(`${new Date().toLocaleTimeString('zh-CN', {hour12: false})} 改了 ${edited.join('、')}`);
+      }
+      this.render();
+    } catch {
+      this.status('读取工作区失败，稍后自动重试');
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  /** (Re)loads the page; `fresh` also clears what pages saved in the browser (after a reset). */
+  loadPage(fresh = false) {
+    if (fresh) resetSince.delete(this.workspace.name);
+    // The current page (home unless the agent showed another), with a new query so the frame loads again.
+    const url = new URL(this.pageUrl(this.page));
+    url.searchParams.set('v', String(Date.now()));
+    const path = url.pathname + url.search + url.hash;
+    this.frame.src = fresh ? `${demo.origin}/__reset?next=${encodeURIComponent(path)}` : demo.origin + path;
+    this.openLink.href = this.pageUrl(this.page);
+  }
+
+  /** Shows a page of the workspace (a path with optional ?lang= and #anchor) on the 页面 tab. */
+  goTo(page) {
+    this.page = page;
+    this.tab = PAGE;
+    this.loadPage();
+    this.render();
+    this.status(`打开了 ${page.split('?')[0]}${page.includes('#') ? `#${page.split('#')[1]}` : ''}`);
+    this.onNavigate?.();
+  }
+
+  select(tab) {
+    this.tab = tab;
+    this.unseen.delete(tab);
+    this.render();
+  }
+
+  /** A page's address in the preview: the root workspace (workspaces.json `root`) is the whole preview origin. */
+  pageUrl(page) {
+    if (this.workspace.root) return `${demo.origin}/${page.replace(/^\/+/, '')}`;
+    return `${demo.origin}/${this.workspace.name}/${page}`;
+  }
+
+  render() {
+    // A copied web app has hundreds of files: its top-level ones are tabs, the rest stay out of the way.
+    const files = this.files.length > 40 ? this.files.filter(f => !f.path.includes('/')) : this.files;
+    const tabs = [{id: PAGE, label: '页面'}, ...files.map(f => ({id: f.path, label: f.path}))];
+    this.tabs.replaceChildren(...tabs.map(({id, label}) => {
+      const tab = element('button', 'preview-tab', label);
+      tab.type = 'button';
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-selected', String(id === this.tab));
+      if (this.unseen.has(id)) tab.append(element('span', 'preview-tab-dot'));
+      tab.addEventListener('click', () => this.select(id));
+      return tab;
+    }));
+    const file = this.files.find(f => f.path === this.tab);
+    this.frame.hidden = this.tab !== PAGE;
+    this.code.hidden = file?.kind !== 'text';
+    this.image.hidden = file?.kind !== 'image';
+    this.note.hidden = true;
+    if (file?.kind === 'image') this.image.src = `${this.pageUrl(file.path)}?v=${this.version}`;
+    if (file?.kind === 'text') this.renderCode(file.path);
+  }
+
+  renderCode(path) {
+    const text = this.texts.get(path);
+    if (text === undefined) {
+      this.code.hidden = true;
+      this.note.hidden = false;
+      this.note.textContent = '这个文件太大或读不到，无法预览。';
+      return;
+    }
+    const [from, to] = this.changed.get(path) ?? [0, 0];
+    const lines = text.split('\n');
+    if (lines.length > 1 && lines.at(-1) === '') lines.pop();
+    const code = element('code');
+    let first;
+    lines.forEach((line, i) => {
+      const row = element('span', i >= from && i < to ? 'code-line changed' : 'code-line', line || ' ');
+      if (i === from && to > from) first = row;
+      code.append(row);
+    });
+    this.code.replaceChildren(code);
+    if (first) this.code.scrollTop = Math.max(0, first.offsetTop - this.code.clientHeight / 3);
+  }
+
+  async reset() {
+    const workspace = this.workspace;
+    if (!workspace || !(await this.confirmReset(workspace))) return;
+    try {
+      await resetWorkspace(workspace.name);
+      if (workspace !== this.workspace) return;
+      Object.assign(this, {version: undefined, texts: new Map(), changed: new Map(), unseen: new Set(), page: ''});
+      await this.refresh({reloadPage: true, fresh: true});
+      this.status('已重置为最初的文件');
+    } catch (error) {
+      this.status(error.message);
+    }
+  }
+
+  status(text) {
+    this.statusLine.textContent = text;
+  }
+
+  /** The model's current line, shown across the bottom of the page; '' clears it. */
+  caption(text) {
+    this.captionLine.textContent = text ?? '';
+  }
+}

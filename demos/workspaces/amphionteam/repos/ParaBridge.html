@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AmphionTeam/ParaBridge</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <header class="top"><span class="mark">A</span><a href="../index.html">AmphionTeam</a></header>
+  <main>
+    <div class="crumbs"><a href="../index.html">AmphionTeam</a> / ParaBridge</div>
+    <section class="repo-head"><h1>ParaBridge</h1><p>Official git repository for ParaBridge</p><p class="meta"><span>★ 7 stars</span><span>Python</span><span>github.com/AmphionTeam/ParaBridge</span></p></section>
+    <div class="readme"><h1 id="parabridge">ParaBridge</h1>
+<p><a href="https://arxiv.org/abs/2606.10581" rel="noopener" target="_blank">Paper</a>
+<a href="https://huggingface.co/YuxiangW/ParaBridge" rel="noopener" target="_blank">Hugging Face</a>
+<a href="./LICENSE">License</a></p>
+<blockquote>
+<p>🎉 <strong>Accepted to EMNLP 2026 (Main Conference)!</strong></p>
+</blockquote>
+<p>Training code for <strong>ParaBridge: Bridging Paralinguistic Perception and Dialogue Behavior in Speech Language Models</strong>.</p>
+<h2 id="what-this-repo-contains">What this repo contains</h2>
+<p>ParaBridge teaches a speech language model (SLM) to use non-lexical cues — emotion, speaker traits, background sounds — when generating its reply, <strong>without</strong> keeping a paralinguistic prompt scaffold around at inference time.</p>
+<p>The training recipe is on-policy self-distillation:</p>
+<ol>
+<li>The student rolls out a response <strong>without</strong> a paralinguistic scaffold.</li>
+<li>Along that same student-generated trajectory, the <strong>same model</strong> is queried again, this time with the scaffold prepended. Its next-token distribution is the teacher target.</li>
+<li>A per-token JSD loss pulls the scaffold-free student distribution toward the scaffolded one. Gradients flow only through the student; the teacher's view is stop-gradient.</li>
+</ol>
+<p>Only the scaffold-free student is used at inference, so deployments do not need a paralinguistic system prompt.</p>
+<pre><code>audio  ──┬─►  πθ ( · | c∅      , y&lt;t )   = pt   (student, gradient on)
+         │
+         └─►  πθ ( · | c_scaff , y&lt;t )   = qt   (teacher, stop-grad)
+
+          loss = (1/T) · Σt  JSD( pt ‖ qt )
+          y ~ πθ( · | c∅ )    ← student rolls out the trajectory
+</code></pre>
+<p>The training infrastructure is a fork of <a href="https://github.com/modelscope/ms-swift" rel="noopener" target="_blank">ms-swift</a>; the entire <code>swift/</code> package is included here with a small set of modifications described under <a href="#patches-to-ms-swift">Patches to ms-swift</a> below.</p>
+<h2 id="repository-layout">Repository layout</h2>
+<pre><code>ParaBridge/
+├── README.md
+├── LICENSE                   # Apache 2.0 (inherited from ms-swift)
+├── requirements.txt
+├── setup.py / setup.cfg      # makes `swift` importable from this tree
+├── swift/                    # ms-swift framework + ParaBridge patches
+├── parabridge/
+│   ├── train.sh              # end-to-end training launcher
+│   └── prepare_data.py       # rewrites relative audio paths to absolute
+├── data/
+│   ├── sample_train.jsonl    # 10-record sample, paths relative to repo root
+│   └── audio/                # the 10 .wav files referenced above
+└── requirements/             # framework.txt etc., consumed by setup.py
+</code></pre>
+<h2 id="installation">Installation</h2>
+<p>A single-GPU smoke test fits in roughly 80 GB of VRAM in bf16; the configuration in <code>parabridge/train.sh</code> assumes 8 × 80 GB (1 rollout + 7 trainer).</p>
+<pre><code class="language-bash"># 1. Create a fresh conda environment.
+conda create -n ms-swift python=3.10 -y
+conda activate ms-swift
+
+# 2. Install a CUDA build of PyTorch matching your driver. The pinned
+#    version below was used in the paper. Pick the index URL that matches
+#    your CUDA toolkit (cu121, cu124, cu128, ...).
+pip install torch==2.9.0 --index-url https://download.pytorch.org/whl/cu128
+
+# 3. The rest of the Python deps.
+pip install -r requirements.txt
+
+# 4. Install the in-tree ms-swift fork (this provides the `swift` CLI).
+pip install -e . --no-deps
+</code></pre>
+<p>If the <code>flash_attn==2.8.3</code> wheel fails to resolve on your platform, grab a matching prebuilt wheel from <a href="https://github.com/Dao-AILab/flash-attention/releases" rel="noopener" target="_blank">https://github.com/Dao-AILab/flash-attention/releases</a> and install it manually — the rest of the stack does not depend on flash-attn at install time.</p>
+<p>After installation, <code>swift --help</code>, <code>swift rollout --help</code>, <code>swift rlhf --help</code> should all work.</p>
+<h2 id="base-model">Base model</h2>
+<p>ParaBridge is trained on top of <strong>Qwen3-Omni-30B-A3B-Thinking</strong>. Download it from Hugging Face:</p>
+<pre><code class="language-bash"># Option A: huggingface-cli
+huggingface-cli download Qwen/Qwen3-Omni-30B-A3B-Thinking \
+    --local-dir ./models/Qwen3-Omni-30B-A3B-Thinking
+
+# Option B: any of the other huggingface mirrors / hf_hub_download / git lfs.
+</code></pre>
+<p>The default <code>MODEL</code> path in <code>parabridge/train.sh</code> is <code>./models/Qwen3-Omni-30B-A3B-Thinking</code>; either keep the snapshot there or point <code>MODEL</code> at your own location:</p>
+<pre><code class="language-bash">MODEL=/path/to/your/Qwen3-Omni-30B-A3B-Thinking bash parabridge/train.sh
+</code></pre>
+<p>ParaBridge has also been verified on MiMo-Audio-thinking; any SLM that exposes a usable scaffolded vs. scaffold-free gap should be a reasonable starting point.</p>
+<h2 id="pretrained-parabridge-checkpoint">Pretrained ParaBridge checkpoint</h2>
+<p>We release the trained ParaBridge merged weights on Hugging Face at <a href="https://huggingface.co/YuxiangW/ParaBridge" rel="noopener" target="_blank"><code>YuxiangW/ParaBridge</code></a>. It is the main checkpoint reported in the paper, trained on top of <code>Qwen3-Omni-30B-A3B-Thinking</code> with the 1k cv+cp set.</p>
+<pre><code class="language-bash">huggingface-cli download YuxiangW/ParaBridge \
+    --local-dir ./checkpoints/parabridge-main
+</code></pre>
+<p>You can plug this directly into any <code>swift infer</code> / <code>swift deploy</code> workflow that accepts the base Qwen3-Omni model — no paralinguistic system prompt is needed at inference time.</p>
+<h2 id="data-format">Data format</h2>
+<p>Each line of the training jsonl is one audio query:</p>
+<pre><code class="language-json">{
+  "messages": [{"role": "user", "content": "&lt;audio&gt;"}], 
+"audios": ["data/audio/03_en_v1_en_2269.wav"], 
+"teacher_prompt": "When answering the speaker's questions, pay attention not only to what the speaker says but also to the speaker's paralinguistic information. Respond with appropriate content.\n&lt;audio&gt;"
+}
+{
+  "messages": [{"role": "user", "content": "&lt;audio&gt;"}],
+  "audios": ["data/audio/00_zh_v3_zh_0123.wav"],
+  "teacher_prompt":  "你回答说话人问题的时候，不仅要注意说话人说了什么，还要注意说话人的副语言信息。回复合适的内容。\n&lt;audio&gt;"
+}
+</code></pre>
+<ul>
+<li><code>messages</code> is the <strong>scaffold-free</strong> context shown to the student. The single <code>&lt;audio&gt;</code> placeholder is the only thing the student sees in addition to the audio.</li>
+<li><code>audios</code> lists the audio files referenced by the <code>&lt;audio&gt;</code> token(s). Either absolute paths or paths relative to the repository root work — <code>parabridge/prepare_data.py</code> rewrites the latter to absolute before the trainer reads the file.</li>
+<li><code>teacher_prompt</code> is the <strong>scaffolded</strong> view used by the teacher. It is a short paralinguistic instruction followed by <code>&lt;audio&gt;</code>. We use four variants (zh / en × emotion-or-paralinguistic / background-sounds); the bundled sample data covers all four.</li>
+</ul>
+<p>The shipped <code>data/sample_train.jsonl</code> contains 10 records (3 cv-zh, 2 cv-en, 3 cp-zh, 2 cp-en) drawn from the same construction pipeline as the 1k cv+cp set used in the experiments. It is intended for plumbing checks, not for reproducing reported numbers — for reproduction you will need a larger <code>cv+cp</code> corpus built following the VoxSafeBench construction recipe (Wang et al., 2026b).</p>
+<h2 id="quick-start">Quick start</h2>
+<p>End-to-end smoke run on the 10 bundled samples:</p>
+<pre><code class="language-bash"># from the repo root
+bash parabridge/train.sh
+</code></pre>
+<p>The script will:</p>
+<ol>
+<li>Activate the <code>ms-swift</code> conda env (set <code>PARABRIDGE_SKIP_CONDA=1</code> to skip).</li>
+<li>Resolve audio paths in <code>data/sample_train.jsonl</code> to absolute paths.</li>
+<li>Spawn a <code>swift rollout</code> vLLM server on <code>${ROLLOUT_GPU}</code> for student rollouts.</li>
+<li>Launch <code>swift rlhf --rlhf_type gkd ...</code> on <code>${TRAIN_GPUS}</code> with the ParaBridge objective.</li>
+<li>Tear the rollout server down on exit.</li>
+</ol>
+<p>Knobs surfaced through environment variables:</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>MODEL</code></td>
+<td><code>./models/Qwen3-Omni-30B-A3B-Thinking</code></td>
+<td>Base SLM checkpoint dir</td>
+</tr>
+<tr>
+<td><code>DATA_REL</code></td>
+<td><code>data/sample_train.jsonl</code></td>
+<td>Training jsonl, relative to repo</td>
+</tr>
+<tr>
+<td><code>OUTPUT_DIR</code></td>
+<td><code>./outputs/parabridge_cv_cp_1000</code></td>
+<td>LoRA checkpoints + trainer state</td>
+</tr>
+<tr>
+<td><code>LOGDIR</code></td>
+<td><code>./logs</code></td>
+<td>vLLM server + trainer logs</td>
+</tr>
+<tr>
+<td><code>ROLLOUT_GPU</code></td>
+<td><code>0</code></td>
+<td>GPU index hosting the rollout server</td>
+</tr>
+<tr>
+<td><code>TRAIN_GPUS</code></td>
+<td><code>1,2,3,4,5,6,7</code></td>
+<td>GPUs for the trainer</td>
+</tr>
+<tr>
+<td><code>NPROC_PER_NODE</code></td>
+<td><code>7</code></td>
+<td>Trainer DDP world size</td>
+</tr>
+<tr>
+<td><code>VLLM_PORT</code></td>
+<td><code>8000</code></td>
+<td>Rollout server port</td>
+</tr>
+<tr>
+<td><code>CONDA_ENV</code></td>
+<td><code>ms-swift</code></td>
+<td>Conda env to activate</td>
+</tr>
+<tr>
+<td><code>PARABRIDGE_SKIP_CONDA</code></td>
+<td><em>unset</em></td>
+<td>Skip conda activation if set</td>
+</tr>
+</tbody>
+</table>
+<p>For the 1k cv+cp setting reported in the paper, swap <code>DATA_REL</code> for your own jsonl and keep the rest of the script as-is. ParaBridge tends to saturate between 500 and 1000 student rollouts on this setup.</p>
+<h2 id="key-training-flags-and-what-they-mean">Key training flags (and what they mean)</h2>
+<p><code>parabridge/train.sh</code> invokes <code>swift rlhf --rlhf_type gkd</code> with the following ParaBridge-specific choices:</p>
+<table>
+<thead>
+<tr>
+<th>Flag</th>
+<th>Value</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--model</code> / <code>--teacher_model</code></td>
+<td>same path</td>
+<td>Teacher and student share weights; only the context differs.</td>
+</tr>
+<tr>
+<td><code>--lmbda</code></td>
+<td><code>1.0</code></td>
+<td>Fully on-policy: every step samples a fresh student rollout.</td>
+</tr>
+<tr>
+<td><code>--beta</code></td>
+<td><code>0.5</code></td>
+<td>Symmetric JSD (β = 0.5).</td>
+</tr>
+<tr>
+<td><code>--temperature</code></td>
+<td><code>1.2</code></td>
+<td>Softens both distributions before the divergence.</td>
+</tr>
+<tr>
+<td><code>--sft_alpha</code></td>
+<td><code>0</code></td>
+<td>No SFT auxiliary; the loss is pure JSD on student rollouts.</td>
+</tr>
+<tr>
+<td><code>--tuner_type lora</code></td>
+<td>rank 64 / α 128</td>
+<td>LoRA on <code>all-linear</code> is sufficient; the relevant updates concentrate in the last two MoE layers.</td>
+</tr>
+<tr>
+<td><code>--gkd_rollout_batch_size</code></td>
+<td><code>20</code></td>
+<td>Number of queries the trainer sends to vLLM per rollout call.</td>
+</tr>
+<tr>
+<td><code>--use_vllm true --vllm_mode server</code></td>
+<td>-</td>
+<td>Student rollouts go through a separate vLLM process.</td>
+</tr>
+</tbody>
+</table>
+<p>Mapping to the notation used in the paper:</p>
+<ul>
+<li><code>c_scaff</code> is built from each example's <code>teacher_prompt</code> field.</li>
+<li><code>c_∅</code> is the scaffold-free <code>messages</code> field.</li>
+<li>The per-token JSD loss (Eq. 5–6) is implemented inside <code>swift/rlhf_trainers/gkd_trainer.py</code>; ParaBridge plugs in by setting <code>beta=0.5</code> (symmetric JSD), <code>lmbda=1.0</code> (always rollout), and <code>sft_alpha=0</code>.</li>
+</ul>
+<h2 id="patches-to-ms-swift">Patches to ms-swift</h2>
+<p>This repo is a (small) fork of ms-swift. The functional changes from upstream are:</p>
+<ul>
+<li><code>swift/rlhf_trainers/gkd_trainer.py</code> — strip stray media pad tokens that vLLM sometimes emits in audio responses (otherwise <code>_post_encode</code> fails on a <code>masked_scatter</code> shape mismatch); align student / teacher prompt-logprob shapes when running in top-k mode.</li>
+<li><code>swift/rlhf_trainers/utils.py</code> — make the stateless process group bind work on both IPv4 and IPv6, and set <code>SO_REUSEADDR</code> so multi-GPU launches don't trip on <code>Address already in use</code>.</li>
+<li><code>swift/rlhf_trainers/args_mixin.py</code>, <code>swift/pipelines/train/rlhf.py</code> — surface <code>--gkd_rollout_batch_size</code> end-to-end.</li>
+<li><code>swift/infer_engine/protocol.py</code>, <code>swift/infer_engine/vllm_engine.py</code> — pass and return <code>prompt_logprobs</code> through the OpenAI-style chat protocol so the teacher-server pathway can serve top-k logprobs.</li>
+<li><code>swift/template/templates/qwen.py</code> — guard against vLLM-generated responses containing media pad tokens with no matching media tensor (skip extension instead of crashing).</li>
+</ul>
+<p>If you want to see the patches as a single diff, run:</p>
+<pre><code class="language-bash">git log -p -- swift/
+</code></pre>
+<h2 id="license">License</h2>
+<p>Apache License 2.0 (inherited from ms-swift). See <a href="./LICENSE">LICENSE</a>.</p>
+<h2 id="acknowledgements">Acknowledgements</h2>
+<p>ParaBridge is built on top of <a href="https://github.com/modelscope/ms-swift" rel="noopener" target="_blank">ms-swift</a> and uses Qwen3-Omni-thinking as the primary backbone. The audio query construction follows the VoxSafeBench pipeline.</p>
+<h2 id="citation">Citation</h2>
+<p>If you find ParaBridge useful in your research, please cite:</p>
+<pre><code class="language-bibtex">@article{wang2026parabridge,
+  title={ParaBridge: Bridging Paralinguistic Perception and Dialogue Behavior in Speech Language Models},
+  author={Wang, Yuxiang and Ni, Qinke and Cai, Shengbo and Lin, Wan and Zhang, Liqiang and Wu, Zhizheng},
+  journal={arXiv preprint arXiv:2606.10581},
+  year={2026}
+}
+</code></pre></div>
+  </main>
+</body>
+</html>
