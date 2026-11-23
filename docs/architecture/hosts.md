@@ -298,7 +298,7 @@ API in [reference/dsh-pet-api.md](../reference/dsh-pet-api.md).
 | --- | --- |
 | `getCodexCredential` | The Codex CLI login file only, with the DSH session id |
 | `readContext` | The user's own `user/message` events, earlier voice transcripts and `assistant/message` events, without what DSH injects for the agent; then one line naming the conversation's working directory |
-| `submit` | `new`: `agent.followup`. `steer`: `agent.steer`. `interrupt`: `agent.cancel({kind: 'user'})`, then a resubmission on the same task once the agent is idle; the task fails if the turn has not stopped after 30 s |
+| `submit` | `new`: `agent.followup`. `steer`: `agent.steer`. `interrupt`: `agent.cancel({kind: 'user'})`, then a resubmission on the same task once the agent is idle; if the turn has not stopped after 30 s, the resubmission queues behind it instead. A `new` task admitted into a turn already running starts there |
 | `listCommands`, `runCommand` | DSH's command runtime, without `/live-note` and `/live-export-log` |
 | `cancel` | `agent.cancel({kind: 'user'})`, for LiveCode's own task only |
 | `answerApproval` | While voice is on, claims the agent's `approval/request` waterfall and resolves `allowed-once` or `rejected`; after 60 s, or on teardown, passes the request down the chain to DSH's own approval UI |

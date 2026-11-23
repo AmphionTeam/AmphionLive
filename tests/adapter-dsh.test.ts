@@ -218,7 +218,9 @@ describe('DshHarnessAdapter', () => {
     agent.status = 'running';
     await adapter.submit({text: 'redirect', mode: 'interrupt'});
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(events.at(-1)).toMatchObject({type: 'update', taskId});
+    expect(events.filter(event => event.type === 'update' || event.type === 'task.failed')).toEqual(
+      []
+    );
     expect(agent.followups.map(message => message.content)).toEqual([
       [{type: 'text', text: 'work'}],
       [{type: 'text', text: 'redirect'}],

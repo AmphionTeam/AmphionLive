@@ -320,8 +320,8 @@ when `LIVECODE_CODEX_DIR` is unset.
 | Data | Location | Override |
 | --- | --- | --- |
 | Session records | Inside the DSH session's own event log, as `live-export-log` records. Once a session has used LiveCode, they include the full model requests of its later turns, whether or not recording is on. | none |
-| Recordings (internal) | `~/.dsh/livecode-recordings/`: datasets, `<id>.dsh-session.jsonl`, and `raw/<stamp>_<id>/` until the exports finish | `LIVECODE_RECORD_DIR` |
-| Exports (internal) | `~/.dsh/livecode-exports/`, owner-only | `LIVECODE_EXPORT_DIR`, or `DSH_HOME` |
+| Recordings (internal) | `~/.dsh/livecode-recordings/`: datasets, `<id>.dsh-session.jsonl`, and `raw/<stamp>_<id>/` until the exports finish | `LIVECODE_RECORD_DIR`; DSH expands `~` and takes a relative path from your home folder |
+| Exports (internal) | `~/.dsh/livecode-exports/`, owner-only | `LIVECODE_EXPORT_DIR`, expanded as for recordings, or `DSH_HOME` |
 | Desktop pet position | `~/.dsh/livecode-desktop/position.json` | none; `DSH_HOME` does not apply |
 
 To remove everything LiveCode keeps, delete these paths after uninstalling;

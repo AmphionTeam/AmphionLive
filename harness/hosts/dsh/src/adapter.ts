@@ -814,6 +814,7 @@ export class DshHarnessAdapter implements HarnessAdapter {
   /**
    * Stops waiting for a turn that ignores its cancel: the new instructions queue
    * behind it instead of being dropped, and the stuck turn's result is not read out.
+   * Like the wait itself, this says nothing about the interrupted step.
    */
   private abandonInterrupt(interrupt: Interrupt): void {
     if (this.interrupt !== interrupt) return;
@@ -823,11 +824,6 @@ export class DshHarnessAdapter implements HarnessAdapter {
     if (this.activeTaskId === interrupt.taskId) this.activeTaskId = undefined;
     this.reporter.unwatch();
     this.queueInterrupted(interrupt);
-    this.emit({
-      type: 'update',
-      taskId: interrupt.taskId,
-      text: 'The previous step has not stopped yet. The new instruction is queued and runs as soon as it finishes.',
-    });
   }
 
   private clearInterrupt(): void {

@@ -32,6 +32,8 @@ export default defineConfig({
         'harness/provider/amphionlive1/src/flexislm-contract.ts'
       ),
       '@amphionlive/provider-amphionlive1': source('harness/provider/amphionlive1/src/index.ts'),
+      '@amphionlive/host-pi': source('harness/hosts/pi/src/index.ts'),
+      '@amphionlive/host-claude-code': source('harness/hosts/claude-code/src/index.ts'),
       '@amphionlive/host-dsh': source('harness/hosts/dsh/src/index.ts'),
       '@amphionlive/host-codex-cli': source('harness/hosts/codex-cli/src/index.ts'),
     },
