@@ -58,6 +58,7 @@ import yaml
 
 from amphionlive1.engine import MODES, GraphedThinker, LiveDuplexSession
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
+from amphionlive1.tool_hold import ToolHold, add_tool_hold_argument
 from amphionlive1.idle import PostReplyIdle, listening
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
 from amphionlive1.long_session import Policy, SingleLongSession, add_long_arguments
@@ -424,6 +425,7 @@ class Server:
             event['_t'] = time.time()
             loop.call_soon_threadsafe(out.put_nowait, event)
         last_stats = time.time()
+        hold = ToolHold(self.args.hold_tool_while_speaking_ms)
         self.lags = {'packet_to_frames': [], 'emit_to_send': self.send_delays}
         if self.talker is not None:
             self.lags['collect'] = self.talker.delays
@@ -433,6 +435,14 @@ class Server:
             items = [work.get()]
             while not work.empty():
                 items.append(work.get_nowait())
+            now = time.time()
+            for item in items:
+                if item[0] == 'audio':
+                    hold.audio(item[1].numpy(), item[2])
+            # A backend event said over the user's words waits until they stop (tool_hold.py); held ones come back
+            # after this packet's audio, so the model hears the user first.
+            items = [item for item in items if not (item[0] == 'insert' and item[1] == 'tool' and hold.offer(item, now))]
+            items += hold.release(now)
             audio, closing = [], False
             for item in items:
                 if item[0] == 'insert':
@@ -532,6 +542,7 @@ def main():
     ap.add_argument('--voices-dir', default=str(VOICES_DIR),
                     help='session.start "voice": NAME picks NAME_en_ref_16k.wav (or NAME_ref_16k.wav) here')
     add_greeting_arguments(ap)
+    add_tool_hold_argument(ap)
     add_decode_preset_argument(ap)
     ap.add_argument('--yield-null-logit-penalty', type=null_logit_penalty, default=0.0,
                     help='subtract from the auxiliary logit before the maximum in --yield-readout either')
