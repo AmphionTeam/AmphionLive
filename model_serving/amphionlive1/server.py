@@ -66,7 +66,7 @@ from amphionlive1.long_session import Policy, SingleLongSession, add_long_argume
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
 from amphionlive1.talker import (ProcessTalker, add_initial_silence_argument, add_reply_overlap_arguments,
-                                 initial_silence_patches, load_wave, voice_condition, warm_up_bridge, warm_up_talker)
+                                 add_run_ahead_arguments, initial_silence_patches, load_wave, voice_condition, warm_up_bridge, warm_up_talker)
 
 INPUT_SR = 16000
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -171,6 +171,8 @@ class Server:
                 cfg[key] = getattr(args, key)
         cfg['talker_initial_silence_patches'] = args.talker_initial_silence_patches
         cfg['reply_overlap'], cfg['reply_gap_ms'] = args.reply_overlap, args.reply_gap_ms
+        cfg['talker_run_ahead_ms'] = getattr(args, 'talker_run_ahead_ms', 0)
+        cfg['talker_trim_lead_ms'] = getattr(args, 'talker_trim_lead_ms', 0)
         self.run, source = run_settings(args, cfg)
         cfg.update(self.run)       # the talker process reads talker_number_words from cfg
         print(f'[serve] run settings {self.run} from {source}', flush=True)
@@ -375,6 +377,9 @@ class Server:
             await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'prompt_language': language, 'input_sample_rate': INPUT_SR,
                                       'output_sample_rate': DOTS_SR, 'frame_ms': 80,
                                       'model': Path(self.args.checkpoint).name, 'idle_pause': self.args.idle_pause,
+                                      # Speech made ahead of real time needs less cushion in the player.
+                                      **({'audio_prime_ms': 100} if getattr(self.args, 'talker_run_ahead_ms', 0)
+                                         else {}),
                                       'decode': dict(self.decode_settings(overrides), yield_readout=session.yield_readout)}))
             await send_greeting(ws, self.args, first, self.voice_path(voice), recorder, language=language)
             async for message in ws:
@@ -587,6 +592,7 @@ def main():
                          "checkpoint's training-time base path is not on this machine")
     add_initial_silence_argument(ap)
     add_reply_overlap_arguments(ap)
+    add_run_ahead_arguments(ap)
     ap.add_argument('--talker', choices=['inline', 'process'], default='process',
                     help='dots in the frame loop, or in its own process on the same GPU')
     ap.add_argument('--no-cuda-graph', dest='cuda_graph', action='store_false',

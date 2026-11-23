@@ -832,6 +832,7 @@ function connect(current, credential) {
   session.on('ready', info => {
     if (!mine()) return;
     current.userCaptions = info.user_asr !== false;
+    current.audio.setPrime?.(info.audio_prime_ms);
     clearTimeout(current.queueTimer);
     clearTimeout(current.retryTimer);
     if (current.queuedSince && $('vibrate').checked) navigator.vibrate?.([120, 80, 120]);

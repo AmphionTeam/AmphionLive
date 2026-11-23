@@ -61,9 +61,22 @@ def add_reply_overlap_arguments(parser):
 
 
 def reply_overlap(cfg: dict) -> dict:
-    """A talker process's TalkerWorker settings for replies that overlap (the server's --reply-overlap/-gap-ms)."""
+    """A talker process's TalkerWorker settings for replies that overlap (the server's --reply-overlap/-gap-ms),
+    and for speaking ahead of the frame clock (--talker-run-ahead-ms, --talker-trim-lead-ms)."""
     return {'overlap': cfg.get('reply_overlap', DEFAULT_REPLY_OVERLAP),
-            'gap_ms': int(cfg.get('reply_gap_ms', DEFAULT_REPLY_GAP_MS))}
+            'gap_ms': int(cfg.get('reply_gap_ms', DEFAULT_REPLY_GAP_MS)),
+            'run_ahead_ms': int(cfg.get('talker_run_ahead_ms', 0)),
+            'trim_lead_ms': int(cfg.get('talker_trim_lead_ms', 0))}
+
+
+def add_run_ahead_arguments(parser):
+    parser.add_argument('--talker-run-ahead-ms', type=int, default=0,
+                        help='let the talker process make patches as soon as their text is ready, up to this far '
+                             'ahead of the frame clock, instead of one patch per 160 ms; the player buffers the '
+                             'surplus (default 0: on the frame clock)')
+    parser.add_argument('--talker-trim-lead-ms', type=int, default=0,
+                        help="drop up to this much of the silence dots generates before a reply's first sound "
+                             '(keeps 20 ms); only useful with --talker-run-ahead-ms (default 0: keep it)')
 
 
 @torch.no_grad()
@@ -320,15 +333,19 @@ def voice_condition(model, wave16: torch.Tensor, device):
 class TalkerWorker:
     # A worker made without __init__ (tests, tools) behaves as before reply queueing: one reply, cut by the next.
     overlap, gap_samples, waiting = 'cut', 0, ()
+    run_ahead_frames, trim_lead_samples, real_f, deferred = 0, 0, None, ()
 
     def __init__(self, model, g_cond, *, eos_threshold: float = 0.8, batched=None, dit=None, enc=None,
                  number_words: bool = False, overlap: str = DEFAULT_REPLY_OVERLAP,
-                 gap_ms: int = DEFAULT_REPLY_GAP_MS):
+                 gap_ms: int = DEFAULT_REPLY_GAP_MS, run_ahead_ms: int = 0, trim_lead_ms: int = 0):
         """``model`` needs ``dots``, ``bridge`` and ``mimo_tokenizer`` (a FlexiSLMDuplex with dots has them).
         ``number_words``: dots reads the reply with numbers in words (``talker_text``), for checkpoints trained with
         ``talker_number_words``; a number that may still grow is held back, as in training.
         ``batched``: a ``batched_dots.BatchedDotsLLM``; replies are then ``BatchedTurn`` and the process steps them
-        with ``plan_frame`` / ``finish_frame`` around one ``BatchedDotsStep`` for all sessions."""
+        with ``plan_frame`` / ``finish_frame`` around one ``BatchedDotsStep`` for all sessions.
+        ``run_ahead_ms``: the process may step a reply before its frame comes (``run_ahead``), as far ahead as this;
+        a reply's end is still reported on its frame, so the frame loop treats it as speaking until then.
+        ``trim_lead_ms``: at most this much near-silence is cut from the start of each reply's first sound."""
         self.model, self.g_cond, self.eos_threshold = model, g_cond, eos_threshold
         self.number_words = number_words
         self.batched = batched
@@ -339,6 +356,10 @@ class TalkerWorker:
         self.overlap = overlap
         self.gap_samples = max(0, int(DOTS_SR * gap_ms / 1000))
         self.log = None     # set to a callable to get one line per finished reply (statuses, step times)
+        self.run_ahead_frames = max(0, round(run_ahead_ms / 80))
+        self.trim_lead_samples = max(0, int(DOTS_SR * trim_lead_ms / 1000))
+        self.real_f = None                     # the last frame the frame loop finished
+        self.deferred: list[tuple] = []        # (frame, item): a run-ahead reply's end, reported on its frame
 
     def _speaking(self) -> bool:
         """Whether a new reply must wait: the current one has words to say and has not been cut."""
@@ -383,10 +404,13 @@ class TalkerWorker:
                 target['next_patch'] = message[2] + 1 + dx.SPEECH_DELAY_FRAMES
             return []
         if kind == 'frame':
+            self.real_f = message[1]
+            due = [item for frame, item in self.deferred if frame <= message[1]]
+            self.deferred = [(frame, item) for frame, item in self.deferred if frame > message[1]]
             if reply is None and not self.waiting:
-                return []
+                return due
             sent = message[2] if len(message) > 2 else None
-            return self._frame(message[1], None if sent is None else time.time() - sent)
+            return due + self._frame(message[1], None if sent is None else time.time() - sent)
         target = self._find(message[1])
         if target is None:
             return []
@@ -469,19 +493,65 @@ class TalkerWorker:
         while True:
             plan, events = self.plan_frame(f, lag)
             outputs.extend(events)
-            if plan is None:
+            if plan is None or self._run_plan(plan, f, outputs):
                 return outputs
-            talker = plan['reply']['talker']
-            pending = len(talker.pending)
-            status = talker.step(*plan['args'])
-            audio = [] if plan['preroll'] else [('audio', plan['rid'], f, chunk) for chunk in talker.chunks]
-            # Even hidden patches must advance a deferred vocoder's decoder state in order.
-            audio.extend(('audio_pending', plan['rid'], f, talker, not plan['preroll'])
-                         for _ in range(len(talker.pending) - pending))
-            talker.chunks.clear()
-            outputs.extend(self.finish_frame(plan, status, audio))
-            if status != 'patch' or not plan['preroll']:
-                return outputs
+
+    def _run_plan(self, plan: dict, f: int, outputs: list) -> bool:
+        """Steps ``plan`` and books it into ``outputs``; whether frame ``f`` is done (a preroll patch is not)."""
+        talker = plan['reply']['talker']
+        pending = len(talker.pending)
+        status = talker.step(*plan['args'])
+        audio = [] if plan['preroll'] else [('audio', plan['rid'], f, chunk) for chunk in talker.chunks]
+        # Even hidden patches must advance a deferred vocoder's decoder state in order.
+        audio.extend(('audio_pending', plan['rid'], f, talker, not plan['preroll'])
+                     for _ in range(len(talker.pending) - pending))
+        talker.chunks.clear()
+        outputs.extend(self.finish_frame(plan, status, self._trim_lead(plan['reply'], audio)))
+        return status != 'patch' or not plan['preroll']
+
+    def run_ahead(self) -> tuple[list[tuple], bool]:
+        """Steps the current reply before its frame comes, when its next word is ready and it is less than
+        ``run_ahead_frames`` ahead of the frame loop: (outputs, whether it stepped). A step that would stall waits
+        for the Thinker. The reply's end (dots' EOS) is held until its frame (``deferred``)."""
+        reply = self.reply
+        if not self.run_ahead_frames or self.real_f is None or reply is None or reply['talker'].done \
+                or reply['yield'] or not self.real_f < reply['next_patch'] <= self.real_f + self.run_ahead_frames:
+            return [], False
+        f = reply['next_patch']
+        talker = reply['talker']
+        plan, events = self.plan_frame(f)
+        if plan is None:
+            return events, False
+        token, _, finished = plan['args']
+        if token is None and not finished and not talker.tce_pushed:
+            return events, False
+        outputs = list(events)
+        while plan is not None and not self._run_plan(plan, f, outputs):
+            plan, more = self.plan_frame(f)     # after a preroll patch: the same frame's real patch
+            outputs.extend(more)
+        held = [item for item in outputs if item[0] == 'done']
+        self.deferred.extend((f, item) for item in held)
+        return [item for item in outputs if item[0] != 'done'], True
+
+    def _trim_lead(self, reply: dict, audio: list) -> list:
+        """Cuts the near-silence dots writes before a reply's first sound: up to ``trim_lead_samples``, keeping
+        20 ms before the sound. Whole silent patches within the budget are not sent."""
+        if not self.trim_lead_samples or reply.get('voiced'):
+            return audio
+        out = []
+        for item in audio:
+            if item[0] != 'audio' or reply.get('voiced'):
+                out.append(item)
+                continue
+            pcm, budget = item[3], self.trim_lead_samples - reply.get('trimmed', 0)
+            loud = (pcm.abs() > 0.002).nonzero()
+            if not len(loud) and pcm.numel() <= budget:
+                reply['trimmed'] = reply.get('trimmed', 0) + pcm.numel()
+                continue
+            cut = max(0, min(int(loud[0]) - DOTS_SR // 50, budget)) if len(loud) else 0
+            reply['trimmed'], reply['voiced'] = reply.get('trimmed', 0) + cut, True
+            out.append(item[:3] + (pcm[cut:],) + item[4:])
+        return out
 
     def plan_frame(self, f: int, lag=None):
         """Frame ``f``'s talker step, decided now (the text known so far): (plan, []) when a step is due, else
@@ -648,15 +718,25 @@ def _talker_main(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: floa
     worker.log = lambda line: print(line, flush=True)
     outbox.put(('ready', time.time() - t))
     with torch.autocast('cuda', dtype=torch.bfloat16):
+        ahead = True        # whether a run-ahead step may be possible; any message may make one possible
         while True:
             try:
-                message = inbox.get(timeout=5)
+                message = inbox.get_nowait() if ahead and worker.run_ahead_frames else inbox.get(timeout=5)
             except queue.Empty:
+                if ahead and worker.run_ahead_frames:
+                    # Nothing to read: spend the time on the next patch, if its text is ready.
+                    items, ahead = worker.run_ahead()
+                    for item in items:
+                        if item[0] == 'audio':
+                            item = item[:3] + (item[3].numpy(), time.time())
+                        outbox.put(item)
+                    continue
                 if os.getppid() != parent:      # the server died without closing us: free the GPU
                     return
                 continue
+            ahead = True
             if message[0] == 'reset':
-                worker.reply, worker.waiting = None, []
+                worker.reply, worker.waiting, worker.deferred, worker.real_f = None, [], [], None
                 if len(message) > 1 and message[1]:     # the session's voice: a reference recording
                     if message[1] not in voices:
                         voices[message[1]] = voice_condition(model, load_wave(message[1]), device)
