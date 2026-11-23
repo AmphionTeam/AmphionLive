@@ -318,6 +318,12 @@ def load_thinker_weights(thinker: 'Thinker', ckpt: Path, cfg: dict, device) -> N
     thinker.audio_proj.to(device)
 
 
+def talker_bridge_enabled(cfg: dict) -> bool:
+    """``talker_bridge: false`` in the model config: the talker gets the reply text only, no Thinker states.
+    Required for a dots.tts that was not trained with the bridge (e.g. a post-trained release used as ``dots_path``)."""
+    return cfg.get('talker_bridge', True) is not False
+
+
 def talker_weights(ckpt: Path, talker_from: Optional[str] = None) -> Optional[Path]:
     """Where the talker's ``bridge.pt`` and ``dots_core.pt`` come from: ``talker_from`` (another checkpoint's
     talker), else the checkpoint. None when it has none (trained without speech): dots.tts as released, with the
@@ -370,12 +376,14 @@ def load_model(cfg: dict, checkpoint: str, device, *, with_dots: bool = True):
         model.audio_yield_head.to(device)
     if dots is not None:
         source = talker_weights(ckpt, cfg.get('talker_from'))
+        if not talker_bridge_enabled(cfg):
+            model.bridge = None
         if source is not None:
-            model.bridge.load_state_dict(torch.load(source / 'bridge.pt', map_location='cpu'))
+            if model.bridge is not None:
+                model.bridge.load_state_dict(torch.load(source / 'bridge.pt', map_location='cpu'))
             dots.core.load_state_dict(torch.load(source / 'dots_core.pt', map_location='cpu'))
-        print(f'[talker] weights: {source if source is not None else cfg["dots_path"]} '
-              f'({"trained donor" if source is not None else "released dots.tts"})', flush=True)
-        model.bridge.to(device)
+        if model.bridge is not None:
+            model.bridge.to(device)
     model.eval()
     from amphionlive1.live_encoder import build_silence_prime
     prime_frames = cfg.get('encoder_prime_frames', 76)

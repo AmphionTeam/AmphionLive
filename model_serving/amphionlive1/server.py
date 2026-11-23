@@ -574,7 +574,8 @@ def main():
                     help='torch CPU threads per process once loaded (0: leave the default, one per visible core)')
     ap.add_argument('--warmup-patches', type=int, default=499)
     ap.add_argument('--verbose', action='store_true', help='log every event, not only tool calls')
-    ap.add_argument('--speech-delay-frames', choices=['auto', '1', '2'], default='auto')
+    ap.add_argument('--speech-delay-frames', choices=['auto', '0', '1', '2'], default='auto',
+                    help='extra Thinker frames before the first talker patch is due (0 starts on available text)')
     ap.add_argument('--header-frames', choices=['auto', '0', '1', 'full'], default='auto',
                     help="frames the reply header takes: 1 for the v2 run (checkpoint-5000 on), full for checkpoint-4000; "
                          "auto reads the run's train_config.yaml, else config/model.yaml")
