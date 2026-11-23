@@ -115,10 +115,11 @@ def test_a_reply_with_nothing_said_is_not_waited_for(monkeypatch):
 def session(monkeypatch, overlap='queue'):
     monkeypatch.setattr(eng, 'mimo_decode', lambda model, ids: 'text')
     sent = []
-    s = SimpleNamespace(reply={'rid': 1, 'ids': [7]}, f=10, model=None, reply_overlap=overlap, draining=set(),
+    s = SimpleNamespace(reply={'rid': 1, 'ids': [7], 'start_f': 4}, f=10, model=SimpleNamespace(user_lag=0),
+                        reply_overlap=overlap, draining=set(), block_rms=[0.0] * 10,
                         talker=SimpleNamespace(send=sent.append, poll=lambda: s.polled))
     s._tell = lambda *message: sent.append(message)
-    for name in ('_finish_reply', '_stop_draining', '_talker_events'):
+    for name in ('_finish_reply', '_stop_draining', '_talker_events', '_user_spoke_since'):
         setattr(s, name, types.MethodType(getattr(eng.LiveDuplexSession, name), s))
     return s, sent
 
@@ -143,3 +144,16 @@ def test_the_engine_cuts_when_asked_and_on_a_barge_in(monkeypatch):
     s._stop_draining('yield')
     s.reply, s.polled = {'rid': 2, 'ids': [8]}, [('audio', 1, 11, 'late')]
     assert sent[-1] == ('yield', 1) and s._talker_events() == []     # audio still on its way is dropped
+
+
+def test_the_engine_cuts_a_reply_the_user_talked_over(monkeypatch):
+    # The user spoke during reply 1 (frames 6-8): the new reply answers them, so reply 1 is cut, not queued.
+    s, sent = session(monkeypatch)
+    s.block_rms[6:9] = [0.1, 0.1, 0.1]
+    s._finish_reply('next_reply')
+    assert sent == [('end', 1)] and not s.draining
+    # Speech before reply 1 started does not count.
+    s, sent = session(monkeypatch)
+    s.block_rms[0:3] = [0.1, 0.1, 0.1]
+    s._finish_reply('next_reply')
+    assert sent == [('finished', 1)] and s.draining == {1}

@@ -34,6 +34,7 @@ from amphionlive1.talker import (DEFAULT_REPLY_GAP_MS, DEFAULT_REPLY_OVERLAP, Lo
                                  pad_after_yield)
 
 MODES = ('qa', 'delegation')
+USER_SPEECH_RMS = 0.02  # microphone level taken for speech (80 ms blocks), as the web client and tool_hold.py do
 _FUNCTION = re.compile(r'<function=([^>]+)>(.*?)</function>', re.S)
 _PARAMETER = re.compile(r'<parameter=([^>]+)>(.*?)</parameter>', re.S)
 
@@ -402,7 +403,8 @@ class LiveDuplexSession:
         reply, self.reply = self.reply, None
         if reply is None:
             return []
-        if reason == 'next_reply' and self.reply_overlap == 'queue' and reply['ids']:
+        if reason == 'next_reply' and self.reply_overlap == 'queue' and reply['ids'] \
+                and not self._user_spoke_since(reply.get('start_f', self.f)):
             # Not cut: the talker says the rest of its text, then the new reply. What the Thinker wrote is what
             # the user hears, so the new reply has no reason to say it again.
             self._tell('finished', reply['rid'])
@@ -412,6 +414,12 @@ class LiveDuplexSession:
         if reason == 'session_end':
             self._stop_draining('end')
         return [{'type': 'reply.done', 'frame': self.f, 'reason': reason, 'text': mimo_decode(self.model, reply['ids'])}]
+
+    def _user_spoke_since(self, start_f: int, min_blocks: int = 3) -> bool:
+        """Whether the user talked (``min_blocks`` 80 ms blocks above the speech level) since frame ``start_f``. A
+        new reply after such speech answers it: the old one is cut, as a barge-in would, instead of queued."""
+        first = max(0, start_f - self.model.user_lag)
+        return sum(rms > USER_SPEECH_RMS for rms in self.block_rms[first:]) >= min_blocks
 
     def _stop_draining(self, kind: str) -> None:
         """Replies still finishing their speech stop now (``yield``: the user cut in; ``end``: the session ended);
@@ -544,7 +552,8 @@ class LiveDuplexSession:
                 events += self._finish_reply('next_reply')
                 self.rid += 1
                 self._mark_answered()
-                self.reply = reply = {'rid': self.rid, 'ids': [], 'text_finished': False, 'sent_chars': 0, 'speech_pending': True}
+                self.reply = reply = {'rid': self.rid, 'ids': [], 'text_finished': False, 'sent_chars': 0, 'speech_pending': True,
+                                      'start_f': self.f}
                 self._tell('start', self.rid, f - 1)     # the talker counts from the frame before the reply opens
                 tool = first == self.tool_open and self.tool_open is not None
                 self._tell('next_patch', self.rid, f + (1 if tool else 0) + self.speech_delay)
@@ -565,7 +574,8 @@ class LiveDuplexSession:
             events += self._finish_reply('next_reply')
             self.rid += 1
             self._mark_answered()
-            self.reply = reply = {'rid': self.rid, 'ids': [], 'text_finished': False, 'sent_chars': 0, 'speech_pending': True}
+            self.reply = reply = {'rid': self.rid, 'ids': [], 'text_finished': False, 'sent_chars': 0, 'speech_pending': True,
+                                      'start_f': self.f}
             self._tell('start', self.rid, f)
             if self.speech_delay != dx.SPEECH_DELAY_FRAMES:
                 self._tell('next_patch', self.rid, f + 1 + self.speech_delay)
