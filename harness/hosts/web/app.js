@@ -31,6 +31,7 @@ const COLORS = {accent: '#F4B860', userWave: '#5B6372', userLoud: '#9BA3B1'};
 // Drives the "正在听你说话" status and the placeholder for speech the caption model did not write out.
 const VOICE_RMS = 0.02;
 const VOICE_MIN_MS = 250;
+const REQUEST_MIN_MS = 600;
 const VOICE_HOLD_MS = 700;
 const QUEUE_LIMIT_MS = 10 * 60 * 1000;
 
@@ -1204,6 +1205,8 @@ function noteVoice(current, rms) {
     current.voiceMs = (current.voiceMs ?? 0) + 50;
     current.lastVoiceAt = now;
     if (current.voiceMs >= VOICE_MIN_MS) current.spokeAt = current.lastSpokeAt = current.voiceStartAt;
+    // A request, not a blip: echo and short sounds pass VOICE_MIN_MS but not this (game turns use it).
+    if (current.voiceMs >= REQUEST_MIN_MS) current.lastRequestAt = current.voiceStartAt;
   }
   const hearing = current.voiceMs >= VOICE_MIN_MS && now - (current.lastVoiceAt ?? 0) < VOICE_HOLD_MS;
   if (!hearing && now - (current.lastVoiceAt ?? 0) >= VOICE_HOLD_MS) current.voiceMs = 0;
@@ -1595,12 +1598,12 @@ async function runClientTool(current, session, frame) {
   toolCaption(frame, {state: result.error ? 'failed' : 'done', result, ms: performance.now() - started});
 }
 
-// A spoken request may take several moves ("right three, then down two"): each result lets the model make the next
-// call, up to this many before the user speaks again. But the model also plays on by itself (a finished challenge,
-// then the next one, its board, its stars), so a finished challenge waits for the user, and switching or restarting
-// a challenge only answers a request: it must be the first call after the user spoke.
-const GAME_CALLS_PER_REQUEST = 6;
-const GAME_LEVEL_TOOLS = new Set(['choose_level', 'restart_level']);
+// One spoken request, one change to the game: the model otherwise plays on by itself, every result prompting a reply
+// with the next call (a finished challenge, then the next, its stars...). So per request (REQUEST_MIN_MS of speech)
+// it may look at the board, and make one call that changes it (several moves go in one move_robot); later calls get
+// no result until the user speaks again, which lets the model fall quiet.
+const GAME_LOOKS_PER_REQUEST = 3;
+const GAME_READ_TOOLS = new Set(['look']);
 
 /** A game call (demoIsGame): the game page in the call's preview runs it; its JSON result goes back to the model. */
 async function runGameTool(current, session, frame) {
@@ -1612,20 +1615,22 @@ async function runGameTool(current, session, frame) {
     toolCaption(frame, {state: 'refused', result: text, note: '游戏里不委派，请模型用游戏工具'});
     return;
   }
-  if ((current.lastSpokeAt ?? 0) > (current.gameTurnAt ?? 0)) {
+  if ((current.lastRequestAt ?? 0) > (current.gameTurnAt ?? 0)) {
     current.gameTurnAt = Date.now();
-    current.gameCalls = 0;
-    current.gameHold = false;
+    current.gameActed = false;
+    current.gameLooks = 0;
+    current.gameRetries = 0;
   }
   // Not run, and no result: any result starts another reply, while none lets the model fall quiet.
-  const skip = current.gameHold ? '挑战已完成，等用户说下一步，未执行，也不回结果'
-    : GAME_LEVEL_TOOLS.has(frame.name) && current.gameCalls > 0 ? '换关或重来只在用户要求时执行，未执行，也不回结果'
-      : current.gameCalls >= GAME_CALLS_PER_REQUEST ? `这次请求已经走了 ${GAME_CALLS_PER_REQUEST} 步，等用户再说话` : '';
+  const reading = GAME_READ_TOOLS.has(frame.name);
+  const skip = current.gameActed ? '这次请求已经执行过一步，等用户再说话，未执行，也不回结果'
+    : reading && current.gameLooks >= GAME_LOOKS_PER_REQUEST ? '已经看过棋盘了，未执行，也不回结果' : '';
   if (skip) {
     toolCaption(frame, {state: 'skipped', note: skip});
     return;
   }
-  current.gameCalls = (current.gameCalls ?? 0) + 1;
+  if (reading) current.gameLooks = (current.gameLooks ?? 0) + 1;
+  else current.gameActed = true;
   const started = performance.now();
   const result = await runDemoTool(current.agent, frame, current.heard ?? '', preview.frame)
     .catch(error => ({ok: false, error: error.message}));
@@ -1634,7 +1639,8 @@ async function runGameTool(current, session, frame) {
     toolCaption(frame, {state: 'forwarded', note: '由网关处理'});   // memory: the gateway's
     return;
   }
-  if (result.challenge_complete === true) current.gameHold = true;
+  // A call the game refused (bad arguments, no path) changed nothing: the model may try again, twice.
+  if (!reading && result.ok === false && (current.gameRetries = (current.gameRetries ?? 0) + 1) <= 2) current.gameActed = false;
   session.sendToolResult(JSON.stringify(result));
   toolCaption(frame, {state: result.ok === false ? 'failed' : 'done', result, ms: performance.now() - started});
 }

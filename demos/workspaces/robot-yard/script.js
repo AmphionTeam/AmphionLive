@@ -327,43 +327,66 @@ function finish(result) {
       $('bannerText').textContent = next ? `说「下一关」继续，或者选择挑战 ${next}` : '全部挑战都完成了！';
       $('banner').hidden = false;
     });
-  } else if (!state.done) {
-    result.left = whatIsLeft();
   }
+  // No "left" here: a to-do in every move's result reads as a prompt to keep playing; look reports it.
   return result;
 }
 
 // ------------------------------------------------------------------ tools (tools.json)
 
-function moveRobot({direction, steps}) {
-  const delta = DIRECTIONS[String(direction ?? '').trim().toLowerCase()];
-  const count = Math.round(Number(steps));
-  if (!delta) return {ok: false, error: `unknown direction ${direction}; use up, down, left or right`};
-  if (!(count >= 1 && count <= 8)) return {ok: false, error: 'steps must be 1 to 8'};
+const NUMBERS = {一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8};
+
+/**
+ * "right 3, down 2" (or 「往右三格，再往下两格」, 「右3 下2」) as [{delta, steps, direction}]; a move without a number is
+ * one cell. Directions in English or Chinese, numbers as digits or 一 to 八.
+ */
+function parseMoves(text) {
+  const parts = String(text ?? '').split(/[,，;；、。]|然后|再|\bthen\b|\band\b/i).map(part => part.trim()).filter(Boolean);
+  return parts.map(part => {
+    const lower = part.toLowerCase();
+    const key = Object.keys(DIRECTIONS).find(word => lower.includes(word));
+    const digits = /\d+/.exec(part)?.[0];
+    const steps = digits ? Number(digits) : [...part].map(ch => NUMBERS[ch]).find(Boolean) ?? 1;
+    return {delta: DIRECTIONS[key], steps, direction: key, text: part};
+  });
+}
+
+const ENGLISH = delta => (delta[0] ? (delta[0] > 0 ? 'right' : 'left') : (delta[1] > 0 ? 'down' : 'up'));
+
+function moveRobot({moves, direction, steps}) {
+  // `moves` ("right 3, down 2"); a direction and steps pair is accepted too.
+  const plan = moves !== undefined ? parseMoves(moves) : parseMoves(`${direction ?? ''} ${steps ?? ''}`);
+  if (!plan.length) return {ok: false, error: 'no moves given; say e.g. "right 3" or "right 3, down 2"'};
+  const bad = plan.find(move => !move.delta);
+  if (bad) return {ok: false, error: `no direction in "${bad.text}"; use up, down, left or right`};
+  if (plan.some(move => !(move.steps >= 1 && move.steps <= 8))) return {ok: false, error: 'each move is 1 to 8 cells'};
   if (state.done) return {ok: false, error: 'this challenge is already complete; use choose_level or restart_level'};
-  const result = {ok: true, moved: 0};
+  const result = {ok: true, moves: []};
   const snapshots = [];
-  const pushed = [];
   const collected = [];
-  for (let i = 0; i < count; i++) {
-    const event = step(...delta);
-    if (event.blocked) {
-      result.stopped_by = event.blocked;
-      break;
+  for (const move of plan) {
+    const done = {direction: ENGLISH(move.delta), cells: 0};
+    for (let i = 0; i < move.steps; i++) {
+      const event = step(...move.delta);
+      if (event.blocked) {
+        done.stopped_by = event.blocked;
+        break;
+      }
+      done.cells++;
+      if (event.pushed) done.pushed = event.pushed;
+      if (event.collected) collected.push(event.collected);
+      if (event.opened) result.opened = event.opened;
+      snapshots.push(snapshot());
+      if (checkDone()) break;
     }
-    result.moved++;
-    if (event.pushed) pushed.push(event.pushed);
-    if (event.collected) collected.push(event.collected);
-    if (event.opened) result.opened = event.opened;
-    snapshots.push(snapshot());
-    if (checkDone()) break;
+    result.moves.push(done);
+    if (done.stopped_by || checkDone()) break;   // a blocked move ends the sequence
   }
-  if (pushed.length) result.pushed = pushed.at(-1);
   if (collected.length) result.collected = collected;
-  if (!result.moved) bump();
+  if (!snapshots.length) bump();
   animate(snapshots);
-  const towards = delta[0] ? (delta[0] > 0 ? '右' : '左') : (delta[1] > 0 ? '下' : '上');
-  setStatus(result.moved ? `向${towards}走了 ${result.moved} 格` : '走不过去');
+  const zh = {up: '上', down: '下', left: '左', right: '右'};
+  setStatus(result.moves.map(m => `向${zh[m.direction]} ${m.cells} 格${m.stopped_by ? '（被挡住）' : ''}`).join('，'));
   return finish(result);
 }
 
