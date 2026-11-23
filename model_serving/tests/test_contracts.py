@@ -65,22 +65,3 @@ def test_v3_rewrites_the_client_tool_wording():
     old, new = v3['tool_text_rewrites'][0]
     tool = {'name': 'livecode_voice', 'description': old, 'parameters': {'type': 'object'}}
     assert layout.session_tools([tool], v3)[0]['description'] == new
-
-
-@pytest.mark.parametrize('path', CONTRACTS, ids=lambda path: path.name)
-def test_prompt_language_is_per_call_and_keeps_the_contract(path):
-    session = object.__new__(layout.MimoSessionLayout)
-    session.contract = layout.load_contract(path)
-    session.assistant_instructions = 'Keep ticket #42.'
-    session.qa_assistant_prompt = False
-    for mode in ('qa', 'delegation'):
-        en = session.system_text(mode, ['the saved entry'])
-        zh = session.system_text(mode, ['the saved entry'], language='zh')
-        assert zh.startswith('你') and zh.endswith(session.assistant_instructions)
-        assert session.system_text(mode, ['the saved entry'], language='en') == en
-        if mode == 'delegation':
-            assert '<tool_response>' in zh and 'delegate' in zh and 'the saved entry' in zh
-    session.qa_assistant_prompt = True
-    assert 'delegate' in session.system_text('qa', language='zh')
-    with pytest.raises(ValueError, match='prompt_language'):
-        session.system_text('qa', language='fr')

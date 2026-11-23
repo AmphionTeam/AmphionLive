@@ -618,7 +618,6 @@ export class PiHarnessAdapter implements HarnessAdapter {
           this.reporter.unwatch();
           this.clearInterrupt();
           this.pendingInterrupt = undefined;
-          this.pendingTaskId = undefined;
           this.pendingJoins = [];
           this.deferredSubmissions = [];
           this.pendingAdmissions = [];
@@ -1102,20 +1101,12 @@ export class PiHarnessAdapter implements HarnessAdapter {
             if (text.trim()) this.sayToUser('result', text);
           }
         }
-        const taskId = this.activeTaskId;
-        this.completedReply = undefined;
-        if (this.listeners.size === 0) {
-          // Disconnect can remove the last listener before Pi settles an abort.
-          // Release the finished task so a later session can submit work.
-          if (taskId) this.taskDelegations.delete(taskId);
-          this.activeTaskId = undefined;
-          this.lastAssistantText = '';
-          this.taskError = undefined;
-          return;
-        }
         // A voice that connected mid-run still drains what it queued meanwhile.
+        if (this.listeners.size === 0) return;
         this.updateContext(context);
         this.reporter.unwatch();
+        const taskId = this.activeTaskId;
+        this.completedReply = undefined;
         if (this.interrupt) {
           // The aborted run settled: the same task resumes with the
           // redirecting instructions instead of reporting an abort.

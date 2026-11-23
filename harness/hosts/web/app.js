@@ -12,7 +12,7 @@ import {icon, mountIcons} from './ui-icons.js';
 
 const $ = id => document.getElementById(id);
 const VIEWS = ['login', 'ready', 'talking', 'busy', 'tokens', 'keys', 'admin', 'agents', 'memory', 'voiceprint'];
-const PREFS = {promptLanguage: 'livecode.app.promptLanguage', voice: 'livecode.app.voice', server: 'livecode.app.server', codec: 'livecode.app.codec',
+const PREFS = {voice: 'livecode.app.voice', server: 'livecode.app.server', codec: 'livecode.app.codec',
   mode: 'livecode.app.mode', agent: 'livecode.app.agent', labs: 'livecode.app.labs', details: 'livecode.app.details',
   voiceprint: 'livecode.app.voiceprint', execution: 'livecode.app.execution', serverAgent: 'livecode.app.serverAgent'};
 const LOGIN_ERRORS = {
@@ -649,7 +649,7 @@ function startCall() {
     return;
   }
   const agent = mode === 'delegation' ? selectedAgent() : undefined;
-  const current = {audio, voice, promptLanguage: $('promptLanguage').value || undefined, attempt: 0, queuedSince: 0, captions: 0, mode, agent, tasks: new Map(), confirms: []};
+  const current = {audio, voice, attempt: 0, queuedSince: 0, captions: 0, mode, agent, tasks: new Map(), confirms: []};
   call = current;
   readyNotice('');
   resetTalking();
@@ -716,7 +716,7 @@ function connect(current, credential) {
   if (current.voiceprint && !['off', 'fallback'].includes(current.focus?.state))
     current.focus = {state: 'pending', heard: false, misses: 0};
   current.focusLine = undefined;
-  const session = new DuplexSession({url: serverUrl(), credential, voice: current.voice, mode: current.mode, promptLanguage: current.promptLanguage,
+  const session = new DuplexSession({url: serverUrl(), credential, voice: current.voice, mode: current.mode,
     agentId: current.agent?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus)});
   current.session = session;
   const mine = () => call === current && current.session === session;
@@ -759,7 +759,6 @@ function connect(current, credential) {
     updatePill(current);
     requestWakeLock(current);
   });
-  session.on('greeting', buffer => { if (mine()) current.audio.playGreeting(buffer); });
   session.on('audio', buffer => (current.downlink ? current.downlink.decode(buffer) : current.audio.play(buffer)));
   session.on('flush', () => {
     current.downlink?.flush(); // packets still decoding belong to the interrupted line
@@ -1534,9 +1533,6 @@ function wireTokens() {
     pref.set(PREFS.server, value);
     if (value) toast('服务器地址已保存，下次通话生效。');
   });
-  const promptLanguage = pref.get(PREFS.promptLanguage);
-  $('promptLanguage').value = promptLanguage === 'en' || promptLanguage === 'zh' ? promptLanguage : '';
-  $('promptLanguage').addEventListener('change', () => pref.set(PREFS.promptLanguage, $('promptLanguage').value));
   $('codecPref').value = pref.get(PREFS.codec) || 'auto';
   $('codecPref').addEventListener('change', () => pref.set(PREFS.codec, $('codecPref').value === 'auto' ? '' : $('codecPref').value));
 }
@@ -1693,7 +1689,7 @@ function openMemory() {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v38';
+const WEB_VERSION = 'v35';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

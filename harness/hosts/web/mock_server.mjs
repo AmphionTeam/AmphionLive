@@ -1385,7 +1385,7 @@ export function startMockServer(overrides = {}) {
         setTimeout(() => {
           if (!ws.open) return;
           entry.ready = true;
-          ws.json({type: 'session.ready', mode: start.mode, prompt_language: start.prompt_language ?? 'en', input_sample_rate: 16000, output_sample_rate: 48000, frame_ms: 80,
+          ws.json({type: 'session.ready', mode: 'qa', input_sample_rate: 16000, output_sample_rate: 48000, frame_ms: 80,
             user_asr: options.userCaptions, interruption: 'model_yield'});
           for (const [kind, value, at] of entry.queue) kind === 'audio' ? entry.session.audio(value, at) : entry.session.text(value);
           entry.queue = [];

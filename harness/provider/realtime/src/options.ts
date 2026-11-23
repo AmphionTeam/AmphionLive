@@ -9,7 +9,6 @@ export interface RealtimeApiOptions {
   baseUrl?: string;
   transport?: 'webrtc' | 'websocket';
   websocketUrl?: string;
-  promptLanguage?: 'en' | 'zh';
   /** The vendor wire protocol. Azure GA uses model= on /openai/v1/realtime. */
   protocol?: RealtimeProtocol;
   /** Optional Azure deployment name; otherwise model is used as the route value. */

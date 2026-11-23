@@ -54,7 +54,6 @@ from amphionlive1.decode_presets import add_decode_preset_argument, apply_decode
 from amphionlive1.engine import MODES
 from amphionlive1.long_session import add_long_arguments
 from amphionlive1.recording import CallRecorder, free_gb, record_name, source_commit
-from amphionlive1.greeting import add_greeting_arguments, send_greeting
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
@@ -141,7 +140,7 @@ class BatchedServer:
                                                          if args.native_listening else None),
                              native_resume_pad_bias=args.listening_resume_pad_bias,
                              native_settling_frames=args.listening_settling_frames,
-                             encoder_cuda_graph=args.encoder_cuda_graph, idle_pause=args.idle_pause)
+                             encoder_cuda_graph=args.encoder_cuda_graph)
         self.engine.thinker.yield_null_logit_penalty = args.yield_null_logit_penalty
         if args.yield_readout != 'auto':
             self.engine.thinker.yield_readout = args.yield_readout
@@ -286,14 +285,12 @@ class BatchedServer:
         if not (isinstance(qa_system, str) and 0 < len(qa_system) <= 4000):
             qa_system = None
         try:
-            language = first.get('prompt_language', self.args.prompt_language)
-            system = self.layout.system_text(mode, memories, language=language)
             tools = session_tools(first.get('session_tools'), self.contract)
         except ValueError as error:
             await ws.send(json.dumps({'type': 'error', 'message': str(error)}))
             return
         sid = self.engine.open(emit, mode=mode, memories=memories, voice=self.voice_path(voice),
-                               decode=self.decode_settings(overrides), qa_system=qa_system, session_tools=tools, system_text=system)
+                               decode=self.decode_settings(overrides), qa_system=qa_system, session_tools=tools)
         if sid is None:
             await ws.send(json.dumps({'type': 'error', 'message': 'server full'}))
             await ws.close()
@@ -316,10 +313,9 @@ class BatchedServer:
             if closed.is_set():
                 return
             # model: the checkpoint answering this call (it can change between calls with a hot swap).
-            await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'prompt_language': language, 'input_sample_rate': INPUT_SR,
+            await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'input_sample_rate': INPUT_SR,
                                       'output_sample_rate': DOTS_SR, 'frame_ms': 80,
                                       'model': Path(self.checkpoint).name, 'user_asr': self.args.user_asr,
-                                      'idle_pause': self.args.idle_pause,
                                       'interruption': self.interruption,
                                       'result_speech': True,
                                       'assistant_instructions_sha256': self.instructions_sha256,
@@ -329,7 +325,6 @@ class BatchedServer:
                                       'yield_null_logit_penalty': self.engine.thinker.yield_null_logit_penalty,
                                       'native_listening': (self.engine.native_listening.status()
                                                            if self.engine.native_listening else None)}))
-            await send_greeting(ws, self.args, first, self.voice_path(voice), recorder)
             async for message in ws:
                 if closed.is_set():
                     break
@@ -388,8 +383,7 @@ class BatchedServer:
                 'yield_readout': self.engine.thinker.yield_readout,
                 'yield_null_logit_penalty': self.engine.thinker.yield_null_logit_penalty,
                 'run': self.run, 'assistant_instructions_sha256': self.instructions_sha256,
-                'qa_assistant_prompt': self.args.qa_assistant_prompt,
-                'prompt_language': first.get('prompt_language', self.args.prompt_language)}
+                'qa_assistant_prompt': self.args.qa_assistant_prompt}
                 | ({'qa_system': session.qa_system} if getattr(session, 'qa_system', None) else {}),
                 stereo=self.args.record_stereo)
         except OSError as error:
@@ -433,14 +427,12 @@ class BatchedServer:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--prompt-language', choices=('en', 'zh'), default='en', help='default system prompt language')
     ap.add_argument('--checkpoint', required=True)
     ap.add_argument('--config', default=str(DEFAULT_CONFIG))
     ap.add_argument('--host', default='127.0.0.1')
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--voice-ref', default=str(VOICES_DIR / 'serena_en_ref_16k.wav'))
     ap.add_argument('--voices-dir', default=str(VOICES_DIR))
-    add_greeting_arguments(ap)
     add_decode_preset_argument(ap)
     add_initial_silence_argument(ap)
     ap.add_argument('--yield-null-logit-penalty', type=null_logit_penalty, default=0.0,
