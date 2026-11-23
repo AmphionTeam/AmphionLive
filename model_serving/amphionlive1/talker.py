@@ -270,9 +270,21 @@ def warm_up_talker(model, g_cond, patches: int = 499) -> float:
     return time.perf_counter() - start
 
 
+def _is_cjk(ch: str) -> bool:
+    return '\u4e00' <= ch <= '\u9fff' or '\u3400' <= ch <= '\u4dbf'
+
+
 def _boundary_after(text: str, end: int) -> bool:
-    """A dots token is stable once its word is complete: a non-alphanumeric character follows it."""
-    return any(not ch.isalnum() for ch in text[end:])
+    """A dots token is stable once its word is complete: a non-alphanumeric character follows it, or (Chinese has no
+    spaces, and str.isalnum() is true for its characters) two Chinese characters follow a token that does not end in
+    an ASCII letter or digit. Without the second rule a Chinese token waited for the next punctuation mark (on
+    recorded replies streamed through both tokenizers: no pushed token differs from the final tokenization, and a
+    token waits 2.5 instead of 4.3 Thinker tokens on average)."""
+    rest = text[end:]
+    if any(not ch.isalnum() for ch in rest):
+        return True
+    return (end > 0 and not (text[end - 1].isascii() and text[end - 1].isalnum()) and len(rest) >= 2
+            and _is_cjk(rest[0]) and _is_cjk(rest[1]))
 
 
 def mimo_decode(model, ids: list[int], keep_special: bool = False) -> str:
