@@ -68,9 +68,14 @@ export class TaskReporter {
     this.watch(describe);
   }
 
+  /** Keep text until the host knows it belongs to a progress update. */
+  bufferText(delta: string): void {
+    this.pending += delta;
+  }
+
   /** Streamed text; the opening two sentences are spoken once more text follows them. */
   textDelta(delta: string): void {
-    this.pending += delta;
+    this.bufferText(delta);
     if (this.openingSent) return;
     const boundary = openingBoundary(this.pending);
     if (boundary === undefined) return;

@@ -57,7 +57,7 @@ from amphionlive1.recording import CallRecorder, free_gb, record_name, source_co
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
-from amphionlive1.talker import TalkerPool
+from amphionlive1.talker import TalkerPool, add_initial_silence_argument
 
 INPUT_SR = 16000
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -80,6 +80,7 @@ class BatchedServer:
         for key in ('talker_from', 'thinker_base'):
             if getattr(args, key, None):
                 cfg[key] = getattr(args, key)
+        cfg['talker_initial_silence_patches'] = args.talker_initial_silence_patches
         self.base_cfg = dict(cfg)
         self.checkpoint = str(args.checkpoint)     # changes with a hot swap
         self.run, source = run_settings(args, cfg)
@@ -377,6 +378,7 @@ class BatchedServer:
             recorder = CallRecorder(root, name, {
                 'mode': mode, 'voice': Path(self.voice_path(voice)).stem, 'engine': 'batched', 'sid': sid,
                 'checkpoint': self.checkpoint, 'source_commit': self.commit,
+                'talker_initial_silence_patches': self.args.talker_initial_silence_patches,
                 'decode': self.decode_settings(overrides), 'memories': len(first.get('memories') or []),
                 'yield_readout': self.engine.thinker.yield_readout,
                 'yield_null_logit_penalty': self.engine.thinker.yield_null_logit_penalty,
@@ -432,6 +434,7 @@ def main():
     ap.add_argument('--voice-ref', default=str(VOICES_DIR / 'serena_en_ref_16k.wav'))
     ap.add_argument('--voices-dir', default=str(VOICES_DIR))
     add_decode_preset_argument(ap)
+    add_initial_silence_argument(ap)
     ap.add_argument('--yield-null-logit-penalty', type=null_logit_penalty, default=0.0,
                     help='subtract from the auxiliary logit before the maximum in --yield-readout either')
     ap.add_argument('--yield-speech-grace-frames', type=speech_grace_frames, default=0,
