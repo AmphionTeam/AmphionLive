@@ -649,7 +649,7 @@ function startCall() {
     return;
   }
   const agent = mode === 'delegation' ? selectedAgent() : undefined;
-  const current = {audio, voice, promptLanguage: pref.get(PREFS.promptLanguage) || undefined, attempt: 0, queuedSince: 0, captions: 0, mode, agent, tasks: new Map(), confirms: []};
+  const current = {audio, voice, promptLanguage: $('promptLanguage').value || undefined, attempt: 0, queuedSince: 0, captions: 0, mode, agent, tasks: new Map(), confirms: []};
   call = current;
   readyNotice('');
   resetTalking();
@@ -1534,7 +1534,8 @@ function wireTokens() {
     pref.set(PREFS.server, value);
     if (value) toast('服务器地址已保存，下次通话生效。');
   });
-  $('promptLanguage').value = pref.get(PREFS.promptLanguage) || '';
+  const promptLanguage = pref.get(PREFS.promptLanguage);
+  $('promptLanguage').value = promptLanguage === 'en' || promptLanguage === 'zh' ? promptLanguage : '';
   $('promptLanguage').addEventListener('change', () => pref.set(PREFS.promptLanguage, $('promptLanguage').value));
   $('codecPref').value = pref.get(PREFS.codec) || 'auto';
   $('codecPref').addEventListener('change', () => pref.set(PREFS.codec, $('codecPref').value === 'auto' ? '' : $('codecPref').value));
@@ -1692,7 +1693,7 @@ function openMemory() {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v37';
+const WEB_VERSION = 'v38';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
