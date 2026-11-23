@@ -51,7 +51,7 @@ from amphionlive1.encoder import FRAME_SAMPLES
 from amphionlive1.engine import MODES, checked_tool_call
 from amphionlive1.idle import PostReplyIdle, listening
 from amphionlive1.live_encoder import BatchedEncoder, PooledUserEncoder
-from amphionlive1.talker import mimo_decode, pad_after_yield
+from amphionlive1.talker import DEFAULT_REPLY_OVERLAP, mimo_decode, pad_after_yield
 
 
 class SessionClosed(Exception):
@@ -101,6 +101,10 @@ class BatchedSession:
         self.prev, self.consumed, self.is_open, self.in_header = self.tok_pad, False, False, False
         self.reply: Optional[dict] = None
         self.yielded_rids: set[int] = set()
+        # The engine's reply overlap ('queue'): a reply that a new one followed keeps speaking to its end; its rid stays
+        # here until its speech is done, so its audio still goes out.
+        self.reply_overlap = getattr(engine, 'reply_overlap', DEFAULT_REPLY_OVERLAP)
+        self.draining: set[int] = set()
         self.tool: Optional[dict] = None
         self.voice = voice
         # qa_system: an experiment's own QA prompt (batched_server --allow-prompt-overrides); the trained one otherwise.
@@ -276,6 +280,7 @@ class BatchedSession:
                                 f'score {listening["score"]:.6f} threshold {listening["threshold"]}')
             events.append(event)
             self.yielded_rids.add(reply['rid'])   # its audio still in flight is dropped (the client flushed)
+            self._stop_draining('yield')
             self._tell('yield', reply['rid'])
         if self.reply is not None:
             self._tell('frame', f, time.time())
@@ -398,9 +403,23 @@ class BatchedSession:
         reply, self.reply = self.reply, None
         if reply is None:
             return []
-        if reason != 'eos':
+        if reason == 'next_reply' and self.reply_overlap == 'queue' and reply['ids'] \
+                and reply['rid'] not in self.yielded_rids:
+            # Not cut: the talker says the rest of its text, then the new reply (engine.LiveDuplexSession does the same).
+            self._tell('finished', reply['rid'])
+            self.draining.add(reply['rid'])
+        elif reason != 'eos':
             self._tell('end', reply['rid'])
+        if reason == 'session_end':
+            self._stop_draining('end')
         return [{'type': 'reply.done', 'frame': self.f, 'reason': reason, 'text': mimo_decode(self.model, reply['ids'])}]
+
+    def _stop_draining(self, kind: str) -> None:
+        """Replies still finishing their speech stop now (``yield`` or ``end``); their audio on its way is dropped."""
+        for rid in sorted(self.draining):
+            self._tell(kind, rid)
+            self.yielded_rids.add(rid)
+        self.draining.clear()
 
     def talker_events(self) -> list[dict]:
         if self.talker is None:
@@ -408,10 +427,13 @@ class BatchedSession:
         events = []
         for item in self.talker.poll():
             current = self.reply is not None and item[1] == self.reply['rid']
-            if item[0] == 'audio' and current and item[1] not in self.yielded_rids:
+            audible = current or item[1] in self.draining
+            if item[0] == 'audio' and audible and item[1] not in self.yielded_rids:
                 events.append({'type': 'audio', 'frame': item[2], 'pcm48k': item[3]})
-            elif item[0] == 'done' and current:
-                events += self._finish_reply(item[2])
+            elif item[0] == 'done':
+                self.draining.discard(item[1])
+                if current:
+                    events += self._finish_reply(item[2])
         return events
 
     def close_events(self) -> list[dict]:
@@ -428,7 +450,8 @@ class Engine:
                  decision_with_word: bool = False, speech_delay: int = dx.SPEECH_DELAY_FRAMES,
                  native_listening_threshold: Optional[float] = None,
                  native_resume_pad_bias: float = -3.5, native_settling_frames: int = 4,
-                 encoder_cuda_graph: bool = True, idle_pause: bool = False):
+                 encoder_cuda_graph: bool = True, idle_pause: bool = False,
+                 reply_overlap: str = DEFAULT_REPLY_OVERLAP):
         """``header_tail``: for checkpoints trained with ``header_frames: 1``, the reply header after
         ``<|im_start|>`` (``layout.header_ids[1:]``), written between frames; None writes it one frame per token."""
         if getattr(model, 'interleave', None):
@@ -454,6 +477,7 @@ class Engine:
         self.encoder = BatchedEncoder(model.thinker.encoder, max_rows=self.max_sessions, device=self.device,
                                       cuda_graph=cuda_graph and encoder_cuda_graph)
         self.talker = talker
+        self.reply_overlap = reply_overlap    # sessions read it: queue a reply behind one still speaking
         self.coalesce = coalesce_ms / 1000.0
         self.prefill_chunk = int(prefill_chunk)
         self.log = log

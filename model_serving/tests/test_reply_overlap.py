@@ -1,0 +1,145 @@
+"""A reply that starts while the previous one still speaks waits for it (overlap 'queue'), after a short gap."""
+import types
+from types import SimpleNamespace
+
+import torch
+
+from amphionlive1 import engine as eng
+from amphionlive1 import talker as tk
+from amphionlive1.layout import DOTS_SR
+
+
+class FakeTurn:
+    """One reply's speech: a patch per step, its end once the text is all pushed (as DotsTurn reports 'eos')."""
+
+    def __init__(self):
+        self.done, self.patches, self.tce_pushed = False, 0, False
+        self.initial_silence, self.pending, self.chunks = (), [], []
+        self.released = self.yielded = False
+
+    def step(self, token, hidden, finished):
+        if finished:
+            self.done = True
+            return 'eos'
+        self.patches += 1
+        self.chunks.append(torch.ones(4))
+        return 'patch'
+
+    def push_yield(self):
+        self.yielded = self.done = True
+
+    def _release(self):
+        self.released = self.done = True
+
+
+class CharTokens(dict):
+    """One dots token per character, with the offsets the worker pairs to Thinker states."""
+
+    def __init__(self, text):
+        super().__init__(offset_mapping=[(i, i + 1) for i in range(len(text))])
+        self.input_ids = list(range(len(text)))
+
+
+def worker(monkeypatch, overlap='queue'):
+    monkeypatch.setattr(tk, 'mimo_decode', lambda model, ids: ''.join(ids))
+    model = SimpleNamespace(dots=SimpleNamespace(tokenizer=lambda text, **kwargs: CharTokens(text)))
+    w = tk.TalkerWorker.__new__(tk.TalkerWorker)
+    w.model, w.g_cond, w.eos_threshold, w.number_words, w.batched = model, None, 0.8, False, None
+    w.device, w.reply, w.waiting, w.log = torch.device('cpu'), None, [], None
+    w.overlap, w.gap_samples = overlap, int(DOTS_SR * 0.2)
+    turns = []
+    w._new_turn = lambda: turns.append(FakeTurn()) or turns[-1]
+    return w, turns
+
+
+def say(w, rid, f, text):
+    for message in [('prepare', rid), ('start', rid, f), *[('token', rid, c, torch.zeros(2)) for c in text],
+                    ('finished', rid)]:
+        w.handle(message)
+
+
+def run(w, frames):
+    out = []
+    for f in frames:
+        out += w.handle(('frame', f))
+    return out
+
+
+def test_a_new_reply_waits_for_the_speaking_one_then_a_gap(monkeypatch):
+    w, turns = worker(monkeypatch)
+    say(w, 1, 0, 'abc')
+    first = run(w, range(0, 6))
+    assert [item[1] for item in first if item[0] == 'audio'] == [1, 1]       # reply 1 is speaking
+    say(w, 2, 6, 'de')                                                       # a tool result: a second reply
+    assert not turns[0].released and [r['rid'] for r in w.waiting] == [2]
+    rest = run(w, range(6, 30))
+    kinds = [(item[0], item[1]) for item in rest]
+    # Reply 1 says its last word and ends; then the gap; then reply 2 speaks and ends.
+    assert kinds.index(('done', 1)) < kinds.index(('audio', 2))
+    gap = next(item[3] for item in rest if item[0] == 'audio' and item[1] == 2)
+    assert gap.shape == (int(DOTS_SR * 0.2),) and not gap.any()
+    assert sum(1 for k in kinds if k == ('audio', 1)) == 1                   # 'c': nothing of reply 1 was dropped
+    assert ('done', 2) in kinds and w.reply is None and not w.waiting
+
+
+def test_cut_keeps_the_old_behaviour(monkeypatch):
+    w, turns = worker(monkeypatch, overlap='cut')
+    say(w, 1, 0, 'abc')
+    run(w, range(0, 6))
+    say(w, 2, 6, 'de')
+    assert turns[0].released and w.reply['rid'] == 2 and not w.waiting
+    rest = run(w, range(6, 30))
+    assert all(item[1] == 2 for item in rest)
+    assert not any(item[0] == 'audio' and not item[3].any() for item in rest)   # no gap
+
+
+def test_a_barge_in_stops_the_speaking_reply_and_drops_the_waiting_ones(monkeypatch):
+    w, turns = worker(monkeypatch)
+    say(w, 1, 0, 'abcdef')
+    run(w, range(0, 6))
+    say(w, 2, 6, 'de')
+    dropped = w.handle(('yield', 2))                     # the frame loop yields its current reply: the newest
+    assert dropped == [('done', 2, 'yield')] and turns[1].released and not w.waiting
+    rest = run(w, range(6, 12))
+    assert ('done', 1, 'yield') in rest and turns[0].yielded
+    assert not any(item[0] == 'audio' for item in rest)
+
+
+def test_a_reply_with_nothing_said_is_not_waited_for(monkeypatch):
+    w, turns = worker(monkeypatch)
+    w.handle(('prepare', 1))                             # a tool-only turn: prepared, never speaks
+    say(w, 2, 4, 'de')
+    assert turns[0].released and w.reply['rid'] == 2 and not w.waiting
+
+
+def session(monkeypatch, overlap='queue'):
+    monkeypatch.setattr(eng, 'mimo_decode', lambda model, ids: 'text')
+    sent = []
+    s = SimpleNamespace(reply={'rid': 1, 'ids': [7]}, f=10, model=None, reply_overlap=overlap, draining=set(),
+                        talker=SimpleNamespace(send=sent.append, poll=lambda: s.polled))
+    s._tell = lambda *message: sent.append(message)
+    for name in ('_finish_reply', '_stop_draining', '_talker_events'):
+        setattr(s, name, types.MethodType(getattr(eng.LiveDuplexSession, name), s))
+    return s, sent
+
+
+def test_the_engine_lets_the_previous_reply_finish_and_forwards_its_audio(monkeypatch):
+    s, sent = session(monkeypatch)
+    done = s._finish_reply('next_reply')
+    assert done[0]['reason'] == 'next_reply' and sent == [('finished', 1)] and s.draining == {1}
+    s.reply = {'rid': 2, 'ids': []}
+    s.polled = [('audio', 1, 11, 'pcm1'), ('done', 1, 'eos'), ('audio', 2, 12, 'pcm2')]
+    events = s._talker_events()
+    assert [e['pcm48k'] for e in events] == ['pcm1', 'pcm2']     # no reply.done: reply 1 was already closed
+    assert not s.draining and s.reply['rid'] == 2
+
+
+def test_the_engine_cuts_when_asked_and_on_a_barge_in(monkeypatch):
+    s, sent = session(monkeypatch, overlap='cut')
+    s._finish_reply('next_reply')
+    assert sent == [('end', 1)] and not s.draining
+    s, sent = session(monkeypatch)
+    s._finish_reply('next_reply')
+    s._stop_draining('yield')
+    s.reply, s.polled = {'rid': 2, 'ids': [8]}, [('audio', 1, 11, 'late')]
+    assert sent[-1] == ('yield', 1) and s._talker_events() == []     # audio still on its way is dropped

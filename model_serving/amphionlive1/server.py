@@ -63,8 +63,8 @@ from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract,
 from amphionlive1.long_session import Policy, SingleLongSession, add_long_arguments
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
-from amphionlive1.talker import (ProcessTalker, add_initial_silence_argument, initial_silence_patches, load_wave,
-                                 voice_condition, warm_up_bridge, warm_up_talker)
+from amphionlive1.talker import (ProcessTalker, add_initial_silence_argument, add_reply_overlap_arguments,
+                                 initial_silence_patches, load_wave, voice_condition, warm_up_bridge, warm_up_talker)
 
 INPUT_SR = 16000
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -94,6 +94,7 @@ class SessionRecorder:
         self.speech: list[tuple[int, np.ndarray]] = []
         self.meta = {'mode': mode, 'voice': voice, 'checkpoint': args.checkpoint, 'started': time.ctime(self.start),
                      'talker_initial_silence_patches': args.talker_initial_silence_patches,
+                     'reply_overlap': args.reply_overlap, 'reply_gap_ms': args.reply_gap_ms,
                      'yield_threshold': args.yield_threshold, 'yield_window': args.yield_window,
                      'eos_threshold': args.eos_threshold, 'start_pad_bias': args.start_pad_bias,
                      'yield_readout': args.yield_readout, 'min_user_speech_frames': args.min_user_speech_frames}
@@ -167,6 +168,7 @@ class Server:
             if getattr(args, key, None):
                 cfg[key] = getattr(args, key)
         cfg['talker_initial_silence_patches'] = args.talker_initial_silence_patches
+        cfg['reply_overlap'], cfg['reply_gap_ms'] = args.reply_overlap, args.reply_gap_ms
         self.run, source = run_settings(args, cfg)
         cfg.update(self.run)       # the talker process reads talker_number_words from cfg
         print(f'[serve] run settings {self.run} from {source}', flush=True)
@@ -306,6 +308,7 @@ class Server:
                                  min_user_speech_frames=d['min_user_speech_frames'],
                                  yield_speech_grace_frames=d['yield_speech_grace_frames'],
                                  force_reply_after=d['force_reply_after'],
+                                 reply_overlap=a.reply_overlap, reply_gap_ms=a.reply_gap_ms,
                                  bias_window=None if d['bias_window'] is None else tuple(d['bias_window']))
 
     async def handle(self, ws):
@@ -562,6 +565,7 @@ def main():
                     help="LoRA checkpoints: the base the adapters merge into ('pretrained' or an lm.pt), when the "
                          "checkpoint's training-time base path is not on this machine")
     add_initial_silence_argument(ap)
+    add_reply_overlap_arguments(ap)
     ap.add_argument('--talker', choices=['inline', 'process'], default='process',
                     help='dots in the frame loop, or in its own process on the same GPU')
     ap.add_argument('--no-cuda-graph', dest='cuda_graph', action='store_false',

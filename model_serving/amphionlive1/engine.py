@@ -30,7 +30,8 @@ from amphionlive1.deferred_listening import advance_yield, speech_grace_frames
 from amphionlive1 import model as dx
 from amphionlive1.live_encoder import LiveUserEncoder
 from amphionlive1.idle import block_has_speech, speech_detector
-from amphionlive1.talker import LocalTalker, TalkerWorker, mimo_decode, pad_after_yield
+from amphionlive1.talker import (DEFAULT_REPLY_GAP_MS, DEFAULT_REPLY_OVERLAP, LocalTalker, TalkerWorker, mimo_decode,
+                                 pad_after_yield)
 
 MODES = ('qa', 'delegation')
 _FUNCTION = re.compile(r'<function=([^>]+)>(.*?)</function>', re.S)
@@ -158,7 +159,8 @@ class LiveDuplexSession:
                  system_text: Optional[str] = None,
                  system_ids: Optional[list[int]] = None, yield_readout: Optional[str] = None,
                  yield_speech_grace_frames: int = 0, yield_null_logit_penalty: float = 0.0,
-                 force_reply_after: float = 0.0, force_min_speech: float = 0.4):
+                 force_reply_after: float = 0.0, force_min_speech: float = 0.4,
+                 reply_overlap: str = DEFAULT_REPLY_OVERLAP, reply_gap_ms: int = DEFAULT_REPLY_GAP_MS):
         """``talker``: a ``ProcessTalker``, or None for the talker inline (``model.dots`` with ``g_cond``).
         ``thinker``: a ``GraphedThinker`` (reset here), or None for the dynamic-cache Thinker.
         Serving defaults are W=3 at threshold 0.25, matching the deployment launcher.
@@ -182,8 +184,12 @@ class LiveDuplexSession:
         self.model, self.layout, self.mode = model, layout, mode
         if talker is None and model.dots is not None:
             talker = LocalTalker(TalkerWorker(model, g_cond, eos_threshold=eos_threshold,
-                                              number_words=talker_number_words))
+                                              number_words=talker_number_words, overlap=reply_overlap,
+                                              gap_ms=reply_gap_ms))
         self.talker, self.rid = talker, 0
+        # reply_overlap 'queue': a reply that a new one followed keeps speaking to its end (the talker queues the new
+        # one after a gap); its rid stays here until its speech is done, so its audio still goes out.
+        self.reply_overlap, self.draining = reply_overlap, set()
         self.yield_threshold, self.yield_window = yield_threshold, max(1, int(yield_window))
         self.yield_speech_grace_frames = speech_grace_frames(yield_speech_grace_frames)
         self.last_confirmed_speech = None
@@ -396,21 +402,39 @@ class LiveDuplexSession:
         reply, self.reply = self.reply, None
         if reply is None:
             return []
-        if reason != 'eos':
+        if reason == 'next_reply' and self.reply_overlap == 'queue' and reply['ids']:
+            # Not cut: the talker says the rest of its text, then the new reply. What the Thinker wrote is what
+            # the user hears, so the new reply has no reason to say it again.
+            self._tell('finished', reply['rid'])
+            self.draining.add(reply['rid'])
+        elif reason != 'eos':
             self._tell('end', reply['rid'])
+        if reason == 'session_end':
+            self._stop_draining('end')
         return [{'type': 'reply.done', 'frame': self.f, 'reason': reason, 'text': mimo_decode(self.model, reply['ids'])}]
 
+    def _stop_draining(self, kind: str) -> None:
+        """Replies still finishing their speech stop now (``yield``: the user cut in; ``end``: the session ended);
+        whatever audio of theirs is still on its way is dropped."""
+        if self.talker is not None:
+            for rid in sorted(self.draining):
+                self.talker.send((kind, rid))
+        self.draining.clear()
+
     def _talker_events(self) -> list[dict]:
-        """Speech of the current reply; its end when dots stops. Output of replies already closed is dropped."""
+        """Speech of the current reply and of replies still finishing (``draining``); the current reply's end when
+        dots stops. Output of replies already closed is dropped."""
         if self.talker is None:
             return []
         events = []
         for item in self.talker.poll():
             current = self.reply is not None and item[1] == self.reply['rid']
-            if item[0] == 'audio' and current:
+            if item[0] == 'audio' and (current or item[1] in self.draining):
                 events.append({'type': 'audio', 'frame': item[2], 'pcm48k': item[3]})
-            elif item[0] == 'done' and current:
-                events += self._finish_reply(item[2])
+            elif item[0] == 'done':
+                self.draining.discard(item[1])
+                if current:
+                    events += self._finish_reply(item[2])
         return events
 
     def _step(self, user_frame: torch.Tensor) -> list[dict]:
@@ -550,6 +574,7 @@ class LiveDuplexSession:
             events.append({'type': 'yield', 'frame': f, 'prob': 1.0 - keep,
                            'audio_source_frame':f,
                            'deferred_frames':0})
+            self._stop_draining('yield')
             self._tell('yield', reply['rid'])
         self._tell('frame', f, time.time())
         events += self._talker_events()

@@ -58,7 +58,7 @@ from amphionlive1.greeting import add_greeting_arguments, send_greeting
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
-from amphionlive1.talker import TalkerPool, add_initial_silence_argument
+from amphionlive1.talker import TalkerPool, add_initial_silence_argument, add_reply_overlap_arguments
 
 INPUT_SR = 16000
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -82,6 +82,7 @@ class BatchedServer:
             if getattr(args, key, None):
                 cfg[key] = getattr(args, key)
         cfg['talker_initial_silence_patches'] = args.talker_initial_silence_patches
+        cfg['reply_overlap'], cfg['reply_gap_ms'] = args.reply_overlap, args.reply_gap_ms
         self.base_cfg = dict(cfg)
         self.checkpoint = str(args.checkpoint)     # changes with a hot swap
         self.run, source = run_settings(args, cfg)
@@ -141,7 +142,8 @@ class BatchedServer:
                                                          if args.native_listening else None),
                              native_resume_pad_bias=args.listening_resume_pad_bias,
                              native_settling_frames=args.listening_settling_frames,
-                             encoder_cuda_graph=args.encoder_cuda_graph, idle_pause=args.idle_pause)
+                             encoder_cuda_graph=args.encoder_cuda_graph, idle_pause=args.idle_pause,
+                             reply_overlap=args.reply_overlap)
         self.engine.thinker.yield_null_logit_penalty = args.yield_null_logit_penalty
         if args.yield_readout != 'auto':
             self.engine.thinker.yield_readout = args.yield_readout
@@ -384,6 +386,7 @@ class BatchedServer:
                 'mode': mode, 'voice': Path(self.voice_path(voice)).stem, 'engine': 'batched', 'sid': sid,
                 'checkpoint': self.checkpoint, 'source_commit': self.commit,
                 'talker_initial_silence_patches': self.args.talker_initial_silence_patches,
+                'reply_overlap': self.args.reply_overlap, 'reply_gap_ms': self.args.reply_gap_ms,
                 'decode': self.decode_settings(overrides), 'memories': len(first.get('memories') or []),
                 'yield_readout': self.engine.thinker.yield_readout,
                 'yield_null_logit_penalty': self.engine.thinker.yield_null_logit_penalty,
@@ -443,6 +446,7 @@ def main():
     add_greeting_arguments(ap)
     add_decode_preset_argument(ap)
     add_initial_silence_argument(ap)
+    add_reply_overlap_arguments(ap)
     ap.add_argument('--yield-null-logit-penalty', type=null_logit_penalty, default=0.0,
                     help='subtract from the auxiliary logit before the maximum in --yield-readout either')
     ap.add_argument('--yield-speech-grace-frames', type=speech_grace_frames, default=0,
