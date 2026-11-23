@@ -458,6 +458,8 @@ input[type="number"].input { -moz-appearance: textfield; }
 .ready-heading h1 { font-size: 28px; line-height: 1.4; font-weight: 600; margin: 6px 0 0; }
 .voice-picker { align-items: center; }
 .voice-picker .chips { justify-content: center; }
+.prompt-language-picker { flex-wrap: wrap; justify-content: center; }
+.prompt-language-picker select.input { appearance: auto; -webkit-appearance: auto; flex: 0 0 auto; }
 .chip { border-radius: 8px; }
 .start-area { min-height: 280px; padding: 16px 0 32px; }
 .start { width: 148px; height: 148px; box-shadow: none; }
