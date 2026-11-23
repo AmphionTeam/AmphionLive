@@ -81,6 +81,8 @@ class VoiceChannel {
   private revision = 0;
   private phase: Exclude<VoicePhase, 'idle'> = 'loading';
   private error: string | null = null;
+  private reopenTimer: ReturnType<typeof setTimeout> | null = null;
+  private failures = 0;
 
   constructor(
     private readonly deps: VoiceClientDeps,
@@ -111,6 +113,8 @@ class VoiceChannel {
     const stream = this.deps.remote.$stream({
       name: 'livecode voice',
       open: signal => voice.watch(this.sessionId, signal),
+      // A host reload ends the stream normally; that reads as a failure to recover from.
+      ended: () => new Error('voice stream ended'),
       carrierFailed: () => {
         if (!this.disposed && generation === this.generation) {
           this.markStale();
@@ -124,21 +128,25 @@ class VoiceChannel {
         this.apply(item.value);
         item.accept();
       }
-    })()
-      .then(() => {
-        if (!this.disposed && generation === this.generation) {
-          this.phase = 'error';
-          this.error = 'voice stream ended';
-          this.changed();
-        }
-      })
-      .catch(reason => {
-        if (!this.disposed && generation === this.generation) {
-          this.phase = 'error';
-          this.error = errorMessage(reason);
-          this.changed();
-        }
-      });
+    })().then(
+      () => this.recover(generation, 'voice stream ended'),
+      reason => this.recover(generation, errorMessage(reason))
+    );
+  }
+
+  /** Shows the failure, then reopens the stream so the controls come back by themselves. */
+  private recover(generation: number, reason: string): void {
+    if (this.disposed || generation !== this.generation) return;
+    this.phase = 'error';
+    this.error = reason;
+    this.changed();
+    const delay = Math.min(10_000, 1000 * 2 ** this.failures++);
+    this.reopenTimer = setTimeout(() => {
+      this.reopenTimer = null;
+      if (this.disposed || generation !== this.generation) return;
+      void this.stream?.dispose().catch(() => undefined);
+      this.open();
+    }, delay);
   }
 
   /** Transport loss or resync: state becomes last-known, not current. */
@@ -156,6 +164,7 @@ class VoiceChannel {
         this.view = frame.view;
         this.phase = 'ready';
         this.error = null;
+        this.failures = 0;
         this.changed();
         return;
       case 'live':
@@ -179,6 +188,7 @@ class VoiceChannel {
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
+    if (this.reopenTimer !== null) clearTimeout(this.reopenTimer);
     const stream = this.stream;
     this.stream = null;
     await stream?.dispose().catch(() => undefined);
@@ -481,18 +491,19 @@ export class LivecodeClientVoice {
       this.control(channel => {
         return this.runCommand(channel.sessionId, '/live start');
       }),
-    /** Stop always targets the session that owns the running voice. */
-    stop: (): Promise<string | null> =>
-      this.control(channel => {
-        const view = channel.snapshot().view;
-        const owner =
-          view?.activeSessionId ??
-          (view !== null && view.lifecycle !== 'off' ? channel.sessionId : null);
-        if (owner === null || owner === undefined) {
-          return Promise.resolve('voice is not on');
-        }
-        return this.runCommand(owner, '/live stop');
-      }),
+    /**
+     * Stop always targets the session that owns the running voice. It does not
+     * queue behind a pending start, so a slow connection can be cancelled.
+     */
+    stop: (): Promise<string | null> => {
+      const view = this.channel?.snapshot().view ?? null;
+      const owner =
+        view?.activeSessionId ??
+        (view !== null && view.lifecycle !== 'off' ? this.channel!.sessionId : null);
+      if (owner === null || owner === undefined) return Promise.resolve('voice is not on');
+      if (view?.lifecycle === 'connecting') return this.runCommand(owner, '/live stop');
+      return this.control(() => this.runCommand(owner, '/live stop'));
+    },
     /** Changes input mode for the viewed session, including while voice is off. */
     setTalkMode: (mode: 'open' | 'push'): Promise<string | null> =>
       this.control(channel => {

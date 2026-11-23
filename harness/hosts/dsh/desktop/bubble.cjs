@@ -21,7 +21,8 @@ class PetSpeech {
     this.caption = caption;
     if (this.text && view.status?.state === 'speaking') this.until = now + 12000;
     if (now >= this.until) return '';
-    const chars = Array.from(this.text);
+    // One paragraph: the bubble clamps lines from the top, so line breaks would cut off the newest words.
+    const chars = Array.from(this.text.replace(/\s+/g, ' '));
     return chars.length > 90 ? `…${chars.slice(-90).join('')}` : this.text;
   }
 }
