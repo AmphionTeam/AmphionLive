@@ -36,6 +36,11 @@ class PlaybackProcessor extends AudioWorkletProcessor {
         this.greeting = new Int16Array(data.pcm);
         this.greetingRead = 0;
       } else if (data?.type === 'flush') this.flush();
+      else if (data?.type === 'prime' && data.ms > 0) {
+        // A server that makes speech faster than real time (session.ready audio_prime_ms) needs less cushion.
+        this.primeMs = Math.min(PRIME_MS, data.ms);
+        if (this.state === 'idle') this.prime = (this.primeMs * SOURCE_RATE) / 1000;
+      }
     };
   }
 
@@ -68,7 +73,7 @@ class PlaybackProcessor extends AudioWorkletProcessor {
     this.state = 'idle';
     this.dryAt = undefined;
     this.fade = 0;
-    this.prime = (PRIME_MS * SOURCE_RATE) / 1000;
+    this.prime = ((this.primeMs ?? PRIME_MS) * SOURCE_RATE) / 1000;
   }
 
   buffered() {

@@ -68,7 +68,7 @@ class BatchedSession(ReplyTiming):
                  opening_pad_bias: Optional[float] = None, qa_system: Optional[str] = None, session_tools=None,
                  min_user_speech_frames: int = 0, account_instructions: str = '', yield_speech_grace_frames: int = 0,
                  system_text: Optional[str] = None, force_reply_after: float = 0,
-                 force_result_after: float = 0, force_yield_after: float = 0):
+                 force_result_after: float = 0, force_yield_after: float = 0, replay_barge_in: bool = True):
         if mode not in MODES:
             raise ValueError(f'mode must be one of {MODES}, got {mode!r}')
         model, layout = engine.model, engine.layout
@@ -92,6 +92,7 @@ class BatchedSession(ReplyTiming):
         self.block_rms: list[float] = []
         self.audio_tail = torch.zeros(0)
         self._init_reply_timing(force_reply_after, 0.4, force_result_after, force_yield_after)
+        self._init_barge_replay(replay_barge_in and getattr(engine, 'native_listening', None) is None)
         self.last_voice_frame: Optional[int] = None
         self.answered = True
         self.tok_pad, self.im_start, self.im_end = model.pad_id, model.im_start, model.im_end
@@ -202,6 +203,8 @@ class BatchedSession(ReplyTiming):
         if self.native_resume_pending and listener is not None:
             start = listener.resume_pad_bias
         bias = float(start) if start and bias_open and not self.is_open and not self.in_header else 0.0
+        if self.replay_barge_in:
+            self.recent_users.append((f, frame, closed))
         self._closed_in = closed
         return {'row': self.row, 'token': token_in, 'yield_in': consumed, 'user': frame, 'closed': closed,
                 'bias': bias}
@@ -274,6 +277,7 @@ class BatchedSession(ReplyTiming):
             self._tell('next_patch', self.rid, f + 1 + self.speech_delay)
             events.append({'type': 'reply.started', 'frame': f})
         if fires:
+            self.replay = self._barge_frames(f, reply) or None
             self.forced_speech.clear()
             event = {'type': 'yield', 'frame': f, 'prob': 1.0 - keep, 'source': source}
             if listening is not None and listening['fires']:
@@ -392,6 +396,8 @@ class BatchedSession(ReplyTiming):
         chunk = self.engine.prefill_chunk
         for i in range(0, len(recovery), chunk):
             self.prefill_queue.append((recovery[i:i + chunk], 'tool_recovery', False))
+        self.replay = None
+        self.recent_users.clear()
         self.prev, self.consumed, self.is_open, self.in_header = self.tok_pad, False, False, False
         self.recent = []
         self.engine.rejected_tool_calls += 1
@@ -603,7 +609,8 @@ class Engine:
                                bias_window=None if d.get('bias_window') is None else tuple(d['bias_window']),
                                yield_window=d.get('yield_window', 1),
                                opening_pad_bias=d.get('opening_pad_bias'), qa_system=qa_system, session_tools=session_tools,
-                               system_text=system_text, force_reply_after=d.get('force_reply_after', 0),
+                               system_text=system_text, replay_barge_in=d.get('replay_barge_in', True),
+                               force_reply_after=d.get('force_reply_after', 0),
                                force_result_after=d.get('force_result_after', 0), force_yield_after=d.get('force_yield_after', 0),
                                min_user_speech_frames=d.get('min_user_speech_frames') or 0,
                                account_instructions=account_instructions,
@@ -924,8 +931,16 @@ class Engine:
                 if kind == 'tool':
                     events = s.tool_output(token[r])
                 else:
+                    replayed = 0
+                    if s.consumed and s.replay:
+                        frames = [*s.replay, s.recent_users[-1][1]]
+                        self.thinker.replay_user_frames(r, s.tok_pad, frames)
+                        replayed = len(frames)
+                        s.replay = None
                     events = s.frame_output(token[r], alt[r], margin[r], yprob[r], hidden[r].detach(), took,
                                             listening=listening.get(r))
+                    if replayed and s.trace:
+                        s.trace[-1]['replayed'] = replayed
                     if s.lags:
                         self.lags.append(s.lags[-1])
             except Exception as error:

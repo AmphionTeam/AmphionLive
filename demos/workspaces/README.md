@@ -10,6 +10,7 @@ lists them in the order the web app shows them, with their display names.
 | [drwuz](drwuz/) | drwuz.com | A copy of drwuz.com, with a `navigate` tool for the agent | Navigating and asking about a site by voice |
 | [fourhz](fourhz/) | fourhz.ai | A copy of the fourhz.ai web app, served at the preview's root | Navigating and asking about a product site by voice |
 | [amphionteam](amphionteam/) | AmphionTeam GitHub | A GitHub-styled copy of github.com/AmphionTeam built by `demos/build-github-org.py` | Navigating an organization's projects by voice |
+| [robot-yard](robot-yard/) | 机器人仓库 | A grid puzzle the voice model plays through its own tools (`tools.json`) | Controlling a game by voice, no delegation |
 | [solar-system](solar-system/) | 太阳系 | A canvas animation of the planets | Changing an animation |
 | [blank](blank/) | 空白项目 | An empty page with a stylesheet and a script | Building something from scratch |
 | [sorting](sorting/) | 排序可视化 | A step-by-step sorting visualizer | Learning, asking about pasted code |

@@ -37,8 +37,15 @@ export async function loadDemoWorkspaces() {
         pages: Array.isArray(w.pages) ? w.pages.filter(p => typeof p?.page === 'string') : [],
         root: w.root === true,
         voiceDelegate: Array.isArray(w.voice_delegate) ? w.voice_delegate.filter(line => typeof line === 'string') : [],
-        summary: typeof w.summary === 'string' ? w.summary : ''}])),
+        summary: typeof w.summary === 'string' ? w.summary : '',
+        game: w.kind === 'game', tools: []}])),
     };
+    // A game's tools are its own tools.json: read now, so they are ready when a call starts.
+    await Promise.all([...demo.byName.values()].filter(w => w.game).map(async w => {
+      const tools = await getJson(`/demo/workspaces/${encodeURIComponent(w.name)}/file?path=tools.json`).catch(() => []);
+      w.tools = Array.isArray(tools) ? tools.filter(t => typeof t?.name === 'string' && typeof t.description === 'string'
+        && t.parameters && typeof t.parameters === 'object') : [];
+    }));
   } catch {
     // Not a demo server.
   }
@@ -66,6 +73,7 @@ export function demoAutoApproves(agent) {
 export function demoVoiceInstructions(agent, delegating = true) {
   const workspace = demoWorkspace(agent);
   if (!workspace) return [];
+  if (workspace.game) return workspace.voice;
   if (workspace.pages.length && delegating) return workspace.voiceDelegate;
   // Without the computer the voice model answers basics (who, what) from a short summary of the site.
   return workspace.summary ? [...workspace.voice, `About the site: ${workspace.summary}`] : workspace.voice;
@@ -73,7 +81,15 @@ export function demoVoiceInstructions(agent, delegating = true) {
 
 /** A site workspace (`pages`) can run its calls either way: delegating to the computer, or with the page tools only. */
 export function demoHasPageTools(agent) {
-  return Boolean(demoWorkspace(agent)?.pages.length);
+  return Boolean(demoWorkspace(agent)?.pages.length) || demoIsGame(agent);
+}
+
+/**
+ * A game workspace (workspaces.json `kind: "game"`): its calls always run on the game's own tools (its tools.json),
+ * which the voice model calls directly; nothing is delegated. The game page in the preview executes each call.
+ */
+export function demoIsGame(agent) {
+  return Boolean(demoWorkspace(agent)?.game && demoWorkspace(agent).tools.length);
 }
 
 /**
@@ -86,6 +102,7 @@ const PAGE_TOOLS = new Set(['show_page', 'read_page', 'search_site']);
 
 export function demoSessionTools(agent) {
   const workspace = demoWorkspace(agent);
+  if (workspace?.game) return workspace.tools;
   if (!workspace?.pages.length) return [];
   const map = `Pages: ${workspace.pages.map(p => `${p.page}${p.about ? ` (${p.about})` : ''}`).join('; ')}.`;
   const parameters = {
@@ -235,8 +252,12 @@ export async function answerFromSite(agent, request, heard = '') {
  * words (the user's, and the short line the model says before a call, in the user's language); the model tends to
  * ask for English pages whatever the user speaks, so Chinese words pick the Chinese page.
  */
-export async function runDemoTool(agent, call, heard = '') {
+export async function runDemoTool(agent, call, heard = '', frame = null) {
   const workspace = demoWorkspace(agent);
+  if (workspace?.game) {
+    if (!workspace.tools.some(tool => tool.name === call?.name)) return null;
+    return callGame(frame, call);
+  }
   if (!workspace?.pages.length || !PAGE_TOOLS.has(call?.name)) return null;
   const {page} = call.arguments ?? {};
   const lang = /[\u4e00-\u9fff]/.test(heard) ? 'zh' : heard.trim() ? 'en' : call.arguments?.lang === 'zh' ? 'zh' : 'en';
@@ -260,6 +281,35 @@ export async function runDemoTool(agent, call, heard = '') {
     else result.text = await pageText(workspace.name, page, lang, source);
   }
   return result;
+}
+
+let gameCalls = 0;
+const GAME_TIMEOUT_MS = 4000;
+
+/**
+ * One tool call run by the game page in the preview iframe: posted as {type: 'amphion.tool', id, name, arguments},
+ * answered with {type: 'amphion.tool.result', id, result} from the preview origin.
+ */
+function callGame(frame, call) {
+  const target = frame?.contentWindow;
+  if (!target) return Promise.resolve({ok: false, error: 'the game is not open'});
+  const id = `g${++gameCalls}`;
+  return new Promise(resolve => {
+    const done = result => {
+      clearTimeout(timer);
+      window.removeEventListener('message', onMessage);
+      resolve(result);
+    };
+    const onMessage = event => {
+      const message = event.data;
+      if (event.origin === demo.origin && message?.type === 'amphion.tool.result' && message.id === id) {
+        done(message.result && typeof message.result === 'object' ? message.result : {ok: false, error: 'no result'});
+      }
+    };
+    const timer = setTimeout(() => done({ok: false, error: 'the game did not answer'}), GAME_TIMEOUT_MS);
+    window.addEventListener('message', onMessage);
+    target.postMessage({type: 'amphion.tool', id, name: call.name, arguments: call.arguments ?? {}}, demo.origin);
+  });
 }
 
 /** Orders computers: demo workspaces first, in demo order. */

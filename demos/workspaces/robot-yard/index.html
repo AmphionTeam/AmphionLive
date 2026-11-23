@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>机器人仓库</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="game">
+    <header class="top">
+      <div>
+        <p id="levelLabel" class="eyebrow">挑战 1 / 5</p>
+        <h1 id="levelTitle">走到旗子</h1>
+        <p id="levelGoal" class="goal"></p>
+      </div>
+      <div class="controls">
+        <button id="prevLevel" type="button" aria-label="上一关">‹</button>
+        <button id="restart" type="button">重来</button>
+        <button id="nextLevel" type="button" aria-label="下一关">›</button>
+      </div>
+    </header>
+    <section class="stage">
+      <div id="board" class="board" aria-label="游戏棋盘"></div>
+      <div id="banner" class="banner" hidden>
+        <strong>完成！</strong>
+        <span id="bannerText"></span>
+      </div>
+    </section>
+    <footer class="bottom">
+      <span id="status" class="status">用语音指挥机器人，也可以用方向键。</span>
+      <span id="lastCall" class="last-call"></span>
+    </footer>
+  </main>
+  <script src="script.js"></script>
+</body>
+</html>

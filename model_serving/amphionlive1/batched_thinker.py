@@ -187,7 +187,16 @@ class BatchedThinker:
     # ---------------------------------------------------------------- multi-slot (one row, eager)
 
     @torch.no_grad()
-    def prefill(self, r: int, embeds: torch.Tensor, *, first: bool = False) -> torch.Tensor:
+    def replay_user_frames(self, r: int, pad_id: int, frames: list) -> None:
+        """Reinsert one interrupted row's encoder frames as listening slots, without advancing its frame clock."""
+        with self._autocast():
+            ids = torch.full((1, len(frames)), pad_id, dtype=torch.long, device=self.device)
+            embeds = self.model._causal().get_input_embeddings()(ids)
+            features = torch.stack([frame.reshape(-1) for frame in frames]).to(self.device, torch.float32)[None]
+            user = self.model.project_user(features).to(embeds.dtype)
+            self.prefill(r, embeds, user=user)
+
+    def prefill(self, r: int, embeds: torch.Tensor, *, first: bool = False, user: torch.Tensor = None) -> torch.Tensor:
         """Slots ``embeds`` [1, T, H] (text, no user audio, open) into row ``r``; returns the last hidden state.
         ``first``: the row's first slots (the fusion window starts empty, as ``fusion(history=None)``)."""
         T = embeds.shape[1]
@@ -195,8 +204,8 @@ class BatchedThinker:
         if p + T > self.max_len - 1:
             raise RuntimeError(f'session reached the {self.max_len - 1}-slot Thinker cache')
         with self._autocast():
-            closed = torch.zeros(1, T, dtype=torch.bool, device=self.device)
-            fused, z = self.model.fusion(embeds, torch.zeros_like(embeds), closed,
+            closed = torch.full((1, T), user is not None, dtype=torch.bool, device=self.device)
+            fused, z = self.model.fusion(embeds, torch.zeros_like(embeds) if user is None else user, closed,
                                          history=None if first else self.zhist[r:r + 1])
             hist = z if first else torch.cat([self.zhist[r:r + 1], z], dim=1)
             hist = hist[:, -self.hist_len:]

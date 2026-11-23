@@ -115,6 +115,16 @@
       {"page": "repos/Jarvis-Demo.html", "about": "Demo page for Jarvis: Coordination Deserves a Brain of Its Own in Agentic Interactive Models", "text": "readme/Jarvis-Demo.md"}
     ]
   },
+  {
+    "name": "robot-yard",
+    "title": "机器人仓库",
+    "kind": "game",
+    "voice": [
+      "The user is playing Robot Yard, a grid puzzle shown next to this conversation: a robot on a 9 by 7 board (columns A to I, rows 1 to 7) and five challenges (reach the flag, collect the stars, push a box onto its pad, put two boxes away, take the key and open the door).",
+      "You move the robot yourself with the game tools: move_robot for one or more moves (a direction and a number of cells each), go_to for an object or a cell, look to see the board, restart_level and choose_level. There is no computer on this call: never delegate.",
+      "Make one call for each request: pass several moves to a single move_robot call (\"right 3, down 2\"). Use look first only when you need to know where things are. After the result, say in a few words what happened in the user's language, then stop and wait for the user's next instruction; never keep playing on your own. When a challenge is complete, say so and ask whether to start the next one."
+    ]
+  },
   {"name": "solar-system", "title": "太阳系"},
   {"name": "blank", "title": "空白项目"},
   {"name": "sorting", "title": "排序可视化"},
