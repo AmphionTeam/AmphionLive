@@ -1,0 +1,82 @@
+# Voice demo
+
+A web demo where people build and change small web pages by voice. The web app lists the demo workspaces
+(待办清单, drwuz.com, fourhz.ai, 太阳系, 空白项目, 排序可视化, 接星星) on its start screen. Pick one, start a call, and ask for
+changes: the voice model hands them to a Pi coding agent working in that workspace.
+
+The picked workspace shows in a viewer on the start screen and beside the conversation during a call: a 页面 tab
+with the rendered page, and a tab per file with line numbers. When files change, the page reloads, the changed
+lines are highlighted, and the tabs of changed files you are not looking at get a dot. Its reset button puts the
+workspace's starter files back.
+
+## Voice-model tools
+
+A workspace with `pages` in [workspaces.json](workspaces/workspaces.json) gives the voice model two tools of its own
+(`session_tools`), which the browser runs, so opening and reading a page needs no round trip to the coding agent:
+`show_page` opens a page in the preview; `read_page` also returns its text (from the page, or from the file its
+`text` names), which the model answers or summarizes from. The frontend contract asks the model to use such tools
+when they fully do the job and to delegate the rest. The page picks Chinese text when the conversation is in
+Chinese, and runs one page per request: a call before the user has spoken again gets no result, which stops the
+model touring the site on its own. `voice` lines in the same entry go into the voice model's system prompt.
+
+The start screen's 委派给后端模型处理 switch picks how such a site's calls run. Off (the default): the page tools
+only, with no computer attached, so nothing can be delegated (a `delegate` call is answered as failed). On: no page
+tools, the workspace's Pi is attached, and `voice_delegate` lines tell the voice model to hand every request about
+the site to it; the Pi opens pages with its `navigate` tool. Every tool call the model makes shows in the 对话 tab
+with its arguments, state and result.
+
+drwuz.com and fourhz.ai use this. fourhz.ai is a copied web app that needs a whole origin, so it is marked `root`
+and the preview port serves it at `/`.
+
+## How it fits together
+
+- [workspaces/](workspaces/): the starter files, and `workspaces.json` with their order and display names.
+- [server.mjs](server.mjs): the front door. It serves the web app ([harness/hosts/web](../harness/hosts/web/)),
+  previews each live workspace on a second port, lists and reads workspace files, resets workspaces, and
+  forwards everything else to the account gateway.
+- [run-demo.sh](run-demo.sh): starts the account gateway, the demo server, and one Pi per workspace, each in a
+  tmux session.
+- The web app finds the demo through `GET /demo/workspaces`
+  ([workspace-preview.js](../harness/hosts/web/workspace-preview.js)). Served any other way, it looks as before.
+
+A Pi reports its folder name as its workspace when it connects to the gateway, and the app matches computers
+to demo workspaces by that name. Each Pi runs with its own `HOME`, so each gets its own agent id, and keeps
+the user's Pi settings and model sign-ins through `PI_CODING_AGENT_DIR`.
+
+## Running it
+
+You need the account gateway (with a Python that has its dependencies), a build of the Pi adapter with remote
+control, a model server, tmux and Pi. Make a folder for the demo's state with a `demo.env` naming them:
+
+```bash
+GATEWAY_DIR=/path/to/gateway
+GATEWAY_PYTHON=/path/to/venv/bin/python
+PI_EXTENSION=/path/to/adapter-pi/dist/index.js
+MODEL_URL=ws://127.0.0.1:18842
+```
+
+Then:
+
+```bash
+demos/run-demo.sh start <demo-dir>   # also: stop, status
+```
+
+Open `http://127.0.0.1:18864/app/`, open 高级：直接输入访问密钥 on the sign-in page, and paste the key from
+`<demo-dir>/pi-config/browser-key`; the browser keeps it. The first start makes that key, for a 演示 account
+that the Pis use too.
+
+To put the demo in front of a gateway that already runs, so people keep their usual address and sign-in, set
+`EXTERNAL_GATEWAY`, `GATEWAY_STATE` (that gateway's state folder, where the key is made), `ACCOUNT_USER` (the
+account people sign in with), `DEMO_PORT` and `DEMO_HOST` in `demo.env`; see the top of `run-demo.sh`.
+
+Otherwise, use `127.0.0.1` rather than `localhost`: browsers share cookies between ports of one host name, and another
+gateway on `localhost` would otherwise share this one's sign-in cookie. Previews are on port 18867.
+
+## Limits
+
+- The `/demo` endpoints and the previews have no sign-in of their own. Both ports listen on `127.0.0.1` only.
+- The gateway allows one call at a time (`DUPLEX_UPSTREAM_CAPACITY=1`), and so does a typical model server.
+- Pages may save JSON files at the top of their workspace (the to-do list's `todos.json`); those saves do not
+  reload the preview, but an edit by the agent does.
+- A reset also clears what pages saved in the browser (`localStorage`, such as the game's best score) the next time
+  the page loads in the preview, for every workspace, since all previews share one origin.

@@ -91,6 +91,21 @@
     <div class="stack-12 voice-picker">
       <div class="label">音色</div>
       <div id="voices" class="chips" role="radiogroup" aria-label="音色"></div>
+      <label class="row-10 prompt-language-picker">
+        <span class="label">系统提示词语言</span>
+        <select id="promptLanguage" class="input">
+          <option value="">服务器默认</option>
+          <option value="en">English</option>
+          <option value="zh">中文</option>
+        </select>
+      </label>
+    </div>
+    <div id="demoPicker" class="stack-12 voice-picker" hidden>
+      <div class="label">演示工作区</div>
+      <div id="demoWorkspaces" class="chips" role="radiogroup" aria-label="演示工作区"></div>
+      <label id="demoDelegateRow" class="agent-switch demo-delegate" hidden><span class="item-title">委派给后端模型处理</span>
+        <input id="demoDelegate" type="checkbox" role="switch"></label>
+      <p id="demoDelegateNote" class="note demo-delegate-note" hidden></p>
     </div>
     <div class="start-area">
       <div id="readyNotice" class="notice" role="status" hidden></div>
@@ -104,6 +119,7 @@
         戴耳机效果最好；外放时已开启回声消除
       </div>
     </div>
+    <aside id="readyPreview" class="preview-pane ready-preview" aria-label="工作区预览" hidden></aside>
   </section>
 
   <!-- 通话中 -->
@@ -115,6 +131,7 @@
     <div id="workspaceTabs" class="workspace-tabs" role="tablist" aria-label="通话内容" hidden>
       <button id="conversationTab" type="button" role="tab" aria-selected="true" aria-controls="conversationPane"><span data-icon="messages-square"></span>对话</button>
       <button id="tasksTab" type="button" role="tab" aria-selected="false" aria-controls="taskPane" tabindex="-1"><span data-icon="list-checks"></span>任务<span id="taskTabStatus" class="tab-status">等待中</span></button>
+      <button id="previewTab" type="button" role="tab" aria-selected="false" aria-controls="previewPane" tabindex="-1" hidden><span data-icon="monitor"></span>预览</button>
     </div>
     <div id="conversationLayout" class="conversation-layout" data-pane="conversation">
     <div id="conversationPane" class="conversation-pane" role="tabpanel" aria-labelledby="conversationTab">
@@ -140,6 +157,7 @@
       <div id="tasksEmpty" class="tasks-empty"><span data-icon="activity"></span><p>暂无任务</p></div>
       <div id="tasks" class="tasks" aria-live="polite" hidden></div>
     </aside>
+    <section id="previewPane" class="preview-pane" role="tabpanel" aria-labelledby="previewTab" hidden></section>
     </div>
     <div class="controls">
       <div class="ctl">
@@ -261,6 +279,7 @@
             <option value="opus">总是压缩（Opus，省流量）</option>
             <option value="pcm">不压缩（PCM，Wi-Fi 下音质最稳）</option>
           </select></label>
+        <label class="check"><input id="liveCaptions" type="checkbox"> 实时字幕：通话时显示我说的话（识别结果）</label>
         <label class="check"><input id="showDetails" type="checkbox"> 通话时显示连接详情（延迟、帧耗时、码率、卡顿，排查问题时用）</label>
         <label id="labsRow" class="check" hidden><input id="labsDelegation" type="checkbox"> 实验功能：我的记忆、声纹字幕</label>
       </div>

@@ -91,9 +91,9 @@ class AdmissionTests(unittest.IsolatedAsyncioTestCase):
             async def recv(self):return json.dumps({'type':'session.start','mode':'qa'})
             async def send(self,s):self.sent.append(json.loads(s))
             async def close(self,**kw):self.closed=True
-        args=SimpleNamespace(allow_prompt_overrides=False,allow_long_overrides=False)
+        args=SimpleNamespace(allow_prompt_overrides=False,allow_long_overrides=False,prompt_language="en")
         engine=SimpleNamespace(open=Mock(return_value=7),close=Mock(),sessions={})
-        server=SimpleNamespace(args=args,contract={},engine=engine,voice_path=lambda v:'voice.wav',decode_settings=lambda d:{},open_recorder=Mock(side_effect=OSError('disk full')))
+        server=SimpleNamespace(args=args,contract={},layout=SimpleNamespace(system_text=Mock(return_value="system")),engine=engine,voice_path=lambda v:'voice.wav',decode_settings=lambda d:{},open_recorder=Mock(side_effect=OSError('disk full')))
         ws=WS();await ns['handle'](server,ws)
         self.assertFalse(any(x['type']=='session.ready' for x in ws.sent))
         self.assertEqual(ws.sent[-1]['code'],'recording_unavailable')

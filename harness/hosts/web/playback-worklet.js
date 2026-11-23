@@ -3,7 +3,7 @@
  *
  * idle -> priming when audio arrives; priming -> playing once PRIME_MS is buffered, or once nothing new has
  * arrived for FLUSH_IDLE_MS (the end of a short reply). Running dry goes back to idle (an underrun is counted
- * only if more audio follows). `flush` (barge-in) fades out over ~5 ms and drops everything that is buffered.
+ * only if more audio follows). `flush` (barge-in) fades out replies over ~5 ms and keeps the connection greeting.
  */
 const SOURCE_RATE = 48000;
 const CAPACITY = SOURCE_RATE * 30; // 30 s ring
@@ -32,7 +32,10 @@ class PlaybackProcessor extends AudioWorkletProcessor {
       const data = event.data;
       if (data?.type === 'push') this.enqueue(new Int16Array(data.pcm), 1 / 32768);
       else if (data?.type === 'pushf32') this.enqueue(new Float32Array(data.pcm), 1); // decoded Opus
-      else if (data?.type === 'flush') this.flush();
+      else if (data?.type === 'greeting') {
+        this.greeting = new Int16Array(data.pcm);
+        this.greetingRead = 0;
+      } else if (data?.type === 'flush') this.flush();
     };
   }
 
@@ -56,7 +59,7 @@ class PlaybackProcessor extends AudioWorkletProcessor {
   }
 
   flush() {
-    if (this.state === 'playing') this.fade = this.fadeLength;
+    if (this.state === 'playing' && !this.greeting) this.fade = this.fadeLength;
     else this.clear();
   }
 
@@ -80,6 +83,15 @@ class PlaybackProcessor extends AudioWorkletProcessor {
       if (this.buffered() >= this.prime || waited * 1000 >= FLUSH_IDLE_MS) this.state = 'playing';
     }
     for (let i = 0; i < out.length; i += 1) {
+      if (this.greeting) {
+        const index = Math.floor(this.greetingRead);
+        const a = this.greeting[index];
+        const b = this.greeting[index + 1] ?? 0;
+        out[i] = (a + (b - a) * (this.greetingRead - index)) / 32768;
+        this.greetingRead += this.step;
+        if (this.greetingRead >= this.greeting.length) this.greeting = undefined;
+        continue;
+      }
       if (this.state !== 'playing') {
         out[i] = 0;
         continue;
@@ -117,7 +129,7 @@ class PlaybackProcessor extends AudioWorkletProcessor {
       this.sinceReport = 0;
       this.levelSum = 0;
       this.port.postMessage({type: 'status', rms, bufferedMs: Math.round((this.buffered() * 1000) / SOURCE_RATE),
-        playing: this.state === 'playing', underruns: this.underruns, dropped: this.dropped});
+        playing: Boolean(this.greeting) || this.state === 'playing', underruns: this.underruns, dropped: this.dropped});
     }
     return true;
   }

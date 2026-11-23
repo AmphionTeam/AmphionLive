@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AmphionTeam/AURAL</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <header class="top"><span class="mark">A</span><a href="../index.html">AmphionTeam</a></header>
+  <main>
+    <div class="crumbs"><a href="../index.html">AmphionTeam</a> / AURAL</div>
+    <section class="repo-head"><h1>AURAL</h1><p>AURAL: Adaptive Latent Reasoning with Joint Chunk for Speech Language Models</p><p class="meta"><span>★ 3 stars</span><span>Python</span><span>github.com/AmphionTeam/AURAL</span></p></section>
+    <div class="readme"><h1 align="center" id="aural">AURAL</h1>
+<p align="center">
+<strong>Adaptive Latent Reasoning with Joint Chunk<br/>for Speech Language Models</strong>
+</p>
+<p align="center">
+<a href="https://arxiv.org/abs/2610.01560" rel="noopener" target="_blank">arXiv Paper</a>
+<a href="https://huggingface.co/YuxiangW/AURAL" rel="noopener" target="_blank">Hugging Face Model</a>
+<a href="https://huggingface.co/datasets/YuxiangW/AuralReason" rel="noopener" target="_blank">Hugging Face Dataset</a>
+</p>
+<p align="center">
+<strong>English</strong> · <a href="README_zh.md">简体中文</a>
+</p>
+<p align="center">
+<a href="#installation">Installation</a> · <a href="#inference">Inference</a> · <a href="#auralreason">AuralReason</a> · <a href="#training">Training</a>
+</p>
+<p>AURAL reasons in continuous latent space and then generates a text answer. AURAL-SFT learns a distribution over future latent chunks from concise chain-of-thought supervision. AURAL-RL improves answer quality and learns when to stop reasoning through a quality-weighted conciseness reward.</p>
+<p align="center">
+<a href="assets/overview.png">AURAL supervised learning, reinforcement learning, and results</a>
+</p>
+<p>The released <strong>AURAL-RL</strong> checkpoint uses <strong>Qwen2.5-Omni-7B</strong>, compression factor <strong>c = 4</strong>, chunk size <strong>m = 10</strong>, four Gaussian components, and a covariance rank of 16.</p>
+<h2 id="installation">Installation</h2>
+<p>Use Linux, Python 3.12, and an NVIDIA GPU. Training uses BF16 and DeepSpeed ZeRO-2; the inference examples use a single GPU.</p>
+<pre><code class="language-bash">git clone https://github.com/AmphionTeam/AURAL.git
+cd AURAL
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[train]'
+python -m pip install flash-attn==2.8.3 --no-build-isolation
+</code></pre>
+<p>The package specifies compatible dependency versions. A CUDA toolkit is needed to build FlashAttention. Use <code>--attn-impl sdpa</code> to run with PyTorch's attention implementation.</p>
+<h2 id="inference">Inference</h2>
+<p>The model downloads automatically on first use:</p>
+<pre><code class="language-bash">python -m aural.infer --audio speech.wav
+</code></pre>
+<p>Add an instruction to ask a specific question about the audio:</p>
+<pre><code class="language-bash">python -m aural.infer \
+  --audio speech.wav \
+  --text "Describe the emotion in the speaker's voice."
+</code></pre>
+<p>Text input works through the same interface:</p>
+<pre><code class="language-bash">python -m aural.infer --text "What is 17 + 25?"
+</code></pre>
+<p>Use <code>--model /path/to/checkpoint</code> for a local model, <code>--device cuda:1</code> to select a GPU, and <code>--json</code> to include the number of latent steps and termination status. Default decoding samples latent chunks and EOL decisions at temperature 1, allows up to 100 latent states, and generates the answer greedily.</p>
+<p>In Python:</p>
+<pre><code class="language-python">from aural.inference import load_generator
+
+model = load_generator("YuxiangW/AURAL")
+result = model.generate(
+    [{"role": "user", "content": "&lt;audio&gt;\nDescribe the speaker's emotion."}],
+    audios=["speech.wav"],
+)
+print(result.answer)
+</code></pre>
+<h2 id="auralreason">AuralReason</h2>
+<p>The public dataset contains the complete filtered, newly constructed CoT examples from three sources:</p>
+<table>
+<thead>
+<tr>
+<th>Configuration</th>
+<th style="text-align: right;">Examples</th>
+<th>Language</th>
+<th>Task</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LIME</code></td>
+<td style="text-align: right;">314,855</td>
+<td>Chinese, English</td>
+<td>Voice-sensitive dialogue</td>
+</tr>
+<tr>
+<td><code>EmotionCoT</code></td>
+<td style="text-align: right;">17,840</td>
+<td>English</td>
+<td>Speech emotion recognition</td>
+</tr>
+<tr>
+<td><code>HumanSpeech</code></td>
+<td style="text-align: right;">74,330</td>
+<td>Chinese, English</td>
+<td>Voice-sensitive dialogue</td>
+</tr>
+<tr>
+<td><strong>Total</strong></td>
+<td style="text-align: right;"><strong>407,025</strong></td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Each configuration has a <code>train</code> split. EmotionCoT uses IEMOCAP Sessions 1–4 and MELD train/dev. Audio is embedded in Parquet as 16 kHz mono FLAC.</p>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id</code></td>
+<td>Stable sample identifier</td>
+</tr>
+<tr>
+<td><code>audio</code></td>
+<td>Audio bytes and a public filename</td>
+</tr>
+<tr>
+<td><code>instruction</code></td>
+<td>Task instruction; empty for audio-only dialogue</td>
+</tr>
+<tr>
+<td><code>transcript</code></td>
+<td>Spoken content</td>
+</tr>
+<tr>
+<td><code>reasoning</code></td>
+<td>Concise CoT supervision</td>
+</tr>
+<tr>
+<td><code>response</code></td>
+<td>Assistant response or emotion label</td>
+</tr>
+<tr>
+<td><code>language</code></td>
+<td><code>zh</code> or <code>en</code></td>
+</tr>
+<tr>
+<td><code>source</code></td>
+<td>Original speech corpus</td>
+</tr>
+</tbody>
+</table>
+<p>Read a sample without an additional audio decoding dependency:</p>
+<pre><code class="language-python">import io
+import soundfile as sf
+from datasets import Audio, load_dataset
+
+data = load_dataset("YuxiangW/AuralReason", "EmotionCoT", split="train")
+data = data.cast_column("audio", Audio(decode=False))
+sample = data[0]
+waveform, sample_rate = sf.read(io.BytesIO(sample["audio"]["bytes"]))
+print(sample["reasoning"])
+print(sample["response"])
+</code></pre>
+<p>Prepare all three configurations for training:</p>
+<pre><code class="language-bash">python -m aural.prepare_data --output data/auralreason
+</code></pre>
+<p>Use <code>--configs EmotionCoT</code> to select a source, or <code>--limit 32</code> for a small local subset. The command writes <code>train.jsonl</code> and its audio files.</p>
+<h2 id="training">Training</h2>
+<p>The training sequence is <strong>CoT initialization → AURAL-SFT → AURAL-RL</strong>. Each stage accepts local JSONL and writes loadable checkpoints. Replace <code>N</code> below with the saved checkpoint step printed by training.</p>
+<h3 id="1-cot-initialization">1. CoT initialization</h3>
+<pre><code class="language-bash">torchrun --standalone --nproc_per_node=8 -m aural.train_cot \
+  --model Qwen/Qwen2.5-Omni-7B \
+  --data data/auralreason/train.jsonl \
+  --output outputs/cot
+</code></pre>
+<h3 id="2-aural-sft">2. AURAL-SFT</h3>
+<pre><code class="language-bash">torchrun --standalone --nproc_per_node=8 -m aural.train_sft \
+  --model outputs/cot/checkpoint-N \
+  --data data/auralreason/train.jsonl \
+  --output outputs/sft
+</code></pre>
+<p>SFT pools every <code>c</code> CoT embeddings into a latent target, predicts a low-rank Gaussian mixture over <code>m</code> future states, and combines joint likelihood with chunkwise semantic alignment (CSA). Latent scheduled sampling (LSS) feeds sampled chunks into a second pass, with its loss weight increasing over 500 updates.</p>
+<h3 id="3-aural-rl">3. AURAL-RL</h3>
+<p>Prepare your RL prompts as JSONL. An objective example is:</p>
+<pre><code class="language-json">{"instruction":"What is 17 + 25? Reply with just the number.","reference":"42","reward":"exact"}
+</code></pre>
+<p>Include <code>audio</code> for a spoken prompt. Then train from your SFT checkpoint:</p>
+<pre><code class="language-bash">torchrun --standalone --nproc_per_node=8 -m aural.train_rl \
+  --model outputs/sft/checkpoint-N \
+  --data data/rl.jsonl \
+  --output outputs/rl
+</code></pre>
+<p>RL samples eight rollouts per prompt and updates the latent chunks, EOL decisions, and answer tokens. Its reward combines answer quality with a quality-weighted bonus for shorter reasoning. Prompts with both low- and high-quality candidates contribute group-relative updates.</p>
+<h3 id="your-own-sft-data">Your own SFT data</h3>
+<p>Use one JSON object per line:</p>
+<pre><code class="language-json">{"audio":"audio/example.flac","instruction":"Describe the emotion in the voice.","reasoning":"A fast tempo and rising pitch suggest excitement.","response":"The speaker sounds excited."}
+</code></pre>
+<p><code>audio</code> paths are relative to the JSONL file or absolute. For audio-only dialogue, leave <code>instruction</code> empty. For text tasks, omit <code>audio</code> and put the question in <code>instruction</code>. <code>reasoning</code> and <code>response</code> are required. The trainer inserts the reasoning delimiters and audio markers automatically.</p>
+<h3 id="custom-rewards">Custom rewards</h3>
+<p>RL supports <code>exact</code>, <code>text_judge</code>, <code>audio_judge</code>, and a Python <code>module:function</code>. A custom function receives a sample and its candidate answers and returns one quality score in <code>[0, 1]</code> per answer. For example, save this as <code>my_reward.py</code> in an importable directory:</p>
+<pre><code class="language-python">def score(sample, answers):
+    expected = sample["reference"].strip().casefold()
+    scores = []
+    for answer in answers:
+        answer = answer.strip().removeprefix("Answer:").strip().casefold()
+        scores.append(float(answer == expected))
+    return scores
+</code></pre>
+<p>Set <code>"reward": "my_reward:score"</code> in each row, or pass <code>--reward my_reward:score</code> as the default. An optional <code>metadata</code> object carries task-specific information to the function.</p>
+<p>For an API judge, configure an OpenAI-compatible chat-completions endpoint through environment variables:</p>
+<table>
+<thead>
+<tr>
+<th>Reward</th>
+<th>Environment variables</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>text_judge</code></td>
+<td><code>AURAL_TEXT_JUDGE_URL</code>, <code>AURAL_TEXT_JUDGE_MODEL</code>, <code>AURAL_TEXT_JUDGE_API_KEY</code></td>
+</tr>
+<tr>
+<td><code>audio_judge</code></td>
+<td><code>AURAL_AUDIO_JUDGE_URL</code>, <code>AURAL_AUDIO_JUDGE_MODEL</code>, <code>AURAL_AUDIO_JUDGE_API_KEY</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>URL</code> is the full chat-completions URL. Audio endpoints must accept <code>input_audio</code> with base64 WAV or FLAC. Provide a reference response in <code>reference</code>, or leave it empty for open-ended scoring.</p>
+<h3 id="training-options">Training options</h3>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>CoT / SFT default</th>
+<th>RL default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>--epochs</code></td>
+<td>1</td>
+<td>2</td>
+</tr>
+<tr>
+<td><code>--batch-size</code></td>
+<td>4</td>
+<td>1 prompt</td>
+</tr>
+<tr>
+<td><code>--gradient-accumulation</code></td>
+<td>1</td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>--learning-rate</code></td>
+<td><code>1e-5</code></td>
+<td><code>1e-6</code></td>
+</tr>
+<tr>
+<td><code>--head-learning-rate</code></td>
+<td>SFT: <code>1e-4</code></td>
+<td><code>1e-5</code></td>
+</tr>
+<tr>
+<td><code>--max-length</code></td>
+<td>4096</td>
+<td>4096</td>
+</tr>
+<tr>
+<td><code>--compression-factor</code></td>
+<td>4</td>
+<td>Read from checkpoint</td>
+</tr>
+<tr>
+<td><code>--chunk-size</code></td>
+<td>10</td>
+<td>Read from checkpoint</td>
+</tr>
+</tbody>
+</table>
+<p>Training updates the language model, audio encoder, aligners, and latent head; the vision tower stays frozen. Use <code>--freeze-audio-encoder</code> to freeze the audio encoder. Adjust <code>--batch-size</code> and <code>--gradient-accumulation</code> for your GPU memory. <code>--max-steps</code> runs a shorter job, and <code>--save-steps</code> controls checkpoint frequency.</p>
+<p>Resume with the original data and a saved checkpoint:</p>
+<pre><code class="language-bash">torchrun --standalone --nproc_per_node=8 -m aural.train_sft \
+  --model outputs/sft/checkpoint-N \
+  --resume outputs/sft/checkpoint-N \
+  --data data/auralreason/train.jsonl \
+  --output outputs/sft
+</code></pre>
+<p>The same <code>--resume</code> option works for RL. For multiple nodes, use the standard <code>torchrun</code> options <code>--nnodes</code>, <code>--node_rank</code>, <code>--master_addr</code>, and <code>--master_port</code>.</p>
+<h2 id="citation">Citation</h2>
+<pre><code class="language-bibtex">@article{wang2026aural,
+  title={AURAL: Adaptive Latent Reasoning with Joint Chunk for Speech Language Models},
+  author={Wang, Yuxiang and others},
+  journal={arXiv preprint arXiv:2610.01560},
+  year={2026}
+}
+</code></pre>
+<h2 id="acknowledgments">Acknowledgments</h2>
+<p>Built with <a href="https://github.com/QwenLM/Qwen2.5-Omni" rel="noopener" target="_blank">Qwen2.5-Omni</a>, <a href="https://github.com/modelscope/ms-swift" rel="noopener" target="_blank">MS-SWIFT</a>, and PyTorch. We thank the creators of the source speech corpora. Source information accompanies each AuralReason example.</p></div>
+  </main>
+</body>
+</html>

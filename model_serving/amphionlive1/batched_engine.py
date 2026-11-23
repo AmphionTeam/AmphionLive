@@ -48,16 +48,17 @@ from amphionlive1 import model as dx
 from amphionlive1.batched_thinker import BatchedThinker
 from amphionlive1.deferred_listening import advance_yield, speech_grace_frames
 from amphionlive1.encoder import FRAME_SAMPLES
-from amphionlive1.engine import MODES, checked_tool_call
+from amphionlive1.engine import MODES, ReplyTiming, checked_tool_call
+from amphionlive1.idle import PostReplyIdle, listening
 from amphionlive1.live_encoder import BatchedEncoder, PooledUserEncoder
-from amphionlive1.talker import mimo_decode, pad_after_yield
+from amphionlive1.talker import DEFAULT_REPLY_OVERLAP, mimo_decode, pad_after_yield
 
 
 class SessionClosed(Exception):
     pass
 
 
-class BatchedSession:
+class BatchedSession(ReplyTiming):
     """One session's state machine (``engine.LiveDuplexSession`` without the model calls)."""
 
     def __init__(self, engine: 'Engine', sid: int, *, mode: str, memories=(), voice: Optional[str] = None,
@@ -65,10 +66,13 @@ class BatchedSession:
                  bias_window: Optional[tuple[int, int]] = None, voice_rms: float = 0.02,
                  max_tool_tokens: int = 512, yield_window: int = 1, emit: Callable[[list], None] = None,
                  opening_pad_bias: Optional[float] = None, qa_system: Optional[str] = None, session_tools=None,
-                 min_user_speech_frames: int = 0, account_instructions: str = '', yield_speech_grace_frames: int = 0):
+                 min_user_speech_frames: int = 0, account_instructions: str = '', yield_speech_grace_frames: int = 0,
+                 system_text: Optional[str] = None, force_reply_after: float = 0,
+                 force_result_after: float = 0, force_yield_after: float = 0):
         if mode not in MODES:
             raise ValueError(f'mode must be one of {MODES}, got {mode!r}')
         model, layout = engine.model, engine.layout
+        self.idle = None
         self.engine, self.sid, self.mode, self.model, self.layout = engine, sid, mode, model, layout
         self.emit = emit or (lambda events: None)
         # Reply ids are unique across sessions (talker output is routed by session too).
@@ -87,6 +91,7 @@ class BatchedSession:
         self.bias_window, self.voice_rms = bias_window, float(voice_rms)
         self.block_rms: list[float] = []
         self.audio_tail = torch.zeros(0)
+        self._init_reply_timing(force_reply_after, 0.4, force_result_after, force_yield_after)
         self.last_voice_frame: Optional[int] = None
         self.answered = True
         self.tok_pad, self.im_start, self.im_end = model.pad_id, model.im_start, model.im_end
@@ -99,12 +104,18 @@ class BatchedSession:
         self.prev, self.consumed, self.is_open, self.in_header = self.tok_pad, False, False, False
         self.reply: Optional[dict] = None
         self.yielded_rids: set[int] = set()
+        # The engine's reply overlap ('queue'): a reply that a new one followed keeps speaking to its end; its rid stays
+        # here until its speech is done, so its audio still goes out.
+        self.reply_overlap = getattr(engine, 'reply_overlap', DEFAULT_REPLY_OVERLAP)
+        self.draining: set[int] = set()
         self.tool: Optional[dict] = None
         self.voice = voice
         # qa_system: an experiment's own QA prompt (batched_server --allow-prompt-overrides); the trained one otherwise.
         self.qa_system = qa_system if mode == 'qa' else None
-        system = self.qa_system or layout.system_text(mode, memories, account_instructions=account_instructions)
-        self.system_ids = layout.system_ids(system, tools=(session_tools or True) if mode == 'delegation' else False)
+        self.system_text = self.qa_system or system_text or layout.system_text(
+            mode, memories, account_instructions=account_instructions)
+        self.system_tools = (session_tools or True) if mode == 'delegation' else False
+        self.system_ids = layout.system_ids(self.system_text, tools=self.system_tools)
         self.prefill_queue: collections.deque = collections.deque()   # (token ids, kind) not yet in the cache
         self.inserts: collections.deque = collections.deque()         # (frames before it, token ids)
         self.row: Optional[int] = None
@@ -125,11 +136,7 @@ class BatchedSession:
     # ---------------------------------------------------------------- inputs
 
     def observe_voice(self, pcm: torch.Tensor) -> None:
-        audio = torch.cat([self.audio_tail, pcm.reshape(-1).float()])
-        whole = audio.numel() // FRAME_SAMPLES * FRAME_SAMPLES
-        if whole:
-            self.block_rms.extend(audio[:whole].reshape(-1, FRAME_SAMPLES).pow(2).mean(1).sqrt().tolist())
-        self.audio_tail = audio[whole:]
+        self._observe_voice(pcm)
 
     def _bias_open(self, f: int) -> bool:
         if self.bias_window is None:
@@ -165,7 +172,7 @@ class BatchedSession:
 
     def wants_step(self) -> bool:
         """A tool call to write, or a frame whose audio is in (and no insert due before it)."""
-        if not self.ready or self.closed or self.prefill_queue:
+        if not self.ready or self.closed or self.prefill_queue or (self.idle and self.idle.paused):
             return False
         if self.tool is not None:
             return True
@@ -174,7 +181,8 @@ class BatchedSession:
         return self.f < self.frames_ready
 
     def due_insert(self) -> bool:
-        return self.tool is None and bool(self.inserts) and self.inserts[0][0] <= self.f
+        return (not (self.idle and self.idle.paused) and self.tool is None
+                and bool(self.inserts) and self.inserts[0][0] <= self.f)
 
     # ---------------------------------------------------------------- one frame, around the batched step
 
@@ -205,8 +213,11 @@ class BatchedSession:
         forced_word = bool(self.forced_speech) and not consumed
         if forced_word:
             token = self.forced_speech.popleft()
+        force_start = token == self.tok_pad and not forced_word and self._force_reply(f)
+        if force_start:
+            token = self.im_start
         if self.trace is not None:
-            self.trace.append({'f': f, 't': round(time.time(), 3), 'tok': token, 'p_yield': round(yprob, 4),
+            self.trace.append({'forced': force_start, 'f': f, 't': round(time.time(), 3), 'tok': token, 'p_yield': round(yprob, 4),
                                'pad_margin': round(margin, 3), 'alt': alt, 'closed': bool(self._closed_in),
                                'consumed': bool(consumed), 'inserted': 0})
             if listening is not None:
@@ -226,6 +237,8 @@ class BatchedSession:
             fires, keep = listening['fires'], 1.0 - listening['score']
             if fires:
                 token = self.tok_pad
+        if listening is None and self._talked_over(f, speaking and not consumed) and not fires:
+            fires, source = True, 'user_talk_over'
         if fires and forced_word:
             token = self.tok_pad
         if token == self.tool_open and reply is not None and not reply['ids']:
@@ -253,9 +266,10 @@ class BatchedSession:
             self.in_header = False
             events += self._finish_reply('next_reply')
             self.rid += 1
-            self.answered = self.replied = True
+            self._mark_answered()
+            self.replied = True
             self.native_resume_pending = False
-            self.reply = reply = {'rid': self.rid, 'ids': [], 'text_finished': False, 'sent_chars': 0}
+            self.reply = reply = {'rid': self.rid, 'start_f': self.f, 'ids': [], 'text_finished': False, 'sent_chars': 0}
             self._tell('start', self.rid, f)
             self._tell('next_patch', self.rid, f + 1 + self.speech_delay)
             events.append({'type': 'reply.started', 'frame': f})
@@ -272,6 +286,7 @@ class BatchedSession:
                                 f'score {listening["score"]:.6f} threshold {listening["threshold"]}')
             events.append(event)
             self.yielded_rids.add(reply['rid'])   # its audio still in flight is dropped (the client flushed)
+            self._stop_draining('yield')
             self._tell('yield', reply['rid'])
         if self.reply is not None:
             self._tell('frame', f, time.time())
@@ -308,10 +323,11 @@ class BatchedSession:
                 return self.talker_events()
             events = self._finish_reply('next_reply')
             self.rid += 1
-            self.answered = self.replied = True
+            self._mark_answered()
+            self.replied = True
             self.native_resume_pending = False
-            self.reply = reply = {'rid': self.rid, 'ids': [], 'text_finished': False, 'sent_chars': 0}
             f = tool['f']
+            self.reply = reply = {'rid': self.rid, 'start_f': f, 'ids': [], 'text_finished': False, 'sent_chars': 0}
             self._tell('start', self.rid, f - 1)
             self._tell('next_patch', self.rid, f + (1 if token == self.tool_open else 0) + self.speech_delay)
             events.append({'type': 'reply.started', 'frame': f})
@@ -394,9 +410,23 @@ class BatchedSession:
         reply, self.reply = self.reply, None
         if reply is None:
             return []
-        if reason != 'eos':
+        if reason == 'next_reply' and self.reply_overlap == 'queue' and reply['ids'] \
+                and reply['rid'] not in self.yielded_rids and not self._user_spoke_since(reply.get('start_f', self.f)):
+            # Not cut: the talker says the rest of its text, then the new reply (engine.LiveDuplexSession does the same).
+            self._tell('finished', reply['rid'])
+            self.draining.add(reply['rid'])
+        elif reason != 'eos':
             self._tell('end', reply['rid'])
+        if reason == 'session_end':
+            self._stop_draining('end')
         return [{'type': 'reply.done', 'frame': self.f, 'reason': reason, 'text': mimo_decode(self.model, reply['ids'])}]
+
+    def _stop_draining(self, kind: str) -> None:
+        """Replies still finishing their speech stop now (``yield`` or ``end``); their audio on its way is dropped."""
+        for rid in sorted(self.draining):
+            self._tell(kind, rid)
+            self.yielded_rids.add(rid)
+        self.draining.clear()
 
     def talker_events(self) -> list[dict]:
         if self.talker is None:
@@ -404,10 +434,13 @@ class BatchedSession:
         events = []
         for item in self.talker.poll():
             current = self.reply is not None and item[1] == self.reply['rid']
-            if item[0] == 'audio' and current and item[1] not in self.yielded_rids:
+            audible = current or item[1] in self.draining
+            if item[0] == 'audio' and audible and item[1] not in self.yielded_rids:
                 events.append({'type': 'audio', 'frame': item[2], 'pcm48k': item[3]})
-            elif item[0] == 'done' and current:
-                events += self._finish_reply(item[2])
+            elif item[0] == 'done':
+                self.draining.discard(item[1])
+                if current:
+                    events += self._finish_reply(item[2])
         return events
 
     def close_events(self) -> list[dict]:
@@ -424,12 +457,14 @@ class Engine:
                  decision_with_word: bool = False, speech_delay: int = dx.SPEECH_DELAY_FRAMES,
                  native_listening_threshold: Optional[float] = None,
                  native_resume_pad_bias: float = -3.5, native_settling_frames: int = 4,
-                 encoder_cuda_graph: bool = True):
+                 encoder_cuda_graph: bool = True, idle_pause: bool = False,
+                 reply_overlap: str = DEFAULT_REPLY_OVERLAP):
         """``header_tail``: for checkpoints trained with ``header_frames: 1``, the reply header after
         ``<|im_start|>`` (``layout.header_ids[1:]``), written between frames; None writes it one frame per token."""
         if getattr(model, 'interleave', None):
             raise ValueError('6T12A requires amphionlive1.server; the legacy batched scheduler is incompatible')
         self.model, self.layout = model, layout
+        self.idle_pause = idle_pause
         self.header_tail = list(header_tail) if header_tail else None
         self.decision_with_word, self.speech_delay = decision_with_word, int(speech_delay)
         self.idle_task = None     # (fn, future): run on the engine thread once no session is open (hot_swap)
@@ -449,6 +484,7 @@ class Engine:
         self.encoder = BatchedEncoder(model.thinker.encoder, max_rows=self.max_sessions, device=self.device,
                                       cuda_graph=cuda_graph and encoder_cuda_graph)
         self.talker = talker
+        self.reply_overlap = reply_overlap    # sessions read it: queue a reply behind one still speaking
         self.coalesce = coalesce_ms / 1000.0
         self.prefill_chunk = int(prefill_chunk)
         self.log = log
@@ -552,7 +588,7 @@ class Engine:
 
     def open(self, emit, *, mode: str, memories=(), voice=None, decode: Optional[dict] = None,
              qa_system: Optional[str] = None, session_tools=None, account_instructions: str = '',
-             talker_tags: bool = False) -> Optional[int]:
+             talker_tags: bool = False, system_text: Optional[str] = None) -> Optional[int]:
         """A new session, or None when full. ``emit(events)`` is called from the engine thread."""
         with self.lock:
             if len(self.sessions) >= self.max_sessions or self.idle_task is not None or self.draining:
@@ -567,6 +603,8 @@ class Engine:
                                bias_window=None if d.get('bias_window') is None else tuple(d['bias_window']),
                                yield_window=d.get('yield_window', 1),
                                opening_pad_bias=d.get('opening_pad_bias'), qa_system=qa_system, session_tools=session_tools,
+                               system_text=system_text, force_reply_after=d.get('force_reply_after', 0),
+                               force_result_after=d.get('force_result_after', 0), force_yield_after=d.get('force_yield_after', 0),
                                min_user_speech_frames=d.get('min_user_speech_frames') or 0,
                                account_instructions=account_instructions,
                                yield_speech_grace_frames=d.get('yield_speech_grace_frames', 0))
@@ -676,7 +714,7 @@ class Engine:
             if ready:
                 now = time.time()
                 waiting = [s for s in self.rows if s is not None and s.ready and not s.closed and s not in ready
-                           and s.tool is None and not s.prefill_queue]
+                           and not (s.idle and s.idle.paused) and s.tool is None and not s.prefill_queue]
                 oldest = min((s.frame_ready_at[s.f] for s in ready if s.tool is None and s.f < len(s.frame_ready_at)),
                              default=now)
                 if any(s.tool is not None for s in ready) or not waiting or now - oldest >= self.coalesce:
@@ -734,14 +772,21 @@ class Engine:
                 elif kind == 'audio':
                     if s.encoder is None or s.closed:
                         continue
-                    s.observe_voice(item[2])
-                    s.encoder.push(item[2])
+                    pcm = item[2]
+                    if s.idle:
+                        pcm = s.idle.admit(pcm, listening(s) and not s.encoder.chunk_ready)
+                    if not pcm.numel():
+                        continue
+                    s.observe_voice(pcm)
+                    s.encoder.push(pcm)
                     if s.caption_encoder is not None:
-                        s.caption_encoder.push(item[2])
+                        s.caption_encoder.push(pcm)
                     s.last_audio_at = item[3]
                 elif kind == 'insert':
+                    if s.idle:
+                        s.idle.inserted()
                     # After the frames whose audio came before it (as the single-session loop runs them first).
-                    if s.encoder is not None:
+                    if s.encoder is not None and not (s.idle and s.idle.paused):
                         self.encoder.run([s.encoder])
                         self._stamp_frames(s)
                     if self.long is not None:
@@ -753,7 +798,8 @@ class Engine:
                         controls = {s.im_start, s.im_end, s.tool_open, s.tool_close, s.tok_pad}
                         if any(token in controls for token in speech):
                             raise ValueError('spoken result contains protocol control tokens')
-                    s.inserts.append((s.frames_ready, ids, speech))
+                    final_result = item[2] == 'tool' and item[3].startswith(('result done', 'result failed'))
+                    s.inserts.append((s.frames_ready, ids, speech, final_result))
                     self._emit(s, [{'type': 'input.read', 'role': item[2], 'frame': s.f}])
                 elif kind == 'close':
                     self._remove(s, s.close_events())
@@ -783,6 +829,15 @@ class Engine:
         s.encoder = PooledUserEncoder(self.encoder, user_lag=self.model.user_lag)
         if self.long is not None:
             self.long.attach(s, getattr(s, 'memories', ()))
+        if self.idle_pause:
+            def wake():
+                s.encoder.reset_acoustic_cache()
+                if s.caption_encoder is not None:
+                    s.caption_encoder.reset_acoustic_cache()
+                if self.long is not None and self.long.transcriber is not None:
+                    self._emit(s, self.long.transcriber.restart_utterance(s.long.stream))
+
+            s.idle = PostReplyIdle(on_wake=wake)
         if self.talker is not None:
             s.talker = self.talker.open(s.sid, s.voice, tags=getattr(s, 'talker_tags', False))
         if not s.prefill_queue:
@@ -799,6 +854,8 @@ class Engine:
                 insert = s.inserts.popleft()
                 s.native_resume_pending = False
                 _, ids = insert[:2]
+                if len(insert) > 3 and insert[3] and s.result_frames:
+                    s.result_wait = 0
                 s.speech_after_prefill = insert[2] if len(insert) > 2 else None
                 for i in range(0, len(ids), self.prefill_chunk):
                     s.prefill_queue.append((ids[i:i + self.prefill_chunk], 'insert', False))
@@ -880,6 +937,8 @@ class Engine:
 
     def _emit(self, s: BatchedSession, events: list[dict]) -> None:
         if events:
+            if s.idle:
+                s.idle.observe(events)
             s.emit(events)
 
     def _fail(self, s: BatchedSession, error: Exception) -> None:
@@ -932,6 +991,7 @@ class Engine:
             recent = s.frame_seconds[-50:]
             lag = s.lags[-1] if s.lags else 0.0
             s.emit([{'type': 'stats', 'frame': s.f, 'backlog_frames': s.backlog_frames,
+                     'idle_paused': bool(s.idle and s.idle.paused),
                      'input_lag_ms': round(1000 * lag), 'frame_ms_p50': round(1000 * statistics.median(recent), 1),
                      'frame_ms_max': round(1000 * max(recent), 1)}])
 
@@ -947,6 +1007,7 @@ class Engine:
         # another instance (or queues them) instead of trying this one.
         return {'active_sessions': len(self.sessions),
                 'capacity': 0 if self.idle_task or self.draining else self.max_sessions, 'draining': self.draining,
+                'idle_sessions': sum(1 for s in self.rows if s and s.idle and s.idle.paused),
                 'speaking': sum(1 for s in self.rows if s is not None and s.reply is not None),
                 'frame_ms_p50': pct(steps, .5), 'frame_ms_p99': pct(steps, .99),
                 'input_lag_ms_p50': pct(lags, .5), 'input_lag_ms_p99': pct(lags, .99),

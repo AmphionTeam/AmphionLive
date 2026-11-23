@@ -13,15 +13,18 @@ Client to server:
   {"type": "session.start", "mode": "qa" | "delegation", "memories": ["..."], "voice": "serena"}   first message
                          (optional "decode": {"start_pad_bias", "bias_window", "yield_window", "yield_threshold",
                                               "yield_readout", "min_user_speech_frames", "yield_speech_grace_frames",
-                                              "yield_null_logit_penalty"}
+                                              "yield_null_logit_penalty", "force_reply_after", "force_yield_after",
+                                              "force_result_after"}
                           overrides the server's flags for this session)
                          (voice: serena, vivian, sohee, ono_anna, ryan; anything else is the default)
+                         (greeting: true enables the pre-rendered connection greeting)
   binary: microphone audio, PCM16 little-endian mono 16 kHz, any packet size, sent as it is captured
   {"type": "input.text", "role": "user" | "tool", "text": "..."}   read before the next frame
                          (typed text as ``[USER TEXT #n]\\n...``; backend notices as ``progress\\n...``,
                           ``result done\\n...``, ``result failed``, ``result stopped``)
 Server to client:
   {"type": "session.ready", "input_sample_rate": 16000, "output_sample_rate": 48000, "frame_ms": 80, ...}
+  {"type": "session.greeting", "sample_rate": 48000, "text": "...", "audio": "<base64 PCM16>"}   optional
   binary: the assistant's speech, PCM16 little-endian mono 48 kHz, one 160 ms patch per message
   {"type": "reply.started" | "reply.text" | "reply.done" | "yield" | "tool_call", ...}   see engine.py
   {"type": "stats", "frame": f, "backlog_frames": n, "input_lag_ms": l, "frame_ms_p50": x, "frame_ms_max": y}
@@ -55,12 +58,15 @@ import torch
 import yaml
 
 from amphionlive1.engine import MODES, GraphedThinker, LiveDuplexSession
+from amphionlive1.greeting import add_greeting_arguments, send_greeting
+from amphionlive1.tool_hold import ToolHold, add_tool_hold_argument
+from amphionlive1.idle import PostReplyIdle, listening
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
 from amphionlive1.long_session import Policy, SingleLongSession, add_long_arguments
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
-from amphionlive1.talker import (ProcessTalker, add_initial_silence_argument, initial_silence_patches, load_wave,
-                                 voice_condition, warm_up_bridge, warm_up_talker)
+from amphionlive1.talker import (ProcessTalker, add_initial_silence_argument, add_reply_overlap_arguments,
+                                 initial_silence_patches, load_wave, voice_condition, warm_up_bridge, warm_up_talker)
 
 INPUT_SR = 16000
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -90,6 +96,7 @@ class SessionRecorder:
         self.speech: list[tuple[int, np.ndarray]] = []
         self.meta = {'mode': mode, 'voice': voice, 'checkpoint': args.checkpoint, 'started': time.ctime(self.start),
                      'talker_initial_silence_patches': args.talker_initial_silence_patches,
+                     'reply_overlap': args.reply_overlap, 'reply_gap_ms': args.reply_gap_ms,
                      'yield_threshold': args.yield_threshold, 'yield_window': args.yield_window,
                      'eos_threshold': args.eos_threshold, 'start_pad_bias': args.start_pad_bias,
                      'yield_readout': args.yield_readout, 'min_user_speech_frames': args.min_user_speech_frames}
@@ -100,7 +107,7 @@ class SessionRecorder:
     def event(self, event: dict) -> None:
         pcm = event.get('pcm48k')
         if pcm is not None:
-            self.speech.append((int(event['frame']), pcm.numpy().copy()))
+            self.speech.append((int(event.get('capture_frame', event['frame'])), np.asarray(pcm).copy()))
             return
         row = {k: v for k, v in event.items() if not k.startswith('_')}
         row['t'] = round(time.time() - self.start, 3)
@@ -116,15 +123,19 @@ class SessionRecorder:
         sf.write(self.dir / 'user_16k.wav', raw, INPUT_SR)
         (self.dir / 'user_16k.pcm').unlink()
         user = raw.astype(np.float32) / 32768.0
-        total = max(len(user) * 3, max((f * 3840 + len(p) for f, p in self.speech), default=0))
-        assistant = np.zeros(total, dtype=np.float32)
+        spans = []
         cursor = 0
-        for frame, pcm in self.speech:          # a patch never overlaps the one before it, as a player queues
+        for frame, pcm in self.speech:
             at = max(cursor, frame * 3840)
-            assistant[at:at + len(pcm)] = pcm[:total - at]
             cursor = at + len(pcm)
+            spans.append((at, cursor, pcm))
+        total = max(len(user) * 3, cursor)
+        assistant = np.zeros(total, dtype=np.float32)
+        for start, end, pcm in spans:
+            assistant[start:end] = pcm
         sf.write(self.dir / 'assistant_48k.wav', assistant, DOTS_SR)
-        user48 = np.interp(np.arange(total) / 3.0, np.arange(len(user)), user, right=0.0).astype(np.float32)
+        user48 = (np.interp(np.arange(total) / 3.0, np.arange(len(user)), user, right=0.0).astype(np.float32)
+                  if len(user) else np.zeros(total, dtype=np.float32))
         sf.write(self.dir / 'stereo_48k.wav', np.stack([user48, assistant], 1), DOTS_SR)
         decode = lambda t: tokenizer.decode([t], skip_special_tokens=False)
         with open(self.dir / 'frames.jsonl', 'w') as f:
@@ -159,6 +170,7 @@ class Server:
             if getattr(args, key, None):
                 cfg[key] = getattr(args, key)
         cfg['talker_initial_silence_patches'] = args.talker_initial_silence_patches
+        cfg['reply_overlap'], cfg['reply_gap_ms'] = args.reply_overlap, args.reply_gap_ms
         self.run, source = run_settings(args, cfg)
         cfg.update(self.run)       # the talker process reads talker_number_words from cfg
         print(f'[serve] run settings {self.run} from {source}', flush=True)
@@ -220,7 +232,12 @@ class Server:
             self.transcriber.warm_up()
             print('[serve] user ASR on: Nemotron RNNT captions only; not fed to the Thinker', flush=True)
         else:
-            print('[serve] user ASR off; no VAD model', flush=True)
+            print('[serve] user ASR off', flush=True)
+        if args.idle_pause:
+            print('[serve] post-reply idle pause: WebRTC VAD, 3 seconds', flush=True)
+        if args.force_reply_after:
+            print(f'[serve] unanswered speech: reply forced after {args.force_reply_after:g} s of silence (WebRTC VAD)',
+                  flush=True)
         for mode in MODES:     # first-use allocations, kernels and CUDA graphs, before anyone is waiting
             session = self.new_session(mode, [])
             session.push_audio(torch.zeros(INPUT_SR * 3))   # past the first encoder chunk: captures its graph
@@ -250,7 +267,10 @@ class Server:
                     'yield_null_logit_penalty': getattr(a, 'yield_null_logit_penalty', 0.0),
                     'yield_readout': None if a.yield_readout == 'auto' else a.yield_readout,
                     'min_user_speech_frames': a.min_user_speech_frames,
-                    'yield_speech_grace_frames': getattr(a, 'yield_speech_grace_frames', 0)}
+                    'yield_speech_grace_frames': getattr(a, 'yield_speech_grace_frames', 0),
+                    'force_reply_after': getattr(a, 'force_reply_after', 0.0),
+                    'force_yield_after': getattr(a, 'force_yield_after', 0.0),
+                    'force_result_after': getattr(a, 'force_result_after', 0.0)}
         for key, value in (overrides or {}).items():
             if key not in settings or value is None:
                 continue
@@ -269,7 +289,7 @@ class Server:
         return settings
 
     def new_session(self, mode: str, memories: list[str], voice=None, overrides: Optional[dict] = None,
-                    tools=None) -> LiveDuplexSession:
+                    tools=None, system_text: Optional[str] = None) -> LiveDuplexSession:
         a = self.args
         d = self.decode_settings(overrides)
         voice = self.voice_path(voice)
@@ -287,10 +307,13 @@ class Server:
                                  yield_window=d['yield_window'], talker_number_words=self.number_words,
                                  header_tail=self.header_tail, decision_with_word=self.decision_with_word,
                                  speech_delay=self.speech_delay,
-                                 session_tools=tools, yield_readout=d['yield_readout'],
+                                 session_tools=tools, system_text=system_text, yield_readout=d['yield_readout'],
                                  yield_null_logit_penalty=d['yield_null_logit_penalty'],
                                  min_user_speech_frames=d['min_user_speech_frames'],
                                  yield_speech_grace_frames=d['yield_speech_grace_frames'],
+                                 force_reply_after=d['force_reply_after'], force_yield_after=d['force_yield_after'],
+                                 force_result_after=d['force_result_after'],
+                                 reply_overlap=a.reply_overlap, reply_gap_ms=a.reply_gap_ms,
                                  bias_window=None if d['bias_window'] is None else tuple(d['bias_window']))
 
     async def handle(self, ws):
@@ -316,11 +339,13 @@ class Server:
         voice = first.get('voice')
         overrides = first.get('decode') or {}
         try:
+            language = first.get('prompt_language', self.args.prompt_language)
+            system = self.layout.system_text(mode, memories, language=language)
             tools = session_tools(first.get('session_tools'), self.contract)
         except ValueError as error:
             await ws.send(json.dumps({'type': 'error', 'message': str(error)}))
             return
-        session = await loop.run_in_executor(None, self.new_session, mode, memories, voice, overrides, tools)
+        session = await loop.run_in_executor(None, self.new_session, mode, memories, voice, overrides, tools, system)
         print(f'[serve] session start: {mode}, voice {Path(self.voice_path(voice)).name}, {len(memories)} memories, '
               f'decode {self.decode_settings(overrides)}, '
               f'{len(session.system_ids)} prompt tokens',
@@ -330,6 +355,7 @@ class Server:
             recorder = SessionRecorder(self.args.record_dir, mode, Path(self.voice_path(voice)).stem, self.args)
             recorder.meta.update(self.decode_settings(overrides))
             recorder.meta['run'] = self.run
+            recorder.meta['prompt_language'] = language
             session.trace = []
         self.recorder = recorder
         self.long = SingleLongSession(
@@ -337,14 +363,20 @@ class Server:
             policy=Policy(self.args.max_slots, continue_at=self.args.continue_at, fmt=self.args.continue_format,
                           budget=self.args.continue_budget, method=self.args.continue_method,
                         trim=self.args.continue_trim, evict_window=self.args.evict_window or None), log=lambda line: print(line, flush=True))
+        def wake():
+            session.encoder.reset_acoustic_cache()
+            self.long.restart_utterance()
+
+        session.idle = PostReplyIdle(on_wake=wake) if self.args.idle_pause else None
         worker = threading.Thread(target=self._work, args=(session, work, loop, out), daemon=True)
         worker.start()
-        await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'input_sample_rate': INPUT_SR,
-                                  'output_sample_rate': DOTS_SR, 'frame_ms': 80,
-                                  'model': Path(self.args.checkpoint).name,
-                                  'decode': dict(self.decode_settings(overrides), yield_readout=session.yield_readout)}))
         sender = asyncio.create_task(self._send(ws, out))
         try:
+            await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'prompt_language': language, 'input_sample_rate': INPUT_SR,
+                                      'output_sample_rate': DOTS_SR, 'frame_ms': 80,
+                                      'model': Path(self.args.checkpoint).name, 'idle_pause': self.args.idle_pause,
+                                      'decode': dict(self.decode_settings(overrides), yield_readout=session.yield_readout)}))
+            await send_greeting(ws, self.args, first, self.voice_path(voice), recorder, language=language)
             async for message in ws:
                 if isinstance(message, bytes):
                     if recorder is not None:
@@ -397,6 +429,7 @@ class Server:
             event['_t'] = time.time()
             loop.call_soon_threadsafe(out.put_nowait, event)
         last_stats = time.time()
+        hold = ToolHold(self.args.hold_tool_while_speaking_ms)
         self.lags = {'packet_to_frames': [], 'emit_to_send': self.send_delays}
         if self.talker is not None:
             self.lags['collect'] = self.talker.delays
@@ -406,12 +439,22 @@ class Server:
             items = [work.get()]
             while not work.empty():
                 items.append(work.get_nowait())
+            now = time.time()
+            for item in items:
+                if item[0] == 'audio':
+                    hold.audio(item[1].numpy(), item[2])
+            # A backend event said over the user's words waits until they stop (tool_hold.py); held ones come back
+            # after this packet's audio, so the model hears the user first.
+            items = [item for item in items if not (item[0] == 'insert' and item[1] == 'tool' and hold.offer(item, now))]
+            items += hold.release(now)
             audio, closing = [], False
             for item in items:
                 if item[0] == 'insert':
                     if audio:       # audio before the text runs first
                         self._push(session, torch.cat(audio), emit)
                         audio = []
+                    if session.idle:
+                        session.idle.inserted()
                     session.insert(item[1], item[2])
                     if self.long is not None:
                         self.long.on_insert(item[1], item[2])
@@ -437,6 +480,7 @@ class Server:
                 recent = session.frame_seconds[-50:]
                 lag = self.lags['packet_to_frames'][-1] if self.lags['packet_to_frames'] else 0.0
                 emit({'type': 'stats', 'frame': session.f, 'backlog_frames': session.backlog_frames,
+                      'idle_paused': bool(session.idle and session.idle.paused),
                       'input_lag_ms': round(1000 * lag),
                       'frame_ms_p50': round(1000 * statistics.median(recent), 1),
                       'frame_ms_max': round(1000 * max(recent), 1)})
@@ -453,13 +497,22 @@ class Server:
         def frame_done(events):
             # Sent as soon as the frame is done: after a stall the backlog catches up in this one push, and the
             # reply's first speech must not wait for all of it.
+            if session.idle:
+                session.idle.observe(events)
             if self.long is not None:
                 self.long.observe(events)
             deliver(events)
         try:
-            session.push_audio(pcm, on_frame=frame_done)
-            if self.long is not None:
-                deliver(self.long.after_push())
+            # Recheck listening between encoder chunks when several microphone packets are queued.
+            packets = pcm.split(2560) if session.idle else (pcm,)
+            for packet in packets:
+                if session.idle:
+                    packet = session.idle.admit(packet, listening(session))
+                    if not packet.numel():
+                        continue
+                session.push_audio(packet, on_frame=frame_done)
+                if self.long is not None:
+                    deliver(self.long.after_push())
         except Exception as error:
             import traceback
             traceback.print_exc()
@@ -483,6 +536,7 @@ class Server:
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument('--prompt-language', choices=('en', 'zh'), default='en', help='default system prompt language')
     ap.add_argument('--checkpoint', required=True, help='checkpoint directory (lm.pt, heads.pt, bridge.pt, dots_core.pt, ...)')
     ap.add_argument('--config', default=str(DEFAULT_CONFIG), help='base model paths and architecture (config/model.yaml)')
     ap.add_argument('--host', default='127.0.0.1')
@@ -491,6 +545,8 @@ def main():
                     help='default voice: a reference recording')
     ap.add_argument('--voices-dir', default=str(VOICES_DIR),
                     help='session.start "voice": NAME picks NAME_en_ref_16k.wav (or NAME_ref_16k.wav) here')
+    add_greeting_arguments(ap)
+    add_tool_hold_argument(ap)
     add_decode_preset_argument(ap)
     ap.add_argument('--yield-null-logit-penalty', type=null_logit_penalty, default=0.0,
                     help='subtract from the auxiliary logit before the maximum in --yield-readout either')
@@ -513,6 +569,15 @@ def main():
     ap.add_argument('--bias-window', type=int, nargs=2, default=None, metavar=('FROM', 'TO'),
                     help='apply --start-pad-bias only FROM..TO frames after the user stops talking, until a reply '
                          'starts (6 38: 0.5-3 s; default: --decode-preset)')
+    ap.add_argument('--force-yield-after', type=float, default=0.0, metavar='SECONDS',
+                    help='when the user talks over a speaking reply this long (microphone level, short pauses '
+                         'allowed), stop the reply as a barge-in even if the yield score stays low (default 0: off)')
+    ap.add_argument('--force-result-after', type=float, default=0.0, metavar='SECONDS',
+                    help='when a backend final result (result done/failed) has been read and this long passes with '
+                         'no reply and the user quiet, force a reply to start (default 0: off)')
+    ap.add_argument('--force-reply-after', type=float, default=2.5, metavar='SECONDS',
+                    help='when the user spoke (WebRTC VAD) and this much silence follows with no reply, force the '
+                         'reply to start; the model still writes it (0 turns it off)')
     ap.add_argument('--dots-optimize', action=argparse.BooleanOptionalAction, default=True,
                     help="dots' compiled fast path (the warm-up compiles it); needed for real time")
     ap.add_argument('--talker-from', default=None,
@@ -522,6 +587,7 @@ def main():
                     help="LoRA checkpoints: the base the adapters merge into ('pretrained' or an lm.pt), when the "
                          "checkpoint's training-time base path is not on this machine")
     add_initial_silence_argument(ap)
+    add_reply_overlap_arguments(ap)
     ap.add_argument('--talker', choices=['inline', 'process'], default='process',
                     help='dots in the frame loop, or in its own process on the same GPU')
     ap.add_argument('--no-cuda-graph', dest='cuda_graph', action='store_false',
@@ -534,7 +600,8 @@ def main():
                     help='torch CPU threads per process once loaded (0: leave the default, one per visible core)')
     ap.add_argument('--warmup-patches', type=int, default=499)
     ap.add_argument('--verbose', action='store_true', help='log every event, not only tool calls')
-    ap.add_argument('--speech-delay-frames', choices=['auto', '1', '2'], default='auto')
+    ap.add_argument('--speech-delay-frames', choices=['auto', '0', '1', '2'], default='auto',
+                    help='extra Thinker frames before the first talker patch is due (0 starts on available text)')
     ap.add_argument('--header-frames', choices=['auto', '0', '1', 'full'], default='auto',
                     help="frames the reply header takes: 1 for the v2 run (checkpoint-5000 on), full for checkpoint-4000; "
                          "auto reads the run's train_config.yaml, else config/model.yaml")

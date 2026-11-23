@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AmphionTeam/Emilia-NV</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <header class="top"><span class="mark">A</span><a href="../index.html">AmphionTeam</a></header>
+  <main>
+    <div class="crumbs"><a href="../index.html">AmphionTeam</a> / Emilia-NV</div>
+    <section class="repo-head"><h1>Emilia-NV</h1><p>Official Repository of Paper: &quot;Emilia-NV: A Non-Verbal Speech Dataset with Word-Level Annotation for Human-Like Speech Modeling&quot; </p><p class="meta"><span>★ 96 stars</span><span></span><span>github.com/AmphionTeam/Emilia-NV</span></p></section>
+    <div class="readme"><h1 id="emilia-nv-a-non-verbal-speech-dataset-with-word-level-annotation-for-human-like-speech-modeling">Emilia-NV: A Non-Verbal Speech Dataset with Word-Level Annotation for Human-Like Speech Modeling</h1>
+<p><strong><a href="https://arxiv.org/abs/2508.04195" rel="noopener" target="_blank">📄 Paper</a></strong> | <strong><a href="https://nvspeech170k.github.io/" rel="noopener" target="_blank">🌐 Demos</a></strong> | <strong><a href="https://www.youtube.com/watch?v=lQpuwc8yRds" rel="noopener" target="_blank">▶️ Demo Video</a></strong> | <strong><a href="https://huggingface.co/datasets/amphion/Emilia-NV" rel="noopener" target="_blank">🤗 Dataset Access</a></strong></p>
+<p><strong>Emilia-NV</strong> introduces the first large-scale Mandarin corpus with fine-grained, word-level annotations of paralinguistic vocalizations—such as laughter, breathing, crying, and interjections like “uhm” and “oh”. Despite their importance for natural and expressive communication, these cues are rarely covered in existing resources, leaving them overlooked in ASR and TTS research. The corpus includes 48k human-annotated and 174k auto-labeled utterances (573hours).</p>
+<p>Building on this foundation, <strong>Emilia-NV</strong> provides:
+- 🗃️ A scalable annotation pipeline that enables large-scale automatic labeling of paralinguistic vocalizations.
+- 🧠 Paralinguistic-aware ASR (NVASR) that jointly transcribes lexical content and non-verbal tokens.
+- 🔊 Paralinguistic controllable TTS (CV2@Emilia-NV) that supports explicit, position-aware generation of paralinguistic vocalizations.</p>
+<p>This enables expressive, human-like speech modeling at both recognition and synthesis levels.</p>
+<h2 id="highlights">✨ Highlights</h2>
+<ul>
+<li>🧑‍🏫 <strong>18 fine-grained paralinguistic categories</strong>, including NVVs and lexicalized interjections  </li>
+<li>🎧 <strong>48,430 manually labeled</strong> utterances &amp; <strong>174,179 auto-labeled</strong> utterances (~573 hours)  </li>
+<li>🗣️ <strong>Paralinguistic-aware ASR</strong>: Inline decoding like <code>You're so funny [Laughter]</code> </li>
+<li>🔊 <strong>Controllable TTS</strong>: Insert cues at arbitrary positions with natural rendering  </li>
+<li>💡 Open-source pipeline for paralinguistic-aware ASR and controllable speech synthesis</li>
+<li>🌏 <strong>Mandarin-first design</strong>, with demonstrated <strong>cross-lingual applicability</strong> to English</li>
+</ul>
+<hr/>
+<h2 id="pipeline-overview">📊 Pipeline Overview</h2>
+<p>Emilia-NV Pipeline</p>
+<hr/>
+<h2 id="news">🗞 News</h2>
+<ul>
+<li><strong>[2025-08-06]</strong> 🎉 Initial release of Emilia-NV:</li>
+<li>📄 <a href="https://arxiv.org/abs/2508.04195" rel="noopener" target="_blank">arXiv preprint</a></li>
+<li>🎧 <a href="https://nvspeech170k.github.io/" rel="noopener" target="_blank">Demo page</a></li>
+<li>🤗 <a href="https://huggingface.co/datasets/amphion/Emilia-NV" rel="noopener" target="_blank">Dataset</a></li>
+</ul>
+<h3 id="release-plan">📅 Release Plan</h3>
+<ul>
+<li>✅ Auto-labeled Emilia-NV dataset (174k utterances)</li>
+<li>✅ ASR and TTS inference demo with controllable NVV generation</li>
+<li>[ ] Paralinguistic-aware ASR model inference code</li>
+<li>[ ] Paralinguistic-aware ASR checkpoint (Mandarin and English)</li>
+</ul>
+<hr/>
+<h2 id="dataset">📦 Dataset</h2>
+<h3 id="emilia-nv">📌 Emilia-NV</h3>
+<ul>
+<li>174,179 auto-labeled utterances</li>
+<li>573 total hours
+  ➡️ Automatically labeled using our ASR model.</li>
+</ul>
+<h3 id="paralinguistic-tag-categories">🏷️ Paralinguistic Tag Categories</h3>
+<details>
+<summary><strong>📋 Click to expand: 18 fine-grained paralinguistic tags</strong></summary>
+<br/>
+
+| Category              | Description                                                |
+| --------------------- | ---------------------------------------------------------- |
+| `Breathing`           | Audible inhalation or exhalation (e.g., sigh, deep breath) |
+| `Crying`              | Soft or loud weeping sounds                                |
+| `Laughter`            | Laughter of varying intensity                              |
+| `Cough`               | Single or repetitive coughing sounds                       |
+| `Sigh`                | Audible exhale expressing fatigue, sadness, or relief      |
+| `Uhm`                 | A brief, voiced hesitation marker           |
+| `Shh`                 | Hushing sound indicating quiet                             |
+| `Dissatisfaction-hnn` | Low-pitched hum expressing discontent                      |
+| `Surprise-ah`         | Sharp exclamation expressing surprise (`ah`)               |
+| `Surprise-oh`         | Surprised tone using "oh"                                  |
+| `Surprise-yo`         | Casual surprise tone using "yo"                            |
+| `Surprise-wa`         | Exclamation tone using "wa"                                |
+| `Question-ah`         | Questioning tone on "ah"                                   |
+| `Question-oh`         | Inquisitive "oh" tone                                      |
+| `Question-ei`         | Interrogative tone using "ei"                              |
+| `Question-yi`         | Rising "yi" used in questions                              |
+| `Question-en`         | Questioning "en" often in casual speech                    |
+| `Confirmation-en`     | Affirmative tone using "en" (like "mm-hmm" in English)     |
+
+</details>
+<hr/>
+<h2 id="paralinguistic-aware-asr">🔤 Paralinguistic-Aware ASR</h2>
+<p>This ASR model decodes inline paralinguistic cues as textual tokens:</p>
+<pre><code class="language-text">Input:  [Audio clip]
+Output: "I don't know (Uhm) maybe (Sigh) we should wait."
+</code></pre>
+<hr/>
+<h2 id="controllable-tts">🔊 Controllable TTS</h2>
+<p>Our controllable TTS module enables <strong>context-aware insertion</strong> of paralinguistic vocalizations at <strong>arbitrary token positions</strong>, producing <strong>natural and expressive speech</strong>.</p>
+<pre><code class="language-text">Input Text:   "I don't know (Uhm) maybe (Sigh) we should wait."
+Output Audio: [Synthesized speech with aligned non-verbal expressions]
+</code></pre>
+<hr/>
+<h2 id="citation">📜 Citation</h2>
+<p>If you find Emilia-NV helpful, please cite:</p>
+<pre><code class="language-bibtex">@article{2025nvspeech,
+  title     = {NVSpeech: An Integrated and Scalable Pipeline for Human-Like Speech Modeling with Paralinguistic Vocalizations},
+  author    = {Huan Liao, Qinke Ni, Yuancheng Wang, Yiheng Lu, Haoyue Zhan, Pengyuan Xie, Qiang Zhang, Zhizheng Wu},
+  journal   = {arXiv preprint arXiv:2508.04195},
+  year      = {2025}
+}
+</code></pre>
+<hr/>
+<h2 id="acknowledgement">🙏 Acknowledgement</h2>
+<p>Our codebase is built upon the awesome <a href="https://github.com/qiuqiangkong/audioset_tagging_cnn" rel="noopener" target="_blank">PANNs</a>, <a href="https://github.com/FunAudioLLM/SenseVoice" rel="noopener" target="_blank">Sensevoice</a>, <a href="https://github.com/QwenLM/Qwen-Audio" rel="noopener" target="_blank">Qwen-Audio</a>, <a href="https://github.com/FunAudioLLM/CosyVoice" rel="noopener" target="_blank">CosyVoice</a>, <a href="https://github.com/openai/whisper" rel="noopener" target="_blank">Whisper</a> and <a href="https://github.com/modelscope/FunASR/wiki/paraformer" rel="noopener" target="_blank">Paraformer</a> repositories.  </p>
+<hr/>
+<h2 id="contact">📬 Contact</h2>
+<h2 id="for-questions-please-open-an-issue">For questions, please open an <a href="https://github.com/Hannieliao/Emilia-NV/issues" rel="noopener" target="_blank">issue</a></h2>
+<h2 id="license">🪪 License</h2>
+<p>This repository is licensed under <strong>CC BY-NC-SA 4.0</strong>.</p></div>
+  </main>
+</body>
+</html>

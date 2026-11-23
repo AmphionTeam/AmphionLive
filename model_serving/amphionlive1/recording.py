@@ -153,7 +153,7 @@ class CallRecorder:
         pcm = event.get('pcm48k')
         if pcm is not None:
             samples = np.asarray(pcm.float().cpu().numpy() if hasattr(pcm, 'cpu') else pcm, dtype='<f4').reshape(-1)
-            self.patches.append((int(event.get('frame') or 0), len(samples)))
+            self.patches.append((int(event.get('capture_frame', event.get('frame')) or 0), len(samples)))
             self.write_all(self.speech, samples.tobytes())
             self.write_all(self.patch_log, (json.dumps({'frame': self.patches[-1][0], 'samples': len(samples)}) + '\n').encode())
             self.sync()

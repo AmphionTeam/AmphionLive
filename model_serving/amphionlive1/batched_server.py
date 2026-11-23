@@ -54,10 +54,12 @@ from amphionlive1.decode_presets import add_decode_preset_argument, apply_decode
 from amphionlive1.engine import MODES
 from amphionlive1.long_session import add_long_arguments
 from amphionlive1.recording import CallRecorder, recording_health, record_name, source_commit
+from amphionlive1.tool_hold import ToolHold, add_tool_hold_argument
+from amphionlive1.greeting import add_greeting_arguments, send_greeting
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
-from amphionlive1.talker import TalkerPool, add_initial_silence_argument
+from amphionlive1.talker import TalkerPool, add_initial_silence_argument, add_reply_overlap_arguments
 
 INPUT_SR = 16000
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -83,6 +85,7 @@ class BatchedServer:
             if getattr(args, key, None):
                 cfg[key] = getattr(args, key)
         cfg['talker_initial_silence_patches'] = args.talker_initial_silence_patches
+        cfg['reply_overlap'], cfg['reply_gap_ms'] = args.reply_overlap, args.reply_gap_ms
         self.base_cfg = dict(cfg)
         self.checkpoint = str(args.checkpoint)     # changes with a hot swap
         self.run, source = run_settings(args, cfg)
@@ -142,7 +145,8 @@ class BatchedServer:
                                                          if args.native_listening else None),
                              native_resume_pad_bias=args.listening_resume_pad_bias,
                              native_settling_frames=args.listening_settling_frames,
-                             encoder_cuda_graph=args.encoder_cuda_graph)
+                             encoder_cuda_graph=args.encoder_cuda_graph, idle_pause=args.idle_pause,
+                             reply_overlap=args.reply_overlap)
         self.engine.thinker.yield_null_logit_penalty = args.yield_null_logit_penalty
         if args.yield_readout != 'auto':
             self.engine.thinker.yield_readout = args.yield_readout
@@ -191,7 +195,10 @@ class BatchedServer:
                     'yield_window': a.yield_window, 'yield_threshold': a.yield_threshold, 'eos_threshold': a.eos_threshold,
                     'bias_window': None if a.bias_window is None else list(a.bias_window),
                     'min_user_speech_frames': a.min_user_speech_frames,
-                    'yield_speech_grace_frames': getattr(a, 'yield_speech_grace_frames', 0)}
+                    'yield_speech_grace_frames': getattr(a, 'yield_speech_grace_frames', 0),
+                    'force_reply_after': getattr(a, 'force_reply_after', 0),
+                    'force_result_after': getattr(a, 'force_result_after', 0),
+                    'force_yield_after': getattr(a, 'force_yield_after', 0)}
         for key, value in (overrides or {}).items():
             if key not in settings or value is None or key == 'eos_threshold':
                 continue
@@ -306,13 +313,15 @@ class BatchedServer:
                                       'message': 'Account prompt test is unavailable.'}))
             return
         try:
+            language = first.get('prompt_language', self.args.prompt_language)
+            system = self.layout.system_text(mode, memories, language=language, account_instructions=account_instructions)
             tools = session_tools(first.get('session_tools'), self.contract)
         except ValueError as error:
             await ws.send(json.dumps({'type': 'error', 'message': str(error)}))
             return
         sid = self.engine.open(emit, mode=mode, memories=memories, voice=self.voice_path(voice),
                                decode=self.decode_settings(overrides), qa_system=account_qa_system or qa_system, session_tools=tools,
-                               account_instructions=account_instructions,
+                               account_instructions=account_instructions, system_text=system,
                                # Only the gateway decides (user chose the paralinguistic chain and landed on it).
                                talker_tags=first.get('talker_tags') is True)
         if sid is None:
@@ -352,9 +361,10 @@ class BatchedServer:
             if closed.is_set():
                 return
             # model: the checkpoint answering this call (it can change between calls with a hot swap).
-            await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'input_sample_rate': INPUT_SR,
+            await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'prompt_language': language, 'input_sample_rate': INPUT_SR,
                                       'output_sample_rate': DOTS_SR, 'frame_ms': 80,
                                       'model': Path(self.checkpoint).name, 'user_asr': self.args.user_asr,
+                                      'idle_pause': self.args.idle_pause,
                                       'interruption': self.interruption,
                                       'result_speech': True,
                                       'assistant_instructions_sha256': self.instructions_sha256,
@@ -365,6 +375,8 @@ class BatchedServer:
                                       'yield_null_logit_penalty': self.engine.thinker.yield_null_logit_penalty,
                                       'native_listening': (self.engine.native_listening.status()
                                                            if self.engine.native_listening else None)}))
+            await send_greeting(ws, self.args, first, self.voice_path(voice), recorder, language=language)
+            hold = ToolHold(self.args.hold_tool_while_speaking_ms)
             async for message in ws:
                 if closed.is_set():
                     break
@@ -377,7 +389,11 @@ class BatchedServer:
                             recorder.failed(error)
                             raise
                     pcm = np.frombuffer(data, dtype='<i2').astype(np.float32) / 32768.0
+                    now = time.monotonic()
+                    hold.audio(pcm, now)
                     self.engine.audio(sid, torch.from_numpy(pcm))
+                    for pending in hold.release(now):
+                        self.engine.insert(sid, *pending)
                     continue
                 frame = json.loads(message)
                 if recorder is not None:
@@ -392,7 +408,9 @@ class BatchedServer:
                                                or not 0 < len(spoken) <= 600
                                                or not str(frame['text']).startswith('result ')):
                         raise ValueError('invalid spoken tool result')
-                    self.engine.insert(sid, frame['role'], str(frame['text']), spoken)
+                    item = (frame['role'], str(frame['text']), spoken)
+                    if item[0] != 'tool' or not hold.offer(item, time.monotonic()):
+                        self.engine.insert(sid, *item)
                 elif frame.get('type') == 'session.end':
                     break
         except Exception as error:      # the client went away
@@ -430,11 +448,13 @@ class BatchedServer:
                 'mode': mode, 'voice': Path(self.voice_path(voice)).stem, 'engine': 'batched', 'sid': sid,
                 'checkpoint': self.checkpoint, 'source_commit': self.commit,
                 'talker_initial_silence_patches': self.args.talker_initial_silence_patches,
+                'reply_overlap': self.args.reply_overlap, 'reply_gap_ms': self.args.reply_gap_ms,
                 'decode': self.decode_settings(overrides), 'memories': len(first.get('memories') or []),
                 'yield_readout': self.engine.thinker.yield_readout,
                 'yield_null_logit_penalty': self.engine.thinker.yield_null_logit_penalty,
                 'run': self.run, 'assistant_instructions_sha256': self.instructions_sha256,
-                'qa_assistant_prompt': self.args.qa_assistant_prompt}
+                'qa_assistant_prompt': self.args.qa_assistant_prompt,
+                'prompt_language': first.get('prompt_language', self.args.prompt_language)}
                 | ({'qa_system': session.qa_system} if 'account_qa_system' not in first and
                    getattr(session, 'qa_system', None) else {}),
                 stereo=self.args.record_stereo)
@@ -498,14 +518,27 @@ class BatchedServer:
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument('--prompt-language', choices=('en', 'zh'), default='en', help='default system prompt language')
     ap.add_argument('--checkpoint', required=True)
     ap.add_argument('--config', default=str(DEFAULT_CONFIG))
     ap.add_argument('--host', default='127.0.0.1')
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--voice-ref', default=str(VOICES_DIR / 'serena_en_ref_16k.wav'))
     ap.add_argument('--voices-dir', default=str(VOICES_DIR))
+    add_greeting_arguments(ap)
     add_decode_preset_argument(ap)
     add_initial_silence_argument(ap)
+    add_reply_overlap_arguments(ap)
+    add_tool_hold_argument(ap)
+    ap.add_argument('--force-yield-after', type=float, default=0.0, metavar='SECONDS',
+                    help='when the user talks over a speaking reply this long (microphone level, short pauses '
+                         'allowed), stop the reply as a barge-in even if the yield score stays low (default 0: off)')
+    ap.add_argument('--force-result-after', type=float, default=0.0, metavar='SECONDS',
+                    help='when a backend final result (result done/failed) has been read and this long passes with '
+                         'no reply and the user quiet, force a reply to start (default 0: off)')
+    ap.add_argument('--force-reply-after', type=float, default=0.0, metavar='SECONDS',
+                    help='when the user spoke (WebRTC VAD) and this much silence follows with no reply, force the '
+                         'reply to start; the model still writes it (0 turns it off)')
     ap.add_argument('--yield-null-logit-penalty', type=null_logit_penalty, default=0.0,
                     help='subtract from the auxiliary logit before the maximum in --yield-readout either')
     ap.add_argument('--yield-speech-grace-frames', type=speech_grace_frames, default=None,
@@ -573,7 +606,8 @@ def main():
     ap.add_argument('--cpu-threads', type=int, default=4)
     ap.add_argument('--warmup-patches', type=int, default=499)
     ap.add_argument('--verbose', action='store_true')
-    ap.add_argument('--speech-delay-frames', choices=['auto', '1', '2'], default='auto')
+    ap.add_argument('--speech-delay-frames', choices=['auto', '0', '1', '2'], default='auto',
+                    help='extra Thinker frames before the first talker patch is due (0 starts on available text)')
     ap.add_argument('--header-frames', choices=['auto', '0', '1', 'full'], default='auto',
                     help="frames the reply header takes: 1 for the v2 run (checkpoint-5000 on), full for checkpoint-4000; "
                          "auto reads the run's train_config.yaml, else config/model.yaml")

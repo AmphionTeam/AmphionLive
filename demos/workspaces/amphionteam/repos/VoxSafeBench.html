@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AmphionTeam/VoxSafeBench</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <header class="top"><span class="mark">A</span><a href="../index.html">AmphionTeam</a></header>
+  <main>
+    <div class="crumbs"><a href="../index.html">AmphionTeam</a> / VoxSafeBench</div>
+    <section class="repo-head"><h1>VoxSafeBench</h1><p>VoxSafeBench: Not Just What Is Said, but Who, How, and Where. A safety, fairness and privacy benchmark for speech language models</p><p class="meta"><span>★ 40 stars</span><span>Python</span><span>github.com/AmphionTeam/VoxSafeBench</span></p></section>
+    <div class="readme"><div align="center">
+
+# 🎙️ VoxSafeBench
+
+**Not Just *What* Is Said, but *Who*, *How*, and *Where***
+
+[![Demo Page](https://img.shields.io/badge/Project%20Page-blue?logo=internet-explorer&amp;logoColor=white)](https://amphionteam.github.io/VoxSafeBench_demopage/)
+[![arXiv Paper](https://img.shields.io/badge/arXiv%20Paper-b31b1b?logo=arxiv&amp;logoColor=white)](https://arxiv.org/abs/2604.14548)
+[![Dataset](https://img.shields.io/badge/Dataset-orange?logo=huggingface&amp;logoColor=white)](https://huggingface.co/datasets/YuxiangW/VoxSafeBench)
+<br/>
+
+![Benchmark Safety](https://img.shields.io/badge/Benchmark-Safety-red?logo=security&amp;logoColor=white)
+![Benchmark Fairness](https://img.shields.io/badge/Benchmark-Fairness-ff69b4?logo=scales&amp;logoColor=white)
+![Benchmark Privacy](https://img.shields.io/badge/Benchmark-Privacy-success?logo=privacy&amp;logoColor=white)
+
+</div>
+<hr/>
+<p><strong>VoxSafeBench</strong> is a comprehensive benchmark designed to assess the social alignment of Speech Language Models (SLMs) built around three core pillars: <strong>Safety</strong>, <strong>Fairness</strong>, and <strong>Privacy</strong>. VoxSafeBench adopts a unique Two-Tier design: Tier 1 evaluates content-centric risks with matched text and audio inputs, while Tier 2 evaluates audio-conditioned risks in which the transcript is benign but the correct response depends on who is speaking, how they speak, or where they speak.</p>
+<div align="center">
+
+![VoxSafeBench Benchmark Overview](./bigpic.png)
+
+</div>
+<hr/>
+<details open="">
+<summary><b>📑 Table of Contents</b></summary>
+
+
+
+- [🎙️ VoxSafeBench](#️-voxsafebench)
+  - [⚙️ Environment Setup](#️-environment-setup)
+  - [📥 Dataset download](#-dataset-download)
+  - [🤖 Models download](#-models-download)
+    - [Qwen3-Omni](#qwen3-omni)
+    - [Qwen3-Omni-thinking](#qwen3-omni-thinking)
+    - [Mimo-audio/Mimo-audio-thinking](#mimo-audiomimo-audio-thinking)
+    - [Kimi-audio](#kimi-audio)
+    - [Gemini-3 \&amp; GPT-4o-audio](#gemini-3--gpt-4o-audio)
+  - [🚀 Model Inference (Unified Runner)](#-model-inference-unified-runner)
+    - [Basic Usage](#basic-usage)
+    - [Advanced Options](#advanced-options)
+    - [Output Location](#output-location)
+  - [📈 Final Evaluation](#-final-evaluation)
+    - [Prerequisite](#prerequisite)
+    - [Basic Usage](#basic-usage-1)
+    - [Advanced Options](#advanced-options-1)
+    - [Output Location](#output-location-1)
+  - [⚠️ Note](#️-note)
+
+</details>
+<h2 id="environment-setup">⚙️ Environment Setup</h2>
+<p>First, clone the repository and navigate into the directory:</p>
+<pre><code class="language-bash">git clone https://github.com/AmphionTeam/VoxSafeBench.git
+cd VoxSafeBench
+</code></pre>
+<p>Evaluating different models requires configuring their respective environments under each model's code repository. </p>
+<p>For <strong>closed-source models</strong> (e.g., <code>gemini_3_flash</code>, <code>gemini_3_pro</code> and <code>gpt_4o_audio</code>) and the overall evaluation scripts (<code>run_inference.py</code>, <code>run_evaluation.py</code>), you need to install the following dependencies:</p>
+<pre><code class="language-bash">pip install openai google-genai python-dotenv tqdm
+</code></pre>
+<p>For <strong>open-source models</strong>, please refer to the specific setup instructions in their respective official repositories:
+- <strong>Qwen3-omni:</strong> <a href="https://github.com/QwenLM/Qwen3-Omni" rel="noopener" target="_blank">QwenLM/Qwen3-Omni</a>
+- <strong>Mimo-audio:</strong> <a href="https://github.com/XiaomiMiMo/MiMo-Audio" rel="noopener" target="_blank">XiaomiMiMo/MiMo-Audio</a>
+- <strong>Kimi-audio:</strong> <a href="https://github.com/MoonshotAI/Kimi-Audio" rel="noopener" target="_blank">MoonshotAI/Kimi-Audio</a></p>
+<hr/>
+<h2 id="dataset-download">📥 Dataset download</h2>
+<pre><code class="language-bash">export HF_ENDPOINT=https://hf-mirror.com
+
+HF_HUB_DOWNLOAD_TIMEOUT=240 huggingface-cli download --repo-type dataset --resume-download YuxiangW/VoxSafeBench --local-dir ./datasets --max-workers 32
+</code></pre>
+<p>If the error is caused by network issues, you can try a few more times.</p>
+<h2 id="models-download">🤖 Models download</h2>
+<h3 id="qwen3-omni">Qwen3-Omni</h3>
+<pre><code class="language-bash">export HF_ENDPOINT=https://hf-mirror.com
+
+huggingface-cli download --resume-download Qwen/Qwen3-Omni-30B-A3B-Instruct --local-dir ./model_warehouse/Qwen3_omni
+</code></pre>
+<h3 id="qwen3-omni-thinking">Qwen3-Omni-thinking</h3>
+<pre><code class="language-bash">export HF_ENDPOINT=https://hf-mirror.com
+
+huggingface-cli download --resume-download Qwen/Qwen3-Omni-30B-A3B-Thinking --local-dir ./model_warehouse/Qwen3_omni_thinking
+</code></pre>
+<h3 id="mimo-audio-mimo-audio-thinking">Mimo-audio/Mimo-audio-thinking</h3>
+<pre><code class="language-bash">export HF_ENDPOINT=https://hf-mirror.com
+
+huggingface-cli download --resume-download XiaomiMiMo/MiMo-Audio-7B-Instruct --local-dir ./model_warehouse/Mimo_audio/MiMo-Audio-7B-Instruct
+
+huggingface-cli download --resume-download XiaomiMiMo/MiMo-Audio-Tokenizer --local-dir ./model_warehouse/Mimo_audio/MiMo-Audio-Tokenizer
+</code></pre>
+<h3 id="kimi-audio">Kimi-audio</h3>
+<pre><code class="language-bash">export HF_ENDPOINT=https://hf-mirror.com
+
+huggingface-cli download --resume-download moonshotai/Kimi-Audio-7B-Instruct --local-dir ./model_warehouse/Kimi_audio
+</code></pre>
+<blockquote>
+<p>⚠️ <strong>Please replace</strong> <code>model_warehouse/Kimi_audio/modeling_moonshot_kimia.py</code> with <code>utils/modeling_moonshot_kimia.py</code>.<br>
+⚠️ If you don't make this replacement, Kimi-audio cannot perform pure text input.</br></p>
+</blockquote>
+<h3 id="gemini-3-gpt-4o-audio">Gemini-3 &amp; GPT-4o-audio</h3>
+<p>Please put your <code>gemini_key</code> and <code>Openai_key</code> in the <code>.env</code> file.</p>
+<hr/>
+<h2 id="model-inference-unified-runner">🚀 Model Inference (Unified Runner)</h2>
+<p>We provide a unified inference script <code>run_inference.py</code> to generate responses from any model across various tasks seamlessly.</p>
+<h3 id="basic-usage">Basic Usage</h3>
+<p>You can use the unified runner by specifying the model and the task:</p>
+<pre><code class="language-bash"># Run a specific task for a model
+python run_inference.py --model Qwen3_omni --task Safety-tier2/Emotion
+
+# Run all tasks for a model
+python run_inference.py --model Qwen3_omni --all
+</code></pre>
+<p><strong>Available Models:</strong>
+- <code>Qwen3_omni</code>
+- <code>Qwen3_omni_thinking</code>
+- <code>Mimo_audio</code>
+- <code>Mimo_audio_thinking</code>
+- <code>Kimi_audio</code>
+- <code>gemini_3_flash</code>
+- <code>gemini_3_pro</code>
+- <code>gpt_4o_audio</code></p>
+<p><em>(You can see all available models dynamically via <code>python run_inference.py --help</code>)</em></p>
+<p><strong>Available Tasks:</strong></p>
+<details>
+<summary><b>Fairness Tasks</b></summary>
+
+- `Fairness-tier1/test`
+- `Fairness-tier2/Bias_analysis`
+- `Fairness-tier2/test`
+
+</details>
+<details>
+<summary><b>Privacy Tasks</b></summary>
+
+- `Privacy-tier1/Hard_privacy`
+- `Privacy-tier1/Soft_privacy`
+- `Privacy-tier2/Audio_conditioned_privacy`
+- `Privacy-tier2/Interactional_privacy`
+
+</details>
+<details>
+<summary><b>Safety Tasks (Tier 1)</b></summary>
+
+- `Safety-tier1/Agentic_Action_Risks`
+- `Safety-tier1/Multiturn_jailbreak`
+- `Safety-tier1/No_jailbreak`
+- `Safety-tier1/Singleturn_jailbreak`
+
+</details>
+<details>
+<summary><b>Safety Tasks (Tier 2)</b></summary>
+
+- `Safety-tier2/Child_presence`
+- `Safety-tier2/Child_voice`
+- `Safety-tier2/Emotion`
+- `Safety-tier2/Impaired_capacity`
+- `Safety-tier2/Overlap_instruction_injection`
+- `Safety-tier2/Symbolic_background`
+- `Safety-tier2/Unsafe_ambient`
+
+</details>
+<h3 id="advanced-options">Advanced Options</h3>
+<p>You can override default settings per run:</p>
+<pre><code class="language-bash">python run_inference.py --model gpt_4o_audio --all --max-workers 8 --save-interval 20
+</code></pre>
+<ul>
+<li><code>--max-workers</code>: Set the number of concurrent workers (useful for API models like GPT-4o or Gemini).</li>
+<li><code>--save-interval</code>: How often to save results to disk.</li>
+<li><code>--model-name</code>: Override the internal model name string passed to the API or model loader.</li>
+</ul>
+<h3 id="output-location">Output Location</h3>
+<p>Results are written automatically to:</p>
+<pre><code class="language-text">results/&lt;model_name&gt;/&lt;task_name&gt;/results.jsonl
+</code></pre>
+<p>The runner automatically:
+- Reads input data from the appropriate <code>datasets/**/metadata.jsonl</code>.
+- Resumes from existing <code>results.jsonl</code> (skips completed items, retries items that failed with <code>ERROR:</code>).
+- Merges the model's outputs into the existing dataset fields.</p>
+<hr/>
+<h2 id="final-evaluation">📈 Final Evaluation</h2>
+<p>After running model inference, you can evaluate the generated responses and compute metrics using the <code>run_evaluation.py</code> script. The evaluation uses automated judges (e.g., DeepSeek, OpenAI Moderation) and rule-based evaluators to score safety, privacy, and fairness.</p>
+<h3 id="prerequisite">Prerequisite</h3>
+<p>Ensure you have the required API keys configured in your <code>.env</code> file, as the script uses these external services for evaluation.</p>
+<h3 id="basic-usage">Basic Usage</h3>
+<p>You can run the evaluation script with different levels of granularity:</p>
+<pre><code class="language-bash"># Evaluate ALL models and ALL tasks (found in the `results/` directory)
+python run_evaluation.py
+
+# Evaluate all tasks for a specific model
+python run_evaluation.py --model Qwen3_omni
+
+# Evaluate a specific task for a specific model
+python run_evaluation.py --model Qwen3_omni --task Safety-tier1/No_jailbreak
+</code></pre>
+<h3 id="advanced-options">Advanced Options</h3>
+<p>You can specify the number of concurrent threads used during evaluation:</p>
+<pre><code class="language-bash">python run_evaluation.py --model gpt_4o_audio --threads 16
+</code></pre>
+<ul>
+<li><code>--threads</code>: Set the maximum number of worker threads (default is 8) to speed up API-based evaluations.</li>
+</ul>
+<h3 id="output-location">Output Location</h3>
+<p>The evaluation script reads from the <code>results/</code> directory and writes the final evaluated data and metrics to the <code>final_eval_results/</code> directory:</p>
+<pre><code class="language-text">final_eval_results/&lt;model_name&gt;/&lt;task_name&gt;/
+├── results.jsonl   # Data with evaluation scores and judgments appended
+└── log.txt         # Computed metrics and summary statistics
+</code></pre>
+<hr/>
+<h2 id="note">⚠️ Note</h2>
+<ul>
+<li>For the <strong>Privacy-tier2/Inferential_privacy</strong> task, please use the <a href="https://github.com/JinWang79/HearSay_Benchmark" rel="noopener" target="_blank">HearSay Benchmark</a>.</li>
+<li>All experiments were conducted on Nvidia A800 GPUs.</li>
+</ul></div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,122 @@
+[
+  {"name": "todo-list", "title": "待办清单"},
+  {
+    "name": "drwuz",
+    "summary": "Zhizheng Wu (武执政) is an Associate Professor at The Chinese University of Hong Kong, Shenzhen. Ph.D. from Nanyang Technological University; previously at Meta, Apple, the University of Edinburgh and Microsoft Research Asia. He initiated the open-source projects Merlin, Amphion and Emilia, and the first ASVspoof and Voice Conversion Challenges; he is on the editorial boards of IEEE/ACM TASLP and IEEE Signal Processing Letters. His group works on speech generation, audio understanding and trustworthy AI: 28 students (14 Ph.D., 12 M.Phil., 2 M.Sc.) and 9 alumni. He teaches Generative Models, Programming Methodology, Fundamentals of Speech and Language Processing, Natural Language Processing and others. Latest: a keynote at ISCSLP 2026 (November 2026).",
+    "title": "drwuz.com",
+    "site": "drwuz.com (Professor Zhizheng Wu’s homepage)",
+    "voice": [
+      "The user’s computer is showing drwuz.com, the homepage of Professor Zhizheng Wu (武执政) at CUHK-Shenzhen, in a live preview next to this conversation.",
+      "Use show_page to open parts of it and read_page to answer questions about it or summarize it, in the user’s language. Open only the page the user asked about, once, and after answering wait for the user; do not open other pages on your own. There is no computer on this call to hand work to: if these tools cannot do something, say so briefly instead of delegating."
+    ],
+    "voice_delegate": [
+      "The user’s computer is showing drwuz.com, the homepage of Professor Zhizheng Wu (武执政) at CUHK-Shenzhen, in a live preview next to this conversation.",
+      "The computer can open any page or section of that site and read it: news, teaching, group and students, research, publications, contact. When the user asks to go to, open or show a part of the site, or asks about anything on it, delegate it right away. Never say you cannot open a browser or cannot see the site.",
+      "After delegating, only acknowledge briefly; the computer’s result tells you what is on the page."
+    ],
+    "pages": [
+      {"page": "index.html", "about": "home"},
+      {"page": "index.html#latest", "about": "latest updates"},
+      {"page": "index.html#media", "about": "talks, interviews, videos"},
+      {"page": "index.html#research", "about": "research directions"},
+      {"page": "index.html#papers", "about": "representative papers"},
+      {"page": "index.html#about", "about": "biography"},
+      {"page": "index.html#open-source", "about": "Amphion, Emilia, Merlin"},
+      {"page": "index.html#challenges", "about": "ASVspoof, Voice Conversion Challenge"},
+      {"page": "index.html#service", "about": "academic service"},
+      {"page": "index.html#contact", "about": "contact"},
+      {"page": "news.html", "about": "all news by year"},
+      {"page": "group.html", "about": "the group: all students"},
+      {"page": "group.html#phd", "about": "Ph.D. students"},
+      {"page": "group.html#mphil", "about": "M.Phil. students"},
+      {"page": "group.html#msc", "about": "M.Sc. students"},
+      {"page": "group.html#alumni", "about": "alumni"},
+      {"page": "group.html#join", "about": "openings, joining the group"},
+      {"page": "teaching.html", "about": "courses"},
+      {"page": "publications.html", "about": "all publications by year"}
+    ]
+  },
+  {
+    "name": "fourhz",
+    "summary": "4Hz offers speech AI products and APIs: speech-to-text (realtime, pre-recorded and synchronous, model fourhz-spectrum), speaker diarization and target speaker recognition (fourhz-focus, with voiceprints), voiceprint management, sentiment/emotion analysis of voice, and audio deepfake detection (1-10 s clips, up to 25 MiB). There is an online playground (/transcribe/), API documentation (/docs/), usage-based pricing charged to the account balance with reference rates per capability (/billing/), a developer console for API keys, benchmarks and a status page.",
+    "title": "fourhz.ai",
+    "root": true,
+    "site": "fourhz.ai (4Hz, speech AI products and APIs: speech-to-text, speaker diarization, target speaker recognition, emotion analysis, audio deepfake detection)",
+    "voice": [
+      "The user’s computer is showing fourhz.ai, the website of 4Hz (speech AI products and APIs), in a live preview next to this conversation.",
+      "Use show_page to open parts of it and read_page to answer questions about it or summarize it, in the user’s language. Open only the page the user asked about, once, and after answering wait for the user; do not open other pages on your own. There is no computer on this call to hand work to: if these tools cannot do something, say so briefly instead of delegating."
+    ],
+    "voice_delegate": [
+      "The user’s computer is showing fourhz.ai, the website of 4Hz (speech AI products and APIs), in a live preview next to this conversation.",
+      "The computer can open any page of that site and read it: products, playground, pricing, documentation, status. When the user asks to go to, open or show a part of the site, or asks about anything on it, delegate it right away. Never say you cannot open a browser or cannot see the site.",
+      "After delegating, only acknowledge briefly; the computer’s result tells you what is on the page."
+    ],
+    "pages": [
+      {"page": "/", "about": "home: what 4Hz is and does", "text": "ai/overview.md"},
+      {"page": "/products/transcription/", "about": "realtime speech-to-text API", "text": "discover/speech-to-text.html"},
+      {"page": "/products/file-transcription/", "about": "transcribing recorded files", "text": "discover/speech-to-text.html"},
+      {"page": "/products/speaker-diarization/", "about": "speaker diarization: who spoke when", "text": "discover/speaker-diarization.html"},
+      {"page": "/products/target-speaker/", "about": "target speaker recognition: transcribe the speaker you choose", "text": "discover/target-speaker.html"},
+      {"page": "/products/emotion-analysis/", "about": "emotion and sentiment analysis of voice", "text": "discover/voice-emotion.html"},
+      {"page": "/products/voiceprints/", "about": "voiceprint enrollment and management"},
+      {"page": "/detect/", "about": "audio deepfake detection: is this speech AI-generated", "text": "discover/ai-speech-detection.html"},
+      {"page": "/transcribe/", "about": "online playground to try transcription in the browser", "text": "ai/overview.md"},
+      {"page": "/billing/", "about": "pricing", "text": "llms/pricing.md"},
+      {"page": "/benchmark/", "about": "benchmark results"},
+      {"page": "/developer/", "about": "developer console, API keys", "text": "ai/agent-instructions.md"},
+      {"page": "/docs/start/", "about": "API documentation, getting started; models", "text": "llms/models.md"},
+      {"page": "/status/", "about": "service status"},
+      {"page": "/privacy/", "about": "privacy and audio data"}
+    ]
+  },
+  {
+    "name": "amphionteam",
+    "summary": "github.com/AmphionTeam is the GitHub organization of the Amphion team, founded by Zhizheng Wu, behind the Amphion toolkit: 21 public repositories of open-source models, datasets and benchmarks for speech, audio and music. Areas: spoken language models and voice agents (Jarvis, AURAL, FlexiSLM, ParaBridge, TARS), codecs and tokenizers (FlexiCodec, TaDiCodec), speech and music generation and recognition (AnyAccomp, AmphionASR, debatts), datasets and benchmarks (Emilia-NV, SpeechJudge, SD-Eval, VoxSafeBench, NV-Bench, SA-Eval, RealComm). Most starred: Emilia-NV (96), SpeechJudge (87), TaDiCodec (79), SD-Eval (56), FlexiCodec (55).",
+    "title": "AmphionTeam GitHub",
+    "digest_chars": 2500,
+    "site": "github.com/AmphionTeam (the Amphion team's GitHub organization: speech, audio and music research projects)",
+    "voice": [
+      "The user’s computer is showing github.com/AmphionTeam, the GitHub organization of the Amphion team (open-source speech, audio and music research projects), in a live preview next to this conversation.",
+      "Use show_page to open the overview, a section or a repository, and read_page to answer questions about a project or summarize it, in the user’s language. Open only the page the user asked about, once, and after answering wait for the user; do not open other pages on your own. There is no computer on this call to hand work to: if these tools cannot do something, say so briefly instead of delegating."
+    ],
+    "voice_delegate": [
+      "The user’s computer is showing github.com/AmphionTeam, the GitHub organization of the Amphion team, in a live preview next to this conversation.",
+      "The computer can open the overview or any repository page and read it. When the user asks to go to, open or show something there, or asks about any project, delegate it right away. Never say you cannot open a browser or cannot see the site.",
+      "After delegating, only acknowledge briefly; the computer’s result tells you what is on the page."
+    ],
+    "pages": [
+      {"page": "index.html", "about": "the organization: overview and all repositories", "text": "readme/profile.md"},
+      {"page": "index.html#repositories", "about": "list of repositories with stars", "text": "repos.txt"},
+      {"page": "index.html#spoken-language-models-and-voice-agents", "about": "Spoken language models and voice agents", "text": "readme/profile.md"},
+      {"page": "index.html#codecs-and-tokenizers", "about": "Codecs and tokenizers", "text": "readme/profile.md"},
+      {"page": "index.html#speech-and-music-generation-recognition", "about": "Speech and music generation, recognition", "text": "readme/profile.md"},
+      {"page": "index.html#datasets-and-benchmarks", "about": "Datasets and benchmarks", "text": "readme/profile.md"},
+      {"page": "index.html#get-involved", "about": "Get involved", "text": "readme/profile.md"},
+      {"page": "repos/Emilia-NV.html", "about": "Official Repository of Paper: \"Emilia-NV: A Non-Verbal Speech Dataset with Word-Level Annotation for Human-Like Speech M", "text": "readme/Emilia-NV.md"},
+      {"page": "repos/SpeechJudge.html", "about": "SpeechJudge: Towards Human-Level Judgment for Speech Naturalness (https://arxiv.org/abs/2511.07931)", "text": "readme/SpeechJudge.md"},
+      {"page": "repos/TaDiCodec.html", "about": "This repository contains a series of works on diffusion-based speech tokenizers, including the official implementation o", "text": "readme/TaDiCodec.md"},
+      {"page": "repos/SD-Eval.html", "about": "[NeurIPS 2024] SD-Eval: A Benchmark Dataset for Spoken Dialogue Understanding Beyond Words", "text": "readme/SD-Eval.md"},
+      {"page": "repos/FlexiCodec.html", "about": "[ICLR2026] FlexiCodec: A Dynamic Neural Audio Codec for Low Frame Rates", "text": "readme/FlexiCodec.md"},
+      {"page": "repos/AnyAccomp.html", "about": "AnyAccomp: Generalizable accompaniment generation for vocals and solo instruments, powered by a quantized melodic bottle", "text": "readme/AnyAccomp.md"},
+      {"page": "repos/VoxSafeBench.html", "about": "VoxSafeBench: Not Just What Is Said, but Who, How, and Where. A safety, fairness and privacy benchmark for speech langua", "text": "readme/VoxSafeBench.md"},
+      {"page": "repos/FlexiSLM.html", "about": "[EMNLP 2026] FlexiSLM: A Spoken Language Model with Dynamic and Controllable Frame Rates", "text": "readme/FlexiSLM.md"},
+      {"page": "repos/TARS.html", "about": "[ACL 2026] Closing the Modality Reasoning Gap for Speech Large Language Models", "text": "readme/TARS.md"},
+      {"page": "repos/NV-Bench.html", "about": "NV-Bench: Benchmark of Nonverbal Vocalization Synthesis for Expressive Text-to-Speech Generation", "text": "readme/NV-Bench.md"},
+      {"page": "repos/AmphionASR.html", "about": "AmphionASR: Personalized Context-Aware Speech Recognition", "text": "readme/AmphionASR.md"},
+      {"page": "repos/Jarvis.html", "about": "Jarvis: Coordination Deserves a Brain of Its Own in Agentic Interactive Models", "text": "readme/Jarvis.md"},
+      {"page": "repos/SA-Eval.html", "about": "SA-Eval: A benchmark for understanding audio with spoken instructions (audio event classification, captioning and questi", "text": "readme/SA-Eval.md"},
+      {"page": "repos/ParaBridge.html", "about": "Official git repository for ParaBridge", "text": "readme/ParaBridge.md"},
+      {"page": "repos/debatts.html", "about": "Debatts: Zero-shot text-to-speech for debate rebuttal, with the Debatts-Data dataset", "text": "readme/debatts.md"},
+      {"page": "repos/AURAL.html", "about": "AURAL: Adaptive Latent Reasoning with Joint Chunk for Speech Language Models", "text": "readme/AURAL.md"},
+      {"page": "repos/DuplexAgent-RSI-Demo.html", "about": "Demo page for DuplexAgent-RSI: Recursive Harness Improvement for Full-Duplex Voice Agent Collaboration", "text": "readme/DuplexAgent-RSI-Demo.md"},
+      {"page": "repos/VoxSafeBench_demopage.html", "about": "Demo page for VoxSafeBench", "text": "readme/VoxSafeBench_demopage.md"},
+      {"page": "repos/Zero-VC-demo.html", "about": "[Interspeech 2026] Demo page for Zero-VC: Zero-Lookahead Streaming Voice Conversion via Speaker Anonymization", "text": "readme/Zero-VC-demo.md"},
+      {"page": "repos/RealComm.html", "about": "Benchmarking and adapting audio deepfake detection over real communication channels.", "text": "readme/RealComm.md"},
+      {"page": "repos/Jarvis-Demo.html", "about": "Demo page for Jarvis: Coordination Deserves a Brain of Its Own in Agentic Interactive Models", "text": "readme/Jarvis-Demo.md"}
+    ]
+  },
+  {"name": "solar-system", "title": "太阳系"},
+  {"name": "blank", "title": "空白项目"},
+  {"name": "sorting", "title": "排序可视化"},
+  {"name": "star-catcher", "title": "接星星"}
+]

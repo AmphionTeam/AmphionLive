@@ -9,12 +9,16 @@ import {MemoryView} from './memory.js';
 import {VoiceprintView} from './voiceprint.js';
 import {attachActivity, hasSummary, renderActivity} from './task-card.js';
 import {icon, mountIcons} from './ui-icons.js';
+import {WorkspacePreview, answerFromSite, demoAutoApproves, demoHasPageTools, demoRank, demoSessionTools,
+  demoVoiceInstructions, demoWorkspace, demoWorkspaces, loadDemoWorkspaces, runDemoTool}
+  from './workspace-preview.js';
 
 const $ = id => document.getElementById(id);
 const VIEWS = ['login', 'ready', 'talking', 'busy', 'tokens', 'keys', 'admin', 'agents', 'memory', 'voiceprint'];
-const PREFS = {voice: 'livecode.app.voice', server: 'livecode.app.server', codec: 'livecode.app.codec',
+const PREFS = {promptLanguage: 'livecode.app.promptLanguage', voice: 'livecode.app.voice', server: 'livecode.app.server', codec: 'livecode.app.codec',
   mode: 'livecode.app.mode', agent: 'livecode.app.agent', labs: 'livecode.app.labs', details: 'livecode.app.details',
-  voiceprint: 'livecode.app.voiceprint', execution: 'livecode.app.execution', serverAgent: 'livecode.app.serverAgent'};
+  voiceprint: 'livecode.app.voiceprint', execution: 'livecode.app.execution', serverAgent: 'livecode.app.serverAgent',
+  demoDelegate: 'livecode.app.demoDelegate', liveCaptions: 'livecode.app.liveCaptions'};
 const LOGIN_ERRORS = {
   expired: '登录已过期，请重新登录。',
   identity: '没能确认你的飞书身份，请重试，或使用邀请码。',
@@ -58,6 +62,8 @@ let waveLoop = false;
 let adminView;
 let memoryView;
 let voiceprintView;
+let preview; // the demo workspace view in a call (workspace-preview.js); shows nothing outside a demo server
+let readyPreview; // the same on the start screen, for the workspace picked there
 let voiceprintsOn = false; // the gateway has the service and this credential is an account
 let mode = 'qa'; // 'qa' | 'delegation' (remote delegation, shown only when the gateway has /auth/agents)
 let agents = [];
@@ -76,6 +82,7 @@ let keysEpoch = 0;
 // 访问凭证 → 高级设置, a row that itself appears after tapping the 访问凭证 title five times.
 let labsOn = pref.get(PREFS.labs) === '1';
 let detailsOn = pref.get(PREFS.details) === '1'; // engineering numbers under the captions: off unless asked for
+let liveCaptionsOn = pref.get(PREFS.liveCaptions) === '1'; // the user's own words as captions: off unless asked for
 let agentId = pref.get(PREFS.agent);
 let sheetResolve;
 let sheetFocus;
@@ -127,6 +134,15 @@ async function boot() {
   wireReady();
   wireTalking();
   wireTokens();
+  preview = new WorkspacePreview($('previewPane'), {confirmReset: confirmWorkspaceReset, icon,
+    // On a phone the page is a tab of its own: bring it up when the agent opens a page.
+    // The page is a tab of its own in a call: bring it up when a page opens.
+    onNavigate: () => selectWorkspacePane('preview')});
+  readyPreview = new WorkspacePreview($('readyPreview'), {confirmReset: confirmWorkspaceReset, icon});
+  loadDemoWorkspaces().then(() => {
+    if (!call) setMode(mode);
+    if (view === 'agents') renderAgentList();
+  });
 
   // an invite link (#invite=CODE, from an admin's QR code): prefill, then drop it from the address bar
   const invite = new URLSearchParams(location.hash.slice(1)).get('invite');
@@ -321,9 +337,10 @@ function setMode(next, target = execution) {
   $('downloadHosted').hidden = !hosted.agent_id;
   $('downloadHosted').disabled = hostedPending || hostedDownloadPending;
   $('downloadHosted').textContent = hostedDownloadPending ? '正在导出…' : '导出工作区文件（ZIP）';
-  $('agentName').textContent = agent ? `${agent.name}${agent.workspace ? ` · ${agent.workspace}` : ''}` : '未选择电脑';
+  $('agentName').textContent = agent ? agentTitle(agent) : '未选择电脑';
   $('agentSub').textContent = agent ? agentState(agent).text : '点这里选择一台电脑';
   renderHostedConnection();
+  renderDemoPicker();
 }
 
 function renderHostedConnection() {
@@ -342,6 +359,60 @@ function openAgents() {
   refreshAgents();
 }
 
+/** "Computer · folder", or "Demo title · computer" for a demo workspace. */
+function agentTitle(agent) {
+  const demo = demoWorkspace(agent);
+  if (demo) return `${demo.title} · ${agent.name || agent.agent_id}`;
+  return `${agent.name || agent.agent_id}${agent.workspace ? ` · ${agent.workspace}` : ''}`;
+}
+
+function confirmWorkspaceReset(workspace) {
+  return confirmSheet({title: `重置「${workspace.title}」？`, body: '工作区里的文件会恢复成最初的版本，之后做的修改都会丢失。',
+    action: '重置', danger: true});
+}
+
+/** Whether a site demo's calls delegate to the computer (the start-screen switch; off: the page tools alone). */
+function demoDelegating() {
+  return pref.get(PREFS.demoDelegate) === '1';
+}
+
+/** On the start screen of a demo server: one chip per demo workspace, picking the computer that works in it. */
+function renderDemoPicker() {
+  const list = demoWorkspaces();
+  $('demoPicker').hidden = !list.length || !agentsAvailable;
+  if ($('demoPicker').hidden) return;
+  const computers = agents.filter(a => a.kind !== 'server');
+  $('demoWorkspaces').replaceChildren(...list.map(workspace => {
+    const agent = computers.find(a => a.workspace === workspace.name && a.online)
+      ?? computers.find(a => a.workspace === workspace.name);
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'chip';
+    chip.setAttribute('role', 'radio');
+    chip.textContent = workspace.title;
+    chip.disabled = !agent?.online || agent.busy;
+    chip.title = agent ? agentState(agent).text : '这个工作区的电脑没有连接';
+    chip.setAttribute('aria-checked', String(mode === 'delegation' && execution === 'computer' && agent?.agent_id === agentId));
+    chip.addEventListener('click', () => {
+      agentId = agent.agent_id;
+      pref.set(PREFS.agent, agentId);
+      pref.set(PREFS.serverAgent, 'off');
+      setMode('delegation', 'computer');
+    });
+    return chip;
+  }));
+  const sites = mode === 'delegation' && execution === 'computer' && demoHasPageTools(selectedAgent());
+  $('demoDelegateRow').hidden = !sites;
+  $('demoDelegateNote').hidden = !sites;
+  $('demoDelegate').checked = demoDelegating();
+  $('demoDelegateNote').textContent = demoDelegating()
+    ? '开：语音助手把请求委派给后端模型（电脑上的 Agent），由它打开页面并回答，较慢。'
+    : '关：语音助手自己用页面工具 show_page / read_page 打开和读取网页，不委派，更快。';
+  const picked = mode === 'delegation' && execution === 'computer' && !call && readyPreview.show(selectedAgent());
+  if (!picked) readyPreview.hide();
+  $('view-ready').classList.toggle('with-preview', picked);
+}
+
 function renderAgentList() {
   const box = $('agentList');
   box.replaceChildren();
@@ -353,7 +424,7 @@ function renderAgentList() {
   box.hidden = computers.length === 0;
   if (!computers.length) showSignedInComputers();
   const order = {online: 0, busy: 1, offline: 2};
-  for (const a of computers.sort((x, y) => order[agentState(x).state] - order[agentState(y).state])) {
+  for (const a of computers.sort((x, y) => demoRank(x) - demoRank(y) || order[agentState(x).state] - order[agentState(y).state])) {
     const {state, text} = agentState(a);
     const item = document.createElement('button');
     item.type = 'button';
@@ -367,7 +438,7 @@ function renderAgentList() {
     body.className = 'item-text';
     const title = document.createElement('span');
     title.className = 'item-title';
-    title.textContent = `${a.name || a.agent_id}${a.workspace ? ` · ${a.workspace}` : ''}`;
+    title.textContent = agentTitle(a);
     const sub = document.createElement('span');
     sub.className = 'item-sub';
     const dot = document.createElement('span');
@@ -557,6 +628,10 @@ function wireReady() {
   $('startHosted').addEventListener('click', () => hostedAction('POST'));
   $('downloadHosted').addEventListener('click', downloadHosted);
   $('agentCard').addEventListener('click', openAgents);
+  $('demoDelegate').addEventListener('change', event => {
+    pref.set(PREFS.demoDelegate, event.target.checked ? '1' : '');
+    renderDemoPicker();
+  });
   $('agentsBack').addEventListener('click', () => show('ready'));
   $('agentsRefresh').addEventListener('click', () => refreshAgents());
   setInterval(() => {
@@ -649,8 +724,9 @@ function startCall() {
     return;
   }
   const agent = mode === 'delegation' ? selectedAgent() : undefined;
-  const current = {audio, voice, attempt: 0, queuedSince: 0, captions: 0, mode, agent, tasks: new Map(), confirms: []};
+  const current = {audio, voice, promptLanguage: $('promptLanguage').value || undefined, attempt: 0, queuedSince: 0, captions: 0, mode, agent, tasks: new Map(), confirms: []};
   call = current;
+  readyPreview.hide();
   readyNotice('');
   resetTalking();
   setPill('connecting', '正在连接…');
@@ -716,8 +792,14 @@ function connect(current, credential) {
   if (current.voiceprint && !['off', 'fallback'].includes(current.focus?.state))
     current.focus = {state: 'pending', heard: false, misses: 0};
   current.focusLine = undefined;
-  const session = new DuplexSession({url: serverUrl(), credential, voice: current.voice, mode: current.mode,
-    agentId: current.agent?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus)});
+  // A site demo either delegates to its computer (no page tools) or runs on the page tools alone, with no computer
+  // attached, so nothing can be handed off; other workspaces delegate as always.
+  const pageToolsOnly = current.mode === 'delegation' && demoHasPageTools(current.agent) && !demoDelegating();
+  const session = new DuplexSession({url: serverUrl(), credential, voice: current.voice, mode: current.mode, promptLanguage: current.promptLanguage,
+    agentId: pageToolsOnly ? undefined : current.agent?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
+    memories: current.mode === 'delegation' ? demoVoiceInstructions(current.agent, !pageToolsOnly) : [],
+    tools: pageToolsOnly ? demoSessionTools(current.agent) : []});
+  current.pageToolsOnly = pageToolsOnly;
   current.session = session;
   const mine = () => call === current && current.session === session;
   const codecFailed = message => {
@@ -759,6 +841,7 @@ function connect(current, credential) {
     updatePill(current);
     requestWakeLock(current);
   });
+  session.on('greeting', buffer => { if (mine()) current.audio.playGreeting(buffer); });
   session.on('audio', buffer => (current.downlink ? current.downlink.decode(buffer) : current.audio.play(buffer)));
   session.on('flush', () => {
     current.downlink?.flush(); // packets still decoding belong to the interrupted line
@@ -769,7 +852,10 @@ function connect(current, credential) {
     startBotCaption(current);
   });
   session.on('reply.text', ({delta}) => {
+    heard(current, delta);
     if (!current.bot) startBotCaption(current);
+    clearTimeout(current.previewCaptionTimer);
+    if (preview.active) preview.caption(`${current.bot.text.textContent}${delta}`);
     current.bot.text.textContent += delta;
     scrollCaptions();
   });
@@ -777,12 +863,16 @@ function connect(current, credential) {
   session.on('reply.done', ({reason}) => {
     if (reason === 'yield') interruptBot(current);
     finishBot(current);
+    // The line stays on the page a little after it is said, then clears.
+    current.previewCaptionTimer = setTimeout(() => mine() && preview.caption(''), 6000);
   });
   session.on('stats', stats => {
     current.stats = stats;
   });
   session.on('user.text', ({delta, final, text}) => {
-    if (!mine() || focusActive(current)) return; // with a voiceprint, user.focus is the caption
+    if (!mine()) return;
+    heard(current, delta, text);
+    if (focusActive(current)) return; // with a voiceprint, user.focus is the caption
     if (delta || text) clearVoice(current, true);
     userCaption(current, delta, final, text);
   });
@@ -802,6 +892,7 @@ function connect(current, credential) {
     divider.el.classList.add('divider');
   });
   session.on('task.update', task => mine() && renderTask(current, task));
+  session.on('tool_call', frame => mine() && runClientTool(current, session, frame));
   session.on('confirm.request', req => mine() && askConfirm(current, req));
   session.on('agent.reconnecting', () => mine() && agentReconnecting(current, true));
   session.on('agent.online', () => mine() && agentReconnecting(current, false));
@@ -902,8 +993,10 @@ function endCall(message, level = 'info') {
     current.audio.stop();
     current.wakeLock?.release().catch(() => undefined);
   }
+  preview.hide();
   stopWaves();
   if (view === 'talking' || view === 'busy') show('ready');
+  renderDemoPicker();
   readyNotice(message, level);
 }
 
@@ -927,14 +1020,18 @@ function wireTalking() {
     captionsFollow = true;
     scrollCaptions();
   });
-  for (const [id, pane] of [['conversationTab', 'conversation'], ['tasksTab', 'tasks']]) {
+  for (const [id, pane] of PANE_TABS) {
     $(id).addEventListener('click', () => selectWorkspacePane(pane));
     $(id).addEventListener('keydown', event => {
       if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
       event.preventDefault();
-      const next = event.key === 'Home' ? 'conversation' : event.key === 'End' ? 'tasks' : pane === 'tasks' ? 'conversation' : 'tasks';
+      const shown = PANE_TABS.filter(([tab]) => !$(tab).hidden);
+      const at = shown.findIndex(([tab]) => tab === id);
+      const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+      const [nextTab, next] = event.key === 'Home' ? shown[0] : event.key === 'End' ? shown.at(-1)
+        : shown[(at + step + shown.length) % shown.length];
       selectWorkspacePane(next);
-      $(next === 'tasks' ? 'tasksTab' : 'conversationTab').focus();
+      $(nextTab).focus();
     });
   }
   $('end').addEventListener('click', () => endCall(''));
@@ -984,9 +1081,14 @@ function resetTalking() {
   $('taskPane').hidden = mode !== 'delegation';
   $('workspaceTabs').hidden = mode !== 'delegation';
   $('conversationLayout').dataset.mode = mode;
+  // A demo workspace (demos/server.mjs) fills the call area with its page, reloading as files change; the
+  // conversation and the tasks are tabs beside it.
+  const previewing = mode === 'delegation' && preview.show(call?.agent);
+  $('previewTab').hidden = !previewing;
+  $('conversationLayout').dataset.preview = previewing ? 'on' : 'off';
   $('taskConnection').hidden = true;
   $('latestCaption').hidden = true;
-  selectWorkspacePane('conversation');
+  selectWorkspacePane(previewing ? 'preview' : 'conversation');
   updateTaskOverview(call);
   $('timer').textContent = '00:00';
   $('statsLine').textContent = '输入延迟 – · 帧耗时 –';
@@ -1012,7 +1114,7 @@ function setPill(state, text) {
 
 function updatePill(current) {
   if (!current.readyAt) return;
-  const on = current.agent && current.agent.kind !== 'server'
+  const on = current.pageToolsOnly ? ' · 页面工具（未委派）' : current.agent && current.agent.kind !== 'server'
     ? ` · ${current.agentOffline ? 'Agent 已离线' : current.agentReconnecting ? 'Agent 重连中' : `指挥 ${current.agent.name}`}`
     : '';
   if (current.botActive) setPill('speaking', `助手正在说 · 你可以随时打断${on}`);
@@ -1074,6 +1176,7 @@ function addCaption(role, text) {
 
 /** The user's own words (when the server sends user.text): one line grows by deltas until final. */
 function userCaption(current, delta, final, text) {
+  if (!liveCaptionsOn) return; // live transcription off: the user's words are not shown
   if (!current.userLine) {
     if (!delta && !text) return;
     current.userLine = addCaption('user', '');
@@ -1097,7 +1200,7 @@ function noteVoice(current, rms) {
     if (!current.voiceMs) current.voiceStartAt = now;
     current.voiceMs = (current.voiceMs ?? 0) + 50;
     current.lastVoiceAt = now;
-    if (current.voiceMs >= VOICE_MIN_MS) current.spokeAt = current.voiceStartAt;
+    if (current.voiceMs >= VOICE_MIN_MS) current.spokeAt = current.lastSpokeAt = current.voiceStartAt;
   }
   const hearing = current.voiceMs >= VOICE_MIN_MS && now - (current.lastVoiceAt ?? 0) < VOICE_HOLD_MS;
   if (!hearing && now - (current.lastVoiceAt ?? 0) >= VOICE_HOLD_MS) current.voiceMs = 0;
@@ -1116,7 +1219,7 @@ function clearVoice(current, captioned) {
 
 /** The model answers speech the caption model wrote nothing for: say so instead of showing nothing. */
 function markUnrecognized(current) {
-  if (current.userCaptions === false) return;
+  if (current.userCaptions === false || !liveCaptionsOn) return;
   const spokeAt = current.spokeAt;
   current.spokeAt = undefined;
   // only speech no caption has come for since it started (a caption mid-speech counts for the whole stretch)
@@ -1166,6 +1269,7 @@ function checkFocus(current) {
 
 /** The voiceprint's words: one line per turn, replaced by each snapshot; a final "" drops it. */
 function focusCaption(current, turn, text, final) {
+  if (!liveCaptionsOn) return; // live transcription off: the user's words are not shown
   let line = current.focusLine;
   if (line && line.turn !== turn) line = finishFocusLine(current);
   if (!line) {
@@ -1219,9 +1323,11 @@ function scrollCaptions() {
   $('latestCaption').hidden = captionsFollow || !box.children.length;
 }
 
+const PANE_TABS = [['conversationTab', 'conversation'], ['tasksTab', 'tasks'], ['previewTab', 'preview']];
+
 function selectWorkspacePane(pane) {
   $('conversationLayout').dataset.pane = pane;
-  for (const [id, value] of [['conversationTab', 'conversation'], ['tasksTab', 'tasks']]) {
+  for (const [id, value] of PANE_TABS) {
     $(id).setAttribute('aria-selected', String(value === pane));
     $(id).tabIndex = value === pane ? 0 : -1;
   }
@@ -1231,15 +1337,20 @@ function selectWorkspacePane(pane) {
 }
 
 function syncWorkspaceAccessibility() {
-  const mobile = matchMedia('(max-width: 759px)').matches && mode === 'delegation';
-  const taskSelected = $('conversationLayout').dataset.pane === 'tasks';
-  $('conversationPane').inert = mobile && taskSelected;
-  $('taskPane').inert = mobile && !taskSelected;
-  for (const [id, label] of [['conversationPane', '对话记录'], ['taskPane', '任务进展']]) {
+  // Tabs on a phone, and at any width while a demo page fills the call area.
+  const mobile = (matchMedia('(max-width: 759px)').matches || $('conversationLayout').dataset.preview === 'on')
+    && mode === 'delegation';
+  const selected = $('conversationLayout').dataset.pane;
+  $('conversationPane').inert = mobile && selected !== 'conversation';
+  $('taskPane').inert = mobile && selected !== 'tasks';
+  $('previewPane').inert = mobile && selected !== 'preview';
+  const panes = [['conversationPane', '对话记录', 'conversationTab'], ['taskPane', '任务进展', 'tasksTab'],
+    ['previewPane', '预览', 'previewTab']];
+  for (const [id, label, tab] of panes) {
     $(id).setAttribute('role', mobile ? 'tabpanel' : 'region');
     if (mobile) {
       $(id).removeAttribute('aria-label');
-      $(id).setAttribute('aria-labelledby', id === 'conversationPane' ? 'conversationTab' : 'tasksTab');
+      $(id).setAttribute('aria-labelledby', tab);
     } else {
       $(id).removeAttribute('aria-labelledby');
       $(id).setAttribute('aria-label', label);
@@ -1384,8 +1495,109 @@ function renderTask(current, t) {
   if (follow) box.scrollTop = box.scrollHeight;
 }
 
+const PAGE_TOOL_NAMES = new Set(['show_page', 'read_page', 'search_site']);
+const TOOL_STATES = {done: '已完成', failed: '失败', skipped: '已忽略', refused: '已拒绝', delegated: '已委派', forwarded: '已转交',
+  answered: '已由页面回答'};
+
+/**
+ * One line in the conversation per tool the voice model called on this page: its name and arguments, how it went,
+ * and, opened, the full result it was given.
+ */
+function toolCaption(frame, {state, result, ms, note}) {
+  const args = Object.entries(frame.arguments ?? {}).map(([k, v]) => `${k}: ${v}`).join(', ');
+  const el = document.createElement('details');
+  el.className = `cap tool tool-${state}`;
+  const summary = document.createElement('summary');
+  const name = document.createElement('code');
+  name.textContent = `${frame.name}(${args})`;
+  const status = document.createElement('span');
+  status.className = 'tool-state';
+  status.textContent = `${TOOL_STATES[state]}${ms !== undefined ? ` · ${Math.round(ms)} ms` : ''}`;
+  summary.append('工具调用 ', name, status);
+  el.append(summary);
+  const lines = [];
+  if (note) lines.push(note);
+  if (typeof result === 'string') lines.push(result);
+  else if (result) {
+    const {text, ...rest} = result;
+    lines.push(JSON.stringify(rest));
+    if (text) lines.push(`text（${text.length} 字）:\n${text}`);
+  }
+  const body = document.createElement('pre');
+  body.className = 'tool-detail';
+  body.textContent = lines.join('\n');
+  el.append(body);
+  $('captions').append(el);
+  scrollCaptions();
+}
+
+/** The conversation's last words, the user's captions and the model's replies: they tell a client tool the language. */
+function heard(current, delta, text) {
+  current.heard = (text ?? `${current.heard ?? ''}${delta ?? ''}`).slice(-60);
+}
+
+/**
+ * The voice model called one of this page's own tools (a demo workspace's show_page / read_page): run it here and give
+ * the model the result, as compact JSON. The model sometimes repeats a call on the next frames; one run is enough.
+ */
+async function runClientTool(current, session, frame) {
+  if (frame.name === 'delegate' && current.pageToolsOnly) {
+    // The model sometimes ends its answer to a page tool with a delegate call for the same request: a result would
+    // start another reply that says the answer again. As for the page tools below: none until the user speaks.
+    if (current.clientToolAt && !((current.lastSpokeAt ?? 0) > current.clientToolAt)) {
+      toolCaption(frame, {state: 'skipped', note: '刚用页面工具回答过，用户还没有再提问，未执行，也不回结果'});
+      return;
+    }
+    // No computer on this call: answer the request from the site (search, open the best page) as a finished task,
+    // so the model has something to say; only when nothing matches is it told this cannot be done here.
+    const started = performance.now();
+    const answer = await answerFromSite(current.agent, String(frame.arguments?.text ?? ''), current.heard ?? '')
+      .catch(() => null);
+    if (call !== current || current.session !== session) return;
+    const text = answer?.text
+      ?? 'result failed\nDelegation is off for this call and nothing on the site matches. Tell the user briefly.';
+    session.sendToolResult(text);
+    current.clientToolAt = Date.now();
+    toolCaption(frame, answer
+      ? {state: 'answered', result: text, ms: performance.now() - started, note: `委派已关闭：已从网站找到答案并打开 ${answer.page}`}
+      : {state: 'refused', result: text, note: '委派已关闭，网站上也没有找到相关内容'});
+    return;
+  }
+  const key = `${frame.name} ${JSON.stringify(frame.arguments ?? {})}`;
+  if (current.lastClientTool?.key === key && Date.now() - current.lastClientTool.at < 3000) return;
+  current.lastClientTool = {key, at: Date.now()};
+  // One page per request: after a result, the model tends to tour the site on its own, each result prompting the
+  // next call and reply. A call before the user has spoken again (microphone, noteVoice) is not run and gets no
+  // result: any answer, even a refusal, starts another turn, while none lets the model fall quiet.
+  // lastSpokeAt, not spokeAt: the caption placeholder (markUnrecognized) clears spokeAt as each reply starts.
+  if (PAGE_TOOL_NAMES.has(frame.name) && current.clientToolAt && !((current.lastSpokeAt ?? 0) > current.clientToolAt)) {
+    toolCaption(frame, {state: 'skipped', note: '用户还没有再提问，未执行，也不回结果'});
+    return;
+  }
+  const started = performance.now();
+  const result = await runDemoTool(current.agent, frame, current.heard ?? '').catch(error => ({error: error.message}));
+  if (call !== current || current.session !== session) return;
+  if (!result) {
+    // Not one of this page's tools: delegate and memory go to the gateway and the computer as always.
+    toolCaption(frame, frame.name === 'delegate'
+      ? {state: 'delegated', note: '已委派给后端模型，进展见「任务」'}
+      : {state: 'forwarded', note: '由网关处理'});
+    return;
+  }
+  current.clientToolAt = Date.now();
+  const text = JSON.stringify(result);
+  session.sendToolResult(text);
+  // No task card for these (nothing is delegated): the conversation shows the call and what it returned.
+  toolCaption(frame, {state: result.error ? 'failed' : 'done', result, ms: performance.now() - started});
+}
+
 /** The computer asks before a risky step; one sheet at a time, 120 s, no answer = refused by the computer. */
 function askConfirm(current, req) {
+  if (demoAutoApproves(current.agent)) {
+    current.session?.confirm(req.confirm_id, true);
+    toast(`已自动批准：${req.summary || '一个需要确认的操作'}`);
+    return;
+  }
   current.confirms.push(req);
   if (!current.confirming) nextConfirm(current);
 }
@@ -1453,6 +1665,16 @@ function agentOffline(current) {
 
 // ---------------------------------------------------------------- tokens view
 
+function wireLiveCaptions() {
+  const box = $('liveCaptions');
+  box.checked = liveCaptionsOn;
+  box.addEventListener('change', () => {
+    liveCaptionsOn = box.checked;
+    pref.set(PREFS.liveCaptions, liveCaptionsOn ? '1' : '');
+    toast(liveCaptionsOn ? '通话时会显示你说的话。' : '已关闭实时字幕，只显示助手的话。');
+  });
+}
+
 function wireDetails() {
   const box = $('showDetails');
   box.checked = detailsOn;
@@ -1501,6 +1723,7 @@ function wireTokens() {
   $('copyLogin').addEventListener('click', () => copy('/live login', '已复制命令'));
   wireLabs();
   wireDetails();
+  wireLiveCaptions();
   $('copyKey').addEventListener('click', () => copy($('newKeyText').textContent, '已复制密钥，请妥善保存'));
   $('openKeys').addEventListener('click', openKeys);
   $('keysBack').addEventListener('click', openTokens);
@@ -1533,6 +1756,9 @@ function wireTokens() {
     pref.set(PREFS.server, value);
     if (value) toast('服务器地址已保存，下次通话生效。');
   });
+  const promptLanguage = pref.get(PREFS.promptLanguage);
+  $('promptLanguage').value = promptLanguage === 'en' || promptLanguage === 'zh' ? promptLanguage : '';
+  $('promptLanguage').addEventListener('change', () => pref.set(PREFS.promptLanguage, $('promptLanguage').value));
   $('codecPref').value = pref.get(PREFS.codec) || 'auto';
   $('codecPref').addEventListener('change', () => pref.set(PREFS.codec, $('codecPref').value === 'auto' ? '' : $('codecPref').value));
 }
@@ -1689,7 +1915,7 @@ function openMemory() {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v35';
+const WEB_VERSION = 'v39';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

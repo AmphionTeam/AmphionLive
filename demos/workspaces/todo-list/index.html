@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>待办清单</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="card">
+    <h1>待办清单</h1>
+    <form id="addForm" class="add">
+      <input id="newTodo" type="text" placeholder="要做什么？" autocomplete="off">
+      <button type="submit">添加</button>
+    </form>
+    <ul id="list" class="list"></ul>
+    <footer class="footer">
+      <span id="count"></span>
+      <div class="filters">
+        <button type="button" data-filter="all">全部</button>
+        <button type="button" data-filter="active">未完成</button>
+        <button type="button" data-filter="done">已完成</button>
+      </div>
+      <button id="clearDone" type="button" class="link">清除已完成</button>
+    </footer>
+  </main>
+  <script src="script.js"></script>
+</body>
+</html>

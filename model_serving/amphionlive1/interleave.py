@@ -55,6 +55,7 @@ def step_interleaved(session, user_frame):
     if fires:
         events.append({'type': 'yield', 'frame': f, 'prob': yprob, 'score': score,
                        'audio_source_frame': f, 'deferred_frames': 0})
+        s._stop_draining('yield')
         if reply is not None:
             s._tell('yield', reply['rid'])
         s.is_open, s.consumed = False, True

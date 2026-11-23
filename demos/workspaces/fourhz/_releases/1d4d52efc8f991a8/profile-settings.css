@@ -1,0 +1,11 @@
+.portal-profile-card{max-width:760px}
+.portal-profile-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:17px 0;border-bottom:1px solid var(--line)}
+.portal-profile-row span,.portal-profile-row strong{display:block}
+.portal-profile-row span{font-size:12px;color:var(--muted);margin-bottom:5px}
+.portal-profile-row strong{font-size:14px;overflow-wrap:anywhere}
+.portal-profile-row button{flex:none}
+.portal-profile-backdrop{z-index:1100}
+.portal-profile-dialog{max-width:520px}
+.portal-profile-dialog>.portal-card{margin:0}
+.portal-profile-dialog>.portal-card h2{margin-right:36px}
+@media(max-width:540px){.portal-profile-row{align-items:flex-start}.portal-profile-row button{padding-inline:12px}.portal-profile-dialog{padding:28px 22px 24px}}

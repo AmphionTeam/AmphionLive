@@ -1,0 +1,28 @@
+@media(prefers-reduced-motion:no-preference){
+ .pm-ready{opacity:.08;transform:translateY(20px);transition:opacity .65s var(--pm-delay,0ms),transform .7s cubic-bezier(.16,1,.3,1) var(--pm-delay,0ms)}
+ .pm-ready.pm-revealed{opacity:1;transform:translateY(0)}
+ .marketing .fh-button,.marketing .fp-related-card{transition:background .2s,border-color .2s,box-shadow .25s,transform .25s}
+ .marketing .fh-button:hover{transform:translateY(-2px);box-shadow:0 6px 18px #102e4b12}
+ .marketing .fh-button:active{transform:translateY(0) scale(.98)}
+ .marketing .fp-related-card:hover{transform:translateY(-4px);box-shadow:0 10px 28px #102e4b0b}
+ .pm-in-view .hs-focus-selected{animation:pm-focus-select 4s ease-in-out infinite}
+ .pm-in-view .hs-focus-quote p{animation:pm-quote-appear 4s ease-in-out infinite}
+ .pm-in-view .hs-feeling-label,.pm-in-view .hs-feeling-tone{animation:pm-result-arrive 4s ease-in-out infinite}
+ .pm-in-view .hs-feeling-tone{animation-delay:.3s}
+ .pm-in-view .hs-authenticity-source{animation:hs-source-emphasis 3.2s ease-in-out infinite}
+ .pm-in-view .hs-authenticity-source-ai{animation-delay:-1.6s}
+ .pm-in-view .hs-authenticity-purpose>p{animation:pm-result-arrive 3.2s ease-in-out infinite}
+ .pm-in-view .fp-utterance:not(.is-muted){animation:pm-conversation-in .6s both}
+ .pm-in-view .fp-utterance:nth-child(2){animation-delay:.12s}.pm-in-view .fp-utterance:nth-child(3){animation-delay:.24s}.pm-in-view .fp-utterance:nth-child(4){animation-delay:.36s}
+ .pm-in-view .fp-emotion-bars b{transform-origin:left;animation:pm-bar-grow 1.1s .2s both}
+ .pm-in-view .fp-emotion-bars>div:nth-child(2) b{animation-delay:.35s}.pm-in-view .fp-emotion-bars>div:nth-child(3) b{animation-delay:.5s}
+ .pm-in-view .fp-caption-paper p{animation:pm-conversation-in .7s .5s both}
+ .pm-in-view .fp-transcript-words{animation:pm-conversation-in .8s .2s both}
+ .hc-slide[aria-hidden=true] .pm-in-view *,.hc-slide.is-experiencing .pm-in-view *{animation-play-state:paused!important}
+ @keyframes pm-focus-select{0%,100%{transform:translateX(0);filter:none}20%,70%{transform:translateX(7px);filter:drop-shadow(0 2px 9px #006dff22)}}
+ @keyframes pm-quote-appear{0%,8%{opacity:.28;transform:translateY(7px)}26%,90%{opacity:1;transform:translateY(0)}100%{opacity:.28;transform:translateY(7px)}}
+ @keyframes pm-result-arrive{0%,12%{opacity:.35;transform:translateY(5px)}30%,90%{opacity:1;transform:translateY(0)}100%{opacity:.35;transform:translateY(5px)}}
+ @keyframes pm-conversation-in{from{opacity:.2;transform:translateX(14px)}to{opacity:1;transform:translateX(0)}}
+ @keyframes pm-bar-grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+}
+@media(prefers-reduced-motion:reduce){.pm-ready{opacity:1!important;transform:none!important;transition:none!important}}

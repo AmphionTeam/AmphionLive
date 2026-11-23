@@ -20,6 +20,7 @@ export interface LiveCodeFrontendConfig {
   apiKeyEnv?: string;
   baseUrl?: string;
   websocketUrl?: string;
+  promptLanguage?: 'en' | 'zh';
   protocol?: RealtimeProtocol;
   deployment?: string;
   authHeader?: 'bearer' | 'api-key';
@@ -242,6 +243,7 @@ export function resolveFrontendConfig(
     baseUrl: frontend.baseUrl ?? env.LIVECODE_REALTIME_BASE_URL ?? 'https://api.openai.com/v1',
     transport: frontend.transport ?? 'webrtc',
     websocketUrl: frontend.websocketUrl,
+    promptLanguage: frontend.promptLanguage,
     protocol: frontend.protocol ?? 'openai-realtime',
     deployment: frontend.deployment,
     authHeader: frontend.authHeader ?? 'bearer',
@@ -289,6 +291,7 @@ function validateConfig(config: unknown): asserts config is LiveCodeConfig {
       'apiKeyEnv',
       'baseUrl',
       'websocketUrl',
+      'promptLanguage',
       'protocol',
       'deployment',
       'authHeader',
@@ -330,6 +333,13 @@ function validateConfig(config: unknown): asserts config is LiveCodeConfig {
         throw new Error(`${key}.${field} must be a non-empty string`);
       }
     }
+  }
+  if (
+    isRecord(config.frontend) &&
+    config.frontend.promptLanguage !== undefined &&
+    !['en', 'zh'].includes(String(config.frontend.promptLanguage))
+  ) {
+    throw new Error('frontend.promptLanguage must be en or zh');
   }
   if (
     isRecord(config.frontend) &&
