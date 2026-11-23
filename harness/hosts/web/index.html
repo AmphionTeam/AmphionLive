@@ -91,6 +91,14 @@
     <div class="stack-12 voice-picker">
       <div class="label">音色</div>
       <div id="voices" class="chips" role="radiogroup" aria-label="音色"></div>
+      <label class="row-10 prompt-language-picker">
+        <span class="label">系统提示词语言</span>
+        <select id="promptLanguage" class="input">
+          <option value="">服务器默认</option>
+          <option value="en">English</option>
+          <option value="zh">中文</option>
+        </select>
+      </label>
     </div>
     <div class="start-area">
       <div id="readyNotice" class="notice" role="status" hidden></div>
@@ -255,12 +263,6 @@
         <button id="modeQa" type="button" class="text-action" hidden>切回语音问答</button>
         <label class="stack-8"><span class="label">服务器地址（一般不用改）</span>
           <input id="server" class="input mono" type="url" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-        <label class="stack-8"><span class="label">系统提示词语言</span>
-          <select id="promptLanguage" class="input">
-            <option value="">服务器默认</option>
-            <option value="zh">中文</option>
-            <option value="en">English</option>
-          </select></label>
         <label class="stack-8"><span class="label">音频压缩</span>
           <select id="codecPref" class="input">
             <option value="auto">自动：蜂窝网络或网速慢时压缩（Opus）</option>
