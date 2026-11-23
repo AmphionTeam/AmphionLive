@@ -111,6 +111,7 @@ class BatchedSession:
         self.ready = False            # prompt in the cache, session.ready sent
         self.closed = False
         self.encoder: Optional[PooledUserEncoder] = None
+        self.caption_encoder: Optional[PooledUserEncoder] = None
         self.frame_ready_at: list[float] = []     # per encoder frame: arrival of the audio that completed it
         self.last_audio_at = 0.0
         self.frame_seconds: list[float] = []
@@ -732,6 +733,8 @@ class Engine:
                         continue
                     s.observe_voice(item[2])
                     s.encoder.push(item[2])
+                    if s.caption_encoder is not None:
+                        s.caption_encoder.push(item[2])
                     s.last_audio_at = item[3]
                 elif kind == 'insert':
                     # After the frames whose audio came before it (as the single-session loop runs them first).
