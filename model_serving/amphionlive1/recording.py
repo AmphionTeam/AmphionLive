@@ -70,7 +70,7 @@ class CallRecorder:
         pcm = event.get('pcm48k')
         if pcm is not None:
             samples = np.asarray(pcm.float().cpu().numpy() if hasattr(pcm, 'cpu') else pcm, dtype='<f4').reshape(-1)
-            self.patches.append((int(event.get('frame') or 0), len(samples)))
+            self.patches.append((int(event.get('capture_frame', event.get('frame')) or 0), len(samples)))
             self.speech.write(samples.tobytes())
             return
         row = {k: v for k, v in event.items() if not k.startswith('_')}

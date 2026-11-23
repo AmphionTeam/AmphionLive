@@ -58,6 +58,7 @@ import yaml
 
 from amphionlive1.engine import MODES, GraphedThinker, LiveDuplexSession
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
+from amphionlive1.idle import PostReplyIdle, listening
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
 from amphionlive1.long_session import Policy, SingleLongSession, add_long_arguments
 from amphionlive1.model import load_model
@@ -103,7 +104,7 @@ class SessionRecorder:
     def event(self, event: dict) -> None:
         pcm = event.get('pcm48k')
         if pcm is not None:
-            self.speech.append((int(event['frame']), np.asarray(pcm).copy()))
+            self.speech.append((int(event.get('capture_frame', event['frame'])), np.asarray(pcm).copy()))
             return
         row = {k: v for k, v in event.items() if not k.startswith('_')}
         row['t'] = round(time.time() - self.start, 3)
@@ -227,7 +228,9 @@ class Server:
             self.transcriber.warm_up()
             print('[serve] user ASR on: Nemotron RNNT captions only; not fed to the Thinker', flush=True)
         else:
-            print('[serve] user ASR off; no VAD model', flush=True)
+            print('[serve] user ASR off', flush=True)
+        if args.idle_pause:
+            print('[serve] post-reply idle pause: WebRTC VAD, 3 seconds', flush=True)
         for mode in MODES:     # first-use allocations, kernels and CUDA graphs, before anyone is waiting
             session = self.new_session(mode, [])
             session.push_audio(torch.zeros(INPUT_SR * 3))   # past the first encoder chunk: captures its graph
@@ -347,13 +350,18 @@ class Server:
             policy=Policy(self.args.max_slots, continue_at=self.args.continue_at, fmt=self.args.continue_format,
                           budget=self.args.continue_budget, method=self.args.continue_method,
                         trim=self.args.continue_trim, evict_window=self.args.evict_window or None), log=lambda line: print(line, flush=True))
+        def wake():
+            session.encoder.reset_acoustic_cache()
+            self.long.restart_utterance()
+
+        session.idle = PostReplyIdle(on_wake=wake) if self.args.idle_pause else None
         worker = threading.Thread(target=self._work, args=(session, work, loop, out), daemon=True)
         worker.start()
         sender = asyncio.create_task(self._send(ws, out))
         try:
             await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'prompt_language': language, 'input_sample_rate': INPUT_SR,
                                       'output_sample_rate': DOTS_SR, 'frame_ms': 80,
-                                      'model': Path(self.args.checkpoint).name,
+                                      'model': Path(self.args.checkpoint).name, 'idle_pause': self.args.idle_pause,
                                       'decode': dict(self.decode_settings(overrides), yield_readout=session.yield_readout)}))
             await send_greeting(ws, self.args, first, self.voice_path(voice), recorder)
             async for message in ws:
@@ -423,6 +431,8 @@ class Server:
                     if audio:       # audio before the text runs first
                         self._push(session, torch.cat(audio), emit)
                         audio = []
+                    if session.idle:
+                        session.idle.inserted()
                     session.insert(item[1], item[2])
                     if self.long is not None:
                         self.long.on_insert(item[1], item[2])
@@ -448,6 +458,7 @@ class Server:
                 recent = session.frame_seconds[-50:]
                 lag = self.lags['packet_to_frames'][-1] if self.lags['packet_to_frames'] else 0.0
                 emit({'type': 'stats', 'frame': session.f, 'backlog_frames': session.backlog_frames,
+                      'idle_paused': bool(session.idle and session.idle.paused),
                       'input_lag_ms': round(1000 * lag),
                       'frame_ms_p50': round(1000 * statistics.median(recent), 1),
                       'frame_ms_max': round(1000 * max(recent), 1)})
@@ -464,13 +475,22 @@ class Server:
         def frame_done(events):
             # Sent as soon as the frame is done: after a stall the backlog catches up in this one push, and the
             # reply's first speech must not wait for all of it.
+            if session.idle:
+                session.idle.observe(events)
             if self.long is not None:
                 self.long.observe(events)
             deliver(events)
         try:
-            session.push_audio(pcm, on_frame=frame_done)
-            if self.long is not None:
-                deliver(self.long.after_push())
+            # Recheck listening between encoder chunks when several microphone packets are queued.
+            packets = pcm.split(2560) if session.idle else (pcm,)
+            for packet in packets:
+                if session.idle:
+                    packet = session.idle.admit(packet, listening(session))
+                    if not packet.numel():
+                        continue
+                session.push_audio(packet, on_frame=frame_done)
+                if self.long is not None:
+                    deliver(self.long.after_push())
         except Exception as error:
             import traceback
             traceback.print_exc()

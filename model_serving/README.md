@@ -192,6 +192,13 @@ Set `encoder_prime_frames: 0` for cold-start comparisons. Use an even frame coun
 alongside priming, captions run a second streaming encoder pass with the same weights and the original cold
 initial state. Measure capacity with captions enabled before sizing a deployment.
 
+### Post-reply idle pause
+
+After an audible reply ends, the server waits for the queued audio to finish and for three seconds of microphone
+silence. It then pauses encoder and Thinker steps. The microphone stream stays open. WebRTC VAD wakes the
+session on speech, with up to 160 ms of pre-roll and a reset to the configured encoder cache. The feature runs
+in both serving modes. Use `--no-idle-pause` to leave inference running through silence.
+
 ### V4.1 checkpoint-6000 on SRIBD
 
 For a deployment on our shared server, use the `v4.1-serving` branch in your own checkout and run on
