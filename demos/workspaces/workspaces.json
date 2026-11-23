@@ -2,6 +2,7 @@
   {"name": "todo-list", "title": "待办清单"},
   {
     "name": "drwuz",
+    "summary": "Zhizheng Wu (武执政) is an Associate Professor at The Chinese University of Hong Kong, Shenzhen. Ph.D. from Nanyang Technological University; previously at Meta, Apple, the University of Edinburgh and Microsoft Research Asia. He initiated the open-source projects Merlin, Amphion and Emilia, and the first ASVspoof and Voice Conversion Challenges; he is on the editorial boards of IEEE/ACM TASLP and IEEE Signal Processing Letters. His group works on speech generation, audio understanding and trustworthy AI: 28 students (14 Ph.D., 12 M.Phil., 2 M.Sc.) and 9 alumni. He teaches Generative Models, Programming Methodology, Fundamentals of Speech and Language Processing, Natural Language Processing and others. Latest: a keynote at ISCSLP 2026 (November 2026).",
     "title": "drwuz.com",
     "site": "drwuz.com (Professor Zhizheng Wu’s homepage)",
     "voice": [
@@ -37,6 +38,7 @@
   },
   {
     "name": "fourhz",
+    "summary": "4Hz offers speech AI products and APIs: speech-to-text (realtime, pre-recorded and synchronous, model fourhz-spectrum), speaker diarization and target speaker recognition (fourhz-focus, with voiceprints), voiceprint management, sentiment/emotion analysis of voice, and audio deepfake detection (1-10 s clips, up to 25 MiB). There is an online playground (/transcribe/), API documentation (/docs/), usage-based pricing charged to the account balance with reference rates per capability (/billing/), a developer console for API keys, benchmarks and a status page.",
     "title": "fourhz.ai",
     "root": true,
     "site": "fourhz.ai (4Hz, speech AI products and APIs: speech-to-text, speaker diarization, target speaker recognition, emotion analysis, audio deepfake detection)",
@@ -69,6 +71,7 @@
   },
   {
     "name": "amphionteam",
+    "summary": "github.com/AmphionTeam is the GitHub organization of the Amphion team, founded by Zhizheng Wu, behind the Amphion toolkit: 21 public repositories of open-source models, datasets and benchmarks for speech, audio and music. Areas: spoken language models and voice agents (Jarvis, AURAL, FlexiSLM, ParaBridge, TARS), codecs and tokenizers (FlexiCodec, TaDiCodec), speech and music generation and recognition (AnyAccomp, AmphionASR, debatts), datasets and benchmarks (Emilia-NV, SpeechJudge, SD-Eval, VoxSafeBench, NV-Bench, SA-Eval, RealComm). Most starred: Emilia-NV (96), SpeechJudge (87), TaDiCodec (79), SD-Eval (56), FlexiCodec (55).",
     "title": "AmphionTeam GitHub",
     "digest_chars": 2500,
     "site": "github.com/AmphionTeam (the Amphion team's GitHub organization: speech, audio and music research projects)",

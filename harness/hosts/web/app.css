@@ -611,7 +611,7 @@ button:not(:disabled) { cursor: pointer; }
 .cap.tool summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .cap.tool summary code { font: 12px var(--mono); color: var(--text-2); overflow-wrap: anywhere; }
 .cap.tool .tool-state { margin-left: auto; font-size: 12px; }
-.cap.tool.tool-done .tool-state, .cap.tool.tool-delegated .tool-state { color: var(--online); }
+.cap.tool.tool-done .tool-state, .cap.tool.tool-delegated .tool-state, .cap.tool.tool-answered .tool-state { color: var(--online); }
 .cap.tool.tool-failed .tool-state, .cap.tool.tool-refused .tool-state { color: var(--danger); }
 .cap.tool.tool-skipped { opacity: 0.7; }
 .cap.tool .tool-detail { margin: 8px 0 0; max-height: 16em; overflow: auto; white-space: pre-wrap; font: 12px/1.55 var(--mono);

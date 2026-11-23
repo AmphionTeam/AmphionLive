@@ -36,7 +36,8 @@ export async function loadDemoWorkspaces() {
         site: typeof w.site === 'string' ? w.site : w.name,
         pages: Array.isArray(w.pages) ? w.pages.filter(p => typeof p?.page === 'string') : [],
         root: w.root === true,
-        voiceDelegate: Array.isArray(w.voice_delegate) ? w.voice_delegate.filter(line => typeof line === 'string') : []}])),
+        voiceDelegate: Array.isArray(w.voice_delegate) ? w.voice_delegate.filter(line => typeof line === 'string') : [],
+        summary: typeof w.summary === 'string' ? w.summary : ''}])),
     };
   } catch {
     // Not a demo server.
@@ -65,7 +66,9 @@ export function demoAutoApproves(agent) {
 export function demoVoiceInstructions(agent, delegating = true) {
   const workspace = demoWorkspace(agent);
   if (!workspace) return [];
-  return workspace.pages.length && delegating ? workspace.voiceDelegate : workspace.voice;
+  if (workspace.pages.length && delegating) return workspace.voiceDelegate;
+  // Without the computer the voice model answers basics (who, what) from a short summary of the site.
+  return workspace.summary ? [...workspace.voice, `About the site: ${workspace.summary}`] : workspace.voice;
 }
 
 /** A site workspace (`pages`) can run its calls either way: delegating to the computer, or with the page tools only. */
@@ -79,7 +82,7 @@ export function demoHasPageTools(agent) {
  * model answers or summarizes from. The frontend contract asks the model to prefer such tools when they fully do the
  * job and to delegate the rest.
  */
-const PAGE_TOOLS = new Set(['show_page', 'read_page']);
+const PAGE_TOOLS = new Set(['show_page', 'read_page', 'search_site']);
 
 export function demoSessionTools(agent) {
   const workspace = demoWorkspace(agent);
@@ -98,6 +101,11 @@ export function demoSessionTools(agent) {
     {name: 'read_page', parameters, description: `Open a page or section of ${workspace.site} in the preview and return `
       + 'its text, to answer any question about what is on the site (who, what, how many, when) or to summarize it; '
       + `answer from the returned text. ${map}`},
+    {name: 'search_site', description: `Search all of ${workspace.site} for a question when no single page above `
+      + 'obviously answers it (a person, a project, a product, a number, a date); opens the best page and returns the '
+      + 'matching passages to answer from.',
+    parameters: {type: 'object', additionalProperties: false, required: ['query'],
+      properties: {query: {type: 'string', description: 'the question or its key words, in the user\'s words'}}}},
   ];
 }
 
@@ -106,11 +114,11 @@ export function demoSessionTools(agent) {
  * `source`: a file to read instead (workspaces.json `text`), for a page the browser builds with script: Markdown as
  * it is, HTML as below. A folder route is its index.html.
  */
-async function pageText(name, page, lang, source) {
+async function pageText(name, page, lang, source, limit = 900) {
   const [route, anchor] = (source ?? page).replace(/^\/+/, '').split('#');
   const path = route.split('?')[0] || 'index.html';
   const raw = await getText(name, path.endsWith('/') ? `${path}index.html` : path);
-  if (!/\.html?$/.test(path) && !path.endsWith('/')) return raw.replace(/\n{3,}/g, '\n\n').trim().slice(0, 900);
+  if (!/\.html?$/.test(path) && !path.endsWith('/')) return raw.replace(/\n{3,}/g, '\n\n').trim().slice(0, limit);
   const doc = new DOMParser().parseFromString(raw, 'text/html');
   doc.querySelectorAll('script, style, nav').forEach(node => node.remove());
   doc.querySelectorAll(lang === 'zh' ? '.en' : '.zh').forEach(node => node.remove());
@@ -125,10 +133,93 @@ async function pageText(name, page, lang, source) {
   for (const block of node.querySelectorAll('h1, h2, h3, h4, p, li, dt, dd, tr')) block.prepend('\n');
   const clean = value => value.replace(/[ \t\u00a0]+/g, ' ').replace(/ *\n[\s]*/g, '\n').trim();
   const text = clean(node.textContent);
-  if (text.length <= 900) return text; // short enough for the voice model to read in a moment before it answers
+  if (text.length <= limit) return text; // short enough for the voice model to read in a moment before it answers
   // A long page: its sections (with their list sizes) first, so the whole page is covered before the cut.
   const outline = [...node.querySelectorAll('section h2, section h3')].map(h => clean(h.textContent)).join('; ');
-  return `${outline ? `Sections: ${outline}\n` : ''}${text}`.slice(0, 900);
+  return `${outline ? `Sections: ${outline}\n` : ''}${text}`.slice(0, limit);
+}
+
+/** Search terms: English words of three letters or more, and two-character pieces of Chinese. */
+function terms(query) {
+  const words = (query.toLowerCase().match(/[a-z0-9][a-z0-9.'-]{2,}/g) ?? []).filter(w => !STOP.has(w));
+  const cjk = [];
+  for (const run of query.match(/[\u4e00-\u9fff]+/g) ?? []) {
+    for (let i = 0; i + 1 < run.length; i++) if (!CJK_STOP.has(run.slice(i, i + 2))) cjk.push(run.slice(i, i + 2));
+  }
+  return [...new Set([...words, ...cjk])];
+}
+const STOP = new Set(['the', 'and', 'what', 'who', 'are', 'how', 'many', 'about', 'can', 'you', 'tell', 'this', 'that',
+  'his', 'her', 'their', 'there', 'does', 'did', 'with', 'for', 'show', 'please', 'introduce', 'check', 'look']);
+const CJK_STOP = new Set(['帮我', '我看', '看一', '一下', '这个', '那个', '什么', '多少', '有没', '没有', '一下', '介绍', '告诉', '是什',
+  '你好', '请问', '哪些', '有哪', '我想', '想知', '知道']);
+
+/** Every page's text (longer than read_page's), per site and language, read once. */
+const siteTexts = new Map();
+async function allPages(workspace, lang) {
+  const key = `${workspace.name} ${lang}`;
+  if (!siteTexts.has(key)) {
+    siteTexts.set(key, Promise.all(workspace.pages
+      .filter(p => p.text !== undefined || !workspace.root)
+      .map(async p => ({page: p.page, about: p.about ?? '',
+        text: await pageText(workspace.name, p.page, lang, p.text, 6000).catch(() => '')}))));
+  }
+  return siteTexts.get(key);
+}
+
+/**
+ * The site's best answers to a question: the pages containing most of its terms (Chinese or English text, whichever
+ * matches more), each with the passages around the matches; empty when nothing matches.
+ */
+export async function searchSite(workspace, query, lang) {
+  const wanted = terms(query);
+  if (!wanted.length) return [];
+  const scored = [];
+  for (const language of lang === 'zh' ? ['zh', 'en'] : ['en', 'zh']) {
+    for (const {page, about, text} of await allPages(workspace, language)) {
+      const lower = `${about}\n${text}`.toLowerCase();
+      const hits = wanted.filter(t => lower.includes(t));
+      if (!hits.length) continue;
+      const score = hits.length * 10 + hits.reduce((n, t) => n + Math.min(lower.split(t).length - 1, 5), 0);
+      scored.push({page, about, text, hits, score, language});
+    }
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const seen = new Set();
+  return scored.filter(r => !seen.has(r.page) && seen.add(r.page)).slice(0, 2).map(r => {
+    const lower = r.text.toLowerCase();
+    const at = Math.max(0, Math.min(...r.hits.map(t => lower.indexOf(t)).filter(i => i >= 0)) - 150);
+    return {page: r.page, about: r.about, language: r.language, excerpt: r.text.slice(at, at + 700)};
+  });
+}
+
+/** Opens a page of the workspace in its preview (the demo server's navigate). */
+async function openPage(workspace, page, lang) {
+  const response = await fetch(`/demo/workspaces/${encodeURIComponent(workspace.name)}/navigate`, {
+    method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({page, lang}),
+  });
+  return response.ok;
+}
+
+/**
+ * A delegation on a call without the computer (the page tools only): answered from the site instead of refused, so
+ * "这个团队有多少人" still gets its answer. Returns the text of a finished task result, or null when nothing matches.
+ */
+export async function answerFromSite(agent, request, heard = '') {
+  const workspace = demoWorkspace(agent);
+  if (!workspace?.pages.length) return null;
+  const lang = /[\u4e00-\u9fff]/.test(`${heard}${request}`) ? 'zh' : 'en';
+  const found = await searchSite(workspace, request, lang);
+  if (!found.length) {
+    // Nothing matches word for word (often a Chinese question about an English-only site): the site's summary.
+    if (!workspace.summary) return null;
+    await openPage(workspace, workspace.pages[0].page, lang);
+    return {page: workspace.pages[0].page,
+      text: `result done\nAbout ${workspace.site} (its first page is on screen): ${workspace.summary}`};
+  }
+  await openPage(workspace, found[0].page, lang);
+  return {page: found[0].page,
+    text: `result done\nFrom ${workspace.site}, now on screen (${found[0].page}):\n`
+      + found.map(f => `[${f.page}] ${f.excerpt}`).join('\n')};
 }
 
 /**
@@ -142,11 +233,19 @@ export async function runDemoTool(agent, call, heard = '') {
   if (!workspace?.pages.length || !PAGE_TOOLS.has(call?.name)) return null;
   const {page} = call.arguments ?? {};
   const lang = /[\u4e00-\u9fff]/.test(heard) ? 'zh' : heard.trim() ? 'en' : call.arguments?.lang === 'zh' ? 'zh' : 'en';
+  if (call.name === 'search_site') {
+    const found = await searchSite(workspace, String(call.arguments?.query ?? ''), lang);
+    if (!found.length) {
+      if (!workspace.summary) return {matches: [], note: 'nothing on the site matches; say so briefly'};
+      await openPage(workspace, workspace.pages[0].page, lang);
+      return {shown: workspace.pages[0].page, matches: [], summary: workspace.summary,
+        note: 'no passage matches word for word; answer from the summary if it covers the question'};
+    }
+    await openPage(workspace, found[0].page, lang);
+    return {shown: found[0].page, matches: found.map(({page, about, excerpt}) => ({page, about, excerpt}))};
+  }
   if (!workspace.pages.some(p => p.page === page)) return {error: `no page ${page}`};
-  const response = await fetch(`/demo/workspaces/${encodeURIComponent(workspace.name)}/navigate`, {
-    method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({page, lang}),
-  });
-  if (!response.ok) return {error: `the preview could not open ${page}`};
+  if (!(await openPage(workspace, page, lang))) return {error: `the preview could not open ${page}`};
   const result = {page, shown: true};
   if (call.name === 'read_page') {
     const source = workspace.pages.find(p => p.page === page)?.text;

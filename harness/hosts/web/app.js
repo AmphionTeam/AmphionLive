@@ -9,8 +9,8 @@ import {MemoryView} from './memory.js';
 import {VoiceprintView} from './voiceprint.js';
 import {attachActivity, hasSummary, renderActivity} from './task-card.js';
 import {icon, mountIcons} from './ui-icons.js';
-import {WorkspacePreview, demoAutoApproves, demoHasPageTools, demoRank, demoSessionTools, demoVoiceInstructions,
-  demoWorkspace, demoWorkspaces, loadDemoWorkspaces, runDemoTool}
+import {WorkspacePreview, answerFromSite, demoAutoApproves, demoHasPageTools, demoRank, demoSessionTools,
+  demoVoiceInstructions, demoWorkspace, demoWorkspaces, loadDemoWorkspaces, runDemoTool}
   from './workspace-preview.js';
 
 const $ = id => document.getElementById(id);
@@ -1495,8 +1495,9 @@ function renderTask(current, t) {
   if (follow) box.scrollTop = box.scrollHeight;
 }
 
-const PAGE_TOOL_NAMES = new Set(['show_page', 'read_page']);
-const TOOL_STATES = {done: '已完成', failed: '失败', skipped: '已忽略', refused: '已拒绝', delegated: '已委派', forwarded: '已转交'};
+const PAGE_TOOL_NAMES = new Set(['show_page', 'read_page', 'search_site']);
+const TOOL_STATES = {done: '已完成', failed: '失败', skipped: '已忽略', refused: '已拒绝', delegated: '已委派', forwarded: '已转交',
+  answered: '已由页面回答'};
 
 /**
  * One line in the conversation per tool the voice model called on this page: its name and arguments, how it went,
@@ -1541,10 +1542,19 @@ function heard(current, delta, text) {
  */
 async function runClientTool(current, session, frame) {
   if (frame.name === 'delegate' && current.pageToolsOnly) {
-    // No computer on this call: say so, so the model does not wait for a result that never comes.
-    const refusal = 'result failed\nDelegation is off for this call. Use show_page or read_page, or tell the user it cannot be done here.';
-    session.sendToolResult(refusal);
-    toolCaption(frame, {state: 'refused', result: refusal, note: '委派已关闭，未交给后端模型'});
+    // No computer on this call: answer the request from the site (search, open the best page) as a finished task,
+    // so the model has something to say; only when nothing matches is it told this cannot be done here.
+    const started = performance.now();
+    const answer = await answerFromSite(current.agent, String(frame.arguments?.text ?? ''), current.heard ?? '')
+      .catch(() => null);
+    if (call !== current || current.session !== session) return;
+    const text = answer?.text
+      ?? 'result failed\nDelegation is off for this call and nothing on the site matches. Tell the user briefly.';
+    session.sendToolResult(text);
+    current.clientToolAt = Date.now();
+    toolCaption(frame, answer
+      ? {state: 'answered', result: text, ms: performance.now() - started, note: `委派已关闭：已从网站找到答案并打开 ${answer.page}`}
+      : {state: 'refused', result: text, note: '委派已关闭，网站上也没有找到相关内容'});
     return;
   }
   const key = `${frame.name} ${JSON.stringify(frame.arguments ?? {})}`;
