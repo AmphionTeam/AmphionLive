@@ -1,0 +1,127 @@
+import {afterEach, expect, it, vi} from 'vitest';
+import {Context} from '@deepseek-ai/cordis';
+import {LiveCodeController} from '../harness/hosts/dsh/src/controller.js';
+import {LivecodeVoiceRuntime} from '../harness/hosts/dsh/src/voice-runtime.js';
+import type {DesktopVoiceOwner} from '../harness/hosts/dsh/src/desktop-bridge.js';
+import type {DshAgent} from '../harness/hosts/dsh/src/dsh-types.js';
+
+const helper = vi.hoisted(() => ({
+  start: vi.fn<() => Promise<void>>(),
+  dispose: vi.fn<() => Promise<void>>(),
+  owners: [] as DesktopVoiceOwner[],
+  exits: [] as (() => void)[],
+}));
+vi.mock('../harness/hosts/dsh/src/desktop.js', () => ({
+  DesktopVoicePet: class {
+    constructor(owner: DesktopVoiceOwner, onExit: () => void) {
+      helper.exits.push(onExit);
+      helper.owners.push(owner);
+    }
+    start = helper.start;
+    dispose = helper.dispose;
+  },
+}));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.clearAllMocks();
+  helper.owners.length = 0;
+  helper.exits.length = 0;
+  vi.useRealTimers();
+});
+
+it('shares one startup across selection changes and attaches without creating audio', async () => {
+  vi.stubEnv('DSH_DESKTOP_NODE_EXECUTABLE', 'test-desktop');
+  let ready!: () => void;
+  helper.start.mockReturnValue(
+    new Promise<void>(resolve => {
+      ready = resolve;
+    })
+  );
+  helper.dispose.mockResolvedValue();
+  const ctx = new Context();
+  const runtime = new LivecodeVoiceRuntime(ctx);
+  const createAudioEngine = vi.fn();
+  const controller = new LiveCodeController(ctx, {createAudioEngine}, runtime);
+  const first = controller.attachDesktop({
+    id: 'a',
+    session: {snapshotEvents: () => []},
+  } as unknown as DshAgent);
+  const second = controller.attachDesktop({
+    id: 'b',
+    session: {snapshotEvents: () => []},
+  } as unknown as DshAgent);
+  await vi.waitFor(() => expect(helper.start).toHaveBeenCalledTimes(1));
+  expect(helper.owners[0].snapshot()?.selectedSessionId).toBe('b');
+  ready();
+  await Promise.all([first, second]);
+  expect(runtime.viewFor('b').desktopConnected).toBe(true);
+  controller.setExternalSurface(true);
+  await helper.owners[0].command({sessionId: 'b', action: 'mode-plain'});
+  expect(runtime.viewFor('b')).toMatchObject({
+    uiMode: 'plain',
+    externalSurface: false,
+    lifecycle: 'off',
+  });
+  await helper.owners[0].command({sessionId: 'b', action: 'mode-pet'});
+  expect(runtime.viewFor('b')).toMatchObject({
+    uiMode: 'pet',
+    externalSurface: false,
+    lifecycle: 'off',
+  });
+  expect(createAudioEngine).not.toHaveBeenCalled();
+  await controller.dispose();
+  expect(helper.dispose).toHaveBeenCalledTimes(1);
+  expect(runtime.viewFor('b').desktopConnected).toBe(false);
+  runtime.dispose();
+});
+
+it('reports failed helper startup and permits retry without leaking its bridge', async () => {
+  vi.stubEnv('DSH_DESKTOP_NODE_EXECUTABLE', 'test-desktop');
+  helper.start.mockRejectedValueOnce(new Error('helper failed')).mockResolvedValue();
+  helper.dispose.mockResolvedValue();
+  const ctx = new Context();
+  const runtime = new LivecodeVoiceRuntime(ctx);
+  const controller = new LiveCodeController(ctx, {}, runtime);
+  await expect(
+    controller.attachDesktop({id: 'a', session: {snapshotEvents: () => []}} as unknown as DshAgent)
+  ).rejects.toThrow('helper failed');
+  expect(helper.dispose).toHaveBeenCalledTimes(1);
+  expect(runtime.viewFor('a').desktopConnected).toBe(false);
+  await controller.attachDesktop({
+    id: 'a',
+    session: {snapshotEvents: () => []},
+  } as unknown as DshAgent);
+  expect(runtime.viewFor('a').desktopConnected).toBe(true);
+  await controller.dispose();
+  expect(helper.dispose).toHaveBeenCalledTimes(2);
+  runtime.dispose();
+});
+
+it('recovers an exited helper without audio, keeps the title current, and cancels recovery on dispose', async () => {
+  vi.stubEnv('DSH_DESKTOP_NODE_EXECUTABLE', 'test-desktop');
+  vi.useFakeTimers();
+  helper.start.mockResolvedValue();
+  helper.dispose.mockResolvedValue();
+  const ctx = new Context();
+  const runtime = new LivecodeVoiceRuntime(ctx);
+  const createAudioEngine = vi.fn();
+  const controller = new LiveCodeController(ctx, {createAudioEngine}, runtime);
+  const events = [{type: 'session/title', data: {title: '项目检查'}}];
+  const agent = {id: 'a', session: {snapshotEvents: () => events}} as unknown as DshAgent;
+  await controller.attachDesktop(agent);
+  expect(helper.owners[0].snapshot()?.sessionTitle).toBe('项目检查');
+  events.push({type: 'session/title', data: {title: '新标题'}});
+  expect(helper.owners[0].snapshot()?.sessionTitle).toBe('新标题');
+  helper.exits[0]();
+  expect(runtime.viewFor('a').desktopConnected).toBe(false);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(helper.start).toHaveBeenCalledTimes(2);
+  expect(runtime.viewFor('a').desktopConnected).toBe(true);
+  expect(helper.owners[1].snapshot()?.selectedSessionId).toBe('a');
+  expect(createAudioEngine).not.toHaveBeenCalled();
+  helper.exits[1]();
+  await controller.dispose();
+  await vi.advanceTimersByTimeAsync(30000);
+  expect(helper.start).toHaveBeenCalledTimes(2);
+  runtime.dispose();
+});

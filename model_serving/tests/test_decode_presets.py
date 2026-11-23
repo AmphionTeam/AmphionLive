@@ -73,3 +73,37 @@ def test_gate_holds_a_yield_until_the_user_has_spoken():
     assert not fires and state.yield_pending
     fires, _ = advance_yield(state, 0.0, speaking=True, user_run=3)
     assert fires
+
+
+def test_delayed_score_can_use_confirmed_speech_from_the_same_reply():
+    # Five loud blocks, then the head crosses the threshold eight frames after the
+    # last confirmed gate. A single new loud block at the peak is insufficient.
+    def run(grace, *, next_reply=False, gap=8):
+        state = gated([])
+        state.yield_speech_grace_frames = grace
+        state.last_confirmed_speech = None
+        state.rid = 1
+        for state.f, run_length in enumerate([1, 2, 3, 3, 3, 3] + [0] * (gap - 1)):
+            assert not advance_yield(state, 0.0, speaking=True, user_run=run_length)[0]
+        state.f += 1
+        state.rid += int(next_reply)
+        return advance_yield(state, 0.04, speaking=True, user_run=1)[0]
+
+    assert run(10)
+    assert not run(0)
+    assert not run(10, gap=11)
+    assert not run(10, next_reply=True)
+
+
+def test_grace_does_not_arm_on_noise_or_survive_a_consumed_yield():
+    state = gated([])
+    state.yield_speech_grace_frames = 10
+    state.last_confirmed_speech = None
+    state.f, state.rid = 1, 1
+    assert not advance_yield(state, 0.09, speaking=True, user_run=0)[0]
+    state.f += 1
+    advance_yield(state, 0, speaking=True, user_run=3)
+    state.f += 1
+    advance_yield(state, 0, speaking=True, consumed=True, user_run=3)
+    state.f += 1
+    assert not advance_yield(state, 0.09, speaking=True, user_run=0)[0]

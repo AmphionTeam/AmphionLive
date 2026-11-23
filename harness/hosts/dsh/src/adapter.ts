@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {basename} from 'node:path';
 import {TaskReporter} from '@amphionlive/core/task-reporter';
 import type {
   ApprovalView,
@@ -57,6 +58,10 @@ const INTERRUPT_GIVE_UP_MS = 30_000;
 const APPROVAL_VOICE_TIMEOUT_MS = 60_000;
 /** Trajectory labels the injected transcript with this kind and shows it as a notice. */
 const TRANSCRIPT_SOURCE = {kind: 'livecode-transcript', form: 'notice'};
+/** User-message sources that are the conversation itself, not context DSH injects. */
+const CONTEXT_SOURCES = new Set(['user', TRANSCRIPT_SOURCE.kind]);
+
+type ApprovalOutcome = 'allowed-once' | 'rejected' | 'handed-off';
 
 /** A running task being aborted so new instructions can replace its current step. */
 interface Interrupt {
@@ -84,6 +89,10 @@ export class DshHarnessAdapter implements HarnessAdapter {
   private readonly approvals = new Map<string, PendingApproval>();
   private taskSequence = 0;
   private pendingTaskId: TaskId | undefined;
+  /** The follow-up message that carries the pending task, until a turn admits it. */
+  private pendingMessageId: string | undefined;
+  /** How the approval being withdrawn was settled, for its history row. */
+  private approvalOutcome: ApprovalOutcome | undefined;
   private activeTaskId: TaskId | undefined;
   private lastAssistantText = '';
   private completedReply: string | undefined;
@@ -144,11 +153,24 @@ export class DshHarnessAdapter implements HarnessAdapter {
     return {...resolved, sessionId: this.agent.session.id};
   }
 
+  /**
+   * The conversation as the user had it, like Pi's: what the user said, earlier voice
+   * transcripts and the agent's replies. DSH also logs what it injects for the agent as user
+   * messages (workspace instructions, runtime and time context, skill catalogs), and those
+   * are neither the user's words nor something the voice should answer.
+   */
   async readContext(): Promise<ContextItem[]> {
     const items: ContextItem[] = [];
+    // Each DSH conversation works in its own directory: the header's cwd until a change.
+    let directory = this.agent.session.header?.cwd;
     for (const event of this.agent.session.snapshotEvents()) {
+      if (event.type === 'working-directory/change') {
+        directory = (event.data as {cwd?: unknown}).cwd;
+        continue;
+      }
       const user = eventData(event, 'user/message');
       if (user) {
+        if (user.source && !CONTEXT_SOURCES.has(user.source.kind)) continue;
         const content = textFromContent(user.content);
         if (content) items.push({role: 'user', content});
         continue;
@@ -159,6 +181,9 @@ export class DshHarnessAdapter implements HarnessAdapter {
         if (content) items.push({role: 'assistant', content});
       }
     }
+    // Newest, so it outlasts a long conversation in the context budget.
+    if (typeof directory === 'string' && directory)
+      items.push({role: 'user', content: workspaceLine(directory)});
     return items;
   }
 
@@ -199,7 +224,7 @@ export class DshHarnessAdapter implements HarnessAdapter {
         throw error;
       }
       // Only a cancel that went through supersedes the queued instructions.
-      this.pendingTaskId = undefined;
+      this.clearPending();
       this.submissions.clear();
       this.admittedDelegations.clear();
       this.emitSubmission(current, text, mode, delegationId, origin);
@@ -212,8 +237,9 @@ export class DshHarnessAdapter implements HarnessAdapter {
       return current;
     }
     const taskId = this.createTaskId();
-    this.pendingTaskId = taskId;
     const message = createUserMessage(text);
+    this.pendingTaskId = taskId;
+    this.pendingMessageId = message.id;
     if (delegationId) this.submissions.set(message.id, [delegationId]);
     this.emitSubmission(taskId, text, 'new', delegationId, origin);
     this.agent.followup(message);
@@ -243,9 +269,12 @@ export class DshHarnessAdapter implements HarnessAdapter {
     const pending = taskId === this.pendingTaskId;
     if (taskId !== this.activeTaskId && !pending && !interrupted) return;
     if (interrupted) this.clearInterrupt();
-    if (pending) this.pendingTaskId = undefined;
+    const queuedOnly = pending && taskId !== this.activeTaskId && this.onlyPendingQueued();
+    if (pending) this.clearPending();
     this.submissions.clear();
-    this.agent.cancel({kind: 'user'});
+    // A voice task still waiting behind someone else's turn leaves that turn running.
+    if (queuedOnly) this.agent.inbox.clear();
+    else this.agent.cancel({kind: 'user'});
     if (taskId !== this.activeTaskId) {
       this.emit({type: 'task.failed', taskId, error: 'Task aborted', aborted: true});
     }
@@ -289,7 +318,9 @@ export class DshHarnessAdapter implements HarnessAdapter {
     this.approvals.delete(requestId);
     clearTimeout(pending.timer);
     pending.resolve(approved ? 'allowed-once' : 'rejected');
+    this.approvalOutcome = approved ? 'allowed-once' : 'rejected';
     this.emit({type: 'approval.cancelled', requestId});
+    this.approvalOutcome = undefined;
   }
 
   onBackendEvent(listener: (event: BackendEvent) => void): Disposable {
@@ -419,7 +450,7 @@ export class DshHarnessAdapter implements HarnessAdapter {
       if (this.voiceSessionId !== undefined) {
         this.runtime?.setApproval(this.voiceSessionId, approval);
       }
-      this.publish(approvalNote(approval));
+      this.publish(approvalNote(approval, this.approvalOutcome));
     },
     showSessionMark: (mark: SessionMark) => {
       this.publish(markNote(mark));
@@ -498,7 +529,7 @@ export class DshHarnessAdapter implements HarnessAdapter {
   private handleTurnStart(): void {
     if (this.listeners.size === 0) return;
     const taskId = this.pendingTaskId ?? this.createTaskId();
-    this.pendingTaskId = undefined;
+    this.clearPending();
     this.activeTaskId = taskId;
     this.lastAssistantText = '';
     this.completedReply = undefined;
@@ -515,6 +546,14 @@ export class DshHarnessAdapter implements HarnessAdapter {
    * claimed — continues the task past the reply it just finished.
    */
   private handleUserMessage(id: string): void {
+    // A running turn that admits the pending follow-up now works on the voice task.
+    if (this.pendingTaskId && id === this.pendingMessageId && !this.interrupt) {
+      this.adoptPending();
+      for (const delegationId of this.submissions.get(id) ?? [])
+        this.admittedDelegations.add(delegationId);
+      this.submissions.delete(id);
+      return;
+    }
     const taskId = this.activeTaskId;
     if (!taskId || this.interrupt) return;
     const reply = this.completedReply;
@@ -667,7 +706,9 @@ export class DshHarnessAdapter implements HarnessAdapter {
           this.approvals.delete(requestId);
           entry.delegate();
           // The core keeps an approval until told otherwise.
+          this.approvalOutcome = 'handed-off';
           this.emit({type: 'approval.cancelled', requestId});
+          this.approvalOutcome = undefined;
         }, APPROVAL_VOICE_TIMEOUT_MS),
       };
       pending.timer.unref();
@@ -733,20 +774,56 @@ export class DshHarnessAdapter implements HarnessAdapter {
     const interrupt = this.interrupt;
     if (!interrupt || !interrupt.settled || this.agent.status !== 'idle' || this.disposed) return;
     this.clearInterrupt();
-    this.pendingTaskId = interrupt.taskId;
+    this.queueInterrupted(interrupt);
+  }
+
+  private queueInterrupted(interrupt: Interrupt): void {
     const message = createUserMessage(interrupt.texts.join('\n\n'));
+    this.pendingTaskId = interrupt.taskId;
+    this.pendingMessageId = message.id;
     if (interrupt.submissionIds.length) this.submissions.set(message.id, interrupt.submissionIds);
     this.agent.followup(message);
   }
 
-  /** Fails an interrupt whose task never stopped, so the session does not wait on it forever. */
+  /** Starts the pending task inside the turn that admitted its message. */
+  private adoptPending(): void {
+    const taskId = this.pendingTaskId!;
+    this.clearPending();
+    this.activeTaskId = taskId;
+    this.lastAssistantText = '';
+    this.completedReply = undefined;
+    this.replyDelegations = undefined;
+    this.admittedDelegations.clear();
+    this.taskError = undefined;
+    this.reporter.reset();
+    this.emit({type: 'task.started', taskId});
+  }
+
+  private clearPending(): void {
+    this.pendingTaskId = undefined;
+    this.pendingMessageId = undefined;
+  }
+
+  /** Whether the agent's queue holds nothing but the pending voice message. */
+  private onlyPendingQueued(): boolean {
+    const inbox = this.agent.inbox;
+    const queued = [...(inbox?.nextTurn ?? []), ...(inbox?.nextStep ?? [])];
+    return queued.length > 0 && queued.every(message => message.id === this.pendingMessageId);
+  }
+
+  /**
+   * Stops waiting for a turn that ignores its cancel: the new instructions queue
+   * behind it instead of being dropped, and the stuck turn's result is not read out.
+   * Like the wait itself, this says nothing about the interrupted step.
+   */
   private abandonInterrupt(interrupt: Interrupt): void {
     if (this.interrupt !== interrupt) return;
     this.resumeInterrupted();
     if (this.interrupt !== interrupt) return;
     this.clearInterrupt();
     if (this.activeTaskId === interrupt.taskId) this.activeTaskId = undefined;
-    this.emit({type: 'task.failed', taskId: interrupt.taskId, error: 'Agent did not stop'});
+    this.reporter.unwatch();
+    this.queueInterrupted(interrupt);
   }
 
   private clearInterrupt(): void {
@@ -775,6 +852,11 @@ export class DshHarnessAdapter implements HarnessAdapter {
 }
 
 /** One user-role message with a fresh identity, matching createUserMessage. */
+/** Tells the voice which project the conversation is in, so requests about it are delegated. */
+export function workspaceLine(directory: string): string {
+  return `(This conversation works in the project ${JSON.stringify(basename(directory) || directory)}, at ${directory}. The coding agent can read and change its files.)`;
+}
+
 function createUserMessage(
   text: string,
   source: DshUserMessage['source'] = {kind: 'user'}

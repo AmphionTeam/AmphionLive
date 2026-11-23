@@ -18,6 +18,8 @@ const commandSchema = z.strictObject({
     'voice',
     'ptt-on',
     'ptt-off',
+    'mute',
+    'unmute',
     'record-on',
     'record-off',
   ]),

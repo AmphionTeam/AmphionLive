@@ -18,6 +18,8 @@ from typing import Optional
 import torch
 import torch.nn.functional as F
 
+from amphionlive1.talker import apply_initial_silence
+
 ROW_BUCKETS = (1, 2, 3, 4, 6, 8, 12, 16, 24, 32)
 
 
@@ -209,6 +211,7 @@ class BatchedTurn:
         from dots_tts.models.dots_tts.model import _GenerateState
         from amphionlive1.stream_vocoder import StreamingVocoder
         self.model, self.dots, self.llm = model, model.dots, llm
+        self.initial_silence = getattr(model, 'talker_initial_silence', ())
         tok = self.dots.tokenizer
         self.prefix = tok.encode(TTS_INTERLEAVE_PREFIX, add_special_tokens=False)
         self.tce = self.dots.core.text_cond_end_id
@@ -312,13 +315,14 @@ class BatchedTurn:
     def consume_front(self, patch):
         """The patch into the FM history and the vocoder's front; returns the patch encoder's input."""
         dots, st = self.dots, self.state
+        patch = apply_initial_silence(patch, self.initial_silence, self.patches, self.tce_pushed)
         for_llm = dots._prepare_patch_encoder_input(patch, already_normalized=True)
         dots._append_history_chunk(st, patch)
         self.pending.append(self.svoc.front(dots.core.io_helper.denormalize(patch)))
         return for_llm
 
     def encode_alone(self, for_llm):
-        """dots' own patch encoder for this reply (a copy of its output: see ``consume_request``)."""
+        """dots' own patch encoder for this reply (copy its shared graph output before the next reply uses it)."""
         dots, st = self.dots, self.state
         emb, st.patch_encoder_state = dots._get_patch_encoder_inference().decode_patch_with_state(
             for_llm, st.patch_encoder_state, optimize=dots._optimize_enabled,
@@ -326,16 +330,7 @@ class BatchedTurn:
         return emb.clone()
 
     def consume_request(self, patch):
-        dots, st = self.dots, self.state
-        for_llm = dots._prepare_patch_encoder_input(patch, already_normalized=True)
-        dots._append_history_chunk(st, patch)
-        emb, st.patch_encoder_state = dots._get_patch_encoder_inference().decode_patch_with_state(
-            for_llm, st.patch_encoder_state, optimize=dots._optimize_enabled,
-            bucket_resolver=dots._resolve_generate_length_bucket, dtype=st.fm_sequence.dtype)
-        self.pending.append(self.svoc.front(dots.core.io_helper.denormalize(patch)))
-        # dots' compiled steps return their CUDA-graph output buffers, which the next reply's call overwrites: keep
-        # a copy (the batched LLM call reads every reply's embedding after all patch encoders ran).
-        return emb.clone()
+        return self.encode_alone(self.consume_front(patch))
 
     def after_consume(self, hidden) -> None:
         self.state.llm_hiddens = hidden

@@ -91,3 +91,16 @@ def test_readout_batched_rows_and_checkpoints_without_null_state():
     assert 'null_hidden' not in plain.audio_yield_head.config and default_yield_readout(plain) == 'real'
     with pytest.raises(ValueError):
         readout_yield_logits(plain, torch.randn(8), torch.randn(6), text=torch.tensor(True), readout='null')
+
+
+def test_calibration_retains_real_floor_and_reports_unmodified_auxiliary_logits():
+    model = _model(True)
+    hidden, audio = torch.randn(3, 1, 8), torch.randn(3, 1, 6)
+    text = torch.tensor([[True], [False], [True]])
+    result, history, real, null = readout_yield_logits(
+        model, hidden, audio, text=text, readout='either', null_penalty=2.77)
+    unscaled, other_history, _, other_null = readout_yield_logits(
+        model, hidden, audio, text=text, readout='either')
+    assert torch.allclose(null, other_null) and torch.equal(history, other_history)
+    assert torch.allclose(result, torch.maximum(real.float(), null.float() - 2.77))
+    assert torch.equal(result[1], unscaled[1]) and torch.all(result >= real)

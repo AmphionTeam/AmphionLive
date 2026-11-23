@@ -215,7 +215,7 @@ installer never trusts the hooks for the user: they are reviewed in Codex CLI's 
 | `setVoiceApprovals`, `summarizeText`, `complete` | Not implemented: no paste summaries and no draft cleanup |
 | `ui` | State returned in MCP results: the status, the caption, and messages (notices and settled exchange lines) that `listen` and every tool call hand back. No level meter, no approval card, no `showDraft`: draft mode is refused |
 | `watchDraft`, `setStandby`, `expectFrontendModel` | No-ops |
-| Voice guidance | None; the `SessionStart` hook adds a short context ("LiveCode plugin is available…"), and the skill carries the instructions |
+| Voice guidance | The `live` skill carries `VOICE_AGENT_GUIDANCE`'s three points, since a plugin cannot edit Codex CLI's system prompt; the `SessionStart` hook adds a short context ("LiveCode plugin is available…") |
 
 ### The cooperative hand-off
 
@@ -255,7 +255,9 @@ DSH itself. It keeps its own `LiveCodeController` (`src/controller.ts`) instead 
 shared one, because:
 
 - one DSH process serves many sessions and agents, and voice belongs to one agent at a
-  time: a start from another session is refused until voice stops;
+  time: the one whose conversation a client opened last. Opening another conversation
+  moves voice there (`followConversation` in `src/controller.ts`), and a command from
+  any other session is refused;
 - the voice window and desktop pet run in a separate Electron helper, and clients drive
   push-to-talk with operation tokens
   (`/live ptt down|up|tap|cancel <token> <epoch> <generation>`);
@@ -268,7 +270,7 @@ It shares `startLiveSession` and `memoriesBeside` (core), `selectFrontend` with 
 frontends registered, `withVoiceLog` (lab), `microphoneLock` and `failureReason`
 (`@amphionlive/core/host-support`), and only `createAudioEngine`, `createCodexProvider` and
 `diagnosticLog` from `@amphionlive/controller`. Nothing else in the shared controller
-reaches DSH: `setup`, `notify`, `remember`, `text`, `draft`, `mute`, `talk`, `status`,
+reaches DSH: `setup`, `notify`, `remember`, `text`, `draft`, `talk`, `status`,
 `config` and the FlexiSLM `mode` are not DSH actions, and a feature added to
 `harness/controller` must be ported to `src/commands.ts` and the DSH controller to reach
 DSH.
@@ -279,6 +281,7 @@ DSH.
 | `mode [pet\|plain]` | The desktop presentation |
 | `record [on\|off]` (internal) | Records sessions started after the change |
 | `export [current\|all\|<session-id>]` (internal) | Exports sessions without resuming their agents |
+| `mute`, `unmute` | The microphone, while voice is on, as in Pi |
 | `ptt [on\|off]` | Push-to-talk; the key is `LIVECODE_PTT_KEY`, **F1** to **F12**, by default **F8** |
 | `devices`, `voice` | Pickers, while voice is off; kept in memory only |
 | `start-owned`, `stop-owned`, `surface external\|builtin`, `ptt down\|up\|tap\|cancel …` | Hidden: used by the client, the voice window and the pet API |
@@ -294,8 +297,8 @@ API in [reference/dsh-pet-api.md](../reference/dsh-pet-api.md).
 | Member | How DSH meets it |
 | --- | --- |
 | `getCodexCredential` | The Codex CLI login file only, with the DSH session id |
-| `readContext` | The session's `user/message` and `assistant/message` events |
-| `submit` | `new`: `agent.followup`. `steer`: `agent.steer`. `interrupt`: `agent.cancel({kind: 'user'})`, then a resubmission on the same task once the agent is idle; the task fails if the turn has not stopped after 30 s |
+| `readContext` | The user's own `user/message` events, earlier voice transcripts and `assistant/message` events, without what DSH injects for the agent; then one line naming the conversation's working directory |
+| `submit` | `new`: `agent.followup`. `steer`: `agent.steer`. `interrupt`: `agent.cancel({kind: 'user'})`, then a resubmission on the same task once the agent is idle; if the turn has not stopped after 30 s, the resubmission queues behind it instead. A `new` task admitted into a turn already running starts there |
 | `listCommands`, `runCommand` | DSH's command runtime, without `/live-note` and `/live-export-log` |
 | `cancel` | `agent.cancel({kind: 'user'})`, for LiveCode's own task only |
 | `answerApproval` | While voice is on, claims the agent's `approval/request` waterfall and resolves `allowed-once` or `rejected`; after 60 s, or on teardown, passes the request down the chain to DSH's own approval UI |

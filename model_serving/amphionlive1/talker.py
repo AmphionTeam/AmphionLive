@@ -36,6 +36,36 @@ from amphionlive1 import talker_tags, talker_text
 from amphionlive1.layout import DOTS_SR, SR
 
 
+DEFAULT_INITIAL_SILENCE_PATCHES = 2
+
+
+def add_initial_silence_argument(parser):
+    parser.add_argument('--talker-initial-silence-patches', type=int, choices=(0, 1, 2),
+                        default=DEFAULT_INITIAL_SILENCE_PATCHES,
+                        help='silent 160 ms acoustic patches at the start of each reply (default: %(default)s)')
+
+
+@torch.no_grad()
+def initial_silence_patches(dots, count: int) -> tuple[torch.Tensor, ...]:
+    """Encode digital silence once, using the reference dots double-streaming silence window."""
+    if not count:
+        return ()
+    patch_size = int(dots.core.latent_patch_size)
+    device = next(dots.core.parameters()).device
+    # The upstream encoder uses ten patches of silence so the first patches have the same boundary context.
+    samples = torch.zeros(1, 1, 10 * patch_size * dots.vocoder.hop_size, device=device)
+    means, _ = dots._get_vocoder_inference().extract_latents(samples).chunk(2, dim=1)
+    latents = means[:, :, :count * patch_size].transpose(1, 2)
+    return dots.core.io_helper.normalize(latents).split(patch_size, dim=1)
+
+
+def apply_initial_silence(patch, silence_patches, index, text_finished):
+    """Use the same patch for acoustic history and playback. A short reply can reach its text end early."""
+    if index < len(silence_patches) and not text_finished:
+        return silence_patches[index].to(patch)
+    return patch
+
+
 class DotsTurn:
     """dots for one reply, driven on the Thinker clock: one text slot, then one patch."""
 
@@ -52,6 +82,7 @@ class DotsTurn:
         dx.dots_on_path()
         from dots_tts.data.pipelines.tts_pipeline import TTS_INTERLEAVE_PREFIX
         self.model, self.dots = model, model.dots
+        self.initial_silence = getattr(model, 'talker_initial_silence', ())
         tok = self.dots.tokenizer
         self.prefix = tok.encode(TTS_INTERLEAVE_PREFIX, add_special_tokens=False)
         self.tce = self.dots.core.text_cond_end_id
@@ -152,6 +183,7 @@ class DotsTurn:
     def _patch(self) -> None:
         patch = self.dots._decode_next_audio(self.state, g_cond=self.g_cond, ode_method=self.ode[0],
                                              num_steps=self.ode[1], guidance_scale=self.ode[2])
+        patch = apply_initial_silence(patch, self.initial_silence, self.patches, self.tce_pushed)
         self.dots._consume_audio_patch(self.state, audio_patch=patch)
         self.patches += 1
         fast = bool(getattr(self.dots, '_optimize_enabled', False))
@@ -497,6 +529,8 @@ def _talker_main(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: floa
         # graph recompile during live replies (5-20 s stalls).
         torch.set_num_threads(cpu_threads)
     with torch.autocast('cuda', dtype=torch.bfloat16):
+        model.talker_initial_silence = initial_silence_patches(
+            dots, cfg.get('talker_initial_silence_patches', DEFAULT_INITIAL_SILENCE_PATCHES))
         g_cond = voice_condition(model, load_wave(voice_ref), device)
         if optimize and warmup_patches > 0:
             warm_up_talker(model, g_cond, warmup_patches)
@@ -658,6 +692,8 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
             voices[path] = voice_condition(model, load_wave(path), device)
         return voices[path]
     with torch.autocast('cuda', dtype=torch.bfloat16):
+        model.talker_initial_silence = initial_silence_patches(
+            dots, cfg.get('talker_initial_silence_patches', DEFAULT_INITIAL_SILENCE_PATCHES))
         g_cond = voice(voice_ref)
         if optimize and warmup_patches > 0:
             keep, DotsTurn.batch_vocoder = DotsTurn.batch_vocoder, False

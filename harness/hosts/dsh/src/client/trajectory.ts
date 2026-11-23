@@ -77,6 +77,13 @@ function seconds(ms: number): string {
   return `${Math.round(ms / 1000)}s`;
 }
 
+const APPROVAL_SETTLED = {
+  cancelled: 'Voice approval cancelled',
+  'allowed-once': 'Voice approval allowed once',
+  rejected: 'Voice approval rejected',
+  'handed-off': 'No voice answer in time; approve in the DSH dialog',
+} as const;
+
 /** The row text for a note, or undefined for notes Trajectory leaves out. */
 export function trajectoryNoteText(note: LivecodeNote): string | undefined {
   switch (note.kind) {
@@ -91,7 +98,7 @@ export function trajectoryNoteText(note: LivecodeNote): string | undefined {
     case 'approval':
       return note.data.kind === 'pending'
         ? `Approval asked by voice: ${note.data.title ?? ''}${note.data.summary ? `\n${note.data.summary}` : ''}`
-        : 'Voice approval cancelled';
+        : APPROVAL_SETTLED[note.data.kind];
     case 'notice':
       return `LiveCode ${note.data.level}: ${note.data.message}`;
     case 'status':

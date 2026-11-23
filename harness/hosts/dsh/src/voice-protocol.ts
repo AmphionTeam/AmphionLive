@@ -125,7 +125,7 @@ const liveStatusSchema = z
     state: liveStateSchema,
     working: z.boolean().optional(),
     reason: z.string().max(1024).optional(),
-    muted: z.boolean().optional(), // Historical notes from the former DSH mute control.
+    muted: z.boolean().optional(),
     talk: z.enum(['idle', 'held', 'turn']).optional(),
   })
   .readonly();
@@ -183,7 +183,7 @@ const approvalDataSchema = z.discriminatedUnion('kind', [
     summary: z.string().optional(),
     riskCategory: z.string().optional(),
   }),
-  z.strictObject({kind: z.literal('cancelled')}),
+  z.strictObject({kind: z.enum(['cancelled', 'allowed-once', 'rejected', 'handed-off'])}),
 ]);
 
 const noteSchema = z.discriminatedUnion('kind', [

@@ -185,7 +185,7 @@ the session it serves. If `/hooks` lists none, run `livecode-codex install` agai
 
 With DSH quit, merge the two profile manifest entries as in [install.md, DSH](install.md#dsh),
 keeping every existing entry, but point the dependency at your checkout with an absolute
-path: `"livecode-dsh": "link:/absolute/path/to/LiveCode/packages/adapter-dsh"`. Do not
+path: `"livecode-dsh": "link:/absolute/path/to/AmphionLive/harness/hosts/dsh"`. Do not
 install the separate `dsh-pet` plugin: LiveCode ships its own pet assets.
 
 ```bash
@@ -243,7 +243,7 @@ Settings, recordings and exports are shared by both routes and stay where they a
 | Pi | `pi remove npm:@amphionteam/livecode-pi`, then step 7 | `pi remove ./packages/adapter-pi`, then [install.md, step 4](install.md#4-add-livecode-to-your-host) |
 | Claude Code | pass the checkout's plugin folder to `--plugin-dir` instead | pass the published package's folder instead |
 | Codex CLI | no published package | no published package |
-| DSH | change the dependency to `link:/absolute/path/to/LiveCode/packages/adapter-dsh` and run `pnpm --dir "$PROFILE" install` | change it to `npm:@amphionteam/livecode-dsh@^0.1.0`, run `pnpm --dir "$PROFILE" install`, and download the Electron runtime as in [install.md](install.md#dsh) |
+| DSH | change the dependency to `link:/absolute/path/to/AmphionLive/harness/hosts/dsh` and run `pnpm --dir "$PROFILE" install` | change it to `npm:@amphionteam/livecode-dsh@^0.1.0`, run `pnpm --dir "$PROFILE" install`, and download the Electron runtime as in [install.md](install.md#dsh) |
 
 Before switching to the published packages, remove `draft` and `switches.draft` from
 `~/.config/livecode/config.json`, or 0.1.0 stops voice

@@ -53,7 +53,7 @@ def test_account_qa_prompt_replaces_system_text_and_records_only_digest(tmp_path
         layout.system_ids = encode_system
 
         server = BatchedServer.__new__(BatchedServer)
-        server.args = SimpleNamespace(allow_prompt_overrides=False, account_prompt_test=True,
+        server.args = SimpleNamespace(allow_prompt_overrides=False, account_prompt_test=True, talker_initial_silence_patches=2,
                                       allow_long_overrides=False, user_asr=False, qa_assistant_prompt=False,
                                       record_dir=tmp_path, record_min_free_gb=0, record_stereo=False, verbose=False)
         server.engine, server.contract, server.layout = ControlledEngine(layout), layout.contract, layout

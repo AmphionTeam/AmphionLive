@@ -10,6 +10,9 @@ function voiceActions(view, pending) {
     case 'stopping': return [{label: '正在停止…', enabled: false}];
     case 'on': return [
       {label: view.talkMode === 'open' ? '正在持续聆听' : '切换为持续聆听', action: 'listen', enabled: view.talkMode !== 'open'},
+      view.status?.muted
+        ? {label: '取消静音', action: 'unmute', enabled: true}
+        : {label: '静音麦克风', action: 'mute', enabled: true},
       {label: '停止语音', action: 'stop', enabled: true},
     ];
     default: throw new Error('Unknown voice lifecycle');
