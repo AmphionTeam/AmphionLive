@@ -149,7 +149,8 @@ function terms(query) {
   return [...new Set([...words, ...cjk])];
 }
 const STOP = new Set(['the', 'and', 'what', 'who', 'are', 'how', 'many', 'about', 'can', 'you', 'tell', 'this', 'that',
-  'his', 'her', 'their', 'there', 'does', 'did', 'with', 'for', 'show', 'please', 'introduce', 'check', 'look']);
+  'his', 'her', 'their', 'there', 'does', 'did', 'with', 'for', 'show', 'please', 'introduce', 'check', 'look', 'open',
+  'page', 'site', 'project', 'projects', 'is', 'it', 'me', 'go', 'see', 'find', 'which', 'where', 'when', 'have']);
 const CJK_STOP = new Set(['帮我', '我看', '看一', '一下', '这个', '那个', '什么', '多少', '有没', '没有', '一下', '介绍', '告诉', '是什',
   '你好', '请问', '哪些', '有哪', '我想', '想知', '知道']);
 
@@ -175,11 +176,17 @@ export async function searchSite(workspace, query, lang) {
   if (!wanted.length) return [];
   const scored = [];
   for (const language of lang === 'zh' ? ['zh', 'en'] : ['en', 'zh']) {
-    for (const {page, about, text} of await allPages(workspace, language)) {
-      const lower = `${about}\n${text}`.toLowerCase();
+    const pages = (await allPages(workspace, language)).map(p => ({...p, lower: `${p.about}\n${p.text}`.toLowerCase()}));
+    // A term on few pages (a name: FlexiSLM) counts for more than one on most of them (speech, model).
+    const weight = Object.fromEntries(wanted.map(t => [t,
+      Math.log(1 + pages.length / Math.max(1, pages.filter(p => p.lower.includes(t)).length))]));
+    for (const {page, about, text, lower} of pages) {
       const hits = wanted.filter(t => lower.includes(t));
       if (!hits.length) continue;
-      const score = hits.length * 10 + hits.reduce((n, t) => n + Math.min(lower.split(t).length - 1, 5), 0);
+      // Matches in the page's name and description count double: "FlexiSLM" picks repos/FlexiSLM.html.
+      const head = `${page}\n${about}`.toLowerCase();
+      const score = hits.reduce((n, t) => n + weight[t] * (10 + Math.min(lower.split(t).length - 1, 5)
+        + (head.includes(t) ? 10 : 0)), 0);
       scored.push({page, about, text, hits, score, language});
     }
   }

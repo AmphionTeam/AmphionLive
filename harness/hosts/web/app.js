@@ -1542,6 +1542,12 @@ function heard(current, delta, text) {
  */
 async function runClientTool(current, session, frame) {
   if (frame.name === 'delegate' && current.pageToolsOnly) {
+    // The model sometimes ends its answer to a page tool with a delegate call for the same request: a result would
+    // start another reply that says the answer again. As for the page tools below: none until the user speaks.
+    if (current.clientToolAt && !((current.lastSpokeAt ?? 0) > current.clientToolAt)) {
+      toolCaption(frame, {state: 'skipped', note: '刚用页面工具回答过，用户还没有再提问，未执行，也不回结果'});
+      return;
+    }
     // No computer on this call: answer the request from the site (search, open the best page) as a finished task,
     // so the model has something to say; only when nothing matches is it told this cannot be done here.
     const started = performance.now();
