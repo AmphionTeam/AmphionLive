@@ -49,7 +49,14 @@ def worker(monkeypatch, overlap='queue'):
     w.tags = None
     w.overlap, w.gap_samples = overlap, int(DOTS_SR * 0.2)
     turns = []
-    w._new_turn = lambda: turns.append(FakeTurn()) or turns[-1]
+    def new_turn():
+        # A one-session worker has exactly one batched dots LLM row.
+        assert all(turn.done for turn in turns), 'dots LLM rows exhausted'
+        turn = FakeTurn()
+        turns.append(turn)
+        return turn
+
+    w._new_turn = new_turn
     return w, turns
 
 
@@ -100,10 +107,24 @@ def test_a_barge_in_stops_the_speaking_reply_and_drops_the_waiting_ones(monkeypa
     run(w, range(0, 6))
     say(w, 2, 6, 'de')
     dropped = w.handle(('yield', 2))                     # the frame loop yields its current reply: the newest
-    assert dropped == [('done', 2, 'yield')] and turns[1].released and not w.waiting
+    assert dropped == [('done', 2, 'yield')] and len(turns) == 1 and not w.waiting
     rest = run(w, range(6, 12))
     assert ('done', 1, 'yield') in rest and turns[0].yielded
     assert not any(item[0] == 'audio' for item in rest)
+
+
+def test_cancel_waiting_reply_and_close_releases_only_the_speaker(monkeypatch):
+    w, turns = worker(monkeypatch)
+    say(w, 1, 0, 'abc')
+    say(w, 2, 1, 'de')
+    say(w, 3, 2, 'fg')
+    assert len(turns) == 1
+    w.handle(('end', 2))
+    assert [r['rid'] for r in w.waiting] == [3]
+    w.release_all()
+    assert turns[0].released and w.reply is None and not w.waiting
+    say(w, 4, 4, 'hi')
+    assert len(turns) == 2
 
 
 def test_a_reply_with_nothing_said_is_not_waited_for(monkeypatch):
