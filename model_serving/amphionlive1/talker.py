@@ -379,7 +379,9 @@ class TalkerWorker:
 
     def _promote(self, f: int) -> None:
         """The next waiting reply speaks now (its patches were due while it waited), after a gap of silence."""
-        self.reply = reply = self.waiting.pop(0)
+        reply = self.waiting[0]
+        reply['talker'] = self._new_turn()
+        self.reply = self.waiting.pop(0)
         if reply['next_patch'] != float('inf'):
             reply['next_patch'] = min(reply['next_patch'], f + 1)
         reply['gap'] = self.gap_samples > 0
@@ -393,13 +395,15 @@ class TalkerWorker:
                 # No patch is due until the reply's start.
                 target = {'rid': rid, 'ids': [], 'hidden': [], 'text_finished': False, 'pushed': 0,
                           'text': '', 'mimo_ends': [], 'dots': None, 'next_patch': float('inf'),
-                          'yield': False, 'trace': [], 'talker': self._new_turn(), 'gap': False}
+                          'yield': False, 'trace': [], 'gap': False}
                 if self._speaking():
                     self.waiting.append(target)
                 else:
                     self._report()
                     if reply is not None and not reply['talker'].done:
                         reply['talker']._release()
+                    # Only the speaking reply owns a TTS row. Queued replies accumulate text.
+                    target['talker'] = self._new_turn()
                     self.reply = target
             if kind == 'start':
                 target['next_patch'] = message[2] + 1 + dx.SPEECH_DELAY_FRAMES
@@ -416,8 +420,6 @@ class TalkerWorker:
         if kind == 'yield':
             # The user cut in: the speaking reply stops at its next step and the waiting ones never speak.
             dropped = [('done', waiting['rid'], 'yield') for waiting in self.waiting]
-            for waiting in self.waiting:
-                waiting['talker']._release()
             self.waiting = []
             if self.reply is not None:
                 self.reply['yield'] = True
@@ -431,7 +433,6 @@ class TalkerWorker:
             elif kind == 'next_patch':
                 target['next_patch'] = message[2]
             elif kind == 'end':
-                target['talker']._release()
                 self.waiting.remove(target)
             return []
         if kind == 'token':
@@ -460,9 +461,8 @@ class TalkerWorker:
 
     def release_all(self) -> None:
         """The session is over: every reply, speaking or waiting, stops."""
-        for reply in [self.reply, *self.waiting]:
-            if reply is not None and not reply['talker'].done:
-                reply['talker']._release()
+        if self.reply is not None and not self.reply['talker'].done:
+            self.reply['talker']._release()
         self.reply, self.waiting = None, []
 
     def _report(self) -> None:
