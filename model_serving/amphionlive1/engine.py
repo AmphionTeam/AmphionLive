@@ -168,6 +168,7 @@ class ReplyTiming:
         self.vad = speech_detector() if self.force_frames else None
         self.block_voice: list[bool] = []
         self.force_voice_blocks = 0
+        self.force_run = 0      # consecutive speech blocks now
         self.force_last_voice: Optional[int] = None
         self.result_frames = math.ceil(float(force_result_after) / 0.08 - 1e-9) if force_result_after else 0
         self.result_wait: Optional[int] = None  # idle frames since an unanswered final result was read
@@ -185,15 +186,24 @@ class ReplyTiming:
 
     def _force_reply(self, f: int) -> bool:
         """Whether frame ``f`` must open a reply (see ``force_reply_after``). Speech counts only while no reply is
-        playing, so the assistant's own voice in the microphone never asks for another reply."""
+        playing, so the assistant's own voice in the microphone never asks for another reply. A block is speech when
+        the VAD says so and it is loud enough (USER_SPEECH_RMS), and only a continuous ``force_min_speech`` of it
+        counts: the VAD alone also passes faint noise and echo, whose scattered blocks used to add up over a silence
+        and force a reply to nothing (2026-11-24: 8 of 9 forced replies had a mic peak under 0.02)."""
         if self._result_unanswered(f):
             return True
         if not self.force_frames:
             return False
         block = f - self.model.user_lag
-        if self.reply is None and 0 <= block < len(self.block_voice) and self.block_voice[block]:
-            self.force_voice_blocks += 1
-            self.force_last_voice = f
+        if self.reply is None and 0 <= block < len(self.block_voice):
+            if self.block_voice[block] and self.block_rms[block] >= USER_SPEECH_RMS:
+                self.force_run += 1
+                if self.force_run >= self.force_min_blocks:
+                    self.force_voice_blocks = max(self.force_voice_blocks, self.force_run)
+                if self.force_voice_blocks >= self.force_min_blocks:
+                    self.force_last_voice = f
+            else:
+                self.force_run = 0
         if self.force_last_voice is None or self.force_voice_blocks < self.force_min_blocks:
             return False
         if self.reply is not None or self.is_open or self.in_header or self.consumed:
@@ -216,7 +226,7 @@ class ReplyTiming:
         """A reply started: the user's speech so far is answered."""
         self.answered = True
         self.result_wait = None
-        self.force_voice_blocks, self.force_last_voice = 0, None
+        self.force_voice_blocks, self.force_last_voice, self.force_run = 0, None, 0
 
     def _init_barge_replay(self, enabled: bool, max_frames: int = 25):
         self.replay_barge_in = enabled

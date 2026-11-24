@@ -12,7 +12,7 @@ def session(voice, *, after=2.5, min_speech=0.4, lag=0):
     s.force_frames = math.ceil(after / 0.08 - 1e-9) if after else 0
     s.force_min_blocks = max(1, math.ceil(min_speech / 0.08 - 1e-9))
     s.block_voice = list(voice)
-    s.force_voice_blocks, s.force_last_voice = 0, None
+    s.force_voice_blocks, s.force_last_voice, s.force_run = 0, None, 0
     s.reply, s.is_open, s.in_header, s.consumed = None, False, False, False
     s.answered = True
     s.block_rms = [0.1 if v else 0.0 for v in voice]
@@ -40,6 +40,20 @@ def test_off_when_zero():
 def test_short_noise_does_not_count():
     # 0.24 s of "speech" is below the 0.4 s minimum.
     assert first_forced(session([True] * 3 + [False] * 60), 63) is None
+
+
+def test_quiet_vad_blocks_are_not_speech():
+    # The VAD passes faint noise and echo; under the speech level (RMS 0.02) it is not the user talking.
+    s = session([True] * 13 + [False] * 60)
+    s.block_rms = [0.012 if v else 0.0 for v in s.block_voice]
+    assert first_forced(s, 73) is None
+
+
+def test_scattered_noise_never_adds_up():
+    # One loud-enough VAD block every second over a long silence: no 0.4 s run, so no forced reply.
+    voice = [i % 12 == 0 for i in range(200)]
+    s = session(voice)
+    assert first_forced(s, 200) is None
 
 
 def test_speech_during_a_reply_is_ignored():
