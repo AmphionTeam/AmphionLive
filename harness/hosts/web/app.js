@@ -748,7 +748,7 @@ function wireReady() {
     show('ready');
     refreshVoiceprintEntry();
   });
-  $('start').addEventListener('click', startCall);
+  $('start').addEventListener('click', () => startCall());
   $('readyTabVoice').addEventListener('click', () => {
     pref.set(PREFS.serviceTab, '');
     renderServicePicker();
