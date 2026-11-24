@@ -10,6 +10,21 @@ delegation mode hands coding work to your coding agent and tells you what the ag
 This directory serves the model; it does not train it. The training code for AmphionLive-V1 will be published on a
 dedicated training branch of this repository (in preparation).
 
+> **Changing the shared H20 deployment (from 2026-11-24): cold-start and verify first, then switch.**
+> The H20 serves users all day. Before you replace the model, its config or launch flags:
+> 1. Take the lock: write who / what / start / rollback to `/data2/livecode-duplex/operations/CHANGE-LOCK`; if the file
+>    exists, stop and talk to its owner.
+> 2. Start the candidate from a new `releases/` directory on a spare port (for example 8790) while production keeps
+>    serving; wait for `/status` ready and verify it there: QA and delegation smoke calls, the interruption matrix against
+>    the production baseline (same harness), the instance's real config.
+> 3. If the GPU cannot hold both (a single V4.2 checkpoint takes about 58 GiB, two about 76 GiB of 97 GiB), do not push
+>    production out to try: verify on another GPU host, or switch in an announced maintenance window.
+> 4. Switch once, check real public calls, and roll back at the first failure; never restart production repeatedly.
+>
+> The full rules, with rollback commands, are in the liveCode repository: `deployment/duplex-h20/SWITCHING.md`. Why: on
+> 2026-11-24 a dual-checkpoint release was switched straight onto production and restarted three times; calls failed
+> with 「模型暂时不可用」 for about 15 minutes.
+
 ```text
  laptop (macOS)                                              GPU node
  ┌──────────────────────────────────────┐   ssh -L 8765      ┌──────────────────────────────────────────────┐
