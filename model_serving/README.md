@@ -11,7 +11,8 @@ This directory serves the model; it does not train it. The training code for Amp
 dedicated training branch of this repository (in preparation).
 
 > **Changing the shared H20 deployment (from 2026-11-24): cold-start and verify first, then switch.**
-> The H20 serves users all day. Before you replace the model, its config or launch flags:
+> The H20 serves users all day. Nothing that can affect its availability (restart, switch, config, deploy) happens
+> without the owner's explicit approval in the conversation first. Before you replace the model, its config or launch flags:
 > 1. Take the lock: write who / what / start / rollback to `/data2/livecode-duplex/operations/CHANGE-LOCK`; if the file
 >    exists, stop and talk to its owner.
 > 2. Start the candidate from a new `releases/` directory on a spare port (for example 8790) while production keeps
