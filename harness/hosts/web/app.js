@@ -138,8 +138,7 @@ async function boot() {
   wireReady();
   wireTalking();
   wireTokens();
-  preview = new WorkspacePreview($('previewPane'), {confirmReset: confirmWorkspaceReset, icon,
-    // On a phone the page is a tab of its own: bring it up when the agent opens a page.
+  preview = new WorkspacePreview($('previewPane'), {sourcePane: $('sourcesPane'), confirmReset: confirmWorkspaceReset, icon,
     // The page is a tab of its own in a call: bring it up when a page opens.
     onNavigate: () => selectWorkspacePane('preview')});
   readyPreview = new WorkspacePreview($('readyPreview'), {confirmReset: confirmWorkspaceReset, icon});
@@ -1216,6 +1215,7 @@ function resetTalking() {
   // conversation and the tasks are tabs beside it.
   const previewing = callMode === 'delegation' && preview.show(call?.agent);
   $('previewTab').hidden = !previewing;
+  $('sourcesTab').hidden = !previewing;
   $('conversationLayout').dataset.preview = previewing ? 'on' : 'off';
   $('taskConnection').hidden = true;
   $('latestCaption').hidden = true;
@@ -1457,10 +1457,11 @@ function scrollCaptions() {
   $('latestCaption').hidden = captionsFollow || !box.children.length;
 }
 
-const PANE_TABS = [['conversationTab', 'conversation'], ['tasksTab', 'tasks'], ['previewTab', 'preview']];
+const PANE_TABS = [['conversationTab', 'conversation'], ['tasksTab', 'tasks'], ['previewTab', 'preview'], ['sourcesTab', 'sources']];
 
 function selectWorkspacePane(pane) {
   $('conversationLayout').dataset.pane = pane;
+  preview?.showSources(pane === 'sources');
   for (const [id, value] of PANE_TABS) {
     $(id).setAttribute('aria-selected', String(value === pane));
     $(id).tabIndex = value === pane ? 0 : -1;
@@ -2158,7 +2159,7 @@ function openMemory() {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v44';
+const WEB_VERSION = 'v45';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

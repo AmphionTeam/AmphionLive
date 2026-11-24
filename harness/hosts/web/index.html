@@ -143,6 +143,7 @@
       <button id="conversationTab" type="button" role="tab" aria-selected="true" aria-controls="conversationPane"><span data-icon="messages-square"></span>对话</button>
       <button id="tasksTab" type="button" role="tab" aria-selected="false" aria-controls="taskPane" tabindex="-1"><span data-icon="list-checks"></span>任务<span id="taskTabStatus" class="tab-status">等待中</span></button>
       <button id="previewTab" type="button" role="tab" aria-selected="false" aria-controls="previewPane" tabindex="-1" hidden><span data-icon="monitor"></span>预览</button>
+      <button id="sourcesTab" type="button" role="tab" aria-selected="false" aria-controls="sourcesPane" tabindex="-1" hidden><span data-icon="file-text"></span>源文件</button>
     </div>
     <div id="conversationLayout" class="conversation-layout" data-pane="conversation">
     <div id="conversationPane" class="conversation-pane" role="tabpanel" aria-labelledby="conversationTab">
@@ -173,6 +174,7 @@
       <div id="tasks" class="tasks" aria-live="polite" hidden></div>
     </aside>
     <section id="previewPane" class="preview-pane" role="tabpanel" aria-labelledby="previewTab" hidden></section>
+    <section id="sourcesPane" class="source-pane" role="tabpanel" aria-labelledby="sourcesTab" hidden></section>
     </div>
     <div class="controls">
       <div class="ctl">
