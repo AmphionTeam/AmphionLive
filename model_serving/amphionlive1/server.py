@@ -353,6 +353,10 @@ class Server:
         try:
             language = first.get('prompt_language', self.args.prompt_language)
             system, tools, memories = session_context(self.layout, first, mode, language, memories)
+            if self.args.greet_first_prompt and str(first.get('instructions') or '').strip():
+                # A service call (a session with its own instructions) opens with the agent's greeting: the line ends
+                # the system message, as the 1123v3 finetune trained greet-first sessions.
+                system = f'{system}\n\n{self.args.greet_first_prompt.strip()}'
         except ValueError as error:
             await ws.send(json.dumps({'type': 'error', 'message': str(error)}))
             return
@@ -596,6 +600,10 @@ def main():
                     help='after a yield, feed the user audio spoken over the cut reply again as listening slots, so the '
                          'next reply hears the whole interruption (it reached the Thinker only faintly while the reply '
                          'was being written)')
+    ap.add_argument('--greet-first-prompt', default='', metavar='TEXT',
+                    help='append this line (after a blank line) to the system prompt of sessions with their own '
+                         'instructions (service calls), as 1123v3 trained greet-first sessions ("Greet the user '
+                         'first."): the model opens such a call, so it gets no pre-rendered greeting')
     ap.add_argument('--force-reply-after', type=float, default=2.5, metavar='SECONDS',
                     help='when the user spoke (WebRTC VAD) and this much silence follows with no reply, force the '
                          'reply to start; the model still writes it (0 turns it off)')

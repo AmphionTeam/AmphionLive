@@ -5,7 +5,8 @@
  *   node serve.mjs [--port 8790] [--model ws://127.0.0.1:8765]
  *   then open http://localhost:8790/app/   (localhost counts as a secure context, so the microphone works)
  *
- * Serves this directory at /app/, answers GET /auth/methods with {local: true} (the app then skips sign-in and
+ * Serves this directory at /app/ (and the repo's demos/service-calls stores at /demo/service-calls, for the 服务电话
+ * tab), answers GET /auth/methods with {local: true} (the app then skips sign-in and
  * connects without a credential), forwards GET /healthz and every WebSocket to the model server, and answers any
  * other /auth/* call with 404, which hides the views that need an account (keys, memories, remote delegation).
  * Depends on nothing but Node.
@@ -18,6 +19,8 @@ import {extname, join, normalize} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
+// The 服务电话 tab's stores, from the repo's demos/ (absent in a copy of this directory alone: the tab stays hidden).
+const SERVICE_CALLS = join(ROOT, '../../../demos/service-calls/scenarios.json');
 const PCM_PROTOCOL = 'livecode.pcm.v1';
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -57,6 +60,12 @@ async function serveFile(response, pathname) {
 const server = createServer((request, response) => {
   const {pathname} = new URL(request.url, 'http://localhost');
   if (request.method === 'GET' && pathname === '/auth/methods') return json(response, 200, {local: true});
+  if (request.method === 'GET' && pathname === '/demo/service-calls') {
+    return void stat(SERVICE_CALLS).then(() => {
+      response.writeHead(200, {'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache'});
+      createReadStream(SERVICE_CALLS).pipe(response);
+    }, () => json(response, 404, {ok: false, error: 'not_found'}));
+  }
   if (pathname.startsWith('/auth/') || pathname.startsWith('/admin/')) return json(response, 404, {ok: false, error: 'not_found'});
   if (pathname === '/healthz') {
     const upstream = httpRequest({host: model.hostname, port: modelPort, path: '/healthz', timeout: 5000}, reply => {

@@ -55,7 +55,8 @@ def choose_greeting(root: Path, reference: Path, language: str = 'en'):
 async def send_greeting(ws, args, start, reference, recorder, *, language: str):
     # The flag also advertises support for protected playback. Keep legacy clients and
     # scripted model evaluations on their existing reply-only audio stream.
-    if start.get('greeting') is not True or args.no_greeting:
+    if start.get('greeting') is not True or args.no_greeting or (
+            getattr(args, 'greet_first_prompt', '') and str(start.get('instructions') or '').strip()):
         return
     chosen = choose_greeting(args.greetings_dir, Path(reference), language)
     if chosen is None:
