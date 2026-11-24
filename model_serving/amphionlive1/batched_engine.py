@@ -50,6 +50,7 @@ from amphionlive1.deferred_listening import advance_yield, speech_grace_frames
 from amphionlive1.encoder import FRAME_SAMPLES
 from amphionlive1.engine import MODES, ReplyTiming, checked_tool_call
 from amphionlive1.idle import PostReplyIdle, listening
+from amphionlive1.layout import SR
 from amphionlive1.live_encoder import BatchedEncoder, PooledUserEncoder
 from amphionlive1.talker import DEFAULT_REPLY_OVERLAP, mimo_decode, pad_after_yield
 
@@ -308,6 +309,14 @@ class BatchedSession(ReplyTiming):
         return events
 
     def tool_input(self) -> dict:
+        # Tool XML consumes Thinker slots between frames. Keep the finished acknowledgement
+        # paced by captured audio while the Thinker writes, without consuming its input frames.
+        if self.tool.get('tool_only') and self.reply and self.reply['text_finished'] and self.talker is not None:
+            elapsed = time.monotonic() - self.tool['started_at']
+            due = min(self.frames_ready - 1, self.tool['f'] + int(elapsed * SR / FRAME_SAMPLES))
+            for f in range(self.tool['audio_through'] + 1, due + 1):
+                self._tell('tool_frame', self.reply['rid'], f)
+                self.tool['audio_through'] = f
         forced = self.tool.get('forced')
         return {'row': self.row, 'token': forced[0] if forced else self.tool['last'], 'yield_in': False, 'user': None,
                 'closed': False, 'bias': float('-inf') if self.tool.get('word_step') else 0.0}
@@ -321,7 +330,8 @@ class BatchedSession(ReplyTiming):
             self.in_header = False
             if token == self.tool_open and getattr(self.model, 'call_after_reply', False):
                 # Speak first: a call alone in its message, after a reply's words. The reply keeps speaking.
-                self.tool = {'call': [token], 'last': token, 'f': tool['f'], 'fires': False, 'tool_only': True}
+                self.tool = {'call': [token], 'last': token, 'f': tool['f'], 'fires': False, 'tool_only': True,
+                             'started_at': time.monotonic(), 'audio_through': tool['f']}
                 self.prev, self.consumed = token, False
                 self._tell('frame', tool['f'], time.time())
                 return self.talker_events()

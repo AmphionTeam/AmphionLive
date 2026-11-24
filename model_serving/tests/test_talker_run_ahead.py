@@ -64,3 +64,17 @@ def test_trim_stops_at_its_budget(monkeypatch):
     w.trim_lead_samples = int(DOTS_SR * 0.1)
     out = w._trim_lead({}, [('audio', 1, 3, torch.zeros(7680))])
     assert out[0][3].numel() == 7680          # longer than the budget: sent as it is
+
+
+def test_ack_audio_continues_during_tool_decode_without_repeating_on_catchup(monkeypatch):
+    w, _ = worker(monkeypatch)
+    w.deferred = []
+    say(w, 1, 0, 'abc')
+    before = [item for f in range(4) for item in w.handle(('frame', f))]
+    assert [item[2] for item in before if item[0] == 'audio'] == [3]
+    assert w.handle(('tool_frame', 2, 5)) == []
+    during = [item for f in range(4, 10) for item in w.handle(('tool_frame', 1, f))]
+    assert [(item[0], item[2]) for item in during] == [('audio', 5), ('audio', 7)]
+    assert w.real_f == 3
+    assert not [item for f in range(4, 9) for item in w.handle(('frame', f))]
+    assert w.handle(('frame', 9)) == [('done', 1, 'eos')]
