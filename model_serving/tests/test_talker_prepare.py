@@ -133,26 +133,3 @@ def test_shared_talker_keeps_engine_sessions_and_pauses_separate():
     pool.pause.assert_called_with(True)
     workspace.pause(False)
     pool.pause.assert_called_with(False)
-
-
-def test_tool_body_clocks_only_newly_captured_ack_frames(monkeypatch):
-    from amphionlive1 import batched_engine as be
-    now = 0.
-    monkeypatch.setattr(be.time, 'monotonic', lambda: now)
-    session, sent = batched_session(monkeypatch, True)
-    session.tool_output(session.tool_open)
-    session.row, session.f = 0, 31
-    session.encoder = SimpleNamespace(frames=[None] * 34)
-    first = session.tool_input()
-    assert not any(m[0] == 'tool_frame' for m in sent)  # pre-buffered input cannot play future speech
-    now = 0.25
-    session.tool_input()
-    now = 0.50
-    session.encoder.frames.extend([None, None])
-    session.tool_input()
-    assert [m for m in sent if m[0] == 'tool_frame'] == [('tool_frame', 9, f) for f in range(31, 36)]
-    assert session.f == 31 and first['user'] is None and first['token'] == session.tool_open
-    session.reply['text_finished'] = False
-    session.encoder.frames.append(None)
-    session.tool_input()
-    assert sent[-1] == ('tool_frame', 9, 35)

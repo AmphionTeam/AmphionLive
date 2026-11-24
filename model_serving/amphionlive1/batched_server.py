@@ -381,7 +381,8 @@ class BatchedServer:
                                       'model': Path(self.checkpoint).name, 'user_asr': self.args.user_asr,
                                       'idle_pause': self.args.idle_pause,
                                       'interruption': self.interruption,
-                                      **({'audio_prime_ms': 100} if getattr(self.args, 'talker_run_ahead_ms', 0) else {}),
+                                      **({'audio_prime_ms': 100} if getattr(self.args, 'talker_run_ahead_ms', 0) and self.talker is not None
+                                         else {}),
                                       'result_speech': True,
                                       'assistant_instructions_sha256': self.instructions_sha256,
                                       **({'account_prompt_sha256': prompt_hash} if prompt_hash else {}),

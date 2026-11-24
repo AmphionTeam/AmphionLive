@@ -44,6 +44,7 @@ from amphionlive1.layout import DOTS_SR, SR
 DEFAULT_INITIAL_SILENCE_PATCHES = 2
 DEFAULT_REPLY_OVERLAP = 'queue'
 DEFAULT_REPLY_GAP_MS = 200
+DEFAULT_RUN_AHEAD_MS = 1000
 
 
 def add_initial_silence_argument(parser):
@@ -65,15 +66,15 @@ def reply_overlap(cfg: dict) -> dict:
     and for speaking ahead of the frame clock (--talker-run-ahead-ms, --talker-trim-lead-ms)."""
     return {'overlap': cfg.get('reply_overlap', DEFAULT_REPLY_OVERLAP),
             'gap_ms': int(cfg.get('reply_gap_ms', DEFAULT_REPLY_GAP_MS)),
-            'run_ahead_ms': int(cfg.get('talker_run_ahead_ms', 0)),
+            'run_ahead_ms': int(cfg.get('talker_run_ahead_ms', DEFAULT_RUN_AHEAD_MS)),
             'trim_lead_ms': int(cfg.get('talker_trim_lead_ms', 0))}
 
 
 def add_run_ahead_arguments(parser):
-    parser.add_argument('--talker-run-ahead-ms', type=int, default=0,
+    parser.add_argument('--talker-run-ahead-ms', type=int, default=DEFAULT_RUN_AHEAD_MS,
                         help='let the talker process make patches as soon as their text is ready, up to this far '
                              'ahead of the frame clock, instead of one patch per 160 ms; the player buffers the '
-                             'surplus (default 0: on the frame clock)')
+                             'surplus (default: %(default)s ms, 0 disables run-ahead)')
     parser.add_argument('--talker-trim-lead-ms', type=int, default=0,
                         help="drop up to this much of the silence dots generates before a reply's first sound "
                              '(keeps 20 ms); only useful with --talker-run-ahead-ms (default 0: keep it)')
@@ -337,7 +338,7 @@ class TalkerWorker:
 
     def __init__(self, model, g_cond, *, eos_threshold: float = 0.8, batched=None, dit=None, enc=None,
                  number_words: bool = False, tags: Optional[dict] = None, overlap: str = DEFAULT_REPLY_OVERLAP,
-                 gap_ms: int = DEFAULT_REPLY_GAP_MS, run_ahead_ms: int = 0, trim_lead_ms: int = 0):
+                 gap_ms: int = DEFAULT_REPLY_GAP_MS, run_ahead_ms: int = DEFAULT_RUN_AHEAD_MS, trim_lead_ms: int = 0):
         """``model`` needs ``dots``, ``bridge`` and ``mimo_tokenizer`` (a FlexiSLMDuplex with dots has them).
         ``number_words``: dots reads the reply with numbers in words (``talker_text``), for checkpoints trained with
         ``talker_number_words``; a number that may still grow is held back, as in training.
@@ -408,11 +409,6 @@ class TalkerWorker:
             if kind == 'start':
                 target['next_patch'] = message[2] + 1 + dx.SPEECH_DELAY_FRAMES
             return []
-        if kind == 'tool_frame':
-            plan, out = self.plan_tool_frame(message[1], message[2])
-            if plan is not None:
-                out.extend(self._run_ahead_plan(plan))
-            return out
         if kind == 'frame':
             due = self.advance_clock(message[1])
             if reply is None and not self.waiting:
@@ -534,14 +530,6 @@ class TalkerWorker:
             return None, events
         return plan, events
 
-    def plan_tool_frame(self, rid: int, f: int):
-        # A tool-only message may spend many decode steps at one Thinker frame.
-        # Only the completed words of its still-speaking acknowledgement can run ahead.
-        reply = self.reply
-        if reply is None or reply['rid'] != rid or not reply['text_finished'] or reply['yield']:
-            return None, []
-        return self.plan_frame(f)
-
     def run_ahead(self) -> tuple[list[tuple], bool]:
         """Steps the current reply before its frame comes, when its next word is ready and it is less than
         ``run_ahead_frames`` ahead of the frame loop: (outputs, whether it stepped). A step that would stall waits
@@ -549,17 +537,14 @@ class TalkerWorker:
         plan, events = self.plan_ahead()
         if plan is None:
             return events, False
-        return events + self._run_ahead_plan(plan), True
-
-    def _run_ahead_plan(self, plan: dict) -> list:
-        outputs = []
         f = plan['f']
+        outputs = list(events)
         while plan is not None and not self._run_plan(plan, f, outputs):
             plan, more = self.plan_frame(f)     # after a preroll patch: the same frame's real patch
             outputs.extend(more)
         held = [item for item in outputs if item[0] == 'done']
         self.deferred.extend((f, item) for item in held)
-        return [item for item in outputs if item[0] != 'done']
+        return [item for item in outputs if item[0] != 'done'], True
 
     def _trim_lead(self, reply: dict, audio: list) -> list:
         """Cuts the near-silence dots writes before a reply's first sound: up to ``trim_lead_samples``, keeping
@@ -955,7 +940,7 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
                     break
             outputs, round_, planned = [], [], {}
             # Ahead work only takes an idle turn. Control messages, including a yield, retain priority.
-            ahead = bool(messages) and bool(cfg.get('talker_run_ahead_ms'))
+            ahead = bool(messages) and bool(cfg.get('talker_run_ahead_ms', DEFAULT_RUN_AHEAD_MS))
             if not messages:
                 for sid, worker in workers.items():
                     if stepper is None:
@@ -1009,16 +994,10 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
                         worker = workers.pop(sid, None)
                         if worker is not None:
                             worker.release_all()
-                    elif sid in workers and stepper is not None and message[2][0] in ('frame', 'tool_frame'):
-                        worker, msg = workers[sid], message[2]
-                        if msg[0] == 'tool_frame':
-                            plan, out = worker.plan_tool_frame(msg[1], msg[2])
-                            if plan is not None:
-                                plan['ahead'] = True  # defer EOS until the Thinker reaches its frame
-                        else:
-                            sent = msg[2] if len(msg) > 2 else None
-                            outputs.extend((sid, item) for item in worker.advance_clock(msg[1]))
-                            plan, out = worker.plan_frame(msg[1], None if sent is None else time.time() - sent)
+                    elif sid in workers and stepper is not None and message[2][0] == 'frame':
+                        sent = message[2][2] if len(message[2]) > 2 else None
+                        outputs.extend((sid, item) for item in workers[sid].advance_clock(message[2][1]))
+                        plan, out = workers[sid].plan_frame(message[2][1], None if sent is None else time.time() - sent)
                         outputs.extend((sid, item) for item in out)
                         if plan is not None:
                             outputs.append((sid, ('plan', plan)))

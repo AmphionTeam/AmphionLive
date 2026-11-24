@@ -387,7 +387,7 @@ class Server:
                                       'output_sample_rate': DOTS_SR, 'frame_ms': 80,
                                       'model': Path(self.args.checkpoint).name, 'idle_pause': self.args.idle_pause,
                                       # Speech made ahead of real time needs less cushion in the player.
-                                      **({'audio_prime_ms': 100} if getattr(self.args, 'talker_run_ahead_ms', 0)
+                                      **({'audio_prime_ms': 100} if getattr(self.args, 'talker_run_ahead_ms', 0) and self.talker is not None
                                          else {}),
                                       'decode': dict(self.decode_settings(overrides), yield_readout=session.yield_readout),
                                       # show_prompt: what this session's model reads, for a demo page to display.
