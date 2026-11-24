@@ -29,7 +29,9 @@ const LOGIN_ERRORS = {
   account: '你的账号还未开通或已被停用，请联系管理员。',
   busy: '登录的人有点多，请稍后再试。',
 };
-const COLORS = {accent: '#F4B860', userWave: '#5B6372', userLoud: '#9BA3B1'};
+const theme = getComputedStyle(document.documentElement);
+const COLORS = {accent: theme.getPropertyValue('--accent').trim(), userWave: theme.getPropertyValue('--user-wave').trim(),
+  userLoud: theme.getPropertyValue('--text-2').trim()};
 // The user is talking: microphone level (RMS, 50 ms readings) above the waveform's "loud" mark for a while.
 // Drives the "正在听你说话" status and the placeholder for speech the caption model did not write out.
 const VOICE_RMS = 0.02;
@@ -103,6 +105,10 @@ function show(next) {
     $('keyName').value = '';
   }
   if (view === 'admin' && next !== 'admin') adminView?.close(); // drops any invite code still on screen
+  if (view !== next) {
+    const callViews = ['talking', 'busy'];
+    $(`view-${next}`).classList.toggle('call-transition', callViews.includes(view) || callViews.includes(next));
+  }
   view = next;
   document.querySelector('.app').dataset.view = next;
   for (const name of VIEWS) $(`view-${name}`).hidden = name !== next;
@@ -2159,7 +2165,7 @@ function openMemory() {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v45';
+const WEB_VERSION = 'v46';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
