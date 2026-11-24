@@ -47,7 +47,9 @@ def test_tool_only_and_yield_do_not_arm_sleep_or_block_a_delayed_reply():
     assert len(state.admit(silence, False)) == len(silence)
     voice = torch.ones(SAMPLES)
     assert torch.equal(state.admit(voice, True), voice)
-    assert len(state.admit(silence, True)) == len(silence)
+    # Speech restarts the count (the session armed): 3 s of silence after it sleep again.
+    assert len(state.admit(silence, True)) == 38 * SAMPLES
+    assert state.paused
 
 
 def test_model_must_have_returned_to_a_closed_listening_slot():
@@ -72,13 +74,16 @@ def test_single_worker_skips_encoder_and_queued_insert_on_idle_packets():
     state.push_audio = lambda pcm, on_frame: calls.append((pcm.clone(), state.pending.copy()))
     finished(state.idle)
     Server._push(server, state, torch.zeros(4 * 16000), lambda e: None)
+    assert sum(len(audio) for audio, _ in calls) == 38 * SAMPLES and state.idle.paused
+    # A backend result read while asleep wakes the session on the next packet: it is answered without the user
+    # speaking, the held pre-roll first, and nothing counts toward sleep until the model has answered.
     state.idle.inserted()
     state.pending.append('tool result')
+    before = len(calls)
     Server._push(server, state, torch.zeros(8 * 16000), lambda e: None)
-    assert sum(len(audio) for audio, _ in calls) == 38 * SAMPLES
-    Server._push(server, state, torch.ones(SAMPLES), lambda e: None)
-    assert wakes == [True]
-    assert calls[-1][1] == ['tool result'] and len(calls[-1][0]) == 3 * SAMPLES
+    assert wakes == [True] and not state.idle.paused
+    assert calls[before][1] == ['tool result']
+    assert sum(len(audio) for audio, _ in calls[before:]) == 2 * SAMPLES + 8 * 16000
 
 
 def test_batched_admission_freezes_one_row_and_preserves_insert_order_until_wake():
@@ -113,19 +118,42 @@ def test_batched_admission_freezes_one_row_and_preserves_insert_order_until_wake
     engine.audio(1, torch.zeros(5 * 16000))
     engine.audio(2, torch.ones(16000))
     engine._drain(0)
-    assert a_pcm == [38 * SAMPLES] and b_pcm == [64000, 16000]
-    assert not a.due_insert() and not a.wants_step()
-    engine.audio(1, torch.ones(SAMPLES))
-    engine._drain(0)
+    # The result read while row 1 slept wakes it on its next packet (held pre-roll first); row 2 is unaffected.
+    assert a_pcm == [38 * SAMPLES, 2 * SAMPLES + 5 * 16000] and b_pcm == [64000, 16000]
     assert a.due_insert() and a.inserts[0][1] == ['tool', 'result done']
-    assert a_pcm[-1] == 3 * SAMPLES + (5 * 16000) % SAMPLES
 
 
-def test_timer_includes_the_audio_still_queued_for_playback():
+def test_timer_starts_when_the_reply_finishes_generating():
+    # 1 s of audio still queued for playback does not delay the count: 3 s from reply.done.
     state = gate()
     state.observe([{'type': 'audio', 'pcm48k': torch.zeros(48000)}, {'type': 'reply.done', 'reason': 'eos'}])
-    assert len(state.admit(torch.zeros(6 * 16000), True)) == 4 * 16000
+    assert len(state.admit(torch.zeros(6 * 16000), True)) == 38 * SAMPLES
     assert state.paused
+
+
+def test_rearms_after_a_wake_and_after_talking_over_a_reply():
+    state = gate()
+    finished(state)
+    silence, voice = torch.zeros(5 * 16000), torch.ones(SAMPLES)
+    state.admit(silence, True)
+    assert state.paused
+    state.admit(voice, True)                       # wakes
+    assert not state.paused
+    assert len(state.admit(silence, True)) == 38 * SAMPLES and state.paused   # and sleeps again 3 s later
+    # Talking over a reply that then yields: the count restarts after the user's speech.
+    state.admit(voice, True)
+    state.observe([{'type': 'reply.started'}, {'type': 'audio', 'pcm48k': torch.empty(0)}])
+    state.admit(voice, False)
+    state.observe([{'type': 'reply.done', 'reason': 'yield'}])
+    state.admit(voice, True)
+    assert len(state.admit(silence, True)) == 38 * SAMPLES and state.paused
+
+
+def test_nothing_counts_before_the_first_audible_reply():
+    state = gate()
+    voice, silence = torch.ones(SAMPLES), torch.zeros(10 * 16000)
+    assert torch.equal(state.admit(voice, True), voice)
+    assert len(state.admit(silence, True)) == len(silence) and not state.paused
 
 
 def test_acoustic_cache_reset_preserves_the_frame_clock_and_other_pooled_rows():

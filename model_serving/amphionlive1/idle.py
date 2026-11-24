@@ -1,4 +1,8 @@
-"""Drop post-reply microphone silence before encoding, on the session's model worker."""
+"""Drop post-reply microphone silence before encoding, on the session's model worker.
+
+The 3 s count starts when an audible reply finishes generating (``reply.done`` eos), and again after each stretch of
+user speech once the session has armed: a pause ends with speech, and the next silence can pause it again.
+"""
 from bisect import bisect_right
 from collections import deque
 
@@ -26,13 +30,14 @@ class PostReplyIdle:
     def __init__(self, detector=None, *, on_wake=None):
         self.speech = detector or speech_detector()
         self.on_wake = on_wake
-        self.quiet = None         # armed only after an audible reply finishes
+        self.quiet = None         # samples of silence counted; None: not counting
+        self.armed = False        # an audible reply has finished: from then on, silence after speech counts too
+        self.wake = False         # an input (a backend result, typed text) arrived while paused: wake for it
         self.spoke = False
         self.paused = False
         self.tail = torch.empty(0)
         self.preroll = deque(maxlen=2)
         self.captured = 0
-        self.play_until = 0          # estimated end of queued 48 kHz output in microphone samples
         self.accepted = 0
         self.dropped = 0
         self.offsets = []         # compressed model frame -> cumulative omitted frames
@@ -46,15 +51,13 @@ class PostReplyIdle:
                 if self.paused:
                     self.tail = torch.cat([*self._resume(), self.tail])
                 self.quiet, self.spoke = None, False
-            elif kind == 'yield':
-                self.play_until = self.captured
             elif kind == 'audio':
                 self.spoke = True
-                self.play_until = max(self.play_until, self.captured) + len(event['pcm48k']) // 3
             elif kind == 'reply.done':
                 self.quiet = None
                 if self.spoke and event['reason'] == 'eos':
-                    self.quiet = min(0, self.captured - self.play_until)
+                    # From the end of generation, not of playback (the audio still queued on the client).
+                    self.quiet, self.armed = 0, True
                 self.spoke = False
             if 'frame' in event and self.offsets:
                 index = bisect_right(self.offsets, (event['frame'], float('inf'))) - 1
@@ -69,8 +72,11 @@ class PostReplyIdle:
         return held
 
     def inserted(self):
-        if not self.paused:
-            self.quiet = None  # let a newly submitted request complete, even if its response takes time
+        """An input for the model: a backend result or typed text. While paused it wakes the session on the next packet
+        (a result must not wait for the user to speak); either way nothing counts until the model has answered."""
+        if self.paused:
+            self.wake = True
+        self.quiet = None  # let a newly submitted request complete, even if its response takes time
 
     def admit(self, pcm, can_pause):
         """Return admitted audio, preserving cache order and at most 160 ms of wake pre-roll."""
@@ -78,7 +84,14 @@ class PostReplyIdle:
         if self.tail.numel():
             pcm = torch.cat((self.tail, pcm))
             self.tail = torch.empty(0)
-        if self.quiet is None and not self.paused:
+        if self.paused and self.wake:
+            self.wake = False
+            if self.on_wake:
+                self.on_wake()
+            held = self._resume()
+            self.accepted += len(held) * SAMPLES + pcm.numel()
+            return torch.cat([*held, pcm]) if held else pcm
+        if self.quiet is None and not self.paused and not self.armed:
             self.accepted += pcm.numel()
             return pcm
         parts = []
@@ -93,16 +106,18 @@ class PostReplyIdle:
                     held = self._resume()
                     parts.extend(held)
                     self.accepted += len(held) * SAMPLES
-                self.quiet = None
+                # Speech: the count starts over once it ends (re-arming after a wake), if this session armed.
+                self.quiet = 0 if self.armed else None
                 parts.append(pcm[offset:])
                 self.accepted += pcm.numel() - offset
                 break
-            if self.paused or (self.quiet >= GRACE_SAMPLES and can_pause):
+            if self.paused or (self.quiet is not None and self.quiet >= GRACE_SAMPLES and can_pause):
                 self.paused = True
                 self.dropped += int(len(self.preroll) == self.preroll.maxlen)
                 self.preroll.append(block.clone())
             else:
-                self.quiet += SAMPLES
+                if self.quiet is not None:   # None: a reply or a newly read input is under way, nothing counts
+                    self.quiet += SAMPLES
                 parts.append(block)
                 self.accepted += SAMPLES
         else:
