@@ -377,13 +377,25 @@ function demoDelegating() {
   return pref.get(PREFS.demoDelegate) === '1';
 }
 
-/** On the start screen of a demo server: one chip per demo workspace, picking the computer that works in it. */
+function selectQaMode() {
+  pref.set(PREFS.serverAgent, 'off');
+  setMode('qa');
+}
+
+/** On the start screen of a demo server: pick a regular call or the computer for a workspace. */
 function renderDemoPicker() {
   const list = demoWorkspaces();
   $('demoPicker').hidden = !list.length || !agentsAvailable;
   if ($('demoPicker').hidden) return;
   const computers = agents.filter(a => a.kind !== 'server');
-  $('demoWorkspaces').replaceChildren(...list.map(workspace => {
+  const qaChip = document.createElement('button');
+  qaChip.type = 'button';
+  qaChip.className = 'chip';
+  qaChip.setAttribute('role', 'radio');
+  qaChip.setAttribute('aria-checked', String(mode === 'qa'));
+  qaChip.textContent = '普通通话';
+  qaChip.addEventListener('click', selectQaMode);
+  $('demoWorkspaces').replaceChildren(qaChip, ...list.map(workspace => {
     const agent = computers.find(a => a.workspace === workspace.name && a.online)
       ?? computers.find(a => a.workspace === workspace.name);
     const chip = document.createElement('button');
@@ -615,10 +627,7 @@ function wireReady() {
     chips.append(chip);
   }
   selectVoice(VOICES.some(v => v.id === voice) ? voice : 'serena');
-  $('modeQa').addEventListener('click', () => {
-    pref.set(PREFS.serverAgent, 'off');
-    setMode('qa');
-  });
+  $('modeQa').addEventListener('click', selectQaMode);
   $('serverAgent').addEventListener('change', async () => {
     if ($('serverAgent').checked) await hostedAction('POST');
     else if (hosted.state === 'running') await hostedAction('DELETE');
@@ -1981,7 +1990,7 @@ function openMemory() {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v41';
+const WEB_VERSION = 'v43';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
