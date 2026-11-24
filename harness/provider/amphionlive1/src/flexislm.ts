@@ -99,6 +99,7 @@ export type FlexiSlmServerFrame =
       text: string;
       name: string | null;
       arguments: Record<string, string>;
+      delegate_mode?: 'steer';
     }
   | {
       type: 'stats';
@@ -152,6 +153,7 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
     this.protocol = {
       voiceApproval: false,
       repairsCorrections: false,
+      alwaysSteerDelegations: delegation,
       userInput: delegation,
       memory: delegation,
     };
@@ -364,13 +366,13 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
       this.log(`frame ${frame.frame}: unusable tool call ${frame.text}`);
       return;
     }
-    if (frame.name === 'delegate' && DELEGATE_KINDS.includes(args.kind as DelegateKind)) {
-      // The model sometimes says the same call again on the next frames, or a few seconds later as
-      // an interrupt; each would restart the agent's work on an unchanged request.
+    const kind = args.kind as DelegateKind | undefined;
+    if (frame.name === 'delegate' && (kind === undefined || DELEGATE_KINDS.includes(kind))) {
+      // The model sometimes repeats the same delegation on later frames.
       const now = Date.now();
       const same = this.lastDelegation?.text.toLowerCase() === text.toLowerCase();
       if (same && now - (this.lastDelegation?.at ?? 0) < REPEAT_DELEGATION_MS) {
-        this.log(`frame ${frame.frame}: dropped a repeated delegation (${args.kind}) of "${text}"`);
+        this.log(`frame ${frame.frame}: dropped a repeated delegation of "${text}"`);
         return;
       }
       this.lastDelegation = {text, at: now};
@@ -378,7 +380,7 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
         type: 'delegation.created',
         delegationId: `flexislm-${++this.calls}`,
         text,
-        mode: args.kind as DelegateKind,
+        mode: frame.delegate_mode === 'steer' || kind === undefined ? 'steer' : kind,
       });
     } else if (frame.name === 'memory' && MEMORY_OPS.includes(args.op as MemoryOp)) {
       // Repeated on the next frames like a delegation: a second remove would report a miss.
