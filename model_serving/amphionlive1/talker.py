@@ -44,6 +44,7 @@ from amphionlive1.layout import DOTS_SR, SR
 DEFAULT_INITIAL_SILENCE_PATCHES = 2
 DEFAULT_REPLY_OVERLAP = 'queue'
 DEFAULT_REPLY_GAP_MS = 200
+DEFAULT_RUN_AHEAD_MS = 1000
 
 
 def add_initial_silence_argument(parser):
@@ -65,15 +66,15 @@ def reply_overlap(cfg: dict) -> dict:
     and for speaking ahead of the frame clock (--talker-run-ahead-ms, --talker-trim-lead-ms)."""
     return {'overlap': cfg.get('reply_overlap', DEFAULT_REPLY_OVERLAP),
             'gap_ms': int(cfg.get('reply_gap_ms', DEFAULT_REPLY_GAP_MS)),
-            'run_ahead_ms': int(cfg.get('talker_run_ahead_ms', 0)),
+            'run_ahead_ms': int(cfg.get('talker_run_ahead_ms', DEFAULT_RUN_AHEAD_MS)),
             'trim_lead_ms': int(cfg.get('talker_trim_lead_ms', 0))}
 
 
 def add_run_ahead_arguments(parser):
-    parser.add_argument('--talker-run-ahead-ms', type=int, default=0,
+    parser.add_argument('--talker-run-ahead-ms', type=int, default=DEFAULT_RUN_AHEAD_MS,
                         help='let the talker process make patches as soon as their text is ready, up to this far '
                              'ahead of the frame clock, instead of one patch per 160 ms; the player buffers the '
-                             'surplus (default 0: on the frame clock)')
+                             'surplus (default: %(default)s ms, 0 disables run-ahead)')
     parser.add_argument('--talker-trim-lead-ms', type=int, default=0,
                         help="drop up to this much of the silence dots generates before a reply's first sound "
                              '(keeps 20 ms); only useful with --talker-run-ahead-ms (default 0: keep it)')
@@ -337,7 +338,7 @@ class TalkerWorker:
 
     def __init__(self, model, g_cond, *, eos_threshold: float = 0.8, batched=None, dit=None, enc=None,
                  number_words: bool = False, tags: Optional[dict] = None, overlap: str = DEFAULT_REPLY_OVERLAP,
-                 gap_ms: int = DEFAULT_REPLY_GAP_MS, run_ahead_ms: int = 0, trim_lead_ms: int = 0):
+                 gap_ms: int = DEFAULT_REPLY_GAP_MS, run_ahead_ms: int = DEFAULT_RUN_AHEAD_MS, trim_lead_ms: int = 0):
         """``model`` needs ``dots``, ``bridge`` and ``mimo_tokenizer`` (a FlexiSLMDuplex with dots has them).
         ``number_words``: dots reads the reply with numbers in words (``talker_text``), for checkpoints trained with
         ``talker_number_words``; a number that may still grow is held back, as in training.
@@ -939,7 +940,7 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
                     break
             outputs, round_, planned = [], [], {}
             # Ahead work only takes an idle turn. Control messages, including a yield, retain priority.
-            ahead = bool(messages) and bool(cfg.get('talker_run_ahead_ms'))
+            ahead = bool(messages) and bool(cfg.get('talker_run_ahead_ms', DEFAULT_RUN_AHEAD_MS))
             if not messages:
                 for sid, worker in workers.items():
                     if stepper is None:

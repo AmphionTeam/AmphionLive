@@ -1,5 +1,9 @@
 """The talker process speaking ahead of the frame clock (--talker-run-ahead-ms) and the trimmed lead silence."""
+import argparse
+
 import torch
+
+from amphionlive1.talker import add_run_ahead_arguments, reply_overlap
 
 from amphionlive1.layout import DOTS_SR
 from test_reply_overlap import say, worker
@@ -15,8 +19,19 @@ def ahead(w, steps=50):
     return out
 
 
-def test_off_by_default(monkeypatch):
+def test_default_run_ahead_and_explicit_zero():
+    parser = argparse.ArgumentParser()
+    add_run_ahead_arguments(parser)
+    assert parser.parse_args([]).talker_run_ahead_ms == 1000
+    assert reply_overlap({})['run_ahead_ms'] == 1000
+    args = parser.parse_args(['--talker-run-ahead-ms', '0'])
+    assert reply_overlap(vars(args))['run_ahead_ms'] == 0
+    assert args.talker_trim_lead_ms == 0
+
+
+def test_zero_disables_run_ahead(monkeypatch):
     w, _ = worker(monkeypatch)
+    w.run_ahead_frames = 0
     say(w, 1, 0, 'abcdef')
     w.handle(('frame', 0))
     assert w.run_ahead() == ([], False)

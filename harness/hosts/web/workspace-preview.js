@@ -365,31 +365,36 @@ function element(tag, className, text) {
   return node;
 }
 
-const PAGE = ''; // the tab id of the rendered page; files use their path
-
-/**
- * A live view of one demo workspace, built inside `root`: a tab with the rendered page and one per file. Every
- * second it asks whether anything changed; then the page reloads, the files are read again, the lines that changed
- * are marked, and the tabs of changed files the viewer is not looking at get a dot.
- */
+/** Keeps the rendered page mounted while the viewer browses its source files. */
 export class WorkspacePreview {
   /**
    * @param {HTMLElement} root
-   * @param {{confirmReset: (workspace) => Promise<boolean>, icon: (name) => Element, onNavigate?: () => void}} options
+   * @param {{confirmReset: (workspace) => Promise<boolean>, icon: (name) => Element, onNavigate?: () => void, sourcePane?: HTMLElement}} options
    *   onNavigate: the coding agent just showed a page (the caller may bring the view into sight)
    */
-  constructor(root, {confirmReset, icon, onNavigate}) {
+  constructor(root, {confirmReset, icon, onNavigate, sourcePane}) {
     this.root = root;
     this.confirmReset = confirmReset;
     this.onNavigate = onNavigate;
     this.workspace = undefined;
     root.replaceChildren();
-    const header = element('header', 'task-panel-header');
-    const heading = element('div');
-    const glyph = element('span');
-    glyph.append(icon('monitor'));
-    this.title = element('h2', '', '预览');
-    heading.append(glyph, this.title);
+    this.sources = sourcePane ?? element('div', 'source-pane');
+    this.sources.hidden = true;
+    if (!sourcePane) {
+      const switcher = element('div', 'preview-switcher');
+      for (const [value, label] of [['page', '预览'], ['sources', '源文件']]) {
+        const choice = element('label');
+        const input = element('input');
+        input.type = 'radio';
+        input.name = root.id + '-view';
+        input.checked = value === 'page';
+        if (input.checked) this.pageChoice = input;
+        input.addEventListener('change', () => this.showSources(value === 'sources'));
+        choice.append(input, label);
+        switcher.append(choice);
+      }
+      root.append(switcher);
+    }
     const actions = element('div', 'preview-actions');
     this.statusLine = element('span', 'task-overview');
     this.statusLine.setAttribute('role', 'status');
@@ -410,11 +415,15 @@ export class WorkspacePreview {
     this.openLink = button('external-link', '在新窗口打开页面');
     actions.append(this.statusLine, button('refresh-cw', '刷新', () => this.refresh({reloadPage: true})), this.openLink,
       button('rotate-ccw', '重置工作区', () => this.reset()));
-    header.append(heading, actions);
-    this.tabs = element('div', 'preview-tabs');
-    this.tabs.setAttribute('role', 'tablist');
-    this.tabs.setAttribute('aria-label', '页面和文件');
-    const body = element('div', 'preview-body');
+    this.filePicker = element('select', 'file-picker');
+    this.filePicker.setAttribute('aria-label', '选择源文件');
+    this.filePicker.addEventListener('change', () => {
+      this.file = this.filePicker.value;
+      this.render();
+    });
+    const toolbar = element('div', 'source-toolbar');
+    toolbar.append(this.filePicker, actions);
+    this.body = element('div', 'preview-body');
     this.frame = element('iframe', 'preview-frame');
     this.frame.title = '工作区页面';
     this.code = element('pre', 'code-view');
@@ -424,8 +433,10 @@ export class WorkspacePreview {
     this.note = element('p', 'preview-note');
     this.captionLine = element('div', 'preview-caption');
     this.captionLine.setAttribute('aria-hidden', 'true'); // the conversation tab carries the same words
-    body.append(this.frame, this.code, this.image, this.note, this.captionLine);
-    root.append(header, this.tabs, body);
+    this.body.append(this.frame, this.captionLine);
+    this.sources.append(toolbar, this.code, this.image, this.note);
+    root.append(this.body);
+    if (!sourcePane) root.append(this.sources);
   }
 
   get active() {
@@ -440,12 +451,12 @@ export class WorkspacePreview {
     if (!workspace) return false;
     Object.assign(this, {workspace, version: undefined, pageVersion: undefined, navSeq: undefined, page: '',
       files: [], texts: new Map(),
-      changed: new Map(), unseen: new Set(), tab: PAGE});
+      changed: new Map(), unseen: new Set(), file: undefined});
     this.root.hidden = false;
-    this.title.textContent = `预览 · ${workspace.title}`;
+    this.frame.title = workspace.title;
+    this.showSources(false);
     this.openLink.href = this.pageUrl('');
     this.status('');
-    this.render();
     this.refresh({reloadPage: true, fresh: resetSince.has(workspace.name)});
     this.timer = setInterval(() => this.poll(), POLL_MS);
     return true;
@@ -455,7 +466,9 @@ export class WorkspacePreview {
     clearInterval(this.timer);
     this.timer = undefined;
     this.workspace = undefined;
+    this.busy = undefined;
     this.root.hidden = true;
+    this.sources.hidden = true;
     this.frame.removeAttribute('src');
     this.captionLine.textContent = '';
   }
@@ -483,13 +496,13 @@ export class WorkspacePreview {
   async refresh({reloadPage = false, fresh = false, announce = false} = {}) {
     const workspace = this.workspace;
     if (!workspace || this.busy) return;
-    this.busy = true;
+    this.busy = workspace;
     try {
       const listing = await getJson(`/demo/workspaces/${encodeURIComponent(workspace.name)}/files`);
       const files = listing.files.filter(f => f.kind !== 'other')
         .sort((a, b) => fileRank(a.path) - fileRank(b.path) || a.path.localeCompare(b.path));
       const texts = new Map();
-      await Promise.all(files.filter(f => f.kind === 'text').map(async f => {
+      await Promise.all(files.filter(f => f.kind === 'text' && (files.length <= 40 || !f.path.includes('/') || this.texts.has(f.path))).map(async f => {
         texts.set(f.path, await getText(workspace.name, f.path).catch(() => undefined));
       }));
       if (workspace !== this.workspace) return;
@@ -499,11 +512,10 @@ export class WorkspacePreview {
         if (text === undefined || this.version === undefined || text === before) continue;
         this.changed.set(path, before === undefined ? [0, text.split('\n').length] : changedLines(before, text));
         edited.push(path);
-        if (path !== this.tab) this.unseen.add(path);
+        if (this.sources.hidden || path !== this.file) this.unseen.add(path);
       }
       for (const path of this.unseen) if (!texts.has(path) && !files.some(f => f.path === path)) this.unseen.delete(path);
       Object.assign(this, {files, texts, version: listing.version});
-      if (!files.some(f => f.path === this.tab)) this.tab = PAGE;
       if (reloadPage) this.loadPage(fresh);
       if (announce && edited.length) {
         this.status(`${new Date().toLocaleTimeString('zh-CN', {hour12: false})} 改了 ${edited.join('、')}`);
@@ -512,7 +524,7 @@ export class WorkspacePreview {
     } catch {
       this.status('读取工作区失败，稍后自动重试');
     } finally {
-      this.busy = false;
+      if (this.busy === workspace) this.busy = false;
     }
   }
 
@@ -530,17 +542,17 @@ export class WorkspacePreview {
   /** Shows a page of the workspace (a path with optional ?lang= and #anchor) on the 页面 tab. */
   goTo(page) {
     this.page = page;
-    this.tab = PAGE;
+    this.showSources(false);
     this.loadPage();
-    this.render();
     this.status(`打开了 ${page.split('?')[0]}${page.includes('#') ? `#${page.split('#')[1]}` : ''}`);
     this.onNavigate?.();
   }
 
-  select(tab) {
-    this.tab = tab;
-    this.unseen.delete(tab);
-    this.render();
+  showSources(open) {
+    this.sources.hidden = !open || !this.active;
+    this.body.hidden = open;
+    if (!open && this.pageChoice) this.pageChoice.checked = true;
+    if (open && this.active) this.render();
   }
 
   /** A page's address in the preview: the root workspace (workspaces.json `root`) is the whole preview origin. */
@@ -550,28 +562,34 @@ export class WorkspacePreview {
   }
 
   render() {
-    // A copied web app has hundreds of files: its top-level ones are tabs, the rest stay out of the way.
-    const files = this.files.length > 40 ? this.files.filter(f => !f.path.includes('/')) : this.files;
-    const tabs = [{id: PAGE, label: '页面'}, ...files.map(f => ({id: f.path, label: f.path}))];
-    this.tabs.replaceChildren(...tabs.map(({id, label}) => {
-      const tab = element('button', 'preview-tab', label);
-      tab.type = 'button';
-      tab.setAttribute('role', 'tab');
-      tab.setAttribute('aria-selected', String(id === this.tab));
-      if (this.unseen.has(id)) tab.append(element('span', 'preview-tab-dot'));
-      tab.addEventListener('click', () => this.select(id));
-      return tab;
-    }));
-    const file = this.files.find(f => f.path === this.tab);
-    this.frame.hidden = this.tab !== PAGE;
+    if (this.sources.hidden) return;
+    const file = this.files.find(f => f.path === this.file) ?? this.files[0];
+    this.file = file?.path;
+    this.unseen.delete(this.file);
+    this.filePicker.replaceChildren(...this.files.map(({path}) =>
+      new Option(this.unseen.has(path) ? path + ' •' : path, path, false, path === this.file)));
+    this.filePicker.disabled = !file;
     this.code.hidden = file?.kind !== 'text';
     this.image.hidden = file?.kind !== 'image';
-    this.note.hidden = true;
+    this.note.hidden = !!file;
+    if (!file) this.note.textContent = this.version === undefined ? '正在读取文件…' : '没有可预览的源文件。';
     if (file?.kind === 'image') this.image.src = `${this.pageUrl(file.path)}?v=${this.version}`;
     if (file?.kind === 'text') this.renderCode(file.path);
   }
 
-  renderCode(path) {
+  async renderCode(path) {
+    const texts = this.texts;
+    if (!texts.has(path)) {
+      this.code.hidden = true;
+      this.note.hidden = false;
+      this.note.textContent = '正在读取文件…';
+      const content = await getText(this.workspace.name, path).catch(() => undefined);
+      if (texts !== this.texts || !this.active) return;
+      texts.set(path, content);
+      if (this.sources.hidden || this.file !== path) return;
+      this.code.hidden = false;
+      this.note.hidden = true;
+    }
     const text = this.texts.get(path);
     if (text === undefined) {
       this.code.hidden = true;
