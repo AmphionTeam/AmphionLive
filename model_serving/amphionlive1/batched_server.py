@@ -39,6 +39,8 @@ import hashlib
 import http
 import json
 import signal
+from contextlib import AsyncExitStack
+from copy import copy
 import time
 from pathlib import Path
 from typing import Optional
@@ -56,10 +58,10 @@ from amphionlive1.long_session import add_long_arguments
 from amphionlive1.recording import CallRecorder, recording_health, record_name, source_commit
 from amphionlive1.tool_hold import ToolHold, add_tool_hold_argument
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
-from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
+from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_context
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
-from amphionlive1.talker import TalkerPool, add_initial_silence_argument, add_reply_overlap_arguments, add_run_ahead_arguments
+from amphionlive1.talker import SharedTalkers, TalkerPool, add_initial_silence_argument, add_reply_overlap_arguments, add_run_ahead_arguments
 
 INPUT_SR = 16000
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -75,7 +77,7 @@ from amphionlive1.run_settings import RUN_KEYS, run_settings
 
 
 class BatchedServer:
-    def __init__(self, args):
+    def __init__(self, args, *, talker=None, start=True):
         self.args = args
         self.interruption = 'model_yield'
         cfg = yaml.safe_load(Path(args.config).read_text())
@@ -97,7 +99,7 @@ class BatchedServer:
         self.device = torch.device('cuda')
         self.ready = False
         t = time.time()
-        self.talker = None
+        self.talker = talker
         thread = args.talker_mode == 'thread'
 
         def start_talker():
@@ -109,10 +111,11 @@ class BatchedServer:
                               options={'cached_vocoder': args.vocoder == 'cached', 'ode_steps': args.ode_steps,
                                        'vocoder_bf16': args.vocoder_bf16,
                                        'batch_vocoder': args.talker_batch,
-                                       'batched_dots': args.batched_dots, 'max_replies': args.max_sessions,
+                                       'batched_dots': args.batched_dots,
+                                       'max_replies': args.max_sessions + (args.service_max_sessions if args.service_checkpoint else 0),
                                        'batched_dit': args.batched_dit, 'dit_rows': args.dit_rows,
                                        'dit_patches': args.dit_patches})
-        if args.talker_procs > 0 and not thread:
+        if talker is None and args.talker_procs > 0 and not thread:
             self.talker = start_talker()           # its own processes: loads while the Thinker does
         self.model, tokenizer = load_model(cfg, args.checkpoint, self.device, with_dots=False)
         self.contract, contract_path = checkpoint_contract(args.checkpoint)
@@ -131,7 +134,7 @@ class BatchedServer:
               f'{"words" if self.run["talker_number_words"] else "digits"}', flush=True)
         if args.cpu_threads > 0:
             torch.set_num_threads(args.cpu_threads)
-        if args.talker_procs > 0 and thread:
+        if talker is None and args.talker_procs > 0 and thread:
             # Threads in this process: load and warm up (compiling and capturing graphs) before the engine captures
             # its own, never at the same time.
             self.talker = start_talker()
@@ -156,11 +159,12 @@ class BatchedServer:
         self.engine.talker_number_words = self.run['talker_number_words']
         self._setup_long(cfg, args)
         self.engine.warm_up()
-        if self.talker is not None and not thread:
+        if talker is None and self.talker is not None and not thread:
             print(f'[serve] talker pool ready ({self.talker.wait_ready():.0f} s with warm-up, '
                   f'{args.talker_procs} processes on {args.talker_device})', flush=True)
         torch.cuda.empty_cache()
-        self.engine.start()
+        if start:
+            self.engine.start()
         self.commit = source_commit(REPO_ROOT)
         self.ready = True
 
@@ -305,6 +309,12 @@ class BatchedServer:
         qa_system = first.get('qa_system') if self.args.allow_prompt_overrides and mode == 'qa' else None
         if not (isinstance(qa_system, str) and 0 < len(qa_system) <= 4000):
             qa_system = None
+        service_prompt = first.get('base_prompt') is False
+        service_only = getattr(self.args, 'service_only', False)
+        if (service_only and (not service_prompt or mode != 'delegation')) or (
+                getattr(self.args, 'service_checkpoint', '') and service_prompt):
+            await ws.send(json.dumps({'type': 'error', 'message': 'Use the matching service or workspace call endpoint.'}))
+            return
         account_qa_system = first.get('account_qa_system')
         account_instructions = first.get('account_instructions', '')
         invalid_append = account_instructions and (not self.args.account_prompt_test or qa_system or
@@ -320,8 +330,7 @@ class BatchedServer:
             return
         try:
             language = first.get('prompt_language', self.args.prompt_language)
-            system = self.layout.system_text(mode, memories, language=language, account_instructions=account_instructions)
-            tools = session_tools(first.get('session_tools'), self.contract)
+            system, tools, memories = session_context(self.layout, first, mode, language, memories, account_instructions)
         except ValueError as error:
             await ws.send(json.dumps({'type': 'error', 'message': str(error)}))
             return
@@ -381,7 +390,10 @@ class BatchedServer:
                                       'yield_readout': self.engine.thinker.yield_readout,
                                       'yield_null_logit_penalty': self.engine.thinker.yield_null_logit_penalty,
                                       'native_listening': (self.engine.native_listening.status()
-                                                           if self.engine.native_listening else None)}))
+                                                           if self.engine.native_listening else None),
+                                      **({'system_prompt': session.system_text,
+                                          'tools': [t['function'] for t in self.layout.tool_block(session.system_tools) or []]}
+                                         if first.get('show_prompt') is True else {})}))
             await send_greeting(ws, self.args, first, self.voice_path(voice), recorder, language=language)
             hold = ToolHold(self.args.hold_tool_while_speaking_ms)
             async for message in ws:
@@ -588,6 +600,10 @@ def main():
                     help='run the streaming audio encoder eagerly while retaining Thinker graphs')
     ap.add_argument('--max-sessions', type=int, default=32, help='concurrent sessions (Thinker cache rows)')
     ap.add_argument('--max-slots', type=int, default=16384, help='Thinker cache slots per session')
+    ap.add_argument('--service-checkpoint', help='separate Thinker for service calls, sharing the workspace Talker')
+    ap.add_argument('--service-port', type=int, default=8773)
+    ap.add_argument('--service-max-sessions', type=int, default=1)
+    ap.add_argument('--service-max-slots', type=int, default=8192)
     ap.add_argument('--talker-procs', type=int, default=2,
                     help='talker processes; each speaks ~2.9 replies at once in real time (0: no speech)')
     ap.add_argument('--talker-mode', choices=['thread', 'process'], default='thread',
@@ -664,17 +680,45 @@ def main():
         total = torch.cuda.get_device_properties(0).total_memory / 1024 ** 3
         torch.cuda.set_per_process_memory_fraction(min(1.0, args.max_gpu_gb / total))
         print(f'[serve] GPU memory capped at {args.max_gpu_gb:g} of {total:.0f} GiB', flush=True)
-    server = BatchedServer(args)
+    if args.service_checkpoint and (
+            not args.talker_procs or args.service_max_sessions < 1 or args.service_max_slots < 1
+            or args.service_port == args.port or args.swap_file):
+        ap.error('service calls need a Talker, a separate port, positive capacity, and fixed checkpoints')
+    server = BatchedServer(args, start=not args.service_checkpoint)
+    servers = [server]
+    if args.service_checkpoint:
+        shared = SharedTalkers(server.talker)
+        server.engine.talker = shared.group()
+        service_args = copy(args)
+        service_args.checkpoint = args.service_checkpoint
+        service_args.service_checkpoint = None
+        service_args.service_only = True
+        service_args.port = args.service_port
+        service_args.max_sessions = args.service_max_sessions
+        service_args.max_slots = args.service_max_slots
+        service_args.user_asr = False
+        service_args.continuation = False
+        service_args.account_prompt_test = False
+        service_args.assistant_instructions = ''
+        servers.append(BatchedServer(service_args, talker=shared.group(), start=False))
+        for instance in servers:
+            instance.engine.start()
 
     async def run():
         from websockets.asyncio.server import serve
         if args.swap_file:
             asyncio.get_running_loop().add_signal_handler(signal.SIGUSR1, server.request_swap)
         # SIGUSR2: drain before a restart (open calls finish, no new one; /status capacity 0, draining true).
-        asyncio.get_running_loop().add_signal_handler(signal.SIGUSR2, server.drain)
-        async with serve(server.handle, args.host, args.port, max_size=2 ** 22, ping_interval=20,
-                         process_request=server.process_request):
-            print(f'[serve] listening on ws://{args.host}:{args.port} (up to {args.max_sessions} sessions)', flush=True)
+        def drain():
+            for instance in servers:
+                instance.drain()
+        asyncio.get_running_loop().add_signal_handler(signal.SIGUSR2, drain)
+        async with AsyncExitStack() as stack:
+            for instance in servers:
+                a = instance.args
+                await stack.enter_async_context(serve(instance.handle, a.host, a.port, max_size=2 ** 22,
+                                                       ping_interval=20, process_request=instance.process_request))
+                print(f'[serve] listening on ws://{a.host}:{a.port} (up to {a.max_sessions} sessions)', flush=True)
             await asyncio.Future()
 
     with torch.no_grad():

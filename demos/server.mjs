@@ -20,6 +20,8 @@
  *   GET  /demo/workspaces/<name>/files     {version, files: [{path, size, kind}]}, kind text, image or other
  *   GET  /demo/workspaces/<name>/file?path=<path>   a text file's contents (up to 512 KB)
  *   POST /demo/workspaces/<name>/reset     puts the starter files back (same-origin requests only)
+ *   GET  /demo/service-calls           the service-call stores the model was trained on (service-calls/scenarios.json):
+ *                                      each store's instructions, tools and sample backend data, for the 服务电话 tab
  *   anything else, WebSockets included  forwarded to the gateway
  * On --preview-port, a separate origin so a workspace page never shares storage with the app:
  *   /<name>/...                        the workspace's files, uncached
@@ -46,6 +48,7 @@ import {fileURLToPath} from 'node:url';
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const SEEDS = join(HERE, 'workspaces');
 const APP = resolve(HERE, '../harness/hosts/web');
+const SERVICE_CALLS = join(HERE, 'service-calls/scenarios.json');
 const MANIFEST = JSON.parse(readFileSync(join(SEEDS, 'workspaces.json'), 'utf8'));
 const NAMES = new Set(MANIFEST.map(w => w.name));
 /**
@@ -260,6 +263,10 @@ function forward(request, response) {
 }
 
 async function demoApi(request, response, pathname) {
+  if (pathname === '/demo/service-calls' && request.method === 'GET') {
+    response.writeHead(200, {'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache'});
+    return createReadStream(SERVICE_CALLS).pipe(response);
+  }
   if (pathname === '/demo/workspaces' && request.method === 'GET') {
     return json(response, 200, {ok: true, preview_port: previewPort, auto_approve: autoApprove, workspaces: MANIFEST});
   }

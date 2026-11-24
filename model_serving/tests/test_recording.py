@@ -84,7 +84,7 @@ class AdmissionTests(unittest.IsolatedAsyncioTestCase):
         tree=ast.parse(path.read_text())
         cls=next(x for x in tree.body if isinstance(x,ast.ClassDef) and x.name=='BatchedServer')
         methods=[x for x in cls.body if isinstance(x,(ast.FunctionDef,ast.AsyncFunctionDef)) and x.name=='handle']
-        ns={'asyncio':asyncio,'json':json,'MODES':('qa','delegation'),'session_tools':lambda *a:[], 'Path':Path}
+        ns={'asyncio':asyncio,'json':json,'MODES':('qa','delegation'),'session_context':lambda *a:('system', [], []), 'Path':Path}
         exec(compile(ast.Module(body=methods,type_ignores=[]),str(path),'exec'),ns)
         class WS:
             sent=[]

@@ -29,6 +29,7 @@ from amphionlive1.yield_head import default_yield_readout, null_logit_penalty, r
 from amphionlive1.deferred_listening import advance_yield, speech_grace_frames
 
 from amphionlive1 import model as dx
+from amphionlive1.layout import SessionTools
 from amphionlive1.live_encoder import LiveUserEncoder
 from amphionlive1.idle import block_has_speech, speech_detector
 from amphionlive1.talker import (DEFAULT_REPLY_GAP_MS, DEFAULT_REPLY_OVERLAP, LocalTalker, TalkerWorker, mimo_decode,
@@ -369,7 +370,7 @@ class LiveDuplexSession(ReplyTiming):
         self.prev, self.consumed, self.is_open, self.in_header = self.tok_pad, False, False, False
         self.reply: Optional[dict] = None
         self.frame_seconds: list[float] = []
-        tools = list(session_tools or []) if mode == 'delegation' else []
+        tools = SessionTools(session_tools or [], getattr(session_tools, 'without', ())) if mode == 'delegation' else []
         self.system_text = system_text
         if system_ids is None and self.system_text is None:
             self.system_text = layout.system_text(mode, memories)

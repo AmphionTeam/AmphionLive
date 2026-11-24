@@ -112,3 +112,24 @@ def test_batched_call_first_still_opens_a_new_reply(monkeypatch):
     s._finish_reply = lambda reason: []
     s.tool_output(1)
     assert s.reply['rid'] == 10 and not s.tool.get('tool_only')
+
+
+def test_shared_talker_keeps_engine_sessions_and_pauses_separate():
+    from unittest.mock import Mock
+    from amphionlive1.talker import SharedTalkers
+
+    pool = Mock()
+    shared = SharedTalkers(pool)
+    workspace, service = shared.group(), shared.group()
+    workspace.open(1, 'workspace')
+    service.open(1, 'service')
+    assert [c.args[:2] for c in pool.open.call_args_list] == [(1, 'workspace'), (2, 'service')]
+    workspace.close(1)
+    service.has_output(1)
+    pool.close.assert_called_once_with(1)
+    pool.has_output.assert_called_once_with(2)
+    workspace.pause(True)
+    service.pause(False)
+    pool.pause.assert_called_with(True)
+    workspace.pause(False)
+    pool.pause.assert_called_with(False)

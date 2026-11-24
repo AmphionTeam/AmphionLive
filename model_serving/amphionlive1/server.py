@@ -18,6 +18,13 @@ Client to server:
                           overrides the server's flags for this session)
                          (voice: serena, vivian, sohee, ono_anna, ryan; anything else is the default)
                          (greeting: true enables the pre-rendered connection greeting)
+                         (instructions: a session's own rules, e.g. a service-call store's role, menu and policy,
+                          after the prompt and a blank line as training writes them; no memories or guidelines then)
+                         (base_prompt: false with instructions: the instructions alone, without the
+                          coding-assistant prompt)
+                         (show_prompt: true puts the system prompt and tools the model reads in session.ready)
+                         (without_tools: contract tools to leave out of the tools block, e.g. ["memory"]; needs
+                          session_tools)
   binary: microphone audio, PCM16 little-endian mono 16 kHz, any packet size, sent as it is captured
   {"type": "input.text", "role": "user" | "tool", "text": "..."}   read before the next frame
                          (typed text as ``[USER TEXT #n]\\n...``; backend notices as ``progress\\n...``,
@@ -61,7 +68,7 @@ from amphionlive1.engine import MODES, GraphedThinker, LiveDuplexSession
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
 from amphionlive1.tool_hold import ToolHold, add_tool_hold_argument
 from amphionlive1.idle import PostReplyIdle, listening
-from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
+from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_context
 from amphionlive1.long_session import Policy, SingleLongSession, add_long_arguments
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
@@ -345,8 +352,7 @@ class Server:
         overrides = first.get('decode') or {}
         try:
             language = first.get('prompt_language', self.args.prompt_language)
-            system = self.layout.system_text(mode, memories, language=language)
-            tools = session_tools(first.get('session_tools'), self.contract)
+            system, tools, memories = session_context(self.layout, first, mode, language, memories)
         except ValueError as error:
             await ws.send(json.dumps({'type': 'error', 'message': str(error)}))
             return
@@ -383,7 +389,10 @@ class Server:
                                       # Speech made ahead of real time needs less cushion in the player.
                                       **({'audio_prime_ms': 100} if getattr(self.args, 'talker_run_ahead_ms', 0)
                                          else {}),
-                                      'decode': dict(self.decode_settings(overrides), yield_readout=session.yield_readout)}))
+                                      'decode': dict(self.decode_settings(overrides), yield_readout=session.yield_readout),
+                                      # show_prompt: what this session's model reads, for a demo page to display.
+                                      **({'system_prompt': system, 'tools': [t['function'] for t in self.layout.tool_block(session.system_tools) or []]}
+                                         if first.get('show_prompt') is True else {})}))
             await send_greeting(ws, self.args, first, self.voice_path(voice), recorder, language=language)
             async for message in ws:
                 if isinstance(message, bytes):
