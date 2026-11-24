@@ -1,8 +1,6 @@
 """What the Thinker reads besides audio: the system prompt per mode, and messages inserted between frames.
 
-The prompt and tool list are the frontend contract the checkpoint was trained on: ``config/frontend_contract.json``
-(LiveCode-V1, checkpoint-4000 to the v2 run) or ``config/frontend_contract_v3.json`` (the v3 run), named by the
-checkpoint's ``duplex_config.json``. LiveCode checks the same hash. They must reach the model byte for byte.
+Verify the checkpoint's training frontend contract before applying session-context overrides.
 """
 from __future__ import annotations
 
@@ -17,14 +15,24 @@ SR = 16000          # microphone / encoder rate
 DOTS_SR = 48000     # dots speech rate
 
 
-def _frontend_tools(contract: dict) -> list[dict]:
-    """The tool list in the chat-template form MiMo renders (``tools=[...]``)."""
-    return [{'type': 'function', 'function': schema} for schema in contract['tool_schemas']]
+def _frontend_tools(contract: dict, *, for_context: bool = True) -> list[dict]:
+    """The tool list in MiMo's chat-template form, with the current delegation schema in context."""
+    override = contract.get('delegate_tool_override') if for_context else None
+    tools = []
+    for schema in contract['tool_schemas']:
+        if override and schema['name'] == 'delegate':
+            schema = {
+                **schema,
+                'description': override['description'],
+                'parameters': {**schema['parameters'], 'required': override['required']},
+            }
+        tools.append({'type': 'function', 'function': schema})
+    return tools
 
 
 def load_contract(path: Path = CONTRACT_PATH) -> dict:
     contract = json.loads(Path(path).read_text(encoding='utf-8'))
-    tools = json.dumps(_frontend_tools(contract), separators=(',', ':'), ensure_ascii=False)
+    tools = json.dumps(_frontend_tools(contract, for_context=False), separators=(',', ':'), ensure_ascii=False)
     got = hashlib.sha256(f"{contract['system_prompt']}\n{tools}".encode('utf-8')).hexdigest()
     if got != contract['sha256']:
         raise ValueError(f'{path}: the prompt and tools hash to {got}, the file says {contract["sha256"]}')
@@ -55,6 +63,8 @@ CONTRACT = load_contract()
 FRONTEND_TOOLS = _frontend_tools(CONTRACT)
 QA_SYSTEM_PROMPT = CONTRACT['qa_system_prompt']
 CHINESE_SYSTEM_PROMPTS = json.loads((REPO_ROOT / 'config/system_prompts_zh.json').read_text(encoding='utf-8'))
+V5_1_DELEGATION_PROMPTS = json.loads(
+    (REPO_ROOT / 'config/serving_delegation_prompts_v5_1.json').read_text(encoding='utf-8'))
 
 
 def saved_memories_block(notes: list[str]) -> str:
@@ -104,6 +114,7 @@ class MimoSessionLayout:
         self.assistant_instructions = assistant_instructions.strip()
         self.qa_assistant_prompt = bool(qa_assistant_prompt)
         self.frontend_tools = _frontend_tools(self.contract)
+        self.delegate_mode = 'steer' if self.contract.get('delegate_tool_override') else None
         rendered = tokenizer.apply_chat_template(
             [{'role': 'user', 'content': 'U'}, {'role': 'assistant', 'content': 'A'}],
             tokenize=False, enable_thinking=False)
@@ -122,7 +133,9 @@ class MimoSessionLayout:
                 else frontend_system_text(memories, self.contract))
         if language not in ('en', 'zh'):
             raise ValueError('prompt_language must be en or zh')
-        if language == 'zh':
+        if mode == 'delegation' and self.contract['protocol'] == 'duplex_v5_1':
+            base = V5_1_DELEGATION_PROMPTS[language] + base[len(self.contract['system_prompt']):]
+        elif language == 'zh':
             key = 'qa_system_prompt' if mode == 'qa' and not self.qa_assistant_prompt else 'system_prompt'
             original = self.contract[key]
             if original not in CHINESE_SYSTEM_PROMPTS:

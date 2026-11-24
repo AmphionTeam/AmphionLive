@@ -48,7 +48,7 @@ def parse_tool_call(text: str) -> dict:
     return {'name': match.group(1).strip(), 'arguments': {k.strip(): v for k, v in _PARAMETER.findall(match.group(2))}}
 
 
-def checked_tool_call(text: str) -> dict:
+def checked_tool_call(text: str, *, delegate_mode: Optional[str] = None) -> dict:
     """``parse_tool_call`` for a complete, well-formed envelope only; anything else raises before it is dispatched.
     Values stay strings; checking them against the offered schemas is the client's job."""
     begin, end = '<tool_call>', '</tool_call>'
@@ -71,7 +71,11 @@ def checked_tool_call(text: str) -> dict:
         previous = parameter.end()
     if payload[previous:].strip():
         raise ValueError('Invalid generated tool call: malformed parameters')
-    return {'name': match.group(1).strip(), 'arguments': arguments}
+    name = match.group(1).strip()
+    call = {'name': name, 'arguments': arguments}
+    if name == 'delegate' and delegate_mode is not None:
+        call['delegate_mode'] = delegate_mode
+    return call
 
 
 def decode_tool_call_tokens(step, *, open_id: int, close_id: int, stop_ids, max_tokens: int) -> list[int]:
@@ -692,7 +696,8 @@ class LiveDuplexSession(ReplyTiming):
                                            stop_ids=(self.tok_pad, self.im_start, self.im_end),
                                            max_tokens=self.max_tool_tokens)
             text = mimo_decode(model, call, keep_special=True)
-            events.append({'type': 'tool_call', 'frame': f, 'text': text, **checked_tool_call(text)})
+            parsed = checked_tool_call(text, delegate_mode=getattr(self.layout, 'delegate_mode', None))
+            events.append({'type': 'tool_call', 'frame': f, 'text': text, **parsed})
             token = call[-1]
             if getattr(model, 'call_after_reply', False) and token == self.tool_close and \
                     (self.reply is None or self.reply['ids'] or self.reply['text_finished']):

@@ -369,7 +369,7 @@ class BatchedSession(ReplyTiming):
             return self._reject_tool_call('token_limit')
         text = mimo_decode(self.model, tool['call'], keep_special=True)
         try:
-            parsed = checked_tool_call(text)
+            parsed = checked_tool_call(text, delegate_mode=getattr(self.layout, 'delegate_mode', None))
         except ValueError:
             return self._reject_tool_call('malformed_envelope')
         self.tool = None

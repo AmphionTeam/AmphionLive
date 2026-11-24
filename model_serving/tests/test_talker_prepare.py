@@ -83,6 +83,7 @@ def batched_session(monkeypatch, call_after_reply):
     sent = []
     s = be.BatchedSession.__new__(be.BatchedSession)
     s.model = SimpleNamespace(call_after_reply=call_after_reply)
+    s.layout = SimpleNamespace(delegate_mode='steer')
     s.tool_open, s.tool_close, s.im_end, s.tok_pad, s.im_start = 1, 2, 3, 0, 4
     s.forced_speech, s.max_tool_tokens, s.speech_delay, s.rid = [], 64, 1, 9
     s.reply = {'rid': 9, 'ids': [5, 6], 'text_finished': True, 'sent_chars': 2}
@@ -100,6 +101,7 @@ def test_batched_speak_first_call_keeps_the_reply_speaking(monkeypatch):
     s.tool_output(7)
     events = s.tool_output(2)                          # the call closes
     assert events[0]['type'] == 'tool_call'
+    assert events[0]['delegate_mode'] == 'steer'
     assert s.tool == {'forced': [2]} and s.prev == 3   # </tool_call> goes in, <|im_end|> is the next frame's input
     assert s.reply['rid'] == 9
 

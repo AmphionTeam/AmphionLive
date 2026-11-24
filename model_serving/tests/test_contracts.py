@@ -8,6 +8,19 @@ from amphionlive1 import layout
 CONTRACTS = sorted((layout.REPO_ROOT / 'config').glob('frontend_contract*.json'))
 
 
+def test_v5_1_delegate_description_and_optional_kind():
+    contract = layout.load_contract(layout.REPO_ROOT / 'config/frontend_contract_v5_1.json')
+    original, memory = contract['tool_schemas']
+    delegate, contextual_memory = (tool['function'] for tool in layout._frontend_tools(contract))
+    assert original['parameters']['required'] == ['text', 'kind']
+    assert delegate['parameters']['required'] == ['text']
+    assert delegate['parameters']['properties'] == original['parameters']['properties']
+    assert delegate['description'] == (
+        "Hand the user's request to the background coding agent, which works in the user's workspace and can search the web."
+    )
+    assert contextual_memory == memory
+
+
 def test_there_is_one_contract_per_protocol():
     protocols = [json.loads(path.read_text())['protocol'] for path in CONTRACTS]
     assert len(CONTRACTS) >= 3 and len(set(protocols)) == len(protocols)
@@ -79,7 +92,20 @@ def test_prompt_language_is_per_call_and_keeps_the_contract(path):
         assert zh.startswith('你') and zh.endswith(session.assistant_instructions)
         assert session.system_text(mode, ['the saved entry'], language='en') == en
         if mode == 'delegation':
-            assert '<tool_response>' in zh and 'delegate' in zh and 'the saved entry' in zh
+            for text in (en, zh):
+                assert 'delegate' in text
+                assert '\n\nSaved memories:\n- the saved entry\n\n' in text
+            if session.contract['protocol'] == 'duplex_v5_1':
+                assert en.startswith('You are a voice agent. ')
+                assert zh.startswith('你是一个语音智能体。')
+                for text in (en, zh):
+                    assert len(text.split('\n\n', 1)[0].splitlines()) == 2
+                    assert '<tool_response>' not in text
+                assert en.splitlines()[1] == session.contract['system_prompt'].splitlines()[-1]
+                assert zh.splitlines()[1] == layout.CHINESE_SYSTEM_PROMPTS[
+                    session.contract['system_prompt']].splitlines()[-1]
+            else:
+                assert '<tool_response>' in en and '<tool_response>' in zh
     session.qa_assistant_prompt = True
     assert 'delegate' in session.system_text('qa', language='zh')
     with pytest.raises(ValueError, match='prompt_language'):
