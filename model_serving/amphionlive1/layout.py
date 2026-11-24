@@ -78,6 +78,15 @@ def frontend_system_text(memories=(), contract: Optional[dict] = None) -> str:
     return (contract or CONTRACT)['system_prompt'] + (f'\n\n{block}' if block else '')
 
 
+class SessionTools(list):
+    """A session's own tools, and the contract tools its tools block leaves out (``without``: session.start
+    ``without_tools``, e.g. a service call without memory). It rides along wherever the block is rebuilt."""
+
+    def __init__(self, tools=(), without=()):
+        super().__init__(tools)
+        self.without = frozenset(without)
+
+
 def session_tools(tools, contract: Optional[dict] = None) -> list[dict]:
     """A delegation client's own tools (``session.start`` ``session_tools``) as training renders them after delegate
     and memory: ``{name, description, parameters}`` each, with the contract's ``tool_text_rewrites`` applied (v3: the
@@ -100,6 +109,27 @@ def session_tools(tools, contract: Optional[dict] = None) -> list[dict]:
             text = text.replace(old, new)
         tools = json.loads(text)
     return tools
+
+
+def session_context(layout, frame, mode, language, memories, account_instructions=''):
+    instructions = frame.get('instructions', '')
+    if not isinstance(instructions, str) or len(instructions) > 12000:
+        raise ValueError('instructions must be text of at most 12000 characters')
+    instructions = instructions.strip()
+    base_prompt = frame.get('base_prompt', True)
+    if not isinstance(base_prompt, bool) or (not base_prompt and not instructions):
+        raise ValueError('base_prompt false needs instructions')
+    if instructions:
+        memories = []
+    tools = session_tools(frame.get('session_tools'), layout.contract)
+    without = frame.get('without_tools', [])
+    names = {tool['name'] for tool in layout.contract['tool_schemas']}
+    if not isinstance(without, list) or any(not isinstance(name, str) or name not in names for name in without) \
+            or (without and not tools):
+        raise ValueError('without_tools must name contract tools and accompany session_tools')
+    system = layout.system_text(mode, memories, language=language, account_instructions=account_instructions,
+                                instructions=instructions, base_prompt=base_prompt)
+    return system, SessionTools(tools, without), memories
 
 
 class MimoSessionLayout:
@@ -128,7 +158,14 @@ class MimoSessionLayout:
     def ids(self, text: str) -> list[int]:
         return self.tokenizer(text, add_special_tokens=False).input_ids
 
-    def system_text(self, mode: str, memories=(), *, language: str = 'en', account_instructions: str = '') -> str:
+    def system_text(self, mode: str, memories=(), *, language: str = 'en', account_instructions: str = '',
+                    instructions: str = '', base_prompt: bool = True) -> str:
+        """``instructions``: a session's own operator rules (a service-call store's role, menu and policy). Training
+        writes a V1 timeline's ``instructions`` after the English prompt and a blank line, with nothing else, so such
+        a session gets exactly that; with ``base_prompt`` False, the instructions alone (the 1123v4 recipe: a store's
+        line is not a coding assistant)."""
+        if instructions:
+            return f'{frontend_system_text(memories, self.contract)}\n\n{instructions}' if base_prompt else instructions
         base = (self.contract['qa_system_prompt'] if mode == 'qa' and not self.qa_assistant_prompt
                 else frontend_system_text(memories, self.contract))
         if language not in ('en', 'zh'):
@@ -144,20 +181,23 @@ class MimoSessionLayout:
         guidelines = '\n\n'.join(text for text in (self.assistant_instructions, account_instructions) if text)
         return base + ('\n\nConversation guidelines:\n' + guidelines if guidelines else '')
 
-    def system_ids(self, text: str, tools: bool | list = True) -> list[int]:
-        """The system message as MiMo's template writes it, with the tools block in delegation mode. A list adds
-        those session tools ({name, description, parameters}, already through ``session_tools``) after delegate
-        and memory."""
+    def tool_block(self, tools: bool | list = True) -> list | None:
+        """The tools passed to MiMo's chat template."""
         if isinstance(tools, list):
-            block = self.frontend_tools + [{'type': 'function', 'function': tool} for tool in tools]
+            without = getattr(tools, 'without', ())
+            block = [tool for tool in self.frontend_tools if tool['function']['name'] not in without] + [
+                {'type': 'function', 'function': tool} for tool in tools]
         elif tools:
             block = self.frontend_tools
         elif self.qa_assistant_prompt:
             block = [tool for tool in self.frontend_tools if tool['function']['name'] == 'memory']
         else:
             block = None
+        return block
+
+    def system_ids(self, text: str, tools: bool | list = True) -> list[int]:
         rendered = self.tokenizer.apply_chat_template(
-            [{'role': 'system', 'content': text}], tools=block, tokenize=False, enable_thinking=False)
+            [{'role': 'system', 'content': text}], tools=self.tool_block(tools), tokenize=False, enable_thinking=False)
         return self.ids(rendered)
 
     def message_ids(self, role: str, text: str) -> list[int]:

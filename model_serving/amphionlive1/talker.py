@@ -1318,3 +1318,73 @@ class SessionTalker:
         if self.sid in self.pool.errors:
             raise RuntimeError(f'talker: {self.pool.errors.pop(self.sid)}')
         return self.pool.take(self.sid)
+
+
+class SharedTalkers:
+    """One Talker pool for several Thinker engines in the same process."""
+
+    def __init__(self, pool: TalkerPool):
+        from itertools import count
+        from threading import RLock
+
+        self.pool = pool
+        self.lock = RLock()
+        self.ids = count(1)
+        self.paused = set()
+
+    def group(self):
+        return TalkerGroup(self)
+
+
+class TalkerGroup:
+    """Translate engine-local session IDs to distinct IDs in the shared pool."""
+
+    def __init__(self, shared: SharedTalkers):
+        self.shared = shared
+        self.sessions = {}
+
+    def open(self, sid, voice, tags=False):
+        with self.shared.lock:
+            pool_id = next(self.shared.ids)
+            talker = self.shared.pool.open(pool_id, voice, tags)
+            self.sessions[sid] = pool_id
+            return LockedTalker(talker, self.shared.lock)
+
+    def close(self, sid):
+        with self.shared.lock:
+            pool_id = self.sessions.pop(sid, None)
+            if pool_id is not None:
+                self.shared.pool.close(pool_id)
+
+    def collect(self):
+        with self.shared.lock:
+            self.shared.pool.collect()
+
+    def has_output(self, sid):
+        with self.shared.lock:
+            return self.shared.pool.has_output(self.sessions.get(sid))
+
+    def pause(self, on):
+        with self.shared.lock:
+            if on:
+                self.shared.paused.add(self)
+            else:
+                self.shared.paused.discard(self)
+            self.shared.pool.pause(bool(self.shared.paused))
+
+    def status(self):
+        with self.shared.lock:
+            return dict(self.shared.pool.status(), shared=True)
+
+
+class LockedTalker:
+    def __init__(self, talker, lock):
+        self.talker, self.lock = talker, lock
+
+    def send(self, message):
+        with self.lock:
+            self.talker.send(message)
+
+    def poll(self):
+        with self.lock:
+            return self.talker.poll()

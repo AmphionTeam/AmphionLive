@@ -88,10 +88,14 @@
       </div>
     </header>
     <div class="ready-heading"><span class="eyebrow">AmphionLive-1</span><h1>语音对话</h1></div>
+    <div id="readyTabs" class="ready-tabs" role="tablist" aria-label="演示类型" hidden>
+      <button id="readyTabVoice" type="button" role="tab" aria-selected="true">语音对话与工作区</button>
+      <button id="readyTabService" type="button" role="tab" aria-selected="false">服务电话</button>
+    </div>
     <div class="stack-12 voice-picker">
       <div class="label">音色</div>
       <div id="voices" class="chips" role="radiogroup" aria-label="音色"></div>
-      <label class="row-10 prompt-language-picker">
+      <label id="promptLanguageRow" class="row-10 prompt-language-picker">
         <span class="label">系统提示词语言</span>
         <select id="promptLanguage" class="input">
           <option value="">服务器默认</option>
@@ -107,6 +111,12 @@
         <input id="demoDelegate" type="checkbox" role="switch"></label>
       <p id="demoDelegateNote" class="note demo-delegate-note" hidden></p>
     </div>
+    <div id="servicePicker" class="stack-12 voice-picker service-picker" hidden>
+      <p class="note">模型微调时用过的电话客服场景：每家店一份系统提示词（店铺说明、菜单或售后政策）和自己的工具。选一家店，然后像顾客一样打电话；店铺后台由本页面扮演。</p>
+      <div class="label">语言</div>
+      <div id="serviceLangs" class="chips chips-sm" role="radiogroup" aria-label="语言"></div>
+      <div id="serviceGroups" class="stack-12"></div>
+    </div>
     <div class="start-area">
       <div id="readyNotice" class="notice" role="status" hidden></div>
       <p id="agentReadyStatus" class="note" role="status" hidden></p>
@@ -120,6 +130,7 @@
       </div>
     </div>
     <aside id="readyPreview" class="preview-pane ready-preview" aria-label="工作区预览" hidden></aside>
+    <aside id="serviceDetails" class="preview-pane ready-preview service-details" aria-label="场景详情" hidden></aside>
   </section>
 
   <!-- 通话中 -->
@@ -154,6 +165,10 @@
     <aside id="taskPane" class="task-pane" role="tabpanel" aria-labelledby="tasksTab" hidden>
       <header class="task-panel-header"><div><span data-icon="list-checks"></span><h2>任务进展</h2><span id="taskCount" class="task-count">0</span></div><span id="taskOverview" class="task-overview" role="status">等待任务</span></header>
       <div id="taskConnection" class="task-connection" role="status" hidden></div>
+      <details id="promptDetails" class="prompt-details" hidden>
+        <summary><span data-icon="file-text"></span>提示词与工具<span id="promptSummary" class="prompt-count"></span></summary>
+        <div id="promptView" class="prompt-view"></div>
+      </details>
       <div id="tasksEmpty" class="tasks-empty"><span data-icon="activity"></span><p>暂无任务</p></div>
       <div id="tasks" class="tasks" aria-live="polite" hidden></div>
     </aside>

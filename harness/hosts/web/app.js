@@ -12,13 +12,16 @@ import {icon, mountIcons} from './ui-icons.js';
 import {WorkspacePreview, answerFromSite, demoAutoApproves, demoHasPageTools, demoIsGame, demoRank, demoSessionTools,
   demoVoiceInstructions, demoWorkspace, demoWorkspaces, loadDemoWorkspaces, runDemoTool, siteAnswerAlreadySpoken}
   from './workspace-preview.js';
+import {KIND_TITLE, SERVICE_WITHOUT_TOOLS, ServiceBackend, loadServiceCalls, renderPromptView, renderStoreCard,
+  renderStoreDetails, serviceStore, serviceStores} from './service-calls.js';
 
 const $ = id => document.getElementById(id);
 const VIEWS = ['login', 'ready', 'talking', 'busy', 'tokens', 'keys', 'admin', 'agents', 'memory', 'voiceprint'];
 const PREFS = {promptLanguage: 'livecode.app.promptLanguage', voice: 'livecode.app.voice', server: 'livecode.app.server', codec: 'livecode.app.codec',
   mode: 'livecode.app.mode', agent: 'livecode.app.agent', labs: 'livecode.app.labs', details: 'livecode.app.details',
   voiceprint: 'livecode.app.voiceprint', execution: 'livecode.app.execution', serverAgent: 'livecode.app.serverAgent',
-  demoDelegate: 'livecode.app.demoDelegate', liveCaptions: 'livecode.app.liveCaptions'};
+  demoDelegate: 'livecode.app.demoDelegate', liveCaptions: 'livecode.app.liveCaptions',
+  serviceTab: 'livecode.app.serviceTab', serviceLang: 'livecode.app.serviceLang', serviceStore: 'livecode.app.serviceStore'};
 const LOGIN_ERRORS = {
   expired: '登录已过期，请重新登录。',
   identity: '没能确认你的飞书身份，请重试，或使用邀请码。',
@@ -144,6 +147,7 @@ async function boot() {
     if (!call) setMode(mode);
     if (view === 'agents') renderAgentList();
   });
+  loadServiceCalls().then(() => !call && renderServicePicker());
 
   // an invite link (#invite=CODE, from an admin's QR code): prefill, then drop it from the address bar
   const invite = new URLSearchParams(location.hash.slice(1)).get('invite');
@@ -385,8 +389,13 @@ function selectQaMode() {
 /** On the start screen of a demo server: pick a regular call or the computer for a workspace. */
 function renderDemoPicker() {
   const list = demoWorkspaces();
-  $('demoPicker').hidden = !list.length || !agentsAvailable;
-  if ($('demoPicker').hidden) return;
+  $('demoPicker').hidden = !list.length || !agentsAvailable || serviceTabOn();
+  if ($('demoPicker').hidden) {
+    if (serviceTabOn()) return;
+    readyPreview.hide();
+    $('view-ready').classList.remove('with-preview');
+    return;
+  }
   const computers = agents.filter(a => a.kind !== 'server');
   const qaChip = document.createElement('button');
   qaChip.type = 'button';
@@ -425,6 +434,86 @@ function renderDemoPicker() {
   const picked = mode === 'delegation' && execution === 'computer' && !call && readyPreview.show(selectedAgent());
   if (!picked) readyPreview.hide();
   $('view-ready').classList.toggle('with-preview', picked);
+}
+
+/** The start screen's 服务电话 tab (a demo server with GET /demo/service-calls): whether it is the one showing. */
+function serviceTabOn() {
+  return pref.get(PREFS.serviceTab) === '1' && serviceStores('en').length + serviceStores('zh').length > 0;
+}
+
+/** The store a service call would dial, when the 服务电话 tab is showing. */
+function selectedService() {
+  return serviceTabOn() ? serviceStore(pref.get(PREFS.serviceStore)) : undefined;
+}
+
+/** 服务电话: the trained stores by language, then ordering and returns; the picked one's prompt and tools beside. */
+function renderServicePicker() {
+  const available = serviceStores('en').length + serviceStores('zh').length > 0;
+  $('readyTabs').hidden = !available;
+  const on = serviceTabOn();
+  $('readyTabVoice').setAttribute('aria-selected', String(!on));
+  $('readyTabService').setAttribute('aria-selected', String(on));
+  $('servicePicker').hidden = !on;
+  $('promptLanguageRow').hidden = on;
+  if (!on) {
+    $('serviceDetails').hidden = true;
+    setMode(mode);
+    return;
+  }
+  renderDemoPicker();
+  readyPreview.hide();
+  const lang = pref.get(PREFS.serviceLang) === 'en' ? 'en' : 'zh';
+  $('serviceLangs').replaceChildren(...[['zh', '中文'], ['en', 'English']].map(([id, label]) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'chip';
+    chip.setAttribute('role', 'radio');
+    chip.setAttribute('aria-checked', String(id === lang));
+    chip.textContent = `${label} · ${serviceStores(id).length}`;
+    chip.addEventListener('click', () => {
+      pref.set(PREFS.serviceLang, id);
+      renderServicePicker();
+    });
+    return chip;
+  }));
+  let store = selectedService();
+  if (store?.lang !== lang) {
+    store = serviceStores(lang)[0];
+    pref.set(PREFS.serviceStore, store.id);
+  }
+  $('serviceGroups').replaceChildren(...['order', 'returns'].map(kind => {
+    const group = document.createElement('div');
+    group.className = 'stack-8 service-group';
+    const stores = serviceStores(lang, kind);
+    const label = document.createElement('div');
+    label.className = 'label';
+    label.textContent = `${KIND_TITLE[kind].zh} ${KIND_TITLE[kind].en} · ${stores.length} 家`
+      + `（训练 ${stores.filter(s => s.split === 'train').length}，测试 ${stores.filter(s => s.split === 'test').length}）`;
+    const chips = document.createElement('div');
+    chips.className = 'chips chips-sm';
+    chips.setAttribute('role', 'radiogroup');
+    chips.setAttribute('aria-label', KIND_TITLE[kind].zh);
+    chips.append(...stores.map(item => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = `chip${item.split === 'test' ? ' chip-test' : ''}`;
+      chip.setAttribute('role', 'radio');
+      chip.setAttribute('aria-checked', String(item.id === store.id));
+      chip.textContent = item.name;
+      chip.title = item.split === 'test' ? '测试集：训练时没见过这家店' : '训练集';
+      chip.addEventListener('click', () => {
+        pref.set(PREFS.serviceStore, item.id);
+        renderServicePicker();
+      });
+      return chip;
+    }));
+    group.append(label, chips);
+    return group;
+  }));
+  renderStoreDetails($('serviceDetails'), store);
+  $('serviceDetails').hidden = false;
+  $('view-ready').classList.add('with-preview');
+  $('start').disabled = !!audioSupport();
 }
 
 function renderAgentList() {
@@ -660,6 +749,14 @@ function wireReady() {
     refreshVoiceprintEntry();
   });
   $('start').addEventListener('click', startCall);
+  $('readyTabVoice').addEventListener('click', () => {
+    pref.set(PREFS.serviceTab, '');
+    renderServicePicker();
+  });
+  $('readyTabService').addEventListener('click', () => {
+    pref.set(PREFS.serviceTab, '1');
+    renderServicePicker();
+  });
 
   // iOS pauses the microphone (the model's clock) in the background: end cleanly instead of stalling
   document.addEventListener('visibilitychange', () => {
@@ -704,6 +801,8 @@ function serverUrl() {
 
 function startCall() {
   if (call) return;
+  const service = selectedService();
+  if (service) return startCallWith('delegation', undefined, service);
   if (mode === 'delegation' && (agentsLoading || agentsError)) {
     refreshAgents();
     return readyNotice('正在刷新执行位置，请稍后重试。');
@@ -726,6 +825,11 @@ function startCall() {
   }
   if (mode === 'delegation' && (!selectedAgent().online || selectedAgent().busy))
     return readyNotice(selectedAgent().busy ? '执行位置正在被另一通对话使用。' : '执行位置已离线，请重新连接。', 'error');
+  startCallWith(mode, mode === 'delegation' ? selectedAgent() : undefined);
+}
+
+/** A call in ``callMode`` with that computer, or (``service``) to a store on no computer, its backend this page. */
+function startCallWith(callMode, agent, service) {
   // Audio must start inside this tap (iOS), before any await.
   const audio = new AudioIO();
   try {
@@ -734,8 +838,8 @@ function startCall() {
     readyNotice('无法启动音频，请刷新页面后重试。', 'error');
     return;
   }
-  const agent = mode === 'delegation' ? selectedAgent() : undefined;
-  const current = {audio, voice, promptLanguage: $('promptLanguage').value || undefined, attempt: 0, queuedSince: 0, captions: 0, mode, agent, tasks: new Map(), confirms: []};
+  const current = {audio, voice, promptLanguage: service ? undefined : $('promptLanguage').value || undefined, attempt: 0,
+    queuedSince: 0, captions: 0, mode: callMode, agent, service, tasks: new Map(), confirms: []};
   call = current;
   readyPreview.hide();
   readyNotice('');
@@ -807,10 +911,18 @@ function connect(current, credential) {
   // attached, so nothing can be handed off; other workspaces delegate as always.
   const pageToolsOnly = current.mode === 'delegation' && demoHasPageTools(current.agent)
     && (demoIsGame(current.agent) || !demoDelegating());   // a game always plays on its own tools
-  const session = new DuplexSession({url: serverUrl(), credential, voice: current.voice, mode: current.mode, promptLanguage: current.promptLanguage,
-    agentId: pageToolsOnly ? undefined : current.agent?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
-    memories: current.mode === 'delegation' ? demoVoiceInstructions(current.agent, !pageToolsOnly) : [],
-    tools: pageToolsOnly ? demoSessionTools(current.agent) : []});
+  // A service call: the store's rules and tools, as in training (no memories, no pre-rendered greeting: the
+  // assistant opens as the store's staff), and this page as the store's backend.
+  const {service} = current;
+  if (service) current.serviceBackend = new ServiceBackend(service);
+  const url = new URL(serverUrl());
+  if (service) url.searchParams.set('call', 'service');
+  const session = new DuplexSession({url: url.href, credential, voice: current.voice, mode: current.mode, promptLanguage: current.promptLanguage,
+    agentId: pageToolsOnly || service ? undefined : current.agent?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
+    memories: current.mode === 'delegation' && !service ? demoVoiceInstructions(current.agent, !pageToolsOnly) : [],
+    tools: service ? service.tools : pageToolsOnly ? demoSessionTools(current.agent) : [],
+    instructions: service?.instructions ?? '', basePrompt: !service, withoutTools: service ? SERVICE_WITHOUT_TOOLS : [],
+    greeting: !service});
   current.pageToolsOnly = pageToolsOnly;
   current.session = session;
   const mine = () => call === current && current.session === session;
@@ -850,7 +962,9 @@ function connect(current, credential) {
     current.readyAt = Date.now();
     show('talking');
     setMuted(false);
-    if (!current.captions) addCaption('system', '已接通，可以直接说话，随时打断');
+    renderCallPrompt(current, info);
+    if (!current.captions) addCaption('system', current.service
+      ? `已接通「${current.service.name}」，你是顾客，可以等客服开口，也可以直接说` : '已接通，可以直接说话，随时打断');
     updatePill(current);
     requestWakeLock(current);
   });
@@ -1087,17 +1201,20 @@ function resetTalking() {
   // Attached text (delegation only): the model reads it as pasted material ([USER TEXT #n]) and acts when the user
   // refers to it by voice; typed text alone never starts a task (verified with the real model), and the qa model
   // ignores it, so it is offered only as an attachment in delegation mode.
-  $('typeToggle').closest('.ctl').hidden = mode !== 'delegation';
+  const callMode = call?.mode ?? mode;
+  $('typeToggle').closest('.ctl').hidden = callMode !== 'delegation' || !!call?.service;
   $('captions').replaceChildren();
   captionsFollow = true;
   $('tasks').replaceChildren();
   $('tasks').hidden = true;
-  $('taskPane').hidden = mode !== 'delegation';
-  $('workspaceTabs').hidden = mode !== 'delegation';
-  $('conversationLayout').dataset.mode = mode;
+  $('taskPane').hidden = callMode !== 'delegation';
+  $('workspaceTabs').hidden = callMode !== 'delegation';
+  $('conversationLayout').dataset.mode = callMode;
+  $('promptDetails').hidden = true;
+  $('promptView').replaceChildren();
   // A demo workspace (demos/server.mjs) fills the call area with its page, reloading as files change; the
   // conversation and the tasks are tabs beside it.
-  const previewing = mode === 'delegation' && preview.show(call?.agent);
+  const previewing = callMode === 'delegation' && preview.show(call?.agent);
   $('previewTab').hidden = !previewing;
   $('conversationLayout').dataset.preview = previewing ? 'on' : 'off';
   $('taskConnection').hidden = true;
@@ -1128,13 +1245,13 @@ function setPill(state, text) {
 
 function updatePill(current) {
   if (!current.readyAt) return;
-  const on = current.pageToolsOnly ? ' · 页面工具（未委派）' : current.agent && current.agent.kind !== 'server'
+  const on = current.service ? ` · ${current.service.name}` : current.pageToolsOnly ? ' · 页面工具（未委派）' : current.agent && current.agent.kind !== 'server'
     ? ` · ${current.agentOffline ? 'Agent 已离线' : current.agentReconnecting ? 'Agent 重连中' : `指挥 ${current.agent.name}`}`
     : '';
   if (current.botActive) setPill('speaking', `助手正在说 · 你可以随时打断${on}`);
   else if (current.audio.muted) setPill('muted', `麦克风已静音 · 模型听不到你${on}`);
   else if (current.hearing) setPill('listening', `正在听你说话…${on}`);
-  else setPill('listening', current.agent ? `正在听${on}` : '正在听 · 请直接说话');
+  else setPill('listening', current.agent || current.service ? `正在听${on}` : '正在听 · 请直接说话');
 }
 
 function startWaves() {
@@ -1558,6 +1675,7 @@ function heard(current, delta, text) {
  * the model the result, as compact JSON. The model sometimes repeats a call on the next frames; one run is enough.
  */
 async function runClientTool(current, session, frame) {
+  if (current.service) return runServiceTool(current, session, frame);
   if (current.pageToolsOnly && demoIsGame(current.agent)) return runGameTool(current, session, frame);
   if (frame.name === 'delegate' && current.pageToolsOnly) {
     // The model sometimes ends its answer to a page tool with a delegate call for the same request: a result would
@@ -1617,6 +1735,56 @@ async function runClientTool(current, session, frame) {
   session.sendToolResult(text);
   // No task card for these (nothing is delegated): the conversation shows the call and what it returned.
   toolCaption(frame, {state: result.error ? 'failed' : 'done', result, ms: performance.now() - started});
+}
+
+/** A service call's tools: this page is the store's backend; nothing is delegated (no computer on the line). */
+function runServiceTool(current, session, frame) {
+  if (frame.name === 'memory') {
+    toolCaption(frame, {state: 'forwarded', note: '由网关处理'});
+    return;
+  }
+  const key = `${frame.name} ${JSON.stringify(frame.arguments ?? {})}`;
+  if (current.lastClientTool?.key === key && Date.now() - current.lastClientTool.at < 3000) return;
+  current.lastClientTool = {key, at: Date.now()};
+  const result = frame.name === 'delegate' ? undefined : current.serviceBackend.run(frame.name, frame.arguments ?? {});
+  if (!result) {
+    const names = current.service.tools.map(tool => tool.name).join(', ');
+    const text = `result failed\nThere is no computer on this call. Use the store's tools (${names}), `
+      + 'or tell the caller briefly that this cannot be done on the phone.';
+    session.sendToolResult(text);
+    toolCaption(frame, {state: 'refused', result: text, note: '服务电话不委派，请模型用店铺工具'});
+    return;
+  }
+  const text = JSON.stringify(result);
+  session.sendToolResult(text);
+  toolCaption(frame, {state: 'done', result, note: '店铺后台（本页面模拟）'});
+}
+
+/** 任务 › 提示词与工具: what this call's model reads, as the server reports it (session.ready, show_prompt). */
+function renderCallPrompt(current, info) {
+  if (current.mode !== 'delegation') return;
+  const own = new Set(current.service ? current.service.tools.map(tool => tool.name)
+    : current.pageToolsOnly ? demoSessionTools(current.agent).map(tool => tool.name) : []);
+  const tools = Array.isArray(info.tools) ? info.tools : [];
+  $('promptDetails').hidden = false;
+  $('promptDetails').open = !!current.service;   // a store's prompt is the point of the call; a workspace's a detail
+  if (typeof info.system_prompt !== 'string') {
+    $('promptSummary').textContent = '';
+    $('promptView').replaceChildren();
+    const note = document.createElement('p');
+    note.className = 'prompt-note';
+    note.textContent = '这个模型服务器没有返回提示词（较早的版本不支持 show_prompt）。';
+    $('promptView').append(note);
+    return;
+  }
+  $('promptSummary').textContent = `${info.system_prompt.length} 字符 · ${tools.length} 个工具`;
+  const where = current.service ? `系统消息只有「${current.service.name}」自己的说明，没有编程助手提示词，工具里没有 memory`
+    : current.pageToolsOnly ? '工作区的语音说明在「saved memories」里，页面工具在通用工具之后'
+      : '工作区的语音说明与账户记忆在「saved memories」里';
+  renderPromptView($('promptView'), {systemPrompt: info.system_prompt, tools, own,
+    note: `模型服务器回报的本次对话系统消息（模型 ${info.model ?? '—'}）。${where}。`});
+  // A caller orders from the menu (or asks about an order): keep it at the top while the call goes on.
+  if (current.service) $('promptView').prepend(renderStoreCard(current.service));
 }
 
 // One spoken request, one change to the game: the model otherwise plays on by itself, every result prompting a reply
@@ -1990,7 +2158,7 @@ function openMemory() {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v43';
+const WEB_VERSION = 'v44';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
