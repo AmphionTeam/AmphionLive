@@ -106,7 +106,7 @@ class BatchedSession(ReplyTiming):
         self.f = 0
         self.prev, self.consumed, self.is_open, self.in_header = self.tok_pad, False, False, False
         self.reply: Optional[dict] = None
-        self.reply_guard = ServiceReplyGuard() if service_reply_guard else None
+        self.reply_guard = ServiceReplyGuard(protect_order_claims=not session_tools) if service_reply_guard else None
         self.guard_waiting_until = None
         self.yielded_rids: set[int] = set()
         # The engine's reply overlap ('queue'): a reply that a new one followed keeps speaking to its end; its rid stays
@@ -919,8 +919,11 @@ class Engine:
                     if self.long is not None:
                         self.long.on_insert(s, item[2], item[3])
                     guard = getattr(s, 'reply_guard', None)
-                    if guard is not None and item[2] == 'user':
-                        guard.user(item[3], s.frames_ready, typed=True)
+                    if guard is not None:
+                        if item[2] == 'user':
+                            guard.user(item[3], s.frames_ready, typed=True)
+                        elif item[2] == 'tool' and item[3].startswith('result done'):
+                            guard.tool_succeeded()
                     ids = self.layout.message_ids(item[2], item[3])
                     speech = None
                     if len(item) > 4 and item[4] is not None:

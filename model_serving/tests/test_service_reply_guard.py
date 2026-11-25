@@ -7,7 +7,7 @@ from amphionlive1 import batched_engine
 from amphionlive1.service_reply_guard import ServiceReplyGuard
 
 
-def make_session(monkeypatch, *, enabled=True, word_step=False):
+def make_session(monkeypatch, *, enabled=True, word_step=False, tools=None):
     monkeypatch.setattr(batched_engine, 'mimo_decode', lambda _, tokens: ''.join(map(chr, tokens)))
     layout = SimpleNamespace(header_ids=[1, 2], ids=lambda text: list(map(ord, text)),
                              message_ids=lambda role, text: list(map(ord, f'{role}: {text}')),
@@ -16,7 +16,7 @@ def make_session(monkeypatch, *, enabled=True, word_step=False):
     engine = SimpleNamespace(layout=layout, model=model, header_tail=[2] if word_step else None,
                              decision_with_word=word_step, speech_delay=0, prefill_chunk=64,
                              log=lambda _: None)
-    s = batched_engine.BatchedSession(engine, 1, mode='delegation', service_reply_guard=enabled)
+    s = batched_engine.BatchedSession(engine, 1, mode='delegation', service_reply_guard=enabled, session_tools=tools)
     sent = []
     s.talker = SimpleNamespace(send=sent.append, poll=lambda: [])
     return s, sent
@@ -149,3 +149,28 @@ def test_other_modes_and_new_calls_keep_their_first_farewell(monkeypatch):
     guard = ServiceReplyGuard()
     assert not guard.should_hold(1)
     assert guard.duplicate('好的，再见。', 1) is None
+
+
+def test_repeated_order_claim_with_no_store_tools_requires_a_fresh_result(monkeypatch):
+    s, sent = make_session(monkeypatch, word_step=True)
+    claim = '好的，已为您下单，预计30到40分钟送达。'
+    say(s, claim, word_step=True)
+    sent.clear()
+    assert say(s, claim, word_step=True)[0]['reason'] == 'order_claim'
+    assert not spoken(sent)
+    s.reply_guard.tool_succeeded()
+    say(s, claim, word_step=True)
+    assert spoken(sent) == claim
+
+
+def test_store_tools_and_different_order_messages_are_preserved(monkeypatch):
+    claim = '已为您下单，预计30分钟送达。'
+    s, sent = make_session(monkeypatch, tools=[{'name': 'place_order'}])
+    say(s, claim)
+    say(s, claim)
+    assert spoken(sent) == claim + claim
+    s, sent = make_session(monkeypatch)
+    say(s, claim)
+    different = '已为您下单，预计40分钟送达。'
+    say(s, different)
+    assert spoken(sent) == claim + different

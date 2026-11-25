@@ -39,6 +39,11 @@ _SERVICE_WORD = re.compile(r'营业|开门|关门|价格|多少钱|几块|菜单
 _REQUEST = re.compile(r'请问|几点|什么时候|多少钱|几块|什么|怎么|哪里|在哪|能不能|有吗|'
                        r'吗$|我要|我想|帮我|取消|退款|whattime|where|howmuch|cani|couldyou|'
                        r'doyou|idlike|iwant|cancel')
+_MINUTES = r'[0-9一二两三四五六七八九十百]+'
+_ORDER_CLAIM = re.compile(
+    r'(?:好的|好嘞|好|行)?(?:已为您下单|已经为您下单|已帮您下单|已经帮您下单|您的订单已提交|订单已提交)'
+    rf'(?:(?:预计|大概){_MINUTES}(?:(?:到|至){_MINUTES})?分钟(?:内)?(?:送达|出餐|可取))?'
+)
 _FRESH_FRAMES = 64                   # 80 ms per microphone frame
 
 
@@ -63,9 +68,11 @@ class UserTurn:
 
 
 class ServiceReplyGuard:
-    def __init__(self):
+    def __init__(self, *, protect_order_claims: bool = False):
         self._spoken: dict[str, set[str]] = {}
         self._prefixes: set[str] = set()
+        self._protect_order_claims = protect_order_claims
+        self._order_claims: set[str] = set()
         self._turn: UserTurn | None = None
 
     def user(self, text: str, frame: int, *, typed: bool = False) -> None:
@@ -94,15 +101,21 @@ class ServiceReplyGuard:
 
     def should_hold(self, frame: int) -> bool:
         turn = self._current(frame)
-        return bool(self._prefixes) and not (turn and turn.kind == 'repeat')
+        return bool(self._prefixes or self._order_claims) and not (turn and turn.kind == 'repeat')
 
     def matches_prefix(self, text: str) -> bool:
-        return _normalize(text) in self._prefixes
+        clean = _normalize(text)
+        return clean in self._prefixes or any(claim.startswith(clean) for claim in self._order_claims)
 
     def duplicate(self, text: str, frame: int) -> str | None:
-        match = _protected(_normalize(text))
         turn = self._current(frame)
-        if match and match[0] in self._spoken and not (turn and turn.kind == 'repeat'):
+        if turn and turn.kind == 'repeat':
+            return None
+        clean = _normalize(text)
+        if clean in self._order_claims:
+            return 'order_claim'
+        match = _protected(clean)
+        if match and match[0] in self._spoken:
             return match[0]
         return None
 
@@ -112,7 +125,10 @@ class ServiceReplyGuard:
             self._turn = None
 
     def finish(self, text: str) -> None:
-        match = _protected(_normalize(text))
+        clean = _normalize(text)
+        if self._protect_order_claims and _ORDER_CLAIM.fullmatch(clean):
+            self._order_claims.add(clean)
+        match = _protected(clean)
         if match is None:
             return
         kind, lead = match
@@ -124,6 +140,9 @@ class ServiceReplyGuard:
             for phrase in _INTENTS[kind]:
                 watched = prefix + phrase
                 self._prefixes.update(watched[:i] for i in range(len(watched) + 1))
+
+    def tool_succeeded(self) -> None:
+        self._order_claims.clear()
 
     def recovery(self, frame: int) -> tuple[str, str] | None:
         turn = self._current(frame)
