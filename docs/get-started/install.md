@@ -6,8 +6,11 @@ and start a first voice session.
 The packages, all at version 0.1.0, are private: they install for people with access to the
 LiveCode repository. Each loads into the host you already have and does not include or
 replace it. Codex CLI and
-[what 0.1.0 does not have](#what-010-does-not-have) need a [source install](from-source.md);
-failed checks are in [troubleshooting.md](troubleshooting.md).
+[what 0.1.0 does not have](#what-010-does-not-have) need a [source install](from-source.md),
+which `./scripts/install.sh` runs for you ([Install with the script](from-source.md#install-with-the-script));
+failed checks are in [troubleshooting.md](troubleshooting.md). Where npm, GitHub or Hugging Face
+is slow or blocked, [mirrors.md](mirrors.md) lists mirrors and what each one can and cannot
+replace: the private `@amphionteam` packages always come from GitHub Packages.
 
 | Host | Package | How it loads |
 | --- | --- | --- |
