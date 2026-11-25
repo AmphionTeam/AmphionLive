@@ -50,35 +50,49 @@ function el(tag, className, text) {
   return node;
 }
 
-/** One tool: its name and description, the parameters folded. */
-function toolItem(tool, own) {
-  const item = el('details', 'prompt-tool');
-  const summary = el('summary');
-  summary.append(el('code', 'prompt-tool-name', tool.name),
-    el('span', `prompt-tool-tag${own ? ' own' : ''}`, own ? '本场景' : '通用'));
-  item.append(summary, el('p', 'prompt-tool-desc', tool.description ?? ''),
-    el('pre', 'prompt-code', JSON.stringify(tool.parameters ?? {}, null, 2)));
-  return item;
+/** The MiMo system prefix, including the separate tools message before the prompt. */
+export function renderMiMoSystemPrompt(systemPrompt, tools = []) {
+  const message = text => `<|im_start|>system\n${text}<|im_end|>`;
+  if (!tools.length) return message(systemPrompt);
+  const definitions = tools.map(tool =>
+    // MiMo's tojson renders one definition per line with spaces after JSON separators.
+    JSON.stringify({type: 'function', function: tool})
+      .replace(/"(?:[^"\\]|\\.)*"|[,:]/g, token => token.length === 1 ? token + ' ' : token));
+  const block = `You are provided with the following tools:\n\n<tools>\n${definitions.join('\n')}\n</tools>`;
+  return message(block) + message(systemPrompt);
 }
 
-/**
- * The system prompt and tools block: ``tools`` in prompt order, ``own`` the names this call or store brings (the
- * rest are the contract's). ``note`` says where they come from.
- */
-export function renderPromptView(container, {systemPrompt, tools = [], own = new Set(), note = ''}) {
+/** The model's system prefix, ready to copy as one piece. */
+export function renderPromptView(container, {systemPrompt, tools = [], note = ''}) {
   container.replaceChildren();
   if (note) container.append(el('p', 'prompt-note', note));
+  const raw = renderMiMoSystemPrompt(systemPrompt, tools);
   const prompt = el('section', 'prompt-block');
   const head = el('div', 'prompt-block-head');
-  head.append(el('h3', '', '系统提示词'), el('span', 'prompt-count', `${systemPrompt.length} 字符`));
-  prompt.append(head, el('pre', 'prompt-code prompt-text', systemPrompt));
-  const list = el('section', 'prompt-block');
-  const toolsHead = el('div', 'prompt-block-head');
-  toolsHead.append(el('h3', '', '工具'), el('span', 'prompt-count', `${tools.length} 个`));
-  list.append(toolsHead);
-  if (!tools.length) list.append(el('p', 'prompt-note', '这通对话没有工具（语音问答模式）。'));
-  for (const tool of tools) list.append(toolItem(tool, own.has(tool.name)));
-  container.append(prompt, list);
+  const text = el('pre', 'prompt-code prompt-text', raw);
+  const copy = el('button', 'pill-btn', '复制原文');
+  copy.type = 'button';
+  copy.setAttribute('aria-live', 'polite');
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(raw);
+      copy.textContent = '已复制';
+    } catch {
+      const selection = document.getSelection();
+      if (!selection) {
+        copy.textContent = '请手动复制';
+        return;
+      }
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      copy.textContent = '已选中原文';
+    }
+  });
+  head.append(el('h3', '', '原始系统提示词'), el('span', 'prompt-count', `${tools.length} 个工具`), copy);
+  prompt.append(head, text);
+  container.append(prompt);
 }
 
 const SPLIT = /\s*[,、]\s*/;
@@ -187,7 +201,6 @@ export function renderStoreDetails(container, store) {
   container.append(renderStoreCard(store));
   const prompt = el('div');
   renderPromptView(prompt, {systemPrompt: servicePrompt(store), tools: servicePromptTools(store),
-    own: new Set(store.tools.map(tool => tool.name)),
     note: '模型读到的系统消息：只有这家店的说明，不带编程助手的通用提示词；工具里不放 memory。'});
   container.append(prompt);
 }
