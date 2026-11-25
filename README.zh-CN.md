@@ -1,5 +1,7 @@
 # AmphionLive
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-AmphionLive-yellow)](https://huggingface.co/AmphionLive)
+
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 **面向自然对话与实时交互的全双工语音框架。**
@@ -19,7 +21,7 @@ AmphionLive 将语音模型、流式音频和可扩展的交互层结合起来�
 ```bash
 git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
 ./scripts/install.sh                      # 安装依赖并构建；加 --dry-run 先看会执行哪些步骤
-node harness/hosts/web/serve.mjs --open   # 在浏览器里打开本机配置
+node harness/hosts/web/serve.mjs --open   # 在浏览器里打开本机配置页
 ```
 
 在本机配置里一键把插件装进你的宿主，再选择语音模型和音色；各宿主读取同一份设置。之后在宿主里输入 `/live` 就可以说话。只装一个宿主时用 `./scripts/install.sh --host pi|claude|codex|dsh|web`。
@@ -28,10 +30,7 @@ node harness/hosts/web/serve.mjs --open   # 在浏览器里打开本机配置
 
 ![本机配置：各端插件、模型服务状态和各端共用的语音设置](docs/assets/control-center.png)
 
-本机配置的说明见[浏览器指南](docs/get-started/hosts/web.md#本机配置-set-up-every-host-from-the-page)。另外两条路线：
-
-- **发布包**：[安装指南](docs/get-started/install.md)，无需构建。
-- **源码逐步安装**：[源码安装指南](docs/get-started/from-source.md)；简要步骤如下。
+本机配置的说明见[浏览器指南](docs/get-started/hosts/web.md#本机配置-set-up-every-host-from-the-page)。想逐步安装，见[源码安装指南](docs/get-started/from-source.md)；简要步骤如下。
 
 ### 手动从源码安装
 
@@ -186,7 +185,7 @@ tests/             交互框架测试；模型测试位于 model_serving/tests/
 
 ## 研究与文档
 
-AmphionLive 支持全双工语音智能体研究，包括跨模型适用的交互框架改进，以及让对话更自然、更可靠的模型改进。数据和基准由配套项目 EmiliaDuplex 维护。研究定位和贡献方式见[研究指南](docs/research/README.md)。
+AmphionLive 支持全双工语音智能体研究，包括跨模型适用的交互框架改进，以及让对话更自然、更可靠的模型改进。数据集将发布在 [Hugging Face](https://huggingface.co/AmphionLive)。研究定位和贡献方式见[研究指南](docs/research/README.md)。
 
 | 目标 | 文档 |
 | --- | --- |
@@ -199,6 +198,19 @@ AmphionLive 支持全双工语音智能体研究，包括跨模型适用的交�
 ## 贡献
 
 请先阅读[贡献指南](.github/CONTRIBUTING.md)。
+
+## 引用
+
+AmphionLive 技术报告将发布在 arXiv 上，届时以它的条目替换下面这条。在那之前，请引用本仓库：
+
+```bibtex
+@misc{amphionlive2026,
+  title        = {AmphionLive: Full-Duplex Voice for Natural Conversation and Real-Time Interaction},
+  author       = {{AmphionLive Team}},
+  year         = {2026},
+  howpublished = {\url{https://github.com/AmphionTeam/AmphionLive}}
+}
+```
 
 ## 许可证
 

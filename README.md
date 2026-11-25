@@ -1,5 +1,7 @@
 # AmphionLive
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-AmphionLive-yellow)](https://huggingface.co/AmphionLive)
+
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 **Full-duplex voice for natural conversation and real-time interaction.**
@@ -32,10 +34,10 @@ AmphionLive:  A stale lock file from a cancelled run was blocking it.
 ```bash
 git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
 ./scripts/install.sh                      # dependencies and build; --dry-run shows the steps first
-node harness/hosts/web/serve.mjs --open   # opens 本机配置 in your browser
+node harness/hosts/web/serve.mjs --open   # opens the local setup page (本机配置)
 ```
 
-In 本机配置, install the plugin into your host with one click and choose the voice model
+On that page, install the plugin into your host with one click and choose the voice model
 and voice; every host reads the same settings. Then type `/live` in the host and talk.
 `./scripts/install.sh --host pi|claude|codex|dsh|web` limits the setup to one host.
 
@@ -45,11 +47,8 @@ On networks in mainland China, run `./scripts/install.sh --mirror cn` and see
 ![本机配置: host plugins, model server status and the shared voice settings](docs/assets/control-center.png)
 
 The page is described in [the browser client guide](docs/get-started/hosts/web.md#本机配置-set-up-every-host-from-the-page).
-Two other routes:
-
-- **Published packages**: [install.md](docs/get-started/install.md), no build.
-- **From source, step by step**: [from-source.md](docs/get-started/from-source.md); the
-  short version is below.
+To install step by step instead, see [from-source.md](docs/get-started/from-source.md); the
+short version is below.
 
 ### From source by hand
 
@@ -221,8 +220,8 @@ tests/             harness tests; model_serving/tests/ holds the model's
 
 AmphionLive is a base for research on full-duplex voice agents, from our group and the
 community: harness changes that should hold across models, and model changes that make
-full-duplex conversation more capable and more natural. Data and benchmarks live in the
-sibling project EmiliaDuplex. [docs/research](docs/research/README.md) explains where your
+full-duplex conversation more capable and more natural. Datasets will be released on
+[Hugging Face](https://huggingface.co/AmphionLive). [docs/research](docs/research/README.md) explains where your
 work fits and how to send it back.
 
 | Paper | Authors | What it adds to AmphionLive |
@@ -239,6 +238,20 @@ work fits and how to send it back.
 | Build on it | [Architecture overview](docs/architecture/overview.md), [hosts](docs/architecture/hosts.md), [frontends](docs/architecture/frontends.md), [research](docs/research/README.md) |
 | Contribute | [CONTRIBUTING.md](.github/CONTRIBUTING.md), [development](docs/contributing/development.md), [testing](docs/contributing/testing.md) |
 | Find any doc or term | [Documentation map](docs/README.md), [glossary](docs/glossary.md) |
+
+## Citation
+
+The AmphionLive technical report will be posted on arXiv, and its entry will replace this
+one. Until then, please cite the repository:
+
+```bibtex
+@misc{amphionlive2026,
+  title        = {AmphionLive: Full-Duplex Voice for Natural Conversation and Real-Time Interaction},
+  author       = {{AmphionLive Team}},
+  year         = {2026},
+  howpublished = {\url{https://github.com/AmphionTeam/AmphionLive}}
+}
+```
 
 ## Contributing
 
