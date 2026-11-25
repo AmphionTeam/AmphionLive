@@ -11,7 +11,6 @@ const TIMEOUT_MS = 4_000;
 /** When a proxy is already configured, don't let a dead direct path use the whole budget. */
 const DIRECT_WAIT_MS = 1_500;
 
-
 type JevInit = {
   method: string;
   headers: Record<string, string>;
@@ -23,7 +22,10 @@ type JevInit = {
 type JevFetch = (url: string, init: JevInit) => Promise<Response>;
 
 function defaultFetch(url: string, init: JevInit): Promise<Response> {
-  return undiciFetch(url, init as Parameters<typeof undiciFetch>[1]) as unknown as Promise<Response>;
+  return undiciFetch(
+    url,
+    init as Parameters<typeof undiciFetch>[1]
+  ) as unknown as Promise<Response>;
 }
 
 /**
@@ -56,11 +58,17 @@ export class JevRouteDecider implements RouteDecider {
     private readonly proxyLookup: () => string | undefined = systemProxyUrl
   ) {}
 
-  async decide(text: string, running: readonly string[], previous?: string): Promise<RouteOpinion | undefined> {
+  async decide(
+    text: string,
+    running: readonly string[],
+    previous?: string
+  ): Promise<RouteOpinion | undefined> {
     try {
       const response = await this.post(this.body(text, running, previous));
       if (!response?.ok) return undefined;
-      const payload = (await response.json()) as {answers?: {route?: {choice?: unknown; confidence?: unknown}}};
+      const payload = (await response.json()) as {
+        answers?: {route?: {choice?: unknown; confidence?: unknown}};
+      };
       const answer = payload.answers?.route;
       const choice = answer?.choice;
       const confidence = answer?.confidence;
@@ -90,7 +98,11 @@ export class JevRouteDecider implements RouteDecider {
     return second;
   }
 
-  private async attempt(body: string, proxy: string | undefined, timeoutMs: number): Promise<Response | undefined> {
+  private async attempt(
+    body: string,
+    proxy: string | undefined,
+    timeoutMs: number
+  ): Promise<Response | undefined> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     timer.unref?.();

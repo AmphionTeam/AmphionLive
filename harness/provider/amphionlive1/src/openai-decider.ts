@@ -5,7 +5,10 @@ import {ROUTE_CHOICES, routeState} from './route-prompt.js';
 /** Most of a voice turn's patience: past this the steer goes out unchanged. */
 export const DEFAULT_TIMEOUT_MS = 1_500;
 
-type ChatFetch = (url: string, init: {method: string; headers: Record<string, string>; body: string; signal: AbortSignal}) => Promise<Response>;
+type ChatFetch = (
+  url: string,
+  init: {method: string; headers: Record<string, string>; body: string; signal: AbortSignal}
+) => Promise<Response>;
 
 function defaultFetch(url: string, init: Parameters<ChatFetch>[1]): Promise<Response> {
   return undiciFetch(url, init) as unknown as Promise<Response>;
@@ -13,7 +16,7 @@ function defaultFetch(url: string, init: Parameters<ChatFetch>[1]): Promise<Resp
 
 const SYSTEM = [
   'You route what a voice assistant heard to its coding agent.',
-  'The voice model passed on the user\'s words without saying what they mean for the agent\'s work.',
+  "The voice model passed on the user's words without saying what they mean for the agent's work.",
   'Choose exactly one route:',
   ...Object.entries(ROUTE_CHOICES).map(([choice, meaning]) => `- ${choice}: ${meaning}`),
   'Answer with JSON only: {"choice": "<route>", "confidence": <0..1>}.',
@@ -37,44 +40,51 @@ export class OpenAiRouteDecider implements RouteDecider {
     this.name = `decider ${model}`;
   }
 
-  async decide(text: string, running: readonly string[], previous?: string): Promise<RouteOpinion | undefined> {
+  async decide(
+    text: string,
+    running: readonly string[],
+    previous?: string
+  ): Promise<RouteOpinion | undefined> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     timer.unref?.();
     try {
-      const response = await this.fetchImpl(`${this.baseUrl.replace(/\/+$/, '')}/chat/completions`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          ...(this.apiKey ? {authorization: `Bearer ${this.apiKey}`} : {}),
-        },
-        body: JSON.stringify({
-          model: this.model,
-          temperature: 0,
-          max_tokens: 40,
-          messages: [
-            {role: 'system', content: SYSTEM},
-            {role: 'user', content: routeState(text, running, previous)},
-          ],
-          response_format: {
-            type: 'json_schema',
-            json_schema: {
-              name: 'route',
-              strict: true,
-              schema: {
-                type: 'object',
-                properties: {
-                  choice: {type: 'string', enum: Object.keys(ROUTE_CHOICES)},
-                  confidence: {type: 'number', minimum: 0, maximum: 1},
+      const response = await this.fetchImpl(
+        `${this.baseUrl.replace(/\/+$/, '')}/chat/completions`,
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            ...(this.apiKey ? {authorization: `Bearer ${this.apiKey}`} : {}),
+          },
+          body: JSON.stringify({
+            model: this.model,
+            temperature: 0,
+            max_tokens: 40,
+            messages: [
+              {role: 'system', content: SYSTEM},
+              {role: 'user', content: routeState(text, running, previous)},
+            ],
+            response_format: {
+              type: 'json_schema',
+              json_schema: {
+                name: 'route',
+                strict: true,
+                schema: {
+                  type: 'object',
+                  properties: {
+                    choice: {type: 'string', enum: Object.keys(ROUTE_CHOICES)},
+                    confidence: {type: 'number', minimum: 0, maximum: 1},
+                  },
+                  required: ['choice', 'confidence'],
+                  additionalProperties: false,
                 },
-                required: ['choice', 'confidence'],
-                additionalProperties: false,
               },
             },
-          },
-        }),
-        signal: controller.signal,
-      });
+          }),
+          signal: controller.signal,
+        }
+      );
       if (!response.ok) return undefined;
       const payload = (await response.json()) as {choices?: {message?: {content?: unknown}}[]};
       return parseOpinion(payload.choices?.[0]?.message?.content);
@@ -93,10 +103,15 @@ export function parseOpinion(content: unknown): RouteOpinion | undefined {
   if (!match) return undefined;
   try {
     const value = JSON.parse(match[0]) as {choice?: unknown; confidence?: unknown};
-    if (typeof value.choice !== 'string' || !Object.hasOwn(ROUTE_CHOICES, value.choice)) return undefined;
-    const confidence = typeof value.confidence === 'number' ? value.confidence : Number(value.confidence);
+    if (typeof value.choice !== 'string' || !Object.hasOwn(ROUTE_CHOICES, value.choice))
+      return undefined;
+    const confidence =
+      typeof value.confidence === 'number' ? value.confidence : Number(value.confidence);
     if (!Number.isFinite(confidence)) return undefined;
-    return {choice: value.choice as DeciderChoice, confidence: Math.min(1, Math.max(0, confidence))};
+    return {
+      choice: value.choice as DeciderChoice,
+      confidence: Math.min(1, Math.max(0, confidence)),
+    };
   } catch {
     return undefined;
   }

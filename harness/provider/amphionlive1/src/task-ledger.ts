@@ -65,7 +65,10 @@ export function noteDelegation(
  * The notice to hand the model, or undefined when it must not be spoken.
  * Updates the ledger either way.
  */
-export function attributeNotice(ledger: Ledger, notice: FrontendNotice): FrontendNotice | undefined {
+export function attributeNotice(
+  ledger: Ledger,
+  notice: FrontendNotice
+): FrontendNotice | undefined {
   if (notice.type !== 'result' && notice.type !== 'replied') return notice;
   const task = find(ledger, notice.delegationId);
   if (!task) return ledger.current ? undefined : notice;

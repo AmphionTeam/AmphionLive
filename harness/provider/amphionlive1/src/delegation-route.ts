@@ -25,7 +25,11 @@ export interface RouteOpinion {
  */
 export interface RouteDecider {
   readonly name: string;
-  decide(text: string, running: readonly string[], previous?: string): Promise<RouteOpinion | undefined>;
+  decide(
+    text: string,
+    running: readonly string[],
+    previous?: string
+  ): Promise<RouteOpinion | undefined>;
 }
 
 /**
@@ -75,7 +79,9 @@ export async function routeKindless(
     return 'steer';
   }
   if (opinion.confidence < MIN_CONFIDENCE[opinion.choice]) {
-    log?.(`${decider.name}: ${opinion.choice} at ${opinion.confidence.toFixed(2)} is below the bar, kept steer`);
+    log?.(
+      `${decider.name}: ${opinion.choice} at ${opinion.confidence.toFixed(2)} is below the bar, kept steer`
+    );
     return 'steer';
   }
   const route = settle(opinion.choice, running);
@@ -97,7 +103,11 @@ function settle(choice: DeciderChoice, running: readonly string[]): KindlessRout
  * the transcript. Otherwise keep the model's wording.
  */
 export function delegationText(modelText: string, heard: readonly string[]): string {
-  const transcript = heard.map(item => item.trim()).filter(Boolean).join(' ').trim();
+  const transcript = heard
+    .map(item => item.trim())
+    .filter(Boolean)
+    .join(' ')
+    .trim();
   if (transcript.length < 8) return modelText;
   const heardCodes = codes(transcript);
   const invented = [...codes(modelText)].filter(code => !heardCodes.has(code));
