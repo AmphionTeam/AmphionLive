@@ -1849,8 +1849,6 @@ function runServiceTool(current, session, frame) {
 /** 任务 › 提示词与工具: what this call's model reads, as the server reports it (session.ready, show_prompt). */
 function renderCallPrompt(current, info) {
   if (current.mode !== 'delegation') return;
-  const own = new Set(current.service ? current.service.tools.map(tool => tool.name)
-    : current.pageToolsOnly ? demoSessionTools(current.agent).map(tool => tool.name) : []);
   const tools = Array.isArray(info.tools) ? info.tools : [];
   $('promptDetails').hidden = false;
   $('promptDetails').open = !!current.service;   // a store's prompt is the point of the call; a workspace's a detail
@@ -1867,7 +1865,7 @@ function renderCallPrompt(current, info) {
   const where = current.service ? `系统消息只有「${current.service.name}」自己的说明，没有编程助手提示词，工具里没有 memory`
     : current.pageToolsOnly ? '工作区的语音说明在「saved memories」里，页面工具在通用工具之后'
       : '工作区的语音说明与账户记忆在「saved memories」里';
-  renderPromptView($('promptView'), {systemPrompt: info.system_prompt, tools, own,
+  renderPromptView($('promptView'), {systemPrompt: info.system_prompt, tools,
     note: `模型服务器回报的本次对话系统消息（模型 ${info.model ?? '—'}）。${where}。`});
   // A caller orders from the menu (or asks about an order): keep it at the top while the call goes on.
   if (current.service) $('promptView').prepend(renderStoreCard(current.service));
