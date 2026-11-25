@@ -51,6 +51,7 @@ from amphionlive1.encoder import FRAME_SAMPLES
 from amphionlive1.engine import MODES, ReplyTiming, checked_tool_call
 from amphionlive1.idle import PostReplyIdle, listening
 from amphionlive1.live_encoder import BatchedEncoder, PooledUserEncoder
+from amphionlive1.service_reply_guard import ServiceReplyGuard
 from amphionlive1.talker import DEFAULT_REPLY_OVERLAP, mimo_decode, pad_after_yield
 
 
@@ -68,7 +69,8 @@ class BatchedSession(ReplyTiming):
                  opening_pad_bias: Optional[float] = None, qa_system: Optional[str] = None, session_tools=None,
                  min_user_speech_frames: int = 0, account_instructions: str = '', yield_speech_grace_frames: int = 0,
                  system_text: Optional[str] = None, force_reply_after: float = 0,
-                 force_result_after: float = 0, force_yield_after: float = 0, replay_barge_in: bool = True):
+                 force_result_after: float = 0, force_yield_after: float = 0, replay_barge_in: bool = True,
+                 service_reply_guard: bool = False):
         if mode not in MODES:
             raise ValueError(f'mode must be one of {MODES}, got {mode!r}')
         model, layout = engine.model, engine.layout
@@ -104,6 +106,8 @@ class BatchedSession(ReplyTiming):
         self.f = 0
         self.prev, self.consumed, self.is_open, self.in_header = self.tok_pad, False, False, False
         self.reply: Optional[dict] = None
+        self.reply_guard = ServiceReplyGuard(protect_order_claims=not session_tools) if service_reply_guard else None
+        self.guard_waiting_until = None
         self.yielded_rids: set[int] = set()
         # The engine's reply overlap ('queue'): a reply that a new one followed keeps speaking to its end; its rid stays
         # here until its speech is done, so its audio still goes out.
@@ -244,19 +248,21 @@ class BatchedSession(ReplyTiming):
             fires, source = True, 'user_talk_over'
         if fires and forced_word:
             token = self.tok_pad
-        if token == self.tool_open and reply is not None and not reply['ids']:
-            self._tell('next_patch', reply['rid'], f + 1 + self.speech_delay)
+        if token == self.tool_open and reply is not None:
+            if reply.get('held') is not None:
+                events += self._release_reply(reply, f)
+            if not reply['ids']:
+                self._tell('next_patch', reply['rid'], f + 1 + self.speech_delay)
         if reply is not None and not reply['text_finished'] and token not in (self.tok_pad, self.tool_open):
             if token == self.im_end:
-                reply['text_finished'] = True
-                self._tell('finished', reply['rid'])
+                if not fires or reply.get('held') is None:
+                    finished, replace_eos = self._end_reply_text(reply, f)
+                    events += finished
+                    if replace_eos:
+                        token = self.tok_pad
             else:
-                reply['ids'].append(token)
-                self._tell('token', reply['rid'], token, hidden)
-                text = mimo_decode(self.model, reply['ids'])
-                if len(text) > reply['sent_chars'] and not text.endswith('�'):
-                    events.append({'type': 'reply.text', 'frame': f, 'delta': text[reply['sent_chars']:]})
-                    reply['sent_chars'] = len(text)
+                if not fires or reply.get('held') is None:
+                    events += self._reply_token(reply, token, hidden, f)
         if self.header_tail and token == self.im_start and not consumed:
             # One-frame header: the rest is fixed text, written between frames (open, no user audio) like a tool call.
             self.tool = {'forced': [self.im_start] + self.header_tail[:-1]}
@@ -268,14 +274,8 @@ class BatchedSession(ReplyTiming):
         elif self.in_header and token == self.header_last and not self.decision_with_word:
             self.in_header = False
             events += self._finish_reply('next_reply')
-            self.rid += 1
-            self._mark_answered()
-            self.replied = True
-            self.native_resume_pending = False
-            self.reply = reply = {'rid': self.rid, 'start_f': self.f, 'ids': [], 'text_finished': False, 'sent_chars': 0}
-            self._tell('start', self.rid, f)
-            self._tell('next_patch', self.rid, f + 1 + self.speech_delay)
-            events.append({'type': 'reply.started', 'frame': f})
+            events += self._begin_reply(f, f, f + 1 + self.speech_delay)
+            reply = self.reply
         if fires:
             self.replay = self._barge_frames(f, reply) or None
             self.forced_speech.clear()
@@ -288,10 +288,14 @@ class BatchedSession(ReplyTiming):
             if listening is not None and listening['fires']:
                 self.engine.log(f'[native listening] session {self.sid} frame {f} '
                                 f'score {listening["score"]:.6f} threshold {listening["threshold"]}')
-            events.append(event)
-            self.yielded_rids.add(reply['rid'])   # its audio still in flight is dropped (the client flushed)
+            if reply.get('held') is None or self.draining:
+                events.append(event)
             self._stop_draining('yield')
-            self._tell('yield', reply['rid'])
+            if reply.get('held') is not None:
+                self.reply = None
+            else:
+                self.yielded_rids.add(reply['rid'])   # its audio still in flight is dropped (the client flushed)
+                self._tell('yield', reply['rid'])
         if self.reply is not None:
             self._tell('frame', f, time.time())
         events += self.talker_events()
@@ -326,27 +330,20 @@ class BatchedSession(ReplyTiming):
                 self._tell('frame', tool['f'], time.time())
                 return self.talker_events()
             events = self._finish_reply('next_reply')
-            self.rid += 1
-            self._mark_answered()
-            self.replied = True
-            self.native_resume_pending = False
             f = tool['f']
-            self.reply = reply = {'rid': self.rid, 'start_f': f, 'ids': [], 'text_finished': False, 'sent_chars': 0}
-            self._tell('start', self.rid, f - 1)
-            self._tell('next_patch', self.rid, f + (1 if token == self.tool_open else 0) + self.speech_delay)
-            events.append({'type': 'reply.started', 'frame': f})
+            events += self._begin_reply(f, f - 1, f + (token == self.tool_open) + self.speech_delay)
+            reply = self.reply
             if token == self.im_end:
-                reply['text_finished'] = True
-                self._tell('finished', self.rid)
+                finished, replace_eos = self._end_reply_text(reply, f)
+                events += finished
+                if replace_eos:
+                    token = self.tok_pad
             elif token == self.tool_open:
+                if reply.get('held') is not None:
+                    events += self._release_reply(reply, f)
                 self.tool = {'call': [token], 'last': token, 'f': f, 'fires': False}
             else:
-                reply['ids'].append(token)
-                self._tell('token', self.rid, token, tool['hidden'])
-                text = mimo_decode(self.model, reply['ids'])
-                if text and not text.endswith('�'):
-                    events.append({'type': 'reply.text', 'frame': f, 'delta': text})
-                    reply['sent_chars'] = len(text)
+                events += self._reply_token(reply, token, tool['hidden'], f)
             self.prev, self.consumed = token, False
             self._tell('frame', f, time.time())
             return events + self.talker_events()
@@ -412,10 +409,124 @@ class BatchedSession(ReplyTiming):
         if self.talker is not None:
             self.talker.send(message)
 
+    def _begin_reply(self, frame, start, patch) -> list[dict]:
+        self.rid += 1
+        self.native_resume_pending = False
+        reply = {'rid': self.rid, 'start_f': frame, 'ids': [], 'text_finished': False, 'sent_chars': 0}
+        self.reply = reply
+        guard = getattr(self, 'reply_guard', None)
+        if guard is not None and guard.should_hold(frame):
+            reply['held'] = []
+            return []
+        return self._announce_reply(reply, frame, start, patch)
+
+    def _announce_reply(self, reply, frame, start, patch) -> list[dict]:
+        self._mark_answered()
+        self.replied = True
+        guard = getattr(self, 'reply_guard', None)
+        if guard is not None:
+            self.guard_waiting_until = None
+            guard.reply_started(frame)
+        self._tell('start', reply['rid'], start)
+        self._tell('next_patch', reply['rid'], patch)
+        return [{'type': 'reply.started', 'frame': frame}]
+
+    def _reply_delta(self, reply, frame, text) -> list[dict]:
+        if len(text) <= reply['sent_chars'] or text.endswith('�'):
+            return []
+        delta, reply['sent_chars'] = text[reply['sent_chars']:], len(text)
+        return [{'type': 'reply.text', 'frame': frame, 'delta': delta}]
+
+    def _reply_token(self, reply, token, hidden, frame) -> list[dict]:
+        reply['ids'].append(token)
+        held = reply.get('held')
+        if held is None:
+            self._tell('token', reply['rid'], token, hidden)
+            return self._reply_delta(reply, frame, mimo_decode(self.model, reply['ids']))
+        held.append((token, hidden.clone()))
+        text = mimo_decode(self.model, reply['ids'])
+        if len(held) < 24 and (text.endswith('�') or self.reply_guard.matches_prefix(text)):
+            return []
+        return self._release_reply(reply, frame)
+
+    def _release_reply(self, reply, frame) -> list[dict]:
+        held = reply.pop('held')
+        events = self._announce_reply(reply, frame, frame - 1, frame + self.speech_delay)
+        for token, hidden in held:
+            self._tell('token', reply['rid'], token, hidden)
+        return events + self._reply_delta(reply, frame, mimo_decode(self.model, reply['ids']))
+
+    def _suppress_reply(self, frame, kind) -> dict:
+        # The reply never entered the Talker. Only reset timers for this attempt, without marking it answered.
+        self.reply = None
+        self.force_voice_blocks, self.force_last_voice, self.force_run = 0, None, 0
+        self.result_wait = None
+        return {'type': 'reply.suppressed', 'frame': frame, 'reason': kind}
+
+    def _guard_recovery(self, frame, *, pending_eos=True) -> bool:
+        action = self.reply_guard.recovery(frame)
+        if action is None:
+            line_started = getattr(getattr(self, 'long', None), 'line_frame', None)
+            if pending_eos and line_started is not None and line_started <= frame:
+                self.guard_waiting_until = frame + 16
+            return False
+        kind, text = action
+        chinese = bool(re.search(r'[一-龥]', text))
+        header = [] if self.header_tail else self.layout.header_ids[1:]
+        if kind == 'clarify':
+            prompt = ('刚才那句我没听清，您能再说一遍吗？' if chinese
+                      else "I didn't catch that. Could you say it again?")
+            self.forced_speech.extend([self.im_start, *header, *self.layout.ids(prompt), self.im_end])
+            return False
+        prompt = ('请直接回答我刚才的问题。' if chinese else 'Please answer my last question directly.')
+        # Close the suppressed assistant message before inserting the verified question.
+        ids = ([self.im_end] if pending_eos else []) + self.layout.message_ids('user', f'{text}\n{prompt}')
+        chunk = self.engine.prefill_chunk
+        for i in range(0, len(ids), chunk):
+            self.prefill_queue.append((ids[i:i + chunk], 'reply_guard', False))
+        self.is_open = False
+        self.forced_speech.extend([self.im_start, *header])
+        return pending_eos
+
+    def guard_caption(self, text: str) -> None:
+        self.reply_guard.user(text, self.f)
+        waiting_until, self.guard_waiting_until = self.guard_waiting_until, None
+        if (waiting_until is not None and self.f <= waiting_until and self.reply is None
+                and self.tool is None and not self.forced_speech and not self.prefill_queue
+                and not self.inserts and not self.in_header):
+            if self._guard_recovery(self.f, pending_eos=self.prev == self.im_end):
+                self.prev = self.tok_pad
+
+    def _end_reply_text(self, reply, frame) -> tuple[list[dict], bool]:
+        reply['text_finished'] = True
+        events = []
+        guard = getattr(self, 'reply_guard', None)
+        if guard is not None:
+            text = mimo_decode(self.model, reply['ids'])
+            if reply.get('held') is not None:
+                duplicate = guard.duplicate(text, frame)
+                if duplicate:
+                    event = self._suppress_reply(frame, duplicate)
+                    return [event], self._guard_recovery(frame)
+                events += self._release_reply(reply, frame)
+            guard.finish(text)
+        self._tell('finished', reply['rid'])
+        return events, False
+
     def _finish_reply(self, reason: str) -> list[dict]:
         reply, self.reply = self.reply, None
         if reply is None:
             return []
+        events = []
+        if reply.get('held') is not None:
+            if reason != 'next_reply' or not reply['ids']:
+                if reason == 'session_end':
+                    self._stop_draining('end')
+                return []
+            duplicate = self.reply_guard.duplicate(mimo_decode(self.model, reply['ids']), self.f)
+            if duplicate:
+                return [self._suppress_reply(self.f, duplicate)]
+            events += self._release_reply(reply, self.f)
         if reason == 'next_reply' and self.reply_overlap == 'queue' and reply['ids'] \
                 and reply['rid'] not in self.yielded_rids and not self._user_spoke_since(reply.get('start_f', self.f)):
             # Not cut: the talker says the rest of its text, then the new reply (engine.LiveDuplexSession does the same).
@@ -425,7 +536,11 @@ class BatchedSession(ReplyTiming):
             self._tell('end', reply['rid'])
         if reason == 'session_end':
             self._stop_draining('end')
-        return [{'type': 'reply.done', 'frame': self.f, 'reason': reason, 'text': mimo_decode(self.model, reply['ids'])}]
+        text = mimo_decode(self.model, reply['ids'])
+        guard = getattr(self, 'reply_guard', None)
+        if guard is not None and reason in ('eos', 'next_reply'):
+            guard.finish(text)
+        return events + [{'type': 'reply.done', 'frame': self.f, 'reason': reason, 'text': text}]
 
     def _stop_draining(self, kind: str) -> None:
         """Replies still finishing their speech stop now (``yield`` or ``end``); their audio on its way is dropped."""
@@ -597,7 +712,8 @@ class Engine:
 
     def open(self, emit, *, mode: str, memories=(), voice=None, decode: Optional[dict] = None,
              qa_system: Optional[str] = None, session_tools=None, account_instructions: str = '',
-             talker_tags: bool = False, system_text: Optional[str] = None) -> Optional[int]:
+             talker_tags: bool = False, system_text: Optional[str] = None,
+             service_reply_guard: bool = False) -> Optional[int]:
         """A new session, or None when full. ``emit(events)`` is called from the engine thread."""
         with self.lock:
             if len(self.sessions) >= self.max_sessions or self.idle_task is not None or self.draining:
@@ -617,7 +733,8 @@ class Engine:
                                force_result_after=d.get('force_result_after', 0), force_yield_after=d.get('force_yield_after', 0),
                                min_user_speech_frames=d.get('min_user_speech_frames') or 0,
                                account_instructions=account_instructions,
-                               yield_speech_grace_frames=d.get('yield_speech_grace_frames', 0))
+                               yield_speech_grace_frames=d.get('yield_speech_grace_frames', 0),
+                               service_reply_guard=service_reply_guard)
             s.memories = list(memories)
             s.talker_tags = talker_tags
             self.sessions[sid] = s
@@ -801,6 +918,12 @@ class Engine:
                         self._stamp_frames(s)
                     if self.long is not None:
                         self.long.on_insert(s, item[2], item[3])
+                    guard = getattr(s, 'reply_guard', None)
+                    if guard is not None:
+                        if item[2] == 'user':
+                            guard.user(item[3], s.frames_ready, typed=True)
+                        elif item[2] == 'tool' and item[3].startswith('result done'):
+                            guard.tool_succeeded()
                     ids = self.layout.message_ids(item[2], item[3])
                     speech = None
                     if len(item) > 4 and item[4] is not None:
@@ -955,6 +1078,11 @@ class Engine:
 
     def _emit(self, s: BatchedSession, events: list[dict]) -> None:
         if events:
+            guard = getattr(s, 'reply_guard', None)
+            if guard is not None:
+                for event in events:
+                    if event['type'] == 'user.text' and event.get('final') and event.get('text'):
+                        s.guard_caption(event['text'])
             if s.idle:
                 s.idle.observe(events)
             s.emit(events)
