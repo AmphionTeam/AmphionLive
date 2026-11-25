@@ -282,6 +282,14 @@ function knownFrontends(): string[] {
   return [...new Set<string>([...BUILTIN_FRONTENDS, ...listFrontends()])];
 }
 
+/**
+ * Throws the message voice would stop with when the file is not a valid LiveCode config. Exported for
+ * editors outside a host (the web client's local control API) so they accept exactly what the hosts read.
+ */
+export function validateLiveCodeConfig(config: unknown): asserts config is LiveCodeConfig {
+  validateConfig(config);
+}
+
 function validateConfig(config: unknown): asserts config is LiveCodeConfig {
   if (!isRecord(config)) throw new Error('LiveCode configuration must be an object');
   const allowed: Record<string, string[]> = {
