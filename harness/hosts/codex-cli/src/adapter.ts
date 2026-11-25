@@ -12,6 +12,7 @@ import type {
   TaskId,
   TranscriptEntry,
 } from '@amphionlive/core';
+import {voiceDelegationPrompt} from '@amphionlive/core/voice-delegation';
 import type {ControlledHarness} from '@amphionlive/controller';
 import {readCodexCliCredential} from '@amphionlive/core/codex-auth';
 import {TaskReporter} from '@amphionlive/core/task-reporter';
@@ -281,7 +282,7 @@ export class CodexHarnessAdapter implements ControlledHarness {
     this.outbox.push({
       taskId,
       mode,
-      text: input.text,
+      text: voiceDelegationPrompt(input),
       ...(input.images?.length ? {images: input.images} : {}),
     });
     this.changed();

@@ -274,6 +274,12 @@ export interface ImageInput {
   mimeType: string;
 }
 
+/** One transcribed user or assistant turn from the live call. */
+export interface VoiceContextTurn extends ContextItem {
+  partial?: boolean;
+  interrupted?: boolean;
+}
+
 /** One instruction for the coding agent. */
 export interface Submission {
   text: string;
@@ -288,7 +294,9 @@ export interface Submission {
   /** A correction recovered from a user transcript rather than a server delegation. */
   origin?: 'transcript';
   /** The tail of the voice conversation, oldest first. */
-  context?: ContextItem[];
+  context?: VoiceContextTurn[];
+  /** Index of the current user utterance in context, if already transcribed. */
+  currentUserTurn?: number;
   /** Images the instruction refers to, in the order it names them. */
   images?: ImageInput[];
 }
@@ -448,6 +456,8 @@ export interface FrontendProtocol {
   userInput?: boolean;
   /** The model keeps the user's saved memories with a memory tool. */
   memory?: boolean;
+  /** The provider handles barge-in itself. User transcripts are for context. */
+  nativeInterruption?: boolean;
 }
 
 /** A realtime speech model that delegates work to the client. */

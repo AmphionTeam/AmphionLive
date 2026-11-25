@@ -2,6 +2,7 @@ import {draftCompletion, refinedDraft} from './draft.js';
 import {failureReason} from './host-support.js';
 import {classifyLine} from './echo.js';
 import {Playback} from './playback.js';
+import {VOICE_CONTEXT_TURNS} from './voice-delegation.js';
 import {
   LONG_PASTE_CHARS,
   SUMMARY_MAX_CHARS,
@@ -778,9 +779,11 @@ export class Orchestrator {
   private handleRealtimeEvent(event: RealtimeEvent): void {
     switch (event.type) {
       case 'input_transcript.added':
-        if (event.transcript.trim()) this.reportCutOff();
-        if (event.transcript.trim() && !this.openTurns.user) this.clearRedirection();
-        if (event.transcript.trim()) this.playback.inputStarted(this.replyPending);
+        if (event.transcript.trim() && !this.protocol.nativeInterruption) {
+          this.reportCutOff();
+          if (!this.openTurns.user) this.clearRedirection();
+          this.playback.inputStarted(this.replyPending);
+        }
         // A tapped turn is being spoken; it now ends with the utterance, not the silence timeout.
         if (event.transcript.trim() && this.talk === 'turn') clearTimeout(this.talkTimer);
         this.appendTranscript('user', event.transcript);
@@ -902,7 +905,7 @@ export class Orchestrator {
   private settle(turn: Turn): void {
     turn.settledAt = Date.now();
     turn.working = this.task !== null;
-    if (turn.role === 'user') {
+    if (turn.role === 'user' && !this.protocol.nativeInterruption) {
       this.observeRedirection(turn);
       this.observeStop(turn);
     }
@@ -995,7 +998,7 @@ export class Orchestrator {
   private turnEnded(role: Role): void {
     if (role === 'user') {
       if (this.talk === 'turn') this.changeTalk('idle');
-      this.playback.inputFinished(this.replyPending);
+      if (!this.protocol.nativeInterruption) this.playback.inputFinished(this.replyPending);
     } else {
       this.playback.outputFinished();
       this.replyPending = false;
@@ -1253,6 +1256,23 @@ export class Orchestrator {
       this.spokenUpdate = undefined;
     }
     this.log(`delegation ${delegationId} submitted as ${mode}`);
+    const turns = [
+      ...this.exchanges.slice(-VOICE_CONTEXT_TURNS).flatMap(exchange => exchange.turns),
+      ...Object.values(this.openTurns),
+    ]
+      .filter(turn => turn.text.trim())
+      .sort((a, b) => a.timestamp - b.timestamp)
+      .slice(-VOICE_CONTEXT_TURNS);
+    const latestUserTurn = [...turns].reverse().find(turn => turn.role === 'user');
+    const lastDispatch = this.deliveredInstructions.at(-1)?.at ?? -Infinity;
+    const matchesUser = latestUserTurn?.text.trim() === request.text.trim();
+    const currentUserTurn =
+      !sent &&
+      latestUserTurn &&
+      (latestUserTurn.timestamp > lastDispatch || (origin === 'transcript' && matchesUser)) &&
+      (latestUserTurn === turns.at(-1) || matchesUser)
+        ? turns.indexOf(latestUserTurn)
+        : undefined;
     const pending: PendingSubmission = {events: []};
     this.pendingSubmission = pending;
     let taskId: TaskId;
@@ -1263,11 +1283,12 @@ export class Orchestrator {
         delegationId,
         ...(origin ? {origin} : {}),
         ...(attachments.images.length ? {images: attachments.images} : {}),
-        // The tail of the conversation, so the backend sees more than the final sentence.
-        context: this.exchanges
-          .flatMap(exchange => exchange.turns)
-          .slice(-12)
-          .map(turn => ({role: turn.role, content: turn.text})),
+        context: turns.map(turn => ({
+          role: turn.role,
+          content: turn.text,
+          ...(!turn.done ? {partial: true} : {}),
+        })),
+        ...(currentUserTurn !== undefined ? {currentUserTurn} : {}),
       });
     } catch (error) {
       this.pendingSubmission = undefined;

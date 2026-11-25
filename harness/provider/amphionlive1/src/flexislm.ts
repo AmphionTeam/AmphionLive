@@ -91,6 +91,7 @@ export type FlexiSlmServerFrame =
   | {type: 'reply.started'; frame: number}
   | {type: 'reply.text'; frame: number; delta: string}
   | {type: 'reply.done'; frame: number; reason: string; text: string}
+  | {type: 'user.text'; delta: string; final: boolean; text?: string}
   /** The user cut in and the model stopped talking. */
   | {type: 'yield'; frame: number; prob: number}
   | {
@@ -153,6 +154,7 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
     this.protocol = {
       voiceApproval: false,
       repairsCorrections: false,
+      nativeInterruption: true,
       alwaysSteerDelegations: delegation,
       userInput: delegation,
       memory: delegation,
@@ -328,6 +330,13 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
       case 'reply.started':
         this.endSpeech();
         this.suppressSpeaker(false);
+        break;
+      case 'user.text':
+        if (frame.final) {
+          this.emit({type: 'turn.done', role: 'user', transcript: frame.text ?? ''});
+        } else if (frame.delta) {
+          this.emit({type: 'input_transcript.added', transcript: frame.delta});
+        }
         break;
       case 'reply.text':
         this.speech += frame.delta;

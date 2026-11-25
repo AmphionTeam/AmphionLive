@@ -69,6 +69,10 @@ Devices last until the host restarts (in Codex CLI, until the session ends); see
 | A delegated host command (starting with `/`) runs as a command | Extension commands; prompt templates and skills become tasks | DSH commands | Built-in, plugin and MCP commands; skills and your own commands become tasks | LiveCode's own actions only |
 | Saved memories (FlexiSLM in delegation mode) | Yes | Yes | Yes | Yes |
 | Voice transcript added to the agent's conversation when voice stops | Yes, as a hidden message | Yes | Yes | No |
+| Recent call transcript attached to each delegated task | Yes | Yes | Yes | Yes |
+
+Voice history includes the turns transcribed by your frontend. AmphionLive-1
+serving needs user ASR enabled to include what you said.
 
 ## What you see
 
