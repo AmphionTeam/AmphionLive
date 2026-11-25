@@ -16,6 +16,7 @@ import type {
   TaskId,
   TranscriptEntry,
 } from '@amphionlive/core';
+import {voiceDelegationPrompt} from '@amphionlive/core/voice-delegation';
 import {readCodexCliCredential} from '@amphionlive/core/codex-auth';
 import {TaskReporter, targetOf} from '@amphionlive/core/task-reporter';
 import type {VoiceLogItem} from '@amphionlive/recording/voice-log';
@@ -192,12 +193,15 @@ export class ClaudeHarnessAdapter implements HarnessAdapter {
       .map(message => ({role: message.role, content: message.text}));
   }
 
-  async submit({text, mode, delegationId, origin}: Submission): Promise<TaskId> {
+  async submit(input: Submission): Promise<TaskId> {
+    const {text: request, mode, delegationId, origin} = input;
+    const text = voiceDelegationPrompt(input);
     const ids = delegationId ? [delegationId] : [];
     // Anything said while a step is being stopped joins the redirecting turn.
     if (mode !== 'new' && this.interrupt) {
       const interrupt = this.interrupt;
-      if (delegationId) this.emitSubmitted(interrupt.taskId, delegationId, 'steer', text, origin);
+      if (delegationId)
+        this.emitSubmitted(interrupt.taskId, delegationId, 'steer', request, origin);
       interrupt.delegationIds.push(...ids);
       interrupt.texts.push(text);
       return interrupt.taskId;
@@ -205,7 +209,7 @@ export class ClaudeHarnessAdapter implements HarnessAdapter {
     // An interrupt on a task that has not started supersedes what already joined it.
     if (mode === 'interrupt' && this.pendingTaskId && !this.activeTaskId) {
       const taskId = this.pendingTaskId;
-      if (delegationId) this.emitSubmitted(taskId, delegationId, 'interrupt', text, origin);
+      if (delegationId) this.emitSubmitted(taskId, delegationId, 'interrupt', request, origin);
       this.pendingJoins = [];
       const pending = this.pendingInterrupt ?? {taskId, texts: [], delegationIds: []};
       pending.delegationIds.push(...ids);
@@ -215,7 +219,7 @@ export class ClaudeHarnessAdapter implements HarnessAdapter {
     }
     if (mode !== 'new' && this.pendingInterrupt) {
       const pending = this.pendingInterrupt;
-      if (delegationId) this.emitSubmitted(pending.taskId, delegationId, 'steer', text, origin);
+      if (delegationId) this.emitSubmitted(pending.taskId, delegationId, 'steer', request, origin);
       pending.delegationIds.push(...ids);
       pending.texts.push(text);
       return pending.taskId;
@@ -223,25 +227,25 @@ export class ClaudeHarnessAdapter implements HarnessAdapter {
     // A task was accepted but its turn has not started; the instruction joins it.
     if (mode !== 'new' && this.pendingTaskId && !this.activeTaskId) {
       const taskId = this.pendingTaskId;
-      if (delegationId) this.emitSubmitted(taskId, delegationId, 'steer', text, origin);
+      if (delegationId) this.emitSubmitted(taskId, delegationId, 'steer', request, origin);
       this.pendingJoins.push({text, delegationIds: ids});
       return taskId;
     }
     if (mode === 'steer' && this.activeTaskId) {
       const taskId = this.activeTaskId;
-      if (delegationId) this.emitSubmitted(taskId, delegationId, 'steer', text, origin);
+      if (delegationId) this.emitSubmitted(taskId, delegationId, 'steer', request, origin);
       this.queueSteer({text, delegationIds: ids});
       return taskId;
     }
     // Claude Code's steer waits for running tools; end the turn instead and resend.
     if (mode === 'interrupt' && this.activeTaskId) {
       const taskId = this.activeTaskId;
-      if (delegationId) this.emitSubmitted(taskId, delegationId, 'interrupt', text, origin);
+      if (delegationId) this.emitSubmitted(taskId, delegationId, 'interrupt', request, origin);
       this.startInterrupt(taskId, [text], ids);
       return taskId;
     }
     const taskId = this.createTaskId();
-    if (delegationId) this.emitSubmitted(taskId, delegationId, 'new', text, origin);
+    if (delegationId) this.emitSubmitted(taskId, delegationId, 'new', request, origin);
     if (
       this.activeTaskId ||
       this.interrupt ||

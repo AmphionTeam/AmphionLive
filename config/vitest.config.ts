@@ -13,6 +13,7 @@ export default defineConfig({
       '@amphionlive/core/cloud-notices': source('harness/core/src/cloud-notices.ts'),
       '@amphionlive/core/user-input': source('harness/core/src/user-input.ts'),
       '@amphionlive/core/host-support': source('harness/core/src/host-support.ts'),
+      '@amphionlive/core/voice-delegation': source('harness/core/src/voice-delegation.ts'),
       '@amphionlive/core/task-reporter': source('harness/core/src/task-reporter.ts'),
       '@amphionlive/core/codex-auth': source('harness/core/src/codex-auth.ts'),
       '@amphionlive/core': source('harness/core/src/index.ts'),

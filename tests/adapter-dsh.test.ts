@@ -158,7 +158,10 @@ describe('DshHarnessAdapter', () => {
       agent.status = 'idle';
       agent.ctx.emit('agent/status', {status: 'idle'});
       await vi.advanceTimersByTimeAsync(0);
-      expect(agent.followups[1].content[0].text).toBe(correction);
+      const prompt = agent.followups[1].content[0].text;
+      expect(prompt).toContain('Delegation · Based on turn 1');
+      expect(prompt).toContain('Handle turn 1.');
+      expect(prompt.split(correction)).toHaveLength(2);
       agent.status = 'running';
       emitSession(makeEvent(5, 'turn/start', {turn: 2}));
       emitSession(makeEvent(6, 'user/message', agent.followups[1]));

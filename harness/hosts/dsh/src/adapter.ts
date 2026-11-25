@@ -19,6 +19,7 @@ import type {
   TaskId,
   TranscriptEntry,
 } from '@amphionlive/core';
+import {voiceDelegationPrompt} from '@amphionlive/core/voice-delegation';
 import type {Context} from '@deepseek-ai/cordis';
 import {CODEX_SIGN_IN_COMMAND, readCodexCliCredential} from '@amphionlive/core/codex-auth';
 import type {
@@ -187,20 +188,22 @@ export class DshHarnessAdapter implements HarnessAdapter {
     return items;
   }
 
-  async submit({text, mode, delegationId, origin}: Submission): Promise<TaskId> {
+  async submit(input: Submission): Promise<TaskId> {
+    const {text: request, mode, delegationId, origin} = input;
+    const text = voiceDelegationPrompt(input);
     if (this.disposed) throw new Error('Agent adapter disposed');
     if (mode !== 'new' && this.interrupt) {
       const interrupt = this.interrupt;
       interrupt.texts.push(text);
       if (delegationId) interrupt.submissionIds.push(delegationId);
-      this.emitSubmission(interrupt.taskId, text, 'steer', delegationId, origin);
+      this.emitSubmission(interrupt.taskId, request, 'steer', delegationId, origin);
       return interrupt.taskId;
     }
     const current = this.pendingTaskId ?? this.activeTaskId;
     if (mode === 'steer' && current) {
       const message = createUserMessage(text);
       if (delegationId) this.submissions.set(message.id, [delegationId]);
-      this.emitSubmission(current, text, mode, delegationId, origin);
+      this.emitSubmission(current, request, mode, delegationId, origin);
       this.agent.steer(message);
       return current;
     }
@@ -227,7 +230,7 @@ export class DshHarnessAdapter implements HarnessAdapter {
       this.clearPending();
       this.submissions.clear();
       this.admittedDelegations.clear();
-      this.emitSubmission(current, text, mode, delegationId, origin);
+      this.emitSubmission(current, request, mode, delegationId, origin);
       void this.agent
         .whenIdle()
         .then(() => {
@@ -241,7 +244,7 @@ export class DshHarnessAdapter implements HarnessAdapter {
     this.pendingTaskId = taskId;
     this.pendingMessageId = message.id;
     if (delegationId) this.submissions.set(message.id, [delegationId]);
-    this.emitSubmission(taskId, text, 'new', delegationId, origin);
+    this.emitSubmission(taskId, request, 'new', delegationId, origin);
     this.agent.followup(message);
     return taskId;
   }

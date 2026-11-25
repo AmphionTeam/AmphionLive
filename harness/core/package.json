@@ -25,6 +25,10 @@
       "types": "./dist/host-support.d.ts",
       "default": "./dist/host-support.js"
     },
+    "./voice-delegation": {
+      "types": "./dist/voice-delegation.d.ts",
+      "default": "./dist/voice-delegation.js"
+    },
     "./task-reporter": {
       "types": "./dist/task-reporter.d.ts",
       "default": "./dist/task-reporter.js"

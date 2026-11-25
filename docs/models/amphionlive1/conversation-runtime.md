@@ -82,6 +82,26 @@ DUPLEX_DIRECT_REPLY_TIMEOUT=4
 打断由模型 yield 预测控制；浏览器音量检测只更新“正在听”指示，不清空播放队列，
 只有收到模型 `yield` 才立即清空播放并等候下一次 `reply.started`。没有额外加载 VAD 模型。
 
+## 委派中的通话记录
+
+Coding agent 收到一条消息，其中按时间列出当前通话最近的转写和本次委派。
+委派原文与当前用户转写相同时引用该条转写。措辞有差异时保留两者，以便识别
+明确的回复语言要求。ASR 未开启时，记录中只有网关或客户端已收到的转写。
+委派继续使用模型原有的 `delegate` 参数，并立即派发已经通过校验的调用。
+
+网页 DSH worker 从网关已有的 `conversation_context` 字段生成同样的格式。
+用已经包含该通话快照回调的 worker 镜像构建，保留现有的工作区会话存储。
+从本仓库根目录执行：
+
+```bash
+pnpm --filter @amphionlive/core build
+docker build -f model_serving/hosted/Dockerfile \
+  --build-arg HOSTED_BASE_IMAGE=your-current-worker-image \
+  -t livecode-dsh:voice-events .
+```
+
+先在隔离的工作区验证实际 agent 消息，再更新 worker 和预热池镜像。
+
 ## 排查与回退
 
 2026-11-06 起，hosted 自动等待短句不再注入语音模型，避免重复“还在查，稍等”。

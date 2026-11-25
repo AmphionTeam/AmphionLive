@@ -63,7 +63,10 @@ it('submits model delegations as literal steers with or without a legacy kind', 
     () => socket
   );
   const subscription = {dispose: vi.fn()};
-  const audio = {onTransportEvent: () => subscription} as unknown as AudioEngine;
+  const audio = {
+    onTransportEvent: () => subscription,
+    setSpeakerSuppressed: vi.fn(),
+  } as unknown as AudioEngine;
   const submit = vi.fn(async () => 'task-1');
   const cancel = vi.fn();
   const runCommand = vi.fn(async () => true);
@@ -73,7 +76,7 @@ it('submits model delegations as literal steers with or without a legacy kind', 
     submit,
     cancel,
     runCommand,
-    ui: {setStatus: vi.fn(), showDraft},
+    ui: {setStatus: vi.fn(), setCaption: vi.fn(), showExchange: vi.fn(), showDraft},
   } as unknown as HarnessAdapter;
   new Orchestrator(harness, provider, audio, {draftMode: true});
   const send = (frame: object) => handlers.get('message')?.({data: JSON.stringify(frame)});
@@ -84,6 +87,11 @@ it('submits model delegations as literal steers with or without a legacy kind', 
   send({type: 'session.ready', mode: 'delegation', output_sample_rate: 48000});
   await connect;
   try {
+    send({type: 'user.text', delta: 'There are three of us.', final: false});
+    send({type: 'user.text', delta: '', final: true, text: 'There are three of us.'});
+    send({type: 'reply.text', frame: 0, delta: 'What day are you thinking?'});
+    send({type: 'reply.done', frame: 1, reason: 'eos', text: 'What day are you thinking?'});
+    send({type: 'user.text', delta: 'What about Saturday?', final: false});
     const calls = [
       {text: 'Review the change'},
       {text: '/inspect the outcome', kind: 'task'},
@@ -101,6 +109,18 @@ it('submits model delegations as literal steers with or without a legacy kind', 
       });
     }
     await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(calls.length));
+    expect(submit).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        currentUserTurn: 2,
+        context: [
+          {role: 'user', content: 'There are three of us.'},
+          {role: 'assistant', content: 'What day are you thinking?'},
+          {role: 'user', content: 'What about Saturday?', partial: true},
+        ],
+      })
+    );
+    expect(audio.setSpeakerSuppressed).not.toHaveBeenCalled();
     for (const [index, {text}] of calls.entries()) {
       expect(submit).toHaveBeenNthCalledWith(
         index + 1,
