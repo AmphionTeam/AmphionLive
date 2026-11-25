@@ -6,7 +6,7 @@ checks are in [testing.md](testing.md). Commands run from the repository root.
 
 ## What is published
 
-Six packages, under the `@petrichor20211` scope on GitHub Packages, all at one version:
+Six packages, under the `@amphionteam` scope on GitHub Packages, all at one version:
 
 | Package | Built from | Holds |
 | --- | --- | --- |
@@ -33,9 +33,9 @@ Six packages, under the `@petrichor20211` scope on GitHub Packages, all at one v
 ## Versioning
 
 - One version covers all six packages: the `version` in the four adapters' `package.json`
-  (`harness/hosts/pi`, `adapter-dsh`, `adapter-claude`, `adapter-codex`) and both
-  platform packages (`harness/audio-io/npm/linux-x64`, `darwin-arm64`). Staging
-  refuses mixed versions.
+  (`harness/hosts/pi`, `harness/hosts/dsh`, `harness/hosts/claude-code`,
+  `harness/hosts/codex-cli`) and both platform packages (`harness/audio-io/npm/linux-x64`,
+  `darwin-arm64`). Staging refuses mixed versions.
 - Staging writes the package version into the Claude Code and Codex CLI manifests
   (`plugin/.claude-plugin/plugin.json`, `plugin/.codex-plugin/plugin.json`); the checked-in
   version does not ship. No release step reads the versions of the root `package.json`,
@@ -70,7 +70,7 @@ Linux x64 or macOS arm64 machine, and network access to the npm registry. The ch
 
 1. Stages and packs the four plugins and every platform package whose binary is present
    (at least this machine's).
-2. Serves the `@petrichor20211` scope from a local registry on `127.0.0.1`, everything else
+2. Serves the `@amphionteam` scope from a local registry on `127.0.0.1`, everything else
    from the npm registry, and installs each plugin into a fresh project with
    `--ignore-scripts`, as a user does.
 3. Loads each plugin:
@@ -87,7 +87,7 @@ Linux x64 or macOS arm64 machine, and network access to the npm registry. The ch
      discovery of `live`, `listen`, `task_result` and `say`, status and shutdown, without
      starting voice.
 4. Fails if any JavaScript file of an installed plugin imports an unpublished
-   `pi-livecode-*` package.
+   `@amphionlive/*` workspace package.
 5. Resolves the sidecar binary from every plugin, which must be executable, and starts it
    once.
 
@@ -112,7 +112,7 @@ Pushing a `v*` tag publishes.
 
    ```bash
    git switch main && git pull
-   version=$(node -p "require('./packages/adapter-pi/package.json').version")
+   version=$(node -p "require('./harness/hosts/pi/package.json').version")
    git tag "v$version"
    git push origin "v$version"
    gh run list --workflow release.yml --limit 1    # shows the Release run for the tag
@@ -121,7 +121,7 @@ Pushing a `v*` tag publishes.
 3. When the run has finished, check the packages:
 
    ```bash
-   gh api /users/petrichor20211/packages/npm/livecode-pi/versions --jq '.[].name'    # lists the version you tagged
+   gh api /orgs/AmphionTeam/packages/npm/livecode-pi/versions --jq '.[].name'    # lists the version you tagged
    ```
 
 4. Update [install.md](../get-started/install.md) where it describes what the published

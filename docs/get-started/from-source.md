@@ -144,7 +144,7 @@ every host loads LiveCode from it.
 
 ```bash
 git clone https://github.com/AmphionTeam/AmphionLive.git
-cd LiveCode
+cd AmphionLive
 pnpm install
 pnpm build
 pnpm audio:package
@@ -156,7 +156,7 @@ ls -l harness/audio-io/npm/$(node -p "process.platform+'-'+process.arch")/bin/li
 takes a few minutes), copies it into `harness/audio-io/npm/<platform>-<arch>/bin/`, and
 ends with `Staged @amphionteam/livecode-voice-<platform>-<arch> from …`. For DSH alone,
 `pnpm dsh:install` does the same three steps with a frozen lockfile and builds only
-`livecode-dsh` and the shared packages it depends on.
+`@amphionlive/host-dsh` and the shared packages it depends on.
 
 ## 6. Check your audio (optional, no account needed)
 
@@ -179,7 +179,7 @@ rebuild needs no reinstall ([Update](#update)). In Pi or Claude Code, `/live sta
 ### Pi
 
 ```bash
-pi install ./packages/adapter-pi
+pi install ./harness/hosts/pi
 pi list   # lists the path of harness/hosts/pi in your checkout
 ```
 
@@ -191,7 +191,7 @@ or put the flag in an alias with the absolute path.
 
 ```bash
 ls harness/hosts/claude-code/plugin/.claude-plugin/plugin.json harness/hosts/claude-code/dist/src/host.js   # both exist
-claude --plugin-dir "$PWD/packages/adapter-claude/plugin"
+claude --plugin-dir "$PWD/harness/hosts/claude-code/plugin"
 ```
 
 ### Codex CLI
@@ -229,7 +229,7 @@ pnpm --dir "$PROFILE" list livecode-dsh --depth 0   # shows a link: to your Live
 The first time the pet starts, LiveCode downloads Electron's runtime (the version pinned in
 `harness/hosts/dsh/package.json`, over 100 MB), so the pet is slower to appear that once.
 To download it ahead, for example before going offline, run
-`pnpm --filter livecode-dsh exec install-electron` in the LiveCode folder. Check: after
+`pnpm --filter @amphionlive/host-dsh exec install-electron` in the LiveCode folder. Check: after
 restarting DSH and opening a conversation, the message box shows LiveCode's microphone
 button and `/live` is a command.
 
@@ -252,7 +252,7 @@ Build output is not tracked by git, so rebuild after every pull or branch switch
 keeps loading the old build:
 
 ```bash
-cd LiveCode
+cd AmphionLive
 git pull
 pnpm install
 pnpm build
@@ -272,7 +272,7 @@ Settings, recordings and exports are shared by both routes and stay where they a
 
 | Host | From the published package to source | From source to the published package |
 | --- | --- | --- |
-| Pi | `pi remove npm:@amphionteam/livecode-pi`, then step 7 | `pi remove ./packages/adapter-pi`, then [install.md, step 4](install.md#4-add-livecode-to-your-host) |
+| Pi | `pi remove npm:@amphionteam/livecode-pi`, then step 7 | `pi remove ./harness/hosts/pi`, then [install.md, step 4](install.md#4-add-livecode-to-your-host) |
 | Claude Code | pass the checkout's plugin folder to `--plugin-dir` instead | pass the published package's folder instead |
 | Codex CLI | no published package | no published package |
 | DSH | change the dependency to `link:/absolute/path/to/AmphionLive/harness/hosts/dsh` and run `pnpm --dir "$PROFILE" install` | change it to `npm:@amphionteam/livecode-dsh@^0.1.0`, run `pnpm --dir "$PROFILE" install`, and download the Electron runtime as in [install.md](install.md#dsh) |
@@ -290,9 +290,9 @@ want. For DSH, only one of these lists anything:
 
 | Host | Remove |
 | --- | --- |
-| Pi | `pi remove ./packages/adapter-pi`, from the LiveCode folder |
+| Pi | `pi remove ./harness/hosts/pi`, from the LiveCode folder |
 | Claude Code | start Claude Code without `--plugin-dir`, and drop the alias if you made one |
-| Codex CLI | `livecode-codex uninstall`, then `codex plugin marketplace remove livecode` and `pnpm remove --global livecode-codex` |
+| Codex CLI | `livecode-codex uninstall`, then `codex plugin marketplace remove livecode` and `pnpm remove --global @amphionlive/host-codex-cli` |
 | DSH | take `livecode-dsh` out of `dependencies` and `dsh.profile.bundles`, run `pnpm --dir "$PROFILE" install`, and restart DSH |
 
 `livecode-codex uninstall` runs `codex plugin remove livecode-codex@livecode`, which removes

@@ -42,7 +42,7 @@ on different conversations, the one that last opened or reconnected its conversa
 voice. Minimizing DSH keeps voice and the pet; quitting DSH ends both.
 
 The pet's first start downloads Electron's runtime; in a checkout,
-`pnpm --filter livecode-dsh exec install-electron` fetches it ahead, and a failed download
+`pnpm --filter @amphionlive/host-dsh exec install-electron` fetches it ahead, and a failed download
 names the command to run ([troubleshooting](../troubleshooting.md#dsh)). A
 crashed pet comes back after 1 s, then after waits that double up to 30 s; it never starts
 voice by itself.

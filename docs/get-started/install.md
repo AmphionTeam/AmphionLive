@@ -54,7 +54,7 @@ Create a classic GitHub personal access token with the `read:packages` scope (**
 `~/.npmrc`, which Pi, npm and pnpm read. Keep it out of shell history and repositories.
 
 ```ini
-@petrichor20211:registry=https://npm.pkg.github.com
+@amphionteam:registry=https://npm.pkg.github.com
 //npm.pkg.github.com/:_authToken=<your token>
 ```
 
@@ -200,7 +200,7 @@ GitHub), find the sidecar (Pi's packages are under `~/.pi/agent/npm`, Claude Cod
 `npm root -g`, DSH's in the profile), and run the script with one of the printed paths:
 
 ```bash
-gh api repos/petrichor20211/LiveCode/contents/spikes/audio-engine-doctor.mjs \
+gh api repos/AmphionTeam/AmphionLive/contents/scripts/audio-engine-doctor.mjs \
   -H 'Accept: application/vnd.github.raw' > audio-engine-doctor.mjs
 find ~/.pi/agent/npm "$(npm root -g)" ~/.dsh/profiles -path '*livecode-voice-*/bin/livecode-voice' 2>/dev/null
 node audio-engine-doctor.mjs <path printed above>
