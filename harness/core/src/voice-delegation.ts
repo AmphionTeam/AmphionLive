@@ -3,6 +3,7 @@ import type {Submission, VoiceContextTurn} from './types.js';
 export const VOICE_CONTEXT_TURNS = 12;
 const MAX_TURN_CHARS = 2000;
 const MAX_CONTEXT_CHARS = 8000;
+const ATTACHMENT_REFERENCE = /\[(?:paste|image) #\d+\]/i;
 
 /** Render one task with a bounded transcript from the current call. */
 export function voiceDelegationPrompt({text, context, currentUserTurn}: Submission): string {
@@ -33,7 +34,9 @@ function formatVoiceDelegation(
       content.length <= MAX_TURN_CHARS
         ? content
         : content.slice(0, 1000) + '…' + content.slice(-999);
-    const event = `${label}\n${JSON.stringify(excerpt)}`;
+    // The hosted bridge appends this transcript before it resolves attachment references.
+    const quoted = JSON.stringify(excerpt).replaceAll('[', '\\u005b');
+    const event = `${label}\n${quoted}`;
     if (event.length + 2 > remaining) break;
     events.unshift(event);
     remaining -= event.length + 2;
@@ -45,7 +48,10 @@ function formatVoiceDelegation(
 
   const wording = current?.turn.content.trim();
   const request =
-    current && wording === text.trim() && wording.length <= MAX_TURN_CHARS
+    current &&
+    wording === text.trim() &&
+    wording.length <= MAX_TURN_CHARS &&
+    !ATTACHMENT_REFERENCE.test(text)
       ? `Handle turn ${current.number}.`
       : text;
   return [

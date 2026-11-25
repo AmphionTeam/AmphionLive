@@ -62,4 +62,19 @@ describe('delegation voice context', () => {
     expect(prompt).toContain('User (transcript) (partial)');
     expect(prompt).toContain('Delegation · Based on turn 2\n\nFind trains');
   });
+
+  it('leaves attachment references actionable only in the delegated task', () => {
+    const task = 'Inspect [paste #1] and [image #2]';
+    const prompt = formatHostedVoiceDelegation(
+      task,
+      {
+        session_id: 'call-1',
+        turns: [{role: 'user', text: task}],
+      },
+      'call-1'
+    );
+    expect(prompt).toContain('Inspect \\u005bpaste #1] and \\u005bimage #2]');
+    expect(prompt).toContain(`Delegation · Based on turn 1\n\n${task}`);
+    expect(prompt.split('[paste #1]')).toHaveLength(2);
+  });
 });
