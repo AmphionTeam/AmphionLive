@@ -2,21 +2,27 @@
 /*
  * Run the browser client against your own model server, without the account gateway.
  *
- *   node serve.mjs [--port 8790] [--model ws://127.0.0.1:8765]
+ *   node serve.mjs [--port 8790] [--model ws://127.0.0.1:8765] [--open]
  *   then open http://localhost:8790/app/   (localhost counts as a secure context, so the microphone works)
+ *   The startup line also prints http://localhost:8790/app/#control=<token>: that link opens 本机配置 (control.mjs),
+ *   which edits ~/.config/livecode/config.json and installs the LiveCode plugin into Pi and Claude Code.
+ *   --open opens that link in the default browser.
  *
  * Serves this directory at /app/ (and the repo's demos/service-calls stores at /demo/service-calls, for the 服务电话
  * tab), answers GET /auth/methods with {local: true} (the app then skips sign-in and
  * connects without a credential), forwards GET /healthz and every WebSocket to the model server, and answers any
  * other /auth/* call with 404, which hides the views that need an account (keys, memories, remote delegation).
- * Depends on nothing but Node.
+ * /control/* is the local control API (control.mjs), guarded by Host, Origin and a per-launch token.
+ * Depends on nothing but Node; saving settings in 本机配置 also needs the built @amphionlive/provider-realtime.
  */
+import {execFile} from 'node:child_process';
 import {createReadStream} from 'node:fs';
 import {stat} from 'node:fs/promises';
 import {createServer, request as httpRequest} from 'node:http';
 import {connect} from 'node:net';
 import {extname, join, normalize} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {createControl} from './control.mjs';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 // The 服务电话 tab's stores, from the repo's demos/ (absent in a copy of this directory alone: the tab stays hidden).
@@ -57,9 +63,12 @@ async function serveFile(response, pathname) {
   createReadStream(path).pipe(response);
 }
 
+const control = createControl({port: () => server.address()?.port ?? port, modelUrl: model.href});
+
 const server = createServer((request, response) => {
   const {pathname} = new URL(request.url, 'http://localhost');
-  if (request.method === 'GET' && pathname === '/auth/methods') return json(response, 200, {local: true});
+  if (request.method === 'GET' && pathname === '/auth/methods') return json(response, 200, {local: true, control: true});
+  if (pathname.startsWith('/control/')) return void control.handle(request, response, pathname);
   if (request.method === 'GET' && pathname === '/demo/service-calls') {
     return void stat(SERVICE_CALLS).then(() => {
       response.writeHead(200, {'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-cache'});
@@ -121,6 +130,19 @@ server.on('upgrade', (request, socket, head) => {
   socket.on('error', close);
 });
 
+/** The default browser, without a shell: the URL is one argument. */
+function openBrowser(url) {
+  const [file, args] = process.platform === 'darwin' ? ['open', [url]]
+    : process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]] : ['xdg-open', [url]];
+  execFile(file, args, {timeout: 10_000}, error => {
+    if (error) console.log('Could not open a browser; open the 本机配置 link above yourself.');
+  });
+}
+
 server.listen(port, '127.0.0.1', () => {
-  console.log(`AmphionLive web client: http://localhost:${port}/app/  (model ${model.href})`);
+  const at = server.address().port;
+  const controlUrl = `http://localhost:${at}/app/#control=${control.token}`;
+  console.log(`AmphionLive web client: http://localhost:${at}/app/  (model ${model.href})\n` +
+    `本机配置 (this launch only, keep it private): ${controlUrl}`);
+  if (process.argv.includes('--open')) openBrowser(controlUrl);
 });
