@@ -474,9 +474,9 @@ class MockSession {
     this.update(task, 'running', '正在打开 README.md…', {steps: [{kind: 'read', text: '读 README.md'}]});
     this.later(task, 900, () => this.update(task, 'running', '已读取 3 行'));
     this.later(task, 1800, () => {
-      this.update(task, 'done', 'README.md 第一行：# LiveCode', {steps: [{kind: 'read', text: '读 README.md'}],
-        summary: 'README.md 第一行：# LiveCode'});
-      this.say('README 的第一行是：LiveCode。');
+      this.update(task, 'done', 'README.md 第一行：# AmphionLive-1', {steps: [{kind: 'read', text: '读 README.md'}],
+        summary: 'README.md 第一行：# AmphionLive-1'});
+      this.say('README 的第一行是：AmphionLive-1。');
     });
   }
 
@@ -1385,7 +1385,7 @@ export function startMockServer(overrides = {}) {
         setTimeout(() => {
           if (!ws.open) return;
           entry.ready = true;
-          ws.json({type: 'session.ready', mode: 'qa', input_sample_rate: 16000, output_sample_rate: 48000, frame_ms: 80,
+          ws.json({type: 'session.ready', mode: start.mode, prompt_language: start.prompt_language ?? 'en', input_sample_rate: 16000, output_sample_rate: 48000, frame_ms: 80,
             user_asr: options.userCaptions, interruption: 'model_yield'});
           for (const [kind, value, at] of entry.queue) kind === 'audio' ? entry.session.audio(value, at) : entry.session.text(value);
           entry.queue = [];

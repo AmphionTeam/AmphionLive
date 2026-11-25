@@ -64,6 +64,9 @@ def _load(path: Path):
 def swap_thinker(model, checkpoint: str, files) -> None:
     """``files`` of ``checkpoint`` into the loaded Thinker, fusion and control heads, in place."""
     ckpt = Path(checkpoint)
+    if not (ckpt / 'lm.pt').is_file():
+        # The adapters merge into base weights at load; swapping them in place would need the base again.
+        raise ValueError(f'{ckpt} is a LoRA checkpoint (no lm.pt); restart with it instead of swapping')
     heads = _load(ckpt / 'heads.pt') if 'heads.pt' in files else None
     if heads is not None:
         if heads.get('interleave_config') != getattr(model, 'interleave', None):
@@ -95,7 +98,7 @@ def swap_thinker(model, checkpoint: str, files) -> None:
 def swap_talker(dots, bridge, checkpoint: str, files) -> None:
     """The talker's ``files`` of ``checkpoint`` into its loaded dots and bridge, in place (bf16 stays bf16)."""
     ckpt = Path(checkpoint)
-    if 'bridge.pt' in files:
+    if 'bridge.pt' in files and bridge is not None:     # a text-only talker (talker_bridge: false) has none
         bridge.load_state_dict(_load(ckpt / 'bridge.pt'))
     if 'dots_core.pt' in files:
         dots.core.load_state_dict(_load(ckpt / 'dots_core.pt'))

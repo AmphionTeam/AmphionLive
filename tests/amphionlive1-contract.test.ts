@@ -4,13 +4,15 @@
 import {execFileSync} from 'node:child_process';
 import {readdirSync, readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
-import {describe, expect, it} from 'vitest';
+import {Orchestrator, type AudioEngine, type HarnessAdapter} from '@amphionlive/core';
+import {describe, expect, it, vi} from 'vitest';
 import {
   DELEGATE_KINDS,
   MEMORY_OPS,
   MEMORY_TOOL,
   savedMemoriesBlock,
 } from '../harness/provider/amphionlive1/src/flexislm-contract.js';
+import {FlexiSlmDuplexFrontend} from '../harness/provider/amphionlive1/src/flexislm.js';
 
 const MODEL = resolve(__dirname, '../model_serving');
 const CONFIG = join(MODEL, 'config');
@@ -31,7 +33,7 @@ const contracts = readdirSync(CONFIG)
 describe.each(contracts)('$name', ({tools}) => {
   const tool = (name: string) => tools.find(t => t.name === name);
 
-  it('offers the delegate kinds the harness sends', () => {
+  it('lists the legacy delegate kinds the harness accepts', () => {
     expect(tool('delegate')?.parameters.properties.kind.enum).toEqual([...DELEGATE_KINDS]);
   });
 
@@ -45,6 +47,72 @@ describe.each(contracts)('$name', ({tools}) => {
 it('exports the memory tool exactly as frontend_contract.json has it', () => {
   const base = contracts.find(c => c.name === 'frontend_contract.json');
   expect(base?.tools.find(t => t.name === 'memory')).toEqual(MEMORY_TOOL);
+});
+
+it('submits model delegations as literal steers with or without a legacy kind', async () => {
+  const handlers = new Map<string, (event: {data?: unknown}) => void>();
+  const socket = {
+    send: vi.fn(),
+    close: vi.fn(),
+    addEventListener: (type: string, handler: (event: {data?: unknown}) => void) =>
+      handlers.set(type, handler),
+  };
+  const provider = new FlexiSlmDuplexFrontend(
+    {websocketUrl: 'ws://localhost/'},
+    'delegation',
+    () => socket
+  );
+  const subscription = {dispose: vi.fn()};
+  const audio = {onTransportEvent: () => subscription} as unknown as AudioEngine;
+  const submit = vi.fn(async () => 'task-1');
+  const cancel = vi.fn();
+  const runCommand = vi.fn(async () => true);
+  const showDraft = vi.fn();
+  const harness = {
+    onBackendEvent: () => subscription,
+    submit,
+    cancel,
+    runCommand,
+    ui: {setStatus: vi.fn(), showDraft},
+  } as unknown as HarnessAdapter;
+  new Orchestrator(harness, provider, audio, {draftMode: true});
+  const send = (frame: object) => handlers.get('message')?.({data: JSON.stringify(frame)});
+  const connect = provider.connect(
+    {model: '', voice: '', instructions: '', initialItems: []},
+    audio
+  );
+  send({type: 'session.ready', mode: 'delegation', output_sample_rate: 48000});
+  await connect;
+  try {
+    const calls = [
+      {text: 'Review the change'},
+      {text: '/inspect the outcome', kind: 'task'},
+      {text: 'interrupt: revise the change', kind: 'interrupt'},
+      {text: 'stop', kind: 'cancel'},
+    ];
+    for (const [frame, args] of calls.entries()) {
+      send({
+        type: 'tool_call',
+        frame,
+        name: 'delegate',
+        text: '',
+        arguments: args,
+        delegate_mode: 'steer',
+      });
+    }
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(calls.length));
+    for (const [index, {text}] of calls.entries()) {
+      expect(submit).toHaveBeenNthCalledWith(
+        index + 1,
+        expect.objectContaining({text, mode: 'steer'})
+      );
+    }
+    expect(cancel).not.toHaveBeenCalled();
+    expect(runCommand).not.toHaveBeenCalled();
+    expect(showDraft).not.toHaveBeenCalled();
+  } finally {
+    await provider.close();
+  }
 });
 
 describe('saved memories', () => {
@@ -66,4 +134,45 @@ describe('saved memories', () => {
       expect(savedMemoriesBlock(notes)).toBe(python(notes));
     }
   );
+});
+
+it('sends the selected web prompt language and requires the server to confirm it', async () => {
+  const {DuplexSession} = await import('../harness/hosts/web/client.js');
+  class Socket {
+    readyState = 1;
+    sent: string[] = [];
+    send(data: string) {
+      this.sent.push(data);
+    }
+    close() {
+      this.readyState = 3;
+    }
+  }
+  for (const choice of [undefined, 'en', 'zh']) {
+    const session = new DuplexSession({
+      url: 'ws://localhost/',
+      promptLanguage: choice,
+      WebSocketImpl: Socket,
+    });
+    session.start();
+    session.socket.onopen();
+    expect(JSON.parse(session.socket.sent[0]).prompt_language).toBe(choice);
+    session.socket.onmessage({
+      data: JSON.stringify({type: 'session.ready', prompt_language: choice}),
+    });
+    expect(session.ready).toBe(true);
+    session.stop();
+    session.socket.onclose({code: 1000, reason: ''});
+  }
+  const session = new DuplexSession({
+    url: 'ws://localhost/',
+    promptLanguage: 'zh',
+    WebSocketImpl: Socket,
+  });
+  session.start();
+  session.socket.onopen();
+  session.socket.onmessage({data: JSON.stringify({type: 'session.ready', prompt_language: 'en'})});
+  expect(session.ready).toBe(false);
+  expect(session.socket.readyState).toBe(3);
+  session.socket.onclose({code: 1000, reason: ''});
 });

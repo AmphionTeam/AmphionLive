@@ -1,8 +1,6 @@
 """What the Thinker reads besides audio: the system prompt per mode, and messages inserted between frames.
 
-The prompt and tool list are the frontend contract the checkpoint was trained on: ``config/frontend_contract.json``
-(LiveCode-V1, checkpoint-4000 to the v2 run) or ``config/frontend_contract_v3.json`` (the v3 run), named by the
-checkpoint's ``duplex_config.json``. LiveCode checks the same hash. They must reach the model byte for byte.
+Verify the checkpoint's training frontend contract before applying session-context overrides.
 """
 from __future__ import annotations
 
@@ -17,14 +15,24 @@ SR = 16000          # microphone / encoder rate
 DOTS_SR = 48000     # dots speech rate
 
 
-def _frontend_tools(contract: dict) -> list[dict]:
-    """The tool list in the chat-template form MiMo renders (``tools=[...]``)."""
-    return [{'type': 'function', 'function': schema} for schema in contract['tool_schemas']]
+def _frontend_tools(contract: dict, *, for_context: bool = True) -> list[dict]:
+    """The tool list in MiMo's chat-template form, with the current delegation schema in context."""
+    override = contract.get('delegate_tool_override') if for_context else None
+    tools = []
+    for schema in contract['tool_schemas']:
+        if override and schema['name'] == 'delegate':
+            schema = {
+                **schema,
+                'description': override['description'],
+                'parameters': {**schema['parameters'], 'required': override['required']},
+            }
+        tools.append({'type': 'function', 'function': schema})
+    return tools
 
 
 def load_contract(path: Path = CONTRACT_PATH) -> dict:
     contract = json.loads(Path(path).read_text(encoding='utf-8'))
-    tools = json.dumps(_frontend_tools(contract), separators=(',', ':'), ensure_ascii=False)
+    tools = json.dumps(_frontend_tools(contract, for_context=False), separators=(',', ':'), ensure_ascii=False)
     got = hashlib.sha256(f"{contract['system_prompt']}\n{tools}".encode('utf-8')).hexdigest()
     if got != contract['sha256']:
         raise ValueError(f'{path}: the prompt and tools hash to {got}, the file says {contract["sha256"]}')
@@ -54,6 +62,9 @@ def checkpoint_contract(checkpoint) -> tuple[dict, Path]:
 CONTRACT = load_contract()
 FRONTEND_TOOLS = _frontend_tools(CONTRACT)
 QA_SYSTEM_PROMPT = CONTRACT['qa_system_prompt']
+CHINESE_SYSTEM_PROMPTS = json.loads((REPO_ROOT / 'config/system_prompts_zh.json').read_text(encoding='utf-8'))
+V5_1_DELEGATION_PROMPTS = json.loads(
+    (REPO_ROOT / 'config/serving_delegation_prompts_v5_1.json').read_text(encoding='utf-8'))
 
 
 def saved_memories_block(notes: list[str]) -> str:
@@ -65,6 +76,15 @@ def frontend_system_text(memories=(), contract: Optional[dict] = None) -> str:
     """Delegation mode's system message: the contract's prompt, then the saved memories when there are any."""
     block = saved_memories_block([' '.join(str(m).split()) for m in memories if str(m).strip()])
     return (contract or CONTRACT)['system_prompt'] + (f'\n\n{block}' if block else '')
+
+
+class SessionTools(list):
+    """A session's own tools, and the contract tools its tools block leaves out (``without``: session.start
+    ``without_tools``, e.g. a service call without memory). It rides along wherever the block is rebuilt."""
+
+    def __init__(self, tools=(), without=()):
+        super().__init__(tools)
+        self.without = frozenset(without)
 
 
 def session_tools(tools, contract: Optional[dict] = None) -> list[dict]:
@@ -91,6 +111,27 @@ def session_tools(tools, contract: Optional[dict] = None) -> list[dict]:
     return tools
 
 
+def session_context(layout, frame, mode, language, memories, account_instructions=''):
+    instructions = frame.get('instructions', '')
+    if not isinstance(instructions, str) or len(instructions) > 12000:
+        raise ValueError('instructions must be text of at most 12000 characters')
+    instructions = instructions.strip()
+    base_prompt = frame.get('base_prompt', True)
+    if not isinstance(base_prompt, bool) or (not base_prompt and not instructions):
+        raise ValueError('base_prompt false needs instructions')
+    if instructions:
+        memories = []
+    tools = session_tools(frame.get('session_tools'), layout.contract)
+    without = frame.get('without_tools', [])
+    names = {tool['name'] for tool in layout.contract['tool_schemas']}
+    if not isinstance(without, list) or any(not isinstance(name, str) or name not in names for name in without) \
+            or (without and not tools):
+        raise ValueError('without_tools must name contract tools and accompany session_tools')
+    system = layout.system_text(mode, memories, language=language, account_instructions=account_instructions,
+                                instructions=instructions, base_prompt=base_prompt)
+    return system, SessionTools(tools, without), memories
+
+
 class MimoSessionLayout:
     """MiMo chat pieces as the model reads them (thinking disabled), for one frontend contract."""
 
@@ -103,6 +144,7 @@ class MimoSessionLayout:
         self.assistant_instructions = assistant_instructions.strip()
         self.qa_assistant_prompt = bool(qa_assistant_prompt)
         self.frontend_tools = _frontend_tools(self.contract)
+        self.delegate_mode = 'steer' if self.contract.get('delegate_tool_override') else None
         rendered = tokenizer.apply_chat_template(
             [{'role': 'user', 'content': 'U'}, {'role': 'assistant', 'content': 'A'}],
             tokenize=False, enable_thinking=False)
@@ -116,26 +158,46 @@ class MimoSessionLayout:
     def ids(self, text: str) -> list[int]:
         return self.tokenizer(text, add_special_tokens=False).input_ids
 
-    def system_text(self, mode: str, memories=()) -> str:
+    def system_text(self, mode: str, memories=(), *, language: str = 'en', account_instructions: str = '',
+                    instructions: str = '', base_prompt: bool = True) -> str:
+        """``instructions``: a session's own operator rules (a service-call store's role, menu and policy). Training
+        writes a V1 timeline's ``instructions`` after the English prompt and a blank line, with nothing else, so such
+        a session gets exactly that; with ``base_prompt`` False, the instructions alone (the 1123v4 recipe: a store's
+        line is not a coding assistant)."""
+        if instructions:
+            return f'{frontend_system_text(memories, self.contract)}\n\n{instructions}' if base_prompt else instructions
         base = (self.contract['qa_system_prompt'] if mode == 'qa' and not self.qa_assistant_prompt
                 else frontend_system_text(memories, self.contract))
-        return base + ('\n\nConversation guidelines:\n' + self.assistant_instructions
-                       if self.assistant_instructions else '')
+        if language not in ('en', 'zh'):
+            raise ValueError('prompt_language must be en or zh')
+        if mode == 'delegation' and self.contract['protocol'] == 'duplex_v5_1':
+            base = V5_1_DELEGATION_PROMPTS[language] + base[len(self.contract['system_prompt']):]
+        elif language == 'zh':
+            key = 'qa_system_prompt' if mode == 'qa' and not self.qa_assistant_prompt else 'system_prompt'
+            original = self.contract[key]
+            if original not in CHINESE_SYSTEM_PROMPTS:
+                raise ValueError('no Chinese translation for this checkpoint system prompt')
+            base = CHINESE_SYSTEM_PROMPTS[original] + base[len(original):]
+        guidelines = '\n\n'.join(text for text in (self.assistant_instructions, account_instructions) if text)
+        return base + ('\n\nConversation guidelines:\n' + guidelines if guidelines else '')
 
-    def system_ids(self, text: str, tools: bool | list = True) -> list[int]:
-        """The system message as MiMo's template writes it, with the tools block in delegation mode. A list adds
-        those session tools ({name, description, parameters}, already through ``session_tools``) after delegate
-        and memory."""
+    def tool_block(self, tools: bool | list = True) -> list | None:
+        """The tools passed to MiMo's chat template."""
         if isinstance(tools, list):
-            block = self.frontend_tools + [{'type': 'function', 'function': tool} for tool in tools]
+            without = getattr(tools, 'without', ())
+            block = [tool for tool in self.frontend_tools if tool['function']['name'] not in without] + [
+                {'type': 'function', 'function': tool} for tool in tools]
         elif tools:
             block = self.frontend_tools
         elif self.qa_assistant_prompt:
             block = [tool for tool in self.frontend_tools if tool['function']['name'] == 'memory']
         else:
             block = None
+        return block
+
+    def system_ids(self, text: str, tools: bool | list = True) -> list[int]:
         rendered = self.tokenizer.apply_chat_template(
-            [{'role': 'system', 'content': text}], tools=block, tokenize=False, enable_thinking=False)
+            [{'role': 'system', 'content': text}], tools=self.tool_block(tools), tokenize=False, enable_thinking=False)
         return self.ids(rendered)
 
     def message_ids(self, role: str, text: str) -> list[int]:

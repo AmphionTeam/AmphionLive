@@ -1,5 +1,6 @@
 /** Owns one voice session lifecycle: transports, microphone lock, start/stop. */
 import type {
+  AudioDevice,
   AudioEngine,
   CodexCredential,
   DeviceSelection,
@@ -21,7 +22,7 @@ import {LivecodeExportJournal} from './export-log.js';
 import {runDshExport} from './export-command.js';
 import {freezeDshSession} from './session-log.js';
 import {noticeNote, publishLivecodeNote} from './notes.js';
-import {selectDevices, selectVoice} from './devices.js';
+import {deviceLabels, selectDevices, selectVoice} from './devices.js';
 import {DshLiveRecorder} from './recording.js';
 import {foldLivecodeHistory} from './voice-history.js';
 import {LivecodeVoiceRuntime} from './voice-runtime.js';
@@ -84,10 +85,14 @@ export class LiveCodeController {
   private exportLoggingInstalled = false;
   private desktop: DesktopVoicePet | undefined;
   private desktopAgent: DshAgent | undefined;
+  /** The conversation the client watches last; the pet returns to it when voice ends. */
+  private watchedAgent: DshAgent | undefined;
   private desktopStarting: Promise<void> | undefined;
   private desktopRetry: ReturnType<typeof setTimeout> | undefined;
   private desktopFailures = 0;
   private disposed = false;
+  /** Bumped by each conversation switch, so only the newest one restarts voice. */
+  private followGeneration = 0;
 
   constructor(
     ctx: Context,
@@ -121,9 +126,12 @@ export class LiveCodeController {
   async dispose(): Promise<void> {
     this.disposed = true;
     clearTimeout(this.desktopRetry);
+    // Closing first ends a runtime download the startup would otherwise wait out.
+    const desktop = this.desktop;
+    const closing = desktop?.dispose();
     // A failed startup is reported to its caller; it must not skip voice teardown.
-    await Promise.allSettled([this.desktopStarting]);
-    await this.desktop?.dispose();
+    await Promise.allSettled([this.desktopStarting, closing]);
+    if (this.desktop !== desktop) await this.desktop?.dispose();
     this.desktop = undefined;
     this.runtime.setDesktopConnected(false);
     try {
@@ -143,8 +151,11 @@ export class LiveCodeController {
 
   async toggle(agent: DshAgent): Promise<string> {
     if (this.session || this.startPromise || this.stopPromise) {
+      const elsewhere = this.agent !== undefined && this.agent.id !== agent.id;
       await this.stop();
-      return 'LiveCode voice stopped.';
+      return elsewhere
+        ? 'LiveCode voice stopped in another conversation. Run /live again to start it here.'
+        : 'LiveCode voice stopped.';
     }
     return await this.start(agent);
   }
@@ -200,10 +211,41 @@ export class LiveCodeController {
     return text;
   }
 
+  /**
+   * Shows the pet for the conversation the user is looking at, in the background: a
+   * slow first-start download or a failed helper never holds back the voice controls.
+   */
+  /**
+   * One conversation, one voice: the client opened `agent`'s conversation, so voice
+   * running in another one moves here, with this conversation and its workspace.
+   */
+  followConversation(agent: DshAgent): void {
+    this.showDesktop(agent);
+    if (this.disposed || !this.agent || this.agent.id === agent.id) return;
+    if (!this.session && !this.startPromise) return;
+    const generation = ++this.followGeneration;
+    void (async () => {
+      await this.stop();
+      if (this.disposed || generation !== this.followGeneration || this.running) return;
+      await this.start(agent);
+    })().catch(error =>
+      console.error('LiveCode could not move voice to this conversation:', error)
+    );
+  }
+
+  showDesktop(agent: DshAgent): void {
+    void this.attachDesktop(agent).catch(error => {
+      if (this.disposed) return;
+      console.error('LiveCode desktop pet failed to start:', error);
+      this.retryDesktop();
+    });
+  }
+
   /** Attach the visible session without starting audio; active voice retains ownership. */
   async attachDesktop(agent: DshAgent): Promise<void> {
     if ((!process.versions.electron && !process.env.DSH_DESKTOP_NODE_EXECUTABLE) || this.disposed)
       return;
+    this.watchedAgent = agent;
     if (!this.running) this.desktopAgent = agent;
     if (this.desktopStarting) return this.desktopStarting;
     if (this.desktop) return;
@@ -265,14 +307,17 @@ export class LiveCodeController {
           if (this.disposed || !owner || owner.id !== command.sessionId)
             throw new Error('Desktop session changed');
           if (command.action === 'start') {
-            await this.setTalkMode(owner, 'open');
+            if (this.talkMode !== 'open') await this.setTalkMode(owner, 'open');
             await this.start(owner);
           } else if (command.action === 'stop') await this.stop();
-          else if (command.action === 'listen') await this.setTalkMode(owner, 'open');
-          else if (command.action === 'devices') await this.selectDevices(owner);
+          else if (command.action === 'listen') {
+            if (this.talkMode !== 'open') await this.setTalkMode(owner, 'open');
+          } else if (command.action === 'devices') await this.selectDevices(owner);
           else if (command.action === 'voice') await this.selectVoice(owner);
           else if (command.action === 'ptt-on' || command.action === 'ptt-off')
             await this.setTalkMode(owner, command.action === 'ptt-on' ? 'push' : 'open');
+          else if (command.action === 'mute' || command.action === 'unmute')
+            await this.setMuted(owner, command.action === 'mute');
           else if (command.action === 'record-on' || command.action === 'record-off')
             await this.setRecording(owner, command.action === 'record-on');
           else await this.setMode(owner, command.action === 'mode-pet' ? 'pet' : 'plain');
@@ -289,6 +334,7 @@ export class LiveCodeController {
     try {
       await desktop.start();
       if (!this.disposed) this.runtime.setDesktopConnected(true);
+      this.desktopFailures = 0;
     } catch (error) {
       this.desktop = undefined;
       await desktop.dispose();
@@ -381,6 +427,7 @@ export class LiveCodeController {
         this.unlistenAgentDisposed();
         await this.finalizeSession(adapter, agent, recorder, voiceSessionId, endedAt);
         this.agent = undefined;
+        this.followWatchedAgent();
       }
     });
     this.stopPromise = stopping;
@@ -397,6 +444,22 @@ export class LiveCodeController {
       agent,
       `LiveCode PTT is ${this.talkMode === 'push' ? 'on' : 'off'}. Key: ${this.runtime.pttKey}. Use /live ptt on|off.`
     );
+  }
+
+  /**
+   * `/live mute` and `/live unmute`, as in Pi: while voice is on, the microphone stops
+   * reaching the voice model, on top of push-to-talk. Each new voice session starts unmuted.
+   */
+  async setMuted(agent: DshAgent, muted: boolean): Promise<string> {
+    if (this.startPromise) await this.startPromise.catch(() => undefined);
+    if (this.stopPromise) await this.stopPromise.catch(() => undefined);
+    const session = this.session;
+    if (!session) return 'LiveCode voice is not on.';
+    if (this.agent && this.agent.id !== agent.id)
+      throw new Error('Voice belongs to another session.');
+    if (!session.setMuted) return 'Microphone mute is not available in this session.';
+    await session.setMuted(muted);
+    return muted ? 'LiveCode microphone muted.' : 'LiveCode microphone unmuted.';
   }
 
   async setTalkMode(agent: DshAgent, mode: TalkMode): Promise<string> {
@@ -483,7 +546,15 @@ export class LiveCodeController {
           : 'Device selection is not available in this host.';
       }
       this.deviceSelection = selection;
-      return `Microphone and speaker saved${selection.inputDeviceId || selection.outputDeviceId ? `: ${[selection.inputDeviceId, selection.outputDeviceId].filter(Boolean).join(' / ')}` : ' (system default)'}.`;
+      const name = (devices: readonly AudioDevice[], id: string | undefined) =>
+        id === undefined
+          ? 'system default'
+          : deviceLabels(devices)[devices.findIndex(device => device.id === id)] ?? id;
+      // A notice, so a pick made from the pet or voice window is confirmed too.
+      return this.recordingNotice(
+        agent,
+        `Microphone: ${name(inputs, selection.inputDeviceId)}. Speaker: ${name(outputs, selection.outputDeviceId)}. Used from the next voice session.`
+      );
     } finally {
       await audio?.close().catch(() => undefined);
     }
@@ -503,7 +574,7 @@ export class LiveCodeController {
     }
     if (voice === null) return 'No voice selection made.';
     this.voice = voice;
-    return `Voice set to ${voice}.`;
+    return this.recordingNotice(agent, `Voice set to ${voice}. Used from the next voice session.`);
   }
 
   private async startInternal(agent: DshAgent, record: boolean, generation: number): Promise<void> {
@@ -619,6 +690,7 @@ export class LiveCodeController {
       else this.runtime.fail(voiceSessionId, failureReason(error));
       this.adapter = undefined;
       this.agent = undefined;
+      this.followWatchedAgent();
       this.voiceSessionId = undefined;
       this.unlistenAgentDisposed();
       throw error;
@@ -639,10 +711,12 @@ export class LiveCodeController {
     const agent = this.agent;
     const recorder = this.recorder;
     const endedAt = Date.now();
+    if (voiceSessionId !== undefined) this.runtime.stopping(voiceSessionId);
     this.adapter = undefined;
     this.recorder = undefined;
     this.voiceSessionId = undefined;
     this.agent = undefined;
+    this.followWatchedAgent();
     const finalizer = this.finalizeSession(adapter, agent, recorder, voiceSessionId, endedAt);
     this.stopPromise = finalizer;
     void finalizer.finally(() => {
@@ -744,6 +818,11 @@ export class LiveCodeController {
     for (const chunk of message.match(/.{1,8192}/gsu) ?? ['']) {
       await publishLivecodeNote(this.ctx.commands, agent, noticeNote(chunk, level));
     }
+  }
+
+  /** With voice off, the pet belongs to the conversation on screen again. */
+  private followWatchedAgent(): void {
+    if (this.watchedAgent) this.desktopAgent = this.watchedAgent;
   }
 
   private listenAgentDisposed(agent: DshAgent): void {

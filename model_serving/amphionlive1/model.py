@@ -13,10 +13,14 @@ Parts (module names match the checkpoint's state dicts):
   projection of the Thinker state that wrote each text token to that token's dots embedding.
 
 A checkpoint directory holds ``lm.pt`` and ``audio_proj.pt`` (Thinker), ``heads.pt`` (fusion and yield head),
-``bridge.pt`` and ``dots_core.pt`` (talker), with ``dots_tokenizer/``.
+``bridge.pt`` and ``dots_core.pt`` (talker), with ``dots_tokenizer/``. A LoRA checkpoint (V4.1 on) holds ``lora.pt``
+in place of ``lm.pt``: its ``duplex_config.json`` names the adapters' rank and alpha and the base they adapt, and the
+adapters are merged into the base weights at load (``load_thinker_weights``). A checkpoint trained without speech
+has no talker files; dots.tts then speaks as released, with a zero bridge (``talker_weights``).
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -26,6 +30,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from amphionlive1 import fused_norm
 from amphionlive1.encoder import ENCODER_DIM, NemotronStreamingEncoder
 from amphionlive1.interleave_config import interleave_config
 from amphionlive1.yield_head import CausalAudioYieldHead, audio_yield_is_banded, validate_audio_yield_checkpoint
@@ -243,6 +248,95 @@ def checkpoint_fusion_window(heads: dict) -> int:
                    if name.startswith('window_transformer.') and name.endswith('.relative_bias'))
 
 
+def checkpoint_metadata(ckpt: Path) -> dict:
+    path = Path(ckpt) / 'duplex_config.json'
+    return json.loads(path.read_text()) if path.is_file() else {}
+
+
+def thinker_lora_base(meta: dict, cfg: dict) -> Optional[Path]:
+    """The ``lm.pt`` a LoRA checkpoint's adapters were trained on, or None for ``mimo_path`` as released.
+
+    ``thinker_base`` in the model config overrides it (``pretrained``, or an ``lm.pt`` path): a copied checkpoint
+    whose training-time base path does not exist here. Otherwise the checkpoint's ``init_from``: a Stage-3
+    checkpoint (its ``lm.pt``), or an ASR LoRA checkpoint (``asr_lora_config.json``), whose own base is a Stage-3
+    ``lm.pt`` or the released MiMo."""
+    override = cfg.get('thinker_base')
+    if override:
+        return None if override == 'pretrained' else Path(override)
+    init = Path(meta.get('init_from') or '')
+    if (init / 'asr_lora_config.json').is_file():
+        asr = json.loads((init / 'asr_lora_config.json').read_text())
+        if asr.get('base_lm_checkpoint'):
+            return Path(asr['base_lm_checkpoint']) / 'lm.pt'
+        if Path(asr['base_lm_pretrained']).name != Path(cfg['mimo_path']).name:
+            raise ValueError(f'{init} adapts {asr["base_lm_pretrained"]}, not mimo_path {cfg["mimo_path"]}')
+        return None
+    if (init / 'lm.pt').is_file():
+        return init / 'lm.pt'
+    raise FileNotFoundError(f'LoRA checkpoint base {init} not found; set thinker_base in the model config')
+
+
+@torch.no_grad()
+def merge_lora(lm: nn.Module, adapters: dict, scale: float) -> int:
+    """``W += scale * B @ A`` for every adapted linear of ``lm`` (peft's ``base_model.model.<module>.lora_{A,B}.weight``
+    keys), summed in fp32. Returns the number of merged weights."""
+    pairs: dict[str, dict] = {}
+    for key, value in adapters.items():
+        stem, which = key.removeprefix('base_model.model.').rsplit('.lora_', 1)
+        if which not in ('A.weight', 'B.weight'):
+            raise ValueError(f'unexpected LoRA tensor {key}')
+        pairs.setdefault(stem, {})[which[0]] = value
+    params = dict(lm.named_parameters())
+    missing = [stem for stem in pairs if stem + '.weight' not in params]
+    if missing or any(len(ab) != 2 for ab in pairs.values()):
+        raise ValueError(f'LoRA adapters do not match the Thinker: {missing[:3] or "unpaired A/B"}')
+    for stem, ab in pairs.items():
+        weight = params[stem + '.weight']
+        a, b = ab['A'].to(weight.device, torch.float32), ab['B'].to(weight.device, torch.float32)
+        weight.copy_((weight.float() + scale * (b @ a)).to(weight.dtype))
+    return len(pairs)
+
+
+def load_thinker_weights(thinker: 'Thinker', ckpt: Path, cfg: dict, device) -> None:
+    """The checkpoint's Thinker onto ``device``: ``lm.pt``, or the base plus the merged ``lora.pt``; its projector."""
+    # State dicts go through host memory: a second copy of the 18 GB Thinker does not fit beside it on a 40 GB card.
+    if (ckpt / 'lm.pt').is_file():
+        thinker.lm.load_state_dict(torch.load(ckpt / 'lm.pt', map_location='cpu'))
+        thinker.to(device)
+    else:
+        settings = checkpoint_metadata(ckpt).get('thinker_lora')
+        if not settings or not (ckpt / 'lora.pt').is_file():
+            raise FileNotFoundError(f'{ckpt} has neither lm.pt nor lora.pt with thinker_lora in duplex_config.json')
+        base = thinker_lora_base(checkpoint_metadata(ckpt), cfg)
+        if base is not None:
+            thinker.lm.load_state_dict(torch.load(base, map_location='cpu'))
+        thinker.to(device)
+        merged = merge_lora(thinker.lm, torch.load(ckpt / 'lora.pt', map_location='cpu'),
+                            float(settings['alpha']) / float(settings['rank']))
+        print(f'[model] merged {merged} LoRA weights (rank {settings["rank"]}, alpha {settings["alpha"]}) into '
+              f'{base or cfg["mimo_path"]}', flush=True)
+    thinker.audio_proj.load_state_dict(torch.load(ckpt / 'audio_proj.pt', map_location='cpu'))
+    thinker.audio_proj.to(device)
+
+
+def talker_bridge_enabled(cfg: dict) -> bool:
+    """``talker_bridge: false`` in the model config: the talker gets the reply text only, no Thinker states.
+    Required for a dots.tts that was not trained with the bridge (e.g. a post-trained release used as ``dots_path``)."""
+    return cfg.get('talker_bridge', True) is not False
+
+
+def talker_weights(ckpt: Path, talker_from: Optional[str] = None) -> Optional[Path]:
+    """Where the talker's ``bridge.pt`` and ``dots_core.pt`` come from: ``talker_from`` (another checkpoint's
+    talker), else the checkpoint. None when it has none (trained without speech): dots.tts as released, with the
+    bridge at its zero init, so the talker reads the reply text alone."""
+    for source in ([Path(talker_from)] if talker_from else []) + [Path(ckpt)]:
+        if (source / 'dots_core.pt').is_file() and (source / 'bridge.pt').is_file():
+            return source
+        if talker_from and source == Path(talker_from):
+            raise FileNotFoundError(f'talker_from {talker_from} has no bridge.pt and dots_core.pt')
+    return None
+
+
 def load_model(cfg: dict, checkpoint: str, device, *, with_dots: bool = True):
     """The model on ``device`` with ``checkpoint``'s weights, in eval mode, and the MiMo tokenizer.
     ``with_dots=False`` leaves the talker out (it runs in its own process, ``talker.ProcessTalker``)."""
@@ -251,10 +345,7 @@ def load_model(cfg: dict, checkpoint: str, device, *, with_dots: bool = True):
     tokenizer = AutoTokenizer.from_pretrained(cfg['mimo_path'])
     encoder = NemotronStreamingEncoder(cfg['encoder_path'], cfg['att_context_size'])
     thinker = Thinker(cfg['mimo_path'], encoder, attn_implementation=cfg.get('attn_implementation', 'sdpa'))
-    # State dicts go through host memory: a second copy of the 18 GB Thinker does not fit beside it on a 40 GB card.
-    thinker.lm.load_state_dict(torch.load(ckpt / 'lm.pt', map_location='cpu'))
-    thinker.audio_proj.load_state_dict(torch.load(ckpt / 'audio_proj.pt', map_location='cpu'))
-    thinker.to(device)
+    load_thinker_weights(thinker, ckpt, cfg, device)
     thinker.audio_proj.float()
     dots = load_dots(cfg['dots_path'], device) if with_dots else None
     heads = torch.load(ckpt / 'heads.pt', map_location='cpu')
@@ -270,8 +361,7 @@ def load_model(cfg: dict, checkpoint: str, device, *, with_dots: bool = True):
                            yield_audio_config=cfg.get('yield_audio_head', heads.get('yield_audio_config')),
                            yield_audio_banded=audio_yield_is_banded(heads),
                            open_user_norm=checkpoint_open_user_norm(heads), interleave=layout)
-    import json
-    metadata = json.loads((ckpt / 'duplex_config.json').read_text()) if (ckpt / 'duplex_config.json').exists() else {}
+    metadata = checkpoint_metadata(ckpt)
     model.delay = int(metadata.get('speech_delay_frames', cfg.get('speech_delay_frames', 2)))
     validate_audio_yield_checkpoint(model, heads)
     if model.fusion is not None:
@@ -286,10 +376,28 @@ def load_model(cfg: dict, checkpoint: str, device, *, with_dots: bool = True):
         model.audio_yield_head.load_state_dict(heads['audio_yield_head'])
         model.audio_yield_head.to(device)
     if dots is not None:
-        model.bridge.load_state_dict(torch.load(ckpt / 'bridge.pt', map_location='cpu'))
-        model.bridge.to(device)
-        dots.core.load_state_dict(torch.load(ckpt / 'dots_core.pt', map_location='cpu'))
+        source = talker_weights(ckpt, cfg.get('talker_from'))
+        if not talker_bridge_enabled(cfg):
+            model.bridge = None
+        if source is not None:
+            if model.bridge is not None:
+                model.bridge.load_state_dict(torch.load(source / 'bridge.pt', map_location='cpu'))
+            dots.core.load_state_dict(torch.load(source / 'dots_core.pt', map_location='cpu'))
+        if model.bridge is not None:
+            model.bridge.to(device)
     model.eval()
+    from amphionlive1.live_encoder import build_silence_prime
+    prime_frames = cfg.get('encoder_prime_frames', 76)
+    encoder.silence_prime = build_silence_prime(encoder, prime_frames)
+    print(f'[model] speech encoder prime: {prime_frames} frames', flush=True)
     if dots is not None:
         dots.set_optimize(False)
+    # Speak first (V4.2 on, Duplex fused_call_after_reply): a reply's tool call follows its words as a tool-only
+    # message; the frame loops write it without cutting the reply that is still being spoken.
+    model.call_after_reply = bool(checkpoint_metadata(ckpt).get('fused_call_after_reply'))
+    # Optional decode optimisation, off unless AMPHION_FUSED_NORM=1: one Triton kernel per RMSNorm
+    # instead of the eager upcast/pow/mean/rsqrt/downcast chain (105 norms per step). Measured on
+    # H20: 10.773 -> 8.882 ms/step with an identical token trace; see benchmarks/h20-v41-fused-norm-20261117.md.
+    if fused_norm.install_from_env(model):
+        print('[norm] fused Triton RMSNorm enabled (AMPHION_FUSED_NORM)', flush=True)
     return model, tokenizer

@@ -68,20 +68,25 @@ export function installPushToTalk(
       void voice.endPushToTalk();
     }
   };
+  // Leaving the window cancels only a key still held down: a tapped turn keeps
+  // listening, since the user is no longer holding anything.
+  const release = () => {
+    if (heldKey !== null) cancel();
+  };
   const visibility = () => {
-    if (doc.hidden) cancel();
+    if (doc.hidden) release();
   };
   doc.addEventListener('keydown', keydown, true);
   doc.addEventListener('keyup', keyup, true);
   doc.addEventListener('visibilitychange', visibility);
-  win.addEventListener('blur', cancel);
-  win.addEventListener('pagehide', cancel);
+  win.addEventListener('blur', release);
+  win.addEventListener('pagehide', release);
   return () => {
     doc.removeEventListener('keydown', keydown, true);
     doc.removeEventListener('keyup', keyup, true);
     doc.removeEventListener('visibilitychange', visibility);
-    win.removeEventListener('blur', cancel);
-    win.removeEventListener('pagehide', cancel);
+    win.removeEventListener('blur', release);
+    win.removeEventListener('pagehide', release);
     unsubscribe();
     cancel();
   };

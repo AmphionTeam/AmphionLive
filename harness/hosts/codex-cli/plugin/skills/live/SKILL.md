@@ -33,6 +33,18 @@ For a voice conversation:
 6. Call `live` with `stop` when the user ends the conversation. Native Esc/interrupt
    and SessionEnd hooks also stop voice and release its audio resources.
 
+While voice is on, the user hears your progress and results rather than reading them
+(the same guidance the other LiveCode hosts add to the agent's prompt):
+
+- During longer work, include brief user-facing progress text in your assistant messages
+  between tool calls, so the user hears what you are doing without watching the screen.
+  Before each new step or after a meaningful finding, write one short sentence saying what
+  you found or what you do next. Do not narrate routine commands.
+- Open your final reply, and the `task_result` text, with a one- or two-sentence
+  plain-language summary that works when heard. Keep code, paths, and logs below it, only
+  where they help.
+- Ask any clarifying question in ordinary assistant text.
+
 Settings use `live` actions such as `config`, `voice`, `devices`, `setup`, `mute`,
 `unmute`, `ptt on/off`, `talk`, `notify on/off`, `remember on/off`, and `record on/off`.
 MCP setting dialogs require client elicitation support. For text configuration,

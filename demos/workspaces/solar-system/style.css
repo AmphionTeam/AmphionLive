@@ -1,0 +1,51 @@
+:root {
+  --text: #e9ecf5;
+  --muted: #8c93a8;
+  --panel: rgba(18, 22, 38, 0.85);
+  --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #05060f;
+  color: var(--text);
+  font-family: var(--font);
+}
+
+#sky {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.overlay {
+  position: fixed;
+  top: 16px;
+  left: 20px;
+  pointer-events: none;
+}
+
+.overlay h1 {
+  margin: 0;
+  font-size: 1.4rem;
+  letter-spacing: 0.08em;
+}
+
+.overlay p {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+#tooltip {
+  position: fixed;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--panel);
+  font-size: 0.85rem;
+  pointer-events: none;
+  white-space: nowrap;
+}

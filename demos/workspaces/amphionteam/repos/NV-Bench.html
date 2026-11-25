@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AmphionTeam/NV-Bench</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <header class="top"><span class="mark">A</span><a href="../index.html">AmphionTeam</a></header>
+  <main>
+    <div class="crumbs"><a href="../index.html">AmphionTeam</a> / NV-Bench</div>
+    <section class="repo-head"><h1>NV-Bench</h1><p>NV-Bench: Benchmark of Nonverbal Vocalization Synthesis for Expressive Text-to-Speech Generation</p><p class="meta"><span>★ 14 stars</span><span>Python</span><span>github.com/AmphionTeam/NV-Bench</span></p></section>
+    <div class="readme"><h1 id="nv-bench">NV-Bench</h1>
+<p><strong>NV-Bench: Benchmarking Nonverbal Vocalization Synthesis in Expressive Text-to-Speech Models</strong></p>
+<p><a href="https://arxiv.org/abs/2603.15352" rel="noopener" target="_blank">Paper</a>
+<a href="https://charlesnii.github.io/nvbench.github.io/" rel="noopener" target="_blank">Demo Page</a>
+<a href="https://huggingface.co/datasets/CharlesNi/NV-Bench" rel="noopener" target="_blank">Dataset</a>
+<a href="https://huggingface.co/CharlesNi/Multilingual-NVASR" rel="noopener" target="_blank">Model</a></p>
+<p>NV-Bench evaluates TTS models on their ability to generate <strong>nonverbal vocalizations</strong> (NVVs) — laughter, coughs, sighs, hesitations, and more — using a dual-dimensional evaluation protocol:</p>
+<ol>
+<li><strong>Instruction Alignment</strong> — Can the model produce the correct NVV events at the right positions? <em>(PCER / PWER)</em></li>
+<li><strong>Acoustic Fidelity</strong> — How realistic and natural is the synthesized speech? <em>(DNSMOS, SIM, FAD / FD / KL)</em></li>
+</ol>
+<hr/>
+<h2 id="tl-dr-install-run">TL;DR — Install &amp; Run</h2>
+<pre><code class="language-bash">git clone https://github.com/nvbench/NV-Bench.git
+cd NV-Bench
+bash scripts/setup.sh        # builds 2 conda envs + fetches all assets, then self-checks
+</code></pre>
+<pre><code class="language-bash"># Steps 1–3a (DNSMOS) — core env
+conda activate nvbench-core
+python run_pipeline.py --input_json data/testset_zh.json --lang zh \
+    --output_dir results/my_model --steps infer,evaluate,acoustic
+
+# Steps 3a (SIM) + 3b (FAD/FD/KL) — acoustic env
+conda activate nvbench-acoustic
+python compute_acoustic.py --input_json data/testset_zh.json --output_dir results/my_model --metrics sim
+python compute_fad.py --pairs data/gt_zh.json:results/my_model/gen_zh.json --output_json results/my_model/fad.json
+</code></pre>
+<hr/>
+<h2 id="environments">Environments</h2>
+<blockquote>
+<p>[!IMPORTANT]
+<strong>NV-Bench needs two conda environments.</strong> This is not optional bureaucracy — the
+metric backends pull <em>mutually incompatible</em> dependency stacks and cannot live
+together. <code>scripts/setup.sh</code> builds both for you.</p>
+</blockquote>
+<table>
+<thead>
+<tr>
+<th>Env</th>
+<th>Python / torch</th>
+<th>Steps it runs</th>
+<th>Why it must be separate</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong><code>nvbench-core</code></strong></td>
+<td>3.10 / torch ≥2.4</td>
+<td>1 <code>infer</code>, 2 <code>evaluate</code>, 3a <strong>DNSMOS</strong></td>
+<td><code>funasr</code> (NVASR) requires a modern torch; DNSMOS is ONNX-only and rides along.</td>
+</tr>
+<tr>
+<td><strong><code>nvbench-acoustic</code></strong></td>
+<td>3.9 / torch 2.5.1 / <strong>numpy&lt;2</strong></td>
+<td>3a <strong>SIM</strong>, 3b <strong>FAD/FD/KL</strong></td>
+<td><code>audioldm_eval</code> (FAD) hard-requires <code>numpy&lt;2</code> + older torch; the <code>s3prl</code> WavLM stack (SIM) is happiest there too.</td>
+</tr>
+</tbody>
+</table>
+<p>Every step script <strong>fails fast with an explicit message</strong> if you run it in the
+wrong env (telling you which env to switch to and what is missing), so you can't
+silently get half-broken results. Run the doctor anytime:</p>
+<pre><code class="language-bash">python scripts/check_env.py            # checks both roles against the active env
+python scripts/check_env.py acoustic   # just the acoustic role
+</code></pre>
+<hr/>
+<h2 id="installation">Installation</h2>
+<h3 id="one-command-recommended">One command (recommended)</h3>
+<pre><code class="language-bash">bash scripts/setup.sh           # envs + assets + self-check
+# or piecewise:
+bash scripts/setup.sh envs      # just the two conda envs
+bash scripts/setup.sh assets    # just third-party repos + checkpoints
+bash scripts/setup.sh check     # just the self-check
+</code></pre>
+<p>If your CUDA differs from the defaults, override the torch wheel index:</p>
+<pre><code class="language-bash">NVBENCH_ACOUSTIC_TORCH_INDEX=https://download.pytorch.org/whl/cu121 bash scripts/setup.sh envs
+</code></pre>
+<h3 id="already-have-the-assets-somewhere-on-disk">Already have the assets somewhere on disk?</h3>
+<p><code>setup.sh</code> will <strong>symlink</strong> existing files instead of downloading, if you point it at them:</p>
+<pre><code class="language-bash">NVBENCH_NVASR_MODEL_DIR=/path/Multilingual-NVASR \
+NVBENCH_SIM_CKPT=/path/wavlm_large_finetune.pth \
+NVBENCH_DNSMOS_MODEL=/path/sig_bak_ovr.onnx \
+NVBENCH_CNN14_16K=/path/Cnn14_16k_mAP=0.438.pth \
+NVBENCH_CNN14=/path/Cnn14_mAP=0.431.pth \
+NVBENCH_SEED_TTS_EVAL_DIR=/path/seed-tts-eval \
+    bash scripts/setup.sh
+</code></pre>
+<h3 id="assets-fetched-by-setup">Assets fetched by setup</h3>
+<table>
+<thead>
+<tr>
+<th>Asset</th>
+<th>Used by</th>
+<th>Lands at</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Multilingual-NVASR model</td>
+<td>Step 1</td>
+<td><code>checkpoints/nvasr/</code></td>
+<td><a href="https://huggingface.co/CharlesNi/Multilingual-NVASR" rel="noopener" target="_blank">HF: CharlesNi/Multilingual-NVASR</a></td>
+</tr>
+<tr>
+<td><code>sig_bak_ovr.onnx</code> (DNSMOS)</td>
+<td>Step 3a</td>
+<td><code>checkpoints/dnsmos/</code></td>
+<td>Microsoft DNS-Challenge</td>
+</tr>
+<tr>
+<td><code>wavlm_large_finetune.pth</code></td>
+<td>Step 3a SIM</td>
+<td><code>checkpoints/</code></td>
+<td><a href="https://github.com/BytedanceSpeech/seed-tts-eval" rel="noopener" target="_blank">seed-tts-eval</a> release</td>
+</tr>
+<tr>
+<td>seed-tts-eval repo</td>
+<td>Step 3a SIM</td>
+<td><code>third_party/seed-tts-eval/</code></td>
+<td>GitHub</td>
+</tr>
+<tr>
+<td><code>Cnn14_16k_mAP=0.438.pth</code> + <code>Cnn14_mAP=0.431.pth</code></td>
+<td>Step 3b FAD</td>
+<td><code>ckpt/</code></td>
+<td>Zenodo (PANNs)</td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>The DNSMOS <em>scorer code</em> is <strong>vendored</strong> at <code>third_party/dnsmos/</code> (CC BY 4.0), so
+you do <strong>not</strong> need to clone Amphion. Only the 1 MB ONNX model is fetched.</p>
+</blockquote>
+<hr/>
+<h2 id="quick-start">Quick Start</h2>
+<h3 id="full-core-pipeline-steps-1-2-3a-dnsmos">Full core pipeline (Steps 1 → 2 → 3a-DNSMOS)</h3>
+<pre><code class="language-bash">conda activate nvbench-core
+python run_pipeline.py \
+    --input_json /path/to/testset.json \
+    --model_dir  checkpoints/nvasr \
+    --lang zh \
+    --output_dir ./results/model_name \
+    --steps infer,evaluate,acoustic
+</code></pre>
+<h3 id="step-by-step">Step-by-step</h3>
+<pre><code class="language-bash"># ── core env ───────────────────────────────────────────────
+conda activate nvbench-core
+
+# Step 1: NVASR Inference — transcribe TTS outputs
+python infer.py --input_json /path/to/testset.json --output_dir ./results/model_name --lang auto
+
+# Step 2: Instruction Alignment Evaluation
+python evaluate.py --input ./results/model_name/infer_results.json --lang zh \
+    --output ./results/model_name/eval_results.json
+
+# Step 3a (DNSMOS): per-sample perceptual quality
+python compute_acoustic.py --input_json /path/to/testset.json --output_dir ./results/model_name --metrics dnsmos
+
+# ── acoustic env ───────────────────────────────────────────
+conda activate nvbench-acoustic
+
+# Step 3a (SIM): speaker similarity (WavLM)
+python compute_acoustic.py --input_json /path/to/testset.json --output_dir ./results/model_name --metrics sim
+
+# Step 3b: distribution-level metrics (FAD / FD / KL)
+python compute_fad.py \
+    --pairs gt_zh.json:gen_zh.json gt_en.json:gen_en.json \
+    --output_json ./results/model_name/fad_results.json
+</code></pre>
+<blockquote>
+<p>[!IMPORTANT]
+<strong>FAD / FD / KL</strong> are distribution-level metrics. Pool all subsets (zh + en)
+in a single <code>compute_fad.py</code> call for stable estimates. Run it <strong>from the repo
+root</strong> — <code>audioldm_eval</code> loads its Cnn14 checkpoint from <code>./ckpt/</code> relative to
+the current directory.</p>
+</blockquote>
+<hr/>
+<h2 id="data-format">Data Format</h2>
+<p>Each item in the benchmark JSON contains:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>wav_path</code></td>
+<td>Ground-truth reference audio path</td>
+</tr>
+<tr>
+<td><code>text</code></td>
+<td>Target text with NVV tags, e.g. <code>今天很开心[Laughter]</code></td>
+</tr>
+<tr>
+<td><code>ref_wav_path</code></td>
+<td>Reference audio for speaker similarity</td>
+</tr>
+<tr>
+<td><code>ref_text</code></td>
+<td>Reference text for speaker prompt</td>
+</tr>
+<tr>
+<td><code>target_wav_path</code></td>
+<td>TTS-generated audio to evaluate</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2 id="evaluation-metrics">Evaluation Metrics</h2>
+<h3 id="instruction-alignment-evaluate-py-core-env">Instruction Alignment (<code>evaluate.py</code>) — core env</h3>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>OCER / OWER</strong></td>
+<td>Overall Character/Word Error Rate (text + NVV tags)</td>
+</tr>
+<tr>
+<td><strong>PCER / PWER</strong></td>
+<td>Paralinguistic CER/WER (NVV tags only)</td>
+</tr>
+<tr>
+<td><strong>CER / WER</strong></td>
+<td>Text-only error rate (NVV tags removed)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="acoustic-fidelity-per-sample-compute-acoustic-py">Acoustic Fidelity — Per-sample (<code>compute_acoustic.py</code>)</h3>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Env</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>DNSMOS</strong></td>
+<td>core</td>
+<td>Perceptual speech quality (MOS prediction)</td>
+</tr>
+<tr>
+<td><strong>SIM</strong></td>
+<td>acoustic</td>
+<td>Speaker similarity via WavLM cosine similarity</td>
+</tr>
+</tbody>
+</table>
+<h3 id="acoustic-fidelity-distribution-level-compute-fad-py-acoustic-env">Acoustic Fidelity — Distribution-level (<code>compute_fad.py</code>) — acoustic env</h3>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>FAD</strong></td>
+<td>Fréchet Audio Distance</td>
+</tr>
+<tr>
+<td><strong>FD</strong></td>
+<td>Fréchet Distance</td>
+</tr>
+<tr>
+<td><strong>KL</strong></td>
+<td>KL Divergence (sigmoid &amp; softmax)</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2 id="nvv-taxonomy">NVV Taxonomy</h2>
+<p>NVVs are organized into three functional levels:</p>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>Function</th>
+<th>Categories</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Level 1</strong></td>
+<td>Vegetative</td>
+<td><code>[Laughter]</code>, <code>[Cough]</code>, <code>[Sigh]</code>, <code>[Breathing]</code></td>
+</tr>
+<tr>
+<td><strong>Level 2</strong></td>
+<td>Affect Burst</td>
+<td><code>[Surprise-oh]</code>, <code>[Surprise-ah]</code>, <code>[Dissatisfaction-hnn]</code></td>
+</tr>
+<tr>
+<td><strong>Level 3</strong></td>
+<td>Conversational Grunt</td>
+<td><code>[Uhm]</code>, <code>[Question-en/oh/ah/ei/huh]</code>, <code>[Confirmation-en]</code></td>
+</tr>
+</tbody>
+</table>
+<blockquote>
+<p>[!NOTE]
+Mandarin supports 13 NVV categories; English supports 7 categories.</p>
+</blockquote>
+<hr/>
+<h2 id="troubleshooting">Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Cause</th>
+<th>Fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>environment not ready for Step ...</code> banner</td>
+<td>Wrong conda env active</td>
+<td>Switch to the env the banner names (<code>conda activate ...</code>).</td>
+</tr>
+<tr>
+<td><code>compute_fad.py</code> hangs then <code>FileNotFoundError: ./ckpt/Cnn14_16k_mAP=0.438.pth</code></td>
+<td>Cnn14 checkpoint missing, or you ran it from another directory</td>
+<td>Run from the repo root; <code>bash scripts/setup.sh assets</code> places the checkpoints in <code>./ckpt/</code>.</td>
+</tr>
+<tr>
+<td>FAD tries to download a 1.3 GB file from Zenodo</td>
+<td>The Cnn14 gate file is absent so <code>audioldm_eval</code> re-downloads</td>
+<td>Ensure both <code>ckpt/Cnn14_16k_mAP=0.438.pth</code> and <code>ckpt/Cnn14_mAP=0.431.pth</code> exist.</td>
+</tr>
+<tr>
+<td>SIM first run is slow / "Downloading s3prl/s3prl"</td>
+<td><code>torch.hub</code> fetches the s3prl repo + WavLM weights once</td>
+<td>Let it finish (cached afterward); ensure network/proxy is reachable.</td>
+</tr>
+<tr>
+<td><code>numpy</code> errors inside <code>audioldm_eval</code></td>
+<td>numpy≥2 in the acoustic env</td>
+<td>The acoustic env must keep <code>numpy&lt;2</code>; rebuild with <code>requirements/acoustic.txt</code>.</td>
+</tr>
+<tr>
+<td><code>ModuleNotFoundError: MySQL-python</code> while installing FAD libs</td>
+<td><code>ssr_eval</code>/<code>audioldm_eval</code> have a broken transitive dep</td>
+<td>Install them with <code>--no-deps</code> (setup.sh already does this).</td>
+</tr>
+<tr>
+<td><code>import fairseq</code> errors</td>
+<td>Not needed — <code>s3prl 0.4.x</code> has a native WavLM</td>
+<td>Ignore; SIM does not require fairseq.</td>
+</tr>
+</tbody>
+</table>
+<hr/>
+<h2 id="project-structure">Project Structure</h2>
+<pre><code>NV-Bench/
+├── config.py              # Centralized, env-overridable config (no machine paths)
+├── infer.py               # Step 1: NVASR inference                [core]
+├── evaluate.py            # Step 2: Instruction Alignment           [core]
+├── compute_acoustic.py    # Step 3a: DNSMOS [core] + SIM [acoustic]
+├── compute_fad.py         # Step 3b: FAD / FD / KL                  [acoustic]
+├── run_pipeline.py        # Orchestrator for Steps 1–3a (DNSMOS)    [core]
+├── model.py               # SenseVoiceSmall NVASR model
+├── data/loader.py         # Benchmark JSON loader
+├── utils/
+│   ├── envcheck.py        # Fail-fast env self-check used by every step
+│   ├── postprocess.py     # NVASR output post-processing
+│   ├── cer_accuracy.py    # CER/WER computation
+│   └── ctc_alignment.py   # CTC forced alignment
+├── third_party/
+│   ├── dnsmos/            # Vendored DNSMOS scorer (CC BY 4.0)
+│   └── seed-tts-eval/     # Cloned by setup.sh (SIM verification code)
+├── requirements/
+│   ├── core.txt           # nvbench-core deps
+│   └── acoustic.txt       # nvbench-acoustic deps
+├── scripts/
+│   ├── setup.sh           # One-command env + asset setup
+│   └── check_env.py       # Environment doctor
+├── checkpoints/           # nvasr/, dnsmos/, wavlm (populated by setup.sh)
+├── ckpt/                  # Cnn14 FAD checkpoints (audioldm_eval reads ./ckpt)
+└── README.md
+</code></pre>
+<hr/>
+<h2 id="configuration">Configuration</h2>
+<p>Every path is overridable via environment variable; defaults are <strong>relative to
+the repo</strong>, so a fresh clone + <code>setup.sh</code> works with no edits.</p>
+<pre><code class="language-bash">export NVBENCH_NVASR_MODEL_DIR=checkpoints/nvasr
+export NVBENCH_DEVICE=cuda:0
+export NVBENCH_OUTPUT_DIR=./results
+export NVBENCH_SIM_CKPT=checkpoints/wavlm_large_finetune.pth
+export NVBENCH_SEED_TTS_EVAL_DIR=third_party/seed-tts-eval
+export NVBENCH_DNSMOS_MODEL=checkpoints/dnsmos/sig_bak_ovr.onnx
+</code></pre>
+<hr/>
+<h2 id="acknowledgements">Acknowledgements</h2>
+<p>NV-Bench builds on several excellent open-source projects, and we thank their authors:</p>
+<ul>
+<li><a href="https://github.com/FunAudioLLM/SenseVoice" rel="noopener" target="_blank">SenseVoice / FunASR</a> — backbone for the Multilingual-NVASR transcription model (Step 1).</li>
+<li><a href="https://github.com/BytedanceSpeech/seed-tts-eval" rel="noopener" target="_blank">seed-tts-eval</a>, <a href="https://github.com/microsoft/UniSpeech" rel="noopener" target="_blank">UniSpeech</a>, and <a href="https://github.com/s3prl/s3prl" rel="noopener" target="_blank">s3prl</a> — WavLM-based speaker similarity (SIM, Step 3a).</li>
+<li><a href="https://github.com/microsoft/DNS-Challenge/tree/master/DNSMOS" rel="noopener" target="_blank">DNSMOS</a> (via <a href="https://github.com/open-mmlab/Amphion" rel="noopener" target="_blank">Amphion</a>) — perceptual quality scorer (Step 3a); the scorer is vendored under <code>third_party/dnsmos/</code> (CC BY 4.0).</li>
+<li><a href="https://github.com/haoheliu/audioldm_eval" rel="noopener" target="_blank">audioldm_eval</a> and <a href="https://github.com/qiuqiangkong/audioset_tagging_cnn" rel="noopener" target="_blank">PANNs</a> — distribution-level FAD / FD / KL metrics (Step 3b).</li>
+</ul>
+<h2 id="citation">Citation</h2>
+<p>If you use NV-Bench, please cite our paper (<a href="https://arxiv.org/abs/2603.15352" rel="noopener" target="_blank">arXiv:2603.15352</a>):</p>
+<pre><code class="language-bibtex">@article{ni2026nv,
+  title={NV-Bench: Benchmark of Nonverbal Vocalization Synthesis for Expressive Text-to-Speech Generation},
+  author={Ni, Qinke and Liao, Huan and Chen, Dekun and Wang, Yuxiang and Wu, Zhizheng},
+  journal={arXiv preprint arXiv:2603.15352},
+  year={2026}
+}
+</code></pre>
+<h2 id="license">License</h2>
+<p>This project is for research purposes only. The vendored DNSMOS scorer
+(<code>third_party/dnsmos/</code>) is licensed separately under CC BY 4.0 (see its header).</p></div>
+  </main>
+</body>
+</html>

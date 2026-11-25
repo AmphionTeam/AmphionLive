@@ -1,0 +1,72 @@
+[
+  {
+    "name": "move_robot",
+    "description": "Move the robot on the game board, one or more straight moves in order, one cell per step. Each move stops early at a wall or the edge of the board; the robot pushes a box that is in its way (one box at a time; a box cannot be pushed into a wall, the edge or another object) and picks up stars and the key it passes over. A blocked move ends the sequence. Returns where the robot ended up and what happened.",
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "moves"
+      ],
+      "properties": {
+        "moves": {
+          "type": "string",
+          "description": "the moves in order, each a direction (up, down, left, right) and a number of cells, e.g. \"right 3\" or \"right 3, down 2\"; up is toward row 1, left toward column A"
+        }
+      }
+    }
+  },
+  {
+    "name": "go_to",
+    "description": "Walk the robot along the shortest free path to a target, never pushing boxes: an object on the board (flag, star, key, door, red_box, blue_box, red_pad, blue_pad; for a box or the door it stops next to it) or a cell such as C4 (columns A-I, rows 1-7). To push a box, use move_robot.",
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target"
+      ],
+      "properties": {
+        "target": {
+          "type": "string",
+          "description": "an object name (flag, star, key, door, red_box, blue_box, red_pad, blue_pad) or a cell like C4"
+        }
+      }
+    }
+  },
+  {
+    "name": "look",
+    "description": "Describe the board: the current challenge and its goal, where the robot is, where every object is, and what is left to do.",
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    }
+  },
+  {
+    "name": "restart_level",
+    "description": "Put the current challenge back to how it started.",
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    }
+  },
+  {
+    "name": "choose_level",
+    "description": "Switch to another challenge by its number, 1 to 5.",
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "level"
+      ],
+      "properties": {
+        "level": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5
+        }
+      }
+    }
+  }
+]

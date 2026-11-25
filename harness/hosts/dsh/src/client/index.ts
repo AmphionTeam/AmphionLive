@@ -8,6 +8,7 @@ import {LivecodeClientVoice} from './data.js';
 import {livecodeTrajectoryDefinition} from './trajectory.js';
 import {installVoiceStyles} from './styles.js';
 import {installPushToTalk} from './push-to-talk.js';
+import {installMuteShortcut} from './mute-shortcut.js';
 import {LIVE_NOTE_COMMAND} from '../notes.js';
 import {LIVE_EXPORT_COMMAND} from '../export-log-protocol.js';
 import {livecodeVoiceClientContribution} from '../voice-protocol.js';
@@ -83,6 +84,7 @@ export async function apply(ctx: unknown): Promise<void> {
   if (typeof document !== 'undefined') {
     client.effect(() => installVoiceStyles(document), 'livecode: styles');
     client.effect(() => installPushToTalk(voice, document, window), 'livecode: push to talk');
+    client.effect(() => installMuteShortcut(voice, document), 'livecode: mute shortcut');
   }
 
   client.slots.inject('conversation.input.activity', () =>

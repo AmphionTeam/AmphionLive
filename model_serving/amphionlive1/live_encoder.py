@@ -16,6 +16,8 @@ the next block.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import torch
 
 from amphionlive1.encoder import FRAME_SAMPLES
@@ -86,8 +88,37 @@ _GRAPHS: dict[int, _GraphedStep] = {}
 _MEL_GRAPHS: dict[int, _GraphedMel] = {}
 
 
+@dataclass(frozen=True)
+class SilencePrime:
+    """Read-only encoder state at a chunk boundary after synthetic silence."""
+
+    frames: int
+    cache: tuple[torch.Tensor, ...]
+    audio: torch.Tensor
+    audio_base: int
+    mel: torch.Tensor
+    mel_base: int
+    mel_used: int
+
+
+@torch.no_grad()
+def build_silence_prime(nemotron, frames: int):
+    if type(frames) is not int or frames < 0 or frames % 2:
+        raise ValueError('encoder_prime_frames must be a nonnegative even integer (two frames per chunk)')
+    if frames == 0:
+        return None
+    stream = LiveUserEncoder(nemotron, user_lag=0, cuda_graph=False, use_prime=False)
+    produced = stream.push(torch.zeros(frames * FRAME_SAMPLES))
+    if produced != frames:
+        raise ValueError(f'encoder prime requested {frames} frames but produced {produced}')
+    # Clone the short tails so the snapshot does not retain the entire synthetic waveform.
+    return SilencePrime(frames, tuple(stream.cache), stream.audio.clone(), stream.audio_base,
+                        stream.mel.clone(), stream.mel_base, stream.mel_used)
+
+
 class LiveUserEncoder:
-    def __init__(self, nemotron, *, user_lag: int = 1, device=None, cuda_graph: bool = True):
+    def __init__(self, nemotron, *, user_lag: int = 1, device=None, cuda_graph: bool = True,
+                 use_prime: bool = True):
         self.pre, self.enc = nemotron.preprocessor, nemotron.encoder
         self.device = device or next(nemotron.parameters()).device
         self.enc.setup_streaming_params()
@@ -97,14 +128,24 @@ class LiveUserEncoder:
         self.first_mel, self.chunk_mel = cfg.chunk_size
         self.pre_cache = cfg.pre_encode_cache_size[1]
         self.drop_extra = cfg.drop_extra_pre_encoded
-        self.cache = list(self.enc.get_initial_cache_state(batch_size=1, dtype=torch.float32, device=self.device))
-        self.audio = torch.zeros(int(user_lag) * FRAME_SAMPLES)
-        self.audio_base = 0                 # absolute sample index of self.audio[0]
-        self.mel = torch.zeros(self.enc._feat_in, 0)
-        self.mel_base = 0                   # absolute mel frame index of self.mel[:, 0]
-        self.mel_used = 0                   # mel frames consumed by encoder chunks
-        self.frames: list[torch.Tensor] = []
+        prime = getattr(nemotron, 'silence_prime', None) if use_prime else None
+        self.prime = prime
+        self.cache = ([c.clone() for c in prime.cache] if prime is not None else
+                      list(self.enc.get_initial_cache_state(batch_size=1, dtype=torch.float32, device=self.device)))
+        self._init_stream(prime, user_lag)
         self.cuda_graph = cuda_graph and self.device.type == 'cuda'
+
+    def _init_stream(self, prime, user_lag):
+        # Only the feature extractor's private sample/mel clock includes the prime.
+        # Public frame zero, the microphone lag and frame availability stay on the session clock.
+        self.audio = torch.zeros(int(user_lag) * FRAME_SAMPLES)
+        if prime is not None:
+            self.audio = torch.cat([prime.audio, self.audio])
+        self.audio_base = prime.audio_base if prime is not None else 0
+        self.mel = prime.mel.clone() if prime is not None else torch.zeros(self.enc._feat_in, 0)
+        self.mel_base = prime.mel_base if prime is not None else 0
+        self.mel_used = prime.mel_used if prime is not None else 0
+        self.frames: list[torch.Tensor] = []
 
     @property
     def samples(self) -> int:
@@ -142,6 +183,13 @@ class LiveUserEncoder:
                     self.mel, self.mel_base = self.mel[:, keep_mel:], self.mel_base + keep_mel
         return len(self.frames)
 
+    def reset_acoustic_cache(self):
+        """Restart acoustic context after omitted silence without changing the frame clock."""
+        initial = (self.prime.cache if self.prime is not None else
+                   self.enc.get_initial_cache_state(batch_size=1, dtype=torch.float32, device=self.device))
+        for cache, initial_cache in zip(self.cache, initial):
+            cache.copy_(initial_cache)
+
     def _graph(self):
         """The shared graphed step, holding this session's caches."""
         if not self.cuda_graph:
@@ -151,9 +199,12 @@ class LiveUserEncoder:
             graph = _GRAPHS[id(self.enc)] = _GraphedStep(self.enc, self.chunk_mel + self.pre_cache, self.drop_extra,
                                                          self.cache, self.device)
         if graph.owner is not self:
+            if graph.owner is not None:
+                for mine, active in zip(graph.owner.cache, graph.cache):
+                    mine.copy_(active)
             for c, mine in zip(graph.cache, self.cache):
                 c.copy_(mine)
-            graph.owner, self.cache = self, graph.cache
+            graph.owner = self
         return graph
 
     def _extend_mel(self, upto: int) -> None:
@@ -193,12 +244,7 @@ class PooledUserEncoder(LiveUserEncoder):
         self.device = pool.device
         self.first_mel, self.chunk_mel = pool.first_mel, pool.chunk_mel
         self.pre_cache, self.drop_extra = pool.pre_cache, pool.drop_extra
-        self.audio = torch.zeros(int(user_lag) * FRAME_SAMPLES)
-        self.audio_base = 0
-        self.mel = torch.zeros(self.enc._feat_in, 0)
-        self.mel_base = 0
-        self.mel_used = 0
-        self.frames: list[torch.Tensor] = []
+        self._init_stream(pool.prime, user_lag)
         self.cuda_graph = pool.cuda_graph
         self.row = pool.alloc_row()
 
@@ -207,11 +253,22 @@ class PooledUserEncoder(LiveUserEncoder):
         self.audio = torch.cat([self.audio, pcm.to(torch.float32).reshape(-1).cpu()])
         return len(self.frames)
 
+    def reset_acoustic_cache(self):
+        self.pool.reset_row(self.row)
+
+    @property
+    def next_mel_end(self):
+        return self.mel_used + (self.first_mel if not self.mel_used else self.chunk_mel)
+
+    @property
+    def chunk_ready(self):
+        return self.samples >= (self.next_mel_end - 1) * HOP + HALF_WINDOW
+
     def next_chunk(self):
         """The next chunk's mel ``[feat, len]`` and whether it is the first, or None while its audio is incomplete."""
         first = self.mel_used == 0
-        end = self.mel_used + (self.first_mel if first else self.chunk_mel)
-        if self.samples < (end - 1) * HOP + HALF_WINDOW:
+        end = self.next_mel_end
+        if not self.chunk_ready:
             return None
         with torch.autocast(device_type=self.device.type, enabled=False):
             self._extend_mel(end)
@@ -265,7 +322,7 @@ class BatchedEncoder:
     runs alone, eagerly, on its row."""
 
     def __init__(self, nemotron, *, max_rows: int = 64, device=None, cuda_graph: bool = True,
-                 row_buckets=(1, 2, 4, 8, 12, 16, 24, 32, 40, 48, 56, 64)):
+                 row_buckets=(1, 2, 4, 8, 12, 16, 24, 32, 40, 48, 56, 64), use_prime: bool = True):
         self.pre, self.enc = nemotron.preprocessor, nemotron.encoder
         self.device = device or next(nemotron.parameters()).device
         self.enc.setup_streaming_params()
@@ -277,7 +334,9 @@ class BatchedEncoder:
         self.row_buckets = tuple(b for b in row_buckets if b < self.max_rows) + (self.max_rows,)
         self.cache = list(self.enc.get_initial_cache_state(batch_size=self.max_rows, dtype=torch.float32,
                                                            device=self.device))
-        self.initial = [c[:, :1].clone() if c.dim() > 1 else c[:1].clone() for c in self.cache]
+        self.prime = getattr(nemotron, 'silence_prime', None) if use_prime else None
+        self.initial = (self.prime.cache if self.prime is not None else
+                        [c[:, :1].clone() if c.dim() > 1 else c[:1].clone() for c in self.cache])
         self.free = list(range(self.max_rows))[::-1]
         self.cuda_graph = cuda_graph and self.device.type == 'cuda'
         self.graphs: dict[int, _GraphedBatchStep] = {}
@@ -286,15 +345,26 @@ class BatchedEncoder:
         if not self.free:
             raise RuntimeError('encoder pool full')
         r = self.free.pop()
+        self.reset_row(r)
+        return r
+
+    def reset_row(self, r: int) -> None:
         for c, init in zip(self.cache, self.initial):
             if c.dim() > 1:
                 c[:, r:r + 1].copy_(init)
             else:
                 c[r:r + 1].copy_(init)
-        return r
 
     def free_row(self, r: int) -> None:
         self.free.append(r)
+
+    @torch.no_grad()
+    def capture_all(self) -> None:
+        """Prepare every full-cache batch shape before a threaded Talker starts serving."""
+        if self.cuda_graph:
+            for b in self.row_buckets:
+                if b not in self.graphs:
+                    self.graphs[b] = _GraphedBatchStep(self, b)
 
     def close(self) -> None:
         self.graphs.clear()

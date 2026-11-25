@@ -1,0 +1,15 @@
+# H20 (腾讯云), V4.1 LoRA checkpoint-6000.
+mimo_path: /data2/livecode-duplex/models/MiMo-V2.6-Distill-Qwen-9B
+encoder_path: /data2/livecode-duplex/models/nemotron-3.5-asr-streaming-0.6b/nemotron-3.5-asr-streaming-0.6b.nemo
+dots_path: /data2/livecode-duplex/models/dots.tts-soar
+thinker_base: pretrained
+att_context_size: [56, 1]
+fusion_dim: 1024
+fusion_window_frames: 37
+thinker_hidden_size: 4096
+header_frames: 0
+talker_number_words: true
+speech_delay_frames: 1
+
+# 2026-11-17: trained V2 Talker, COS livecode/talker-v2-14000/
+talker_from: /data2/livecode-duplex/models/checkpoint-14000

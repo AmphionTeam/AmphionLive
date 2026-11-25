@@ -1,0 +1,45 @@
+# 4Hz
+
+> 4Hz provides speech transcription, speaker processing and voice analysis tools through a web experience and APIs.
+
+This index points to public, machine-readable resources for AI assistants and developers. Links are relative to this website's origin. Refer to the current API documentation for request fields, availability and limits.
+
+## Machine-readable resources
+
+- [Platform overview](/ai/overview.md): Product overview, use cases, and important limitations.
+- [Integration guidance](/ai/agent-instructions.md): How to select capabilities, locate references and handle credentials safely.
+- [Documentation content](/docs/content.json): Current public API documentation as a JSON object keyed by document ID; values contain bilingual HTML fragments and examples.
+- [Documentation catalog](/docs/catalog.js): Public documentation groups and document IDs, including aliases.
+
+- [Pricing](/llms/pricing.md): Billing basis, eligible pricing and service usage.
+- [Models](/llms/models.md): Public models, processing modes and reference links.
+
+## Crawlable product guides
+
+- [Speech AI product guides](/discover/index.html): HTML product overviews with direct URLs and API references.
+- [Speech-to-Text API](/discover/speech-to-text.html)
+- [Speaker diarization](/discover/speaker-diarization.html)
+- [Target Speech Recognition](/discover/target-speaker.html)
+- [Sentiment Analysis](/discover/voice-emotion.html)
+- [Audio Deepfake Detection](/discover/ai-speech-detection.html)
+
+## Product and developer pages
+
+- [Online experience](/transcribe/?lang=en): Explore speech capabilities in the browser.
+- [API documentation](/docs/?lang=en): Browse current API guides and examples.
+- [Pricing](/billing/?lang=en): Reference rates and billing information.
+- [Privacy](/privacy/?lang=en): Audio and privacy information.
+- [Service status](/status/?lang=en): Service information.
+
+## API reference sources
+
+- [Speech-to-Text API, realtime](/docs/asr_standard_realtime/?lang=en), [pre-recorded](/docs/asr_standard_prerecorded/?lang=en), [synchronous](/docs/asr_standard_sync/?lang=en).
+- [Speaker diarization, realtime](/docs/asr_diarization_realtime/?lang=en), [pre-recorded](/docs/asr_diarization_prerecorded/?lang=en), [synchronous](/docs/asr_diarization_sync/?lang=en).
+- [Target Speech Recognition, realtime](/docs/asr_target_realtime/?lang=en), [pre-recorded](/docs/asr_target_prerecorded/?lang=en), [synchronous](/docs/asr_target_sync/?lang=en).
+- [Voiceprint Management](/docs/speaker_management/?lang=en): Enrollment and voiceprint operations.
+- [Audio Deepfake Detection](/docs/deepfake/?lang=en): Synchronous AI-generated speech detection.
+- [WebSocket authentication](/docs/websocket_auth/?lang=en): Authentication and temporary credentials.
+- [Hotword pools](/docs/asr_hotword_pools/?lang=en): Hotword pool management.
+- Emotion recognition (`e2v`, `e2v_prerecorded`) and emotion description (`emotion_sync`, `emotion_nonstreaming`) are available in [documentation content](/docs/content.json).
+
+The API reference links above open the English documentation. The JSON documentation content contains bilingual HTML fragments for machine consumption; select the desired language and document ID.

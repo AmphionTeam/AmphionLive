@@ -16,6 +16,8 @@ harness/hosts/codex-cli/native/*/receipt.json
 /data/
 # Local agent instructions and notes; not for GitHub.
 AGENTS.md
+# the demo workspaces' agent instructions (page maps, site digests) are part of the demo
+!demos/workspaces/*/AGENTS.md
 CLAUDE.md
 CHANGELOG.md
 

@@ -8,16 +8,19 @@ const {voiceActions, primaryVoiceAction, PetGesture} = require('./interactions.c
 const {PetSpeech, bubbleBounds} = require('./bubble.cjs');
 const speech = new PetSpeech();
 const commands = new Set();
-const pendingAction = () => commands.has('stop') ? 'stop' : commands.has('start') ? 'start' : commands.has('listen') ? 'listen' : commands.size ? 'settings' : null;
+const pendingAction = () => commands.has('stop') ? 'stop' : commands.has('start') ? 'start' : commands.has('listen') ? 'listen' : commands.has('mute') || commands.has('unmute') ? 'mute' : commands.size ? 'settings' : null;
 let gesture = null;
 let presentation;
 let ready = false;
+// Hidden from its menu, the pet stays away until voice starts again.
+let petHidden = false;
 function publish() {
   const nextPresentation = view?.externalSurface ? 'external' : view?.uiMode ?? 'pet';
   if (ready && nextPresentation !== presentation) {
     presentation = nextPresentation;
     gesture = null;
     if (presentation === 'pet') {
+      petHidden = false;
       if (details && !details.isDestroyed()) details.hide();
       pet.showInactive();
     } else {
@@ -25,6 +28,10 @@ function publish() {
       if (presentation === 'plain') openDetails();
       else if (details && !details.isDestroyed()) details.hide();
     }
+  }
+  if (ready && presentation === 'pet' && petHidden) {
+    if (view && view.lifecycle !== 'off') { petHidden = false; pet.showInactive(); }
+    else if (pet.isVisible()) pet.hide();
   }
   const primary = primaryVoiceAction(view, pendingAction());
   const state = view ? {...view, controlPending: commands.size > 0,
@@ -46,7 +53,7 @@ let bubbleReady = false;
 function syncBubble() {
   const text = speech.update(view, Date.now());
   if (!bubbleReady || !bubble || bubble.isDestroyed()) return;
-  if (presentation !== 'pet' || !text) { bubble.hide(); return; }
+  if (presentation !== 'pet' || petHidden || !text) { bubble.hide(); return; }
   const bounds = bubbleBounds(pet.getBounds(), screen.getDisplayMatching(pet.getBounds()).workArea);
   const {below, tail, ...rect} = bounds;
   bubble.setBounds(rect);
@@ -76,7 +83,8 @@ async function request(path, body) {
     method: body ? 'POST' : 'GET',
     headers: {authorization: `Bearer ${token}`},
     ...(body ? {body: JSON.stringify(body)} : {}),
-    signal: AbortSignal.timeout(body ? 45000 : 5000),
+    // Devices and voice wait on a DSH question the user answers in their own time.
+    signal: AbortSignal.timeout(body ? (['devices', 'voice'].includes(body.action) ? 600000 : 45000) : 5000),
   });
   const value = await response.json();
   if (!response.ok) throw new Error(value.error);
@@ -95,11 +103,15 @@ function secure(window) {
 }
 function openDetails() {
   if (details && !details.isDestroyed()) { details.show(); return; }
+  // Like the pet: on every desktop and over a full-screen DSH. It cannot go full screen
+  // itself, which would give it a space of its own.
   details = new BrowserWindow({...windowOptions(500, 660), title: 'LiveCode details',
-    alwaysOnTop: true});
+    alwaysOnTop: true, fullscreenable: false});
   secure(details);
+  details.setVisibleOnAllWorkspaces(true, {visibleOnFullScreen: true});
   details.loadFile(join(__dirname, 'pet.html'), {query: {details: '1'}});
-  details.once('ready-to-show', () => { historyAt = 0; publish(); if (presentation === 'plain') details.show(); });
+  // Inactive: a helper restart must not pull focus, and the talk key, away from DSH.
+  details.once('ready-to-show', () => { historyAt = 0; publish(); if (presentation === 'plain') details.showInactive(); });
   details.on('close', event => {
     if (shuttingDown || presentation !== 'plain') return;
     event.preventDefault();
@@ -121,11 +133,18 @@ async function command(action) {
     if (!(['devices', 'voice'].includes(action) && error.message === 'the user cancelled ask_user_question')) throw error;
   } finally { commands.delete(action); publish(); }
 }
-function report(error) { dialog.showErrorBox('LiveCode', error.message); }
+// Not showErrorBox: it blocks the helper, freezing the pet and its polling until dismissed.
+function report(error) {
+  void dialog.showMessageBox({type: 'error', title: 'LiveCode', message: 'LiveCode 操作失败', detail: error.message});
+}
 function placePet(position) {
   const safe = visiblePosition(position, pet.getSize(), screen.getAllDisplays().map(display => display.workArea));
   pet.setPosition(...safe);
   return safe;
+}
+function loadSaved() {
+  try { return loadPosition(positionFile); }
+  catch (error) { report(error); return undefined; }
 }
 function rememberPosition() {
   try { savePosition(positionFile, placePet(pet.getPosition())); }
@@ -139,10 +158,11 @@ app.whenReady().then(() => {
     acceptFirstMouse: true});
   secure(pet);
   pet.webContents.on('render-process-gone', () => app.exit(1));
-  try { placePet(loadPosition(positionFile) ?? pet.getPosition()); }
-  catch (error) { report(error); placePet(pet.getPosition()); }
+  placePet(loadSaved() ?? pet.getPosition());
   for (const event of ['display-added', 'display-removed', 'display-metrics-changed'])
-    screen.on(event, () => { gesture = null; rememberPosition(); });
+    // Display changes only move the pet into view; the saved place is the user's, so a
+    // monitor that comes back gets the pet back.
+    screen.on(event, () => { gesture = null; placePet(loadSaved() ?? pet.getPosition()); });
   pet.setVisibleOnAllWorkspaces(true, {visibleOnFullScreen: true});
   pet.loadFile(join(__dirname, 'pet.html'));
   bubble = new BrowserWindow({...windowOptions(320, 180), frame: false, transparent: true,
@@ -167,6 +187,9 @@ app.whenReady().then(() => {
       {type: 'separator'},
       {label: presentation === 'plain' ? '切换为桌宠' : '切换为语音窗口',
         click: () => command(presentation === 'plain' ? 'mode-pet' : 'mode-plain').catch(report)},
+      ...(presentation === 'pet' && view?.lifecycle === 'off'
+        ? [{label: '隐藏桌宠（开始语音时再出现）', click: () => { petHidden = true; publish(); }}]
+        : []),
     ]).popup({window: pet});
   });
   ipcMain.on('voice-command', (event, action) => {

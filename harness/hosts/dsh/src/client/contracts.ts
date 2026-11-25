@@ -60,7 +60,8 @@ export interface RemoteStream {
 export interface StreamOptions {
   name: string;
   open(signal: AbortSignal): AsyncIterable<LivecodeVoiceFrame>;
-  ended?: () => Error;
+  /** Required by the DSH gateway: it throws what this returns when a stream ends. */
+  ended: (accepted: boolean) => Error;
   carrierFailed?: (error: unknown) => void;
 }
 

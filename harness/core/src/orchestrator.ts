@@ -1136,8 +1136,9 @@ export class Orchestrator {
     sent = false
   ): Promise<void> {
     if (this.stopPromise) return;
-    // A `task` or `cancel` delegation, or a sent draft, carries the user's own words: never markers.
-    const literal = requestedMode === 'task' || requestedMode === 'cancel' || sent;
+    const steer = this.protocol.alwaysSteerDelegations && requestedMode === 'steer';
+    // These submissions carry the user's own words, including any text that resembles control markers.
+    const literal = steer || requestedMode === 'task' || requestedMode === 'cancel' || sent;
     const word = literal ? undefined : controlWord(text);
     // Otherwise the text decides as well as the mode: an 'interrupt:' body interrupts and a
     // whole-body control word controls, so an explicit mode only adds what the text cannot say.
@@ -1169,7 +1170,7 @@ export class Orchestrator {
       return;
     }
     // Harness commands run outside the task slot; a command may even end this session.
-    if (text.trim().startsWith('/') && (await this.harness.runCommand(text.trim()))) {
+    if (!steer && text.trim().startsWith('/') && (await this.harness.runCommand(text.trim()))) {
       this.notify({type: 'command', delegationId, command: text.trim()});
       return;
     }
@@ -1216,15 +1217,20 @@ export class Orchestrator {
     const running = this.task;
     // An explicit mode decides; without one, a correction worded as such still interrupts.
     const interrupt =
-      request.interrupt ||
-      (!requestedMode && !sent && running !== null && taskRedirection(request.text) !== undefined);
-    const mode = !running ? 'new' : interrupt ? 'interrupt' : 'steer';
+      !steer &&
+      (request.interrupt ||
+        (!requestedMode &&
+          !sent &&
+          running !== null &&
+          taskRedirection(request.text) !== undefined));
+    const mode = steer || (running && !interrupt) ? 'steer' : running ? 'interrupt' : 'new';
     // A correction is urgent and goes straight through, as does what the user typed or sent
     // from the composer; anything else waits for the user in draft mode.
     if (
       this.draftMode &&
       this.harness.ui.showDraft &&
       !sent &&
+      !steer &&
       requestedMode !== 'task' &&
       !interrupt
     ) {

@@ -161,7 +161,8 @@ Codex CLI, until the session ends). The config file keeps its own `voice`, which
 ## Mute
 
 `/live mute` and `/live unmute` stop and restore the microphone while voice stays on; in
-Pi, **Ctrl+Shift+M** toggles it, and in Codex CLI you ask for `mute` or `unmute`. It works
+Pi and DSH, **Ctrl+Shift+M** toggles it (in DSH, while its window has focus, or from the
+pet's menu), and in Codex CLI you ask for `mute` or `unmute`. It works
 only while voice is on, every new session starts unmuted, and it applies on top of
 push-to-talk. While muted the voice model does not hear you and you cannot barge in;
 replies keep playing.
@@ -196,5 +197,5 @@ files go"). `/live export` (internal) writes a past session to JSON
 | `/live setup` | A list | A list in a pane | A form without draft mode; needs MCP elicitation | No |
 | Devices | `/live devices` | `/live devices`, in a pane | With MCP elicitation; otherwise the system defaults | `/live devices` or the voice window, while voice is off |
 | Voice | Configured frontend only | Configured frontend only | Configured frontend only | The nine `gpt-live-1-codex` voices, whatever the frontend |
-| Mute | `/live mute`, **Ctrl+Shift+M** | `/live mute` | Ask for `mute` | No |
+| Mute | `/live mute`, **Ctrl+Shift+M** | `/live mute` | Ask for `mute` | `/live mute`, **Ctrl+Shift+M**, the pet's menu |
 | Recording (internal) | Yes | Yes | Yes | Yes, also from the voice window |

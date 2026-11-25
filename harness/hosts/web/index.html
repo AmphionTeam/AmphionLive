@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>LiveCode 语音</title>
-  <meta name="description" content="LiveCode 全双工语音对话（测试版）">
-  <meta name="theme-color" content="#0F1115">
+  <title>AmphionLive-1 语音</title>
+  <meta name="description" content="AmphionLive-1 全双工语音对话（测试版）">
+  <meta name="theme-color" content="#F8F9FB">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="LiveCode 语音">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="AmphionLive-1 语音">
   <meta name="referrer" content="no-referrer">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -20,7 +20,7 @@
 <body>
 <main class="app">
   <header class="app-header">
-    <div class="app-brand"><img src="icons/icon.svg" width="32" height="32" alt=""><span>LiveCode<span class="brand-divider">/</span><span class="brand-product">语音</span></span></div>
+    <div class="app-brand"><img src="icons/icon.svg" width="32" height="32" alt=""><span>AmphionLive-1<span class="brand-divider">/</span><span class="brand-product">语音</span></span></div>
     <span class="app-edition">VOICE WORKSPACE</span>
   </header>
 
@@ -31,7 +31,7 @@
         <circle cx="28" cy="28" r="27" fill="#171A21" stroke="#2A2F3A"/>
         <path d="M14 28v0M19 22v12M24 17v22M29 23v10M34 19v18M39 25v6M44 28v0" stroke="#F4B860" stroke-width="3" stroke-linecap="round"/>
       </svg>
-      <h1>LiveCode 语音</h1>
+      <h1>AmphionLive-1 语音</h1>
     </div>
     <div class="grow"></div>
     <div class="stack-16">
@@ -87,10 +87,46 @@
       </button>
       </div>
     </header>
-    <div class="ready-heading"><span class="eyebrow">LiveCode</span><h1>语音对话</h1></div>
+    <div class="ready-heading"><span class="eyebrow">AmphionLive-1</span><h1>语音对话</h1></div>
+    <div id="readyTabs" class="ready-tabs" role="tablist" aria-label="演示类型" hidden>
+      <button id="readyTabVoice" type="button" role="tab" aria-selected="true">语音对话与工作区</button>
+      <button id="readyTabService" type="button" role="tab" aria-selected="false">服务电话</button>
+    </div>
     <div class="stack-12 voice-picker">
       <div class="label">音色</div>
       <div id="voices" class="chips" role="radiogroup" aria-label="音色"></div>
+      <div id="clonePanel" class="clone-panel stack-8" hidden>
+        <p class="note">上传或录一段 2–6 秒、只有一个人说话的清晰人声，回复就会用这个声音说。样本只保存在这个浏览器里，开始通话时发给模型服务器。</p>
+        <div class="clone-actions">
+          <label class="btn btn-quiet btn-48 clone-upload">上传音频<input id="cloneFile" type="file" accept="audio/*" hidden></label>
+          <button id="cloneRecord" type="button" class="btn btn-quiet btn-48">录音</button>
+          <button id="cloneRemove" type="button" class="text-action" hidden>删除样本</button>
+        </div>
+        <p id="cloneScript" class="clone-script" hidden>请用平常说话的语气读：「今天天气不错，我们来聊聊你最近在忙的事情吧。」</p>
+        <audio id="clonePreview" class="clone-preview" controls hidden></audio>
+        <p id="cloneStatus" class="note" role="status"></p>
+      </div>
+      <label id="promptLanguageRow" class="row-10 prompt-language-picker">
+        <span class="label">系统提示词语言</span>
+        <select id="promptLanguage" class="input">
+          <option value="">服务器默认</option>
+          <option value="en">English</option>
+          <option value="zh">中文</option>
+        </select>
+      </label>
+    </div>
+    <div id="demoPicker" class="stack-12 voice-picker" hidden>
+      <div class="label">演示工作区</div>
+      <div id="demoWorkspaces" class="chips" role="radiogroup" aria-label="演示工作区"></div>
+      <label id="demoDelegateRow" class="agent-switch demo-delegate" hidden><span class="item-title">委派给后端模型处理</span>
+        <input id="demoDelegate" type="checkbox" role="switch"></label>
+      <p id="demoDelegateNote" class="note demo-delegate-note" hidden></p>
+    </div>
+    <div id="servicePicker" class="stack-12 voice-picker service-picker" hidden>
+      <p class="note">模型微调时用过的电话客服场景：每家店一份系统提示词（店铺说明、菜单或售后政策）和自己的工具。选一家店，然后像顾客一样打电话；店铺后台由本页面扮演。</p>
+      <div class="label">语言</div>
+      <div id="serviceLangs" class="chips chips-sm" role="radiogroup" aria-label="语言"></div>
+      <div id="serviceGroups" class="stack-12"></div>
     </div>
     <div class="start-area">
       <div id="readyNotice" class="notice" role="status" hidden></div>
@@ -104,6 +140,8 @@
         戴耳机效果最好；外放时已开启回声消除
       </div>
     </div>
+    <aside id="readyPreview" class="preview-pane ready-preview" aria-label="工作区预览" hidden></aside>
+    <aside id="serviceDetails" class="preview-pane ready-preview service-details" aria-label="场景详情" hidden></aside>
   </section>
 
   <!-- 通话中 -->
@@ -115,6 +153,8 @@
     <div id="workspaceTabs" class="workspace-tabs" role="tablist" aria-label="通话内容" hidden>
       <button id="conversationTab" type="button" role="tab" aria-selected="true" aria-controls="conversationPane"><span data-icon="messages-square"></span>对话</button>
       <button id="tasksTab" type="button" role="tab" aria-selected="false" aria-controls="taskPane" tabindex="-1"><span data-icon="list-checks"></span>任务<span id="taskTabStatus" class="tab-status">等待中</span></button>
+      <button id="previewTab" type="button" role="tab" aria-selected="false" aria-controls="previewPane" tabindex="-1" hidden><span data-icon="monitor"></span>预览</button>
+      <button id="sourcesTab" type="button" role="tab" aria-selected="false" aria-controls="sourcesPane" tabindex="-1" hidden><span data-icon="file-text"></span>源文件</button>
     </div>
     <div id="conversationLayout" class="conversation-layout" data-pane="conversation">
     <div id="conversationPane" class="conversation-pane" role="tabpanel" aria-labelledby="conversationTab">
@@ -137,9 +177,15 @@
     <aside id="taskPane" class="task-pane" role="tabpanel" aria-labelledby="tasksTab" hidden>
       <header class="task-panel-header"><div><span data-icon="list-checks"></span><h2>任务进展</h2><span id="taskCount" class="task-count">0</span></div><span id="taskOverview" class="task-overview" role="status">等待任务</span></header>
       <div id="taskConnection" class="task-connection" role="status" hidden></div>
+      <details id="promptDetails" class="prompt-details" hidden>
+        <summary><span data-icon="file-text"></span>提示词与工具<span id="promptSummary" class="prompt-count"></span></summary>
+        <div id="promptView" class="prompt-view"></div>
+      </details>
       <div id="tasksEmpty" class="tasks-empty"><span data-icon="activity"></span><p>暂无任务</p></div>
       <div id="tasks" class="tasks" aria-live="polite" hidden></div>
     </aside>
+    <section id="previewPane" class="preview-pane" role="tabpanel" aria-labelledby="previewTab" hidden></section>
+    <section id="sourcesPane" class="source-pane" role="tabpanel" aria-labelledby="sourcesTab" hidden></section>
     </div>
     <div class="controls">
       <div class="ctl">
@@ -261,6 +307,7 @@
             <option value="opus">总是压缩（Opus，省流量）</option>
             <option value="pcm">不压缩（PCM，Wi-Fi 下音质最稳）</option>
           </select></label>
+        <label class="check"><input id="liveCaptions" type="checkbox"> 实时字幕：通话时显示我说的话（识别结果）</label>
         <label class="check"><input id="showDetails" type="checkbox"> 通话时显示连接详情（延迟、帧耗时、码率、卡顿，排查问题时用）</label>
         <label id="labsRow" class="check" hidden><input id="labsDelegation" type="checkbox"> 实验功能：我的记忆、声纹字幕</label>
       </div>
@@ -280,7 +327,7 @@
     </header>
     <p id="keysAccount" class="body-14"></p>
     <form id="skForm" class="stack-12">
-      <label class="stack-8"><span class="label">密钥名称</span><input id="keyName" class="input" maxlength="64" required placeholder="例如：LiveCode 开发" autocomplete="off"></label>
+      <label class="stack-8"><span class="label">密钥名称</span><input id="keyName" class="input" maxlength="64" required placeholder="例如：AmphionLive-1 开发" autocomplete="off"></label>
       <label class="stack-8"><span class="label">有效期</span><select id="keyDays" class="input"><option value="7">7 天</option><option value="30">30 天</option><option value="90" selected>90 天</option><option value="365">365 天</option></select></label>
       <button id="createKey" type="submit" class="btn btn-quiet btn-48">创建 SK</button>
     </form>

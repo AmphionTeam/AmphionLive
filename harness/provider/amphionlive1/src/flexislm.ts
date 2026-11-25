@@ -40,6 +40,7 @@ const METADATA: Record<FlexiSlmMode, FrontendMetadata> = {
 
 /** dots speaks at 48 kHz; the engine resamples to the device. */
 const OUTPUT_SAMPLE_RATE = 48_000;
+const MAX_GREETING_BASE64_LENGTH = (4 * OUTPUT_SAMPLE_RATE * 2 * 4) / 3;
 /** Loading the prompt takes well under a second; a cold server can take longer. */
 const READY_TIMEOUT_MS = 60_000;
 /** One model frame of silence: the clock runs on microphone audio, so a closed mic still sends it. */
@@ -71,6 +72,8 @@ export type FlexiSlmClientFrame =
       memories: string[];
       /** A reference voice the server knows by name (`frontend.voice`); others get its default. */
       voice: string;
+      greeting?: boolean;
+      prompt_language?: 'en' | 'zh';
     }
   /** Read by the model before its next frame: typed text as `user`, backend events as `tool`. */
   | {type: 'input.text'; role: 'user' | 'tool'; text: string}
@@ -78,7 +81,13 @@ export type FlexiSlmClientFrame =
 
 /** Server → client JSON frames; the model's speech comes as binary PCM16 48 kHz frames. */
 export type FlexiSlmServerFrame =
-  | {type: 'session.ready'; mode: FlexiSlmMode; output_sample_rate: number}
+  | {
+      type: 'session.ready';
+      mode: FlexiSlmMode;
+      output_sample_rate: number;
+      prompt_language?: 'en' | 'zh';
+    }
+  | {type: 'session.greeting'; sample_rate: number; audio: string}
   | {type: 'reply.started'; frame: number}
   | {type: 'reply.text'; frame: number; delta: string}
   | {type: 'reply.done'; frame: number; reason: string; text: string}
@@ -90,6 +99,7 @@ export type FlexiSlmServerFrame =
       text: string;
       name: string | null;
       arguments: Record<string, string>;
+      delegate_mode?: 'steer';
     }
   | {
       type: 'stats';
@@ -128,6 +138,7 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
   private lastDelegation: {text: string; at: number} | undefined;
   private lastMemoryCall: {key: string; at: number} | undefined;
   private ready = false;
+  private greetingReceived = false;
   private closed = false;
 
   constructor(
@@ -142,6 +153,7 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
     this.protocol = {
       voiceApproval: false,
       repairsCorrections: false,
+      alwaysSteerDelegations: delegation,
       userInput: delegation,
       memory: delegation,
     };
@@ -179,6 +191,8 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
           mode: this.mode,
           memories: this.mode === 'delegation' ? [...(session.savedMemories ?? [])] : [],
           voice: session.voice,
+          greeting: true,
+          ...(this.options.promptLanguage ? {prompt_language: this.options.promptLanguage} : {}),
         });
       });
       socket.addEventListener('message', event => {
@@ -189,6 +203,14 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
         const frame = parseFrame(event.data);
         if (frame?.type === 'session.ready' && !this.ready) {
           clearTimeout(timer);
+          if (
+            this.options.promptLanguage &&
+            frame.prompt_language !== this.options.promptLanguage
+          ) {
+            reject(new Error('AmphionLive did not confirm the requested system prompt language'));
+            socket.close();
+            return;
+          }
           this.ready = true;
           resolve();
           return;
@@ -289,6 +311,20 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
 
   private handleFrame(frame: FlexiSlmServerFrame): void {
     switch (frame.type) {
+      case 'session.greeting':
+        if (
+          this.ready &&
+          !this.closed &&
+          !this.greetingReceived &&
+          frame.sample_rate === OUTPUT_SAMPLE_RATE &&
+          typeof frame.audio === 'string' &&
+          frame.audio.length > 0 &&
+          frame.audio.length <= MAX_GREETING_BASE64_LENGTH
+        ) {
+          this.greetingReceived = true;
+          this.audio?.sendData({type: 'audio.play', audio: frame.audio, greeting: true});
+        }
+        break;
       case 'reply.started':
         this.endSpeech();
         this.suppressSpeaker(false);
@@ -330,13 +366,13 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
       this.log(`frame ${frame.frame}: unusable tool call ${frame.text}`);
       return;
     }
-    if (frame.name === 'delegate' && DELEGATE_KINDS.includes(args.kind as DelegateKind)) {
-      // The model sometimes says the same call again on the next frames, or a few seconds later as
-      // an interrupt; each would restart the agent's work on an unchanged request.
+    const kind = args.kind as DelegateKind | undefined;
+    if (frame.name === 'delegate' && (kind === undefined || DELEGATE_KINDS.includes(kind))) {
+      // The model sometimes repeats the same delegation on later frames.
       const now = Date.now();
       const same = this.lastDelegation?.text.toLowerCase() === text.toLowerCase();
       if (same && now - (this.lastDelegation?.at ?? 0) < REPEAT_DELEGATION_MS) {
-        this.log(`frame ${frame.frame}: dropped a repeated delegation (${args.kind}) of "${text}"`);
+        this.log(`frame ${frame.frame}: dropped a repeated delegation of "${text}"`);
         return;
       }
       this.lastDelegation = {text, at: now};
@@ -344,7 +380,7 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
         type: 'delegation.created',
         delegationId: `flexislm-${++this.calls}`,
         text,
-        mode: args.kind as DelegateKind,
+        mode: frame.delegate_mode === 'steer' || kind === undefined ? 'steer' : kind,
       });
     } else if (frame.name === 'memory' && MEMORY_OPS.includes(args.op as MemoryOp)) {
       // Repeated on the next frames like a delegation: a second remove would report a miss.

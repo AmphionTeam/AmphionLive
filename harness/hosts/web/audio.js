@@ -116,6 +116,11 @@ export class AudioIO {
     this.playback?.port.postMessage({type: 'push', pcm: buffer}, [buffer]);
   }
 
+  /** Pre-rendered PCM16 at 48 kHz, ahead of reply audio and kept through barge-in. */
+  playGreeting(buffer) {
+    this.playback?.port.postMessage({type: 'greeting', pcm: buffer}, [buffer]);
+  }
+
   /** Float32 48 kHz (decoded Opus); transferred to the worklet. */
   playFloat(samples) {
     this.playback?.port.postMessage({type: 'pushf32', pcm: samples.buffer}, [samples.buffer]);
@@ -123,6 +128,11 @@ export class AudioIO {
 
   flush() {
     this.playback?.port.postMessage({type: 'flush'});
+  }
+
+  /** How much speech to buffer before playing (never more than the player's default). */
+  setPrime(ms) {
+    if (Number.isFinite(ms) && ms > 0) this.playback?.port.postMessage({type: 'prime', ms});
   }
 
   releaseMic() {

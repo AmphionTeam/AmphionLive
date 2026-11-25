@@ -232,9 +232,8 @@ export type SubmitMode = 'new' | 'steer' | 'interrupt';
 /**
  * Control requested by the realtime model for one backend delegation. The cloud
  * models' delegate tool sends `new`, `steer`, `interrupt` (an `interrupt:` body)
- * or `control` (a whole-body control word: cancel, approve, deny). FlexiSLM
- * sends `task`, whose routing the runtime decides, `interrupt`, or `cancel`,
- * whose text is the user's words and is not read for control words.
+ * or `control` (a whole-body control word: cancel, approve, deny). AmphionLive
+ * sends `steer` with the delegation text.
  */
 export type DelegationMode = 'new' | 'steer' | 'interrupt' | 'control' | 'task' | 'cancel';
 
@@ -440,6 +439,8 @@ export interface FrontendProtocol {
   voiceApproval: boolean;
   /** A correction the model only acknowledged is delegated for it. */
   repairsCorrections: boolean;
+  /** Submit explicit steers with literal text, including when the harness is idle. */
+  alwaysSteerDelegations?: boolean;
   /**
    * The model reads typed text, pastes and images, and names them as
    * `[paste #n]` and `[image #n]` in its delegations.

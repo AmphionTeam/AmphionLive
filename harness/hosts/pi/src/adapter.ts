@@ -618,6 +618,7 @@ export class PiHarnessAdapter implements HarnessAdapter {
           this.reporter.unwatch();
           this.clearInterrupt();
           this.pendingInterrupt = undefined;
+          this.pendingTaskId = undefined;
           this.pendingJoins = [];
           this.deferredSubmissions = [];
           this.pendingAdmissions = [];
@@ -1101,12 +1102,20 @@ export class PiHarnessAdapter implements HarnessAdapter {
             if (text.trim()) this.sayToUser('result', text);
           }
         }
-        // A voice that connected mid-run still drains what it queued meanwhile.
-        if (this.listeners.size === 0) return;
-        this.updateContext(context);
-        this.reporter.unwatch();
         const taskId = this.activeTaskId;
         this.completedReply = undefined;
+        if (this.listeners.size === 0) {
+          // Disconnect can remove the last listener before Pi settles an abort.
+          // Release the finished task so a later session can submit work.
+          if (taskId) this.taskDelegations.delete(taskId);
+          this.activeTaskId = undefined;
+          this.lastAssistantText = '';
+          this.taskError = undefined;
+          return;
+        }
+        // A voice that connected mid-run still drains what it queued meanwhile.
+        this.updateContext(context);
+        this.reporter.unwatch();
         if (this.interrupt) {
           // The aborted run settled: the same task resumes with the
           // redirecting instructions instead of reporting an abort.
@@ -1212,10 +1221,8 @@ export class PiHarnessAdapter implements HarnessAdapter {
     }
   }
 
-  /**
-   * Sends progress as the message streams: text followed by thinking or a tool
-   * call is a progress note, so it is spoken before the tool arguments finish.
-   */
+  /** Pi can stream an entire final answer before it declares the message complete.
+   * A tool-call start confirms that the preceding text can be announced as progress. */
   private handleMessageUpdate(event: MessageUpdateEvent): void {
     if (!this.activeTaskId) return;
     const update = event.assistantMessageEvent as {
@@ -1230,10 +1237,7 @@ export class PiHarnessAdapter implements HarnessAdapter {
         this.reporter.messageStarted(() => describeStreaming(this.streamingMessage));
         break;
       case 'text_delta':
-        if (typeof update.delta === 'string') this.reporter.textDelta(update.delta);
-        break;
-      case 'thinking_start':
-        this.reporter.flush();
+        if (typeof update.delta === 'string') this.reporter.bufferText(update.delta);
         break;
       case 'toolcall_start':
         // Thinking is complete by now, so its summary stands in for missing text.

@@ -7,7 +7,7 @@ repository root unless a row says otherwise.
 
 | Check | Needs | Covers |
 | --- | --- | --- |
-| `pnpm test` | `python3` on `PATH` (standard library only) | The Vitest suite in `tests/`: the AmphionLive-V1 contract both halves share, the browser client's local server and local sign-in, and the workspace layout. No build, account, microphone or GPU |
+| `pnpm test` | `python3` on `PATH` (standard library only) | The Vitest suite in `tests/`: the adapter contract every host meets (`harness-contract`), the DSH and Codex CLI hosts (`adapter-dsh-*`, `adapter-codex*`), the AmphionLive-V1 contract both halves share, the browser client's local server and local sign-in, and the workspace layout. No build, account, microphone or GPU |
 | `python -m pytest model_serving/tests` | A Python with CPU torch, `pytest` and `pyyaml` (or the model's own environment) | The model server's frontend contracts and their hashes, which contract a checkpoint gets, the prompt's saved memories, client tool names and wording, the server flags that decide what a deployment loads, and conversation routing, tool validation, cancellation, task correlation and result presentation |
 | `pnpm typecheck` | Nothing more | The root TypeScript project references: every harness package |
 | `pnpm lint` | Nothing more | `gts lint` in each workspace package with a `lint` script |

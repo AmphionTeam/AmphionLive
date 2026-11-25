@@ -39,6 +39,8 @@ import hashlib
 import http
 import json
 import signal
+from contextlib import AsyncExitStack
+from copy import copy
 import time
 from pathlib import Path
 from typing import Optional
@@ -49,12 +51,18 @@ import yaml
 
 from amphionlive1 import hot_swap
 from amphionlive1.batched_engine import Engine
+from amphionlive1.deferred_listening import speech_grace_frames
+from amphionlive1.decode_presets import add_decode_preset_argument, apply_decode_preset
 from amphionlive1.engine import MODES
 from amphionlive1.long_session import add_long_arguments
-from amphionlive1.recording import CallRecorder, free_gb, record_name, source_commit
-from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_tools
+from amphionlive1.recording import CallRecorder, recording_health, record_name, source_commit
+from amphionlive1.tool_hold import ToolHold, add_tool_hold_argument
+from amphionlive1.voice_clone import save_voice_sample
+from amphionlive1.greeting import add_greeting_arguments, send_greeting
+from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_context
 from amphionlive1.model import load_model
-from amphionlive1.talker import TalkerPool
+from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
+from amphionlive1.talker import SharedTalkers, TalkerPool, add_initial_silence_argument, add_reply_overlap_arguments, add_run_ahead_arguments
 
 INPUT_SR = 16000
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -70,10 +78,19 @@ from amphionlive1.run_settings import RUN_KEYS, run_settings
 
 
 class BatchedServer:
-    def __init__(self, args):
+    def __init__(self, args, *, talker=None, start=True):
         self.args = args
         self.interruption = 'model_yield'
         cfg = yaml.safe_load(Path(args.config).read_text())
+        # Which TTS chain this server speaks with, for the gateway's routing by user setting (/status talker_line).
+        self.talker_line = cfg.get('talker_line', 'standard')
+        for key in ('talker_from', 'thinker_base'):
+            if getattr(args, key, None):
+                cfg[key] = getattr(args, key)
+        cfg['talker_run_ahead_ms'] = args.talker_run_ahead_ms
+        cfg['talker_trim_lead_ms'] = args.talker_trim_lead_ms
+        cfg['talker_initial_silence_patches'] = args.talker_initial_silence_patches
+        cfg['reply_overlap'], cfg['reply_gap_ms'] = args.reply_overlap, args.reply_gap_ms
         self.base_cfg = dict(cfg)
         self.checkpoint = str(args.checkpoint)     # changes with a hot swap
         self.run, source = run_settings(args, cfg)
@@ -83,7 +100,7 @@ class BatchedServer:
         self.device = torch.device('cuda')
         self.ready = False
         t = time.time()
-        self.talker = None
+        self.talker = talker
         thread = args.talker_mode == 'thread'
 
         def start_talker():
@@ -95,10 +112,11 @@ class BatchedServer:
                               options={'cached_vocoder': args.vocoder == 'cached', 'ode_steps': args.ode_steps,
                                        'vocoder_bf16': args.vocoder_bf16,
                                        'batch_vocoder': args.talker_batch,
-                                       'batched_dots': args.batched_dots, 'max_replies': args.max_sessions,
+                                       'batched_dots': args.batched_dots,
+                                       'max_replies': args.max_sessions + (args.service_max_sessions if args.service_checkpoint else 0),
                                        'batched_dit': args.batched_dit, 'dit_rows': args.dit_rows,
                                        'dit_patches': args.dit_patches})
-        if args.talker_procs > 0 and not thread:
+        if talker is None and args.talker_procs > 0 and not thread:
             self.talker = start_talker()           # its own processes: loads while the Thinker does
         self.model, tokenizer = load_model(cfg, args.checkpoint, self.device, with_dots=False)
         self.contract, contract_path = checkpoint_contract(args.checkpoint)
@@ -117,7 +135,7 @@ class BatchedServer:
               f'{"words" if self.run["talker_number_words"] else "digits"}', flush=True)
         if args.cpu_threads > 0:
             torch.set_num_threads(args.cpu_threads)
-        if args.talker_procs > 0 and thread:
+        if talker is None and args.talker_procs > 0 and thread:
             # Threads in this process: load and warm up (compiling and capturing graphs) before the engine captures
             # its own, never at the same time.
             self.talker = start_talker()
@@ -133,15 +151,21 @@ class BatchedServer:
                                                          if args.native_listening else None),
                              native_resume_pad_bias=args.listening_resume_pad_bias,
                              native_settling_frames=args.listening_settling_frames,
-                             encoder_cuda_graph=args.encoder_cuda_graph)
+                             encoder_cuda_graph=args.encoder_cuda_graph, idle_pause=args.idle_pause,
+                             reply_overlap=args.reply_overlap)
+        self.engine.thinker.yield_null_logit_penalty = args.yield_null_logit_penalty
+        if args.yield_readout != 'auto':
+            self.engine.thinker.yield_readout = args.yield_readout
+        print(f'[serve] yield readout on text frames: {self.engine.thinker.yield_readout}', flush=True)
         self.engine.talker_number_words = self.run['talker_number_words']
         self._setup_long(cfg, args)
         self.engine.warm_up()
-        if self.talker is not None and not thread:
+        if talker is None and self.talker is not None and not thread:
             print(f'[serve] talker pool ready ({self.talker.wait_ready():.0f} s with warm-up, '
                   f'{args.talker_procs} processes on {args.talker_device})', flush=True)
         torch.cuda.empty_cache()
-        self.engine.start()
+        if start:
+            self.engine.start()
         self.commit = source_commit(REPO_ROOT)
         self.ready = True
 
@@ -176,13 +200,24 @@ class BatchedServer:
         a = self.args
         settings = {'start_pad_bias': a.start_pad_bias, 'opening_pad_bias': a.opening_pad_bias,
                     'yield_window': a.yield_window, 'yield_threshold': a.yield_threshold, 'eos_threshold': a.eos_threshold,
-                    'bias_window': None if a.bias_window is None else list(a.bias_window)}
+                    'bias_window': None if a.bias_window is None else list(a.bias_window),
+                    'min_user_speech_frames': a.min_user_speech_frames,
+                    'yield_speech_grace_frames': getattr(a, 'yield_speech_grace_frames', 0),
+                    'force_reply_after': getattr(a, 'force_reply_after', 0),
+                    'force_result_after': getattr(a, 'force_result_after', 0),
+                    'force_yield_after': getattr(a, 'force_yield_after', 0),
+                    'replay_barge_in': getattr(a, 'replay_barge_in', True)}
         for key, value in (overrides or {}).items():
             if key not in settings or value is None or key == 'eos_threshold':
                 continue
             if key == 'bias_window':
                 settings[key] = [int(v) for v in value]
-            elif key == 'yield_window':
+            elif key == 'replay_barge_in':
+                if isinstance(value, bool):
+                    settings[key] = value
+            elif key == 'yield_speech_grace_frames':
+                settings[key] = speech_grace_frames(value)
+            elif key in ('yield_window', 'min_user_speech_frames'):
                 settings[key] = int(value)
             else:
                 settings[key] = float(value)
@@ -191,21 +226,29 @@ class BatchedServer:
     async def process_request(self, connection, request):
         path = request.path.split('?', 1)[0]
         if path == '/healthz':
-            if self.ready:
+            if self.ready and self.recording_status()['ok']:
                 return connection.respond(http.HTTPStatus.OK, 'ready\n')
-            return connection.respond(http.HTTPStatus.SERVICE_UNAVAILABLE, 'loading\n')
+            return connection.respond(http.HTTPStatus.SERVICE_UNAVAILABLE, 'loading or recording unavailable\n')
         if path == '/status':
             try:
                 body = dict(self.engine.status(), ready=self.ready, checkpoint=Path(self.checkpoint).name,
+                            talker_line=self.talker_line,
                             run=self.run, user_asr=self.args.user_asr,
                             interruption=self.interruption,
                             assistant_instructions_sha256=self.instructions_sha256,
                             qa_assistant_prompt=self.args.qa_assistant_prompt,
-                            decode=self.decode_settings()) if self.ready else {'ready': False}
+                            yield_readout=self.engine.thinker.yield_readout,
+                            yield_null_logit_penalty=self.engine.thinker.yield_null_logit_penalty,
+                            decode=self.decode_settings(), recording=self.recording_status()) if self.ready else {'ready': False}
+                if self.ready and not body['recording']['ok']:
+                    body['ready'] = False
             except Exception as error:      # racing the engine thread; the next poll gets it
                 body = {'ready': self.ready, 'error': repr(error)}
             return connection.respond(http.HTTPStatus.OK, json.dumps(body) + '\n')
         return None
+
+    def recording_status(self):
+        return recording_health(self.args.record_dir, self.args.record_min_free_gb)
 
     def drain(self) -> None:
         self.engine.draining = True
@@ -267,69 +310,145 @@ class BatchedServer:
         qa_system = first.get('qa_system') if self.args.allow_prompt_overrides and mode == 'qa' else None
         if not (isinstance(qa_system, str) and 0 < len(qa_system) <= 4000):
             qa_system = None
+        service_prompt = first.get('base_prompt') is False
+        service_only = getattr(self.args, 'service_only', False)
+        if (service_only and (not service_prompt or mode != 'delegation')) or (
+                getattr(self.args, 'service_checkpoint', '') and service_prompt):
+            await ws.send(json.dumps({'type': 'error', 'message': 'Use the matching service or workspace call endpoint.'}))
+            return
+        account_qa_system = first.get('account_qa_system')
+        account_instructions = first.get('account_instructions', '')
+        invalid_append = account_instructions and (not self.args.account_prompt_test or qa_system or
+                                                   not isinstance(account_instructions, str) or
+                                                   len(account_instructions) > 4000)
+        invalid_replace = 'account_qa_system' in first and (
+            not self.args.account_prompt_test or mode != 'qa' or qa_system or account_instructions or
+            not isinstance(account_qa_system, str) or not 0 < len(account_qa_system) <= 4000 or
+            not account_qa_system.strip() or '\0' in account_qa_system)
+        if invalid_append or invalid_replace:
+            await ws.send(json.dumps({'type': 'error', 'code': 'prompt_test_unavailable',
+                                      'message': 'Account prompt test is unavailable.'}))
+            return
         try:
-            tools = session_tools(first.get('session_tools'), self.contract)
+            language = first.get('prompt_language', self.args.prompt_language)
+            system, tools, memories = session_context(self.layout, first, mode, language, memories, account_instructions)
+            reference = (str(save_voice_sample(first['voice_sample'], self.args.clones_dir))
+                         if first.get('voice_sample') is not None else self.voice_path(voice))
         except ValueError as error:
             await ws.send(json.dumps({'type': 'error', 'message': str(error)}))
             return
-        sid = self.engine.open(emit, mode=mode, memories=memories, voice=self.voice_path(voice),
-                               decode=self.decode_settings(overrides), qa_system=qa_system, session_tools=tools)
+        sid = self.engine.open(emit, mode=mode, memories=memories, voice=reference,
+                               decode=self.decode_settings(overrides), qa_system=account_qa_system or qa_system, session_tools=tools,
+                               account_instructions=account_instructions, system_text=system,
+                               # Only the gateway decides (user chose the paralinguistic chain and landed on it).
+                               talker_tags=first.get('talker_tags') is True)
         if sid is None:
             await ws.send(json.dumps({'type': 'error', 'message': 'server full'}))
             await ws.close()
             return
-        if self.args.allow_long_overrides and isinstance(first.get('long'), dict):
-            s = self.engine.sessions.get(sid)
-            if s is not None:
-                s.long_overrides = first['long']      # read at the session's first continuation check
-        print(f'[serve] session {sid} start: {mode}, voice {Path(self.voice_path(voice)).name}, '
+        long_overrides = first.get('long') if self.args.allow_long_overrides else None
+        s = self.engine.sessions.get(sid)
+        if s is not None and (isinstance(long_overrides, dict) or account_instructions):
+            s.long_overrides = dict(long_overrides) if isinstance(long_overrides, dict) else {}
+            if account_instructions:
+                s.long_overrides['fmt'] = 'typed'
+        print(f'[serve] session {sid} start: {mode}, voice {Path(reference).name}, '
               f'{len(memories)} memories, decode {self.decode_settings(overrides)}'
               + (f', qa_system {qa_system!r}' if qa_system else ''), flush=True)
         session = self.engine.sessions.get(sid)
-        recorder = self.open_recorder(first, sid, mode, voice, overrides, session)
+        prompt_hash = None
+        if account_qa_system and getattr(session, 'qa_system', None):
+            prompt_hash = hashlib.sha256(f'qa_system\0{session.qa_system}'.encode()).hexdigest()
+        elif account_instructions:
+            prompt_hash = hashlib.sha256(account_instructions.encode()).hexdigest()
+        try:
+            recorder = self.open_recorder(first, sid, mode, reference, overrides, session)
+        except Exception as error:
+            self.engine.close(sid)
+            print(f'[recording] P0 session {sid} rejected before ready: {error!r}', flush=True)
+            await ws.send(json.dumps({'type': 'error', 'code': 'recording_unavailable',
+                                      'message': '录音存储暂不可用，请稍后重试。'}))
+            await ws.close(code=1011, reason='recording unavailable')
+            return
         closed = asyncio.Event()
         ready = asyncio.Event()
-        sender = asyncio.create_task(self._send(ws, out, ready, closed, sid, recorder))
+        greeting_result = loop.create_future()
+
+        async def synthesize(text):
+            if session.talker is None:
+                raise RuntimeError('voice cloning requires a Talker')
+            session.talker.send(('greeting', text))
+            return await asyncio.wait_for(greeting_result, 20)
+
+        sender = asyncio.create_task(self._send(ws, out, ready, closed, sid, recorder, greeting_result))
         try:
             await asyncio.wait({asyncio.ensure_future(ready.wait()), asyncio.ensure_future(closed.wait())},
                                return_when=asyncio.FIRST_COMPLETED)
             if closed.is_set():
                 return
             # model: the checkpoint answering this call (it can change between calls with a hot swap).
-            await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'input_sample_rate': INPUT_SR,
+            await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'prompt_language': language, 'input_sample_rate': INPUT_SR,
                                       'output_sample_rate': DOTS_SR, 'frame_ms': 80,
+                                      'voice': 'clone' if first.get('voice_sample') is not None else Path(reference).stem,
                                       'model': Path(self.checkpoint).name, 'user_asr': self.args.user_asr,
+                                      'idle_pause': self.args.idle_pause,
                                       'interruption': self.interruption,
+                                      **({'audio_prime_ms': 100} if getattr(self.args, 'talker_run_ahead_ms', 0) and self.talker is not None
+                                         else {}),
                                       'result_speech': True,
                                       'assistant_instructions_sha256': self.instructions_sha256,
+                                      **({'account_prompt_sha256': prompt_hash} if prompt_hash else {}),
                                       'qa_assistant_prompt': self.args.qa_assistant_prompt,
                                       'decode': self.decode_settings(overrides),
+                                      'yield_readout': self.engine.thinker.yield_readout,
+                                      'yield_null_logit_penalty': self.engine.thinker.yield_null_logit_penalty,
                                       'native_listening': (self.engine.native_listening.status()
-                                                           if self.engine.native_listening else None)}))
+                                                           if self.engine.native_listening else None),
+                                      **({'system_prompt': session.system_text,
+                                          'tools': [t['function'] for t in self.layout.tool_block(session.system_tools) or []]}
+                                         if first.get('show_prompt') is True else {})}))
+            await send_greeting(ws, self.args, first, reference, recorder, language=language, synthesize=synthesize)
+            hold = ToolHold(self.args.hold_tool_while_speaking_ms)
             async for message in ws:
                 if closed.is_set():
                     break
                 if isinstance(message, bytes):
                     data = message[:len(message) // 2 * 2]
                     if recorder is not None:
-                        recorder.audio_in(data)
+                        try:
+                            recorder.audio_in(data)
+                        except Exception as error:
+                            recorder.failed(error)
+                            raise
                     pcm = np.frombuffer(data, dtype='<i2').astype(np.float32) / 32768.0
+                    now = time.monotonic()
+                    hold.audio(pcm, now)
                     self.engine.audio(sid, torch.from_numpy(pcm))
+                    for pending in hold.release(now):
+                        self.engine.insert(sid, *pending)
                     continue
                 frame = json.loads(message)
                 if recorder is not None:
-                    recorder.event(dict(frame, type='client.' + str(frame.get('type'))))
+                    try:
+                        recorder.event(dict(frame, type='client.' + str(frame.get('type'))))
+                    except Exception as error:
+                        recorder.failed(error)
+                        raise
                 if frame.get('type') == 'input.text' and frame.get('role') in ('user', 'tool') and frame.get('text'):
                     spoken = frame.get('spoken')
                     if spoken is not None and (frame['role'] != 'tool' or not isinstance(spoken, str)
                                                or not 0 < len(spoken) <= 600
                                                or not str(frame['text']).startswith('result ')):
                         raise ValueError('invalid spoken tool result')
-                    self.engine.insert(sid, frame['role'], str(frame['text']), spoken)
+                    item = (frame['role'], str(frame['text']), spoken)
+                    if item[0] != 'tool' or not hold.offer(item, time.monotonic()):
+                        self.engine.insert(sid, *item)
                 elif frame.get('type') == 'session.end':
                     break
         except Exception as error:      # the client went away
             print(f'[serve] session {sid} connection ended: {error!r}', flush=True)
+            if recorder is not None and recorder.failure:
+                await ws.close(code=1011, reason='recording failed')
         finally:
             self.engine.close(sid)
             try:
@@ -346,39 +465,68 @@ class BatchedServer:
                     print(f'[serve] session {sid} recording failed: {error!r}', flush=True)
             print(f'[serve] session {sid} closed', flush=True)
 
-    def open_recorder(self, first: dict, sid: int, mode: str, voice, overrides: dict, session):
-        """A CallRecorder for this call, or None (recording off, the disk low, or the folder not writable)."""
+    def open_recorder(self, first: dict, sid: int, mode: str, reference, overrides: dict, session):
+        """Recording is mandatory when configured; any storage failure rejects admission."""
         root = self.args.record_dir
         if not root:
             return None
+        recorder = None
         try:
-            if free_gb(root) < self.args.record_min_free_gb:
-                print(f'[serve] session {sid} not recorded: under {self.args.record_min_free_gb:g} GB free', flush=True)
-                return None
+            health = self.recording_status()
+            if not health['ok']:
+                raise OSError(health.get('error', 'recording unavailable'))
             name = record_name(first.get('record_id'), mode, sid)
             recorder = CallRecorder(root, name, {
-                'mode': mode, 'voice': Path(self.voice_path(voice)).stem, 'engine': 'batched', 'sid': sid,
+                'mode': mode, 'voice': Path(reference).stem, 'engine': 'batched', 'sid': sid,
                 'checkpoint': self.checkpoint, 'source_commit': self.commit,
+                'talker_run_ahead_ms': getattr(self.args, 'talker_run_ahead_ms', 0),
+                'talker_trim_lead_ms': getattr(self.args, 'talker_trim_lead_ms', 0),
+                'talker_initial_silence_patches': self.args.talker_initial_silence_patches,
+                'reply_overlap': self.args.reply_overlap, 'reply_gap_ms': self.args.reply_gap_ms,
                 'decode': self.decode_settings(overrides), 'memories': len(first.get('memories') or []),
+                'yield_readout': self.engine.thinker.yield_readout,
+                'yield_null_logit_penalty': self.engine.thinker.yield_null_logit_penalty,
                 'run': self.run, 'assistant_instructions_sha256': self.instructions_sha256,
-                'qa_assistant_prompt': self.args.qa_assistant_prompt}
-                | ({'qa_system': session.qa_system} if getattr(session, 'qa_system', None) else {}),
+                'qa_assistant_prompt': self.args.qa_assistant_prompt,
+                'prompt_language': first.get('prompt_language', self.args.prompt_language)}
+                | ({'qa_system': session.qa_system} if 'account_qa_system' not in first and
+                   getattr(session, 'qa_system', None) else {}),
                 stereo=self.args.record_stereo)
-        except OSError as error:
-            print(f'[serve] session {sid} not recorded: {error!r}', flush=True)
-            return None
-        recorder.event(dict(first, type='client.session.start'))
+            record_start = dict(first, type='client.session.start')
+            record_start.pop('voice_sample', None)
+            replacement = record_start.pop('account_qa_system', None)
+            instructions = record_start.pop('account_instructions', '')
+            if replacement:
+                record_start['account_prompt_sha256'] = hashlib.sha256(f'qa_system\0{replacement}'.encode()).hexdigest()
+            elif instructions:
+                record_start['account_prompt_sha256'] = hashlib.sha256(instructions.encode()).hexdigest()
+            recorder.event(record_start)
+        except Exception as error:
+            if recorder is not None:
+                try:
+                    recorder.failed(error)
+                finally:
+                    for handle in recorder.handles:
+                        handle.close()
+            raise
         if session is not None:
             session.trace = []      # frames.jsonl
         return recorder
 
     async def _send(self, ws, out: asyncio.Queue, ready: asyncio.Event, closed: asyncio.Event, sid: int,
-                    recorder: Optional[CallRecorder] = None):
+                    recorder: Optional[CallRecorder] = None, greeting_result=None):
         try:
             while True:
                 events = await out.get()
                 for event in events:
                     kind = event['type']
+                    if kind in ('_greeting', '_greeting_error'):
+                        if greeting_result is not None and not greeting_result.done():
+                            if kind == '_greeting':
+                                greeting_result.set_result(event['result'])
+                            else:
+                                greeting_result.set_exception(RuntimeError(event['result']))
+                        continue
                     if kind == '_ready':
                         ready.set()
                         continue
@@ -388,7 +536,11 @@ class BatchedServer:
                             await ws.close()
                         return
                     if recorder is not None:
-                        recorder.event(event)
+                        try:
+                            recorder.event(event)
+                        except Exception as error:
+                            recorder.failed(error)
+                            raise
                     if not ready.is_set() and kind != 'error':
                         continue
                     pcm = event.pop('pcm48k', None)
@@ -401,18 +553,47 @@ class BatchedServer:
                     await ws.send(json.dumps(event, ensure_ascii=False))
         except Exception:
             closed.set()
+            if recorder is not None and recorder.failure:
+                self.engine.close(sid)
+                await ws.close(code=1011, reason='recording failed')
 
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument('--prompt-language', choices=('en', 'zh'), default='en', help='default system prompt language')
     ap.add_argument('--checkpoint', required=True)
     ap.add_argument('--config', default=str(DEFAULT_CONFIG))
     ap.add_argument('--host', default='127.0.0.1')
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--voice-ref', default=str(VOICES_DIR / 'serena_en_ref_16k.wav'))
     ap.add_argument('--voices-dir', default=str(VOICES_DIR))
-    ap.add_argument('--yield-threshold', type=float, default=0.25)
-    ap.add_argument('--yield-window', type=int, default=3)
+    ap.add_argument('--clones-dir', default=str(REPO_ROOT / 'runs/voice-clones'))
+    add_greeting_arguments(ap)
+    add_decode_preset_argument(ap)
+    add_run_ahead_arguments(ap)
+    ap.add_argument('--replay-barge-in', action=argparse.BooleanOptionalAction, default=True,
+                    help='replay user speech over an interrupted reply as listening slots after the yield')
+    add_initial_silence_argument(ap)
+    add_reply_overlap_arguments(ap)
+    add_tool_hold_argument(ap)
+    ap.add_argument('--force-yield-after', type=float, default=0.0, metavar='SECONDS',
+                    help='when the user talks over a speaking reply this long (microphone level, short pauses '
+                         'allowed), stop the reply as a barge-in even if the yield score stays low (default 0: off)')
+    ap.add_argument('--force-result-after', type=float, default=0.0, metavar='SECONDS',
+                    help='when a backend final result (result done/failed) has been read and this long passes with '
+                         'no reply and the user quiet, force a reply to start (default 0: off)')
+    ap.add_argument('--force-reply-after', type=float, default=0.0, metavar='SECONDS',
+                    help='when the user spoke (WebRTC VAD) and this much silence follows with no reply, force the '
+                         'reply to start; the model still writes it (0 turns it off)')
+    ap.add_argument('--yield-null-logit-penalty', type=null_logit_penalty, default=0.0,
+                    help='subtract from the auxiliary logit before the maximum in --yield-readout either')
+    ap.add_argument('--yield-speech-grace-frames', type=speech_grace_frames, default=None,
+                    help='retain confirmed speech for a delayed model yield score (0–20 frames of 80 ms, '
+                         'default: --decode-preset)')
+    ap.add_argument('--yield-threshold', type=float, default=None, help='default: --decode-preset')
+    ap.add_argument('--yield-window', type=int, default=None, help='default: --decode-preset')
+    ap.add_argument('--min-user-speech-frames', type=int, default=None,
+                    help='a yield needs this many 80 ms blocks of user speech (server.py; default: --decode-preset)')
     ap.add_argument('--native-listening', action='store_true',
                     help='independent audio-listening cache with the same model and native yield head')
     ap.add_argument('--listening-yield-threshold', type=float, default=0.01,
@@ -425,9 +606,14 @@ def main():
                     help='trusted server-owned UTF-8 conversation instructions appended to the trained prompt')
     ap.add_argument('--qa-assistant-prompt', action='store_true',
                     help='QA uses the trained assistant prompt and saved memories, with memory as its only tool')
+    ap.add_argument('--yield-readout', choices=('auto',) + YIELD_READOUTS, default='auto',
+                    help='yield head state on text-writing frames (server.py --yield-readout)')
+    ap.add_argument('--talker-from', default=None, help="another checkpoint's talker (server.py --talker-from)")
+    ap.add_argument('--thinker-base', default=None, help='LoRA checkpoints: the base (server.py --thinker-base)')
     ap.add_argument('--eos-threshold', type=float, default=0.8)
-    ap.add_argument('--start-pad-bias', type=float, default=-1.5)
-    ap.add_argument('--bias-window', type=int, nargs=2, default=[6, 38], metavar=('FROM', 'TO'))
+    ap.add_argument('--start-pad-bias', type=float, default=None, help='default: --decode-preset')
+    ap.add_argument('--bias-window', type=int, nargs=2, default=None, metavar=('FROM', 'TO'),
+                    help='default: --decode-preset')
     ap.add_argument('--opening-pad-bias', type=float, default=None,
                     help="start bias until a session's first reply (default: --start-pad-bias)")
     ap.add_argument('--dots-optimize', action=argparse.BooleanOptionalAction, default=True)
@@ -436,6 +622,10 @@ def main():
                     help='run the streaming audio encoder eagerly while retaining Thinker graphs')
     ap.add_argument('--max-sessions', type=int, default=32, help='concurrent sessions (Thinker cache rows)')
     ap.add_argument('--max-slots', type=int, default=16384, help='Thinker cache slots per session')
+    ap.add_argument('--service-checkpoint', help='separate Thinker for service calls, sharing the workspace Talker')
+    ap.add_argument('--service-port', type=int, default=8773)
+    ap.add_argument('--service-max-sessions', type=int, default=1)
+    ap.add_argument('--service-max-slots', type=int, default=8192)
     ap.add_argument('--talker-procs', type=int, default=2,
                     help='talker processes; each speaks ~2.9 replies at once in real time (0: no speech)')
     ap.add_argument('--talker-mode', choices=['thread', 'process'], default='thread',
@@ -466,7 +656,8 @@ def main():
     ap.add_argument('--cpu-threads', type=int, default=4)
     ap.add_argument('--warmup-patches', type=int, default=499)
     ap.add_argument('--verbose', action='store_true')
-    ap.add_argument('--speech-delay-frames', choices=['auto', '1', '2'], default='auto')
+    ap.add_argument('--speech-delay-frames', choices=['auto', '0', '1', '2'], default='auto',
+                    help='extra Thinker frames before the first talker patch is due (0 starts on available text)')
     ap.add_argument('--header-frames', choices=['auto', '0', '1', 'full'], default='auto',
                     help="frames the reply header takes: 1 for the v2 run (checkpoint-5000 on), full for checkpoint-4000; "
                          "auto reads the run's train_config.yaml, else config/model.yaml")
@@ -487,9 +678,15 @@ def main():
     add_long_arguments(ap)
     ap.add_argument('--allow-prompt-overrides', action='store_true',
                     help='experiments: a qa session.start may carry "qa_system", its own system prompt (never in production)')
+    ap.add_argument('--account-prompt-test', action='store_true',
+                    help='accept account-specific test instructions from a trusted loopback gateway')
     ap.add_argument('--allow-long-overrides', action='store_true',
                     help='experiments: session.start may carry "long": {continue_at, fmt, method, trim, ...}')
     args = ap.parse_args()
+    if args.account_prompt_test and args.host not in ('127.0.0.1', '::1'):
+        ap.error('--account-prompt-test requires a loopback listener')
+    preset, filled = apply_decode_preset(args)
+    print(f'[serve] decode preset {preset} for {", ".join(filled) or "nothing (all set by flags)"}', flush=True)
     args.assistant_instructions = (Path(args.assistant_instructions_file).read_text(encoding='utf-8').strip()
                                    if args.assistant_instructions_file else '')
     if len(args.assistant_instructions) > 4000:
@@ -505,17 +702,45 @@ def main():
         total = torch.cuda.get_device_properties(0).total_memory / 1024 ** 3
         torch.cuda.set_per_process_memory_fraction(min(1.0, args.max_gpu_gb / total))
         print(f'[serve] GPU memory capped at {args.max_gpu_gb:g} of {total:.0f} GiB', flush=True)
-    server = BatchedServer(args)
+    if args.service_checkpoint and (
+            not args.talker_procs or args.service_max_sessions < 1 or args.service_max_slots < 1
+            or args.service_port == args.port or args.swap_file):
+        ap.error('service calls need a Talker, a separate port, positive capacity, and fixed checkpoints')
+    server = BatchedServer(args, start=not args.service_checkpoint)
+    servers = [server]
+    if args.service_checkpoint:
+        shared = SharedTalkers(server.talker)
+        server.engine.talker = shared.group()
+        service_args = copy(args)
+        service_args.checkpoint = args.service_checkpoint
+        service_args.service_checkpoint = None
+        service_args.service_only = True
+        service_args.port = args.service_port
+        service_args.max_sessions = args.service_max_sessions
+        service_args.max_slots = args.service_max_slots
+        service_args.user_asr = False
+        service_args.continuation = False
+        service_args.account_prompt_test = False
+        service_args.assistant_instructions = ''
+        servers.append(BatchedServer(service_args, talker=shared.group(), start=False))
+        for instance in servers:
+            instance.engine.start()
 
     async def run():
         from websockets.asyncio.server import serve
         if args.swap_file:
             asyncio.get_running_loop().add_signal_handler(signal.SIGUSR1, server.request_swap)
         # SIGUSR2: drain before a restart (open calls finish, no new one; /status capacity 0, draining true).
-        asyncio.get_running_loop().add_signal_handler(signal.SIGUSR2, server.drain)
-        async with serve(server.handle, args.host, args.port, max_size=2 ** 22, ping_interval=20,
-                         process_request=server.process_request):
-            print(f'[serve] listening on ws://{args.host}:{args.port} (up to {args.max_sessions} sessions)', flush=True)
+        def drain():
+            for instance in servers:
+                instance.drain()
+        asyncio.get_running_loop().add_signal_handler(signal.SIGUSR2, drain)
+        async with AsyncExitStack() as stack:
+            for instance in servers:
+                a = instance.args
+                await stack.enter_async_context(serve(instance.handle, a.host, a.port, max_size=2 ** 22,
+                                                       ping_interval=20, process_request=instance.process_request))
+                print(f'[serve] listening on ws://{a.host}:{a.port} (up to {a.max_sessions} sessions)', flush=True)
             await asyncio.Future()
 
     with torch.no_grad():

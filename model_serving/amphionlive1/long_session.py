@@ -42,6 +42,7 @@ import torch
 
 from amphionlive1.encoder import FRAME_SAMPLES
 from amphionlive1.layout import QA_SYSTEM_PROMPT, frontend_system_text
+from amphionlive1.live_encoder import BatchedEncoder, LiveUserEncoder, PooledUserEncoder
 
 FORMATS = ('turns', 'system', 'typed', 'none')
 METHODS = ('reopen', 'evict')
@@ -95,14 +96,14 @@ def _system_line(e: dict) -> str:
     return f"You: {e['text']}" + (' (interrupted)' if e.get('cut') else '')
 
 
-def build_context(layout, entries: list[dict], *, mode: str, memories=(), system_ids=None, fmt: str = 'turns',
+def build_context(layout, entries: list[dict], *, mode: str, memories=(), system_ids=None, system_text=None, system_tools=None, fmt: str = 'turns',
                   budget: int = 2000, entry_chars: int = 1200) -> tuple[list[int], list[list[int]], int]:
     """(system ids, messages to read after it, transcript tokens) for a continued session. ``system_ids``: the
     session's own prompt (``turns`` keeps it as it is; by default it is rebuilt from mode and memories)."""
     if fmt not in FORMATS:
         raise ValueError(f'fmt must be one of {FORMATS}')
-    base = QA_SYSTEM_PROMPT if mode == 'qa' else frontend_system_text(memories)
-    tools = mode == 'delegation'
+    base = system_text or (QA_SYSTEM_PROMPT if mode == 'qa' else frontend_system_text(memories))
+    tools = mode == 'delegation' if system_tools is None else system_tools
     pieces = []           # newest first: (token count, ids or line)
     used = 0
     typed = sum(1 for e in entries if e['kind'] == 'speech')
@@ -252,10 +253,19 @@ class BatchedLongSessions:
         self.log = log
         self.continued = 0
         self.asr_seconds: list[float] = []
+        self.caption_pool = None
+        if transcriber is not None and engine.encoder.prime is not None:
+            self.caption_pool = BatchedEncoder(engine.model.thinker.encoder, max_rows=engine.max_sessions,
+                                               device=engine.device, cuda_graph=engine.encoder.cuda_graph,
+                                               use_prime=False)
+            # Lazy capture on the engine thread races the Talker's CUDA random draws.
+            self.caption_pool.capture_all()
 
     def attach(self, s, memories=()) -> None:
         stream = self.transcriber.open() if self.transcriber is not None else None
         s.long = LongState(stream)
+        if self.caption_pool is not None:
+            s.caption_encoder = PooledUserEncoder(self.caption_pool, user_lag=self.engine.model.user_lag)
         s.long.memories = list(memories)
         emit = s.emit
 
@@ -268,6 +278,8 @@ class BatchedLongSessions:
         st = getattr(s, 'long', None)
         if st is None or st.stream is None:
             return
+        if s.caption_encoder is not None:
+            s.caption_encoder.close()
         events = self.transcriber.finalize(st.stream)
         self.transcriber.close(st.stream)
         if events:
@@ -281,10 +293,18 @@ class BatchedLongSessions:
     def after_encode(self, sessions) -> None:
         if self.transcriber is None:
             return
+        if self.caption_pool is not None:
+            self.caption_pool.run([s.caption_encoder for s in sessions if s.caption_encoder is not None and not s.closed])
         items = []
         for s in sessions:
             st = getattr(s, 'long', None)
             if st is None or st.stream is None or s.encoder is None or s.closed:
+                continue
+            if s.caption_encoder is not None:
+                frames = s.caption_encoder.frames
+                if frames:
+                    items.append((s, st, torch.stack(frames)))
+                    frames.clear()
                 continue
             frames = s.encoder.frames
             if len(frames) > st.asr_pos:
@@ -311,7 +331,7 @@ class BatchedLongSessions:
         th = self.engine.thinker
         for s in sessions:
             st = getattr(s, 'long', None)
-            if st is None or not s.ready or s.closed or s.row is None:
+            if st is None or not s.ready or s.closed or s.row is None or (s.idle and s.idle.paused):
                 continue
             if not hasattr(st, 'policy'):
                 st.policy = self.policy.with_overrides(getattr(s, 'long_overrides', None))
@@ -363,6 +383,7 @@ class BatchedLongSessions:
             entries = trim_tail(entries)
         new_system, messages, used = build_context(
             engine.layout, entries, mode=s.mode, memories=mode_memories, system_ids=system_ids, fmt=policy.fmt,
+            system_text=getattr(s, 'system_text', None), system_tools=getattr(s, 'system_tools', None),
             budget=policy.budget_for(len(system_ids)), entry_chars=policy.entry_chars)
         old = th.pos[s.row]
         r = s.row
@@ -416,22 +437,37 @@ class SingleLongSession:
         self.pending: list[dict] = []
         self.system_ids_base = list(session.system_ids)
         self.inserts_waiting = 0
+        self.cold_encoder = None
         if transcriber is not None:
             enc = session.encoder
             push = enc.push
 
-            def push_and_transcribe(pcm, _push=push, _enc=enc):
-                n = _push(pcm)
-                if n > self.st.asr_pos:
-                    new = [fr for fr in _enc.frames[self.st.asr_pos:n] if fr is not None]
+            mic = session.model.thinker.encoder
+            cold = (LiveUserEncoder(mic, user_lag=session.model.user_lag, device=enc.device, use_prime=False)
+                    if getattr(mic, 'silence_prime', None) is not None else None)
+            self.cold_encoder = cold
+
+            def push_and_transcribe(pcm):
+                n = push(pcm)
+                if cold is None:
+                    new = [fr for fr in enc.frames[self.st.asr_pos:n] if fr is not None]
                     self.st.asr_pos = n
-                    if new:
-                        events = self.transcriber.run([(self.st.stream, torch.stack(new))]).get(self.st.stream, [])
-                        if events and self.st.line_frame is None and any(not e['final'] for e in events):
-                            self.st.line_frame = max(0, n - 2)
-                        self.pending += events
+                else:
+                    cold.push(pcm)
+                    new, cold.frames = cold.frames, []
+                if new:
+                    events = self.transcriber.run([(self.st.stream, torch.stack(new))]).get(self.st.stream, [])
+                    if events and self.st.line_frame is None and any(not e['final'] for e in events):
+                        self.st.line_frame = max(0, n - 2)
+                    self.pending += events
                 return n
             enc.push = push_and_transcribe
+
+    def restart_utterance(self) -> None:
+        if self.cold_encoder is not None:
+            self.cold_encoder.reset_acoustic_cache()
+        if self.st.stream is not None:
+            self.pending.extend(self.transcriber.restart_utterance(self.st.stream))
 
     def on_insert(self, role: str, text: str) -> None:
         self.st.log.add('insert', role, text, self.s.f)
@@ -477,7 +513,7 @@ class SingleLongSession:
             entries = trim_tail(entries)
         new_system, messages, used = build_context(
             s.layout, entries, mode=self.mode, memories=self.memories, system_ids=self.system_ids_base,
-            fmt=self.policy.fmt,
+            fmt=self.policy.fmt, system_text=getattr(s, 'system_text', None), system_tools=getattr(s, 'system_tools', None),
             budget=self.policy.budget_for(len(self.system_ids_base)), entry_chars=self.policy.entry_chars)
         old = s.thinker.pos
         s.thinker.reset()
@@ -510,6 +546,8 @@ def add_long_arguments(ap) -> None:
     ap.add_argument('--user-asr', action=argparse.BooleanOptionalAction, default=False,
                     help="off: the server loads no ASR decoder. On: send the user's speech as user.text captions "
                          "from the Nemotron RNNT head; that text is not model input unless --continuation")
+    ap.add_argument('--idle-pause', action=argparse.BooleanOptionalAction, default=True,
+                    help='suspend model steps after a finished reply and three seconds of microphone silence')
     ap.add_argument('--asr-language', default='auto', help="the RNNT's language prompt (auto, zh-CN, en-US, ...)")
     ap.add_argument('--asr-final-ms', type=int, default=800, help='a caption line ends after this much without words')
     ap.add_argument('--continuation', action=argparse.BooleanOptionalAction, default=False,

@@ -21,8 +21,10 @@ as "still recording"). Everything here runs on the event loop thread except ``cl
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
+import tempfile
 import time
 import wave
 from pathlib import Path
@@ -47,22 +49,103 @@ def free_gb(path) -> float:
     return shutil.disk_usage(path).free / 1e9
 
 
+def recording_health(root, minimum_gb: float) -> dict:
+    """Admission probe, including a real durable write (permission bits alone are insufficient)."""
+    if not root:
+        return {'enabled': False, 'ok': True}
+    result = {'enabled': True, 'ok': False, 'minimum_free_gb': minimum_gb}
+    try:
+        result['free_gb'] = round(free_gb(root), 3)
+        if result['free_gb'] < minimum_gb:
+            raise OSError('recording disk below required free space')
+        with tempfile.TemporaryFile(dir=root) as probe:
+            probe.write(b'recording-probe\n')
+            probe.flush()
+            os.fsync(probe.fileno())
+        result['ok'] = True
+    except OSError as error:
+        result['error'] = str(error)
+    return result
+
+
+def durable_json(path: Path, value: dict) -> None:
+    tmp = path.with_name('.' + path.name + '.tmp')
+    with tmp.open('w') as f:
+        json.dump(value, f, ensure_ascii=False, indent=1)
+        f.flush()
+        os.fsync(f.fileno())
+    tmp.replace(path)
+    fd = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 class CallRecorder:
     def __init__(self, root, name: str, meta: dict, stereo: bool = False):
         self.dir = Path(root) / name
         self.dir.mkdir(parents=True, exist_ok=True)     # the gateway may have written gateway.json already
         self.start = time.time()
         self.stereo = stereo
-        self.mic = open(self.dir / 'user_16k.pcm', 'wb')
-        self.speech = open(self.dir / 'assistant_48k.f32', 'wb')
-        self.patches: list[tuple[int, int]] = []          # (frame, samples) in the order they were written
-        self.events = open(self.dir / 'events.jsonl', 'w')
-        self.meta = dict(meta, record_id=name, started=time.ctime(self.start), t0=round(self.start, 3))
         self.closed = False
+        self.failure = None
+        self.handles = []
+        # A gateway-only folder is allowed; a previous recorder must never be overwritten.
+        if any((self.dir / name).exists() for name in
+               ('meta.json', 'recording.json', 'events.jsonl', 'user_16k.wav', 'assistant_48k.wav')):
+            raise FileExistsError('recording already exists: ' + name)
+        try:
+            for filename in ('user_16k.pcm', 'assistant_48k.f32', 'patches.jsonl', 'events.jsonl'):
+                handle = open(self.dir / filename, 'xb', buffering=0)
+                self.handles.append(handle)
+            self.mic, self.speech, self.patch_log, self.events = self.handles
+        except Exception:
+            for handle in self.handles:
+                handle.close()
+            raise
+        self.patches: list[tuple[int, int]] = []          # (frame, samples) in the order they were written
+        self.meta = dict(meta, record_id=name, started=time.ctime(self.start), t0=round(self.start, 3))
+        self.last_sync = time.monotonic()
+        try:
+            durable_json(self.dir / 'meta.json', self.meta)
+            self.state('recording')
+        except Exception:
+            for handle in self.handles:
+                handle.close()
+            raise
+
+    def state(self, status: str, error=None) -> None:
+        durable_json(self.dir / 'recording.json', {'record_id': self.dir.name, 'status': status,
+                                                 'at': time.time(), 'error': error})
+
+    def failed(self, error) -> None:
+        self.failure = f'{type(error).__name__}: {error}'
+        try:
+            self.state('failed', f'{type(error).__name__}: {error}')
+        finally:
+            print(f'[recording] P0 {self.dir.name}: {type(error).__name__}: {error}', flush=True)
+
+    def sync(self, force=False) -> None:
+        if force or time.monotonic() - self.last_sync >= 1:
+            for handle in self.handles:
+                if not handle.closed:
+                    os.fsync(handle.fileno())
+            self.last_sync = time.monotonic()
+
+    @staticmethod
+    def write_all(handle, data: bytes) -> None:
+        view = memoryview(data)
+        while view:
+            n = handle.write(view)
+            if not n:
+                raise OSError('recording write made no progress')
+            view = view[n:]
 
     def audio_in(self, data: bytes) -> None:
         if not self.closed:
-            self.mic.write(data)
+            self.write_all(self.mic, data)
+            self.sync()
 
     def event(self, event: dict) -> None:
         if self.closed:
@@ -70,21 +153,34 @@ class CallRecorder:
         pcm = event.get('pcm48k')
         if pcm is not None:
             samples = np.asarray(pcm.float().cpu().numpy() if hasattr(pcm, 'cpu') else pcm, dtype='<f4').reshape(-1)
-            self.patches.append((int(event.get('frame') or 0), len(samples)))
-            self.speech.write(samples.tobytes())
+            self.patches.append((int(event.get('capture_frame', event.get('frame')) or 0), len(samples)))
+            self.write_all(self.speech, samples.tobytes())
+            self.write_all(self.patch_log, (json.dumps({'frame': self.patches[-1][0], 'samples': len(samples)}) + '\n').encode())
+            self.sync()
             return
         row = {k: v for k, v in event.items() if not k.startswith('_')}
         row['t'] = round(time.time() - self.start, 3)
-        self.events.write(json.dumps(row, ensure_ascii=False, default=float) + '\n')
-        self.events.flush()
+        self.write_all(self.events, (json.dumps(row, ensure_ascii=False, default=float) + '\n').encode())
+        self.sync()
 
     def close(self, session=None, tokenizer=None) -> Path:
         """Finish the files (blocking: run it in an executor). ``session``: its ``trace`` and ``f`` when known."""
+        try:
+            return self._finish(session, tokenizer)
+        except Exception as error:
+            try:
+                self.failed(error)
+            finally:
+                for handle in self.handles:
+                    handle.close()
+            raise
+
+    def _finish(self, session=None, tokenizer=None) -> Path:
         import soundfile as sf
         self.closed = True
-        self.mic.close()
-        self.speech.close()
-        self.events.close()
+        self.sync(force=True)
+        for handle in self.handles:
+            handle.close()
         mic_pcm, speech_raw = self.dir / 'user_16k.pcm', self.dir / 'assistant_48k.f32'
 
         mic_bytes, peak, rms = 0, 0.0, []
@@ -114,18 +210,19 @@ class CallRecorder:
             for frame, n in self.patches:
                 at = max(cursor, frame * SAMPLES_PER_FRAME)
                 self._silence(dst, at - cursor)
-                dst.write(np.frombuffer(src.read(n * 4), dtype='<f4'))
+                chunk = src.read(n * 4)
+                if len(chunk) != n * 4:
+                    raise OSError('assistant recording truncated')
+                dst.write(np.frombuffer(chunk, dtype='<f4'))
                 cursor = at + n
             self._silence(dst, total - cursor)
             total = max(total, cursor)
         if self.stereo:
             user, _ = sf.read(self.dir / 'user_16k.wav', dtype='float32')
             assistant, _ = sf.read(self.dir / 'assistant_48k.wav', dtype='float32')
-            user48 = np.interp(np.arange(total) / 3.0, np.arange(len(user)), user, right=0.0).astype(np.float32)
+            user48 = (np.interp(np.arange(total) / 3.0, np.arange(len(user)), user, right=0.0).astype(np.float32)
+                      if len(user) else np.zeros(total, dtype=np.float32))
             sf.write(self.dir / 'stereo_48k.wav', np.stack([user48, assistant[:total]], 1), OUTPUT_SR)
-        mic_pcm.unlink()
-        speech_raw.unlink()
-
         trace = getattr(session, 'trace', None) or []
         if trace and tokenizer is not None:
             decode = lambda t: tokenizer.decode([t], skip_special_tokens=False)
@@ -136,7 +233,17 @@ class CallRecorder:
         self.meta.update(frames=getattr(session, 'f', None), ended=round(time.time(), 3),
                          mic_seconds=round(mic_samples / INPUT_SR, 2), speech_patches=len(self.patches),
                          mic_rms_per_second=rms, mic_peak=peak)
-        (self.dir / 'meta.json').write_text(json.dumps(self.meta, indent=1, ensure_ascii=False))
+        durable_json(self.dir / 'meta.json', self.meta)
+        for name in ('user_16k.wav', 'assistant_48k.wav', 'frames.jsonl', 'stereo_48k.wav'):
+            path = self.dir / name
+            if path.exists():
+                with path.open('rb') as f:
+                    os.fsync(f.fileno())
+        self.state('failed' if self.failure else 'complete', self.failure)
+        # Raw evidence survives every conversion/metadata failure, and is removed only after durable WAVs.
+        if not self.failure:
+            mic_pcm.unlink()
+            speech_raw.unlink()
         return self.dir
 
     @staticmethod
