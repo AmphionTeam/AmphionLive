@@ -4,6 +4,13 @@
 
 **Full-duplex voice for natural conversation and real-time interaction.**
 
+Talk to the coding agent you already use (Pi, Claude Code, Codex CLI or DSH) while it
+works, through AmphionLive-V1 on your own GPU.
+
+![One-click setup in 本机配置: install the plugin into Claude Code, confirm, configured](docs/assets/one-click-setup.gif)
+
+<sub>本机配置, the local setup page: one click installs the voice plugin into a host.</sub>
+
 AmphionLive is a framework for building full-duplex voice experiences. It brings together
 speech models, streaming audio and an extensible interaction layer so an assistant can
 listen while speaking, respond to interruptions and keep a conversation flowing.
@@ -20,6 +27,95 @@ AmphionLive:  A stale lock file from a cancelled run was blocking it.
               I cleared it, and the deploy is green again.
 ```
 
+## Quick start
+
+```bash
+git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
+./scripts/install.sh                      # dependencies and build; --dry-run shows the steps first
+node harness/hosts/web/serve.mjs --open   # opens 本机配置 in your browser
+```
+
+In 本机配置, install the plugin into your host with one click and choose the voice model
+and voice; every host reads the same settings. Then type `/live` in the host and talk.
+`./scripts/install.sh --host pi|claude|codex|dsh|web` limits the setup to one host.
+
+On networks in mainland China, run `./scripts/install.sh --mirror cn` and see
+[mirrors.md](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/get-started/mirrors.md).
+
+![本机配置: host plugins, model server status and the shared voice settings](docs/assets/control-center.png)
+
+The page is described in [the browser client guide](docs/get-started/hosts/web.md#本机配置-set-up-every-host-from-the-page).
+Two other routes:
+
+- **Published packages**: [install.md](docs/get-started/install.md), no build.
+- **From source, step by step**: [from-source.md](docs/get-started/from-source.md); the
+  short version is below.
+
+### From source by hand
+
+Instead of `install.sh`, with Node.js 22.19+ (or 24+), pnpm 9+ and Rust:
+
+```bash
+git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
+pnpm install && pnpm build
+pnpm audio:package          # builds the audio sidecar for this machine
+```
+
+Then load the harness into your host as its guide says, and run `/live` to start talking.
+[from-source.md](docs/get-started/from-source.md) has every step, including a prompt that
+lets a coding agent do the setup for you. To use AmphionLive-V1, start its server first
+([model_serving/README.md](model_serving/README.md#quick-start)) and point the `frontend` at it:
+
+```json
+{"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765", "voice": "serena"}}
+```
+
+## Architecture
+
+AmphionLive = **Harness** + **Model**. The harness runs on your computer: you pick one host,
+the coding agent you talk to, and AmphionLive gives it a voice. The model runs on a GPU
+server, or a cloud Realtime API stands in for it.
+
+```mermaid
+flowchart LR
+  user(["You: microphone and speaker"])
+
+  subgraph local["Your computer · Harness"]
+    direction TB
+    hosts["Host and its coding agent, pick one<br/>Pi · Claude Code · Codex CLI · DSH"]
+    plugin["AmphionLive plugin in the host<br/>core · controller · frontend"]
+    audio["Audio engine sidecar<br/>livecode-voice (Rust)"]
+    web["Browser client<br/>and 本机配置 (serve.mjs)"]
+  end
+
+  subgraph gpu["GPU server · Model"]
+    model["AmphionLive-V1 server<br/>frontend amphionlive-1"]
+  end
+
+  subgraph remote["Cloud service (optional)"]
+    cloud["Realtime API<br/>instead of the GPU server"]
+  end
+
+  user <--> audio
+  user <--> web
+  audio <-->|"audio frames"| plugin
+  plugin <-->|"delegate, steer, cancel /<br/>progress, results, approvals"| hosts
+  plugin <==>|"full-duplex WebSocket<br/>over an SSH tunnel"| model
+  plugin <-.->|"WebRTC or WebSocket"| cloud
+  web <==>|"WebSocket, Q&A mode"| model
+  web -.->|"installs the plugin,<br/>writes the shared config"| hosts
+```
+
+- The **plugin** loads inside the host. Its core decides which utterances become work for
+  the coding agent, steers or cancels that work, and tells the voice model what to say about
+  progress. The agent keeps its own model, tools, permissions and plugins.
+- The **audio engine** is a Rust sidecar: devices, echo cancellation and the audio stream.
+- The **browser client** talks to AmphionLive-V1 in Q&A mode, with no coding agent; its
+  local server, `serve.mjs`, also serves 本机配置.
+- **AmphionLive-V1** listens and speaks at once over one WebSocket, in 80 ms frames.
+
+[docs/architecture/overview.md](docs/architecture/overview.md) has the layers and packages.
+
 The repository holds both halves:
 
 - **The harness** (`harness/`): an extensible interaction layer, audio engine and host
@@ -31,6 +127,28 @@ The repository holds both halves:
 
 The training code for AmphionLive-V1 will be published on a dedicated training branch of this
 repository (in preparation).
+
+### What runs where
+
+| Part | Runs on | Needs | Set up with |
+| --- | --- | --- | --- |
+| Host and coding agent (Pi, Claude Code, Codex CLI or DSH): pick one | Your computer | The host, with its own model and account | [Hosts](#hosts) |
+| AmphionLive plugin and audio sidecar | Your computer: Linux x64 or macOS arm64 (Windows: WSL 2) | Node.js 22.19+, pnpm; Rust to build the sidecar | `./scripts/install.sh`, then 本机配置, or [from-source.md](docs/get-started/from-source.md) |
+| Browser client and 本机配置 | Your computer | Node.js and a browser | [web.md](docs/get-started/hosts/web.md) |
+| AmphionLive-V1 server (`amphionlive-1`) | GPU server | Linux, one NVIDIA GPU with 40 GB or more, CUDA 12.8 driver | [model_serving/README.md](model_serving/README.md#quick-start) |
+| Model weights | GPU server | Coming soon on Hugging Face | [Model weights](#model-weights) |
+| Cloud Realtime API (optional) | The provider's servers | An account and API key with that provider | [voice-frontends.md](docs/user-guide/voice-frontends.md) |
+
+Your computer reaches the GPU server through an SSH tunnel
+([model_serving/README.md](model_serving/README.md#5-the-ssh-tunnel)). Nothing on your
+computer needs a GPU.
+
+## Model weights
+
+AmphionLive-V1 checkpoints in four sizes (9B, 4B, 1.7B and 0.6B) will be published on
+Hugging Face under [huggingface.co/AmphionLive](https://huggingface.co/AmphionLive): coming
+soon. [model_serving/README.md](model_serving/README.md#3-models) describes the checkpoint
+and the base models the server loads.
 
 ## Models
 
@@ -59,28 +177,13 @@ voice login. [Models](docs/models/README.md) explains the integration options an
 | DSH (DeepSeek Harness desktop app) | [docs/get-started/hosts/dsh.md](docs/get-started/hosts/dsh.md) |
 | Browser (phone or laptop, Q&A with AmphionLive-V1) | [docs/get-started/hosts/web.md](docs/get-started/hosts/web.md) |
 
+![The browser client before a voice session; no model server is connected, so the status reads 模型维护中](docs/assets/web-client.png)
+
+<sub>The browser client, shown without a model server connected.</sub>
+
 Each guide covers installing, configuring and checking that host. The audio sidecar is
 built for Linux x64 and macOS arm64; on Windows, run a terminal host in WSL 2 with WSLg.
 [features.md](docs/user-guide/features.md) compares the hosts feature by feature.
-
-## Quick start
-
-From source, with Node.js 22.19+ (or 24+), pnpm 9+ and Rust:
-
-```bash
-git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
-pnpm install && pnpm build
-pnpm audio:package          # builds the audio sidecar for this machine
-```
-
-Then load the harness into your host as its guide says, and run `/live` to start talking.
-[from-source.md](docs/get-started/from-source.md) has every step, including a prompt that
-lets a coding agent do the setup for you. To use AmphionLive-V1, start its server first
-([model_serving/README.md](model_serving/README.md#quick-start)) and point the `frontend` at it:
-
-```json
-{"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765", "voice": "serena"}}
-```
 
 ## Talking to it
 
