@@ -172,7 +172,7 @@ class BatchedServer:
     def _setup_long(self, cfg: dict, args) -> None:
         from amphionlive1.long_session import BatchedLongSessions, Policy
         transcriber = None
-        if args.user_asr:
+        if args.user_asr or getattr(args, 'service_reply_guard', False):
             from amphionlive1.user_asr import make_transcriber
             t = time.time()
             transcriber = make_transcriber(cfg['encoder_path'], self.device, max_rows=args.max_sessions,
@@ -234,6 +234,7 @@ class BatchedServer:
                 body = dict(self.engine.status(), ready=self.ready, checkpoint=Path(self.checkpoint).name,
                             talker_line=self.talker_line,
                             run=self.run, user_asr=self.args.user_asr,
+                            service_reply_guard=getattr(self.args, 'service_reply_guard', False),
                             interruption=self.interruption,
                             assistant_instructions_sha256=self.instructions_sha256,
                             qa_assistant_prompt=self.args.qa_assistant_prompt,
@@ -303,6 +304,10 @@ class BatchedServer:
         out: asyncio.Queue = asyncio.Queue()
 
         def emit(events):
+            if not self.args.user_asr:
+                events = [event for event in events if event['type'] != 'user.text']
+            if not events:
+                return
             loop.call_soon_threadsafe(out.put_nowait, events)
         memories = [str(m) for m in first.get('memories') or []]
         voice = first.get('voice')
@@ -312,6 +317,8 @@ class BatchedServer:
             qa_system = None
         service_prompt = first.get('base_prompt') is False
         service_only = getattr(self.args, 'service_only', False)
+        service_guard = (mode == 'delegation' and (service_prompt or service_only)
+                         and getattr(self.args, 'service_reply_guard', False))
         if (service_only and (not service_prompt or mode != 'delegation')) or (
                 getattr(self.args, 'service_checkpoint', '') and service_prompt):
             await ws.send(json.dumps({'type': 'error', 'message': 'Use the matching service or workspace call endpoint.'}))
@@ -340,6 +347,7 @@ class BatchedServer:
         sid = self.engine.open(emit, mode=mode, memories=memories, voice=reference,
                                decode=self.decode_settings(overrides), qa_system=account_qa_system or qa_system, session_tools=tools,
                                account_instructions=account_instructions, system_text=system,
+                               service_reply_guard=service_guard,
                                # Only the gateway decides (user chose the paralinguistic chain and landed on it).
                                talker_tags=first.get('talker_tags') is True)
         if sid is None:
@@ -391,6 +399,7 @@ class BatchedServer:
                                       'output_sample_rate': DOTS_SR, 'frame_ms': 80,
                                       'voice': 'clone' if first.get('voice_sample') is not None else Path(reference).stem,
                                       'model': Path(self.checkpoint).name, 'user_asr': self.args.user_asr,
+                                      'service_reply_guard': service_guard,
                                       'idle_pause': self.args.idle_pause,
                                       'interruption': self.interruption,
                                       **({'audio_prime_ms': 100} if getattr(self.args, 'talker_run_ahead_ms', 0) and self.talker is not None
@@ -676,6 +685,8 @@ def main():
     ap.add_argument('--record-min-free-gb', type=float, default=100.0,
                     help='start no recording while the record dir has less than this free')
     add_long_arguments(ap)
+    ap.add_argument('--service-reply-guard', action='store_true',
+                    help='suppress repeated name questions and farewells in customer-service calls before synthesis')
     ap.add_argument('--allow-prompt-overrides', action='store_true',
                     help='experiments: a qa session.start may carry "qa_system", its own system prompt (never in production)')
     ap.add_argument('--account-prompt-test', action='store_true',
