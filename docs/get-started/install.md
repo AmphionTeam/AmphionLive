@@ -234,7 +234,7 @@ does the work on screen. DSH's pet right-click menu and voice window are in Chin
 | --- | --- | --- |
 | Pi | `pi update npm:@amphionteam/livecode-pi` (a plain `pi update` updates Pi itself); restart Pi | `pi remove npm:@amphionteam/livecode-pi` |
 | Claude Code | `npm update -g @amphionteam/livecode-claude`; restart Claude Code | `npm uninstall -g @amphionteam/livecode-claude`, and stop passing `--plugin-dir` |
-| DSH | `pnpm --dir "$PROFILE" update livecode-dsh`; quit DSH fully and reopen it | take `livecode-dsh` out of `dependencies` and `dsh.profile.bundles`, run `pnpm --dir "$PROFILE" install`, and restart DSH |
+| DSH | quit DSH fully, `pnpm --dir "$PROFILE" add "livecode-dsh@npm:@amphionteam/livecode-dsh@^$(npm view @amphionteam/livecode-dsh version)"` (`pnpm update` stays inside the `^0.1.0` range), then reopen it | take `livecode-dsh` out of `dependencies` and `dsh.profile.bundles`, run `pnpm --dir "$PROFILE" install`, and restart DSH |
 
 0.1.0 is the only published version, so updates matter once a newer one exists:
 `npm view @amphionteam/livecode-pi version` prints the newest. After an uninstall,

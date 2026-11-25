@@ -36,7 +36,8 @@ esac
 `;
 
 const FAKE_NPM = `#!/bin/sh
-if [ "$1" = "root" ]; then echo "$HOME/npm-global"; exit 0; fi
+# npm 11 prints UUID-looking parts of its output as ***, a folder name included.
+if [ "$1" = "root" ]; then [ -n "$FAKE_NPM_REDACTED" ] && echo "/tmp/***/npm-global" || echo "$HOME/npm-global"; exit 0; fi
 if [ "$1" = "install" ]; then
   if [ -n "$FAKE_NPM_FAIL" ]; then
     echo "npm error code E401 //npm.pkg.github.com/:_authToken=ghp_abcdefghijklmnopqrstuvwxyz0123" >&2; exit 1
@@ -44,7 +45,7 @@ if [ "$1" = "install" ]; then
   dir="$HOME/npm-global/@amphionteam/livecode-claude"
   mkdir -p "$dir/.claude-plugin"
   echo '{}' > "$dir/.claude-plugin/plugin.json"
-  printf '{"name":"@amphionteam/livecode-claude","version":"0.1.0"}' > "$dir/package.json"
+  printf '{"name":"@amphionteam/livecode-claude","version":"%s"}' "\${FAKE_NPM_VERSION:-0.1.0}" > "$dir/package.json"
   echo "added 1 package"
 fi
 `;
@@ -54,18 +55,22 @@ const FAKE_CLAUDE = `#!/bin/sh
 `;
 
 const FAKE_PNPM = `#!/bin/sh
-# pnpm --version | --dir <dir> install|update|link | add --global <dir>
+# pnpm --version | --dir <dir> install|update|link|add <spec> | add --global <dir>
 if [ "$1" = "--version" ]; then echo "\${FAKE_PNPM_VERSION:-9.15.0}"; exit 0; fi
 if [ "$1 $2" = "add --global" ]; then echo "add $3" > "$HOME/pnpm-global-call"; set -- --dir "$3" link; fi
 dir="$2"; action="$3"
 if [ -n "$FAKE_PNPM_FAIL" ]; then echo "ERR_PNPM_FETCH_401 GET https://npm.pkg.github.com: Unauthorized" >&2; exit 1; fi
 case "$action" in
-  install|update)
-    pkg="$dir/node_modules/livecode-dsh"
-    mkdir -p "$pkg/node_modules/electron"
-    printf '{"name":"@amphionteam/livecode-dsh","version":"0.1.%s"}' "\${FAKE_DSH_PATCH:-0}" > "$pkg/package.json"
-    printf '{"name":"electron","version":"44.9.0"}' > "$pkg/node_modules/electron/package.json"
-    echo 'require("node:fs").writeFileSync(require("node:path").join(__dirname, "path.txt"), "Electron.app")' > "$pkg/node_modules/electron/install.js"
+  install|update|add)
+    [ "$action" = "add" ] && echo "$4" > "$HOME/pnpm-add-spec"
+    # pnpm's default layout: the package and its electron side by side in .pnpm, linked from node_modules.
+    store="$dir/node_modules/.pnpm/livecode-dsh/node_modules"
+    pkg="$store/livecode-dsh"
+    mkdir -p "$pkg" "$store/electron"
+    ln -sfn "$pkg" "$dir/node_modules/livecode-dsh"
+    printf '{"name":"@amphionteam/livecode-dsh","version":"%s"}' "\${FAKE_DSH_VERSION:-0.1.0}" > "$pkg/package.json"
+    printf '{"name":"electron","version":"44.9.0"}' > "$store/electron/package.json"
+    echo 'require("node:fs").writeFileSync(require("node:path").join(__dirname, "path.txt"), "Electron.app")' > "$store/electron/install.js"
     echo "done" ;;
   link)
     if [ -n "$FAKE_PNPM_NOHOME" ]; then echo "ERR_PNPM_NO_GLOBAL_BIN_DIR Unable to find the global bin directory. Run pnpm setup" >&2; exit 1; fi
@@ -394,6 +399,17 @@ describe('control.mjs', () => {
       );
     });
 
+    it('does not configure a plugin folder that npm printed as ***', async () => {
+      await start({FAKE_NPM_REDACTED: '1'});
+      const claude = (await call('GET', '/control/hosts')).body.hosts.find(
+        (h: any) => h.id === 'claude'
+      );
+      expect(claude).toMatchObject({configurable: false, plugin: {installed: false, source: null}});
+      expect(claude.reason).toContain('***');
+      expect((await call('POST', '/control/hosts/claude/configure', {body: {}})).status).toBe(409);
+      expect(existsSync(join(home, '.zshrc'))).toBe(false);
+    });
+
     it('explains a registry refusal without echoing the token', async () => {
       await start({FAKE_NPM_FAIL: '1'});
       const reply = await call('POST', '/control/hosts/claude/configure', {body: {}});
@@ -517,6 +533,31 @@ describe('control.mjs', () => {
       expect(manifest()).toEqual(ORIGINAL);
     });
 
+    it('keeps the range an update raised as its own entry', async () => {
+      await start();
+      await call('POST', '/control/hosts/dsh/configure', {body: {}});
+      const raised = manifest();
+      raised.dependencies['livecode-dsh'] = 'npm:@amphionteam/livecode-dsh@^0.2.0';
+      writeFileSync(join(profile(), 'package.json'), JSON.stringify(raised, null, 2));
+      rmSync(
+        join(
+          profile(),
+          'node_modules',
+          '.pnpm',
+          'livecode-dsh',
+          'node_modules',
+          'electron',
+          'path.txt'
+        )
+      );
+      const dsh = (await call('GET', '/control/hosts')).body.hosts.find((h: any) => h.id === 'dsh');
+      expect(dsh).toMatchObject({configurable: true, plugin: {route: 'npm', electron: false}});
+      expect(dsh.reason).toBeUndefined();
+      const reply = await call('POST', '/control/hosts/dsh/configure', {body: {}});
+      expect(reply.status).toBe(200);
+      expect(manifest().dependencies['livecode-dsh']).toBe('npm:@amphionteam/livecode-dsh@^0.2.0');
+    });
+
     it('leaves a hand-made livecode-dsh entry (a source link) alone', async () => {
       writeFileSync(
         join(profile(), 'package.json'),
@@ -619,10 +660,40 @@ describe('control.mjs', () => {
         }),
       ]);
       expect(reply.body.repo).toMatchObject({head: null});
+      env.FAKE_NPM_VERSION = '0.2.0';
       const update = await call('POST', '/control/hosts/claude/update', {body: {}});
       expect(update.status).toBe(200);
       expect(readFileSync(join(home, 'npm-installed-spec'), 'utf8').trim()).toBe(
         '@amphionteam/livecode-claude@latest'
+      );
+    });
+
+    it('says so when the command leaves the old version', async () => {
+      await start();
+      await call('POST', '/control/hosts/claude/configure', {body: {}});
+      const update = await call('POST', '/control/hosts/claude/update', {body: {}});
+      expect(update.status).toBe(502);
+      expect(update.body.error).toBe('not_updated');
+      expect(update.body.message).toContain('0.1.0');
+    });
+
+    it('raises the DSH range to the newest version, which pnpm update would not', async () => {
+      const profile = join(home, '.dsh', 'profiles', 'desktop');
+      mkdirSync(profile, {recursive: true});
+      writeFileSync(join(profile, 'package.json'), JSON.stringify({dsh: {profile: {bundles: []}}}));
+      writeExecutable(join(bin, 'pnpm'), FAKE_PNPM);
+      writeExecutable(join(bin, 'ps'), '#!/bin/sh\necho "/usr/bin/zsh"\n');
+      await start();
+      expect((await call('POST', '/control/hosts/dsh/configure', {body: {}})).status).toBe(200);
+      const check = await call('GET', '/control/updates');
+      expect(check.body.packages).toEqual([
+        expect.objectContaining({host: 'dsh', installed: '0.1.0', latest: '0.2.0', update: true}),
+      ]);
+      env.FAKE_DSH_VERSION = '0.2.0';
+      const update = await call('POST', '/control/hosts/dsh/update', {body: {}});
+      expect(update.status).toBe(200);
+      expect(readFileSync(join(home, 'pnpm-add-spec'), 'utf8').trim()).toBe(
+        'livecode-dsh@npm:@amphionteam/livecode-dsh@^0.2.0'
       );
     });
 

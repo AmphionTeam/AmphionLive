@@ -12,7 +12,7 @@
  *   POST /control/hosts/dsh/configure       -> merges livecode-dsh into the DSH profile (DSH quit), pnpm install, Electron
  *   POST /control/hosts/codex/configure     -> links this checkout's Codex plugin with pnpm (add/link --global), codex plugin add
  *   GET  /control/updates                   -> {ok, repo, packages: [{host, package, installed, latest, update}]}
- *   POST /control/hosts/<pi|claude|dsh>/update  updates the published LiveCode package of that host
+ *   POST /control/hosts/<pi|claude|dsh>/update  updates the published LiveCode package of that host to the newest version
  *
  * Every host (Pi, Claude Code, Codex CLI, DSH) reads the same user config at each voice start
  * (docs/reference/configuration.md), so a setting saved here applies to all of them.
@@ -45,6 +45,8 @@ const BLOCK_END = '# <<< LiveCode <<<';
 const DSH_NAME = 'livecode-dsh';
 const DSH_PACKAGE = '@amphionteam/livecode-dsh';
 const DSH_SPEC = `npm:${DSH_PACKAGE}@^0.1.0`;
+/** Our dependency entry at any version range: the one-click install writes DSH_SPEC, an update raises the range. */
+const isDshSpec = spec => typeof spec === 'string' && spec.startsWith(`npm:${DSH_PACKAGE}@`);
 /** The DSH desktop app: "DeepSeek Harness" on macOS, its lower-case executable on Linux. */
 const DSH_PROCESS = /DeepSeek Harness|deepseek-harness/i;
 const CODEX_PLUGIN = 'livecode-codex@livecode';
@@ -410,6 +412,8 @@ export function createControl(options) {
   async function claudePackage(npm) {
     if (!npm) return {root: null, dir: null, installed: false, version: null};
     const root = await run(npm, ['root', '-g']);
+    // npm 11 prints every UUID-looking part of its output as ***, a folder name included: that path does not exist.
+    if (root.ok && root.stdout.includes('***')) return {root: null, dir: null, installed: false, version: null, redacted: true};
     const dir = root.ok ? join(root.stdout.trim(), ...CLAUDE_PACKAGE.split('/')) : null;
     const plugin = dir ? await stat(join(dir, '.claude-plugin', 'plugin.json')).then(() => true, () => false) : false;
     const manifest = plugin ? await readJson(join(dir, 'package.json')) : undefined;
@@ -432,6 +436,7 @@ export function createControl(options) {
         `或在 shell 配置里加：export CLAUDE_CODE_PLUGIN_DIRS="$(npm root -g)/${CLAUDE_PACKAGE}"`]};
     if (!bin) return {...status, reason: '没有在 PATH 里找到 claude。'};
     if (!npm) return {...status, reason: '没有在 PATH 里找到 npm。'};
+    if (pkg.redacted) return {...status, reason: 'npm 全局目录的路径里有一段像 UUID 的名字，npm 把它显示成 ***，没法确定插件装在哪里：请按手动步骤配置。'};
     if (!profile.file) return {...status, reason: `一键配置只支持 zsh 和 bash，当前 shell 是 ${basename(String(env.SHELL ?? '')) || '未知'}。`};
     if (profile.foreign) return {...status, reason: `${profile.file} 里已经自己设置了 CLAUDE_CODE_PLUGIN_DIRS，为免改坏不自动修改。`};
     status.configurable = !(pkg.installed && configured);
@@ -456,7 +461,8 @@ export function createControl(options) {
   /** The Electron installer next to the installed livecode-dsh, and whether its runtime is already there. */
   async function dshElectron(profileDir) {
     try {
-      const fromPlugin = createRequire(join(profileDir, 'node_modules', DSH_NAME, 'package.json'));
+      // pnpm's default layout links the package from node_modules/.pnpm, where its electron sits beside it.
+      const fromPlugin = createRequire(await realpath(join(profileDir, 'node_modules', DSH_NAME, 'package.json')));
       const installer = fromPlugin.resolve('electron/install.js');
       const present = await stat(join(dirname(installer), 'path.txt')).then(info => info.size > 0, () => false);
       return {installer, present};
@@ -474,7 +480,7 @@ export function createControl(options) {
     const bundled = Array.isArray(bundles) && bundles.includes(DSH_NAME);
     const installed = await readJson(join(profileDir, 'node_modules', DSH_NAME, 'package.json'));
     const electron = installed ? await dshElectron(profileDir) : {installer: null, present: false};
-    const handMade = Boolean(dependency) && dependency !== DSH_SPEC;
+    const handMade = Boolean(dependency) && !isDshSpec(dependency);
     const status = {id: 'dsh', name: 'DSH', installed: Boolean(manifest), binary: null, version: null,
       profile: manifest ? manifestPath : null, running: false,
       plugin: {installed: Boolean(installed), version: installed?.version ?? null, source: dependency,
@@ -620,13 +626,13 @@ export function createControl(options) {
     const changes = [];
     let output = '';
     const bundles = manifest.dsh?.profile?.bundles;
-    const needsEdit = manifest.dependencies?.[DSH_NAME] !== DSH_SPEC || !(Array.isArray(bundles) && bundles.includes(DSH_NAME));
+    const needsEdit = !isDshSpec(manifest.dependencies?.[DSH_NAME]) || !(Array.isArray(bundles) && bundles.includes(DSH_NAME));
     if (needsEdit || !status.plugin.installed) {
       const backup = `${manifestPath}.bak-livecode-${stamp()}`;
       if (needsEdit) {
         if (bundles !== undefined && !Array.isArray(bundles))
           throw new ControlError(409, 'not_configurable', 'profile 里的 dsh.profile.bundles 不是列表，为免改坏不自动修改。');
-        manifest.dependencies = {...(manifest.dependencies ?? {}), [DSH_NAME]: DSH_SPEC};
+        manifest.dependencies = {...(manifest.dependencies ?? {}), [DSH_NAME]: isDshSpec(manifest.dependencies?.[DSH_NAME]) ? manifest.dependencies[DSH_NAME] : DSH_SPEC};
         manifest.dsh ??= {};
         manifest.dsh.profile ??= {};
         manifest.dsh.profile.bundles = [...(bundles ?? []), ...(bundles?.includes(DSH_NAME) ? [] : [DSH_NAME])];
@@ -752,31 +758,56 @@ export function createControl(options) {
       'Codex CLI'].filter(Boolean)};
   }
 
+  /** A command that exits 0 can still leave the old version (a range, a release-age rule): check what is installed now. */
+  function checkUpdated(name, latest, after, result, command) {
+    if (latest && after && compareVersions(after, latest) < 0)
+      throw new ControlError(502, 'not_updated', `${command} 运行完了，但 ${name} 装的仍是 ${after}，最新是 ${latest}。`,
+        {output: tail(`${result.stdout}\n${result.stderr}`)});
+  }
+
   async function updateHost(id) {
     const npm = await which('npm');
     if (id === 'pi') {
       const status = await piStatus();
       if (!status.plugin.installed || status.plugin.route !== 'npm') throw new ControlError(409, 'not_configurable', 'Pi 没有装发布版的 LiveCode。');
+      const {latest} = await latestVersion(npm, '@amphionteam/livecode-pi');
       const result = await run(status.binary, ['update', PI_PACKAGE], installTimeoutMs);
       if (!result.ok) throw installFailure(result, `pi update ${PI_PACKAGE}`);
+      checkUpdated('Pi', latest, (await piStatus()).plugin.version, result, `pi update ${PI_PACKAGE}`);
       return {ok: true, changes: [`运行了 pi update ${PI_PACKAGE}`], output: tail(result.stdout || result.stderr),
         message: '已更新。重启 Pi 后生效。'};
     }
     if (id === 'claude') {
       const status = await claudeStatus();
       if (!status.plugin.installed) throw new ControlError(409, 'not_configurable', 'Claude Code 没有装 LiveCode。');
+      const {latest} = await latestVersion(npm, CLAUDE_PACKAGE);
       const result = await run(npm, ['install', '-g', `${CLAUDE_PACKAGE}@latest`], installTimeoutMs);
       if (!result.ok) throw installFailure(result, `npm install -g ${CLAUDE_PACKAGE}@latest`);
+      checkUpdated('Claude Code', latest, (await claudePackage(npm)).version, result, `npm install -g ${CLAUDE_PACKAGE}@latest`);
       return {ok: true, changes: [`运行了 npm install -g ${CLAUDE_PACKAGE}@latest`], output: tail(result.stdout || result.stderr),
         message: '已更新。重启 Claude Code 后生效。'};
     }
     const status = await dshStatus();
     if (!status.plugin.installed || status.plugin.route !== 'npm') throw new ControlError(409, 'not_configurable', 'DSH 没有装发布版的 LiveCode。');
     await requireDshQuit();
+    // `pnpm update` stays inside the profile's range (^0.1.0 never reaches 0.2.0), so name the newest version's range.
+    const {latest, error} = await latestVersion(npm, DSH_PACKAGE);
+    if (!latest || !/^\d+\.\d+\.\d+[\w.+-]*$/.test(latest)) throw new ControlError(502, 'command_failed', error ?? '查不到最新版本。');
     const profileDir = dshProfileDir();
-    const result = await run(await which('pnpm'), ['--dir', profileDir, 'update', DSH_NAME], installTimeoutMs);
-    if (!result.ok) throw installFailure(result, `pnpm --dir ${profileDir} update ${DSH_NAME}`);
-    return {ok: true, changes: [`运行了 pnpm --dir ${profileDir} update ${DSH_NAME}`], output: tail(result.stdout || result.stderr),
+    const spec = `${DSH_NAME}@npm:${DSH_PACKAGE}@^${latest}`;
+    const command = `pnpm --dir ${profileDir} add ${spec}`;
+    const result = await run(await which('pnpm'), ['--dir', profileDir, 'add', spec], installTimeoutMs);
+    if (!result.ok) throw installFailure(result, command);
+    checkUpdated('DSH', latest, (await dshStatus()).plugin.version, result, command);
+    const changes = [`运行了 ${command}`];
+    try {
+      const electron = await dshElectronInstall(profileDir);
+      if (electron) changes.push(electron);
+    } catch (failure) {
+      if (failure instanceof ControlError) failure.extra = {...failure.extra, changes};
+      throw failure;
+    }
+    return {ok: true, changes, output: tail(result.stdout || result.stderr),
       message: '已更新。重新打开 DSH 后生效。'};
   }
 

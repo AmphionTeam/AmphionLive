@@ -126,7 +126,11 @@ the row says the newest version is unknown rather than up to date.
 | --- | --- | --- |
 | Pi | `pi update npm:@amphionteam/livecode-pi` | Restart Pi |
 | Claude Code | `npm install -g @amphionteam/livecode-claude@latest` | Restart Claude Code |
-| DSH | `pnpm --dir <profile> update livecode-dsh` (DSH quit; stays within the `^0.1.0` range) | Reopen DSH |
+| DSH | `pnpm --dir <profile> add livecode-dsh@npm:@amphionteam/livecode-dsh@^<newest>` (DSH quit; `pnpm update` would stay within `^0.1.0`), and the Electron runtime if it is missing | Reopen DSH |
+
+After the command the page reads the installed version again; if it is still older than
+the newest (a version range, or a registry rule that holds back new releases), it says so
+instead of 已更新.
 
 Hosts installed from a checkout (Codex CLI, and Pi or DSH linked to source) follow the
 checkout: the page lists the [update steps](../from-source.md#update) instead of running
