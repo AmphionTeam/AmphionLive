@@ -54,7 +54,9 @@ const FAKE_CLAUDE = `#!/bin/sh
 `;
 
 const FAKE_PNPM = `#!/bin/sh
-# pnpm --dir <dir> install|update|link
+# pnpm --version | --dir <dir> install|update|link | add --global <dir>
+if [ "$1" = "--version" ]; then echo "\${FAKE_PNPM_VERSION:-9.15.0}"; exit 0; fi
+if [ "$1 $2" = "add --global" ]; then echo "add $3" > "$HOME/pnpm-global-call"; set -- --dir "$3" link; fi
 dir="$2"; action="$3"
 if [ -n "$FAKE_PNPM_FAIL" ]; then echo "ERR_PNPM_FETCH_401 GET https://npm.pkg.github.com: Unauthorized" >&2; exit 1; fi
 case "$action" in
@@ -560,6 +562,16 @@ describe('control.mjs', () => {
       expect(readFileSync(join(home, 'codex-marketplace'), 'utf8').trim()).toBe(
         join(root, 'repo', 'harness', 'hosts', 'codex-cli', 'plugin')
       );
+    });
+
+    it('uses pnpm add --global on pnpm 11, which dropped link --global', async () => {
+      await start({FAKE_BIN: bin, FAKE_PNPM_VERSION: '11.25.0'});
+      const reply = await call('POST', '/control/hosts/codex/configure', {body: {}});
+      expect(reply.status).toBe(200);
+      expect(readFileSync(join(home, 'pnpm-global-call'), 'utf8').trim()).toBe(
+        `add ${join(root, 'repo', 'harness', 'hosts', 'codex-cli')}`
+      );
+      expect(reply.body.changes[0]).toContain('pnpm add --global');
     });
 
     it('says to run pnpm setup when pnpm has no global bin folder', async () => {

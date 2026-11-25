@@ -10,7 +10,7 @@
  *   POST /control/hosts/pi/configure        -> pi install npm:@amphionteam/livecode-pi
  *   POST /control/hosts/claude/configure    -> npm install -g @amphionteam/livecode-claude + CLAUDE_CODE_PLUGIN_DIRS
  *   POST /control/hosts/dsh/configure       -> merges livecode-dsh into the DSH profile (DSH quit), pnpm install, Electron
- *   POST /control/hosts/codex/configure     -> pnpm link --global this checkout's Codex plugin, codex plugin add
+ *   POST /control/hosts/codex/configure     -> links this checkout's Codex plugin with pnpm (add/link --global), codex plugin add
  *   GET  /control/updates                   -> {ok, repo, packages: [{host, package, installed, latest, update}]}
  *   POST /control/hosts/<pi|claude|dsh>/update  updates the published LiveCode package of that host
  *
@@ -509,7 +509,7 @@ export function createControl(options) {
       plugin: {installed: false, version: null, source: null, configured: false, commands, route: 'source'},
       configurable: false,
       manual: ['Codex CLI 没有发布的包，需要从源码安装（docs/get-started/from-source.md#codex-cli）：',
-        'pnpm --dir harness/hosts/codex-cli link --global', 'livecode-codex install', '在 Codex CLI 的 /hooks 里启用 LiveCode 的 7 个 hook']};
+        'pnpm --dir harness/hosts/codex-cli link --global', 'pnpm 11 及以上改用：pnpm add --global ./harness/hosts/codex-cli', 'livecode-codex install', '在 Codex CLI 的 /hooks 里启用 LiveCode 的 7 个 hook']};
     if (!bin) return {...status, reason: '没有在 PATH 里找到 codex。'};
     const list = await run(bin, ['plugin', 'list']);
     const row = list.stdout.split('\n').find(line => line.trim().startsWith(`${CODEX_PLUGIN} `) || line.trim().startsWith(`${CODEX_PLUGIN}\t`));
@@ -668,14 +668,17 @@ export function createControl(options) {
     const changes = [];
     const outputs = [];
     if (!status.plugin.commands) {
-      const linked = await run(pnpm, ['--dir', paths.dir, 'link', '--global'], installTimeoutMs);
+      // pnpm 11 dropped `link --global` without a parameter; `add --global <folder>` links the folder there.
+      const major = Number((await run(pnpm, ['--version'])).stdout.trim().split('.')[0]) || 0;
+      const args = major >= 11 ? ['add', '--global', paths.dir] : ['--dir', paths.dir, 'link', '--global'];
+      const linked = await run(pnpm, args, installTimeoutMs);
       if (!linked.ok) {
-        const failure = installFailure(linked, 'pnpm link --global');
+        const failure = installFailure(linked, `pnpm ${args.slice(0, 2).join(' ')}`);
         if (/PNPM_HOME|pnpm setup|global bin/i.test(`${linked.stdout}\n${linked.stderr}`)) failure.extra.hint = PNPM_SETUP_HINT;
         throw failure;
       }
       outputs.push(linked.stdout || linked.stderr);
-      changes.push(`运行了 pnpm --dir ${paths.dir} link --global（livecode-codex-host、livecode-codex-hook 指向这份仓库）`);
+      changes.push(`运行了 pnpm ${args.join(' ')}（livecode-codex-host、livecode-codex-hook 指向这份仓库）`);
     }
     const added = await run(status.binary, ['plugin', 'marketplace', 'add', paths.plugin]);
     if (!added.ok && !/already/i.test(`${added.stdout}\n${added.stderr}`)) throw installFailure(added, 'codex plugin marketplace add');
