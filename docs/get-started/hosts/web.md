@@ -85,8 +85,8 @@ change applies to the next voice session in every host, without a restart. A pro
 | --- | --- | --- |
 | Pi | 一键安装 | Runs `pi install npm:@amphionteam/livecode-pi`. Restart Pi afterwards. Not offered when Pi already lists a LiveCode package, published or from source |
 | Claude Code | 一键配置 | Runs `npm install -g @amphionteam/livecode-claude` if it is missing, then adds a marked three-line block to `~/.zshrc` (zsh) or `~/.bashrc` (`~/.bash_profile` on macOS) that sets `CLAUDE_CODE_PLUGIN_DIRS` to the package folder, so every Claude Code started from a new terminal loads LiveCode without `--plugin-dir`. Delete the block to undo. Not offered for another shell, or when the profile already sets `CLAUDE_CODE_PLUGIN_DIRS` itself |
-| DSH | none | Shows the profile state and the manual steps from [install.md](../install.md#dsh) |
-| Codex CLI | none | Shows whether `livecode-codex` is installed and the [source install](../from-source.md#codex-cli) steps |
+| DSH | 一键安装 | Only while DSH is quit (the process list shows no `DeepSeek Harness`): copies the profile manifest to `package.json.bak-livecode-<time>`, merges the two entries from [install.md](../install.md#dsh) (`livecode-dsh` dependency and bundle) keeping every other entry, runs `pnpm --dir <profile> install`, then downloads the pet's Electron runtime. If `pnpm install` fails the manifest is put back. Reopen DSH afterwards. Not offered when the profile already names `livecode-dsh` another way, such as a `link:` to a checkout |
+| Codex CLI | 一键配置 | Uses this checkout, since Codex CLI has no published package: needs `pnpm build` first. Runs `pnpm --dir harness/hosts/codex-cli link --global` when `livecode-codex-host` is not on `PATH` (if pnpm has no global bin folder, it says to run `pnpm setup`), then `codex plugin marketplace add harness/hosts/codex-cli/plugin` and `codex plugin add livecode-codex@livecode`. You still review and enable LiveCode's seven hooks in Codex CLI's `/hooks`; the page cannot do that for you. After pulling and rebuilding the checkout, click again to copy the current plugin |
 
 Each button asks first, saying what it will run and change, and the card shows the result
 read back from the computer afterwards. The packages are private, so installing needs the
@@ -114,10 +114,23 @@ The hosted deployment has no `/control/*` API and never shows 本机配置. Trea
 startup link like a password: anyone with it and access to this computer's localhost can
 use 本机配置.
 
-### Not yet
+### Updates
 
-One-click setup for DSH and Codex CLI, and checking for LiveCode updates, come in a later
-phase.
+**检查更新** asks npm for the newest version of each published LiveCode package a host
+uses (`@amphionteam/livecode-pi`, `-claude`, `-dsh`) and compares it with the installed
+one, and compares this checkout with `origin` `main` (`git ls-remote`, no fetch). It only
+runs when clicked, since it goes to the network. When npm refuses (no `~/.npmrc` token),
+the row says the newest version is unknown rather than up to date.
+
+| Host | 更新 runs | Then |
+| --- | --- | --- |
+| Pi | `pi update npm:@amphionteam/livecode-pi` | Restart Pi |
+| Claude Code | `npm install -g @amphionteam/livecode-claude@latest` | Restart Claude Code |
+| DSH | `pnpm --dir <profile> update livecode-dsh` (DSH quit; stays within the `^0.1.0` range) | Reopen DSH |
+
+Hosts installed from a checkout (Codex CLI, and Pi or DSH linked to source) follow the
+checkout: the page lists the [update steps](../from-source.md#update) instead of running
+`git pull` for you.
 
 ## What `serve.mjs` does
 

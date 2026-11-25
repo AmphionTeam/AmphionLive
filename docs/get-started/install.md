@@ -121,8 +121,8 @@ variables. A browser sign-in that cannot reach its local callback port is under
 ## 4. Add LiveCode to your host
 
 From a checkout of this repository, the browser client's 本机配置 page can do this step
-for Pi and Claude Code with one click, show what DSH and Codex CLI need, and set the voice
-model for all hosts at once: run `node harness/hosts/web/serve.mjs --open`
+for Pi, Claude Code and DSH with one click (Codex CLI from the checkout), check for
+updates, and set the voice model for all hosts at once: run `node harness/hosts/web/serve.mjs --open`
 ([本机配置](hosts/web.md#本机配置-set-up-every-host-from-the-page)).
 
 Follow only your host's part. Then, in Pi or a Claude Code session started with

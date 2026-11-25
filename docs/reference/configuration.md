@@ -247,7 +247,7 @@ Do not set these; they are listed for readers of the code.
 | `LIVECODE_AUDIO_BINARY` | the debug build the script makes | `pnpm audio:doctor` | Audio engine binary to test; a path argument wins. Voice sessions ignore it. |
 | `PKG_CONFIG` | set to `/usr/bin/pkg-config` on Linux when that file exists | `pnpm audio:package`, `pnpm audio:doctor` | `pkg-config` for the Rust build; the scripts override any value you set. |
 | `LIVECODE_TEST_CODEX` | `codex` | `scripts/codex-cli-host-smoke.mjs` | Codex CLI executable for the package smoke test. |
-| `PORT`, `AMPHIONLIVE_MODEL_URL` | `8790`, `ws://127.0.0.1:8765` | `harness/hosts/web/serve.mjs` | The browser client's local port and the model server it forwards to; `--port` and `--model` win ([web.md](../get-started/hosts/web.md)). |
+| `PORT`, `AMPHIONLIVE_MODEL_URL` | `8790`, `ws://127.0.0.1:8765` | `harness/hosts/web/serve.mjs` | The browser client's local port and the model server it forwards to; `--port` and `--model` win, and `--open` opens the 本机配置 link in the default browser ([web.md](../get-started/hosts/web.md)). |
 
 ### Codex CLI passes only listed variables
 
