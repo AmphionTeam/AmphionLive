@@ -10,7 +10,10 @@ import type {
 } from '@amphionlive/core';
 import {WebSocket as UndiciWebSocket} from 'undici';
 import {DELEGATE_KINDS, MEMORY_OPS, type DelegateKind, type MemoryOp} from './flexislm-contract.js';
+import {delegationText, fallbackRoute, routeKindless, type KindlessRoute} from './delegation-route.js';
 import {FlexiSlmRuntime, INPUT_SAMPLE_RATE} from './flexislm-runtime.js';
+import {deciderFromEnv} from './route-decider.js';
+import {attributeNotice, emptyLedger, noteDelegation, previousLine, type Ledger} from './task-ledger.js';
 import type {
   FrontendMetadata,
   FrontendSetup,
@@ -112,6 +115,7 @@ export type FlexiSlmServerFrame =
       frame_ms_max: number;
     }
   | {type: 'input.read'; role: string; frame: number}
+  | {type: 'user.text'; delta?: string; final?: boolean; text?: string}
   | {type: 'error'; message: string};
 
 /**
@@ -138,6 +142,14 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
   private calls = 0;
   private lastDelegation: {text: string; at: number} | undefined;
   private lastMemoryCall: {key: string; at: number} | undefined;
+  /** Which request the one task slot holds, and the requests it replaced. */
+  private ledger: Ledger = emptyLedger();
+  /** Kindless delegations a decider is reading, kept in the order the model made them. */
+  private kindless: Promise<void> = Promise.resolve();
+  private deciding = 0;
+  private readonly decider = deciderFromEnv();
+  /** Final captions since the last delegation, in arrival order. */
+  private heard: string[] = [];
   private ready = false;
   private greetingReceived = false;
   private closed = false;
@@ -252,6 +264,13 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
   /** Q&A mode trained on the microphone alone: every notice stays out. */
   deliver(notice: FrontendNotice): Delivery {
     if (this.mode === 'qa') return {spoken: false, context: []};
+    if (notice.type === 'result' || notice.type === 'replied') {
+      // A replaced request's late answer is not spoken, and one that could be heard as
+      // another request's answer carries the request it answers.
+      const attributed = attributeNotice(this.ledger, notice);
+      if (!attributed) return {spoken: false, context: []};
+      return this.runtime.deliver(attributed);
+    }
     return this.runtime.deliver(notice);
   }
 
@@ -359,6 +378,9 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
               `(frame p50 ${frame.frame_ms_p50} ms)`
           );
         break;
+      case 'user.text':
+        if (frame.final && frame.text?.trim()) this.heard.push(frame.text.trim());
+        break;
       case 'error':
         this.emit({type: 'error', message: frame.message});
         break;
@@ -376,21 +398,11 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
       return;
     }
     const kind = args.kind as DelegateKind | undefined;
-    if (frame.name === 'delegate' && (kind === undefined || DELEGATE_KINDS.includes(kind))) {
-      // The model sometimes repeats the same delegation on later frames.
-      const now = Date.now();
-      const same = this.lastDelegation?.text.toLowerCase() === text.toLowerCase();
-      if (same && now - (this.lastDelegation?.at ?? 0) < REPEAT_DELEGATION_MS) {
-        this.log(`frame ${frame.frame}: dropped a repeated delegation of "${text}"`);
-        return;
-      }
-      this.lastDelegation = {text, at: now};
-      this.emit({
-        type: 'delegation.created',
-        delegationId: `flexislm-${++this.calls}`,
-        text,
-        mode: frame.delegate_mode === 'steer' || kind === undefined ? 'steer' : kind,
-      });
+    if (frame.name === 'delegate' && frame.delegate_mode !== 'steer' && kind !== undefined && DELEGATE_KINDS.includes(kind)) {
+      // An older checkpoint said what it meant.
+      this.acceptDelegation(frame.frame, text, kind);
+    } else if (frame.name === 'delegate' && (kind === undefined || DELEGATE_KINDS.includes(kind))) {
+      this.acceptKindless(frame.frame, text);
     } else if (frame.name === 'memory' && MEMORY_OPS.includes(args.op as MemoryOp)) {
       // Repeated on the next frames like a delegation: a second remove would report a miss.
       const now = Date.now();
@@ -404,6 +416,62 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
     } else {
       this.log(`frame ${frame.frame}: unusable tool call ${frame.text}`);
     }
+  }
+
+  /**
+   * A V5.1 delegation (#26): a steer unless the rules or a configured decider are sure it
+   * stops, replaces or repeats. Without a decider it goes out at once, as before.
+   */
+  private acceptKindless(frame: number | undefined, modelText: string): void {
+    const text = delegationText(modelText, this.heard);
+    const fallback = fallbackRoute(text, this.ledger.current?.instructions ?? []);
+    // Nothing is being decided: go out now, exactly when #26 did.
+    const asks = fallback === 'steer' && !!this.decider && (this.ledger.current?.instructions.length ?? 0) > 0;
+    if (!asks && this.deciding === 0) {
+      this.sendKindless(frame, text, fallback);
+      return;
+    }
+    this.deciding += 1;
+    const previous = previousLine(this.ledger);
+    this.kindless = this.kindless
+      .then(async () => {
+        const route = !asks
+          ? fallback
+          : await routeKindless(text, this.ledger.current?.instructions ?? [], this.decider, previous, this.log);
+        this.sendKindless(frame, text, route);
+      })
+      .catch(() => this.log(`frame ${frame}: kindless delegation was not routed`))
+      .finally(() => {
+        this.deciding -= 1;
+      });
+  }
+
+  private sendKindless(frame: number | undefined, text: string, route: KindlessRoute): void {
+    if (this.closed) return;
+    if (route === 'drop') {
+      this.heard = [];
+      this.log(`frame ${frame}: dropped a repeated or empty delegation of "${text}"`);
+      return;
+    }
+    this.acceptDelegation(frame, text, route === 'steer' ? 'task' : route, route === 'steer');
+  }
+
+  /** A repeat of the same text inside the window, while that request is still open, is the model echoing itself. */
+  private acceptDelegation(frame: number | undefined, text: string, kind: DelegateKind, steer = false): void {
+    const now = Date.now();
+    const same = this.lastDelegation?.text.toLowerCase() === text.toLowerCase();
+    // Once that request has finished, the same words are a new request.
+    const stillOpen = this.ledger.current?.instructions.some(item => item.toLowerCase() === text.toLowerCase());
+    if (same && stillOpen && now - (this.lastDelegation?.at ?? 0) < REPEAT_DELEGATION_MS) {
+      this.log(`frame ${frame}: dropped a repeated delegation of "${text}"`);
+      return;
+    }
+    const delegationId = `flexislm-${this.calls + 1}`;
+    noteDelegation(this.ledger, kind, text, delegationId);
+    this.heard = [];
+    this.lastDelegation = {text, at: now};
+    this.calls += 1;
+    this.emit({type: 'delegation.created', delegationId, text, mode: steer ? 'steer' : kind});
   }
 
   /** Only what was said reaches the transcript; a reply cut by a yield keeps what came before. */

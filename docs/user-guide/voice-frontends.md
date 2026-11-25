@@ -195,8 +195,43 @@ ssh -N -L 8765:127.0.0.1:8765 <gpu-host>
 ```
 
 `amphionlive-1` is delegation mode, which hands coding work to the agent;
-`amphionlive-1-qa` answers on its own, with no tools. No key is needed, and its voices
-and ignored fields are in [configuration.md](../reference/configuration.md#frontend).
+`amphionlive-1-qa` answers on its own, with no tools. The speech socket needs no key.
+A V5.1 checkpoint delegates with text only, and each call goes to the agent as a literal
+steer: it continues the running task, or opens one when nothing runs. A stop phrase or an
+unrelated request is steered too, and the agent reads it. To have such a call stop or
+replace the running task, or drop a sentence meant for someone else in the room, add a
+decider in `~/.config/livecode/.env` (mode `600`, not the JSON config), for example an
+open model served with vLLM:
+
+```bash
+LIVECODE_DECISION_TRANSPORT=openai
+LIVECODE_DECISION_URL=http://127.0.0.1:18120/v1
+LIVECODE_DECISION_MODEL=qwen3-4b-route
+LIVECODE_DECISION_API_KEY=...
+```
+
+One way to serve it, on a GPU with about 10 GB free (Qwen3-4B-Instruct-2507 in FP8;
+on a 54-case routing set it chose right 53 times at about 90 ms a call):
+
+```bash
+VLLM_API_KEY="$(cat api.key)" VLLM_USE_DEEP_GEMM=0 vllm serve Qwen/Qwen3-4B-Instruct-2507 \
+  --served-model-name qwen3-4b-route --host 127.0.0.1 --port 18120 \
+  --quantization fp8 --gpu-memory-utilization 0.10 --max-model-len 4096 --max-num-seqs 8 \
+  --generation-config vllm
+```
+
+Pass the key through `VLLM_API_KEY`, not `--api-key`, which vLLM writes to its startup log.
+
+The decider is asked only while a task runs, and its answer counts only when it is sure
+(0.75 to stop or replace, 0.7 to drop); a slower answer than 1.5 s, an error or a doubt
+leaves the steer as it was. With nothing running, the call opens work without asking.
+`LIVECODE_DECISION_TRANSPORT=jev` uses OpenRouter System One instead
+(`OPENROUTER_API_KEY`); the words and the running task are then sent to that service. Names,
+defaults and the proxy retry are in [configuration.md](../reference/configuration.md#settings).
+Voices and ignored fields are in [configuration.md](../reference/configuration.md#frontend).
+
+Whether or not a decider is set, the answer of a task that was replaced is not spoken, and
+an answer that could be heard as another request's carries the request it answers.
 Check: `/live status` answers without opening the microphone or connecting, and shows the
 unused default protocol:
 `amphionlive-1 (configured) · openai-realtime · duplex-websocket · ws://127.0.0.1:8765`.
