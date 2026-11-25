@@ -48,7 +48,7 @@ from amphionlive1 import model as dx
 from amphionlive1.batched_thinker import BatchedThinker
 from amphionlive1.deferred_listening import advance_yield, speech_grace_frames
 from amphionlive1.encoder import FRAME_SAMPLES
-from amphionlive1.engine import MODES, ReplyTiming, checked_tool_call
+from amphionlive1.engine import MODES, ReplyTiming, checked_tool_call, speech_at
 from amphionlive1.idle import PostReplyIdle, listening
 from amphionlive1.live_encoder import BatchedEncoder, PooledUserEncoder
 from amphionlive1.service_reply_guard import ServiceReplyGuard
@@ -146,8 +146,7 @@ class BatchedSession(ReplyTiming):
     def _bias_open(self, f: int) -> bool:
         if self.bias_window is None:
             return True
-        block = f - self.model.user_lag
-        if 0 <= block < len(self.block_rms) and self.block_rms[block] >= self.voice_rms:
+        if speech_at(self, f - self.model.user_lag):
             self.last_voice_frame, self.answered = f, False
         if self.answered or self.last_voice_frame is None:
             return False
@@ -158,7 +157,7 @@ class BatchedSession(ReplyTiming):
         """Blocks of user speech ending at the block frame ``f`` hears (one quiet block tolerated), up to the gate."""
         block, run, quiet = f - self.model.user_lag, 0, 0
         while 0 <= block < len(self.block_rms) and run < self.min_user_speech_frames:
-            if self.block_rms[block] >= self.voice_rms:
+            if speech_at(self, block, over_reply=True):
                 run, quiet = run + 1, 0
             else:
                 quiet += 1
