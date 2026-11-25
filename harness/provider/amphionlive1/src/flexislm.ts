@@ -115,7 +115,6 @@ export type FlexiSlmServerFrame =
       frame_ms_max: number;
     }
   | {type: 'input.read'; role: string; frame: number}
-  | {type: 'user.text'; delta?: string; final?: boolean; text?: string}
   | {type: 'error'; message: string};
 
 /**
@@ -352,6 +351,8 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
         break;
       case 'user.text':
         if (frame.final) {
+          // The kindless route checks a delegation against what was heard since the last one.
+          if (frame.text?.trim()) this.heard.push(frame.text.trim());
           this.emit({type: 'turn.done', role: 'user', transcript: frame.text ?? ''});
         } else if (frame.delta) {
           this.emit({type: 'input_transcript.added', transcript: frame.delta});
@@ -377,9 +378,6 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
             `FlexiSLM behind: ${frame.backlog_frames} frames, input lag ${frame.input_lag_ms ?? '?'} ms ` +
               `(frame p50 ${frame.frame_ms_p50} ms)`
           );
-        break;
-      case 'user.text':
-        if (frame.final && frame.text?.trim()) this.heard.push(frame.text.trim());
         break;
       case 'error':
         this.emit({type: 'error', message: frame.message});

@@ -56,7 +56,13 @@ it('sends a V5.1 delegation as a steer at once, without waiting for anything (#2
 it('passes the heard order number when the model rewrites it', async () => {
   const {events, frame, connected} = harness();
   await connected;
-  frame({type: 'user.text', final: true, text: 'My order number is W4082. Can you tell me where it is'});
+  frame({type: 'user.text', delta: '', final: true, text: 'My order number is W4082. Can you tell me where it is'});
+  // The caption is still a user turn for the voice context (#34).
+  expect(events).toContainEqual({
+    type: 'turn.done',
+    role: 'user',
+    transcript: 'My order number is W4082. Can you tell me where it is',
+  });
   frame({
     type: 'tool_call',
     frame: 4,
