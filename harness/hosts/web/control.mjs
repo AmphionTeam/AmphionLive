@@ -9,6 +9,10 @@
  *   GET  /control/hosts                     -> {ok, hosts: [{id, name, installed, version, plugin, configurable, manual}]}
  *   POST /control/hosts/pi/configure        -> pi install npm:@amphionteam/livecode-pi
  *   POST /control/hosts/claude/configure    -> npm install -g @amphionteam/livecode-claude + CLAUDE_CODE_PLUGIN_DIRS
+ *   POST /control/hosts/dsh/configure       -> merges livecode-dsh into the DSH profile (DSH quit), pnpm install, Electron
+ *   POST /control/hosts/codex/configure     -> pnpm link --global this checkout's Codex plugin, codex plugin add
+ *   GET  /control/updates                   -> {ok, repo, packages: [{host, package, installed, latest, update}]}
+ *   POST /control/hosts/<pi|claude|dsh>/update  updates the published LiveCode package of that host
  *
  * Every host (Pi, Claude Code, Codex CLI, DSH) reads the same user config at each voice start
  * (docs/reference/configuration.md), so a setting saved here applies to all of them.
@@ -20,11 +24,13 @@
  * Nothing here logs request bodies; the API key is written to .env and never sent back.
  */
 import {execFile} from 'node:child_process';
+import {createRequire} from 'node:module';
 import {randomBytes, timingSafeEqual} from 'node:crypto';
 import {constants} from 'node:fs';
-import {access, chmod, lstat, mkdir, readFile, realpath, rename, stat, unlink, writeFile} from 'node:fs/promises';
+import {access, chmod, copyFile, lstat, mkdir, readFile, realpath, rename, stat, unlink, writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {basename, delimiter, dirname, join, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 
 export const CONTROL_HEADER = 'x-livecode-control';
 /** What the page gets in place of a secret, and may send back to mean "keep the saved one". */
@@ -36,6 +42,15 @@ const PI_PACKAGE = 'npm:@amphionteam/livecode-pi';
 const CLAUDE_PACKAGE = '@amphionteam/livecode-claude';
 const BLOCK_START = '# >>> LiveCode (AmphionLive 本机配置) >>>';
 const BLOCK_END = '# <<< LiveCode <<<';
+const DSH_NAME = 'livecode-dsh';
+const DSH_PACKAGE = '@amphionteam/livecode-dsh';
+const DSH_SPEC = `npm:${DSH_PACKAGE}@^0.1.0`;
+/** The DSH desktop app: "DeepSeek Harness" on macOS, its lower-case executable on Linux. */
+const DSH_PROCESS = /DeepSeek Harness|deepseek-harness/i;
+const CODEX_PLUGIN = 'livecode-codex@livecode';
+const PNPM_SETUP_HINT = 'pnpm 还没有全局命令目录：在终端运行 pnpm setup，新开一个终端重新启动 serve.mjs，再点一键配置。';
+/** The checkout this file belongs to (harness/hosts/web -> repository root). */
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const NPMRC_HINT = '包是私有的：先在 ~/.npmrc 里配置有 read:packages 权限的 GitHub token（见 docs/get-started/install.md 第 1 步）。';
 
 /** The validator and .env helpers the hosts themselves use; absent until `pnpm build` has made dist/. */
@@ -109,7 +124,7 @@ class ControlError extends Error {
 }
 
 /**
- * options: {port: number | () => number, modelUrl, token?, home?, env?, cwd?, platform?, timeoutMs?, installTimeoutMs?}
+ * options: {port: number | () => number, modelUrl, token?, home?, env?, cwd?, platform?, repoRoot?, timeoutMs?, installTimeoutMs?}
  * `home` and `env` exist for tests: nothing here reads the real home folder or PATH when they are given.
  */
 export function createControl(options) {
@@ -118,6 +133,7 @@ export function createControl(options) {
   const env = options.env ?? process.env;
   const cwd = options.cwd ?? process.cwd();
   const platform = options.platform ?? process.platform;
+  const repoRoot = options.repoRoot ?? REPO_ROOT;
   const timeoutMs = options.timeoutMs ?? 15_000;
   const installTimeoutMs = options.installTimeoutMs ?? 300_000;
   const port = () => (typeof options.port === 'function' ? options.port() : options.port);
@@ -185,9 +201,9 @@ export function createControl(options) {
     return undefined;
   }
 
-  function run(file, args, timeout = timeoutMs) {
+  function run(file, args, timeout = timeoutMs, extraEnv = {}) {
     return new Promise(done => {
-      execFile(file, args, {env: {...env, NO_COLOR: '1', CI: '1'}, cwd: home, timeout, maxBuffer: 4 * 1024 * 1024,
+      execFile(file, args, {env: {...env, NO_COLOR: '1', CI: '1', GIT_TERMINAL_PROMPT: '0', ...extraEnv}, cwd: home, timeout, maxBuffer: 4 * 1024 * 1024,
         windowsHide: true}, (error, stdout, stderr) => {
         done({ok: !error, code: error ? (error.killed ? 'timeout' : error.code ?? 1) : 0, stdout: String(stdout ?? ''),
           stderr: String(stderr ?? '')});
@@ -422,36 +438,90 @@ export function createControl(options) {
     return status;
   }
 
+  // ------------------------------------------------------------ DSH
+
+  function dshProfileDir() {
+    return join(home, '.dsh', 'profiles', 'desktop');
+  }
+
+  /** true, false, or null when the process list cannot be read. */
+  async function dshRunning() {
+    const ps = await which('ps');
+    if (!ps) return null;
+    const result = await run(ps, ['-axo', 'command=']);
+    if (!result.ok) return null;
+    return result.stdout.split('\n').some(line => DSH_PROCESS.test(line));
+  }
+
+  /** The Electron installer next to the installed livecode-dsh, and whether its runtime is already there. */
+  async function dshElectron(profileDir) {
+    try {
+      const fromPlugin = createRequire(join(profileDir, 'node_modules', DSH_NAME, 'package.json'));
+      const installer = fromPlugin.resolve('electron/install.js');
+      const present = await stat(join(dirname(installer), 'path.txt')).then(info => info.size > 0, () => false);
+      return {installer, present};
+    } catch {
+      return {installer: null, present: false};
+    }
+  }
+
   async function dshStatus() {
-    const profileDir = join(home, '.dsh', 'profiles', 'desktop');
-    const manifest = await readJson(join(profileDir, 'package.json'));
-    const dependency = manifest?.dependencies?.['livecode-dsh'] ?? null;
+    const profileDir = dshProfileDir();
+    const manifestPath = join(profileDir, 'package.json');
+    const manifest = await readJson(manifestPath);
+    const dependency = manifest?.dependencies?.[DSH_NAME] ?? null;
     const bundles = manifest?.dsh?.profile?.bundles;
-    const bundled = Array.isArray(bundles) && bundles.includes('livecode-dsh');
-    const installed = await readJson(join(profileDir, 'node_modules', 'livecode-dsh', 'package.json'));
-    return {id: 'dsh', name: 'DSH', installed: Boolean(manifest), binary: null, version: null,
-      profile: manifest ? join(profileDir, 'package.json') : null,
-      plugin: {installed: Boolean(installed), version: installed?.version ?? null, source: dependency, configured: Boolean(dependency) && bundled},
-      configurable: false, phase2: true,
-      reason: manifest ? undefined : '没有找到 DSH 的 desktop profile：先启动一次 DSH 再完全退出。',
-      manual: ['完全退出 DSH', '在 ~/.dsh/profiles/desktop/package.json 的 dependencies 加 "livecode-dsh": "npm:@amphionteam/livecode-dsh@^0.1.0"，并把 "livecode-dsh" 加进 dsh.profile.bundles',
+    const bundled = Array.isArray(bundles) && bundles.includes(DSH_NAME);
+    const installed = await readJson(join(profileDir, 'node_modules', DSH_NAME, 'package.json'));
+    const electron = installed ? await dshElectron(profileDir) : {installer: null, present: false};
+    const handMade = Boolean(dependency) && dependency !== DSH_SPEC;
+    const status = {id: 'dsh', name: 'DSH', installed: Boolean(manifest), binary: null, version: null,
+      profile: manifest ? manifestPath : null, running: false,
+      plugin: {installed: Boolean(installed), version: installed?.version ?? null, source: dependency,
+        configured: Boolean(dependency) && bundled, electron: electron.present,
+        route: !dependency ? null : dependency.startsWith('link:') ? 'source' : 'npm'},
+      configurable: false,
+      manual: ['完全退出 DSH', `在 ~/.dsh/profiles/desktop/package.json 的 dependencies 加 "${DSH_NAME}": "${DSH_SPEC}"，并把 "${DSH_NAME}" 加进 dsh.profile.bundles`,
         'pnpm --dir ~/.dsh/profiles/desktop install', '重新打开 DSH']};
+    if (!manifest) return {...status, reason: '没有找到 DSH 的 desktop profile：先启动一次 DSH 再完全退出。'};
+    if (handMade) return {...status, reason: `profile 里已经手动配置了 ${DSH_NAME}（${dependency}），为免改坏不自动修改。`};
+    if (status.plugin.installed && status.plugin.configured && status.plugin.electron) return status;
+    if (!(await which('pnpm'))) return {...status, reason: '没有在 PATH 里找到 pnpm。'};
+    status.running = (await dshRunning()) ?? false;
+    status.configurable = true;
+    return status;
+  }
+
+  // ------------------------------------------------------------ Codex CLI
+
+  function codexPaths() {
+    const dir = join(repoRoot, 'harness', 'hosts', 'codex-cli');
+    return {dir, plugin: join(dir, 'plugin'), host: join(dir, 'dist', 'src', 'host.js')};
   }
 
   async function codexStatus() {
     const bin = await which('codex');
+    const paths = codexPaths();
+    const built = await stat(paths.host).then(() => true, () => false);
+    const commands = Boolean(await which('livecode-codex-host')) && Boolean(await which('livecode-codex-hook'));
     const status = {id: 'codex', name: 'Codex CLI', installed: Boolean(bin), binary: bin ?? null,
       version: await version(bin, text => text.trim().split('\n')[0].split(/\s+/).pop()),
-      plugin: {installed: false, version: null, source: null, configured: false}, configurable: false, phase2: true,
+      plugin: {installed: false, version: null, source: null, configured: false, commands, route: 'source'},
+      configurable: false,
       manual: ['Codex CLI 没有发布的包，需要从源码安装（docs/get-started/from-source.md#codex-cli）：',
         'pnpm --dir harness/hosts/codex-cli link --global', 'livecode-codex install', '在 Codex CLI 的 /hooks 里启用 LiveCode 的 7 个 hook']};
     if (!bin) return {...status, reason: '没有在 PATH 里找到 codex。'};
     const list = await run(bin, ['plugin', 'list']);
-    const row = list.stdout.split('\n').find(line => /^livecode-codex@/.test(line.trim()));
+    const row = list.stdout.split('\n').find(line => line.trim().startsWith(`${CODEX_PLUGIN} `) || line.trim().startsWith(`${CODEX_PLUGIN}\t`));
     if (row) {
-      const [, state, ver] = /^\S+\s+(.+?)\s{2,}(\S+)\s{2,}/.exec(row.trim()) ?? [];
-      status.plugin = {installed: true, version: ver ?? null, source: 'livecode-codex@livecode', configured: /enabled/.test(state ?? '')};
+      const [, state, ver] = /^\S+\s+(.+?)\s{2,}(\S+)(?:\s{2,}|$)/.exec(row.trim()) ?? [];
+      status.plugin = {...status.plugin, installed: /installed/i.test(state ?? row) && !/not installed/i.test(state ?? row),
+        version: ver ?? null, source: CODEX_PLUGIN, configured: /enabled/i.test(state ?? '') && !/disabled/i.test(state ?? '')};
     }
+    if (status.plugin.installed && status.plugin.configured && commands) return status;
+    if (!built) return {...status, reason: '一键配置用这份仓库的源码：先在仓库根目录运行 pnpm install && pnpm build。'};
+    if (!(await which('pnpm'))) return {...status, reason: '没有在 PATH 里找到 pnpm。'};
+    status.configurable = true;
     return status;
   }
 
@@ -509,6 +579,204 @@ export function createControl(options) {
       host: await claudeStatus()};
   }
 
+  function stamp() {
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+  }
+
+  async function requireDshQuit() {
+    const running = await dshRunning();
+    if (running) throw new ControlError(409, 'dsh_running', 'DSH 还开着：请先完全退出 DSH（从菜单退出，不只是关窗口），再点一次。');
+    if (running === null) throw new ControlError(409, 'dsh_unknown', '没法确认 DSH 是否已退出（读不到进程列表），请按手动步骤操作。');
+  }
+
+  /** Downloads Electron's runtime for the pet once; livecode-dsh 0.1.0 does not do it itself. */
+  async function dshElectronInstall(profileDir) {
+    const electron = await dshElectron(profileDir);
+    if (electron.present) return undefined;
+    if (!electron.installer) throw new ControlError(502, 'command_failed', 'LiveCode 已装进 DSH，但没找到 Electron 的安装脚本，桌宠可能打不开。');
+    const result = await run(process.execPath, [electron.installer], installTimeoutMs);
+    if (!result.ok || !(await dshElectron(profileDir)).present) {
+      const failure = installFailure(result, '下载 Electron 运行时');
+      failure.message = `LiveCode 已装进 DSH，但 Electron 运行时（桌宠用，100 MB 以上）没下载成功；网络好的时候再点一次一键配置即可。`;
+      throw failure;
+    }
+    return '下载了桌宠用的 Electron 运行时';
+  }
+
+  async function configureDsh() {
+    const status = await dshStatus();
+    if (!status.configurable) {
+      if (status.plugin.installed && status.plugin.configured && status.plugin.electron)
+        return {ok: true, changes: [], message: 'DSH 已经装好了 LiveCode。', host: status};
+      throw new ControlError(409, 'not_configurable', status.reason ?? '现在没法一键配置 DSH。');
+    }
+    await requireDshQuit();
+    const profileDir = dshProfileDir();
+    const manifestPath = join(profileDir, 'package.json');
+    const original = await readFile(manifestPath, 'utf8');
+    const manifest = JSON.parse(original);
+    const changes = [];
+    let output = '';
+    const bundles = manifest.dsh?.profile?.bundles;
+    const needsEdit = manifest.dependencies?.[DSH_NAME] !== DSH_SPEC || !(Array.isArray(bundles) && bundles.includes(DSH_NAME));
+    if (needsEdit || !status.plugin.installed) {
+      const backup = `${manifestPath}.bak-livecode-${stamp()}`;
+      if (needsEdit) {
+        if (bundles !== undefined && !Array.isArray(bundles))
+          throw new ControlError(409, 'not_configurable', 'profile 里的 dsh.profile.bundles 不是列表，为免改坏不自动修改。');
+        manifest.dependencies = {...(manifest.dependencies ?? {}), [DSH_NAME]: DSH_SPEC};
+        manifest.dsh ??= {};
+        manifest.dsh.profile ??= {};
+        manifest.dsh.profile.bundles = [...(bundles ?? []), ...(bundles?.includes(DSH_NAME) ? [] : [DSH_NAME])];
+        await copyFile(manifestPath, backup);
+        const mode = await stat(manifestPath).then(info => info.mode & 0o777, () => 0o644);
+        await writeAtomic(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, mode);
+        changes.push(`在 ${manifestPath} 加入 ${DSH_NAME}（原文件备份为 ${basename(backup)}）`);
+      }
+      const result = await run(await which('pnpm'), ['--dir', profileDir, 'install'], installTimeoutMs);
+      if (!result.ok) {
+        if (needsEdit) await writeAtomic(manifestPath, original, await stat(manifestPath).then(info => info.mode & 0o777, () => 0o644));
+        const failure = installFailure(result, `pnpm --dir ${profileDir} install`);
+        if (needsEdit) failure.message += ' profile 已还原，DSH 不受影响。';
+        throw failure;
+      }
+      output = tail(result.stdout || result.stderr);
+      changes.push(`运行了 pnpm --dir ${profileDir} install`);
+    }
+    try {
+      const electron = await dshElectronInstall(profileDir);
+      if (electron) changes.push(electron);
+    } catch (error) {
+      if (error instanceof ControlError) error.extra = {...error.extra, changes};
+      throw error;
+    }
+    return {ok: true, changes, output, message: '已装好。重新打开 DSH，进入对话后输入框旁会出现麦克风按钮，也可以输入 /live。',
+      host: await dshStatus()};
+  }
+
+  async function configureCodex() {
+    const status = await codexStatus();
+    if (!status.configurable) {
+      if (status.plugin.installed && status.plugin.configured && status.plugin.commands)
+        return {ok: true, changes: [], message: 'Codex CLI 已经装好了 LiveCode。', host: status};
+      throw new ControlError(409, 'not_configurable', status.reason ?? '现在没法一键配置 Codex CLI。');
+    }
+    const paths = codexPaths();
+    const pnpm = await which('pnpm');
+    const changes = [];
+    const outputs = [];
+    if (!status.plugin.commands) {
+      const linked = await run(pnpm, ['--dir', paths.dir, 'link', '--global'], installTimeoutMs);
+      if (!linked.ok) {
+        const failure = installFailure(linked, 'pnpm link --global');
+        if (/PNPM_HOME|pnpm setup|global bin/i.test(`${linked.stdout}\n${linked.stderr}`)) failure.extra.hint = PNPM_SETUP_HINT;
+        throw failure;
+      }
+      outputs.push(linked.stdout || linked.stderr);
+      changes.push(`运行了 pnpm --dir ${paths.dir} link --global（livecode-codex-host、livecode-codex-hook 指向这份仓库）`);
+    }
+    const added = await run(status.binary, ['plugin', 'marketplace', 'add', paths.plugin]);
+    if (!added.ok && !/already/i.test(`${added.stdout}\n${added.stderr}`)) throw installFailure(added, 'codex plugin marketplace add');
+    const plugin = await run(status.binary, ['plugin', 'add', CODEX_PLUGIN]);
+    if (!plugin.ok && !/already/i.test(`${plugin.stdout}\n${plugin.stderr}`)) throw installFailure(plugin, `codex plugin add ${CODEX_PLUGIN}`);
+    outputs.push(added.stdout || added.stderr, plugin.stdout || plugin.stderr);
+    changes.push(`运行了 codex plugin marketplace add 和 codex plugin add ${CODEX_PLUGIN}`);
+    const after = await codexStatus();
+    const message = after.plugin.commands
+      ? '已注册。启动 Codex CLI，打开 /hooks 审核并启用 LiveCode 的 7 个 hook，然后输入 $live start。'
+      : '已注册，但 livecode-codex-host 不在当前 PATH 里：运行 pnpm setup 并新开终端，再启动 Codex CLI；然后在 /hooks 启用 LiveCode 的 7 个 hook。';
+    return {ok: true, changes, output: tail(outputs.filter(Boolean).join('\n')), message, host: after};
+  }
+
+  // ------------------------------------------------------------ updates
+
+  /** -1, 0 or 1 for two x.y.z versions; prerelease tags compare as text. */
+  function compareVersions(a, b) {
+    const parse = v => String(v).replace(/^v/, '').split(/[.+-]/);
+    const [x, y] = [parse(a), parse(b)];
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+      const [p, q] = [x[i] ?? '0', y[i] ?? '0'];
+      const [m, n] = [Number(p), Number(q)];
+      const diff = Number.isFinite(m) && Number.isFinite(n) ? m - n : p.localeCompare(q);
+      if (diff) return Math.sign(diff);
+    }
+    return 0;
+  }
+
+  async function latestVersion(npm, name) {
+    if (!npm) return {latest: null, error: '没有在 PATH 里找到 npm。'};
+    const result = await run(npm, ['view', name, 'version']);
+    const output = `${result.stdout}\n${result.stderr}`;
+    if (!result.ok) {
+      return {latest: null, error: /E401|E403|ENEEDAUTH|E404|401 Unauthorized|404 Not Found/i.test(output)
+        ? '查不到最新版本：' + NPMRC_HINT : '查不到最新版本（npm view 没有成功）。'};
+    }
+    return {latest: result.stdout.trim().split('\n').pop() || null};
+  }
+
+  async function repoState() {
+    const git = await which('git');
+    if (!git) return {head: null, error: '没有在 PATH 里找到 git。'};
+    const at = args => run(git, ['-C', repoRoot, ...args]);
+    const head = await at(['rev-parse', 'HEAD']);
+    if (!head.ok) return {head: null, error: '这份 serve.mjs 不在 git 仓库里。'};
+    const branch = (await at(['rev-parse', '--abbrev-ref', 'HEAD'])).stdout.trim() || null;
+    const remote = await at(['ls-remote', 'origin', 'refs/heads/main']);
+    const sha = remote.ok ? remote.stdout.trim().split(/\s+/)[0] || null : null;
+    const state = {path: repoRoot, head: head.stdout.trim().slice(0, 7), branch, remote: sha?.slice(0, 7) ?? null};
+    if (!sha) return {...state, behind: null, error: '连不上远程仓库，没法检查更新。'};
+    const known = (await at(['cat-file', '-e', `${sha}^{commit}`])).ok;
+    const contains = known && (await at(['merge-base', '--is-ancestor', sha, 'HEAD'])).ok;
+    return {...state, behind: !contains};
+  }
+
+  async function updates() {
+    const npm = await which('npm');
+    const [pi, claude, dsh, repo] = await Promise.all([piStatus(), claudeStatus(), dshStatus(), repoState()]);
+    const candidates = [
+      pi.plugin.installed && pi.plugin.route === 'npm' && {host: 'pi', name: 'Pi', package: '@amphionteam/livecode-pi', installed: pi.plugin.version},
+      claude.plugin.installed && {host: 'claude', name: 'Claude Code', package: CLAUDE_PACKAGE, installed: claude.plugin.version},
+      dsh.plugin.installed && dsh.plugin.route === 'npm' && {host: 'dsh', name: 'DSH', package: DSH_PACKAGE, installed: dsh.plugin.version},
+    ].filter(Boolean);
+    const packages = await Promise.all(candidates.map(async item => {
+      const {latest, error} = await latestVersion(npm, item.package);
+      const update = Boolean(latest && item.installed && compareVersions(latest, item.installed) > 0);
+      return {...item, latest, update, ...(error ? {error} : {})};
+    }));
+    return {ok: true, repo, packages, source: [pi.plugin.route === 'source' && 'Pi', dsh.plugin.route === 'source' && 'DSH',
+      'Codex CLI'].filter(Boolean)};
+  }
+
+  async function updateHost(id) {
+    const npm = await which('npm');
+    if (id === 'pi') {
+      const status = await piStatus();
+      if (!status.plugin.installed || status.plugin.route !== 'npm') throw new ControlError(409, 'not_configurable', 'Pi 没有装发布版的 LiveCode。');
+      const result = await run(status.binary, ['update', PI_PACKAGE], installTimeoutMs);
+      if (!result.ok) throw installFailure(result, `pi update ${PI_PACKAGE}`);
+      return {ok: true, changes: [`运行了 pi update ${PI_PACKAGE}`], output: tail(result.stdout || result.stderr),
+        message: '已更新。重启 Pi 后生效。'};
+    }
+    if (id === 'claude') {
+      const status = await claudeStatus();
+      if (!status.plugin.installed) throw new ControlError(409, 'not_configurable', 'Claude Code 没有装 LiveCode。');
+      const result = await run(npm, ['install', '-g', `${CLAUDE_PACKAGE}@latest`], installTimeoutMs);
+      if (!result.ok) throw installFailure(result, `npm install -g ${CLAUDE_PACKAGE}@latest`);
+      return {ok: true, changes: [`运行了 npm install -g ${CLAUDE_PACKAGE}@latest`], output: tail(result.stdout || result.stderr),
+        message: '已更新。重启 Claude Code 后生效。'};
+    }
+    const status = await dshStatus();
+    if (!status.plugin.installed || status.plugin.route !== 'npm') throw new ControlError(409, 'not_configurable', 'DSH 没有装发布版的 LiveCode。');
+    await requireDshQuit();
+    const profileDir = dshProfileDir();
+    const result = await run(await which('pnpm'), ['--dir', profileDir, 'update', DSH_NAME], installTimeoutMs);
+    if (!result.ok) throw installFailure(result, `pnpm --dir ${profileDir} update ${DSH_NAME}`);
+    return {ok: true, changes: [`运行了 pnpm --dir ${profileDir} update ${DSH_NAME}`], output: tail(result.stdout || result.stderr),
+      message: '已更新。重新打开 DSH 后生效。'};
+  }
+
   async function exclusive(task) {
     if (busy) throw new ControlError(409, 'busy', '另一个配置还在进行，请稍候。');
     busy = true;
@@ -530,6 +798,11 @@ export function createControl(options) {
     if (pathname === '/control/hosts' && method === 'GET') return hosts();
     if (pathname === '/control/hosts/pi/configure' && method === 'POST') return exclusive(configurePi);
     if (pathname === '/control/hosts/claude/configure' && method === 'POST') return exclusive(configureClaude);
+    if (pathname === '/control/hosts/dsh/configure' && method === 'POST') return exclusive(configureDsh);
+    if (pathname === '/control/hosts/codex/configure' && method === 'POST') return exclusive(configureCodex);
+    if (pathname === '/control/updates' && method === 'GET') return updates();
+    const update = /^\/control\/hosts\/(pi|claude|dsh)\/update$/.exec(pathname);
+    if (update && method === 'POST') return exclusive(() => updateHost(update[1]));
     throw new ControlError(404, 'not_found', '没有这个接口。');
   }
 

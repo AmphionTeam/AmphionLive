@@ -1,6 +1,16 @@
 // harness/hosts/web/control.mjs: 本机配置, the local control API behind serve.mjs. Everything runs against a temporary
-// HOME and fake `pi`, `claude` and `npm` executables on a temporary PATH; the real ~/.config and ~/.pi are never read.
-import {chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
+// HOME and fake `pi`, `claude`, `npm`, `pnpm`, `codex` and `ps` executables on a temporary PATH; the real ~/.config and ~/.pi are never read.
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import {createServer, request as httpRequest, Server} from 'node:http';
 import {AddressInfo} from 'node:net';
 import {tmpdir} from 'node:os';
@@ -43,6 +53,36 @@ const FAKE_CLAUDE = `#!/bin/sh
 [ "$1" = "--version" ] && echo "2.1.0 (Claude Code)"
 `;
 
+const FAKE_PNPM = `#!/bin/sh
+# pnpm --dir <dir> install|update|link
+dir="$2"; action="$3"
+if [ -n "$FAKE_PNPM_FAIL" ]; then echo "ERR_PNPM_FETCH_401 GET https://npm.pkg.github.com: Unauthorized" >&2; exit 1; fi
+case "$action" in
+  install|update)
+    pkg="$dir/node_modules/livecode-dsh"
+    mkdir -p "$pkg/node_modules/electron"
+    printf '{"name":"@amphionteam/livecode-dsh","version":"0.1.%s"}' "\${FAKE_DSH_PATCH:-0}" > "$pkg/package.json"
+    printf '{"name":"electron","version":"44.9.0"}' > "$pkg/node_modules/electron/package.json"
+    echo 'require("node:fs").writeFileSync(require("node:path").join(__dirname, "path.txt"), "Electron.app")' > "$pkg/node_modules/electron/install.js"
+    echo "done" ;;
+  link)
+    if [ -n "$FAKE_PNPM_NOHOME" ]; then echo "ERR_PNPM_NO_GLOBAL_BIN_DIR Unable to find the global bin directory. Run pnpm setup" >&2; exit 1; fi
+    for name in livecode-codex-host livecode-codex-hook; do printf '#!/bin/sh\n' > "$FAKE_BIN/$name"; chmod +x "$FAKE_BIN/$name"; done
+    echo "linked" ;;
+esac
+`;
+
+const FAKE_CODEX = `#!/bin/sh
+case "$1 $2" in
+  "--version ") echo "codex-cli 0.169.1" ;;
+  "plugin list")
+    echo "PLUGIN                   STATUS              VERSION  SOURCE"
+    [ -f "$HOME/codex-added" ] && echo "livecode-codex@livecode  installed, enabled  0.1.0    /x" ;;
+  "plugin marketplace") echo "$4" > "$HOME/codex-marketplace" ;;
+  "plugin add") [ "$3" = "livecode-codex@livecode" ] && touch "$HOME/codex-added" ;;
+esac
+`;
+
 function writeExecutable(path: string, text: string) {
   writeFileSync(path, text);
   chmodSync(path, 0o755);
@@ -63,8 +103,17 @@ describe('control.mjs', () => {
 
   async function start(extraEnv: Record<string, string> = {}) {
     env = {PATH: `${bin}:/usr/bin:/bin`, HOME: home, SHELL: '/bin/zsh', ...extraEnv};
-    const control = createControl({port: () => port, token: TOKEN, home, env, cwd: home, modelUrl: 'ws://127.0.0.1:1/',
-      timeoutMs: 5000, installTimeoutMs: 5000});
+    const control = createControl({
+      port: () => port,
+      token: TOKEN,
+      home,
+      env,
+      cwd: home,
+      repoRoot: join(root, 'repo'),
+      modelUrl: 'ws://127.0.0.1:1/',
+      timeoutMs: 5000,
+      installTimeoutMs: 5000,
+    });
     server = createServer((request, response) => {
       const {pathname} = new URL(request.url!, 'http://localhost');
       control.handle(request, response, pathname);
@@ -74,7 +123,11 @@ describe('control.mjs', () => {
   }
 
   /** A request with full control over Host and Origin, which fetch does not allow. */
-  function call(method: string, path: string, {body, headers = {}}: {body?: unknown; headers?: Record<string, string>} = {}): Promise<Reply> {
+  function call(
+    method: string,
+    path: string,
+    {body, headers = {}}: {body?: unknown; headers?: Record<string, string>} = {}
+  ): Promise<Reply> {
     const base: Record<string, string> = {host: `localhost:${port}`, 'x-livecode-control': TOKEN};
     if (method !== 'GET') base.origin = `http://localhost:${port}`;
     if (body !== undefined) base['content-type'] = 'application/json';
@@ -117,25 +170,41 @@ describe('control.mjs', () => {
     });
 
     it('refuses a missing or wrong token', async () => {
-      expect((await call('GET', '/control/session', {headers: {'x-livecode-control': ''}})).status).toBe(401);
-      expect((await call('GET', '/control/config', {headers: {'x-livecode-control': 'nope'}})).body.error).toBe('bad_token');
+      expect(
+        (await call('GET', '/control/session', {headers: {'x-livecode-control': ''}})).status
+      ).toBe(401);
+      expect(
+        (await call('GET', '/control/config', {headers: {'x-livecode-control': 'nope'}})).body.error
+      ).toBe('bad_token');
     });
 
     it('refuses another Host (DNS rebinding) even with the token', async () => {
       const reply = await call('GET', '/control/config', {headers: {host: `evil.example:${port}`}});
       expect(reply).toMatchObject({status: 403, body: {error: 'bad_host'}});
-      expect((await call('GET', '/control/config', {headers: {host: 'localhost:1'}})).status).toBe(403);
+      expect((await call('GET', '/control/config', {headers: {host: 'localhost:1'}})).status).toBe(
+        403
+      );
     });
 
     it('refuses a foreign Origin, a cross-site fetch and a write without Origin', async () => {
-      expect((await call('GET', '/control/config', {headers: {origin: 'http://evil.example'}})).body.error).toBe('bad_origin');
-      expect((await call('GET', '/control/config', {headers: {'sec-fetch-site': 'cross-site'}})).status).toBe(403);
-      expect((await call('PUT', '/control/config', {body: {frontend: null}, headers: {origin: ''}})).body.error).toBe('bad_origin');
+      expect(
+        (await call('GET', '/control/config', {headers: {origin: 'http://evil.example'}})).body
+          .error
+      ).toBe('bad_origin');
+      expect(
+        (await call('GET', '/control/config', {headers: {'sec-fetch-site': 'cross-site'}})).status
+      ).toBe(403);
+      expect(
+        (await call('PUT', '/control/config', {body: {frontend: null}, headers: {origin: ''}})).body
+          .error
+      ).toBe('bad_origin');
       expect(existsSync(join(home, '.config'))).toBe(false);
     });
 
     it('wants JSON for writes', async () => {
-      const reply = await call('POST', '/control/hosts/pi/configure', {headers: {'content-type': 'text/plain'}});
+      const reply = await call('POST', '/control/hosts/pi/configure', {
+        headers: {'content-type': 'text/plain'},
+      });
       expect(reply.status).toBe(415);
       expect(existsSync(join(home, 'pi-installed'))).toBe(false);
     });
@@ -149,51 +218,96 @@ describe('control.mjs', () => {
     it('writes a validated file, owner-only, and keeps the other sections', async () => {
       mkdirSync(join(home, '.config', 'livecode'), {recursive: true});
       writeFileSync(file(), JSON.stringify({switches: {remember: true, notify: true}}));
-      expect((await call('GET', '/control/config')).body).toMatchObject({exists: true, frontend: null, other: ['switches']});
-      const reply = await call('PUT', '/control/config', {body: {frontend: {provider: 'amphionlive-1',
-        websocketUrl: 'ws://10.0.0.2:8765/?token=s3cret', voice: 'vivian', promptLanguage: ''}}});
+      expect((await call('GET', '/control/config')).body).toMatchObject({
+        exists: true,
+        frontend: null,
+        other: ['switches'],
+      });
+      const reply = await call('PUT', '/control/config', {
+        body: {
+          frontend: {
+            provider: 'amphionlive-1',
+            websocketUrl: 'ws://10.0.0.2:8765/?token=s3cret',
+            voice: 'vivian',
+            promptLanguage: '',
+          },
+        },
+      });
       expect(reply.status).toBe(200);
       const saved = JSON.parse(readFileSync(file(), 'utf8'));
-      expect(saved).toEqual({switches: {remember: true, notify: true},
-        frontend: {provider: 'amphionlive-1', websocketUrl: 'ws://10.0.0.2:8765/?token=s3cret', voice: 'vivian'}});
+      expect(saved).toEqual({
+        switches: {remember: true, notify: true},
+        frontend: {
+          provider: 'amphionlive-1',
+          websocketUrl: 'ws://10.0.0.2:8765/?token=s3cret',
+          voice: 'vivian',
+        },
+      });
       expect(statSync(file()).mode & 0o777).toBe(0o600);
       expect(JSON.stringify(reply.body)).not.toContain('s3cret');
       expect(reply.body.frontend.websocketUrl).toBe(`ws://10.0.0.2:8765/?token=${MASK}`);
     });
 
     it('keeps a masked secret when the page sends the mask back', async () => {
-      await call('PUT', '/control/config', {body: {frontend: {provider: 'amphionlive-1', websocketUrl: 'ws://h:1/?key=abc&x=1'}}});
+      await call('PUT', '/control/config', {
+        body: {frontend: {provider: 'amphionlive-1', websocketUrl: 'ws://h:1/?key=abc&x=1'}},
+      });
       const {body} = await call('GET', '/control/config');
       await call('PUT', '/control/config', {body: {frontend: {...body.frontend, voice: 'ryan'}}});
-      expect(JSON.parse(readFileSync(file(), 'utf8')).frontend).toEqual({provider: 'amphionlive-1', websocketUrl: 'ws://h:1/?key=abc&x=1', voice: 'ryan'});
+      expect(JSON.parse(readFileSync(file(), 'utf8')).frontend).toEqual({
+        provider: 'amphionlive-1',
+        websocketUrl: 'ws://h:1/?key=abc&x=1',
+        voice: 'ryan',
+      });
     });
 
     it('refuses what the hosts would refuse, and leaves the file alone', async () => {
-      await call('PUT', '/control/config', {body: {frontend: {provider: 'amphionlive-1', websocketUrl: 'ws://h:1/'}}});
+      await call('PUT', '/control/config', {
+        body: {frontend: {provider: 'amphionlive-1', websocketUrl: 'ws://h:1/'}},
+      });
       const before = readFileSync(file(), 'utf8');
       const bad = await call('PUT', '/control/config', {body: {frontend: {provider: 'nope'}}});
       expect(bad).toMatchObject({status: 400, body: {error: 'invalid'}});
       expect(bad.body.message).toContain('frontend.provider must be one of');
-      expect((await call('PUT', '/control/config', {body: {frontend: {colour: 'red'}}})).body.message)
-        .toBe('Unknown configuration field: frontend.colour');
-      expect((await call('PUT', '/control/config', {body: {frontend: {provider: 'openai-realtime', baseUrl: 'ftp://x'}}})).status).toBe(400);
+      expect(
+        (await call('PUT', '/control/config', {body: {frontend: {colour: 'red'}}})).body.message
+      ).toBe('Unknown configuration field: frontend.colour');
+      expect(
+        (
+          await call('PUT', '/control/config', {
+            body: {frontend: {provider: 'openai-realtime', baseUrl: 'ftp://x'}},
+          })
+        ).status
+      ).toBe(400);
       expect(readFileSync(file(), 'utf8')).toBe(before);
     });
 
     it('saves the API key to .env and never returns it', async () => {
-      const reply = await call('PUT', '/control/config', {body: {frontend: {provider: 'openai-realtime'}, apiKey: 'sk-live-abcdefghijklmnop1234'}});
-      expect(reply.body.apiKey).toEqual({env: 'LIVECODE_REALTIME_API_KEY', set: true, needed: true});
+      const reply = await call('PUT', '/control/config', {
+        body: {frontend: {provider: 'openai-realtime'}, apiKey: 'sk-live-abcdefghijklmnop1234'},
+      });
+      expect(reply.body.apiKey).toEqual({
+        env: 'LIVECODE_REALTIME_API_KEY',
+        set: true,
+        needed: true,
+      });
       const envFile = join(home, '.config', 'livecode', '.env');
-      expect(readFileSync(envFile, 'utf8')).toBe('LIVECODE_REALTIME_API_KEY=sk-live-abcdefghijklmnop1234\n');
+      expect(readFileSync(envFile, 'utf8')).toBe(
+        'LIVECODE_REALTIME_API_KEY=sk-live-abcdefghijklmnop1234\n'
+      );
       expect(statSync(envFile).mode & 0o777).toBe(0o600);
       const read = await call('GET', '/control/config');
       expect(JSON.stringify(read.body)).not.toContain('sk-live');
-      await call('PUT', '/control/config', {body: {frontend: {provider: 'openai-realtime', voice: 'marin'}, apiKey: MASK}});
+      await call('PUT', '/control/config', {
+        body: {frontend: {provider: 'openai-realtime', voice: 'marin'}, apiKey: MASK},
+      });
       expect(readFileSync(envFile, 'utf8')).toContain('sk-live-abcdefghijklmnop1234');
     });
 
     it('goes back to the ChatGPT login by removing frontend', async () => {
-      await call('PUT', '/control/config', {body: {frontend: {provider: 'amphionlive-1-qa', websocketUrl: 'ws://h:1/'}}});
+      await call('PUT', '/control/config', {
+        body: {frontend: {provider: 'amphionlive-1-qa', websocketUrl: 'ws://h:1/'}},
+      });
       await call('PUT', '/control/config', {body: {frontend: null}});
       expect(JSON.parse(readFileSync(file(), 'utf8'))).toEqual({});
     });
@@ -201,7 +315,10 @@ describe('control.mjs', () => {
     it('does not overwrite a file it cannot read', async () => {
       mkdirSync(join(home, '.config', 'livecode'), {recursive: true});
       writeFileSync(file(), '{"frontend": ');
-      expect((await call('GET', '/control/config')).body).toMatchObject({exists: true, editable: false});
+      expect((await call('GET', '/control/config')).body).toMatchObject({
+        exists: true,
+        editable: false,
+      });
       expect((await call('PUT', '/control/config', {body: {frontend: null}})).status).toBe(409);
       expect(readFileSync(file(), 'utf8')).toBe('{"frontend": ');
     });
@@ -210,28 +327,54 @@ describe('control.mjs', () => {
   describe('hosts', () => {
     it('detects Pi and installs LiveCode into it', async () => {
       await start();
-      const before = (await call('GET', '/control/hosts')).body.hosts.find((h: any) => h.id === 'pi');
-      expect(before).toMatchObject({installed: true, version: '9.9.9', configurable: true, plugin: {installed: false}});
+      const before = (await call('GET', '/control/hosts')).body.hosts.find(
+        (h: any) => h.id === 'pi'
+      );
+      expect(before).toMatchObject({
+        installed: true,
+        version: '9.9.9',
+        configurable: true,
+        plugin: {installed: false},
+      });
       const reply = await call('POST', '/control/hosts/pi/configure', {body: {}});
       expect(reply.status).toBe(200);
       expect(reply.body.changes).toEqual(['运行了 pi install npm:@amphionteam/livecode-pi']);
-      expect(reply.body.host).toMatchObject({configurable: false,
-        plugin: {installed: true, version: '0.1.0', source: 'npm:@amphionteam/livecode-pi', route: 'npm'}});
-      expect((await call('POST', '/control/hosts/pi/configure', {body: {}})).body.changes).toEqual([]);
+      expect(reply.body.host).toMatchObject({
+        configurable: false,
+        plugin: {
+          installed: true,
+          version: '0.1.0',
+          source: 'npm:@amphionteam/livecode-pi',
+          route: 'npm',
+        },
+      });
+      expect((await call('POST', '/control/hosts/pi/configure', {body: {}})).body.changes).toEqual(
+        []
+      );
     });
 
     it('installs the Claude Code plugin and loads it from the shell profile once', async () => {
       writeFileSync(join(home, '.zshrc'), 'export EDITOR=vim\n');
       await start();
-      const before = (await call('GET', '/control/hosts')).body.hosts.find((h: any) => h.id === 'claude');
-      expect(before).toMatchObject({installed: true, version: '2.1.0', configurable: true, plugin: {installed: false, configured: false}});
+      const before = (await call('GET', '/control/hosts')).body.hosts.find(
+        (h: any) => h.id === 'claude'
+      );
+      expect(before).toMatchObject({
+        installed: true,
+        version: '2.1.0',
+        configurable: true,
+        plugin: {installed: false, configured: false},
+      });
       const reply = await call('POST', '/control/hosts/claude/configure', {body: {}});
       expect(reply.status).toBe(200);
       const dir = join(home, 'npm-global', '@amphionteam', 'livecode-claude');
       const profile = readFileSync(join(home, '.zshrc'), 'utf8');
       expect(profile.startsWith('export EDITOR=vim\n')).toBe(true);
       expect(profile).toContain(`export CLAUDE_CODE_PLUGIN_DIRS="${dir}"`);
-      expect(reply.body.host).toMatchObject({configurable: false, plugin: {installed: true, version: '0.1.0', configured: true}});
+      expect(reply.body.host).toMatchObject({
+        configurable: false,
+        plugin: {installed: true, version: '0.1.0', configured: true},
+      });
       await call('POST', '/control/hosts/claude/configure', {body: {}});
       expect(readFileSync(join(home, '.zshrc'), 'utf8')).toBe(profile);
     });
@@ -239,10 +382,14 @@ describe('control.mjs', () => {
     it('leaves a hand-made CLAUDE_CODE_PLUGIN_DIRS alone', async () => {
       writeFileSync(join(home, '.zshrc'), 'export CLAUDE_CODE_PLUGIN_DIRS=/somewhere\n');
       await start();
-      const claude = (await call('GET', '/control/hosts')).body.hosts.find((h: any) => h.id === 'claude');
+      const claude = (await call('GET', '/control/hosts')).body.hosts.find(
+        (h: any) => h.id === 'claude'
+      );
       expect(claude.configurable).toBe(false);
       expect((await call('POST', '/control/hosts/claude/configure', {body: {}})).status).toBe(409);
-      expect(readFileSync(join(home, '.zshrc'), 'utf8')).toBe('export CLAUDE_CODE_PLUGIN_DIRS=/somewhere\n');
+      expect(readFileSync(join(home, '.zshrc'), 'utf8')).toBe(
+        'export CLAUDE_CODE_PLUGIN_DIRS=/somewhere\n'
+      );
     });
 
     it('explains a registry refusal without echoing the token', async () => {
@@ -261,21 +408,225 @@ describe('control.mjs', () => {
       const hosts = (await call('GET', '/control/hosts')).body.hosts;
       expect(hosts.map((h: any) => h.id)).toEqual(['pi', 'claude', 'dsh', 'codex']);
       expect(hosts[0]).toMatchObject({installed: false, configurable: false});
-      expect(hosts[2]).toMatchObject({installed: false, configurable: false, phase2: true});
-      expect(hosts[3]).toMatchObject({installed: false, configurable: false, phase2: true});
+      expect(hosts[2]).toMatchObject({installed: false, configurable: false});
+      expect(hosts[3]).toMatchObject({installed: false, configurable: false});
       expect((await call('POST', '/control/hosts/pi/configure', {body: {}})).status).toBe(409);
-      expect((await call('POST', '/control/hosts/dsh/configure', {body: {}})).status).toBe(404);
+      expect((await call('POST', '/control/hosts/dsh/configure', {body: {}})).status).toBe(409);
+      expect((await call('POST', '/control/hosts/codex/configure', {body: {}})).status).toBe(409);
     });
 
     it('reads the DSH profile', async () => {
       const profile = join(home, '.dsh', 'profiles', 'desktop');
       mkdirSync(join(profile, 'node_modules', 'livecode-dsh'), {recursive: true});
-      writeFileSync(join(profile, 'package.json'), JSON.stringify({dependencies: {'livecode-dsh': 'npm:@amphionteam/livecode-dsh@^0.1.0'},
-        dsh: {profile: {bundles: ['@deepseek-ai/dsh-base', 'livecode-dsh']}}}));
-      writeFileSync(join(profile, 'node_modules', 'livecode-dsh', 'package.json'), '{"version":"0.1.0"}');
+      writeFileSync(
+        join(profile, 'package.json'),
+        JSON.stringify({
+          dependencies: {'livecode-dsh': 'npm:@amphionteam/livecode-dsh@^0.1.0'},
+          dsh: {profile: {bundles: ['@deepseek-ai/dsh-base', 'livecode-dsh']}},
+        })
+      );
+      writeFileSync(
+        join(profile, 'node_modules', 'livecode-dsh', 'package.json'),
+        '{"version":"0.1.0"}'
+      );
       await start();
       const dsh = (await call('GET', '/control/hosts')).body.hosts.find((h: any) => h.id === 'dsh');
-      expect(dsh).toMatchObject({installed: true, plugin: {installed: true, version: '0.1.0', configured: true}});
+      expect(dsh).toMatchObject({
+        installed: true,
+        plugin: {installed: true, version: '0.1.0', configured: true},
+      });
+    });
+  });
+
+  describe('DSH', () => {
+    const profile = () => join(home, '.dsh', 'profiles', 'desktop');
+    const manifest = () => JSON.parse(readFileSync(join(profile(), 'package.json'), 'utf8'));
+    const ORIGINAL = {
+      name: 'dsh-profile-desktop',
+      private: true,
+      dependencies: {'@deepseek-ai/dsh-base': '^0.2.0'},
+      dsh: {
+        profile: {bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'], theme: 'dark'},
+      },
+    };
+
+    beforeEach(() => {
+      mkdirSync(profile(), {recursive: true});
+      writeFileSync(join(profile(), 'package.json'), JSON.stringify(ORIGINAL, null, 2));
+      writeExecutable(join(bin, 'pnpm'), FAKE_PNPM);
+      writeExecutable(
+        join(bin, 'ps'),
+        '#!/bin/sh\necho "/usr/bin/zsh"\n[ -n "$FAKE_DSH_RUNNING" ] && echo "/Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness"\nexit 0\n'
+      );
+    });
+
+    it('merges LiveCode into the profile, keeps the rest, installs it and its Electron runtime', async () => {
+      await start();
+      const before = (await call('GET', '/control/hosts')).body.hosts.find(
+        (h: any) => h.id === 'dsh'
+      );
+      expect(before).toMatchObject({
+        installed: true,
+        configurable: true,
+        running: false,
+        plugin: {installed: false},
+      });
+      const reply = await call('POST', '/control/hosts/dsh/configure', {body: {}});
+      expect(reply.status).toBe(200);
+      expect(reply.body.host).toMatchObject({
+        configurable: false,
+        plugin: {installed: true, configured: true, electron: true, route: 'npm'},
+      });
+      const after = manifest();
+      expect(after.dependencies).toEqual({
+        '@deepseek-ai/dsh-base': '^0.2.0',
+        'livecode-dsh': 'npm:@amphionteam/livecode-dsh@^0.1.0',
+      });
+      expect(after.dsh.profile).toEqual({
+        bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', 'livecode-dsh'],
+        theme: 'dark',
+      });
+      const backups = readdirSync(profile()).filter(name =>
+        name.startsWith('package.json.bak-livecode-')
+      );
+      expect(backups).toHaveLength(1);
+      expect(JSON.parse(readFileSync(join(profile(), backups[0]), 'utf8'))).toEqual(ORIGINAL);
+      expect(reply.body.changes.join('\n')).toContain('Electron');
+      // A second click changes nothing.
+      const again = await call('POST', '/control/hosts/dsh/configure', {body: {}});
+      expect(again.body).toMatchObject({ok: true, changes: []});
+    });
+
+    it('refuses while DSH is running and leaves the profile alone', async () => {
+      await start({FAKE_DSH_RUNNING: '1'});
+      const dsh = (await call('GET', '/control/hosts')).body.hosts.find((h: any) => h.id === 'dsh');
+      expect(dsh).toMatchObject({running: true, configurable: true});
+      const reply = await call('POST', '/control/hosts/dsh/configure', {body: {}});
+      expect(reply.status).toBe(409);
+      expect(reply.body.error).toBe('dsh_running');
+      expect(manifest()).toEqual(ORIGINAL);
+    });
+
+    it('puts the profile back when pnpm install fails', async () => {
+      await start({FAKE_PNPM_FAIL: '1'});
+      const reply = await call('POST', '/control/hosts/dsh/configure', {body: {}});
+      expect(reply.status).toBe(502);
+      expect(reply.body.message).toContain('已还原');
+      expect(manifest()).toEqual(ORIGINAL);
+    });
+
+    it('leaves a hand-made livecode-dsh entry (a source link) alone', async () => {
+      writeFileSync(
+        join(profile(), 'package.json'),
+        JSON.stringify({
+          dependencies: {'livecode-dsh': 'link:/src/harness/hosts/dsh'},
+          dsh: {profile: {bundles: ['livecode-dsh']}},
+        })
+      );
+      await start();
+      const dsh = (await call('GET', '/control/hosts')).body.hosts.find((h: any) => h.id === 'dsh');
+      expect(dsh).toMatchObject({configurable: false, plugin: {route: 'source'}});
+      expect(dsh.reason).toContain('link:/src/harness/hosts/dsh');
+      expect((await call('POST', '/control/hosts/dsh/configure', {body: {}})).status).toBe(409);
+    });
+  });
+
+  describe('Codex CLI', () => {
+    beforeEach(() => {
+      const dist = join(root, 'repo', 'harness', 'hosts', 'codex-cli', 'dist', 'src');
+      mkdirSync(dist, {recursive: true});
+      writeFileSync(join(dist, 'host.js'), '');
+      writeExecutable(join(bin, 'codex'), FAKE_CODEX);
+      writeExecutable(join(bin, 'pnpm'), FAKE_PNPM);
+    });
+
+    it('links the checkout, registers the plugin and asks for /hooks', async () => {
+      await start({FAKE_BIN: bin});
+      const before = (await call('GET', '/control/hosts')).body.hosts.find(
+        (h: any) => h.id === 'codex'
+      );
+      expect(before).toMatchObject({
+        installed: true,
+        configurable: true,
+        plugin: {installed: false, commands: false},
+      });
+      const reply = await call('POST', '/control/hosts/codex/configure', {body: {}});
+      expect(reply.status).toBe(200);
+      expect(reply.body.message).toContain('/hooks');
+      expect(reply.body.host).toMatchObject({
+        configurable: false,
+        plugin: {installed: true, configured: true, commands: true, version: '0.1.0'},
+      });
+      expect(readFileSync(join(home, 'codex-marketplace'), 'utf8').trim()).toBe(
+        join(root, 'repo', 'harness', 'hosts', 'codex-cli', 'plugin')
+      );
+    });
+
+    it('says to run pnpm setup when pnpm has no global bin folder', async () => {
+      await start({FAKE_BIN: bin, FAKE_PNPM_NOHOME: '1'});
+      const reply = await call('POST', '/control/hosts/codex/configure', {body: {}});
+      expect(reply.status).toBe(502);
+      expect(reply.body.hint).toContain('pnpm setup');
+      expect(existsSync(join(home, 'codex-added'))).toBe(false);
+    });
+
+    it('wants a build of the checkout first', async () => {
+      rmSync(join(root, 'repo'), {recursive: true});
+      await start({FAKE_BIN: bin});
+      const codex = (await call('GET', '/control/hosts')).body.hosts.find(
+        (h: any) => h.id === 'codex'
+      );
+      expect(codex).toMatchObject({configurable: false});
+      expect(codex.reason).toContain('pnpm build');
+    });
+  });
+
+  describe('updates', () => {
+    beforeEach(() => {
+      writeExecutable(
+        join(bin, 'npm'),
+        FAKE_NPM.replace(
+          'if [ "$1" = "install" ]; then',
+          'if [ "$1" = "view" ]; then [ -n "$FAKE_NPM_FAIL" ] && { echo "npm error code E401" >&2; exit 1; }; echo "0.2.0"; exit 0; fi\n' +
+            'if [ "$1" = "install" ]; then echo "$3" > "$HOME/npm-installed-spec"'
+        )
+      );
+    });
+
+    it('compares installed packages with npm and updates one', async () => {
+      await start();
+      await call('POST', '/control/hosts/claude/configure', {body: {}});
+      const reply = await call('GET', '/control/updates');
+      expect(reply.status).toBe(200);
+      expect(reply.body.packages).toEqual([
+        expect.objectContaining({
+          host: 'claude',
+          installed: '0.1.0',
+          latest: '0.2.0',
+          update: true,
+        }),
+      ]);
+      expect(reply.body.repo).toMatchObject({head: null});
+      const update = await call('POST', '/control/hosts/claude/update', {body: {}});
+      expect(update.status).toBe(200);
+      expect(readFileSync(join(home, 'npm-installed-spec'), 'utf8').trim()).toBe(
+        '@amphionteam/livecode-claude@latest'
+      );
+    });
+
+    it('explains a registry refusal instead of claiming the newest version', async () => {
+      await start();
+      await call('POST', '/control/hosts/claude/configure', {body: {}});
+      env.FAKE_NPM_FAIL = '1';
+      const reply = await call('GET', '/control/updates');
+      expect(reply.body.packages[0]).toMatchObject({latest: null, update: false});
+      expect(reply.body.packages[0].error).toContain('npmrc');
+    });
+
+    it('only updates hosts that have the published package', async () => {
+      await start();
+      expect((await call('POST', '/control/hosts/claude/update', {body: {}})).status).toBe(409);
+      expect((await call('POST', '/control/hosts/codex/update', {body: {}})).status).toBe(404);
     });
   });
 
@@ -288,12 +639,25 @@ describe('control.mjs', () => {
       await new Promise<void>(done => health.listen(0, '127.0.0.1', done));
       const healthPort = (health.address() as AddressInfo).port;
       await start();
-      await call('PUT', '/control/config', {body: {frontend: {provider: 'amphionlive-1', websocketUrl: `ws://127.0.0.1:${healthPort}/v1?token=t0p`}}});
+      await call('PUT', '/control/config', {
+        body: {
+          frontend: {
+            provider: 'amphionlive-1',
+            websocketUrl: `ws://127.0.0.1:${healthPort}/v1?token=t0p`,
+          },
+        },
+      });
       const {body} = await call('GET', '/control/models');
       health.close();
       const [web, frontend] = body.targets;
       expect(web).toMatchObject({id: 'web', probed: true, reachable: false, ready: false});
-      expect(frontend).toMatchObject({id: 'frontend', probed: true, reachable: true, ready: true, status: 200});
+      expect(frontend).toMatchObject({
+        id: 'frontend',
+        probed: true,
+        reachable: true,
+        ready: true,
+        status: 200,
+      });
       expect(frontend.latencyMs).toBeGreaterThanOrEqual(0);
       expect(frontend.url).not.toContain('t0p');
     });
@@ -315,7 +679,8 @@ describe('control.mjs helpers', () => {
   });
 
   it('redacts tokens from command output', () => {
-    expect(redact('//npm.pkg.github.com/:_authToken=ghp_x Bearer abc sk-abcdefghijklmnopqrstu'))
-      .not.toMatch(/ghp_x|abc |sk-abc/);
+    expect(
+      redact('//npm.pkg.github.com/:_authToken=ghp_x Bearer abc sk-abcdefghijklmnopqrstu')
+    ).not.toMatch(/ghp_x|abc |sk-abc/);
   });
 });

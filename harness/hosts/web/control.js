@@ -68,7 +68,7 @@ export class ControlApi {
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data.ok === false) {
       throw Object.assign(new Error(data.message || `请求失败（${response.status}）`),
-        {code: data.error, status: response.status, hint: data.hint, output: data.output});
+        {code: data.error, status: response.status, hint: data.hint, output: data.output, changes: data.changes});
     }
     return data;
   }
@@ -102,8 +102,19 @@ function hostState(host) {
     if (host.plugin.installed) return {state: 'pending', badge: '未自动加载', sub: `${own} · 启动时需要 --plugin-dir`};
     return {state: 'pending', badge: '未装插件', sub: own};
   }
-  if (host.plugin.installed && host.plugin.configured) return {state: 'active', badge: '已配置', sub: own};
-  return {state: 'pending', badge: '需手动安装', sub: own || host.reason || ''};
+  if (host.id === 'dsh') {
+    const route = host.plugin.route === 'source' ? ' · 源码' : host.plugin.route === 'npm' ? ' · 发布版' : '';
+    // A source link downloads Electron when the pet first starts; only the published package needs it ahead.
+    const ready = host.plugin.electron || host.plugin.route === 'source';
+    if (host.plugin.installed && host.plugin.configured && ready) return {state: 'active', badge: '已配置', sub: `${own}${route}`};
+    if (host.plugin.installed && host.plugin.configured) return {state: 'pending', badge: '缺桌宠运行时', sub: `${own}${route}`};
+    if (host.plugin.source && !host.configurable) return {state: 'pending', badge: '手动配置过', sub: own || host.reason || ''};
+    return {state: 'pending', badge: '未装插件', sub: own || 'DSH 已安装'};
+  }
+  if (host.plugin.installed && host.plugin.configured && host.plugin.commands) return {state: 'active', badge: '已配置', sub: `${own} · 源码`};
+  if (host.plugin.installed && !host.plugin.commands) return {state: 'pending', badge: '命令不在 PATH', sub: own};
+  if (host.plugin.installed) return {state: 'pending', badge: '插件未启用', sub: own};
+  return {state: 'pending', badge: '未装插件', sub: own || host.reason || ''};
 }
 
 function confirmText(host) {
@@ -111,6 +122,19 @@ function confirmText(host) {
     return {title: '为 Pi 安装 LiveCode？', action: '安装',
       body: '将运行 pi install npm:@amphionteam/livecode-pi。装好后重启 Pi，输入 /live 开始语音。',
       note: '包是私有的，需要 ~/.npmrc 里有 GitHub packages 的 token。'};
+  }
+  if (host.id === 'dsh') {
+    const steps = host.plugin.installed && host.plugin.configured
+      ? '将下载桌宠用的 Electron 运行时（100 MB 以上）。'
+      : `将在 ${host.profile} 加入 livecode-dsh（原文件先备份），运行 pnpm install，再下载桌宠用的 Electron 运行时（100 MB 以上）。安装失败会自动还原。`;
+    return {title: '为 DSH 安装 LiveCode？', action: '安装',
+      body: `${steps}装好后重新打开 DSH。`,
+      note: host.running ? 'DSH 现在还开着：请先从菜单完全退出 DSH，再点安装。' : '请确认 DSH 已经完全退出（从菜单退出，不只是关窗口）。'};
+  }
+  if (host.id === 'codex') {
+    return {title: '为 Codex CLI 配置 LiveCode？', action: '配置',
+      body: `Codex CLI 没有发布包，将用这份仓库的源码：${host.plugin.commands ? '' : '运行 pnpm link --global（把 livecode-codex-host、livecode-codex-hook 放到 PATH），'}再用 codex plugin 命令注册 LiveCode。仓库更新并重新构建后，再点一次即可同步。`,
+      note: '装好后要在 Codex CLI 里打开 /hooks，审核并启用 LiveCode 的 7 个 hook，这一步只能你自己确认。'};
   }
   const install = host.plugin.installed ? '' : '运行 npm install -g @amphionteam/livecode-claude，并';
   return {title: '为 Claude Code 配置 LiveCode？', action: '配置',
@@ -181,7 +205,7 @@ export class ControlView {
   /** Redraws one part (or all): a host check finishing must not take the focus out of the settings form. */
   render(part) {
     if (!this.slots) {
-      this.slots = {alert: h('div'), hosts: h('div'), models: h('div'), settings: h('div')};
+      this.slots = {alert: h('div'), hosts: h('div'), models: h('div'), settings: h('div'), updates: h('div')};
       this.root.replaceChildren(
         h('p.body-14', '在这里设置一次，Pi、Claude Code、Codex CLI 和 DSH 下次开始语音时都会用同一份设置。'),
         ...Object.values(this.slots));
@@ -192,6 +216,7 @@ export class ControlView {
     this.slots.alert.hidden = !unauthorized;
     if (!part || part === 'hosts') this.slots.hosts.replaceChildren(this.renderHosts());
     if (!part || part === 'models') this.slots.models.replaceChildren(this.renderModels());
+    if (!part || part === 'updates') this.slots.updates.replaceChildren(this.renderUpdates());
     if (!part || part === 'settings' || (part === 'models' && !this.draft?.websocketUrl)) this.slots.settings.replaceChildren(this.renderSettings());
   }
 
@@ -219,8 +244,10 @@ export class ControlView {
     const done = state.state === 'active';
     const action = host.configurable && !done
       ? h('button.btn.btn-primary.btn-48.host-action', {type: 'button', disabled: Boolean(this.running),
-        onclick: () => this.configure(host)}, running ? '正在配置…' : (host.id === 'pi' ? '一键安装' : '一键配置'))
+        onclick: () => this.configure(host)}, running ? '正在配置…' : (['pi', 'dsh'].includes(host.id) ? '一键安装' : '一键配置'))
       : null;
+    const warning = host.id === 'dsh' && host.running && host.configurable && !done && !running
+      ? h('div.notice', {'data-level': 'warn'}, 'DSH 正在运行：安装前请先从菜单完全退出 DSH。') : null;
     const manual = !done && !host.configurable
       ? h('details.host-steps', h('summary', '手动安装步骤'), steps(host.manual, text => this.ui.copy(text)),
         host.reason && host.installed ? h('p.note', host.reason) : null)
@@ -229,7 +256,7 @@ export class ControlView {
       h('div.host-head',
         h('div.item-text', h('span.item-title', host.name), state.sub ? h('span.item-sub', state.sub) : null),
         badge(state.state, state.badge)),
-      action, running ? h('p.note', {role: 'status'}, '正在运行安装命令，可能要一两分钟…') : null,
+      action, warning, running ? h('p.note', {role: 'status'}, '正在运行安装命令，可能要一两分钟…') : null,
       result ? this.renderResult(result) : null, manual);
   }
 
@@ -251,10 +278,86 @@ export class ControlView {
       const data = await this.api.call('POST', `/control/hosts/${host.id}/configure`, {});
       this.results[host.id] = {ok: true, message: data.message, changes: data.changes};
     } catch (error) {
-      this.results[host.id] = {ok: false, message: error.message, hint: error.hint, output: error.output};
+      this.results[host.id] = {ok: false, message: error.message, hint: error.hint, output: error.output, changes: error.changes};
     }
     this.running = '';
     await this.loadHosts();
+    if (this.updates) this.loadUpdates();
+  }
+
+  // ---------------------------------------------------------- updates
+
+  async loadUpdates() {
+    this.checkingUpdates = true;
+    this.errors.updates = undefined;
+    this.render('updates');
+    try {
+      this.updates = await this.api.call('GET', '/control/updates');
+    } catch (error) {
+      this.errors.updates = error;
+    }
+    this.checkingUpdates = false;
+    this.render('updates');
+  }
+
+  renderUpdates() {
+    const title = '检查更新';
+    const check = h('button.btn.btn-quiet.btn-48', {type: 'button', disabled: this.checkingUpdates || Boolean(this.running),
+      onclick: () => this.loadUpdates()}, this.checkingUpdates ? '正在检查…' : (this.updates ? '重新检查' : '检查更新'));
+    const body = [];
+    if (this.errors.updates) body.push(h('div.notice', {'data-level': 'error', role: 'alert'}, this.errors.updates.message));
+    if (!this.updates) {
+      body.push(h('p.note', '查看各端插件和这份仓库有没有新版本。会联网查询 npm 和 GitHub。'));
+      return this.section(title, check, ...body);
+    }
+    const {repo, packages, source} = this.updates;
+    const rows = packages.map(item => {
+      const running = this.running === `update:${item.host}`;
+      const [state, text] = item.error ? ['', '查不到最新版本'] : item.update ? ['down', `有新版本 ${item.latest}`] : ['ok', '已是最新'];
+      const result = this.results[`update:${item.host}`];
+      return h('div.item.update-item', {'data-host': item.host},
+        h('div.item-text', h('span.item-title', `${item.name} 插件`),
+          h('span.item-sub', `已装 ${item.installed ?? '未知版本'}${item.latest ? ` · 最新 ${item.latest}` : ''}`),
+          item.error ? h('span.item-sub', item.error) : null,
+          result ? this.renderResult(result) : null),
+        item.update
+          ? h('button.btn.btn-primary.btn-48', {type: 'button', disabled: Boolean(this.running), onclick: () => this.update(item)},
+            running ? '正在更新…' : '更新')
+          : h('span.model-state', h('span.dot', {'data-state': state}), text));
+    });
+    const repoText = repo.error ? repo.error
+      : repo.behind ? `远程 main 有新提交（${repo.remote}），当前 ${repo.branch ?? ''} ${repo.head}` : `已包含远程 main（${repo.remote}），当前 ${repo.branch ?? ''} ${repo.head}`;
+    const repoRow = h('div.item.update-item', {'data-host': 'repo'},
+      h('div.item-text', h('span.item-title', '这份仓库（网页、Codex CLI 等源码安装）'),
+        h('span.item-sub', repoText), repo.path ? h('span.item-sub.mono.model-url', repo.path) : null,
+        repo.behind ? h('details.host-steps', h('summary', '更新步骤'), steps(['git pull', 'pnpm install', 'pnpm build', 'pnpm audio:package',
+          `然后重启 serve.mjs；${(source ?? []).join('、')} 按各自方式重启${(source ?? []).includes('Codex CLI') ? '，Codex CLI 再点一次一键配置' : ''}。`],
+        text => this.ui.copy(text))) : null),
+      h('span.model-state', h('span.dot', {'data-state': repo.error ? '' : repo.behind ? 'down' : 'ok'}),
+        repo.error ? '未检查' : repo.behind ? '可更新' : '已是最新'));
+    body.push(h('div.list', repoRow, ...rows));
+    if (!packages.length) body.push(h('p.note', '还没有用发布包装过 LiveCode 的端；源码安装的端跟着仓库更新。'));
+    return this.section(title, check, ...body);
+  }
+
+  async update(item) {
+    if (this.running) return;
+    const restart = {pi: '重启 Pi', claude: '重启 Claude Code', dsh: '先完全退出 DSH，更新后重新打开'}[item.host];
+    if (!(await this.ui.confirm({title: `更新 ${item.name} 的 LiveCode？`, action: '更新',
+      body: `从 ${item.installed ?? '当前版本'} 更新到 ${item.latest}，${restart}后生效。`}))) return;
+    const key = `update:${item.host}`;
+    this.running = key;
+    this.results[key] = undefined;
+    this.render('updates');
+    try {
+      const data = await this.api.call('POST', `/control/hosts/${item.host}/update`, {});
+      this.results[key] = {ok: true, message: data.message, changes: data.changes};
+    } catch (error) {
+      this.results[key] = {ok: false, message: error.message, hint: error.hint, output: error.output};
+    }
+    this.running = '';
+    await this.loadUpdates();
+    this.loadHosts();
   }
 
   renderModels() {

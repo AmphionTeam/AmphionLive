@@ -812,13 +812,13 @@ button:not(:disabled) { cursor: pointer; }
 .host-list .host { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
 .host-list .host:last-child { border-bottom: 0; }
 .host-head { display: flex; align-items: center; gap: 12px; min-height: 40px; }
-.host-head .item-sub, .model-item .item-sub { overflow-wrap: anywhere; }
+.host-head .item-sub, .model-item .item-sub, .update-item .item-sub { overflow-wrap: anywhere; }
 .host-action { align-self: flex-start; }
 .host-steps summary { min-height: 44px; display: flex; align-items: center; font-size: 14px; color: var(--accent); cursor: pointer; }
 .host-steps > :not(summary) { margin-top: 8px; }
 .host-steps .codebox code { flex: 1; min-width: 0; font-size: 13px; }
-.model-item { align-items: flex-start; flex-wrap: wrap; }
-.model-item .item-text { flex: 1 1 260px; }
+.model-item, .update-item { align-items: flex-start; flex-wrap: wrap; gap: 10px; }
+.model-item .item-text, .update-item .item-text { flex: 1 1 260px; min-width: 0; }
 .model-url { font-size: 12px; overflow-wrap: anywhere; }
 .model-state { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); padding-top: 2px; }
 .frontend-chips .chip { height: auto; min-height: 44px; padding: 8px 16px; text-align: left; white-space: normal; }
