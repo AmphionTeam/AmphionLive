@@ -17,6 +17,7 @@ import {MAX_SECONDS as CLONE_MAX_SECONDS, cloneWavUrl, forgetClone, loadClone, p
   from './voice-clone.js';
 import {KIND_TITLE, SERVICE_WITHOUT_TOOLS, ServiceBackend, loadServiceCalls, renderPromptView, renderStoreCard,
   renderStoreDetails, serviceStore, serviceStores} from './service-calls.js';
+import {rememberMode, restoreMode} from './mode-prefs.js';
 
 const $ = id => document.getElementById(id);
 const VIEWS = ['login', 'ready', 'talking', 'busy', 'tokens', 'keys', 'admin', 'agents', 'memory', 'voiceprint', 'control'];
@@ -259,9 +260,7 @@ function afterLogin() {
   agentsAvailable = false;
   agentsError = '';
   hosted = {enabled: false, state: 'stopped'};
-  const computer = pref.get(PREFS.mode) === 'delegation' && pref.get(PREFS.execution) === 'computer';
-  execution = computer ? 'computer' : 'server';
-  mode = computer || pref.get(PREFS.serverAgent) !== 'off' ? 'delegation' : 'qa';
+  ({mode, execution} = restoreMode(pref, PREFS));
   loginError('');
   if (params.get('return') === 'device') {
     const code = params.get('code');
@@ -353,12 +352,15 @@ function agentState(a) {
   return {state: 'online', text: '在线 · 空闲'};
 }
 
-function setMode(next, target = execution) {
+/**
+ * Shows the mode on the start screen and in settings. `remember` only for the user's own choice: the renders while
+ * things load (service-call stores before sign-in, a gateway without delegation) must not overwrite it (mode-prefs.js).
+ */
+function setMode(next, target = execution, {remember = false} = {}) {
   if (call) return;
   execution = target;
   mode = next === 'delegation' && (agentsAvailable || agentsLoading) ? 'delegation' : 'qa';
-  pref.set(PREFS.mode, mode === 'delegation' ? 'delegation' : '');
-  pref.set(PREFS.execution, execution);
+  if (remember) rememberMode(pref, PREFS, mode, execution);
   $('serverAgent').checked = mode === 'delegation' && execution === 'server';
   $('modeBlock').hidden = !agentsAvailable && !agentsLoading;
   $('serverAgent').disabled = hostedPending || agentsLoading;
@@ -421,7 +423,7 @@ function demoDelegating() {
 
 function selectQaMode() {
   pref.set(PREFS.serverAgent, 'off');
-  setMode('qa');
+  setMode('qa', execution, {remember: true});
 }
 
 /** On the start screen of a demo server: pick a regular call or the computer for a workspace. */
@@ -457,7 +459,7 @@ function renderDemoPicker() {
       agentId = agent.agent_id;
       pref.set(PREFS.agent, agentId);
       pref.set(PREFS.serverAgent, 'off');
-      setMode('delegation', 'computer');
+      setMode('delegation', 'computer', {remember: true});
     });
     return chip;
   }));
@@ -592,7 +594,7 @@ function renderAgentList() {
       agentId = a.agent_id;
       pref.set(PREFS.agent, agentId);
       pref.set(PREFS.serverAgent, 'off');
-      setMode('delegation', 'computer');
+      setMode('delegation', 'computer', {remember: true});
       show('ready');
     });
     box.append(item);
@@ -604,7 +606,7 @@ async function hostedAction(method, {automatic = false} = {}) {
   const server = agents.find(agent => agent.agent_id === hosted.agent_id);
   if (method === 'POST' && server?.busy) {
     hostedError = '工作区正在被另一通对话使用，请结束后重试。';
-    setMode('delegation', 'server');
+    setMode('delegation', 'server', {remember: true});
     return;
   }
   if (method === 'DELETE' && !(await confirmSheet({title: '停止服务器工作区？',
@@ -612,7 +614,7 @@ async function hostedAction(method, {automatic = false} = {}) {
   hostedPending = true;
   hostedError = '';
   const epoch = authEpoch;
-  setMode('delegation', 'server');
+  setMode('delegation', 'server', {remember: true});
   try {
     if (method === 'POST' && !automatic && hosted.state === 'running' && !server?.online) {
       await auth.api('DELETE', '/auth/hosted');
@@ -630,7 +632,7 @@ async function hostedAction(method, {automatic = false} = {}) {
     }
     if (method === 'POST' && !selectedAgent()?.online)
       hostedError = '工作区未能连接，请点击「重新连接」重试。';
-    if (method === 'DELETE') setMode('qa', 'server');
+    if (method === 'DELETE') setMode('qa', 'server', {remember: true});
   } catch (error) {
     if (epoch === authEpoch) hostedError = error.message;
   } finally {
@@ -768,8 +770,8 @@ function wireReady() {
   $('serverAgent').addEventListener('change', async () => {
     if ($('serverAgent').checked) await hostedAction('POST');
     else if (hosted.state === 'running') await hostedAction('DELETE');
-    else setMode('qa', 'server');
-    setMode(mode);
+    else setMode('qa', 'server', {remember: true});
+    setMode(mode, execution, {remember: true});
     pref.set(PREFS.serverAgent, mode === 'delegation' && execution === 'server' ? 'on' : 'off');
   });
   $('connectComputer').addEventListener('click', openAgents);
@@ -2275,7 +2277,7 @@ function openMemory() {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v48';
+const WEB_VERSION = 'v49';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
