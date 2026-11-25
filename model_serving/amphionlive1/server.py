@@ -18,6 +18,8 @@ Client to server:
                           overrides the server's flags for this session)
                          (voice: serena, vivian, sohee, ono_anna, ryan; anything else is the default)
                          (greeting: true enables the pre-rendered connection greeting)
+                         (voice_sample: base64 16 kHz mono PCM16, 1.5-12 s: the replies are spoken in that voice;
+                          session.ready then says "voice": "clone")
                          (instructions: a session's own rules, e.g. a service-call store's role, menu and policy,
                           after the prompt and a blank line as training writes them; no memories or guidelines then)
                          (base_prompt: false with instructions: the instructions alone, without the
@@ -68,6 +70,7 @@ from amphionlive1.engine import MODES, GraphedThinker, LiveDuplexSession
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
 from amphionlive1.tool_hold import ToolHold, add_tool_hold_argument
 from amphionlive1.idle import PostReplyIdle, listening
+from amphionlive1.voice_clone import is_clone, save_voice_sample
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_context
 from amphionlive1.long_session import Policy, SingleLongSession, add_long_arguments
 from amphionlive1.model import load_model
@@ -259,7 +262,10 @@ class Server:
         self.send_delays: list[float] = []
 
     def voice_path(self, name) -> str:
-        """A voice by name (``serena`` -> voices/serena_en_ref_16k.wav ...), or the default reference."""
+        """A voice by name (``serena`` -> voices/serena_en_ref_16k.wav ...), a cloned sample saved this run
+        (voice_clone.py), or the default reference."""
+        if name and is_clone(name, self.args.clones_dir):
+            return str(name)
         folder = Path(self.args.voices_dir)
         name = str(name).strip().lower() if name else name
         for candidate in (f'{name}_en_ref_16k.wav', f'{name}_ref_16k.wav', f'{name}.wav'):
@@ -351,6 +357,9 @@ class Server:
         voice = first.get('voice')
         overrides = first.get('decode') or {}
         try:
+            if first.get('voice_sample') is not None:
+                # Voice cloning: the call's own sample is the Talker's reference (no pre-rendered greeting exists for it).
+                voice = str(save_voice_sample(first['voice_sample'], self.args.clones_dir))
             language = first.get('prompt_language', self.args.prompt_language)
             system, tools, memories = session_context(self.layout, first, mode, language, memories)
             if self.args.greet_first_prompt and str(first.get('instructions') or '').strip():
@@ -390,6 +399,7 @@ class Server:
             await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'prompt_language': language, 'input_sample_rate': INPUT_SR,
                                       'output_sample_rate': DOTS_SR, 'frame_ms': 80,
                                       'model': Path(self.args.checkpoint).name, 'idle_pause': self.args.idle_pause,
+                                      'voice': 'clone' if first.get('voice_sample') is not None else Path(self.voice_path(voice)).stem,
                                       # Speech made ahead of real time needs less cushion in the player.
                                       **({'audio_prime_ms': 100} if getattr(self.args, 'talker_run_ahead_ms', 0) and self.talker is not None
                                          else {}),
@@ -564,6 +574,8 @@ def main():
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--voice-ref', default=str(VOICES_DIR / 'serena_en_ref_16k.wav'),
                     help='default voice: a reference recording')
+    ap.add_argument('--clones-dir', default=str(REPO_ROOT / 'runs/voice-clones'),
+                    help='where session.start voice_sample recordings are saved as Talker references (voice cloning)')
     ap.add_argument('--voices-dir', default=str(VOICES_DIR),
                     help='session.start "voice": NAME picks NAME_en_ref_16k.wav (or NAME_ref_16k.wav) here')
     add_greeting_arguments(ap)

@@ -230,7 +230,7 @@ export async function probeHealth(httpBase, token, fetchImpl = globalThis.fetch,
  */
 export class DuplexSession {
   constructor({url, token, credential, voice = 'serena', mode = 'qa', promptLanguage, agentId, voiceprint, memories = [], tools = [],
-    instructions = '', basePrompt = true, withoutTools = [], greeting = true, showPrompt = true, WebSocketImpl = globalThis.WebSocket, readyTimeoutMs = READY_TIMEOUT_MS, protocols = []} = {}) {
+    instructions = '', basePrompt = true, withoutTools = [], voiceSample = '', greeting = true, showPrompt = true, WebSocketImpl = globalThis.WebSocket, readyTimeoutMs = READY_TIMEOUT_MS, protocols = []} = {}) {
     this.agentId = agentId;
     this.memories = memories; // notes for the voice model's system prompt; the gateway adds the account's own
     this.tools = tools; // delegation: this page's own tools ({name, description, parameters}), offered as session_tools
@@ -238,6 +238,7 @@ export class DuplexSession {
     this.basePrompt = basePrompt; // false: the instructions are the whole system message (no coding-assistant prompt)
     this.withoutTools = withoutTools; // contract tools (memory) to leave out of the tools block
     this.greeting = greeting; // the server's pre-rendered connection greeting
+    this.voiceSample = voiceSample; // 声音克隆: base64 16 kHz PCM16 the replies are spoken in (voice-clone.js)
     this.showPrompt = showPrompt; // ask session.ready for the system prompt and tools the model reads
     this.voiceprint = voiceprint;
     this.protocols = protocols;
@@ -314,6 +315,7 @@ export class DuplexSession {
       if (this.memories.length) start.memories = this.memories;
       if (this.mode === 'delegation' && this.tools.length) start.session_tools = this.tools;
       if (this.instructions) start.instructions = this.instructions;
+      if (this.voiceSample) start.voice_sample = this.voiceSample;
       if (this.instructions && !this.basePrompt) start.base_prompt = false;
       if (this.mode === 'delegation' && this.tools.length && this.withoutTools.length) start.without_tools = this.withoutTools;
       if (this.showPrompt) start.show_prompt = true;
