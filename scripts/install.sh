@@ -325,6 +325,8 @@ section "Prerequisites ($PLATFORM)"
 SUDO_CMDS=()
 PKGS=()
 BREW_PKGS=()
+# Printed in front of the commands below; root (a container, say) has no use for it and often no sudo.
+if [[ "$(id -u)" -eq 0 ]]; then SUDO=''; else SUDO='sudo '; fi
 
 need_pkg() { # apt-name dnf-name
   if has apt-get; then PKGS+=("$1"); elif has dnf; then PKGS+=("$2"); else PKGS+=("$1"); fi
@@ -356,6 +358,17 @@ else
     need_pkg build-essential "gcc gcc-c++ make"
     MISSING=$((MISSING + 1))
   fi
+fi
+
+# curl downloads rustup and the Node.js version manager; a minimal Linux image lacks it.
+if [[ $OS == linux ]] && ! has curl; then
+  bad "curl is missing (downloads Rust and a Node.js version manager)"
+  need_pkg curl curl
+  MISSING=$((MISSING + 1))
+fi
+# The fnm installer suggested below for Node.js also needs unzip.
+if [[ $OS == linux ]] && ! has unzip && ! { has node && version_ge "$(node -p 'process.versions.node' 2>/dev/null || echo 0)" "$NODE_MIN"; }; then
+  need_pkg unzip unzip
 fi
 
 # CMake
@@ -395,9 +408,9 @@ fi
 # Packages that need sudo (Linux) or Homebrew (macOS): print, never run sudo.
 if [[ ${#PKGS[@]} -gt 0 ]]; then
   if has apt-get; then
-    SUDO_CMDS+=("sudo apt update && sudo apt install -y ${PKGS[*]}")
+    SUDO_CMDS+=("${SUDO}apt update && ${SUDO}apt install -y ${PKGS[*]}")
   elif has dnf; then
-    SUDO_CMDS+=("sudo dnf install -y ${PKGS[*]}")
+    SUDO_CMDS+=("${SUDO}dnf install -y ${PKGS[*]}")
   else
     SUDO_CMDS+=("install with your package manager: ${PKGS[*]} (Debian names)")
   fi
@@ -472,7 +485,11 @@ if ! pnpm_check; then
         run npm install -g pnpm@9 && installed=true
       fi
     else
-      SUDO_CMDS+=("sudo corepack enable pnpm   # or use a Node.js version manager, whose folders need no sudo")
+      if has corepack; then
+        SUDO_CMDS+=("${SUDO}corepack enable pnpm   # or use a Node.js version manager, whose folders need no sudo")
+      else
+        SUDO_CMDS+=("${SUDO}npm install -g pnpm@9   # or use a Node.js version manager, whose folders need no sudo")
+      fi
     fi
   fi
   if $installed && ! $DRY_RUN; then
@@ -493,6 +510,7 @@ if ! pnpm_check; then
 fi
 
 # Rust and Cargo
+if [[ "$MIRROR" == cn ]]; then rustup_url="$RSPROXY/rustup-init.sh"; else rustup_url=https://sh.rustup.rs; fi
 CARGO="$(cargo_bin)"
 CARGO_OK=false
 if [[ -n "$CARGO" ]]; then
@@ -519,7 +537,6 @@ else
       rustup_flags+=(--no-modify-path)
       todo "Put Rust on your PATH: add . \"\$HOME/.cargo/env\" to $(shell_profile)"
     fi
-    if [[ "$MIRROR" == cn ]]; then rustup_url="$RSPROXY/rustup-init.sh"; else rustup_url=https://sh.rustup.rs; fi
     if $DRY_RUN; then
       printf '    %s[dry-run]%s curl --proto =https --tlsv1.2 -sSf %s | sh -s -- %s\n' "$DIM" "$RESET" "$rustup_url" "${rustup_flags[*]}"
       CARGO_OK=true
@@ -537,16 +554,23 @@ else
 fi
 if ! $CARGO_OK; then
   MISSING=$((MISSING + 1))
-  todo "Install or update Rust $CARGO_MIN+: curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y (or rustup update)"
+  todo "Install or update Rust $CARGO_MIN+: curl --proto '=https' --tlsv1.2 -sSf $rustup_url | sh -s -- -y (or rustup update)"
 fi
 
 if [[ ${#SUDO_CMDS[@]} -gt 0 ]]; then
   say ""
-  say "  These need administrator rights; this script does not run sudo. Run them yourself:"
+  if [[ -n "$SUDO" ]]; then
+    say "  These need administrator rights; this script does not run sudo. Run them yourself:"
+  else
+    say "  These change the system; this script does not run them. Run them yourself (as root):"
+  fi
+  # They come first in the summary: Node.js, pnpm and Rust need them (curl, a compiler).
+  sudo_todo=()
   for c in "${SUDO_CMDS[@]}"; do
     say "    $c"
-    todo "Run: $c"
+    sudo_todo+=("Run: $c")
   done
+  TODO=("${sudo_todo[@]}" ${TODO[@]+"${TODO[@]}"})
 fi
 
 # ---------------------------------------------------------------- summary printer
@@ -949,6 +973,9 @@ else
       fi
     fi
   fi
+fi
+# The browser client talks to AmphionLive-V1 only, whatever the agent hosts use.
+if [[ "$VOICE" != codex ]] || selected web; then
   todo "GPU node: start the AmphionLive-V1 server (model_serving/README.md; HF_ENDPOINT and pip mirrors in docs/get-started/mirrors.md), then keep a tunnel open: ssh -N -L 8765:127.0.0.1:8765 <user>@<gpu node>"
 fi
 if $NEEDS_AGENT_HOST; then
