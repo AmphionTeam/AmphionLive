@@ -95,6 +95,17 @@
     <div class="stack-12 voice-picker">
       <div class="label">音色</div>
       <div id="voices" class="chips" role="radiogroup" aria-label="音色"></div>
+      <div id="clonePanel" class="clone-panel stack-8" hidden>
+        <p class="note">上传或录一段 2–6 秒、只有一个人说话的清晰人声，回复就会用这个声音说。样本只保存在这个浏览器里，开始通话时发给模型服务器。</p>
+        <div class="clone-actions">
+          <label class="btn btn-quiet btn-48 clone-upload">上传音频<input id="cloneFile" type="file" accept="audio/*" hidden></label>
+          <button id="cloneRecord" type="button" class="btn btn-quiet btn-48">录音</button>
+          <button id="cloneRemove" type="button" class="text-action" hidden>删除样本</button>
+        </div>
+        <p id="cloneScript" class="clone-script" hidden>请用平常说话的语气读：「今天天气不错，我们来聊聊你最近在忙的事情吧。」</p>
+        <audio id="clonePreview" class="clone-preview" controls hidden></audio>
+        <p id="cloneStatus" class="note" role="status"></p>
+      </div>
       <label id="promptLanguageRow" class="row-10 prompt-language-picker">
         <span class="label">系统提示词语言</span>
         <select id="promptLanguage" class="input">

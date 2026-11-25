@@ -439,6 +439,9 @@ class BatchedSession(ReplyTiming):
             return []
         events = []
         for item in self.talker.poll():
+            if item[0] in ('greeting', 'greeting_error'):
+                events.append({'type': '_' + item[0], 'result': item[1]})
+                continue
             current = self.reply is not None and item[1] == self.reply['rid']
             audible = current or item[1] in self.draining
             if item[0] == 'audio' and audible and item[1] not in self.yielded_rids:

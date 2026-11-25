@@ -65,3 +65,28 @@ def test_recording_preserves_mic_and_greeting(tmp_path, monkeypatch, language, s
     args.no_greeting = True
     asyncio.run(send_greeting(ws, args, {'greeting': True}, reference, None, language=language))
     assert len(sent) == 1
+
+
+@pytest.mark.parametrize('language', ['en', 'zh'])
+def test_clone_synthesizes_each_call_without_a_prerecorded_clip(tmp_path, language):
+    args = SimpleNamespace(no_greeting=False, greetings_dir=tmp_path)
+    sent, rendered = [], []
+
+    async def synthesize(text):
+        rendered.append(text)
+        return np.full(480, len(rendered), dtype='<i2')
+
+    async def send(message):
+        sent.append(json.loads(message))
+
+    async def call(requested):
+        await send_greeting(SimpleNamespace(send=send), args, {'greeting': requested, 'voice_sample': 'sample'},
+                            tmp_path / 'clone.wav', None, language=language, synthesize=synthesize)
+
+    asyncio.run(call(False))
+    asyncio.run(call(True))
+    asyncio.run(call(True))
+    assert rendered == [event['text'] for event in sent]
+    assert len(rendered) == 2
+    assert all(('你好' in text) == (language == 'zh') for text in rendered)
+    assert [np.frombuffer(base64.b64decode(event['audio']), '<i2')[0] for event in sent] == [1, 2]

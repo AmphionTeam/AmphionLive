@@ -57,6 +57,7 @@ from amphionlive1.engine import MODES
 from amphionlive1.long_session import add_long_arguments
 from amphionlive1.recording import CallRecorder, recording_health, record_name, source_commit
 from amphionlive1.tool_hold import ToolHold, add_tool_hold_argument
+from amphionlive1.voice_clone import save_voice_sample
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_context
 from amphionlive1.model import load_model
@@ -331,10 +332,12 @@ class BatchedServer:
         try:
             language = first.get('prompt_language', self.args.prompt_language)
             system, tools, memories = session_context(self.layout, first, mode, language, memories, account_instructions)
+            reference = (str(save_voice_sample(first['voice_sample'], self.args.clones_dir))
+                         if first.get('voice_sample') is not None else self.voice_path(voice))
         except ValueError as error:
             await ws.send(json.dumps({'type': 'error', 'message': str(error)}))
             return
-        sid = self.engine.open(emit, mode=mode, memories=memories, voice=self.voice_path(voice),
+        sid = self.engine.open(emit, mode=mode, memories=memories, voice=reference,
                                decode=self.decode_settings(overrides), qa_system=account_qa_system or qa_system, session_tools=tools,
                                account_instructions=account_instructions, system_text=system,
                                # Only the gateway decides (user chose the paralinguistic chain and landed on it).
@@ -349,7 +352,7 @@ class BatchedServer:
             s.long_overrides = dict(long_overrides) if isinstance(long_overrides, dict) else {}
             if account_instructions:
                 s.long_overrides['fmt'] = 'typed'
-        print(f'[serve] session {sid} start: {mode}, voice {Path(self.voice_path(voice)).name}, '
+        print(f'[serve] session {sid} start: {mode}, voice {Path(reference).name}, '
               f'{len(memories)} memories, decode {self.decode_settings(overrides)}'
               + (f', qa_system {qa_system!r}' if qa_system else ''), flush=True)
         session = self.engine.sessions.get(sid)
@@ -359,7 +362,7 @@ class BatchedServer:
         elif account_instructions:
             prompt_hash = hashlib.sha256(account_instructions.encode()).hexdigest()
         try:
-            recorder = self.open_recorder(first, sid, mode, voice, overrides, session)
+            recorder = self.open_recorder(first, sid, mode, reference, overrides, session)
         except Exception as error:
             self.engine.close(sid)
             print(f'[recording] P0 session {sid} rejected before ready: {error!r}', flush=True)
@@ -369,7 +372,15 @@ class BatchedServer:
             return
         closed = asyncio.Event()
         ready = asyncio.Event()
-        sender = asyncio.create_task(self._send(ws, out, ready, closed, sid, recorder))
+        greeting_result = loop.create_future()
+
+        async def synthesize(text):
+            if session.talker is None:
+                raise RuntimeError('voice cloning requires a Talker')
+            session.talker.send(('greeting', text))
+            return await asyncio.wait_for(greeting_result, 20)
+
+        sender = asyncio.create_task(self._send(ws, out, ready, closed, sid, recorder, greeting_result))
         try:
             await asyncio.wait({asyncio.ensure_future(ready.wait()), asyncio.ensure_future(closed.wait())},
                                return_when=asyncio.FIRST_COMPLETED)
@@ -378,6 +389,7 @@ class BatchedServer:
             # model: the checkpoint answering this call (it can change between calls with a hot swap).
             await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'prompt_language': language, 'input_sample_rate': INPUT_SR,
                                       'output_sample_rate': DOTS_SR, 'frame_ms': 80,
+                                      'voice': 'clone' if first.get('voice_sample') is not None else Path(reference).stem,
                                       'model': Path(self.checkpoint).name, 'user_asr': self.args.user_asr,
                                       'idle_pause': self.args.idle_pause,
                                       'interruption': self.interruption,
@@ -395,7 +407,7 @@ class BatchedServer:
                                       **({'system_prompt': session.system_text,
                                           'tools': [t['function'] for t in self.layout.tool_block(session.system_tools) or []]}
                                          if first.get('show_prompt') is True else {})}))
-            await send_greeting(ws, self.args, first, self.voice_path(voice), recorder, language=language)
+            await send_greeting(ws, self.args, first, reference, recorder, language=language, synthesize=synthesize)
             hold = ToolHold(self.args.hold_tool_while_speaking_ms)
             async for message in ws:
                 if closed.is_set():
@@ -453,7 +465,7 @@ class BatchedServer:
                     print(f'[serve] session {sid} recording failed: {error!r}', flush=True)
             print(f'[serve] session {sid} closed', flush=True)
 
-    def open_recorder(self, first: dict, sid: int, mode: str, voice, overrides: dict, session):
+    def open_recorder(self, first: dict, sid: int, mode: str, reference, overrides: dict, session):
         """Recording is mandatory when configured; any storage failure rejects admission."""
         root = self.args.record_dir
         if not root:
@@ -465,7 +477,7 @@ class BatchedServer:
                 raise OSError(health.get('error', 'recording unavailable'))
             name = record_name(first.get('record_id'), mode, sid)
             recorder = CallRecorder(root, name, {
-                'mode': mode, 'voice': Path(self.voice_path(voice)).stem, 'engine': 'batched', 'sid': sid,
+                'mode': mode, 'voice': Path(reference).stem, 'engine': 'batched', 'sid': sid,
                 'checkpoint': self.checkpoint, 'source_commit': self.commit,
                 'talker_run_ahead_ms': getattr(self.args, 'talker_run_ahead_ms', 0),
                 'talker_trim_lead_ms': getattr(self.args, 'talker_trim_lead_ms', 0),
@@ -481,6 +493,7 @@ class BatchedServer:
                    getattr(session, 'qa_system', None) else {}),
                 stereo=self.args.record_stereo)
             record_start = dict(first, type='client.session.start')
+            record_start.pop('voice_sample', None)
             replacement = record_start.pop('account_qa_system', None)
             instructions = record_start.pop('account_instructions', '')
             if replacement:
@@ -501,12 +514,19 @@ class BatchedServer:
         return recorder
 
     async def _send(self, ws, out: asyncio.Queue, ready: asyncio.Event, closed: asyncio.Event, sid: int,
-                    recorder: Optional[CallRecorder] = None):
+                    recorder: Optional[CallRecorder] = None, greeting_result=None):
         try:
             while True:
                 events = await out.get()
                 for event in events:
                     kind = event['type']
+                    if kind in ('_greeting', '_greeting_error'):
+                        if greeting_result is not None and not greeting_result.done():
+                            if kind == '_greeting':
+                                greeting_result.set_result(event['result'])
+                            else:
+                                greeting_result.set_exception(RuntimeError(event['result']))
+                        continue
                     if kind == '_ready':
                         ready.set()
                         continue
@@ -547,6 +567,7 @@ def main():
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--voice-ref', default=str(VOICES_DIR / 'serena_en_ref_16k.wav'))
     ap.add_argument('--voices-dir', default=str(VOICES_DIR))
+    ap.add_argument('--clones-dir', default=str(REPO_ROOT / 'runs/voice-clones'))
     add_greeting_arguments(ap)
     add_decode_preset_argument(ap)
     add_run_ahead_arguments(ap)

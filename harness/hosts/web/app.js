@@ -12,6 +12,8 @@ import {icon, mountIcons} from './ui-icons.js';
 import {WorkspacePreview, answerFromSite, demoAutoApproves, demoHasPageTools, demoIsGame, demoRank, demoSessionTools,
   demoVoiceInstructions, demoWorkspace, demoWorkspaces, loadDemoWorkspaces, runDemoTool, siteAnswerAlreadySpoken}
   from './workspace-preview.js';
+import {MAX_SECONDS as CLONE_MAX_SECONDS, cloneWavUrl, forgetClone, loadClone, prepareSample, recordSample, saveClone}
+  from './voice-clone.js';
 import {KIND_TITLE, SERVICE_WITHOUT_TOOLS, ServiceBackend, loadServiceCalls, renderPromptView, renderStoreCard,
   renderStoreDetails, serviceStore, serviceStores} from './service-calls.js';
 
@@ -720,7 +722,17 @@ function wireReady() {
     chip.addEventListener('click', () => selectVoice(v.id));
     chips.append(chip);
   }
-  selectVoice(VOICES.some(v => v.id === voice) ? voice : 'serena');
+  // 声音克隆: the replies in the user's own voice sample (voice-clone.js), beside the preset voices.
+  const cloneChip = document.createElement('button');
+  cloneChip.type = 'button';
+  cloneChip.className = 'chip';
+  cloneChip.setAttribute('role', 'radio');
+  cloneChip.dataset.voice = 'clone';
+  cloneChip.textContent = '声音克隆';
+  cloneChip.addEventListener('click', () => selectVoice('clone'));
+  chips.append(cloneChip);
+  wireClone();
+  selectVoice(VOICES.some(v => v.id === voice) || voice === 'clone' ? voice : 'serena');
   $('modeQa').addEventListener('click', selectQaMode);
   $('serverAgent').addEventListener('change', async () => {
     if ($('serverAgent').checked) await hostedAction('POST');
@@ -775,6 +787,65 @@ function selectVoice(id) {
   voice = id;
   pref.set(PREFS.voice, id);
   for (const chip of $('voices').children) chip.setAttribute('aria-checked', String(chip.dataset.voice === id));
+  $('clonePanel').hidden = id !== 'clone';
+  renderClone();
+}
+
+let clone = loadClone(); // {pcm, seconds, source, warning}: the 声音克隆 sample, or null
+let cloneRecording = null;
+let clonePreviewUrl = '';
+
+function renderClone(message = '', kind = 'note') {
+  $('cloneRemove').hidden = !clone || !!cloneRecording;
+  $('cloneRecord').textContent = cloneRecording ? '停止录音' : clone ? '重新录音' : '录音';
+  $('cloneScript').hidden = !cloneRecording;
+  if (clonePreviewUrl) URL.revokeObjectURL(clonePreviewUrl);
+  clonePreviewUrl = clone && !cloneRecording ? cloneWavUrl(clone) : '';
+  $('clonePreview').hidden = !clonePreviewUrl;
+  if (clonePreviewUrl) $('clonePreview').src = clonePreviewUrl;
+  const status = $('cloneStatus');
+  status.className = kind === 'error' ? 'error-text' : 'note';
+  status.textContent = message || (clone
+    ? `已保存声音样本：${clone.seconds} 秒（${clone.source === 'record' ? '录音' : '上传'}${clone.trimmed ? `，取前 ${CLONE_MAX_SECONDS} 秒` : ''}）。${clone.warning || ''}`
+    : '还没有声音样本：上传一段音频或直接录音。');
+}
+
+async function useCloneSample(blob, source) {
+  renderClone('正在处理样本…');
+  try {
+    clone = await prepareSample(blob, source);
+    saveClone(clone);
+    renderClone();
+  } catch (error) {
+    renderClone(error.message || '无法处理这段音频。', 'error');
+  }
+}
+
+function wireClone() {
+  $('cloneFile').addEventListener('change', event => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (file) useCloneSample(file, 'upload');
+  });
+  $('cloneRecord').addEventListener('click', async () => {
+    if (cloneRecording) return cloneRecording.stop();
+    try {
+      cloneRecording = await recordSample(seconds => renderClone(
+        `录音中 ${Math.min(seconds, CLONE_MAX_SECONDS).toFixed(1)} / ${CLONE_MAX_SECONDS} 秒，读完后点「停止录音」。`));
+      renderClone(`录音中 0.0 / ${CLONE_MAX_SECONDS} 秒，读完后点「停止录音」。`);
+      const blob = await cloneRecording.done;
+      cloneRecording = null;
+      await useCloneSample(blob, 'record');
+    } catch (error) {
+      cloneRecording = null;
+      renderClone(error?.name === 'NotAllowedError' ? '没有麦克风权限，无法录音。' : '录音失败，请重试或改为上传音频。', 'error');
+    }
+  });
+  $('cloneRemove').addEventListener('click', () => {
+    clone = null;
+    forgetClone();
+    renderClone();
+  });
 }
 
 /**
@@ -806,6 +877,10 @@ function serverUrl() {
 
 function startCall() {
   if (call) return;
+  if (voice === 'clone' && !clone) {
+    renderClone('先上传或录一段声音样本，再开始对话。', 'error');
+    return readyNotice('声音克隆需要先上传或录一段声音样本。', 'error');
+  }
   const service = selectedService();
   if (service) return startCallWith('delegation', undefined, service);
   if (mode === 'delegation' && (agentsLoading || agentsError)) {
@@ -922,7 +997,9 @@ function connect(current, credential) {
   if (service) current.serviceBackend = new ServiceBackend(service);
   const url = new URL(serverUrl());
   if (service) url.searchParams.set('call', 'service');
-  const session = new DuplexSession({url: url.href, credential, voice: current.voice, mode: current.mode, promptLanguage: current.promptLanguage,
+  const cloning = current.voice === 'clone' && clone;
+  const session = new DuplexSession({url: url.href, credential, voice: cloning ? 'serena' : current.voice, mode: current.mode, promptLanguage: current.promptLanguage,
+    voiceSample: cloning ? clone.pcm : '',
     agentId: pageToolsOnly || service ? undefined : current.agent?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
     memories: current.mode === 'delegation' && !service ? demoVoiceInstructions(current.agent, !pageToolsOnly) : [],
     tools: service ? service.tools : pageToolsOnly ? demoSessionTools(current.agent) : [],
@@ -968,6 +1045,8 @@ function connect(current, credential) {
     show('talking');
     setMuted(false);
     renderCallPrompt(current, info);
+    if (current.voice === 'clone' && info.voice !== 'clone')
+      toast('这个模型服务器不支持声音克隆，本次通话使用默认音色。');
     if (!current.captions) addCaption('system', current.service
       ? `已接通「${current.service.name}」，你是顾客，可以等客服开口，也可以直接说` : '已接通，可以直接说话，随时打断');
     updatePill(current);
@@ -2165,7 +2244,7 @@ function openMemory() {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v46';
+const WEB_VERSION = 'v47';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

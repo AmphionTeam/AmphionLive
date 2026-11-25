@@ -18,6 +18,8 @@ Client to server:
                           overrides the server's flags for this session)
                          (voice: serena, vivian, sohee, ono_anna, ryan; anything else is the default)
                          (greeting: true enables the pre-rendered connection greeting)
+                         (voice_sample: base64 16 kHz mono PCM16, 1.5-12 s: the replies are spoken in that voice;
+                          session.ready then says "voice": "clone")
                          (instructions: a session's own rules, e.g. a service-call store's role, menu and policy,
                           after the prompt and a blank line as training writes them; no memories or guidelines then)
                          (base_prompt: false with instructions: the instructions alone, without the
@@ -68,6 +70,7 @@ from amphionlive1.engine import MODES, GraphedThinker, LiveDuplexSession
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
 from amphionlive1.tool_hold import ToolHold, add_tool_hold_argument
 from amphionlive1.idle import PostReplyIdle, listening
+from amphionlive1.voice_clone import save_voice_sample
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_context
 from amphionlive1.long_session import Policy, SingleLongSession, add_long_arguments
 from amphionlive1.model import load_model
@@ -259,7 +262,6 @@ class Server:
         self.send_delays: list[float] = []
 
     def voice_path(self, name) -> str:
-        """A voice by name (``serena`` -> voices/serena_en_ref_16k.wav ...), or the default reference."""
         folder = Path(self.args.voices_dir)
         name = str(name).strip().lower() if name else name
         for candidate in (f'{name}_en_ref_16k.wav', f'{name}_ref_16k.wav', f'{name}.wav'):
@@ -304,7 +306,7 @@ class Server:
                     tools=None, system_text: Optional[str] = None) -> LiveDuplexSession:
         a = self.args
         d = self.decode_settings(overrides)
-        voice = self.voice_path(voice)
+        voice = voice or self.args.voice_ref
         g_cond = None
         if self.talker is not None:
             self.talker.reset(voice)
@@ -348,9 +350,12 @@ class Server:
         loop = asyncio.get_running_loop()
         out: asyncio.Queue = asyncio.Queue()
         work: queue.Queue = queue.Queue()
-        voice = first.get('voice')
+        voice = self.voice_path(first.get('voice'))
         overrides = first.get('decode') or {}
         try:
+            if first.get('voice_sample') is not None:
+                # The same reference conditions the greeting and all subsequent replies.
+                voice = str(save_voice_sample(first['voice_sample'], self.args.clones_dir))
             language = first.get('prompt_language', self.args.prompt_language)
             system, tools, memories = session_context(self.layout, first, mode, language, memories)
             if self.args.greet_first_prompt and str(first.get('instructions') or '').strip():
@@ -361,13 +366,13 @@ class Server:
             await ws.send(json.dumps({'type': 'error', 'message': str(error)}))
             return
         session = await loop.run_in_executor(None, self.new_session, mode, memories, voice, overrides, tools, system)
-        print(f'[serve] session start: {mode}, voice {Path(self.voice_path(voice)).name}, {len(memories)} memories, '
+        print(f'[serve] session start: {mode}, voice {Path(voice).name}, {len(memories)} memories, '
               f'decode {self.decode_settings(overrides)}, '
               f'{len(session.system_ids)} prompt tokens',
               flush=True)
         recorder = None
         if self.args.record_dir:
-            recorder = SessionRecorder(self.args.record_dir, mode, Path(self.voice_path(voice)).stem, self.args)
+            recorder = SessionRecorder(self.args.record_dir, mode, Path(voice).stem, self.args)
             recorder.meta.update(self.decode_settings(overrides))
             recorder.meta['run'] = self.run
             recorder.meta['prompt_language'] = language
@@ -390,6 +395,7 @@ class Server:
             await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'prompt_language': language, 'input_sample_rate': INPUT_SR,
                                       'output_sample_rate': DOTS_SR, 'frame_ms': 80,
                                       'model': Path(self.args.checkpoint).name, 'idle_pause': self.args.idle_pause,
+                                      'voice': 'clone' if first.get('voice_sample') is not None else Path(voice).stem,
                                       # Speech made ahead of real time needs less cushion in the player.
                                       **({'audio_prime_ms': 100} if getattr(self.args, 'talker_run_ahead_ms', 0) and self.talker is not None
                                          else {}),
@@ -397,7 +403,26 @@ class Server:
                                       # show_prompt: what this session's model reads, for a demo page to display.
                                       **({'system_prompt': system, 'tools': [t['function'] for t in self.layout.tool_block(session.system_tools) or []]}
                                          if first.get('show_prompt') is True else {})}))
-            await send_greeting(ws, self.args, first, self.voice_path(voice), recorder, language=language)
+            async def synthesize(text):
+                def render():
+                    with torch.no_grad(), torch.autocast('cuda', dtype=torch.bfloat16):
+                        request = time.monotonic_ns()
+                        session.talker.send(('greeting', text, request))
+                        deadline = time.monotonic() + 20
+                        while time.monotonic() < deadline:
+                            for item in session.talker.poll():
+                                if item[0] not in ('greeting', 'greeting_error') or item[2] != request:
+                                    continue
+                                if item[0] == 'greeting':
+                                    return item[1]
+                                if item[0] == 'greeting_error':
+                                    raise RuntimeError(item[1])
+                            time.sleep(.01)
+                        raise TimeoutError('Talker greeting timed out')
+                return await loop.run_in_executor(None, render)
+
+            await send_greeting(ws, self.args, first, voice, recorder,
+                                language=language, synthesize=synthesize)
             async for message in ws:
                 if isinstance(message, bytes):
                     if recorder is not None:
@@ -564,6 +589,8 @@ def main():
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--voice-ref', default=str(VOICES_DIR / 'serena_en_ref_16k.wav'),
                     help='default voice: a reference recording')
+    ap.add_argument('--clones-dir', default=str(REPO_ROOT / 'runs/voice-clones'),
+                    help='where session.start voice_sample recordings are saved as Talker references (voice cloning)')
     ap.add_argument('--voices-dir', default=str(VOICES_DIR),
                     help='session.start "voice": NAME picks NAME_en_ref_16k.wav (or NAME_ref_16k.wav) here')
     add_greeting_arguments(ap)
