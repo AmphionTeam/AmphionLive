@@ -39,7 +39,9 @@ after a change under `harness/hosts/codex-cli/plugin/`.
 4. Type `$live start`, or pick `live` in `/skills` and ask it to start. Codex CLI calls the
    `live` tool, then `listen`. The microphone opens only on this explicit start.
 5. Speak. Codex CLI does the work in this conversation, with its normal tools and approval
-   dialogs, and calls `listen` again for the next request.
+   dialogs, then calls `listen` again for the next request. While voice is still on,
+   the Stop hook keeps the turn open by asking Codex to listen again, so another spoken
+   request does not need a typed prompt to wake it.
 6. Type `$live stop`, press **Esc**, or end the session to stop voice.
 
 ## Commands
@@ -91,8 +93,10 @@ and notices, and the caption of the speech in progress.
 LiveCode draws nothing in Codex CLI's terminal: no footer, live caption or level meter.
 The transcript shows each LiveCode tool call, and the `live` skill asks Codex CLI to repeat
 the settled transcript lines (`user: …`, `assistant: …`) and LiveCode's notices in its
-replies. To check the voice state, ask: every tool result carries it. Approvals appear in
-Codex CLI's own dialog.
+replies. The agent also writes the substantive result in a normal Codex message before
+calling `task_result`, which supplies the spoken result but no terminal result card. To check
+the voice state, ask: every tool result carries it. Approvals appear in Codex CLI's own
+dialog.
 
 ## Where files go
 
@@ -133,9 +137,12 @@ them with private APIs.
 - No footer, captions or level meter: a plugin cannot draw in the terminal.
 - No spoken approvals, and LiveCode never changes the approval policy.
 - Steers and cancels reach Codex CLI between tool calls; a running tool finishes first.
-- A plugin cannot start a turn. A voice conversation is one turn in which Codex CLI calls
-  `listen` again after every result or timeout, each return another model step; a spoken
-  request while Codex CLI is idle waits for your next prompt.
+- A plugin cannot start a turn after a session has gone idle. LiveCode keeps a voice
+  conversation active from `$live start` until `$live stop`, **Esc**, interruption or
+  session end: after every result or `listen` timeout, the Stop hook asks Codex to call
+  `listen` again. This uses Codex's documented Stop-hook continuation and does not edit
+  the composer or use private APIs. If hooks are untrusted or the plugin fails, a spoken
+  request while Codex CLI is idle still waits for your next prompt.
 - **Esc** stops voice too: a turn cannot be interrupted with voice kept on.
 - The voice model sees typed prompts only from a session's first LiveCode tool call on,
   and at most the last 40 of them together with spoken requests' results.

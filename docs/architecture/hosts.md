@@ -229,11 +229,19 @@ coding agent in Codex CLI, following the $live skill:
   works on a `new` instruction with Codex CLI's own tools and approval dialogs
      PreToolUse / PostToolUse hooks ─► tool activity, through TaskReporter;
                                        waiting instructions come back as additionalContext
-     Stop hook ─► finishes the task with the last assistant message, or blocks the stop
-                  (decision: block) while instructions wait
+     Stop hook ─► finishes the task with the last assistant message, then blocks the stop
+                  (decision: block) while voice runs, asking Codex to listen again;
+                  waiting instructions are included in the continuation prompt
   task_result {taskId, text, aborted?, error?} ─► task.finished or task.failed ─► spoken
   listen again ...
 ```
+
+The Stop hook is also the idle-wake mechanism. Codex supports returning
+`decision: "block"` from Stop to create an automatic continuation prompt. While the
+LiveCode session is running, the hook uses that continuation to ask the same coding agent
+to call `listen` again. The voice conversation therefore remains one active turn and no
+typed punctuation is needed to wake it. `live stop`, **Esc**, `Interrupt` and `SessionEnd`
+make the controller stop, after which Stop returns normally.
 
 Interrupt and cancel are cooperative: the instruction asks the coding agent to stop at the
 next safe tool boundary and report `task_result` with `aborted: true`, and a tool that is

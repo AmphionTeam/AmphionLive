@@ -236,11 +236,17 @@ export class PluginSession {
       else if (!this.resultReported && this.adapter.reportTypedRuns)
         this.adapter.sayToUser('result', input.last_assistant_message);
       this.resultReported = false;
-      if (this.adapter.hasInstructions)
-        return {
-          decision: 'block',
-          reason: `Continue with these LiveCode instructions: ${JSON.stringify(this.adapter.takeInstructions())}`,
-        };
+    }
+    if (event === 'Stop' && this.adapter.hasInstructions)
+      return {
+        decision: 'block',
+        reason: `Continue with these LiveCode instructions: ${JSON.stringify(this.adapter.takeInstructions())}`,
+      };
+    if (event === 'Stop' && this.controller.running) {
+      return {
+        decision: 'block',
+        reason: `LiveCode voice is still active. Call the listen tool with sessionId=${this.id} and continue this voice conversation. Do not end the turn or ask the user to submit another prompt; use the live tool with action stop when the user wants to end voice.`,
+      };
     }
     return {};
   }

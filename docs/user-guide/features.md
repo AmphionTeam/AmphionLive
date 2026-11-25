@@ -60,6 +60,8 @@ Devices last until the host restarts (in Codex CLI, until the session ends); see
 | Feature | Pi | DSH | Claude Code | Codex CLI |
 | --- | --- | --- | --- | --- |
 | Delegate requests to the coding agent word for word | Yes | Yes | Yes | Yes |
+| Keep the voice conversation active between tasks without a typed prompt | Yes | Yes | Yes | Yes, through the Stop hook while voice is running |
+| Show substantive task results in host output before the spoken result | Yes | Yes | Yes | Yes |
 | Steer, interrupt or cancel a running task by voice | Yes | Yes | Yes | Yes, between tool calls |
 | Spoken progress notes during long tasks | Yes | Yes | Yes | Yes |
 | Answer approval requests by voice (cloud voice models) | Yes | Yes | No: its own dialog | No: its own dialog |

@@ -12,7 +12,9 @@ For a voice conversation:
 
 1. Call `live` with the requested action (`start` by default).
 2. Call `listen` with this session id. Display useful settled transcript/status
-   messages in normal Codex output. Continue listening while the user wants voice.
+   messages in normal Codex output. While voice remains running, keep listening
+   in this same turn. If `listen` returns without an instruction, call it again;
+   do not ask the user to type a prompt or send punctuation merely to wake Codex.
 3. For each `new` instruction, perform that work in this same Codex conversation
    using the normal coding tools and normal approval dialogs. Include supplied
    images only when the current model can read them. Do not start another Codex.
@@ -21,8 +23,13 @@ For a voice conversation:
    `task_result` with `aborted: true` before starting replacement work. Hooks may
    supply these instructions between tool calls; they cannot terminate a tool that
    is already executing. Never claim such a tool has stopped until it has.
-5. Call `task_result` with the task id and actual result/error, then listen again.
-   Use `say` for short reports/reminders only when notifications are enabled.
+5. Before completing a task, put its substantive result in normal Codex output.
+   `task_result` only delivers the spoken result to LiveCode; it does not draw a
+   result card or terminal caption. Then call `task_result` with the task id and
+   actual result/error, and listen again. Do not tell the user that details are
+   on screen unless they were written in normal output. The Codex Stop hook keeps
+   a running voice turn open by asking the agent to listen again. Use `say` for
+   short reports/reminders only when notifications are enabled.
 6. Call `live` with `stop` when the user ends the conversation. Native Esc/interrupt
    and SessionEnd hooks also stop voice and release its audio resources.
 

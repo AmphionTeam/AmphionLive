@@ -49,6 +49,11 @@ redirect unless `aborted` is true. PreToolUse and PostToolUse feed tool calls ot
 LiveCode's own to the progress reporter and the recorder, and they and UserPromptSubmit
 hand waiting instructions to the model as `additionalContext`.
 
+The skill writes a task's substantive result in normal Codex output before calling
+`task_result`. That tool supplies the spoken result to LiveCode but does not render a
+terminal result card; an agent must not claim that details are on screen unless it wrote
+them there.
+
 ## Build and verify
 
 From the repository root:
