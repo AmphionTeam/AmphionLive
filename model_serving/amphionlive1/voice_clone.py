@@ -11,6 +11,7 @@ import base64
 import binascii
 import hashlib
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import numpy as np
 import soundfile as sf
@@ -37,19 +38,14 @@ def save_voice_sample(sample, folder) -> Path:
     if float(np.sqrt(np.mean(pcm ** 2))) < MIN_RMS:
         raise ValueError('the voice sample is (almost) silent')
     folder = Path(folder)
-    folder.mkdir(parents=True, exist_ok=True)
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = folder / f'clone-{hashlib.sha256(raw).hexdigest()[:16]}.wav'
     if not path.exists():
-        tmp = path.with_suffix('.tmp.wav')
-        sf.write(tmp, pcm, SR, subtype='PCM_16')
-        tmp.replace(path)
+        with NamedTemporaryFile(dir=folder, suffix='.wav', delete=False) as handle:
+            tmp = Path(handle.name)
+        try:
+            sf.write(tmp, pcm, SR, subtype='PCM_16')
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)
     return path
-
-
-def is_clone(path, folder) -> bool:
-    """Whether ``path`` is a saved sample in the clones directory (a voice a session may name)."""
-    try:
-        p, root = Path(path).resolve(), Path(folder).resolve()
-    except (OSError, TypeError):
-        return False
-    return p.parent == root and p.name.startswith('clone-') and p.suffix == '.wav' and p.is_file()

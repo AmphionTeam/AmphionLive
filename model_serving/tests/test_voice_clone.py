@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from amphionlive1.voice_clone import is_clone, save_voice_sample
+from amphionlive1.voice_clone import save_voice_sample
 
 
 def sample(seconds, level=0.2):
@@ -19,7 +19,6 @@ def test_saved_once_per_content_as_16k_wav(tmp_path):
     wave, sr = sf.read(path)
     assert sr == 16000 and len(wave) == 4 * 16000
     assert save_voice_sample(sample(4), tmp_path) == path       # the same sample: the same file (Talker cache hit)
-    assert is_clone(path, tmp_path) and not is_clone(tmp_path / 'other.wav', tmp_path)
 
 
 @pytest.mark.parametrize('bad, why', [(sample(0.5), '0.5 s'), (sample(20), '20.0 s'), (sample(4, 0.0001), 'silent'),
@@ -28,8 +27,11 @@ def test_bad_samples_are_refused(tmp_path, bad, why):
     with pytest.raises(ValueError, match=why):
         save_voice_sample(bad, tmp_path)
 
-
-def test_a_voice_outside_the_clones_folder_is_not_a_clone(tmp_path):
-    outside = tmp_path / 'clone-x.wav'
-    sf.write(outside, np.zeros(16000), 16000)
-    assert not is_clone(outside, tmp_path / 'clones')
+def test_concurrent_uploads_of_the_same_sample(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    pcm = sample(2)
+    with ThreadPoolExecutor(4) as pool:
+        paths = list(pool.map(lambda _: save_voice_sample(pcm, tmp_path), range(8)))
+    assert list(tmp_path.iterdir()) == [paths[0]]
+    assert all(path == paths[0] for path in paths)
+    assert len(sf.read(paths[0])[0]) == 32000

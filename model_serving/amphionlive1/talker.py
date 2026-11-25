@@ -38,6 +38,7 @@ import torch
 
 from amphionlive1 import model as dx
 from amphionlive1 import talker_tags, talker_text
+from amphionlive1.greeting import render_cloned_greeting
 from amphionlive1.layout import DOTS_SR, SR
 
 
@@ -389,6 +390,12 @@ class TalkerWorker:
 
     def handle(self, message: tuple) -> list[tuple]:
         kind, reply = message[0], self.reply
+        if kind == 'greeting':
+            try:
+                pcm = next(p for p in render_cloned_greeting(self, message[1]) if p is not None)
+                return [('greeting', pcm, message[2])]
+            except Exception as error:
+                return [('greeting_error', str(error), message[2])]
         if kind in ('prepare', 'start'):
             rid = message[1]
             target = self._find(rid)
@@ -911,6 +918,7 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
         if stepper is not None:
             _warm_batched_dots(model, g_cond, llm_rows, stepper, dit, enc)
     workers: dict[int, TalkerWorker] = {}
+    greetings = {}  # incremental synthesis on the owning worker, at most one patch per scheduler cycle
     outbox.put(('ready', time.time() - t))
     import os
     parent = os.getppid()
@@ -991,9 +999,14 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
 
                         workers[sid].log = lambda line, sid=sid: print(f'[talker s{sid}] {line[9:]}', flush=True)
                     elif kind == 'close':
+                        greeting = greetings.pop(sid, None)
+                        if greeting is not None:
+                            greeting.close()
                         worker = workers.pop(sid, None)
                         if worker is not None:
                             worker.release_all()
+                    elif sid in workers and message[2][0] == 'greeting':
+                        greetings[sid] = render_cloned_greeting(workers[sid], message[2][1], stepper, batcher)
                     elif sid in workers and stepper is not None and message[2][0] == 'frame':
                         sent = message[2][2] if len(message[2]) > 2 else None
                         outputs.extend((sid, item) for item in workers[sid].advance_clock(message[2][1]))
@@ -1014,6 +1027,16 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
                 _flush(stepper, outputs, round_)
             if batcher is not None:
                 _run_batch_vocoder(batcher, outputs)
+            for sid, greeting in list(greetings.items()):
+                try:
+                    pcm = next(greeting)
+                    if pcm is None:
+                        ahead = True
+                        continue
+                    outputs.append((sid, ('greeting', pcm)))
+                except Exception as error:
+                    outputs.append((sid, ('greeting_error', str(error))))
+                greetings.pop(sid).close()
             for sid, item in _expand(outputs):
                 if sid is None:
                     outbox.put(item)

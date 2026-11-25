@@ -33,7 +33,7 @@
  * Server -> client
  *   {"type":"session.ready","input_sample_rate":16000,"output_sample_rate":48000,"frame_ms":80}
  *   {"type":"session.greeting","sample_rate":48000,"text":"...","audio":"<base64 PCM16>"}
- *        one pre-rendered clip sent to clients that send greeting:true, in either transport.
+ *        one connection greeting sent to clients that send greeting:true, in either transport.
  *   binary: assistant speech, PCM16 little-endian mono 48 kHz; any size (the live server sends 80 ms = 7680 bytes,
  *        older notes say 160 ms), so the player must not assume one
  *   {"type":"reply.started","frame":n}                          a new reply; play its audio again
@@ -217,7 +217,7 @@ export async function probeHealth(httpBase, token, fetchImpl = globalThis.fetch,
  *   state {state}            connecting | starting | live | closing | closed
  *   transport {transport}    'opus' | 'pcm', from the negotiated subprotocol, on open
  *   ready {frame}            session.ready
- *   greeting ArrayBuffer     one pre-rendered clip as 48 kHz PCM16
+ *   greeting ArrayBuffer     one connection greeting as 48 kHz PCM16
  *   audio ArrayBuffer        PCM16 48 kHz, or one Opus packet when transport is 'opus', to play
  *                            (never emitted after a yield until the next reply.started)
  *   flush                    drop all unplayed audio now (barge-in)
@@ -237,7 +237,7 @@ export class DuplexSession {
     this.instructions = instructions; // a service call's operator rules (store, menu, policy) after the system prompt
     this.basePrompt = basePrompt; // false: the instructions are the whole system message (no coding-assistant prompt)
     this.withoutTools = withoutTools; // contract tools (memory) to leave out of the tools block
-    this.greeting = greeting; // the server's pre-rendered connection greeting
+    this.greeting = greeting; // request protected playback of the connection greeting
     this.voiceSample = voiceSample; // 声音克隆: base64 16 kHz PCM16 the replies are spoken in (voice-clone.js)
     this.showPrompt = showPrompt; // ask session.ready for the system prompt and tools the model reads
     this.voiceprint = voiceprint;
@@ -315,10 +315,16 @@ export class DuplexSession {
       if (this.memories.length) start.memories = this.memories;
       if (this.mode === 'delegation' && this.tools.length) start.session_tools = this.tools;
       if (this.instructions) start.instructions = this.instructions;
-      if (this.voiceSample) start.voice_sample = this.voiceSample;
       if (this.instructions && !this.basePrompt) start.base_prompt = false;
       if (this.mode === 'delegation' && this.tools.length && this.withoutTools.length) start.without_tools = this.withoutTools;
       if (this.showPrompt) start.show_prompt = true;
+      if (this.voiceSample) {
+        // Keep room for this call's tools and instructions in the gateway's 256 KiB start frame.
+        // Eight base64 characters encode three whole PCM16 samples, so a trimmed prefix stays decodable.
+        start.voice_sample = '';
+        const room = 262144 - new TextEncoder().encode(JSON.stringify(start)).length;
+        start.voice_sample = this.voiceSample.slice(0, Math.max(0, Math.floor(room / 8) * 8));
+      }
       this.sendJson(start);
     };
     socket.onmessage = event => this.handleMessage(event.data);
