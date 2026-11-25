@@ -261,6 +261,12 @@
       </div>
       <p id="agentError" class="error-text" role="status" hidden></p>
     </div>
+    <button id="openControl" type="button" class="admin-entry" hidden>
+      <span class="item-icon" data-icon="monitor"></span>
+      <span class="item-text"><span class="item-title">本机配置</span><span class="item-sub">各端插件、模型服务、共用的语音设置</span></span>
+      <span data-icon="chevron-right"></span>
+    </button>
+    <p id="controlHint" class="note" hidden></p>
     <button id="openKeys" type="button" class="memory-entry">
       <span class="item-icon" data-icon="key-round"></span>
       <span class="item-text"><span class="item-title">API / SK</span><span class="item-sub">个人密钥与模型接入</span></span>
@@ -394,6 +400,15 @@
         <button id="copyRemoteOff" type="button" class="copy-btn" aria-label="复制命令">复制</button>
       </div>
     </div>
+  </section>
+
+  <!-- 本机配置（只在 serve.mjs 本机运行、并用终端打印的链接打开时出现） -->
+  <section id="view-control" class="view view-tokens" hidden>
+    <header class="navbar">
+      <button id="controlBack" type="button" class="icon-btn back" aria-label="返回" title="返回"><span data-icon="chevron-left"></span></button>
+      <h1 class="h1-18">本机配置</h1>
+    </header>
+    <div id="controlRoot" class="stack-24"></div>
   </section>
 
   <!-- 我的记忆 -->
