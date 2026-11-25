@@ -202,7 +202,8 @@ Put the plugin's commands on your `PATH`, then register the plugin with Codex CL
 under `$CODEX_HOME/plugins/cache/livecode/`.
 
 ```bash
-pnpm --dir harness/hosts/codex-cli link --global   # run `pnpm setup` first if pnpm asks for PNPM_HOME
+pnpm --dir harness/hosts/codex-cli link --global   # pnpm 9 and 10; run `pnpm setup` first if pnpm asks for PNPM_HOME
+# pnpm 11 and newer reject the line above; use: pnpm add --global ./harness/hosts/codex-cli
 livecode-codex install
 which livecode-codex-host livecode-codex-hook     # both resolve
 codex plugin list                                 # lists livecode-codex@livecode as installed, enabled

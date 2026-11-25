@@ -16,7 +16,8 @@ The plugin is an MCP server with four tools, seven lifecycle hooks and the `live
 plugin), so `npm install -g` fails with `E404`. In a built checkout:
 
 ```bash
-pnpm --dir harness/hosts/codex-cli link --global   # run `pnpm setup` first if pnpm asks for PNPM_HOME
+pnpm --dir harness/hosts/codex-cli link --global   # pnpm 9 and 10; run `pnpm setup` first if pnpm asks for PNPM_HOME
+# pnpm 11 and newer reject the line above; use: pnpm add --global ./harness/hosts/codex-cli
 livecode-codex install                            # prints "LiveCode installed. …"
 which livecode-codex-host livecode-codex-hook     # prints two paths
 ```
