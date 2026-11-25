@@ -478,6 +478,20 @@ describe('control.mjs', () => {
       );
     });
 
+    it('writes the newest published range when npm knows it', async () => {
+      writeExecutable(
+        join(bin, 'npm'),
+        FAKE_NPM.replace(
+          'if [ "$1" = "install" ]; then',
+          'if [ "$1" = "view" ]; then echo "0.3.1"; exit 0; fi\nif [ "$1" = "install" ]; then'
+        )
+      );
+      await start();
+      const reply = await call('POST', '/control/hosts/dsh/configure', {body: {}});
+      expect(reply.status).toBe(200);
+      expect(manifest().dependencies['livecode-dsh']).toBe('npm:@amphionteam/livecode-dsh@^0.3.1');
+    });
+
     it('merges LiveCode into the profile, keeps the rest, installs it and its Electron runtime', async () => {
       await start();
       const before = (await call('GET', '/control/hosts')).body.hosts.find(

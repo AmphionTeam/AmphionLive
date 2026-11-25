@@ -632,7 +632,13 @@ export function createControl(options) {
       if (needsEdit) {
         if (bundles !== undefined && !Array.isArray(bundles))
           throw new ControlError(409, 'not_configurable', 'profile 里的 dsh.profile.bundles 不是列表，为免改坏不自动修改。');
-        manifest.dependencies = {...(manifest.dependencies ?? {}), [DSH_NAME]: isDshSpec(manifest.dependencies?.[DSH_NAME]) ? manifest.dependencies[DSH_NAME] : DSH_SPEC};
+        // A new entry takes the newest published range, so it isn't one 更新 behind from the start.
+        let spec = manifest.dependencies?.[DSH_NAME];
+        if (!isDshSpec(spec)) {
+          const {latest} = await latestVersion(await which('npm'), DSH_PACKAGE);
+          spec = latest && /^\d+\.\d+\.\d+$/.test(latest) ? `npm:${DSH_PACKAGE}@^${latest}` : DSH_SPEC;
+        }
+        manifest.dependencies = {...(manifest.dependencies ?? {}), [DSH_NAME]: spec};
         manifest.dsh ??= {};
         manifest.dsh.profile ??= {};
         manifest.dsh.profile.bundles = [...(bundles ?? []), ...(bundles?.includes(DSH_NAME) ? [] : [DSH_NAME])];
