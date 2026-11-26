@@ -182,7 +182,7 @@ class Server:
         cfg['talker_initial_silence_patches'] = args.talker_initial_silence_patches
         cfg['reply_overlap'], cfg['reply_gap_ms'] = args.reply_overlap, args.reply_gap_ms
         cfg['talker_run_ahead_ms'] = getattr(args, 'talker_run_ahead_ms', 0)
-        cfg['talker_trim_lead_ms'] = getattr(args, 'talker_trim_lead_ms', 0)
+        cfg['talker_trim_lead_ms'] = getattr(args, 'talker_trim_lead_ms', None)
         self.run, source = run_settings(args, cfg)
         cfg.update(self.run)       # the talker process reads talker_number_words from cfg
         print(f'[serve] run settings {self.run} from {source}', flush=True)

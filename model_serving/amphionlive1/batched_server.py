@@ -62,7 +62,10 @@ from amphionlive1.greeting import add_greeting_arguments, send_greeting
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_context
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
-from amphionlive1.talker import SharedTalkers, TalkerPool, add_initial_silence_argument, add_reply_overlap_arguments, add_run_ahead_arguments
+from amphionlive1.talker import (
+    SharedTalkers, TalkerPool, add_initial_silence_argument, add_reply_overlap_arguments,
+    add_run_ahead_arguments, reply_overlap,
+)
 
 INPUT_SR = 16000
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -476,11 +479,12 @@ class BatchedServer:
             if not health['ok']:
                 raise OSError(health.get('error', 'recording unavailable'))
             name = record_name(first.get('record_id'), mode, sid)
+            talker_settings = reply_overlap(vars(self.args))
             recorder = CallRecorder(root, name, {
                 'mode': mode, 'voice': Path(reference).stem, 'engine': 'batched', 'sid': sid,
                 'checkpoint': self.checkpoint, 'source_commit': self.commit,
-                'talker_run_ahead_ms': getattr(self.args, 'talker_run_ahead_ms', 0),
-                'talker_trim_lead_ms': getattr(self.args, 'talker_trim_lead_ms', 0),
+                'talker_run_ahead_ms': talker_settings['run_ahead_ms'],
+                'talker_trim_lead_ms': talker_settings['trim_lead_ms'],
                 'talker_initial_silence_patches': self.args.talker_initial_silence_patches,
                 'reply_overlap': self.args.reply_overlap, 'reply_gap_ms': self.args.reply_gap_ms,
                 'decode': self.decode_settings(overrides), 'memories': len(first.get('memories') or []),
