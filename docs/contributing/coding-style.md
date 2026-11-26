@@ -54,7 +54,7 @@ Match the code around you first; where it has no convention, follow this page.
 | Classes, interfaces, type aliases | PascalCase, no `I` prefix | `LiveCodeController`, `HarnessAdapter` |
 | Module constants | UPPER_SNAKE_CASE | `LONG_PASTE_CHARS`, `PROTOCOL_VERSION` |
 | Files | kebab-case; React components in PascalCase | `session-host.ts`, `MicButton.tsx` |
-| Workspace packages | `pi-livecode-<name>`; host packages `livecode-<host>`, except Pi's `pi-livecode` | `@amphionlive/core`, `livecode-dsh` |
+| Workspace packages | `@amphionlive/<name>`; host packages `@amphionlive/host-<host>`, frontends `@amphionlive/provider-<name>` | `@amphionlive/core`, `@amphionlive/host-dsh` |
 | Private members | The `private` and `readonly` modifiers, not a leading `_` or `#` | |
 
 Names say what a thing is, not how it is computed; single letters only for loop indices
@@ -62,9 +62,10 @@ and math.
 
 ### Modules and imports
 
-- **ESM with Node16 resolution.** Every `packages/*` package has `"type": "module"` (the
-  sidecar platform packages hold only a binary). Relative imports carry `.js`, even from
-  `.ts` (`from './actions.js'`); Node built-ins use `node:` (`node:fs`).
+- **ESM with Node16 resolution.** Every workspace package (`harness/*`, `harness/hosts/*`,
+  `harness/provider/*`) has `"type": "module"` (the sidecar platform packages hold only a
+  binary). Relative imports carry `.js`, even from `.ts` (`from './actions.js'`); Node
+  built-ins use `node:` (`node:fs`).
 - **Import another package by its name**, never by a relative path into its `src/`. Each
   package has a `src/index.ts` barrel of named exports; the only default export is the Pi
   extension entry, which Pi requires.
@@ -90,7 +91,7 @@ and math.
 
 ### Types
 
-- `strict` is on, and `packages/*/src` has no `any`; outside data is `unknown` until
+- `strict` is on, and `harness/**/src` has no `any`; outside data is `unknown` until
   checked.
 - Closed sets are string literal unions or `as const` arrays, never `enum`.
 - Contracts between layers are interfaces in `harness/core/src/types.ts`; an optional

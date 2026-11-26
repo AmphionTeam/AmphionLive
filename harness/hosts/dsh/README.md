@@ -46,17 +46,17 @@ packages the client module is injected with. The plugin's `Config` is empty.
 ## Build and verify
 
 ```bash
-pnpm dsh:install   # pnpm install --frozen-lockfile, then builds livecode-dsh, its dependencies and the sidecar
+pnpm dsh:install   # pnpm install --frozen-lockfile, then builds @amphionlive/host-dsh, its dependencies and the sidecar
 ls harness/hosts/dsh/dist/index.js harness/hosts/dsh/lib/client.js   # both files are listed
 pnpm test adapter-dsh                          # the tests/adapter-dsh-* files; all pass
 pnpm typecheck                                  # no errors
-pnpm --filter livecode-dsh lint                 # no errors
+pnpm --filter @amphionlive/host-dsh lint        # no errors
 ```
 
-- The `pi-livecode-*` packages `pnpm dsh:install` builds are shared code, not an install of
-  Pi. After a change here, `pnpm --filter livecode-dsh build` (`tsc --build`, then
+- The `@amphionlive/*` packages `pnpm dsh:install` builds are shared code, not an install of
+  Pi. After a change here, `pnpm --filter @amphionlive/host-dsh build` (`tsc --build`, then
   `scripts/build-client.mjs`) is enough; after one in a workspace dependency, run
-  `pnpm --filter 'livecode-dsh...' build`. Then quit DSH fully and reopen it.
+  `pnpm --filter '@amphionlive/host-dsh...' build`. Then quit DSH fully and reopen it.
 - `scripts/build-client.mjs` bundles `src/client` into `lib/client.js`, wrapped in DSH's
   `window.__ModuleLoader__.load` contract. React, Cordis, three `@deepseek-ai/dsh-client-ui-*`
   packages and `@amphionlive/core` stay external and resolve through DSH's module table, so

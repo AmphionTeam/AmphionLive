@@ -36,8 +36,8 @@ process serves many agents and voice belongs to one of them at a time; what it s
 
 ## Packages
 
-The shared packages are named `pi-livecode-*` and the Pi adapter `pi-livecode`, though only
-the adapter is specific to Pi; the other adapters are `livecode-<host>`. Only the four
+The shared packages are named `@amphionlive/<name>`, the voice frontends
+`@amphionlive/provider-<name>` and the host adapters `@amphionlive/host-<host>`. Only the four
 plugins and the two sidecar packages are published, with the workspace packages bundled in
 ([releasing.md](../contributing/releasing.md#what-is-published)). This page describes
 `main`, which is ahead of the published 0.1.0
