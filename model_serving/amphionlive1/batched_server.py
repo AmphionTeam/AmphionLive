@@ -125,7 +125,8 @@ class BatchedServer:
         self.contract, contract_path = checkpoint_contract(args.checkpoint)
         self.layout = MimoSessionLayout(tokenizer, self.contract,
                                         assistant_instructions=args.assistant_instructions,
-                                        qa_assistant_prompt=args.qa_assistant_prompt)
+                                        qa_assistant_prompt=args.qa_assistant_prompt,
+                                        memory_tool=getattr(args, 'memory_tool', False))
         self.instructions_sha256 = hashlib.sha256(args.assistant_instructions.encode()).hexdigest()
         print(f'[serve] frontend contract {self.contract["protocol"]} ({contract_path.name})', flush=True)
         framed, header = self.run['header_frames'], list(self.layout.header_ids)
@@ -609,7 +610,9 @@ def main():
     ap.add_argument('--assistant-instructions-file', default='',
                     help='trusted server-owned UTF-8 conversation instructions appended to the trained prompt')
     ap.add_argument('--qa-assistant-prompt', action='store_true',
-                    help='QA uses the trained assistant prompt and saved memories, with memory as its only tool')
+                    help='QA uses the trained assistant prompt and saved memories')
+    ap.add_argument('--memory-tool', action='store_true',
+                    help='include the memory tool in the model prompt (off by default)')
     ap.add_argument('--yield-readout', choices=('auto',) + YIELD_READOUTS, default='auto',
                     help='yield head state on text-writing frames (server.py --yield-readout)')
     ap.add_argument('--talker-from', default=None, help="another checkpoint's talker (server.py --talker-from)")
