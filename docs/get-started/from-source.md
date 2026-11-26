@@ -18,6 +18,34 @@ by host: follow only the part for yours. The published packages are in
 | Codex CLI | a version with `codex plugin` and lifecycle hooks (CI runs 0.166.0) | Linux x64, macOS arm64 |
 | DSH | DeepSeek Harness desktop 0.2.0-rc.2 | macOS arm64, Linux x64 |
 
+## Install with the script
+
+`scripts/install.sh` runs steps 1 to 7 for the hosts you pick, on macOS arm64 and Linux x64.
+It checks the prerequisites and prints the command for anything missing, builds the checkout,
+and adds LiveCode to each host. It never runs `sudo`: it prints those commands for you. It
+asks before it installs a tool, registers LiveCode with a host or changes a DSH profile
+(`--yes` answers those), and before it edits a shell profile (always on a terminal). Run it
+again any time: what is already in place is skipped.
+
+```bash
+git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
+./scripts/install.sh --dry-run                 # pick hosts and see the plan; changes nothing
+./scripts/install.sh --host claude --host codex
+```
+
+| Option | |
+| --- | --- |
+| `--host pi\|claude\|codex\|dsh\|web` | the hosts to set up, repeatable; asked when left out. `web`, the browser client, needs no host and is always available |
+| `--voice codex\|amphionlive-1` | the voice model: `gpt-live-1-codex` (OpenAI, the default) or AmphionLive-V1 on your own GPU node; asked when left out |
+| `--mirror cn` | mainland China mirrors for npm, Electron and Rust, for this run only ([mirrors.md](mirrors.md)) |
+| `--dry-run` | print what would run and change, change nothing |
+| `--yes` | answer yes to tool installs and host registration |
+
+It ends with what it did, what it skipped and what is left for you: signing in, enabling the
+Codex CLI hooks in `/hooks`, restarting your host and the first voice session (step 8). The
+voice models run remotely either way: `gpt-live-1-codex` on OpenAI's service, AmphionLive-V1
+on a GPU node you set up from [model_serving/README.md](../../model_serving/README.md).
+
 ## Let your coding agent do it
 
 Paste this into a coding agent that can run shell commands, with your host filled in:
@@ -25,8 +53,10 @@ Paste this into a coding agent that can run shell commands, with your host fille
 ```text
 Set up LiveCode for <your host: Pi, Claude Code, Codex CLI or DSH> on this machine.
 
-1. Clone https://github.com/AmphionTeam/AmphionLive.git (ask me where if I haven't said)
-   and follow docs/get-started/from-source.md in the clone, only the parts for my host.
+1. Clone https://github.com/AmphionTeam/AmphionLive.git (ask me where if I haven't said),
+   run ./scripts/install.sh --host <host> --dry-run in the clone, show me the plan, then run
+   it without --dry-run. If it fails, follow docs/get-started/from-source.md, only the parts
+   for my host. On a slow network, add --mirror cn (docs/get-started/mirrors.md).
 2. Run each step's check before the next; skip anything already installed at a recent
    enough version.
 3. Ask me before any command that needs sudo, changes my shell profile, or changes how my
@@ -64,7 +94,8 @@ pactl info | grep "Server Name"    # Linux: names the PulseAudio or PipeWire ser
 ## 2. Node.js and pnpm
 
 Install Node.js 22.19 or newer and pnpm 9 or newer. Any Node.js version manager works; with
-[fnm](https://github.com/Schniz/fnm):
+[fnm](https://github.com/Schniz/fnm) (behind a slow network, see
+[mirrors.md](mirrors.md#nodejs)):
 
 ```bash
 curl -fsSL https://fnm.vercel.app/install | bash
@@ -81,7 +112,8 @@ pnpm --version                                    # 9 or newer
 ## 3. Rust
 
 The build uses `~/.cargo/bin/cargo` whenever it exists, even if another `cargo` comes first
-on your `PATH`; update that one with `rustup update` when it is too old.
+on your `PATH`; update that one with `rustup update` when it is too old. Where rustup or
+crates.io is slow, use the mirrors in [mirrors.md](mirrors.md#rust-and-cargo).
 
 ```bash
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
