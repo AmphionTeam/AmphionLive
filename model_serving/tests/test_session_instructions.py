@@ -1,5 +1,7 @@
 """session.start ``instructions``: a service call's store rules after the system prompt, as training writes a V1
 timeline's ``instructions`` (duplex_data.DuplexSessionBuilder.system_text)."""
+from types import SimpleNamespace
+
 from amphionlive1.layout import CONTRACT, MimoSessionLayout, frontend_system_text
 
 
@@ -32,14 +34,20 @@ class Template:
     """Stands in for the tokenizer: system_ids's tools block is what reaches apply_chat_template."""
 
     def apply_chat_template(self, messages, tools=None, **_):
+        if len(messages) == 2:
+            return '<|im_start|>user\nU<|im_end|><|im_start|>assistant\nA<|im_end|>'
         self.block = [tool['function']['name'] for tool in tools or []]
         return ''
 
+    def __call__(self, text, **_):
+        return SimpleNamespace(input_ids=[])
 
-def block(tools):
-    from amphionlive1.layout import _frontend_tools
-    s = layout()
-    s.frontend_tools, s.tokenizer, s.ids = _frontend_tools(CONTRACT), Template(), lambda _text: []
+    def convert_tokens_to_ids(self, token):
+        return 0
+
+
+def block(tools=True, **settings):
+    s = MimoSessionLayout(Template(), **settings)
     s.system_ids('prompt', tools=tools)
     return s.tokenizer.block
 
@@ -47,10 +55,17 @@ def block(tools):
 ORDER = [{'name': 'place_order', 'description': 'Submit the order.', 'parameters': {'type': 'object'}}]
 
 
-def test_without_tools_leaves_contract_tools_out_of_the_block():
+def test_memory_tool_is_absent_by_default():
+    assert block() == ['delegate']
+    assert block(ORDER) == ['delegate', 'place_order']
+    assert block(False, qa_assistant_prompt=True) == []
+
+
+def test_explicit_memory_tool_can_still_be_filtered_per_call():
     from amphionlive1.layout import SessionTools
-    assert block(ORDER) == ['delegate', 'memory', 'place_order']
-    assert block(SessionTools(ORDER, ['memory'])) == ['delegate', 'place_order']
+    assert block(ORDER, memory_tool=True) == ['delegate', 'memory', 'place_order']
+    assert block(False, memory_tool=True, qa_assistant_prompt=True) == ['memory']
+    assert block(SessionTools(ORDER, ['memory']), memory_tool=True) == ['delegate', 'place_order']
 
 
 def test_base_prompt_false_leaves_the_instructions_alone():
@@ -58,13 +73,12 @@ def test_base_prompt_false_leaves_the_instructions_alone():
 
 
 def test_service_context_uses_store_prompt_and_drops_session_memories():
-    from amphionlive1.layout import _frontend_tools, session_context
+    from amphionlive1.layout import session_context
 
-    s = layout()
-    s.frontend_tools = _frontend_tools(CONTRACT)
+    s = MimoSessionLayout(Template())
     tool = {'name': 'place_order', 'description': 'Place an order', 'parameters': {}}
     frame = {'instructions': 'You answer for the shop.', 'base_prompt': False,
-             'session_tools': [tool], 'without_tools': ['memory']}
+             'session_tools': [tool]}
     prompt, tools, memories = session_context(s, frame, 'delegation', 'en', ['private memory'])
     assert prompt == frame['instructions']
     assert memories == []

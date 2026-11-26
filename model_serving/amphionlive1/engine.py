@@ -318,7 +318,7 @@ class LiveDuplexSession(ReplyTiming):
         ``<|im_start|>``, these tokens (``assistant\n<think></think>``) are fed between frames, as in training, and the
         reply text starts on the next frame. None: the whole header takes one frame per token (checkpoint-4000).
         The system prompt and tools are ``layout``'s contract (the checkpoint's); ``session_tools`` (delegation, through
-        ``layout.session_tools``): the client's tools, rendered after delegate and memory.
+        ``layout.session_tools``): the client's tools, rendered after the enabled contract tools.
         ``force_reply_after`` (seconds, 0: off): when the user has spoken (WebRTC VAD, at least ``force_min_speech``
         seconds while no reply plays) and that much silence follows without a reply, the next token is forced to
         ``<|im_start|>``: the model still chooses the reply's first word or tool call. A turn the model misses
