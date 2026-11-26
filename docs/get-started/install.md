@@ -120,6 +120,11 @@ variables. A browser sign-in that cannot reach its local callback port is under
 
 ## 4. Add LiveCode to your host
 
+From a checkout of this repository, the browser client's 本机配置 page can do this step
+for Pi, Claude Code and DSH with one click (Codex CLI from the checkout), check for
+updates, and set the voice model for all hosts at once: run `node harness/hosts/web/serve.mjs --open`
+([本机配置](hosts/web.md#本机配置-set-up-every-host-from-the-page)).
+
 Follow only your host's part. Then, in Pi or a Claude Code session started with
 `--plugin-dir`, `/live status` prints
 `LiveCode · Codex voice (gpt-live-1-codex) · ChatGPT login · no frontend configured`
@@ -229,7 +234,7 @@ does the work on screen. DSH's pet right-click menu and voice window are in Chin
 | --- | --- | --- |
 | Pi | `pi update npm:@amphionteam/livecode-pi` (a plain `pi update` updates Pi itself); restart Pi | `pi remove npm:@amphionteam/livecode-pi` |
 | Claude Code | `npm update -g @amphionteam/livecode-claude`; restart Claude Code | `npm uninstall -g @amphionteam/livecode-claude`, and stop passing `--plugin-dir` |
-| DSH | `pnpm --dir "$PROFILE" update livecode-dsh`; quit DSH fully and reopen it | take `livecode-dsh` out of `dependencies` and `dsh.profile.bundles`, run `pnpm --dir "$PROFILE" install`, and restart DSH |
+| DSH | quit DSH fully, `pnpm --dir "$PROFILE" add "livecode-dsh@npm:@amphionteam/livecode-dsh@^$(npm view @amphionteam/livecode-dsh version)"` (`pnpm update` stays inside the `^0.1.0` range), then reopen it | take `livecode-dsh` out of `dependencies` and `dsh.profile.bundles`, run `pnpm --dir "$PROFILE" install`, and restart DSH |
 
 0.1.0 is the only published version, so updates matter once a newer one exists:
 `npm view @amphionteam/livecode-pi version` prints the newest. After an uninstall,

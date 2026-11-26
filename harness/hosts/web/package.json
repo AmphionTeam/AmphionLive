@@ -8,6 +8,9 @@
   "scripts": {
     "start": "node serve.mjs"
   },
+  "dependencies": {
+    "@amphionlive/provider-realtime": "workspace:*"
+  },
   "engines": {
     "node": ">=20.0.0"
   }

@@ -6,6 +6,7 @@ import {Auth} from './auth.js';
 import {Waveform} from './waveform.js';
 import {AdminView} from './admin.js';
 import {MemoryView} from './memory.js';
+import {ControlApi, ControlView, takeControlToken} from './control.js';
 import {VoiceprintView} from './voiceprint.js';
 import {attachActivity, hasSummary, renderActivity} from './task-card.js';
 import {icon, mountIcons} from './ui-icons.js';
@@ -18,7 +19,7 @@ import {KIND_TITLE, SERVICE_WITHOUT_TOOLS, ServiceBackend, loadServiceCalls, ren
   renderStoreDetails, serviceStore, serviceStores} from './service-calls.js';
 
 const $ = id => document.getElementById(id);
-const VIEWS = ['login', 'ready', 'talking', 'busy', 'tokens', 'keys', 'admin', 'agents', 'memory', 'voiceprint'];
+const VIEWS = ['login', 'ready', 'talking', 'busy', 'tokens', 'keys', 'admin', 'agents', 'memory', 'voiceprint', 'control'];
 const PREFS = {promptLanguage: 'livecode.app.promptLanguage', voice: 'livecode.app.voice', server: 'livecode.app.server', codec: 'livecode.app.codec',
   mode: 'livecode.app.mode', agent: 'livecode.app.agent', labs: 'livecode.app.labs', details: 'livecode.app.details',
   voiceprint: 'livecode.app.voiceprint', execution: 'livecode.app.execution', serverAgent: 'livecode.app.serverAgent',
@@ -70,6 +71,10 @@ let waveLoop = false;
 let adminView;
 let memoryView;
 let voiceprintView;
+let controlView; // 本机配置: only with serve.mjs on this computer and its #control=<token> link
+const controlFresh = /(?:^#|&)control=/.test(location.hash); // opened from the link serve.mjs printed
+const controlToken = takeControlToken();
+let controlBack = 'ready';
 let preview; // the demo workspace view in a call (workspace-preview.js); shows nothing outside a demo server
 let readyPreview; // the same on the start screen, for the workspace picked there
 let voiceprintsOn = false; // the gateway has the service and this credential is an account
@@ -195,6 +200,7 @@ async function boot() {
     if (invite) $('inviteName').focus();
   } else {
     afterLogin();
+    if (restored === 'local') setupControl();
     if (invite) toast('你已经登录了，这个邀请码可以留给别人使用。', 5000);
   }
 
@@ -206,6 +212,31 @@ async function boot() {
   if ('serviceWorker' in navigator && isSecureContext) {
     navigator.serviceWorker.register('sw.js', {scope: './'}).catch(() => undefined);
   }
+}
+
+/** serve.mjs on this computer: show 本机配置 once the token checks out; opened from the startup link, go straight there. */
+async function setupControl() {
+  if (!methods.control) return;
+  if (!controlToken) {
+    $('controlHint').textContent = '本机配置（一键装插件、共用的语音设置）：请用启动 serve.mjs 时终端里打印的「本机配置」链接打开这个页面。';
+    $('controlHint').hidden = false;
+    return;
+  }
+  controlView = new ControlView($('controlRoot'), new ControlApi(controlToken), {
+    toast, icon, copy: text => copy(text, '已复制命令'),
+    confirm: ({title, body, action, note}) => confirmSheet({title, body, action, note}),
+  });
+  const ok = await controlView.available();
+  $('openControl').hidden = !ok;
+  $('controlHint').hidden = ok;
+  if (!ok) $('controlHint').textContent = controlView.sessionError?.message ?? '本机配置暂时打不开。';
+  if (ok && controlFresh && !call) openControl('ready');
+}
+
+function openControl(back = 'tokens') {
+  controlBack = back;
+  show('control');
+  controlView.open();
 }
 
 function applyMethods() {
@@ -2045,6 +2076,8 @@ function wireTokens() {
   $('openAdmin').addEventListener('click', openAdmin);
   $('openMemory').addEventListener('click', openMemory);
   $('memoryBack').addEventListener('click', openTokens);
+  $('openControl').addEventListener('click', () => openControl('tokens'));
+  $('controlBack').addEventListener('click', () => (controlBack === 'tokens' ? openTokens() : show('ready')));
   $('adminBack').addEventListener('click', openTokens);
   window.addEventListener('pagehide', () => adminView?.close());
   $('copyLogin').addEventListener('click', () => copy('/live login', '已复制命令'));
@@ -2242,7 +2275,7 @@ function openMemory() {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v47';
+const WEB_VERSION = 'v48';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
