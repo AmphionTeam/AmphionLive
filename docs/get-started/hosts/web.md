@@ -23,11 +23,16 @@ a coding agent by voice, use a terminal host ([Pi](pi.md), [Claude Code](claude-
 
 3. Open `http://localhost:8790/app/`, allow the microphone, pick a voice and press start.
 
+The page is in English or Chinese. It follows the browser's languages, falling back to
+English; the **English / 中文** switch at the top right overrides that and is remembered in
+this browser. Switching reloads the page, so it is unavailable during a call. Product and
+host names (AmphionLive, Pi, Claude Code, Codex CLI, DSH) are never translated.
+
 | Option | Default | |
 | --- | --- | --- |
 | `--port` (or `PORT`) | `8790` | Where the page is served, on `127.0.0.1` only |
 | `--model` (or `AMPHIONLIVE_MODEL_URL`) | `ws://127.0.0.1:8765` | The model server's WebSocket address |
-| `--open` | off | Open the 本机配置 link (below) in the default browser |
+| `--open` | off | Open the Local setup (本机配置) link (below) in the default browser |
 
 ## 本机配置: set up every host from the page
 
@@ -47,17 +52,19 @@ launch only:
 
 ```text
 AmphionLive web client: http://localhost:8790/app/  (model ws://127.0.0.1:8765/)
-本机配置 (this launch only, keep it private): http://localhost:8790/app/#control=<token>
+Local setup (this launch only, keep it private): http://localhost:8790/app/#control=<token>
 ```
+
+The second line is in Chinese when `LIVECODE_LANGUAGE` or the shell's locale is Chinese.
 
 Opened from that link, the page goes straight to 本机配置; later it is under **设置 →
 本机配置** in the same tab. The page opened without the link shows how to get it instead.
 
 | Section | What it does |
 | --- | --- |
-| 各端插件 | Detects Pi, Claude Code, DSH and Codex CLI (on `PATH`, version) and whether LiveCode is installed and loaded in each, with its version |
-| 模型服务 | Probes `GET /healthz` of the model server `serve.mjs` forwards to and of the configured `frontend.websocketUrl`: ready, model not ready (503), needs a key (401) or unreachable, with the round-trip time. The ChatGPT voice login and cloud Realtime APIs are not probed |
-| 语音设置（各端共用） | Edits the `frontend` section of the user config: the voice model (ChatGPT voice login, AmphionLive-1 delegation or Q&A, OpenAI Realtime), the model address, the voice, the prompt language, and the API key |
+| Host plugins (各端插件) | Detects Pi, Claude Code, DSH and Codex CLI (on `PATH`, version) and whether LiveCode is installed and loaded in each, with its version |
+| Model server (模型服务) | Probes `GET /healthz` of the model server `serve.mjs` forwards to and of the configured `frontend.websocketUrl`: ready, model not ready (503), needs a key (401) or unreachable, with the round-trip time. The ChatGPT voice login and cloud Realtime APIs are not probed |
+| Voice settings (语音设置（各端共用）) | Edits the `frontend` section of the user config: the voice model (ChatGPT voice login, AmphionLive-1 delegation or Q&A, OpenAI Realtime), the model address, the voice, the prompt language, and the API key; and the top-level `language`, the interface language of Pi, Claude Code, Codex CLI and the DSH pet (**Follow the system** removes the key) |
 
 ### One config for every host
 

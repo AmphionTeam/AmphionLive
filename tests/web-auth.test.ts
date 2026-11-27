@@ -33,7 +33,7 @@ describe('Auth', () => {
     const auth = new Auth({fetchImpl});
     auth.useLocal();
     expect(auth.signedIn).toBe(true);
-    expect(auth.displayName).toBe('本机');
+    expect(auth.displayName).toBe('This computer');
     expect(await auth.bearer()).toBe('');
     expect(await auth.socketCredential()).toEqual({});
     await expect(auth.api('GET', '/auth/agents')).rejects.toMatchObject({status: 404});

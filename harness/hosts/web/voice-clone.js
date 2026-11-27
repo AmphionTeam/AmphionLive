@@ -7,6 +7,11 @@
  * so those seconds are speech. It is kept in this browser (localStorage) until removed.
  */
 
+import {messages} from './i18n.js';
+import TEXT from './locales/voice-clone.js';
+
+const t = messages(TEXT);
+
 export const MAX_SECONDS = 6;
 export const MIN_SECONDS = 2;
 const SR = 16000;
@@ -71,12 +76,12 @@ export async function prepareSample(blob, source) {
   try {
     decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
   } catch {
-    throw new Error('无法读取这个音频文件，请换一个常见格式（wav、mp3、m4a）。');
+    throw new Error(t('error.unreadable'));
   } finally {
     ctx.close();
   }
   const frames = Math.ceil(decoded.duration * SR);
-  if (!frames) throw new Error('音频是空的。');
+  if (!frames) throw new Error(t('error.empty'));
   const offline = new OfflineAudioContext(1, frames, SR);
   const node = offline.createBufferSource();
   node.buffer = decoded;          // a mono destination mixes the channels down
@@ -96,7 +101,7 @@ export async function prepareSample(blob, source) {
   while (end > start && !loud(Math.max(start, end - win))) end -= win;
   const kept = mono.subarray(start, Math.min(end, start + MAX_SECONDS * SR));
   const seconds = kept.length / SR;
-  if (seconds < MIN_SECONDS) throw new Error(`有效人声只有 ${seconds.toFixed(1)} 秒，至少需要 ${MIN_SECONDS} 秒。`);
+  if (seconds < MIN_SECONDS) throw new Error(t('error.short', {seconds: seconds.toFixed(1), min: MIN_SECONDS}));
   const pcm = new Int16Array(kept.length);
   let sum = 0;
   for (let i = 0; i < kept.length; i++) {
@@ -108,7 +113,7 @@ export async function prepareSample(blob, source) {
   return {
     pcm: toBase64(new Uint8Array(pcm.buffer)), seconds: Math.round(seconds * 10) / 10, source,
     trimmed: end - start > MAX_SECONDS * SR, at: Date.now(),
-    warning: level < LOW_LEVEL ? '声音偏小，克隆效果可能不好；可以靠近麦克风重录。' : '',
+    warning: level < LOW_LEVEL ? t('warning.quiet') : '',
   };
 }
 
@@ -136,7 +141,7 @@ export async function recordSample(onTick) {
     recorder.onerror = event => {
       clearInterval(timer);
       stream.getTracks().forEach(t => t.stop());
-      reject(event.error || new Error('录音失败'));
+      reject(event.error || new Error(t('error.record')));
     };
   });
   recorder.start(250);

@@ -1,4 +1,11 @@
 import {Transcript} from './transcript.mjs';
+import {petLanguage, petMessages} from './messages.mjs';
+const language = petLanguage(new URLSearchParams(location.search).get('lang'));
+const t = petMessages(language);
+document.documentElement.lang = language;
+for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n);
+for (const name of ['aria-label', 'title'])
+  for (const node of document.querySelectorAll(`[data-i18n-${name}]`)) node.setAttribute(name, t(node.getAttribute(`data-i18n-${name}`)));
 const bubbleMode = new URLSearchParams(location.search).has('bubble');
 const detailsMode = new URLSearchParams(location.search).has('details');
 // Only the visible surface plays the clip: the pet, or the voice window's avatar.
@@ -8,27 +15,27 @@ document.getElementById('speech').hidden = !bubbleMode;
 document.getElementById('details').hidden = !detailsMode;
 let clip;
 let currentView;
-const STATUS = {hearing:'在听你说', speaking:'正在说', working:'工作中', waiting:'等你确认'};
+const STATUS = {hearing:t('status.hearing'), speaking:t('status.speaking'), working:t('status.working'), waiting:t('status.waiting')};
 /** The pet's one-line status; with voice off it only shows on hover. */
 function petStatus(view) {
-  if (!view) return '尚未连接会话';
-  if (view.controlPending) return '处理中…';
-  if (view.lifecycle === 'off') return '点我开始语音 · 右键更多';
-  if (view.lifecycle === 'connecting') return '连接中…';
-  if (view.lifecycle === 'stopping') return '停止中…';
-  if (view.status?.state === 'unavailable') return '语音暂不可用';
-  if (view.status?.muted && clip !== 'speaking') return '麦克风已静音 · Ctrl+Shift+M';
-  return STATUS[clip] ?? (view.talkMode === 'push' ? `按住 ${view.pttKey ?? 'F8'} 说话` : '聆听中');
+  if (!view) return t('status.noSession');
+  if (view.controlPending) return t('status.pending');
+  if (view.lifecycle === 'off') return t('status.off');
+  if (view.lifecycle === 'connecting') return t('status.connecting');
+  if (view.lifecycle === 'stopping') return t('status.stopping');
+  if (view.status?.state === 'unavailable') return t('status.unavailable');
+  if (view.status?.muted && clip !== 'speaking') return t('status.muted');
+  return STATUS[clip] ?? (view.talkMode === 'push' ? t('status.push', {key: view.pttKey ?? 'F8'}) : t('status.listening'));
 }
 function modeHint(view) {
-  if (!view) return '在 DSH 中打开一个会话';
-  if (view.lifecycle === 'off') return '点击下方按钮开始，对话会发送到这个会话';
-  if (view.lifecycle === 'connecting') return '正在建立语音连接';
-  if (view.lifecycle === 'stopping') return '正在收尾';
-  if (view.status?.muted) return '麦克风已静音，按 Ctrl+Shift+M 或右键菜单取消';
+  if (!view) return t('hint.noSession');
+  if (view.lifecycle === 'off') return t('hint.off');
+  if (view.lifecycle === 'connecting') return t('hint.connecting');
+  if (view.lifecycle === 'stopping') return t('hint.stopping');
+  if (view.status?.muted) return t('hint.muted');
   return view.talkMode === 'push'
-    ? `按住 ${view.pttKey ?? 'F8'} 说话，轻按说一句`
-    : '直接说话即可，随时可以打断';
+    ? t('hint.push', {key: view.pttKey ?? 'F8'})
+    : t('hint.open');
 }
 function renderApproval(approval) {
   const notice = element('notice');
@@ -38,10 +45,15 @@ function renderApproval(approval) {
     node.textContent = text;
     return node;
   };
-  const words = part('div', 'approval-words', '请说 ');
-  words.append(part('b', '', approval.approveWord), ' 或 ', part('b', '', approval.denyWord));
+  // The sentence is translated whole; the two answer words are set in bold where its placeholders stand.
+  const words = part('div', 'approval-words', '');
+  for (const piece of t('approval.say').split(/(\{approve\}|\{deny\})/)) {
+    if (piece === '{approve}') words.append(part('b', '', approval.approveWord));
+    else if (piece === '{deny}') words.append(part('b', '', approval.denyWord));
+    else if (piece) words.append(piece);
+  }
   notice.replaceChildren(
-    part('div', 'approval-title', '等待你的确认'),
+    part('div', 'approval-title', t('approval.title')),
     part('div', 'approval-tool', approval.title),
     ...(approval.summary ? [part('div', 'approval-summary', approval.summary)] : []),
     words
@@ -50,7 +62,7 @@ function renderApproval(approval) {
 const setLabel = (id, text) => { element(id).querySelector('.label').textContent = text; };
 document.getElementById('voice-control').onclick = () => window.livecodePet.command(currentView?.lifecycle === 'off' ? 'start' : 'stop');
 document.getElementById('pet-mode').onclick = () => window.livecodePet.command('mode-pet');
-const transcript = new Transcript();
+const transcript = new Transcript(t);
 const element = id => document.getElementById(id);
 let rendered;
 function renderConversation(older = false) {
@@ -66,7 +78,7 @@ function renderConversation(older = false) {
       const row = document.createElement('div');
       row.className = `line ${line.role}${id === 'live-lines' ? ' live' : ''}`;
       const label = document.createElement('strong');
-      label.textContent = line.role === 'user' ? '你' : line.role === 'assistant' ? 'LiveCode' : '提示';
+      label.textContent = t(line.role === 'user' ? 'line.user' : line.role === 'assistant' ? 'line.assistant' : 'line.notice');
       const text = document.createElement('div');
       text.textContent = line.text;
       row.append(label, text);
@@ -82,7 +94,7 @@ function renderConversation(older = false) {
 }
 element('earlier').onclick = () => window.livecodePet.loadHistory(transcript.beforeSeq);
 for (const action of ['devices', 'voice']) element(action).onclick = () => {
-  element('setting-hint').textContent = '请在 DSH 中完成选择。';
+  element('setting-hint').textContent = t('settings.inDsh');
   window.livecodePet.command(action);
 };
 element('record').onclick = () => window.livecodePet.command(currentView.recordingEnabled ? 'record-off' : 'record-on');
@@ -91,7 +103,7 @@ window.livecodePet.history(value => {
   element('history-error').textContent = '';
   renderConversation(value.older);
 });
-window.livecodePet.historyError(message => { element('history-error').textContent = `对话加载失败：${message}`; });
+window.livecodePet.historyError(message => { element('history-error').textContent = t('history.failed', {message}); });
 window.livecodePet.subscribe(view => {
   if (bubbleMode) {
     element('speech-text').textContent = view.bubbleText;
@@ -100,10 +112,10 @@ window.livecodePet.subscribe(view => {
     return;
   }
   currentView = view;
-  const label = view?.primaryLabel ?? '尚未连接会话';
+  const label = view?.primaryLabel ?? t('status.noSession');
   talk.setAttribute('aria-label', label);
   talk.setAttribute('aria-disabled', String(!view?.primaryEnabled));
-  talk.title = `${label}；拖动可移动，右键打开菜单`;
+  talk.title = t('talk.title', {label});
   const next = view?.lifecycle !== 'on' ? 'idle'
     : view.status?.state === 'speaking' ? 'speaking'
     : view.approval ? 'waiting'
@@ -123,21 +135,21 @@ window.livecodePet.subscribe(view => {
     control.querySelector('.label').textContent = label;
     control.disabled = !view?.primaryEnabled;
     element('mode-hint').textContent = modeHint(view);
-    document.getElementById('state').textContent = view ? view.controlPending ? '正在处理语音操作…' : ({off:'语音未开启', connecting:'正在连接语音…', stopping:'正在停止语音…', on: view.working ? '后台任务执行中' : ({speaking:'正在播报', hearing:'正在听你说话', listening:'正在聆听', unavailable:'语音暂不可用'}[view.status?.state] ?? '语音已连接')})[view.lifecycle] : '尚未连接会话';
-    document.getElementById('session').textContent = view ? `绑定会话：${view.sessionTitle ?? '未命名会话'}\n${view.selectedSessionId}\n语音任务会发送到此会话。\n${view.lifecycle === 'off' ? '如需换会话，请先在 DSH 中选择目标会话。' : '语音期间切换 DSH 会话不会改变此绑定；请先停止语音，再选择目标会话。'}` : '';
+    document.getElementById('state').textContent = view ? view.controlPending ? t('state.pending') : ({off:t('state.off'), connecting:t('state.connecting'), stopping:t('state.stopping'), on: view.working ? t('state.working') : ({speaking:t('state.speaking'), hearing:t('state.hearing'), listening:t('state.listening'), unavailable:t('state.unavailable')}[view.status?.state] ?? t('state.on'))})[view.lifecycle] : t('status.noSession');
+    document.getElementById('session').textContent = view ? [t('session.bound', {title: view.sessionTitle ?? t('session.untitled')}), view.selectedSessionId, t('session.sends'), t(view.lifecycle === 'off' ? 'session.changeOff' : 'session.changeOn')].join('\n') : '';
     transcript.select(view?.selectedSessionId);
     transcript.caption(view?.caption);
     renderConversation();
-    element('session-title').textContent = view?.sessionTitle ?? '尚未绑定会话';
+    element('session-title').textContent = view?.sessionTitle ?? t('session.none');
     for (const id of ['devices', 'voice']) element(id).disabled = !view || view.controlPending || view.lifecycle !== 'off';
     element('record').disabled = !view || view.controlPending;
-    setLabel('record', view?.recordingEnabled ? '录制中' : '开启录制');
+    setLabel('record', t(view?.recordingEnabled ? 'record.on' : 'record.off'));
     element('record').classList.toggle('on', Boolean(view?.recordingEnabled));
-    element('record').title = view?.recordingEnabled ? '点击关闭录制' : '把下次语音会话录制为数据集';
-    if (!view?.controlPending) element('setting-hint').textContent = view?.lifecycle !== 'off' ? '设备和音色请在停止语音后选择；录制设置在下次启动时生效。' : '录制设置在下次启动语音时生效。';
+    element('record').title = t(view?.recordingEnabled ? 'record.onTitle' : 'record.offTitle');
+    if (!view?.controlPending) element('setting-hint').textContent = t(view?.lifecycle !== 'off' ? 'settings.hintOn' : 'settings.hintOff');
     element('notice').classList.toggle('approval', Boolean(view?.approval));
     if (view?.approval) renderApproval(view.approval);
-    else element('notice').textContent = view?.historyFailed ? '语音记录保存失败，请留意当前转录，历史中可能缺失这一段。' : view?.status?.reason ?? '';
+    else element('notice').textContent = view?.historyFailed ? t('history.saveFailed') : view?.status?.reason ?? '';
   }
 });
 const talk = document.getElementById('talk');

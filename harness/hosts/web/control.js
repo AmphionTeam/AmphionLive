@@ -7,22 +7,27 @@
  * the settings from GET /control/config after every save.
  */
 import {h} from './admin.js';
+import {language, messages} from './i18n.js';
+import TEXT from './locales/control.js';
+
+const t = messages(TEXT);
 
 const TOKEN_KEY = 'livecode.control.token';
 const HEADER = 'X-LiveCode-Control';
+const LANGUAGE_HEADER = 'X-LiveCode-Language';
 const MASK = '••••••';
 
 /** FlexiSLM's voices (docs/reference/configuration.md, frontend.voice). */
 export const FLEXISLM_VOICES = [
-  {id: 'serena', label: 'Serena（默认女声）'}, {id: 'vivian', label: 'Vivian'}, {id: 'sohee', label: 'Sohee'},
+  {id: 'serena', label: t('voice.serena')}, {id: 'vivian', label: 'Vivian'}, {id: 'sohee', label: 'Sohee'},
   {id: 'ono_anna', label: 'Ono Anna'}, {id: 'ryan', label: 'Ryan'},
 ];
 
 export const FRONTENDS = [
-  {id: '', label: 'ChatGPT 语音登录（默认）', sub: '用 Codex 的 ChatGPT 账号登录，无需填写地址或密钥。'},
-  {id: 'amphionlive-1', label: 'AmphionLive-1 · 语音指挥编程', sub: '自己的模型服务器，模型可以把任务交给编程助手。'},
-  {id: 'amphionlive-1-qa', label: 'AmphionLive-1 · 语音问答', sub: '自己的模型服务器，只回答问题，不调用工具。'},
-  {id: 'openai-realtime', label: 'OpenAI Realtime 接口', sub: '需要 API Key；也可以填兼容接口的地址。'},
+  {id: '', label: t('frontend.chatgpt'), sub: t('frontend.chatgptSub')},
+  {id: 'amphionlive-1', label: t('frontend.delegation'), sub: t('frontend.delegationSub')},
+  {id: 'amphionlive-1-qa', label: t('frontend.qa'), sub: t('frontend.qaSub')},
+  {id: 'openai-realtime', label: t('frontend.openai'), sub: t('frontend.openaiSub')},
 ];
 
 const FLEXISLM = ['amphionlive-1', 'amphionlive-1-qa'];
@@ -56,18 +61,18 @@ export class ControlApi {
   }
 
   async call(method, path, body) {
-    const headers = {[HEADER]: this.token};
+    const headers = {[HEADER]: this.token, [LANGUAGE_HEADER]: language};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     let response;
     try {
       response = await this.fetchImpl(path, {method, headers, cache: 'no-store', credentials: 'same-origin',
         body: body === undefined ? undefined : JSON.stringify(body)});
     } catch {
-      throw Object.assign(new Error('连不上本机服务：serve.mjs 可能已经停了。在终端重新运行它，再用新打印的链接打开。'), {code: 'offline'});
+      throw Object.assign(new Error(t('api.offline')), {code: 'offline'});
     }
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data.ok === false) {
-      throw Object.assign(new Error(data.message || `请求失败（${response.status}）`),
+      throw Object.assign(new Error(data.message || t('api.failed', {status: response.status})),
         {code: data.error, status: response.status, hint: data.hint, output: data.output, changes: data.changes});
     }
     return data;
@@ -81,65 +86,60 @@ function badge(state, text) {
 function steps(lines, copy) {
   return h('div.stack-8', lines.map(line => /^[a-z]/.test(line) || line.startsWith('pnpm')
     ? h('div.codebox', h('code.mono', line),
-      h('button.copy-btn', {type: 'button', 'aria-label': '复制命令', title: '复制命令', onclick: () => copy(line)}, '复制'))
+      h('button.copy-btn', {type: 'button', 'aria-label': t('copyCommand'), title: t('copyCommand'), onclick: () => copy(line)}, t('copy')))
     : h('p.body-14', line)));
 }
 
 function hostState(host) {
   if (!host.installed) {
-    return {state: 'disabled', badge: host.id === 'dsh' ? '未找到 DSH' : `未安装 ${host.name}`,
+    return {state: 'disabled', badge: host.id === 'dsh' ? t('host.noDsh') : t('host.notInstalled', {name: host.name}),
       sub: host.reason ?? ''};
   }
   const own = [host.version && `${host.name} ${host.version}`, host.plugin.installed &&
     `LiveCode ${host.plugin.version ?? ''}`.trim()].filter(Boolean).join(' · ');
   if (host.id === 'pi') {
     return host.plugin.installed
-      ? {state: 'active', badge: '已配置', sub: `${own} · ${host.plugin.route === 'npm' ? '发布版' : '源码'}`}
-      : {state: 'pending', badge: '未装插件', sub: own || 'Pi 已安装'};
+      ? {state: 'active', badge: t('host.configured'), sub: `${own} · ${host.plugin.route === 'npm' ? t('host.published') : t('host.source')}`}
+      : {state: 'pending', badge: t('host.noPlugin'), sub: own || t('host.installed', {name: 'Pi'})};
   }
   if (host.id === 'claude') {
-    if (host.plugin.installed && host.plugin.configured) return {state: 'active', badge: '已配置', sub: own};
-    if (host.plugin.installed) return {state: 'pending', badge: '未自动加载', sub: `${own} · 启动时需要 --plugin-dir`};
-    return {state: 'pending', badge: '未装插件', sub: own};
+    if (host.plugin.installed && host.plugin.configured) return {state: 'active', badge: t('host.configured'), sub: own};
+    if (host.plugin.installed) return {state: 'pending', badge: t('host.notAutoloaded'), sub: `${own} · ${t('host.needsPluginDir')}`};
+    return {state: 'pending', badge: t('host.noPlugin'), sub: own};
   }
   if (host.id === 'dsh') {
-    const route = host.plugin.route === 'source' ? ' · 源码' : host.plugin.route === 'npm' ? ' · 发布版' : '';
+    const route = host.plugin.route === 'source' ? ` · ${t('host.source')}` : host.plugin.route === 'npm' ? ` · ${t('host.published')}` : '';
     // A source link downloads Electron when the pet first starts; only the published package needs it ahead.
     const ready = host.plugin.electron || host.plugin.route === 'source';
-    if (host.plugin.installed && host.plugin.configured && ready) return {state: 'active', badge: '已配置', sub: `${own}${route}`};
-    if (host.plugin.installed && host.plugin.configured) return {state: 'pending', badge: '缺桌宠运行时', sub: `${own}${route}`};
-    if (host.plugin.source && !host.configurable) return {state: 'pending', badge: '手动配置过', sub: own || host.reason || ''};
-    return {state: 'pending', badge: '未装插件', sub: own || 'DSH 已安装'};
+    if (host.plugin.installed && host.plugin.configured && ready) return {state: 'active', badge: t('host.configured'), sub: `${own}${route}`};
+    if (host.plugin.installed && host.plugin.configured) return {state: 'pending', badge: t('host.noPetRuntime'), sub: `${own}${route}`};
+    if (host.plugin.source && !host.configurable) return {state: 'pending', badge: t('host.handMade'), sub: own || host.reason || ''};
+    return {state: 'pending', badge: t('host.noPlugin'), sub: own || t('host.installed', {name: 'DSH'})};
   }
-  if (host.plugin.installed && host.plugin.configured && host.plugin.commands) return {state: 'active', badge: '已配置', sub: `${own} · 源码`};
-  if (host.plugin.installed && !host.plugin.commands) return {state: 'pending', badge: '命令不在 PATH', sub: own};
-  if (host.plugin.installed) return {state: 'pending', badge: '插件未启用', sub: own};
-  return {state: 'pending', badge: '未装插件', sub: own || host.reason || ''};
+  if (host.plugin.installed && host.plugin.configured && host.plugin.commands) return {state: 'active', badge: t('host.configured'), sub: `${own} · ${t('host.source')}`};
+  if (host.plugin.installed && !host.plugin.commands) return {state: 'pending', badge: t('host.notOnPath'), sub: own};
+  if (host.plugin.installed) return {state: 'pending', badge: t('host.notEnabled'), sub: own};
+  return {state: 'pending', badge: t('host.noPlugin'), sub: own || host.reason || ''};
 }
 
 function confirmText(host) {
   if (host.id === 'pi') {
-    return {title: '为 Pi 安装 LiveCode？', action: '安装',
-      body: '将运行 pi install npm:@amphionteam/livecode-pi。装好后重启 Pi，输入 /live 开始语音。',
-      note: '包是私有的，需要 ~/.npmrc 里有 GitHub packages 的 token。'};
+    return {title: t('confirm.piTitle'), action: t('confirm.install'), body: t('confirm.piBody'), note: t('confirm.privateNote')};
   }
   if (host.id === 'dsh') {
     const steps = host.plugin.installed && host.plugin.configured
-      ? '将下载桌宠用的 Electron 运行时（100 MB 以上）。'
-      : `将在 ${host.profile} 加入 livecode-dsh（原文件先备份），运行 pnpm install，再下载桌宠用的 Electron 运行时（100 MB 以上）。安装失败会自动还原。`;
-    return {title: '为 DSH 安装 LiveCode？', action: '安装',
-      body: `${steps}装好后重新打开 DSH。`,
-      note: host.running ? 'DSH 现在还开着：请先从菜单完全退出 DSH，再点安装。' : '请确认 DSH 已经完全退出（从菜单退出，不只是关窗口）。'};
+      ? t('confirm.dshElectron')
+      : t('confirm.dshFull', {profile: host.profile});
+    return {title: t('confirm.dshTitle'), action: t('confirm.install'), body: t('confirm.dshBody', {steps}),
+      note: host.running ? t('confirm.dshRunning') : t('confirm.dshQuit')};
   }
   if (host.id === 'codex') {
-    return {title: '为 Codex CLI 配置 LiveCode？', action: '配置',
-      body: `Codex CLI 没有发布包，将用这份仓库的源码：${host.plugin.commands ? '' : '运行 pnpm link --global（把 livecode-codex-host、livecode-codex-hook 放到 PATH），'}再用 codex plugin 命令注册 LiveCode。仓库更新并重新构建后，再点一次即可同步。`,
-      note: '装好后要在 Codex CLI 里打开 /hooks，审核并启用 LiveCode 的 7 个 hook，这一步只能你自己确认。'};
+    return {title: t('confirm.codexTitle'), action: t('confirm.configure'),
+      body: t(host.plugin.commands ? 'confirm.codexBody' : 'confirm.codexBodyLink'), note: t('confirm.codexNote')};
   }
-  const install = host.plugin.installed ? '' : '运行 npm install -g @amphionteam/livecode-claude，并';
-  return {title: '为 Claude Code 配置 LiveCode？', action: '配置',
-    body: `将${install}在 ${host.plugin.profile} 末尾加三行（export CLAUDE_CODE_PLUGIN_DIRS=…），以后启动的 Claude Code 都会加载 LiveCode，不用再加 --plugin-dir。删掉这三行即可撤销。`,
-    note: host.plugin.installed ? '' : '包是私有的，需要 ~/.npmrc 里有 GitHub packages 的 token。'};
+  return {title: t('confirm.claudeTitle'), action: t('confirm.configure'),
+    body: t(host.plugin.installed ? 'confirm.claudeBody' : 'confirm.claudeBodyInstall', {profile: host.plugin.profile}),
+    note: host.plugin.installed ? '' : t('confirm.privateNote')};
 }
 
 export class ControlView {
@@ -197,7 +197,8 @@ export class ControlView {
   formFrom(config) {
     const f = config.frontend ?? {};
     return {provider: config.frontend ? (f.provider ?? 'openai-realtime') : '', websocketUrl: f.websocketUrl ?? '',
-      baseUrl: f.baseUrl ?? '', model: f.model ?? '', voice: f.voice ?? '', promptLanguage: f.promptLanguage ?? '', apiKey: ''};
+      baseUrl: f.baseUrl ?? '', model: f.model ?? '', voice: f.voice ?? '', promptLanguage: f.promptLanguage ?? '', apiKey: '',
+      language: config.language ?? 'auto'};
   }
 
   // ---------------------------------------------------------- render
@@ -207,7 +208,7 @@ export class ControlView {
     if (!this.slots) {
       this.slots = {alert: h('div'), hosts: h('div'), models: h('div'), settings: h('div'), updates: h('div')};
       this.root.replaceChildren(
-        h('p.body-14', '在这里设置一次，Pi、Claude Code、Codex CLI 和 DSH 下次开始语音时都会用同一份设置。'),
+        h('p.body-14', t('intro')),
         ...Object.values(this.slots));
     }
     const unauthorized = Object.values(this.errors).find(error => error?.status === 401 || error?.code === 'offline');
@@ -231,10 +232,10 @@ export class ControlView {
   }
 
   renderHosts() {
-    const refresh = this.refreshButton('重新检测各端', () => this.loadHosts());
-    if (this.errors.hosts) return this.section('各端插件', refresh, h('div.notice', {'data-level': 'error'}, this.errors.hosts.message));
-    if (!this.hosts) return this.section('各端插件', refresh, h('p.note', {role: 'status'}, '正在检测本机的 Pi、Claude Code、DSH、Codex CLI…'));
-    return this.section('各端插件', refresh, h('div.list.host-list', this.hosts.hosts.map(host => this.renderHost(host))));
+    const refresh = this.refreshButton(t('hosts.refresh'), () => this.loadHosts());
+    if (this.errors.hosts) return this.section(t('hosts.title'), refresh, h('div.notice', {'data-level': 'error'}, this.errors.hosts.message));
+    if (!this.hosts) return this.section(t('hosts.title'), refresh, h('p.note', {role: 'status'}, t('hosts.loading')));
+    return this.section(t('hosts.title'), refresh, h('div.list.host-list', this.hosts.hosts.map(host => this.renderHost(host))));
   }
 
   renderHost(host) {
@@ -244,19 +245,19 @@ export class ControlView {
     const done = state.state === 'active';
     const action = host.configurable && !done
       ? h('button.btn.btn-primary.btn-48.host-action', {type: 'button', disabled: Boolean(this.running),
-        onclick: () => this.configure(host)}, running ? '正在配置…' : (['pi', 'dsh'].includes(host.id) ? '一键安装' : '一键配置'))
+        onclick: () => this.configure(host)}, running ? t('hosts.configuring') : (['pi', 'dsh'].includes(host.id) ? t('hosts.install') : t('hosts.configure')))
       : null;
     const warning = host.id === 'dsh' && host.running && host.configurable && !done && !running
-      ? h('div.notice', {'data-level': 'warn'}, 'DSH 正在运行：安装前请先从菜单完全退出 DSH。') : null;
+      ? h('div.notice', {'data-level': 'warn'}, t('hosts.dshRunning')) : null;
     const manual = !done && !host.configurable
-      ? h('details.host-steps', h('summary', '手动安装步骤'), steps(host.manual, text => this.ui.copy(text)),
+      ? h('details.host-steps', h('summary', t('hosts.manual')), steps(host.manual, text => this.ui.copy(text)),
         host.reason && host.installed ? h('p.note', host.reason) : null)
       : null;
     return h('div.host', {'data-host': host.id},
       h('div.host-head',
         h('div.item-text', h('span.item-title', host.name), state.sub ? h('span.item-sub', state.sub) : null),
         badge(state.state, state.badge)),
-      action, warning, running ? h('p.note', {role: 'status'}, '正在运行安装命令，可能要一两分钟…') : null,
+      action, warning, running ? h('p.note', {role: 'status'}, t('hosts.running')) : null,
       result ? this.renderResult(result) : null, manual);
   }
 
@@ -265,7 +266,7 @@ export class ControlView {
       h('div', result.message),
       ...(result.changes ?? []).map(change => h('div.note', `· ${change}`)),
       result.hint ? h('div', result.hint) : null,
-      result.output ? h('details', h('summary.note', '命令输出'), h('pre.mono.control-output', result.output)) : null);
+      result.output ? h('details', h('summary.note', t('hosts.output')), h('pre.mono.control-output', result.output)) : null);
   }
 
   async configure(host) {
@@ -301,50 +302,50 @@ export class ControlView {
   }
 
   renderUpdates() {
-    const title = '检查更新';
+    const title = t('updates.title');
     const check = h('button.btn.btn-quiet.btn-48', {type: 'button', disabled: this.checkingUpdates || Boolean(this.running),
-      onclick: () => this.loadUpdates()}, this.checkingUpdates ? '正在检查…' : (this.updates ? '重新检查' : '检查更新'));
+      onclick: () => this.loadUpdates()}, this.checkingUpdates ? t('updates.checking') : (this.updates ? t('updates.again') : t('updates.check')));
     const body = [];
     if (this.errors.updates) body.push(h('div.notice', {'data-level': 'error', role: 'alert'}, this.errors.updates.message));
     if (!this.updates) {
-      body.push(h('p.note', '查看各端插件和这份仓库有没有新版本。会联网查询 npm 和 GitHub。'));
+      body.push(h('p.note', t('updates.note')));
       return this.section(title, check, ...body);
     }
     const {repo, packages, source} = this.updates;
     const rows = packages.map(item => {
       const running = this.running === `update:${item.host}`;
-      const [state, text] = item.error ? ['', '查不到最新版本'] : item.update ? ['down', `有新版本 ${item.latest}`] : ['ok', '已是最新'];
+      const [state, text] = item.error ? ['', t('updates.unknown')] : item.update ? ['down', t('updates.available', {version: item.latest})] : ['ok', t('updates.current')];
       const result = this.results[`update:${item.host}`];
       return h('div.item.update-item', {'data-host': item.host},
-        h('div.item-text', h('span.item-title', `${item.name} 插件`),
-          h('span.item-sub', `已装 ${item.installed ?? '未知版本'}${item.latest ? ` · 最新 ${item.latest}` : ''}`),
+        h('div.item-text', h('span.item-title', t('updates.plugin', {name: item.name})),
+          h('span.item-sub', `${t('updates.installed', {version: item.installed ?? t('updates.unknownVersion')})}${item.latest ? ` · ${t('updates.latest', {version: item.latest})}` : ''}`),
           item.error ? h('span.item-sub', item.error) : null,
           result ? this.renderResult(result) : null),
         item.update
           ? h('button.btn.btn-primary.btn-48', {type: 'button', disabled: Boolean(this.running), onclick: () => this.update(item)},
-            running ? '正在更新…' : '更新')
+            running ? t('updates.updating') : t('updates.update'))
           : h('span.model-state', h('span.dot', {'data-state': state}), text));
     });
     const repoText = repo.error ? repo.error
-      : repo.behind ? `远程 main 有新提交（${repo.remote}），当前 ${repo.branch ?? ''} ${repo.head}` : `已包含远程 main（${repo.remote}），当前 ${repo.branch ?? ''} ${repo.head}`;
+      : t(repo.behind ? 'updates.repoBehind' : 'updates.repoCurrent', {remote: repo.remote, branch: repo.branch ?? '', head: repo.head});
     const repoRow = h('div.item.update-item', {'data-host': 'repo'},
-      h('div.item-text', h('span.item-title', '这份仓库（网页、Codex CLI 等源码安装）'),
+      h('div.item-text', h('span.item-title', t('updates.repo')),
         h('span.item-sub', repoText), repo.path ? h('span.item-sub.mono.model-url', repo.path) : null,
-        repo.behind ? h('details.host-steps', h('summary', '更新步骤'), steps(['git pull', 'pnpm install', 'pnpm build', 'pnpm audio:package',
-          `然后重启 serve.mjs；${(source ?? []).join('、')} 按各自方式重启${(source ?? []).includes('Codex CLI') ? '，Codex CLI 再点一次一键配置' : ''}。`],
+        repo.behind ? h('details.host-steps', h('summary', t('updates.steps')), steps(['git pull', 'pnpm install', 'pnpm build', 'pnpm audio:package',
+          t((source ?? []).includes('Codex CLI') ? 'updates.restartCodex' : 'updates.restart', {hosts: (source ?? []).join(t('listSeparator'))})],
         text => this.ui.copy(text))) : null),
       h('span.model-state', h('span.dot', {'data-state': repo.error ? '' : repo.behind ? 'down' : 'ok'}),
-        repo.error ? '未检查' : repo.behind ? '可更新' : '已是最新'));
+        repo.error ? t('updates.unchecked') : repo.behind ? t('updates.canUpdate') : t('updates.current')));
     body.push(h('div.list', repoRow, ...rows));
-    if (!packages.length) body.push(h('p.note', '还没有用发布包装过 LiveCode 的端；源码安装的端跟着仓库更新。'));
+    if (!packages.length) body.push(h('p.note', t('updates.noPackages')));
     return this.section(title, check, ...body);
   }
 
   async update(item) {
     if (this.running) return;
-    const restart = {pi: '重启 Pi', claude: '重启 Claude Code', dsh: '先完全退出 DSH，更新后重新打开'}[item.host];
-    if (!(await this.ui.confirm({title: `更新 ${item.name} 的 LiveCode？`, action: '更新',
-      body: `从 ${item.installed ?? '当前版本'} 更新到 ${item.latest}，${restart}后生效。`}))) return;
+    const restart = {pi: t('updates.restartPi'), claude: t('updates.restartClaude'), dsh: t('updates.restartDsh')}[item.host];
+    if (!(await this.ui.confirm({title: t('updates.confirmTitle', {name: item.name}), action: t('updates.update'),
+      body: t('updates.confirmBody', {from: item.installed ?? t('updates.currentVersion'), to: item.latest, restart})}))) return;
     const key = `update:${item.host}`;
     this.running = key;
     this.results[key] = undefined;
@@ -361,19 +362,19 @@ export class ControlView {
   }
 
   renderModels() {
-    const refresh = this.refreshButton('重新检测模型服务', () => {
+    const refresh = this.refreshButton(t('models.refresh'), () => {
       this.models = undefined;
       this.render('models');
       this.loadModels();
     });
-    if (this.errors.models) return this.section('模型服务', refresh, h('div.notice', {'data-level': 'error'}, this.errors.models.message));
-    if (!this.models) return this.section('模型服务', refresh, h('p.note', {role: 'status'}, '正在检测…'));
-    return this.section('模型服务', refresh, h('div.list', this.models.targets.map(target => {
-      const [state, text] = !target.probed ? ['', '不检测']
-        : target.ready ? ['ok', `就绪 · ${target.latencyMs} ms`]
-          : target.status === 401 || target.status === 403 ? ['ok', `可连接，需要密钥 · ${target.latencyMs} ms`]
-            : target.reachable ? ['down', target.status === 503 ? '服务在，模型还没就绪' : `异常（HTTP ${target.status}）`]
-              : ['down', target.error ?? '连不上'];
+    if (this.errors.models) return this.section(t('models.title'), refresh, h('div.notice', {'data-level': 'error'}, this.errors.models.message));
+    if (!this.models) return this.section(t('models.title'), refresh, h('p.note', {role: 'status'}, t('models.loading')));
+    return this.section(t('models.title'), refresh, h('div.list', this.models.targets.map(target => {
+      const [state, text] = !target.probed ? ['', t('models.notChecked')]
+        : target.ready ? ['ok', t('models.ready', {ms: target.latencyMs})]
+          : target.status === 401 || target.status === 403 ? ['ok', t('models.needsKey', {ms: target.latencyMs})]
+            : target.reachable ? ['down', target.status === 503 ? t('models.loadingModel') : t('models.httpError', {status: target.status})]
+              : ['down', target.error ?? t('models.unreachable')];
       return h('div.item.model-item',
         h('div.item-text', h('span.item-title', target.label),
           h('span.item-sub.mono.model-url', target.url ?? target.source),
@@ -383,25 +384,25 @@ export class ControlView {
   }
 
   renderSettings() {
-    const title = '语音设置（各端共用）';
+    const title = t('settings.title');
     if (this.errors.config) return this.section(title, null, h('div.notice', {'data-level': 'error'}, this.errors.config.message));
-    if (!this.config || !this.draft) return this.section(title, null, h('p.note', {role: 'status'}, '正在读取…'));
+    if (!this.config || !this.draft) return this.section(title, null, h('p.note', {role: 'status'}, t('settings.loading')));
     const config = this.config;
     if (!config.built) {
       return this.section(title, null, h('div.notice', {'data-level': 'warn'},
-        '保存设置要用到各端共用的校验代码，需要先构建：在仓库根目录运行 pnpm install && pnpm build，然后重启 serve.mjs。'));
+        t('settings.notBuilt')));
     }
     if (config.invalid) {
       return this.section(title, null, h('div.notice', {'data-level': 'error'},
-        `${config.path} 现在无法读取，为免覆盖你的内容，这里先不改它。请手动修好后点刷新：${config.invalid}`),
-      h('button.btn.btn-quiet.btn-48', {type: 'button', onclick: () => this.loadConfig()}, '刷新'));
+        t('settings.invalid', {path: config.path, reason: config.invalid})),
+      h('button.btn.btn-quiet.btn-48', {type: 'button', onclick: () => this.loadConfig()}, t('settings.refresh')));
     }
     const d = this.draft;
     const set = (key, value) => {
       d[key] = value;
       this.saveResult = undefined;
     };
-    const provider = h('div.chips.frontend-chips', {role: 'radiogroup', 'aria-label': '语音模型'}, FRONTENDS.map(option =>
+    const provider = h('div.chips.frontend-chips', {role: 'radiogroup', 'aria-label': t('settings.model')}, FRONTENDS.map(option =>
       h('button.chip', {type: 'button', role: 'radio', 'aria-checked': String(d.provider === option.id),
         onclick: () => { set('provider', option.id); this.render('settings'); }}, option.label)));
     const chosen = FRONTENDS.find(option => option.id === d.provider) ?? FRONTENDS[0];
@@ -411,37 +412,43 @@ export class ControlView {
     const webModel = this.models?.targets?.find(target => target.id === 'web')?.url;
     const fields = [];
     if (FLEXISLM.includes(d.provider)) {
-      fields.push(field('websocketUrl', '模型地址（WebSocket）', {type: 'url', required: true, placeholder: webModel ?? 'ws://127.0.0.1:8765'},
-        webModel && !d.websocketUrl ? '网页问答现在用的是上面「网页问答用的模型服务」的地址，插件一般也填它。' : null));
-      fields.push(h('div.stack-8', h('span.label', '音色'), h('div.chips', {role: 'radiogroup', 'aria-label': '音色'},
+      fields.push(field('websocketUrl', t('settings.websocketUrl'), {type: 'url', required: true, placeholder: webModel ?? 'ws://127.0.0.1:8765'},
+        webModel && !d.websocketUrl ? t('settings.websocketHint') : null));
+      fields.push(h('div.stack-8', h('span.label', t('settings.voice')), h('div.chips', {role: 'radiogroup', 'aria-label': t('settings.voice')},
         FLEXISLM_VOICES.map(voice => h('button.chip', {type: 'button', role: 'radio',
           'aria-checked': String((d.voice || 'serena') === voice.id),
           onclick: () => { set('voice', voice.id); this.render('settings'); }}, voice.label)))));
-      fields.push(h('label.stack-8', h('span.label', '系统提示词语言'), h('select.input', {onchange: event => set('promptLanguage', event.target.value)},
-        [['', '服务器默认'], ['zh', '中文'], ['en', 'English']].map(([value, text]) =>
+      fields.push(h('label.stack-8', h('span.label', t('settings.promptLanguage')), h('select.input', {onchange: event => set('promptLanguage', event.target.value)},
+        [['', t('settings.serverDefault')], ['zh', '中文'], ['en', 'English']].map(([value, text]) =>
           h('option', {value, selected: d.promptLanguage === value}, text)))));
     } else if (d.provider === 'openai-realtime') {
-      fields.push(field('baseUrl', '接口地址（可不填）', {type: 'url', placeholder: 'https://api.openai.com/v1'}));
-      fields.push(field('model', '模型（可不填）', {placeholder: 'gpt-realtime-2.1-mini'}));
-      fields.push(field('voice', '音色（可不填）', {placeholder: 'marin'}));
+      fields.push(field('baseUrl', t('settings.baseUrl'), {type: 'url', placeholder: 'https://api.openai.com/v1'}));
+      fields.push(field('model', t('settings.modelName'), {placeholder: 'gpt-realtime-2.1-mini'}));
+      fields.push(field('voice', t('settings.voiceName'), {placeholder: 'marin'}));
       const saved = config.apiKey?.set;
-      fields.push(field('apiKey', `API Key（保存在 ~/.config/livecode/.env 的 ${config.apiKey?.env ?? 'LIVECODE_REALTIME_API_KEY'}）`,
-        {type: 'password', placeholder: saved ? '已保存，留空则不修改' : '必填', autocomplete: 'new-password'},
-        saved ? null : '还没有保存 API Key，不填的话语音会启动失败。'));
+      fields.push(field('apiKey', t('settings.apiKey', {env: config.apiKey?.env ?? 'LIVECODE_REALTIME_API_KEY'}),
+        {type: 'password', placeholder: saved ? t('settings.keySaved') : t('settings.required'), autocomplete: 'new-password'},
+        saved ? null : t('settings.keyMissing')));
     }
-    const save = h('button.btn.btn-primary.btn-52', {type: 'submit', disabled: this.saving}, this.saving ? '正在保存…' : '保存');
+    // The terminal hosts and the DSH pet read it; this page keeps its own choice (the switch at the top).
+    fields.push(h('label.stack-8', h('span.label', t('settings.language')),
+      h('select.input', {onchange: event => set('language', event.target.value)},
+        [['auto', t('settings.languageAuto')], ['en', 'English'], ['zh-CN', '中文']].map(([value, text]) =>
+          h('option', {value, selected: d.language === value}, text))),
+      h('span.note', t('settings.languageNote'))));
+    const save = h('button.btn.btn-primary.btn-52', {type: 'submit', disabled: this.saving}, this.saving ? t('settings.saving') : t('settings.save'));
     const form = h('form.card.stack-16', {autocomplete: 'off', onsubmit: event => {
       event.preventDefault();
       this.save();
     }},
-    h('div.stack-8', h('span.label', '语音模型'), provider, h('p.note', chosen.sub)),
+    h('div.stack-8', h('span.label', t('settings.model')), provider, h('p.note', chosen.sub)),
     ...fields,
     this.saveResult ? h('div.notice', {'data-level': this.saveResult.ok ? 'info' : 'error',
       role: this.saveResult.ok ? 'status' : 'alert'}, this.saveResult.message) : null,
     save,
-    h('p.note.mono.config-path', `写入 ${config.path}`),
-    config.other?.length ? h('p.note', `文件里的其他设置（${config.other.join('、')}）会原样保留。`) : null,
-    h('p.note', '项目目录里的 .livecode.json 会覆盖这里的语音模型；在那个项目里开始语音时以它为准。'));
+    h('p.note.mono.config-path', t('settings.writes', {path: config.path})),
+    config.other?.length ? h('p.note', t('settings.other', {keys: config.other.join(t('listSeparator'))})) : null,
+    h('p.note', t('settings.projectNote')));
     return this.section(title, null, form);
   }
 
@@ -449,8 +456,8 @@ export class ControlView {
     if (this.saving) return;
     const d = this.draft;
     const saved = this.config.frontend;
-    if (!d.provider && saved && !(await this.ui.confirm({title: '改回 ChatGPT 语音登录？', action: '改回',
-      body: '将删除配置文件里的 frontend 设置（地址、模型、音色等），各端改用 ChatGPT 语音登录。已保存的 API Key 不受影响。'}))) return;
+    if (!d.provider && saved && !(await this.ui.confirm({title: t('settings.revertTitle'), action: t('settings.revert'),
+      body: t('settings.revertBody')}))) return;
     let frontend = null;
     if (d.provider) {
       // Keep the keys this form does not show; an emptied field means "use the default".
@@ -458,7 +465,7 @@ export class ControlView {
       const shown = FLEXISLM.includes(d.provider) ? ['websocketUrl', 'voice', 'promptLanguage'] : ['baseUrl', 'model', 'voice'];
       for (const key of shown) frontend[key] = d[key] || null;
     }
-    const body = {frontend};
+    const body = {frontend, language: d.language};
     if (d.provider === 'openai-realtime' && d.apiKey && d.apiKey !== MASK) body.apiKey = d.apiKey;
     this.saving = true;
     this.saveResult = undefined;
@@ -466,7 +473,7 @@ export class ControlView {
     try {
       this.config = await this.api.call('PUT', '/control/config', body);
       this.draft = this.formFrom(this.config);
-      this.saveResult = {ok: true, message: '已保存。各端下次开始语音时生效，不用重启。'};
+      this.saveResult = {ok: true, message: t('settings.saved')};
       this.loadModels();
     } catch (error) {
       this.saveResult = {ok: false, message: error.message};

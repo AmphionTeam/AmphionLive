@@ -158,6 +158,24 @@ The declared versions disagree:
 In practice, use Node.js 22.19 or newer (CI tests 22 and 24) and pnpm 9 or newer. The
 sidecar ships only for `linux-x64` (built against glibc 2.31) and `darwin-arm64`.
 
+## README screenshots and the setup animation
+
+The README's pictures in `docs/assets` come in two languages: `README.md` shows the English
+interface, `README.zh-CN.md` the files with `.zh-CN` in their names. After a change to the
+browser client or 本机配置 (Local setup) that shows in them, capture both again from a built
+checkout:
+
+```bash
+PLAYWRIGHT_MODULE=<folder of an installed playwright package> node scripts/capture-readme-assets.mjs
+```
+
+The script runs `serve.mjs` with a throwaway `HOME` (`/tmp/demo`, the path the pictures
+show) and stand-in `pi`, `claude`, `npm`, `codex`, `pnpm` and `ps`, so it detects and
+installs nothing real and needs no model server, then removes them. It needs Chrome
+(`CAPTURE_BROWSER_CHANNEL` picks another Playwright channel) and `ffmpeg` for the GIF;
+Playwright is not a dependency of this repository. `--lang en|zh-CN` and
+`--only shots|gif` capture part of the set.
+
 ## Script output
 
 Release staging writes under `node_modules/.cache/livecode-release/`. Benchmarks are not part

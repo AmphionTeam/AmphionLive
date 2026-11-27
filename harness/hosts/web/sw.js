@@ -3,8 +3,9 @@
  * the cache only answers when the network does not. Only this app's own GET requests are touched
  * (the WebSocket and /healthz are outside the scope and never cached).
  */
-const CACHE = 'livecode-app-v49'; // keep WEB_VERSION in app.js in step
-const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'client.js', 'audio.js', 'opus.js', 'auth.js', 'waveform.js', 'admin.js', 'qr.js', 'memory.js', 'control.js', 'voiceprint.js', 'task-card.js', 'workspace-preview.js', 'service-calls.js', 'mode-prefs.js', 'voice-clone.js', 'capture-worklet.js',
+const CACHE = 'livecode-app-v50'; // keep WEB_VERSION in app.js in step
+const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'client.js', 'audio.js', 'opus.js', 'auth.js', 'waveform.js', 'admin.js', 'qr.js', 'memory.js', 'control.js', 'voiceprint.js', 'task-card.js', 'workspace-preview.js', 'service-calls.js', 'mode-prefs.js', 'voice-clone.js', 'i18n.js',
+  'locales/admin.js', 'locales/app.js', 'locales/audio.js', 'locales/auth.js', 'locales/client.js', 'locales/control.js', 'locales/memory.js', 'locales/page.js', 'locales/service-calls.js', 'locales/task-card.js', 'locales/voice-clone.js', 'locales/voiceprint.js', 'locales/workspace-preview.js', 'capture-worklet.js',
   'playback-worklet.js', 'ui-icons.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', event => {

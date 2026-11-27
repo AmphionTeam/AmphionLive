@@ -23,6 +23,11 @@ import {connect} from 'node:net';
 import {extname, join, normalize} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createControl} from './control.mjs';
+import {resolveLanguage} from './i18n.js';
+
+// The terminal lines below follow LIVECODE_LANGUAGE, else the shell's locale (the page has its own switch).
+const ZH = resolveLanguage(process.env.LIVECODE_LANGUAGE,
+  [process.env.LC_ALL, process.env.LC_MESSAGES, process.env.LANG].filter(tag => tag && tag !== 'C' && tag !== 'POSIX')) === 'zh-CN';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 // The 服务电话 tab's stores, from the repo's demos/ (absent in a copy of this directory alone: the tab stays hidden).
@@ -135,7 +140,7 @@ function openBrowser(url) {
   const [file, args] = process.platform === 'darwin' ? ['open', [url]]
     : process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]] : ['xdg-open', [url]];
   execFile(file, args, {timeout: 10_000}, error => {
-    if (error) console.log('Could not open a browser; open the 本机配置 link above yourself.');
+    if (error) console.log(ZH ? '没能打开浏览器：请自己打开上面的本机配置链接。' : 'Could not open a browser; open the Local setup link above yourself.');
   });
 }
 
@@ -143,6 +148,6 @@ server.listen(port, '127.0.0.1', () => {
   const at = server.address().port;
   const controlUrl = `http://localhost:${at}/app/#control=${control.token}`;
   console.log(`AmphionLive web client: http://localhost:${at}/app/  (model ${model.href})\n` +
-    `本机配置 (this launch only, keep it private): ${controlUrl}`);
+    `${ZH ? '本机配置（仅本次启动有效，请勿分享）' : 'Local setup (this launch only, keep it private)'}: ${controlUrl}`);
   if (process.argv.includes('--open')) openBrowser(controlUrl);
 });

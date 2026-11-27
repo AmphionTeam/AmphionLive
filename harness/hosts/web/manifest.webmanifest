@@ -1,8 +1,8 @@
 {
-  "name": "AmphionLive-1 语音",
+  "name": "AmphionLive-1",
   "short_name": "AmphionLive-1",
-  "description": "AmphionLive-1 全双工语音对话（测试版）",
-  "lang": "zh-CN",
+  "description": "AmphionLive-1 full-duplex voice conversation (beta)",
+  "lang": "en",
   "id": "./",
   "start_url": "./",
   "scope": "./",

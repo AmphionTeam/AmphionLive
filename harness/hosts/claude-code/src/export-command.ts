@@ -1,6 +1,7 @@
 import type {DiagnosticLogger, HarnessUi} from '@amphionlive/core';
 import {failureReason} from '@amphionlive/core/host-support';
-import {DETAILS_HINT} from '@amphionlive/controller';
+import {detailsHint} from '@amphionlive/controller';
+import {text} from './messages.js';
 import {NotLiveCodeSessionError, listLiveCodeSessions, writeLiveCodeExport} from './export.js';
 import type {ModLink} from './link.js';
 import {liveCodeClaudeDir} from './session-log.js';
@@ -15,29 +16,31 @@ export async function runExport(
   try {
     sessions = await listLiveCodeSessions(options.dataDir ?? liveCodeClaudeDir());
   } catch (error) {
-    ui.notify(`LiveCode export failed: ${failureReason(error)}`, 'error');
+    ui.notify(text('export.failed', {reason: failureReason(error)}), 'error');
     return;
   }
   if (sessions.length === 0) {
-    ui.notify('No LiveCode sessions to export.', 'info');
+    ui.notify(text('export.none'), 'info');
     return;
   }
   const labels = uniqueLabels(sessions);
   const picked = await link.request<number>({
     kind: 'select',
-    title: 'Export a LiveCode session',
-    options: ['all', ...labels],
+    title: text('export.pick'),
+    options: [text('export.all'), ...labels],
   });
   if (picked < 0) return;
   const chosen = picked === 0 ? sessions : [sessions[picked - 1]].filter(Boolean);
   if (chosen.length === 0) return;
   const confirmed = await link.request<boolean>({
     kind: 'confirm',
-    title: 'Export session log',
+    title: text('export.confirmTitle'),
     message:
       picked === 0
-        ? `Write the full LiveCode log for all ${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'}?`
-        : `Write the full LiveCode log for ${chosen[0].id}?`,
+        ? text(sessions.length === 1 ? 'export.confirmAllOne' : 'export.confirmAllMany', {
+            count: sessions.length,
+          })
+        : text('export.confirmOne', {id: chosen[0].id}),
   });
   if (!confirmed) return;
   // One session that cannot be exported must not stop the others.
@@ -61,14 +64,16 @@ export async function runExport(
 
 function exportSummary(written: string[], skipped: string[], failed: string[]): string {
   if (written.length + skipped.length + failed.length === 1) {
-    if (written.length === 1) return `LiveCode log written to ${written[0]}`;
-    if (skipped.length === 1) return `Nothing to export: ${skipped[0]} has no LiveCode voice.`;
-    return `LiveCode export failed for ${failed[0]}.${DETAILS_HINT}`;
+    if (written.length === 1) return text('export.written', {path: written[0]});
+    if (skipped.length === 1) return text('export.skippedOne', {id: skipped[0]});
+    return text('export.failedOne', {id: failed[0], details: detailsHint()});
   }
   const parts: string[] = [];
-  if (written.length > 0) parts.push(`LiveCode logs written:\n${written.join('\n')}`);
-  if (skipped.length > 0) parts.push(`Skipped, no LiveCode voice:\n${skipped.join('\n')}`);
-  if (failed.length > 0) parts.push(`Failed:\n${failed.join('\n')}${DETAILS_HINT}`);
+  if (written.length > 0) parts.push(`${text('export.writtenMany')}\n${written.join('\n')}`);
+  if (skipped.length > 0) parts.push(`${text('export.skippedMany')}\n${skipped.join('\n')}`);
+  if (failed.length > 0) {
+    parts.push(`${text('export.failedMany')}\n${failed.join('\n')}${detailsHint()}`);
+  }
   return parts.join('\n');
 }
 

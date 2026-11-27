@@ -14,6 +14,9 @@ let presentation;
 let ready = false;
 // Hidden from its menu, the pet stays away until voice starts again.
 let petHidden = false;
+// The host resolves the interface language and passes it here (desktop.ts); messages.mjs loads when the app is ready.
+const language = process.env.LIVECODE_LANGUAGE;
+let t;
 function publish() {
   const nextPresentation = view?.externalSurface ? 'external' : view?.uiMode ?? 'pet';
   if (ready && nextPresentation !== presentation) {
@@ -33,9 +36,9 @@ function publish() {
     if (view && view.lifecycle !== 'off') { petHidden = false; pet.showInactive(); }
     else if (pet.isVisible()) pet.hide();
   }
-  const primary = primaryVoiceAction(view, pendingAction());
+  const primary = primaryVoiceAction(view, pendingAction(), t);
   const state = view ? {...view, controlPending: commands.size > 0,
-    primaryLabel: primary?.label ?? '正在处理…', primaryEnabled: primary !== null} : null;
+    primaryLabel: primary?.label ?? t('menu.pending'), primaryEnabled: primary !== null} : null;
   if (pet && !pet.isDestroyed()) pet.webContents.send('voice-state', state);
   if (details && !details.isDestroyed()) details.webContents.send('voice-state', state);
   syncBubble();
@@ -105,11 +108,11 @@ function openDetails() {
   if (details && !details.isDestroyed()) { details.show(); return; }
   // Like the pet: on every desktop and over a full-screen DSH. It cannot go full screen
   // itself, which would give it a space of its own.
-  details = new BrowserWindow({...windowOptions(500, 660), title: 'LiveCode details',
+  details = new BrowserWindow({...windowOptions(500, 660), title: t('window.details'),
     alwaysOnTop: true, fullscreenable: false});
   secure(details);
   details.setVisibleOnAllWorkspaces(true, {visibleOnFullScreen: true});
-  details.loadFile(join(__dirname, 'pet.html'), {query: {details: '1'}});
+  details.loadFile(join(__dirname, 'pet.html'), {query: {details: '1', lang: language ?? ''}});
   // Inactive: a helper restart must not pull focus, and the talk key, away from DSH.
   details.once('ready-to-show', () => { historyAt = 0; publish(); if (presentation === 'plain') details.showInactive(); });
   details.on('close', event => {
@@ -123,7 +126,7 @@ async function command(action) {
   const modeAction = action === 'mode-pet' || action === 'mode-plain';
   const setting = ['devices', 'voice', 'record-on', 'record-off'].includes(action);
   if (setting && (commands.size || (['devices', 'voice'].includes(action) && view.lifecycle !== 'off'))) return;
-  if (modeAction ? commands.has(action) : !setting && !voiceActions(view, pendingAction()).some(item => item.action === action && item.enabled)) return;
+  if (modeAction ? commands.has(action) : !setting && !voiceActions(view, pendingAction(), t).some(item => item.action === action && item.enabled)) return;
   commands.add(action); publish();
   try {
     await request('/command', {sessionId: view.selectedSessionId, action});
@@ -135,7 +138,7 @@ async function command(action) {
 }
 // Not showErrorBox: it blocks the helper, freezing the pet and its polling until dismissed.
 function report(error) {
-  void dialog.showMessageBox({type: 'error', title: 'LiveCode', message: 'LiveCode 操作失败', detail: error.message});
+  void dialog.showMessageBox({type: 'error', title: 'LiveCode', message: t('error.title'), detail: error.message});
 }
 function placePet(position) {
   const safe = visiblePosition(position, pet.getSize(), screen.getAllDisplays().map(display => display.workArea));
@@ -150,7 +153,9 @@ function rememberPosition() {
   try { savePosition(positionFile, placePet(pet.getPosition())); }
   catch (error) { report(error); }
 }
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  const {petMessages} = await import('./messages.mjs');
+  t = petMessages(language);
   app.dock?.hide();
   pet = new BrowserWindow({...windowOptions(220, 260), frame: false, transparent: true,
     alwaysOnTop: true, skipTaskbar: true, resizable: false, hasShadow: false,
@@ -164,13 +169,13 @@ app.whenReady().then(() => {
     // monitor that comes back gets the pet back.
     screen.on(event, () => { gesture = null; placePet(loadSaved() ?? pet.getPosition()); });
   pet.setVisibleOnAllWorkspaces(true, {visibleOnFullScreen: true});
-  pet.loadFile(join(__dirname, 'pet.html'));
+  pet.loadFile(join(__dirname, 'pet.html'), {query: {lang: language ?? ''}});
   bubble = new BrowserWindow({...windowOptions(320, 180), frame: false, transparent: true,
     alwaysOnTop: true, skipTaskbar: true, resizable: false, focusable: false, hasShadow: false});
   secure(bubble);
   bubble.setIgnoreMouseEvents(true);
   bubble.setVisibleOnAllWorkspaces(true, {visibleOnFullScreen: true});
-  bubble.loadFile(join(__dirname, 'pet.html'), {query: {bubble: '1'}});
+  bubble.loadFile(join(__dirname, 'pet.html'), {query: {bubble: '1', lang: language ?? ''}});
   bubble.once('ready-to-show', () => { bubbleReady = true; syncBubble(); });
   bubble.webContents.on('render-process-gone', () => app.exit(1));
   pet.on('move', syncBubble);
@@ -182,13 +187,13 @@ app.whenReady().then(() => {
   ipcMain.on('pet-menu', event => {
     if (event.sender !== pet.webContents && event.sender !== details?.webContents) return;
     Menu.buildFromTemplate([
-      ...voiceActions(view, pendingAction()).map(item => ({label: item.label, enabled: item.enabled,
+      ...voiceActions(view, pendingAction(), t).map(item => ({label: item.label, enabled: item.enabled,
         click: () => command(item.action).catch(report)})),
       {type: 'separator'},
-      {label: presentation === 'plain' ? '切换为桌宠' : '切换为语音窗口',
+      {label: t(presentation === 'plain' ? 'menu.toPet' : 'menu.toWindow'),
         click: () => command(presentation === 'plain' ? 'mode-pet' : 'mode-plain').catch(report)},
       ...(presentation === 'pet' && view?.lifecycle === 'off'
-        ? [{label: '隐藏桌宠（开始语音时再出现）', click: () => { petHidden = true; publish(); }}]
+        ? [{label: t('menu.hide'), click: () => { petHidden = true; publish(); }}]
         : []),
     ]).popup({window: pet});
   });
@@ -202,7 +207,7 @@ app.whenReady().then(() => {
     void updateHistory(beforeSeq).catch(report);
   });
   const talk = () => {
-    const primary = primaryVoiceAction(view, pendingAction());
+    const primary = primaryVoiceAction(view, pendingAction(), t);
     if (primary) void command(primary.action).catch(report);
   };
   ipcMain.on('pet-talk', event => { if (event.sender === pet.webContents) talk(); });

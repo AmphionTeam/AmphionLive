@@ -1,6 +1,7 @@
 import type {ExtensionContext} from '@earendil-works/pi-coding-agent';
 import {Container, SettingsList, type SettingItem} from '@earendil-works/pi-tui';
 import type {SetupRow, SetupSwitch} from '@amphionlive/controller';
+import {text} from './messages.js';
 
 const ON = 'on';
 const OFF = 'off';
@@ -30,7 +31,7 @@ export async function openSetup(
     const container = new Container();
     container.addChild({
       render: () => [
-        theme.fg('accent', theme.bold('LiveCode settings')),
+        theme.fg('accent', theme.bold(text('setup.title'))),
         theme.fg('dim', hint),
         '',
       ],

@@ -4,6 +4,7 @@ import {readFileSync, existsSync} from 'node:fs';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createInterface} from 'node:readline';
+import {uiLanguage} from '@amphionlive/provider-realtime/config';
 import {DesktopVoiceBridge, type DesktopVoiceOwner} from './desktop-bridge.js';
 
 /** Owns the separate Electron surface and tears it down with the host plugin. */
@@ -38,6 +39,8 @@ export class DesktopVoicePet {
           ...env,
           LIVECODE_DESKTOP_ORIGIN: address.origin,
           LIVECODE_DESKTOP_TOKEN: address.token,
+          // The pet shows the interface language every host resolves, fixed for this helper's life.
+          LIVECODE_LANGUAGE: uiLanguage(),
         },
         stdio: ['ignore', 'pipe', 'inherit'],
       }

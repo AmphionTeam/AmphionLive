@@ -19,6 +19,18 @@ purpose.
 - Entries are not rewritten: a replaced decision gets a new entry, the old one a
   "Superseded by" line.
 
+## 2026-11-27: One interface language setting for every host, English and Chinese
+
+- **Decision:** Every interface people see offers English and Simplified Chinese, chosen by
+  one rule: `LIVECODE_LANGUAGE`, else the user config's `language`, else the system locale,
+  else English. The browser client adds a header switch kept in the browser. Text a model
+  reads, logs and saved history stay English.
+- **Why:** The browser client and the DSH pet were Chinese only and `/live` English only, so
+  every user met a language they might not read; model-facing text is fixed by the trained
+  contract and is not interface text.
+- **Evidence:** [interface-language.md](../design/interface-language.md),
+  `harness/core/src/locale.ts`, `tests/locale.test.ts`.
+
 ## 2026-11-06: `amphion-liveCode` is developed apart from `main`
 
 - **Decision:** The Amphion distribution, branch `amphion-liveCode` (a hosted gateway with

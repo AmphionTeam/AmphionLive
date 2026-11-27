@@ -1,0 +1,171 @@
+import {mkdtempSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {afterEach, describe, expect, it} from 'vitest';
+import {matchLanguage, resolveLanguage, systemLocales} from '@amphionlive/core/locale';
+import {uiLanguage, validateLiveCodeConfig} from '@amphionlive/provider-realtime/config';
+import {
+  CONTROLLER_MESSAGES,
+  LiveCodeController,
+  refreshLanguage,
+  type ControlledHarness,
+  type HostShell,
+} from '@amphionlive/controller';
+import {matchLanguage as webMatch} from '../harness/hosts/web/i18n.js';
+import {PI_MESSAGES} from '../harness/hosts/pi/src/messages.js';
+import {PLAIN, statusLine} from '../harness/hosts/pi/src/view.js';
+import {CLAUDE_MESSAGES} from '../harness/hosts/claude-code/src/messages.js';
+import {footerText} from '../harness/hosts/claude-code/src/view.js';
+import {CODEX_MESSAGES} from '../harness/hosts/codex-cli/src/messages.js';
+import {MOD_MESSAGES, matchModLanguage} from '../harness/hosts/claude-code/plugin/hooks/messages.js';
+
+const TAGS: Array<[string | undefined, 'en' | 'zh-CN' | undefined]> = [
+  ['zh', 'zh-CN'],
+  ['zh-CN', 'zh-CN'],
+  ['zh_CN.UTF-8', 'zh-CN'],
+  ['zh-Hans-CN', 'zh-CN'],
+  ['zh-TW', 'zh-CN'],
+  ['ZH', 'zh-CN'],
+  ['en', 'en'],
+  ['en-US', 'en'],
+  ['en_GB.UTF-8', 'en'],
+  ['auto', undefined],
+  ['C', undefined],
+  ['POSIX', undefined],
+  ['fr-FR', undefined],
+  ['', undefined],
+  [undefined, undefined],
+];
+
+function tempDir(): string {
+  return mkdtempSync(join(tmpdir(), 'livecode-locale-'));
+}
+
+function configWith(language: unknown): string {
+  const path = join(tempDir(), 'config.json');
+  writeFileSync(path, JSON.stringify({language}));
+  return path;
+}
+
+const savedLanguage = process.env.LIVECODE_LANGUAGE;
+afterEach(() => {
+  if (savedLanguage === undefined) delete process.env.LIVECODE_LANGUAGE;
+  else process.env.LIVECODE_LANGUAGE = savedLanguage;
+  refreshLanguage();
+});
+
+describe('matching a locale tag', () => {
+  it.each(TAGS)('reads %s the same in every host', (tag, expected) => {
+    expect(matchLanguage(tag)).toBe(expected);
+    expect(webMatch(tag)).toBe(expected);
+    expect(matchModLanguage(tag)).toBe(expected);
+  });
+});
+
+describe('resolving the interface language', () => {
+  it('takes the setting first, then the first locale that names a language, else English', () => {
+    expect(resolveLanguage('zh-CN', ['en-US'])).toBe('zh-CN');
+    expect(resolveLanguage('auto', ['fr-FR', 'zh_CN.UTF-8'])).toBe('zh-CN');
+    expect(resolveLanguage(undefined, ['fr-FR', 'de'])).toBe('en');
+    expect(resolveLanguage(undefined, [])).toBe('en');
+  });
+
+  it('skips the C and POSIX locales', () => {
+    expect(systemLocales({LANG: 'C', LC_ALL: 'POSIX'}).slice(0, -1)).toEqual([]);
+    expect(systemLocales({LC_ALL: 'zh_CN.UTF-8', LANG: 'en_US.UTF-8'}).slice(0, 2)).toEqual([
+      'zh_CN.UTF-8',
+      'en_US.UTF-8',
+    ]);
+  });
+
+  it('prefers LIVECODE_LANGUAGE, then the config file, then the system locale', () => {
+    const zhConfig = configWith('zh-CN');
+    const cwd = tempDir();
+    expect(uiLanguage({LIVECODE_LANGUAGE: 'en', LANG: 'zh_CN.UTF-8'}, cwd, zhConfig)).toBe('en');
+    expect(uiLanguage({LANG: 'en_US.UTF-8'}, cwd, zhConfig)).toBe('zh-CN');
+    expect(uiLanguage({LANG: 'zh_CN.UTF-8'}, cwd, configWith('auto'))).toBe('zh-CN');
+    expect(uiLanguage({LANG: 'zh_CN.UTF-8'}, cwd, join(cwd, 'missing.json'))).toBe('zh-CN');
+    expect(uiLanguage({LIVECODE_CONFIG: zhConfig, LANG: 'en_US.UTF-8'}, cwd)).toBe('zh-CN');
+  });
+
+  it('falls back to the locale when the config file is broken', () => {
+    const path = join(tempDir(), 'config.json');
+    writeFileSync(path, '{not json');
+    expect(uiLanguage({LANG: 'zh_CN.UTF-8'}, tempDir(), path)).toBe('zh-CN');
+  });
+
+  it('accepts only en, zh-CN and auto in the config file', () => {
+    for (const language of ['en', 'zh-CN', 'auto'])
+      expect(() => validateLiveCodeConfig({language})).not.toThrow();
+    expect(() => validateLiveCodeConfig({language: 'fr'})).toThrow(
+      'language must be one of auto, en, zh-CN'
+    );
+    expect(() => validateLiveCodeConfig({language: true})).toThrow('language must be one of');
+  });
+});
+
+describe('message tables', () => {
+  const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
+  const tables = {
+    controller: CONTROLLER_MESSAGES,
+    pi: PI_MESSAGES,
+    claude: CLAUDE_MESSAGES,
+    codex: CODEX_MESSAGES,
+    mod: MOD_MESSAGES,
+  } as Record<string, Record<'en' | 'zh-CN', Record<string, string>>>;
+
+  it.each(Object.keys(tables))('%s has the same keys and placeholders in both languages', name => {
+    const {en, 'zh-CN': zh} = tables[name];
+    expect(Object.keys(zh).sort()).toEqual(Object.keys(en).sort());
+    for (const key of Object.keys(en)) {
+      expect(placeholders(zh[key]), key).toEqual(placeholders(en[key]));
+      expect(zh[key].trim(), key).not.toBe('');
+    }
+  });
+});
+
+/** A controller with an adapter that only records notices; enough for commands that need no voice. */
+function quietController(notices: string[]): LiveCodeController {
+  const ui = {notify: (message: string) => notices.push(message)};
+  const adapter = new Proxy(
+    {ui, currentStatus: undefined, setStandby: () => undefined, clearStatus: () => undefined},
+    {get: (target, key) => (key in target ? target[key as keyof typeof target] : undefined)}
+  ) as unknown as ControlledHarness;
+  const shell = {
+    product: 'Pi',
+    talk: {key: 'F8', instruction: 'hold F8', hint: 'Hold F8.'},
+    composer: 'editor',
+    interactive: () => false,
+    switchesChanged: () => undefined,
+  } as unknown as HostShell;
+  return new LiveCodeController(adapter, shell, {configPath: join(tempDir(), 'config.json')});
+}
+
+describe('a host in Chinese', () => {
+  it('says /live notices in the language LIVECODE_LANGUAGE names, from the next action', async () => {
+    const notices: string[] = [];
+    const controller = quietController(notices);
+    process.env.LIVECODE_LANGUAGE = 'en';
+    await controller.run('stop');
+    process.env.LIVECODE_LANGUAGE = 'zh-CN';
+    await controller.run('stop');
+    await controller.run('ptt');
+    expect(notices).toEqual([
+      'LiveCode voice is already off.',
+      'LiveCode 语音已经关闭。',
+      'LiveCode 按键说话已关闭。用 /live ptt on 切换。',
+    ]);
+  });
+
+  it('draws the Pi footer and the Claude Code footer in Chinese', () => {
+    process.env.LIVECODE_LANGUAGE = 'zh-CN';
+    refreshLanguage();
+    const status = {state: 'hearing', muted: true, working: true} as const;
+    expect(statusLine(status, null, PLAIN, 'F8', 'FlexiSLM')).toBe(
+      '● LiveCode 正在听 · FlexiSLM · 麦克风已静音 · 工作中'
+    );
+    expect(footerText({status, levels: null, caption: null})).toBe(
+      '● LiveCode 正在听你说 · 麦克风已静音 · Claude 工作中'
+    );
+  });
+});

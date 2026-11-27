@@ -15,6 +15,11 @@
  * with the app. A computer's workspace is the folder name it reports, which is how agents map to demos.
  */
 
+import {language, messages} from './i18n.js';
+import TEXT from './locales/workspace-preview.js';
+
+const t = messages(TEXT);
+
 const POLL_MS = 1000;
 
 let demo; // {origin, autoApprove, byName: Map(name -> {name, title, order})}, or undefined outside a demo server
@@ -320,7 +325,7 @@ export function demoRank(agent) {
 /** Puts a demo workspace's starter files back. */
 export async function resetWorkspace(name) {
   const response = await fetch(`/demo/workspaces/${encodeURIComponent(name)}/reset`, {method: 'POST'});
-  if (!response.ok) throw new Error(`重置失败（${response.status}）`);
+  if (!response.ok) throw new Error(t('reset.failed', {status: response.status}));
   resetSince.add(name);
 }
 
@@ -382,7 +387,7 @@ export class WorkspacePreview {
     this.sources.hidden = true;
     if (!sourcePane) {
       const switcher = element('div', 'preview-switcher');
-      for (const [value, label] of [['page', '预览'], ['sources', '源文件']]) {
+      for (const [value, label] of [['page', t('tab.page')], ['sources', t('tab.sources')]]) {
         const choice = element('label');
         const input = element('input');
         input.type = 'radio';
@@ -412,11 +417,11 @@ export class WorkspacePreview {
       node.append(icon(name));
       return node;
     };
-    this.openLink = button('external-link', '在新窗口打开页面');
-    actions.append(this.statusLine, button('refresh-cw', '刷新', () => this.refresh({reloadPage: true})), this.openLink,
-      button('rotate-ccw', '重置工作区', () => this.reset()));
+    this.openLink = button('external-link', t('action.open'));
+    actions.append(this.statusLine, button('refresh-cw', t('action.refresh'), () => this.refresh({reloadPage: true})), this.openLink,
+      button('rotate-ccw', t('action.reset'), () => this.reset()));
     this.filePicker = element('select', 'file-picker');
-    this.filePicker.setAttribute('aria-label', '选择源文件');
+    this.filePicker.setAttribute('aria-label', t('files.pick'));
     this.filePicker.addEventListener('change', () => {
       this.file = this.filePicker.value;
       this.render();
@@ -425,7 +430,7 @@ export class WorkspacePreview {
     toolbar.append(this.filePicker, actions);
     this.body = element('div', 'preview-body');
     this.frame = element('iframe', 'preview-frame');
-    this.frame.title = '工作区页面';
+    this.frame.title = t('frame.title');
     this.code = element('pre', 'code-view');
     this.code.tabIndex = 0;
     this.image = element('img', 'preview-image');
@@ -518,11 +523,12 @@ export class WorkspacePreview {
       Object.assign(this, {files, texts, version: listing.version});
       if (reloadPage) this.loadPage(fresh);
       if (announce && edited.length) {
-        this.status(`${new Date().toLocaleTimeString('zh-CN', {hour12: false})} 改了 ${edited.join('、')}`);
+        this.status(t('status.edited', {time: new Date().toLocaleTimeString(language, {hour12: false}),
+          files: edited.join(t('list.separator'))}));
       }
       this.render();
     } catch {
-      this.status('读取工作区失败，稍后自动重试');
+      this.status(t('status.readFailed'));
     } finally {
       if (this.busy === workspace) this.busy = false;
     }
@@ -544,7 +550,7 @@ export class WorkspacePreview {
     this.page = page;
     this.showSources(false);
     this.loadPage();
-    this.status(`打开了 ${page.split('?')[0]}${page.includes('#') ? `#${page.split('#')[1]}` : ''}`);
+    this.status(t('status.opened', {page: `${page.split('?')[0]}${page.includes('#') ? `#${page.split('#')[1]}` : ''}`}));
     this.onNavigate?.();
   }
 
@@ -572,7 +578,7 @@ export class WorkspacePreview {
     this.code.hidden = file?.kind !== 'text';
     this.image.hidden = file?.kind !== 'image';
     this.note.hidden = !!file;
-    if (!file) this.note.textContent = this.version === undefined ? '正在读取文件…' : '没有可预览的源文件。';
+    if (!file) this.note.textContent = this.version === undefined ? t('note.loading') : t('note.none');
     if (file?.kind === 'image') this.image.src = `${this.pageUrl(file.path)}?v=${this.version}`;
     if (file?.kind === 'text') this.renderCode(file.path);
   }
@@ -582,7 +588,7 @@ export class WorkspacePreview {
     if (!texts.has(path)) {
       this.code.hidden = true;
       this.note.hidden = false;
-      this.note.textContent = '正在读取文件…';
+      this.note.textContent = t('note.loading');
       const content = await getText(this.workspace.name, path).catch(() => undefined);
       if (texts !== this.texts || !this.active) return;
       texts.set(path, content);
@@ -594,7 +600,7 @@ export class WorkspacePreview {
     if (text === undefined) {
       this.code.hidden = true;
       this.note.hidden = false;
-      this.note.textContent = '这个文件太大或读不到，无法预览。';
+      this.note.textContent = t('note.tooLarge');
       return;
     }
     const [from, to] = this.changed.get(path) ?? [0, 0];
@@ -619,7 +625,7 @@ export class WorkspacePreview {
       if (workspace !== this.workspace) return;
       Object.assign(this, {version: undefined, texts: new Map(), changed: new Map(), unseen: new Set(), page: ''});
       await this.refresh({reloadPage: true, fresh: true});
-      this.status('已重置为最初的文件');
+      this.status(t('status.reset'));
     } catch (error) {
       this.status(error.message);
     }

@@ -1,37 +1,37 @@
 <!doctype html>
-<html lang="zh"><head><meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; media-src 'self'">
 <title>LiveCode</title><link rel="stylesheet" href="pet.css"></head>
 <body>
-<aside id="speech" hidden aria-label="桌宠的回答" role="status"><div id="speech-text"></div></aside>
-<main id="pet" aria-label="LiveCode 语音桌宠">
+<aside id="speech" hidden data-i18n-aria-label="html.speech" role="status"><div id="speech-text"></div></aside>
+<main id="pet" data-i18n-aria-label="html.pet">
   <div class="stage"><div class="ground" aria-hidden="true"></div><video muted loop playsinline></video></div>
   <p id="pet-status" role="status"><i aria-hidden="true"></i><span id="pet-status-text"></span></p>
-  <button id="talk" aria-label="开启持续语音"></button>
+  <button id="talk" data-i18n-aria-label="html.talk"></button>
 </main>
 <section id="details" hidden>
   <header>
     <div class="avatar" aria-hidden="true"><video muted loop playsinline></video></div>
-    <div class="titles"><h1>LiveCode <span>语音</span></h1><p id="session-title"></p></div>
-    <button id="pet-mode" title="回到桌宠，语音继续运行">回到桌宠</button>
+    <div class="titles"><h1>LiveCode <span data-i18n="html.titleVoice"></span></h1><p id="session-title"></p></div>
+    <button id="pet-mode" data-i18n-title="html.petModeTitle" data-i18n="html.petMode"></button>
   </header>
   <div class="hero">
     <div class="hero-text"><p id="state" role="status"></p><p id="mode-hint"></p></div>
     <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   </div>
-  <details><summary>会话信息</summary><p id="session"></p></details>
+  <details><summary data-i18n="html.sessionInfo"></summary><p id="session"></p></details>
   <div id="notice" role="status"></div>
-  <div id="conversation" role="log" aria-label="用户与语音模型的转录对话">
-    <button id="earlier" hidden>加载更早对话</button><div id="history"></div><div id="live-lines"></div>
-    <div id="empty"><div class="voice-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><h2>说说你想做什么</h2><p>开启语音，随时提问或交代任务。<br>你和 LiveCode 的对话会留在这里。</p></div>
+  <div id="conversation" role="log" data-i18n-aria-label="html.conversation">
+    <button id="earlier" hidden data-i18n="html.earlier"></button><div id="history"></div><div id="live-lines"></div>
+    <div id="empty"><div class="voice-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><h2 data-i18n="html.emptyTitle"></h2><p data-i18n="html.emptyBody"></p></div>
   </div>
   <p id="history-error" role="alert"></p>
   <footer>
-    <button id="voice-control"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg><span class="label">开始语音</span></button>
+    <button id="voice-control"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg><span class="label" data-i18n="html.voiceControl"></span></button>
     <div class="settings">
-      <button id="devices"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg><span class="label">音频设备</span></button>
-      <button id="voice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg><span class="label">选择音色</span></button>
-      <button id="record"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle class="dot" cx="12" cy="12" r="3.5"/></svg><span class="label">开启录制</span></button>
+      <button id="devices"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg><span class="label" data-i18n="html.devices"></span></button>
+      <button id="voice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg><span class="label" data-i18n="html.voice"></span></button>
+      <button id="record"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle class="dot" cx="12" cy="12" r="3.5"/></svg><span class="label" data-i18n="html.record"></span></button>
     </div>
   </footer>
   <p id="setting-hint"></p>

@@ -16,6 +16,7 @@ export default defineConfig({
       '@amphionlive/core/voice-delegation': source('harness/core/src/voice-delegation.ts'),
       '@amphionlive/core/task-reporter': source('harness/core/src/task-reporter.ts'),
       '@amphionlive/core/codex-auth': source('harness/core/src/codex-auth.ts'),
+      '@amphionlive/core/locale': source('harness/core/src/locale.ts'),
       '@amphionlive/core': source('harness/core/src/index.ts'),
       '@amphionlive/controller': source('harness/controller/src/index.ts'),
       '@amphionlive/audio-io': source('harness/audio-io/src/index.ts'),

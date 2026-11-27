@@ -7,6 +7,11 @@
  * Also the 提示词与工具 view any call shows: the system prompt and tools the model reads (session.ready, show_prompt).
  */
 
+import {messages} from './i18n.js';
+import TEXT from './locales/service-calls.js';
+
+const t = messages(TEXT);
+
 let data; // {prompt: {system_prompt, tools, contract}, stores: [...]}, or null outside a demo server
 
 export async function loadServiceCalls() {
@@ -41,7 +46,8 @@ export function servicePromptTools(store) {
   return [...data.prompt.tools.filter(tool => !SERVICE_WITHOUT_TOOLS.includes(tool.name)), ...store.tools];
 }
 
-export const KIND_TITLE = {order: {zh: '点餐', en: 'Ordering'}, returns: {zh: '退换货', en: 'Returns'}};
+/** Each store kind's heading in the page language. */
+export const KIND_TITLE = {order: t('kind.order'), returns: t('kind.returns')};
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -70,27 +76,27 @@ export function renderPromptView(container, {systemPrompt, tools = [], note = ''
   const prompt = el('section', 'prompt-block');
   const head = el('div', 'prompt-block-head');
   const text = el('pre', 'prompt-code prompt-text', raw);
-  const copy = el('button', 'pill-btn', '复制原文');
+  const copy = el('button', 'pill-btn', t('prompt.copy'));
   copy.type = 'button';
   copy.setAttribute('aria-live', 'polite');
   copy.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(raw);
-      copy.textContent = '已复制';
+      copy.textContent = t('prompt.copied');
     } catch {
       const selection = document.getSelection();
       if (!selection) {
-        copy.textContent = '请手动复制';
+        copy.textContent = t('prompt.copyManually');
         return;
       }
       const range = document.createRange();
       range.selectNodeContents(text);
       selection.removeAllRanges();
       selection.addRange(range);
-      copy.textContent = '已选中原文';
+      copy.textContent = t('prompt.selected');
     }
   });
-  head.append(el('h3', '', '原始系统提示词'), el('span', 'prompt-count', `${tools.length} 个工具`), copy);
+  head.append(el('h3', '', t('prompt.title')), el('span', 'prompt-count', t('prompt.tools', {count: tools.length})), copy);
   prompt.append(head, text);
   container.append(prompt);
 }
@@ -126,9 +132,9 @@ export function parseMenu(instructions) {
   return sections.some(section => section.items.length) ? {sections, hours} : null;
 }
 
-function menuCard(menu, lang) {
+function menuCard(menu) {
   const box = el('section', 'prompt-block service-menu');
-  box.append(el('h3', '', lang === 'zh' ? '菜单' : '菜单 Menu'));
+  box.append(el('h3', '', t('menu.title')));
   if (menu.hours) box.append(el('p', 'prompt-note', menu.hours));
   for (const section of menu.sections) {
     if (section.name) box.append(el('div', 'menu-category', section.name));
@@ -137,13 +143,13 @@ function menuCard(menu, lang) {
       const head = el('div', 'menu-item-head');
       const name = el('span', 'menu-item-name');
       name.append(el('span', 'menu-item-text', item.name));
-      if (item.soldOut) name.append(el('span', 'menu-tag sold', '今天售罄'));
+      if (item.soldOut) name.append(el('span', 'menu-tag sold', t('menu.soldOut')));
       head.append(name, el('span', 'menu-item-price', item.price));
       row.append(head);
       for (const option of item.options) {
         const line = el('div', 'menu-option');
         const label = el('span', 'menu-option-label', option.label);
-        if (option.required) label.append(el('span', 'menu-tag required', '必选'));
+        if (option.required) label.append(el('span', 'menu-tag required', t('menu.required')));
         const choices = el('span', 'menu-choices');
         choices.append(...option.choices.map(choice => el('span', 'menu-choice', choice)));
         line.append(label, choices);
@@ -158,11 +164,10 @@ function menuCard(menu, lang) {
 /** What a caller needs in front of them: an ordering store's menu, or the orders a returns store's backend knows. */
 export function renderStoreCard(store) {
   const menu = store.kind === 'order' ? parseMenu(store.instructions) : null;
-  if (menu) return menuCard(menu, store.lang);
+  if (menu) return menuCard(menu);
   const box = el('section', 'prompt-block');
   if (store.kind === 'returns' && store.customers.length) {
-    box.append(el('h3', '', '可以查询的订单'),
-      el('p', 'prompt-note', '页面扮演店铺后台：报下面的电话或订单号，lookup_order 会查到这些订单（来自训练数据）；其他号码查不到。'));
+    box.append(el('h3', '', t('orders.title')), el('p', 'prompt-note', t('orders.note')));
     for (const customer of store.customers) box.append(customerCard(customer));
   }
   return box;
@@ -170,14 +175,14 @@ export function renderStoreCard(store) {
 
 function customerCard(customer) {
   const card = el('div', 'service-customer');
-  card.append(el('div', 'service-customer-phone', `电话 ${customer.phone}`));
+  card.append(el('div', 'service-customer-phone', t('customer.phone', {phone: customer.phone})));
   for (const order of customer.orders) {
     const items = order.items.map(item => `${item.name}${item.variant ? ` (${item.variant})` : ''}`
       + `${item.quantity > 1 ? ` ×${item.quantity}` : ''}`).join(', ');
     const line = el('div', 'service-order');
     line.append(el('code', '', order.order_id),
-      el('span', '', ` · ${order.delivered_date ? `${order.delivered_date} 送达` : order.status} · ${items}`
-        + ` · 实付 ${order.total_paid}`));
+      el('span', '', ` · ${order.delivered_date ? t('order.delivered', {date: order.delivered_date}) : order.status}`
+        + ` · ${items} · ${t('order.paid', {total: order.total_paid})}`));
     card.append(line);
   }
   return card;
@@ -189,19 +194,19 @@ export function renderStoreDetails(container, store) {
   const head = el('header', 'service-head');
   const title = el('div', 'service-title');
   title.append(el('h2', '', store.name),
-    el('span', `service-badge${store.split === 'test' ? ' test' : ''}`, store.split === 'test' ? '测试集（未训练）' : '训练集'));
-  const meta = el('p', 'service-meta', `${KIND_TITLE[store.kind].zh} · ${store.lang === 'zh' ? '中文' : 'English'}`
-    + ` · ${store.store_id} · 数据中 ${store.sessions} 通电话，${Math.round(store.greet_first * 100)}% 由客服先开口`);
+    el('span', `service-badge${store.split === 'test' ? ' test' : ''}`, store.split === 'test' ? t('store.test') : t('store.train')));
+  const meta = el('p', 'service-meta', t('store.meta', {kind: KIND_TITLE[store.kind],
+    lang: store.lang === 'zh' ? t('store.langZh') : t('store.langEn'), id: store.store_id, sessions: store.sessions,
+    percent: Math.round(store.greet_first * 100)}));
   head.append(title, meta);
   container.append(head);
   if (store.kind === 'order') {
-    container.append(el('p', 'prompt-note service-hint',
-      '页面扮演店铺后台：确认下单后 place_order 会返回订单号和时间，格式与训练数据相同。'));
+    container.append(el('p', 'prompt-note service-hint', t('store.orderHint')));
   }
   container.append(renderStoreCard(store));
   const prompt = el('div');
   renderPromptView(prompt, {systemPrompt: servicePrompt(store), tools: servicePromptTools(store),
-    note: '模型读到的系统消息：只有这家店的说明，不带编程助手的通用提示词；工具里不放 memory。'});
+    note: t('store.promptNote')});
   container.append(prompt);
 }
 

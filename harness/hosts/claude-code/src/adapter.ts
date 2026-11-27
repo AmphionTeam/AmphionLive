@@ -21,6 +21,7 @@ import {readCodexCliCredential} from '@amphionlive/core/codex-auth';
 import {TaskReporter, targetOf} from '@amphionlive/core/task-reporter';
 import type {VoiceLogItem} from '@amphionlive/recording/voice-log';
 import type {ModLink} from './link.js';
+import {text} from './messages.js';
 import {voiceTranscript, type AgentSetup, type ModSwitches, type StepChunk} from './protocol.js';
 import type {SessionLog} from './session-log.js';
 import {exchangeLines, footerText, quantizeLevel, type Levels} from './view.js';
@@ -419,7 +420,10 @@ export class ClaudeHarnessAdapter implements HarnessAdapter {
         const model = this.frontendModel ? ` (${this.frontendModel})` : '';
         this.link.send({
           type: 'notify',
-          text: `LiveCode${model} ${status.state === 'ended' ? 'ended' : 'unavailable'}: ${status.reason}`,
+          text: text(status.state === 'ended' ? 'status.ended' : 'status.unavailable', {
+            model,
+            reason: status.reason,
+          }),
           level: status.state === 'ended' ? 'warning' : 'error',
         });
       }
