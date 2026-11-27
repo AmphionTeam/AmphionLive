@@ -4,7 +4,7 @@
  *
  *   GET  /control/session                   -> {ok, configPath, platform}            checks the token
  *   GET  /control/config                    -> {ok, path, exists, frontend, apiKey: {env, set}, invalid?}
- *   PUT  /control/config {frontend|null, apiKey?}  writes ~/.config/livecode/config.json (and the key to .env)
+ *   PUT  /control/config {frontend|null, apiKey?, language?}  writes ~/.config/livecode/config.json (and the key to .env)
  *   GET  /control/models                    -> {ok, targets: [{id, label, url, probed, reachable, ready, status, latencyMs}]}
  *   GET  /control/hosts                     -> {ok, hosts: [{id, name, installed, version, plugin, configurable, manual}]}
  *   POST /control/hosts/pi/configure        -> pi install npm:@amphionteam/livecode-pi
@@ -31,8 +31,16 @@ import {access, chmod, copyFile, lstat, mkdir, readFile, realpath, rename, stat,
 import {homedir} from 'node:os';
 import {basename, delimiter, dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {AsyncLocalStorage} from 'node:async_hooks';
+import {matchLanguage, messages} from './i18n.js';
+import API_TEXT from './locales/control-api.js';
 
 export const CONTROL_HEADER = 'x-livecode-control';
+/** The page's language (i18n.js); messages for that request are in it, English without one. */
+export const LANGUAGE_HEADER = 'x-livecode-language';
+const requestLanguage = new AsyncLocalStorage();
+const TEXT = {en: messages(API_TEXT, 'en'), 'zh-CN': messages(API_TEXT, 'zh-CN')};
+const t = (key, params) => TEXT[requestLanguage.getStore() ?? 'en'](key, params);
 /** What the page gets in place of a secret, and may send back to mean "keep the saved one". */
 export const MASK = '••••••';
 const BODY_LIMIT = 64 * 1024;
@@ -50,10 +58,8 @@ const isDshSpec = spec => typeof spec === 'string' && spec.startsWith(`npm:${DSH
 /** The DSH desktop app: "DeepSeek Harness" on macOS, its lower-case executable on Linux. */
 const DSH_PROCESS = /DeepSeek Harness|deepseek-harness/i;
 const CODEX_PLUGIN = 'livecode-codex@livecode';
-const PNPM_SETUP_HINT = 'pnpm 还没有全局命令目录：在终端运行 pnpm setup，新开一个终端重新启动 serve.mjs，再点一键配置。';
 /** The checkout this file belongs to (harness/hosts/web -> repository root). */
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const NPMRC_HINT = '包是私有的：先在 ~/.npmrc 里配置有 read:packages 权限的 GitHub token（见 docs/get-started/install.md 第 1 步）。';
 
 /** The validator and .env helpers the hosts themselves use; absent until `pnpm build` has made dist/. */
 let shared;
@@ -148,17 +154,17 @@ export function createControl(options) {
   function refuse(request) {
     const host = String(request.headers.host ?? '').toLowerCase();
     if (host !== `127.0.0.1:${port()}` && host !== `localhost:${port()}`)
-      return [403, 'bad_host', '只接受来自 localhost 的请求。'];
+      return [403, 'bad_host', t('api.badHost')];
     const origin = request.headers.origin;
-    if (origin !== undefined && origin !== `http://${host}`) return [403, 'bad_origin', '不接受其他网页的请求。'];
+    if (origin !== undefined && origin !== `http://${host}`) return [403, 'bad_origin', t('api.badOrigin')];
     if (!['GET', 'HEAD'].includes(request.method) && origin === undefined)
-      return [403, 'bad_origin', '缺少 Origin。'];
+      return [403, 'bad_origin', t('api.noOrigin')];
     const site = request.headers['sec-fetch-site'];
-    if (site !== undefined && site !== 'same-origin' && site !== 'none') return [403, 'bad_origin', '不接受其他网页的请求。'];
+    if (site !== undefined && site !== 'same-origin' && site !== 'none') return [403, 'bad_origin', t('api.badOrigin')];
     if (!sameToken(request.headers[CONTROL_HEADER], token))
-      return [401, 'bad_token', '本机配置口令不对：请用启动 serve.mjs 时终端里打印的链接重新打开。'];
+      return [401, 'bad_token', t('api.badToken')];
     if (['PUT', 'POST'].includes(request.method) && !String(request.headers['content-type'] ?? '').startsWith('application/json'))
-      return [415, 'bad_type', '需要 JSON。'];
+      return [415, 'bad_type', t('api.badType')];
     return undefined;
   }
 
@@ -175,7 +181,7 @@ export function createControl(options) {
       request.on('data', chunk => {
         size += chunk.length;
         if (size > BODY_LIMIT) {
-          fail(new ControlError(413, 'too_large', '请求太大。'));
+          fail(new ControlError(413, 'too_large', t('api.tooLarge')));
           request.destroy();
         } else chunks.push(chunk);
       });
@@ -184,7 +190,7 @@ export function createControl(options) {
         try {
           done(JSON.parse(Buffer.concat(chunks).toString('utf8')));
         } catch {
-          fail(new ControlError(400, 'bad_json', '请求不是有效的 JSON。'));
+          fail(new ControlError(400, 'bad_json', t('api.badJson')));
         }
       });
       request.on('error', fail);
@@ -268,21 +274,21 @@ export function createControl(options) {
         [k, k === 'websocketUrl' || k === 'baseUrl' ? maskUrl(v) : v]))
       : null;
     return {ok: true, path: configPath, exists, editable: Boolean(lib) && !invalid, built: Boolean(lib),
-      ...(invalid ? {invalid} : {}), frontend, apiKey: await keyState(config.frontend),
-      other: Object.keys(config).filter(key => key !== 'frontend')};
+      ...(invalid ? {invalid} : {}), frontend, apiKey: await keyState(config.frontend), language: config.language ?? 'auto',
+      other: Object.keys(config).filter(key => key !== 'frontend' && key !== 'language')};
   }
 
   async function saveConfig(body) {
     const lib = await sharedConfig();
-    if (!lib) throw new ControlError(503, 'not_built', '保存设置需要先构建：在仓库根目录运行 pnpm install && pnpm build，再重启 serve.mjs。');
+    if (!lib) throw new ControlError(503, 'not_built', t('api.notBuilt'));
     const current = await readConfig();
     if (current.invalid)
-      throw new ControlError(409, 'invalid_existing', `现有配置文件无法读取，为免覆盖你的内容，请先手动修好：${current.invalid}`);
-    if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new ControlError(400, 'bad_body', '请求格式不对。');
+      throw new ControlError(409, 'invalid_existing', t('api.invalidExisting', {reason: current.invalid}));
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new ControlError(400, 'bad_body', t('api.badBody'));
     const next = {...current.config};
     if (body.frontend === null) delete next.frontend;
     else if (body.frontend !== undefined) {
-      if (typeof body.frontend !== 'object' || Array.isArray(body.frontend)) throw new ControlError(400, 'bad_body', 'frontend 必须是对象。');
+      if (typeof body.frontend !== 'object' || Array.isArray(body.frontend)) throw new ControlError(400, 'bad_body', t('api.frontendObject'));
       const saved = current.config.frontend ?? {};
       const frontend = {};
       for (const [key, raw] of Object.entries(body.frontend)) {
@@ -290,11 +296,13 @@ export function createControl(options) {
         let value = typeof raw === 'string' ? raw.trim() : raw;
         if (key === 'websocketUrl' || key === 'baseUrl') value = unmaskUrl(value, saved[key]);
         if (typeof value === 'string' && value.includes(MASK))
-          throw new ControlError(400, 'masked_value', `${key} 里有隐藏的值，没法还原：请重新填写完整地址。`);
+          throw new ControlError(400, 'masked_value', t('api.maskedValue', {key}));
         if (value !== '') frontend[key] = value;
       }
       next.frontend = frontend;
     }
+    if (body.language === 'auto' || body.language === null) delete next.language;
+    else if (body.language !== undefined) next.language = body.language;
     try {
       lib.validateLiveCodeConfig(next);
       if (next.frontend) lib.resolveFrontendConfig(next, {}, {}, false);
@@ -303,7 +311,7 @@ export function createControl(options) {
     }
     let apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
     if (apiKey === MASK) apiKey = '';
-    if (apiKey && /[\r\n]/.test(apiKey)) throw new ControlError(400, 'invalid', 'API Key 不能包含换行。');
+    if (apiKey && /[\r\n]/.test(apiKey)) throw new ControlError(400, 'invalid', t('api.keyNewline'));
     await writeAtomic(configPath, `${JSON.stringify(next, null, 2)}\n`, 0o600);
     if (apiKey) lib.setEnvVariable(envPath, next.frontend?.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY', apiKey);
     return configView();
@@ -316,11 +324,11 @@ export function createControl(options) {
     try {
       target = new URL('/healthz', url);
     } catch {
-      return {probed: false, reachable: false, ready: false, error: '地址无效'};
+      return {probed: false, reachable: false, ready: false, error: t('api.badUrl')};
     }
     if (target.protocol === 'ws:') target.protocol = 'http:';
     else if (target.protocol === 'wss:') target.protocol = 'https:';
-    if (!['http:', 'https:'].includes(target.protocol)) return {probed: false, reachable: false, ready: false, error: '地址无效'};
+    if (!['http:', 'https:'].includes(target.protocol)) return {probed: false, reachable: false, ready: false, error: t('api.badUrl')};
     const started = performance.now();
     try {
       const response = await fetch(target, {redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(4000)});
@@ -329,7 +337,7 @@ export function createControl(options) {
       return {probed: true, reachable: true, ready: response.status === 200, status: response.status, latencyMs};
     } catch (error) {
       return {probed: true, reachable: false, ready: false, latencyMs: null,
-        error: error?.name === 'TimeoutError' ? '4 秒内没有响应' : '连不上'};
+        error: error?.name === 'TimeoutError' ? t('api.timeout4s') : t('api.unreachable')};
     }
   }
 
@@ -337,18 +345,18 @@ export function createControl(options) {
     const {config} = await readConfig();
     const frontend = config.frontend;
     const targets = [];
-    if (options.modelUrl) targets.push({id: 'web', label: '网页问答用的模型服务', source: 'serve.mjs --model', url: options.modelUrl});
+    if (options.modelUrl) targets.push({id: 'web', label: t('api.webModel'), source: 'serve.mjs --model', url: options.modelUrl});
     if (!frontend) {
-      targets.push({id: 'frontend', label: '插件的语音模型', source: '未配置 frontend', url: null,
-        note: '使用 ChatGPT 语音登录（gpt-live-1-codex），云端服务，不在这里探测。'});
+      targets.push({id: 'frontend', label: t('api.pluginModel'), source: t('api.noFrontend'), url: null,
+        note: t('api.chatgptNote')});
     } else if (KEYLESS.includes(frontend.provider ?? '')) {
       if (frontend.websocketUrl && frontend.websocketUrl !== options.modelUrl)
-        targets.push({id: 'frontend', label: '插件的语音模型', source: 'config.json frontend.websocketUrl', url: frontend.websocketUrl});
-      else if (frontend.websocketUrl) targets[0].source += '，也是插件的 frontend.websocketUrl';
-      else targets.push({id: 'frontend', label: '插件的语音模型', source: 'config.json', url: null, note: 'FlexiSLM 需要填写模型地址（websocketUrl）。'});
+        targets.push({id: 'frontend', label: t('api.pluginModel'), source: 'config.json frontend.websocketUrl', url: frontend.websocketUrl});
+      else if (frontend.websocketUrl) targets[0].source += t('api.alsoPlugin');
+      else targets.push({id: 'frontend', label: t('api.pluginModel'), source: 'config.json', url: null, note: t('api.flexislmNeedsUrl')});
     } else {
-      targets.push({id: 'frontend', label: '插件的语音模型', source: `config.json（${frontend.protocol ?? 'openai-realtime'}）`,
-        url: frontend.websocketUrl ?? frontend.baseUrl ?? null, note: '云端 Realtime 接口按需连接，不在这里探测。'});
+      targets.push({id: 'frontend', label: t('api.pluginModel'), source: t('api.configProtocol', {protocol: frontend.protocol ?? 'openai-realtime'}),
+        url: frontend.websocketUrl ?? frontend.baseUrl ?? null, note: t('api.cloudNote')});
     }
     return {ok: true, targets: await Promise.all(targets.map(async target => {
       const masked = {...target, url: target.url ? maskUrl(target.url) : null};
@@ -363,10 +371,10 @@ export function createControl(options) {
     const bin = await which('pi');
     const status = {id: 'pi', name: 'Pi', installed: Boolean(bin), binary: bin ?? null, version: await version(bin),
       plugin: {installed: false, version: null, source: null}, configurable: false,
-      manual: [`pi install ${PI_PACKAGE}`, '重启 Pi，然后输入 /live']};
-    if (!bin) return {...status, reason: '没有在 PATH 里找到 pi。'};
+      manual: [`pi install ${PI_PACKAGE}`, t('api.piManualRestart')]};
+    if (!bin) return {...status, reason: t('api.notOnPath', {name: 'pi'})};
     const list = await run(bin, ['list']);
-    if (!list.ok) return {...status, reason: '运行 pi list 没有成功。'};
+    if (!list.ok) return {...status, reason: t('api.piListFailed')};
     const lines = list.stdout.split('\n');
     for (let i = 0; i < lines.length; i++) {
       const source = /^ {2}(\S.*)$/.exec(lines[i])?.[1]?.trim();
@@ -433,12 +441,12 @@ export function createControl(options) {
         profile: profile.file, handConfigured: profile.foreign || profile.alias},
       configurable: false,
       manual: [`npm install -g ${CLAUDE_PACKAGE}`, `claude --plugin-dir "$(npm root -g)/${CLAUDE_PACKAGE}"`,
-        `或在 shell 配置里加：export CLAUDE_CODE_PLUGIN_DIRS="$(npm root -g)/${CLAUDE_PACKAGE}"`]};
-    if (!bin) return {...status, reason: '没有在 PATH 里找到 claude。'};
-    if (!npm) return {...status, reason: '没有在 PATH 里找到 npm。'};
-    if (pkg.redacted) return {...status, reason: 'npm 全局目录的路径里有一段像 UUID 的名字，npm 把它显示成 ***，没法确定插件装在哪里：请按手动步骤配置。'};
-    if (!profile.file) return {...status, reason: `一键配置只支持 zsh 和 bash，当前 shell 是 ${basename(String(env.SHELL ?? '')) || '未知'}。`};
-    if (profile.foreign) return {...status, reason: `${profile.file} 里已经自己设置了 CLAUDE_CODE_PLUGIN_DIRS，为免改坏不自动修改。`};
+        t('api.claudeManualProfile'), `export CLAUDE_CODE_PLUGIN_DIRS="$(npm root -g)/${CLAUDE_PACKAGE}"`]};
+    if (!bin) return {...status, reason: t('api.notOnPath', {name: 'claude'})};
+    if (!npm) return {...status, reason: t('api.notOnPath', {name: 'npm'})};
+    if (pkg.redacted) return {...status, reason: t('api.npmRedacted')};
+    if (!profile.file) return {...status, reason: t('api.unsupportedShell', {shell: basename(String(env.SHELL ?? '')) || t('api.unknown')})};
+    if (profile.foreign) return {...status, reason: t('api.foreignProfile', {file: profile.file})};
     status.configurable = !(pkg.installed && configured);
     return status;
   }
@@ -487,12 +495,12 @@ export function createControl(options) {
         configured: Boolean(dependency) && bundled, electron: electron.present,
         route: !dependency ? null : dependency.startsWith('link:') ? 'source' : 'npm'},
       configurable: false,
-      manual: ['完全退出 DSH', `在 ~/.dsh/profiles/desktop/package.json 的 dependencies 加 "${DSH_NAME}": "${DSH_SPEC}"，并把 "${DSH_NAME}" 加进 dsh.profile.bundles`,
-        'pnpm --dir ~/.dsh/profiles/desktop install', '重新打开 DSH']};
-    if (!manifest) return {...status, reason: '没有找到 DSH 的 desktop profile：先启动一次 DSH 再完全退出。'};
-    if (handMade) return {...status, reason: `profile 里已经手动配置了 ${DSH_NAME}（${dependency}），为免改坏不自动修改。`};
+      manual: [t('api.dshManualQuit'), t('api.dshManualEdit', {name: DSH_NAME, spec: DSH_SPEC}),
+        'pnpm --dir ~/.dsh/profiles/desktop install', t('api.dshManualReopen')]};
+    if (!manifest) return {...status, reason: t('api.dshNoProfile')};
+    if (handMade) return {...status, reason: t('api.dshHandMade', {name: DSH_NAME, spec: dependency})};
     if (status.plugin.installed && status.plugin.configured && status.plugin.electron) return status;
-    if (!(await which('pnpm'))) return {...status, reason: '没有在 PATH 里找到 pnpm。'};
+    if (!(await which('pnpm'))) return {...status, reason: t('api.notOnPath', {name: 'pnpm'})};
     status.running = (await dshRunning()) ?? false;
     status.configurable = true;
     return status;
@@ -514,9 +522,10 @@ export function createControl(options) {
       version: await version(bin, text => text.trim().split('\n')[0].split(/\s+/).pop()),
       plugin: {installed: false, version: null, source: null, configured: false, commands, route: 'source'},
       configurable: false,
-      manual: ['Codex CLI 没有发布的包，需要从源码安装（docs/get-started/from-source.md#codex-cli）：',
-        'pnpm --dir harness/hosts/codex-cli link --global', 'pnpm 11 及以上改用：pnpm add --global ./harness/hosts/codex-cli', 'livecode-codex install', '在 Codex CLI 的 /hooks 里启用 LiveCode 的 7 个 hook']};
-    if (!bin) return {...status, reason: '没有在 PATH 里找到 codex。'};
+      manual: [t('api.codexManualSource'),
+        'pnpm --dir harness/hosts/codex-cli link --global', t('api.codexManualPnpm11'), 'pnpm add --global ./harness/hosts/codex-cli', 'livecode-codex install',
+        t('api.codexManualHooks')]};
+    if (!bin) return {...status, reason: t('api.notOnPath', {name: 'codex'})};
     const list = await run(bin, ['plugin', 'list']);
     const row = list.stdout.split('\n').find(line => line.trim().startsWith(`${CODEX_PLUGIN} `) || line.trim().startsWith(`${CODEX_PLUGIN}\t`));
     if (row) {
@@ -525,8 +534,8 @@ export function createControl(options) {
         version: ver ?? null, source: CODEX_PLUGIN, configured: /enabled/i.test(state ?? '') && !/disabled/i.test(state ?? '')};
     }
     if (status.plugin.installed && status.plugin.configured && commands) return status;
-    if (!built) return {...status, reason: '一键配置用这份仓库的源码：先在仓库根目录运行 pnpm install && pnpm build。'};
-    if (!(await which('pnpm'))) return {...status, reason: '没有在 PATH 里找到 pnpm。'};
+    if (!built) return {...status, reason: t('api.codexNotBuilt')};
+    if (!(await which('pnpm'))) return {...status, reason: t('api.notOnPath', {name: 'pnpm'})};
     status.configurable = true;
     return status;
   }
@@ -539,25 +548,25 @@ export function createControl(options) {
     const output = `${result.stdout}\n${result.stderr}`;
     const auth = /E401|E403|ENEEDAUTH|E404|401 Unauthorized|404 Not Found/i.test(output);
     return new ControlError(502, result.code === 'timeout' ? 'timeout' : 'command_failed',
-      result.code === 'timeout' ? `${command} 超时了，可以在终端里手动运行。` : `${command} 没有成功。`,
-      {hint: auth ? NPMRC_HINT : undefined, output: tail(output)});
+      result.code === 'timeout' ? t('api.commandTimeout', {command}) : t('api.commandFailed', {command}),
+      {hint: auth ? t('api.npmrcHint') : undefined, output: tail(output)});
   }
 
   async function configurePi() {
     const status = await piStatus();
-    if (!status.installed) throw new ControlError(409, 'not_installed', status.reason ?? '没有找到 pi。');
-    if (status.plugin.installed) return {ok: true, changes: [], message: `Pi 已经装好了 LiveCode（${status.plugin.source}）。`, host: status};
+    if (!status.installed) throw new ControlError(409, 'not_installed', status.reason ?? t('api.piNotFound'));
+    if (status.plugin.installed) return {ok: true, changes: [], message: t('api.piAlready', {source: status.plugin.source}), host: status};
     const result = await run(status.binary, ['install', PI_PACKAGE], installTimeoutMs);
     if (!result.ok) throw installFailure(result, `pi install ${PI_PACKAGE}`);
     const after = await piStatus();
-    return {ok: true, changes: [`运行了 pi install ${PI_PACKAGE}`], message: '已装好。重启 Pi 后输入 /live 开始语音。',
+    return {ok: true, changes: [t('api.ran', {command: `pi install ${PI_PACKAGE}`})], message: t('api.piDone'),
       output: tail(result.stdout || result.stderr), host: after};
   }
 
   async function configureClaude() {
     const status = await claudeStatus();
     if (!status.configurable && !(status.plugin.installed && status.plugin.configured))
-      throw new ControlError(409, 'not_configurable', status.reason ?? '现在没法一键配置 Claude Code。');
+      throw new ControlError(409, 'not_configurable', status.reason ?? t('api.cannotConfigure', {name: 'Claude Code'}));
     const npm = await which('npm');
     const changes = [];
     let output = '';
@@ -566,22 +575,22 @@ export function createControl(options) {
       const result = await run(npm, ['install', '-g', CLAUDE_PACKAGE], installTimeoutMs);
       if (!result.ok) throw installFailure(result, `npm install -g ${CLAUDE_PACKAGE}`);
       output = tail(result.stdout || result.stderr);
-      changes.push(`运行了 npm install -g ${CLAUDE_PACKAGE}`);
+      changes.push(t('api.ran', {command: `npm install -g ${CLAUDE_PACKAGE}`}));
       pkg = await claudePackage(npm);
-      if (!pkg.installed) throw new ControlError(502, 'command_failed', `安装后没有找到 ${pkg.dir ?? CLAUDE_PACKAGE}/.claude-plugin/plugin.json。`);
+      if (!pkg.installed) throw new ControlError(502, 'command_failed', t('api.claudeMissingAfter', {path: `${pkg.dir ?? CLAUDE_PACKAGE}/.claude-plugin/plugin.json`}));
     }
     const profile = await profileState(profilePath());
     if (profile.foreign) throw new ControlError(409, 'not_configurable', status.reason);
     if (profile.ours !== pkg.dir) {
-      const block = `${BLOCK_START}\n# 让每次启动的 Claude Code 都加载 LiveCode 插件；删掉这三行即可撤销。\nexport CLAUDE_CODE_PLUGIN_DIRS=${quoteForShell(pkg.dir)}\n${BLOCK_END}`;
+      const block = `${BLOCK_START}\n# ${t('api.profileComment')}\nexport CLAUDE_CODE_PLUGIN_DIRS=${quoteForShell(pkg.dir)}\n${BLOCK_END}`;
       const text = profile.block ? profile.text.replace(profile.block, block)
         : `${profile.text}${profile.text && !profile.text.endsWith('\n') ? '\n' : ''}\n${block}\n`;
       const mode = await stat(profile.file).then(info => info.mode & 0o777, () => 0o644);
       await writeAtomic(profile.file, text, mode);
-      changes.push(`在 ${profile.file} 写入 export CLAUDE_CODE_PLUGIN_DIRS="${pkg.dir}"`);
+      changes.push(t('api.wroteProfile', {file: profile.file, line: `export CLAUDE_CODE_PLUGIN_DIRS="${pkg.dir}"`}));
     }
     return {ok: true, changes, output,
-      message: changes.length ? '已配置。新开一个终端再运行 claude，然后输入 /live；已经开着的 Claude Code 要重启。' : 'Claude Code 已经配置好了。',
+      message: changes.length ? t('api.claudeDone') : t('api.claudeAlready'),
       host: await claudeStatus()};
   }
 
@@ -593,30 +602,30 @@ export function createControl(options) {
 
   async function requireDshQuit() {
     const running = await dshRunning();
-    if (running) throw new ControlError(409, 'dsh_running', 'DSH 还开着：请先完全退出 DSH（从菜单退出，不只是关窗口），再点一次。');
-    if (running === null) throw new ControlError(409, 'dsh_unknown', '没法确认 DSH 是否已退出（读不到进程列表），请按手动步骤操作。');
+    if (running) throw new ControlError(409, 'dsh_running', t('api.dshRunning'));
+    if (running === null) throw new ControlError(409, 'dsh_unknown', t('api.dshUnknown'));
   }
 
   /** Downloads Electron's runtime for the pet once; livecode-dsh 0.1.0 does not do it itself. */
   async function dshElectronInstall(profileDir) {
     const electron = await dshElectron(profileDir);
     if (electron.present) return undefined;
-    if (!electron.installer) throw new ControlError(502, 'command_failed', 'LiveCode 已装进 DSH，但没找到 Electron 的安装脚本，桌宠可能打不开。');
+    if (!electron.installer) throw new ControlError(502, 'command_failed', t('api.electronNoInstaller'));
     const result = await run(process.execPath, [electron.installer], installTimeoutMs);
     if (!result.ok || !(await dshElectron(profileDir)).present) {
-      const failure = installFailure(result, '下载 Electron 运行时');
-      failure.message = `LiveCode 已装进 DSH，但 Electron 运行时（桌宠用，100 MB 以上）没下载成功；网络好的时候再点一次一键配置即可。`;
+      const failure = installFailure(result, t('api.electronDownload'));
+      failure.message = t('api.electronFailed');
       throw failure;
     }
-    return '下载了桌宠用的 Electron 运行时';
+    return t('api.electronDone');
   }
 
   async function configureDsh() {
     const status = await dshStatus();
     if (!status.configurable) {
       if (status.plugin.installed && status.plugin.configured && status.plugin.electron)
-        return {ok: true, changes: [], message: 'DSH 已经装好了 LiveCode。', host: status};
-      throw new ControlError(409, 'not_configurable', status.reason ?? '现在没法一键配置 DSH。');
+        return {ok: true, changes: [], message: t('api.dshAlready'), host: status};
+      throw new ControlError(409, 'not_configurable', status.reason ?? t('api.cannotConfigure', {name: 'DSH'}));
     }
     await requireDshQuit();
     const profileDir = dshProfileDir();
@@ -631,7 +640,7 @@ export function createControl(options) {
       const backup = `${manifestPath}.bak-livecode-${stamp()}`;
       if (needsEdit) {
         if (bundles !== undefined && !Array.isArray(bundles))
-          throw new ControlError(409, 'not_configurable', 'profile 里的 dsh.profile.bundles 不是列表，为免改坏不自动修改。');
+          throw new ControlError(409, 'not_configurable', t('api.dshBundles'));
         // A new entry takes the newest published range, so it isn't one 更新 behind from the start.
         let spec = manifest.dependencies?.[DSH_NAME];
         if (!isDshSpec(spec)) {
@@ -645,17 +654,17 @@ export function createControl(options) {
         await copyFile(manifestPath, backup);
         const mode = await stat(manifestPath).then(info => info.mode & 0o777, () => 0o644);
         await writeAtomic(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, mode);
-        changes.push(`在 ${manifestPath} 加入 ${DSH_NAME}（原文件备份为 ${basename(backup)}）`);
+        changes.push(t('api.dshAdded', {file: manifestPath, name: DSH_NAME, backup: basename(backup)}));
       }
       const result = await run(await which('pnpm'), ['--dir', profileDir, 'install'], installTimeoutMs);
       if (!result.ok) {
         if (needsEdit) await writeAtomic(manifestPath, original, await stat(manifestPath).then(info => info.mode & 0o777, () => 0o644));
         const failure = installFailure(result, `pnpm --dir ${profileDir} install`);
-        if (needsEdit) failure.message += ' profile 已还原，DSH 不受影响。';
+        if (needsEdit) failure.message += ` ${t('api.dshRestored')}`;
         throw failure;
       }
       output = tail(result.stdout || result.stderr);
-      changes.push(`运行了 pnpm --dir ${profileDir} install`);
+      changes.push(t('api.ran', {command: `pnpm --dir ${profileDir} install`}));
     }
     try {
       const electron = await dshElectronInstall(profileDir);
@@ -664,7 +673,7 @@ export function createControl(options) {
       if (error instanceof ControlError) error.extra = {...error.extra, changes};
       throw error;
     }
-    return {ok: true, changes, output, message: '已装好。重新打开 DSH，进入对话后输入框旁会出现麦克风按钮，也可以输入 /live。',
+    return {ok: true, changes, output, message: t('api.dshDone'),
       host: await dshStatus()};
   }
 
@@ -672,8 +681,8 @@ export function createControl(options) {
     const status = await codexStatus();
     if (!status.configurable) {
       if (status.plugin.installed && status.plugin.configured && status.plugin.commands)
-        return {ok: true, changes: [], message: 'Codex CLI 已经装好了 LiveCode。', host: status};
-      throw new ControlError(409, 'not_configurable', status.reason ?? '现在没法一键配置 Codex CLI。');
+        return {ok: true, changes: [], message: t('api.codexAlready'), host: status};
+      throw new ControlError(409, 'not_configurable', status.reason ?? t('api.cannotConfigure', {name: 'Codex CLI'}));
     }
     const paths = codexPaths();
     const pnpm = await which('pnpm');
@@ -686,22 +695,22 @@ export function createControl(options) {
       const linked = await run(pnpm, args, installTimeoutMs);
       if (!linked.ok) {
         const failure = installFailure(linked, `pnpm ${args.slice(0, 2).join(' ')}`);
-        if (/PNPM_HOME|pnpm setup|global bin/i.test(`${linked.stdout}\n${linked.stderr}`)) failure.extra.hint = PNPM_SETUP_HINT;
+        if (/PNPM_HOME|pnpm setup|global bin/i.test(`${linked.stdout}\n${linked.stderr}`)) failure.extra.hint = t('api.pnpmSetupHint');
         throw failure;
       }
       outputs.push(linked.stdout || linked.stderr);
-      changes.push(`运行了 pnpm ${args.join(' ')}（livecode-codex-host、livecode-codex-hook 指向这份仓库）`);
+      changes.push(t('api.codexLinked', {command: `pnpm ${args.join(' ')}`}));
     }
     const added = await run(status.binary, ['plugin', 'marketplace', 'add', paths.plugin]);
     if (!added.ok && !/already/i.test(`${added.stdout}\n${added.stderr}`)) throw installFailure(added, 'codex plugin marketplace add');
     const plugin = await run(status.binary, ['plugin', 'add', CODEX_PLUGIN]);
     if (!plugin.ok && !/already/i.test(`${plugin.stdout}\n${plugin.stderr}`)) throw installFailure(plugin, `codex plugin add ${CODEX_PLUGIN}`);
     outputs.push(added.stdout || added.stderr, plugin.stdout || plugin.stderr);
-    changes.push(`运行了 codex plugin marketplace add 和 codex plugin add ${CODEX_PLUGIN}`);
+    changes.push(t('api.codexAdded', {plugin: CODEX_PLUGIN}));
     const after = await codexStatus();
     const message = after.plugin.commands
-      ? '已注册。启动 Codex CLI，打开 /hooks 审核并启用 LiveCode 的 7 个 hook，然后输入 $live start。'
-      : '已注册，但 livecode-codex-host 不在当前 PATH 里：运行 pnpm setup 并新开终端，再启动 Codex CLI；然后在 /hooks 启用 LiveCode 的 7 个 hook。';
+      ? t('api.codexDone')
+      : t('api.codexNoPath');
     return {ok: true, changes, output: tail(outputs.filter(Boolean).join('\n')), message, host: after};
   }
 
@@ -721,27 +730,27 @@ export function createControl(options) {
   }
 
   async function latestVersion(npm, name) {
-    if (!npm) return {latest: null, error: '没有在 PATH 里找到 npm。'};
+    if (!npm) return {latest: null, error: t('api.notOnPath', {name: 'npm'})};
     const result = await run(npm, ['view', name, 'version']);
     const output = `${result.stdout}\n${result.stderr}`;
     if (!result.ok) {
       return {latest: null, error: /E401|E403|ENEEDAUTH|E404|401 Unauthorized|404 Not Found/i.test(output)
-        ? '查不到最新版本：' + NPMRC_HINT : '查不到最新版本（npm view 没有成功）。'};
+        ? t('api.latestUnknownAuth', {hint: t('api.npmrcHint')}) : t('api.latestUnknownView')};
     }
     return {latest: result.stdout.trim().split('\n').pop() || null};
   }
 
   async function repoState() {
     const git = await which('git');
-    if (!git) return {head: null, error: '没有在 PATH 里找到 git。'};
+    if (!git) return {head: null, error: t('api.notOnPath', {name: 'git'})};
     const at = args => run(git, ['-C', repoRoot, ...args]);
     const head = await at(['rev-parse', 'HEAD']);
-    if (!head.ok) return {head: null, error: '这份 serve.mjs 不在 git 仓库里。'};
+    if (!head.ok) return {head: null, error: t('api.notGit')};
     const branch = (await at(['rev-parse', '--abbrev-ref', 'HEAD'])).stdout.trim() || null;
     const remote = await at(['ls-remote', 'origin', 'refs/heads/main']);
     const sha = remote.ok ? remote.stdout.trim().split(/\s+/)[0] || null : null;
     const state = {path: repoRoot, head: head.stdout.trim().slice(0, 7), branch, remote: sha?.slice(0, 7) ?? null};
-    if (!sha) return {...state, behind: null, error: '连不上远程仓库，没法检查更新。'};
+    if (!sha) return {...state, behind: null, error: t('api.noRemote')};
     const known = (await at(['cat-file', '-e', `${sha}^{commit}`])).ok;
     const contains = known && (await at(['merge-base', '--is-ancestor', sha, 'HEAD'])).ok;
     return {...state, behind: !contains};
@@ -767,7 +776,7 @@ export function createControl(options) {
   /** A command that exits 0 can still leave the old version (a range, a release-age rule): check what is installed now. */
   function checkUpdated(name, latest, after, result, command) {
     if (latest && after && compareVersions(after, latest) < 0)
-      throw new ControlError(502, 'not_updated', `${command} 运行完了，但 ${name} 装的仍是 ${after}，最新是 ${latest}。`,
+      throw new ControlError(502, 'not_updated', t('api.notUpdated', {command, name, after, latest}),
         {output: tail(`${result.stdout}\n${result.stderr}`)});
   }
 
@@ -775,37 +784,37 @@ export function createControl(options) {
     const npm = await which('npm');
     if (id === 'pi') {
       const status = await piStatus();
-      if (!status.plugin.installed || status.plugin.route !== 'npm') throw new ControlError(409, 'not_configurable', 'Pi 没有装发布版的 LiveCode。');
+      if (!status.plugin.installed || status.plugin.route !== 'npm') throw new ControlError(409, 'not_configurable', t('api.noPublished', {name: 'Pi'}));
       const {latest} = await latestVersion(npm, '@amphionteam/livecode-pi');
       const result = await run(status.binary, ['update', PI_PACKAGE], installTimeoutMs);
       if (!result.ok) throw installFailure(result, `pi update ${PI_PACKAGE}`);
       checkUpdated('Pi', latest, (await piStatus()).plugin.version, result, `pi update ${PI_PACKAGE}`);
-      return {ok: true, changes: [`运行了 pi update ${PI_PACKAGE}`], output: tail(result.stdout || result.stderr),
-        message: '已更新。重启 Pi 后生效。'};
+      return {ok: true, changes: [t('api.ran', {command: `pi update ${PI_PACKAGE}`})], output: tail(result.stdout || result.stderr),
+        message: t('api.updatedRestart', {name: 'Pi'})};
     }
     if (id === 'claude') {
       const status = await claudeStatus();
-      if (!status.plugin.installed) throw new ControlError(409, 'not_configurable', 'Claude Code 没有装 LiveCode。');
+      if (!status.plugin.installed) throw new ControlError(409, 'not_configurable', t('api.claudeNoPlugin'));
       const {latest} = await latestVersion(npm, CLAUDE_PACKAGE);
       const result = await run(npm, ['install', '-g', `${CLAUDE_PACKAGE}@latest`], installTimeoutMs);
       if (!result.ok) throw installFailure(result, `npm install -g ${CLAUDE_PACKAGE}@latest`);
       checkUpdated('Claude Code', latest, (await claudePackage(npm)).version, result, `npm install -g ${CLAUDE_PACKAGE}@latest`);
-      return {ok: true, changes: [`运行了 npm install -g ${CLAUDE_PACKAGE}@latest`], output: tail(result.stdout || result.stderr),
-        message: '已更新。重启 Claude Code 后生效。'};
+      return {ok: true, changes: [t('api.ran', {command: `npm install -g ${CLAUDE_PACKAGE}@latest`})], output: tail(result.stdout || result.stderr),
+        message: t('api.updatedRestart', {name: 'Claude Code'})};
     }
     const status = await dshStatus();
-    if (!status.plugin.installed || status.plugin.route !== 'npm') throw new ControlError(409, 'not_configurable', 'DSH 没有装发布版的 LiveCode。');
+    if (!status.plugin.installed || status.plugin.route !== 'npm') throw new ControlError(409, 'not_configurable', t('api.noPublished', {name: 'DSH'}));
     await requireDshQuit();
     // `pnpm update` stays inside the profile's range (^0.1.0 never reaches 0.2.0), so name the newest version's range.
     const {latest, error} = await latestVersion(npm, DSH_PACKAGE);
-    if (!latest || !/^\d+\.\d+\.\d+[\w.+-]*$/.test(latest)) throw new ControlError(502, 'command_failed', error ?? '查不到最新版本。');
+    if (!latest || !/^\d+\.\d+\.\d+[\w.+-]*$/.test(latest)) throw new ControlError(502, 'command_failed', error ?? t('api.latestUnknown'));
     const profileDir = dshProfileDir();
     const spec = `${DSH_NAME}@npm:${DSH_PACKAGE}@^${latest}`;
     const command = `pnpm --dir ${profileDir} add ${spec}`;
     const result = await run(await which('pnpm'), ['--dir', profileDir, 'add', spec], installTimeoutMs);
     if (!result.ok) throw installFailure(result, command);
     checkUpdated('DSH', latest, (await dshStatus()).plugin.version, result, command);
-    const changes = [`运行了 ${command}`];
+    const changes = [t('api.ran', {command})];
     try {
       const electron = await dshElectronInstall(profileDir);
       if (electron) changes.push(electron);
@@ -814,11 +823,11 @@ export function createControl(options) {
       throw failure;
     }
     return {ok: true, changes, output: tail(result.stdout || result.stderr),
-      message: '已更新。重新打开 DSH 后生效。'};
+      message: t('api.dshUpdated')};
   }
 
   async function exclusive(task) {
-    if (busy) throw new ControlError(409, 'busy', '另一个配置还在进行，请稍候。');
+    if (busy) throw new ControlError(409, 'busy', t('api.busy'));
     busy = true;
     try {
       return await task();
@@ -843,10 +852,15 @@ export function createControl(options) {
     if (pathname === '/control/updates' && method === 'GET') return updates();
     const update = /^\/control\/hosts\/(pi|claude|dsh)\/update$/.exec(pathname);
     if (update && method === 'POST') return exclusive(() => updateHost(update[1]));
-    throw new ControlError(404, 'not_found', '没有这个接口。');
+    throw new ControlError(404, 'not_found', t('api.notFound'));
   }
 
-  async function handle(request, response, pathname) {
+  function handle(request, response, pathname) {
+    const header = request.headers[LANGUAGE_HEADER] ?? String(request.headers['accept-language'] ?? '').split(',')[0];
+    return requestLanguage.run(matchLanguage(header) ?? 'en', () => answer(request, response, pathname));
+  }
+
+  async function answer(request, response, pathname) {
     const refused = refuse(request);
     if (refused) {
       request.resume();
@@ -858,7 +872,7 @@ export function createControl(options) {
       if (error instanceof ControlError)
         return send(response, error.status, {ok: false, error: error.code, message: error.message, ...error.extra});
       console.error(`control ${request.method} ${pathname}: ${redact(error?.message ?? error)}`);
-      send(response, 500, {ok: false, error: 'internal', message: '本机出错了，详情见终端。'});
+      send(response, 500, {ok: false, error: 'internal', message: t('api.internal')});
     }
   }
 

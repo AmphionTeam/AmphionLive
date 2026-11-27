@@ -30,6 +30,10 @@
  * fallback before phase A is deployed: it is used as the Bearer for /auth/ws-ticket, and when that endpoint does
  * not exist yet (404/405) it goes on the socket as ?access_token= exactly as before.
  */
+import {messages} from './i18n.js';
+import TEXT from './locales/auth.js';
+
+const t = messages(TEXT);
 
 const KEY_STORAGE = 'livecode.app.token'; // same key the first version used, so testers keep their entry
 
@@ -59,65 +63,18 @@ function storage() {
 }
 
 /** The gateway's error codes ({ok:false, error}) in words a user can act on. */
-const ERROR_TEXT = {
-  hosted_disabled: '服务器执行暂不可用，请稍后重试。',
-  hosted_unavailable: '服务器工作区启动失败，请稍后重试。',
-  hosted_capacity: '服务器工作区名额已满，请稍后再试。',
-  hosted_requires_account: '服务器执行需要登录个人账号，请使用飞书或邀请码登录。',
-  hosted_busy: '请先结束使用该工作区的通话。',
-  invalid_invite: '邀请码无效、已过期或已用完。',
-  display_name_required: '请填写显示名。',
-  rate_limited: '尝试太频繁，请稍后再试。',
-  access_token_required: '这个操作需要登录账号，访问密钥不能使用。',
-  invalid_key_name: '请填写 1 到 64 个字符的密钥名称。',
-  invalid_expires_days: '密钥有效期应为 1 到 365 天。',
-  missing_token: '请先登录。',
-  invalid_token: '登录已失效，请重新登录。',
-  token_reused: '登录凭证异常，已全部失效，请重新登录。',
-  not_found: '没有找到，可能已过期或已被撤销。',
-  invalid_code: '这个代码无效或已过期。',
-  expired_code: '这个代码已过期。',
-  origin_not_allowed: '请求来源不被允许。',
-  origin_required: '请求来源不被允许。',
-  user_disabled: '你的账号已被停用，请联系管理员。',
-  account_disabled: '你的账号已被停用，请联系管理员。',
-  token_expired: '登录已过期，请重新登录。',
-  token_revoked: '登录已被撤销，请重新登录。',
-  key_revoked: '这个访问密钥已被吊销。',
-  invalid_user_code: '这个代码无效或已过期。',
-  invalid_grant: '授权无效或已过期。',
-  invalid_role: '角色无效。',
-  invalid_json: '请求格式错误。',
-  credential_not_allowed_in_url: '访问密钥不能放在网址里。',
-  user_pending: '你的账号正在等待管理员审批。',
-  not_admin: '需要管理员权限。',
-  cannot_modify_self: '不能停用或降级自己的账号。',
-  last_admin: '至少要保留一个启用的管理员。',
-  not_pending: '这个账号不是待审批状态。',
-  label_required: '请填写用途。',
-  invalid_expires_hours: '有效期应在 1 到 8760 小时之间（最长 1 年）。',
-  invite_active: '有效邀请码不能删除，请先撤销。',
-  invalid_max_uses: '可用次数应在 1 到 1000 之间。',
-  invalid_max_sessions: '并发上限应在 0 到 1000 之间。',
-  invalid_daily_minutes: '每日分钟应在 0 到 1440 之间。',
-  nothing_to_update: '没有需要保存的修改。',
-  invalid_filter: '筛选条件无效。',
-  invalid_paging: '分页参数无效。',
-  memories_require_account: '记忆需要登录账号（旧测试令牌不支持）。',
-  text_required: '内容不能为空。',
-  text_too_long: '太长了，一条最多 500 字。',
-};
+const errorText = code => (code && Object.hasOwn(TEXT.en, `error.${code}`) ? t(`error.${code}`) : '');
 
 function errorFor(status, body) {
   const code = typeof body?.error === 'string' ? body.error : '';
-  const text = ERROR_TEXT[code] || (typeof body?.message === 'string' ? body.message : '');
-  if (status === 401 || status === 403) return new AuthError('auth', text || '登录已失效，请重新登录。', status);
-  if (status === 429) return new AuthError('rate', '尝试太频繁，请稍后再试。', status);
+  const text = errorText(code) || (typeof body?.message === 'string' ? body.message : '');
+  if (status === 401 || status === 403) return new AuthError('auth', text || t('status.auth'), status);
+  if (status === 429) return new AuthError('rate', t('status.rate'), status);
   if (status === 400 || status === 404 || status === 409 || status === 410 || status === 422)
-    return new AuthError('invalid', text || '请求无效。', status);
+    return new AuthError('invalid', text || t('status.invalid'), status);
   if (status === 502 || status === 503 || status === 504)
-    return new AuthError('unavailable', '服务暂时不可用，请稍后再试。', status);
-  return new AuthError('server', text || `服务器错误（${status}）。`, status);
+    return new AuthError('unavailable', t('status.unavailable'), status);
+  return new AuthError('server', text || t('status.server', {status}), status);
 }
 
 export class Auth {
@@ -138,8 +95,8 @@ export class Auth {
 
   get displayName() {
     if (this.user?.display_name || this.user?.name) return this.user.display_name || this.user.name;
-    if (this.mode === 'key') return this.key?.startsWith('lck_') ? '个人密钥' : '测试令牌';
-    if (this.mode === 'local') return '本机';
+    if (this.mode === 'key') return this.key?.startsWith('lck_') ? t('name.personalKey') : t('name.testToken');
+    if (this.mode === 'local') return t('name.local');
     return '';
   }
 
@@ -154,7 +111,7 @@ export class Auth {
         credentials: 'same-origin', cache: 'no-store',
       });
     } catch {
-      throw new AuthError('network', '网络连接失败，请检查网络后重试。');
+      throw new AuthError('network', t('network'));
     }
     let data;
     try {
@@ -171,7 +128,7 @@ export class Auth {
 
   adopt(data) {
     const token = data.access_token ?? data.token;
-    if (!token) throw new AuthError('server', '服务器返回的登录信息不完整。');
+    if (!token) throw new AuthError('server', t('incompleteLogin'));
     this.mode = 'account';
     this.accessToken = token;
     this.expiresAt = Date.now() + 1000 * Number(data.expires_in ?? 900);
@@ -248,7 +205,7 @@ export class Auth {
   async bearer() {
     if (this.mode === 'local') return '';
     if (this.mode === 'key') return this.key;
-    if (this.mode !== 'account') throw new AuthError('auth', '请先登录。');
+    if (this.mode !== 'account') throw new AuthError('auth', t('signInFirst'));
     if (Date.now() > this.expiresAt - 60000) await this.refresh();
     return this.accessToken;
   }
@@ -287,12 +244,12 @@ export class Auth {
     });
     if (result.status === 200 || result.status === 201) {
       const ticket = result.data.ticket ?? result.data.ws_ticket;
-      if (!ticket) throw new AuthError('server', '服务器没有返回连接票据。');
+      if (!ticket) throw new AuthError('server', t('noTicket'));
       return {ticket};
     }
     // No ticket endpoint yet (or, for a legacy token, not accepted there): the original query-token path.
     if (this.mode === 'key') return {token: this.key};
-    throw new AuthError('unavailable', '登录服务尚未开放，请使用「直接输入访问密钥」。', result.status);
+    throw new AuthError('unavailable', t('loginUnavailable'), result.status);
   }
 
   /** The signed-in account's refresh-token families (web logins, Pi devices): GET /auth/sessions. */

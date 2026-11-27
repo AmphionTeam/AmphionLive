@@ -9,6 +9,7 @@ import type {
   SessionMark,
   TranscriptEntry,
 } from '@amphionlive/core';
+import {text} from './messages.js';
 
 /** The slice of Pi's theme the views use; tests pass an identity theme. */
 export interface Paint {
@@ -33,26 +34,22 @@ const MAX_REASON_CHARS = 48;
 const CAPTION_LINES = 2;
 const SUMMARY_LINES = 2;
 const ROLE_GLYPHS = {user: '›', assistant: '✦'} as const;
-const ECHO_NOTES: Record<LineEcho, string> = {
-  request: 'sent to Pi',
-  result: 'read aloud',
-  filler: 'filler',
+const STATE_VIEWS: Record<LiveState, {mark: string; color: PaintColor; meter?: boolean}> = {
+  connecting: {mark: '○', color: 'dim'},
+  listening: {mark: '●', color: 'accent', meter: true},
+  hearing: {mark: '●', color: 'accent', meter: true},
+  speaking: {mark: '●', color: 'success', meter: true},
+  approval: {mark: '▲', color: 'warning', meter: true},
+  stopping: {mark: '○', color: 'dim'},
+  devices: {mark: '○', color: 'dim'},
+  ended: {mark: '○', color: 'dim'},
+  unavailable: {mark: '✕', color: 'error'},
 };
 
-const STATE_VIEWS: Record<
-  LiveState,
-  {mark: string; color: PaintColor; label?: string; meter?: boolean}
-> = {
-  connecting: {mark: '○', color: 'dim', label: 'connecting…'},
-  listening: {mark: '●', color: 'accent', meter: true},
-  hearing: {mark: '●', color: 'accent', label: 'hearing', meter: true},
-  speaking: {mark: '●', color: 'success', label: 'speaking', meter: true},
-  approval: {mark: '▲', color: 'warning', label: 'approval', meter: true},
-  stopping: {mark: '○', color: 'dim', label: 'stopping…'},
-  devices: {mark: '○', color: 'dim', label: 'choosing devices'},
-  ended: {mark: '○', color: 'dim', label: 'ended'},
-  unavailable: {mark: '✕', color: 'error', label: 'unavailable'},
-};
+/** The word after "LiveCode" in the footer; listening needs none. */
+function stateLabel(state: LiveState): string | undefined {
+  return state === 'listening' ? undefined : text(`state.${state}`);
+}
 
 export interface Levels {
   microphone: number;
@@ -84,23 +81,24 @@ export function statusLine(
     const level = status.state === 'speaking' ? levels.speaker : levels.microphone;
     parts[0] += ` ${paint.fg(view.color, LEVEL_GLYPHS[level])}`;
   }
-  if (view.label) parts[0] += ` ${paint.fg(view.color, view.label)}`;
+  const label = stateLabel(status.state);
+  if (label) parts[0] += ` ${paint.fg(view.color, label)}`;
   if (model) parts.push(paint.fg('muted', model));
-  if (status.muted) parts.push(paint.fg('warning', 'mic muted'));
+  if (status.muted) parts.push(paint.fg('warning', text('micMuted')));
   if (status.talk === 'idle' && !status.muted)
-    parts.push(paint.fg('dim', `hold ${talkKey} to talk`));
-  if (status.talk === 'held') parts.push(paint.fg('accent', 'talking'));
-  if (status.talk === 'turn') parts.push(paint.fg('accent', `talking · ${talkKey} to stop`));
-  if (status.draft) parts.push(paint.fg('warning', 'draft in the editor · Enter to send'));
-  if (status.working) parts.push(paint.fg('dim', 'working'));
+    parts.push(paint.fg('dim', text('holdToTalk', {key: talkKey})));
+  if (status.talk === 'held') parts.push(paint.fg('accent', text('talking')));
+  if (status.talk === 'turn') parts.push(paint.fg('accent', text('talkingTurn', {key: talkKey})));
+  if (status.draft) parts.push(paint.fg('warning', text('draftWaiting')));
+  if (status.working) parts.push(paint.fg('dim', text('working')));
   if (status.reason) parts.push(paint.fg('dim', shorten(status.reason, MAX_REASON_CHARS)));
   return parts.join(paint.fg('dim', ' · '));
 }
 
 /** The footer while voice is off but connects when the agent has something to say. */
 export function standbyLine(paint: Paint, talkKey?: string): string {
-  const parts = [`${paint.fg('dim', '○')} LiveCode ${paint.fg('dim', 'standby')}`];
-  if (talkKey) parts.push(paint.fg('dim', `${talkKey} to talk`));
+  const parts = [`${paint.fg('dim', '○')} LiveCode ${paint.fg('dim', text('state.standby'))}`];
+  if (talkKey) parts.push(paint.fg('dim', text('keyToTalk', {key: talkKey})));
   return parts.join(paint.fg('dim', ' · '));
 }
 
@@ -134,7 +132,10 @@ export function approvalLines(
   const row = (text: string) =>
     `${border('│')} ${text}${' '.repeat(Math.max(0, inner - visibleWidth(text)))} ${border('│')}`;
 
-  const heading = truncateToWidth(` ▲ Approval needed · ${oneLine(approval.riskCategory)} `, inner);
+  const heading = truncateToWidth(
+    text('approval.heading', {risk: oneLine(approval.riskCategory)}),
+    inner
+  );
   const lines = [
     border(`╭─${paint.bold(heading)}${'─'.repeat(inner + 1 - visibleWidth(heading))}╮`),
     row(truncateToWidth(paint.bold(oneLine(approval.title)), inner)),
@@ -146,7 +147,7 @@ export function approvalLines(
   }
   for (const line of summary) lines.push(row(paint.fg('muted', line)));
 
-  const hint = `Say "${approval.approveWord}" or "${approval.denyWord}"`;
+  const hint = text('approval.say', {approve: approval.approveWord, deny: approval.denyWord});
   const left =
     approval.expiresAt === undefined ? '' : formatClock(Math.max(0, approval.expiresAt - now));
   const gap = Math.max(1, inner - visibleWidth(hint) - visibleWidth(left));
@@ -171,7 +172,7 @@ export function exchangeLines(
   for (const line of lines) {
     if (line.echo && !expanded) continue;
     const color: PaintColor = line.echo ? 'dim' : line.role === 'user' ? 'text' : 'muted';
-    const note = line.echo ? paint.fg('dim', ` (${ECHO_NOTES[line.echo]})`) : '';
+    const note = line.echo ? paint.fg('dim', ` (${echoNote(line.echo)})`) : '';
     const wrapped = wrapTextWithAnsi(`${paint.fg(color, line.text.trim())}${note}`, body);
     wrapped.forEach((part, index) => {
       rendered.push(`${rule}${index === 0 ? ` ${roleGlyph(line.role, paint)} ` : '   '}${part}`);
@@ -184,8 +185,12 @@ export function exchangeLines(
 export function markLine(mark: SessionMark, width: number, paint: Paint): string {
   const label =
     mark.kind === 'started'
-      ? ` ✦ LiveCode on · ${formatTime(mark.at)} `
-      : ` ✦ LiveCode off · ${formatDuration(mark.durationMs)} · ${mark.exchanges} ${mark.exchanges === 1 ? 'exchange' : 'exchanges'}${mark.reason ? ` · ${mark.reason}` : ''} `;
+      ? text('mark.started', {time: formatTime(mark.at)})
+      : text(mark.exchanges === 1 ? 'mark.endedOne' : 'mark.endedMany', {
+          duration: formatDuration(mark.durationMs),
+          count: mark.exchanges,
+          reason: mark.reason ? ` · ${mark.reason}` : '',
+        });
   const fill = Math.max(0, width - visibleWidth(label) - 3);
   return paint.fg(
     'borderMuted',
@@ -201,6 +206,10 @@ export function legacyTurnLines(
   paint: Paint
 ): string[] {
   return exchangeLines([{role, text}], width, true, paint);
+}
+
+function echoNote(echo: LineEcho): string {
+  return text(`echo.${echo}`);
 }
 
 function roleGlyph(role: TranscriptEntry['role'], paint: Paint): string {

@@ -1,27 +1,27 @@
-/** @param {object|null} view @param {string|boolean|null} pending */
-function voiceActions(view, pending) {
-  if (!view) return [{label: '尚未连接会话', enabled: false}];
+/** @param {object|null} view @param {string|boolean|null} pending @param {(key: string) => string} t */
+function voiceActions(view, pending, t) {
+  if (!view) return [{label: t('menu.noSession'), enabled: false}];
   if (pending === 'start' && view.lifecycle === 'connecting')
-    return [{label: '正在连接…', enabled: false}, {label: '取消连接', action: 'stop', enabled: true}];
-  if (pending) return [{label: '正在处理…', enabled: false}];
+    return [{label: t('menu.connecting'), enabled: false}, {label: t('menu.cancelConnect'), action: 'stop', enabled: true}];
+  if (pending) return [{label: t('menu.pending'), enabled: false}];
   switch (view.lifecycle) {
-    case 'off': return [{label: '开始语音', action: 'start', enabled: true}];
-    case 'connecting': return [{label: '正在连接…', enabled: false}, {label: '取消连接', action: 'stop', enabled: true}];
-    case 'stopping': return [{label: '正在停止…', enabled: false}];
+    case 'off': return [{label: t('menu.start'), action: 'start', enabled: true}];
+    case 'connecting': return [{label: t('menu.connecting'), enabled: false}, {label: t('menu.cancelConnect'), action: 'stop', enabled: true}];
+    case 'stopping': return [{label: t('menu.stopping'), enabled: false}];
     case 'on': return [
-      {label: view.talkMode === 'open' ? '正在持续聆听' : '切换为持续聆听', action: 'listen', enabled: view.talkMode !== 'open'},
+      {label: t(view.talkMode === 'open' ? 'menu.listening' : 'menu.listen'), action: 'listen', enabled: view.talkMode !== 'open'},
       view.status?.muted
-        ? {label: '取消静音', action: 'unmute', enabled: true}
-        : {label: '静音麦克风', action: 'mute', enabled: true},
-      {label: '停止语音', action: 'stop', enabled: true},
+        ? {label: t('menu.unmute'), action: 'unmute', enabled: true}
+        : {label: t('menu.mute'), action: 'mute', enabled: true},
+      {label: t('menu.stop'), action: 'stop', enabled: true},
     ];
     default: throw new Error('Unknown voice lifecycle');
   }
 }
-/** @param {object|null} view @param {string|boolean|null} pending */
-function primaryVoiceAction(view, pending) {
+/** @param {object|null} view @param {string|boolean|null} pending @param {(key: string) => string} t */
+function primaryVoiceAction(view, pending, t) {
   const action = view?.lifecycle === 'off' ? 'start' : 'stop';
-  return voiceActions(view, pending).find(item => item.action === action && item.enabled) ?? null;
+  return voiceActions(view, pending, t).find(item => item.action === action && item.enabled) ?? null;
 }
 /** A drag never becomes a click, even when the pointer returns to its origin. */
 class PetGesture {

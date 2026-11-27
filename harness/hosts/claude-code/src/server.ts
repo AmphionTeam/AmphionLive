@@ -1,9 +1,10 @@
 import {createServer, type Server} from 'node:http';
 import {rmSync} from 'node:fs';
 import {failureReason} from '@amphionlive/core/host-support';
-import {LiveCodeController} from '@amphionlive/controller';
+import {LiveCodeController, currentLanguage} from '@amphionlive/controller';
 import {ClaudeHarnessAdapter} from './adapter.js';
 import {LineLink} from './link.js';
+import {text} from './messages.js';
 import {PROTOCOL_VERSION, type ModEvent, type ModReply} from './protocol.js';
 import {SessionLog, liveCodeClaudeDir, sessionLogPath} from './session-log.js';
 import {ClaudeShell, type HostDependencies} from './shell.js';
@@ -41,7 +42,12 @@ export class LiveCodeHost {
 
   /** Tells the mod the socket to post to; everything held back follows. */
   announce(socket: string): void {
-    this.link.release({type: 'ready', socket, version: PROTOCOL_VERSION});
+    this.link.release({
+      type: 'ready',
+      socket,
+      version: PROTOCOL_VERSION,
+      language: currentLanguage(),
+    });
   }
 
   async handle(event: ModEvent): Promise<ModReply> {
@@ -57,7 +63,7 @@ export class LiveCodeHost {
         );
         log.onError = error =>
           this.adapter.ui.notify(
-            `LiveCode could not write its session log: ${failureReason(error)}`,
+            text('sessionLog.failed', {reason: failureReason(error)}),
             'warning'
           );
         this.adapter.bindSession(log);

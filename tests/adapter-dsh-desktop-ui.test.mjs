@@ -4,7 +4,11 @@ import position from '../harness/hosts/dsh/desktop/position.cjs';
 import {mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-const {voiceActions, primaryVoiceAction, PetGesture} = interactions;
+import {petMessages} from '../harness/hosts/dsh/desktop/messages.mjs';
+const {PetGesture} = interactions;
+const t = petMessages('en');
+const voiceActions = (view, pending) => interactions.voiceActions(view, pending, t);
+const primaryVoiceAction = (view, pending) => interactions.primaryVoiceAction(view, pending, t);
 
 it('persists placement and recovers an unplugged monitor without losing negative display coordinates', () => {
   const dir = mkdtempSync(join(tmpdir(), 'livecode-position-'));
@@ -54,7 +58,7 @@ it('moves the pet after a threshold and never treats a return-to-origin drag as 
 
 import {Transcript} from '../harness/hosts/dsh/desktop/transcript.mjs';
 it('retains both live speakers until confirmed and merges history without duplication across sessions', () => {
-  const transcript = new Transcript();
+  const transcript = new Transcript(t);
   transcript.select('a');
   transcript.caption({role:'user', text:'你好'});
   transcript.caption({role:'assistant', text:'你好，有什么可以帮你？'});
@@ -78,7 +82,7 @@ it('retains both live speakers until confirmed and merges history without duplic
 });
 
 it('settles truncated captions and keeps routine mode notices out of the conversation', () => {
-  const transcript = new Transcript();
+  const transcript = new Transcript(t);
   transcript.select('a');
   transcript.caption({role:'assistant',text:'…后半句',truncated:true});
   transcript.merge({sessionId:'a',page:{records:[{seq:1,note:{kind:'notice',data:{level:'info',message:'mode changed'}}},{seq:2,note:{kind:'exchange',data:{lines:[{role:'assistant',text:'前半句后半句'}]}}}],beforeSeq:1,complete:true}});

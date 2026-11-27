@@ -67,6 +67,11 @@
  * client's own ready timeout (90 s) is only a backstop for a server that never answers.
  */
 
+import {messages} from './i18n.js';
+import TEXT from './locales/client.js';
+
+const t = messages(TEXT);
+
 export const INPUT_SAMPLE_RATE = 16000;
 export const OUTPUT_SAMPLE_RATE = 48000;
 const MAX_GREETING_BASE64_LENGTH = (4 * OUTPUT_SAMPLE_RATE * 2 * 4) / 3;
@@ -78,7 +83,7 @@ export const offeredProtocols = opusAvailable => (opusAvailable ? [OPUS_PROTOCOL
 
 // One voice for now: the server speaks with its reference recording whatever id comes; serena is the id it expects.
 export const VOICES = [
-  {id: 'serena', label: 'Amphion Female（女声）'},
+  {id: 'serena', label: t('voice.serena')},
 ];
 
 /**
@@ -91,7 +96,7 @@ export const UNSTABLE_GAPS = 3;
 export const UNSTABLE_WINDOW_MS = 30000;
 export const UNSTABLE_UPLOAD_MS = 1000;
 export const UNSTABLE_HOLD_MS = 15000;
-export const UNSTABLE_TEXT = '网络不太稳定，声音可能会断断续续';
+export const UNSTABLE_TEXT = t('network.unstable');
 export function networkUnstable({gaps = [], uploadBacklogMs = 0, now = Date.now(), lastShownAt}) {
   const recent = gaps.filter(t => now - t <= UNSTABLE_WINDOW_MS).length;
   if (recent >= UNSTABLE_GAPS || uploadBacklogMs > UNSTABLE_UPLOAD_MS) return true;
@@ -100,22 +105,22 @@ export function networkUnstable({gaps = [], uploadBacklogMs = 0, now = Date.now(
 
 /** Close kinds the UI explains; `retryable` says whether "try again" makes sense. */
 export const FAILURES = {
-  auth: {message: '访问令牌无效或已过期，请检查后重新输入。', retryable: false},
-  busy: {message: '服务繁忙：当前名额已满（测试期同时只能有少量会话），请稍后再试。', retryable: true},
-  unavailable: {message: '模型暂时不可用（可能在维护或重启），请稍后再试。', retryable: true},
-  queue_timeout: {message: '现在使用的人有点多，排队超过 1 分钟还没轮到，请稍后再试。', retryable: true},
-  timeout: {message: '等了很久还没接通，可能现在使用的人已满，请稍后再试。', retryable: true},
-  user_limit: {message: '你的令牌已有一个通话在进行（可能在别的标签页或设备上），请先结束那个通话。', retryable: true},
-  idle: {message: '长时间没有收到你的音频，会话已被服务器关闭。', retryable: true},
-  max_duration: {message: '单次通话已达到时长上限，请重新开始。', retryable: true},
-  daily_limit: {message: '今天的使用时长已经用完，明天再来吧。', retryable: false},
-  kicked: {message: '管理员结束了这个通话。', retryable: true},
-  agent_offline: {message: 'Agent 不在线。请返回检查工作区状态或重新连接。', retryable: true},
-  agent_busy: {message: 'Agent 正在为另一个通话工作，请稍后再试。', retryable: true},
-  agent_forbidden: {message: '不能使用这个 Agent：它不属于你的账号。', retryable: false},
-  network: {message: '网络连接中断。', retryable: true},
-  server: {message: '服务器结束了会话。', retryable: true},
-  ended: {message: '通话已结束。', retryable: true},
+  auth: {message: t('fail.auth'), retryable: false},
+  busy: {message: t('fail.busy'), retryable: true},
+  unavailable: {message: t('fail.unavailable'), retryable: true},
+  queue_timeout: {message: t('fail.queue_timeout'), retryable: true},
+  timeout: {message: t('fail.timeout'), retryable: true},
+  user_limit: {message: t('fail.user_limit'), retryable: true},
+  idle: {message: t('fail.idle'), retryable: true},
+  max_duration: {message: t('fail.max_duration'), retryable: true},
+  daily_limit: {message: t('fail.daily_limit'), retryable: false},
+  kicked: {message: t('fail.kicked'), retryable: true},
+  agent_offline: {message: t('fail.agent_offline'), retryable: true},
+  agent_busy: {message: t('fail.agent_busy'), retryable: true},
+  agent_forbidden: {message: t('fail.agent_forbidden'), retryable: false},
+  network: {message: t('fail.network'), retryable: true},
+  server: {message: t('fail.server'), retryable: true},
+  ended: {message: t('fail.ended'), retryable: true},
 };
 
 /**
@@ -358,7 +363,7 @@ export class DuplexSession {
       case 'session.ready':
         if (this.ready) return;
         if (this.promptLanguage && frame.prompt_language !== this.promptLanguage) {
-          this.fail('server', '服务器未确认所选的系统提示词语言。');
+          this.fail('server', t('fail.promptLanguage'));
           return;
         }
         this.ready = true;
@@ -438,7 +443,7 @@ export class DuplexSession {
         const kind = classifyError(frame);
         // before ready any error is a refusal; after it, only gateway codes end the session (a model error is a notice)
         if (!this.ready || kind !== 'server') this.fail(kind, frame.message);
-        else this.emit('warning', {message: redact(frame.message ?? '服务器错误')});
+        else this.emit('warning', {message: redact(frame.message ?? t('warning.server'))});
         return;
       }
       default:

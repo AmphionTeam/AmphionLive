@@ -8,9 +8,9 @@
 
 在编程智能体（Pi、Claude Code、Codex CLI 或 DSH）干活的同时和它语音对话，语音模型 AmphionLive-V1 跑在你自己的 GPU 上。
 
-![本机配置一键配置：为 Claude Code 安装插件，确认后显示已配置](docs/assets/one-click-setup.gif)
+![本机配置一键配置：为 Claude Code 安装插件，确认后显示已配置](docs/assets/one-click-setup.zh-CN.gif)
 
-<sub>本机配置页：一键把语音插件装进宿主。</sub>
+<sub>本机配置页：一键把语音插件装进宿主。页面右上角可切换中文和 English。</sub>
 
 AmphionLive 将语音模型、流式音频和可扩展的交互层结合起来，让助手能够边听边说、响应插话，并保持对话连贯。
 
@@ -28,7 +28,7 @@ node harness/hosts/web/serve.mjs --open   # 在浏览器里打开本机配置页
 
 国内网络请用 `./scripts/install.sh --mirror cn`，镜像说明见 [mirrors.md](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/get-started/mirrors.md)。
 
-![本机配置：各端插件、模型服务状态和各端共用的语音设置](docs/assets/control-center.png)
+![本机配置：各端插件、模型服务状态和各端共用的语音设置](docs/assets/control-center.zh-CN.png)
 
 本机配置的说明见[浏览器指南](docs/get-started/hosts/web.md#本机配置-set-up-every-host-from-the-page)。想逐步安装，见[源码安装指南](docs/get-started/from-source.md)；简要步骤如下。
 
@@ -146,7 +146,7 @@ AmphionLive-V1 的四个尺寸（9B、4B、1.7B、0.6B）即将发布在 Hugging
 | DSH（DeepSeek Harness 桌面应用） | [DSH 指南](docs/get-started/hosts/dsh.md) |
 | 浏览器（手机或电脑，通过模型问答） | [浏览器指南](docs/get-started/hosts/web.md) |
 
-![浏览器客户端开始对话前的界面；没有连接模型服务，所以状态显示模型维护中](docs/assets/web-client.png)
+![浏览器客户端开始对话前的界面；没有连接模型服务，所以状态显示模型维护中](docs/assets/web-client.zh-CN.png)
 
 <sub>浏览器客户端，截图时没有连接模型服务。</sub>
 

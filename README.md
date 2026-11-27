@@ -9,9 +9,9 @@
 Talk to the coding agent you already use (Pi, Claude Code, Codex CLI or DSH) while it
 works, through AmphionLive-V1 on your own GPU.
 
-![One-click setup in 本机配置: install the plugin into Claude Code, confirm, configured](docs/assets/one-click-setup.gif)
+![One-click setup on the Local setup page: set up the plugin for Claude Code, confirm, configured](docs/assets/one-click-setup.gif)
 
-<sub>本机配置, the local setup page: one click installs the voice plugin into a host.</sub>
+<sub>Local setup (本机配置): one click installs the voice plugin into a host. Switch the page between English and 中文 at the top right.</sub>
 
 AmphionLive is a framework for building full-duplex voice experiences. It brings together
 speech models, streaming audio and an extensible interaction layer so an assistant can
@@ -34,7 +34,7 @@ AmphionLive:  A stale lock file from a cancelled run was blocking it.
 ```bash
 git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
 ./scripts/install.sh                      # dependencies and build; --dry-run shows the steps first
-node harness/hosts/web/serve.mjs --open   # opens the local setup page (本机配置)
+node harness/hosts/web/serve.mjs --open   # opens the Local setup page
 ```
 
 On that page, install the plugin into your host with one click and choose the voice model
@@ -44,7 +44,7 @@ and voice; every host reads the same settings. Then type `/live` in the host and
 On networks in mainland China, run `./scripts/install.sh --mirror cn` and see
 [mirrors.md](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/get-started/mirrors.md).
 
-![本机配置: host plugins, model server status and the shared voice settings](docs/assets/control-center.png)
+![Local setup: host plugins, model server status and the shared voice settings](docs/assets/control-center.png)
 
 The page is described in [the browser client guide](docs/get-started/hosts/web.md#本机配置-set-up-every-host-from-the-page).
 To install step by step instead, see [from-source.md](docs/get-started/from-source.md); the
@@ -84,7 +84,7 @@ flowchart LR
     hosts["Host and its coding agent, pick one<br/>Pi · Claude Code · Codex CLI · DSH"]
     plugin["AmphionLive plugin in the host<br/>core · controller · frontend"]
     audio["Audio engine sidecar<br/>livecode-voice (Rust)"]
-    web["Browser client<br/>and 本机配置 (serve.mjs)"]
+    web["Browser client<br/>and Local setup (serve.mjs)"]
   end
 
   subgraph gpu["GPU server · Model"]
@@ -110,7 +110,7 @@ flowchart LR
   progress. The agent keeps its own model, tools, permissions and plugins.
 - The **audio engine** is a Rust sidecar: devices, echo cancellation and the audio stream.
 - The **browser client** talks to AmphionLive-V1 in Q&A mode, with no coding agent; its
-  local server, `serve.mjs`, also serves 本机配置.
+  local server, `serve.mjs`, also serves the Local setup page.
 - **AmphionLive-V1** listens and speaks at once over one WebSocket, in 80 ms frames.
 
 [docs/architecture/overview.md](docs/architecture/overview.md) has the layers and packages.
@@ -132,8 +132,8 @@ repository (in preparation).
 | Part | Runs on | Needs | Set up with |
 | --- | --- | --- | --- |
 | Host and coding agent (Pi, Claude Code, Codex CLI or DSH): pick one | Your computer | The host, with its own model and account | [Hosts](#hosts) |
-| AmphionLive plugin and audio sidecar | Your computer: Linux x64 or macOS arm64 (Windows: WSL 2) | Node.js 22.19+, pnpm; Rust to build the sidecar | `./scripts/install.sh`, then 本机配置, or [from-source.md](docs/get-started/from-source.md) |
-| Browser client and 本机配置 | Your computer | Node.js and a browser | [web.md](docs/get-started/hosts/web.md) |
+| AmphionLive plugin and audio sidecar | Your computer: Linux x64 or macOS arm64 (Windows: WSL 2) | Node.js 22.19+, pnpm; Rust to build the sidecar | `./scripts/install.sh`, then Local setup, or [from-source.md](docs/get-started/from-source.md) |
+| Browser client and Local setup | Your computer | Node.js and a browser | [web.md](docs/get-started/hosts/web.md) |
 | AmphionLive-V1 server (`amphionlive-1`) | GPU server | Linux, one NVIDIA GPU with 40 GB or more, CUDA 12.8 driver | [model_serving/README.md](model_serving/README.md#quick-start) |
 | Model weights | GPU server | Coming soon on Hugging Face | [Model weights](#model-weights) |
 | Cloud Realtime API (optional) | The provider's servers | An account and API key with that provider | [voice-frontends.md](docs/user-guide/voice-frontends.md) |
@@ -176,7 +176,7 @@ voice login. [Models](docs/models/README.md) explains the integration options an
 | DSH (DeepSeek Harness desktop app) | [docs/get-started/hosts/dsh.md](docs/get-started/hosts/dsh.md) |
 | Browser (phone or laptop, Q&A with AmphionLive-V1) | [docs/get-started/hosts/web.md](docs/get-started/hosts/web.md) |
 
-![The browser client before a voice session; no model server is connected, so the status reads 模型维护中](docs/assets/web-client.png)
+![The browser client before a voice session; no model server is connected, so the status reads Model under maintenance](docs/assets/web-client.png)
 
 <sub>The browser client, shown without a model server connected.</sub>
 

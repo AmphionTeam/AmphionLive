@@ -8,7 +8,6 @@ export type {
 export {
   CONFIG_FIELDS,
   DIALOG_ACTIONS,
-  SETUP_HINT,
   SWITCH_VERBS,
   findConfigField,
   liveActions,
@@ -28,9 +27,12 @@ export type {
   TalkShell,
 } from './actions.js';
 export {
-  DETAILS_HINT,
-  createAudioEngine,
-  createCodexProvider,
-  diagnosticLog,
-} from './diagnostics.js';
+  CONTROLLER_MESSAGES,
+  currentLanguage,
+  detailsHint,
+  localized,
+  refreshLanguage,
+} from './messages.js';
+export type {ControllerMessage} from './messages.js';
+export {createAudioEngine, createCodexProvider, diagnosticLog} from './diagnostics.js';
 export type {TransportDependencies} from './diagnostics.js';

@@ -5,6 +5,11 @@
  * iOS Safari: the AudioContext must be created and resumed inside the tap handler (`unlock`), before any await.
  */
 
+import {messages} from './i18n.js';
+import TEXT from './locales/audio.js';
+
+const t = messages(TEXT);
+
 export const MIC_CONSTRAINTS = {
   audio: {
     echoCancellation: true, // essential: without it the model hears itself and yields
@@ -17,9 +22,9 @@ export const MIC_CONSTRAINTS = {
 
 export function audioSupport() {
   const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
-  if (!globalThis.isSecureContext) return '需要通过 HTTPS 打开本页面才能使用麦克风。';
-  if (!navigator.mediaDevices?.getUserMedia) return '此浏览器不支持麦克风访问，请使用最新版 Safari 或 Chrome。';
-  if (!AC || !('audioWorklet' in AC.prototype)) return '此浏览器不支持 AudioWorklet，请升级到 iOS 14.5+ / 最新版 Chrome。';
+  if (!globalThis.isSecureContext) return t('support.https');
+  if (!navigator.mediaDevices?.getUserMedia) return t('support.mic');
+  if (!AC || !('audioWorklet' in AC.prototype)) return t('support.worklet');
   return '';
 }
 
@@ -98,10 +103,10 @@ export class AudioIO {
 
     const track = this.stream.getAudioTracks()[0];
     this.settings = track?.getSettings?.() ?? {};
-    track?.addEventListener('ended', () => this.onInterrupted('麦克风被系统关闭（可能有来电或其他应用占用）。'));
+    track?.addEventListener('ended', () => this.onInterrupted(t('interrupted.mic')));
     ctx.onstatechange = () => {
       // iOS reports 'interrupted' for calls/Siri; 'suspended' when the page is backgrounded
-      if (!this.stopped && ctx.state !== 'running') this.onInterrupted('音频被系统中断（来电、锁屏或切到后台）。');
+      if (!this.stopped && ctx.state !== 'running') this.onInterrupted(t('interrupted.audio'));
     };
     return {sampleRate: ctx.sampleRate, settings: this.settings};
   }

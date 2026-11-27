@@ -4,6 +4,11 @@
  * Downlink: raw Opus packets (20 ms, 48 kHz mono) -> Float32 48 kHz for the playback worklet.
  */
 
+import {messages} from './i18n.js';
+import TEXT from './locales/audio.js';
+
+const t = messages(TEXT);
+
 export const UPLINK_CONFIG = {
   codec: 'opus',
   sampleRate: 16000,
@@ -41,7 +46,7 @@ export class OpusUplink {
         chunk.copyTo(buffer);
         onPacket(buffer);
       },
-      error: error => onError(`Opus 编码失败：${error?.message ?? error}`),
+      error: error => onError(t('opus.encode', {error: error?.message ?? error})),
     });
     this.encoder.configure(UPLINK_CONFIG);
   }
@@ -88,7 +93,7 @@ export class OpusDownlink {
           data.close();
         }
       },
-      error: error => this.onError(`Opus 解码失败：${error?.message ?? error}`),
+      error: error => this.onError(t('opus.decode', {error: error?.message ?? error})),
     });
     this.decoder.configure(DOWNLINK_CONFIG);
   }

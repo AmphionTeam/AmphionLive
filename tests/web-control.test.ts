@@ -176,6 +176,17 @@ describe('control.mjs', () => {
       expect(reply.body.configPath).toBe(join(home, '.config', 'livecode', 'config.json'));
     });
 
+    it('answers in the language the page sends, else Accept-Language, else English', async () => {
+      const wrong = {'x-livecode-control': 'nope'};
+      const message = async (headers: Record<string, string>) =>
+        (await call('GET', '/control/session', {headers: {...wrong, ...headers}})).body.message;
+      expect(await message({'x-livecode-language': 'zh-CN'})).toContain('本机配置');
+      expect(await message({'x-livecode-language': 'en'})).toContain('Local setup');
+      expect(await message({'accept-language': 'zh-TW,zh;q=0.9'})).toContain('本机配置');
+      expect(await message({'x-livecode-language': 'fr'})).toContain('Local setup');
+      expect(await message({})).toContain('Local setup');
+    });
+
     it('refuses a missing or wrong token', async () => {
       expect(
         (await call('GET', '/control/session', {headers: {'x-livecode-control': ''}})).status
@@ -253,6 +264,17 @@ describe('control.mjs', () => {
       expect(statSync(file()).mode & 0o777).toBe(0o600);
       expect(JSON.stringify(reply.body)).not.toContain('s3cret');
       expect(reply.body.frontend.websocketUrl).toBe(`ws://10.0.0.2:8765/?token=${MASK}`);
+    });
+
+    it('saves the interface language for every host and removes it for auto', async () => {
+      const zh = await call('PUT', '/control/config', {body: {frontend: null, language: 'zh-CN'}});
+      expect(zh.body).toMatchObject({language: 'zh-CN', other: []});
+      expect(JSON.parse(readFileSync(file(), 'utf8'))).toEqual({language: 'zh-CN'});
+      const bad = await call('PUT', '/control/config', {body: {frontend: null, language: 'fr'}});
+      expect(bad).toMatchObject({status: 400, body: {error: 'invalid'}});
+      const auto = await call('PUT', '/control/config', {body: {frontend: null, language: 'auto'}});
+      expect(auto.body.language).toBe('auto');
+      expect(JSON.parse(readFileSync(file(), 'utf8'))).toEqual({});
     });
 
     it('keeps a masked secret when the page sends the mask back', async () => {
@@ -345,7 +367,7 @@ describe('control.mjs', () => {
       });
       const reply = await call('POST', '/control/hosts/pi/configure', {body: {}});
       expect(reply.status).toBe(200);
-      expect(reply.body.changes).toEqual(['运行了 pi install npm:@amphionteam/livecode-pi']);
+      expect(reply.body.changes).toEqual(['Ran pi install npm:@amphionteam/livecode-pi']);
       expect(reply.body.host).toMatchObject({
         configurable: false,
         plugin: {
@@ -543,7 +565,7 @@ describe('control.mjs', () => {
       await start({FAKE_PNPM_FAIL: '1'});
       const reply = await call('POST', '/control/hosts/dsh/configure', {body: {}});
       expect(reply.status).toBe(502);
-      expect(reply.body.message).toContain('已还原');
+      expect(reply.body.message).toContain('profile was restored');
       expect(manifest()).toEqual(ORIGINAL);
     });
 

@@ -45,7 +45,17 @@ a { color: var(--accent); }
 .brand-divider { color: var(--line-strong); font-weight: 400; }
 .brand-product { color: var(--muted); font-size: 14px; font-weight: 400; }
 .app-edition { color: var(--faint); font: 11px var(--mono); }
-.app[data-view="login"] .app-header { display: none; }
+.app-header-end { display: flex; align-items: center; gap: 16px; }
+/* 中文 / English: secondary, so quiet; the pressed language reads as selected without relying on color alone. */
+.language-switch { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.language-switch button { min-width: 64px; height: 30px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent;
+  color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.language-switch button[aria-pressed="true"] { background: var(--raised); color: var(--text); font-weight: 600; cursor: default; }
+.language-switch button:not([aria-pressed="true"]):hover { color: var(--text); }
+.app { position: relative; }
+/* The sign-in screen has its own brand: only the language switch stays, in the corner. */
+.app[data-view="login"] .app-header { position: absolute; top: 0; right: 0; border-bottom: 0; z-index: 1; }
+.app[data-view="login"] .app-brand, .app[data-view="login"] .app-edition { display: none; }
 .app[data-view="talking"] { height: 100dvh; min-height: 0; }
 .view {
   flex: 1;
@@ -115,7 +125,8 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
 .brand { display: flex; flex-direction: column; align-items: flex-start; gap: 20px; }
 .brand h1 { margin: 0 0 -12px; font-size: 30px; font-weight: 700; letter-spacing: .5px; }
 .divider { display: flex; align-items: center; gap: 12px; color: var(--faint); font-size: 13px; }
-.divider span { flex-grow: 1; height: 1px; background: var(--line); }
+.divider span:empty { flex-grow: 1; height: 1px; background: var(--line); }
+.divider span:not(:empty) { flex: none; }
 
 /* ready */
 .view-ready { gap: 28px; padding-bottom: 36px; }
@@ -523,6 +534,7 @@ input[type="number"].input { -moz-appearance: textfield; }
   align-items: start; gap: 10px; }
 .task-title { white-space: normal; overflow: visible; overflow-wrap: anywhere; font-size: 15px; line-height: 1.6; }
 .task > summary::after { content: '展开'; display: block; font-size: 12px; color: var(--faint); margin-top: 8px; }
+:root:lang(en) .task:not([open]) > summary::after { content: 'Expand'; }
 .task[open] > summary::after { content: none; }
 .task[open] > summary { margin-bottom: 12px; }
 .task .badge { font-size: 11px; height: 24px; line-height: 22px; border-radius: 4px; padding: 0 6px; }
@@ -643,6 +655,7 @@ button:not(:disabled) { cursor: pointer; }
   .app-brand { font-size: 16px; }
   .app-brand img { width: 28px; height: 28px; }
   .app-edition { display: none; }
+  .language-switch button { min-width: 0; height: 32px; padding: 0 10px; }
   .view { min-height: calc(100dvh - 60px); }
   .view-login { min-height: 100dvh; padding-top: 40px; }
   .view-ready { padding: 20px; gap: 24px; }
@@ -714,6 +727,7 @@ button:not(:disabled) { cursor: pointer; }
 .service-group .chips { max-height: 220px; overflow: auto; }
 .chip.chip-test { border-style: dashed; }
 .chip.chip-test::after { content: "测试"; margin-left: 6px; font-size: 11px; color: var(--faint); }
+:root:lang(en) .chip.chip-test::after { content: "Test"; }
 .service-details { display: flex; flex-direction: column; gap: 16px; overflow: auto; padding: 20px;
   border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .service-head { display: flex; flex-direction: column; gap: 4px; }
@@ -825,3 +839,6 @@ button:not(:disabled) { cursor: pointer; }
 .control-output { margin: 8px 0 0; max-height: 220px; overflow: auto; padding: 10px; border-radius: 10px; background: var(--raised);
   font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-2); }
 .config-path { overflow-wrap: anywhere; }
+@media (max-width: 380px) {
+  .brand-divider, .brand-product { display: none; }
+}

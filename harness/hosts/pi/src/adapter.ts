@@ -45,6 +45,7 @@ import {
 } from './confirmation.js';
 import {extractAccountId, readCodexCliCredential, tokenExpired} from '@amphionlive/core/codex-auth';
 import {TaskReporter} from '@amphionlive/core/task-reporter';
+import {text} from './messages.js';
 import {describeStreaming} from './progress.js';
 import {pressedKey} from './push-to-talk.js';
 import {reasoningSummary} from './reasoning.js';
@@ -695,10 +696,7 @@ export class PiHarnessAdapter implements HarnessAdapter {
       } else if (this.unknownCompletionModel !== this.completionModel) {
         // Said once per configured name; drafts are still cleaned up, with the session's model.
         this.unknownCompletionModel = this.completionModel;
-        this.ui.notify(
-          `The draft model ${this.completionModel} (draft.model in the LiveCode config) is not in this Pi; drafts use the session model.`,
-          'warning'
-        );
+        this.ui.notify(text('draft.unknownModel', {model: this.completionModel}), 'warning');
       }
     }
     if (!model) throw new Error('No model is selected in this Pi session.');
@@ -774,7 +772,10 @@ export class PiHarnessAdapter implements HarnessAdapter {
         const model = this.frontendModel ? ` (${this.frontendModel})` : '';
         this.contain(() =>
           this.context?.ui.notify(
-            `LiveCode${model} ${status.state === 'ended' ? 'ended' : 'unavailable'}: ${status.reason}`,
+            text(status.state === 'ended' ? 'status.ended' : 'status.unavailable', {
+              model,
+              reason: status.reason,
+            }),
             status.state === 'ended' ? 'warning' : 'error'
           )
         );

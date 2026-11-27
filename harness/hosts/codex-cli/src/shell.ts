@@ -7,6 +7,7 @@ import type {
   Switches,
 } from '@amphionlive/controller';
 import type {CodexHarnessAdapter} from './adapter.js';
+import {text} from './messages.js';
 import {dataDir} from './session-log.js';
 
 export type Elicit = (
@@ -16,15 +17,24 @@ export type Elicit = (
 /** Settings use the official MCP elicitation surface, never a private TUI API. */
 export class CodexShell implements HostShell {
   readonly product = 'Codex';
-  readonly composer = 'Codex prompt';
   readonly command = '$live';
-  readonly talk = {instruction: 'invoke the LiveCode talk action', hint: 'Ask LiveCode to talk.'};
+  readonly talk = {
+    get instruction(): string {
+      return text('talk.instruction');
+    },
+    get hint(): string {
+      return text('talk.hint');
+    },
+  };
+  get composer(): string {
+    return text('composer');
+  }
   readonly actions = {
     export: async () => {
       if (!this.adapter.sessionLogPath) throw new Error('No LiveCode session log');
       const {writeLiveCodeExport} = await import('./export.js');
       const path = await writeLiveCodeExport(this.adapter.sessionLogPath, exportDir());
-      this.adapter.ui.notify(`Exported ${path}`, 'info');
+      this.adapter.ui.notify(text('exported', {path}), 'info');
     },
   };
   constructor(
@@ -70,7 +80,7 @@ export class CodexShell implements HostShell {
     apply: (id: SetupSwitch, enabled: boolean) => Promise<void>
   ): Promise<void> {
     const supported = rows.filter(row => row.id !== 'draft');
-    const result = await this.elicit(`LiveCode settings · ${hint}`, {
+    const result = await this.elicit(text('setup.title', {hint}), {
       type: 'object',
       properties: Object.fromEntries(
         supported.map(row => [row.id, {type: 'boolean', title: row.label, default: row.enabled}])

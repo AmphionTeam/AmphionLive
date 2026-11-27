@@ -27,13 +27,17 @@
  */
 import {qrSvg} from './qr.js';
 import {redact} from './client.js';
+import {messages} from './i18n.js';
+import TEXT from './locales/admin.js';
+
+const t = messages(TEXT);
+/** A table entry for a value the gateway sends (a status, an action), or undefined for one this page does not know. */
+const known = (prefix, value) => (value != null && Object.hasOwn(TEXT.en, `${prefix}.${value}`) ? t(`${prefix}.${value}`) : undefined);
 
 const PAGE = 50;
 const INVITE_PAGE = 20;
-export const INVITE_EXPIRY_PRESETS = [
-  ['72', '3 天（默认）'], ['168', '7 天'], ['720', '30 天'], ['2160', '90 天'],
-  ['4320', '180 天'], ['8760', '1 年'], ['custom', '自定义'],
-];
+export const INVITE_EXPIRY_PRESETS = ['72', '168', '720', '2160', '4320', '8760', 'custom']
+  .map(value => [value, t(`expiry.${value}`)]);
 
 /** Convert the expiry controls into the API's hour value. Returns null for invalid custom input. */
 export function inviteExpiryHours(preset, amount, unit) {
@@ -66,90 +70,72 @@ const list = (data, ...keys) => {
   return Array.isArray(data) ? data : [];
 };
 
-const STATUS = {active: '已启用', pending: '待审批', disabled: '已停用'};
-const ACTIONS = {
-  'invite.create': '创建邀请码', 'invite.revoke': '撤销邀请码', 'invite.delete': '删除邀请码记录', 'invite.redeem': '兑换邀请码',
-  'invite.redeem_failed': '邀请码兑换失败', 'user.create': '创建用户', 'user.update': '修改用户',
-  'user.logout_everywhere': '全部退出', 'key.create': '创建密钥', 'key.revoke': '吊销密钥',
-  'device.approve': '设备授权', 'device.token': '设备领取令牌', 'refresh.revoke': '退出登录',
-  'refresh.revoke_all': '吊销全部登录', 'refresh.reuse_detected': '刷新令牌被重放（已吊销）',
-  'admin.denied': '越权访问被拒', 'admin.session.disconnect': '断开会话', 'admin.users.list': '查看用户',
-  'admin.invites.list': '查看邀请码', 'admin.sessions.list': '查看在线', 'admin.audit.list': '查看审计',
-  'admin.status': '查看状态', 'admin.transcript.view': '查看对话内容', 'agent.attach': '电脑接入通话', 'agent.offline': '电脑离线', 'agent.forbidden': '越权使用电脑被拒',
-  'agent.confirm_request': '电脑请求确认', 'agent.confirm': '网页确认', 'agent.confirm_timeout': '确认超时', 'agent.cancel': '停止任务',
-  'agent.detach': '电脑离开通话', 'agent.confirm_auto_denied': '确认自动拒绝', 'device.deny': '拒绝设备授权',
-  'memory.add': '添加记忆', 'memory.remove': '删除记忆', 'memory.remove_unmatched': '删除记忆（未找到）',
-  'memory.delete': '删除记忆', 'memory.clear': '清空记忆', 'memory.evict': '淘汰旧记忆',
-};
+const STATUS = {active: t('status.active'), pending: t('status.pending'), disabled: t('status.disabled')};
 
 /** A user id as its display name (names: Map id -> name); the gateway's non-user actors in words; unknown ids stay. */
-const ACTORS = {system: '系统', anonymous: '匿名', admin: '管理员（命令行）'};
 export function displayName(id, names) {
   if (id == null || id === '') return '';
-  return names?.get(id) ?? ACTORS[id] ?? String(id);
+  return names?.get(id) ?? known('actor', id) ?? String(id);
 }
 
-const CLIENT_KINDS = {web: '网页', app: '安卓 App', pi: 'Pi'};
-const MODES = {qa: '问答', delegation: '干活'};
-const SPEAKING = {assistant: '助手在说', user: '用户在说'};
-const END_REASONS = {client_closed: '用户结束', upstream_closed: '模型结束', closed: '已结束', idle_timeout: '长时间没有声音',
-  max_duration: '达到单次时长上限', daily_limit: '当日时长用完', admin_disconnect: '管理员断开', revoked: '凭证被撤销',
-  busy: '模型繁忙', agent_offline: '电脑离线', agent_busy: '电脑忙', agent_forbidden: '电脑不属于该账号'};
-export const endReason = reason => END_REASONS[reason] ?? reason ?? '已结束';
+export const endReason = reason => known('end', reason) ?? reason ?? t('end.closed');
 
 /** The facts shown for one session row: source, client, mode, start time, duration. */
 export function sessionFacts(s) {
   const seconds = s.duration_s ?? s.age_s;
-  return [s.source ? sourceLabel(s.source) : null, CLIENT_KINDS[s.client] ?? s.client ?? null, MODES[s.mode] ?? s.mode ?? null,
-    s.started_at ? `开始 ${when(s.started_at)}` : null, seconds != null ? `时长 ${duration(seconds)}` : null].filter(Boolean);
+  return [s.source ? sourceLabel(s.source) : null, known('client', s.client) ?? s.client ?? null,
+    known('mode', s.mode) ?? s.mode ?? null, s.started_at ? t('fact.started', {when: when(s.started_at)}) : null,
+    seconds != null ? t('fact.duration', {duration: duration(seconds)}) : null].filter(Boolean);
 }
 
-const STATUS_WORDS = {running: '进行中', needs_confirm: '等待确认', done: '已完成', failed: '失败', stopped: '已停止'};
-const WHO = {speech: '用户说', typed: '用户打字', reply: '助手', tool_call: '任务调用', task: '任务'};
 
 /** One transcript entry as a row: who, time, the text (an interrupted reply says so). */
 export function transcriptLine(e) {
-  const label = e.kind === 'tool_call' ? `${WHO.tool_call} · ${e.name ?? ''}` : e.kind === 'task'
-    ? `${WHO.task} · ${STATUS_WORDS[e.status] ?? e.status ?? ''}` : WHO[e.kind] ?? e.role;
+  const label = e.kind === 'tool_call' ? `${t('who.tool_call')} · ${e.name ?? ''}` : e.kind === 'task'
+    ? `${t('who.task')} · ${known('task', e.status) ?? e.status ?? ''}` : known('who', e.kind) ?? e.role;
   return h(`div.t-line.t-${e.role}`,
-    h('div.t-head', h('span', label), h('span.mono', clock(e.ts)), e.interrupted ? h('span.tag', '已被打断') : null),
-    h('div.t-text', e.text || (e.interrupted ? '（还没说出内容就被打断）' : '')));
+    h('div.t-head', h('span', label), h('span.mono', clock(e.ts)), e.interrupted ? h('span.tag', t('interrupted')) : null),
+    h('div.t-text', e.text || (e.interrupted ? t('interruptedEmpty') : '')));
 }
 
 function monitorNote(monitor) {
-  if (monitor && monitor.enabled === false) return h('p.note.monitor-note', '对话监控没有开启：这里只显示在线名单，不保存对话内容。');
+  if (monitor && monitor.enabled === false) return h('p.note.monitor-note', t('monitorOff'));
   const hours = Math.round((monitor?.keep_seconds ?? 86400) / 3600);
-  return h('p.note.monitor-note', `对话内容仅保存在内存中，${hours} 小时内自动清除（服务重启也会清空），不录音。` +
-    '每次打开某个会话的对话都会记入审计。');
+  return h('p.note.monitor-note', t('monitorOn', {hours}));
 }
 
 /** Where an account came from (users.source), in words. */
-export const SOURCES = {invite: '邀请码', feishu: '飞书', admin: '管理员创建', legacy: '旧 Token'};
+export const SOURCES = {invite: t('source.invite'), feishu: t('source.feishu'), admin: t('source.admin'), legacy: t('source.legacy')};
 export const sourceLabel = source => SOURCES[source] ?? source ?? '';
 
-const ROLES = {admin: '管理员', user: '普通用户'};
-const CLIENTS = {web: '网页', app: 'App', pi: 'Pi'};
-const ORIGINS = {...SOURCES, user: '用户', model: '模型', agent: '电脑'};
-const count = unit => v => `${v} ${unit}`;
+const ROLES = {admin: t('role.admin'), user: t('role.user')};
+const CLIENTS = {web: t('client.web'), app: t('clientShort.app'), pi: t('client.pi')};
+const ORIGINS = {...SOURCES, user: t('origin.user'), model: t('origin.model'), agent: t('origin.agent')};
+const count = unit => v => t(`unit.${unit}`, {n: v});
+const quoted = v => t('quoted', {value: v});
+const limit = v => (Number(v) ? v : t('unlimited'));
 /** Audit detail fields the gateway writes (auth_store.py, auth_http.py, agent_bridge.py): label and how to show the value. */
 const DETAIL = {
-  source: ['来源', v => ORIGINS[v] ?? v], role: ['角色', v => ROLES[v] ?? v], status: ['状态', v => STATUS[v] ?? v],
-  display_name: ['显示名', v => `「${v}」`], max_sessions: ['并发上限', v => (Number(v) ? v : '不限')],
-  daily_seconds: ['每日时长', v => (Number(v) ? `${Math.round(v / 60)} 分钟` : '不限')],
-  daily_minutes: ['每日时长', v => (Number(v) ? `${v} 分钟` : '不限')],
-  max_uses: ['可用次数', count('次')], refresh_revoked: ['吊销登录', count('个')], count: ['数量', count('条')],
-  length: ['长度', count('字')], memories: ['注入记忆', count('条')], failed_tasks: ['失败任务', count('个')],
-  open_tasks: ['未完成任务', count('个')], summary_len: ['说明长度', count('字')],
-  client: ['客户端', v => CLIENTS[v] ?? v], approve: ['结果', v => (v ? '批准' : '拒绝')],
-  invite_id: ['邀请码编号'], key_id: ['密钥编号'], family: ['登录编号'], memory_id: ['记忆编号'],
-  agent_id: ['电脑'], session: ['通话'], sid: ['会话'], task_id: ['任务'], confirm_id: ['确认'],
-  live: ['当时', v => (v ? '通话中' : '已结束')],
-  reason: ['原因'], path: ['路径'], q: ['搜索', v => `「${v}」`], offset: ['从第', v => `${Number(v) + 1} 条起`],
+  source: [t('detail.source'), v => ORIGINS[v] ?? v], role: [t('detail.role'), v => ROLES[v] ?? v],
+  status: [t('detail.status'), v => STATUS[v] ?? v], display_name: [t('detail.display_name'), quoted],
+  max_sessions: [t('detail.max_sessions'), limit],
+  daily_seconds: [t('detail.daily'), v => (Number(v) ? t('minutesValue', {n: Math.round(v / 60)}) : t('unlimited'))],
+  daily_minutes: [t('detail.daily'), v => (Number(v) ? t('minutesValue', {n: v}) : t('unlimited'))],
+  max_uses: [t('detail.max_uses'), count('times')], refresh_revoked: [t('detail.refresh_revoked'), count('items')],
+  count: [t('detail.count'), count('items')], length: [t('detail.length'), count('chars')],
+  memories: [t('detail.memories'), count('items')], failed_tasks: [t('detail.failed_tasks'), count('items')],
+  open_tasks: [t('detail.open_tasks'), count('items')], summary_len: [t('detail.summary_len'), count('chars')],
+  client: [t('detail.client'), v => CLIENTS[v] ?? v], approve: [t('detail.approve'), v => (v ? t('approved') : t('denied'))],
+  invite_id: [t('detail.invite_id')], key_id: [t('detail.key_id')], family: [t('detail.family')], memory_id: [t('detail.memory_id')],
+  agent_id: [t('detail.agent_id')], session: [t('detail.session')], sid: [t('detail.sid')], task_id: [t('detail.task_id')],
+  confirm_id: [t('detail.confirm_id')], live: [t('detail.live'), v => (v ? t('inCall') : t('ended'))],
+  reason: [t('detail.reason')], path: [t('detail.path')], q: [t('detail.q'), quoted],
+  offset: [t('detail.offset'), v => t('fromItem', {n: Number(v) + 1})],
 };
 const SECRET_FIELD = /token|secret|password|ticket|^key$|^code$|cookie|authorization/i;
 const SECRET_VALUE = /\b(?:lck|lct|lcv1|at|rt)[._][A-Za-z0-9._-]{6,}|\bLC-[A-Z0-9]{4}-[A-Z0-9]{4}\b|[A-Za-z0-9_-]{40,}/g;
 
-/** One audit row's detail as readable Chinese; unknown fields stay as key=value. Credentials never show. */
+/** One audit row's detail in words; unknown fields stay as key=value. Credentials never show. */
 export function auditDetail(detail) {
   if (detail == null || detail === '') return '';
   if (typeof detail === 'string') {
@@ -196,9 +182,9 @@ export function h(spec, attrs, ...children) {
 
 function when(seconds) {
   if (seconds == null || seconds === '') return '—';
-  const t = typeof seconds === 'number' ? (seconds < 1e12 ? seconds * 1000 : seconds) : Date.parse(seconds);
-  if (!Number.isFinite(t)) return String(seconds);
-  const d = new Date(t);
+  const ms = typeof seconds === 'number' ? (seconds < 1e12 ? seconds * 1000 : seconds) : Date.parse(seconds);
+  if (!Number.isFinite(ms)) return String(seconds);
+  const d = new Date(ms);
   const pad = n => String(n).padStart(2, '0');
   return `${d.getMonth() + 1}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
@@ -217,7 +203,7 @@ function duration(seconds) {
 
 function minutes(item) {
   const m = item.daily_minutes ?? Math.round((item.daily_seconds ?? 0) / 60);
-  return m ? `每日 ${m} 分钟` : '每日不限';
+  return m ? t('dailyMinutes', {n: m}) : t('dailyUnlimited');
 }
 
 export class AdminView {
@@ -238,7 +224,7 @@ export class AdminView {
   }
 
   build() {
-    const tabs = [['invites', '邀请码'], ['users', '用户'], ['sessions', '在线'], ['audit', '审计']];
+    const tabs = ['invites', 'users', 'sessions', 'audit'].map(id => [id, t(`tab.${id}`)]);
     this.status = h('div.mono.admin-status', '…');
     this.tabBar = h('div.segmented.seg-4', {role: 'tablist'}, tabs.map(([id, label]) =>
       h('button', {type: 'button', role: 'tab', 'data-tab': id, onclick: () => this.select(id)}, label)));
@@ -284,17 +270,17 @@ export class AdminView {
       const active = Array.isArray(s.sessions) ? s.sessions.length : workers.reduce((n, w) => n + (w.active ?? 0), 0);
       const capacity = workers.reduce((n, w) => n + (w.effective_capacity ?? w.capacity ?? 0), 0);
       const down = workers.filter(w => w.ready === false).length;
-      this.status.textContent = `在线 ${active}${capacity ? ` / ${capacity}` : ''} 路` +
-        (s.queue_waiting ? ` · 排队 ${s.queue_waiting}` : '') +
-        (workers.length ? ` · 模型 ${workers.length - down}/${workers.length} 就绪` : '') +
-        (s.opus_available === false ? ' · Opus 不可用' : '');
+      this.status.textContent = t('statusLine.online', {active, capacity: capacity ? ` / ${capacity}` : ''}) +
+        (s.queue_waiting ? t('statusLine.queue', {n: s.queue_waiting}) : '') +
+        (workers.length ? t('statusLine.models', {ready: workers.length - down, total: workers.length}) : '') +
+        (s.opus_available === false ? t('statusLine.noOpus') : '');
     } catch (error) {
-      this.status.textContent = error.status === 404 ? '状态接口未开放' : `状态：${error.message}`;
+      this.status.textContent = error.status === 404 ? t('statusLine.closed') : t('statusLine.error', {message: error.message});
     }
   }
 
   failed(panel, error) {
-    const text = error.status === 403 ? '没有管理员权限。' : error.status === 404 ? '这个管理接口还没有开放。' : error.message;
+    const text = error.status === 403 ? t('noAdmin') : error.status === 404 ? t('apiMissing') : error.message;
     panel.replaceChildren(h('div.notice', {'data-level': 'error'}, text));
   }
 
@@ -303,46 +289,44 @@ export class AdminView {
   renderInvites() {
     const panel = this.panels.invites;
     const field = (label, input) => h('label.stack-8', h('span.label', label), input);
-    const label = h('input.input', {placeholder: '用途，例如 客户试用', maxlength: 64});
+    const label = h('input.input', {placeholder: t('purposePlaceholder'), maxlength: 64});
     const uses = h('input.input.mono', {type: 'number', min: 1, max: 1000, value: 1, inputmode: 'numeric'});
-    const expiry = h('select.input', {'aria-label': '有效期快捷选项'},
+    const expiry = h('select.input', {'aria-label': t('expiryPresets')},
       INVITE_EXPIRY_PRESETS.map(([value, text]) => h('option', {value}, text)));
     const customAmount = h('input.input.mono', {type: 'number', min: 1, max: 365, step: 1, value: 1,
-      inputmode: 'numeric', 'aria-label': '自定义有效期数量'});
-    const customUnit = h('select.input', {'aria-label': '自定义有效期单位'},
-      h('option', {value: 'days'}, '天'), h('option', {value: 'hours'}, '小时'));
+      inputmode: 'numeric', 'aria-label': t('customAmount')});
+    const customUnit = h('select.input', {'aria-label': t('customUnit')},
+      h('option', {value: 'days'}, t('days')), h('option', {value: 'hours'}, t('hours')));
     const custom = h('div.row-10', {hidden: true}, customAmount, customUnit);
-    const expiryHint = h('p.note', '默认 3 天，最长 1 年；选择“自定义”后可按天或小时设置。');
+    const expiryHint = h('p.note', t('expiryHint'));
     const syncCustomExpiry = () => {
       const customMode = expiry.value === 'custom';
       custom.hidden = !customMode;
       customAmount.max = customUnit.value === 'hours' ? '8760' : '365';
       customAmount.step = customUnit.value === 'hours' ? '1' : '1';
-      customAmount.setAttribute('aria-label', `自定义有效期数量（${customUnit.value === 'hours' ? '小时' : '天'}）`);
+      customAmount.setAttribute('aria-label', t('customAmountUnit', {unit: customUnit.value === 'hours' ? t('hours') : t('days')}));
     };
     expiry.addEventListener('change', syncCustomExpiry);
     customUnit.addEventListener('change', syncCustomExpiry);
     const sessions = h('input.input.mono', {type: 'number', min: 0, max: 1000, value: 1, inputmode: 'numeric'});
     const daily = h('input.input.mono', {type: 'number', min: 0, max: 1440, value: 0, inputmode: 'numeric'});
     const expiryError = h('div.error-text', {role: 'alert', hidden: true});
-    const create = h('button.btn.btn-primary.btn-52', {type: 'submit'}, '生成邀请码');
-    const stateFilter = h('select.input', {'aria-label': '筛选邀请码状态'},
-      h('option', {value: 'all'}, '全部记录'), h('option', {value: 'active'}, '有效'),
-      h('option', {value: 'revoked'}, '已撤销'), h('option', {value: 'expired'}, '已过期'),
-      h('option', {value: 'used_up'}, '已用完'));
+    const create = h('button.btn.btn-primary.btn-52', {type: 'submit'}, t('createInvite'));
+    const stateFilter = h('select.input', {'aria-label': t('stateFilter')},
+      ['all', 'active', 'revoked', 'expired', 'used_up'].map(value => h('option', {value}, t(`state.${value}`))));
     const listBox = h('div.list.invite-list');
     const range = h('span.note', '');
-    const prev = h('button.btn.btn-quiet.btn-48', {type: 'button', 'aria-label': '上一页', disabled: true}, '上一页');
-    const next = h('button.btn.btn-quiet.btn-48', {type: 'button', 'aria-label': '下一页', disabled: true}, '下一页');
+    const prev = h('button.btn.btn-quiet.btn-48', {type: 'button', 'aria-label': t('prev'), disabled: true}, t('prev'));
+    const next = h('button.btn.btn-quiet.btn-48', {type: 'button', 'aria-label': t('next'), disabled: true}, t('next'));
     let offset = 0;
     let inviteRequest = 0;
     this.secret = h('div');
     const form = h('form.card.stack-12', {autocomplete: 'off', onsubmit: async event => {
       event.preventDefault();
-      if (!label.value.trim()) return this.ui.toast('请填写用途，方便以后识别。');
+      if (!label.value.trim()) return this.ui.toast(t('purposeRequired'));
       const expiresHours = inviteExpiryHours(expiry.value, customAmount.value, customUnit.value);
       if (expiresHours == null) {
-        expiryError.textContent = '有效期需大于 0，最长不能超过 1 年。';
+        expiryError.textContent = t('expiryInvalid');
         expiryError.hidden = false;
         return;
       }
@@ -354,7 +338,7 @@ export class AdminView {
           max_sessions: Math.max(0, Math.round(Number(sessions.value) || 0)),
           daily_minutes: Math.max(0, Math.round(Number(daily.value) || 0))});
         const code = data.code ?? data.invite_code;
-        if (!code) throw new Error('服务器没有返回邀请码。');
+        if (!code) throw new Error(t('noCode'));
         this.showSecret(code, label.value.trim());
         label.value = '';
         expiry.value = '72';
@@ -368,18 +352,19 @@ export class AdminView {
         create.disabled = false;
       }
     }},
-    field('用途', label),
-    h('div.grid-2', field('可用次数', uses), field('有效期', h('div.stack-8', expiry, custom, expiryHint, expiryError)),
-      field('并发上限（0 不限）', sessions), field('每日分钟（0 不限）', daily)),
+    field(t('field.purpose'), label),
+    h('div.grid-2', field(t('field.uses'), uses),
+      field(t('field.expiry'), h('div.stack-8', expiry, custom, expiryHint, expiryError)),
+      field(t('field.sessions'), sessions), field(t('field.daily'), daily)),
     create);
     const pager = h('div.admin-pager', h('div.row-8', prev, next), range);
     const listHead = h('div.invite-list-head',
-      h('div.stack-4', h('div.label', '邀请码记录'), h('p.note', '有效记录可撤销；历史记录可移除，审计记录仍会保留。')),
-      h('label.stack-8', h('span.label', '显示'), stateFilter));
+      h('div.stack-4', h('div.label', t('records')), h('p.note', t('recordsHint'))),
+      h('label.stack-8', h('span.label', t('show')), stateFilter));
     const loadInvites = async (reset = false) => {
       if (reset) offset = 0;
       const request = ++inviteRequest;
-      listBox.replaceChildren(h('div.item', h('div.item-sub', '加载中…')));
+      listBox.replaceChildren(h('div.item', h('div.item-sub', t('loading'))));
       prev.disabled = true;
       next.disabled = true;
       let invites, total;
@@ -398,48 +383,48 @@ export class AdminView {
         return loadInvites();
       }
       const now = Date.now() / 1000;
-      const STATES = {active: '有效', revoked: '已撤销', expired: '已过期', used_up: '已用完'};
       listBox.replaceChildren(...(invites.length ? invites.map(inv => {
         const exp = typeof inv.expires === 'number' ? inv.expires : Date.parse(inv.expires) / 1000;
         const key = inv.state ?? (inv.revoked ? 'revoked' : exp < now ? 'expired' : inv.uses >= inv.max_uses ? 'used_up' : 'active');
         const live = key === 'active';
-        const action = live ? h('button.pill-btn', {type: 'button', 'aria-label': `撤销邀请码 ${inv.label || inv.id}`, onclick: async () => {
-          if (!await this.ui.confirm({title: '撤销邀请码？', body: `「${inv.label}」撤销后不能再兑换，已兑换的账号不受影响。`,
-            action: '撤销', danger: true})) return;
+        const action = live ? h('button.pill-btn', {type: 'button', 'aria-label': t('revokeLabel', {name: inv.label || inv.id}), onclick: async () => {
+          if (!await this.ui.confirm({title: t('revokeTitle'), body: t('revokeBody', {label: inv.label}),
+            action: t('revoke'), danger: true})) return;
           try {
             action.disabled = true;
             await this.call(ADMIN_API.revokeInvite(inv.id));
-            this.ui.toast('已撤销。');
+            this.ui.toast(t('revoked'));
             await loadInvites();
           } catch (error) {
             this.ui.toast(error.message);
           } finally {
             action.disabled = false;
           }
-        }}, '撤销') : h('button.pill-btn.danger-text', {type: 'button', 'aria-label': `删除邀请码记录 ${inv.label || inv.id}`, onclick: async () => {
-          if (!await this.ui.confirm({title: '删除历史记录？', body: `「${inv.label}」将从邀请码列表移除，审计记录仍会保留。`,
-            action: '删除记录', danger: true})) return;
+        }}, t('revoke')) : h('button.pill-btn.danger-text', {type: 'button', 'aria-label': t('deleteLabel', {name: inv.label || inv.id}), onclick: async () => {
+          if (!await this.ui.confirm({title: t('deleteTitle'), body: t('deleteBody', {label: inv.label}),
+            action: t('deleteRecord'), danger: true})) return;
           try {
             action.disabled = true;
             await this.call(ADMIN_API.deleteInvite(inv.id));
-            this.ui.toast('历史记录已删除。');
+            this.ui.toast(t('recordDeleted'));
             await loadInvites();
           } catch (error) {
             this.ui.toast(error.message);
           } finally {
             action.disabled = false;
           }
-        }}, '删除记录');
+        }}, t('deleteRecord'));
         return h('div.item',
           h('div.item-text',
             h('div.item-title', inv.label || inv.id),
-            h('div.item-sub', `${STATES[key] ?? key} · 已用 ${inv.uses ?? 0}/${inv.max_uses ?? '?'} · 并发 ${inv.max_sessions || '不限'} · ` +
-              `${minutes(inv)} · 到期 ${when(inv.expires)}`)),
+            h('div.item-sub', t('inviteSub', {state: known('state', key) ?? key, uses: inv.uses ?? 0,
+              max: inv.max_uses ?? '?', sessions: inv.max_sessions || t('unlimited'), minutes: minutes(inv),
+              expires: when(inv.expires)}))),
           h('div.invite-item-actions', action));
-      }) : [h('div.item', h('div.item-sub', total ? '这一页没有记录' : '还没有符合条件的邀请码'))]));
+      }) : [h('div.item', h('div.item-sub', total ? t('emptyPage') : t('noInvites')))]));
       const first = total ? offset + 1 : 0;
       const last = Math.min(offset + invites.length, total);
-      range.textContent = total ? `${first}–${last} / 共 ${total} 条` : '共 0 条';
+      range.textContent = total ? t('range', {first, last, total}) : t('rangeEmpty');
       prev.disabled = offset <= 0;
       next.disabled = offset + invites.length >= total;
     };
@@ -457,17 +442,17 @@ export class AdminView {
     try {
       qr.append(qrSvg(link));
     } catch {
-      qr.textContent = '无法生成二维码';
+      qr.textContent = t('noQr');
     }
     this.secret.replaceChildren(h('div.card.stack-12.secret-card',
-      h('div.label', `新邀请码 · ${label}`),
+      h('div.label', t('newInvite', {label})),
       h('div.row-10.space', h('code.mono.user-code.small-code', code),
-        h('button.copy-btn', {type: 'button', 'aria-label': '复制邀请码', onclick: () => this.copy(code, '已复制邀请码')}, '复制')),
+        h('button.copy-btn', {type: 'button', 'aria-label': t('copyInvite'), onclick: () => this.copy(code, t('inviteCopied'))}, t('copy'))),
       qr,
-      h('p.note', '只显示这一次，关闭后无法再查看。对方扫码或打开链接即可进入登录页并自动填好邀请码。'),
+      h('p.note', t('secretNote')),
       h('div.row-10',
-        h('button.btn.btn-quiet.btn-48.grow', {type: 'button', onclick: () => this.copy(link, '已复制邀请链接')}, '复制链接'),
-        h('button.btn.btn-quiet.btn-48.grow', {type: 'button', onclick: () => this.dropSecret()}, '关闭'))));
+        h('button.btn.btn-quiet.btn-48.grow', {type: 'button', onclick: () => this.copy(link, t('linkCopied'))}, t('copyLink')),
+        h('button.btn.btn-quiet.btn-48.grow', {type: 'button', onclick: () => this.dropSecret()}, t('close')))));
     this.secret.scrollIntoView?.({block: 'start'});
   }
 
@@ -479,9 +464,10 @@ export class AdminView {
 
   renderUsers() {
     const panel = this.panels.users;
-    const search = h('input.input', {type: 'search', placeholder: '搜索名字或 ID', enterkeyhint: 'search'});
+    const search = h('input.input', {type: 'search', placeholder: t('searchUsers'), enterkeyhint: 'search'});
     const box = h('div.list');
-    const filters = [['全部', {}], ['待审批', {status: 'pending'}], ['已停用', {status: 'disabled'}], ['管理员', {role: 'admin'}]];
+    const filters = [[t('filter.all'), {}], [t('filter.pending'), {status: 'pending'}], [t('filter.disabled'), {status: 'disabled'}],
+      [t('filter.admin'), {role: 'admin'}]];
     let filter = {};
     let timer;
     const reload = () => this.loadUsers(box, search.value.trim(), filter);
@@ -510,7 +496,7 @@ export class AdminView {
     const needle = q.toLowerCase();
     if (needle) users = users.filter(u => `${u.display_name} ${u.id} ${u.source} ${sourceLabel(u.source)}`.toLowerCase().includes(needle));
     users.sort((a, b) => (a.status === 'pending' ? -1 : 0) - (b.status === 'pending' ? -1 : 0));
-    if (!users.length) return box.replaceChildren(h('div.item', h('div.item-sub', q ? '没有匹配的用户' : '还没有用户')));
+    if (!users.length) return box.replaceChildren(h('div.item', h('div.item-sub', q ? t('noMatch') : t('noUsers'))));
     box.replaceChildren(...users.map(u => this.userItem(u, () => this.loadUsers(box, q, filter))));
   }
 
@@ -520,10 +506,10 @@ export class AdminView {
     const summary = h('button.item.item-button', {type: 'button', 'aria-expanded': 'false'},
       h('div.avatar.avatar-sm', [...(u.display_name || u.id)][0]),
       h('div.item-text',
-        h('div.item-title', u.display_name || u.id, u.role === 'admin' ? h('span.role', '管理员') : null, me ? h('span.role', '我') : null),
-        h('div.item-sub', [sourceLabel(u.source), `并发 ${u.max_sessions || '不限'}`, minutes(u),
-          u.used_seconds_today ? `今日 ${Math.round(u.used_seconds_today / 60)} 分钟` : null,
-          u.active_sessions ? `通话中 ${u.active_sessions}` : null].filter(Boolean).join(' · '))),
+        h('div.item-title', u.display_name || u.id, u.role === 'admin' ? h('span.role', t('role.admin')) : null, me ? h('span.role', t('me')) : null),
+        h('div.item-sub', [sourceLabel(u.source), t('concurrent', {n: u.max_sessions || t('unlimited')}), minutes(u),
+          u.used_seconds_today ? t('today', {n: Math.round(u.used_seconds_today / 60)}) : null,
+          u.active_sessions ? t('inCallCount', {n: u.active_sessions}) : null].filter(Boolean).join(' · '))),
       badge);
     const editor = h('div.user-editor.stack-12', {hidden: true});
     const wrap = h('div.user-wrap', summary, editor);
@@ -548,44 +534,45 @@ export class AdminView {
     };
     const actions = [];
     if (u.status === 'pending')
-      actions.push(h('button.btn.btn-primary.btn-48.grow', {type: 'button', onclick: () => act('approve', {}, '已批准。')}, '批准'));
+      actions.push(h('button.btn.btn-primary.btn-48.grow', {type: 'button', onclick: () => act('approve', {}, t('approvedToast'))}, t('approve')));
     if (u.status === 'disabled')
-      actions.push(h('button.btn.btn-quiet.btn-48.grow', {type: 'button', onclick: () => act('enable', {}, '已启用。')}, '启用'));
+      actions.push(h('button.btn.btn-quiet.btn-48.grow', {type: 'button', onclick: () => act('enable', {}, t('enabledToast'))}, t('enable')));
     if (u.status !== 'disabled' && !me)
       actions.push(h('button.btn.btn-danger-outline.btn-48.grow', {type: 'button', onclick: async () => {
-        if (!await this.ui.confirm({title: `停用「${u.display_name}」？`,
-          body: '停用后不能登录或通话，进行中的通话会在几秒内断开。可以随时重新启用。', action: '停用', danger: true})) return;
-        act('disable', {}, '已停用。');
-      }}, '停用'));
+        if (!await this.ui.confirm({title: t('disableTitle', {name: u.display_name}),
+          body: t('disableBody'), action: t('disable'), danger: true})) return;
+        act('disable', {}, t('disabledToast'));
+      }}, t('disable')));
     const sessions = h('input.input.mono', {type: 'number', min: 0, max: 1000, value: u.max_sessions ?? 1, inputmode: 'numeric'});
     const daily = h('input.input.mono', {type: 'number', min: 0, max: 1440,
       value: u.daily_minutes ?? Math.round((u.daily_seconds ?? 0) / 60), inputmode: 'numeric'});
     const admin = u.role === 'admin';
     editor.replaceChildren(...[
-      h('div.kv-mini.mono', [`ID ${u.id}`, u.created ? `创建于 ${when(u.created)}` : null,
-        u.active_devices != null ? `设备 ${u.active_devices}` : null, u.active_keys != null ? `密钥 ${u.active_keys}` : null]
+      h('div.kv-mini.mono', [`ID ${u.id}`, u.created ? t('created', {when: when(u.created)}) : null,
+        u.active_devices != null ? t('devices', {n: u.active_devices}) : null,
+        u.active_keys != null ? t('keys', {n: u.active_keys}) : null]
         .filter(Boolean).join(' · ')),
       actions.length ? h('div.row-10', actions) : null,
       h('div.grid-2',
-        h('label.stack-8', h('span.label', '并发上限（0 不限）'), sessions),
-        h('label.stack-8', h('span.label', '每日分钟（0 不限）'), daily)),
+        h('label.stack-8', h('span.label', t('field.sessions')), sessions),
+        h('label.stack-8', h('span.label', t('field.daily')), daily)),
       h('button.btn.btn-quiet.btn-48', {type: 'button', onclick: () => act('limits',
         {max_sessions: Math.max(0, Math.round(Number(sessions.value) || 0)),
-          daily_minutes: Math.max(0, Math.round(Number(daily.value) || 0))}, '已保存限额。')}, '保存限额'),
-      me ? h('p.note', '这是你自己的账号：不能停用自己或取消自己的管理员。') : null,
+          daily_minutes: Math.max(0, Math.round(Number(daily.value) || 0))}, t('limitsSaved'))}, t('saveLimits')),
+      me ? h('p.note', t('selfNote')) : null,
       h('div.row-10',
         me ? null : h('button.btn.btn-quiet.btn-48.grow', {type: 'button', onclick: async () => {
-          if (!await this.ui.confirm({title: admin ? `取消「${u.display_name}」的管理员？` : `设「${u.display_name}」为管理员？`,
-            body: admin ? '对方将不能再管理用户和邀请码。' : '管理员可以创建邀请码、停用任何账号、断开任何人的通话。',
-            action: '确定', danger: true})) return;
-          act('role', {role: admin ? 'user' : 'admin'}, admin ? '已取消管理员。' : '已设为管理员。');
-        }}, admin ? '取消管理员' : '设为管理员'),
+          if (!await this.ui.confirm({title: t(admin ? 'demoteTitle' : 'promoteTitle', {name: u.display_name}),
+            body: admin ? t('demoteBody') : t('promoteBody'),
+            action: t('confirm'), danger: true})) return;
+          act('role', {role: admin ? 'user' : 'admin'}, admin ? t('demoted') : t('promoted'));
+        }}, admin ? t('demote') : t('promote')),
         h('button.btn.btn-danger-outline.btn-48.grow', {type: 'button', onclick: async () => {
-          if (!await this.ui.confirm({title: `让「${u.display_name}」在所有设备上退出？`,
-            body: `吊销该用户的全部登录（网页、Pi 设备）${me ? '，包括你现在这台' : ''}。个人密钥不受影响。`,
-            action: '全部退出', danger: true})) return;
-          act('logout', {}, '已让该用户全部退出。');
-        }}, '全部退出'))].filter(Boolean));
+          if (!await this.ui.confirm({title: t('logoutTitle', {name: u.display_name}),
+            body: me ? t('logoutBodySelf') : t('logoutBody'),
+            action: t('logoutAll'), danger: true})) return;
+          act('logout', {}, t('loggedOut'));
+        }}, t('logoutAll')))].filter(Boolean));
   }
 
   // ------------------------------------------------------------ live sessions + monitor
@@ -594,7 +581,7 @@ export class AdminView {
   async renderSessions(quiet = false) {
     const panel = this.panels.sessions;
     if (this.viewing) return; // a transcript is open; its own timer refreshes it
-    if (!quiet) panel.replaceChildren(h('div.list', h('div.item', h('div.item-sub', '加载中…'))));
+    if (!quiet) panel.replaceChildren(h('div.list', h('div.item', h('div.item-sub', t('loading')))));
     let data;
     try {
       data = await this.call(ADMIN_API.sessions());
@@ -612,47 +599,47 @@ export class AdminView {
     this.monitorConfig = monitor;
     const parts = [monitorNote(monitor)];
     const box = h('div.list');
-    if (!sessions.length) box.append(h('div.item', h('div.item-sub', '现在没有进行中的通话')));
+    if (!sessions.length) box.append(h('div.item', h('div.item-sub', t('noCalls'))));
     for (const s of sessions) {
       const sid = s.sid ?? s.id;
       const lag = s.input_lag_ms;
       const open = monitor?.enabled ? () => this.openTranscript(sid) : undefined;
       box.append(h('div.item.session-item',
         h(open ? 'button.item-text.item-button.session-open' : 'div.item-text', open ? {type: 'button', onclick: open} : {},
-          h('div.item-title', name(s), s.speaking ? h('span.role.speaking', SPEAKING[s.speaking] ?? s.speaking) : null),
+          h('div.item-title', name(s), s.speaking ? h('span.role.speaking', known('speaking', s.speaking) ?? s.speaking) : null),
           h('div.item-sub', sessionFacts(s).join(' · ')),
           h('div.item-sub.mono', [s.codec === 'opus' ? 'Opus' : s.codec ? 'PCM' : null, s.worker,
-            lag != null ? `延迟 ${lag} ms` : null, s.idle_s > 5 ? `静默 ${Math.round(s.idle_s)} s` : null]
+            lag != null ? t('lag', {n: lag}) : null, s.idle_s > 5 ? t('idle', {n: Math.round(s.idle_s)}) : null]
             .filter(Boolean).join(' · '))),
         h('button.pill-btn.danger-text', {type: 'button', onclick: async () => {
-          if (!await this.ui.confirm({title: '断开这个通话？', body: `「${name(s)}」的通话会立即结束，对方可以重新开始。`,
-            action: '断开', danger: true})) return;
+          if (!await this.ui.confirm({title: t('disconnectTitle'), body: t('disconnectBody', {name: name(s)}),
+            action: t('disconnect'), danger: true})) return;
           try {
             await this.call(ADMIN_API.disconnect(sid));
-            this.ui.toast('已断开。');
+            this.ui.toast(t('disconnected'));
             this.renderSessions(true);
             this.loadStatus();
           } catch (error) {
             this.ui.toast(error.message);
           }
-        }}, '断开')));
+        }}, t('disconnect'))));
     }
-    parts.push(h('div.label', `在线 ${sessions.length} 路`), box);
+    parts.push(h('div.label', t('online', {n: sessions.length})), box);
     if (queue.length) {
-      parts.push(h('div.label', `排队中 ${queue.length} 人`), h('div.list', queue.map(q => h('div.item',
+      parts.push(h('div.label', t('queued', {n: queue.length})), h('div.list', queue.map(q => h('div.item',
         h('div.item-text', h('div.item-title', `${q.position}. ${name(q)}`),
-          h('div.item-sub.mono', `已等待 ${duration(q.waited_s)}`))))));
+          h('div.item-sub.mono', t('waited', {duration: duration(q.waited_s)})))))));
     }
     if (monitor?.enabled) {
       const hours = Math.round((monitor.keep_seconds ?? 86400) / 3600);
-      parts.push(h('div.label', `最近结束（${hours} 小时内，最多 ${monitor.max_sessions ?? 200} 个）`),
-        h('div.list', recent.length ? recent.map(t => h('button.item.item-button.session-open', {type: 'button',
-          onclick: () => this.openTranscript(t.sid)},
-          h('div.item-text', h('div.item-title', name(t)),
-            h('div.item-sub', [...sessionFacts(t), endReason(t.end_reason)].join(' · '))))) :
-          h('div.item', h('div.item-sub', '还没有结束的通话'))));
+      parts.push(h('div.label', t('recent', {hours, max: monitor.max_sessions ?? 200})),
+        h('div.list', recent.length ? recent.map(r => h('button.item.item-button.session-open', {type: 'button',
+          onclick: () => this.openTranscript(r.sid)},
+          h('div.item-text', h('div.item-title', name(r)),
+            h('div.item-sub', [...sessionFacts(r), endReason(r.end_reason)].join(' · '))))) :
+          h('div.item', h('div.item-sub', t('noEnded')))));
     }
-    parts.push(h('p.note', '每 5 秒自动刷新。'));
+    parts.push(h('p.note', t('autoRefresh')));
     panel.replaceChildren(...parts);
   }
 
@@ -666,7 +653,7 @@ export class AdminView {
     const head = h('div.card.stack-8');
     const lines = h('div.transcript', {'aria-live': 'polite'});
     const dropped = h('p.note', {hidden: true});
-    const back = h('button.btn.btn-quiet.btn-48', {type: 'button', onclick: () => this.closeTranscript()}, '返回在线列表');
+    const back = h('button.btn.btn-quiet.btn-48', {type: 'button', onclick: () => this.closeTranscript()}, t('backToOnline'));
     panel.replaceChildren(back, head, monitorNote(this.monitorConfig), dropped, lines);
     const load = async () => {
       if (this.viewing !== view) return;
@@ -684,14 +671,14 @@ export class AdminView {
       head.replaceChildren(
         h('div.item-title', s.name ?? this.nameOf(s.user)),
         h('div.item-sub', sessionFacts(s).join(' · ')),
-        h('div.item-sub', view.live ? (s.speaking ? `进行中 · ${SPEAKING[s.speaking]}` : '进行中 · 每 2.5 秒刷新')
-          : `已结束 · ${endReason(s.end_reason)}`));
+        h('div.item-sub', view.live ? (s.speaking ? t('liveSpeaking', {speaking: known('speaking', s.speaking) ?? s.speaking})
+          : t('liveRefresh')) : t('endedReason', {reason: endReason(s.end_reason)})));
       dropped.hidden = !page.dropped;
-      dropped.textContent = `更早的 ${page.dropped} 条已超出单个会话的保存上限，不再显示。`;
+      dropped.textContent = t('dropped', {n: page.dropped});
       const doc = document.scrollingElement;
       const follow = view.after === 0 || !doc || doc.scrollHeight - doc.scrollTop - doc.clientHeight < 120;
       const entries = list(page, 'entries');
-      if (view.after === 0 && !entries.length) lines.replaceChildren(h('p.note', '还没有对话内容。'));
+      if (view.after === 0 && !entries.length) lines.replaceChildren(h('p.note', t('noConversation')));
       else if (view.after === 0) lines.replaceChildren();
       for (const e of entries) {
         if (e.seq <= view.after) continue;
@@ -735,9 +722,10 @@ export class AdminView {
   renderAudit() {
     const panel = this.panels.audit;
     const box = h('div.list');
-    const more = h('button.btn.btn-quiet.btn-48', {type: 'button'}, '加载更多');
+    const more = h('button.btn.btn-quiet.btn-48', {type: 'button'}, t('more'));
     // every admin read is audited too; those rows are hidden unless asked for
-    const filters = [['操作', ''], ['邀请码', 'invite.'], ['用户', 'user.'], ['登录', 'refresh.'], ['管理', 'admin.'], ['全部', '*']];
+    const filters = [[t('audit.actions'), ''], [t('audit.invites'), 'invite.'], [t('audit.users'), 'user.'],
+      [t('audit.logins'), 'refresh.'], [t('audit.admin'), 'admin.'], [t('audit.all'), '*']];
     let action = '';
     let offset = 0;
     let seen = new Set();
@@ -771,16 +759,16 @@ export class AdminView {
         const extra = auditDetail(e.detail);
         box.append(h('div.item.audit-item',
           h('div.item-text',
-            h('div.item-title', ACTIONS[e.action] ?? e.action),
+            h('div.item-title', known('action', e.action) ?? e.action),
             h('div.item-sub.mono', [when(e.ts), this.nameOf(e.actor),
               e.user_id && e.user_id !== e.actor ? `→ ${this.nameOf(e.user_id)}` : null, e.ip]
               .filter(Boolean).join(' · ')),
             extra ? h('div.item-sub.mono.wrap', extra) : null)));
       }
-      if (!box.childElementCount) box.append(h('div.item', h('div.item-sub', more.hidden === false ? '这一页都是查看记录，点「加载更多」' : '没有记录')));
+      if (!box.childElementCount) box.append(h('div.item', h('div.item-sub', more.hidden === false ? t('onlyViews') : t('noRecords'))));
       offset += entries.length;
       more.hidden = entries.length < PAGE || (total != null && offset >= total);
-      more.textContent = total != null ? `加载更多（${offset}/${total}）` : '加载更多';
+      more.textContent = total != null ? t('moreCount', {offset, total}) : t('more');
       more.disabled = false;
     };
     more.addEventListener('click', load);
@@ -793,7 +781,7 @@ export class AdminView {
       await navigator.clipboard.writeText(text);
       this.ui.toast(done);
     } catch {
-      this.ui.toast('无法自动复制，请长按选择后复制。');
+      this.ui.toast(t('copyFailed'));
     }
   }
 }

@@ -85,6 +85,7 @@ any new seam, and say which surfaces are public and how they are versioned.>
 
 | Design | Status | Summary |
 | --- | --- | --- |
+| [interface-language.md](interface-language.md) | Implemented | English and Chinese in every host through one setting: `LIVECODE_LANGUAGE`, the user config's `language`, the system locale, then English; a header switch in the browser client; model-facing text stays English |
 | [voice-platform.md](voice-platform.md) | Proposed | How one core serves both product lines, Voice Coding and HaaS: the seams and public surfaces are labeled and versioned, a small local voice API comes before any SDK, the hosted gateway and remote executor stay behind a process boundary, and a phased plan with exit criteria |
 
 Not yet in this folder: the **open voice API** (#67, branch `feat/open-voice-api`, as

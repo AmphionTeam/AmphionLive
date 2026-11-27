@@ -3,7 +3,12 @@
 // end of the last command's output. Every field is optional: a computer that sends none keeps the plain detail.
 // Text only (textContent), never HTML: it comes from the computer.
 
-const KIND = {read: '读', edit: '改', run: '跑', search: '搜', other: '·'};
+import {messages} from './i18n.js';
+import TEXT from './locales/task-card.js';
+
+const text = messages(TEXT);
+
+const KIND = {read: text('kind.read'), edit: text('kind.edit'), run: text('kind.run'), search: text('kind.search'), other: '·'};
 const MAX_STEPS = 8;
 const MAX_FILES = 50;
 
@@ -21,7 +26,7 @@ export function attachActivity(card, doc = document) {
   card.process = make('div', 'task-process');
   card.steps = make('ol', 'task-steps');
   card.outputLabel = make('div', 'task-output-label');
-  card.outputLabel.textContent = '命令输出（末尾）';
+  card.outputLabel.textContent = text('output.label');
   card.output = make('pre', 'task-output');
   card.output.tabIndex = 0; // scrollable by keyboard
   card.process.append(card.steps, card.outputLabel, card.output);
@@ -60,7 +65,8 @@ function paint(card) {
 
   const process = steps.length > 0 || Boolean(output);
   card.more.hidden = !process;
-  card.more.textContent = card.expanded ? '收起过程' : `查看过程${steps.length ? `（${steps.length} 步）` : ''}`;
+  card.more.textContent = card.expanded ? text('process.hide')
+    : steps.length ? text('process.showCount', {count: steps.length}) : text('process.show');
   card.more.setAttribute('aria-expanded', String(card.expanded));
   card.process.hidden = !process || !card.expanded;
   card.steps.replaceChildren(...steps.map(s => stepRow(card.steps.ownerDocument, s)));

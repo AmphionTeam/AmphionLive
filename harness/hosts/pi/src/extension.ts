@@ -2,8 +2,8 @@ import type {ExtensionAPI, ExtensionContext} from '@earendil-works/pi-coding-age
 import {isKittyProtocolActive, type AutocompleteItem, type KeyId} from '@earendil-works/pi-tui';
 import {failureReason} from '@amphionlive/core/host-support';
 import {
-  DETAILS_HINT,
   LiveCodeController,
+  detailsHint,
   diagnosticLog,
   liveCompletions as completeLive,
   type ActionShell,
@@ -17,6 +17,7 @@ import {PiHarnessAdapter} from './adapter.js';
 import type {LiveCodeListProgress} from './export.js';
 import {TalkKey, talkKeyEvent} from './push-to-talk.js';
 import {openSetup} from './setup.js';
+import {text as piText} from './messages.js';
 import type {LiveRecorder} from './recording.js';
 
 export interface LiveCodeExtensionDependencies extends ControllerDependencies {
@@ -33,15 +34,21 @@ const EXPORT_WIDGET_KEY = 'livecode-export';
 const TALK_KEY = (process.env.LIVECODE_PTT_KEY?.trim().toLowerCase() || 'f8') as KeyId;
 const TALK_KEY_NAME = TALK_KEY.toUpperCase();
 
-/** How `/live` reads in Pi: its name, and that a key is held to talk. */
+/** How `/live` reads in Pi: its name, and that a key is held to talk, in the current language. */
 const PI_SHELL: ActionShell = {
   product: 'Pi',
   talk: {
     key: TALK_KEY_NAME,
-    instruction: `hold ${TALK_KEY_NAME} to talk, or tap it to say one thing`,
-    hint: `Hold ${TALK_KEY_NAME} to talk.`,
+    get instruction() {
+      return piText('talk.instruction', {key: TALK_KEY_NAME});
+    },
+    get hint() {
+      return piText('talk.hint', {key: TALK_KEY_NAME});
+    },
   },
-  composer: 'editor',
+  get composer() {
+    return piText('composer');
+  },
 };
 
 /** The tool the coding agent calls to have the voice tell the user something. */
@@ -97,8 +104,7 @@ export function createLiveCodeExtension(
     shell.controller = controller;
 
     pi.registerCommand('live', {
-      description:
-        'Start, stop, or toggle LiveCode voice, switch push-to-talk, typed input, agent notices or session recording on or off, pick audio devices, show or configure the voice frontend, switch FlexiSLM between Q&A and delegation, change the voice, or export a past session',
+      description: piText('command.live'),
       getArgumentCompletions: liveCompletions,
       handler: async (args, context) => {
         await runSafely(shell, context, () => controller.run(args));
@@ -168,14 +174,14 @@ export function createLiveCodeExtension(
     });
 
     pi.registerShortcut('ctrl+shift+l', {
-      description: 'Toggle LiveCode voice session',
+      description: piText('shortcut.toggle'),
       handler: async context => {
         await runSafely(shell, context, () => controller.toggle());
       },
     });
 
     pi.registerShortcut('ctrl+shift+m', {
-      description: 'Mute or unmute the LiveCode microphone',
+      description: piText('shortcut.mute'),
       handler: async context => {
         await runSafely(shell, context, () => controller.toggleMuted());
       },
@@ -218,7 +224,9 @@ export function createLiveCodeExtension(
 class PiShell implements HostShell {
   readonly product = PI_SHELL.product;
   readonly talk = PI_SHELL.talk;
-  readonly composer = PI_SHELL.composer;
+  get composer(): string {
+    return PI_SHELL.composer;
+  }
   readonly actions: HostShell['actions'];
   controller: LiveCodeController | undefined;
   private context: ExtensionContext | undefined;
@@ -330,7 +338,7 @@ class PiShell implements HostShell {
   ): Promise<void> {
     const context = this.context;
     if (!context || context.mode !== 'tui') {
-      this.adapter.ui.notify('LiveCode setup needs the interactive terminal.', 'info');
+      this.adapter.ui.notify(piText('setup.needsInteractive'), 'info');
       return;
     }
     await openSetup(context, rows, hint, apply);
@@ -347,7 +355,7 @@ async function runExport(
   dependencies: LiveCodeExtensionDependencies
 ): Promise<void> {
   if (context.hasUI === false) {
-    context.ui.notify('LiveCode export needs an interactive session.', 'info');
+    context.ui.notify(piText('export.needsInteractive'), 'info');
     return;
   }
   const {NotLiveCodeSessionError, listLiveCodeSessions, writeLiveCodeExport} = await import(
@@ -355,34 +363,35 @@ async function runExport(
   );
   let sessions: Awaited<ReturnType<typeof listLiveCodeSessions>>;
   try {
-    context.ui.setWidget(EXPORT_WIDGET_KEY, ['Scanning sessions…']);
+    context.ui.setWidget(EXPORT_WIDGET_KEY, [piText('export.scanning')]);
     await new Promise(resolve => setImmediate(resolve));
     sessions = await listLiveCodeSessions(dependencies.sessionsDir, progress => {
       context.ui.setWidget(EXPORT_WIDGET_KEY, [formatExportProgress(progress)]);
     });
   } catch (error) {
-    context.ui.notify(`LiveCode export failed: ${failureReason(error)}`, 'error');
+    context.ui.notify(piText('export.failed', {reason: failureReason(error)}), 'error');
     return;
   } finally {
     context.ui.setWidget(EXPORT_WIDGET_KEY, undefined);
   }
   if (sessions.length === 0) {
-    context.ui.notify('No LiveCode sessions to export.', 'info');
+    context.ui.notify(piText('export.none'), 'info');
     return;
   }
   const labels = uniqueLabels(sessions);
-  const selected = await context.ui.select('Export a LiveCode session', ['all', ...labels]);
+  const all = piText('export.all');
+  const selected = await context.ui.select(piText('export.pick'), [all, ...labels]);
   if (!selected) return;
   const index = labels.indexOf(selected);
-  const chosen = selected === 'all' ? sessions : index >= 0 ? [sessions[index]] : [];
+  const chosen = selected === all ? sessions : index >= 0 ? [sessions[index]] : [];
   if (chosen.length === 0) return;
   const confirmed = await context.ui.confirm(
-    'Export session log',
-    selected === 'all'
-      ? `Write the full LiveCode log for all ${sessions.length} ${
-          sessions.length === 1 ? 'session' : 'sessions'
-        }?`
-      : `Write the full LiveCode log for ${chosen[0].id}?`
+    piText('export.confirmTitle'),
+    selected === all
+      ? piText(sessions.length === 1 ? 'export.confirmAllOne' : 'export.confirmAllMany', {
+          count: sessions.length,
+        })
+      : piText('export.confirmOne', {id: chosen[0].id})
   );
   if (!confirmed) return;
   // One session that cannot be exported must not stop the others.
@@ -408,18 +417,16 @@ async function runExport(
 
 function exportSummary(written: string[], skipped: string[], failed: string[]): string {
   if (written.length + skipped.length + failed.length === 1) {
-    if (written.length === 1) return `LiveCode log written to ${written[0]}`;
-    if (skipped.length === 1) {
-      return `Nothing to export: ${skipped[0]} has no LiveCode voice on its current branch.`;
-    }
-    return `LiveCode export failed for ${failed[0]}.${DETAILS_HINT}`;
+    if (written.length === 1) return piText('export.written', {path: written[0]});
+    if (skipped.length === 1) return piText('export.skippedOne', {id: skipped[0]});
+    return piText('export.failedOne', {id: failed[0], details: detailsHint()});
   }
   const parts: string[] = [];
-  if (written.length > 0) parts.push(`LiveCode logs written:\n${written.join('\n')}`);
-  if (skipped.length > 0) {
-    parts.push(`Skipped, no LiveCode voice on the current branch:\n${skipped.join('\n')}`);
+  if (written.length > 0) parts.push(`${piText('export.writtenMany')}\n${written.join('\n')}`);
+  if (skipped.length > 0) parts.push(`${piText('export.skippedMany')}\n${skipped.join('\n')}`);
+  if (failed.length > 0) {
+    parts.push(`${piText('export.failedMany')}\n${failed.join('\n')}${detailsHint()}`);
   }
-  if (failed.length > 0) parts.push(`Failed:\n${failed.join('\n')}${DETAILS_HINT}`);
   return parts.join('\n');
 }
 
@@ -437,8 +444,12 @@ function formatExportProgress(progress: LiveCodeListProgress): string {
   const ratio = progress.total === 0 ? 0 : progress.loaded / progress.total;
   const filled = Math.min(width, Math.round(ratio * width));
   const bar = `${'█'.repeat(filled)}${'░'.repeat(width - filled)}`;
-  const noun = progress.found === 1 ? 'session' : 'sessions';
-  return `Scanning sessions  ${bar}  ${progress.loaded}/${progress.total} · ${progress.found} ${noun}`;
+  return piText(progress.found === 1 ? 'export.progressOne' : 'export.progressMany', {
+    bar,
+    loaded: progress.loaded,
+    total: progress.total,
+    found: progress.found,
+  });
 }
 
 async function runSafely(
