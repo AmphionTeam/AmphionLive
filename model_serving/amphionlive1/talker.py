@@ -307,6 +307,17 @@ def _boundary_after(text: str, end: int) -> bool:
             and _is_cjk(rest[0]) and _is_cjk(rest[1]))
 
 
+def dots_encode(tokenizer, said: str) -> tuple[list[int], list[int]]:
+    """dots token ids of ``said`` and each token's end offset in ``said``, piece by piece (``talker_text.dots_pieces``:
+    no space glued to a Chinese character)."""
+    ids, ends = [], []
+    for start, stop in talker_text.dots_pieces(said):
+        enc = tokenizer(said[start:stop], add_special_tokens=False, return_offsets_mapping=True)
+        ids.extend(enc.input_ids)
+        ends.extend(start + end for _, end in enc['offset_mapping'])
+    return ids, ends
+
+
 def mimo_decode(model, ids: list[int], keep_special: bool = False) -> str:
     if not ids:
         return ''
@@ -607,9 +618,8 @@ class TalkerWorker:
                 if placed != reply.setdefault('tags', []) and self.log is not None:
                     self.log(f'[talker] tags {placed}')
                 reply['tags'] = placed
-            enc = self.model.dots.tokenizer(said, add_special_tokens=False, return_offsets_mapping=True)
-            reply['dots'] = (list(enc.input_ids), [end for _, end in enc['offset_mapping']], said, said_ends,
-                             stable == len(text))
+            ids, token_ends = dots_encode(self.model.dots.tokenizer, said)
+            reply['dots'] = (ids, token_ends, said, said_ends, stable == len(text))
         dots_ids, ends, said, said_ends, whole = reply['dots']
         j = reply['pushed']
         final = j < len(ends) and ((reply['text_finished'] and whole) or _boundary_after(said, ends[j]))

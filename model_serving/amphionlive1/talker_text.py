@@ -97,42 +97,63 @@ def zh_int(n: int) -> str:
             if d:
                 if zero and out:
                     out += '零'
-                out += _ZH_DIG[d] + units[i]
+                out += ('两' if d == 2 and i == 3 else _ZH_DIG[d]) + units[i]     # 2000: 两千, not 二千
                 zero = False
             else:
                 zero = True
         return out
-    parts, big = [], ['', '万', '亿', '万亿']
-    i = 0
+    # Groups of four digits, read from the highest: a group below 1000 after a higher one, or after an empty one,
+    # starts with 零 ("10050" 一万零五十, "100010000" 一亿零一万; the low-to-high version said 零一万五十).
+    groups, big = [], ['', '万', '亿', '万亿']
     while n:
         n, chunk = divmod(n, 10000)
-        if chunk:
-            s = below_10k(chunk)
-            if parts and chunk < 1000:
-                s = '零' + s
-            parts.append(s + big[i])
-        elif parts and not parts[-1].startswith('零'):
-            parts.append('零')
-        i += 1
-    text = ''.join(reversed(parts)).rstrip('零')
+        groups.append(chunk)
+    text, gap = '', False
+    for i in range(len(groups) - 1, -1, -1):
+        chunk = groups[i]
+        if not chunk:
+            gap = gap or bool(text)
+            continue
+        if text and (gap or chunk < 1000):
+            text += '零'
+        text += ('两' if chunk == 2 and i and not text else below_10k(chunk)) + big[i]     # 20000: 两万
+        gap = False
     return text[1:] if text.startswith('一十') else text
+
+
+# Chinese reads a year digit by digit: "2026年", a cohort "2023 级", a graduating class "2026 届".
+_ZH_YEAR_AFTER = ('年', '级', '届')
+# Measure words after which 2 is read 两 ("2 位" -> 两位). Not 月 ("2 月" is February), 号, 楼 or 级 (二级).
+_ZH_LIANG = '万千百亿个只件位条次天年岁本台张辆篇种家周项所门首部份倍场名人页遍句段层双对杯块点分秒小'
+
+
+def zh_year_like(raw: str, before: str, after: str) -> bool:
+    """A four-digit number Chinese reads digit by digit: before 年 / 级 / 届, or a year (1900-2099) right after a
+    Latin name ("ISCSLP 2026", "NCMMSC 2026"). The Thinker often writes a space around numbers in Chinese text
+    ("2026 级"), so the neighbours are looked at without it."""
+    if not (len(raw) == 4 and raw.isdigit()):
+        return False
+    after, before = after.lstrip(), before.rstrip()
+    if after.startswith(_ZH_YEAR_AFTER):
+        return True
+    return 1900 <= int(raw) <= 2099 and bool(before) and before[-1].isascii() and before[-1].isalpha()
 
 
 def zh_number(raw: str, before: str, after: str) -> str:
     whole, _, frac = raw.replace(',', '').partition('.')
-    if after.startswith('年') and len(whole) == 4 and not frac:   # 2020年 -> 二零二零年
+    if not frac and ',' not in raw and zh_year_like(whole, before, after):   # 2020年 -> 二零二零年
         return ''.join(_ZH_DIG[int(c)] for c in whole)
     if len(whole) > 12 or (len(whole) >= 7 and whole.startswith('1') and not frac and ',' not in raw):
         return ''.join(_ZH_DIG[int(c)] for c in whole)           # phone-like strings digit by digit
     words = zh_int(int(whole)) if len(whole) < 16 else ''.join(_ZH_DIG[int(c)] for c in whole)
-    if whole == '2' and not frac and after[:1] in '个只件位条次天年月岁本台张辆':
+    if whole == '2' and not frac and after.lstrip()[:1] and after.lstrip()[:1] in _ZH_LIANG:
         words = '两'
     return words + ('点' + ''.join(_ZH_DIG[int(c)] for c in frac) if frac else '')
 
 
 def _say(m: re.Match, text: str, zh: bool) -> str:
     cur, raw = m.group('cur'), m.group('num')
-    before, after = text[max(0, m.start() - 12):m.start()], text[m.end():m.end() + 2]
+    before, after = text[max(0, m.start() - 12):m.start()], text[m.end():m.end() + 4]
     if zh:
         words = zh_number(raw, before, after)
         if m.group('pct'):
@@ -186,7 +207,12 @@ def spoken(text: str) -> tuple[str, list[int]]:
         nxt = matches[k + 1] if k + 1 < len(matches) else None
         gap = _RANGE.match(text, end)
         if nxt is not None and gap is not None and gap.end() == nxt.start():
-            words += ('到' if zh else ' to ') + _say(nxt, text, zh)
+            second = _say(nxt, text, zh)
+            first = m.group('num')
+            if zh and len(first) == 4 and first.isdigit() and zh_year_like(
+                    nxt.group('num'), text[max(0, nxt.start() - 12):nxt.start()], text[nxt.end():nxt.end() + 4]):
+                words = ''.join(_ZH_DIG[int(c)] for c in first)        # "2022–2026 届": both are years
+            words += ('到' if zh else ' to ') + second
             end = nxt.end()
         if not zh and out and out[-1].isdigit():
             words = ' ' + words
@@ -213,3 +239,23 @@ def stable_length(text: str, finished: bool = False) -> int:
     if m and any(w.startswith(m.group(1)) for w in _SCALE_WORDS):
         return m.start()
     return len(text)
+
+
+_SPACE_BEFORE_CJK = re.compile(r'[ \t 　]+(?=[㐀-鿿])')
+
+
+def dots_pieces(said: str) -> list[tuple[int, int]]:
+    """The spans of ``said`` the talker tokenizes one at a time: the text without the spaces right before a Chinese
+    character. The Thinker writes "有 14 位" / "2026 级" / "M.Phil. 硕士生"; dots' byte-level BPE glues such a space to
+    the next character, and " 级" or " 硕" is no token of its own: it becomes two or three byte pieces that dots
+    rarely saw ("级" came out as "g" / "序" / "系", "硕士生" as "俗世生" on call 20261126-145956_delegation-4ac29aa8).
+    Cut there, every piece is ordinary tokens, and a piece's last token is final at once (a space follows it in
+    ``said``). Spaces before Latin text ("比如 FlexiSLM") stay: " Flex" is an ordinary token."""
+    pieces, pos = [], 0
+    for m in _SPACE_BEFORE_CJK.finditer(said):
+        if m.start() > pos:
+            pieces.append((pos, m.start()))
+        pos = m.end()
+    if pos < len(said):
+        pieces.append((pos, len(said)))
+    return pieces
