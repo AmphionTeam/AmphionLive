@@ -56,6 +56,7 @@ const allowedSpecifiers = new Set([
   '@amphionlive/core/host-support',
   '@amphionlive/core/voice-delegation',
   '@amphionlive/core/codex-auth',
+  '@amphionlive/core/locale',
   '@amphionlive/provider-realtime/config',
   '@amphionlive/provider-amphionlive1/contract',
 ]);

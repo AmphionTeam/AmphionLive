@@ -77,6 +77,7 @@ describe('serve.mjs', () => {
   let child: ChildProcess;
   let base: string;
   let port: number;
+  let startup: string;
 
   beforeAll(async () => {
     model = await fakeModel();
@@ -85,7 +86,7 @@ describe('serve.mjs', () => {
     child = spawn(process.execPath, [SERVE, '--port', String(port), '--model', `ws://127.0.0.1:${model.port}`], {
       stdio: ['ignore', 'pipe', 'inherit'],
     });
-    await once(child.stdout!, 'data');
+    startup = String((await once(child.stdout!, 'data'))[0]);
   });
 
   afterAll(() => {
@@ -95,7 +96,7 @@ describe('serve.mjs', () => {
 
   it('tells the app there is no gateway', async () => {
     const response = await fetch(`${base}/auth/methods`);
-    expect(await response.json()).toEqual({local: true});
+    expect(await response.json()).toEqual({local: true, control: true});
     expect((await fetch(`${base}/auth/keys`)).status).toBe(404);
   });
 
@@ -123,6 +124,17 @@ describe('serve.mjs', () => {
   it('names no subprotocol when the client offered none', async () => {
     const {head} = await upgrade(port, [], 'x');
     expect(head).not.toMatch(/sec-websocket-protocol/i);
+  });
+
+  it('prints the 本机配置 link and guards /control/ with its token', async () => {
+    const token = startup.match(/#control=([A-Za-z0-9_-]+)/)![1];
+    expect(startup).toContain(`http://localhost:${port}/app/#control=${token}`);
+    expect((await fetch(`${base}/control/session`)).status).toBe(401);
+    const ok = await fetch(`${base}/control/session`, {headers: {'X-LiveCode-Control': token}});
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ok: true});
+    const foreign = await fetch(`${base}/control/session`, {headers: {'X-LiveCode-Control': token, Origin: 'http://evil.example'}});
+    expect(foreign.status).toBe(403);
   });
 
   it('reports a model server that is not there', async () => {

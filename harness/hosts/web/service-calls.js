@@ -7,6 +7,11 @@
  * Also the 提示词与工具 view any call shows: the system prompt and tools the model reads (session.ready, show_prompt).
  */
 
+import {messages} from './i18n.js';
+import TEXT from './locales/service-calls.js';
+
+const t = messages(TEXT);
+
 let data; // {prompt: {system_prompt, tools, contract}, stores: [...]}, or null outside a demo server
 
 export async function loadServiceCalls() {
@@ -41,7 +46,8 @@ export function servicePromptTools(store) {
   return [...data.prompt.tools.filter(tool => !SERVICE_WITHOUT_TOOLS.includes(tool.name)), ...store.tools];
 }
 
-export const KIND_TITLE = {order: {zh: '点餐', en: 'Ordering'}, returns: {zh: '退换货', en: 'Returns'}};
+/** Each store kind's heading in the page language. */
+export const KIND_TITLE = {order: t('kind.order'), returns: t('kind.returns')};
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -50,35 +56,49 @@ function el(tag, className, text) {
   return node;
 }
 
-/** One tool: its name and description, the parameters folded. */
-function toolItem(tool, own) {
-  const item = el('details', 'prompt-tool');
-  const summary = el('summary');
-  summary.append(el('code', 'prompt-tool-name', tool.name),
-    el('span', `prompt-tool-tag${own ? ' own' : ''}`, own ? '本场景' : '通用'));
-  item.append(summary, el('p', 'prompt-tool-desc', tool.description ?? ''),
-    el('pre', 'prompt-code', JSON.stringify(tool.parameters ?? {}, null, 2)));
-  return item;
+/** The MiMo system prefix, including the separate tools message before the prompt. */
+export function renderMiMoSystemPrompt(systemPrompt, tools = []) {
+  const message = text => `<|im_start|>system\n${text}<|im_end|>`;
+  if (!tools.length) return message(systemPrompt);
+  const definitions = tools.map(tool =>
+    // MiMo's tojson renders one definition per line with spaces after JSON separators.
+    JSON.stringify({type: 'function', function: tool})
+      .replace(/"(?:[^"\\]|\\.)*"|[,:]/g, token => token.length === 1 ? token + ' ' : token));
+  const block = `You are provided with the following tools:\n\n<tools>\n${definitions.join('\n')}\n</tools>`;
+  return message(block) + message(systemPrompt);
 }
 
-/**
- * The system prompt and tools block: ``tools`` in prompt order, ``own`` the names this call or store brings (the
- * rest are the contract's). ``note`` says where they come from.
- */
-export function renderPromptView(container, {systemPrompt, tools = [], own = new Set(), note = ''}) {
+/** The model's system prefix, ready to copy as one piece. */
+export function renderPromptView(container, {systemPrompt, tools = [], note = ''}) {
   container.replaceChildren();
   if (note) container.append(el('p', 'prompt-note', note));
+  const raw = renderMiMoSystemPrompt(systemPrompt, tools);
   const prompt = el('section', 'prompt-block');
   const head = el('div', 'prompt-block-head');
-  head.append(el('h3', '', '系统提示词'), el('span', 'prompt-count', `${systemPrompt.length} 字符`));
-  prompt.append(head, el('pre', 'prompt-code prompt-text', systemPrompt));
-  const list = el('section', 'prompt-block');
-  const toolsHead = el('div', 'prompt-block-head');
-  toolsHead.append(el('h3', '', '工具'), el('span', 'prompt-count', `${tools.length} 个`));
-  list.append(toolsHead);
-  if (!tools.length) list.append(el('p', 'prompt-note', '这通对话没有工具（语音问答模式）。'));
-  for (const tool of tools) list.append(toolItem(tool, own.has(tool.name)));
-  container.append(prompt, list);
+  const text = el('pre', 'prompt-code prompt-text', raw);
+  const copy = el('button', 'pill-btn', t('prompt.copy'));
+  copy.type = 'button';
+  copy.setAttribute('aria-live', 'polite');
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(raw);
+      copy.textContent = t('prompt.copied');
+    } catch {
+      const selection = document.getSelection();
+      if (!selection) {
+        copy.textContent = t('prompt.copyManually');
+        return;
+      }
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      copy.textContent = t('prompt.selected');
+    }
+  });
+  head.append(el('h3', '', t('prompt.title')), el('span', 'prompt-count', t('prompt.tools', {count: tools.length})), copy);
+  prompt.append(head, text);
+  container.append(prompt);
 }
 
 const SPLIT = /\s*[,、]\s*/;
@@ -112,9 +132,9 @@ export function parseMenu(instructions) {
   return sections.some(section => section.items.length) ? {sections, hours} : null;
 }
 
-function menuCard(menu, lang) {
+function menuCard(menu) {
   const box = el('section', 'prompt-block service-menu');
-  box.append(el('h3', '', lang === 'zh' ? '菜单' : '菜单 Menu'));
+  box.append(el('h3', '', t('menu.title')));
   if (menu.hours) box.append(el('p', 'prompt-note', menu.hours));
   for (const section of menu.sections) {
     if (section.name) box.append(el('div', 'menu-category', section.name));
@@ -123,13 +143,13 @@ function menuCard(menu, lang) {
       const head = el('div', 'menu-item-head');
       const name = el('span', 'menu-item-name');
       name.append(el('span', 'menu-item-text', item.name));
-      if (item.soldOut) name.append(el('span', 'menu-tag sold', '今天售罄'));
+      if (item.soldOut) name.append(el('span', 'menu-tag sold', t('menu.soldOut')));
       head.append(name, el('span', 'menu-item-price', item.price));
       row.append(head);
       for (const option of item.options) {
         const line = el('div', 'menu-option');
         const label = el('span', 'menu-option-label', option.label);
-        if (option.required) label.append(el('span', 'menu-tag required', '必选'));
+        if (option.required) label.append(el('span', 'menu-tag required', t('menu.required')));
         const choices = el('span', 'menu-choices');
         choices.append(...option.choices.map(choice => el('span', 'menu-choice', choice)));
         line.append(label, choices);
@@ -144,11 +164,10 @@ function menuCard(menu, lang) {
 /** What a caller needs in front of them: an ordering store's menu, or the orders a returns store's backend knows. */
 export function renderStoreCard(store) {
   const menu = store.kind === 'order' ? parseMenu(store.instructions) : null;
-  if (menu) return menuCard(menu, store.lang);
+  if (menu) return menuCard(menu);
   const box = el('section', 'prompt-block');
   if (store.kind === 'returns' && store.customers.length) {
-    box.append(el('h3', '', '可以查询的订单'),
-      el('p', 'prompt-note', '页面扮演店铺后台：报下面的电话或订单号，lookup_order 会查到这些订单（来自训练数据）；其他号码查不到。'));
+    box.append(el('h3', '', t('orders.title')), el('p', 'prompt-note', t('orders.note')));
     for (const customer of store.customers) box.append(customerCard(customer));
   }
   return box;
@@ -156,14 +175,14 @@ export function renderStoreCard(store) {
 
 function customerCard(customer) {
   const card = el('div', 'service-customer');
-  card.append(el('div', 'service-customer-phone', `电话 ${customer.phone}`));
+  card.append(el('div', 'service-customer-phone', t('customer.phone', {phone: customer.phone})));
   for (const order of customer.orders) {
     const items = order.items.map(item => `${item.name}${item.variant ? ` (${item.variant})` : ''}`
       + `${item.quantity > 1 ? ` ×${item.quantity}` : ''}`).join(', ');
     const line = el('div', 'service-order');
     line.append(el('code', '', order.order_id),
-      el('span', '', ` · ${order.delivered_date ? `${order.delivered_date} 送达` : order.status} · ${items}`
-        + ` · 实付 ${order.total_paid}`));
+      el('span', '', ` · ${order.delivered_date ? t('order.delivered', {date: order.delivered_date}) : order.status}`
+        + ` · ${items} · ${t('order.paid', {total: order.total_paid})}`));
     card.append(line);
   }
   return card;
@@ -175,20 +194,19 @@ export function renderStoreDetails(container, store) {
   const head = el('header', 'service-head');
   const title = el('div', 'service-title');
   title.append(el('h2', '', store.name),
-    el('span', `service-badge${store.split === 'test' ? ' test' : ''}`, store.split === 'test' ? '测试集（未训练）' : '训练集'));
-  const meta = el('p', 'service-meta', `${KIND_TITLE[store.kind].zh} · ${store.lang === 'zh' ? '中文' : 'English'}`
-    + ` · ${store.store_id} · 数据中 ${store.sessions} 通电话，${Math.round(store.greet_first * 100)}% 由客服先开口`);
+    el('span', `service-badge${store.split === 'test' ? ' test' : ''}`, store.split === 'test' ? t('store.test') : t('store.train')));
+  const meta = el('p', 'service-meta', t('store.meta', {kind: KIND_TITLE[store.kind],
+    lang: store.lang === 'zh' ? t('store.langZh') : t('store.langEn'), id: store.store_id, sessions: store.sessions,
+    percent: Math.round(store.greet_first * 100)}));
   head.append(title, meta);
   container.append(head);
   if (store.kind === 'order') {
-    container.append(el('p', 'prompt-note service-hint',
-      '页面扮演店铺后台：确认下单后 place_order 会返回订单号和时间，格式与训练数据相同。'));
+    container.append(el('p', 'prompt-note service-hint', t('store.orderHint')));
   }
   container.append(renderStoreCard(store));
   const prompt = el('div');
   renderPromptView(prompt, {systemPrompt: servicePrompt(store), tools: servicePromptTools(store),
-    own: new Set(store.tools.map(tool => tool.name)),
-    note: '模型读到的系统消息：只有这家店的说明，不带编程助手的通用提示词；工具里不放 memory。'});
+    note: t('store.promptNote')});
   container.append(prompt);
 }
 

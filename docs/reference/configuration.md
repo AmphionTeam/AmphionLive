@@ -32,7 +32,7 @@ repository cannot turn on recording or choose your draft model.
 | Setting | Read from |
 | --- | --- |
 | `frontend` | The active config |
-| `switches`, `draft` | The user config |
+| `switches`, `draft`, `language` | The user config |
 | `memories.json` | The directory of the user config |
 | The `.env` that `/live config apiKey` writes | The directory of the file `/live config` edits: the active config, or the user config when no file exists yet |
 
@@ -63,9 +63,9 @@ ignored.
 
 | Rule | Detail |
 | --- | --- |
-| Keys | One JSON object with `frontend`, `switches`, `draft`, and the legacy `backend`, `audio` and `transcriptPath` |
+| Keys | One JSON object with `language`, `frontend`, `switches`, `draft`, and the legacy `backend`, `audio` and `transcriptPath` |
 | Unknown keys | Stop voice instead of being ignored: `Unknown LiveCode configuration field: <key>` at the top level, `Unknown configuration field: <section>.<key>` in a section |
-| Values | Strings in a section non-empty (the top-level `transcriptPath` any string); switches `true` or `false`; `outputSampleRate` a positive integer; `backend.args` an array of strings |
+| Values | Strings in a section non-empty (the top-level `transcriptPath` any string, `language` one of `auto`, `en`, `zh-CN`); switches `true` or `false`; `outputSampleRate` a positive integer; `backend.args` an array of strings |
 | Fixed values | `provider`, `protocol`, `transport` and `authHeader`: only the values listed below |
 | URLs | `baseUrl` an `http:` or `https:` URL, `websocketUrl` a `ws:` or `wss:` URL, neither with a user name or password |
 | Writes | `/live config` and `/live remember` validate the result, keep the other sections and rewrite the whole file as JSON indented by two spaces |
@@ -73,8 +73,33 @@ ignored.
 Version note: 0.1.0 does not know `draft` or `switches.draft` and rejects a file with
 them; a later `/live remember on` writes `switches.draft`, so a user config shared with a
 0.1.0 install stops voice there until you remove that key. 0.1.0 keeps no saved memories.
+Neither 0.1.0 nor any build before the interface languages knows the top-level `language`
+key: a user config that sets it stops voice there with
+`Unknown LiveCode configuration field: language`, so leave it out of a config such an
+install shares.
 
 ## Keys
+
+### `language`
+
+The language LiveCode's own interface uses: `/live` notices, the status line or footer,
+`/live setup` and the other dialogs, and the DSH pet. What the voice model and the coding
+agent read (prompts, tool descriptions, notices the agent relays) stays English, and so do
+the diagnostic log and errors that come from deeper layers, such as an audio device or a
+frontend that refused a connection.
+
+| Value | Meaning |
+| --- | --- |
+| `auto` (the default) | Follow the system locale: `LC_ALL`, `LC_MESSAGES`, `LANG`, then Node's own locale. Any `zh` locale gives Simplified Chinese, anything else English |
+| `en` | English |
+| `zh-CN` | Simplified Chinese (简体中文) |
+
+Read only from the user config, like `switches`. `LIVECODE_LANGUAGE` wins over it. Pi,
+Claude Code and Codex CLI read it again at each `/live` action, so a change applies to the
+next one without a restart; text a host registers when it loads (the `/live` command
+description, Pi's shortcut names) follows the language at that moment. The browser client
+has its own 中文 / English switch in its header; 本机配置 writes this key for the other
+hosts. Product names, commands, config keys and voice names are never translated.
 
 ### `frontend`
 
@@ -217,6 +242,7 @@ Set these in the environment the host starts with. In Codex CLI, only the
 | `LIVECODE_REALTIME_VOICE` | `marin` | all | `frontend.voice` when the file leaves it unset |
 | `LIVECODE_SAFETY_IDENTIFIER` | unset | all (Codex CLI: from a `.env` file only) | `frontend.safetyIdentifier` when the file leaves it unset |
 | `LIVECODE_LOG` | unset: no log file | Pi, Claude Code, DSH | File diagnostics are appended to, with timestamps; read once when LiveCode loads, so set it before the host starts. No effect in Codex CLI, whose diagnostics go to the session log as `diagnostic` entries |
+| `LIVECODE_LANGUAGE` | unset: [`language`](#language) in the user config, else the system locale | Pi, Claude Code, Codex CLI, DSH | The interface language for this process: `en`, `zh-CN` (any `zh` tag) or `auto`. Wins over the config file |
 | `LIVECODE_PTT_KEY` | `f8` in Pi, `F8` in DSH | Pi, DSH | Push-to-talk key. Pi: a Pi key id such as `f9`. DSH: `F1` to `F12` in any case; anything else gets a warning and keeps `F8` |
 | `LIVECODE_AEC_DELAY_MS` | unset: measured, starting at 50 ms | all | Fixes the echo canceller's delay instead of measuring it: an integer from 0 to 500 (ms). Any other value stops the audio engine as it starts, so voice does not start. Recordings align the two tracks by it, 50 ms when unset |
 | `LIVECODE_RECORD_DIR` | per host, see [Where LiveCode stores data](#where-livecode-stores-data) | all | Where `/live record` writes datasets and recording exports (internal) |
@@ -253,7 +279,7 @@ Do not set these; they are listed for readers of the code.
 | `LIVECODE_AUDIO_BINARY` | the debug build the script makes | `pnpm audio:doctor` | Audio engine binary to test; a path argument wins. Voice sessions ignore it. |
 | `PKG_CONFIG` | set to `/usr/bin/pkg-config` on Linux when that file exists | `pnpm audio:package`, `pnpm audio:doctor` | `pkg-config` for the Rust build; the scripts override any value you set. |
 | `LIVECODE_TEST_CODEX` | `codex` | `scripts/codex-cli-host-smoke.mjs` | Codex CLI executable for the package smoke test. |
-| `PORT`, `AMPHIONLIVE_MODEL_URL` | `8790`, `ws://127.0.0.1:8765` | `harness/hosts/web/serve.mjs` | The browser client's local port and the model server it forwards to; `--port` and `--model` win ([web.md](../get-started/hosts/web.md)). |
+| `PORT`, `AMPHIONLIVE_MODEL_URL` | `8790`, `ws://127.0.0.1:8765` | `harness/hosts/web/serve.mjs` | The browser client's local port and the model server it forwards to; `--port` and `--model` win, and `--open` opens the 本机配置 link in the default browser ([web.md](../get-started/hosts/web.md)). |
 
 ### Codex CLI passes only listed variables
 
@@ -263,6 +289,7 @@ Codex CLI starts LiveCode's MCP server with only the environment variables that
 ```text
 CODEX_HOME  LIVECODE_CODEX_DIR  LIVECODE_CONFIG  LIVECODE_TRUST_PROJECT_CONFIG  LIVECODE_LOG
 LIVECODE_RECORD_DIR  LIVECODE_RECORD_MAX_BYTES  LIVECODE_EXPORT_DIR  LIVECODE_AEC_DELAY_MS
+LIVECODE_LANGUAGE  LANG  LC_ALL  LC_MESSAGES
 LIVECODE_REALTIME_API_KEY  LIVECODE_REALTIME_BASE_URL  LIVECODE_REALTIME_MODEL
 LIVECODE_REALTIME_VOICE  OPENAI_API_KEY  AZURE_OPENAI_API_KEY  DASHSCOPE_API_KEY
 HTTPS_PROXY  HTTP_PROXY  ALL_PROXY  NO_PROXY  https_proxy  http_proxy  all_proxy  no_proxy

@@ -42,7 +42,7 @@ on different conversations, the one that last opened or reconnected its conversa
 voice. Minimizing DSH keeps voice and the pet; quitting DSH ends both.
 
 The pet's first start downloads Electron's runtime; in a checkout,
-`pnpm --filter livecode-dsh exec install-electron` fetches it ahead, and a failed download
+`pnpm --filter @amphionlive/host-dsh exec install-electron` fetches it ahead, and a failed download
 names the command to run ([troubleshooting](../troubleshooting.md#dsh)). A
 crashed pet comes back after 1 s, then after waits that double up to 30 s; it never starts
 voice by itself.
@@ -173,6 +173,11 @@ reason in its tooltip, until voice changes state; while voice is connecting it c
 even before the start command returns. If the host stops answering, the button shows the
 voice state as syncing and reconnects by itself.
 
+The pet, its menu and the voice window follow the LiveCode interface language instead:
+`LIVECODE_LANGUAGE`, else `language` in the [user config](../../reference/configuration.md),
+else the system locale, English when none is English or Chinese. It is read when the pet
+starts.
+
 **The conversation.** Voice starts with the conversation so far, without what DSH adds for
 the agent (workspace instructions, runtime context, skill lists), and is told the
 conversation's workspace, the directory you picked for it or its latest change. So "look
@@ -227,7 +232,6 @@ in [configuration](../../reference/configuration.md#where-livecode-stores-data).
 - No keyboard shortcut turns voice off; with push-to-talk on, the talk key starts it.
 - **F8** does nothing while DSH is minimized or the pet or the voice window has focus.
 - Every `/live` setting is lost when DSH or the plugin restarts.
-- The pet's tooltip and menu and the voice window are in Chinese only.
 - No pet or voice window without the DSH desktop app (the DSH Web profile in a browser).
 - Open items, not checked in the official DSH app: **F8** push-to-talk with a real
   microphone in pet and plain mode; a spoken request, its task and its spoken result while

@@ -17,11 +17,6 @@ export const diagnosticLog: DiagnosticLogger | undefined = process.env.LIVECODE_
     }
   : undefined;
 
-/** Appended to a failure notice whose details went to the diagnostic log, not the screen. */
-export const DETAILS_HINT = process.env.LIVECODE_LOG
-  ? ' Details are in LIVECODE_LOG.'
-  : ' Set LIVECODE_LOG to keep the details.';
-
 /** The transports a host can inject for hardware- and account-free tests. */
 export interface TransportDependencies {
   createAudioEngine?: () => AudioEngine;

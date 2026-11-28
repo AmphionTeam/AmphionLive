@@ -6,6 +6,7 @@ import {Auth} from './auth.js';
 import {Waveform} from './waveform.js';
 import {AdminView} from './admin.js';
 import {MemoryView} from './memory.js';
+import {ControlApi, ControlView, takeControlToken} from './control.js';
 import {VoiceprintView} from './voiceprint.js';
 import {attachActivity, hasSummary, renderActivity} from './task-card.js';
 import {icon, mountIcons} from './ui-icons.js';
@@ -16,20 +17,25 @@ import {MAX_SECONDS as CLONE_MAX_SECONDS, cloneWavUrl, forgetClone, loadClone, p
   from './voice-clone.js';
 import {KIND_TITLE, SERVICE_WITHOUT_TOOLS, ServiceBackend, loadServiceCalls, renderPromptView, renderStoreCard,
   renderStoreDetails, serviceStore, serviceStores} from './service-calls.js';
+import {rememberMode, restoreMode} from './mode-prefs.js';
+import {language, messages, mountLanguageSwitch, translatePage} from './i18n.js';
+import PAGE_TEXT from './locales/page.js';
+import APP_TEXT from './locales/app.js';
 
 const $ = id => document.getElementById(id);
-const VIEWS = ['login', 'ready', 'talking', 'busy', 'tokens', 'keys', 'admin', 'agents', 'memory', 'voiceprint'];
+const tr = messages(APP_TEXT);
+const VIEWS = ['login', 'ready', 'talking', 'busy', 'tokens', 'keys', 'admin', 'agents', 'memory', 'voiceprint', 'control'];
 const PREFS = {promptLanguage: 'livecode.app.promptLanguage', voice: 'livecode.app.voice', server: 'livecode.app.server', codec: 'livecode.app.codec',
   mode: 'livecode.app.mode', agent: 'livecode.app.agent', labs: 'livecode.app.labs', details: 'livecode.app.details',
   voiceprint: 'livecode.app.voiceprint', execution: 'livecode.app.execution', serverAgent: 'livecode.app.serverAgent',
   demoDelegate: 'livecode.app.demoDelegate', liveCaptions: 'livecode.app.liveCaptions',
   serviceTab: 'livecode.app.serviceTab', serviceLang: 'livecode.app.serviceLang', serviceStore: 'livecode.app.serviceStore'};
 const LOGIN_ERRORS = {
-  expired: '登录已过期，请重新登录。',
-  identity: '没能确认你的飞书身份，请重试，或使用邀请码。',
-  unavailable: '飞书登录暂时不可用，请稍后再试，或使用邀请码。',
-  account: '你的账号还未开通或已被停用，请联系管理员。',
-  busy: '登录的人有点多，请稍后再试。',
+  expired: tr('login.expired'),
+  identity: tr('login.identity'),
+  unavailable: tr('login.unavailable'),
+  account: tr('login.account'),
+  busy: tr('login.busy'),
 };
 const theme = getComputedStyle(document.documentElement);
 const COLORS = {accent: theme.getPropertyValue('--accent').trim(), userWave: theme.getPropertyValue('--user-wave').trim(),
@@ -70,6 +76,10 @@ let waveLoop = false;
 let adminView;
 let memoryView;
 let voiceprintView;
+let controlView; // 本机配置: only with serve.mjs on this computer and its #control=<token> link
+const controlFresh = /(?:^#|&)control=/.test(location.hash); // opened from the link serve.mjs printed
+const controlToken = takeControlToken();
+let controlBack = 'ready';
 let preview; // the demo workspace view in a call (workspace-preview.js); shows nothing outside a demo server
 let readyPreview; // the same on the start screen, for the workspace picked there
 let voiceprintsOn = false; // the gateway has the service and this credential is an account
@@ -141,6 +151,14 @@ function loginError(text) {
 // ---------------------------------------------------------------- boot
 
 async function boot() {
+  document.documentElement.lang = language;
+  translatePage(messages(PAGE_TEXT));
+  // Switching reloads the page, which would drop a call in progress.
+  mountLanguageSwitch($('languageSwitch'), {beforeSwitch: () => {
+    if (!call) return true;
+    toast(messages(PAGE_TEXT)('language.endCallFirst'));
+    return false;
+  }});
   mountIcons();
   wireLogin();
   wireReady();
@@ -188,14 +206,15 @@ async function boot() {
       loginError(error.message);
     }
   }
-  if (ssoError !== null && !auth.signedIn) loginError(LOGIN_ERRORS[ssoError] ?? '登录没有完成，请重试。');
+  if (ssoError !== null && !auth.signedIn) loginError(LOGIN_ERRORS[ssoError] ?? tr('login.incomplete'));
   if (restored === 'none') {
     await methodsLoaded;
     show('login');
     if (invite) $('inviteName').focus();
   } else {
     afterLogin();
-    if (invite) toast('你已经登录了，这个邀请码可以留给别人使用。', 5000);
+    if (restored === 'local') setupControl();
+    if (invite) toast(tr('login.alreadySignedIn'), 5000);
   }
 
   const unsupported = audioSupport();
@@ -208,10 +227,35 @@ async function boot() {
   }
 }
 
+/** serve.mjs on this computer: show 本机配置 once the token checks out; opened from the startup link, go straight there. */
+async function setupControl() {
+  if (!methods.control) return;
+  if (!controlToken) {
+    $('controlHint').textContent = tr('control.openFromLink');
+    $('controlHint').hidden = false;
+    return;
+  }
+  controlView = new ControlView($('controlRoot'), new ControlApi(controlToken), {
+    toast, icon, copy: text => copy(text, tr('copy.command')),
+    confirm: ({title, body, action, note}) => confirmSheet({title, body, action, note}),
+  });
+  const ok = await controlView.available();
+  $('openControl').hidden = !ok;
+  $('controlHint').hidden = ok;
+  if (!ok) $('controlHint').textContent = controlView.sessionError?.message ?? tr('control.unavailable');
+  if (ok && controlFresh && !call) openControl('ready');
+}
+
+function openControl(back = 'tokens') {
+  controlBack = back;
+  show('control');
+  controlView.open();
+}
+
 function applyMethods() {
   $('feishu').hidden = !methods.feishu;
   $('feishu').dataset.soon = String(!methods.feishu);
-  $('feishuLabel').textContent = '使用飞书登录';
+  $('feishuLabel').textContent = tr('login.feishu');
   $('inviteForm').hidden = methods.invite === false;
   $('inviteDivider').hidden = !methods.feishu || methods.invite === false;
 }
@@ -228,18 +272,16 @@ function afterLogin() {
   agentsAvailable = false;
   agentsError = '';
   hosted = {enabled: false, state: 'stopped'};
-  const computer = pref.get(PREFS.mode) === 'delegation' && pref.get(PREFS.execution) === 'computer';
-  execution = computer ? 'computer' : 'server';
-  mode = computer || pref.get(PREFS.serverAgent) !== 'off' ? 'delegation' : 'qa';
+  ({mode, execution} = restoreMode(pref, PREFS));
   loginError('');
   if (params.get('return') === 'device') {
     const code = params.get('code');
     location.replace(`device/${code ? `?code=${encodeURIComponent(code)}` : ''}`);
     return;
   }
-  const name = auth.displayName || '已登录';
+  const name = auth.displayName || tr('user.signedIn');
   $('userName').textContent = name;
-  $('avatar').textContent = [...name.replace(/\s+/g, '')][0] ?? '用';
+  $('avatar').textContent = [...name.replace(/\s+/g, '')][0] ?? tr('avatar.fallback');
   show('ready');
   setMode(mode);
   refreshStatus();
@@ -301,8 +343,8 @@ async function showSignedInComputers() {
   const devices = await auth.devices().catch(() => []);
   const computers = devices.filter(d => d.client === 'pi');
   if (!computers.length || agents.some(a => a.kind !== 'server')) return;
-  const names = computers.map(d => d.label && d.label !== d.client ? d.label : 'Pi').slice(0, 3).join('、');
-  note.textContent = `已登录的电脑：${names}。第 1 步已完成，还差第 2 步：在那台电脑的 Pi 或 DSH 中输入 /live remote on，再点右上角刷新。`;
+  const names = computers.map(d => d.label && d.label !== d.client ? d.label : 'Pi').slice(0, 3).join(tr('list.separator'));
+  note.textContent = tr('agents.signedInStep2', {names});
   note.hidden = false;
 }
 
@@ -315,19 +357,23 @@ function agentState(a) {
   if (!a.online) {
     const seen = Number(a.last_seen);
     const ago = Number.isFinite(seen) && seen > 0 ? Math.round(Date.now() / 1000 - seen) : undefined;
-    const text = ago === undefined ? '' : ago < 3600 ? ` · ${Math.max(1, Math.round(ago / 60))} 分钟前在线` : ago < 86400 ? ` · ${Math.round(ago / 3600)} 小时前在线` : ` · ${Math.round(ago / 86400)} 天前在线`;
-    return {state: 'offline', text: `离线${text}`};
+    const seenText = ago === undefined ? '' : ago < 3600 ? tr('agent.seenMinutes', {n: Math.max(1, Math.round(ago / 60))})
+      : ago < 86400 ? tr('agent.seenHours', {n: Math.round(ago / 3600)}) : tr('agent.seenDays', {n: Math.round(ago / 86400)});
+    return {state: 'offline', text: seenText ? `${tr('agent.offline')} · ${seenText}` : tr('agent.offline')};
   }
-  if (a.busy) return {state: 'busy', text: '在线 · 正在被另一个通话使用'};
-  return {state: 'online', text: '在线 · 空闲'};
+  if (a.busy) return {state: 'busy', text: tr('agent.busyElsewhere')};
+  return {state: 'online', text: tr('agent.idle')};
 }
 
-function setMode(next, target = execution) {
+/**
+ * Shows the mode on the start screen and in settings. `remember` only for the user's own choice: the renders while
+ * things load (service-call stores before sign-in, a gateway without delegation) must not overwrite it (mode-prefs.js).
+ */
+function setMode(next, target = execution, {remember = false} = {}) {
   if (call) return;
   execution = target;
   mode = next === 'delegation' && (agentsAvailable || agentsLoading) ? 'delegation' : 'qa';
-  pref.set(PREFS.mode, mode === 'delegation' ? 'delegation' : '');
-  pref.set(PREFS.execution, execution);
+  if (remember) rememberMode(pref, PREFS, mode, execution);
   $('serverAgent').checked = mode === 'delegation' && execution === 'server';
   $('modeBlock').hidden = !agentsAvailable && !agentsLoading;
   $('serverAgent').disabled = hostedPending || agentsLoading;
@@ -338,19 +384,19 @@ function setMode(next, target = execution) {
   $('agentError').hidden = !agentsError;
   $('agentError').textContent = agentsError;
   const running = hosted.state === 'running';
-  $('hostedStatus').textContent = hostedPending || agentsLoading ? '正在连接服务端 Agent…' : !hosted.enabled
-    ? hosted.error || '服务器执行暂不可用，请稍后重试。' : agent?.online
-      ? agent.busy ? '工作区正在被另一通对话使用' : '工作区已连接' : hostedError ? '工作区未连接'
-        : running ? '工作区启动中…' : '工作区已停止，文件仍保留';
+  $('hostedStatus').textContent = hostedPending || agentsLoading ? tr('hosted.connecting') : !hosted.enabled
+    ? hosted.error || tr('hosted.unavailable') : agent?.online
+      ? agent.busy ? tr('hosted.inUse') : tr('hosted.connected') : hostedError ? tr('hosted.notConnected')
+        : running ? tr('hosted.starting') : tr('hosted.stopped');
   $('startHosted').disabled = !hosted.enabled;
   $('startHosted').hidden = agentsLoading || hostedPending || !!agent?.online;
   $('hostedError').textContent = hostedError;
   $('hostedError').hidden = !hostedError;
   $('downloadHosted').hidden = !hosted.agent_id;
   $('downloadHosted').disabled = hostedPending || hostedDownloadPending;
-  $('downloadHosted').textContent = hostedDownloadPending ? '正在导出…' : '导出工作区文件（ZIP）';
-  $('agentName').textContent = agent ? agentTitle(agent) : '未选择电脑';
-  $('agentSub').textContent = agent ? agentState(agent).text : '点这里选择一台电脑';
+  $('downloadHosted').textContent = hostedDownloadPending ? tr('hosted.exporting') : tr('hosted.export');
+  $('agentName').textContent = agent ? agentTitle(agent) : tr('agent.none');
+  $('agentSub').textContent = agent ? agentState(agent).text : tr('agent.pick');
   renderHostedConnection();
   renderDemoPicker();
 }
@@ -359,7 +405,7 @@ function renderHostedConnection() {
   const server = mode === 'delegation' && execution === 'server';
   const waiting = server && (agentsLoading || hostedPending);
   const status = $('agentReadyStatus');
-  status.textContent = waiting ? '正在连接服务端 Agent…' : server ? hostedError : '';
+  status.textContent = waiting ? tr('hosted.connecting') : server ? hostedError : '';
   status.hidden = !status.textContent;
   status.className = waiting ? 'note' : 'error-text';
   $('start').disabled = !!audioSupport() || waiting;
@@ -379,8 +425,8 @@ function agentTitle(agent) {
 }
 
 function confirmWorkspaceReset(workspace) {
-  return confirmSheet({title: `重置「${workspace.title}」？`, body: '工作区里的文件会恢复成最初的版本，之后做的修改都会丢失。',
-    action: '重置', danger: true});
+  return confirmSheet({title: tr('reset.title', {name: workspace.title}), body: tr('reset.body'),
+    action: tr('reset.action'), danger: true});
 }
 
 /** Whether a site demo's calls delegate to the computer (the start-screen switch; off: the page tools alone). */
@@ -390,7 +436,7 @@ function demoDelegating() {
 
 function selectQaMode() {
   pref.set(PREFS.serverAgent, 'off');
-  setMode('qa');
+  setMode('qa', execution, {remember: true});
 }
 
 /** On the start screen of a demo server: pick a regular call or the computer for a workspace. */
@@ -409,7 +455,7 @@ function renderDemoPicker() {
   qaChip.className = 'chip';
   qaChip.setAttribute('role', 'radio');
   qaChip.setAttribute('aria-checked', String(mode === 'qa'));
-  qaChip.textContent = '普通通话';
+  qaChip.textContent = tr('demo.plainCall');
   qaChip.addEventListener('click', selectQaMode);
   $('demoWorkspaces').replaceChildren(qaChip, ...list.map(workspace => {
     const agent = computers.find(a => a.workspace === workspace.name && a.online)
@@ -420,13 +466,13 @@ function renderDemoPicker() {
     chip.setAttribute('role', 'radio');
     chip.textContent = workspace.title;
     chip.disabled = !agent?.online || agent.busy;
-    chip.title = agent ? agentState(agent).text : '这个工作区的电脑没有连接';
+    chip.title = agent ? agentState(agent).text : tr('demo.notConnected');
     chip.setAttribute('aria-checked', String(mode === 'delegation' && execution === 'computer' && agent?.agent_id === agentId));
     chip.addEventListener('click', () => {
       agentId = agent.agent_id;
       pref.set(PREFS.agent, agentId);
       pref.set(PREFS.serverAgent, 'off');
-      setMode('delegation', 'computer');
+      setMode('delegation', 'computer', {remember: true});
     });
     return chip;
   }));
@@ -436,8 +482,8 @@ function renderDemoPicker() {
   $('demoDelegateNote').hidden = !sites;
   $('demoDelegate').checked = demoDelegating();
   $('demoDelegateNote').textContent = demoDelegating()
-    ? '开：语音助手把请求委派给后端模型（电脑上的 Agent），由它打开页面并回答，较慢。'
-    : '关：语音助手自己用页面工具 show_page / read_page 打开和读取网页，不委派，更快。';
+    ? tr('demo.delegateOn')
+    : tr('demo.delegateOff');
   const picked = mode === 'delegation' && execution === 'computer' && !call && readyPreview.show(selectedAgent());
   if (!picked) readyPreview.hide();
   $('view-ready').classList.toggle('with-preview', picked);
@@ -470,7 +516,7 @@ function renderServicePicker() {
   renderDemoPicker();
   readyPreview.hide();
   const lang = pref.get(PREFS.serviceLang) === 'en' ? 'en' : 'zh';
-  $('serviceLangs').replaceChildren(...[['zh', '中文'], ['en', 'English']].map(([id, label]) => {
+  $('serviceLangs').replaceChildren(...[['zh', tr('service.langZh')], ['en', tr('service.langEn')]].map(([id, label]) => {
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'chip';
@@ -494,12 +540,12 @@ function renderServicePicker() {
     const stores = serviceStores(lang, kind);
     const label = document.createElement('div');
     label.className = 'label';
-    label.textContent = `${KIND_TITLE[kind].zh} ${KIND_TITLE[kind].en} · ${stores.length} 家`
-      + `（训练 ${stores.filter(s => s.split === 'train').length}，测试 ${stores.filter(s => s.split === 'test').length}）`;
+    label.textContent = tr('service.group', {kind: KIND_TITLE[kind], count: stores.length,
+      train: stores.filter(s => s.split === 'train').length, test: stores.filter(s => s.split === 'test').length});
     const chips = document.createElement('div');
     chips.className = 'chips chips-sm';
     chips.setAttribute('role', 'radiogroup');
-    chips.setAttribute('aria-label', KIND_TITLE[kind].zh);
+    chips.setAttribute('aria-label', KIND_TITLE[kind]);
     chips.append(...stores.map(item => {
       const chip = document.createElement('button');
       chip.type = 'button';
@@ -507,7 +553,7 @@ function renderServicePicker() {
       chip.setAttribute('role', 'radio');
       chip.setAttribute('aria-checked', String(item.id === store.id));
       chip.textContent = item.name;
-      chip.title = item.split === 'test' ? '测试集：训练时没见过这家店' : '训练集';
+      chip.title = item.split === 'test' ? tr('service.testTitle') : tr('service.trainTitle');
       chip.addEventListener('click', () => {
         pref.set(PREFS.serviceStore, item.id);
         renderServicePicker();
@@ -529,7 +575,7 @@ function renderAgentList() {
   const computers = agents.filter(a => a.kind !== 'server');
   $('agentSteps').open = computers.length === 0;
   $('agentListStatus').hidden = !agentsLoading && !agentsError;
-  $('agentListStatus').textContent = agentsLoading ? '正在刷新…' : agentsError;
+  $('agentListStatus').textContent = agentsLoading ? tr('agents.refreshing') : agentsError;
   $('agentsRefresh').disabled = agentsLoading;
   box.hidden = computers.length === 0;
   if (!computers.length) showSignedInComputers();
@@ -561,7 +607,7 @@ function renderAgentList() {
       agentId = a.agent_id;
       pref.set(PREFS.agent, agentId);
       pref.set(PREFS.serverAgent, 'off');
-      setMode('delegation', 'computer');
+      setMode('delegation', 'computer', {remember: true});
       show('ready');
     });
     box.append(item);
@@ -572,16 +618,16 @@ async function hostedAction(method, {automatic = false} = {}) {
   if (hostedPending || call) return;
   const server = agents.find(agent => agent.agent_id === hosted.agent_id);
   if (method === 'POST' && server?.busy) {
-    hostedError = '工作区正在被另一通对话使用，请结束后重试。';
-    setMode('delegation', 'server');
+    hostedError = tr('hosted.inUseRetry');
+    setMode('delegation', 'server', {remember: true});
     return;
   }
-  if (method === 'DELETE' && !(await confirmSheet({title: '停止服务器工作区？',
-    body: '正在执行的任务会停止，工作区文件会保留。', action: '停止', danger: true}))) return;
+  if (method === 'DELETE' && !(await confirmSheet({title: tr('hosted.stopTitle'),
+    body: tr('hosted.stopBody'), action: tr('hosted.stopAction'), danger: true}))) return;
   hostedPending = true;
   hostedError = '';
   const epoch = authEpoch;
-  setMode('delegation', 'server');
+  setMode('delegation', 'server', {remember: true});
   try {
     if (method === 'POST' && !automatic && hosted.state === 'running' && !server?.online) {
       await auth.api('DELETE', '/auth/hosted');
@@ -598,8 +644,8 @@ async function hostedAction(method, {automatic = false} = {}) {
       if (epoch !== authEpoch || !auth.signedIn) return;
     }
     if (method === 'POST' && !selectedAgent()?.online)
-      hostedError = '工作区未能连接，请点击「重新连接」重试。';
-    if (method === 'DELETE') setMode('qa', 'server');
+      hostedError = tr('hosted.connectFailed');
+    if (method === 'DELETE') setMode('qa', 'server', {remember: true});
   } catch (error) {
     if (epoch === authEpoch) hostedError = error.message;
   } finally {
@@ -615,7 +661,7 @@ async function downloadHosted() {
   const epoch = authEpoch;
   const status = $('hostedExportStatus');
   hostedDownloadPending = true;
-  status.textContent = '正在生成导出文件…';
+  status.textContent = tr('export.preparing');
   status.className = 'note';
   status.hidden = false;
   setMode(mode);
@@ -624,8 +670,8 @@ async function downloadHosted() {
     if (epoch !== authEpoch || !auth.signedIn) return;
     if (!response.ok) {
       const data = await response.json().catch(() => ({}));
-      throw new Error(data.error === 'hosted_busy' ? '请先结束使用该工作区的通话。'
-        : data.error === 'hosted_archive_large' ? '文件超过下载上限，请先清理工作区。' : '文件下载失败，请重试。');
+      throw new Error(data.error === 'hosted_busy' ? tr('export.busy')
+        : data.error === 'hosted_archive_large' ? tr('export.tooLarge') : tr('export.failed'));
     }
     const blob = await response.blob();
     if (epoch !== authEpoch || !auth.signedIn) return;
@@ -635,7 +681,7 @@ async function downloadHosted() {
     link.download = 'AmphionLive-1-workspace.zip';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    status.textContent = '已生成导出文件。';
+    status.textContent = tr('export.done');
   } catch (error) {
     if (epoch === authEpoch) {
       status.textContent = error.message;
@@ -653,17 +699,17 @@ async function refreshStatus() {
   const dot = $('statusDot');
   const text = $('statusText');
   dot.dataset.state = '';
-  text.textContent = '检查服务中…';
+  text.textContent = tr('status.checking');
   const bearer = await auth.bearer().catch(() => undefined);
   const health = await probeHealth(serverUrl(), bearer ?? '');
   if (health === 'ok') {
     dot.dataset.state = 'ok';
-    text.textContent = '服务在线';
+    text.textContent = tr('status.online');
   } else if (health === 'unavailable') {
     dot.dataset.state = 'down';
-    text.textContent = '模型维护中';
+    text.textContent = tr('status.maintenance');
   } else {
-    text.textContent = auth.mode === 'key' ? '使用访问密钥' : '已登录';
+    text.textContent = auth.mode === 'key' ? tr('status.key') : tr('user.signedIn');
   }
 }
 
@@ -671,7 +717,7 @@ async function refreshStatus() {
 
 function wireLogin() {
   $('feishu').addEventListener('click', () => {
-    if (!methods.feishu) return toast('飞书登录即将开放，请先使用邀请码。');
+    if (!methods.feishu) return toast(tr('login.feishuSoon'));
     location.assign('/auth/feishu/start'); // full page: the company SSO brings us back with the refresh cookie
   });
   $('invite').addEventListener('input', () => {
@@ -681,18 +727,18 @@ function wireLogin() {
     event.preventDefault();
     const code = $('invite').value.trim();
     const name = $('inviteName').value.trim();
-    if (!code) return loginError('请输入邀请码。');
+    if (!code) return loginError(tr('login.enterInvite'));
     if (!name) {
       $('nameRow').hidden = false;
       $('inviteName').focus();
-      return loginError('再填一个显示名，方便你在设备列表里认出自己。');
+      return loginError(tr('login.enterName'));
     }
     $('redeem').disabled = true;
     try {
       await auth.redeemInvite(code, name);
       afterLogin();
     } catch (error) {
-      loginError(error.code === 'invalid_invite' || error.status === 404 || error.status === 401 ? '邀请码无效、已过期或已用完。'
+      loginError(error.code === 'invalid_invite' || error.status === 404 || error.status === 401 ? tr('login.inviteInvalid')
         : error.message);
     } finally {
       $('redeem').disabled = false;
@@ -701,7 +747,7 @@ function wireLogin() {
   $('keyForm').addEventListener('submit', event => {
     event.preventDefault();
     const key = $('key').value.trim();
-    if (key.length < 16) return loginError('访问密钥格式不对，请完整粘贴。');
+    if (key.length < 16) return loginError(tr('login.keyFormat'));
     auth.useKey(key, $('rememberKey').checked);
     $('key').value = '';
     afterLogin();
@@ -728,7 +774,7 @@ function wireReady() {
   cloneChip.className = 'chip';
   cloneChip.setAttribute('role', 'radio');
   cloneChip.dataset.voice = 'clone';
-  cloneChip.textContent = '声音克隆';
+  cloneChip.textContent = tr('clone.chip');
   cloneChip.addEventListener('click', () => selectVoice('clone'));
   chips.append(cloneChip);
   wireClone();
@@ -737,8 +783,8 @@ function wireReady() {
   $('serverAgent').addEventListener('change', async () => {
     if ($('serverAgent').checked) await hostedAction('POST');
     else if (hosted.state === 'running') await hostedAction('DELETE');
-    else setMode('qa', 'server');
-    setMode(mode);
+    else setMode('qa', 'server', {remember: true});
+    setMode(mode, execution, {remember: true});
     pref.set(PREFS.serverAgent, mode === 'delegation' && execution === 'server' ? 'on' : 'off');
   });
   $('connectComputer').addEventListener('click', openAgents);
@@ -755,9 +801,9 @@ function wireReady() {
     if (auth.signedIn && !call && !agentsLoading && !hostedPending && !document.hidden
       && (view === 'agents' || (view === 'ready' || view === 'tokens') && mode === 'delegation')) refreshAgents();
   }, 5000);
-  $('copyLogin2').addEventListener('click', () => copy('/live login', '已复制命令'));
-  $('copyRemote').addEventListener('click', () => copy('/live remote on', '已复制命令'));
-  $('copyRemoteOff').addEventListener('click', () => copy('/live remote off', '已复制命令'));
+  $('copyLogin2').addEventListener('click', () => copy('/live login', tr('copy.command')));
+  $('copyRemote').addEventListener('click', () => copy('/live remote on', tr('copy.command')));
+  $('copyRemoteOff').addEventListener('click', () => copy('/live remote off', tr('copy.command')));
   $('openSettings').addEventListener('click', openTokens);
   $('openVoiceprint').addEventListener('click', openVoiceprint);
   $('voiceprintBack').addEventListener('click', () => {
@@ -778,7 +824,7 @@ function wireReady() {
   // iOS pauses the microphone (the model's clock) in the background: end cleanly instead of stalling
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' && call)
-      endCall('页面切到后台或锁屏，通话已自动结束（浏览器会在后台暂停麦克风）。回到页面后可以重新开始。', 'warn');
+      endCall(tr('call.backgrounded'), 'warn');
   });
   window.addEventListener('pagehide', () => call && endCall(''));
 }
@@ -797,7 +843,7 @@ let clonePreviewUrl = '';
 
 function renderClone(message = '', kind = 'note') {
   $('cloneRemove').hidden = !clone || !!cloneRecording;
-  $('cloneRecord').textContent = cloneRecording ? '停止录音' : clone ? '重新录音' : '录音';
+  $('cloneRecord').textContent = cloneRecording ? tr('clone.stopRecording') : clone ? tr('clone.recordAgain') : tr('clone.record');
   $('cloneScript').hidden = !cloneRecording;
   if (clonePreviewUrl) URL.revokeObjectURL(clonePreviewUrl);
   clonePreviewUrl = clone && !cloneRecording ? cloneWavUrl(clone) : '';
@@ -806,18 +852,19 @@ function renderClone(message = '', kind = 'note') {
   const status = $('cloneStatus');
   status.className = kind === 'error' ? 'error-text' : 'note';
   status.textContent = message || (clone
-    ? `已保存声音样本：${clone.seconds} 秒（${clone.source === 'record' ? '录音' : '上传'}${clone.trimmed ? `，取前 ${CLONE_MAX_SECONDS} 秒` : ''}）。${clone.warning || ''}`
-    : '还没有声音样本：上传一段音频或直接录音。');
+    ? `${tr(clone.trimmed ? 'clone.savedTrimmed' : 'clone.saved', {seconds: clone.seconds, max: CLONE_MAX_SECONDS,
+      source: clone.source === 'record' ? tr('clone.sourceRecorded') : tr('clone.sourceUploaded')})}${clone.warning ? ` ${clone.warning}` : ''}`
+    : tr('clone.none'));
 }
 
 async function useCloneSample(blob, source) {
-  renderClone('正在处理样本…');
+  renderClone(tr('clone.processing'));
   try {
     clone = await prepareSample(blob, source);
     saveClone(clone);
     renderClone();
   } catch (error) {
-    renderClone(error.message || '无法处理这段音频。', 'error');
+    renderClone(error.message || tr('clone.unprocessable'), 'error');
   }
 }
 
@@ -831,14 +878,14 @@ function wireClone() {
     if (cloneRecording) return cloneRecording.stop();
     try {
       cloneRecording = await recordSample(seconds => renderClone(
-        `录音中 ${Math.min(seconds, CLONE_MAX_SECONDS).toFixed(1)} / ${CLONE_MAX_SECONDS} 秒，读完后点「停止录音」。`));
-      renderClone(`录音中 0.0 / ${CLONE_MAX_SECONDS} 秒，读完后点「停止录音」。`);
+        tr('clone.recording', {seconds: Math.min(seconds, CLONE_MAX_SECONDS).toFixed(1), max: CLONE_MAX_SECONDS})));
+      renderClone(tr('clone.recording', {seconds: '0.0', max: CLONE_MAX_SECONDS}));
       const blob = await cloneRecording.done;
       cloneRecording = null;
       await useCloneSample(blob, 'record');
     } catch (error) {
       cloneRecording = null;
-      renderClone(error?.name === 'NotAllowedError' ? '没有麦克风权限，无法录音。' : '录音失败，请重试或改为上传音频。', 'error');
+      renderClone(error?.name === 'NotAllowedError' ? tr('clone.noMic') : tr('clone.recordFailed'), 'error');
     }
   });
   $('cloneRemove').addEventListener('click', () => {
@@ -878,33 +925,33 @@ function serverUrl() {
 function startCall() {
   if (call) return;
   if (voice === 'clone' && !clone) {
-    renderClone('先上传或录一段声音样本，再开始对话。', 'error');
-    return readyNotice('声音克隆需要先上传或录一段声音样本。', 'error');
+    renderClone(tr('clone.needSample'), 'error');
+    return readyNotice(tr('clone.needSampleNotice'), 'error');
   }
   const service = selectedService();
   if (service) return startCallWith('delegation', undefined, service);
   if (mode === 'delegation' && (agentsLoading || agentsError)) {
     refreshAgents();
-    return readyNotice('正在刷新执行位置，请稍后重试。');
+    return readyNotice(tr('start.refreshing'));
   }
   if (mode === 'delegation' && !selectedAgent()) {
     if (execution === 'server') {
-      hostedError = '工作区尚未连接，请点击「重新连接」。';
+      hostedError = tr('hosted.notYetConnected');
       setMode(mode);
       openTokens();
       return;
     }
     openAgents();
-    return toast('先选择一台电脑。');
+    return toast(tr('start.pickComputer'));
   }
   if (mode === 'delegation' && execution === 'server' && !selectedAgent().online && !selectedAgent().busy) {
-    hostedError = '工作区已离线，请点击「重新连接」。';
+    hostedError = tr('hosted.offline');
     setMode(mode);
     openTokens();
     return;
   }
   if (mode === 'delegation' && (!selectedAgent().online || selectedAgent().busy))
-    return readyNotice(selectedAgent().busy ? '执行位置正在被另一通对话使用。' : '执行位置已离线，请重新连接。', 'error');
+    return readyNotice(selectedAgent().busy ? tr('start.targetBusy') : tr('start.targetOffline'), 'error');
   startCallWith(mode, mode === 'delegation' ? selectedAgent() : undefined);
 }
 
@@ -915,7 +962,7 @@ function startCallWith(callMode, agent, service) {
   try {
     audio.unlock();
   } catch {
-    readyNotice('无法启动音频，请刷新页面后重试。', 'error');
+    readyNotice(tr('start.audioFailed'), 'error');
     return;
   }
   const current = {audio, voice, promptLanguage: service ? undefined : $('promptLanguage').value || undefined, attempt: 0,
@@ -924,7 +971,7 @@ function startCallWith(callMode, agent, service) {
   readyPreview.hide();
   readyNotice('');
   resetTalking();
-  setPill('connecting', '正在连接…');
+  setPill('connecting', tr('pill.connecting'));
   show('talking');
   begin(current).catch(error => call === current && endCall(describeStartError(error), 'error'));
 }
@@ -951,7 +998,7 @@ async function begin(current) {
       endCall('');
       await auth.logout();
       show('login');
-      loginError('登录已失效，请重新登录。');
+      loginError(tr('login.lapsed'));
     } else endCall(error.message, 'error');
     return;
   }
@@ -975,7 +1022,7 @@ function wireAudio(current) {
     current.botActive = status.playing && (status.rms ?? 0) > 0.003;
     updatePill(current);
   };
-  audio.onInterrupted = message => call === current && endCall(`${message}通话已结束，可以重新开始。`, 'warn');
+  audio.onInterrupted = message => call === current && endCall(tr('call.interrupted', {message}), 'warn');
 }
 
 function connect(current, credential) {
@@ -1012,7 +1059,7 @@ function connect(current, credential) {
     if (!mine()) return;
     pref.set(PREFS.codec, 'pcm'); // the next attempt goes uncompressed
     $('codecPref').value = 'pcm';
-    endCall(`${message}。已切换为不压缩的 PCM 音频，请重新开始。`, 'error');
+    endCall(tr('call.codecFailed', {message}), 'error');
   };
 
   session.on('transport', ({transport}) => {
@@ -1046,9 +1093,9 @@ function connect(current, credential) {
     setMuted(false);
     renderCallPrompt(current, info);
     if (current.voice === 'clone' && info.voice !== 'clone')
-      toast('这个模型服务器不支持声音克隆，本次通话使用默认音色。');
+      toast(tr('clone.unsupported'));
     if (!current.captions) addCaption('system', current.service
-      ? `已接通「${current.service.name}」，你是顾客，可以等客服开口，也可以直接说` : '已接通，可以直接说话，随时打断');
+      ? tr('caption.connectedService', {name: current.service.name}) : tr('caption.connected'));
     updatePill(current);
     requestWakeLock(current);
   });
@@ -1100,7 +1147,7 @@ function connect(current, credential) {
   session.on('session.continued', () => {
     if (!mine()) return;
     finishBot(current);
-    const divider = addCaption('system', '对话已自动续接');
+    const divider = addCaption('system', tr('caption.continued'));
     divider.el.classList.add('divider');
   });
   session.on('task.update', task => mine() && renderTask(current, task));
@@ -1109,7 +1156,7 @@ function connect(current, credential) {
   session.on('agent.reconnecting', () => mine() && agentReconnecting(current, true));
   session.on('agent.online', () => mine() && agentReconnecting(current, false));
   session.on('agent.offline', () => mine() && agentOffline(current));
-  session.on('warning', ({message}) => toast(`服务器提示：${message}`));
+  session.on('warning', ({message}) => toast(tr('server.notice', {message})));
   session.on('closed', info => mine() && closed(current, session, info));
   session.start();
 }
@@ -1126,7 +1173,7 @@ async function closed(current, session, info) {
     if (call !== current) return;
     if (health === 'busy') return enterQueue(current, undefined, true);
     if (health === 'unavailable' || (health === 'auth' && auth.mode === 'key')) ({message} = FAILURES[(kind = health)]);
-    else message = '无法建立连接（网络不稳定或服务繁忙），请稍后再试。';
+    else message = tr('call.connectFailed');
   }
   if (kind.startsWith('agent_')) {
     endCall(message, 'error');
@@ -1158,7 +1205,7 @@ function enterQueue(current, position, refused = false) {
     return;
   }
   if (Date.now() - current.queuedSince > QUEUE_LIMIT_MS)
-    return endCall('排队超过 10 分钟仍未接通，请稍后再试。', 'warn');
+    return endCall(tr('queue.tooLong'), 'warn');
   closeCodecs(current);
   current.session = undefined;
   let wait = Math.min(30, 6 + 4 * current.attempt);
@@ -1166,11 +1213,11 @@ function enterQueue(current, position, refused = false) {
     if (call !== current) return;
     if (wait <= 0) {
       current.attempt += 1;
-      $('busyRetry').textContent = '正在重试…';
+      $('busyRetry').textContent = tr('queue.retrying');
       begin(current).catch(error => call === current && endCall(describeStartError(error), 'error'));
       return;
     }
-    $('busyRetry').textContent = `${wait} 秒后自动重试 · 已等待 ${formatTime(Date.now() - current.queuedSince)}`;
+    $('busyRetry').textContent = tr('queue.retryIn', {seconds: wait, waited: formatTime(Date.now() - current.queuedSince)});
     wait -= 1;
     current.retryTimer = setTimeout(tick, 1000);
   };
@@ -1180,10 +1227,10 @@ function enterQueue(current, position, refused = false) {
 function describeStartError(error) {
   const name = error?.name ?? '';
   if (name === 'NotAllowedError' || name === 'SecurityError')
-    return '没有麦克风权限。请在浏览器设置中允许本网站使用麦克风后重试（iOS：设置 → Safari → 麦克风）。';
-  if (name === 'NotFoundError' || name === 'OverconstrainedError') return '没有找到可用的麦克风。';
-  if (name === 'NotReadableError') return '麦克风正被其他应用占用（例如通话或录音），请关闭后重试。';
-  return `无法开始通话：${redact(error?.message ?? error)}`;
+    return tr('start.noMicPermission');
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return tr('start.noMic');
+  if (name === 'NotReadableError') return tr('start.micBusy');
+  return tr('start.failed', {error: redact(error?.message ?? error)});
 }
 
 function closeCodecs(current) {
@@ -1262,18 +1309,18 @@ function wireTalking() {
     const text = $('text').value.trim();
     if (text && call?.session?.sendText(text)) {
       const cap = addCaption('user', text);
-      cap.head.firstChild.textContent = '你 · 附加文字';
+      cap.head.firstChild.textContent = tr('caption.youAttached');
       cap.el.classList.add('attached');
       $('text').value = '';
       $('textForm').hidden = true;
       $('typeToggle').setAttribute('aria-pressed', 'false');
-      toast('已附加。现在用语音说要怎么处理，例如「按我贴的内容……」。', 4500);
+      toast(tr('text.attached'), 4500);
     }
   });
   // iOS Safari has no vibration API: do not offer what cannot happen
   if (typeof navigator.vibrate !== 'function') $('vibrate').closest('.toggle-row').hidden = true;
-  $('busyBack').addEventListener('click', () => endCall('已取消排队。'));
-  $('busyCancel').addEventListener('click', () => endCall('已取消排队。'));
+  $('busyBack').addEventListener('click', () => endCall(tr('queue.cancelled')));
+  $('busyCancel').addEventListener('click', () => endCall(tr('queue.cancelled')));
   window.addEventListener('resize', () => {
     syncWorkspaceAccessibility();
     waves?.bot.resize();
@@ -1307,7 +1354,7 @@ function resetTalking() {
   selectWorkspacePane(previewing ? 'preview' : 'conversation');
   updateTaskOverview(call);
   $('timer').textContent = '00:00';
-  $('statsLine').textContent = '输入延迟 – · 帧耗时 –';
+  $('statsLine').textContent = tr('stats.empty');
   $('statsLine').hidden = !detailsOn;
   $('netHint').hidden = true;
   $('textForm').hidden = true;
@@ -1318,8 +1365,8 @@ function resetTalking() {
 function setMuted(muted) {
   call?.audio.setMuted(muted);
   $('mute').setAttribute('aria-pressed', String(muted));
-  $('mute').setAttribute('aria-label', muted ? '取消静音' : '静音麦克风');
-  $('muteLabel').textContent = muted ? '已静音' : '静音';
+  $('mute').setAttribute('aria-label', muted ? tr('mute.unmute') : tr('mute.mute'));
+  $('muteLabel').textContent = muted ? tr('mute.muted') : tr('mute.label');
   if (call) updatePill(call);
 }
 
@@ -1330,13 +1377,15 @@ function setPill(state, text) {
 
 function updatePill(current) {
   if (!current.readyAt) return;
-  const on = current.service ? ` · ${current.service.name}` : current.pageToolsOnly ? ' · 页面工具（未委派）' : current.agent && current.agent.kind !== 'server'
-    ? ` · ${current.agentOffline ? 'Agent 已离线' : current.agentReconnecting ? 'Agent 重连中' : `指挥 ${current.agent.name}`}`
+  const on = current.service ? ` · ${current.service.name}` : current.pageToolsOnly ? ` · ${tr('pill.pageTools')}`
+    : current.agent && current.agent.kind !== 'server'
+      ? ` · ${current.agentOffline ? tr('pill.agentOffline') : current.agentReconnecting ? tr('pill.agentReconnecting')
+        : tr('pill.directing', {name: current.agent.name})}`
     : '';
-  if (current.botActive) setPill('speaking', `助手正在说 · 你可以随时打断${on}`);
-  else if (current.audio.muted) setPill('muted', `麦克风已静音 · 模型听不到你${on}`);
-  else if (current.hearing) setPill('listening', `正在听你说话…${on}`);
-  else setPill('listening', current.agent || current.service ? `正在听${on}` : '正在听 · 请直接说话');
+  if (current.botActive) setPill('speaking', `${tr('pill.speaking')}${on}`);
+  else if (current.audio.muted) setPill('muted', `${tr('pill.muted')}${on}`);
+  else if (current.hearing) setPill('listening', `${tr('pill.hearing')}${on}`);
+  else setPill('listening', current.agent || current.service ? `${tr('pill.listening')}${on}` : tr('pill.listeningPlain'));
 }
 
 function startWaves() {
@@ -1376,7 +1425,7 @@ function addCaption(role, text) {
   const head = document.createElement('div');
   head.className = 'cap-head';
   const who = document.createElement('span');
-  who.textContent = role === 'bot' ? '助手' : role === 'user' ? '你' : '';
+  who.textContent = role === 'bot' ? tr('who.assistant') : role === 'user' ? tr('who.you') : '';
   head.append(who);
   const body = document.createElement('div');
   body.className = 'cap-text';
@@ -1442,7 +1491,7 @@ function markUnrecognized(current) {
   current.spokeAt = undefined;
   // only speech no caption has come for since it started (a caption mid-speech counts for the whole stretch)
   if (!spokeAt || current.userLine || (current.captionAt ?? 0) >= spokeAt) return;
-  const line = addCaption('user', '这句没识别出文字');
+  const line = addCaption('user', tr('caption.unrecognized'));
   line.el.classList.add('unrecognized');
   current.unrecognized = {el: line.el, at: Date.now()};
 }
@@ -1459,13 +1508,13 @@ function focusState(current, state, reason) {
   if (state === 'on') {
     if (focus.state === 'on') return;
     focus.state = 'on';
-    addCaption('system', `已开启声纹「${current.voiceprint.name}」：字幕只显示你的话`);
+    addCaption('system', tr('voiceprint.on', {name: current.voiceprint.name}));
     return;
   }
   focus.state = 'off';
   finishFocusLine(current);
-  addCaption('system', reason === 'voiceprint_not_found' ? '这个声纹已被删除，本次通话的字幕改为显示所有人的话。'
-    : '声纹识别暂时不可用，本次通话的字幕改为显示所有人的话。');
+  addCaption('system', reason === 'voiceprint_not_found' ? tr('voiceprint.deleted')
+    : tr('voiceprint.unavailable'));
   if (reason === 'voiceprint_not_found') {
     pref.set(PREFS.voiceprint, '');
     refreshVoiceprintEntry();
@@ -1481,8 +1530,7 @@ function checkFocus(current) {
   if (current.focus.misses < 3) return;
   current.focus.state = 'fallback';
   finishFocusLine(current);
-  addCaption('system', '一直没认出你的声音，字幕已改为显示所有人的话。这个声纹可能是在别的设备上注册的，' +
-    '可以在主页右上角「声纹」里为这台设备重新注册。');
+  addCaption('system', tr('voiceprint.fallback'));
 }
 
 /** The voiceprint's words: one line per turn, replaced by each snapshot; a final "" drops it. */
@@ -1522,7 +1570,7 @@ function interruptBot(current) {
   if (!bot || bot.head.querySelector('.tag')) return;
   const tag = document.createElement('span');
   tag.className = 'tag';
-  tag.textContent = '已被打断';
+  tag.textContent = tr('caption.interrupted');
   bot.head.append(tag);
   bot.el.classList.remove('now');
   finishBot(current);
@@ -1564,8 +1612,8 @@ function syncWorkspaceAccessibility() {
   $('conversationPane').inert = mobile && selected !== 'conversation';
   $('taskPane').inert = mobile && selected !== 'tasks';
   $('previewPane').inert = mobile && selected !== 'preview';
-  const panes = [['conversationPane', '对话记录', 'conversationTab'], ['taskPane', '任务进展', 'tasksTab'],
-    ['previewPane', '预览', 'previewTab']];
+  const panes = [['conversationPane', tr('pane.conversation'), 'conversationTab'], ['taskPane', tr('pane.tasks'), 'tasksTab'],
+    ['previewPane', tr('pane.preview'), 'previewTab']];
   for (const [id, label, tab] of panes) {
     $(id).setAttribute('role', mobile ? 'tabpanel' : 'region');
     if (mobile) {
@@ -1583,14 +1631,14 @@ function updateTaskOverview(current) {
   const pending = tasks.filter(t => t.status === 'needs_confirm').length;
   const running = tasks.filter(t => t.status === 'running').length;
   const last = tasks.at(-1);
-  const text = pending ? '等待确认' : running ? `${running} 个进行中` : tasks.length ? TASK_STATUS[last.status] : '等待任务';
+  const text = pending ? tr('tasks.waitingConfirm') : running ? tr('tasks.runningCount', {count: running}) : tasks.length ? TASK_STATUS[last.status] : tr('tasks.none');
   $('tasksEmpty').hidden = tasks.length > 0;
   $('taskCount').textContent = String(tasks.length);
   $('taskOverview').textContent = text;
   $('taskOverview').dataset.state = pending ? 'needs_confirm' : running ? 'running' : last?.status ?? 'empty';
-  $('taskTabStatus').textContent = pending ? '待确认' : running ? '进行中' : tasks.length ? String(tasks.length) : '等待中';
+  $('taskTabStatus').textContent = pending ? tr('tasksTab.confirm') : running ? tr('tasksTab.running') : tasks.length ? String(tasks.length) : tr('tasksTab.idle');
   $('taskTabStatus').dataset.state = pending ? 'needs_confirm' : running ? 'running' : last?.status ?? 'empty';
-  $('tasksTab').setAttribute('aria-label', `任务，${tasks.length} 个，${text}`);
+  $('tasksTab').setAttribute('aria-label', tr('tasksTab.aria', {count: tasks.length, status: text}));
 }
 
 function formatTime(ms) {
@@ -1616,14 +1664,14 @@ function tickTalking(current) {
   const parts = [];
   const st = current.stats;
   const grade = (v, good, warn) => (v <= good ? '' : v <= warn ? 'warn' : 'bad');
-  parts.push([`输入延迟 ${st?.input_lag_ms ?? '–'} ms`, st ? grade(st.input_lag_ms ?? 0, 200, 500) : '']);
-  parts.push([`帧耗时 ${st?.frame_ms_p50 != null ? Math.round(st.frame_ms_p50) : '–'} ms`,
+  parts.push([tr('stats.inputLag', {ms: st?.input_lag_ms ?? '–'}), st ? grade(st.input_lag_ms ?? 0, 200, 500) : '']);
+  parts.push([tr('stats.frameTime', {ms: st?.frame_ms_p50 != null ? Math.round(st.frame_ms_p50) : '–'}),
     st ? grade(st.frame_ms_p50 ?? 0, 60, 80) : '']);
-  if (st?.backlog_frames > 1) parts.push([`积压 ${st.backlog_frames} 帧`, grade(st.backlog_frames, 1, 3)]);
+  if (st?.backlog_frames > 1) parts.push([tr('stats.backlog', {frames: st.backlog_frames}), grade(st.backlog_frames, 1, 3)]);
   const codec = session.transport === 'opus' ? 'Opus' : 'PCM';
   parts.push([current.kbps ? `${codec} ↑${Math.round(current.kbps.up)} ↓${Math.round(current.kbps.down)} kbps` : codec, '']);
   const underruns = current.playback?.underruns ?? 0;
-  if (underruns) parts.push([`卡顿 ${underruns}`, 'warn']);
+  if (underruns) parts.push([tr('stats.underruns', {count: underruns}), 'warn']);
   const upMs = Math.round(session.bufferedAmount / (session.transport === 'opus' ? 3 : 32));
   // everyone gets one plain sentence when the audio is visibly suffering (rule: client.js networkUnstable)
   current.gaps ??= [];
@@ -1636,7 +1684,7 @@ function tickTalking(current) {
   $('netHint').textContent = UNSTABLE_TEXT;
   $('netHint').hidden = detailsOn || !unstable;
   $('statsLine').hidden = !detailsOn;
-  if (upMs > 300) parts.push([`上行积压 ${upMs} ms`, upMs > 1000 ? 'bad' : 'warn']);
+  if (upMs > 300) parts.push([tr('stats.uploadBacklog', {ms: upMs}), upMs > 1000 ? 'bad' : 'warn']);
   const line = $('statsLine');
   line.replaceChildren();
   parts.forEach(([text, level], i) => {
@@ -1648,13 +1696,13 @@ function tickTalking(current) {
   });
   if (upMs > 3000 && !current.slowWarned) {
     current.slowWarned = true;
-    toast('网络上行太慢，语音在本机积压，对话会有明显延迟。');
+    toast(tr('net.slowUpload'));
   }
 }
 
 // ---------------------------------------------------------------- remote delegation: tasks during the call
 
-const TASK_STATUS = {running: '进行中', needs_confirm: '等待确认', done: '已完成', failed: '失败', stopped: '已停止'};
+const TASK_STATUS = {running: tr('tasksTab.running'), needs_confirm: tr('tasks.waitingConfirm'), done: tr('task.done'), failed: tr('task.failed'), stopped: tr('task.stopped')};
 
 function renderTask(current, t) {
   if (t.presentation === 'dialogue' && t.status !== 'needs_confirm') return;
@@ -1675,13 +1723,13 @@ function renderTask(current, t) {
     const stop = document.createElement('button');
     stop.type = 'button';
     stop.className = 'pill-btn danger-text';
-    stop.append(icon('square'), document.createTextNode('停止'));
+    stop.append(icon('square'), document.createTextNode(tr('hosted.stopAction')));
     stop.addEventListener('click', event => {
       event.preventDefault();
       event.stopPropagation();
       if (current.session?.cancelTask(t.task_id)) {
         stop.disabled = true;
-        stop.textContent = '停止中…';
+        stop.textContent = tr('task.stopping');
       }
     });
     const detail = document.createElement('div');
@@ -1707,7 +1755,7 @@ function renderTask(current, t) {
   card.detail.hidden = !card.detail.textContent || hasSummary(card);
   const live = status === 'running' || status === 'needs_confirm';
   card.stop.hidden = !live;
-  if (live && !card.stop.textContent.startsWith('停止中')) card.stop.disabled = false;
+  if (live && card.stop.textContent !== tr('task.stopping')) card.stop.disabled = false;
   // the computer moved on (approved elsewhere, timed out, stopped): drop a confirmation still on screen
   if (current.confirming?.task_id === t.task_id && status !== 'needs_confirm') closeSheet(null);
   box.hidden = false;
@@ -1716,8 +1764,8 @@ function renderTask(current, t) {
 }
 
 const PAGE_TOOL_NAMES = new Set(['show_page', 'read_page', 'search_site']);
-const TOOL_STATES = {done: '已完成', failed: '失败', skipped: '已忽略', refused: '已拒绝', delegated: '已委派', forwarded: '已转交',
-  answered: '已由页面回答'};
+const TOOL_STATES = {done: tr('task.done'), failed: tr('task.failed'), skipped: tr('tool.skipped'), refused: tr('tool.refused'), delegated: tr('tool.delegated'), forwarded: tr('tool.forwarded'),
+  answered: tr('tool.answered')};
 
 /**
  * One line in the conversation per tool the voice model called on this page: its name and arguments, how it went,
@@ -1733,7 +1781,7 @@ function toolCaption(frame, {state, result, ms, note}) {
   const status = document.createElement('span');
   status.className = 'tool-state';
   status.textContent = `${TOOL_STATES[state]}${ms !== undefined ? ` · ${Math.round(ms)} ms` : ''}`;
-  summary.append('工具调用 ', name, status);
+  summary.append(`${tr('tool.call')} `, name, status);
   el.append(summary);
   const lines = [];
   if (note) lines.push(note);
@@ -1741,7 +1789,7 @@ function toolCaption(frame, {state, result, ms, note}) {
   else if (result) {
     const {text, ...rest} = result;
     lines.push(JSON.stringify(rest));
-    if (text) lines.push(`text（${text.length} 字）:\n${text}`);
+    if (text) lines.push(`${tr('tool.textLength', {count: text.length})}:\n${text}`);
   }
   const body = document.createElement('pre');
   body.className = 'tool-detail';
@@ -1767,7 +1815,7 @@ async function runClientTool(current, session, frame) {
     // The model sometimes ends its answer to a page tool with a delegate call for the same request: a result would
     // start another reply that says the answer again. As for the page tools below: none until the user speaks.
     if (current.clientToolAt && !((current.lastSpokeAt ?? 0) > current.clientToolAt)) {
-      toolCaption(frame, {state: 'skipped', note: '刚用页面工具回答过，用户还没有再提问，未执行，也不回结果'});
+      toolCaption(frame, {state: 'skipped', note: tr('tool.skipAnswered')});
       return;
     }
     // No computer on this call: answer the request from the site (search, open the best page) as a finished task,
@@ -1783,7 +1831,7 @@ async function runClientTool(current, session, frame) {
     if (current.lastSpokeAt === turn && siteAnswerAlreadySpoken(question, request, spoken, answer?.text)) {
       current.clientToolAt = Date.now();
       toolCaption(frame, {state: 'answered', result: answer.text, ms: performance.now() - started,
-        note: '已回答同一问题，页面已打开'});
+        note: tr('tool.sameQuestion')});
       return;
     }
     const text = answer?.text
@@ -1791,8 +1839,8 @@ async function runClientTool(current, session, frame) {
     session.sendToolResult(text);
     current.clientToolAt = Date.now();
     toolCaption(frame, answer
-      ? {state: 'answered', result: text, ms: performance.now() - started, note: `委派已关闭：已从网站找到答案并打开 ${answer.page}`}
-      : {state: 'refused', result: text, note: '委派已关闭，网站上也没有找到相关内容'});
+      ? {state: 'answered', result: text, ms: performance.now() - started, note: tr('tool.siteAnswered', {page: answer.page})}
+      : {state: 'refused', result: text, note: tr('tool.siteNothing')});
     return;
   }
   const key = `${frame.name} ${JSON.stringify(frame.arguments ?? {})}`;
@@ -1803,7 +1851,7 @@ async function runClientTool(current, session, frame) {
   // result: any answer, even a refusal, starts another turn, while none lets the model fall quiet.
   // lastSpokeAt, not spokeAt: the caption placeholder (markUnrecognized) clears spokeAt as each reply starts.
   if (PAGE_TOOL_NAMES.has(frame.name) && current.clientToolAt && !((current.lastSpokeAt ?? 0) > current.clientToolAt)) {
-    toolCaption(frame, {state: 'skipped', note: '用户还没有再提问，未执行，也不回结果'});
+    toolCaption(frame, {state: 'skipped', note: tr('tool.skipNotAsked')});
     return;
   }
   const started = performance.now();
@@ -1812,8 +1860,8 @@ async function runClientTool(current, session, frame) {
   if (!result) {
     // Not one of this page's tools: delegate and memory go to the gateway and the computer as always.
     toolCaption(frame, frame.name === 'delegate'
-      ? {state: 'delegated', note: '已委派给后端模型，进展见「任务」'}
-      : {state: 'forwarded', note: '由网关处理'});
+      ? {state: 'delegated', note: tr('tool.delegatedNote')}
+      : {state: 'forwarded', note: tr('tool.gateway')});
     return;
   }
   current.clientToolAt = Date.now();
@@ -1826,7 +1874,7 @@ async function runClientTool(current, session, frame) {
 /** A service call's tools: this page is the store's backend; nothing is delegated (no computer on the line). */
 function runServiceTool(current, session, frame) {
   if (frame.name === 'memory') {
-    toolCaption(frame, {state: 'forwarded', note: '由网关处理'});
+    toolCaption(frame, {state: 'forwarded', note: tr('tool.gateway')});
     return;
   }
   const key = `${frame.name} ${JSON.stringify(frame.arguments ?? {})}`;
@@ -1838,19 +1886,17 @@ function runServiceTool(current, session, frame) {
     const text = `result failed\nThere is no computer on this call. Use the store's tools (${names}), `
       + 'or tell the caller briefly that this cannot be done on the phone.';
     session.sendToolResult(text);
-    toolCaption(frame, {state: 'refused', result: text, note: '服务电话不委派，请模型用店铺工具'});
+    toolCaption(frame, {state: 'refused', result: text, note: tr('tool.serviceRefused')});
     return;
   }
   const text = JSON.stringify(result);
   session.sendToolResult(text);
-  toolCaption(frame, {state: 'done', result, note: '店铺后台（本页面模拟）'});
+  toolCaption(frame, {state: 'done', result, note: tr('tool.serviceBackend')});
 }
 
 /** 任务 › 提示词与工具: what this call's model reads, as the server reports it (session.ready, show_prompt). */
 function renderCallPrompt(current, info) {
   if (current.mode !== 'delegation') return;
-  const own = new Set(current.service ? current.service.tools.map(tool => tool.name)
-    : current.pageToolsOnly ? demoSessionTools(current.agent).map(tool => tool.name) : []);
   const tools = Array.isArray(info.tools) ? info.tools : [];
   $('promptDetails').hidden = false;
   $('promptDetails').open = !!current.service;   // a store's prompt is the point of the call; a workspace's a detail
@@ -1859,16 +1905,16 @@ function renderCallPrompt(current, info) {
     $('promptView').replaceChildren();
     const note = document.createElement('p');
     note.className = 'prompt-note';
-    note.textContent = '这个模型服务器没有返回提示词（较早的版本不支持 show_prompt）。';
+    note.textContent = tr('prompt.missing');
     $('promptView').append(note);
     return;
   }
-  $('promptSummary').textContent = `${info.system_prompt.length} 字符 · ${tools.length} 个工具`;
-  const where = current.service ? `系统消息只有「${current.service.name}」自己的说明，没有编程助手提示词，工具里没有 memory`
-    : current.pageToolsOnly ? '工作区的语音说明在「saved memories」里，页面工具在通用工具之后'
-      : '工作区的语音说明与账户记忆在「saved memories」里';
-  renderPromptView($('promptView'), {systemPrompt: info.system_prompt, tools, own,
-    note: `模型服务器回报的本次对话系统消息（模型 ${info.model ?? '—'}）。${where}。`});
+  $('promptSummary').textContent = tr('prompt.summary', {chars: info.system_prompt.length, tools: tools.length});
+  const where = current.service ? tr('prompt.whereService', {name: current.service.name})
+    : current.pageToolsOnly ? tr('prompt.wherePageTools')
+      : tr('prompt.whereDefault');
+  renderPromptView($('promptView'), {systemPrompt: info.system_prompt, tools,
+    note: tr('prompt.note', {model: info.model ?? '—', where})});
   // A caller orders from the menu (or asks about an order): keep it at the top while the call goes on.
   if (current.service) $('promptView').prepend(renderStoreCard(current.service));
 }
@@ -1887,7 +1933,7 @@ async function runGameTool(current, session, frame) {
     const text = `result failed\nThere is no computer on this call. Use the game tools (${names}), `
       + 'or tell the user briefly that the game cannot do that.';
     session.sendToolResult(text);
-    toolCaption(frame, {state: 'refused', result: text, note: '游戏里不委派，请模型用游戏工具'});
+    toolCaption(frame, {state: 'refused', result: text, note: tr('tool.gameRefused')});
     return;
   }
   if ((current.lastRequestAt ?? 0) > (current.gameTurnAt ?? 0)) {
@@ -1898,8 +1944,8 @@ async function runGameTool(current, session, frame) {
   }
   // Not run, and no result: any result starts another reply, while none lets the model fall quiet.
   const reading = GAME_READ_TOOLS.has(frame.name);
-  const skip = current.gameActed ? '这次请求已经执行过一步，等用户再说话，未执行，也不回结果'
-    : reading && current.gameLooks >= GAME_LOOKS_PER_REQUEST ? '已经看过棋盘了，未执行，也不回结果' : '';
+  const skip = current.gameActed ? tr('tool.gameActed')
+    : reading && current.gameLooks >= GAME_LOOKS_PER_REQUEST ? tr('tool.gameLooked') : '';
   if (skip) {
     toolCaption(frame, {state: 'skipped', note: skip});
     return;
@@ -1911,7 +1957,7 @@ async function runGameTool(current, session, frame) {
     .catch(error => ({ok: false, error: error.message}));
   if (call !== current || current.session !== session) return;
   if (!result) {
-    toolCaption(frame, {state: 'forwarded', note: '由网关处理'});   // memory: the gateway's
+    toolCaption(frame, {state: 'forwarded', note: tr('tool.gateway')});   // memory: the gateway's
     return;
   }
   // A call the game refused (bad arguments, no path) changed nothing: the model may try again, twice.
@@ -1924,7 +1970,7 @@ async function runGameTool(current, session, frame) {
 function askConfirm(current, req) {
   if (demoAutoApproves(current.agent)) {
     current.session?.confirm(req.confirm_id, true);
-    toast(`已自动批准：${req.summary || '一个需要确认的操作'}`);
+    toast(tr('confirm.autoApproved', {summary: req.summary || tr('confirm.someAction')}));
     return;
   }
   current.confirms.push(req);
@@ -1940,13 +1986,13 @@ async function nextConfirm(current) {
   }
   navigator.vibrate?.(80);
   const timer = setTimeout(() => current.confirming === req && closeSheet(null), 120000);
-  const result = await confirmSheet({title: 'Agent 请求确认', body: req.summary || 'Agent 要执行一个需要确认的操作。',
-    action: '批准', cancel: '拒绝', danger: true, dismissable: false,
-    note: `来自 ${current.agent?.name ?? 'Agent'}。120 秒内不处理视为拒绝。`});
+  const result = await confirmSheet({title: tr('confirm.title'), body: req.summary || tr('confirm.body'),
+    action: tr('confirm.approve'), cancel: tr('confirm.deny'), danger: true, dismissable: false,
+    note: tr('confirm.note', {name: current.agent?.name ?? 'Agent'})});
   clearTimeout(timer);
   if (call === current && result !== null) {
     current.session?.confirm(req.confirm_id, result);
-    toast(result ? '已批准。' : '已拒绝。');
+    toast(result ? tr('confirm.approved') : tr('confirm.denied'));
   }
   current.confirming = undefined;
   if (call === current) nextConfirm(current);
@@ -1967,19 +2013,19 @@ function agentReconnecting(current, waiting) {
   if (waiting) {
     current.confirms = [];
     if (current.confirming) closeSheet(null);
-    toast(`${current.agent?.name ?? 'Agent'} 网络中断，正在等它重连，任务会继续。`);
+    toast(tr('agent.reconnecting', {name: current.agent?.name ?? 'Agent'}));
   } else {
-    toast(`${current.agent?.name ?? 'Agent'} 已重新连上。`);
+    toast(tr('agent.reconnected', {name: current.agent?.name ?? 'Agent'}));
   }
   updatePill(current);
   $('taskConnection').hidden = !waiting;
-  $('taskConnection').textContent = waiting ? '连接暂时中断，正在重连。任务仍在继续。' : '';
+  $('taskConnection').textContent = waiting ? tr('agent.reconnectingNote') : '';
 }
 
 function agentOffline(current) {
   for (const [taskId, card] of current.tasks) {
     if (card.status === 'running' || card.status === 'needs_confirm')
-      renderTask(current, {task_id: taskId, status: 'failed', detail: '任务连接已断开'});
+      renderTask(current, {task_id: taskId, status: 'failed', detail: tr('task.connectionLost')});
   }
   current.confirms = [];
   if (current.confirming) closeSheet(null);
@@ -1987,8 +2033,8 @@ function agentOffline(current) {
   current.agentOffline = true;
   current.agentReconnecting = false;
   $('taskConnection').hidden = false;
-  $('taskConnection').textContent = '任务连接已断开，语音对话仍可继续。结束通话后可在设置中重新连接。';
-  toast('Agent 已离线。');
+  $('taskConnection').textContent = tr('agent.offlineNote');
+  toast(tr('agent.offlineToast'));
   updatePill(current);
 }
 
@@ -2000,7 +2046,7 @@ function wireLiveCaptions() {
   box.addEventListener('change', () => {
     liveCaptionsOn = box.checked;
     pref.set(PREFS.liveCaptions, liveCaptionsOn ? '1' : '');
-    toast(liveCaptionsOn ? '通话时会显示你说的话。' : '已关闭实时字幕，只显示助手的话。');
+    toast(liveCaptionsOn ? tr('captions.on') : tr('captions.off'));
   });
 }
 
@@ -2012,7 +2058,7 @@ function wireDetails() {
     pref.set(PREFS.details, detailsOn ? '1' : '');
     $('statsLine').hidden = !detailsOn;
     if (detailsOn) $('netHint').hidden = true;
-    toast(detailsOn ? '通话时会显示连接详情。' : '已隐藏连接详情。');
+    toast(detailsOn ? tr('details.on') : tr('details.off'));
   });
 }
 
@@ -2029,7 +2075,7 @@ function wireLabs() {
     if (++taps < 5 || !row.hidden) return;
     row.hidden = false;
     row.closest('details').open = true;
-    toast('已显示实验功能开关（在高级设置里）。');
+    toast(tr('labs.revealed'));
   });
   box.addEventListener('change', () => {
     labsOn = box.checked;
@@ -2037,7 +2083,7 @@ function wireLabs() {
     refreshAgents();
     refreshMemoryEntry();
     refreshVoiceprintEntry();
-    toast(labsOn ? '已开启实验功能：我的记忆、声纹字幕。' : '已关闭实验功能。');
+    toast(labsOn ? tr('labs.on') : tr('labs.off'));
   });
 }
 
@@ -2047,25 +2093,27 @@ function wireTokens() {
   $('openAdmin').addEventListener('click', openAdmin);
   $('openMemory').addEventListener('click', openMemory);
   $('memoryBack').addEventListener('click', openTokens);
+  $('openControl').addEventListener('click', () => openControl('tokens'));
+  $('controlBack').addEventListener('click', () => (controlBack === 'tokens' ? openTokens() : show('ready')));
   $('adminBack').addEventListener('click', openTokens);
   window.addEventListener('pagehide', () => adminView?.close());
-  $('copyLogin').addEventListener('click', () => copy('/live login', '已复制命令'));
+  $('copyLogin').addEventListener('click', () => copy('/live login', tr('copy.command')));
   wireLabs();
   wireDetails();
   wireLiveCaptions();
-  $('copyKey').addEventListener('click', () => copy($('newKeyText').textContent, '已复制密钥，请妥善保存'));
+  $('copyKey').addEventListener('click', () => copy($('newKeyText').textContent, tr('copy.key')));
   $('openKeys').addEventListener('click', openKeys);
   $('keysBack').addEventListener('click', openTokens);
   $('keysRefresh').addEventListener('click', refreshKeys);
   $('skForm').addEventListener('submit', event => { event.preventDefault(); createKey(); });
   $('hideKey').addEventListener('click', hideKey);
-  $('copyBase').addEventListener('click', () => copy($('modelBase').textContent, '已复制 Base URL'));
-  $('copyEndpoint').addEventListener('click', () => copy($('modelEndpoint').textContent, '已复制模型接口'));
+  $('copyBase').addEventListener('click', () => copy($('modelBase').textContent, tr('copy.base')));
+  $('copyEndpoint').addEventListener('click', () => copy($('modelEndpoint').textContent, tr('copy.endpoint')));
   window.addEventListener('pagehide', () => { keysEpoch++; hideKey(); });
   $('logout').addEventListener('click', async () => {
     const all = auth.mode === 'account';
-    if (all && !(await confirmSheet({title: '退出登录？', body: '同时撤销你在所有设备上的授权（网页、Pi）。个人密钥不受影响。',
-      action: '退出并撤销', danger: true}))) return;
+    if (all && !(await confirmSheet({title: tr('logout.title'), body: tr('logout.body'),
+      action: tr('logout.action'), danger: true}))) return;
     await auth.logout(all);
     authEpoch++;
     agentsEpoch++;
@@ -2076,14 +2124,14 @@ function wireTokens() {
     $('newKeyText').textContent = '';
     show('login');
     loginError('');
-    toast(all ? '已退出并撤销所有设备。' : '已清除本机保存的密钥。');
+    toast(all ? tr('logout.doneAll') : tr('logout.doneKey'));
   });
   $('server').placeholder = defaultServerUrl(location);
   $('server').value = pref.get(PREFS.server);
   $('server').addEventListener('change', () => {
     const value = $('server').value.trim();
     pref.set(PREFS.server, value);
-    if (value) toast('服务器地址已保存，下次通话生效。');
+    if (value) toast(tr('server.saved'));
   });
   const promptLanguage = pref.get(PREFS.promptLanguage);
   $('promptLanguage').value = promptLanguage === 'en' || promptLanguage === 'zh' ? promptLanguage : '';
@@ -2098,7 +2146,7 @@ const ICONS = {
   key: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3L21 2M16 7l3 3M14 9l2 2"/></svg>',
 };
 
-function deviceItem({icon, title, sub, onRevoke, confirm, action = '撤销', done = '已撤销。'}) {
+function deviceItem({icon, title, sub, onRevoke, confirm, action = tr('device.revoke'), done = tr('device.revoked')}) {
   const item = document.createElement('div');
   item.className = 'item';
   const ic = document.createElement('div');
@@ -2143,10 +2191,10 @@ function daysLeft(expires) {
   const t = typeof expires === 'number' ? expires * (expires < 1e12 ? 1000 : 1) : Date.parse(expires ?? '');
   if (!Number.isFinite(t)) return '';
   const days = Math.ceil((t - Date.now()) / 86400000);
-  return days > 0 ? `${days} 天后过期` : '即将过期';
+  return days > 0 ? tr('device.expiresIn', {days}) : tr('device.expiringSoon');
 }
 
-const CLIENT_NAMES = {web: '网页登录', app: 'App', pi: 'Pi'};
+const CLIENT_NAMES = {web: tr('client.web'), app: 'App', pi: 'Pi'};
 
 function isAdmin() {
   return auth.mode === 'account' && auth.user?.role === 'admin';
@@ -2156,7 +2204,7 @@ function isAdmin() {
  * A bottom sheet in place of window.confirm. Resolves true (action) / false (cancel); closeSheet(null) dismisses it
  * from code (a timeout, or the task it asked about changed).
  */
-function confirmSheet({title, body, action = '确定', cancel = '取消', danger = false, note = '', dismissable = true}) {
+function confirmSheet({title, body, action = tr('sheet.ok'), cancel = tr('sheet.cancel'), danger = false, note = '', dismissable = true}) {
   closeSheet(null);
   sheetFocus = document.activeElement;
   const sheet = $('sheet');
@@ -2196,7 +2244,7 @@ function closeSheet(result) {
 }
 
 function openAdmin() {
-  if (!isAdmin()) return toast('需要管理员权限。');
+  if (!isAdmin()) return toast(tr('admin.required'));
   show('admin');
   adminView ??= new AdminView($('adminRoot'), auth, {toast, confirm: confirmSheet});
   adminView.open();
@@ -2207,7 +2255,7 @@ async function refreshMemoryEntry() {
   memoryView ??= new MemoryView($('memoryRoot'), auth, {toast, confirm: confirmSheet});
   const ok = await memoryView.available();
   $('openMemory').hidden = !ok || !labsOn;
-  if (ok) $('memorySub').textContent = memoryView.memories.length ? `${memoryView.memories.length} 条 · 在委派任务时生效` : '让模型记住你的偏好';
+  if (ok) $('memorySub').textContent = memoryView.memories.length ? tr('memory.count', {count: memoryView.memories.length}) : tr('memory.sub');
 }
 
 /** 声纹 (labs) sits top right of the start page when the gateway offers it; the choice is this device's. */
@@ -2223,14 +2271,14 @@ function updateVoiceprintChip() {
   const name = voiceprintsOn ? voiceprintView.selectedName() : '';
   $('openVoiceprint').hidden = !voiceprintsOn;
   $('openVoiceprint').dataset.on = name ? 'true' : 'false';
-  $('voiceprintLabel').textContent = name ? `声纹 · ${name}` : '声纹';
-  $('openVoiceprint').setAttribute('aria-label', name ? `声纹：只显示「${name}」的字幕` : '声纹：未使用');
+  $('voiceprintLabel').textContent = name ? `${tr('voiceprint.label')} · ${name}` : tr('voiceprint.label');
+  $('openVoiceprint').setAttribute('aria-label', name ? tr('voiceprint.ariaOn', {name}) : tr('voiceprint.ariaOff'));
 }
 
 /** The voiceprint this call asks for: only with labs on and the service there. */
 function callVoiceprint() {
   const id = voiceprintsOn ? pref.get(PREFS.voiceprint) || '' : '';
-  return id ? {id, name: voiceprintView.selectedName() || '声纹'} : undefined;
+  return id ? {id, name: voiceprintView.selectedName() || tr('voiceprint.label')} : undefined;
 }
 
 function openVoiceprint() {
@@ -2244,14 +2292,14 @@ function openMemory() {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v47';
+const WEB_VERSION = 'v50';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
   const app = /LiveCodeAndroid(?:\/([\d.]+))?/.exec(ua);
   const parts = [];
-  if (app) parts.push(app[1] ? `安卓 App ${app[1]}` : '安卓 App 1.0.2 或更早');
-  parts.push(`网页 ${WEB_VERSION}`);
+  if (app) parts.push(app[1] ? tr('version.android', {version: app[1]}) : tr('version.androidOld'));
+  parts.push(tr('version.web', {version: WEB_VERSION}));
   return parts.join(' · ');
 }
 
@@ -2265,18 +2313,18 @@ async function openTokens() {
   $('newKey').hidden = true;
   const list = $('devices');
   list.replaceChildren();
-  $('logout').textContent = auth.mode === 'key' ? '清除本机保存的密钥并退出' : '退出登录并撤销所有设备';
+  $('logout').textContent = auth.mode === 'key' ? tr('logout.clearKey') : tr('logout.all');
   $('devicesNote').hidden = auth.mode !== 'account';
   if (auth.mode === 'key') {
-    list.append(deviceItem({icon: 'key', title: '这台设备', sub: '使用访问密钥 · 管理设备需要登录账号'}));
+    list.append(deviceItem({icon: 'key', title: tr('device.this'), sub: tr('device.thisKey')}));
     return;
   }
-  list.append(deviceItem({icon: 'phone', title: '这台设备', sub: '当前会话 · 自动续期'}));
+  list.append(deviceItem({icon: 'phone', title: tr('device.this'), sub: tr('device.thisSession')}));
   let devices;
   try {
     devices = await auth.devices();
   } catch (error) {
-    list.append(deviceItem({icon: 'laptop', title: '其他设备', sub: error.message}));
+    list.append(deviceItem({icon: 'laptop', title: tr('device.others'), sub: error.message}));
     return;
   }
   // the gateway does not say which web login is this browser, so every login is listed and revocable
@@ -2284,8 +2332,8 @@ async function openTokens() {
     const pi = d.client === 'pi';
     list.append(deviceItem({
       icon: pi ? 'laptop' : 'phone',
-      title: `${CLIENT_NAMES[d.client] ?? d.client ?? '设备'}${d.label && d.label !== d.client ? ` · ${d.label}` : ''}`,
-      sub: daysLeft(d.expires) || '已授权',
+      title: `${CLIENT_NAMES[d.client] ?? d.client ?? tr('device.generic')}${d.label && d.label !== d.client ? ` · ${d.label}` : ''}`,
+      sub: daysLeft(d.expires) || tr('device.authorized'),
       onRevoke: () => auth.api('DELETE', `/auth/sessions/${encodeURIComponent(d.id)}`),
     }));
   }
@@ -2301,8 +2349,8 @@ function openKeys() {
   hideKey();
   $('skForm').hidden = auth.mode !== 'account';
   $('keysAccount').textContent = auth.mode === 'account'
-    ? `${auth.displayName} · 每个 SK 归属当前账号，共享账号的并发和每日额度。`
-    : '请退出密钥登录，并使用飞书或邀请码登录账号后管理自己的 SK。';
+    ? tr('keys.account', {name: auth.displayName})
+    : tr('keys.signInToManage');
   $('keyError').hidden = true;
   refreshKeys();
 }
@@ -2317,14 +2365,14 @@ async function refreshKeys() {
       const data = await auth.api('GET', '/v1/models');
       if (epoch !== keysEpoch || view !== 'keys') return;
       const model = data.data?.[0];
-      if (!model?.endpoint || !data.base_url) throw new Error('模型接口信息不完整，请刷新重试。');
+      if (!model?.endpoint || !data.base_url) throw new Error(tr('keys.modelIncomplete'));
       $('modelBase').textContent = data.base_url;
       $('modelId').textContent = model.id;
       $('modelEndpoint').textContent = model.endpoint;
       $('modelInfo').hidden = false;
     } catch (error) {
       if (epoch !== keysEpoch || view !== 'keys') return;
-      $('modelError').textContent = `无法读取模型接口：${error.message}。请点击右上角刷新重试。`;
+      $('modelError').textContent = tr('keys.modelFailed', {error: error.message});
       $('modelError').hidden = false;
     }
   })()]);
@@ -2334,33 +2382,34 @@ async function refreshKeys() {
 /** Personal keys, listed without plaintext and guarded against late account/view responses. */
 async function loadKeys(epoch = keysEpoch) {
   const box = $('keyList');
-  const note = text => box.replaceChildren(deviceItem({icon: 'key', title: '个人密钥', sub: text}));
-  if (auth.mode !== 'account') return note('用访问密钥登录时不能查看或撤销个人密钥。请用飞书或邀请码登录后在这里管理。');
+  const note = text => box.replaceChildren(deviceItem({icon: 'key', title: tr('keys.personal'), sub: text}));
+  if (auth.mode !== 'account') return note(tr('keys.keyMode'));
   let keys;
-  note('正在读取…');
+  note(tr('keys.loading'));
   try {
     keys = await auth.keys();
   } catch (error) {
     if (epoch !== keysEpoch || view !== 'keys') return;
-    return note(error.status === 404 ? '个人密钥列表暂未开放。' : `无法读取个人密钥：${error.message}`);
+    return note(error.status === 404 ? tr('keys.listUnavailable') : tr('keys.loadFailed', {error: error.message}));
   }
   if (epoch !== keysEpoch || view !== 'keys') return;
   keys = keys.filter(k => k.state !== 'revoked'); // revoked keys no longer work; the gateway keeps them for audit
-  if (!keys.length) return box.replaceChildren(deviceItem({icon: 'key', title: '还没有个人密钥', sub: '创建后会显示在这里'}));
+  if (!keys.length) return box.replaceChildren(deviceItem({icon: 'key', title: tr('keys.none'), sub: tr('keys.noneSub')}));
   box.replaceChildren(...keys.map(k => {
-    const name = k.name || '个人密钥';
+    const name = k.name || tr('keys.personal');
     const expired = k.state === 'expired';
     return deviceItem({
       icon: 'key',
-      title: expired ? `${name}（已过期）` : name,
-      sub: [`创建 ${stamp(k.created)} · ${expired ? `已于 ${stamp(k.expires, false)} 过期` : `到期 ${stamp(k.expires, false)}`}`,
-        `最后使用 ${k.lastUsed ? stamp(k.lastUsed) : '从未使用'}`],
-      action: expired ? '移除' : '撤销',
-      done: expired ? '已移除。' : '已撤销，这个密钥不能再使用。',
+      title: expired ? tr('keys.expiredName', {name}) : name,
+      sub: [`${tr('keys.created', {date: stamp(k.created)})} · ${expired ? tr('keys.expiredOn', {date: stamp(k.expires, false)})
+        : tr('keys.expiresOn', {date: stamp(k.expires, false)})}`,
+        tr('keys.lastUsed', {date: k.lastUsed ? stamp(k.lastUsed) : tr('keys.neverUsed')})],
+      action: expired ? tr('keys.remove') : tr('device.revoke'),
+      done: expired ? tr('keys.removed') : tr('keys.revokedDone'),
       confirm: expired
-        ? {title: '移除过期的密钥？', body: `「${name}」已经过期，移除后不再显示。`, action: '移除'}
-        : {title: '撤销这个个人密钥？', body: `「${name}」撤销后立即失效，正在用它的脚本会无法再连接。撤销不能恢复，需要时请重新创建。`,
-          action: '撤销', danger: true},
+        ? {title: tr('keys.removeTitle'), body: tr('keys.removeBody', {name}), action: tr('keys.remove')}
+        : {title: tr('keys.revokeTitle'), body: tr('keys.revokeBody', {name}),
+          action: tr('device.revoke'), danger: true},
       onRevoke: async () => {
         await auth.revokeKey(k.id);
         setTimeout(loadKeys, 0); // re-read: the list (or its empty state) follows the gateway
@@ -2387,20 +2436,20 @@ async function createKey() {
   $('keyError').hidden = true;
   hideKey();
   try {
-    if (auth.mode !== 'account') throw Object.assign(new Error('创建个人密钥需要登录账号（邀请码或飞书登录）。'), {kind: 'auth'});
+    if (auth.mode !== 'account') throw Object.assign(new Error(tr('keys.needAccount')), {kind: 'auth'});
     const data = await auth.api('POST', '/auth/keys', {name: $('keyName').value.trim(),
       expires_days: Number($('keyDays').value)});
     if (epoch !== authEpoch || pageEpoch !== keysEpoch || view !== 'keys') return;
     const key = data.key ?? data.api_key ?? data.secret;
-    if (!key) throw new Error('服务器没有返回密钥。');
+    if (!key) throw new Error(tr('keys.noKeyReturned'));
     $('newKeyText').textContent = key;
     $('newKey').hidden = false;
     $('keyName').value = '';
-    toast('密钥只显示这一次，请立即复制保存。', 5000);
+    toast(tr('keys.showOnce'), 5000);
     loadKeys();
   } catch (error) {
     if (epoch !== authEpoch || pageEpoch !== keysEpoch || view !== 'keys') return;
-    $('keyError').textContent = error.status === 404 ? '个人密钥功能暂未开放。' : error.message;
+    $('keyError').textContent = error.status === 404 ? tr('keys.unavailable') : error.message;
     $('keyError').hidden = false;
   } finally {
     $('createKey').disabled = false;
@@ -2412,7 +2461,7 @@ async function copy(text, done) {
     await navigator.clipboard.writeText(text);
     toast(done);
   } catch {
-    toast('无法自动复制，请长按选择后复制。');
+    toast(tr('copy.failed'));
   }
 }
 

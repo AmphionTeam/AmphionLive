@@ -167,7 +167,7 @@ repository. Add every new doc to [docs/README.md](../README.md) in the same pull
 ## The docs check
 
 `pnpm docs:check` (`scripts/check-docs.mjs`) runs in CI on every pull request. It reads
-every Markdown file git lists, except the agent skills in `packages/*/plugin/skills/`, and
+every Markdown file git lists, except the agent skills in `harness/hosts/*/plugin/skills/`, and
 prints `path:line: message` per problem.
 
 | Rule | Fails on | Fix |

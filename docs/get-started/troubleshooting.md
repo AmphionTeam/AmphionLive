@@ -28,7 +28,7 @@ microphone. A failed retry shows the retry's reason. The code side is in
 | --- | --- |
 | `npm error code E401` | The token in `~/.npmrc` is missing, expired, or lacks `read:packages`. Create a classic token ([install.md, step 1](install.md#1-let-npm-read-the-scope)). |
 | `E404` from `npm.pkg.github.com` for `livecode-pi`, `livecode-claude` or `livecode-dsh` | The token's account cannot see the LiveCode repository. Ask for access. |
-| `E404` from `registry.npmjs.org` for any `@amphionteam/…` package | `~/.npmrc` lacks the `@petrichor20211:registry=https://npm.pkg.github.com` line, so npm asked the public registry. |
+| `E404` from `registry.npmjs.org` for any `@amphionteam/…` package | `~/.npmrc` lacks the `@amphionteam:registry=https://npm.pkg.github.com` line, so npm asked the public registry. |
 | `E404` for `@amphionteam/livecode-codex` | It is not published. [Install from source](from-source.md#codex-cli). |
 | `Could not find the audio engine binary for <platform>-<arch>…` | Only `linux-x64` and `darwin-arm64` have a sidecar package; on Apple silicon, `node -p process.arch` must print `arm64`. If npm skipped optional dependencies (`--omit=optional`, or `optional=false` in `.npmrc`), install again without that. In a checkout, run `pnpm audio:package`. |
 | The build stops in `alsa-sys` with `Pkg-config failed - usually this is because alsa development headers are not installed` | Install `libasound2-dev` (Debian, Ubuntu) or `alsa-lib-devel` (Fedora) ([from-source.md, step 1](from-source.md#1-system-packages)). The build already uses `/usr/bin/pkg-config`, so a Conda `pkg-config` first on `PATH` is not the cause. |

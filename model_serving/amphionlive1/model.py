@@ -242,6 +242,20 @@ def load_dots(dots_path: str, device):
     return dots.to(device)
 
 
+def prepare_talker_llm_nf4(core):
+    """Replace decoder-block linears on CPU. Linear4bit packs them on transfer to CUDA."""
+    from bitsandbytes.nn import Linear4bit
+
+    for block in core._llm_base_model().layers:
+        for parent in (block.self_attn, block.mlp):
+            for name, linear in list(parent.named_children()):
+                if isinstance(linear, nn.Linear):
+                    quant = Linear4bit(linear.in_features, linear.out_features, bias=linear.bias is not None,
+                                       compute_dtype=torch.bfloat16, quant_type='nf4', compress_statistics=True)
+                    quant.load_state_dict(linear.state_dict())
+                    setattr(parent, name, quant.eval())
+
+
 def checkpoint_fusion_window(heads: dict) -> int:
     # Each fusion layer learns one relative-bias column per accessible frame, including the current one.
     return 1 + sum(tensor.shape[-1] - 1 for name, tensor in heads['fusion'].items()

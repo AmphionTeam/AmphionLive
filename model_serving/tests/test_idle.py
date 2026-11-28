@@ -191,3 +191,13 @@ def test_wake_finalizes_any_previous_caption_and_resets_only_its_rnnt_row():
     assert stream.lines == ['prior turn'] and not stream.ids and stream.idle == 0
     assert torch.equal(decoder.h, torch.tensor([[[1., 1.], [0., 0.]]]))
     assert torch.equal(decoder.c, decoder.h) and torch.equal(decoder.g, decoder.h[0])
+
+
+def test_the_default_detector_path_wakes_and_sleeps():
+    # PostReplyIdle without an injected detector: speech.py's (here the conftest energy stand-in for Silero).
+    state = PostReplyIdle()
+    finished(state)
+    silence, voice = torch.zeros(5 * 16000), torch.full((3 * SAMPLES,), 0.1)
+    assert len(state.admit(silence, True)) == 38 * SAMPLES and state.paused
+    state.admit(voice, True)
+    assert not state.paused

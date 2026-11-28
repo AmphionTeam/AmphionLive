@@ -63,8 +63,8 @@ import {
   type SetupSwitch,
   type Switches,
 } from './actions.js';
+import {detailsHint, refreshLanguage, text} from './messages.js';
 import {
-  DETAILS_HINT,
   createAudioEngine,
   createCodexProvider,
   diagnosticLog,
@@ -79,10 +79,7 @@ const FLEXISLM_FRONTENDS = ['amphionlive-1', 'amphionlive-1-qa'];
 /** Reference voices the FlexiSLM server knows by name (Duplex config/flexislm/voices). */
 const FLEXISLM_VOICES = ['serena', 'vivian', 'sohee', 'ono_anna', 'ryan'];
 /** `/live mode` choices: the mode and what it is for. */
-const FLEXISLM_MODES: ReadonlyArray<readonly ['delegation' | 'qa', string]> = [
-  ['delegation', 'LiveCode: hands work to the coding agent'],
-  ['qa', 'plain voice assistant, no tools'],
-];
+const FLEXISLM_MODES = ['delegation', 'qa'] as const;
 /** The model the Codex voice login talks to, when no other frontend is configured. */
 const CODEX_VOICE_MODEL = 'gpt-live-1-codex';
 /** A session voice opened on demand closes after this much quiet. */
@@ -256,13 +253,18 @@ export class LiveCodeController {
   async run(args: string): Promise<void> {
     try {
       await this.ready;
+      // A language changed in the config file applies from the next action, like the frontend.
+      refreshLanguage(this.dependencies.configPath);
       await this.dispatch(args);
     } catch (error) {
       this.log?.(`/live ${args} failed: ${failureReason(error)}`);
       // Stopping ends voice whatever failed on the way, so it has nothing to report.
       const stopping = /^(?:stop|toggle)?$/.test(args.trim().toLowerCase());
       if (!stopping && this.adapter.currentStatus?.state !== 'unavailable') {
-        this.notify(`LiveCode ${args.trim() || 'toggle'} failed: ${failureReason(error)}`, 'error');
+        this.notify(
+          text('run.failed', {action: args.trim() || 'toggle', reason: failureReason(error)}),
+          'error'
+        );
       }
     }
   }
@@ -275,7 +277,7 @@ export class LiveCodeController {
     const actions = this.shell.actions;
     const own = actions && Object.hasOwn(actions, action) ? actions[action] : undefined;
     if (action === 'start') await this.start();
-    else if (action === 'stop' && !this.running) this.notify('LiveCode voice is already off.');
+    else if (action === 'stop' && !this.running) this.notify(text('stop.alreadyOff'));
     else if (action === 'stop') await this.stop();
     else if (action === 'toggle') await this.toggle();
     else if (action === 'talk') this.tap();
@@ -308,12 +310,16 @@ export class LiveCodeController {
     else if (own) await own();
     else if ((SWITCH_VERBS as readonly string[]).includes(verb))
       this.notify(
-        `${this.live(verb)} takes on or off, such as ${this.live(`${verb} on`)}.`,
+        text('switch.needsValue', {command: this.live(verb), example: this.live(`${verb} on`)}),
         'warning'
       );
     else
       this.notify(
-        `Unknown ${this.live()} action "${trimmed}". ${liveUsage(this.shell)}`,
+        text('action.unknown', {
+          command: this.live(),
+          action: trimmed,
+          usage: liveUsage(this.shell),
+        }),
         'warning'
       );
   }
@@ -337,7 +343,7 @@ export class LiveCodeController {
   async setPushToTalk(enabled: boolean, quiet = false): Promise<void> {
     // A talk key is pressed at a terminal; `/live talk` is a command any session can run.
     if (enabled && this.shell.talk.key && !this.shell.interactive()) {
-      this.notify('Push-to-talk needs an interactive session.');
+      this.notify(text('ptt.needsInteractive'));
       return;
     }
     this.pushToTalk = enabled;
@@ -347,9 +353,7 @@ export class LiveCodeController {
     this.syncSwitches();
     if (!quiet) {
       this.notify(
-        enabled
-          ? `LiveCode push-to-talk is on: ${this.shell.talk.instruction}.`
-          : 'LiveCode push-to-talk is off; the microphone is open while voice is on.'
+        enabled ? text('ptt.on', {instruction: this.shell.talk.instruction}) : text('ptt.off')
       );
     }
     if (this.startPromise) await this.startPromise.catch(() => undefined);
@@ -358,8 +362,13 @@ export class LiveCodeController {
 
   reportPushToTalk(): void {
     const {key} = this.shell.talk;
+    const command = this.live(`ptt ${this.pushToTalk ? 'off' : 'on'}`);
     this.notify(
-      `LiveCode push-to-talk is ${this.pushToTalk ? `on${key ? ` (${key})` : ''}` : 'off'}. Use ${this.live(`ptt ${this.pushToTalk ? 'off' : 'on'}`)} to switch.`
+      !this.pushToTalk
+        ? text('ptt.reportOff', {command})
+        : key
+          ? text('ptt.reportOnKey', {key, command})
+          : text('ptt.reportOn', {command})
     );
   }
 
@@ -381,25 +390,18 @@ export class LiveCodeController {
     }
     if (quiet) return;
     const {composer} = this.shell;
-    this.notify(
-      enabled
-        ? `LiveCode draft mode is on: what you say is put in the ${composer}, cleaned up, and sent when you press Enter. Say cancel or clear the ${composer} to drop it.`
-        : 'LiveCode draft mode is off: what you say goes to the agent at once.'
-    );
+    this.notify(enabled ? text('draft.on', {composer}) : text('draft.off'));
   }
 
   reportDraftMode(): void {
-    this.notify(
-      `LiveCode draft mode is ${this.draftMode ? 'on' : 'off'}. Use ${this.live(`draft ${this.draftMode ? 'off' : 'on'}`)} to switch.`
-    );
+    const command = this.live(`draft ${this.draftMode ? 'off' : 'on'}`);
+    this.notify(text(this.draftMode ? 'draft.reportOn' : 'draft.reportOff', {command}));
   }
 
   /** One press without a release, as `/live talk`: with voice off and push-to-talk on, it starts voice. */
   tap(): void {
     if (!this.pushToTalk) {
-      this.notify(
-        `Push-to-talk is off; the microphone is open while voice is on. ${this.live('ptt on')} turns it on.`
-      );
+      this.notify(text('tap.pttOff', {command: this.live('ptt on')}));
       return;
     }
     for (const gesture of ['down', 'tap'] as const) this.gesture(gesture);
@@ -508,18 +510,18 @@ export class LiveCodeController {
     if (this.stopPromise) await this.stopPromise.catch(() => undefined);
     const session = this.session;
     if (!session) {
-      this.notify('LiveCode voice is not on.');
+      this.notify(text('mute.voiceOff'));
       return;
     }
     if (!session.setMuted) {
-      this.notify('Microphone mute is not available in this session.');
+      this.notify(text('mute.unavailable'));
       return;
     }
     try {
       await session.setMuted(muted);
     } catch (error) {
       this.notify(
-        `Microphone ${muted ? 'mute' : 'unmute'} failed: ${failureReason(error)}`,
+        text(muted ? 'mute.failed' : 'unmute.failed', {reason: failureReason(error)}),
         'error'
       );
     }
@@ -623,7 +625,7 @@ export class LiveCodeController {
       if (started.deviceSelection) this.deviceSelection = started.deviceSelection;
       this.watchDraft(started.session);
       if (this.recorder) {
-        this.notify(`Recording this LiveCode session to ${this.recorder.outDir}`);
+        this.notify(text('record.session', {dir: this.recorder.outDir}));
       }
     } catch (error) {
       this.session = undefined;
@@ -671,16 +673,19 @@ export class LiveCodeController {
       const {sessions, exported} = await recorder.finish();
       this.notify(
         sessions > 0
-          ? `Recorded ${sessions} dataset session${sessions === 1 ? '' : 's'} to ${recorder.outDir}. Writing the session export…`
-          : 'Nothing was recorded.'
+          ? text(sessions === 1 ? 'record.doneOne' : 'record.doneMany', {
+              count: sessions,
+              dir: recorder.outDir,
+            })
+          : text('record.nothing')
       );
       if (exported) {
         const pending = exported.then(
-          path => this.notify(`Session export written: ${basename(path)}`),
+          path => this.notify(text('record.exported', {file: basename(path)})),
           error => {
             this.log?.(`session export ${recorder.id} failed: ${failureReason(error)}`);
             this.notify(
-              `Session export for ${recorder.id} failed; the dataset is kept.${DETAILS_HINT}`,
+              text('record.exportFailed', {id: recorder.id, details: detailsHint()}),
               'error'
             );
           }
@@ -690,7 +695,7 @@ export class LiveCodeController {
       }
     } catch (error) {
       this.notify(
-        `Recording failed: ${failureReason(error)}. Raw audio kept in ${recorder.rawDir}`,
+        text('record.failed', {reason: failureReason(error), dir: recorder.rawDir}),
         'error'
       );
     }
@@ -710,15 +715,14 @@ export class LiveCodeController {
     const running = this.session || this.startPromise;
     this.notify(
       enabled
-        ? `LiveCode recording is on${running ? ' from the next session' : ''}. Every voice session is recorded as a dataset.`
-        : `LiveCode recording is off${running && this.recorder ? ' from the next session' : ''}.`
+        ? text(running ? 'record.onNext' : 'record.on')
+        : text(running && this.recorder ? 'record.offNext' : 'record.off')
     );
   }
 
   reportRecording(): void {
-    this.notify(
-      `LiveCode recording is ${this.recordingEnabled ? 'on' : 'off'}. Use ${this.live(`record ${this.recordingEnabled ? 'off' : 'on'}`)} to switch.`
-    );
+    const command = this.live(`record ${this.recordingEnabled ? 'off' : 'on'}`);
+    this.notify(text(this.recordingEnabled ? 'record.reportOn' : 'record.reportOff', {command}));
   }
 
   /** On, typed input goes to a frontend that reads it while voice is on; off, it goes to the agent. */
@@ -727,17 +731,12 @@ export class LiveCodeController {
     await this.persistSwitches();
     this.syncSwitches();
     if (quiet) return;
-    this.notify(
-      enabled
-        ? 'While LiveCode voice is on, what you type goes to a voice frontend that reads typed input, which passes it on with your request. Long text is summarized first.'
-        : 'What you type goes straight to the agent, even while voice is on.'
-    );
+    this.notify(enabled ? text('text.on') : text('text.off'));
   }
 
   reportTypedInput(): void {
-    this.notify(
-      `LiveCode typed input to voice is ${this.typedInput ? 'on' : 'off'}. Use ${this.live(`text ${this.typedInput ? 'off' : 'on'}`)} to switch.`
-    );
+    const command = this.live(`text ${this.typedInput ? 'off' : 'on'}`);
+    this.notify(text(this.typedInput ? 'text.reportOn' : 'text.reportOff', {command}));
   }
 
   /**
@@ -768,15 +767,15 @@ export class LiveCodeController {
     if (!quiet) {
       const talk = !this.pushToTalk
         ? ''
-        : pushToTalkChanged
-          ? ` Push-to-talk is on: ${this.shell.talk.hint}`
-          : ` ${this.shell.talk.hint}`;
+        : text(pushToTalkChanged ? 'notify.pttTurnedOn' : 'notify.talkHint', {
+            hint: this.shell.talk.hint,
+          });
       this.notify(
         !enabled
-          ? `The coding agent no longer speaks to you on its own; replies to what you said are still read out.${pushToTalkChanged ? ' Push-to-talk is off again.' : ''}`
-          : this.connectOnDemand
-            ? `LiveCode agent notices are on. Voice connects when the coding agent has something to tell you and disconnects after ${this.idleMs() / 1000} s of quiet.${talk}`
-            : `LiveCode agent notices are on: voice stays connected and the coding agent tells you when it finishes or has something to say.${talk}`
+          ? text('notify.off') + (pushToTalkChanged ? text('notify.pttOffAgain') : '')
+          : (this.connectOnDemand
+              ? text('notify.onDemand', {seconds: this.idleMs() / 1000})
+              : text('notify.on')) + talk
       );
     }
     if (!starting) return;
@@ -787,8 +786,10 @@ export class LiveCodeController {
   reportAgentVoice(): void {
     this.notify(
       this.agentVoice
-        ? `LiveCode agent notices are on: ${this.connectOnDemand ? 'voice connects when the coding agent has something to tell you' : 'the coding agent tells you by voice when it finishes or has something to say'}. Use ${this.live('notify off')} to switch.`
-        : `LiveCode agent notices are off. Use ${this.live('notify on')} to switch.`
+        ? text(this.connectOnDemand ? 'notify.reportOnDemand' : 'notify.reportOn', {
+            command: this.live('notify off'),
+          })
+        : text('notify.reportOff', {command: this.live('notify on')})
     );
   }
 
@@ -816,7 +817,7 @@ export class LiveCodeController {
   /** `/live setup`: every switch in one list; each change applies at once. */
   async setup(): Promise<void> {
     if (!this.shell.interactive()) {
-      this.notify('LiveCode setup needs the interactive terminal.');
+      this.notify(text('setup.needsInteractive'));
       return;
     }
     await this.shell.setup(
@@ -859,19 +860,19 @@ export class LiveCodeController {
     this.syncSwitches();
     if (quiet) return;
     const {product} = this.shell;
-    this.notify(
-      enabled
-        ? `LiveCode keeps its switches (notify, ptt, draft, text, record, connect only when needed) across ${product} restarts, in ${path}.`
-        : `LiveCode switches reset to their defaults when ${product} restarts.`
-    );
+    this.notify(enabled ? text('remember.on', {product, path}) : text('remember.off', {product}));
   }
 
   reportRemember(): void {
     const {product} = this.shell;
     this.notify(
       this.rememberSwitches
-        ? `LiveCode keeps its switches across ${product} restarts (${this.userConfigFile()}). Use ${this.live('remember off')} to reset them on restart.`
-        : `LiveCode switches reset when ${product} restarts. Use ${this.live('remember on')} to keep them.`
+        ? text('remember.reportOn', {
+            product,
+            path: this.userConfigFile(),
+            command: this.live('remember off'),
+          })
+        : text('remember.reportOff', {product, command: this.live('remember on')})
     );
   }
 
@@ -918,7 +919,7 @@ export class LiveCodeController {
     try {
       this.saveSwitches(this.currentSwitches());
     } catch (error) {
-      this.notify(`LiveCode could not remember this switch: ${failureReason(error)}`, 'warning');
+      this.notify(text('persist.failed', {reason: failureReason(error)}), 'warning');
     }
   }
 
@@ -960,7 +961,7 @@ export class LiveCodeController {
     if (!this.session) {
       // Never lose what the agent wanted said: show it instead.
       for (const message of messages) {
-        this.notify(`LiveCode could not connect to say: ${message.text}`, 'warning');
+        this.notify(text('unheard', {text: message.text}), 'warning');
       }
       return;
     }
@@ -1068,9 +1069,7 @@ export class LiveCodeController {
     let realtime: ResolvedFrontendOptions | undefined;
     try {
       if (!this.frontendConfigured()) {
-        this.notify(
-          `LiveCode · Codex voice (${CODEX_VOICE_MODEL}) · ChatGPT login · no frontend configured`
-        );
+        this.notify(text('status.codex', {model: CODEX_VOICE_MODEL}));
         return;
       }
       realtime = resolveRealtimeOptions(
@@ -1079,10 +1078,7 @@ export class LiveCodeController {
         this.dependencies.configPath
       );
     } catch (error) {
-      this.notify(
-        `LiveCode · Frontend configuration is invalid: ${failureReason(error)}`,
-        'warning'
-      );
+      this.notify(text('status.invalid', {reason: failureReason(error)}), 'warning');
       return;
     }
     const registry = await this.realtime();
@@ -1091,8 +1087,10 @@ export class LiveCodeController {
       ? registry.createFrontend(name, realtime)
       : undefined;
     const setup = frontend?.configure?.();
-    const endpoint = realtime.websocketUrl ?? realtime.baseUrl ?? 'default';
-    const state = frontend?.frontend.implemented === false ? 'reserved' : 'configured';
+    const endpoint = realtime.websocketUrl ?? realtime.baseUrl ?? text('status.defaultEndpoint');
+    const state = text(
+      frontend?.frontend.implemented === false ? 'status.reserved' : 'status.configured'
+    );
     this.notify(
       `LiveCode · ${name} (${state}) · ${realtime.protocol ?? 'openai-realtime'}` +
         `${setup ? ` · ${setup.transportMode}` : ''} · ${endpoint}`
@@ -1109,7 +1107,7 @@ export class LiveCodeController {
    */
   async configure(args: string): Promise<void> {
     if (this.session || this.startPromise || this.stopPromise) {
-      this.notify('Stop the session before reconfiguring', 'warning');
+      this.notify(text('config.stopFirst'), 'warning');
       return;
     }
     const path =
@@ -1135,10 +1133,7 @@ export class LiveCodeController {
     const value = rest.join(' ').trim();
     if (value && field.toLowerCase() === 'apikey') {
       // A key typed after the command stays in the input history and the session log.
-      this.notify(
-        `LiveCode · Run ${this.live('config apiKey')} with no value and enter the key in the dialog, or put it in the .env yourself`,
-        'warning'
-      );
+      this.notify(text('config.apiKeyInline', {command: this.live('config apiKey')}), 'warning');
       return;
     }
     if (value) {
@@ -1151,12 +1146,13 @@ export class LiveCodeController {
   private showConfiguration(config: LiveCodeConfig, path: string): void {
     const frontend = config.frontend ?? {};
     const key = frontendEnvironment()[frontend.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY'];
+    const fallback = text('config.default');
     const lines = [
-      `model ${frontend.model ?? '(default)'}`,
-      `voice ${frontend.voice ?? '(default)'}`,
+      `model ${frontend.model ?? fallback}`,
+      `voice ${frontend.voice ?? fallback}`,
       `protocol ${frontend.protocol ?? 'openai-realtime'}`,
-      `url ${frontend.websocketUrl ?? frontend.baseUrl ?? '(default)'}`,
-      `key ${key ? `set (${frontend.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY'})` : 'missing'}`,
+      `url ${frontend.websocketUrl ?? frontend.baseUrl ?? fallback}`,
+      `key ${key ? text('config.keySet', {env: frontend.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY'}) : text('config.keyMissing')}`,
     ];
     this.notify(`LiveCode · ${path}\n\n${lines.join('\n')}`);
   }
@@ -1168,12 +1164,12 @@ export class LiveCodeController {
   ): Promise<void> {
     let field = findConfigField(preselected);
     if (preselected && !field) {
-      this.notify(`LiveCode · Unknown setting "${preselected}"`, 'warning');
+      this.notify(text('config.unknown', {name: preselected}), 'warning');
       return;
     }
     if (!field) {
       const index = await this.shell.select(
-        'LiveCode setting',
+        text('config.selectTitle'),
         CONFIG_FIELDS.map(candidate => candidate.label)
       );
       field = CONFIG_FIELDS[index];
@@ -1198,7 +1194,7 @@ export class LiveCodeController {
     field: ConfigField | undefined = findConfigField(key)
   ): Promise<void> {
     if (!field) {
-      this.notify(`LiveCode · Unknown setting "${key}"`, 'warning');
+      this.notify(text('config.unknown', {name: key}), 'warning');
       return;
     }
     if (field.key === 'apiKey') {
@@ -1210,7 +1206,7 @@ export class LiveCodeController {
         return;
       }
       process.env[name] = value;
-      this.notify(`LiveCode · ${name} saved to ${join(dirname(path), '.env')}`);
+      this.notify(text('config.keySaved', {name, path: join(dirname(path), '.env')}));
       return;
     }
     const previous = config.frontend;
@@ -1228,10 +1224,7 @@ export class LiveCodeController {
       !projectConfigTrusted() &&
       projectEndpointFields(config).length
     ) {
-      this.notify(
-        `LiveCode · ${field.key} in a project .livecode.json is refused at session start. Put it in ~/.config/livecode/config.json or set LIVECODE_TRUST_PROJECT_CONFIG=1`,
-        'warning'
-      );
+      this.notify(text('config.projectRefused', {key: field.key}), 'warning');
       return;
     }
     await this.showStatus();
@@ -1252,21 +1245,23 @@ export class LiveCodeController {
     const realtime = this.configuredFrontend();
     if (!realtime) {
       this.notify(
-        `The Codex voice login has one voice; ${this.live('voice')} picks one for a configured voice frontend (${this.live('config')}).`,
+        text('voice.codexOnly', {voice: this.live('voice'), config: this.live('config')}),
         'warning'
       );
       return;
     }
     const flexislm = FLEXISLM_FRONTENDS.includes(realtime.provider ?? '');
-    const choices = flexislm ? ` · choices: ${FLEXISLM_VOICES.join(', ')}` : '';
+    const choices = flexislm ? text('voice.choices', {list: FLEXISLM_VOICES.join(', ')}) : '';
     if (!name) {
       if (!flexislm || !this.shell.interactive()) {
-        this.notify(`LiveCode voice: ${realtime.voice}${choices}`);
+        this.notify(text('voice.show', {voice: realtime.voice, choices}));
         return;
       }
       const index = await this.shell.select(
-        'LiveCode voice',
-        FLEXISLM_VOICES.map(voice => (voice === realtime.voice ? `${voice} (current)` : voice))
+        text('voice.selectTitle'),
+        FLEXISLM_VOICES.map(voice =>
+          voice === realtime.voice ? text('option.current', {name: voice}) : voice
+        )
       );
       if (index < 0) return;
       name = FLEXISLM_VOICES[index];
@@ -1274,12 +1269,12 @@ export class LiveCodeController {
     // The FlexiSLM server names its reference voices in lowercase.
     if (flexislm) name = name.toLowerCase();
     if (flexislm && !FLEXISLM_VOICES.includes(name)) {
-      this.notify(`Unknown FlexiSLM voice ${name}${choices}`, 'warning');
+      this.notify(text('voice.unknown', {name, choices}), 'warning');
       return;
     }
     this.voiceOverride = name;
     await this.restartVoice();
-    this.notify(`LiveCode voice: ${name} · new session`);
+    this.notify(text('voice.changed', {name}));
   }
 
   /**
@@ -1291,7 +1286,10 @@ export class LiveCodeController {
     const provider = this.configuredFrontend()?.provider;
     if (!provider || !FLEXISLM_FRONTENDS.includes(provider)) {
       this.notify(
-        `${this.live('mode')} switches a FlexiSLM frontend; the configured one is ${provider ?? 'the Codex voice login'}.`,
+        text('mode.notFlexi', {
+          command: this.live('mode'),
+          provider: provider ?? text('mode.codexLogin'),
+        }),
         'warning'
       );
       return;
@@ -1299,36 +1297,37 @@ export class LiveCodeController {
     const current = provider === 'amphionlive-1-qa' ? 'qa' : 'delegation';
     if (!mode) {
       if (!this.shell.interactive()) {
-        this.notify(`LiveCode mode: ${current} · choices: delegation, qa`);
+        this.notify(text('mode.show', {mode: current}));
         return;
       }
       const index = await this.shell.select(
-        'LiveCode mode',
+        text('mode.selectTitle'),
         FLEXISLM_MODES.map(
-          ([name, summary]) => `${name}${name === current ? ' (current)' : ''} · ${summary}`
+          name =>
+            `${name === current ? text('option.current', {name}) : name} · ${text(`mode.${name}`)}`
         )
       );
       if (index < 0) return;
-      mode = FLEXISLM_MODES[index][0];
+      mode = FLEXISLM_MODES[index];
     }
     if (mode !== 'qa' && mode !== 'delegation') {
-      this.notify(`Unknown LiveCode mode ${mode} · choices: delegation, qa`, 'warning');
+      this.notify(text('mode.unknown', {mode}), 'warning');
       return;
     }
     this.frontendOverride = mode === 'qa' ? 'amphionlive-1-qa' : 'amphionlive-1';
     await this.restartVoice();
-    this.notify(`LiveCode · FlexiSLM ${mode === 'qa' ? 'Q&A' : 'delegation'} mode · new session`);
+    this.notify(text(mode === 'qa' ? 'mode.changedQa' : 'mode.changedDelegation'));
   }
 
   // ---- Devices --------------------------------------------------------------------
 
   async selectDevices(): Promise<void> {
     if (this.session || this.startPromise || this.stopPromise) {
-      this.notify(`LiveCode devices: stop voice first (${this.live('stop')}), then pick them.`);
+      this.notify(text('devices.stopFirst', {command: this.live('stop')}));
       return;
     }
     if (!this.shell.interactive()) {
-      this.notify('LiveCode devices: picking them needs the interactive terminal.');
+      this.notify(text('devices.needsInteractive'));
       return;
     }
     this.adapter.ui.setStatus({state: 'devices'});
@@ -1339,18 +1338,22 @@ export class LiveCodeController {
         audio.listDevices('input'),
         audio.listDevices('output'),
       ]);
-      const inputDeviceId = await this.selectDevice('Select microphone', inputs);
+      const inputDeviceId = await this.selectDevice(text('devices.microphone'), inputs);
       if (inputDeviceId === null) return;
-      const outputDeviceId = await this.selectDevice('Select speaker', outputs);
+      const outputDeviceId = await this.selectDevice(text('devices.speaker'), outputs);
       if (outputDeviceId === null) return;
       this.deviceSelection = {inputDeviceId, outputDeviceId};
       const name = (devices: AudioDevice[], id: string | undefined) =>
-        devices.find(device => device.id === id)?.name ?? 'system default';
+        devices.find(device => device.id === id)?.name ?? text('devices.defaultName');
       this.notify(
-        `LiveCode devices: microphone ${name(inputs, inputDeviceId)}, speaker ${name(outputs, outputDeviceId)}. Kept until ${this.shell.product} restarts.`
+        text('devices.chosen', {
+          microphone: name(inputs, inputDeviceId),
+          speaker: name(outputs, outputDeviceId),
+          product: this.shell.product,
+        })
       );
     } catch (error) {
-      this.notify(`LiveCode devices: ${failureReason(error)}`, 'warning');
+      this.notify(text('devices.failed', {reason: failureReason(error)}), 'warning');
     } finally {
       await audio?.close().catch(() => undefined);
       this.adapter.clearStatus();
@@ -1362,10 +1365,10 @@ export class LiveCodeController {
     devices: AudioDevice[]
   ): Promise<string | undefined | null> {
     const index = await this.shell.select(title, [
-      'System default',
+      text('devices.default'),
       ...devices.map(
         (device, at) =>
-          `${at + 1}. ${device.name}${loopback(device) ? ' (what a speaker plays, not a microphone)' : ''}`
+          `${at + 1}. ${device.name}${loopback(device) ? text('devices.loopback') : ''}`
       ),
     ]);
     if (index < 0) return null;

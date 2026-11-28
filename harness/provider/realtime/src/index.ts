@@ -26,6 +26,7 @@ export {
   saveLiveCodeConfig,
   setEnvVariable,
   userConfigPath,
+  validateLiveCodeConfig,
   withEnvFile,
 } from './config.js';
 export type {

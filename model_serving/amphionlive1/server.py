@@ -182,7 +182,7 @@ class Server:
         cfg['talker_initial_silence_patches'] = args.talker_initial_silence_patches
         cfg['reply_overlap'], cfg['reply_gap_ms'] = args.reply_overlap, args.reply_gap_ms
         cfg['talker_run_ahead_ms'] = getattr(args, 'talker_run_ahead_ms', 0)
-        cfg['talker_trim_lead_ms'] = getattr(args, 'talker_trim_lead_ms', 0)
+        cfg['talker_trim_lead_ms'] = getattr(args, 'talker_trim_lead_ms', None)
         self.run, source = run_settings(args, cfg)
         cfg.update(self.run)       # the talker process reads talker_number_words from cfg
         print(f'[serve] run settings {self.run} from {source}', flush=True)
@@ -198,7 +198,7 @@ class Server:
                                         cpu_threads=args.cpu_threads)
         self.model, tokenizer = load_model(cfg, args.checkpoint, self.device, with_dots=args.talker == 'inline')
         self.contract, _ = checkpoint_contract(args.checkpoint)
-        self.layout = MimoSessionLayout(tokenizer, self.contract)
+        self.layout = MimoSessionLayout(tokenizer, self.contract, memory_tool=getattr(args, 'memory_tool', False))
         framed, header = self.run['header_frames'], list(self.layout.header_ids)
         if framed and framed < len(header) and framed != 1:
             raise SystemExit(f'header_frames {framed}: the server supports 1 or the whole header')
@@ -642,6 +642,8 @@ def main():
     ap.add_argument('--thinker-base', default=None,
                     help="LoRA checkpoints: the base the adapters merge into ('pretrained' or an lm.pt), when the "
                          "checkpoint's training-time base path is not on this machine")
+    ap.add_argument('--memory-tool', action='store_true',
+                    help='include the memory tool in delegation prompts (off by default)')
     add_initial_silence_argument(ap)
     add_reply_overlap_arguments(ap)
     add_run_ahead_arguments(ap)

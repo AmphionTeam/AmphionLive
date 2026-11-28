@@ -37,6 +37,7 @@ import argparse
 import asyncio
 import hashlib
 import http
+from importlib.util import find_spec
 import json
 import signal
 from contextlib import AsyncExitStack
@@ -62,7 +63,10 @@ from amphionlive1.greeting import add_greeting_arguments, send_greeting
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_context
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
-from amphionlive1.talker import SharedTalkers, TalkerPool, add_initial_silence_argument, add_reply_overlap_arguments, add_run_ahead_arguments
+from amphionlive1.talker import (
+    SharedTalkers, TalkerPool, add_initial_silence_argument, add_reply_overlap_arguments,
+    add_run_ahead_arguments, reply_overlap,
+)
 
 INPUT_SR = 16000
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -110,6 +114,8 @@ class BatchedServer:
                               cpu_threads=args.cpu_threads,
                               thread=thread,
                               options={'cached_vocoder': args.vocoder == 'cached', 'ode_steps': args.ode_steps,
+                                       'llm_quantization': args.talker_llm_quantization,
+                                       'cache_prefix': args.talker_cache_prefix,
                                        'vocoder_bf16': args.vocoder_bf16,
                                        'batch_vocoder': args.talker_batch,
                                        'batched_dots': args.batched_dots,
@@ -122,7 +128,8 @@ class BatchedServer:
         self.contract, contract_path = checkpoint_contract(args.checkpoint)
         self.layout = MimoSessionLayout(tokenizer, self.contract,
                                         assistant_instructions=args.assistant_instructions,
-                                        qa_assistant_prompt=args.qa_assistant_prompt)
+                                        qa_assistant_prompt=args.qa_assistant_prompt,
+                                        memory_tool=getattr(args, 'memory_tool', False))
         self.instructions_sha256 = hashlib.sha256(args.assistant_instructions.encode()).hexdigest()
         print(f'[serve] frontend contract {self.contract["protocol"]} ({contract_path.name})', flush=True)
         framed, header = self.run['header_frames'], list(self.layout.header_ids)
@@ -476,11 +483,12 @@ class BatchedServer:
             if not health['ok']:
                 raise OSError(health.get('error', 'recording unavailable'))
             name = record_name(first.get('record_id'), mode, sid)
+            talker_settings = reply_overlap(vars(self.args))
             recorder = CallRecorder(root, name, {
                 'mode': mode, 'voice': Path(reference).stem, 'engine': 'batched', 'sid': sid,
                 'checkpoint': self.checkpoint, 'source_commit': self.commit,
-                'talker_run_ahead_ms': getattr(self.args, 'talker_run_ahead_ms', 0),
-                'talker_trim_lead_ms': getattr(self.args, 'talker_trim_lead_ms', 0),
+                'talker_run_ahead_ms': talker_settings['run_ahead_ms'],
+                'talker_trim_lead_ms': talker_settings['trim_lead_ms'],
                 'talker_initial_silence_patches': self.args.talker_initial_silence_patches,
                 'reply_overlap': self.args.reply_overlap, 'reply_gap_ms': self.args.reply_gap_ms,
                 'decode': self.decode_settings(overrides), 'memories': len(first.get('memories') or []),
@@ -605,7 +613,9 @@ def main():
     ap.add_argument('--assistant-instructions-file', default='',
                     help='trusted server-owned UTF-8 conversation instructions appended to the trained prompt')
     ap.add_argument('--qa-assistant-prompt', action='store_true',
-                    help='QA uses the trained assistant prompt and saved memories, with memory as its only tool')
+                    help='QA uses the trained assistant prompt and saved memories')
+    ap.add_argument('--memory-tool', action='store_true',
+                    help='include the memory tool in the model prompt (off by default)')
     ap.add_argument('--yield-readout', choices=('auto',) + YIELD_READOUTS, default='auto',
                     help='yield head state on text-writing frames (server.py --yield-readout)')
     ap.add_argument('--talker-from', default=None, help="another checkpoint's talker (server.py --talker-from)")
@@ -617,6 +627,8 @@ def main():
     ap.add_argument('--opening-pad-bias', type=float, default=None,
                     help="start bias until a session's first reply (default: --start-pad-bias)")
     ap.add_argument('--dots-optimize', action=argparse.BooleanOptionalAction, default=True)
+    ap.add_argument('--talker-llm-quantization', choices=('none', 'nf4'), default='none',
+                    help="weight-only quantization of the Talker's attention and MLP projections (NF4 needs bitsandbytes)")
     ap.add_argument('--no-cuda-graph', dest='cuda_graph', action='store_false')
     ap.add_argument('--no-encoder-cuda-graph', dest='encoder_cuda_graph', action='store_false',
                     help='run the streaming audio encoder eagerly while retaining Thinker graphs')
@@ -638,6 +650,8 @@ def main():
                     help='decode the vocoder of all replies a talker process speaks in one batched call per cycle')
     ap.add_argument('--batched-dots', action=argparse.BooleanOptionalAction, default=False,
                     help="all replies a talker process speaks step together (batched_dots: LLM rows, vocoder)")
+    ap.add_argument('--talker-cache-prefix', action='store_true',
+                    help="prefill the fixed streaming TTS prefix once for all batched Talker rows")
     ap.add_argument('--batched-dit', action=argparse.BooleanOptionalAction, default=False,
                     help='with --batched-dots: the DiT ODE and the patch encoder of all replies in one call each '
                          '(batched_dit; KV pool rows, ~0.97 GB each at --dit-patches 128)')
@@ -693,6 +707,13 @@ def main():
         ap.error('assistant instructions must be at most 4000 characters')
     if args.batched_dit and not args.batched_dots:
         ap.error('--batched-dit needs --batched-dots')
+    if args.talker_cache_prefix and not args.batched_dots:
+        ap.error('--talker-cache-prefix needs --batched-dots')
+    if args.talker_llm_quantization == 'nf4' and (
+            not args.dots_optimize or torch.device(args.talker_device).type != 'cuda'):
+        ap.error('Talker NF4 requires --dots-optimize and a CUDA Talker device')
+    if args.talker_llm_quantization == 'nf4' and find_spec('bitsandbytes') is None:
+        ap.error('install bitsandbytes in the serving environment for --talker-llm-quantization nf4')
     if args.talker_mode == 'thread':
         import sys
         sys.setswitchinterval(0.001)     # the engine thread waits less for the GIL behind the talker threads

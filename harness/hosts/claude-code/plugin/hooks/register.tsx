@@ -12,6 +12,7 @@
 import {atom, read, update} from 'claude-code';
 import type {EngineInterface, Register} from 'claude-code';
 import type {LiveCodeDialogRequest} from '../types';
+import {matchModLanguage, modText, type ModLanguage, type ModMessage} from './messages';
 import {
   AUTOSTART_FILE,
   DIALOG_ACTIONS,
@@ -37,8 +38,25 @@ const CHUNK_FLUSH_MS = 100;
 const READY_TIMEOUT_MS = 20_000;
 /** A toast shows a few short lines; a longer notice goes in the conversation. */
 const TOAST_CHARS = 100;
-const REINSTALL =
-  'Update livecode-claude (npm install -g @amphionteam/livecode-claude; in a checkout, pnpm build) and restart Claude Code.';
+
+/** The language the mod draws in: the host's, once it is ready; the environment's before. */
+let language: ModLanguage = 'en';
+
+function t(key: ModMessage, params: Record<string, string | number> = {}): string {
+  return modText(language, key, {reinstall: modText(language, 'reinstall'), ...params});
+}
+
+/** `LIVECODE_LANGUAGE`, then the POSIX locale variables; the host also reads the config file. */
+async function environmentLanguage($: EngineInterface): Promise<ModLanguage> {
+  // The engine lists what a module reads, so each name is spelled out.
+  return (
+    matchModLanguage(await $.env.get('LIVECODE_LANGUAGE')) ??
+    matchModLanguage(await $.env.get('LC_ALL')) ??
+    matchModLanguage(await $.env.get('LC_MESSAGES')) ??
+    matchModLanguage(await $.env.get('LANG')) ??
+    'en'
+  );
+}
 
 const footer = atom({plugin: 'livecode', key: 'footer'} as const, null);
 const dialog = atom({plugin: 'livecode', key: 'dialog'} as const, null);
@@ -192,7 +210,7 @@ function startHost($: EngineInterface): void {
 }
 
 /** The host's announcement, when `line` is one. */
-function announcement(line: string): {version: number} | undefined {
+function announcement(line: string): {version: number; language?: string} | undefined {
   try {
     const message = JSON.parse(line) as HostMessage;
     return message.type === 'ready' ? message : undefined;
@@ -212,7 +230,7 @@ async function runHost($: EngineInterface, argv: string[], cwd: string): Promise
   hostFailure = undefined;
   const timeout = $.clock.after(READY_TIMEOUT_MS, () => {
     if (socket) return;
-    $.ui.toast('LiveCode: the voice host is slow to start; /live waits for it.');
+    $.ui.toast(t('slowStart'));
     hostLate = true;
     markReady(undefined);
   });
@@ -230,12 +248,11 @@ async function runHost($: EngineInterface, argv: string[], cwd: string): Promise
         buffered = buffered.slice(newline + 1);
         if (!line) continue;
         const announced = announcement(line);
+        language = matchModLanguage(announced?.language) ?? language;
         if (announced && announced.version !== PROTOCOL_VERSION) {
           // Leaving the loop ends the host; nothing it says would be understood.
           hostIncompatible = true;
-          $.ui.toast(
-            `LiveCode: the voice host speaks protocol ${announced.version}, this mod ${PROTOCOL_VERSION}. ${REINSTALL}`
-          );
+          $.ui.toast(t('otherProtocolVersion', {host: announced.version, mod: PROTOCOL_VERSION}));
           break reading;
         }
         void handleLine($, line);
@@ -457,9 +474,7 @@ function ask($: EngineInterface, request: DialogRequest): Promise<unknown> {
           .then(opened => {
             // An unasked pane waits undrawn on a narrow terminal; the question stays open.
             if (!opened.isPlaced) {
-              $.ui.toast(
-                `LiveCode: "${request.title}" waits in a pane; widen the terminal to answer.`
-              );
+              $.ui.toast(t('narrowPane', {title: request.title}));
             }
           });
       })
@@ -510,13 +525,14 @@ export const register: Register = on => {
     const started = await next(e);
     interactive = e.isInteractive;
     cwd = e.cwd;
+    language = await environmentLanguage($);
     boundSession = await $.session.id();
     latestFooter = null;
     await update($, footer, () => null);
     await update($, dialog, () => null);
     await $.command.register({
       name: 'live',
-      description: 'LiveCode voice: start, stop, talk, setup, config, export…',
+      description: t('commandDescription'),
       argumentHint: '[start|stop|talk|setup|config|export|…]',
     });
     await $.tool.register({
@@ -564,10 +580,12 @@ export const register: Register = on => {
     if (!(await ensureReady($))) {
       return {
         text: hostIncompatible
-          ? `LiveCode: the voice host speaks another protocol. ${REINSTALL}`
+          ? t('otherProtocol')
           : hostLate
-            ? 'LiveCode: the voice host is still starting; try again in a moment.'
-            : `LiveCode: the voice host could not start${hostFailure ? `: ${hostFailure}` : ''}. ${REINSTALL}`,
+            ? t('stillStarting')
+            : t('couldNotStart', {
+                reason: hostFailure ? t('failureDetail', {reason: hostFailure}) : '',
+              }),
       };
     }
     await bind($);
@@ -740,7 +758,7 @@ export const register: Register = on => {
       text: e.text,
       attachments: e.attachments?.length ?? 0,
     });
-    return handled ? {drop: 'Sent to the LiveCode voice.'} : next(e);
+    return handled ? {drop: t('sentToVoice')} : next(e);
   });
 
   on('prompt.edit', async ($, e, next) => {
@@ -768,7 +786,7 @@ export const register: Register = on => {
     const current = await read($, dialog);
     if (e.surface === 'mobile') {
       const {Text} = $.ui.resolve(e);
-      return <Text dimColor>Answer LiveCode in the terminal.</Text>;
+      return <Text dimColor>{t('answerInTerminal')}</Text>;
     }
     const {Box, Button, Input, Text} = $.ui.resolve(e);
     if (!current) return <Text dimColor>LiveCode…</Text>;
@@ -808,10 +826,15 @@ export const register: Register = on => {
                 hotkey="y"
                 variant="primary"
                 autoFocus
-                label="Yes"
+                label={t('yes')}
                 onPress={() => void settle($, id, true)}
               />
-              <Button key="no" hotkey="n" label="No" onPress={() => void settle($, id, false)} />
+              <Button
+                key="no"
+                hotkey="n"
+                label={t('no')}
+                onPress={() => void settle($, id, false)}
+              />
             </Box>
           </Box>
         );
@@ -847,7 +870,7 @@ export const register: Register = on => {
             <Button
               key="done"
               variant="primary"
-              label="Done"
+              label={t('done')}
               onPress={() => void settle($, id, null)}
             />
           </Box>

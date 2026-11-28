@@ -13,6 +13,17 @@ import {
 } from './protocols.js';
 import type {RealtimeProtocol} from './protocols.js';
 import {listFrontends} from './registry.js';
+import {
+  AUTO_LANGUAGE,
+  LANGUAGE_ENV,
+  UI_LANGUAGES,
+  resolveLanguage,
+  systemLocales,
+} from '@amphionlive/core/locale';
+import type {UiLanguage} from '@amphionlive/core/locale';
+
+/** What the top-level `language` key accepts. */
+const LANGUAGE_SETTINGS: readonly string[] = [AUTO_LANGUAGE, ...UI_LANGUAGES];
 
 export interface LiveCodeFrontendConfig {
   provider?: string;
@@ -58,6 +69,8 @@ export interface LiveCodeDraftConfig {
 }
 
 export interface LiveCodeConfig {
+  /** Interface language every host shows: `en`, `zh-CN`, or `auto` for the system locale. */
+  language?: string;
   frontend?: LiveCodeFrontendConfig;
   switches?: LiveCodeSwitches;
   draft?: LiveCodeDraftConfig;
@@ -96,6 +109,29 @@ export function userConfigPath(cwd = process.cwd(), env: NodeJS.ProcessEnv = pro
   return env.LIVECODE_CONFIG
     ? resolve(cwd, env.LIVECODE_CONFIG)
     : join(homedir(), '.config', 'livecode', 'config.json');
+}
+
+/**
+ * The interface language for this process: `LIVECODE_LANGUAGE`, else the user config's `language`,
+ * else the system locale, else English. A project file cannot choose it, like the switches.
+ */
+export function uiLanguage(
+  env: NodeJS.ProcessEnv = process.env,
+  cwd = process.cwd(),
+  path = userConfigPath(cwd, env)
+): UiLanguage {
+  let setting = env[LANGUAGE_ENV];
+  if (!setting) {
+    try {
+      if (existsSync(path)) {
+        const value: unknown = JSON.parse(readFileSync(path, 'utf8'));
+        if (isRecord(value) && typeof value.language === 'string') setting = value.language;
+      }
+    } catch {
+      // A broken config file stops voice with its own message; the interface falls back to the locale.
+    }
+  }
+  return resolveLanguage(setting, systemLocales(env));
 }
 
 /** Where the config command writes when no config file exists yet. */
@@ -282,6 +318,14 @@ function knownFrontends(): string[] {
   return [...new Set<string>([...BUILTIN_FRONTENDS, ...listFrontends()])];
 }
 
+/**
+ * Throws the message voice would stop with when the file is not a valid LiveCode config. Exported for
+ * editors outside a host (the web client's local control API) so they accept exactly what the hosts read.
+ */
+export function validateLiveCodeConfig(config: unknown): asserts config is LiveCodeConfig {
+  validateConfig(config);
+}
+
 function validateConfig(config: unknown): asserts config is LiveCodeConfig {
   if (!isRecord(config)) throw new Error('LiveCode configuration must be an object');
   const allowed: Record<string, string[]> = {
@@ -309,6 +353,11 @@ function validateConfig(config: unknown): asserts config is LiveCodeConfig {
   for (const key of Object.keys(config)) {
     if (key === 'transcriptPath') {
       if (typeof config[key] !== 'string') throw new Error('transcriptPath must be a string');
+      continue;
+    }
+    if (key === 'language') {
+      if (!LANGUAGE_SETTINGS.includes(config[key] as string))
+        throw new Error(`language must be one of ${LANGUAGE_SETTINGS.join(', ')}`);
       continue;
     }
     if (!Object.hasOwn(allowed, key))

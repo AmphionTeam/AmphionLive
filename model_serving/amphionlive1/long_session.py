@@ -170,10 +170,11 @@ class LongState:
             elif kind == 'tool_call':
                 self.log.add('tool_call', 'assistant', e.get('text', ''), int(e.get('frame', frame)))
 
-    def frames_since_voice(self, block_rms: list[float], voice_rms: float, f: int, user_lag: int) -> int:
-        """Frames since the microphone last carried speech (energy, as the start-pad bias window measures it)."""
+    def frames_since_voice(self, block_rms: list[float], voice_rms: float, f: int, user_lag: int, speech=None) -> int:
+        """Frames since the microphone last carried speech: ``speech(block)`` (the session's Silero decision, as the
+        start-pad bias window measures it), else block energy against ``voice_rms``."""
         for i in range(self.voiced_blocks, len(block_rms)):
-            if block_rms[i] >= voice_rms:
+            if (speech(i) if speech is not None else block_rms[i] >= voice_rms):
                 self.last_voice_block = i
         self.voiced_blocks = len(block_rms)
         if self.last_voice_block is None:
@@ -343,7 +344,7 @@ class BatchedLongSessions:
                 if not s.prefill_queue:
                     self._evict(s, st)
                 continue
-            since = st.frames_since_voice(s.block_rms, s.voice_rms, s.f, s.model.user_lag)
+            since = st.frames_since_voice(s.block_rms, s.voice_rms, s.f, s.model.user_lag, getattr(s, '_speech', None))
             busy = s.tool is not None or bool(s.prefill_queue) or bool(s.inserts and pos < policy.hard)
             line_open = st.stream is not None and bool(st.stream.ids)
             how = policy.decide(pos, busy=busy, speaking=s.reply is not None, answered=s.answered,
@@ -490,7 +491,7 @@ class SingleLongSession:
         if pos < self.policy.soft:
             return events
         voice_rms = getattr(s, 'voice_rms', 0.02)
-        since = self.st.frames_since_voice(s.block_rms, voice_rms, s.f, s.model.user_lag)
+        since = self.st.frames_since_voice(s.block_rms, voice_rms, s.f, s.model.user_lag, getattr(s, '_speech', None))
         line_open = self.st.stream is not None and bool(self.st.stream.ids)
         how = self.policy.decide(pos, busy=bool(s.pending), speaking=s.reply is not None, answered=s.answered,
                                  since_voice=since, line_open=line_open)

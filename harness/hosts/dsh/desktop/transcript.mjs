@@ -1,12 +1,14 @@
 const APPROVAL_SETTLED = {
-  cancelled: '确认已取消',
-  'allowed-once': '已语音批准',
-  rejected: '已语音拒绝',
-  'handed-off': '语音未及时确认，请在 DSH 窗口里处理',
+  cancelled: 'transcript.cancelled',
+  'allowed-once': 'transcript.allowedOnce',
+  rejected: 'transcript.rejected',
+  'handed-off': 'transcript.handedOff',
 };
 
 /** Session-scoped presentation of confirmed exchanges and unfinished live captions. */
 export class Transcript {
+  /** @param {(key: string, params?: object) => string} t the pet's translator (messages.mjs) */
+  constructor(t) { this.t = t; }
   sessionId;
   records = new Map();
   live = [];
@@ -50,11 +52,11 @@ export class Transcript {
   }
   rows() {
     return [...this.records.values()].sort((a,b) => a.seq-b.seq).flatMap(record => {
-      if (record.warning) return [{role:'notice', text:`记录无法显示：${record.warning}`}];
+      if (record.warning) return [{role:'notice', text:this.t('transcript.unreadable', {warning: record.warning})}];
       const {kind, data} = record.note;
       if (kind === 'exchange') return data.lines;
       if (kind === 'notice' && data.level !== 'info') return [{role:'notice',text:data.message}];
-      if (kind === 'approval') return [{role:'notice',text:data.kind === 'pending' ? `等待确认：${data.title}` : APPROVAL_SETTLED[data.kind] ?? '确认已结束'}];
+      if (kind === 'approval') return [{role:'notice',text:this.t(data.kind === 'pending' ? 'transcript.pending' : APPROVAL_SETTLED[data.kind] ?? 'transcript.settled', {title: data.title})}];
       return [];
     });
   }

@@ -88,8 +88,8 @@ class SessionTools(list):
 
 
 def session_tools(tools, contract: Optional[dict] = None) -> list[dict]:
-    """A delegation client's own tools (``session.start`` ``session_tools``) as training renders them after delegate
-    and memory: ``{name, description, parameters}`` each, with the contract's ``tool_text_rewrites`` applied (v3: the
+    """A delegation client's own tools (``session.start`` ``session_tools``) as training renders them after the
+    enabled contract tools: ``{name, description, parameters}`` each, with ``tool_text_rewrites`` applied (v3: the
     client's livecode_* / dsh_* controls keep their names, their descriptions lose the LiveCode name)."""
     tools = tools or []
     if not isinstance(tools, list) or not all(
@@ -136,14 +136,17 @@ class MimoSessionLayout:
     """MiMo chat pieces as the model reads them (thinking disabled), for one frontend contract."""
 
     def __init__(self, tokenizer, contract: Optional[dict] = None, *, assistant_instructions: str = '',
-                 qa_assistant_prompt: bool = False):
+                 qa_assistant_prompt: bool = False, memory_tool: bool = False):
         if not isinstance(assistant_instructions, str) or len(assistant_instructions) > 4000:
             raise ValueError('assistant instructions must be at most 4000 characters')
         self.tokenizer = tokenizer
         self.contract = contract or CONTRACT
         self.assistant_instructions = assistant_instructions.strip()
         self.qa_assistant_prompt = bool(qa_assistant_prompt)
-        self.frontend_tools = _frontend_tools(self.contract)
+        self.frontend_tools = [
+            tool for tool in _frontend_tools(self.contract)
+            if memory_tool or tool['function']['name'] != 'memory'
+        ]
         self.delegate_mode = 'steer' if self.contract.get('delegate_tool_override') else None
         rendered = tokenizer.apply_chat_template(
             [{'role': 'user', 'content': 'U'}, {'role': 'assistant', 'content': 'A'}],
@@ -190,7 +193,7 @@ class MimoSessionLayout:
         elif tools:
             block = self.frontend_tools
         elif self.qa_assistant_prompt:
-            block = [tool for tool in self.frontend_tools if tool['function']['name'] == 'memory']
+            block = [tool for tool in self.frontend_tools if tool['function']['name'] == 'memory'] or None
         else:
             block = None
         return block

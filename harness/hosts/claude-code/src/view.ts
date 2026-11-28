@@ -1,21 +1,22 @@
 // The voice session in Claude Code: a line of the prompt footer, and transcript lines.
 import type {Caption, ExchangeLine, LiveState, LiveStatus} from '@amphionlive/core';
+import {text} from './messages.js';
 
 const LEVEL_GLYPHS = '▁▂▃▄▅▆▇█';
 const MAX_REASON_CHARS = 80;
 const MAX_CAPTION_CHARS = 80;
 const ROLE_GLYPHS = {user: '›', assistant: '✦'} as const;
 
-const STATE_VIEWS: Record<LiveState, {mark: string; label: string; meter?: boolean}> = {
-  connecting: {mark: '◌', label: 'connecting…'},
-  listening: {mark: '●', label: 'listening', meter: true},
-  hearing: {mark: '●', label: 'hearing you', meter: true},
-  speaking: {mark: '●', label: 'speaking', meter: true},
-  approval: {mark: '●', label: 'listening', meter: true},
-  stopping: {mark: '◌', label: 'stopping…'},
-  devices: {mark: '◌', label: 'choosing devices'},
-  ended: {mark: '○', label: 'ended'},
-  unavailable: {mark: '✕', label: 'unavailable'},
+const STATE_VIEWS: Record<LiveState, {mark: string; meter?: boolean}> = {
+  connecting: {mark: '◌'},
+  listening: {mark: '●', meter: true},
+  hearing: {mark: '●', meter: true},
+  speaking: {mark: '●', meter: true},
+  approval: {mark: '●', meter: true},
+  stopping: {mark: '◌'},
+  devices: {mark: '◌'},
+  ended: {mark: '○'},
+  unavailable: {mark: '✕'},
 };
 
 export interface Levels {
@@ -47,21 +48,21 @@ export function footerText(view: FooterView): string | null {
   const {status, standby, levels, caption} = view;
   if (!status) {
     if (!standby) return null;
-    return standby.talk ? '○ LiveCode standby · /live talk to talk' : '○ LiveCode standby';
+    return text(standby.talk ? 'standbyTalk' : 'standby');
   }
   const state = STATE_VIEWS[status.state];
-  let head = `${state.mark} LiveCode ${state.label}`;
+  let head = `${state.mark} LiveCode ${text(`state.${status.state}`)}`;
   const unheard = status.muted || status.talk === 'idle';
   // An unheard microphone still reports levels; its meter would suggest it is heard.
   if (state.meter && levels && !(unheard && status.state !== 'speaking')) {
     head += ` ${LEVEL_GLYPHS[status.state === 'speaking' ? levels.speaker : levels.microphone]}`;
   }
   const parts = [head];
-  if (status.muted) parts.push('mic muted');
-  if (status.talk === 'idle' && !status.muted) parts.push('/live talk to talk');
-  if (status.talk === 'held' || status.talk === 'turn') parts.push('talking');
-  if (status.draft) parts.push('draft in the prompt · Enter to send');
-  if (status.working) parts.push('Claude working');
+  if (status.muted) parts.push(text('micMuted'));
+  if (status.talk === 'idle' && !status.muted) parts.push(text('liveTalk'));
+  if (status.talk === 'held' || status.talk === 'turn') parts.push(text('talking'));
+  if (status.draft) parts.push(text('draftWaiting'));
+  if (status.working) parts.push(text('working'));
   if (status.reason) parts.push(shorten(status.reason, MAX_REASON_CHARS));
   const live = status.state !== 'ended' && status.state !== 'unavailable';
   if (live && caption?.text.trim()) {

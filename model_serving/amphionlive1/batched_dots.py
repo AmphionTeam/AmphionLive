@@ -23,6 +23,11 @@ from amphionlive1.talker import apply_initial_silence
 ROW_BUCKETS = (1, 2, 3, 4, 6, 8, 12, 16, 24, 32)
 
 
+def streaming_prefix_ids(tokenizer):
+    from dots_tts.data.pipelines.tts_pipeline import TTS_INTERLEAVE_PREFIX
+    return tokenizer.encode(TTS_INTERLEAVE_PREFIX, add_special_tokens=False)
+
+
 def _bucket(n, buckets):
     for b in buckets:
         if n <= b:
@@ -32,7 +37,7 @@ def _bucket(n, buckets):
 
 class BatchedDotsLLM:
     def __init__(self, core, *, max_rows: int = 32, max_len: int = 2048, len_buckets=(256, 512, 1024, 2048),
-                 cuda_graph: bool = True):
+                 cuda_graph: bool = True, prefix_ids=()):
         self.core = core
         self.base = core._llm_base_model()
         cfg = core.llm.config
@@ -57,6 +62,15 @@ class BatchedDotsLLM:
         self.in_pos = torch.zeros(self.row_buckets[-1], dtype=torch.long, device=self.device)
         self.graphs: dict = {}
         self.pool = None
+        self.prefix_length = len(prefix_ids)
+        if self.prefix_length:
+            # Rows only write at or after prefix_length. Padding and graph capture use
+            # the separate scratch row, so the prefix survives release and reuse.
+            tokens = torch.tensor([prefix_ids], device=self.device)
+            self.prefill(self.scratch, core.llm.get_input_embeddings()(tokens))
+            for cache in (self.K, self.V):
+                prefix = cache[:, :, :, :self.prefix_length]
+                prefix[:, :self.scratch].copy_(prefix[:, self.scratch:])
 
     # ---------------------------------------------------------------- rows
 
@@ -64,7 +78,7 @@ class BatchedDotsLLM:
         if not self.free:
             raise RuntimeError('dots LLM rows exhausted')
         r = self.free.pop()
-        self.pos[r] = 0
+        self.pos[r] = self.prefix_length
         return r
 
     def release(self, r: Optional[int]) -> None:
@@ -207,13 +221,12 @@ class BatchedTurn:
                  max_patches: int = 500, dit=None, enc=None):
         from amphionlive1 import model as dx
         dx.dots_on_path()
-        from dots_tts.data.pipelines.tts_pipeline import TTS_INTERLEAVE_PREFIX
         from dots_tts.models.dots_tts.model import _GenerateState
         from amphionlive1.stream_vocoder import StreamingVocoder
         self.model, self.dots, self.llm = model, model.dots, llm
         self.initial_silence = getattr(model, 'talker_initial_silence', ())
         tok = self.dots.tokenizer
-        self.prefix = tok.encode(TTS_INTERLEAVE_PREFIX, add_special_tokens=False)
+        self.prefix = [] if llm.prefix_length else streaming_prefix_ids(tok)
         self.tce = self.dots.core.text_cond_end_id
         self.yield_id = tok.convert_tokens_to_ids(dx.DOTS_YIELD_TOKEN)
         core = self.dots.core
@@ -406,7 +419,14 @@ class BatchedDotsStep:
             else:
                 reqs.append(req)
                 who.append(j)
-        if reqs:
+        # A first decode only writes scratch. The next decode builds history from the
+        # consumed patch, which is fixed silence here. Keep the row and noise draw,
+        # and keep mixed batches intact so other replies use the same graph shape.
+        if reqs and all(turns[j].patches == 0 and turns[j].initial_silence
+                        and not turns[j].tce_pushed for j in who):
+            for j, req in zip(who, reqs):
+                patches[j] = turns[j].initial_silence[0].to(req[-1])
+        elif reqs:
             out = self.dit.decode(reqs)
             for k, j in enumerate(who):
                 patches[j] = out[k:k + 1]

@@ -17,6 +17,7 @@ import {
 } from '@amphionlive/controller';
 import type {ClaudeHarnessAdapter} from './adapter.js';
 import {runExport} from './export-command.js';
+import {text} from './messages.js';
 import type {ModLink} from './link.js';
 import {AUTOSTART_FILE} from './protocol.js';
 import type {LiveRecorder} from './recording.js';
@@ -26,10 +27,16 @@ import {liveCodeClaudeDir} from './session-log.js';
 export const CLAUDE_SHELL: ActionShell = {
   product: 'Claude Code',
   talk: {
-    instruction: 'run /live talk, then say one thing',
-    hint: 'Run /live talk to talk.',
+    get instruction() {
+      return text('talk.instruction');
+    },
+    get hint() {
+      return text('talk.hint');
+    },
   },
-  composer: 'prompt',
+  get composer() {
+    return text('composer');
+  },
 };
 
 export interface HostDependencies extends ControllerDependencies {
@@ -44,7 +51,9 @@ export interface HostDependencies extends ControllerDependencies {
 export class ClaudeShell implements HostShell {
   readonly product = CLAUDE_SHELL.product;
   readonly talk = CLAUDE_SHELL.talk;
-  readonly composer = CLAUDE_SHELL.composer;
+  get composer(): string {
+    return CLAUDE_SHELL.composer;
+  }
   readonly actions: HostShell['actions'];
   /** Whether a person is at the prompt to answer dialogs; the mod says at hello. */
   interactive = (): boolean => this.interactiveSession;
@@ -86,7 +95,7 @@ export class ClaudeShell implements HostShell {
 
   /** The mod shows the list; each change arrives as a `setup.toggle` event the host applies. */
   async setup(rows: SetupRow[], hint: string): Promise<void> {
-    await this.link.request({kind: 'setup', title: 'LiveCode settings', hint, rows});
+    await this.link.request({kind: 'setup', title: text('setup.title'), hint, rows});
   }
 
   async createRecorder(): Promise<LiveRecorder> {

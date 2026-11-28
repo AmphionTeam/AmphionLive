@@ -18,6 +18,34 @@ by host: follow only the part for yours. The published packages are in
 | Codex CLI | a version with `codex plugin` and lifecycle hooks (CI runs 0.166.0) | Linux x64, macOS arm64 |
 | DSH | DeepSeek Harness desktop 0.2.0-rc.2 | macOS arm64, Linux x64 |
 
+## Install with the script
+
+`scripts/install.sh` runs steps 1 to 7 for the hosts you pick, on macOS arm64 and Linux x64.
+It checks the prerequisites and prints the command for anything missing, builds the checkout,
+and adds LiveCode to each host. It never runs `sudo`: it prints those commands for you. It
+asks before it installs a tool, registers LiveCode with a host or changes a DSH profile
+(`--yes` answers those), and before it edits a shell profile (always on a terminal). Run it
+again any time: what is already in place is skipped.
+
+```bash
+git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
+./scripts/install.sh --dry-run                 # pick hosts and see the plan; changes nothing
+./scripts/install.sh --host claude --host codex
+```
+
+| Option | |
+| --- | --- |
+| `--host pi\|claude\|codex\|dsh\|web` | the hosts to set up, repeatable; asked when left out. `web`, the browser client, needs no host and is always available |
+| `--voice codex\|amphionlive-1` | the voice model: `gpt-live-1-codex` (OpenAI, the default) or AmphionLive-V1 on your own GPU node; asked when left out |
+| `--mirror cn` | mainland China mirrors for npm, Electron and Rust, for this run only ([mirrors.md](mirrors.md)) |
+| `--dry-run` | print what would run and change, change nothing |
+| `--yes` | answer yes to tool installs and host registration |
+
+It ends with what it did, what it skipped and what is left for you: signing in, enabling the
+Codex CLI hooks in `/hooks`, restarting your host and the first voice session (step 8). The
+voice models run remotely either way: `gpt-live-1-codex` on OpenAI's service, AmphionLive-V1
+on a GPU node you set up from [model_serving/README.md](../../model_serving/README.md).
+
 ## Let your coding agent do it
 
 Paste this into a coding agent that can run shell commands, with your host filled in:
@@ -25,8 +53,10 @@ Paste this into a coding agent that can run shell commands, with your host fille
 ```text
 Set up LiveCode for <your host: Pi, Claude Code, Codex CLI or DSH> on this machine.
 
-1. Clone https://github.com/AmphionTeam/AmphionLive.git (ask me where if I haven't said)
-   and follow docs/get-started/from-source.md in the clone, only the parts for my host.
+1. Clone https://github.com/AmphionTeam/AmphionLive.git (ask me where if I haven't said),
+   run ./scripts/install.sh --host <host> --dry-run in the clone, show me the plan, then run
+   it without --dry-run. If it fails, follow docs/get-started/from-source.md, only the parts
+   for my host. On a slow network, add --mirror cn (docs/get-started/mirrors.md).
 2. Run each step's check before the next; skip anything already installed at a recent
    enough version.
 3. Ask me before any command that needs sudo, changes my shell profile, or changes how my
@@ -64,7 +94,8 @@ pactl info | grep "Server Name"    # Linux: names the PulseAudio or PipeWire ser
 ## 2. Node.js and pnpm
 
 Install Node.js 22.19 or newer and pnpm 9 or newer. Any Node.js version manager works; with
-[fnm](https://github.com/Schniz/fnm):
+[fnm](https://github.com/Schniz/fnm) (behind a slow network, see
+[mirrors.md](mirrors.md#nodejs)):
 
 ```bash
 curl -fsSL https://fnm.vercel.app/install | bash
@@ -81,7 +112,8 @@ pnpm --version                                    # 9 or newer
 ## 3. Rust
 
 The build uses `~/.cargo/bin/cargo` whenever it exists, even if another `cargo` comes first
-on your `PATH`; update that one with `rustup update` when it is too old.
+on your `PATH`; update that one with `rustup update` when it is too old. Where rustup or
+crates.io is slow, use the mirrors in [mirrors.md](mirrors.md#rust-and-cargo).
 
 ```bash
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
@@ -112,7 +144,7 @@ every host loads LiveCode from it.
 
 ```bash
 git clone https://github.com/AmphionTeam/AmphionLive.git
-cd LiveCode
+cd AmphionLive
 pnpm install
 pnpm build
 pnpm audio:package
@@ -124,7 +156,7 @@ ls -l harness/audio-io/npm/$(node -p "process.platform+'-'+process.arch")/bin/li
 takes a few minutes), copies it into `harness/audio-io/npm/<platform>-<arch>/bin/`, and
 ends with `Staged @amphionteam/livecode-voice-<platform>-<arch> from …`. For DSH alone,
 `pnpm dsh:install` does the same three steps with a frozen lockfile and builds only
-`livecode-dsh` and the shared packages it depends on.
+`@amphionlive/host-dsh` and the shared packages it depends on.
 
 ## 6. Check your audio (optional, no account needed)
 
@@ -147,7 +179,7 @@ rebuild needs no reinstall ([Update](#update)). In Pi or Claude Code, `/live sta
 ### Pi
 
 ```bash
-pi install ./packages/adapter-pi
+pi install ./harness/hosts/pi
 pi list   # lists the path of harness/hosts/pi in your checkout
 ```
 
@@ -159,7 +191,7 @@ or put the flag in an alias with the absolute path.
 
 ```bash
 ls harness/hosts/claude-code/plugin/.claude-plugin/plugin.json harness/hosts/claude-code/dist/src/host.js   # both exist
-claude --plugin-dir "$PWD/packages/adapter-claude/plugin"
+claude --plugin-dir "$PWD/harness/hosts/claude-code/plugin"
 ```
 
 ### Codex CLI
@@ -170,7 +202,8 @@ Put the plugin's commands on your `PATH`, then register the plugin with Codex CL
 under `$CODEX_HOME/plugins/cache/livecode/`.
 
 ```bash
-pnpm --dir harness/hosts/codex-cli link --global   # run `pnpm setup` first if pnpm asks for PNPM_HOME
+pnpm --dir harness/hosts/codex-cli link --global   # pnpm 9 and 10; run `pnpm setup` first if pnpm asks for PNPM_HOME
+# pnpm 11 and newer reject the line above; use: pnpm add --global ./harness/hosts/codex-cli
 livecode-codex install
 which livecode-codex-host livecode-codex-hook     # both resolve
 codex plugin list                                 # lists livecode-codex@livecode as installed, enabled
@@ -197,7 +230,7 @@ pnpm --dir "$PROFILE" list livecode-dsh --depth 0   # shows a link: to your Live
 The first time the pet starts, LiveCode downloads Electron's runtime (the version pinned in
 `harness/hosts/dsh/package.json`, over 100 MB), so the pet is slower to appear that once.
 To download it ahead, for example before going offline, run
-`pnpm --filter livecode-dsh exec install-electron` in the LiveCode folder. Check: after
+`pnpm --filter @amphionlive/host-dsh exec install-electron` in the LiveCode folder. Check: after
 restarting DSH and opening a conversation, the message box shows LiveCode's microphone
 button and `/live` is a command.
 
@@ -220,7 +253,7 @@ Build output is not tracked by git, so rebuild after every pull or branch switch
 keeps loading the old build:
 
 ```bash
-cd LiveCode
+cd AmphionLive
 git pull
 pnpm install
 pnpm build
@@ -240,7 +273,7 @@ Settings, recordings and exports are shared by both routes and stay where they a
 
 | Host | From the published package to source | From source to the published package |
 | --- | --- | --- |
-| Pi | `pi remove npm:@amphionteam/livecode-pi`, then step 7 | `pi remove ./packages/adapter-pi`, then [install.md, step 4](install.md#4-add-livecode-to-your-host) |
+| Pi | `pi remove npm:@amphionteam/livecode-pi`, then step 7 | `pi remove ./harness/hosts/pi`, then [install.md, step 4](install.md#4-add-livecode-to-your-host) |
 | Claude Code | pass the checkout's plugin folder to `--plugin-dir` instead | pass the published package's folder instead |
 | Codex CLI | no published package | no published package |
 | DSH | change the dependency to `link:/absolute/path/to/AmphionLive/harness/hosts/dsh` and run `pnpm --dir "$PROFILE" install` | change it to `npm:@amphionteam/livecode-dsh@^0.1.0`, run `pnpm --dir "$PROFILE" install`, and download the Electron runtime as in [install.md](install.md#dsh) |
@@ -258,9 +291,9 @@ want. For DSH, only one of these lists anything:
 
 | Host | Remove |
 | --- | --- |
-| Pi | `pi remove ./packages/adapter-pi`, from the LiveCode folder |
+| Pi | `pi remove ./harness/hosts/pi`, from the LiveCode folder |
 | Claude Code | start Claude Code without `--plugin-dir`, and drop the alias if you made one |
-| Codex CLI | `livecode-codex uninstall`, then `codex plugin marketplace remove livecode` and `pnpm remove --global livecode-codex` |
+| Codex CLI | `livecode-codex uninstall`, then `codex plugin marketplace remove livecode` and `pnpm remove --global @amphionlive/host-codex-cli` |
 | DSH | take `livecode-dsh` out of `dependencies` and `dsh.profile.bundles`, run `pnpm --dir "$PROFILE" install`, and restart DSH |
 
 `livecode-codex uninstall` runs `codex plugin remove livecode-codex@livecode`, which removes

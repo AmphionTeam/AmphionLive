@@ -36,8 +36,8 @@ process serves many agents and voice belongs to one of them at a time; what it s
 
 ## Packages
 
-The shared packages are named `pi-livecode-*` and the Pi adapter `pi-livecode`, though only
-the adapter is specific to Pi; the other adapters are `livecode-<host>`. Only the four
+The shared packages are named `@amphionlive/<name>`, the voice frontends
+`@amphionlive/provider-<name>` and the host adapters `@amphionlive/host-<host>`. Only the four
 plugins and the two sidecar packages are published, with the workspace packages bundled in
 ([releasing.md](../contributing/releasing.md#what-is-published)). This page describes
 `main`, which is ahead of the published 0.1.0
@@ -45,7 +45,7 @@ plugins and the two sidecar packages are published, with the workspace packages 
 
 | Package | Directory | Role | Loads when |
 | --- | --- | --- | --- |
-| `@amphionlive/core` | `harness/core` | The contracts (`src/types.ts`), the `Orchestrator`, `startLiveSession`, the cloud models' prompt and notice wording, `TaskReporter`, the Codex CLI login reader, the saved-memories file. No runtime dependencies | Pure subpaths (`task-reporter`, `cloud-notices`, `user-input`, `host-support`, `codex-auth`) may load with the host plugin; the root on the first voice start, except in DSH, whose plugin loads it at startup |
+| `@amphionlive/core` | `harness/core` | The contracts (`src/types.ts`), the `Orchestrator`, `startLiveSession`, the cloud models' prompt and notice wording, `TaskReporter`, the Codex CLI login reader, the saved-memories file. No runtime dependencies | Pure subpaths (`task-reporter`, `cloud-notices`, `user-input`, `host-support`, `codex-auth`, `locale`: the interface language and message tables) may load with the host plugin; the root on the first voice start, except in DSH, whose plugin loads it at startup |
 | `@amphionlive/controller` | `harness/controller` | `/live` for Pi, Claude Code and Codex CLI | With the Pi extension, the Claude Code host process and the Codex CLI MCP server. DSH imports only its transport factories and diagnostic log |
 | `@amphionlive/provider-codex` | `harness/provider/codex` | `CodexLiveProvider`, the ChatGPT voice login: `gpt-live-1-codex` over WebRTC | The first voice start with no frontend configured |
 | `@amphionlive/provider-realtime` | `harness/provider/realtime` | The config file (`/config` subpath), the frontend registry and `selectFrontend`, `OpenAIRealtimeProvider` for OpenAI, Azure OpenAI and Qwen | `/config` with the host plugin; the root on the first voice start, `/live status` or a `/live config` change |

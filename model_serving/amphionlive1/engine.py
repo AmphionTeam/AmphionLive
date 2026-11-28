@@ -31,12 +31,11 @@ from amphionlive1.deferred_listening import advance_yield, speech_grace_frames
 from amphionlive1 import model as dx
 from amphionlive1.layout import SessionTools
 from amphionlive1.live_encoder import LiveUserEncoder
-from amphionlive1.idle import block_has_speech, speech_detector
+from amphionlive1.speech import SpeechBlocks, listening, talking_over
 from amphionlive1.talker import (DEFAULT_REPLY_GAP_MS, DEFAULT_REPLY_OVERLAP, LocalTalker, TalkerWorker, mimo_decode,
                                  pad_after_yield)
 
 MODES = ('qa', 'delegation')
-USER_SPEECH_RMS = 0.02  # microphone level taken for speech (80 ms blocks), as the web client and tool_hold.py do
 _FUNCTION = re.compile(r'<function=([^>]+)>(.*?)</function>', re.S)
 _PARAMETER = re.compile(r'<parameter=([^>]+)>(.*?)</parameter>', re.S)
 
@@ -154,6 +153,20 @@ class GraphedThinker:
         self.graphs[embeds.shape[1]] = (graph, slot, slot_pos, out)
 
 
+def speech_at(session, block: int, over_reply: bool = False) -> bool:
+    """Whether the user talks in 80 ms ``block`` of ``session`` (speech.py): ``listening`` while the model listens,
+    the louder ``talking_over`` while a reply plays and its echo is in the microphone. A session built without a
+    detector (tests, tools: no ``block_prob``) is judged by energy alone, at the old 0.02."""
+    rms = getattr(session, 'block_rms', ())
+    if not 0 <= block < len(rms):
+        return False
+    probs = getattr(session, 'block_prob', None)
+    if probs is None:
+        return rms[block] >= 0.02
+    prob = probs[block] if block < len(probs) else 0.0
+    return (talking_over if over_reply else listening)(prob, rms[block])
+
+
 class ReplyTiming:
     """Per-call microphone and reply timing shared by the single and batched engines."""
 
@@ -162,11 +175,12 @@ class ReplyTiming:
         # yield score (ckpt-6000's scores often stay under the threshold for a whole sentence).
         self.force_yield_blocks = math.ceil(float(force_yield_after) / 0.08 - 1e-9) if force_yield_after else 0
         self.talk_over_run, self.talk_over_quiet = 0, 0
-        # Forced reply start (force_reply_after): WebRTC VAD per 80 ms block, and the speech since the last reply.
+        # Forced reply start (force_reply_after): the speech since the last reply.
         self.force_frames = math.ceil(float(force_reply_after) / 0.08 - 1e-9) if force_reply_after else 0
         self.force_min_blocks = max(1, math.ceil(float(force_min_speech) / 0.08 - 1e-9))
-        self.vad = speech_detector() if self.force_frames else None
-        self.block_voice: list[bool] = []
+        # Whether the user talks, per 80 ms block: Silero VAD with an energy floor (speech.py), beside block_rms.
+        self.speech = SpeechBlocks()
+        self.block_prob: list[float] = []
         self.force_voice_blocks = 0
         self.force_run = 0      # consecutive speech blocks now
         self.force_last_voice: Optional[int] = None
@@ -180,23 +194,25 @@ class ReplyTiming:
         if whole:
             blocks = audio[:whole].reshape(-1, FRAME_SAMPLES)
             self.block_rms.extend(blocks.pow(2).mean(1).sqrt().tolist())
-            if self.vad is not None:
-                self.block_voice.extend(block_has_speech(self.vad, block) for block in blocks)
+        self.block_prob.extend(p for p, _ in self.speech.push(pcm.reshape(-1).float().cpu()))
         self.audio_tail = audio[whole:]
+
+    def _speech(self, block: int, over_reply: bool = False) -> bool:
+        return speech_at(self, block, over_reply)
 
     def _force_reply(self, f: int) -> bool:
         """Whether frame ``f`` must open a reply (see ``force_reply_after``). Speech counts only while no reply is
-        playing, so the assistant's own voice in the microphone never asks for another reply. A block is speech when
-        the VAD says so and it is loud enough (USER_SPEECH_RMS), and only a continuous ``force_min_speech`` of it
-        counts: the VAD alone also passes faint noise and echo, whose scattered blocks used to add up over a silence
-        and force a reply to nothing (2026-11-24: 8 of 9 forced replies had a mic peak under 0.02)."""
+        playing, so the assistant's own voice in the microphone never asks for another reply. A block is speech by
+        ``_speech`` (Silero with an energy floor), and only a continuous ``force_min_speech`` of it counts: WebRTC VAD
+        passed faint noise and echo, whose scattered blocks added up over a silence and forced replies to nothing
+        (2026-11-24: 8 of 9 forced replies had a mic peak under 0.02)."""
         if self._result_unanswered(f):
             return True
         if not self.force_frames:
             return False
         block = f - self.model.user_lag
-        if self.reply is None and 0 <= block < len(self.block_voice):
-            if self.block_voice[block] and self.block_rms[block] >= USER_SPEECH_RMS:
+        if self.reply is None and 0 <= block < len(self.block_rms):
+            if speech_at(self, block):
                 self.force_run += 1
                 if self.force_run >= self.force_min_blocks:
                     self.force_voice_blocks = max(self.force_voice_blocks, self.force_run)
@@ -215,7 +231,7 @@ class ReplyTiming:
         if self.result_wait is None:
             return False
         block = f - self.model.user_lag
-        talking = 0 <= block < len(self.block_rms) and self.block_rms[block] >= USER_SPEECH_RMS
+        talking = speech_at(self, block)
         if self.reply is not None or self.is_open or self.in_header or self.consumed or talking:
             self.result_wait = 0
             return False
@@ -241,8 +257,7 @@ class ReplyTiming:
             return []
         start, onset, quiet = reply.get('start_f', 0), None, 0
         for g in range(f, max(start, f - 63) - 1, -1):
-            block = g - self.model.user_lag
-            if 0 <= block < len(self.block_rms) and self.block_rms[block] >= USER_SPEECH_RMS:
+            if speech_at(self, g - self.model.user_lag, over_reply=True):
                 onset, quiet = g, 0
             else:
                 quiet += 1
@@ -259,8 +274,7 @@ class ReplyTiming:
         if not self.force_yield_blocks or not speaking:
             self.talk_over_run, self.talk_over_quiet = 0, 0
             return False
-        block = f - self.model.user_lag
-        if 0 <= block < len(self.block_rms) and self.block_rms[block] >= USER_SPEECH_RMS:
+        if speech_at(self, f - self.model.user_lag, over_reply=True):
             self.talk_over_run, self.talk_over_quiet = self.talk_over_run + 1, 0
         else:
             self.talk_over_quiet += 1
@@ -269,10 +283,11 @@ class ReplyTiming:
         return self.talk_over_run >= self.force_yield_blocks
 
     def _user_spoke_since(self, start_f: int, min_blocks: int = 3) -> bool:
-        """Whether the user talked (``min_blocks`` 80 ms blocks above the speech level) since frame ``start_f``. A
-        new reply after such speech answers it: the old one is cut, as a barge-in would, instead of queued."""
+        """Whether the user talked (``min_blocks`` 80 ms blocks of speech, judged as over a reply) since frame
+        ``start_f``. A new reply after such speech answers it: the old one is cut, as a barge-in would, instead of
+        queued."""
         first = max(0, start_f - self.model.user_lag)
-        return sum(rms > USER_SPEECH_RMS for rms in self.block_rms[first:]) >= min_blocks
+        return sum(speech_at(self, b, over_reply=True) for b in range(first, len(self.block_rms))) >= min_blocks
 
 
 class LiveDuplexSession(ReplyTiming):
@@ -303,7 +318,7 @@ class LiveDuplexSession(ReplyTiming):
         ``<|im_start|>``, these tokens (``assistant\n<think></think>``) are fed between frames, as in training, and the
         reply text starts on the next frame. None: the whole header takes one frame per token (checkpoint-4000).
         The system prompt and tools are ``layout``'s contract (the checkpoint's); ``session_tools`` (delegation, through
-        ``layout.session_tools``): the client's tools, rendered after delegate and memory.
+        ``layout.session_tools``): the client's tools, rendered after the enabled contract tools.
         ``force_reply_after`` (seconds, 0: off): when the user has spoken (WebRTC VAD, at least ``force_min_speech``
         seconds while no reply plays) and that much silence follows without a reply, the next token is forced to
         ``<|im_start|>``: the model still chooses the reply's first word or tool call. A turn the model misses
@@ -426,8 +441,7 @@ class LiveDuplexSession(ReplyTiming):
         """Whether the start bias applies on frame ``f`` (see ``bias_window``)."""
         if self.bias_window is None:
             return True
-        block = f - self.model.user_lag
-        if 0 <= block < len(self.block_rms) and self.block_rms[block] >= self.voice_rms:
+        if speech_at(self, f - self.model.user_lag):
             self.last_voice_frame, self.answered = f, False
         if self.answered or self.last_voice_frame is None:
             return False
@@ -438,7 +452,7 @@ class LiveDuplexSession(ReplyTiming):
         """Blocks of user speech ending at the block frame ``f`` hears (one quiet block tolerated), up to the gate."""
         block, run, quiet = f - self.model.user_lag, 0, 0
         while 0 <= block < len(self.block_rms) and run < self.min_user_speech_frames:
-            if self.block_rms[block] >= self.voice_rms:
+            if speech_at(self, block, over_reply=True):
                 run, quiet = run + 1, 0
             else:
                 quiet += 1

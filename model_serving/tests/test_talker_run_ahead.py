@@ -19,14 +19,24 @@ def ahead(w, steps=50):
     return out
 
 
-def test_default_run_ahead_and_explicit_zero():
+def test_default_run_ahead_and_silence_trim():
     parser = argparse.ArgumentParser()
     add_run_ahead_arguments(parser)
-    assert parser.parse_args([]).talker_run_ahead_ms == 1000
-    assert reply_overlap({})['run_ahead_ms'] == 1000
-    args = parser.parse_args(['--talker-run-ahead-ms', '0'])
-    assert reply_overlap(vars(args))['run_ahead_ms'] == 0
-    assert args.talker_trim_lead_ms == 0
+    for cfg in ({}, vars(parser.parse_args([]))):
+        settings = reply_overlap(cfg)
+        assert settings['run_ahead_ms'] == 1000
+        assert settings['trim_lead_ms'] == 160
+    settings = reply_overlap(vars(parser.parse_args(['--talker-run-ahead-ms', '0'])))
+    assert settings['run_ahead_ms'] == 0
+    assert settings['trim_lead_ms'] == 0
+
+
+def test_explicit_silence_trim_override():
+    parser = argparse.ArgumentParser()
+    add_run_ahead_arguments(parser)
+    for limit in (0, 80):
+        args = parser.parse_args(['--talker-trim-lead-ms', str(limit)])
+        assert reply_overlap(vars(args))['trim_lead_ms'] == limit
 
 
 def test_zero_disables_run_ahead(monkeypatch):

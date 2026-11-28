@@ -36,6 +36,10 @@
     "./codex-auth": {
       "types": "./dist/codex-auth.d.ts",
       "default": "./dist/codex-auth.js"
+    },
+    "./locale": {
+      "types": "./dist/locale.d.ts",
+      "default": "./dist/locale.js"
     }
   },
   "scripts": {

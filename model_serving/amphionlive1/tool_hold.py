@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import numpy as np
 
-SPEECH_RMS = 0.02  # the level the web client also takes for speech (80 ms blocks)
+from amphionlive1.speech import SpeechBlocks, listening
+
 
 
 def add_tool_hold_argument(parser):
@@ -19,8 +20,11 @@ def add_tool_hold_argument(parser):
 
 
 class ToolHold:
-    def __init__(self, quiet_ms: int = 600, max_hold_ms: int = 6000):
+    def __init__(self, quiet_ms: int = 600, max_hold_ms: int = 6000, detector=None):
         self.quiet = quiet_ms / 1000
+        # Whether a packet carries the user's speech: Silero with an energy floor (speech.py), or ``detector(pcm)``.
+        self.detector = detector
+        self.speech = None
         self.max_hold = max_hold_ms / 1000
         self.last_voice = None
         self.held: list = []
@@ -28,7 +32,15 @@ class ToolHold:
 
     def audio(self, pcm: np.ndarray, now: float) -> None:
         """One packet of microphone audio (float, -1..1) as it arrives."""
-        if self.quiet > 0 and len(pcm) and float(np.sqrt(np.mean(np.square(pcm)))) > SPEECH_RMS:
+        if self.quiet <= 0 or not len(pcm):
+            return
+        if self.detector is not None:
+            voiced = self.detector(pcm)
+        else:
+            if self.speech is None:
+                self.speech = SpeechBlocks()
+            voiced = any(listening(p, r) for p, r in self.speech.push(pcm))
+        if voiced:
             self.last_voice = now
 
     def speaking(self, now: float) -> bool:

@@ -69,7 +69,8 @@ export type HostRequest =
 
 /** Host → mod, one JSON object per stdout line. */
 export type HostMessage =
-  | {type: 'ready'; socket: string; version: number}
+  /** `language` (`en` or `zh-CN`) is what the mod draws its own words in; an older host omits it. */
+  | {type: 'ready'; socket: string; version: number; language?: string}
   /** A line in the conversation the person sees and the model never reads. */
   | {type: 'log'; text: string}
   /** LiveCode's part of the prompt footer, one line; null hides it. */

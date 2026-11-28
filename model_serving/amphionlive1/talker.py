@@ -46,6 +46,7 @@ DEFAULT_INITIAL_SILENCE_PATCHES = 2
 DEFAULT_REPLY_OVERLAP = 'queue'
 DEFAULT_REPLY_GAP_MS = 200
 DEFAULT_RUN_AHEAD_MS = 1000
+DEFAULT_TRIM_LEAD_MS = 160
 
 
 def add_initial_silence_argument(parser):
@@ -65,10 +66,13 @@ def add_reply_overlap_arguments(parser):
 def reply_overlap(cfg: dict) -> dict:
     """A talker process's TalkerWorker settings for replies that overlap (the server's --reply-overlap/-gap-ms),
     and for speaking ahead of the frame clock (--talker-run-ahead-ms, --talker-trim-lead-ms)."""
+    run_ahead_ms = int(cfg.get('talker_run_ahead_ms', DEFAULT_RUN_AHEAD_MS))
+    trim_lead_ms = cfg.get('talker_trim_lead_ms')
+    if trim_lead_ms is None:
+        trim_lead_ms = DEFAULT_TRIM_LEAD_MS if run_ahead_ms > 0 else 0
     return {'overlap': cfg.get('reply_overlap', DEFAULT_REPLY_OVERLAP),
             'gap_ms': int(cfg.get('reply_gap_ms', DEFAULT_REPLY_GAP_MS)),
-            'run_ahead_ms': int(cfg.get('talker_run_ahead_ms', DEFAULT_RUN_AHEAD_MS)),
-            'trim_lead_ms': int(cfg.get('talker_trim_lead_ms', 0))}
+            'run_ahead_ms': run_ahead_ms, 'trim_lead_ms': int(trim_lead_ms)}
 
 
 def add_run_ahead_arguments(parser):
@@ -76,9 +80,10 @@ def add_run_ahead_arguments(parser):
                         help='let the talker process make patches as soon as their text is ready, up to this far '
                              'ahead of the frame clock, instead of one patch per 160 ms; the player buffers the '
                              'surplus (default: %(default)s ms, 0 disables run-ahead)')
-    parser.add_argument('--talker-trim-lead-ms', type=int, default=0,
-                        help="drop up to this much of the silence dots generates before a reply's first sound "
-                             '(keeps 20 ms); only useful with --talker-run-ahead-ms (default 0: keep it)')
+    parser.add_argument('--talker-trim-lead-ms', type=int,
+                        help="drop up to this much leading quiet before a reply's first sound "
+                             f'(default {DEFAULT_TRIM_LEAD_MS} ms with run-ahead, 0 otherwise; '
+                             'set 0 to disable trimming)')
 
 
 @torch.no_grad()
@@ -869,6 +874,9 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
     dots.eval()
     if optimize:
         dots.core.to(torch.bfloat16)
+    if options.get('llm_quantization') == 'nf4':
+        dx.prepare_talker_llm_nf4(dots.core)
+        print('[talker] LLM attention and MLP weights: NF4 (BF16 compute)', flush=True)
     dots.to(device)
     if optimize:
         dots.set_optimize(True)
@@ -882,9 +890,10 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
     stepper = llm_rows = dit = enc = None
     if options.get('batched_dots'):
         # Every reply's step of a cycle in phases (batched_dots): LLM rows pooled, vocoder batched.
-        from amphionlive1.batched_dots import BatchedDotsLLM, BatchedDotsStep
+        from amphionlive1.batched_dots import BatchedDotsLLM, BatchedDotsStep, streaming_prefix_ids
         DotsTurn.cached_vocoder, DotsTurn.batch_vocoder, batcher = True, False, None
-        llm_rows = BatchedDotsLLM(dots.core, max_rows=int(options.get('max_replies', 32)))
+        llm_rows = BatchedDotsLLM(dots.core, max_rows=int(options.get('max_replies', 32)),
+                                  prefix_ids=streaming_prefix_ids(dots.tokenizer) if options.get('cache_prefix') else ())
         if options.get('batched_dit'):
             # ... and the DiT ODE and the patch encoder of every reply with a pool row in one call each.
             dit, enc = make_batched_dit(dots, rows=int(options.get('dit_rows', 8)),

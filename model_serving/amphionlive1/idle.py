@@ -8,16 +8,12 @@ from collections import deque
 
 import torch
 
+from amphionlive1.speech import SpeechBlocks, listening as user_talking   # idle.listening is the model's state
+
 
 SAMPLES = 1280                    # one 80 ms duplex frame at 16 kHz
-VAD_SAMPLES = 320                 # WebRTC VAD accepts 20 ms PCM16
+VAD_SAMPLES = 320                 # 20 ms pieces for a test detector (block_has_speech)
 GRACE_SAMPLES = 3 * 16000
-
-
-def speech_detector():
-    import webrtcvad
-    vad = webrtcvad.Vad(2)
-    return lambda pcm16: vad.is_speech(pcm16, 16000)
 
 
 def block_has_speech(detector, block) -> bool:
@@ -28,7 +24,11 @@ def block_has_speech(detector, block) -> bool:
 
 class PostReplyIdle:
     def __init__(self, detector=None, *, on_wake=None):
-        self.speech = detector or speech_detector()
+        # Speech: Silero with an energy floor (speech.py ``listening``), over every packet so its stream has no gaps;
+        # ``detector`` (a 20 ms frame classifier, tests) replaces it.
+        self.speech = detector
+        self.blocks = None if detector else SpeechBlocks()
+        self.last_decision = (0.0, 0.0)
         self.on_wake = on_wake
         self.quiet = None         # samples of silence counted; None: not counting
         self.armed = False        # an audible reply has finished: from then on, silence after speech counts too
@@ -64,6 +64,14 @@ class PostReplyIdle:
                 if index >= 0:
                     event['capture_frame'] = event['frame'] + self.offsets[index][1]
 
+    def _voice(self, block, fresh, index, count) -> bool:
+        """Whether ``block`` (the ``index``-th of ``count`` this packet) holds the user's speech."""
+        if self.blocks is None:
+            return block_has_speech(self.speech, block)
+        # The detector's blocks follow the raw stream, ours carry a tail: match them from the end of this packet.
+        decision = fresh[max(0, len(fresh) - count + index)] if fresh else self.last_decision
+        return user_talking(*decision)
+
     def _resume(self):
         self.offsets.append((self.accepted // SAMPLES, self.dropped))
         held = list(self.preroll)
@@ -81,6 +89,9 @@ class PostReplyIdle:
     def admit(self, pcm, can_pause):
         """Return admitted audio, preserving cache order and at most 160 ms of wake pre-roll."""
         self.captured += pcm.numel()
+        fresh = self.blocks.push(pcm) if self.blocks is not None else None
+        if fresh:
+            self.last_decision = fresh[-1]
         if self.tail.numel():
             pcm = torch.cat((self.tail, pcm))
             self.tail = torch.empty(0)
@@ -96,9 +107,10 @@ class PostReplyIdle:
             return pcm
         parts = []
         whole = pcm.numel() // SAMPLES * SAMPLES
+        count = whole // SAMPLES
         for offset in range(0, whole, SAMPLES):
             block = pcm[offset:offset + SAMPLES]
-            voice = block_has_speech(self.speech, block)
+            voice = self._voice(block, fresh, offset // SAMPLES, count)
             if voice:
                 if self.paused:
                     if self.on_wake:

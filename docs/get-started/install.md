@@ -6,8 +6,11 @@ and start a first voice session.
 The packages, all at version 0.1.0, are private: they install for people with access to the
 LiveCode repository. Each loads into the host you already have and does not include or
 replace it. Codex CLI and
-[what 0.1.0 does not have](#what-010-does-not-have) need a [source install](from-source.md);
-failed checks are in [troubleshooting.md](troubleshooting.md).
+[what 0.1.0 does not have](#what-010-does-not-have) need a [source install](from-source.md),
+which `./scripts/install.sh` runs for you ([Install with the script](from-source.md#install-with-the-script));
+failed checks are in [troubleshooting.md](troubleshooting.md). Where npm, GitHub or Hugging Face
+is slow or blocked, [mirrors.md](mirrors.md) lists mirrors and what each one can and cannot
+replace: the private `@amphionteam` packages always come from GitHub Packages.
 
 | Host | Package | How it loads |
 | --- | --- | --- |
@@ -51,7 +54,7 @@ Create a classic GitHub personal access token with the `read:packages` scope (**
 `~/.npmrc`, which Pi, npm and pnpm read. Keep it out of shell history and repositories.
 
 ```ini
-@petrichor20211:registry=https://npm.pkg.github.com
+@amphionteam:registry=https://npm.pkg.github.com
 //npm.pkg.github.com/:_authToken=<your token>
 ```
 
@@ -119,6 +122,11 @@ variables. A browser sign-in that cannot reach its local callback port is under
 [Sign-in](troubleshooting.md#sign-in).
 
 ## 4. Add LiveCode to your host
+
+From a checkout of this repository, the browser client's 本机配置 page can do this step
+for Pi, Claude Code and DSH with one click (Codex CLI from the checkout), check for
+updates, and set the voice model for all hosts at once: run `node harness/hosts/web/serve.mjs --open`
+([本机配置](hosts/web.md#本机配置-set-up-every-host-from-the-page)).
 
 Follow only your host's part. Then, in Pi or a Claude Code session started with
 `--plugin-dir`, `/live status` prints
@@ -192,7 +200,7 @@ GitHub), find the sidecar (Pi's packages are under `~/.pi/agent/npm`, Claude Cod
 `npm root -g`, DSH's in the profile), and run the script with one of the printed paths:
 
 ```bash
-gh api repos/petrichor20211/LiveCode/contents/spikes/audio-engine-doctor.mjs \
+gh api repos/AmphionTeam/AmphionLive/contents/scripts/audio-engine-doctor.mjs \
   -H 'Accept: application/vnd.github.raw' > audio-engine-doctor.mjs
 find ~/.pi/agent/npm "$(npm root -g)" ~/.dsh/profiles -path '*livecode-voice-*/bin/livecode-voice' 2>/dev/null
 node audio-engine-doctor.mjs <path printed above>
@@ -229,7 +237,7 @@ does the work on screen. DSH's pet right-click menu and voice window are in Chin
 | --- | --- | --- |
 | Pi | `pi update npm:@amphionteam/livecode-pi` (a plain `pi update` updates Pi itself); restart Pi | `pi remove npm:@amphionteam/livecode-pi` |
 | Claude Code | `npm update -g @amphionteam/livecode-claude`; restart Claude Code | `npm uninstall -g @amphionteam/livecode-claude`, and stop passing `--plugin-dir` |
-| DSH | `pnpm --dir "$PROFILE" update livecode-dsh`; quit DSH fully and reopen it | take `livecode-dsh` out of `dependencies` and `dsh.profile.bundles`, run `pnpm --dir "$PROFILE" install`, and restart DSH |
+| DSH | quit DSH fully, `pnpm --dir "$PROFILE" add "livecode-dsh@npm:@amphionteam/livecode-dsh@^$(npm view @amphionteam/livecode-dsh version)"` (`pnpm update` stays inside the `^0.1.0` range), then reopen it | take `livecode-dsh` out of `dependencies` and `dsh.profile.bundles`, run `pnpm --dir "$PROFILE" install`, and restart DSH |
 
 0.1.0 is the only published version, so updates matter once a newer one exists:
 `npm view @amphionteam/livecode-pi version` prints the newest. After an uninstall,
