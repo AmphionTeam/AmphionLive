@@ -70,6 +70,60 @@ def test_startup_silence_defaults_to_two_and_allows_a_shorter_start():
         assert parser.parse_args(['--talker-initial-silence-patches', str(count)]).talker_initial_silence_patches == count
 
 
+def test_batched_dit_skips_only_all_forced_first_patches():
+    from amphionlive1.batched_dots import BatchedDotsStep
+
+    noise = torch.tensor([0.5], dtype=torch.bfloat16)
+    silence = torch.tensor([0.01])
+    turns = [
+        SimpleNamespace(patches=0, tce_pushed=False, initial_silence=(silence,),
+                        dit_request=Mock(return_value=(row, noise)),
+                        consume_front=lambda patch: patch, enc_request=lambda: None,
+                        encode_alone=lambda x: x)
+        for row in range(2)
+    ]
+    dit = Mock()
+    dit.decode.return_value = torch.tensor([0.4, 0.6])
+    step = BatchedDotsStep(None, dit=dit)
+    for patch in step._patches(turns):
+        torch.testing.assert_close(patch, silence.to(noise))
+    dit.decode.assert_not_called()
+    for turn in turns:
+        turn.dit_request.assert_called_once()  # row reservation and normal RNG draw
+
+    for index, end, fixed in [(1, False, (silence,)), (0, True, (silence,)), (0, False, ())]:
+        turns[1].patches, turns[1].tce_pushed, turns[1].initial_silence = index, end, fixed
+        step._patches(turns)
+        assert [row for row, _ in dit.decode.call_args.args[0]] == [0, 1]
+        dit.decode.reset_mock()
+
+
+def test_cached_text_prefix_survives_row_reuse_and_scratch_writes(monkeypatch):
+    from amphionlive1.batched_dots import BatchedDotsLLM
+
+    embedding = torch.nn.Embedding(8, 4)
+    cfg = SimpleNamespace(num_attention_heads=2, num_key_value_heads=1, hidden_size=4, num_hidden_layers=1)
+    lm = SimpleNamespace(config=cfg, get_input_embeddings=lambda: embedding)
+    core = SimpleNamespace(llm=lm, _llm_base_model=lambda: None)
+
+    def prefill(llm, row, x):
+        llm.K[:, row, :, :x.shape[1]].fill_(3)
+        llm.V[:, row, :, :x.shape[1]].fill_(5)
+
+    monkeypatch.setattr(BatchedDotsLLM, 'prefill', prefill)
+    llm = BatchedDotsLLM(core, max_rows=2, max_len=8, prefix_ids=[1, 2, 3])
+    llm.K[:, llm.scratch].zero_()
+    llm.V[:, llm.scratch].zero_()
+    a, b = llm.alloc(), llm.alloc()
+    llm.pos[a] = 7
+    llm.release(a)
+    assert llm.alloc() == a
+    for row in (a, b):
+        assert llm.pos[row] == 3
+        assert torch.all(llm.K[:, row, :, :3] == 3)
+        assert torch.all(llm.V[:, row, :, :3] == 5)
+
+
 class PlaybackTurn:
     """A deterministic patch producer for exercising the real worker and pool clocks."""
 

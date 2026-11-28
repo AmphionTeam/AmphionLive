@@ -37,6 +37,7 @@ import argparse
 import asyncio
 import hashlib
 import http
+from importlib.util import find_spec
 import json
 import signal
 from contextlib import AsyncExitStack
@@ -113,6 +114,8 @@ class BatchedServer:
                               cpu_threads=args.cpu_threads,
                               thread=thread,
                               options={'cached_vocoder': args.vocoder == 'cached', 'ode_steps': args.ode_steps,
+                                       'llm_quantization': args.talker_llm_quantization,
+                                       'cache_prefix': args.talker_cache_prefix,
                                        'vocoder_bf16': args.vocoder_bf16,
                                        'batch_vocoder': args.talker_batch,
                                        'batched_dots': args.batched_dots,
@@ -624,6 +627,8 @@ def main():
     ap.add_argument('--opening-pad-bias', type=float, default=None,
                     help="start bias until a session's first reply (default: --start-pad-bias)")
     ap.add_argument('--dots-optimize', action=argparse.BooleanOptionalAction, default=True)
+    ap.add_argument('--talker-llm-quantization', choices=('none', 'nf4'), default='none',
+                    help="weight-only quantization of the Talker's attention and MLP projections (NF4 needs bitsandbytes)")
     ap.add_argument('--no-cuda-graph', dest='cuda_graph', action='store_false')
     ap.add_argument('--no-encoder-cuda-graph', dest='encoder_cuda_graph', action='store_false',
                     help='run the streaming audio encoder eagerly while retaining Thinker graphs')
@@ -645,6 +650,8 @@ def main():
                     help='decode the vocoder of all replies a talker process speaks in one batched call per cycle')
     ap.add_argument('--batched-dots', action=argparse.BooleanOptionalAction, default=False,
                     help="all replies a talker process speaks step together (batched_dots: LLM rows, vocoder)")
+    ap.add_argument('--talker-cache-prefix', action='store_true',
+                    help="prefill the fixed streaming TTS prefix once for all batched Talker rows")
     ap.add_argument('--batched-dit', action=argparse.BooleanOptionalAction, default=False,
                     help='with --batched-dots: the DiT ODE and the patch encoder of all replies in one call each '
                          '(batched_dit; KV pool rows, ~0.97 GB each at --dit-patches 128)')
@@ -700,6 +707,13 @@ def main():
         ap.error('assistant instructions must be at most 4000 characters')
     if args.batched_dit and not args.batched_dots:
         ap.error('--batched-dit needs --batched-dots')
+    if args.talker_cache_prefix and not args.batched_dots:
+        ap.error('--talker-cache-prefix needs --batched-dots')
+    if args.talker_llm_quantization == 'nf4' and (
+            not args.dots_optimize or torch.device(args.talker_device).type != 'cuda'):
+        ap.error('Talker NF4 requires --dots-optimize and a CUDA Talker device')
+    if args.talker_llm_quantization == 'nf4' and find_spec('bitsandbytes') is None:
+        ap.error('install bitsandbytes in the serving environment for --talker-llm-quantization nf4')
     if args.talker_mode == 'thread':
         import sys
         sys.setswitchinterval(0.001)     # the engine thread waits less for the GIL behind the talker threads

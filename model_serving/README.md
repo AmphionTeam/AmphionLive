@@ -346,6 +346,8 @@ tuned, and how to tune one for a new checkpoint: [tuning/README.md](tuning/READM
 | `--talker process` | on | dots runs in its own process on the same GPU, beside the 80 ms frame loop. `inline` is simpler but needs a fast CPU. |
 | `--cpu-threads 4` | on | torch CPU threads per process. One thread per visible core (often 100+) burns a container's CPU quota and throttles the frame loop. Applied before the warm-up: compiled code records the thread count, and a later change recompiles it live. |
 | `--dots-optimize` | on | dots' compiled fast path. Needed for real time. |
+| `--talker-cache-prefix` | off | With `--batched-dots`, prefill the fixed streaming TTS prefix into each row before serving. Each reply can process its first text token with the decode graph. |
+| `--talker-llm-quantization` | `none` | `nf4` packs the Talker decoder's attention and MLP weights on GPU load, with BF16 compute. Install `bitsandbytes` in the CUDA serving environment (tested with 0.49.2). Benchmark first audio on the target GPU when choosing this memory-saving mode. |
 | `--voice-ref`, `--voices-dir` | `voices/serena_en_ref_16k.wav`, `voices/` | The default voice, and where named voices live. |
 | `--record-dir` | `runs/recordings` | Every session is recorded (section 7). `--record-dir ''` turns it off. |
 | `--eos-threshold 0.8` | | When dots ends a reply's speech. |

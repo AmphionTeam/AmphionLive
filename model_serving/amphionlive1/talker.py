@@ -874,6 +874,9 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
     dots.eval()
     if optimize:
         dots.core.to(torch.bfloat16)
+    if options.get('llm_quantization') == 'nf4':
+        dx.prepare_talker_llm_nf4(dots.core)
+        print('[talker] LLM attention and MLP weights: NF4 (BF16 compute)', flush=True)
     dots.to(device)
     if optimize:
         dots.set_optimize(True)
@@ -887,9 +890,10 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
     stepper = llm_rows = dit = enc = None
     if options.get('batched_dots'):
         # Every reply's step of a cycle in phases (batched_dots): LLM rows pooled, vocoder batched.
-        from amphionlive1.batched_dots import BatchedDotsLLM, BatchedDotsStep
+        from amphionlive1.batched_dots import BatchedDotsLLM, BatchedDotsStep, streaming_prefix_ids
         DotsTurn.cached_vocoder, DotsTurn.batch_vocoder, batcher = True, False, None
-        llm_rows = BatchedDotsLLM(dots.core, max_rows=int(options.get('max_replies', 32)))
+        llm_rows = BatchedDotsLLM(dots.core, max_rows=int(options.get('max_replies', 32)),
+                                  prefix_ids=streaming_prefix_ids(dots.tokenizer) if options.get('cache_prefix') else ())
         if options.get('batched_dit'):
             # ... and the DiT ODE and the patch encoder of every reply with a pool row in one call each.
             dit, enc = make_batched_dit(dots, rows=int(options.get('dit_rows', 8)),
