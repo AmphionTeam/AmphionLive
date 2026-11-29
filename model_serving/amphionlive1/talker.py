@@ -340,12 +340,36 @@ def load_wave(path: str) -> torch.Tensor:
     return wave
 
 
+def speaker_window(ref48: torch.Tensor, max_samples: int, patch_samples: int) -> torch.Tensor:
+    """The part of a 48 kHz reference dots' speaker encoder hears, chosen the same way every time.
+
+    dots pads the reference to whole patches and, when that is longer than ``max_samples`` (10 s), lets
+    ``SpeakerXVectorFeatures`` crop a *random* 10 s window (``random.randint``): a 12.5 s reference gave a different
+    voice on every restart and every call. A reference that already fits is returned as it is (dots then crops
+    nothing, as before). A longer one is cut here to the window centred in it, a whole number of patches long and at
+    most ``max_samples``, so dots pads nothing and crops nothing. The centre is where the training crops sit on
+    average (dots trains with that same uniform random crop of the reference), and it leaves out the reference's
+    first and last moments, where leading and trailing silence are."""
+    patch_samples = max(1, int(patch_samples))
+    padded = -(-ref48.shape[-1] // patch_samples) * patch_samples
+    if max_samples <= 0 or padded <= max_samples:
+        return ref48
+    length = max(patch_samples, max_samples // patch_samples * patch_samples)
+    start = (ref48.shape[-1] - length) // 2
+    return ref48[..., start:start + length]
+
+
 def voice_condition(model, wave16: torch.Tensor, device):
-    """dots' speaker conditioning for a 16 kHz reference recording: the voice the replies are spoken in."""
+    """dots' speaker conditioning for a 16 kHz reference recording: the voice the replies are spoken in.
+    The same recording gives the same condition every time (``speaker_window``)."""
     dx.dots_on_path()
     from dots_tts.utils.audio import high_quality_resample
+    dots = model.dots
     ref48 = high_quality_resample(wave16[None], orig_sr=SR, target_sr=DOTS_SR)[0]
-    return model.dots._prepare_prompt_conditioning(ref48.to(device), use_prompt_prefill=False).g_cond
+    xvec = dots.xvector_extractor
+    ref48 = speaker_window(ref48, round(xvec.sample_rate * xvec.max_audio_seconds),
+                           dots.config.patch_size * dots.hop_size)
+    return dots._prepare_prompt_conditioning(ref48.to(device), use_prompt_prefill=False).g_cond
 
 
 class TalkerWorker:
