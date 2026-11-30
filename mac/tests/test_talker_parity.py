@@ -52,6 +52,17 @@ def _import_ref_dots():
     return load_dots_model_config, load_audio_vae, BatchVocoder
 
 
+def test_existing_two_patch_bundle_uses_only_first_silent_patch(tmp_path: Path) -> None:
+    talker = DotsTalkerMLX.__new__(DotsTalkerMLX)
+    talker.root, talker.dtype = tmp_path, mx.float32
+    saved = np.arange(2 * 4 * 128, dtype=np.float32).reshape(2, 4, 128)
+    (tmp_path / "talker_mlx").mkdir()
+    np.save(tmp_path / "talker_mlx" / "initial_silence_patches.npy", saved)
+
+    patch, = talker._load_initial_silence_patches()
+    np.testing.assert_array_equal(np.asarray(patch), saved[:1])
+
+
 def test_vocoder_streaming_parity_vs_pytorch() -> None:
     if not (MLX_17B / "talker_mlx" / "vocoder.safetensors").is_file():
         pytest.skip("Converted talker_mlx/vocoder.safetensors not available")

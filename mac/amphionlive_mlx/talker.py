@@ -49,7 +49,7 @@ DEFAULT_SPEAKER_SCALE = 1.5
 DEFAULT_GUIDANCE_SCALE = 1.2
 DEFAULT_ODE_STEPS = 10
 DEFAULT_EOS_THRESHOLD = 0.8
-DEFAULT_INITIAL_SILENCE_PATCHES = 2
+DEFAULT_INITIAL_SILENCE_PATCHES = 1
 DEFAULT_LEAD_TRIM_MS = 160
 DEFAULT_MAX_PATCHES = 500
 DEFAULT_REPLY_GAP_MS = 200
@@ -1618,7 +1618,7 @@ class DotsTalkerMLX:
     def _load_initial_silence_patches(self) -> list[mx.array]:
         mlx_npy = self.root / "talker_mlx" / "initial_silence_patches.npy"
         if mlx_npy.is_file():
-            arr = np.load(mlx_npy).astype(np.float32)  # [N, 4, 128]
+            arr = np.load(mlx_npy)[:DEFAULT_INITIAL_SILENCE_PATCHES].astype(np.float32)  # [N, 4, 128]
             return [mx.array(arr[i : i + 1]).astype(self.dtype) for i in range(arr.shape[0])]
         # Fallback: zero normalized patches if precomputed file absent
         return [
