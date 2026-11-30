@@ -48,63 +48,17 @@ you discuss, steer and follow their work through voice.
 
 **One-click setup** — one page installs the plugin into every agent, checks the model server and keeps one voice config for all of them; switch it between English and 中文 at the top right. [About the page](docs/get-started/hosts/web.md#本机配置-set-up-every-host-from-the-page).
 
-<p align="center">
-  <img width="420" alt="Local setup: host plugins, model server status and the shared voice settings" src="docs/assets/control-center.png" />
-</p>
-
 **Browser client** — voice Q&A with AmphionLive-V1 on a phone or laptop, with no agent attached. [Guide](docs/get-started/hosts/web.md).
-
-<p align="center">
-  <img width="640" alt="The browser client before a voice session; no model server is connected, so the status reads Model under maintenance" src="docs/assets/web-client.png" />
-  <br>
-  <sub>The browser client, shown without a model server connected.</sub>
-</p>
 
 **Extensible** — swap speech models, hosts and interaction logic, or build a new voice app on the same core. Push-to-talk, typed input and other options are in the [switches guide](docs/user-guide/switches.md).
 
-<div align="right">
-
-[![][back-to-top]](#readme-top)
-
-</div>
-
-## Models
-
-- **AmphionLive-V1** (ours): a full-duplex speech model you run on your own GPU server, over a custom full-duplex WebSocket. `amphionlive-1` delegates tasks to your agent; `amphionlive-1-qa` is voice-only Q&A. Needs Linux and one NVIDIA GPU with 40 GB or more; see the [model server guide](model_serving/README.md) and [the checkpoints it loads](model_serving/README.md#3-models).
-- **Cloud**: OpenAI Realtime (WebRTC or WebSocket) and Qwen Audio Realtime (DashScope, WebSocket); Azure OpenAI Realtime is implemented but not yet validated live. With no voice config, AmphionLive uses `gpt-live-1-codex` through the ChatGPT voice login.
-- **Other Realtime-compatible services**: set the endpoint, model and authentication; each service still needs a compatibility check.
-- **Your own**: register a frontend provider for any other speech model; see [adding a model](docs/models/README.md) and [voice frontends](docs/user-guide/voice-frontends.md).
-
-Your computer needs no GPU: it reaches the model server through an [SSH tunnel](model_serving/README.md#5-the-ssh-tunnel), or talks to a cloud API.
-
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
-    <img width="100%" alt="AmphionLive architecture: you talk to the harness on your computer, which hands tasks to your coding agent and streams full-duplex audio to AmphionLive-V1 on a GPU server, or to an optional cloud realtime API" src="docs/assets/architecture-light.svg">
-  </picture>
+  <img height="320" alt="Local setup: host plugins, model server status and the shared voice settings" src="docs/assets/control-center.png" />
+  &nbsp;
+  <img height="320" alt="The browser client before a voice session; no model server is connected, so the status reads Model under maintenance" src="docs/assets/web-client.png" />
+  <br>
+  <sub>Left: the setup page. Right: the browser client, shown without a model server connected.</sub>
 </p>
-
-The repository holds both halves:
-
-- **The harness** ([`harness/`](harness/)): the interaction layer, the Rust audio engine and the host integrations, including the browser client and the coding-agent plugins. Its core is independent of the host and the voice model.
-- **Model serving** ([`model_serving/`](model_serving/)): the server for AmphionLive-V1, which you run on your own GPU.
-
-<details>
-<summary><b>What runs where</b></summary>
-
-<br>
-
-| Part | Runs on | Needs |
-| --- | --- | --- |
-| Your coding agent (Claude Code, Codex CLI, Pi or DSH) | Your computer | The agent, with its own model and account |
-| AmphionLive plugin and audio engine | Your computer: Linux x64 or macOS arm64 (Windows: WSL 2) | Node.js 22.19+ and pnpm; Rust to build the audio engine |
-| Browser client and setup page | Your computer | Node.js and a browser |
-| AmphionLive-V1 server | GPU server, reached over an [SSH tunnel](model_serving/README.md#5-the-ssh-tunnel) | Linux, one NVIDIA GPU with 40 GB or more, CUDA 12.8 driver |
-| Cloud realtime API (optional) | The provider's servers | An account and API key with that provider |
-
-</details>
-
-Details: [architecture overview](docs/architecture/overview.md).
 
 <div align="right">
 
@@ -121,11 +75,12 @@ node harness/hosts/web/serve.mjs --open   # opens the setup page
 ```
 
 On the setup page, install the plugin into your agent with one click and pick a voice. Then type `/live` in your
-agent and start talking. `./scripts/install.sh --host pi|claude|codex|dsh|web` limits the setup to one agent. On
-networks in mainland China, run `./scripts/install.sh --mirror cn` and see [mirrors](docs/get-started/mirrors.md).
+agent and start talking.
 
-Needs Linux x64 or macOS arm64 (on Windows, a terminal agent in WSL 2 with WSLg) and Node.js 22.19+ or 24+. Each
-agent's guide covers install, setup and checks ([feature comparison](docs/user-guide/features.md)): [Claude Code](docs/get-started/hosts/claude-code.md) · [Codex CLI](docs/get-started/hosts/codex-cli.md) · [Pi](docs/get-started/hosts/pi.md) · [DSH](docs/get-started/hosts/dsh.md) · [Browser](docs/get-started/hosts/web.md).
+- **One agent only:** `./scripts/install.sh --host pi|claude|codex|dsh|web`
+- **Mainland China:** `./scripts/install.sh --mirror cn`; see [mirrors](docs/get-started/mirrors.md)
+- **Requirements:** Linux x64 or macOS arm64 (on Windows, a terminal agent in WSL 2 with WSLg), Node.js 22.19+ or 24+
+- **Per-agent guides:** [Claude Code](docs/get-started/hosts/claude-code.md) · [Codex CLI](docs/get-started/hosts/codex-cli.md) · [Pi](docs/get-started/hosts/pi.md) · [DSH](docs/get-started/hosts/dsh.md) · [Browser](docs/get-started/hosts/web.md) · [feature comparison](docs/user-guide/features.md)
 
 <details>
 <summary><b>Install by hand instead</b></summary>
@@ -158,10 +113,62 @@ do the setup for you.
 
 </div>
 
+## How it works
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
+    <img width="100%" alt="AmphionLive architecture: you talk to the harness on your computer, which hands tasks to your coding agent and streams full-duplex audio to AmphionLive-V1 on a GPU server, or to an optional cloud realtime API" src="docs/assets/architecture-light.svg">
+  </picture>
+</p>
+
+The repository holds both halves:
+
+- **The harness** ([`harness/`](harness/)): the interaction layer, the Rust audio engine and the host integrations, including the browser client and the coding-agent plugins. Its core is independent of the host and the voice model.
+- **Model serving** ([`model_serving/`](model_serving/)): the server for AmphionLive-V1, which you run on your own GPU. Your computer needs no GPU; it reaches the server through an [SSH tunnel](model_serving/README.md#5-the-ssh-tunnel).
+
+<details>
+<summary><b>What runs where</b></summary>
+
+<br>
+
+| Part | Runs on | Needs |
+| --- | --- | --- |
+| Your coding agent (Claude Code, Codex CLI, Pi or DSH) | Your computer | The agent, with its own model and account |
+| AmphionLive plugin and audio engine | Your computer: Linux x64 or macOS arm64 (Windows: WSL 2) | Node.js 22.19+ and pnpm; Rust to build the audio engine |
+| Browser client and setup page | Your computer | Node.js and a browser |
+| AmphionLive-V1 server | GPU server, reached over an [SSH tunnel](model_serving/README.md#5-the-ssh-tunnel) | Linux, one NVIDIA GPU with 40 GB or more, CUDA 12.8 driver |
+| Cloud realtime API (optional) | The provider's servers | An account and API key with that provider |
+
+</details>
+
+Details: [architecture overview](docs/architecture/overview.md).
+
+<div align="right">
+
+[![][back-to-top]](#readme-top)
+
+</div>
+
+## Models
+
+- **AmphionLive-V1** (ours): a full-duplex speech model on your own GPU server, over a custom full-duplex WebSocket. `amphionlive-1` delegates tasks to your agent; `amphionlive-1-qa` is voice-only Q&A. See the [model server guide](model_serving/README.md) and [the checkpoints it loads](model_serving/README.md#3-models).
+- **Cloud**: OpenAI Realtime (WebRTC or WebSocket) and Qwen Audio Realtime (DashScope, WebSocket); Azure OpenAI Realtime is implemented but not yet validated live. With no voice config, AmphionLive uses `gpt-live-1-codex` through the ChatGPT voice login.
+- **Other Realtime-compatible services**: set the endpoint, model and authentication; each service still needs a compatibility check.
+- **Your own**: register a frontend provider for any other speech model; see [adding a model](docs/models/README.md) and [voice frontends](docs/user-guide/voice-frontends.md).
+
+<div align="right">
+
+[![][back-to-top]](#readme-top)
+
+</div>
+
 ## Research built on AmphionLive
 
 AmphionLive is a base for research on full-duplex voice agents. Built something on it? Add your paper to this
 section in the pull request that brings your work in; the [research guide](docs/research/README.md) explains how.
+
+## Citation
 
 ```bibtex
 @misc{amphionlive2026,

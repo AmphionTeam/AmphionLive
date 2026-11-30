@@ -43,65 +43,17 @@ AmphionLive 将语音模型、流式音频和可扩展的交互层结合起来�
 
 **一键配置**：一个页面把插件装进所有智能体，检查模型服务状态，所有智能体共用一份语音设置；页面右上角可切换中文和 English。[本机配置说明](docs/get-started/hosts/web.md#本机配置-set-up-every-host-from-the-page)。
 
-<p align="center">
-  <img width="420" alt="本机配置：各端插件、模型服务状态和各端共用的语音设置" src="docs/assets/control-center.zh-CN.png" />
-</p>
-
 **浏览器客户端**：在手机或电脑上与 AmphionLive-V1 语音问答，不接智能体。[指南](docs/get-started/hosts/web.md)。
-
-<p align="center">
-  <img width="640" alt="浏览器客户端开始对话前的界面；没有连接模型服务，所以状态显示模型维护中" src="docs/assets/web-client.zh-CN.png" />
-  <br>
-  <sub>浏览器客户端，截图时没有连接模型服务。</sub>
-</p>
 
 **可扩展**：语音模型、宿主和交互逻辑都可替换，也可以在同一套核心上构建新的语音应用。按键说话、文字输入等选项见[交互开关](docs/user-guide/switches.md)。
 
-<div align="right">
-
-[![][back-to-top]](#readme-top)
-
-</div>
-
-## 模型
-
-- **AmphionLive-V1**（我们的模型）：运行在你自己 GPU 服务器上的全双工语音模型，通过自定义全双工 WebSocket 接入。`amphionlive-1` 用于委派编程任务；`amphionlive-1-qa` 用于普通语音问答。需要 Linux 和一张 40 GB 以上显存的 NVIDIA GPU，见[模型服务指南](model_serving/README.md)和[服务加载的模型](model_serving/README.md#3-models)。
-- **云端**：OpenAI Realtime（WebRTC 或 WebSocket）、通义千问 Qwen Audio Realtime（DashScope，WebSocket）；Azure OpenAI Realtime 已实现，尚未经真实服务验证。未配置语音时，默认通过 ChatGPT 语音登录使用 `gpt-live-1-codex`。
-- **其他兼容 Realtime 协议的服务**：配置服务地址、模型和鉴权即可接入；具体服务仍需兼容性验证。
-- **你自己的模型**：注册一个前端 provider 即可接入其他语音模型，见[接入模型](docs/models/README.md)和[语音前端](docs/user-guide/voice-frontends.md)。
-
-自部署模型通过自身的 yield 机制处理打断，不包含独立 Silero VAD；Qwen 的服务端 VAD 是云端协议功能。
-
-你的电脑不需要 GPU：它通过 [SSH 隧道](model_serving/README.md#5-the-ssh-tunnel)连到模型服务，或直接连云端接口。
-
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.zh-CN.svg">
-    <img width="100%" alt="AmphionLive 架构：你和电脑上的交互框架对话，交互框架把任务交给编程智能体，并与 GPU 服务器上的 AmphionLive-V1（或可选的云端 Realtime 接口）传输全双工音频" src="docs/assets/architecture-light.zh-CN.svg">
-  </picture>
+  <img height="320" alt="本机配置：各端插件、模型服务状态和各端共用的语音设置" src="docs/assets/control-center.zh-CN.png" />
+  &nbsp;
+  <img height="320" alt="浏览器客户端开始对话前的界面；没有连接模型服务，所以状态显示模型维护中" src="docs/assets/web-client.zh-CN.png" />
+  <br>
+  <sub>左：本机配置页。右：浏览器客户端，截图时没有连接模型服务。</sub>
 </p>
-
-仓库包含两个部分：
-
-- **交互框架**（[`harness/`](harness/)）：交互层、Rust 音频引擎和宿主集成，包括浏览器客户端与编程智能体插件。会话核心独立于宿主和语音模型。
-- **模型服务**（[`model_serving/`](model_serving/)）：AmphionLive-V1 的服务端，运行在你自己的 GPU 上。
-
-<details>
-<summary><b>各部分运行在哪里</b></summary>
-
-<br>
-
-| 组件 | 运行位置 | 需要 |
-| --- | --- | --- |
-| 编程智能体（Claude Code、Codex CLI、Pi 或 DSH） | 你的电脑 | 智能体本身，以及它自己的模型和账号 |
-| AmphionLive 插件和音频引擎 | 你的电脑：Linux x64 或 macOS arm64（Windows 用 WSL 2） | Node.js 22.19+、pnpm；构建音频引擎需要 Rust |
-| 浏览器客户端和本机配置页 | 你的电脑 | Node.js 和浏览器 |
-| AmphionLive-V1 服务 | GPU 服务器，通过 [SSH 隧道](model_serving/README.md#5-the-ssh-tunnel)连接 | Linux，一张 40 GB 以上显存的 NVIDIA GPU，驱动支持 CUDA 12.8 |
-| 云端 Realtime 接口（可选） | 服务商的服务器 | 该服务商的账号和 API Key |
-
-</details>
-
-更多细节见[架构总览](docs/architecture/overview.md)。
 
 <div align="right">
 
@@ -117,9 +69,12 @@ git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
 node harness/hosts/web/serve.mjs --open   # 打开本机配置页
 ```
 
-在本机配置页一键把插件装进你的编程智能体，选好音色，然后在智能体里输入 `/live` 就可以开始说话。只装一个智能体时用 `./scripts/install.sh --host pi|claude|codex|dsh|web`。国内网络请用 `./scripts/install.sh --mirror cn`，镜像说明见 [mirrors.md](docs/get-started/mirrors.md)。
+在本机配置页一键把插件装进你的编程智能体，选好音色，然后在智能体里输入 `/live` 就可以开始说话。
 
-需要 Linux x64 或 macOS arm64（Windows 用户可在启用 WSLg 的 WSL 2 中使用终端智能体），以及 Node.js 22.19+ 或 24+。各智能体的安装、配置和检查步骤（[功能对照](docs/user-guide/features.md)）见：[Claude Code](docs/get-started/hosts/claude-code.md) · [Codex CLI](docs/get-started/hosts/codex-cli.md) · [Pi](docs/get-started/hosts/pi.md) · [DSH](docs/get-started/hosts/dsh.md) · [浏览器](docs/get-started/hosts/web.md)。
+- **只装一个智能体：** `./scripts/install.sh --host pi|claude|codex|dsh|web`
+- **国内网络：** `./scripts/install.sh --mirror cn`，镜像说明见 [mirrors.md](docs/get-started/mirrors.md)
+- **系统要求：** Linux x64 或 macOS arm64（Windows 用户可在启用 WSLg 的 WSL 2 中使用终端智能体），Node.js 22.19+ 或 24+
+- **各智能体指南：** [Claude Code](docs/get-started/hosts/claude-code.md) · [Codex CLI](docs/get-started/hosts/codex-cli.md) · [Pi](docs/get-started/hosts/pi.md) · [DSH](docs/get-started/hosts/dsh.md) · [浏览器](docs/get-started/hosts/web.md) · [功能对照](docs/user-guide/features.md)
 
 <details>
 <summary><b>手动从源码安装</b></summary>
@@ -150,9 +105,63 @@ pnpm audio:package          # 为本机构建音频引擎
 
 </div>
 
+## 工作原理
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.zh-CN.svg">
+    <img width="100%" alt="AmphionLive 架构：你和电脑上的交互框架对话，交互框架把任务交给编程智能体，并与 GPU 服务器上的 AmphionLive-V1（或可选的云端 Realtime 接口）传输全双工音频" src="docs/assets/architecture-light.zh-CN.svg">
+  </picture>
+</p>
+
+仓库包含两个部分：
+
+- **交互框架**（[`harness/`](harness/)）：交互层、Rust 音频引擎和宿主集成，包括浏览器客户端与编程智能体插件。会话核心独立于宿主和语音模型。
+- **模型服务**（[`model_serving/`](model_serving/)）：AmphionLive-V1 的服务端，运行在你自己的 GPU 上。你的电脑不需要 GPU，通过 [SSH 隧道](model_serving/README.md#5-the-ssh-tunnel)连到模型服务。
+
+<details>
+<summary><b>各部分运行在哪里</b></summary>
+
+<br>
+
+| 组件 | 运行位置 | 需要 |
+| --- | --- | --- |
+| 编程智能体（Claude Code、Codex CLI、Pi 或 DSH） | 你的电脑 | 智能体本身，以及它自己的模型和账号 |
+| AmphionLive 插件和音频引擎 | 你的电脑：Linux x64 或 macOS arm64（Windows 用 WSL 2） | Node.js 22.19+、pnpm；构建音频引擎需要 Rust |
+| 浏览器客户端和本机配置页 | 你的电脑 | Node.js 和浏览器 |
+| AmphionLive-V1 服务 | GPU 服务器，通过 [SSH 隧道](model_serving/README.md#5-the-ssh-tunnel)连接 | Linux，一张 40 GB 以上显存的 NVIDIA GPU，驱动支持 CUDA 12.8 |
+| 云端 Realtime 接口（可选） | 服务商的服务器 | 该服务商的账号和 API Key |
+
+</details>
+
+更多细节见[架构总览](docs/architecture/overview.md)。
+
+<div align="right">
+
+[![][back-to-top]](#readme-top)
+
+</div>
+
+## 模型
+
+- **AmphionLive-V1**（我们的模型）：运行在你自己 GPU 服务器上的全双工语音模型，通过自定义全双工 WebSocket 接入。`amphionlive-1` 用于委派编程任务；`amphionlive-1-qa` 用于普通语音问答。见[模型服务指南](model_serving/README.md)和[服务加载的模型](model_serving/README.md#3-models)。
+- **云端**：OpenAI Realtime（WebRTC 或 WebSocket）、通义千问 Qwen Audio Realtime（DashScope，WebSocket）；Azure OpenAI Realtime 已实现，尚未经真实服务验证。未配置语音时，默认通过 ChatGPT 语音登录使用 `gpt-live-1-codex`。
+- **其他兼容 Realtime 协议的服务**：配置服务地址、模型和鉴权即可接入；具体服务仍需兼容性验证。
+- **你自己的模型**：注册一个前端 provider 即可接入其他语音模型，见[接入模型](docs/models/README.md)和[语音前端](docs/user-guide/voice-frontends.md)。
+
+自部署模型通过自身的 yield 机制处理打断，不包含独立 Silero VAD；Qwen 的服务端 VAD 是云端协议功能。
+
+<div align="right">
+
+[![][back-to-top]](#readme-top)
+
+</div>
+
 ## 基于 AmphionLive 的研究
 
 AmphionLive 是全双工语音智能体研究的基础平台。基于它做了研究？在合入你工作的 PR 里把论文加到这一节；具体方式见[研究指南](docs/research/README.md)。
+
+## 引用
 
 ```bibtex
 @misc{amphionlive2026,
