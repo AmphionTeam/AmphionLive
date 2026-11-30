@@ -6,6 +6,7 @@ import {Auth} from './auth.js';
 import {Waveform} from './waveform.js';
 import {AdminView} from './admin.js';
 import {MemoryView} from './memory.js';
+import {CALLS_PATH, callRoute, MyCallsView} from './my-calls.js';
 import {ControlApi, ControlView, takeControlToken} from './control.js';
 import {VoiceprintView} from './voiceprint.js';
 import {attachActivity, hasSummary, renderActivity} from './task-card.js';
@@ -24,7 +25,7 @@ import APP_TEXT from './locales/app.js';
 
 const $ = id => document.getElementById(id);
 const tr = messages(APP_TEXT);
-const VIEWS = ['login', 'ready', 'talking', 'busy', 'tokens', 'keys', 'admin', 'agents', 'memory', 'voiceprint', 'control'];
+const VIEWS = ['login', 'ready', 'talking', 'busy', 'tokens', 'keys', 'admin', 'agents', 'memory', 'voiceprint', 'control', 'calls'];
 const PREFS = {promptLanguage: 'livecode.app.promptLanguage', voice: 'livecode.app.voice', server: 'livecode.app.server', codec: 'livecode.app.codec',
   mode: 'livecode.app.mode', agent: 'livecode.app.agent', labs: 'livecode.app.labs', details: 'livecode.app.details',
   voiceprint: 'livecode.app.voiceprint', execution: 'livecode.app.execution', serverAgent: 'livecode.app.serverAgent',
@@ -75,6 +76,9 @@ let waves;
 let waveLoop = false;
 let adminView;
 let memoryView;
+let myCallsView;
+let callsOffered = false;
+let callsBack = 'ready';
 let voiceprintView;
 let controlView; // 本机配置: only with serve.mjs on this computer and its #control=<token> link
 const controlFresh = /(?:^#|&)control=/.test(location.hash); // opened from the link serve.mjs printed
@@ -118,6 +122,15 @@ function show(next) {
     $('keyName').value = '';
   }
   if (view === 'admin' && next !== 'admin') adminView?.close(); // drops any invite code still on screen
+  if (view === 'calls' && next !== 'calls') {
+    myCallsView?.close();
+    if (callRoute(location.hash) !== null) history.replaceState(null, '', location.pathname + location.search);
+  }
+  if (next === 'login') {
+    callsOffered = false;
+    updateCallsEntry();
+    myCallsView = undefined;
+  }
   if (view !== next) {
     const callViews = ['talking', 'busy'];
     $(`view-${next}`).classList.toggle('call-transition', callViews.includes(view) || callViews.includes(next));
@@ -263,6 +276,10 @@ function applyMethods() {
 
 function afterLogin() {
   authEpoch++;
+  myCallsView?.close();
+  myCallsView = undefined;
+  callsOffered = false;
+  updateCallsEntry();
   agentsEpoch++;
   agentsLoading = true;
   hostedPending = false;
@@ -287,6 +304,7 @@ function afterLogin() {
   setMode(mode);
   refreshStatus();
   const epoch = authEpoch;
+  refreshCallsEntry(epoch);
   refreshAgents().then(() => {
     if (epoch === authEpoch && auth.signedIn && mode === 'delegation' && execution === 'server'
         && agentsAvailable && hosted.enabled && !selectedAgent()?.online)
@@ -2204,6 +2222,14 @@ function wireTokens() {
   $('tokensBack').addEventListener('click', () => show('ready'));
   $('openAdmin').addEventListener('click', openAdmin);
   $('openMemory').addEventListener('click', openMemory);
+  $('openMyCalls').addEventListener('click', () => openMyCalls());
+  $('openMyCallsSettings').addEventListener('click', () => openMyCalls());
+  $('myCallsBack').addEventListener('click', () => {
+    if (myCallsView?.recordId) myCallsView.openList();
+    else if (callsBack === 'tokens') openTokens();
+    else show('ready');
+  });
+  window.addEventListener('hashchange', openCallsFromAddress);
   $('memoryBack').addEventListener('click', openTokens);
   $('openControl').addEventListener('click', () => openControl('tokens'));
   $('controlBack').addEventListener('click', () => (controlBack === 'tokens' ? openTokens() : show('ready')));
@@ -2403,8 +2429,45 @@ function openMemory() {
   memoryView.open();
 }
 
+function updateCallsEntry() {
+  $('openMyCalls').hidden = $('openMyCallsSettings').hidden = !callsOffered;
+}
+
+/** The account gateway controls whether personal call records are available. */
+async function refreshCallsEntry(epoch) {
+  if (auth.mode !== 'account') return;
+  try {
+    const response = await auth.api('GET', `${CALLS_PATH}?limit=1`);
+    if (epoch !== authEpoch || auth.mode !== 'account' || !Array.isArray(response?.items)) return;
+  } catch {
+    return;
+  }
+  callsOffered = true;
+  updateCallsEntry();
+  openCallsFromAddress();
+}
+
+function openCallsFromAddress() {
+  if (view !== 'ready' && view !== 'calls') return;
+  const record = callRoute(location.hash);
+  if (record !== null) openMyCalls(record);
+}
+
+function openMyCalls(recordId) {
+  if (!callsOffered || auth.mode !== 'account' || call) return;
+  if (view !== 'calls') callsBack = view === 'tokens' ? 'tokens' : 'ready';
+  show('calls');
+  $('myCallsBack').focus({preventScroll: true});
+  myCallsView ??= new MyCallsView($('myCallsRoot'), auth, id => {
+    const hash = id ? `#/calls/${encodeURIComponent(id)}` : '#/calls';
+    if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + hash);
+  });
+  if (recordId) myCallsView.openDetail(recordId);
+  else myCallsView.openList();
+}
+
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v53';
+const WEB_VERSION = 'v54';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
