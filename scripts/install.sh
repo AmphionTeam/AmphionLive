@@ -29,6 +29,9 @@ DONE=()
 SKIPPED=()
 TODO=()
 MISSING=0
+WEB_ENTRY="$REPO/harness/hosts/web/serve.mjs"
+WEB_COMMAND="$HOME/.local/bin/amphionlive"
+WEB_START="node harness/hosts/web/serve.mjs --open"
 
 usage() {
   cat <<'EOF'
@@ -588,7 +591,7 @@ print_summary() {
     for item in "${TODO[@]}"; do say "  $n. $item"; n=$((n + 1)); done
   fi
   say ""
-  say "Local settings page (serve.mjs --open): node harness/hosts/web/serve.mjs --open"
+  say "Start the web client and print its links: $WEB_START"
   say "Problems: docs/get-started/troubleshooting.md    Mirrors: docs/get-started/mirrors.md"
   $DRY_RUN && say "${YELLOW}Dry run: nothing above was actually changed.${RESET}"
   return 0
@@ -657,6 +660,32 @@ EOF
     run pnpm audio:package
   fi
   done_ "pnpm audio:package (sidecar at $SIDECAR)"
+fi
+
+# ---------------------------------------------------------------- web command
+
+section "AmphionLive web command"
+WEB_INSTALLED=false
+if [[ -L "$WEB_COMMAND" && "$(readlink "$WEB_COMMAND")" == "$WEB_ENTRY" ]]; then
+  skip "$WEB_COMMAND already points to this checkout"
+  WEB_INSTALLED=true
+elif [[ -e "$WEB_COMMAND" || -L "$WEB_COMMAND" ]]; then
+  warn "$WEB_COMMAND already exists. To use this checkout, run $WEB_START"
+elif run mkdir -p "$(dirname "$WEB_COMMAND")" && run ln -s -n "$WEB_ENTRY" "$WEB_COMMAND"; then
+  done_ "Installed the amphionlive web command at $WEB_COMMAND"
+  WEB_INSTALLED=true
+else
+  warn "Could not install $WEB_COMMAND. To launch from the checkout, run $WEB_START"
+fi
+
+if $WEB_INSTALLED; then
+  if [[ "$(command -v amphionlive || true)" == "$WEB_COMMAND" ]]; then
+    WEB_START="amphionlive --open"
+  else
+    WEB_START="$(show_cmd "$WEB_COMMAND" --open)"
+    say '  To use amphionlive by name, put ~/.local/bin first on PATH.'
+    say '  export PATH="$HOME/.local/bin:$PATH"'
+  fi
 fi
 
 # ---------------------------------------------------------------- hosts
@@ -911,9 +940,7 @@ setup_dsh() {
 
 setup_web() {
   section "Browser client"
-  ok "nothing to install: harness/hosts/web is plain HTML and JavaScript"
-  skip "web (no host configuration to change)"
-  todo "Browser client: with the model server's tunnel open (below), run node harness/hosts/web/serve.mjs and open http://localhost:8790/app/ (docs/get-started/hosts/web.md)"
+  say "With your model server reachable, run $WEB_START (docs/get-started/hosts/web.md)."
 }
 
 for h in "${HOSTS[@]}"; do
