@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="320" viewBox="0 0 920 320" role="img" aria-label="One task: the voice model and the coding agent work together">
+  <title>One task: the voice model and the coding agent work together</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 1 L9 5 L0 9 z" fill="#818b98"/>
+    </marker>
+  </defs>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <rect x="20" y="34" width="880" height="60" rx="12" fill="#f6f8fa" stroke="#d1d9e0"/>
+    <text x="38" y="69" font-size="14" font-weight="600" fill="#1f2328">You</text>
+    
+    <rect x="20" y="120" width="880" height="60" rx="12" fill="#f6f8fa" stroke="#d1d9e0"/>
+    <text x="38" y="148" font-size="14" font-weight="600" fill="#1f2328">Voice model</text>
+    <text x="38" y="166" font-size="11" fill="#59636e">talks with you</text>
+    <rect x="20" y="206" width="880" height="60" rx="12" fill="#f6f8fa" stroke="#d1d9e0"/>
+    <text x="38" y="234" font-size="14" font-weight="600" fill="#1f2328">Coding agent</text>
+    <text x="38" y="252" font-size="11" fill="#59636e">does the work</text>
+
+    <rect x="170" y="48" width="120" height="32" rx="16" fill="#ffffff" stroke="#d1d9e0"/>
+    <text x="230" y="68" text-anchor="middle" font-size="12" fill="#1f2328">asks for work</text>
+    <line x1="230" y1="82" x2="230" y2="132" stroke="#818b98" stroke-width="1.5" marker-end="url(#a)"/>
+    <text x="236" y="111" font-size="11" fill="#59636e"></text>
+    <rect x="170" y="134" width="120" height="32" rx="16" fill="#ddf4ff" stroke="#0969da"/>
+    <text x="230" y="154" text-anchor="middle" font-size="12" fill="#0a3069">hands it over</text>
+    <line x1="230" y1="168" x2="230" y2="218" stroke="#818b98" stroke-width="1.5" marker-end="url(#a)"/>
+    <text x="236" y="197" font-size="11" fill="#59636e">delegate</text>
+
+    <rect x="210" y="220" width="560" height="32" rx="8" fill="#dafbe1" stroke="#1a7f37" stroke-width="1.5"/>
+    <text x="465" y="240" text-anchor="middle" font-size="12" font-weight="600" fill="#116329">works: reads code, edits, runs tests</text>
+
+    <line x1="380" y1="218" x2="380" y2="168" stroke="#818b98" stroke-width="1.5" marker-end="url(#a)" stroke-dasharray="4 3"/>
+    <text x="386" y="197" font-size="11" fill="#59636e">update</text>
+    <rect x="320" y="134" width="120" height="32" rx="16" fill="#ddf4ff" stroke="#0969da"/>
+    <text x="380" y="154" text-anchor="middle" font-size="12" fill="#0a3069">progress note</text>
+    <line x1="380" y1="132" x2="380" y2="82" stroke="#818b98" stroke-width="1.5" marker-end="url(#a)" stroke-dasharray="4 3"/>
+    <text x="386" y="111" font-size="11" fill="#59636e">spoken</text>
+
+    <rect x="560" y="48" width="120" height="32" rx="16" fill="#ffffff" stroke="#d1d9e0"/>
+    <text x="620" y="68" text-anchor="middle" font-size="12" fill="#1f2328">adds a change</text>
+    <line x1="620" y1="82" x2="620" y2="132" stroke="#818b98" stroke-width="1.5" marker-end="url(#a)"/>
+    <text x="626" y="111" font-size="11" fill="#59636e"></text>
+    <rect x="560" y="134" width="120" height="32" rx="16" fill="#ddf4ff" stroke="#0969da"/>
+    <text x="620" y="154" text-anchor="middle" font-size="12" fill="#0a3069">passes it on</text>
+    <line x1="620" y1="168" x2="620" y2="218" stroke="#818b98" stroke-width="1.5" marker-end="url(#a)"/>
+    <text x="626" y="197" font-size="11" fill="#59636e">steer</text>
+
+    <line x1="800" y1="218" x2="800" y2="168" stroke="#818b98" stroke-width="1.5" marker-end="url(#a)" stroke-dasharray="4 3"/>
+    <text x="806" y="197" font-size="11" fill="#59636e">result</text>
+    <rect x="715" y="134" width="170" height="32" rx="16" fill="#ddf4ff" stroke="#0969da"/>
+    <text x="800" y="154" text-anchor="middle" font-size="12" fill="#0a3069">result in a sentence</text>
+    <line x1="800" y1="132" x2="800" y2="82" stroke="#818b98" stroke-width="1.5" marker-end="url(#a)" stroke-dasharray="4 3"/>
+    <text x="806" y="111" font-size="11" fill="#59636e">spoken</text>
+
+    <text x="900" y="300" text-anchor="end" font-size="11" fill="#59636e">code, diffs and paths stay on screen</text>
+    <line x1="170" y1="296" x2="300" y2="296" stroke="#818b98" stroke-width="1.5" marker-end="url(#a)"/>
+    <text x="170" y="290" font-size="11" fill="#59636e">time</text>
+  </g>
+</svg>

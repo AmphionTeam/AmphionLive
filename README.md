@@ -31,20 +31,29 @@ you discuss, steer and follow their work through voice.
 
 ## What it does
 
+**Voice model and coding agent, working together**
+
+The voice model talks with you; your coding agent does the work. They run side by side, so the conversation
+never stops while the agent works.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/task-flow-dark.svg">
+    <img width="100%" alt="One task over time: you ask for work, the voice model hands it to the coding agent, speaks a progress note while the agent works, passes on a change you add mid-task, and gives the result in a sentence" src="docs/assets/task-flow-light.svg">
+  </picture>
+</p>
+
+- **Hands work over**: anything that needs the workspace goes to the agent in your own words, not a paraphrase
+- **Keeps you posted**: short progress notes while the agent works, paced so a busy agent never takes over the conversation
+- **Takes changes mid-task**: add to the running task ("Also log each retry."), replace it ("No, I meant the download function.") or stop it ("Cancel."); a steer is picked up after the current step
+- **Reports in a sentence**: the result comes back in a sentence or two; code, diffs and paths stay on screen in the host
+- **Two-way**: answer approvals by voice (Pi and DSH, with a cloud voice model), and let the agent speak up on its own when it has something to say (Pi, Claude Code, Codex CLI)
+- Works with [Claude Code](docs/get-started/hosts/claude-code.md), [Codex CLI](docs/get-started/hosts/codex-cli.md), [Pi](docs/get-started/hosts/pi.md) and [DSH](docs/get-started/hosts/dsh.md), which keep their own models, tools, permissions and plugins
+
 **Full-duplex voice — listens while it speaks**
 
 - Interrupt it mid-sentence; it stops, hears you out and carries on
 - AmphionLive-V1 listens and speaks at once, in 80 ms frames
-
-<!-- TODO(readme): screenshot or short clip of an interrupted reply. -->
-
-**Coding agents — steer their work by voice**
-
-- Start a task, add to it, change course or cancel it: "Add a retry to the upload function." "Also log each retry." "No, I meant the download function." "Cancel."
-- Ask how it is going: "What are you doing right now?"
-- [Claude Code](docs/get-started/hosts/claude-code.md), [Codex CLI](docs/get-started/hosts/codex-cli.md), [Pi](docs/get-started/hosts/pi.md) and [DSH](docs/get-started/hosts/dsh.md) keep their own models, tools, permissions and plugins
-
-<!-- TODO(readme): screenshot of a voice session in Claude Code or Codex CLI. -->
 
 **One-click setup** — one page installs the plugin into every agent, checks the model server and keeps one voice config for all of them; switch it between English and 中文 at the top right. [About the page](docs/get-started/hosts/web.md#本机配置-set-up-every-host-from-the-page).
 

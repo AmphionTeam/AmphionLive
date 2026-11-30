@@ -26,20 +26,28 @@ AmphionLive 将语音模型、流式音频和可扩展的交互层结合起来�
 
 ## 功能
 
+**语音模型与编程智能体协同工作**
+
+语音模型负责和你对话，编程智能体负责干活。两者同时运行，智能体干活的时候，对话不会停。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/task-flow-dark.zh-CN.svg">
+    <img width="100%" alt="一个任务的时间线：你提出任务，语音模型转交给编程智能体；智能体干活时语音模型播报进度，你中途补充的要求被转达过去，最后用一两句话讲结果" src="docs/assets/task-flow-light.zh-CN.svg">
+  </picture>
+</p>
+
+- **转交任务**：凡是需要动工作区的事，都用你的原话交给智能体，不做转述
+- **播报进度**：智能体干活时简短播报进度，并控制节奏，忙碌的智能体不会占满对话
+- **中途改需求**：补充正在做的任务（“每次重试也记一条日志。”）、换成新任务（“不对，我说的是下载功能。”）或停止（“算了，别做了。”）；补充的要求在当前步骤做完后生效
+- **一两句话讲结果**：结果用一两句话说清楚，代码、diff 和路径留在宿主的屏幕上
+- **双向沟通**：可以用语音回答审批（Pi 和 DSH，使用云端语音模型时），智能体有事也能主动开口（Pi、Claude Code、Codex CLI）
+- 支持 [Claude Code](docs/get-started/hosts/claude-code.md)、[Codex CLI](docs/get-started/hosts/codex-cli.md)、[Pi](docs/get-started/hosts/pi.md)、[DSH](docs/get-started/hosts/dsh.md)，它们保留各自的模型、工具、权限和插件
+
 **全双工语音：边说边听**
 
 - 说到一半直接插话，它会停下来听你说完，再接着往下聊
 - AmphionLive-V1 以 80 ms 为一帧，同时听和说
-
-<!-- TODO(readme): 被插话打断的截图或短视频。 -->
-
-**编程智能体：用语音指挥它干活**
-
-- 开始、补充、改方向、取消任务：“给上传功能加上重试。”“每次重试也记一条日志。”“不对，我说的是下载功能。”“算了，别做了。”
-- 随时问进度：“你现在在做什么？”
-- [Claude Code](docs/get-started/hosts/claude-code.md)、[Codex CLI](docs/get-started/hosts/codex-cli.md)、[Pi](docs/get-started/hosts/pi.md)、[DSH](docs/get-started/hosts/dsh.md) 保留各自的模型、工具、权限和插件
-
-<!-- TODO(readme): Claude Code 或 Codex CLI 里语音会话的截图。 -->
 
 **一键配置**：一个页面把插件装进所有智能体，检查模型服务状态，所有智能体共用一份语音设置；页面右上角可切换中文和 English。[本机配置说明](docs/get-started/hosts/web.md#本机配置-set-up-every-host-from-the-page)。
 
