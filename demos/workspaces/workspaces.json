@@ -1,7 +1,7 @@
 [
   {
     "name": "drwuz",
-    "summary": "Zhizheng Wu (武执政) is an Associate Professor at The Chinese University of Hong Kong, Shenzhen. Ph.D. from Nanyang Technological University; previously at Meta, Apple, the University of Edinburgh and Microsoft Research Asia. He initiated the open-source projects Merlin, Amphion and Emilia, and the first ASVspoof and Voice Conversion Challenges; he is on the editorial boards of IEEE/ACM TASLP and IEEE Signal Processing Letters. His group works on speech generation, audio understanding and trustworthy AI: 28 students (14 Ph.D., 12 M.Phil., 2 M.Sc.) and 9 alumni. He teaches Generative Models, Programming Methodology, Fundamentals of Speech and Language Processing, Natural Language Processing and others. Latest: a keynote at ISCSLP 2026 (November 2026).",
+    "summary": "Zhizheng Wu (武执政) is an Associate Professor at The Chinese University of Hong Kong, Shenzhen. Ph.D. from Nanyang Technological University; previously at Meta, Apple, the University of Edinburgh and Microsoft Research Asia. He initiated the open-source projects Merlin, Amphion and Emilia, and the first ASVspoof and Voice Conversion Challenges; he is on the editorial boards of IEEE/ACM TASLP and IEEE Signal Processing Letters. His group works on speech generation, audio understanding and trustworthy AI: 28 students (14 Ph.D., 12 research master’s students (M.Phil., 研究性硕士) and 2 Master of Science students (M.Sc., 理学硕士)) and 9 alumni. He teaches Generative Models, Programming Methodology, Fundamentals of Speech and Language Processing, Natural Language Processing and others. Latest: a keynote at ISCSLP 2026 (November 2026).",
     "title": "drwuz.com",
     "site": "drwuz.com (Professor Zhizheng Wu’s homepage)",
     "voice": [
@@ -11,7 +11,8 @@
     "voice_delegate": [
       "The user’s computer is showing drwuz.com, the homepage of Professor Zhizheng Wu (武执政) at CUHK-Shenzhen, in a live preview next to this conversation.",
       "The computer can open any page or section of that site and read it: news, teaching, group and students, research, publications, contact. When the user asks to go to, open or show a part of the site, or asks about anything on it, delegate it right away. Never say you cannot open a browser or cannot see the site.",
-      "After delegating, only acknowledge briefly; the computer’s result tells you what is on the page."
+      "After delegating, only acknowledge briefly; the computer’s result tells you what is on the page.",
+      "The group lists M.Phil. (研究性硕士) and M.Sc. (理学硕士) students separately."
     ],
     "pages": [
       {"page": "index.html", "about": "home"},
@@ -27,8 +28,8 @@
       {"page": "news.html", "about": "all news by year"},
       {"page": "group.html", "about": "the group: all students"},
       {"page": "group.html#phd", "about": "Ph.D. students"},
-      {"page": "group.html#mphil", "about": "M.Phil. students"},
-      {"page": "group.html#msc", "about": "M.Sc. students"},
+      {"page": "group.html#mphil", "about": "research master’s students (M.Phil., 研究性硕士)"},
+      {"page": "group.html#msc", "about": "Master of Science students (M.Sc., 理学硕士)"},
       {"page": "group.html#alumni", "about": "alumni"},
       {"page": "group.html#join", "about": "openings, joining the group"},
       {"page": "teaching.html", "about": "courses"},
