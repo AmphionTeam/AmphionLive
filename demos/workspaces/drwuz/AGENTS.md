@@ -410,7 +410,7 @@ Chaoren Wang Since 2026
 Yishan Lv Since 2026
 Xingwen Han Since 2026
 Wan Lin Since 2026
-M.Phil. students
+Research master's students (M.Phil.)
 Yingda Shen Since 2025
 Qinke Ni Since 2025
 Chong Jing Since 2025
@@ -423,7 +423,7 @@ Hongyi Ye Since 2026
 Kunyu Feng Since 2026
 Rongshen He Since 2026
 Junwen Qiu Since 2026
-M.Sc. students
+Master of Science students (M.Sc.)
 Yuxuan Chen Since 2026
 Jindong Wang Since 2026
 Alumni
@@ -464,10 +464,10 @@ Xingwen Han Since 2026
 Wan Lin Since 2026
 ```
 
-Page group.html#mphil (M.Phil. students):
+Page group.html#mphil (research master’s students (M.Phil., 研究性硕士)):
 
 ```text
-M.Phil. students
+Research master's students (M.Phil.)
 Yingda Shen Since 2025
 Qinke Ni Since 2025
 Chong Jing Since 2025
@@ -482,10 +482,10 @@ Rongshen He Since 2026
 Junwen Qiu Since 2026
 ```
 
-Page group.html#msc (M.Sc. students):
+Page group.html#msc (Master of Science students (M.Sc., 理学硕士)):
 
 ```text
-M.Sc. students
+Master of Science students (M.Sc.)
 Yuxuan Chen Since 2026
 Jindong Wang Since 2026
 ```
