@@ -46,12 +46,16 @@ Codex CLI hooks in `/hooks`, restarting your host and the first voice session (s
 voice models run remotely either way: `gpt-live-1-codex` on OpenAI's service, AmphionLive-V1
 on a GPU node you set up from [model_serving/README.md](../../model_serving/README.md).
 
+The installer links `~/.local/bin/amphionlive` to the web launcher in your checkout. Add
+`~/.local/bin` to your shell's `PATH` if needed, then run `amphionlive` from any directory
+and open the web link it prints. Pass `--open` to open the Local setup link automatically.
+
 ## Let your coding agent do it
 
 Paste this into a coding agent that can run shell commands, with your host filled in:
 
 ```text
-Set up LiveCode for <your host: Pi, Claude Code, Codex CLI or DSH> on this machine.
+Set up AmphionLive for <your host: Pi, Claude Code, Codex CLI, DSH or Browser> on this machine.
 
 1. Clone https://github.com/AmphionTeam/AmphionLive.git (ask me where if I haven't said),
    run ./scripts/install.sh --host <host> --dry-run in the clone, show me the plan, then run
@@ -64,8 +68,9 @@ Set up LiveCode for <your host: Pi, Claude Code, Codex CLI or DSH> on this machi
 4. DSH: quit it before editing its profile; keep every existing setting, only add LiveCode.
 5. Stop and tell me if a check fails and docs/get-started/troubleshooting.md doesn't
    fix it.
-6. For signing in, the browser audio check, restarting my host and the first voice session,
-   tell me exactly what to do and wait.
+6. Verify that my plugin loads or that the amphionlive command serves the browser client.
+   Walk me through any required sign-in, hook approval, or microphone permissions.
+   Show me how to start the first voice session.
 
 End with a short summary: what you installed, what you skipped, what I still need to do.
 ```
@@ -298,7 +303,8 @@ want. For DSH, only one of these lists anything:
 
 `livecode-codex uninstall` runs `codex plugin remove livecode-codex@livecode`, which removes
 the plugin and its cached copy but leaves the `livecode` marketplace registered; the second
-command removes that. Then delete the LiveCode folder.
+command removes that. If `~/.local/bin/amphionlive` links to this checkout, remove that link
+before deleting the LiveCode folder.
 
 ```bash
 pi list                     # Pi: no longer lists harness/hosts/pi

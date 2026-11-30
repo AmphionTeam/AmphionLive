@@ -1,7 +1,9 @@
 // harness/hosts/web/serve.mjs: the browser client against a model server without the account gateway.
 import {ChildProcess, spawn} from 'node:child_process';
 import {once} from 'node:events';
+import {mkdtemp, rm, symlink} from 'node:fs/promises';
 import {AddressInfo, createServer, Server, Socket, connect} from 'node:net';
+import {tmpdir} from 'node:os';
 import {resolve} from 'node:path';
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 
@@ -78,20 +80,26 @@ describe('serve.mjs', () => {
   let base: string;
   let port: number;
   let startup: string;
+  let directory: string;
 
   beforeAll(async () => {
     model = await fakeModel();
     port = await freePort();
     base = `http://127.0.0.1:${port}`;
-    child = spawn(process.execPath, [SERVE, '--port', String(port), '--model', `ws://127.0.0.1:${model.port}`], {
+    directory = await mkdtemp(resolve(tmpdir(), 'amphionlive-cli-'));
+    const command = resolve(directory, 'amphionlive');
+    await symlink(SERVE, command);
+    child = spawn(command, ['--port', String(port), '--model', `ws://127.0.0.1:${model.port}`], {
+      cwd: directory,
       stdio: ['ignore', 'pipe', 'inherit'],
     });
     startup = String((await once(child.stdout!, 'data'))[0]);
   });
 
-  afterAll(() => {
-    child.kill();
-    model.server.close();
+  afterAll(async () => {
+    child?.kill();
+    model?.server.close();
+    if (directory) await rm(directory, {recursive: true, force: true});
   });
 
   it('tells the app there is no gateway', async () => {
@@ -146,7 +154,8 @@ describe('serve.mjs', () => {
     expect(head).not.toMatch(/sec-websocket-protocol/i);
   });
 
-  it('prints the 本机配置 link and guards /control/ with its token', async () => {
+  it('prints the web and 本机配置 links and guards /control/ with its token', async () => {
+    expect(startup).toContain(`AmphionLive web client: http://localhost:${port}/app/ `);
     const token = startup.match(/#control=([A-Za-z0-9_-]+)/)![1];
     expect(startup).toContain(`http://localhost:${port}/app/#control=${token}`);
     expect((await fetch(`${base}/control/session`)).status).toBe(401);

@@ -17,12 +17,15 @@ a coding agent by voice, use a terminal host ([Pi](pi.md), [Claude Code](claude-
 2. On the machine with the browser:
 
    ```bash
-   cd AmphionLive/harness/hosts/web
-   node serve.mjs                                   # or: pnpm --filter @amphionlive/host-web start
+   amphionlive
    ```
 
-3. Open `http://localhost:8790/app/`, tap the voice dock in the bottom-right corner (or
-   **Start conversation**) and allow the microphone.
+   The [source installer](../from-source.md#install-with-the-script) puts the command in
+   `~/.local/bin`. From a checkout you can also run `node harness/hosts/web/serve.mjs` at the
+   repository root, with no build step.
+
+3. Open the web link printed in your terminal (`http://localhost:8790/app/` by default), tap
+   the voice dock in the bottom-right corner (or **Start conversation**) and allow the microphone.
 
 ## The page
 
@@ -102,11 +105,11 @@ to each record. The standalone browser mode has no account call-history service.
 is the one place to install LiveCode into your hosts, check the model servers and choose
 the voice settings that every host uses.
 
-Start it from a checkout that has been built (`pnpm install && pnpm build`: saving
-settings uses the hosts' own config validator from `@amphionlive/provider-realtime`):
+After the source install, start it with `--open`. Saving settings uses the config validator
+built during the install.
 
 ```bash
-node harness/hosts/web/serve.mjs --open
+amphionlive --open
 ```
 
 The startup output prints two links; the second one opens 本机配置 and is valid for this

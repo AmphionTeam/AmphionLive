@@ -2,7 +2,7 @@
 /*
  * Run the browser client against your own model server, without the account gateway.
  *
- *   node serve.mjs [--port 8790] [--model ws://127.0.0.1:8765] [--open]
+ *   amphionlive [--port 8790] [--model ws://127.0.0.1:8765] [--open]
  *   then open http://localhost:8790/app/   (localhost counts as a secure context, so the microphone works)
  *   The startup line also prints http://localhost:8790/app/#control=<token>: that link opens 本机配置 (control.mjs),
  *   which edits ~/.config/livecode/config.json and installs the LiveCode plugin into Pi and Claude Code.
@@ -27,6 +27,18 @@ import {openBundledWorkspaces} from './bundled-workspaces.mjs';
 import {createControl} from './control.mjs';
 import {servingPrompts} from './serving-prompts.mjs';
 import {resolveLanguage} from './i18n.js';
+
+if (process.argv.includes('--help') || process.argv.includes('-h')) {
+  console.log(`Usage: amphionlive [options]
+
+Start the AmphionLive web client and print its local URL.
+
+  --port <port>    Local web port (default: 8790)
+  --model <url>    Model WebSocket URL (default: ws://127.0.0.1:8765)
+  --open           Open the Local setup link in your browser
+  -h, --help       Show this help`);
+  process.exit(0);
+}
 
 // The terminal lines below follow LIVECODE_LANGUAGE, else the shell's locale (the page has its own switch).
 const ZH = resolveLanguage(process.env.LIVECODE_LANGUAGE,

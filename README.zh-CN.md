@@ -65,13 +65,40 @@ AmphionLive 将语音模型、流式音频和可扩展的交互层结合起来�
 
 ## 安装
 
+### 让编程智能体安装
+
+把下面的提示词粘贴到可以执行终端命令的编程智能体中。
+
+```text
+请在这台电脑上安装 AmphionLive，仓库地址是
+https://github.com/AmphionTeam/AmphionLive
+
+为我正在用的客户端安装。如果无法判断，请让我从 Pi、Claude Code、
+Codex CLI、DSH 或浏览器中选择。优先使用已有的仓库副本，否则克隆仓库。
+按 docs/get-started/from-source.md 操作，先对所选客户端运行
+安装脚本的 --dry-run，再完成安装。需要 sudo 或修改 shell
+启动配置时，先问我。
+
+检查插件是否已加载，或浏览器页面能否打开。需要我登录、批准 hook
+或允许麦克风权限时，请说明怎么操作，然后告诉我如何开始第一次通话。
+```
+
+如果已有模型服务，可以在提示词里加一句“连接到我的 AmphionLive 服务
+`<WebSocket URL>`”。如果也要安装模型，请指定
+[Apple Silicon](mac/README.md) 或 [NVIDIA GPU 服务器](model_serving/README.md#quick-start)。
+
+### 在终端安装
+
 ```bash
 git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
 ./scripts/install.sh                      # 安装依赖并构建；加 --dry-run 先看会执行哪些步骤
-node harness/hosts/web/serve.mjs --open   # 打开本机配置页
+export PATH="$HOME/.local/bin:$PATH"       # 让当前 shell 找到 amphionlive 命令
+amphionlive --open                         # 打印网页和本机配置链接，并打开本机配置
 ```
 
-在本机配置页一键把插件装进你的编程智能体，选好音色，然后在智能体里输入 `/live` 就可以开始说话。
+之后运行 `amphionlive` 就能启动网页客户端。打开终端打印的网页链接，或加上
+`--open` 打开本机配置并选择插件和音色。在 Pi、Claude Code 或 DSH 里输入
+`/live` 开始通话，Codex CLI 使用 `$live start`。
 
 - **只装一个智能体：** `./scripts/install.sh --host pi|claude|codex|dsh|web`
 - **国内网络：** `./scripts/install.sh --mirror cn`，镜像说明见 [mirrors.md](docs/get-started/mirrors.md)
@@ -97,7 +124,7 @@ pnpm audio:package          # 为本机构建音频引擎
 {"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765", "voice": "serena"}}
 ```
 
-[源码安装指南](docs/get-started/from-source.md)包含完整步骤，还附有一段可以让编程智能体替你完成安装的提示词。
+[源码安装指南](docs/get-started/from-source.md)包含各客户端的配置和验证步骤。
 
 </details>
 

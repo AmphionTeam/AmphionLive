@@ -71,14 +71,42 @@ never stops while the agent works.
 
 ## Install
 
+### Install with a coding agent
+
+Paste this into a coding agent that can run terminal commands.
+
+```text
+Install AmphionLive on this computer from
+https://github.com/AmphionTeam/AmphionLive
+
+Set it up for the host I’m using. If the host is unclear,
+ask me to choose Pi, Claude Code, Codex CLI, DSH, or Browser.
+Reuse an existing checkout or clone the repository. Follow
+docs/get-started/from-source.md, run the installer’s dry run
+for my host, then carry out the setup. Ask before using sudo
+or editing my shell profile.
+
+Verify that the plugin loads or the browser client opens.
+Walk me through sign-in, hook approval, or microphone permissions
+as needed, then show me how to start my first voice call.
+```
+
+If you already have a model server, add “Connect to my AmphionLive server at
+`<WebSocket URL>`” to the prompt. To set up the model as well, specify
+[Apple Silicon](mac/README.md) or [an NVIDIA GPU server](model_serving/README.md#quick-start).
+
+### Install from your terminal
+
 ```bash
 git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
 ./scripts/install.sh                      # dependencies and build; --dry-run shows the steps first
-node harness/hosts/web/serve.mjs --open   # opens the setup page
+export PATH="$HOME/.local/bin:$PATH"       # makes amphionlive available in this shell
+amphionlive --open                         # prints the web and Local setup links, then opens setup
 ```
 
-On the setup page, install the plugin into your agent with one click and pick a voice. Then type `/live` in your
-agent and start talking.
+Run `amphionlive` whenever you want to start the web client. Open the printed web link
+or add `--open` to open Local setup, where you can configure your agent plugin and voice.
+Start voice with `/live` in Pi, Claude Code or DSH, or `$live start` in Codex CLI.
 
 - **One agent only:** `./scripts/install.sh --host pi|claude|codex|dsh|web`
 - **Mainland China:** `./scripts/install.sh --mirror cn`; see [mirrors](docs/get-started/mirrors.md)
@@ -105,8 +133,7 @@ and point the voice config at it:
 {"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765", "voice": "serena"}}
 ```
 
-The [full install guide](docs/get-started/from-source.md) has every step, including a prompt that lets a coding agent
-do the setup for you.
+The [full install guide](docs/get-started/from-source.md) has per-host setup and verification steps.
 
 </details>
 
