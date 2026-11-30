@@ -139,3 +139,23 @@ Pushing a `v*` tag publishes.
   stages the packages and runs `npm publish --dry-run`; ticking `publish`
   (`-f publish=true`) publishes for real. It checks no tag, so it publishes whatever
   version the chosen branch has: prefer the tag.
+
+### When the macOS job cannot run
+
+If `sidecar-macos` fails before it starts (for example "The configuration ... is not
+supported" when the repository has no macOS runner), `publish` is skipped and nothing is
+published. Publish the tag from an Apple silicon Mac instead, with Node.js 22.19 or newer,
+Rust, the Xcode command line tools and `gh` signed in with `write:packages`
+(`gh auth refresh -s write:packages`). Push access to the repository is enough.
+
+```bash
+git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
+./scripts/publish-from-mac.sh v0.2.0              # builds, checks, stages and dry-runs every publish
+./scripts/publish-from-mac.sh v0.2.0 --publish    # publishes for real
+```
+
+`scripts/publish-from-mac.sh` checks the tag out in a temporary worktree, builds the
+`darwin-arm64` sidecar, takes the `linux-x64` sidecar from the tag's Release run
+(`--run <id>` picks another), runs `package-check.mjs` and `stage-release.mjs`, and
+publishes in the workflow's order with your `gh` token, skipping versions already
+published.
