@@ -77,7 +77,9 @@ const auth = new Auth();
 // registered with onSessionStart by a module the deployment loads beside this one.
 const sessionHooks = [];
 
-/** hook(plan, call) -> {extras?: {field: value}, query?: {param: value}}, read as each call connects. */
+/** hook(plan, call?) -> {extras?: {field: value}, query?: {param: value}, memories?: [text]}. memories join the plan
+ * (sessionPlan, so the Configuration tab shows them), after the workspace's own; extras and query are read as each
+ * call connects. Kept cheap and without side effects: plans are made for every render of the Configuration tab. */
 export function onSessionStart(hook) {
   sessionHooks.push(hook);
 }
@@ -587,9 +589,10 @@ function openAgents() {
 function agentTitle(agent) {
   const demo = demoWorkspace(agent);
   // The bundled blank starter stands in for the temporary folder a delegated call builds in.
-  if (demo?.name === 'blank' && demoReadOnly()) return `${agent.name || agent.agent_id} · ${tr('demo.tempFolder')}`;
-  if (demo) return `${demo.title} · ${agent.name || agent.agent_id}`;
-  return `${agent.name || agent.agent_id}${agent.workspace ? ` · ${agent.workspace}` : ''}`;
+  const name = agent.kind === 'server' ? tr('backend.serverAgent') : agent.name || agent.agent_id;
+  if (demo?.name === 'blank' && demoReadOnly() && !demo.live) return `${name} · ${tr('demo.tempFolder')}`;
+  if (demo) return `${demo.title} · ${name}`;
+  return `${name}${agent.workspace ? ` · ${agent.workspace}` : ''}`;
 }
 
 function confirmWorkspaceReset(workspace) {
@@ -1044,7 +1047,9 @@ function renderConfiguration(container, target, live) {
   fact(tr('config.mode'), plan.sessionMode === 'delegation' ? tr('config.modeDelegation') : tr('config.modeQa'));
   fact(tr('config.language'), plan.service ? tr('config.languageStore') : promptLanguageLabel());
   fact(tr('config.backend'), plan.computer ? agentTitle(plan.computer) : target.kind === 'local' ? tr('config.noBackendFolder') : tr('config.noBackend'));
-  if (plan.memories.length) fact(tr('config.lines'), tr('config.linesCount', {count: plan.memories.length}));
+  if (plan.memories.length) {
+    fact(tr('config.lines'), plan.memories.length === 1 ? tr('config.linesOne') : tr('config.linesCount', {count: plan.memories.length}));
+  }
   const note = node('div', 'notice config-source');
   note.dataset.level = level;
   note.textContent = source;
@@ -1748,9 +1753,11 @@ function startCall({stay = false} = {}) {
     return readyNotice(tr('clone.needSampleNotice'), 'error');
   }
   const target = selectedTarget();
-  if (target.kind === 'demo' && demoReadOnly() && !demoHasPageTools(target.agent)) {
-    if (stay) toast(tr('demo.starterOnly'));
-    return readyNotice(tr('demo.starterOnly'), 'info');
+  const planned = sessionPlan(target);
+  if (target.kind === 'demo' && !planned.computer && !planned.pageToolsOnly && demoReadOnly()) {
+    const notice = tr(target.workspace.live ? 'demo.buildNeedsServer' : 'demo.starterOnly');
+    if (stay) toast(notice);
+    return readyNotice(notice, 'info');
   }
   if (target.kind === 'plain' && mode === 'delegation') {
     if (agentsLoading || agentsError) {
@@ -1776,7 +1783,7 @@ function startCall({stay = false} = {}) {
     if (!selectedAgent().online || selectedAgent().busy)
       return readyNotice(selectedAgent().busy ? tr('start.targetBusy') : tr('start.targetOffline'), 'error');
   }
-  startCallWith(sessionPlan(target), {stay});
+  startCallWith(planned, {stay});
 }
 
 /**
@@ -1811,18 +1818,26 @@ function sessionPlan(target = selectedTarget()) {
     own = target.workspace.tools;
   } else {
     // A site demo either delegates to its computer (no page tools) or runs on the page tools alone, with no computer
-    // attached, so nothing can be handed off; other workspaces delegate as always.
+    // attached, so nothing can be handed off; other workspaces delegate as always. The computer is the workspace's
+    // own in a demo deployment. A starter picked on its own has none, unless it is the account's own copy (live): that
+    // copy sits beside the gateway, so with delegation on the server agent works in it. A starter as it ships has none.
     agent = target.agent;
-    pageToolsOnly = demoHasPageTools(agent) && (demoReadOnly() || demoIsGame(agent) || !demoDelegating());
-    computer = !pageToolsOnly && agent?.agent_id ? agent : undefined;
+    const chosen = demoReadOnly() && target.workspace.live && mode === 'delegation' ? selectedAgent() : undefined;
+    const server = chosen?.kind === 'server' && chosen.online && !chosen.busy ? chosen : undefined;
+    const delegateTo = demoReadOnly() ? server : agent?.agent_id ? agent : undefined;
+    pageToolsOnly = demoHasPageTools(agent) && (demoIsGame(agent) || !demoDelegating() || !delegateTo);
+    computer = pageToolsOnly ? undefined : delegateTo;
     if (pageToolsOnly) own = demoSessionTools(agent);
+    else if (server) agent = computer = {...server, workspace: target.workspace.name};
   }
   // The voice model's tools for this page go with every call but a store's and a game's (each has its own rules).
   const appTools = appToolsOn && !(target.kind === 'demo' && demoIsGame(agent));
   const tools = [...own, ...(appTools ? appSessionTools(appToolChoices()) : [])];
-  return {target, callMode, sessionMode: callMode === 'delegation' || tools.length ? 'delegation' : 'qa', service: undefined,
+  const plan = {target, callMode, sessionMode: callMode === 'delegation' || tools.length ? 'delegation' : 'qa', service: undefined,
     agent, computer, pageToolsOnly, appTools, tools, memories: target.kind === 'plain' ? [] : demoVoiceInstructions(agent, Boolean(computer)),
     instructions: '', basePrompt: true, withoutTools: [], promptLanguage, greeting: true};
+  plan.memories = [...plan.memories, ...sessionHooks.flatMap(hook => hook(plan)?.memories ?? [])];
+  return plan;
 }
 
 /** The name a call goes by in the dock: the workspace, or the store. */

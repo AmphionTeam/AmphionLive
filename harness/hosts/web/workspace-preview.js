@@ -82,7 +82,7 @@ export async function loadDemoWorkspaces() {
       readOnly: data.read_only === true,
       canAdd: data.can_add === true,
       byName: new Map(data.workspaces.map((w, order) => [w.name, {name: w.name, title: localized(w.titles, w.title || w.name), order,
-        what: localized(w.about?.what), interact: localized(w.about?.interact), source: 'demo',
+        what: localized(w.about?.what), interact: localized(w.about?.interact), source: 'demo', live: w.live === true,
         kind: w.kind === 'game' ? 'game' : Array.isArray(w.pages) && w.pages.length ? 'site' : 'build',
         voice: lines(w.voice),
         site: typeof w.site === 'string' ? w.site : w.name,
@@ -554,7 +554,8 @@ export class WorkspacePreview {
       files: [], texts: new Map(),
       changed: new Map(), unseen: new Set(), file: undefined});
     this.root.hidden = false;
-    this.resetButton.hidden = demoReadOnly();
+    // Starters can be put back where each account has its own copy (live); a person's own folder never is.
+    this.resetButton.hidden = (demoReadOnly() && !workspace.live) || workspace.source === 'local';
     this.frame.title = workspace.title;
     this.showSources(false);
     this.openLink.href = this.pageUrl('');
