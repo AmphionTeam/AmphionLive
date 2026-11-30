@@ -17,6 +17,12 @@
 
 <p align="center"><b>English</b> | <a href="README.zh-CN.md">简体中文</a></p>
 
+<p align="center">
+  <img src="docs/assets/one-click-setup.gif" alt="One-click setup on the Local setup page: set up the plugin for Claude Code, confirm, configured" width="85%">
+  <br>
+  <sub>Local setup: one click installs the voice plugin into a host. Switch the page between English and 中文 at the top right.</sub>
+</p>
+
 AmphionLive is a framework for building full-duplex voice experiences. It brings together
 speech models, streaming audio and an extensible interaction layer so an assistant can
 listen while speaking, respond to interruptions and keep a conversation flowing.
