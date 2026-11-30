@@ -21,7 +21,8 @@ a coding agent by voice, use a terminal host ([Pi](pi.md), [Claude Code](claude-
    node serve.mjs                                   # or: pnpm --filter @amphionlive/host-web start
    ```
 
-3. Open `http://localhost:8790/app/`, allow the microphone, pick a voice and press start.
+3. Open `http://localhost:8790/app/`, pick a voice below the waveform, then press the
+   round start button and allow the microphone. The settings button is in the top bar.
 
 The page is in English or Chinese. It follows the browser's languages, falling back to
 English; the **English / 中文** switch at the top right overrides that and is remembered in

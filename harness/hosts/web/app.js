@@ -452,7 +452,7 @@ function renderDemoPicker() {
   const computers = agents.filter(a => a.kind !== 'server');
   const qaChip = document.createElement('button');
   qaChip.type = 'button';
-  qaChip.className = 'chip';
+  qaChip.className = 'scene-card';
   qaChip.setAttribute('role', 'radio');
   qaChip.setAttribute('aria-checked', String(mode === 'qa'));
   qaChip.textContent = tr('demo.plainCall');
@@ -462,7 +462,7 @@ function renderDemoPicker() {
       ?? computers.find(a => a.workspace === workspace.name);
     const chip = document.createElement('button');
     chip.type = 'button';
-    chip.className = 'chip';
+    chip.className = 'scene-card';
     chip.setAttribute('role', 'radio');
     chip.textContent = workspace.title;
     chip.disabled = !agent?.online || agent.busy;
@@ -756,7 +756,34 @@ function wireLogin() {
 
 // ---------------------------------------------------------------- ready
 
+/** Draw the fixed waveform around the start button. Motion is handled by the stylesheet. */
+function drawStartRing() {
+  const svg = $('startRing');
+  const namespace = svg.namespaceURI;
+  const count = 56;
+  const bars = document.createDocumentFragment();
+  for (let index = 0; index < count; index++) {
+    const length = 34 * (0.25 + 0.75 * Math.abs(Math.sin(index * 0.61) * Math.cos(index * 0.23 + 1.1)));
+    const spoke = document.createElementNS(namespace, 'g');
+    spoke.setAttribute('transform', `rotate(${360 * index / count} 160 160)`);
+    const bar = document.createElementNS(namespace, 'rect');
+    bar.setAttribute('x', '157.5');
+    bar.setAttribute('y', String(56 - length));
+    bar.setAttribute('width', '5');
+    bar.setAttribute('height', String(length));
+    bar.setAttribute('rx', '2.5');
+    spoke.append(bar);
+    bars.append(spoke);
+  }
+  svg.append(bars);
+}
+
 function wireReady() {
+  drawStartRing();
+  const scenes = $('demoWorkspaces');
+  const scrollScenes = direction => scenes.scrollBy(direction * scenes.clientWidth, 0);
+  $('scenePrev').addEventListener('click', () => scrollScenes(-1));
+  $('sceneNext').addEventListener('click', () => scrollScenes(1));
   const chips = $('voices');
   for (const v of VOICES) {
     const chip = document.createElement('button');
@@ -2292,7 +2319,7 @@ function openMemory() {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v50';
+const WEB_VERSION = 'v51';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

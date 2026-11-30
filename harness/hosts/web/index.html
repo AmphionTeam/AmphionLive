@@ -15,6 +15,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="wave.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -22,8 +23,25 @@
   <header class="app-header">
     <div class="app-brand"><img src="icons/icon.svg" width="32" height="32" alt=""><span>AmphionLive-1<span class="brand-divider">/</span><span class="brand-product" data-i18n="app.product">Voice</span></span></div>
     <div class="app-header-end">
-      <span class="app-edition">VOICE WORKSPACE</span>
       <div id="languageSwitch" class="language-switch" role="group" aria-label="Language / 语言"></div>
+      <div class="app-account">
+        <div class="who">
+          <div id="avatar" class="avatar" aria-hidden="true" data-i18n="ready.avatar">U</div>
+          <div class="who-text">
+            <div id="userName" class="who-name">—</div>
+            <div class="who-status"><span id="statusDot" class="dot"></span><span id="statusText" data-i18n="ready.checking">Checking the service…</span></div>
+          </div>
+        </div>
+        <div class="account-actions">
+          <button id="openVoiceprint" type="button" class="voiceprint-chip" aria-label="Voiceprint" data-i18n-aria-label="voiceprint.title" hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><path d="M17 9v4M20 7.5v7"/></svg>
+            <span id="voiceprintLabel" data-i18n="voiceprint.title">Voiceprint</span>
+          </button>
+          <button id="openSettings" type="button" class="icon-btn" aria-label="Settings" data-i18n-aria-label="settings.title">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+          </button>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -36,8 +54,7 @@
       </svg>
       <h1 data-i18n="app.title">AmphionLive-1 Voice</h1>
     </div>
-    <div class="grow"></div>
-    <div class="stack-16">
+    <div class="login-card stack-16">
       <button id="feishu" type="button" class="btn btn-primary btn-56" hidden>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>
         <span id="feishuLabel" data-i18n="login.feishu">Sign in with Feishu</span>
@@ -72,75 +89,76 @@
 
   <!-- 准备开始 -->
   <section id="view-ready" class="view view-ready" hidden>
-    <header class="topbar">
-      <div class="who">
-        <div id="avatar" class="avatar" data-i18n="ready.avatar">U</div>
-        <div class="who-text">
-          <div id="userName" class="who-name">—</div>
-          <div class="who-status"><span id="statusDot" class="dot"></span><span id="statusText" data-i18n="ready.checking">Checking the service…</span></div>
+    <div class="ready-main">
+      <div class="ready-hero">
+        <p class="ready-eyebrow"><span class="wave-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span data-i18n="ready.eyebrow">AmphionLive-1 · Full-duplex voice</span></p>
+        <h1 data-i18n="ready.heading">Voice conversation</h1>
+        <p class="ready-subtitle" data-i18n="ready.subtitle">Start speaking and interrupt the assistant whenever you need to.</p>
+        <div class="start-stage">
+          <svg id="startRing" class="start-ring" viewBox="0 0 320 320" aria-hidden="true" focusable="false"></svg>
+          <button id="start" type="button" class="start" aria-label="Start a conversation" data-i18n-aria-label="ready.start">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/></svg>
+            <span data-i18n="ready.startShort">Start</span>
+          </button>
+        </div>
+        <div class="start-area">
+          <div id="readyNotice" class="notice" role="status" hidden></div>
+          <p id="agentReadyStatus" class="note" role="status" hidden></p>
+          <div class="hint">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/></svg>
+            <span data-i18n="ready.headphones">Best with headphones; echo cancellation is on for speakers</span>
+          </div>
         </div>
       </div>
-      <div class="topbar-actions">
-      <button id="openVoiceprint" type="button" class="voiceprint-chip" aria-label="Voiceprint" data-i18n-aria-label="voiceprint.title" hidden>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><path d="M17 9v4M20 7.5v7"/></svg>
-        <span id="voiceprintLabel" data-i18n="voiceprint.title">Voiceprint</span>
-      </button>
-      <button id="openSettings" type="button" class="icon-btn" aria-label="Settings" data-i18n-aria-label="settings.title">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-      </button>
-      </div>
-    </header>
-    <div class="ready-heading"><span class="eyebrow">AmphionLive-1</span><h1 data-i18n="ready.heading">Voice conversation</h1></div>
-    <div id="readyTabs" class="ready-tabs" role="tablist" aria-label="Demo type" data-i18n-aria-label="ready.demoType" hidden>
-      <button id="readyTabVoice" type="button" role="tab" aria-selected="true" data-i18n="ready.tabVoice">Voice and workspace</button>
-      <button id="readyTabService" type="button" role="tab" aria-selected="false" data-i18n="ready.tabService">Service calls</button>
-    </div>
-    <div class="stack-12 voice-picker">
-      <div class="label" data-i18n="ready.voice">Voice</div>
-      <div id="voices" class="chips" role="radiogroup" aria-label="Voice" data-i18n-aria-label="ready.voice"></div>
-      <div id="clonePanel" class="clone-panel stack-8" hidden>
-        <p class="note" data-i18n="clone.note">Upload or record 2–6 seconds of one person speaking clearly, and replies will use that voice. The sample stays in this browser and is sent to the model server when a call starts.</p>
-        <div class="clone-actions">
-          <label class="btn btn-quiet btn-48 clone-upload"><span data-i18n="clone.upload">Upload audio</span><input id="cloneFile" type="file" accept="audio/*" hidden></label>
-          <button id="cloneRecord" type="button" class="btn btn-quiet btn-48" data-i18n="clone.record">Record</button>
-          <button id="cloneRemove" type="button" class="text-action" hidden data-i18n="clone.remove">Delete sample</button>
+      <div class="ready-scenes">
+        <div id="readyTabs" class="ready-tabs" role="tablist" aria-label="Demo type" data-i18n-aria-label="ready.demoType" hidden>
+          <button id="readyTabVoice" type="button" role="tab" aria-selected="true" data-i18n="ready.tabVoice">Voice and workspace</button>
+          <button id="readyTabService" type="button" role="tab" aria-selected="false" data-i18n="ready.tabService">Service calls</button>
         </div>
-        <p id="cloneScript" class="clone-script" hidden data-i18n="clone.script">Read this in your normal voice: "The weather is nice today. Tell me what you have been working on lately."</p>
-        <audio id="clonePreview" class="clone-preview" controls hidden></audio>
-        <p id="cloneStatus" class="note" role="status"></p>
+        <div id="demoPicker" class="stack-12 scene-picker" hidden>
+          <div class="scene-heading">
+            <h2 class="section-title" data-i18n="ready.demoWorkspace">Scenes</h2>
+            <div class="scene-nav">
+              <button id="scenePrev" type="button" class="icon-btn" aria-controls="demoWorkspaces" aria-label="Previous scenes" data-i18n-aria-label="ready.scenePrev"><span data-icon="chevron-left"></span></button>
+              <button id="sceneNext" type="button" class="icon-btn" aria-controls="demoWorkspaces" aria-label="Next scenes" data-i18n-aria-label="ready.sceneNext"><span data-icon="chevron-right"></span></button>
+            </div>
+          </div>
+          <div id="demoWorkspaces" class="scene-grid" role="radiogroup" aria-label="Scenes" data-i18n-aria-label="ready.demoWorkspace"></div>
+          <label id="demoDelegateRow" class="agent-switch demo-delegate" hidden><span class="item-title" data-i18n="ready.demoDelegate">Delegate to the backend model</span>
+            <input id="demoDelegate" type="checkbox" role="switch"></label>
+          <p id="demoDelegateNote" class="note demo-delegate-note" hidden></p>
+        </div>
+        <div id="servicePicker" class="stack-12 voice-picker service-picker" hidden>
+          <p class="note" data-i18n="service.note">Phone customer-service scenarios used to fine-tune the model: each store has its own system prompt (store details, menu or return policy) and tools. Pick a store and call it like a customer; this page plays the store's back office.</p>
+          <div class="label" data-i18n="service.language">Language</div>
+          <div id="serviceLangs" class="chips chips-sm" role="radiogroup" aria-label="Language" data-i18n-aria-label="service.language"></div>
+          <div id="serviceGroups" class="stack-12"></div>
+        </div>
       </div>
-      <label id="promptLanguageRow" class="row-10 prompt-language-picker">
-        <span class="label" data-i18n="ready.promptLanguage">System prompt language</span>
-        <select id="promptLanguage" class="input">
-          <option value="" data-i18n="ready.promptServerDefault">Server default</option>
-          <option value="en">English</option>
-          <option value="zh">中文</option>
-        </select>
-      </label>
-    </div>
-    <div id="demoPicker" class="stack-12 voice-picker" hidden>
-      <div class="label" data-i18n="ready.demoWorkspace">Demo workspace</div>
-      <div id="demoWorkspaces" class="chips" role="radiogroup" aria-label="Demo workspace" data-i18n-aria-label="ready.demoWorkspace"></div>
-      <label id="demoDelegateRow" class="agent-switch demo-delegate" hidden><span class="item-title" data-i18n="ready.demoDelegate">Delegate to the backend model</span>
-        <input id="demoDelegate" type="checkbox" role="switch"></label>
-      <p id="demoDelegateNote" class="note demo-delegate-note" hidden></p>
-    </div>
-    <div id="servicePicker" class="stack-12 voice-picker service-picker" hidden>
-      <p class="note" data-i18n="service.note">Phone customer-service scenarios used to fine-tune the model: each store has its own system prompt (store details, menu or return policy) and tools. Pick a store and call it like a customer; this page plays the store's back office.</p>
-      <div class="label" data-i18n="service.language">Language</div>
-      <div id="serviceLangs" class="chips chips-sm" role="radiogroup" aria-label="Language" data-i18n-aria-label="service.language"></div>
-      <div id="serviceGroups" class="stack-12"></div>
-    </div>
-    <div class="start-area">
-      <div id="readyNotice" class="notice" role="status" hidden></div>
-      <p id="agentReadyStatus" class="note" role="status" hidden></p>
-      <button id="start" type="button" class="start" aria-label="Start a conversation" data-i18n-aria-label="ready.start">
-        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/></svg>
-        <span data-i18n="ready.startShort">Start</span>
-      </button>
-      <div class="hint">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/></svg>
-        <span data-i18n="ready.headphones">Best with headphones; echo cancellation is on for speakers</span>
+      <div class="ready-settings">
+        <div class="stack-12 voice-picker">
+          <h2 class="section-title" data-i18n="ready.voice">Voice</h2>
+          <div id="voices" class="chips voice-chips" role="radiogroup" aria-label="Voice" data-i18n-aria-label="ready.voice"></div>
+          <div id="clonePanel" class="clone-panel stack-8" hidden>
+            <p class="note" data-i18n="clone.note">Upload or record 2–6 seconds of one person speaking clearly, and replies will use that voice. The sample stays in this browser and is sent to the model server when a call starts.</p>
+            <div class="clone-actions">
+              <label class="btn btn-quiet btn-48 clone-upload"><span data-i18n="clone.upload">Upload audio</span><input id="cloneFile" type="file" accept="audio/*" hidden></label>
+              <button id="cloneRecord" type="button" class="btn btn-quiet btn-48" data-i18n="clone.record">Record</button>
+              <button id="cloneRemove" type="button" class="text-action" hidden data-i18n="clone.remove">Delete sample</button>
+            </div>
+            <p id="cloneScript" class="clone-script" hidden data-i18n="clone.script">Read this in your normal voice: "The weather is nice today. Tell me what you have been working on lately."</p>
+            <audio id="clonePreview" class="clone-preview" controls hidden></audio>
+            <p id="cloneStatus" class="note" role="status"></p>
+          </div>
+        </div>
+        <label id="promptLanguageRow" class="row-10 prompt-language-picker">
+          <span class="section-title" data-i18n="ready.promptLanguage">System prompt language</span>
+          <select id="promptLanguage" class="input">
+            <option value="" data-i18n="ready.promptServerDefault">Server default</option>
+            <option value="en">English</option>
+            <option value="zh">中文</option>
+          </select>
+        </label>
       </div>
     </div>
     <aside id="readyPreview" class="preview-pane ready-preview" aria-label="Workspace preview" data-i18n-aria-label="ready.workspacePreview" hidden></aside>

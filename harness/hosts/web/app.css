@@ -44,7 +44,6 @@ a { color: var(--accent); }
 .app-brand > span { display: flex; align-items: center; gap: 12px; }
 .brand-divider { color: var(--line-strong); font-weight: 400; }
 .brand-product { color: var(--muted); font-size: 14px; font-weight: 400; }
-.app-edition { color: var(--faint); font: 11px var(--mono); }
 .app-header-end { display: flex; align-items: center; gap: 16px; }
 /* 中文 / English: secondary, so quiet; the pressed language reads as selected without relying on color alone. */
 .language-switch { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
@@ -55,7 +54,7 @@ a { color: var(--accent); }
 .app { position: relative; }
 /* The sign-in screen has its own brand: only the language switch stays, in the corner. */
 .app[data-view="login"] .app-header { position: absolute; top: 0; right: 0; border-bottom: 0; z-index: 1; }
-.app[data-view="login"] .app-brand, .app[data-view="login"] .app-edition { display: none; }
+.app[data-view="login"] .app-brand { display: none; }
 .app[data-view="talking"] { height: 100dvh; min-height: 0; }
 .view {
   flex: 1;
@@ -129,8 +128,6 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
 .divider span:not(:empty) { flex: none; }
 
 /* ready */
-.view-ready { gap: 28px; padding-bottom: 36px; }
-.topbar { display: flex; align-items: center; justify-content: space-between; height: 48px; }
 .who { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .avatar { width: 40px; height: 40px; flex: none; border-radius: 20px; background: var(--raised); border: 1px solid var(--line);
   display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; }
@@ -148,11 +145,6 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
 .chip { height: 44px; padding: 0 18px; border-radius: 22px; border: 1px solid var(--line); background: var(--surface);
   color: var(--text-2); font-size: 15px; }
 .chip[aria-checked="true"] { border: 1.5px solid var(--accent); background: var(--accent-soft); color: var(--accent-text); font-weight: 500; }
-.start-area { flex-grow: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; }
-.start { width: 168px; height: 168px; border-radius: 84px; border: 0; background: var(--accent); color: var(--accent-ink);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-  box-shadow: 0 0 0 14px var(--accent-soft), 0 0 0 15px #DFC79F; font-size: 18px; font-weight: 700; }
-.start:active { transform: scale(.97); }
 .hint { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); text-align: center; }
 .notice { width: 100%; border-radius: 14px; padding: 12px 16px; font-size: 14px; line-height: 1.6;
   background: var(--surface); border: 1px solid var(--line); color: var(--text-2); }
@@ -445,7 +437,6 @@ input[type="number"].input { -moz-appearance: textfield; }
 .t-tool .t-text, .t-task .t-text { font-size: 13px; }
 
 /* 声纹 (labs): top-right entry on the start page, the picker and the three-clip enrollment */
-.topbar-actions { display: flex; align-items: center; gap: 6px; }
 .voiceprint-chip { display: inline-flex; align-items: center; gap: 6px; height: 36px; max-width: 168px; padding: 0 12px;
   border-radius: 18px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 13px; }
 .voiceprint-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -464,20 +455,13 @@ input[type="number"].input { -moz-appearance: textfield; }
 
 /* Voice workspace: transcript and execution have independent reading positions. */
 .view-login { max-width: 480px; min-height: 100dvh; padding-top: 64px; padding-bottom: 40px; }
-.view-login .grow { flex: none; height: 48px; }
 .view-login .brand { gap: 20px; }
 .view-login .brand h1 { font-size: 28px; }
-.view-ready { max-width: 920px; gap: 24px; padding: 28px 32px; }
-.ready-heading { text-align: center; margin-top: 36px; }
 .eyebrow { font-size: 13px; color: var(--muted); }
-.ready-heading h1 { font-size: 28px; line-height: 1.4; font-weight: 600; margin: 6px 0 0; }
 .voice-picker { align-items: center; }
 .voice-picker .chips { justify-content: center; }
-.prompt-language-picker { flex-wrap: wrap; justify-content: center; }
 .prompt-language-picker select.input { appearance: auto; -webkit-appearance: auto; flex: 0 0 auto; }
 .chip { border-radius: 8px; }
-.start-area { min-height: 280px; padding: 16px 0 32px; }
-.start { width: 148px; height: 148px; box-shadow: none; }
 .view-talking { max-width: none; min-height: 0; overflow: hidden; padding: 0 32px; gap: 0; }
 .talk-top { min-height: 72px; height: auto; flex: none; border-bottom: 1px solid var(--line); }
 .talk-heading { display: flex; align-items: center; gap: 20px; min-width: 0; }
@@ -594,15 +578,6 @@ button:not(:disabled) { cursor: pointer; }
 .code-line.changed { background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); color: var(--text); }
 .preview-image { object-fit: contain; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .preview-note { flex: none !important; margin: 0; padding-top: 40px; color: var(--muted); font-size: 13px; text-align: center; }
-/* On the start screen: under the workspace picker, or beside everything on a wide screen. */
-.ready-preview { height: 460px; flex: none; }
-@media (min-width: 1100px) {
-  .view-ready.with-preview { max-width: none; display: grid; grid-template-columns: minmax(420px, 600px) minmax(0, 1fr);
-    grid-template-rows: repeat(10, auto) 1fr; column-gap: 40px; row-gap: 24px; align-items: start; }
-  .view-ready.with-preview > * { grid-column: 1; }
-  .view-ready.with-preview > .ready-preview { grid-column: 2; grid-row: 1 / -1; position: sticky; top: 16px;
-    height: calc(100dvh - 120px); }
-}
 /* A demo site in a call: the page fills the call area at every width; 对话 and 任务 are tabs beside it, and the
    controls stay below. The model's current line runs across the bottom of the page. */
 .app:has(.conversation-layout[data-preview="on"]) { max-width: none; }
@@ -654,13 +629,9 @@ button:not(:disabled) { cursor: pointer; }
   .app-header { height: 60px; padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
   .app-brand { font-size: 16px; }
   .app-brand img { width: 28px; height: 28px; }
-  .app-edition { display: none; }
   .language-switch button { min-width: 0; height: 32px; padding: 0 10px; }
   .view { min-height: calc(100dvh - 60px); }
   .view-login { min-height: 100dvh; padding-top: 40px; }
-  .view-ready { padding: 20px; gap: 24px; }
-  .ready-heading { margin-top: 20px; }
-  .start-area { min-height: 260px; padding-bottom: 16px; }
   .view-talking { min-height: 0; padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
   .talk-top { min-height: 60px; }
   .talk-heading { gap: 12px; }
@@ -679,7 +650,6 @@ button:not(:disabled) { cursor: pointer; }
   .conversation-layout[data-mode="delegation"][data-pane="tasks"] .conversation-pane,
   .conversation-layout[data-mode="delegation"][data-pane="conversation"] .task-pane { display: none; }
   .conversation-layout .preview-pane { flex: 1 1 0; padding: 12px 0; }
-  .ready-preview { height: 70dvh; }
   .preview-actions .task-overview { display: none; }
   .conversation-layout[data-pane="preview"] .conversation-pane, .conversation-layout[data-pane="preview"] .task-pane,
   .conversation-layout:not([data-pane="preview"]) .preview-pane { display: none; }
