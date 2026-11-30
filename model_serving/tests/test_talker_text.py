@@ -57,6 +57,36 @@ def test_other_numbers_stay_cardinal_with_liang_for_thousands():
     assert said('There are 2026 people') == 'There are twenty twenty-six people'   # English unchanged
 
 
+def test_temperature_units_are_read_in_the_reply_language():
+    assert said('今天25℃左右。') == '今天二十五摄氏度左右。'
+    assert said('最高25°C左右。') == '最高二十五摄氏度左右。'
+    assert said('最低−5.5℃。') == '最低零下五点五摄氏度。'
+    assert said('预报18-25 ℃。') == '预报十八到二十五摄氏度。'
+    assert said('水温77℉。') == '水温七十七华氏度。'
+    assert said('It is 25 ℃ today.') == 'It is twenty-five degrees Celsius today.'
+    assert said('It is -1 °C.') == 'It is minus one degree Celsius.'
+    assert said('Expect 77°F.') == 'Expect seventy-seven degrees Fahrenheit.'
+    assert said('An angle of 25°.') == 'An angle of twenty-five°.'
+
+
+def test_streaming_temperature_waits_for_the_unit_and_maps_to_its_end():
+    for expression, reading in (
+        ('-5.5 ℃', '零下五点五摄氏度'),
+        ('25 ° C', '二十五摄氏度'),
+        ('18-25℃', '十八到二十五摄氏度'),
+        ('18℃ - 25 ℃', '十八摄氏度到二十五摄氏度'),
+    ):
+        intro = '气温'
+        text = intro + expression
+        for end in range(len(intro) + 1, len(text) + 1):
+            assert talker_text.stable_length(text[:end]) == len(intro), text[:end]
+        assert talker_text.stable_length(text, finished=True) == len(text)
+        assert talker_text.stable_length(text + '。') == len(text) + 1
+        spoken, ends = talker_text.spoken(text + '。')
+        assert spoken == intro + reading + '。'
+        assert ends == [1, 2] + [len(text)] * len(reading) + [len(text) + 1]
+
+
 def test_spoken_ends_still_cover_every_character():
     text = '他目前有 12 位 M.Phil. 硕士生，2025 级和 2026 级都有。'
     out, ends = talker_text.spoken(text)
