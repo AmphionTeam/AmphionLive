@@ -441,8 +441,60 @@ function selectQaMode() {
   setMode('qa', execution, {remember: true});
 }
 
+const SCENE_DETAILS = {
+  normal: {image: 'normal.svg', kind: 'voice'},
+  amphionteam: {image: 'amphionteam.png', kind: 'site'},
+  'robot-yard': {image: 'robot-yard.png', kind: 'game'},
+  blank: {image: 'blank.png', kind: 'build'},
+};
+
+function sceneCard(name, title, selected) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'scene-card';
+  button.dataset.scene = name;
+  button.tabIndex = selected ? 0 : -1;
+  button.setAttribute('role', 'radio');
+  button.setAttribute('aria-checked', String(selected));
+  button.setAttribute('aria-label', title);
+  const art = document.createElement('span');
+  art.className = 'scene-art';
+  art.setAttribute('aria-hidden', 'true');
+  const heading = document.createElement('span');
+  heading.className = 'scene-title';
+  heading.textContent = title;
+  button.append(art, heading);
+  const details = Object.hasOwn(SCENE_DETAILS, name) ? SCENE_DETAILS[name] : undefined;
+  if (details) {
+    const image = document.createElement('img');
+    image.alt = '';
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.src = `scenes/${details.image}`;
+    image.addEventListener('error', () => image.remove(), {once: true});
+    const badge = document.createElement('span');
+    badge.className = 'scene-badge';
+    badge.textContent = tr(`demo.kind.${details.kind}`);
+    art.append(image, badge);
+    const description = document.createElement('span');
+    description.className = 'scene-subtitle';
+    description.textContent = tr(`demo.description.${name}`);
+    button.setAttribute('aria-description', description.textContent);
+    button.append(description);
+  }
+  return button;
+}
+
+function renderStartSummary() {
+  const agent = mode === 'delegation' && execution === 'computer' ? selectedAgent() : undefined;
+  const scene = selectedService()?.name ?? demoWorkspace(bundledScene ?? agent)?.title ?? tr('demo.plainCall');
+  const voiceName = voice === 'clone' ? tr('clone.chip') : VOICES.find(option => option.id === voice)?.label ?? voice;
+  $('startSummary').textContent = tr('demo.startSummary', {voice: voiceName.replace(/（.*）/, ''), scene});
+}
+
 /** On the start screen of a demo server: pick a regular call or the computer for a workspace. */
 function renderDemoPicker() {
+  renderStartSummary();
   const list = demoWorkspaces();
   const readOnly = demoReadOnly();
   $('demoPicker').hidden = !list.length || (!readOnly && !agentsAvailable) || serviceTabOn();
@@ -453,26 +505,18 @@ function renderDemoPicker() {
     return;
   }
   const computers = agents.filter(a => a.kind !== 'server');
-  const qaChip = document.createElement('button');
-  qaChip.type = 'button';
-  qaChip.className = 'chip';
-  qaChip.setAttribute('role', 'radio');
-  qaChip.setAttribute('aria-checked', String(readOnly ? !bundledScene : mode === 'qa'));
-  qaChip.textContent = tr('demo.plainCall');
+  const grid = $('demoWorkspaces');
+  const focusedScene = grid.contains(document.activeElement) ? document.activeElement.dataset.scene : undefined;
+  const qaChip = sceneCard('normal', tr('demo.plainCall'), readOnly ? !bundledScene : mode === 'qa');
   qaChip.addEventListener('click', selectQaMode);
-  $('demoWorkspaces').replaceChildren(qaChip, ...list.map(workspace => {
+  grid.replaceChildren(qaChip, ...list.map(workspace => {
     const agent = computers.find(a => a.workspace === workspace.name && a.online)
       ?? computers.find(a => a.workspace === workspace.name);
-    const chip = document.createElement('button');
-    chip.type = 'button';
-    chip.className = 'chip';
-    chip.setAttribute('role', 'radio');
-    chip.textContent = workspace.title;
-    chip.disabled = !readOnly && (!agent?.online || agent.busy);
-    if (!readOnly) chip.title = agent ? agentState(agent).text : tr('demo.notConnected');
     const selected = readOnly ? bundledScene?.workspace === workspace.name
       : mode === 'delegation' && execution === 'computer' && agent?.agent_id === agentId;
-    chip.setAttribute('aria-checked', String(selected));
+    const chip = sceneCard(workspace.name, workspace.title, selected);
+    chip.disabled = !readOnly && (!agent?.online || agent.busy);
+    if (!readOnly) chip.title = agent ? agentState(agent).text : tr('demo.notConnected');
     chip.addEventListener('click', () => {
       if (readOnly) {
         bundledScene = {workspace: workspace.name};
@@ -487,6 +531,8 @@ function renderDemoPicker() {
     });
     return chip;
   }));
+  if (!grid.querySelector('[tabindex="0"]:enabled')) qaChip.tabIndex = 0;
+  if (focusedScene) [...grid.children].find(chip => chip.dataset.scene === focusedScene)?.focus({preventScroll: true});
   const selectedComputer = mode === 'delegation' && execution === 'computer' ? selectedAgent() : undefined;
   const sites = demoHasPageTools(selectedComputer) && !demoIsGame(selectedComputer);
   $('demoDelegateRow').hidden = !sites;
@@ -580,6 +626,7 @@ function renderServicePicker() {
     return group;
   }));
   renderStoreDetails($('serviceDetails'), store);
+  renderStartSummary();
   $('serviceDetails').hidden = false;
   $('view-ready').classList.add('with-preview');
   $('start').disabled = !!audioSupport();
@@ -772,7 +819,45 @@ function wireLogin() {
 
 // ---------------------------------------------------------------- ready
 
+/** Draw the fixed waveform around the start button. Motion is handled by the stylesheet. */
+function drawStartRing() {
+  const svg = $('startRing');
+  const namespace = svg.namespaceURI;
+  const count = 56;
+  const bars = document.createDocumentFragment();
+  for (let index = 0; index < count; index++) {
+    const length = 34 * (0.25 + 0.75 * Math.abs(Math.sin(index * 0.61) * Math.cos(index * 0.23 + 1.1)));
+    const spoke = document.createElementNS(namespace, 'g');
+    spoke.setAttribute('transform', `rotate(${360 * index / count} 160 160)`);
+    const bar = document.createElementNS(namespace, 'rect');
+    bar.setAttribute('x', '157.5');
+    bar.setAttribute('y', String(56 - length));
+    bar.setAttribute('width', '5');
+    bar.setAttribute('height', String(length));
+    bar.setAttribute('rx', '2.5');
+    spoke.append(bar);
+    bars.append(spoke);
+  }
+  svg.append(bars);
+}
+
 function wireReady() {
+  drawStartRing();
+  const scenes = $('demoWorkspaces');
+  const scrollScenes = direction => scenes.scrollBy(direction * scenes.clientWidth, 0);
+  $('scenePrev').addEventListener('click', () => scrollScenes(-1));
+  $('sceneNext').addEventListener('click', () => scrollScenes(1));
+  scenes.addEventListener('keydown', event => {
+    const direction = {ArrowLeft: -1, ArrowRight: 1}[event.key];
+    if (!direction) return;
+    const cards = [...scenes.querySelectorAll('button:enabled')];
+    const index = cards.indexOf(event.target);
+    if (index < 0) return;
+    event.preventDefault();
+    const next = cards[(index + direction + cards.length) % cards.length];
+    next.focus();
+    next.click();
+  });
   const chips = $('voices');
   for (const v of VOICES) {
     const chip = document.createElement('button');
@@ -847,6 +932,7 @@ function wireReady() {
 
 function selectVoice(id) {
   voice = id;
+  renderStartSummary();
   pref.set(PREFS.voice, id);
   for (const chip of $('voices').children) chip.setAttribute('aria-checked', String(chip.dataset.voice === id));
   $('clonePanel').hidden = id !== 'clone';
@@ -2318,7 +2404,7 @@ function openMemory() {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v52';
+const WEB_VERSION = 'v53';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
