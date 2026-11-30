@@ -56,7 +56,7 @@ def test_account_qa_prompt_replaces_system_text_and_records_only_digest(tmp_path
         server.args = SimpleNamespace(allow_prompt_overrides=False, account_prompt_test=True, talker_initial_silence_patches=2,
                                       allow_long_overrides=False, user_asr=False, qa_assistant_prompt=False,
                                       prompt_language='en', idle_pause=False, reply_overlap='queue', reply_gap_ms=200,
-                                      hold_tool_while_speaking_ms=600,
+                                      hold_tool_while_speaking_ms=600, max_backlog_frames=125,
                                       record_dir=tmp_path, record_min_free_gb=0, record_stereo=False, verbose=False)
         server.engine, server.contract, server.layout = ControlledEngine(layout), layout.contract, layout
         server.voice_path = lambda _: 'fixture.wav'

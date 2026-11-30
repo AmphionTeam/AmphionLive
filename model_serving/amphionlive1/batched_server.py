@@ -56,6 +56,7 @@ from amphionlive1.deferred_listening import speech_grace_frames
 from amphionlive1.decode_presets import add_decode_preset_argument, apply_decode_preset
 from amphionlive1.engine import MODES
 from amphionlive1.long_session import add_long_arguments
+from amphionlive1.pcm_ingress import PcmIngress
 from amphionlive1.recording import CallRecorder, recording_health, record_name, source_commit
 from amphionlive1.tool_hold import ToolHold, add_tool_hold_argument
 from amphionlive1.voice_clone import save_voice_sample
@@ -418,6 +419,7 @@ class BatchedServer:
                                          if first.get('show_prompt') is True else {})}))
             await send_greeting(ws, self.args, first, reference, recorder, language=language, synthesize=synthesize)
             hold = ToolHold(self.args.hold_tool_while_speaking_ms)
+            ingress = PcmIngress(INPUT_SR, paced=self.args.max_backlog_frames > 0)
             async for message in ws:
                 if closed.is_set():
                     break
@@ -429,12 +431,15 @@ class BatchedServer:
                         except Exception as error:
                             recorder.failed(error)
                             raise
-                    pcm = np.frombuffer(data, dtype='<i2').astype(np.float32) / 32768.0
-                    now = time.monotonic()
-                    hold.audio(pcm, now)
-                    self.engine.audio(sid, torch.from_numpy(pcm))
-                    for pending in hold.release(now):
-                        self.engine.insert(sid, *pending)
+                    async for packet in ingress.packets(data):
+                        if closed.is_set():
+                            break
+                        pcm = np.frombuffer(packet, dtype='<i2').astype(np.float32) / 32768.0
+                        now = time.monotonic()
+                        hold.audio(pcm, now)
+                        self.engine.audio(sid, torch.from_numpy(pcm))
+                        for pending in hold.release(now):
+                            self.engine.insert(sid, *pending)
                     continue
                 frame = json.loads(message)
                 if recorder is not None:
