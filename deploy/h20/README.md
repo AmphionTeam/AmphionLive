@@ -107,5 +107,5 @@ The live client has these, and this release does not:
 | Microphone track loss and pause | `audio.js` (`watchTrack`, `pause`) | `main`: generic |
 | Readable timestamps in task cards | `task-card.js` (`readable`) | `main`: generic |
 
-`waveform.js` is not needed: the voice dock's orb replaces the waveforms. Before the switch, move the last three
+`waveform.js` is not needed: the orb replaces the waveforms. Before the switch, move the last three
 rows into `main` and the rest into this layer.
