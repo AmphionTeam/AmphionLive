@@ -110,6 +110,26 @@ describe('serve.mjs', () => {
     expect((await fetch(`${base}/`, {redirect: 'manual'})).headers.get('location')).toBe('/app/');
   });
 
+  it('ships the three workspace demos on the standalone web server', async () => {
+    const catalog = await fetch(`${base}/demo/workspaces`).then(response => response.json());
+    expect(catalog.read_only).toBe(true);
+    expect(catalog.workspaces.map((workspace: {name: string}) => workspace.name)).toEqual([
+      'amphionteam', 'robot-yard', 'blank',
+    ]);
+    expect(catalog.preview_port).not.toBe(port);
+    const preview = `http://127.0.0.1:${catalog.preview_port}`;
+    for (const {name} of catalog.workspaces) {
+      expect((await fetch(`${preview}/${name}/`)).headers.get('content-type')).toContain('text/html');
+      const files = await fetch(`${base}/demo/workspaces/${name}/files`).then(response => response.json());
+      expect(files.files).toContainEqual({path: 'index.html', kind: 'text'});
+    }
+    const tools = await fetch(`${base}/demo/workspaces/robot-yard/file?path=tools.json`)
+      .then(response => response.json());
+    expect(tools).toContainEqual(expect.objectContaining({name: 'move_robot'}));
+    expect((await fetch(`${base}/demo/workspaces/blank/reset`, {method: 'POST'})).status).toBe(405);
+    expect((await fetch(`${preview}/blank/content.json`, {method: 'PUT', body: '{}'})).status).toBe(405);
+  });
+
   it('forwards a WebSocket and answers the PCM subprotocol the model server leaves out', async () => {
     const {head, body} = await upgrade(port, ['Sec-WebSocket-Protocol: livecode.opus.v1, livecode.pcm.v1'], 'frames');
     expect(head).toMatch(/^HTTP\/1\.1 101/);

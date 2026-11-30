@@ -2,7 +2,7 @@
  * Demo workspaces, when the page is served by demos/server.mjs: the workspace list in demo order, a live view of
  * a workspace (its page and its files, in tabs), and a reset that puts the workspace's starter files back.
  *
- *   GET  /demo/workspaces                  {preview_port, auto_approve, workspaces: [{name, title}]}; anything
+ *   GET  /demo/workspaces                  {preview_port, auto_approve, read_only?, workspaces: [{name, title}]}; anything
  *                                          else: no demo
  *   GET  /demo/workspaces/<name>/version   {version, page_version, nav}: any file changed / changed other than
  *                                          by the page's own saves (only those reload the page) / {page, seq}, the
@@ -33,9 +33,10 @@ export async function loadDemoWorkspaces() {
     if (!response.ok) return;
     const data = await response.json();
     if (!Number.isInteger(data.preview_port) || !Array.isArray(data.workspaces)) return;
-    demo = {
+    const loaded = {
       origin: `${location.protocol}//${location.hostname}:${data.preview_port}`,
       autoApprove: data.auto_approve === true,
+      readOnly: data.read_only === true,
       byName: new Map(data.workspaces.map((w, order) => [w.name, {name: w.name, title: w.title || w.name, order,
         voice: Array.isArray(w.voice) ? w.voice.filter(line => typeof line === 'string') : [],
         site: typeof w.site === 'string' ? w.site : w.name,
@@ -46,11 +47,12 @@ export async function loadDemoWorkspaces() {
         game: w.kind === 'game', tools: []}])),
     };
     // A game's tools are its own tools.json: read now, so they are ready when a call starts.
-    await Promise.all([...demo.byName.values()].filter(w => w.game).map(async w => {
+    await Promise.all([...loaded.byName.values()].filter(w => w.game).map(async w => {
       const tools = await getJson(`/demo/workspaces/${encodeURIComponent(w.name)}/file?path=tools.json`).catch(() => []);
       w.tools = Array.isArray(tools) ? tools.filter(t => typeof t?.name === 'string' && typeof t.description === 'string'
         && t.parameters && typeof t.parameters === 'object') : [];
     }));
+    demo = loaded;
   } catch {
     // Not a demo server.
   }
@@ -59,6 +61,11 @@ export async function loadDemoWorkspaces() {
 /** The demo workspaces in demo order; empty outside a demo server. */
 export function demoWorkspaces() {
   return demo ? [...demo.byName.values()] : [];
+}
+
+/** The standalone server exposes the starter files and page tools without a coding-agent gateway. */
+export function demoReadOnly() {
+  return demo?.readOnly === true;
 }
 
 /** The demo workspace a computer works in, if it is one. */
@@ -221,8 +228,13 @@ export async function searchSite(workspace, query, lang) {
   });
 }
 
-/** Opens a page of the workspace in its preview (the demo server's navigate). */
-async function openPage(workspace, page, lang) {
+/** Opens a bundled page in this tab or tells the live demo service to navigate. */
+async function openPage(workspace, page, lang, showPage) {
+  if (showPage) {
+    const url = new URL(page, 'http://localhost');
+    url.searchParams.set('lang', lang);
+    return showPage(url.pathname.slice(1) + url.search + url.hash);
+  }
   const response = await fetch(`/demo/workspaces/${encodeURIComponent(workspace.name)}/navigate`, {
     method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({page, lang}),
   });
@@ -233,7 +245,7 @@ async function openPage(workspace, page, lang) {
  * A delegation on a call without the computer (the page tools only): answered from the site instead of refused, so
  * "这个团队有多少人" still gets its answer. Returns the text of a finished task result, or null when nothing matches.
  */
-export async function answerFromSite(agent, request, heard = '') {
+export async function answerFromSite(agent, request, heard = '', showPage) {
   const workspace = demoWorkspace(agent);
   if (!workspace?.pages.length) return null;
   const lang = /[\u4e00-\u9fff]/.test(`${heard}${request}`) ? 'zh' : 'en';
@@ -241,11 +253,11 @@ export async function answerFromSite(agent, request, heard = '') {
   if (!found.length) {
     // Nothing matches word for word (often a Chinese question about an English-only site): the site's summary.
     if (!workspace.summary) return null;
-    await openPage(workspace, workspace.pages[0].page, lang);
+    await openPage(workspace, workspace.pages[0].page, lang, showPage);
     return {page: workspace.pages[0].page,
       text: `result done\nAbout ${workspace.site} (its first page is on screen): ${workspace.summary}`};
   }
-  await openPage(workspace, found[0].page, lang);
+  await openPage(workspace, found[0].page, lang, showPage);
   return {page: found[0].page,
     text: `result done\nFrom ${workspace.site}, now on screen (${found[0].page}):\n`
       + found.map(f => `[${f.page}] ${f.excerpt}`).join('\n')};
@@ -257,7 +269,7 @@ export async function answerFromSite(agent, request, heard = '') {
  * words (the user's, and the short line the model says before a call, in the user's language); the model tends to
  * ask for English pages whatever the user speaks, so Chinese words pick the Chinese page.
  */
-export async function runDemoTool(agent, call, heard = '', frame = null) {
+export async function runDemoTool(agent, call, heard = '', frame = null, showPage) {
   const workspace = demoWorkspace(agent);
   if (workspace?.game) {
     if (!workspace.tools.some(tool => tool.name === call?.name)) return null;
@@ -270,15 +282,15 @@ export async function runDemoTool(agent, call, heard = '', frame = null) {
     const found = await searchSite(workspace, String(call.arguments?.query ?? ''), lang);
     if (!found.length) {
       if (!workspace.summary) return {matches: [], note: 'nothing on the site matches; say so briefly'};
-      await openPage(workspace, workspace.pages[0].page, lang);
+      await openPage(workspace, workspace.pages[0].page, lang, showPage);
       return {shown: workspace.pages[0].page, matches: [], summary: workspace.summary,
         note: 'no passage matches word for word; answer from the summary if it covers the question'};
     }
-    await openPage(workspace, found[0].page, lang);
+    await openPage(workspace, found[0].page, lang, showPage);
     return {shown: found[0].page, matches: found.map(({page, about, excerpt}) => ({page, about, excerpt}))};
   }
   if (!workspace.pages.some(p => p.page === page)) return {error: `no page ${page}`};
-  if (!(await openPage(workspace, page, lang))) return {error: `the preview could not open ${page}`};
+  if (!(await openPage(workspace, page, lang, showPage))) return {error: `the preview could not open ${page}`};
   const result = {page, shown: true};
   if (call.name === 'read_page') {
     const source = workspace.pages.find(p => p.page === page)?.text;
@@ -418,8 +430,9 @@ export class WorkspacePreview {
       return node;
     };
     this.openLink = button('external-link', t('action.open'));
+    this.resetButton = button('rotate-ccw', t('action.reset'), () => this.reset());
     actions.append(this.statusLine, button('refresh-cw', t('action.refresh'), () => this.refresh({reloadPage: true})), this.openLink,
-      button('rotate-ccw', t('action.reset'), () => this.reset()));
+      this.resetButton);
     this.filePicker = element('select', 'file-picker');
     this.filePicker.setAttribute('aria-label', t('files.pick'));
     this.filePicker.addEventListener('change', () => {
@@ -458,12 +471,13 @@ export class WorkspacePreview {
       files: [], texts: new Map(),
       changed: new Map(), unseen: new Set(), file: undefined});
     this.root.hidden = false;
+    this.resetButton.hidden = demoReadOnly();
     this.frame.title = workspace.title;
     this.showSources(false);
     this.openLink.href = this.pageUrl('');
     this.status('');
     this.refresh({reloadPage: true, fresh: resetSince.has(workspace.name)});
-    this.timer = setInterval(() => this.poll(), POLL_MS);
+    if (!demoReadOnly()) this.timer = setInterval(() => this.poll(), POLL_MS);
     return true;
   }
 
