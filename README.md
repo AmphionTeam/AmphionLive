@@ -9,16 +9,21 @@
 
 <h1 align="center">AmphionLive</h1>
 
-<p align="center">
-  <strong>Talk to your coding agent while it works.</strong><br>
-  Full-duplex voice for Claude Code, Codex CLI, Pi and DSH, powered by a speech model you run on your own GPU.
-</p>
+<p align="center"><strong>Full-duplex voice for natural conversation and real-time interaction.</strong></p>
 
 <p align="center"><a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-blue.svg"></a>&nbsp;<a href="https://huggingface.co/AmphionLive"><img alt="Hugging Face" src="https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-AmphionLive-yellow"></a></p>
 
 <p align="center"><a href="#quick-start">Quick start</a> • <a href="docs/README.md">Docs</a> • <a href="https://huggingface.co/AmphionLive">Models</a> • <a href="docs/research/README.md">Research</a></p>
 
 <p align="center"><b>English</b> | <a href="README.zh-CN.md">简体中文</a></p>
+
+AmphionLive is a framework for building full-duplex voice experiences. It brings together
+speech models, streaming audio and an extensible interaction layer so an assistant can
+listen while speaking, respond to interruptions and keep a conversation flowing.
+
+Use it for voice conversations, connect it to tools and agent workflows, or build new
+voice applications. It integrates seamlessly with coding agents you already use, letting
+you discuss, steer and follow their work through voice. For example:
 
 <!-- TODO(readme): hero demo video (15–30 s): you talk, the agent edits code, you interrupt it
 mid-sentence and it changes course. Drop the .mp4 into a GitHub comment to get a
@@ -34,12 +39,11 @@ AmphionLive:  A stale lock file from a cancelled run was blocking it.
 
 ## Highlights
 
-- **Listens while it speaks.** Interrupt it mid-sentence; it stops, hears you out and changes course.
-- **Keeps your agent.** Claude Code, Codex CLI, Pi and DSH keep their own model, tools, permissions and plugins. AmphionLive only adds the voice.
-- **Steer work by voice.** Start a task, add to it, redirect it, cancel it or ask how it's going, without touching the keyboard.
-- **Your own model, or a cloud one.** Run AmphionLive-V1 on your GPU, or use OpenAI, Azure or Qwen realtime APIs.
+- **Listens while it speaks.** Interrupt it mid-sentence; it stops, hears you out and keeps the conversation flowing.
+- **An extensible interaction layer.** Speech models, streaming audio and interaction logic in one framework, for voice conversations, tool and agent workflows, or new voice applications.
+- **Works with the coding agents you already use.** Discuss, steer and follow the work of Claude Code, Codex CLI, Pi and DSH by voice; they keep their own models, tools, permissions and plugins.
+- **Your own model, or a cloud one.** Run AmphionLive-V1 on your own GPU, or use the OpenAI, Azure or Qwen realtime APIs.
 - **One-click setup.** A local setup page installs the plugin into each agent and shares one voice config across all of them.
-- **Built for research.** An open harness and model server for work on full-duplex voice agents.
 
 ## Quick start
 
