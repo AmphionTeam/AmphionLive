@@ -147,6 +147,25 @@ the three base-model paths in `config/model.yaml` and the checkpoint files, and 
 
 ### The checkpoint
 
+To serve an AmphionLive 1.0 [Hugging Face export](https://huggingface.co/AmphionLive), download it and
+pass the local directory to either server:
+
+```bash
+hf download AmphionLive/AmphionLive-1.0-9B-14ksteps --local-dir /data/models/amphionlive-9b-14k
+python -m amphionlive1.batched_server --checkpoint /data/models/amphionlive-9b-14k --config config/model.yaml
+```
+
+The server detects `lora.safetensors`, `audio_proj.safetensors`, and `heads.safetensors` and loads them directly.
+For these exports it uses rank 64, alpha 32, and the V5.1 frontend and timing defaults. A `duplex_config.json`
+in the directory can supply checkpoint-specific overrides. Explicit serving flags and `serving.yaml` still apply.
+If the directory also holds a native `lm.pt` or `lora.pt`, the server uses the native checkpoint files.
+
+Set `encoder_path` and `dots_path` as described in [The base models](#the-base-models). Set `mimo_path` to the
+matching local Thinker backbone. For 9B that is `XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B`. For 4B, 1.7B, and 0.6B
+use `Qwen/Qwen3-4B`, `Qwen/Qwen3-1.7B`, and `Qwen/Qwen3-0.6B`, respectively. For dense Qwen3 the server adds
+the training audio tokens and loads MiMo's chat template. For offline serving set `mimo_template_tokenizer` to
+the local MiMo model or tokenizer directory. The Hub adapters merge at startup, so restart to switch checkpoints.
+
 The fine-tuned FlexiSLM checkpoint is a directory (for example `checkpoint-4000/`) with:
 
 | File | What |

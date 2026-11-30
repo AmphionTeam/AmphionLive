@@ -9,6 +9,8 @@ import json
 from pathlib import Path
 from typing import Optional
 
+from amphionlive1.checkpoint import checkpoint_metadata
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CONTRACT_PATH = REPO_ROOT / 'config/frontend_contract.json'
 SR = 16000          # microphone / encoder rate
@@ -47,7 +49,7 @@ def checkpoint_contract(checkpoint) -> tuple[dict, Path]:
     (``frontend_contract``, v3 on; none before) and records its ``frontend_contract_sha256``. The file of the same
     name in ``config/`` is used, and must hash to what the checkpoint recorded."""
     cfg_path = Path(checkpoint) / 'duplex_config.json'
-    cfg = json.loads(cfg_path.read_text(encoding='utf-8')) if cfg_path.is_file() else {}
+    cfg = checkpoint_metadata(checkpoint)
     path = REPO_ROOT / 'config' / Path(cfg.get('frontend_contract') or CONTRACT_PATH.name).name
     if not path.is_file():
         raise ValueError(f'{cfg_path} names the frontend contract {cfg["frontend_contract"]}, '

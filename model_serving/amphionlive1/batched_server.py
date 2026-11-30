@@ -61,6 +61,7 @@ from amphionlive1.tool_hold import ToolHold, add_tool_hold_argument
 from amphionlive1.voice_clone import save_voice_sample
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_context
+from amphionlive1.checkpoint import validate_checkpoint
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
 from amphionlive1.talker import (
@@ -97,6 +98,7 @@ class BatchedServer:
         cfg['reply_overlap'], cfg['reply_gap_ms'] = args.reply_overlap, args.reply_gap_ms
         self.base_cfg = dict(cfg)
         self.checkpoint = str(args.checkpoint)     # changes with a hot swap
+        validate_checkpoint(self.checkpoint)
         self.run, source = run_settings(args, cfg)
         cfg.update(self.run)       # the talker processes read talker_number_words from cfg
         print(f'[serve] run settings {self.run} from {source}', flush=True)
@@ -569,7 +571,7 @@ class BatchedServer:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--prompt-language', choices=('en', 'zh'), default='en', help='default system prompt language')
-    ap.add_argument('--checkpoint', required=True)
+    ap.add_argument('--checkpoint', required=True, help='local native checkpoint or Hugging Face download directory')
     ap.add_argument('--config', default=str(DEFAULT_CONFIG))
     ap.add_argument('--host', default='127.0.0.1')
     ap.add_argument('--port', type=int, default=8765)
@@ -674,7 +676,7 @@ def main():
                     help='extra Thinker frames before the first talker patch is due (0 starts on available text)')
     ap.add_argument('--header-frames', choices=['auto', '0', '1', 'full'], default='auto',
                     help="frames the reply header takes: 1 for the v2 run (checkpoint-5000 on), full for checkpoint-4000; "
-                         "auto reads the run's train_config.yaml, else config/model.yaml")
+                         "auto reads the run's train_config.yaml or the checkpoint format's defaults")
     ap.add_argument('--talker-number-words', choices=['auto', 'on', 'off'], default='auto',
                     help='the talker reads numbers as words (v2 run: on); auto as --header-frames')
     ap.add_argument('--max-gpu-gb', type=float, default=0.0,

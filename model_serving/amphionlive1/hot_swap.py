@@ -24,6 +24,7 @@ from pathlib import Path
 
 import torch
 
+from amphionlive1.checkpoint import is_hf_checkpoint
 from amphionlive1.model import checkpoint_fusion_window, checkpoint_open_user_norm
 from amphionlive1.yield_head import validate_audio_yield_checkpoint
 
@@ -113,6 +114,8 @@ def swap(engine, current: str, request: dict, run_settings, log=print) -> dict:
     checkpoint = str(request['checkpoint'])
     if not Path(checkpoint).is_dir():
         raise FileNotFoundError(f'no checkpoint at {checkpoint}')
+    if is_hf_checkpoint(current) or is_hf_checkpoint(checkpoint):
+        raise ValueError('Hugging Face LoRA checkpoints are merged at startup. Restart to change checkpoints.')
     run, source = run_settings(checkpoint, request)
     from amphionlive1.layout import checkpoint_contract
     old_contract, _ = checkpoint_contract(current)

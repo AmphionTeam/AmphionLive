@@ -10,6 +10,8 @@ from pathlib import Path
 
 import torch
 
+from amphionlive1.checkpoint import checkpoint_files, read_hf_heads
+
 DECODE_KEYS = ('yield_threshold', 'yield_window', 'min_user_speech_frames', 'yield_speech_grace_frames',
                'start_pad_bias', 'bias_window')
 
@@ -27,13 +29,16 @@ DECODE_PRESETS = {
 
 
 def checkpoint_preset(ckpt) -> str:
-    """``v4.1`` when the checkpoint's yield head has a null state, else ``v3`` (reads only heads.pt's config)."""
-    heads = Path(ckpt) / 'heads.pt'
+    """``v4.1`` when the checkpoint's yield head has a null state, else ``v3``."""
+    heads = Path(ckpt) / checkpoint_files(ckpt)[2]
     if heads.is_file():
-        try:
-            saved = torch.load(heads, map_location='cpu', mmap=True, weights_only=True)
-        except Exception:
-            saved = torch.load(heads, map_location='cpu', weights_only=False)
+        if heads.suffix == '.safetensors':
+            saved = read_hf_heads(heads, metadata_only=True)
+        else:
+            try:
+                saved = torch.load(heads, map_location='cpu', mmap=True, weights_only=True)
+            except Exception:
+                saved = torch.load(heads, map_location='cpu', weights_only=False)
         if (saved.get('yield_audio_config') or {}).get('null_hidden'):
             return 'v4.1'
     return 'v3'
