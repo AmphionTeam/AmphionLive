@@ -21,9 +21,9 @@
     <line x1="230" y1="82" x2="230" y2="132" stroke="#656c76" stroke-width="1.5" marker-end="url(#a)"/>
     <text x="236" y="111" font-size="11" fill="#9198a1"></text>
     <rect x="170" y="134" width="120" height="32" rx="16" fill="#0c2d6b" stroke="#4493f8"/>
-    <text x="230" y="154" text-anchor="middle" font-size="12" fill="#cae8ff">hands it over</text>
+    <text x="230" y="154" text-anchor="middle" font-size="12" fill="#cae8ff">delegation</text>
     <line x1="230" y1="168" x2="230" y2="218" stroke="#656c76" stroke-width="1.5" marker-end="url(#a)"/>
-    <text x="236" y="197" font-size="11" fill="#9198a1">delegate</text>
+    <text x="236" y="197" font-size="11" fill="#9198a1">new task</text>
 
     <rect x="210" y="220" width="560" height="32" rx="8" fill="#0f2d1c" stroke="#3fb950" stroke-width="1.5"/>
     <text x="465" y="240" text-anchor="middle" font-size="12" font-weight="600" fill="#aff5b4">works: reads code, edits, runs tests</text>
@@ -40,7 +40,7 @@
     <line x1="620" y1="82" x2="620" y2="132" stroke="#656c76" stroke-width="1.5" marker-end="url(#a)"/>
     <text x="626" y="111" font-size="11" fill="#9198a1"></text>
     <rect x="560" y="134" width="120" height="32" rx="16" fill="#0c2d6b" stroke="#4493f8"/>
-    <text x="620" y="154" text-anchor="middle" font-size="12" fill="#cae8ff">passes it on</text>
+    <text x="620" y="154" text-anchor="middle" font-size="12" fill="#cae8ff">delegation</text>
     <line x1="620" y1="168" x2="620" y2="218" stroke="#656c76" stroke-width="1.5" marker-end="url(#a)"/>
     <text x="626" y="197" font-size="11" fill="#9198a1">steer</text>
 
