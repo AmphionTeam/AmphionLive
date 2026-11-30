@@ -29,19 +29,12 @@ listen while speaking, respond to interruptions and keep a conversation flowing.
 
 Use it for voice conversations, connect it to tools and agent workflows, or build new
 voice applications. It integrates seamlessly with coding agents you already use, letting
-you discuss, steer and follow their work through voice. For example:
+you discuss, steer and follow their work through voice.
 
 <!-- TODO(readme): hero demo video (15–30 s): you talk, the agent edits code, you interrupt it
 mid-sentence and it changes course. Drop the .mp4 into a GitHub comment to get a
 user-attachments URL and paste it here on its own line. -->
 
-```text
-You:          The deploy keeps failing on staging. Find out why and fix it.
-AmphionLive:  On it.
-              (the agent reads logs, traces the error, edits a file, runs the tests)
-AmphionLive:  A stale lock file from a cancelled run was blocking it.
-              I cleared it, and the deploy is green again.
-```
 
 ## Highlights
 
