@@ -25,9 +25,11 @@ def test_nothing_else_is_added():
     assert text == f'{frontend_system_text((), CONTRACT)}\n\n{RULES}'
 
 
-def test_without_rules_the_prompt_is_unchanged():
-    assert layout().system_text('delegation') == CONTRACT['system_prompt']
-    assert layout('Be brief.').system_text('delegation').endswith('\n\nConversation guidelines:\nBe brief.')
+def test_default_prompt_keeps_delegation_rules_and_optional_guidelines():
+    prompt = layout().system_text('delegation')
+    assert prompt == ('You are AmphionLive, a full-duplex voice agent developed by Amphion Team.'
+                      + CONTRACT['system_prompt'].partition('.')[2])
+    assert layout('Be brief.').system_text('delegation') == prompt + '\n\nConversation guidelines:\nBe brief.'
 
 
 class Template:
