@@ -30,8 +30,11 @@
  *   shows the preview; with a computer, 「网页/page」 builds a page in the temporary folder (the bundled blank starter,
  *   so the client switches to preview mode). delegation without agent_id is a call with page tools and no computer.
  * Workspaces: /demo/workspaces serves the bundled starters read-only (bundled-workspaces.mjs), as serve.mjs does;
- *   MacBook-Pro and the server agent work in "blank". --anonymous-ws accepts a WebSocket without a credential (serve.mjs
- *   in front). --invites A,B,C replaces the single-use invite codes.
+ *   MacBook-Pro and the server agent work in "blank". Folders added as workspaces (POST /control/workspaces, same origin)
+ *   are kept in a scratch file in the system temp folder. /demo/service-calls serves the repo's 160 stores (as
+ *   livecode.amphiondev.com does; --no-service-calls hides them) and /demo/prompt-template the serving prompt files.
+ *   --anonymous-ws accepts a WebSocket without a credential (serve.mjs in front). --invites A,B,C replaces the
+ *   single-use invite codes.
  *   then open http://localhost:8790/app/  (localhost counts as a secure context, so the mic works)
  *
  * Behaviour: serves this directory at /app/; GET /healthz (Bearer or access_token) 200/401/503;
@@ -51,7 +54,10 @@ import {createHash, randomBytes} from 'node:crypto';
 import {readFile, stat} from 'node:fs/promises';
 import {extname, join, normalize, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {tmpdir} from 'node:os';
 import {openBundledWorkspaces} from './bundled-workspaces.mjs';
+import {servingPrompts} from './serving-prompts.mjs';
+import {assemblePrompt} from './prompt-template.js';
 
 const WEB_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const FRAME = 1280; // 80 ms at 16 kHz
@@ -232,6 +238,7 @@ class MockSession {
     this.focusTurn = 0;
     this.agent = start.agent;
     this.tools = new Set((start.session_tools ?? []).map(tool => tool?.name).filter(Boolean));
+    this.toolDefs = Array.isArray(start.session_tools) ? start.session_tools : [];
     this.lang = start.prompt_language === 'zh' ? 'zh' : 'en';
     this.tasks = new Map(); // task_id -> {title, status, timers, confirm_id}
     this.delegations = 0;
@@ -309,7 +316,7 @@ class MockSession {
       [/声音|音色|voice|配置/i, 'get_settings', {}],
       [/回到对话|关掉预览|hide the preview|back to the conversation/i, 'show_preview', {on: false}],
       [/预览|preview/i, 'show_preview', {on: true}],
-    ].find(([pattern, name]) => pattern.test(text) && this.tools.has(name));
+    ].find(([pattern, name]) => pattern.test(text) && this.tools.has(name)) ?? this.ownTool(text, lang);
     if (!want) return false;
     const [, name, args] = want;
     this.pendingTool = {name, zh};
@@ -317,6 +324,22 @@ class MockSession {
       text: `<tool_call><function=${name}>${JSON.stringify(args)}</function></tool_call>`});
     this.say(zh ? '好的。' : 'Sure.');
     return true;
+  }
+
+  /** A workspace's own tool the text names, or one of whose choices it mentions ("dark" -> set_theme {theme: dark}). */
+  ownTool(text, lang) {
+    const lower = text.toLowerCase();
+    const known = new Set(['open_view', 'get_settings', 'change_setting', 'show_preview', 'read_help', 'show_page', 'read_page', 'search_site']);
+    for (const tool of this.toolDefs.filter(tool => !known.has(tool?.name))) {
+      const args = {};
+      for (const [param, spec] of Object.entries(tool.parameters?.properties ?? {})) {
+        const choice = (spec.enum ?? []).find(value => lower.includes(String(value).toLowerCase()));
+        if (choice !== undefined) args[param] = choice;
+        else if (spec.type === 'string' && (tool.parameters.required ?? []).includes(param)) args[param] = text;
+      }
+      if (lower.includes(tool.name.toLowerCase()) || Object.keys(args).some(param => args[param] !== text)) return [null, tool.name, args];
+    }
+    return undefined;
   }
 
   /** The page ran a tool: say what came back. */
@@ -338,6 +361,7 @@ class MockSession {
     if (pending.name === 'get_settings') return this.say(zh ? `现在的音色是${result.voice}，委派${result.delegation === 'on' ? '已开启' : '未开启'}。`
       : `You are using the ${result.voice} voice, and delegation is ${result.delegation}.`);
     if (pending.name === 'show_preview') return this.say(result.preview === 'on' ? (zh ? '预览打开了。' : 'Here is the preview.') : (zh ? '回到对话了。' : 'Back to the conversation.'));
+    if (!['open_view', 'read_help', 'get_settings'].includes(pending.name)) return this.say(zh ? `好了，${pending.name} 已经完成。` : `Done: ${pending.name} worked.`);
     this.say(zh ? '打开了。' : 'It is open.');
   }
 
@@ -1324,15 +1348,30 @@ export async function startMockServer(overrides = {}) {
     waited_s: Math.round(Date.now() / 1000 - e.started)}));
   const stats = {sessions: 0, refusedBusy: 0, refusedAuth: 0, sessionsStarted: []};
 
-  const workspaces = options.workspaces ? await openBundledWorkspaces() : undefined;
+  // Folders added as workspaces go to a scratch file; a change must come from this page (Origin), like the gateway.
+  const workspaces = options.workspaces ? await openBundledWorkspaces({
+    store: options.workspaceStore ?? join(tmpdir(), `amphionlive-mock-workspaces-${options.port}.json`),
+    authorize: req => (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host
+      ? [403, 'bad_origin', 'Requests from other pages are not accepted.'] : undefined),
+    port: () => server.address()?.port}) : undefined;
+  const prompts = await servingPrompts();
+  const serviceCalls = fileURLToPath(new URL('../../../demos/service-calls/scenarios.json', import.meta.url));
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
-    if (workspaces && (url.pathname === '/demo/workspaces' || url.pathname.startsWith('/demo/workspaces/')))
-      return workspaces(req, res, url);
+    if (workspaces && /^\/(?:demo|control)\/workspaces(?:\/|$)/.test(url.pathname)) return workspaces(req, res, url);
+    if (url.pathname === '/demo/prompt-template' && prompts) {
+      return res.writeHead(200, {'Content-Type': 'application/json', 'Cache-Control': 'no-cache'}).end(JSON.stringify(prompts));
+    }
+    if (url.pathname === '/demo/service-calls' && options.serviceCalls) {
+      // the same stores livecode.amphiondev.com serves (demos/service-calls/scenarios.json, identical on 2026-11-30)
+      const body = await readFile(serviceCalls).catch(() => undefined);
+      if (body) return res.writeHead(200, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache'}).end(body);
+    }
     const headers = {'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff'};
     if (url.pathname === '/v1/models' || url.pathname.startsWith('/auth/') || url.pathname.startsWith('/admin/')) return authority.handle(req, res, url);
     if (url.pathname === '/healthz') {
-      if (!authority.who(suppliedToken(req))) return res.writeHead(401, headers).end('Unauthorized\n');
+      if (!authority.who(suppliedToken(req)) && !(options.anonymousWs && !suppliedToken(req)?.trim()))
+        return res.writeHead(401, headers).end('Unauthorized\n');
       if (options.modelDown) return res.writeHead(503, headers).end('model unavailable\n');
       return res.writeHead(200, headers).end('ready\n');
     }
@@ -1456,8 +1495,8 @@ export async function startMockServer(overrides = {}) {
           agent.busy = true;
           entry.agent = agent;
           start.agent = agent;
-          // like the gateway: the account's newest memories go into session.start.memories (delegation only)
-          start.memories = authority.memoriesOf(entry.user).slice(0, 30).map(m => m.text);
+          // like the gateway: the account's newest memories join session.start.memories (delegation only)
+          start.memories = [...(start.memories ?? []), ...authority.memoriesOf(entry.user).slice(0, 30).map(m => m.text)];
         }
         // like the gateway: the voiceprint never reaches the model; an unknown one says why, the call goes on
         const voiceprint = start.voiceprint;
@@ -1478,8 +1517,20 @@ export async function startMockServer(overrides = {}) {
         setTimeout(() => {
           if (!ws.open) return;
           entry.ready = true;
+          // show_prompt: what the model would read, built the way model_serving does (prompt-template.js)
+          let shown = {};
+          if (start.show_prompt === true && prompts) {
+            try {
+              const built = assemblePrompt(prompts, {mode: start.mode, language: start.prompt_language === 'zh' ? 'zh' : 'en',
+                memories: start.memories ?? [], sessionTools: start.session_tools ?? [], withoutTools: start.without_tools ?? [],
+                instructions: start.instructions ?? '', basePrompt: start.base_prompt ?? true});
+              shown = {system_prompt: built.systemPrompt, tools: built.tools};
+            } catch {
+              shown = {};
+            }
+          }
           ws.json({type: 'session.ready', mode: start.mode, prompt_language: start.prompt_language ?? 'en', input_sample_rate: 16000, output_sample_rate: 48000, frame_ms: 80,
-            user_asr: options.userCaptions, interruption: 'model_yield'});
+            user_asr: options.userCaptions, interruption: 'model_yield', model: 'mock-checkpoint-6000', ...shown});
           for (const [kind, value, at] of entry.queue) kind === 'audio' ? entry.session.audio(value, at) : entry.session.text(value, at);
           entry.queue = [];
         }, options.readyDelayMs).unref();
@@ -1552,6 +1603,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     authApi: !args.includes('--no-auth-api'),
     feishu: args.includes('--feishu'),
     workspaces: !args.includes('--no-workspaces'),
+    serviceCalls: !args.includes('--no-service-calls'),
     anonymousWs: args.includes('--anonymous-ws'),
     ...(flag('invites') ? {invites: flag('invites').split(',')} : {}),
     log: message => console.log(`[mock] ${message}`),

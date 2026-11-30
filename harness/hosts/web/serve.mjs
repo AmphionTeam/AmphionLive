@@ -8,8 +8,9 @@
  *   which edits ~/.config/livecode/config.json and installs the LiveCode plugin into Pi and Claude Code.
  *   --open opens that link in the default browser.
  *
- * Serves this directory at /app/ (and the repo's demos/service-calls stores at /demo/service-calls, for the 服务电话
- * tab), answers GET /auth/methods with {local: true} (the app then skips sign-in and
+ * Serves this directory at /app/ (and the repo's demos/service-calls stores at /demo/service-calls, for the service-call
+ * workspace; the starters and the folders added as workspaces at /demo/workspaces, bundled-workspaces.mjs; the model
+ * server's prompt files at /demo/prompt-template, for the Configuration tab), answers GET /auth/methods with {local: true} (the app then skips sign-in and
  * connects without a credential), forwards GET /healthz and every WebSocket to the model server, and answers any
  * other /auth/* call with 404, which hides the views that need an account (keys, memories, remote delegation).
  * /control/* is the local control API (control.mjs), guarded by Host, Origin and a per-launch token.
@@ -20,10 +21,11 @@ import {createReadStream} from 'node:fs';
 import {stat} from 'node:fs/promises';
 import {createServer, request as httpRequest} from 'node:http';
 import {connect} from 'node:net';
-import {extname, join, normalize} from 'node:path';
+import {dirname, extname, join, normalize} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {openBundledWorkspaces} from './bundled-workspaces.mjs';
 import {createControl} from './control.mjs';
+import {servingPrompts} from './serving-prompts.mjs';
 import {resolveLanguage} from './i18n.js';
 
 // The terminal lines below follow LIVECODE_LANGUAGE, else the shell's locale (the page has its own switch).
@@ -70,13 +72,18 @@ async function serveFile(response, pathname) {
 }
 
 const control = createControl({port: () => server.address()?.port ?? port, modelUrl: model.href});
-const bundledWorkspaces = await openBundledWorkspaces();
+// Starters, and the folders added as workspaces (kept beside the LiveCode config; adding one needs the control token).
+const bundledWorkspaces = await openBundledWorkspaces({store: join(dirname(control.configPath), 'workspaces.json'),
+  authorize: request => control.gate(request), port: () => server.address()?.port ?? port});
+const prompts = await servingPrompts(option('--contract', 'frontend_contract_v5_1.json'));
 
 const server = createServer((request, response) => {
   const url = new URL(request.url, 'http://localhost');
   const {pathname} = url;
-  if (bundledWorkspaces && (pathname === '/demo/workspaces' || pathname.startsWith('/demo/workspaces/')))
-    return bundledWorkspaces(request, response, url);
+  if (bundledWorkspaces && /^\/(?:demo|control)\/workspaces(?:\/|$)/.test(pathname))
+    return void bundledWorkspaces(request, response, url);
+  if (request.method === 'GET' && pathname === '/demo/prompt-template')
+    return prompts ? json(response, 200, prompts) : json(response, 404, {ok: false, error: 'not_found'});
   if (request.method === 'GET' && pathname === '/auth/methods') return json(response, 200, {local: true, control: true});
   if (pathname.startsWith('/control/')) return void control.handle(request, response, pathname);
   if (request.method === 'GET' && pathname === '/demo/service-calls') {

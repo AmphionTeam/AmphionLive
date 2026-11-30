@@ -13,6 +13,11 @@
  *   POST /control/hosts/codex/configure     -> links this checkout's Codex plugin with pnpm (add/link --global), codex plugin add
  *   GET  /control/updates                   -> {ok, repo, packages: [{host, package, installed, latest, update}]}
  *   POST /control/hosts/<pi|claude|dsh>/update  updates the published LiveCode package of that host to the newest version
+ *   POST /control/hosts/pi/launch {folder?} opens Pi in a new terminal window in that folder (else the home folder) with
+ *                                           LIVECODE_AUTOSTART=start, so LiveCode voice is on as Pi starts
+ *
+ * GET /control/hosts also gives each host `details`: [{label, value}] for its row, read from the host's own settings
+ * (the model Pi, Claude Code, Codex CLI and DSH run on) and the shared voice settings. Secrets are never read out.
  *
  * Every host (Pi, Claude Code, Codex CLI, DSH) reads the same user config at each voice start
  * (docs/reference/configuration.md), so a setting saved here applies to all of them.
@@ -20,14 +25,15 @@
  * Security: serve.mjs listens on 127.0.0.1 only. On top of that every /control/ request must name this server in
  * Host (a DNS-rebinding page names its own host), carry no foreign Origin, and send the per-launch token from the
  * startup URL (#control=<token>) in the X-LiveCode-Control header, which a cross-origin page cannot add without a
- * CORS preflight this server never answers. Commands run with execFile, fixed arguments and timeouts, never a shell.
+ * CORS preflight this server never answers. Commands run with execFile, fixed arguments and timeouts, never a shell;
+ * the one exception is Launch, which writes a small script (every value single-quoted) for the terminal to run.
  * Nothing here logs request bodies; the API key is written to .env and never sent back.
  */
 import {execFile} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {randomBytes, timingSafeEqual} from 'node:crypto';
 import {constants} from 'node:fs';
-import {access, chmod, copyFile, lstat, mkdir, readFile, realpath, rename, stat, unlink, writeFile} from 'node:fs/promises';
+import {access, chmod, copyFile, lstat, mkdir, readFile, readdir, realpath, rename, stat, unlink, writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {basename, delimiter, dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -540,8 +546,115 @@ export function createControl(options) {
     return status;
   }
 
+  /** The model a host's coding agent runs on, from its own settings: {model, provider?, effort?, file}. */
+  async function hostModel(id) {
+    const shown = file => file.startsWith(home) ? `~${file.slice(home.length)}` : file;
+    if (id === 'pi') {
+      const file = join(env.PI_CODING_AGENT_DIR || join(home, '.pi', 'agent'), 'settings.json');
+      const settings = await readJson(file);
+      return {model: settings?.defaultModel ?? null, provider: settings?.defaultProvider ?? null, file: shown(file)};
+    }
+    if (id === 'claude') {
+      const file = join(env.CLAUDE_CONFIG_DIR || join(home, '.claude'), 'settings.json');
+      return {model: (await readJson(file))?.model ?? null, file: shown(file)};
+    }
+    if (id === 'codex') {
+      const file = join(env.CODEX_HOME || join(home, '.codex'), 'config.toml');
+      const text = await readFile(file, 'utf8').catch(() => '');
+      // Top-level keys only: everything before the first [table].
+      const top = text.split(/^\s*\[/m)[0];
+      const key = name => new RegExp(`^\\s*${name}\\s*=\\s*"([^"]*)"`, 'm').exec(top)?.[1] ?? null;
+      return {model: key('model'), provider: key('model_provider'), effort: key('model_reasoning_effort'), file: shown(file)};
+    }
+    if (id === 'dsh') {
+      const file = join(home, '.dsh', 'cordis.patch.yml');
+      const text = await readFile(file, 'utf8').catch(() => '');
+      // The agent-default-model entry: its model (and provider) lines, up to the next "- id:" entry.
+      const block = /-\s*id:\s*agent-default-model\b([\s\S]*?)(?:\n\s*-\s*id:|$)/.exec(text)?.[1] ?? '';
+      const field = name => new RegExp(`^\\s*${name}:\\s*["']?([^"'\\n#]+?)["']?\\s*$`, 'm').exec(block)?.[1] ?? null;
+      return {model: field('model'), provider: field('provider'), file: shown(file)};
+    }
+    return {model: null, file: null};
+  }
+
+  /** The voice model every host reads (the shared frontend), as one line. */
+  async function voiceLine() {
+    const {config} = await readConfig();
+    const frontend = config.frontend;
+    if (!frontend) return t('api.voiceChatgpt');
+    const where = frontend.websocketUrl ?? frontend.baseUrl;
+    return [frontend.provider ?? 'openai-realtime', frontend.model, where ? maskUrl(where) : null].filter(Boolean).join(' · ');
+  }
+
+  /** A host row's details: what runs, which LiveCode, which model does the work, which voice model listens. */
+  async function withDetails(status, voice) {
+    const shown = file => file && file.startsWith(home) ? `~${file.slice(home.length)}` : file;
+    const model = await hostModel(status.id);
+    const rows = [];
+    if (status.binary) rows.push({label: t('api.detailProgram'), value: shown(status.binary), mono: true});
+    if (status.version) rows.push({label: t('api.detailVersion'), value: status.version});
+    if (status.plugin?.installed) {
+      rows.push({label: 'LiveCode', value: [status.plugin.version, status.plugin.route === 'npm' ? t('api.detailPublished')
+        : status.plugin.route === 'source' ? t('api.detailSource') : null].filter(Boolean).join(' · ') || t('api.detailInstalled')});
+      if (status.plugin.source) rows.push({label: t('api.detailPluginFrom'), value: shown(status.plugin.source), mono: true});
+    }
+    rows.push({label: t('api.detailModel'), value: model.model
+      ? [model.model, model.provider && t('api.detailProvider', {provider: model.provider}), model.effort && t('api.detailEffort', {effort: model.effort})]
+        .filter(Boolean).join(' · ')
+      : t('api.detailModelDefault', {name: status.name})});
+    if (model.file) rows.push({label: t('api.detailModelFile'), value: model.file, mono: true});
+    rows.push({label: t('api.detailVoice'), value: voice});
+    if (status.id === 'dsh') rows.push({label: t('api.detailProfile'), value: shown(dshProfileDir()), mono: true});
+    return {...status, details: rows, launchable: status.id === 'pi' && status.installed && Boolean(status.plugin?.installed)};
+  }
+
   async function hosts() {
-    return {ok: true, hosts: await Promise.all([piStatus(), claudeStatus(), dshStatus(), codexStatus()])};
+    const voice = await voiceLine();
+    const all = await Promise.all([piStatus(), claudeStatus(), dshStatus(), codexStatus()]);
+    return {ok: true, hosts: await Promise.all(all.map(status => withDetails(status, voice)))};
+  }
+
+  /** A folder to launch in: the one asked for (absolute, or ~/...), else the home folder. */
+  async function launchFolder(asked) {
+    const raw = typeof asked === 'string' ? asked.trim() : '';
+    const wanted = !raw ? home : raw === '~' ? home : raw.startsWith('~/') ? join(home, raw.slice(2)) : raw;
+    if (!wanted.startsWith('/') && !/^[A-Za-z]:[\\/]/.test(wanted)) throw new ControlError(400, 'bad_folder', t('api.folderAbsolute'));
+    const real = await realpath(wanted).catch(() => undefined);
+    const info = real ? await stat(real).catch(() => undefined) : undefined;
+    if (!info?.isDirectory()) throw new ControlError(400, 'bad_folder', t('api.folderMissing', {folder: wanted}));
+    return real;
+  }
+
+  const singleQuoted = value => `'${String(value).replace(/'/g, `'\\''`)}'`;
+
+  /** Pi in a new terminal window, in `folder`, with voice on as it starts (LIVECODE_AUTOSTART, the Pi extension). */
+  async function launchPi(body) {
+    const status = await piStatus();
+    if (!status.installed) throw new ControlError(409, 'not_installed', status.reason ?? t('api.piNotFound'));
+    if (!status.plugin.installed) throw new ControlError(409, 'not_configured', t('api.launchNeedsPlugin'));
+    const folder = await launchFolder(body?.folder);
+    const command = `cd ${singleQuoted(folder)} && LIVECODE_AUTOSTART=start pi`;
+    const dir = join(dirname(configPath), 'launch');
+    await mkdir(dir, {recursive: true, mode: 0o700});
+    // Scripts from earlier launches have done their job: keep the folder small.
+    for (const name of await readdir(dir).catch(() => [])) {
+      const file = join(dir, name);
+      const info = await stat(file).catch(() => undefined);
+      if (info && Date.now() - info.mtimeMs > 86_400_000) await unlink(file).catch(() => undefined);
+    }
+    const shell = /\/(?:zsh|bash)$/.test(String(env.SHELL ?? '')) ? env.SHELL : '/bin/sh';
+    const script = join(dir, `pi-${Date.now()}.command`);
+    await writeFile(script, `#!${shell}${shell === '/bin/sh' ? '' : ' -l'}\ncd ${singleQuoted(folder)} || exit 1\n`
+      + `export LIVECODE_AUTOSTART=start\nexec ${singleQuoted(status.binary)}\n`, {mode: 0o700});
+    let opened;
+    if (platform === 'darwin') opened = await run('/usr/bin/open', ['-a', 'Terminal', script]);
+    else if (platform === 'linux') {
+      const terminal = await which('x-terminal-emulator') ?? await which('gnome-terminal') ?? await which('konsole') ?? await which('xterm');
+      if (terminal) opened = await run(terminal, basename(terminal) === 'gnome-terminal' ? ['--', script] : ['-e', script]);
+    }
+    if (!opened) throw new ControlError(501, 'unsupported', t('api.launchUnsupported'), {command});
+    if (!opened.ok) throw new ControlError(502, 'command_failed', t('api.launchFailed'), {command, output: tail(opened.stderr || opened.stdout)});
+    return {ok: true, folder, command, message: t('api.launched', {name: 'Pi', folder})};
   }
 
   function installFailure(result, command) {
@@ -850,6 +963,7 @@ export function createControl(options) {
     if (pathname === '/control/hosts/dsh/configure' && method === 'POST') return exclusive(configureDsh);
     if (pathname === '/control/hosts/codex/configure' && method === 'POST') return exclusive(configureCodex);
     if (pathname === '/control/updates' && method === 'GET') return updates();
+    if (pathname === '/control/hosts/pi/launch' && method === 'POST') return launchPi(await readBody(request));
     const update = /^\/control\/hosts\/(pi|claude|dsh)\/update$/.exec(pathname);
     if (update && method === 'POST') return exclusive(() => updateHost(update[1]));
     throw new ControlError(404, 'not_found', t('api.notFound'));
@@ -876,5 +990,10 @@ export function createControl(options) {
     }
   }
 
-  return {token, configPath, handle};
+  /** For another module's /control/ routes: undefined when the request may pass, else [status, code, message]. */
+  function gate(request) {
+    return refuse(request);
+  }
+
+  return {token, configPath, handle, gate};
 }

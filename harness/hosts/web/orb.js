@@ -1,12 +1,14 @@
 /*
  * The crystal orb: the conversation's one visual. A glass sphere with slow clouds inside, drawn in WebGL; its clouds
  * move faster and it swells a little with the sound in the call (the microphone while the user talks, the reply while
- * the assistant speaks), and its colour leans cool for the user and warm for the assistant. Without WebGL the element
+ * the assistant speaks), and its colour is sky blue for the user and violet for the assistant. Without WebGL the element
  * falls back to the stylesheet's gradient orb (.orb-fallback), which follows the same level through --orb-level.
  *
  *   const orb = new Orb(canvas);
  *   orb.level(rms, 'user' | 'bot');   // 50 ms readings, any rate
- *   orb.state('idle' | 'live' | 'muted' | 'off');
+ *   orb.state('idle' | 'connecting' | 'live' | 'muted' | 'off');
+ * The states read apart at a glance: idle (no call) is frosted grey glass turning slowly; connecting shimmers; live is
+ * full colour; muted keeps the glass grey and still.
  */
 
 const VERTEX = `
@@ -43,11 +45,11 @@ void main() {
   vec3 flow = vec3(t * 0.07, -t * 0.05, t * 0.09);
   float c1 = fbm(q * 2.1 + flow + fbm(q * 1.3 - flow.zxy) * 1.4);
   float c2 = fbm(q * 3.4 - flow * 1.6 + 4.0);
-  // Two clean palettes (no muddy middle): sky glass for listening, amber glass while the assistant speaks.
+  // Two clean palettes (no muddy middle): sky glass for listening, violet glass while the assistant speaks.
   float w = smoothstep(0.15, 0.85, warm);
-  vec3 deep = mix(vec3(0.13, 0.38, 0.93), vec3(0.86, 0.40, 0.08), w);
-  vec3 a = mix(vec3(0.36, 0.66, 1.0), vec3(1.0, 0.66, 0.30), w);
-  vec3 b = mix(vec3(0.82, 0.93, 1.0), vec3(1.0, 0.92, 0.76), w);
+  vec3 deep = mix(vec3(0.13, 0.38, 0.93), vec3(0.33, 0.20, 0.82), w);
+  vec3 a = mix(vec3(0.36, 0.66, 1.0), vec3(0.60, 0.50, 1.0), w);
+  vec3 b = mix(vec3(0.82, 0.93, 1.0), vec3(0.90, 0.86, 1.0), w);
   vec3 col = mix(deep, a, smoothstep(0.2, 0.7, c1));
   col = mix(col, b, smoothstep(0.42, 0.85, c2) * (0.6 + 0.4 * level));
   col = mix(col, vec3(1.0), smoothstep(0.58, 0.92, c1 * c2 * 1.8) * 0.7);
@@ -58,7 +60,7 @@ void main() {
   vec2 hl = p - vec2(-0.34, 0.44);
   col += vec3(1.0) * exp(-dot(hl, hl) * 10.0) * 0.5;
   vec2 cs = p - vec2(0.22, -0.58);
-  col += mix(vec3(0.6, 0.85, 1.0), vec3(1.0, 0.85, 0.55), w) * exp(-dot(cs, cs) * 16.0) * 0.3;
+  col += mix(vec3(0.6, 0.85, 1.0), vec3(0.85, 0.75, 1.0), w) * exp(-dot(cs, cs) * 16.0) * 0.3;
   col = mix(col, vec3(dot(col, vec3(0.3, 0.55, 0.15))), dim);
   gl_FragColor = vec4(col * inside, inside);
 }`;
@@ -137,7 +139,7 @@ export class Orb {
     this.target = Math.max(this.userLevel ?? 0, this.botLevel ?? 0);
   }
 
-  /** idle: the start screen; live: a call; muted: a call with the microphone off; off: nothing to draw. */
+  /** idle: no call; connecting: a call starting; live: a call; muted: a call with the microphone off; off: hidden. */
   state(mode) {
     this.mode = mode;
     if (mode !== 'live') {
@@ -172,7 +174,7 @@ export class Orb {
     const k = this.target > this.smoothed ? 0.35 : 0.06;
     this.smoothed += (this.target - this.smoothed) * k;
     this.warm += (this.warmTarget - this.warm) * 0.04;
-    const base = this.mode === 'idle' ? 0.35 : this.mode === 'muted' ? 0.15 : 0.45;
+    const base = {idle: 0.12, connecting: 1.1, muted: 0.06}[this.mode] ?? 0.45;
     const speed = this.reduced ? 0.15 : base + 3.2 * this.smoothed;
     this.time += dt * speed;
     this.host.style.setProperty('--orb-level', this.smoothed.toFixed(3));
@@ -186,7 +188,7 @@ export class Orb {
     gl.uniform1f(this.uniforms.t, this.time);
     gl.uniform1f(this.uniforms.level, this.reduced ? 0 : this.smoothed);
     gl.uniform1f(this.uniforms.warm, this.warm);
-    gl.uniform1f(this.uniforms.dim, this.mode === 'muted' ? 0.55 : 0);
+    gl.uniform1f(this.uniforms.dim, {idle: 0.85, muted: 0.7, connecting: 0.35}[this.mode] ?? 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 }

@@ -73,7 +73,7 @@ export class ControlApi {
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data.ok === false) {
       throw Object.assign(new Error(data.message || t('api.failed', {status: response.status})),
-        {code: data.error, status: response.status, hint: data.hint, output: data.output, changes: data.changes});
+        {code: data.error, status: response.status, hint: data.hint, output: data.output, changes: data.changes, command: data.command});
     }
     return data;
   }
@@ -160,6 +160,8 @@ export class ControlView {
     this.draft = undefined; // the settings form while it differs from what was read
     this.saving = false;
     this.saveResult = undefined;
+    this.openHosts = new Set(); // host rows opened to their details, kept open across redraws
+    this.launchFolder = '~';
   }
 
   /** The token is good: the entry may be shown. */
@@ -259,12 +261,43 @@ export class ControlView {
       ? h('details.host-steps', h('summary', t('hosts.manual')), steps(host.manual, text => this.ui.copy(text)),
         host.reason && host.installed ? h('p.note', host.reason) : null)
       : null;
-    return h('div.host', {'data-host': host.id},
-      h('div.host-head',
-        h('div.item-text', h('span.item-title', host.name), state.sub ? h('span.item-sub', state.sub) : null),
-        badge(state.state, state.badge)),
-      action, warning, running ? h('p.note', {role: 'status'}, t('hosts.running')) : null,
-      result ? this.renderResult(result) : null, manual);
+    // A row opens to what the host runs on: its program, LiveCode, the model its agent uses, the voice model.
+    const details = host.details?.length
+      ? h('dl.host-details', host.details.map(row => h('div', h('dt', row.label), h(row.mono ? 'dd.mono' : 'dd', row.value)))) : null;
+    return h('details.host', {'data-host': host.id, open: this.openHosts.has(host.id),
+      ontoggle: event => (event.currentTarget.open ? this.openHosts.add(host.id) : this.openHosts.delete(host.id))},
+    h('summary.host-head',
+      h('div.item-text', h('span.item-title', host.name), state.sub ? h('span.item-sub', state.sub) : null),
+      badge(state.state, state.badge)),
+    details, host.launchable ? this.renderLaunch(host) : null,
+    action, warning, running ? h('p.note', {role: 'status'}, t('hosts.running')) : null,
+    result ? this.renderResult(result) : null, manual);
+  }
+
+  /** Launch: the host in a new terminal window, in a folder, with voice on as it starts. */
+  renderLaunch(host) {
+    const result = this.results[`launch:${host.id}`];
+    const folder = h('input.input.mono', {value: this.launchFolder, placeholder: '~/projects/my-site', autocomplete: 'off',
+      spellcheck: 'false', 'aria-label': t('launch.folder'), oninput: event => { this.launchFolder = event.target.value; }});
+    return h('div.host-launch',
+      h('span.label', t('launch.title')),
+      h('div.row-10', folder, h('button.btn.btn-primary.btn-44', {type: 'button', disabled: Boolean(this.running),
+        onclick: () => this.launch(host)}, t('launch.button'))),
+      h('p.note', t('launch.note', {name: host.name})),
+      result ? this.renderResult(result) : null);
+  }
+
+  async launch(host) {
+    const key = `launch:${host.id}`;
+    this.results[key] = undefined;
+    try {
+      const data = await this.api.call('POST', `/control/hosts/${host.id}/launch`, {folder: this.launchFolder});
+      this.results[key] = {ok: true, message: data.message};
+    } catch (error) {
+      this.results[key] = {ok: false, message: error.message, output: error.output,
+        hint: error.command ? t('launch.manual', {command: error.command}) : undefined};
+    }
+    this.render('hosts');
   }
 
   renderResult(result) {

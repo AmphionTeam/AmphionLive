@@ -1,6 +1,7 @@
 /**
  * 服务电话: the phone-ordering and returns stores the voice model was fine-tuned on (duplex_service_calls_v1), for a
- * demo server (GET /demo/service-calls, demos/service-calls/scenarios.json). A call to a store sends the store's
+ * demo server (GET /demo/service-calls, demos/service-calls/scenarios.json; the same 160 stores livecode.amphiondev.com
+ * serves). The Workspace page draws one of the 80 in the conversation's language at random. A call to a store sends the store's
  * instructions and tools in session.start, as training wrote them after the system prompt; this page plays the
  * store's backend (place_order, lookup_order, submit_return) with results shaped like the store's training sessions.
  *
@@ -188,9 +189,13 @@ function customerCard(customer) {
   return card;
 }
 
-/** The store picked on the start screen: what it is, how its calls go, the customers its backend knows, the prompt. */
-export function renderStoreDetails(container, store) {
+/**
+ * The drawn store: what it is, how its calls go, the customers its backend knows, and (`prompt`) the prompt, which the
+ * Workspace page shows on its own Configuration tab instead.
+ */
+export function renderStoreDetails(container, store, {prompt: withPrompt = true} = {}) {
   container.replaceChildren();
+  if (!store) return;
   const head = el('header', 'service-head');
   const title = el('div', 'service-title');
   title.append(el('h2', '', store.name),
@@ -204,6 +209,7 @@ export function renderStoreDetails(container, store) {
     container.append(el('p', 'prompt-note service-hint', t('store.orderHint')));
   }
   container.append(renderStoreCard(store));
+  if (!withPrompt) return;
   const prompt = el('div');
   renderPromptView(prompt, {systemPrompt: servicePrompt(store), tools: servicePromptTools(store),
     note: t('store.promptNote')});

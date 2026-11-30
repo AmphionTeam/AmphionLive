@@ -60,11 +60,14 @@ describe('mode-prefs', () => {
     expect(setMode).toContain('{remember = false} = {}');
     expect(setMode).toContain('if (remember) rememberMode(pref, PREFS, mode, execution);');
     expect(app).not.toMatch(/pref\.set\(PREFS\.(mode|execution)\b/);
-    const picker = app.slice(
-      app.indexOf('function renderServicePicker('),
-      app.indexOf('\nfunction renderAgentList')
+    // The Workspace page renders whenever something loads (the service-call stores can come before sign-in): it shows
+    // the choice and never writes it.
+    const page = app.slice(
+      app.indexOf('function renderWorkspacePage('),
+      app.indexOf('\nfunction shortPath')
     );
-    expect(picker).toContain('setMode(mode);');
-    expect(picker).not.toContain('remember');
+    expect(page).toContain('selectedTarget()');
+    expect(page).not.toContain('remember');
+    expect(page).not.toContain('setMode(');
   });
 });

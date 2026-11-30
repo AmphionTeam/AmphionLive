@@ -37,12 +37,20 @@
         <span data-icon="user"></span>
         <span id="voiceprintLabel" data-i18n="voiceprint.title">Voiceprint</span>
       </button>
-      <button id="accountChip" type="button" class="app-account" aria-label="Account settings" data-i18n-aria-label="nav.accountSettings">
+      <div class="status-chips">
+        <button id="frontendChip" type="button" class="status-chip" aria-describedby="statusText">
+          <span id="statusDot" class="dot"></span><span class="status-k" data-i18n="status.frontend">Front end</span>
+          <span id="frontendName" class="status-v">AmphionLive-1.0</span>
+          <span id="statusText" class="visually-hidden" data-i18n="ready.checking">Checking the service…</span>
+        </button>
+        <button id="backendChip" type="button" class="status-chip">
+          <span id="backendDot" class="dot"></span><span class="status-k" data-i18n="status.backend">Backend</span>
+          <span id="backendName" class="status-v">—</span>
+        </button>
+      </div>
+      <button id="accountChip" type="button" class="app-account" aria-label="Account settings" data-i18n-aria-label="nav.accountSettings" hidden>
         <span id="avatar" class="avatar" aria-hidden="true" data-i18n="ready.avatar">U</span>
-        <span class="who-text">
-          <span id="userName" class="who-name">—</span>
-          <span class="who-status"><span id="statusDot" class="dot"></span><span id="statusText" data-i18n="ready.checking">Checking the service…</span></span>
-        </span>
+        <span id="userName" class="visually-hidden">—</span>
       </button>
     </div>
   </header>
@@ -104,13 +112,12 @@
   <!-- 对话：开始前 -->
   <section id="view-ready" class="view view-ready" hidden>
     <div class="chat-hero">
-      <p class="ready-eyebrow" data-i18n="ready.eyebrow">AmphionLive-1 · Full-duplex voice</p>
+      <p class="ready-eyebrow" data-i18n="ready.eyebrow">AmphionLive-1.0 · Full-duplex voice</p>
       <h1 data-i18n="ready.heading">What would you like to talk about?</h1>
-      <div id="orbSlot" class="orb-slot orb-slot-hero" aria-hidden="true"></div>
+      <p class="chat-lead" data-i18n="ready.lead">Talk naturally and interrupt whenever you like. The voice dock in the bottom-right corner follows you to every page, so you can also change settings by voice.</p>
       <button id="start" type="button" class="start-button" aria-label="Start a conversation" data-i18n-aria-label="ready.start">
         <span data-icon="mic"></span><span data-i18n="ready.startShort">Start conversation</span>
       </button>
-      <p class="hint"><span data-i18n="ready.tapOrb">Tap the orb or the button to start, then just talk. Interrupt whenever you like.</span></p>
       <div id="readyNotice" class="notice" role="status" hidden></div>
       <p id="agentReadyStatus" class="note" role="status" hidden></p>
     </div>
@@ -144,16 +151,23 @@
   <!-- 对话：通话中 -->
   <section id="view-talking" class="view view-talking" hidden>
     <header class="talk-top">
-      <div class="talk-heading"><div id="pill" class="pill" data-state="connecting"><span class="dot"></span><span id="pillText" data-i18n="talk.connecting">Connecting…</span></div><span id="timer" class="mono timer">00:00</span></div>
+      <div class="talk-heading"><div id="pill" class="pill" data-state="connecting"><span class="dot"></span><span id="pillText" data-i18n="talk.connecting">Connecting…</span></div><span id="timer" class="mono timer">00:00</span><span id="callTarget" class="call-target"></span></div>
       <div class="talk-actions">
         <button id="previewToggle" type="button" class="pill-btn preview-toggle" aria-pressed="false" hidden><span data-icon="monitor"></span><span id="previewToggleLabel" data-i18n="talk.showPreview">Preview</span></button>
       </div>
     </header>
     <div id="conversationLayout" class="conversation-layout" data-preview="off">
-      <section id="previewPane" class="preview-pane call-preview" aria-label="Preview" data-i18n-aria-label="talk.tabPreview" hidden></section>
-      <div id="previewDock" class="preview-dock" aria-hidden="true"></div>
+      <section id="callPreview" class="call-preview" data-tab="preview" aria-label="Preview" data-i18n-aria-label="talk.tabPreview" hidden>
+        <div class="pane-tabs" role="tablist" aria-label="Preview" data-i18n-aria-label="talk.tabPreview">
+          <button type="button" role="tab" data-pane="preview" aria-selected="true" data-i18n="pane.preview">Preview</button>
+          <button type="button" role="tab" data-pane="config" aria-selected="false" data-i18n="pane.config">Configuration</button>
+          <button type="button" role="tab" data-pane="source" aria-selected="false" data-i18n="pane.source">Source</button>
+        </div>
+        <div id="previewPane" class="preview-pane pane-preview"></div>
+        <div id="callConfig" class="pane-config config-view"></div>
+        <div id="callSources" class="source-pane pane-source"></div>
+      </section>
       <div id="conversationPane" class="conversation-pane">
-        <div id="orbStage" class="orb-slot orb-slot-call" aria-hidden="true"></div>
         <details id="promptDetails" class="prompt-details" hidden>
           <summary><span data-icon="file-text"></span><span data-i18n="tasks.prompt">Prompt and tools</span><span id="promptSummary" class="prompt-count"></span></summary>
           <div id="promptView" class="prompt-view"></div>
@@ -171,15 +185,6 @@
             <button id="attach" type="submit" class="composer-send" data-i18n="talk.attach">Attach</button>
           </div>
         </form>
-        <div class="controls">
-          <button id="mute" type="button" class="round round-56" aria-label="Mute microphone" data-i18n-aria-label="talk.muteMic" aria-pressed="false">
-            <span class="ico-mic" data-icon="mic"></span><span class="ico-muted" data-icon="mic-off"></span>
-          </button>
-          <span id="muteLabel" class="visually-hidden" data-i18n="talk.mute">Mute</span>
-          <button id="end" type="button" class="end-button" aria-label="End the conversation" data-i18n-aria-label="talk.endCall">
-            <span data-icon="x"></span><span data-i18n="talk.end">End</span>
-          </button>
-        </div>
       </div>
     </div>
   </section>
@@ -218,30 +223,87 @@
       </div>
       <button id="wsToChat" type="button" class="btn btn-primary btn-48 page-cta"><span data-icon="message-circle"></span><span data-i18n="ws.toChat">Go to chat</span></button>
     </header>
-    <div id="readyTabs" class="ready-tabs" role="tablist" aria-label="Demo type" data-i18n-aria-label="ready.demoType" hidden>
-      <button id="readyTabVoice" type="button" role="tab" aria-selected="true" data-i18n="ready.tabVoice">Scenes</button>
-      <button id="readyTabService" type="button" role="tab" aria-selected="false" data-i18n="ready.tabService">Service calls</button>
-    </div>
     <div class="workspace-layout">
       <div class="workspace-main">
-        <div id="demoPicker" class="stack-12 scene-picker" hidden>
-          <div id="demoWorkspaces" class="scene-grid" role="radiogroup" aria-label="Scenes" data-i18n-aria-label="ready.demoWorkspace"></div>
+        <section class="ws-section" aria-labelledby="wsDemosTitle">
+          <h2 id="wsDemosTitle" class="ws-section-title" data-i18n="ws.demos">Demos</h2>
+          <div id="demoPicker" class="scene-picker">
+            <div id="demoWorkspaces" class="scene-grid" role="radiogroup" aria-labelledby="wsDemosTitle"></div>
+          </div>
           <label id="demoDelegateRow" class="agent-switch demo-delegate" hidden><span class="item-title" data-i18n="ready.demoDelegate">Delegate to the backend model</span>
             <input id="demoDelegate" type="checkbox" role="switch"></label>
           <p id="demoDelegateNote" class="note demo-delegate-note" hidden></p>
-        </div>
-        <p id="workspaceEmpty" class="note empty-state" data-i18n="ws.empty" hidden>No scenes on this server. Conversations open as a plain call; with delegation on, the backend works in a temporary empty folder.</p>
-        <div id="servicePicker" class="stack-12 voice-picker service-picker" hidden>
-          <p class="note" data-i18n="service.note">Phone customer-service scenarios used to fine-tune the model: each store has its own system prompt (store details, menu or return policy) and tools. Pick a store and call it like a customer; this page plays the store's back office.</p>
-          <div class="label" data-i18n="service.language">Language</div>
-          <div id="serviceLangs" class="chips chips-sm" role="radiogroup" aria-label="Language" data-i18n-aria-label="service.language"></div>
-          <div id="serviceGroups" class="stack-12"></div>
-        </div>
+        </section>
+        <section id="serviceSection" class="ws-section" aria-labelledby="wsServiceTitle" hidden>
+          <h2 id="wsServiceTitle" class="ws-section-title" data-i18n="ws.serviceCalls">Service calls</h2>
+          <div id="serviceCards" class="scene-grid" role="radiogroup" aria-labelledby="wsServiceTitle"></div>
+        </section>
+        <section class="ws-section" aria-labelledby="wsLocalTitle">
+          <h2 id="wsLocalTitle" class="ws-section-title" data-i18n="ws.mine">My workspaces</h2>
+          <div id="localWorkspaces" class="scene-grid" role="radiogroup" aria-labelledby="wsLocalTitle"></div>
+          <p id="localNote" class="note" hidden></p>
+        </section>
       </div>
-      <aside id="readyPreview" class="preview-pane ready-preview" aria-label="Workspace preview" data-i18n-aria-label="ready.workspacePreview" hidden></aside>
-      <aside id="serviceDetails" class="preview-pane ready-preview service-details" aria-label="Scenario details" data-i18n-aria-label="service.details" hidden></aside>
+      <aside id="wsDetail" class="ws-detail" data-tab="preview" aria-labelledby="wsDetailTitle">
+        <header class="ws-detail-head">
+          <div class="ws-detail-name"><h2 id="wsDetailTitle"></h2><span id="wsDetailBadge" class="badge"></span></div>
+          <div id="wsDetailActions" class="ws-detail-actions"></div>
+        </header>
+        <p id="wsDetailMeta" class="note ws-detail-meta" hidden></p>
+        <dl class="ws-about">
+          <div><dt data-i18n="ws.what">What this is</dt><dd id="wsWhat"></dd></div>
+          <div><dt data-i18n="ws.interact">What you can do</dt><dd id="wsInteract"></dd></div>
+        </dl>
+        <div id="wsTabs" class="pane-tabs" role="tablist" aria-label="Workspace" data-i18n-aria-label="nav.workspace">
+          <button type="button" role="tab" data-pane="preview" data-i18n="pane.preview">Preview</button>
+          <button type="button" role="tab" data-pane="store" data-i18n="pane.store">Store</button>
+          <button type="button" role="tab" data-pane="config" data-i18n="pane.config">Configuration</button>
+          <button type="button" role="tab" data-pane="source" data-i18n="pane.source">Source</button>
+          <span class="pane-tools">
+            <button id="wsRefresh" type="button" class="icon-btn" aria-label="Reload the page" data-i18n-aria-label="pane.reload" title="Reload the page" data-i18n-title="pane.reload"><span data-icon="refresh-cw"></span></button>
+            <a id="wsOpen" class="icon-btn" target="_blank" rel="noopener" aria-label="Open in a new tab" data-i18n-aria-label="pane.open" title="Open in a new tab" data-i18n-title="pane.open"><span data-icon="external-link"></span></a>
+          </span>
+        </div>
+        <div id="readyPreview" class="preview-pane ready-preview pane-preview"></div>
+        <div id="serviceDetails" class="pane-store service-details"></div>
+        <div id="wsConfig" class="pane-config config-view"></div>
+        <div id="wsSources" class="source-pane pane-source"></div>
+        <p id="wsNoPage" class="note pane-empty" hidden></p>
+      </aside>
     </div>
   </section>
+
+  <dialog id="wsDialog" class="ws-dialog" aria-labelledby="wsDialogTitle">
+    <form id="wsForm" class="ws-form" method="dialog" novalidate>
+      <header class="ws-form-head">
+        <h2 id="wsDialogTitle" data-i18n="wsForm.addTitle">Add a local folder</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Cancel" data-i18n-aria-label="common.cancel"><span data-icon="x"></span></button>
+      </header>
+      <div class="ws-form-body">
+        <label class="field"><span class="label" data-i18n="wsForm.path">Folder</span>
+          <input id="wsPath" class="input mono" required placeholder="/Users/you/projects/my-site" data-i18n-placeholder="wsForm.pathPlaceholder" autocomplete="off" spellcheck="false">
+          <span class="note" data-i18n="wsForm.pathNote">A folder on this computer. Its index.html shows in the preview, and the preview follows its files as they change.</span></label>
+        <label class="field"><span class="label" data-i18n="wsForm.title">Name</span>
+          <input id="wsTitle" class="input" required maxlength="80" placeholder="My site" data-i18n-placeholder="wsForm.titlePlaceholder" autocomplete="off"></label>
+        <label class="field"><span class="label" data-i18n="ws.what">What this is</span>
+          <textarea id="wsWhatInput" class="input textarea" rows="2" maxlength="800" placeholder="A portfolio page with a gallery and a contact form" data-i18n-placeholder="wsForm.whatPlaceholder"></textarea></label>
+        <label class="field"><span class="label" data-i18n="ws.interact">What you can do</span>
+          <textarea id="wsInteractInput" class="input textarea" rows="2" maxlength="800" placeholder="Ask to switch the colour theme, show a photo, or read out the contact details" data-i18n-placeholder="wsForm.interactPlaceholder"></textarea>
+          <span class="note" data-i18n="wsForm.voiceNote">Both texts are shown on the card and also told to the voice model at the start of a call.</span></label>
+        <fieldset class="tool-editor">
+          <legend data-i18n="wsForm.tools">Tools</legend>
+          <p class="note" data-i18n="wsForm.toolsNote">Actions the voice model can call while you talk. Your page answers them; the Configuration tab shows how.</p>
+          <div id="wsTools" class="tool-list"></div>
+          <button id="wsAddTool" type="button" class="btn btn-quiet btn-40"><span data-icon="plus"></span><span data-i18n="wsForm.addTool">Add a tool</span></button>
+        </fieldset>
+        <p id="wsFormError" class="error-text" role="alert" hidden></p>
+      </div>
+      <footer class="ws-form-foot">
+        <button type="button" class="btn btn-quiet btn-44" data-close data-i18n="common.cancel">Cancel</button>
+        <button id="wsSave" type="submit" class="btn btn-primary btn-44" data-i18n="wsForm.save">Save</button>
+      </footer>
+    </form>
+  </dialog>
 
   <!-- 设置 -->
   <section id="view-tokens" class="view view-page view-settings" hidden>
@@ -254,7 +316,7 @@
     <div class="settings-tabs" role="tablist" aria-label="Settings" data-i18n-aria-label="settings.title">
       <button id="setTabFrontend" type="button" role="tab" data-tab="frontend" aria-controls="setFrontend"><span data-icon="audio-lines"></span><span data-i18n="set.frontend">Voice front end</span></button>
       <button id="setTabBackend" type="button" role="tab" data-tab="backend" aria-controls="setBackend"><span data-icon="plug"></span><span data-i18n="set.backend">Backend</span><span id="backendBadge" class="tab-dot" hidden></span></button>
-      <button id="setTabAccount" type="button" role="tab" data-tab="account" aria-controls="setAccount"><span data-icon="user"></span><span data-i18n="set.account">Account</span></button>
+      <button id="setTabAccount" type="button" role="tab" data-tab="account" aria-controls="setAccount" hidden><span data-icon="user"></span><span data-i18n="set.account">Account</span></button>
     </div>
 
     <!-- 语音前端 -->
@@ -447,7 +509,7 @@
     </header>
     <p id="keysAccount" class="body-14"></p>
     <form id="skForm" class="stack-12">
-      <label class="stack-8"><span class="label" data-i18n="keys.name">Key name</span><input id="keyName" class="input" maxlength="64" required placeholder="e.g. AmphionLive-1 development" data-i18n-placeholder="keys.namePlaceholder" autocomplete="off"></label>
+      <label class="stack-8"><span class="label" data-i18n="keys.name">Key name</span><input id="keyName" class="input" maxlength="64" required placeholder="e.g. AmphionLive-1.0 development" data-i18n-placeholder="keys.namePlaceholder" autocomplete="off"></label>
       <label class="stack-8"><span class="label" data-i18n="keys.days">Expires after</span><select id="keyDays" class="input"><option value="7" data-i18n="keys.days7">7 days</option><option value="30" data-i18n="keys.days30">30 days</option><option value="90" selected data-i18n="keys.days90">90 days</option><option value="365" data-i18n="keys.days365">365 days</option></select></label>
       <button id="createKey" type="submit" class="btn btn-quiet btn-48" data-i18n="keys.create">Create SK</button>
     </form>
@@ -510,11 +572,23 @@
   </div>
   </div>
 
-  <!-- The orb: one element that sits in the chat page's slot, or docks in the corner (preview mode, other pages in a call). -->
-  <div id="orb" class="orb" data-place="hidden" data-state="idle">
-    <canvas id="orbCanvas" class="orb-canvas" aria-hidden="true"></canvas>
-    <span class="orb-glow" aria-hidden="true"></span>
-    <button id="orbButton" type="button" class="orb-button" aria-label="Start a conversation" data-i18n-aria-label="ready.start"></button>
+  <!-- Suggested actions while the voice front end cannot be reached: floating pills above the dock. -->
+  <div id="suggestions" class="suggestions" role="group" aria-label="Suggested actions" data-i18n-aria-label="suggest.label" hidden></div>
+
+  <!-- The voice dock: the orb, the call's state and its controls, bottom right on every page. -->
+  <div id="voiceDock" class="voice-dock" data-state="idle" hidden>
+    <button id="dockMain" type="button" class="dock-main" aria-describedby="dockState">
+      <span id="orb" class="dock-orb" data-state="idle">
+        <span class="orb-glow" aria-hidden="true"></span>
+        <canvas id="orbCanvas" class="orb-canvas" aria-hidden="true"></canvas>
+        <span class="dock-glyph" data-icon="mic" aria-hidden="true"></span>
+      </span>
+      <span class="dock-text"><span id="dockState" class="dock-state" data-i18n="dock.idle">Tap to talk</span><span id="dockSub" class="dock-sub"></span></span>
+    </button>
+    <button id="mute" type="button" class="dock-btn" aria-label="Mute microphone" data-i18n-aria-label="talk.muteMic" aria-pressed="false" hidden>
+      <span class="ico-mic" data-icon="mic"></span><span class="ico-muted" data-icon="mic-off"></span><span id="muteLabel" class="visually-hidden" data-i18n="talk.mute">Mute</span>
+    </button>
+    <button id="end" type="button" class="dock-btn dock-end" aria-label="End the conversation" data-i18n-aria-label="talk.endCall" hidden><span data-icon="x"></span></button>
   </div>
 
   <div id="sheet" class="sheet-backdrop" hidden>

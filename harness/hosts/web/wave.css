@@ -1,7 +1,7 @@
 /* Wave theme. The start ring, amber highlights, and cards follow the AmphionLive web demo. */
 :root {
-  --wave-amber: #C77A1E;
-  --wave-hover: #7C4509;
+  --wave-amber: #60A5FA;
+  --wave-hover: #1D4ED8;
   --wave-online: #E3F3EA;
   --wave-shadow: 0 1px 2px rgb(31 37 45 / 4%);
   --wave-mark: linear-gradient(90deg, var(--accent) 0 18%, transparent 18% 24%,
@@ -71,7 +71,7 @@
   justify-content: center;
   gap: 8px;
   padding: 12px;
-  box-shadow: 0 0 0 16px var(--accent-soft), inset 0 1px rgb(255 255 255 / 25%), 0 14px 30px rgb(145 82 12 / 28%);
+  box-shadow: 0 0 0 16px var(--accent-soft), inset 0 1px rgb(255 255 255 / 25%), 0 14px 30px rgb(37 99 235 / 24%);
   font-size: 18px;
   font-weight: 700;
 }
@@ -305,7 +305,7 @@
   .ready-hero h1 { font-size: 30px; }
   .ready-subtitle { font-size: 14px; }
   .start-stage { width: 272px; }
-  .start { width: 148px; font-size: 16px; box-shadow: 0 0 0 12px var(--accent-soft), 0 12px 26px rgb(145 82 12 / 28%); }
+  .start { width: 148px; font-size: 16px; box-shadow: 0 0 0 12px var(--accent-soft), 0 12px 26px rgb(37 99 235 / 24%); }
   .scene-grid { grid-auto-columns: 148px; }
   .scene-nav { display: none; }
   .scene-title, .scene-subtitle { padding-inline: 10px; }

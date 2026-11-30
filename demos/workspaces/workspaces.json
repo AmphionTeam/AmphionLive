@@ -1,6 +1,9 @@
 [
   {
     "name": "drwuz",
+    "titles": {"en": "drwuz.com", "zh-CN": "drwuz.com"},
+    "about": {"what": {"en": "A copy of Professor Zhizheng Wu's homepage (drwuz.com): his group, papers, teaching and news.", "zh-CN": "武执政教授个人主页（drwuz.com）的副本：课题组、论文、教学和新闻。"},
+      "interact": {"en": "Ask about the professor, his students or papers, or say \"open the news page\"; the page opens in the preview as the assistant answers.", "zh-CN": "问问教授、学生或论文的情况，或者说「打开新闻页」；助手回答时，页面会在预览里打开。"}},
     "summary": "Zhizheng Wu (武执政) is an Associate Professor at The Chinese University of Hong Kong, Shenzhen. Ph.D. from Nanyang Technological University; previously at Meta, Apple, the University of Edinburgh and Microsoft Research Asia. He initiated the open-source projects Merlin, Amphion and Emilia, and the first ASVspoof and Voice Conversion Challenges; he is on the editorial boards of IEEE/ACM TASLP and IEEE Signal Processing Letters. His group works on speech generation, audio understanding and trustworthy AI: 28 students (14 Ph.D., 12 research master’s students (M.Phil., 研究性硕士) and 2 Master of Science students (M.Sc., 理学硕士)) and 9 alumni. He teaches Generative Models, Programming Methodology, Fundamentals of Speech and Language Processing, Natural Language Processing and others. Latest: a keynote at ISCSLP 2026 (November 2026).",
     "title": "drwuz.com",
     "site": "drwuz.com (Professor Zhizheng Wu’s homepage)",
@@ -38,6 +41,9 @@
   },
   {
     "name": "fourhz",
+    "titles": {"en": "fourhz.ai", "zh-CN": "fourhz.ai"},
+    "about": {"what": {"en": "A copy of the 4Hz web app (fourhz.ai): speech AI products and APIs for transcription, speaker recognition, emotion and deepfake detection, with pricing and docs.", "zh-CN": "4Hz 网站（fourhz.ai）的副本：语音识别、说话人识别、情感分析和伪造音频检测等语音 AI 产品与 API，以及价格和文档。"},
+      "interact": {"en": "Ask what a product does or what it costs, or say \"show me the pricing page\".", "zh-CN": "问问某个产品能做什么、多少钱，或者说「打开价格页」。"}},
     "summary": "4Hz offers speech AI products and APIs: speech-to-text (realtime, pre-recorded and synchronous, model fourhz-spectrum), speaker diarization and target speaker recognition (fourhz-focus, with voiceprints), voiceprint management, sentiment/emotion analysis of voice, and audio deepfake detection (1-10 s clips, up to 25 MiB). There is an online playground (/transcribe/), API documentation (/docs/), usage-based pricing charged to the account balance with reference rates per capability (/billing/), a developer console for API keys, benchmarks and a status page.",
     "title": "fourhz.ai",
     "root": true,
@@ -71,6 +77,9 @@
   },
   {
     "name": "amphionteam",
+    "titles": {"en": "AmphionTeam GitHub", "zh-CN": "AmphionTeam GitHub"},
+    "about": {"what": {"en": "A GitHub-style copy of github.com/AmphionTeam: the Amphion team's 21 open-source speech, audio and music projects.", "zh-CN": "github.com/AmphionTeam 的 GitHub 风格副本：Amphion 团队 21 个开源的语音、音频与音乐项目。"},
+      "interact": {"en": "Ask which projects there are, what one of them does or which is most starred; the assistant opens the repository it talks about.", "zh-CN": "问问有哪些项目、某个项目是做什么的、哪个星标最多；助手会打开它讲到的仓库。"}},
     "summary": "github.com/AmphionTeam is the GitHub organization of the Amphion team, founded by Zhizheng Wu, behind the Amphion toolkit: 21 public repositories of open-source models, datasets and benchmarks for speech, audio and music. Areas: spoken language models and voice agents (Jarvis, AURAL, FlexiSLM, ParaBridge, TARS), codecs and tokenizers (FlexiCodec, TaDiCodec), speech and music generation and recognition (AnyAccomp, AmphionASR, debatts), datasets and benchmarks (Emilia-NV, SpeechJudge, SD-Eval, VoxSafeBench, NV-Bench, SA-Eval, RealComm). Most starred: Emilia-NV (96), SpeechJudge (87), TaDiCodec (79), SD-Eval (56), FlexiCodec (55).",
     "title": "AmphionTeam GitHub",
     "digest_chars": 2500,
@@ -115,9 +124,15 @@
       {"page": "repos/Jarvis-Demo.html", "about": "Demo page for Jarvis: Coordination Deserves a Brain of Its Own in Agentic Interactive Models", "text": "readme/Jarvis-Demo.md"}
     ]
   },
-  {"name": "todo-list", "title": "待办清单"},
+  {"name": "todo-list", "title": "待办清单",
+    "titles": {"en": "To-do list", "zh-CN": "待办清单"},
+    "about": {"what": {"en": "A small to-do app whose items are kept in todos.json.", "zh-CN": "一个小型待办应用，事项保存在 todos.json 里。"},
+      "interact": {"en": "Ask the backend to add features (due dates, filters, a dark mode) or to change the items; the preview follows every file change.", "zh-CN": "让后端加功能（截止日期、筛选、深色模式）或修改事项；文件一改，预览就跟着更新。"}}},
   {
     "name": "robot-yard",
+    "titles": {"en": "Robot Yard", "zh-CN": "机器人仓库"},
+    "about": {"what": {"en": "A grid puzzle: a robot on a 9 × 7 board and five challenges (reach the flag, collect stars, push boxes, open the door).", "zh-CN": "一个网格谜题：9×7 棋盘上的机器人和五个挑战（到达旗子、收集星星、推箱子、开门）。"},
+      "interact": {"en": "Tell the robot where to go: \"right three, then down two\", \"go to the key\", \"start the next challenge\". The assistant moves it with the game's own tools.", "zh-CN": "告诉机器人往哪走：「向右三格再向下两格」「去拿钥匙」「开始下一关」。助手用游戏自带的工具移动它。"}},
     "title": "机器人仓库",
     "kind": "game",
     "voice": [
@@ -126,8 +141,20 @@
       "Make one call for each request: pass several moves to a single move_robot call (\"right 3, down 2\"). Use look first only when you need to know where things are. After the result, say in a few words what happened in the user's language, then stop and wait for the user's next instruction; never keep playing on your own. When a challenge is complete, say so and ask whether to start the next one."
     ]
   },
-  {"name": "solar-system", "title": "太阳系"},
-  {"name": "blank", "title": "空白项目"},
-  {"name": "sorting", "title": "排序可视化"},
-  {"name": "star-catcher", "title": "接星星"}
+  {"name": "solar-system", "title": "太阳系",
+    "titles": {"en": "Solar system", "zh-CN": "太阳系"},
+    "about": {"what": {"en": "A canvas animation of the planets going round the sun.", "zh-CN": "行星绕太阳运行的画布动画。"},
+      "interact": {"en": "Ask the backend to change speeds, colours or sizes, or to add a moon or labels.", "zh-CN": "让后端改速度、颜色或大小，或者加上月球、标签。"}}},
+  {"name": "blank", "title": "空白项目",
+    "titles": {"en": "Blank project", "zh-CN": "空白项目"},
+    "about": {"what": {"en": "An empty page with a stylesheet and a script.", "zh-CN": "一个只有样式表和脚本的空白页面。"},
+      "interact": {"en": "Describe something to build (a timer, a quiz, a landing page) and watch the backend build it in the preview.", "zh-CN": "说出想做的东西（计时器、小测验、落地页），看后端在预览里把它做出来。"}}},
+  {"name": "sorting", "title": "排序可视化",
+    "titles": {"en": "Sorting visualizer", "zh-CN": "排序可视化"},
+    "about": {"what": {"en": "A step-by-step visualizer of sorting algorithms.", "zh-CN": "排序算法的分步可视化。"},
+      "interact": {"en": "Ask how an algorithm works, paste code to compare, or ask the backend to add an algorithm or change the speed.", "zh-CN": "问问某个算法怎么工作、贴代码来比较，或者让后端加一个算法、调速度。"}}},
+  {"name": "star-catcher", "title": "接星星",
+    "titles": {"en": "Star catcher", "zh-CN": "接星星"},
+    "about": {"what": {"en": "A small arcade game: move the basket to catch the falling stars.", "zh-CN": "一个小街机游戏：移动篮子接住掉落的星星。"},
+      "interact": {"en": "Ask the backend to change the rules, the feel or the visuals: faster stars, power-ups, a high-score table.", "zh-CN": "让后端改规则、手感或画面：星星更快、加道具、加排行榜。"}}}
 ]

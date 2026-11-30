@@ -9,10 +9,10 @@
   --text-2: #3F4854;
   --muted: #536070;
   --faint: #616C79;
-  --accent: #91520C;
+  --accent: #2563EB;
   --accent-ink: #FFFFFF;
-  --accent-soft: #FFF1D9;
-  --accent-text: #704009;
+  --accent-soft: #EAF1FF;
+  --accent-text: #1D4FB8;
   --danger: #B43B3A;
   --danger-ink: #FFFFFF;
   --online: #187548;
@@ -146,7 +146,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
 .notice { width: 100%; border-radius: 14px; padding: 12px 16px; font-size: 14px; line-height: 1.6;
   background: var(--surface); border: 1px solid var(--line); color: var(--text-2); }
 .notice[data-level="error"] { border-color: #E3B6B2; color: var(--danger); }
-.notice[data-level="warn"] { border-color: #D8BF93; color: var(--accent-text); }
+.notice[data-level="warn"] { border-color: #A9C4F5; color: var(--accent-text); }
 
 /* talking */
 .view-talking { gap: 18px; }
@@ -282,7 +282,7 @@ select.input { appearance: none; -webkit-appearance: none; padding-right: 16px; 
 /* admin */
 .view-admin { gap: 16px; padding-bottom: 36px; }
 .admin-entry { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 68px; padding: 14px 16px; text-align: left;
-  border-radius: 18px; background: var(--accent-soft); border: 1px solid #DFC79F; color: var(--accent-text); }
+  border-radius: 18px; background: var(--accent-soft); border: 1px solid #B7CCF4; color: var(--accent-text); }
 .admin-entry .item-sub { color: var(--muted); }
 .admin-entry .item-icon { color: var(--accent); }
 .admin-status { font-size: 12px; color: var(--faint); }
@@ -293,14 +293,14 @@ select.input { appearance: none; -webkit-appearance: none; padding-right: 16px; 
 .row-10.space { justify-content: space-between; }
 .row-10 .grow { flex: 1; min-width: 0; }
 .small-code { font-size: 24px; letter-spacing: 2px; overflow-wrap: anywhere; }
-.secret-card { border-color: #DFC79F; }
+.secret-card { border-color: #B7CCF4; }
 .qr-box { align-self: center; width: min(240px, 70vw); aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: #fff; }
 .qr-box svg { display: block; width: 100%; height: 100%; }
 .copy-btn { font-size: 14px; }
 .badge { flex: none; height: 24px; padding: 0 10px; border-radius: 12px; font-size: 12px; line-height: 24px;
   background: var(--raised); border: 1px solid var(--line); color: var(--muted); }
 .badge[data-state="active"] { color: var(--online); }
-.badge[data-state="pending"] { color: var(--accent); border-color: #D8BF93; }
+.badge[data-state="pending"] { color: var(--accent); border-color: #A9C4F5; }
 .badge[data-state="disabled"] { color: var(--danger); }
 .role { margin-left: 8px; font-size: 11px; padding: 1px 6px; border-radius: 8px; background: var(--raised); color: var(--accent-text); }
 .item-button { width: 100%; border: 0; background: transparent; color: inherit; text-align: left; }
@@ -345,11 +345,11 @@ input[type="number"].input { -moz-appearance: textfield; }
 .task > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
 .task > summary .task-head { display: inline-flex; width: calc(100% - 20px); vertical-align: middle; }
 .task[open] > summary, .task[open] > .task-detail { margin-bottom: 6px; }
-.task[data-status="running"], .task[data-status="needs_confirm"] { border-color: #D8BF93; }
+.task[data-status="running"], .task[data-status="needs_confirm"] { border-color: #A9C4F5; }
 .task-head { display: flex; align-items: center; gap: 10px; }
 .task-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-detail { font-size: 13px; line-height: 1.6; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7.5em; overflow: hidden; }
-.task .badge[data-state="running"], .task .badge[data-state="needs_confirm"] { color: var(--accent); border-color: #D8BF93; }
+.task .badge[data-state="running"], .task .badge[data-state="needs_confirm"] { color: var(--accent); border-color: #A9C4F5; }
 .task .badge[data-state="done"] { color: var(--online); }
 .task .badge[data-state="failed"] { color: var(--danger); }
 .task .pill-btn { height: 32px; font-size: 13px; }
@@ -402,7 +402,7 @@ input[type="number"].input { -moz-appearance: textfield; }
 .memory-entry { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding: 12px 16px; text-align: left;
   border-radius: 18px; background: var(--surface); border: 1px solid var(--line); color: var(--text); }
 .memory-entry .item-icon { color: var(--accent); }
-.memory-note { border-color: #DFC79F; }
+.memory-note { border-color: #B7CCF4; }
 .memory-input { font-family: var(--sans); font-size: 15px; }
 .memory-item { align-items: flex-start; }
 .memory-text { font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }

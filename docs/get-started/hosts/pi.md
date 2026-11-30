@@ -103,6 +103,7 @@ expand it, each with a note saying which it is. Dividers mark each session:
 | Exports (internal) | `~/.pi/agent/livecode-exports/` | None |
 | Sessions `/live export` lists | `~/.pi/agent/sessions/` | `PI_CODING_AGENT_DIR` (its `sessions/`) |
 | Diagnostics | Not kept | `LIVECODE_LOG`, a file path |
+| Voice at startup | Off until `/live` | `LIVECODE_AUTOSTART=start` (or any `/live` action) runs it when the first interactive session starts; the browser client's **Settings → Backend → Launch** sets it |
 
 File formats are in [datasets](../../recording/datasets.md), the full list in
 [configuration](../../reference/configuration.md#where-livecode-stores-data).

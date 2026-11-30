@@ -1,9 +1,27 @@
-// Publish the shipped examples on a separate loopback origin, using only the checked-in starter files.
+// Publish the shipped examples on a separate loopback origin, using only the checked-in starter files, and the
+// person's own folders added as workspaces, read live from disk on the same origin.
+//
+//   GET    /demo/workspaces                    {preview_port, read_only: true, workspaces: [starters],
+//                                              local: [folders], can_add}
+//   GET    /demo/workspaces/<name>/version     a folder's {version, page_version, nav: null}; starters never change
+//   GET    /demo/workspaces/<name>/files       {version, files: [{path, kind, size?}]}
+//   GET    /demo/workspaces/<name>/file?path=  one text file
+//   POST   /control/workspaces                 {title, what, interact, path, tools} adds a folder
+//   PUT    /control/workspaces/<name>          the same fields, replacing the folder's
+//   DELETE /control/workspaces/<name>          forgets the folder; its files stay where they are
+//
+// Folders are this computer's: every request for one must name the server in Host (127.0.0.1 or localhost and its
+// port), so a DNS-rebinding page cannot read them, and only `authorize` (serve.mjs: the Local setup token) lets a
+// page add, change or forget one. Nothing outside a folder is ever served, symbolic links included.
+import {createHash} from 'node:crypto';
 import {once} from 'node:events';
-import {readdir, readFile, realpath} from 'node:fs/promises';
+import {mkdir, readdir, readFile, realpath, rename, stat, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
-import {extname, join, sep} from 'node:path';
+import {homedir} from 'node:os';
+import {basename, dirname, extname, join, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {matchLanguage, messages} from './i18n.js';
+import API_TEXT from './locales/control-api.js';
 
 const names = ['amphionteam', 'robot-yard', 'blank'];
 const seeds = fileURLToPath(new URL('../../../demos/workspaces/', import.meta.url));
@@ -15,9 +33,31 @@ const types = {
   '.md': 'text/plain; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
 };
+// A folder can hold anything a page loads; text files also show on the Source tab.
+const folderTypes = {
+  ...types, '.htm': 'text/html; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp',
+  '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.wasm': 'application/wasm',
+  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.mp4': 'video/mp4', '.webm': 'video/webm',
+  '.csv': 'text/csv; charset=utf-8', '.xml': 'text/xml; charset=utf-8', '.yaml': 'text/plain; charset=utf-8',
+  '.yml': 'text/plain; charset=utf-8', '.toml': 'text/plain; charset=utf-8', '.py': 'text/plain; charset=utf-8',
+  '.ts': 'text/plain; charset=utf-8', '.tsx': 'text/plain; charset=utf-8', '.jsx': 'text/plain; charset=utf-8',
+};
+const TEXT = new Set(['.html', '.htm', '.css', '.js', '.mjs', '.json', '.md', '.txt', '.csv', '.xml', '.yaml', '.yml',
+  '.toml', '.py', '.ts', '.tsx', '.jsx', '.svg']);
+const IMAGE = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico']);
+const SKIP = new Set(['node_modules', '__pycache__']);
+const LIMITS = {files: 4000, depth: 8, text: 512 * 1024, tools: 12, params: 16, choices: 30};
+// Tool names the call already uses: the contract's, the page's own (app-tools.js) and a site's page tools.
+const RESERVED = new Set(['delegate', 'memory', 'open_view', 'get_settings', 'change_setting', 'show_preview',
+  'read_help', 'show_page', 'read_page', 'search_site']);
+const TOOL_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
+const TYPES = ['string', 'number', 'integer', 'boolean'];
+
+const tables = {en: messages(API_TEXT, 'en'), 'zh-CN': messages(API_TEXT, 'zh-CN')};
 
 function send(response, status, data, type = 'application/json; charset=utf-8') {
-  response.writeHead(status, {'content-type': type, 'cache-control': 'no-store'});
+  response.writeHead(status, {'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff'});
   response.end(data);
 }
 
@@ -32,7 +72,147 @@ async function listFiles(root, relative = '') {
   return files;
 }
 
-export async function openBundledWorkspaces() {
+/** A folder's files, newest state each time: no dot files, no node_modules, no links out, within the limits. */
+async function walk(root, relative = '', depth = 0, out = []) {
+  if (depth > LIMITS.depth || out.length >= LIMITS.files) return out;
+  const entries = await readdir(join(root, relative), {withFileTypes: true}).catch(() => []);
+  entries.sort((a, b) => a.name.localeCompare(b.name));
+  for (const entry of entries) {
+    if (out.length >= LIMITS.files) break;
+    if (entry.name.startsWith('.') || SKIP.has(entry.name)) continue;
+    const path = relative + entry.name;
+    if (entry.isDirectory()) await walk(root, path + '/', depth + 1, out);
+    else if (entry.isFile()) {
+      const info = await stat(join(root, path)).catch(() => undefined);
+      if (info) out.push({path, size: info.size, mtime: Math.round(info.mtimeMs)});
+    }
+  }
+  return out;
+}
+
+const kindOf = path => TEXT.has(extname(path).toLowerCase()) ? 'text' : IMAGE.has(extname(path).toLowerCase()) ? 'image' : 'other';
+const versionOf = files => createHash('sha1').update(files.map(f => `${f.path}:${f.size}:${f.mtime}`).join('\n')).digest('hex').slice(0, 16);
+
+class Invalid extends Error {
+  constructor(status, code, message) {
+    super(message);
+    Object.assign(this, {status, code});
+  }
+}
+
+/** A workspace's tools as the voice model gets them: {name, description, parameters} with a plain JSON schema. */
+export function cleanTools(tools, t = tables.en) {
+  if (tools === undefined || tools === null) return [];
+  if (!Array.isArray(tools) || tools.length > LIMITS.tools) throw new Invalid(400, 'bad_tools', t('ws.tooManyTools', {max: LIMITS.tools}));
+  const seen = new Set();
+  return tools.map(tool => {
+    const name = String(tool?.name ?? '').trim();
+    if (!TOOL_NAME.test(name)) throw new Invalid(400, 'bad_tools', t('ws.toolName', {name: name || '?'}));
+    if (RESERVED.has(name) || seen.has(name)) throw new Invalid(400, 'bad_tools', t('ws.toolTaken', {name}));
+    seen.add(name);
+    const description = String(tool.description ?? '').trim();
+    if (!description || description.length > 1000) throw new Invalid(400, 'bad_tools', t('ws.toolDescription', {name}));
+    const given = tool.parameters?.properties ?? {};
+    if (typeof given !== 'object' || Array.isArray(given) || Object.keys(given).length > LIMITS.params)
+      throw new Invalid(400, 'bad_tools', t('ws.tooManyParams', {name, max: LIMITS.params}));
+    const properties = {};
+    for (const [param, spec] of Object.entries(given)) {
+      if (!TOOL_NAME.test(param)) throw new Invalid(400, 'bad_tools', t('ws.paramName', {name, param}));
+      const type = TYPES.includes(spec?.type) ? spec.type : undefined;
+      if (!type) throw new Invalid(400, 'bad_tools', t('ws.paramType', {name, param}));
+      const text = String(spec.description ?? '').trim().slice(0, 300);
+      const choices = type === 'string' && Array.isArray(spec.enum)
+        ? [...new Set(spec.enum.map(value => String(value).trim()).filter(Boolean))].slice(0, LIMITS.choices) : [];
+      properties[param] = {type, ...(text ? {description: text} : {}), ...(choices.length ? {enum: choices} : {})};
+    }
+    const required = (Array.isArray(tool.parameters?.required) ? tool.parameters.required : []).filter(param => param in properties);
+    return {name, description, parameters: {type: 'object', properties, ...(required.length ? {required} : {})}};
+  });
+}
+
+/** The folders added as workspaces, kept in one JSON file (mode 600) beside the LiveCode config. */
+class FolderStore {
+  constructor(path, taken, home) {
+    Object.assign(this, {path, taken, home, folders: undefined});
+  }
+
+  async load() {
+    if (this.folders) return this.folders;
+    const saved = JSON.parse(await readFile(this.path, 'utf8').catch(() => '{}') || '{}');
+    this.folders = Array.isArray(saved.workspaces) ? saved.workspaces.filter(w => typeof w?.name === 'string' && typeof w.path === 'string') : [];
+    return this.folders;
+  }
+
+  async save() {
+    await mkdir(dirname(this.path), {recursive: true});
+    const temporary = `${this.path}.${process.pid}.tmp`;
+    await writeFile(temporary, `${JSON.stringify({version: 1, workspaces: this.folders}, null, 2)}\n`, {mode: 0o600});
+    await rename(temporary, this.path);
+  }
+
+  async find(name) {
+    return (await this.load()).find(folder => folder.name === name);
+  }
+
+  /** The fields a page sends, checked: a title, what it is, what to do there, a real folder, the tools. */
+  async clean(body, t, current) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Invalid(400, 'bad_body', t('api.badBody'));
+    const title = String(body.title ?? '').trim();
+    if (!title || title.length > 80) throw new Invalid(400, 'bad_title', t('ws.title'));
+    const what = String(body.what ?? '').trim().slice(0, 800);
+    const interact = String(body.interact ?? '').trim().slice(0, 800);
+    const raw = String(body.path ?? '').trim();
+    const wanted = raw === '~' ? this.home : raw.startsWith('~/') ? join(this.home, raw.slice(2)) : raw;
+    if (!wanted.startsWith('/') && !/^[A-Za-z]:[\\/]/.test(wanted)) throw new Invalid(400, 'bad_folder', t('api.folderAbsolute'));
+    const path = await realpath(wanted).catch(() => undefined);
+    if (!path || !(await stat(path).catch(() => undefined))?.isDirectory()) throw new Invalid(400, 'bad_folder', t('api.folderMissing', {folder: wanted}));
+    if (path === sep || path === await realpath(this.home).catch(() => this.home)) throw new Invalid(400, 'bad_folder', t('ws.folderTooWide'));
+    const twin = (await this.load()).find(folder => folder.path === path && folder.name !== current?.name);
+    if (twin) throw new Invalid(409, 'duplicate', t('ws.folderAdded', {title: twin.title}));
+    return {title, what, interact, path, tools: cleanTools(body.tools, t)};
+  }
+
+  /** A name for links and the preview path: the title's letters, else the folder's, made unique. */
+  async freshName(title, path) {
+    const slug = text => text.normalize('NFKD').replace(/[^\w\s-]/g, '').trim().toLowerCase().replace(/[\s_]+/g, '-')
+      .replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+    const base = slug(title) || slug(basename(path)) || 'folder';
+    const used = new Set([...this.taken, ...(await this.load()).map(folder => folder.name)]);
+    let name = base;
+    for (let n = 2; used.has(name); n++) name = `${base}-${n}`;
+    return name;
+  }
+
+  async add(body, t) {
+    const fields = await this.clean(body, t);
+    const now = Math.round(Date.now() / 1000);
+    const folder = {name: await this.freshName(fields.title, fields.path), ...fields, created: now, updated: now};
+    this.folders.push(folder);
+    await this.save();
+    return folder;
+  }
+
+  async update(name, body, t) {
+    const folder = await this.find(name);
+    if (!folder) throw new Invalid(404, 'not_found', t('api.notFound'));
+    Object.assign(folder, await this.clean(body, t, folder), {updated: Math.round(Date.now() / 1000)});
+    await this.save();
+    return folder;
+  }
+
+  async remove(name, t) {
+    if (!(await this.find(name))) throw new Invalid(404, 'not_found', t('api.notFound'));
+    this.folders = this.folders.filter(folder => folder.name !== name);
+    await this.save();
+  }
+}
+
+/**
+ * options: {store, authorize, port, home}. `store`: the JSON file for added folders (none: starters only).
+ * `authorize(request)`: undefined to let a change through, else [status, code, message]. `port()`: this server's
+ * port, which a folder request must name in Host.
+ */
+export async function openBundledWorkspaces(options = {}) {
   const manifest = await readFile(join(seeds, 'workspaces.json'), 'utf8').catch(error => {
     if (error.code !== 'ENOENT') throw error;
     return undefined;
@@ -45,6 +225,8 @@ export async function openBundledWorkspaces() {
     const root = await realpath(join(seeds, workspace.name));
     return [workspace.name, {root, files: new Set(await listFiles(root))}];
   })));
+  const home = options.home ?? homedir();
+  const store = options.store ? new FolderStore(options.store, catalog.map(entry => entry.name), home) : undefined;
 
   async function serve(response, entry, file, contentType, head = false) {
     if (!entry?.files.has(file)) return send(response, 404, '{}');
@@ -55,11 +237,25 @@ export async function openBundledWorkspaces() {
     send(response, 200, head ? undefined : contents, contentType);
   }
 
-  const preview = createServer((request, response) => {
+  /** A file inside a folder, never outside it: no dot or node_modules part, a real path under the folder's. */
+  async function folderFile(folder, file) {
+    if (!file || file.split('/').some(part => !part || part === '..' || part.startsWith('.') || SKIP.has(part))) return undefined;
+    const root = await realpath(folder.path).catch(() => undefined);
+    const resolved = root ? await realpath(join(root, file)).catch(() => undefined) : undefined;
+    if (!resolved?.startsWith(root + sep)) return undefined;
+    const info = await stat(resolved).catch(() => undefined);
+    if (info?.isDirectory()) return folderFile(folder, `${file.replace(/\/$/, '')}/index.html`);
+    return info?.isFile() ? {resolved, info} : undefined;
+  }
+
+  const sameHost = (request, port) => [`127.0.0.1:${port}`, `localhost:${port}`].includes(String(request.headers.host ?? '').toLowerCase());
+
+  const preview = createServer(async (request, response) => {
     if (request.method !== 'GET' && request.method !== 'HEAD') return send(response, 405, '{}');
     const {pathname} = new URL(request.url, 'http://localhost');
     const [, name, ...parts] = pathname.split('/');
-    if (!entries.has(name)) return send(response, 404, '{}');
+    const folder = entries.has(name) ? undefined : await store?.find(name);
+    if (!entries.has(name) && !folder) return send(response, 404, '{}');
     if (!parts.length) {
       response.writeHead(302, {location: `/${name}/`});
       return response.end();
@@ -70,23 +266,94 @@ export async function openBundledWorkspaces() {
     } catch {
       return send(response, 400, '{}');
     }
-    void serve(response, entries.get(name), file, types[extname(file)], request.method === 'HEAD');
+    if (!folder) return void serve(response, entries.get(name), file, types[extname(file)], request.method === 'HEAD');
+    if (!sameHost(request, previewPort)) return send(response, 403, '{}');
+    const found = await folderFile(folder, file);
+    if (!found) return send(response, 404, '{}');
+    const type = folderTypes[extname(found.resolved).toLowerCase()] ?? 'application/octet-stream';
+    if (request.method === 'HEAD') return send(response, 200, undefined, type);
+    send(response, 200, await readFile(found.resolved).catch(() => ''), type);
   });
   await once(preview.listen(0, '127.0.0.1'), 'listening');
   const previewPort = preview.address().port;
 
-  return function handleWorkspaceRequest(request, response, url) {
+  /** What the page shows of a folder: its card, where it is, its tools, whether it has a page to preview. */
+  async function described(folder) {
+    const page = Boolean(await folderFile(folder, 'index.html'));
+    return {name: folder.name, title: folder.title, what: folder.what, interact: folder.interact, path: folder.path,
+      tools: folder.tools ?? [], kind: 'local', has_page: page};
+  }
+
+  async function control(request, response, url, t) {
+    const refused = options.authorize?.(request) ?? (options.authorize ? undefined : [403, 'forbidden', t('api.badToken')]);
+    if (refused) {
+      request.resume();
+      return send(response, refused[0], JSON.stringify({ok: false, error: refused[1], message: refused[2]}));
+    }
+    if (!store) return send(response, 404, JSON.stringify({ok: false, error: 'not_found', message: t('api.notFound')}));
+    const [, name] = /^\/control\/workspaces(?:\/([\w-]+))?$/.exec(url.pathname) ?? [];
+    try {
+      if (request.method === 'DELETE' && name) {
+        await store.remove(name, t);
+        return send(response, 200, JSON.stringify({ok: true}));
+      }
+      if (!['POST', 'PUT'].includes(request.method) || (request.method === 'PUT') !== Boolean(name)) {
+        request.resume();
+        return send(response, 405, JSON.stringify({ok: false, error: 'method', message: t('api.notFound')}));
+      }
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of request) {
+        size += chunk.length;
+        if (size > 128 * 1024) throw new Invalid(413, 'too_large', t('api.tooLarge'));
+        chunks.push(chunk);
+      }
+      let body;
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null');
+      } catch {
+        throw new Invalid(400, 'bad_json', t('api.badJson'));
+      }
+      const folder = name ? await store.update(name, body, t) : await store.add(body, t);
+      send(response, 200, JSON.stringify({ok: true, workspace: await described(folder)}));
+    } catch (error) {
+      if (!(error instanceof Invalid)) throw error;
+      send(response, error.status, JSON.stringify({ok: false, error: error.code, message: error.message}));
+    }
+  }
+
+  return async function handleWorkspaceRequest(request, response, url) {
+    const t = tables[matchLanguage(request.headers['x-livecode-language']) ?? 'en'];
+    if (url.pathname === '/control/workspaces' || url.pathname.startsWith('/control/workspaces/'))
+      return control(request, response, url, t);
     if (request.method !== 'GET') return send(response, 405, '{}');
     if (url.pathname === '/demo/workspaces') {
-      return send(response, 200, JSON.stringify({preview_port: previewPort, read_only: true, workspaces}));
+      const local = store && options.port && sameHost(request, options.port())
+        ? await Promise.all((await store.load()).map(described)) : [];
+      return send(response, 200, JSON.stringify({preview_port: previewPort, read_only: true, workspaces, local,
+        can_add: Boolean(store && options.authorize)}));
     }
-    const [, name, action] = /^\/demo\/workspaces\/([\w-]+)\/(files|file)$/.exec(url.pathname) ?? [];
+    const [, name, action] = /^\/demo\/workspaces\/([\w-]+)\/(files|file|version)$/.exec(url.pathname) ?? [];
     const entry = entries.get(name);
-    if (!entry) return send(response, 404, '{}');
-    if (action === 'files') {
-      const files = [...entry.files].map(path => ({path, kind: 'text'}));
-      return send(response, 200, JSON.stringify({version: 'starter', files}));
+    if (entry) {
+      if (action === 'version') return send(response, 200, JSON.stringify({version: 'starter', page_version: 'starter', nav: null}));
+      if (action === 'files') {
+        const files = [...entry.files].map(path => ({path, kind: 'text'}));
+        return send(response, 200, JSON.stringify({version: 'starter', files}));
+      }
+      return void serve(response, entry, url.searchParams.get('path') ?? '', 'text/plain; charset=utf-8');
     }
-    return void serve(response, entry, url.searchParams.get('path') ?? '', 'text/plain; charset=utf-8');
+    const folder = name ? await store?.find(name) : undefined;
+    if (!folder || !options.port || !sameHost(request, options.port())) return send(response, 404, '{}');
+    if (action === 'version' || action === 'files') {
+      const files = await walk(folder.path);
+      const version = versionOf(files);
+      if (action === 'version') return send(response, 200, JSON.stringify({version, page_version: version, nav: null}));
+      return send(response, 200, JSON.stringify({version, files: files.map(({path, size}) => ({path, size, kind: kindOf(path)}))}));
+    }
+    const found = await folderFile(folder, url.searchParams.get('path') ?? '');
+    if (!found || kindOf(found.resolved) !== 'text') return send(response, 404, '{}');
+    if (found.info.size > LIMITS.text) return send(response, 413, JSON.stringify({ok: false, error: 'too_large'}));
+    send(response, 200, await readFile(found.resolved, 'utf8').catch(() => ''), 'text/plain; charset=utf-8');
   };
 }

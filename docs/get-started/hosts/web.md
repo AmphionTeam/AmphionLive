@@ -21,25 +21,49 @@ a coding agent by voice, use a terminal host ([Pi](pi.md), [Claude Code](claude-
    node serve.mjs                                   # or: pnpm --filter @amphionlive/host-web start
    ```
 
-3. Open `http://localhost:8790/app/`, tap the orb (or **Start conversation**) and allow the
-   microphone.
+3. Open `http://localhost:8790/app/`, tap the voice dock in the bottom-right corner (or
+   **Start conversation**) and allow the microphone.
 
 ## The page
 
 The left sidebar (a tab bar at the bottom on a phone) has four parts; the **AmphionLive**
-wordmark at the top left goes back to Chat.
+wordmark at the top left goes back to Chat. At the top right, **Language**, then the voice
+**Front end** (AmphionLive-1.0, and whether it answers) and the **Backend** (the computer or
+server agent that does delegated work, or the hosts installed on this computer); each opens
+its part of Settings.
 
 | Part | What is there |
 | --- | --- |
-| **Chat** | The crystal orb: tap it to start. In a call its clouds move faster with the sound, cool while you talk and warm while the assistant speaks. One stream holds the replies, your captions, the tools the assistant used and the backend's task cards (steps, files, output) as they arrive; **Attach text** under it sends pasted text without reading it aloud. The **Delegation ability** switch hands tasks to a backend; it is off until one is connected |
-| **Workspace** | The scenes a call can open with, and **Service calls** when the server has them |
-| **Settings** | **Voice front end** (model, voice, voice clone, prompt language, voice control, captions, audio; 本机配置's model server and shared voice settings when it is available), **Backend** (connected computers, the server agent, 本机配置's host plugins, install guides) and **Account** (keys, call history, memories, devices, sign out) |
+| **Chat** | One stream holds the replies, your captions, the tools the assistant used and the backend's task cards (steps, files, output) as they arrive; the box under it (**Paste code or text while speaking**) sends pasted text without reading it aloud. The **Delegation ability** switch hands tasks to a backend; it is off until one is connected |
+| **Workspace** | **Demos** (a plain call, a site, a game, a blank project), **Service calls** (a store drawn at random from the 80 in the conversation's language; **Draw another** changes it) and **My workspaces** (folders on this computer). Each shows what it is and what you can do there, and tabs for its page, its **Configuration** and its source files |
+| **Settings** | **Voice front end** (model, voice, voice clone, prompt language, voice control, captions, audio; 本机配置's model server and shared voice settings when it is available) and **Backend** (connected computers, the server agent, 本机配置's host plugins, install guides). **Account** (keys, call history, memories, devices) is there only on the online service |
 | **Help** | What each feature does; the voice model reads the same entries |
 
-The call goes on while another part is open: the orb then waits in the bottom-right corner,
-and tapping it goes back. When a scene has a page, or the backend builds one, the call
-switches to preview mode: the page fills the call area, the conversation stays beside it,
-and the orb moves to the page's corner.
+The voice dock sits in the bottom-right corner of every page: the crystal orb, what the call
+is doing, and its mute and end buttons. With no call it is frosted grey with a microphone, and
+tapping it starts a call without leaving the page, so settings can be changed by voice while
+they are in sight. In a call a blue ring breathes while it listens, turns green while it hears
+you, and the glass turns violet while the assistant speaks; muted, it goes grey with a red
+mark. While the front end cannot be reached, suggested actions float above the dock: check
+again, check the model server, change the server address, how to start one.
+
+When a workspace has a page, or the backend builds one, the call switches to preview mode:
+the conversation moves to the left and the page fills the right, with the same tabs.
+
+**Configuration** shows the system prompt the model reads, word for word with its tools
+message, and each tool with its parameters. In a call it is the copy the model server
+reports (`show_prompt`); otherwise the server's last copy for the same configuration, or
+the copy the page assembles from the serving prompt files (`GET /demo/prompt-template`,
+held to the server's own code by `tests/fixtures/web-prompt-cases.json`).
+
+**My workspaces** needs the page served on your own computer by `serve.mjs`, opened with the
+Local setup link. **Add a local folder** takes the folder, a name, what it is, what you can do
+there, and its tools, each tool and parameter filled in as fields (name, kind of value,
+choices, required, meaning). The voice model calls those tools during a call, and the
+folder's page in the preview answers them: it receives `{type: 'amphion.tool', id, name,
+arguments}` and posts back `{type: 'amphion.tool.result', id, result}` within 4 seconds (the
+Configuration tab shows the snippet). The folders are kept in `workspaces.json` beside the
+LiveCode config; removing one leaves its files alone.
 
 During a call the voice model can also use the page itself (**Settings → Voice front end →
 Voice control of this page**, on by default): open a part, read or change the voice, scene,
@@ -101,7 +125,7 @@ front end**, in the same tab. The page opened without the link shows how to get 
 
 | Section | What it does |
 | --- | --- |
-| Host plugins (各端插件) | Detects Pi, Claude Code, DSH and Codex CLI (on `PATH`, version) and whether LiveCode is installed and loaded in each, with its version |
+| Host plugins (各端插件) | Detects Pi, Claude Code, DSH and Codex CLI (on `PATH`, version) and whether LiveCode is installed and loaded in each, with its version. A row opens to its details: the program, where LiveCode loads from, the model its coding agent runs on and where that is set, and the voice front end. For Pi, **Launch** opens it in a new terminal window in a folder with voice already on (`LIVECODE_AUTOSTART=start`) |
 | Model server (模型服务) | Probes `GET /healthz` of the model server `serve.mjs` forwards to and of the configured `frontend.websocketUrl`: ready, model not ready (503), needs a key (401) or unreachable, with the round-trip time. The ChatGPT voice login and cloud Realtime APIs are not probed |
 | Voice settings (语音设置（各端共用）) | Edits the `frontend` section of the user config: the voice model (ChatGPT voice login, AmphionLive-1 delegation or Q&A, OpenAI Realtime), the model address, the voice, the prompt language, and the API key; and the top-level `language`, the interface language of Pi, Claude Code, Codex CLI and the DSH pet (**Follow the system** removes the key) |
 
