@@ -76,6 +76,8 @@ export function liveActions(shell: ActionShell): LiveAction[] {
     {value: 'remember off', description: text('action.rememberOff', {product})},
     {value: 'devices', description: text('action.devices')},
     {value: 'config', description: text('action.config')},
+    {value: 'login', description: text('action.login')},
+    {value: 'logout', description: text('action.logout')},
     {value: 'voice', description: text('action.voice')},
     {value: 'record', description: text('action.record'), lab: true},
     {value: 'record on', description: text('action.recordOn'), lab: true},

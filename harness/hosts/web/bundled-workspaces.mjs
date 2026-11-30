@@ -157,8 +157,9 @@ class FolderStore {
   /** The fields a page sends, checked: a title, what it is, what to do there, a real folder, the tools. */
   async clean(body, t, current) {
     if (!body || typeof body !== 'object' || Array.isArray(body)) throw new Invalid(400, 'bad_body', t('api.badBody'));
-    const title = String(body.title ?? '').trim();
-    if (!title || title.length > 80) throw new Invalid(400, 'bad_title', t('ws.title'));
+    // A folder may go without a name: it is Untitled, as the page sends it in its language.
+    const title = String(body.title ?? '').trim() || 'Untitled';
+    if (title.length > 80) throw new Invalid(400, 'bad_title', t('ws.title'));
     const what = String(body.what ?? '').trim().slice(0, 800);
     const interact = String(body.interact ?? '').trim().slice(0, 800);
     const raw = String(body.path ?? '').trim();

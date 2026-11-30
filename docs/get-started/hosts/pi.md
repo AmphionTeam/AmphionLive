@@ -51,10 +51,27 @@ Pi loads the extension at startup, so restart Pi after installing or updating it
 | `/live devices` | [Pick the microphone and speaker](../../user-guide/switches.md#devices) |
 | `/live status` | Show the voice frontend in use |
 | `/live config [field [value]]` | Show or edit the `frontend` while voice is off ([voice frontends](../../user-guide/voice-frontends.md)) |
+| `/live login`, `/live logout` | Sign this computer in to (or out of) the AmphionLive account of the server the `amphionlive-1` front end runs on. See below |
 | `/live voice [name]` | [Pick the voice](../../user-guide/switches.md#voice) of a configured frontend |
 | `/live record on`, `/live record off` | [Record voice sessions](../../user-guide/switches.md#recording-internal) (internal) |
 | `/live export` | Pick one past session, or `all`, and write it as JSON (internal) |
 | `/live mode qa`, `/live mode delegation`, `/live qa`, `/live delegation` | FlexiSLM only: Q&A or delegation, as a new voice session (internal) |
+
+### Signing in to an AmphionLive account
+
+When the voice front end is AmphionLive on a server (`frontend.provider` `amphionlive-1`, `frontend.websocketUrl`
+its address) and no API key is set, Pi uses your account there.
+
+1. Run `/live login`. Pi shows a code and opens the server's approval page with the code filled in.
+2. Approve it there while signed in. Pi keeps waiting in the background.
+3. Once approved, the sign-in is saved in `account.json` beside your config, readable only by you.
+
+The sign-in is per computer, so Claude Code and Codex CLI on the same computer use it too (DSH does not yet). Each voice start makes
+a fresh access token from it; the refresh token rotates and is saved again. `/live logout` signs the computer out.
+
+The browser client's **Settings → Agent backend → Sign in & launch** does it in one click:
+- It opens Pi with `LIVECODE_AUTOSTART='login start'`. Pi signs in, then turns voice on once the code is approved.
+- A page that is itself signed in to the same server approves the code by itself, so no approval page opens.
 
 LiveCode also gives Pi's coding agent two tools:
 
@@ -103,7 +120,7 @@ expand it, each with a note saying which it is. Dividers mark each session:
 | Exports (internal) | `~/.pi/agent/livecode-exports/` | None |
 | Sessions `/live export` lists | `~/.pi/agent/sessions/` | `PI_CODING_AGENT_DIR` (its `sessions/`) |
 | Diagnostics | Not kept | `LIVECODE_LOG`, a file path |
-| Voice at startup | Off until `/live` | `LIVECODE_AUTOSTART=start` (or any `/live` action) runs it when the first interactive session starts; the browser client's **Settings → Backend → Launch** sets it |
+| Voice at startup | Off until `/live` | `LIVECODE_AUTOSTART=start` (or any `/live` action) runs it when the first interactive session starts; the browser client's **Settings → Agent backend → Launch** sets it, and **Sign in & launch** sets `login start` |
 
 File formats are in [datasets](../../recording/datasets.md), the full list in
 [configuration](../../reference/configuration.md#where-livecode-stores-data).

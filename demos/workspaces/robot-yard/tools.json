@@ -1,7 +1,7 @@
 [
   {
     "name": "move_robot",
-    "description": "Move the robot on the game board, one or more straight moves in order, one cell per step. Each move stops early at a wall or the edge of the board; the robot pushes a box that is in its way (one box at a time; a box cannot be pushed into a wall, the edge or another object) and picks up stars and the key it passes over. A blocked move ends the sequence. Returns where the robot ended up and what happened.",
+    "description": "Move the robot on the game board, one or more straight moves in order, one cell per step. Each move stops early at a wall, a locked door or the edge of the board; the robot picks up stars and the key it passes over, and opens the door when it carries the key. After every step of the robot the guards come one cell closer (a slow guard every other step); if one reaches the robot, or the robot walks into one, it is caught and the challenge is lost. Returns where the robot ended up, what happened, where the guards are and how far the nearest one is.",
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -18,7 +18,7 @@
   },
   {
     "name": "go_to",
-    "description": "Walk the robot along the shortest free path to a target, never pushing boxes: an object on the board (flag, star, key, door, red_box, blue_box, red_pad, blue_pad; for a box or the door it stops next to it) or a cell such as C4 (columns A-I, rows 1-7). To push a box, use move_robot.",
+    "description": "Walk the robot along the shortest free path to a target, around walls and guards: an object on the board (flag, star, key, door; for a locked door it stops next to it) or a cell such as C4 (columns A-I, rows 1-7). The guards move as it walks, so it can still be caught; use move_robot to take a different way.",
     "parameters": {
       "type": "object",
       "additionalProperties": false,
@@ -28,14 +28,14 @@
       "properties": {
         "target": {
           "type": "string",
-          "description": "an object name (flag, star, key, door, red_box, blue_box, red_pad, blue_pad) or a cell like C4"
+          "description": "an object name (flag, star, key, door) or a cell like C4"
         }
       }
     }
   },
   {
     "name": "look",
-    "description": "Describe the board: the current challenge and its goal, where the robot is, where every object is, and what is left to do.",
+    "description": "Describe the board: the current challenge and its goal, where the robot is, where the guards are and how they move, how far the nearest guard is, where every object is, and what is left to do.",
     "parameters": {
       "type": "object",
       "additionalProperties": false,

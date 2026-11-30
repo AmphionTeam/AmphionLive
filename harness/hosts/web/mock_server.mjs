@@ -829,6 +829,7 @@ class MockAuth {
     this.live = () => []; // set by the server: the WebSocket sessions in progress
     this.queued = () => [];
     this.deviceCodes = new Map(options.deviceCodes.map(code => [code, 'pending']));
+    this.deviceGrants = new Map(); // device_code -> {user_code, client_name, expires, interval, last_poll}: /auth/device/code
     this.ids = 0;
     this.stats = {redeemed: 0, refreshed: 0, tickets: 0, ticketsUsed: 0, approvals: []};
   }
@@ -861,6 +862,16 @@ class MockAuth {
     res.setHeader('Set-Cookie', `${COOKIE}=${refresh}; HttpOnly; Secure; SameSite=Strict; Path=/auth; Max-Age=2592000`);
     return {ok: true, access_token: access, token_type: 'Bearer', expires_in: Math.round(this.options.accessTtlMs / 1000),
       user: this.users.get(user)};
+  }
+
+  /** Tokens for a host (device sign-in, refresh from the body): the refresh token in the reply, no cookie. */
+  issueInBody(user, session) {
+    const access = `at_${randomBytes(18).toString('hex')}`;
+    const refresh = `rt_${randomBytes(18).toString('hex')}`;
+    this.access.set(access, {user, exp: Date.now() + this.options.accessTtlMs});
+    this.refresh.set(refresh, {user, session});
+    return {ok: true, access_token: access, refresh_token: refresh, token_type: 'Bearer',
+      expires_in: Math.round(this.options.accessTtlMs / 1000), user: this.users.get(user)};
   }
 
   async handle(req, res, url) {
@@ -901,12 +912,49 @@ class MockAuth {
       this.stats.redeemed += 1;
       return send(200, this.issue(id, res, session));
     }
+    // A host signs in like a TV (RFC 8628), as the gateway does: it asks for a code, the person approves the code
+    // on a signed-in page, the host polls until then and gets a refresh token in the body (never a cookie).
+    if (path === '/auth/device/code' && req.method === 'POST') {
+      const deviceCode = `lcd_${randomBytes(24).toString('base64url')}`;
+      const raw = randomBytes(8).toString('hex').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8).padEnd(8, 'X');
+      const userCode = `${raw.slice(0, 4)}-${raw.slice(4)}`;
+      const interval = this.options.deviceInterval ?? 5;
+      this.deviceGrants.set(deviceCode, {user_code: userCode, client_name: String(body.client_name ?? 'pi').slice(0, 64),
+        expires: Date.now() / 1000 + 600, interval, last_poll: 0});
+      this.deviceCodes.set(userCode, 'pending');
+      const base = `http://${req.headers.host}`;
+      return send(200, {ok: true, device_code: deviceCode, user_code: userCode, expires_in: 600, interval,
+        verification_uri: `${base}/app/device`, verification_uri_complete: `${base}/app/device?code=${userCode}`});
+    }
+    if (path === '/auth/device/token' && req.method === 'POST') {
+      const grant = this.deviceGrants.get(String(body.device_code ?? ''));
+      if (!grant) return send(400, {ok: false, error: 'invalid_grant'});
+      const now = Date.now() / 1000;
+      if (grant.expires < now) return send(400, {ok: false, error: 'expired_token'});
+      if (grant.last_poll && now - grant.last_poll < grant.interval) {
+        grant.last_poll = now;
+        grant.interval += 5;
+        return send(400, {ok: false, error: 'slow_down'});
+      }
+      grant.last_poll = now;
+      const status = this.deviceCodes.get(grant.user_code);
+      if (status === 'pending') return send(400, {ok: false, error: 'authorization_pending'});
+      if (status !== 'approved' || !grant.user) return send(400, {ok: false, error: 'access_denied'});
+      this.deviceGrants.delete(String(body.device_code));
+      const session = this.id('s');
+      this.sessions.set(session, {family: session, user: grant.user, client: 'pi', label: grant.client_name,
+        expires: now + 30 * 86400});
+      return send(200, this.issueInBody(grant.user, session));
+    }
     if (path === '/auth/refresh' && req.method === 'POST') {
-      const entry = cookie && this.refresh.get(cookie);
+      // The browser's token comes in its cookie; a host's in the body, and its new one goes back in the body.
+      const fromBody = !cookie && typeof body.refresh_token === 'string';
+      const token = fromBody ? body.refresh_token : cookie;
+      const entry = token && this.refresh.get(token);
       if (!entry) return send(401, {ok: false, error: 'missing_token'});
-      this.refresh.delete(cookie); // rotation
+      this.refresh.delete(token); // rotation
       this.stats.refreshed += 1;
-      return send(200, this.issue(entry.user, res, entry.session));
+      return send(200, fromBody ? this.issueInBody(entry.user, entry.session) : this.issue(entry.user, res, entry.session));
     }
     if (path === '/auth/logout' && req.method === 'POST') {
       const entry = cookie && this.refresh.get(cookie);
@@ -1061,6 +1109,7 @@ class MockAuth {
       const code = String(body.user_code ?? '').toUpperCase();
       if (this.deviceCodes.get(code) !== 'pending') return send(400, {ok: false, error: 'invalid_code'});
       this.deviceCodes.set(code, body.approve ? 'approved' : 'denied');
+      for (const grant of this.deviceGrants.values()) if (grant.user_code === code) grant.user = user;
       this.stats.approvals.push({code, approve: !!body.approve, user});
       if (body.approve) {
         const id = this.id('s');

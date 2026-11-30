@@ -12,7 +12,9 @@
  * given for `/live export`, records sessions, and brings the full-duplex
  * frontends.
  */
+import {spawn} from 'node:child_process';
 import {existsSync} from 'node:fs';
+import {hostname} from 'node:os';
 import {basename, dirname, join} from 'node:path';
 import type {
   AgentMessageKind,
@@ -85,6 +87,23 @@ const FLEXISLM_MODES = ['delegation', 'qa'] as const;
 const CODEX_VOICE_MODEL = 'gpt-live-1-codex';
 /** A session voice opened on demand closes after this much quiet. */
 const ON_DEMAND_IDLE_MS = 30_000;
+
+/** Opens a link in the default browser, quietly: where there is none (SSH, a server) the notice still shows it. */
+function openInBrowser(url: string): void {
+  const [command, args]: [string, string[]] =
+    process.platform === 'darwin'
+      ? ['open', [url]]
+      : process.platform === 'win32'
+        ? ['cmd', ['/c', 'start', '', url]]
+        : ['xdg-open', [url]];
+  try {
+    const child = spawn(command, args, {detached: true, stdio: 'ignore'});
+    child.on('error', () => undefined);
+    child.unref();
+  } catch {
+    // nothing to open it with
+  }
+}
 
 type Level = 'info' | 'warning' | 'error';
 
@@ -178,6 +197,8 @@ export class LiveCodeController {
   private readonly lockToken = Symbol('livecode-microphone-owner');
   private session: LiveSession | undefined;
   private startPromise: Promise<void> | undefined;
+  /** The code a /live login is waiting to have approved. */
+  private loginCode: string | undefined;
   private stopPromise: Promise<void> | undefined;
   private deviceSelection: DeviceSelection | undefined;
   private recorder: SessionRecorder | undefined;
@@ -307,6 +328,8 @@ export class LiveCodeController {
     else if (action === 'setup') await this.setup();
     else if (action === 'remember on' || action === 'remember off')
       await this.setRemember(action === 'remember on');
+    else if (action === 'login' || action === 'login start') await this.login(action === 'login start');
+    else if (action === 'logout') await this.logout();
     else if (action === 'remember') this.reportRemember();
     else if (own) await own();
     else if ((SWITCH_VERBS as readonly string[]).includes(verb))
@@ -587,9 +610,9 @@ export class LiveCodeController {
         harness: this.adapter,
         owner: this.lockToken,
         createAudioEngine: () => createAudioEngine(this.dependencies),
-        createFrontend: () =>
+        createFrontend: async () =>
           realtime.selectFrontend({
-            realtime: this.realtimeOverrides(),
+            realtime: await this.voiceOverrides(),
             configPath: this.dependencies.configPath,
             createFrontendProvider: this.dependencies.createFrontendProvider,
             codex: async () => this.createProvider(await this.adapter.getCodexCredential()),
@@ -931,6 +954,87 @@ export class LiveCodeController {
   /** The user's own config file: remembered switches live here, saved memories beside it. */
   private userConfigFile(): string {
     return this.dependencies.configPath ?? userConfigPath();
+  }
+
+  // ---- Account sign-in ------------------------------------------------------------
+
+  /**
+   * The front-end settings for a voice start. When the AmphionLive front end on a server has no key set and this
+   * computer is signed in to that server (/live login), the account's access token goes in as the key.
+   */
+  private async voiceOverrides(): Promise<Partial<RealtimeApiOptions> | undefined> {
+    const overrides = this.realtimeOverrides();
+    const frontend = this.configuredFrontend();
+    if (!frontend?.websocketUrl || frontend.apiKey?.trim() || !FLEXISLM_FRONTENDS.includes(frontend.provider ?? ''))
+      return overrides;
+    const {AccountError, accountAccessToken, gatewayOrigin} = await import('@amphionlive/core');
+    try {
+      const token = await accountAccessToken(this.userConfigFile(), frontend.websocketUrl);
+      return token ? {...overrides, apiKey: token} : overrides;
+    } catch (error) {
+      if (error instanceof AccountError && error.code === 'signed_out') {
+        throw new Error(
+          text('login.ended', {server: gatewayOrigin(frontend.websocketUrl), command: this.live('login')})
+        );
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * /live login: signs this computer in to the account of the server its AmphionLive front end runs on (RFC 8628).
+   * It shows the code and opens the page to approve it, then waits in the background; the AmphionLive page on this
+   * computer approves a waiting code by itself (it reads login-pending.json). `startAfter`: voice comes on once
+   * signed in (a Pi launched from that page to sign in and talk).
+   */
+  private async login(startAfter = false): Promise<void> {
+    const frontend = this.configuredFrontend();
+    if (!frontend?.websocketUrl || !FLEXISLM_FRONTENDS.includes(frontend.provider ?? '')) {
+      this.notify(text('login.noServer', {command: this.live('config')}), 'warning');
+      return;
+    }
+    if (this.loginCode) {
+      this.notify(text('login.busy', {code: this.loginCode}));
+      return;
+    }
+    const core = await import('@amphionlive/core');
+    const origin = core.gatewayOrigin(frontend.websocketUrl);
+    const config = this.userConfigFile();
+    const grant = await core.startDeviceLogin(origin, `${this.shell.product} · ${hostname()}`);
+    const link = grant.verification_uri_complete ?? grant.verification_uri;
+    const pending = core.pendingLoginPath(config);
+    await core.writePendingLogin(pending, {server: origin, user_code: grant.user_code, verification_uri: link,
+      client_name: this.shell.product, expires: Date.now() + grant.expires_in * 1000, pid: process.pid});
+    // Launched by the page to sign in, the page approves the code; otherwise the approval page opens.
+    const byPage = process.env.LIVECODE_LOGIN_BROWSER === '0';
+    if (!byPage) openInBrowser(link);
+    this.notify(text(byPage ? 'login.page' : 'login.open', {code: grant.user_code, link}));
+    this.loginCode = grant.user_code;
+    void core
+      .waitForApproval(origin, grant)
+      .then(async tokens => {
+        await core.saveAccount(core.accountPath(config), {server: origin, refresh_token: tokens.refresh_token,
+          ...(tokens.user ? {user: tokens.user} : {}), saved: Date.now()});
+        this.notify(text('login.done', {server: origin, name: tokens.user?.display_name ?? tokens.user?.id ?? '—'}));
+        if (startAfter && !this.running) await this.start();
+      })
+      .catch(error => {
+        const code = error instanceof core.AccountError ? error.code : '';
+        if (code === 'access_denied') this.notify(text('login.denied'), 'warning');
+        else if (code === 'expired_token') this.notify(text('login.expired', {command: this.live('login')}), 'warning');
+        else this.notify(text('login.failed', {reason: failureReason(error)}), 'error');
+      })
+      .finally(() => {
+        this.loginCode = undefined;
+        void core.clearPendingLogin(pending);
+      });
+  }
+
+  /** /live logout: the server forgets this computer's sign-in and account.json goes. */
+  private async logout(): Promise<void> {
+    const {signOut} = await import('@amphionlive/core');
+    const account = await signOut(this.userConfigFile());
+    this.notify(account ? text('logout.done', {server: account.server}) : text('logout.none'));
   }
 
   // ---- Agent notices ------------------------------------------------------------

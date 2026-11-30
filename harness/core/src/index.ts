@@ -26,6 +26,21 @@ export {MicrophoneBusyError, failureReason, microphoneLock} from './host-support
 export {DRAFT_REFINE_PROMPT, draftCompletion, refinedDraft} from './draft.js';
 export {startLiveSession} from './session-host.js';
 export {MemoryFile, memoriesBeside} from './memories.js';
+export {
+  AccountError,
+  accountAccessToken,
+  accountPath,
+  clearPendingLogin,
+  gatewayOrigin,
+  loadAccount,
+  pendingLoginPath,
+  saveAccount,
+  signOut,
+  startDeviceLogin,
+  waitForApproval,
+  writePendingLogin,
+} from './account.js';
+export type {AccountUser, DeviceGrant, PendingLogin, SavedAccount} from './account.js';
 export type {FrontendChoice, LiveSession, LiveSessionPlan, StartedSession} from './session-host.js';
 export {
   LONG_PASTE_CHARS,

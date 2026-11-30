@@ -239,6 +239,56 @@ h1 {
   background: var(--key);
 }
 
+/* A guard: a red ghost with eyes; the fast one darker. It slides one cell for each of the robot's steps. */
+.guard .ghost {
+  width: 70%;
+  height: 74%;
+  border-radius: 50% 50% 18% 18%;
+  background: var(--red, #e5484d);
+  position: relative;
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--red, #e5484d) 65%, black);
+  animation: hover 1.2s ease-in-out infinite;
+}
+
+.guard.fast .ghost {
+  background: #b42318;
+}
+
+.guard .ghost::before,
+.guard .ghost::after {
+  content: '';
+  position: absolute;
+  top: 30%;
+  width: 22%;
+  height: 22%;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: inset 0.12em 0 0 0.05em #1f2328;
+}
+
+.guard .ghost::before {
+  left: 20%;
+}
+
+.guard .ghost::after {
+  right: 20%;
+}
+
+@keyframes hover {
+  50% {
+    transform: translateY(-6%);
+  }
+}
+
+.robot.caught .body {
+  background: color-mix(in srgb, var(--robot) 40%, #9aa0a6);
+  transform: rotate(-12deg);
+}
+
+.banner.lost strong {
+  color: var(--red, #e5484d);
+}
+
 .banner[hidden] {
   display: none;
 }

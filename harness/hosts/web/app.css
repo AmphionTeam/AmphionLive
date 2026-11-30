@@ -32,7 +32,7 @@ body {
 [hidden] { display: none !important; }
 @keyframes enter-call-view { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: no-preference) {
-  .view.call-transition { animation: enter-call-view 180ms ease-out; }
+  .view.call-transition { animation: enter-call-view 320ms cubic-bezier(.4, 0, .2, 1); }
 }
 a { color: var(--accent); }
 .mono { font-family: var(--mono); }
@@ -473,7 +473,7 @@ input[type="number"].input { -moz-appearance: textfield; }
 .task { padding: 16px; background: transparent; }
 .task > summary { list-style: none; }
 .task > summary::-webkit-details-marker { display: none; }
-.task > summary .task-head { display: grid; width: 100%; grid-template-columns: auto minmax(0, 1fr) auto;
+.task > summary .task-head { display: grid; width: 100%; grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: start; gap: 10px; }
 .task-title { white-space: normal; overflow: visible; overflow-wrap: anywhere; font-size: 15px; line-height: 1.6; }
 .task > summary::after { content: '展开'; display: block; font-size: 12px; color: var(--faint); margin-top: 8px; }
@@ -616,8 +616,6 @@ button:not(:disabled) { cursor: pointer; }
 .service-head { display: flex; flex-direction: column; gap: 4px; }
 .service-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .service-title h2 { margin: 0; font-size: 20px; font-weight: 600; }
-.service-badge { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: var(--raised); color: var(--muted); }
-.service-badge.test { background: var(--accent-soft); color: var(--accent-text); }
 .service-meta { margin: 0; font-size: 13px; color: var(--muted); }
 .service-customer { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-left: 2px solid var(--line-strong);
   font-size: 13px; color: var(--text-2); }
@@ -625,8 +623,11 @@ button:not(:disabled) { cursor: pointer; }
 .service-order code { font: 12px var(--mono); color: var(--accent-text); }
 
 /* 提示词与工具: the system message and tools block a call's model reads (also the store details above). */
-.prompt-details { flex: none; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.prompt-details { flex: none; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); overflow: hidden; }
+.task-elapsed { flex: none; margin-left: auto; color: var(--faint); font-size: 12px; }
+.task[data-status="running"] .task-elapsed { color: var(--accent-text); }
 .prompt-details[open] { flex: 1 1 0; min-height: 240px; overflow: auto; }
+.prompt-details > summary { border-radius: 7px 7px 0 0; }
 .prompt-details > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; cursor: pointer;
   font-size: 13px; color: var(--text-2); position: sticky; top: 0; background: var(--surface); }
 .prompt-details > summary [data-icon] { color: var(--muted); }

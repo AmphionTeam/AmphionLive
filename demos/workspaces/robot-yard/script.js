@@ -1,5 +1,6 @@
-// Robot Yard: a grid puzzle the voice assistant plays through tool calls (tools.json), or you play with the arrow keys.
-// The web app around this page posts {type: 'amphion.tool', id, name, arguments} and gets back
+// Robot Yard: a chase on a grid. Guards follow the robot, one step for each of its steps (a slow one every other step);
+// reach the goal before one catches it. The voice assistant plays it through tool calls (tools.json), or you play it
+// with the arrow keys. The web app around this page posts {type: 'amphion.tool', id, name, arguments} and gets back
 // {type: 'amphion.tool.result', id, result}; result is the compact JSON the voice model reads and speaks from.
 
 const CONFIG = {
@@ -8,11 +9,11 @@ const CONFIG = {
   rows: 7,
 };
 
-// Legend: . floor, # wall, @ robot, F flag, * star, r red box, u blue box, x red pad, o blue pad, k key, D door.
+// Legend: . floor, # wall, @ robot, F flag, * star, k key, D door, g guard (moves every other step), G guard (every step).
 const LEVELS = [
   {
-    title: {zh: '走到旗子', en: 'Reach the flag'},
-    goal: {zh: '把机器人开到绿色旗子那里。', en: 'Drive the robot onto the green flag.'},
+    title: {zh: '跑向旗子', en: 'Run for the flag'},
+    goal: {zh: '守卫在后面追：赶在它抓住你之前跑到旗子。', en: 'A guard is after you: reach the flag before it catches you.'},
     win: 'flag',
     map: [
       '.........',
@@ -21,54 +22,26 @@ const LEVELS = [
       '...###...',
       '.........',
       '.......F.',
-      '.........',
+      'g........',
     ],
   },
   {
-    title: {zh: '收集星星', en: 'Collect the stars'},
-    goal: {zh: '拿到全部三颗星星。', en: 'Pick up all three stars.'},
+    title: {zh: '边跑边捡星星', en: 'Stars on the run'},
+    goal: {zh: '躲开守卫，拿到全部三颗星星。', en: 'Pick up all three stars without getting caught.'},
     win: 'stars',
     map: [
-      '*........',
+      '*.......g',
       '...#.....',
-      '.@.#..*..',
+      '.@.#.....',
       '...#.....',
       '.........',
-      '....*....',
-      '.........',
-    ],
-  },
-  {
-    title: {zh: '推箱子', en: 'Push the box'},
-    goal: {zh: '把红色箱子推到红色区域上。', en: 'Push the red box onto the red pad.'},
-    win: 'boxes',
-    map: [
-      '.........',
-      '.........',
-      '.@..r....',
-      '.........',
-      '.........',
-      '....x....',
-      '.........',
-    ],
-  },
-  {
-    title: {zh: '两个箱子', en: 'Two boxes'},
-    goal: {zh: '红箱子放到红色区域，蓝箱子放到蓝色区域。', en: 'Red box onto the red pad, blue box onto the blue pad.'},
-    win: 'boxes',
-    map: [
-      '.........',
-      '.r....u..',
-      '.........',
-      '....@....',
-      '...#.#...',
-      '.x....o..',
-      '.........',
+      '..*......',
+      '.*.......',
     ],
   },
   {
     title: {zh: '钥匙和门', en: 'Key and door'},
-    goal: {zh: '先拿钥匙，打开门，再走到旗子。', en: 'Get the key, open the door, then reach the flag.'},
+    goal: {zh: '拿到钥匙，打开门，再跑到旗子。', en: 'Get the key, open the door, then reach the flag.'},
     win: 'flag',
     map: [
       '....#....',
@@ -77,10 +50,65 @@ const LEVELS = [
       '..@.D....',
       '....#....',
       '....#....',
-      '....#....',
+      'g...#....',
+    ],
+  },
+  {
+    title: {zh: '快速守卫', en: 'A fast guard'},
+    goal: {zh: '这个守卫和你一样快：别往它那边走，跑到旗子。', en: 'This guard is as fast as you: keep away from it and reach the flag.'},
+    win: 'flag',
+    map: [
+      'G........',
+      '.###.###.',
+      '.........',
+      '.#.###.#.',
+      '....@....',
+      '.###.###.',
+      '........F',
+    ],
+  },
+  {
+    title: {zh: '两个守卫', en: 'Two guards'},
+    goal: {zh: '两个守卫从两边包抄：跑到左下角的旗子。', en: 'Two guards close in from both sides: reach the flag in the bottom-left corner.'},
+    win: 'flag',
+    map: [
+      'g........',
+      '.........',
+      '..##.##..',
+      '....@....',
+      '..##.##..',
+      '.........',
+      'F.......g',
     ],
   },
 ];
+
+// The page speaks the app's language: ?lang=en|zh from the preview, else the last one used, else the browser's.
+const LANG = (() => {
+  let lang = new URLSearchParams(location.search).get('lang');
+  try {
+    if (lang === 'en' || lang === 'zh') localStorage.setItem('lang', lang);
+    else lang = localStorage.getItem('lang');
+  } catch {
+    // storage blocked: the query or the browser decides
+  }
+  return lang === 'en' || lang === 'zh' ? lang : /^zh/i.test(navigator.language) ? 'zh' : 'en';
+})();
+const TEXT = {
+  zh: {
+    label: (n, of) => `挑战 ${n} / ${of}`, ready: '用语音指挥机器人躲开守卫，也可以用方向键。', restart: '重来', prev: '上一关', next: '下一关',
+    done: '完成！', caught: '被抓住了！', again: '说「重来」再试一次。', nextHint: n => `说「下一关」继续，或者选择挑战 ${n}`, last: '全部挑战都完成了！',
+    moved: (dir, n, stopped) => `向${{up: '上', down: '下', left: '左', right: '右'}[dir]} ${n} 格${stopped ? '（被挡住）' : ''}`,
+    walked: label => `走到了 ${label}`, board: '游戏棋盘',
+  },
+  en: {
+    label: (n, of) => `Challenge ${n} of ${of}`, ready: 'Steer the robot by voice, away from the guards, or use the arrow keys.', restart: 'Restart',
+    prev: 'Previous', next: 'Next', done: 'Done!', caught: 'Caught!', again: 'Say "restart" to try again.',
+    nextHint: n => `Say "next" to go on, or pick challenge ${n}`, last: 'Every challenge is done!',
+    moved: (dir, n, stopped) => `${dir} ${n} cell${n === 1 ? '' : 's'}${stopped ? ' (blocked)' : ''}`,
+    walked: label => `Walked to ${label}`, board: 'Game board',
+  },
+}[LANG];
 
 const DIRECTIONS = {
   up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0],
@@ -92,19 +120,15 @@ const OBJECT_NAMES = {
   star: 'star', stars: 'star', 星星: 'star', 星: 'star',
   key: 'key', 钥匙: 'key',
   door: 'door', 门: 'door',
-  red_box: 'red_box', 'red box': 'red_box', 红箱子: 'red_box', 红色箱子: 'red_box',
-  blue_box: 'blue_box', 'blue box': 'blue_box', 蓝箱子: 'blue_box', 蓝色箱子: 'blue_box',
-  red_pad: 'red_pad', 'red pad': 'red_pad', 红色区域: 'red_pad', 红区: 'red_pad', 红垫子: 'red_pad',
-  blue_pad: 'blue_pad', 'blue pad': 'blue_pad', 蓝色区域: 'blue_pad', 蓝区: 'blue_pad', 蓝垫子: 'blue_pad',
 };
 
 const $ = id => document.getElementById(id);
 const board = $('board');
 
 let level = 0;
-let state; // {robot: {c, r}, walls: Set, pads: [{c, r, color}], items: [{kind, c, r, color, gone}], hasKey, done}
+let state; // {robot: {c, r}, walls: Set, items: [{kind, c, r, gone}], guards: [{c, r, speed, progress}], hasKey, done, caught}
 let cells = []; // [r][c] -> cell element
-let pieces = new Map(); // item or 'robot' -> element
+let pieces = new Map(); // item, guard or 'robot' -> element
 let animating = Promise.resolve();
 
 // ------------------------------------------------------------------ coordinates
@@ -112,7 +136,9 @@ let animating = Promise.resolve();
 const name = (c, r) => `${CONFIG.columns[c]}${r + 1}`;
 const inside = (c, r) => c >= 0 && c < CONFIG.columns.length && r >= 0 && r < CONFIG.rows;
 const itemAt = (c, r) => state.items.find(item => !item.gone && item.c === c && item.r === r);
+const guardAt = (c, r) => state.guards.find(guard => guard.c === c && guard.r === r);
 const isWall = (c, r) => state.walls.has(`${c},${r}`);
+const lockedDoor = (c, r) => itemAt(c, r)?.kind === 'door';
 
 function parseCell(text) {
   const match = /^\s*([A-Ia-i])\s*([1-7])\s*$/.exec(text);
@@ -124,14 +150,11 @@ function parseCell(text) {
 function loadLevel(index) {
   level = index;
   const spec = LEVELS[level];
-  state = {robot: null, walls: new Set(), pads: [], items: [], hasKey: false, done: false};
+  state = {robot: null, walls: new Set(), items: [], guards: [], hasKey: false, done: false, caught: false};
   spec.map.forEach((row, r) => [...row].forEach((ch, c) => {
     if (ch === '#') state.walls.add(`${c},${r}`);
     else if (ch === '@') state.robot = {c, r};
-    else if (ch === 'x') state.pads.push({c, r, color: 'red'});
-    else if (ch === 'o') state.pads.push({c, r, color: 'blue'});
-    else if (ch === 'r') state.items.push({kind: 'box', color: 'red', c, r});
-    else if (ch === 'u') state.items.push({kind: 'box', color: 'blue', c, r});
+    else if (ch === 'g' || ch === 'G') state.guards.push({c, r, speed: ch === 'G' ? 1 : 0.5, progress: 0});
     else if (ch === '*') state.items.push({kind: 'star', c, r});
     else if (ch === 'F') state.items.push({kind: 'flag', c, r});
     else if (ch === 'k') state.items.push({kind: 'key', c, r});
@@ -140,7 +163,7 @@ function loadLevel(index) {
   buildBoard();
   renderHeader();
   $('banner').hidden = true;
-  setStatus('用语音指挥机器人，也可以用方向键。');
+  setStatus(TEXT.ready);
 }
 
 function buildBoard() {
@@ -156,14 +179,13 @@ function buildBoard() {
       const cell = document.createElement('div');
       cell.className = 'cell';
       if (isWall(c, r)) cell.classList.add('wall');
-      const pad = state.pads.find(p => p.c === c && p.r === r);
-      if (pad) cell.classList.add(`pad-${pad.color}`);
       cell.title = name(c, r);
       board.append(cell);
       cells[r].push(cell);
     }
   }
   for (const item of state.items) board.append(makePiece(item));
+  for (const guard of state.guards) board.append(makePiece(guard));
   board.append(makePiece('robot'));
   placeAll();
 }
@@ -173,9 +195,9 @@ function makePiece(item) {
   if (item === 'robot') {
     el.className = 'piece robot';
     el.innerHTML = '<div class="body"></div>';
-  } else if (item.kind === 'box') {
-    el.className = `piece box ${item.color}`;
-    el.innerHTML = '<div class="crate"></div>';
+  } else if (item.speed !== undefined) {
+    el.className = `piece guard${item.speed >= 1 ? ' fast' : ''}`;
+    el.innerHTML = '<div class="ghost"></div>';
   } else if (item.kind === 'door') {
     el.className = 'piece door';
     el.innerHTML = '<div class="slab"></div>';
@@ -189,6 +211,7 @@ function makePiece(item) {
 
 function place(item, c, r) {
   const el = pieces.get(item);
+  if (!el) return; // a piece of a challenge that was left while it moved
   const cell = cells[r][c];
   el.style.left = `${cell.offsetLeft}px`;
   el.style.top = `${cell.offsetTop}px`;
@@ -199,16 +222,17 @@ function placeAll() {
   for (const item of state.items) {
     place(item, item.c, item.r);
     pieces.get(item).classList.toggle('gone', Boolean(item.gone));
-    if (item.kind === 'box') pieces.get(item).classList.toggle('placed', onMatchingPad(item));
   }
+  for (const guard of state.guards) place(guard, guard.c, guard.r);
   pieces.get('robot').classList.toggle('carrying', state.hasKey);
+  pieces.get('robot').classList.toggle('caught', state.caught);
 }
 
 function renderHeader() {
   const spec = LEVELS[level];
-  $('levelLabel').textContent = `挑战 ${level + 1} / ${LEVELS.length}`;
-  $('levelTitle').textContent = spec.title.zh;
-  $('levelGoal').textContent = spec.goal.zh;
+  $('levelLabel').textContent = TEXT.label(level + 1, LEVELS.length);
+  $('levelTitle').textContent = spec.title[LANG];
+  $('levelGoal').textContent = spec.goal[LANG];
 }
 
 function setStatus(text) {
@@ -217,27 +241,21 @@ function setStatus(text) {
 
 // ------------------------------------------------------------------ rules
 
-const onMatchingPad = box => state.pads.some(p => p.c === box.c && p.r === box.r && p.color === box.color);
-
 /** Whether the challenge is complete (LEVELS[level].win). */
 function checkDone() {
   const spec = LEVELS[level];
   const flag = state.items.find(item => item.kind === 'flag');
   if (spec.win === 'flag') return Boolean(flag && state.robot.c === flag.c && state.robot.r === flag.r);
-  if (spec.win === 'stars') return !state.items.some(item => item.kind === 'star' && !item.gone);
-  return state.items.filter(item => item.kind === 'box').every(onMatchingPad);
+  return !state.items.some(item => item.kind === 'star' && !item.gone);
 }
 
 function whatIsLeft() {
   const spec = LEVELS[level];
+  if (state.caught) return 'nothing: a guard caught the robot; restart_level tries again';
   if (state.done) return 'nothing: the challenge is complete';
   if (spec.win === 'stars') {
     const stars = state.items.filter(item => item.kind === 'star' && !item.gone);
     return `${stars.length} star${stars.length === 1 ? '' : 's'} at ${stars.map(s => name(s.c, s.r)).join(', ')}`;
-  }
-  if (spec.win === 'boxes') {
-    const off = state.items.filter(item => item.kind === 'box' && !onMatchingPad(item));
-    return off.map(box => `the ${box.color} box (now at ${name(box.c, box.r)}) onto the ${box.color} pad`).join('; ');
   }
   const door = state.items.find(item => item.kind === 'door' && !item.gone);
   const flag = state.items.find(item => item.kind === 'flag');
@@ -245,10 +263,46 @@ function whatIsLeft() {
   return `reach the flag at ${name(flag.c, flag.r)}`;
 }
 
+/** Cells between the robot and the nearest guard, walking. */
+function nearestGuard() {
+  const near = state.guards.map(guard => pathBetween(guard, state.robot, {guard: true})?.length ?? Infinity);
+  return near.length ? Math.min(...near) : undefined;
+}
+
 /**
- * One step of the robot by (dc, dr), changing state. Returns {moved, blocked, pushed, collected, opened}.
- * Boxes move one cell ahead of the robot onto free floor or a pad; stars and the key are picked up; the door opens
- * when the robot carries the key.
+ * The shortest walk from `from` to `to` (BFS), as the cells after `from`: walls and a locked door block it (the robot
+ * opens the door with the key); a guard's walk also goes around the other guards, the robot's around every guard.
+ * Null when there is none.
+ */
+function pathBetween(from, to, {guard = false, goals} = {}) {
+  const key = (c, r) => `${c},${r}`;
+  const want = new Set((goals ?? [to]).map(g => key(g.c, g.r)));
+  const prev = new Map([[key(from.c, from.r), null]]);
+  const queue = [from];
+  while (queue.length) {
+    const cur = queue.shift();
+    if (want.has(key(cur.c, cur.r))) {
+      const path = [];
+      for (let at = cur; at && key(at.c, at.r) !== key(from.c, from.r); at = prev.get(key(at.c, at.r))) path.unshift(at);
+      return path;
+    }
+    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const c = cur.c + dc;
+      const r = cur.r + dr;
+      if (!inside(c, r) || isWall(c, r) || prev.has(key(c, r))) continue;
+      if (lockedDoor(c, r) && (guard || !state.hasKey)) continue;
+      const other = guardAt(c, r);
+      if (other && other !== from && !want.has(key(c, r))) continue;
+      prev.set(key(c, r), cur);
+      queue.push({c, r});
+    }
+  }
+  return null;
+}
+
+/**
+ * One step of the robot by (dc, dr), changing state. Returns {moved, blocked, collected, opened, caught}. Stars and the
+ * key are picked up; the door opens when the robot carries the key; stepping onto a guard is getting caught.
  */
 function step(dc, dr) {
   const c = state.robot.c + dc;
@@ -257,16 +311,7 @@ function step(dc, dr) {
   if (isWall(c, r)) return {blocked: `a wall at ${name(c, r)}`};
   const item = itemAt(c, r);
   const event = {moved: true};
-  if (item?.kind === 'box') {
-    const bc = c + dc;
-    const br = r + dr;
-    if (!inside(bc, br)) return {blocked: `the ${item.color} box at ${name(c, r)}, which is against the edge`};
-    if (isWall(bc, br)) return {blocked: `the ${item.color} box at ${name(c, r)}, which is against a wall`};
-    if (itemAt(bc, br)) return {blocked: `the ${item.color} box at ${name(c, r)}, which is against the ${itemAt(bc, br).kind}`};
-    item.c = bc;
-    item.r = br;
-    event.pushed = `the ${item.color} box to ${name(bc, br)}${onMatchingPad(item) ? ', on its pad' : ''}`;
-  } else if (item?.kind === 'door') {
+  if (item?.kind === 'door') {
     if (!state.hasKey) return {blocked: `the locked door at ${name(c, r)} (the key opens it)`};
     item.gone = true;
     event.opened = `the door at ${name(c, r)}`;
@@ -276,7 +321,33 @@ function step(dc, dr) {
     event.collected = `${item.kind} at ${name(c, r)}`;
   }
   state.robot = {c, r};
+  if (guardAt(c, r)) event.caught = true;
   return event;
+}
+
+/** The guards' turn after a step of the robot: each comes one cell closer (a slow one every other step). */
+function guardsMove() {
+  for (const guard of state.guards) {
+    guard.progress += guard.speed;
+    while (guard.progress >= 1) {
+      guard.progress -= 1;
+      const path = pathBetween(guard, state.robot, {guard: true});
+      if (path?.length) {
+        guard.c = path[0].c;
+        guard.r = path[0].r;
+      }
+      if (guard.c === state.robot.c && guard.r === state.robot.r) return true;
+    }
+  }
+  return false;
+}
+
+/** After the robot's step: done, caught, or the guards' turn. True when the walk has to stop. */
+function afterStep(event, snapshots) {
+  if (event.caught) state.caught = true;
+  else if (!checkDone() && guardsMove()) state.caught = true;
+  snapshots.push(snapshot());
+  return state.caught || checkDone();
 }
 
 /** Plays the moves already applied to state, one cell at a time, from snapshots taken after each step. */
@@ -293,8 +364,9 @@ function animate(snapshots) {
       place('robot', snap.robot.c, snap.robot.r);
       for (const [item, pos] of snap.items) {
         place(item, pos.c, pos.r);
-        pieces.get(item).classList.toggle('gone', pos.gone);
+        pieces.get(item)?.classList.toggle('gone', pos.gone);
       }
+      for (const [guard, pos] of snap.guards) place(guard, pos.c, pos.r);
       setTimeout(next, CONFIG.stepMs);
     };
     next();
@@ -302,7 +374,8 @@ function animate(snapshots) {
   return animating;
 }
 
-const snapshot = () => ({robot: {...state.robot}, items: state.items.map(item => [item, {c: item.c, r: item.r, gone: Boolean(item.gone)}])});
+const snapshot = () => ({robot: {...state.robot}, items: state.items.map(item => [item, {c: item.c, r: item.r, gone: Boolean(item.gone)}]),
+  guards: state.guards.map(guard => [guard, {c: guard.c, r: guard.r}])});
 
 function bump() {
   const el = pieces.get('robot');
@@ -311,26 +384,43 @@ function bump() {
   el.classList.add('bump');
 }
 
-/** After a move: mark completion and build the common part of the result. */
+function showBanner(title, text) {
+  $('bannerTitle').textContent = title;
+  $('bannerText').textContent = text;
+  $('banner').classList.toggle('lost', state.caught);
+  $('banner').hidden = false;
+}
+
+/** After a move: mark completion or the catch, and build the common part of the result. */
 function finish(result) {
   const wasDone = state.done;
-  state.done = checkDone();
+  state.done = !state.caught && checkDone();
   result.robot = name(state.robot.c, state.robot.r);
   if (state.hasKey) result.has_key = true;
+  result.guards = state.guards.map(guard => name(guard.c, guard.r));
+  const near = nearestGuard();
+  if (near !== undefined && !state.caught) result.nearest_guard_cells = near;
+  const shown = level;
+  if (state.caught) {
+    result.caught = true;
+    result.next = 'a guard caught the robot: restart_level tries again';
+    animating.then(() => level === shown && state.caught && showBanner(TEXT.caught, TEXT.again));
+  }
   result.challenge_complete = state.done;
   if (state.done && !wasDone) {
     const next = level + 1 < LEVELS.length ? level + 2 : null;
     result.next = next ? `challenge ${next}: ${LEVELS[level + 1].title.en}` : 'that was the last challenge';
-    const finished = level;
     animating.then(() => {
-      if (level !== finished || !state.done) return;   // another challenge was chosen while the robot was moving
-      $('bannerText').textContent = next ? `说「下一关」继续，或者选择挑战 ${next}` : '全部挑战都完成了！';
-      $('banner').hidden = false;
+      if (level !== shown || !state.done) return; // another challenge was chosen while the robot was moving
+      showBanner(TEXT.done, next ? TEXT.nextHint(next) : TEXT.last);
     });
   }
   // No "left" here: a to-do in every move's result reads as a prompt to keep playing; look reports it.
   return result;
 }
+
+const over = () => (state.caught ? {ok: false, error: 'a guard caught the robot; use restart_level or choose_level'}
+  : state.done ? {ok: false, error: 'this challenge is already complete; use choose_level or restart_level'} : null);
 
 // ------------------------------------------------------------------ tools (tools.json)
 
@@ -360,65 +450,38 @@ function moveRobot({moves, direction, steps}) {
   const bad = plan.find(move => !move.delta);
   if (bad) return {ok: false, error: `no direction in "${bad.text}"; use up, down, left or right`};
   if (plan.some(move => !(move.steps >= 1 && move.steps <= 8))) return {ok: false, error: 'each move is 1 to 8 cells'};
-  if (state.done) return {ok: false, error: 'this challenge is already complete; use choose_level or restart_level'};
+  const ended = over();
+  if (ended) return ended;
   const result = {ok: true, moves: []};
   const snapshots = [];
   const collected = [];
+  let stop = false;
   for (const move of plan) {
     const done = {direction: ENGLISH(move.delta), cells: 0};
-    for (let i = 0; i < move.steps; i++) {
+    for (let i = 0; i < move.steps && !stop; i++) {
       const event = step(...move.delta);
       if (event.blocked) {
         done.stopped_by = event.blocked;
         break;
       }
       done.cells++;
-      if (event.pushed) done.pushed = event.pushed;
       if (event.collected) collected.push(event.collected);
       if (event.opened) result.opened = event.opened;
-      snapshots.push(snapshot());
-      if (checkDone()) break;
+      stop = afterStep(event, snapshots);
     }
     result.moves.push(done);
-    if (done.stopped_by || checkDone()) break;   // a blocked move ends the sequence
+    if (done.stopped_by || stop) break; // a blocked move ends the sequence
   }
   if (collected.length) result.collected = collected;
   if (!snapshots.length) bump();
   animate(snapshots);
-  const zh = {up: '上', down: '下', left: '左', right: '右'};
-  setStatus(result.moves.map(m => `向${zh[m.direction]} ${m.cells} 格${m.stopped_by ? '（被挡住）' : ''}`).join('，'));
+  setStatus(result.moves.map(m => TEXT.moved(m.direction, m.cells, Boolean(m.stopped_by))).join(LANG === 'zh' ? '，' : ', '));
   return finish(result);
 }
 
-/** Shortest walk from the robot to any cell in `goals` without pushing boxes (BFS); null when there is none. */
-function findPath(goals) {
-  const key = (c, r) => `${c},${r}`;
-  const want = new Set(goals.map(g => key(g.c, g.r)));
-  const start = state.robot;
-  const prev = new Map([[key(start.c, start.r), null]]);
-  const queue = [start];
-  while (queue.length) {
-    const cur = queue.shift();
-    if (want.has(key(cur.c, cur.r))) {
-      const path = [];
-      for (let at = cur; at && key(at.c, at.r) !== key(start.c, start.r); at = prev.get(key(at.c, at.r))) path.unshift(at);
-      return path;
-    }
-    for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const c = cur.c + dc;
-      const r = cur.r + dr;
-      if (!inside(c, r) || isWall(c, r) || prev.has(key(c, r))) continue;
-      const item = itemAt(c, r);
-      if (item?.kind === 'box' || (item?.kind === 'door' && !state.hasKey)) continue;
-      prev.set(key(c, r), cur);
-      queue.push({c, r});
-    }
-  }
-  return null;
-}
-
 function goTo({target}) {
-  if (state.done) return {ok: false, error: 'this challenge is already complete; use choose_level or restart_level'};
+  const ended = over();
+  if (ended) return ended;
   const text = String(target ?? '').trim();
   const cell = parseCell(text);
   let goals;
@@ -430,41 +493,36 @@ function goTo({target}) {
   } else {
     const kind = OBJECT_NAMES[text.toLowerCase()] ?? OBJECT_NAMES[text];
     if (!kind) return {ok: false, error: `unknown target ${text}; use an object name or a cell like C4`};
-    const [what, color] = kind.includes('_') ? kind.split('_').reverse() : [kind, null];
-    if (what === 'pad') {
-      goals = state.pads.filter(p => p.color === color);
-    } else {
-      const found = state.items.filter(item => !item.gone && item.kind === what && (!color || item.color === color));
-      if (!found.length) return {ok: false, error: `there is no ${text.replace('_', ' ')} on this board`};
-      // A box or a closed door is walked up to, not into.
-      goals = what === 'box' || (what === 'door' && !state.hasKey)
-        ? found.flatMap(item => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dc, dr]) => ({c: item.c + dc, r: item.r + dr})))
-          .filter(p => inside(p.c, p.r) && !isWall(p.c, p.r) && !itemAt(p.c, p.r))
-        : found.map(item => ({c: item.c, r: item.r}));
-    }
-    label = text.replace('_', ' ');
+    const found = state.items.filter(item => !item.gone && item.kind === kind);
+    if (!found.length) return {ok: false, error: `there is no ${text} on this board`};
+    // A closed door is walked up to, not into.
+    goals = kind === 'door' && !state.hasKey
+      ? found.flatMap(item => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dc, dr]) => ({c: item.c + dc, r: item.r + dr})))
+        .filter(p => inside(p.c, p.r) && !isWall(p.c, p.r) && !itemAt(p.c, p.r))
+      : found.map(item => ({c: item.c, r: item.r}));
+    label = text;
   }
-  const path = findPath(goals);
+  const path = pathBetween(state.robot, null, {goals});
   if (!path) {
     bump();
     const door = state.items.find(item => item.kind === 'door' && !item.gone);
     const why = door && !state.hasKey ? `the locked door at ${name(door.c, door.r)} is in the way; get the key first`
-      : 'boxes or walls are in the way; move_robot can push a box';
+      : 'walls or guards are in the way';
     return finish({ok: false, error: `no free path to ${label}: ${why}`});
   }
-  const result = {ok: true, walked: path.length};
+  const result = {ok: true, walked: 0};
   const snapshots = [];
   const collected = [];
   for (const at of path) {
     const event = step(at.c - state.robot.c, at.r - state.robot.r);
+    result.walked++;
     if (event.collected) collected.push(event.collected);
     if (event.opened) result.opened = event.opened;
-    snapshots.push(snapshot());
-    if (checkDone()) break;
+    if (afterStep(event, snapshots)) break;
   }
   if (collected.length) result.collected = collected;
   animate(snapshots);
-  setStatus(`走到了 ${label}`);
+  setStatus(TEXT.walked(label));
   return finish(result);
 }
 
@@ -472,17 +530,17 @@ function look() {
   const spec = LEVELS[level];
   const objects = {};
   for (const item of state.items.filter(i => !i.gone)) {
-    const key = item.kind === 'box' ? `${item.color}_box` : item.kind === 'star' ? 'stars' : item.kind;
     const at = name(item.c, item.r);
-    if (key === 'stars') (objects.stars ??= []).push(at);
-    else objects[key] = at;
+    if (item.kind === 'star') (objects.stars ??= []).push(at);
+    else objects[item.kind] = at;
   }
-  for (const pad of state.pads) objects[`${pad.color}_pad`] = name(pad.c, pad.r);
   const walls = [...state.walls].map(w => w.split(',').map(Number)).map(([c, r]) => name(c, r));
   return {
     challenge: level + 1, of: LEVELS.length, title: spec.title.en, goal: spec.goal.en,
     robot: name(state.robot.c, state.robot.r), ...(state.hasKey ? {has_key: true} : {}),
-    objects, walls, challenge_complete: state.done, left: whatIsLeft(),
+    guards: state.guards.map(guard => ({at: name(guard.c, guard.r), moves: guard.speed >= 1 ? 'every step' : 'every other step'})),
+    ...(state.caught ? {} : {nearest_guard_cells: nearestGuard()}),
+    objects, walls, caught: state.caught, challenge_complete: state.done, left: whatIsLeft(),
   };
 }
 
@@ -533,4 +591,10 @@ $('prevLevel').addEventListener('click', () => loadLevel((level + LEVELS.length 
 $('nextLevel').addEventListener('click', () => loadLevel((level + 1) % LEVELS.length));
 window.addEventListener('resize', placeAll);
 
+document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : 'en';
+document.title = LANG === 'zh' ? '机器人仓库' : 'Robot Yard';
+$('restart').textContent = TEXT.restart;
+$('prevLevel').setAttribute('aria-label', TEXT.prev);
+$('nextLevel').setAttribute('aria-label', TEXT.next);
+board.setAttribute('aria-label', TEXT.board);
 loadLevel(0);

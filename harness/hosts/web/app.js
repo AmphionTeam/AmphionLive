@@ -3,7 +3,7 @@ import {DuplexSession, VOICES, defaultServerUrl, probeHealth, FAILURES, redact, 
 import {AudioIO, audioSupport} from './audio.js';
 import {OpusDownlink, OpusUplink, opusSupported} from './opus.js';
 import {Auth} from './auth.js';
-import {Orb} from './orb.js';
+import {ORB_LOOKS, Orb} from './orb.js';
 import {APP_TOOL_NAMES, HELP_TOPICS, appSessionTools, helpEntry, runAppTool} from './app-tools.js';
 import {AdminView} from './admin.js';
 import {MemoryView} from './memory.js';
@@ -35,7 +35,8 @@ const SETTINGS_TABS = ['frontend', 'backend', 'account'];
 const PREFS = {promptLanguage: 'livecode.app.promptLanguage', voice: 'livecode.app.voice', server: 'livecode.app.server', codec: 'livecode.app.codec',
   mode: 'livecode.app.mode', agent: 'livecode.app.agent', labs: 'livecode.app.labs', details: 'livecode.app.details',
   voiceprint: 'livecode.app.voiceprint', execution: 'livecode.app.execution', serverAgent: 'livecode.app.serverAgent',
-  demoDelegate: 'livecode.app.demoDelegate', liveCaptions: 'livecode.app.liveCaptions',
+  demoDelegate: 'livecode.app.demoDelegate', liveCaptions: 'livecode.app.liveCaptions', host: 'livecode.app.backendHost',
+  orbLook: 'livecode.app.orbLook',
   serviceTab: 'livecode.app.serviceTab', serviceLang: 'livecode.app.serviceLang', serviceStore: 'livecode.app.serviceStore',
   appTools: 'livecode.app.appTools', workspaceTab: 'livecode.app.workspaceTab', prompts: 'livecode.app.serverPrompts',
   scene: 'livecode.app.scene'};
@@ -168,7 +169,7 @@ function show(next) {
   window.scrollTo(0, 0);
   document.querySelector('.app-main').scrollTo?.(0, 0);
   if (next === 'workspace') renderWorkspacePage();
-  updateDock();
+  requestAnimationFrame(() => updateOrb(true));
   renderSuggestions();
 }
 
@@ -184,7 +185,7 @@ function updateNavCall() {
   if (call) badge.textContent = call.readyAt ? formatTime(Date.now() - call.readyAt) : '…';
 }
 
-/** Where a call is in its life, for the dock: off, connecting, listening, hearing the user, speaking, muted. */
+/** Where a call is in its life, for the orb: off, connecting, listening, hearing the user, speaking, muted. */
 function callState(current = call) {
   if (!current) return 'idle';
   if (!current.readyAt) return 'connecting';
@@ -193,39 +194,106 @@ function callState(current = call) {
   return current.hearing ? 'hearing' : 'listening';
 }
 
+let orbMode = '';
+
 /**
- * The voice dock, bottom right on every page: the orb, what the call is doing and its controls. Without a call it is
- * the way to start one from wherever you are (a larger "Tap to talk" on the chat page); in a call it says what is
- * happening and carries mute and end, so a call can be steered from Settings or a preview as well as from Chat.
+ * The orb is one fixed element over the page: in the chat page's slot (big before a call, smaller in it), or in a
+ * corner: the preview's in preview mode, the window's on every other page. It glides between places (moved: a new
+ * page or layout); while it stays put it follows its slot without animating (scrolling, resizing). Its look follows
+ * the call (callState): with none it is the crystal as it is on the start screen, and frosted glass in a corner or
+ * whenever no call could start. In the window's corner a tap starts a call that stays on the page (settings can be
+ * changed by voice while they are in sight) or goes back to the call going on.
  */
-function updateDock() {
-  const dock = $('voiceDock');
-  if (!dock || !orb) return;
-  dock.hidden = view === 'login';
+function updateOrb(moved = false) {
+  const el = $('orb');
+  if (!el || !orb) return;
+  let place = 'hidden';
+  let rect;
+  if (view === 'ready') [place, rect] = ['stage', $('orbSlot').getBoundingClientRect()];
+  else if (view === 'talking') [place, rect] = ['stage', $('orbStage').getBoundingClientRect()];
+  else if (view !== 'login') {
+    const phone = matchMedia('(max-width: 759px)').matches;
+    const size = phone ? 72 : 96;
+    rect = {left: innerWidth - size - (phone ? 16 : 28), top: innerHeight - size - (phone ? 84 : 28), width: size, height: size};
+    place = 'dock';
+  }
+  if (rect && (rect.width < 8 || rect.height < 8)) place = 'hidden';
+  if (el.dataset.place !== place || moved) {
+    el.classList.add('orb-moving');
+    clearTimeout(updateOrb.timer);
+    updateOrb.timer = setTimeout(() => el.classList.remove('orb-moving'), 650);
+  }
+  el.dataset.place = place;
+  if (rect && place !== 'hidden') {
+    const size = Math.min(rect.width, rect.height);
+    el.style.setProperty('--orb-x', `${Math.round(rect.left + (rect.width - size) / 2)}px`);
+    el.style.setProperty('--orb-y', `${Math.round(rect.top + (rect.height - size) / 2)}px`);
+    el.style.setProperty('--orb-size', `${Math.round(size)}px`);
+  }
   const state = callState();
-  const onChat = NAV_OF[view] === 'chat';
-  dock.dataset.state = state;
-  dock.dataset.size = !call && view === 'ready' ? 'large' : 'compact';
-  $('orb').dataset.state = state;
-  $('dockState').textContent = tr(`dock.${state}`);
-  $('dockSub').textContent = call?.readyAt ? `${formatTime(Date.now() - call.readyAt)}${call.label ? ` · ${call.label}` : ''}`
-    : call ? '' : tr('dock.idleSub');
-  $('mute').hidden = $('end').hidden = !call;
-  const main = $('dockMain');
-  const label = !call ? tr('dock.start') : onChat ? tr(`dock.${state}`) : tr('orb.backToCall');
-  main.setAttribute('aria-label', label);
-  main.title = label;
-  main.disabled = !call && $('start').disabled;
-  main.setAttribute('aria-disabled', String(Boolean(call) && onChat));
-  orb.state(state === 'idle' ? 'idle' : state === 'muted' ? 'muted' : state === 'connecting' ? 'connecting' : 'live');
-  if (!call && ['unavailable', 'unknown'].includes(frontendHealth)) $('dockSub').textContent = tr('dock.offlineSub');
-  $('suggestions').classList.toggle('above-large', dock.dataset.size === 'large');
+  el.dataset.state = state;
+  const canStart = !$('start').disabled && !['unavailable', 'unknown'].includes(frontendHealth);
+  const mode = place === 'hidden' ? 'off' : state === 'idle' ? (view === 'ready' && canStart ? 'ready' : 'idle')
+    : state === 'muted' ? 'muted' : state === 'connecting' ? 'connecting' : 'live';
+  if (mode !== orbMode) orb.state(orbMode = mode);
+  const corner = place === 'dock' && view !== 'talking';
+  const label = view === 'ready' ? tr('orb.start') : view === 'talking' ? (paused ? tr('orb.resume') : '')
+    : !corner ? '' : call ? tr('orb.backToCall') : paused ? tr('orb.resume') : view === 'workspace' ? tr('orb.start') : tr('orb.talkHere');
+  const button = $('orbButton');
+  button.hidden = !label;
+  button.disabled = !call && $('start').disabled;
+  if (label) button.setAttribute('aria-label', label);
+  button.title = label;
+  $('suggestions').classList.toggle('above-orb', corner);
 }
 
-/** Tapping the dock: start a call where you are (talk to Settings, a preview...), or go back to the call. */
-function dockClicked() {
-  if (!call) return startCall({stay: NAV_OF[view] !== 'chat'});
-  if (NAV_OF[view] !== 'chat') goChat();
+/** How the orb looks (Settings › Audio front end › Orb): the breathing disc unless another was picked. */
+function orbLook() {
+  const stored = pref.get(PREFS.orbLook);
+  return ORB_LOOKS.includes(stored) ? stored : 'disc';
+}
+
+function wireOrbLook() {
+  const group = $('orbLook');
+  const buttons = [...group.querySelectorAll('[data-look]')];
+  const show = () => {
+    for (const button of buttons) {
+      const on = button.dataset.look === orbLook();
+      button.setAttribute('aria-checked', String(on));
+      button.tabIndex = on ? 0 : -1;
+    }
+  };
+  const pick = button => {
+    pref.set(PREFS.orbLook, button.dataset.look);
+    orb.look(button.dataset.look);
+    show();
+  };
+  group.addEventListener('click', event => {
+    const button = event.target.closest('[data-look]');
+    if (button) pick(button);
+  });
+  // A radio group: the arrow keys move the choice.
+  group.addEventListener('keydown', event => {
+    const step = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const next = buttons[(buttons.indexOf(document.activeElement) + step + buttons.length) % buttons.length];
+    pick(next);
+    next.focus();
+  });
+  show();
+}
+
+/**
+ * Tapping the orb: start (Chat), resume a paused call, go back to the call, start one with the scene picked on the
+ * Scenes page (into the call, its page in full), or a call that stays on this page (Settings, Help).
+ */
+function orbClicked() {
+  if (view === 'ready') return startCall();
+  if (paused) return resumeCall();
+  if (view === 'talking') return;
+  if (call) return goChat();
+  startCall({stay: view !== 'workspace'});
 }
 
 function toast(text, ms = 3200) {
@@ -260,8 +328,18 @@ async function boot() {
     return false;
   }});
   mountIcons();
-  orb = new Orb($('orbCanvas'));
-  $('dockMain').addEventListener('click', dockClicked);
+  orb = new Orb($('orbCanvas'), orbLook());
+  wireOrbLook();
+  $('orbButton').addEventListener('click', orbClicked);
+  // The orb follows its slot as the page scrolls or resizes.
+  let placing = 0;
+  const follow = () => {
+    cancelAnimationFrame(placing);
+    placing = requestAnimationFrame(() => updateOrb());
+  };
+  window.addEventListener('resize', follow);
+  document.addEventListener('scroll', follow, {capture: true, passive: true});
+  new ResizeObserver(follow).observe(document.querySelector('.app-main'));
   wireNav();
   wireLogin();
   wireReady();
@@ -332,7 +410,7 @@ async function boot() {
   if (unsupported) {
     readyNotice(unsupported, 'error');
     $('start').disabled = true;
-    updateDock();
+    updateOrb();
   }
   if ('serviceWorker' in navigator && isSecureContext) {
     navigator.serviceWorker.register('sw.js', {scope: './'}).catch(() => undefined);
@@ -353,10 +431,14 @@ async function setupControl() {
     settings: $('controlSettings'), updates: $('controlUpdates')}, new ControlApi(controlToken), {
     toast, icon, copy: text => copy(text, tr('copy.command')),
     confirm: ({title, body, action, note}) => confirmSheet({title, body, action, note}),
+    chosenHost: () => chosenHost()?.id, chooseHost, installGuide,
+    canApproveLogin: () => auth.mode === 'account', watchLogin,
   });
   const ok = await controlView.available();
   controlOk = ok;
   $('controlFrontend').hidden = $('controlBackend').hidden = !ok;
+  // With 本机配置 the guides live in its host list (each host's Set up); the card keeps only how to connect.
+  $('installHead').hidden = $('installGuides').hidden = ok;
   $('controlHint').hidden = ok;
   if (!ok) $('controlHint').textContent = controlView.sessionError?.message ?? tr('control.unavailable');
   if (ok && controlFresh && !call) openTokens('backend'); // opened from the startup link: straight to the plugins
@@ -551,11 +633,64 @@ function renderDelegationCard() {
   $('delegationCard').dataset.on = String(on);
 }
 
-/** 设置 › 后端: one line on what is connected, and a dot on the tab when nothing is. */
+/**
+ * The host on this computer that is the page's agent backend. Only one is active at a time: the one picked in
+ * Settings › Agent backend (or launched last), else the first one set up.
+ */
+function chosenHost() {
+  const ready = controlOk ? (controlView.hosts?.hosts ?? []).filter(host => hostState(host).state === 'active') : [];
+  return ready.find(host => host.id === pref.get(PREFS.host)) ?? ready[0];
+}
+
+let loginWatch = 0;
+
+/**
+ * After Sign in & launch: follows Pi's sign-in through 本机配置 (GET /control/login) for up to ten minutes. A page
+ * signed in to the account of that server approves the waiting code by itself; either way it says when this computer
+ * is signed in.
+ */
+function watchLogin() {
+  clearInterval(loginWatch);
+  const started = Date.now();
+  const sameServer = server => {
+    try {
+      return new URL(server).host === new URL(serverUrl()).host;
+    } catch {
+      return false;
+    }
+  };
+  let approved = '';
+  loginWatch = setInterval(async () => {
+    if (Date.now() - started > 600_000) return clearInterval(loginWatch);
+    const state = await controlView.api.call('GET', '/control/login').catch(() => undefined);
+    const pending = state?.pending;
+    if (pending && pending.user_code !== approved && auth.mode === 'account' && sameServer(pending.server)) {
+      approved = pending.user_code;
+      try {
+        await auth.api('POST', '/auth/device/approve', {user_code: pending.user_code, approve: true});
+        toast(tr('login.approved', {code: pending.user_code}));
+      } catch (error) {
+        toast(tr('login.approveFailed', {reason: error.message}), 6000);
+      }
+    }
+    if (!pending && state?.account && state.account.saved >= started) {
+      clearInterval(loginWatch);
+      toast(tr('login.signedIn', {name: state.account.user?.display_name ?? state.account.user?.id ?? '—',
+        server: state.account.server}), 6000);
+    }
+  }, 2000);
+}
+
+function chooseHost(id) {
+  pref.set(PREFS.host, id);
+  renderBackendSummary();
+}
+
+/** 设置 › Agent 后端: one line on what is connected, and a dot on the tab when nothing is. */
 function renderBackendSummary() {
   const computers = agents.filter(a => a.kind !== 'server');
   const online = computers.filter(a => a.online);
-  const installed = controlOk ? (controlView.hosts?.hosts ?? []).filter(host => hostState(host).state === 'active').map(host => host.name) : [];
+  const host = chosenHost();
   const parts = [];
   if (agentsLoading) parts.push(tr('backend.checking'));
   else if (agentsAvailable) {
@@ -563,7 +698,7 @@ function renderBackendSummary() {
       : computers.length ? tr('backend.computersOffline', {count: computers.length}) : tr('backend.noComputers'));
     if (hosted.enabled) parts.push(selectedAgent()?.kind === 'server' && selectedAgent()?.online ? tr('backend.serverOn') : tr('backend.serverOffered'));
   }
-  if (installed.length) parts.push(tr('backend.installedHere', {names: installed.join(tr('list.separator'))}));
+  if (host) parts.push(tr('backend.activeHere', {name: host.name}));
   $('backendSummary').textContent = parts.join(' · ') || tr('backend.none');
   $('backendUnavailable').hidden = agentsAvailable || agentsLoading;
   $('backendBadge').hidden = backendReady() || agentsLoading;
@@ -578,7 +713,7 @@ function renderHostedConnection() {
   status.hidden = !status.textContent;
   status.className = waiting ? 'note' : 'error-text';
   $('start').disabled = !!audioSupport() || waiting;
-  updateDock();
+  updateOrb();
 }
 
 function openAgents() {
@@ -684,10 +819,8 @@ function renderStartSummary() {
     button.addEventListener('click', onclick);
     return button;
   };
-  $('startSummary').replaceChildren(
-    chip(tr('summary.voice'), voiceLabel(), () => openTokens('frontend')),
-    chip(tr('summary.scene'), sceneLabel(), () => show('workspace')),
-    chip(tr('summary.language'), promptLanguageLabel(), () => openTokens('frontend')));
+  // The voice is set in Settings, and the prompt follows the interface language: only the scene is picked here.
+  $('startSummary').replaceChildren(chip(tr('summary.scene'), sceneLabel(), () => show('workspace')));
 }
 
 // ---------------------------------------------------------------- workspace page
@@ -785,13 +918,13 @@ function renderWorkspacePage() {
   const computers = agents.filter(a => a.kind !== 'server');
   const grid = $('demoWorkspaces');
   const focused = document.activeElement?.closest?.('.scene-card')?.dataset.scene;
-  const demos = [workspaceCard({id: 'normal', title: tr('demo.plainCall'), subtitle: tr('demo.description.normal'), kind: 'voice',
+  const demos = [workspaceCard({id: 'normal', title: tr('demo.plainCall'), subtitle: tr('demo.tagline.normal'), kind: 'voice',
     image: 'normal.svg', selected: target.kind === 'plain', onSelect: selectPlain})];
   for (const workspace of demoWorkspaces()) {
     const agent = readOnly ? undefined : computers.find(a => a.workspace === workspace.name && a.online)
       ?? computers.find(a => a.workspace === workspace.name);
     demos.push(workspaceCard({id: workspace.name, title: workspace.title,
-      subtitle: workspace.what || tr(`demo.description.${workspace.name}`), kind: SCENE_DETAILS[workspace.name]?.kind ?? workspace.kind,
+      subtitle: workspace.tagline || workspace.what || tr(`demo.description.${workspace.name}`), kind: SCENE_DETAILS[workspace.name]?.kind ?? workspace.kind,
       image: SCENE_DETAILS[workspace.name]?.image, art: cardArt(workspace.game ? 'layout-grid' : 'monitor'),
       selected: target.workspace === workspace, disabled: !readOnly && (!agent?.online || agent.busy),
       hint: readOnly ? '' : agent ? agentState(agent).text : tr('demo.notConnected'), onSelect: () => selectWorkspace(workspace, agent)}));
@@ -801,8 +934,7 @@ function renderWorkspacePage() {
   $('serviceSection').hidden = !stores;
   if (stores) {
     $('serviceCards').replaceChildren(workspaceCard({id: 'service', title: tr('ws.serviceTitle'),
-      subtitle: tr('ws.serviceSub', {count: serviceStores(serviceLanguage()).length,
-        language: serviceLanguage() === 'zh' ? tr('service.langZh') : tr('service.langEn')}),
+      subtitle: tr('ws.serviceTagline'),
       kind: 'service', art: cardArt('phone', 'scene-icon-service'), selected: target.kind === 'service', onSelect: selectService}));
   }
   const addable = canAddFolder();
@@ -840,9 +972,9 @@ const PANES = {
 };
 
 /** Shows one pane of a tabbed area (the picked workspace, or the call's page) and marks its tab. */
-function selectPane(area, pane, workspacePreview) {
+function selectPane(area, pane, workspacePreview, tabs = area) {
   area.dataset.tab = pane;
-  for (const tab of area.querySelectorAll('[role="tab"][data-pane]')) {
+  for (const tab of tabs.querySelectorAll('[role="tab"][data-pane]')) {
     const on = tab.dataset.pane === pane;
     tab.setAttribute('aria-selected', String(on));
     tab.tabIndex = on ? 0 : -1;
@@ -850,7 +982,12 @@ function selectPane(area, pane, workspacePreview) {
   workspacePreview?.showSources(pane === 'source');
 }
 
-/** The picked workspace beside the list: what it is, what to do there, and its page, configuration and files. */
+/** Texts read as one: a space between sentences, none after Chinese punctuation. */
+function joinText(...parts) {
+  return parts.filter(Boolean).reduce((text, part) => (text ? `${text}${/[。！？；：]$/.test(text) ? '' : ' '}${part}` : part), '');
+}
+
+/** The picked workspace beside the list: its description, and its page, configuration and files. */
 function renderWorkspaceDetail(target = selectedTarget()) {
   const detail = $('wsDetail');
   const actions = [];
@@ -863,20 +1000,20 @@ function renderWorkspaceDetail(target = selectedTarget()) {
   };
   let title;
   let badge;
-  let what;
-  let interact;
+  let description;
   let meta = '';
   let panes;
   if (target.kind === 'plain') {
-    [title, badge, what, interact, panes] = [tr('demo.plainCall'), tr('demo.kind.voice'), tr('ws.plainWhat'), tr('ws.plainInteract'), PANES.plain];
+    [title, badge, description, panes] = [tr('demo.plainCall'), tr('demo.kind.voice'), joinText(tr('ws.plainWhat'), tr('ws.plainInteract')),
+      PANES.plain];
   } else if (target.kind === 'service') {
     const store = target.store;
     title = store ? tr('ws.serviceNamed', {name: store.name}) : tr('ws.serviceTitle');
     badge = store ? KIND_TITLE[store.kind] : tr('demo.kind.service');
-    what = tr('ws.serviceWhat', {count: serviceStores(serviceLanguage()).length});
-    interact = tr('ws.serviceInteract');
-    meta = store ? tr('ws.serviceMeta', {language: store.lang === 'zh' ? tr('service.langZh') : tr('service.langEn'),
-      count: serviceStores(store.lang).length, split: store.split === 'test' ? tr('service.testTitle') : tr('service.trainTitle')}) : '';
+    // Who is who on this call: you are the store's customer, the assistant its staff (order) or service desk (returns).
+    description = store ? tr(`ws.serviceAbout.${store.kind === 'returns' ? 'returns' : 'order'}`, {name: store.name})
+      : joinText(tr('ws.serviceWhat', {count: serviceStores(serviceLanguage()).length}), tr('ws.serviceInteract'));
+    meta = store ? (store.lang === 'zh' ? tr('service.langZh') : tr('service.langEn')) : '';
     button(tr('ws.drawAgain'), 'shuffle', () => {
       drawStore(store?.id);
       renderWorkspacePage();
@@ -887,8 +1024,7 @@ function renderWorkspaceDetail(target = selectedTarget()) {
     const workspace = target.workspace;
     title = workspace.title;
     badge = tr(`demo.kind.${workspace.source === 'local' ? 'local' : SCENE_DETAILS[workspace.name]?.kind ?? workspace.kind}`);
-    what = workspace.what || tr(`demo.description.${workspace.name}`);
-    interact = workspace.interact;
+    description = joinText(workspace.what || tr(`demo.description.${workspace.name}`), workspace.interact);
     panes = PANES.workspace;
     if (workspace.source === 'local') {
       meta = shortPath(workspace.path);
@@ -902,8 +1038,7 @@ function renderWorkspaceDetail(target = selectedTarget()) {
   $('wsDetailBadge').textContent = badge;
   $('wsDetailMeta').textContent = meta;
   $('wsDetailMeta').hidden = !meta;
-  $('wsWhat').textContent = what || '—';
-  $('wsInteract').textContent = interact || tr('ws.interactNone');
+  $('wsDescription').textContent = description || '—';
   $('wsDetailActions').replaceChildren(...actions);
   for (const tab of detail.querySelectorAll('[role="tab"][data-pane]')) tab.hidden = !panes.includes(tab.dataset.pane);
   // The page of the picked workspace (none in a call: it is in the call's own preview).
@@ -928,9 +1063,9 @@ function wireWorkspacePage() {
     });
   }
   $('wsRefresh').addEventListener('click', () => readyPreview.refresh({reloadPage: true}));
-  for (const tab of $('callPreview').querySelectorAll('[role="tab"][data-pane]'))
-    tab.addEventListener('click', () => selectPane($('callPreview'), tab.dataset.pane, preview));
-  for (const area of [$('wsTabs'), $('callPreview').querySelector('.pane-tabs'), $('demoWorkspaces'), $('serviceCards'), $('localWorkspaces')]) {
+  for (const tab of $('callTabs').querySelectorAll('[role="tab"][data-pane]'))
+    tab.addEventListener('click', () => selectPane($('callPreview'), tab.dataset.pane, preview, $('callTabs')));
+  for (const area of [$('wsTabs'), $('callTabs'), $('demoWorkspaces'), $('serviceCards'), $('localWorkspaces')]) {
     area.addEventListener('keydown', event => {
       const step = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1}[event.key];
       const items = [...area.querySelectorAll(':scope > [role="tab"]:not([hidden]), :scope > .scene-card:enabled')];
@@ -980,84 +1115,45 @@ function keepServerPrompt(key, entry) {
   pref.set(PREFS.prompts, JSON.stringify(Object.fromEntries(newest)));
 }
 
-/** A tool as a card: name, where it comes from, what it does, and its parameters. */
+/** One tool as the system prompt gives it to the model, pretty-printed, with where it comes from. */
 function toolCard(tool, origin) {
-  const card = node('details', 'tool-def');
-  const summary = node('summary');
-  summary.append(node('code', 'tool-def-name', tool.name), node('span', 'tool-def-origin', origin));
-  card.append(summary, node('p', 'tool-def-text', tool.description || '—'));
-  const properties = Object.entries(tool.parameters?.properties ?? {});
-  const required = new Set(tool.parameters?.required ?? []);
-  if (properties.length) {
-    const table = node('table', 'tool-def-params');
-    const head = node('tr');
-    for (const label of [tr('config.param'), tr('config.type'), tr('config.about')]) head.append(node('th', '', label));
-    table.append(head);
-    for (const [name, spec] of properties) {
-      const row = node('tr');
-      const type = spec.enum ? `${spec.type ?? 'string'}: ${spec.enum.join(' | ')}` : spec.type ?? '—';
-      row.append(node('td', 'mono', `${name}${required.has(name) ? ' *' : ''}`), node('td', 'mono', type), node('td', '', spec.description ?? ''));
-      table.append(row);
-    }
-    card.append(table);
-  } else card.append(node('p', 'note', tr('config.noParams')));
-  const raw = node('pre', 'prompt-code', JSON.stringify(tool, null, 2));
-  card.append(raw);
+  const card = node('section', 'tool-def');
+  const head = node('div', 'tool-def-head');
+  head.append(node('code', 'tool-def-name', tool.name), node('span', 'tool-def-origin', origin));
+  card.append(head, node('pre', 'prompt-code tool-def-json', JSON.stringify({type: 'function', function: tool}, null, 2)));
   return card;
 }
 
 /**
- * Configuration: the system prompt the model reads for `target`, verbatim with its tools message, and the tools in
- * it. `live` ({systemPrompt, tools, model}): the server's own copy, in a call. Otherwise the server's last copy for
- * the same configuration, else the copy this page assembles from the serving files (prompt-template.js).
+ * Configuration: the tools the model is given for `target`, each pretty-printed as the system prompt has it, then the
+ * system prompt itself, verbatim with its tools message. `live` ({systemPrompt, tools, model}): the server's own copy,
+ * in a call. Otherwise the server's last copy for the same configuration, else the copy this page assembles from the
+ * serving files (prompt-template.js).
  */
 function renderConfiguration(container, target, live) {
   const plan = sessionPlan(target);
-  const key = planKey(plan);
-  const kept = savedPrompts()[key];
+  const kept = savedPrompts()[planKey(plan)];
   let prompt;
-  let source;
-  let level = 'info';
-  if (live?.systemPrompt !== undefined) {
-    prompt = live;
-    source = tr('config.live', {model: live.model ?? '—'});
-  } else if (kept) {
-    prompt = kept;
-    source = tr('config.kept', {model: kept.model ?? '—', time: stamp(kept.at)});
-  } else if (promptTemplate()) {
+  let problem = '';
+  if (live?.systemPrompt !== undefined) prompt = live;
+  else if (kept) prompt = kept;
+  else if (promptTemplate()) {
     try {
-      const assembled = assemblePrompt(promptTemplate(), {mode: plan.sessionMode, language: plan.promptLanguage ?? 'en',
+      prompt = assemblePrompt(promptTemplate(), {mode: plan.sessionMode, language: plan.promptLanguage ?? 'en',
         memories: plan.memories, sessionTools: plan.tools, withoutTools: plan.withoutTools, instructions: plan.instructions,
         basePrompt: plan.basePrompt});
-      prompt = assembled;
-      source = tr('config.assembled', {contract: assembled.contract});
     } catch (error) {
-      source = tr('config.assembleFailed', {error: error.message});
-      level = 'warn';
+      problem = tr('config.assembleFailed', {error: error.message});
     }
   } else {
-    source = tr('config.unknown');
+    problem = tr('config.unknown');
   }
-  const facts = node('dl', 'config-facts');
-  const fact = (label, value) => {
-    const row = node('div');
-    row.append(node('dt', '', label), node('dd', '', value));
-    facts.append(row);
-  };
-  fact(tr('config.mode'), plan.sessionMode === 'delegation' ? tr('config.modeDelegation') : tr('config.modeQa'));
-  fact(tr('config.language'), plan.service ? tr('config.languageStore') : promptLanguageLabel());
-  fact(tr('config.backend'), plan.computer ? agentTitle(plan.computer) : target.kind === 'local' ? tr('config.noBackendFolder') : tr('config.noBackend'));
-  if (plan.memories.length) {
-    fact(tr('config.lines'), plan.memories.length === 1 ? tr('config.linesOne') : tr('config.linesCount', {count: plan.memories.length}));
-  }
-  const note = node('div', 'notice config-source');
-  note.dataset.level = level;
-  note.textContent = source;
-  const parts = [note, facts];
-  if (prompt) {
-    const box = node('div');
-    renderPromptView(box, {systemPrompt: prompt.systemPrompt, tools: prompt.tools ?? []});
-    parts.push(box);
+  const parts = [];
+  if (problem) {
+    const note = node('div', 'notice config-source');
+    note.dataset.level = 'warn';
+    note.textContent = problem;
+    parts.push(note);
   }
   const tools = prompt?.tools ?? plan.tools;
   const list = node('section', 'config-tools');
@@ -1066,6 +1162,11 @@ function renderConfiguration(container, target, live) {
   list.append(...tools.map(tool => toolCard(tool, toolOrigin(tool.name, plan))));
   if (!tools.length) list.append(node('p', 'note', tr('config.noTools')));
   parts.push(list);
+  if (prompt) {
+    const box = node('div');
+    renderPromptView(box, {systemPrompt: prompt.systemPrompt, tools: prompt.tools ?? []});
+    parts.push(box);
+  }
   if (target.kind === 'local' && target.workspace.tools.length) {
     const how = node('section', 'config-howto');
     how.append(node('h3', '', tr('config.howTitle')), node('p', 'note', tr('config.howNote')),
@@ -1207,8 +1308,9 @@ function openWorkspaceForm(folder) {
   $('wsDialogTitle').textContent = folder ? tr('wsForm.editTitle') : tr('wsForm.addTitle');
   $('wsPath').value = folder?.path ?? '';
   $('wsTitle').value = folder?.title ?? '';
-  $('wsWhatInput').value = folder?.what ?? '';
-  $('wsInteractInput').value = folder?.interact ?? '';
+  // The page cannot learn a folder's path; 本机配置 opens the system's folder picker on this computer.
+  $('wsPick').hidden = !controlOk;
+  $('wsDescriptionInput').value = [folder?.what, folder?.interact].filter(Boolean).join('\n');
   $('wsTools').replaceChildren(...(folder?.tools ?? []).map(tool => toolEditor(tool)));
   $('wsFormError').hidden = true;
   $('wsSave').disabled = false;
@@ -1227,6 +1329,17 @@ async function workspaceRequest(method, path, body) {
 }
 
 function wireWorkspaceForm() {
+  $('wsPick').addEventListener('click', async () => {
+    $('wsPick').disabled = true;
+    try {
+      const picked = await controlView.api.call('POST', '/control/pick-folder');
+      if (picked?.path) $('wsPath').value = picked.path;
+    } catch (error) {
+      toast(error.message, 5000);
+    } finally {
+      $('wsPick').disabled = false;
+    }
+  });
   const dialog = $('wsDialog');
   for (const close of dialog.querySelectorAll('[data-close]')) close.addEventListener('click', () => dialog.close());
   $('wsAddTool').addEventListener('click', () => {
@@ -1243,13 +1356,13 @@ function wireWorkspaceForm() {
     const tools = [...$('wsTools').querySelectorAll('.tool-card')].map(toolFrom);
     const bad = tools.find(tool => !/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(tool.name));
     if (!$('wsPath').value.trim()) return error(tr('wsForm.needPath'));
-    if (!$('wsTitle').value.trim()) return error(tr('wsForm.needTitle'));
     if (bad) return error(tr('wsForm.badToolName', {name: bad.name || '?'}));
     if (tools.some(tool => !tool.description)) return error(tr('wsForm.needToolAbout'));
     $('wsSave').disabled = true;
     try {
-      const body = {path: $('wsPath').value.trim(), title: $('wsTitle').value.trim(), what: $('wsWhatInput').value.trim(),
-        interact: $('wsInteractInput').value.trim(), tools};
+      // The name and the description are optional: a folder without a name is Untitled.
+      const body = {path: $('wsPath').value.trim(), title: $('wsTitle').value.trim() || tr('wsForm.untitled'), what: $('wsDescriptionInput').value.trim(),
+        interact: '', tools};
       const {workspace} = editing
         ? await workspaceRequest('PUT', `/control/workspaces/${encodeURIComponent(editing.name)}`, body)
         : await workspaceRequest('POST', '/control/workspaces', body);
@@ -1430,69 +1543,61 @@ async function refreshStatus() {
   frontendHealth = ['ok', 'auth', 'busy'].includes(health) ? 'ok' : health === 'unavailable' ? 'unavailable' : 'unknown';
   renderStatusChips();
   renderSuggestions();
+  updateOrb();
 }
 
 /**
- * While the voice front end cannot be reached, floating pills above the dock suggest what to do: check again, look at
- * the model server (本机配置), change the server address, or read how to start one.
+ * While the audio front end cannot be reached, one pill in the bottom-right corner says so. Tapping it checks again
+ * and opens the front end's settings where it can be fixed: the model server on this computer (本机配置), else the
+ * server address.
  */
 function renderSuggestions() {
   const box = $('suggestions');
   const offline = ['unavailable', 'unknown'].includes(frontendHealth) && !call && view !== 'login';
   box.hidden = !offline;
   if (!offline) return box.replaceChildren();
-  const pill = (name, label, onclick) => {
-    const button = node('button', 'suggestion');
-    button.type = 'button';
-    button.append(icon(name), document.createTextNode(label));
-    button.addEventListener('click', onclick);
-    return button;
-  };
-  const status = node('span', 'suggestion suggestion-status');
-  const dot = node('span', 'dot');
-  dot.dataset.state = 'down';
-  status.append(dot, document.createTextNode(frontendHealth === 'unavailable' ? tr('suggest.down') : tr('suggest.unreachable')));
-  const openAdvanced = () => {
+  const pill = node('button', 'suggestion suggestion-status');
+  pill.type = 'button';
+  pill.title = tr('suggest.fix');
+  pill.append(icon('x'), document.createTextNode(frontendHealth === 'unavailable' ? tr('suggest.down') : tr('suggest.unreachable')),
+    icon('chevron-right'));
+  pill.addEventListener('click', () => {
     openTokens('frontend');
+    refreshStatus();
+    if (controlOk) return $('controlFrontend').scrollIntoView({block: 'start'});
     const advanced = $('server').closest('details');
     if (advanced) advanced.open = true;
     $('server').focus();
     $('server').scrollIntoView({block: 'center'});
-  };
-  box.replaceChildren(status,
-    pill('refresh-cw', tr('suggest.retry'), () => refreshStatus()),
-    ...(controlOk ? [pill('monitor', tr('suggest.checkServer'), () => {
-      openTokens('frontend');
-      $('controlFrontend').scrollIntoView({block: 'start'});
-    })] : []),
-    pill('settings', tr('suggest.address'), openAdvanced),
-    pill('circle-help', tr('suggest.howTo'), () => openHelp('frontend')));
+  });
+  box.replaceChildren(pill);
 }
 
 /**
- * The header: which voice front end this page talks to and whether it is up, and which backend does delegated work
- * and how it is. Each opens its part of Settings.
+ * The header: the audio front end this page talks to and whether it is up, and the one agent backend that does
+ * delegated work and how it is. Each opens its part of Settings; a cross marks a part that is down (red) or not set
+ * up (grey).
  */
 function renderStatusChips() {
   const front = {ok: ['ok', tr('status.online')], unavailable: ['down', tr('status.maintenance')],
-    checking: ['', tr('status.checking')], unknown: ['', tr('status.unknown')]}[frontendHealth];
+    checking: ['', tr('status.checking')], unknown: ['down', tr('status.unknown')]}[frontendHealth];
   $('statusDot').dataset.state = front[0];
   $('statusText').textContent = front[1];
   $('frontendName').textContent = 'AmphionLive-1.0';
   $('frontendChip').title = `${tr('status.frontend')}: AmphionLive-1.0 · ${front[1]}${call?.model ? ` · ${call.model}` : ''}\n${serverUrl()}`;
   const agent = selectedAgent();
-  const hosts = controlOk ? (controlView.hosts?.hosts ?? []).filter(host => hostState(host).state === 'active').map(host => host.name) : [];
+  const host = chosenHost();
   let back;
-  if (call && !call.computer) back = ['idle', tr('status.notOnCall'), ''];
+  if (call && !call.computer) back = ['none', tr('status.notOnCall'), ''];
   else if (call?.computer) back = [call.agentOffline ? 'down' : 'ok', call.computer.kind === 'server' ? tr('backend.serverAgent') : call.computer.name,
     call.agentOffline ? tr('agent.offline') : tr('status.connected')];
   else if (mode === 'delegation' && agentsAvailable) {
-    const state = !agent ? ['', tr('agent.none'), ''] : agent.online && !agent.busy ? ['ok', agentState(agent).text]
+    const state = !agent ? ['none', tr('agent.none'), ''] : agent.online && !agent.busy ? ['ok', agentState(agent).text]
       : [agent.busy ? 'busy' : 'down', agentState(agent).text];
     back = [state[0], agent ? (agent.kind === 'server' ? tr('backend.serverAgent') : agent.name) : tr('agent.none'), state[1] ?? ''];
   } else if (agentsAvailable && backendReady()) back = ['idle', tr('status.delegationOff'), tr('delegation.off')];
-  else if (hosts.length) back = ['idle', hosts.join(tr('list.separator')), tr('status.installedHere')];
-  else back = ['', tr('status.noBackend'), tr('delegation.unavailable')];
+  else if (host) back = ['idle', host.name, tr('status.activeHere')];
+  else back = ['none', tr('status.noBackend'), tr('delegation.unavailable')];
   $('backendDot').dataset.state = back[0];
   $('backendName').textContent = back[1];
   $('backendChip').title = `${tr('status.backend')}: ${back[1]}${back[2] ? ` · ${back[2]}` : ''}`;
@@ -1612,8 +1717,7 @@ function wireReady() {
 
   // iOS pauses the microphone (the model's clock) in the background: end cleanly instead of stalling
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && call)
-      endCall(tr('call.backgrounded'), 'warn');
+    if (document.visibilityState === 'hidden' && call) pauseCall();
   });
   window.addEventListener('pagehide', () => call && endCall(''));
 }
@@ -1846,7 +1950,7 @@ function targetLabel(target) {
 }
 
 /** A call made from `plan` (sessionPlan). */
-function startCallWith(plan, {stay = false} = {}) {
+function startCallWith(plan, {stay = false, keepConversation = false} = {}) {
   // Audio must start inside this tap (iOS), before any await.
   const audio = new AudioIO();
   try {
@@ -1862,30 +1966,22 @@ function startCallWith(plan, {stay = false} = {}) {
   call = current;
   readyPreview.hide();
   readyNotice('');
-  resetTalking();
+  resetTalking({keepConversation});
   setPill('connecting', tr('pill.connecting'));
   current.statusTimer = setInterval(() => tickTalking(current), 500);
   current.screen = 'talking';
   if (stay) {
     updateNavCall();
-    updateDock();
+    updateOrb();
     if (view === 'workspace') renderWorkspacePage();
   } else show('talking');
   begin(current).catch(error => call === current && endCall(describeStartError(error), 'error'));
 }
 
 /** The prompt language a call asks for: the interface's unless the settings name one ("server": none). */
+/** The model's prompt is in the interface's language (Language at the top right). */
 function promptLanguageChoice() {
-  const chosen = pref.get(PREFS.promptLanguage);
-  if (chosen === 'server') return undefined;
-  if (chosen === 'en' || chosen === 'zh') return chosen;
   return language === 'zh-CN' ? 'zh' : 'en';
-}
-
-function promptLanguageLabel() {
-  const chosen = pref.get(PREFS.promptLanguage);
-  return chosen === 'server' ? tr('prompt.serverDefault') : chosen === 'en' ? 'English' : chosen === 'zh' ? '中文'
-    : tr('prompt.followInterface', {language: language === 'zh-CN' ? '中文' : 'English'});
 }
 
 async function begin(current) {
@@ -2149,9 +2245,18 @@ function closeCodecs(current) {
   current.uplink = current.downlink = undefined;
 }
 
-function endCall(message, level = 'info') {
+/**
+ * Ends the call. `keep`: the page stays where it is, the conversation in view (a pause); otherwise a call view goes
+ * back to the start screen, and a paused call is over too.
+ */
+function endCall(message, level = 'info', {keep = false} = {}) {
   const current = call;
   call = undefined;
+  if (!keep) {
+    paused = undefined;
+    $('resume').hidden = true;
+    $('mute').hidden = false;
+  }
   if (current) {
     if (current.confirming) closeSheet(null);
     clearInterval(current.statusTimer);
@@ -2168,12 +2273,39 @@ function endCall(message, level = 'info') {
   // A choice made by voice during the call (delegation, scene) is the one the next call starts with.
   ({mode, execution} = restoreMode(pref, PREFS));
   setMode(mode);
-  if (view === 'talking' || view === 'busy') show('ready');
+  if ((view === 'talking' || view === 'busy') && !keep) show('ready');
   else {
     updateNavCall();
-    updateDock();
+    updateOrb(true);
   }
-  readyNotice(message, level);
+  if (!keep) readyNotice(message, level);
+}
+
+/** A call paused while the page was in the background: what it was, to go on with the same conversation. */
+let paused;
+
+/**
+ * The page went to the background or the screen locked, and the browser stops the microphone there: the call pauses
+ * where it is, its conversation in view, until Resume (or the orb) picks it up again.
+ */
+function pauseCall() {
+  const {plan} = call;
+  endCall('', 'info', {keep: true});
+  paused = {plan};
+  setPill('paused', tr('pill.paused'));
+  $('resume').hidden = false;
+  $('mute').hidden = true;
+  $('text').disabled = $('attach').disabled = true;
+  addCaption('system', tr('call.paused')).el.classList.add('divider');
+  updateOrb();
+}
+
+function resumeCall() {
+  const {plan} = paused;
+  paused = undefined;
+  $('resume').hidden = true;
+  $('mute').hidden = false;
+  startCallWith(plan, {stay: view !== 'talking' && view !== 'busy', keepConversation: true});
 }
 
 async function requestWakeLock(current) {
@@ -2197,6 +2329,7 @@ function wireTalking() {
     scrollCaptions();
   });
   $('end').addEventListener('click', () => endCall(''));
+  $('resume').addEventListener('click', resumeCall);
   $('mute').addEventListener('click', () => setMuted(!call?.audio.muted));
   $('previewToggle').addEventListener('click', () => setPreviewMode(!previewOn));
   $('text').addEventListener('keydown', event => {
@@ -2220,7 +2353,7 @@ function wireTalking() {
   $('busyCancel').addEventListener('click', () => endCall(tr('queue.cancelled')));
 }
 
-function resetTalking() {
+function resetTalking({keepConversation = false} = {}) {
   // Attached text: the model reads it as pasted material ([USER TEXT #n]) and acts when the user refers to it by
   // voice; typed text alone never starts a task (verified with the real model). Plain Q&A ignores it, so the box is
   // there only for calls on the delegation contract (any call with tools or a computer), and never for a store.
@@ -2230,7 +2363,7 @@ function resetTalking() {
   $('attach').disabled = !attachable;
   $('text').placeholder = attachable ? tr('text.placeholder') : tr('text.unavailable');
   $('text').value = '';
-  $('captions').replaceChildren();
+  if (!keepConversation) $('captions').replaceChildren();
   captionsFollow = true;
   $('conversationLayout').dataset.mode = call?.sessionMode ?? 'qa';
   $('promptDetails').hidden = true;
@@ -2242,7 +2375,7 @@ function resetTalking() {
   $('previewToggle').hidden = !available;
   $('callTarget').textContent = call?.label ?? '';
   previewOn = false;
-  selectPane($('callPreview'), 'preview', available ? preview : undefined);
+  selectPane($('callPreview'), 'preview', available ? preview : undefined, $('callTabs'));
   if (call) renderConfiguration($('callConfig'), call.plan.target);
   setPreviewMode(available && ['demo', 'local'].includes(call.plan.target.kind));
   $('latestCaption').hidden = true;
@@ -2258,8 +2391,10 @@ function setPreviewMode(on) {
   previewOn = Boolean(on && call && preview.active);
   $('conversationLayout').dataset.preview = previewOn ? 'on' : 'off';
   $('callPreview').hidden = !previewOn;
+  $('callTabs').hidden = !previewOn;
   $('previewToggle').setAttribute('aria-pressed', String(previewOn));
   $('previewToggleLabel').textContent = previewOn ? tr('preview.hide') : tr('preview.show');
+  requestAnimationFrame(() => updateOrb(true));
 }
 
 function setMuted(muted) {
@@ -2276,7 +2411,7 @@ function setPill(state, text) {
 }
 
 function updatePill(current) {
-  updateDock();
+  updateOrb();
   if (!current.readyAt) return;
   const on = current.service ? ` · ${current.service.name}` : current.pageToolsOnly ? ` · ${tr('pill.pageTools')}`
     : current.agent && current.agent.kind !== 'server'
@@ -2471,8 +2606,9 @@ function tickTalking(current) {
   const {session} = current;
   const now = Date.now();
   if (current.readyAt) $('timer').textContent = formatTime(now - current.readyAt);
+  for (const card of current.tasks.values()) if (card.live) card.elapsed.textContent = formatTime(now - card.started);
   updateNavCall();
-  updateDock();
+  updateOrb();
   if (!session) return;
   if (!current.rateAt || now - current.rateAt >= 1900) {
     if (current.rateAt && current.rateSession === session) {
@@ -2532,9 +2668,9 @@ function renderTask(current, t) {
   const box = $('captions');
   let card = current.tasks.get(t.task_id);
   if (!card) {
+    // Folded to its header (who, the title, how long it has been working); opened, the detail and the activity.
     const el = document.createElement('details');
     el.className = 'task cap-task';
-    el.open = true;
     const who = document.createElement('div');
     who.className = 'cap-head task-who';
     who.append(icon('bot'), document.createTextNode(tr('task.backend', {name: current.agent?.name ?? tr('task.backendAgent')})));
@@ -2559,11 +2695,12 @@ function renderTask(current, t) {
     });
     const detail = document.createElement('div');
     detail.className = 'task-detail';
-    head.append(badge, title, stop);
-    card = {el, badge, title, stop, detail};
+    const elapsed = document.createElement('span');
+    elapsed.className = 'mono task-elapsed';
+    head.append(badge, title, elapsed, stop);
+    card = {el, badge, title, stop, detail, elapsed, started: Number(t.started_at) > 0 ? Number(t.started_at) * 1000 : Date.now()};
     disclosure.append(who, head);
     el.append(disclosure, detail, ...attachActivity(card));
-    card.expanded = true;
     box.append(el);
     current.tasks.set(t.task_id, card);
   }
@@ -2580,6 +2717,10 @@ function renderTask(current, t) {
   // a card with the computer's own conclusion shows that instead of the plain detail (usually the same text)
   card.detail.hidden = !card.detail.textContent || hasSummary(card);
   const live = status === 'running' || status === 'needs_confirm';
+  // How long the backend has been at it: counting while it works (tickTasks), then the time it took.
+  if (card.live && !live) card.finished = Date.now();
+  card.live = live;
+  card.elapsed.textContent = formatTime((card.finished ?? Date.now()) - card.started);
   card.stop.hidden = !live;
   if (live && card.stop.textContent !== tr('task.stopping')) card.stop.disabled = false;
   // the computer moved on (approved elsewhere, timed out, stopped): drop a confirmation still on screen
@@ -2791,7 +2932,6 @@ const appToolApi = {
     const agent = selectedAgent();
     return {
       interface_language: language === 'zh-CN' ? 'zh' : 'en',
-      prompt_language: pref.get(PREFS.promptLanguage) || 'follow_interface',
       voice: voiceLabel(),
       scene: sceneLabel(),
       delegation: onOff(mode === 'delegation'),
@@ -2851,14 +2991,6 @@ const appToolApi = {
       pref.set(PREFS.details, detailsOn ? '1' : '');
       $('statsLine').hidden = !detailsOn;
       return {};
-    }
-    if (name === 'prompt_language') {
-      const stored = {follow_interface: '', en: 'en', zh: 'zh', server_default: 'server'}[value];
-      if (stored === undefined) return {error: 'one of follow_interface, en, zh, server_default'};
-      pref.set(PREFS.promptLanguage, stored);
-      $('promptLanguage').value = stored;
-      renderStartSummary();
-      return {note: next};
     }
     return {error: 'unknown setting'};
   },
@@ -3163,12 +3295,6 @@ function wireTokens() {
     if (value) toast(tr('server.saved'));
     refreshStatus();
   });
-  const promptLanguage = pref.get(PREFS.promptLanguage);
-  $('promptLanguage').value = ['en', 'zh', 'server'].includes(promptLanguage) ? promptLanguage : '';
-  $('promptLanguage').addEventListener('change', () => {
-    pref.set(PREFS.promptLanguage, $('promptLanguage').value);
-    renderStartSummary();
-  });
   $('codecPref').value = pref.get(PREFS.codec) || 'auto';
   $('codecPref').addEventListener('change', () => pref.set(PREFS.codec, $('codecPref').value === 'auto' ? '' : $('codecPref').value));
 }
@@ -3433,45 +3559,81 @@ function renderFrontendModels() {
   $('frontendStatus').textContent = `${tr('frontend.server', {url: serverUrl()})} · ${$('statusText').textContent}`;
 }
 
-/** Install a backend: each coding agent LiveCode loads into, with its commands. */
+const REPO_URL = 'https://github.com/AmphionTeam/AmphionLive';
+/** The agent backends AmphionLive installs into, from source: the installer's --host and how voice starts there. */
+const INSTALL_HOSTS = [
+  {id: 'pi', name: 'Pi', remote: true, start: ['pi', '/live']},
+  {id: 'dsh', name: 'DSH', remote: true, start: ['/live']},
+  {id: 'claude', name: 'Claude Code', remote: false, start: ['claude', '/live']},
+  {id: 'codex', name: 'Codex CLI', remote: false, start: ['codex', '$live start']},
+];
+
+/** What to paste into a coding agent so it installs AmphionLive into `host` from source (README: Install with a coding agent). */
+function installPrompt(host) {
+  return [`Install AmphionLive for ${host.name} on this computer from source: ${REPO_URL}`,
+    'Reuse an existing checkout or clone the repository. Follow docs/get-started/from-source.md: run '
+    + `./scripts/install.sh --host ${host.id} --dry-run first, then carry out the setup. Ask before using sudo or editing `
+    + 'my shell profile.',
+    `Verify that the AmphionLive plugin loads in ${host.name}, then show me how to start a voice call (${host.start.at(-1)}).`]
+    .join('\n\n');
+}
+
+function codeRow(text, label) {
+  const row = node('div', 'codebox');
+  const button = node('button', 'copy-btn');
+  button.type = 'button';
+  button.setAttribute('aria-label', tr('install.copy', {command: label ?? text}));
+  button.append(icon('copy'));
+  button.addEventListener('click', () => copy(text, tr('copy.command')));
+  row.append(node('code', 'mono', text), button);
+  return row;
+}
+
+/** One agent backend's install guide, both ways from source: a prompt for a coding agent, or the steps to run. */
+function installGuide(id) {
+  const host = INSTALL_HOSTS.find(item => item.id === id);
+  if (!host) return null;
+  const box = node('div', 'install-tabs');
+  const tabs = node('div', 'pane-tabs');
+  tabs.setAttribute('role', 'tablist');
+  const prompt = installPrompt(host);
+  const copyPrompt = node('button', 'pill-btn', tr('install.copyPrompt'));
+  copyPrompt.type = 'button';
+  copyPrompt.addEventListener('click', () => copy(prompt, tr('install.promptCopied')));
+  const agent = node('div', 'install-panel');
+  agent.append(node('p', 'note', tr('install.agentNote')), node('pre', 'prompt-code install-prompt', prompt), copyPrompt);
+  const manual = node('div', 'install-panel');
+  manual.append(node('p', 'note', tr('install.manualNote')),
+    codeRow(`git clone ${REPO_URL}.git && cd AmphionLive`), codeRow(`./scripts/install.sh --host ${host.id}`),
+    node('p', 'note', tr('install.startNote', {name: host.name})), ...host.start.map(command => codeRow(command)));
+  const panels = {agent, manual};
+  const select = name => {
+    for (const [key, panel] of Object.entries(panels)) panel.hidden = key !== name;
+    for (const tab of tabs.children) tab.setAttribute('aria-selected', String(tab.dataset.pane === name));
+  };
+  for (const name of ['agent', 'manual']) {
+    const tab = node('button', '', tr(name === 'agent' ? 'install.tabAgent' : 'install.tabManual'));
+    tab.type = 'button';
+    tab.setAttribute('role', 'tab');
+    tab.dataset.pane = name;
+    tab.addEventListener('click', () => select(name));
+    tabs.append(tab);
+  }
+  box.append(tabs, agent, manual);
+  select('agent');
+  return box;
+}
+
+/** Settings › Agent backend without 本机配置: each agent backend and how to install it from source. */
 function renderInstallGuides() {
-  const guides = [
-    {id: 'pi', name: 'Pi', remote: true, commands: ['pi install npm:@amphionteam/livecode-pi', '/live login', '/live remote on']},
-    {id: 'dsh', name: 'DSH', remote: true, commands: ['/live remote on']},
-    {id: 'claude', name: 'Claude Code', remote: false, commands: ['npm install -g @amphionteam/livecode-claude',
-      'claude --plugin-dir "$(npm root -g)/@amphionteam/livecode-claude"', '/live']},
-    {id: 'codex', name: 'Codex CLI', remote: false, commands: ['./scripts/install.sh', 'livecode-codex install']},
-  ];
-  $('installGuides').replaceChildren(...guides.map(guide => {
-    const box = document.createElement('details');
-    box.className = 'install-guide';
-    const summary = document.createElement('summary');
-    const name = document.createElement('span');
-    name.className = 'item-title';
-    name.textContent = guide.name;
-    const tag = document.createElement('span');
-    tag.className = 'badge';
-    tag.dataset.state = guide.remote ? 'active' : '';
-    tag.textContent = guide.remote ? tr('install.remote') : tr('install.terminal');
-    summary.append(name, tag);
-    const intro = document.createElement('p');
-    intro.className = 'body-14';
-    intro.textContent = tr(`install.${guide.id}`);
-    box.append(summary, intro, ...guide.commands.map(command => {
-      const row = document.createElement('div');
-      row.className = 'codebox';
-      const code = document.createElement('code');
-      code.className = 'mono';
-      code.textContent = command;
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'copy-btn';
-      button.setAttribute('aria-label', tr('install.copy', {command}));
-      button.append(icon('copy'));
-      button.addEventListener('click', () => copy(command, tr('copy.command')));
-      row.append(code, button);
-      return row;
-    }));
+  $('installGuides').replaceChildren(...INSTALL_HOSTS.map(host => {
+    const box = node('details', 'install-guide');
+    const summary = node('summary');
+    const tag = node('span', 'badge', host.remote ? tr('install.remote') : tr('install.terminal'));
+    tag.dataset.state = host.remote ? 'active' : '';
+    tag.title = host.remote ? tr('install.remoteTitle') : tr('install.terminalTitle');
+    summary.append(node('span', 'item-title', host.name), tag);
+    box.append(summary, node('p', 'body-14', tr(`install.${host.id}`)), installGuide(host.id));
     return box;
   }));
 }
