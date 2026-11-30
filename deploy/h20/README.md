@@ -1,8 +1,8 @@
 # H20 web release (online, livecode.amphiondev.com)
 
 This branch holds what only the online service runs. The shared browser client is `harness/hosts/web` on
-`main`, used as it is. This layer goes on top of it and stays off `main`. Nothing here is served yet. The release
-below is built and tried locally; the nginx switch on H20 has not been made.
+`main`, used as it is. This layer goes on top of it and stays off `main`. Since 2026-11-30 the release built from
+this branch is what H20 serves at `/app/` (see Switch).
 
 ## What runs where on H20
 
@@ -13,7 +13,7 @@ below is built and tried locally; the nginx switch on H20 has not been made.
 | `/demo/…`, `/demo-preview/…` | `workspace_service.py` (:18869) | each account's copies of the demos |
 | `/`, `/auth/…`, `/admin/…`, WebSocket | the gateway (`auth_gateway.py`, :8765) | the gateway release |
 
-On 2026-11-30 the live client was `/var/www/amphionlive-1-web-toolturns-20261128/`. That is a separate fork of the
+Before the switch, the live client was `/var/www/amphionlive-1-web-toolturns-20261128/`. That is a separate fork of the
 browser client, Chinese only. Its `app.js` (3,185 lines) has diverged from `main`'s (3,698) almost everywhere.
 `/demo/prompt-template` is new. The others exist today and only change folders.
 
@@ -79,17 +79,32 @@ Not exercised, because the mock does not have them:
 
 These need a staged check on H20 before the switch.
 
-## Switch (not done yet)
+## Switch
 
-1. Build at the commit to release and copy the folder to H20 next to the live one:
+Switched on 2026-11-30 (Dec 1, 00:5x China time), at the request in the session that built it:
+
+- **Release:** built from `ec59804` (main `896158d`), copied to `/var/www/amphionlive-1.0-web-20261130/`, owned by
+  root.
+- **Config backup:** `/etc/nginx/livecode-https.conf.bak-20261201-web`, outside `conf.d` so nginx does not load it.
+- **nginx changes:** `/app/`, `/demo/service-calls` and `/demo/workspaces` now point at the new folder.
+  `location = /demo/prompt-template` was added, and `/app/` serves `woff2` and `md` with their types.
+  `nginx -t` passed before `systemctl reload nginx`.
+- **Checked from H20:** `/app/`, `/app/BUILD.json`, `/app/h20.js`, the fonts, `/demo/prompt-template`,
+  `/demo/workspaces` and `/demo/service-calls` all answer 200 with their types. A browser through a tunnel showed
+  the sign-in page with no script errors.
+
+To switch again:
+
+1. Build at the commit to release and copy it to H20:
    `rsync -a /tmp/amphionlive-1.0-web-<date>/ <h20>:/var/www/amphionlive-1.0-web-<date>/`
-2. Back up `/etc/nginx/conf.d/livecode-https.conf`. Replace its `location ^~ /app/`, `location = /demo/service-calls`
-   and `location = /demo/workspaces` blocks with those in `nginx-web.conf`, with `RELEASE` set to the new folder.
-   Add `location = /demo/prompt-template`.
-3. Run `sudo nginx -t && sudo systemctl reload nginx`. The service worker goes to the network first and its cache
-   name ends in `-h20`, so phones take the new client on their next load.
+2. Point the three `alias` lines and `location = /demo/prompt-template` at the new folder.
+3. Run `sudo nginx -t && sudo systemctl reload nginx`.
 
-To roll back, restore the backup and reload nginx. The old folder stays in `/var/www`.
+The service worker goes to the network first, so phones take the new client on their next load.
+
+To roll back to the previous client, restore the backup and reload:
+`sudo cp -a /etc/nginx/livecode-https.conf.bak-20261201-web /etc/nginx/conf.d/livecode-https.conf && sudo nginx -t && sudo systemctl reload nginx`
+The old folder, `/var/www/amphionlive-1-web-toolturns-20261128/`, is untouched.
 
 ## Not carried over yet
 
