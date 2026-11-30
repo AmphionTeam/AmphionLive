@@ -51,13 +51,13 @@ function localized(value, fallback = '') {
 }
 
 /**
- * What the voice model is told about a folder the user added: what it is and what they want to do there, which tools
- * its page answers, and (without a computer on the call) that nothing can be handed off.
+ * What the voice model is told about a folder the user added: its description, which tools its page answers, and
+ * (without a computer on the call) that nothing can be handed off.
  */
 function folderVoice(folder) {
   const lines = [`The user's own workspace "${folder.title}", a folder on their computer, is open in a live preview next to this conversation.`];
-  if (folder.what) lines.push(`What it is: ${folder.what}`);
-  if (folder.interact) lines.push(`What the user wants to do with it: ${folder.interact}`);
+  const about = [folder.what, folder.interact].filter(Boolean).join(' ');
+  if (about) lines.push(`About it: ${about}`);
   if (folder.tools.length) {
     lines.push(`Its page answers these tools: ${folder.tools.map(tool => tool.name).join(', ')}. Use one when a request `
       + 'matches it; after the result, say briefly what happened and wait for the user.');
@@ -82,7 +82,7 @@ export async function loadDemoWorkspaces() {
       readOnly: data.read_only === true,
       canAdd: data.can_add === true,
       byName: new Map(data.workspaces.map((w, order) => [w.name, {name: w.name, title: localized(w.titles, w.title || w.name), order,
-        what: localized(w.about?.what), interact: localized(w.about?.interact), source: 'demo', live: w.live === true,
+        what: localized(w.about?.what), interact: localized(w.about?.interact), tagline: localized(w.tagline), source: 'demo', live: w.live === true,
         kind: w.kind === 'game' ? 'game' : Array.isArray(w.pages) && w.pages.length ? 'site' : 'build',
         voice: lines(w.voice),
         site: typeof w.site === 'string' ? w.site : w.name,
@@ -636,9 +636,11 @@ export class WorkspacePreview {
   /** (Re)loads the page; `fresh` also clears what pages saved in the browser (after a reset). */
   loadPage(fresh = false) {
     if (fresh) resetSince.delete(this.workspace.name);
-    // The current page (home unless the agent showed another), with a new query so the frame loads again.
+    // The current page (home unless the agent showed another), with a new query so the frame loads again, in the
+    // interface's language (the demo pages read ?lang=en|zh).
     const url = new URL(this.pageUrl(this.page));
     url.searchParams.set('v', String(Date.now()));
+    if (!url.searchParams.has('lang')) url.searchParams.set('lang', language === 'zh-CN' ? 'zh' : 'en');
     const path = url.pathname + url.search + url.hash;
     this.frame.src = fresh && !transport.previewUrl ? `${demo.origin}/__reset?next=${encodeURIComponent(path)}` : url.origin + path;
     this.openLink.href = this.pageUrl(this.page);

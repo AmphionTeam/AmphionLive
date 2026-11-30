@@ -34,5 +34,6 @@ export {
   refreshLanguage,
 } from './messages.js';
 export type {ControllerMessage} from './messages.js';
+export {readUserConfig, rememberedSwitches, saveRememberedSwitches} from './remember.js';
 export {createAudioEngine, createCodexProvider, diagnosticLog} from './diagnostics.js';
 export type {TransportDependencies} from './diagnostics.js';

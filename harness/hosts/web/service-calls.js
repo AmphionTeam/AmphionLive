@@ -198,8 +198,7 @@ export function renderStoreDetails(container, store, {prompt: withPrompt = true}
   if (!store) return;
   const head = el('header', 'service-head');
   const title = el('div', 'service-title');
-  title.append(el('h2', '', store.name),
-    el('span', `service-badge${store.split === 'test' ? ' test' : ''}`, store.split === 'test' ? t('store.test') : t('store.train')));
+  title.append(el('h2', '', store.name));
   const meta = el('p', 'service-meta', t('store.meta', {kind: KIND_TITLE[store.kind],
     lang: store.lang === 'zh' ? t('store.langZh') : t('store.langEn'), id: store.store_id, sessions: store.sessions,
     percent: Math.round(store.greet_first * 100)}));

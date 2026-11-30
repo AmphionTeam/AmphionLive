@@ -741,7 +741,7 @@ def _talker_main(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: floa
     dots.to(device)
     if optimize:
         dots.set_optimize(True)
-    model = types.SimpleNamespace(dots=dots, bridge=bridge, mimo_tokenizer=dx.load_thinker_tokenizer(cfg))
+    model = types.SimpleNamespace(dots=dots, bridge=bridge, mimo_tokenizer=dx.load_thinker_tokenizer(cfg, checkpoint))
     if cpu_threads > 0:
         # Before the warm-up: torch.compile guards on the thread count, so changing it later makes every warmed-up
         # graph recompile during live replies (5-20 s stalls).
@@ -912,7 +912,7 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
         stepper = BatchedDotsStep(llm_rows, dit=dit, enc=enc)
     if options.get('vocoder_bf16'):
         dots.vocoder.decoder.to(torch.bfloat16)
-    model = types.SimpleNamespace(dots=dots, bridge=bridge, mimo_tokenizer=dx.load_thinker_tokenizer(cfg))
+    model = types.SimpleNamespace(dots=dots, bridge=bridge, mimo_tokenizer=dx.load_thinker_tokenizer(cfg, checkpoint))
     if cpu_threads > 0:
         torch.set_num_threads(cpu_threads)
     tag_spec = talker_tags.spec(cfg.get('talker_tags'))

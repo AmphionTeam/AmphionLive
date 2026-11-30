@@ -18,7 +18,7 @@
 }
 
 :root {
-  --sidebar-w: 216px;
+  --sidebar-w: 184px;
   --header-h: 64px;
   --ink: #1F252D;
   --ink-soft: #2C3440;
@@ -32,7 +32,12 @@
 /* ---------------------------------------------------------------- shell */
 
 .app { max-width: none; height: 100dvh; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.app-header { height: var(--header-h); padding: 0 20px 0 24px; gap: 16px; }
+/* Stacking: the orb (30) and the front-end pill (29) float over the page; the header and the sidebar (35) stay above
+   them, so the orb slides under the bar when the page scrolls; toasts (45) and sheets (50) go over everything. */
+.app-header { position: relative; z-index: 35; height: var(--header-h); padding: 0 20px 0 24px; gap: 16px; background: var(--surface); }
+.sidebar { position: relative; z-index: 35; }
+.toast { z-index: 45; }
+.sheet-backdrop { z-index: 50; }
 .app-header::after { content: none; }
 .app-body { flex: 1 1 0; min-height: 0; display: flex; }
 .app-main { flex: 1 1 0; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; position: relative; }
@@ -81,93 +86,126 @@ button.wordmark:hover { background: var(--raised); }
 
 /* ---------------------------------------------------------------- header status */
 
+/* The audio front end and the agent backend, each a chip that opens its part of Settings. A part that is missing or not
+   working shows a cross where the dot would be: red when it should be there and is not, grey when none is set up. */
 .status-chips { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .status-chip { display: inline-flex; align-items: center; gap: 7px; min-width: 0; height: 36px; padding: 0 12px;
   border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--text-2); font-size: 13px; }
 .status-chip:hover { border-color: var(--line-strong); color: var(--text); }
 .status-k { color: var(--faint); }
 .status-v { max-width: 18ch; overflow: hidden; color: var(--text); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.status-mark { display: grid; place-items: center; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+.status-mark svg { display: none; }
+.status-mark[data-state="ok"] { background: var(--online); }
+.status-mark[data-state="busy"] { background: #D97706; }
+.status-mark[data-state="idle"] { background: var(--line-strong); }
+.status-mark:is([data-state="down"], [data-state="none"]) { width: 13px; height: 13px; border-radius: 0; background: none; color: var(--danger); }
+.status-mark[data-state="none"] { color: var(--faint); }
+.status-mark:is([data-state="down"], [data-state="none"]) svg { display: block; width: 13px; height: 13px; stroke-width: 3; }
 .dot[data-state="busy"] { background: #D97706; }
 .dot[data-state="idle"] { background: var(--line-strong); }
 .app-account { padding: 2px; }
 
-/* ---------------------------------------------------------------- the voice dock */
+/* ---------------------------------------------------------------- the orb */
 
-.voice-dock { position: fixed; z-index: 30; right: 24px; bottom: 24px; display: flex; align-items: center; gap: 6px;
-  max-width: calc(100vw - 32px); padding: 6px; border: 1px solid var(--line); border-radius: 999px;
-  background: rgb(255 255 255 / 92%); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
-  box-shadow: 0 12px 32px rgb(30 41 59 / 16%), 0 1px 2px rgb(30 41 59 / 8%); }
-.dock-main { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 0 14px 0 0; border: 0; border-radius: 999px;
-  background: none; color: inherit; text-align: left; }
-.dock-main[aria-disabled="true"] { cursor: default; }
-.dock-main:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-.dock-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.dock-state { color: var(--text); font-size: 14px; font-weight: 650; white-space: nowrap; }
-.dock-sub { overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; max-width: 22ch; }
-.voice-dock[data-size="large"] { padding: 8px; }
-.voice-dock[data-size="large"] .dock-main { padding-right: 22px; }
-.voice-dock[data-size="large"] .dock-state { font-size: 16px; }
-.dock-btn { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border: 1px solid var(--line);
-  border-radius: 50%; background: var(--surface); color: var(--text-2); }
-.dock-btn svg { width: 18px; height: 18px; }
-.dock-btn[aria-pressed="true"] { border-color: #E3B6B2; background: #FDECEC; color: var(--danger); }
-.dock-end { border-color: var(--danger); background: var(--danger); color: #fff; }
-#mute .ico-muted { display: none; }
-#mute[aria-pressed="true"] .ico-mic { display: none; }
-#mute[aria-pressed="true"] .ico-muted { display: inline-flex; }
+/* One fixed element over the page (app.js placeOrb): in the chat page's slot, big before a call and smaller in it, or
+   in a corner: the preview's in preview mode, the window's on every other page. It glides between places. orb.js draws
+   one of four looks (bars, disc, sky, dusk) and its state: full colour on the start screen and in a call, grey while
+   no call is on (in the window's corner, or anywhere when the audio front end is down), grey with a red mark when
+   muted. In a corner a ring says the rest: it spins while connecting, breathes blue while listening, turns green
+   while it hears you and violet while the assistant speaks. */
+.orb { position: fixed; z-index: 30; left: var(--orb-x, 50%); top: var(--orb-y, 50%); width: var(--orb-size, 240px);
+  height: var(--orb-size, 240px); pointer-events: none; --orb-level: 0; --orb-warm: 0; }
+.orb.orb-moving { transition: left .5s cubic-bezier(.4, 0, .2, 1), top .5s cubic-bezier(.4, 0, .2, 1),
+  width .5s cubic-bezier(.4, 0, .2, 1), height .5s cubic-bezier(.4, 0, .2, 1), opacity .3s; }
+.orb[data-place="hidden"] { opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s; }
+.orb-canvas { position: relative; z-index: 1; display: block; width: 100%; height: 100%; border-radius: 50%;
+  transform: scale(calc(1 + var(--orb-level) * .05)); transition: transform .12s ease-out, filter .3s; }
+.orb-glow { position: absolute; inset: -9%; z-index: 0; border-radius: 50%; filter: blur(18px);
+  background: radial-gradient(circle, var(--orb-cool) 0 40%, transparent 70%);
+  opacity: calc(.22 + var(--orb-level) * .5); transform: scale(calc(.9 + var(--orb-level) * .25));
+  transition: transform .15s ease-out, opacity .3s; }
+.orb-glow::after { content: ''; position: absolute; inset: 0; border-radius: 50%; opacity: var(--orb-warm);
+  background: radial-gradient(circle, var(--orb-warm-color) 0 40%, transparent 70%); }
+.orb:is([data-mode="idle"], [data-mode="muted"]) .orb-glow { opacity: .06; }
+.orb[data-place="dock"] .orb-canvas { box-shadow: 0 10px 30px rgb(30 41 59 / 28%), 0 0 0 3px rgb(255 255 255 / 85%); }
+.orb[data-place="dock"] .orb-glow { inset: -8%; filter: blur(12px); }
+.orb::before { content: ''; position: absolute; inset: -7px; z-index: 2; border: 2px solid transparent; border-radius: 50%;
+  pointer-events: none; transition: border-color .3s; }
+.orb[data-place="dock"][data-state="listening"]::before { border-color: rgb(37 99 235 / 45%); animation: orb-breathe 2.4s ease-in-out infinite; }
+.orb[data-place="dock"][data-state="hearing"]::before { border-color: var(--online); }
+.orb[data-place="dock"][data-state="speaking"]::before { border-color: rgb(139 124 246 / 75%); }
+.orb[data-place="dock"][data-state="connecting"]::before { border-color: rgb(37 99 235 / 15%); border-top-color: var(--accent);
+  animation: spin .9s linear infinite; }
+.orb[data-state="muted"]::after { content: ''; position: absolute; right: 5%; bottom: 5%; z-index: 3; width: max(12px, 13%);
+  height: max(12px, 13%); border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--surface); }
+/* The flat looks (bars, disc): one element over the canvas, sized and coloured each frame by orb.js. */
+.orb-face { position: absolute; inset: 0; z-index: 1; display: none; align-items: center; justify-content: center; gap: 7%;
+  border-radius: 50%; box-shadow: var(--orb-face-glow, 0 0 0 transparent); transition: background-color .3s; will-change: transform; }
+.orb-face > span { display: none; width: 9%; height: 10%; border-radius: 999px; background: #fff; }
+.orb:is([data-look="bars"], [data-look="disc"]) .orb-face { display: flex; }
+.orb[data-look="bars"] .orb-face > span,
+.orb[data-look="disc"]:is([data-mode="ready"], [data-mode="idle"]) .orb-face > span { display: block; }
+.orb:is([data-look="bars"], [data-look="disc"]) :is(.orb-canvas, .orb-glow) { visibility: hidden; }
+.orb:is([data-look="bars"], [data-look="disc"]) .orb-glyph { display: none; }
+.orb[data-place="dock"] .orb-face { box-shadow: var(--orb-face-glow, 0 0 0 transparent), 0 8px 22px rgb(30 41 59 / 24%),
+  0 0 0 3px rgb(255 255 255 / 85%); }
+.orb:is([data-look="bars"], [data-look="disc"])::before { inset: 1%; }
+.orb:is([data-look="sky"], [data-look="dusk"]) .orb-canvas { transform: scale(calc(.9 + var(--orb-level) * .1)); }
+/* Settings › Audio front end › Orb: the four looks, each with a small swatch of itself. */
+.look-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.look-choices button { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px; border: 1px solid var(--line);
+  border-radius: 12px; background: var(--surface); color: var(--text); font-size: 14px; text-align: left; }
+.look-choices button[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.look-swatch { display: flex; align-items: center; justify-content: center; gap: 2px; flex: none; width: 32px; height: 32px; border-radius: 50%; }
+[data-look="bars"] > .look-swatch { background: #161A21; }
+[data-look="bars"] > .look-swatch > span { width: 3px; border-radius: 2px; background: #fff; }
+[data-look="bars"] > .look-swatch > span:nth-child(odd) { height: 8px; }
+[data-look="bars"] > .look-swatch > span:nth-child(even) { height: 13px; }
+[data-look="disc"] > .look-swatch { background: #2F6BEA; box-shadow: 0 0 10px rgb(47 107 234 / 40%); }
+[data-look="sky"] > .look-swatch { background: radial-gradient(circle at 40% 35%, #fff 0 14%, transparent 30%),
+  radial-gradient(circle at 50% 18%, #BFE0FF 0, #6FA8F5 45%, #2F6BEA 80%); }
+[data-look="dusk"] > .look-swatch { background: radial-gradient(circle at 60% 45%, rgb(220 228 255 / 85%) 0 12%, transparent 28%),
+  radial-gradient(circle at 50% 18%, #3B4F8F 0, #1A2A66 50%, #0B1440 100%); }
+.orb-glyph { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; color: var(--ink); opacity: 0;
+  transition: opacity .2s; pointer-events: none; }
+.orb-glyph svg { width: 36%; height: 36%; stroke-width: 2; }
+.orb[data-place="dock"][data-state="idle"] .orb-glyph { opacity: .7; }
+.orb-button { position: absolute; inset: 0; z-index: 4; border: 0; border-radius: 50%; background: transparent;
+  pointer-events: auto; cursor: pointer; }
+.orb-button:focus-visible { outline: 3px solid var(--accent); outline-offset: 6px; }
+.orb-face, .orb-canvas { transition: background-color .3s, filter .3s, scale .2s ease-out; }
+@media (hover: hover) {
+  .orb:has(.orb-button:not(:disabled, [hidden]):hover) :is(.orb-face, .orb-canvas) { scale: 1.06; }
+}
+.orb-button:disabled { cursor: default; }
+@media (hover: hover) {
+  .orb:has(.orb-button:not(:disabled):hover) .orb-glow { opacity: .55; }
+  .orb[data-place="dock"]:has(.orb-button:not(:disabled):hover) .orb-glyph { opacity: .95; }
+}
+@keyframes orb-breathe { 50% { transform: scale(1.1); opacity: .35; } }
+/* Clouds without WebGL: a sky gradient on the canvas element, swelling with the same level; grey when it would be. */
+.orb-fallback .orb-canvas { background: radial-gradient(circle at 50% 18%, #BFE0FF 0, #6FA8F5 45%, #2F6BEA 80%, #2152C8 100%); }
+.orb-fallback[data-look="dusk"] .orb-canvas { background: radial-gradient(circle at 50% 18%, #3B4F8F 0, #1A2A66 50%, #0B1440 100%); }
+.orb-fallback:not([data-place="dock"]) .orb-canvas { box-shadow: inset 0 0 0 2px rgb(255 255 255 / 55%), inset -12px -18px 40px rgb(20 30 60 / 25%); }
+.orb-fallback:is([data-mode="idle"], [data-mode="muted"]) .orb-canvas { filter: grayscale(.8) brightness(1.08); }
+@media (prefers-reduced-motion: reduce) {
+  .orb.orb-moving { transition-duration: .01s; }
+  .orb::before { animation: none !important; }
+}
 
-/* Suggested actions while the front end cannot be reached: pills floating above the dock, newest-first from the right. */
-.suggestions { position: fixed; z-index: 29; right: 24px; bottom: 100px; display: flex; flex-wrap: wrap-reverse; justify-content: flex-end;
+/* Suggested action while the audio front end cannot be reached: a pill in the bottom-right corner, above the orb
+   when the orb is there. */
+.suggestions { position: fixed; z-index: 29; right: 24px; bottom: 24px; display: flex; flex-wrap: wrap-reverse; justify-content: flex-end;
   gap: 8px; max-width: min(560px, calc(100vw - 48px)); animation: suggest-in .25s ease-out; }
-.suggestions.above-large { bottom: 108px; }
+.suggestions.above-orb { bottom: 140px; }
 .suggestion { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border: 1px solid var(--line);
   border-radius: 18px; background: rgb(255 255 255 / 94%); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
   color: var(--text); font-size: 13.5px; box-shadow: 0 6px 18px rgb(30 41 59 / 12%); }
-.suggestion svg { width: 15px; height: 15px; color: var(--accent); }
-button.suggestion:hover { border-color: var(--accent); color: var(--accent-text); }
+.suggestion svg { width: 15px; height: 15px; }
 .suggestion-status { border-color: #E3B6B2; background: #FFF5F5; color: var(--danger); font-weight: 600; }
+button.suggestion-status:hover { border-color: var(--danger); background: #FDECEC; }
 @keyframes suggest-in { from { opacity: 0; transform: translateY(6px); } }
-
-/* The orb inside the dock: its state reads at a glance. Idle (no call) is frosted grey glass with a microphone on it;
-   connecting has a spinning ring; listening breathes a blue ring; hearing you turns the ring green; the assistant
-   speaking turns the glass violet; muted keeps it grey with a red mark. */
-.dock-orb { position: relative; flex: none; width: 48px; height: 48px; border-radius: 50%; --orb-level: 0; --orb-warm: 0; }
-.voice-dock[data-size="large"] .dock-orb { width: 60px; height: 60px; }
-.orb-canvas { position: relative; z-index: 1; display: block; width: 100%; height: 100%; border-radius: 50%;
-  transform: scale(calc(1 + var(--orb-level) * .06)); transition: transform .12s ease-out, filter .3s; }
-.orb-glow { position: absolute; inset: -22%; z-index: 0; border-radius: 50%; filter: blur(10px); opacity: 0;
-  background: radial-gradient(circle, var(--orb-cool) 0 45%, transparent 72%); transition: opacity .3s; }
-.orb-glow::after { content: ''; position: absolute; inset: 0; border-radius: 50%; opacity: var(--orb-warm);
-  background: radial-gradient(circle, var(--orb-warm-color, #8B7CF6) 0 45%, transparent 72%); }
-.dock-orb:is([data-state="listening"], [data-state="hearing"], [data-state="speaking"]) .orb-glow { opacity: calc(.35 + var(--orb-level) * .6); }
-.dock-orb::before { content: ''; position: absolute; inset: -5px; z-index: 2; border: 2px solid transparent; border-radius: 50%;
-  pointer-events: none; }
-.dock-orb[data-state="listening"]::before { border-color: rgb(37 99 235 / 45%); animation: dock-breathe 2.4s ease-in-out infinite; }
-.dock-orb[data-state="hearing"]::before { border-color: var(--online); }
-.dock-orb[data-state="speaking"]::before { border-color: rgb(139 124 246 / 70%); }
-.dock-orb[data-state="connecting"]::before { border-color: rgb(37 99 235 / 15%); border-top-color: var(--accent); animation: spin .9s linear infinite; }
-.dock-orb:is([data-state="idle"], [data-state="muted"]) .orb-canvas { filter: grayscale(.75) brightness(1.06); }
-.dock-glyph { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; color: var(--ink); opacity: 0;
-  transition: opacity .2s; pointer-events: none; }
-.dock-glyph svg { width: 40%; height: 40%; stroke-width: 2; }
-.dock-orb[data-state="idle"] .dock-glyph { opacity: .72; }
-.dock-orb[data-state="muted"]::after { content: ''; position: absolute; right: -1px; bottom: -1px; z-index: 3; width: 14px; height: 14px;
-  border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--surface); }
-@media (hover: hover) {
-  .voice-dock[data-state="idle"] .dock-main:not(:disabled):hover .orb-canvas { filter: none; }
-  .voice-dock[data-state="idle"] .dock-main:not(:disabled):hover .dock-glyph { color: #fff; opacity: .95; }
-}
-@keyframes dock-breathe { 50% { transform: scale(1.12); opacity: .35; } }
-/* No WebGL: a gradient sphere that swells with the same level. */
-.orb-fallback .orb-canvas { visibility: hidden; }
-.orb-fallback .orb-glow { z-index: 0; }
-.dock-orb.orb-fallback { background: radial-gradient(circle at 34% 28%, #fff 0 8%, transparent 24%),
-  radial-gradient(circle at 62% 68%, #CFE4FF 0 16%, transparent 46%), radial-gradient(circle at 50% 50%, #5C93F0 0 55%, #2152C8 100%);
-  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 55%); }
-.dock-orb.orb-fallback:is([data-state="idle"], [data-state="muted"]) { filter: grayscale(.8) brightness(1.08); }
-@media (prefers-reduced-motion: reduce) {
-  .dock-orb::before { animation: none !important; }
-}
 
 /* ---------------------------------------------------------------- pages */
 
@@ -184,8 +222,9 @@ button.suggestion:hover { border-color: var(--accent); color: var(--accent-text)
 .chat-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; }
 .chat-hero .ready-eyebrow { margin: 0; color: var(--muted); font-size: 13px; letter-spacing: .04em; }
 .chat-hero h1 { margin: 0; font-size: clamp(26px, 3.2vw, 34px); font-weight: 650; letter-spacing: -.015em; text-wrap: balance; }
-.chat-lead { max-width: 560px; margin: 4px 0 18px; color: var(--muted); font-size: 15px; line-height: 1.6; text-wrap: balance; }
-.chat-hero { padding-top: 6vh; }
+.chat-hero { padding-top: 2vh; }
+.orb-slot { flex: none; }
+.orb-slot-hero { width: min(280px, 64vw); aspect-ratio: 1; margin: 18px 0 14px; }
 .start-button { display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 24px 0 20px; border: 0;
   border-radius: 24px; background: var(--ink); color: #fff; font-size: 16px; font-weight: 600;
   box-shadow: 0 6px 18px rgb(31 37 45 / 18%); }
@@ -210,8 +249,11 @@ button.suggestion:hover { border-color: var(--accent); color: var(--accent-text)
 .delegation-head h2 { margin: 0; font-size: 16px; font-weight: 650; white-space: normal; }
 .delegation-head .item-icon { color: var(--accent); }
 .delegation-head .item-sub { white-space: normal; }
-.delegation-card .notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
-.delegation-card .notice .text-action { min-height: 32px; padding: 0; font-weight: 600; }
+.delegation-head .text-action { flex: none; min-height: 32px; padding: 0 4px; font-weight: 600; white-space: nowrap; }
+.delegation-more > summary { width: fit-content; color: var(--muted); font-size: 13px; cursor: pointer; }
+.delegation-more > summary:hover { color: var(--text); }
+.delegation-more[open] > summary { margin-bottom: 6px; }
+.delegation-more > .note { margin: 0 0 6px; }
 .delegation-card .agent-card { width: 100%; }
 .switch { flex: none; display: inline-flex; cursor: pointer; }
 .switch input { appearance: none; width: 46px; height: 28px; margin: 0; border: 1px solid var(--line-strong); border-radius: 14px;
@@ -235,7 +277,25 @@ button.suggestion:hover { border-color: var(--accent); color: var(--accent-text)
 
 .conversation-layout { position: relative; flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
 .conversation-pane { grid-area: 1 / 1; width: 100%; max-width: 780px; min-width: 0; min-height: 0; margin: 0 auto;
-  display: flex; flex-direction: column; gap: 10px; padding: 8px 24px 96px; }
+  display: flex; flex-direction: column; gap: 10px; padding: 8px 24px 0; }
+.composer-row { flex: none; display: flex; align-items: flex-end; justify-content: flex-end; gap: 14px; }
+.composer-row > .composer { flex: 1 1 auto; min-width: 0; }
+.orb-slot-call { flex: none; width: 64px; height: 64px; margin-bottom: 4px; }
+.controls { flex: none; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 12px 0 16px; border: 0; }
+.round-56 { width: 52px; height: 52px; display: grid; place-items: center; }
+.round-56 svg { width: 22px; height: 22px; }
+#mute .ico-muted { display: none; }
+#mute[aria-pressed="true"] .ico-mic { display: none; }
+#mute[aria-pressed="true"] .ico-muted { display: inline-flex; }
+#mute[aria-pressed="true"] { border-color: #E3B6B2; background: #FDECEC; color: var(--danger); }
+.end-button { display: inline-flex; align-items: center; gap: 8px; height: 52px; padding: 0 22px 0 18px; border: 0; border-radius: 26px;
+  background: var(--danger); color: #fff; font-size: 15px; font-weight: 600; }
+.end-button svg { width: 20px; height: 20px; }
+.resume-button { display: inline-flex; align-items: center; gap: 8px; height: 52px; padding: 0 22px 0 18px; border: 0; border-radius: 26px;
+  background: var(--accent); color: #fff; font-size: 15px; font-weight: 600; }
+.resume-button svg { width: 20px; height: 20px; }
+.pill[data-state="paused"] { background: #FFF5E1; color: #8F5A00; }
+.pill[data-state="paused"] .dot { background: #D97706; }
 .call-target { overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .stream-wrap { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 .captions { flex: 1 1 0; min-height: 0; overflow-y: auto; gap: 18px; padding: 8px 4px 16px 0; scrollbar-gutter: stable;
@@ -302,13 +362,16 @@ button.suggestion:hover { border-color: var(--accent); color: var(--accent-text)
 :is(.call-preview, .ws-detail):not([data-tab="store"]) > .pane-store,
 :is(.call-preview, .ws-detail):not([data-tab="source"]) > .pane-source { display: none !important; }
 
-/* Preview mode: the conversation on the left, the page on the right; the dock stays in the corner, over the page. */
-.call-preview { grid-area: 1 / 2; display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; padding: 12px 16px 12px 12px; }
-.call-preview .preview-frame { border-radius: 12px; box-shadow: var(--shadow-card); }
-.conversation-layout[data-preview="on"] { grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); }
-.conversation-layout[data-preview="on"] > .conversation-pane { grid-area: 1 / 1; max-width: none; margin: 0; padding: 8px 16px 16px;
-  border-right: 1px solid var(--line); }
-.call-preview .preview-caption { right: 220px; }
+/* Preview mode: the page fills the call area edge to edge, the conversation is a narrow column on the right (the text box
+   and the orb at its foot), and the page's tabs sit in the top bar. */
+.call-preview { grid-area: 1 / 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0; }
+.call-preview .preview-frame { border: 0; border-radius: 0; box-shadow: none; }
+.conversation-layout[data-preview="on"] { grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); }
+.conversation-layout[data-preview="on"] > .conversation-pane { grid-area: 1 / 2; max-width: none; margin: 0; padding: 8px 16px 0;
+  border-left: 1px solid var(--line); }
+.call-preview .preview-caption { right: 12px; }
+.talk-tabs { margin: 0 auto; padding: 0; border: 0; }
+.talk-tabs [role="tab"] { height: 32px; }
 
 /* ---------------------------------------------------------------- workspace */
 
@@ -339,34 +402,30 @@ button.suggestion:hover { border-color: var(--accent); color: var(--accent-text)
 .ws-detail-actions .pill-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; font-size: 13px; }
 .ws-detail-actions .pill-btn svg { width: 14px; height: 14px; }
 .ws-detail-meta { margin: -4px 0 0; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
-.ws-about { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin: 0; }
-.ws-about > div { padding: 10px 12px; border-radius: 10px; background: var(--bg); }
-.ws-about dt { margin-bottom: 4px; color: var(--muted); font-size: 11.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
-.ws-about dd { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.6; }
+.ws-about { padding: 10px 12px; border-radius: 10px; background: var(--bg); }
+.ws-about-label { display: block; margin-bottom: 4px; color: var(--muted); font-size: 11.5px; font-weight: 700; letter-spacing: .05em;
+  text-transform: uppercase; }
+.ws-about p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.6; }
 .ws-detail .ready-preview { height: auto; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
 .ws-detail .service-details { padding-right: 4px; }
+/* The whole panel scrolls: the store and the configuration take the room they need under the description and tabs. */
+.ws-detail { overflow-y: auto; }
+.ws-detail > :is(.pane-config, .pane-store) { flex: none; min-height: auto; overflow: visible; }
 .pane-empty { margin: 0; padding: 28px 20px; border: 1px dashed var(--line-strong); border-radius: 12px; text-align: center; }
 
 /* Configuration: where the prompt came from, the session, the verbatim prompt, the tools. */
 .config-view { display: flex; flex-direction: column; gap: 14px; padding-right: 4px; }
 .config-source { font-size: 13px; }
-.config-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin: 0; }
-.config-facts > div { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
-.config-facts dt { color: var(--muted); font-size: 12px; }
-.config-facts dd { margin: 2px 0 0; color: var(--text); font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
-.config-tools h3, .config-howto h3 { margin: 0 0 8px; font-size: 14px; font-weight: 650; }
+.config-tools { display: flex; flex-direction: column; gap: 10px; }
+.config-tools h3, .config-howto h3 { margin: 0; font-size: 14px; font-weight: 650; }
 .config-howto .prompt-code { white-space: pre; overflow: auto; }
-.tool-def { margin-bottom: 8px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
-.tool-def > summary { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; list-style: none; }
-.tool-def > summary::-webkit-details-marker { display: none; }
-.tool-def[open] { padding-bottom: 12px; }
+/* Each tool pretty-printed as the system prompt gives it: long descriptions wrap, the nesting keeps its indent. */
+.tool-def { border: 1px solid var(--line); border-radius: 10px; background: var(--surface); overflow: hidden; }
+.tool-def-head { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; border-bottom: 1px solid var(--line); }
 .tool-def-name { color: var(--text); font: 600 13px var(--mono); }
 .tool-def-origin { margin-left: auto; padding: 2px 8px; border-radius: 10px; background: var(--raised); color: var(--muted); font-size: 11px; }
-.tool-def-text { margin: 0 0 8px; color: var(--text-2); font-size: 13px; line-height: 1.6; }
-.tool-def-params { width: 100%; margin-bottom: 8px; border-collapse: collapse; font-size: 12.5px; }
-.tool-def-params :is(th, td) { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
-.tool-def-params th { color: var(--muted); font-size: 12px; font-weight: 600; }
-.tool-def .prompt-code { max-height: 220px; overflow: auto; white-space: pre; }
+.tool-def-json { max-height: 380px; overflow: auto; border-radius: 0; font-size: 12px; line-height: 1.55; white-space: pre-wrap;
+  overflow-wrap: anywhere; }
 
 /* Adding a folder: a dialog with the folder, its texts and its tools, each tool and parameter as fields. */
 .ws-dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); padding: 0; border: 1px solid var(--line);
@@ -462,6 +521,17 @@ button.suggestion:hover { border-color: var(--accent); color: var(--accent-text)
 .host-list details.host > summary::after { content: ''; flex: none; width: 7px; height: 7px; margin: 0 4px 0 6px;
   border-right: 2px solid var(--faint); border-bottom: 2px solid var(--faint); transform: rotate(-45deg); transition: transform .15s; }
 .host-list details.host[open] > summary::after { transform: rotate(45deg); }
+.ws-path-row { display: flex; align-items: center; gap: 8px; }
+.ws-path-row > .input { flex: 1 1 auto; min-width: 0; }
+/* One agent backend at a time: the radio picks it among the hosts set up here. Set up shows how to install from source. */
+.host-pick { flex: none; width: 18px; height: 18px; margin: 0 2px 0 0; accent-color: var(--accent); cursor: pointer; }
+.host-setup { flex: none; height: 30px; padding: 0 12px; font-size: 13px; }
+.host-setup[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+.host-guide { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.install-tabs { display: flex; flex-direction: column; gap: 10px; }
+.install-panel { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.install-panel > .codebox { align-self: stretch; }
+.install-prompt { align-self: stretch; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; line-height: 1.6; }
 .host-details { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; padding: 10px 12px;
   border-radius: 10px; background: var(--bg); font-size: 13px; }
 .host-details > div { display: contents; }
@@ -498,7 +568,7 @@ button.suggestion:hover { border-color: var(--accent); color: var(--accent-text)
   .ws-detail > :is(.pane-preview, .pane-source) { height: 62vh; flex: none; }
   .help-layout { grid-template-columns: minmax(0, 1fr); }
   .help-index { position: static; flex-direction: row; flex-wrap: wrap; }
-  .conversation-layout[data-preview="on"] { grid-template-columns: 300px minmax(0, 1fr); }
+  .conversation-layout[data-preview="on"] { grid-template-columns: minmax(0, 1fr) 300px; }
   .status-k { display: none; }
 }
 @media (max-width: 759px) {
@@ -510,9 +580,8 @@ button.suggestion:hover { border-color: var(--accent); color: var(--accent-text)
   .status-chip { gap: 5px; padding: 0 9px; }
   .status-k { display: none; }
   .status-v { max-width: 9ch; }
-  .voice-dock { right: 12px; bottom: calc(68px + env(safe-area-inset-bottom)); }
-  .suggestions, .suggestions.above-large { right: 12px; bottom: calc(140px + env(safe-area-inset-bottom)); max-width: calc(100vw - 24px); }
-  .voice-dock[data-size="large"] .dock-orb { width: 52px; height: 52px; }
+  .suggestions { right: 12px; bottom: calc(72px + env(safe-area-inset-bottom)); max-width: calc(100vw - 24px); }
+  .suggestions.above-orb { bottom: calc(168px + env(safe-area-inset-bottom)); }
   .app-body { flex-direction: column-reverse; }
   .sidebar { width: auto; flex-direction: row; gap: 0; padding: 4px 8px max(4px, env(safe-area-inset-bottom)); border-right: 0;
     border-top: 1px solid var(--line); }
@@ -525,9 +594,12 @@ button.suggestion:hover { border-color: var(--accent); color: var(--accent-text)
   .page-head { flex-direction: column; align-items: stretch; }
   .page-title { font-size: 24px; }
   .view-ready { padding: 16px 16px 120px; gap: 20px; }
-  .chat-hero { padding-top: 2vh; }
+  .chat-hero { padding-top: 0; }
+  .orb-slot-hero { width: min(220px, 60vw); margin: 10px 0; }
   .talk-top { padding: 0 12px; }
-  .conversation-pane { padding: 4px 12px 84px; }
+  .conversation-pane { padding: 4px 12px 0; }
+  .orb-slot-call { width: 52px; height: 52px; }
+  .controls { padding: 8px 0 10px; }
   .settings-tabs { overflow-x: auto; }
   .settings-tabs button { flex: none; font-size: 14px; padding: 0 10px; }
   .set-card { padding: 16px; }
@@ -538,15 +610,15 @@ button.suggestion:hover { border-color: var(--accent); color: var(--accent-text)
   .workspace-layout { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .ws-detail { position: static; height: auto; min-height: 0; padding: 14px; }
   .ws-detail > :is(.pane-preview, .pane-source) { height: 62vh; flex: none; }
-  .ws-detail > :is(.pane-config, .pane-store) { max-height: 70vh; flex: none; }
-  .ws-about { grid-template-columns: minmax(0, 1fr); }
+  .ws-detail > :is(.pane-config, .pane-store) { flex: none; }
   .param-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  /* Preview mode on a phone: the page on top, the conversation below; the dock over the conversation's corner. */
+  /* Preview mode on a phone: the page on top, the conversation below, the orb in the page's corner. */
   .conversation-layout[data-preview="on"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 55fr) minmax(0, 45fr); }
-  .conversation-layout[data-preview="on"] > .call-preview { grid-area: 1 / 1; padding: 8px 8px 4px; }
-  .conversation-layout[data-preview="on"] > .conversation-pane { grid-area: 2 / 1; padding: 4px 12px 84px; border-right: 0;
+  .conversation-layout[data-preview="on"] > .call-preview { grid-area: 1 / 1; }
+  .conversation-layout[data-preview="on"] > .conversation-pane { grid-area: 2 / 1; padding: 4px 12px 0; border-left: 0;
     border-top: 1px solid var(--line); }
-  .call-preview .preview-caption { right: 12px; }
+  .talk-tabs [role="tab"] { height: 28px; padding: 0 8px; font-size: 12px; }
+  .talk-heading .timer, #callTarget { display: none; }
   .toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
   .app[data-view="login"] .toast { bottom: max(24px, env(safe-area-inset-bottom)); }
 }

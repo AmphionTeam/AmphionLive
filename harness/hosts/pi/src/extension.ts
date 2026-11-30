@@ -35,8 +35,9 @@ const TALK_KEY = (process.env.LIVECODE_PTT_KEY?.trim().toLowerCase() || 'f8') as
 
 /**
  * LIVECODE_AUTOSTART: a /live action to run when the first interactive session starts, for a Pi launched to talk
- * right away (本机配置's Launch button sets it to `start`; `1` or `on` mean the same). Read once per process, so a
- * later session (/new, /resume) starts quiet like any other.
+ * right away (本机配置's Launch button sets it to `start`, `1` or `on` mean the same; Sign in & launch sets `login start`:
+ * sign in to the account, then voice). Read once per process, so a later session (/new, /resume) starts quiet like
+ * any other.
  */
 let autostart = process.env.LIVECODE_AUTOSTART?.trim() ?? '';
 function takeAutostart(): string {

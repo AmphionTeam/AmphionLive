@@ -2,8 +2,8 @@
 
 LiveCode adds voice to the official Codex CLI as a plugin, without patching or replacing
 it: you ask for voice with `$live`, and what you say becomes work in the same Codex CLI
-conversation, with its usual tools and approvals. Install it
-[from source](../from-source.md#codex-cli); shared behavior is in
+conversation, with its usual tools and approvals. Install it with
+[install](../install.md#codex-cli) or [from source](../from-source.md#codex-cli); shared behavior is in
 [voice](../../user-guide/voice.md) and [switches](../../user-guide/switches.md), and how the
 plugin is built in
 [hosts.md](../../architecture/hosts.md#codex-cli-mcp-server-hooks-and-the-live-skill).
@@ -12,20 +12,21 @@ The plugin is an MCP server with four tools, seven lifecycle hooks and the `live
 
 ## Install
 
-`@amphionteam/livecode-codex` is not published (the published 0.1.0 has no Codex CLI
-plugin), so `npm install -g` fails with `E404`. In a built checkout:
+| Route | Command | Notes |
+| --- | --- | --- |
+| Published 0.2.0 | `npm install -g @amphionteam/livecode-codex`, then `livecode-codex install` | After the one-time registry setup ([install](../install.md#codex-cli)) |
+| From source | In a built checkout, `pnpm --dir harness/hosts/codex-cli link --global`, then `livecode-codex install` | Run `livecode-codex install` again after a change under `harness/hosts/codex-cli/plugin/` ([from source](../from-source.md#codex-cli)) |
 
 ```bash
-pnpm --dir harness/hosts/codex-cli link --global   # pnpm 9 and 10; run `pnpm setup` first if pnpm asks for PNPM_HOME
-# pnpm 11 and newer reject the line above; use: pnpm add --global ./harness/hosts/codex-cli
+npm install -g @amphionteam/livecode-codex
 livecode-codex install                            # prints "LiveCode installed. …"
 which livecode-codex-host livecode-codex-hook     # prints two paths
 ```
 
 Both commands must be on the `PATH` Codex CLI runs with. `livecode-codex install` does not
 trust the hooks for you, and Codex CLI keeps its own copy of the plugin files: run it again
-after a change under `harness/hosts/codex-cli/plugin/`.
-[From source](../from-source.md#codex-cli) has updating and uninstalling.
+after every update. [Install](../install.md#update-and-uninstall) and
+[from source](../from-source.md#codex-cli) have updating and uninstalling.
 
 ## Start a voice session
 
@@ -168,6 +169,5 @@ them with private APIs.
 | --- | --- | --- |
 | Scripted end-to-end turn against a local model endpoint, with the default and a custom `CODEX_HOME`: every hook but Interrupt runs, `live status` answers, the session log records the hook events | 0.165.0, 0.166.0 | Not recorded |
 | [`pnpm package:check`](../../contributing/releasing.md#check-before-a-release) with the real `codex` in an isolated home: register, MCP discovery, hook context, status, shutdown, remove | 0.165.0 (last recorded run) | macOS arm64, Linux x64 (WSL); which version ran where is not recorded |
-| A spoken session with a physical microphone | Not verified | |
 
 Native Windows is not supported.

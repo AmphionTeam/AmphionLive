@@ -15,7 +15,7 @@ and the voice model.
 
 | Route | Command | Notes |
 | --- | --- | --- |
-| Published 0.1.0 | `npm install -g @amphionteam/livecode-claude`, then `claude --plugin-dir "$(npm root -g)/@amphionteam/livecode-claude"` | After the one-time registry setup; no draft mode, and the host starts with every session ([What 0.1.0 does not have](../install.md#what-010-does-not-have)) |
+| Published 0.2.0 | `npm install -g @amphionteam/livecode-claude`, then `claude --plugin-dir "$(npm root -g)/@amphionteam/livecode-claude"` | After the one-time registry setup ([install](../install.md#claude-code)) |
 | From source | `claude --plugin-dir "$PWD/harness/hosts/claude-code/plugin"` | In a built checkout; the host runs from its `dist/`, so run `pnpm build` after a pull |
 
 `--plugin-dir` loads the plugin for that session only, so start Claude Code the same way

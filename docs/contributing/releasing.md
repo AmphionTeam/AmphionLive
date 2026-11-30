@@ -19,7 +19,7 @@ Six packages, under the `@amphionteam` scope on GitHub Packages, all at one vers
 
 - The other workspace packages (core, the controller, the frontends, recording, the audio
   engine's TypeScript half, the browser client) are not published. `scripts/stage-release.mjs`
-  bundles what each plugin uses into it with esbuild (ESM, target `node20`), keeping
+  bundles what each plugin uses into it with esbuild (ESM, target `node22`), keeping
   dynamic imports as separate chunks, so the voice stack waits for `/live start`, and
   third-party imports as npm dependencies.
 - A plugin that bundles the audio engine lists both platform packages as optional
@@ -51,11 +51,10 @@ Six packages, under the `@amphionteam` scope on GitHub Packages, all at one vers
   inherits the repository's access permissions.
 
 Published: `0.1.0` (tag `v0.1.0`) of `livecode-pi`, `livecode-dsh`, `livecode-claude`,
-`livecode-voice-linux-x64` and `livecode-voice-darwin-arm64`. `livecode-codex` has never
-been published, so Codex CLI installs from source only, and `main` is ahead of `v0.1.0`
-([what 0.1.0 lacks](../get-started/install.md#what-010-does-not-have)). While `main` says
-`0.1.0`, raise the version before you release: a release at `0.1.0` would skip the five
-published packages and publish only `livecode-codex`.
+`livecode-voice-linux-x64` and `livecode-voice-darwin-arm64`, and `0.2.0` (tag `v0.2.0`) of
+all six, the first release of `livecode-codex`
+([what 0.1.0 lacks](../get-started/install.md#what-010-does-not-have)). Raise the version
+past `0.2.0` before the next release: a release at a published version publishes nothing.
 
 ## Check before a release
 
@@ -140,3 +139,23 @@ Pushing a `v*` tag publishes.
   stages the packages and runs `npm publish --dry-run`; ticking `publish`
   (`-f publish=true`) publishes for real. It checks no tag, so it publishes whatever
   version the chosen branch has: prefer the tag.
+
+### When the macOS job cannot run
+
+If `sidecar-macos` fails before it starts (for example "The configuration ... is not
+supported" when the repository has no macOS runner), `publish` is skipped and nothing is
+published. Publish the tag from an Apple silicon Mac instead, with Node.js 22.19 or newer,
+Rust, the Xcode command line tools and `gh` signed in with `write:packages`
+(`gh auth refresh -s write:packages`). Push access to the repository is enough.
+
+```bash
+git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
+./scripts/publish-from-mac.sh v0.2.0              # builds, checks, stages and dry-runs every publish
+./scripts/publish-from-mac.sh v0.2.0 --publish    # publishes for real
+```
+
+`scripts/publish-from-mac.sh` checks the tag out in a temporary worktree, builds the
+`darwin-arm64` sidecar, takes the `linux-x64` sidecar from the tag's Release run
+(`--run <id>` picks another), runs `package-check.mjs` and `stage-release.mjs`, and
+publishes in the workflow's order with your `gh` token, skipping versions already
+published.

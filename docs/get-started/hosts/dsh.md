@@ -14,7 +14,7 @@ actions in DSH.
 
 | Route | How | Notes |
 | --- | --- | --- |
-| Published 0.1.0 | Add `@amphionteam/livecode-dsh` to a DSH profile under the name `livecode-dsh`, after the one-time registry setup | Electron's runtime needs a manual download, and a `LIVECODE_PTT_KEY` other than an uppercase `F1` to `F12` stops the plugin loading ([What 0.1.0 does not have](../install.md#what-010-does-not-have)) |
+| Published 0.2.0 | Add `@amphionteam/livecode-dsh` to a DSH profile under the name `livecode-dsh`, after the one-time registry setup | The pet's first start downloads Electron's runtime ([install](../install.md#dsh)) |
 | From source | Build the workspace and link `harness/hosts/dsh` into the profile | Rebuild after every pull, then quit DSH fully and reopen it |
 
 ## Start a voice session
@@ -61,11 +61,12 @@ voice by itself.
 | `/live devices` | Pick the microphone, then the speaker, in a DSH question; voice must be off |
 | `/live voice` | Pick the voice for later sessions; voice must be off |
 | `/live record` / `on` / `off` | Show or switch recording (internal) |
+| `/live remember`, `/live remember on` / `off` | Show whether the switches are kept, or [keep](../../user-guide/switches.md#remember) push-to-talk, typed input, recording and the mode across DSH restarts; off resets them on the next start |
 | `/live export` / `current` / `all` / `<session-id>` | Export LiveCode conversations (internal) |
 | `/live surface external` / `builtin` | Hide LiveCode's pet and window for an [external pet](../../reference/dsh-pet-api.md), or bring them back |
 
-Any other action, such as `draft`, `notify`, `setup`, `remember` or `config`, is
-refused as unknown.
+Any other action, such as `draft`, `notify`, `setup` or `config`, is refused as
+unknown.
 
 ### Desktop and message-box controls
 
@@ -213,7 +214,8 @@ FlexiSLM it stays in DSH's prompt
 | Raw audio of a recording, until its export succeeds | `raw/<UTC stamp>_<uuid>/` in the recording directory | Follows `LIVECODE_RECORD_DIR` |
 | Exports (internal) | `$DSH_HOME/livecode-exports/`, else `~/.dsh/livecode-exports/` | `LIVECODE_EXPORT_DIR` |
 | Pet position | `~/.dsh/livecode-desktop/position.json` | None |
-| Devices, voice, push-to-talk, recording, mode, surface | In memory only | None |
+| Push-to-talk, typed input, recording and mode, after `/live remember on` | The `switches` section of your own config file, by default `~/.config/livecode/config.json`, shared with the other hosts | `LIVECODE_CONFIG` |
+| Devices, voice, surface; the switches above while remember is off | In memory only | None |
 | Diagnostics | Not kept | `LIVECODE_LOG`, a file path |
 
 `LIVECODE_RECORD_DIR` and `LIVECODE_EXPORT_DIR` expand `~`, and a relative path is taken
@@ -225,13 +227,14 @@ in [configuration](../../reference/configuration.md#where-livecode-stores-data).
 
 ## Known limitations
 
-- No draft mode, agent notices, `/live setup`, `/live remember`, `/live status` or
-  `/live config`.
+- No draft mode, agent notices, `/live setup`, `/live status` or `/live config`.
 - No `/live qa` or `/live delegation`: name `amphionlive-1-qa` or `amphionlive-1` in
   the config file instead.
 - No keyboard shortcut turns voice off; with push-to-talk on, the talk key starts it.
 - **F8** does nothing while DSH is minimized or the pet or the voice window has focus.
-- Every `/live` setting is lost when DSH or the plugin restarts.
+- Devices, the voice, mute and `/live surface` are lost when DSH or the plugin restarts,
+  and so are push-to-talk, typed input, recording and the mode unless
+  `/live remember on` keeps them.
 - No pet or voice window without the DSH desktop app (the DSH Web profile in a browser).
 - Open items, not checked in the official DSH app: **F8** push-to-talk with a real
   microphone in pet and plain mode; a spoken request, its task and its spoken result while

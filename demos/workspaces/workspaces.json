@@ -1,6 +1,7 @@
 [
   {
     "name": "drwuz",
+    "tagline": {"en": "Browse a personal site by voice", "zh-CN": "用语音逛个人主页"},
     "titles": {"en": "drwuz.com", "zh-CN": "drwuz.com"},
     "about": {"what": {"en": "A copy of Professor Zhizheng Wu's homepage (drwuz.com): his group, papers, teaching and news.", "zh-CN": "武执政教授个人主页（drwuz.com）的副本：课题组、论文、教学和新闻。"},
       "interact": {"en": "Ask about the professor, his students or papers, or say \"open the news page\"; the page opens in the preview as the assistant answers.", "zh-CN": "问问教授、学生或论文的情况，或者说「打开新闻页」；助手回答时，页面会在预览里打开。"}},
@@ -41,6 +42,7 @@
   },
   {
     "name": "fourhz",
+    "tagline": {"en": "Explore the 4Hz app by voice", "zh-CN": "用语音体验 4Hz"},
     "titles": {"en": "fourhz.ai", "zh-CN": "fourhz.ai"},
     "about": {"what": {"en": "A copy of the 4Hz web app (fourhz.ai): speech AI products and APIs for transcription, speaker recognition, emotion and deepfake detection, with pricing and docs.", "zh-CN": "4Hz 网站（fourhz.ai）的副本：语音识别、说话人识别、情感分析和伪造音频检测等语音 AI 产品与 API，以及价格和文档。"},
       "interact": {"en": "Ask what a product does or what it costs, or say \"show me the pricing page\".", "zh-CN": "问问某个产品能做什么、多少钱，或者说「打开价格页」。"}},
@@ -77,6 +79,7 @@
   },
   {
     "name": "amphionteam",
+    "tagline": {"en": "Tour the team's GitHub by voice", "zh-CN": "用语音浏览团队 GitHub"},
     "titles": {"en": "AmphionTeam GitHub", "zh-CN": "AmphionTeam GitHub"},
     "about": {"what": {"en": "A GitHub-style copy of github.com/AmphionTeam: the Amphion team's 21 open-source speech, audio and music projects.", "zh-CN": "github.com/AmphionTeam 的 GitHub 风格副本：Amphion 团队 21 个开源的语音、音频与音乐项目。"},
       "interact": {"en": "Ask which projects there are, what one of them does or which is most starred; the assistant opens the repository it talks about.", "zh-CN": "问问有哪些项目、某个项目是做什么的、哪个星标最多；助手会打开它讲到的仓库。"}},
@@ -125,35 +128,41 @@
     ]
   },
   {"name": "todo-list", "title": "待办清单",
+    "tagline": {"en": "Keep a to-do list by voice", "zh-CN": "用语音管理待办"},
     "titles": {"en": "To-do list", "zh-CN": "待办清单"},
     "about": {"what": {"en": "A small to-do app whose items are kept in todos.json.", "zh-CN": "一个小型待办应用，事项保存在 todos.json 里。"},
       "interact": {"en": "Ask the backend to add features (due dates, filters, a dark mode) or to change the items; the preview follows every file change.", "zh-CN": "让后端加功能（截止日期、筛选、深色模式）或修改事项；文件一改，预览就跟着更新。"}}},
   {
     "name": "robot-yard",
     "titles": {"en": "Robot Yard", "zh-CN": "机器人仓库"},
-    "about": {"what": {"en": "A grid puzzle: a robot on a 9 × 7 board and five challenges (reach the flag, collect stars, push boxes, open the door).", "zh-CN": "一个网格谜题：9×7 棋盘上的机器人和五个挑战（到达旗子、收集星星、推箱子、开门）。"},
-      "interact": {"en": "Tell the robot where to go: \"right three, then down two\", \"go to the key\", \"start the next challenge\". The assistant moves it with the game's own tools.", "zh-CN": "告诉机器人往哪走：「向右三格再向下两格」「去拿钥匙」「开始下一关」。助手用游戏自带的工具移动它。"}},
+    "tagline": {"en": "Outrun the guards by voice", "zh-CN": "用语音甩开追兵"},
+    "about": {"what": {"en": "A chase on a grid: a robot on a 9 × 7 board, guards that follow it one step for each of its steps, and five challenges (reach the flag, collect stars, get the key and open the door, outrun a fast guard, slip past two).", "zh-CN": "网格上的追逐：9×7 棋盘上的机器人，守卫每走一步都会跟上来，五个挑战（跑到旗子、收集星星、拿钥匙开门、甩开快速守卫、从两个守卫之间溜走）。"},
+      "interact": {"en": "Tell the robot where to go: \"right three, then down two\", \"go to the flag\", \"where are the guards?\", \"restart\". If a guard reaches the robot, you lose and start over.", "zh-CN": "告诉机器人往哪走：「向右三格再向下两格」「去旗子那」「守卫在哪？」「重来」。守卫追上机器人就输了，重新开始。"}},
     "title": "机器人仓库",
     "kind": "game",
     "voice": [
-      "The user is playing Robot Yard, a grid puzzle shown next to this conversation: a robot on a 9 by 7 board (columns A to I, rows 1 to 7) and five challenges (reach the flag, collect the stars, push a box onto its pad, put two boxes away, take the key and open the door).",
-      "You move the robot yourself with the game tools: move_robot for one or more moves (a direction and a number of cells each), go_to for an object or a cell, look to see the board, restart_level and choose_level. There is no computer on this call: never delegate.",
-      "Make one call for each request: pass several moves to a single move_robot call (\"right 3, down 2\"). Use look first only when you need to know where things are. After the result, say in a few words what happened in the user's language, then stop and wait for the user's next instruction; never keep playing on your own. When a challenge is complete, say so and ask whether to start the next one."
+      "The user is playing Robot Yard, a chase game shown next to this conversation: a robot on a 9 by 7 board (columns A to I, rows 1 to 7), red guards that come one cell closer after each step of the robot (a slow guard every other step), and five challenges (reach the flag, collect the stars, take the key and open the door, outrun a fast guard, slip past two guards). If a guard reaches the robot, the challenge is lost.",
+      "You move the robot yourself with the game tools: move_robot for one or more moves (a direction and a number of cells each), go_to for an object or a cell, look to see the board and the guards, restart_level and choose_level. There is no computer on this call: never delegate.",
+      "Make one call for each request: pass several moves to a single move_robot call (\"right 3, down 2\"). Use look first only when you need to know where things are. After the result, say in a few words what happened in the user's language, and how close the nearest guard is when it is close; then stop and wait for the user's next instruction, never keep playing on your own. When the robot is caught, say so and offer to restart; when a challenge is complete, say so and ask whether to start the next one."
     ]
   },
   {"name": "solar-system", "title": "太阳系",
+    "tagline": {"en": "Change the planets by voice", "zh-CN": "用语音改造太阳系"},
     "titles": {"en": "Solar system", "zh-CN": "太阳系"},
     "about": {"what": {"en": "A canvas animation of the planets going round the sun.", "zh-CN": "行星绕太阳运行的画布动画。"},
       "interact": {"en": "Ask the backend to change speeds, colours or sizes, or to add a moon or labels.", "zh-CN": "让后端改速度、颜色或大小，或者加上月球、标签。"}}},
   {"name": "blank", "title": "空白项目",
+    "tagline": {"en": "Build your own with voice", "zh-CN": "用语音从零搭建"},
     "titles": {"en": "Blank project", "zh-CN": "空白项目"},
     "about": {"what": {"en": "An empty page with a stylesheet and a script.", "zh-CN": "一个只有样式表和脚本的空白页面。"},
       "interact": {"en": "Describe something to build (a timer, a quiz, a landing page) and watch the backend build it in the preview.", "zh-CN": "说出想做的东西（计时器、小测验、落地页），看后端在预览里把它做出来。"}}},
   {"name": "sorting", "title": "排序可视化",
+    "tagline": {"en": "Shape a sorting demo by voice", "zh-CN": "用语音调整排序演示"},
     "titles": {"en": "Sorting visualizer", "zh-CN": "排序可视化"},
     "about": {"what": {"en": "A step-by-step visualizer of sorting algorithms.", "zh-CN": "排序算法的分步可视化。"},
       "interact": {"en": "Ask how an algorithm works, paste code to compare, or ask the backend to add an algorithm or change the speed.", "zh-CN": "问问某个算法怎么工作、贴代码来比较，或者让后端加一个算法、调速度。"}}},
   {"name": "star-catcher", "title": "接星星",
+    "tagline": {"en": "Catch falling stars by voice", "zh-CN": "用语音接星星"},
     "titles": {"en": "Star catcher", "zh-CN": "接星星"},
     "about": {"what": {"en": "A small arcade game: move the basket to catch the falling stars.", "zh-CN": "一个小街机游戏：移动篮子接住掉落的星星。"},
       "interact": {"en": "Ask the backend to change the rules, the feel or the visuals: faster stars, power-ups, a high-score table.", "zh-CN": "让后端改规则、手感或画面：星星更快、加道具、加排行榜。"}}}

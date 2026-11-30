@@ -13,8 +13,15 @@
  *   POST /control/hosts/codex/configure     -> links this checkout's Codex plugin with pnpm (add/link --global), codex plugin add
  *   GET  /control/updates                   -> {ok, repo, packages: [{host, package, installed, latest, update}]}
  *   POST /control/hosts/<pi|claude|dsh>/update  updates the published LiveCode package of that host to the newest version
- *   POST /control/hosts/pi/launch {folder?} opens Pi in a new terminal window in that folder (else the home folder) with
- *                                           LIVECODE_AUTOSTART=start, so LiveCode voice is on as Pi starts
+ *   POST /control/hosts/pi/launch {folder?, signIn?, approveHere?} opens Pi in a new terminal window in that folder
+ *                                           (else the home folder) with LIVECODE_AUTOSTART=start, so voice is on as Pi
+ *                                           starts; with signIn, `login start`: Pi signs in to the account first and
+ *                                           opens the page to approve its code, unless this page approves it
+ *                                           (approveHere: it is signed in to that account)
+ *   GET  /control/login                     -> {pending: {user_code, client_name, server, expires} | null,
+ *                                               account: {server, saved, user} | null}: a /live login waiting for its code
+ *                                               to be approved (login-pending.json), and who this computer is
+ *                                               signed in as (account.json; never its token)
  *
  * GET /control/hosts also gives each host `details`: [{label, value}] for its row, read from the host's own settings
  * (the model Pi, Claude Code, Codex CLI and DSH run on) and the shared voice settings. Secrets are never read out.
@@ -252,7 +259,7 @@ export function createControl(options) {
     try {
       config = JSON.parse(text);
     } catch {
-      return {exists: true, config: {}, invalid: `Cannot read LiveCode JSON configuration: ${configPath}`};
+      return {exists: true, config: {}, invalid: `Cannot read the AmphionLive configuration (JSON): ${configPath}`};
     }
     const lib = await sharedConfig();
     try {
@@ -586,7 +593,7 @@ export function createControl(options) {
     return [frontend.provider ?? 'openai-realtime', frontend.model, where ? maskUrl(where) : null].filter(Boolean).join(' · ');
   }
 
-  /** A host row's details: what runs, which LiveCode, which model does the work, which voice model listens. */
+  /** A host row's details: what runs, which AmphionLive plugin, which model does the work, which voice model listens. */
   async function withDetails(status, voice) {
     const shown = file => file && file.startsWith(home) ? `~${file.slice(home.length)}` : file;
     const model = await hostModel(status.id);
@@ -594,7 +601,7 @@ export function createControl(options) {
     if (status.binary) rows.push({label: t('api.detailProgram'), value: shown(status.binary), mono: true});
     if (status.version) rows.push({label: t('api.detailVersion'), value: status.version});
     if (status.plugin?.installed) {
-      rows.push({label: 'LiveCode', value: [status.plugin.version, status.plugin.route === 'npm' ? t('api.detailPublished')
+      rows.push({label: 'AmphionLive', value: [status.plugin.version, status.plugin.route === 'npm' ? t('api.detailPublished')
         : status.plugin.route === 'source' ? t('api.detailSource') : null].filter(Boolean).join(' · ') || t('api.detailInstalled')});
       if (status.plugin.source) rows.push({label: t('api.detailPluginFrom'), value: shown(status.plugin.source), mono: true});
     }
@@ -627,13 +634,19 @@ export function createControl(options) {
 
   const singleQuoted = value => `'${String(value).replace(/'/g, `'\\''`)}'`;
 
-  /** Pi in a new terminal window, in `folder`, with voice on as it starts (LIVECODE_AUTOSTART, the Pi extension). */
+  /**
+   * Pi in a new terminal window, in `folder`, with voice on as it starts (LIVECODE_AUTOSTART, the Pi extension). With
+   * `signIn` it signs in to the account first (`/live login start`), opening the page to approve the code unless
+   * `approveHere` (this page approves it).
+   */
   async function launchPi(body) {
     const status = await piStatus();
     if (!status.installed) throw new ControlError(409, 'not_installed', status.reason ?? t('api.piNotFound'));
     if (!status.plugin.installed) throw new ControlError(409, 'not_configured', t('api.launchNeedsPlugin'));
     const folder = await launchFolder(body?.folder);
-    const command = `cd ${singleQuoted(folder)} && LIVECODE_AUTOSTART=start pi`;
+    const exports = body?.signIn !== true ? 'LIVECODE_AUTOSTART=start'
+      : `LIVECODE_AUTOSTART='login start'${body?.approveHere === true ? ' LIVECODE_LOGIN_BROWSER=0' : ''}`;
+    const command = `cd ${singleQuoted(folder)} && ${exports} pi`;
     const dir = join(dirname(configPath), 'launch');
     await mkdir(dir, {recursive: true, mode: 0o700});
     // Scripts from earlier launches have done their job: keep the folder small.
@@ -645,7 +658,7 @@ export function createControl(options) {
     const shell = /\/(?:zsh|bash)$/.test(String(env.SHELL ?? '')) ? env.SHELL : '/bin/sh';
     const script = join(dir, `pi-${Date.now()}.command`);
     await writeFile(script, `#!${shell}${shell === '/bin/sh' ? '' : ' -l'}\ncd ${singleQuoted(folder)} || exit 1\n`
-      + `export LIVECODE_AUTOSTART=start\nexec ${singleQuoted(status.binary)}\n`, {mode: 0o700});
+      + `export ${exports}\nexec ${singleQuoted(status.binary)}\n`, {mode: 0o700});
     let opened;
     if (platform === 'darwin') opened = await run('/usr/bin/open', ['-a', 'Terminal', script]);
     else if (platform === 'linux') {
@@ -655,6 +668,53 @@ export function createControl(options) {
     if (!opened) throw new ControlError(501, 'unsupported', t('api.launchUnsupported'), {command});
     if (!opened.ok) throw new ControlError(502, 'command_failed', t('api.launchFailed'), {command, output: tail(opened.stderr || opened.stdout)});
     return {ok: true, folder, command, message: t('api.launched', {name: 'Pi', folder})};
+  }
+
+  /**
+   * The system's own folder picker, on this computer (a page cannot learn a folder's path): macOS asks in the app in
+   * front, else on its own; Linux through zenity or kdialog; Windows through PowerShell. {path}, or {cancelled}.
+   */
+  async function pickFolder() {
+    const prompt = t('api.pickFolder').replace(/["\\]/g, '');
+    const quietly = 10 * 60 * 1000; // as long as it takes to pick
+    let result;
+    if (platform === 'darwin') {
+      const choose = `POSIX path of (choose folder with prompt "${prompt}")`;
+      result = await run('/usr/bin/osascript', ['-e', `tell application (path to frontmost application as text) to ${choose}`], quietly);
+      // Not allowed to ask in the app in front (Automation): ask on its own; the dialog may open behind.
+      if (!result.ok && !/-128\b/.test(result.stderr)) result = await run('/usr/bin/osascript', ['-e', choose], quietly);
+    } else if (platform === 'linux') {
+      const zenity = await which('zenity');
+      const kdialog = zenity ? undefined : await which('kdialog');
+      if (zenity) result = await run(zenity, ['--file-selection', '--directory', `--title=${prompt}`], quietly);
+      else if (kdialog) result = await run(kdialog, ['--getexistingdirectory', home, '--title', prompt], quietly);
+    } else if (platform === 'win32') {
+      result = await run('powershell', ['-NoProfile', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; '
+        + '$d = New-Object System.Windows.Forms.FolderBrowserDialog; if ($d.ShowDialog() -eq "OK") { $d.SelectedPath }'], quietly);
+    }
+    if (!result) throw new ControlError(501, 'unsupported', t('api.pickFolderUnsupported'));
+    const path = result.stdout.trim().replace(/(.)[\\/]$/, '$1');
+    return result.ok && path ? {ok: true, path} : {ok: true, cancelled: true};
+  }
+
+  /** A sign-in waiting for its code to be approved, and who this computer is signed in as (never the token). */
+  async function login() {
+    const read = async name => {
+      try {
+        return JSON.parse(await readFile(join(dirname(configPath), name), 'utf8'));
+      } catch {
+        return undefined;
+      }
+    };
+    const pending = await read('login-pending.json');
+    const account = await read('account.json');
+    const waiting = pending && typeof pending.user_code === 'string' && Number(pending.expires) > Date.now();
+    return {ok: true,
+      pending: waiting ? {user_code: pending.user_code, client_name: String(pending.client_name ?? ''),
+        server: String(pending.server ?? ''), expires: Number(pending.expires)} : null,
+      account: account && typeof account.server === 'string'
+        ? {server: account.server, saved: Number(account.saved) || 0, user: account.user && typeof account.user === 'object'
+          ? {id: account.user.id, display_name: account.user.display_name} : null} : null};
   }
 
   function installFailure(result, command) {
@@ -964,6 +1024,8 @@ export function createControl(options) {
     if (pathname === '/control/hosts/codex/configure' && method === 'POST') return exclusive(configureCodex);
     if (pathname === '/control/updates' && method === 'GET') return updates();
     if (pathname === '/control/hosts/pi/launch' && method === 'POST') return launchPi(await readBody(request));
+    if (pathname === '/control/login' && method === 'GET') return login();
+    if (pathname === '/control/pick-folder' && method === 'POST') return pickFolder();
     const update = /^\/control\/hosts\/(pi|claude|dsh)\/update$/.exec(pathname);
     if (update && method === 'POST') return exclusive(() => updateHost(update[1]));
     throw new ControlError(404, 'not_found', t('api.notFound'));

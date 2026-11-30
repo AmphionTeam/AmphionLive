@@ -9,9 +9,8 @@ verified on are on its page: [Pi](../get-started/hosts/pi.md), [DSH](../get-star
 
 The tables describe the source on `main`. The published 0.1.0 packages predate several
 rows, among them draft mode, saved memories and the Codex CLI plugin
-([install.md](../get-started/install.md) lists what 0.1.0 lacks). The Codex CLI plugin is
-not published, so its column describes a build from source
-([from-source.md](../get-started/from-source.md)).
+([install.md](../get-started/install.md) lists what 0.1.0 lacks); the Codex CLI plugin is
+published from 0.2.0.
 
 "Yes" means supported. "No" means not yet: a feature that lands in one host stays "No" in
 the others until it is ported. "n/a" means it does not apply. Rows marked (internal) are
@@ -40,7 +39,7 @@ host page too.
 | Show or edit the frontend (`/live status`, `/live config`) | Yes | No | Yes | Yes |
 | Pick a voice (`/live voice`) | With a configured frontend | The nine `gpt-live-1-codex` voices, any frontend | With a configured frontend | With a configured frontend |
 | FlexiSLM delegation or Q&A (`/live mode`, `qa`, `delegation`) (internal) | Yes | No | Yes | Yes |
-| Interface language (English / 中文) | `language` in the config or `LIVECODE_LANGUAGE`, else the system locale | The voice controls follow the DSH app's language; the pet follows `language` | Like Pi; the mod's own buttons follow it once the host has started | Like Pi: notices and MCP forms |
+| Interface language (English / 中文) | `language` in the config or `LIVECODE_LANGUAGE`, else the system locale | The voice controls follow the DSH app's language; the pet and the `/live remember` notices follow `language` | Like Pi; the mod's own buttons follow it once the host has started | Like Pi: notices and MCP forms |
 
 Devices last until the host restarts (in Codex CLI, until the session ends); see
 [switches.md](switches.md#devices).
@@ -58,7 +57,7 @@ describes the `language` key the other hosts read).
 | Connect only when needed | Yes | No | Yes | Yes |
 | Typed input to a voice model that reads it (`/live text`) | Text and images | Plain text from the composer | Text only | Text and images you ask LiveCode to pass on |
 | All switches in one list (`/live setup`) | Yes | No | Yes | As an MCP form, without draft mode |
-| Keep the switches across restarts (`/live remember`) | Yes | No | Yes | Yes |
+| Keep the switches across restarts (`/live remember`) | Yes | Push-to-talk, typed input, recording and the pet or plain mode | Yes | Yes |
 
 ## Conversation
 

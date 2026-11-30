@@ -38,7 +38,11 @@ if [[ ! -d third_party/dots.tts/.git ]]; then
 fi
 git -C third_party/dots.tts checkout -q b65ca71
 
-"$PY" scripts/check_env.py
+check_args=()
+if [[ -n "${CKPT:-}" ]]; then
+  check_args+=(--checkpoint "$CKPT")
+fi
+"$PY" scripts/check_env.py "${check_args[@]}"
 echo
 echo "environment ready: $PREFIX"
 echo "use it with:  conda activate $PREFIX     (or call $PY directly)"

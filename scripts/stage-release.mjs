@@ -171,7 +171,7 @@ export async function stagePlugin(id, out) {
     splitting: true,
     format: 'esm',
     platform: 'node',
-    target: 'node20',
+    target: 'node22',
     metafile: true,
     logLevel: 'warning',
     plugins: [

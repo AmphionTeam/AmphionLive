@@ -7,11 +7,11 @@
 import {messages} from './i18n.js';
 import HELP_TEXT from './locales/help.js';
 
-export const HELP_TOPICS = ['overview', 'talking', 'messages', 'delegation', 'preview', 'workspace', 'attach', 'voice',
+export const HELP_TOPICS = ['overview', 'duplex', 'talking', 'messages', 'delegation', 'preview', 'workspace', 'attach', 'voice',
   'language', 'frontend', 'backend', 'voicecontrol', 'privacy'];
 export const VIEWS = ['chat', 'workspace', 'settings', 'help'];
 export const SETTINGS_SECTIONS = ['frontend', 'backend', 'account'];
-const SETTINGS = ['voice', 'scene', 'delegation', 'live_captions', 'connection_details', 'prompt_language'];
+const SETTINGS = ['voice', 'scene', 'delegation', 'live_captions', 'connection_details'];
 export const APP_TOOL_NAMES = new Set(['open_view', 'get_settings', 'change_setting', 'read_help', 'show_preview']);
 
 const help = {en: messages(HELP_TEXT, 'en'), zh: messages(HELP_TEXT, 'zh-CN')};
@@ -27,18 +27,19 @@ export function appSessionTools({voices, scenes}) {
   const lang = {type: 'string', enum: ['en', 'zh'], description: 'zh when the user speaks Chinese, en when they speak English'};
   return [
     {name: 'open_view', description: 'Open a part of the AmphionLive app the user is looking at: chat (the conversation), '
-      + 'workspace (scenes to start a call with), settings (section frontend: voice model, voice, prompt language, audio; '
-      + 'backend: the agent that does delegated work and how to install it; account: keys, call history, devices) or help. '
+      + 'workspace (the Scenes page, 场景: what a call starts with), settings (section frontend, the audio front end: voice '
+      + 'model, voice, audio; backend, the agent backend: the agent that does delegated work and how to install it; '
+      + 'account: keys, call history, devices) or help. '
       + 'The call goes on while another part is open. Use it when the user asks to go to, open or show one of them.',
     parameters: {type: 'object', additionalProperties: false, required: ['view'], properties: {
       view: {type: 'string', enum: VIEWS}, section: {type: 'string', enum: SETTINGS_SECTIONS, description: 'settings only'}}}},
     {name: 'get_settings', description: 'Read the current settings and state of the app: voice, scene, delegation and '
-      + 'whether a backend is connected, captions, prompt and interface language, front-end model. Use it to answer '
+      + 'whether a backend is connected, captions, interface language (the prompt follows it), front-end model. Use it to answer '
       + 'questions about how the app is set up.',
     parameters: {type: 'object', additionalProperties: false, properties: {}}},
     {name: 'change_setting', description: 'Change one setting when the user asks to. voice, scene and delegation apply '
       + `to the next conversation; the others at once. voice: ${voices.join(', ')}. scene: ${scenes.join(', ')}. `
-      + 'delegation, live_captions, connection_details: on or off. prompt_language: follow_interface, en, zh or server_default.',
+      + 'delegation, live_captions, connection_details: on or off.',
     parameters: {type: 'object', additionalProperties: false, required: ['name', 'value'], properties: {
       name: {type: 'string', enum: SETTINGS}, value: {type: 'string'}}}},
     {name: 'show_preview', description: 'Switch preview mode on (the page the backend built, or the scene\'s page, fills '

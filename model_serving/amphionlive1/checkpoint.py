@@ -5,25 +5,48 @@ import json
 from pathlib import Path
 
 HF_FILES = ('lora.safetensors', 'audio_proj.safetensors', 'heads.safetensors')
+HF_MODEL = 'model.safetensors'
+HF_MODEL_INDEX = 'model.safetensors.index.json'
 
 
 def checkpoint_files(checkpoint) -> tuple[str, str, str]:
     ckpt = Path(checkpoint)
     if (ckpt / 'lm.pt').is_file():
         return 'lm.pt', 'audio_proj.pt', 'heads.pt'
-    if (ckpt / 'lora.pt').is_file() or not any((ckpt / name).is_file() for name in HF_FILES):
+    if (ckpt / 'lora.pt').is_file():
         return 'lora.pt', 'audio_proj.pt', 'heads.pt'
-    return HF_FILES
+    for name in (HF_MODEL, HF_MODEL_INDEX):
+        if (ckpt / name).is_file():
+            return name, *HF_FILES[1:]
+    if any((ckpt / name).is_file() for name in HF_FILES):
+        return HF_FILES
+    return 'lora.pt', 'audio_proj.pt', 'heads.pt'
 
 
 def is_hf_checkpoint(checkpoint) -> bool:
-    return checkpoint_files(checkpoint) == HF_FILES
+    return checkpoint_files(checkpoint)[1] == HF_FILES[1]
+
+
+def is_merged_hf_checkpoint(checkpoint) -> bool:
+    return checkpoint_files(checkpoint)[0] in (HF_MODEL, HF_MODEL_INDEX)
 
 
 def validate_checkpoint(checkpoint) -> tuple[str, str, str]:
     ckpt = Path(checkpoint)
     files = checkpoint_files(ckpt)
-    missing = [name for name in files if not (ckpt / name).is_file()]
+    required = files
+    if files[0] in (HF_MODEL, HF_MODEL_INDEX):
+        required += ('config.json', 'tokenizer.json', 'tokenizer_config.json')
+    if files[0] == HF_MODEL_INDEX:
+        index = json.loads((ckpt / HF_MODEL_INDEX).read_text(encoding='utf-8'))
+        weight_map = index.get('weight_map') if isinstance(index, dict) else None
+        if not isinstance(weight_map, dict) or not weight_map or any(
+            not isinstance(name, str) or Path(name).name != name or not name.endswith('.safetensors')
+            for name in weight_map.values()
+        ):
+            raise ValueError(f'{ckpt / HF_MODEL_INDEX}: invalid weight_map')
+        required += tuple(sorted(set(weight_map.values())))
+    missing = [name for name in required if not (ckpt / name).is_file()]
     if missing:
         if missing[0] == 'lora.pt':
             missing[0] = 'lm.pt or lora.pt'
@@ -35,9 +58,8 @@ def checkpoint_metadata(checkpoint) -> dict:
     ckpt = Path(checkpoint)
     metadata = {}
     if is_hf_checkpoint(ckpt):
-        # The 1.0 Hub exports omit duplex_config.json. These are the settings shared by their training runs.
+        # Defaults shared by the 1.0 Hub exports, including older exports without duplex_config.json.
         metadata = {
-            'thinker_lora': {'rank': 64, 'alpha': 32},
             'frontend_contract': 'frontend_contract_v5_1.json',
             'frontend_contract_sha256': '2d66759e17302a24a1e2e49dd340a1fed9862adac5d4de259932c68c8ecd57ab',
             'header_frames': 0,
@@ -45,6 +67,8 @@ def checkpoint_metadata(checkpoint) -> dict:
             'speech_delay_frames': 1,
             'fused_call_after_reply': True,
         }
+        if not is_merged_hf_checkpoint(ckpt):
+            metadata['thinker_lora'] = {'rank': 64, 'alpha': 32}
     path = ckpt / 'duplex_config.json'
     if path.is_file():
         metadata.update(json.loads(path.read_text(encoding='utf-8')))

@@ -1,68 +1,76 @@
 /*
- * The crystal orb: the conversation's one visual. A glass sphere with slow clouds inside, drawn in WebGL; its clouds
- * move faster and it swells a little with the sound in the call (the microphone while the user talks, the reply while
- * the assistant speaks), and its colour is sky blue for the user and violet for the assistant. Without WebGL the element
- * falls back to the stylesheet's gradient orb (.orb-fallback), which follows the same level through --orb-level.
+ * The orb: the conversation's one visual. It swells with the sound in the call (the microphone while the user talks,
+ * the reply while the assistant speaks) and shows the call's state when nobody talks. Four looks (Settings › Audio
+ * front end › Orb):
+ *   - bars: a dark disc with four white bars that dance with speech and rest as dots;
+ *   - disc (the default): a flat disc that breathes, blue for the user and violet for the assistant, with the four
+ *     dots of the bars resting on it while no call is on;
+ *   - sky, dusk: a sky in the circle with clouds drifting, faster and fuller with speech (WebGL; without it the
+ *     stylesheet's gradient, .orb-fallback).
  *
- *   const orb = new Orb(canvas);
+ *   const orb = new Orb(canvas, look);
  *   orb.level(rms, 'user' | 'bot');   // 50 ms readings, any rate
- *   orb.state('idle' | 'connecting' | 'live' | 'muted' | 'off');
- * The states read apart at a glance: idle (no call) is frosted grey glass turning slowly; connecting shimmers; live is
- * full colour; muted keeps the glass grey and still.
+ *   orb.state('ready' | 'idle' | 'connecting' | 'live' | 'muted' | 'off');
+ *   orb.look('bars' | 'disc' | 'sky' | 'dusk');
+ * The states read apart at a glance: ready (the start screen, a call can start) is in full colour and calm; idle (no
+ * call) is grey; connecting moves without sound; live follows the voices; muted is grey and still. The host element
+ * (the canvas's parent) carries data-mode and data-look, and --orb-level and --orb-warm for the stylesheet.
  */
+
+export const ORB_LOOKS = ['disc', 'bars', 'sky', 'dusk'];
+
+const USER = [47, 107, 234];
+const BOT = [123, 97, 245];
+const INK = [22, 26, 33];
+const OFF = [190, 198, 209];
+const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const rgb = (c, alpha = 1) => `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${alpha})`;
 
 const VERTEX = `
 attribute vec2 a;
 void main() { gl_Position = vec4(a, 0.0, 1.0); }`;
 
-// Value noise and fbm for the clouds; the sphere is shaded as glass: refraction-bent clouds, a rim, a highlight.
+// A sky lighter at the top with a few large, soft clouds drifting through it, as in ChatGPT's voice orb. `t` runs
+// faster while someone talks, so the clouds stream; dusk swaps in an evening sky.
 const FRAGMENT = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
+#else
+precision mediump float;
+#endif
 uniform vec2 res;
 uniform float t;
 uniform float level;
 uniform float warm;
 uniform float dim;
-float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-float noise(vec3 x) {
-  vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
-             mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
+uniform float dusk;
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
-float fbm(vec3 p) { float v = 0.0; float a = 0.5; for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + 11.7; a *= 0.5; } return v; }
+float fbm(vec2 p) {
+  float v = 0.0, a = 0.5;
+  for (int k = 0; k < 5; k++) { v += a * noise(p); p = p * 2.0 + 7.3; a *= 0.5; }
+  return v;
+}
 void main() {
-  vec2 uv = (gl_FragCoord.xy - 0.5 * res) / (0.5 * min(res.x, res.y));
-  float swell = 0.9 + 0.06 * level;
-  vec2 p = uv / swell;
-  float r = length(p);
-  float edge = fwidth(r) * 1.5 + 0.004;
-  float inside = 1.0 - smoothstep(1.0 - edge, 1.0, r);
-  if (inside <= 0.0) { gl_FragColor = vec4(0.0); return; }
-  float z = sqrt(max(0.0, 1.0 - r * r));
-  vec3 n = vec3(p, z);
-  // clouds seen through the glass: sample a volume along the bent ray, drifting with time
-  vec3 q = vec3(p * (1.15 - 0.35 * z), z * 0.6);
-  vec3 flow = vec3(t * 0.07, -t * 0.05, t * 0.09);
-  float c1 = fbm(q * 2.1 + flow + fbm(q * 1.3 - flow.zxy) * 1.4);
-  float c2 = fbm(q * 3.4 - flow * 1.6 + 4.0);
-  // Two clean palettes (no muddy middle): sky glass for listening, violet glass while the assistant speaks.
-  float w = smoothstep(0.15, 0.85, warm);
-  vec3 deep = mix(vec3(0.13, 0.38, 0.93), vec3(0.33, 0.20, 0.82), w);
-  vec3 a = mix(vec3(0.36, 0.66, 1.0), vec3(0.60, 0.50, 1.0), w);
-  vec3 b = mix(vec3(0.82, 0.93, 1.0), vec3(0.90, 0.86, 1.0), w);
-  vec3 col = mix(deep, a, smoothstep(0.2, 0.7, c1));
-  col = mix(col, b, smoothstep(0.42, 0.85, c2) * (0.6 + 0.4 * level));
-  col = mix(col, vec3(1.0), smoothstep(0.58, 0.92, c1 * c2 * 1.8) * 0.7);
-  col = col * 1.04 + 0.03;
-  // glass: a thin bright rim (fresnel), a soft top-left highlight and a faint lower caustic
-  float fres = pow(1.0 - z, 3.0);
-  col = mix(col, vec3(0.97, 0.99, 1.0), fres * 0.65);
-  vec2 hl = p - vec2(-0.34, 0.44);
-  col += vec3(1.0) * exp(-dot(hl, hl) * 10.0) * 0.5;
-  vec2 cs = p - vec2(0.22, -0.58);
-  col += mix(vec3(0.6, 0.85, 1.0), vec3(0.85, 0.75, 1.0), w) * exp(-dot(cs, cs) * 16.0) * 0.3;
+  vec2 uv = (gl_FragCoord.xy * 2.0 - res) / min(res.x, res.y);
+  float r = length(uv);
+  float mask = 1.0 - smoothstep(1.0 - 3.0 / min(res.x, res.y), 1.0, r);
+  vec3 top = mix(vec3(0.55, 0.76, 1.0), vec3(0.17, 0.25, 0.56), dusk);
+  vec3 low = mix(vec3(0.18, 0.47, 0.96), vec3(0.03, 0.06, 0.22), dusk);
+  vec3 col = mix(low, top, smoothstep(-1.0, 1.0, uv.y));
+  vec2 p = uv * 1.8 + vec2(t * 0.05, t * 0.012);
+  // a few clouds at any moment (about a sixth of the sky, between a tenth and a third), a little more with speech
+  float cloud = smoothstep(0.5 - 0.04 * level, 0.68, fbm(p + 0.6 * fbm(p * 0.7 - t * 0.02)));
+  vec3 white = mix(vec3(1.0), vec3(0.85, 0.89, 1.0), dusk * 0.6);
+  col = mix(col, mix(white, vec3(0.92, 0.88, 1.0), warm * 0.5), cloud * 0.95);
+  col += vec3(0.08) * smoothstep(0.9, 0.0, length(uv - vec2(-0.35, 0.45)));
+  col *= 0.88 + 0.12 * (1.0 - smoothstep(0.6, 1.0, r));
   col = mix(col, vec3(dot(col, vec3(0.3, 0.55, 0.15))), dim);
-  gl_FragColor = vec4(col * inside, inside);
+  gl_FragColor = vec4(col * mask, mask);
 }`;
 
 function shader(gl, type, source) {
@@ -74,35 +82,51 @@ function shader(gl, type, source) {
 }
 
 export class Orb {
-  constructor(canvas) {
+  constructor(canvas, look = 'disc') {
     this.canvas = canvas;
     this.host = canvas.parentElement;
     this.smoothed = 0;
     this.target = 0;
     this.warm = 0;
     this.warmTarget = 0;
-    this.time = Math.random() * 100;
+    this.time = Math.random() * 100; // the clouds' drift: faster with speech
+    this.clock = 0; // real seconds, for the flat looks
     this.mode = 'idle';
     this.last = 0;
     this.running = false;
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    try {
-      this.gl = canvas.getContext('webgl', {premultipliedAlpha: true, antialias: true, alpha: true});
-      if (this.gl) this.setup();
-    } catch {
-      this.gl = undefined;
-    }
-    this.host.classList.toggle('orb-fallback', !this.gl);
+    // The flat looks are one element over the canvas: a disc, with four bars in it for "bars".
+    this.face = document.createElement('span');
+    this.face.className = 'orb-face';
+    this.face.setAttribute('aria-hidden', 'true');
+    for (let i = 0; i < 4; i++) this.face.append(document.createElement('span'));
+    canvas.after(this.face);
     new ResizeObserver(() => this.resize()).observe(canvas);
+    this.look(look);
     this.start();
+  }
+
+  /** disc, bars, sky or dusk; the clouds' WebGL is set up the first time one is shown. */
+  look(name) {
+    this.name = ORB_LOOKS.includes(name) ? name : 'disc';
+    this.host.dataset.look = this.name;
+    const clouds = this.name === 'sky' || this.name === 'dusk';
+    if (clouds && this.gl === undefined) {
+      try {
+        this.gl = this.canvas.getContext('webgl', {premultipliedAlpha: true, antialias: true, alpha: true});
+        if (this.gl) this.setup();
+      } catch {
+        this.gl = null;
+      }
+    }
+    this.host.classList.toggle('orb-fallback', clouds && !this.gl);
   }
 
   setup() {
     const gl = this.gl;
-    gl.getExtension('OES_standard_derivatives');
     const program = gl.createProgram();
     gl.attachShader(program, shader(gl, gl.VERTEX_SHADER, VERTEX));
-    gl.attachShader(program, shader(gl, gl.FRAGMENT_SHADER, `#extension GL_OES_standard_derivatives : enable\n${FRAGMENT}`));
+    gl.attachShader(program, shader(gl, gl.FRAGMENT_SHADER, FRAGMENT));
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error('link');
     gl.useProgram(program);
@@ -112,7 +136,7 @@ export class Orb {
     const a = gl.getAttribLocation(program, 'a');
     gl.enableVertexAttribArray(a);
     gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
-    this.uniforms = Object.fromEntries(['res', 't', 'level', 'warm', 'dim'].map(name => [name, gl.getUniformLocation(program, name)]));
+    this.uniforms = Object.fromEntries(['res', 't', 'level', 'warm', 'dim', 'dusk'].map(name => [name, gl.getUniformLocation(program, name)]));
     gl.clearColor(0, 0, 0, 0);
   }
 
@@ -139,14 +163,15 @@ export class Orb {
     this.target = Math.max(this.userLevel ?? 0, this.botLevel ?? 0);
   }
 
-  /** idle: no call; connecting: a call starting; live: a call; muted: a call with the microphone off; off: hidden. */
+  /** ready: the start screen; idle: no call; connecting: a call starting; live: a call; muted: the microphone off;
+   * off: hidden (nothing drawn). */
   state(mode) {
     this.mode = mode;
     if (mode !== 'live') {
       this.userLevel = this.botLevel = this.target = 0;
       this.warmTarget = 0;
     }
-    this.host.dataset.state = mode;
+    this.host.dataset.mode = mode;
     if (mode === 'off') this.stop();
     else this.start();
   }
@@ -174,12 +199,15 @@ export class Orb {
     const k = this.target > this.smoothed ? 0.35 : 0.06;
     this.smoothed += (this.target - this.smoothed) * k;
     this.warm += (this.warmTarget - this.warm) * 0.04;
-    const base = {idle: 0.12, connecting: 1.1, muted: 0.06}[this.mode] ?? 0.45;
-    const speed = this.reduced ? 0.15 : base + 3.2 * this.smoothed;
-    this.time += dt * speed;
+    // the clouds' clock: calm when nobody talks, streaming while either side does
+    const base = {ready: 0.25, idle: 0.08, connecting: 1.4, muted: 0.04}[this.mode] ?? 0.4;
+    this.time += dt * (this.reduced ? 0.15 : base + 7 * this.smoothed);
+    this.clock += dt;
     this.host.style.setProperty('--orb-level', this.smoothed.toFixed(3));
     this.host.style.setProperty('--orb-warm', this.warm.toFixed(3));
-    if (!this.gl || document.hidden) return;
+    if (document.hidden) return;
+    if (this.name === 'bars' || this.name === 'disc') return this.drawFlat();
+    if (!this.gl) return;
     const gl = this.gl;
     this.resize();
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
@@ -189,6 +217,42 @@ export class Orb {
     gl.uniform1f(this.uniforms.level, this.reduced ? 0 : this.smoothed);
     gl.uniform1f(this.uniforms.warm, this.warm);
     gl.uniform1f(this.uniforms.dim, {idle: 0.85, muted: 0.7, connecting: 0.35}[this.mode] ?? 0);
+    gl.uniform1f(this.uniforms.dusk, this.name === 'dusk' ? 1 : 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  /** The disc and the bars: a size and a colour each frame, and the four bars' heights. */
+  drawFlat() {
+    const level = this.reduced ? 0 : this.smoothed;
+    const on = this.mode === 'ready' || this.mode === 'connecting' || this.mode === 'live';
+    const face = this.face;
+    const t = this.clock;
+    if (this.name === 'disc') {
+      // blue for the user, violet for the assistant, grey when off; it swells with speech and breathes between words
+      const color = on ? mix(USER, BOT, this.warm) : OFF;
+      const breathe = this.reduced ? 0 : this.mode === 'live' ? 0.018 * Math.sin(t * 2.4) : this.mode === 'ready' ? 0.02 * Math.sin(t * 1.6) : 0;
+      face.style.backgroundColor = rgb(color);
+      face.style.transform = `scale(${0.86 + 0.14 * level + breathe})`;
+      face.style.setProperty('--orb-face-glow', `0 0 ${(10 + 34 * level).toFixed(1)}px ${rgb(color, on ? 0.35 : 0)}`);
+      // the four dots, while no call is on (the stylesheet shows them then): breathing gently on the start screen
+      for (let i = 0; i < 4; i++) {
+        const rest = this.mode === 'ready' && !this.reduced ? 3 * (1 + Math.sin(t * 1.6 + i * 0.8)) : 0;
+        face.children[i].style.height = `${(10 + rest).toFixed(1)}%`;
+      }
+      return;
+    }
+    // a dark disc (leaning violet while the assistant speaks) with four bars: dots at rest, dancing with speech, a
+    // wave running through them while connecting
+    face.style.backgroundColor = rgb(on ? mix(INK, BOT, this.warm * 0.7) : OFF);
+    face.style.transform = `scale(${0.88 + 0.12 * level})`;
+    face.style.setProperty('--orb-face-glow', '0 0 0 transparent');
+    for (let i = 0; i < 4; i++) {
+      let height = 10;
+      if (this.reduced) height = 10 + 30 * level;
+      else if (this.mode === 'live') height = 10 + 46 * level * (0.55 + 0.45 * Math.sin(t * 9 + i * 1.7)) + 3 * (1 + Math.sin(t * 3 + i));
+      else if (this.mode === 'connecting') height = 10 + 16 * Math.max(0, Math.sin(t * 5 - i * 0.9));
+      else if (this.mode === 'ready') height = 10 + 3 * (1 + Math.sin(t * 1.6 + i * 0.8));
+      face.children[i].style.height = `${height.toFixed(1)}%`;
+    }
   }
 }

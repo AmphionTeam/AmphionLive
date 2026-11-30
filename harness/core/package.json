@@ -50,11 +50,11 @@
     "fix": "gts fix"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.19.0"
   },
   "dependencies": {},
   "devDependencies": {
-    "@types/node": "^20.0.0",
+    "@types/node": "^22.0.0",
     "typescript": "^5.5.4",
     "vitest": "^2.0.5"
   }

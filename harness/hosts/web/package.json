@@ -12,6 +12,6 @@
     "@amphionlive/provider-realtime": "workspace:*"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.19.0"
   }
 }
