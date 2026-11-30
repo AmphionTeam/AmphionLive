@@ -25,7 +25,7 @@ import type {
   LivecodeVoiceFrame,
   LivecodeVoiceView,
 } from '../harness/hosts/dsh/src/voice-protocol.js';
-import {en} from '../harness/hosts/dsh/src/client/locales.js';
+import {en, zh} from '../harness/hosts/dsh/src/client/locales.js';
 import {installPushToTalk} from '../harness/hosts/dsh/src/client/push-to-talk.js';
 import {installMuteShortcut} from '../harness/hosts/dsh/src/client/mute-shortcut.js';
 
@@ -850,6 +850,60 @@ describe('MicButton', () => {
       },
     };
   }
+
+  it('localizes the empty composer hint for the active voice session and restores the host hint', async () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const controls = fakeControls();
+    const render = async (view: LivecodeVoiceView, language: 'en' | 'zh', draft = '') => {
+      const dict: Record<string, string> = language === 'zh' ? zh : en;
+      const native = language === 'zh' ? '发送消息' : 'Send a message';
+      await act(async () => {
+        root.render(
+          <div data-composer-card>
+            <div>
+              <div data-composer-input data-placeholder={native} aria-label={native}>
+                {draft}
+              </div>
+              {!draft && <div data-composer-placeholder>{native}</div>}
+            </div>
+            <MicButton
+              sessionId="sa"
+              useVoice={select => select(readySnapshot(view))}
+              controls={controls}
+              t={key => dict[key] ?? key}
+            />
+          </div>
+        );
+      });
+    };
+    const hint = () => container.querySelector('[data-composer-placeholder]')?.textContent;
+    const editor = () => container.querySelector('[data-composer-input]')!;
+    try {
+      const on = viewFor('sa', 'on');
+      await render(viewFor('sa', 'off'), 'zh');
+      expect(hint()).toBe('发送消息');
+      await render(on, 'zh');
+      expect(hint()).toBe('在说话时打字或粘贴代码');
+      expect(editor().getAttribute('aria-label')).toBe(hint());
+      await render(on, 'zh', 'const answer = 42');
+      expect(hint()).toBeUndefined();
+      expect(editor().textContent).toBe('const answer = 42');
+      await render(on, 'zh');
+      expect(hint()).toBe('在说话时打字或粘贴代码');
+      await render(on, 'en');
+      expect(hint()).toBe('Type or paste code while speaking');
+      expect(editor().getAttribute('aria-label')).toBe(hint());
+      await render(viewFor('sb', 'on'), 'en');
+      expect(hint()).toBe('Send a message');
+      await render(on, 'en');
+      await render(viewFor('sa', 'off'), 'en');
+      expect(hint()).toBe('Send a message');
+      expect(editor().getAttribute('aria-label')).toBe(hint());
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
 
   it.each(['open', 'push'] as const)(
     'switches %s mode through the composer and shares the host key',
