@@ -10,7 +10,7 @@ import {ControlApi, ControlView, takeControlToken} from './control.js';
 import {VoiceprintView} from './voiceprint.js';
 import {attachActivity, hasSummary, renderActivity} from './task-card.js';
 import {icon, mountIcons} from './ui-icons.js';
-import {WorkspacePreview, answerFromSite, demoAutoApproves, demoHasPageTools, demoIsGame, demoRank, demoSessionTools,
+import {WorkspacePreview, answerFromSite, demoAutoApproves, demoHasPageTools, demoIsGame, demoRank, demoReadOnly, demoSessionTools,
   demoVoiceInstructions, demoWorkspace, demoWorkspaces, loadDemoWorkspaces, runDemoTool, siteAnswerAlreadySpoken}
   from './workspace-preview.js';
 import {MAX_SECONDS as CLONE_MAX_SECONDS, cloneWavUrl, forgetClone, loadClone, prepareSample, recordSample, saveClone}
@@ -82,6 +82,7 @@ const controlToken = takeControlToken();
 let controlBack = 'ready';
 let preview; // the demo workspace view in a call (workspace-preview.js); shows nothing outside a demo server
 let readyPreview; // the same on the start screen, for the workspace picked there
+let bundledScene; // the selected starter workspace, independent of remote-agent selection
 let voiceprintsOn = false; // the gateway has the service and this credential is an account
 let mode = 'qa'; // 'qa' | 'delegation' (remote delegation, shown only when the gateway has /auth/agents)
 let agents = [];
@@ -435,14 +436,68 @@ function demoDelegating() {
 }
 
 function selectQaMode() {
+  bundledScene = undefined;
   pref.set(PREFS.serverAgent, 'off');
   setMode('qa', execution, {remember: true});
 }
 
+const SCENE_DETAILS = {
+  normal: {image: 'normal.svg', kind: 'voice'},
+  amphionteam: {image: 'amphionteam.png', kind: 'site'},
+  'robot-yard': {image: 'robot-yard.png', kind: 'game'},
+  blank: {image: 'blank.png', kind: 'build'},
+};
+
+function sceneCard(name, title, selected) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'scene-card';
+  button.dataset.scene = name;
+  button.tabIndex = selected ? 0 : -1;
+  button.setAttribute('role', 'radio');
+  button.setAttribute('aria-checked', String(selected));
+  button.setAttribute('aria-label', title);
+  const art = document.createElement('span');
+  art.className = 'scene-art';
+  art.setAttribute('aria-hidden', 'true');
+  const heading = document.createElement('span');
+  heading.className = 'scene-title';
+  heading.textContent = title;
+  button.append(art, heading);
+  const details = Object.hasOwn(SCENE_DETAILS, name) ? SCENE_DETAILS[name] : undefined;
+  if (details) {
+    const image = document.createElement('img');
+    image.alt = '';
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.src = `scenes/${details.image}`;
+    image.addEventListener('error', () => image.remove(), {once: true});
+    const badge = document.createElement('span');
+    badge.className = 'scene-badge';
+    badge.textContent = tr(`demo.kind.${details.kind}`);
+    art.append(image, badge);
+    const description = document.createElement('span');
+    description.className = 'scene-subtitle';
+    description.textContent = tr(`demo.description.${name}`);
+    button.setAttribute('aria-description', description.textContent);
+    button.append(description);
+  }
+  return button;
+}
+
+function renderStartSummary() {
+  const agent = mode === 'delegation' && execution === 'computer' ? selectedAgent() : undefined;
+  const scene = selectedService()?.name ?? demoWorkspace(bundledScene ?? agent)?.title ?? tr('demo.plainCall');
+  const voiceName = voice === 'clone' ? tr('clone.chip') : VOICES.find(option => option.id === voice)?.label ?? voice;
+  $('startSummary').textContent = tr('demo.startSummary', {voice: voiceName.replace(/（.*）/, ''), scene});
+}
+
 /** On the start screen of a demo server: pick a regular call or the computer for a workspace. */
 function renderDemoPicker() {
+  renderStartSummary();
   const list = demoWorkspaces();
-  $('demoPicker').hidden = !list.length || !agentsAvailable || serviceTabOn();
+  const readOnly = demoReadOnly();
+  $('demoPicker').hidden = !list.length || (!readOnly && !agentsAvailable) || serviceTabOn();
   if ($('demoPicker').hidden) {
     if (serviceTabOn()) return;
     readyPreview.hide();
@@ -450,25 +505,25 @@ function renderDemoPicker() {
     return;
   }
   const computers = agents.filter(a => a.kind !== 'server');
-  const qaChip = document.createElement('button');
-  qaChip.type = 'button';
-  qaChip.className = 'scene-card';
-  qaChip.setAttribute('role', 'radio');
-  qaChip.setAttribute('aria-checked', String(mode === 'qa'));
-  qaChip.textContent = tr('demo.plainCall');
+  const grid = $('demoWorkspaces');
+  const focusedScene = grid.contains(document.activeElement) ? document.activeElement.dataset.scene : undefined;
+  const qaChip = sceneCard('normal', tr('demo.plainCall'), readOnly ? !bundledScene : mode === 'qa');
   qaChip.addEventListener('click', selectQaMode);
-  $('demoWorkspaces').replaceChildren(qaChip, ...list.map(workspace => {
+  grid.replaceChildren(qaChip, ...list.map(workspace => {
     const agent = computers.find(a => a.workspace === workspace.name && a.online)
       ?? computers.find(a => a.workspace === workspace.name);
-    const chip = document.createElement('button');
-    chip.type = 'button';
-    chip.className = 'scene-card';
-    chip.setAttribute('role', 'radio');
-    chip.textContent = workspace.title;
-    chip.disabled = !agent?.online || agent.busy;
-    chip.title = agent ? agentState(agent).text : tr('demo.notConnected');
-    chip.setAttribute('aria-checked', String(mode === 'delegation' && execution === 'computer' && agent?.agent_id === agentId));
+    const selected = readOnly ? bundledScene?.workspace === workspace.name
+      : mode === 'delegation' && execution === 'computer' && agent?.agent_id === agentId;
+    const chip = sceneCard(workspace.name, workspace.title, selected);
+    chip.disabled = !readOnly && (!agent?.online || agent.busy);
+    if (!readOnly) chip.title = agent ? agentState(agent).text : tr('demo.notConnected');
     chip.addEventListener('click', () => {
+      if (readOnly) {
+        bundledScene = {workspace: workspace.name};
+        readyNotice('');
+        renderDemoPicker();
+        return;
+      }
       agentId = agent.agent_id;
       pref.set(PREFS.agent, agentId);
       pref.set(PREFS.serverAgent, 'off');
@@ -476,15 +531,22 @@ function renderDemoPicker() {
     });
     return chip;
   }));
-  const sites = mode === 'delegation' && execution === 'computer' && demoHasPageTools(selectedAgent())
-    && !demoIsGame(selectedAgent());
+  if (!grid.querySelector('[tabindex="0"]:enabled')) qaChip.tabIndex = 0;
+  if (focusedScene) [...grid.children].find(chip => chip.dataset.scene === focusedScene)?.focus({preventScroll: true});
+  const selectedComputer = mode === 'delegation' && execution === 'computer' ? selectedAgent() : undefined;
+  const sites = demoHasPageTools(selectedComputer) && !demoIsGame(selectedComputer);
   $('demoDelegateRow').hidden = !sites;
   $('demoDelegateNote').hidden = !sites;
   $('demoDelegate').checked = demoDelegating();
   $('demoDelegateNote').textContent = demoDelegating()
     ? tr('demo.delegateOn')
     : tr('demo.delegateOff');
-  const picked = mode === 'delegation' && execution === 'computer' && !call && readyPreview.show(selectedAgent());
+  if (readOnly && bundledScene && !demoHasPageTools(bundledScene)) {
+    $('demoDelegateNote').hidden = false;
+    $('demoDelegateNote').textContent = tr('demo.starterOnly');
+  }
+  const target = readOnly ? bundledScene : selectedComputer;
+  const picked = !call && readyPreview.show(target);
   if (!picked) readyPreview.hide();
   $('view-ready').classList.toggle('with-preview', picked);
 }
@@ -564,6 +626,7 @@ function renderServicePicker() {
     return group;
   }));
   renderStoreDetails($('serviceDetails'), store);
+  renderStartSummary();
   $('serviceDetails').hidden = false;
   $('view-ready').classList.add('with-preview');
   $('start').disabled = !!audioSupport();
@@ -784,6 +847,17 @@ function wireReady() {
   const scrollScenes = direction => scenes.scrollBy(direction * scenes.clientWidth, 0);
   $('scenePrev').addEventListener('click', () => scrollScenes(-1));
   $('sceneNext').addEventListener('click', () => scrollScenes(1));
+  scenes.addEventListener('keydown', event => {
+    const direction = {ArrowLeft: -1, ArrowRight: 1}[event.key];
+    if (!direction) return;
+    const cards = [...scenes.querySelectorAll('button:enabled')];
+    const index = cards.indexOf(event.target);
+    if (index < 0) return;
+    event.preventDefault();
+    const next = cards[(index + direction + cards.length) % cards.length];
+    next.focus();
+    next.click();
+  });
   const chips = $('voices');
   for (const v of VOICES) {
     const chip = document.createElement('button');
@@ -858,6 +932,7 @@ function wireReady() {
 
 function selectVoice(id) {
   voice = id;
+  renderStartSummary();
   pref.set(PREFS.voice, id);
   for (const chip of $('voices').children) chip.setAttribute('aria-checked', String(chip.dataset.voice === id));
   $('clonePanel').hidden = id !== 'clone';
@@ -957,6 +1032,10 @@ function startCall() {
   }
   const service = selectedService();
   if (service) return startCallWith('delegation', undefined, service);
+  if (bundledScene) {
+    if (!demoHasPageTools(bundledScene)) return readyNotice(tr('demo.starterOnly'), 'info');
+    return startCallWith('delegation', bundledScene);
+  }
   if (mode === 'delegation' && (agentsLoading || agentsError)) {
     refreshAgents();
     return readyNotice(tr('start.refreshing'));
@@ -1064,7 +1143,7 @@ function connect(current, credential) {
   // A site demo either delegates to its computer (no page tools) or runs on the page tools alone, with no computer
   // attached, so nothing can be handed off; other workspaces delegate as always.
   const pageToolsOnly = current.mode === 'delegation' && demoHasPageTools(current.agent)
-    && (demoIsGame(current.agent) || !demoDelegating());   // a game always plays on its own tools
+    && (demoReadOnly() || demoIsGame(current.agent) || !demoDelegating());
   // A service call: the store's rules and tools, as in training (no memories, no pre-rendered greeting: the
   // assistant opens as the store's staff), and this page as the store's backend.
   const {service} = current;
@@ -1838,6 +1917,11 @@ function heard(current, delta, text) {
 async function runClientTool(current, session, frame) {
   if (current.service) return runServiceTool(current, session, frame);
   if (current.pageToolsOnly && demoIsGame(current.agent)) return runGameTool(current, session, frame);
+  const showPage = demoReadOnly() && current.pageToolsOnly ? page => {
+    if (call !== current || current.session !== session || !preview.active) return false;
+    preview.goTo(page);
+    return true;
+  } : undefined;
   if (frame.name === 'delegate' && current.pageToolsOnly) {
     // The model sometimes ends its answer to a page tool with a delegate call for the same request: a result would
     // start another reply that says the answer again. As for the page tools below: none until the user speaks.
@@ -1852,7 +1936,7 @@ async function runClientTool(current, session, frame) {
     const turn = current.lastSpokeAt;
     const spoken = current.bot && current.bot.userTurn === turn ? current.bot.text.textContent : '';
     const question = current.lastSiteQuestion;
-    const answer = await answerFromSite(current.agent, request, current.heard ?? '')
+    const answer = await answerFromSite(current.agent, request, current.heard ?? '', showPage)
       .catch(() => null);
     if (call !== current || current.session !== session) return;
     if (current.lastSpokeAt === turn && siteAnswerAlreadySpoken(question, request, spoken, answer?.text)) {
@@ -1882,7 +1966,8 @@ async function runClientTool(current, session, frame) {
     return;
   }
   const started = performance.now();
-  const result = await runDemoTool(current.agent, frame, current.heard ?? '').catch(error => ({error: error.message}));
+  const result = await runDemoTool(current.agent, frame, current.heard ?? '', null, showPage)
+    .catch(error => ({error: error.message}));
   if (call !== current || current.session !== session) return;
   if (!result) {
     // Not one of this page's tools: delegate and memory go to the gateway and the computer as always.
@@ -2319,7 +2404,7 @@ function openMemory() {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v51';
+const WEB_VERSION = 'v53';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

@@ -47,14 +47,22 @@
 
   <!-- 登录 -->
   <section id="view-login" class="view view-login" hidden>
-    <div class="brand">
-      <svg class="logo" width="56" height="56" viewBox="0 0 56 56" aria-hidden="true">
-        <circle cx="28" cy="28" r="27" fill="#171A21" stroke="#2A2F3A"/>
-        <path d="M14 28v0M19 22v12M24 17v22M29 23v10M34 19v18M39 25v6M44 28v0" stroke="#F4B860" stroke-width="3" stroke-linecap="round"/>
-      </svg>
-      <h1 data-i18n="app.title">AmphionLive-1 Voice</h1>
+    <div class="login-intro">
+      <div class="brand">
+        <svg class="logo" width="56" height="56" viewBox="0 0 56 56" aria-hidden="true">
+          <circle cx="28" cy="28" r="27" fill="#171A21" stroke="#2A2F3A"/>
+          <path d="M14 28v0M19 22v12M24 17v22M29 23v10M34 19v18M39 25v6M44 28v0" stroke="#F4B860" stroke-width="3" stroke-linecap="round"/>
+        </svg>
+        <h1 data-i18n="app.title">AmphionLive-1 Voice</h1>
+      </div>
+      <p class="lead" data-i18n="login.lead">Talk in real time and interrupt whenever you need to.</p>
+      <p class="note privacy-note" data-i18n="privacy.note">Conversation audio and text are recorded on the server for quality checks and troubleshooting. Do not share sensitive information.</p>
     </div>
     <div class="login-card stack-16">
+      <div class="stack-8">
+        <h2 class="login-title" data-i18n="login.title">Sign in</h2>
+        <p class="note" data-i18n="login.note">Colleagues sign in with Feishu; guests ask an admin for an invite code. Everyone gets their own conversations.</p>
+      </div>
       <button id="feishu" type="button" class="btn btn-primary btn-56" hidden>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>
         <span id="feishuLabel" data-i18n="login.feishu">Sign in with Feishu</span>
@@ -72,8 +80,6 @@
         </div>
       </form>
       <p id="loginError" class="error-text" role="alert" hidden></p>
-      <p class="note" data-i18n="login.note">Colleagues sign in with Feishu; guests ask an admin for an invite code. Everyone gets their own conversations.</p>
-      <p class="note privacy-note" data-i18n="privacy.note">Conversation audio and text are recorded on the server for quality checks and troubleshooting. Do not share sensitive information.</p>
       <details class="advanced">
         <summary data-i18n="login.keyAdvanced">Advanced: enter an access key</summary>
         <form id="keyForm" class="stack-8" autocomplete="off">
@@ -101,6 +107,7 @@
             <span data-i18n="ready.startShort">Start</span>
           </button>
         </div>
+        <p id="startSummary" class="start-summary"></p>
         <div class="start-area">
           <div id="readyNotice" class="notice" role="status" hidden></div>
           <p id="agentReadyStatus" class="note" role="status" hidden></p>
@@ -118,6 +125,7 @@
         <div id="demoPicker" class="stack-12 scene-picker" hidden>
           <div class="scene-heading">
             <h2 class="section-title" data-i18n="ready.demoWorkspace">Scenes</h2>
+            <p class="scene-description" data-i18n="ready.sceneDescription">Choose a scene to open it alongside the conversation.</p>
             <div class="scene-nav">
               <button id="scenePrev" type="button" class="icon-btn" aria-controls="demoWorkspaces" aria-label="Previous scenes" data-i18n-aria-label="ready.scenePrev"><span data-icon="chevron-left"></span></button>
               <button id="sceneNext" type="button" class="icon-btn" aria-controls="demoWorkspaces" aria-label="Next scenes" data-i18n-aria-label="ready.sceneNext"><span data-icon="chevron-right"></span></button>

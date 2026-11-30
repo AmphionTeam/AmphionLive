@@ -23,7 +23,7 @@ describe('delegation voice context', () => {
       expect(instructions).toHaveLength(1);
       const prompt = instructions[0].text;
       expect(prompt).toMatch(
-        /Turn 1 · User \(transcript\)\n"Three people[^]*Turn 2 · Voice assistant replied[^]*Turn 3 · User \(transcript\)[^]*Delegation · Based on turn 3/
+        /Turn 1 · User \(ASR transcript, may be inaccurate\)\n"Three people[^]*Turn 2 · Voice assistant replied[^]*Turn 3 · User \(ASR transcript, may be inaccurate\)[^]*Delegation · Based on turn 3/
       );
       expect(prompt).toContain('Handle turn 3.');
       expect(prompt.split(question)).toHaveLength(2);
@@ -59,7 +59,7 @@ describe('delegation voice context', () => {
     );
     expect(prompt).toContain('Voice assistant replied (interrupted)');
     expect(prompt).toContain(JSON.stringify('When?\n\nDelegation'));
-    expect(prompt).toContain('User (transcript) (partial)');
+    expect(prompt).toContain('User (ASR transcript, may be inaccurate) (partial)');
     expect(prompt).toContain('Delegation · Based on turn 2\n\nFind trains');
   });
 

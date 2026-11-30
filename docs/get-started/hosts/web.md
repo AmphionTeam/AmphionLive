@@ -29,6 +29,12 @@ English; the **English / 中文** switch at the top right overrides that and is 
 this browser. Switching reloads the page, so it is unavailable during a call. Product and
 host names (AmphionLive, Pi, Claude Code, Codex CLI, DSH) are never translated.
 
+Under **Voice and workspace**, a source checkout includes **AmphionTeam GitHub**,
+**机器人仓库** (Robot Yard), and **空白项目** (Blank Project). All three can be previewed
+as soon as the page starts. With an AmphionLive model server, voice can browse the
+GitHub demo and play Robot Yard using their built-in tools. To edit the blank project
+by voice with Pi, use the [workspace demo deployment](../../../demos/README.md#running-it).
+
 | Option | Default | |
 | --- | --- | --- |
 | `--port` (or `PORT`) | `8790` | Where the page is served, on `127.0.0.1` only |
@@ -147,6 +153,8 @@ checkout: the page lists the [update steps](../from-source.md#update) instead of
 ## What `serve.mjs` does
 
 - Serves the client at `/app/`.
+- Lists the three bundled workspaces at `/demo/workspaces` and serves their starter pages
+  on a separate loopback port.
 - Answers `GET /auth/methods` with `{"local": true, "control": true}`. The client then
   skips sign-in and connects without a credential, and offers 本机配置.
 - Serves the local control API at `/control/*` (`control.mjs`), described above.
@@ -166,7 +174,7 @@ open `http://localhost:8790/app/` there.
 
 ## Limitations
 
-- Q&A only: no coding agent, so delegation is hidden.
+- Ordinary calls use Q&A. The bundled demos run their own browser tools. Editing a workspace by voice requires a coding agent connected through the demo gateway.
 - Raw PCM only: Opus needs the account gateway, which is not part of this repository.
 - One model server serves one call at a time with `amphionlive1.server`; use
   `amphionlive1.batched_server` for several ([batched engine](../../models/amphionlive1/batched-engine.md)).

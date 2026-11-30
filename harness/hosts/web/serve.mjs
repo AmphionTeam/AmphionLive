@@ -22,6 +22,7 @@ import {createServer, request as httpRequest} from 'node:http';
 import {connect} from 'node:net';
 import {extname, join, normalize} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {openBundledWorkspaces} from './bundled-workspaces.mjs';
 import {createControl} from './control.mjs';
 import {resolveLanguage} from './i18n.js';
 
@@ -69,9 +70,13 @@ async function serveFile(response, pathname) {
 }
 
 const control = createControl({port: () => server.address()?.port ?? port, modelUrl: model.href});
+const bundledWorkspaces = await openBundledWorkspaces();
 
 const server = createServer((request, response) => {
-  const {pathname} = new URL(request.url, 'http://localhost');
+  const url = new URL(request.url, 'http://localhost');
+  const {pathname} = url;
+  if (bundledWorkspaces && (pathname === '/demo/workspaces' || pathname.startsWith('/demo/workspaces/')))
+    return bundledWorkspaces(request, response, url);
   if (request.method === 'GET' && pathname === '/auth/methods') return json(response, 200, {local: true, control: true});
   if (pathname.startsWith('/control/')) return void control.handle(request, response, pathname);
   if (request.method === 'GET' && pathname === '/demo/service-calls') {
