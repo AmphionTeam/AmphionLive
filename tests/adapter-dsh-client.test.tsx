@@ -164,6 +164,7 @@ function makeDeps(
         },
       },
       livecodeVoice: {
+        input: async () => ({ok: true, value: false}),
         watch: (sessionId: string) => {
           watched.push(sessionId);
           return (async function* () {})();

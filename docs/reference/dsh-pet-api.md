@@ -45,7 +45,7 @@ try {
 
 `livecode-dsh/pet-api` exports `createPetVoice`, a framework-free binding over two DSH
 client Remote services: `remote.commands` (DSH's command service) and
-`remote.livecodeVoice` (LiveCode's read-only voice Remote, which LiveCode's client module
+`remote.livecodeVoice` (LiveCode's voice Remote, which LiveCode's client module
 mounts). It sends only `/live` commands, which LiveCode's DSH controller handles, and reads
 its state from the voice Remote.
 

@@ -1,4 +1,4 @@
-/** The plugin-owned readonly voice Remote service: watch streams realtime frames; history pages durable /live-note records. */
+/** The plugin-owned Remote for voice state, history and composer input. */
 import {Service, type Context} from '@deepseek-ai/cordis';
 import {bindTypertRemote} from '@deepseek-ai/dsh-typert-protocol';
 import type {DshAgent} from './dsh-types.js';
@@ -9,6 +9,7 @@ import {
   type LivecodeHistoryPage,
   type LivecodeHistoryRequest,
   type LivecodeVoiceFrame,
+  type LivecodeTextInput,
 } from './voice-protocol.js';
 
 export class LivecodeVoiceService extends Service {
@@ -18,11 +19,16 @@ export class LivecodeVoiceService extends Service {
   constructor(
     ctx: Context,
     runtime: LivecodeVoiceRuntime,
-    private readonly opened?: (agent: DshAgent) => void
+    private readonly opened?: (agent: DshAgent) => void,
+    private readonly receiveInput?: (agent: DshAgent, input: LivecodeTextInput) => boolean
   ) {
     super(ctx, LIVECODE_VOICE_SERVICE);
     this.runtime = runtime;
     this.typertRemote = bindTypertRemote(this, LIVECODE_VOICE_SERVICE);
+  }
+
+  input(agent: DshAgent, input: LivecodeTextInput): boolean {
+    return this.receiveInput?.(agent, input) ?? false;
   }
 
   history(agent: DshAgent, request: LivecodeHistoryRequest): LivecodeHistoryPage {

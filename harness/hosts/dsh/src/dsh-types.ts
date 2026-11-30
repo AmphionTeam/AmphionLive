@@ -397,7 +397,18 @@ export interface DshSystemPrompt {
   section(section: DshPromptSection): () => void;
 }
 
-export type DshStreamChunk = {readonly type: string; readonly text?: string};
+export type DshStreamChunk = {
+  readonly type: string;
+  readonly text?: string;
+  readonly index?: number;
+  readonly block?: DshContentBlock;
+  readonly reason?: {readonly kind: string};
+};
+
+interface DshModelRoute {
+  readonly provider: string;
+  readonly model: string;
+}
 
 export type DshAssistantStreamFrame =
   | {readonly type: 'start'; readonly turn: number; readonly step: number}
@@ -411,6 +422,18 @@ export type DshAssistantStreamFrame =
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
+    llm: {
+      stream(
+        options: DshGenerateOptions & {maxTokens: number; signal: AbortSignal}
+      ): AsyncIterable<DshStreamChunk>;
+    };
+    sessionProjections: {
+      stateOf(
+        session: DshSession,
+        key: 'modelSelection'
+      ): {pending: DshModelRoute | null; lastUsed: DshModelRoute | null} | undefined;
+    };
+    agentDefaultModel: {currentSelection(): DshModelRoute};
     agents: DshAgentRegistry;
     sessions: DshSessionRegistry;
     sessionQuery: DshSessionQuery;

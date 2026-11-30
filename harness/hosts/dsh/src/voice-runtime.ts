@@ -37,6 +37,7 @@ interface RuntimeState {
   activeSessionId: string | null;
   voiceSessionId: string | null;
   lifecycle: LivecodeVoiceLifecycle;
+  readsText: boolean;
   status: LiveStatus | null;
   working: boolean;
   caption: {role: 'user' | 'assistant'; text: string; truncated?: boolean} | null;
@@ -48,6 +49,7 @@ const OFF_STATE: RuntimeState = {
   activeSessionId: null,
   voiceSessionId: null,
   lifecycle: 'off',
+  readsText: false,
   status: null,
   working: false,
   caption: null,
@@ -143,6 +145,7 @@ export class LivecodeVoiceRuntime {
   private externalSurface = false;
   private desktopConnected = false;
   private talkMode: TalkMode = 'open';
+  private textEnabled = true;
   readonly pttKey: string;
   controlGeneration = 0;
   private lastSessionId: string | null = null;
@@ -179,12 +182,13 @@ export class LivecodeVoiceRuntime {
   }
 
   /** The confirmed start: voice is on; an already-published status wins over the default. */
-  live(voiceSessionId: string): void {
+  live(voiceSessionId: string, readsText = false): void {
     if (!this.owned(voiceSessionId) || this.state.lifecycle !== 'connecting') return;
     const status = this.state.status;
     this.state = {
       ...this.state,
       lifecycle: 'on',
+      readsText,
       status: status === null || status.state === 'connecting' ? {state: 'listening'} : status,
     };
     this.bump();
@@ -281,6 +285,16 @@ export class LivecodeVoiceRuntime {
     return this.controlGeneration;
   }
 
+  get typedInput(): boolean {
+    return this.textEnabled;
+  }
+
+  setTypedInput(enabled: boolean): void {
+    if (this.textEnabled === enabled) return;
+    this.textEnabled = enabled;
+    this.bump();
+  }
+
   setDesktopConnected(connected: boolean): void {
     if (this.disposed || connected === this.desktopConnected) return;
     this.desktopConnected = connected;
@@ -336,6 +350,9 @@ export class LivecodeVoiceRuntime {
       activeSessionId: state.activeSessionId,
       voiceSessionId: state.voiceSessionId,
       lifecycle: state.lifecycle,
+      ...(privateFace && state.lifecycle === 'on' && state.readsText && this.textEnabled
+        ? {acceptsText: true}
+        : {}),
       status: privateFace ? state.status : null,
       talkMode: this.talkMode,
       pttKey: this.pttKey,

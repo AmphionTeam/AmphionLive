@@ -18,6 +18,7 @@ import type {
   DshCommandDefinition,
   DshUserMessage,
 } from '@amphionlive/host-dsh';
+import type {ComposerService} from '../harness/hosts/dsh/src/client/composer-input.js';
 import type {LivecodeVoiceService} from '../harness/hosts/dsh/src/voice-service.js';
 import {isolateLiveCodeConfig} from './support/config.js';
 
@@ -793,6 +794,7 @@ describe('livecode-dsh plugin composition', () => {
     expect(contribution.face).toBe('host');
     expect(contribution.invocations.map(entry => entry.id).sort()).toEqual([
       'livecode-dsh#livecodeVoice/history',
+      'livecode-dsh#livecodeVoice/input',
       'livecode-dsh#livecodeVoice/watch',
     ]);
     const watch = contribution.invocations.find(entry => entry.id.endsWith('/watch'));
@@ -853,7 +855,7 @@ describe('livecode-dsh plugin composition', () => {
 });
 
 describe('livecode-dsh client composition', () => {
-  it('injects the Remote services used by the microphone registration', async () => {
+  it('connects the composer and microphone to the voice service and restores native submission on unload', async () => {
     const {buildSync} = createRequire(join(process.cwd(), 'harness/hosts/dsh/package.json'))(
       'esbuild'
     );
@@ -901,6 +903,7 @@ describe('livecode-dsh client composition', () => {
         selectedSessionId: 'session-test',
         activeSessionId: 'session-test',
         voiceSessionId: 'voice-test',
+        acceptsText: true,
         lifecycle: 'on',
         status: {state: 'listening'},
         talkMode: 'open',
@@ -935,7 +938,9 @@ describe('livecode-dsh client composition', () => {
     });
     app.provide('remote.commands', {execute});
     app.provide('remote.session', {follow});
+    const input = vi.fn(async () => ({ok: true, value: true}));
     app.provide('remote.livecodeVoice', {
+      input,
       watch: () =>
         (async function* () {
           yield voiceSnapshot;
@@ -955,6 +960,11 @@ describe('livecode-dsh client composition', () => {
     });
     app.provide('uiWorkspace', {openSession: () => {}});
     const definitions: Array<{kind: string; target?: string}> = [];
+    const nativeSend = vi.fn(async () => ({kind: 'success'}) as const);
+    const composer: ComposerService = {
+      sendSession: nativeSend,
+    };
+    app.provide('conversation', composer);
     app.provide('uiConversation', {
       events: {
         register: (definition: {kind: string; target?: string}) => {
@@ -985,8 +995,29 @@ describe('livecode-dsh client composition', () => {
       await new Promise(resolve => setTimeout(resolve, 0));
       await props.controls.run('session-test', '/live ptt on');
       expect(execute).toHaveBeenCalledWith('session-test', '/live ptt on', []);
+      const session = {sessionId: 'session-test'};
+      await composer.sendSession(session, 'hello', [], 'queue');
+      expect(input).toHaveBeenCalledWith(session.sessionId, {
+        voiceSessionId: 'voice-test',
+        text: 'hello',
+      });
+      expect(nativeSend).not.toHaveBeenCalled();
+      input.mockResolvedValueOnce({ok: true, value: false});
+      await composer.sendSession(session, 'native steer', [], 'steer');
+      expect(nativeSend).toHaveBeenCalledWith(session, 'native steer', [], 'steer', undefined);
+      await composer.sendSession(session, ' with a file', ['file-1'], 'queue');
+      await composer.sendSession(session, '  /some-command', [], 'queue');
+      await composer.sendSession({sessionId: 'other'}, 'other chat', [], 'queue');
+      expect(input).toHaveBeenCalledTimes(2);
+      expect(nativeSend).toHaveBeenCalledTimes(4);
+      input.mockRejectedValueOnce(new Error('connection lost'));
+      await expect(
+        composer.sendSession(session, 'lost acknowledgement', [], 'queue')
+      ).rejects.toThrow('connection lost');
+      expect(nativeSend).toHaveBeenCalledTimes(4);
     } finally {
       await fiber.dispose();
     }
+    expect(composer.sendSession).toBe(nativeSend);
   });
 });

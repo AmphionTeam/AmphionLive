@@ -8,6 +8,7 @@ import {LivecodeClientVoice} from './data.js';
 import {livecodeTrajectoryDefinition} from './trajectory.js';
 import {installVoiceStyles} from './styles.js';
 import {installPushToTalk} from './push-to-talk.js';
+import {installComposerInput, type ComposerService} from './composer-input.js';
 import {installMuteShortcut} from './mute-shortcut.js';
 import {LIVE_NOTE_COMMAND} from '../notes.js';
 import {LIVE_EXPORT_COMMAND} from '../export-log-protocol.js';
@@ -25,6 +26,7 @@ export const inject = [
   'sessions',
   'uiWorkspace',
   'uiConversation',
+  'conversation',
 ];
 
 interface ClientContext {
@@ -36,6 +38,7 @@ interface ClientContext {
     register(spec: Record<string, unknown>, component: unknown): () => void;
   };
   sessions?: SessionsService;
+  conversation: ComposerService;
   uiConversation: {
     events: {register(definition: typeof livecodeTrajectoryDefinition): () => void};
   };
@@ -75,6 +78,13 @@ export async function apply(ctx: unknown): Promise<void> {
     },
     'livecode: voice data'
   );
+
+  if (livecodeVoice) {
+    client.effect(
+      () => installComposerInput(client.conversation, voice, livecodeVoice),
+      'livecode: composer text'
+    );
+  }
 
   client.effect(
     () => client.uiConversation.events.register(livecodeTrajectoryDefinition),
