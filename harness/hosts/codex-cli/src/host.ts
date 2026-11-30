@@ -2,8 +2,21 @@
 /** Official MCP stdio server. No Codex binary, app-server client or TUI patch. */
 import {createInterface} from 'node:readline';
 import {existsSync, readFileSync} from 'node:fs';
+import {dirname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {MAX_RPC_BYTES, number, object, sessionId, string} from './bridge.js';
 import {contextFile, PluginSession, type HookInput} from './runtime.js';
+
+/** The version of the package this host ships in, for the MCP `serverInfo`. */
+function packageVersion(): string {
+  let root = dirname(fileURLToPath(import.meta.url));
+  while (!existsSync(join(root, 'package.json'))) {
+    const parent = dirname(root);
+    if (root === parent) return '0.0.0';
+    root = parent;
+  }
+  return string(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version);
+}
 
 const output = process.stdout.write.bind(process.stdout);
 console.log = console.error;
@@ -208,7 +221,7 @@ async function receive(message: Record<string, unknown>): Promise<void> {
       result = {
         protocolVersion: string(params.protocolVersion),
         capabilities: {tools: {}},
-        serverInfo: {name: 'livecode', version: '0.1.0'},
+        serverInfo: {name: 'livecode', version: packageVersion()},
       };
     } else if (message.method === 'ping') result = {};
     else if (message.method === 'tools/list') result = {tools: TOOLS};
