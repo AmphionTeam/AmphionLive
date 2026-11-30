@@ -53,13 +53,16 @@ check('amphionlive1', lambda: (importlib.import_module('amphionlive1.layout'), '
 
 print('models')
 import yaml
+from amphionlive1.checkpoint import is_merged_hf_checkpoint, validate_checkpoint
+
 cfg = yaml.safe_load(open(args.config))
-for key in ('mimo_path', 'encoder_path', 'dots_path'):
+paths = ('encoder_path', 'dots_path')
+if not (args.checkpoint and is_merged_hf_checkpoint(args.checkpoint)):
+    paths = ('mimo_path', *paths)
+for key in paths:
     check(f'{key}: {cfg[key]}', lambda p=cfg[key]: None if Path(p).exists() else (_ for _ in ()).throw(
         FileNotFoundError('missing (edit config/model.yaml)')))
 if args.checkpoint:
-    from amphionlive1.checkpoint import validate_checkpoint
-
     ckpt = Path(args.checkpoint)
     check('checkpoint', lambda: ', '.join(validate_checkpoint(ckpt)))
     talker = ('bridge.pt', 'dots_core.pt') if (ckpt / 'bridge.pt').is_file() or (ckpt / 'dots_core.pt').is_file() else ()
