@@ -48,7 +48,6 @@ never stops while the agent works.
 - **Takes changes mid-task**: add to the running task ("Also log each retry."), replace it ("No, I meant the download function.") or stop it ("Cancel."); a steer is picked up after the current step
 - **Reports in a sentence**: the result comes back in a sentence or two; code, diffs and paths stay on screen in the host
 - **Two-way**: answer approvals by voice (Pi and DSH, with a cloud voice model), and let the agent speak up on its own when it has something to say (Pi, Claude Code, Codex CLI)
-- Works with [Claude Code](docs/get-started/hosts/claude-code.md), [Codex CLI](docs/get-started/hosts/codex-cli.md), [Pi](docs/get-started/hosts/pi.md) and [DSH](docs/get-started/hosts/dsh.md), which keep their own models, tools, permissions and plugins
 
 **Full-duplex voice — listens while it speaks**
 
@@ -124,18 +123,18 @@ do the setup for you.
 
 </div>
 
-## How it works
+## Architecture
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
-    <img width="100%" alt="AmphionLive architecture: you talk to the harness on your computer, which hands tasks to your coding agent and streams full-duplex audio to AmphionLive-V1 on a GPU server, or to an optional cloud realtime API" src="docs/assets/architecture-light.svg">
+    <img width="100%" alt="AmphionLive architecture: the harness runs on your computer inside your coding agent and streams full-duplex audio to AmphionLive-V1 on a GPU server, or to an optional cloud realtime API" src="docs/assets/architecture-light.svg">
   </picture>
 </p>
 
 The repository holds both halves:
 
-- **The harness** ([`harness/`](harness/)): the interaction layer, the Rust audio engine and the host integrations, including the browser client and the coding-agent plugins. Its core is independent of the host and the voice model.
+- **The harness** ([`harness/`](harness/)): the plugin that loads into your coding agent, the Rust audio engine, the browser client and the setup page. Its core is independent of the agent and the voice model.
 - **Model serving** ([`model_serving/`](model_serving/)): the server for AmphionLive-V1, which you run on your own GPU. Your computer needs no GPU; it reaches the server through an [SSH tunnel](model_serving/README.md#5-the-ssh-tunnel).
 
 <details>

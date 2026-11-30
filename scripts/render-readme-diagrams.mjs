@@ -37,7 +37,6 @@ const LANGS = {
       you: 'You', youSub: 'mic · speaker', computer: 'YOUR COMPUTER',
       harness: 'AmphionLive harness', harnessSub: 'plugin · audio engine · setup page',
       agent: 'Your coding agent', agentSub: 'Claude Code · Codex CLI · Pi · DSH',
-      tasks: 'tasks', progress: 'progress',
       gpu: 'GPU SERVER', model: 'AmphionLive-V1', modelSub: 'full-duplex, 80 ms frames',
       cloud: 'Cloud realtime API', cloudSub: 'optional · OpenAI · Qwen · Azure',
       voice: 'voice', duplex: 'full-duplex audio', tunnel: 'over SSH tunnel', rtc: 'WebRTC / WebSocket',
@@ -58,7 +57,6 @@ const LANGS = {
       you: '你', youSub: '麦克风 · 扬声器', computer: '你的电脑',
       harness: 'AmphionLive 交互框架', harnessSub: '插件 · 音频引擎 · 本机配置页',
       agent: '你的编程智能体', agentSub: 'Claude Code · Codex CLI · Pi · DSH',
-      tasks: '任务', progress: '进度',
       gpu: 'GPU 服务器', model: 'AmphionLive-V1', modelSub: '全双工，80 ms 一帧',
       cloud: '云端 Realtime 接口', cloudSub: '可选 · OpenAI · Qwen · Azure',
       voice: '语音', duplex: '全双工音频', tunnel: '经 SSH 隧道', rtc: 'WebRTC / WebSocket',
@@ -115,16 +113,13 @@ const architecture = (t, l) => `<svg xmlns="http://www.w3.org/2000/svg" width="9
     <g stroke="${t.line}" stroke-width="1.5" fill="none">
       <line x1="132" y1="96" x2="202" y2="96" marker-start="url(#a)" marker-end="url(#a)"/>
       <line x1="538" y1="95" x2="715" y2="94" marker-start="url(#a)" marker-end="url(#a)" stroke-width="2.5"/>
-      <line x1="350" y1="137" x2="350" y2="173" marker-end="url(#a)"/>
-      <line x1="390" y1="173" x2="390" y2="137" marker-end="url(#a)"/>
+      <line x1="370" y1="137" x2="370" y2="173" marker-start="url(#a)" marker-end="url(#a)"/>
       <path d="M538 122 C 615 122, 620 210, 697 210" marker-start="url(#a)" marker-end="url(#a)" stroke-dasharray="5 4"/>
     </g>
     <g font-size="11" fill="${t.label}">
       <text x="155" y="87" text-anchor="middle">${l.voice}</text>
       <text x="630" y="85" text-anchor="middle" font-weight="600">${l.duplex}</text>
       <text x="630" y="112" text-anchor="middle">${l.tunnel}</text>
-      <text x="342" y="159" text-anchor="end">${l.tasks}</text>
-      <text x="398" y="159">${l.progress}</text>
       <text x="630" y="236" text-anchor="middle">${l.rtc}</text>
     </g>
   </g>

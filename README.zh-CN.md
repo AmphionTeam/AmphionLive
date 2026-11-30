@@ -42,7 +42,6 @@ AmphionLive 将语音模型、流式音频和可扩展的交互层结合起来�
 - **中途改需求**：补充正在做的任务（“每次重试也记一条日志。”）、换成新任务（“不对，我说的是下载功能。”）或停止（“算了，别做了。”）；补充的要求在当前步骤做完后生效
 - **一两句话讲结果**：结果用一两句话说清楚，代码、diff 和路径留在宿主的屏幕上
 - **双向沟通**：可以用语音回答审批（Pi 和 DSH，使用云端语音模型时），智能体有事也能主动开口（Pi、Claude Code、Codex CLI）
-- 支持 [Claude Code](docs/get-started/hosts/claude-code.md)、[Codex CLI](docs/get-started/hosts/codex-cli.md)、[Pi](docs/get-started/hosts/pi.md)、[DSH](docs/get-started/hosts/dsh.md)，它们保留各自的模型、工具、权限和插件
 
 **全双工语音：边说边听**
 
@@ -115,18 +114,18 @@ pnpm audio:package          # 为本机构建音频引擎
 
 </div>
 
-## 工作原理
+## 架构
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.zh-CN.svg">
-    <img width="100%" alt="AmphionLive 架构：你和电脑上的交互框架对话，交互框架把任务交给编程智能体，并与 GPU 服务器上的 AmphionLive-V1（或可选的云端 Realtime 接口）传输全双工音频" src="docs/assets/architecture-light.zh-CN.svg">
+    <img width="100%" alt="AmphionLive 架构：交互框架运行在你电脑上的编程智能体里，与 GPU 服务器上的 AmphionLive-V1（或可选的云端 Realtime 接口）传输全双工音频" src="docs/assets/architecture-light.zh-CN.svg">
   </picture>
 </p>
 
 仓库包含两个部分：
 
-- **交互框架**（[`harness/`](harness/)）：交互层、Rust 音频引擎和宿主集成，包括浏览器客户端与编程智能体插件。会话核心独立于宿主和语音模型。
+- **交互框架**（[`harness/`](harness/)）：加载到编程智能体里的插件、Rust 音频引擎、浏览器客户端和本机配置页。会话核心独立于智能体和语音模型。
 - **模型服务**（[`model_serving/`](model_serving/)）：AmphionLive-V1 的服务端，运行在你自己的 GPU 上。你的电脑不需要 GPU，通过 [SSH 隧道](model_serving/README.md#5-the-ssh-tunnel)连到模型服务。
 
 <details>
