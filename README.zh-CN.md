@@ -74,17 +74,12 @@ AmphionLive 将语音模型、流式音频和可扩展的交互层结合起来�
 
 你的电脑不需要 GPU：它通过 [SSH 隧道](model_serving/README.md#5-the-ssh-tunnel)连到模型服务，或直接连云端接口。
 
-```mermaid
-flowchart LR
-  you(["你"]) <--> harness
-  subgraph pc["你的电脑"]
-    harness["AmphionLive 交互框架"] <--> agent["你的编程智能体"]
-  end
-  subgraph gpu["GPU 服务器"]
-    model["AmphionLive-V1"]
-  end
-  harness <==>|"全双工音频"| model
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.zh-CN.svg">
+    <img width="100%" alt="AmphionLive 架构：你和电脑上的交互框架对话，交互框架把任务交给编程智能体，并与 GPU 服务器上的 AmphionLive-V1（或可选的云端 Realtime 接口）传输全双工音频" src="docs/assets/architecture-light.zh-CN.svg">
+  </picture>
+</p>
 
 仓库包含两个部分：
 

@@ -77,17 +77,12 @@ you discuss, steer and follow their work through voice.
 
 Your computer needs no GPU: it reaches the model server through an [SSH tunnel](model_serving/README.md#5-the-ssh-tunnel), or talks to a cloud API.
 
-```mermaid
-flowchart LR
-  you(["You"]) <--> harness
-  subgraph pc["Your computer"]
-    harness["AmphionLive harness"] <--> agent["Your coding agent"]
-  end
-  subgraph gpu["GPU server"]
-    model["AmphionLive-V1"]
-  end
-  harness <==>|"full-duplex audio"| model
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
+    <img width="100%" alt="AmphionLive architecture: you talk to the harness on your computer, which hands tasks to your coding agent and streams full-duplex audio to AmphionLive-V1 on a GPU server, or to an optional cloud realtime API" src="docs/assets/architecture-light.svg">
+  </picture>
+</p>
 
 The repository holds both halves:
 
