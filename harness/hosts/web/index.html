@@ -16,6 +16,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="wave.css">
+  <link rel="stylesheet" href="my-calls.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -33,6 +34,9 @@
           </div>
         </div>
         <div class="account-actions">
+          <button id="openMyCalls" type="button" class="calls-entry" aria-label="Call history" data-i18n-aria-label="calls.title" hidden>
+            <span data-icon="rotate-ccw"></span><span class="calls-entry-label" data-i18n="calls.title">Call history</span>
+          </button>
           <button id="openVoiceprint" type="button" class="voiceprint-chip" aria-label="Voiceprint" data-i18n-aria-label="voiceprint.title" hidden>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><path d="M17 9v4M20 7.5v7"/></svg>
             <span id="voiceprintLabel" data-i18n="voiceprint.title">Voiceprint</span>
@@ -301,6 +305,11 @@
       <span class="item-text"><span class="item-title">API / SK</span><span class="item-sub" data-i18n="settings.keysSub">Personal keys and model access</span></span>
       <span data-icon="chevron-right"></span>
     </button>
+    <button id="openMyCallsSettings" type="button" class="memory-entry" hidden>
+      <span class="item-icon" data-icon="rotate-ccw"></span>
+      <span class="item-text"><span class="item-title" data-i18n="calls.title">Call history</span><span class="item-sub" data-i18n="calls.subtitle">Your calls, transcripts and timelines</span></span>
+      <span data-icon="chevron-right"></span>
+    </button>
     <button id="openAdmin" type="button" class="admin-entry" hidden>
       <span class="item-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 4v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V6l8-4z"/><path d="M9 12l2 2 4-4"/></svg></span>
       <span class="item-text"><span class="item-title" data-i18n="admin.title">Admin</span><span class="item-sub" data-i18n="admin.entrySub">Invite codes, users, live sessions, audit</span></span>
@@ -463,6 +472,14 @@
   </section>
 
   <!-- 管理 -->
+  <section id="view-calls" class="view view-calls" hidden>
+    <header class="navbar">
+      <button id="myCallsBack" type="button" class="icon-btn back" aria-label="Back" data-i18n-aria-label="nav.back"><span data-icon="chevron-left"></span></button>
+      <h1 class="h1-18" data-i18n="calls.title">Call history</h1>
+    </header>
+    <div id="myCallsRoot" class="stack-16"></div>
+  </section>
+
   <section id="view-admin" class="view view-admin" hidden>
     <header class="navbar">
       <button id="adminBack" type="button" class="icon-btn back" aria-label="Back" data-i18n-aria-label="nav.back">

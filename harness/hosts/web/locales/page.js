@@ -1,6 +1,8 @@
 /* Static text in index.html, by its data-i18n keys (i18n.js). */
 export default {
   en: {
+    "calls.title": "Call history",
+    "calls.subtitle": "Your calls, transcripts and timelines",
     "admin.entrySub": "Invite codes, users, live sessions, audit",
     "admin.title": "Admin",
     "agents.connect": "Connect a computer",
@@ -147,6 +149,8 @@ export default {
     "voiceprint.title": "Voiceprint",
   },
   'zh-CN': {
+    "calls.title": "通话记录",
+    "calls.subtitle": "查看自己的通话、文字和链路",
     "admin.entrySub": "邀请码、用户、在线会话、审计",
     "admin.title": "管理",
     "agents.connect": "连接一台电脑",

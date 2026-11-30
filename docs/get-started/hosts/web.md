@@ -41,6 +41,14 @@ by voice with Pi, use the [workspace demo deployment](../../../demos/README.md#r
 | `--model` (or `AMPHIONLIVE_MODEL_URL`) | `ws://127.0.0.1:8765` | The model server's WebSocket address |
 | `--open` | off | Open the Local setup (本机配置) link (below) in the default browser |
 
+## Call history
+
+When the account gateway offers personal records at `GET /auth/calls`, sign in with an
+account and choose **Call history** in the top bar or Settings. The list can be filtered
+by time, mode, and reported issues. Open a record to see the available transcript,
+Agent steps, and timeline, or copy a link to that record. The gateway checks access
+to each record. The standalone browser mode has no account call-history service.
+
 ## 本机配置: set up every host from the page
 
 `serve.mjs` also serves a local control center, 本机配置, for the computer it runs on. It
