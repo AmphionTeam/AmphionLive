@@ -42,7 +42,7 @@ from amphionlive1.greeting import render_cloned_greeting
 from amphionlive1.layout import DOTS_SR, SR
 
 
-DEFAULT_INITIAL_SILENCE_PATCHES = 2
+DEFAULT_INITIAL_SILENCE_PATCHES = 1
 DEFAULT_REPLY_OVERLAP = 'queue'
 DEFAULT_REPLY_GAP_MS = 200
 DEFAULT_RUN_AHEAD_MS = 1000
