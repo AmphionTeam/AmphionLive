@@ -57,13 +57,14 @@ voice by itself.
 | `/live mode`, `/live mode pet` / `plain` | Show the presentation mode, or switch between the pet and the voice window, which also undoes `/live surface external`; voice keeps running |
 | `/live mute` / `unmute` | Stop or restore the microphone while voice stays on, as in Pi; **Ctrl+Shift+M** toggles it while the DSH window has focus, and so does the pet's menu. Each voice session starts unmuted |
 | `/live ptt`, `/live ptt on` / `off` | Show whether push-to-talk is on and the talk key; turn [push-to-talk](#push-to-talk) on, or go back to the open microphone |
+| `/live text`, `/live text on` / `off` | Show or switch [typed input](../../user-guide/voice.md#typed-text-pastes-and-images). By default, FlexiSLM delegation mode receives plain text from the DSH composer and can delegate the full paste. Messages with attachments follow DSH’s usual path. |
 | `/live devices` | Pick the microphone, then the speaker, in a DSH question; voice must be off |
 | `/live voice` | Pick the voice for later sessions; voice must be off |
 | `/live record` / `on` / `off` | Show or switch recording (internal) |
 | `/live export` / `current` / `all` / `<session-id>` | Export LiveCode conversations (internal) |
 | `/live surface external` / `builtin` | Hide LiveCode's pet and window for an [external pet](../../reference/dsh-pet-api.md), or bring them back |
 
-Any other action, such as `draft`, `notify`, `text`, `setup`, `remember` or `config`, is
+Any other action, such as `draft`, `notify`, `setup`, `remember` or `config`, is
 refused as unknown.
 
 ### Desktop and message-box controls
@@ -224,8 +225,7 @@ in [configuration](../../reference/configuration.md#where-livecode-stores-data).
 
 ## Known limitations
 
-- No draft mode, agent notices, typed input to the voice model (typed text and images go
-  to the coding agent only), `/live setup`, `/live remember`, `/live status` or
+- No draft mode, agent notices, `/live setup`, `/live remember`, `/live status` or
   `/live config`.
 - No `/live qa` or `/live delegation`: name `amphionlive-1-qa` or `amphionlive-1` in
   the config file instead.

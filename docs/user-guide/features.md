@@ -56,7 +56,7 @@ describes the `language` key the other hosts read).
 | Draft mode (`/live draft on` / `off`) | Yes, in the editor | No | Yes, in the prompt | No |
 | Agent notices (`/live notify on` / `off`) | Yes, `livecode_say` tool | No | Yes, `say` tool | Yes, `say` tool |
 | Connect only when needed | Yes | No | Yes | Yes |
-| Typed input to a voice model that reads it (`/live text`) | Text and images | No | Text only | Text and images you ask LiveCode to pass on |
+| Typed input to a voice model that reads it (`/live text`) | Text and images | Plain text from the composer | Text only | Text and images you ask LiveCode to pass on |
 | All switches in one list (`/live setup`) | Yes | No | Yes | As an MCP form, without draft mode |
 | Keep the switches across restarts (`/live remember`) | Yes | No | Yes | Yes |
 

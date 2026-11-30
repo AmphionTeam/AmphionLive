@@ -1,6 +1,6 @@
 /**
  * livecodeVoice wire facts: the strict Zod codecs, invocation descriptors, and
- * Host/Client contribution envelopes for the readonly voice Remote namespace.
+ * Host/Client contribution envelopes for the voice Remote namespace.
  * Host and Client halves share this single descriptor set so the Gateway and
  * the Client Remote mount cannot drift.
  */
@@ -26,6 +26,8 @@ export interface LivecodeVoiceView {
   readonly voiceSessionId: string | null;
   readonly lifecycle: LivecodeVoiceLifecycle;
   readonly status: LiveStatus | null;
+  /** True while this conversation routes plain composer text to voice. */
+  readonly acceptsText?: boolean;
   readonly talkMode: 'open' | 'push';
   readonly pttKey: string;
   readonly controlGeneration: number;
@@ -96,6 +98,11 @@ export type LivecodeVoiceFrame =
   | LivecodeLiveFrame
   | LivecodeNoteFrame
   | LivecodeResyncFrame;
+
+export interface LivecodeTextInput {
+  readonly voiceSessionId: string;
+  readonly text: string;
+}
 
 export interface LivecodeHistoryRequest {
   readonly beforeSeq?: number;
@@ -225,6 +232,7 @@ const voiceViewSchema = z
     voiceSessionId: z.string().min(1).nullable(),
     lifecycle: z.enum(['off', 'connecting', 'on', 'stopping']),
     status: liveStatusSchema.nullable(),
+    acceptsText: z.boolean().optional(),
     talkMode: z.enum(['open', 'push']),
     pttKey: z.string().regex(/^F(?:[1-9]|1[0-2])$/),
     controlGeneration: safeSeq.min(0),
@@ -350,16 +358,37 @@ const historyDescriptor = {
   result: strictCodec('livecode-dsh#LivecodeHistoryPage', () => historyPageSchema),
 };
 
+const inputDescriptor = {
+  id: 'livecode-dsh#livecodeVoice/input',
+  service: LIVECODE_VOICE_SERVICE,
+  namespace: LIVECODE_VOICE_SERVICE,
+  method: 'input',
+  invocation: {kind: 'direct' as const},
+  scope: {context: 'agent', wire: 'agentId'},
+  parameters: [
+    agentParameter,
+    {
+      name: 'input',
+      wire: 'input',
+      source: 'json' as const,
+      codec: strictCodec('livecode-dsh#LivecodeTextInput', () =>
+        z.strictObject({voiceSessionId: z.string(), text: z.string()})
+      ),
+    },
+  ],
+  result: strictCodec('boolean', () => z.boolean()),
+};
+
 export const livecodeVoiceHostContribution: DshTypertContribution = {
   package: LIVECODE_VOICE_PACKAGE,
   face: 'host',
   schemas: [],
-  invocations: [watchDescriptor, historyDescriptor],
+  invocations: [watchDescriptor, historyDescriptor, inputDescriptor],
   model: {
     services: [
       {
-        description: 'Readonly LiveCode voice state and durable history projection.',
-        summary: 'Readonly LiveCode voice state and durable history projection.',
+        description: 'LiveCode voice input, state and history.',
+        summary: 'LiveCode voice input, state and history.',
         tags: [],
         key: LIVECODE_VOICE_SERVICE,
         exportName: 'LivecodeVoiceService',
@@ -369,6 +398,7 @@ export const livecodeVoiceHostContribution: DshTypertContribution = {
             name: 'watch',
             signature: '(agent, signal) => AsyncIterable<LivecodeVoiceFrame>',
           },
+          {kind: 'method', name: 'input', signature: '(agent, input) => boolean'},
           {kind: 'method', name: 'history', signature: '(agent, request) => LivecodeHistoryPage'},
         ],
         types: [],
@@ -381,5 +411,5 @@ export const livecodeVoiceHostContribution: DshTypertContribution = {
 
 export const livecodeVoiceClientContribution: DshTypertRemoteContribution = {
   package: LIVECODE_VOICE_PACKAGE,
-  descriptors: [watchDescriptor, historyDescriptor],
+  descriptors: [watchDescriptor, historyDescriptor, inputDescriptor],
 };

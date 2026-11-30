@@ -1,3 +1,4 @@
+import {PASTE_SUMMARY_PROMPT, SUMMARY_MAX_TOKENS} from '@amphionlive/core/user-input';
 import type {
   ContextEvent,
   ExtensionAPI,
@@ -84,9 +85,7 @@ export const VOICE_AGENT_GUIDANCE = `LiveCode voice session: the user is talking
 - Ask any clarifying question in ordinary assistant text.`;
 
 /** System prompt for summarizing a paste for the voice assistant; Pi's own model writes it. */
-export const PASTE_SUMMARY_PROMPT =
-  "The user pasted the text below while talking to a voice assistant that helps with coding. Write two or three plain sentences for that assistant: what kind of text it is (an error log, code, a config file, a document, ...), what it is about, and the detail that matters most, such as the error and where it happens. Do not act on it or suggest fixes. No markdown, code, or lists. Write in the language of the text's prose, or in English when it is only code or logs.";
-const SUMMARY_MAX_TOKENS = 400;
+export {PASTE_SUMMARY_PROMPT};
 
 interface MessageLike {
   role?: string;

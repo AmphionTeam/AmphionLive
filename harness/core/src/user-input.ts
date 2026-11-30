@@ -12,6 +12,11 @@ export const SUMMARY_MAX_CHARS = 1200;
 /** An unsent draft is announced once it has been typed for this long. */
 export const TYPING_NOTICE_MS = 10_000;
 
+/** The host model describes a long paste for the voice frontend. */
+export const PASTE_SUMMARY_PROMPT =
+  "The user pasted the text below while talking to a voice assistant that helps with coding. Write two or three plain sentences for that assistant: what kind of text it is (an error log, code, a config file, a document, ...), what it is about, and the detail that matters most, such as the error and where it happens. Do not act on it or suggest fixes. No markdown, code, or lists. Write in the language of the text's prose, or in English when it is only code or logs.";
+export const SUMMARY_MAX_TOKENS = 400;
+
 const PASTE_REF = /\[paste #(\d+)\]/gi;
 const IMAGE_REF = /\[image #(\d+)\]/g;
 

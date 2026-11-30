@@ -8,7 +8,7 @@ export function liveCommand(controller: LiveCodeController): DshCommandDefinitio
     name: 'live',
     description: 'Control LiveCode voice, record sessions, or export model conversations',
     input: {
-      hint: 'start | stop | toggle | mute | unmute | mode [pet|plain] | record [on|off] | export [current|all|session-id] | ptt [on|off] | devices | voice',
+      hint: 'start | stop | toggle | mute | unmute | mode [pet|plain] | text [on|off] | record [on|off] | export [current|all|session-id] | ptt [on|off] | devices | voice',
     },
     handler: async invocation => {
       const input = invocation.rawInput.trim();
@@ -67,6 +67,16 @@ export function liveCommand(controller: LiveCodeController): DshCommandDefinitio
             };
           case 'mode':
             return {kind: 'success', text: await controller.reportMode(invocation.agent)};
+          case 'text':
+          case 'text on':
+          case 'text off':
+            return {
+              kind: 'success',
+              text: await controller.textSetting(
+                invocation.agent,
+                action === 'text' ? undefined : action === 'text on'
+              ),
+            };
           case 'record on':
           case 'record off':
             return {
@@ -99,7 +109,7 @@ export function liveCommand(controller: LiveCodeController): DshCommandDefinitio
           default:
             return {
               kind: 'error',
-              text: `Unknown /live action "${action}". Use start, stop, toggle, mute, unmute, mode [pet|plain], record [on|off], export [current|all|session-id], ptt [on|off], devices, or voice.`,
+              text: `Unknown /live action "${action}". Use start, stop, toggle, mute, unmute, mode [pet|plain], text [on|off], record [on|off], export [current|all|session-id], ptt [on|off], devices, or voice.`,
             };
         }
       } catch (error) {

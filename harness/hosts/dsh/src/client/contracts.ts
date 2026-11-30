@@ -2,6 +2,7 @@
 import type {
   LivecodeHistoryPage,
   LivecodeHistoryRequest,
+  LivecodeTextInput,
   LivecodeVoiceFrame,
 } from '../voice-protocol.js';
 
@@ -36,6 +37,10 @@ export interface CommandEnvelope {
 }
 
 export interface VoiceRemote {
+  input(
+    sessionId: string,
+    input: LivecodeTextInput
+  ): Promise<{ok: true; value: boolean} | {ok: false; error: {message: string}}>;
   watch(sessionId: string, signal: AbortSignal): AsyncIterable<LivecodeVoiceFrame>;
   history(
     sessionId: string,
