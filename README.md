@@ -14,22 +14,11 @@
   Full-duplex voice for Claude Code, Codex CLI, Pi and DSH, powered by a speech model you run on your own GPU.
 </p>
 
-<p align="center">
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-blue.svg"></a>
-  <a href="https://huggingface.co/AmphionLive"><img alt="Hugging Face" src="https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-AmphionLive-yellow"></a>
-</p>
+<p align="center"><a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-blue.svg"></a>&nbsp;<a href="https://huggingface.co/AmphionLive"><img alt="Hugging Face" src="https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-AmphionLive-yellow"></a></p>
 
-<p align="center">
-  <a href="#quick-start">Quick start</a>
-  &nbsp;•&nbsp;
-  <a href="docs/README.md">Docs</a>
-  &nbsp;•&nbsp;
-  <a href="https://huggingface.co/AmphionLive">Models</a>
-  &nbsp;•&nbsp;
-  <a href="docs/research/README.md">Research</a>
-  &nbsp;•&nbsp;
-  <a href="README.zh-CN.md">简体中文</a>
-</p>
+<p align="center"><a href="#quick-start">Quick start</a> • <a href="docs/README.md">Docs</a> • <a href="https://huggingface.co/AmphionLive">Models</a> • <a href="docs/research/README.md">Research</a></p>
+
+<p align="center"><b>English</b> | <a href="README.zh-CN.md">简体中文</a></p>
 
 <!-- TODO(readme): hero demo video (15–30 s): you talk, the agent edits code, you interrupt it
 mid-sentence and it changes course. Drop the .mp4 into a GitHub comment to get a
