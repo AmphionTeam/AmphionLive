@@ -1,27 +1,25 @@
-<!-- TODO(readme): replace the text title with a logo once we have one:
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-    <img alt="AmphionLive" src="docs/assets/logo-light.svg" height="96">
-  </picture>
-</p>
--->
+<div align="center"><a name="readme-top"></a>
 
-<h1 align="center">AmphionLive</h1>
+<!-- TODO(readme): logo, e.g. <img src="docs/assets/logo.svg" width="118" alt="AmphionLive Logo"> -->
 
-<p align="center"><strong>Full-duplex voice for natural conversation and real-time interaction.</strong></p>
+# AmphionLive
 
-<p align="center"><a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-blue.svg"></a>&nbsp;<a href="https://huggingface.co/AmphionLive"><img alt="Hugging Face" src="https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-AmphionLive-yellow"></a></p>
+Full-duplex voice for natural conversation and real-time interaction.
 
-<p align="center"><a href="#quick-start">Quick start</a> • <a href="docs/README.md">Docs</a> • <a href="https://huggingface.co/AmphionLive">Models</a> • <a href="docs/research/README.md">Research</a></p>
+**English** · [简体中文](./README.zh-CN.md) · [Report Issues][github-issues-link]
 
-<p align="center"><b>English</b> | <a href="README.zh-CN.md">简体中文</a></p>
+[![][license-shield]][license-link]
+[![][hf-shield]][hf-link]
+[![][platform-shield]][platform-link]
+[![][node-shield]][node-link]
 
-<p align="center">
-  <img src="docs/assets/one-click-setup.gif" alt="One-click setup on the Local setup page: set up the plugin for Claude Code, confirm, configured" width="85%">
-  <br>
-  <sub>Local setup: one click installs the voice plugin into a host. Switch the page between English and 中文 at the top right.</sub>
-</p>
+<img width="85%" alt="One-click setup on the Local setup page: set up the plugin for Claude Code, confirm, configured" src="docs/assets/one-click-setup.gif" />
+
+</div>
+
+> [!NOTE]
+> AmphionLive-V1 weights (9B, 4B, 1.7B and 0.6B) are coming soon on [Hugging Face][hf-link], with the technical
+> report on arXiv. Training code and datasets will follow.
 
 AmphionLive is a framework for building full-duplex voice experiences. It brings together
 speech models, streaming audio and an extensible interaction layer so an assistant can
@@ -31,21 +29,64 @@ Use it for voice conversations, connect it to tools and agent workflows, or buil
 voice applications. It integrates seamlessly with coding agents you already use, letting
 you discuss, steer and follow their work through voice.
 
-<!-- TODO(readme): hero demo video (15–30 s): you talk, the agent edits code, you interrupt it
-mid-sentence and it changes course. Drop the .mp4 into a GitHub comment to get a
-user-attachments URL and paste it here on its own line. -->
+## What it does
 
+**Full-duplex voice — listens while it speaks**
 
-## Highlights
+- Interrupt it mid-sentence; it stops, hears you out and carries on
+- AmphionLive-V1 decides to speak or yield on every 80 ms audio frame
 
-- **Listens while it speaks** — interrupt it mid-sentence; it stops, hears you out and carries on.
-- **Decides every 80 ms** — AmphionLive-V1 chooses to speak or yield on each 80 ms audio frame.
-- **Extensible** — swap speech models, hosts and interaction logic, or build new voice apps on the same core.
-- **Keeps your coding agent** — Claude Code, Codex CLI, Pi and DSH keep their own models, tools and permissions.
-- **Self-hosted or cloud** — AmphionLive-V1 on your own GPU, or the OpenAI, Azure and Qwen realtime APIs.
-- **One-click setup** — one page installs the plugin into every agent and shares one voice config.
+<!-- TODO(readme): screenshot or short clip of an interrupted reply. -->
 
-## Quick start
+**Coding agents — steer their work by voice**
+
+- Start a task, add to it, change course or cancel it: "Add a retry to the upload function." "Also log each retry." "No, I meant the download function." "Cancel."
+- Ask how it is going: "What are you doing right now?"
+- [Claude Code](docs/get-started/hosts/claude-code.md), [Codex CLI](docs/get-started/hosts/codex-cli.md), [Pi](docs/get-started/hosts/pi.md) and [DSH](docs/get-started/hosts/dsh.md) keep their own models, tools, permissions and plugins
+
+<!-- TODO(readme): screenshot of a voice session in Claude Code or Codex CLI. -->
+
+**One-click setup** — one page installs the plugin into every agent, checks the model server and keeps one voice config for all of them; switch it between English and 中文 at the top right.
+
+**Browser client** — voice Q&A with AmphionLive-V1 on a phone or laptop, with no agent attached. [Guide](docs/get-started/hosts/web.md).
+
+**Extensible** — swap speech models, hosts and interaction logic, or build a new voice app on the same core. Push-to-talk, typed input and other options are in the [switches guide](docs/user-guide/switches.md).
+
+<div align="right">
+
+[![][back-to-top]](#readme-top)
+
+</div>
+
+## Models
+
+- **AmphionLive-V1** (ours): a full-duplex speech model you run on your own GPU server, for task delegation and voice Q&A. Needs Linux and one NVIDIA GPU with 40 GB or more; see the [model server guide](model_serving/README.md).
+- **Cloud**: OpenAI Realtime and Qwen Audio Realtime; Azure OpenAI Realtime is implemented but not yet validated live. With no voice config, AmphionLive uses `gpt-live-1-codex` through the ChatGPT voice login.
+- **Your own**: register a frontend provider for any other speech model; see [adding a model](docs/models/README.md).
+
+Your computer needs no GPU: it reaches the model server through an [SSH tunnel](model_serving/README.md#5-the-ssh-tunnel), or talks to a cloud API.
+
+```mermaid
+flowchart LR
+  you(["You"]) <--> harness
+  subgraph pc["Your computer"]
+    harness["AmphionLive harness"] <--> agent["Your coding agent"]
+  end
+  subgraph gpu["GPU server"]
+    model["AmphionLive-V1"]
+  end
+  harness <==>|"full-duplex audio"| model
+```
+
+Details: [architecture overview](docs/architecture/overview.md).
+
+<div align="right">
+
+[![][back-to-top]](#readme-top)
+
+</div>
+
+## Install
 
 ```bash
 git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
@@ -53,12 +94,11 @@ git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
 node harness/hosts/web/serve.mjs --open   # opens the setup page
 ```
 
-On the setup page, install the plugin into your agent with one click and pick a voice. Then type
-`/live` in your agent and start talking.
+On the setup page, install the plugin into your agent with one click and pick a voice. Then type `/live` in your
+agent and start talking.
 
-> [!NOTE]
-> Your computer needs no GPU: Linux x64 or macOS arm64 (Windows through WSL 2) is enough. AmphionLive-V1 runs on a
-> separate GPU server, or a cloud realtime API stands in for it.
+Needs Linux x64 or macOS arm64 (Windows through WSL 2) and Node.js 22.19+ or 24+. Each agent's guide covers
+install, setup and checks: [Claude Code](docs/get-started/hosts/claude-code.md) · [Codex CLI](docs/get-started/hosts/codex-cli.md) · [Pi](docs/get-started/hosts/pi.md) · [DSH](docs/get-started/hosts/dsh.md) · [Browser](docs/get-started/hosts/web.md).
 
 <details>
 <summary><b>Install by hand instead</b></summary>
@@ -85,92 +125,16 @@ do the setup for you.
 
 </details>
 
-**Works with:** [Claude Code](docs/get-started/hosts/claude-code.md) · [Codex CLI](docs/get-started/hosts/codex-cli.md) · [Pi](docs/get-started/hosts/pi.md) · [DSH](docs/get-started/hosts/dsh.md) · [your browser](docs/get-started/hosts/web.md) (voice Q&A, no agent). Each guide covers install, setup and checks.
+<div align="right">
 
-## Talking to it
+[![][back-to-top]](#readme-top)
 
-| Say | What happens |
-| --- | --- |
-| "Add a retry to the upload function." | Starts a task |
-| "Also log each retry." | Adds to the running task |
-| "No, I meant the download function." | Changes course |
-| "Cancel." | Stops the task |
-| "What are you doing right now?" | Reports progress |
-| *(just start talking)* | It stops speaking and listens |
-
-Push-to-talk, typed input and other options are in the [switches guide](docs/user-guide/switches.md).
-
-## How it works
-
-<!-- TODO(readme): replace the mermaid chart with a hand-drawn SVG (light and dark versions). -->
-
-```mermaid
-flowchart LR
-  you(["You"]) <--> harness
-  subgraph pc["Your computer"]
-    harness["AmphionLive harness"] <--> agent["Your coding agent"]
-  end
-  subgraph gpu["GPU server"]
-    model["AmphionLive-V1"]
-  end
-  harness <==>|"full-duplex audio"| model
-```
-
-AmphionLive has two halves, both in this repository:
-
-- **The harness** ([`harness/`](harness/)) runs on your computer, as a plugin inside your coding agent. It handles
-  audio, decides which things you say become work for the agent, steers or cancels that work, and tells the voice
-  model what to say about progress.
-- **The model** ([`model_serving/`](model_serving/)) runs on a GPU server. AmphionLive-V1 listens and speaks at the
-  same time over one WebSocket, in 80 ms frames. A cloud realtime API can stand in for it.
-
-<details>
-<summary><b>What runs where</b></summary>
-
-<br>
-
-| Part | Runs on | Needs |
-| --- | --- | --- |
-| Coding agent, AmphionLive plugin, audio engine, setup page | Your computer | Linux x64 or macOS arm64 (Windows: WSL 2), Node.js 22.19+ |
-| AmphionLive-V1 server | GPU server, reached over an [SSH tunnel](model_serving/README.md#5-the-ssh-tunnel) | Linux, one NVIDIA GPU with 40 GB or more, CUDA 12.8 |
-| Cloud realtime API (optional) | The provider | An account and API key |
-
-</details>
-
-The [architecture overview](docs/architecture/overview.md) goes deeper.
-
-## Voice models
-
-| Model | Status |
-| --- | --- |
-| **AmphionLive-V1** (self-hosted) | Supported: task delegation and voice Q&A |
-| OpenAI Realtime | Supported |
-| Qwen Audio Realtime | Supported |
-| Azure OpenAI Realtime | Implemented, not yet validated live |
-| Other speech models | [Add your own](docs/models/README.md) |
-
-Serving AmphionLive-V1 yourself? Start with the [model server guide](model_serving/README.md).
-
-## Roadmap
-
-- [ ] AmphionLive-V1 weights on [Hugging Face](https://huggingface.co/AmphionLive) (9B, 4B, 1.7B, 0.6B)
-- [ ] Technical report on arXiv
-- [ ] Training code, on a dedicated branch
-- [ ] Datasets
+</div>
 
 ## Research built on AmphionLive
 
 AmphionLive is a base for research on full-duplex voice agents. Built something on it? Add your paper to this
 section in the pull request that brings your work in; the [research guide](docs/research/README.md) explains how.
-
-## Documentation
-
-- **Use it:** [install](docs/get-started/install.md) · [talking to AmphionLive](docs/user-guide/voice.md) · [troubleshooting](docs/get-started/troubleshooting.md)
-- **Configure it:** [switches](docs/user-guide/switches.md) · [voice models](docs/user-guide/voice-frontends.md) · [configuration reference](docs/reference/configuration.md)
-- **Build on it:** [architecture](docs/architecture/overview.md) · [documentation map](docs/README.md) · [glossary](docs/glossary.md)
-- **Contribute:** [contributing guide](.github/CONTRIBUTING.md) · [development](docs/contributing/development.md) · [testing](docs/contributing/testing.md)
-
-## Citation
 
 ```bibtex
 @misc{amphionlive2026,
@@ -181,7 +145,22 @@ section in the pull request that brings your work in; the [research guide](docs/
 }
 ```
 
+## Development
+
+[Contributing](.github/CONTRIBUTING.md) · [Documentation](docs/README.md) · [Architecture](docs/architecture/overview.md) · [Development](docs/contributing/development.md) · [Testing](docs/contributing/testing.md) · [Troubleshooting](docs/get-started/troubleshooting.md)
+
 ## License
 
-[MIT](LICENSE). Third-party components keep their own licenses, such as the DSH pet animations
+MIT. See [LICENSE](LICENSE). Third-party components keep their own licenses, such as the DSH pet animations
 (`harness/hosts/dsh/assets/pet/LICENSE.dsh-pet`).
+
+[back-to-top]: https://img.shields.io/badge/-BACK_TO_TOP-151515?style=flat-square
+[github-issues-link]: https://github.com/AmphionTeam/AmphionLive/issues/new/choose
+[license-link]: ./LICENSE
+[license-shield]: https://img.shields.io/badge/License-MIT-58a6ff?style=flat-square&labelColor=000000
+[hf-link]: https://huggingface.co/AmphionLive
+[hf-shield]: https://img.shields.io/badge/Hugging_Face-AmphionLive-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white
+[platform-link]: docs/get-started/install.md
+[platform-shield]: https://img.shields.io/badge/platform-Linux_%7C_macOS-3fb950?style=flat-square&labelColor=000000&logo=linux&logoColor=white
+[node-link]: https://nodejs.org/
+[node-shield]: https://img.shields.io/badge/Node.js-22.19%2B-3fb950?style=flat-square&labelColor=000000&logo=nodedotjs&logoColor=white
