@@ -19,7 +19,7 @@ Six packages, under the `@amphionteam` scope on GitHub Packages, all at one vers
 
 - The other workspace packages (core, the controller, the frontends, recording, the audio
   engine's TypeScript half, the browser client) are not published. `scripts/stage-release.mjs`
-  bundles what each plugin uses into it with esbuild (ESM, target `node20`), keeping
+  bundles what each plugin uses into it with esbuild (ESM, target `node22`), keeping
   dynamic imports as separate chunks, so the voice stack waits for `/live start`, and
   third-party imports as npm dependencies.
 - A plugin that bundles the audio engine lists both platform packages as optional

@@ -146,8 +146,8 @@ The declared versions disagree:
 | Node.js | `>=22.19.0` | Root `package.json` `engines` and every workspace package; `undici` 8, which `@amphionlive/provider-codex`, `@amphionlive/provider-realtime` and `@amphionlive/provider-amphionlive1` depend on, requires it |
 | Node.js | 22 and 24 | `ci.yml` test matrix |
 | Node.js | 24 | The `docs` job in `ci.yml` and the release workflow |
-| Node.js | `node20` | esbuild target of the published bundles (`scripts/stage-release.mjs`) |
-| Node.js types | `@types/node` `^20.0.0` | Root `devDependencies` |
+| Node.js | `node22` | esbuild target of the published bundles (`scripts/stage-release.mjs`) |
+| Node.js types | `@types/node` `^22.0.0` | Root `devDependencies` and every workspace package |
 | pnpm | `>=9.0.0` | Root `engines`; there is no `packageManager` field |
 | pnpm | 9 | `ci.yml`, `release.yml` |
 | TypeScript, gts, Vitest, esbuild | `^5.5.4`, `^5.3.1`, `^2.0.5`, `0.28.2` | Root `devDependencies` |
