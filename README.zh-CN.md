@@ -51,17 +51,19 @@ AmphionLive 将语音模型、流式音频和可扩展的交互层结合起来�
 
 **一键配置**：一个页面把插件装进所有智能体，检查模型服务状态，所有智能体共用一份语音设置；页面右上角可切换中文和 English。[本机配置说明](docs/get-started/hosts/web.md#本机配置-set-up-every-host-from-the-page)。
 
+<p align="center">
+  <img width="420" alt="本机配置：各端插件、模型服务状态和各端共用的语音设置" src="docs/assets/control-center.zh-CN.png" />
+</p>
+
 **浏览器客户端**：在手机或电脑上与 AmphionLive-V1 语音问答，不接智能体。[指南](docs/get-started/hosts/web.md)。
 
-**可扩展**：语音模型、宿主和交互逻辑都可替换，也可以在同一套核心上构建新的语音应用。按键说话、文字输入等选项见[交互开关](docs/user-guide/switches.md)。
-
 <p align="center">
-  <img height="320" alt="本机配置：各端插件、模型服务状态和各端共用的语音设置" src="docs/assets/control-center.zh-CN.png" />
-  &nbsp;
-  <img height="320" alt="浏览器客户端开始对话前的界面；没有连接模型服务，所以状态显示模型维护中" src="docs/assets/web-client.zh-CN.png" />
+  <img width="640" alt="浏览器客户端开始对话前的界面；没有连接模型服务，所以状态显示模型维护中" src="docs/assets/web-client.zh-CN.png" />
   <br>
-  <sub>左：本机配置页。右：浏览器客户端，截图时没有连接模型服务。</sub>
+  <sub>浏览器客户端，截图时没有连接模型服务。</sub>
 </p>
+
+**可扩展**：语音模型、宿主和交互逻辑都可替换，也可以在同一套核心上构建新的语音应用。按键说话、文字输入等选项见[交互开关](docs/user-guide/switches.md)。
 
 <div align="right">
 

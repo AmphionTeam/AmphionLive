@@ -57,17 +57,19 @@ never stops while the agent works.
 
 **One-click setup** — one page installs the plugin into every agent, checks the model server and keeps one voice config for all of them; switch it between English and 中文 at the top right. [About the page](docs/get-started/hosts/web.md#本机配置-set-up-every-host-from-the-page).
 
+<p align="center">
+  <img width="420" alt="Local setup: host plugins, model server status and the shared voice settings" src="docs/assets/control-center.png" />
+</p>
+
 **Browser client** — voice Q&A with AmphionLive-V1 on a phone or laptop, with no agent attached. [Guide](docs/get-started/hosts/web.md).
 
-**Extensible** — swap speech models, hosts and interaction logic, or build a new voice app on the same core. Push-to-talk, typed input and other options are in the [switches guide](docs/user-guide/switches.md).
-
 <p align="center">
-  <img height="320" alt="Local setup: host plugins, model server status and the shared voice settings" src="docs/assets/control-center.png" />
-  &nbsp;
-  <img height="320" alt="The browser client before a voice session; no model server is connected, so the status reads Model under maintenance" src="docs/assets/web-client.png" />
+  <img width="640" alt="The browser client before a voice session; no model server is connected, so the status reads Model under maintenance" src="docs/assets/web-client.png" />
   <br>
-  <sub>Left: the setup page. Right: the browser client, shown without a model server connected.</sub>
+  <sub>The browser client, shown without a model server connected.</sub>
 </p>
+
+**Extensible** — swap speech models, hosts and interaction logic, or build a new voice app on the same core. Push-to-talk, typed input and other options are in the [switches guide](docs/user-guide/switches.md).
 
 <div align="right">
 
