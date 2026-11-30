@@ -21,15 +21,38 @@ a coding agent by voice, use a terminal host ([Pi](pi.md), [Claude Code](claude-
    node serve.mjs                                   # or: pnpm --filter @amphionlive/host-web start
    ```
 
-3. Open `http://localhost:8790/app/`, pick a voice below the waveform, then press the
-   round start button and allow the microphone. The settings button is in the top bar.
+3. Open `http://localhost:8790/app/`, tap the orb (or **Start conversation**) and allow the
+   microphone.
+
+## The page
+
+The left sidebar (a tab bar at the bottom on a phone) has four parts; the **AmphionLive**
+wordmark at the top left goes back to Chat.
+
+| Part | What is there |
+| --- | --- |
+| **Chat** | The crystal orb: tap it to start. In a call its clouds move faster with the sound, cool while you talk and warm while the assistant speaks. One stream holds the replies, your captions, the tools the assistant used and the backend's task cards (steps, files, output) as they arrive; **Attach text** under it sends pasted text without reading it aloud. The **Delegation ability** switch hands tasks to a backend; it is off until one is connected |
+| **Workspace** | The scenes a call can open with, and **Service calls** when the server has them |
+| **Settings** | **Voice front end** (model, voice, voice clone, prompt language, voice control, captions, audio; 本机配置's model server and shared voice settings when it is available), **Backend** (connected computers, the server agent, 本机配置's host plugins, install guides) and **Account** (keys, call history, memories, devices, sign out) |
+| **Help** | What each feature does; the voice model reads the same entries |
+
+The call goes on while another part is open: the orb then waits in the bottom-right corner,
+and tapping it goes back. When a scene has a page, or the backend builds one, the call
+switches to preview mode: the page fills the call area, the conversation stays beside it,
+and the orb moves to the page's corner.
+
+During a call the voice model can also use the page itself (**Settings → Voice front end →
+Voice control of this page**, on by default): open a part, read or change the voice, scene,
+delegation, captions or prompt language, show or hide the preview, and read a Help entry.
+Changes to the voice, scene and delegation apply to the next conversation.
 
 The page is in English or Chinese. It follows the browser's languages, falling back to
-English; the **English / 中文** switch at the top right overrides that and is remembered in
-this browser. Switching reloads the page, so it is unavailable during a call. Product and
-host names (AmphionLive, Pi, Claude Code, Codex CLI, DSH) are never translated.
+English; **Language** at the top right overrides that and is remembered in this browser. The
+model's prompt follows the interface language unless Settings names another. Switching
+reloads the page, so it is unavailable during a call. Product and host names (AmphionLive,
+Pi, Claude Code, Codex CLI, DSH) are never translated.
 
-Under **Voice and workspace**, a source checkout includes **AmphionTeam GitHub**,
+Under **Workspace**, a source checkout includes **AmphionTeam GitHub**,
 **机器人仓库** (Robot Yard), and **空白项目** (Blank Project). All three can be previewed
 as soon as the page starts. With an AmphionLive model server, voice can browse the
 GitHub demo and play Robot Yard using their built-in tools. To edit the blank project
@@ -44,7 +67,7 @@ by voice with Pi, use the [workspace demo deployment](../../../demos/README.md#r
 ## Call history
 
 When the account gateway offers personal records at `GET /auth/calls`, sign in with an
-account and choose **Call history** in the top bar or Settings. The list can be filtered
+account and choose **Settings → Account → Call history**. The list can be filtered
 by time, mode, and reported issues. Open a record to see the available transcript,
 Agent steps, and timeline, or copy a link to that record. The gateway checks access
 to each record. The standalone browser mode has no account call-history service.
@@ -72,8 +95,9 @@ Local setup (this launch only, keep it private): http://localhost:8790/app/#cont
 
 The second line is in Chinese when `LIVECODE_LANGUAGE` or the shell's locale is Chinese.
 
-Opened from that link, the page goes straight to 本机配置; later it is under **设置 →
-本机配置** in the same tab. The page opened without the link shows how to get it instead.
+Opened from that link, the page goes straight to **Settings → Backend**, where the host
+plugins are; the model server and the shared voice settings are under **Settings → Voice
+front end**, in the same tab. The page opened without the link shows how to get it instead.
 
 | Section | What it does |
 | --- | --- |

@@ -25,6 +25,13 @@
  *   mode, started_at, speaking and the recently ended sessions; GET /admin/sessions/{sid}/transcript?after=n returns the
  *   text entries (audited as admin.transcript.view). --no-monitor answers monitor_disabled, like DUPLEX_MONITOR=0.
  * Personal keys: GET /auth/keys returns the gateway's rows (created, expires, revoked, last_used); DELETE /auth/keys/{id}.
+ * Page tools: a session with session_tools (the app's own open_view, read_help, ...) answers typed text by calling
+ *   them: 「设置/settings」 opens Settings, 「帮助/help/功能」 reads Help, 「声音/voice」 reads the settings, 「预览/preview」
+ *   shows the preview; with a computer, 「网页/page」 builds a page in the temporary folder (the bundled blank starter,
+ *   so the client switches to preview mode). delegation without agent_id is a call with page tools and no computer.
+ * Workspaces: /demo/workspaces serves the bundled starters read-only (bundled-workspaces.mjs), as serve.mjs does;
+ *   MacBook-Pro and the server agent work in "blank". --anonymous-ws accepts a WebSocket without a credential (serve.mjs
+ *   in front). --invites A,B,C replaces the single-use invite codes.
  *   then open http://localhost:8790/app/  (localhost counts as a secure context, so the mic works)
  *
  * Behaviour: serves this directory at /app/; GET /healthz (Bearer or access_token) 200/401/503;
@@ -44,6 +51,7 @@ import {createHash, randomBytes} from 'node:crypto';
 import {readFile, stat} from 'node:fs/promises';
 import {extname, join, normalize, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {openBundledWorkspaces} from './bundled-workspaces.mjs';
 
 const WEB_DIR = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const FRAME = 1280; // 80 ms at 16 kHz
@@ -52,7 +60,7 @@ const SPEECH_RMS = 0.02;
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.mjs': 'application/javascript',
   '.css': 'text/css; charset=utf-8', '.webmanifest': 'application/manifest+json', '.json': 'application/json',
-  '.png': 'image/png', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2',
 };
 
 // ---- minimal RFC 6455 server side ----
@@ -223,6 +231,8 @@ class MockSession {
     this.focus = start.focus === true;
     this.focusTurn = 0;
     this.agent = start.agent;
+    this.tools = new Set((start.session_tools ?? []).map(tool => tool?.name).filter(Boolean));
+    this.lang = start.prompt_language === 'zh' ? 'zh' : 'en';
     this.tasks = new Map(); // task_id -> {title, status, timers, confirm_id}
     this.delegations = 0;
     this.options = options;
@@ -283,8 +293,52 @@ class MockSession {
     this.frameTimes.push(performance.now() - t0);
   }
 
-  text(text) {
+  text(text, role = 'user') {
+    if (role === 'tool') return this.toolResult(text);
     this.texts.push(text);
+  }
+
+  /** Typed text that one of the page's own tools answers: call it, as the model would. */
+  pageTool(text) {
+    const zh = /[\u4e00-\u9fff]/.test(text);
+    const lang = zh ? 'zh' : 'en';
+    const want = [
+      [/设置|settings/i, 'open_view', {view: 'settings', ...(/后端|backend/i.test(text) ? {section: 'backend'} : {})}],
+      [/工作区|workspace/i, 'open_view', {view: 'workspace'}],
+      [/帮助|help|功能|what can you do|能做什么/i, 'read_help', {topic: /委派|delegat/i.test(text) ? 'delegation' : 'overview', lang}],
+      [/声音|音色|voice|配置/i, 'get_settings', {}],
+      [/回到对话|关掉预览|hide the preview|back to the conversation/i, 'show_preview', {on: false}],
+      [/预览|preview/i, 'show_preview', {on: true}],
+    ].find(([pattern, name]) => pattern.test(text) && this.tools.has(name));
+    if (!want) return false;
+    const [, name, args] = want;
+    this.pendingTool = {name, zh};
+    this.ws.json({type: 'tool_call', frame: this.f, name, arguments: args,
+      text: `<tool_call><function=${name}>${JSON.stringify(args)}</function></tool_call>`});
+    this.say(zh ? '好的。' : 'Sure.');
+    return true;
+  }
+
+  /** The page ran a tool: say what came back. */
+  toolResult(text) {
+    const pending = this.pendingTool;
+    this.pendingTool = undefined;
+    if (!pending) return;
+    if (pending.name === 'delegate') return this.say(pending.zh ? '这次通话没有开委派，所以我做不了网页。你可以在对话页打开「委派能力」再试。'
+      : 'Delegation is off for this call, so I cannot build that. Turn on Delegation ability in Chat and try again.');
+    let result;
+    try {
+      result = JSON.parse(text);
+    } catch {
+      return this.say(pending.zh ? '这个现在做不了。' : 'That did not work just now.');
+    }
+    if (result.ok === false) return this.say(pending.zh ? `没成功：${result.error}` : `That did not work: ${result.error}`);
+    const zh = pending.zh;
+    if (pending.name === 'read_help') return this.say(String(result.text ?? '').split(/(?<=[。.!?！？])/)[0]);
+    if (pending.name === 'get_settings') return this.say(zh ? `现在的音色是${result.voice}，委派${result.delegation === 'on' ? '已开启' : '未开启'}。`
+      : `You are using the ${result.voice} voice, and delegation is ${result.delegation}.`);
+    if (pending.name === 'show_preview') return this.say(result.preview === 'on' ? (zh ? '预览打开了。' : 'Here is the preview.') : (zh ? '回到对话了。' : 'Back to the conversation.'));
+    this.say(zh ? '打开了。' : 'It is open.');
   }
 
   step(frame) {
@@ -309,7 +363,14 @@ class MockSession {
     if (this.texts.length) {
       const text = this.texts.shift();
       if (/续接/.test(text)) return this.ws.json({type: 'session.continued', reason: 'context_limit'});
-      if (this.mode === 'delegation') return this.delegate(text);
+      if (this.tools.size && this.pageTool(text)) return;
+      if (this.agent) return this.delegate(text);
+      if (/网页|page|做一个|build/i.test(text) && this.tools.size) {
+        // no computer on this call: the model hands it off anyway, and the page answers that delegation is off
+        this.pendingTool = {name: 'delegate', zh: /[\u4e00-\u9fff]/.test(text)};
+        this.ws.json({type: 'tool_call', frame: this.f, name: 'delegate', arguments: {kind: 'task', text}});
+        return;
+      }
       return this.startReply(this.tones(1.6), `你输入的是：「${text}」。这是模拟服务器的回复。`);
     }
     if (frame.loud) {
@@ -357,7 +418,7 @@ class MockSession {
           reply = {pcm: upsample3(pcm)};
         }
         if (reply.packets) this.lastUtterance = reply.packets;
-        if (this.mode === 'delegation') return this.delegate(this.delegations % 2 ? '删掉 tmp 目录' : '看一下 README 第一行');
+        if (this.agent) return this.delegate(this.delegations % 2 ? '删掉 tmp 目录' : '看一下 README 第一行');
         this.startReply(reply, `收到，你刚才说了大约 ${seconds} 秒。我是模拟服务器，正在用回声回答你。`);
       }
     }
@@ -443,6 +504,29 @@ class MockSession {
         this.later(task, i * 1000, () => this.update(task, 'running', `已完成 ${i * 7} / 210 个测试`, {steps,
           output: Array.from({length: Math.min(i, 20)}, (_, k) => `✓ tests/case-${i * 7 - k}.test.ts`).reverse().join('\n')}));
       }
+      return;
+    }
+    if (/网页|page|做一个|build/i.test(request)) {
+      // The temporary folder is the bundled blank starter here: its page is what the preview shows when this is done.
+      task.title = '做一个个人主页';
+      call('在临时目录里做一个个人主页');
+      this.say('好的，我让后端在临时目录里做一个网页，做好就给你预览。');
+      const steps = [{kind: 'other', text: '新建临时目录'}];
+      this.update(task, 'running', '', {steps});
+      this.later(task, 700, () => {
+        steps.push({kind: 'edit', text: '新建 index.html +48'});
+        this.update(task, 'running', '', {steps, files: [{path: 'index.html', added: 48, removed: 0}],
+          output: '<!doctype html>\n<html lang="zh-CN">\n<head>\n  <meta charset="utf-8">\n  <title>我的主页</title>'});
+      });
+      this.later(task, 1400, () => {
+        steps.push({kind: 'edit', text: '新建 style.css +36'});
+        this.update(task, 'running', '', {steps, files: [{path: 'index.html', added: 48, removed: 0}, {path: 'style.css', added: 36, removed: 0}]});
+      });
+      this.later(task, 2100, () => {
+        const summary = '在临时目录里做好了个人主页：index.html 和 style.css，已在预览中打开。';
+        this.update(task, 'done', summary, {steps, files: [{path: 'index.html', added: 48, removed: 0}, {path: 'style.css', added: 36, removed: 0}], summary});
+        this.say('网页做好了，已经在预览里打开，你看看。');
+      });
       return;
     }
     if (/加|add|改|函数/.test(request)) {
@@ -891,7 +975,7 @@ class MockAuth {
       let agent = mine.find(a => a.agent_id === agentId);
       if (req.method === 'POST') {
         if (!agent) {
-          agent = {agent_id: agentId, kind: 'server', name: '服务端 Agent', workspace: '我的工作区',
+          agent = {agent_id: agentId, kind: 'server', name: '服务端 Agent', workspace: 'blank',
             online: true, busy: false, last_seen: Date.now() / 1000};
           mine.push(agent);
         }
@@ -978,7 +1062,7 @@ class MockAuth {
     if (!this.agents.has(user)) {
       const now = Date.now() / 1000;
       this.agents.set(user, this.options.agents === 'none' ? [] : [
-        {agent_id: `a_mac_${user}`, name: 'MacBook-Pro', workspace: 'liveCode', online: true, busy: false, last_seen: now},
+        {agent_id: `a_mac_${user}`, name: 'MacBook-Pro', workspace: 'blank', online: true, busy: false, last_seen: now},
         {agent_id: `a_studio_${user}`, name: 'Mac-Studio', workspace: 'amphion', online: true, busy: true, last_seen: now},
         {agent_id: `a_box_${user}`, name: 'dev-box', workspace: 'api', online: false, busy: false, last_seen: now - 3 * 3600},
       ]);
@@ -1212,7 +1296,7 @@ function suppliedToken(req) {
   return new URL(req.url, 'http://x').searchParams.get('access_token');
 }
 
-export function startMockServer(overrides = {}) {
+export async function startMockServer(overrides = {}) {
   const options = {port: 8790, host: '127.0.0.1', token: 'dev-token', maxSessions: 1, readyDelayMs: 400,
     modelDown: false, busyStyle: 'gateway', statsEveryMs: 2000, opus: true, opusLoudBytes: 40,
     authApi: true, feishu: false, queueTimeoutMs: 60000, agentsApi: true, memoriesApi: true, voiceprints: true, agents: 'some', confirmTimeoutMs: 120000, userCaptions: false, invites: ['LC-TEST-0001', 'LC-TEST-0002', 'LC-TEST-0003', 'LC-ADMIN-0001'], deviceCodes: ['WDJB-MJHT'],
@@ -1240,8 +1324,11 @@ export function startMockServer(overrides = {}) {
     waited_s: Math.round(Date.now() / 1000 - e.started)}));
   const stats = {sessions: 0, refusedBusy: 0, refusedAuth: 0, sessionsStarted: []};
 
+  const workspaces = options.workspaces ? await openBundledWorkspaces() : undefined;
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
+    if (workspaces && (url.pathname === '/demo/workspaces' || url.pathname.startsWith('/demo/workspaces/')))
+      return workspaces(req, res, url);
     const headers = {'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff'};
     if (url.pathname === '/v1/models' || url.pathname.startsWith('/auth/') || url.pathname.startsWith('/admin/')) return authority.handle(req, res, url);
     if (url.pathname === '/healthz') {
@@ -1272,7 +1359,9 @@ export function startMockServer(overrides = {}) {
       raw.end(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
     };
     if (new URL(req.url, 'http://x').pathname !== '/') return reject(404, 'Not Found');
-    const wsUser = authority.socketUser(new URL(req.url, 'http://x'));
+    const wsUrl = new URL(req.url, 'http://x');
+    const wsUser = authority.socketUser(wsUrl)
+      ?? (options.anonymousWs && !wsUrl.searchParams.has('ticket') && !wsUrl.searchParams.has('access_token') ? 'u_local' : undefined);
     if (!wsUser) {
       stats.refusedAuth += 1;
       return reject(401, 'Unauthorized');
@@ -1351,7 +1440,11 @@ export function startMockServer(overrides = {}) {
           ws.json({type: 'error', message: "expected session.start with mode in ('qa', 'delegation')"});
           return ws.close(1000);
         }
-        if (start.mode === 'delegation') {
+        if (start.mode === 'delegation' && start.agent_id === undefined && !start.session_tools?.length) {
+          ws.json({type: 'error', code: 'agent_forbidden', message: 'agent_forbidden'});
+          return ws.close(1008, 'agent_forbidden');
+        }
+        if (start.mode === 'delegation' && start.agent_id !== undefined) {
           const agent = authority.agentsOf(entry.user).find(a => a.agent_id === start.agent_id);
           const refuse = (code, close) => {
             ws.json({type: 'error', code, message: code});
@@ -1387,7 +1480,7 @@ export function startMockServer(overrides = {}) {
           entry.ready = true;
           ws.json({type: 'session.ready', mode: start.mode, prompt_language: start.prompt_language ?? 'en', input_sample_rate: 16000, output_sample_rate: 48000, frame_ms: 80,
             user_asr: options.userCaptions, interruption: 'model_yield'});
-          for (const [kind, value, at] of entry.queue) kind === 'audio' ? entry.session.audio(value, at) : entry.session.text(value);
+          for (const [kind, value, at] of entry.queue) kind === 'audio' ? entry.session.audio(value, at) : entry.session.text(value, at);
           entry.queue = [];
         }, options.readyDelayMs).unref();
         return;
@@ -1408,8 +1501,8 @@ export function startMockServer(overrides = {}) {
       if (frame.type === 'task.cancel' && entry.ready) return entry.session.cancel(String(frame.task_id));
       if (frame.type === 'input.text') entry.transcript?.typed(frame);
       if (frame.type === 'input.text' && frame.text) {
-        if (entry.ready) entry.session.text(String(frame.text));
-        else entry.queue.push(['text', String(frame.text)]);
+        if (entry.ready) entry.session.text(String(frame.text), frame.role);
+        else entry.queue.push(['text', String(frame.text), frame.role]);
       }
     };
     entry.onMessage = onMessage;
@@ -1458,6 +1551,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     opusLoudBytes: Number(flag('opus-loud-bytes', 40)),
     authApi: !args.includes('--no-auth-api'),
     feishu: args.includes('--feishu'),
+    workspaces: !args.includes('--no-workspaces'),
+    anonymousWs: args.includes('--anonymous-ws'),
+    ...(flag('invites') ? {invites: flag('invites').split(',')} : {}),
     log: message => console.log(`[mock] ${message}`),
   });
   console.log(`[mock] serving ${mock.url}/app/  (WebSocket ${mock.url.replace('http', 'ws')}/, token from --token)`);

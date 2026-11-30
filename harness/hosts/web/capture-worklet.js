@@ -40,7 +40,7 @@ class CaptureProcessor extends AudioWorkletProcessor {
     this.muted = false;
     this.levelSum = 0;
     this.levelCount = 0;
-    this.levelEvery = Math.round(this.rate / 20); // 50 ms: drives the live waveform
+    this.levelEvery = Math.round(this.rate / 20); // 50 ms: drives the orb
     this.port.onmessage = event => {
       if (event.data?.type === 'mute') this.muted = !!event.data.muted;
     };

@@ -90,7 +90,7 @@ function steps(lines, copy) {
     : h('p.body-14', line)));
 }
 
-function hostState(host) {
+export function hostState(host) {
   if (!host.installed) {
     return {state: 'disabled', badge: host.id === 'dsh' ? t('host.noDsh') : t('host.notInstalled', {name: host.name}),
       sub: host.reason ?? ''};
@@ -143,7 +143,10 @@ function confirmText(host) {
 }
 
 export class ControlView {
-  /** ui: {toast(text), confirm({title, body, action, note}) -> Promise<bool>, copy(text)} */
+  /**
+   * root: one element for every part, or {alert, hosts, models, settings, updates}, an element for each.
+   * ui: {toast(text), confirm({title, body, action, note}) -> Promise<bool>, copy(text)}
+   */
   constructor(root, api, ui) {
     this.root = root;
     this.api = api;
@@ -205,7 +208,10 @@ export class ControlView {
 
   /** Redraws one part (or all): a host check finishing must not take the focus out of the settings form. */
   render(part) {
-    if (!this.slots) {
+    if (!this.slots && typeof this.root.replaceChildren !== 'function') {
+      // Each part in a place of its own (the settings page splits them between the front end and the backend).
+      this.slots = {...this.root};
+    } else if (!this.slots) {
       this.slots = {alert: h('div'), hosts: h('div'), models: h('div'), settings: h('div'), updates: h('div')};
       this.root.replaceChildren(
         h('p.body-14', t('intro')),
