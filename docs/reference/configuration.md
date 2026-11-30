@@ -138,9 +138,10 @@ for OpenAI (`harness/audio-io/src/sidecar.ts`) and from the frontends for Qwen
 ### `switches`
 
 The switches `/live remember on` keeps across restarts
-([what each does](../user-guide/switches.md)), read and written by Pi, Claude Code and
-Codex CLI and ignored by DSH. It is read only from the user config, only when `remember`
-is `true`, and shared by every host. The hosts write it: edit it by hand only to reset a
+([what each does](../user-guide/switches.md)), read and written by Pi, Claude Code,
+Codex CLI and DSH. It is read only from the user config, only when `remember` is `true`,
+and shared by every host: each writes the keys it has and keeps the others, and DSH
+reads only `ptt`, `text`, `record` and `plain`. The hosts write it: edit it by hand only to reset a
 value.
 
 | Key | Type | Default | Meaning |
@@ -152,6 +153,7 @@ value.
 | `text` | boolean | `true` | Typed input goes to the voice model while voice is on, when the frontend accepts it |
 | `record` | boolean | `false` | Record every session as a dataset (internal) |
 | `ondemand` | boolean | `false` | Connect only when needed: with agent notices on, voice connects for each message and closes once quiet. Set in `/live setup`, with no command of its own |
+| `plain` | boolean | `false` | DSH only: the voice window without a character instead of the pet (`/live mode plain`); the other hosts ignore it |
 
 The hosts read the section once, when LiveCode loads; if the user config cannot be read
 then, the switches start at their defaults and the reason goes to the diagnostics log

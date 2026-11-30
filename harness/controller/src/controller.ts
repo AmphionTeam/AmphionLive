@@ -64,6 +64,7 @@ import {
   type Switches,
 } from './actions.js';
 import {detailsHint, refreshLanguage, text} from './messages.js';
+import {readUserConfig, saveRememberedSwitches} from './remember.js';
 import {
   createAudioEngine,
   createCodexProvider,
@@ -883,8 +884,7 @@ export class LiveCodeController {
    */
   private async restoreSwitches(): Promise<void> {
     try {
-      const path = this.userConfigFile();
-      const config = existsSync(path) ? loadLiveCodeConfig(path, process.cwd(), {}) : {};
+      const config = readUserConfig(this.userConfigFile());
       if (config.draft?.model) this.adapter.completionModel = config.draft.model;
       const {switches} = config;
       if (!switches?.remember) return;
@@ -925,14 +925,7 @@ export class LiveCodeController {
 
   /** Writes the switches into the user's config, leaving its other sections alone. */
   private saveSwitches(switches: LiveCodeSwitches | undefined): void {
-    const path = this.userConfigFile();
-    const config: LiveCodeConfig = existsSync(path)
-      ? loadLiveCodeConfig(path, process.cwd(), {})
-      : {};
-    if (switches) config.switches = switches;
-    else if (config.switches) delete config.switches;
-    else return;
-    saveLiveCodeConfig(config, path);
+    saveRememberedSwitches(this.userConfigFile(), switches);
   }
 
   /** The user's own config file: remembered switches live here, saved memories beside it. */

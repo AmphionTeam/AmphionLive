@@ -126,8 +126,9 @@ cannot turn recording on.
 
 A kept switch never starts voice by itself: push-to-talk waits for the talk key, and agent
 notices stand by. `/live remember off` removes the section, and `/live remember` shows
-whether switches are kept and in which file. Pi, Claude Code and Codex CLI share the file,
-which also holds `draft.model`.
+whether switches are kept and in which file. Pi, Claude Code, Codex CLI and DSH share the
+file, which also holds `draft.model`; DSH keeps push-to-talk, typed input, recording and its
+pet or plain mode, and leaves the switches it lacks as another host wrote them.
 
 ## Devices
 
