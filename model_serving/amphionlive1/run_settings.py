@@ -3,6 +3,8 @@ from pathlib import Path
 
 import yaml
 
+from amphionlive1.checkpoint import checkpoint_metadata, is_hf_checkpoint
+
 RUN_KEYS = ('header_frames', 'talker_number_words', 'speech_delay_frames')
 
 
@@ -11,6 +13,9 @@ def run_settings(args, cfg):
     train = next((p for p in (ckpt / 'train_config.yaml', ckpt.parent / 'train_config.yaml') if p.is_file()), None)
     saved = yaml.safe_load(train.read_text()) or {} if train else cfg
     source = str(train) if train else f'{args.config} (no train_config.yaml with the checkpoint)'
+    if is_hf_checkpoint(ckpt):
+        saved = checkpoint_metadata(ckpt) | (saved if train else {})
+        source = f'{ckpt} (Hugging Face export)' + (f' + {train}' if train else '')
     found = {k: saved.get(k) for k in RUN_KEYS}
     serving = ckpt / 'serving.yaml'
     if serving.is_file():

@@ -12,18 +12,16 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 PY="${PY:-python}"
-CKPT="${CKPT:?set CKPT to the checkpoint directory (the one with lm.pt or lora.pt, heads.pt, ...)}"
+CKPT="${CKPT:?set CKPT to a local checkpoint or Hugging Face download directory}"
 PORT="${PORT:-8765}"
 GPU="${GPU:-0}"
 LOG_DIR="${LOG_DIR:-$ROOT/runs}"
 mkdir -p "$LOG_DIR"
 LOG="$LOG_DIR/server_$(hostname)_${PORT}.log"
 
-# lm.pt, or lora.pt (LoRA checkpoints); the talker files are optional (without them dots speaks as released).
-[[ -f "$CKPT/lm.pt" || -f "$CKPT/lora.pt" ]] || { echo "missing $CKPT/lm.pt (or lora.pt)" >&2; exit 1; }
-for f in audio_proj.pt heads.pt; do
-  [[ -f "$CKPT/$f" ]] || { echo "missing $CKPT/$f" >&2; exit 1; }
-done
+PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}" "$PY" -c \
+  'import sys; from amphionlive1.checkpoint import validate_checkpoint; validate_checkpoint(sys.argv[1])' "$CKPT"
+CKPT=$(cd -- "$CKPT" && pwd)
 if [[ ! -d "$ROOT/third_party/dots.tts/src" && -z "${FLEXISLM_DOTS_SRC:-}" ]]; then
   echo "missing third_party/dots.tts: run scripts/setup_env.sh (or set FLEXISLM_DOTS_SRC)" >&2
   exit 1
