@@ -50,7 +50,7 @@
     "fix": "gts fix"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.19.0"
   },
   "dependencies": {},
   "devDependencies": {
