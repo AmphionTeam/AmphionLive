@@ -42,6 +42,11 @@ const icons = {
     ['path', {d: 'M15 13v2'}], ['path', {d: 'M9 13v2'}]],
 };
 
+/** A deployment's own icons (Lucide-style data, name -> [[tag, attributes], ...]), for its own modules. */
+export function registerIcons(more) {
+  for (const [name, shape] of Object.entries(more)) if (!Object.hasOwn(icons, name)) icons[name] = shape;
+}
+
 export function icon(name) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   for (const [key, value] of Object.entries({width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none',
