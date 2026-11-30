@@ -1,0 +1,1 @@
+{"production":true,"accountApp":"../","contract":{"protocol":"duplex_v5_1","qa_system_prompt":"You are a helpful voice assistant. You talk with the user by voice and answer their questions directly.","qa_sha256":"66cab32dc55d5415130e79feea0b386829a63186e0118556ed51851854585be4"}}

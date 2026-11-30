@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="AmphionLive-1.0 个人 SK 获取、模型接口、Python 音频示例与接入排查。">
+  <meta name="referrer" content="no-referrer">
+  <title>AmphionLive-1.0 模型接入指南：个人 SK 与实时语音 API</title>
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="api-guide.css">
+  <script type="module" src="api-guide.js"></script>
+</head>
+<body class="guide-page">
+  <a class="guide-skip" href="#guide-content">跳到正文</a>
+  <header class="guide-header">
+    <a class="guide-brand" href="./"><img src="icons/icon.svg" width="28" height="28" alt="">AmphionLive-1.0</a>
+    <nav aria-label="文档链接"><a href="https://ccnuebbmik1f.feishu.cn/docx/WTCqdV1lroW47FxJPMrceOjQnAb">飞书文档</a><a href="./">管理 SK</a></nav>
+  </header>
+  <div class="guide-layout">
+    <nav class="guide-toc" aria-label="本文目录"><span>接入指南</span><a href="#get-sk">1. 创建自己的 SK</a><a href="#connection">2. 连接参数</a><a href="#authentication">3. 先验证鉴权</a><a href="#audio-example">4. 完成一次音频调用</a><a href="#integration">5. 集成到自己的客户端</a><a href="#troubleshooting">6. 遇到问题时</a>
+      <a class="guide-download" href="realtime_client.py" download>Python 示例 <span data-icon="arrow-down"></span></a>
+    </nav>
+    <main class="guide-content" id="guide-content">
+      <h1>AmphionLive-1.0 模型接入指南：个人 SK 与实时语音 API</h1>
+      <p>适用对象：通过自己的 SK 调用 AmphionLive-1.0 实时语音模型的开发者。完成本文后，你可以验证鉴权、发送一段音频，并保存模型回复。更新日期：2026-11-07。</p>
+<p><b>协议说明：</b>该模型使用 FlexiSLM 原生双向 WebSocket。Base URL + SK 可以完成鉴权和调用，但不支持 OpenAI Chat Completions、OpenAI Realtime 事件协议或直接套用 OpenAI SDK。</p>
+<h2 id="get-sk">创建自己的 SK</h2>
+<ol><li>打开 https://livecode.amphiondev.com/app/，使用自己的飞书账号登录；公司同事沿用现有租户登录，外部成员可向管理员申请邀请码。</li><li>进入「设置 → API / SK」，填写名称并选择 7、30、90 或 365 天有效期，点击「创建 SK」。</li><li>立即复制保存。SK 仅显示一次，离开页面或点击隐藏后不能再次查看；遗失时撤销旧 SK 并重新创建。</li></ol>
+<p>每个 SK 归属当前账号，只能管理自己的密钥。列表显示创建时间、到期时间和最后使用时间。SK 沿用 lck_ 前缀，共用账号的并发及每日额度；撤销、到期或账号停用后不能继续调用，已连接会话也会被终止。SK 本身不能创建、查看或撤销其他密钥。</p>
+<h2 id="connection">连接参数</h2>
+<div class="guide-table"><table><thead><tr><th><p>参数</p></th><th><p>值</p></th></tr></thead><tbody>
+<tr><td><p>Base URL</p></td><td><p>https://livecode.amphiondev.com/v1</p></td></tr>
+<tr><td><p>模型 ID</p></td><td><p>flexislm</p></td></tr>
+<tr><td><p>模型列表</p></td><td><p>GET /v1/models</p></td></tr>
+<tr><td><p>实时语音地址</p></td><td><p>wss://livecode.amphiondev.com/v1/realtime?model=flexislm</p></td></tr>
+<tr><td><p>鉴权请求头</p></td><td><p>Authorization: Bearer &lt;SK&gt;</p></td></tr>
+<tr><td><p>音频格式</p></td><td><p>输入：16 kHz / 单声道 / PCM16 小端；输出：48 kHz / 单声道 / PCM16 小端。</p></td></tr>
+<tr><td><p>协议</p></td><td><p>flexislm.realtime.v1（原生双向 WebSocket）。不指定音频子协议时使用 PCM。</p></td></tr>
+</tbody></table>
+</div><p>SK 是 AmphionLive-1.0 的个人调用凭据，不是上游供应商密钥。不要放到 URL、Git、日志或公开的前端代码中。模型 ID 使用稳定别名 flexislm，不填写 checkpoint 名称。</p>
+<h2 id="authentication">先验证鉴权</h2>
+<p>以下命令适用于 macOS / Linux / Windows WSL，需 Python 3.10+ 与 curl。先建立独立环境，再通过隐藏输入设置 SK，避免真实密钥进入命令历史：</p>
+<div class="guide-code"><pre lang="bash"><code>python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install 'websockets&gt;=15,&lt;16' 'python-socks[asyncio]&gt;=2.4,&lt;3'
+export LIVECODE_BASE_URL=https://livecode.amphiondev.com/v1
+export LIVECODE_API_KEY="$(python -c 'import getpass; print(getpass.getpass("AmphionLive-1.0 SK: "))')"
+curl --fail-with-body "$LIVECODE_BASE_URL/models" \
+  -H "Authorization: Bearer $LIVECODE_API_KEY"</code></pre>
+<button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div><p>成功结果：HTTP 200，JSON 的 data 中包含 id 为 flexislm 的模型，并列出连接地址与输入、输出音频格式。若返回 401，先检查 SK 和账号状态，再进行音频调用。</p>
+<h2 id="audio-example">完成一次音频调用</h2>
+<p>准备一段自己的 question.wav：16 kHz、单声道、PCM16 WAV，长度不超过 5 分钟。示例读取文件，不打开麦克风，也不会自动播放录音。</p>
+<div class="guide-code"><pre lang="bash"><code>curl -fSLO https://livecode.amphiondev.com/app/realtime_client.py
+python realtime_client.py question.wav --output reply.wav</code></pre>
+<button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div><p>成功结果：终端显示 Connected，收到 reply.done 时打印回复文字，最终显示 Saved: reply.wav。输出是 48 kHz 单声道 PCM16 WAV，可用播放器检查。输出路径已存在时会拒绝覆盖，请更换文件名。</p>
+<p>示例默认追加 15 秒静音以接收回答。这是收音窗口，不是首响应延迟。长回复可使用 --tail-seconds 30；若尾部不足，回复可能被提前结束。依赖为 websockets 和用于兼容 SOCKS 代理环境的 python-socks，不需要本地 GPU 或模型权重。</p>
+<div class="guide-code"><pre lang="bash"><code>python realtime_client.py question.wav --output reply-long.wav --tail-seconds 30
+unset LIVECODE_API_KEY</code></pre>
+<button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div><p>最后一条命令用于调用结束后从当前终端环境清除 SK。如果输入格式不符，可使用已有的音频工具转换；FFmpeg 用户可运行：</p>
+<div class="guide-code"><pre lang="bash"><code>ffmpeg -i input.wav -ar 16000 -ac 1 -c:a pcm_s16le question.wav</code></pre>
+<button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div><h2 id="integration">集成到自己的客户端</h2>
+<ol><li>带 Bearer 请求头连接实时语音地址，发送下面的 session.start。</li><li>收到 queue 时继续等候；收到 session.ready 并核对采样率后再发送音频。</li><li>每 20 ms 发送 640 字节的 16 kHz PCM16，同时持续读取下行二进制音频和 JSON 事件。音频数据不含 WAV 文件头。</li><li>用 reply.text.delta 显示流式文字，reply.done.text 为完整回复。收到 yield 后，实时播放器应清空尚未播放的旧音频。</li><li>用户停止讲话后仍需发送静音并持续读取，结束时发送 session.end，等待 session.closed 或连接关闭。</li></ol>
+<div class="guide-code"><pre lang="json"><code>{"type":"session.start","mode":"qa","voice":"serena"}</code></pre>
+<button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div><p>浏览器原生 WebSocket 无法设置 Authorization 请求头。先带 Bearer 调用 POST /auth/ws-ticket，body 为 {}，再连接以下地址。票据单次使用、60 秒有效，跨域浏览器仅允许服务配置的来源。</p>
+<div class="guide-code"><pre lang="text"><code>wss://livecode.amphiondev.com/v1/realtime?model=flexislm&amp;ticket=&lt;一次性票据&gt;</code></pre>
+<button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div><p>不要把长期 SK 写进浏览器打包产物。需要浏览器集成时，使用已登录用户会话或由自己的后端保管 SK 并签发票据。示例使用 qa 模式，不自动启动服务端 Agent；委派另需账号执行器与工具协议。</p>
+<h2 id="troubleshooting">遇到问题时</h2>
+<div class="guide-table"><table><thead><tr><th><p>现象</p></th><th><p>处理</p></th></tr></thead><tbody>
+<tr><td><p>HTTP 401</p></td><td><p>检查 Authorization: Bearer 请求头、SK 到期或撤销状态，以及账号是否被停用。</p></td></tr>
+<tr><td><p>HTTP 403</p></td><td><p>管理密钥请登录个人账号；浏览器请求检查来源白名单，SK 不能管理账号。</p></td></tr>
+<tr><td><p>400 Unknown model</p></td><td><p>model 使用 flexislm，不填写 checkpoint 名，也不要重复传 model 参数。</p></td></tr>
+<tr><td><p>HTTP 503 / queue</p></td><td><p>模型未就绪或繁忙；queue 状态继续等候，连接拒绝时稍后重试。</p></td></tr>
+<tr><td><p>user_limit / daily_limit</p></td><td><p>关闭同账号的其他会话，或联系管理员调整账号额度。</p></td></tr>
+<tr><td><p>连接成功但无声音</p></td><td><p>先发 session.start 并等 ready；确认音频格式、实时发送、边收边发及静音尾部。</p></td></tr>
+<tr><td><p>输出文件已存在</p></td><td><p>示例不会覆盖原文件，请改用新的 --output 文件名。</p></td></tr>
+</tbody></table>
+</div><p>定位调用问题时保留发生时间、状态码、事件类型和脱敏错误信息，勿提交 SK。音频和文字沿用现有服务记录策略。两轮公网示例调用已验证非静音音频、撤销后失效；这些结果不代表所有问题都能检索正确，也不代表首响应延迟承诺。</p>
+
+      <footer>AmphionLive-1.0 · <a href="https://ccnuebbmik1f.feishu.cn/docx/WTCqdV1lroW47FxJPMrceOjQnAb">飞书文档</a> · <a href="api-usage.md" download>精简版 Markdown</a></footer>
+    </main>
+  </div>
+  <p id="guide-copy-status" class="guide-copy-status" role="status" hidden></p>
+</body>
+</html>

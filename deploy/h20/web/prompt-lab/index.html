@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>提示词调试台 · AmphionLive-1.0</title>
+  <link rel="stylesheet" href="./shared/app.css">
+  <link rel="stylesheet" href="./lab.css">
+</head>
+<body>
+  <header class="lab-top">
+    <div class="lab-brand"><span class="brand-mark">LC</span><div><h1>提示词调试台</h1><p id="environment" class="lab-env" role="status">正在读取训练契约…</p></div></div>
+    <div class="lab-top-actions">
+      <label class="source-label" id="source-label"><span>运行环境</span>
+        <select class="input" id="source"><option value="production" hidden>正式语音服务</option><option value="fixture" selected>模拟服务</option><option value="model">隔离模型</option></select>
+      </label>
+      <div class="account-chip" id="account-bar" hidden>
+        <span class="account-dot" id="account-dot" data-state="off"></span>
+        <span id="account-status" role="status">未连接账号</span>
+        <a id="account-login" class="btn btn-quiet lab-btn-sm" href="../" target="_blank" rel="noopener">登录 AmphionLive-1.0</a>
+        <button type="button" id="account-connect" class="btn btn-quiet lab-btn-sm">连接已登录账号</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <form id="lab">
+      <div class="lab-grid">
+        <section class="lab-card" aria-labelledby="prompt-title">
+          <header class="lab-card-head">
+            <span class="step">1</span>
+            <div><h2 id="prompt-title">写下测试规则</h2><p class="note">对比时，A 组用默认规则，B 组用这里的规则。</p></div>
+            <span class="lab-state" id="save-state" data-state="draft">未保存</span>
+          </header>
+
+          <div class="mode-row" id="prompt-mode-row">
+            <span class="field-label">规则方式</span>
+            <div class="lab-seg" id="prompt-mode-seg" role="radiogroup" aria-label="规则方式"></div>
+            <select id="prompt-mode" class="sr-only" tabindex="-1" aria-hidden="true">
+              <option value="append">在默认规则后追加</option>
+              <option value="replace_qa">替换整段默认规则</option>
+            </select>
+          </div>
+          <p class="note mode-help" id="mode-help"></p>
+
+          <details id="base-details" class="lab-fold"><summary>查看默认规则（A 组）</summary><pre id="base-prompt"></pre></details>
+
+          <div class="prompt-label"><label for="instructions" id="instructions-label">追加的规则</label>
+            <button type="button" id="reset-prompt" class="link-button">恢复默认原文</button></div>
+          <textarea id="instructions" class="input" rows="7" maxlength="4000" spellcheck="false">用自然口语先说结论。
+实时信息查不到时，明确说暂时无法核实。
+委派任务收到成功结果后，才告诉用户已完成。</textarea>
+          <div class="editor-actions">
+            <span class="note" id="count"></span>
+            <button type="button" id="prompt-file" class="link-button">下载规则文件</button>
+          </div>
+          <div class="save-row">
+            <button type="button" id="account-save" class="btn btn-primary lab-btn" hidden disabled>保存到我的账号</button>
+            <button type="button" id="account-handoff" class="btn btn-quiet lab-btn" disabled>用账号试用</button>
+          </div>
+          <p id="account-scope" class="note"></p>
+          <details id="prompt-preview" class="lab-fold"><summary>查看 B 组最终发给模型的完整规则</summary><pre id="rendered"></pre></details>
+          <details id="tool-details" class="lab-fold" hidden><summary>工具契约 <span id="contract" class="mono note"></span></summary><pre id="tools"></pre></details>
+        </section>
+
+        <section class="lab-card" aria-labelledby="case-title">
+          <header class="lab-card-head">
+            <span class="step">2</span>
+            <div><h2 id="case-title">选择测试方式</h2><p class="note">同一份输入分别发给两组，回复并排对比。</p></div>
+          </header>
+
+          <div class="fields">
+            <label>音色<select id="voice" class="input"></select></label>
+            <label id="mode-field">对话模式<select id="mode" class="input"><option value="qa">语音问答</option><option value="delegation">委派任务</option></select></label>
+          </div>
+
+          <div class="mode-row">
+            <span class="field-label">输入方式</span>
+            <div class="lab-seg" id="input-mode-seg" role="radiogroup" aria-label="输入方式"></div>
+            <select class="sr-only" id="input-mode" tabindex="-1" aria-hidden="true"><option value="text">文字</option><option value="wav">WAV 录音</option><option value="mic">麦克风</option></select>
+          </div>
+
+          <div id="text-fields"><label class="sr-only" for="test-text">测试文字</label>
+            <textarea id="test-text" class="input" rows="3" maxlength="8000">用一句话解释高铁和地铁的区别。</textarea>
+            <div class="presets" aria-label="常用测试">
+              <span class="note">常用：</span>
+              <button type="button" data-case="常识">常识直答</button>
+              <button type="button" data-case="实时">实时查询</button>
+              <button type="button" data-case="委派">委派任务</button>
+              <button type="button" data-case="记忆">记忆回读</button>
+            </div>
+          </div>
+          <div id="wav-fields" hidden>
+            <div class="fields">
+              <label>首轮录音<input class="input" id="wav" type="file" accept=".wav,audio/wav"></label>
+              <label>插话录音（可选）<input class="input" id="interrupt" type="file" accept=".wav,audio/wav"></label>
+            </div>
+            <label class="inline-field">助手开口后多久插话<input class="input" id="interrupt-delay" type="number" value="800" min="0" max="10000"><span class="note">毫秒</span></label>
+            <p class="note">16 kHz、单声道、PCM16 的 WAV，每段最长 60 秒。</p>
+          </div>
+          <p class="note mic-help" id="mic-help" hidden>点击开始后对着麦克风说话；麦克风一次只测一组，说完点「结束」。</p>
+          <label id="mic-text-box" hidden>补充文字<input id="mic-text" class="input" maxlength="8000"></label>
+
+          <fieldset id="endpoints" hidden>
+            <legend>隔离模型地址</legend>
+            <div class="fields">
+              <label>A 组实例<input id="endpoint-a" class="input mono" placeholder="ws://127.0.0.1:18793"></label>
+              <label>B 组实例<input id="endpoint-b" class="input mono" placeholder="ws://127.0.0.1:18794"></label>
+            </div>
+          </fieldset>
+          <details id="isolated-controls" class="lab-fold"><summary>高级：记忆、会话工具和解码参数</summary>
+            <label>账号记忆（每行一条）<textarea id="memories" class="input" rows="3" maxlength="1200" disabled placeholder="我喜欢用 TypeScript。"></textarea></label>
+            <label>会话工具（JSON 数组）<textarea id="session-tools" class="input mono" rows="2" maxlength="16000" disabled placeholder="[]"></textarea></label>
+            <label>解码覆盖（JSON 对象）<textarea id="decode" class="input mono" rows="2" maxlength="1000" placeholder="{}"></textarea></label>
+            <p class="note">可覆盖：start_pad_bias、opening_pad_bias、bias_window、yield_window、yield_threshold、min_user_speech_frames。</p>
+          </details>
+
+          <div class="controls-lab">
+            <button class="btn btn-primary lab-btn" type="submit" value="ab" id="compare">开始对比两组</button>
+            <button class="btn btn-quiet lab-btn" type="submit" value="a" id="run-a">只测 A 组</button>
+            <button class="btn btn-quiet lab-btn" type="submit" value="b" id="run-b">只测 B 组</button>
+            <button class="btn btn-quiet lab-btn" type="button" id="stop" disabled>结束</button>
+            <button class="btn btn-quiet lab-btn" type="button" id="send-mic" hidden disabled>发送补充文字</button>
+          </div>
+          <p id="run-hint" class="note run-hint" role="status"></p>
+          <p id="error" class="error-text" role="alert" hidden></p>
+        </section>
+      </div>
+    </form>
+
+    <section class="lab-card results" aria-labelledby="results-title">
+      <header class="lab-card-head">
+        <span class="step">3</span>
+        <div><h2 id="results-title">对比结果</h2><p class="note">听感和语义需要人工判断；指标只用于定位问题。</p></div>
+        <button type="button" class="btn btn-quiet lab-btn-sm" id="export" disabled>导出 JSON</button>
+      </header>
+      <div class="result-grid" id="results"></div>
+    </section>
+  </main>
+
+  <template id="result">
+    <article class="result">
+      <div class="result-head"><h3></h3><span class="lab-state result-state" data-state="idle" role="status">未运行</span></div>
+      <p class="result-sub note"></p>
+      <ul class="metrics" aria-label="指标"></ul>
+      <div class="reply" aria-live="polite">还没有回复</div>
+      <audio controls preload="none" hidden></audio>
+      <div class="result-tools" hidden>
+        <label>注入委派结果<select class="input tool-state"><option value="done">成功</option><option value="failed">失败</option><option value="stopped">已停止</option></select></label>
+        <label>结果内容<input class="input tool-text" maxlength="4000"></label>
+        <button class="btn btn-quiet send-tool" type="button">发送结果</button>
+      </div>
+      <button class="link-button finish-group" type="button" hidden>结束本组</button>
+      <details class="lab-fold"><summary>服务端事件</summary><pre class="events"></pre></details>
+    </article>
+  </template>
+  <script type="module" src="./lab.js"></script>
+</body>
+</html>
