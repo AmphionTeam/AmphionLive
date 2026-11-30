@@ -22,6 +22,25 @@ const t = messages(TEXT);
 
 const POLL_MS = 1000;
 
+/**
+ * How the page reaches workspaces. The default is this server: GET /demo/workspaces, the files under it, previews on
+ * its preview_port. A deployment whose workspaces belong to each account replaces it with configureWorkspaces:
+ *   prepare()                 before the list loads (opens the account's workspace session; may throw signed out)
+ *   request(url, options)     every other /demo/workspaces/* request (adds the session's credential)
+ *   previewUrl(workspace, page)   where a workspace's page is shown (previews on the page's own origin)
+ *   account: true             the list depends on who is signed in: load it again after sign-in
+ */
+let transport = {prepare: async () => undefined, request: (url, options) => fetch(url, options), previewUrl: undefined,
+  account: false};
+
+export function configureWorkspaces(options) {
+  transport = {...transport, ...options};
+}
+
+export function workspacesNeedAccount() {
+  return transport.account === true;
+}
+
 let demo; // {origin, autoApprove, readOnly, canAdd, byName: Map(name -> workspace)}, or undefined outside a demo server
 
 /** A catalog text in the page language: workspaces.json gives `titles` / `about` as {en, "zh-CN"}. */
@@ -51,13 +70,14 @@ const resetSince = new Set();
 /** Asks the server for its demo workspaces; resolves quietly to "none" anywhere else. */
 export async function loadDemoWorkspaces() {
   try {
+    await transport.prepare();
     const response = await fetch('/demo/workspaces', {cache: 'no-store'});
     if (!response.ok) return;
     const data = await response.json();
-    if (!Number.isInteger(data.preview_port) || !Array.isArray(data.workspaces)) return;
+    if ((!transport.previewUrl && !Number.isInteger(data.preview_port)) || !Array.isArray(data.workspaces)) return;
     const lines = list => (Array.isArray(list) ? list.filter(line => typeof line === 'string') : []);
     const loaded = {
-      origin: `${location.protocol}//${location.hostname}:${data.preview_port}`,
+      origin: transport.previewUrl ? location.origin : `${location.protocol}//${location.hostname}:${data.preview_port}`,
       autoApprove: data.auto_approve === true,
       readOnly: data.read_only === true,
       canAdd: data.can_add === true,
@@ -297,7 +317,7 @@ async function openPage(workspace, page, lang, showPage) {
     url.searchParams.set('lang', lang);
     return showPage(url.pathname.slice(1) + url.search + url.hash);
   }
-  const response = await fetch(`/demo/workspaces/${encodeURIComponent(workspace.name)}/navigate`, {
+  const response = await transport.request(`/demo/workspaces/${encodeURIComponent(workspace.name)}/navigate`, {
     method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({page, lang}),
   });
   return response.ok;
@@ -399,19 +419,19 @@ export function demoRank(agent) {
 
 /** Puts a demo workspace's starter files back. */
 export async function resetWorkspace(name) {
-  const response = await fetch(`/demo/workspaces/${encodeURIComponent(name)}/reset`, {method: 'POST'});
+  const response = await transport.request(`/demo/workspaces/${encodeURIComponent(name)}/reset`, {method: 'POST'});
   if (!response.ok) throw new Error(t('reset.failed', {status: response.status}));
   resetSince.add(name);
 }
 
 async function getJson(url) {
-  const response = await fetch(url, {cache: 'no-store'});
+  const response = await transport.request(url, {cache: 'no-store'});
   if (!response.ok) throw new Error(String(response.status));
   return response.json();
 }
 
 async function getText(name, path) {
-  const response = await fetch(`/demo/workspaces/${encodeURIComponent(name)}/file?path=${encodeURIComponent(path)}`,
+  const response = await transport.request(`/demo/workspaces/${encodeURIComponent(name)}/file?path=${encodeURIComponent(path)}`,
     {cache: 'no-store'});
   if (!response.ok) throw new Error(String(response.status));
   return response.text();
@@ -619,7 +639,7 @@ export class WorkspacePreview {
     const url = new URL(this.pageUrl(this.page));
     url.searchParams.set('v', String(Date.now()));
     const path = url.pathname + url.search + url.hash;
-    this.frame.src = fresh ? `${demo.origin}/__reset?next=${encodeURIComponent(path)}` : demo.origin + path;
+    this.frame.src = fresh && !transport.previewUrl ? `${demo.origin}/__reset?next=${encodeURIComponent(path)}` : url.origin + path;
     this.openLink.href = this.pageUrl(this.page);
   }
 
@@ -641,6 +661,7 @@ export class WorkspacePreview {
 
   /** A page's address in the preview: the root workspace (workspaces.json `root`) is the whole preview origin. */
   pageUrl(page) {
+    if (transport.previewUrl) return transport.previewUrl(this.workspace, page);
     if (this.workspace.root) return `${demo.origin}/${page.replace(/^\/+/, '')}`;
     return `${demo.origin}/${this.workspace.name}/${page}`;
   }

@@ -14,7 +14,7 @@ import {attachActivity, hasSummary, renderActivity} from './task-card.js';
 import {icon, mountIcons} from './ui-icons.js';
 import {WorkspacePreview, answerFromSite, canAddWorkspaces, demoAutoApproves, demoHasPageTools, demoIsGame, demoRank, demoReadOnly,
   demoSessionTools, demoVoiceInstructions, demoWorkspace, demoWorkspaces, loadDemoWorkspaces, localWorkspaces, reloadDemoWorkspaces,
-  runDemoTool, siteAnswerAlreadySpoken, workspaceRunsTools} from './workspace-preview.js';
+  runDemoTool, siteAnswerAlreadySpoken, workspaceRunsTools, workspacesNeedAccount} from './workspace-preview.js';
 import {MAX_SECONDS as CLONE_MAX_SECONDS, cloneWavUrl, forgetClone, loadClone, prepareSample, recordSample, saveClone}
   from './voice-clone.js';
 import {KIND_TITLE, SERVICE_WITHOUT_TOOLS, ServiceBackend, loadServiceCalls, renderPromptView, renderStoreCard,
@@ -73,6 +73,17 @@ const pref = {
 };
 
 const auth = new Auth();
+// A deployment's own additions to every call (an online service's extra session.start fields and socket parameters):
+// registered with onSessionStart by a module the deployment loads beside this one.
+const sessionHooks = [];
+
+/** hook(plan, call) -> {extras?: {field: value}, query?: {param: value}}, read as each call connects. */
+export function onSessionStart(hook) {
+  sessionHooks.push(hook);
+}
+
+/** For a deployment's modules: the signed-in account this page uses. */
+export {auth};
 let view = 'login';
 let call; // the conversation in progress, if any
 let methods = {feishu: false, invite: true};
@@ -388,6 +399,8 @@ function afterLogin() {
   $('accountChip').title = name;
   show('ready');
   setMode(mode);
+  // Workspaces that belong to the account (an online service) load once someone is signed in.
+  if (workspacesNeedAccount()) loadDemoWorkspaces().then(() => !call && setMode(mode));
   refreshStatus();
   const epoch = authEpoch;
   refreshCallsEntry(epoch);
@@ -1925,7 +1938,9 @@ function connect(current, credential) {
   const url = new URL(serverUrl());
   if (service) url.searchParams.set('call', 'service');
   const cloning = current.voice === 'clone' && clone;
+  const added = sessionHooks.map(hook => hook(current.plan, current) ?? {});
   const session = new DuplexSession({url: url.href, credential, voice: cloning ? 'serena' : current.voice, mode: current.sessionMode, promptLanguage: current.promptLanguage,
+    extras: Object.assign({}, ...added.map(part => part.extras ?? {})), query: Object.assign({}, ...added.map(part => part.query ?? {})),
     voiceSample: cloning ? clone.pcm : '',
     agentId: current.computer?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
     memories: current.plan.memories, tools: current.tools, instructions: current.plan.instructions,

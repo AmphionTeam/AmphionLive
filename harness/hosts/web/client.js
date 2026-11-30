@@ -127,10 +127,11 @@ export const FAILURES = {
  * The WebSocket URL with its credential: a one-time `ticket` (POST /auth/ws-ticket), or a key/legacy token as
  * `access_token`. `credential` is {ticket} | {token} | a token string. Never show or log the result.
  */
-export function buildSocketUrl(base, credential) {
+export function buildSocketUrl(base, credential, query = {}) {
   const url = new URL(base);
   if (url.protocol === 'https:') url.protocol = 'wss:';
   if (url.protocol === 'http:') url.protocol = 'ws:';
+  for (const [name, value] of Object.entries(query)) if (value !== undefined && value !== '') url.searchParams.set(name, String(value));
   const c = typeof credential === 'string' ? {token: credential} : credential ?? {};
   if (c.ticket) url.searchParams.set('ticket', c.ticket);
   else if (c.token) url.searchParams.set('access_token', c.token);
@@ -235,7 +236,10 @@ export async function probeHealth(httpBase, token, fetchImpl = globalThis.fetch,
  */
 export class DuplexSession {
   constructor({url, token, credential, voice = 'serena', mode = 'qa', promptLanguage, agentId, voiceprint, memories = [], tools = [],
-    instructions = '', basePrompt = true, withoutTools = [], voiceSample = '', greeting = true, showPrompt = true, WebSocketImpl = globalThis.WebSocket, readyTimeoutMs = READY_TIMEOUT_MS, protocols = []} = {}) {
+    instructions = '', basePrompt = true, withoutTools = [], voiceSample = '', greeting = true, showPrompt = true, WebSocketImpl = globalThis.WebSocket, readyTimeoutMs = READY_TIMEOUT_MS, protocols = [],
+    extras = {}, query = {}} = {}) {
+    this.extras = extras; // a deployment's own session.start fields (app.js onSessionStart), never ones set above
+    this.query = query; // and its own socket address parameters
     this.agentId = agentId;
     this.memories = memories; // notes for the voice model's system prompt; the gateway adds the account's own
     this.tools = tools; // delegation: this page's own tools ({name, description, parameters}), offered as session_tools
@@ -297,7 +301,7 @@ export class DuplexSession {
     this.setState('connecting');
     let socket;
     try {
-      const url = buildSocketUrl(this.url, this.credential);
+      const url = buildSocketUrl(this.url, this.credential, this.query);
       socket = this.protocols.length ? new this.WebSocketImpl(url, this.protocols) : new this.WebSocketImpl(url);
     } catch {
       this.finish('network');
@@ -323,6 +327,7 @@ export class DuplexSession {
       if (this.instructions && !this.basePrompt) start.base_prompt = false;
       if (this.mode === 'delegation' && this.tools.length && this.withoutTools.length) start.without_tools = this.withoutTools;
       if (this.showPrompt) start.show_prompt = true;
+      for (const [name, value] of Object.entries(this.extras)) if (!(name in start) && value !== undefined) start[name] = value;
       if (this.voiceSample) {
         // Keep room for this call's tools and instructions in the gateway's 256 KiB start frame.
         // Eight base64 characters encode three whole PCM16 samples, so a trimmed prefix stays decodable.
