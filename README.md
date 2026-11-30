@@ -143,11 +143,11 @@ The [architecture overview](docs/architecture/overview.md) goes deeper.
 
 | Model | Status |
 | --- | --- |
-| **AmphionLive-V1** (self-hosted) | ✅ Task delegation and voice Q&A |
-| OpenAI Realtime | ✅ Supported |
-| Qwen Audio Realtime | ✅ Supported |
-| Azure OpenAI Realtime | 🧪 Implemented, not yet validated live |
-| Other speech models | 🔌 [Add your own](docs/models/README.md) |
+| **AmphionLive-V1** (self-hosted) | Supported: task delegation and voice Q&A |
+| OpenAI Realtime | Supported |
+| Qwen Audio Realtime | Supported |
+| Azure OpenAI Realtime | Implemented, not yet validated live |
+| Other speech models | [Add your own](docs/models/README.md) |
 
 Serving AmphionLive-V1 yourself? Start with the [model server guide](model_serving/README.md).
 

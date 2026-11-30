@@ -130,11 +130,11 @@ AmphionLive 由两部分组成，都在本仓库里：
 
 | 模型 | 状态 |
 | --- | --- |
-| **AmphionLive-V1**（自部署） | ✅ 任务委派和语音问答 |
-| OpenAI Realtime | ✅ 已支持 |
-| 通义千问 Qwen Audio Realtime | ✅ 已支持 |
-| Azure OpenAI Realtime | 🧪 已实现，尚未经真实服务验证 |
-| 其他语音模型 | 🔌 [接入你自己的模型](docs/models/README.md) |
+| **AmphionLive-V1**（自部署） | 已支持：任务委派和语音问答 |
+| OpenAI Realtime | 已支持 |
+| 通义千问 Qwen Audio Realtime | 已支持 |
+| Azure OpenAI Realtime | 已实现，尚未经真实服务验证 |
+| 其他语音模型 | [接入你自己的模型](docs/models/README.md) |
 
 想自己部署 AmphionLive-V1？从[模型服务指南](model_serving/README.md)开始。
 
