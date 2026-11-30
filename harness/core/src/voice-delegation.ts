@@ -28,7 +28,8 @@ function formatVoiceDelegation(
     const turn = turns[index];
     const content = turn.content.trim();
     if (!content) continue;
-    const speaker = turn.role === 'user' ? 'User (transcript)' : 'Voice assistant replied';
+    const speaker =
+      turn.role === 'user' ? 'User (ASR transcript, may be inaccurate)' : 'Voice assistant replied';
     const label = `Turn ${index + 1} · ${speaker}${turn.partial ? ' (partial)' : ''}${turn.interrupted ? ' (interrupted)' : ''}`;
     const excerpt =
       content.length <= MAX_TURN_CHARS
