@@ -32,11 +32,12 @@ AmphionLive 将语音模型、流式音频和可扩展的交互层结合起来�
 
 ## 亮点
 
-- **边听边说。** 说到一半可以直接插话，它会停下来听你说完，对话不断档。
-- **可扩展的交互层。** 语音模型、流式音频和交互逻辑在同一个框架里，可用于语音对话、工具与智能体工作流，或构建新的语音应用。
-- **接入你已有的编程智能体。** 用语音和 Claude Code、Codex CLI、Pi、DSH 讨论任务、调整方向、了解进度；它们保留自己的模型、工具、权限和插件。
-- **自部署模型或云端模型。** 在自己的 GPU 上运行 AmphionLive-V1，或使用 OpenAI、Azure、通义千问的 Realtime 接口。
-- **一键配置。** 本机配置页一键把插件装进各个编程智能体，所有智能体共用一份语音设置。
+- **边听边说** — 说到一半直接插话，它会停下来听你说完，再接着往下聊。
+- **每 80 ms 决策一次** — AmphionLive-V1 在每个 80 ms 音频帧上决定开口还是让出话轮。
+- **可扩展** — 语音模型、宿主和交互逻辑都可替换，也可以在同一套核心上构建新的语音应用。
+- **保留你的编程智能体** — Claude Code、Codex CLI、Pi、DSH 保留各自的模型、工具和权限。
+- **自部署或云端** — 在自己的 GPU 上运行 AmphionLive-V1，或使用 OpenAI、Azure、通义千问的 Realtime 接口。
+- **一键配置** — 一个页面把插件装进所有智能体，共用一份语音设置。
 
 ## 快速开始
 
@@ -47,6 +48,9 @@ node harness/hosts/web/serve.mjs --open   # 打开本机配置页
 ```
 
 在本机配置页一键把插件装进你的编程智能体，选好音色，然后在智能体里输入 `/live` 就可以开始说话。
+
+> [!NOTE]
+> 你的电脑不需要 GPU，Linux x64 或 macOS arm64（Windows 通过 WSL 2）即可。AmphionLive-V1 运行在单独的 GPU 服务器上，也可以用云端 Realtime 接口代替。
 
 <details>
 <summary><b>手动从源码安装</b></summary>
@@ -71,17 +75,7 @@ pnpm audio:package          # 为本机构建音频引擎
 
 </details>
 
-### 支持的智能体
-
-| 智能体 | 安装指南 |
-| --- | --- |
-| Claude Code | [指南](docs/get-started/hosts/claude-code.md) |
-| Codex CLI | [指南](docs/get-started/hosts/codex-cli.md) |
-| Pi | [指南](docs/get-started/hosts/pi.md) |
-| DSH（DeepSeek Harness） | [指南](docs/get-started/hosts/dsh.md) |
-| 浏览器，不接智能体（与 AmphionLive-V1 语音问答） | [指南](docs/get-started/hosts/web.md) |
-
-支持 Linux x64 和 macOS arm64；Windows 请使用 WSL 2。你的电脑不需要 GPU。
+**支持：** [Claude Code](docs/get-started/hosts/claude-code.md) · [Codex CLI](docs/get-started/hosts/codex-cli.md) · [Pi](docs/get-started/hosts/pi.md) · [DSH](docs/get-started/hosts/dsh.md) · [浏览器](docs/get-started/hosts/web.md)（语音问答，不接智能体）。每份指南都包含安装、配置和检查步骤。
 
 ## 如何交互
 
@@ -117,6 +111,19 @@ AmphionLive 由两部分组成，都在本仓库里：
 - **交互框架**（[`harness/`](harness/)）运行在你的电脑上，作为插件加载在编程智能体里。它负责音频，判断哪些话要交给智能体去做，调整或取消正在做的任务，并告诉语音模型该怎么讲进度。
 - **模型**（[`model_serving/`](model_serving/)）运行在 GPU 服务器上。AmphionLive-V1 在一条 WebSocket 上以 80 ms 为一帧同时听和说。也可以用云端 Realtime 接口代替。
 
+<details>
+<summary><b>各部分运行在哪里</b></summary>
+
+<br>
+
+| 组件 | 运行位置 | 需要 |
+| --- | --- | --- |
+| 编程智能体、AmphionLive 插件、音频引擎、本机配置页 | 你的电脑 | Linux x64 或 macOS arm64（Windows 用 WSL 2），Node.js 22.19+ |
+| AmphionLive-V1 服务 | GPU 服务器，通过 [SSH 隧道](model_serving/README.md#5-the-ssh-tunnel)连接 | Linux，一张 40 GB 以上显存的 NVIDIA GPU，CUDA 12.8 |
+| 云端 Realtime 接口（可选） | 服务商 | 账号和 API Key |
+
+</details>
+
 更多细节见[架构总览](docs/architecture/overview.md)。
 
 ## 语音模型
@@ -129,7 +136,7 @@ AmphionLive 由两部分组成，都在本仓库里：
 | Azure OpenAI Realtime | 🧪 已实现，尚未经真实服务验证 |
 | 其他语音模型 | 🔌 [接入你自己的模型](docs/models/README.md) |
 
-AmphionLive-V1 需要 Linux 和一张 40 GB 以上显存的 NVIDIA GPU，见[模型服务指南](model_serving/README.md)。
+想自己部署 AmphionLive-V1？从[模型服务指南](model_serving/README.md)开始。
 
 ## 路线图
 

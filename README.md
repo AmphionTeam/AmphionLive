@@ -38,11 +38,12 @@ user-attachments URL and paste it here on its own line. -->
 
 ## Highlights
 
-- **Listens while it speaks.** Interrupt it mid-sentence; it stops, hears you out and keeps the conversation flowing.
-- **An extensible interaction layer.** Speech models, streaming audio and interaction logic in one framework, for voice conversations, tool and agent workflows, or new voice applications.
-- **Works with the coding agents you already use.** Discuss, steer and follow the work of Claude Code, Codex CLI, Pi and DSH by voice; they keep their own models, tools, permissions and plugins.
-- **Your own model, or a cloud one.** Run AmphionLive-V1 on your own GPU, or use the OpenAI, Azure or Qwen realtime APIs.
-- **One-click setup.** A local setup page installs the plugin into each agent and shares one voice config across all of them.
+- **Listens while it speaks** — interrupt it mid-sentence; it stops, hears you out and carries on.
+- **Decides every 80 ms** — AmphionLive-V1 chooses to speak or yield on each 80 ms audio frame.
+- **Extensible** — swap speech models, hosts and interaction logic, or build new voice apps on the same core.
+- **Keeps your coding agent** — Claude Code, Codex CLI, Pi and DSH keep their own models, tools and permissions.
+- **Self-hosted or cloud** — AmphionLive-V1 on your own GPU, or the OpenAI, Azure and Qwen realtime APIs.
+- **One-click setup** — one page installs the plugin into every agent and shares one voice config.
 
 ## Quick start
 
@@ -54,6 +55,10 @@ node harness/hosts/web/serve.mjs --open   # opens the setup page
 
 On the setup page, install the plugin into your agent with one click and pick a voice. Then type
 `/live` in your agent and start talking.
+
+> [!NOTE]
+> Your computer needs no GPU: Linux x64 or macOS arm64 (Windows through WSL 2) is enough. AmphionLive-V1 runs on a
+> separate GPU server, or a cloud realtime API stands in for it.
 
 <details>
 <summary><b>Install by hand instead</b></summary>
@@ -80,17 +85,7 @@ do the setup for you.
 
 </details>
 
-### Works with
-
-| Agent | Setup guide |
-| --- | --- |
-| Claude Code | [Guide](docs/get-started/hosts/claude-code.md) |
-| Codex CLI | [Guide](docs/get-started/hosts/codex-cli.md) |
-| Pi | [Guide](docs/get-started/hosts/pi.md) |
-| DSH (DeepSeek Harness) | [Guide](docs/get-started/hosts/dsh.md) |
-| Your browser, no agent (voice Q&A with AmphionLive-V1) | [Guide](docs/get-started/hosts/web.md) |
-
-Runs on Linux x64 and macOS arm64; on Windows, use WSL 2. Your computer needs no GPU.
+**Works with:** [Claude Code](docs/get-started/hosts/claude-code.md) · [Codex CLI](docs/get-started/hosts/codex-cli.md) · [Pi](docs/get-started/hosts/pi.md) · [DSH](docs/get-started/hosts/dsh.md) · [your browser](docs/get-started/hosts/web.md) (voice Q&A, no agent). Each guide covers install, setup and checks.
 
 ## Talking to it
 
@@ -129,6 +124,19 @@ AmphionLive has two halves, both in this repository:
 - **The model** ([`model_serving/`](model_serving/)) runs on a GPU server. AmphionLive-V1 listens and speaks at the
   same time over one WebSocket, in 80 ms frames. A cloud realtime API can stand in for it.
 
+<details>
+<summary><b>What runs where</b></summary>
+
+<br>
+
+| Part | Runs on | Needs |
+| --- | --- | --- |
+| Coding agent, AmphionLive plugin, audio engine, setup page | Your computer | Linux x64 or macOS arm64 (Windows: WSL 2), Node.js 22.19+ |
+| AmphionLive-V1 server | GPU server, reached over an [SSH tunnel](model_serving/README.md#5-the-ssh-tunnel) | Linux, one NVIDIA GPU with 40 GB or more, CUDA 12.8 |
+| Cloud realtime API (optional) | The provider | An account and API key |
+
+</details>
+
 The [architecture overview](docs/architecture/overview.md) goes deeper.
 
 ## Voice models
@@ -141,7 +149,7 @@ The [architecture overview](docs/architecture/overview.md) goes deeper.
 | Azure OpenAI Realtime | 🧪 Implemented, not yet validated live |
 | Other speech models | 🔌 [Add your own](docs/models/README.md) |
 
-AmphionLive-V1 needs Linux and one NVIDIA GPU with 40 GB or more. See the [model server guide](model_serving/README.md).
+Serving AmphionLive-V1 yourself? Start with the [model server guide](model_serving/README.md).
 
 ## Roadmap
 
