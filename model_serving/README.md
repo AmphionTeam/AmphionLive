@@ -58,11 +58,10 @@ On the GPU node:
 
 ```bash
 git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive/model_serving
-bash scripts/setup_env.sh                       # Python env at ./.env: 10-20 min, once
+# Download the checkpoint, encoder and Talker, then edit config/model.yaml (section 3).
+CKPT=/path/to/checkpoint bash scripts/setup_env.sh  # Python env at ./.env: 10-20 min, once
 conda activate ./.env
-# edit config/model.yaml: paths to the encoder and Talker (section 3)
-python scripts/check_env.py --checkpoint /path/to/checkpoint-4000
-CKPT=/path/to/checkpoint-4000 bash scripts/start_server.sh
+CKPT=/path/to/checkpoint bash scripts/start_server.sh
 tail -f runs/server_$(hostname)_8765.log        # wait for "listening on ws://127.0.0.1:8765" (5-15 min)
 ```
 
@@ -140,8 +139,9 @@ To do it by hand, run the same commands as the script. Check the result any time
 python scripts/check_env.py --checkpoint /path/to/checkpoint-4000
 ```
 
-It checks Python, torch with a GPU, transformers' Qwen3.5 support, NeMo, websockets, dots.tts, the frontend contract,
-the three base-model paths in `config/model.yaml` and the checkpoint files, and prints `all good`.
+It checks Python, CUDA, the Python packages, the frontend contract, the model paths in `config/model.yaml`,
+and the checkpoint files. Pass `CKPT=/path/to/checkpoint` to `setup_env.sh` to check a merged export
+with its bundled Thinker.
 
 ## 3. Models
 
