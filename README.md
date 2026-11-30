@@ -36,13 +36,6 @@ you discuss, steer and follow their work through voice.
 The voice model talks with you; your coding agent does the work. They run side by side, so the conversation
 never stops while the agent works.
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/task-flow-dark.svg">
-    <img width="100%" alt="One task over time: you ask for work and the voice model delegates it to the coding agent as a new task, speaks a progress note while the agent works, delegates a change you add mid-task as a steer, and gives the result in a sentence" src="docs/assets/task-flow-light.svg">
-  </picture>
-</p>
-
 - **Delegates**: anything that needs the workspace goes to the agent as a delegation, in your own words, not a paraphrase
 - **Keeps you posted**: short progress notes while the agent works, paced so a busy agent never takes over the conversation
 - **Takes changes mid-task**: add to the running task ("Also log each retry."), replace it ("No, I meant the download function.") or stop it ("Cancel."); a steer is picked up after the current step

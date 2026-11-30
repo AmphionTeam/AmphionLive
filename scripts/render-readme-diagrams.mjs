@@ -1,6 +1,5 @@
-// Draws the README's diagrams as SVGs, each in light and dark, English and Chinese:
+// Draws the README's architecture diagram as SVGs, in light and dark, English and Chinese:
 //   docs/assets/architecture-{light,dark}.svg  how the parts connect
-//   docs/assets/task-flow-{light,dark}.svg     how the voice model and the coding agent work together on one task
 // and the same names with .zh-CN. The READMEs pick light or dark with <picture>. Edit the labels or the
 // layout here and run it again; no dependencies beyond Node.
 //
@@ -18,13 +17,13 @@ const THEMES = {
   light: {
     text: '#1f2328', sub: '#59636e', contFill: '#f6f8fa', contStroke: '#d1d9e0',
     nodeFill: '#ffffff', nodeStroke: '#d1d9e0', accFill: '#ddf4ff', accStroke: '#0969da',
-    accText: '#0a3069', okFill: '#dafbe1', okStroke: '#1a7f37', okText: '#116329',
+    accText: '#0a3069',
     line: '#818b98', label: '#59636e',
   },
   dark: {
     text: '#f0f6fc', sub: '#9198a1', contFill: '#151b23', contStroke: '#3d444d',
     nodeFill: '#0d1117', nodeStroke: '#3d444d', accFill: '#0c2d6b', accStroke: '#4493f8',
-    accText: '#cae8ff', okFill: '#0f2d1c', okStroke: '#3fb950', okText: '#aff5b4',
+    accText: '#cae8ff',
     line: '#656c76', label: '#9198a1',
   },
 };
@@ -41,14 +40,6 @@ const LANGS = {
       cloud: 'Cloud realtime API', cloudSub: 'optional · OpenAI · Qwen · Azure',
       voice: 'voice', duplex: 'full-duplex audio', tunnel: 'over SSH tunnel', rtc: 'WebRTC / WebSocket',
     },
-    flow: {
-      title: 'One task: the voice model and the coding agent work together',
-      you: 'You', voice: 'Voice model', voiceSub: 'talks with you', agent: 'Coding agent', agentSub: 'does the work',
-      ask: 'asks for work', handOver: 'delegation', progressNote: 'progress note', addChange: 'adds a change',
-      passOn: 'delegation', result: 'result in a sentence', work: 'works: reads code, edits, runs tests',
-      delegate: 'new task', update: 'update', steer: 'steer', resultEdge: 'result', spoken: 'spoken',
-      screen: 'code, diffs and paths stay on screen', time: 'time',
-    },
   },
   'zh-CN': {
     suffix: '.zh-CN',
@@ -60,14 +51,6 @@ const LANGS = {
       gpu: 'GPU 服务器', model: 'AmphionLive-V1', modelSub: '全双工，80 ms 一帧',
       cloud: '云端 Realtime 接口', cloudSub: '可选 · OpenAI · Qwen · Azure',
       voice: '语音', duplex: '全双工音频', tunnel: '经 SSH 隧道', rtc: 'WebRTC / WebSocket',
-    },
-    flow: {
-      title: '一个任务：语音模型和编程智能体协同工作',
-      you: '你', voice: '语音模型', voiceSub: '和你对话', agent: '编程智能体', agentSub: '负责干活',
-      ask: '提出任务', handOver: '委派', progressNote: '播报进度', addChange: '补充要求',
-      passOn: '委派', result: '一两句话讲结果', work: '干活：读代码、改代码、跑测试',
-      delegate: '新任务', update: '进度', steer: '补充', resultEdge: '结果', spoken: '播报',
-      screen: '代码、diff 和路径留在屏幕上', time: '时间',
     },
   },
 };
@@ -126,66 +109,10 @@ const architecture = (t, l) => `<svg xmlns="http://www.w3.org/2000/svg" width="9
 </svg>
 `;
 
-/** A rounded chip with centred text, in one lane. */
-const chip = (x, w, cy, text, fill, stroke, color) =>
-  `<rect x="${x}" y="${cy - 16}" width="${w}" height="32" rx="16" fill="${fill}" stroke="${stroke}"/>
-    <text x="${x + w / 2}" y="${cy + 4}" text-anchor="middle" font-size="12" fill="${color}">${text}</text>`;
-
-/** A vertical arrow between lanes, with its label to the right. */
-const vArrow = (x, y1, y2, label, t, dashed = false) =>
-  `<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="${t.line}" stroke-width="1.5" marker-end="url(#a)"${dashed ? ' stroke-dasharray="4 3"' : ''}/>
-    <text x="${x + 6}" y="${(y1 + y2) / 2 + 4}" font-size="11" fill="${t.label}">${label}</text>`;
-
-const flow = (t, l) => {
-  // Lane centres: you, voice model, coding agent.
-  const [YOU, VOICE, AGENT] = [64, 150, 236];
-  const lane = (cy, name, sub) => `<rect x="20" y="${cy - 30}" width="880" height="60" rx="12" fill="${t.contFill}" stroke="${t.contStroke}"/>
-    <text x="38" y="${sub ? cy - 2 : cy + 5}" font-size="14" font-weight="600" fill="${t.text}">${name}</text>
-    ${sub ? `<text x="38" y="${cy + 16}" font-size="11" fill="${t.sub}">${sub}</text>` : ''}`;
-  const you = (x, w, s) => chip(x, w, YOU, s, t.nodeFill, t.nodeStroke, t.text);
-  const voice = (x, w, s) => chip(x, w, VOICE, s, t.accFill, t.accStroke, t.accText);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="920" height="320" viewBox="0 0 920 320" role="img" aria-label="${l.title}">
-  <title>${l.title}</title>
-  ${marker(t)}
-  <g font-family="${FONT}">
-    ${lane(YOU, l.you)}
-    ${lane(VOICE, l.voice, l.voiceSub)}
-    ${lane(AGENT, l.agent, l.agentSub)}
-
-    ${you(170, 120, l.ask)}
-    ${vArrow(230, YOU + 18, VOICE - 18, '', t)}
-    ${voice(170, 120, l.handOver)}
-    ${vArrow(230, VOICE + 18, AGENT - 18, l.delegate, t)}
-
-    <rect x="210" y="${AGENT - 16}" width="560" height="32" rx="8" fill="${t.okFill}" stroke="${t.okStroke}" stroke-width="1.5"/>
-    <text x="465" y="${AGENT + 4}" text-anchor="middle" font-size="12" font-weight="600" fill="${t.okText}">${l.work}</text>
-
-    ${vArrow(380, AGENT - 18, VOICE + 18, l.update, t, true)}
-    ${voice(320, 120, l.progressNote)}
-    ${vArrow(380, VOICE - 18, YOU + 18, l.spoken, t, true)}
-
-    ${you(560, 120, l.addChange)}
-    ${vArrow(620, YOU + 18, VOICE - 18, '', t)}
-    ${voice(560, 120, l.passOn)}
-    ${vArrow(620, VOICE + 18, AGENT - 18, l.steer, t)}
-
-    ${vArrow(800, AGENT - 18, VOICE + 18, l.resultEdge, t, true)}
-    ${voice(715, 170, l.result)}
-    ${vArrow(800, VOICE - 18, YOU + 18, l.spoken, t, true)}
-
-    <text x="900" y="300" text-anchor="end" font-size="11" fill="${t.sub}">${l.screen}</text>
-    <line x1="170" y1="296" x2="300" y2="296" stroke="${t.line}" stroke-width="1.5" marker-end="url(#a)"/>
-    <text x="170" y="290" font-size="11" fill="${t.sub}">${l.time}</text>
-  </g>
-</svg>
-`;
-};
-
 for (const [theme, t] of Object.entries(THEMES)) {
   for (const l of Object.values(LANGS)) {
     for (const [name, draw, labels] of [
       ['architecture', architecture, l.arch],
-      ['task-flow', flow, l.flow],
     ]) {
       const path = join(OUT, `${name}-${theme}${l.suffix}.svg`);
       writeFileSync(path, draw(t, labels));
