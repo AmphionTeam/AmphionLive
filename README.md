@@ -62,10 +62,6 @@ node harness/hosts/web/serve.mjs --open   # opens the setup page
 On the setup page, install the plugin into your agent with one click and pick a voice. Then type
 `/live` in your agent and start talking.
 
-<p align="center">
-  <img src="docs/assets/control-center.png" alt="The setup page: agent plugins, model server status and the shared voice settings" width="85%">
-</p>
-
 <details>
 <summary><b>Install by hand instead</b></summary>
 
