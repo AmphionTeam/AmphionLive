@@ -60,7 +60,7 @@ On the GPU node:
 git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive/model_serving
 bash scripts/setup_env.sh                       # Python env at ./.env: 10-20 min, once
 conda activate ./.env
-# edit config/model.yaml: paths to the three base models (section 3)
+# edit config/model.yaml: paths to the encoder and Talker (section 3)
 python scripts/check_env.py --checkpoint /path/to/checkpoint-4000
 CKPT=/path/to/checkpoint-4000 bash scripts/start_server.sh
 tail -f runs/server_$(hostname)_8765.log        # wait for "listening on ws://127.0.0.1:8765" (5-15 min)
@@ -155,16 +155,20 @@ hf download AmphionLive/AmphionLive-1.0-9B-14ksteps --local-dir /data/models/amp
 python -m amphionlive1.batched_server --checkpoint /data/models/amphionlive-9b-14k --config config/model.yaml
 ```
 
-The server detects `lora.safetensors`, `audio_proj.safetensors`, and `heads.safetensors` and loads them directly.
-For these exports it uses rank 64, alpha 32, and the V5.1 frontend and timing defaults. A `duplex_config.json`
-in the directory can supply checkpoint-specific overrides. Explicit serving flags and `serving.yaml` still apply.
-If the directory also holds a native `lm.pt` or `lora.pt`, the server uses the native checkpoint files.
+The merged Hugging Face exports bundle the BF16 Thinker, its tokenizer and chat template,
+`audio_proj.safetensors`, `heads.safetensors`, and `duplex_config.json`. The Thinker can be a single
+`model.safetensors` or a sharded model with `model.safetensors.index.json`. Download the full snapshot.
+The server takes the Thinker and tokenizer from `--checkpoint`. Set `encoder_path` to the Nemotron
+`.nemo` file and `dots_path` to the [shared TS004 Talker](https://huggingface.co/AmphionLive/AmphionLive-1.0-Talker).
+Set `talker_bridge: false` for TS004. The Talker README gives peak GPU and host memory by checkpoint.
 
-Set `encoder_path` and `dots_path` as described in [The base models](#the-base-models). Set `mimo_path` to the
-matching local Thinker backbone. For 9B that is `XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B`. For 4B, 1.7B, and 0.6B
-use `Qwen/Qwen3-4B`, `Qwen/Qwen3-1.7B`, and `Qwen/Qwen3-0.6B`, respectively. For dense Qwen3 the server adds
-the training audio tokens and loads MiMo's chat template. For offline serving set `mimo_template_tokenizer` to
-the local MiMo model or tokenizer directory. The Hub adapters merge at startup, so restart to switch checkpoints.
+For earlier Hub exports with `lora.safetensors`, set `mimo_path` to the matching local Thinker backbone.
+Use `XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B`, `Qwen/Qwen3-4B`, `Qwen/Qwen3-1.7B`, or
+`Qwen/Qwen3-0.6B`, respectively. For dense Qwen3 the server adds the training audio tokens and loads
+MiMo's chat template. For offline adapter serving set `mimo_template_tokenizer` to the local MiMo model
+or tokenizer directory. Adapters merge at startup with rank 64 and alpha 32 by default.
+Both export formats use the V5.1 frontend defaults, with overrides from `duplex_config.json` and serving
+flags. Restart to switch Hub checkpoints.
 
 The fine-tuned FlexiSLM checkpoint is a directory (for example `checkpoint-4000/`) with:
 
@@ -198,8 +202,9 @@ are decoded together, matching V2 serving; the prefix is not prefilled separatel
 
 ### The base models
 
-The server builds the model from three public releases and replaces their weights with the checkpoint's (the
-encoder stays as released). Download them once, e.g. with the Hugging Face CLI from the environment
+The shared frozen speech encoder is required for all checkpoint formats. The merged Hub releases use
+the shared TS004 Talker and supply their own Thinker. The following legacy setup uses MiMo as the base
+Thinker and the public dots.tts SOAR Talker. Download the required assets with the Hugging Face CLI
 (`pip install -U "huggingface_hub[cli]"` if `hf` is missing):
 
 ```bash

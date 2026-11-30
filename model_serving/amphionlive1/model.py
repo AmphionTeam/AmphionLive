@@ -33,7 +33,9 @@ from torch import nn
 from amphionlive1 import fused_norm
 from amphionlive1.encoder import ENCODER_DIM, NemotronStreamingEncoder
 from amphionlive1.interleave_config import interleave_config
-from amphionlive1.checkpoint import HF_FILES, checkpoint_files, checkpoint_metadata, read_hf_heads, validate_checkpoint
+from amphionlive1.checkpoint import (
+    HF_FILES, checkpoint_files, checkpoint_metadata, is_merged_hf_checkpoint, read_hf_heads, validate_checkpoint,
+)
 from amphionlive1.yield_head import CausalAudioYieldHead, audio_yield_is_banded, validate_audio_yield_checkpoint
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -313,11 +315,17 @@ def merge_lora(lm: nn.Module, adapters: dict, scale: float) -> int:
     return len(pairs)
 
 
+def thinker_model_path(cfg: dict, checkpoint=None) -> str:
+    if checkpoint is not None and is_merged_hf_checkpoint(checkpoint):
+        return str(checkpoint)
+    return cfg['mimo_path']
+
+
 def load_thinker_weights(thinker: 'Thinker', ckpt: Path, cfg: dict, device) -> None:
-    """Load the Thinker and projector, merging LoRA for a native or Hub adapter checkpoint."""
+    """Load the projector and any weights beyond the Thinker's pretrained model."""
     # State dicts go through host memory: a second copy of the 18 GB Thinker does not fit beside it on a 40 GB card.
     thinker_file, projector_file, _ = checkpoint_files(ckpt)
-    hf_export = thinker_file == HF_FILES[0]
+    hf_export = projector_file == HF_FILES[1]
     if hf_export:
         from safetensors.torch import load_file
 
@@ -325,9 +333,11 @@ def load_thinker_weights(thinker: 'Thinker', ckpt: Path, cfg: dict, device) -> N
     else:
         projector = torch.load(ckpt / projector_file, map_location='cpu')
     if projector['fc2.weight'].shape != thinker.audio_proj.fc2.weight.shape:
-        raise ValueError(f'{ckpt}: audio projector does not match the Thinker at {cfg["mimo_path"]}')
+        raise ValueError(f'{ckpt}: audio projector does not match the Thinker at {thinker_model_path(cfg, ckpt)}')
     thinker.audio_proj.load_state_dict(projector)
-    if thinker_file == 'lm.pt':
+    if is_merged_hf_checkpoint(ckpt):
+        thinker.to(device)
+    elif thinker_file == 'lm.pt':
         thinker.lm.load_state_dict(torch.load(ckpt / thinker_file, map_location='cpu'))
         thinker.to(device)
     else:
@@ -369,16 +379,21 @@ def talker_weights(ckpt: Path, talker_from: Optional[str] = None) -> Optional[Pa
     return None
 
 
-def load_thinker_tokenizer(cfg: dict):
+def load_thinker_tokenizer(cfg: dict, checkpoint=None):
     from transformers import AutoTokenizer
 
-    tokenizer = AutoTokenizer.from_pretrained(cfg['mimo_path'])
+    merged = checkpoint is not None and is_merged_hf_checkpoint(checkpoint)
+    tokenizer = AutoTokenizer.from_pretrained(thinker_model_path(cfg, checkpoint), local_files_only=merged)
     # Dense Qwen3 was trained with these tokens in its unused vocabulary rows and MiMo's chat template.
     audio_tokens = ['<|audio_start|>', '<|audio_end|>', '<|audio_pad|>']
     if any(tokenizer.convert_tokens_to_ids(token) in (None, tokenizer.unk_token_id) for token in audio_tokens):
+        if merged:
+            raise ValueError(f'{checkpoint}: merged Thinker tokenizer is missing the audio tokens')
         tokenizer.add_tokens(audio_tokens, special_tokens=True)
         template_source = cfg.get('mimo_template_tokenizer', 'XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B')
         tokenizer.chat_template = AutoTokenizer.from_pretrained(template_source).get_chat_template()
+    if merged:
+        tokenizer.get_chat_template()  # Fail at startup if the bundled template is missing.
     return tokenizer
 
 
@@ -387,9 +402,10 @@ def load_model(cfg: dict, checkpoint: str, device, *, with_dots: bool = True):
     ``with_dots=False`` leaves the talker out (it runs in its own process, ``talker.ProcessTalker``)."""
     ckpt = Path(checkpoint)
     _, _, heads_file = validate_checkpoint(ckpt)
-    tokenizer = load_thinker_tokenizer(cfg)
+    tokenizer = load_thinker_tokenizer(cfg, ckpt)
     encoder = NemotronStreamingEncoder(cfg['encoder_path'], cfg['att_context_size'])
-    thinker = Thinker(cfg['mimo_path'], encoder, attn_implementation=cfg.get('attn_implementation', 'sdpa'))
+    thinker_path = thinker_model_path(cfg, ckpt)
+    thinker = Thinker(thinker_path, encoder, attn_implementation=cfg.get('attn_implementation', 'sdpa'))
     load_thinker_weights(thinker, ckpt, cfg, device)
     thinker.audio_proj.float()
     dots = load_dots(cfg['dots_path'], device) if with_dots else None
