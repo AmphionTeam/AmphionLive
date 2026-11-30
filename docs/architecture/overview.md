@@ -40,8 +40,8 @@ The shared packages are named `@amphionlive/<name>`, the voice frontends
 `@amphionlive/provider-<name>` and the host adapters `@amphionlive/host-<host>`. Only the four
 plugins and the two sidecar packages are published, with the workspace packages bundled in
 ([releasing.md](../contributing/releasing.md#what-is-published)). This page describes
-`main`, which is ahead of the published 0.1.0
-([install.md](../get-started/install.md#what-010-does-not-have)).
+`main`, which can be ahead of the newest published version
+([install.md](../get-started/install.md)).
 
 | Package | Directory | Role | Loads when |
 | --- | --- | --- | --- |

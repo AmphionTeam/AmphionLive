@@ -14,7 +14,7 @@ actions in DSH.
 
 | Route | How | Notes |
 | --- | --- | --- |
-| Published 0.1.0 | Add `@amphionteam/livecode-dsh` to a DSH profile under the name `livecode-dsh`, after the one-time registry setup | Electron's runtime needs a manual download, and a `LIVECODE_PTT_KEY` other than an uppercase `F1` to `F12` stops the plugin loading ([What 0.1.0 does not have](../install.md#what-010-does-not-have)) |
+| Published 0.2.0 | Add `@amphionteam/livecode-dsh` to a DSH profile under the name `livecode-dsh`, after the one-time registry setup | The pet's first start downloads Electron's runtime ([install](../install.md#dsh)) |
 | From source | Build the workspace and link `harness/hosts/dsh` into the profile | Rebuild after every pull, then quit DSH fully and reopen it |
 
 ## Start a voice session

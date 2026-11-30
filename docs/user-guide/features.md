@@ -9,9 +9,8 @@ verified on are on its page: [Pi](../get-started/hosts/pi.md), [DSH](../get-star
 
 The tables describe the source on `main`. The published 0.1.0 packages predate several
 rows, among them draft mode, saved memories and the Codex CLI plugin
-([install.md](../get-started/install.md) lists what 0.1.0 lacks). The Codex CLI plugin is
-not published, so its column describes a build from source
-([from-source.md](../get-started/from-source.md)).
+([install.md](../get-started/install.md) lists what 0.1.0 lacks); the Codex CLI plugin is
+published from 0.2.0.
 
 "Yes" means supported. "No" means not yet: a feature that lands in one host stays "No" in
 the others until it is ported. "n/a" means it does not apply. Rows marked (internal) are

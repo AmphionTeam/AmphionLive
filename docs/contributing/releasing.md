@@ -51,11 +51,10 @@ Six packages, under the `@amphionteam` scope on GitHub Packages, all at one vers
   inherits the repository's access permissions.
 
 Published: `0.1.0` (tag `v0.1.0`) of `livecode-pi`, `livecode-dsh`, `livecode-claude`,
-`livecode-voice-linux-x64` and `livecode-voice-darwin-arm64`. `livecode-codex` has never
-been published, so Codex CLI installs from source only, and `main` is ahead of `v0.1.0`
-([what 0.1.0 lacks](../get-started/install.md#what-010-does-not-have)). While `main` says
-`0.1.0`, raise the version before you release: a release at `0.1.0` would skip the five
-published packages and publish only `livecode-codex`.
+`livecode-voice-linux-x64` and `livecode-voice-darwin-arm64`, and `0.2.0` (tag `v0.2.0`) of
+all six, the first release of `livecode-codex`
+([what 0.1.0 lacks](../get-started/install.md#what-010-does-not-have)). Raise the version
+past `0.2.0` before the next release: a release at a published version publishes nothing.
 
 ## Check before a release
 

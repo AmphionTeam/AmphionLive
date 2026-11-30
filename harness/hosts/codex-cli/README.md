@@ -8,12 +8,12 @@ and Claude Code adapters, and never patches, bundles or replaces Codex CLI.
 
 ## Status
 
-- **Not published.** The published 0.1.0 has no Codex CLI plugin, so
-  `npm install -g @amphionteam/livecode-codex` fails with `E404`; install it
-  [from source](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/get-started/from-source.md#codex-cli).
+- **Published** from 0.2.0 on GitHub Packages, like the other LiveCode packages:
+  `npm install -g @amphionteam/livecode-codex`, then `livecode-codex install`
+  ([install](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/get-started/install.md#codex-cli)),
+  or [from source](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/get-started/from-source.md#codex-cli).
 - **Checked with** Codex CLI 0.165.0, 0.166.0 and 0.167.0-alpha.4.1 (plugin registration, MCP
-  discovery, hook context, status and shutdown in `pnpm package:check`); CI pins 0.166.0. A spoken session with a
-  physical microphone has not been verified with the plugin.
+  discovery, hook context, status and shutdown in `pnpm package:check`); CI pins 0.166.0.
 - **Outside the plugin interface:** draft mode, a talk key, terminal captions and spoken
   approvals ([known limitations](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/get-started/hosts/codex-cli.md#known-limitations)).
 

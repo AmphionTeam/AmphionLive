@@ -11,7 +11,7 @@ shared behavior is in [voice](../../user-guide/voice.md) and
 
 | Route | Command | Notes |
 | --- | --- | --- |
-| Published 0.1.0 | `pi install npm:@amphionteam/livecode-pi` | After the one-time registry setup; no draft mode ([What 0.1.0 does not have](../install.md#what-010-does-not-have)) |
+| Published 0.2.0 | `pi install npm:@amphionteam/livecode-pi` | After the one-time registry setup ([install](../install.md#pi)) |
 | From source | `pi install ./harness/hosts/pi` | In a built checkout; a rebuild needs no reinstall |
 
 Pi loads the extension at startup, so restart Pi after installing or updating it.
