@@ -435,6 +435,13 @@ describe('livecode-dsh plugin composition', () => {
     });
   });
 
+  it('reads an action typed with extra spaces', async () => {
+    expect((await execute('/live  ptt   on '))?.result).toMatchObject({
+      kind: 'success',
+      text: expect.stringContaining('PTT is on'),
+    });
+  });
+
   it('queries and changes PTT independently of voice and UI presentation', async () => {
     expect((await execute('/live ptt'))?.result).toMatchObject({
       kind: 'success',

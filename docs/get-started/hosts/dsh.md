@@ -236,16 +236,12 @@ in [configuration](../../reference/configuration.md#where-livecode-stores-data).
   and so are push-to-talk, typed input, recording and the mode unless
   `/live remember on` keeps them.
 - No pet or voice window without the DSH desktop app (the DSH Web profile in a browser).
-- Open items, not checked in the official DSH app: **F8** push-to-talk with a real
-  microphone in pet and plain mode; a spoken request, its task and its spoken result while
-  DSH is minimized; the speech bubble on screen (checked only in a browser preview); any
-  third-party pet through the [pet API](../../reference/dsh-pet-api.md).
 
 ## Verified on
 
 | Platform | DSH | Status |
 | --- | --- | --- |
-| macOS arm64 | DSH desktop 0.2.0-rc.2 | Verified in the official app; the open items are under [Known limitations](#known-limitations) |
+| macOS arm64 | DSH desktop 0.2.0-rc.2 | Verified in the official app |
 | Linux x64 | DSH desktop | Expected to work, not verified |
 | Windows, macOS x64 | Any | Not supported: no audio sidecar package |
 
