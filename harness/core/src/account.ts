@@ -102,7 +102,9 @@ export async function startDeviceLogin(
   clientName: string,
   fetchImpl: Fetch = fetch
 ): Promise<DeviceGrant> {
-  const {status, data} = await post(fetchImpl, origin, '/auth/device/code', {client_name: clientName});
+  const {status, data} = await post(fetchImpl, origin, '/auth/device/code', {
+    client_name: clientName,
+  });
   if (status !== 200 || typeof data.device_code !== 'string' || typeof data.user_code !== 'string')
     throw new AccountError(errorOf(status, data));
   return {
@@ -153,7 +155,9 @@ export async function waitForApproval(
   for (;;) {
     await sleep(interval, signal);
     if (now() > deadline) throw new AccountError('expired_token');
-    const {status, data} = await post(fetchImpl, origin, '/auth/device/token', {device_code: grant.device_code});
+    const {status, data} = await post(fetchImpl, origin, '/auth/device/token', {
+      device_code: grant.device_code,
+    });
     if (status === 200 && typeof data.refresh_token === 'string') {
       return {
         refresh_token: data.refresh_token,
@@ -192,7 +196,8 @@ export async function saveAccount(path: string, account: SavedAccount): Promise<
 
 export async function loadAccount(path: string): Promise<SavedAccount | undefined> {
   const data = await readJson(path);
-  if (!data || typeof data.server !== 'string' || typeof data.refresh_token !== 'string') return undefined;
+  if (!data || typeof data.server !== 'string' || typeof data.refresh_token !== 'string')
+    return undefined;
   return {
     server: data.server,
     refresh_token: data.refresh_token,
@@ -224,22 +229,28 @@ export async function accountAccessToken(
   if (!account) return undefined;
   const origin = gatewayOrigin(websocketUrl);
   if (account.server !== origin) return undefined;
-  const {status, data} = await post(fetchImpl, origin, '/auth/refresh', {refresh_token: account.refresh_token});
+  const {status, data} = await post(fetchImpl, origin, '/auth/refresh', {
+    refresh_token: account.refresh_token,
+  });
   if (status === 400 || status === 401 || status === 403) throw new AccountError('signed_out');
-  if (status !== 200 || typeof data.access_token !== 'string') throw new AccountError(errorOf(status, data));
+  if (status !== 200 || typeof data.access_token !== 'string')
+    throw new AccountError(errorOf(status, data));
   if (typeof data.refresh_token === 'string' && data.refresh_token !== account.refresh_token)
     await saveAccount(file, {...account, refresh_token: data.refresh_token, saved: Date.now()});
   return data.access_token;
 }
 
 /** Signs this computer out: the gateway forgets the sign-in (best effort) and account.json goes. */
-export async function signOut(configPath: string, fetchImpl: Fetch = fetch): Promise<SavedAccount | undefined> {
+export async function signOut(
+  configPath: string,
+  fetchImpl: Fetch = fetch
+): Promise<SavedAccount | undefined> {
   const file = accountPath(configPath);
   const account = await loadAccount(file);
   if (account) {
-    await post(fetchImpl, account.server, '/auth/logout', {refresh_token: account.refresh_token}).catch(
-      () => undefined
-    );
+    await post(fetchImpl, account.server, '/auth/logout', {
+      refresh_token: account.refresh_token,
+    }).catch(() => undefined);
   }
   await rm(file, {force: true});
   return account;

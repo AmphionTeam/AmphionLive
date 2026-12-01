@@ -237,15 +237,32 @@ def load_dots_tokenizer(dots_path: str):
     return tok
 
 
+def grow_embeddings(llm, size: int) -> None:
+    """Grow ``llm``'s vocabulary to ``size``; each new row is the mean of the old rows, the same at every load.
+    (``resize_token_embeddings`` draws new rows at random; the torch RNG it uses is left as it was.)"""
+    old = llm.get_input_embeddings().weight.shape[0]
+    with torch.random.fork_rng(devices=[]):
+        llm.resize_token_embeddings(size, mean_resizing=False)
+    with torch.no_grad():
+        for table in {id(t): t for t in (llm.get_input_embeddings(), llm.get_output_embeddings())
+                      if t is not None}.values():
+            weight = table.weight
+            weight[old:] = weight[:old].float().mean(0).to(weight.dtype)
+            bias = getattr(table, 'bias', None)
+            if bias is not None and bias.shape[0] == weight.shape[0]:
+                bias[old:] = 0
+
+
 def load_dots(dots_path: str, device):
-    """dots.tts from its release, its vocabulary grown by ``<|audio_gen_yield|>`` (the checkpoint's
-    ``dots_core.pt`` then replaces every weight)."""
+    """dots.tts from its release, its vocabulary grown by ``<|audio_gen_yield|>`` (a checkpoint's ``dots_core.pt``
+    then replaces every weight; without one, e.g. a text-only talker, the yield row is ``grow_embeddings``'s mean
+    row: the yield step's output is thrown away, but the same weights load every time)."""
     dots_on_path()
     from dots_tts.models.dots_tts.model import DotsTtsModel
     dots = DotsTtsModel.from_pretrained(dots_path)
     tok = load_dots_tokenizer(dots_path)
     if len(tok) != len(dots.tokenizer):
-        dots.core.llm.resize_token_embeddings(len(tok), mean_resizing=False)
+        grow_embeddings(dots.core.llm, len(tok))
         dots.tokenizer = tok
         dots.core.tokenizer = tok
     return dots.to(device)

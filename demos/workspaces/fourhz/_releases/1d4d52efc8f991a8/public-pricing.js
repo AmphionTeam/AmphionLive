@@ -28,15 +28,21 @@ export function resolvePublicRate(prices, service) {
  const delta=total-basic;
  return {...row,price:{unit:'hour',unit_price:`${delta/1000000n}.${String(delta%1000000n).padStart(6,'0')}`}};
 }
+// AmphionLive demo copy: 4Hz's live price list cannot be reached from here, so when fetching it fails the page shows
+// the published reference rates (USD, llms/pricing.md) instead of an error.
+const REFERENCE_PRICES={prices:[
+ {service:'live_asr',currency:'USD',price:{unit:'hour',unit_price:'0.20'}},
+ {service:'target_asr',currency:'USD',price:{unit:'hour',unit_price:'0.30'}},
+ {service:'speaker_diarization',currency:'USD',price:{unit:'hour',unit_price:'0.28'}},
+ {service:'emotion_labels',currency:'USD',price:{unit:'hour',unit_price:'0.03'}},
+ {service:'tone_description',currency:'USD',price:{unit:'hour',unit_price:'0.30'}},
+ {service:'audio_detection',currency:'USD',price:{unit:'request',unit_price:'0.03'}},
+]};
 export function mountPublicPricing(root){
  let active=true;
  const controller=new AbortController();
  const timer=setTimeout(()=>controller.abort(),10000);
- fetch(`${portalBase}/pricing`,{credentials:'omit',cache:'no-store',signal:controller.signal}).then(async r=>{
-  if(!r.ok)throw Error('pricing unavailable');
-  const body=await r.json(),data=body.code==='success'?body.data:body;
-  if(!Array.isArray(data?.prices))throw Error('invalid pricing');
-  if(!active)return;
+ const render=data=>{
   const currency=siteCurrency(),prices=data.prices.filter(row=>row.currency===currency);
   for(const el of root.querySelectorAll('[data-public-rate]')){
    const row=resolvePublicRate(prices,el.dataset.publicRate);
@@ -53,6 +59,12 @@ export function mountPublicPricing(root){
    const zh=getLocale()==='zh-CN';
    el.textContent=rate?(example.id==='target'?(zh?'当前完整转写价：':'Current total transcription rate: '):(zh?'当前单价：':'Current rate: '))+rate:(zh?'暂无可用的本站报价':'No rate available for this site');
   }
- }).catch(()=>{if(active)for(const el of root.querySelectorAll('[data-public-rate],[data-cost-example],[data-cost-rate]'))el.textContent=getLocale()==='zh-CN'?'价格暂不可用，请稍后重试':'Rates unavailable. Please try again later.';}).finally(()=>clearTimeout(timer));
+ };
+ fetch(`${portalBase}/pricing`,{credentials:'omit',cache:'no-store',signal:controller.signal}).then(async r=>{
+  if(!r.ok)throw Error('pricing unavailable');
+  const body=await r.json(),data=body.code==='success'?body.data:body;
+  if(!Array.isArray(data?.prices))throw Error('invalid pricing');
+  if(active)render(data);
+ }).catch(()=>{if(active)render(REFERENCE_PRICES);}).finally(()=>clearTimeout(timer));
  return ()=>{active=false;clearTimeout(timer);controller.abort();};
 }
