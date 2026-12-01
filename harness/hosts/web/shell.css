@@ -49,6 +49,10 @@
 button.wordmark:hover { background: var(--raised); }
 .wordmark-amphion { font-family: 'Google Sans', 'Product Sans', var(--sans); font-weight: 500; }
 .wordmark-live { font-family: 'Barlow', var(--sans); font-weight: 300; letter-spacing: .01em; }
+.wordmark-workspace { margin-left: .3em; }
+/* Phones: a smaller wordmark keeps the status chips in the header; the narrowest drop "Workspace". */
+@media (max-width: 480px) { .app-header .wordmark { font-size: 17px; } }
+@media (max-width: 400px) { .wordmark-workspace { display: none; } }
 .wordmark-hero { margin: 0; padding: 0; font-size: clamp(40px, 6vw, 60px); }
 
 .app-header-end { gap: 10px; min-width: 0; }
@@ -670,7 +674,7 @@ button.suggestion-status:hover { border-color: var(--danger); background: #FDECE
   .toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
   .app[data-view="login"] .toast { bottom: max(24px, env(safe-area-inset-bottom)); }
 }
-@media (max-width: 420px) {
+@media (max-width: 480px) {
   .status-v { display: none; }
 }
 .login-intro .brand::after { content: none; }

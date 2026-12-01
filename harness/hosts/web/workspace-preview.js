@@ -221,19 +221,27 @@ export function demoSessionTools(agent) {
 }
 
 /**
- * The visible text of a page (or one #section of it) in one language: the site marks the two with .en and .zh.
- * `source`: a file to read instead (workspaces.json `text`), for a page the browser builds with script: Markdown as
- * it is, HTML as below. A folder route is its index.html.
+ * The visible text of a page (or one #section of it) in one language: the site marks the two with .en and .zh, or
+ * (Alpine) x-show on the language. `source`: a file to read instead (workspaces.json `text`), for a page the browser
+ * builds with script: Markdown as it is, HTML as below, and a JSON file's HTML under one key (docs/content.json#deepfake).
+ * Code samples are left out: they are not read aloud. A folder route is its index.html.
  */
-async function pageText(name, page, lang, source, limit = 900) {
+async function pageText(name, page, lang, source, limit = 1400, files) {
   const [route, anchor] = (source ?? page).replace(/^\/+/, '').split('#');
   const path = route.split('?')[0] || 'index.html';
-  const raw = await getText(name, path.endsWith('/') ? `${path}index.html` : path);
-  if (!/\.html?$/.test(path) && !path.endsWith('/')) return raw.replace(/\n{3,}/g, '\n\n').trim().slice(0, limit);
+  const json = path.endsWith('.json');
+  const file = path.endsWith('/') ? `${path}index.html` : path;
+  // `files`: one fetch per file while many pages share it (the docs, all in docs/content.json).
+  if (files && !files.has(file)) files.set(file, getText(name, file));
+  let raw = await (files ? files.get(file) : getText(name, file));
+  if (json) raw = anchor ? JSON.parse(raw)?.[anchor] : undefined;
+  if (typeof raw !== 'string') return '';
+  if (!json && !/\.html?$/.test(path) && !path.endsWith('/')) return raw.replace(/\n{3,}/g, '\n\n').trim().slice(0, limit);
   const doc = new DOMParser().parseFromString(raw, 'text/html');
-  doc.querySelectorAll('script, style, nav').forEach(node => node.remove());
-  doc.querySelectorAll(lang === 'zh' ? '.en' : '.zh').forEach(node => node.remove());
-  const node = (anchor && doc.getElementById(anchor)) || doc.querySelector('main') || doc.body;
+  doc.querySelectorAll('script, style, nav, pre').forEach(node => node.remove());
+  const other = lang === 'zh' ? 'en' : 'zh';
+  doc.querySelectorAll(`.${other}, [x-show*="lang==='${other}'"]`).forEach(node => node.remove());
+  const node = (anchor && !json && doc.getElementById(anchor)) || doc.querySelector('main') || doc.body;
   // One line per heading, paragraph and list item, list items numbered, so names and counts come out right.
   for (const list of node.querySelectorAll('ul, ol')) {
     [...list.children].forEach((item, i) => item.prepend(`${i + 1}. `));
@@ -270,10 +278,11 @@ const siteTexts = new Map();
 async function allPages(workspace, lang) {
   const key = `${workspace.name} ${lang}`;
   if (!siteTexts.has(key)) {
+    const files = new Map();
     siteTexts.set(key, Promise.all(workspace.pages
       .filter(p => p.text !== undefined || !workspace.root)
       .map(async p => ({page: p.page, about: p.about ?? '',
-        text: await pageText(workspace.name, p.page, lang, p.text, 6000).catch(() => '')}))));
+        text: await pageText(workspace.name, p.page, lang, p.text, 6000, files).catch(() => '')}))));
   }
   return siteTexts.get(key);
 }
@@ -305,7 +314,18 @@ export async function searchSite(workspace, query, lang) {
   const seen = new Set();
   return scored.filter(r => !seen.has(r.page) && seen.add(r.page)).slice(0, 2).map(r => {
     const lower = r.text.toLowerCase();
-    const at = Math.max(0, Math.min(...r.hits.map(t => lower.indexOf(t)).filter(i => i >= 0)) - 150);
+    // The passage where most of the question's terms meet (a price row: "deepfake" and "detection"), not merely
+    // where the first of them appears (a page's title).
+    let at = 0;
+    let most = 0;
+    for (const term of r.hits) {
+      for (let i = lower.indexOf(term); i >= 0; i = lower.indexOf(term, i + term.length)) {
+        const start = Math.max(0, i - 150);
+        const window = lower.slice(start, start + 700);
+        const count = r.hits.filter(t => window.includes(t)).length;
+        if (count > most) [most, at] = [count, start];
+      }
+    }
     return {page: r.page, about: r.about, language: r.language, excerpt: r.text.slice(at, at + 700)};
   });
 }

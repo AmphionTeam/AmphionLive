@@ -752,6 +752,7 @@ function selectQaMode() {
 const SCENE_DETAILS = {
   normal: {image: 'normal.svg', kind: 'voice'},
   amphionteam: {image: 'amphionteam.png', kind: 'site'},
+  fourhz: {image: 'fourhz.png', kind: 'site'},
   'robot-yard': {image: 'robot-yard.png', kind: 'game'},
   blank: {image: 'blank.png', kind: 'build'},
 };
@@ -3564,7 +3565,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v57';
+const WEB_VERSION = 'v58';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
