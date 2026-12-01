@@ -171,6 +171,8 @@ def speech_at(session, block: int, over_reply: bool = False) -> bool:
 class ReplyTiming:
     """Per-call microphone and reply timing shared by the single and batched engines."""
 
+    typed_reply_pending = False  # opt-in user submits; consumed by the next reply header
+
     def _init_reply_timing(self, force_reply_after, force_min_speech, force_result_after, force_yield_after):
         # Forced barge-in: this many 80 ms blocks of the user talking over a speaking reply stop it whatever the
         # yield score (ckpt-6000's scores often stay under the threshold for a whole sentence).
@@ -210,6 +212,9 @@ class ReplyTiming:
         ``_speech`` (Silero with an energy floor), and only a continuous ``force_min_speech`` of it counts: WebRTC VAD
         passed faint noise and echo, whose scattered blocks added up over a silence and forced replies to nothing
         (2026-11-24: 8 of 9 forced replies had a mic peak under 0.02)."""
+        if (self.typed_reply_pending and self.reply is None and not (self.is_open or self.in_header or self.consumed)
+                and not speech_at(self, f - self.model.user_lag)):
+            return True
         if self._result_unanswered(f):
             return True
         if not self.force_frames:
@@ -245,6 +250,7 @@ class ReplyTiming:
     def _mark_answered(self) -> None:
         """A reply started: the user's speech so far is answered."""
         self.answered = True
+        self.typed_reply_pending = False
         self.result_wait = None
         self.force_voice_blocks, self.force_last_voice, self.force_run = 0, None, 0
 
@@ -286,12 +292,13 @@ class ReplyTiming:
                 self.talk_over_run, self.talk_over_quiet = 0, 0
         return self.talk_over_run >= self.force_yield_blocks
 
-    def _user_spoke_since(self, start_f: int, min_blocks: int = 3) -> bool:
+    def _user_spoke_since(self, start_f: int, min_blocks: int = 3, *, end_f: Optional[int] = None) -> bool:
         """Whether the user talked (``min_blocks`` 80 ms blocks of speech, judged as over a reply) since frame
         ``start_f``. A new reply after such speech answers it: the old one is cut, as a barge-in would, instead of
         queued."""
         first = max(0, start_f - self.model.user_lag)
-        return sum(speech_at(self, b, over_reply=True) for b in range(first, len(self.block_rms))) >= min_blocks
+        stop = len(self.block_rms) if end_f is None else min(len(self.block_rms), end_f - self.model.user_lag + 1)
+        return sum(speech_at(self, b, over_reply=True) for b in range(first, stop)) >= min_blocks
 
 
 class LiveDuplexSession(ReplyTiming):

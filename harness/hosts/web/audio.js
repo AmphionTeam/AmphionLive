@@ -105,11 +105,20 @@ export class AudioIO {
     const track = this.stream.getAudioTracks()[0];
     this.settings = track?.getSettings?.() ?? {};
     track?.addEventListener('ended', () => this.onInterrupted(t('interrupted.mic')));
+    track?.addEventListener('unmute', () => this.resumeIfInterrupted());
     ctx.onstatechange = () => {
-      // iOS reports 'interrupted' for calls/Siri; 'suspended' when the page is backgrounded
-      if (!this.stopped && ctx.state !== 'running') this.onInterrupted(t('interrupted.audio'));
+      if (this.stopped) return;
+      if (ctx.state === 'closed') this.onInterrupted(t('interrupted.audio'));
+      else this.resumeIfInterrupted();
     };
+    this.resumeIfInterrupted();
     return {sampleRate: ctx.sampleRate, settings: this.settings};
+  }
+
+  resumeIfInterrupted() {
+    const ctx = this.ctx;
+    if (!this.stopped && (ctx?.state === 'suspended' || ctx?.state === 'interrupted'))
+      ctx.resume().catch(() => undefined);
   }
 
   setMuted(muted) {

@@ -73,8 +73,8 @@ Preview, Configuration and Source tabs sit in the top bar. **Hide conversation**
 the whole area: what the assistant says runs across its foot as subtitles, and the orb, Mute
 and End stay in a strip below. **Show conversation** brings the column back.
 
-A soft chime plays as soon as you start a call and another when it ends (not when a call pauses
-in the background). They are made in the page with Web Audio (`sounds.js`).
+A soft chime plays when you start or end a call. Switching tabs keeps the call connected.
+If your device suspends audio, returning to the page retries it on the same connection.
 
 Help shows each topic in detail. When you ask about one in a call, the assistant's `read_help`
 tool returns a short spoken version of its own, so the answer is not the page read out.

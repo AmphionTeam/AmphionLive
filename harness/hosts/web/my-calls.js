@@ -288,7 +288,7 @@ export class MyCallsView {
         step.start == null ? null : h('span.note.mono', step.end == null ? clock(step.start, true) :
           t('timestamp', {start: clock(step.start, true), end: clock(step.end, true)}))),
       step.body ? h('p', step.body) : null,
-      step.detail ? h('details.advanced', h('summary', t('taskResult')), h('p', step.detail)) : null)))));
+      step.detail ? h('details.advanced', {open: true}, h('summary', t('taskResult')), h('p', step.detail)) : null)))));
     const overview = timeline(turns, call.duration_s, (turn, step) => {
       const node = turnNodes[turn]?.querySelectorAll('.call-step')[step];
       node?.scrollIntoView({block: 'center'});

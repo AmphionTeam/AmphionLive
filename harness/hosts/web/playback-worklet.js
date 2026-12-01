@@ -35,6 +35,15 @@ class PlaybackProcessor extends AudioWorkletProcessor {
       else if (data?.type === 'greeting') {
         this.greeting = new Int16Array(data.pcm);
         this.greetingRead = 0;
+      } else if (data?.type === 'audio.segment') {
+        this.segment = {id: data.id, start: this.write, firstSound: Infinity, muted: false};
+      } else if (data?.type === 'audio.retract') {
+        const segment = this.segment;
+        // Web Audio interpolates from the next sample. Never cut a line whose first sound has played.
+        if (segment && data.id === segment.id && Math.ceil(this.read) <= segment.firstSound) {
+          this.write = Math.max(segment.start, Math.ceil(this.read));
+          segment.muted = true;
+        }
       } else if (data?.type === 'flush') this.flush();
       else if (data?.type === 'prime' && data.ms > 0) {
         // A server that makes speech faster than real time (session.ready audio_prime_ms) needs less cushion.
@@ -45,6 +54,7 @@ class PlaybackProcessor extends AudioWorkletProcessor {
   }
 
   enqueue(pcm, scale) {
+    if (this.segment?.muted) return;
     let n = pcm.length;
     let offset = 0;
     const free = CAPACITY - (this.write - Math.floor(this.read)) - 2;
@@ -53,6 +63,10 @@ class PlaybackProcessor extends AudioWorkletProcessor {
       this.dropped += n - Math.max(0, free);
       offset = n - Math.max(0, free);
       n = Math.max(0, free);
+    }
+    if (this.segment?.firstSound === Infinity) {
+      const first = pcm.subarray(offset, offset + n).findIndex(sample => sample !== 0);
+      if (first >= 0) this.segment.firstSound = this.write + first;
     }
     for (let i = 0; i < n; i += 1) this.ring[(this.write + i) % CAPACITY] = pcm[offset + i] * scale;
     this.write += n;
@@ -64,6 +78,7 @@ class PlaybackProcessor extends AudioWorkletProcessor {
   }
 
   flush() {
+    this.segment = undefined;
     if (this.state === 'playing' && !this.greeting) this.fade = this.fadeLength;
     else this.clear();
   }

@@ -55,7 +55,7 @@ class PostReplyIdle:
                 self.spoke = True
             elif kind == 'reply.done':
                 self.quiet = None
-                if self.spoke and event['reason'] == 'eos':
+                if event['reason'] == 'eos' and (self.spoke or event.get('audio_suppressed') == 'repeat'):
                     # From the end of generation, not of playback (the audio still queued on the client).
                     self.quiet, self.armed = 0, True
                 self.spoke = False

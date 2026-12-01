@@ -111,3 +111,16 @@ def test_the_wait_restarts_while_the_user_talks_or_a_reply_plays():
     s.insert('tool', 'result done\nok')
     s.reply = {'rid': 1}
     assert first_forced(s, 40) is None
+
+
+def test_submitted_text_starts_one_reply_on_the_first_available_quiet_frame():
+    s = session([True, False, False, False], after=0)
+    assert not s._force_reply(0)
+    s.typed_reply_pending = True
+    assert not s._force_reply(0)
+    s.reply = {}
+    assert not s._force_reply(1)
+    s.reply = None
+    assert s._force_reply(2)
+    s._mark_answered()
+    assert not s._force_reply(3)

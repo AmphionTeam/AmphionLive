@@ -82,6 +82,7 @@ def batched_session(monkeypatch, call_after_reply):
                         '<tool_call>\n<function=delegate>\n<parameter=text>\nx\n</parameter>\n</function>\n</tool_call>')
     sent = []
     s = be.BatchedSession.__new__(be.BatchedSession)
+    s.playback_turn = s.last_reply_start = None
     s.model = SimpleNamespace(call_after_reply=call_after_reply)
     s.layout = SimpleNamespace(delegate_mode='steer')
     s.tool_open, s.tool_close, s.im_end, s.tok_pad, s.im_start = 1, 2, 3, 0, 4
