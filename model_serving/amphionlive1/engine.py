@@ -32,6 +32,7 @@ from amphionlive1 import model as dx
 from amphionlive1.layout import SessionTools
 from amphionlive1.live_encoder import LiveUserEncoder
 from amphionlive1.speech import SpeechBlocks, listening, talking_over
+from amphionlive1.tool_turn import SpokenTurns
 from amphionlive1.talker import (DEFAULT_REPLY_GAP_MS, DEFAULT_REPLY_OVERLAP, LocalTalker, TalkerWorker, mimo_decode,
                                  pad_after_yield)
 
@@ -180,6 +181,7 @@ class ReplyTiming:
         self.force_min_blocks = max(1, math.ceil(float(force_min_speech) / 0.08 - 1e-9))
         # Whether the user talks, per 80 ms block: Silero VAD with an energy floor (speech.py), beside block_rms.
         self.speech = SpeechBlocks()
+        self.spoken_turns = SpokenTurns()
         self.block_prob: list[float] = []
         self.force_voice_blocks = 0
         self.force_run = 0      # consecutive speech blocks now
@@ -194,7 +196,9 @@ class ReplyTiming:
         if whole:
             blocks = audio[:whole].reshape(-1, FRAME_SAMPLES)
             self.block_rms.extend(blocks.pow(2).mean(1).sqrt().tolist())
-        self.block_prob.extend(p for p, _ in self.speech.push(pcm.reshape(-1).float().cpu()))
+        observed = self.speech.push(pcm.reshape(-1).float().cpu())
+        self.spoken_turns.observe(observed, len(self.block_prob) + self.model.user_lag, self.reply is not None)
+        self.block_prob.extend(p for p, _ in observed)
         self.audio_tail = audio[whole:]
 
     def _speech(self, block: int, over_reply: bool = False) -> bool:
@@ -415,7 +419,7 @@ class LiveDuplexSession(ReplyTiming):
             self.result_wait = 0
 
     @torch.no_grad()
-    def push_audio(self, pcm: torch.Tensor, on_frame=None) -> list[dict]:
+    def push_audio(self, pcm: torch.Tensor, on_frame=None, before_frames=None) -> list[dict]:
         """16 kHz mono float audio in; events of every frame it completes (and talker audio so far) out.
 
         With ``on_frame``, each frame's events go to it as soon as that frame is done and nothing is returned:
@@ -423,6 +427,8 @@ class LiveDuplexSession(ReplyTiming):
         self._observe_voice(pcm)
         ready = self.encoder.push(pcm)
         events = []
+        if before_frames is not None and self.f < ready:
+            before_frames()
         with self._autocast():
             while self.f < ready:
                 frame = self.encoder.frames[self.f]

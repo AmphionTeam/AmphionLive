@@ -48,6 +48,7 @@ from amphionlive1 import model as dx
 from amphionlive1.batched_thinker import BatchedThinker
 from amphionlive1.deferred_listening import advance_yield, speech_grace_frames
 from amphionlive1.encoder import FRAME_SAMPLES
+from amphionlive1.tool_turn import deferred_result
 from amphionlive1.engine import MODES, ReplyTiming, checked_tool_call, speech_at
 from amphionlive1.idle import PostReplyIdle, listening
 from amphionlive1.live_encoder import BatchedEncoder, PooledUserEncoder
@@ -118,7 +119,7 @@ class BatchedSession(ReplyTiming):
         self.system_tools = (session_tools or True) if mode == 'delegation' else False
         self.system_ids = layout.system_ids(self.system_text, tools=self.system_tools)
         self.prefill_queue: collections.deque = collections.deque()   # (token ids, kind) not yet in the cache
-        self.inserts: collections.deque = collections.deque()         # (frames before it, token ids)
+        self.inserts: collections.deque = collections.deque()         # inserts awaiting their turn on the audio frame clock
         self.row: Optional[int] = None
         self.ready = False            # prompt in the cache, session.ready sent
         self.closed = False
@@ -643,8 +644,9 @@ class Engine:
     def audio(self, sid: int, pcm: torch.Tensor) -> None:
         self.inbox.put(('audio', sid, pcm, time.time()))
 
-    def insert(self, sid: int, role: str, text: str, spoken: Optional[str] = None) -> None:
-        self.inbox.put(('insert', sid, role, text, spoken))
+    def insert(self, sid: int, role: str, text: str, spoken: Optional[str] = None,
+               tool_call_frame: Optional[int] = None) -> None:
+        self.inbox.put(('insert', sid, role, text, spoken, tool_call_frame))
 
     def close(self, sid: int) -> None:
         self.inbox.put(('close', sid))
@@ -798,8 +800,6 @@ class Engine:
                     if s.encoder is not None and not (s.idle and s.idle.paused):
                         self.encoder.run([s.encoder])
                         self._stamp_frames(s)
-                    if self.long is not None:
-                        self.long.on_insert(s, item[2], item[3])
                     ids = self.layout.message_ids(item[2], item[3])
                     speech = None
                     if len(item) > 4 and item[4] is not None:
@@ -808,8 +808,9 @@ class Engine:
                         if any(token in controls for token in speech):
                             raise ValueError('spoken result contains protocol control tokens')
                     final_result = item[2] == 'tool' and item[3].startswith(('result done', 'result failed'))
-                    s.inserts.append((s.frames_ready, ids, speech, final_result))
-                    self._emit(s, [{'type': 'input.read', 'role': item[2], 'frame': s.f}])
+                    s.inserts.append((s.frames_ready, ids, speech, final_result, item[2], item[3], item[5]))
+                    if item[5] is None:
+                        self._emit(s, [{'type': 'input.read', 'role': item[2], 'frame': s.f}])
                 elif kind == 'close':
                     self._remove(s, s.close_events())
             except Exception as error:
@@ -858,21 +859,26 @@ class Engine:
 
     def _prefill_one(self) -> None:
         """At most ``prefill_chunk`` slots of one session's prompt or insert, round robin over the sessions."""
-        for s in self.rows:
-            if s is not None and not s.closed and s.due_insert() and not s.prefill_queue:
-                insert = s.inserts.popleft()
-                s.native_resume_pending = False
-                _, ids = insert[:2]
-                if len(insert) > 3 and insert[3] and s.result_frames:
-                    s.result_wait = 0
-                s.speech_after_prefill = insert[2] if len(insert) > 2 else None
-                for i in range(0, len(ids), self.prefill_chunk):
-                    s.prefill_queue.append((ids[i:i + self.prefill_chunk], 'insert', False))
-        pending = [s for s in self.rows if s is not None and not s.closed and s.prefill_queue]
+        pending = [s for s in self.rows if s is not None and not s.closed and (s.prefill_queue or s.due_insert())]
         if not pending:
             return
         self._prefill_rr = (getattr(self, '_prefill_rr', -1) + 1) % len(pending)
         s = pending[self._prefill_rr]
+        if not s.prefill_queue:
+            at, ids, speech, final_result, role, text, origin = s.inserts.popleft()
+            if origin is not None:
+                if s.spoken_turns.supersedes(origin):
+                    self._emit(s, [deferred_result(origin, s.f)])
+                    return
+                self._emit(s, [{'type': 'input.read', 'role': role, 'frame': s.f}])
+            if self.long is not None:
+                self.long.on_insert(s, role, text, at)
+            s.native_resume_pending = False
+            if final_result and s.result_frames:
+                s.result_wait = 0
+            s.speech_after_prefill = speech
+            for i in range(0, len(ids), self.prefill_chunk):
+                s.prefill_queue.append((ids[i:i + self.prefill_chunk], 'insert', False))
         ids, kind, first = s.prefill_queue.popleft()
         try:
             if self.thinker.pos[s.row] + len(ids) >= self.thinker.max_len - 1:
