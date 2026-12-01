@@ -123,6 +123,25 @@ The scene starters are separate from the web release; they are the workspace ser
 - `livecode-workspaces` was restarted.
 The record and rollback are in `operations/demo-content-20261201/README.md`.
 
+A fourth update on 2026-12-01 (~22:25 China time), at Jiaqi's request: "push to H20, squash-merge to main"
+(main `be5778c`, session.update).
+
+- **Model:** `livecode-duplex-model` runs `/data2/livecode-duplex/releases/v43-14k-session-update-20261201`.
+  - It is another session's `v43-14k-typed-reply` release plus `be5778c`'s session.update. Three hunks were ported
+    by hand; see its `PATCHES.txt`.
+  - It is switched in with a systemd drop-in (`…z-session-update.conf`). Rollback:
+    `bash operations/model-session-update-20261201/model_switch.sh rollback`.
+- **Web:** another session had moved `/app/` to its own in-place builds on top of `eba5ec5` (`…-typed-results`,
+  then `…-typed-gap`, v64).
+  - This branch's build `85ceae8` is `/var/www/amphionlive-1.0-web-20261201-4`, which is not served.
+  - What is served is `…-typed-gap-su`: typed-gap merged with `85ceae8` file by file (`git merge-file`, base
+    `…-3`), giving v65.
+  - The catalogs stay on `…-3`; they are identical to `…-4`'s.
+  - Config backup: `/etc/nginx/livecode-https.conf.bak-20261201-web6`.
+  - Anyone editing H20's web in place should start from `…-typed-gap-su`.
+- **Seeds:** the Blank README, with how to give a page voice tools, went into the seed and untouched copies;
+  `livecode-workspaces` was restarted. Record: `operations/demo-content-20261201`.
+
 To roll back to the 2026-11-30 release: `sudo cp -a /etc/nginx/livecode-https.conf.bak-20261201-web2
 /etc/nginx/conf.d/livecode-https.conf && sudo nginx -t && sudo systemctl reload nginx`.
 
