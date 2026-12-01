@@ -54,8 +54,11 @@ start. In a call it sits above the conversation and moves with the voice of eith
 - **Sky clouds** or **Dusk clouds:** clouds drifting in a sky, faster with speech.
 
 On every other page the orb glides into the bottom-right corner:
-- With no call, it is grey. Tapping it starts a call without leaving
-  the page, so settings can be changed by voice while they are in sight.
+- With no call, it is grey. On **Scenes**, tapping it starts a call with the picked scene. On
+  **Settings**, **Help** and the other pages it starts a plain voice call (no scene, no
+  delegation) without leaving the page, to ask about the app: settings, Help topics, what a
+  full-duplex model is, which scenes there are. Settings can be changed by voice while they are in
+  sight.
 - In a call, a ring shows what is happening: breathing blue while it listens, green while it
   hears you, violet while the assistant speaks. Tapping the orb goes back to the call.
 
@@ -65,7 +68,16 @@ the pill checks again and opens the settings where it can be fixed: the model se
 the server address.
 
 When a workspace has a page, or the backend builds one, the call switches to preview mode:
-the conversation moves to the left and the page fills the right, with the same tabs.
+the page fills the call area with the conversation in a column on its right, and the
+Preview, Configuration and Source tabs sit in the top bar. **Hide conversation** gives the page
+the whole area: what the assistant says runs across its foot as subtitles, and the orb, Mute
+and End stay in a strip below. **Show conversation** brings the column back.
+
+A soft chime plays as soon as you start a call and another when it ends (not when a call pauses
+in the background). They are made in the page with Web Audio (`sounds.js`).
+
+Help shows each topic in detail. When you ask about one in a call, the assistant's `read_help`
+tool returns a short spoken version of its own, so the answer is not the page read out.
 
 **Configuration** shows the system prompt the model reads, word for word with its tools
 message, and each tool with its parameters. In a call it is the copy the model server
@@ -102,8 +114,40 @@ by voice with Pi, use the [workspace demo deployment](../../../demos/README.md#r
 | Option | Default | |
 | --- | --- | --- |
 | `--port` (or `PORT`) | `8790` | Where the page is served, on `127.0.0.1` only |
-| `--model` (or `AMPHIONLIVE_MODEL_URL`) | `ws://127.0.0.1:8765` | The model server's WebSocket address |
+| `--model` (or `AMPHIONLIVE_MODEL_URL`) | the AmphionLive front end saved in Local setup, else `ws://127.0.0.1:8765` | The model server's WebSocket address (`ws://` or `wss://`); its key, if it takes one, in `AMPHIONLIVE_MODEL_KEY` |
 | `--open` | off | Open the Local setup (本机配置) link (below) in the default browser |
+
+## Use a hosted front end from your own computer
+
+A hosted AmphionLive server such as `live.amphiondev.com` serves the same front end. Under
+**Settings → Account → API / SK** there it shows the realtime address
+(`wss://live.amphiondev.com/v1/realtime`) and makes personal keys (SKs). To talk to it from
+the browser client and the hosts on your computer:
+
+1. Open the page from the startup link and go to **Settings → Audio front end → Model**. The
+   AmphionLive-1.0 card shows its endpoint and whether a key is saved. Hover over it, choose
+   **Edit**, pick **AmphionLive online** (or another address), and paste the SK as the
+   authorization key; leave the key empty to keep the saved one. It is saved through 本机配置, in
+   `~/.config/livecode/config.json` and, for the key, `~/.config/livecode/.env` as
+   `LIVECODE_REALTIME_API_KEY`. On the hosted page itself the card shows the server's own endpoint
+   and your sign-in, and cannot be edited.
+2. Start `amphionlive` without `--model`. The page follows the saved front end, and `serve.mjs`
+   sends the key on the page's behalf. The browser never holds it, and the page's own cookies
+   and Origin are not passed on. The hosts read the same settings.
+
+The **OpenAI Realtime** and **ChatGPT voice login** cards are for the terminal hosts. A click makes
+the hosts use one: OpenAI Realtime asks for its key (saved as `LIVECODE_REALTIME_API_KEY`) and
+model first, and ChatGPT voice needs Codex CLI signed in with `codex login`. The page itself keeps
+AmphionLive; its server is kept apart in `~/.config/livecode/web.json`, with its key as
+`LIVECODE_AMPHIONLIVE_API_KEY`. Without the Local setup link, or on the hosted page, a click shows
+how to set them up instead.
+
+A call with no backend uses the Q&A prompt (it opens with the AmphionLive identity) instead of the
+delegation contract's, and keeps this page's tools but not `delegate`.
+
+A network that cannot reach the server directly can use a tunnel to the gateway, giving the
+tunnel's local address (for example `ws://127.0.0.1:18765/v1/realtime`) instead. Calls made with
+an SK have their own session allowance, so they never keep you off the hosted web page.
 
 ## Call history
 
@@ -130,7 +174,7 @@ The startup output prints two links; the second one opens 本机配置 and is va
 launch only:
 
 ```text
-AmphionLive web client: http://localhost:8790/app/  (model ws://127.0.0.1:8765/)
+AmphionLive web client: http://localhost:8790/app/  (model ws://127.0.0.1:8765)
 Local setup (this launch only, keep it private): http://localhost:8790/app/#control=<token>
 ```
 

@@ -1,6 +1,6 @@
 /**
  * 服务电话: the phone-ordering and returns stores the voice model was fine-tuned on (duplex_service_calls_v1), for a
- * demo server (GET /demo/service-calls, demos/service-calls/scenarios.json; the same 160 stores livecode.amphiondev.com
+ * demo server (GET /demo/service-calls, demos/service-calls/scenarios.json; the same 160 stores live.amphiondev.com
  * serves). The Workspace page draws one of the 80 in the conversation's language at random. A call to a store sends the store's
  * instructions and tools in session.start, as training wrote them after the system prompt; this page plays the
  * store's backend (place_order, lookup_order, submit_return) with results shaped like the store's training sessions.

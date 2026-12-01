@@ -19,7 +19,7 @@ import {MAX_SECONDS as CLONE_MAX_SECONDS, cloneWavUrl, forgetClone, loadClone, p
   from './voice-clone.js';
 import {KIND_TITLE, SERVICE_WITHOUT_TOOLS, ServiceBackend, loadServiceCalls, renderPromptView, renderStoreCard,
   renderStoreDetails, serviceStore, serviceStores} from './service-calls.js';
-import {assemblePrompt, loadPromptTemplate, promptTemplate} from './prompt-template.js';
+import {SERVING_IDENTITY, assemblePrompt, loadPromptTemplate, promptTemplate} from './prompt-template.js';
 import {rememberMode, restoreMode} from './mode-prefs.js';
 import {language, messages, mountLanguageMenu, translatePage} from './i18n.js';
 import PAGE_TEXT from './locales/page.js';
@@ -92,7 +92,8 @@ let call; // the conversation in progress, if any
 let methods = {feishu: false, invite: true};
 let voice = pref.get(PREFS.voice) || 'serena';
 let orb; // the crystal orb (orb.js): the chat page's start button and the call's one visual
-let previewOn = false; // preview mode: the call's page fills the area and the orb sits in its corner
+let previewOn = false; // preview mode: the call's page fills the area beside the conversation
+let previewFull = false; // and the conversation hidden: the page alone, with subtitles
 let settingsTab = 'frontend';
 let controlOk = false;
 let appToolsOn = pref.get(PREFS.appTools) !== 'off'; // the voice model's tools for this page (app-tools.js)
@@ -286,14 +287,16 @@ function wireOrbLook() {
 
 /**
  * Tapping the orb: start (Chat), resume a paused call, go back to the call, start one with the scene picked on the
- * Scenes page (into the call, its page in full), or a call that stays on this page (Settings, Help).
+ * Scenes page (into the call, its page in full), or, on Settings, Help and the other pages, a plain voice call that
+ * stays on the page: whatever scene is picked, it is about the app (settings, help, scenes).
  */
 function orbClicked() {
   if (view === 'ready') return startCall();
   if (paused) return resumeCall();
   if (view === 'talking') return;
   if (call) return goChat();
-  startCall({stay: view !== 'workspace'});
+  if (view === 'workspace') return startCall();
+  startCall({stay: true, plain: true});
 }
 
 function toast(text, ms = 3200) {
@@ -1848,22 +1851,25 @@ function serverUrl() {
 
 // ---------------------------------------------------------------- the call
 
-/** Starts a call to what Workspace has selected. `stay`: from the dock on another page, which stays in sight. */
-function startCall({stay = false} = {}) {
+/**
+ * Starts a call to what Workspace has selected. `stay`: from the dock on another page, which stays in sight. `plain`:
+ * a plain voice call instead, with no scene and no delegation (the orb on Settings, Help and the other pages).
+ */
+function startCall({stay = false, plain = false} = {}) {
   if (call) return;
   if (voice === 'clone' && !clone) {
     renderClone(tr('clone.needSample'), 'error');
     if (stay) toast(tr('clone.needSampleNotice'));
     return readyNotice(tr('clone.needSampleNotice'), 'error');
   }
-  const target = selectedTarget();
+  const target = plain ? {kind: 'plain', voiceOnly: true} : selectedTarget();
   const planned = sessionPlan(target);
   if (target.kind === 'demo' && !planned.computer && !planned.pageToolsOnly && demoReadOnly()) {
     const notice = tr(target.workspace.live ? 'demo.buildNeedsServer' : 'demo.starterOnly');
     if (stay) toast(notice);
     return readyNotice(notice, 'info');
   }
-  if (target.kind === 'plain' && mode === 'delegation') {
+  if (target.kind === 'plain' && planned.callMode === 'delegation') {
     if (agentsLoading || agentsError) {
       refreshAgents();
       return readyNotice(tr('start.refreshing'));
@@ -1906,13 +1912,14 @@ function sessionPlan(target = selectedTarget()) {
       pageToolsOnly: false, appTools: false, tools: store?.tools ?? [], memories: [], instructions: store?.instructions ?? '',
       basePrompt: false, withoutTools: SERVICE_WITHOUT_TOOLS, promptLanguage: undefined, greeting: false};
   }
-  const callMode = target.kind === 'plain' ? mode : 'delegation';
+  // A plain call delegates when the switch in Chat says so; one from the orb on another page (voiceOnly) never does.
+  const callMode = target.kind !== 'plain' ? 'delegation' : target.voiceOnly ? 'qa' : mode;
   let agent;
   let computer;
   let pageToolsOnly = false;
   let own = [];
   if (target.kind === 'plain') {
-    computer = mode === 'delegation' ? selectedAgent() : undefined;
+    computer = callMode === 'delegation' ? selectedAgent() : undefined;
     agent = computer;
   } else if (target.kind === 'local') {
     // A folder on this computer: its page answers its tools. No backend joins (none could see the folder); Launch
@@ -1937,11 +1944,33 @@ function sessionPlan(target = selectedTarget()) {
   // The voice model's tools for this page go with every call but a store's and a game's (each has its own rules).
   const appTools = appToolsOn && !(target.kind === 'demo' && demoIsGame(agent));
   const tools = [...own, ...(appTools ? appSessionTools(appToolChoices()) : [])];
+  // A plain call with no backend takes the Q&A prompt (identity first), not the delegation contract's. Those tools
+  // still need the contract, so the prompt goes as the call's whole instructions, and delegate stays out.
+  const qa = target.kind === 'plain' && !computer && tools.length > 0;
   const plan = {target, callMode, sessionMode: callMode === 'delegation' || tools.length ? 'delegation' : 'qa', service: undefined,
     agent, computer, pageToolsOnly, appTools, tools, memories: target.kind === 'plain' ? [] : demoVoiceInstructions(agent, Boolean(computer)),
-    instructions: '', basePrompt: true, withoutTools: [], promptLanguage, greeting: true};
+    instructions: qa ? qaInstructions(promptLanguage) : '', basePrompt: !qa, withoutTools: qa ? ['delegate'] : [], promptLanguage,
+    greeting: true};
   plan.memories = [...plan.memories, ...sessionHooks.flatMap(hook => hook(plan)?.memories ?? [])];
   return plan;
+}
+
+/**
+ * The Q&A system prompt as the server builds it (the serving identity, then the Q&A text), and the contract's own line
+ * on using the tools it carries: this page's, in a call with no backend.
+ */
+function qaInstructions(language) {
+  const served = promptTemplate();
+  let prompt;
+  try {
+    prompt = served ? assemblePrompt(served, {mode: 'qa', language}).systemPrompt : '';
+  } catch {
+    prompt = '';
+  }
+  if (language === 'zh') {
+    return `${prompt || `${SERVING_IDENTITY.zh}你通过语音与用户交谈，直接回答用户的问题。`}\n当某个可用的前端工具能直接、完整地满足用户的请求时，使用该工具。按照每个工具的描述和输入 schema 调用。`;
+  }
+  return `${prompt || `${SERVING_IDENTITY.en} You talk with the user by voice and answer their questions directly.`}\nUse an available frontend tool when it directly and fully satisfies the user's request. Follow each tool's description and input schema.`;
 }
 
 /** The name a call goes by in the dock: the workspace, or the store. */
@@ -1959,6 +1988,7 @@ function startCallWith(plan, {stay = false, keepConversation = false} = {}) {
     readyNotice(tr('start.audioFailed'), 'error');
     return;
   }
+  audio.chime('start'); // on the tap itself, not when the server answers
   const current = {audio, voice, promptLanguage: plan.promptLanguage, attempt: 0, queuedSince: 0, captions: 0,
     mode: plan.callMode, agent: plan.agent, service: plan.service, tasks: new Map(), confirms: [], plan,
     planKey: planKey(plan), label: targetLabel(plan.target), pageToolsOnly: plan.pageToolsOnly, appTools: plan.appTools,
@@ -1978,7 +2008,6 @@ function startCallWith(plan, {stay = false, keepConversation = false} = {}) {
   begin(current).catch(error => call === current && endCall(describeStartError(error), 'error'));
 }
 
-/** The prompt language a call asks for: the interface's unless the settings name one ("server": none). */
 /** The model's prompt is in the interface's language (Language at the top right). */
 function promptLanguageChoice() {
   return language === 'zh-CN' ? 'zh' : 'en';
@@ -2264,6 +2293,8 @@ function endCall(message, level = 'info', {keep = false} = {}) {
     clearTimeout(current.retryTimer);
     current.session?.stop();
     closeCodecs(current);
+    // A call that was live says goodbye; one that pauses in the background, or never connected, does not.
+    if (current.readyAt && !keep) current.audio.chime('end');
     current.audio.stop();
     current.wakeLock?.release().catch(() => undefined);
   }
@@ -2331,7 +2362,7 @@ function wireTalking() {
   $('end').addEventListener('click', () => endCall(''));
   $('resume').addEventListener('click', resumeCall);
   $('mute').addEventListener('click', () => setMuted(!call?.audio.muted));
-  $('previewToggle').addEventListener('click', () => setPreviewMode(!previewOn));
+  $('previewToggle').addEventListener('click', () => setPreviewMode(true, previewOn && !previewFull));
   $('text').addEventListener('keydown', event => {
     if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) $('textForm').requestSubmit();
   });
@@ -2374,7 +2405,7 @@ function resetTalking({keepConversation = false} = {}) {
   const available = call?.mode === 'delegation' && preview.show(target);
   $('previewToggle').hidden = !available;
   $('callTarget').textContent = call?.label ?? '';
-  previewOn = false;
+  previewOn = previewFull = false;
   selectPane($('callPreview'), 'preview', available ? preview : undefined, $('callTabs'));
   if (call) renderConfiguration($('callConfig'), call.plan.target);
   setPreviewMode(available && ['demo', 'local'].includes(call.plan.target.kind));
@@ -2386,14 +2417,20 @@ function resetTalking({keepConversation = false} = {}) {
   setMuted(false);
 }
 
-/** Preview mode: the page fills the call area beside the conversation (on its left); the dock stays bottom right. */
-function setPreviewMode(on) {
+/**
+ * Preview mode: the page fills the call area beside the conversation (on its left). `full` hides the conversation: the
+ * page takes the whole area, the model's line runs across its foot as subtitles, and the orb and the call's buttons
+ * stay in a strip below it.
+ */
+function setPreviewMode(on, full = previewFull) {
   previewOn = Boolean(on && call && preview.active);
-  $('conversationLayout').dataset.preview = previewOn ? 'on' : 'off';
+  previewFull = previewOn && full;
+  $('conversationLayout').dataset.preview = previewFull ? 'full' : previewOn ? 'on' : 'off';
   $('callPreview').hidden = !previewOn;
   $('callTabs').hidden = !previewOn;
-  $('previewToggle').setAttribute('aria-pressed', String(previewOn));
-  $('previewToggleLabel').textContent = previewOn ? tr('preview.hide') : tr('preview.show');
+  $('previewToggle').dataset.role = previewOn ? 'conversation' : 'preview';
+  $('previewToggleLabel').textContent = !previewOn ? tr('preview.show') : previewFull ? tr('preview.showConversation')
+    : tr('preview.hideConversation');
   requestAnimationFrame(() => updateOrb(true));
 }
 
@@ -2878,9 +2915,14 @@ function runPageAppTool(current, session, frame) {
     return;
   }
   const started = performance.now();
+  // The model names the language unreliably (en for a question asked in Chinese): the conversation's last words
+  // decide, as for a site's tools, so the spoken answer comes back in the language being spoken.
+  const said = current.heard ?? '';
+  const lang = /[一-鿿]/.test(said) ? 'zh' : said.trim() ? 'en' : frame.arguments?.lang;
+  const call = frame.name === 'read_help' && lang ? {...frame, arguments: {...frame.arguments, lang}} : frame;
   let result;
   try {
-    result = runAppTool(frame, appToolApi);
+    result = runAppTool(call, appToolApi);
   } catch (error) {
     result = {ok: false, error: error.message};
   }
@@ -2909,6 +2951,12 @@ async function runFolderTool(current, session, frame) {
   session.sendToolResult(JSON.stringify(result ?? {ok: false, error: 'not one of the page tools'}));
   toolCaption(frame, {state: result?.ok === false ? 'failed' : 'done', result, ms: performance.now() - started,
     note: tr('tool.folderPage')});
+}
+
+/** The call on now, as get_settings reports it: its scene (or plain) and whether it can delegate. */
+function callDescription(current) {
+  const scene = current.service ? `service call to ${current.service.name}` : current.plan.target.workspace?.title ?? 'plain call';
+  return `${scene}, ${current.computer ? 'delegating to the backend' : 'no delegation'}`;
 }
 
 /** What change_setting accepts, for the tool's description. */
@@ -2940,8 +2988,10 @@ const appToolApi = {
       live_captions: onOff(liveCaptionsOn),
       connection_details: onOff(detailsOn),
       front_end_model: 'AmphionLive-1.0',
-      preview: call && preview.active ? onOff(previewOn) : 'no page',
+      preview: call && preview.active ? previewFull ? 'page only' : onOff(previewOn) : 'no page',
       in_call: Boolean(call),
+      // The voice, scene and delegation above are the next conversation's; this one runs as it started.
+      ...(call ? {this_call: callDescription(call)} : {}),
     };
   },
   change(name, value) {
@@ -3002,6 +3052,15 @@ const appToolApi = {
   },
   showHelp(topic) {
     openHelp(topic);
+  },
+  /** The scenes on the Scenes page, as read_help(scenes) lists them; `scene` is what change_setting takes. */
+  scenes() {
+    const scene = (id, title, about) => ({scene: id, title, about: about || ''});
+    const stores = serviceStores('en').length + serviceStores('zh').length;
+    return [scene('plain', tr('demo.plainCall'), tr('ws.plainWhat')),
+      ...demoWorkspaces().map(w => scene(w.name, w.title, w.what || w.tagline)),
+      ...(stores ? [scene('service_call', tr('ws.serviceTitle'), tr('ws.serviceTagline'))] : []),
+      ...localWorkspaces().map(w => scene(w.name, w.title, w.what))];
   },
 };
 
@@ -3363,19 +3422,25 @@ function isAdmin() {
  * A bottom sheet in place of window.confirm. Resolves true (action) / false (cancel); closeSheet(null) dismisses it
  * from code (a timeout, or the task it asked about changed).
  */
-function confirmSheet({title, body, action = tr('sheet.ok'), cancel = tr('sheet.cancel'), danger = false, note = '', dismissable = true}) {
+/**
+ * A sheet that asks, or tells: `steps` are numbered lines under the body (`code` in backticks), and an empty `cancel`
+ * leaves only the action button.
+ */
+function confirmSheet({title, body, steps, action = tr('sheet.ok'), cancel = tr('sheet.cancel'), danger = false, note = '',
+  dismissable = true}) {
   closeSheet(null);
   sheetFocus = document.activeElement;
   const sheet = $('sheet');
   $('sheetTitle').textContent = title;
-  $('sheetBody').textContent = body ?? '';
+  $('sheetBody').replaceChildren(...(body ? [node('p', '', body)] : []), ...(steps?.length ? [stepList(steps)] : []));
   $('sheetOk').textContent = action;
   $('sheetOk').dataset.danger = String(danger);
   $('sheetCancel').textContent = cancel;
+  $('sheetCancel').hidden = !cancel;
   $('sheetNote').textContent = note;
   $('sheetNote').hidden = !note;
   sheet.hidden = false;
-  $('sheetCancel').focus();
+  (cancel ? $('sheetCancel') : $('sheetOk')).focus();
   return new Promise(resolve => {
     sheetResolve = resolve;
     $('sheetOk').onclick = () => closeSheet(true);
@@ -3389,6 +3454,17 @@ function confirmSheet({title, body, action = tr('sheet.ok'), cancel = tr('sheet.
       }
     };
   });
+}
+
+/** Numbered steps, with `code` in backticks set as code. */
+function stepList(steps) {
+  const list = node('ol', 'sheet-steps');
+  for (const step of steps) {
+    const item = node('li');
+    step.split('`').forEach((part, i) => item.append(i % 2 ? node('code', '', part) : document.createTextNode(part)));
+    list.append(item);
+  }
+  return list;
 }
 
 function closeSheet(result) {
@@ -3488,7 +3564,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v56';
+const WEB_VERSION = 'v57';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
@@ -3520,43 +3596,277 @@ function selectSettingsTab(tab) {
     renderBackendSummary();
     if (!call && auth.signedIn && !agentsLoading) refreshAgents();
   }
-  if (settingsTab === 'frontend') renderFrontendModels();
+  if (settingsTab === 'frontend') {
+    renderFrontendModels();
+    loadHostFrontend();
+  }
   if (controlOk && settingsTab !== 'account') controlView.open().then(renderBackendSummary);
 }
 
-/** 设置 › 语音前端: the model this page talks to, and the others the hosts can use (set up in 本机配置). */
+/** The endpoints offered when editing the AmphionLive front end on this computer; any other ws/wss address also goes. */
+const ENDPOINTS = [
+  {id: 'online', url: 'wss://live.amphiondev.com/v1/realtime'},
+  {id: 'thisComputer', url: 'ws://127.0.0.1:8765'},
+];
+
+let editingFrontend = ''; // the card whose settings are open
+let hostFrontend; // 本机配置's view of the terminal hosts' front end (GET /control/config), on this computer
+
+/** The card the terminal hosts use: amphionlive, openai, or chatgpt (no frontend section); undefined until known. */
+function hostsUse() {
+  if (!hostFrontend) return undefined;
+  const frontend = hostFrontend.frontend;
+  if (!frontend) return 'chatgpt';
+  const provider = frontend.provider ?? 'openai-realtime';
+  return ['amphionlive-1', 'amphionlive-1-qa'].includes(provider) ? 'amphionlive' : provider === 'openai-realtime' ? 'openai' : undefined;
+}
+
+function frontendName(id) {
+  return id === 'amphionlive' ? 'AmphionLive-1.0' : id === 'openai' ? 'OpenAI Realtime' : tr('frontend.chatgpt');
+}
+
+async function loadHostFrontend() {
+  if (!controlOk) return;
+  hostFrontend = await controlView.api.call('GET', '/control/config').catch(() => hostFrontend);
+  if (view === 'tokens' && settingsTab === 'frontend') renderFrontendModels();
+}
+
+/**
+ * 设置 › 音频前端: the voice models. This page talks to AmphionLive-1.0 (its card shows where and how it authorizes);
+ * the terminal hosts use the card picked here. On this computer, opened from the 本机配置 link, a click picks one and
+ * Edit changes its settings; elsewhere a click shows how to set it up, and online the page's own model is the server's.
+ */
 function renderFrontendModels() {
-  const models = [
-    {id: 'amphionlive', name: 'AmphionLive-1.0', sub: tr('frontend.amphionlive'), badge: tr('frontend.default'), usable: true},
-    {id: 'openai', name: 'OpenAI Realtime', sub: controlOk ? tr('frontend.hostsLocal') : tr('frontend.hostsOnly'), usable: false},
-    {id: 'chatgpt', name: tr('frontend.chatgpt'), sub: controlOk ? tr('frontend.hostsLocal') : tr('frontend.hostsOnly'), usable: false},
+  const local = Boolean(methods.local);
+  const used = hostsUse();
+  const cards = [
+    {id: 'amphionlive', sub: tr('frontend.amphionlive')},
+    {id: 'openai', sub: tr('frontend.openaiSub')},
+    {id: 'chatgpt', sub: tr('frontend.chatgptSub')},
   ];
-  $('frontendModels').replaceChildren(...models.map(model => {
-    const option = document.createElement('div');
-    option.className = 'model-option';
-    option.setAttribute('role', 'radio');
-    option.setAttribute('aria-checked', String(model.usable));
-    option.setAttribute('aria-disabled', String(!model.usable));
-    const text = document.createElement('span');
-    text.className = 'item-text';
-    const title = document.createElement('span');
-    title.className = 'item-title';
-    title.textContent = model.name;
-    const sub = document.createElement('span');
-    sub.className = 'item-sub';
-    sub.textContent = model.sub;
-    text.append(title, sub);
+  $('frontendModels').replaceChildren(...cards.map(card => {
+    const option = node('div', 'model-option');
+    option.setAttribute('role', 'listitem');
+    option.dataset.card = card.id;
+    // The dot marks what the terminal hosts use; until that is known (and online), the page's own model.
+    option.dataset.on = String(card.id === (used ?? 'amphionlive'));
+    const pick = node('button', 'model-pick');
+    pick.type = 'button';
+    pick.append(node('span', 'item-title', frontendName(card.id)), node('span', 'item-sub', card.sub));
+    pick.addEventListener('click', () => pickFrontend(card.id));
+    const text = node('span', 'item-text');
+    text.append(pick);
+    const tags = node('span', 'model-tags');
+    if (card.id === 'amphionlive') tags.append(node('span', 'model-tag', tr('frontend.tagPage')));
+    if (card.id === used) tags.append(node('span', 'model-tag', tr('frontend.tagHosts')));
+    if (tags.childElementCount) text.append(tags);
+    if (editingFrontend === card.id) text.append(card.id === 'amphionlive' ? endpointForm() : openaiForm());
+    else if (card.id === 'amphionlive') text.append(endpointDetails());
+    else if (card.id === 'openai' && used === 'openai') text.append(openaiDetails());
+    else if (card.id === 'chatgpt' && hostFrontend) text.append(chatgptDetails());
     option.append(text);
-    if (model.badge) {
-      const badge = document.createElement('span');
-      badge.className = 'badge';
-      badge.dataset.state = 'active';
-      badge.textContent = model.badge;
-      option.append(badge);
+    if (local && !editingFrontend && card.id !== 'chatgpt') {
+      const edit = node('button', 'pill-btn model-edit');
+      edit.type = 'button';
+      edit.append(icon('pencil'), document.createTextNode(tr('endpoint.edit')));
+      edit.addEventListener('click', () => editFrontend(card.id));
+      option.append(edit);
     }
+    // The whole card answers a click, except what is inside it to press or fill in.
+    option.addEventListener('click', event => {
+      if (!event.target.closest('button, a, input, select, textarea, label, form')) pickFrontend(card.id);
+    });
     return option;
   }));
-  $('frontendStatus').textContent = `${tr('frontend.server', {url: serverUrl()})} · ${$('statusText').textContent}`;
+  $('frontendStatus').textContent = $('statusText').textContent;
+}
+
+function editFrontend(id) {
+  if (!controlOk) return showFrontendHelp(id);
+  editingFrontend = id;
+  renderFrontendModels();
+  $('frontendModels').querySelector('.endpoint-form :is(select, input)')?.focus();
+}
+
+/**
+ * A card was clicked. On this computer with 本机配置 it becomes what the terminal hosts use (OpenAI Realtime asks for
+ * its key and model first; ChatGPT voice needs Codex CLI signed in). Otherwise: how to set it up.
+ */
+async function pickFrontend(id) {
+  if (editingFrontend) return;
+  if (!methods.local || !controlOk) {
+    if (id !== 'amphionlive') showFrontendHelp(id);
+    else if (methods.local) toast(tr('endpoint.needsLink'), 5000);
+    return;
+  }
+  if (!hostFrontend) await loadHostFrontend();
+  const used = hostsUse();
+  if (id === used) return id === 'chatgpt' ? undefined : editFrontend(id);
+  if (id === 'openai') return editFrontend('openai');
+  if (id === 'chatgpt' && !hostFrontend?.codexLogin) return showFrontendHelp('chatgpt');
+  if (id === 'amphionlive' && !methods.model) return editFrontend('amphionlive');
+  try {
+    hostFrontend = await controlView.api.call('POST', '/control/frontend', {use: id});
+    renderFrontendModels();
+    toast(tr('frontend.hostsNow', {name: frontendName(id)}), 5000);
+  } catch (error) {
+    toast(error.message, 6000);
+  }
+}
+
+/** Where a front end cannot be set up from this page: the steps for the terminal hosts. */
+function showFrontendHelp(id) {
+  const name = frontendName(id);
+  const here = !methods.local ? tr('frontendHelp.computer', {name}) : controlOk ? tr('frontendHelp.again', {name})
+    : tr('frontendHelp.here', {name});
+  const steps = id === 'openai' ? [tr('frontendHelp.openai1'), here, tr('frontendHelp.openaiCli'), tr('frontendHelp.start')]
+    : [tr('frontendHelp.chatgpt1'), here, tr('frontendHelp.chatgptCli'), tr('frontendHelp.start')];
+  confirmSheet({title: tr(`frontendHelp.${id}Title`), steps, action: tr('sheet.ok'), cancel: ''});
+}
+
+/** A card's settings as rows of label and value. */
+function settingRows(rows, extra) {
+  const list = node('dl', 'model-endpoint');
+  for (const [label, value, mono] of rows) {
+    const item = node('div');
+    item.append(node('dt', '', label), node('dd', mono ? 'mono' : '', value));
+    list.append(item);
+  }
+  if (extra) list.append(extra);
+  return list;
+}
+
+/** Where the page's voice model is and how it authorizes; online, set by the server. */
+function endpointDetails() {
+  const local = Boolean(methods.local);
+  let lock;
+  if (!local) {
+    lock = node('p', 'model-lock');
+    lock.append(icon('lock'), document.createTextNode(tr('endpoint.locked')));
+  }
+  return settingRows([
+    [tr('endpoint.address'), local ? methods.model?.url ?? ENDPOINTS[1].url : serverUrl(), true],
+    [tr('endpoint.auth'), !local ? tr('endpoint.account') : methods.model?.key ? tr('endpoint.keySaved') : tr('endpoint.noKey')],
+  ], lock);
+}
+
+function openaiDetails() {
+  const frontend = hostFrontend?.frontend ?? {};
+  return settingRows([
+    ['Base URL', frontend.baseUrl || 'https://api.openai.com/v1', true],
+    [tr('frontend.model'), frontend.model || tr('frontend.byDefault')],
+    [tr('frontend.voice'), frontend.voice || tr('frontend.byDefault')],
+    [tr('frontend.apiKey'), hostFrontend?.apiKey?.set ? tr('endpoint.keySaved') : tr('endpoint.noKey')],
+  ]);
+}
+
+function chatgptDetails() {
+  return settingRows([[tr('frontend.codexLogin'), hostFrontend.codexLogin ? tr('frontend.codexSignedIn') : tr('frontend.codexSignedOut')]]);
+}
+
+/** A settings form inside a card: its fields, an error line, Cancel and Save (which runs `save`). */
+function cardForm(fields, save) {
+  const form = node('form', 'endpoint-form');
+  form.autocomplete = 'off';
+  const error = node('p', 'error-text');
+  error.hidden = true;
+  const actions = node('div', 'endpoint-actions');
+  const cancel = node('button', 'btn btn-quiet', tr('endpoint.cancel'));
+  cancel.type = 'button';
+  cancel.addEventListener('click', () => {
+    editingFrontend = '';
+    renderFrontendModels();
+  });
+  const submit = node('button', 'btn btn-primary', tr('endpoint.save'));
+  submit.type = 'submit';
+  actions.append(cancel, submit);
+  form.append(...fields, error, actions);
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    submit.disabled = true;
+    try {
+      const message = await save();
+      editingFrontend = '';
+      renderFrontendModels();
+      toast(message, 5000);
+    } catch (failure) {
+      error.textContent = failure.message;
+      error.hidden = false;
+      submit.disabled = false;
+    }
+  });
+  return form;
+}
+
+function formField(label, control, note) {
+  const wrap = node('label', 'stack-8');
+  wrap.append(node('span', 'label', label), control);
+  if (note) wrap.append(node('span', 'note', note));
+  return wrap;
+}
+
+function cardInput(type, value, placeholder) {
+  const input = node('input', 'input mono');
+  input.type = type;
+  input.value = value ?? '';
+  input.placeholder = placeholder ?? '';
+  if (type === 'password') input.autocomplete = 'new-password';
+  return input;
+}
+
+/** The page's AmphionLive server and its key (本机配置: web.json and the .env; the hosts on AmphionLive follow). */
+function endpointForm() {
+  const current = methods.model?.url ?? '';
+  const preset = ENDPOINTS.find(endpoint => endpoint.url === current);
+  const select = node('select', 'input');
+  for (const endpoint of [...ENDPOINTS, {id: 'custom'}]) {
+    const option = node('option', '', endpoint.url ? `${tr(`endpoint.${endpoint.id}`)} · ${endpoint.url}` : tr('endpoint.custom'));
+    option.value = endpoint.id;
+    option.selected = endpoint.id === (preset?.id ?? 'custom');
+    select.append(option);
+  }
+  const custom = cardInput('url', preset ? '' : current, 'ws://… / wss://…');
+  custom.hidden = Boolean(preset);
+  select.addEventListener('change', () => {
+    custom.hidden = select.value !== 'custom';
+    if (!custom.hidden) custom.focus();
+  });
+  const endpoint = formField(tr('endpoint.address'), select);
+  endpoint.append(custom);
+  const key = cardInput('password', '', methods.model?.key ? tr('endpoint.keyKeep') : tr('endpoint.keyNone'));
+  const remove = node('label', 'check');
+  const removeBox = node('input');
+  removeBox.type = 'checkbox';
+  remove.append(removeBox, document.createTextNode(` ${tr('endpoint.removeKey')}`));
+  remove.hidden = !methods.model?.key;
+  return cardForm([endpoint, formField(tr('endpoint.key'), key, tr('endpoint.keyNote')), remove], async () => {
+    const url = select.value === 'custom' ? custom.value.trim() : ENDPOINTS.find(e => e.id === select.value).url;
+    if (!/^wss?:\/\/[^\s]+$/.test(url)) throw new Error(tr('endpoint.badUrl'));
+    const typed = key.value.trim();
+    await controlView.api.call('PUT', '/control/web-model',
+      {websocketUrl: url, ...(typed ? {apiKey: typed} : removeBox.checked ? {apiKey: null} : {})});
+    const fresh = await auth.methods();
+    if (fresh.model) methods = {...methods, model: fresh.model};
+    await loadHostFrontend();
+    refreshStatus();
+    return tr('endpoint.saved');
+  });
+}
+
+/** OpenAI Realtime for the terminal hosts: saving picks it (its key in the .env as LIVECODE_REALTIME_API_KEY). */
+function openaiForm() {
+  const frontend = hostsUse() === 'openai' ? hostFrontend?.frontend ?? {} : {};
+  const baseUrl = cardInput('url', frontend.baseUrl, 'https://api.openai.com/v1');
+  const model = cardInput('text', frontend.model, 'gpt-realtime-2.1-mini');
+  const voice = cardInput('text', frontend.voice, 'marin');
+  const saved = hostsUse() === 'openai' && hostFrontend?.apiKey?.set;
+  const key = cardInput('password', '', saved ? tr('endpoint.keyKeep') : tr('frontend.keyRequired'));
+  return cardForm([formField('Base URL', baseUrl), formField(tr('frontend.model'), model), formField(tr('frontend.voice'), voice),
+    formField(tr('frontend.apiKey'), key, tr('frontend.apiKeyNote'))], async () => {
+    hostFrontend = await controlView.api.call('POST', '/control/frontend', {use: 'openai',
+      settings: {baseUrl: baseUrl.value, model: model.value, voice: voice.value}, ...(key.value.trim() ? {apiKey: key.value.trim()} : {})});
+    return tr('frontend.hostsNow', {name: 'OpenAI Realtime'});
+  });
 }
 
 const REPO_URL = 'https://github.com/AmphionTeam/AmphionLive';
@@ -3831,11 +4141,20 @@ function wireHelp() {
     section.tabIndex = -1;
     const heading = document.createElement('h2');
     heading.textContent = title;
-    const body = document.createElement('p');
-    body.textContent = text;
-    section.append(heading, body);
+    section.append(heading, ...helpBlocks(text));
     return section;
   }));
+}
+
+/** A Help body as the page shows it: paragraphs split by blank lines, and a list where every line starts "- ". */
+function helpBlocks(text) {
+  return text.split(/\n{2,}/).map(block => {
+    const lines = block.split('\n');
+    if (!lines.every(line => line.startsWith('- '))) return node('p', '', block);
+    const list = node('ul');
+    list.append(...lines.map(line => node('li', '', line.slice(2))));
+    return list;
+  });
 }
 
 function openHelp(topic) {

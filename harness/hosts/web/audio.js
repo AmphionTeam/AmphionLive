@@ -7,6 +7,7 @@
 
 import {messages} from './i18n.js';
 import TEXT from './locales/audio.js';
+import {playCallSound} from './sounds.js';
 
 const t = messages(TEXT);
 
@@ -135,6 +136,13 @@ export class AudioIO {
     this.playback?.port.postMessage({type: 'flush'});
   }
 
+  /** A call sound (sounds.js: 'start' or 'end') on this call's output; stop() lets it ring out before closing. */
+  chime(kind, set) {
+    if (!this.ctx) return;
+    const seconds = playCallSound(this.ctx, kind, set);
+    this.ringsUntil = Math.max(this.ringsUntil ?? 0, performance.now() + seconds * 1000);
+  }
+
   /** How much speech to buffer before playing (never more than the player's default). */
   setPrime(ms) {
     if (Number.isFinite(ms) && ms > 0) this.playback?.port.postMessage({type: 'prime', ms});
@@ -158,6 +166,8 @@ export class AudioIO {
     }
     if (this.ctx) {
       this.ctx.onstatechange = null;
+      const ringing = (this.ringsUntil ?? 0) - performance.now();
+      if (ringing > 0) await new Promise(done => setTimeout(done, ringing));
       await this.ctx.close().catch(() => undefined);
     }
     this.ctx = undefined;

@@ -266,6 +266,53 @@ describe('control.mjs', () => {
       expect(reply.body.frontend.websocketUrl).toBe(`ws://10.0.0.2:8765/?token=${MASK}`);
     });
 
+    it('saves an AmphionLive server\'s key in the .env, replaces it, and removes it when asked', async () => {
+      mkdirSync(join(home, '.config', 'livecode'), {recursive: true});
+      const env = join(home, '.config', 'livecode', '.env');
+      writeFileSync(env, 'OTHER=1\n');
+      const frontend = {provider: 'amphionlive-1', websocketUrl: 'wss://live.example/v1/realtime'};
+      await call('PUT', '/control/config', {body: {frontend, apiKey: 'lck_first'}});
+      expect(readFileSync(env, 'utf8')).toContain('LIVECODE_REALTIME_API_KEY=lck_first');
+      const replaced = await call('PUT', '/control/config', {body: {frontend, apiKey: 'lck_second'}});
+      expect(replaced.body.apiKey).toMatchObject({set: true});
+      expect(readFileSync(env, 'utf8')).not.toContain('lck_first');
+      const removed = await call('PUT', '/control/config', {body: {frontend, apiKey: null}});
+      expect(removed.body.apiKey).toMatchObject({set: false});
+      expect(readFileSync(env, 'utf8')).toBe('OTHER=1\n');
+      expect(statSync(env).mode & 0o777).toBe(0o600);
+    });
+
+    it('keeps the page on AmphionLive while the hosts switch to ChatGPT voice or OpenAI Realtime', async () => {
+      const dir = join(home, '.config', 'livecode');
+      mkdirSync(dir, {recursive: true});
+      const env = join(dir, '.env');
+      // Saved the earlier way: the hosts' AmphionLive front end, its key under the default name.
+      writeFileSync(file(), JSON.stringify({frontend: {provider: 'amphionlive-1', websocketUrl: 'wss://live.example/v1/realtime'}}));
+      writeFileSync(env, 'LIVECODE_REALTIME_API_KEY=lck_page\n');
+      const chatgpt = await call('POST', '/control/frontend', {body: {use: 'chatgpt'}});
+      expect(chatgpt.status).toBe(200);
+      expect(JSON.parse(readFileSync(file(), 'utf8'))).toEqual({});
+      expect(JSON.parse(readFileSync(join(dir, 'web.json'), 'utf8')).model.websocketUrl).toBe('wss://live.example/v1/realtime');
+      expect(readFileSync(env, 'utf8')).toBe('LIVECODE_AMPHIONLIVE_API_KEY=lck_page\n');
+      // OpenAI Realtime wants a key of its own, kept apart from the page's.
+      expect((await call('POST', '/control/frontend', {body: {use: 'openai'}})).body.error).toBe('key_required');
+      await call('POST', '/control/frontend', {body: {use: 'openai', settings: {voice: 'cedar'}, apiKey: 'sk-openai'}});
+      expect(JSON.parse(readFileSync(file(), 'utf8')).frontend).toEqual({provider: 'openai-realtime', voice: 'cedar'});
+      expect(readFileSync(env, 'utf8')).toContain('LIVECODE_AMPHIONLIVE_API_KEY=lck_page');
+      expect(readFileSync(env, 'utf8')).toContain('LIVECODE_REALTIME_API_KEY=sk-openai');
+      // Back on AmphionLive, the hosts follow the page's server and key.
+      await call('POST', '/control/frontend', {body: {use: 'amphionlive'}});
+      expect(JSON.parse(readFileSync(file(), 'utf8')).frontend).toEqual({provider: 'amphionlive-1',
+        websocketUrl: 'wss://live.example/v1/realtime', apiKeyEnv: 'LIVECODE_AMPHIONLIVE_API_KEY'});
+      // A new page server and key: the hosts on AmphionLive move with it.
+      const moved = await call('PUT', '/control/web-model', {body: {websocketUrl: 'ws://127.0.0.1:18765/v1/realtime', apiKey: 'lck_new'}});
+      expect(moved.body.model).toEqual({url: 'ws://127.0.0.1:18765/v1/realtime', key: true});
+      expect(JSON.parse(readFileSync(file(), 'utf8')).frontend.websocketUrl).toBe('ws://127.0.0.1:18765/v1/realtime');
+      expect(readFileSync(env, 'utf8')).toContain('LIVECODE_AMPHIONLIVE_API_KEY=lck_new');
+      expect((await call('PUT', '/control/web-model', {body: {websocketUrl: 'http://nope'}})).status).toBe(400);
+      expect(statSync(env).mode & 0o777).toBe(0o600);
+    });
+
     it('saves the interface language for every host and removes it for auto', async () => {
       const zh = await call('PUT', '/control/config', {body: {frontend: null, language: 'zh-CN'}});
       expect(zh.body).toMatchObject({language: 'zh-CN', other: []});

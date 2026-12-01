@@ -141,3 +141,9 @@ python3 -m unittest discover -s tests -p test_conversation.py -q
 
 该更新不包含未通过的音频重听或上下文快照实验。H20 继续使用模型 yield 加 Silero 声学确认，
 主动 VAD 补充与 ASR 均关闭；重叠插话漏答仍属于已知限制。
+
+### 用户追问时的工具结果
+
+网关验证执行端返回的 `conversation` 封套后，调用 `runtime.tool_input_origin(link, frame)`。有返回值时，将其作为可选的整型 `tool_call_frame` 附在发给模型的 `input.text(role=tool)` 上。它是同一会话中发起该委派的模型帧号。关联来自网关保存的调用记录。已有客户端可以继续发送普通工具结果。
+
+模型在读取带有关联的结果前检查麦克风。沿用已有 Silero 检测，连续 3 个静音帧分开两段话，累计 8 个有声帧（640 ms）确认新的话段。如果新的话段开始于原委派之后，模型发出 `input.deferred`，含 `tool_call_frame` 和 `reason=new_user_turn`。旧结果保留在任务卡里。新委派的结果按自己的起始帧判断。这是声学判断，较长的附和也可能被视为新话段。

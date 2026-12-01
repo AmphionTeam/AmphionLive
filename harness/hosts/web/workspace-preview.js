@@ -737,10 +737,22 @@ export class WorkspacePreview {
     this.statusLine.textContent = text;
   }
 
-  /** The model's current line, shown across the bottom of the page; '' clears it. */
+  /** The model's current line, shown across the bottom of the page as subtitles (its end); '' clears it. */
   caption(text) {
-    this.captionLine.textContent = text ?? '';
+    this.captionLine.textContent = subtitleTail(text);
   }
+}
+
+/** The end of a line as subtitles show it: from a sentence start, about two lines long, or its last words after "…". */
+export function subtitleTail(text) {
+  const line = String(text ?? '').trim();
+  const max = /[㐀-鿿]/.test(line) ? 60 : 140;
+  if (line.length <= max) return line;
+  const start = line.length - max;
+  const sentence = line.slice(start).search(/[。！？.!?]\s*\S/);
+  if (sentence >= 0) return line.slice(start + sentence + 1).trim();
+  const space = line.indexOf(' ', start);
+  return `…${line.slice(space >= 0 && space - start < 24 ? space + 1 : start)}`;
 }
 
 /** In a page-tools-only call, a trailing delegate can echo a question the model has just answered.

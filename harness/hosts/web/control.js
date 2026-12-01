@@ -490,6 +490,11 @@ export class ControlView {
     if (FLEXISLM.includes(d.provider)) {
       fields.push(field('websocketUrl', t('settings.websocketUrl'), {type: 'url', required: true, placeholder: webModel ?? 'ws://127.0.0.1:8765'},
         webModel && !d.websocketUrl ? t('settings.websocketHint') : null));
+      // A hosted server (live.amphiondev.com) takes an SK; this page and the hosts send it, a model server of
+      // your own needs none.
+      fields.push(field('apiKey', t('settings.serverKey', {env: config.apiKey?.env ?? 'LIVECODE_REALTIME_API_KEY'}),
+        {type: 'password', placeholder: config.apiKey?.set ? t('settings.keySaved') : t('settings.optional'), autocomplete: 'new-password'},
+        t('settings.serverKeyNote')));
       fields.push(h('div.stack-8', h('span.label', t('settings.voice')), h('div.chips', {role: 'radiogroup', 'aria-label': t('settings.voice')},
         FLEXISLM_VOICES.map(voice => h('button.chip', {type: 'button', role: 'radio',
           'aria-checked': String((d.voice || 'serena') === voice.id),
@@ -542,7 +547,7 @@ export class ControlView {
       for (const key of shown) frontend[key] = d[key] || null;
     }
     const body = {frontend, language: d.language};
-    if (d.provider === 'openai-realtime' && d.apiKey && d.apiKey !== MASK) body.apiKey = d.apiKey;
+    if ((d.provider === 'openai-realtime' || FLEXISLM.includes(d.provider)) && d.apiKey && d.apiKey !== MASK) body.apiKey = d.apiKey;
     this.saving = true;
     this.saveResult = undefined;
     this.render('settings');

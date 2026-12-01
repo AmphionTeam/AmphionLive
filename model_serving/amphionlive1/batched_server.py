@@ -59,6 +59,7 @@ from amphionlive1.long_session import add_long_arguments
 from amphionlive1.pcm_ingress import PcmIngress
 from amphionlive1.recording import CallRecorder, recording_health, record_name, source_commit
 from amphionlive1.tool_hold import ToolHold, add_tool_hold_argument
+from amphionlive1.tool_turn import tool_origin
 from amphionlive1.voice_clone import save_voice_sample
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_context
@@ -454,7 +455,7 @@ class BatchedServer:
                                                or not 0 < len(spoken) <= 600
                                                or not str(frame['text']).startswith('result ')):
                         raise ValueError('invalid spoken tool result')
-                    item = (frame['role'], str(frame['text']), spoken)
+                    item = (frame['role'], str(frame['text']), spoken, tool_origin(frame))
                     if item[0] != 'tool' or not hold.offer(item, time.monotonic()):
                         self.engine.insert(sid, *item)
                 elif frame.get('type') == 'session.end':
