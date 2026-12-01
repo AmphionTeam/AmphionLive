@@ -107,6 +107,12 @@ to latest version":
   It now accepts both origins; each preview's CSP uses the host it was asked under, and both may frame it. Backup:
   `workspace_service.py.bak-20261201-live`; the note is in `operations/domain-live-20261201/README.md`.
 
+Updated again on 2026-12-01 (~14:00 China time), at the request "squash this onto main and update H20":
+`/var/www/amphionlive-1.0-web-20261201-2/`, built from `9833ee6` (main `6ede975`). The fourhz scene now has 32 pages
+(the API docs of every product and mode), and the header reads AmphionLive Workspace. Config backup:
+`/etc/nginx/livecode-https.conf.bak-20261201-web3`; checked under both names with no call open. The tar was made with
+`COPYFILE_DISABLE=1 … --no-xattrs`, so no `._*` files came along.
+
 To roll back to the 2026-11-30 release: `sudo cp -a /etc/nginx/livecode-https.conf.bak-20261201-web2
 /etc/nginx/conf.d/livecode-https.conf && sudo nginx -t && sudo systemctl reload nginx`.
 
