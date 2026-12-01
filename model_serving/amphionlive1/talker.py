@@ -7,7 +7,7 @@ wrote it, through the bridge) and decodes one patch, or stalls until the next to
 
 - ``('prepare', rid)``: allocate a reply turn, with no patch due until its ``start``. As in V2 serving, the
   interleave prefix and first text token enter the LLM together. A tool-only reply gets ``end`` and makes no sound.
-- ``('start', rid, f)``: a reply opened at frame ``f``; its first patch is due ``SPEECH_DELAY_FRAMES`` later.
+- ``('start', rid, f[, user_turn])``: a reply opened at frame ``f``; its first patch is due ``SPEECH_DELAY_FRAMES`` later.
 - ``('token', rid, token, hidden)``: one reply text token and the Thinker state that wrote it.
 - ``('finished', rid)``: the reply's ``<|im_end|>``.
 - ``('next_patch', rid, f)``: a tool call moved the reply's first patch.
@@ -372,7 +372,18 @@ def voice_condition(model, wave16: torch.Tensor, device):
     return dots._prepare_prompt_conditioning(ref48.to(device), use_prompt_prefill=False).g_cond
 
 
+def repeat_forms(text: str) -> tuple[str, ...]:
+    """Complete utterances eligible for an exact playback match, including the recorded Mandarin variant."""
+    text = text.strip()
+    for phrase, equivalent in (('，没法查', '，查不了'), ('，查不了', '，没法查')):
+        if text.count(phrase) == 1:
+            return text, text.replace(phrase, equivalent)
+    return (text,)
+
+
 class TalkerWorker:
+    # Only a fully spoken reply in this user turn can suppress its immediate successor.
+    last_spoken_turn, last_spoken_forms = None, ()
     # A worker made without __init__ (tests, tools) behaves as before reply queueing: one reply, cut by the next.
     overlap, gap_samples, waiting = 'cut', 0, ()
     run_ahead_frames, trim_lead_samples, real_f, deferred = 0, 0, None, ()
@@ -454,6 +465,7 @@ class TalkerWorker:
                     target['talker'] = self._new_turn()
                     self.reply = target
             if kind == 'start':
+                target['user_turn'] = message[3] if len(message) > 3 else None
                 target['next_patch'] = message[2] + 1 + dx.SPEECH_DELAY_FRAMES
             return []
         if kind == 'frame':
@@ -466,6 +478,7 @@ class TalkerWorker:
         if target is None:
             return []
         if kind == 'yield':
+            self.last_spoken_turn, self.last_spoken_forms = None, ()
             # The user cut in: the speaking reply stops at its next step and the waiting ones never speak.
             dropped = [('done', waiting['rid'], 'yield') for waiting in self.waiting]
             self.waiting = []
@@ -488,6 +501,8 @@ class TalkerWorker:
         elif kind == 'finished':
             reply['text_finished'] = True
             reply['dots'] = None       # a held-back trailing number is final now
+            if reply['text'].strip() in reply.pop('repeat_candidates', ()):
+                return [('retract', reply['rid'])]
         elif kind == 'next_patch':
             reply['next_patch'] = message[2]
         elif kind == 'end':
@@ -662,10 +677,28 @@ class TalkerWorker:
     def finish_frame(self, plan: dict, status: str, audio: list) -> list[tuple]:
         reply, rid, f, final = plan['reply'], plan['rid'], plan['f'], plan['final']
         out = list(audio)
-        if reply.get('gap') and any(item[0] == 'audio' or (item[0] == 'audio_pending' and item[4]) for item in out):
-            # A queued reply's first sound: the silence between it and the reply before it.
-            out.insert(0, ('audio', rid, f, torch.zeros(self.gap_samples)))
+        if out and 'mute_repeat' not in reply and any(
+                item[0] == 'audio' or (item[0] == 'audio_pending' and item[4]) for item in out):
+            # Decide exactly when the first playable patch would leave. A streaming prefix always plays.
+            turn = reply.get('user_turn')
+            reply['mute_repeat'] = bool(turn is not None and turn == self.last_spoken_turn
+                                        and reply['text_finished'] and reply['text'].strip() in self.last_spoken_forms)
+            if reply['mute_repeat']:
+                if self.log is not None:
+                    self.log(f'[talker] reply {rid}: suppressed repeated speech')
+            else:
+                if turn is not None and turn == self.last_spoken_turn and not reply['text_finished']:
+                    prefix = reply['text'].strip().rstrip('�')
+                    if any(form.startswith(prefix) for form in self.last_spoken_forms):
+                        # Only the player knows if this already-sent audio is still entirely in its queue.
+                        reply['repeat_candidates'] = self.last_spoken_forms
+                self.last_spoken_turn, self.last_spoken_forms = None, ()
+                if reply.get('gap'):
+                    out.insert(0, ('audio', rid, f, torch.zeros(self.gap_samples)))
             reply['gap'] = False
+        if reply.get('mute_repeat'):
+            # The deferred vocoder must still consume its patch. The Thinker, Talker, and yield clocks stay in sync.
+            out = [(*item[:4], False) for item in out if item[0] == 'audio_pending']
         reply['trace'].append((f, status, time.perf_counter() - plan['tick'], plan['lag']))
         if status == 'stall':
             reply['next_patch'] = f + 1
@@ -673,12 +706,17 @@ class TalkerWorker:
             reply['pushed'] += int(final)
             reply['next_patch'] = f if plan['preroll'] else f + dx.FRAMES_PER_PATCH
             if status == 'eos':
+                if (reply.get('user_turn') is not None and plan['args'][2] and reply['pushed']
+                        and reply.get('mute_repeat') is False):
+                    self.last_spoken_turn = reply['user_turn']
+                    self.last_spoken_forms = repeat_forms(reply['text'])
                 if self.reply is reply:
                     self._report()
                     self.reply = None
                     if self.waiting:
                         self._promote(f)
-                out.append(('done', rid, 'eos'))
+                done = ('done', rid, 'eos')
+                out.append((*done, 'repeat') if reply.get('mute_repeat') else done)
         return out
 
 

@@ -27,7 +27,7 @@
  *   binary: microphone, PCM16 little-endian mono 16 kHz, any packet size, sent continuously after session.ready.
  *        The microphone is the model's clock: one 80 ms frame runs per 80 ms of audio received, so while muted
  *        the client keeps sending silence. If audio stops, the conversation stops.
- *   {"type":"input.text","role":"user","text":"..."}           typed text, read before the next frame
+ *   {"type":"input.text","role":"user","text":"...","respond":true}  submit typed text and request a reply
  *   {"type":"session.update","session_tools"?:[...],"without_tools"?:[...],"voice"?:"default","voice_sample"?:"<b64>"}
  *        change the call without hanging up, when session.ready lists it in "session_update" (["session_tools",
  *        "voice"]); session.updated confirms, error code session_update_* refuses and the call goes on
@@ -245,7 +245,8 @@ export async function probeHealth(httpBase, token, fetchImpl = globalThis.fetch,
 export class DuplexSession {
   constructor({url, token, credential, voice = 'serena', mode = 'qa', promptLanguage, agentId, voiceprint, memories = [], tools = [],
     instructions = '', basePrompt = true, withoutTools = [], voiceSample = '', greeting = true, showPrompt = true, WebSocketImpl = globalThis.WebSocket, readyTimeoutMs = READY_TIMEOUT_MS, protocols = [],
-    extras = {}, query = {}} = {}) {
+    extras = {}, query = {}, playbackEdits = false} = {}) {
+    this.playbackEdits = playbackEdits;
     this.extras = extras; // a deployment's own session.start fields (app.js onSessionStart), never ones set above
     this.query = query; // and its own socket address parameters
     this.agentId = agentId;
@@ -326,6 +327,7 @@ export class DuplexSession {
       this.emit('transport', {transport: this.transport});
       this.setState('starting');
       const start = {type: 'session.start', mode: this.mode, voice: this.voice, greeting: this.greeting};
+      if (this.playbackEdits && this.transport === 'pcm') start.playback_edits = true;
       if (this.mode === 'delegation') start.agent_id = this.agentId;
       if (this.promptLanguage) start.prompt_language = this.promptLanguage;
       if (this.voiceprint) start.voiceprint = this.voiceprint;
@@ -397,6 +399,11 @@ export class DuplexSession {
         } catch {
           // Invalid optional audio should not end the conversation.
         }
+        return;
+      case 'audio.segment':
+      case 'audio.retract':
+        if (this.playbackEdits && this.transport === 'pcm' && this.ready && !this.suppressed && typeof frame.id === 'string')
+          this.emit(frame.type, frame.id);
         return;
       case 'reply.started':
         this.suppressed = false;
@@ -512,7 +519,7 @@ export class DuplexSession {
   sendText(text) {
     const trimmed = String(text ?? '').trim();
     if (!trimmed || !this.ready) return false;
-    return this.sendJson({type: 'input.text', role: 'user', text: trimmed});
+    return this.sendJson({type: 'input.text', role: 'user', text: trimmed, respond: true});
   }
 
   /** Delegation: the result of one of this page's session tools, which the model reads as a tool message. */

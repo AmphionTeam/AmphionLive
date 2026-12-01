@@ -45,7 +45,7 @@ export function appSessionTools({voices, scenes}) {
     parameters: {type: 'object', additionalProperties: false, required: ['name', 'value'], properties: {
       name: {type: 'string', enum: SETTINGS}, value: {type: 'string'}}}},
     {name: 'read_help', description: 'Read the Help entry on a feature of AmphionLive, to explain what it does or how '
-      + `to use it, and open it on the Help page. Topics: ${HELP_TOPICS.join(', ')} (duplex: what a full-duplex model is; `
+      + `to use it, and open it on the Help page. The language topic explains the interface language selector. Topics: ${HELP_TOPICS.join(', ')} (duplex: what a full-duplex model is; `
       + 'scenes: what a call can start with, and the ones there are). Answer briefly, in your own words, from the returned '
       + '`say`; the Help page, now open, has the details.',
     parameters: {type: 'object', additionalProperties: false, required: ['topic', 'lang'], properties: {

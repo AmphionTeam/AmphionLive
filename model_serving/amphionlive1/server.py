@@ -442,7 +442,8 @@ class Server:
                         record['voice_sample'] = len(str(record['voice_sample']))
                     recorder.event(record)
                 if frame.get('type') == 'input.text' and frame.get('role') in ('user', 'tool') and frame.get('text'):
-                    work.put(('insert', frame['role'], str(frame['text']), tool_origin(frame)))
+                    respond = frame['role'] == 'user' and frame.get('respond') is True
+                    work.put(('insert', frame['role'], str(frame['text']), tool_origin(frame), respond))
                 elif frame.get('type') == 'session.update':
                     # batched_server changes tools and voice in place; one session here has no such switch. Not fatal.
                     out.put_nowait({'type': 'error', 'code': 'session_update_unsupported',
@@ -490,11 +491,13 @@ class Server:
         pending_inputs = []
 
         def read_input(item):
-            _, role, text, origin = item
+            _, role, text, origin, respond = item
             if session.spoken_turns.supersedes(origin):
                 emit(deferred_result(origin, session.f))
                 return
             session.insert(role, text)
+            if respond:
+                session.typed_reply_pending = True
             if self.long is not None:
                 self.long.on_insert(role, text)
             emit({'type': 'input.read', 'role': role, 'frame': session.f})

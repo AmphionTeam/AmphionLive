@@ -60,8 +60,8 @@ def worker(monkeypatch, overlap='queue'):
     return w, turns
 
 
-def say(w, rid, f, text):
-    for message in [('prepare', rid), ('start', rid, f), *[('token', rid, c, torch.zeros(2)) for c in text],
+def say(w, rid, f, text, *turn):
+    for message in [('prepare', rid), ('start', rid, f, *turn), *[('token', rid, c, torch.zeros(2)) for c in text],
                     ('finished', rid)]:
         w.handle(message)
 
@@ -193,3 +193,115 @@ def test_batched_session_cuts_the_reply_the_user_talked_over(monkeypatch):
         batched_engine.BatchedSession._finish_reply(state, 'next_reply')
         assert sent == [(expected, 1)]
         assert (1 in state.draining) != speech
+
+
+def test_repeated_audio_is_silent_only_in_the_same_turn(monkeypatch):
+    w, _ = worker(monkeypatch)
+    first = '抱歉，我这边没有天气工具，没法查今天的天气。'
+    second = first.replace('没法查', '查不了')
+    say(w, 1, 0, first, 1)
+    first_packets = run(w, range(4))
+    say(w, 2, 4, second, 1)  # queued behind the first, like the H20 tool result
+    packets = first_packets + run(w, range(4, 160))
+    assert [r for kind, r, *_ in packets if kind == 'audio'] == [1] * len(first)
+    assert ('done', 2, 'eos', 'repeat') in packets
+
+    say(w, 3, 160, first, 1)  # the third copy is still silent after the queue has drained
+    assert run(w, range(160, 235)) == [('done', 3, 'eos', 'repeat')]
+    say(w, 4, 235, first, 4)  # a fresh user request can legitimately have the same answer
+    packets = run(w, range(235, 390))
+    assert sum(item[:2] == ('audio', 4) for item in packets) == len(first)
+
+
+def test_streaming_prefix_and_yield_have_identical_audio_frames_with_the_guard(monkeypatch):
+    def streaming(guard, second, interrupt):
+        w, _ = worker(monkeypatch)
+        first = '今天是十五度。'
+        say(w, 1, 0, first, 1)
+        run(w, range(40))
+        w.handle(('start', 2, 40, 1 if guard else 2))
+        for c in '今天是十':
+            w.handle(('token', 2, c, torch.zeros(2)))
+        early = run(w, range(40, 50))
+        assert any(item[:2] == ('audio', 2) for item in early)
+        if interrupt:
+            w.handle(('yield', 2))
+        else:
+            for c in second[4:]:
+                w.handle(('token', 2, c, torch.zeros(2)))
+            w.handle(('finished', 2))
+        events = early + run(w, range(50, 100))
+        return [(item[:3], item[3].tolist() if item[0] == 'audio' else item[3:]) for item in events]
+
+    for text, interrupt in [('今天是十六度。', False), ('今天是十五度。', False), ('今天是十五度。', True)]:
+        assert streaming(True, text, interrupt) == streaming(False, text, interrupt)
+
+
+def test_muting_a_known_duplicate_keeps_eos_and_the_next_reply_on_their_frames(monkeypatch):
+    def schedule(turn):
+        w, _ = worker(monkeypatch)
+        say(w, 1, 0, '我确认了。', 1)
+        run(w, range(20))
+        say(w, 2, 20, '我确认了。', turn)
+        say(w, 3, 21, '还需要地址。', turn)
+        return [(f, item) for f in range(20, 90) for item in w.handle(('frame', f))]
+    baseline, muted = schedule(2), schedule(1)
+    assert not any(item[:2] == ('audio', 2) for _, item in muted)
+    for kind, rid in [('done', 2), ('audio', 3), ('done', 3)]:
+        assert [f for f, item in muted if item[:2] == (kind, rid)] == [
+            f for f, item in baseline if item[:2] == (kind, rid)]
+
+
+def test_playback_turn_follows_the_reply_clock_with_buffered_microphone(monkeypatch):
+    from amphionlive1 import batched_engine
+
+    s, sent = session(monkeypatch)
+    s.last_reply_start = s.playback_turn = None
+    s.block_rms = [0.0] * 30 + [0.1] * 5
+    for rid, frame in enumerate((10, 20, 34), 1):
+        batched_engine.BatchedSession._tell(s, 'start', rid, frame)
+    assert [m[-1] for m in sent] == [1, 1, 3]
+
+
+def test_silent_copy_keeps_transcript_and_rearms_idle(monkeypatch):
+    from amphionlive1 import batched_engine
+    from amphionlive1.idle import PostReplyIdle
+
+    s, _ = session(monkeypatch)
+    s.yielded_rids = set()
+    s.polled = [('done', 1, 'eos', 'repeat')]
+    events = batched_engine.BatchedSession.talker_events(s)
+    assert events == [{'type': 'reply.done', 'frame': 10, 'reason': 'eos',
+                       'text': 'text', 'audio_suppressed': 'repeat'}]
+    idle = PostReplyIdle(detector=lambda _: False)
+    idle.observe(events)
+    assert idle.armed and idle.quiet == 0
+
+
+def test_complete_duplicate_already_sent_can_be_retracted_only_by_an_opted_in_player(monkeypatch):
+    from amphionlive1 import batched_engine
+
+    w, _ = worker(monkeypatch)
+    say(w, 1, 0, '确认收到。', 1)
+    run(w, range(30))
+    w.handle(('start', 2, 30, 1))
+    for c in '确认收':
+        w.handle(('token', 2, c, torch.zeros(2)))
+    early = run(w, range(30, 40))
+    assert any(item[:2] == ('audio', 2) for item in early)
+    for c in '到。':
+        w.handle(('token', 2, c, torch.zeros(2)))
+    assert w.handle(('finished', 2)) == [('retract', 2)]
+    assert w.handle(('finished', 2)) == []
+    assert ('done', 2, 'eos') in run(w, range(40, 80))
+
+    s, _ = session(monkeypatch)
+    s.yielded_rids = set()
+    s.reply['rid'] = 2
+    s.polled = [('audio', 2, 32, 'pcm'), ('audio', 2, 34, 'more'), ('retract', 2)]
+    for edits in (False, True):
+        s.playback_edits, s.last_audio_rid = edits, None
+        events = batched_engine.BatchedSession.talker_events(s)
+        assert [e['type'] for e in events] == (['audio.segment', 'audio', 'audio', 'audio.retract']
+                                                if edits else ['audio', 'audio'])
+        assert [e['pcm48k'] for e in events if e['type'] == 'audio'] == ['pcm', 'more']
