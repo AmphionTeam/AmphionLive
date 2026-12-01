@@ -328,7 +328,8 @@ export class LiveCodeController {
     else if (action === 'setup') await this.setup();
     else if (action === 'remember on' || action === 'remember off')
       await this.setRemember(action === 'remember on');
-    else if (action === 'login' || action === 'login start') await this.login(action === 'login start');
+    else if (action === 'login' || action === 'login start')
+      await this.login(action === 'login start');
     else if (action === 'logout') await this.logout();
     else if (action === 'remember') this.reportRemember();
     else if (own) await own();
@@ -965,7 +966,11 @@ export class LiveCodeController {
   private async voiceOverrides(): Promise<Partial<RealtimeApiOptions> | undefined> {
     const overrides = this.realtimeOverrides();
     const frontend = this.configuredFrontend();
-    if (!frontend?.websocketUrl || frontend.apiKey?.trim() || !FLEXISLM_FRONTENDS.includes(frontend.provider ?? ''))
+    if (
+      !frontend?.websocketUrl ||
+      frontend.apiKey?.trim() ||
+      !FLEXISLM_FRONTENDS.includes(frontend.provider ?? '')
+    )
       return overrides;
     const {AccountError, accountAccessToken, gatewayOrigin} = await import('@amphionlive/core');
     try {
@@ -974,7 +979,10 @@ export class LiveCodeController {
     } catch (error) {
       if (error instanceof AccountError && error.code === 'signed_out') {
         throw new Error(
-          text('login.ended', {server: gatewayOrigin(frontend.websocketUrl), command: this.live('login')})
+          text('login.ended', {
+            server: gatewayOrigin(frontend.websocketUrl),
+            command: this.live('login'),
+          })
         );
       }
       throw error;
@@ -1003,8 +1011,14 @@ export class LiveCodeController {
     const grant = await core.startDeviceLogin(origin, `${this.shell.product} · ${hostname()}`);
     const link = grant.verification_uri_complete ?? grant.verification_uri;
     const pending = core.pendingLoginPath(config);
-    await core.writePendingLogin(pending, {server: origin, user_code: grant.user_code, verification_uri: link,
-      client_name: this.shell.product, expires: Date.now() + grant.expires_in * 1000, pid: process.pid});
+    await core.writePendingLogin(pending, {
+      server: origin,
+      user_code: grant.user_code,
+      verification_uri: link,
+      client_name: this.shell.product,
+      expires: Date.now() + grant.expires_in * 1000,
+      pid: process.pid,
+    });
     // Launched by the page to sign in, the page approves the code; otherwise the approval page opens.
     const byPage = process.env.LIVECODE_LOGIN_BROWSER === '0';
     if (!byPage) openInBrowser(link);
@@ -1013,15 +1027,25 @@ export class LiveCodeController {
     void core
       .waitForApproval(origin, grant)
       .then(async tokens => {
-        await core.saveAccount(core.accountPath(config), {server: origin, refresh_token: tokens.refresh_token,
-          ...(tokens.user ? {user: tokens.user} : {}), saved: Date.now()});
-        this.notify(text('login.done', {server: origin, name: tokens.user?.display_name ?? tokens.user?.id ?? '—'}));
+        await core.saveAccount(core.accountPath(config), {
+          server: origin,
+          refresh_token: tokens.refresh_token,
+          ...(tokens.user ? {user: tokens.user} : {}),
+          saved: Date.now(),
+        });
+        this.notify(
+          text('login.done', {
+            server: origin,
+            name: tokens.user?.display_name ?? tokens.user?.id ?? '—',
+          })
+        );
         if (startAfter && !this.running) await this.start();
       })
       .catch(error => {
         const code = error instanceof core.AccountError ? error.code : '';
         if (code === 'access_denied') this.notify(text('login.denied'), 'warning');
-        else if (code === 'expired_token') this.notify(text('login.expired', {command: this.live('login')}), 'warning');
+        else if (code === 'expired_token')
+          this.notify(text('login.expired', {command: this.live('login')}), 'warning');
         else this.notify(text('login.failed', {reason: failureReason(error)}), 'error');
       })
       .finally(() => {
