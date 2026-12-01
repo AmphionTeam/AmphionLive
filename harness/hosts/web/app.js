@@ -754,8 +754,14 @@ const SCENE_DETAILS = {
   amphionteam: {image: 'amphionteam.png', kind: 'site'},
   fourhz: {image: 'fourhz.png', kind: 'site'},
   'robot-yard': {image: 'robot-yard.png', kind: 'game'},
-  blank: {image: 'blank.png', kind: 'build'},
+  // A picture with words in it has one per interface language.
+  blank: {image: 'blank.png', imageZh: 'blank-zh.png', kind: 'build'},
 };
+
+function sceneImage(name) {
+  const details = SCENE_DETAILS[name];
+  return (language === 'zh-CN' && details?.imageZh) || details?.image;
+}
 
 /** An element with a class and text, the page's small building block. */
 function node(tag, className, text) {
@@ -929,7 +935,7 @@ function renderWorkspacePage() {
       ?? computers.find(a => a.workspace === workspace.name);
     demos.push(workspaceCard({id: workspace.name, title: workspace.title,
       subtitle: workspace.tagline || workspace.what || tr(`demo.description.${workspace.name}`), kind: SCENE_DETAILS[workspace.name]?.kind ?? workspace.kind,
-      image: SCENE_DETAILS[workspace.name]?.image, art: cardArt(workspace.game ? 'layout-grid' : 'monitor'),
+      image: sceneImage(workspace.name), art: cardArt(workspace.game ? 'layout-grid' : 'monitor'),
       selected: target.workspace === workspace, disabled: !readOnly && (!agent?.online || agent.busy),
       hint: readOnly ? '' : agent ? agentState(agent).text : tr('demo.notConnected'), onSelect: () => selectWorkspace(workspace, agent)}));
   }
@@ -3565,7 +3571,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v58';
+const WEB_VERSION = 'v59';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
