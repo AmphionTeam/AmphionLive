@@ -60,6 +60,8 @@ export interface LiveCodeSwitches {
   ondemand?: boolean;
   /** Spoken requests wait in the composer for the user to check and send. */
   draft?: boolean;
+  /** DSH only: the voice window without a character instead of the pet (`/live mode plain`). */
+  plain?: boolean;
 }
 
 /** Draft mode settings. */
@@ -347,7 +349,7 @@ function validateConfig(config: unknown): asserts config is LiveCodeConfig {
     ],
     backend: ['command', 'args', 'cwd', 'threadId'],
     audio: ['binaryPath', 'inputDeviceId', 'outputDeviceId'],
-    switches: ['remember', 'notify', 'ptt', 'text', 'record', 'ondemand', 'draft'],
+    switches: ['remember', 'notify', 'ptt', 'text', 'record', 'ondemand', 'draft', 'plain'],
     draft: ['model'],
   };
   for (const key of Object.keys(config)) {

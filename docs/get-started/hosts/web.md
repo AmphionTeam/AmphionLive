@@ -17,52 +17,176 @@ a coding agent by voice, use a terminal host ([Pi](pi.md), [Claude Code](claude-
 2. On the machine with the browser:
 
    ```bash
-   cd AmphionLive/harness/hosts/web
-   node serve.mjs                                   # or: pnpm --filter @amphionlive/host-web start
+   amphionlive
    ```
 
-3. Open `http://localhost:8790/app/`, allow the microphone, pick a voice and press start.
+   The [source installer](../from-source.md#install-with-the-script) puts the command in
+   `~/.local/bin`. From a checkout you can also run `node harness/hosts/web/serve.mjs` at the
+   repository root, with no build step.
+
+3. Open the web link printed in your terminal (`http://localhost:8790/app/` by default), tap
+   the orb (or **Start conversation**) and allow the microphone.
+
+## The page
+
+The left sidebar (a tab bar at the bottom on a phone) has four parts; the **AmphionLive**
+wordmark at the top left goes back to Chat. At the top right are **Language** and two chips:
+- **Audio front end:** AmphionLive-1.0, and whether it answers.
+- **Agent backend:** the computer, server agent or host on this computer that does delegated work.
+  Only one backend is active at a time.
+
+Each chip opens its part of Settings. A part that is down shows a red ✕; one that is not set up
+shows a grey ✕ (**Not configured**).
+
+| Part | What is there |
+| --- | --- |
+| **Chat** | One stream holds the replies, your captions, the tools the assistant used and the backend's task cards (steps, files, output) as they arrive; the box under it (**Paste code or text while speaking**) sends pasted text without reading it aloud. The **Delegation ability** switch hands tasks to a backend; it is off until one is connected |
+| **Scenes** (场景) | **Demos** (a plain call, a site, a game, a blank project), **Service calls** (a store drawn at random from the 80 in the conversation's language; **Draw another** changes it; the description says who you are and who the assistant is) and **My scenes** (folders on this computer). Each has a **Description**, and tabs for its page, its **Configuration** (each tool pretty-printed as the system prompt gives it, then the verbatim system prompt) and its source files |
+| **Settings** | **Audio front end** (model, voice, voice clone, voice control, captions, audio; 本机配置's model server and shared voice settings when it is available) and **Agent backend** (connected computers, the server agent, the hosts on this computer). **Account** (keys, call history, memories, devices) is there only on the online service |
+| **Help** | What each feature does; the voice model reads the same entries |
+
+The orb is the call. On the Chat page it is large, and you tap it (or **Start conversation**) to
+start. In a call it sits above the conversation and moves with the voice of either side. Mute and
+**End** are under the text box. **Settings → Audio front end → Orb** picks its look:
+- **Breathing disc** (the default): blue while you talk, violet while the assistant talks; four dots rest on it while
+  no call is on.
+- **Four bars:** a dark disc whose bars dance with speech and rest as dots.
+- **Sky clouds** or **Dusk clouds:** clouds drifting in a sky, faster with speech.
+
+On every other page the orb glides into the bottom-right corner:
+- With no call, it is grey. On **Scenes**, tapping it starts a call with the picked scene. On
+  **Settings**, **Help** and the other pages it starts a plain voice call (no scene, no
+  delegation) without leaving the page, to ask about the app: settings, Help topics, what a
+  full-duplex model is, which scenes there are. Settings can be changed by voice while they are in
+  sight.
+- In a call, a ring shows what is happening: breathing blue while it listens, green while it
+  hears you, violet while the assistant speaks. Tapping the orb goes back to the call.
+
+In preview mode the orb sits in the page's corner. While the audio front end cannot be reached,
+the orb is grey and a single **Audio front end not ready** pill appears in the corner. Tapping
+the pill checks again and opens the settings where it can be fixed: the model server here, or
+the server address.
+
+When a workspace has a page, or the backend builds one, the call switches to preview mode:
+the page fills the call area with the conversation in a column on its right, and the
+Preview, Configuration and Source tabs sit in the top bar. **Hide conversation** gives the page
+the whole area: what the assistant says runs across its foot as subtitles, and the orb, Mute
+and End stay in a strip below. **Show conversation** brings the column back.
+
+A soft chime plays as soon as you start a call and another when it ends (not when a call pauses
+in the background). They are made in the page with Web Audio (`sounds.js`).
+
+Help shows each topic in detail. When you ask about one in a call, the assistant's `read_help`
+tool returns a short spoken version of its own, so the answer is not the page read out.
+
+**Configuration** shows the system prompt the model reads, word for word with its tools
+message, and each tool with its parameters. In a call it is the copy the model server
+reports (`show_prompt`); otherwise the server's last copy for the same configuration, or
+the copy the page assembles from the serving prompt files (`GET /demo/prompt-template`,
+held to the server's own code by `tests/fixtures/web-prompt-cases.json`).
+
+**My workspaces** needs the page served on your own computer by `serve.mjs`, opened with the
+Local setup link. **Add a local folder** takes the folder, a name, what it is, what you can do
+there, and its tools, each tool and parameter filled in as fields (name, kind of value,
+choices, required, meaning). The voice model calls those tools during a call, and the
+folder's page in the preview answers them: it receives `{type: 'amphion.tool', id, name,
+arguments}` and posts back `{type: 'amphion.tool.result', id, result}` within 4 seconds (the
+Configuration tab shows the snippet). The folders are kept in `workspaces.json` beside the
+AmphionLive config; removing one leaves its files alone.
+
+During a call the voice model can also use the page itself (**Settings → Audio front end →
+Voice control of this page**, on by default): open a part, read or change the voice, scene,
+delegation or captions, show or hide the preview, and read a Help entry.
+Changes to the voice, scene and delegation apply to the next conversation.
 
 The page is in English or Chinese. It follows the browser's languages, falling back to
-English; the **English / 中文** switch at the top right overrides that and is remembered in
-this browser. Switching reloads the page, so it is unavailable during a call. Product and
-host names (AmphionLive, Pi, Claude Code, Codex CLI, DSH) are never translated.
+English; **Language** at the top right overrides that and is remembered in this browser. The
+model's prompt always follows the interface language, and so do the demo pages. Switching
+reloads the page, so it is unavailable during a call. Product and host names (AmphionLive,
+Pi, Claude Code, Codex CLI, DSH) are never translated.
+
+Under **Scenes**, a source checkout includes **AmphionTeam GitHub**,
+**机器人仓库** (Robot Yard), and **空白项目** (Blank Project). All three can be previewed
+as soon as the page starts. With an AmphionLive model server, voice can browse the
+GitHub demo and play Robot Yard using their built-in tools. To edit the blank project
+by voice with Pi, use the [workspace demo deployment](../../../demos/README.md#running-it).
 
 | Option | Default | |
 | --- | --- | --- |
 | `--port` (or `PORT`) | `8790` | Where the page is served, on `127.0.0.1` only |
-| `--model` (or `AMPHIONLIVE_MODEL_URL`) | `ws://127.0.0.1:8765` | The model server's WebSocket address |
+| `--model` (or `AMPHIONLIVE_MODEL_URL`) | the AmphionLive front end saved in Local setup, else `ws://127.0.0.1:8765` | The model server's WebSocket address (`ws://` or `wss://`); its key, if it takes one, in `AMPHIONLIVE_MODEL_KEY` |
 | `--open` | off | Open the Local setup (本机配置) link (below) in the default browser |
+
+## Use a hosted front end from your own computer
+
+A hosted AmphionLive server such as `live.amphiondev.com` serves the same front end. Under
+**Settings → Account → API / SK** there it shows the realtime address
+(`wss://live.amphiondev.com/v1/realtime`) and makes personal keys (SKs). To talk to it from
+the browser client and the hosts on your computer:
+
+1. Open the page from the startup link and go to **Settings → Audio front end → Model**. The
+   AmphionLive-1.0 card shows its endpoint and whether a key is saved. Hover over it, choose
+   **Edit**, pick **AmphionLive online** (or another address), and paste the SK as the
+   authorization key; leave the key empty to keep the saved one. It is saved through 本机配置, in
+   `~/.config/livecode/config.json` and, for the key, `~/.config/livecode/.env` as
+   `LIVECODE_REALTIME_API_KEY`. On the hosted page itself the card shows the server's own endpoint
+   and your sign-in, and cannot be edited.
+2. Start `amphionlive` without `--model`. The page follows the saved front end, and `serve.mjs`
+   sends the key on the page's behalf. The browser never holds it, and the page's own cookies
+   and Origin are not passed on. The hosts read the same settings.
+
+The **OpenAI Realtime** and **ChatGPT voice login** cards are for the terminal hosts. A click makes
+the hosts use one: OpenAI Realtime asks for its key (saved as `LIVECODE_REALTIME_API_KEY`) and
+model first, and ChatGPT voice needs Codex CLI signed in with `codex login`. The page itself keeps
+AmphionLive; its server is kept apart in `~/.config/livecode/web.json`, with its key as
+`LIVECODE_AMPHIONLIVE_API_KEY`. Without the Local setup link, or on the hosted page, a click shows
+how to set them up instead.
+
+A call with no backend uses the Q&A prompt (it opens with the AmphionLive identity) instead of the
+delegation contract's, and keeps this page's tools but not `delegate`.
+
+A network that cannot reach the server directly can use a tunnel to the gateway, giving the
+tunnel's local address (for example `ws://127.0.0.1:18765/v1/realtime`) instead. Calls made with
+an SK have their own session allowance, so they never keep you off the hosted web page.
+
+## Call history
+
+When the account gateway offers personal records at `GET /auth/calls`, sign in with an
+account and choose **Settings → Account → Call history**. The list can be filtered
+by time, mode, and reported issues. Open a record to see the available transcript,
+Agent steps, and timeline, or copy a link to that record. The gateway checks access
+to each record. The standalone browser mode has no account call-history service.
 
 ## 本机配置: set up every host from the page
 
 `serve.mjs` also serves a local control center, 本机配置, for the computer it runs on. It
-is the one place to install LiveCode into your hosts, check the model servers and choose
+is the one place to install AmphionLive into your hosts, check the model servers and choose
 the voice settings that every host uses.
 
-Start it from a checkout that has been built (`pnpm install && pnpm build`: saving
-settings uses the hosts' own config validator from `@amphionlive/provider-realtime`):
+After the source install, start it with `--open`. Saving settings uses the config validator
+built during the install.
 
 ```bash
-node harness/hosts/web/serve.mjs --open
+amphionlive --open
 ```
 
 The startup output prints two links; the second one opens 本机配置 and is valid for this
 launch only:
 
 ```text
-AmphionLive web client: http://localhost:8790/app/  (model ws://127.0.0.1:8765/)
+AmphionLive web client: http://localhost:8790/app/  (model ws://127.0.0.1:8765)
 Local setup (this launch only, keep it private): http://localhost:8790/app/#control=<token>
 ```
 
 The second line is in Chinese when `LIVECODE_LANGUAGE` or the shell's locale is Chinese.
 
-Opened from that link, the page goes straight to 本机配置; later it is under **设置 →
-本机配置** in the same tab. The page opened without the link shows how to get it instead.
+Opened from that link, the page goes straight to **Settings → Agent backend**, where the host
+plugins are; the model server and the shared voice settings are under **Settings → Audio
+front end**, in the same tab. The page opened without the link shows how to get it instead.
 
 | Section | What it does |
 | --- | --- |
-| Host plugins (各端插件) | Detects Pi, Claude Code, DSH and Codex CLI (on `PATH`, version) and whether LiveCode is installed and loaded in each, with its version |
+| Host plugins (各端插件) | Detects Pi, Claude Code, DSH and Codex CLI (on `PATH`, version) and whether AmphionLive is installed and loaded in each, with its version. Only one host is the agent backend at a time: the radio on a set-up host makes it the active one (Launch does too), and the header shows that one. **Set up** on a row holds every way to install into that host: the one-click install where it is offered, and from source, as a prompt to paste into a coding agent or as the commands to run yourself. A row opens to its details: the program, where AmphionLive loads from, the model its coding agent runs on and where that is set, and the voice front end. For Pi, **Launch** opens it in a new terminal window in a folder with voice already on (`LIVECODE_AUTOSTART=start`); **Sign in & launch** signs the computer in to the AmphionLive account first (`/live login`, see [Pi](pi.md#signing-in-to-an-amphionlive-account)) |
 | Model server (模型服务) | Probes `GET /healthz` of the model server `serve.mjs` forwards to and of the configured `frontend.websocketUrl`: ready, model not ready (503), needs a key (401) or unreachable, with the round-trip time. The ChatGPT voice login and cloud Realtime APIs are not probed |
 | Voice settings (语音设置（各端共用）) | Edits the `frontend` section of the user config: the voice model (ChatGPT voice login, AmphionLive-1 delegation or Q&A, OpenAI Realtime), the model address, the voice, the prompt language, and the API key; and the top-level `language`, the interface language of Pi, Claude Code, Codex CLI and the DSH pet (**Follow the system** removes the key) |
 
@@ -123,7 +247,7 @@ use 本机配置.
 
 ### Updates
 
-**检查更新** asks npm for the newest version of each published LiveCode package a host
+**检查更新** asks npm for the newest version of each published AmphionLive package a host
 uses (`@amphionteam/livecode-pi`, `-claude`, `-dsh`) and compares it with the installed
 one, and compares this checkout with `origin` `main` (`git ls-remote`, no fetch). It only
 runs when clicked, since it goes to the network. When npm refuses (no `~/.npmrc` token),
@@ -146,6 +270,8 @@ checkout: the page lists the [update steps](../from-source.md#update) instead of
 ## What `serve.mjs` does
 
 - Serves the client at `/app/`.
+- Lists the three bundled workspaces at `/demo/workspaces` and serves their starter pages
+  on a separate loopback port.
 - Answers `GET /auth/methods` with `{"local": true, "control": true}`. The client then
   skips sign-in and connects without a credential, and offers 本机配置.
 - Serves the local control API at `/control/*` (`control.mjs`), described above.
@@ -165,7 +291,7 @@ open `http://localhost:8790/app/` there.
 
 ## Limitations
 
-- Q&A only: no coding agent, so delegation is hidden.
+- Ordinary calls use Q&A. The bundled demos run their own browser tools. Editing a workspace by voice requires a coding agent connected through the demo gateway.
 - Raw PCM only: Opus needs the account gateway, which is not part of this repository.
 - One model server serves one call at a time with `amphionlive1.server`; use
   `amphionlive1.batched_server` for several ([batched engine](../../models/amphionlive1/batched-engine.md)).

@@ -1,16 +1,31 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>新项目</title>
+  <title>New project</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <main id="app">
-    <h1>新项目</h1>
-    <p>从这里开始，说说你想做什么。</p>
+    <h1 data-zh="新项目">New project</h1>
+    <p data-zh="从这里开始，说说你想做什么。">Start here: say what you want to make.</p>
   </main>
+  <script>
+    // The starter speaks the app's language: ?lang=en|zh from the preview, else the last one used, else the browser's.
+    (function () {
+      var lang = new URLSearchParams(location.search).get('lang');
+      try {
+        if (lang === 'en' || lang === 'zh') localStorage.setItem('lang', lang);
+        else lang = localStorage.getItem('lang');
+      } catch (error) { /* storage blocked: the query or the browser decides */ }
+      if (lang !== 'en' && lang !== 'zh') lang = /^zh/i.test(navigator.language) ? 'zh' : 'en';
+      if (lang !== 'zh') return;
+      document.documentElement.lang = 'zh-CN';
+      document.title = '新项目';
+      document.querySelectorAll('[data-zh]').forEach(function (el) { el.textContent = el.dataset.zh; });
+    })();
+  </script>
   <script src="script.js"></script>
 </body>
 </html>

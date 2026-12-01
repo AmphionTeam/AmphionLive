@@ -69,10 +69,12 @@ import yaml
 from amphionlive1.engine import MODES, GraphedThinker, LiveDuplexSession
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
 from amphionlive1.tool_hold import ToolHold, add_tool_hold_argument
+from amphionlive1.tool_turn import deferred_result, tool_origin
 from amphionlive1.idle import PostReplyIdle, listening
 from amphionlive1.voice_clone import save_voice_sample
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_context
 from amphionlive1.long_session import Policy, SingleLongSession, add_long_arguments
+from amphionlive1.checkpoint import validate_checkpoint
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
 from amphionlive1.talker import (ProcessTalker, add_initial_silence_argument, add_reply_overlap_arguments,
@@ -174,6 +176,7 @@ class _SessionFailed(RuntimeError):
 
 class Server:
     def __init__(self, args):
+        validate_checkpoint(args.checkpoint)
         self.args = args
         cfg = yaml.safe_load(Path(args.config).read_text())
         for key in ('talker_from', 'thinker_base'):
@@ -434,7 +437,7 @@ class Server:
                 if recorder is not None:
                     recorder.event(dict(frame, type='client.' + str(frame.get('type'))))
                 if frame.get('type') == 'input.text' and frame.get('role') in ('user', 'tool') and frame.get('text'):
-                    work.put(('insert', frame['role'], str(frame['text'])))
+                    work.put(('insert', frame['role'], str(frame['text']), tool_origin(frame)))
                 elif frame.get('type') == 'session.end':
                     break
         except Exception as error:      # the client went away
@@ -474,6 +477,23 @@ class Server:
                 recorder.event(event)
             event['_t'] = time.time()
             loop.call_soon_threadsafe(out.put_nowait, event)
+        pending_inputs = []
+
+        def read_input(item):
+            _, role, text, origin = item
+            if session.spoken_turns.supersedes(origin):
+                emit(deferred_result(origin, session.f))
+                return
+            session.insert(role, text)
+            if self.long is not None:
+                self.long.on_insert(role, text)
+            emit({'type': 'input.read', 'role': role, 'frame': session.f})
+
+        def read_pending():
+            for item in pending_inputs:
+                read_input(item)
+            pending_inputs.clear()
+
         last_stats = time.time()
         hold = ToolHold(self.args.hold_tool_while_speaking_ms)
         self.lags = {'packet_to_frames': [], 'emit_to_send': self.send_delays}
@@ -497,21 +517,22 @@ class Server:
             for item in items:
                 if item[0] == 'insert':
                     if audio:       # audio before the text runs first
-                        self._push(session, torch.cat(audio), emit)
+                        self._push(session, torch.cat(audio), emit, read_pending)
                         audio = []
                     if session.idle:
                         session.idle.inserted()
-                    session.insert(item[1], item[2])
-                    if self.long is not None:
-                        self.long.on_insert(item[1], item[2])
-                    emit({'type': 'input.read', 'role': item[1], 'frame': session.f})
+                    if item[3] is not None or pending_inputs:
+                        # Check ownership after the next microphone packet and before its first model step.
+                        pending_inputs.append(item)
+                    else:
+                        read_input(item)
                 elif item[0] == 'audio':
                     audio.append(item[1])
                     oldest = item[2] if len(audio) == 1 else oldest
                 else:
                     closing = True
             if audio:
-                self._push(session, torch.cat(audio), emit)
+                self._push(session, torch.cat(audio), emit, read_pending)
                 self.lags['packet_to_frames'].append(time.time() - oldest)
             if closing:
                 for event in (self.long.close() if self.long is not None else []) + session.close():
@@ -532,7 +553,7 @@ class Server:
                       'frame_ms_max': round(1000 * max(recent), 1)})
                 last_stats = time.time()
 
-    def _push(self, session, pcm, emit):
+    def _push(self, session, pcm, emit, read_pending=None):
         def deliver(events):
             for event in events:
                 if event['type'] in ('tool_call', 'session.continued') or self.args.verbose:
@@ -556,7 +577,7 @@ class Server:
                     packet = session.idle.admit(packet, listening(session))
                     if not packet.numel():
                         continue
-                session.push_audio(packet, on_frame=frame_done)
+                session.push_audio(packet, on_frame=frame_done, before_frames=read_pending)
                 if self.long is not None:
                     deliver(self.long.after_push())
         except Exception as error:
@@ -583,7 +604,7 @@ class Server:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--prompt-language', choices=('en', 'zh'), default='en', help='default system prompt language')
-    ap.add_argument('--checkpoint', required=True, help='checkpoint directory (lm.pt, heads.pt, bridge.pt, dots_core.pt, ...)')
+    ap.add_argument('--checkpoint', required=True, help='local native checkpoint or Hugging Face download directory')
     ap.add_argument('--config', default=str(DEFAULT_CONFIG), help='base model paths and architecture (config/model.yaml)')
     ap.add_argument('--host', default='127.0.0.1')
     ap.add_argument('--port', type=int, default=8765)
@@ -663,7 +684,7 @@ def main():
                     help='extra Thinker frames before the first talker patch is due (0 starts on available text)')
     ap.add_argument('--header-frames', choices=['auto', '0', '1', 'full'], default='auto',
                     help="frames the reply header takes: 1 for the v2 run (checkpoint-5000 on), full for checkpoint-4000; "
-                         "auto reads the run's train_config.yaml, else config/model.yaml")
+                         "auto reads the run's train_config.yaml or the checkpoint format's defaults")
     ap.add_argument('--talker-number-words', choices=['auto', 'on', 'off'], default='auto',
                     help='the talker reads numbers as words (v2 run: on); auto as --header-frames')
     add_long_arguments(ap)

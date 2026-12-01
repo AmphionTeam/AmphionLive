@@ -9,6 +9,8 @@ import json
 from pathlib import Path
 from typing import Optional
 
+from amphionlive1.checkpoint import checkpoint_metadata
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CONTRACT_PATH = REPO_ROOT / 'config/frontend_contract.json'
 SR = 16000          # microphone / encoder rate
@@ -47,7 +49,7 @@ def checkpoint_contract(checkpoint) -> tuple[dict, Path]:
     (``frontend_contract``, v3 on; none before) and records its ``frontend_contract_sha256``. The file of the same
     name in ``config/`` is used, and must hash to what the checkpoint recorded."""
     cfg_path = Path(checkpoint) / 'duplex_config.json'
-    cfg = json.loads(cfg_path.read_text(encoding='utf-8')) if cfg_path.is_file() else {}
+    cfg = checkpoint_metadata(checkpoint)
     path = REPO_ROOT / 'config' / Path(cfg.get('frontend_contract') or CONTRACT_PATH.name).name
     if not path.is_file():
         raise ValueError(f'{cfg_path} names the frontend contract {cfg["frontend_contract"]}, '
@@ -65,6 +67,10 @@ QA_SYSTEM_PROMPT = CONTRACT['qa_system_prompt']
 CHINESE_SYSTEM_PROMPTS = json.loads((REPO_ROOT / 'config/system_prompts_zh.json').read_text(encoding='utf-8'))
 V5_1_DELEGATION_PROMPTS = json.loads(
     (REPO_ROOT / 'config/serving_delegation_prompts_v5_1.json').read_text(encoding='utf-8'))
+SERVING_IDENTITY = {
+    'en': 'You are AmphionLive, a full-duplex voice agent developed by Amphion Team.',
+    'zh': '你是 AmphionLive，一个由安菲翁科技开发的全双工语音智能体。',
+}
 
 
 def saved_memories_block(notes: list[str]) -> str:
@@ -181,6 +187,9 @@ class MimoSessionLayout:
             if original not in CHINESE_SYSTEM_PROMPTS:
                 raise ValueError('no Chinese translation for this checkpoint system prompt')
             base = CHINESE_SYSTEM_PROMPTS[original] + base[len(original):]
+        # Replace the bundled prompt's opening role sentence, which may still name LiveCode.
+        _, _, remainder = base.partition('。' if language == 'zh' else '.')
+        base = SERVING_IDENTITY[language] + remainder
         guidelines = '\n\n'.join(text for text in (self.assistant_instructions, account_instructions) if text)
         return base + ('\n\nConversation guidelines:\n' + guidelines if guidelines else '')
 

@@ -2,8 +2,8 @@
  * Demo workspaces, when the page is served by demos/server.mjs: the workspace list in demo order, a live view of
  * a workspace (its page and its files, in tabs), and a reset that puts the workspace's starter files back.
  *
- *   GET  /demo/workspaces                  {preview_port, auto_approve, workspaces: [{name, title}]}; anything
- *                                          else: no demo
+ *   GET  /demo/workspaces                  {preview_port, auto_approve, read_only?, workspaces: [{name, title, titles?,
+ *                                          about?}], local?: [folders added as workspaces], can_add?}; anything else: no demo
  *   GET  /demo/workspaces/<name>/version   {version, page_version, nav}: any file changed / changed other than
  *                                          by the page's own saves (only those reload the page) / {page, seq}, the
  *                                          page the coding agent last showed with its navigate tool
@@ -22,35 +22,93 @@ const t = messages(TEXT);
 
 const POLL_MS = 1000;
 
-let demo; // {origin, autoApprove, byName: Map(name -> {name, title, order})}, or undefined outside a demo server
+/**
+ * How the page reaches workspaces. The default is this server: GET /demo/workspaces, the files under it, previews on
+ * its preview_port. A deployment whose workspaces belong to each account replaces it with configureWorkspaces:
+ *   prepare()                 before the list loads (opens the account's workspace session; may throw signed out)
+ *   request(url, options)     every other /demo/workspaces/* request (adds the session's credential)
+ *   previewUrl(workspace, page)   where a workspace's page is shown (previews on the page's own origin)
+ *   account: true             the list depends on who is signed in: load it again after sign-in
+ */
+let transport = {prepare: async () => undefined, request: (url, options) => fetch(url, options), previewUrl: undefined,
+  account: false};
+
+export function configureWorkspaces(options) {
+  transport = {...transport, ...options};
+}
+
+export function workspacesNeedAccount() {
+  return transport.account === true;
+}
+
+let demo; // {origin, autoApprove, readOnly, canAdd, byName: Map(name -> workspace)}, or undefined outside a demo server
+
+/** A catalog text in the page language: workspaces.json gives `titles` / `about` as {en, "zh-CN"}. */
+function localized(value, fallback = '') {
+  if (typeof value === 'string') return value;
+  if (!value || typeof value !== 'object') return fallback;
+  return value[language] ?? value.en ?? Object.values(value).find(text => typeof text === 'string') ?? fallback;
+}
+
+/**
+ * What the voice model is told about a folder the user added: its description, which tools its page answers, and
+ * (without a computer on the call) that nothing can be handed off.
+ */
+function folderVoice(folder) {
+  const lines = [`The user's own workspace "${folder.title}", a folder on their computer, is open in a live preview next to this conversation.`];
+  const about = [folder.what, folder.interact].filter(Boolean).join(' ');
+  if (about) lines.push(`About it: ${about}`);
+  if (folder.tools.length) {
+    lines.push(`Its page answers these tools: ${folder.tools.map(tool => tool.name).join(', ')}. Use one when a request `
+      + 'matches it; after the result, say briefly what happened and wait for the user.');
+  }
+  return lines;
+}
 /** Workspaces reset since their page last loaded: what that page saved in the browser is cleared on next load. */
 const resetSince = new Set();
 
 /** Asks the server for its demo workspaces; resolves quietly to "none" anywhere else. */
 export async function loadDemoWorkspaces() {
   try {
+    await transport.prepare();
     const response = await fetch('/demo/workspaces', {cache: 'no-store'});
     if (!response.ok) return;
     const data = await response.json();
-    if (!Number.isInteger(data.preview_port) || !Array.isArray(data.workspaces)) return;
-    demo = {
-      origin: `${location.protocol}//${location.hostname}:${data.preview_port}`,
+    if ((!transport.previewUrl && !Number.isInteger(data.preview_port)) || !Array.isArray(data.workspaces)) return;
+    const lines = list => (Array.isArray(list) ? list.filter(line => typeof line === 'string') : []);
+    const loaded = {
+      origin: transport.previewUrl ? location.origin : `${location.protocol}//${location.hostname}:${data.preview_port}`,
       autoApprove: data.auto_approve === true,
-      byName: new Map(data.workspaces.map((w, order) => [w.name, {name: w.name, title: w.title || w.name, order,
-        voice: Array.isArray(w.voice) ? w.voice.filter(line => typeof line === 'string') : [],
+      readOnly: data.read_only === true,
+      canAdd: data.can_add === true,
+      byName: new Map(data.workspaces.map((w, order) => [w.name, {name: w.name, title: localized(w.titles, w.title || w.name), order,
+        what: localized(w.about?.what), interact: localized(w.about?.interact), tagline: localized(w.tagline), source: 'demo', live: w.live === true,
+        kind: w.kind === 'game' ? 'game' : Array.isArray(w.pages) && w.pages.length ? 'site' : 'build',
+        voice: lines(w.voice),
         site: typeof w.site === 'string' ? w.site : w.name,
         pages: Array.isArray(w.pages) ? w.pages.filter(p => typeof p?.page === 'string') : [],
         root: w.root === true,
-        voiceDelegate: Array.isArray(w.voice_delegate) ? w.voice_delegate.filter(line => typeof line === 'string') : [],
+        voiceDelegate: lines(w.voice_delegate),
         summary: typeof w.summary === 'string' ? w.summary : '',
         game: w.kind === 'game', tools: []}])),
     };
+    // The person's own folders: live (read from disk), their tools answered by their page.
+    for (const [index, w] of (Array.isArray(data.local) ? data.local : []).entries()) {
+      if (typeof w?.name !== 'string' || loaded.byName.has(w.name)) continue;
+      const folder = {name: w.name, title: w.title || w.name, order: 1000 + index, what: w.what ?? '', interact: w.interact ?? '',
+        source: 'local', kind: 'local', live: true, path: w.path ?? '', hasPage: w.has_page === true,
+        tools: Array.isArray(w.tools) ? w.tools : [], site: w.title || w.name, pages: [], root: false, voiceDelegate: [],
+        summary: '', game: false};
+      folder.voice = folderVoice(folder);
+      loaded.byName.set(w.name, folder);
+    }
     // A game's tools are its own tools.json: read now, so they are ready when a call starts.
-    await Promise.all([...demo.byName.values()].filter(w => w.game).map(async w => {
+    await Promise.all([...loaded.byName.values()].filter(w => w.game).map(async w => {
       const tools = await getJson(`/demo/workspaces/${encodeURIComponent(w.name)}/file?path=tools.json`).catch(() => []);
       w.tools = Array.isArray(tools) ? tools.filter(t => typeof t?.name === 'string' && typeof t.description === 'string'
         && t.parameters && typeof t.parameters === 'object') : [];
     }));
+    demo = loaded;
   } catch {
     // Not a demo server.
   }
@@ -58,7 +116,28 @@ export async function loadDemoWorkspaces() {
 
 /** The demo workspaces in demo order; empty outside a demo server. */
 export function demoWorkspaces() {
-  return demo ? [...demo.byName.values()] : [];
+  return demo ? [...demo.byName.values()].filter(workspace => workspace.source !== 'local') : [];
+}
+
+/** The folders the person added as workspaces, in the order they were added. */
+export function localWorkspaces() {
+  return demo ? [...demo.byName.values()].filter(workspace => workspace.source === 'local') : [];
+}
+
+/** Whether this server keeps added folders (serve.mjs on this computer, or the mock). */
+export function canAddWorkspaces() {
+  return demo?.canAdd === true;
+}
+
+/** Reads the workspace list again (a folder was added, changed or removed). */
+export async function reloadDemoWorkspaces() {
+  demo = undefined;
+  await loadDemoWorkspaces();
+}
+
+/** The standalone server exposes the starter files and page tools without a coding-agent gateway. */
+export function demoReadOnly() {
+  return demo?.readOnly === true;
 }
 
 /** The demo workspace a computer works in, if it is one. */
@@ -79,9 +158,19 @@ export function demoVoiceInstructions(agent, delegating = true) {
   const workspace = demoWorkspace(agent);
   if (!workspace) return [];
   if (workspace.game) return workspace.voice;
+  if (workspace.source === 'local') {
+    return delegating ? workspace.voice
+      : [...workspace.voice, 'There is no computer on this call to hand work to: if its tools cannot do something, say so briefly.'];
+  }
   if (workspace.pages.length && delegating) return workspace.voiceDelegate;
   // Without the computer the voice model answers basics (who, what) from a short summary of the site.
   return workspace.summary ? [...workspace.voice, `About the site: ${workspace.summary}`] : workspace.voice;
+}
+
+/** A workspace whose page answers its own tools in the preview: a game (tools.json) or a folder with tools. */
+export function workspaceRunsTools(agent) {
+  const workspace = demoWorkspace(agent);
+  return Boolean(workspace?.game ? workspace.tools.length : workspace?.source === 'local' && workspace.tools.length);
 }
 
 /** A site workspace (`pages`) can run its calls either way: delegating to the computer, or with the page tools only. */
@@ -107,7 +196,7 @@ const PAGE_TOOLS = new Set(['show_page', 'read_page', 'search_site']);
 
 export function demoSessionTools(agent) {
   const workspace = demoWorkspace(agent);
-  if (workspace?.game) return workspace.tools;
+  if (workspace?.game || workspace?.source === 'local') return workspace.tools;
   if (!workspace?.pages.length) return [];
   const map = `Pages: ${workspace.pages.map(p => `${p.page}${p.about ? ` (${p.about})` : ''}`).join('; ')}.`;
   const parameters = {
@@ -221,9 +310,14 @@ export async function searchSite(workspace, query, lang) {
   });
 }
 
-/** Opens a page of the workspace in its preview (the demo server's navigate). */
-async function openPage(workspace, page, lang) {
-  const response = await fetch(`/demo/workspaces/${encodeURIComponent(workspace.name)}/navigate`, {
+/** Opens a bundled page in this tab or tells the live demo service to navigate. */
+async function openPage(workspace, page, lang, showPage) {
+  if (showPage) {
+    const url = new URL(page, 'http://localhost');
+    url.searchParams.set('lang', lang);
+    return showPage(url.pathname.slice(1) + url.search + url.hash);
+  }
+  const response = await transport.request(`/demo/workspaces/${encodeURIComponent(workspace.name)}/navigate`, {
     method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({page, lang}),
   });
   return response.ok;
@@ -233,7 +327,7 @@ async function openPage(workspace, page, lang) {
  * A delegation on a call without the computer (the page tools only): answered from the site instead of refused, so
  * "这个团队有多少人" still gets its answer. Returns the text of a finished task result, or null when nothing matches.
  */
-export async function answerFromSite(agent, request, heard = '') {
+export async function answerFromSite(agent, request, heard = '', showPage) {
   const workspace = demoWorkspace(agent);
   if (!workspace?.pages.length) return null;
   const lang = /[\u4e00-\u9fff]/.test(`${heard}${request}`) ? 'zh' : 'en';
@@ -241,11 +335,11 @@ export async function answerFromSite(agent, request, heard = '') {
   if (!found.length) {
     // Nothing matches word for word (often a Chinese question about an English-only site): the site's summary.
     if (!workspace.summary) return null;
-    await openPage(workspace, workspace.pages[0].page, lang);
+    await openPage(workspace, workspace.pages[0].page, lang, showPage);
     return {page: workspace.pages[0].page,
       text: `result done\nAbout ${workspace.site} (its first page is on screen): ${workspace.summary}`};
   }
-  await openPage(workspace, found[0].page, lang);
+  await openPage(workspace, found[0].page, lang, showPage);
   return {page: found[0].page,
     text: `result done\nFrom ${workspace.site}, now on screen (${found[0].page}):\n`
       + found.map(f => `[${f.page}] ${f.excerpt}`).join('\n')};
@@ -257,11 +351,11 @@ export async function answerFromSite(agent, request, heard = '') {
  * words (the user's, and the short line the model says before a call, in the user's language); the model tends to
  * ask for English pages whatever the user speaks, so Chinese words pick the Chinese page.
  */
-export async function runDemoTool(agent, call, heard = '', frame = null) {
+export async function runDemoTool(agent, call, heard = '', frame = null, showPage) {
   const workspace = demoWorkspace(agent);
-  if (workspace?.game) {
+  if (workspace?.game || workspace?.source === 'local') {
     if (!workspace.tools.some(tool => tool.name === call?.name)) return null;
-    return callGame(frame, call);
+    return callPage(frame, call);
   }
   if (!workspace?.pages.length || !PAGE_TOOLS.has(call?.name)) return null;
   const {page} = call.arguments ?? {};
@@ -270,15 +364,15 @@ export async function runDemoTool(agent, call, heard = '', frame = null) {
     const found = await searchSite(workspace, String(call.arguments?.query ?? ''), lang);
     if (!found.length) {
       if (!workspace.summary) return {matches: [], note: 'nothing on the site matches; say so briefly'};
-      await openPage(workspace, workspace.pages[0].page, lang);
+      await openPage(workspace, workspace.pages[0].page, lang, showPage);
       return {shown: workspace.pages[0].page, matches: [], summary: workspace.summary,
         note: 'no passage matches word for word; answer from the summary if it covers the question'};
     }
-    await openPage(workspace, found[0].page, lang);
+    await openPage(workspace, found[0].page, lang, showPage);
     return {shown: found[0].page, matches: found.map(({page, about, excerpt}) => ({page, about, excerpt}))};
   }
   if (!workspace.pages.some(p => p.page === page)) return {error: `no page ${page}`};
-  if (!(await openPage(workspace, page, lang))) return {error: `the preview could not open ${page}`};
+  if (!(await openPage(workspace, page, lang, showPage))) return {error: `the preview could not open ${page}`};
   const result = {page, shown: true};
   if (call.name === 'read_page') {
     const source = workspace.pages.find(p => p.page === page)?.text;
@@ -288,17 +382,18 @@ export async function runDemoTool(agent, call, heard = '', frame = null) {
   return result;
 }
 
-let gameCalls = 0;
-const GAME_TIMEOUT_MS = 4000;
+let pageCalls = 0;
+const PAGE_TIMEOUT_MS = 4000;
 
 /**
- * One tool call run by the game page in the preview iframe: posted as {type: 'amphion.tool', id, name, arguments},
- * answered with {type: 'amphion.tool.result', id, result} from the preview origin.
+ * One tool call run by the workspace's page in the preview iframe (a game, or a folder the person added): posted as
+ * {type: 'amphion.tool', id, name, arguments}, answered with {type: 'amphion.tool.result', id, result} from the
+ * preview origin. The Configuration tab shows a page how to answer.
  */
-function callGame(frame, call) {
+function callPage(frame, call) {
   const target = frame?.contentWindow;
-  if (!target) return Promise.resolve({ok: false, error: 'the game is not open'});
-  const id = `g${++gameCalls}`;
+  if (!target) return Promise.resolve({ok: false, error: 'the page is not open'});
+  const id = `g${++pageCalls}`;
   return new Promise(resolve => {
     const done = result => {
       clearTimeout(timer);
@@ -311,7 +406,7 @@ function callGame(frame, call) {
         done(message.result && typeof message.result === 'object' ? message.result : {ok: false, error: 'no result'});
       }
     };
-    const timer = setTimeout(() => done({ok: false, error: 'the game did not answer'}), GAME_TIMEOUT_MS);
+    const timer = setTimeout(() => done({ok: false, error: 'the page did not answer'}), PAGE_TIMEOUT_MS);
     window.addEventListener('message', onMessage);
     target.postMessage({type: 'amphion.tool', id, name: call.name, arguments: call.arguments ?? {}}, demo.origin);
   });
@@ -324,19 +419,19 @@ export function demoRank(agent) {
 
 /** Puts a demo workspace's starter files back. */
 export async function resetWorkspace(name) {
-  const response = await fetch(`/demo/workspaces/${encodeURIComponent(name)}/reset`, {method: 'POST'});
+  const response = await transport.request(`/demo/workspaces/${encodeURIComponent(name)}/reset`, {method: 'POST'});
   if (!response.ok) throw new Error(t('reset.failed', {status: response.status}));
   resetSince.add(name);
 }
 
 async function getJson(url) {
-  const response = await fetch(url, {cache: 'no-store'});
+  const response = await transport.request(url, {cache: 'no-store'});
   if (!response.ok) throw new Error(String(response.status));
   return response.json();
 }
 
 async function getText(name, path) {
-  const response = await fetch(`/demo/workspaces/${encodeURIComponent(name)}/file?path=${encodeURIComponent(path)}`,
+  const response = await transport.request(`/demo/workspaces/${encodeURIComponent(name)}/file?path=${encodeURIComponent(path)}`,
     {cache: 'no-store'});
   if (!response.ok) throw new Error(String(response.status));
   return response.text();
@@ -418,8 +513,9 @@ export class WorkspacePreview {
       return node;
     };
     this.openLink = button('external-link', t('action.open'));
+    this.resetButton = button('rotate-ccw', t('action.reset'), () => this.reset());
     actions.append(this.statusLine, button('refresh-cw', t('action.refresh'), () => this.refresh({reloadPage: true})), this.openLink,
-      button('rotate-ccw', t('action.reset'), () => this.reset()));
+      this.resetButton);
     this.filePicker = element('select', 'file-picker');
     this.filePicker.setAttribute('aria-label', t('files.pick'));
     this.filePicker.addEventListener('change', () => {
@@ -458,12 +554,15 @@ export class WorkspacePreview {
       files: [], texts: new Map(),
       changed: new Map(), unseen: new Set(), file: undefined});
     this.root.hidden = false;
+    // Starters can be put back where each account has its own copy (live); a person's own folder never is.
+    this.resetButton.hidden = (demoReadOnly() && !workspace.live) || workspace.source === 'local';
     this.frame.title = workspace.title;
     this.showSources(false);
     this.openLink.href = this.pageUrl('');
     this.status('');
     this.refresh({reloadPage: true, fresh: resetSince.has(workspace.name)});
-    this.timer = setInterval(() => this.poll(), POLL_MS);
+    // A folder on this computer changes as someone works in it (a coding agent, an editor): follow it like a demo's.
+    if (!demoReadOnly() || workspace.live) this.timer = setInterval(() => this.poll(), POLL_MS);
     return true;
   }
 
@@ -537,11 +636,13 @@ export class WorkspacePreview {
   /** (Re)loads the page; `fresh` also clears what pages saved in the browser (after a reset). */
   loadPage(fresh = false) {
     if (fresh) resetSince.delete(this.workspace.name);
-    // The current page (home unless the agent showed another), with a new query so the frame loads again.
+    // The current page (home unless the agent showed another), with a new query so the frame loads again, in the
+    // interface's language (the demo pages read ?lang=en|zh).
     const url = new URL(this.pageUrl(this.page));
     url.searchParams.set('v', String(Date.now()));
+    if (!url.searchParams.has('lang')) url.searchParams.set('lang', language === 'zh-CN' ? 'zh' : 'en');
     const path = url.pathname + url.search + url.hash;
-    this.frame.src = fresh ? `${demo.origin}/__reset?next=${encodeURIComponent(path)}` : demo.origin + path;
+    this.frame.src = fresh && !transport.previewUrl ? `${demo.origin}/__reset?next=${encodeURIComponent(path)}` : url.origin + path;
     this.openLink.href = this.pageUrl(this.page);
   }
 
@@ -563,6 +664,7 @@ export class WorkspacePreview {
 
   /** A page's address in the preview: the root workspace (workspaces.json `root`) is the whole preview origin. */
   pageUrl(page) {
+    if (transport.previewUrl) return transport.previewUrl(this.workspace, page);
     if (this.workspace.root) return `${demo.origin}/${page.replace(/^\/+/, '')}`;
     return `${demo.origin}/${this.workspace.name}/${page}`;
   }
@@ -635,10 +737,22 @@ export class WorkspacePreview {
     this.statusLine.textContent = text;
   }
 
-  /** The model's current line, shown across the bottom of the page; '' clears it. */
+  /** The model's current line, shown across the bottom of the page as subtitles (its end); '' clears it. */
   caption(text) {
-    this.captionLine.textContent = text ?? '';
+    this.captionLine.textContent = subtitleTail(text);
   }
+}
+
+/** The end of a line as subtitles show it: from a sentence start, about two lines long, or its last words after "…". */
+export function subtitleTail(text) {
+  const line = String(text ?? '').trim();
+  const max = /[㐀-鿿]/.test(line) ? 60 : 140;
+  if (line.length <= max) return line;
+  const start = line.length - max;
+  const sentence = line.slice(start).search(/[。！？.!?]\s*\S/);
+  if (sentence >= 0) return line.slice(start + sentence + 1).trim();
+  const space = line.indexOf(' ', start);
+  return `…${line.slice(space >= 0 && space - start < 24 ? space + 1 : start)}`;
 }
 
 /** In a page-tools-only call, a trailing delegate can echo a question the model has just answered.

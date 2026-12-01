@@ -116,13 +116,13 @@ FlexiSLM:
   when it delegates, and the agent gets the full text and image. FlexiSLM itself reads
   only an image's reference, not the picture.
 - Text over 1500 characters arrives as a note that a long paste came in, then as a summary
-  of at most 1200 characters by the host's model (Pi, Claude Code; Codex CLI writes none).
+  of at most 1200 characters by the host's model (Pi, DSH and Claude Code). Codex CLI sends just the long-paste notice.
 - After 10 s of typing an unsent message, the voice model is told you are typing (Pi and
   Claude Code).
 
 Pi passes on text and images from its editor (slash commands always go to Pi), Claude Code
 text from its prompt, and Codex CLI only what you pass on with `$live input`, not its own
-prompt. DSH has no typed input to voice.
+prompt. DSH sends plain text from its composer. Slash commands and submissions with attachments use the native DSH path.
 
 ## Saved memories
 
@@ -148,7 +148,7 @@ separate.
 | Progress sentences, tool names, results, approval details | The voice model | During a task; for a cloud voice model, results cut to 4000 characters and progress notes to 600 |
 | Your request | The coding agent, and so the service that runs the host's model | Each delegation, in your words, with the typed text and images it names |
 | Typed text and images | FlexiSLM in delegation mode, with typed input on; otherwise the coding agent | When you send them |
-| A long paste | The host's own model, for a summary (Pi, Claude Code) | Over 1500 characters, with a voice model that reads typed input |
+| A long paste | The host's own model, for a summary (Pi, DSH, Claude Code) | Over 1500 characters, with a voice model that reads typed input |
 | A drafted request | The draft cleanup model (Pi's session model, Claude Code's `haiku`, or `draft.model`), with about 6000 characters of the conversation and the last eight voice turns | [Draft mode](switches.md#draft-mode) only |
 | Saved memories | FlexiSLM in delegation mode | When voice starts |
 | A transcript of the voice session | The coding agent's conversation (Pi, as a hidden message; Claude Code; DSH) | When voice stops |

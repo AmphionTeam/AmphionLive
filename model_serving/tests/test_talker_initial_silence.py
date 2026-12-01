@@ -59,13 +59,13 @@ def test_batched_turn_feeds_its_selected_patch_to_history_encoder_and_vocoder():
         assert turn.pending.pop() is encoded
 
 
-def test_startup_silence_defaults_to_two_and_allows_a_shorter_start():
+def test_startup_silence_defaults_to_one_and_allows_explicit_counts():
     import argparse
     from amphionlive1.talker import add_initial_silence_argument
 
     parser = argparse.ArgumentParser()
     add_initial_silence_argument(parser)
-    assert parser.parse_args([]).talker_initial_silence_patches == 2
+    assert parser.parse_args([]).talker_initial_silence_patches == 1
     for count in (0, 1, 2):
         assert parser.parse_args(['--talker-initial-silence-patches', str(count)]).talker_initial_silence_patches == count
 

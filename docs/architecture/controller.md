@@ -117,6 +117,9 @@ object, which `/live setup` lists and `HostShell.switchesChanged` receives.
 `remember` keeps the switches in the user's own config file
 (`ControllerDependencies.configPath`, else `userConfigPath` in
 `harness/provider/realtime/src/config.ts`), which `ready` reads once, at construction.
+Reading and writing go through `readUserConfig` and `saveRememberedSwitches`
+(`remember.ts`), which DSH's controller uses too; a write merges over the keys already
+there, so a switch only another host has survives.
 How the `switches` section is read and written is in
 [configuration.md](../reference/configuration.md#switches); a failed write shows a warning,
 an unreadable file is logged, not shown, and devices, the `/live voice` and `/live mode`

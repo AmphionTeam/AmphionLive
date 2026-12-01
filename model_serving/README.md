@@ -58,11 +58,10 @@ On the GPU node:
 
 ```bash
 git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive/model_serving
-bash scripts/setup_env.sh                       # Python env at ./.env: 10-20 min, once
+# Download the checkpoint, encoder and Talker, then edit config/model.yaml (section 3).
+CKPT=/path/to/checkpoint bash scripts/setup_env.sh  # Python env at ./.env: 10-20 min, once
 conda activate ./.env
-# edit config/model.yaml: paths to the three base models (section 3)
-python scripts/check_env.py --checkpoint /path/to/checkpoint-4000
-CKPT=/path/to/checkpoint-4000 bash scripts/start_server.sh
+CKPT=/path/to/checkpoint bash scripts/start_server.sh
 tail -f runs/server_$(hostname)_8765.log        # wait for "listening on ws://127.0.0.1:8765" (5-15 min)
 ```
 
@@ -140,12 +139,36 @@ To do it by hand, run the same commands as the script. Check the result any time
 python scripts/check_env.py --checkpoint /path/to/checkpoint-4000
 ```
 
-It checks Python, torch with a GPU, transformers' Qwen3.5 support, NeMo, websockets, dots.tts, the frontend contract,
-the three base-model paths in `config/model.yaml` and the checkpoint files, and prints `all good`.
+It checks Python, CUDA, the Python packages, the frontend contract, the model paths in `config/model.yaml`,
+and the checkpoint files. Pass `CKPT=/path/to/checkpoint` to `setup_env.sh` to check a merged export
+with its bundled Thinker.
 
 ## 3. Models
 
 ### The checkpoint
+
+To serve an AmphionLive 1.0 [Hugging Face export](https://huggingface.co/AmphionLive), download it and
+pass the local directory to either server:
+
+```bash
+hf download AmphionLive/AmphionLive-1.0-9B-14ksteps --local-dir /data/models/amphionlive-9b-14k
+python -m amphionlive1.batched_server --checkpoint /data/models/amphionlive-9b-14k --config config/model.yaml
+```
+
+The merged Hugging Face exports bundle the BF16 Thinker, its tokenizer and chat template,
+`audio_proj.safetensors`, `heads.safetensors`, and `duplex_config.json`. The Thinker can be a single
+`model.safetensors` or a sharded model with `model.safetensors.index.json`. Download the full snapshot.
+The server takes the Thinker and tokenizer from `--checkpoint`. Set `encoder_path` to the Nemotron
+`.nemo` file and `dots_path` to the [shared TS004 Talker](https://huggingface.co/AmphionLive/AmphionLive-1.0-Talker).
+Set `talker_bridge: false` for TS004. The Talker README gives peak GPU and host memory by checkpoint.
+
+For earlier Hub exports with `lora.safetensors`, set `mimo_path` to the matching local Thinker backbone.
+Use `XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B`, `Qwen/Qwen3-4B`, `Qwen/Qwen3-1.7B`, or
+`Qwen/Qwen3-0.6B`, respectively. For dense Qwen3 the server adds the training audio tokens and loads
+MiMo's chat template. For offline adapter serving set `mimo_template_tokenizer` to the local MiMo model
+or tokenizer directory. Adapters merge at startup with rank 64 and alpha 32 by default.
+Both export formats use the V5.1 frontend defaults, with overrides from `duplex_config.json` and serving
+flags. Restart to switch Hub checkpoints.
 
 The fine-tuned FlexiSLM checkpoint is a directory (for example `checkpoint-4000/`) with:
 
@@ -179,8 +202,9 @@ are decoded together, matching V2 serving; the prefix is not prefilled separatel
 
 ### The base models
 
-The server builds the model from three public releases and replaces their weights with the checkpoint's (the
-encoder stays as released). Download them once, e.g. with the Hugging Face CLI from the environment
+The shared frozen speech encoder is required for all checkpoint formats. The merged Hub releases use
+the shared TS004 Talker and supply their own Thinker. The following legacy setup uses MiMo as the base
+Thinker and the public dots.tts SOAR Talker. Download the required assets with the Hugging Face CLI
 (`pip install -U "huggingface_hub[cli]"` if `hf` is missing):
 
 ```bash
@@ -335,7 +359,7 @@ tuned, and how to tune one for a new checkpoint: [tuning/README.md](tuning/READM
 | `--min-user-speech-frames 0` | v3 (v4.1: `3`) | A stop needs this many 80 ms blocks of user speech (microphone energy, one quiet block tolerated), like a VAD cascade's barge-in; a cough or a short word does not cut the reply. V4.1's low threshold relies on it: without it, false stops more than double. |
 | `--yield-speech-grace-frames 0` | v3 (v4.1: `3`) | Keep confirmed user speech valid within the same reply for up to this many additional 80 ms frames. A fresh score must still cross the yield threshold. Explicit `0` disables the grace period. |
 | `--talker-from`, `--thinker-base` | off | Another checkpoint's talker, and the base a LoRA checkpoint merges into ([The checkpoint](#the-checkpoint)). |
-| `--talker-initial-silence-patches` | `2` | The talker conditions on two silent patches to improve opening-word pronunciation. It processes them as stable text becomes available and omits their audio from playback. Set to `1` for one patch or `0` to disable. Applies to single-session and batched serving. |
+| `--talker-initial-silence-patches` | `1` | The talker uses one internal silent patch as soon as stable text is available. Set to `2` for two patches or `0` to disable preroll. Playback starts after preroll. Applies to single-session and batched serving. |
 | `--reply-overlap` | `queue` | A reply that starts while the previous one is still speaking (a tool result arrived, or the model added a second reply) waits: the previous reply says the rest of its text, then the new one speaks. `cut` stops the previous reply at once, as before, which the user hears as a sentence cut off and often said again. A barge-in (yield) still stops everything. Single-session and batched serving.  A reply the user talked over is cut instead, as a barge-in would, since the new reply answers them. |
 | `--reply-gap-ms` | `200` | The silence between a finished reply and the queued one after it. |
 | `--talker-run-ahead-ms` | `1000` | The process or batched Talker may synthesize up to this many milliseconds ahead of the Thinker when text is ready. The player can start after buffering 100 ms, and the engine reports the end of speech on its original frame. Set `0` to pace synthesis on the Thinker clock and use the player’s 200 ms default. |

@@ -138,9 +138,10 @@ for OpenAI (`harness/audio-io/src/sidecar.ts`) and from the frontends for Qwen
 ### `switches`
 
 The switches `/live remember on` keeps across restarts
-([what each does](../user-guide/switches.md)), read and written by Pi, Claude Code and
-Codex CLI and ignored by DSH. It is read only from the user config, only when `remember`
-is `true`, and shared by every host. The hosts write it: edit it by hand only to reset a
+([what each does](../user-guide/switches.md)), read and written by Pi, Claude Code,
+Codex CLI and DSH. It is read only from the user config, only when `remember` is `true`,
+and shared by every host: each writes the keys it has and keeps the others, and DSH
+reads only `ptt`, `text`, `record` and `plain`. The hosts write it: edit it by hand only to reset a
 value.
 
 | Key | Type | Default | Meaning |
@@ -152,6 +153,7 @@ value.
 | `text` | boolean | `true` | Typed input goes to the voice model while voice is on, when the frontend accepts it |
 | `record` | boolean | `false` | Record every session as a dataset (internal) |
 | `ondemand` | boolean | `false` | Connect only when needed: with agent notices on, voice connects for each message and closes once quiet. Set in `/live setup`, with no command of its own |
+| `plain` | boolean | `false` | DSH only: the voice window without a character instead of the pet (`/live mode plain`); the other hosts ignore it |
 
 The hosts read the section once, when LiveCode loads; if the user config cannot be read
 then, the switches start at their defaults and the reason goes to the diagnostics log
@@ -279,7 +281,7 @@ Do not set these; they are listed for readers of the code.
 | `LIVECODE_AUDIO_BINARY` | the debug build the script makes | `pnpm audio:doctor` | Audio engine binary to test; a path argument wins. Voice sessions ignore it. |
 | `PKG_CONFIG` | set to `/usr/bin/pkg-config` on Linux when that file exists | `pnpm audio:package`, `pnpm audio:doctor` | `pkg-config` for the Rust build; the scripts override any value you set. |
 | `LIVECODE_TEST_CODEX` | `codex` | `scripts/codex-cli-host-smoke.mjs` | Codex CLI executable for the package smoke test. |
-| `PORT`, `AMPHIONLIVE_MODEL_URL` | `8790`, `ws://127.0.0.1:8765` | `harness/hosts/web/serve.mjs` | The browser client's local port and the model server it forwards to; `--port` and `--model` win, and `--open` opens the 本机配置 link in the default browser ([web.md](../get-started/hosts/web.md)). |
+| `PORT`, `AMPHIONLIVE_MODEL_URL`, `AMPHIONLIVE_MODEL_KEY` | `8790`, the AmphionLive front end saved in 本机配置 (else `ws://127.0.0.1:8765`), none | `harness/hosts/web/serve.mjs` | The browser client's local port, the model server it forwards to (`ws://` or `wss://`) and that server's key, which `serve.mjs` sends for the page; `--port` and `--model` win, and `--open` opens the 本机配置 link in the default browser ([web.md](../get-started/hosts/web.md)). |
 
 ### Codex CLI passes only listed variables
 

@@ -1,7 +1,9 @@
 // harness/hosts/web/serve.mjs: the browser client against a model server without the account gateway.
 import {ChildProcess, spawn} from 'node:child_process';
 import {once} from 'node:events';
+import {mkdir, mkdtemp, rm, symlink, writeFile} from 'node:fs/promises';
 import {AddressInfo, createServer, Server, Socket, connect} from 'node:net';
+import {tmpdir} from 'node:os';
 import {resolve} from 'node:path';
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 
@@ -78,25 +80,32 @@ describe('serve.mjs', () => {
   let base: string;
   let port: number;
   let startup: string;
+  let directory: string;
 
   beforeAll(async () => {
     model = await fakeModel();
     port = await freePort();
     base = `http://127.0.0.1:${port}`;
-    child = spawn(process.execPath, [SERVE, '--port', String(port), '--model', `ws://127.0.0.1:${model.port}`], {
+    directory = await mkdtemp(resolve(tmpdir(), 'amphionlive-cli-'));
+    const command = resolve(directory, 'amphionlive');
+    await symlink(SERVE, command);
+    child = spawn(command, ['--port', String(port), '--model', `ws://127.0.0.1:${model.port}`], {
+      cwd: directory,
       stdio: ['ignore', 'pipe', 'inherit'],
     });
     startup = String((await once(child.stdout!, 'data'))[0]);
   });
 
-  afterAll(() => {
-    child.kill();
-    model.server.close();
+  afterAll(async () => {
+    child?.kill();
+    model?.server.close();
+    if (directory) await rm(directory, {recursive: true, force: true});
   });
 
   it('tells the app there is no gateway', async () => {
     const response = await fetch(`${base}/auth/methods`);
-    expect(await response.json()).toEqual({local: true, control: true});
+    expect(await response.json()).toEqual({local: true, control: true,
+      model: {url: `ws://127.0.0.1:${model.port}`, key: false, source: 'serve.mjs --model'}});
     expect((await fetch(`${base}/auth/keys`)).status).toBe(404);
   });
 
@@ -108,6 +117,26 @@ describe('serve.mjs', () => {
     expect((await fetch(`${base}/app/%2e%2e/serve.mjs`)).status).toBe(404);
     expect((await fetch(`${base}/app/..%2f..%2fpackage.json`)).status).toBe(404);
     expect((await fetch(`${base}/`, {redirect: 'manual'})).headers.get('location')).toBe('/app/');
+  });
+
+  it('ships the three workspace demos on the standalone web server', async () => {
+    const catalog = await fetch(`${base}/demo/workspaces`).then(response => response.json());
+    expect(catalog.read_only).toBe(true);
+    expect(catalog.workspaces.map((workspace: {name: string}) => workspace.name)).toEqual([
+      'amphionteam', 'robot-yard', 'blank',
+    ]);
+    expect(catalog.preview_port).not.toBe(port);
+    const preview = `http://127.0.0.1:${catalog.preview_port}`;
+    for (const {name} of catalog.workspaces) {
+      expect((await fetch(`${preview}/${name}/`)).headers.get('content-type')).toContain('text/html');
+      const files = await fetch(`${base}/demo/workspaces/${name}/files`).then(response => response.json());
+      expect(files.files).toContainEqual({path: 'index.html', kind: 'text'});
+    }
+    const tools = await fetch(`${base}/demo/workspaces/robot-yard/file?path=tools.json`)
+      .then(response => response.json());
+    expect(tools).toContainEqual(expect.objectContaining({name: 'move_robot'}));
+    expect((await fetch(`${base}/demo/workspaces/blank/reset`, {method: 'POST'})).status).toBe(405);
+    expect((await fetch(`${preview}/blank/content.json`, {method: 'PUT', body: '{}'})).status).toBe(405);
   });
 
   it('forwards a WebSocket and answers the PCM subprotocol the model server leaves out', async () => {
@@ -126,7 +155,8 @@ describe('serve.mjs', () => {
     expect(head).not.toMatch(/sec-websocket-protocol/i);
   });
 
-  it('prints the 本机配置 link and guards /control/ with its token', async () => {
+  it('prints the web and 本机配置 links and guards /control/ with its token', async () => {
+    expect(startup).toContain(`AmphionLive web client: http://localhost:${port}/app/ `);
     const token = startup.match(/#control=([A-Za-z0-9_-]+)/)![1];
     expect(startup).toContain(`http://localhost:${port}/app/#control=${token}`);
     expect((await fetch(`${base}/control/session`)).status).toBe(401);
@@ -145,5 +175,51 @@ describe('serve.mjs', () => {
     const response = await fetch(`http://127.0.0.1:${address}/healthz`);
     lonely.kill();
     expect(response.status).toBe(503);
+  });
+});
+
+describe('serve.mjs following the front end saved in 本机配置', () => {
+  let model: Awaited<ReturnType<typeof fakeModel>>;
+  let child: ChildProcess;
+  let home: string;
+  let port: number;
+  let startup: string;
+
+  beforeAll(async () => {
+    model = await fakeModel();
+    port = await freePort();
+    // A hosted server, as Local setup saves it: the address in config.json, its SK in the .env beside it.
+    home = await mkdtemp(resolve(tmpdir(), 'amphionlive-home-'));
+    await mkdir(resolve(home, '.config/livecode'), {recursive: true});
+    await writeFile(resolve(home, '.config/livecode/config.json'), JSON.stringify({frontend: {provider: 'amphionlive-1',
+      websocketUrl: `ws://127.0.0.1:${model.port}/v1/realtime?model=flexislm`}}));
+    await writeFile(resolve(home, '.config/livecode/.env'), 'LIVECODE_REALTIME_API_KEY=lck_test_key\n');
+    const env = {...process.env, HOME: home};
+    delete env.AMPHIONLIVE_MODEL_URL;
+    delete env.LIVECODE_REALTIME_API_KEY;
+    child = spawn(process.execPath, [SERVE, '--port', String(port)], {env, stdio: ['ignore', 'pipe', 'inherit']});
+    startup = String((await once(child.stdout!, 'data'))[0]);
+  });
+
+  afterAll(async () => {
+    child?.kill();
+    model?.server.close();
+    if (home) await rm(home, {recursive: true, force: true});
+  });
+
+  it('talks to the saved server with its key, and keeps the page\'s Origin and cookies to itself', async () => {
+    expect(startup).toContain(`(model ws://127.0.0.1:${model.port}/v1/realtime?model=flexislm, with its key)`);
+    expect(startup).not.toContain('lck_test_key');
+    const {head} = await upgrade(port, [`Origin: http://localhost:${port}`, 'Cookie: other=app'], 'x');
+    expect(head).toMatch(/^HTTP\/1\.1 101/);
+    const forwarded = model.requests.at(-1)!;
+    expect(forwarded.split('\r\n')[0]).toBe('GET /v1/realtime?model=flexislm HTTP/1.1');
+    expect(forwarded).toContain('Authorization: Bearer lck_test_key');
+    expect(forwarded).not.toMatch(/^(origin|cookie):/im);
+    expect(forwarded).not.toContain('access_token');
+    const methods = await (await fetch(`http://127.0.0.1:${port}/auth/methods`)).json();
+    expect(methods.model).toEqual({url: `ws://127.0.0.1:${model.port}/v1/realtime?model=flexislm`, key: true,
+      source: 'config.json frontend.websocketUrl'});
+    expect(JSON.stringify(methods)).not.toContain('lck_test_key');
   });
 });

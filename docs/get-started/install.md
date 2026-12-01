@@ -1,12 +1,11 @@
 # Install the published packages
 
-Install the published LiveCode 0.1.0 into Pi, Claude Code or DSH, with nothing to build,
-and start a first voice session.
+Install the published LiveCode 0.2.0 into Pi, Claude Code, Codex CLI or DSH, with nothing
+to build, and start a first voice session.
 
-The packages, all at version 0.1.0, are private: they install for people with access to the
+The packages, all at version 0.2.0, are private: they install for people with access to the
 LiveCode repository. Each loads into the host you already have and does not include or
-replace it. Codex CLI and
-[what 0.1.0 does not have](#what-010-does-not-have) need a [source install](from-source.md),
+replace it. Changes on `main` after 0.2.0 need a [source install](from-source.md),
 which `./scripts/install.sh` runs for you ([Install with the script](from-source.md#install-with-the-script));
 failed checks are in [troubleshooting.md](troubleshooting.md). Where npm, GitHub or Hugging Face
 is slow or blocked, [mirrors.md](mirrors.md) lists mirrors and what each one can and cannot
@@ -16,14 +15,15 @@ replace: the private `@amphionteam` packages always come from GitHub Packages.
 | --- | --- | --- |
 | [Pi](hosts/pi.md) | `@amphionteam/livecode-pi` | `pi install` |
 | [Claude Code](hosts/claude-code.md) | `@amphionteam/livecode-claude` | `claude --plugin-dir` |
-| [Codex CLI](hosts/codex-cli.md) | not published | [Install from source](from-source.md#codex-cli) |
+| [Codex CLI](hosts/codex-cli.md) | `@amphionteam/livecode-codex` | `livecode-codex install` (Codex CLI's plugin commands) |
 | [DSH](hosts/dsh.md) (DeepSeek Harness desktop 0.2.0-rc.2) | `@amphionteam/livecode-dsh` | a dependency in the DSH profile |
 
 ## What 0.1.0 does not have
 
-The rest of the docs describe `main`. Only a source install has these:
+The rest of the docs describe `main`. 0.2.0 and a source install have these; an install
+still on 0.1.0 does not, until you [update it](#update-and-uninstall):
 
-- Codex CLI support: `@amphionteam/livecode-codex` is not published.
+- Codex CLI support: `@amphionteam/livecode-codex` is published from 0.2.0.
 - Draft mode (`/live draft`) in Pi and Claude Code, and saved memories (`memories.json`)
   for a voice frontend with a memory tool.
 - The shared `/live` controller: Pi and Claude Code each carry their own copy, Claude Code
@@ -58,7 +58,7 @@ Create a classic GitHub personal access token with the `read:packages` scope (**
 //npm.pkg.github.com/:_authToken=<your token>
 ```
 
-Check: `npm view @amphionteam/livecode-pi version` prints `0.1.0`, not `E401` or `E404`
+Check: `npm view @amphionteam/livecode-pi version` prints `0.2.0`, not `E401` or `E404`
 ([what those mean](troubleshooting.md#install)).
 
 ## 2. Check the requirements
@@ -129,10 +129,9 @@ updates, and set the voice model for all hosts at once: run `node harness/hosts/
 ([本机配置](hosts/web.md#本机配置-set-up-every-host-from-the-page)).
 
 Follow only your host's part. Then, in Pi or a Claude Code session started with
-`--plugin-dir`, `/live status` prints
+`--plugin-dir`, `/live status` (Codex CLI: `$live status`) prints
 `LiveCode · Codex voice (gpt-live-1-codex) · ChatGPT login · no frontend configured`
-without opening the microphone. Codex CLI has no published package (`npm install` fails
-with `E404`): install it [from source](from-source.md#codex-cli).
+without opening the microphone.
 
 ### Pi
 
@@ -159,6 +158,25 @@ your shell profile; Claude Code reads it at startup along with `--plugin-dir`.
 alias claude-live='claude --plugin-dir "$(npm root -g)/@amphionteam/livecode-claude"'
 ```
 
+### Codex CLI
+
+The package holds the Codex CLI plugin and its three commands. `livecode-codex install`
+registers the package folder as the `livecode` marketplace with `codex plugin marketplace add`,
+then runs `codex plugin add livecode-codex@livecode`; Codex CLI copies the plugin into its
+own cache, under `$CODEX_HOME/plugins/cache/livecode/`. It needs a Codex CLI with
+`codex plugin` and lifecycle hooks (CI runs 0.166.0).
+
+```bash
+npm install -g @amphionteam/livecode-codex
+livecode-codex install                          # prints "LiveCode installed. …"
+which livecode-codex-host livecode-codex-hook   # both resolve
+codex plugin list                               # lists livecode-codex@livecode as installed, enabled
+```
+
+Then start Codex CLI, open `/hooks`, and review and enable LiveCode's seven hooks; if
+`/hooks` lists none, run `livecode-codex install` again. Turn off Codex CLI's built-in voice
+mode: both want the microphone ([Codex CLI page](hosts/codex-cli.md#start-a-voice-session)).
+
 ### DSH
 
 Launch DSH once so it creates its profile, then quit it fully. With DSH quit, merge two
@@ -168,7 +186,7 @@ to the existing `bundles` list once (the two bundles shown stand for yours):
 
 ```json
 {
-  "dependencies": {"livecode-dsh": "npm:@amphionteam/livecode-dsh@^0.1.0"},
+  "dependencies": {"livecode-dsh": "npm:@amphionteam/livecode-dsh@^0.2.0"},
   "dsh": {"profile": {"bundles": ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app", "livecode-dsh"]}}
 }
 ```
@@ -180,11 +198,12 @@ the profile's dependencies (pnpm lists the package under its own name, not the a
 ```bash
 PROFILE="$HOME/.dsh/profiles/desktop"   # or your profile's folder
 pnpm --dir "$PROFILE" install
-pnpm --dir "$PROFILE" list @amphionteam/livecode-dsh --depth 0   # lists @amphionteam/livecode-dsh 0.1.0
+pnpm --dir "$PROFILE" list @amphionteam/livecode-dsh --depth 0   # lists @amphionteam/livecode-dsh 0.2.0
 ```
 
-The desktop pet runs on Electron, and in 0.1.0 nothing downloads Electron's runtime.
-Download it once with Electron's own installer, resolved through the installed package:
+The desktop pet runs on Electron. From 0.2.0, the pet's first start downloads Electron's
+runtime, for up to 10 minutes; 0.1.0 never downloads it. To fetch it ahead, or on 0.1.0,
+run Electron's own installer, resolved through the installed package:
 
 ```bash
 ELECTRON_INSTALLER=$(node -p 'const {createRequire} = require("node:module"); createRequire(createRequire(process.argv[1] + "/").resolve("livecode-dsh/package.json")).resolve("electron/install.js")' "$PROFILE")
@@ -196,8 +215,8 @@ test -s "$(dirname "$ELECTRON_INSTALLER")/path.txt" && echo "Electron runtime pr
 
 The script `scripts/audio-engine-doctor.mjs` checks audio with only Node.js and the
 installed sidecar, no account or checkout. Download it (or use **Download raw file** on
-GitHub), find the sidecar (Pi's packages are under `~/.pi/agent/npm`, Claude Code's under
-`npm root -g`, DSH's in the profile), and run the script with one of the printed paths:
+GitHub), find the sidecar (Pi's packages are under `~/.pi/agent/npm`, Claude Code's and
+Codex CLI's under `npm root -g`, DSH's in the profile), and run the script with one of the printed paths:
 
 ```bash
 gh api repos/AmphionTeam/AmphionLive/contents/scripts/audio-engine-doctor.mjs \
@@ -216,13 +235,13 @@ stops it.
 ## 6. First voice session
 
 Use headphones; with speakers, see [Audio and echo](troubleshooting.md#audio-and-echo) if
-LiveCode interrupts itself. Codex CLI's first session is in
-[from-source.md](from-source.md#8-first-voice-session).
+LiveCode interrupts itself.
 
 | Host | Start | Check | Stop |
 | --- | --- | --- | --- |
 | Pi | `pi` in any project; `/live devices`; `/live` or **Ctrl+Shift+L** | status line: `● LiveCode` with a level meter | `/live` |
 | Claude Code | started with `--plugin-dir` as in step 4; `/live devices`; `/live` | prompt footer: `● LiveCode listening` | `/live` |
+| Codex CLI | a new session after trusting the hooks; `$live devices`; `$live start` | Codex CLI calls the `live` tool, then `listen` | `$live stop` or **Esc** |
 | DSH | open a conversation; click the desktop pet; allow microphone access if asked | replies in a speech bubble above the pet | click the pet, or `/live stop` |
 
 `/live devices` picks your microphone and speaker; Pi keeps the choice until it restarts.
@@ -237,11 +256,13 @@ does the work on screen. DSH's pet right-click menu and voice window are in Chin
 | --- | --- | --- |
 | Pi | `pi update npm:@amphionteam/livecode-pi` (a plain `pi update` updates Pi itself); restart Pi | `pi remove npm:@amphionteam/livecode-pi` |
 | Claude Code | `npm update -g @amphionteam/livecode-claude`; restart Claude Code | `npm uninstall -g @amphionteam/livecode-claude`, and stop passing `--plugin-dir` |
-| DSH | quit DSH fully, `pnpm --dir "$PROFILE" add "livecode-dsh@npm:@amphionteam/livecode-dsh@^$(npm view @amphionteam/livecode-dsh version)"` (`pnpm update` stays inside the `^0.1.0` range), then reopen it | take `livecode-dsh` out of `dependencies` and `dsh.profile.bundles`, run `pnpm --dir "$PROFILE" install`, and restart DSH |
+| Codex CLI | `npm update -g @amphionteam/livecode-codex`, then `livecode-codex install` so Codex CLI copies the new plugin files; start a new session | `livecode-codex uninstall`, then `codex plugin marketplace remove livecode` and `npm uninstall -g @amphionteam/livecode-codex` |
+| DSH | quit DSH fully, `pnpm --dir "$PROFILE" add "livecode-dsh@npm:@amphionteam/livecode-dsh@^$(npm view @amphionteam/livecode-dsh version)"` (`pnpm update` stays inside the `^0.2.0` range), then reopen it | take `livecode-dsh` out of `dependencies` and `dsh.profile.bundles`, run `pnpm --dir "$PROFILE" install`, and restart DSH |
 
-0.1.0 is the only published version, so updates matter once a newer one exists:
-`npm view @amphionteam/livecode-pi version` prints the newest. After an uninstall,
-`pi list` no longer lists livecode-pi and `npm ls -g --depth 0` no longer lists
-`@amphionteam/livecode-claude`. Settings, recordings, exports and logs stay;
+`npm view @amphionteam/livecode-pi version` prints the newest published version; a DSH
+profile on `^0.1.0` needs the `pnpm add` above to reach 0.2.0. After an uninstall,
+`pi list` no longer lists livecode-pi, `npm ls -g --depth 0` no longer lists
+`@amphionteam/livecode-claude` or `@amphionteam/livecode-codex`, and `codex plugin list`
+no longer lists `livecode-codex@livecode`. Settings, recordings, exports and logs stay;
 [Where LiveCode stores data](../reference/configuration.md#where-livecode-stores-data) lists
 every folder per host. Remove the two `~/.npmrc` lines when no other package needs them.

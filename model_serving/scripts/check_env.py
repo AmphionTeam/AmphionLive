@@ -53,16 +53,20 @@ check('amphionlive1', lambda: (importlib.import_module('amphionlive1.layout'), '
 
 print('models')
 import yaml
+from amphionlive1.checkpoint import is_merged_hf_checkpoint, validate_checkpoint
+
 cfg = yaml.safe_load(open(args.config))
-for key in ('mimo_path', 'encoder_path', 'dots_path'):
+paths = ('encoder_path', 'dots_path')
+if not (args.checkpoint and is_merged_hf_checkpoint(args.checkpoint)):
+    paths = ('mimo_path', *paths)
+for key in paths:
     check(f'{key}: {cfg[key]}', lambda p=cfg[key]: None if Path(p).exists() else (_ for _ in ()).throw(
         FileNotFoundError('missing (edit config/model.yaml)')))
 if args.checkpoint:
     ckpt = Path(args.checkpoint)
-    # lm.pt, or lora.pt for LoRA checkpoints; no talker files for checkpoints trained without speech (dots as released).
-    thinker = 'lm.pt' if (ckpt / 'lm.pt').is_file() or not (ckpt / 'lora.pt').is_file() else 'lora.pt'
+    check('checkpoint', lambda: ', '.join(validate_checkpoint(ckpt)))
     talker = ('bridge.pt', 'dots_core.pt') if (ckpt / 'bridge.pt').is_file() or (ckpt / 'dots_core.pt').is_file() else ()
-    for name in (thinker, 'audio_proj.pt', 'heads.pt') + talker:
+    for name in talker:
         check(f'checkpoint {name}', lambda n=name: None if (ckpt / n).is_file() else (_ for _ in ()).throw(
             FileNotFoundError(str(ckpt / n))))
 if cfg.get('talker_from'):

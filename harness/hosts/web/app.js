@@ -3,33 +3,43 @@ import {DuplexSession, VOICES, defaultServerUrl, probeHealth, FAILURES, redact, 
 import {AudioIO, audioSupport} from './audio.js';
 import {OpusDownlink, OpusUplink, opusSupported} from './opus.js';
 import {Auth} from './auth.js';
-import {Waveform} from './waveform.js';
+import {ORB_LOOKS, Orb} from './orb.js';
+import {APP_TOOL_NAMES, HELP_TOPICS, appSessionTools, helpEntry, runAppTool} from './app-tools.js';
 import {AdminView} from './admin.js';
 import {MemoryView} from './memory.js';
-import {ControlApi, ControlView, takeControlToken} from './control.js';
+import {CALLS_PATH, callRoute, MyCallsView} from './my-calls.js';
+import {ControlApi, ControlView, hostState, takeControlToken} from './control.js';
 import {VoiceprintView} from './voiceprint.js';
 import {attachActivity, hasSummary, renderActivity} from './task-card.js';
 import {icon, mountIcons} from './ui-icons.js';
-import {WorkspacePreview, answerFromSite, demoAutoApproves, demoHasPageTools, demoIsGame, demoRank, demoSessionTools,
-  demoVoiceInstructions, demoWorkspace, demoWorkspaces, loadDemoWorkspaces, runDemoTool, siteAnswerAlreadySpoken}
-  from './workspace-preview.js';
+import {WorkspacePreview, answerFromSite, canAddWorkspaces, demoAutoApproves, demoHasPageTools, demoIsGame, demoRank, demoReadOnly,
+  demoSessionTools, demoVoiceInstructions, demoWorkspace, demoWorkspaces, loadDemoWorkspaces, localWorkspaces, reloadDemoWorkspaces,
+  runDemoTool, siteAnswerAlreadySpoken, workspaceRunsTools, workspacesNeedAccount} from './workspace-preview.js';
 import {MAX_SECONDS as CLONE_MAX_SECONDS, cloneWavUrl, forgetClone, loadClone, prepareSample, recordSample, saveClone}
   from './voice-clone.js';
 import {KIND_TITLE, SERVICE_WITHOUT_TOOLS, ServiceBackend, loadServiceCalls, renderPromptView, renderStoreCard,
   renderStoreDetails, serviceStore, serviceStores} from './service-calls.js';
+import {SERVING_IDENTITY, assemblePrompt, loadPromptTemplate, promptTemplate} from './prompt-template.js';
 import {rememberMode, restoreMode} from './mode-prefs.js';
-import {language, messages, mountLanguageSwitch, translatePage} from './i18n.js';
+import {language, messages, mountLanguageMenu, translatePage} from './i18n.js';
 import PAGE_TEXT from './locales/page.js';
 import APP_TEXT from './locales/app.js';
 
 const $ = id => document.getElementById(id);
 const tr = messages(APP_TEXT);
-const VIEWS = ['login', 'ready', 'talking', 'busy', 'tokens', 'keys', 'admin', 'agents', 'memory', 'voiceprint', 'control'];
+const VIEWS = ['login', 'ready', 'talking', 'busy', 'workspace', 'tokens', 'help', 'keys', 'admin', 'memory', 'voiceprint', 'calls'];
+// The sidebar entry each view belongs to.
+const NAV_OF = {ready: 'chat', talking: 'chat', busy: 'chat', workspace: 'workspace', tokens: 'settings', keys: 'settings',
+  admin: 'settings', memory: 'settings', voiceprint: 'settings', calls: 'settings', help: 'help'};
+const SETTINGS_TABS = ['frontend', 'backend', 'account'];
 const PREFS = {promptLanguage: 'livecode.app.promptLanguage', voice: 'livecode.app.voice', server: 'livecode.app.server', codec: 'livecode.app.codec',
   mode: 'livecode.app.mode', agent: 'livecode.app.agent', labs: 'livecode.app.labs', details: 'livecode.app.details',
   voiceprint: 'livecode.app.voiceprint', execution: 'livecode.app.execution', serverAgent: 'livecode.app.serverAgent',
-  demoDelegate: 'livecode.app.demoDelegate', liveCaptions: 'livecode.app.liveCaptions',
-  serviceTab: 'livecode.app.serviceTab', serviceLang: 'livecode.app.serviceLang', serviceStore: 'livecode.app.serviceStore'};
+  demoDelegate: 'livecode.app.demoDelegate', liveCaptions: 'livecode.app.liveCaptions', host: 'livecode.app.backendHost',
+  orbLook: 'livecode.app.orbLook',
+  serviceTab: 'livecode.app.serviceTab', serviceLang: 'livecode.app.serviceLang', serviceStore: 'livecode.app.serviceStore',
+  appTools: 'livecode.app.appTools', workspaceTab: 'livecode.app.workspaceTab', prompts: 'livecode.app.serverPrompts',
+  scene: 'livecode.app.scene'};
 const LOGIN_ERRORS = {
   expired: tr('login.expired'),
   identity: tr('login.identity'),
@@ -37,10 +47,7 @@ const LOGIN_ERRORS = {
   account: tr('login.account'),
   busy: tr('login.busy'),
 };
-const theme = getComputedStyle(document.documentElement);
-const COLORS = {accent: theme.getPropertyValue('--accent').trim(), userWave: theme.getPropertyValue('--user-wave').trim(),
-  userLoud: theme.getPropertyValue('--text-2').trim()};
-// The user is talking: microphone level (RMS, 50 ms readings) above the waveform's "loud" mark for a while.
+// The user is talking: microphone level (RMS, 50 ms readings) above the orb's speech level for a while.
 // Drives the "正在听你说话" status and the placeholder for speech the caption model did not write out.
 const VOICE_RMS = 0.02;
 const VOICE_MIN_MS = 250;
@@ -67,21 +74,41 @@ const pref = {
 };
 
 const auth = new Auth();
+// A deployment's own additions to every call (an online service's extra session.start fields and socket parameters):
+// registered with onSessionStart by a module the deployment loads beside this one.
+const sessionHooks = [];
+
+/** hook(plan, call?) -> {extras?: {field: value}, query?: {param: value}, memories?: [text]}. memories join the plan
+ * (sessionPlan, so the Configuration tab shows them), after the workspace's own; extras and query are read as each
+ * call connects. Kept cheap and without side effects: plans are made for every render of the Configuration tab. */
+export function onSessionStart(hook) {
+  sessionHooks.push(hook);
+}
+
+/** For a deployment's modules: the signed-in account this page uses. */
+export {auth};
 let view = 'login';
 let call; // the conversation in progress, if any
 let methods = {feishu: false, invite: true};
 let voice = pref.get(PREFS.voice) || 'serena';
-let waves;
-let waveLoop = false;
+let orb; // the crystal orb (orb.js): the chat page's start button and the call's one visual
+let previewOn = false; // preview mode: the call's page fills the area beside the conversation
+let previewFull = false; // and the conversation hidden: the page alone, with subtitles
+let settingsTab = 'frontend';
+let controlOk = false;
+let appToolsOn = pref.get(PREFS.appTools) !== 'off'; // the voice model's tools for this page (app-tools.js)
 let adminView;
 let memoryView;
+let myCallsView;
+let callsOffered = false;
+let callsBack = 'ready';
 let voiceprintView;
 let controlView; // 本机配置: only with serve.mjs on this computer and its #control=<token> link
 const controlFresh = /(?:^#|&)control=/.test(location.hash); // opened from the link serve.mjs printed
 const controlToken = takeControlToken();
-let controlBack = 'ready';
 let preview; // the demo workspace view in a call (workspace-preview.js); shows nothing outside a demo server
 let readyPreview; // the same on the start screen, for the workspace picked there
+let bundledScene; // the selected starter workspace, independent of remote-agent selection
 let voiceprintsOn = false; // the gateway has the service and this credential is an account
 let mode = 'qa'; // 'qa' | 'delegation' (remote delegation, shown only when the gateway has /auth/agents)
 let agents = [];
@@ -117,6 +144,15 @@ function show(next) {
     $('keyName').value = '';
   }
   if (view === 'admin' && next !== 'admin') adminView?.close(); // drops any invite code still on screen
+  if (view === 'calls' && next !== 'calls') {
+    myCallsView?.close();
+    if (callRoute(location.hash) !== null) history.replaceState(null, '', location.pathname + location.search);
+  }
+  if (next === 'login') {
+    callsOffered = false;
+    updateCallsEntry();
+    myCallsView = undefined;
+  }
   if (view !== next) {
     const callViews = ['talking', 'busy'];
     $(`view-${next}`).classList.toggle('call-transition', callViews.includes(view) || callViews.includes(next));
@@ -124,8 +160,143 @@ function show(next) {
   view = next;
   document.querySelector('.app').dataset.view = next;
   for (const name of VIEWS) $(`view-${name}`).hidden = name !== next;
-  if (next === 'talking') startWaves();
+  if (call && (next === 'talking' || next === 'busy')) call.screen = next;
+  $('sidebar').hidden = next === 'login';
+  for (const item of document.querySelectorAll('[data-nav]')) {
+    if (item.dataset.nav === NAV_OF[next]) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
+  }
+  updateNavCall();
   window.scrollTo(0, 0);
+  document.querySelector('.app-main').scrollTo?.(0, 0);
+  if (next === 'workspace') renderWorkspacePage();
+  requestAnimationFrame(() => updateOrb(true));
+  renderSuggestions();
+}
+
+/** Chat: the call when there is one (it goes on while other pages are open), else the start screen. */
+function goChat() {
+  show(call ? call.screen ?? 'talking' : 'ready');
+}
+
+/** The sidebar's Chat entry shows the call's time while another page is open. */
+function updateNavCall() {
+  const badge = $('navCallBadge');
+  badge.hidden = !call || NAV_OF[view] === 'chat';
+  if (call) badge.textContent = call.readyAt ? formatTime(Date.now() - call.readyAt) : '…';
+}
+
+/** Where a call is in its life, for the orb: off, connecting, listening, hearing the user, speaking, muted. */
+function callState(current = call) {
+  if (!current) return 'idle';
+  if (!current.readyAt) return 'connecting';
+  if (current.audio.muted) return 'muted';
+  if (current.botActive) return 'speaking';
+  return current.hearing ? 'hearing' : 'listening';
+}
+
+let orbMode = '';
+
+/**
+ * The orb is one fixed element over the page: in the chat page's slot (big before a call, smaller in it), or in a
+ * corner: the preview's in preview mode, the window's on every other page. It glides between places (moved: a new
+ * page or layout); while it stays put it follows its slot without animating (scrolling, resizing). Its look follows
+ * the call (callState): with none it is the crystal as it is on the start screen, and frosted glass in a corner or
+ * whenever no call could start. In the window's corner a tap starts a call that stays on the page (settings can be
+ * changed by voice while they are in sight) or goes back to the call going on.
+ */
+function updateOrb(moved = false) {
+  const el = $('orb');
+  if (!el || !orb) return;
+  let place = 'hidden';
+  let rect;
+  if (view === 'ready') [place, rect] = ['stage', $('orbSlot').getBoundingClientRect()];
+  else if (view === 'talking') [place, rect] = ['stage', $('orbStage').getBoundingClientRect()];
+  else if (view !== 'login') {
+    const phone = matchMedia('(max-width: 759px)').matches;
+    const size = phone ? 72 : 96;
+    rect = {left: innerWidth - size - (phone ? 16 : 28), top: innerHeight - size - (phone ? 84 : 28), width: size, height: size};
+    place = 'dock';
+  }
+  if (rect && (rect.width < 8 || rect.height < 8)) place = 'hidden';
+  if (el.dataset.place !== place || moved) {
+    el.classList.add('orb-moving');
+    clearTimeout(updateOrb.timer);
+    updateOrb.timer = setTimeout(() => el.classList.remove('orb-moving'), 650);
+  }
+  el.dataset.place = place;
+  if (rect && place !== 'hidden') {
+    const size = Math.min(rect.width, rect.height);
+    el.style.setProperty('--orb-x', `${Math.round(rect.left + (rect.width - size) / 2)}px`);
+    el.style.setProperty('--orb-y', `${Math.round(rect.top + (rect.height - size) / 2)}px`);
+    el.style.setProperty('--orb-size', `${Math.round(size)}px`);
+  }
+  const state = callState();
+  el.dataset.state = state;
+  const canStart = !$('start').disabled && !['unavailable', 'unknown'].includes(frontendHealth);
+  const mode = place === 'hidden' ? 'off' : state === 'idle' ? (view === 'ready' && canStart ? 'ready' : 'idle')
+    : state === 'muted' ? 'muted' : state === 'connecting' ? 'connecting' : 'live';
+  if (mode !== orbMode) orb.state(orbMode = mode);
+  const corner = place === 'dock' && view !== 'talking';
+  const label = view === 'ready' ? tr('orb.start') : view === 'talking' ? (paused ? tr('orb.resume') : '')
+    : !corner ? '' : call ? tr('orb.backToCall') : paused ? tr('orb.resume') : view === 'workspace' ? tr('orb.start') : tr('orb.talkHere');
+  const button = $('orbButton');
+  button.hidden = !label;
+  button.disabled = !call && $('start').disabled;
+  if (label) button.setAttribute('aria-label', label);
+  button.title = label;
+  $('suggestions').classList.toggle('above-orb', corner);
+}
+
+/** How the orb looks (Settings › Audio front end › Orb): the breathing disc unless another was picked. */
+function orbLook() {
+  const stored = pref.get(PREFS.orbLook);
+  return ORB_LOOKS.includes(stored) ? stored : 'disc';
+}
+
+function wireOrbLook() {
+  const group = $('orbLook');
+  const buttons = [...group.querySelectorAll('[data-look]')];
+  const show = () => {
+    for (const button of buttons) {
+      const on = button.dataset.look === orbLook();
+      button.setAttribute('aria-checked', String(on));
+      button.tabIndex = on ? 0 : -1;
+    }
+  };
+  const pick = button => {
+    pref.set(PREFS.orbLook, button.dataset.look);
+    orb.look(button.dataset.look);
+    show();
+  };
+  group.addEventListener('click', event => {
+    const button = event.target.closest('[data-look]');
+    if (button) pick(button);
+  });
+  // A radio group: the arrow keys move the choice.
+  group.addEventListener('keydown', event => {
+    const step = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const next = buttons[(buttons.indexOf(document.activeElement) + step + buttons.length) % buttons.length];
+    pick(next);
+    next.focus();
+  });
+  show();
+}
+
+/**
+ * Tapping the orb: start (Chat), resume a paused call, go back to the call, start one with the scene picked on the
+ * Scenes page (into the call, its page in full), or, on Settings, Help and the other pages, a plain voice call that
+ * stays on the page: whatever scene is picked, it is about the app (settings, help, scenes).
+ */
+function orbClicked() {
+  if (view === 'ready') return startCall();
+  if (paused) return resumeCall();
+  if (view === 'talking') return;
+  if (call) return goChat();
+  if (view === 'workspace') return startCall();
+  startCall({stay: true, plain: true});
 }
 
 function toast(text, ms = 3200) {
@@ -154,25 +325,46 @@ async function boot() {
   document.documentElement.lang = language;
   translatePage(messages(PAGE_TEXT));
   // Switching reloads the page, which would drop a call in progress.
-  mountLanguageSwitch($('languageSwitch'), {beforeSwitch: () => {
+  mountLanguageMenu($('languageButton'), $('languageList'), {beforeSwitch: () => {
     if (!call) return true;
     toast(messages(PAGE_TEXT)('language.endCallFirst'));
     return false;
   }});
   mountIcons();
+  orb = new Orb($('orbCanvas'), orbLook());
+  wireOrbLook();
+  $('orbButton').addEventListener('click', orbClicked);
+  // The orb follows its slot as the page scrolls or resizes.
+  let placing = 0;
+  const follow = () => {
+    cancelAnimationFrame(placing);
+    placing = requestAnimationFrame(() => updateOrb());
+  };
+  window.addEventListener('resize', follow);
+  document.addEventListener('scroll', follow, {capture: true, passive: true});
+  new ResizeObserver(follow).observe(document.querySelector('.app-main'));
+  wireNav();
   wireLogin();
   wireReady();
   wireTalking();
   wireTokens();
-  preview = new WorkspacePreview($('previewPane'), {sourcePane: $('sourcesPane'), confirmReset: confirmWorkspaceReset, icon,
-    // The page is a tab of its own in a call: bring it up when a page opens.
-    onNavigate: () => selectWorkspacePane('preview')});
-  readyPreview = new WorkspacePreview($('readyPreview'), {confirmReset: confirmWorkspaceReset, icon});
+  wireHelp();
+  wireWorkspacePage();
+  renderInstallGuides();
+  // The page fills the call area in preview mode: bring it up when the coding agent shows a page.
+  preview = new WorkspacePreview($('previewPane'), {sourcePane: $('callSources'), confirmReset: confirmWorkspaceReset, icon,
+    onNavigate: () => setPreviewMode(true)});
+  readyPreview = new WorkspacePreview($('readyPreview'), {sourcePane: $('wsSources'), confirmReset: confirmWorkspaceReset, icon});
   loadDemoWorkspaces().then(() => {
+    // The workspace picked last time, if it is still there.
+    const saved = pref.get(PREFS.scene);
+    if (saved && demoWorkspace({workspace: saved})) bundledScene = {workspace: saved};
+    else if (saved) pref.set(PREFS.scene, '');
     if (!call) setMode(mode);
-    if (view === 'agents') renderAgentList();
+    if (backendVisible()) renderAgentList();
   });
-  loadServiceCalls().then(() => !call && renderServicePicker());
+  loadServiceCalls().then(() => !call && renderWorkspacePage());
+  loadPromptTemplate().then(() => view === 'workspace' && renderWorkspacePage());
 
   // an invite link (#invite=CODE, from an admin's QR code): prefill, then drop it from the address bar
   const invite = new URLSearchParams(location.hash.slice(1)).get('invite');
@@ -221,6 +413,7 @@ async function boot() {
   if (unsupported) {
     readyNotice(unsupported, 'error');
     $('start').disabled = true;
+    updateOrb();
   }
   if ('serviceWorker' in navigator && isSecureContext) {
     navigator.serviceWorker.register('sw.js', {scope: './'}).catch(() => undefined);
@@ -235,21 +428,24 @@ async function setupControl() {
     $('controlHint').hidden = false;
     return;
   }
-  controlView = new ControlView($('controlRoot'), new ControlApi(controlToken), {
+  // 本机配置 splits across the settings: the model server and the shared voice model under the front end, the host
+  // plugins and their updates under the backend.
+  controlView = new ControlView({alert: $('controlAlert'), hosts: $('controlHosts'), models: $('controlModels'),
+    settings: $('controlSettings'), updates: $('controlUpdates')}, new ControlApi(controlToken), {
     toast, icon, copy: text => copy(text, tr('copy.command')),
     confirm: ({title, body, action, note}) => confirmSheet({title, body, action, note}),
+    chosenHost: () => chosenHost()?.id, chooseHost, installGuide,
+    canApproveLogin: () => auth.mode === 'account', watchLogin,
   });
   const ok = await controlView.available();
-  $('openControl').hidden = !ok;
+  controlOk = ok;
+  $('controlFrontend').hidden = $('controlBackend').hidden = !ok;
+  // With 本机配置 the guides live in its host list (each host's Set up); the card keeps only how to connect.
+  $('installHead').hidden = $('installGuides').hidden = ok;
   $('controlHint').hidden = ok;
   if (!ok) $('controlHint').textContent = controlView.sessionError?.message ?? tr('control.unavailable');
-  if (ok && controlFresh && !call) openControl('ready');
-}
-
-function openControl(back = 'tokens') {
-  controlBack = back;
-  show('control');
-  controlView.open();
+  if (ok && controlFresh && !call) openTokens('backend'); // opened from the startup link: straight to the plugins
+  else if (ok) controlView.open().then(renderBackendSummary);
 }
 
 function applyMethods() {
@@ -262,6 +458,10 @@ function applyMethods() {
 
 function afterLogin() {
   authEpoch++;
+  myCallsView?.close();
+  myCallsView = undefined;
+  callsOffered = false;
+  updateCallsEntry();
   agentsEpoch++;
   agentsLoading = true;
   hostedPending = false;
@@ -282,10 +482,15 @@ function afterLogin() {
   const name = auth.displayName || tr('user.signedIn');
   $('userName').textContent = name;
   $('avatar').textContent = [...name.replace(/\s+/g, '')][0] ?? tr('avatar.fallback');
+  $('accountChip').hidden = !accountsHere();
+  $('accountChip').title = name;
   show('ready');
   setMode(mode);
+  // Workspaces that belong to the account (an online service) load once someone is signed in.
+  if (workspacesNeedAccount()) loadDemoWorkspaces().then(() => !call && setMode(mode));
   refreshStatus();
   const epoch = authEpoch;
+  refreshCallsEntry(epoch);
   refreshAgents().then(() => {
     if (epoch === authEpoch && auth.signedIn && mode === 'delegation' && execution === 'server'
         && agentsAvailable && hosted.enabled && !selectedAgent()?.online)
@@ -301,7 +506,7 @@ async function refreshAgents({registrationOnly = false} = {}) {
   if (!auth.signedIn) return;
   const epoch = ++agentsEpoch;
   agentsLoading = true;
-  if (view === 'agents') renderAgentList();
+  if (backendVisible()) renderAgentList();
   try {
     const data = await auth.api('GET', '/auth/agents');
     if (epoch !== agentsEpoch || !auth.signedIn) return;
@@ -320,6 +525,8 @@ async function refreshAgents({registrationOnly = false} = {}) {
     if (epoch !== agentsEpoch || !auth.signedIn) return;
     agentsError = error.message;
     if ([401, 403, 404, 405].includes(error.status)) {
+      // Not offered here (no gateway, or this credential cannot direct computers): the settings say so instead.
+      agentsError = '';
       agentsAvailable = false;
       agents = [];
     }
@@ -329,7 +536,17 @@ async function refreshAgents({registrationOnly = false} = {}) {
   $('modeBlock').hidden = !agentsAvailable;
   if (!agentsAvailable && mode === 'delegation') setMode('qa');
   else setMode(mode);
-  if (view === 'agents') renderAgentList();
+  if (backendVisible()) renderAgentList();
+}
+
+/** Whether the settings page shows the backend now (the computer list keeps itself fresh then). */
+function backendVisible() {
+  return view === 'tokens' && settingsTab === 'backend';
+}
+
+/** A backend that delegation can use: a computer online, or the server agent offered. */
+function backendReady() {
+  return agentsAvailable && (agents.some(a => a.kind !== 'server' && a.online) || Boolean(hosted.enabled));
 }
 
 /**
@@ -398,7 +615,97 @@ function setMode(next, target = execution, {remember = false} = {}) {
   $('agentName').textContent = agent ? agentTitle(agent) : tr('agent.none');
   $('agentSub').textContent = agent ? agentState(agent).text : tr('agent.pick');
   renderHostedConnection();
-  renderDemoPicker();
+  renderWorkspacePage();
+  renderDelegationCard();
+  renderBackendSummary();
+}
+
+/** 对话 › 委派能力: on only with a backend to hand work to; the note says what it does. */
+function renderDelegationCard() {
+  const on = mode === 'delegation';
+  const ready = backendReady();
+  const waiting = agentsLoading || hostedPending;
+  $('delegationToggle').checked = on;
+  $('delegationToggle').disabled = !!call || waiting || (!ready && !on);
+  $('delegationNeedsBackend').hidden = ready || on || waiting;
+  const agent = selectedAgent();
+  $('delegationState').textContent = waiting ? tr('delegation.checking')
+    : on ? (execution === 'server' ? tr('delegation.onServer', {state: $('hostedStatus').textContent})
+      : agent ? tr('delegation.onComputer', {name: agentTitle(agent), state: agentState(agent).text}) : tr('agent.pick'))
+      : ready ? tr('delegation.off') : tr('delegation.unavailable');
+  $('delegationCard').dataset.on = String(on);
+}
+
+/**
+ * The host on this computer that is the page's agent backend. Only one is active at a time: the one picked in
+ * Settings › Agent backend (or launched last), else the first one set up.
+ */
+function chosenHost() {
+  const ready = controlOk ? (controlView.hosts?.hosts ?? []).filter(host => hostState(host).state === 'active') : [];
+  return ready.find(host => host.id === pref.get(PREFS.host)) ?? ready[0];
+}
+
+let loginWatch = 0;
+
+/**
+ * After Sign in & launch: follows Pi's sign-in through 本机配置 (GET /control/login) for up to ten minutes. A page
+ * signed in to the account of that server approves the waiting code by itself; either way it says when this computer
+ * is signed in.
+ */
+function watchLogin() {
+  clearInterval(loginWatch);
+  const started = Date.now();
+  const sameServer = server => {
+    try {
+      return new URL(server).host === new URL(serverUrl()).host;
+    } catch {
+      return false;
+    }
+  };
+  let approved = '';
+  loginWatch = setInterval(async () => {
+    if (Date.now() - started > 600_000) return clearInterval(loginWatch);
+    const state = await controlView.api.call('GET', '/control/login').catch(() => undefined);
+    const pending = state?.pending;
+    if (pending && pending.user_code !== approved && auth.mode === 'account' && sameServer(pending.server)) {
+      approved = pending.user_code;
+      try {
+        await auth.api('POST', '/auth/device/approve', {user_code: pending.user_code, approve: true});
+        toast(tr('login.approved', {code: pending.user_code}));
+      } catch (error) {
+        toast(tr('login.approveFailed', {reason: error.message}), 6000);
+      }
+    }
+    if (!pending && state?.account && state.account.saved >= started) {
+      clearInterval(loginWatch);
+      toast(tr('login.signedIn', {name: state.account.user?.display_name ?? state.account.user?.id ?? '—',
+        server: state.account.server}), 6000);
+    }
+  }, 2000);
+}
+
+function chooseHost(id) {
+  pref.set(PREFS.host, id);
+  renderBackendSummary();
+}
+
+/** 设置 › Agent 后端: one line on what is connected, and a dot on the tab when nothing is. */
+function renderBackendSummary() {
+  const computers = agents.filter(a => a.kind !== 'server');
+  const online = computers.filter(a => a.online);
+  const host = chosenHost();
+  const parts = [];
+  if (agentsLoading) parts.push(tr('backend.checking'));
+  else if (agentsAvailable) {
+    parts.push(online.length ? tr('backend.computersOnline', {count: online.length, names: online.map(a => a.name).join(tr('list.separator'))})
+      : computers.length ? tr('backend.computersOffline', {count: computers.length}) : tr('backend.noComputers'));
+    if (hosted.enabled) parts.push(selectedAgent()?.kind === 'server' && selectedAgent()?.online ? tr('backend.serverOn') : tr('backend.serverOffered'));
+  }
+  if (host) parts.push(tr('backend.activeHere', {name: host.name}));
+  $('backendSummary').textContent = parts.join(' · ') || tr('backend.none');
+  $('backendUnavailable').hidden = agentsAvailable || agentsLoading;
+  $('backendBadge').hidden = backendReady() || agentsLoading;
+  renderStatusChips();
 }
 
 function renderHostedConnection() {
@@ -409,19 +716,21 @@ function renderHostedConnection() {
   status.hidden = !status.textContent;
   status.className = waiting ? 'note' : 'error-text';
   $('start').disabled = !!audioSupport() || waiting;
+  updateOrb();
 }
 
 function openAgents() {
-  show('agents');
-  renderAgentList();
-  refreshAgents();
+  openTokens('backend');
 }
 
 /** "Computer · folder", or "Demo title · computer" for a demo workspace. */
 function agentTitle(agent) {
   const demo = demoWorkspace(agent);
-  if (demo) return `${demo.title} · ${agent.name || agent.agent_id}`;
-  return `${agent.name || agent.agent_id}${agent.workspace ? ` · ${agent.workspace}` : ''}`;
+  // The bundled blank starter stands in for the temporary folder a delegated call builds in.
+  const name = agent.kind === 'server' ? tr('backend.serverAgent') : agent.name || agent.agent_id;
+  if (demo?.name === 'blank' && demoReadOnly() && !demo.live) return `${name} · ${tr('demo.tempFolder')}`;
+  if (demo) return `${demo.title} · ${name}`;
+  return `${name}${agent.workspace ? ` · ${agent.workspace}` : ''}`;
 }
 
 function confirmWorkspaceReset(workspace) {
@@ -435,138 +744,668 @@ function demoDelegating() {
 }
 
 function selectQaMode() {
+  bundledScene = undefined;
   pref.set(PREFS.serverAgent, 'off');
   setMode('qa', execution, {remember: true});
 }
 
-/** On the start screen of a demo server: pick a regular call or the computer for a workspace. */
-function renderDemoPicker() {
-  const list = demoWorkspaces();
-  $('demoPicker').hidden = !list.length || !agentsAvailable || serviceTabOn();
-  if ($('demoPicker').hidden) {
-    if (serviceTabOn()) return;
-    readyPreview.hide();
-    $('view-ready').classList.remove('with-preview');
-    return;
-  }
-  const computers = agents.filter(a => a.kind !== 'server');
-  const qaChip = document.createElement('button');
-  qaChip.type = 'button';
-  qaChip.className = 'chip';
-  qaChip.setAttribute('role', 'radio');
-  qaChip.setAttribute('aria-checked', String(mode === 'qa'));
-  qaChip.textContent = tr('demo.plainCall');
-  qaChip.addEventListener('click', selectQaMode);
-  $('demoWorkspaces').replaceChildren(qaChip, ...list.map(workspace => {
-    const agent = computers.find(a => a.workspace === workspace.name && a.online)
-      ?? computers.find(a => a.workspace === workspace.name);
-    const chip = document.createElement('button');
-    chip.type = 'button';
-    chip.className = 'chip';
-    chip.setAttribute('role', 'radio');
-    chip.textContent = workspace.title;
-    chip.disabled = !agent?.online || agent.busy;
-    chip.title = agent ? agentState(agent).text : tr('demo.notConnected');
-    chip.setAttribute('aria-checked', String(mode === 'delegation' && execution === 'computer' && agent?.agent_id === agentId));
-    chip.addEventListener('click', () => {
-      agentId = agent.agent_id;
-      pref.set(PREFS.agent, agentId);
-      pref.set(PREFS.serverAgent, 'off');
-      setMode('delegation', 'computer', {remember: true});
-    });
-    return chip;
-  }));
-  const sites = mode === 'delegation' && execution === 'computer' && demoHasPageTools(selectedAgent())
-    && !demoIsGame(selectedAgent());
-  $('demoDelegateRow').hidden = !sites;
-  $('demoDelegateNote').hidden = !sites;
-  $('demoDelegate').checked = demoDelegating();
-  $('demoDelegateNote').textContent = demoDelegating()
-    ? tr('demo.delegateOn')
-    : tr('demo.delegateOff');
-  const picked = mode === 'delegation' && execution === 'computer' && !call && readyPreview.show(selectedAgent());
-  if (!picked) readyPreview.hide();
-  $('view-ready').classList.toggle('with-preview', picked);
+const SCENE_DETAILS = {
+  normal: {image: 'normal.svg', kind: 'voice'},
+  amphionteam: {image: 'amphionteam.png', kind: 'site'},
+  'robot-yard': {image: 'robot-yard.png', kind: 'game'},
+  blank: {image: 'blank.png', kind: 'build'},
+};
+
+/** An element with a class and text, the page's small building block. */
+function node(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
 }
 
-/** The start screen's 服务电话 tab (a demo server with GET /demo/service-calls): whether it is the one showing. */
-function serviceTabOn() {
+/** A card on the Workspace page: art and a kind badge, the title, and what it is. */
+function workspaceCard({id, title, subtitle, kind, image, art, selected, disabled = false, hint = '', onSelect}) {
+  const button = node('button', 'scene-card');
+  button.type = 'button';
+  button.dataset.scene = id;
+  button.tabIndex = selected ? 0 : -1;
+  button.disabled = disabled;
+  button.setAttribute('role', 'radio');
+  button.setAttribute('aria-checked', String(selected));
+  button.setAttribute('aria-label', title);
+  if (hint) button.title = hint;
+  const frame = node('span', 'scene-art');
+  frame.setAttribute('aria-hidden', 'true');
+  if (image) {
+    const picture = node('img');
+    picture.alt = '';
+    picture.loading = 'lazy';
+    picture.decoding = 'async';
+    picture.src = `scenes/${image}`;
+    picture.addEventListener('error', () => picture.remove(), {once: true});
+    frame.append(picture);
+  } else if (art) frame.append(art);
+  frame.append(node('span', 'scene-badge', tr(`demo.kind.${kind}`)));
+  const description = node('span', 'scene-subtitle', subtitle);
+  button.setAttribute('aria-description', subtitle);
+  button.append(frame, node('span', 'scene-title', title), description);
+  button.addEventListener('click', onSelect);
+  return button;
+}
+
+/** The big icon a card without a screenshot shows. */
+function cardArt(name, extra = '') {
+  const box = node('span', `scene-icon${extra ? ` ${extra}` : ''}`);
+  box.append(icon(name));
+  return box;
+}
+
+function voiceLabel(id = voice) {
+  return (id === 'clone' ? tr('clone.chip') : VOICES.find(option => option.id === id)?.label ?? id).replace(/（.*）/, '');
+}
+
+/** What the next conversation opens with, as Workspace shows it. */
+function sceneLabel() {
+  const target = selectedTarget();
+  if (target.kind === 'service') return target.store ? tr('ws.serviceNamed', {name: target.store.name}) : tr('ws.serviceTitle');
+  if (target.workspace) return target.workspace.title;
+  return mode === 'delegation' ? tr('demo.tempFolder') : tr('demo.plainCall');
+}
+
+/** The chat page's summary: what the next conversation uses, each a way to change it. */
+function renderStartSummary() {
+  const chip = (label, value, onclick) => {
+    const button = node('button', 'summary-chip');
+    button.type = 'button';
+    button.append(node('span', '', label), node('strong', '', value), icon('chevron-right'));
+    button.addEventListener('click', onclick);
+    return button;
+  };
+  // The voice is set in Settings, and the prompt follows the interface language: only the scene is picked here.
+  $('startSummary').replaceChildren(chip(tr('summary.scene'), sceneLabel(), () => show('workspace')));
+}
+
+// ---------------------------------------------------------------- workspace page
+
+/** The service-call workspace is picked (the stores load from /demo/service-calls). */
+function serviceSelected() {
   return pref.get(PREFS.serviceTab) === '1' && serviceStores('en').length + serviceStores('zh').length > 0;
 }
 
-/** The store a service call would dial, when the 服务电话 tab is showing. */
-function selectedService() {
-  return serviceTabOn() ? serviceStore(pref.get(PREFS.serviceStore)) : undefined;
+/** Stores are drawn in the conversation's language: the prompt language, else the interface's. */
+function serviceLanguage() {
+  return promptLanguageChoice() ?? (language === 'zh-CN' ? 'zh' : 'en');
 }
 
-/** 服务电话: the trained stores by language, then ordering and returns; the picked one's prompt and tools beside. */
-function renderServicePicker() {
-  const available = serviceStores('en').length + serviceStores('zh').length > 0;
-  $('readyTabs').hidden = !available;
-  const on = serviceTabOn();
-  $('readyTabVoice').setAttribute('aria-selected', String(!on));
-  $('readyTabService').setAttribute('aria-selected', String(on));
-  $('servicePicker').hidden = !on;
-  $('promptLanguageRow').hidden = on;
-  if (!on) {
-    $('serviceDetails').hidden = true;
-    setMode(mode);
+/** A random store of the conversation's language, other than `except`; it becomes the drawn one. */
+function drawStore(except) {
+  const pool = serviceStores(serviceLanguage());
+  const others = pool.filter(store => store.id !== except);
+  const store = (others.length ? others : pool)[Math.floor(Math.random() * (others.length || pool.length))];
+  if (store) pref.set(PREFS.serviceStore, store.id);
+  return store;
+}
+
+/** The drawn store, drawn again when there is none yet or the language changed. */
+function drawnStore() {
+  const store = serviceStore(pref.get(PREFS.serviceStore));
+  return store?.lang === serviceLanguage() ? store : drawStore();
+}
+
+/** The store a service call would dial, when the service-call workspace is picked. */
+function selectedService() {
+  return serviceSelected() ? drawnStore() : undefined;
+}
+
+/**
+ * What the next conversation opens with: {kind: 'plain' | 'demo' | 'local' | 'service', workspace?, agent?, store?}.
+ * A demo deployment's workspaces are computers (each in its folder); everywhere else a scene is picked on its own.
+ */
+function selectedTarget() {
+  if (serviceSelected()) return {kind: 'service', store: drawnStore()};
+  if (bundledScene) {
+    const workspace = demoWorkspace(bundledScene);
+    if (workspace) return {kind: workspace.source === 'local' ? 'local' : 'demo', workspace, agent: bundledScene};
+  }
+  const computer = !demoReadOnly() && mode === 'delegation' && execution === 'computer' ? selectedAgent() : undefined;
+  const workspace = demoWorkspace(computer);
+  return workspace ? {kind: 'demo', workspace, agent: computer} : {kind: 'plain'};
+}
+
+function pickScene(name) {
+  bundledScene = name ? {workspace: name} : undefined;
+  pref.set(PREFS.scene, name ?? '');
+  pref.set(PREFS.serviceTab, '');
+}
+
+function selectPlain() {
+  if (!demoReadOnly() && selectedTarget().kind === 'demo') return selectQaMode();
+  pickScene();
+  renderWorkspacePage();
+}
+
+function selectWorkspace(workspace, agent) {
+  if (workspace.source === 'local' || demoReadOnly()) {
+    pickScene(workspace.name);
+    readyNotice('');
+    renderWorkspacePage();
+    toast(tr('ws.picked', {name: workspace.title}));
     return;
   }
-  renderDemoPicker();
-  readyPreview.hide();
-  const lang = pref.get(PREFS.serviceLang) === 'en' ? 'en' : 'zh';
-  $('serviceLangs').replaceChildren(...[['zh', tr('service.langZh')], ['en', tr('service.langEn')]].map(([id, label]) => {
-    const chip = document.createElement('button');
-    chip.type = 'button';
-    chip.className = 'chip';
-    chip.setAttribute('role', 'radio');
-    chip.setAttribute('aria-checked', String(id === lang));
-    chip.textContent = `${label} · ${serviceStores(id).length}`;
-    chip.addEventListener('click', () => {
-      pref.set(PREFS.serviceLang, id);
-      renderServicePicker();
-    });
-    return chip;
-  }));
-  let store = selectedService();
-  if (store?.lang !== lang) {
-    store = serviceStores(lang)[0];
-    pref.set(PREFS.serviceStore, store.id);
+  // A demo deployment: the workspace is its computer.
+  agentId = agent.agent_id;
+  pref.set(PREFS.agent, agentId);
+  pref.set(PREFS.serverAgent, 'off');
+  pref.set(PREFS.serviceTab, '');
+  setMode('delegation', 'computer', {remember: true});
+}
+
+function selectService() {
+  pickScene();
+  pref.set(PREFS.serviceTab, '1');
+  drawnStore();
+  renderWorkspacePage();
+}
+
+/** Whether a folder can be added from this page: the server keeps them, and (serve.mjs) the Local setup link opened it. */
+function canAddFolder() {
+  return canAddWorkspaces() && (!methods.local || Boolean(controlToken));
+}
+
+/** The Workspace page: demos, the service-call workspace, the person's folders, and the picked one's details. */
+function renderWorkspacePage() {
+  renderStartSummary();
+  const target = selectedTarget();
+  const readOnly = demoReadOnly();
+  const computers = agents.filter(a => a.kind !== 'server');
+  const grid = $('demoWorkspaces');
+  const focused = document.activeElement?.closest?.('.scene-card')?.dataset.scene;
+  const demos = [workspaceCard({id: 'normal', title: tr('demo.plainCall'), subtitle: tr('demo.tagline.normal'), kind: 'voice',
+    image: 'normal.svg', selected: target.kind === 'plain', onSelect: selectPlain})];
+  for (const workspace of demoWorkspaces()) {
+    const agent = readOnly ? undefined : computers.find(a => a.workspace === workspace.name && a.online)
+      ?? computers.find(a => a.workspace === workspace.name);
+    demos.push(workspaceCard({id: workspace.name, title: workspace.title,
+      subtitle: workspace.tagline || workspace.what || tr(`demo.description.${workspace.name}`), kind: SCENE_DETAILS[workspace.name]?.kind ?? workspace.kind,
+      image: SCENE_DETAILS[workspace.name]?.image, art: cardArt(workspace.game ? 'layout-grid' : 'monitor'),
+      selected: target.workspace === workspace, disabled: !readOnly && (!agent?.online || agent.busy),
+      hint: readOnly ? '' : agent ? agentState(agent).text : tr('demo.notConnected'), onSelect: () => selectWorkspace(workspace, agent)}));
   }
-  $('serviceGroups').replaceChildren(...['order', 'returns'].map(kind => {
-    const group = document.createElement('div');
-    group.className = 'stack-8 service-group';
-    const stores = serviceStores(lang, kind);
-    const label = document.createElement('div');
-    label.className = 'label';
-    label.textContent = tr('service.group', {kind: KIND_TITLE[kind], count: stores.length,
-      train: stores.filter(s => s.split === 'train').length, test: stores.filter(s => s.split === 'test').length});
-    const chips = document.createElement('div');
-    chips.className = 'chips chips-sm';
-    chips.setAttribute('role', 'radiogroup');
-    chips.setAttribute('aria-label', KIND_TITLE[kind]);
-    chips.append(...stores.map(item => {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = `chip${item.split === 'test' ? ' chip-test' : ''}`;
-      chip.setAttribute('role', 'radio');
-      chip.setAttribute('aria-checked', String(item.id === store.id));
-      chip.textContent = item.name;
-      chip.title = item.split === 'test' ? tr('service.testTitle') : tr('service.trainTitle');
-      chip.addEventListener('click', () => {
-        pref.set(PREFS.serviceStore, item.id);
-        renderServicePicker();
-      });
-      return chip;
-    }));
-    group.append(label, chips);
-    return group;
-  }));
-  renderStoreDetails($('serviceDetails'), store);
-  $('serviceDetails').hidden = false;
-  $('view-ready').classList.add('with-preview');
-  $('start').disabled = !!audioSupport();
+  grid.replaceChildren(...demos);
+  const stores = serviceStores('en').length + serviceStores('zh').length;
+  $('serviceSection').hidden = !stores;
+  if (stores) {
+    $('serviceCards').replaceChildren(workspaceCard({id: 'service', title: tr('ws.serviceTitle'),
+      subtitle: tr('ws.serviceTagline'),
+      kind: 'service', art: cardArt('phone', 'scene-icon-service'), selected: target.kind === 'service', onSelect: selectService}));
+  }
+  const addable = canAddFolder();
+  const add = node('button', 'scene-card scene-add');
+  add.type = 'button';
+  add.dataset.scene = 'add';
+  add.append(cardArt('plus'), node('span', 'scene-title', tr('ws.addFolder')), node('span', 'scene-subtitle', tr('ws.addFolderSub')));
+  add.addEventListener('click', () => openWorkspaceForm());
+  $('localWorkspaces').replaceChildren(...localWorkspaces().map(folder => workspaceCard({id: folder.name, title: folder.title,
+    subtitle: folder.what || shortPath(folder.path), kind: 'local', art: cardArt('folder'), selected: target.workspace === folder,
+    hint: folder.path, onSelect: () => selectWorkspace(folder)})), ...(addable ? [add] : []));
+  $('localNote').hidden = addable;
+  $('localNote').textContent = !canAddWorkspaces() ? tr('ws.cannotAdd') : tr('ws.needsLink');
+  for (const box of [grid, $('serviceCards'), $('localWorkspaces')]) {
+    if (!box.querySelector('[tabindex="0"]')) box.querySelector('.scene-card')?.setAttribute('tabindex', '0');
+  }
+  if (focused) document.querySelector(`.scene-card[data-scene="${CSS.escape(focused)}"]`)?.focus({preventScroll: true});
+  const sites = target.kind === 'demo' && !readOnly && demoHasPageTools(target.agent) && !demoIsGame(target.agent);
+  $('demoDelegateRow').hidden = !sites;
+  $('demoDelegateNote').hidden = !sites;
+  $('demoDelegate').checked = demoDelegating();
+  $('demoDelegateNote').textContent = demoDelegating() ? tr('demo.delegateOn') : tr('demo.delegateOff');
+  renderWorkspaceDetail(target);
+}
+
+/** "~/projects/site" for a folder under the home folder. */
+function shortPath(path) {
+  return String(path ?? '').replace(/^\/(?:Users|home)\/[^/]+/, '~');
+}
+
+const PANES = {
+  plain: ['config'],
+  service: ['store', 'config'],
+  workspace: ['preview', 'config', 'source'],
+};
+
+/** Shows one pane of a tabbed area (the picked workspace, or the call's page) and marks its tab. */
+function selectPane(area, pane, workspacePreview, tabs = area) {
+  area.dataset.tab = pane;
+  for (const tab of tabs.querySelectorAll('[role="tab"][data-pane]')) {
+    const on = tab.dataset.pane === pane;
+    tab.setAttribute('aria-selected', String(on));
+    tab.tabIndex = on ? 0 : -1;
+  }
+  workspacePreview?.showSources(pane === 'source');
+}
+
+/** Texts read as one: a space between sentences, none after Chinese punctuation. */
+function joinText(...parts) {
+  return parts.filter(Boolean).reduce((text, part) => (text ? `${text}${/[。！？；：]$/.test(text) ? '' : ' '}${part}` : part), '');
+}
+
+/** The picked workspace beside the list: its description, and its page, configuration and files. */
+function renderWorkspaceDetail(target = selectedTarget()) {
+  const detail = $('wsDetail');
+  const actions = [];
+  const button = (label, name, onclick, className = 'pill-btn') => {
+    const element = node('button', className);
+    element.type = 'button';
+    element.append(icon(name), document.createTextNode(label));
+    element.addEventListener('click', onclick);
+    actions.push(element);
+  };
+  let title;
+  let badge;
+  let description;
+  let meta = '';
+  let panes;
+  if (target.kind === 'plain') {
+    [title, badge, description, panes] = [tr('demo.plainCall'), tr('demo.kind.voice'), joinText(tr('ws.plainWhat'), tr('ws.plainInteract')),
+      PANES.plain];
+  } else if (target.kind === 'service') {
+    const store = target.store;
+    title = store ? tr('ws.serviceNamed', {name: store.name}) : tr('ws.serviceTitle');
+    badge = store ? KIND_TITLE[store.kind] : tr('demo.kind.service');
+    // Who is who on this call: you are the store's customer, the assistant its staff (order) or service desk (returns).
+    description = store ? tr(`ws.serviceAbout.${store.kind === 'returns' ? 'returns' : 'order'}`, {name: store.name})
+      : joinText(tr('ws.serviceWhat', {count: serviceStores(serviceLanguage()).length}), tr('ws.serviceInteract'));
+    meta = store ? (store.lang === 'zh' ? tr('service.langZh') : tr('service.langEn')) : '';
+    button(tr('ws.drawAgain'), 'shuffle', () => {
+      drawStore(store?.id);
+      renderWorkspacePage();
+    });
+    panes = PANES.service;
+    renderStoreDetails($('serviceDetails'), store, {prompt: false});
+  } else {
+    const workspace = target.workspace;
+    title = workspace.title;
+    badge = tr(`demo.kind.${workspace.source === 'local' ? 'local' : SCENE_DETAILS[workspace.name]?.kind ?? workspace.kind}`);
+    description = joinText(workspace.what || tr(`demo.description.${workspace.name}`), workspace.interact);
+    panes = PANES.workspace;
+    if (workspace.source === 'local') {
+      meta = shortPath(workspace.path);
+      button(tr('ws.edit'), 'settings', () => openWorkspaceForm(workspace));
+      if (controlOk && controlView.hosts?.hosts?.some(host => host.id === 'pi' && host.launchable))
+        button(tr('ws.launchPi'), 'terminal', () => launchPi(workspace.path));
+      button(tr('ws.remove'), 'x', () => removeWorkspace(workspace), 'pill-btn danger-text');
+    }
+  }
+  $('wsDetailTitle').textContent = title;
+  $('wsDetailBadge').textContent = badge;
+  $('wsDetailMeta').textContent = meta;
+  $('wsDetailMeta').hidden = !meta;
+  $('wsDescription').textContent = description || '—';
+  $('wsDetailActions').replaceChildren(...actions);
+  for (const tab of detail.querySelectorAll('[role="tab"][data-pane]')) tab.hidden = !panes.includes(tab.dataset.pane);
+  // The page of the picked workspace (none in a call: it is in the call's own preview).
+  const shown = target.workspace && !call ? readyPreview.show(target.agent ?? {workspace: target.workspace.name}) : false;
+  if (!shown) readyPreview.hide();
+  const empty = target.workspace && (call ? tr('ws.inCall') : target.workspace.source === 'local' && !target.workspace.hasPage
+    ? tr('ws.noPage') : '');
+  $('wsNoPage').textContent = empty || '';
+  $('wsNoPage').hidden = !empty;
+  $('wsOpen').hidden = $('wsRefresh').hidden = !shown;
+  if (shown) $('wsOpen').href = readyPreview.pageUrl(readyPreview.page ?? '');
+  const remembered = pref.get(PREFS.workspaceTab);
+  selectPane(detail, panes.includes(remembered) ? remembered : panes[0], shown ? readyPreview : undefined);
+  renderConfiguration($('wsConfig'), target);
+}
+
+function wireWorkspacePage() {
+  for (const tab of $('wsTabs').querySelectorAll('[role="tab"][data-pane]')) {
+    tab.addEventListener('click', () => {
+      pref.set(PREFS.workspaceTab, tab.dataset.pane);
+      selectPane($('wsDetail'), tab.dataset.pane, readyPreview.active ? readyPreview : undefined);
+    });
+  }
+  $('wsRefresh').addEventListener('click', () => readyPreview.refresh({reloadPage: true}));
+  for (const tab of $('callTabs').querySelectorAll('[role="tab"][data-pane]'))
+    tab.addEventListener('click', () => selectPane($('callPreview'), tab.dataset.pane, preview, $('callTabs')));
+  for (const area of [$('wsTabs'), $('callTabs'), $('demoWorkspaces'), $('serviceCards'), $('localWorkspaces')]) {
+    area.addEventListener('keydown', event => {
+      const step = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1}[event.key];
+      const items = [...area.querySelectorAll(':scope > [role="tab"]:not([hidden]), :scope > .scene-card:enabled')];
+      const at = items.indexOf(document.activeElement);
+      if (!step || at < 0) return;
+      event.preventDefault();
+      const next = items[(at + step + items.length) % items.length];
+      next.focus();
+      next.click();
+    });
+  }
+  wireWorkspaceForm();
+}
+
+// ---------------------------------------------------------------- configuration
+
+/** Where a tool in a prompt comes from, for its tag. */
+function toolOrigin(name, plan) {
+  if (['delegate', 'memory'].includes(name)) return tr('config.originContract');
+  if (APP_TOOL_NAMES.has(name)) return tr('config.originApp');
+  if (plan.service) return tr('config.originStore');
+  if (['show_page', 'read_page', 'search_site'].includes(name)) return tr('config.originSite');
+  return plan.target.kind === 'local' ? tr('config.originFolder') : tr('config.originGame');
+}
+
+/** A short hash of the parts of a plan that shape the prompt, to keep the server's copy per configuration. */
+function planKey(plan) {
+  const text = JSON.stringify([plan.target.kind, plan.target.workspace?.name ?? plan.target.store?.id ?? '', plan.sessionMode,
+    plan.promptLanguage ?? '', plan.tools, plan.memories, plan.instructions, plan.basePrompt, plan.withoutTools]);
+  let hash = 5381;
+  for (let i = 0; i < text.length; i++) hash = ((hash * 33) ^ text.charCodeAt(i)) >>> 0;
+  return hash.toString(36);
+}
+
+function savedPrompts() {
+  try {
+    return JSON.parse(pref.get(PREFS.prompts) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+/** The server's copy of a prompt, kept for the next time this configuration is looked at (the newest twelve). */
+function keepServerPrompt(key, entry) {
+  const all = {...savedPrompts(), [key]: entry};
+  const newest = Object.entries(all).sort(([, a], [, b]) => (b.at ?? 0) - (a.at ?? 0)).slice(0, 12);
+  pref.set(PREFS.prompts, JSON.stringify(Object.fromEntries(newest)));
+}
+
+/** One tool as the system prompt gives it to the model, pretty-printed, with where it comes from. */
+function toolCard(tool, origin) {
+  const card = node('section', 'tool-def');
+  const head = node('div', 'tool-def-head');
+  head.append(node('code', 'tool-def-name', tool.name), node('span', 'tool-def-origin', origin));
+  card.append(head, node('pre', 'prompt-code tool-def-json', JSON.stringify({type: 'function', function: tool}, null, 2)));
+  return card;
+}
+
+/**
+ * Configuration: the tools the model is given for `target`, each pretty-printed as the system prompt has it, then the
+ * system prompt itself, verbatim with its tools message. `live` ({systemPrompt, tools, model}): the server's own copy,
+ * in a call. Otherwise the server's last copy for the same configuration, else the copy this page assembles from the
+ * serving files (prompt-template.js).
+ */
+function renderConfiguration(container, target, live) {
+  const plan = sessionPlan(target);
+  const kept = savedPrompts()[planKey(plan)];
+  let prompt;
+  let problem = '';
+  if (live?.systemPrompt !== undefined) prompt = live;
+  else if (kept) prompt = kept;
+  else if (promptTemplate()) {
+    try {
+      prompt = assemblePrompt(promptTemplate(), {mode: plan.sessionMode, language: plan.promptLanguage ?? 'en',
+        memories: plan.memories, sessionTools: plan.tools, withoutTools: plan.withoutTools, instructions: plan.instructions,
+        basePrompt: plan.basePrompt});
+    } catch (error) {
+      problem = tr('config.assembleFailed', {error: error.message});
+    }
+  } else {
+    problem = tr('config.unknown');
+  }
+  const parts = [];
+  if (problem) {
+    const note = node('div', 'notice config-source');
+    note.dataset.level = 'warn';
+    note.textContent = problem;
+    parts.push(note);
+  }
+  const tools = prompt?.tools ?? plan.tools;
+  const list = node('section', 'config-tools');
+  list.append(node('h3', '', tr('config.tools', {count: tools.length})));
+  if (!prompt) list.append(node('p', 'note', tr('config.toolsOwn')));
+  list.append(...tools.map(tool => toolCard(tool, toolOrigin(tool.name, plan))));
+  if (!tools.length) list.append(node('p', 'note', tr('config.noTools')));
+  parts.push(list);
+  if (prompt) {
+    const box = node('div');
+    renderPromptView(box, {systemPrompt: prompt.systemPrompt, tools: prompt.tools ?? []});
+    parts.push(box);
+  }
+  if (target.kind === 'local' && target.workspace.tools.length) {
+    const how = node('section', 'config-howto');
+    how.append(node('h3', '', tr('config.howTitle')), node('p', 'note', tr('config.howNote')),
+      node('pre', 'prompt-code', [
+        "window.addEventListener('message', event => {",
+        "  const call = event.data;",
+        "  if (call?.type !== 'amphion.tool') return;",
+        `  // call.name: ${target.workspace.tools.map(tool => tool.name).join(' | ')}; call.arguments: its parameters`,
+        "  const result = {ok: true};   // do the work, then say what happened",
+        "  event.source.postMessage({type: 'amphion.tool.result', id: call.id, result}, event.origin);",
+        '});'].join('\n')));
+    parts.push(how);
+  }
+  container.replaceChildren(...parts);
+}
+
+// ---------------------------------------------------------------- adding a folder
+
+let editing; // the folder the form edits, or undefined when it adds one
+
+const PARAM_TYPES = [['string', 'wsForm.typeText'], ['number', 'wsForm.typeNumber'], ['integer', 'wsForm.typeInteger'],
+  ['boolean', 'wsForm.typeBoolean'], ['enum', 'wsForm.typeEnum']];
+
+function field(label, input, className = 'field') {
+  const box = node('label', className);
+  box.append(node('span', 'label', label), input);
+  return box;
+}
+
+function textInput(value, placeholder, {className = 'input', maxLength} = {}) {
+  const input = node('input', className);
+  input.value = value ?? '';
+  input.placeholder = placeholder;
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  if (maxLength) input.maxLength = maxLength;
+  return input;
+}
+
+/** One parameter of a tool, as a row of fields: name, kind of value, the choices, required, what it means. */
+function paramRow(name = '', spec = {type: 'string'}, required = false) {
+  const row = node('div', 'param-row');
+  const nameInput = textInput(name, tr('wsForm.paramPlaceholder'), {className: 'input mono', maxLength: 64});
+  const type = node('select', 'input');
+  for (const [value, key] of PARAM_TYPES) type.append(new Option(tr(key), value));
+  type.value = spec.enum ? 'enum' : spec.type ?? 'string';
+  const choices = textInput((spec.enum ?? []).join(', '), tr('wsForm.choicesPlaceholder'));
+  const need = node('input');
+  need.type = 'checkbox';
+  need.checked = required;
+  const needBox = node('label', 'check param-required');
+  needBox.append(need, node('span', '', tr('wsForm.required')));
+  const about = textInput(spec.description, tr('wsForm.paramAbout'), {maxLength: 300});
+  const remove = node('button', 'icon-btn');
+  remove.type = 'button';
+  remove.setAttribute('aria-label', tr('wsForm.removeParam'));
+  remove.append(icon('x'));
+  remove.addEventListener('click', () => {
+    row.remove();
+    updateToolJson(row.closest('.tool-card') ?? undefined);
+  });
+  const choicesField = field(tr('wsForm.choices'), choices, 'field param-choices');
+  const sync = () => {
+    choicesField.hidden = type.value !== 'enum';
+    updateToolJson(row.closest('.tool-card'));
+  };
+  type.addEventListener('change', sync);
+  for (const input of [nameInput, choices, need, about]) input.addEventListener('input', () => updateToolJson(row.closest('.tool-card')));
+  choicesField.hidden = type.value !== 'enum';
+  row.append(field(tr('wsForm.param'), nameInput), field(tr('wsForm.type'), type), needBox, remove, choicesField,
+    field(tr('wsForm.paramAboutLabel'), about, 'field param-about'));
+  Object.assign(row, {nameInput, type, choices, need, about});
+  return row;
+}
+
+/** A tool as a form: its name, what it does, its parameters; the JSON the model gets stays in sight below. */
+function toolEditor(tool = {name: '', description: '', parameters: {type: 'object', properties: {}}}) {
+  const card = node('div', 'tool-card');
+  const name = textInput(tool.name, tr('wsForm.toolPlaceholder'), {className: 'input mono', maxLength: 64});
+  const about = node('textarea', 'input textarea');
+  about.rows = 2;
+  about.maxLength = 1000;
+  about.value = tool.description ?? '';
+  about.placeholder = tr('wsForm.toolAboutPlaceholder');
+  const remove = node('button', 'icon-btn');
+  remove.type = 'button';
+  remove.setAttribute('aria-label', tr('wsForm.removeTool'));
+  remove.append(icon('x'));
+  remove.addEventListener('click', () => card.remove());
+  const head = node('div', 'tool-card-head');
+  head.append(field(tr('wsForm.toolName'), name), remove);
+  const params = node('div', 'param-list');
+  const required = new Set(tool.parameters?.required ?? []);
+  for (const [param, spec] of Object.entries(tool.parameters?.properties ?? {})) params.append(paramRow(param, spec, required.has(param)));
+  const addParam = node('button', 'text-action');
+  addParam.type = 'button';
+  addParam.textContent = tr('wsForm.addParam');
+  addParam.addEventListener('click', () => {
+    const row = paramRow();
+    params.append(row);
+    row.nameInput.focus();
+    updateToolJson(card);
+  });
+  const json = node('details', 'tool-json');
+  json.append(node('summary', '', tr('wsForm.json')), node('pre', 'prompt-code'));
+  card.append(head, field(tr('wsForm.toolAbout'), about), node('div', 'label', tr('wsForm.params')), params, addParam, json);
+  Object.assign(card, {nameInput: name, aboutInput: about, params});
+  for (const input of [name, about]) input.addEventListener('input', () => updateToolJson(card));
+  updateToolJson(card);
+  return card;
+}
+
+/** The tool a card describes, as the model gets it. */
+function toolFrom(card) {
+  const properties = {};
+  const required = [];
+  for (const row of card.params.querySelectorAll('.param-row')) {
+    const name = row.nameInput.value.trim();
+    if (!name) continue;
+    const isEnum = row.type.value === 'enum';
+    const choices = row.choices.value.split(/[,，、\n]/).map(value => value.trim()).filter(Boolean);
+    const about = row.about.value.trim();
+    properties[name] = {type: isEnum ? 'string' : row.type.value, ...(about ? {description: about} : {}),
+      ...(isEnum && choices.length ? {enum: choices} : {})};
+    if (row.need.checked) required.push(name);
+  }
+  return {name: card.nameInput.value.trim(), description: card.aboutInput.value.trim(),
+    parameters: {type: 'object', properties, ...(required.length ? {required} : {})}};
+}
+
+function updateToolJson(card) {
+  if (!card) return;
+  card.querySelector('.tool-json pre').textContent = JSON.stringify(toolFrom(card), null, 2);
+}
+
+function openWorkspaceForm(folder) {
+  if (!folder && !canAddFolder()) return toast(canAddWorkspaces() ? tr('ws.needsLink') : tr('ws.cannotAdd'));
+  editing = folder;
+  $('wsDialogTitle').textContent = folder ? tr('wsForm.editTitle') : tr('wsForm.addTitle');
+  $('wsPath').value = folder?.path ?? '';
+  $('wsTitle').value = folder?.title ?? '';
+  // The page cannot learn a folder's path; 本机配置 opens the system's folder picker on this computer.
+  $('wsPick').hidden = !controlOk;
+  $('wsDescriptionInput').value = [folder?.what, folder?.interact].filter(Boolean).join('\n');
+  $('wsTools').replaceChildren(...(folder?.tools ?? []).map(tool => toolEditor(tool)));
+  $('wsFormError').hidden = true;
+  $('wsSave').disabled = false;
+  $('wsDialog').showModal();
+  (folder ? $('wsTitle') : $('wsPath')).focus();
+}
+
+/** The control-token request this page makes for folders (the mock needs none). */
+async function workspaceRequest(method, path, body) {
+  const headers = {'content-type': 'application/json', 'x-livecode-language': language};
+  if (controlToken) headers['x-livecode-control'] = controlToken;
+  const response = await fetch(path, {method, headers, body: body === undefined ? undefined : JSON.stringify(body)});
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data.ok === false) throw new Error(data.message || tr('wsForm.failed', {status: response.status}));
+  return data;
+}
+
+function wireWorkspaceForm() {
+  $('wsPick').addEventListener('click', async () => {
+    $('wsPick').disabled = true;
+    try {
+      const picked = await controlView.api.call('POST', '/control/pick-folder');
+      if (picked?.path) $('wsPath').value = picked.path;
+    } catch (error) {
+      toast(error.message, 5000);
+    } finally {
+      $('wsPick').disabled = false;
+    }
+  });
+  const dialog = $('wsDialog');
+  for (const close of dialog.querySelectorAll('[data-close]')) close.addEventListener('click', () => dialog.close());
+  $('wsAddTool').addEventListener('click', () => {
+    const card = toolEditor();
+    $('wsTools').append(card);
+    card.nameInput.focus();
+  });
+  $('wsForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    const error = message => {
+      $('wsFormError').textContent = message;
+      $('wsFormError').hidden = false;
+    };
+    const tools = [...$('wsTools').querySelectorAll('.tool-card')].map(toolFrom);
+    const bad = tools.find(tool => !/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(tool.name));
+    if (!$('wsPath').value.trim()) return error(tr('wsForm.needPath'));
+    if (bad) return error(tr('wsForm.badToolName', {name: bad.name || '?'}));
+    if (tools.some(tool => !tool.description)) return error(tr('wsForm.needToolAbout'));
+    $('wsSave').disabled = true;
+    try {
+      // The name and the description are optional: a folder without a name is Untitled.
+      const body = {path: $('wsPath').value.trim(), title: $('wsTitle').value.trim() || tr('wsForm.untitled'), what: $('wsDescriptionInput').value.trim(),
+        interact: '', tools};
+      const {workspace} = editing
+        ? await workspaceRequest('PUT', `/control/workspaces/${encodeURIComponent(editing.name)}`, body)
+        : await workspaceRequest('POST', '/control/workspaces', body);
+      dialog.close();
+      await reloadDemoWorkspaces();
+      pickScene(workspace.name);
+      renderWorkspacePage();
+      toast(editing ? tr('ws.saved', {name: workspace.title}) : tr('ws.added', {name: workspace.title}));
+    } catch (failure) {
+      error(failure.message);
+    } finally {
+      $('wsSave').disabled = false;
+    }
+  });
+}
+
+async function removeWorkspace(folder) {
+  if (!(await confirmSheet({title: tr('ws.removeTitle', {name: folder.title}), body: tr('ws.removeBody', {path: folder.path}),
+    action: tr('ws.remove'), danger: true}))) return;
+  try {
+    await workspaceRequest('DELETE', `/control/workspaces/${encodeURIComponent(folder.name)}`);
+    await reloadDemoWorkspaces();
+    pickScene();
+    renderWorkspacePage();
+    toast(tr('ws.removed', {name: folder.title}));
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+/** Pi in a new terminal, in `folder`, talking from the start (本机配置: POST /control/hosts/pi/launch). */
+async function launchPi(folder) {
+  try {
+    const result = await controlView.api.call('POST', '/control/hosts/pi/launch', {folder});
+    toast(result.message, 6000);
+  } catch (error) {
+    if (!error.command) return toast(error.message);
+    await confirmSheet({title: tr('launch.manualTitle'), body: `${error.message}\n\n${error.command}`, action: tr('launch.copy'),
+      cancel: tr('sheet.cancel')}) && copy(error.command, tr('copy.command'));
+  }
 }
 
 function renderAgentList() {
@@ -608,7 +1447,8 @@ function renderAgentList() {
       pref.set(PREFS.agent, agentId);
       pref.set(PREFS.serverAgent, 'off');
       setMode('delegation', 'computer', {remember: true});
-      show('ready');
+      renderAgentList();
+      toast(tr('agents.chosen', {name: a.name || a.agent_id}));
     });
     box.append(item);
   }
@@ -678,7 +1518,7 @@ async function downloadHosted() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'AmphionLive-1-workspace.zip';
+    link.download = 'AmphionLive-1.0-workspace.zip';
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     status.textContent = tr('export.done');
@@ -695,22 +1535,75 @@ async function downloadHosted() {
   }
 }
 
+let frontendHealth = 'checking'; // ok | unavailable | unknown | checking
+
 async function refreshStatus() {
-  const dot = $('statusDot');
-  const text = $('statusText');
-  dot.dataset.state = '';
-  text.textContent = tr('status.checking');
+  frontendHealth = 'checking';
+  renderStatusChips();
   const bearer = await auth.bearer().catch(() => undefined);
   const health = await probeHealth(serverUrl(), bearer ?? '');
-  if (health === 'ok') {
-    dot.dataset.state = 'ok';
-    text.textContent = tr('status.online');
-  } else if (health === 'unavailable') {
-    dot.dataset.state = 'down';
-    text.textContent = tr('status.maintenance');
-  } else {
-    text.textContent = auth.mode === 'key' ? tr('status.key') : tr('user.signedIn');
-  }
+  // A server that answers at all is there: one asking for a key or full right now still counts as connected.
+  frontendHealth = ['ok', 'auth', 'busy'].includes(health) ? 'ok' : health === 'unavailable' ? 'unavailable' : 'unknown';
+  renderStatusChips();
+  renderSuggestions();
+  updateOrb();
+}
+
+/**
+ * While the audio front end cannot be reached, one pill in the bottom-right corner says so. Tapping it checks again
+ * and opens the front end's settings where it can be fixed: the model server on this computer (本机配置), else the
+ * server address.
+ */
+function renderSuggestions() {
+  const box = $('suggestions');
+  const offline = ['unavailable', 'unknown'].includes(frontendHealth) && !call && view !== 'login';
+  box.hidden = !offline;
+  if (!offline) return box.replaceChildren();
+  const pill = node('button', 'suggestion suggestion-status');
+  pill.type = 'button';
+  pill.title = tr('suggest.fix');
+  pill.append(icon('x'), document.createTextNode(frontendHealth === 'unavailable' ? tr('suggest.down') : tr('suggest.unreachable')),
+    icon('chevron-right'));
+  pill.addEventListener('click', () => {
+    openTokens('frontend');
+    refreshStatus();
+    if (controlOk) return $('controlFrontend').scrollIntoView({block: 'start'});
+    const advanced = $('server').closest('details');
+    if (advanced) advanced.open = true;
+    $('server').focus();
+    $('server').scrollIntoView({block: 'center'});
+  });
+  box.replaceChildren(pill);
+}
+
+/**
+ * The header: the audio front end this page talks to and whether it is up, and the one agent backend that does
+ * delegated work and how it is. Each opens its part of Settings; a cross marks a part that is down (red) or not set
+ * up (grey).
+ */
+function renderStatusChips() {
+  const front = {ok: ['ok', tr('status.online')], unavailable: ['down', tr('status.maintenance')],
+    checking: ['', tr('status.checking')], unknown: ['down', tr('status.unknown')]}[frontendHealth];
+  $('statusDot').dataset.state = front[0];
+  $('statusText').textContent = front[1];
+  $('frontendName').textContent = 'AmphionLive-1.0';
+  $('frontendChip').title = `${tr('status.frontend')}: AmphionLive-1.0 · ${front[1]}${call?.model ? ` · ${call.model}` : ''}\n${serverUrl()}`;
+  const agent = selectedAgent();
+  const host = chosenHost();
+  let back;
+  if (call && !call.computer) back = ['none', tr('status.notOnCall'), ''];
+  else if (call?.computer) back = [call.agentOffline ? 'down' : 'ok', call.computer.kind === 'server' ? tr('backend.serverAgent') : call.computer.name,
+    call.agentOffline ? tr('agent.offline') : tr('status.connected')];
+  else if (mode === 'delegation' && agentsAvailable) {
+    const state = !agent ? ['none', tr('agent.none'), ''] : agent.online && !agent.busy ? ['ok', agentState(agent).text]
+      : [agent.busy ? 'busy' : 'down', agentState(agent).text];
+    back = [state[0], agent ? (agent.kind === 'server' ? tr('backend.serverAgent') : agent.name) : tr('agent.none'), state[1] ?? ''];
+  } else if (agentsAvailable && backendReady()) back = ['idle', tr('status.delegationOff'), tr('delegation.off')];
+  else if (host) back = ['idle', host.name, tr('status.activeHere')];
+  else back = ['none', tr('status.noBackend'), tr('delegation.unavailable')];
+  $('backendDot').dataset.state = back[0];
+  $('backendName').textContent = back[1];
+  $('backendChip').title = `${tr('status.backend')}: ${back[1]}${back[2] ? ` · ${back[2]}` : ''}`;
 }
 
 // ---------------------------------------------------------------- login
@@ -757,6 +1650,18 @@ function wireLogin() {
 // ---------------------------------------------------------------- ready
 
 function wireReady() {
+  const scenes = $('demoWorkspaces');
+  scenes.addEventListener('keydown', event => {
+    const direction = {ArrowLeft: -1, ArrowRight: 1}[event.key];
+    if (!direction) return;
+    const cards = [...scenes.querySelectorAll('button:enabled')];
+    const index = cards.indexOf(event.target);
+    if (index < 0) return;
+    event.preventDefault();
+    const next = cards[(index + direction + cards.length) % cards.length];
+    next.focus();
+    next.click();
+  });
   const chips = $('voices');
   for (const v of VOICES) {
     const chip = document.createElement('button');
@@ -787,50 +1692,74 @@ function wireReady() {
     setMode(mode, execution, {remember: true});
     pref.set(PREFS.serverAgent, mode === 'delegation' && execution === 'server' ? 'on' : 'off');
   });
-  $('connectComputer').addEventListener('click', openAgents);
   $('startHosted').addEventListener('click', () => hostedAction('POST'));
   $('downloadHosted').addEventListener('click', downloadHosted);
   $('agentCard').addEventListener('click', openAgents);
+  $('delegationToggle').addEventListener('change', event => setDelegation(event.target.checked));
+  $('delegationSetup').addEventListener('click', () => openTokens('backend'));
+  $('wsToChat').addEventListener('click', goChat);
   $('demoDelegate').addEventListener('change', event => {
     pref.set(PREFS.demoDelegate, event.target.checked ? '1' : '');
-    renderDemoPicker();
+    renderWorkspacePage();
   });
-  $('agentsBack').addEventListener('click', () => show('ready'));
   $('agentsRefresh').addEventListener('click', () => refreshAgents());
   setInterval(() => {
     if (auth.signedIn && !call && !agentsLoading && !hostedPending && !document.hidden
-      && (view === 'agents' || (view === 'ready' || view === 'tokens') && mode === 'delegation')) refreshAgents();
+      && (backendVisible() || view === 'ready' && mode === 'delegation')) refreshAgents();
   }, 5000);
   $('copyLogin2').addEventListener('click', () => copy('/live login', tr('copy.command')));
   $('copyRemote').addEventListener('click', () => copy('/live remote on', tr('copy.command')));
   $('copyRemoteOff').addEventListener('click', () => copy('/live remote off', tr('copy.command')));
-  $('openSettings').addEventListener('click', openTokens);
   $('openVoiceprint').addEventListener('click', openVoiceprint);
   $('voiceprintBack').addEventListener('click', () => {
     voiceprintView?.close();
-    show('ready');
+    goChat();
     refreshVoiceprintEntry();
   });
   $('start').addEventListener('click', () => startCall());
-  $('readyTabVoice').addEventListener('click', () => {
-    pref.set(PREFS.serviceTab, '');
-    renderServicePicker();
-  });
-  $('readyTabService').addEventListener('click', () => {
-    pref.set(PREFS.serviceTab, '1');
-    renderServicePicker();
-  });
 
   // iOS pauses the microphone (the model's clock) in the background: end cleanly instead of stalling
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && call)
-      endCall(tr('call.backgrounded'), 'warn');
+    if (document.visibilityState === 'hidden' && call) pauseCall();
   });
   window.addEventListener('pagehide', () => call && endCall(''));
 }
 
+/**
+ * 对话 › 委派能力. On: the selected computer if it is online, else the first one online, else the server agent; the
+ * choice is remembered like the settings' own. Off: plain calls (the scene stays as chosen).
+ */
+async function setDelegation(on) {
+  if (call) return;
+  if (!on) {
+    pref.set(PREFS.serverAgent, 'off');
+    setMode('qa', execution, {remember: true});
+    return;
+  }
+  if (!backendReady()) {
+    renderDelegationCard();
+    return openTokens('backend');
+  }
+  const computers = agents.filter(a => a.kind !== 'server' && a.online && !a.busy);
+  if (execution === 'server' && hosted.enabled) {
+    if (!selectedAgent()?.online) return hostedAction('POST');
+    return setMode('delegation', 'server', {remember: true});
+  }
+  if (!computers.some(a => a.agent_id === agentId) && computers.length) {
+    agentId = computers[0].agent_id;
+    pref.set(PREFS.agent, agentId);
+  }
+  if (computers.length) {
+    pref.set(PREFS.serverAgent, 'off');
+    return setMode('delegation', 'computer', {remember: true});
+  }
+  if (hosted.enabled) return hostedAction('POST');
+  renderDelegationCard();
+}
+
 function selectVoice(id) {
   voice = id;
+  renderStartSummary();
   pref.set(PREFS.voice, id);
   for (const chip of $('voices').children) chip.setAttribute('aria-checked', String(chip.dataset.voice === id));
   $('clonePanel').hidden = id !== 'clone';
@@ -922,41 +1851,135 @@ function serverUrl() {
 
 // ---------------------------------------------------------------- the call
 
-function startCall() {
+/**
+ * Starts a call to what Workspace has selected. `stay`: from the dock on another page, which stays in sight. `plain`:
+ * a plain voice call instead, with no scene and no delegation (the orb on Settings, Help and the other pages).
+ */
+function startCall({stay = false, plain = false} = {}) {
   if (call) return;
   if (voice === 'clone' && !clone) {
     renderClone(tr('clone.needSample'), 'error');
+    if (stay) toast(tr('clone.needSampleNotice'));
     return readyNotice(tr('clone.needSampleNotice'), 'error');
   }
-  const service = selectedService();
-  if (service) return startCallWith('delegation', undefined, service);
-  if (mode === 'delegation' && (agentsLoading || agentsError)) {
-    refreshAgents();
-    return readyNotice(tr('start.refreshing'));
+  const target = plain ? {kind: 'plain', voiceOnly: true} : selectedTarget();
+  const planned = sessionPlan(target);
+  if (target.kind === 'demo' && !planned.computer && !planned.pageToolsOnly && demoReadOnly()) {
+    const notice = tr(target.workspace.live ? 'demo.buildNeedsServer' : 'demo.starterOnly');
+    if (stay) toast(notice);
+    return readyNotice(notice, 'info');
   }
-  if (mode === 'delegation' && !selectedAgent()) {
-    if (execution === 'server') {
-      hostedError = tr('hosted.notYetConnected');
+  if (target.kind === 'plain' && planned.callMode === 'delegation') {
+    if (agentsLoading || agentsError) {
+      refreshAgents();
+      return readyNotice(tr('start.refreshing'));
+    }
+    if (!selectedAgent()) {
+      if (execution === 'server') {
+        hostedError = tr('hosted.notYetConnected');
+        setMode(mode);
+        openTokens('backend');
+        return;
+      }
+      openAgents();
+      return toast(tr('start.pickComputer'));
+    }
+    if (execution === 'server' && !selectedAgent().online && !selectedAgent().busy) {
+      hostedError = tr('hosted.offline');
       setMode(mode);
-      openTokens();
+      openTokens('backend');
       return;
     }
-    openAgents();
-    return toast(tr('start.pickComputer'));
+    if (!selectedAgent().online || selectedAgent().busy)
+      return readyNotice(selectedAgent().busy ? tr('start.targetBusy') : tr('start.targetOffline'), 'error');
   }
-  if (mode === 'delegation' && execution === 'server' && !selectedAgent().online && !selectedAgent().busy) {
-    hostedError = tr('hosted.offline');
-    setMode(mode);
-    openTokens();
-    return;
-  }
-  if (mode === 'delegation' && (!selectedAgent().online || selectedAgent().busy))
-    return readyNotice(selectedAgent().busy ? tr('start.targetBusy') : tr('start.targetOffline'), 'error');
-  startCallWith(mode, mode === 'delegation' ? selectedAgent() : undefined);
+  startCallWith(planned, {stay});
 }
 
-/** A call in ``callMode`` with that computer, or (``service``) to a store on no computer, its backend this page. */
-function startCallWith(callMode, agent, service) {
+/**
+ * What a call to `target` sends and runs, the one place the call itself and the Configuration tab both read:
+ *   callMode / sessionMode   the mode chosen, and the one session.start carries (tools need the delegation contract)
+ *   agent / computer         the workspace the preview shows ({workspace}), and the computer attached, if any
+ *   pageToolsOnly            no computer: tools answered by this page or the workspace's own page
+ *   tools, memories          session_tools; the voice lines sent as memories
+ *   instructions, basePrompt, withoutTools, greeting   a store's call, as its training wrote it
+ */
+function sessionPlan(target = selectedTarget()) {
+  const promptLanguage = promptLanguageChoice();
+  if (target.kind === 'service') {
+    const store = target.store;
+    return {target, callMode: 'delegation', sessionMode: 'delegation', service: store, agent: undefined, computer: undefined,
+      pageToolsOnly: false, appTools: false, tools: store?.tools ?? [], memories: [], instructions: store?.instructions ?? '',
+      basePrompt: false, withoutTools: SERVICE_WITHOUT_TOOLS, promptLanguage: undefined, greeting: false};
+  }
+  // A plain call delegates when the switch in Chat says so; one from the orb on another page (voiceOnly) never does.
+  const callMode = target.kind !== 'plain' ? 'delegation' : target.voiceOnly ? 'qa' : mode;
+  let agent;
+  let computer;
+  let pageToolsOnly = false;
+  let own = [];
+  if (target.kind === 'plain') {
+    computer = callMode === 'delegation' ? selectedAgent() : undefined;
+    agent = computer;
+  } else if (target.kind === 'local') {
+    // A folder on this computer: its page answers its tools. No backend joins (none could see the folder); Launch
+    // starts Pi in it instead, talking from a terminal while this page previews what it changes.
+    agent = {workspace: target.workspace.name};
+    pageToolsOnly = true;
+    own = target.workspace.tools;
+  } else {
+    // A site demo either delegates to its computer (no page tools) or runs on the page tools alone, with no computer
+    // attached, so nothing can be handed off; other workspaces delegate as always. The computer is the workspace's
+    // own in a demo deployment. A starter picked on its own has none, unless it is the account's own copy (live): that
+    // copy sits beside the gateway, so with delegation on the server agent works in it. A starter as it ships has none.
+    agent = target.agent;
+    const chosen = demoReadOnly() && target.workspace.live && mode === 'delegation' ? selectedAgent() : undefined;
+    const server = chosen?.kind === 'server' && chosen.online && !chosen.busy ? chosen : undefined;
+    const delegateTo = demoReadOnly() ? server : agent?.agent_id ? agent : undefined;
+    pageToolsOnly = demoHasPageTools(agent) && (demoIsGame(agent) || !demoDelegating() || !delegateTo);
+    computer = pageToolsOnly ? undefined : delegateTo;
+    if (pageToolsOnly) own = demoSessionTools(agent);
+    else if (server) agent = computer = {...server, workspace: target.workspace.name};
+  }
+  // The voice model's tools for this page go with every call but a store's and a game's (each has its own rules).
+  const appTools = appToolsOn && !(target.kind === 'demo' && demoIsGame(agent));
+  const tools = [...own, ...(appTools ? appSessionTools(appToolChoices()) : [])];
+  // A plain call with no backend takes the Q&A prompt (identity first), not the delegation contract's. Those tools
+  // still need the contract, so the prompt goes as the call's whole instructions, and delegate stays out.
+  const qa = target.kind === 'plain' && !computer && tools.length > 0;
+  const plan = {target, callMode, sessionMode: callMode === 'delegation' || tools.length ? 'delegation' : 'qa', service: undefined,
+    agent, computer, pageToolsOnly, appTools, tools, memories: target.kind === 'plain' ? [] : demoVoiceInstructions(agent, Boolean(computer)),
+    instructions: qa ? qaInstructions(promptLanguage) : '', basePrompt: !qa, withoutTools: qa ? ['delegate'] : [], promptLanguage,
+    greeting: true};
+  plan.memories = [...plan.memories, ...sessionHooks.flatMap(hook => hook(plan)?.memories ?? [])];
+  return plan;
+}
+
+/**
+ * The Q&A system prompt as the server builds it (the serving identity, then the Q&A text), and the contract's own line
+ * on using the tools it carries: this page's, in a call with no backend.
+ */
+function qaInstructions(language) {
+  const served = promptTemplate();
+  let prompt;
+  try {
+    prompt = served ? assemblePrompt(served, {mode: 'qa', language}).systemPrompt : '';
+  } catch {
+    prompt = '';
+  }
+  if (language === 'zh') {
+    return `${prompt || `${SERVING_IDENTITY.zh}你通过语音与用户交谈，直接回答用户的问题。`}\n当某个可用的前端工具能直接、完整地满足用户的请求时，使用该工具。按照每个工具的描述和输入 schema 调用。`;
+  }
+  return `${prompt || `${SERVING_IDENTITY.en} You talk with the user by voice and answer their questions directly.`}\nUse an available frontend tool when it directly and fully satisfies the user's request. Follow each tool's description and input schema.`;
+}
+
+/** The name a call goes by in the dock: the workspace, or the store. */
+function targetLabel(target) {
+  return target.kind === 'service' ? target.store?.name ?? '' : target.workspace?.title ?? '';
+}
+
+/** A call made from `plan` (sessionPlan). */
+function startCallWith(plan, {stay = false, keepConversation = false} = {}) {
   // Audio must start inside this tap (iOS), before any await.
   const audio = new AudioIO();
   try {
@@ -965,15 +1988,29 @@ function startCallWith(callMode, agent, service) {
     readyNotice(tr('start.audioFailed'), 'error');
     return;
   }
-  const current = {audio, voice, promptLanguage: service ? undefined : $('promptLanguage').value || undefined, attempt: 0,
-    queuedSince: 0, captions: 0, mode: callMode, agent, service, tasks: new Map(), confirms: []};
+  audio.chime('start'); // on the tap itself, not when the server answers
+  const current = {audio, voice, promptLanguage: plan.promptLanguage, attempt: 0, queuedSince: 0, captions: 0,
+    mode: plan.callMode, agent: plan.agent, service: plan.service, tasks: new Map(), confirms: [], plan,
+    planKey: planKey(plan), label: targetLabel(plan.target), pageToolsOnly: plan.pageToolsOnly, appTools: plan.appTools,
+    tools: plan.tools, sessionMode: plan.sessionMode, computer: plan.computer};
   call = current;
   readyPreview.hide();
   readyNotice('');
-  resetTalking();
+  resetTalking({keepConversation});
   setPill('connecting', tr('pill.connecting'));
-  show('talking');
+  current.statusTimer = setInterval(() => tickTalking(current), 500);
+  current.screen = 'talking';
+  if (stay) {
+    updateNavCall();
+    updateOrb();
+    if (view === 'workspace') renderWorkspacePage();
+  } else show('talking');
   begin(current).catch(error => call === current && endCall(describeStartError(error), 'error'));
+}
+
+/** The model's prompt is in the interface's language (Language at the top right). */
+function promptLanguageChoice() {
+  return language === 'zh-CN' ? 'zh' : 'en';
 }
 
 async function begin(current) {
@@ -1013,12 +2050,12 @@ function wireAudio(current) {
     else current.session?.sendAudio(pcm);
   };
   audio.onLevel = rms => {
-    waves?.user.push(audio.muted ? 0 : rms);
+    if (call === current) orb.level(audio.muted ? 0 : rms, 'user');
     noteVoice(current, audio.muted ? 0 : rms);
   };
   audio.onPlayback = status => {
     current.playback = status;
-    waves?.bot.push(status.rms ?? 0);
+    if (call === current) orb.level(status.rms ?? 0, 'bot');
     current.botActive = status.playing && (status.rms ?? 0) > 0.003;
     updatePill(current);
   };
@@ -1034,10 +2071,6 @@ function connect(current, credential) {
   if (current.voiceprint && !['off', 'fallback'].includes(current.focus?.state))
     current.focus = {state: 'pending', heard: false, misses: 0};
   current.focusLine = undefined;
-  // A site demo either delegates to its computer (no page tools) or runs on the page tools alone, with no computer
-  // attached, so nothing can be handed off; other workspaces delegate as always.
-  const pageToolsOnly = current.mode === 'delegation' && demoHasPageTools(current.agent)
-    && (demoIsGame(current.agent) || !demoDelegating());   // a game always plays on its own tools
   // A service call: the store's rules and tools, as in training (no memories, no pre-rendered greeting: the
   // assistant opens as the store's staff), and this page as the store's backend.
   const {service} = current;
@@ -1045,14 +2078,13 @@ function connect(current, credential) {
   const url = new URL(serverUrl());
   if (service) url.searchParams.set('call', 'service');
   const cloning = current.voice === 'clone' && clone;
-  const session = new DuplexSession({url: url.href, credential, voice: cloning ? 'serena' : current.voice, mode: current.mode, promptLanguage: current.promptLanguage,
+  const added = sessionHooks.map(hook => hook(current.plan, current) ?? {});
+  const session = new DuplexSession({url: url.href, credential, voice: cloning ? 'serena' : current.voice, mode: current.sessionMode, promptLanguage: current.promptLanguage,
+    extras: Object.assign({}, ...added.map(part => part.extras ?? {})), query: Object.assign({}, ...added.map(part => part.query ?? {})),
     voiceSample: cloning ? clone.pcm : '',
-    agentId: pageToolsOnly || service ? undefined : current.agent?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
-    memories: current.mode === 'delegation' && !service ? demoVoiceInstructions(current.agent, !pageToolsOnly) : [],
-    tools: service ? service.tools : pageToolsOnly ? demoSessionTools(current.agent) : [],
-    instructions: service?.instructions ?? '', basePrompt: !service, withoutTools: service ? SERVICE_WITHOUT_TOOLS : [],
-    greeting: !service});
-  current.pageToolsOnly = pageToolsOnly;
+    agentId: current.computer?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
+    memories: current.plan.memories, tools: current.tools, instructions: current.plan.instructions,
+    basePrompt: current.plan.basePrompt, withoutTools: current.plan.withoutTools, greeting: current.plan.greeting});
   current.session = session;
   const mine = () => call === current && current.session === session;
   const codecFailed = message => {
@@ -1089,7 +2121,9 @@ function connect(current, credential) {
     if (current.queuedSince && $('vibrate').checked) navigator.vibrate?.([120, 80, 120]);
     current.queuedSince = 0;
     current.readyAt = Date.now();
-    show('talking');
+    // Someone who went to another page while it connected stays there; the call waits in Chat.
+    if (view === 'busy' || view === 'talking') show('talking');
+    else current.screen = 'talking';
     setMuted(false);
     renderCallPrompt(current, info);
     if (current.voice === 'clone' && info.voice !== 'clone')
@@ -1195,7 +2229,8 @@ async function closed(current, session, info) {
 function enterQueue(current, position, refused = false) {
   if (call !== current) return;
   if (!current.queuedSince) current.queuedSince = Date.now();
-  show('busy');
+  if (NAV_OF[view] === 'chat') show('busy');
+  else current.screen = 'busy';
   // keep the gateway's last reported position on screen; a refused socket has none until the retry is queued
   if (refused) current.queuePosition = undefined;
   const shown = Number.isFinite(position) ? position : current.queuePosition;
@@ -1239,9 +2274,18 @@ function closeCodecs(current) {
   current.uplink = current.downlink = undefined;
 }
 
-function endCall(message, level = 'info') {
+/**
+ * Ends the call. `keep`: the page stays where it is, the conversation in view (a pause); otherwise a call view goes
+ * back to the start screen, and a paused call is over too.
+ */
+function endCall(message, level = 'info', {keep = false} = {}) {
   const current = call;
   call = undefined;
+  if (!keep) {
+    paused = undefined;
+    $('resume').hidden = true;
+    $('mute').hidden = false;
+  }
   if (current) {
     if (current.confirming) closeSheet(null);
     clearInterval(current.statusTimer);
@@ -1249,14 +2293,50 @@ function endCall(message, level = 'info') {
     clearTimeout(current.retryTimer);
     current.session?.stop();
     closeCodecs(current);
+    // A call that was live says goodbye; one that pauses in the background, or never connected, does not.
+    if (current.readyAt && !keep) current.audio.chime('end');
     current.audio.stop();
     current.wakeLock?.release().catch(() => undefined);
   }
   preview.hide();
-  stopWaves();
-  if (view === 'talking' || view === 'busy') show('ready');
-  renderDemoPicker();
-  readyNotice(message, level);
+  setPreviewMode(false);
+  orb.state('idle');
+  // A choice made by voice during the call (delegation, scene) is the one the next call starts with.
+  ({mode, execution} = restoreMode(pref, PREFS));
+  setMode(mode);
+  if ((view === 'talking' || view === 'busy') && !keep) show('ready');
+  else {
+    updateNavCall();
+    updateOrb(true);
+  }
+  if (!keep) readyNotice(message, level);
+}
+
+/** A call paused while the page was in the background: what it was, to go on with the same conversation. */
+let paused;
+
+/**
+ * The page went to the background or the screen locked, and the browser stops the microphone there: the call pauses
+ * where it is, its conversation in view, until Resume (or the orb) picks it up again.
+ */
+function pauseCall() {
+  const {plan} = call;
+  endCall('', 'info', {keep: true});
+  paused = {plan};
+  setPill('paused', tr('pill.paused'));
+  $('resume').hidden = false;
+  $('mute').hidden = true;
+  $('text').disabled = $('attach').disabled = true;
+  addCaption('system', tr('call.paused')).el.classList.add('divider');
+  updateOrb();
+}
+
+function resumeCall() {
+  const {plan} = paused;
+  paused = undefined;
+  $('resume').hidden = true;
+  $('mute').hidden = false;
+  startCallWith(plan, {stay: view !== 'talking' && view !== 'busy', keepConversation: true});
 }
 
 async function requestWakeLock(current) {
@@ -1279,41 +2359,22 @@ function wireTalking() {
     captionsFollow = true;
     scrollCaptions();
   });
-  for (const [id, pane] of PANE_TABS) {
-    $(id).addEventListener('click', () => selectWorkspacePane(pane));
-    $(id).addEventListener('keydown', event => {
-      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-      event.preventDefault();
-      const shown = PANE_TABS.filter(([tab]) => !$(tab).hidden);
-      const at = shown.findIndex(([tab]) => tab === id);
-      const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-      const [nextTab, next] = event.key === 'Home' ? shown[0] : event.key === 'End' ? shown.at(-1)
-        : shown[(at + step + shown.length) % shown.length];
-      selectWorkspacePane(next);
-      $(nextTab).focus();
-    });
-  }
   $('end').addEventListener('click', () => endCall(''));
+  $('resume').addEventListener('click', resumeCall);
   $('mute').addEventListener('click', () => setMuted(!call?.audio.muted));
-  $('typeToggle').addEventListener('click', () => {
-    const open = $('textForm').hidden;
-    $('textForm').hidden = !open;
-    $('typeToggle').setAttribute('aria-pressed', String(open));
-    if (open) {
-      selectWorkspacePane('conversation');
-      $('text').focus();
-    }
+  $('previewToggle').addEventListener('click', () => setPreviewMode(true, previewOn && !previewFull));
+  $('text').addEventListener('keydown', event => {
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) $('textForm').requestSubmit();
   });
   $('textForm').addEventListener('submit', event => {
     event.preventDefault();
     const text = $('text').value.trim();
     if (text && call?.session?.sendText(text)) {
+      call.lastSpokeAt = Date.now(); // a typed request is a new request for the page tools too
       const cap = addCaption('user', text);
       cap.head.firstChild.textContent = tr('caption.youAttached');
       cap.el.classList.add('attached');
       $('text').value = '';
-      $('textForm').hidden = true;
-      $('typeToggle').setAttribute('aria-pressed', 'false');
       toast(tr('text.attached'), 4500);
     }
   });
@@ -1321,45 +2382,56 @@ function wireTalking() {
   if (typeof navigator.vibrate !== 'function') $('vibrate').closest('.toggle-row').hidden = true;
   $('busyBack').addEventListener('click', () => endCall(tr('queue.cancelled')));
   $('busyCancel').addEventListener('click', () => endCall(tr('queue.cancelled')));
-  window.addEventListener('resize', () => {
-    syncWorkspaceAccessibility();
-    waves?.bot.resize();
-    waves?.user.resize();
-  });
 }
 
-function resetTalking() {
-  // Attached text (delegation only): the model reads it as pasted material ([USER TEXT #n]) and acts when the user
-  // refers to it by voice; typed text alone never starts a task (verified with the real model), and the qa model
-  // ignores it, so it is offered only as an attachment in delegation mode.
-  const callMode = call?.mode ?? mode;
-  $('typeToggle').closest('.ctl').hidden = callMode !== 'delegation' || !!call?.service;
-  $('captions').replaceChildren();
+function resetTalking({keepConversation = false} = {}) {
+  // Attached text: the model reads it as pasted material ([USER TEXT #n]) and acts when the user refers to it by
+  // voice; typed text alone never starts a task (verified with the real model). Plain Q&A ignores it, so the box is
+  // there only for calls on the delegation contract (any call with tools or a computer), and never for a store.
+  const attachable = call?.sessionMode === 'delegation' && !call.service;
+  $('textForm').hidden = !!call?.service;
+  $('text').disabled = !attachable;
+  $('attach').disabled = !attachable;
+  $('text').placeholder = attachable ? tr('text.placeholder') : tr('text.unavailable');
+  $('text').value = '';
+  if (!keepConversation) $('captions').replaceChildren();
   captionsFollow = true;
-  $('tasks').replaceChildren();
-  $('tasks').hidden = true;
-  $('taskPane').hidden = callMode !== 'delegation';
-  $('workspaceTabs').hidden = callMode !== 'delegation';
-  $('conversationLayout').dataset.mode = callMode;
+  $('conversationLayout').dataset.mode = call?.sessionMode ?? 'qa';
   $('promptDetails').hidden = true;
   $('promptView').replaceChildren();
-  // A demo workspace (demos/server.mjs) fills the call area with its page, reloading as files change; the
-  // conversation and the tasks are tabs beside it.
-  const previewing = callMode === 'delegation' && preview.show(call?.agent);
-  $('previewTab').hidden = !previewing;
-  $('sourcesTab').hidden = !previewing;
-  $('conversationLayout').dataset.preview = previewing ? 'on' : 'off';
-  $('taskConnection').hidden = true;
+  // A workspace's page (or the temporary folder's, with a computer working in it) can fill the call area. A workspace
+  // picked on its own starts there; a folder the backend builds in switches over when a page appears.
+  const target = call?.agent;
+  const available = call?.mode === 'delegation' && preview.show(target);
+  $('previewToggle').hidden = !available;
+  $('callTarget').textContent = call?.label ?? '';
+  previewOn = previewFull = false;
+  selectPane($('callPreview'), 'preview', available ? preview : undefined, $('callTabs'));
+  if (call) renderConfiguration($('callConfig'), call.plan.target);
+  setPreviewMode(available && ['demo', 'local'].includes(call.plan.target.kind));
   $('latestCaption').hidden = true;
-  selectWorkspacePane(previewing ? 'preview' : 'conversation');
-  updateTaskOverview(call);
   $('timer').textContent = '00:00';
   $('statsLine').textContent = tr('stats.empty');
   $('statsLine').hidden = !detailsOn;
   $('netHint').hidden = true;
-  $('textForm').hidden = true;
-  $('typeToggle').setAttribute('aria-pressed', 'false');
   setMuted(false);
+}
+
+/**
+ * Preview mode: the page fills the call area beside the conversation (on its left). `full` hides the conversation: the
+ * page takes the whole area, the model's line runs across its foot as subtitles, and the orb and the call's buttons
+ * stay in a strip below it.
+ */
+function setPreviewMode(on, full = previewFull) {
+  previewOn = Boolean(on && call && preview.active);
+  previewFull = previewOn && full;
+  $('conversationLayout').dataset.preview = previewFull ? 'full' : previewOn ? 'on' : 'off';
+  $('callPreview').hidden = !previewOn;
+  $('callTabs').hidden = !previewOn;
+  $('previewToggle').dataset.role = previewOn ? 'conversation' : 'preview';
+  $('previewToggleLabel').textContent = !previewOn ? tr('preview.show') : previewFull ? tr('preview.showConversation')
+    : tr('preview.hideConversation');
+  requestAnimationFrame(() => updateOrb(true));
 }
 
 function setMuted(muted) {
@@ -1376,6 +2448,7 @@ function setPill(state, text) {
 }
 
 function updatePill(current) {
+  updateOrb();
   if (!current.readyAt) return;
   const on = current.service ? ` · ${current.service.name}` : current.pageToolsOnly ? ` · ${tr('pill.pageTools')}`
     : current.agent && current.agent.kind !== 'server'
@@ -1386,36 +2459,6 @@ function updatePill(current) {
   else if (current.audio.muted) setPill('muted', `${tr('pill.muted')}${on}`);
   else if (current.hearing) setPill('listening', `${tr('pill.hearing')}${on}`);
   else setPill('listening', current.agent || current.service ? `${tr('pill.listening')}${on}` : tr('pill.listeningPlain'));
-}
-
-function startWaves() {
-  if (!waves) {
-    waves = {
-      bot: new Waveform($('waveBot'), {color: COLORS.accent}),
-      user: new Waveform($('waveUser'), {color: COLORS.userWave, loudColor: COLORS.userLoud}),
-    };
-  }
-  waves.bot.resize();
-  waves.user.resize();
-  const current = call;
-  if (current && !current.statusTimer) current.statusTimer = setInterval(() => tickTalking(current), 500);
-  if (waveLoop) return;
-  waveLoop = true;
-  const frame = () => {
-    if (view !== 'talking' || !waves) {
-      waveLoop = false;
-      return;
-    }
-    waves.bot.draw();
-    waves.user.draw();
-    requestAnimationFrame(frame);
-  };
-  requestAnimationFrame(frame);
-}
-
-function stopWaves() {
-  waves?.bot.clear();
-  waves?.user.clear();
 }
 
 function addCaption(role, text) {
@@ -1590,57 +2633,6 @@ function scrollCaptions() {
   $('latestCaption').hidden = captionsFollow || !box.children.length;
 }
 
-const PANE_TABS = [['conversationTab', 'conversation'], ['tasksTab', 'tasks'], ['previewTab', 'preview'], ['sourcesTab', 'sources']];
-
-function selectWorkspacePane(pane) {
-  $('conversationLayout').dataset.pane = pane;
-  preview?.showSources(pane === 'sources');
-  for (const [id, value] of PANE_TABS) {
-    $(id).setAttribute('aria-selected', String(value === pane));
-    $(id).tabIndex = value === pane ? 0 : -1;
-  }
-  syncWorkspaceAccessibility();
-  waves?.bot.resize();
-  waves?.user.resize();
-}
-
-function syncWorkspaceAccessibility() {
-  // Tabs on a phone, and at any width while a demo page fills the call area.
-  const mobile = (matchMedia('(max-width: 759px)').matches || $('conversationLayout').dataset.preview === 'on')
-    && mode === 'delegation';
-  const selected = $('conversationLayout').dataset.pane;
-  $('conversationPane').inert = mobile && selected !== 'conversation';
-  $('taskPane').inert = mobile && selected !== 'tasks';
-  $('previewPane').inert = mobile && selected !== 'preview';
-  const panes = [['conversationPane', tr('pane.conversation'), 'conversationTab'], ['taskPane', tr('pane.tasks'), 'tasksTab'],
-    ['previewPane', tr('pane.preview'), 'previewTab']];
-  for (const [id, label, tab] of panes) {
-    $(id).setAttribute('role', mobile ? 'tabpanel' : 'region');
-    if (mobile) {
-      $(id).removeAttribute('aria-label');
-      $(id).setAttribute('aria-labelledby', tab);
-    } else {
-      $(id).removeAttribute('aria-labelledby');
-      $(id).setAttribute('aria-label', label);
-    }
-  }
-}
-
-function updateTaskOverview(current) {
-  const tasks = [...(current?.tasks.values() ?? [])];
-  const pending = tasks.filter(t => t.status === 'needs_confirm').length;
-  const running = tasks.filter(t => t.status === 'running').length;
-  const last = tasks.at(-1);
-  const text = pending ? tr('tasks.waitingConfirm') : running ? tr('tasks.runningCount', {count: running}) : tasks.length ? TASK_STATUS[last.status] : tr('tasks.none');
-  $('tasksEmpty').hidden = tasks.length > 0;
-  $('taskCount').textContent = String(tasks.length);
-  $('taskOverview').textContent = text;
-  $('taskOverview').dataset.state = pending ? 'needs_confirm' : running ? 'running' : last?.status ?? 'empty';
-  $('taskTabStatus').textContent = pending ? tr('tasksTab.confirm') : running ? tr('tasksTab.running') : tasks.length ? String(tasks.length) : tr('tasksTab.idle');
-  $('taskTabStatus').dataset.state = pending ? 'needs_confirm' : running ? 'running' : last?.status ?? 'empty';
-  $('tasksTab').setAttribute('aria-label', tr('tasksTab.aria', {count: tasks.length, status: text}));
-}
-
 function formatTime(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
@@ -1651,6 +2643,9 @@ function tickTalking(current) {
   const {session} = current;
   const now = Date.now();
   if (current.readyAt) $('timer').textContent = formatTime(now - current.readyAt);
+  for (const card of current.tasks.values()) if (card.live) card.elapsed.textContent = formatTime(now - card.started);
+  updateNavCall();
+  updateOrb();
   if (!session) return;
   if (!current.rateAt || now - current.rateAt >= 1900) {
     if (current.rateAt && current.rateSession === session) {
@@ -1706,13 +2701,16 @@ const TASK_STATUS = {running: tr('tasksTab.running'), needs_confirm: tr('tasks.w
 
 function renderTask(current, t) {
   if (t.presentation === 'dialogue' && t.status !== 'needs_confirm') return;
-  const box = $('tasks');
-  const follow = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  // The backend's work is part of the conversation: a card in the same stream as the replies, live as it goes.
+  const box = $('captions');
   let card = current.tasks.get(t.task_id);
   if (!card) {
+    // Folded to its header (who, the title, how long it has been working); opened, the detail and the activity.
     const el = document.createElement('details');
-    el.className = 'task';
-    el.open = true;
+    el.className = 'task cap-task';
+    const who = document.createElement('div');
+    who.className = 'cap-head task-who';
+    who.append(icon('bot'), document.createTextNode(tr('task.backend', {name: current.agent?.name ?? tr('task.backendAgent')})));
     const disclosure = document.createElement('summary');
     const head = document.createElement('div');
     head.className = 'task-head';
@@ -1734,14 +2732,16 @@ function renderTask(current, t) {
     });
     const detail = document.createElement('div');
     detail.className = 'task-detail';
-    head.append(badge, title, stop);
-    card = {el, badge, title, stop, detail};
-    disclosure.append(head);
+    const elapsed = document.createElement('span');
+    elapsed.className = 'mono task-elapsed';
+    head.append(badge, title, elapsed, stop);
+    card = {el, badge, title, stop, detail, elapsed, started: Number(t.started_at) > 0 ? Number(t.started_at) * 1000 : Date.now()};
+    disclosure.append(who, head);
     el.append(disclosure, detail, ...attachActivity(card));
-    card.expanded = true;
     box.append(el);
     current.tasks.set(t.task_id, card);
   }
+  const built = (t.files ?? []).some(file => /\.html?$/i.test(String(file?.path ?? '')));
   let status = TASK_STATUS[t.status] ? t.status : 'running';
   if (current.agentOffline && (status === 'running' || status === 'needs_confirm')) status = 'failed';
   card.status = status;
@@ -1754,13 +2754,22 @@ function renderTask(current, t) {
   // a card with the computer's own conclusion shows that instead of the plain detail (usually the same text)
   card.detail.hidden = !card.detail.textContent || hasSummary(card);
   const live = status === 'running' || status === 'needs_confirm';
+  // How long the backend has been at it: counting while it works (tickTasks), then the time it took.
+  if (card.live && !live) card.finished = Date.now();
+  card.live = live;
+  card.elapsed.textContent = formatTime((card.finished ?? Date.now()) - card.started);
   card.stop.hidden = !live;
   if (live && card.stop.textContent !== tr('task.stopping')) card.stop.disabled = false;
   // the computer moved on (approved elsewhere, timed out, stopped): drop a confirmation still on screen
   if (current.confirming?.task_id === t.task_id && status !== 'needs_confirm') closeSheet(null);
-  box.hidden = false;
-  updateTaskOverview(current);
-  if (follow) box.scrollTop = box.scrollHeight;
+  scrollCaptions();
+  // A page the backend just finished building: show it (once per task), with the orb in the corner.
+  if (status === 'done' && built && preview.active && !card.previewed) {
+    card.previewed = true;
+    preview.refresh({reloadPage: true});
+    setPreviewMode(true);
+    toast(tr('preview.opened'));
+  }
 }
 
 const PAGE_TOOL_NAMES = new Set(['show_page', 'read_page', 'search_site']);
@@ -1811,6 +2820,22 @@ function heard(current, delta, text) {
 async function runClientTool(current, session, frame) {
   if (current.service) return runServiceTool(current, session, frame);
   if (current.pageToolsOnly && demoIsGame(current.agent)) return runGameTool(current, session, frame);
+  if (current.appTools && APP_TOOL_NAMES.has(frame.name)) return runPageAppTool(current, session, frame);
+  if (demoWorkspace(current.agent)?.source === 'local' && demoSessionTools(current.agent).some(tool => tool.name === frame.name))
+    return runFolderTool(current, session, frame);
+  if (frame.name === 'delegate' && !current.computer && !(current.pageToolsOnly && demoHasPageTools(current.agent))) {
+    // A call with this page's tools but no backend: say so, so the model can tell the user how to turn it on.
+    const text = 'result failed\nDelegation is off for this call: no backend agent is attached. Tell the user briefly '
+      + 'that they can switch on Delegation ability in Chat (it needs a backend; Settings, Backend) for the next conversation.';
+    session.sendToolResult(text);
+    toolCaption(frame, {state: 'refused', result: text, note: tr('tool.noBackend')});
+    return;
+  }
+  const showPage = demoReadOnly() && current.pageToolsOnly ? page => {
+    if (call !== current || current.session !== session || !preview.active) return false;
+    preview.goTo(page);
+    return true;
+  } : undefined;
   if (frame.name === 'delegate' && current.pageToolsOnly) {
     // The model sometimes ends its answer to a page tool with a delegate call for the same request: a result would
     // start another reply that says the answer again. As for the page tools below: none until the user speaks.
@@ -1825,7 +2850,7 @@ async function runClientTool(current, session, frame) {
     const turn = current.lastSpokeAt;
     const spoken = current.bot && current.bot.userTurn === turn ? current.bot.text.textContent : '';
     const question = current.lastSiteQuestion;
-    const answer = await answerFromSite(current.agent, request, current.heard ?? '')
+    const answer = await answerFromSite(current.agent, request, current.heard ?? '', showPage)
       .catch(() => null);
     if (call !== current || current.session !== session) return;
     if (current.lastSpokeAt === turn && siteAnswerAlreadySpoken(question, request, spoken, answer?.text)) {
@@ -1855,7 +2880,8 @@ async function runClientTool(current, session, frame) {
     return;
   }
   const started = performance.now();
-  const result = await runDemoTool(current.agent, frame, current.heard ?? '').catch(error => ({error: error.message}));
+  const result = await runDemoTool(current.agent, frame, current.heard ?? '', null, showPage)
+    .catch(error => ({error: error.message}));
   if (call !== current || current.session !== session) return;
   if (!result) {
     // Not one of this page's tools: delegate and memory go to the gateway and the computer as always.
@@ -1870,6 +2896,173 @@ async function runClientTool(current, session, frame) {
   // No task card for these (nothing is delegated): the conversation shows the call and what it returned.
   toolCaption(frame, {state: result.error ? 'failed' : 'done', result, ms: performance.now() - started});
 }
+
+// Per spoken request the model may use a few of this page's tools (read the settings, then change one); calls after
+// that get no result until the user speaks again, which lets the model fall quiet instead of touring the app.
+const APP_TOOLS_PER_REQUEST = 4;
+
+/** One of the page's own tools (app-tools.js): open a page, read or change a setting, the preview, Help. */
+function runPageAppTool(current, session, frame) {
+  const key = `${frame.name} ${JSON.stringify(frame.arguments ?? {})}`;
+  if (current.lastClientTool?.key === key && Date.now() - current.lastClientTool.at < 3000) return;
+  current.lastClientTool = {key, at: Date.now()};
+  if ((current.lastSpokeAt ?? 0) > (current.appTurnAt ?? 0) || !current.appTurnAt) {
+    current.appTurnAt = Date.now();
+    current.appCalls = 0;
+  }
+  if (++current.appCalls > APP_TOOLS_PER_REQUEST) {
+    toolCaption(frame, {state: 'skipped', note: tr('tool.skipNotAsked')});
+    return;
+  }
+  const started = performance.now();
+  // The model names the language unreliably (en for a question asked in Chinese): the conversation's last words
+  // decide, as for a site's tools, so the spoken answer comes back in the language being spoken.
+  const said = current.heard ?? '';
+  const lang = /[一-鿿]/.test(said) ? 'zh' : said.trim() ? 'en' : frame.arguments?.lang;
+  const call = frame.name === 'read_help' && lang ? {...frame, arguments: {...frame.arguments, lang}} : frame;
+  let result;
+  try {
+    result = runAppTool(call, appToolApi);
+  } catch (error) {
+    result = {ok: false, error: error.message};
+  }
+  session.sendToolResult(JSON.stringify(result));
+  toolCaption(frame, {state: result?.ok === false ? 'failed' : 'done', result, ms: performance.now() - started});
+}
+
+/** A tool of a folder the person added: its page in the preview answers it (amphion.tool messages). */
+async function runFolderTool(current, session, frame) {
+  const key = `${frame.name} ${JSON.stringify(frame.arguments ?? {})}`;
+  if (current.lastClientTool?.key === key && Date.now() - current.lastClientTool.at < 3000) return;
+  current.lastClientTool = {key, at: Date.now()};
+  if ((current.lastSpokeAt ?? 0) > (current.appTurnAt ?? 0) || !current.appTurnAt) {
+    current.appTurnAt = Date.now();
+    current.appCalls = 0;
+  }
+  if (++current.appCalls > APP_TOOLS_PER_REQUEST) {
+    toolCaption(frame, {state: 'skipped', note: tr('tool.skipNotAsked')});
+    return;
+  }
+  const started = performance.now();
+  if (!previewOn) setPreviewMode(true); // the page has to be open to answer
+  const result = await runDemoTool(current.agent, frame, current.heard ?? '', preview.frame)
+    .catch(error => ({ok: false, error: error.message}));
+  if (call !== current || current.session !== session) return;
+  session.sendToolResult(JSON.stringify(result ?? {ok: false, error: 'not one of the page tools'}));
+  toolCaption(frame, {state: result?.ok === false ? 'failed' : 'done', result, ms: performance.now() - started,
+    note: tr('tool.folderPage')});
+}
+
+/** The call on now, as get_settings reports it: its scene (or plain) and whether it can delegate. */
+function callDescription(current) {
+  const scene = current.service ? `service call to ${current.service.name}` : current.plan.target.workspace?.title ?? 'plain call';
+  return `${scene}, ${current.computer ? 'delegating to the backend' : 'no delegation'}`;
+}
+
+/** What change_setting accepts, for the tool's description. */
+function appToolChoices() {
+  const scenes = ['plain', ...(demoReadOnly() ? demoWorkspaces().map(w => w.name) : []), ...localWorkspaces().map(w => w.name),
+    ...(serviceStores('en').length + serviceStores('zh').length ? ['service_call'] : [])];
+  return {voices: [...VOICES.map(v => v.id), ...(clone ? ['clone'] : [])], scenes};
+}
+
+const onOff = value => (value ? 'on' : 'off');
+
+/** The app as the page tools see it (app-tools.js runAppTool). */
+const appToolApi = {
+  open(target, section) {
+    if (target === 'chat') goChat();
+    else if (target === 'workspace') show('workspace');
+    else if (target === 'settings') openTokens(section);
+    else if (target === 'help') openHelp();
+  },
+  settings() {
+    const agent = selectedAgent();
+    return {
+      interface_language: language === 'zh-CN' ? 'zh' : 'en',
+      voice: voiceLabel(),
+      scene: sceneLabel(),
+      delegation: onOff(mode === 'delegation'),
+      backend: !backendReady() ? 'none connected' : mode !== 'delegation' ? 'available'
+        : execution === 'server' ? 'server agent' : agent ? `${agent.name} (${agentState(agent).text})` : 'no computer chosen',
+      live_captions: onOff(liveCaptionsOn),
+      connection_details: onOff(detailsOn),
+      front_end_model: 'AmphionLive-1.0',
+      preview: call && preview.active ? previewFull ? 'page only' : onOff(previewOn) : 'no page',
+      in_call: Boolean(call),
+      // The voice, scene and delegation above are the next conversation's; this one runs as it started.
+      ...(call ? {this_call: callDescription(call)} : {}),
+    };
+  },
+  change(name, value) {
+    const next = call ? tr('tool.nextCall') : undefined;
+    if (name === 'voice') {
+      const id = VOICES.find(v => v.id === value || v.label.toLowerCase().includes(value.toLowerCase()))?.id
+        ?? (value === 'clone' ? 'clone' : undefined);
+      if (!id) return {error: `unknown voice; one of ${appToolChoices().voices.join(', ')}`};
+      if (id === 'clone' && !clone) return {error: 'no voice clone sample yet: record or upload one in Settings, Voice front end'};
+      selectVoice(id);
+      return {note: next};
+    }
+    if (name === 'scene') {
+      if (value === 'plain') pickScene();
+      else if (value === 'service_call' && serviceStores(serviceLanguage()).length) {
+        pickScene();
+        pref.set(PREFS.serviceTab, '1');
+        drawStore(pref.get(PREFS.serviceStore));
+      } else {
+        const workspace = [...(demoReadOnly() ? demoWorkspaces() : []), ...localWorkspaces()]
+          .find(w => w.name === value || w.title === value);
+        if (!workspace) return {error: `unknown scene; one of ${appToolChoices().scenes.join(', ')}`};
+        pickScene(workspace.name);
+      }
+      renderWorkspacePage();
+      return {note: next};
+    }
+    if (name === 'delegation') {
+      if (value === 'on' && !backendReady()) return {error: 'no backend is connected: set one up in Settings, Backend'};
+      if (call) {
+        rememberMode(pref, PREFS, value === 'on' ? 'delegation' : 'qa', execution);
+        if (value === 'off') pref.set(PREFS.serverAgent, 'off');
+        return {note: next};
+      }
+      setDelegation(value === 'on');
+      return {};
+    }
+    if (name === 'live_captions') {
+      liveCaptionsOn = value === 'on';
+      $('liveCaptions').checked = liveCaptionsOn;
+      pref.set(PREFS.liveCaptions, liveCaptionsOn ? '1' : '');
+      return {};
+    }
+    if (name === 'connection_details') {
+      detailsOn = value === 'on';
+      $('showDetails').checked = detailsOn;
+      pref.set(PREFS.details, detailsOn ? '1' : '');
+      $('statsLine').hidden = !detailsOn;
+      return {};
+    }
+    return {error: 'unknown setting'};
+  },
+  preview(on) {
+    if (!call || !preview.active) return {error: 'there is no page to preview in this call'};
+    setPreviewMode(on);
+    if (view !== 'talking') goChat();
+    return {};
+  },
+  showHelp(topic) {
+    openHelp(topic);
+  },
+  /** The scenes on the Scenes page, as read_help(scenes) lists them; `scene` is what change_setting takes. */
+  scenes() {
+    const scene = (id, title, about) => ({scene: id, title, about: about || ''});
+    const stores = serviceStores('en').length + serviceStores('zh').length;
+    return [scene('plain', tr('demo.plainCall'), tr('ws.plainWhat')),
+      ...demoWorkspaces().map(w => scene(w.name, w.title, w.what || w.tagline)),
+      ...(stores ? [scene('service_call', tr('ws.serviceTitle'), tr('ws.serviceTagline'))] : []),
+      ...localWorkspaces().map(w => scene(w.name, w.title, w.what))];
+  },
+};
 
 /** A service call's tools: this page is the store's backend; nothing is delegated (no computer on the line). */
 function runServiceTool(current, session, frame) {
@@ -1896,7 +3089,15 @@ function runServiceTool(current, session, frame) {
 
 /** 任务 › 提示词与工具: what this call's model reads, as the server reports it (session.ready, show_prompt). */
 function renderCallPrompt(current, info) {
-  if (current.mode !== 'delegation') return;
+  current.model = typeof info.model === 'string' ? info.model : undefined;
+  renderStatusChips();
+  if (typeof info.system_prompt === 'string') {
+    current.prompt = {systemPrompt: info.system_prompt, tools: Array.isArray(info.tools) ? info.tools : [], model: current.model};
+    keepServerPrompt(current.planKey, {...current.prompt, at: Math.round(Date.now() / 1000)});
+    renderConfiguration($('callConfig'), current.plan.target, current.prompt);
+  }
+  // What the model reads, when the server says (a store's prompt is the point of its call): a detail, kept folded.
+  if (current.sessionMode !== 'delegation' || (typeof info.system_prompt !== 'string' && !current.service)) return;
   const tools = Array.isArray(info.tools) ? info.tools : [];
   $('promptDetails').hidden = false;
   $('promptDetails').open = !!current.service;   // a store's prompt is the point of the call; a workspace's a detail
@@ -2018,8 +3219,7 @@ function agentReconnecting(current, waiting) {
     toast(tr('agent.reconnected', {name: current.agent?.name ?? 'Agent'}));
   }
   updatePill(current);
-  $('taskConnection').hidden = !waiting;
-  $('taskConnection').textContent = waiting ? tr('agent.reconnectingNote') : '';
+  if (waiting) addCaption('system', tr('agent.reconnectingNote')).el.classList.add('divider');
 }
 
 function agentOffline(current) {
@@ -2032,8 +3232,7 @@ function agentOffline(current) {
   if (current.agentOffline) return;
   current.agentOffline = true;
   current.agentReconnecting = false;
-  $('taskConnection').hidden = false;
-  $('taskConnection').textContent = tr('agent.offlineNote');
+  addCaption('system', tr('agent.offlineNote')).el.classList.add('divider');
   toast(tr('agent.offlineToast'));
   updatePill(current);
 }
@@ -2089,13 +3288,34 @@ function wireLabs() {
 
 
 function wireTokens() {
-  $('tokensBack').addEventListener('click', () => show('ready'));
+  for (const tab of document.querySelectorAll('.settings-tabs [data-tab]')) {
+    tab.addEventListener('click', () => selectSettingsTab(tab.dataset.tab));
+    tab.addEventListener('keydown', event => {
+      const step = {ArrowLeft: -1, ArrowRight: 1}[event.key];
+      if (!step) return;
+      event.preventDefault();
+      const next = SETTINGS_TABS[(SETTINGS_TABS.indexOf(tab.dataset.tab) + step + SETTINGS_TABS.length) % SETTINGS_TABS.length];
+      selectSettingsTab(next);
+      document.querySelector(`.settings-tabs [data-tab="${next}"]`).focus();
+    });
+  }
   $('openAdmin').addEventListener('click', openAdmin);
   $('openMemory').addEventListener('click', openMemory);
-  $('memoryBack').addEventListener('click', openTokens);
-  $('openControl').addEventListener('click', () => openControl('tokens'));
-  $('controlBack').addEventListener('click', () => (controlBack === 'tokens' ? openTokens() : show('ready')));
-  $('adminBack').addEventListener('click', openTokens);
+  $('openMyCallsSettings').addEventListener('click', () => openMyCalls());
+  $('myCallsBack').addEventListener('click', () => {
+    if (myCallsView?.recordId) myCallsView.openList();
+    else if (callsBack === 'tokens') openTokens('account');
+    else goChat();
+  });
+  window.addEventListener('hashchange', openCallsFromAddress);
+  $('memoryBack').addEventListener('click', () => openTokens('account'));
+  $('adminBack').addEventListener('click', () => openTokens('account'));
+  $('appTools').checked = appToolsOn;
+  $('appTools').addEventListener('change', () => {
+    appToolsOn = $('appTools').checked;
+    pref.set(PREFS.appTools, appToolsOn ? '' : 'off');
+    toast(appToolsOn ? tr('appTools.on') : tr('appTools.off'));
+  });
   window.addEventListener('pagehide', () => adminView?.close());
   $('copyLogin').addEventListener('click', () => copy('/live login', tr('copy.command')));
   wireLabs();
@@ -2103,7 +3323,7 @@ function wireTokens() {
   wireLiveCaptions();
   $('copyKey').addEventListener('click', () => copy($('newKeyText').textContent, tr('copy.key')));
   $('openKeys').addEventListener('click', openKeys);
-  $('keysBack').addEventListener('click', openTokens);
+  $('keysBack').addEventListener('click', () => openTokens('account'));
   $('keysRefresh').addEventListener('click', refreshKeys);
   $('skForm').addEventListener('submit', event => { event.preventDefault(); createKey(); });
   $('hideKey').addEventListener('click', hideKey);
@@ -2132,10 +3352,8 @@ function wireTokens() {
     const value = $('server').value.trim();
     pref.set(PREFS.server, value);
     if (value) toast(tr('server.saved'));
+    refreshStatus();
   });
-  const promptLanguage = pref.get(PREFS.promptLanguage);
-  $('promptLanguage').value = promptLanguage === 'en' || promptLanguage === 'zh' ? promptLanguage : '';
-  $('promptLanguage').addEventListener('change', () => pref.set(PREFS.promptLanguage, $('promptLanguage').value));
   $('codecPref').value = pref.get(PREFS.codec) || 'auto';
   $('codecPref').addEventListener('change', () => pref.set(PREFS.codec, $('codecPref').value === 'auto' ? '' : $('codecPref').value));
 }
@@ -2204,19 +3422,25 @@ function isAdmin() {
  * A bottom sheet in place of window.confirm. Resolves true (action) / false (cancel); closeSheet(null) dismisses it
  * from code (a timeout, or the task it asked about changed).
  */
-function confirmSheet({title, body, action = tr('sheet.ok'), cancel = tr('sheet.cancel'), danger = false, note = '', dismissable = true}) {
+/**
+ * A sheet that asks, or tells: `steps` are numbered lines under the body (`code` in backticks), and an empty `cancel`
+ * leaves only the action button.
+ */
+function confirmSheet({title, body, steps, action = tr('sheet.ok'), cancel = tr('sheet.cancel'), danger = false, note = '',
+  dismissable = true}) {
   closeSheet(null);
   sheetFocus = document.activeElement;
   const sheet = $('sheet');
   $('sheetTitle').textContent = title;
-  $('sheetBody').textContent = body ?? '';
+  $('sheetBody').replaceChildren(...(body ? [node('p', '', body)] : []), ...(steps?.length ? [stepList(steps)] : []));
   $('sheetOk').textContent = action;
   $('sheetOk').dataset.danger = String(danger);
   $('sheetCancel').textContent = cancel;
+  $('sheetCancel').hidden = !cancel;
   $('sheetNote').textContent = note;
   $('sheetNote').hidden = !note;
   sheet.hidden = false;
-  $('sheetCancel').focus();
+  (cancel ? $('sheetCancel') : $('sheetOk')).focus();
   return new Promise(resolve => {
     sheetResolve = resolve;
     $('sheetOk').onclick = () => closeSheet(true);
@@ -2230,6 +3454,17 @@ function confirmSheet({title, body, action = tr('sheet.ok'), cancel = tr('sheet.
       }
     };
   });
+}
+
+/** Numbered steps, with `code` in backticks set as code. */
+function stepList(steps) {
+  const list = node('ol', 'sheet-steps');
+  for (const step of steps) {
+    const item = node('li');
+    step.split('`').forEach((part, i) => item.append(i % 2 ? node('code', '', part) : document.createTextNode(part)));
+    list.append(item);
+  }
+  return list;
 }
 
 function closeSheet(result) {
@@ -2291,8 +3526,45 @@ function openMemory() {
   memoryView.open();
 }
 
+function updateCallsEntry() {
+  $('openMyCallsSettings').hidden = !callsOffered;
+}
+
+/** The account gateway controls whether personal call records are available. */
+async function refreshCallsEntry(epoch) {
+  if (auth.mode !== 'account') return;
+  try {
+    const response = await auth.api('GET', `${CALLS_PATH}?limit=1`);
+    if (epoch !== authEpoch || auth.mode !== 'account' || !Array.isArray(response?.items)) return;
+  } catch {
+    return;
+  }
+  callsOffered = true;
+  updateCallsEntry();
+  openCallsFromAddress();
+}
+
+function openCallsFromAddress() {
+  if (view !== 'ready' && view !== 'calls') return;
+  const record = callRoute(location.hash);
+  if (record !== null) openMyCalls(record);
+}
+
+function openMyCalls(recordId) {
+  if (!callsOffered || auth.mode !== 'account' || call) return;
+  if (view !== 'calls') callsBack = view === 'tokens' ? 'tokens' : 'ready';
+  show('calls');
+  $('myCallsBack').focus({preventScroll: true});
+  myCallsView ??= new MyCallsView($('myCallsRoot'), auth, id => {
+    const hash = id ? `#/calls/${encodeURIComponent(id)}` : '#/calls';
+    if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + hash);
+  });
+  if (recordId) myCallsView.openDetail(recordId);
+  else myCallsView.openList();
+}
+
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v50';
+const WEB_VERSION = 'v57';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
@@ -2303,9 +3575,383 @@ function versionText(ua = navigator.userAgent) {
   return parts.join(' · ');
 }
 
-async function openTokens() {
+/** Accounts (devices, keys, call history) belong to the online service; this page running locally has none. */
+function accountsHere() {
+  return auth.signedIn && auth.mode !== 'local';
+}
+
+function selectSettingsTab(tab) {
+  $('setTabAccount').hidden = !accountsHere();
+  settingsTab = SETTINGS_TABS.includes(tab) && (tab !== 'account' || accountsHere()) ? tab : 'frontend';
+  for (const button of document.querySelectorAll('.settings-tabs [data-tab]')) {
+    const on = button.dataset.tab === settingsTab;
+    button.setAttribute('aria-selected', String(on));
+    button.tabIndex = on ? 0 : -1;
+  }
+  $('setFrontend').hidden = settingsTab !== 'frontend';
+  $('setBackend').hidden = settingsTab !== 'backend';
+  $('setAccount').hidden = settingsTab !== 'account';
+  if (settingsTab === 'backend') {
+    renderAgentList();
+    renderBackendSummary();
+    if (!call && auth.signedIn && !agentsLoading) refreshAgents();
+  }
+  if (settingsTab === 'frontend') {
+    renderFrontendModels();
+    loadHostFrontend();
+  }
+  if (controlOk && settingsTab !== 'account') controlView.open().then(renderBackendSummary);
+}
+
+/** The endpoints offered when editing the AmphionLive front end on this computer; any other ws/wss address also goes. */
+const ENDPOINTS = [
+  {id: 'online', url: 'wss://live.amphiondev.com/v1/realtime'},
+  {id: 'thisComputer', url: 'ws://127.0.0.1:8765'},
+];
+
+let editingFrontend = ''; // the card whose settings are open
+let hostFrontend; // 本机配置's view of the terminal hosts' front end (GET /control/config), on this computer
+
+/** The card the terminal hosts use: amphionlive, openai, or chatgpt (no frontend section); undefined until known. */
+function hostsUse() {
+  if (!hostFrontend) return undefined;
+  const frontend = hostFrontend.frontend;
+  if (!frontend) return 'chatgpt';
+  const provider = frontend.provider ?? 'openai-realtime';
+  return ['amphionlive-1', 'amphionlive-1-qa'].includes(provider) ? 'amphionlive' : provider === 'openai-realtime' ? 'openai' : undefined;
+}
+
+function frontendName(id) {
+  return id === 'amphionlive' ? 'AmphionLive-1.0' : id === 'openai' ? 'OpenAI Realtime' : tr('frontend.chatgpt');
+}
+
+async function loadHostFrontend() {
+  if (!controlOk) return;
+  hostFrontend = await controlView.api.call('GET', '/control/config').catch(() => hostFrontend);
+  if (view === 'tokens' && settingsTab === 'frontend') renderFrontendModels();
+}
+
+/**
+ * 设置 › 音频前端: the voice models. This page talks to AmphionLive-1.0 (its card shows where and how it authorizes);
+ * the terminal hosts use the card picked here. On this computer, opened from the 本机配置 link, a click picks one and
+ * Edit changes its settings; elsewhere a click shows how to set it up, and online the page's own model is the server's.
+ */
+function renderFrontendModels() {
+  const local = Boolean(methods.local);
+  const used = hostsUse();
+  const cards = [
+    {id: 'amphionlive', sub: tr('frontend.amphionlive')},
+    {id: 'openai', sub: tr('frontend.openaiSub')},
+    {id: 'chatgpt', sub: tr('frontend.chatgptSub')},
+  ];
+  $('frontendModels').replaceChildren(...cards.map(card => {
+    const option = node('div', 'model-option');
+    option.setAttribute('role', 'listitem');
+    option.dataset.card = card.id;
+    // The dot marks what the terminal hosts use; until that is known (and online), the page's own model.
+    option.dataset.on = String(card.id === (used ?? 'amphionlive'));
+    const pick = node('button', 'model-pick');
+    pick.type = 'button';
+    pick.append(node('span', 'item-title', frontendName(card.id)), node('span', 'item-sub', card.sub));
+    pick.addEventListener('click', () => pickFrontend(card.id));
+    const text = node('span', 'item-text');
+    text.append(pick);
+    const tags = node('span', 'model-tags');
+    if (card.id === 'amphionlive') tags.append(node('span', 'model-tag', tr('frontend.tagPage')));
+    if (card.id === used) tags.append(node('span', 'model-tag', tr('frontend.tagHosts')));
+    if (tags.childElementCount) text.append(tags);
+    if (editingFrontend === card.id) text.append(card.id === 'amphionlive' ? endpointForm() : openaiForm());
+    else if (card.id === 'amphionlive') text.append(endpointDetails());
+    else if (card.id === 'openai' && used === 'openai') text.append(openaiDetails());
+    else if (card.id === 'chatgpt' && hostFrontend) text.append(chatgptDetails());
+    option.append(text);
+    if (local && !editingFrontend && card.id !== 'chatgpt') {
+      const edit = node('button', 'pill-btn model-edit');
+      edit.type = 'button';
+      edit.append(icon('pencil'), document.createTextNode(tr('endpoint.edit')));
+      edit.addEventListener('click', () => editFrontend(card.id));
+      option.append(edit);
+    }
+    // The whole card answers a click, except what is inside it to press or fill in.
+    option.addEventListener('click', event => {
+      if (!event.target.closest('button, a, input, select, textarea, label, form')) pickFrontend(card.id);
+    });
+    return option;
+  }));
+  $('frontendStatus').textContent = $('statusText').textContent;
+}
+
+function editFrontend(id) {
+  if (!controlOk) return showFrontendHelp(id);
+  editingFrontend = id;
+  renderFrontendModels();
+  $('frontendModels').querySelector('.endpoint-form :is(select, input)')?.focus();
+}
+
+/**
+ * A card was clicked. On this computer with 本机配置 it becomes what the terminal hosts use (OpenAI Realtime asks for
+ * its key and model first; ChatGPT voice needs Codex CLI signed in). Otherwise: how to set it up.
+ */
+async function pickFrontend(id) {
+  if (editingFrontend) return;
+  if (!methods.local || !controlOk) {
+    if (id !== 'amphionlive') showFrontendHelp(id);
+    else if (methods.local) toast(tr('endpoint.needsLink'), 5000);
+    return;
+  }
+  if (!hostFrontend) await loadHostFrontend();
+  const used = hostsUse();
+  if (id === used) return id === 'chatgpt' ? undefined : editFrontend(id);
+  if (id === 'openai') return editFrontend('openai');
+  if (id === 'chatgpt' && !hostFrontend?.codexLogin) return showFrontendHelp('chatgpt');
+  if (id === 'amphionlive' && !methods.model) return editFrontend('amphionlive');
+  try {
+    hostFrontend = await controlView.api.call('POST', '/control/frontend', {use: id});
+    renderFrontendModels();
+    toast(tr('frontend.hostsNow', {name: frontendName(id)}), 5000);
+  } catch (error) {
+    toast(error.message, 6000);
+  }
+}
+
+/** Where a front end cannot be set up from this page: the steps for the terminal hosts. */
+function showFrontendHelp(id) {
+  const name = frontendName(id);
+  const here = !methods.local ? tr('frontendHelp.computer', {name}) : controlOk ? tr('frontendHelp.again', {name})
+    : tr('frontendHelp.here', {name});
+  const steps = id === 'openai' ? [tr('frontendHelp.openai1'), here, tr('frontendHelp.openaiCli'), tr('frontendHelp.start')]
+    : [tr('frontendHelp.chatgpt1'), here, tr('frontendHelp.chatgptCli'), tr('frontendHelp.start')];
+  confirmSheet({title: tr(`frontendHelp.${id}Title`), steps, action: tr('sheet.ok'), cancel: ''});
+}
+
+/** A card's settings as rows of label and value. */
+function settingRows(rows, extra) {
+  const list = node('dl', 'model-endpoint');
+  for (const [label, value, mono] of rows) {
+    const item = node('div');
+    item.append(node('dt', '', label), node('dd', mono ? 'mono' : '', value));
+    list.append(item);
+  }
+  if (extra) list.append(extra);
+  return list;
+}
+
+/** Where the page's voice model is and how it authorizes; online, set by the server. */
+function endpointDetails() {
+  const local = Boolean(methods.local);
+  let lock;
+  if (!local) {
+    lock = node('p', 'model-lock');
+    lock.append(icon('lock'), document.createTextNode(tr('endpoint.locked')));
+  }
+  return settingRows([
+    [tr('endpoint.address'), local ? methods.model?.url ?? ENDPOINTS[1].url : serverUrl(), true],
+    [tr('endpoint.auth'), !local ? tr('endpoint.account') : methods.model?.key ? tr('endpoint.keySaved') : tr('endpoint.noKey')],
+  ], lock);
+}
+
+function openaiDetails() {
+  const frontend = hostFrontend?.frontend ?? {};
+  return settingRows([
+    ['Base URL', frontend.baseUrl || 'https://api.openai.com/v1', true],
+    [tr('frontend.model'), frontend.model || tr('frontend.byDefault')],
+    [tr('frontend.voice'), frontend.voice || tr('frontend.byDefault')],
+    [tr('frontend.apiKey'), hostFrontend?.apiKey?.set ? tr('endpoint.keySaved') : tr('endpoint.noKey')],
+  ]);
+}
+
+function chatgptDetails() {
+  return settingRows([[tr('frontend.codexLogin'), hostFrontend.codexLogin ? tr('frontend.codexSignedIn') : tr('frontend.codexSignedOut')]]);
+}
+
+/** A settings form inside a card: its fields, an error line, Cancel and Save (which runs `save`). */
+function cardForm(fields, save) {
+  const form = node('form', 'endpoint-form');
+  form.autocomplete = 'off';
+  const error = node('p', 'error-text');
+  error.hidden = true;
+  const actions = node('div', 'endpoint-actions');
+  const cancel = node('button', 'btn btn-quiet', tr('endpoint.cancel'));
+  cancel.type = 'button';
+  cancel.addEventListener('click', () => {
+    editingFrontend = '';
+    renderFrontendModels();
+  });
+  const submit = node('button', 'btn btn-primary', tr('endpoint.save'));
+  submit.type = 'submit';
+  actions.append(cancel, submit);
+  form.append(...fields, error, actions);
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    submit.disabled = true;
+    try {
+      const message = await save();
+      editingFrontend = '';
+      renderFrontendModels();
+      toast(message, 5000);
+    } catch (failure) {
+      error.textContent = failure.message;
+      error.hidden = false;
+      submit.disabled = false;
+    }
+  });
+  return form;
+}
+
+function formField(label, control, note) {
+  const wrap = node('label', 'stack-8');
+  wrap.append(node('span', 'label', label), control);
+  if (note) wrap.append(node('span', 'note', note));
+  return wrap;
+}
+
+function cardInput(type, value, placeholder) {
+  const input = node('input', 'input mono');
+  input.type = type;
+  input.value = value ?? '';
+  input.placeholder = placeholder ?? '';
+  if (type === 'password') input.autocomplete = 'new-password';
+  return input;
+}
+
+/** The page's AmphionLive server and its key (本机配置: web.json and the .env; the hosts on AmphionLive follow). */
+function endpointForm() {
+  const current = methods.model?.url ?? '';
+  const preset = ENDPOINTS.find(endpoint => endpoint.url === current);
+  const select = node('select', 'input');
+  for (const endpoint of [...ENDPOINTS, {id: 'custom'}]) {
+    const option = node('option', '', endpoint.url ? `${tr(`endpoint.${endpoint.id}`)} · ${endpoint.url}` : tr('endpoint.custom'));
+    option.value = endpoint.id;
+    option.selected = endpoint.id === (preset?.id ?? 'custom');
+    select.append(option);
+  }
+  const custom = cardInput('url', preset ? '' : current, 'ws://… / wss://…');
+  custom.hidden = Boolean(preset);
+  select.addEventListener('change', () => {
+    custom.hidden = select.value !== 'custom';
+    if (!custom.hidden) custom.focus();
+  });
+  const endpoint = formField(tr('endpoint.address'), select);
+  endpoint.append(custom);
+  const key = cardInput('password', '', methods.model?.key ? tr('endpoint.keyKeep') : tr('endpoint.keyNone'));
+  const remove = node('label', 'check');
+  const removeBox = node('input');
+  removeBox.type = 'checkbox';
+  remove.append(removeBox, document.createTextNode(` ${tr('endpoint.removeKey')}`));
+  remove.hidden = !methods.model?.key;
+  return cardForm([endpoint, formField(tr('endpoint.key'), key, tr('endpoint.keyNote')), remove], async () => {
+    const url = select.value === 'custom' ? custom.value.trim() : ENDPOINTS.find(e => e.id === select.value).url;
+    if (!/^wss?:\/\/[^\s]+$/.test(url)) throw new Error(tr('endpoint.badUrl'));
+    const typed = key.value.trim();
+    await controlView.api.call('PUT', '/control/web-model',
+      {websocketUrl: url, ...(typed ? {apiKey: typed} : removeBox.checked ? {apiKey: null} : {})});
+    const fresh = await auth.methods();
+    if (fresh.model) methods = {...methods, model: fresh.model};
+    await loadHostFrontend();
+    refreshStatus();
+    return tr('endpoint.saved');
+  });
+}
+
+/** OpenAI Realtime for the terminal hosts: saving picks it (its key in the .env as LIVECODE_REALTIME_API_KEY). */
+function openaiForm() {
+  const frontend = hostsUse() === 'openai' ? hostFrontend?.frontend ?? {} : {};
+  const baseUrl = cardInput('url', frontend.baseUrl, 'https://api.openai.com/v1');
+  const model = cardInput('text', frontend.model, 'gpt-realtime-2.1-mini');
+  const voice = cardInput('text', frontend.voice, 'marin');
+  const saved = hostsUse() === 'openai' && hostFrontend?.apiKey?.set;
+  const key = cardInput('password', '', saved ? tr('endpoint.keyKeep') : tr('frontend.keyRequired'));
+  return cardForm([formField('Base URL', baseUrl), formField(tr('frontend.model'), model), formField(tr('frontend.voice'), voice),
+    formField(tr('frontend.apiKey'), key, tr('frontend.apiKeyNote'))], async () => {
+    hostFrontend = await controlView.api.call('POST', '/control/frontend', {use: 'openai',
+      settings: {baseUrl: baseUrl.value, model: model.value, voice: voice.value}, ...(key.value.trim() ? {apiKey: key.value.trim()} : {})});
+    return tr('frontend.hostsNow', {name: 'OpenAI Realtime'});
+  });
+}
+
+const REPO_URL = 'https://github.com/AmphionTeam/AmphionLive';
+/** The agent backends AmphionLive installs into, from source: the installer's --host and how voice starts there. */
+const INSTALL_HOSTS = [
+  {id: 'pi', name: 'Pi', remote: true, start: ['pi', '/live']},
+  {id: 'dsh', name: 'DSH', remote: true, start: ['/live']},
+  {id: 'claude', name: 'Claude Code', remote: false, start: ['claude', '/live']},
+  {id: 'codex', name: 'Codex CLI', remote: false, start: ['codex', '$live start']},
+];
+
+/** What to paste into a coding agent so it installs AmphionLive into `host` from source (README: Install with a coding agent). */
+function installPrompt(host) {
+  return [`Install AmphionLive for ${host.name} on this computer from source: ${REPO_URL}`,
+    'Reuse an existing checkout or clone the repository. Follow docs/get-started/from-source.md: run '
+    + `./scripts/install.sh --host ${host.id} --dry-run first, then carry out the setup. Ask before using sudo or editing `
+    + 'my shell profile.',
+    `Verify that the AmphionLive plugin loads in ${host.name}, then show me how to start a voice call (${host.start.at(-1)}).`]
+    .join('\n\n');
+}
+
+function codeRow(text, label) {
+  const row = node('div', 'codebox');
+  const button = node('button', 'copy-btn');
+  button.type = 'button';
+  button.setAttribute('aria-label', tr('install.copy', {command: label ?? text}));
+  button.append(icon('copy'));
+  button.addEventListener('click', () => copy(text, tr('copy.command')));
+  row.append(node('code', 'mono', text), button);
+  return row;
+}
+
+/** One agent backend's install guide, both ways from source: a prompt for a coding agent, or the steps to run. */
+function installGuide(id) {
+  const host = INSTALL_HOSTS.find(item => item.id === id);
+  if (!host) return null;
+  const box = node('div', 'install-tabs');
+  const tabs = node('div', 'pane-tabs');
+  tabs.setAttribute('role', 'tablist');
+  const prompt = installPrompt(host);
+  const copyPrompt = node('button', 'pill-btn', tr('install.copyPrompt'));
+  copyPrompt.type = 'button';
+  copyPrompt.addEventListener('click', () => copy(prompt, tr('install.promptCopied')));
+  const agent = node('div', 'install-panel');
+  agent.append(node('p', 'note', tr('install.agentNote')), node('pre', 'prompt-code install-prompt', prompt), copyPrompt);
+  const manual = node('div', 'install-panel');
+  manual.append(node('p', 'note', tr('install.manualNote')),
+    codeRow(`git clone ${REPO_URL}.git && cd AmphionLive`), codeRow(`./scripts/install.sh --host ${host.id}`),
+    node('p', 'note', tr('install.startNote', {name: host.name})), ...host.start.map(command => codeRow(command)));
+  const panels = {agent, manual};
+  const select = name => {
+    for (const [key, panel] of Object.entries(panels)) panel.hidden = key !== name;
+    for (const tab of tabs.children) tab.setAttribute('aria-selected', String(tab.dataset.pane === name));
+  };
+  for (const name of ['agent', 'manual']) {
+    const tab = node('button', '', tr(name === 'agent' ? 'install.tabAgent' : 'install.tabManual'));
+    tab.type = 'button';
+    tab.setAttribute('role', 'tab');
+    tab.dataset.pane = name;
+    tab.addEventListener('click', () => select(name));
+    tabs.append(tab);
+  }
+  box.append(tabs, agent, manual);
+  select('agent');
+  return box;
+}
+
+/** Settings › Agent backend without 本机配置: each agent backend and how to install it from source. */
+function renderInstallGuides() {
+  $('installGuides').replaceChildren(...INSTALL_HOSTS.map(host => {
+    const box = node('details', 'install-guide');
+    const summary = node('summary');
+    const tag = node('span', 'badge', host.remote ? tr('install.remote') : tr('install.terminal'));
+    tag.dataset.state = host.remote ? 'active' : '';
+    tag.title = host.remote ? tr('install.remoteTitle') : tr('install.terminalTitle');
+    summary.append(node('span', 'item-title', host.name), tag);
+    box.append(summary, node('p', 'body-14', tr(`install.${host.id}`)), installGuide(host.id));
+    return box;
+  }));
+}
+
+async function openTokens(tab = settingsTab) {
   $('versionLine').textContent = versionText();
   show('tokens');
+  selectSettingsTab(typeof tab === 'string' ? tab : settingsTab);
   $('openAdmin').hidden = !isAdmin();
   refreshMemoryEntry();
   if (auth.mode === 'account')
@@ -2454,6 +4100,71 @@ async function createKey() {
   } finally {
     $('createKey').disabled = false;
   }
+}
+
+// ---------------------------------------------------------------- shell: sidebar, help
+
+function wireNav() {
+  for (const item of document.querySelectorAll('[data-nav]')) {
+    item.addEventListener('click', () => {
+      const target = item.dataset.nav;
+      if (target === 'chat') goChat();
+      else if (target === 'workspace') show('workspace');
+      else if (target === 'settings') openTokens();
+      else if (target === 'help') openHelp();
+    });
+  }
+  $('brandHome').addEventListener('click', () => (auth.signedIn ? goChat() : undefined));
+  $('accountChip').addEventListener('click', () => openTokens('account'));
+  $('frontendChip').addEventListener('click', () => openTokens('frontend'));
+  $('backendChip').addEventListener('click', () => openTokens('backend'));
+}
+
+/** Help: the topics the voice model's read_help also reads (locales/help.js), with an index beside them. */
+function wireHelp() {
+  const lang = language === 'zh-CN' ? 'zh' : 'en';
+  $('helpIndex').replaceChildren(...HELP_TOPICS.map(topic => {
+    const link = document.createElement('a');
+    link.href = `#help-${topic}`;
+    link.textContent = helpEntry(topic, lang).title;
+    link.addEventListener('click', event => {
+      event.preventDefault();
+      openHelp(topic);
+    });
+    return link;
+  }));
+  $('helpTopics').replaceChildren(...HELP_TOPICS.map(topic => {
+    const {title, text} = helpEntry(topic, lang);
+    const section = document.createElement('section');
+    section.className = 'help-topic';
+    section.id = `help-${topic}`;
+    section.tabIndex = -1;
+    const heading = document.createElement('h2');
+    heading.textContent = title;
+    section.append(heading, ...helpBlocks(text));
+    return section;
+  }));
+}
+
+/** A Help body as the page shows it: paragraphs split by blank lines, and a list where every line starts "- ". */
+function helpBlocks(text) {
+  return text.split(/\n{2,}/).map(block => {
+    const lines = block.split('\n');
+    if (!lines.every(line => line.startsWith('- '))) return node('p', '', block);
+    const list = node('ul');
+    list.append(...lines.map(line => node('li', '', line.slice(2))));
+    return list;
+  });
+}
+
+function openHelp(topic) {
+  if (view !== 'help') show('help');
+  if (!topic) return;
+  const section = $(`help-${topic}`);
+  for (const other of document.querySelectorAll('.help-topic[data-active]')) delete other.dataset.active;
+  section.dataset.active = 'true';
+  section.scrollIntoView({block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
+  section.focus({preventScroll: true});
 }
 
 async function copy(text, done) {

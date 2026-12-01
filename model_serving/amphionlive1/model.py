@@ -33,6 +33,9 @@ from torch import nn
 from amphionlive1 import fused_norm
 from amphionlive1.encoder import ENCODER_DIM, NemotronStreamingEncoder
 from amphionlive1.interleave_config import interleave_config
+from amphionlive1.checkpoint import (
+    HF_FILES, checkpoint_files, checkpoint_metadata, is_merged_hf_checkpoint, read_hf_heads, validate_checkpoint,
+)
 from amphionlive1.yield_head import CausalAudioYieldHead, audio_yield_is_banded, validate_audio_yield_checkpoint
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -71,9 +74,15 @@ class Thinker(nn.Module):
 
     def __init__(self, mimo_path: str, encoder: NemotronStreamingEncoder, attn_implementation: str = 'sdpa'):
         super().__init__()
-        from transformers.models.qwen3_5 import Qwen3_5ForCausalLM
-        self.lm = Qwen3_5ForCausalLM.from_pretrained(mimo_path, dtype=torch.bfloat16,
-                                                     attn_implementation=attn_implementation)
+        from transformers import AutoConfig
+
+        if AutoConfig.from_pretrained(mimo_path).model_type == 'qwen3':
+            from transformers.models.qwen3 import Qwen3ForCausalLM as CausalLM
+        else:
+            # MiMo's Hub config advertises conditional generation. Use only its language model.
+            from transformers.models.qwen3_5 import Qwen3_5ForCausalLM as CausalLM
+        self.lm = CausalLM.from_pretrained(mimo_path, dtype=torch.bfloat16,
+                                           attn_implementation=attn_implementation)
         self.lm.requires_grad_(False)
         self.encoder = encoder
         self.audio_proj = AudioProjector(encoder.dim, self.lm.config.hidden_size)
@@ -279,11 +288,6 @@ def checkpoint_fusion_window(heads: dict) -> int:
                    if name.startswith('window_transformer.') and name.endswith('.relative_bias'))
 
 
-def checkpoint_metadata(ckpt: Path) -> dict:
-    path = Path(ckpt) / 'duplex_config.json'
-    return json.loads(path.read_text()) if path.is_file() else {}
-
-
 def thinker_lora_base(meta: dict, cfg: dict) -> Optional[Path]:
     """The ``lm.pt`` a LoRA checkpoint's adapters were trained on, or None for ``mimo_path`` as released.
 
@@ -328,26 +332,50 @@ def merge_lora(lm: nn.Module, adapters: dict, scale: float) -> int:
     return len(pairs)
 
 
+def thinker_model_path(cfg: dict, checkpoint=None) -> str:
+    if checkpoint is not None and is_merged_hf_checkpoint(checkpoint):
+        return str(checkpoint)
+    return cfg['mimo_path']
+
+
 def load_thinker_weights(thinker: 'Thinker', ckpt: Path, cfg: dict, device) -> None:
-    """The checkpoint's Thinker onto ``device``: ``lm.pt``, or the base plus the merged ``lora.pt``; its projector."""
+    """Load the projector and any weights beyond the Thinker's pretrained model."""
     # State dicts go through host memory: a second copy of the 18 GB Thinker does not fit beside it on a 40 GB card.
-    if (ckpt / 'lm.pt').is_file():
-        thinker.lm.load_state_dict(torch.load(ckpt / 'lm.pt', map_location='cpu'))
+    thinker_file, projector_file, _ = checkpoint_files(ckpt)
+    hf_export = projector_file == HF_FILES[1]
+    if hf_export:
+        from safetensors.torch import load_file
+
+        projector = load_file(ckpt / projector_file)
+    else:
+        projector = torch.load(ckpt / projector_file, map_location='cpu')
+    if projector['fc2.weight'].shape != thinker.audio_proj.fc2.weight.shape:
+        raise ValueError(f'{ckpt}: audio projector does not match the Thinker at {thinker_model_path(cfg, ckpt)}')
+    thinker.audio_proj.load_state_dict(projector)
+    if is_merged_hf_checkpoint(ckpt):
+        thinker.to(device)
+    elif thinker_file == 'lm.pt':
+        thinker.lm.load_state_dict(torch.load(ckpt / thinker_file, map_location='cpu'))
         thinker.to(device)
     else:
-        settings = checkpoint_metadata(ckpt).get('thinker_lora')
-        if not settings or not (ckpt / 'lora.pt').is_file():
-            raise FileNotFoundError(f'{ckpt} has neither lm.pt nor lora.pt with thinker_lora in duplex_config.json')
-        base = thinker_lora_base(checkpoint_metadata(ckpt), cfg)
+        meta = checkpoint_metadata(ckpt)
+        settings = meta.get('thinker_lora')
+        if not settings:
+            raise ValueError(f'{ckpt}: missing thinker_lora settings in duplex_config.json')
+        base = None
+        if not hf_export or cfg.get('thinker_base') or meta.get('init_from'):
+            base = thinker_lora_base(meta, cfg)
         if base is not None:
             thinker.lm.load_state_dict(torch.load(base, map_location='cpu'))
+        adapters = (load_file(ckpt / thinker_file) if hf_export
+                    else torch.load(ckpt / thinker_file, map_location='cpu'))
+        if hf_export and any(t.shape[0] != int(settings['rank'])
+                             for name, t in adapters.items() if name.endswith('.lora_A.weight')):
+            raise ValueError(f'{ckpt}: LoRA tensors do not match the configured rank {settings["rank"]}')
         thinker.to(device)
-        merged = merge_lora(thinker.lm, torch.load(ckpt / 'lora.pt', map_location='cpu'),
-                            float(settings['alpha']) / float(settings['rank']))
+        merged = merge_lora(thinker.lm, adapters, float(settings['alpha']) / float(settings['rank']))
         print(f'[model] merged {merged} LoRA weights (rank {settings["rank"]}, alpha {settings["alpha"]}) into '
               f'{base or cfg["mimo_path"]}', flush=True)
-    thinker.audio_proj.load_state_dict(torch.load(ckpt / 'audio_proj.pt', map_location='cpu'))
-    thinker.audio_proj.to(device)
 
 
 def talker_bridge_enabled(cfg: dict) -> bool:
@@ -368,18 +396,38 @@ def talker_weights(ckpt: Path, talker_from: Optional[str] = None) -> Optional[Pa
     return None
 
 
+def load_thinker_tokenizer(cfg: dict, checkpoint=None):
+    from transformers import AutoTokenizer
+
+    merged = checkpoint is not None and is_merged_hf_checkpoint(checkpoint)
+    tokenizer = AutoTokenizer.from_pretrained(thinker_model_path(cfg, checkpoint), local_files_only=merged)
+    # Dense Qwen3 was trained with these tokens in its unused vocabulary rows and MiMo's chat template.
+    audio_tokens = ['<|audio_start|>', '<|audio_end|>', '<|audio_pad|>']
+    if any(tokenizer.convert_tokens_to_ids(token) in (None, tokenizer.unk_token_id) for token in audio_tokens):
+        if merged:
+            raise ValueError(f'{checkpoint}: merged Thinker tokenizer is missing the audio tokens')
+        tokenizer.add_tokens(audio_tokens, special_tokens=True)
+        template_source = cfg.get('mimo_template_tokenizer', 'XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B')
+        tokenizer.chat_template = AutoTokenizer.from_pretrained(template_source).get_chat_template()
+    if merged:
+        tokenizer.get_chat_template()  # Fail at startup if the bundled template is missing.
+    return tokenizer
+
+
 def load_model(cfg: dict, checkpoint: str, device, *, with_dots: bool = True):
     """The model on ``device`` with ``checkpoint``'s weights, in eval mode, and the MiMo tokenizer.
     ``with_dots=False`` leaves the talker out (it runs in its own process, ``talker.ProcessTalker``)."""
-    from transformers import AutoTokenizer
     ckpt = Path(checkpoint)
-    tokenizer = AutoTokenizer.from_pretrained(cfg['mimo_path'])
+    _, _, heads_file = validate_checkpoint(ckpt)
+    tokenizer = load_thinker_tokenizer(cfg, ckpt)
     encoder = NemotronStreamingEncoder(cfg['encoder_path'], cfg['att_context_size'])
-    thinker = Thinker(cfg['mimo_path'], encoder, attn_implementation=cfg.get('attn_implementation', 'sdpa'))
+    thinker_path = thinker_model_path(cfg, ckpt)
+    thinker = Thinker(thinker_path, encoder, attn_implementation=cfg.get('attn_implementation', 'sdpa'))
     load_thinker_weights(thinker, ckpt, cfg, device)
     thinker.audio_proj.float()
     dots = load_dots(cfg['dots_path'], device) if with_dots else None
-    heads = torch.load(ckpt / 'heads.pt', map_location='cpu')
+    heads = (read_hf_heads(ckpt / heads_file) if heads_file == HF_FILES[2]
+             else torch.load(ckpt / heads_file, map_location='cpu'))
     layout = interleave_config(heads.get('interleave_config'))
     if 'duplex_interleave' in cfg and interleave_config(cfg['duplex_interleave']) != layout:
         raise ValueError('checkpoint/config interleave mismatch')
@@ -425,7 +473,7 @@ def load_model(cfg: dict, checkpoint: str, device, *, with_dots: bool = True):
         dots.set_optimize(False)
     # Speak first (V4.2 on, Duplex fused_call_after_reply): a reply's tool call follows its words as a tool-only
     # message; the frame loops write it without cutting the reply that is still being spoken.
-    model.call_after_reply = bool(checkpoint_metadata(ckpt).get('fused_call_after_reply'))
+    model.call_after_reply = bool(metadata.get('fused_call_after_reply'))
     # Optional decode optimisation, off unless AMPHION_FUSED_NORM=1: one Triton kernel per RMSNorm
     # instead of the eager upcast/pow/mean/rsqrt/downcast chain (105 norms per step). Measured on
     # H20: 10.773 -> 8.882 ms/step with an identical token trace; see benchmarks/h20-v41-fused-norm-20261117.md.

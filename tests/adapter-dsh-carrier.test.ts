@@ -405,6 +405,7 @@ describe('livecodeVoice over the official rc.2 carrier', () => {
     client.provide('locale', {register: () => () => {}});
     client.provide('remote.commands', {execute: async () => ({ok: true, value: {}})});
     client.provide('uiWorkspace', {openSession: () => {}});
+    client.provide('conversation', {sendSession: async () => ({kind: 'success'})});
     client.provide('uiConversation', {events: {register: () => () => {}}});
     client.provide('sessions', {
       list: {
@@ -503,6 +504,19 @@ describe('livecodeVoice over the official rc.2 carrier', () => {
     const page = result.value as {records: {seq: number}[]; beforeSeq?: number; complete: boolean};
     expect(page.records.map(record => record.seq)).toEqual([4]);
     expect(page.complete).toBe(false);
+  });
+
+  it('delivers a composer input request over the unary carrier and returns the host decision', async () => {
+    const voice = client.get('remote.livecodeVoice') as {
+      input(agentId: string, request: {voiceSessionId: string; text: string}): Promise<unknown>;
+    };
+    await expect(
+      voice.input(AGENT_ID, {voiceSessionId: 'old-call', text: 'hello'})
+    ).resolves.toMatchObject({
+      ok: true,
+      value: false,
+    });
+    expect(resolvedAgentIds).toContain(AGENT_ID);
   });
 
   it('propagates stream cancellation through the carrier', async () => {

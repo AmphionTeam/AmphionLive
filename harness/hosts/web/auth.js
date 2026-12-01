@@ -304,7 +304,10 @@ export class Auth {
     try {
       const {status, data} = await this.request('GET', '/auth/methods', {allow: [401, 404, 405]});
       if (status !== 200) return {feishu: false, invite: true};
-      if (data.local === true) return {local: true, ...(data.control === true ? {control: true} : {}), feishu: false, invite: false};
+      if (data.local === true) {
+        return {local: true, ...(data.control === true ? {control: true} : {}), feishu: false, invite: false,
+          ...(data.model && typeof data.model.url === 'string' ? {model: {url: data.model.url, key: data.model.key === true}} : {})};
+      }
       return {feishu: data.feishu === true, invite: data.invite !== false};
     } catch {
       return {feishu: false, invite: true};

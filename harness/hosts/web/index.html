@@ -3,41 +3,82 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title data-i18n="app.title">AmphionLive-1 Voice</title>
-  <meta name="description" content="AmphionLive-1 full-duplex voice conversation (beta)">
+  <title data-i18n="app.title">AmphionLive</title>
+  <meta name="description" content="AmphionLive full-duplex voice conversation (beta)">
   <meta name="theme-color" content="#F8F9FB">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="AmphionLive-1 Voice">
+  <meta name="apple-mobile-web-app-title" content="AmphionLive">
   <meta name="referrer" content="no-referrer">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preload" href="fonts/google-sans-500.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/barlow-300.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="wave.css">
+  <link rel="stylesheet" href="my-calls.css">
+  <link rel="stylesheet" href="shell.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
 <main class="app">
   <header class="app-header">
-    <div class="app-brand"><img src="icons/icon.svg" width="32" height="32" alt=""><span>AmphionLive-1<span class="brand-divider">/</span><span class="brand-product" data-i18n="app.product">Voice</span></span></div>
+    <button id="brandHome" type="button" class="wordmark" aria-label="AmphionLive: back to the main page" data-i18n-aria-label="nav.home"><span class="wordmark-amphion">Amphion</span><span class="wordmark-live">Live</span></button>
     <div class="app-header-end">
-      <span class="app-edition">VOICE WORKSPACE</span>
-      <div id="languageSwitch" class="language-switch" role="group" aria-label="Language / 语言"></div>
+      <div class="language-menu">
+        <button id="languageButton" type="button" class="language-button" aria-haspopup="menu" aria-expanded="false" aria-controls="languageList">
+          <span data-icon="globe"></span><span>Language</span><span data-icon="chevron-down"></span>
+        </button>
+        <div id="languageList" class="language-list" role="menu" aria-labelledby="languageButton" hidden></div>
+      </div>
+      <button id="openVoiceprint" type="button" class="voiceprint-chip" aria-label="Voiceprint" data-i18n-aria-label="voiceprint.title" hidden>
+        <span data-icon="user"></span>
+        <span id="voiceprintLabel" data-i18n="voiceprint.title">Voiceprint</span>
+      </button>
+      <div class="status-chips">
+        <button id="frontendChip" type="button" class="status-chip" aria-describedby="statusText">
+          <span id="statusDot" class="status-mark"><span data-icon="x"></span></span><span class="status-k" data-i18n="status.frontend">Audio front end</span>
+          <span id="frontendName" class="status-v">AmphionLive-1.0</span>
+          <span id="statusText" class="visually-hidden" data-i18n="ready.checking">Checking the service…</span>
+        </button>
+        <button id="backendChip" type="button" class="status-chip">
+          <span id="backendDot" class="status-mark"><span data-icon="x"></span></span><span class="status-k" data-i18n="status.backend">Agent backend</span>
+          <span id="backendName" class="status-v">—</span>
+        </button>
+      </div>
+      <button id="accountChip" type="button" class="app-account" aria-label="Account settings" data-i18n-aria-label="nav.accountSettings" hidden>
+        <span id="avatar" class="avatar" aria-hidden="true" data-i18n="ready.avatar">U</span>
+        <span id="userName" class="visually-hidden">—</span>
+      </button>
     </div>
   </header>
 
+  <div class="app-body">
+  <nav id="sidebar" class="sidebar" aria-label="AmphionLive" hidden>
+    <button type="button" class="nav-item" data-nav="chat"><span data-icon="message-circle"></span><span data-i18n="nav.chat">Chat</span><span id="navCallBadge" class="nav-call" hidden></span></button>
+    <button type="button" class="nav-item" data-nav="workspace"><span data-icon="layout-grid"></span><span data-i18n="nav.workspace">Scenes</span></button>
+    <button type="button" class="nav-item" data-nav="settings"><span data-icon="settings"></span><span data-i18n="nav.settings">Settings</span></button>
+    <button type="button" class="nav-item" data-nav="help"><span data-icon="circle-help"></span><span data-i18n="nav.help">Help</span></button>
+  </nav>
+
+  <div class="app-main">
   <!-- 登录 -->
   <section id="view-login" class="view view-login" hidden>
-    <div class="brand">
-      <svg class="logo" width="56" height="56" viewBox="0 0 56 56" aria-hidden="true">
-        <circle cx="28" cy="28" r="27" fill="#171A21" stroke="#2A2F3A"/>
-        <path d="M14 28v0M19 22v12M24 17v22M29 23v10M34 19v18M39 25v6M44 28v0" stroke="#F4B860" stroke-width="3" stroke-linecap="round"/>
-      </svg>
-      <h1 data-i18n="app.title">AmphionLive-1 Voice</h1>
+    <div class="login-intro">
+      <div class="brand">
+        <p class="wordmark wordmark-hero" aria-hidden="true"><span class="wordmark-amphion">Amphion</span><span class="wordmark-live">Live</span></p>
+        <h1 class="visually-hidden" data-i18n="app.title">AmphionLive</h1>
+      </div>
+      <p class="lead" data-i18n="login.lead">Talk in real time and interrupt whenever you need to.</p>
+      <p class="note privacy-note" data-i18n="privacy.note">Conversation audio and text are recorded on the server for quality checks and troubleshooting. Do not share sensitive information.</p>
     </div>
-    <div class="grow"></div>
-    <div class="stack-16">
+    <div class="login-card stack-16">
+      <div class="stack-8">
+        <h2 class="login-title" data-i18n="login.title">Sign in</h2>
+        <p class="note" data-i18n="login.note">Colleagues sign in with Feishu; guests ask an admin for an invite code. Everyone gets their own conversations.</p>
+      </div>
       <button id="feishu" type="button" class="btn btn-primary btn-56" hidden>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>
         <span id="feishuLabel" data-i18n="login.feishu">Sign in with Feishu</span>
@@ -55,8 +96,6 @@
         </div>
       </form>
       <p id="loginError" class="error-text" role="alert" hidden></p>
-      <p class="note" data-i18n="login.note">Colleagues sign in with Feishu; guests ask an admin for an invite code. Everyone gets their own conversations.</p>
-      <p class="note privacy-note" data-i18n="privacy.note">Conversation audio and text are recorded on the server for quality checks and troubleshooting. Do not share sensitive information.</p>
       <details class="advanced">
         <summary data-i18n="login.keyAdvanced">Advanced: enter an access key</summary>
         <form id="keyForm" class="stack-8" autocomplete="off">
@@ -70,145 +109,100 @@
     </div>
   </section>
 
-  <!-- 准备开始 -->
+  <!-- 对话：开始前 -->
   <section id="view-ready" class="view view-ready" hidden>
-    <header class="topbar">
-      <div class="who">
-        <div id="avatar" class="avatar" data-i18n="ready.avatar">U</div>
-        <div class="who-text">
-          <div id="userName" class="who-name">—</div>
-          <div class="who-status"><span id="statusDot" class="dot"></span><span id="statusText" data-i18n="ready.checking">Checking the service…</span></div>
-        </div>
-      </div>
-      <div class="topbar-actions">
-      <button id="openVoiceprint" type="button" class="voiceprint-chip" aria-label="Voiceprint" data-i18n-aria-label="voiceprint.title" hidden>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><path d="M17 9v4M20 7.5v7"/></svg>
-        <span id="voiceprintLabel" data-i18n="voiceprint.title">Voiceprint</span>
+    <div class="chat-hero">
+      <p class="ready-eyebrow" data-i18n="ready.eyebrow">AmphionLive-1.0</p>
+      <h1 data-i18n="ready.heading">What would you like to talk about?</h1>
+      <div id="orbSlot" class="orb-slot orb-slot-hero" aria-hidden="true"></div>
+      <button id="start" type="button" class="start-button" aria-label="Start a conversation" data-i18n-aria-label="ready.start">
+        <span data-icon="mic"></span><span data-i18n="ready.startShort">Start conversation</span>
       </button>
-      <button id="openSettings" type="button" class="icon-btn" aria-label="Settings" data-i18n-aria-label="settings.title">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-      </button>
-      </div>
-    </header>
-    <div class="ready-heading"><span class="eyebrow">AmphionLive-1</span><h1 data-i18n="ready.heading">Voice conversation</h1></div>
-    <div id="readyTabs" class="ready-tabs" role="tablist" aria-label="Demo type" data-i18n-aria-label="ready.demoType" hidden>
-      <button id="readyTabVoice" type="button" role="tab" aria-selected="true" data-i18n="ready.tabVoice">Voice and workspace</button>
-      <button id="readyTabService" type="button" role="tab" aria-selected="false" data-i18n="ready.tabService">Service calls</button>
-    </div>
-    <div class="stack-12 voice-picker">
-      <div class="label" data-i18n="ready.voice">Voice</div>
-      <div id="voices" class="chips" role="radiogroup" aria-label="Voice" data-i18n-aria-label="ready.voice"></div>
-      <div id="clonePanel" class="clone-panel stack-8" hidden>
-        <p class="note" data-i18n="clone.note">Upload or record 2–6 seconds of one person speaking clearly, and replies will use that voice. The sample stays in this browser and is sent to the model server when a call starts.</p>
-        <div class="clone-actions">
-          <label class="btn btn-quiet btn-48 clone-upload"><span data-i18n="clone.upload">Upload audio</span><input id="cloneFile" type="file" accept="audio/*" hidden></label>
-          <button id="cloneRecord" type="button" class="btn btn-quiet btn-48" data-i18n="clone.record">Record</button>
-          <button id="cloneRemove" type="button" class="text-action" hidden data-i18n="clone.remove">Delete sample</button>
-        </div>
-        <p id="cloneScript" class="clone-script" hidden data-i18n="clone.script">Read this in your normal voice: "The weather is nice today. Tell me what you have been working on lately."</p>
-        <audio id="clonePreview" class="clone-preview" controls hidden></audio>
-        <p id="cloneStatus" class="note" role="status"></p>
-      </div>
-      <label id="promptLanguageRow" class="row-10 prompt-language-picker">
-        <span class="label" data-i18n="ready.promptLanguage">System prompt language</span>
-        <select id="promptLanguage" class="input">
-          <option value="" data-i18n="ready.promptServerDefault">Server default</option>
-          <option value="en">English</option>
-          <option value="zh">中文</option>
-        </select>
-      </label>
-    </div>
-    <div id="demoPicker" class="stack-12 voice-picker" hidden>
-      <div class="label" data-i18n="ready.demoWorkspace">Demo workspace</div>
-      <div id="demoWorkspaces" class="chips" role="radiogroup" aria-label="Demo workspace" data-i18n-aria-label="ready.demoWorkspace"></div>
-      <label id="demoDelegateRow" class="agent-switch demo-delegate" hidden><span class="item-title" data-i18n="ready.demoDelegate">Delegate to the backend model</span>
-        <input id="demoDelegate" type="checkbox" role="switch"></label>
-      <p id="demoDelegateNote" class="note demo-delegate-note" hidden></p>
-    </div>
-    <div id="servicePicker" class="stack-12 voice-picker service-picker" hidden>
-      <p class="note" data-i18n="service.note">Phone customer-service scenarios used to fine-tune the model: each store has its own system prompt (store details, menu or return policy) and tools. Pick a store and call it like a customer; this page plays the store's back office.</p>
-      <div class="label" data-i18n="service.language">Language</div>
-      <div id="serviceLangs" class="chips chips-sm" role="radiogroup" aria-label="Language" data-i18n-aria-label="service.language"></div>
-      <div id="serviceGroups" class="stack-12"></div>
-    </div>
-    <div class="start-area">
       <div id="readyNotice" class="notice" role="status" hidden></div>
       <p id="agentReadyStatus" class="note" role="status" hidden></p>
-      <button id="start" type="button" class="start" aria-label="Start a conversation" data-i18n-aria-label="ready.start">
-        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/></svg>
-        <span data-i18n="ready.startShort">Start</span>
-      </button>
-      <div class="hint">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 14v-2a9 9 0 0 1 18 0v2"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/></svg>
-        <span data-i18n="ready.headphones">Best with headphones; echo cancellation is on for speakers</span>
-      </div>
     </div>
-    <aside id="readyPreview" class="preview-pane ready-preview" aria-label="Workspace preview" data-i18n-aria-label="ready.workspacePreview" hidden></aside>
-    <aside id="serviceDetails" class="preview-pane ready-preview service-details" aria-label="Scenario details" data-i18n-aria-label="service.details" hidden></aside>
+
+    <div class="chat-setup">
+      <div id="startSummary" class="summary-chips" aria-label="This conversation" data-i18n-aria-label="ready.summary"></div>
+
+      <section id="delegationCard" class="delegation-card" aria-labelledby="delegationTitle">
+        <div class="delegation-head">
+          <span class="item-icon" data-icon="bot"></span>
+          <div class="item-text">
+            <h2 id="delegationTitle" class="item-title" data-i18n="chat.delegation">Delegation ability</h2>
+            <span id="delegationState" class="item-sub"></span>
+          </div>
+          <span id="delegationNeedsBackend" hidden><button id="delegationSetup" type="button" class="text-action" data-i18n="chat.setUpBackend">Set up</button></span>
+          <label class="switch"><span class="visually-hidden" data-i18n="chat.delegation">Delegation ability</span><input id="delegationToggle" type="checkbox" role="switch"></label>
+        </div>
+        <!-- What delegation does, folded: the card itself is the switch and its state. -->
+        <details class="delegation-more">
+          <summary data-i18n="chat.delegationMore">Descriptions</summary>
+          <p class="note" data-i18n="chat.delegationNote">Enabling delegation will enable the assistant to hand tasks to a backend agent while you talk: it writes code, edits files and runs commands in a temporary empty folder made for the call, and pages it builds open here in preview mode.</p>
+          <p class="note" data-i18n="chat.needsBackend">Delegation needs an agent backend: connect a computer or the server agent first.</p>
+        </details>
+        <button id="agentCard" type="button" class="agent-card" hidden>
+          <span class="item-icon" data-icon="monitor"></span>
+          <span class="item-text"><span id="agentName" class="item-title">—</span><span id="agentSub" class="item-sub">—</span></span>
+          <span class="agent-change" data-i18n="settings.change">Change</span>
+        </button>
+      </section>
+    </div>
   </section>
 
-  <!-- 通话中 -->
+  <!-- 对话：通话中 -->
   <section id="view-talking" class="view view-talking" hidden>
     <header class="talk-top">
-      <div class="talk-heading"><h1 data-i18n="ready.heading">Voice conversation</h1><div id="pill" class="pill" data-state="connecting"><span class="dot"></span><span id="pillText" data-i18n="talk.connecting">Connecting…</span></div></div>
-      <div id="timer" class="mono timer">00:00</div>
+      <div class="talk-heading"><div id="pill" class="pill" data-state="connecting"><span class="dot"></span><span id="pillText" data-i18n="talk.connecting">Connecting…</span></div><span id="timer" class="mono timer">00:00</span><span id="callTarget" class="call-target"></span></div>
+      <!-- In preview mode the page's tabs sit in this bar, so the page itself gets the whole area below. -->
+      <div id="callTabs" class="pane-tabs talk-tabs" role="tablist" aria-label="Preview" data-i18n-aria-label="talk.tabPreview" hidden>
+        <button type="button" role="tab" data-pane="preview" aria-selected="true" data-i18n="pane.preview">Preview</button>
+        <button type="button" role="tab" data-pane="config" aria-selected="false" data-i18n="pane.config">Configuration</button>
+        <button type="button" role="tab" data-pane="source" aria-selected="false" data-i18n="pane.source">Source</button>
+      </div>
+      <div class="talk-actions">
+        <!-- No page in view: shows it. In preview mode: hides the conversation (the page alone, with subtitles) or shows it again. -->
+        <button id="previewToggle" type="button" class="pill-btn preview-toggle" hidden><span class="ico-preview" data-icon="monitor"></span><span class="ico-panel" data-icon="panel-right"></span><span id="previewToggleLabel" data-i18n="talk.showPreview">Preview</span></button>
+      </div>
     </header>
-    <div id="workspaceTabs" class="workspace-tabs" role="tablist" aria-label="Call content" data-i18n-aria-label="talk.tabs" hidden>
-      <button id="conversationTab" type="button" role="tab" aria-selected="true" aria-controls="conversationPane"><span data-icon="messages-square"></span><span data-i18n="talk.tabConversation">Conversation</span></button>
-      <button id="tasksTab" type="button" role="tab" aria-selected="false" aria-controls="taskPane" tabindex="-1"><span data-icon="list-checks"></span><span data-i18n="talk.tabTasks">Tasks</span><span id="taskTabStatus" class="tab-status" data-i18n="talk.tabWaiting">Waiting</span></button>
-      <button id="previewTab" type="button" role="tab" aria-selected="false" aria-controls="previewPane" tabindex="-1" hidden><span data-icon="monitor"></span><span data-i18n="talk.tabPreview">Preview</span></button>
-      <button id="sourcesTab" type="button" role="tab" aria-selected="false" aria-controls="sourcesPane" tabindex="-1" hidden><span data-icon="file-text"></span><span data-i18n="talk.tabSources">Sources</span></button>
-    </div>
-    <div id="conversationLayout" class="conversation-layout" data-pane="conversation">
-    <div id="conversationPane" class="conversation-pane" role="tabpanel" aria-labelledby="conversationTab">
-    <div class="wave-card" aria-hidden="true">
-      <div class="wave-row"><div class="wave-label" data-i18n="talk.assistant">Assistant</div><canvas id="waveBot" class="wave wave-bot"></canvas></div>
-      <div class="wave-row"><div class="wave-label" data-i18n="talk.you">You</div><canvas id="waveUser" class="wave wave-user"></canvas></div>
-    </div>
-    <div class="transcript-heading"><h2 data-i18n="talk.transcript">Transcript</h2><button id="latestCaption" type="button" class="latest-caption" hidden><span data-icon="arrow-down"></span><span data-i18n="talk.latest">Latest reply</span></button></div>
-    <div id="captions" class="captions" aria-live="polite"></div>
-    <div id="statsLine" class="mono stats-line" hidden data-i18n="talk.statsEmpty">Input delay – · Frame time –</div>
-    <div id="netHint" class="stats-line net-hint" role="status" hidden></div>
-    <form id="textForm" class="stack-8 text-row" autocomplete="off" hidden>
-      <textarea id="text" class="input textarea" rows="3" placeholder="Paste code or text, then say what to do with it" data-i18n-placeholder="talk.textPlaceholder" spellcheck="false"></textarea>
-      <div class="row-10 space">
-        <label for="text" class="note" data-i18n="talk.attachText">Attach text</label>
-        <button type="submit" class="btn btn-quiet btn-48" data-i18n="talk.attach">Attach</button>
-      </div>
-    </form>
-    </div>
-    <aside id="taskPane" class="task-pane" role="tabpanel" aria-labelledby="tasksTab" hidden>
-      <header class="task-panel-header"><div><span data-icon="list-checks"></span><h2 data-i18n="tasks.heading">Task progress</h2><span id="taskCount" class="task-count">0</span></div><span id="taskOverview" class="task-overview" role="status" data-i18n="tasks.waiting">Waiting for a task</span></header>
-      <div id="taskConnection" class="task-connection" role="status" hidden></div>
-      <details id="promptDetails" class="prompt-details" hidden>
-        <summary><span data-icon="file-text"></span><span data-i18n="tasks.prompt">Prompt and tools</span><span id="promptSummary" class="prompt-count"></span></summary>
-        <div id="promptView" class="prompt-view"></div>
-      </details>
-      <div id="tasksEmpty" class="tasks-empty"><span data-icon="activity"></span><p data-i18n="tasks.empty">No tasks yet</p></div>
-      <div id="tasks" class="tasks" aria-live="polite" hidden></div>
-    </aside>
-    <section id="previewPane" class="preview-pane" role="tabpanel" aria-labelledby="previewTab" hidden></section>
-    <section id="sourcesPane" class="source-pane" role="tabpanel" aria-labelledby="sourcesTab" hidden></section>
-    </div>
-    <div class="controls">
-      <div class="ctl">
-        <button id="mute" type="button" class="round round-64" aria-label="Mute microphone" data-i18n-aria-label="talk.muteMic" aria-pressed="false">
-          <svg class="ico-mic" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v4"/></svg>
-          <svg class="ico-muted" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2l20 20"/><path d="M9 9v1a3 3 0 0 0 5.1 2.1M15 9.3V5a3 3 0 0 0-5.9-.7"/><path d="M5 10a7 7 0 0 0 11.8 5.1M19 10a7 7 0 0 1-.4 2.3"/><path d="M12 17v4"/></svg>
-        </button>
-        <span id="muteLabel" data-i18n="talk.mute">Mute</span>
-      </div>
-      <div class="ctl">
-        <button id="end" type="button" class="round round-84 danger" aria-label="End the conversation" data-i18n-aria-label="talk.endCall">
-          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
-        </button>
-        <span data-i18n="talk.end">End</span>
-      </div>
-      <div class="ctl">
-        <button id="typeToggle" type="button" class="round round-64" aria-label="Attach text" data-i18n-aria-label="talk.attachText" aria-pressed="false">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>
-        </button>
-        <span data-i18n="talk.attachText">Attach text</span>
+    <div id="conversationLayout" class="conversation-layout" data-preview="off">
+      <section id="callPreview" class="call-preview" data-tab="preview" aria-label="Preview" data-i18n-aria-label="talk.tabPreview" hidden>
+        <div id="previewPane" class="preview-pane pane-preview"></div>
+        <div id="callConfig" class="pane-config config-view"></div>
+        <div id="callSources" class="source-pane pane-source"></div>
+      </section>
+      <div id="conversationPane" class="conversation-pane">
+        <details id="promptDetails" class="prompt-details" hidden>
+          <summary><span data-icon="file-text"></span><span data-i18n="tasks.prompt">Prompt and tools</span><span id="promptSummary" class="prompt-count"></span></summary>
+          <div id="promptView" class="prompt-view"></div>
+        </details>
+        <div class="stream-wrap">
+          <div id="captions" class="captions" aria-live="polite"></div>
+          <button id="latestCaption" type="button" class="latest-caption" hidden><span data-icon="arrow-down"></span><span data-i18n="talk.latest">Latest reply</span></button>
+        </div>
+        <div id="statsLine" class="mono stats-line" hidden data-i18n="talk.statsEmpty">Input delay – · Frame time –</div>
+        <div id="netHint" class="stats-line net-hint" role="status" hidden></div>
+        <!-- The text box, and the orb beside it, out of the conversation's way. -->
+        <div class="composer-row">
+        <form id="textForm" class="composer" autocomplete="off">
+          <label for="text" class="composer-label visually-hidden" data-i18n="talk.attachText">Attach text</label>
+          <div class="composer-box">
+            <textarea id="text" class="composer-input" rows="2" placeholder="Paste code or text while speaking" data-i18n-placeholder="talk.textPlaceholder" spellcheck="false"></textarea>
+            <button id="attach" type="submit" class="composer-send" data-i18n="talk.attach">Attach</button>
+          </div>
+        </form>
+        <div id="orbStage" class="orb-slot orb-slot-call" aria-hidden="true"></div>
+        </div>
+        <div class="controls">
+          <button id="mute" type="button" class="round round-56" aria-label="Mute microphone" data-i18n-aria-label="talk.muteMic" aria-pressed="false">
+            <span class="ico-mic" data-icon="mic"></span><span class="ico-muted" data-icon="mic-off"></span>
+          </button>
+          <span id="muteLabel" class="visually-hidden" data-i18n="talk.mute">Mute</span>
+          <button id="resume" type="button" class="resume-button" hidden><span data-icon="mic"></span><span data-i18n="talk.resume">Resume</span></button>
+          <button id="end" type="button" class="end-button" aria-label="End the conversation" data-i18n-aria-label="talk.endCall">
+            <span data-icon="x"></span><span data-i18n="talk.end">End</span>
+          </button>
+        </div>
       </div>
     </div>
   </section>
@@ -216,9 +210,7 @@
   <!-- 繁忙 · 排队 -->
   <section id="view-busy" class="view view-busy" hidden>
     <header class="navbar">
-      <button id="busyBack" type="button" class="icon-btn back" aria-label="Back" data-i18n-aria-label="nav.back">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-      </button>
+      <button id="busyBack" type="button" class="icon-btn back" aria-label="Back" data-i18n-aria-label="nav.back"><span data-icon="chevron-left"></span></button>
     </header>
     <div class="busy-center">
       <div class="queue-ring">
@@ -240,94 +232,293 @@
     </div>
   </section>
 
-  <!-- 访问凭证 -->
-  <section id="view-tokens" class="view view-tokens" hidden>
-    <header class="navbar">
-      <button id="tokensBack" type="button" class="icon-btn back" aria-label="Back" data-i18n-aria-label="nav.back">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-      </button>
-      <h1 id="tokensTitle" class="h1-18" data-i18n="settings.title">Settings</h1>
+  <!-- 场景 -->
+  <section id="view-workspace" class="view view-page view-workspace" hidden>
+    <header class="page-head">
+      <div>
+        <h1 class="page-title" data-i18n="ws.title">Scenes</h1>
+        <p class="page-lead" data-i18n="ws.lead">Choose what a conversation opens with. With delegation on and no scene chosen, the backend works in a temporary empty folder.</p>
+      </div>
+      <button id="wsToChat" type="button" class="btn btn-primary btn-48 page-cta"><span data-icon="message-circle"></span><span data-i18n="ws.toChat">Go to chat</span></button>
     </header>
-    <div id="modeBlock" class="stack-12" hidden>
-      <label class="agent-switch"><span class="item-title" data-i18n="settings.serverAgent">Server agent</span>
-        <input id="serverAgent" type="checkbox" role="switch" aria-describedby="hostedStatus">
-      </label>
-      <button id="agentCard" type="button" class="agent-card" hidden>
-        <span class="item-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>
-        <span class="item-text"><span id="agentName" class="item-title">—</span><span id="agentSub" class="item-sub">—</span></span>
-        <span class="agent-change" data-i18n="settings.change">Change</span>
-      </button>
-      <div id="hostedControls" class="stack-12" hidden>
-        <p id="hostedStatus" class="body-14" role="status" data-i18n="settings.notStarted">Not started</p>
-        <p id="hostedError" class="error-text" role="alert" hidden></p>
-        <button id="startHosted" type="button" class="btn btn-quiet btn-48" hidden data-i18n="settings.reconnect">Reconnect</button>
+    <div class="workspace-layout">
+      <div class="workspace-main">
+        <section class="ws-section" aria-labelledby="wsDemosTitle">
+          <h2 id="wsDemosTitle" class="ws-section-title" data-i18n="ws.demos">Demos</h2>
+          <div id="demoPicker" class="scene-picker">
+            <div id="demoWorkspaces" class="scene-grid" role="radiogroup" aria-labelledby="wsDemosTitle"></div>
+          </div>
+          <label id="demoDelegateRow" class="agent-switch demo-delegate" hidden><span class="item-title" data-i18n="ready.demoDelegate">Delegate to the backend model</span>
+            <input id="demoDelegate" type="checkbox" role="switch"></label>
+          <p id="demoDelegateNote" class="note demo-delegate-note" hidden></p>
+        </section>
+        <section id="serviceSection" class="ws-section" aria-labelledby="wsServiceTitle" hidden>
+          <h2 id="wsServiceTitle" class="ws-section-title" data-i18n="ws.serviceCalls">Service calls</h2>
+          <div id="serviceCards" class="scene-grid" role="radiogroup" aria-labelledby="wsServiceTitle"></div>
+        </section>
+        <section class="ws-section" aria-labelledby="wsLocalTitle">
+          <h2 id="wsLocalTitle" class="ws-section-title" data-i18n="ws.mine">My scenes</h2>
+          <div id="localWorkspaces" class="scene-grid" role="radiogroup" aria-labelledby="wsLocalTitle"></div>
+          <p id="localNote" class="note" hidden></p>
+        </section>
       </div>
-      <p id="agentError" class="error-text" role="status" hidden></p>
-    </div>
-    <button id="openControl" type="button" class="admin-entry" hidden>
-      <span class="item-icon" data-icon="monitor"></span>
-      <span class="item-text"><span class="item-title" data-i18n="control.title">Local setup</span><span class="item-sub" data-i18n="control.entrySub">Host plugins, model server, shared voice settings</span></span>
-      <span data-icon="chevron-right"></span>
-    </button>
-    <p id="controlHint" class="note" hidden></p>
-    <button id="openKeys" type="button" class="memory-entry">
-      <span class="item-icon" data-icon="key-round"></span>
-      <span class="item-text"><span class="item-title">API / SK</span><span class="item-sub" data-i18n="settings.keysSub">Personal keys and model access</span></span>
-      <span data-icon="chevron-right"></span>
-    </button>
-    <button id="openAdmin" type="button" class="admin-entry" hidden>
-      <span class="item-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 4v6c0 5-3.5 9-8 10-4.5-1-8-5-8-10V6l8-4z"/><path d="M9 12l2 2 4-4"/></svg></span>
-      <span class="item-text"><span class="item-title" data-i18n="admin.title">Admin</span><span class="item-sub" data-i18n="admin.entrySub">Invite codes, users, live sessions, audit</span></span>
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-    </button>
-    <button id="openMemory" type="button" class="memory-entry" hidden>
-      <span class="item-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6c0 2.2 1.2 3.6 2 4.6.6.8 1 1.4 1 2.4v1h6v-1c0-1 .4-1.6 1-2.4.8-1 2-2.4 2-4.6a6 6 0 0 0-6-6z"/><path d="M9.5 21h5"/></svg></span>
-      <span class="item-text"><span class="item-title" data-i18n="memory.title">My memories</span><span id="memorySub" class="item-sub" data-i18n="memory.entrySub">Let the model remember your preferences</span></span>
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
-    </button>
-    <div class="stack-10">
-      <div class="label" data-i18n="settings.devices">Authorized devices</div>
-      <div id="devices" class="list"></div>
-      <p id="devicesNote" class="note" hidden data-i18n="settings.devicesNote">This includes the browser you are using now; revoking it signs you out.</p>
-    </div>
-    <div class="stack-10">
-      <div class="label" data-i18n="settings.connectPi">Connect the Pi client</div>
-      <div class="card stack-12">
-        <p class="body-14" data-i18n-html="settings.connectPiBody">In Pi on your computer, enter the command below, then approve it on this page. No key to copy.</p>
-        <div class="codebox"><code class="mono">/live login</code>
-          <button id="copyLogin" type="button" class="copy-btn" aria-label="Copy command" data-i18n-aria-label="common.copyCommand">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>
-          </button>
+      <aside id="wsDetail" class="ws-detail" data-tab="preview" aria-labelledby="wsDetailTitle">
+        <header class="ws-detail-head">
+          <div class="ws-detail-name"><h2 id="wsDetailTitle"></h2><span id="wsDetailBadge" class="badge"></span></div>
+          <div id="wsDetailActions" class="ws-detail-actions"></div>
+        </header>
+        <p id="wsDetailMeta" class="note ws-detail-meta" hidden></p>
+        <div class="ws-about">
+          <span class="ws-about-label" data-i18n="ws.description">Description</span>
+          <p id="wsDescription"></p>
         </div>
-      </div>
+        <div id="wsTabs" class="pane-tabs" role="tablist" aria-label="Scenes" data-i18n-aria-label="nav.workspace">
+          <button type="button" role="tab" data-pane="preview" data-i18n="pane.preview">Preview</button>
+          <button type="button" role="tab" data-pane="store" data-i18n="pane.store">Store</button>
+          <button type="button" role="tab" data-pane="config" data-i18n="pane.config">Configuration</button>
+          <button type="button" role="tab" data-pane="source" data-i18n="pane.source">Source</button>
+          <span class="pane-tools">
+            <button id="wsRefresh" type="button" class="icon-btn" aria-label="Reload the page" data-i18n-aria-label="pane.reload" title="Reload the page" data-i18n-title="pane.reload"><span data-icon="refresh-cw"></span></button>
+            <a id="wsOpen" class="icon-btn" target="_blank" rel="noopener" aria-label="Open in a new tab" data-i18n-aria-label="pane.open" title="Open in a new tab" data-i18n-title="pane.open"><span data-icon="external-link"></span></a>
+          </span>
+        </div>
+        <div id="readyPreview" class="preview-pane ready-preview pane-preview"></div>
+        <div id="serviceDetails" class="pane-store service-details"></div>
+        <div id="wsConfig" class="pane-config config-view"></div>
+        <div id="wsSources" class="source-pane pane-source"></div>
+        <p id="wsNoPage" class="note pane-empty" hidden></p>
+      </aside>
     </div>
-    <details class="advanced">
-      <summary data-i18n="settings.advanced">Advanced settings</summary>
-      <div class="stack-12">
-        <button id="downloadHosted" type="button" class="text-action" hidden data-i18n="settings.exportHosted">Export workspace files (ZIP)</button>
-        <p id="hostedExportStatus" class="note" role="status" hidden></p>
-        <button id="connectComputer" type="button" class="text-action" data-i18n="settings.connectComputer">Connect my computer</button>
-        <button id="modeQa" type="button" class="text-action" hidden data-i18n="settings.modeQa">Back to voice Q&A</button>
-        <label class="stack-8"><span class="label" data-i18n="settings.server">Server address (rarely needs changing)</span>
-          <input id="server" class="input mono" type="url" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-        <label class="stack-8"><span class="label" data-i18n="settings.codec">Audio compression</span>
-          <select id="codecPref" class="input">
-            <option value="auto" data-i18n="settings.codecAuto">Auto: compress on cellular or slow networks (Opus)</option>
-            <option value="opus" data-i18n="settings.codecOpus">Always compress (Opus, saves data)</option>
-            <option value="pcm" data-i18n="settings.codecPcm">No compression (PCM, steadiest on Wi-Fi)</option>
-          </select></label>
-        <label class="check"><input id="liveCaptions" type="checkbox"> <span data-i18n="settings.liveCaptions">Live captions: show what I say during a call (recognized text)</span></label>
-        <label class="check"><input id="showDetails" type="checkbox"> <span data-i18n="settings.details">Show connection details during a call (latency, frame time, bitrate, stalls; for troubleshooting)</span></label>
-        <label id="labsRow" class="check" hidden><input id="labsDelegation" type="checkbox"> <span data-i18n="settings.labs">Experimental: my memories, voiceprint captions</span></label>
-      </div>
-    </details>
-    <div class="grow"></div>
-    <p class="note privacy-note" data-i18n="privacy.note">Conversation audio and text are recorded on the server for quality checks and troubleshooting. Do not share sensitive information.</p>
-    <button id="logout" type="button" class="btn btn-danger-text btn-48" data-i18n="settings.logout">Sign out and revoke all devices</button>
-    <p id="versionLine" class="note mono version-line"></p>
   </section>
 
-  <section id="view-keys" class="view view-tokens" hidden>
+  <dialog id="wsDialog" class="ws-dialog" aria-labelledby="wsDialogTitle">
+    <form id="wsForm" class="ws-form" method="dialog" novalidate>
+      <header class="ws-form-head">
+        <h2 id="wsDialogTitle" data-i18n="wsForm.addTitle">Add a local folder</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Cancel" data-i18n-aria-label="common.cancel"><span data-icon="x"></span></button>
+      </header>
+      <div class="ws-form-body">
+        <label class="field"><span class="label" data-i18n="wsForm.path">Folder</span>
+          <span class="row-10 ws-path-row"><input id="wsPath" class="input mono" required placeholder="/Users/you/projects/my-site" data-i18n-placeholder="wsForm.pathPlaceholder" autocomplete="off" spellcheck="false">
+          <button id="wsPick" type="button" class="btn btn-outline btn-44" hidden data-i18n="wsForm.pick">Choose…</button></span>
+          <span class="note" data-i18n="wsForm.pathNote">A folder on this computer. Its index.html shows in the preview, and the preview follows its files as they change.</span></label>
+        <label class="field"><span class="label" data-i18n="wsForm.title">Name (optional)</span>
+          <input id="wsTitle" class="input" maxlength="80" placeholder="Untitled" data-i18n-placeholder="wsForm.untitled" autocomplete="off"></label>
+        <label class="field"><span class="label" data-i18n="wsForm.description">Description (optional)</span>
+          <textarea id="wsDescriptionInput" class="input textarea" rows="3" maxlength="800" placeholder="A portfolio page with a gallery and a contact form. Ask to switch the colour theme, show a photo, or read out the contact details." data-i18n-placeholder="wsForm.descriptionPlaceholder"></textarea>
+          <span class="note" data-i18n="wsForm.voiceNote">Shown with the scene, and told to the voice model at the start of a call.</span></label>
+        <fieldset class="tool-editor">
+          <legend data-i18n="wsForm.tools">Tools</legend>
+          <p class="note" data-i18n="wsForm.toolsNote">Actions the voice model can call while you talk. Your page answers them; the Configuration tab shows how.</p>
+          <div id="wsTools" class="tool-list"></div>
+          <button id="wsAddTool" type="button" class="btn btn-quiet btn-40"><span data-icon="plus"></span><span data-i18n="wsForm.addTool">Add a tool</span></button>
+        </fieldset>
+        <p id="wsFormError" class="error-text" role="alert" hidden></p>
+      </div>
+      <footer class="ws-form-foot">
+        <button type="button" class="btn btn-quiet btn-44" data-close data-i18n="common.cancel">Cancel</button>
+        <button id="wsSave" type="submit" class="btn btn-primary btn-44" data-i18n="wsForm.save">Save</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 设置 -->
+  <section id="view-tokens" class="view view-page view-settings" hidden>
+    <header class="page-head">
+      <div>
+        <h1 id="tokensTitle" class="page-title" data-i18n="settings.title">Settings</h1>
+        <p class="page-lead" data-i18n="set.lead">The audio front end is the model you talk to; the backend is the agent that does delegated work.</p>
+      </div>
+    </header>
+    <div class="settings-tabs" role="tablist" aria-label="Settings" data-i18n-aria-label="settings.title">
+      <button id="setTabFrontend" type="button" role="tab" data-tab="frontend" aria-controls="setFrontend"><span data-icon="audio-lines"></span><span data-i18n="set.frontend">Audio front end</span></button>
+      <button id="setTabBackend" type="button" role="tab" data-tab="backend" aria-controls="setBackend"><span data-icon="plug"></span><span data-i18n="set.backend">Backend</span><span id="backendBadge" class="tab-dot" hidden></span></button>
+      <button id="setTabAccount" type="button" role="tab" data-tab="account" aria-controls="setAccount" hidden><span data-icon="user"></span><span data-i18n="set.account">Account</span></button>
+    </div>
+
+    <!-- 音频前端 -->
+    <div id="setFrontend" class="settings-panel" role="tabpanel" aria-labelledby="setTabFrontend">
+      <section class="set-card stack-12">
+        <div class="set-card-head"><h2 class="set-title" data-i18n="set.model">Model</h2><p class="note" data-i18n="set.modelNote">This page talks to AmphionLive-1.0; the terminal hosts use the one picked here.</p></div>
+        <div id="frontendModels" class="model-options" role="list" aria-label="Front-end model" data-i18n-aria-label="set.model"></div>
+        <p id="frontendStatus" class="note" role="status"></p>
+      </section>
+      <section class="set-card stack-12 voice-picker">
+        <div class="set-card-head"><h2 class="set-title" data-i18n="ready.voice">Voice</h2></div>
+        <div id="voices" class="chips voice-chips" role="radiogroup" aria-label="Voice" data-i18n-aria-label="ready.voice"></div>
+        <div id="clonePanel" class="clone-panel stack-8" hidden>
+          <p class="note" data-i18n="clone.note">Upload or record 2–6 seconds of one person speaking clearly, and replies will use that voice. The sample stays in this browser and is sent to the model server when a call starts.</p>
+          <div class="clone-actions">
+            <label class="btn btn-quiet btn-48 clone-upload"><span data-i18n="clone.upload">Upload audio</span><input id="cloneFile" type="file" accept="audio/*" hidden></label>
+            <button id="cloneRecord" type="button" class="btn btn-quiet btn-48" data-i18n="clone.record">Record</button>
+            <button id="cloneRemove" type="button" class="text-action" hidden data-i18n="clone.remove">Delete sample</button>
+          </div>
+          <p id="cloneScript" class="clone-script" hidden data-i18n="clone.script">Read this in your normal voice: "The weather is nice today. Tell me what you have been working on lately."</p>
+          <audio id="clonePreview" class="clone-preview" controls hidden></audio>
+          <p id="cloneStatus" class="note" role="status"></p>
+        </div>
+      </section>
+      <section class="set-card stack-12">
+        <div class="set-card-head"><h2 class="set-title" data-i18n="set.conversation">Conversation</h2></div>
+        <div class="stack-8">
+          <span id="orbLookLabel" class="label" data-i18n="set.orbLook">Orb</span>
+          <div id="orbLook" class="look-choices" role="radiogroup" aria-labelledby="orbLookLabel">
+            <button type="button" role="radio" data-look="disc"><span class="look-swatch"></span><span data-i18n="orb.lookDisc">Breathing disc</span></button>
+            <button type="button" role="radio" data-look="bars"><span class="look-swatch"><span></span><span></span><span></span><span></span></span><span data-i18n="orb.lookBars">Four bars</span></button>
+            <button type="button" role="radio" data-look="sky"><span class="look-swatch"></span><span data-i18n="orb.lookSky">Sky clouds</span></button>
+            <button type="button" role="radio" data-look="dusk"><span class="look-swatch"></span><span data-i18n="orb.lookDusk">Dusk clouds</span></button>
+          </div>
+          <span class="note" data-i18n="set.orbLookNote">How the orb looks on every page. It moves with both voices in all of them.</span>
+        </div>
+        <label class="agent-switch"><span class="item-text"><span class="item-title" data-i18n="set.appTools">Voice control of this page</span><span class="item-sub" data-i18n="set.appToolsNote">The assistant can open pages, read and change settings and explain features when you ask.</span></span>
+          <input id="appTools" type="checkbox" role="switch"></label>
+        <label class="agent-switch"><span class="item-text"><span class="item-title" data-i18n="set.liveCaptions">Live captions</span><span class="item-sub" data-i18n="set.liveCaptionsNote">Show what I say during a call (recognized text).</span></span>
+          <input id="liveCaptions" type="checkbox" role="switch"></label>
+      </section>
+      <section id="controlFrontend" class="set-card stack-12" hidden>
+        <div class="set-card-head"><h2 class="set-title" data-i18n="control.title">Local setup</h2><p class="note" data-i18n="set.localFrontendNote">This computer's model server and the voice model every host (Pi, Claude Code, Codex CLI, DSH) uses.</p></div>
+        <div id="controlModels"></div>
+        <div id="controlSettings"></div>
+      </section>
+      <p id="controlHint" class="note" hidden></p>
+      <details class="advanced set-card">
+        <summary data-i18n="settings.advanced">Advanced settings</summary>
+        <div class="stack-12">
+          <label class="stack-8"><span class="label" data-i18n="settings.server">Server address (rarely needs changing)</span>
+            <input id="server" class="input mono" type="url" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+          <label class="stack-8"><span class="label" data-i18n="settings.codec">Audio compression</span>
+            <select id="codecPref" class="input">
+              <option value="auto" data-i18n="settings.codecAuto">Auto: compress on cellular or slow networks (Opus)</option>
+              <option value="opus" data-i18n="settings.codecOpus">Always compress (Opus, saves data)</option>
+              <option value="pcm" data-i18n="settings.codecPcm">No compression (PCM, steadiest on Wi-Fi)</option>
+            </select></label>
+          <label class="check"><input id="showDetails" type="checkbox"> <span data-i18n="settings.details">Show connection details during a call (latency, frame time, bitrate, stalls; for troubleshooting)</span></label>
+          <label id="labsRow" class="check" hidden><input id="labsDelegation" type="checkbox"> <span data-i18n="settings.labs">Experimental: my memories, voiceprint captions</span></label>
+        </div>
+      </details>
+    </div>
+
+    <!-- 后端 -->
+    <div id="setBackend" class="settings-panel" role="tabpanel" aria-labelledby="setTabBackend" hidden>
+      <section class="set-card stack-12">
+        <div class="set-card-head row-10 space">
+          <div><h2 class="set-title" data-i18n="set.backendStatus">Backend status</h2><p id="backendSummary" class="note" role="status"></p></div>
+          <button id="agentsRefresh" type="button" class="icon-btn" aria-label="Refresh" data-i18n-aria-label="common.refresh"><span data-icon="refresh-cw"></span></button>
+        </div>
+        <p id="agentListStatus" class="body-14" role="status" hidden></p>
+        <div id="agentList" class="list"></div>
+        <p id="agentLoggedIn" class="body-14" hidden></p>
+        <p id="agentError" class="error-text" role="status" hidden></p>
+        <p id="backendUnavailable" class="note" data-i18n="set.backendUnavailable" hidden>This server has no remote delegation. Run the browser client from a demo deployment or the account gateway to connect a computer.</p>
+      </section>
+      <section id="modeBlock" class="set-card stack-12" hidden>
+        <label class="agent-switch"><span class="item-text"><span class="item-title" data-i18n="settings.serverAgent">Server agent</span><span class="item-sub" data-i18n="set.serverAgentNote">An agent on the server with its own workspace; no computer needed.</span></span>
+          <input id="serverAgent" type="checkbox" role="switch" aria-describedby="hostedStatus">
+        </label>
+        <div id="hostedControls" class="stack-12" hidden>
+          <p id="hostedStatus" class="body-14" role="status" data-i18n="settings.notStarted">Not started</p>
+          <p id="hostedError" class="error-text" role="alert" hidden></p>
+          <button id="startHosted" type="button" class="btn btn-quiet btn-48" hidden data-i18n="settings.reconnect">Reconnect</button>
+          <button id="downloadHosted" type="button" class="text-action" hidden data-i18n="settings.exportHosted">Export workspace files (ZIP)</button>
+          <p id="hostedExportStatus" class="note" role="status" hidden></p>
+        </div>
+        <button id="modeQa" type="button" class="text-action" hidden data-i18n="settings.modeQa">Back to voice Q&A</button>
+      </section>
+      <section id="controlBackend" class="set-card stack-12" hidden>
+        <div class="set-card-head"><h2 class="set-title" data-i18n="set.thisComputer">On this computer</h2><p class="note" data-i18n="set.thisComputerNote">The coding agents found here. One at a time is the agent backend; set one up with one click or from source.</p></div>
+        <div id="controlAlert"></div>
+        <div id="controlHosts"></div>
+        <div id="controlUpdates"></div>
+      </section>
+      <section class="set-card stack-12">
+        <div id="installHead" class="set-card-head"><h2 class="set-title" data-i18n="set.install">Install a backend</h2><p class="note" data-i18n="set.installNote">Install AmphionLive into one coding agent on your computer from source, then connect it to this page.</p></div>
+        <div id="installGuides" class="install-guides"></div>
+        <details id="agentSteps" class="install-connect">
+          <summary class="item-title" data-i18n="agents.connect">Connect a computer</summary>
+          <ol class="steps">
+            <li data-i18n-html="agents.step1">In Pi on your computer, enter <code class="mono">/live login</code> and approve it on this page.</li>
+            <li data-i18n-html="agents.step2">Then enter <code class="mono">/live remote on</code> so this computer accepts remote direction ("Remote · ready" appears at the bottom). With DSH, sign in from Pi, then enter the same command in a DSH conversation; a computer with "DSH" in its name joins the list.</li>
+            <li data-i18n-html="agents.step3">Come back here, refresh at the top right and choose that computer.</li>
+          </ol>
+          <div class="codebox"><code class="mono">/live login</code>
+            <button id="copyLogin2" type="button" class="copy-btn" aria-label="Copy command" data-i18n-aria-label="common.copyCommand"><span data-icon="copy"></span></button>
+          </div>
+          <div class="codebox"><code class="mono">/live remote on</code>
+            <button id="copyRemote" type="button" class="copy-btn" aria-label="Copy command" data-i18n-aria-label="common.copyCommand"><span data-icon="copy"></span></button>
+          </div>
+        </details>
+        <details id="agentDisconnect" class="install-connect">
+          <summary class="item-title" data-i18n="agents.disconnect">How to disconnect</summary>
+          <ul class="steps">
+            <li data-i18n-html="agents.off1">To end only this session: end the call with the red button; tasks running on the computer are cancelled with it. To stop one task, press "Stop" on its card.</li>
+            <li data-i18n-html="agents.off2">To stop remote direction for now: enter <code class="mono">/live remote off</code> in Pi or DSH on the computer, or quit it. The computer then shows as offline here.</li>
+            <li data-i18n-html="agents.off3">To sign the computer out completely: enter <code class="mono">/live logout</code> in Pi on it; away from the computer, revoke it under "Settings → Authorized devices", and it disconnects within about 2 seconds.</li>
+          </ul>
+          <div class="codebox"><code class="mono">/live remote off</code>
+            <button id="copyRemoteOff" type="button" class="copy-btn" aria-label="Copy command" data-i18n-aria-label="common.copyCommand"><span data-icon="copy"></span></button>
+          </div>
+        </details>
+      </section>
+    </div>
+
+    <!-- 账号 -->
+    <div id="setAccount" class="settings-panel" role="tabpanel" aria-labelledby="setTabAccount" hidden>
+      <section class="set-card stack-12">
+        <div class="list settings-links">
+          <button id="openKeys" type="button" class="memory-entry">
+            <span class="item-icon" data-icon="key-round"></span>
+            <span class="item-text"><span class="item-title">API / SK</span><span class="item-sub" data-i18n="settings.keysSub">Personal keys and model access</span></span>
+            <span data-icon="chevron-right"></span>
+          </button>
+          <button id="openMyCallsSettings" type="button" class="memory-entry" hidden>
+            <span class="item-icon" data-icon="rotate-ccw"></span>
+            <span class="item-text"><span class="item-title" data-i18n="calls.title">Call history</span><span class="item-sub" data-i18n="calls.subtitle">Your calls, transcripts and timelines</span></span>
+            <span data-icon="chevron-right"></span>
+          </button>
+          <button id="openMemory" type="button" class="memory-entry" hidden>
+            <span class="item-icon" data-icon="folder"></span>
+            <span class="item-text"><span class="item-title" data-i18n="memory.title">My memories</span><span id="memorySub" class="item-sub" data-i18n="memory.entrySub">Let the model remember your preferences</span></span>
+            <span data-icon="chevron-right"></span>
+          </button>
+          <button id="openAdmin" type="button" class="admin-entry" hidden>
+            <span class="item-icon" data-icon="settings"></span>
+            <span class="item-text"><span class="item-title" data-i18n="admin.title">Admin</span><span class="item-sub" data-i18n="admin.entrySub">Invite codes, users, live sessions, audit</span></span>
+            <span data-icon="chevron-right"></span>
+          </button>
+        </div>
+      </section>
+      <section class="set-card stack-10">
+        <h2 class="set-title" data-i18n="settings.devices">Authorized devices</h2>
+        <div id="devices" class="list"></div>
+        <p id="devicesNote" class="note" hidden data-i18n="settings.devicesNote">This includes the browser you are using now; revoking it signs you out.</p>
+      </section>
+      <section class="set-card stack-10">
+        <h2 class="set-title" data-i18n="settings.connectPi">Connect the Pi client</h2>
+        <p class="body-14" data-i18n-html="settings.connectPiBody">In Pi on your computer, enter the command below, then approve it on this page. No key to copy.</p>
+        <div class="codebox"><code class="mono">/live login</code>
+          <button id="copyLogin" type="button" class="copy-btn" aria-label="Copy command" data-i18n-aria-label="common.copyCommand"><span data-icon="copy"></span></button>
+        </div>
+      </section>
+      <p class="note privacy-note" data-i18n="privacy.note">Conversation audio and text are recorded on the server for quality checks and troubleshooting. Do not share sensitive information.</p>
+      <button id="logout" type="button" class="btn btn-danger-text btn-48" data-i18n="settings.logout">Sign out and revoke all devices</button>
+      <p id="versionLine" class="note mono version-line"></p>
+    </div>
+  </section>
+
+  <!-- 帮助 -->
+  <section id="view-help" class="view view-page view-help" hidden>
+    <header class="page-head">
+      <div>
+        <h1 class="page-title" data-i18n="help.title">Help</h1>
+      </div>
+    </header>
+    <div class="help-layout">
+      <nav id="helpIndex" class="help-index" aria-label="Topics" data-i18n-aria-label="help.topics"></nav>
+      <div id="helpTopics" class="help-topics"></div>
+    </div>
+  </section>
+
+  <section id="view-keys" class="view view-page view-tokens" hidden>
     <header class="navbar">
       <button id="keysBack" type="button" class="icon-btn back" aria-label="Back to settings" data-i18n-aria-label="keys.back" title="Back to settings" data-i18n-title="keys.back"><span data-icon="chevron-left"></span></button>
       <h1 class="h1-18">API / SK</h1>
@@ -336,7 +527,7 @@
     </header>
     <p id="keysAccount" class="body-14"></p>
     <form id="skForm" class="stack-12">
-      <label class="stack-8"><span class="label" data-i18n="keys.name">Key name</span><input id="keyName" class="input" maxlength="64" required placeholder="e.g. AmphionLive-1 development" data-i18n-placeholder="keys.namePlaceholder" autocomplete="off"></label>
+      <label class="stack-8"><span class="label" data-i18n="keys.name">Key name</span><input id="keyName" class="input" maxlength="64" required placeholder="e.g. AmphionLive-1.0 development" data-i18n-placeholder="keys.namePlaceholder" autocomplete="off"></label>
       <label class="stack-8"><span class="label" data-i18n="keys.days">Expires after</span><select id="keyDays" class="input"><option value="7" data-i18n="keys.days7">7 days</option><option value="30" data-i18n="keys.days30">30 days</option><option value="90" selected data-i18n="keys.days90">90 days</option><option value="365" data-i18n="keys.days365">365 days</option></select></label>
       <button id="createKey" type="submit" class="btn btn-quiet btn-48" data-i18n="keys.create">Create SK</button>
     </form>
@@ -355,6 +546,7 @@
         <div class="stack-8"><span class="label" data-i18n="keys.modelId">Model</span><code id="modelId" class="mono"></code></div>
         <div class="stack-8"><span class="label" data-i18n="keys.endpoint">Realtime voice WebSocket</span><div class="codebox"><code id="modelEndpoint" class="mono"></code><button id="copyEndpoint" type="button" class="copy-btn" aria-label="Copy model endpoint" data-i18n-aria-label="keys.copyEndpoint" title="Copy model endpoint" data-i18n-title="keys.copyEndpoint"><span data-icon="copy"></span></button></div></div>
         <p class="note" data-i18n-html="keys.protocolNote">Use Authorization: Bearer &lt;SK&gt;. The full-duplex voice protocol is FlexiSLM, which sends and receives audio in real time; the OpenAI Chat Completions protocol is not supported.</p>
+        <p class="note" data-i18n="keys.localClient">To use it from AmphionLive on your own computer: there, in Settings › Audio front end › Local setup, choose AmphionLive-1 and paste this address as the model address and an SK as its key.</p>
       </div>
       <a class="text-action" href="api-guide.html" data-i18n="keys.guide">Read the full integration guide</a>
       <a class="text-action" href="https://ccnuebbmik1f.feishu.cn/docx/WTCqdV1lroW47FxJPMrceOjQnAb" data-i18n="keys.feishuDoc">Integration doc on Feishu</a>
@@ -362,95 +554,59 @@
     </div>
   </section>
 
-  <!-- 选择电脑 -->
-  <section id="view-agents" class="view view-tokens" hidden>
-    <header class="navbar">
-      <button id="agentsBack" type="button" class="icon-btn back" aria-label="Back" data-i18n-aria-label="nav.back">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-      </button>
-      <h1 class="h1-18" data-i18n="agents.title">Choose a computer</h1>
-      <div class="grow"></div>
-      <button id="agentsRefresh" type="button" class="icon-btn" aria-label="Refresh" data-i18n-aria-label="common.refresh">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
-      </button>
-    </header>
-    <p class="body-14" data-i18n="agents.sub">Choose the computer that runs tasks</p>
-    <p id="agentListStatus" class="body-14" role="status" hidden></p>
-    <div id="agentList" class="list"></div>
-    <details id="agentSteps" class="stack-12">
-      <summary class="item-title" data-i18n="agents.connect">Connect a computer</summary>
-      <p id="agentLoggedIn" class="body-14" hidden></p>
-      <ol class="steps">
-        <li data-i18n-html="agents.step1">In Pi on your computer, enter <code class="mono">/live login</code> and approve it on this page.</li>
-        <li data-i18n-html="agents.step2">Then enter <code class="mono">/live remote on</code> so this computer accepts remote direction ("Remote · ready" appears at the bottom). With DSH, sign in from Pi, then enter the same command in a DSH conversation; a computer with "DSH" in its name joins the list.</li>
-        <li data-i18n-html="agents.step3">Come back here, refresh at the top right and choose that computer.</li>
-      </ol>
-      <div class="codebox"><code class="mono">/live login</code>
-        <button id="copyLogin2" type="button" class="copy-btn" aria-label="Copy command" data-i18n-aria-label="common.copyCommand" data-i18n="common.copy">Copy</button>
-      </div>
-      <div class="codebox"><code class="mono">/live remote on</code>
-        <button id="copyRemote" type="button" class="copy-btn" aria-label="Copy command" data-i18n-aria-label="common.copyCommand" data-i18n="common.copy">Copy</button>
-      </div>
-    </details>
-    <div id="agentDisconnect" class="stack-12">
-      <div class="item-title" data-i18n="agents.disconnect">How to disconnect</div>
-      <ul class="steps">
-        <li data-i18n-html="agents.off1">To end only this session: end the call with the red button; tasks running on the computer are cancelled with it. To stop one task, press "Stop" on its card.</li>
-        <li data-i18n-html="agents.off2">To stop remote direction for now: enter <code class="mono">/live remote off</code> in Pi or DSH on the computer, or quit it. The computer then shows as offline here.</li>
-        <li data-i18n-html="agents.off3">To sign the computer out completely: enter <code class="mono">/live logout</code> in Pi on it; away from the computer, revoke it under "Settings → Authorized devices", and it disconnects within about 2 seconds.</li>
-      </ul>
-      <div class="codebox"><code class="mono">/live remote off</code>
-        <button id="copyRemoteOff" type="button" class="copy-btn" aria-label="Copy command" data-i18n-aria-label="common.copyCommand" data-i18n="common.copy">Copy</button>
-      </div>
-    </div>
-  </section>
-
-  <!-- 本机配置（只在 serve.mjs 本机运行、并用终端打印的链接打开时出现） -->
-  <section id="view-control" class="view view-tokens" hidden>
-    <header class="navbar">
-      <button id="controlBack" type="button" class="icon-btn back" aria-label="Back" data-i18n-aria-label="nav.back" title="Back" data-i18n-title="nav.back"><span data-icon="chevron-left"></span></button>
-      <h1 class="h1-18" data-i18n="control.title">Local setup</h1>
-    </header>
-    <div id="controlRoot" class="stack-24"></div>
-  </section>
-
   <!-- 我的记忆 -->
-  <section id="view-memory" class="view view-admin" hidden>
+  <section id="view-memory" class="view view-page view-admin" hidden>
     <header class="navbar">
-      <button id="memoryBack" type="button" class="icon-btn back" aria-label="Back" data-i18n-aria-label="nav.back">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-      </button>
+      <button id="memoryBack" type="button" class="icon-btn back" aria-label="Back" data-i18n-aria-label="nav.back"><span data-icon="chevron-left"></span></button>
       <h1 class="h1-18" data-i18n="memory.title">My memories</h1>
     </header>
     <div id="memoryRoot" class="stack-16"></div>
   </section>
 
   <!-- 声纹（实验功能） -->
-  <section id="view-voiceprint" class="view view-admin" hidden>
+  <section id="view-voiceprint" class="view view-page view-admin" hidden>
     <header class="navbar">
-      <button id="voiceprintBack" type="button" class="icon-btn back" aria-label="Back" data-i18n-aria-label="nav.back">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-      </button>
+      <button id="voiceprintBack" type="button" class="icon-btn back" aria-label="Back" data-i18n-aria-label="nav.back"><span data-icon="chevron-left"></span></button>
       <h1 class="h1-18" data-i18n="voiceprint.title">Voiceprint</h1>
     </header>
     <div id="voiceprintRoot" class="stack-16"></div>
   </section>
 
-  <!-- 管理 -->
-  <section id="view-admin" class="view view-admin" hidden>
+  <section id="view-calls" class="view view-page view-calls" hidden>
     <header class="navbar">
-      <button id="adminBack" type="button" class="icon-btn back" aria-label="Back" data-i18n-aria-label="nav.back">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
-      </button>
+      <button id="myCallsBack" type="button" class="icon-btn back" aria-label="Back" data-i18n-aria-label="nav.back"><span data-icon="chevron-left"></span></button>
+      <h1 class="h1-18" data-i18n="calls.title">Call history</h1>
+    </header>
+    <div id="myCallsRoot" class="stack-16"></div>
+  </section>
+
+  <!-- 管理 -->
+  <section id="view-admin" class="view view-page view-admin" hidden>
+    <header class="navbar">
+      <button id="adminBack" type="button" class="icon-btn back" aria-label="Back" data-i18n-aria-label="nav.back"><span data-icon="chevron-left"></span></button>
       <h1 class="h1-18" data-i18n="admin.title">Admin</h1>
     </header>
     <div id="adminRoot" class="stack-16"></div>
   </section>
+  </div>
+  </div>
+
+  <!-- Suggested actions while the audio front end cannot be reached: floating pills in the bottom-right corner. -->
+  <div id="suggestions" class="suggestions" role="group" aria-label="Suggested actions" data-i18n-aria-label="suggest.label" hidden></div>
+
+  <!-- The orb: one element that sits in the chat page's slot (big before a call, smaller in it), or in a corner: the
+       preview's in preview mode, the window's on every other page (there it starts a call, or goes back to one). -->
+  <div id="orb" class="orb" data-place="hidden" data-state="idle">
+    <canvas id="orbCanvas" class="orb-canvas" aria-hidden="true"></canvas>
+    <span class="orb-glow" aria-hidden="true"></span>
+    <span class="orb-glyph" data-icon="mic" aria-hidden="true"></span>
+    <button id="orbButton" type="button" class="orb-button" aria-label="Start a conversation" data-i18n-aria-label="ready.start"></button>
+  </div>
 
   <div id="sheet" class="sheet-backdrop" hidden>
     <div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="sheetTitle" aria-describedby="sheetBody">
       <h2 id="sheetTitle" class="h1-18"></h2>
-      <p id="sheetBody" class="body-15"></p>
+      <div id="sheetBody" class="body-15"></div>
       <div class="stack-10">
         <button id="sheetOk" type="button" class="btn btn-56"></button>
         <button id="sheetCancel" type="button" class="btn btn-outline" data-i18n="common.cancel">Cancel</button>

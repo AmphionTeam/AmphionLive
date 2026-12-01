@@ -25,7 +25,7 @@ class PlaybackProcessor extends AudioWorkletProcessor {
     this.dropped = 0;
     this.fade = 0;
     this.fadeLength = Math.max(1, Math.round(sampleRate * 0.005));
-    this.reportEvery = Math.round(sampleRate / 20); // 50 ms: level for the waveform, buffer for stats
+    this.reportEvery = Math.round(sampleRate / 20); // 50 ms: level for the orb, buffer for stats
     this.levelSum = 0;
     this.sinceReport = 0;
     this.port.onmessage = event => {

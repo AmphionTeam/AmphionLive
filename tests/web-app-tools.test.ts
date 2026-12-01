@@ -1,0 +1,89 @@
+// The voice model's tools for the page itself (harness/hosts/web/app-tools.js): a Help answer is spoken from a short
+// text of its own rather than the page's, the scenes come with the list there is, and the subtitles over a page in
+// full show the end of the line being said.
+import {describe, expect, it, vi} from 'vitest';
+// @ts-expect-error a plain browser module without types
+import {HELP_TOPICS, appSessionTools, helpEntry, runAppTool} from '../harness/hosts/web/app-tools.js';
+// @ts-expect-error a plain browser module without types
+import {subtitleTail} from '../harness/hosts/web/workspace-preview.js';
+
+/** The longest run of characters two texts share. */
+function longestShared(a: string, b: string): number {
+  let best = 0;
+  let previous = new Array<number>(b.length + 1).fill(0);
+  for (let i = 1; i <= a.length; i++) {
+    const current = new Array<number>(b.length + 1).fill(0);
+    for (let j = 1; j <= b.length; j++) {
+      if (a[i - 1] !== b[j - 1]) continue;
+      current[j] = previous[j - 1] + 1;
+      best = Math.max(best, current[j]);
+    }
+    previous = current;
+  }
+  return best;
+}
+
+function app(extra = {}) {
+  return {open: vi.fn(), settings: vi.fn(), change: vi.fn(), preview: vi.fn(), showHelp: vi.fn(),
+    scenes: vi.fn(() => [{scene: 'plain', title: 'Plain call', about: 'A voice conversation with nothing else open.'},
+      {scene: 'robot-yard', title: 'Robot Yard', about: 'Steer a robot by voice while guards chase it.'}]), ...extra};
+}
+
+describe('Help, shown and spoken', () => {
+  it.each(HELP_TOPICS)('%s: the spoken answer is short and in its own words', (topic: string) => {
+    for (const lang of ['en', 'zh']) {
+      const {title, text, say} = helpEntry(topic, lang);
+      expect(title, `${topic} ${lang}`).not.toMatch(/\.title$/);
+      expect(say, `${topic} ${lang}`).not.toMatch(/\.say$/);
+      // The page has the detail; the voice only the gist, never a passage of the page read out.
+      expect(say.length, `${topic} ${lang}`).toBeLessThan(text.length / 2);
+      expect(longestShared(say, text) / say.length, `${topic} ${lang}`).toBeLessThan(0.3);
+    }
+  });
+
+  it('answers read_help with the spoken text and opens the page entry', () => {
+    const page = app();
+    const result = runAppTool({name: 'read_help', arguments: {topic: 'duplex', lang: 'zh'}}, page);
+    expect(page.showHelp).toHaveBeenCalledWith('duplex');
+    expect(result).toEqual({ok: true, topic: 'duplex', title: helpEntry('duplex', 'zh').title, say: helpEntry('duplex', 'zh').say});
+    expect(JSON.stringify(result)).not.toContain(helpEntry('duplex', 'zh').text.slice(0, 40));
+  });
+
+  it('lists the scenes there are with the scenes topic', () => {
+    const page = app();
+    const result = runAppTool({name: 'read_help', arguments: {topic: 'scenes', lang: 'en'}}, page);
+    expect(page.showHelp).toHaveBeenCalledWith('scenes');
+    expect(result.say).toBe(helpEntry('scenes', 'en').say);
+    expect(result.scenes.map((scene: {scene: string}) => scene.scene)).toEqual(['plain', 'robot-yard']);
+  });
+
+  it('offers duplex and scenes among the topics the model can read', () => {
+    const tool = appSessionTools({voices: ['serena'], scenes: ['plain']}).find((t: {name: string}) => t.name === 'read_help');
+    expect(tool.parameters.properties.topic.enum).toEqual(expect.arrayContaining(['duplex', 'scenes', 'voicecontrol']));
+    expect(runAppTool({name: 'read_help', arguments: {topic: 'workspace', lang: 'en'}}, app()).ok).toBe(false);
+  });
+});
+
+describe('subtitles over a page in full', () => {
+  it('keeps a short line as it is', () => {
+    expect(subtitleTail('  Here is the yard.  ')).toBe('Here is the yard.');
+    expect(subtitleTail(undefined)).toBe('');
+  });
+
+  it('starts a long line at a sentence, keeping about two lines of its end', () => {
+    const en = ['The robot starts in the corner of the yard.', 'Two guards wait by the gate and move when you do.',
+      'Say left, right, up or down to steer it.', 'Grab the key first, then make for the flag before they reach you.'];
+    expect(subtitleTail(en.join(' '))).toBe(en.slice(2).join(' '));
+    const zh = ['机器人从院子的角落出发。', '两个守卫守在门口，你走一步，它们也走一步。', '说上下左右来控制它。',
+      '先拿到钥匙，再赶在它们追上之前走到旗子那里。'];
+    expect(subtitleTail(zh.join(''))).toBe(zh.slice(1).join(''));
+  });
+
+  it('cuts a long sentence at a word, after an ellipsis', () => {
+    const tail = subtitleTail(`${'and then the robot walks along the fence '.repeat(6)}until it stops`);
+    expect(tail.startsWith('…')).toBe(true);
+    expect(tail.length).toBeLessThanOrEqual(141);
+    expect(tail.endsWith('until it stops')).toBe(true);
+    expect(tail[1]).not.toBe(' ');
+  });
+});

@@ -4,7 +4,11 @@
  *
  *   GET  /control/session                   -> {ok, configPath, platform}            checks the token
  *   GET  /control/config                    -> {ok, path, exists, frontend, apiKey: {env, set}, invalid?}
- *   PUT  /control/config {frontend|null, apiKey?, language?}  writes ~/.config/livecode/config.json (and the key to .env)
+ *   PUT  /control/config {frontend|null, apiKey?, language?}  writes ~/.config/livecode/config.json (and the key to .env;
+ *                                           apiKey null removes it)
+ *   PUT  /control/web-model {websocketUrl, apiKey?|null}  the AmphionLive server this page uses (web.json beside the
+ *                                           config, its key in .env as LIVECODE_AMPHIONLIVE_API_KEY)
+ *   POST /control/frontend {use: amphionlive|openai|chatgpt, settings?, apiKey?}  the terminal hosts' voice front end
  *   GET  /control/models                    -> {ok, targets: [{id, label, url, probed, reachable, ready, status, latencyMs}]}
  *   GET  /control/hosts                     -> {ok, hosts: [{id, name, installed, version, plugin, configurable, manual}]}
  *   POST /control/hosts/pi/configure        -> pi install npm:@amphionteam/livecode-pi
@@ -13,6 +17,18 @@
  *   POST /control/hosts/codex/configure     -> links this checkout's Codex plugin with pnpm (add/link --global), codex plugin add
  *   GET  /control/updates                   -> {ok, repo, packages: [{host, package, installed, latest, update}]}
  *   POST /control/hosts/<pi|claude|dsh>/update  updates the published LiveCode package of that host to the newest version
+ *   POST /control/hosts/pi/launch {folder?, signIn?, approveHere?} opens Pi in a new terminal window in that folder
+ *                                           (else the home folder) with LIVECODE_AUTOSTART=start, so voice is on as Pi
+ *                                           starts; with signIn, `login start`: Pi signs in to the account first and
+ *                                           opens the page to approve its code, unless this page approves it
+ *                                           (approveHere: it is signed in to that account)
+ *   GET  /control/login                     -> {pending: {user_code, client_name, server, expires} | null,
+ *                                               account: {server, saved, user} | null}: a /live login waiting for its code
+ *                                               to be approved (login-pending.json), and who this computer is
+ *                                               signed in as (account.json; never its token)
+ *
+ * GET /control/hosts also gives each host `details`: [{label, value}] for its row, read from the host's own settings
+ * (the model Pi, Claude Code, Codex CLI and DSH run on) and the shared voice settings. Secrets are never read out.
  *
  * Every host (Pi, Claude Code, Codex CLI, DSH) reads the same user config at each voice start
  * (docs/reference/configuration.md), so a setting saved here applies to all of them.
@@ -20,14 +36,15 @@
  * Security: serve.mjs listens on 127.0.0.1 only. On top of that every /control/ request must name this server in
  * Host (a DNS-rebinding page names its own host), carry no foreign Origin, and send the per-launch token from the
  * startup URL (#control=<token>) in the X-LiveCode-Control header, which a cross-origin page cannot add without a
- * CORS preflight this server never answers. Commands run with execFile, fixed arguments and timeouts, never a shell.
+ * CORS preflight this server never answers. Commands run with execFile, fixed arguments and timeouts, never a shell;
+ * the one exception is Launch, which writes a small script (every value single-quoted) for the terminal to run.
  * Nothing here logs request bodies; the API key is written to .env and never sent back.
  */
 import {execFile} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {randomBytes, timingSafeEqual} from 'node:crypto';
 import {constants} from 'node:fs';
-import {access, chmod, copyFile, lstat, mkdir, readFile, realpath, rename, stat, unlink, writeFile} from 'node:fs/promises';
+import {access, chmod, copyFile, lstat, mkdir, readFile, readdir, realpath, rename, stat, unlink, writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {basename, delimiter, dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -45,6 +62,9 @@ const t = (key, params) => TEXT[requestLanguage.getStore() ?? 'en'](key, params)
 export const MASK = '••••••';
 const BODY_LIMIT = 64 * 1024;
 const KEYLESS = ['amphionlive-1', 'amphionlive-1-qa'];
+// The page's AmphionLive server keeps its key under a name of its own, so an OpenAI Realtime key for the hosts
+// (LIVECODE_REALTIME_API_KEY, their default) never takes its place.
+const AMPHIONLIVE_KEY_ENV = 'LIVECODE_AMPHIONLIVE_API_KEY';
 const SECRET_PARAM = /token|key|secret|sig|auth|pass|credential/i;
 const PI_PACKAGE = 'npm:@amphionteam/livecode-pi';
 const CLAUDE_PACKAGE = '@amphionteam/livecode-claude';
@@ -132,7 +152,9 @@ class ControlError extends Error {
 }
 
 /**
- * options: {port: number | () => number, modelUrl, token?, home?, env?, cwd?, platform?, repoRoot?, timeoutMs?, installTimeoutMs?}
+ * options: {port: number | () => number, modelUrl, pageModel?, token?, home?, env?, cwd?, platform?, repoRoot?, timeoutMs?,
+ *   installTimeoutMs?}. pageModel: () => Promise<{url, key, source}>, the model server serve.mjs talks to now (modelUrl
+ *   is the fixed one otherwise).
  * `home` and `env` exist for tests: nothing here reads the real home folder or PATH when they are given.
  */
 export function createControl(options) {
@@ -147,6 +169,9 @@ export function createControl(options) {
   const port = () => (typeof options.port === 'function' ? options.port() : options.port);
   const configPath = env.LIVECODE_CONFIG ? resolve(cwd, env.LIVECODE_CONFIG) : join(home, '.config', 'livecode', 'config.json');
   const envPath = join(home, '.config', 'livecode', '.env');
+  // The AmphionLive server this page talks to, kept apart from the hosts' front end (config.json allows no other
+  // section), so the hosts can use OpenAI Realtime or ChatGPT voice while the page keeps AmphionLive.
+  const webModelPath = join(dirname(configPath), 'web.json');
   let busy = false;
 
   // ------------------------------------------------------------ request gate
@@ -246,7 +271,7 @@ export function createControl(options) {
     try {
       config = JSON.parse(text);
     } catch {
-      return {exists: true, config: {}, invalid: `Cannot read LiveCode JSON configuration: ${configPath}`};
+      return {exists: true, config: {}, invalid: `Cannot read the AmphionLive configuration (JSON): ${configPath}`};
     }
     const lib = await sharedConfig();
     try {
@@ -255,6 +280,37 @@ export function createControl(options) {
       return {exists: true, config: {}, invalid: error.message};
     }
     return {exists: true, config};
+  }
+
+  /** A variable as the hosts see it: the environment, else the .env files they read (frontendEnvironment). */
+  async function envValue(name) {
+    if (env[name]?.trim()) return env[name].trim();
+    for (const file of [envPath, join(dirname(configPath), '.env')]) {
+      const text = await readFile(file, 'utf8').catch(() => '');
+      for (const line of text.split('\n')) {
+        const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
+        if (match?.[1] !== name) continue;
+        const value = match[2].trim();
+        return /^(["']).*\1$/.test(value) ? value.slice(1, -1) : value.replace(/\s+#.*$/, '');
+      }
+    }
+    return '';
+  }
+
+  /**
+   * The AmphionLive front end saved here, which the page follows too when serve.mjs has no --model: its address and
+   * key (a hosted server such as live.amphiondev.com takes one). Undefined for none, or another kind of front end.
+   */
+  async function savedModel() {
+    const web = (await readJson(webModelPath))?.model;
+    if (typeof web?.websocketUrl === 'string') {
+      return {url: web.websocketUrl, key: await envValue(web.apiKeyEnv ?? AMPHIONLIVE_KEY_ENV), source: 'web.json'};
+    }
+    const {config} = await readConfig();
+    const frontend = config.frontend;
+    if (!frontend?.websocketUrl || !KEYLESS.includes(frontend.provider ?? '')) return undefined;
+    return {url: frontend.websocketUrl, key: await envValue(frontend.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY'),
+      source: 'config.json frontend.websocketUrl'};
   }
 
   async function keyState(frontend) {
@@ -273,9 +329,116 @@ export function createControl(options) {
       ? Object.fromEntries(Object.entries(config.frontend).map(([k, v]) =>
         [k, k === 'websocketUrl' || k === 'baseUrl' ? maskUrl(v) : v]))
       : null;
+    const codexLogin = await stat(join(env.CODEX_HOME || join(home, '.codex'), 'auth.json')).then(() => true, () => false);
     return {ok: true, path: configPath, exists, editable: Boolean(lib) && !invalid, built: Boolean(lib),
       ...(invalid ? {invalid} : {}), frontend, apiKey: await keyState(config.frontend), language: config.language ?? 'auto',
-      other: Object.keys(config).filter(key => key !== 'frontend' && key !== 'language')};
+      codexLogin, other: Object.keys(config).filter(key => key !== 'frontend' && key !== 'language')};
+  }
+
+  /** A key as the .env holds it: one line, no quotes (the hosts' reader would keep them). */
+  function checkKey(value) {
+    if (/[\r\n"']/.test(value)) throw new ControlError(400, 'invalid', t('api.keyNewline'));
+  }
+
+  /** Sets a variable in the private .env file, replacing an earlier line of it. */
+  async function setEnvValue(path, name, value) {
+    checkKey(value);
+    await removeEnvVariable(path, name);
+    const text = await readFile(path, 'utf8').catch(() => '');
+    await mkdir(dirname(path), {recursive: true, mode: 0o700});
+    await writeAtomic(path, `${text}${text && !text.endsWith('\n') ? '\n' : ''}${name}=${value}\n`, 0o600);
+  }
+
+  async function writeWebModel(url) {
+    await mkdir(dirname(webModelPath), {recursive: true, mode: 0o700});
+    await writeAtomic(webModelPath, `${JSON.stringify({model: {websocketUrl: url, apiKeyEnv: AMPHIONLIVE_KEY_ENV}}, null, 2)}\n`, 0o600);
+  }
+
+  /**
+   * The page's AmphionLive server ({url, keyEnv}): web.json, written the first time from the hosts' AmphionLive front
+   * end, its key moved to its own name. Undefined when neither names one.
+   */
+  async function keepWebModel() {
+    const saved = (await readJson(webModelPath))?.model;
+    if (typeof saved?.websocketUrl === 'string') return {url: saved.websocketUrl, keyEnv: saved.apiKeyEnv ?? AMPHIONLIVE_KEY_ENV};
+    const {config} = await readConfig();
+    const frontend = config.frontend;
+    if (!frontend?.websocketUrl || !KEYLESS.includes(frontend.provider ?? '')) return undefined;
+    const oldEnv = frontend.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY';
+    const key = await envValue(oldEnv);
+    if (key && oldEnv !== AMPHIONLIVE_KEY_ENV) {
+      await setEnvValue(envPath, AMPHIONLIVE_KEY_ENV, key);
+      await removeEnvVariable(envPath, oldEnv);
+      if (config.frontend) await writeConfigFile({...config, frontend: {...frontend, apiKeyEnv: AMPHIONLIVE_KEY_ENV}});
+    }
+    await writeWebModel(frontend.websocketUrl);
+    return {url: frontend.websocketUrl, keyEnv: AMPHIONLIVE_KEY_ENV};
+  }
+
+  async function writeConfigFile(config) {
+    await writeAtomic(configPath, `${JSON.stringify(config, null, 2)}\n`, 0o600);
+  }
+
+  /** PUT /control/web-model: the page's AmphionLive server and its key; the hosts on AmphionLive follow it. */
+  async function saveWebModel(body) {
+    const url = typeof body?.websocketUrl === 'string' ? body.websocketUrl.trim() : '';
+    if (!/^wss?:\/\/\S+$/.test(url)) throw new ControlError(400, 'invalid', t('api.badUrl'));
+    const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+    if (apiKey) checkKey(apiKey);
+    await keepWebModel();
+    await writeWebModel(url);
+    if (apiKey) await setEnvValue(envPath, AMPHIONLIVE_KEY_ENV, apiKey);
+    else if (body.apiKey === null) await removeEnvVariable(envPath, AMPHIONLIVE_KEY_ENV);
+    const {config, invalid} = await readConfig();
+    if (!invalid && KEYLESS.includes(config.frontend?.provider ?? ''))
+      await writeConfigFile({...config, frontend: {...config.frontend, websocketUrl: url, apiKeyEnv: AMPHIONLIVE_KEY_ENV}});
+    return {ok: true, model: {url: maskUrl(url), key: Boolean(await envValue(AMPHIONLIVE_KEY_ENV))}};
+  }
+
+  /**
+   * POST /control/frontend: the voice front end the terminal hosts use. amphionlive: the page's own server; openai:
+   * OpenAI Realtime (baseUrl, model, voice; its key in LIVECODE_REALTIME_API_KEY); chatgpt: ChatGPT voice with the
+   * Codex CLI sign-in, which is what the hosts use with no frontend section. The page keeps AmphionLive either way.
+   */
+  async function useFrontend(body) {
+    const lib = await sharedConfig();
+    if (!lib) throw new ControlError(503, 'not_built', t('api.notBuilt'));
+    const use = body?.use;
+    if (!['amphionlive', 'openai', 'chatgpt'].includes(use)) throw new ControlError(400, 'bad_body', t('api.badBody'));
+    const page = await keepWebModel();
+    const current = await readConfig();
+    if (current.invalid)
+      throw new ControlError(409, 'invalid_existing', t('api.invalidExisting', {reason: current.invalid}));
+    const before = current.config.frontend ?? {};
+    const next = {...current.config};
+    const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+    if (apiKey) checkKey(apiKey);
+    if (use === 'amphionlive') {
+      if (!page) throw new ControlError(409, 'no_model', t('api.noPageModel'));
+      const own = KEYLESS.includes(before.provider ?? '');
+      next.frontend = {provider: own ? before.provider : 'amphionlive-1', websocketUrl: page.url, apiKeyEnv: page.keyEnv,
+        ...(own && before.voice ? {voice: before.voice} : {})};
+    } else if (use === 'openai') {
+      const settings = body.settings && typeof body.settings === 'object' ? body.settings : {};
+      const frontend = {provider: 'openai-realtime'};
+      for (const key of ['baseUrl', 'model', 'voice']) {
+        const value = typeof settings[key] === 'string' ? settings[key].trim() : '';
+        if (value) frontend[key] = value;
+        else if (before.provider === 'openai-realtime' && before[key]) frontend[key] = before[key];
+      }
+      if (!apiKey && !(await envValue('LIVECODE_REALTIME_API_KEY')))
+        throw new ControlError(400, 'key_required', t('api.openaiKeyRequired'));
+      next.frontend = frontend;
+    } else delete next.frontend;
+    try {
+      lib.validateLiveCodeConfig(next);
+      if (next.frontend) lib.resolveFrontendConfig(next, {}, {}, false);
+    } catch (error) {
+      throw new ControlError(400, 'invalid', error.message);
+    }
+    await writeConfigFile(next);
+    if (apiKey) await setEnvValue(envPath, 'LIVECODE_REALTIME_API_KEY', apiKey);
+    return configView();
   }
 
   async function saveConfig(body) {
@@ -313,13 +476,24 @@ export function createControl(options) {
     if (apiKey === MASK) apiKey = '';
     if (apiKey && /[\r\n]/.test(apiKey)) throw new ControlError(400, 'invalid', t('api.keyNewline'));
     await writeAtomic(configPath, `${JSON.stringify(next, null, 2)}\n`, 0o600);
-    if (apiKey) lib.setEnvVariable(envPath, next.frontend?.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY', apiKey);
+    const keyName = next.frontend?.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY';
+    if (apiKey) lib.setEnvVariable(envPath, keyName, apiKey);
+    else if (body.apiKey === null) await removeEnvVariable(envPath, keyName);
     return configView();
+  }
+
+  /** Drops a variable (the saved key) from the private .env file, keeping the other lines. */
+  async function removeEnvVariable(path, name) {
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return;
+    const text = await readFile(path, 'utf8').catch(() => undefined);
+    if (text === undefined) return;
+    const kept = text.split('\n').filter(line => !new RegExp(`^\\s*(?:export\\s+)?${name}\\s*=`).test(line));
+    await writeAtomic(path, kept.join('\n'), 0o600);
   }
 
   // ------------------------------------------------------------ model serving
 
-  async function probe(url) {
+  async function probe(url, key) {
     let target;
     try {
       target = new URL('/healthz', url);
@@ -331,7 +505,8 @@ export function createControl(options) {
     if (!['http:', 'https:'].includes(target.protocol)) return {probed: false, reachable: false, ready: false, error: t('api.badUrl')};
     const started = performance.now();
     try {
-      const response = await fetch(target, {redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(4000)});
+      const response = await fetch(target, {redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(4000),
+        headers: key ? {authorization: `Bearer ${key}`} : {}});
       await response.arrayBuffer().catch(() => undefined);
       const latencyMs = Math.round(performance.now() - started);
       return {probed: true, reachable: true, ready: response.status === 200, status: response.status, latencyMs};
@@ -345,23 +520,26 @@ export function createControl(options) {
     const {config} = await readConfig();
     const frontend = config.frontend;
     const targets = [];
-    if (options.modelUrl) targets.push({id: 'web', label: t('api.webModel'), source: 'serve.mjs --model', url: options.modelUrl});
+    const page = options.pageModel ? await options.pageModel()
+      : options.modelUrl ? {url: options.modelUrl, source: 'serve.mjs --model'} : undefined;
+    if (page) targets.push({id: 'web', label: t('api.webModel'), source: page.source, url: page.url, key: page.key});
     if (!frontend) {
       targets.push({id: 'frontend', label: t('api.pluginModel'), source: t('api.noFrontend'), url: null,
         note: t('api.chatgptNote')});
     } else if (KEYLESS.includes(frontend.provider ?? '')) {
-      if (frontend.websocketUrl && frontend.websocketUrl !== options.modelUrl)
-        targets.push({id: 'frontend', label: t('api.pluginModel'), source: 'config.json frontend.websocketUrl', url: frontend.websocketUrl});
+      if (frontend.websocketUrl && frontend.websocketUrl !== page?.url)
+        targets.push({id: 'frontend', label: t('api.pluginModel'), source: 'config.json frontend.websocketUrl', url: frontend.websocketUrl,
+          key: await envValue(frontend.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY')});
       else if (frontend.websocketUrl) targets[0].source += t('api.alsoPlugin');
       else targets.push({id: 'frontend', label: t('api.pluginModel'), source: 'config.json', url: null, note: t('api.flexislmNeedsUrl')});
     } else {
       targets.push({id: 'frontend', label: t('api.pluginModel'), source: t('api.configProtocol', {protocol: frontend.protocol ?? 'openai-realtime'}),
         url: frontend.websocketUrl ?? frontend.baseUrl ?? null, note: t('api.cloudNote')});
     }
-    return {ok: true, targets: await Promise.all(targets.map(async target => {
+    return {ok: true, targets: await Promise.all(targets.map(async ({key, ...target}) => {
       const masked = {...target, url: target.url ? maskUrl(target.url) : null};
       if (!target.url || target.note) return {...masked, probed: false};
-      return {...masked, ...(await probe(target.url))};
+      return {...masked, ...(await probe(target.url, key))};
     }))};
   }
 
@@ -526,7 +704,8 @@ export function createControl(options) {
         'pnpm --dir harness/hosts/codex-cli link --global', t('api.codexManualPnpm11'), 'pnpm add --global ./harness/hosts/codex-cli', 'livecode-codex install',
         t('api.codexManualHooks')]};
     if (!bin) return {...status, reason: t('api.notOnPath', {name: 'codex'})};
-    const list = await run(bin, ['plugin', 'list']);
+    // Only LiveCode's marketplace: listing every one also asks Codex's online catalog, which can hang for seconds.
+    const list = await run(bin, ['plugin', 'list', '-m', CODEX_PLUGIN.split('@')[1]]);
     const row = list.stdout.split('\n').find(line => line.trim().startsWith(`${CODEX_PLUGIN} `) || line.trim().startsWith(`${CODEX_PLUGIN}\t`));
     if (row) {
       const [, state, ver] = /^\S+\s+(.+?)\s{2,}(\S+)(?:\s{2,}|$)/.exec(row.trim()) ?? [];
@@ -540,8 +719,168 @@ export function createControl(options) {
     return status;
   }
 
+  /** The model a host's coding agent runs on, from its own settings: {model, provider?, effort?, file}. */
+  async function hostModel(id) {
+    const shown = file => file.startsWith(home) ? `~${file.slice(home.length)}` : file;
+    if (id === 'pi') {
+      const file = join(env.PI_CODING_AGENT_DIR || join(home, '.pi', 'agent'), 'settings.json');
+      const settings = await readJson(file);
+      return {model: settings?.defaultModel ?? null, provider: settings?.defaultProvider ?? null, file: shown(file)};
+    }
+    if (id === 'claude') {
+      const file = join(env.CLAUDE_CONFIG_DIR || join(home, '.claude'), 'settings.json');
+      return {model: (await readJson(file))?.model ?? null, file: shown(file)};
+    }
+    if (id === 'codex') {
+      const file = join(env.CODEX_HOME || join(home, '.codex'), 'config.toml');
+      const text = await readFile(file, 'utf8').catch(() => '');
+      // Top-level keys only: everything before the first [table].
+      const top = text.split(/^\s*\[/m)[0];
+      const key = name => new RegExp(`^\\s*${name}\\s*=\\s*"([^"]*)"`, 'm').exec(top)?.[1] ?? null;
+      return {model: key('model'), provider: key('model_provider'), effort: key('model_reasoning_effort'), file: shown(file)};
+    }
+    if (id === 'dsh') {
+      const file = join(home, '.dsh', 'cordis.patch.yml');
+      const text = await readFile(file, 'utf8').catch(() => '');
+      // The agent-default-model entry: its model (and provider) lines, up to the next "- id:" entry.
+      const block = /-\s*id:\s*agent-default-model\b([\s\S]*?)(?:\n\s*-\s*id:|$)/.exec(text)?.[1] ?? '';
+      const field = name => new RegExp(`^\\s*${name}:\\s*["']?([^"'\\n#]+?)["']?\\s*$`, 'm').exec(block)?.[1] ?? null;
+      return {model: field('model'), provider: field('provider'), file: shown(file)};
+    }
+    return {model: null, file: null};
+  }
+
+  /** The voice model every host reads (the shared frontend), as one line. */
+  async function voiceLine() {
+    const {config} = await readConfig();
+    const frontend = config.frontend;
+    if (!frontend) return t('api.voiceChatgpt');
+    const where = frontend.websocketUrl ?? frontend.baseUrl;
+    return [frontend.provider ?? 'openai-realtime', frontend.model, where ? maskUrl(where) : null].filter(Boolean).join(' · ');
+  }
+
+  /** A host row's details: what runs, which AmphionLive plugin, which model does the work, which voice model listens. */
+  async function withDetails(status, voice) {
+    const shown = file => file && file.startsWith(home) ? `~${file.slice(home.length)}` : file;
+    const model = await hostModel(status.id);
+    const rows = [];
+    if (status.binary) rows.push({label: t('api.detailProgram'), value: shown(status.binary), mono: true});
+    if (status.version) rows.push({label: t('api.detailVersion'), value: status.version});
+    if (status.plugin?.installed) {
+      rows.push({label: 'AmphionLive', value: [status.plugin.version, status.plugin.route === 'npm' ? t('api.detailPublished')
+        : status.plugin.route === 'source' ? t('api.detailSource') : null].filter(Boolean).join(' · ') || t('api.detailInstalled')});
+      if (status.plugin.source) rows.push({label: t('api.detailPluginFrom'), value: shown(status.plugin.source), mono: true});
+    }
+    rows.push({label: t('api.detailModel'), value: model.model
+      ? [model.model, model.provider && t('api.detailProvider', {provider: model.provider}), model.effort && t('api.detailEffort', {effort: model.effort})]
+        .filter(Boolean).join(' · ')
+      : t('api.detailModelDefault', {name: status.name})});
+    if (model.file) rows.push({label: t('api.detailModelFile'), value: model.file, mono: true});
+    rows.push({label: t('api.detailVoice'), value: voice});
+    if (status.id === 'dsh') rows.push({label: t('api.detailProfile'), value: shown(dshProfileDir()), mono: true});
+    return {...status, details: rows, launchable: status.id === 'pi' && status.installed && Boolean(status.plugin?.installed)};
+  }
+
   async function hosts() {
-    return {ok: true, hosts: await Promise.all([piStatus(), claudeStatus(), dshStatus(), codexStatus()])};
+    const voice = await voiceLine();
+    const all = await Promise.all([piStatus(), claudeStatus(), dshStatus(), codexStatus()]);
+    return {ok: true, hosts: await Promise.all(all.map(status => withDetails(status, voice)))};
+  }
+
+  /** A folder to launch in: the one asked for (absolute, or ~/...), else the home folder. */
+  async function launchFolder(asked) {
+    const raw = typeof asked === 'string' ? asked.trim() : '';
+    const wanted = !raw ? home : raw === '~' ? home : raw.startsWith('~/') ? join(home, raw.slice(2)) : raw;
+    if (!wanted.startsWith('/') && !/^[A-Za-z]:[\\/]/.test(wanted)) throw new ControlError(400, 'bad_folder', t('api.folderAbsolute'));
+    const real = await realpath(wanted).catch(() => undefined);
+    const info = real ? await stat(real).catch(() => undefined) : undefined;
+    if (!info?.isDirectory()) throw new ControlError(400, 'bad_folder', t('api.folderMissing', {folder: wanted}));
+    return real;
+  }
+
+  const singleQuoted = value => `'${String(value).replace(/'/g, `'\\''`)}'`;
+
+  /**
+   * Pi in a new terminal window, in `folder`, with voice on as it starts (LIVECODE_AUTOSTART, the Pi extension). With
+   * `signIn` it signs in to the account first (`/live login start`), opening the page to approve the code unless
+   * `approveHere` (this page approves it).
+   */
+  async function launchPi(body) {
+    const status = await piStatus();
+    if (!status.installed) throw new ControlError(409, 'not_installed', status.reason ?? t('api.piNotFound'));
+    if (!status.plugin.installed) throw new ControlError(409, 'not_configured', t('api.launchNeedsPlugin'));
+    const folder = await launchFolder(body?.folder);
+    const exports = body?.signIn !== true ? 'LIVECODE_AUTOSTART=start'
+      : `LIVECODE_AUTOSTART='login start'${body?.approveHere === true ? ' LIVECODE_LOGIN_BROWSER=0' : ''}`;
+    const command = `cd ${singleQuoted(folder)} && ${exports} pi`;
+    const dir = join(dirname(configPath), 'launch');
+    await mkdir(dir, {recursive: true, mode: 0o700});
+    // Scripts from earlier launches have done their job: keep the folder small.
+    for (const name of await readdir(dir).catch(() => [])) {
+      const file = join(dir, name);
+      const info = await stat(file).catch(() => undefined);
+      if (info && Date.now() - info.mtimeMs > 86_400_000) await unlink(file).catch(() => undefined);
+    }
+    const shell = /\/(?:zsh|bash)$/.test(String(env.SHELL ?? '')) ? env.SHELL : '/bin/sh';
+    const script = join(dir, `pi-${Date.now()}.command`);
+    await writeFile(script, `#!${shell}${shell === '/bin/sh' ? '' : ' -l'}\ncd ${singleQuoted(folder)} || exit 1\n`
+      + `export ${exports}\nexec ${singleQuoted(status.binary)}\n`, {mode: 0o700});
+    let opened;
+    if (platform === 'darwin') opened = await run('/usr/bin/open', ['-a', 'Terminal', script]);
+    else if (platform === 'linux') {
+      const terminal = await which('x-terminal-emulator') ?? await which('gnome-terminal') ?? await which('konsole') ?? await which('xterm');
+      if (terminal) opened = await run(terminal, basename(terminal) === 'gnome-terminal' ? ['--', script] : ['-e', script]);
+    }
+    if (!opened) throw new ControlError(501, 'unsupported', t('api.launchUnsupported'), {command});
+    if (!opened.ok) throw new ControlError(502, 'command_failed', t('api.launchFailed'), {command, output: tail(opened.stderr || opened.stdout)});
+    return {ok: true, folder, command, message: t('api.launched', {name: 'Pi', folder})};
+  }
+
+  /**
+   * The system's own folder picker, on this computer (a page cannot learn a folder's path): macOS asks in the app in
+   * front, else on its own; Linux through zenity or kdialog; Windows through PowerShell. {path}, or {cancelled}.
+   */
+  async function pickFolder() {
+    const prompt = t('api.pickFolder').replace(/["\\]/g, '');
+    const quietly = 10 * 60 * 1000; // as long as it takes to pick
+    let result;
+    if (platform === 'darwin') {
+      const choose = `POSIX path of (choose folder with prompt "${prompt}")`;
+      result = await run('/usr/bin/osascript', ['-e', `tell application (path to frontmost application as text) to ${choose}`], quietly);
+      // Not allowed to ask in the app in front (Automation): ask on its own; the dialog may open behind.
+      if (!result.ok && !/-128\b/.test(result.stderr)) result = await run('/usr/bin/osascript', ['-e', choose], quietly);
+    } else if (platform === 'linux') {
+      const zenity = await which('zenity');
+      const kdialog = zenity ? undefined : await which('kdialog');
+      if (zenity) result = await run(zenity, ['--file-selection', '--directory', `--title=${prompt}`], quietly);
+      else if (kdialog) result = await run(kdialog, ['--getexistingdirectory', home, '--title', prompt], quietly);
+    } else if (platform === 'win32') {
+      result = await run('powershell', ['-NoProfile', '-Command', 'Add-Type -AssemblyName System.Windows.Forms; '
+        + '$d = New-Object System.Windows.Forms.FolderBrowserDialog; if ($d.ShowDialog() -eq "OK") { $d.SelectedPath }'], quietly);
+    }
+    if (!result) throw new ControlError(501, 'unsupported', t('api.pickFolderUnsupported'));
+    const path = result.stdout.trim().replace(/(.)[\\/]$/, '$1');
+    return result.ok && path ? {ok: true, path} : {ok: true, cancelled: true};
+  }
+
+  /** A sign-in waiting for its code to be approved, and who this computer is signed in as (never the token). */
+  async function login() {
+    const read = async name => {
+      try {
+        return JSON.parse(await readFile(join(dirname(configPath), name), 'utf8'));
+      } catch {
+        return undefined;
+      }
+    };
+    const pending = await read('login-pending.json');
+    const account = await read('account.json');
+    const waiting = pending && typeof pending.user_code === 'string' && Number(pending.expires) > Date.now();
+    return {ok: true,
+      pending: waiting ? {user_code: pending.user_code, client_name: String(pending.client_name ?? ''),
+        server: String(pending.server ?? ''), expires: Number(pending.expires)} : null,
+      account: account && typeof account.server === 'string'
+        ? {server: account.server, saved: Number(account.saved) || 0, user: account.user && typeof account.user === 'object'
+          ? {id: account.user.id, display_name: account.user.display_name} : null} : null};
   }
 
   function installFailure(result, command) {
@@ -843,6 +1182,8 @@ export function createControl(options) {
     if (pathname === '/control/session' && method === 'GET') return {ok: true, configPath, platform};
     if (pathname === '/control/config' && method === 'GET') return configView();
     if (pathname === '/control/config' && method === 'PUT') return exclusive(async () => saveConfig(await readBody(request)));
+    if (pathname === '/control/web-model' && method === 'PUT') return exclusive(async () => saveWebModel(await readBody(request)));
+    if (pathname === '/control/frontend' && method === 'POST') return exclusive(async () => useFrontend(await readBody(request)));
     if (pathname === '/control/models' && method === 'GET') return models();
     if (pathname === '/control/hosts' && method === 'GET') return hosts();
     if (pathname === '/control/hosts/pi/configure' && method === 'POST') return exclusive(configurePi);
@@ -850,6 +1191,9 @@ export function createControl(options) {
     if (pathname === '/control/hosts/dsh/configure' && method === 'POST') return exclusive(configureDsh);
     if (pathname === '/control/hosts/codex/configure' && method === 'POST') return exclusive(configureCodex);
     if (pathname === '/control/updates' && method === 'GET') return updates();
+    if (pathname === '/control/hosts/pi/launch' && method === 'POST') return launchPi(await readBody(request));
+    if (pathname === '/control/login' && method === 'GET') return login();
+    if (pathname === '/control/pick-folder' && method === 'POST') return pickFolder();
     const update = /^\/control\/hosts\/(pi|claude|dsh)\/update$/.exec(pathname);
     if (update && method === 'POST') return exclusive(() => updateHost(update[1]));
     throw new ControlError(404, 'not_found', t('api.notFound'));
@@ -876,5 +1220,10 @@ export function createControl(options) {
     }
   }
 
-  return {token, configPath, handle};
+  /** For another module's /control/ routes: undefined when the request may pass, else [status, code, message]. */
+  function gate(request) {
+    return refuse(request);
+  }
+
+  return {token, configPath, handle, gate, savedModel};
 }

@@ -10,7 +10,7 @@ the same pull request.
 
 | Read | For |
 | --- | --- |
-| [get-started/install.md](get-started/install.md) | Installing the published 0.1.0 for Pi, Claude Code and DSH, what 0.1.0 lacks, signing in, checking audio, updating, removing |
+| [get-started/install.md](get-started/install.md) | Installing the published 0.2.0 for Pi, Claude Code, Codex CLI and DSH, what 0.1.0 lacks, signing in, checking audio, updating, removing |
 | [get-started/from-source.md](get-started/from-source.md) | Building from source for any host (the only route for Codex CLI), with a prompt that lets a coding agent do the setup |
 | [get-started/troubleshooting.md](get-started/troubleshooting.md) | Symptoms and fixes, and the diagnostic log |
 | [get-started/hosts/pi.md](get-started/hosts/pi.md) | Pi: install, commands, the status line, files, limitations |
@@ -32,8 +32,10 @@ the same pull request.
 | --- | --- |
 | [../model_serving/README.md](../model_serving/README.md) | The model server: GPU node, environment, checkpoint, settings, tunnel, recordings, troubleshooting |
 | [models/amphionlive1/batched-engine.md](models/amphionlive1/batched-engine.md) | Several calls on one GPU: the batched engine, hot swap, draining |
+| [models/amphionlive1/sglang-omni.md](models/amphionlive1/sglang-omni.md) | Serving AmphionLive-1.0 on SGLang-Omni (9B, 4B, 1.7B) |
 | [models/amphionlive1/long-session.md](models/amphionlive1/long-session.md) | Calls longer than the context: captions and continuation |
 | [models/amphionlive1/conversation-runtime.md](models/amphionlive1/conversation-runtime.md) | Server-side conversation handling |
+| [lab/amphionlive_sglang_omni_report.md](lab/amphionlive_sglang_omni_report.md) | (internal) SGLang-Omni accuracy parity, real-time wall-clock latency, and ablations |
 
 ## Build on AmphionLive
 

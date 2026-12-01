@@ -71,7 +71,7 @@ class BatchedThinker:
         self.cuda_graph = cuda_graph and self.device.type == 'cuda'
         # The fused (compiled) delta step on CUDA; transformers' own recurrence on CPU (the tests compare to it).
         self.fused = self.device.type == 'cuda' if fused is None else bool(fused)
-        self.types = list(cfg.layer_types)
+        self.types = _layer_types(cfg)
         self.n_kv, self.head_dim = cfg.num_key_value_heads, cfg.head_dim
         self.n_heads = cfg.num_attention_heads
         dtype = self.causal.get_input_embeddings().weight.dtype     # bf16 served; fp32 in the CPU tests
@@ -228,11 +228,7 @@ class BatchedThinker:
 
     def _attn_prefill(self, attn, i, r, x, p, cos, sin):
         T = x.shape[1]
-        q, gate = torch.chunk(attn.q_proj(x).view(1, T, -1, self.head_dim * 2), 2, dim=-1)
-        gate = gate.reshape(1, T, -1)
-        q = attn.q_norm(q).transpose(1, 2)
-        k = attn.k_norm(attn.k_proj(x).view(1, T, -1, self.head_dim)).transpose(1, 2)
-        v = attn.v_proj(x).view(1, T, -1, self.head_dim).transpose(1, 2)
+        q, k, v, gate = self._project_attention(attn, x)
         q, k = _rope(q, k, cos, sin)
         self.K[i][r, :, p:p + T].copy_(k[0])
         self.V[i][r, :, p:p + T].copy_(v[0])
@@ -240,7 +236,20 @@ class BatchedThinker:
         mask = torch.arange(p + T, device=x.device)[None, :] <= torch.arange(p, p + T, device=x.device)[:, None]
         out = F.scaled_dot_product_attention(q, keys, values, attn_mask=mask, scale=attn.scaling, enable_gqa=True)
         out = out.transpose(1, 2).reshape(1, T, -1)
-        return attn.o_proj(out * torch.sigmoid(gate))
+        return attn.o_proj(out if gate is None else out * gate.sigmoid())
+
+    def _project_attention(self, attn, x):
+        shape = (*x.shape[:2], -1, self.head_dim)
+        q = attn.q_proj(x)
+        gate = None
+        if q.shape[-1] == 2 * self.n_heads * self.head_dim:
+            # Qwen3.5 packs an output gate alongside each query head. Dense Qwen3 has no gate.
+            q, gate = q.view(*x.shape[:2], self.n_heads, self.head_dim * 2).chunk(2, dim=-1)
+            gate = gate.reshape(*x.shape[:2], -1)
+        q = attn.q_norm(q.reshape(shape)).transpose(1, 2)
+        k = attn.k_norm(attn.k_proj(x).view(shape)).transpose(1, 2)
+        v = attn.v_proj(x).view(shape).transpose(1, 2)
+        return q, k, v, gate
 
     def _linear_prefill(self, la, i, r, x):
         T = x.shape[1]
@@ -320,11 +329,7 @@ class BatchedThinker:
 
     def _attn_step(self, attn, i, b, Lb, x, cos, sin, mask):
         hd, nkv = self.head_dim, self.n_kv
-        q, gate = torch.chunk(attn.q_proj(x).view(b, 1, -1, hd * 2), 2, dim=-1)
-        gate = gate.reshape(b, 1, -1)
-        q = attn.q_norm(q).transpose(1, 2)                                   # [b, 16, 1, hd]
-        k = attn.k_norm(attn.k_proj(x).view(b, 1, -1, hd)).transpose(1, 2)  # [b, 4, 1, hd]
-        v = attn.v_proj(x).view(b, 1, -1, hd).transpose(1, 2)
+        q, k, v, gate = self._project_attention(attn, x)
         q, k = _rope(q, k, cos, sin)
         rows = torch.arange(b, device=self.device)
         wpos = self.in_pos[:b]
@@ -338,7 +343,7 @@ class BatchedThinker:
         scores = scores.view(b, nkv * group, Lb) + mask[:, None, :]
         probs = scores.softmax(-1).to(values.dtype).view(b * nkv, group, Lb)
         out = torch.bmm(probs, values).reshape(b, 1, -1)
-        return attn.o_proj(out * torch.sigmoid(gate))
+        return attn.o_proj(out if gate is None else out * gate.sigmoid())
 
     def _linear_step(self, la, i, b, x, active):
         mixed = la.in_proj_qkv(x).transpose(1, 2)                             # [b, C, 1]
@@ -526,8 +531,12 @@ def _rotate_half(x):
     return torch.cat((-x[..., half:], x[..., :half]), dim=-1)
 
 
+def _layer_types(cfg):
+    return list(cfg.layer_types) if getattr(cfg, 'layer_types', None) else ['full_attention'] * cfg.num_hidden_layers
+
+
 def kv_bytes_per_slot(model) -> int:
     cfg = model._causal().config
-    full = sum(t == 'full_attention' for t in cfg.layer_types)
+    full = _layer_types(cfg).count('full_attention')
     return full * 2 * cfg.num_key_value_heads * cfg.head_dim * 2
 

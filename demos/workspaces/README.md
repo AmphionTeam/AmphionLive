@@ -10,7 +10,7 @@ lists them in the order the web app shows them, with their display names.
 | [fourhz](fourhz/) | fourhz.ai | A copy of the fourhz.ai web app, served at the preview's root | Navigating and asking about a product site by voice |
 | [amphionteam](amphionteam/) | AmphionTeam GitHub | A GitHub-styled copy of github.com/AmphionTeam built by `demos/build-github-org.py` | Navigating an organization's projects by voice |
 | [todo-list](todo-list/) | 待办清单 | A to-do app whose items are in `todos.json` | Adding app features, editing data |
-| [robot-yard](robot-yard/) | 机器人仓库 | A grid puzzle the voice model plays through its own tools (`tools.json`) | Controlling a game by voice, no delegation |
+| [robot-yard](robot-yard/) | 机器人仓库 | A chase on a grid: the voice model steers the robot away from the guards through the game's own tools (`tools.json`) | Controlling a game by voice, no delegation |
 | [solar-system](solar-system/) | 太阳系 | A canvas animation of the planets | Changing an animation |
 | [blank](blank/) | 空白项目 | An empty page with a stylesheet and a script | Building something from scratch |
 | [sorting](sorting/) | 排序可视化 | A step-by-step sorting visualizer | Learning, asking about pasted code |
@@ -28,6 +28,8 @@ Every starter follows the same rules, so the coding agent and the preview pane c
 - Each folder has a short README that says where things are, for the agent as much as for people.
 
 To add a starter, add its folder and an entry in `workspaces.json`; the folder name is the workspace name. An
-entry may also have `voice`: lines the web app adds to the voice model's system prompt (as memories) on calls to
+entry's `titles` and `about` (`what` it is, what to `interact` with) are `{"en": …, "zh-CN": …}` objects: the web
+app shows them in the interface language, on the workspace's card and above its preview. An entry may also have
+`voice`: lines the web app adds to the voice model's system prompt (as memories) on calls to
 that workspace. drwuz uses them so the voice model hands "go to the news page" to the computer instead of saying
 it cannot open a browser.

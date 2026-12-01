@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {basename} from 'node:path';
+import {PASTE_SUMMARY_PROMPT, SUMMARY_MAX_TOKENS} from '@amphionlive/core/user-input';
 import {TaskReporter} from '@amphionlive/core/task-reporter';
 import type {
   ApprovalView,
@@ -186,6 +187,43 @@ export class DshHarnessAdapter implements HarnessAdapter {
     if (typeof directory === 'string' && directory)
       items.push({role: 'user', content: workspaceLine(directory)});
     return items;
+  }
+
+  /** One standalone call on the selected DSH model, outside the agent turn and its history. */
+  async summarizeText(text: string, signal: AbortSignal): Promise<string> {
+    const llm = this.ctx.get('llm');
+    const selection = this.ctx.get('sessionProjections')?.stateOf(this.session, 'modelSelection');
+    const route =
+      selection?.pending ??
+      selection?.lastUsed ??
+      this.ctx.get('agentDefaultModel')?.currentSelection();
+    if (!llm || !route) throw new Error('No DSH model is available for the paste summary.');
+    const blocks = new Map<number, string>();
+    const stream = llm.stream({
+      provider: route.provider,
+      model: route.model,
+      system: PASTE_SUMMARY_PROMPT,
+      messages: [{role: 'user', content: [{type: 'text', text}]}],
+      maxTokens: SUMMARY_MAX_TOKENS,
+      signal,
+    });
+    for await (const chunk of stream) {
+      signal.throwIfAborted();
+      if (chunk.type === 'text-delta' && chunk.index !== undefined) {
+        blocks.set(chunk.index, (blocks.get(chunk.index) ?? '') + (chunk.text ?? ''));
+      } else if (
+        chunk.type === 'block-end' &&
+        chunk.block?.type === 'text' &&
+        chunk.index !== undefined
+      ) {
+        blocks.set(chunk.index, chunk.block.text ?? '');
+      } else if (chunk.type === 'finish') {
+        if (chunk.reason?.kind === 'stop' || chunk.reason?.kind === 'max-tokens')
+          return [...blocks.values()].join('');
+        throw new Error(`Paste summary ended with ${chunk.reason?.kind}.`);
+      }
+    }
+    throw new Error('Paste summary ended without a finish frame.');
   }
 
   async submit(input: Submission): Promise<TaskId> {

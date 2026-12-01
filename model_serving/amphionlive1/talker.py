@@ -42,7 +42,7 @@ from amphionlive1.greeting import render_cloned_greeting
 from amphionlive1.layout import DOTS_SR, SR
 
 
-DEFAULT_INITIAL_SILENCE_PATCHES = 2
+DEFAULT_INITIAL_SILENCE_PATCHES = 1
 DEFAULT_REPLY_OVERLAP = 'queue'
 DEFAULT_REPLY_GAP_MS = 200
 DEFAULT_RUN_AHEAD_MS = 1000
@@ -742,13 +742,13 @@ def _talker_main(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: floa
     exit_with_parent()
     parent = os.getppid()
     torch.set_grad_enabled(False)
-    from transformers import AutoTokenizer
+    from amphionlive1.checkpoint import checkpoint_hidden_size
     device = torch.device('cuda')
     t = time.time()
     # Weights in host memory first, cast, then onto the GPU: loading dots in fp32 on the GPU and casting there peaks
     # at about twice its bf16 size, which a server sharing the card (a standby beside the live one) cannot spare.
     dots = dx.load_dots(cfg['dots_path'], 'cpu')
-    bridge = (dx.ThinkerTalkerBridge(int(cfg.get('thinker_hidden_size', 4096)),
+    bridge = (dx.ThinkerTalkerBridge(checkpoint_hidden_size(checkpoint, cfg),
                                      int(dots.core.llm.config.hidden_size)).to(device)
               if dx.talker_bridge_enabled(cfg) else None)
     source = dx.talker_weights(Path(checkpoint), cfg.get('talker_from'))
@@ -765,7 +765,7 @@ def _talker_main(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: floa
     dots.to(device)
     if optimize:
         dots.set_optimize(True)
-    model = types.SimpleNamespace(dots=dots, bridge=bridge, mimo_tokenizer=AutoTokenizer.from_pretrained(cfg['mimo_path']))
+    model = types.SimpleNamespace(dots=dots, bridge=bridge, mimo_tokenizer=dx.load_thinker_tokenizer(cfg, checkpoint))
     if cpu_threads > 0:
         # Before the warm-up: torch.compile guards on the thread count, so changing it later makes every warmed-up
         # graph recompile during live replies (5-20 s stalls).
@@ -886,7 +886,7 @@ def _pool_main(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
 def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float, optimize: bool,
                warmup_patches: int, inbox, outbox, cpu_threads: int, device: str, options: dict):
     torch.set_grad_enabled(False)
-    from transformers import AutoTokenizer
+    from amphionlive1.checkpoint import checkpoint_hidden_size
     device = torch.device(device)
     if device.type == 'cuda' and device.index is not None:
         torch.cuda.set_device(device)
@@ -894,7 +894,7 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
     # Weights in host memory first, cast, then onto the GPU: loading dots in fp32 on the GPU and casting there peaks
     # at about twice its bf16 size, which a server sharing the card (a standby beside the live one) cannot spare.
     dots = dx.load_dots(cfg['dots_path'], 'cpu')
-    bridge = (dx.ThinkerTalkerBridge(int(cfg.get('thinker_hidden_size', 4096)),
+    bridge = (dx.ThinkerTalkerBridge(checkpoint_hidden_size(checkpoint, cfg),
                                      int(dots.core.llm.config.hidden_size)).to(device)
               if dx.talker_bridge_enabled(cfg) else None)
     source = dx.talker_weights(Path(checkpoint), cfg.get('talker_from'))
@@ -936,7 +936,7 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
         stepper = BatchedDotsStep(llm_rows, dit=dit, enc=enc)
     if options.get('vocoder_bf16'):
         dots.vocoder.decoder.to(torch.bfloat16)
-    model = types.SimpleNamespace(dots=dots, bridge=bridge, mimo_tokenizer=AutoTokenizer.from_pretrained(cfg['mimo_path']))
+    model = types.SimpleNamespace(dots=dots, bridge=bridge, mimo_tokenizer=dx.load_thinker_tokenizer(cfg, checkpoint))
     if cpu_threads > 0:
         torch.set_num_threads(cpu_threads)
     tag_spec = talker_tags.spec(cfg.get('talker_tags'))

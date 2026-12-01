@@ -73,7 +73,7 @@ export class ControlApi {
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data.ok === false) {
       throw Object.assign(new Error(data.message || t('api.failed', {status: response.status})),
-        {code: data.error, status: response.status, hint: data.hint, output: data.output, changes: data.changes});
+        {code: data.error, status: response.status, hint: data.hint, output: data.output, changes: data.changes, command: data.command});
     }
     return data;
   }
@@ -90,13 +90,13 @@ function steps(lines, copy) {
     : h('p.body-14', line)));
 }
 
-function hostState(host) {
+export function hostState(host) {
   if (!host.installed) {
     return {state: 'disabled', badge: host.id === 'dsh' ? t('host.noDsh') : t('host.notInstalled', {name: host.name}),
       sub: host.reason ?? ''};
   }
   const own = [host.version && `${host.name} ${host.version}`, host.plugin.installed &&
-    `LiveCode ${host.plugin.version ?? ''}`.trim()].filter(Boolean).join(' · ');
+    `AmphionLive ${host.plugin.version ?? ''}`.trim()].filter(Boolean).join(' · ');
   if (host.id === 'pi') {
     return host.plugin.installed
       ? {state: 'active', badge: t('host.configured'), sub: `${own} · ${host.plugin.route === 'npm' ? t('host.published') : t('host.source')}`}
@@ -143,7 +143,10 @@ function confirmText(host) {
 }
 
 export class ControlView {
-  /** ui: {toast(text), confirm({title, body, action, note}) -> Promise<bool>, copy(text)} */
+  /**
+   * root: one element for every part, or {alert, hosts, models, settings, updates}, an element for each.
+   * ui: {toast(text), confirm({title, body, action, note}) -> Promise<bool>, copy(text)}
+   */
   constructor(root, api, ui) {
     this.root = root;
     this.api = api;
@@ -157,6 +160,9 @@ export class ControlView {
     this.draft = undefined; // the settings form while it differs from what was read
     this.saving = false;
     this.saveResult = undefined;
+    this.openHosts = new Set(); // host rows opened to their details, kept open across redraws
+    this.openGuides = new Set(); // host rows showing how to install from source (Set up)
+    this.launchFolder = '~';
   }
 
   /** The token is good: the entry may be shown. */
@@ -205,7 +211,10 @@ export class ControlView {
 
   /** Redraws one part (or all): a host check finishing must not take the focus out of the settings form. */
   render(part) {
-    if (!this.slots) {
+    if (!this.slots && typeof this.root.replaceChildren !== 'function') {
+      // Each part in a place of its own (the settings page splits them between the front end and the backend).
+      this.slots = {...this.root};
+    } else if (!this.slots) {
       this.slots = {alert: h('div'), hosts: h('div'), models: h('div'), settings: h('div'), updates: h('div')};
       this.root.replaceChildren(
         h('p.body-14', t('intro')),
@@ -244,7 +253,7 @@ export class ControlView {
     const running = this.running === host.id;
     const done = state.state === 'active';
     const action = host.configurable && !done
-      ? h('button.btn.btn-primary.btn-48.host-action', {type: 'button', disabled: Boolean(this.running),
+      ? h('button.btn.btn-primary.btn-44.host-action', {type: 'button', disabled: Boolean(this.running),
         onclick: () => this.configure(host)}, running ? t('hosts.configuring') : (['pi', 'dsh'].includes(host.id) ? t('hosts.install') : t('hosts.configure')))
       : null;
     const warning = host.id === 'dsh' && host.running && host.configurable && !done && !running
@@ -253,12 +262,79 @@ export class ControlView {
       ? h('details.host-steps', h('summary', t('hosts.manual')), steps(host.manual, text => this.ui.copy(text)),
         host.reason && host.installed ? h('p.note', host.reason) : null)
       : null;
-    return h('div.host', {'data-host': host.id},
-      h('div.host-head',
-        h('div.item-text', h('span.item-title', host.name), state.sub ? h('span.item-sub', state.sub) : null),
-        badge(state.state, state.badge)),
-      action, warning, running ? h('p.note', {role: 'status'}, t('hosts.running')) : null,
-      result ? this.renderResult(result) : null, manual);
+    // Only one host is the agent backend at a time: of those set up, one is picked (ui.chosenHost), the rest wait.
+    const chosen = done && this.ui.chosenHost?.() === host.id;
+    const pick = done && this.ui.chooseHost
+      ? h('input.host-pick', {type: 'radio', name: 'agent-backend', checked: chosen, title: t('hosts.pick', {name: host.name}),
+        'aria-label': t('hosts.pick', {name: host.name}), onclick: event => {
+          event.stopPropagation();
+          this.ui.chooseHost(host.id);
+          this.render('hosts');
+        }})
+      : null;
+    // Set up: every way to install into this host, in the row: one click where 本机配置 can do it, then from source,
+    // for a coding agent or by hand (ui.installGuide).
+    const guide = this.ui.installGuide?.(host.id) ?? null;
+    const setupOpen = this.openGuides.has(host.id);
+    const setup = action || manual || guide ? h('button.pill-btn.host-setup', {type: 'button', 'aria-expanded': String(setupOpen),
+      onclick: event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (setupOpen) this.openGuides.delete(host.id);
+        else {
+          this.openGuides.add(host.id);
+          this.openHosts.add(host.id);
+        }
+        this.render('hosts');
+      }}, t('hosts.setup')) : null;
+    const panel = setupOpen ? h('div.host-guide', action, warning, manual,
+      guide ? h('span.label', t('hosts.fromSource')) : null, guide) : null;
+    // A row opens to what the host runs on: its program, the plugin, the model its agent uses, the voice model.
+    const details = host.details?.length
+      ? h('dl.host-details', host.details.map(row => h('div', h('dt', row.label), h(row.mono ? 'dd.mono' : 'dd', row.value)))) : null;
+    return h('details.host', {'data-host': host.id, open: this.openHosts.has(host.id),
+      ontoggle: event => (event.currentTarget.open ? this.openHosts.add(host.id) : this.openHosts.delete(host.id))},
+    h('summary.host-head', pick,
+      h('div.item-text', h('span.item-title', host.name), state.sub ? h('span.item-sub', state.sub) : null),
+      chosen ? badge('active', t('host.active')) : badge(done ? 'idle' : state.state, state.badge), setup),
+    details, panel, host.launchable ? this.renderLaunch(host) : null,
+    running ? h('p.note', {role: 'status'}, t('hosts.running')) : null,
+    result ? this.renderResult(result) : null);
+  }
+
+  /** Launch: the host in a new terminal window, in a folder, with voice on as it starts. */
+  renderLaunch(host) {
+    const result = this.results[`launch:${host.id}`];
+    const folder = h('input.input.mono', {value: this.launchFolder, placeholder: '~/projects/my-site', autocomplete: 'off',
+      spellcheck: 'false', 'aria-label': t('launch.folder'), oninput: event => { this.launchFolder = event.target.value; }});
+    return h('div.host-launch',
+      h('span.label', t('launch.title')),
+      h('div.row-10', folder, h('button.btn.btn-primary.btn-44', {type: 'button', disabled: Boolean(this.running),
+        onclick: () => this.launch(host)}, t('launch.button')),
+      h('button.btn.btn-outline.btn-44', {type: 'button', disabled: Boolean(this.running), title: t('launch.signInNote'),
+        onclick: () => this.launch(host, {signIn: true})}, t('launch.signIn'))),
+      h('p.note', t('launch.note', {name: host.name})),
+      result ? this.renderResult(result) : null);
+  }
+
+  /**
+   * Launch, or Sign in & launch: Pi signs in to the account first (/live login), and voice comes on once its code is
+   * approved; this page approves it by itself when it is signed in to that account (ui.watchLogin).
+   */
+  async launch(host, {signIn = false} = {}) {
+    const key = `launch:${host.id}`;
+    this.results[key] = undefined;
+    try {
+      const approveHere = signIn && Boolean(this.ui.canApproveLogin?.());
+      const data = await this.api.call('POST', `/control/hosts/${host.id}/launch`, {folder: this.launchFolder, signIn, approveHere});
+      this.results[key] = {ok: true, message: signIn ? `${data.message} ${t(approveHere ? 'launch.signInHere' : 'launch.signInBrowser')}` : data.message};
+      this.ui.chooseHost?.(host.id); // the host just launched is the one at work
+      if (signIn) this.ui.watchLogin?.();
+    } catch (error) {
+      this.results[key] = {ok: false, message: error.message, output: error.output,
+        hint: error.command ? t('launch.manual', {command: error.command}) : undefined};
+    }
+    this.render('hosts');
   }
 
   renderResult(result) {
@@ -414,6 +490,11 @@ export class ControlView {
     if (FLEXISLM.includes(d.provider)) {
       fields.push(field('websocketUrl', t('settings.websocketUrl'), {type: 'url', required: true, placeholder: webModel ?? 'ws://127.0.0.1:8765'},
         webModel && !d.websocketUrl ? t('settings.websocketHint') : null));
+      // A hosted server (live.amphiondev.com) takes an SK; this page and the hosts send it, a model server of
+      // your own needs none.
+      fields.push(field('apiKey', t('settings.serverKey', {env: config.apiKey?.env ?? 'LIVECODE_REALTIME_API_KEY'}),
+        {type: 'password', placeholder: config.apiKey?.set ? t('settings.keySaved') : t('settings.optional'), autocomplete: 'new-password'},
+        t('settings.serverKeyNote')));
       fields.push(h('div.stack-8', h('span.label', t('settings.voice')), h('div.chips', {role: 'radiogroup', 'aria-label': t('settings.voice')},
         FLEXISLM_VOICES.map(voice => h('button.chip', {type: 'button', role: 'radio',
           'aria-checked': String((d.voice || 'serena') === voice.id),
@@ -466,7 +547,7 @@ export class ControlView {
       for (const key of shown) frontend[key] = d[key] || null;
     }
     const body = {frontend, language: d.language};
-    if (d.provider === 'openai-realtime' && d.apiKey && d.apiKey !== MASK) body.apiKey = d.apiKey;
+    if ((d.provider === 'openai-realtime' || FLEXISLM.includes(d.provider)) && d.apiKey && d.apiKey !== MASK) body.apiKey = d.apiKey;
     this.saving = true;
     this.saveResult = undefined;
     this.render('settings');

@@ -1,0 +1,503 @@
+"""End-to-end 3-stage AmphionLive-1.0 MLX full-duplex engine (Perception -> Thinker -> Talker)."""
+
+from __future__ import annotations
+
+import logging
+import time
+import wave
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Literal
+
+import mlx.core as mx
+import numpy as np
+import soundfile as sf
+
+from .perception import MLXPerceptionStage, PerceptionFrameResult, PerceptionSession
+from .spec import (
+    FRAME_DURATION_MS,
+    FRAME_SAMPLES,
+    INPUT_SAMPLE_RATE_HZ,
+    OUTPUT_SAMPLE_RATE_HZ,
+    PCM16_AMPLITUDE_SCALE,
+    AmphionLiveSpec,
+    PromptLanguage,
+    SessionMode,
+    discover_packaged_voices,
+)
+from .talker import (
+    DEFAULT_LEAD_TRIM_MS,
+    DEFAULT_ODE_STEPS,
+    DotsTalkerMLX,
+    MlxAudioTalkerBackend,
+    TalkerFrameInput,
+    TalkerStepOutput,
+    resample_audio_np,
+)
+from .thinker import MLXThinkerStage, ParsedToolCall, ThinkerFrameResult, ThinkerSessionState
+
+logger = logging.getLogger(__name__)
+
+TalkerBackendKind = Literal["dots", "mlx-audio", "none"]
+
+
+@dataclass(kw_only=True)
+class DuplexFrameOutput:
+    """Combined Perception + Thinker + Talker output for one 80 ms audio frame."""
+
+    frame_index: int
+    eos: bool = False
+    reply_id: int | None = None
+    reply_started: bool = False
+    reply_forced: bool = False
+    text_delta: str = ""
+    reply_text: str = ""
+    reply_finished: bool = False
+    reply_done_reason: str | None = None
+    previous_reply_finished: bool = False
+    previous_reply_id: int | None = None
+    previous_reply_text: str = ""
+    previous_reply_done_reason: str | None = None
+    yield_fired: bool = False
+    yield_prob: float = 0.0
+    tool_calls: list[ParsedToolCall] = field(default_factory=list)
+    pcm_patches: list[bytes] = field(default_factory=list)
+    output_sample_rate_hz: int = OUTPUT_SAMPLE_RATE_HZ
+    perception_ms: float = 0.0
+    thinker_ms: float = 0.0
+    talker_ms: float = 0.0
+    dots_llm_ms: float = 0.0
+    dit_ode_ms: float = 0.0
+    patch_encoder_ms: float = 0.0
+    vocoder_ms: float = 0.0
+    total_ms: float = 0.0
+    tokens_generated: int = 0
+
+
+@dataclass
+class DuplexSession:
+    """Per-conversation state spanning Perception, Thinker, and Talker."""
+
+    session_id: str
+    mode: SessionMode
+    language: PromptLanguage
+    voice: str
+    perception: PerceptionSession
+    thinker: ThinkerSessionState
+    talker: dict[str, Any] | None
+    frame_counter: int = 0
+
+
+class AmphionLiveMLXEngine:
+    """Single-process Apple Silicon MLX full-duplex engine for AmphionLive-1.0."""
+
+    def __init__(
+        self,
+        model_dir: str | Path,
+        *,
+        talker_backend: TalkerBackendKind = "mlx-audio",
+        ode_steps: int = DEFAULT_ODE_STEPS,
+        lead_trim_ms: int = DEFAULT_LEAD_TRIM_MS,
+        default_voice: str = "serena",
+        output_sample_rate_hz: int = OUTPUT_SAMPLE_RATE_HZ,
+        mlx_audio_model: str = "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit",
+        talker_dtype: mx.Dtype = mx.float16,
+        talker_llm_bits: int | None = None,
+        perception_bits: int | None = 8,
+    ) -> None:
+        self.model_dir = Path(model_dir).expanduser().resolve()
+        self.spec = AmphionLiveSpec.from_model_dir(self.model_dir)
+        self.talker_backend_kind: TalkerBackendKind = talker_backend
+        self.ode_steps = int(ode_steps)
+        self.default_voice = default_voice
+        self.output_sample_rate_hz = int(output_sample_rate_hz)
+        self.voices = discover_packaged_voices(self.model_dir)
+
+        t0 = time.perf_counter()
+        logger.info("Loading MLX Perception from %s (bits=%s)...", self.spec.encoder_dir, perception_bits)
+        self.perception = MLXPerceptionStage.from_model_dir(
+            self.spec.encoder_dir,
+            encoder_prime_frames=self.spec.encoder_prime_frames,
+            user_frame_lag=self.spec.user_frame_lag,
+            num_lookahead_tokens=self.spec.num_lookahead_tokens,
+            quantize_bits=perception_bits,
+        )
+        t1 = time.perf_counter()
+        logger.info("Loading MLX Thinker from %s...", self.spec.thinker_dir)
+        self.thinker = MLXThinkerStage.from_model_dir(self.model_dir)
+        t2 = time.perf_counter()
+
+        self.talker: DotsTalkerMLX | MlxAudioTalkerBackend | None
+        if talker_backend == "dots":
+            logger.info("Loading pure-MLX dots.tts Talker (ode_steps=%d)...", self.ode_steps)
+            self.talker = DotsTalkerMLX(
+                self.model_dir,
+                ode_steps=self.ode_steps,
+                output_sample_rate_hz=self.output_sample_rate_hz,
+                default_voice=default_voice,
+                lead_trim_ms=lead_trim_ms,
+                dtype=talker_dtype,
+                quantize_llm_bits=talker_llm_bits,
+            )
+        elif talker_backend == "mlx-audio":
+            logger.info("Loading mlx-audio Flash Talker (%s)...", mlx_audio_model)
+            self.talker = MlxAudioTalkerBackend(
+                model_id=mlx_audio_model,
+                output_sample_rate_hz=self.output_sample_rate_hz,
+                default_voice=default_voice,
+                use_number_words=self.spec.talker_number_words,
+            )
+        elif talker_backend == "none":
+            self.talker = None
+        else:
+            raise ValueError(f"Unsupported talker_backend: {talker_backend!r}")
+        t3 = time.perf_counter()
+        self.load_timings_s = {
+            "perception_s": round(t1 - t0, 2),
+            "thinker_s": round(t2 - t1, 2),
+            "talker_s": round(t3 - t2, 2),
+            "total_s": round(t3 - t0, 2),
+        }
+        logger.info("AmphionLive MLX engine ready: %s", self.load_timings_s)
+
+    def open_session(
+        self,
+        session_id: str = "default",
+        *,
+        mode: SessionMode = "qa",
+        language: PromptLanguage = "en",
+        voice: str | None = None,
+        instructions: str = "",
+        base_prompt: bool = True,
+        memories: Sequence[str] = (),
+        decode_overrides: Mapping[str, Any] | None = None,
+    ) -> DuplexSession:
+        resolved_voice = voice or self.default_voice
+        return DuplexSession(
+            session_id=session_id,
+            mode=mode,
+            language=language,
+            voice=resolved_voice,
+            perception=self.perception.new_session(),
+            thinker=self.thinker.new_session(
+                mode=mode,
+                language=language,
+                instructions=instructions,
+                base_prompt=base_prompt,
+                memories=memories,
+                decode_overrides=decode_overrides,
+            ),
+            talker=self.talker.new_session(resolved_voice) if self.talker is not None else None,
+        )
+
+    def queue_text_insert(self, session: DuplexSession, role: str, text: str) -> None:
+        self.thinker.queue_insert(session.thinker, role, text)
+
+    def step_pcm16_frame(
+        self,
+        session: DuplexSession,
+        pcm16_bytes: bytes,
+        *,
+        eos: bool = False,
+    ) -> DuplexFrameOutput:
+        if len(pcm16_bytes) == 0:
+            pcm_f32: np.ndarray | None = None
+        else:
+            pcm_f32 = (
+                np.frombuffer(pcm16_bytes, dtype="<i2").astype(np.float32) / PCM16_AMPLITUDE_SCALE
+            )
+        return self.step_float32_frame(session, pcm_f32, eos=eos)
+
+    def step_float32_frame(
+        self,
+        session: DuplexSession,
+        pcm_f32: np.ndarray | None,
+        *,
+        eos: bool = False,
+    ) -> DuplexFrameOutput:
+        """Advance all 3 stages by one 80 ms frame (1280 samples @ 16 kHz)."""
+        t0 = time.perf_counter()
+
+        if pcm_f32 is not None and pcm_f32.size > 0:
+            if pcm_f32.size < FRAME_SAMPLES:
+                pcm_f32 = np.pad(pcm_f32, (0, FRAME_SAMPLES - pcm_f32.size))
+            p_res: PerceptionFrameResult = self.perception.step_block(
+                session.perception, pcm_f32[:FRAME_SAMPLES]
+            )
+            enc_frame = p_res.encoder_frame
+            block_rms = p_res.block_rms
+            is_listening = p_res.is_listening_speech
+            is_talking_over = p_res.is_talking_over_speech
+            p_ms = p_res.total_ms
+        else:
+            enc_frame = None
+            block_rms = 0.0
+            is_listening = False
+            is_talking_over = False
+            p_ms = 0.0
+
+        has_talker = self.talker is not None and session.talker is not None
+        th_res: ThinkerFrameResult = self.thinker.step_frame(
+            session.thinker,
+            enc_frame,
+            block_rms=block_rms,
+            is_listening_speech=is_listening,
+            is_talking_over_speech=is_talking_over,
+            has_talker=has_talker,
+            eos=eos,
+        )
+
+        if has_talker:
+            assert self.talker is not None and session.talker is not None
+            tk_in = TalkerFrameInput(
+                frame_index=th_res.frame_index,
+                eos=eos,
+                reply_id=th_res.reply_id,
+                reply_started=th_res.reply_started,
+                reply_forced=th_res.reply_forced,
+                speech_delay_frames=th_res.speech_delay_frames,
+                reply_token_id=th_res.reply_token_id,
+                reply_text_delta=th_res.reply_text_delta,
+                reply_text=th_res.reply_text,
+                reply_finished=th_res.reply_finished,
+                reply_done_reason=th_res.reply_done_reason,
+                previous_reply_finished=th_res.previous_reply_finished,
+                previous_reply_id=th_res.previous_reply_id,
+                previous_reply_text=th_res.previous_reply_text,
+                previous_reply_done_reason=th_res.previous_reply_done_reason,
+                yield_fired=th_res.yield_fired,
+                yield_prob=th_res.yield_prob,
+            )
+            tk_res: TalkerStepOutput = self.talker.step_frame(session.talker, tk_in)
+        else:
+            tk_res = TalkerStepOutput()
+
+        out_reply_id = th_res.reply_id
+        out_reply_text = th_res.reply_text
+        out_reply_finished = th_res.reply_finished
+        out_reply_done_reason = th_res.reply_done_reason or tk_res.reply_done_reason
+
+        if has_talker:
+            if (
+                th_res.reply_finished
+                and th_res.reply_done_reason == "eos"
+                and not th_res.yield_fired
+                and not eos
+                and session.thinker.active_reply is not None
+            ):
+                # Keep reply open (and Thinker yield armed) until Talker finishes speaking its audio.
+                out_reply_finished = False
+                out_reply_done_reason = None
+            if tk_res.reply_done_reason == "eos":
+                cleared = self.thinker.finish_spoken_reply(session.thinker)
+                if cleared is not None:
+                    out_reply_id, out_reply_text = cleared
+                    out_reply_finished = True
+                    out_reply_done_reason = "eos"
+            elif tk_res.reply_done_reason in ("yield", "session_end"):
+                self.thinker.finish_spoken_reply(session.thinker)
+
+        session.frame_counter += 1
+        total_ms = (time.perf_counter() - t0) * 1000.0
+        return DuplexFrameOutput(
+            frame_index=th_res.frame_index,
+            eos=eos,
+            reply_id=out_reply_id,
+            reply_started=th_res.reply_started,
+            reply_forced=th_res.reply_forced,
+            text_delta=th_res.reply_text_delta,
+            reply_text=out_reply_text,
+            reply_finished=out_reply_finished,
+            reply_done_reason=out_reply_done_reason,
+            previous_reply_finished=th_res.previous_reply_finished,
+            previous_reply_id=th_res.previous_reply_id,
+            previous_reply_text=th_res.previous_reply_text,
+            previous_reply_done_reason=th_res.previous_reply_done_reason,
+            yield_fired=th_res.yield_fired,
+            yield_prob=th_res.yield_prob,
+            tool_calls=th_res.tool_calls,
+            pcm_patches=tk_res.pcm_patches,
+            output_sample_rate_hz=self.output_sample_rate_hz,
+            perception_ms=p_ms,
+            thinker_ms=th_res.total_ms,
+            talker_ms=tk_res.total_ms,
+            dots_llm_ms=tk_res.dots_llm_ms,
+            dit_ode_ms=tk_res.dit_ode_ms,
+            patch_encoder_ms=tk_res.patch_encoder_ms,
+            vocoder_ms=tk_res.vocoder_ms,
+            total_ms=total_ms,
+            tokens_generated=th_res.tokens_generated,
+        )
+
+    def run_wav_file(
+        self,
+        input_wav: str | Path,
+        *,
+        output_wav: str | Path | None = None,
+        stereo_duplex_wav: str | Path | None = None,
+        mode: SessionMode = "qa",
+        language: PromptLanguage = "en",
+        voice: str | None = None,
+        tail_silence_s: float = 3.0,
+        max_seconds: float | None = None,
+        decode_overrides: Mapping[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Run full offline 80 ms full-duplex inference on a WAV file and collect metrics."""
+        wav_data, sr = sf.read(str(input_wav), dtype="float32", always_2d=True)
+        mono = wav_data.mean(axis=1)
+        if sr != INPUT_SAMPLE_RATE_HZ:
+            mono = resample_audio_np(mono, sr, INPUT_SAMPLE_RATE_HZ)
+        if max_seconds is not None:
+            mono = mono[: int(max_seconds * INPUT_SAMPLE_RATE_HZ)]
+        if tail_silence_s > 0:
+            mono = np.concatenate(
+                [mono, np.zeros(int(tail_silence_s * INPUT_SAMPLE_RATE_HZ), dtype=np.float32)]
+            )
+
+        n_frames = (len(mono) + FRAME_SAMPLES - 1) // FRAME_SAMPLES
+        padded = np.pad(mono, (0, n_frames * FRAME_SAMPLES - len(mono)))
+
+        mx.reset_peak_memory()
+        sess = self.open_session(
+            session_id="offline-wav",
+            mode=mode,
+            language=language,
+            voice=voice,
+            decode_overrides=decode_overrides,
+        )
+
+        # Track frame-aligned output audio timeline at output_sample_rate_hz
+        out_samples_per_frame = self.output_sample_rate_hz * FRAME_DURATION_MS // 1000
+        assistant_timeline = np.zeros(
+            (n_frames + 40) * out_samples_per_frame, dtype=np.float32
+        )
+        write_cursor = 0
+        raw_out_chunks: list[np.ndarray] = []
+
+        events: list[dict[str, Any]] = []
+        replies: list[dict[str, Any]] = []
+        active_reply_start_frame: int | None = None
+        first_audio_frame: int | None = None
+        ttfa_ms_list: list[float] = []
+        reply_start_time_s: float | None = None
+
+        p_times: list[float] = []
+        th_times: list[float] = []
+        tk_times: list[float] = []
+        tk_active_times: list[float] = []
+        total_tokens = 0
+        total_backbone_s = 0.0
+        total_audio_samples = 0
+        total_talker_compute_s = 0.0
+
+        t_run_start = time.perf_counter()
+        for fi in range(n_frames):
+            block = padded[fi * FRAME_SAMPLES : (fi + 1) * FRAME_SAMPLES]
+            out = self.step_float32_frame(sess, block, eos=(fi == n_frames - 1))
+            if fi >= 2:  # exclude initial system-prompt prefill + Metal warmup from steady-state avg
+                p_times.append(out.perception_ms)
+                th_times.append(out.thinker_ms)
+                tk_times.append(out.talker_ms)
+                total_tokens += out.tokens_generated
+                total_backbone_s += out.thinker_ms / 1000.0
+
+            if out.reply_started:
+                active_reply_start_frame = out.frame_index
+                first_audio_frame = None
+                reply_start_time_s = time.perf_counter()
+                events.append({"frame": out.frame_index, "type": "reply.started", "reply_id": out.reply_id})
+            if out.yield_fired:
+                events.append(
+                    {"frame": out.frame_index, "type": "yield", "prob": round(out.yield_prob, 4)}
+                )
+            if out.reply_finished:
+                replies.append(
+                    {
+                        "reply_id": out.reply_id,
+                        "start_frame": active_reply_start_frame,
+                        "end_frame": out.frame_index,
+                        "reason": out.reply_done_reason,
+                        "text": out.reply_text,
+                    }
+                )
+                events.append(
+                    {
+                        "frame": out.frame_index,
+                        "type": "reply.done",
+                        "reason": out.reply_done_reason,
+                        "text": out.reply_text,
+                    }
+                )
+                active_reply_start_frame = None
+            if out.dots_llm_ms > 0.0 or out.dit_ode_ms > 0.0 or out.vocoder_ms > 0.0 or out.pcm_patches:
+                total_talker_compute_s += out.talker_ms / 1000.0
+            if out.pcm_patches:
+                tk_active_times.append(out.talker_ms)
+                if first_audio_frame is None and reply_start_time_s is not None:
+                    first_audio_frame = out.frame_index
+                    ttfa_ms_list.append((time.perf_counter() - reply_start_time_s) * 1000.0)
+                frame_sample_start = fi * out_samples_per_frame
+                if write_cursor < frame_sample_start:
+                    write_cursor = frame_sample_start
+                for patch_bytes in out.pcm_patches:
+                    arr = np.frombuffer(patch_bytes, dtype="<i2").astype(np.float32) / PCM16_AMPLITUDE_SCALE
+                    raw_out_chunks.append(arr)
+                    total_audio_samples += arr.size
+                    end = write_cursor + arr.size
+                    if end > assistant_timeline.size:
+                        assistant_timeline = np.pad(
+                            assistant_timeline, (0, end - assistant_timeline.size + out_samples_per_frame * 10)
+                        )
+                    assistant_timeline[write_cursor:end] = arr
+                    write_cursor = end
+
+        wall_s = time.perf_counter() - t_run_start
+        peak_gb = mx.get_peak_memory() / (1024**3)
+        audio_out_s = total_audio_samples / float(self.output_sample_rate_hz)
+        talker_rtf = (total_talker_compute_s / audio_out_s) if audio_out_s > 0 else 0.0
+
+        # Save assistant-only WAV
+        if output_wav is not None:
+            out_path = Path(output_wav)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_audio = (
+                np.concatenate(raw_out_chunks)
+                if raw_out_chunks
+                else np.zeros(self.output_sample_rate_hz // 2, dtype=np.float32)
+            )
+            sf.write(str(out_path), out_audio, self.output_sample_rate_hz, subtype="PCM_16")
+
+        # Save stereo duplex WAV (L = user 48k, R = assistant 48k aligned in time)
+        if stereo_duplex_wav is not None:
+            st_path = Path(stereo_duplex_wav)
+            st_path.parent.mkdir(parents=True, exist_ok=True)
+            user_48k = resample_audio_np(padded, INPUT_SAMPLE_RATE_HZ, self.output_sample_rate_hz)
+            total_len = max(user_48k.size, write_cursor)
+            left = np.pad(user_48k, (0, total_len - user_48k.size))
+            right = assistant_timeline[:total_len]
+            if right.size < total_len:
+                right = np.pad(right, (0, total_len - right.size))
+            stereo = np.stack([left, right], axis=-1)
+            sf.write(str(st_path), stereo, self.output_sample_rate_hz, subtype="PCM_16")
+
+        return {
+            "input_wav": str(input_wav),
+            "output_wav": str(output_wav) if output_wav else None,
+            "stereo_duplex_wav": str(stereo_duplex_wav) if stereo_duplex_wav else None,
+            "n_frames": n_frames,
+            "input_duration_s": round(n_frames * FRAME_DURATION_MS / 1000.0, 2),
+            "output_audio_s": round(audio_out_s, 2),
+            "wall_s": round(wall_s, 2),
+            "perception_ms_per_frame": round(float(np.mean(p_times)) if p_times else 0.0, 2),
+            "thinker_ms_per_frame": round(float(np.mean(th_times)) if th_times else 0.0, 2),
+            "thinker_p95_ms": round(float(np.percentile(th_times, 95)) if th_times else 0.0, 2),
+            "thinker_tok_s": round(total_tokens / max(total_backbone_s, 1e-6), 1),
+            "talker_ms_per_patch": round(float(np.mean(tk_active_times)) if tk_active_times else 0.0, 2),
+            "talker_rtf": round(talker_rtf, 3),
+            "talker_ttfa_ms": round(float(np.mean(ttfa_ms_list)) if ttfa_ms_list else 0.0, 1),
+            "peak_memory_gb": round(peak_gb, 2),
+            "replies": replies,
+            "events": events,
+            "yield_count": sum(1 for e in events if e["type"] == "yield"),
+        }

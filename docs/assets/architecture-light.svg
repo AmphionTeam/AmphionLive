@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="280" viewBox="0 0 920 280" role="img" aria-label="AmphionLive architecture">
+  <title>AmphionLive architecture</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 1 L9 5 L0 9 z" fill="#818b98"/>
+    </marker>
+  </defs>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <rect x="180" y="16" width="380" height="248" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+    <text x="198" y="40" font-size="11" font-weight="600" letter-spacing="1.2" fill="#59636e">YOUR COMPUTER</text>
+    <rect x="700" y="16" width="200" height="132" rx="14" fill="#f6f8fa" stroke="#d1d9e0"/>
+    <text x="718" y="40" font-size="11" font-weight="600" letter-spacing="1.2" fill="#59636e">GPU SERVER</text>
+
+    <rect x="20" y="62" width="110" height="68" rx="34" fill="#ffffff" stroke="#d1d9e0"/>
+    <text x="75" y="92" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">You</text>
+    <text x="75" y="112" text-anchor="middle" font-size="11" fill="#59636e">mic · speaker</text>
+
+    <rect x="205" y="58" width="330" height="76" rx="10" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+    <text x="370" y="90" text-anchor="middle" font-size="15" font-weight="600" fill="#0a3069">AmphionLive harness</text>
+    <text x="370" y="113" text-anchor="middle" font-size="12" fill="#59636e">plugin · audio engine · setup page</text>
+
+    <rect x="205" y="176" width="330" height="68" rx="10" fill="#ffffff" stroke="#d1d9e0"/>
+    <text x="370" y="205" text-anchor="middle" font-size="15" font-weight="600" fill="#1f2328">Your coding agent</text>
+    <text x="370" y="227" text-anchor="middle" font-size="12" fill="#59636e">Claude Code · Codex CLI · Pi · DSH</text>
+
+    <rect x="718" y="56" width="164" height="76" rx="10" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+    <text x="800" y="88" text-anchor="middle" font-size="15" font-weight="600" fill="#0a3069">AmphionLive-V1</text>
+    <text x="800" y="111" text-anchor="middle" font-size="12" fill="#59636e">full-duplex, 80 ms frames</text>
+
+    <rect x="700" y="176" width="200" height="68" rx="10" fill="none" stroke="#d1d9e0" stroke-dasharray="5 4"/>
+    <text x="800" y="205" text-anchor="middle" font-size="14" font-weight="600" fill="#1f2328">Cloud realtime API</text>
+    <text x="800" y="227" text-anchor="middle" font-size="11" fill="#59636e">optional · OpenAI · Qwen · Azure</text>
+
+    <g stroke="#818b98" stroke-width="1.5" fill="none">
+      <line x1="132" y1="96" x2="202" y2="96" marker-start="url(#a)" marker-end="url(#a)"/>
+      <line x1="538" y1="95" x2="715" y2="94" marker-start="url(#a)" marker-end="url(#a)" stroke-width="2.5"/>
+      <line x1="370" y1="137" x2="370" y2="173" marker-start="url(#a)" marker-end="url(#a)"/>
+      <path d="M538 122 C 615 122, 620 210, 697 210" marker-start="url(#a)" marker-end="url(#a)" stroke-dasharray="5 4"/>
+    </g>
+    <g font-size="11" fill="#59636e">
+      <text x="155" y="87" text-anchor="middle">voice</text>
+      <text x="630" y="85" text-anchor="middle" font-weight="600">full-duplex audio</text>
+      <text x="630" y="112" text-anchor="middle">over SSH tunnel</text>
+      <text x="630" y="236" text-anchor="middle">WebRTC / WebSocket</text>
+    </g>
+  </g>
+</svg>

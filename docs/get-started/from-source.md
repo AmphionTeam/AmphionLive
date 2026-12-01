@@ -3,8 +3,8 @@
 Build LiveCode from a checkout, load it into Pi, Claude Code, Codex CLI or DSH, and start a
 first voice session.
 
-Use this route to work on LiveCode, to get [what 0.1.0 lacks](install.md#what-010-does-not-have),
-or for Codex CLI, which has no published package. Every step ends with a check: stop at the
+Use this route to work on LiveCode, or to get changes on `main` that the published 0.2.0
+does not have yet. Every step ends with a check: stop at the
 first that fails and see [troubleshooting.md](troubleshooting.md). Steps 4, 7 and 8 differ
 by host: follow only the part for yours. The published packages are in
 [install.md](install.md), the development loop in
@@ -46,12 +46,16 @@ Codex CLI hooks in `/hooks`, restarting your host and the first voice session (s
 voice models run remotely either way: `gpt-live-1-codex` on OpenAI's service, AmphionLive-V1
 on a GPU node you set up from [model_serving/README.md](../../model_serving/README.md).
 
+The installer links `~/.local/bin/amphionlive` to the web launcher in your checkout. Add
+`~/.local/bin` to your shell's `PATH` if needed, then run `amphionlive` from any directory
+and open the web link it prints. Pass `--open` to open the Local setup link automatically.
+
 ## Let your coding agent do it
 
 Paste this into a coding agent that can run shell commands, with your host filled in:
 
 ```text
-Set up LiveCode for <your host: Pi, Claude Code, Codex CLI or DSH> on this machine.
+Set up AmphionLive for <your host: Pi, Claude Code, Codex CLI, DSH or Browser> on this machine.
 
 1. Clone https://github.com/AmphionTeam/AmphionLive.git (ask me where if I haven't said),
    run ./scripts/install.sh --host <host> --dry-run in the clone, show me the plan, then run
@@ -64,8 +68,9 @@ Set up LiveCode for <your host: Pi, Claude Code, Codex CLI or DSH> on this machi
 4. DSH: quit it before editing its profile; keep every existing setting, only add LiveCode.
 5. Stop and tell me if a check fails and docs/get-started/troubleshooting.md doesn't
    fix it.
-6. For signing in, the browser audio check, restarting my host and the first voice session,
-   tell me exactly what to do and wait.
+6. Verify that my plugin loads or that the amphionlive command serves the browser client.
+   Walk me through any required sign-in, hook approval, or microphone permissions.
+   Show me how to start the first voice session.
 
 End with a short summary: what you installed, what you skipped, what I still need to do.
 ```
@@ -275,10 +280,10 @@ Settings, recordings and exports are shared by both routes and stay where they a
 | --- | --- | --- |
 | Pi | `pi remove npm:@amphionteam/livecode-pi`, then step 7 | `pi remove ./harness/hosts/pi`, then [install.md, step 4](install.md#4-add-livecode-to-your-host) |
 | Claude Code | pass the checkout's plugin folder to `--plugin-dir` instead | pass the published package's folder instead |
-| Codex CLI | no published package | no published package |
-| DSH | change the dependency to `link:/absolute/path/to/AmphionLive/harness/hosts/dsh` and run `pnpm --dir "$PROFILE" install` | change it to `npm:@amphionteam/livecode-dsh@^0.1.0`, run `pnpm --dir "$PROFILE" install`, and download the Electron runtime as in [install.md](install.md#dsh) |
+| Codex CLI | `livecode-codex uninstall` and `npm uninstall -g @amphionteam/livecode-codex`, then step 7 | `livecode-codex uninstall` and `pnpm remove --global @amphionlive/host-codex-cli`, then [install.md, step 4](install.md#codex-cli) |
+| DSH | change the dependency to `link:/absolute/path/to/AmphionLive/harness/hosts/dsh` and run `pnpm --dir "$PROFILE" install` | change it to `npm:@amphionteam/livecode-dsh@^0.2.0` and run `pnpm --dir "$PROFILE" install` ([install.md](install.md#dsh)) |
 
-Before switching to the published packages, remove `draft` and `switches.draft` from
+Before switching to a published 0.1.0, remove `draft` and `switches.draft` from
 `~/.config/livecode/config.json`, or 0.1.0 stops voice
 ([What 0.1.0 does not have](install.md#what-010-does-not-have) has the messages).
 
@@ -298,7 +303,8 @@ want. For DSH, only one of these lists anything:
 
 `livecode-codex uninstall` runs `codex plugin remove livecode-codex@livecode`, which removes
 the plugin and its cached copy but leaves the `livecode` marketplace registered; the second
-command removes that. Then delete the LiveCode folder.
+command removes that. If `~/.local/bin/amphionlive` links to this checkout, remove that link
+before deleting the LiveCode folder.
 
 ```bash
 pi list                     # Pi: no longer lists harness/hosts/pi

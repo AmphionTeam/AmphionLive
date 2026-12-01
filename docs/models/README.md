@@ -33,6 +33,7 @@ barge-in from the audio itself, and hands coding work to the agent with a traine
 | --- | --- |
 | [model_serving/README.md](../../model_serving/README.md) | Serving it: GPU node, environment, checkpoint and base models, server settings, tunnel, connecting a host, recordings, troubleshooting |
 | [amphionlive1/batched-engine.md](amphionlive1/batched-engine.md) | The batched server: several calls on one GPU, scheduling, hot swap, draining |
+| [amphionlive1/sglang-omni.md](amphionlive1/sglang-omni.md) | Serving AmphionLive-1.0 on SGLang-Omni (9B, 4B, and 1.7B) |
 | [amphionlive1/long-session.md](amphionlive1/long-session.md) | Calls longer than the context: user captions and in-place continuation |
 | [amphionlive1/conversation-runtime.md](amphionlive1/conversation-runtime.md) | Server-side conversation handling: waiting lines, silence recovery, presenting results |
 | [architecture/frontends.md](../architecture/frontends.md#the-amphionlive-1-runtime) | The harness side: the 80 ms frame protocol and the trained contract |

@@ -2,6 +2,7 @@
 export const NS = 'livecode' as const;
 
 export const en = {
+  'composer.voicePlaceholder': 'Type or paste code while speaking',
   'mic.start': 'Start voice',
   'mic.stop': 'Stop voice',
   'ptt.enable': 'Enable push-to-talk',
@@ -48,6 +49,7 @@ export const en = {
 } as const;
 
 export const zh = {
+  'composer.voicePlaceholder': '在说话时打字或粘贴代码',
   'mic.start': '开启语音',
   'mic.stop': '停止语音',
   'ptt.enable': '开启按键说话',

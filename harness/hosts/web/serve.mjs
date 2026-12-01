@@ -2,16 +2,20 @@
 /*
  * Run the browser client against your own model server, without the account gateway.
  *
- *   node serve.mjs [--port 8790] [--model ws://127.0.0.1:8765] [--open]
+ *   amphionlive [--port 8790] [--model ws://127.0.0.1:8765] [--open]
  *   then open http://localhost:8790/app/   (localhost counts as a secure context, so the microphone works)
  *   The startup line also prints http://localhost:8790/app/#control=<token>: that link opens 本机配置 (control.mjs),
  *   which edits ~/.config/livecode/config.json and installs the LiveCode plugin into Pi and Claude Code.
  *   --open opens that link in the default browser.
  *
- * Serves this directory at /app/ (and the repo's demos/service-calls stores at /demo/service-calls, for the 服务电话
- * tab), answers GET /auth/methods with {local: true} (the app then skips sign-in and
+ * Serves this directory at /app/ (and the repo's demos/service-calls stores at /demo/service-calls, for the service-call
+ * workspace; the starters and the folders added as workspaces at /demo/workspaces, bundled-workspaces.mjs; the model
+ * server's prompt files at /demo/prompt-template, for the Configuration tab), answers GET /auth/methods with {local: true} (the app then skips sign-in and
  * connects without a credential), forwards GET /healthz and every WebSocket to the model server, and answers any
  * other /auth/* call with 404, which hides the views that need an account (keys, memories, remote delegation).
+ * The model server is --model when given; otherwise the AmphionLive front end saved in 本机配置, with its key (a hosted
+ * server such as live.amphiondev.com takes an SK from its API / SK page), which this server sends on the page's
+ * behalf: the key never reaches the browser.
  * /control/* is the local control API (control.mjs), guarded by Host, Origin and a per-launch token.
  * Depends on nothing but Node; saving settings in 本机配置 also needs the built @amphionlive/provider-realtime.
  */
@@ -19,11 +23,28 @@ import {execFile} from 'node:child_process';
 import {createReadStream} from 'node:fs';
 import {stat} from 'node:fs/promises';
 import {createServer, request as httpRequest} from 'node:http';
+import {request as httpsRequest} from 'node:https';
 import {connect} from 'node:net';
-import {extname, join, normalize} from 'node:path';
+import {connect as tlsConnect} from 'node:tls';
+import {dirname, extname, join, normalize} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {createControl} from './control.mjs';
+import {openBundledWorkspaces} from './bundled-workspaces.mjs';
+import {createControl, maskUrl} from './control.mjs';
+import {servingPrompts} from './serving-prompts.mjs';
 import {resolveLanguage} from './i18n.js';
+
+if (process.argv.includes('--help') || process.argv.includes('-h')) {
+  console.log(`Usage: amphionlive [options]
+
+Start the AmphionLive web client and print its local URL.
+
+  --port <port>    Local web port (default: 8790)
+  --model <url>    Model WebSocket URL (default: the AmphionLive front end saved in Local setup, else
+                   ws://127.0.0.1:8765); its key, if it takes one, in AMPHIONLIVE_MODEL_KEY
+  --open           Open the Local setup link in your browser
+  -h, --help       Show this help`);
+  process.exit(0);
+}
 
 // The terminal lines below follow LIVECODE_LANGUAGE, else the shell's locale (the page has its own switch).
 const ZH = resolveLanguage(process.env.LIVECODE_LANGUAGE,
@@ -36,7 +57,7 @@ const PCM_PROTOCOL = 'livecode.pcm.v1';
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2',
 };
 
 function option(name, fallback) {
@@ -45,11 +66,28 @@ function option(name, fallback) {
 }
 
 const port = Number(option('--port', process.env.PORT ?? '8790'));
-const model = new URL(option('--model', process.env.AMPHIONLIVE_MODEL_URL ?? 'ws://127.0.0.1:8765'));
-const modelPort = Number(model.port || (model.protocol === 'wss:' ? 443 : 80));
-if (model.protocol !== 'ws:') {
-  console.error('--model must be a ws:// address (put a TLS model server behind its own proxy)');
+const DEFAULT_MODEL = 'ws://127.0.0.1:8765';
+const fixedModel = option('--model', process.env.AMPHIONLIVE_MODEL_URL);
+if (fixedModel && !/^wss?:\/\//.test(fixedModel)) {
+  console.error('--model must be a ws:// or wss:// address');
   process.exit(2);
+}
+
+/**
+ * The model server the page talks to now, read again for every connection so a save in 本机配置 applies at once:
+ * --model; else the AmphionLive front end saved there; else a model server on this computer.
+ */
+async function pageModel() {
+  if (fixedModel) return {url: fixedModel, key: process.env.AMPHIONLIVE_MODEL_KEY?.trim() ?? '', source: 'serve.mjs --model'};
+  const saved = await control.savedModel().catch(() => undefined);
+  if (saved && /^wss?:\/\//.test(saved.url)) return saved;
+  return {url: DEFAULT_MODEL, key: '', source: 'serve.mjs'};
+}
+
+/** Where to reach a model server's address over TCP. */
+function endpoint(url) {
+  const secure = url.protocol === 'wss:' || url.protocol === 'https:';
+  return {secure, host: url.hostname, port: Number(url.port || (secure ? 443 : 80))};
 }
 
 function json(response, status, body) {
@@ -68,11 +106,24 @@ async function serveFile(response, pathname) {
   createReadStream(path).pipe(response);
 }
 
-const control = createControl({port: () => server.address()?.port ?? port, modelUrl: model.href});
+const control = createControl({port: () => server.address()?.port ?? port, modelUrl: fixedModel, pageModel});
+// Starters, and the folders added as workspaces (kept beside the LiveCode config; adding one needs the control token).
+const bundledWorkspaces = await openBundledWorkspaces({store: join(dirname(control.configPath), 'workspaces.json'),
+  authorize: request => control.gate(request), port: () => server.address()?.port ?? port});
+const prompts = await servingPrompts(option('--contract', 'frontend_contract_v5_1.json'));
 
 const server = createServer((request, response) => {
-  const {pathname} = new URL(request.url, 'http://localhost');
-  if (request.method === 'GET' && pathname === '/auth/methods') return json(response, 200, {local: true, control: true});
+  const url = new URL(request.url, 'http://localhost');
+  const {pathname} = url;
+  if (bundledWorkspaces && /^\/(?:demo|control)\/workspaces(?:\/|$)/.test(pathname))
+    return void bundledWorkspaces(request, response, url);
+  if (request.method === 'GET' && pathname === '/demo/prompt-template')
+    return prompts ? json(response, 200, prompts) : json(response, 404, {ok: false, error: 'not_found'});
+  // The page's model as the front-end card shows it: the address (masked) and whether a key goes along, never the key.
+  if (request.method === 'GET' && pathname === '/auth/methods') {
+    return void pageModel().then(model => json(response, 200, {local: true, control: true,
+      model: {url: maskUrl(model.url), key: Boolean(model.key), source: model.source}}));
+  }
   if (pathname.startsWith('/control/')) return void control.handle(request, response, pathname);
   if (request.method === 'GET' && pathname === '/demo/service-calls') {
     return void stat(SERVICE_CALLS).then(() => {
@@ -82,13 +133,17 @@ const server = createServer((request, response) => {
   }
   if (pathname.startsWith('/auth/') || pathname.startsWith('/admin/')) return json(response, 404, {ok: false, error: 'not_found'});
   if (pathname === '/healthz') {
-    const upstream = httpRequest({host: model.hostname, port: modelPort, path: '/healthz', timeout: 5000}, reply => {
-      response.writeHead(reply.statusCode ?? 502, {'content-type': 'text/plain', 'cache-control': 'no-store'});
-      reply.pipe(response);
+    return void pageModel().then(({url, key}) => {
+      const {secure, host, port: at} = endpoint(new URL(url));
+      const upstream = (secure ? httpsRequest : httpRequest)({host, port: at, path: '/healthz', timeout: 5000,
+        headers: key ? {authorization: `Bearer ${key}`} : {}}, reply => {
+        response.writeHead(reply.statusCode ?? 502, {'content-type': 'text/plain', 'cache-control': 'no-store'});
+        reply.pipe(response);
+      });
+      upstream.on('error', () => json(response, 503, {ok: false, error: 'upstream_unavailable'}));
+      upstream.on('timeout', () => upstream.destroy());
+      upstream.end();
     });
-    upstream.on('error', () => json(response, 503, {ok: false, error: 'upstream_unavailable'}));
-    upstream.on('timeout', () => upstream.destroy());
-    return upstream.end();
   }
   if (pathname === '/' || pathname === '/app') {
     response.writeHead(302, {location: '/app/'});
@@ -101,15 +156,28 @@ const server = createServer((request, response) => {
 // A WebSocket goes to the model server byte for byte; only the request line, Host and the subprotocol change.
 // The model server speaks raw PCM and picks no subprotocol, and a browser that offered some fails a handshake
 // that names none, so the answer names livecode.pcm.v1 when the client offered it (client.js: PCM framing).
-server.on('upgrade', (request, socket, head) => {
+// The page's cookies stay here; with a key this server is the client, so the key goes along and the page's Origin
+// does not (a hosted gateway admits only its own pages by Origin).
+server.on('upgrade', async (request, socket, head) => {
+  socket.on('error', () => socket.destroy());
   const offered = String(request.headers['sec-websocket-protocol'] ?? '').split(',').map(p => p.trim());
-  const upstream = connect(modelPort, model.hostname, () => {
-    const lines = [`GET ${model.pathname || '/'} HTTP/1.1`];
+  const {url, key} = await pageModel();
+  const model = new URL(url);
+  const query = new URLSearchParams(model.search);
+  for (const [name, value] of new URL(request.url ?? '/', 'http://page').searchParams) {
+    if (!query.has(name) && name !== 'access_token' && name !== 'ticket') query.set(name, value);
+  }
+  const {secure, host, port: at} = endpoint(model);
+  const opened = () => {
+    const search = query.toString();
+    const lines = [`GET ${model.pathname || '/'}${search ? `?${search}` : ''} HTTP/1.1`];
     for (let i = 0; i < request.rawHeaders.length; i += 2) {
       const name = request.rawHeaders[i];
-      if (name.toLowerCase() === 'sec-websocket-protocol') continue;
-      lines.push(`${name}: ${name.toLowerCase() === 'host' ? model.host : request.rawHeaders[i + 1]}`);
+      const lower = name.toLowerCase();
+      if (['sec-websocket-protocol', 'cookie', 'authorization'].includes(lower) || (key && lower === 'origin')) continue;
+      lines.push(`${name}: ${lower === 'host' ? model.host : request.rawHeaders[i + 1]}`);
     }
+    if (key) lines.push(`Authorization: Bearer ${key}`);
     upstream.write(`${lines.join('\r\n')}\r\n\r\n`);
     if (head.length) upstream.write(head);
     let pending = Buffer.alloc(0);
@@ -126,7 +194,8 @@ server.on('upgrade', (request, socket, head) => {
     };
     upstream.on('data', answer);
     socket.pipe(upstream);
-  });
+  };
+  const upstream = secure ? tlsConnect({host, port: at, servername: host}, opened) : connect(at, host, opened);
   const close = () => {
     socket.destroy();
     upstream.destroy();
@@ -144,10 +213,19 @@ function openBrowser(url) {
   });
 }
 
-server.listen(port, '127.0.0.1', () => {
+// Another launch (or another program) on the port: say so instead of a stack trace.
+server.on('error', error => {
+  if (error.code !== 'EADDRINUSE') throw error;
+  console.error(ZH ? `端口 ${port} 已被占用：AmphionLive 可能已经在 http://localhost:${port}/app/ 运行。先关掉它，或用 --port 换一个端口。`
+    : `Port ${port} is in use: AmphionLive may already be running at http://localhost:${port}/app/. Stop it, or pick another port with --port.`);
+  process.exit(1);
+});
+
+server.listen(port, '127.0.0.1', async () => {
   const at = server.address().port;
   const controlUrl = `http://localhost:${at}/app/#control=${control.token}`;
-  console.log(`AmphionLive web client: http://localhost:${at}/app/  (model ${model.href})\n` +
+  const model = await pageModel();
+  console.log(`AmphionLive web client: http://localhost:${at}/app/  (model ${model.url}${model.key ? ', with its key' : ''})\n` +
     `${ZH ? '本机配置（仅本次启动有效，请勿分享）' : 'Local setup (this launch only, keep it private)'}: ${controlUrl}`);
   if (process.argv.includes('--open')) openBrowser(controlUrl);
 });

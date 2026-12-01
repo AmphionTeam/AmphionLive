@@ -85,6 +85,50 @@ export function translatePage(t, root = document) {
   }
 }
 
+/**
+ * The header's "Language" menu: the button opens a list with one item per language, the current one checked.
+ * Escape, a click outside or a choice closes it; arrow keys move between the items.
+ */
+export function mountLanguageMenu(button, list, {beforeSwitch} = {}) {
+  const close = (focus = false) => {
+    list.hidden = true;
+    button.setAttribute('aria-expanded', 'false');
+    if (focus) button.focus();
+  };
+  const items = LANGUAGES.map(lang => {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.lang = lang;
+    item.setAttribute('role', 'menuitemradio');
+    item.setAttribute('aria-checked', String(lang === language));
+    item.textContent = LANGUAGE_NAMES[lang];
+    item.addEventListener('click', () => {
+      close(true);
+      if (lang === language || beforeSwitch?.() === false) return;
+      chooseLanguage(lang);
+    });
+    return item;
+  });
+  list.replaceChildren(...items);
+  button.addEventListener('click', () => {
+    const open = list.hidden;
+    list.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    if (open) (items.find(item => item.getAttribute('aria-checked') === 'true') ?? items[0]).focus();
+  });
+  list.addEventListener('keydown', event => {
+    const at = items.indexOf(document.activeElement);
+    if (event.key === 'Escape') close(true);
+    else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      items[(at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+    }
+  });
+  document.addEventListener('click', event => {
+    if (!list.hidden && !list.contains(event.target) && !button.contains(event.target)) close();
+  });
+}
+
 /** The header switch: one button per language, the current one pressed. */
 export function mountLanguageSwitch(container, {beforeSwitch} = {}) {
   container.replaceChildren(...LANGUAGES.map(lang => {

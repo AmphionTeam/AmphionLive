@@ -276,21 +276,25 @@ shared one, because:
 
 It shares `startLiveSession` and `memoriesBeside` (core), `selectFrontend` with the lab's
 frontends registered, `withVoiceLog` (lab), `microphoneLock` and `failureReason`
-(`@amphionlive/core/host-support`), and only `createAudioEngine`, `createCodexProvider` and
-`diagnosticLog` from `@amphionlive/controller`. Nothing else in the shared controller
-reaches DSH: `setup`, `notify`, `remember`, `text`, `draft`, `talk`, `status`,
-`config` and the FlexiSLM `mode` are not DSH actions, and a feature added to
+(`@amphionlive/core/host-support`), and from `@amphionlive/controller` only
+`createAudioEngine`, `createCodexProvider`, `diagnosticLog`, the remembered-switch helpers
+`rememberedSwitches` and `saveRememberedSwitches` (`harness/controller/src/remember.ts`),
+and `CONTROLLER_MESSAGES` with `localized` and `refreshLanguage` for the `remember`
+notices. Nothing else in the shared controller reaches DSH: `setup`, `notify`, `draft`,
+`talk`, `status`, `config` and the FlexiSLM `mode` are not DSH actions, and a feature added to
 `harness/controller` must be ported to `src/commands.ts` and the DSH controller to reach
 DSH.
 
 | DSH `/live` action | What it does |
 | --- | --- |
 | `start`, `stop`, `toggle` | Voice on and off for the agent that ran the command |
+| `text [on\|off]` | Offer plain composer text to the active voice frontend, enabled by default |
 | `mode [pet\|plain]` | The desktop presentation |
 | `record [on\|off]` (internal) | Records sessions started after the change |
 | `export [current\|all\|<session-id>]` (internal) | Exports sessions without resuming their agents |
 | `mute`, `unmute` | The microphone, while voice is on, as in Pi |
 | `ptt [on\|off]` | Push-to-talk; the key is `LIVECODE_PTT_KEY`, **F1** to **F12**, by default **F8** |
+| `remember [on\|off]` | Keeps `ptt`, `text`, `record` and the mode (as `plain`) in the shared `switches` section, read once when the controller is built; writes keep the keys other hosts wrote |
 | `devices`, `voice` | Pickers, while voice is off; kept in memory only |
 | `start-owned`, `stop-owned`, `surface external\|builtin`, `ptt down\|up\|tap\|cancel …` | Hidden: used by the client, the voice window and the pet API |
 
@@ -313,7 +317,8 @@ API in [reference/dsh-pet-api.md](../reference/dsh-pet-api.md).
 | `onBackendEvent` | Durable session events `turn/start`, `assistant/message`, `tool/call`, `tool/result` and `turn/end`; transient `agent/assistant-stream` frames feed spoken progress |
 | `recordTranscript` | Injects a user message labelled `livecode-transcript` and publishes a transcript note |
 | `setVoiceApprovals(false)` | Passes approvals down the waterfall to DSH's UI, still reporting each pending one |
-| `summarizeText`, `complete`, `ui.showDraft` | Not implemented: no paste summaries and no draft mode |
+| `summarizeText` | A standalone request on the selected DSH model, with the shared paste summary prompt |
+| `complete`, `ui.showDraft` | No draft mode |
 | `ui` | The `livecodeVoice` Remote, which the voice window, the pet and the composer client read, and durable `/live-note` rows |
 | Voice guidance | A system prompt section named `livecode-voice`, at order 900, while voice listens |
 

@@ -6,15 +6,15 @@
  * result kind both say success. There is no toggle fallback; a failed attempt
  * keeps its action so the button stays retryable.
  */
-import {useState, type ReactElement} from 'react';
-import type {VoiceClientSnapshot} from './data.js';
-import type {LivecodeClientVoice} from './data.js';
+import {useLayoutEffect, useRef, useState, type ReactElement} from 'react';
+import {showComposerPlaceholder} from './composer-placeholder.js';
+import type {LivecodeClientVoice, VoiceClientSnapshot} from './data.js';
+import {pushToTalkHint} from './push-to-talk.js';
 
 export type VoiceControls = Pick<
   LivecodeClientVoice['controls'],
   'start' | 'stop' | 'setTalkMode' | 'returnToOwner'
 >;
-import {pushToTalkHint} from './push-to-talk.js';
 
 export interface MicButtonProps {
   /** Composer's session, injected by the session-scoped slot. */
@@ -37,11 +37,26 @@ export function MicButton({
   // The failure is shown until voice changes state, with its reason in the tooltip.
   const [failure, setFailure] = useState<{reason: string; lifecycle: string} | null>(null);
   const snapshot = useVoice?.(current => current);
+  const button = useRef<HTMLButtonElement>(null);
+  const view = snapshot?.session?.view ?? null;
+  const stateKnown = snapshot?.session?.phase === 'ready';
+  const placeholder =
+    snapshot?.available &&
+    controls &&
+    !locked &&
+    stateKnown &&
+    view?.lifecycle === 'on' &&
+    view.activeSessionId === sessionId
+      ? t('composer.voicePlaceholder')
+      : undefined;
+  useLayoutEffect(() => {
+    if (!button.current || !placeholder) return undefined;
+    return showComposerPlaceholder(button.current, placeholder);
+  }, [placeholder, sessionId]);
+
   if (snapshot === undefined || controls === undefined || !snapshot.available) return null;
 
-  const view = snapshot.session?.view ?? null;
   const lifecycle = view?.lifecycle ?? 'off';
-  const stateKnown = snapshot.session?.phase === 'ready';
   const live = lifecycle === 'on' || lifecycle === 'connecting' || lifecycle === 'stopping';
   const elsewhere =
     view !== null &&
@@ -111,6 +126,7 @@ export function MicButton({
 
   return (
     <button
+      ref={button}
       type="button"
       className={`livecode-mic livecode-mic-${tone}`}
       data-live={live || undefined}

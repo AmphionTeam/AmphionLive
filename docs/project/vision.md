@@ -21,7 +21,7 @@ It has two product lines that share one core:
 | For | Developers who work with a coding agent | Teams and companies that run their own agents |
 | What | Talk to the coding agent you already use | Make any agent harness reachable and drivable by voice, as a service |
 | Shape | One plugin per host: Pi, Claude Code, Codex CLI and DSH (the DeepSeek Harness desktop app), running on the user's machine | A hosted voice service in front (FlexiSLM or a cloud voice model, with sign-in) and an executor beside the customer's harness, with LiveCode's core in between |
-| Status | In `main`; v0.1.0 published for Pi, Claude Code and DSH | Prototyped on branches: the hosted FlexiSLM gateway and mobile web client, and remote delegation; the open voice API is proposed ([design/voice-platform.md](../design/voice-platform.md)) |
+| Status | In `main`; v0.2.0 published for Pi, Claude Code, Codex CLI and DSH | Prototyped on branches: the hosted FlexiSLM gateway and mobile web client, and remote delegation; the open voice API is proposed ([design/voice-platform.md](../design/voice-platform.md)) |
 
 ## How the two lines relate
 
@@ -140,7 +140,7 @@ implementation, are in [architecture/overview.md](../architecture/overview.md#en
 
 | Track | Goal |
 | --- | --- |
-| Voice Coding V0 (v0.1 to v0.3) | All four hosts in a release: v0.1.0 shipped Pi, DSH and Claude Code; Codex CLI joins in the next release. Reach the robustness of Codex's realtime voice mode, with CI and benchmarks for startup time and turn-taking latency. |
+| Voice Coding V0 (v0.1 to v0.3) | All four hosts in a release: v0.1.0 shipped Pi, DSH and Claude Code, and v0.2.0 added Codex CLI. Reach the robustness of Codex's realtime voice mode, with CI and benchmarks for startup time and turn-taking latency. |
 | Voice Coding V1 | Listen to the right person: follow the user's voice, ignore side conversations and background chatter, and handle several speakers and a wake word. Mix screen and image input into the conversation, let the voice model call the agent's tools, and add more speech and voice-model providers. |
 | HaaS | Label and version the surfaces a service speaks (the FlexiSLM frame protocol and the executor protocol), remove the coding-only assumptions from the shared contracts, offer a small local voice API (`say` and a non-destructive `events` stream, with consent per caller), and bring the hosted voice service and remote delegation from branches to a supported offering. |
 | Model | Full-Duplex-Coding-Bench as the LiveCode benchmark, and FlexiSLM as the LiveCode voice model (in training). Each capability is built in engineering first; LiveCode sessions then provide the data to train it into the model. |

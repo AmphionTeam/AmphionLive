@@ -219,6 +219,23 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         runtime.schedule_hosted(link)
         self.assertFalse(agent)
 
+    async def test_concurrent_results_keep_their_voice_origin_and_task_card(self):
+        runtime, link, agent, _, _, _ = self.make()
+        await runtime.from_model(link, self.call("voice settings", frame=86))
+        await runtime.from_model(link, self.call("language settings", frame=149))
+        for request, task_id in zip(reversed(agent), ("language", "voice")):
+            context = request["conversation"]
+            card = {"type": "task.update", "task_id": task_id, "status": "done", "conversation": context}
+            self.assertTrue(runtime.accept_agent_frame(link, card))
+            self.assertEqual(runtime.task_update(link, card), request["arguments"]["text"])
+            result = {"type": "input.text", "text": "result done\n" + task_id,
+                      "conversation": context, "tool_call_frame": 999}
+            self.assertTrue(runtime.accept_agent_frame(link, result))
+            self.assertEqual(runtime.tool_input_origin(link, result), request["frame"])
+            self.assertEqual(runtime.agent_input(link, result["text"]), result["text"])
+            self.assertFalse(runtime.accept_agent_frame(link, result))
+        self.assertEqual(link.outstanding, 0)
+
     async def test_correlation_rejects_old_or_duplicate_results_after_interrupt(self):
         runtime, link, agent, _, _, _ = self.make()
         self.final(runtime, link, "查深圳天气")

@@ -17,14 +17,19 @@ from __future__ import annotations
 import re
 
 _CJK = re.compile(r'[㐀-鿿]')
+# A C/F suffix can be followed directly by Chinese text, as in 25°C左右.
+_DEGREE = r'\s?(?:[℃℉]|°\s?[CF](?![A-Za-z0-9_]))'
+_MINUS = '-−'
 # A number with its attached signs: currency, thousands groups, decimals, times, ranges, percent, ordinals, degrees.
 _NUM = re.compile(r'(?P<cur>[$€£¥])?(?P<num>\d+(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)'
                   r'(?P<scale> (?:thousand|million|billion|trillion)\b)?'
-                  r'(?:(?P<time>:\d{2})|(?P<ord>st|nd|rd|th)\b|(?P<pct>\s?%)|(?P<deg>\s?°\s?[CF])\b)?')
+                  r'(?:(?P<time>:\d{2})|(?P<ord>st|nd|rd|th)\b|(?P<pct>\s?%)'
+                  rf'|(?P<deg>{_DEGREE}))?')
 _RANGE = re.compile(r'\s?[-–~]\s?(?=[$€£¥]?\d)')   # "1-2", "280–300", "3~5" between two numbers
 # A streaming tail that may still change how a number is read: digits and separators, a range sign ("1-" may
-# become "1-2"), a degree sign ("25°" -> "25°C"), or a lone currency sign.
-_GROW = re.compile(r'(?:[$€£¥]?\d[\d,.:]*(?:\s?[-–~]\s?[$€£¥]?[\d,.:]*)?(?:\s?°\s?[CF]?)?|[$€£¥])$')
+# become "1-2"), a temperature that may extend into a range, or a lone currency or minus sign.
+_GROW = re.compile(rf'(?:[$€£¥]?\d[\d,.:]*(?:(?:{_DEGREE})?\s?[-–~]\s?[$€£¥]?[\d,.:]*)?'
+                   r'(?:\s?(?:[℃℉]|°\s?[CF]?))?[ \t]?|[$€£¥−-])$')
 
 _ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
          'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen']
@@ -153,6 +158,7 @@ def zh_number(raw: str, before: str, after: str) -> str:
 
 def _say(m: re.Match, text: str, zh: bool) -> str:
     cur, raw = m.group('cur'), m.group('num')
+    degree = m.group('deg')
     before, after = text[max(0, m.start() - 12):m.start()], text[m.end():m.end() + 4]
     if zh:
         words = zh_number(raw, before, after)
@@ -161,8 +167,8 @@ def _say(m: re.Match, text: str, zh: bool) -> str:
         if m.group('time'):
             minutes = int(m.group('time')[1:])
             return words + '点' + ('' if minutes == 0 else ('零' if minutes < 10 else '') + zh_int(minutes) + '分')
-        if m.group('deg'):
-            return words + ('摄氏度' if m.group('deg').strip()[-1] == 'C' else '华氏度')
+        if degree:
+            return words + ('摄氏度' if degree[-1] in 'C℃' else '华氏度')
         return words + (_ZH_CUR[cur] if cur else '')
     if m.group('time'):
         hours, minutes = int(raw.replace(',', '').split('.')[0]), int(m.group('time')[1:])
@@ -179,11 +185,13 @@ def _say(m: re.Match, text: str, zh: bool) -> str:
         if frac and len(frac) == 2 and int(frac):
             words += ' and ' + en_int(int(frac)) + ' ' + (sub_one if frac == '01' else sub_many)
         return words
-    words = en_number(raw, year_ok=not m.group('pct') and not m.group('deg') and not scale) + scale
+    words = en_number(raw, year_ok=not m.group('pct') and not degree and not scale) + scale
     if m.group('pct'):
         return words + ' percent'
-    if m.group('deg'):
-        return words + ' degrees ' + ('Celsius' if m.group('deg').strip()[-1] == 'C' else 'Fahrenheit')
+    if degree:
+        unit = 'Celsius' if degree[-1] in 'C℃' else 'Fahrenheit'
+        quantity = 'degree' if words == 'one' else 'degrees'
+        return f'{words} {quantity} {unit}'
     return words
 
 
@@ -199,9 +207,16 @@ def spoken(text: str) -> tuple[str, list[int]]:
         if (m.start() > 0 and text[m.start() - 1].isalpha() and not zh) or \
                 (m.end() < len(text) and text[m.end()].isalpha() and not zh and not m.group('ord')):
             continue
-        for i in range(pos, m.start()):
+        start = m.start()
+        negative_temperature = (m.group('deg') is not None and start > pos and text[start - 1] in _MINUS
+                                and (start == 1 or not text[start - 2].isdigit()))
+        if negative_temperature:
+            start -= 1
+        for i in range(pos, start):
             out.append(text[i]); ends.append(i + 1)
         words = _say(m, text, zh)
+        if negative_temperature:
+            words = ('零下' if zh else 'minus ') + words
         end = m.end()
         # "1-2" / "280–300": say "to" (zh "到") and read the second number too; all of it maps to the range end.
         nxt = matches[k + 1] if k + 1 < len(matches) else None
@@ -228,17 +243,17 @@ _SCALE_WORDS = ('thousand', 'million', 'billion', 'trillion')
 
 
 def stable_length(text: str, finished: bool = False) -> int:
-    """How much of a streaming reply can be read now: up to a trailing number (or currency sign) that may grow,
+    """How much of a streaming reply can be read now: up to a trailing number or sign that may grow,
     or a number followed by what may become a scale word ("$87 mil" -> "eighty-seven million dollars")."""
     if finished:
         return len(text)
     m = _GROW.search(text)
-    if m:
-        return m.start()
-    m = _SCALE_TAIL.search(text)
-    if m and any(w.startswith(m.group(1)) for w in _SCALE_WORDS):
-        return m.start()
-    return len(text)
+    if m is None:
+        m = _SCALE_TAIL.search(text)
+        if m is None or not any(w.startswith(m.group(1)) for w in _SCALE_WORDS):
+            return len(text)
+    start = m.start()
+    return start - 1 if start > 0 and text[start - 1] in _MINUS else start
 
 
 _SPACE_BEFORE_CJK = re.compile(r'[ \t 　]+(?=[㐀-鿿])')

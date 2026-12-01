@@ -194,6 +194,14 @@ class ConversationRuntime:
                 record["terminal_task"] = True
         return True
 
+    @staticmethod
+    def tool_input_origin(link, frame):
+        """Called by the gateway after accept_agent_frame validates the agent envelope."""
+        if link.policy_mode != "model_native" or link.cancelled:
+            return None
+        record = link.call_records[frame["conversation"]["call_id"]]
+        return record.get("model_frame")
+
     def agent_input(self, link, text):
         if link.agent.credential and link.agent.credential[0] == "hosted":
             if not text.startswith("result "):
@@ -216,7 +224,11 @@ class ConversationRuntime:
         task_id, status = frame["task_id"], frame["status"]
         title = clip(frame.get("title"), 200)
         if link.agent.credential and link.agent.credential[0] == "hosted":
-            title = link.task_titles.setdefault(task_id, self.transport.clean_text(link.delegated_text)[:120] or "正在处理")
+            if link.policy_mode == "model_native" and frame.get("conversation"):
+                title = link.call_records[frame["conversation"]["call_id"]]["task_title"]
+            else:
+                title = self.transport.clean_text(link.delegated_text)[:120]
+            title = link.task_titles.setdefault(task_id, title or "正在处理")
             link.task_dialogue.setdefault(task_id, link.dialogue_task)
             if status == "needs_confirm":
                 link.task_dialogue[task_id] = False
@@ -515,6 +527,8 @@ class ConversationRuntime:
                 link.call_records[frame["conversation"]["call_id"]] = {
                     "context": dict(frame["conversation"]), "superseded": False, "result_seen": False,
                     "delegate": frame.get("name") == "delegate",
+                    "model_frame": model_frame if frame.get("name") == "delegate" else None,
+                    "task_title": self.transport.clean_text(frame["arguments"]["text"])[:120],
                 }
                 if len(link.call_records) > 512:
                     del link.call_records[next(iter(link.call_records))]

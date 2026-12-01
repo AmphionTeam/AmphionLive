@@ -10,7 +10,14 @@ import type {
   TalkGesture,
   TalkMode,
 } from '@amphionlive/core';
-import {createAudioEngine, createCodexProvider, diagnosticLog} from '@amphionlive/controller';
+import {
+  createAudioEngine,
+  createCodexProvider,
+  diagnosticLog,
+  refreshLanguage,
+  rememberedSwitches,
+  saveRememberedSwitches,
+} from '@amphionlive/controller';
 import type {Context} from '@deepseek-ai/cordis';
 import {DshHarnessAdapter} from './adapter.js';
 import type {DshAgent, DshCommandResult, DshCommandRuntime, DshUserQuestions} from './dsh-types.js';
@@ -18,15 +25,17 @@ import type {LiveSession} from '@amphionlive/core';
 import {failureReason, microphoneLock} from '@amphionlive/core/host-support';
 import {withVoiceLog} from '@amphionlive/recording/voice-log';
 import type {RealtimeApiOptions} from '@amphionlive/provider-realtime';
+import {userConfigPath, type LiveCodeSwitches} from '@amphionlive/provider-realtime/config';
 import {LivecodeExportJournal} from './export-log.js';
 import {runDshExport} from './export-command.js';
 import {freezeDshSession} from './session-log.js';
+import {rememberText} from './messages.js';
 import {noticeNote, publishLivecodeNote} from './notes.js';
 import {deviceLabels, selectDevices, selectVoice} from './devices.js';
 import {DshLiveRecorder} from './recording.js';
 import {foldLivecodeHistory} from './voice-history.js';
 import {LivecodeVoiceRuntime} from './voice-runtime.js';
-import type {LivecodeUiMode} from './voice-protocol.js';
+import type {LivecodeTextInput, LivecodeUiMode} from './voice-protocol.js';
 import type {DesktopVoicePet} from './desktop.js';
 
 export interface LiveCodeDshDependencies {
@@ -36,7 +45,10 @@ export interface LiveCodeDshDependencies {
   createFrontendProvider?: (config: RealtimeApiOptions) => RealtimeProvider;
   /** Frontend settings that win over the LiveCode configuration file. */
   realtime?: Partial<RealtimeApiOptions>;
-  /** The LiveCode configuration file; defaults to LIVECODE_CONFIG, ./.livecode.json, then ~/.config/livecode/config.json. */
+  /**
+   * The LiveCode configuration file; defaults to LIVECODE_CONFIG, ./.livecode.json, then
+   * ~/.config/livecode/config.json. Remembered switches use it, else the user's own file.
+   */
   configPath?: string;
   createSession?: (
     harness: HarnessAdapter,
@@ -77,6 +89,8 @@ export class LiveCodeController {
   private recorder: DshLiveRecorder | undefined;
   private recordingEnabled = false;
   private talkMode: TalkMode = 'open';
+  /** `/live remember on`: ptt, text, record and the mode survive a restart. */
+  private rememberSwitches = false;
   private startGeneration = 0;
   private talkOperation: TalkOperation | undefined;
   private readonly retiredTalkTokens = new Set<string>();
@@ -102,6 +116,7 @@ export class LiveCodeController {
     this.ctx = ctx;
     this.runtime = runtime ?? new LivecodeVoiceRuntime(ctx);
     this.exportJournal = new LivecodeExportJournal(ctx, diagnosticLog);
+    this.restoreSwitches();
   }
 
   installExportLogging(): void {
@@ -160,9 +175,36 @@ export class LiveCodeController {
     return await this.start(agent);
   }
 
+  /** Offer text only to the same live call that the composer submitted it to. */
+  receiveInput(agent: DshAgent, {voiceSessionId, text}: LivecodeTextInput): boolean {
+    if (
+      !this.runtime.typedInput ||
+      this.agent?.id !== agent.id ||
+      this.voiceSessionId !== voiceSessionId ||
+      this.startPromise ||
+      this.stopPromise ||
+      !text.trim() ||
+      text.trimStart().startsWith('/')
+    )
+      return false;
+    return this.session?.receiveUserInput?.({type: 'text', text}) ?? false;
+  }
+
+  async textSetting(agent: DshAgent, enabled?: boolean): Promise<string> {
+    if (enabled !== undefined) {
+      this.runtime.setTypedInput(enabled);
+      await this.persistSwitches(agent);
+    }
+    return this.recordingNotice(
+      agent,
+      `LiveCode typed input is ${this.runtime.typedInput ? 'on' : 'off'}.`
+    );
+  }
+
   /** Applies to later voice sessions; a running session keeps its recording mode. */
   async setRecording(agent: DshAgent, enabled: boolean): Promise<string> {
     this.recordingEnabled = enabled;
+    await this.persistSwitches(agent);
     const running = this.session || this.startPromise;
     return this.recordingNotice(
       agent,
@@ -183,6 +225,7 @@ export class LiveCodeController {
   async setMode(agent: DshAgent, mode: LivecodeUiMode): Promise<string> {
     this.runtime.setExternalSurface(false);
     this.runtime.setUiMode(mode);
+    await this.persistSwitches(agent);
     return this.recordingNotice(
       agent,
       mode === 'pet'
@@ -201,14 +244,99 @@ export class LiveCodeController {
   }
 
   /** Settings notices use the same durable voice history even while voice is off. */
-  private async recordingNotice(agent: DshAgent, text: string): Promise<string> {
+  private async recordingNotice(
+    agent: DshAgent,
+    text: string,
+    level: 'info' | 'warning' = 'info'
+  ): Promise<string> {
     try {
       const commands = this.ctx.get('commands') as DshCommandRuntime;
-      await publishLivecodeNote(commands, agent, noticeNote(text, 'info'));
+      await publishLivecodeNote(commands, agent, noticeNote(text, level));
     } catch {
       // The command result still reports the setting if note publication fails.
     }
     return text;
+  }
+
+  /**
+   * On, ptt, text, record and the mode keep their values across restarts in the
+   * `switches` section of the user's config, which Pi, Claude Code and Codex CLI share;
+   * off removes the section, so every host starts at its defaults again.
+   */
+  async setRemember(agent: DshAgent, enabled: boolean): Promise<string> {
+    refreshLanguage(this.dependencies.configPath);
+    const path = this.userConfigFile();
+    saveRememberedSwitches(path, enabled ? this.currentSwitches() : undefined);
+    this.rememberSwitches = enabled;
+    return this.recordingNotice(
+      agent,
+      enabled
+        ? rememberText('remember.on', {product: 'DSH', path})
+        : rememberText('remember.off', {product: 'DSH'})
+    );
+  }
+
+  async reportRemember(agent: DshAgent): Promise<string> {
+    refreshLanguage(this.dependencies.configPath);
+    return this.recordingNotice(
+      agent,
+      this.rememberSwitches
+        ? rememberText('remember.reportOn', {
+            product: 'DSH',
+            path: this.userConfigFile(),
+            command: '/live remember off',
+          })
+        : rememberText('remember.reportOff', {product: 'DSH', command: '/live remember on'})
+    );
+  }
+
+  /** Applies what an earlier run remembered; a broken file leaves the defaults. */
+  private restoreSwitches(): void {
+    try {
+      const switches = rememberedSwitches(this.userConfigFile());
+      if (!switches) return;
+      this.rememberSwitches = true;
+      if (switches.ptt !== undefined) {
+        this.talkMode = switches.ptt ? 'push' : 'open';
+        this.runtime.setTalkMode(this.talkMode);
+      }
+      if (switches.text !== undefined) this.runtime.setTypedInput(switches.text);
+      this.recordingEnabled = switches.record ?? this.recordingEnabled;
+      if (switches.plain !== undefined) this.runtime.setUiMode(switches.plain ? 'plain' : 'pet');
+    } catch (error) {
+      // DSH shows plugin errors at load; a bad file must not stop the plugin.
+      diagnosticLog?.(`reading remembered switches failed: ${failureReason(error)}`);
+    }
+  }
+
+  private currentSwitches(): LiveCodeSwitches {
+    return {
+      remember: true,
+      ptt: this.talkMode === 'push',
+      text: this.runtime.typedInput,
+      record: this.recordingEnabled,
+      plain: this.runtime.getUiMode() === 'plain',
+    };
+  }
+
+  /** Keeps a changed switch when switches are remembered; a failed write says so. */
+  private async persistSwitches(agent: DshAgent): Promise<void> {
+    if (!this.rememberSwitches) return;
+    try {
+      saveRememberedSwitches(this.userConfigFile(), this.currentSwitches());
+    } catch (error) {
+      refreshLanguage(this.dependencies.configPath);
+      await this.recordingNotice(
+        agent,
+        rememberText('persist.failed', {reason: failureReason(error)}),
+        'warning'
+      );
+    }
+  }
+
+  /** The user's own config file: remembered switches live here, as in the other hosts. */
+  private userConfigFile(): string {
+    return this.dependencies.configPath ?? userConfigPath();
   }
 
   /**
@@ -468,6 +596,7 @@ export class LiveCodeController {
     this.session?.pushToTalk?.('cancel');
     this.talkMode = mode;
     this.runtime.setTalkMode(mode);
+    await this.persistSwitches(agent);
     // Gesture generations are independent of the startup cancellation generation.
     this.runtime.invalidateControls();
     if (this.session?.setTalkMode) await this.session.setTalkMode(mode);
@@ -668,7 +797,9 @@ export class LiveCodeController {
       if (this.recorder) {
         adapter.ui.notify(`Recording this LiveCode session to ${this.recorder.outDir}`, 'info');
       }
-      this.runtime.live(voiceSessionId);
+      // Pi probes with an empty draft too. It consumes no paste number or model input.
+      const readsText = session.receiveUserInput?.({type: 'draft', typing: false}) === true;
+      this.runtime.live(voiceSessionId, readsText);
     } catch (error) {
       this.session = undefined;
       // startLiveSession undoes its own failures; one after it returned is undone here.

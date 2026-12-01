@@ -286,10 +286,10 @@ class BatchedLongSessions:
         if events:
             s.emit(events)
 
-    def on_insert(self, s, role: str, text: str) -> None:
+    def on_insert(self, s, role: str, text: str, frame: int) -> None:
         st = getattr(s, 'long', None)
         if st is not None:
-            st.log.add('insert', role, text, s.frames_ready)
+            st.log.add('insert', role, text, frame)
 
     def after_encode(self, sessions) -> None:
         if self.transcriber is None:
@@ -379,7 +379,7 @@ class BatchedLongSessions:
         if not hasattr(s, 'system_ids_base'):
             s.system_ids_base = list(system_ids)
         policy = getattr(st, 'policy', self.policy)
-        entries = st.log.ordered(skip_last_inserts=len(s.inserts))
+        entries = st.log.ordered()
         if policy.trim:
             entries = trim_tail(entries)
         new_system, messages, used = build_context(

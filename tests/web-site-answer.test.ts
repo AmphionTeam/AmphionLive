@@ -1,5 +1,27 @@
-import {describe, expect, it} from 'vitest';
-import {siteAnswerAlreadySpoken} from '../harness/hosts/web/workspace-preview.js';
+import {describe, expect, it, vi} from 'vitest';
+import {loadDemoWorkspaces, runDemoTool, siteAnswerAlreadySpoken} from '../harness/hosts/web/workspace-preview.js';
+
+it('opens a bundled site page in the browser without calling the live workspace service', async () => {
+  const request = vi.fn().mockResolvedValue(Response.json({
+    preview_port: 8799,
+    read_only: true,
+    workspaces: [{name: 'amphionteam', pages: [{page: 'repos/FlexiSLM.html#readme'}]}],
+  }));
+  vi.stubGlobal('fetch', request);
+  vi.stubGlobal('location', {protocol: 'http:', hostname: 'localhost'});
+  try {
+    await loadDemoWorkspaces();
+    const navigate = vi.fn(() => true);
+    const result = await runDemoTool({workspace: 'amphionteam'}, {
+      name: 'show_page', arguments: {page: 'repos/FlexiSLM.html#readme', lang: 'zh'},
+    }, '', null, navigate);
+    expect(result).toEqual({page: 'repos/FlexiSLM.html#readme', shown: true});
+    expect(navigate).toHaveBeenCalledWith('repos/FlexiSLM.html?lang=zh#readme');
+    expect(request).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 describe('a site-only delegate after a spoken answer', () => {
   const question = '她的职业是什么？';

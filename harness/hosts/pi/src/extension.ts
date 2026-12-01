@@ -32,6 +32,19 @@ export interface LiveCodeExtensionDependencies extends ControllerDependencies {
 const EXPORT_WIDGET_KEY = 'livecode-export';
 /** The push-to-talk key, as a Pi key id. */
 const TALK_KEY = (process.env.LIVECODE_PTT_KEY?.trim().toLowerCase() || 'f8') as KeyId;
+
+/**
+ * LIVECODE_AUTOSTART: a /live action to run when the first interactive session starts, for a Pi launched to talk
+ * right away (本机配置's Launch button sets it to `start`, `1` or `on` mean the same; Sign in & launch sets `login start`:
+ * sign in to the account, then voice). Read once per process, so a later session (/new, /resume) starts quiet like
+ * any other.
+ */
+let autostart = process.env.LIVECODE_AUTOSTART?.trim() ?? '';
+function takeAutostart(): string {
+  const value = autostart;
+  autostart = '';
+  return /^(?:1|on|true|yes)$/i.test(value) ? 'start' : value;
+}
 const TALK_KEY_NAME = TALK_KEY.toUpperCase();
 
 /** How `/live` reads in Pi: its name, and that a key is held to talk, in the current language. */
@@ -202,6 +215,9 @@ export function createLiveCodeExtension(
 
     pi.on('session_start', async (_event, context) => {
       await runSafely(shell, context, () => shell.resume());
+      if (!shell.interactive()) return;
+      const action = takeAutostart();
+      if (action) await runSafely(shell, context, () => controller.run(action));
     });
 
     pi.on('session_shutdown', async (_event, context) => {
