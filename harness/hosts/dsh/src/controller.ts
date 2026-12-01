@@ -14,7 +14,6 @@ import {
   createAudioEngine,
   createCodexProvider,
   diagnosticLog,
-  refreshLanguage,
   rememberedSwitches,
   saveRememberedSwitches,
 } from '@amphionlive/controller';
@@ -264,7 +263,6 @@ export class LiveCodeController {
    * off removes the section, so every host starts at its defaults again.
    */
   async setRemember(agent: DshAgent, enabled: boolean): Promise<string> {
-    refreshLanguage(this.dependencies.configPath);
     const path = this.userConfigFile();
     saveRememberedSwitches(path, enabled ? this.currentSwitches() : undefined);
     this.rememberSwitches = enabled;
@@ -277,7 +275,6 @@ export class LiveCodeController {
   }
 
   async reportRemember(agent: DshAgent): Promise<string> {
-    refreshLanguage(this.dependencies.configPath);
     return this.recordingNotice(
       agent,
       this.rememberSwitches
@@ -325,7 +322,6 @@ export class LiveCodeController {
     try {
       saveRememberedSwitches(this.userConfigFile(), this.currentSwitches());
     } catch (error) {
-      refreshLanguage(this.dependencies.configPath);
       await this.recordingNotice(
         agent,
         rememberText('persist.failed', {reason: failureReason(error)}),

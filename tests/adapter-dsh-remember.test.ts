@@ -149,3 +149,14 @@ it('lists remember in the input hint and the unknown-action message', async () =
     await dsh.close();
   }
 });
+
+it('answers in English with a Chinese interface, like the rest of the session log', async () => {
+  writeFileSync(configPath, '{"language": "zh-CN"}');
+  const dsh = launch();
+  try {
+    expect((await dsh.run('/live remember')).text).toContain('LiveCode switches reset');
+    expect((await dsh.run('/live remember on')).text).toContain('LiveCode keeps its switches');
+  } finally {
+    await dsh.close();
+  }
+});
