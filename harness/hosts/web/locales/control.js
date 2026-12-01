@@ -138,6 +138,9 @@ export default {
     "launch.signInNote": "Opens Pi and signs this computer in to your AmphionLive account (/live login); voice comes on once the code is approved.",
     "launch.signInBrowser": "Approve the code on the page that opens in your browser; voice comes on right after.",
     "launch.signInHere": "This page approves the code by itself; voice comes on right after.",
+    "settings.serverKey": "Key (saved as {env} in ~/.config/livecode/.env)",
+    "settings.serverKeyNote": "Only for a hosted server such as live.amphiondev.com: an SK from its Settings › Account › API / SK. This page and the hosts send it for you; a model server of your own needs none.",
+    "settings.optional": "Optional",
   },
   'zh-CN': {
     "api.failed": "请求失败（{status}）",
@@ -277,5 +280,8 @@ export default {
     "launch.signInNote": "打开 Pi，并用你的 AmphionLive 账号登录这台电脑（/live login）；授权码确认后自动打开语音。",
     "launch.signInBrowser": "请在浏览器打开的页面上确认授权码，确认后语音会自动打开。",
     "launch.signInHere": "本页面会自动确认授权码，确认后语音会自动打开。",
+    "settings.serverKey": "密钥（保存在 ~/.config/livecode/.env 的 {env}）",
+    "settings.serverKeyNote": "只有托管的服务器（比如 live.amphiondev.com）需要：在它的「设置 › 账号 › API / SK」里创建的 SK。本页面和各端会替你带上；自己的模型服务器不用填。",
+    "settings.optional": "可选",
   },
 };

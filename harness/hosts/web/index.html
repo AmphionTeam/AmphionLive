@@ -161,7 +161,8 @@
         <button type="button" role="tab" data-pane="source" aria-selected="false" data-i18n="pane.source">Source</button>
       </div>
       <div class="talk-actions">
-        <button id="previewToggle" type="button" class="pill-btn preview-toggle" aria-pressed="false" hidden><span data-icon="monitor"></span><span id="previewToggleLabel" data-i18n="talk.showPreview">Preview</span></button>
+        <!-- No page in view: shows it. In preview mode: hides the conversation (the page alone, with subtitles) or shows it again. -->
+        <button id="previewToggle" type="button" class="pill-btn preview-toggle" hidden><span class="ico-preview" data-icon="monitor"></span><span class="ico-panel" data-icon="panel-right"></span><span id="previewToggleLabel" data-i18n="talk.showPreview">Preview</span></button>
       </div>
     </header>
     <div id="conversationLayout" class="conversation-layout" data-preview="off">
@@ -338,8 +339,8 @@
     <!-- 音频前端 -->
     <div id="setFrontend" class="settings-panel" role="tabpanel" aria-labelledby="setTabFrontend">
       <section class="set-card stack-12">
-        <div class="set-card-head"><h2 class="set-title" data-i18n="set.model">Model</h2><p class="note" data-i18n="set.modelNote">The voice model you talk to in this page.</p></div>
-        <div id="frontendModels" class="model-options" role="radiogroup" aria-label="Front-end model" data-i18n-aria-label="set.model"></div>
+        <div class="set-card-head"><h2 class="set-title" data-i18n="set.model">Model</h2><p class="note" data-i18n="set.modelNote">This page talks to AmphionLive-1.0; the terminal hosts use the one picked here.</p></div>
+        <div id="frontendModels" class="model-options" role="list" aria-label="Front-end model" data-i18n-aria-label="set.model"></div>
         <p id="frontendStatus" class="note" role="status"></p>
       </section>
       <section class="set-card stack-12 voice-picker">
@@ -545,6 +546,7 @@
         <div class="stack-8"><span class="label" data-i18n="keys.modelId">Model</span><code id="modelId" class="mono"></code></div>
         <div class="stack-8"><span class="label" data-i18n="keys.endpoint">Realtime voice WebSocket</span><div class="codebox"><code id="modelEndpoint" class="mono"></code><button id="copyEndpoint" type="button" class="copy-btn" aria-label="Copy model endpoint" data-i18n-aria-label="keys.copyEndpoint" title="Copy model endpoint" data-i18n-title="keys.copyEndpoint"><span data-icon="copy"></span></button></div></div>
         <p class="note" data-i18n-html="keys.protocolNote">Use Authorization: Bearer &lt;SK&gt;. The full-duplex voice protocol is FlexiSLM, which sends and receives audio in real time; the OpenAI Chat Completions protocol is not supported.</p>
+        <p class="note" data-i18n="keys.localClient">To use it from AmphionLive on your own computer: there, in Settings › Audio front end › Local setup, choose AmphionLive-1 and paste this address as the model address and an SK as its key.</p>
       </div>
       <a class="text-action" href="api-guide.html" data-i18n="keys.guide">Read the full integration guide</a>
       <a class="text-action" href="https://ccnuebbmik1f.feishu.cn/docx/WTCqdV1lroW47FxJPMrceOjQnAb" data-i18n="keys.feishuDoc">Integration doc on Feishu</a>
@@ -604,7 +606,7 @@
   <div id="sheet" class="sheet-backdrop" hidden>
     <div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="sheetTitle" aria-describedby="sheetBody">
       <h2 id="sheetTitle" class="h1-18"></h2>
-      <p id="sheetBody" class="body-15"></p>
+      <div id="sheetBody" class="body-15"></div>
       <div class="stack-10">
         <button id="sheetOk" type="button" class="btn btn-56"></button>
         <button id="sheetCancel" type="button" class="btn btn-outline" data-i18n="common.cancel">Cancel</button>

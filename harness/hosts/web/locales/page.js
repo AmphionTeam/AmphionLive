@@ -168,7 +168,7 @@ export default {
     "set.backend": "Agent backend",
     "set.account": "Account",
     "set.model": "Model",
-    "set.modelNote": "The voice model you talk to in this page.",
+    "set.modelNote": "This page talks to AmphionLive-1.0; the terminal hosts use the one picked here.",
     "set.conversation": "Conversation",
     "set.promptFollow": "Follow the interface language",
     "set.promptNote": "The interface language is switched with Language at the top right.",
@@ -221,6 +221,7 @@ export default {
     "wsForm.pick": "Choose…",
     "wsForm.description": "Description (optional)",
     "wsForm.untitled": "Untitled",
+    "keys.localClient": "To use it from AmphionLive on your own computer: there, in Settings › Audio front end › Local setup, choose AmphionLive-1 and paste this address as the model address and an SK as its key.",
   },
   'zh-CN': {
     "calls.title": "通话记录",
@@ -390,7 +391,7 @@ export default {
     "set.backend": "Agent 后端",
     "set.account": "账号",
     "set.model": "模型",
-    "set.modelNote": "本页面中和你对话的语音模型。",
+    "set.modelNote": "本页面使用 AmphionLive-1.0；终端各端使用这里选中的那个。",
     "set.conversation": "对话",
     "set.promptFollow": "跟随界面语言",
     "set.promptNote": "界面语言用右上角的 Language 切换。",
@@ -443,5 +444,6 @@ export default {
     "wsForm.pick": "选择…",
     "wsForm.description": "描述（可选）",
     "wsForm.untitled": "未命名",
+    "keys.localClient": "在自己电脑上的 AmphionLive 里使用：打开那边的「设置 › 音频前端 › 本机配置」，选 AmphionLive-1，把这个地址填进模型地址，再填一个 SK 作为密钥。",
   },
 };

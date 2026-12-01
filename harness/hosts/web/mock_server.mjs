@@ -26,15 +26,16 @@
  *   text entries (audited as admin.transcript.view). --no-monitor answers monitor_disabled, like DUPLEX_MONITOR=0.
  * Personal keys: GET /auth/keys returns the gateway's rows (created, expires, revoked, last_used); DELETE /auth/keys/{id}.
  * Page tools: a session with session_tools (the app's own open_view, read_help, ...) answers typed text by calling
- *   them: 「设置/settings」 opens Settings, 「帮助/help/功能」 reads Help, 「声音/voice」 reads the settings, 「预览/preview」
- *   shows the preview; with a computer, 「网页/page」 builds a page in the temporary folder (the bundled blank starter,
+ *   them: 「双工/duplex」 and 「哪些场景/which scenes」 read those Help topics, 「设置/settings」 opens Settings,
+ *   「帮助/help/功能」 reads Help, 「声音/voice」 reads the settings, 「预览/preview」 shows the preview; with a computer, 「网页/page」 builds a page in the temporary folder (the bundled blank starter,
  *   so the client switches to preview mode). delegation without agent_id is a call with page tools and no computer.
  * Workspaces: /demo/workspaces serves the bundled starters read-only (bundled-workspaces.mjs), as serve.mjs does;
  *   MacBook-Pro and the server agent work in "blank". Folders added as workspaces (POST /control/workspaces, same origin)
  *   are kept in a scratch file in the system temp folder. /demo/service-calls serves the repo's 160 stores (as
- *   livecode.amphiondev.com does; --no-service-calls hides them) and /demo/prompt-template the serving prompt files.
+ *   live.amphiondev.com does; --no-service-calls hides them) and /demo/prompt-template the serving prompt files.
  *   --anonymous-ws accepts a WebSocket without a credential (serve.mjs in front). --invites A,B,C replaces the
- *   single-use invite codes.
+ *   preview invite codes. Those never run out: any number of sign-ins, no expiry, and a code always signs in to the
+ *   same account, so a code handed to testers keeps working. Invites made in the admin console are single-use.
  *   then open http://localhost:8790/app/  (localhost counts as a secure context, so the mic works)
  *
  * Behaviour: serves this directory at /app/; GET /healthz (Bearer or access_token) 200/401/503;
@@ -310,6 +311,8 @@ class MockSession {
     const zh = /[\u4e00-\u9fff]/.test(text);
     const lang = zh ? 'zh' : 'en';
     const want = [
+      [/双工|duplex/i, 'read_help', {topic: 'duplex', lang}],
+      [/哪些场景|什么场景|有什么场景|which scenes|what scenes/i, 'read_help', {topic: 'scenes', lang}],
       [/设置|settings/i, 'open_view', {view: 'settings', ...(/后端|backend/i.test(text) ? {section: 'backend'} : {})}],
       [/工作区|workspace/i, 'open_view', {view: 'workspace'}],
       [/帮助|help|功能|what can you do|能做什么/i, 'read_help', {topic: /委派|delegat/i.test(text) ? 'delegation' : 'overview', lang}],
@@ -357,7 +360,10 @@ class MockSession {
     }
     if (result.ok === false) return this.say(pending.zh ? `没成功：${result.error}` : `That did not work: ${result.error}`);
     const zh = pending.zh;
-    if (pending.name === 'read_help') return this.say(String(result.text ?? '').split(/(?<=[。.!?！？])/)[0]);
+    if (pending.name === 'read_help') {
+      const scenes = (result.scenes ?? []).map(scene => scene.title).join(zh ? '、' : ', ');
+      return this.say(`${result.say ?? ''}${scenes ? (zh ? `现在有：${scenes}。` : ` Right now there are: ${scenes}.`) : ''}`);
+    }
     if (pending.name === 'get_settings') return this.say(zh ? `现在的音色是${result.voice}，委派${result.delegation === 'on' ? '已开启' : '未开启'}。`
       : `You are using the ${result.voice} voice, and delegation is ${result.delegation}.`);
     if (pending.name === 'show_preview') return this.say(result.preview === 'on' ? (zh ? '预览打开了。' : 'Here is the preview.') : (zh ? '回到对话了。' : 'Back to the conversation.'));
@@ -815,10 +821,11 @@ class MockAuth {
     this.tickets = new Map(); // ticket -> {user, exp}
     this.invites = new Map(); // code -> {id, label, created, expires, max_uses, uses, max_sessions, daily_seconds, revoked}
     const now = Date.now() / 1000;
+    // Preview invites persist: they do not expire or run out, and `user` is the account the code signs in to.
     for (const code of options.invites)
       this.invites.set(code, {id: `i_${code.slice(-4)}`, label: code.includes('ADMIN') ? '管理员' : '测试', created: now,
-        expires: now + 72 * 3600, max_uses: 1, uses: 0, max_sessions: 2, daily_seconds: 0, revoked: null, deleted: null,
-        role: code.includes('ADMIN') ? 'admin' : 'user'});
+        expires: now + 3650 * 86400, max_uses: 9999, uses: 0, max_sessions: 2, daily_seconds: 0, revoked: null, deleted: null,
+        role: code.includes('ADMIN') ? 'admin' : 'user', persistent: true, user: undefined});
     this.audit = [];
     this.monitor = new MockMonitor(options);
     this.agents = new Map(); // user -> [{agent_id, name, workspace, online, busy, last_seen}]
@@ -902,9 +909,15 @@ class MockAuth {
       if (!inv || inv.revoked || inv.uses >= inv.max_uses || inv.expires < Date.now() / 1000)
         return send(400, {ok: false, error: 'invalid_invite'});
       inv.uses += 1;
-      const id = this.id('u');
-      this.users.set(id, {id, display_name: name, source: 'invite', status: 'active', role: inv.role ?? 'user',
-        max_sessions: inv.max_sessions, daily_seconds: inv.daily_seconds, created: Date.now() / 1000});
+      // A persistent code signs in to its account again (under the name given this time); others make a new one.
+      let id = inv.persistent && this.users.has(inv.user) ? inv.user : undefined;
+      if (id) this.users.get(id).display_name = name;
+      else {
+        id = this.id('u');
+        this.users.set(id, {id, display_name: name, source: 'invite', status: 'active', role: inv.role ?? 'user',
+          max_sessions: inv.max_sessions, daily_seconds: inv.daily_seconds, created: Date.now() / 1000});
+        if (inv.persistent) inv.user = id;
+      }
       this.log(id, 'invite.redeem', id, {invite_id: inv.id});
       const session = this.id('s');
       this.sessions.set(session, {family: session, user: id, client: body.client ?? 'web', label: body.client ?? 'web',
@@ -1162,7 +1175,7 @@ class MockAuth {
       active_keys: [...this.keys.values()].filter(k => k.user === u.id && !k.revoked && k.expires >= Date.now() / 1000).length,
       active_devices: [...this.sessions.values()].filter(f => f.user === u.id).length});
     const inviteView = inv => {
-      const {role, ...rest} = inv;
+      const {role, user, persistent, ...rest} = inv;
       const now = Date.now() / 1000;
       return {...rest, daily_minutes: Math.floor(inv.daily_seconds / 60), state: inv.revoked ? 'revoked'
         : inv.expires < now ? 'expired' : inv.uses >= inv.max_uses ? 'used_up' : 'active'};
@@ -1412,7 +1425,7 @@ export async function startMockServer(overrides = {}) {
       return res.writeHead(200, {'Content-Type': 'application/json', 'Cache-Control': 'no-cache'}).end(JSON.stringify(prompts));
     }
     if (url.pathname === '/demo/service-calls' && options.serviceCalls) {
-      // the same stores livecode.amphiondev.com serves (demos/service-calls/scenarios.json, identical on 2026-11-30)
+      // the same stores live.amphiondev.com serves (demos/service-calls/scenarios.json, identical on 2026-11-30)
       const body = await readFile(serviceCalls).catch(() => undefined);
       if (body) return res.writeHead(200, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache'}).end(body);
     }

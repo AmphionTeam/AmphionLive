@@ -1,7 +1,7 @@
 // harness/hosts/web/serve.mjs: the browser client against a model server without the account gateway.
 import {ChildProcess, spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdtemp, rm, symlink} from 'node:fs/promises';
+import {mkdir, mkdtemp, rm, symlink, writeFile} from 'node:fs/promises';
 import {AddressInfo, createServer, Server, Socket, connect} from 'node:net';
 import {tmpdir} from 'node:os';
 import {resolve} from 'node:path';
@@ -104,7 +104,8 @@ describe('serve.mjs', () => {
 
   it('tells the app there is no gateway', async () => {
     const response = await fetch(`${base}/auth/methods`);
-    expect(await response.json()).toEqual({local: true, control: true});
+    expect(await response.json()).toEqual({local: true, control: true,
+      model: {url: `ws://127.0.0.1:${model.port}`, key: false, source: 'serve.mjs --model'}});
     expect((await fetch(`${base}/auth/keys`)).status).toBe(404);
   });
 
@@ -174,5 +175,51 @@ describe('serve.mjs', () => {
     const response = await fetch(`http://127.0.0.1:${address}/healthz`);
     lonely.kill();
     expect(response.status).toBe(503);
+  });
+});
+
+describe('serve.mjs following the front end saved in 本机配置', () => {
+  let model: Awaited<ReturnType<typeof fakeModel>>;
+  let child: ChildProcess;
+  let home: string;
+  let port: number;
+  let startup: string;
+
+  beforeAll(async () => {
+    model = await fakeModel();
+    port = await freePort();
+    // A hosted server, as Local setup saves it: the address in config.json, its SK in the .env beside it.
+    home = await mkdtemp(resolve(tmpdir(), 'amphionlive-home-'));
+    await mkdir(resolve(home, '.config/livecode'), {recursive: true});
+    await writeFile(resolve(home, '.config/livecode/config.json'), JSON.stringify({frontend: {provider: 'amphionlive-1',
+      websocketUrl: `ws://127.0.0.1:${model.port}/v1/realtime?model=flexislm`}}));
+    await writeFile(resolve(home, '.config/livecode/.env'), 'LIVECODE_REALTIME_API_KEY=lck_test_key\n');
+    const env = {...process.env, HOME: home};
+    delete env.AMPHIONLIVE_MODEL_URL;
+    delete env.LIVECODE_REALTIME_API_KEY;
+    child = spawn(process.execPath, [SERVE, '--port', String(port)], {env, stdio: ['ignore', 'pipe', 'inherit']});
+    startup = String((await once(child.stdout!, 'data'))[0]);
+  });
+
+  afterAll(async () => {
+    child?.kill();
+    model?.server.close();
+    if (home) await rm(home, {recursive: true, force: true});
+  });
+
+  it('talks to the saved server with its key, and keeps the page\'s Origin and cookies to itself', async () => {
+    expect(startup).toContain(`(model ws://127.0.0.1:${model.port}/v1/realtime?model=flexislm, with its key)`);
+    expect(startup).not.toContain('lck_test_key');
+    const {head} = await upgrade(port, [`Origin: http://localhost:${port}`, 'Cookie: other=app'], 'x');
+    expect(head).toMatch(/^HTTP\/1\.1 101/);
+    const forwarded = model.requests.at(-1)!;
+    expect(forwarded.split('\r\n')[0]).toBe('GET /v1/realtime?model=flexislm HTTP/1.1');
+    expect(forwarded).toContain('Authorization: Bearer lck_test_key');
+    expect(forwarded).not.toMatch(/^(origin|cookie):/im);
+    expect(forwarded).not.toContain('access_token');
+    const methods = await (await fetch(`http://127.0.0.1:${port}/auth/methods`)).json();
+    expect(methods.model).toEqual({url: `ws://127.0.0.1:${model.port}/v1/realtime?model=flexislm`, key: true,
+      source: 'config.json frontend.websocketUrl'});
+    expect(JSON.stringify(methods)).not.toContain('lck_test_key');
   });
 });

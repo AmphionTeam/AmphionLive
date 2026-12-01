@@ -107,6 +107,8 @@ export default {
     "api.launched": "{name} is opening in a new terminal window in {folder}, with voice on.",
     "api.pickFolder": "Choose the folder for this scene",
     "api.pickFolderUnsupported": "There is no folder picker this page can open on this computer: type the folder's path.",
+    "api.noPageModel": "Set this page's AmphionLive server first (Edit on its card).",
+    "api.openaiKeyRequired": "OpenAI Realtime needs an API key: paste one.",
   },
   'zh-CN': {
     "api.alsoPlugin": "，也是插件的 frontend.websocketUrl",
@@ -215,5 +217,7 @@ export default {
     "api.launched": "{name} 正在新的终端窗口中打开（{folder}），语音已开启。",
     "api.pickFolder": "选择这个场景的文件夹",
     "api.pickFolderUnsupported": "这台电脑上没有本页面能打开的文件夹选择器，请直接输入文件夹路径。",
+    "api.noPageModel": "请先设置本页面的 AmphionLive 服务器（在它的卡片上点「修改」）。",
+    "api.openaiKeyRequired": "OpenAI Realtime 需要 API Key：请填写。",
   },
 };

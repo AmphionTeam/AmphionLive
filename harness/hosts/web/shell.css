@@ -245,9 +245,12 @@ button.suggestion-status:hover { border-color: var(--danger); background: #FDECE
 .delegation-card { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border: 1px solid var(--line);
   border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-card); }
 .delegation-card[data-on="true"] { border-color: #A9C4F5; background: linear-gradient(180deg, #F4F8FF, var(--surface) 60%); }
+/* Off: a faint red, so a call without delegation is plain at a glance. */
+.delegation-card[data-on="false"] { border-color: #EFCFCC; background: linear-gradient(180deg, #FFF3F2, #FFFAF9 60%); }
 .delegation-head { display: flex; align-items: center; gap: 14px; }
 .delegation-head h2 { margin: 0; font-size: 16px; font-weight: 650; white-space: normal; }
 .delegation-head .item-icon { color: var(--accent); }
+.delegation-card[data-on="false"] .item-icon { background: #FBE6E4; color: var(--danger); }
 .delegation-head .item-sub { white-space: normal; }
 .delegation-head .text-action { flex: none; min-height: 32px; padding: 0 4px; font-weight: 600; white-space: nowrap; }
 .delegation-more > summary { width: fit-content; color: var(--muted); font-size: 13px; cursor: pointer; }
@@ -273,7 +276,6 @@ button.suggestion-status:hover { border-color: var(--danger); background: #FDECE
 .talk-actions { display: flex; align-items: center; gap: 8px; }
 .preview-toggle { display: inline-flex; align-items: center; gap: 6px; height: 34px; font-size: 13px; }
 .preview-toggle svg { width: 16px; height: 16px; }
-.preview-toggle[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
 
 .conversation-layout { position: relative; flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
 .conversation-pane { grid-area: 1 / 1; width: 100%; max-width: 780px; min-width: 0; min-height: 0; margin: 0 auto;
@@ -370,6 +372,21 @@ button.suggestion-status:hover { border-color: var(--danger); background: #FDECE
 .conversation-layout[data-preview="on"] > .conversation-pane { grid-area: 1 / 2; max-width: none; margin: 0; padding: 8px 16px 0;
   border-left: 1px solid var(--line); }
 .call-preview .preview-caption { right: 12px; }
+/* The conversation hidden: the page takes the whole area, with the orb and the call's buttons in one strip below it. */
+.conversation-layout[data-preview="full"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+.conversation-layout[data-preview="full"] > .call-preview { grid-area: 1 / 1; }
+.conversation-layout[data-preview="full"] > .conversation-pane { grid-area: 2 / 1; max-width: none; flex-direction: row;
+  align-items: center; justify-content: center; gap: 14px; padding: 8px 20px; border-top: 1px solid var(--line); }
+.conversation-layout[data-preview="full"] > .conversation-pane > :not(.composer-row, .controls),
+.conversation-layout[data-preview="full"] .composer { display: none !important; }
+.conversation-layout[data-preview="full"] .orb-slot-call { width: 52px; height: 52px; margin: 0; }
+.conversation-layout[data-preview="full"] .controls { padding: 0; }
+/* Subtitles only then: beside the conversation they would show the same words twice. */
+.conversation-layout:not([data-preview="full"]) .preview-caption { display: none; }
+.conversation-layout[data-preview="full"] .preview-caption { left: 50%; right: auto; bottom: 20px; width: max-content;
+  max-width: min(880px, calc(100% - 48px)); transform: translateX(-50%); text-align: center; }
+.preview-toggle .ico-panel, .preview-toggle[data-role="conversation"] .ico-preview { display: none; }
+.preview-toggle[data-role="conversation"] .ico-panel { display: inline-flex; }
 .talk-tabs { margin: 0 auto; padding: 0; border: 0; }
 .talk-tabs [role="tab"] { height: 32px; }
 
@@ -491,11 +508,39 @@ button.suggestion-status:hover { border-color: var(--danger); background: #FDECE
 .voice-picker { align-items: stretch; }
 .model-options { display: flex; flex-direction: column; gap: 8px; }
 .model-option { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; }
-.model-option[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
-.model-option[aria-disabled="true"] .item-title { color: var(--muted); }
+.model-option[data-on="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .model-option .item-sub { white-space: normal; }
 .model-option::before { content: ''; flex: none; width: 18px; height: 18px; border: 2px solid var(--line-strong); border-radius: 50%; }
-.model-option[aria-checked="true"]::before { border: 5px solid var(--accent); }
+.model-option[data-on="true"]::before { border: 5px solid var(--accent); }
+/* The AmphionLive card: where it connects and how it authorizes; Edit shows on hover (always on touch screens). */
+.model-option:has(.model-endpoint, .endpoint-form) { align-items: flex-start; }
+.model-option:has(.model-endpoint, .endpoint-form)::before { margin-top: 2px; }
+.model-endpoint { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; margin: 8px 0 0; font-size: 13px; }
+.model-endpoint > div { display: contents; }
+.model-endpoint dt { color: var(--muted); }
+.model-endpoint dd { margin: 0; color: var(--text-2); overflow-wrap: anywhere; }
+.model-lock { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: 6px; margin: 4px 0 0; color: var(--muted); font-size: 12.5px; }
+.model-lock svg { width: 13px; height: 13px; }
+.model-edit { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; font-size: 13px;
+  opacity: 0; transition: opacity .15s; }
+.model-edit svg { width: 14px; height: 14px; }
+.model-option:hover .model-edit, .model-edit:focus-visible { opacity: 1; }
+@media (hover: none) { .model-edit { opacity: 1; } }
+.endpoint-form { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.endpoint-form .input { width: 100%; }
+.endpoint-actions { display: flex; justify-content: flex-end; gap: 8px; }
+/* A card is a choice: its title is the button, and the tags say what uses it. */
+.model-option { cursor: pointer; }
+.model-pick { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 0; border: 0;
+  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.model-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+.model-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.model-tag { padding: 1px 8px; border-radius: 10px; background: var(--raised); color: var(--muted); font-size: 12px; }
+.model-option[data-on="true"] .model-tag { background: var(--surface); color: var(--accent-text); }
+.sheet-steps { margin: 10px 0 0; padding-left: 22px; }
+.sheet-steps li + li { margin-top: 8px; }
+.sheet-steps code, #sheetBody p code { padding: 1px 5px; border-radius: 5px; background: var(--raised); font: 13px var(--mono); }
+#sheetBody > p { margin: 0; }
 .settings-links { box-shadow: none; }
 .settings-links > :is(.memory-entry, .admin-entry) { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; }
 .settings-links > :last-child { border-bottom: 0; }
@@ -551,7 +596,10 @@ button.suggestion-status:hover { border-color: var(--danger); background: #FDECE
 .help-topics { display: flex; flex-direction: column; gap: 12px; max-width: 720px; }
 .help-topic { padding: 18px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); scroll-margin-top: 16px; }
 .help-topic h2 { margin: 0 0 6px; font-size: 17px; font-weight: 650; }
-.help-topic p { margin: 0; color: var(--text-2); font-size: 15px; line-height: 1.7; }
+.help-topic :is(p, ul) { margin: 0; color: var(--text-2); font-size: 15px; line-height: 1.7; }
+.help-topic :is(p, ul) + :is(p, ul) { margin-top: 10px; }
+.help-topic ul { padding-left: 22px; }
+.help-topic li + li { margin-top: 4px; }
 .help-topic[data-active] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .help-topic:focus-visible { outline: none; }
 
