@@ -93,6 +93,23 @@ Switched on 2026-11-30 (Dec 1, 00:5x China time), at the request in the session 
   `/demo/workspaces` and `/demo/service-calls` all answer 200 with their types. A browser through a tunnel showed
   the sign-in page with no script errors.
 
+Updated on 2026-12-01 (12:58 China time), at the request "squash merge to main, and relaunch h20 server to update
+to latest version":
+
+- **Release:** `/var/www/amphionlive-1.0-web-20261201/`, built from `999a373` (main `c31bfb8`). The 104 macOS `._*`
+  files a plain `tar` adds were deleted after the copy; next time use `COPYFILE_DISABLE=1 tar …`.
+- **Config backup:** `/etc/nginx/livecode-https.conf.bak-20261201-web2`. The same four aliases moved to the new folder,
+  `nginx -t` passed and nginx reloaded with no call open.
+- **Checked:** under both live.amphiondev.com and livecode.amphiondev.com, every route answers with its type and
+  `BUILD.json` names `999a373`. A browser through a tunnel showed the sign-in page with no errors.
+- **Same day, outside this release:** `workspace_service.py` (`operations/public-workspaces-20261123`) only accepted
+  `https://livecode.amphiondev.com`, so on live.amphiondev.com `/demo/session` was refused and the scenes disappeared.
+  It now accepts both origins; each preview's CSP uses the host it was asked under, and both may frame it. Backup:
+  `workspace_service.py.bak-20261201-live`; the note is in `operations/domain-live-20261201/README.md`.
+
+To roll back to the 2026-11-30 release: `sudo cp -a /etc/nginx/livecode-https.conf.bak-20261201-web2
+/etc/nginx/conf.d/livecode-https.conf && sudo nginx -t && sudo systemctl reload nginx`.
+
 To switch again:
 
 1. Build at the commit to release and copy it to H20:
