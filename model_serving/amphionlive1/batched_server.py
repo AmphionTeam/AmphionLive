@@ -24,6 +24,21 @@ Long calls and user captions (``long_session``, ``user_asr``; additive, older cl
   A reply cut by a forced switch at the hard limit ends with ``reply.done`` reason ``context_limit``.
   Off by default (``--continuation`` turns it on; off, a session ends with an error at the cache limit, as before).
 
+Changing a call without hanging up (``session.update``; ``session.ready`` ``session_update`` lists what it can change
+on this call: ``session_tools`` on delegation calls, ``voice`` with a Talker):
+
+- ``{"type": "session.update", "session_tools": [...], "without_tools": [...]}``: the call's own tools from now on,
+  checked as session.start's (``[]``: none of its own). At the next quiet point (``long_session``, with or without
+  ``--continuation``) the session continues in place with the new tools in its prompt: ``session.continued`` reason
+  ``tools_changed``, then ``{"type": "session.updated", "session_tools": [names], "frame": f}``.
+- ``{"type": "session.update", "voice": "default" | "<name>"}`` (``default``: the server's own voice, --voice-ref) or
+  ``"voice_sample": "<base64 16 kHz mono PCM16, 1.5-12 s>"`` (zero-shot cloning, as in session.start): the Talker
+  switches between replies, then
+  ``{"type": "session.updated", "voice": "clone" | "default" | "<reference name>", "frame": f}``; what is being said finishes in
+  the old voice. Tools and a voice may come in one message.
+- An update that cannot be applied gets ``{"type": "error", "code": "session_update_invalid", "message": "..."}``;
+  that error is not fatal, the call goes on as it was.
+
 Reply ids are unique per session (``session id << 32``) and talker output is routed by session, so a late patch of
 one session never reaches another (``model_entry.isolate_reply_ids`` is not needed).
 
@@ -62,7 +77,7 @@ from amphionlive1.tool_hold import ToolHold, add_tool_hold_argument
 from amphionlive1.tool_turn import tool_origin
 from amphionlive1.voice_clone import save_voice_sample
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
-from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_context
+from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_context, session_update
 from amphionlive1.checkpoint import validate_checkpoint
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
@@ -200,12 +215,39 @@ class BatchedServer:
                                                policy=policy, log=lambda line: print(line, flush=True))
 
     def voice_path(self, name) -> str:
+        return self.preset_voice(name) or self.args.voice_ref
+
+    def preset_voice(self, name) -> Optional[str]:
+        """The voices-dir recording a voice name picks, or None."""
         folder = Path(self.args.voices_dir)
         name = str(name).strip().lower() if name else name
         for candidate in (f'{name}_en_ref_16k.wav', f'{name}_ref_16k.wav', f'{name}.wav'):
             if name and '/' not in str(name) and (folder / candidate).is_file():
                 return str(folder / candidate)
-        return self.args.voice_ref
+        return None
+
+    def read_update(self, frame: dict, mode: str):
+        """A session.update as ``Engine.update`` takes it: (SessionTools or None, (reference, label) or None).
+        ValueError says what is wrong. ``voice: "default"`` is the server's own voice (--voice-ref: back from a clone);
+        another name must be one of --voices-dir (session.start falls back to the default voice instead, but a change
+        asked for mid-call should not silently pick another)."""
+        tools = session_update(self.layout, frame, mode)
+        if frame.get('voice_sample') is not None:
+            return tools, (str(save_voice_sample(frame['voice_sample'], self.args.clones_dir)), 'clone')
+        if frame.get('voice') is None:
+            return tools, None
+        voice = frame['voice']
+        if isinstance(voice, str) and voice.strip().lower() == 'default':
+            return tools, (str(self.args.voice_ref), 'default')
+        path = self.preset_voice(voice) if isinstance(voice, str) else None
+        if path is None:
+            raise ValueError(f'unknown voice {voice!r}: "default" or one of the voices directory')
+        return tools, (path, Path(path).stem)
+
+    def updates(self, mode: str) -> list[str]:
+        """What session.update can change on this call (session.ready ``session_update``)."""
+        return ((['session_tools'] if mode == 'delegation' and getattr(self.engine, 'long', None) is not None else [])
+                + (['voice'] if getattr(self, 'talker', None) is not None else []))
 
     def decode_settings(self, overrides: Optional[dict] = None) -> dict:
         a = self.args
@@ -407,6 +449,7 @@ class BatchedServer:
                                       **({'audio_prime_ms': 100} if getattr(self.args, 'talker_run_ahead_ms', 0) and self.talker is not None
                                          else {}),
                                       'result_speech': True,
+                                      'session_update': self.updates(mode),
                                       'assistant_instructions_sha256': self.instructions_sha256,
                                       **({'account_prompt_sha256': prompt_hash} if prompt_hash else {}),
                                       'qa_assistant_prompt': self.args.qa_assistant_prompt,
@@ -444,12 +487,26 @@ class BatchedServer:
                     continue
                 frame = json.loads(message)
                 if recorder is not None:
+                    record = dict(frame, type='client.' + str(frame.get('type')))
+                    if 'voice_sample' in record:     # the audio is the clone file; the log keeps its size
+                        record['voice_sample'] = len(str(record['voice_sample']))
                     try:
-                        recorder.event(dict(frame, type='client.' + str(frame.get('type'))))
+                        recorder.event(record)
                     except Exception as error:
                         recorder.failed(error)
                         raise
-                if frame.get('type') == 'input.text' and frame.get('role') in ('user', 'tool') and frame.get('text'):
+                if frame.get('type') == 'session.update':
+                    try:
+                        tools, voice = self.read_update(frame, mode)
+                    except ValueError as error:
+                        # The call goes on as it was: an error with this code is not fatal.
+                        emit([{'type': 'error', 'code': 'session_update_invalid', 'message': str(error)}])
+                        continue
+                    print(f'[serve] session {sid} update: '
+                          + ', '.join(([f'tools {[t["name"] for t in tools]}'] if tools is not None else [])
+                                      + ([f'voice {Path(voice[0]).name}'] if voice is not None else [])), flush=True)
+                    self.engine.update(sid, tools=tools, voice=voice)
+                elif frame.get('type') == 'input.text' and frame.get('role') in ('user', 'tool') and frame.get('text'):
                     spoken = frame.get('spoken')
                     if spoken is not None and (frame['role'] != 'tool' or not isinstance(spoken, str)
                                                or not 0 < len(spoken) <= 600

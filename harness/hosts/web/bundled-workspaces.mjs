@@ -49,7 +49,7 @@ const IMAGE = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico']);
 const SKIP = new Set(['node_modules', '__pycache__']);
 const LIMITS = {files: 4000, depth: 8, text: 512 * 1024, tools: 12, params: 16, choices: 30};
 // Tool names the call already uses: the contract's, the page's own (app-tools.js) and a site's page tools.
-const RESERVED = new Set(['delegate', 'memory', 'open_view', 'get_settings', 'change_setting', 'show_preview',
+const RESERVED = new Set(['delegate', 'memory', 'open_view', 'get_settings', 'change_setting',
   'read_help', 'show_page', 'read_page', 'search_site']);
 const TOOL_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const TYPES = ['string', 'number', 'integer', 'boolean'];

@@ -31,6 +31,8 @@ Client to server:
   {"type": "input.text", "role": "user" | "tool", "text": "..."}   read before the next frame
                          (typed text as ``[USER TEXT #n]\\n...``; backend notices as ``progress\\n...``,
                           ``result done\\n...``, ``result failed``, ``result stopped``)
+  {"type": "session.update", ...}   batched_server changes a call's tools or voice in place; here it gets
+                         {"type": "error", "code": "session_update_unsupported", ...} and the call goes on as it was
 Server to client:
   {"type": "session.ready", "input_sample_rate": 16000, "output_sample_rate": 48000, "frame_ms": 80, ...}
   {"type": "session.greeting", "sample_rate": 48000, "text": "...", "audio": "<base64 PCM16>"}   optional
@@ -435,9 +437,17 @@ class Server:
                     continue
                 frame = json.loads(message)
                 if recorder is not None:
-                    recorder.event(dict(frame, type='client.' + str(frame.get('type'))))
+                    record = dict(frame, type='client.' + str(frame.get('type')))
+                    if 'voice_sample' in record:
+                        record['voice_sample'] = len(str(record['voice_sample']))
+                    recorder.event(record)
                 if frame.get('type') == 'input.text' and frame.get('role') in ('user', 'tool') and frame.get('text'):
                     work.put(('insert', frame['role'], str(frame['text']), tool_origin(frame)))
+                elif frame.get('type') == 'session.update':
+                    # batched_server changes tools and voice in place; one session here has no such switch. Not fatal.
+                    out.put_nowait({'type': 'error', 'code': 'session_update_unsupported',
+                                    'message': 'this server cannot change tools or voice during a call',
+                                    '_t': time.time()})
                 elif frame.get('type') == 'session.end':
                     break
         except Exception as error:      # the client went away

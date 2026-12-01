@@ -8,3 +8,37 @@ An empty page to build anything on.
 - `script.js`: empty apart from a handle on `#app`.
 
 Replace any of it freely; nothing else depends on these files.
+
+## Voice control
+
+To let the voice assistant use or play what you build (a game, a tool), give the page tools. The app reads them
+within a second or two of being written, and a call that is on takes them without hanging up.
+
+1. `tools.json` next to `index.html`: a list of `{name, description, parameters}`, `parameters` a JSON Schema object.
+   The assistant only knows what the descriptions say: what each tool does and when to use it. Do not reuse the app's
+   own names (delegate, memory, open_view, get_settings, change_setting, read_help).
+2. In `script.js`, answer the calls the app posts into the page, with a short result the assistant reads and speaks
+   from (`{ok: true, at: 'C3'}`, `{ok: false, error: 'a wall is in the way'}`). Arguments come from speech: a
+   number may arrive as text (`"3"`), so convert it with `Number()`.
+
+   ```js
+   window.addEventListener('message', event => {
+     const message = event.data;
+     if (event.source !== window.parent || message?.type !== 'amphion.tool') return;
+     const result = runTool(message.name, message.arguments ?? {});
+     event.source.postMessage({type: 'amphion.tool.result', id: message.id, result}, event.origin);
+   });
+   ```
+
+A robot on a grid needs no more than this `tools.json` (keep the arrow keys working too):
+
+```json
+[
+  {"name": "move", "description": "Move the robot on the grid: a direction and a number of cells, stopping at an edge or wall.",
+   "parameters": {"type": "object", "properties": {
+     "direction": {"type": "string", "enum": ["up", "down", "left", "right"]},
+     "steps": {"type": "integer", "minimum": 1, "maximum": 9}}, "required": ["direction"]}},
+  {"name": "reset", "description": "Put the robot back where it started.",
+   "parameters": {"type": "object", "properties": {}}}
+]
+```

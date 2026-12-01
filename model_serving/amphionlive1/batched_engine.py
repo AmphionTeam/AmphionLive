@@ -16,9 +16,12 @@
 - Inserts (typed text, backend notices) run before the session's next frame, as a prefill of its row in chunks of
   ``prefill_chunk`` slots between steps, so a long insert does not stall the other sessions.
 
+- A client's ``session.update`` (``Engine.update``) waits on the session: new tools for the next quiet point
+  (``long_session.BatchedLongSessions.maybe_update``), a new voice for the next reply boundary (``_apply_voices``).
+
 ``Engine`` owns the model and the scheduler thread. Each loop:
 
-1. takes what the connections queued (audio, inserts, opens, closes), in order per session;
+1. takes what the connections queued (audio, inserts, updates, opens, closes), in order per session;
 2. encodes every complete encoder chunk of every session in one batched step (``live_encoder.BatchedEncoder``);
 3. runs at most ``prefill_chunk`` slots of one pending prefill (a new session's prompt beyond the shared cached
    prefix, or an insert);
@@ -134,6 +137,9 @@ class BatchedSession(ReplyTiming):
         self.forced_speech = collections.deque()
         self.speech_after_prefill = None
         self.native_resume_pending = False
+        # session.update, until applied: (SessionTools, frame asked on) and (reference recording, session.updated label).
+        self.pending_tools: Optional[tuple] = None
+        self.pending_voice: Optional[tuple[str, str]] = None
 
     # ---------------------------------------------------------------- inputs
 
@@ -648,6 +654,11 @@ class Engine:
                tool_call_frame: Optional[int] = None) -> None:
         self.inbox.put(('insert', sid, role, text, spoken, tool_call_frame))
 
+    def update(self, sid: int, tools=None, voice: Optional[tuple[str, str]] = None) -> None:
+        """session.update, checked by the server: ``tools`` a ``layout.SessionTools`` (the call's own tools from
+        now on), ``voice`` (reference recording, label for session.updated); either may be None (unchanged)."""
+        self.inbox.put(('update', sid, tools, voice))
+
     def close(self, sid: int) -> None:
         self.inbox.put(('close', sid))
 
@@ -715,9 +726,12 @@ class Engine:
                     worst = max(behind, key=lambda s: s.backlog_frames)
                     self.shed += 1
                     self._fail(worst, SessionClosed(f'server overloaded ({worst.backlog_frames} frames behind)'))
-            # 3. one prefill chunk (a session at its cache limit is first switched to a continued state)
+            # 3. one prefill chunk (a session given new tools or at its cache limit is first switched to a continued
+            # state); a new voice goes in between replies
             if self.long is not None:
+                self.long.maybe_update(live)
                 self.long.maybe_continue(live)
+            self._apply_voices(live)
             self._prefill_one()
             # 4. a step
             ready = [s for s in self.rows if s is not None and s.wants_step()]
@@ -811,6 +825,16 @@ class Engine:
                     s.inserts.append((s.frames_ready, ids, speech, final_result, item[2], item[3], item[5]))
                     if item[5] is None:
                         self._emit(s, [{'type': 'input.read', 'role': item[2], 'frame': s.f}])
+                elif kind == 'update':
+                    _, _, tools, voice = item
+                    if tools is not None and self.long is None:
+                        # The prompt is rebuilt by long_session's switch; batched_server always sets engine.long.
+                        self._emit(s, [{'type': 'error', 'code': 'session_update_invalid',
+                                        'message': 'this server cannot change tools during a call'}])
+                    elif tools is not None:
+                        s.pending_tools = (tools, s.f)
+                    if voice is not None:
+                        s.pending_voice = voice
                 elif kind == 'close':
                     self._remove(s, s.close_events())
             except Exception as error:
@@ -856,6 +880,21 @@ class Engine:
     def _ready(self, s: BatchedSession) -> None:
         s.ready = True
         s.emit([{'type': '_ready', 'prompt_tokens': len(s.system_ids)}])
+
+    def _apply_voices(self, sessions) -> None:
+        """A session.update's voice, between replies: the session's Talker is reopened on the new reference (a new
+        worker: its speaker conditioning is fixed per worker). Nothing is being said or drained then, so no audio is
+        cut; the Thinker, the frame clock and the reply numbering go on, and the next reply is in the new voice."""
+        for s in sessions:
+            if s.pending_voice is None or not s.ready or s.closed or s.reply is not None or s.draining:
+                continue
+            path, label = s.pending_voice
+            s.pending_voice = None
+            if self.talker is not None:
+                self.talker.close(s.sid)
+                s.talker = self.talker.open(s.sid, path, tags=getattr(s, 'talker_tags', False))
+            s.voice = path
+            self._emit(s, [{'type': 'session.updated', 'voice': label, 'frame': s.f}])
 
     def _prefill_one(self) -> None:
         """At most ``prefill_chunk`` slots of one session's prompt or insert, round robin over the sessions."""

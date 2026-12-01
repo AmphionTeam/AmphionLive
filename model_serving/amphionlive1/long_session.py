@@ -31,6 +31,12 @@ It is read in one of two layouts (``fmt``):
 
 Only the newest entries that fit ``budget`` tokens are kept (each entry clipped to ``entry_chars``).
 
+The same switch carries a client's new tools (``session.update`` ``session_tools``, batched engine only), whether or
+not ``--continuation`` is on: at the next quiet point the fresh state's prompt has the new tools block, and the client
+gets ``session.continued`` reason ``tools_changed`` and ``session.updated``. With no quiet point within
+``UPDATE_DEADLINE_FRAMES``, it happens at the first moment no tool call / insert / prefill is in flight; a reply being
+spoken then ends with ``reply.done`` reason ``tools_changed``.
+
 ``BatchedLongSessions`` hooks this into ``batched_engine.Engine``; ``SingleLongSession`` into ``server.Server``.
 """
 from __future__ import annotations
@@ -46,6 +52,8 @@ from amphionlive1.live_encoder import BatchedEncoder, LiveUserEncoder, PooledUse
 
 FORMATS = ('turns', 'system', 'typed', 'none')
 METHODS = ('reopen', 'evict')
+UPDATE_DEADLINE_FRAMES = 250     # 20 s: a client's new tools wait this long for a quiet point at most
+CUT_REASONS = ('yield', 'context_limit', 'tools_changed')    # reply.done reasons of a reply that did not end by itself
 
 
 class ConversationLog:
@@ -163,8 +171,7 @@ class LongState:
             elif kind == 'reply.done':
                 self.log.add('reply', 'assistant', e.get('text', ''),
                              self.reply_frame if self.reply_frame is not None else int(e.get('frame', frame)))
-                if self.log.entries and self.log.entries[-1]['kind'] == 'reply' and e.get('reason') in (
-                        'yield', 'context_limit'):
+                if self.log.entries and self.log.entries[-1]['kind'] == 'reply' and e.get('reason') in CUT_REASONS:
                     self.log.entries[-1]['cut'] = True
                 self.reply_frame = None
             elif kind == 'tool_call':
@@ -352,6 +359,47 @@ class BatchedLongSessions:
             if how is not None:
                 self._continue(s, st, how)
 
+    def maybe_update(self, sessions) -> None:
+        """A client's new tools (``s.pending_tools``: (SessionTools, frame asked on), set by ``Engine.update``) at
+        the session's next quiet point: the prompt is rebuilt with them, then the call continues from a fresh state
+        and its transcript as at the cache limit. It is the client's request, so it runs without --continuation."""
+        for s in sessions:
+            pending, st = getattr(s, 'pending_tools', None), getattr(s, 'long', None)
+            if pending is None or st is None or not s.ready or s.closed or s.row is None:
+                continue
+            if not hasattr(st, 'policy'):
+                st.policy = self.policy.with_overrides(getattr(s, 'long_overrides', None))
+            how = self.update_due(s, st, pending[1])
+            if how is None:
+                continue
+            s.pending_tools = None
+            tools = pending[0]
+            # As BatchedSession sets it: no tools of its own is the contract's block. build_context keeps a
+            # session's base prompt as it is, so the base changes first (later cache-limit switches keep the tools).
+            s.system_tools = tools or True
+            s.system_ids_base = self.engine.layout.system_ids(s.system_text, tools=s.system_tools)
+            self._continue(s, st, how, reason='tools_changed')
+            s.emit([{'type': 'session.updated', 'session_tools': [tool['name'] for tool in tools], 'frame': s.f}])
+
+    def update_due(self, s, st, asked: int) -> Optional[str]:
+        """None (wait), 'quiet' or 'force'. Never inside a tool call, an insert or a prefill (as ``Policy.decide``).
+        Quiet: nothing being said, no user line open and the user silent as ``Policy.decide`` asks (longer while
+        their words are unanswered: trim_tail would leave an unanswered request out of the transcript), or the
+        session idle-paused (a finished reply, then silence). 'force' once ``UPDATE_DEADLINE_FRAMES`` have passed."""
+        if s.tool is not None or s.prefill_queue or s.inserts:
+            return None
+        if s.idle and s.idle.paused:
+            return 'quiet'
+        if s.f - asked >= UPDATE_DEADLINE_FRAMES:
+            return 'force'
+        # A spoken result waiting to be forced into a reply (forced_speech) is about to be said, too.
+        if s.reply is not None or s.draining or getattr(s, 'forced_speech', None) or (
+                st.stream is not None and bool(st.stream.ids)):
+            return None
+        since = st.frames_since_voice(s.block_rms, s.voice_rms, s.f, s.model.user_lag, getattr(s, '_speech', None))
+        policy = st.policy
+        return 'quiet' if since >= policy.unanswered_frames or (s.answered and since >= policy.quiet_frames) else None
+
     def _evict(self, s, st) -> None:
         th = self.engine.thinker
         if not hasattr(s, 'system_ids_base'):
@@ -365,13 +413,13 @@ class BatchedLongSessions:
         s.emit([{'type': 'session.continued', 'reason': 'context_limit', 'frame': s.f, 'context_tokens': 0,
                  'method': 'evict'}])
 
-    def _continue(self, s, st, how: str) -> None:
+    def _continue(self, s, st, how: str, reason: str = 'context_limit') -> None:
         engine, th = self.engine, self.engine.thinker
         events = []
         if st.stream is not None:
             events += self.transcriber.finalize(st.stream)
         if s.reply is not None:
-            events += s._finish_reply('context_limit')
+            events += s._finish_reply(reason)
         if events:
             s.emit(events)
         mode_memories = getattr(st, 'memories', ())
@@ -405,9 +453,9 @@ class BatchedLongSessions:
         s.recent = []
         st.continued += 1
         self.continued += 1
-        self.log(f'[long] session {s.sid} continued ({how}, {policy.fmt}, trim {policy.trim}) at frame {s.f}: {old} slots -> '
-                 f'{len(new_system) + len(ids) - len(rest)} ({used} transcript tokens, {len(entries)} entries)')
-        s.emit([{'type': 'session.continued', 'reason': 'context_limit', 'frame': s.f, 'context_tokens': used}])
+        self.log(f'[long] session {s.sid} continued ({reason}, {how}, {policy.fmt}, trim {policy.trim}) at frame {s.f}: '
+                 f'{old} slots -> {len(new_system) + len(ids) - len(rest)} ({used} transcript tokens, {len(entries)} entries)')
+        s.emit([{'type': 'session.continued', 'reason': reason, 'frame': s.f, 'context_tokens': used}])
 
     def status(self) -> dict:
         v = sorted(self.asr_seconds)

@@ -27,8 +27,11 @@
  * Personal keys: GET /auth/keys returns the gateway's rows (created, expires, revoked, last_used); DELETE /auth/keys/{id}.
  * Page tools: a session with session_tools (the app's own open_view, read_help, ...) answers typed text by calling
  *   them: 「双工/duplex」 and 「哪些场景/which scenes」 read those Help topics, 「设置/settings」 opens Settings,
- *   「帮助/help/功能」 reads Help, 「声音/voice」 reads the settings, 「预览/preview」 shows the preview; with a computer, 「网页/page」 builds a page in the temporary folder (the bundled blank starter,
+ *   「帮助/help/功能」 reads Help, 「声音/voice」 reads the settings; with a computer, 「网页/page」 builds a page in the temporary folder (the bundled blank starter,
  *   so the client switches to preview mode). delegation without agent_id is a call with page tools and no computer.
+ *   「用他的音色说话 / in that voice」 switches to the clone voice (change_setting). session.update (advertised in
+ *   session.ready session_update; sessionUpdate: false leaves it out) swaps the page tools, answering
+ *   session.continued tools_changed + session.updated, and a voice or voice_sample, answering session.updated.
  * Workspaces: /demo/workspaces serves the bundled starters read-only (bundled-workspaces.mjs), as serve.mjs does;
  *   MacBook-Pro and the server agent work in "blank". Folders added as workspaces (POST /control/workspaces, same origin)
  *   are kept in a scratch file in the system temp folder. /demo/service-calls serves the repo's 160 stores (as
@@ -306,19 +309,47 @@ class MockSession {
     this.texts.push(text);
   }
 
+  /**
+   * session.update: page tools replace the call's own (the call goes on with a prompt that has them, as the model
+   * server's continuation does) and/or a voice for the next replies; session.updated confirms each.
+   */
+  updateSession(frame) {
+    const tools = frame.session_tools;
+    const voice = frame.voice_sample ? 'clone' : frame.voice;
+    if ((tools === undefined && !voice) || (tools !== undefined && (!Array.isArray(tools) || this.mode !== 'delegation'))
+        || (frame.voice !== undefined && frame.voice_sample !== undefined)) {
+      this.ws.json({type: 'error', code: 'session_update_invalid', message: 'session.update takes session_tools (delegation) or one voice'});
+      return;
+    }
+    if (tools !== undefined) {
+      this.toolDefs = tools;
+      this.tools = new Set(tools.map(tool => tool?.name).filter(Boolean));
+      this.ws.json({type: 'session.continued', reason: 'tools_changed', frame: this.f, context_tokens: 0});
+      this.ws.json({type: 'session.updated', session_tools: [...this.tools], frame: this.f});
+    }
+    if (voice) {
+      this.voice = voice;
+      this.ws.json({type: 'session.updated', voice, frame: this.f});
+    }
+  }
+
   /** Typed text that one of the page's own tools answers: call it, as the model would. */
   pageTool(text) {
     const zh = /[\u4e00-\u9fff]/.test(text);
     const lang = zh ? 'zh' : 'en';
+    // Pasted audio (app.js pasteVoice) is material, as pasted text is: acknowledged, acted on when asked.
+    if (/^[\uff08(](Pasted audio|\u7c98\u8d34\u7684\u97f3\u9891)/.test(text)) {
+      this.say(zh ? '\u6536\u5230\u8fd9\u6bb5\u97f3\u9891\u4e86\u3002' : 'Got the audio.');
+      return true;
+    }
     const want = [
+      [/\u7528.{0,4}(\u97f3\u8272|\u58f0\u97f3)\u8bf4\u8bdd|in (?:this|that|their|his|her) voice|use (?:this|that) voice/i, 'change_setting', {name: 'voice', value: 'clone'}],
       [/双工|duplex/i, 'read_help', {topic: 'duplex', lang}],
       [/哪些场景|什么场景|有什么场景|which scenes|what scenes/i, 'read_help', {topic: 'scenes', lang}],
       [/设置|settings/i, 'open_view', {view: 'settings', ...(/后端|backend/i.test(text) ? {section: 'backend'} : {})}],
       [/工作区|workspace/i, 'open_view', {view: 'workspace'}],
       [/帮助|help|功能|what can you do|能做什么/i, 'read_help', {topic: /委派|delegat/i.test(text) ? 'delegation' : 'overview', lang}],
       [/声音|音色|voice|配置/i, 'get_settings', {}],
-      [/回到对话|关掉预览|hide the preview|back to the conversation/i, 'show_preview', {on: false}],
-      [/预览|preview/i, 'show_preview', {on: true}],
     ].find(([pattern, name]) => pattern.test(text) && this.tools.has(name)) ?? this.ownTool(text, lang);
     if (!want) return false;
     const [, name, args] = want;
@@ -332,7 +363,7 @@ class MockSession {
   /** A workspace's own tool the text names, or one of whose choices it mentions ("dark" -> set_theme {theme: dark}). */
   ownTool(text, lang) {
     const lower = text.toLowerCase();
-    const known = new Set(['open_view', 'get_settings', 'change_setting', 'show_preview', 'read_help', 'show_page', 'read_page', 'search_site']);
+    const known = new Set(['open_view', 'get_settings', 'change_setting', 'read_help', 'show_page', 'read_page', 'search_site']);
     for (const tool of this.toolDefs.filter(tool => !known.has(tool?.name))) {
       const args = {};
       for (const [param, spec] of Object.entries(tool.parameters?.properties ?? {})) {
@@ -366,7 +397,6 @@ class MockSession {
     }
     if (pending.name === 'get_settings') return this.say(zh ? `现在的音色是${result.voice}，委派${result.delegation === 'on' ? '已开启' : '未开启'}。`
       : `You are using the ${result.voice} voice, and delegation is ${result.delegation}.`);
-    if (pending.name === 'show_preview') return this.say(result.preview === 'on' ? (zh ? '预览打开了。' : 'Here is the preview.') : (zh ? '回到对话了。' : 'Back to the conversation.'));
     if (!['open_view', 'read_help', 'get_settings'].includes(pending.name)) return this.say(zh ? `好了，${pending.name} 已经完成。` : `Done: ${pending.name} worked.`);
     this.say(zh ? '打开了。' : 'It is open.');
   }
@@ -1592,7 +1622,8 @@ export async function startMockServer(overrides = {}) {
             }
           }
           ws.json({type: 'session.ready', mode: start.mode, prompt_language: start.prompt_language ?? 'en', input_sample_rate: 16000, output_sample_rate: 48000, frame_ms: 80,
-            user_asr: options.userCaptions, interruption: 'model_yield', model: 'mock-checkpoint-6000', ...shown});
+            user_asr: options.userCaptions, interruption: 'model_yield', model: 'mock-checkpoint-6000', ...shown,
+            ...(options.sessionUpdate === false ? {} : {session_update: ['session_tools', 'voice']})});
           for (const [kind, value, at] of entry.queue) kind === 'audio' ? entry.session.audio(value, at) : entry.session.text(value, at);
           entry.queue = [];
         }, options.readyDelayMs).unref();
@@ -1612,6 +1643,7 @@ export async function startMockServer(overrides = {}) {
       if (frame.type === 'session.end') return ws.close(1000);
       if (frame.type === 'confirm.response' && entry.ready) return entry.session.confirmed(String(frame.confirm_id), frame.approve === true);
       if (frame.type === 'task.cancel' && entry.ready) return entry.session.cancel(String(frame.task_id));
+      if (frame.type === 'session.update' && entry.ready) return entry.session.updateSession(frame);
       if (frame.type === 'input.text') entry.transcript?.typed(frame);
       if (frame.type === 'input.text' && frame.text) {
         if (entry.ready) entry.session.text(String(frame.text), frame.role);

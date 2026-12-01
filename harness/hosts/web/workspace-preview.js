@@ -64,6 +64,17 @@ function folderVoice(folder) {
   }
   return lines;
 }
+/** The usable entries of a page's tools.json: {name, description, parameters} each. */
+export function pageTools(list) {
+  return Array.isArray(list) ? list.filter(t => typeof t?.name === 'string' && typeof t.description === 'string'
+    && t.parameters && typeof t.parameters === 'object') : [];
+}
+
+/** What a build workspace's call knows about a page that gains its own tools (a game built on the call). */
+const BUILT_PAGE_TOOLS = 'When the page in the preview has tools of its own (a game or app built on this call), call '
+  + 'them directly when the user asks to use, play or control it, and say briefly what happened; building or changing '
+  + 'the page is the computer\'s work.';
+
 /** Workspaces reset since their page last loaded: what that page saved in the browser is cleared on next load. */
 const resetSince = new Set();
 
@@ -102,11 +113,10 @@ export async function loadDemoWorkspaces() {
       folder.voice = folderVoice(folder);
       loaded.byName.set(w.name, folder);
     }
-    // A game's tools are its own tools.json: read now, so they are ready when a call starts.
-    await Promise.all([...loaded.byName.values()].filter(w => w.game).map(async w => {
-      const tools = await getJson(`/demo/workspaces/${encodeURIComponent(w.name)}/file?path=tools.json`).catch(() => []);
-      w.tools = Array.isArray(tools) ? tools.filter(t => typeof t?.name === 'string' && typeof t.description === 'string'
-        && t.parameters && typeof t.parameters === 'object') : [];
+    // A game's tools are its own tools.json, and so are those of a page built in a build workspace (a game made on an
+    // earlier call): read now, so they are ready when a call starts.
+    await Promise.all([...loaded.byName.values()].filter(w => w.game || w.kind === 'build').map(async w => {
+      w.tools = pageTools(await getJson(`/demo/workspaces/${encodeURIComponent(w.name)}/file?path=tools.json`).catch(() => []));
     }));
     demo = loaded;
   } catch {
@@ -163,14 +173,18 @@ export function demoVoiceInstructions(agent, delegating = true) {
       : [...workspace.voice, 'There is no computer on this call to hand work to: if its tools cannot do something, say so briefly.'];
   }
   if (workspace.pages.length && delegating) return workspace.voiceDelegate;
+  if (workspace.kind === 'build') return [...workspace.voice, BUILT_PAGE_TOOLS];
   // Without the computer the voice model answers basics (who, what) from a short summary of the site.
   return workspace.summary ? [...workspace.voice, `About the site: ${workspace.summary}`] : workspace.voice;
 }
 
-/** A workspace whose page answers its own tools in the preview: a game (tools.json) or a folder with tools. */
+/**
+ * A workspace whose page answers its own tools in the preview: a game (tools.json), a folder with tools, or a page
+ * built in a build workspace that wrote a tools.json (read again as it changes, WorkspacePreview.onTools).
+ */
 export function workspaceRunsTools(agent) {
   const workspace = demoWorkspace(agent);
-  return Boolean(workspace?.game ? workspace.tools.length : workspace?.source === 'local' && workspace.tools.length);
+  return Boolean(workspace?.tools.length && (workspace.game || workspace.source === 'local' || workspace.kind === 'build'));
 }
 
 /** A site workspace (`pages`) can run its calls either way: delegating to the computer, or with the page tools only. */
@@ -196,7 +210,7 @@ const PAGE_TOOLS = new Set(['show_page', 'read_page', 'search_site']);
 
 export function demoSessionTools(agent) {
   const workspace = demoWorkspace(agent);
-  if (workspace?.game || workspace?.source === 'local') return workspace.tools;
+  if (workspace?.game || workspace?.source === 'local' || workspace?.kind === 'build') return workspace.tools;
   if (!workspace?.pages.length) return [];
   const map = `Pages: ${workspace.pages.map(p => `${p.page}${p.about ? ` (${p.about})` : ''}`).join('; ')}.`;
   const parameters = {
@@ -373,7 +387,7 @@ export async function answerFromSite(agent, request, heard = '', showPage) {
  */
 export async function runDemoTool(agent, call, heard = '', frame = null, showPage) {
   const workspace = demoWorkspace(agent);
-  if (workspace?.game || workspace?.source === 'local') {
+  if (workspace?.game || workspace?.source === 'local' || workspace?.kind === 'build') {
     if (!workspace.tools.some(tool => tool.name === call?.name)) return null;
     return callPage(frame, call);
   }
@@ -420,15 +434,18 @@ function callPage(frame, call) {
       window.removeEventListener('message', onMessage);
       resolve(result);
     };
+    // A hosted preview is sandboxed (opaque origin): a call addressed to the app's origin never arrives, and the
+    // answer comes from "null". So the answer must come from the very window asked, whatever its origin.
     const onMessage = event => {
       const message = event.data;
-      if (event.origin === demo.origin && message?.type === 'amphion.tool.result' && message.id === id) {
+      if (event.source === target && message?.type === 'amphion.tool.result' && message.id === id) {
         done(message.result && typeof message.result === 'object' ? message.result : {ok: false, error: 'no result'});
       }
     };
     const timer = setTimeout(() => done({ok: false, error: 'the page did not answer'}), PAGE_TIMEOUT_MS);
     window.addEventListener('message', onMessage);
-    target.postMessage({type: 'amphion.tool', id, name: call.name, arguments: call.arguments ?? {}}, demo.origin);
+    target.postMessage({type: 'amphion.tool', id, name: call.name, arguments: call.arguments ?? {}},
+      transport.previewUrl ? '*' : demo.origin);
   });
 }
 
@@ -492,10 +509,11 @@ export class WorkspacePreview {
    * @param {{confirmReset: (workspace) => Promise<boolean>, icon: (name) => Element, onNavigate?: () => void, sourcePane?: HTMLElement}} options
    *   onNavigate: the coding agent just showed a page (the caller may bring the view into sight)
    */
-  constructor(root, {confirmReset, icon, onNavigate, sourcePane}) {
+  constructor(root, {confirmReset, icon, onNavigate, onTools, sourcePane}) {
     this.root = root;
     this.confirmReset = confirmReset;
     this.onNavigate = onNavigate;
+    this.onTools = onTools;
     this.workspace = undefined;
     root.replaceChildren();
     this.sources = sourcePane ?? element('div', 'source-pane');
@@ -640,6 +658,7 @@ export class WorkspacePreview {
       }
       for (const path of this.unseen) if (!texts.has(path) && !files.some(f => f.path === path)) this.unseen.delete(path);
       Object.assign(this, {files, texts, version: listing.version});
+      if (workspace.kind === 'build') await this.readTools(workspace, files, texts);
       if (reloadPage) this.loadPage(fresh);
       if (announce && edited.length) {
         this.status(t('status.edited', {time: new Date().toLocaleTimeString(language, {hour12: false}),
@@ -651,6 +670,24 @@ export class WorkspacePreview {
     } finally {
       if (this.busy === workspace) this.busy = false;
     }
+  }
+
+  /**
+   * A page built in a build workspace gains, changes or loses its tools.json (the coding agent wrote it, a reset took
+   * it away): the workspace's tools follow, and onTools(workspace) lets a call on it change its tools too.
+   */
+  async readTools(workspace, files, texts) {
+    let tools = [];
+    if (files.some(f => f.path === 'tools.json')) {
+      try {
+        tools = pageTools(JSON.parse(texts.get('tools.json') ?? await getText(workspace.name, 'tools.json')));
+      } catch {
+        return; // still being written: the next poll reads it again
+      }
+    }
+    if (JSON.stringify(tools) === JSON.stringify(workspace.tools)) return;
+    workspace.tools = tools;
+    this.onTools?.(workspace);
   }
 
   /** (Re)loads the page; `fresh` also clears what pages saved in the browser (after a reset). */

@@ -28,10 +28,14 @@
  *        The microphone is the model's clock: one 80 ms frame runs per 80 ms of audio received, so while muted
  *        the client keeps sending silence. If audio stops, the conversation stops.
  *   {"type":"input.text","role":"user","text":"..."}           typed text, read before the next frame
+ *   {"type":"session.update","session_tools"?:[...],"without_tools"?:[...],"voice"?:"default","voice_sample"?:"<b64>"}
+ *        change the call without hanging up, when session.ready lists it in "session_update" (["session_tools",
+ *        "voice"]); session.updated confirms, error code session_update_* refuses and the call goes on
  *   {"type":"session.end"}                                      then close
  *
  * Server -> client
  *   {"type":"session.ready","input_sample_rate":16000,"output_sample_rate":48000,"frame_ms":80}
+ *        optional "session_update":["session_tools","voice"]: what session.update may change on this server
  *   {"type":"session.greeting","sample_rate":48000,"text":"...","audio":"<base64 PCM16>"}
  *        one connection greeting sent to clients that send greeting:true, in either transport.
  *   binary: assistant speech, PCM16 little-endian mono 48 kHz; any size (the live server sends 80 ms = 7680 bytes,
@@ -56,6 +60,8 @@
  *   {"type":"user.text","delta":"…","final":bool}               optional: the user's own words as captions; a line
  *                                                               grows by deltas until final (older servers never send it)
  *   {"type":"session.continued","reason":"context_limit"}       optional: a long call was continued seamlessly
+ *                                                               (reason tools_changed: after a session.update)
+ *   {"type":"session.updated","session_tools"?:[names],"voice"?:"clone|<preset>"}   a session.update took effect
  *   {"type":"stats","frame":n,"backlog_frames":b,"input_lag_ms":l,"frame_ms_p50":x,"frame_ms_max":y}   every ~2 s
  *   {"type":"error","message":"...","code"?:"..."}               before session.ready it means refused
  *        (single-session server: "another session is running", no code). Gateway codes, each followed by a close:
@@ -231,6 +237,8 @@ export async function probeHealth(httpBase, token, fetchImpl = globalThis.fetch,
  *   user.text {delta, final, text?}   user captions (optional server feature)
  *   focus.state {state, reason} / user.focus {turn, text, final}   voiceprint captions (labs, when started with one)
  *   session.continued {reason}        the server continued a long call (optional server feature)
+ *   session.updated {tools?, voice?}  a session.update (update()) took effect
+ *   update.failed {code, message}     the server refused a session.update; the call goes on
  *   warning {message}        a non-fatal server error during the session
  *   closed {kind, message, retryable, code}
  */
@@ -441,10 +449,19 @@ export class DuplexSession {
       case 'session.continued':
         this.emit('session.continued', {reason: typeof frame.reason === 'string' ? frame.reason : ''});
         return;
+      case 'session.updated':
+        this.emit('session.updated', {tools: Array.isArray(frame.session_tools) ? frame.session_tools : undefined,
+          voice: typeof frame.voice === 'string' ? frame.voice : undefined});
+        return;
       case 'tool_call':
         this.emit('tool_call', frame);
         return;
       case 'error': {
+        if (this.ready && /^session_update_/.test(String(frame.code ?? ''))) {
+          // A refused session.update leaves the call as it was.
+          this.emit('update.failed', {code: frame.code, message: redact(frame.message ?? '')});
+          return;
+        }
         const kind = classifyError(frame);
         // before ready any error is a refusal; after it, only gateway codes end the session (a model error is a notice)
         if (!this.ready || kind !== 'server') this.fail(kind, frame.message);
@@ -501,6 +518,37 @@ export class DuplexSession {
   /** Delegation: the result of one of this page's session tools, which the model reads as a tool message. */
   sendToolResult(text) {
     return this.ready && this.sendJson({type: 'input.text', role: 'tool', text: String(text)});
+  }
+
+  /** Whether the server can change this call's 'session_tools' or 'voice' without hanging up (session.ready). */
+  canUpdate(what) {
+    const can = this.readyInfo?.session_update;
+    return this.ready && Array.isArray(can) && can.includes(what) && (what !== 'session_tools' || this.mode === 'delegation');
+  }
+
+  /**
+   * Changes the call without hanging up (session.update): `tools` replace this page's session_tools (the server
+   * continues the call on a prompt with them at a quiet moment); `voice` (a preset) or `voiceSample` (声音克隆:
+   * base64 16 kHz PCM16, at most 6 s so the frame stays under the gateway's 256 KiB) from the next reply.
+   * session.updated confirms. Returns whether it was sent.
+   */
+  update({tools, withoutTools = [], voice, voiceSample} = {}) {
+    const frame = {type: 'session.update'};
+    if (tools !== undefined) {
+      if (!this.canUpdate('session_tools')) return false;
+      frame.session_tools = tools;
+      if (tools.length && withoutTools.length) frame.without_tools = withoutTools;
+    }
+    if (voice !== undefined || voiceSample !== undefined) {
+      if (!this.canUpdate('voice')) return false;
+      if (voiceSample) frame.voice_sample = voiceSample;
+      else frame.voice = voice;
+    }
+    if (Object.keys(frame).length === 1 || !this.sendJson(frame)) return false;
+    if (tools !== undefined) Object.assign(this, {tools, withoutTools});
+    if (voiceSample) this.voiceSample = voiceSample;
+    else if (voice !== undefined) Object.assign(this, {voice, voiceSample: ''});
+    return true;
   }
 
   /** Delegation: answer the computer's confirm.request. */
