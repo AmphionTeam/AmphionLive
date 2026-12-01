@@ -1,4 +1,4 @@
-# H20 web release (online, livecode.amphiondev.com)
+# H20 web release (online, live.amphiondev.com)
 
 This branch holds what only the online service runs. The shared browser client is `harness/hosts/web` on
 `main`, used as it is. This layer goes on top of it and stays off `main`. Since 2026-11-30 the release built from

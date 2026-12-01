@@ -97,7 +97,7 @@ async def run(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wav")
-    parser.add_argument("--base-url", default=os.environ.get("LIVECODE_BASE_URL", "https://livecode.amphiondev.com/v1"))
+    parser.add_argument("--base-url", default=os.environ.get("LIVECODE_BASE_URL", "https://live.amphiondev.com/v1"))
     parser.add_argument("--model", default="flexislm", choices=["flexislm"])
     parser.add_argument("--output", default="reply.wav")
     parser.add_argument("--tail-seconds", type=int, default=15, choices=range(1, 61), metavar="1..60")

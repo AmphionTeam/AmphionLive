@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * Builds the online web release (H20, livecode.amphiondev.com) from this checkout: the shared browser client
+ * Builds the online web release (H20, live.amphiondev.com) from this checkout: the shared browser client
  * (harness/hosts/web, as on main) with the online layer (deploy/h20/web) on top, and the static files nginx serves
  * beside it. Nothing here runs on H20; copying the folder there and switching nginx is in README.md.
  *

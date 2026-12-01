@@ -1,5 +1,5 @@
 /*
- * The online service's layer over the shared browser client (H20, livecode.amphiondev.com). index.html loads it just
+ * The online service's layer over the shared browser client (H20, live.amphiondev.com). index.html loads it just
  * before app.js (build-web.mjs adds the tag), and it plugs in what only the online service has:
  *   - workspaces that belong to each account: POST /demo/session gives a bearer for the files ("manage") and a
  *     ticket per preview; previews are /demo-preview/<ticket>/<page> on this origin (workspace_service.py, :18869)

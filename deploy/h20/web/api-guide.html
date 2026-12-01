@@ -26,14 +26,14 @@
       <p>适用对象：通过自己的 SK 调用 AmphionLive-1.0 实时语音模型的开发者。完成本文后，你可以验证鉴权、发送一段音频，并保存模型回复。更新日期：2026-11-07。</p>
 <p><b>协议说明：</b>该模型使用 FlexiSLM 原生双向 WebSocket。Base URL + SK 可以完成鉴权和调用，但不支持 OpenAI Chat Completions、OpenAI Realtime 事件协议或直接套用 OpenAI SDK。</p>
 <h2 id="get-sk">创建自己的 SK</h2>
-<ol><li>打开 https://livecode.amphiondev.com/app/，使用自己的飞书账号登录；公司同事沿用现有租户登录，外部成员可向管理员申请邀请码。</li><li>进入「设置 → API / SK」，填写名称并选择 7、30、90 或 365 天有效期，点击「创建 SK」。</li><li>立即复制保存。SK 仅显示一次，离开页面或点击隐藏后不能再次查看；遗失时撤销旧 SK 并重新创建。</li></ol>
-<p>每个 SK 归属当前账号，只能管理自己的密钥。列表显示创建时间、到期时间和最后使用时间。SK 沿用 lck_ 前缀，共用账号的并发及每日额度；撤销、到期或账号停用后不能继续调用，已连接会话也会被终止。SK 本身不能创建、查看或撤销其他密钥。</p>
+<ol><li>打开 https://live.amphiondev.com/app/，使用自己的飞书账号登录；公司同事沿用现有租户登录，外部成员可向管理员申请邀请码。</li><li>进入「设置 → API / SK」，填写名称并选择 7、30、90 或 365 天有效期，点击「创建 SK」。</li><li>立即复制保存。SK 仅显示一次，离开页面或点击隐藏后不能再次查看；遗失时撤销旧 SK 并重新创建。</li></ol>
+<p>每个 SK 归属当前账号，只能管理自己的密钥。列表显示创建时间、到期时间和最后使用时间。SK 沿用 lck_ 前缀，并发数与网页分开计算（各按账号的上限），每日额度与账号共用；撤销、到期或账号停用后不能继续调用，已连接会话也会被终止。SK 本身不能创建、查看或撤销其他密钥。</p>
 <h2 id="connection">连接参数</h2>
 <div class="guide-table"><table><thead><tr><th><p>参数</p></th><th><p>值</p></th></tr></thead><tbody>
-<tr><td><p>Base URL</p></td><td><p>https://livecode.amphiondev.com/v1</p></td></tr>
+<tr><td><p>Base URL</p></td><td><p>https://live.amphiondev.com/v1</p></td></tr>
 <tr><td><p>模型 ID</p></td><td><p>flexislm</p></td></tr>
 <tr><td><p>模型列表</p></td><td><p>GET /v1/models</p></td></tr>
-<tr><td><p>实时语音地址</p></td><td><p>wss://livecode.amphiondev.com/v1/realtime?model=flexislm</p></td></tr>
+<tr><td><p>实时语音地址</p></td><td><p>wss://live.amphiondev.com/v1/realtime?model=flexislm</p></td></tr>
 <tr><td><p>鉴权请求头</p></td><td><p>Authorization: Bearer &lt;SK&gt;</p></td></tr>
 <tr><td><p>音频格式</p></td><td><p>输入：16 kHz / 单声道 / PCM16 小端；输出：48 kHz / 单声道 / PCM16 小端。</p></td></tr>
 <tr><td><p>协议</p></td><td><p>flexislm.realtime.v1（原生双向 WebSocket）。不指定音频子协议时使用 PCM。</p></td></tr>
@@ -44,14 +44,14 @@
 <div class="guide-code"><pre lang="bash"><code>python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install 'websockets&gt;=15,&lt;16' 'python-socks[asyncio]&gt;=2.4,&lt;3'
-export LIVECODE_BASE_URL=https://livecode.amphiondev.com/v1
+export LIVECODE_BASE_URL=https://live.amphiondev.com/v1
 export LIVECODE_API_KEY="$(python -c 'import getpass; print(getpass.getpass("AmphionLive-1.0 SK: "))')"
 curl --fail-with-body "$LIVECODE_BASE_URL/models" \
   -H "Authorization: Bearer $LIVECODE_API_KEY"</code></pre>
 <button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div><p>成功结果：HTTP 200，JSON 的 data 中包含 id 为 flexislm 的模型，并列出连接地址与输入、输出音频格式。若返回 401，先检查 SK 和账号状态，再进行音频调用。</p>
 <h2 id="audio-example">完成一次音频调用</h2>
 <p>准备一段自己的 question.wav：16 kHz、单声道、PCM16 WAV，长度不超过 5 分钟。示例读取文件，不打开麦克风，也不会自动播放录音。</p>
-<div class="guide-code"><pre lang="bash"><code>curl -fSLO https://livecode.amphiondev.com/app/realtime_client.py
+<div class="guide-code"><pre lang="bash"><code>curl -fSLO https://live.amphiondev.com/app/realtime_client.py
 python realtime_client.py question.wav --output reply.wav</code></pre>
 <button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div><p>成功结果：终端显示 Connected，收到 reply.done 时打印回复文字，最终显示 Saved: reply.wav。输出是 48 kHz 单声道 PCM16 WAV，可用播放器检查。输出路径已存在时会拒绝覆盖，请更换文件名。</p>
 <p>示例默认追加 15 秒静音以接收回答。这是收音窗口，不是首响应延迟。长回复可使用 --tail-seconds 30；若尾部不足，回复可能被提前结束。依赖为 websockets 和用于兼容 SOCKS 代理环境的 python-socks，不需要本地 GPU 或模型权重。</p>
@@ -63,7 +63,7 @@ unset LIVECODE_API_KEY</code></pre>
 <ol><li>带 Bearer 请求头连接实时语音地址，发送下面的 session.start。</li><li>收到 queue 时继续等候；收到 session.ready 并核对采样率后再发送音频。</li><li>每 20 ms 发送 640 字节的 16 kHz PCM16，同时持续读取下行二进制音频和 JSON 事件。音频数据不含 WAV 文件头。</li><li>用 reply.text.delta 显示流式文字，reply.done.text 为完整回复。收到 yield 后，实时播放器应清空尚未播放的旧音频。</li><li>用户停止讲话后仍需发送静音并持续读取，结束时发送 session.end，等待 session.closed 或连接关闭。</li></ol>
 <div class="guide-code"><pre lang="json"><code>{"type":"session.start","mode":"qa","voice":"serena"}</code></pre>
 <button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div><p>浏览器原生 WebSocket 无法设置 Authorization 请求头。先带 Bearer 调用 POST /auth/ws-ticket，body 为 {}，再连接以下地址。票据单次使用、60 秒有效，跨域浏览器仅允许服务配置的来源。</p>
-<div class="guide-code"><pre lang="text"><code>wss://livecode.amphiondev.com/v1/realtime?model=flexislm&amp;ticket=&lt;一次性票据&gt;</code></pre>
+<div class="guide-code"><pre lang="text"><code>wss://live.amphiondev.com/v1/realtime?model=flexislm&amp;ticket=&lt;一次性票据&gt;</code></pre>
 <button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div><p>不要把长期 SK 写进浏览器打包产物。需要浏览器集成时，使用已登录用户会话或由自己的后端保管 SK 并签发票据。示例使用 qa 模式，不自动启动服务端 Agent；委派另需账号执行器与工具协议。</p>
 <h2 id="troubleshooting">遇到问题时</h2>
 <div class="guide-table"><table><thead><tr><th><p>现象</p></th><th><p>处理</p></th></tr></thead><tbody>

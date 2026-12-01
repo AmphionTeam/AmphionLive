@@ -1,19 +1,19 @@
 # AmphionLive-1.0 个人 SK 与模型接入
 
-1. 打开 https://livecode.amphiondev.com/app/ ，使用自己的飞书账号登录。
+1. 打开 https://live.amphiondev.com/app/ ，使用自己的飞书账号登录。
 2. 进入「设置 → API / SK」，填写名称和有效期，创建并保存 SK。
 3. SK 仅显示一次。遗失后撤销并重新创建；列表可查看到期时间及最近使用时间。
 
-每个 SK 归属登录账号，创建、查看列表和撤销操作只对自己的密钥生效。SK 共用该账号的并发数和每日额度；账号停用、密钥到期或撤销后不能再调用，已连接会话也会被终止。管理 SK 必须登录账号，SK 本身不能创建或撤销其他密钥。飞书登录沿用当前租户授权范围。
+每个 SK 归属登录账号，创建、查看列表和撤销操作只对自己的密钥生效。SK 的并发数与网页分开计算（各按账号的上限），每日额度与账号共用；账号停用、密钥到期或撤销后不能再调用，已连接会话也会被终止。管理 SK 必须登录账号，SK 本身不能创建或撤销其他密钥。飞书登录沿用当前租户授权范围。
 
 ## 调用地址
 
 | 项目 | 值 |
 | --- | --- |
-| Base URL | `https://livecode.amphiondev.com/v1` |
+| Base URL | `https://live.amphiondev.com/v1` |
 | 模型列表 | `GET /v1/models` |
 | 模型 ID | `flexislm` |
-| 实时语音 | `wss://livecode.amphiondev.com/v1/realtime?model=flexislm` |
+| 实时语音 | `wss://live.amphiondev.com/v1/realtime?model=flexislm` |
 | 鉴权 | `Authorization: Bearer <SK>` |
 | 协议 | `flexislm.realtime.v1`（原生双向 WebSocket） |
 
@@ -22,7 +22,7 @@ SK 沿用已有的 `lck_` 前缀，不是模型供应商的上游密钥。不要
 查询模型（先用 shell 的隐藏输入等方式设置 `LIVECODE_API_KEY`，不要把真实值写入命令历史）：
 
 ```bash
-export LIVECODE_BASE_URL=https://livecode.amphiondev.com/v1
+export LIVECODE_BASE_URL=https://live.amphiondev.com/v1
 curl --fail-with-body "$LIVECODE_BASE_URL/models" \
   -H "Authorization: Bearer $LIVECODE_API_KEY"
 ```
@@ -35,7 +35,7 @@ Python 3.10 或更高版本；示例只读输入并保存输出，不打开麦�
 python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install 'websockets>=15,<16' 'python-socks[asyncio]>=2.4,<3'
-curl -fSLO https://livecode.amphiondev.com/app/realtime_client.py
+curl -fSLO https://live.amphiondev.com/app/realtime_client.py
 python realtime_client.py question.wav --output reply.wav
 ```
 
