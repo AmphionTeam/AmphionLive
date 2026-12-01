@@ -94,10 +94,21 @@ arguments}` and posts back `{type: 'amphion.tool.result', id, result}` within 4 
 Configuration tab shows the snippet). The folders are kept in `workspaces.json` beside the
 AmphionLive config; removing one leaves its files alone.
 
+A page built in the **Blank project** gives itself tools the same way, from a `tools.json` beside
+its `index.html` (`demos/workspaces/blank/README.md` shows the coding agent how). The preview
+reads it again whenever the page changes. A call that is on takes the new tools without hanging
+up where the model server can (`session.update`; the conversation says **The page's own tools
+are on this call**); otherwise the next call starts with them. So "make a small game where a
+robot walks on a grid" builds the game, and "move right three" plays it on the same call. A page
+with its own tools can also be played with no computer attached.
+
 During a call the voice model can also use the page itself (**Settings → Audio front end →
 Voice control of this page**, on by default): open a part, read or change the voice, scene,
-delegation or captions, show or hide the preview, and read a Help entry.
-Changes to the voice, scene and delegation apply to the next conversation.
+delegation or captions, and read a Help entry. The voice changes on
+the call itself where the model server can (from the next reply): `default`, the talker's own
+voice, or `clone`. Paste or drop an audio file during a call (up to 6 s of speech is kept) and
+ask to talk in that voice: the clip becomes the voice clone, as one uploaded in Settings would.
+Scene and delegation apply to the next conversation.
 
 The page is in English or Chinese. It follows the browser's languages, falling back to
 English; **Language** at the top right overrides that and is remembered in this browser. The

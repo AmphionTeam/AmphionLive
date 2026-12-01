@@ -12,7 +12,7 @@ lists them in the order the web app shows them, with their display names.
 | [todo-list](todo-list/) | 待办清单 | A to-do app whose items are in `todos.json` | Adding app features, editing data |
 | [robot-yard](robot-yard/) | 机器人仓库 | A chase on a grid: the voice model steers the robot away from the guards through the game's own tools (`tools.json`) | Controlling a game by voice, no delegation |
 | [solar-system](solar-system/) | 太阳系 | A canvas animation of the planets | Changing an animation |
-| [blank](blank/) | 空白项目 | An empty page with a stylesheet and a script | Building something from scratch |
+| [blank](blank/) | 空白项目 | An empty page with a stylesheet and a script | Building something from scratch; a page that writes a `tools.json` (its README says how) is played by voice on the same call |
 | [sorting](sorting/) | 排序可视化 | A step-by-step sorting visualizer | Learning, asking about pasted code |
 | [star-catcher](star-catcher/) | 接星星 | A small arcade game | Game rules, feel and visuals |
 

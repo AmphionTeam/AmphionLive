@@ -623,6 +623,8 @@ its audio has arrived, so audio must keep flowing (LiveCode sends silence while 
 | server → client | `session.ready` | `mode`, `input_sample_rate` 16000, `output_sample_rate` 48000, `frame_ms` 80; or `error` |
 | client → server | binary | microphone audio, PCM16 LE mono 16 kHz, any packet size |
 | client → server | `input.text` | `role: "user"` (typed text, as `[USER TEXT #n]\n...`) or `"tool"` (agent notices: `progress\n...`, `result done\n...`, `result failed`, `result stopped`), `text` |
+| client → server | `session.update` | batched server: `session_tools` (with `without_tools`) and/or `voice` (`default`: the server's own voice, or a voices-dir name) or `voice_sample` (base64 16 kHz PCM16, 1.5-12 s) change the call without hanging up; `session.ready` `session_update` lists what this call can change. An invalid one gets `error` code `session_update_invalid` (not fatal); the single-session server answers `session_update_unsupported` |
+| server → client | `session.updated` | `session_tools` (names) or `voice` (`clone`, `default` or the reference's name), `frame`: the change took effect. New tools come at a quiet point, after `session.continued` reason `tools_changed`; a new voice between replies |
 | server → client | binary | speech, PCM16 LE mono 48 kHz, one 160 ms patch per message |
 | server → client | `reply.started`, `reply.text` (`delta`), `reply.done` (`reason`, `text`) | the reply being spoken |
 | server → client | `yield` | you cut in and the talker stopped: drop queued speech |

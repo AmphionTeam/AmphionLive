@@ -24,7 +24,7 @@ function longestShared(a: string, b: string): number {
 }
 
 function app(extra = {}) {
-  return {open: vi.fn(), settings: vi.fn(), change: vi.fn(), preview: vi.fn(), showHelp: vi.fn(),
+  return {open: vi.fn(), settings: vi.fn(), change: vi.fn(), showHelp: vi.fn(),
     scenes: vi.fn(() => [{scene: 'plain', title: 'Plain call', about: 'A voice conversation with nothing else open.'},
       {scene: 'robot-yard', title: 'Robot Yard', about: 'Steer a robot by voice while guards chase it.'}]), ...extra};
 }

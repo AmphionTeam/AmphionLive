@@ -117,6 +117,17 @@ def session_tools(tools, contract: Optional[dict] = None) -> list[dict]:
     return tools
 
 
+def tools_context(layout, frame) -> SessionTools:
+    """A session.start's or session.update's ``session_tools`` and ``without_tools``, checked."""
+    tools = session_tools(frame.get('session_tools'), layout.contract)
+    without = frame.get('without_tools', [])
+    names = {tool['name'] for tool in layout.contract['tool_schemas']}
+    if not isinstance(without, list) or any(not isinstance(name, str) or name not in names for name in without) \
+            or (without and not tools):
+        raise ValueError('without_tools must name contract tools and accompany session_tools')
+    return SessionTools(tools, without)
+
+
 def session_context(layout, frame, mode, language, memories, account_instructions=''):
     instructions = frame.get('instructions', '')
     if not isinstance(instructions, str) or len(instructions) > 12000:
@@ -127,15 +138,27 @@ def session_context(layout, frame, mode, language, memories, account_instruction
         raise ValueError('base_prompt false needs instructions')
     if instructions:
         memories = []
-    tools = session_tools(frame.get('session_tools'), layout.contract)
-    without = frame.get('without_tools', [])
-    names = {tool['name'] for tool in layout.contract['tool_schemas']}
-    if not isinstance(without, list) or any(not isinstance(name, str) or name not in names for name in without) \
-            or (without and not tools):
-        raise ValueError('without_tools must name contract tools and accompany session_tools')
+    tools = tools_context(layout, frame)
     system = layout.system_text(mode, memories, language=language, account_instructions=account_instructions,
                                 instructions=instructions, base_prompt=base_prompt)
-    return system, SessionTools(tools, without), memories
+    return system, tools, memories
+
+
+def session_update(layout, frame, mode) -> Optional[SessionTools]:
+    """A session.update's new tools (None: the call keeps its own), after checking the frame: it changes
+    ``session_tools`` (with ``without_tools``), the voice (``voice`` or ``voice_sample``, not both), or both. The
+    new tools replace the call's own; ``session_tools: []`` leaves the contract's alone. QA calls have no tools block."""
+    if all(frame.get(key) is None for key in ('session_tools', 'voice', 'voice_sample')):
+        raise ValueError('session.update needs session_tools, voice or voice_sample')
+    if frame.get('voice') is not None and frame.get('voice_sample') is not None:
+        raise ValueError('session.update takes voice or voice_sample, not both')
+    if frame.get('session_tools') is None:
+        if frame.get('without_tools') is not None:
+            raise ValueError('without_tools must name contract tools and accompany session_tools')
+        return None
+    if mode != 'delegation':
+        raise ValueError('session_tools can change on delegation calls only')
+    return tools_context(layout, frame)
 
 
 class MimoSessionLayout:

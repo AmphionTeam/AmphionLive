@@ -1,6 +1,6 @@
 /*
  * The voice model's tools for this page itself (session_tools, run in the browser like a workspace's page tools):
- * open a part of the app, read and change the settings, show or hide the preview, and explain a feature from Help.
+ * open a part of the app, read and change the settings, and explain a feature from Help.
  * app.js supplies what each one does (`app` below); this module holds their definitions, checks the arguments and
  * shapes the compact JSON results the model answers from.
  */
@@ -12,7 +12,7 @@ export const HELP_TOPICS = ['overview', 'duplex', 'talking', 'messages', 'delega
 export const VIEWS = ['chat', 'workspace', 'settings', 'help'];
 export const SETTINGS_SECTIONS = ['frontend', 'backend', 'account'];
 const SETTINGS = ['voice', 'scene', 'delegation', 'live_captions', 'connection_details'];
-export const APP_TOOL_NAMES = new Set(['open_view', 'get_settings', 'change_setting', 'read_help', 'show_preview']);
+export const APP_TOOL_NAMES = new Set(['open_view', 'get_settings', 'change_setting', 'read_help']);
 
 const help = {en: messages(HELP_TEXT, 'en'), zh: messages(HELP_TEXT, 'zh-CN')};
 
@@ -37,14 +37,13 @@ export function appSessionTools({voices, scenes}) {
       + 'whether a backend is connected, captions, interface language (the prompt follows it), front-end model. Use it to answer '
       + 'questions about how the app is set up.',
     parameters: {type: 'object', additionalProperties: false, properties: {}}},
-    {name: 'change_setting', description: 'Change one setting when the user asks to. voice, scene and delegation apply '
-      + `to the next conversation; the others at once. voice: ${voices.join(', ')}. scene: ${scenes.join(', ')}. `
-      + 'delegation, live_captions, connection_details: on or off.',
+    {name: 'change_setting', description: 'Change one setting when the user asks to. voice changes on this call where '
+      + 'the voice server can (else from the next conversation); scene and delegation apply to the next conversation; '
+      + `the others at once. voice: ${voices.join(', ')} (default: the assistant's own voice; clone: the voice of audio `
+      + `the user pasted on this call or saved in Settings). scene: ${scenes.join(', ')}. delegation, live_captions, `
+      + 'connection_details: on or off.',
     parameters: {type: 'object', additionalProperties: false, required: ['name', 'value'], properties: {
       name: {type: 'string', enum: SETTINGS}, value: {type: 'string'}}}},
-    {name: 'show_preview', description: 'Switch preview mode on (the page the backend built, or the scene\'s page, fills '
-      + 'the screen) or off (back to the conversation), when the user asks to see the page or to go back.',
-    parameters: {type: 'object', additionalProperties: false, required: ['on'], properties: {on: {type: 'boolean'}}}},
     {name: 'read_help', description: 'Read the Help entry on a feature of AmphionLive, to explain what it does or how '
       + `to use it, and open it on the Help page. Topics: ${HELP_TOPICS.join(', ')} (duplex: what a full-duplex model is; `
       + 'scenes: what a call can start with, and the ones there are). Answer briefly, in your own words, from the returned '
@@ -83,11 +82,7 @@ export function runAppTool(frame, app) {
       }
       const result = app.change(args.name, value);
       if (result?.error) return {ok: false, error: result.error};
-      return {ok: true, [args.name]: value, ...(result?.note ? {note: result.note} : {})};
-    }
-    case 'show_preview': {
-      const result = app.preview(args.on === true || truthy(args.on));
-      return result?.error ? {ok: false, error: result.error} : {ok: true, preview: args.on === true || truthy(args.on) ? 'on' : 'off'};
+      return {ok: true, [args.name]: result?.value ?? value, ...(result?.note ? {note: result.note} : {})};
     }
     case 'read_help': {
       if (!HELP_TOPICS.includes(args.topic)) return {ok: false, error: `topic must be one of ${HELP_TOPICS.join(', ')}`};

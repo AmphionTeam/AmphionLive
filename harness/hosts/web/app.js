@@ -353,7 +353,7 @@ async function boot() {
   renderInstallGuides();
   // The page fills the call area in preview mode: bring it up when the coding agent shows a page.
   preview = new WorkspacePreview($('previewPane'), {sourcePane: $('callSources'), confirmReset: confirmWorkspaceReset, icon,
-    onNavigate: () => setPreviewMode(true)});
+    onNavigate: () => setPreviewMode(true), onTools: pageToolsChanged});
   readyPreview = new WorkspacePreview($('readyPreview'), {sourcePane: $('wsSources'), confirmReset: confirmWorkspaceReset, icon});
   loadDemoWorkspaces().then(() => {
     // The workspace picked last time, if it is still there.
@@ -1943,10 +1943,15 @@ function sessionPlan(target = selectedTarget()) {
     const chosen = demoReadOnly() && target.workspace.live && mode === 'delegation' ? selectedAgent() : undefined;
     const server = chosen?.kind === 'server' && chosen.online && !chosen.busy ? chosen : undefined;
     const delegateTo = demoReadOnly() ? server : agent?.agent_id ? agent : undefined;
-    pageToolsOnly = demoHasPageTools(agent) && (demoIsGame(agent) || !demoDelegating() || !delegateTo);
+    // A page built here with its own tools.json plays on its tools alone when no computer is attached.
+    pageToolsOnly = (demoHasPageTools(agent) && (demoIsGame(agent) || !demoDelegating() || !delegateTo))
+      || (workspaceRunsTools(agent) && !delegateTo);
     computer = pageToolsOnly ? undefined : delegateTo;
     if (pageToolsOnly) own = demoSessionTools(agent);
     else if (server) agent = computer = {...server, workspace: target.workspace.name};
+    // A page built here with its own tools.json (a game made on an earlier call): played by voice while the computer
+    // can still change it.
+    if (!pageToolsOnly && workspaceRunsTools(agent)) own = demoSessionTools(agent);
   }
   // The voice model's tools for this page go with every call but a store's and a game's (each has its own rules).
   const appTools = appToolsOn && !(target.kind === 'demo' && demoIsGame(agent));
@@ -2185,12 +2190,25 @@ function connect(current, credential) {
     }
     focusCaption(current, turn, text, final);
   });
-  session.on('session.continued', () => {
+  session.on('session.continued', ({reason}) => {
     if (!mine()) return;
     finishBot(current);
+    if (reason === 'tools_changed') return; // session.updated says what changed
     const divider = addCaption('system', tr('caption.continued'));
     divider.el.classList.add('divider');
   });
+  session.on('session.updated', ({tools, voice: now}) => {
+    if (!mine()) return;
+    if (tools) {
+      const own = tools.filter(name => !APP_TOOL_NAMES.has(name));
+      addCaption('system', own.length ? tr('caption.toolsOn', {names: own.join(tr('list.separator'))}) : tr('caption.toolsOff'));
+    }
+    if (now) {
+      addCaption('system', now === 'clone' ? tr('caption.voiceClone')
+        : tr('caption.voiceChanged', {voice: voiceLabel(now === 'default' ? VOICES[0].id : now)}));
+    }
+  });
+  session.on('update.failed', ({message}) => mine() && addCaption('system', tr('caption.updateFailed', {message})));
   session.on('task.update', task => mine() && renderTask(current, task));
   session.on('tool_call', frame => mine() && runClientTool(current, session, frame));
   session.on('confirm.request', req => mine() && askConfirm(current, req));
@@ -2384,6 +2402,22 @@ function wireTalking() {
       $('text').value = '';
       toast(tr('text.attached'), 4500);
     }
+  });
+  // Audio pasted or dropped on a call is a voice sample (pasteVoice); pasted text stays text for the box.
+  document.addEventListener('paste', event => {
+    const file = call && audioFile(event.clipboardData?.files);
+    if (!file) return;
+    event.preventDefault();
+    pasteVoice(file);
+  });
+  const filesDragged = event => Boolean(call) && [...(event.dataTransfer?.types ?? [])].includes('Files');
+  document.addEventListener('dragover', event => filesDragged(event) && event.preventDefault());
+  document.addEventListener('drop', event => {
+    if (!filesDragged(event)) return;
+    event.preventDefault(); // a file dropped on a call never opens in place of the app
+    const file = audioFile(event.dataTransfer.files);
+    if (file) pasteVoice(file);
+    else toast(tr('voice.dropAudioOnly'), 4500);
   });
   // iOS Safari has no vibration API: do not offer what cannot happen
   if (typeof navigator.vibrate !== 'function') $('vibrate').closest('.toggle-row').hidden = true;
@@ -2828,8 +2862,9 @@ async function runClientTool(current, session, frame) {
   if (current.service) return runServiceTool(current, session, frame);
   if (current.pageToolsOnly && demoIsGame(current.agent)) return runGameTool(current, session, frame);
   if (current.appTools && APP_TOOL_NAMES.has(frame.name)) return runPageAppTool(current, session, frame);
-  if (demoWorkspace(current.agent)?.source === 'local' && demoSessionTools(current.agent).some(tool => tool.name === frame.name))
-    return runFolderTool(current, session, frame);
+  // A folder of the person's, or a page built on a call with its own tools.json: its page answers.
+  if (workspaceRunsTools(current.agent) && !demoIsGame(current.agent)
+    && demoSessionTools(current.agent).some(tool => tool.name === frame.name)) return runFolderTool(current, session, frame);
   if (frame.name === 'delegate' && !current.computer && !(current.pageToolsOnly && demoHasPageTools(current.agent))) {
     // A call with this page's tools but no backend: say so, so the model can tell the user how to turn it on.
     const text = 'result failed\nDelegation is off for this call: no backend agent is attached. Tell the user briefly '
@@ -2960,6 +2995,65 @@ async function runFolderTool(current, session, frame) {
     note: tr('tool.folderPage')});
 }
 
+/**
+ * The page in this call's preview wrote, changed or lost its tools.json (the computer built a game on the call): the
+ * call takes the page's tools without hanging up (session.update: the server goes on with a prompt that has them,
+ * at a quiet moment), where the server can; session.updated then says so. Otherwise the next call starts with them.
+ */
+function pageToolsChanged(workspace) {
+  const current = call;
+  if (!current?.session || current.service || demoWorkspace(current.agent) !== workspace) return;
+  // Names the app's own tools already use would be refused with the whole update.
+  const own = demoSessionTools(current.agent).filter(tool => !APP_TOOL_NAMES.has(tool.name));
+  const tools = [...own, ...(current.appTools ? appSessionTools(appToolChoices()) : [])];
+  if (current.session.update({tools, withoutTools: current.plan.withoutTools})) current.tools = tools;
+  else if (own.length) addCaption('system', tr('caption.toolsNextCall', {names: own.map(tool => tool.name).join(tr('list.separator'))}));
+}
+
+const AUDIO_FILE = /\.(wav|mp3|m4a|aac|ogg|oga|opus|flac|webm)$/i;
+
+/** The first audio file among pasted or dropped files. */
+function audioFile(files) {
+  return [...(files ?? [])].find(file => file.type.startsWith('audio/') || AUDIO_FILE.test(file.name));
+}
+
+/**
+ * Audio pasted or dropped on a call: a voice sample (声音克隆). With the app's tools the model reads it as pasted
+ * material, like attached text, and switches when the user asks by voice (change_setting voice clone); a call without
+ * them switches at once.
+ */
+async function pasteVoice(file) {
+  const current = call;
+  if (!current?.session?.ready) return;
+  let sample;
+  try {
+    sample = await prepareSample(file, 'upload');
+  } catch (error) {
+    toast(tr('voice.pasteFailed', {message: error.message}), 4500);
+    return;
+  }
+  if (call !== current) return;
+  current.pastedVoice = sample;
+  const name = file.name || tr('voice.pastedName');
+  const cap = addCaption('user', tr('caption.pastedAudio', {name, seconds: sample.seconds}));
+  cap.head.firstChild.textContent = tr('caption.youPastedAudio');
+  cap.el.classList.add('attached');
+  if (current.appTools && current.sessionMode === 'delegation') {
+    current.session.sendText(tr('voice.pastedNote', {name, seconds: sample.seconds}));
+    current.lastSpokeAt = Date.now();
+  } else if (current.session.update({voiceSample: sample.pcm})) {
+    useClone(sample);
+    current.voice = 'clone';
+  }
+}
+
+/** A pasted sample becomes the 声音克隆 sample, as one uploaded in Settings would. */
+function useClone(sample) {
+  clone = sample;
+  saveClone(clone);
+  renderClone();
+}
+
 /** The call on now, as get_settings reports it: its scene (or plain) and whether it can delegate. */
 function callDescription(current) {
   const scene = current.service ? `service call to ${current.service.name}` : current.plan.target.workspace?.title ?? 'plain call';
@@ -2970,7 +3064,8 @@ function callDescription(current) {
 function appToolChoices() {
   const scenes = ['plain', ...(demoReadOnly() ? demoWorkspaces().map(w => w.name) : []), ...localWorkspaces().map(w => w.name),
     ...(serviceStores('en').length + serviceStores('zh').length ? ['service_call'] : [])];
-  return {voices: [...VOICES.map(v => v.id), ...(clone ? ['clone'] : [])], scenes};
+  // The talker's own voice is default to the model; clone always (audio pasted on the call makes one).
+  return {voices: ['default', ...VOICES.slice(1).map(v => v.id), 'clone'], scenes};
 }
 
 const onOff = value => (value ? 'on' : 'off');
@@ -3004,12 +3099,23 @@ const appToolApi = {
   change(name, value) {
     const next = call ? tr('tool.nextCall') : undefined;
     if (name === 'voice') {
-      const id = VOICES.find(v => v.id === value || v.label.toLowerCase().includes(value.toLowerCase()))?.id
-        ?? (value === 'clone' ? 'clone' : undefined);
+      // The model knows the talker's own voice as default (its wire id is an old name the server ignores).
+      const id = value === 'default' ? VOICES[0].id
+        : VOICES.find(v => v.id === value || v.label.toLowerCase().includes(value.toLowerCase()))?.id
+          ?? (value === 'clone' ? 'clone' : undefined);
       if (!id) return {error: `unknown voice; one of ${appToolChoices().voices.join(', ')}`};
-      if (id === 'clone' && !clone) return {error: 'no voice clone sample yet: record or upload one in Settings, Voice front end'};
+      const sample = id === 'clone' ? call?.pastedVoice ?? clone : undefined;
+      if (id === 'clone' && !sample) {
+        return {error: 'no voice sample yet: the user can paste an audio clip of the voice here, or record one in Settings, Voice front end'};
+      }
+      // On a call the voice changes now where the server can (from the next reply); otherwise from the next call.
+      const now = call?.session?.update(sample ? {voiceSample: sample.pcm} : {voice: id === VOICES[0].id ? 'default' : id});
+      if (sample) useClone(sample);
       selectVoice(id);
-      return {note: next};
+      const shown = id === VOICES[0].id ? 'default' : id; // never the old wire name back to the model
+      if (!now) return {note: next, value: shown};
+      call.voice = id;
+      return {note: 'changed on this call: the next reply is in the new voice', value: shown};
     }
     if (name === 'scene') {
       if (value === 'plain') pickScene();
@@ -3050,12 +3156,6 @@ const appToolApi = {
       return {};
     }
     return {error: 'unknown setting'};
-  },
-  preview(on) {
-    if (!call || !preview.active) return {error: 'there is no page to preview in this call'};
-    setPreviewMode(on);
-    if (view !== 'talking') goChat();
-    return {};
   },
   showHelp(topic) {
     openHelp(topic);
@@ -3571,7 +3671,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v59';
+const WEB_VERSION = 'v60';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
