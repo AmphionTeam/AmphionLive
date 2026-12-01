@@ -71,7 +71,7 @@ def test_single_worker_skips_encoder_and_queued_insert_on_idle_packets():
     state.idle.on_wake = lambda: wakes.append(True)
     server = SimpleNamespace(long=None, args=SimpleNamespace(verbose=False))
     calls = []
-    state.push_audio = lambda pcm, on_frame: calls.append((pcm.clone(), state.pending.copy()))
+    state.push_audio = lambda pcm, on_frame, before_frames=None: calls.append((pcm.clone(), state.pending.copy()))
     finished(state.idle)
     Server._push(server, state, torch.zeros(4 * 16000), lambda e: None)
     assert sum(len(audio) for audio, _ in calls) == 38 * SAMPLES and state.idle.paused
