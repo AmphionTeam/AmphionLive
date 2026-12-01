@@ -113,6 +113,16 @@ Updated again on 2026-12-01 (~14:00 China time), at the request "squash this ont
 `/etc/nginx/livecode-https.conf.bak-20261201-web3`; checked under both names with no call open. The tar was made with
 `COPYFILE_DISABLE=1 … --no-xattrs`, so no `._*` files came along.
 
+A third update on 2026-12-01 (18:02 China time), approved by Jiaqi: `/var/www/amphionlive-1.0-web-20261201-3/`,
+built from `eba5ec5` (main `17043af`), web v59. The Blank card picture now follows the interface language (`blank.png`
+English, `blank-zh.png` Chinese). Config backup: `/etc/nginx/livecode-https.conf.bak-20261201-web4`.
+
+The scene starters are separate from the web release; they are the workspace service's seeds. In the same hour:
+- fourhz's pricing script and Blank's bilingual starter went into those seeds, and into every account copy still
+  holding the old file byte for byte;
+- `livecode-workspaces` was restarted.
+The record and rollback are in `operations/demo-content-20261201/README.md`.
+
 To roll back to the 2026-11-30 release: `sudo cp -a /etc/nginx/livecode-https.conf.bak-20261201-web2
 /etc/nginx/conf.d/livecode-https.conf && sudo nginx -t && sudo systemctl reload nginx`.
 
