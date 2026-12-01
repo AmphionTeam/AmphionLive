@@ -421,7 +421,9 @@ A client can override these for one session without a restart:
 `voices/` holds five reference recordings, picked by name per session (LiveCode's `/live voice`):
 `serena`, `vivian`, `sohee`, `ono_anna` (English, female) and `ryan` (English, male). The default is `serena`. To add a
 voice, drop a 16 kHz mono WAV of 5–10 s of clean speech into `voices/` as `NAME_ref_16k.wav`. Voices the model was
-not trained with work, but the trained five sound most natural.
+not trained with work, but the trained five sound most natural. The speaker encoder hears at most 10 s: of a longer
+recording (the `voice_ref` of a release, a cloned voice up to 12 s) it hears the 62 patches (9.92 s) in the middle,
+the same every time, so one recording is one voice across restarts and replays.
 
 ### Speed
 

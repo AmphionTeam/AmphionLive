@@ -38,6 +38,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: pip install -c model_serving/constraints.txt transformers
       # CPU only: the tests cover the contracts and the server's settings, not the GPU path.
       - run: pip install --index-url https://download.pytorch.org/whl/cpu torch==2.10.0
       - run: pip install pytest pyyaml numpy soundfile safetensors==0.8.0

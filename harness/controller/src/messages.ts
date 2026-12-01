@@ -57,14 +57,18 @@ const en = {
   'action.rememberOff': 'Reset the switches when {product} restarts',
   'action.devices': 'Pick the microphone and speaker',
   'action.config': 'Show or edit the voice frontend configuration',
-  'action.login': 'Sign this computer in to your AmphionLive account, for the voice front end on its server',
+  'action.login':
+    'Sign this computer in to your AmphionLive account, for the voice front end on its server',
   'action.logout': 'Sign this computer out of your AmphionLive account',
   'login.noServer':
     'Signing in is for the AmphionLive voice front end on a server: set frontend.provider to amphionlive-1 and frontend.websocketUrl to its address first ({command}).',
-  'login.open': 'To sign in, approve the code {code} on the page that just opened ({link}). Waiting for it…',
-  'login.page': 'Signing in: the AmphionLive page on this computer is approving the code {code}. Waiting for it…',
+  'login.open':
+    'To sign in, approve the code {code} on the page that just opened ({link}). Waiting for it…',
+  'login.page':
+    'Signing in: the AmphionLive page on this computer is approving the code {code}. Waiting for it…',
   'login.busy': 'A sign-in is already waiting for the code {code}.',
-  'login.done': 'Signed in to {server} as {name}. Voice on this computer uses your account from now on.',
+  'login.done':
+    'Signed in to {server} as {name}. Voice on this computer uses your account from now on.',
   'login.denied': 'The sign-in was declined.',
   'login.expired': 'The code expired before it was approved; run {command} again.',
   'login.failed': 'Signing in failed: {reason}.',
