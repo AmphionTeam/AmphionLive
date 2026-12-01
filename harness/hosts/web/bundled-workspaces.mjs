@@ -23,7 +23,7 @@ import {fileURLToPath} from 'node:url';
 import {matchLanguage, messages} from './i18n.js';
 import API_TEXT from './locales/control-api.js';
 
-const names = ['amphionteam', 'robot-yard', 'blank'];
+const names = ['fourhz', 'robot-yard', 'blank'];
 const seeds = fileURLToPath(new URL('../../../demos/workspaces/', import.meta.url));
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -61,13 +61,14 @@ function send(response, status, data, type = 'application/json; charset=utf-8') 
   response.end(data);
 }
 
-async function listFiles(root, relative = '') {
+/** A starter's text files, or with `all` everything its page loads too (images, fonts). */
+async function listFiles(root, relative = '', all = false) {
   const files = [];
   for (const entry of await readdir(join(root, relative), {withFileTypes: true})) {
     if (entry.name.startsWith('.') || entry.name === 'node_modules') continue;
     const file = relative + entry.name;
-    if (entry.isDirectory()) files.push(...await listFiles(root, file + '/'));
-    else if (entry.isFile() && types[extname(file)]) files.push(file);
+    if (entry.isDirectory()) files.push(...await listFiles(root, file + '/', all));
+    else if (entry.isFile() && (all ? folderTypes[extname(file).toLowerCase()] : types[extname(file)])) files.push(file);
   }
   return files;
 }
@@ -224,13 +225,17 @@ export async function openBundledWorkspaces(options = {}) {
   if (workspaces.includes(undefined)) throw new Error('The bundled workspace catalog is missing a starter.');
   const entries = new Map(await Promise.all(workspaces.map(async workspace => {
     const root = await realpath(join(seeds, workspace.name));
-    return [workspace.name, {root, files: new Set(await listFiles(root))}];
+    return [workspace.name, {root, files: new Set(await listFiles(root)), assets: new Set(await listFiles(root, '', true))}];
   })));
   const home = options.home ?? homedir();
   const store = options.store ? new FolderStore(options.store, catalog.map(entry => entry.name), home) : undefined;
+  // A root starter (workspaces.json `root`: a whole site, fourhz.ai) is the preview origin itself: a path not under
+  // another workspace's name is one of its files.
+  const rootName = workspaces.find(workspace => workspace.root)?.name;
 
-  async function serve(response, entry, file, contentType, head = false) {
-    if (!entry?.files.has(file)) return send(response, 404, '{}');
+  /** One of a starter's files: its text files (the Source tab), or with `list` = its assets what the preview loads. */
+  async function serve(response, entry, file, contentType, head = false, list = entry?.files) {
+    if (!list?.has(file)) return send(response, 404, '{}');
     const resolved = await realpath(join(entry.root, file)).catch(() => undefined);
     if (!resolved?.startsWith(entry.root + sep)) return send(response, 404, '{}');
     const contents = await readFile(resolved).catch(() => undefined);
@@ -254,8 +259,9 @@ export async function openBundledWorkspaces(options = {}) {
   const preview = createServer(async (request, response) => {
     if (request.method !== 'GET' && request.method !== 'HEAD') return send(response, 405, '{}');
     const {pathname} = new URL(request.url, 'http://localhost');
-    const [, name, ...parts] = pathname.split('/');
+    let [, name, ...parts] = pathname.split('/');
     const folder = entries.has(name) ? undefined : await store?.find(name);
+    if (!entries.has(name) && !folder && rootName) [name, parts] = [rootName, pathname.split('/').slice(1)];
     if (!entries.has(name) && !folder) return send(response, 404, '{}');
     if (!parts.length) {
       response.writeHead(302, {location: `/${name}/`});
@@ -267,7 +273,11 @@ export async function openBundledWorkspaces(options = {}) {
     } catch {
       return send(response, 400, '{}');
     }
-    if (!folder) return void serve(response, entries.get(name), file, types[extname(file)], request.method === 'HEAD');
+    if (file.endsWith('/')) file += 'index.html'; // a site's route: its folder's page
+    if (!folder) {
+      return void serve(response, entries.get(name), file, folderTypes[extname(file).toLowerCase()] ?? 'application/octet-stream',
+        request.method === 'HEAD', entries.get(name).assets);
+    }
     if (!sameHost(request, previewPort)) return send(response, 403, '{}');
     const found = await folderFile(folder, file);
     if (!found) return send(response, 404, '{}');

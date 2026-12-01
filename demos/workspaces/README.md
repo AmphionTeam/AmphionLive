@@ -7,7 +7,7 @@ lists them in the order the web app shows them, with their display names.
 | Folder | Shown as | Starts as | Good for |
 |---|---|---|---|
 | [drwuz](drwuz/) | drwuz.com | A copy of drwuz.com, with a `navigate` tool for the agent | Navigating and asking about a site by voice |
-| [fourhz](fourhz/) | fourhz.ai | A copy of the fourhz.ai web app, served at the preview's root | Navigating and asking about a product site by voice |
+| [fourhz](fourhz/) | fourhz.ai | A copy of the fourhz.ai web app, served at the preview's root; one of the three built into the local web client. The voice model opens, reads and searches 32 pages: products, pricing, and the API docs of every product and mode (from `docs/content.json`) | Navigating and asking about a product site by voice |
 | [amphionteam](amphionteam/) | AmphionTeam GitHub | A GitHub-styled copy of github.com/AmphionTeam built by `demos/build-github-org.py` | Navigating an organization's projects by voice |
 | [todo-list](todo-list/) | 待办清单 | A to-do app whose items are in `todos.json` | Adding app features, editing data |
 | [robot-yard](robot-yard/) | 机器人仓库 | A chase on a grid: the voice model steers the robot away from the guards through the game's own tools (`tools.json`) | Controlling a game by voice, no delegation |

@@ -105,10 +105,11 @@ model's prompt always follows the interface language, and so do the demo pages. 
 reloads the page, so it is unavailable during a call. Product and host names (AmphionLive,
 Pi, Claude Code, Codex CLI, DSH) are never translated.
 
-Under **Scenes**, a source checkout includes **AmphionTeam GitHub**,
+Under **Scenes**, a source checkout includes **fourhz.ai**,
 **机器人仓库** (Robot Yard), and **空白项目** (Blank Project). All three can be previewed
-as soon as the page starts. With an AmphionLive model server, voice can browse the
-GitHub demo and play Robot Yard using their built-in tools. To edit the blank project
+as soon as the page starts. With an AmphionLive model server, voice can browse
+fourhz.ai (a copy of 4Hz's site: its products, pricing and the API docs of each product, 32 pages it
+can open, read and search) and play Robot Yard using their built-in tools. To edit the blank project
 by voice with Pi, use the [workspace demo deployment](../../../demos/README.md#running-it).
 
 | Option | Default | |

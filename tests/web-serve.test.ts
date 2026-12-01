@@ -123,7 +123,7 @@ describe('serve.mjs', () => {
     const catalog = await fetch(`${base}/demo/workspaces`).then(response => response.json());
     expect(catalog.read_only).toBe(true);
     expect(catalog.workspaces.map((workspace: {name: string}) => workspace.name)).toEqual([
-      'amphionteam', 'robot-yard', 'blank',
+      'fourhz', 'robot-yard', 'blank',
     ]);
     expect(catalog.preview_port).not.toBe(port);
     const preview = `http://127.0.0.1:${catalog.preview_port}`;
@@ -137,6 +137,17 @@ describe('serve.mjs', () => {
     expect(tools).toContainEqual(expect.objectContaining({name: 'move_robot'}));
     expect((await fetch(`${base}/demo/workspaces/blank/reset`, {method: 'POST'})).status).toBe(405);
     expect((await fetch(`${preview}/blank/content.json`, {method: 'PUT', body: '{}'})).status).toBe(405);
+  });
+
+  it('serves the site demo at the preview root, its routes and its images, and lists only its text', async () => {
+    const catalog = await fetch(`${base}/demo/workspaces`).then(response => response.json());
+    const preview = `http://127.0.0.1:${catalog.preview_port}`;
+    for (const route of ['/', '/products/transcription/', '/docs/deepfake/'])
+      expect((await fetch(`${preview}${route}`)).headers.get('content-type')).toContain('text/html');
+    expect((await fetch(`${preview}/assets/4hz-logo-brand.svg`)).headers.get('content-type')).toBe('image/svg+xml');
+    const files = await fetch(`${base}/demo/workspaces/fourhz/files`).then(response => response.json());
+    expect(files.files.some((f: {path: string}) => f.path.endsWith('.svg'))).toBe(false);
+    expect(files.files).toContainEqual({path: 'docs/content.json', kind: 'text'});
   });
 
   it('forwards a WebSocket and answers the PCM subprotocol the model server leaves out', async () => {
