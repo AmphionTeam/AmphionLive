@@ -86,10 +86,15 @@ window), or **切换为桌宠** (Switch to the pet) in the voice window. With vo
 pet's menu also offers **隐藏桌宠** (Hide pet). A hidden pet comes back from **显示桌宠**
 (Show pet) in the tray icon's menu, `/live mode pet`, or when voice starts.
 
-LiveCode also puts an icon in the Windows notification area (the macOS menu bar). Clicking
-it on Windows shows the pet, or the voice window in plain mode; its menu, opened with a
-right-click (a click on macOS), has the same voice actions and presentation choices as the
-pet's.
+LiveCode also puts an icon, the pet's face, in the Windows notification area (the macOS
+menu bar). Clicking it on Windows shows the pet, or the voice window in plain mode; its
+menu, opened with a right-click (a click on macOS), has the same voice actions and
+presentation choices as the pet's.
+
+The pet, the voice window, the tray icon and the voice controls in DSH show the product
+name AmphionLive. Commands, their replies and notices keep LiveCode, as in Pi: the command
+is still `/live`.
+
 The device and voice buttons ask in DSH, without a time limit; cancelling keeps the current
 choice and shows no error, and a pick adds a notice naming the devices or voice. LiveCode
 keeps the whole pet inside the nearest display's work area at startup, after a drag, and

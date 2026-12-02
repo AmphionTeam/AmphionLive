@@ -142,7 +142,7 @@ async function command(action) {
 }
 // Not showErrorBox: it blocks the helper, freezing the pet and its polling until dismissed.
 function report(error) {
-  void dialog.showMessageBox({type: 'error', title: 'LiveCode', message: t('error.title'), detail: error.message});
+  void dialog.showMessageBox({type: 'error', title: 'AmphionLive', message: t('error.title'), detail: error.message});
 }
 /** The pet's and the tray's menu: voice actions, then the presentation. */
 function menuTemplate() {
