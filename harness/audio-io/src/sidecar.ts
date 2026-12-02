@@ -1,5 +1,6 @@
 import {execFile, spawn, type ChildProcess} from 'node:child_process';
 import {createRequire} from 'node:module';
+import {createInterface} from 'node:readline';
 import {promisify} from 'node:util';
 
 const require = createRequire(import.meta.url);
@@ -286,8 +287,9 @@ export class SidecarAudioEngine {
     this.pending = Buffer.alloc(0);
     child.stdin!.on('error', () => undefined);
     child.stdout!.on('data', (chunk: Buffer) => this.handleStdout(child, chunk));
-    child.stderr!.on('data', (chunk: Buffer) => {
-      const detail = chunk.toString('utf8').trim();
+    // By line: a pipe chunk can end mid-line, and one can hold several lines.
+    createInterface({input: child.stderr!, crlfDelay: Infinity}).on('line', line => {
+      const detail = line.trim();
       if (detail) this.log(`[livecode:audio] sidecar stderr: ${detail}`);
     });
     child.once('error', error => {
