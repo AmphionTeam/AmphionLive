@@ -23,17 +23,11 @@ export interface TransportDependencies {
   createProvider?: (credential: CodexCredential) => RealtimeProvider;
 }
 
-/**
- * The injected audio engine, or the sidecar, loaded on first use. The sidecar's own
- * diagnostics (devices, glitches, echo delay, the WebRTC link) go to `log`.
- */
-export async function createAudioEngine(
-  dependencies: TransportDependencies,
-  log: DiagnosticLogger | undefined = diagnosticLog
-): Promise<AudioEngine> {
+/** The injected audio engine, or the sidecar, loaded on first use. */
+export async function createAudioEngine(dependencies: TransportDependencies): Promise<AudioEngine> {
   if (dependencies.createAudioEngine) return dependencies.createAudioEngine();
   const {SidecarAudioEngine} = await import('@amphionlive/audio-io');
-  return new SidecarAudioEngine(undefined, log);
+  return new SidecarAudioEngine();
 }
 
 /** The injected Codex voice provider, or the real one, loaded on first use. */
