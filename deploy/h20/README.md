@@ -142,6 +142,15 @@ A fourth update on 2026-12-01 (~22:25 China time), at Jiaqi's request: "push to 
 - **Seeds:** the Blank README, with how to give a page voice tools, went into the seed and untouched copies;
   `livecode-workspaces` was restarted. Record: `operations/demo-content-20261201`.
 
+2026-12-02 (China time), at Jiaqi's request: `/app/` now serves `/var/www/amphionlive-1.0-web-20261202-1`
+(v66), a plain build from `f0a1065` (main `a96608d`).
+- Main now holds #68, which is the typed-gap work that was live, so no hand merge was needed. Apart from this
+  release's own fix, its files match the previous served folder `…-typed-gap-su`.
+- The fix: pasted audio switches the voice at once; `change_setting` keeps only voice, scene and delegation; Enter
+  attaches in the text box.
+- The catalogs stay on `…-20261201-3`; they are identical.
+- Config backup: `/etc/nginx/livecode-https.conf.bak-20261202-web1`.
+
 To roll back to the 2026-11-30 release: `sudo cp -a /etc/nginx/livecode-https.conf.bak-20261201-web2
 /etc/nginx/conf.d/livecode-https.conf && sudo nginx -t && sudo systemctl reload nginx`.
 
