@@ -1057,7 +1057,9 @@ function renderWorkspaceDetail(target = selectedTarget()) {
     ? tr('ws.noPage') : '');
   $('wsNoPage').textContent = empty || '';
   $('wsNoPage').hidden = !empty;
-  $('wsOpen').hidden = $('wsRefresh').hidden = !shown;
+  $('wsOpen').hidden = !shown;
+  // Only a project this account can put back: its own copy on a hosted server, never a starter or a folder of yours.
+  $('wsReset').hidden = !shown || readyPreview.resetButton.hidden;
   if (shown) $('wsOpen').href = readyPreview.pageUrl(readyPreview.page ?? '');
   const remembered = pref.get(PREFS.workspaceTab);
   selectPane(detail, panes.includes(remembered) ? remembered : panes[0], shown ? readyPreview : undefined);
@@ -1071,7 +1073,7 @@ function wireWorkspacePage() {
       selectPane($('wsDetail'), tab.dataset.pane, readyPreview.active ? readyPreview : undefined);
     });
   }
-  $('wsRefresh').addEventListener('click', () => readyPreview.refresh({reloadPage: true}));
+  $('wsReset').addEventListener('click', () => readyPreview.reset());
   for (const tab of $('callTabs').querySelectorAll('[role="tab"][data-pane]'))
     tab.addEventListener('click', () => selectPane($('callPreview'), tab.dataset.pane, preview, $('callTabs')));
   for (const area of [$('wsTabs'), $('callTabs'), $('demoWorkspaces'), $('serviceCards'), $('localWorkspaces')]) {
