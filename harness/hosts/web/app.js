@@ -2393,6 +2393,11 @@ function wireTalking() {
     event.preventDefault();
     const text = $('text').value.trim();
     if (!text || !call?.session?.ready) return;
+    const path = audioPath(text);
+    if (path) {
+      $('text').value = '';
+      return void openAudioPath(path);
+    }
     const queued = !call.computer && (call.replyOpen || call.pendingText?.length || call.hearing);
     if (!queued && !call.session.sendText(text)) return;
     const cap = addCaption('user', text);
@@ -2410,10 +2415,13 @@ function wireTalking() {
   });
   // Audio pasted or dropped on a call is a voice sample (pasteVoice); pasted text stays text for the box.
   document.addEventListener('paste', event => {
-    const file = call && audioFile(event.clipboardData?.files);
-    if (!file) return;
+    if (!call) return;
+    const file = audioFile(event.clipboardData?.files);
+    const path = file ? undefined : audioPath(event.clipboardData?.getData('text/plain') ?? '');
+    if (!file && !path) return;
     event.preventDefault();
-    pasteVoice(file);
+    if (file) pasteVoice(file);
+    else openAudioPath(path);
   });
   const filesDragged = event => Boolean(call) && [...(event.dataTransfer?.types ?? [])].includes('Files');
   document.addEventListener('dragover', event => filesDragged(event) && event.preventDefault());
@@ -3058,6 +3066,52 @@ const AUDIO_FILE = /\.(wav|mp3|m4a|aac|ogg|oga|opus|flac|webm)$/i;
 /** The first audio file among pasted or dropped files. */
 function audioFile(files) {
   return [...(files ?? [])].find(file => file.type.startsWith('audio/') || AUDIO_FILE.test(file.name));
+}
+
+/**
+ * An audio file named by its path or its name alone, pasted or typed (Finder's Copy as Pathname, a terminal; a browser
+ * that pastes a copied file as its name): {path, name}, else undefined.
+ */
+function audioPath(text) {
+  let path = text.trim().replace(/^(["'])(.*)\1$/, '$2');
+  if (/^file:\/\//i.test(path)) {
+    try {
+      path = decodeURIComponent(new URL(path).pathname);
+    } catch {
+      return undefined;
+    }
+  }
+  const name = path.split(/[\\/]/).pop();
+  if (/[\n\r]/.test(path) || !AUDIO_FILE.test(name)) return undefined;
+  if (/^(\/|~\/|[A-Za-z]:\\)/.test(path)) return {path, name};
+  return /^[^\s\\/]+$/.test(path) ? {path: undefined, name} : undefined; // a name alone, not a sentence ending in one
+}
+
+/**
+ * The voice sample is that file. serve.mjs on this computer reads it for the page (Local setup token); a hosted page
+ * cannot open a file by its path, so its line offers the file picker, one click from the clip.
+ */
+async function openAudioPath({path, name}) {
+  if (path && methods.local && controlOk) {
+    try {
+      const {data, type} = await new ControlApi(controlToken).call('POST', '/control/audio-file', {path});
+      return void pasteVoice(new File([Uint8Array.from(atob(data), c => c.charCodeAt(0))], name, {type}));
+    } catch (error) {
+      toast(tr('voice.pasteFailed', {message: error.message}), 4500);
+      return;
+    }
+  }
+  const cap = addCaption('user', tr('voice.pathOnly', {name}));
+  cap.el.classList.add('attached');
+  const pick = node('button', 'pill-btn', tr('voice.chooseFile'));
+  pick.type = 'button';
+  pick.addEventListener('click', () => {
+    const input = Object.assign(document.createElement('input'), {type: 'file', accept: 'audio/*'});
+    input.addEventListener('change', () => input.files?.[0] && pasteVoice(input.files[0]));
+    input.click();
+  });
+  cap.el.append(pick);
+  scrollCaptions();
 }
 
 /**
