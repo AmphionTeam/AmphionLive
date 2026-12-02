@@ -94,9 +94,12 @@ async function request(path, body) {
   if (!response.ok) throw new Error(value.error);
   return value;
 }
+// The pet's face, cut from its idle video (assets/pet, LICENSE.dsh-pet): the window, taskbar
+// and tray icon, instead of Electron's.
+const iconPath = join(__dirname, '..', 'assets', 'icon.png');
 function windowOptions(width, height) {
   return {
-    width, height, show: false,
+    width, height, show: false, icon: iconPath,
     webPreferences: {preload: join(__dirname, 'preload.cjs'), contextIsolation: true,
       nodeIntegration: false, sandbox: true, backgroundThrottling: false},
   };
@@ -169,7 +172,7 @@ function reveal() {
  * menu bar. Its menu is built when opened, so it matches the voice state at that moment.
  */
 function createTray() {
-  const image = nativeImage.createFromPath(join(__dirname, '..', 'assets', 'tray.png'));
+  const image = nativeImage.createFromPath(iconPath);
   tray = new Tray(image.resize({width: process.platform === 'darwin' ? 18 : 32, quality: 'best'}));
   tray.setToolTip(t('tray.tooltip'));
   const menu = () => tray.popUpContextMenu(Menu.buildFromTemplate(menuTemplate()));
@@ -195,6 +198,8 @@ app.whenReady().then(async () => {
   const {petMessages} = await import('./messages.mjs');
   t = petMessages(language);
   app.dock?.hide();
+  // Its own taskbar group on Windows, not Electron's.
+  if (process.platform === 'win32') app.setAppUserModelId('com.amphionteam.livecode.desktop');
   pet = new BrowserWindow({...windowOptions(220, 260), frame: false, transparent: true,
     alwaysOnTop: true, skipTaskbar: true, resizable: false, hasShadow: false,
     // showInactive keeps DSH focused; the first macOS click must still reach the pet.
