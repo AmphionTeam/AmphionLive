@@ -19,6 +19,9 @@ let tray;
 // The host resolves the interface language and passes it here (desktop.ts); messages.mjs loads when the app is ready.
 const language = process.env.LIVECODE_LANGUAGE;
 let t;
+// Not "Electron": the name macOS and Windows show for the helper, and its own Chromium data
+// folder instead of the one every unnamed Electron app shares. It must be set before ready.
+app.setName('AmphionLive');
 function publish() {
   const nextPresentation = view?.externalSurface ? 'external' : view?.uiMode ?? 'pet';
   if (ready && nextPresentation !== presentation) {
@@ -142,7 +145,8 @@ async function command(action) {
 }
 // Not showErrorBox: it blocks the helper, freezing the pet and its polling until dismissed.
 function report(error) {
-  void dialog.showMessageBox({type: 'error', title: 'AmphionLive', message: t('error.title'), detail: error.message});
+  // With an icon of its own: macOS otherwise shows the app's, which is Electron's.
+  void dialog.showMessageBox({type: 'error', title: 'AmphionLive', icon: iconPath, message: t('error.title'), detail: error.message});
 }
 /** The pet's and the tray's menu: voice actions, then the presentation. */
 function menuTemplate() {
@@ -172,8 +176,14 @@ function reveal() {
  * menu bar. Its menu is built when opened, so it matches the voice state at that moment.
  */
 function createTray() {
-  const image = nativeImage.createFromPath(iconPath);
-  tray = new Tray(image.resize({width: process.platform === 'darwin' ? 18 : 32, quality: 'best'}));
+  // The menu bar's 18 points, the notification area's 16 pixels, each also at twice the
+  // size, so Retina and high-DPI screens get a sharp face.
+  const source = nativeImage.createFromPath(iconPath);
+  const size = process.platform === 'darwin' ? 18 : 16;
+  const image = nativeImage.createEmpty();
+  for (const scaleFactor of [1, 2])
+    image.addRepresentation({scaleFactor, buffer: source.resize({width: size * scaleFactor, quality: 'best'}).toPNG()});
+  tray = new Tray(image);
   tray.setToolTip(t('tray.tooltip'));
   const menu = () => tray.popUpContextMenu(Menu.buildFromTemplate(menuTemplate()));
   // macOS opens a menu-bar item's menu on click; Windows and Linux reveal on click and
