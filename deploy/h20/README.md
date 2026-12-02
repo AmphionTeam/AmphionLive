@@ -164,6 +164,18 @@ Then on 2026-12-02: `/app/` → `/var/www/amphionlive-1.0-web-20261202-3`, a pla
 - The gateway's `/v1/models` still reports `flexislm`; renaming it is a gateway change, still to be decided.
 - Config backup: `/etc/nginx/livecode-https.conf.bak-20261202-web3`.
 
+Then on 2026-12-02: `/app/` → `/var/www/amphionlive-1.0-web-20261202-4`, a plain build from `bb690da` (main
+`45a3d2a`).
+- Picking a build scene (Blank, the to-do list ...) turns delegation on where a backend is ready.
+- Q&A mode's prompt is "You are AmphionLive, a voice assistant developed by Amphion Team. You talk with the user and
+  answer their questions directly." (zh: 你是 AmphionLive，一个由安菲翁科技开发的语音助手。你与用户交谈，直接回答用户的问题。).
+  The page's Q&A calls add the tool line. The model service has the same `layout.py` in
+  `releases/v43-14k-session-update-20261201` (the launcher's release), restarted 14:36 with no call open. The file
+  before is in `operations/model-qa-prompt-20261202/`, which also holds `model_qa_prompt.sh rollback`.
+- Gateway `gw-page-tools-20261202`: a page's own tools reach the page on agent calls too. Rollback:
+  `operations/gw-page-tools-20261202/gw_switch.sh rollback`.
+- Config backup: `/etc/nginx/livecode-https.conf.bak-20261202-web4`.
+
 To roll back to the 2026-11-30 release: `sudo cp -a /etc/nginx/livecode-https.conf.bak-20261201-web2
 /etc/nginx/conf.d/livecode-https.conf && sudo nginx -t && sudo systemctl reload nginx`.
 
