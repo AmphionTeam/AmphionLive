@@ -760,10 +760,15 @@ function openAgents() {
 }
 
 /** "Computer · folder", or "Demo title · computer" for a demo workspace. */
+/** A computer's name as the page shows it; the gateway names the server agent in Chinese, so it gets the page's own. */
+function agentName(agent) {
+  return agent?.kind === 'server' ? tr('backend.serverAgent') : agent?.name || agent?.agent_id;
+}
+
 function agentTitle(agent) {
   const demo = demoWorkspace(agent);
   // The bundled blank starter stands in for the temporary folder a delegated call builds in.
-  const name = agent.kind === 'server' ? tr('backend.serverAgent') : agent.name || agent.agent_id;
+  const name = agentName(agent);
   if (demo?.name === 'blank' && demoReadOnly() && !demo.live) return `${name} · ${tr('demo.tempFolder')}`;
   if (demo) return `${demo.title} · ${name}`;
   return `${name}${agent.workspace ? ` · ${agent.workspace}` : ''}`;
@@ -1496,7 +1501,7 @@ function renderAgentList() {
       pref.set(PREFS.serverAgent, 'off');
       setMode('delegation', 'computer', {remember: true});
       renderAgentList();
-      toast(tr('agents.chosen', {name: a.name || a.agent_id}));
+      toast(tr('agents.chosen', {name: agentName(a)}));
     });
     box.append(item);
   }
@@ -1640,12 +1645,12 @@ function renderStatusChips() {
   const host = chosenHost();
   let back;
   if (call && !call.computer) back = ['none', tr('status.notOnCall'), ''];
-  else if (call?.computer) back = [call.agentOffline ? 'down' : 'ok', call.computer.kind === 'server' ? tr('backend.serverAgent') : call.computer.name,
+  else if (call?.computer) back = [call.agentOffline ? 'down' : 'ok', agentName(call.computer),
     call.agentOffline ? tr('agent.offline') : tr('status.connected')];
   else if (mode === 'delegation' && agentsAvailable) {
     const state = !agent ? ['none', tr('agent.none'), ''] : agent.online && !agent.busy ? ['ok', agentState(agent).text]
       : [agent.busy ? 'busy' : 'down', agentState(agent).text];
-    back = [state[0], agent ? (agent.kind === 'server' ? tr('backend.serverAgent') : agent.name) : tr('agent.none'), state[1] ?? ''];
+    back = [state[0], agent ? agentName(agent) : tr('agent.none'), state[1] ?? ''];
   } else if (agentsAvailable && backendReady()) back = ['idle', tr('status.delegationOff'), tr('delegation.off')];
   else if (host) back = ['idle', host.name, tr('status.activeHere')];
   else back = ['none', tr('status.noBackend'), tr('delegation.unavailable')];
@@ -1916,6 +1921,19 @@ function startCall({stay = false, plain = false} = {}) {
   const target = plain ? {kind: 'plain', voiceOnly: true} : selectedTarget();
   const planned = sessionPlan(target);
   if (target.kind === 'demo' && !planned.computer && !planned.pageToolsOnly && demoReadOnly()) {
+    // Delegation is on with the server agent, but its workspace has stopped (it does when idle): start it, then the
+    // call. Saying "turn on Delegation ability" here would ask for what is already on.
+    if (target.workspace.live && mode === 'delegation' && execution === 'server' && hosted.enabled) {
+      readyNotice(tr('hosted.startingForCall'));
+      if (!hostedPending) {
+        hostedAction('POST').then(() => {
+          if (call) return;
+          if (selectedAgent()?.online && !selectedAgent().busy) return startCall({stay});
+          readyNotice(hostedError || tr('hosted.connectFailed'), 'error');
+        });
+      }
+      return;
+    }
     const notice = tr(target.workspace.live ? 'demo.buildNeedsServer' : 'demo.starterOnly');
     if (stay) toast(notice);
     return readyNotice(notice, 'info');
@@ -2427,6 +2445,8 @@ function wireTalking() {
   document.addEventListener('keydown', event => {
     if (!call || !event.ctrlKey || event.altKey || event.shiftKey || event.metaKey ||
         event.isComposing || event.key.toLowerCase() !== 'c') return;
+    // With text selected, or in a text field, Ctrl+C is Copy (Windows, Linux): it never hangs up.
+    if (window.getSelection()?.toString() || event.target?.closest?.('input, textarea, [contenteditable]')) return;
     event.preventDefault();
     event.stopPropagation();
     if (!event.repeat) endCall('');
@@ -2577,7 +2597,7 @@ function updatePill(current) {
   const on = current.service ? ` · ${current.service.name}` : current.pageToolsOnly ? ` · ${tr('pill.pageTools')}`
     : current.agent && current.agent.kind !== 'server'
       ? ` · ${current.agentOffline ? tr('pill.agentOffline') : current.agentReconnecting ? tr('pill.agentReconnecting')
-        : tr('pill.directing', {name: current.agent.name})}`
+        : tr('pill.directing', {name: agentName(current.agent)})}`
     : '';
   if (current.botActive) setPill('speaking', `${tr('pill.speaking')}${on}`);
   else if (current.audio.muted) setPill('muted', `${tr('pill.muted')}${on}`);
@@ -2839,7 +2859,7 @@ function renderTask(current, t) {
     el.className = 'task cap-task';
     const who = document.createElement('div');
     who.className = 'cap-head task-who';
-    who.append(icon('bot'), document.createTextNode(tr('task.backend', {name: current.agent?.name ?? tr('task.backendAgent')})));
+    who.append(icon('bot'), document.createTextNode(tr('task.backend', {name: agentName(current.agent) ?? tr('task.backendAgent')})));
     const disclosure = document.createElement('summary');
     const head = document.createElement('div');
     head.className = 'task-head';
@@ -3495,7 +3515,7 @@ async function nextConfirm(current) {
   const timer = setTimeout(() => current.confirming === req && closeSheet(null), 120000);
   const result = await confirmSheet({title: tr('confirm.title'), body: req.summary || tr('confirm.body'),
     action: tr('confirm.approve'), cancel: tr('confirm.deny'), danger: true, dismissable: false,
-    note: tr('confirm.note', {name: current.agent?.name ?? 'Agent'})});
+    note: tr('confirm.note', {name: agentName(current.agent) ?? 'Agent'})});
   clearTimeout(timer);
   if (call === current && result !== null) {
     current.session?.confirm(req.confirm_id, result);
@@ -3520,9 +3540,9 @@ function agentReconnecting(current, waiting) {
   if (waiting) {
     current.confirms = [];
     if (current.confirming) closeSheet(null);
-    toast(tr('agent.reconnecting', {name: current.agent?.name ?? 'Agent'}));
+    toast(tr('agent.reconnecting', {name: agentName(current.agent) ?? 'Agent'}));
   } else {
-    toast(tr('agent.reconnected', {name: current.agent?.name ?? 'Agent'}));
+    toast(tr('agent.reconnected', {name: agentName(current.agent) ?? 'Agent'}));
   }
   updatePill(current);
   if (waiting) addCaption('system', tr('agent.reconnectingNote')).el.classList.add('divider');
