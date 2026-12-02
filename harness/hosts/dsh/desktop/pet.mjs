@@ -60,6 +60,12 @@ function renderApproval(approval) {
   );
 }
 const setLabel = (id, text) => { element(id).querySelector('.label').textContent = text; };
+document.addEventListener('keydown', event => {
+  if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || event.isComposing ||
+      event.key.toLowerCase() !== 'c' || !['connecting', 'on'].includes(currentView?.lifecycle)) return;
+  event.preventDefault();
+  if (!event.repeat) window.livecodePet.command('stop');
+}, true);
 document.getElementById('voice-control').onclick = () => window.livecodePet.command(currentView?.lifecycle === 'off' ? 'start' : 'stop');
 document.getElementById('pet-mode').onclick = () => window.livecodePet.command('mode-pet');
 const transcript = new Transcript(t);

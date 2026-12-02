@@ -7,6 +7,7 @@
   "types": "./dist/src/index.d.ts",
   "files": [
     "dist",
+    "doctor.mjs",
     "plugin"
   ],
   "bin": {

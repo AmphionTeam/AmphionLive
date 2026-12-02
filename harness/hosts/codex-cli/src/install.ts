@@ -18,14 +18,20 @@ function codex(args: string[]): void {
   if (result.status !== 0) throw new Error(`Codex plugin command failed (${result.status})`);
 }
 const action = process.argv[2];
-if (action === 'install') {
+if (action === 'doctor') {
+  const result = spawnSync(process.execPath, [join(root, 'doctor.mjs'), ...process.argv.slice(3)], {
+    stdio: 'inherit',
+  });
+  if (result.error) throw result.error;
+  process.exitCode = result.status ?? 1;
+} else if (action === 'install') {
   codex(['plugin', 'marketplace', 'add', plugin]);
   codex(['plugin', 'add', 'livecode-codex@livecode']);
   console.log(
-    'LiveCode installed. Start or resume Codex and review its LiveCode hooks with /hooks before using $live.'
+    'LiveCode installed. Run livecode-codex doctor --test to check your setup and see the next step.'
   );
 } else if (action === 'uninstall') codex(['plugin', 'remove', 'livecode-codex@livecode']);
 else {
-  console.error('Use livecode-codex install or livecode-codex uninstall.');
+  console.error('Use livecode-codex install, doctor [--test], or uninstall.');
   process.exitCode = 1;
 }

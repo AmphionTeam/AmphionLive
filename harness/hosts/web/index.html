@@ -399,6 +399,16 @@
 
     <!-- 后端 -->
     <div id="setBackend" class="settings-panel" role="tabpanel" aria-labelledby="setTabBackend" hidden>
+      <section id="controlBackend" class="set-card stack-12" hidden>
+        <div class="set-card-head"><h2 class="set-title" data-i18n="set.thisComputer">Configure hosts on this computer</h2><p class="note" data-i18n="set.thisComputerNote">Check plugin status and set up Pi, DSH, Codex CLI or Claude Code. All four use the voice settings under Audio front end.</p></div>
+        <div id="controlAlert"></div>
+        <div id="controlHosts"></div>
+        <div id="controlUpdates"></div>
+      </section>
+      <section id="hostSetupGuides" class="set-card stack-12">
+        <div class="set-card-head"><h2 class="set-title" data-i18n="set.install">Host setup guides</h2><p class="note" data-i18n="set.installNote">Choose a host for installation and first-call instructions. To check installed plugins and edit shared voice settings on this computer, run amphionlive --open.</p></div>
+        <div id="installGuides" class="install-guides"></div>
+      </section>
       <section class="set-card stack-12">
         <div class="set-card-head row-10 space">
           <div><h2 class="set-title" data-i18n="set.backendStatus">Backend status</h2><p id="backendSummary" class="note" role="status"></p></div>
@@ -408,32 +418,9 @@
         <div id="agentList" class="list"></div>
         <p id="agentLoggedIn" class="body-14" hidden></p>
         <p id="agentError" class="error-text" role="status" hidden></p>
-        <p id="backendUnavailable" class="note" data-i18n="set.backendUnavailable" hidden>This server has no remote delegation. Run the browser client from a demo deployment or the account gateway to connect a computer.</p>
-      </section>
-      <section id="modeBlock" class="set-card stack-12" hidden>
-        <label class="agent-switch"><span class="item-text"><span class="item-title" data-i18n="settings.serverAgent">Server agent</span><span class="item-sub" data-i18n="set.serverAgentNote">An agent on the server with its own workspace; no computer needed.</span></span>
-          <input id="serverAgent" type="checkbox" role="switch" aria-describedby="hostedStatus">
-        </label>
-        <div id="hostedControls" class="stack-12" hidden>
-          <p id="hostedStatus" class="body-14" role="status" data-i18n="settings.notStarted">Not started</p>
-          <p id="hostedError" class="error-text" role="alert" hidden></p>
-          <button id="startHosted" type="button" class="btn btn-quiet btn-48" hidden data-i18n="settings.reconnect">Reconnect</button>
-          <button id="downloadHosted" type="button" class="text-action" hidden data-i18n="settings.exportHosted">Export workspace files (ZIP)</button>
-          <p id="hostedExportStatus" class="note" role="status" hidden></p>
-        </div>
-        <button id="modeQa" type="button" class="text-action" hidden data-i18n="settings.modeQa">Back to voice Q&A</button>
-      </section>
-      <section id="controlBackend" class="set-card stack-12" hidden>
-        <div class="set-card-head"><h2 class="set-title" data-i18n="set.thisComputer">On this computer</h2><p class="note" data-i18n="set.thisComputerNote">The coding agents found here. One at a time is the agent backend; set one up with one click or from source.</p></div>
-        <div id="controlAlert"></div>
-        <div id="controlHosts"></div>
-        <div id="controlUpdates"></div>
-      </section>
-      <section class="set-card stack-12">
-        <div id="installHead" class="set-card-head"><h2 class="set-title" data-i18n="set.install">Install a backend</h2><p class="note" data-i18n="set.installNote">Install AmphionLive into one coding agent on your computer from source, then connect it to this page.</p></div>
-        <div id="installGuides" class="install-guides"></div>
+        <p id="backendUnavailable" class="note" data-i18n="set.backendUnavailable" hidden>No backend here yet. On your computer, install Pi or Codex CLI and open this page from the Local setup link; on the hosted page, connect a computer to the account gateway.</p>
         <details id="agentSteps" class="install-connect">
-          <summary class="item-title" data-i18n="agents.connect">Connect a computer</summary>
+          <summary class="item-title" data-i18n="agents.connect">Connect Pi or DSH for web delegation</summary>
           <ol class="steps">
             <li data-i18n-html="agents.step1">In Pi on your computer, enter <code class="mono">/live login</code> and approve it on this page.</li>
             <li data-i18n-html="agents.step2">Then enter <code class="mono">/live remote on</code> so this computer accepts remote direction ("Remote · ready" appears at the bottom). With DSH, sign in from Pi, then enter the same command in a DSH conversation; a computer with "DSH" in its name joins the list.</li>
@@ -457,6 +444,19 @@
             <button id="copyRemoteOff" type="button" class="copy-btn" aria-label="Copy command" data-i18n-aria-label="common.copyCommand"><span data-icon="copy"></span></button>
           </div>
         </details>
+      </section>
+      <section id="modeBlock" class="set-card stack-12" hidden>
+        <label class="agent-switch"><span class="item-text"><span class="item-title" data-i18n="settings.serverAgent">Server agent</span><span class="item-sub" data-i18n="set.serverAgentNote">An agent on the server with its own workspace; no computer needed.</span></span>
+          <input id="serverAgent" type="checkbox" role="switch" aria-describedby="hostedStatus">
+        </label>
+        <div id="hostedControls" class="stack-12" hidden>
+          <p id="hostedStatus" class="body-14" role="status" data-i18n="settings.notStarted">Not started</p>
+          <p id="hostedError" class="error-text" role="alert" hidden></p>
+          <button id="startHosted" type="button" class="btn btn-quiet btn-48" hidden data-i18n="settings.reconnect">Reconnect</button>
+          <button id="downloadHosted" type="button" class="text-action" hidden data-i18n="settings.exportHosted">Export workspace files (ZIP)</button>
+          <p id="hostedExportStatus" class="note" role="status" hidden></p>
+        </div>
+        <button id="modeQa" type="button" class="text-action" hidden data-i18n="settings.modeQa">Back to voice Q&A</button>
       </section>
     </div>
 

@@ -27,7 +27,7 @@ Pi loads the extension at startup, so restart Pi after installing or updating it
    it shows `✕ LiveCode unavailable` with the reason, and voice turns off
    ([troubleshooting](../troubleshooting.md)).
 4. Speak. Real work becomes a task for Pi's coding agent in this session.
-5. Run `/live` or press **Ctrl+Shift+L** again to stop. Voice also stops when the Pi
+5. Press **Ctrl+C**, run `/live`, or press **Ctrl+Shift+L** again to stop. Voice also stops when the Pi
    session shuts down.
 
 ## Commands

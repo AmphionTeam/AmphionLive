@@ -98,7 +98,7 @@ amphionlive --open                         # 打印网页和本机配置链接�
 
 之后运行 `amphionlive` 就能启动网页客户端。打开终端打印的网页链接，或加上
 `--open` 打开本机配置并选择插件和音色。在 Pi、Claude Code 或 DSH 里输入
-`/live` 开始通话，Codex CLI 使用 `$live start`。
+`/live` 开始通话，Codex CLI 使用 `$live`。再次输入相同命令即可挂断。
 
 - **只装一个智能体：** `./scripts/install.sh --host pi|claude|codex|dsh|web`
 - **国内网络：** `./scripts/install.sh --mirror cn`，镜像说明见 [mirrors.md](docs/get-started/mirrors.md)

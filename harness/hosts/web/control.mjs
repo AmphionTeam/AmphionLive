@@ -239,9 +239,9 @@ export function createControl(options) {
     return undefined;
   }
 
-  function run(file, args, timeout = timeoutMs, extraEnv = {}) {
+  function run(file, args, timeout = timeoutMs, extraEnv = {}, directory = home) {
     return new Promise(done => {
-      execFile(file, args, {env: {...env, NO_COLOR: '1', CI: '1', GIT_TERMINAL_PROMPT: '0', ...extraEnv}, cwd: home, timeout, maxBuffer: 4 * 1024 * 1024,
+      execFile(file, args, {env: {...env, NO_COLOR: '1', CI: '1', GIT_TERMINAL_PROMPT: '0', ...extraEnv}, cwd: directory, timeout, maxBuffer: 4 * 1024 * 1024,
         windowsHide: true}, (error, stdout, stderr) => {
         done({ok: !error, code: error ? (error.killed ? 'timeout' : error.code ?? 1) : 0, stdout: String(stdout ?? ''),
           stderr: String(stderr ?? '')});
@@ -1021,6 +1021,36 @@ export function createControl(options) {
       host: await dshStatus()};
   }
 
+  async function codexVoiceSetup() {
+    const {config, invalid} = await readConfig();
+    if (invalid) return {state: 'settings'};
+    const frontend = config.frontend;
+    if (!frontend) {
+      const login = join(env.CODEX_HOME || join(home, '.codex'), 'auth.json');
+      return {state: await stat(login).then(() => 'firstCall', () => 'voiceLogin')};
+    }
+    if (!KEYLESS.includes(frontend.provider ?? '')) {
+      return {state: (await keyState(frontend)).set ? 'firstCall' : 'key'};
+    }
+    if (!frontend.websocketUrl) return {state: 'settings'};
+    const key = await envValue(frontend.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY');
+    const result = await probe(frontend.websocketUrl, key);
+    return {state: result.ready ? 'healthy' : [401, 403].includes(result.status) ? 'key' : 'unreachable'};
+  }
+
+  async function checkCodex(body) {
+    const args = [join(codexPaths().dir, 'doctor.mjs'), '--json'];
+    if (body.test === true) args.push('--test');
+    if (body.model !== undefined) {
+      if (body.test !== true || typeof body.model !== 'string' || !/^[a-zA-Z0-9_.:-]{1,100}$/.test(body.model))
+        throw new ControlError(400, 'invalid_model', t('api.invalidModel'));
+      args.push('--model', body.model);
+    }
+    const result = await run(process.execPath, args, body.test === true ? 125000 : 32000, {}, cwd);
+    if (!result.ok) throw installFailure(result, 'livecode-codex doctor');
+    return {ok: true, ...JSON.parse(result.stdout), cwd, testedModel: body.model ?? null, voice: await codexVoiceSetup()};
+  }
+
   async function configureCodex() {
     const status = await codexStatus();
     if (!status.configurable) {
@@ -1046,9 +1076,9 @@ export function createControl(options) {
       changes.push(t('api.codexLinked', {command: `pnpm ${args.join(' ')}`}));
     }
     const added = await run(status.binary, ['plugin', 'marketplace', 'add', paths.plugin]);
-    if (!added.ok && !/already/i.test(`${added.stdout}\n${added.stderr}`)) throw installFailure(added, 'codex plugin marketplace add');
+    if (!added.ok) throw installFailure(added, 'codex plugin marketplace add');
     const plugin = await run(status.binary, ['plugin', 'add', CODEX_PLUGIN]);
-    if (!plugin.ok && !/already/i.test(`${plugin.stdout}\n${plugin.stderr}`)) throw installFailure(plugin, `codex plugin add ${CODEX_PLUGIN}`);
+    if (!plugin.ok) throw installFailure(plugin, `codex plugin add ${CODEX_PLUGIN}`);
     outputs.push(added.stdout || added.stderr, plugin.stdout || plugin.stderr);
     changes.push(t('api.codexAdded', {plugin: CODEX_PLUGIN}));
     const after = await codexStatus();
@@ -1206,6 +1236,7 @@ export function createControl(options) {
     if (pathname === '/control/hosts/pi/configure' && method === 'POST') return exclusive(configurePi);
     if (pathname === '/control/hosts/claude/configure' && method === 'POST') return exclusive(configureClaude);
     if (pathname === '/control/hosts/dsh/configure' && method === 'POST') return exclusive(configureDsh);
+    if (pathname === '/control/hosts/codex/check' && method === 'POST') return exclusive(async () => checkCodex(await readBody(request)));
     if (pathname === '/control/hosts/codex/configure' && method === 'POST') return exclusive(configureCodex);
     if (pathname === '/control/updates' && method === 'GET') return updates();
     if (pathname === '/control/hosts/pi/launch' && method === 'POST') return launchPi(await readBody(request));

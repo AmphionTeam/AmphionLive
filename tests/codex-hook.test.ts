@@ -1,7 +1,7 @@
 import {mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 import {PluginSession, type HookInput} from '../harness/hosts/codex-cli/src/runtime.js';
 
 const SESSION_ID = '11111111-1111-4111-8111-111111111111';
@@ -50,4 +50,13 @@ describe('Codex Stop hook', () => {
   it('allows the turn to end after voice stops', () => {
     expect(sessionRunning(false).hook(stopInput())).toEqual({});
   });
+});
+
+it('handles the native Interrupt hook by hanging up the current voice call', () => {
+  const session = sessionRunning(true);
+  const stop = vi.spyOn(session.controller, 'stop').mockResolvedValue();
+  const abort = vi.spyOn(session.adapter, 'abortAll');
+  expect(session.hook({...stopInput(), hook_event_name: 'Interrupt'})).toEqual({});
+  expect(stop).toHaveBeenCalledOnce();
+  expect(abort).toHaveBeenCalledOnce();
 });

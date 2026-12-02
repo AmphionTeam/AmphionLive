@@ -7,6 +7,7 @@
  * the settings from GET /control/config after every save.
  */
 import {h} from './admin.js';
+import {VOICES} from './client.js';
 import {language, messages} from './i18n.js';
 import TEXT from './locales/control.js';
 
@@ -16,12 +17,6 @@ const TOKEN_KEY = 'livecode.control.token';
 const HEADER = 'X-LiveCode-Control';
 const LANGUAGE_HEADER = 'X-LiveCode-Language';
 const MASK = '••••••';
-
-/** FlexiSLM's voices (docs/reference/configuration.md, frontend.voice). */
-export const FLEXISLM_VOICES = [
-  {id: 'serena', label: t('voice.serena')}, {id: 'vivian', label: 'Vivian'}, {id: 'sohee', label: 'Sohee'},
-  {id: 'ono_anna', label: 'Ono Anna'}, {id: 'ryan', label: 'Ryan'},
-];
 
 export const FRONTENDS = [
   {id: '', label: t('frontend.chatgpt'), sub: t('frontend.chatgptSub')},
@@ -83,8 +78,8 @@ function badge(state, text) {
   return h('span.badge', {'data-state': state}, text);
 }
 
-function steps(lines, copy) {
-  return h('div.stack-8', lines.map(line => /^[a-z]/.test(line) || line.startsWith('pnpm')
+function steps(lines, copy, allCommands = false) {
+  return h('div.stack-8', lines.map(line => allCommands || /^[a-z]/.test(line) || line.startsWith('pnpm')
     ? h('div.codebox', h('code.mono', line),
       h('button.copy-btn', {type: 'button', 'aria-label': t('copyCommand'), title: t('copyCommand'), onclick: () => copy(line)}, t('copy')))
     : h('p.body-14', line)));
@@ -116,7 +111,9 @@ export function hostState(host) {
     if (host.plugin.source && !host.configurable) return {state: 'pending', badge: t('host.handMade'), sub: own || host.reason || ''};
     return {state: 'pending', badge: t('host.noPlugin'), sub: own || t('host.installed', {name: 'DSH'})};
   }
-  if (host.plugin.installed && host.plugin.configured && host.plugin.commands) return {state: 'active', badge: t('host.configured'), sub: `${own} · ${t('host.source')}`};
+  if (host.plugin.installed && host.plugin.configured && host.plugin.commands) {
+    return {state: 'active', badge: t('host.pluginEnabled'), sub: `${own} · ${t('host.codexHooks')}`};
+  }
   if (host.plugin.installed && !host.plugin.commands) return {state: 'pending', badge: t('host.notOnPath'), sub: own};
   if (host.plugin.installed) return {state: 'pending', badge: t('host.notEnabled'), sub: own};
   return {state: 'pending', badge: t('host.noPlugin'), sub: own || host.reason || ''};
@@ -163,6 +160,9 @@ export class ControlView {
     this.openHosts = new Set(); // host rows opened to their details, kept open across redraws
     this.openGuides = new Set(); // host rows showing how to install from source (Set up)
     this.launchFolder = '~';
+    this.codexCheck = null;
+    this.setupSince = Date.now();
+    this.checkingCodex = false;
   }
 
   /** The token is good: the entry may be shown. */
@@ -284,11 +284,15 @@ export class ControlView {
         else {
           this.openGuides.add(host.id);
           this.openHosts.add(host.id);
+          if (host.id === 'codex' && done && !this.codexCheck) void this.checkCodex();
         }
         this.render('hosts');
       }}, t('hosts.setup')) : null;
     const panel = setupOpen ? h('div.host-guide', action, warning, manual,
-      guide ? h('span.label', t('hosts.fromSource')) : null, guide) : null;
+      host.id === 'codex' && done ? this.codexSetup() : null,
+      guide ? (host.id === 'codex' && done
+        ? h('details.host-steps', h('summary', t('hosts.fromSource')), guide)
+        : h('div.stack-8', h('span.label', t('hosts.fromSource')), guide)) : null) : null;
     // A row opens to what the host runs on: its program, the plugin, the model its agent uses, the voice model.
     const details = host.details?.length
       ? h('dl.host-details', host.details.map(row => h('div', h('dt', row.label), h(row.mono ? 'dd.mono' : 'dd', row.value)))) : null;
@@ -345,6 +349,84 @@ export class ControlView {
       result.output ? h('details', h('summary.note', t('hosts.output')), h('pre.mono.control-output', result.output)) : null);
   }
 
+  async checkCodex(test = false, model) {
+    if (this.checkingCodex) return;
+    this.checkingCodex = true;
+    this.render('hosts');
+    try {
+      const next = await this.api.call('POST', '/control/hosts/codex/check', {test, model});
+      if (!test && next.skill && next.tools && !next.missingHooks.length && !next.review.length && this.codexCheck?.turn?.state === 'passed') {
+        next.turn = this.codexCheck.turn;
+        next.testedModel = this.codexCheck.testedModel;
+      }
+      this.codexCheck = next;
+    } catch (error) {
+      this.codexCheck = {error: error.message};
+    } finally {
+      this.checkingCodex = false;
+      this.render('hosts');
+    }
+  }
+
+  codexSetup() {
+    const check = this.codexCheck;
+    const box = h('div.stack-8', h('strong', t('wizard.title')));
+    const note = text => box.append(h('p.note', text));
+    const commands = (...values) => box.append(steps(values, value => this.ui.copy(value), true));
+    const button = (label, click) => box.append(h('button.pill-btn', {type:'button', onclick:click}, label));
+    if (this.checkingCodex) {
+      box.append(h('p.note', {role:'status'}, t('wizard.checking')));
+      return box;
+    }
+    if (check?.error) note(check.error);
+    if (!check || check.error) {
+      button(t('wizard.recheck'), () => this.checkCodex());
+      return box;
+    }
+    if (!check.skill || !check.tools || check.missingHooks.length) {
+      note(t('wizard.repair'));
+      commands('livecode-codex install');
+    } else if (check.review.length) {
+      note(t('wizard.trust', {events:check.review.map(e => e[0].toUpperCase() + e.slice(1)).join(', ')}));
+      commands('/hooks');
+    } else {
+      note(t('wizard.verified'));
+      const state = check.turn?.state;
+      if (state === 'passed') {
+        note(t('wizard.passed'));
+        if (check.voice && check.voice.state !== 'firstCall') {
+          note(t('wizard.voice.' + check.voice.state));
+          if (check.voice.state === 'voiceLogin') commands(`codex -c 'cli_auth_credentials_store="file"' login`);
+          if (check.voice.state !== 'healthy') button(t('wizard.recheck'), () => this.checkCodex());
+        }
+        note(t('wizard.terminal'));
+        commands(check.testedModel ? 'codex -m ' + check.testedModel : 'codex');
+        if (check.activity?.call?.at >= this.setupSince) {
+          note(t('wizard.callObserved', {cwd:check.activity.call.cwd}));
+        } else {
+          if (!(check.activity?.status?.at >= this.setupSince)) {
+            note(t('wizard.nativeStatus'));
+            commands('$live status');
+          } else note(t('wizard.statusObserved', {cwd:check.activity.status.cwd}));
+          note(t('wizard.firstCall'));
+          commands('$live');
+          button(t('wizard.checkCall'), () => this.checkCodex());
+        }
+      } else {
+        if (state) note(t('wizard.' + state));
+        if (state === 'login') commands('codex login');
+        if (state === 'model') commands('/model');
+        if (state === 'context') commands('$live status');
+        note(t('wizard.testNote', {cwd:check.cwd}));
+        button(t('wizard.test'), () => this.checkCodex(true));
+        if (state === 'model' && check.suggestedModel)
+          button(t('wizard.testModel', {model:check.suggestedModel}), () => this.checkCodex(true, check.suggestedModel));
+      }
+    }
+    if (!check.turn || check.turn.state !== 'passed') button(t('wizard.recheck'), () => this.checkCodex());
+    return box;
+  }
+
   async configure(host) {
     if (this.running) return;
     if (!(await this.ui.confirm(confirmText(host)))) return;
@@ -359,6 +441,7 @@ export class ControlView {
     }
     this.running = '';
     await this.loadHosts();
+    if (host.id === 'codex' && this.results.codex?.ok) await this.checkCodex();
     if (this.updates) this.loadUpdates();
   }
 
@@ -496,9 +579,12 @@ export class ControlView {
         {type: 'password', placeholder: config.apiKey?.set ? t('settings.keySaved') : t('settings.optional'), autocomplete: 'new-password'},
         t('settings.serverKeyNote')));
       fields.push(h('div.stack-8', h('span.label', t('settings.voice')), h('div.chips', {role: 'radiogroup', 'aria-label': t('settings.voice')},
-        FLEXISLM_VOICES.map(voice => h('button.chip', {type: 'button', role: 'radio',
-          'aria-checked': String((d.voice || 'serena') === voice.id),
+        VOICES.map(voice => h('button.chip', {type: 'button', role: 'radio',
+          'aria-checked': String((d.voice || VOICES[0].id) === voice.id),
           onclick: () => { set('voice', voice.id); this.render('settings'); }}, voice.label)))));
+      if (d.voice && !VOICES.some(voice => voice.id === d.voice)) {
+        fields.push(field('voice', t('settings.savedVoiceId')));
+      }
       fields.push(h('label.stack-8', h('span.label', t('settings.promptLanguage')), h('select.input', {onchange: event => set('promptLanguage', event.target.value)},
         [['', t('settings.serverDefault')], ['zh', '中文'], ['en', 'English']].map(([value, text]) =>
           h('option', {value, selected: d.promptLanguage === value}, text)))));

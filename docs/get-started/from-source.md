@@ -208,6 +208,10 @@ claude --plugin-dir "$PWD/harness/hosts/claude-code/plugin"
 
 ### Codex CLI
 
+After registering the plugin, run `livecode-codex doctor --test` in your project terminal.
+It checks the hooks, skill and tools, then verifies a real Codex reply with its own LiveCode session context.
+It prints the next command if a manual step remains. [First call and hook menu](hosts/codex-cli.md#start-a-voice-session)
+
 Put the plugin's commands on your `PATH`, then register the plugin with Codex CLI.
 `livecode-codex install` runs `codex plugin marketplace add` with the plugin folder, then
 `codex plugin add livecode-codex@livecode`; Codex CLI copies the plugin into its own cache,
@@ -221,10 +225,11 @@ which livecode-codex-host livecode-codex-hook     # both resolve
 codex plugin list                                 # lists livecode-codex@livecode as installed, enabled
 ```
 
-Then start Codex CLI, open `/hooks`, and review and enable LiveCode's seven hooks:
-`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop`, `Interrupt` and
-`SessionEnd`. Start or resume a session afterwards: the `SessionStart` hook hands LiveCode
-the session it serves. If `/hooks` lists none, run `livecode-codex install` again.
+If the check lists hooks to review, open `/hooks` inside Codex, select each listed event,
+and review the row whose source is `Plugin - livecode-codex@livecode`. It may be named
+**Unnamed hook**. After trusting and enabling the reviewed hooks, start or resume Codex.
+Inside Codex, type `$live status` and review the tool permission if prompted. Then type
+`$live` to call and `$live` again to hang up. Ctrl+C during the voice turn also hangs up.
 
 ### DSH
 
@@ -253,9 +258,9 @@ Pi, Claude Code and DSH, follow [install.md, step 6](install.md#6-first-voice-se
 
 ### Codex CLI
 
-Start Codex CLI in any project and type `$live start`: Codex CLI calls LiveCode's `live`
+After trusting the hooks, start or resume Codex CLI in your project. Turn off its built-in voice mode if active. At the Codex prompt type `$live` or `$live start`: Codex CLI calls LiveCode's `live`
 tool and voice starts. Say "What files are in this folder?" The coding agent works in the
-same conversation while you hear short answers. Type `$live stop` to stop. You can also
+same conversation while you hear short answers. On macOS, allow microphone access for your terminal if prompted. Type `$live` again or `$live stop` to hang up. **Ctrl+C** also hangs up when it interrupts the voice turn. You can also
 invoke `$live` (or pick `live` in `/skills`) and ask in plain words, such as "start voice"
 or "turn on push-to-talk".
 

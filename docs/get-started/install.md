@@ -239,10 +239,10 @@ LiveCode interrupts itself.
 
 | Host | Start | Check | Stop |
 | --- | --- | --- | --- |
-| Pi | `pi` in any project; `/live devices`; `/live` or **Ctrl+Shift+L** | status line: `● LiveCode` with a level meter | `/live` |
-| Claude Code | started with `--plugin-dir` as in step 4; `/live devices`; `/live` | prompt footer: `● LiveCode listening` | `/live` |
-| Codex CLI | a new session after trusting the hooks; `$live devices`; `$live start` | Codex CLI calls the `live` tool, then `listen` | `$live stop` or **Esc** |
-| DSH | open a conversation; click the desktop pet; allow microphone access if asked | replies in a speech bubble above the pet | click the pet, or `/live stop` |
+| Pi | `pi` in any project; `/live devices`; `/live` or **Ctrl+Shift+L** | status line: `● LiveCode` with a level meter | `/live` or **Ctrl+C** |
+| Claude Code | started with `--plugin-dir` as in step 4; `/live devices`; `/live` | prompt footer: `● LiveCode listening` | `/live`, or **Ctrl+C** when interrupting a turn |
+| Codex CLI | a new session after trusting the hooks; `$live devices`; `$live` or `$live start` | Codex CLI calls the `live` tool, then `listen` | `$live` again, `$live stop`, or **Ctrl+C** during the voice turn |
+| DSH | open a conversation; click the desktop pet; allow microphone access if asked | replies in a speech bubble above the pet | **Ctrl+C** in the active conversation or voice window, or `/live stop` |
 
 `/live devices` picks your microphone and speaker; Pi keeps the choice until it restarts.
 In DSH, opening a conversation brings up the pet and a microphone button in the message box.

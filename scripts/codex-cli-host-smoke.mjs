@@ -2,7 +2,7 @@
 /** Existing installed-package check: official MCP discovery, hook context, status and cleanup. */
 import assert from 'node:assert/strict';
 import {spawn, spawnSync} from 'node:child_process';
-import {mkdtempSync, rmSync} from 'node:fs';
+import {existsSync, mkdtempSync, readFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {createInterface} from 'node:readline';
@@ -38,6 +38,15 @@ const hook = join(dirname(host), 'hook.js');
 const started = spawnSync(process.execPath, [hook], {env, input: JSON.stringify({session_id: 'host-smoke', hook_event_name: 'SessionStart', cwd: root, transcript_path: null}), encoding: 'utf8'});
 assert.equal(started.status, 0, started.stderr);
 assert.match(JSON.parse(started.stdout).hookSpecificOutput.additionalContext, /sessionId=host-smoke/);
+const context = join(env.LIVECODE_CODEX_DIR, 'plugin', 'context', 'prompt-smoke.json');
+const submit = prompt => spawnSync(process.execPath, [hook], {env, encoding: 'utf8',
+  input: JSON.stringify({session_id: 'prompt-smoke', hook_event_name: 'UserPromptSubmit', cwd: root, prompt})});
+assert.equal(submit('an ordinary prompt').status, 0);
+assert.equal(existsSync(context), false);
+const recovered = submit('$livecode-codex:live status');
+assert.equal(recovered.status, 0, recovered.stderr);
+assert.match(JSON.parse(recovered.stdout).hookSpecificOutput.additionalContext, /sessionId=prompt-smoke/);
+assert.equal(JSON.parse(readFileSync(context, 'utf8')).prompt, undefined);
 const child = spawn(process.execPath, [host], {cwd: root, env, stdio: ['pipe', 'pipe', 'pipe']});
 let stderr = '', discovered = false, checked = false;
 child.stderr.on('data', chunk => stderr += chunk);
@@ -59,6 +68,8 @@ const completion = new Promise((resolve, reject) => {
         assert.notEqual(event.result.isError, true, event.result.content[0].text);
         const status = JSON.parse(event.result.content[0].text);
         assert.equal(status.running, false); assert.equal(status.sessionId, 'host-smoke');
+        const receipt = JSON.parse(readFileSync(join(env.LIVECODE_CODEX_DIR, 'plugin', 'setup-status.json'), 'utf8'));
+        assert.equal(receipt.cwd, root); assert.ok(receipt.at > 0);
         checked = true; child.stdin.end();
       } else throw new Error('Unexpected MCP reply');
     } catch (error) {reject(error);}

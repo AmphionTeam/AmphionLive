@@ -90,7 +90,7 @@ describe('Codex official-plugin handoff', () => {
     });
     expect(mcp.mcpServers.livecode.command).toBe('livecode-codex-host');
     expect(manifest.bin.codex).toBeUndefined();
-    expect(manifest.files).toEqual(['dist', 'plugin']);
+    expect(manifest.files).toEqual(['dist', 'doctor.mjs', 'plugin']);
   });
   it('carries the voice guidance the other hosts add to the prompt in the live skill', () => {
     const flat = (text: string) => text.replace(/\s+/g, ' ');

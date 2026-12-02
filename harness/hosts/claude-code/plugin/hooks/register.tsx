@@ -126,6 +126,8 @@ let draftBase = '';
 // Drafts edit the box one at a time, so a clear never races a fill.
 let composing: Promise<unknown> = Promise.resolve();
 let composedPrompt = '';
+// The mod can abort a coding turn to redirect spoken work without ending the call.
+let voiceAbortTurn: string | undefined;
 // The footer the host sent last. Lines are handled concurrently, so each write
 // stores this rather than its own message: a late write never brings back an older one.
 let latestFooter: string | null = null;
@@ -332,7 +334,13 @@ async function handleMessage($: EngineInterface, message: HostMessage): Promise<
       await $.prompt.submit({text: message.text, asUser: true});
       return;
     case 'abort':
-      await $.turn.abort({turnId: message.turnId});
+      voiceAbortTurn = message.turnId;
+      try {
+        await $.turn.abort({turnId: message.turnId});
+      } catch (error) {
+        if (voiceAbortTurn === message.turnId) voiceAbortTurn = undefined;
+        throw error;
+      }
       return;
     case 'command':
       await $.command.run({command: message.command, args: message.args});
@@ -523,6 +531,7 @@ export const register: Register = on => {
 
   on('session.start', async ($, e, next) => {
     const started = await next(e);
+    voiceAbortTurn = undefined;
     interactive = e.isInteractive;
     cwd = e.cwd;
     language = await environmentLanguage($);
@@ -743,7 +752,11 @@ export const register: Register = on => {
   on('turn.complete', async ($, e, next) => {
     const completed = await next(e);
     if (!e.agentId && relaying()) {
+      const voiceRequested = voiceAbortTurn === e.turnId;
+      if (voiceRequested) voiceAbortTurn = undefined;
       void send($, {type: 'turn.complete', turnId: e.turnId, answer: e.answer, reason: e.reason});
+      if (switches.guidance && e.reason === 'aborted' && !voiceRequested)
+        await send($, {type: 'live', args: 'stop'});
     }
     return completed;
   });
@@ -763,6 +776,10 @@ export const register: Register = on => {
 
   on('prompt.edit', async ($, e, next) => {
     const box = await next(e);
+    if (switches.guidance && e.key?.key === 'c' && e.key.ctrl && !e.key.shift && !e.key.meta) {
+      await send($, {type: 'live', args: 'stop'});
+      return box;
+    }
     if (!switches.typed || !socket) return box;
     const now = box.text.trim() !== '';
     if (now !== typing) {

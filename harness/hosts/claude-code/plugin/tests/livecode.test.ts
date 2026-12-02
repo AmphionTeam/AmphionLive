@@ -136,11 +136,12 @@ test('ends a host that speaks another protocol and says so', async ($, on) => {
   await $.session.start(START);
   const first = await $.command.run({command: 'live', args: 'status'} as never);
   await host.settle();
-  expect(first.text).toMatch(/Rebuild livecode-claude/);
+  expect(first.text).toContain('the voice host speaks another protocol');
+  expect(first.text).toContain('pnpm build');
   expect(host.events).toEqual([]);
   // No second host this session, and no waiting for one.
   const again = await $.command.run({command: 'live', args: 'status'} as never);
-  expect(again.text).toMatch(/Rebuild livecode-claude/);
+  expect(again.text).toEqual(first.text);
   expect(host.spawned).toHaveLength(1);
 });
 
@@ -326,5 +327,25 @@ test('writes what was said into the conversation as log lines', async ($, on) =>
   host.write({type: 'log', text: 'On it.'});
   await host.settle();
   expect(host.logged).toEqual(['› Run the tests.', 'On it.']);
+  host.exit();
+});
+
+test('a native interruption hangs up while a spoken redirect keeps voice on', async ($, on) => {
+  const host = fakeHost(on, [READY, LISTENING]);
+  on('turn.complete', () => ({text: ''}));
+  on('turn.abort', () => ({value: undefined}));
+  await $.session.start(START);
+  await $.command.run({command: 'live', args: 'start'} as never);
+  await host.settle();
+  host.write({type: 'abort', turnId: 'spoken'});
+  await host.settle();
+  const complete = (turnId: string) =>
+    $.turn.complete({turnId, reason: 'aborted', isAborted: true, answer: '', durationMs: 1} as never);
+  await complete('spoken');
+  await host.settle();
+  expect(host.events.filter(e => e.type === 'live' && e.args === 'stop')).toHaveLength(0);
+  await complete('keyboard');
+  await host.settle();
+  expect(host.events.at(-1)).toEqual({type: 'live', args: 'stop'});
   host.exit();
 });

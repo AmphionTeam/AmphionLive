@@ -381,6 +381,11 @@ class MockSession {
     const pending = this.pendingTool;
     this.pendingTool = undefined;
     if (!pending) return;
+    // An agent on the page's computer did it (serve.mjs, local-agents.mjs): say how it ended.
+    if (pending.name === 'delegate' && text.startsWith('result done')) {
+      return this.say(pending.zh ? '做好了。' : `Done. ${text.split('\n').slice(1).join(' ').slice(0, 80)}`);
+    }
+    if (pending.name === 'delegate' && text === 'result stopped') return this.say(pending.zh ? '停下了。' : 'Stopped.');
     if (pending.name === 'delegate') return this.say(pending.zh ? '这次通话没有开委派，所以我做不了网页。你可以在对话页打开「委派能力」再试。'
       : 'Delegation is off for this call, so I cannot build that. Turn on Delegation ability in Chat and try again.');
     let result;

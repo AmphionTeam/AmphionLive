@@ -30,21 +30,30 @@ after every update. [Install](../install.md#update-and-uninstall) and
 
 ## Start a voice session
 
-1. In Codex CLI, open `/hooks` and trust LiveCode's seven hooks, then start or resume a
-   session so that SessionStart runs. If `/hooks` lists none, run `livecode-codex install`
-   again ([troubleshooting](../troubleshooting.md#codex-cli)).
+1. In your project terminal, run `livecode-codex doctor --test`, or open
+   `amphionlive --open` and choose **Settings → Agent backend → Codex CLI → Set up → Test Codex and $live**.
+   The check opens a fresh read-only Codex turn and asks it to confirm receipt of its session context. It leaves the microphone off.
+   Follow the next step it reports, then repeat the test.
+   - If hooks need review, type `/hooks` **inside Codex**. Open each event named in the check.
+     The entry can say **Unnamed hook**. Highlight it and look for **Source: Plugin - livecode-codex@livecode**
+     and **Command: livecode-codex-hook**. Review the definition. When the footer shows **t trust**, press **t** to trust it, then **Esc** to return to the event list. A checked row showing
+     **Trust: Trusted** is already enabled. Start or resume a Codex session after changing trust.
+   - If the model is unavailable, type `/model` inside Codex and choose one available to your account.
+     To try a model for one session, run `livecode-codex doctor --test --model MODEL_ID`, then `codex -m MODEL_ID`.
+   - If the skill or tools are missing, run `livecode-codex install` **in Terminal**, then retry.
+   - After the check passes, type `$live status` **inside Codex** and review the tool approval if Codex asks.
 2. Turn off Codex CLI's built-in voice mode: both want the microphone.
 3. Have a ChatGPT voice login, unless a `frontend` section names another voice model
    ([voice frontends](../../user-guide/voice-frontends.md)). LiveCode reads the Codex CLI
    login file, never the system keyring
    ([Sign in for Claude Code, Codex CLI and DSH](../install.md#sign-in-for-claude-code-codex-cli-and-dsh)).
-4. Type `$live start`, or pick `live` in `/skills` and ask it to start. Codex CLI calls the
+4. Type `$live` or `$live start`, or pick `live` in `/skills` and ask it to start. Codex CLI calls the
    `live` tool, then `listen`. The microphone opens only on this explicit start.
 5. Speak. Codex CLI does the work in this conversation, with its normal tools and approval
    dialogs, then calls `listen` again for the next request. While voice is still on,
    the Stop hook keeps the turn open by asking Codex to listen again, so another spoken
    request does not need a typed prompt to wake it.
-6. Type `$live stop`, press **Esc**, or end the session to stop voice.
+6. Enter `$live` again or `$live stop` to hang up. **Ctrl+C** or **Esc** also hangs up when it interrupts the running voice turn.
 
 ## Commands
 
@@ -55,7 +64,8 @@ its state, and notices name actions the same way, as `$live …`.
 
 | Command | What it does |
 | --- | --- |
-| `$live start`, `$live stop` | Turn voice on, or off (`$live toggle` switches) |
+| `$live` | Start voice when off and hang up when on (also `$live toggle`) |
+| `$live start`, `$live stop` | Explicitly start or stop voice |
 | `$live mute`, `$live unmute` | [Mute](../../user-guide/switches.md#mute) the microphone |
 | `$live ptt on`, `$live ptt off` | [Push-to-talk](../../user-guide/switches.md#push-to-talk): LiveCode hears you only after `$live talk` |
 | `$live talk` | Say one thing; starts voice when it is off |
@@ -72,7 +82,7 @@ its state, and notices name actions the same way, as `$live …`.
 | `$live record on`, `$live record off` | [Record voice sessions](../../user-guide/switches.md#recording-internal) (internal) |
 | `$live export` | Export the current session, with Codex CLI's own rollout (internal) |
 | `$live mode qa`, `$live mode delegation`, `$live qa`, `$live delegation` | FlexiSLM only: Q&A or delegation, as a new voice session (internal) |
-| **Esc** | Interrupts Codex CLI's turn; the Interrupt hook then stops voice and drops LiveCode's tasks |
+| **Ctrl+C** or **Esc** | Interrupts Codex CLI's turn; the Interrupt hook then stops voice and drops LiveCode's tasks |
 
 Forms are MCP elicitation dialogs; a client without them is told to name the setting
 instead, such as `ptt on` or `config voice marin`. A request the voice model hands on as
@@ -133,7 +143,7 @@ them with private APIs.
 
 - No draft mode: a plugin cannot edit the composer. `draft on` is refused, and `setup`
   leaves the row out.
-- A draft mode remembered in Pi or Claude Code blocks `start`, `toggle` and `talk` until
+- A draft mode remembered in Pi or Claude Code prevents starting a call until
   `$live draft off`, which also turns it off in those hosts from their next start.
 - No talk key and no hold to talk: push-to-talk is `$live talk`, one utterance per call.
 - No footer, captions or level meter: a plugin cannot draw in the terminal.

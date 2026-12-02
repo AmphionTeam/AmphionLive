@@ -34,6 +34,7 @@ export const PLUGINS = {
     // No plugin.json at the root: Codex then reads it instead of .codex-plugin/plugin.json
     // and finds none of the hooks.
     copy: {
+      'doctor.mjs': 'doctor.mjs',
       '.codex-plugin/plugin.json': 'plugin/.codex-plugin/plugin.json',
       '.mcp.json': 'plugin/.mcp.json',
       '.agents/plugins/marketplace.json': 'plugin/.agents/plugins/marketplace.json',

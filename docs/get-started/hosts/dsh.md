@@ -32,7 +32,7 @@ actions in DSH.
    the system asks. DSH's Trajectory tab shows `LiveCode voice started`.
 5. Say "What files are in this folder?" The reply shows in a speech bubble above the pet
    while you hear it, and the coding agent's work appears in the conversation.
-6. Click the pet again, or run `/live stop`, to end voice. The Trajectory tab shows
+6. Press **Ctrl+C** in the active conversation or its voice window, click the pet again, or run `/live stop` to hang up. The Trajectory tab shows
    `LiveCode voice ended · <n> exchanges · <s>s`.
 
 One conversation, one voice: voice belongs to the conversation you have open. Selecting
@@ -248,7 +248,7 @@ start it, set it for your user in PowerShell, then quit DSH fully and start it a
 - No draft mode, agent notices, `/live setup`, `/live status` or `/live config`.
 - No `/live qa` or `/live delegation`: name `amphionlive-1-qa` or `amphionlive-1` in
   the config file instead.
-- No keyboard shortcut turns voice off; with push-to-talk on, the talk key starts it.
+- With push-to-talk on, the talk key starts voice.
 - **F8** does nothing while DSH is minimized or the pet or the voice window has focus.
 - Devices, the voice, mute and `/live surface` are lost when DSH or the plugin restarts,
   and so are push-to-talk, typed input, recording and the mode unless
