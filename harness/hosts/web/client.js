@@ -516,10 +516,11 @@ export class DuplexSession {
     return true;
   }
 
-  sendText(text) {
+  /** Typed text; `respond: false` for a note the model should only read (no reply asked for). */
+  sendText(text, {respond = true} = {}) {
     const trimmed = String(text ?? '').trim();
     if (!trimmed || !this.ready) return false;
-    return this.sendJson({type: 'input.text', role: 'user', text: trimmed, respond: true});
+    return this.sendJson({type: 'input.text', role: 'user', text: trimmed, ...(respond ? {respond: true} : {})});
   }
 
   /** Delegation: the result of one of this page's session tools, which the model reads as a tool message. */

@@ -2099,6 +2099,7 @@ function connect(current, credential) {
   const url = new URL(serverUrl());
   if (service) url.searchParams.set('call', 'service');
   const cloning = current.voice === 'clone' && clone;
+  current.cloneSent = cloning || undefined;
   const added = sessionHooks.map(hook => hook(current.plan, current) ?? {});
   const session = new DuplexSession({url: url.href, credential, playbackEdits: true, voice: cloning ? 'serena' : current.voice, mode: current.sessionMode, promptLanguage: current.promptLanguage,
     extras: Object.assign({}, ...added.map(part => part.extras ?? {})), query: Object.assign({}, ...added.map(part => part.query ?? {})),
@@ -2384,8 +2385,11 @@ function wireTalking() {
   $('end').addEventListener('click', () => endCall(''));
   $('mute').addEventListener('click', () => setMuted(!call?.audio.muted));
   $('previewToggle').addEventListener('click', () => setPreviewMode(true, previewOn && !previewFull));
+  // Enter attaches, Shift+Enter starts a new line; an Enter that picks an input-method candidate (中文输入) does neither.
   $('text').addEventListener('keydown', event => {
-    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) $('textForm').requestSubmit();
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    $('textForm').requestSubmit();
   });
   $('textForm').addEventListener('submit', event => {
     event.preventDefault();
@@ -3059,9 +3063,10 @@ function audioFile(files) {
 }
 
 /**
- * Audio pasted or dropped on a call: a voice sample (声音克隆). With the app's tools the model reads it as pasted
- * material, like attached text, and switches when the user asks by voice (change_setting voice clone); a call without
- * them switches at once.
+ * Audio pasted or dropped on a call: a voice sample (声音克隆), switched to at once where the server can (from the next
+ * reply), and the model told that its voice changed. Left to the model, H20's model was unreliable: told nothing it
+ * never switched, told of the clip it sometimes switched unasked and sometimes only said it had. change_setting voice
+ * clone on the voice already in use changes nothing.
  */
 async function pasteVoice(file) {
   const current = call;
@@ -3079,13 +3084,14 @@ async function pasteVoice(file) {
   const cap = addCaption('user', tr('caption.pastedAudio', {name, seconds: sample.seconds}));
   cap.head.firstChild.textContent = tr('caption.youPastedAudio');
   cap.el.classList.add('attached');
-  if (current.appTools && current.sessionMode === 'delegation') {
-    current.session.sendText(tr('voice.pastedNote', {name, seconds: sample.seconds}));
-    current.lastSpokeAt = Date.now();
-  } else if (current.session.update({voiceSample: sample.pcm})) {
-    useClone(sample);
-    current.voice = 'clone';
+  useClone(sample);
+  if (!current.session.update({voiceSample: sample.pcm})) {
+    toast(tr('voice.pasteNextCall'), 6000);
+    return;
   }
+  Object.assign(current, {voice: 'clone', cloneSent: sample});
+  // Read, not answered: the user's own words ("…用他的音色说话") get the one reply.
+  if (current.sessionMode === 'delegation') current.session.sendText(tr('voice.pastedNote', {name, seconds: sample.seconds}), {respond: false});
 }
 
 /** A pasted sample becomes the 声音克隆 sample, as one uploaded in Settings would. */
@@ -3149,13 +3155,17 @@ const appToolApi = {
       if (id === 'clone' && !sample) {
         return {error: 'no voice sample yet: the user can paste an audio clip of the voice here, or record one in Settings, Voice front end'};
       }
+      const shown = id === VOICES[0].id ? 'default' : id; // never the old wire name back to the model
+      // Already this call's voice (a paste switches at once, and the model may still ask): nothing to change.
+      if (call && call.voice === id && (id !== 'clone' || call.cloneSent === sample)) {
+        return {note: 'already speaking in that voice on this call', value: shown};
+      }
       // On a call the voice changes now where the server can (from the next reply); otherwise from the next call.
       const now = call?.session?.update(sample ? {voiceSample: sample.pcm} : {voice: id === VOICES[0].id ? 'default' : id});
       if (sample) useClone(sample);
       selectVoice(id);
-      const shown = id === VOICES[0].id ? 'default' : id; // never the old wire name back to the model
       if (!now) return {note: next, value: shown};
-      call.voice = id;
+      Object.assign(call, {voice: id, cloneSent: sample});
       return {note: 'changed on this call: the next reply is in the new voice', value: shown};
     }
     if (name === 'scene') {
@@ -3181,19 +3191,6 @@ const appToolApi = {
         return {note: next};
       }
       setDelegation(value === 'on');
-      return {};
-    }
-    if (name === 'live_captions') {
-      liveCaptionsOn = value === 'on';
-      $('liveCaptions').checked = liveCaptionsOn;
-      pref.set(PREFS.liveCaptions, liveCaptionsOn ? '1' : '');
-      return {};
-    }
-    if (name === 'connection_details') {
-      detailsOn = value === 'on';
-      $('showDetails').checked = detailsOn;
-      pref.set(PREFS.details, detailsOn ? '1' : '');
-      $('statsLine').hidden = !detailsOn;
       return {};
     }
     return {error: 'unknown setting'};
@@ -3712,7 +3709,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v64';
+const WEB_VERSION = 'v66';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

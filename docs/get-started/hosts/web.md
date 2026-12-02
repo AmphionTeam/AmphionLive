@@ -103,11 +103,12 @@ robot walks on a grid" builds the game, and "move right three" plays it on the s
 with its own tools can also be played with no computer attached.
 
 During a call the voice model can also use the page itself (**Settings → Audio front end →
-Voice control of this page**, on by default): open a part, read or change the voice, scene,
-delegation or captions, and read a Help entry. The voice changes on
+Voice control of this page**, on by default): open a part, read the settings, change the voice,
+scene or delegation, and read a Help entry. The voice changes on
 the call itself where the model server can (from the next reply): `default`, the talker's own
-voice, or `clone`. Paste or drop an audio file during a call (up to 6 s of speech is kept) and
-ask to talk in that voice: the clip becomes the voice clone, as one uploaded in Settings would.
+voice, or `clone`. Paste or drop an audio file during a call (up to 6 s of speech is kept): the
+assistant speaks in that voice from its next reply, and the clip becomes the voice clone, as one
+uploaded in Settings would.
 Scene and delegation apply to the next conversation.
 
 The page is in English or Chinese. It follows the browser's languages, falling back to

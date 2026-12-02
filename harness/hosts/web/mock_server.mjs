@@ -337,9 +337,9 @@ class MockSession {
   pageTool(text) {
     const zh = /[\u4e00-\u9fff]/.test(text);
     const lang = zh ? 'zh' : 'en';
-    // Pasted audio (app.js pasteVoice) is material, as pasted text is: acknowledged, acted on when asked.
-    if (/^[\uff08(](Pasted audio|\u7c98\u8d34\u7684\u97f3\u9891)/.test(text)) {
-      this.say(zh ? '\u6536\u5230\u8fd9\u6bb5\u97f3\u9891\u4e86\u3002' : 'Got the audio.');
+    // Pasted audio (app.js pasteVoice): the page has already changed the voice, so the reply says so.
+    if (/^[（(](Pasted audio|粘贴的音频)/.test(text)) {
+      this.say(zh ? '好的，现在就用这个声音和你说话。' : 'All right, this is my voice now.');
       return true;
     }
     const want = [
