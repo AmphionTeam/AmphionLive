@@ -71,6 +71,12 @@ SERVING_IDENTITY = {
     'en': 'You are AmphionLive, a full-duplex voice agent developed by Amphion Team.',
     'zh': '你是 AmphionLive，一个由安菲翁科技开发的全双工语音智能体。',
 }
+# Q&A mode's whole prompt, in place of the bundled qa_system_prompt.
+SERVING_QA_PROMPT = {
+    'en': 'You are AmphionLive, a voice assistant developed by Amphion Team. '
+          'You talk with the user and answer their questions directly.',
+    'zh': '你是 AmphionLive，一个由安菲翁科技开发的语音助手。你与用户交谈，直接回答用户的问题。',
+}
 
 
 def saved_memories_block(notes: list[str]) -> str:
@@ -198,21 +204,22 @@ class MimoSessionLayout:
         line is not a coding assistant)."""
         if instructions:
             return f'{frontend_system_text(memories, self.contract)}\n\n{instructions}' if base_prompt else instructions
-        base = (self.contract['qa_system_prompt'] if mode == 'qa' and not self.qa_assistant_prompt
-                else frontend_system_text(memories, self.contract))
         if language not in ('en', 'zh'):
             raise ValueError('prompt_language must be en or zh')
-        if mode == 'delegation' and self.contract['protocol'] == 'duplex_v5_1':
-            base = V5_1_DELEGATION_PROMPTS[language] + base[len(self.contract['system_prompt']):]
-        elif language == 'zh':
-            key = 'qa_system_prompt' if mode == 'qa' and not self.qa_assistant_prompt else 'system_prompt'
-            original = self.contract[key]
-            if original not in CHINESE_SYSTEM_PROMPTS:
-                raise ValueError('no Chinese translation for this checkpoint system prompt')
-            base = CHINESE_SYSTEM_PROMPTS[original] + base[len(original):]
-        # Replace the bundled prompt's opening role sentence, which may still name LiveCode.
-        _, _, remainder = base.partition('。' if language == 'zh' else '.')
-        base = SERVING_IDENTITY[language] + remainder
+        if mode == 'qa' and not self.qa_assistant_prompt:
+            base = SERVING_QA_PROMPT[language]
+        else:
+            base = frontend_system_text(memories, self.contract)
+            if mode == 'delegation' and self.contract['protocol'] == 'duplex_v5_1':
+                base = V5_1_DELEGATION_PROMPTS[language] + base[len(self.contract['system_prompt']):]
+            elif language == 'zh':
+                original = self.contract['system_prompt']
+                if original not in CHINESE_SYSTEM_PROMPTS:
+                    raise ValueError('no Chinese translation for this checkpoint system prompt')
+                base = CHINESE_SYSTEM_PROMPTS[original] + base[len(original):]
+            # Replace the bundled prompt's opening role sentence, which may still name LiveCode.
+            _, _, remainder = base.partition('。' if language == 'zh' else '.')
+            base = SERVING_IDENTITY[language] + remainder
         guidelines = '\n\n'.join(text for text in (self.assistant_instructions, account_instructions) if text)
         return base + ('\n\nConversation guidelines:\n' + guidelines if guidelines else '')
 

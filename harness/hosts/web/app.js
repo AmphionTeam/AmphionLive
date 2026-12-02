@@ -19,7 +19,7 @@ import {MAX_SECONDS as CLONE_MAX_SECONDS, cloneWavUrl, forgetClone, loadClone, p
   from './voice-clone.js';
 import {KIND_TITLE, SERVICE_WITHOUT_TOOLS, ServiceBackend, loadServiceCalls, renderPromptView, renderStoreCard,
   renderStoreDetails, serviceStore, serviceStores} from './service-calls.js';
-import {SERVING_IDENTITY, assemblePrompt, loadPromptTemplate, promptTemplate} from './prompt-template.js';
+import {SERVING_QA_PROMPT, assemblePrompt, loadPromptTemplate, promptTemplate} from './prompt-template.js';
 import {rememberMode, restoreMode} from './mode-prefs.js';
 import {language, messages, mountLanguageMenu, translatePage} from './i18n.js';
 import PAGE_TEXT from './locales/page.js';
@@ -1982,21 +1982,14 @@ function sessionPlan(target = selectedTarget()) {
 }
 
 /**
- * The Q&A system prompt as the server builds it (the serving identity, then the Q&A text), and the contract's own line
- * on using the tools it carries: this page's, in a call with no backend.
+ * The Q&A system prompt as the server builds it, and a line on using the tools it carries: this page's, in a call with
+ * no backend.
  */
 function qaInstructions(language) {
-  const served = promptTemplate();
-  let prompt;
-  try {
-    prompt = served ? assemblePrompt(served, {mode: 'qa', language}).systemPrompt : '';
-  } catch {
-    prompt = '';
-  }
   if (language === 'zh') {
-    return `${prompt || `${SERVING_IDENTITY.zh}你通过语音与用户交谈，直接回答用户的问题。`}\n当某个可用的前端工具能直接、完整地满足用户的请求时，使用该工具。按照每个工具的描述和输入 schema 调用。`;
+    return `${SERVING_QA_PROMPT.zh}\n当某个可用的工具能直接、完整地满足用户的请求时，使用该工具。按照每个工具的描述和输入 schema 调用。`;
   }
-  return `${prompt || `${SERVING_IDENTITY.en} You talk with the user by voice and answer their questions directly.`}\nUse an available frontend tool when it directly and fully satisfies the user's request. Follow each tool's description and input schema.`;
+  return `${SERVING_QA_PROMPT.en}\nUse an available tool when it directly and fully satisfies the user's request. Follow each tool's description and input schema.`;
 }
 
 /** The name a call goes by in the dock: the workspace, or the store. */
