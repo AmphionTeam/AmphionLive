@@ -72,8 +72,27 @@ jobs:
           path: harness/audio-io/npm/darwin-arm64/bin/
           if-no-files-found: error
 
+  sidecar-windows:
+    name: Sidecar (win32-x64)
+    runs-on: windows-2022
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # The runner image has Rust, the MSVC tools and CMake. The script links the C runtime
+      # in statically, so the binary runs without the VC++ redistributable.
+      - name: Build the release sidecar
+        run: node scripts/stage-audio-platform.mjs --build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-win32-x64
+          path: harness/audio-io/npm/win32-x64/bin/
+          if-no-files-found: error
+
   publish:
-    needs: [sidecar-linux, sidecar-macos]
+    needs: [sidecar-linux, sidecar-macos, sidecar-windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -113,6 +132,8 @@ jobs:
             # Artifacts drop the executable bit.
             chmod +x "$bin/livecode-voice"
           done
+          mkdir -p harness/audio-io/npm/win32-x64/bin
+          cp "$RUNNER_TEMP/voice/voice-win32-x64/livecode-voice.exe" harness/audio-io/npm/win32-x64/bin/
       - name: Check the packages install and load
         run: node scripts/package-check.mjs
       - name: Stage the packages
@@ -125,7 +146,7 @@ jobs:
           flags=()
           if [ "$PUBLISH" != true ]; then flags+=(--dry-run); fi
           # Platform packages first: the plugins name them as optional dependencies.
-          for name in voice-linux-x64 voice-darwin-arm64 pi dsh claude codex; do
+          for name in voice-linux-x64 voice-darwin-arm64 voice-win32-x64 pi dsh claude codex; do
             dir="$RUNNER_TEMP/release/$name"
             spec=$(node -p "const p = require('$dir/package.json'); p.name + '@' + p.version")
             # A rerun after a partial publish finishes the rest; a version cannot be published twice.

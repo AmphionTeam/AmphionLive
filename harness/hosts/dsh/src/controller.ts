@@ -11,7 +11,6 @@ import type {
   TalkMode,
 } from '@amphionlive/core';
 import {
-  createAudioEngine,
   createCodexProvider,
   diagnosticLog,
   rememberedSwitches,
@@ -964,8 +963,11 @@ export class LiveCodeController {
     this.agentDisposedListener = undefined;
   }
 
-  private createAudioEngine(): Promise<AudioEngine> {
-    return createAudioEngine(this.dependencies);
+  /** The injected engine, or the sidecar, whose own diagnostics go to LIVECODE_LOG. */
+  private async createAudioEngine(): Promise<AudioEngine> {
+    if (this.dependencies.createAudioEngine) return this.dependencies.createAudioEngine();
+    const {SidecarAudioEngine} = await import('@amphionlive/audio-io');
+    return new SidecarAudioEngine(undefined, diagnosticLog);
   }
 
   private createProvider(credential: CodexCredential): Promise<RealtimeProvider> {

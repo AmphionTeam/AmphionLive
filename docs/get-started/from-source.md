@@ -16,11 +16,12 @@ by host: follow only the part for yours. The published packages are in
 | Pi | 1.1.0 or newer | Linux x64 (including WSL 2 with WSLg), macOS arm64 |
 | Claude Code | a version that loads plugin hook modules (CI runs 2.1.318) | Linux x64, macOS arm64 |
 | Codex CLI | a version with `codex plugin` and lifecycle hooks (CI runs 0.166.0) | Linux x64, macOS arm64 |
-| DSH | DeepSeek Harness desktop 0.2.0-rc.2 | macOS arm64, Linux x64 |
+| DSH | DeepSeek Harness desktop 0.2.0-rc.2 or newer | macOS arm64, Linux x64, Windows x64 |
 
 ## Install with the script
 
 `scripts/install.sh` runs steps 1 to 7 for the hosts you pick, on macOS arm64 and Linux x64.
+On Windows (DSH only), follow the steps below by hand in Git Bash.
 It checks the prerequisites and prints the command for anything missing, builds the checkout,
 and adds LiveCode to each host. It never runs `sudo`: it prints those commands for you. It
 asks before it installs a tool, registers LiveCode with a host or changes a DSH profile
@@ -79,13 +80,15 @@ End with a short summary: what you installed, what you skipped, what I still nee
 
 The sidecar is a Rust program that builds the Opus codec from source, so it needs a C
 toolchain and CMake, and on Linux also `pkg-config` and the ALSA headers. It uses CoreAudio
-on macOS, and PulseAudio or PipeWire's PulseAudio server on Linux, falling back to ALSA.
+on macOS, PulseAudio or PipeWire's PulseAudio server on Linux, falling back to ALSA, and
+WASAPI on Windows.
 
 | System | Install |
 | --- | --- |
 | macOS | `xcode-select --install`, then `brew install cmake git` |
 | Debian, Ubuntu | `sudo apt update`, then `sudo apt install -y build-essential cmake pkg-config libasound2-dev pulseaudio-utils git` |
 | Fedora | `sudo dnf install -y gcc gcc-c++ make cmake pkgconf-pkg-config alsa-lib-devel pulseaudio-utils git` |
+| Windows (DSH only) | `winget install --id Microsoft.VisualStudio.BuildTools --source winget --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"`, then `winget install --source winget Kitware.CMake Git.Git` |
 
 Check, and if `pactl info` fails, see [No sound server](troubleshooting.md#no-sound-server):
 
@@ -125,6 +128,10 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
 . "$HOME/.cargo/env"
 cargo --version   # 1.82 or newer
 ```
+
+On Windows, install rustup with `winget install --source winget Rustlang.Rustup` (its default
+toolchain targets MSVC, `x86_64-pc-windows-msvc`) and open a new Git Bash. The Windows build
+links the C runtime into the sidecar, so it runs without the VC++ redistributable.
 
 ## 4. Your host and a ChatGPT sign-in
 

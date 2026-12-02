@@ -225,6 +225,13 @@ Set variables in the environment DSH starts with: an app started from the deskto
 not inherit them from your terminal. `DSH_HOME` moves only the exports. The full list is
 in [configuration](../../reference/configuration.md#where-livecode-stores-data).
 
+On Windows, `~` is your user folder (`%USERPROFILE%`). To keep a variable for DSH however you
+start it, set it for your user in PowerShell, then quit DSH fully and start it again:
+
+```powershell
+[Environment]::SetEnvironmentVariable('LIVECODE_LOG', "$env:USERPROFILE\.dsh\livecode.log", 'User')
+```
+
 ## Known limitations
 
 - No draft mode, agent notices, `/live setup`, `/live status` or `/live config`.
@@ -236,14 +243,19 @@ in [configuration](../../reference/configuration.md#where-livecode-stores-data).
   and so are push-to-talk, typed input, recording and the mode unless
   `/live remember on` keeps them.
 - No pet or voice window without the DSH desktop app (the DSH Web profile in a browser).
+- On Windows, a Bluetooth headset's microphone in hands-free mode (16 kHz) marks its audio
+  as discontinuous several times a second. LiveCode keeps the session and counts these as
+  glitches in the diagnostic log; a wired or built-in microphone has none.
 
 ## Verified on
 
 | Platform | DSH | Status |
 | --- | --- | --- |
 | macOS arm64 | DSH desktop 0.2.0-rc.2 | Verified in the official app |
+| Windows x64 | DSH desktop 0.2.2-rc.5 | Verified in the official app from a source install: voice, a delegated task with a spoken result, barge-in, the pet and the voice window; **F8** push-to-talk not checked |
 | Linux x64 | DSH desktop | Expected to work, not verified |
-| Windows, macOS x64 | Any | Not supported: no audio sidecar package |
+| macOS x64 | Any | Not supported: no audio sidecar package |
 
-LiveCode is built against DSH 0.2.0-rc.2; the audio sidecar ships for Linux x64 and macOS
-arm64 only.
+LiveCode is built against DSH 0.2.0-rc.2. The audio sidecar ships for Linux x64 and macOS
+arm64, and for Windows x64 from the release after 0.2.0; until then, Windows needs a
+[source install](../from-source.md#dsh).

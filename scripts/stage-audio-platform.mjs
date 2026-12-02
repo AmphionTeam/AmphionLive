@@ -48,7 +48,15 @@ if (shouldBuild) {
   if (process.platform === 'linux' && existsSync('/usr/bin/pkg-config')) {
     env.PKG_CONFIG = '/usr/bin/pkg-config';
   }
-  const userCargo = join(homedir(), '.cargo', 'bin', 'cargo');
+  if (process.platform === 'win32') {
+    // Link the C runtime in, so the sidecar runs where the VC++ redistributable is not installed.
+    env.RUSTFLAGS = `${env.RUSTFLAGS ?? ''} -C target-feature=+crt-static`.trim();
+    env.CMAKE_TOOLCHAIN_FILE_x86_64_pc_windows_msvc = join(
+      repositoryRoot,
+      'harness/audio-io/crate/windows-static-crt.cmake',
+    );
+  }
+  const userCargo = join(homedir(), '.cargo', 'bin', process.platform === 'win32' ? 'cargo.exe' : 'cargo');
   const cargo = existsSync(userCargo) ? userCargo : 'cargo';
   const result = spawnSync(
     cargo,
