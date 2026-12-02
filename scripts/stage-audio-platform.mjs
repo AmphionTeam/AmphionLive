@@ -56,7 +56,7 @@ if (shouldBuild) {
       'harness/audio-io/crate/windows-static-crt.cmake',
     );
   }
-  const userCargo = join(homedir(), '.cargo', 'bin', 'cargo');
+  const userCargo = join(homedir(), '.cargo', 'bin', process.platform === 'win32' ? 'cargo.exe' : 'cargo');
   const cargo = existsSync(userCargo) ? userCargo : 'cargo';
   const result = spawnSync(
     cargo,
