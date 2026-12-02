@@ -897,6 +897,9 @@ function selectWorkspace(workspace, agent) {
     readyNotice('');
     renderWorkspacePage();
     toast(tr('ws.picked', {name: workspace.title}));
+    // A build scene (the blank project, the to-do list ...) is built by the backend: picking one turns delegation on,
+    // where a backend is there to do it (never a detour to its settings).
+    if (workspace.kind === 'build' && mode !== 'delegation' && !call && backendReady()) setDelegation(true);
     return;
   }
   // A demo deployment: the workspace is its computer.
