@@ -73,6 +73,7 @@ Preview, Configuration and Source tabs sit in the top bar. **Hide conversation**
 the whole area: what the assistant says runs across its foot as subtitles, and the orb, Mute
 and End stay in a strip below. **Show conversation** brings the column back.
 
+With the call page focused, press **Ctrl+C** to hang up. On a touchscreen, tap **End**.
 A soft chime plays when you start or end a call. Switching tabs keeps the call connected.
 If your device suspends audio, returning to the page retries it on the same connection.
 
@@ -173,11 +174,35 @@ to each record. The standalone browser mode has no account call-history service.
 ## 本机配置: set up every host from the page
 
 `serve.mjs` also serves a local control center, 本机配置, for the computer it runs on. It
-is the one place to install AmphionLive into your hosts, check the model servers and choose
-the voice settings that every host uses.
+lets you set up Pi, DSH, Codex CLI and Claude Code, check the model servers and choose
+the voice settings all four hosts use. The hosted page also shows installation and
+first-call guides for each host. On the hosted page, a call delegates to a computer
+connected to the account gateway (Pi or DSH with `/live remote on`); on the page
+`serve.mjs` serves, it delegates to Pi or Codex CLI on the same computer (below).
 
 After the source install, start it with `--open`. Saving settings uses the config validator
 built during the install.
+
+### Delegation on this computer
+
+Opened from its Local setup link, the page `serve.mjs` serves hands the voice model's
+delegated tasks to a coding agent on the same computer, with no account gateway: Pi or
+Codex CLI, whichever is installed (Codex CLI also signed in with `codex login`). Turn on
+**Delegation ability** in Chat; Settings › Agent backend picks the agent when both are
+there. Each task shows as a card in the conversation, with its commands and changed
+files, and its Stop button stops it; the agent's final answer is what the voice model
+reads back.
+
+- The agent works in the folder of a workspace you added from this computer, and
+  otherwise in `~/AmphionLive`.
+- Codex CLI runs through `codex app-server` in a workspace-write sandbox (writes only in
+  that folder, no network for its commands), with approvals on request decided by Codex's
+  own auto-review: never full access. Its hooks are off for these runs.
+- Pi runs as `pi --mode rpc` with its extensions off. Pi has no sandbox: it runs with your
+  user's rights, as it does in a terminal.
+- One agent process serves a whole call, so a follow-up continues the same session; a new
+  instruction while a task runs joins that task. After a call ends, a running task gets
+  ten minutes to finish.
 
 ```bash
 amphionlive --open

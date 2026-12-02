@@ -106,7 +106,7 @@ amphionlive --open                         # prints the web and Local setup link
 
 Run `amphionlive` whenever you want to start the web client. Open the printed web link
 or add `--open` to open Local setup, where you can configure your agent plugin and voice.
-Start voice with `/live` in Pi, Claude Code or DSH, or `$live start` in Codex CLI.
+Start voice with `/live` in Pi, Claude Code or DSH, or `$live` in Codex CLI. Enter the same command again to hang up.
 
 - **One agent only:** `./scripts/install.sh --host pi|claude|codex|dsh|web`
 - **Mainland China:** `./scripts/install.sh --mirror cn`; see [mirrors](docs/get-started/mirrors.md)

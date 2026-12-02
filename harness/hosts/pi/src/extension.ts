@@ -213,7 +213,16 @@ export function createLiveCodeExtension(
         : {action: 'continue'};
     });
 
+    let removeHangupKey: (() => void) | undefined;
     pi.on('session_start', async (_event, context) => {
+      removeHangupKey?.();
+      if (context.hasUI && context.mode === 'tui') {
+        removeHangupKey = context.ui.onTerminalInput(data => {
+          if (!controller.running || talkKeyEvent(data, 'ctrl+c') !== 'press') return;
+          void controller.run('stop');
+          return {consume: true};
+        });
+      }
       await runSafely(shell, context, () => shell.resume());
       if (!shell.interactive()) return;
       const action = takeAutostart();
@@ -221,6 +230,8 @@ export function createLiveCodeExtension(
     });
 
     pi.on('session_shutdown', async (_event, context) => {
+      removeHangupKey?.();
+      removeHangupKey = undefined;
       await runSafely(shell, context, async () => {
         shell.releaseTalkKey();
         await controller.stop();

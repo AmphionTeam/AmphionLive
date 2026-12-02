@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -145,11 +146,27 @@ export class PluginSession {
       throw new Error(
         'Official Codex plugins cannot edit the composer; voice drafts are not exposed by this plugin.'
       );
-    if (/^(start|toggle|talk)$/i.test(action) && this.controller.switches.draft)
+    if (
+      !this.controller.running &&
+      /^(start|toggle|talk)$/i.test(action) &&
+      this.controller.switches.draft
+    )
       throw new Error(
         'Saved draft mode requires composer access. Run the LiveCode action "draft off" first.'
       );
     await this.controller.run(action);
+  }
+  recordSetup(stage: 'status' | 'call'): void {
+    const path = join(dataDir(), 'plugin', `setup-${stage}.json`);
+    const temporary = `${path}.${process.pid}.tmp`;
+    try {
+      writeFileSync(temporary, JSON.stringify({cwd: this.context.cwd, at: Date.now()}), {
+        mode: 0o600,
+      });
+      renameSync(temporary, path);
+    } catch {
+      // Setup reporting must never interrupt a voice session.
+    }
   }
   async listen(seconds: number, signal: AbortSignal): Promise<Record<string, unknown>> {
     if (!Number.isInteger(seconds) || seconds < 1 || seconds > 30)

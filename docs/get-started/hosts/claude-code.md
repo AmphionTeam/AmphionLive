@@ -126,7 +126,7 @@ script the mod starts. Their defaults and the full list are in
 ## Known limitations
 
 - Voice never answers Claude Code's permission prompts: answer them on screen.
-- No LiveCode key binding: no talk key, no hold to talk, no shortcut for voice or mute.
+- **Ctrl+C** hangs up when Claude Code interrupts the current turn or exits. At an idle prompt, use `/live stop` for an immediate hang-up. Claude Code handles the terminal keys itself.
   Push-to-talk is `/live talk`, one utterance per run.
 - Only a typed prompt's text reaches a voice model that reads typed input; Claude Code then
   drops the prompt, attachments such as pasted images included.

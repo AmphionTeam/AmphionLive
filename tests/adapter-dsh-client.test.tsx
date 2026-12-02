@@ -27,7 +27,7 @@ import type {
 } from '../harness/hosts/dsh/src/voice-protocol.js';
 import {en, zh} from '../harness/hosts/dsh/src/client/locales.js';
 import {installPushToTalk} from '../harness/hosts/dsh/src/client/push-to-talk.js';
-import {installMuteShortcut} from '../harness/hosts/dsh/src/client/mute-shortcut.js';
+import {installVoiceShortcuts} from '../harness/hosts/dsh/src/client/voice-shortcuts.js';
 
 (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -977,14 +977,17 @@ describe('MicButton', () => {
   });
 });
 
-describe('DSH mute shortcut', () => {
+describe('DSH voice shortcuts', () => {
   const voiceWith = (view: object | null, sessionId = 'sa') => {
     const setMuted = vi.fn(async () => null);
+    const stop = vi.fn();
     const voice = {
-      source: {getSnapshot: () => ({sessionId, session: view === null ? null : {view}})},
-      controls: {setMuted},
+      source: {
+        getSnapshot: () => ({sessionId, session: view === null ? null : {view, phase: 'ready'}}),
+      },
+      controls: {setMuted, stop},
     };
-    return {voice: voice as never, setMuted};
+    return {voice: voice as never, setMuted, stop};
   };
   const press = (init: KeyboardEventInit = {}) => {
     const event = new KeyboardEvent('keydown', {
@@ -998,15 +1001,45 @@ describe('DSH mute shortcut', () => {
     return event;
   };
 
+  it.each(['connecting', 'on'])('hangs up once on Ctrl+C while %s', lifecycle => {
+    const {voice, stop} = voiceWith({lifecycle, activeSessionId: 'sa'});
+    const uninstall = installVoiceShortcuts(voice, document);
+    try {
+      const chord = {key: 'c', code: 'KeyC', shiftKey: false};
+      expect(press({...chord, ctrlKey: false}).defaultPrevented).toBe(false);
+      expect(press({...chord, shiftKey: true}).defaultPrevented).toBe(false);
+      expect(press(chord).defaultPrevented).toBe(true);
+      press({...chord, repeat: true});
+      expect(stop).toHaveBeenCalledOnce();
+    } finally {
+      uninstall();
+    }
+    expect(press({key: 'c', code: 'KeyC', shiftKey: false}).defaultPrevented).toBe(false);
+  });
+
+  it.each([
+    {lifecycle: 'off', activeSessionId: null},
+    {lifecycle: 'on', activeSessionId: 'sb'},
+  ])('leaves Ctrl+C to the host for %o', view => {
+    const {voice, stop} = voiceWith(view);
+    const uninstall = installVoiceShortcuts(voice, document);
+    try {
+      expect(press({key: 'c', code: 'KeyC', shiftKey: false}).defaultPrevented).toBe(false);
+      expect(stop).not.toHaveBeenCalled();
+    } finally {
+      uninstall();
+    }
+  });
+
   it('toggles mute with Ctrl+Shift+M while voice is on in this conversation, as in Pi', () => {
     const on = {lifecycle: 'on', activeSessionId: 'sa', status: {state: 'listening'}};
     const {voice, setMuted} = voiceWith(on);
-    const uninstall = installMuteShortcut(voice, document);
+    const uninstall = installVoiceShortcuts(voice, document);
     expect(press().defaultPrevented).toBe(true);
     expect(setMuted).toHaveBeenCalledWith(true);
     uninstall();
     const muted = voiceWith({...on, status: {state: 'listening', muted: true}});
-    const again = installMuteShortcut(muted.voice, document);
+    const again = installVoiceShortcuts(muted.voice, document);
     press();
     expect(muted.setMuted).toHaveBeenCalledWith(false);
     again();
@@ -1018,13 +1051,13 @@ describe('DSH mute shortcut', () => {
       voiceWith({lifecycle: 'on', activeSessionId: 'sb', status: {state: 'listening'}}),
     ];
     for (const {voice, setMuted} of cases) {
-      const uninstall = installMuteShortcut(voice, document);
+      const uninstall = installVoiceShortcuts(voice, document);
       expect(press().defaultPrevented).toBe(false);
       expect(setMuted).not.toHaveBeenCalled();
       uninstall();
     }
     const {voice, setMuted} = voiceWith({lifecycle: 'on', activeSessionId: 'sa', status: {}});
-    const uninstall = installMuteShortcut(voice, document);
+    const uninstall = installVoiceShortcuts(voice, document);
     press({metaKey: true});
     press({shiftKey: false});
     expect(setMuted).not.toHaveBeenCalled();

@@ -4,13 +4,16 @@ description: Use LiveCode voice in the current official Codex session. Start or 
 ---
 
 Use the installed LiveCode MCP tools. Obtain the exact `sessionId` from the
-LiveCode SessionStart hook context; never invent or borrow another session's id.
-If context is missing, tell the user to review the plugin hooks in Codex and resume
-the session. Never change hook trust or permissions yourself.
+LiveCode hook context for this session (SessionStart or UserPromptSubmit on an explicit $live command); never invent or borrow another session's id.
+If context is missing, ask the user to check the LiveCode entries under /hooks and then type $live status or resume the session. Never change hook trust or permissions yourself.
+
+For `$live status`, call `live` once with action `status` and the supplied session ID. Report the returned state and end the turn.
 
 For a voice conversation:
 
-1. Call `live` with the requested action (`start` by default).
+1. For a bare `$live`, call `live` once with action `toggle`. It starts voice when off
+   and stops it when on. For `$live start` or `$live stop`, use that explicit action.
+   If the result says `running: false`, end the voice loop.
 2. Call `listen` with this session id. Display useful settled transcript/status
    messages in normal Codex output. While voice remains running, keep listening
    in this same turn. If `listen` returns without an instruction, call it again;
@@ -30,8 +33,8 @@ For a voice conversation:
    on screen unless they were written in normal output. The Codex Stop hook keeps
    a running voice turn open by asking the agent to listen again. Use `say` for
    short reports/reminders only when notifications are enabled.
-6. Call `live` with `stop` when the user ends the conversation. Native Esc/interrupt
-   and SessionEnd hooks also stop voice and release its audio resources.
+6. Call `live` with `stop` when the user ends the conversation. Codex's Interrupt hook
+   (Ctrl+C or Esc during the voice turn) and SessionEnd hook also release its audio resources.
 
 While voice is on, the user hears your progress and results rather than reading them
 (the same guidance the other LiveCode hosts add to the agent's prompt):

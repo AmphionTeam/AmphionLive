@@ -28,7 +28,7 @@ describe('control.mjs: sign-in state and the folder picker', () => {
     await rm(home, {recursive: true, force: true});
   });
 
-  function call(method: string, path: string): Promise<{status: number; body: Record<string, unknown>}> {
+  function call(method: string, path: string, body: object = {}): Promise<{status: number; body: Record<string, unknown>}> {
     const headers: Record<string, string> = {host: `localhost:${port}`, 'x-livecode-control': TOKEN};
     if (method !== 'GET') Object.assign(headers, {origin: `http://localhost:${port}`, 'content-type': 'application/json'});
     return new Promise((resolve, reject) => {
@@ -38,7 +38,7 @@ describe('control.mjs: sign-in state and the folder picker', () => {
         res.on('end', () => resolve({status: res.statusCode ?? 0, body: text ? JSON.parse(text) : {}}));
       });
       req.on('error', reject);
-      req.end(method === 'GET' ? undefined : '{}');
+      req.end(method === 'GET' ? undefined : JSON.stringify(body));
     });
   }
 
@@ -46,6 +46,18 @@ describe('control.mjs: sign-in state and the folder picker', () => {
     const reply = await call('POST', '/control/pick-folder');
     expect(reply.status).toBe(501);
     expect(reply.body.error).toBe('unsupported');
+  });
+
+  it('reads an audio file named by its path (a pasted voice sample), and nothing else', async () => {
+    await writeFile(join(home, 'clip.wav'), 'RIFF....WAVEfmt ');
+    const reply = await call('POST', '/control/audio-file', {path: join(home, 'clip.wav')});
+    expect(reply.body).toMatchObject({ok: true, type: 'audio/wav', size: 16});
+    expect(Buffer.from(String(reply.body.data), 'base64').toString()).toBe('RIFF....WAVEfmt ');
+    expect((await call('POST', '/control/audio-file', {path: '~/clip.wav'})).body).toMatchObject({ok: true, size: 16});
+    await writeFile(join(home, 'notes.txt'), 'not audio');
+    expect((await call('POST', '/control/audio-file', {path: join(home, 'notes.txt')})).body.error).toBe('not_audio');
+    expect((await call('POST', '/control/audio-file', {path: 'clip.wav'})).body.error).toBe('not_audio');
+    expect((await call('POST', '/control/audio-file', {path: join(home, 'gone.wav')})).status).toBe(404);
   });
 
   it('reports a waiting sign-in and the account, never its token', async () => {

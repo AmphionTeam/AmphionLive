@@ -22,6 +22,8 @@
  *                                           starts; with signIn, `login start`: Pi signs in to the account first and
  *                                           opens the page to approve its code, unless this page approves it
  *                                           (approveHere: it is signed in to that account)
+ *   POST /control/audio-file {path}         -> {ok, type, size, data (base64)}: an audio file on this computer, named
+ *                                           by its path (pasted into a call: its voice sample), at most 25 MB
  *   GET  /control/login                     -> {pending: {user_code, client_name, server, expires} | null,
  *                                               account: {server, saved, user} | null}: a /live login waiting for its code
  *                                               to be approved (login-pending.json), and who this computer is
@@ -46,13 +48,16 @@ import {randomBytes, timingSafeEqual} from 'node:crypto';
 import {constants} from 'node:fs';
 import {access, chmod, copyFile, lstat, mkdir, readFile, readdir, realpath, rename, stat, unlink, writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
-import {basename, delimiter, dirname, join, resolve} from 'node:path';
+import {basename, delimiter, dirname, extname, isAbsolute, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {matchLanguage, messages} from './i18n.js';
 import API_TEXT from './locales/control-api.js';
 
 export const CONTROL_HEADER = 'x-livecode-control';
+const AUDIO_TYPES = {'.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg',
+  '.oga': 'audio/ogg', '.opus': 'audio/ogg', '.flac': 'audio/flac', '.webm': 'audio/webm'};
+const AUDIO_MAX_BYTES = 25 * 1024 * 1024;
 /** The page's language (i18n.js); messages for that request are in it, English without one. */
 export const LANGUAGE_HEADER = 'x-livecode-language';
 const requestLanguage = new AsyncLocalStorage();
@@ -234,9 +239,9 @@ export function createControl(options) {
     return undefined;
   }
 
-  function run(file, args, timeout = timeoutMs, extraEnv = {}) {
+  function run(file, args, timeout = timeoutMs, extraEnv = {}, directory = home) {
     return new Promise(done => {
-      execFile(file, args, {env: {...env, NO_COLOR: '1', CI: '1', GIT_TERMINAL_PROMPT: '0', ...extraEnv}, cwd: home, timeout, maxBuffer: 4 * 1024 * 1024,
+      execFile(file, args, {env: {...env, NO_COLOR: '1', CI: '1', GIT_TERMINAL_PROMPT: '0', ...extraEnv}, cwd: directory, timeout, maxBuffer: 4 * 1024 * 1024,
         windowsHide: true}, (error, stdout, stderr) => {
         done({ok: !error, code: error ? (error.killed ? 'timeout' : error.code ?? 1) : 0, stdout: String(stdout ?? ''),
           stderr: String(stderr ?? '')});
@@ -1016,6 +1021,36 @@ export function createControl(options) {
       host: await dshStatus()};
   }
 
+  async function codexVoiceSetup() {
+    const {config, invalid} = await readConfig();
+    if (invalid) return {state: 'settings'};
+    const frontend = config.frontend;
+    if (!frontend) {
+      const login = join(env.CODEX_HOME || join(home, '.codex'), 'auth.json');
+      return {state: await stat(login).then(() => 'firstCall', () => 'voiceLogin')};
+    }
+    if (!KEYLESS.includes(frontend.provider ?? '')) {
+      return {state: (await keyState(frontend)).set ? 'firstCall' : 'key'};
+    }
+    if (!frontend.websocketUrl) return {state: 'settings'};
+    const key = await envValue(frontend.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY');
+    const result = await probe(frontend.websocketUrl, key);
+    return {state: result.ready ? 'healthy' : [401, 403].includes(result.status) ? 'key' : 'unreachable'};
+  }
+
+  async function checkCodex(body) {
+    const args = [join(codexPaths().dir, 'doctor.mjs'), '--json'];
+    if (body.test === true) args.push('--test');
+    if (body.model !== undefined) {
+      if (body.test !== true || typeof body.model !== 'string' || !/^[a-zA-Z0-9_.:-]{1,100}$/.test(body.model))
+        throw new ControlError(400, 'invalid_model', t('api.invalidModel'));
+      args.push('--model', body.model);
+    }
+    const result = await run(process.execPath, args, body.test === true ? 125000 : 32000, {}, cwd);
+    if (!result.ok) throw installFailure(result, 'livecode-codex doctor');
+    return {ok: true, ...JSON.parse(result.stdout), cwd, testedModel: body.model ?? null, voice: await codexVoiceSetup()};
+  }
+
   async function configureCodex() {
     const status = await codexStatus();
     if (!status.configurable) {
@@ -1041,9 +1076,9 @@ export function createControl(options) {
       changes.push(t('api.codexLinked', {command: `pnpm ${args.join(' ')}`}));
     }
     const added = await run(status.binary, ['plugin', 'marketplace', 'add', paths.plugin]);
-    if (!added.ok && !/already/i.test(`${added.stdout}\n${added.stderr}`)) throw installFailure(added, 'codex plugin marketplace add');
+    if (!added.ok) throw installFailure(added, 'codex plugin marketplace add');
     const plugin = await run(status.binary, ['plugin', 'add', CODEX_PLUGIN]);
-    if (!plugin.ok && !/already/i.test(`${plugin.stdout}\n${plugin.stderr}`)) throw installFailure(plugin, `codex plugin add ${CODEX_PLUGIN}`);
+    if (!plugin.ok) throw installFailure(plugin, `codex plugin add ${CODEX_PLUGIN}`);
     outputs.push(added.stdout || added.stderr, plugin.stdout || plugin.stderr);
     changes.push(t('api.codexAdded', {plugin: CODEX_PLUGIN}));
     const after = await codexStatus();
@@ -1165,6 +1200,18 @@ export function createControl(options) {
       message: t('api.dshUpdated')};
   }
 
+  /** An audio file on this computer, named by its path: a path pasted into a call gives the page its voice sample. */
+  async function audioFile(body) {
+    const raw = String(body?.path ?? '').trim();
+    const path = raw.startsWith('~/') ? join(home, raw.slice(2)) : raw;
+    const type = AUDIO_TYPES[extname(path).toLowerCase()];
+    if (!isAbsolute(path) || !type) throw new ControlError(400, 'not_audio', t('api.notAudio'));
+    const info = await stat(resolve(path)).catch(() => undefined);
+    if (!info?.isFile()) throw new ControlError(404, 'audio_missing', t('api.audioMissing'));
+    if (info.size > AUDIO_MAX_BYTES) throw new ControlError(413, 'audio_too_large', t('api.audioTooLarge'));
+    return {ok: true, type, size: info.size, data: (await readFile(resolve(path))).toString('base64')};
+  }
+
   async function exclusive(task) {
     if (busy) throw new ControlError(409, 'busy', t('api.busy'));
     busy = true;
@@ -1189,11 +1236,13 @@ export function createControl(options) {
     if (pathname === '/control/hosts/pi/configure' && method === 'POST') return exclusive(configurePi);
     if (pathname === '/control/hosts/claude/configure' && method === 'POST') return exclusive(configureClaude);
     if (pathname === '/control/hosts/dsh/configure' && method === 'POST') return exclusive(configureDsh);
+    if (pathname === '/control/hosts/codex/check' && method === 'POST') return exclusive(async () => checkCodex(await readBody(request)));
     if (pathname === '/control/hosts/codex/configure' && method === 'POST') return exclusive(configureCodex);
     if (pathname === '/control/updates' && method === 'GET') return updates();
     if (pathname === '/control/hosts/pi/launch' && method === 'POST') return launchPi(await readBody(request));
     if (pathname === '/control/login' && method === 'GET') return login();
     if (pathname === '/control/pick-folder' && method === 'POST') return pickFolder();
+    if (pathname === '/control/audio-file' && method === 'POST') return audioFile(await readBody(request));
     const update = /^\/control\/hosts\/(pi|claude|dsh)\/update$/.exec(pathname);
     if (update && method === 'POST') return exclusive(() => updateHost(update[1]));
     throw new ControlError(404, 'not_found', t('api.notFound'));

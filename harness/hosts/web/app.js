@@ -104,6 +104,7 @@ let callsOffered = false;
 let callsBack = 'ready';
 let voiceprintView;
 let controlView; // 本机配置: only with serve.mjs on this computer and its #control=<token> link
+let controlApi; // its requests (control.js), also to the coding agents here that take delegated tasks (local-agents.mjs)
 const controlFresh = /(?:^#|&)control=/.test(location.hash); // opened from the link serve.mjs printed
 const controlToken = takeControlToken();
 let preview; // the demo workspace view in a call (workspace-preview.js); shows nothing outside a demo server
@@ -429,8 +430,9 @@ async function setupControl() {
   }
   // 本机配置 splits across the settings: the model server and the shared voice model under the front end, the host
   // plugins and their updates under the backend.
+  controlApi = new ControlApi(controlToken);
   controlView = new ControlView({alert: $('controlAlert'), hosts: $('controlHosts'), models: $('controlModels'),
-    settings: $('controlSettings'), updates: $('controlUpdates')}, new ControlApi(controlToken), {
+    settings: $('controlSettings'), updates: $('controlUpdates')}, controlApi, {
     toast, icon, copy: text => copy(text, tr('copy.command')),
     confirm: ({title, body, action, note}) => confirmSheet({title, body, action, note}),
     chosenHost: () => chosenHost()?.id, chooseHost, installGuide,
@@ -438,9 +440,10 @@ async function setupControl() {
   });
   const ok = await controlView.available();
   controlOk = ok;
+  refreshAgents(); // with the token, the coding agents here can take delegated tasks
   $('controlFrontend').hidden = $('controlBackend').hidden = !ok;
   // With 本机配置 the guides live in its host list (each host's Set up); the card keeps only how to connect.
-  $('installHead').hidden = $('installGuides').hidden = ok;
+  $('hostSetupGuides').hidden = ok;
   $('controlHint').hidden = ok;
   if (!ok) $('controlHint').textContent = controlView.sessionError?.message ?? tr('control.unavailable');
   if (ok && controlFresh && !call) openTokens('backend'); // opened from the startup link: straight to the plugins
@@ -502,6 +505,7 @@ function afterLogin() {
 
 /** GET /auth/agents decides whether the mode exists at all: a gateway without it (404) hides the mode. */
 async function refreshAgents({registrationOnly = false} = {}) {
+  if (methods.local) return refreshLocalAgents();
   if (!auth.signedIn) return;
   const epoch = ++agentsEpoch;
   agentsLoading = true;
@@ -536,6 +540,35 @@ async function refreshAgents({registrationOnly = false} = {}) {
   if (!agentsAvailable && mode === 'delegation') setMode('qa');
   else setMode(mode);
   if (backendVisible()) renderAgentList();
+}
+
+/**
+ * serve.mjs on this computer: no account, so no computers of one. The backends are the coding agents installed here
+ * (local-agents.mjs: Pi, Codex CLI), reached with the Local setup token; the host picked in Settings › Agent backend
+ * goes first.
+ */
+async function refreshLocalAgents() {
+  const epoch = ++agentsEpoch;
+  const data = controlOk ? await controlApi.call('GET', '/control/agents').catch(error => ({error})) : {};
+  if (epoch !== agentsEpoch) return;
+  agents = (data.agents ?? []).filter(a => a.ready).map(a => ({agent_id: `local:${a.id}`, kind: 'local', host: a.id,
+    name: tr('agent.local', {name: a.name}), online: true, busy: false, folder: data.folder}));
+  hosted = {enabled: false, state: 'disabled'};
+  agentsAvailable = agents.length > 0;
+  agentsLoading = false;
+  agentsError = data.error?.message ?? '';
+  pickLocalAgent();
+  $('modeBlock').hidden = !agentsAvailable;
+  if (!agentsAvailable && mode === 'delegation') setMode('qa');
+  else setMode(mode);
+  if (backendVisible()) renderAgentList();
+}
+
+/** The agent here for the host picked in Settings › Agent backend; else the one already picked; else the first. */
+function pickLocalAgent() {
+  const chosen = agents.find(a => a.kind === 'local' && a.host === pref.get(PREFS.host));
+  if (chosen) agentId = chosen.agent_id;
+  else if (!agents.some(a => a.agent_id === agentId)) agentId = agents[0]?.agent_id ?? agentId;
 }
 
 /** Whether the settings page shows the backend now (the computer list keeps itself fresh then). */
@@ -631,7 +664,7 @@ function renderDelegationCard() {
   $('delegationState').textContent = waiting ? tr('delegation.checking')
     : on ? (execution === 'server' ? tr('delegation.onServer', {state: $('hostedStatus').textContent})
       : agent ? tr('delegation.onComputer', {name: agentTitle(agent), state: agentState(agent).text}) : tr('agent.pick'))
-      : ready ? tr('delegation.off') : tr('delegation.unavailable');
+      : ready ? tr('delegation.off') : tr(methods.local && !agentsAvailable ? 'delegation.localOnly' : 'delegation.unavailable');
   $('delegationCard').dataset.on = String(on);
 }
 
@@ -685,6 +718,10 @@ function watchLogin() {
 
 function chooseHost(id) {
   pref.set(PREFS.host, id);
+  if (methods.local) {
+    pickLocalAgent();
+    setMode(mode);
+  }
   renderBackendSummary();
 }
 
@@ -723,10 +760,15 @@ function openAgents() {
 }
 
 /** "Computer · folder", or "Demo title · computer" for a demo workspace. */
+/** A computer's name as the page shows it; the gateway names the server agent in Chinese, so it gets the page's own. */
+function agentName(agent) {
+  return agent?.kind === 'server' ? tr('backend.serverAgent') : agent?.name || agent?.agent_id;
+}
+
 function agentTitle(agent) {
   const demo = demoWorkspace(agent);
   // The bundled blank starter stands in for the temporary folder a delegated call builds in.
-  const name = agent.kind === 'server' ? tr('backend.serverAgent') : agent.name || agent.agent_id;
+  const name = agentName(agent);
   if (demo?.name === 'blank' && demoReadOnly() && !demo.live) return `${name} · ${tr('demo.tempFolder')}`;
   if (demo) return `${demo.title} · ${name}`;
   return `${name}${agent.workspace ? ` · ${agent.workspace}` : ''}`;
@@ -1459,7 +1501,7 @@ function renderAgentList() {
       pref.set(PREFS.serverAgent, 'off');
       setMode('delegation', 'computer', {remember: true});
       renderAgentList();
-      toast(tr('agents.chosen', {name: a.name || a.agent_id}));
+      toast(tr('agents.chosen', {name: agentName(a)}));
     });
     box.append(item);
   }
@@ -1603,12 +1645,12 @@ function renderStatusChips() {
   const host = chosenHost();
   let back;
   if (call && !call.computer) back = ['none', tr('status.notOnCall'), ''];
-  else if (call?.computer) back = [call.agentOffline ? 'down' : 'ok', call.computer.kind === 'server' ? tr('backend.serverAgent') : call.computer.name,
+  else if (call?.computer) back = [call.agentOffline ? 'down' : 'ok', agentName(call.computer),
     call.agentOffline ? tr('agent.offline') : tr('status.connected')];
   else if (mode === 'delegation' && agentsAvailable) {
     const state = !agent ? ['none', tr('agent.none'), ''] : agent.online && !agent.busy ? ['ok', agentState(agent).text]
       : [agent.busy ? 'busy' : 'down', agentState(agent).text];
-    back = [state[0], agent ? (agent.kind === 'server' ? tr('backend.serverAgent') : agent.name) : tr('agent.none'), state[1] ?? ''];
+    back = [state[0], agent ? agentName(agent) : tr('agent.none'), state[1] ?? ''];
   } else if (agentsAvailable && backendReady()) back = ['idle', tr('status.delegationOff'), tr('delegation.off')];
   else if (host) back = ['idle', host.name, tr('status.activeHere')];
   else back = ['none', tr('status.noBackend'), tr('delegation.unavailable')];
@@ -1879,6 +1921,19 @@ function startCall({stay = false, plain = false} = {}) {
   const target = plain ? {kind: 'plain', voiceOnly: true} : selectedTarget();
   const planned = sessionPlan(target);
   if (target.kind === 'demo' && !planned.computer && !planned.pageToolsOnly && demoReadOnly()) {
+    // Delegation is on with the server agent, but its workspace has stopped (it does when idle): start it, then the
+    // call. Saying "turn on Delegation ability" here would ask for what is already on.
+    if (target.workspace.live && mode === 'delegation' && execution === 'server' && hosted.enabled) {
+      readyNotice(tr('hosted.startingForCall'));
+      if (!hostedPending) {
+        hostedAction('POST').then(() => {
+          if (call) return;
+          if (selectedAgent()?.online && !selectedAgent().busy) return startCall({stay});
+          readyNotice(hostedError || tr('hosted.connectFailed'), 'error');
+        });
+      }
+      return;
+    }
     const notice = tr(target.workspace.live ? 'demo.buildNeedsServer' : 'demo.starterOnly');
     if (stay) toast(notice);
     return readyNotice(notice, 'info');
@@ -1936,10 +1991,12 @@ function sessionPlan(target = selectedTarget()) {
     computer = callMode === 'delegation' ? selectedAgent() : undefined;
     agent = computer;
   } else if (target.kind === 'local') {
-    // A folder on this computer: its page answers its tools. No backend joins (none could see the folder); Launch
-    // starts Pi in it instead, talking from a terminal while this page previews what it changes.
-    agent = {workspace: target.workspace.name};
-    pageToolsOnly = true;
+    // A folder on this computer: its page answers its tools, and with delegation on, the agent here works in it
+    // (local-agents.mjs). Without one, Launch starts Pi in it instead, talking from a terminal while this page previews.
+    const here = methods.local && mode === 'delegation' && selectedAgent()?.kind === 'local' ? selectedAgent() : undefined;
+    computer = here && {...here, workspace: target.workspace.name};
+    agent = computer ?? {workspace: target.workspace.name};
+    pageToolsOnly = !computer;
     own = target.workspace.tools;
   } else {
     // A site demo either delegates to its computer (no page tools) or runs on the page tools alone, with no computer
@@ -2034,6 +2091,7 @@ function promptLanguageChoice() {
 
 async function begin(current) {
   if (current.opus === undefined) current.opus = wantOpus() && (await opusSupported());
+  if (call !== current) return;
   if (!current.micStarted) {
     try {
       await current.audio.start();
@@ -2098,11 +2156,13 @@ function connect(current, credential) {
   if (service) url.searchParams.set('call', 'service');
   const cloning = current.voice === 'clone' && clone;
   current.cloneSent = cloning || undefined;
+  // The agent on this computer keeps its tasks by call, across reconnects (local-agents.mjs); no gateway links it.
+  if (current.computer?.kind === 'local') current.localCall ??= crypto.randomUUID();
   const added = sessionHooks.map(hook => hook(current.plan, current) ?? {});
   const session = new DuplexSession({url: url.href, credential, playbackEdits: true, voice: cloning ? 'serena' : current.voice, mode: current.sessionMode, promptLanguage: current.promptLanguage,
     extras: Object.assign({}, ...added.map(part => part.extras ?? {})), query: Object.assign({}, ...added.map(part => part.query ?? {})),
     voiceSample: cloning ? clone.pcm : '',
-    agentId: current.computer?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
+    agentId: current.computer?.kind === 'local' ? undefined : current.computer?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
     memories: current.plan.memories, tools: current.tools, instructions: current.plan.instructions,
     basePrompt: current.plan.basePrompt, withoutTools: current.plan.withoutTools, greeting: current.plan.greeting});
   current.session = session;
@@ -2335,6 +2395,7 @@ function endCall(message, level = 'info') {
     clearTimeout(current.queueTimer);
     clearTimeout(current.retryTimer);
     current.session?.stop();
+    if (current.localCall) controlApi?.call('POST', `/control/agents/calls/${encodeURIComponent(current.localCall)}/end`, {}).catch(() => undefined);
     closeCodecs(current);
     if (current.readyAt) current.audio.chime('end');
     current.audio.stop();
@@ -2381,6 +2442,15 @@ function wireTalking() {
     scrollCaptions();
   });
   $('end').addEventListener('click', () => endCall(''));
+  document.addEventListener('keydown', event => {
+    if (!call || !event.ctrlKey || event.altKey || event.shiftKey || event.metaKey ||
+        event.isComposing || event.key.toLowerCase() !== 'c') return;
+    // With text selected, or in a text field, Ctrl+C is Copy (Windows, Linux): it never hangs up.
+    if (window.getSelection()?.toString() || event.target?.closest?.('input, textarea, [contenteditable]')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) endCall('');
+  }, true);
   $('mute').addEventListener('click', () => setMuted(!call?.audio.muted));
   $('previewToggle').addEventListener('click', () => setPreviewMode(true, previewOn && !previewFull));
   // Enter attaches, Shift+Enter starts a new line; an Enter that picks an input-method candidate (中文输入) does neither.
@@ -2393,6 +2463,11 @@ function wireTalking() {
     event.preventDefault();
     const text = $('text').value.trim();
     if (!text || !call?.session?.ready) return;
+    const path = audioPath(text);
+    if (path) {
+      $('text').value = '';
+      return void openAudioPath(path);
+    }
     const queued = !call.computer && (call.replyOpen || call.pendingText?.length || call.hearing);
     if (!queued && !call.session.sendText(text)) return;
     const cap = addCaption('user', text);
@@ -2410,10 +2485,13 @@ function wireTalking() {
   });
   // Audio pasted or dropped on a call is a voice sample (pasteVoice); pasted text stays text for the box.
   document.addEventListener('paste', event => {
-    const file = call && audioFile(event.clipboardData?.files);
-    if (!file) return;
+    if (!call) return;
+    const file = audioFile(event.clipboardData?.files);
+    const path = file ? undefined : audioPath(event.clipboardData?.getData('text/plain') ?? '');
+    if (!file && !path) return;
     event.preventDefault();
-    pasteVoice(file);
+    if (file) pasteVoice(file);
+    else openAudioPath(path);
   });
   const filesDragged = event => Boolean(call) && [...(event.dataTransfer?.types ?? [])].includes('Files');
   document.addEventListener('dragover', event => filesDragged(event) && event.preventDefault());
@@ -2519,7 +2597,7 @@ function updatePill(current) {
   const on = current.service ? ` · ${current.service.name}` : current.pageToolsOnly ? ` · ${tr('pill.pageTools')}`
     : current.agent && current.agent.kind !== 'server'
       ? ` · ${current.agentOffline ? tr('pill.agentOffline') : current.agentReconnecting ? tr('pill.agentReconnecting')
-        : tr('pill.directing', {name: current.agent.name})}`
+        : tr('pill.directing', {name: agentName(current.agent)})}`
     : '';
   if (current.botActive) setPill('speaking', `${tr('pill.speaking')}${on}`);
   else if (current.audio.muted) setPill('muted', `${tr('pill.muted')}${on}`);
@@ -2781,7 +2859,7 @@ function renderTask(current, t) {
     el.className = 'task cap-task';
     const who = document.createElement('div');
     who.className = 'cap-head task-who';
-    who.append(icon('bot'), document.createTextNode(tr('task.backend', {name: current.agent?.name ?? tr('task.backendAgent')})));
+    who.append(icon('bot'), document.createTextNode(tr('task.backend', {name: agentName(current.agent) ?? tr('task.backendAgent')})));
     const disclosure = document.createElement('summary');
     const head = document.createElement('div');
     head.className = 'task-head';
@@ -2796,7 +2874,7 @@ function renderTask(current, t) {
     stop.addEventListener('click', event => {
       event.preventDefault();
       event.stopPropagation();
-      if (current.session?.cancelTask(t.task_id)) {
+      if (current.computer?.kind === 'local' ? cancelLocalTask(t.task_id) : current.session?.cancelTask(t.task_id)) {
         stop.disabled = true;
         stop.textContent = tr('task.stopping');
       }
@@ -2903,6 +2981,7 @@ function heard(current, delta, text) {
  */
 async function runClientTool(current, session, frame) {
   if (current.service) return runServiceTool(current, session, frame);
+  if (frame.name === 'delegate' && current.computer?.kind === 'local') return runLocalDelegate(current, session, frame);
   if (current.pageToolsOnly && demoIsGame(current.agent)) return runGameTool(current, session, frame);
   if (current.appTools && APP_TOOL_NAMES.has(frame.name)) return runPageAppTool(current, session, frame);
   // A folder of the person's, or a page built on a call with its own tools.json: its page answers.
@@ -3016,6 +3095,64 @@ function runPageAppTool(current, session, frame) {
 }
 
 /** A tool of a folder the person added: its page in the preview answers it (amphion.tool messages). */
+/**
+ * The voice model handed work to the agent on this computer (local-agents.mjs): a new task, or the running one steered;
+ * `cancel` stops it. Its progress fills a task card like a computer's, and its end goes back to the model the way the
+ * gateway sends a computer's (result done / failed / stopped).
+ */
+async function runLocalDelegate(current, session, frame) {
+  const {kind, text} = frame.arguments ?? {};
+  const request = String(text ?? '').trim();
+  if (kind === 'cancel') {
+    if (current.localTask) cancelLocalTask(current.localTask);
+    toolCaption(frame, {state: 'delegated'});
+    return;
+  }
+  // The model sometimes repeats a call on the next frames: one task is enough.
+  if (current.lastDelegate?.text === request && Date.now() - current.lastDelegate.at < 5000) return;
+  current.lastDelegate = {text: request, at: Date.now()};
+  try {
+    const started = await controlApi.call('POST', `/control/agents/${current.computer.host}/tasks`,
+      {call: current.localCall, text: request, workspace: current.computer.workspace});
+    if (call !== current) return;
+    current.localTask = started.task_id;
+    toolCaption(frame, {state: 'delegated'});
+    followLocalTasks(current);
+  } catch (error) {
+    if (call !== current || current.session !== session) return;
+    session.sendToolResult(`result failed\n${error.message}`);
+    toolCaption(frame, {state: 'failed', note: error.message});
+  }
+}
+
+/** While the call lasts: the cards of its tasks on this computer as they change, and each end to the model. */
+async function followLocalTasks(current) {
+  if (current.localFollowing) return;
+  current.localFollowing = true;
+  let after = 0;
+  while (call === current) {
+    const data = await controlApi.call('GET', `/control/agents/events?call=${encodeURIComponent(current.localCall)}&after=${after}`)
+      .catch(() => undefined);
+    if (call !== current) break;
+    if (!data) {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      continue;
+    }
+    for (const record of data.events) {
+      if (record.type === 'task.update') renderTask(current, record);
+      else if (record.type === 'task.result') current.session?.sendToolResult(record.text);
+    }
+    after = data.next ?? after;
+  }
+  current.localFollowing = false;
+}
+
+/** The card's Stop, or the model's cancel, for a task on this computer. */
+function cancelLocalTask(taskId) {
+  controlApi.call('POST', `/control/agents/tasks/${encodeURIComponent(taskId)}/cancel`, {}).catch(() => undefined);
+  return true;
+}
+
 async function runFolderTool(current, session, frame) {
   const key = `${frame.name} ${JSON.stringify(frame.arguments ?? {})}`;
   if (current.lastClientTool?.key === key && Date.now() - current.lastClientTool.at < 3000) return;
@@ -3058,6 +3195,52 @@ const AUDIO_FILE = /\.(wav|mp3|m4a|aac|ogg|oga|opus|flac|webm)$/i;
 /** The first audio file among pasted or dropped files. */
 function audioFile(files) {
   return [...(files ?? [])].find(file => file.type.startsWith('audio/') || AUDIO_FILE.test(file.name));
+}
+
+/**
+ * An audio file named by its path or its name alone, pasted or typed (Finder's Copy as Pathname, a terminal; a browser
+ * that pastes a copied file as its name): {path, name}, else undefined.
+ */
+function audioPath(text) {
+  let path = text.trim().replace(/^(["'])(.*)\1$/, '$2');
+  if (/^file:\/\//i.test(path)) {
+    try {
+      path = decodeURIComponent(new URL(path).pathname);
+    } catch {
+      return undefined;
+    }
+  }
+  const name = path.split(/[\\/]/).pop();
+  if (/[\n\r]/.test(path) || !AUDIO_FILE.test(name)) return undefined;
+  if (/^(\/|~\/|[A-Za-z]:\\)/.test(path)) return {path, name};
+  return /^[^\s\\/]+$/.test(path) ? {path: undefined, name} : undefined; // a name alone, not a sentence ending in one
+}
+
+/**
+ * The voice sample is that file. serve.mjs on this computer reads it for the page (Local setup token); a hosted page
+ * cannot open a file by its path, so its line offers the file picker, one click from the clip.
+ */
+async function openAudioPath({path, name}) {
+  if (path && methods.local && controlOk) {
+    try {
+      const {data, type} = await new ControlApi(controlToken).call('POST', '/control/audio-file', {path});
+      return void pasteVoice(new File([Uint8Array.from(atob(data), c => c.charCodeAt(0))], name, {type}));
+    } catch (error) {
+      toast(tr('voice.pasteFailed', {message: error.message}), 4500);
+      return;
+    }
+  }
+  const cap = addCaption('user', tr('voice.pathOnly', {name}));
+  cap.el.classList.add('attached');
+  const pick = node('button', 'pill-btn', tr('voice.chooseFile'));
+  pick.type = 'button';
+  pick.addEventListener('click', () => {
+    const input = Object.assign(document.createElement('input'), {type: 'file', accept: 'audio/*'});
+    input.addEventListener('change', () => input.files?.[0] && pasteVoice(input.files[0]));
+    input.click();
+  });
+  cap.el.append(pick);
+  scrollCaptions();
 }
 
 /**
@@ -3332,7 +3515,7 @@ async function nextConfirm(current) {
   const timer = setTimeout(() => current.confirming === req && closeSheet(null), 120000);
   const result = await confirmSheet({title: tr('confirm.title'), body: req.summary || tr('confirm.body'),
     action: tr('confirm.approve'), cancel: tr('confirm.deny'), danger: true, dismissable: false,
-    note: tr('confirm.note', {name: current.agent?.name ?? 'Agent'})});
+    note: tr('confirm.note', {name: agentName(current.agent) ?? 'Agent'})});
   clearTimeout(timer);
   if (call === current && result !== null) {
     current.session?.confirm(req.confirm_id, result);
@@ -3357,9 +3540,9 @@ function agentReconnecting(current, waiting) {
   if (waiting) {
     current.confirms = [];
     if (current.confirming) closeSheet(null);
-    toast(tr('agent.reconnecting', {name: current.agent?.name ?? 'Agent'}));
+    toast(tr('agent.reconnecting', {name: agentName(current.agent) ?? 'Agent'}));
   } else {
-    toast(tr('agent.reconnected', {name: current.agent?.name ?? 'Agent'}));
+    toast(tr('agent.reconnected', {name: agentName(current.agent) ?? 'Agent'}));
   }
   updatePill(current);
   if (waiting) addCaption('system', tr('agent.reconnectingNote')).el.classList.add('divider');
@@ -3707,7 +3890,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v66';
+const WEB_VERSION = 'v68';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
@@ -4015,10 +4198,10 @@ function openaiForm() {
 const REPO_URL = 'https://github.com/AmphionTeam/AmphionLive';
 /** The agent backends AmphionLive installs into, from source: the installer's --host and how voice starts there. */
 const INSTALL_HOSTS = [
-  {id: 'pi', name: 'Pi', remote: true, start: ['pi', '/live']},
-  {id: 'dsh', name: 'DSH', remote: true, start: ['/live']},
-  {id: 'claude', name: 'Claude Code', remote: false, start: ['claude', '/live']},
-  {id: 'codex', name: 'Codex CLI', remote: false, start: ['codex', '$live start']},
+  {id: 'pi', name: 'Pi', start: ['pi', '/live']},
+  {id: 'dsh', name: 'DSH', start: ['/live']},
+  {id: 'claude', name: 'Claude Code', start: ['claude', '/live']},
+  {id: 'codex', name: 'Codex CLI', start: ['codex', '$live']},
 ];
 
 /** What to paste into a coding agent so it installs AmphionLive into `host` from source (README: Install with a coding agent). */
@@ -4027,7 +4210,9 @@ function installPrompt(host) {
     'Reuse an existing checkout or clone the repository. Follow docs/get-started/from-source.md: run '
     + `./scripts/install.sh --host ${host.id} --dry-run first, then carry out the setup. Ask before using sudo or editing `
     + 'my shell profile.',
-    `Verify that the AmphionLive plugin loads in ${host.name}, then show me how to start a voice call (${host.start.at(-1)}).`]
+    host.id === 'codex'
+      ? 'Run livecode-codex doctor --test in my project. Tell me which steps passed and exactly what to type in Terminal or Codex for anything still needed. Show me how to verify $live status, start a call with $live and hang up.'
+      : `Verify that the AmphionLive plugin loads in ${host.name}, then show me how to start a voice call (${host.start.at(-1)}).`]
     .join('\n\n');
 }
 
@@ -4057,8 +4242,10 @@ function installGuide(id) {
   agent.append(node('p', 'note', tr('install.agentNote')), node('pre', 'prompt-code install-prompt', prompt), copyPrompt);
   const manual = node('div', 'install-panel');
   manual.append(node('p', 'note', tr('install.manualNote')),
-    codeRow(`git clone ${REPO_URL}.git && cd AmphionLive`), codeRow(`./scripts/install.sh --host ${host.id}`),
-    node('p', 'note', tr('install.startNote', {name: host.name})), ...host.start.map(command => codeRow(command)));
+    codeRow(`git clone ${REPO_URL}.git && cd AmphionLive`),
+    codeRow(`./scripts/install.sh --host ${host.id} --dry-run`), codeRow(`./scripts/install.sh --host ${host.id}`));
+  if (id !== 'codex') manual.append(node('p', 'note', tr('install.startNote', {name: host.name})),
+    ...host.start.map(command => codeRow(command)));
   const panels = {agent, manual};
   const select = name => {
     for (const [key, panel] of Object.entries(panels)) panel.hidden = key !== name;
@@ -4073,6 +4260,15 @@ function installGuide(id) {
     tabs.append(tab);
   }
   box.append(tabs, agent, manual);
+  if (id === 'codex') {
+    box.append(node('strong', '', tr('install.codexFirstCall')));
+    const steps = node('ol');
+    for (const step of ['Project', 'Hooks', 'Resume', 'Start', 'Stop'])
+      steps.append(node('li', '', tr(`install.codex${step}`)));
+    box.append(steps);
+  } else {
+    box.append(node('p', 'note', tr(id === 'claude' ? 'install.stopClaude' : 'install.stopCall')));
+  }
   select('agent');
   return box;
 }
@@ -4082,10 +4278,7 @@ function renderInstallGuides() {
   $('installGuides').replaceChildren(...INSTALL_HOSTS.map(host => {
     const box = node('details', 'install-guide');
     const summary = node('summary');
-    const tag = node('span', 'badge', host.remote ? tr('install.remote') : tr('install.terminal'));
-    tag.dataset.state = host.remote ? 'active' : '';
-    tag.title = host.remote ? tr('install.remoteTitle') : tr('install.terminalTitle');
-    summary.append(node('span', 'item-title', host.name), tag);
+    summary.append(node('span', 'item-title', host.name));
     box.append(summary, node('p', 'body-14', tr(`install.${host.id}`)), installGuide(host.id));
     return box;
   }));

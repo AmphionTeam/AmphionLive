@@ -5,7 +5,7 @@
  *   amphionlive [--port 8790] [--model ws://127.0.0.1:8765] [--open]
  *   then open http://localhost:8790/app/   (localhost counts as a secure context, so the microphone works)
  *   The startup line also prints http://localhost:8790/app/#control=<token>: that link opens 本机配置 (control.mjs),
- *   which edits ~/.config/livecode/config.json and installs the LiveCode plugin into Pi and Claude Code.
+ *   which edits the shared voice config and sets up LiveCode in Pi, DSH, Codex CLI and Claude Code.
  *   --open opens that link in the default browser.
  *
  * Serves this directory at /app/ (and the repo's demos/service-calls stores at /demo/service-calls, for the service-call
@@ -16,12 +16,13 @@
  * The model server is --model when given; otherwise the AmphionLive front end saved in 本机配置, with its key (a hosted
  * server such as live.amphiondev.com takes an SK from its API / SK page), which this server sends on the page's
  * behalf: the key never reaches the browser.
- * /control/* is the local control API (control.mjs), guarded by Host, Origin and a per-launch token.
+ * /control/* is the local control API (control.mjs), guarded by Host, Origin and a per-launch token; under it,
+ * /control/agents runs the voice model's delegated tasks in Pi or Codex CLI on this computer (local-agents.mjs).
  * Depends on nothing but Node; saving settings in 本机配置 also needs the built @amphionlive/provider-realtime.
  */
 import {execFile} from 'node:child_process';
 import {createReadStream} from 'node:fs';
-import {stat} from 'node:fs/promises';
+import {readFile, stat} from 'node:fs/promises';
 import {createServer, request as httpRequest} from 'node:http';
 import {request as httpsRequest} from 'node:https';
 import {connect} from 'node:net';
@@ -30,6 +31,7 @@ import {dirname, extname, join, normalize} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {openBundledWorkspaces} from './bundled-workspaces.mjs';
 import {createControl, maskUrl} from './control.mjs';
+import {createLocalAgents} from './local-agents.mjs';
 import {servingPrompts} from './serving-prompts.mjs';
 import {resolveLanguage} from './i18n.js';
 
@@ -111,6 +113,12 @@ const control = createControl({port: () => server.address()?.port ?? port, model
 const bundledWorkspaces = await openBundledWorkspaces({store: join(dirname(control.configPath), 'workspaces.json'),
   authorize: request => control.gate(request), port: () => server.address()?.port ?? port});
 const prompts = await servingPrompts(option('--contract', 'frontend_contract_v5_1.json'));
+// The voice model's delegated tasks, run by Pi or Codex CLI here; a call about an added folder works in that folder.
+const localAgents = createLocalAgents({gate: request => control.gate(request), async folderOf(name) {
+  const saved = JSON.parse(await readFile(join(dirname(control.configPath), 'workspaces.json'), 'utf8').catch(() => '{}') || '{}');
+  return (Array.isArray(saved.workspaces) ? saved.workspaces : []).find(w => w?.name === name && typeof w.path === 'string')?.path;
+}});
+process.on('exit', () => localAgents.stopAll());
 
 const server = createServer((request, response) => {
   const url = new URL(request.url, 'http://localhost');
@@ -124,6 +132,7 @@ const server = createServer((request, response) => {
     return void pageModel().then(model => json(response, 200, {local: true, control: true,
       model: {url: maskUrl(model.url), key: Boolean(model.key), source: model.source}}));
   }
+  if (/^\/control\/agents(?:\/|$)/.test(pathname)) return void localAgents.handle(request, response, url);
   if (pathname.startsWith('/control/')) return void control.handle(request, response, pathname);
   if (request.method === 'GET' && pathname === '/demo/service-calls') {
     return void stat(SERVICE_CALLS).then(() => {

@@ -36,7 +36,7 @@ const schema = (properties: Record<string, unknown>, required: string[]) => ({
   properties: {
     sessionId: {
       type: 'string',
-      description: 'Exact session_id supplied by the LiveCode SessionStart hook',
+      description: 'Exact session_id supplied by a LiveCode hook in this Codex session',
     },
     ...properties,
   },
@@ -47,7 +47,7 @@ export const TOOLS = [
   {
     name: 'live',
     description:
-      'Control LiveCode voice in this official Codex session. Use start, stop, status, talk, mute, unmute, ptt on/off, notify on/off, record on/off, remember on/off, config, voice, devices or setup. Starting voice is user initiated. Composer drafts and native keybindings are not plugin capabilities.',
+      'Control LiveCode voice in this official Codex session. Use toggle (the default), start, stop, status, talk, mute, unmute, ptt on/off, notify on/off, record on/off, remember on/off, config, voice, devices or setup. Starting voice is user initiated. Composer drafts and native keybindings are not plugin capabilities.',
     inputSchema: schema(
       {
         action: {
@@ -68,7 +68,7 @@ export const TOOLS = [
           },
         },
       },
-      ['action']
+      []
     ),
   },
   {
@@ -132,7 +132,7 @@ function session(id: string): Promise<PluginSession> {
     const file = contextFile(id);
     if (!existsSync(file))
       throw new Error(
-        "LiveCode needs its SessionStart hook context. Review LiveCode's hooks in /hooks, then start or resume the session. If /hooks lists none, run livecode-codex install again."
+        "In this Codex session, type $live status to request its LiveCode session ID. If the ID is still missing, run livecode-codex doctor in your project terminal and follow the hook review steps it lists."
       );
     const context = object(JSON.parse(readFileSync(file, 'utf8'))) as unknown as HookInput;
     if (sessionId(context.session_id) !== id) throw new Error('Mismatched session context');
@@ -153,7 +153,7 @@ async function callTool(params: Record<string, unknown>, signal: AbortSignal): P
     args = object(params.arguments);
   const runtime = await session(sessionId(args.sessionId));
   if (name === 'live') {
-    const action = string(args.action);
+    const action = args.action === undefined ? 'toggle' : string(args.action).trim() || 'toggle';
     if (action === 'input') {
       if (args.images !== undefined && !Array.isArray(args.images))
         throw new Error('images must be an array');
@@ -167,7 +167,12 @@ async function callTool(params: Record<string, unknown>, signal: AbortSignal): P
         throw new Error(
           'The running voice frontend did not accept this input. Check voice status, text mode and frontend capabilities.'
         );
-    } else await runtime.control(action);
+    } else {
+      await runtime.control(action);
+      if (action === 'status') runtime.recordSetup('status');
+      if (['toggle', 'start'].includes(action) && runtime.controller.running)
+        runtime.recordSetup('call');
+    }
   } else if (name === 'listen')
     return runtime.listen(
       args.timeoutSeconds === undefined ? 25 : number(args.timeoutSeconds),

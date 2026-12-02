@@ -819,9 +819,19 @@ setup_codex() {
       return
     fi
   fi
-  if codex plugin list 2>/dev/null | grep -q 'livecode-codex@livecode'; then
+  if codex plugin list --marketplace livecode --json 2>/dev/null | node -e '
+    const fs = require("node:fs"), path = require("node:path"), os = require("node:os");
+    try {
+      const plugin = JSON.parse(fs.readFileSync(0, "utf8")).installed.find(p => p.pluginId === "livecode-codex@livecode" && p.enabled);
+      if (!plugin || plugin.source?.path !== process.argv[1]) process.exit(1);
+      const cache = path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "plugins/cache/livecode/livecode-codex", plugin.version);
+      const current = [".codex-plugin/plugin.json", ".mcp.json", "skills/live/SKILL.md", "hooks/hooks.json"].every(file =>
+        fs.readFileSync(path.join(cache, file)).equals(fs.readFileSync(path.join(plugin.source.path, file))));
+      process.exit(current ? 0 : 1);
+    } catch { process.exit(1); }
+  ' "$ABS_CODEX/plugin"; then
     ok "Codex CLI already lists livecode-codex@livecode"
-    skip "livecode-codex install (plugin already registered; run it again after changes under harness/hosts/codex-cli/plugin/)"
+    skip "livecode-codex install (installed copy is current)"
   else
     say "  Registers the plugin with Codex CLI: codex plugin marketplace add <plugin folder>, then"
     say "  codex plugin add livecode-codex@livecode (Codex CLI copies it under \$CODEX_HOME/plugins/cache)."
@@ -832,7 +842,7 @@ setup_codex() {
       todo "Codex CLI: livecode-codex install"
     fi
   fi
-  todo "Codex CLI: start it, open /hooks and enable LiveCode's seven hooks (SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Stop, Interrupt, SessionEnd); only you can do this. Turn off Codex CLI's own voice mode, then \$live start"
+  todo "Codex CLI: in your project terminal, run livecode-codex doctor --test. Follow its next step, then open Codex and type \$live."
 }
 
 dsh_running() {

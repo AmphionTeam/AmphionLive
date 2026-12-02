@@ -13,15 +13,17 @@ function page(computer = false) {
   const labels: Array<{textContent: string}> = [];
   const input = {value: ''};
   const form = new EventTarget();
+  const openAudioPath = vi.fn();
   const state = {call, release: (_send: boolean) => {}, VOICE_HOLD_MS: 700, Date, setTimeout, clearTimeout,
-    $: (id: string) => id === 'text' ? input : form, tr: (key: string) => key, toast: vi.fn(),
+    $: (id: string) => id === 'text' ? input : form, tr: (key: string) => key, toast: vi.fn(), openAudioPath,
+    audioPath: (text: string) => /\.wav$/.test(text) ? {path: text, name: text.split('/').pop()} : undefined,
     addCaption: () => {
       const label = {textContent: ''};
       labels.push(label);
       return {head: {firstChild: label}, el: {classList: {add: vi.fn()}}};
     }};
   runInNewContext(release + '\n' + submit + '\nthis.release = (send = true) => releaseAttachments(call, send);', state);
-  return {call, labels, sendText, release: state.release, paste: (text: string) => {
+  return {call, labels, sendText, openAudioPath, release: state.release, paste: (text: string) => {
     input.value = text;
     form.dispatchEvent(new Event('submit'));
   }};
@@ -34,6 +36,14 @@ it('sends an idle paste immediately and routes an attached computer immediately'
     p.paste('hello');
     expect(p.sendText.mock.calls).toEqual([['hello']]);
   }
+});
+
+it('takes a pasted audio path as a voice sample, never as text for the model', () => {
+  const p = page();
+  p.paste('/Users/a/clip.wav');
+  expect(p.sendText).not.toHaveBeenCalled();
+  expect(p.openAudioPath).toHaveBeenCalledWith({path: '/Users/a/clip.wav', name: 'clip.wav'});
+  expect(p.labels).toEqual([]);
 });
 
 it('delivers an overlapping paste once after both speakers finish', () => {

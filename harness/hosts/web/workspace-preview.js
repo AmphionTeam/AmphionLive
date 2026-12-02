@@ -445,29 +445,45 @@ const PAGE_TIMEOUT_MS = 4000;
  * One tool call run by the workspace's page in the preview iframe (a game, or a folder the person added): posted as
  * {type: 'amphion.tool', id, name, arguments}, answered with {type: 'amphion.tool.result', id, result} from the
  * preview origin. The Configuration tab shows a page how to answer.
+ * The page may be loading, or load again before it answers: a finished build reloads it, .navigate.json shows it,
+ * often just as the person tries it. So a loading page is asked once it has loaded, and each page that loads before
+ * the answer is asked again.
  */
 function callPage(frame, call) {
-  const target = frame?.contentWindow;
-  if (!target) return Promise.resolve({ok: false, error: 'the page is not open'});
+  if (!frame?.contentWindow || !frame.getAttribute('src')) return Promise.resolve({ok: false, error: 'the page is not open'});
   const id = `g${++pageCalls}`;
+  const ask = () => frame.contentWindow?.postMessage({type: 'amphion.tool', id, name: call.name, arguments: call.arguments ?? {}},
+    transport.previewUrl ? '*' : demo.origin);
+  const deadline = Date.now() + 3 * PAGE_TIMEOUT_MS;
   return new Promise(resolve => {
+    let timer;
     const done = result => {
       clearTimeout(timer);
       window.removeEventListener('message', onMessage);
+      frame.removeEventListener('load', onLoad);
       resolve(result);
+    };
+    const wait = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => done({ok: false, error: 'the page did not answer'}),
+        Math.max(0, Math.min(PAGE_TIMEOUT_MS, deadline - Date.now())));
     };
     // A hosted preview is sandboxed (opaque origin): a call addressed to the app's origin never arrives, and the
     // answer comes from "null". So the answer must come from the very window asked, whatever its origin.
     const onMessage = event => {
       const message = event.data;
-      if (event.source === target && message?.type === 'amphion.tool.result' && message.id === id) {
+      if (event.source === frame.contentWindow && message?.type === 'amphion.tool.result' && message.id === id) {
         done(message.result && typeof message.result === 'object' ? message.result : {ok: false, error: 'no result'});
       }
     };
-    const timer = setTimeout(() => done({ok: false, error: 'the page did not answer'}), PAGE_TIMEOUT_MS);
+    const onLoad = () => {
+      ask();
+      wait();
+    };
     window.addEventListener('message', onMessage);
-    target.postMessage({type: 'amphion.tool', id, name: call.name, arguments: call.arguments ?? {}},
-      transport.previewUrl ? '*' : demo.origin);
+    frame.addEventListener('load', onLoad);
+    wait();
+    if (frame.dataset.loading !== '1') ask();
   });
 }
 
@@ -587,6 +603,7 @@ export class WorkspacePreview {
     this.body = element('div', 'preview-body');
     this.frame = element('iframe', 'preview-frame');
     this.frame.title = t('frame.title');
+    this.frame.addEventListener('load', () => delete this.frame.dataset.loading); // callPage waits for it
     this.code = element('pre', 'code-view');
     this.code.tabIndex = 0;
     this.image = element('img', 'preview-image');
@@ -722,6 +739,7 @@ export class WorkspacePreview {
     if (!url.searchParams.has('lang')) url.searchParams.set('lang', language === 'zh-CN' ? 'zh' : 'en');
     const path = url.pathname + url.search + url.hash;
     this.frame.src = fresh && !transport.previewUrl ? `${demo.origin}/__reset?next=${encodeURIComponent(path)}` : url.origin + path;
+    this.frame.dataset.loading = '1';
     this.openLink.href = this.pageUrl(this.page);
   }
 
