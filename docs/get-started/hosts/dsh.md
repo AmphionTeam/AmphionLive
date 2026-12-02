@@ -262,7 +262,7 @@ start it, set it for your user in PowerShell, then quit DSH fully and start it a
 
 | Platform | DSH | Status |
 | --- | --- | --- |
-| macOS arm64 | DSH desktop 0.2.0-rc.2 | Verified in the official app |
+| macOS arm64 | DSH desktop 0.2.0-rc.2 | Verified in the official app; the menu-bar icon, the pet's face as the icon and the AmphionLive name not checked yet |
 | Windows x64 | DSH desktop 0.2.2-rc.5 | Verified in the official app from a source install: voice, a delegated task with a spoken result, barge-in, the pet and the voice window; **F8** push-to-talk not checked |
 | Linux x64 | DSH desktop | Expected to work, not verified |
 | macOS x64 | Any | Not supported: no audio sidecar package |
