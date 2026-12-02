@@ -96,6 +96,7 @@ let previewOn = false; // preview mode: the call's page fills the area beside th
 let previewFull = false; // and the conversation hidden: the page alone, with subtitles
 let settingsTab = 'frontend';
 let controlOk = false;
+let controlChecked = false; // the token from the Local setup link has been tried (setupControl)
 let appToolsOn = pref.get(PREFS.appTools) !== 'off'; // the voice model's tools for this page (app-tools.js)
 let adminView;
 let memoryView;
@@ -440,6 +441,7 @@ async function setupControl() {
   });
   const ok = await controlView.available();
   controlOk = ok;
+  controlChecked = true;
   refreshAgents(); // with the token, the coding agents here can take delegated tasks
   $('controlFrontend').hidden = $('controlBackend').hidden = !ok;
   // With 本机配置 the guides live in its host list (each host's Set up); the card keeps only how to connect.
@@ -664,7 +666,9 @@ function renderDelegationCard() {
   $('delegationState').textContent = waiting ? tr('delegation.checking')
     : on ? (execution === 'server' ? tr('delegation.onServer', {state: $('hostedStatus').textContent})
       : agent ? tr('delegation.onComputer', {name: agentTitle(agent), state: agentState(agent).text}) : tr('agent.pick'))
-      : ready ? tr('delegation.off') : tr(methods.local && !agentsAvailable ? 'delegation.localOnly' : 'delegation.unavailable');
+      : ready ? tr('delegation.off') : tr(!methods.local || agentsAvailable ? 'delegation.unavailable'
+        // a tab still holding the link of an earlier launch (each launch has its own token)
+        : controlToken && controlChecked && !controlOk ? 'delegation.staleLink' : 'delegation.localOnly');
   $('delegationCard').dataset.on = String(on);
 }
 
@@ -940,8 +944,9 @@ function selectWorkspace(workspace, agent) {
     renderWorkspacePage();
     toast(tr('ws.picked', {name: workspace.title}));
     // A build scene (the blank project, the to-do list ...) is built by the backend: picking one turns delegation on,
-    // where a backend is there to do it (never a detour to its settings).
-    if (workspace.kind === 'build' && mode !== 'delegation' && !call && backendReady()) setDelegation(true);
+    // where a backend is there to do it (never a detour to its settings) and can work in it (the account's own copy;
+    // a starter as it ships, as on serve.mjs, is read-only).
+    if (workspace.kind === 'build' && workspace.live && mode !== 'delegation' && !call && backendReady()) setDelegation(true);
     return;
   }
   // A demo deployment: the workspace is its computer.
@@ -1934,7 +1939,7 @@ function startCall({stay = false, plain = false} = {}) {
       }
       return;
     }
-    const notice = tr(target.workspace.live ? 'demo.buildNeedsServer' : 'demo.starterOnly');
+    const notice = tr(target.workspace.live ? 'demo.buildNeedsServer' : methods.local ? 'demo.starterLocal' : 'demo.starterOnly');
     if (stay) toast(notice);
     return readyNotice(notice, 'info');
   }
@@ -3266,6 +3271,7 @@ async function pasteVoice(file) {
   cap.head.firstChild.textContent = tr('caption.youPastedAudio');
   cap.el.classList.add('attached');
   useClone(sample);
+  selectVoice('clone'); // the voice from now on, as one chosen in Settings or by voice: the next calls keep it
   if (!current.session.update({voiceSample: sample.pcm})) {
     toast(tr('voice.pasteNextCall'), 6000);
     return;
