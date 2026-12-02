@@ -72,13 +72,13 @@ const NO_SWITCHES: ModSwitches = {
 const VOICE_GUIDANCE_ID = 'livecode-voice';
 
 /** The voice frontend speaks; this is added to the system prompt while it listens. */
-const VOICE_GUIDANCE = `LiveCode voice session: the user is talking to you through a voice assistant that speaks your progress and results aloud.
+const VOICE_GUIDANCE = `AmphionLive voice session: the user is talking to you through a voice assistant that speaks your progress and results aloud.
 - During longer work, include brief user-facing progress text in your assistant messages between tool calls, so the user hears what you are doing without watching the screen. Before each new step or after a meaningful finding, write one short sentence saying what you found or what you do next. Do not narrate routine commands.
 - Open your final reply with a one- or two-sentence plain-language summary that works when heard. Keep code, paths, and logs below it, only where they help.
 - Ask any clarifying question in ordinary assistant text.`;
 
 const SAY_DESCRIPTION =
-  'Say something to the user through the LiveCode voice assistant, even while they are not watching the screen. ' +
+  'Say something to the user through the AmphionLive voice assistant, even while they are not watching the screen. ' +
   'Use kind "remind" for a reminder the user asked for, and "report" for a short update on long-running work. ' +
   'Keep the message to one or two plain sentences that work when heard.';
 
@@ -504,7 +504,7 @@ async function settle($: EngineInterface, id: number, value: unknown): Promise<v
 /** The person's `/live` action opens the pane its questions will show in. */
 async function holdPane($: EngineInterface): Promise<void> {
   paneHeld = true;
-  await $.ui.open({id: DIALOG_PANE, title: 'LiveCode', focus: true, closeOnEscape: true, rows: 4});
+  await $.ui.open({id: DIALOG_PANE, title: 'AmphionLive', focus: true, closeOnEscape: true, rows: 4});
 }
 
 /** The host finished the action: the pane goes unless a question still shows. */
@@ -718,7 +718,7 @@ export const register: Register = on => {
             message: typeof input.message === 'string' ? input.message : '',
           })
         : {};
-      const text = said.text ?? 'LiveCode voice is off; nothing was said.';
+      const text = said.text ?? 'AmphionLive voice is off; nothing was said.';
       return said.text === undefined || said.isError
         ? {isError: true, result: text, text}
         : {result: text, text};

@@ -295,6 +295,23 @@ describe('LivecodeClientVoice', () => {
     await voice.dispose();
   });
 
+  it('takes the pet back to its conversation when its window regains focus with voice off', async () => {
+    const {deps, streams} = makeDeps(['sa'], 'sa');
+    const voice = new LivecodeClientVoice(deps);
+    await flush();
+    streams[0].push(snapshotFrame(viewFor('sa', 'off')));
+    await flush();
+    window.dispatchEvent(new Event('focus'));
+    expect(streams[0].restartCount).toBe(1);
+    streams[0].push(snapshotFrame(viewFor('sa', 'on')));
+    await flush();
+    window.dispatchEvent(new Event('focus'));
+    expect(streams[0].restartCount).toBe(1); // a running voice stays where it is
+    await voice.dispose();
+    window.dispatchEvent(new Event('focus'));
+    expect(streams[0].restartCount).toBe(1);
+  });
+
   it('inspects both the invocation envelope and the result kind for controls', async () => {
     const envelopes: CommandEnvelope[] = [
       {ok: false, error: {message: 'transport lost'}},
@@ -906,25 +923,50 @@ describe('MicButton', () => {
   });
 
   it.each(['open', 'push'] as const)(
-    'switches %s mode through the composer and shares the host key',
+    'stops voice on a tap in %s mode, never turning push-to-talk on, and shares the host key',
     async talkMode => {
       const setTalkMode = vi.fn(async () => null);
+      const stop = vi.fn(async () => null);
       const {container, unmount} = await renderMic({
         snapshot: readySnapshot({...viewFor('sa', 'on'), talkMode, pttKey: 'F10'}),
-        controls: fakeControls({setTalkMode}),
+        controls: fakeControls({setTalkMode, stop}),
       });
       const button = container.querySelector<HTMLButtonElement>('.livecode-mic')!;
-      expect(button.getAttribute('aria-label')).toBe(
-        en[talkMode === 'push' ? 'ptt.disable' : 'ptt.enable']
-      );
-      expect(button.getAttribute('aria-pressed')).toBe(String(talkMode === 'push'));
+      expect(button.getAttribute('aria-label')).toBe(en['mic.stop']);
       if (talkMode === 'push') expect(button.title).toContain(t('ptt.hint', {key: 'F10'}));
       expect(button.querySelector('line')).toBeNull();
       await act(async () => button.click());
-      expect(setTalkMode).toHaveBeenCalledWith(talkMode === 'push' ? 'open' : 'push');
+      expect(stop).toHaveBeenCalledTimes(1);
+      expect(setTalkMode).not.toHaveBeenCalled();
       await unmount();
     }
   );
+
+  it('starts voice on a tap with an open microphone, leaving push-to-talk first', async () => {
+    const calls: string[] = [];
+    const controls = fakeControls({
+      setTalkMode: async mode => {
+        calls.push(`mode ${mode}`);
+        return null;
+      },
+      start: async () => {
+        calls.push('start');
+        return null;
+      },
+    });
+    for (const talkMode of ['open', 'push'] as const) {
+      calls.length = 0;
+      const {container, unmount} = await renderMic({
+        snapshot: readySnapshot({...viewFor('sa', 'off'), talkMode}),
+        controls,
+      });
+      const button = container.querySelector<HTMLButtonElement>('.livecode-mic')!;
+      expect(button.getAttribute('aria-label')).toBe(en['mic.start']);
+      await act(async () => button.click());
+      expect(calls).toEqual(talkMode === 'push' ? ['mode open', 'start'] : ['start']);
+      await unmount();
+    }
+  });
 
   it('stays retryable after a failed command instead of dead-ending', async () => {
     const base = readySnapshot(viewFor('sa', 'off'));

@@ -133,7 +133,7 @@ export class LiveCodeHost {
       text: said
         ? 'The voice will tell the user.'
         : text
-          ? 'LiveCode voice is off; nothing was said.'
+          ? 'AmphionLive voice is off; nothing was said.'
           : 'The message was empty; nothing was said.',
       isError: !said,
     };
@@ -145,7 +145,7 @@ export class LiveCodeHost {
       await this.controller.stop();
       await this.controller.exportsDone();
     } finally {
-      this.link.close('LiveCode is shutting down');
+      this.link.close('AmphionLive is shutting down');
     }
   }
 }

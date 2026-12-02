@@ -1,10 +1,11 @@
 /**
  * The conversation composer microphone button. It reads the shared voice
  * channel (one stream for composer and window) through the `voice` hook and
- * runs explicit /live commands — start and PTT mode changes are distinct actions, and
- * a command is only treated as accepted when the invocation envelope and the
- * result kind both say success. There is no toggle fallback; a failed attempt
- * keeps its action so the button stays retryable.
+ * runs explicit /live commands: a tap starts voice with an open microphone and the
+ * next tap stops it (push-to-talk is only for /live ptt on). A command is only
+ * treated as accepted when the invocation envelope and the result kind both say
+ * success. There is no toggle fallback; a failed attempt keeps its action so the
+ * button stays retryable.
  */
 import {useLayoutEffect, useRef, useState, type ReactElement} from 'react';
 import {showComposerPlaceholder} from './composer-placeholder.js';
@@ -91,7 +92,9 @@ export function MicButton({
   } else if (lifecycle === 'off') {
     title = t('mic.start');
     tone = 'off';
-    action = () => run(controls.start);
+    // A tap means an open microphone, even after /live ptt on.
+    action = () =>
+      run(async () => (pushMode ? await controls.setTalkMode('open') : null) ?? controls.start());
   } else if (lifecycle === 'connecting') {
     title = t('mic.cancelStart');
     tone = 'on';
@@ -100,14 +103,10 @@ export function MicButton({
     title = t('mic.stopping');
     tone = 'on';
     action = null;
-  } else if (pushMode) {
-    title = t('ptt.disable');
-    tone = 'push';
-    action = () => run(() => controls.setTalkMode('open'));
   } else {
-    title = t('ptt.enable');
-    tone = 'on';
-    action = () => run(() => controls.setTalkMode('push'));
+    title = t('mic.stop');
+    tone = pushMode ? 'push' : 'on';
+    action = () => run(controls.stop);
   }
 
   const reason =
@@ -135,7 +134,6 @@ export function MicButton({
       }
       title={hint === null ? title : `${title} · ${hint}`}
       aria-label={title}
-      aria-pressed={lifecycle === 'on' ? pushMode : undefined}
       onClick={action ?? undefined}
     >
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">

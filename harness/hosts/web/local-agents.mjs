@@ -4,7 +4,8 @@
  * own protocol, and their progress comes back as the task.update records a computer sends through the gateway
  * (task-card.js), so the page shows them the same way.
  *
- *   GET  /control/agents                          -> {ok, folder, agents: [{id, name, ready, version?, reason?}]}
+ *   GET  /control/agents                          -> {ok, folder, agents: [{id, name, ready, version?, reason?, apps?}]}
+ *                                                    (apps: Codex has its Chrome, browser or computer-use plugin on)
  *   POST /control/agents/<pi|codex>/tasks {call, text, workspace?}
  *                                                 -> {ok, task_id, steered}: a new task, or the running one steered
  *   GET  /control/agents/events?call=&after=      -> {ok, events, next}: the call's records after `after`, waiting up to
@@ -23,7 +24,7 @@
  */
 import {execFile, spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
-import {mkdir} from 'node:fs/promises';
+import {mkdir, readFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 
@@ -55,9 +56,13 @@ function resultText(status, text) {
   return text ? `result failed\n${clip(text, 300)}` : 'result failed';
 }
 
-/** The task as the agent gets it: the user's request, and how its answer will be heard. */
+/**
+ * The task as the agent gets it: the user's request, how its answer will be heard, and a note before each main step,
+ * which the voice reads when the user asks how it is going (app.js: progressReply).
+ */
 function taskPrompt(text) {
-  return `${text}\n\n(Asked by voice through AmphionLive, a voice assistant. The user hears your final message read `
+  return `${text}\n\n(Asked by voice through AmphionLive, a voice assistant. Before each main step, write one short `
+    + 'sentence saying what you are doing: the user may ask how it is going. The user hears your final message read '
     + "aloud: end with a short plain answer in the user's language, saying what you did or found. No tables.)";
 }
 
@@ -342,13 +347,19 @@ export function createLocalAgents({gate, folderOf = async () => undefined, home 
   const calls = new Map();
   const tasks = new Map(); // task id -> call
 
+  /** Whether Codex reaches the user's apps: one of its Chrome, browser or computer-use plugins is enabled. */
+  async function codexApps() {
+    const text = await readFile(join(env.CODEX_HOME || join(homedir(), '.codex'), 'config.toml'), 'utf8').catch(() => '');
+    return /\[plugins\."(?:chrome|browser|computer-use|unified-computer-use)@[^"]*"\]\s*\n\s*enabled\s*=\s*true/.test(text);
+  }
+
   async function agents() {
     const list = await Promise.all(Object.entries(BACKENDS).map(async ([id, {name, command}]) => {
       const version = await run(command, ['--version']).then(out => clip(out.split('\n')[0], 60), () => undefined);
       if (!version) return {id, name, ready: false, reason: 'not_installed'};
       if (id === 'codex' && !/logged in/i.test(await run('codex', ['login', 'status']).catch(e => `${e.stdout ?? ''}${e.stderr ?? ''}`)))
         return {id, name, ready: false, version, reason: 'signed_out'};
-      return {id, name, ready: true, version};
+      return {id, name, ready: true, version, ...(id === 'codex' ? {apps: await codexApps()} : {})};
     }));
     return {ok: true, folder: home, agents: list};
   }

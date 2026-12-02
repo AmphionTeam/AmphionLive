@@ -24,8 +24,8 @@ export const DEFAULT_FRONTEND = 'openai-realtime';
  * owns the model, and the OpenAI default would name one it never runs.
  */
 export const FRONTEND_MODEL_NAMES: Readonly<Record<string, string>> = {
-  'amphionlive-1': 'FlexiSLM',
-  'amphionlive-1-qa': 'FlexiSLM',
+  'amphionlive-1': 'AmphionLive-1.0',
+  'amphionlive-1-qa': 'AmphionLive-1.0',
 };
 
 export const PROTOCOLS: readonly RealtimeProtocol[] = [

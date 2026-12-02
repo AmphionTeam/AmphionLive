@@ -167,8 +167,8 @@ export class LiveCodeController {
       const elsewhere = this.agent !== undefined && this.agent.id !== agent.id;
       await this.stop();
       return elsewhere
-        ? 'LiveCode voice stopped in another conversation. Run /live again to start it here.'
-        : 'LiveCode voice stopped.';
+        ? 'AmphionLive voice stopped in another conversation. Run /live again to start it here.'
+        : 'AmphionLive voice stopped.';
     }
     return await this.start(agent);
   }
@@ -195,7 +195,7 @@ export class LiveCodeController {
     }
     return this.recordingNotice(
       agent,
-      `LiveCode typed input is ${this.runtime.typedInput ? 'on' : 'off'}.`
+      `AmphionLive typed input is ${this.runtime.typedInput ? 'on' : 'off'}.`
     );
   }
 
@@ -207,15 +207,15 @@ export class LiveCodeController {
     return this.recordingNotice(
       agent,
       enabled
-        ? `LiveCode recording is on${running ? ' from the next session' : ''}. Every /live session is recorded as a dataset.`
-        : `LiveCode recording is off${running && this.recorder ? ' from the next session' : ''}.`
+        ? `AmphionLive recording is on${running ? ' from the next session' : ''}. Every /live session is recorded as a dataset.`
+        : `AmphionLive recording is off${running && this.recorder ? ' from the next session' : ''}.`
     );
   }
 
   async reportRecording(agent: DshAgent): Promise<string> {
     return this.recordingNotice(
       agent,
-      `LiveCode recording is ${this.recordingEnabled ? 'on' : 'off'}. Use /live record ${this.recordingEnabled ? 'off' : 'on'} to switch.`
+      `AmphionLive recording is ${this.recordingEnabled ? 'on' : 'off'}. Use /live record ${this.recordingEnabled ? 'off' : 'on'} to switch.`
     );
   }
 
@@ -229,8 +229,8 @@ export class LiveCodeController {
     return this.recordingNotice(
       agent,
       mode === 'pet'
-        ? 'LiveCode UI mode is pet (direct pet conversation).'
-        : 'LiveCode UI mode is plain (window without character).'
+        ? 'AmphionLive UI mode is pet (direct pet conversation).'
+        : 'AmphionLive UI mode is plain (window without character).'
     );
   }
 
@@ -239,7 +239,7 @@ export class LiveCodeController {
     const other: LivecodeUiMode = mode === 'pet' ? 'plain' : 'pet';
     return this.recordingNotice(
       agent,
-      `LiveCode UI mode is ${mode}. Use /live mode ${other} to switch.`
+      `AmphionLive UI mode is ${mode}. Use /live mode ${other} to switch.`
     );
   }
 
@@ -350,7 +350,7 @@ export class LiveCodeController {
       if (this.disposed || generation !== this.followGeneration || this.running) return;
       await this.start(agent);
     })().catch(error =>
-      console.error('LiveCode could not move voice to this conversation:', error)
+      console.error('AmphionLive could not move voice to this conversation:', error)
     );
   }
 
@@ -361,7 +361,7 @@ export class LiveCodeController {
   showDesktop(agent: DshAgent): void {
     void this.attachDesktop(agent).catch(error => {
       if (this.disposed) return;
-      console.error('LiveCode desktop pet failed to start:', error);
+      console.error('AmphionLive desktop pet failed to start:', error);
       this.retryDesktop();
     });
   }
@@ -392,7 +392,7 @@ export class LiveCodeController {
       this.desktopRetry = undefined;
       if (this.disposed || !this.desktopAgent) return;
       void this.attachDesktop(this.desktopAgent).catch(error => {
-        console.error('LiveCode desktop recovery failed:', error);
+        console.error('AmphionLive desktop recovery failed:', error);
         this.retryDesktop();
       });
     }, delay);
@@ -470,16 +470,16 @@ export class LiveCodeController {
   }
 
   async start(agent: DshAgent): Promise<string> {
-    if (this.disposed) throw new Error('LiveCode controller is disposed');
+    if (this.disposed) throw new Error('AmphionLive controller is disposed');
     const requestedGeneration = this.runtime.controlGeneration;
     if (this.stopPromise) {
       await this.stopPromise;
       if (requestedGeneration !== this.runtime.controlGeneration)
-        return 'LiveCode start cancelled.';
+        return 'AmphionLive start cancelled.';
     }
     if (this.session || this.startPromise) {
-      if (this.agent?.id === agent.id) return 'LiveCode voice is already on.';
-      return 'LiveCode voice is already on in another session. Stop it first with /live stop.';
+      if (this.agent?.id === agent.id) return 'AmphionLive voice is already on.';
+      return 'AmphionLive voice is already on in another session. Stop it first with /live stop.';
     }
     const record = this.recordingEnabled;
     const generation = ++this.startGeneration;
@@ -488,10 +488,10 @@ export class LiveCodeController {
     try {
       await starting;
       return record
-        ? 'LiveCode voice on, recording this session as a dataset.'
-        : 'LiveCode voice on.';
+        ? 'AmphionLive voice on, recording this session as a dataset.'
+        : 'AmphionLive voice on.';
     } catch (error) {
-      if (error instanceof StartCancelled) return 'LiveCode start cancelled.';
+      if (error instanceof StartCancelled) return 'AmphionLive start cancelled.';
       throw error;
     } finally {
       if (this.startPromise === starting) this.startPromise = undefined;
@@ -513,14 +513,14 @@ export class LiveCodeController {
   setExternalSurface(enabled: boolean): string {
     this.runtime.setExternalSurface(enabled);
     return enabled
-      ? 'LiveCode presentation delegated to external pet. Use /live surface builtin to restore.'
-      : 'LiveCode built-in presentation restored.';
+      ? 'AmphionLive presentation delegated to external pet. Use /live surface builtin to restore.'
+      : 'AmphionLive built-in presentation restored.';
   }
 
   async stop(): Promise<string> {
     if (this.stopPromise) {
       await this.stopPromise;
-      return 'LiveCode voice stopped.';
+      return 'AmphionLive voice stopped.';
     }
     const wasRunning = this.running;
     this.startGeneration += 1;
@@ -560,7 +560,7 @@ export class LiveCodeController {
     this.stopPromise = stopping;
     try {
       await stopping;
-      return wasRunning ? 'LiveCode voice stopped.' : 'LiveCode voice is not on.';
+      return wasRunning ? 'AmphionLive voice stopped.' : 'AmphionLive voice is not on.';
     } finally {
       if (this.stopPromise === stopping) this.stopPromise = undefined;
     }
@@ -569,7 +569,7 @@ export class LiveCodeController {
   async reportTalkMode(agent: DshAgent): Promise<string> {
     return this.recordingNotice(
       agent,
-      `LiveCode PTT is ${this.talkMode === 'push' ? 'on' : 'off'}. Key: ${this.runtime.pttKey}. Use /live ptt on|off.`
+      `AmphionLive PTT is ${this.talkMode === 'push' ? 'on' : 'off'}. Key: ${this.runtime.pttKey}. Use /live ptt on|off.`
     );
   }
 
@@ -581,12 +581,12 @@ export class LiveCodeController {
     if (this.startPromise) await this.startPromise.catch(() => undefined);
     if (this.stopPromise) await this.stopPromise.catch(() => undefined);
     const session = this.session;
-    if (!session) return 'LiveCode voice is not on.';
+    if (!session) return 'AmphionLive voice is not on.';
     if (this.agent && this.agent.id !== agent.id)
       throw new Error('Voice belongs to another session.');
     if (!session.setMuted) return 'Microphone mute is not available in this session.';
     await session.setMuted(muted);
-    return muted ? 'LiveCode microphone muted.' : 'LiveCode microphone unmuted.';
+    return muted ? 'AmphionLive microphone muted.' : 'AmphionLive microphone unmuted.';
   }
 
   async setTalkMode(agent: DshAgent, mode: TalkMode): Promise<string> {
@@ -657,7 +657,7 @@ export class LiveCodeController {
   /** Lets the user pick devices through the host question surface. */
   async selectDevices(agent: DshAgent): Promise<string> {
     if (this.session || this.startPromise || this.stopPromise) {
-      return 'Stop LiveCode voice before picking devices.';
+      return 'Stop AmphionLive voice before picking devices.';
     }
     let audio: AudioEngine | undefined;
     try {
@@ -691,7 +691,7 @@ export class LiveCodeController {
   /** Lets the user pick the voice timbre used by the next session. */
   async selectVoice(agent: DshAgent): Promise<string> {
     if (this.session || this.startPromise || this.stopPromise) {
-      return 'Stop LiveCode voice before picking a voice.';
+      return 'Stop AmphionLive voice before picking a voice.';
     }
     const userQuestions = this.ctx.get('userQuestions') as DshUserQuestions | undefined;
     const voice = await selectVoice(userQuestions, agent);
@@ -794,7 +794,7 @@ export class LiveCodeController {
         }
       }
       if (this.recorder) {
-        adapter.ui.notify(`Recording this LiveCode session to ${this.recorder.outDir}`, 'info');
+        adapter.ui.notify(`Recording this AmphionLive session to ${this.recorder.outDir}`, 'info');
       }
       // Pi probes with an empty draft too. It consumes no paste number or model input.
       const readsText = session.receiveUserInput?.({type: 'draft', typing: false}) === true;

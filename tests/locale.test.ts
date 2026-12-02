@@ -151,9 +151,9 @@ describe('a host in Chinese', () => {
     await controller.run('stop');
     await controller.run('ptt');
     expect(notices).toEqual([
-      'LiveCode voice is already off.',
-      'LiveCode 语音已经关闭。',
-      'LiveCode 按键说话已关闭。用 /live ptt on 切换。',
+      'AmphionLive voice is already off.',
+      'AmphionLive 语音已经关闭。',
+      'AmphionLive 按键说话已关闭。用 /live ptt on 切换。',
     ]);
   });
 
@@ -161,11 +161,11 @@ describe('a host in Chinese', () => {
     process.env.LIVECODE_LANGUAGE = 'zh-CN';
     refreshLanguage();
     const status = {state: 'hearing', muted: true, working: true} as const;
-    expect(statusLine(status, null, PLAIN, 'F8', 'FlexiSLM')).toBe(
-      '● LiveCode 正在听 · FlexiSLM · 麦克风已静音 · 工作中'
+    expect(statusLine(status, null, PLAIN, 'F8', 'AmphionLive-1.0')).toBe(
+      '● AmphionLive 正在听 · AmphionLive-1.0 · 麦克风已静音 · 工作中'
     );
     expect(footerText({status, levels: null, caption: null})).toBe(
-      '● LiveCode 正在听你说 · 麦克风已静音 · Claude 工作中'
+      '● AmphionLive 正在听你说 · 麦克风已静音 · Claude 工作中'
     );
   });
 });

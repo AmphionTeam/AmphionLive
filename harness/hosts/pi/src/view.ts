@@ -46,7 +46,7 @@ const STATE_VIEWS: Record<LiveState, {mark: string; color: PaintColor; meter?: b
   unavailable: {mark: '✕', color: 'error'},
 };
 
-/** The word after "LiveCode" in the footer; listening needs none. */
+/** The word after "AmphionLive" in the footer; listening needs none. */
 function stateLabel(state: LiveState): string | undefined {
   return state === 'listening' ? undefined : text(`state.${state}`);
 }
@@ -74,7 +74,7 @@ export function statusLine(
   model?: string
 ): string {
   const view = STATE_VIEWS[status.state];
-  const parts = [`${paint.fg(view.color, view.mark)} LiveCode`];
+  const parts = [`${paint.fg(view.color, view.mark)} AmphionLive`];
   const unheard = status.muted || status.talk === 'idle';
   // An unheard microphone still reports levels; its meter would suggest it is heard.
   if (view.meter && levels && !(unheard && status.state !== 'speaking')) {
@@ -97,7 +97,7 @@ export function statusLine(
 
 /** The footer while voice is off but connects when the agent has something to say. */
 export function standbyLine(paint: Paint, talkKey?: string): string {
-  const parts = [`${paint.fg('dim', '○')} LiveCode ${paint.fg('dim', text('state.standby'))}`];
+  const parts = [`${paint.fg('dim', '○')} AmphionLive ${paint.fg('dim', text('state.standby'))}`];
   if (talkKey) parts.push(paint.fg('dim', text('keyToTalk', {key: talkKey})));
   return parts.join(paint.fg('dim', ' · '));
 }

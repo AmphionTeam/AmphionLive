@@ -40,7 +40,7 @@ export interface FooterView {
 
 /**
  * LiveCode's part of the prompt footer, one line after the engine's own items
- * (`⏵⏵ auto mode on · 1 shell · ● LiveCode listening ▃ · › fix the tests`):
+ * (`⏵⏵ auto mode on · 1 shell · ● AmphionLive listening ▃ · › fix the tests`):
  * a state mark and word, one level meter for whichever side is audible, what
  * the person can do, and the speech in progress. Null when voice is off.
  */
@@ -51,7 +51,7 @@ export function footerText(view: FooterView): string | null {
     return text(standby.talk ? 'standbyTalk' : 'standby');
   }
   const state = STATE_VIEWS[status.state];
-  let head = `${state.mark} LiveCode ${text(`state.${status.state}`)}`;
+  let head = `${state.mark} AmphionLive ${text(`state.${status.state}`)}`;
   const unheard = status.muted || status.talk === 'idle';
   // An unheard microphone still reports levels; its meter would suggest it is heard.
   if (state.meter && levels && !(unheard && status.state !== 'speaking')) {

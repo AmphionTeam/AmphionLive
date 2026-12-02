@@ -1,5 +1,5 @@
 import {EventEmitter} from 'node:events';
-import {mkdtemp, rm, stat} from 'node:fs/promises';
+import {mkdir, mkdtemp, rm, stat, writeFile} from 'node:fs/promises';
 import {createServer, type Server} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {tmpdir} from 'node:os';
@@ -95,8 +95,11 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
 
   beforeAll(async () => {
     home = await mkdtemp(join(tmpdir(), 'amphionlive-local-agents-'));
+    // A Codex with its Chrome plugin on: it reaches the user's apps.
+    await mkdir(join(home, '.codex'));
+    await writeFile(join(home, '.codex', 'config.toml'), 'model = "m"\n\n[plugins."chrome@openai-bundled"]\nenabled = true\n');
     const agents = createLocalAgents({
-      gate: () => refuse, home: join(home, 'AmphionLive'), env: {},
+      gate: () => refuse, home: join(home, 'AmphionLive'), env: {CODEX_HOME: join(home, '.codex')},
       async folderOf(name: string) {
         return name === 'site' ? home : undefined;
       },
@@ -136,6 +139,7 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
   it('lists the agents that can take tasks', async () => {
     const data = await (await fetch(`${base}/control/agents`)).json();
     expect(data.agents.map((agent: Message) => [agent.id, agent.ready])).toEqual([['pi', true], ['codex', true]]);
+    expect(data.agents.find((agent: Message) => agent.id === 'codex').apps).toBe(true);
     expect(data.folder).toBe(join(home, 'AmphionLive'));
   });
 

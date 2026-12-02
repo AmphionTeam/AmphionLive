@@ -84,7 +84,6 @@ export function liveActions(shell: ActionShell): LiveAction[] {
     {value: 'record off', description: text('action.recordOff'), lab: true},
     {value: 'export', description: text('action.export'), lab: true},
     {value: 'mode', description: text('action.mode'), lab: true},
-    {value: 'qa', description: text('action.qa'), lab: true},
     {value: 'delegation', description: text('action.delegation'), lab: true},
   ];
 }

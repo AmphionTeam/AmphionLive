@@ -50,7 +50,7 @@ import type {LivecodeVoiceRuntime} from './voice-runtime.js';
 import {LIVE_EXPORT_COMMAND} from './export-log-protocol.js';
 
 /** Appended to the agent's system prompt while a voice session is listening. */
-export const VOICE_AGENT_GUIDANCE = `LiveCode voice session: the user is talking to you through a voice assistant that speaks your progress and results aloud.
+export const VOICE_AGENT_GUIDANCE = `AmphionLive voice session: the user is talking to you through a voice assistant that speaks your progress and results aloud.
 - During longer work, include brief user-facing progress text in your assistant messages between tool calls, so the user hears what you are doing without watching the screen. Before each new step or after a meaningful finding, write one short sentence saying what you found or what you do next. Do not narrate routine commands.
 - Open your final reply with a one- or two-sentence plain-language summary that works when heard. Keep code, paths, and logs below it, only where they help.
 - Ask any clarifying question in ordinary assistant text.`;
@@ -388,7 +388,7 @@ export class DshHarnessAdapter implements HarnessAdapter {
   async recordTranscript(entries: TranscriptEntry[]): Promise<void> {
     if (entries.length === 0) return;
     const text = entries
-      .map(entry => `${entry.role === 'user' ? 'User' : 'LiveCode'}: ${entry.text}`)
+      .map(entry => `${entry.role === 'user' ? 'User' : 'AmphionLive'}: ${entry.text}`)
       .join('\n');
     try {
       this.agent.inject(createUserMessage(text, TRANSCRIPT_SOURCE));

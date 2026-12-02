@@ -24,15 +24,19 @@ export interface SelectFrontendOptions {
 
 /**
  * The voice frontend for a session, the same for every host: the one named in
- * the LiveCode configuration, or the Codex voice login when none is.
+ * the configuration, or the Codex voice login when none is. Every host here is a
+ * coding harness, so it always delegates: AmphionLive's Q&A frontend (voice Q&A)
+ * runs as its delegation one; Q&A is the web page's.
  */
 export async function selectFrontend(options: SelectFrontendOptions): Promise<FrontendChoice> {
   if (!frontendConfigured(options)) return {provider: await options.codex()};
-  const realtime = resolveRealtimeOptions(
+  const resolved = resolveRealtimeOptions(
     options.realtime,
     !options.createFrontendProvider,
     options.configPath
   );
+  const realtime =
+    resolved.provider === 'amphionlive-1-qa' ? {...resolved, provider: 'amphionlive-1'} : resolved;
   const frontend: RealtimeProvider & Partial<Pick<RealtimeFrontend, 'configure'>> =
     options.createFrontendProvider
       ? options.createFrontendProvider(realtime)

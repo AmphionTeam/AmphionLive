@@ -42,7 +42,7 @@ shows a grey ✕ (**Not configured**).
 | --- | --- |
 | **Chat** | One stream holds the replies, your captions, the tools the assistant used and the backend's task cards (steps, files, output) as they arrive; the box under it (**Paste code or text while speaking**) sends pasted text without reading it aloud. The **Delegation ability** switch hands tasks to a backend; it is off until one is connected |
 | **Scenes** (场景) | **Demos** (a plain call, a site, a game, a blank project), **Service calls** (a store drawn at random from the 80 in the conversation's language; **Draw another** changes it; the description says who you are and who the assistant is) and **My scenes** (folders on this computer). Each has a **Description**, and tabs for its page, its **Configuration** (each tool pretty-printed as the system prompt gives it, then the verbatim system prompt) and its source files |
-| **Settings** | **Audio front end** (model, voice, voice clone, voice control, captions, audio; 本机配置's model server and shared voice settings when it is available) and **Agent backend** (connected computers, the server agent, the hosts on this computer). **Account** (keys, call history, memories, devices) is there only on the online service |
+| **Settings** | **Audio front end** (model, voice, voice clone, voice control, captions, audio; 本机配置's model server when it is available; on this computer the Model card also picks the hosts' voice model, with their voice and prompt language) and **Agent backend** (connected computers, the server agent, the hosts on this computer). **Account** (keys, call history, memories, devices) is there only on the online service |
 | **Help** | What each feature does; the voice model reads the same entries |
 
 The orb is the call. On the Chat page it is large, and you tap it (or **Start conversation**) to
@@ -175,7 +175,7 @@ to each record. The standalone browser mode has no account call-history service.
 
 `serve.mjs` also serves a local control center, 本机配置, for the computer it runs on. It
 lets you set up Pi, DSH, Codex CLI and Claude Code, check the model servers and choose
-the voice settings all four hosts use. The hosted page also shows installation and
+the voice model all four hosts use, under **Settings → Audio front end → Model**. The hosted page also shows installation and
 first-call guides for each host. On the hosted page, a call delegates to a computer
 connected to the account gateway (Pi or DSH with `/live remote on`); on the page
 `serve.mjs` serves, it delegates to Pi or Codex CLI on the same computer (below).
@@ -219,14 +219,14 @@ Local setup (this launch only, keep it private): http://localhost:8790/app/#cont
 The second line is in Chinese when `LIVECODE_LANGUAGE` or the shell's locale is Chinese.
 
 Opened from that link, the page goes straight to **Settings → Agent backend**, where the host
-plugins are; the model server and the shared voice settings are under **Settings → Audio
-front end**, in the same tab. The page opened without the link shows how to get it instead.
+plugins and their interface language are; the model server and the hosts' voice model are under
+**Settings → Audio front end**, in the same tab. The page opened without the link shows how to get it instead.
 
 | Section | What it does |
 | --- | --- |
 | Host plugins (各端插件) | Detects Pi, Claude Code, DSH and Codex CLI (on `PATH`, version) and whether AmphionLive is installed and loaded in each, with its version. Only one host is the agent backend at a time: the radio on a set-up host makes it the active one (Launch does too), and the header shows that one. **Set up** on a row holds every way to install into that host: the one-click install where it is offered, and from source, as a prompt to paste into a coding agent or as the commands to run yourself. A row opens to its details: the program, where AmphionLive loads from, the model its coding agent runs on and where that is set, and the voice front end. For Pi, **Launch** opens it in a new terminal window in a folder with voice already on (`LIVECODE_AUTOSTART=start`); **Sign in & launch** signs the computer in to the AmphionLive account first (`/live login`, see [Pi](pi.md#signing-in-to-an-amphionlive-account)) |
 | Model server (模型服务) | Probes `GET /healthz` of the model server `serve.mjs` forwards to and of the configured `frontend.websocketUrl`: ready, model not ready (503), needs a key (401) or unreachable, with the round-trip time. The ChatGPT voice login and cloud Realtime APIs are not probed |
-| Voice settings (语音设置（各端共用）) | Edits the `frontend` section of the user config: the voice model (ChatGPT voice login, AmphionLive-1 delegation or Q&A, OpenAI Realtime), the model address, the voice, the prompt language, and the API key; and the top-level `language`, the interface language of Pi, Claude Code, Codex CLI and the DSH pet (**Follow the system** removes the key) |
+| Interface language (界面语言) | Under **Configure hosts on this computer** (Backend): the top-level `language` of the user config, the interface language of Pi, Claude Code, Codex CLI and the DSH pet (**Follow the system** removes the key) |
 
 ### One config for every host
 

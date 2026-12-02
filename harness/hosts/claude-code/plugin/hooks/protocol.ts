@@ -163,8 +163,8 @@ export interface ModReply {
 }
 
 /** Heads the hidden row that writes the voice conversation back for the model. */
-export const VOICE_TRANSCRIPT_HEADER = '[LiveCode voice conversation]';
-const SPEAKERS = {user: 'User', assistant: 'LiveCode'} as const;
+export const VOICE_TRANSCRIPT_HEADER = '[AmphionLive voice conversation]';
+const SPEAKERS = {user: 'User', assistant: 'AmphionLive'} as const;
 
 /** The row `transcript` carries: the header, then one `Speaker: text` line per turn. */
 export function voiceTranscript(
@@ -190,7 +190,7 @@ export const DIALOG_ACTIONS: readonly string[] = [
  * `tests/adapter-claude-plugin.test.ts` keeps the two equal.
  */
 export const LIVE_ACTIONS: ReadonlyArray<{value: string; description: string; lab?: boolean}> = [
-  {value: 'setup', description: 'Turn the LiveCode switches on or off in one list'},
+  {value: 'setup', description: 'Turn the AmphionLive switches on or off in one list'},
   {value: 'start', description: 'Turn voice on'},
   {value: 'stop', description: 'Turn voice off'},
   {value: 'toggle', description: 'Turn voice on or off'},

@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 let root = dirname(fileURLToPath(import.meta.url));
 while (!existsSync(join(root, 'package.json'))) {
   const parent = dirname(root);
-  if (root === parent) throw new Error('Cannot locate the LiveCode package');
+  if (root === parent) throw new Error('Cannot locate the AmphionLive package');
   root = parent;
 }
 // The published package is the plugin itself; a checkout keeps it in plugin/.
@@ -28,7 +28,7 @@ if (action === 'doctor') {
   codex(['plugin', 'marketplace', 'add', plugin]);
   codex(['plugin', 'add', 'livecode-codex@livecode']);
   console.log(
-    'LiveCode installed. Run livecode-codex doctor --test to check your setup and see the next step.'
+    'AmphionLive installed. Run livecode-codex doctor --test to check your setup and see the next step.'
   );
 } else if (action === 'uninstall') codex(['plugin', 'remove', 'livecode-codex@livecode']);
 else {

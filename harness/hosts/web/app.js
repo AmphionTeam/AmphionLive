@@ -429,11 +429,11 @@ async function setupControl() {
     $('controlHint').hidden = false;
     return;
   }
-  // 本机配置 splits across the settings: the model server and the shared voice model under the front end, the host
-  // plugins and their updates under the backend.
+  // 本机配置 splits across the settings: the model servers under the front end (the hosts' voice model is the Model
+  // card's), the host plugins, their language and their updates under the backend.
   controlApi = new ControlApi(controlToken);
   controlView = new ControlView({alert: $('controlAlert'), hosts: $('controlHosts'), models: $('controlModels'),
-    settings: $('controlSettings'), updates: $('controlUpdates')}, controlApi, {
+    language: $('controlLanguage'), updates: $('controlUpdates')}, controlApi, {
     toast, icon, copy: text => copy(text, tr('copy.command')),
     confirm: ({title, body, action, note}) => confirmSheet({title, body, action, note}),
     chosenHost: () => chosenHost()?.id, chooseHost, installGuide,
@@ -554,7 +554,7 @@ async function refreshLocalAgents() {
   const data = controlOk ? await controlApi.call('GET', '/control/agents').catch(error => ({error})) : {};
   if (epoch !== agentsEpoch) return;
   agents = (data.agents ?? []).filter(a => a.ready).map(a => ({agent_id: `local:${a.id}`, kind: 'local', host: a.id,
-    name: tr('agent.local', {name: a.name}), online: true, busy: false, folder: data.folder}));
+    name: tr('agent.local', {name: a.name}), online: true, busy: false, folder: data.folder, apps: a.apps === true}));
   hosted = {enabled: false, state: 'disabled'};
   agentsAvailable = agents.length > 0;
   agentsLoading = false;
@@ -2040,7 +2040,22 @@ function sessionPlan(target = selectedTarget()) {
     else plan.memories = [...plan.memories, attachmentPrompt];
   }
   plan.memories = [...plan.memories, ...sessionHooks.flatMap(hook => hook(plan)?.memories ?? [])];
+  if (plan.computer?.kind === 'local') plan.memories = [...plan.memories, localAgentLine(plan.computer)];
   return plan;
+}
+
+/**
+ * What the agent on this computer can reach, for the model. Without it the model takes the backend for a coding
+ * agent in a folder and refuses the user's notes, apps and accounts itself (on H20's model, "check my Notion" was
+ * refused every time without such a line and handed over with it, while small talk stayed its own). It names only
+ * what the agent has: no app the agent has no connector for.
+ */
+function localAgentLine(agent) {
+  const name = agent.host === 'codex' ? 'Codex CLI' : 'Pi';
+  const apps = agent.apps ? ", and the user's signed-in Chrome and desktop apps" : '';
+  return `Your background agent is ${name} on the user's computer, with the user's files, command line and network${apps}. `
+    + "Hand it any request about the user's files, projects, notes, apps, accounts or anything to look up, even one you "
+    + 'doubt it can reach: it tries and reports what it found. Never refuse such a request yourself.';
 }
 
 /**
@@ -3108,6 +3123,12 @@ function runPageAppTool(current, session, frame) {
 async function runLocalDelegate(current, session, frame) {
   const {kind, text} = frame.arguments ?? {};
   const request = String(text ?? '').trim();
+  // "Are you still there?" while a task runs is a question for the model, not a new instruction for the agent.
+  if (current.localLive && kind !== 'cancel' && isCheckIn(request)) {
+    session.sendToolResult(progressReply(current.localStep, current.localNote));
+    toolCaption(frame, {state: 'answered', note: tr('tool.stillRunning')});
+    return;
+  }
   if (kind === 'cancel') {
     if (current.localTask) cancelLocalTask(current.localTask);
     toolCaption(frame, {state: 'delegated'});
@@ -3144,12 +3165,41 @@ async function followLocalTasks(current) {
       continue;
     }
     for (const record of data.events) {
-      if (record.type === 'task.update') renderTask(current, record);
-      else if (record.type === 'task.result') current.session?.sendToolResult(record.text);
+      if (record.type === 'task.update') {
+        renderTask(current, record);
+        current.localLive = record.status === 'running';
+        current.localStep = record.steps?.at(-1)?.text ?? current.localStep;
+        current.localNote = record.status === 'running' ? latestNote(record.summary) : '';
+      } else if (record.type === 'task.result') {
+        current.localLive = false;
+        current.session?.sendToolResult(record.text);
+      }
     }
     after = data.next ?? after;
   }
   current.localFollowing = false;
+}
+
+const CHECK_IN = new RegExp('^(?:hello|hi|hey|uh|um|嗯|呃|喂)*(?:areyou(?:still)?(?:there|here|working|searching|onit)|imstill(?:there|here)|'
+  + 'anyupdates?|isit(?:ready|done)(?:yet)?|howsitgoing|howisitgoing|stillworking|你?还在吗|在吗|你?还在(?:查|处理|做|搜索)吗|'
+  + '查到了吗|好了没|好了吗|做好了吗|完成了吗|有结果了吗|还没结果吗|进度怎么样|进展如何|还要多久|还需要多久|要等多久)(?:了|呢|啊|呀)*$', 'u');
+
+/** A check-in on a running task ("Are you still there?", "进度怎么样"), not something to do. */
+function isCheckIn(text) {
+  return CHECK_IN.test(String(text).toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, ''));
+}
+
+/** The agent's last line so far: the one-sentence note it writes before each main step (local-agents.mjs asks for it). */
+function latestNote(summary) {
+  const line = String(summary ?? '').trim().split('\n').filter(Boolean).at(-1) ?? '';
+  return line.length > 200 ? `…${line.slice(-200)}` : line;
+}
+
+/** What the model hears for a check-in while a task on this computer runs: the latest step and the agent's latest note. */
+function progressReply(step, note) {
+  return 'progress\nThe task is still running; there is no result yet.' + (step ? `\nLatest step: ${step}` : '')
+    + (note ? `\nThe agent's latest note: ${note}` : '')
+    + '\nAnswer the user about its progress briefly; do not hand it over again or say it is done.';
 }
 
 /** The card's Stop, or the model's cancel, for a task on this computer. */
@@ -3896,7 +3946,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v68';
+const WEB_VERSION = 'v69';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
@@ -4076,10 +4126,54 @@ function endpointDetails() {
     lock = node('p', 'model-lock');
     lock.append(icon('lock'), document.createTextNode(tr('endpoint.locked')));
   }
-  return settingRows([
+  const rows = [
     [tr('endpoint.address'), local ? methods.model?.url ?? ENDPOINTS[1].url : serverUrl(), true],
     [tr('endpoint.auth'), !local ? tr('endpoint.account') : methods.model?.key ? tr('endpoint.keySaved') : tr('endpoint.noKey')],
-  ], lock);
+  ];
+  if (hostsOnAmphionLive()) {
+    const frontend = hostFrontend.frontend;
+    rows.push([tr('frontend.hostVoice'), VOICES.find(voice => voice.id === frontend.voice)?.label ?? frontend.voice
+      ?? tr('frontend.serverDefault')], [tr('frontend.promptLanguage'), promptLanguageName(frontend.promptLanguage)]);
+  }
+  return settingRows(rows, lock);
+}
+
+/** Whether the terminal hosts use AmphionLive-1.0, as 本机配置 on this computer reads them. */
+function hostsOnAmphionLive() {
+  return Boolean(methods.local && controlOk) && hostsUse() === 'amphionlive';
+}
+
+const PROMPT_LANGUAGES = [['', 'frontend.serverDefault'], ['zh', '中文'], ['en', 'English']];
+
+function promptLanguageName(value) {
+  const name = PROMPT_LANGUAGES.find(([id]) => id === (value ?? ''))?.[1] ?? value;
+  return name.startsWith('frontend.') ? tr(name) : name;
+}
+
+/**
+ * What the terminal hosts add to AmphionLive-1.0, for its Edit form when they use it: the voice (the page's presets, a
+ * saved voice ID, or the server's default) and the system prompt language. They always delegate.
+ */
+function hostFields() {
+  const frontend = hostFrontend.frontend;
+  const choices = (select, options, current) => {
+    for (const [value, label] of options) {
+      const option = node('option', '', label);
+      option.value = value;
+      option.selected = value === (current ?? '');
+      select.append(option);
+    }
+    return select;
+  };
+  const voices = [['', tr('frontend.serverDefault')], ...VOICES.map(voice => [voice.id, voice.label])];
+  if (frontend.voice && !voices.some(([id]) => id === frontend.voice)) voices.push([frontend.voice, frontend.voice]);
+  const voice = choices(node('select', 'input'), voices, frontend.voice);
+  const language = choices(node('select', 'input'), PROMPT_LANGUAGES.map(([id]) => [id, promptLanguageName(id)]),
+    frontend.promptLanguage);
+  return {
+    fields: [formField(tr('frontend.hostVoice'), voice, tr('frontend.hostVoiceNote')), formField(tr('frontend.promptLanguage'), language)],
+    settings: () => ({voice: voice.value, promptLanguage: language.value}),
+  };
 }
 
 function openaiDetails() {
@@ -4171,12 +4265,14 @@ function endpointForm() {
   removeBox.type = 'checkbox';
   remove.append(removeBox, document.createTextNode(` ${tr('endpoint.removeKey')}`));
   remove.hidden = !methods.model?.key;
-  return cardForm([endpoint, formField(tr('endpoint.key'), key, tr('endpoint.keyNote')), remove], async () => {
+  const hosts = hostsOnAmphionLive() ? hostFields() : undefined;
+  return cardForm([endpoint, formField(tr('endpoint.key'), key, tr('endpoint.keyNote')), remove, ...hosts?.fields ?? []], async () => {
     const url = select.value === 'custom' ? custom.value.trim() : ENDPOINTS.find(e => e.id === select.value).url;
     if (!/^wss?:\/\/[^\s]+$/.test(url)) throw new Error(tr('endpoint.badUrl'));
     const typed = key.value.trim();
     await controlView.api.call('PUT', '/control/web-model',
       {websocketUrl: url, ...(typed ? {apiKey: typed} : removeBox.checked ? {apiKey: null} : {})});
+    if (hosts) await controlView.api.call('POST', '/control/frontend', {use: 'amphionlive', settings: hosts.settings()});
     const fresh = await auth.methods();
     if (fresh.model) methods = {...methods, model: fresh.model};
     await loadHostFrontend();

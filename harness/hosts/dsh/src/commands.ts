@@ -6,7 +6,7 @@ import {decodeLivecodeNote, encodeLivecodeNote, LIVE_NOTE_COMMAND} from './notes
 export function liveCommand(controller: LiveCodeController): DshCommandDefinition {
   return {
     name: 'live',
-    description: 'Control LiveCode voice, record sessions, or export model conversations',
+    description: 'Control AmphionLive voice, record sessions, or export model conversations',
     input: {
       hint: 'start | stop | toggle | mute | unmute | mode [pet|plain] | text [on|off] | record [on|off] | export [current|all|session-id] | ptt [on|off] | remember [on|off] | devices | voice | surface [external|builtin]',
     },
@@ -123,7 +123,7 @@ export function liveCommand(controller: LiveCodeController): DshCommandDefinitio
       } catch (error) {
         return {
           kind: 'error',
-          text: `LiveCode failed: ${error instanceof Error ? error.message : String(error)}`,
+          text: `AmphionLive failed: ${error instanceof Error ? error.message : String(error)}`,
         };
       }
     },
@@ -139,12 +139,12 @@ export function liveCommand(controller: LiveCodeController): DshCommandDefinitio
 export function liveNoteCommand(): DshCommandDefinition {
   return {
     name: LIVE_NOTE_COMMAND,
-    description: 'LiveCode voice rows (published automatically by /live)',
+    description: 'AmphionLive voice rows (published automatically by /live)',
     recordInput: false,
     handler: invocation => {
       const note = decodeLivecodeNote(invocation.rawInput);
       if (!note) {
-        return {kind: 'error', text: '/live-note carries a LiveCode note payload'};
+        return {kind: 'error', text: '/live-note carries a AmphionLive note payload'};
       }
       return {kind: 'success', text: encodeLivecodeNote(note)};
     },

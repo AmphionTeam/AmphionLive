@@ -313,6 +313,26 @@ describe('control.mjs', () => {
       expect(statSync(env).mode & 0o777).toBe(0o600);
     });
 
+    it('gives the hosts on AmphionLive a voice and a prompt language, always delegating', async () => {
+      const dir = join(home, '.config', 'livecode');
+      mkdirSync(dir, {recursive: true});
+      // Voice Q&A saved the earlier way: a coding host runs it as delegation, and saving says so.
+      writeFileSync(file(), JSON.stringify({frontend: {provider: 'amphionlive-1-qa', websocketUrl: 'wss://live.example/v1/realtime',
+        voice: 'old', promptLanguage: 'en'}}));
+      const set = await call('POST', '/control/frontend', {body: {use: 'amphionlive', settings: {voice: 'serena', promptLanguage: 'zh'}}});
+      expect(set.status).toBe(200);
+      const saved = () => JSON.parse(readFileSync(file(), 'utf8')).frontend;
+      expect(saved()).toEqual({provider: 'amphionlive-1', websocketUrl: 'wss://live.example/v1/realtime',
+        apiKeyEnv: 'LIVECODE_AMPHIONLIVE_API_KEY', voice: 'serena', promptLanguage: 'zh'});
+      // Left out, a setting stays; empty, it goes back to the server's default.
+      await call('POST', '/control/frontend', {body: {use: 'amphionlive', settings: {promptLanguage: ''}}});
+      expect(saved()).toEqual({provider: 'amphionlive-1', websocketUrl: 'wss://live.example/v1/realtime',
+        apiKeyEnv: 'LIVECODE_AMPHIONLIVE_API_KEY', voice: 'serena'});
+      const bad = await call('POST', '/control/frontend', {body: {use: 'amphionlive', settings: {promptLanguage: 'fr'}}});
+      expect(bad).toMatchObject({status: 400, body: {error: 'invalid'}});
+      expect(saved().voice).toBe('serena');
+    });
+
     it('saves the interface language for every host and removes it for auto', async () => {
       const zh = await call('PUT', '/control/config', {body: {frontend: null, language: 'zh-CN'}});
       expect(zh.body).toMatchObject({language: 'zh-CN', other: []});

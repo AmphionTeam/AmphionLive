@@ -363,14 +363,14 @@ describe('livecode-dsh plugin composition', () => {
   it('switches and reports UI presentation mode through /live mode', async () => {
     const initial = await execute('/live mode');
     expect(initial?.result.kind).toBe('success');
-    expect((initial?.result as {text?: string}).text).toContain('LiveCode UI mode is pet');
+    expect((initial?.result as {text?: string}).text).toContain('AmphionLive UI mode is pet');
 
     const toPlain = await execute('/live mode plain');
     expect(toPlain?.result.kind).toBe('success');
     expect((toPlain?.result as {text?: string}).text).toContain('plain');
 
     const afterPlain = await execute('/live mode');
-    expect((afterPlain?.result as {text?: string}).text).toContain('LiveCode UI mode is plain');
+    expect((afterPlain?.result as {text?: string}).text).toContain('AmphionLive UI mode is plain');
 
     const toPet = await execute('/live mode pet');
     expect(toPet?.result.kind).toBe('success');
@@ -414,13 +414,13 @@ describe('livecode-dsh plugin composition', () => {
   it('mutes and unmutes the microphone while voice is on, as in Pi', async () => {
     expect((await execute('/live mute'))?.result).toMatchObject({
       kind: 'success',
-      text: 'LiveCode voice is not on.',
+      text: 'AmphionLive voice is not on.',
     });
     expect(sessionMutes).toEqual([]);
     await execute('/live start');
     expect((await execute('/live mute'))?.result).toMatchObject({
       kind: 'success',
-      text: 'LiveCode microphone muted.',
+      text: 'AmphionLive microphone muted.',
     });
     await execute('/live unmute');
     expect(sessionMutes).toEqual([true, false]);

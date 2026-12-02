@@ -173,8 +173,8 @@ function recordedSession(): Json[] {
   command('live', 'Voice set to maple.', 'voice');
   note(statusNote({state: 'connecting'}));
   note(markNote({kind: 'started', at: time, model: 'gpt-live-1-codex'}));
-  note(noticeNote('Recording this LiveCode session to ~/.dsh/livecode-recordings', 'info'));
-  command('live', 'LiveCode voice on, recording this session as a dataset.', 'record');
+  note(noticeNote('Recording this AmphionLive session to ~/.dsh/livecode-recordings', 'info'));
+  command('live', 'AmphionLive voice on, recording this session as a dataset.', 'record');
   push('turn/start', {turn: 1});
   push('step/start', {turn: 1, step: 1});
   push(
@@ -258,7 +258,7 @@ function recordedSession(): Json[] {
   push('step/end', {turn: 1, step: 2});
   push('turn/end', {turn: 1, reason: {kind: 'completed'}});
   note(statusNote({state: 'speaking', working: false}));
-  command('live', 'LiveCode voice stopped.', 'stop');
+  command('live', 'AmphionLive voice stopped.', 'stop');
   note(
     transcriptNote([{role: 'user', text: 'Look at the README in this workspace', timestamp: time}])
   );
@@ -282,18 +282,18 @@ describe('livecode rows in the released dsh rc.2 Trajectory', () => {
 
     expect(rows).toEqual([
       ['system', '', 'layout.initialSystemPrompt'],
-      ['context', 'livecode-voice', 'LiveCode voice started (gpt-live-1-codex)'],
+      ['context', 'livecode-voice', 'AmphionLive voice started (gpt-live-1-codex)'],
       [
         'context',
         'livecode-voice',
-        'LiveCode info: Recording this LiveCode session to ~/.dsh/livecode-recordings',
+        'AmphionLive info: Recording this AmphionLive session to ~/.dsh/livecode-recordings',
       ],
       ['user', 'user', 'Look at the README in this workspace'],
-      ['context', 'livecode-voice', 'User: Look at the README in this workspace\nLiveCode: On it.'],
+      ['context', 'livecode-voice', 'User: Look at the README in this workspace\nAmphionLive: On it.'],
       ['message', '', 'layout.toolCallOnly'],
       ['tool', '', '{"file_path":"README.md"}'],
       ['message', '', 'It is a project.'],
-      ['context', 'livecode-voice', 'LiveCode voice ended · 1 exchanges · 42s'],
+      ['context', 'livecode-voice', 'AmphionLive voice ended · 1 exchanges · 42s'],
       ['context', 'livecode-transcript', 'User: Look at the README in this workspace'],
     ]);
   });

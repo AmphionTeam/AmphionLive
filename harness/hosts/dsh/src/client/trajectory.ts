@@ -89,18 +89,18 @@ export function trajectoryNoteText(note: LivecodeNote): string | undefined {
   switch (note.kind) {
     case 'exchange':
       return note.data.lines
-        .map(line => `${line.role === 'user' ? 'User' : 'LiveCode'}: ${line.text}`)
+        .map(line => `${line.role === 'user' ? 'User' : 'AmphionLive'}: ${line.text}`)
         .join('\n');
     case 'mark':
       return note.data.kind === 'started'
-        ? `LiveCode voice started${note.data.model ? ` (${note.data.model})` : ''}`
-        : `LiveCode voice ended · ${note.data.exchanges} exchanges · ${seconds(note.data.durationMs)}${note.data.reason ? ` · ${note.data.reason}` : ''}`;
+        ? `AmphionLive voice started${note.data.model ? ` (${note.data.model})` : ''}`
+        : `AmphionLive voice ended · ${note.data.exchanges} exchanges · ${seconds(note.data.durationMs)}${note.data.reason ? ` · ${note.data.reason}` : ''}`;
     case 'approval':
       return note.data.kind === 'pending'
         ? `Approval asked by voice: ${note.data.title ?? ''}${note.data.summary ? `\n${note.data.summary}` : ''}`
         : APPROVAL_SETTLED[note.data.kind];
     case 'notice':
-      return `LiveCode ${note.data.level}: ${note.data.message}`;
+      return `AmphionLive ${note.data.level}: ${note.data.message}`;
     case 'status':
     case 'transcript':
       // Status churn is realtime-only; the transcript reaches Trajectory as agent input.

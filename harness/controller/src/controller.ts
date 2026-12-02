@@ -82,7 +82,6 @@ const FLEXISLM_FRONTENDS = ['amphionlive-1', 'amphionlive-1-qa'];
 /** Reference voices the FlexiSLM server knows by name (Duplex config/flexislm/voices). */
 const FLEXISLM_VOICES = ['serena', 'vivian', 'sohee', 'ono_anna', 'ryan'];
 /** `/live mode` choices: the mode and what it is for. */
-const FLEXISLM_MODES = ['delegation', 'qa'] as const;
 /** The model the Codex voice login talks to, when no other frontend is configured. */
 const CODEX_VOICE_MODEL = 'gpt-live-1-codex';
 /** A session voice opened on demand closes after this much quiet. */
@@ -227,7 +226,6 @@ export class LiveCodeController {
   // Gestures made while the session the talk key started is still connecting.
   private earlyGestures: TalkGesture[] | undefined;
   /** `/live qa` or `/live delegation`: the FlexiSLM frontend chosen over the configured one. */
-  private frontendOverride: string | undefined;
   /** `/live voice <name>`: the voice chosen over the configured one. */
   private voiceOverride: string | undefined;
   private realtimeModule: RealtimeModule | undefined;
@@ -1152,12 +1150,8 @@ export class LiveCodeController {
 
   /** Frontend settings that win over the file: the host's own, then `/live qa|delegation`. */
   private realtimeOverrides(): Partial<RealtimeApiOptions> | undefined {
-    if (!this.frontendOverride && !this.voiceOverride) return this.dependencies.realtime;
-    return {
-      ...this.dependencies.realtime,
-      ...(this.frontendOverride ? {provider: this.frontendOverride} : {}),
-      ...(this.voiceOverride ? {voice: this.voiceOverride} : {}),
-    };
+    if (!this.voiceOverride) return this.dependencies.realtime;
+    return {...this.dependencies.realtime, voice: this.voiceOverride};
   }
 
   private frontendConfigured(): boolean {
@@ -1415,29 +1409,16 @@ export class LiveCodeController {
       );
       return;
     }
-    const current = provider === 'amphionlive-1-qa' ? 'qa' : 'delegation';
-    if (!mode) {
-      if (!this.shell.interactive()) {
-        this.notify(text('mode.show', {mode: current}));
-        return;
-      }
-      const index = await this.shell.select(
-        text('mode.selectTitle'),
-        FLEXISLM_MODES.map(
-          name =>
-            `${name === current ? text('option.current', {name}) : name} · ${text(`mode.${name}`)}`
-        )
-      );
-      if (index < 0) return;
-      mode = FLEXISLM_MODES[index];
+    // A coding host always delegates: its voice is for directing the agent. Voice Q&A is the web page's.
+    if (mode === 'qa') {
+      this.notify(text('mode.alwaysDelegation'), 'warning');
+      return;
     }
-    if (mode !== 'qa' && mode !== 'delegation') {
+    if (mode && mode !== 'delegation') {
       this.notify(text('mode.unknown', {mode}), 'warning');
       return;
     }
-    this.frontendOverride = mode === 'qa' ? 'amphionlive-1-qa' : 'amphionlive-1';
-    await this.restartVoice();
-    this.notify(text(mode === 'qa' ? 'mode.changedQa' : 'mode.changedDelegation'));
+    this.notify(text('mode.show', {mode: 'delegation'}));
   }
 
   // ---- Devices --------------------------------------------------------------------

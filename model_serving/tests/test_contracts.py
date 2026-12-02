@@ -102,9 +102,11 @@ def test_prompt_language_is_per_call_and_keeps_the_contract(path):
                 assert 'delegate' in text
                 assert '\n\nSaved memories:\n- the saved entry\n\n' in text
             if session.contract['protocol'] == 'duplex_v5_1':
+                # The serving prompt, then the line on pastes chosen by replaying real H20 calls (2026-12-02).
                 for text in (en, zh):
-                    assert len(text.split('\n\n', 1)[0].splitlines()) == 2
+                    assert len(text.split('\n\n', 1)[0].splitlines()) == 3
                     assert '<tool_response>' not in text
+                    assert '[paste #n]' in text.splitlines()[2]
                 assert en.splitlines()[1] == session.contract['system_prompt'].splitlines()[-1]
                 assert zh.splitlines()[1] == layout.CHINESE_SYSTEM_PROMPTS[
                     session.contract['system_prompt']].splitlines()[-1]
