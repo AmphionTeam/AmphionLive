@@ -45,6 +45,8 @@ export interface LivecodeVoiceView {
   readonly desktopConnected?: boolean;
   /** Explicit user choice to delegate presentation to an external pet. */
   readonly externalSurface?: boolean;
+  /** The pet is hidden from its menu or the tray; it shows again when voice starts. */
+  readonly petHidden?: boolean;
 }
 
 export type LivecodeNoteWarning = 'unreadable' | 'oversize' | 'failed';
@@ -243,6 +245,7 @@ const voiceViewSchema = z
     uiMode: uiModeSchema.optional(),
     desktopConnected: z.boolean().optional(),
     externalSurface: z.boolean().optional(),
+    petHidden: z.boolean().optional(),
   })
   .readonly();
 

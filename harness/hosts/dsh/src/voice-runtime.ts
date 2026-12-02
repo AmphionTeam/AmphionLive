@@ -143,6 +143,7 @@ export class LivecodeVoiceRuntime {
   private state: RuntimeState = {...OFF_STATE};
   private uiMode: LivecodeUiMode = 'pet';
   private externalSurface = false;
+  private petHidden = false;
   private desktopConnected = false;
   private talkMode: TalkMode = 'open';
   private textEnabled = true;
@@ -177,6 +178,8 @@ export class LivecodeVoiceRuntime {
       status: {state: 'connecting'},
     };
     this.lastSessionId = null;
+    // A hidden pet comes back for the voice it presents.
+    this.petHidden = false;
     this.bump();
     return voiceSessionId;
   }
@@ -311,6 +314,13 @@ export class LivecodeVoiceRuntime {
     return this.uiMode;
   }
 
+  /** Hides the pet until it is shown again or voice starts; the host keeps it across pet restarts. */
+  setPetHidden(hidden: boolean): void {
+    if (this.disposed || this.petHidden === hidden) return;
+    this.petHidden = hidden;
+    this.bump();
+  }
+
   setUiMode(mode: LivecodeUiMode): void {
     if (this.disposed || this.uiMode === mode) return;
     this.uiMode = mode;
@@ -364,6 +374,7 @@ export class LivecodeVoiceRuntime {
       uiMode: this.uiMode,
       externalSurface: this.externalSurface,
       desktopConnected: this.desktopConnected,
+      petHidden: this.petHidden,
     };
   }
 
