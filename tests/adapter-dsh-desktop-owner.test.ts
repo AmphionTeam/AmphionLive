@@ -125,3 +125,32 @@ it('recovers an exited helper without audio, keeps the title current, and cancel
   expect(helper.start).toHaveBeenCalledTimes(2);
   runtime.dispose();
 });
+
+it('keeps a hidden pet hidden in the host until it is shown, switched to, or voice starts', async () => {
+  vi.stubEnv('DSH_DESKTOP_NODE_EXECUTABLE', 'test-desktop');
+  helper.start.mockResolvedValue();
+  helper.dispose.mockResolvedValue();
+  const ctx = new Context();
+  const runtime = new LivecodeVoiceRuntime(ctx);
+  const controller = new LiveCodeController(ctx, {createAudioEngine: vi.fn()}, runtime);
+  await controller.attachDesktop({id: 'a', session: {snapshotEvents: () => []}} as unknown as DshAgent);
+  const owner = helper.owners[0];
+
+  await owner.command({sessionId: 'a', action: 'pet-hide'});
+  expect(runtime.viewFor('a').petHidden).toBe(true);
+  // A restarted helper reads the same view, so the pet stays hidden.
+  expect(owner.snapshot()?.petHidden).toBe(true);
+  await owner.command({sessionId: 'a', action: 'pet-show'});
+  expect(runtime.viewFor('a').petHidden).toBe(false);
+
+  await owner.command({sessionId: 'a', action: 'pet-hide'});
+  await owner.command({sessionId: 'a', action: 'mode-pet'});
+  expect(runtime.viewFor('a')).toMatchObject({uiMode: 'pet', petHidden: false});
+
+  runtime.setPetHidden(true);
+  runtime.begin('a');
+  expect(runtime.viewFor('a')).toMatchObject({lifecycle: 'connecting', petHidden: false});
+
+  await controller.dispose();
+  runtime.dispose();
+});

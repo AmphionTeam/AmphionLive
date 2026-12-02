@@ -14,6 +14,8 @@ const commandSchema = z.strictObject({
     'details',
     'mode-pet',
     'mode-plain',
+    'pet-hide',
+    'pet-show',
     'devices',
     'voice',
     'ptt-on',

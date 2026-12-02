@@ -223,6 +223,8 @@ export class LiveCodeController {
   async setMode(agent: DshAgent, mode: LivecodeUiMode): Promise<string> {
     this.runtime.setExternalSurface(false);
     this.runtime.setUiMode(mode);
+    // `/live mode pet` is also how a hidden pet is brought back.
+    if (mode === 'pet') this.runtime.setPetHidden(false);
     await this.persistSwitches(agent);
     return this.recordingNotice(
       agent,
@@ -443,6 +445,8 @@ export class LiveCodeController {
             await this.setMuted(owner, command.action === 'mute');
           else if (command.action === 'record-on' || command.action === 'record-off')
             await this.setRecording(owner, command.action === 'record-on');
+          else if (command.action === 'pet-hide' || command.action === 'pet-show')
+            this.runtime.setPetHidden(command.action === 'pet-hide');
           else await this.setMode(owner, command.action === 'mode-pet' ? 'pet' : 'plain');
         },
       },

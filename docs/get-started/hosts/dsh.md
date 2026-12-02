@@ -83,7 +83,18 @@ The menu offers **开始语音** (Start voice), **取消连接** (Cancel connect
 **切换为持续聆听** (Switch to continuous listening, which turns push-to-talk off) and
 **停止语音** (Stop voice) as the state allows, then **切换为语音窗口** (Switch to the voice
 window), or **切换为桌宠** (Switch to the pet) in the voice window. With voice off, the
-pet's menu also offers **隐藏桌宠（开始语音时再出现）** (Hide the pet until voice starts).
+pet's menu also offers **隐藏桌宠** (Hide pet). A hidden pet comes back from **显示桌宠**
+(Show pet) in the tray icon's menu, `/live mode pet`, or when voice starts.
+
+LiveCode also puts an icon, the pet's face, in the Windows notification area (the macOS
+menu bar). Clicking it on Windows shows the pet, or the voice window in plain mode; its
+menu, opened with a right-click (a click on macOS), has the same voice actions and
+presentation choices as the pet's.
+
+The pet, the voice window, the tray icon and the voice controls in DSH show the product
+name AmphionLive. Commands, their replies and notices keep LiveCode, as in Pi: the command
+is still `/live`.
+
 The device and voice buttons ask in DSH, without a time limit; cancelling keeps the current
 choice and shows no error, and a pick adds a notice naming the devices or voice. LiveCode
 keeps the whole pet inside the nearest display's work area at startup, after a drag, and
