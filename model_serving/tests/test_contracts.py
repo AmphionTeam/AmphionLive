@@ -89,8 +89,12 @@ def test_prompt_language_is_per_call_and_keeps_the_contract(path):
     for mode in ('qa', 'delegation'):
         en = session.system_text(mode, ['the saved entry'])
         zh = session.system_text(mode, ['the saved entry'], language='zh')
-        assert en.startswith('You are AmphionLive, a full-duplex voice agent developed by Amphion Team. ')
-        assert zh.startswith('你是 AmphionLive，一个由安菲翁科技开发的全双工语音智能体。')
+        if mode == 'qa':
+            assert en.startswith('You are AmphionLive, a voice assistant developed by Amphion Team. ')
+            assert zh.startswith('你是 AmphionLive，一个由安菲翁科技开发的语音助手。')
+        else:
+            assert en.startswith('You are AmphionLive, a full-duplex voice agent developed by Amphion Team. ')
+            assert zh.startswith('你是 AmphionLive，一个由安菲翁科技开发的全双工语音智能体。')
         assert zh.endswith(session.assistant_instructions)
         assert session.system_text(mode, ['the saved entry'], language='en') == en
         if mode == 'delegation':

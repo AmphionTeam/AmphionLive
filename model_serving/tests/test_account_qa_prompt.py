@@ -64,9 +64,9 @@ def test_account_qa_prompt_replaces_system_text_and_records_only_digest(tmp_path
         server.checkpoint, server.commit, server.run = 'fixture-checkpoint', 'fixture', {}
         server.interruption, server.instructions_sha256 = 'model_yield', sha256(b'').hexdigest()
 
-        original = ('You are AmphionLive, a full-duplex voice agent developed by Amphion Team. '
-                    'You talk with the user by voice and answer their questions directly.')
-        chinese = '你是 AmphionLive，一个由安菲翁科技开发的全双工语音智能体。你通过语音与用户交谈，直接回答用户的问题。'
+        original = ('You are AmphionLive, a voice assistant developed by Amphion Team. '
+                    'You talk with the user and answer their questions directly.')
+        chinese = '你是 AmphionLive，一个由安菲翁科技开发的语音助手。你与用户交谈，直接回答用户的问题。'
         edited = 'You answer in one sentence.\nBegin with the result.'
         replacement_hash = sha256(('qa_system\0' + edited).encode()).hexdigest()
         cases = [({'account_qa_system': edited}, edited, replacement_hash), ({}, original, None),

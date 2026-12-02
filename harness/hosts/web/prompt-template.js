@@ -14,6 +14,13 @@ export const SERVING_IDENTITY = {
   zh: '你是 AmphionLive，一个由安菲翁科技开发的全双工语音智能体。',
 };
 
+/** layout.SERVING_QA_PROMPT: Q&A mode's whole prompt, in place of the bundled qa_system_prompt. */
+export const SERVING_QA_PROMPT = {
+  en: 'You are AmphionLive, a voice assistant developed by Amphion Team. '
+    + 'You talk with the user and answer their questions directly.',
+  zh: '你是 AmphionLive，一个由安菲翁科技开发的语音助手。你与用户交谈，直接回答用户的问题。',
+};
+
 let template; // what /demo/prompt-template sent, or null where the server has none
 
 export async function loadPromptTemplate() {
@@ -93,17 +100,22 @@ export function assemblePrompt(served, plan) {
   if (instructions) {
     systemPrompt = basePrompt ? `${frontendSystemText(contract, memories)}\n\n${instructions}` : instructions;
   } else {
-    let base = qaPrompt ? contract.qa_system_prompt : frontendSystemText(contract, memories);
-    if (mode === 'delegation' && contract.protocol === 'duplex_v5_1') {
-      base = served.v5_1[language] + base.slice(contract.system_prompt.length);
-    } else if (language === 'zh') {
-      const original = contract[qaPrompt ? 'qa_system_prompt' : 'system_prompt'];
-      if (!(original in served.zh)) throw new Error('no Chinese translation for this checkpoint system prompt');
-      base = served.zh[original] + base.slice(original.length);
+    let base;
+    if (qaPrompt) {
+      base = SERVING_QA_PROMPT[language];
+    } else {
+      base = frontendSystemText(contract, memories);
+      if (mode === 'delegation' && contract.protocol === 'duplex_v5_1') {
+        base = served.v5_1[language] + base.slice(contract.system_prompt.length);
+      } else if (language === 'zh') {
+        const original = contract.system_prompt;
+        if (!(original in served.zh)) throw new Error('no Chinese translation for this checkpoint system prompt');
+        base = served.zh[original] + base.slice(original.length);
+      }
+      // The bundled prompt's opening role sentence gives way to the serving identity.
+      const stop = base.indexOf(language === 'zh' ? '。' : '.');
+      base = SERVING_IDENTITY[language] + (stop < 0 ? '' : base.slice(stop + 1));
     }
-    // The bundled prompt's opening role sentence gives way to the serving identity.
-    const stop = base.indexOf(language === 'zh' ? '。' : '.');
-    base = SERVING_IDENTITY[language] + (stop < 0 ? '' : base.slice(stop + 1));
     const guidelines = [plan.assistantInstructions, plan.accountInstructions].filter(Boolean).join('\n\n');
     systemPrompt = base + (guidelines ? `\n\nConversation guidelines:\n${guidelines}` : '');
   }
