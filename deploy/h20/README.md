@@ -176,6 +176,16 @@ Then on 2026-12-02: `/app/` → `/var/www/amphionlive-1.0-web-20261202-4`, a pla
   `operations/gw-page-tools-20261202/gw_switch.sh rollback`.
 - Config backup: `/etc/nginx/livecode-https.conf.bak-20261202-web4`.
 
+Then on 2026-12-02 (evening): `/app/` → `/var/www/amphionlive-1.0-web-20261202-5`, a plain build from `2e12eb9`
+(main `3a03ba3`).
+- A page tool call (a built game's move) reaches a preview that is (re)loading, instead of "the page did not answer".
+- A pasted audio path or file name gives the voice: the hosted page offers Choose the file… on that line.
+- Start on a build scene starts a stopped server agent, then the call. The server agent is named "Server agent" /
+  "服务器代理", not the gateway's "服务端 Agent". Ctrl+C copies a selection; with nothing selected it hangs up.
+- From main 37447ef: Settings › Agent backend leads with the four hosts' setup; the local page's Pi / Codex
+  delegation (local-agents.mjs, now left out of this build: it runs on a computer).
+- Config backup: `/etc/nginx/livecode-https.conf.bak-20261202-web5`.
+
 To roll back to the 2026-11-30 release: `sudo cp -a /etc/nginx/livecode-https.conf.bak-20261201-web2
 /etc/nginx/conf.d/livecode-https.conf && sudo nginx -t && sudo systemctl reload nginx`.
 
