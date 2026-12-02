@@ -151,6 +151,12 @@ A fourth update on 2026-12-01 (~22:25 China time), at Jiaqi's request: "push to 
 - The catalogs stay on `…-20261201-3`; they are identical.
 - Config backup: `/etc/nginx/livecode-https.conf.bak-20261202-web1`.
 
+Then on 2026-12-02: `/app/` → `/var/www/amphionlive-1.0-web-20261202-2`, a plain build from `15b9c6e` (main
+`8a3fd6c`).
+- What changed: the Scenes panel's ↻ resets the project (Reset project / 重置项目) instead of reloading the page.
+- The version is still v66; another session's v67 bump is not on main yet.
+- Config backup: `/etc/nginx/livecode-https.conf.bak-20261202-web2`.
+
 To roll back to the 2026-11-30 release: `sudo cp -a /etc/nginx/livecode-https.conf.bak-20261201-web2
 /etc/nginx/conf.d/livecode-https.conf && sudo nginx -t && sudo systemctl reload nginx`.
 
