@@ -4160,8 +4160,8 @@ async function refreshKeys() {
       const model = data.data?.[0];
       if (!model?.endpoint || !data.base_url) throw new Error(tr('keys.modelIncomplete'));
       $('modelBase').textContent = data.base_url;
-      $('modelId').textContent = model.id;
-      $('modelEndpoint').textContent = model.endpoint;
+      // The address alone: the server's default model answers it, so no model name needs showing.
+      $('modelEndpoint').textContent = model.endpoint.split('?')[0];
       $('modelInfo').hidden = false;
     } catch (error) {
       if (epoch !== keysEpoch || view !== 'keys') return;
