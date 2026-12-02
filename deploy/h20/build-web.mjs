@@ -27,7 +27,7 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SHARED = join(REPO, 'harness/hosts/web');
 const LAYER = join(REPO, 'deploy/h20/web');
 // Only for a page served on someone's own computer, or for development.
-const LOCAL_ONLY = new Set(['serve.mjs', 'control.mjs', 'mock_server.mjs', 'bundled-workspaces.mjs', 'serving-prompts.mjs',
+const LOCAL_ONLY = new Set(['serve.mjs', 'control.mjs', 'local-agents.mjs', 'mock_server.mjs', 'bundled-workspaces.mjs', 'serving-prompts.mjs',
   'package.json', 'node_modules', 'orb-lab.html', 'orb-lab.css', 'orb-lab.js']);
 // Demos whose online copy (workspace_service.py's templates) is not the repo's yet: their description stays the online
 // one, which matches the game it serves. Robot Yard online is still the box puzzle.
