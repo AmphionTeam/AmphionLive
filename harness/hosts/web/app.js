@@ -2901,7 +2901,7 @@ function renderTask(current, t) {
   card.el.dataset.status = status;
   card.badge.dataset.state = status;
   card.badge.textContent = TASK_STATUS[status];
-  if (t.title) card.title.textContent = t.title;
+  if (t.title) card.title.textContent = card.title.title = t.title; // the whole request on hover while it is cut
   if (typeof t.detail === 'string') card.detail.textContent = status === 'done' ? t.detail : t.detail.slice(0, 2000);
   renderActivity(card, completedText ? {...t, summary: completedText} : t);
   // a card with the computer's own conclusion shows that instead of the plain detail (usually the same text)
