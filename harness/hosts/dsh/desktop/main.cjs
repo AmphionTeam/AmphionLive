@@ -1,5 +1,5 @@
 /** Independent presentation only. Microphone, provider, and task ownership stay in DSH. */
-const {app, BrowserWindow, ipcMain, Menu, dialog, screen} = require('electron');
+const {app, BrowserWindow, ipcMain, Menu, Tray, dialog, nativeImage, screen} = require('electron');
 const {join} = require('node:path');
 const {homedir} = require('node:os');
 const {visiblePosition, loadPosition, savePosition} = require('./position.cjs');
@@ -12,8 +12,10 @@ const pendingAction = () => commands.has('stop') ? 'stop' : commands.has('start'
 let gesture = null;
 let presentation;
 let ready = false;
-// Hidden from its menu, the pet stays away until voice starts again.
-let petHidden = false;
+// Hidden from its menu or the tray, the pet stays away until it is shown again or voice starts.
+// The host keeps the choice, so a helper restart does not bring the pet back.
+const petHidden = () => view?.petHidden === true;
+let tray;
 // The host resolves the interface language and passes it here (desktop.ts); messages.mjs loads when the app is ready.
 const language = process.env.LIVECODE_LANGUAGE;
 let t;
@@ -23,18 +25,17 @@ function publish() {
     presentation = nextPresentation;
     gesture = null;
     if (presentation === 'pet') {
-      petHidden = false;
       if (details && !details.isDestroyed()) details.hide();
-      pet.showInactive();
+      if (!petHidden()) pet.showInactive();
     } else {
       pet.hide();
       if (presentation === 'plain') openDetails();
       else if (details && !details.isDestroyed()) details.hide();
     }
   }
-  if (ready && presentation === 'pet' && petHidden) {
-    if (view && view.lifecycle !== 'off') { petHidden = false; pet.showInactive(); }
-    else if (pet.isVisible()) pet.hide();
+  if (ready && presentation === 'pet') {
+    if (petHidden()) { if (pet.isVisible()) pet.hide(); }
+    else if (!pet.isVisible()) pet.showInactive();
   }
   const primary = primaryVoiceAction(view, pendingAction(), t);
   const state = view ? {...view, controlPending: commands.size > 0,
@@ -56,7 +57,7 @@ let bubbleReady = false;
 function syncBubble() {
   const text = speech.update(view, Date.now());
   if (!bubbleReady || !bubble || bubble.isDestroyed()) return;
-  if (presentation !== 'pet' || petHidden || !text) { bubble.hide(); return; }
+  if (presentation !== 'pet' || petHidden() || !text) { bubble.hide(); return; }
   const bounds = bubbleBounds(pet.getBounds(), screen.getDisplayMatching(pet.getBounds()).workArea);
   const {below, tail, ...rect} = bounds;
   bubble.setBounds(rect);
@@ -93,9 +94,12 @@ async function request(path, body) {
   if (!response.ok) throw new Error(value.error);
   return value;
 }
+// The pet's face, cut from its idle video (assets/pet, LICENSE.dsh-pet): the window, taskbar
+// and tray icon, instead of Electron's.
+const iconPath = join(__dirname, '..', 'assets', 'icon.png');
 function windowOptions(width, height) {
   return {
-    width, height, show: false,
+    width, height, show: false, icon: iconPath,
     webPreferences: {preload: join(__dirname, 'preload.cjs'), contextIsolation: true,
       nodeIntegration: false, sandbox: true, backgroundThrottling: false},
   };
@@ -123,7 +127,7 @@ function openDetails() {
 }
 async function command(action) {
   if (!view) throw new Error('No attached LiveCode session');
-  const modeAction = action === 'mode-pet' || action === 'mode-plain';
+  const modeAction = ['mode-pet', 'mode-plain', 'pet-hide', 'pet-show'].includes(action);
   const setting = ['devices', 'voice', 'record-on', 'record-off'].includes(action);
   if (setting && (commands.size || (['devices', 'voice'].includes(action) && view.lifecycle !== 'off'))) return;
   if (modeAction ? commands.has(action) : !setting && !voiceActions(view, pendingAction(), t).some(item => item.action === action && item.enabled)) return;
@@ -138,7 +142,44 @@ async function command(action) {
 }
 // Not showErrorBox: it blocks the helper, freezing the pet and its polling until dismissed.
 function report(error) {
-  void dialog.showMessageBox({type: 'error', title: 'LiveCode', message: t('error.title'), detail: error.message});
+  void dialog.showMessageBox({type: 'error', title: 'AmphionLive', message: t('error.title'), detail: error.message});
+}
+/** The pet's and the tray's menu: voice actions, then the presentation. */
+function menuTemplate() {
+  return [
+    ...voiceActions(view, pendingAction(), t).map(item => ({label: item.label, enabled: item.enabled,
+      click: () => command(item.action).catch(report)})),
+    {type: 'separator'},
+    ...(presentation === 'pet' && petHidden()
+      ? [{label: t('menu.show'), click: () => command('pet-show').catch(report)}]
+      : []),
+    {label: t(presentation === 'plain' ? 'menu.toPet' : 'menu.toWindow'),
+      click: () => command(presentation === 'plain' ? 'mode-pet' : 'mode-plain').catch(report)},
+    ...(presentation === 'pet' && !petHidden() && view?.lifecycle === 'off'
+      ? [{label: t('menu.hide'), click: () => command('pet-hide').catch(report)}]
+      : []),
+  ];
+}
+/** Brings back what the presentation shows: the pet, hidden or not, or the voice window. */
+function reveal() {
+  if (presentation === 'plain') { openDetails(); return; }
+  if (presentation !== 'pet') return;
+  if (petHidden()) void command('pet-show').catch(report);
+  else pet.showInactive();
+}
+/**
+ * The always-there way back to a hidden pet: the Windows notification area, or the macOS
+ * menu bar. Its menu is built when opened, so it matches the voice state at that moment.
+ */
+function createTray() {
+  const image = nativeImage.createFromPath(iconPath);
+  tray = new Tray(image.resize({width: process.platform === 'darwin' ? 18 : 32, quality: 'best'}));
+  tray.setToolTip(t('tray.tooltip'));
+  const menu = () => tray.popUpContextMenu(Menu.buildFromTemplate(menuTemplate()));
+  // macOS opens a menu-bar item's menu on click; Windows and Linux reveal on click and
+  // keep the menu on right-click.
+  tray.on('click', process.platform === 'darwin' ? menu : reveal);
+  tray.on('right-click', menu);
 }
 function placePet(position) {
   const safe = visiblePosition(position, pet.getSize(), screen.getAllDisplays().map(display => display.workArea));
@@ -157,6 +198,8 @@ app.whenReady().then(async () => {
   const {petMessages} = await import('./messages.mjs');
   t = petMessages(language);
   app.dock?.hide();
+  // Its own taskbar group on Windows, not Electron's.
+  if (process.platform === 'win32') app.setAppUserModelId('com.amphionteam.livecode.desktop');
   pet = new BrowserWindow({...windowOptions(220, 260), frame: false, transparent: true,
     alwaysOnTop: true, skipTaskbar: true, resizable: false, hasShadow: false,
     // showInactive keeps DSH focused; the first macOS click must still reach the pet.
@@ -186,17 +229,9 @@ app.whenReady().then(async () => {
   });
   ipcMain.on('pet-menu', event => {
     if (event.sender !== pet.webContents && event.sender !== details?.webContents) return;
-    Menu.buildFromTemplate([
-      ...voiceActions(view, pendingAction(), t).map(item => ({label: item.label, enabled: item.enabled,
-        click: () => command(item.action).catch(report)})),
-      {type: 'separator'},
-      {label: t(presentation === 'plain' ? 'menu.toPet' : 'menu.toWindow'),
-        click: () => command(presentation === 'plain' ? 'mode-pet' : 'mode-plain').catch(report)},
-      ...(presentation === 'pet' && view?.lifecycle === 'off'
-        ? [{label: t('menu.hide'), click: () => { petHidden = true; publish(); }}]
-        : []),
-    ]).popup({window: pet});
+    Menu.buildFromTemplate(menuTemplate()).popup({window: pet});
   });
+  createTray();
   ipcMain.on('voice-command', (event, action) => {
     if (event.sender !== details?.webContents || !['start', 'stop', 'mode-pet', 'devices', 'voice', 'record-on', 'record-off'].includes(action)) return;
     void command(action).catch(report);
@@ -246,5 +281,5 @@ app.whenReady().then(async () => {
   }
   void poll();
 });
-app.on('before-quit', () => { shuttingDown = true; clearTimeout(timer); });
+app.on('before-quit', () => { shuttingDown = true; clearTimeout(timer); tray?.destroy(); });
 app.on('window-all-closed', () => app.quit());
