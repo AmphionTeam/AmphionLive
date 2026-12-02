@@ -94,7 +94,7 @@ def test_single_worker_checks_audio_before_reading_a_queued_result():
         before_frames()
     s.push_audio = push_audio
     for origin, text in ((86, 'voice'), (149, 'language')):
-        queue.put(('insert', 'tool', text, origin))
+        queue.put(('insert', 'tool', text, origin, False))
     queue.put(('audio', torch.zeros(1280), 0.0))
     queue.put(('close',))
     loop = SimpleNamespace(call_soon_threadsafe=lambda fn, value: fn(value))

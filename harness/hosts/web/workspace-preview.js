@@ -43,6 +43,18 @@ export function workspacesNeedAccount() {
 
 let demo; // {origin, autoApprove, readOnly, canAdd, byName: Map(name -> workspace)}, or undefined outside a demo server
 
+// The Chinese demo uses the brand's English pronunciation. Keep URLs and model IDs verbatim.
+function fourHzText(workspace, text, spelling) {
+  return workspace === 'fourhz' && language === 'zh-CN'
+    ? text.replace(/(?<![A-Za-z0-9_./-])(?:4Hz|FourHz|Four Hertz)(?![A-Za-z0-9_/-]|\.[A-Za-z0-9])/g, spelling)
+    : text;
+}
+
+export function siteCaption(agent, text) {
+  const workspace = demoWorkspace(agent);
+  return workspace?.source === 'demo' ? fourHzText(workspace.name, text, 'FourHz') : text;
+}
+
 /** A catalog text in the page language: workspaces.json gives `titles` / `about` as {en, "zh-CN"}. */
 function localized(value, fallback = '') {
   if (typeof value === 'string') return value;
@@ -92,16 +104,25 @@ export async function loadDemoWorkspaces() {
       autoApprove: data.auto_approve === true,
       readOnly: data.read_only === true,
       canAdd: data.can_add === true,
-      byName: new Map(data.workspaces.map((w, order) => [w.name, {name: w.name, title: localized(w.titles, w.title || w.name), order,
-        what: localized(w.about?.what), interact: localized(w.about?.interact), tagline: localized(w.tagline), source: 'demo', live: w.live === true,
-        kind: w.kind === 'game' ? 'game' : Array.isArray(w.pages) && w.pages.length ? 'site' : 'build',
-        voice: lines(w.voice),
-        site: typeof w.site === 'string' ? w.site : w.name,
-        pages: Array.isArray(w.pages) ? w.pages.filter(p => typeof p?.page === 'string') : [],
-        root: w.root === true,
-        voiceDelegate: lines(w.voice_delegate),
-        summary: typeof w.summary === 'string' ? w.summary : '',
-        game: w.kind === 'game', tools: []}])),
+      byName: new Map(data.workspaces.map((w, order) => {
+        const say = text => fourHzText(w.name, text, 'Four Hertz');
+        const label = text => fourHzText(w.name, text, 'FourHz');
+        const voice = list => {
+          const result = lines(list).map(say);
+          if (w.name === 'fourhz' && language === 'zh-CN')
+            result.push('中文回答中提到本站品牌时，请写作 Four Hertz，按英文读。');
+          return result;
+        };
+        return [w.name, {name: w.name, title: localized(w.titles, w.title || w.name), order,
+          what: label(localized(w.about?.what)), interact: localized(w.about?.interact), tagline: label(localized(w.tagline)),
+          source: 'demo', live: w.live === true,
+          kind: w.kind === 'game' ? 'game' : Array.isArray(w.pages) && w.pages.length ? 'site' : 'build',
+          voice: voice(w.voice), voiceDelegate: voice(w.voice_delegate),
+          site: say(typeof w.site === 'string' ? w.site : w.name),
+          pages: Array.isArray(w.pages) ? w.pages.filter(p => typeof p?.page === 'string') : [],
+          root: w.root === true, summary: typeof w.summary === 'string' ? say(w.summary) : '',
+          game: w.kind === 'game', tools: []}];
+      })),
     };
     // The person's own folders: live (read from disk), their tools answered by their page.
     for (const [index, w] of (Array.isArray(data.local) ? data.local : []).entries()) {
@@ -212,7 +233,7 @@ export function demoSessionTools(agent) {
   const workspace = demoWorkspace(agent);
   if (workspace?.game || workspace?.source === 'local' || workspace?.kind === 'build') return workspace.tools;
   if (!workspace?.pages.length) return [];
-  const map = `Pages: ${workspace.pages.map(p => `${p.page}${p.about ? ` (${p.about})` : ''}`).join('; ')}.`;
+  const map = `Pages: ${workspace.pages.map(p => `${p.page}${p.about ? ` (${fourHzText(workspace.name, p.about, 'Four Hertz')})` : ''}`).join('; ')}.`;
   const parameters = {
     type: 'object', additionalProperties: false, required: ['page', 'lang'],
     properties: {
@@ -306,7 +327,7 @@ async function allPages(workspace, lang) {
  * matches more), each with the passages around the matches; empty when nothing matches.
  */
 export async function searchSite(workspace, query, lang) {
-  const wanted = terms(query);
+  const wanted = terms(fourHzText(workspace.name, query, '4Hz'));
   if (!wanted.length) return [];
   const scored = [];
   for (const language of lang === 'zh' ? ['zh', 'en'] : ['en', 'zh']) {
@@ -340,7 +361,8 @@ export async function searchSite(workspace, query, lang) {
         if (count > most) [most, at] = [count, start];
       }
     }
-    return {page: r.page, about: r.about, language: r.language, excerpt: r.text.slice(at, at + 700)};
+    return {page: r.page, about: fourHzText(workspace.name, r.about, 'Four Hertz'), language: r.language,
+      excerpt: fourHzText(workspace.name, r.text.slice(at, at + 700), 'Four Hertz')};
   });
 }
 
@@ -411,7 +433,7 @@ export async function runDemoTool(agent, call, heard = '', frame = null, showPag
   if (call.name === 'read_page') {
     const source = workspace.pages.find(p => p.page === page)?.text;
     if (source === undefined && workspace.root) result.note = 'this page has no text to read; it is shown on screen';
-    else result.text = await pageText(workspace.name, page, lang, source);
+    else result.text = fourHzText(workspace.name, await pageText(workspace.name, page, lang, source), 'Four Hertz');
   }
   return result;
 }

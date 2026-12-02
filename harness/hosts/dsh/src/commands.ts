@@ -8,11 +8,11 @@ export function liveCommand(controller: LiveCodeController): DshCommandDefinitio
     name: 'live',
     description: 'Control LiveCode voice, record sessions, or export model conversations',
     input: {
-      hint: 'start | stop | toggle | mute | unmute | mode [pet|plain] | text [on|off] | record [on|off] | export [current|all|session-id] | ptt [on|off] | remember [on|off] | devices | voice',
+      hint: 'start | stop | toggle | mute | unmute | mode [pet|plain] | text [on|off] | record [on|off] | export [current|all|session-id] | ptt [on|off] | remember [on|off] | devices | voice | surface [external|builtin]',
     },
     handler: async invocation => {
       const input = invocation.rawInput.trim();
-      const action = input.toLowerCase() || 'toggle';
+      const action = input.toLowerCase().replace(/\s+/g, ' ') || 'toggle';
       try {
         const gesture =
           /^ptt (down|up|tap|cancel) ([a-zA-Z0-9-]{1,128}) ([a-zA-Z0-9-]{1,128}) (0|[1-9][0-9]*)$/.exec(
@@ -117,7 +117,7 @@ export function liveCommand(controller: LiveCodeController): DshCommandDefinitio
           default:
             return {
               kind: 'error',
-              text: `Unknown /live action "${action}". Use start, stop, toggle, mute, unmute, mode [pet|plain], text [on|off], record [on|off], export [current|all|session-id], ptt [on|off], remember [on|off], devices, or voice.`,
+              text: `Unknown /live action "${action}". Use start, stop, toggle, mute, unmute, mode [pet|plain], text [on|off], record [on|off], export [current|all|session-id], ptt [on|off], remember [on|off], devices, voice, or surface [external|builtin].`,
             };
         }
       } catch (error) {

@@ -65,6 +65,9 @@ class SessionClosed(Exception):
 class BatchedSession(ReplyTiming):
     """One session's state machine (``engine.LiveDuplexSession`` without the model calls)."""
 
+    playback_edits = False
+    last_audio_rid = None
+
     def __init__(self, engine: 'Engine', sid: int, *, mode: str, memories=(), voice: Optional[str] = None,
                  yield_threshold: float = 0.25, eos_threshold: float = 0.8, start_pad_bias: float = 0.0,
                  bias_window: Optional[tuple[int, int]] = None, voice_rms: float = 0.02,
@@ -134,6 +137,8 @@ class BatchedSession(ReplyTiming):
         self.lags: list[float] = []
         self.started = time.time()
         self.talker = None
+        self.playback_turn = None
+        self.last_reply_start = None
         self.forced_speech = collections.deque()
         self.speech_after_prefill = None
         self.native_resume_pending = False
@@ -416,6 +421,14 @@ class BatchedSession(ReplyTiming):
 
     def _tell(self, *message) -> None:
         if self.talker is not None:
+            if message[0] == 'start':
+                _, rid, frame = message
+                # A long interval starts a fresh playback comparison and bounds the microphone history scan.
+                if (self.last_reply_start is None or frame - self.last_reply_start > 375  # 30 s at 80 ms/frame
+                        or self._user_spoke_since(self.last_reply_start, end_f=frame)):
+                    self.playback_turn = rid
+                self.last_reply_start = frame
+                message = (*message, self.playback_turn)
             self.talker.send(message)
 
     def _finish_reply(self, reason: str) -> list[dict]:
@@ -451,11 +464,19 @@ class BatchedSession(ReplyTiming):
             current = self.reply is not None and item[1] == self.reply['rid']
             audible = current or item[1] in self.draining
             if item[0] == 'audio' and audible and item[1] not in self.yielded_rids:
+                if self.playback_edits and self.last_audio_rid != item[1]:
+                    self.last_audio_rid = item[1]
+                    events.append({'type': 'audio.segment', 'id': str(item[1])})
                 events.append({'type': 'audio', 'frame': item[2], 'pcm48k': item[3]})
+            elif item[0] == 'retract' and self.playback_edits and audible and item[1] == self.last_audio_rid:
+                events.append({'type': 'audio.retract', 'id': str(item[1])})
             elif item[0] == 'done':
                 self.draining.discard(item[1])
                 if current:
-                    events += self._finish_reply(item[2])
+                    done = self._finish_reply(item[2])
+                    if len(item) > 3 and item[3] == 'repeat':
+                        done[0]['audio_suppressed'] = 'repeat'
+                    events += done
         return events
 
     def close_events(self) -> list[dict]:
@@ -651,8 +672,8 @@ class Engine:
         self.inbox.put(('audio', sid, pcm, time.time()))
 
     def insert(self, sid: int, role: str, text: str, spoken: Optional[str] = None,
-               tool_call_frame: Optional[int] = None) -> None:
-        self.inbox.put(('insert', sid, role, text, spoken, tool_call_frame))
+               tool_call_frame: Optional[int] = None, respond: bool = False) -> None:
+        self.inbox.put(('insert', sid, role, text, spoken, tool_call_frame, respond))
 
     def update(self, sid: int, tools=None, voice: Optional[tuple[str, str]] = None) -> None:
         """session.update, checked by the server: ``tools`` a ``layout.SessionTools`` (the call's own tools from
@@ -822,7 +843,7 @@ class Engine:
                         if any(token in controls for token in speech):
                             raise ValueError('spoken result contains protocol control tokens')
                     final_result = item[2] == 'tool' and item[3].startswith(('result done', 'result failed'))
-                    s.inserts.append((s.frames_ready, ids, speech, final_result, item[2], item[3], item[5]))
+                    s.inserts.append((s.frames_ready, ids, speech, final_result, item[2], item[3], item[5], item[6]))
                     if item[5] is None:
                         self._emit(s, [{'type': 'input.read', 'role': item[2], 'frame': s.f}])
                 elif kind == 'update':
@@ -904,12 +925,16 @@ class Engine:
         self._prefill_rr = (getattr(self, '_prefill_rr', -1) + 1) % len(pending)
         s = pending[self._prefill_rr]
         if not s.prefill_queue:
-            at, ids, speech, final_result, role, text, origin = s.inserts.popleft()
+            at, ids, speech, final_result, role, text, origin, respond = s.inserts.popleft()
             if origin is not None:
                 if s.spoken_turns.supersedes(origin):
                     self._emit(s, [deferred_result(origin, s.f)])
                     return
                 self._emit(s, [{'type': 'input.read', 'role': role, 'frame': s.f}])
+            if role == 'user':
+                s.last_reply_start = None
+                if respond:
+                    s.typed_reply_pending = True
             if self.long is not None:
                 self.long.on_insert(s, role, text, at)
             s.native_resume_pending = False

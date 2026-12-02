@@ -6,9 +6,10 @@
 #
 # It checks out the tag in a temporary worktree, so what it publishes is exactly the tagged
 # commit, whatever this checkout has. There it builds the darwin-arm64 sidecar, downloads the
-# linux-x64 sidecar the tag's Release run built (the latest one unless --run names it), runs
-# package-check, stages the packages and publishes them in the workflow's order: the two
-# platform packages first, then the Pi, DSH, Claude Code and Codex CLI plugins. Without
+# linux-x64 and win32-x64 sidecars the tag's Release run built (the latest one unless --run
+# names it), runs package-check, stages the packages and publishes them in the workflow's
+# order: the three platform packages first, then the Pi, DSH, Claude Code and Codex CLI
+# plugins. Without
 # --publish every npm publish is a --dry-run. Already-published versions are skipped, so a
 # run that stopped partway can be run again. See docs/contributing/releasing.md.
 #
@@ -18,14 +19,14 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 GITHUB_REPO=AmphionTeam/AmphionLive
 NODE_MIN=22.19.0
-PACKAGES="voice-linux-x64 voice-darwin-arm64 pi dsh claude codex"
+PACKAGES="voice-linux-x64 voice-darwin-arm64 voice-win32-x64 pi dsh claude codex"
 
 usage() {
   cat <<'EOF'
 Usage: ./scripts/publish-from-mac.sh v<version> [--run <release-run-id>] [--publish]
 
-  --run <id>   The Release run whose voice-linux-x64 artifact to use (default: the latest
-               Release run for the tag).
+  --run <id>   The Release run whose voice-linux-x64 and voice-win32-x64 artifacts to use
+               (default: the latest Release run for the tag).
   --publish    Publish for real. Without it every npm publish is a --dry-run.
 EOF
 }
@@ -109,10 +110,15 @@ mkdir -p "$LINUX_BIN"
 gh run download "$RUN" -R "$GITHUB_REPO" -n voice-linux-x64 -D "$LINUX_BIN"
 # Artifacts drop the executable bit.
 chmod +x "$LINUX_BIN/livecode-voice"
-# Staging skips a platform package without its binary; a release needs both.
+echo "== Placing the win32-x64 sidecar from Release run $RUN"
+WINDOWS_BIN=harness/audio-io/npm/win32-x64/bin
+mkdir -p "$WINDOWS_BIN"
+gh run download "$RUN" -R "$GITHUB_REPO" -n voice-win32-x64 -D "$WINDOWS_BIN"
+# Staging skips a platform package without its binary; a release needs all three.
 for target in linux-x64 darwin-arm64; do
   [[ -x harness/audio-io/npm/$target/bin/livecode-voice ]] || fail "no $target sidecar binary"
 done
+[[ -f $WINDOWS_BIN/livecode-voice.exe ]] || fail "no win32-x64 sidecar binary"
 
 echo "== Checking the packages install and load"
 node scripts/package-check.mjs

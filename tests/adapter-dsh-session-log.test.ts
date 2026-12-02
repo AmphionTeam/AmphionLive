@@ -25,6 +25,15 @@ const events: DshAnyEvent[] = [
   {type: 'turn/end', seq: 3, time: 4_000, data: {turn: 1}},
 ];
 
+/**
+ * The log is readable by its owner only. Windows has no POSIX mode bits (Node reports 0o666);
+ * there the user profile's ACL keeps the file private, so only POSIX checks the mode.
+ */
+function expectOwnerOnly(path: string): void {
+  if (process.platform === 'win32') return;
+  expect(statSync(path).mode & 0o777).toBe(0o600);
+}
+
 function session(header?: Record<string, unknown>): DshSession {
   return {
     id: 'session-1',
@@ -61,7 +70,7 @@ describe('dsh session log', () => {
     });
     expect(lines.slice(1)).toEqual(events);
     expect(written).toBe(events);
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expectOwnerOnly(path);
   });
 
   it('replaces a public existing log with an owner-only file', () => {
@@ -70,19 +79,25 @@ describe('dsh session log', () => {
     writeFileSync(path, 'old log');
     chmodSync(path, 0o644);
     writeSessionLog(session(), path);
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expectOwnerOnly(path);
     expect(readFileSync(path, 'utf8')).not.toContain('old log');
   });
 
-  it('replaces the output link without overwriting the linked file', () => {
+  it('replaces the output link without overwriting the linked file', context => {
     dir = mkdtempSync(join(tmpdir(), 'livecode-session-log-'));
     const target = join(dir, 'other-file');
     const path = join(dir, 'rec.jsonl');
     writeFileSync(target, 'keep this file');
-    symlinkSync(target, path);
+    try {
+      symlinkSync(target, path);
+    } catch (error) {
+      // Windows lets only administrators and Developer Mode create symbolic links.
+      if ((error as NodeJS.ErrnoException).code === 'EPERM') return context.skip();
+      throw error;
+    }
     writeSessionLog(session(), path);
     expect(readFileSync(target, 'utf8')).toBe('keep this file');
-    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expectOwnerOnly(path);
     expect(JSON.parse(readFileSync(path, 'utf8').split('\n')[0]).id).toBe('session-1');
   });
 
@@ -397,7 +412,7 @@ describe('DshLiveRecorder session log', () => {
     await expect(result.exported).rejects.toThrow('export is read-only');
     expect(existsSync(join(recorder.rawDir, 'user.pcm'))).toBe(true);
     expect(existsSync(join(dir, `${recorder.id}.dsh-session.jsonl`))).toBe(true);
-    expect(statSync(join(dir, `${recorder.id}.dsh-session.jsonl`)).mode & 0o777).toBe(0o600);
+    expectOwnerOnly(join(dir, `${recorder.id}.dsh-session.jsonl`));
     expect(written).toHaveLength(1);
   });
 

@@ -69,7 +69,7 @@ Check: `npm view @amphionteam/livecode-pi version` prints `0.2.0`, not `E401` or
 | pnpm | DSH only: it installs the package into the DSH profile |
 | Linux x64 | glibc 2.31 or newer (Ubuntu 20.04, Debian 11, Fedora 32 and later), the ALSA library (`libasound2`, present on desktop systems), a PulseAudio or PipeWire sound server; WSL 2 works through WSLg; no build tools or headers |
 | or macOS on Apple silicon | an arm64 Node.js; when voice first starts, allow microphone access for the terminal that runs Pi or Claude Code, or for DSH |
-| Sidecar | installed by npm as an optional dependency of the host package: `@amphionteam/livecode-voice-linux-x64` or `@amphionteam/livecode-voice-darwin-arm64`; no other platform has one (not native Windows, Linux arm64 or Intel Macs) |
+| Sidecar | installed by npm as an optional dependency of the host package: `@amphionteam/livecode-voice-linux-x64` or `@amphionteam/livecode-voice-darwin-arm64`, and from the release after 0.2.0 `@amphionteam/livecode-voice-win32-x64` for DSH on Windows (until then, [install from source](from-source.md#dsh)); no other platform has one (not Linux arm64 or Intel Macs, and Pi, Claude Code and Codex CLI need WSL 2 on Windows) |
 
 ```bash
 node --version                                    # v22.19.0 or newer

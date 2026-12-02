@@ -11,7 +11,7 @@ export const HELP_TOPICS = ['overview', 'duplex', 'talking', 'messages', 'delega
   'language', 'frontend', 'backend', 'voicecontrol', 'privacy'];
 export const VIEWS = ['chat', 'workspace', 'settings', 'help'];
 export const SETTINGS_SECTIONS = ['frontend', 'backend', 'account'];
-const SETTINGS = ['voice', 'scene', 'delegation', 'live_captions', 'connection_details'];
+const SETTINGS = ['voice', 'scene', 'delegation'];
 export const APP_TOOL_NAMES = new Set(['open_view', 'get_settings', 'change_setting', 'read_help']);
 
 const help = {en: messages(HELP_TEXT, 'en'), zh: messages(HELP_TEXT, 'zh-CN')};
@@ -38,14 +38,13 @@ export function appSessionTools({voices, scenes}) {
       + 'questions about how the app is set up.',
     parameters: {type: 'object', additionalProperties: false, properties: {}}},
     {name: 'change_setting', description: 'Change one setting when the user asks to. voice changes on this call where '
-      + 'the voice server can (else from the next conversation); scene and delegation apply to the next conversation; '
-      + `the others at once. voice: ${voices.join(', ')} (default: the assistant's own voice; clone: the voice of audio `
-      + `the user pasted on this call or saved in Settings). scene: ${scenes.join(', ')}. delegation, live_captions, `
-      + 'connection_details: on or off.',
+      + 'the voice server can (else from the next conversation); scene and delegation apply to the next conversation. '
+      + `voice: ${voices.join(', ')} (default: the assistant's own voice; clone: the voice of audio the user pasted on `
+      + `this call or saved in Settings). scene: ${scenes.join(', ')}. delegation: on or off.`,
     parameters: {type: 'object', additionalProperties: false, required: ['name', 'value'], properties: {
       name: {type: 'string', enum: SETTINGS}, value: {type: 'string'}}}},
     {name: 'read_help', description: 'Read the Help entry on a feature of AmphionLive, to explain what it does or how '
-      + `to use it, and open it on the Help page. Topics: ${HELP_TOPICS.join(', ')} (duplex: what a full-duplex model is; `
+      + `to use it, and open it on the Help page. The language topic explains the interface language selector. Topics: ${HELP_TOPICS.join(', ')} (duplex: what a full-duplex model is; `
       + 'scenes: what a call can start with, and the ones there are). Answer briefly, in your own words, from the returned '
       + '`say`; the Help page, now open, has the details.',
     parameters: {type: 'object', additionalProperties: false, required: ['topic', 'lang'], properties: {
@@ -76,7 +75,7 @@ export function runAppTool(frame, app) {
     case 'change_setting': {
       if (!SETTINGS.includes(args.name)) return {ok: false, error: `name must be one of ${SETTINGS.join(', ')}`};
       let value = String(args.value ?? '').trim();
-      if (['delegation', 'live_captions', 'connection_details'].includes(args.name)) {
+      if (args.name === 'delegation') {
         if (!truthy(value) && !falsy(value)) return {ok: false, error: 'value must be on or off'};
         value = truthy(value) ? 'on' : 'off';
       }

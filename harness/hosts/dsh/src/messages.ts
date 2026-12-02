@@ -1,21 +1,15 @@
 /**
- * What `/live remember` says, in English and Simplified Chinese. The strings DSH shares with
- * the other hosts come from the shared controller's table; only the list of switches differs.
+ * What `/live remember` says. These notices land in the DSH session log, which stays English
+ * whatever the interface language (docs/design/interface-language.md), so they take the
+ * shared controller's English strings; only the list of switches differs.
  */
-import {CONTROLLER_MESSAGES, localized} from '@amphionlive/controller';
+import {CONTROLLER_MESSAGES} from '@amphionlive/controller';
+import {formatMessage, translator} from '@amphionlive/core/locale';
 
-const own = localized({
-  en: {
-    'remember.on':
-      'LiveCode keeps its switches (ptt, text, record and the pet or plain mode) across {product} restarts, in {path}.',
-  },
-  'zh-CN': {
-    'remember.on':
-      'LiveCode 会把各开关（ptt、text、record 以及桌宠或语音窗口模式）保存在 {path}，重启 {product} 后保留。',
-  },
-});
+const REMEMBER_ON =
+  'LiveCode keeps its switches (ptt, text, record and the pet or plain mode) across {product} restarts, in {path}.';
 
-const shared = localized(CONTROLLER_MESSAGES);
+const shared = translator(CONTROLLER_MESSAGES, 'en');
 
 type Key =
   | 'remember.on'
@@ -24,7 +18,7 @@ type Key =
   | 'remember.reportOff'
   | 'persist.failed';
 
-/** DSH's `/live remember` notices, in the current interface language. */
+/** DSH's `/live remember` notices, in English like the rest of the session log. */
 export function rememberText(key: Key, params?: Record<string, unknown>): string {
-  return key === 'remember.on' ? own(key, params) : shared(key, params);
+  return key === 'remember.on' ? formatMessage(REMEMBER_ON, params) : shared(key, params);
 }

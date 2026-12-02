@@ -401,6 +401,8 @@ class BatchedServer:
             return
         long_overrides = first.get('long') if self.args.allow_long_overrides else None
         s = self.engine.sessions.get(sid)
+        if s is not None:
+            s.playback_edits = first.get('playback_edits') is True
         if s is not None and (isinstance(long_overrides, dict) or account_instructions):
             s.long_overrides = dict(long_overrides) if isinstance(long_overrides, dict) else {}
             if account_instructions:
@@ -512,7 +514,8 @@ class BatchedServer:
                                                or not 0 < len(spoken) <= 600
                                                or not str(frame['text']).startswith('result ')):
                         raise ValueError('invalid spoken tool result')
-                    item = (frame['role'], str(frame['text']), spoken, tool_origin(frame))
+                    respond = frame['role'] == 'user' and frame.get('respond') is True
+                    item = (frame['role'], str(frame['text']), spoken, tool_origin(frame), respond)
                     if item[0] != 'tool' or not hold.offer(item, time.monotonic()):
                         self.engine.insert(sid, *item)
                 elif frame.get('type') == 'session.end':

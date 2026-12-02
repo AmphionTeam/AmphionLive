@@ -11,10 +11,8 @@ import type {
   TalkMode,
 } from '@amphionlive/core';
 import {
-  createAudioEngine,
   createCodexProvider,
   diagnosticLog,
-  refreshLanguage,
   rememberedSwitches,
   saveRememberedSwitches,
 } from '@amphionlive/controller';
@@ -264,7 +262,6 @@ export class LiveCodeController {
    * off removes the section, so every host starts at its defaults again.
    */
   async setRemember(agent: DshAgent, enabled: boolean): Promise<string> {
-    refreshLanguage(this.dependencies.configPath);
     const path = this.userConfigFile();
     saveRememberedSwitches(path, enabled ? this.currentSwitches() : undefined);
     this.rememberSwitches = enabled;
@@ -277,7 +274,6 @@ export class LiveCodeController {
   }
 
   async reportRemember(agent: DshAgent): Promise<string> {
-    refreshLanguage(this.dependencies.configPath);
     return this.recordingNotice(
       agent,
       this.rememberSwitches
@@ -325,7 +321,6 @@ export class LiveCodeController {
     try {
       saveRememberedSwitches(this.userConfigFile(), this.currentSwitches());
     } catch (error) {
-      refreshLanguage(this.dependencies.configPath);
       await this.recordingNotice(
         agent,
         rememberText('persist.failed', {reason: failureReason(error)}),
@@ -339,10 +334,6 @@ export class LiveCodeController {
     return this.dependencies.configPath ?? userConfigPath();
   }
 
-  /**
-   * Shows the pet for the conversation the user is looking at, in the background: a
-   * slow first-start download or a failed helper never holds back the voice controls.
-   */
   /**
    * One conversation, one voice: the client opened `agent`'s conversation, so voice
    * running in another one moves here, with this conversation and its workspace.
@@ -361,6 +352,10 @@ export class LiveCodeController {
     );
   }
 
+  /**
+   * Shows the pet for the conversation the user is looking at, in the background: a
+   * slow first-start download or a failed helper never holds back the voice controls.
+   */
   showDesktop(agent: DshAgent): void {
     void this.attachDesktop(agent).catch(error => {
       if (this.disposed) return;
@@ -968,8 +963,11 @@ export class LiveCodeController {
     this.agentDisposedListener = undefined;
   }
 
-  private createAudioEngine(): Promise<AudioEngine> {
-    return createAudioEngine(this.dependencies);
+  /** The injected engine, or the sidecar, whose own diagnostics go to LIVECODE_LOG. */
+  private async createAudioEngine(): Promise<AudioEngine> {
+    if (this.dependencies.createAudioEngine) return this.dependencies.createAudioEngine();
+    const {SidecarAudioEngine} = await import('@amphionlive/audio-io');
+    return new SidecarAudioEngine(undefined, diagnosticLog);
   }
 
   private createProvider(credential: CodexCredential): Promise<RealtimeProvider> {

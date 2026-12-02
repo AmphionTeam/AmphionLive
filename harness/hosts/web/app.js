@@ -14,7 +14,7 @@ import {attachActivity, hasSummary, renderActivity} from './task-card.js';
 import {icon, mountIcons} from './ui-icons.js';
 import {WorkspacePreview, answerFromSite, canAddWorkspaces, demoAutoApproves, demoHasPageTools, demoIsGame, demoRank, demoReadOnly,
   demoSessionTools, demoVoiceInstructions, demoWorkspace, demoWorkspaces, loadDemoWorkspaces, localWorkspaces, reloadDemoWorkspaces,
-  runDemoTool, siteAnswerAlreadySpoken, workspaceRunsTools, workspacesNeedAccount} from './workspace-preview.js';
+  runDemoTool, siteAnswerAlreadySpoken, siteCaption, workspaceRunsTools, workspacesNeedAccount} from './workspace-preview.js';
 import {MAX_SECONDS as CLONE_MAX_SECONDS, cloneWavUrl, forgetClone, loadClone, prepareSample, recordSample, saveClone}
   from './voice-clone.js';
 import {KIND_TITLE, SERVICE_WITHOUT_TOOLS, ServiceBackend, loadServiceCalls, renderPromptView, renderStoreCard,
@@ -238,8 +238,8 @@ function updateOrb(moved = false) {
     : state === 'muted' ? 'muted' : state === 'connecting' ? 'connecting' : 'live';
   if (mode !== orbMode) orb.state(orbMode = mode);
   const corner = place === 'dock' && view !== 'talking';
-  const label = view === 'ready' ? tr('orb.start') : view === 'talking' ? (paused ? tr('orb.resume') : '')
-    : !corner ? '' : call ? tr('orb.backToCall') : paused ? tr('orb.resume') : view === 'workspace' ? tr('orb.start') : tr('orb.talkHere');
+  const label = view === 'ready' ? tr('orb.start') : view === 'talking' || !corner ? ''
+    : call ? tr('orb.backToCall') : view === 'workspace' ? tr('orb.start') : tr('orb.talkHere');
   const button = $('orbButton');
   button.hidden = !label;
   button.disabled = !call && $('start').disabled;
@@ -286,13 +286,12 @@ function wireOrbLook() {
 }
 
 /**
- * Tapping the orb: start (Chat), resume a paused call, go back to the call, start one with the scene picked on the
+ * Tapping the orb: start (Chat), go back to the call, start one with the scene picked on the
  * Scenes page (into the call, its page in full), or, on Settings, Help and the other pages, a plain voice call that
  * stays on the page: whatever scene is picked, it is about the app (settings, help, scenes).
  */
 function orbClicked() {
   if (view === 'ready') return startCall();
-  if (paused) return resumeCall();
   if (view === 'talking') return;
   if (call) return goChat();
   if (view === 'workspace') return startCall();
@@ -1725,10 +1724,13 @@ function wireReady() {
   });
   $('start').addEventListener('click', () => startCall());
 
-  // iOS pauses the microphone (the model's clock) in the background: end cleanly instead of stalling
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && call) pauseCall();
+    if (document.visibilityState !== 'visible' || !call) return;
+    call.audio.resumeIfInterrupted();
+    if (call.readyAt) requestWakeLock(call);
   });
+  // Some browsers require a user gesture to resume audio after a system interruption.
+  document.addEventListener('click', () => call?.audio.resumeIfInterrupted(), {capture: true});
   window.addEventListener('pagehide', () => call && endCall(''));
 }
 
@@ -1959,10 +1961,17 @@ function sessionPlan(target = selectedTarget()) {
   // A plain call with no backend takes the Q&A prompt (identity first), not the delegation contract's. Those tools
   // still need the contract, so the prompt goes as the call's whole instructions, and delegate stays out.
   const qa = target.kind === 'plain' && !computer && tools.length > 0;
+  const attachmentPrompt = promptLanguage === 'zh'
+    ? '用户发来的文字是新的对话输入。结合之前说好的任务，直接给出完整结果。翻译、总结和改写由你直接完成。只有用户询问本应用如何使用时才查帮助。如果任务不明确，简短询问要怎么处理。'
+    : 'Treat submitted text as a new user turn. Use the preceding request and give the full result. Translate, summarize or rewrite directly. Read app help only for a question about using this app. If the task is unclear, ask what to do with the text.';
   const plan = {target, callMode, sessionMode: callMode === 'delegation' || tools.length ? 'delegation' : 'qa', service: undefined,
     agent, computer, pageToolsOnly, appTools, tools, memories: target.kind === 'plain' ? [] : demoVoiceInstructions(agent, Boolean(computer)),
     instructions: qa ? qaInstructions(promptLanguage) : '', basePrompt: !qa, withoutTools: qa ? ['delegate'] : [], promptLanguage,
     greeting: true};
+  if (plan.sessionMode === 'delegation') {
+    if (qa) plan.instructions += '\n' + attachmentPrompt;
+    else plan.memories = [...plan.memories, attachmentPrompt];
+  }
   plan.memories = [...plan.memories, ...sessionHooks.flatMap(hook => hook(plan)?.memories ?? [])];
   return plan;
 }
@@ -1991,7 +2000,7 @@ function targetLabel(target) {
 }
 
 /** A call made from `plan` (sessionPlan). */
-function startCallWith(plan, {stay = false, keepConversation = false} = {}) {
+function startCallWith(plan, {stay = false} = {}) {
   // Audio must start inside this tap (iOS), before any await.
   const audio = new AudioIO();
   try {
@@ -2008,7 +2017,7 @@ function startCallWith(plan, {stay = false, keepConversation = false} = {}) {
   call = current;
   readyPreview.hide();
   readyNotice('');
-  resetTalking({keepConversation});
+  resetTalking();
   setPill('connecting', tr('pill.connecting'));
   current.statusTimer = setInterval(() => tickTalking(current), 500);
   current.screen = 'talking';
@@ -2090,14 +2099,16 @@ function connect(current, credential) {
   const url = new URL(serverUrl());
   if (service) url.searchParams.set('call', 'service');
   const cloning = current.voice === 'clone' && clone;
+  current.cloneSent = cloning || undefined;
   const added = sessionHooks.map(hook => hook(current.plan, current) ?? {});
-  const session = new DuplexSession({url: url.href, credential, voice: cloning ? 'serena' : current.voice, mode: current.sessionMode, promptLanguage: current.promptLanguage,
+  const session = new DuplexSession({url: url.href, credential, playbackEdits: true, voice: cloning ? 'serena' : current.voice, mode: current.sessionMode, promptLanguage: current.promptLanguage,
     extras: Object.assign({}, ...added.map(part => part.extras ?? {})), query: Object.assign({}, ...added.map(part => part.query ?? {})),
     voiceSample: cloning ? clone.pcm : '',
     agentId: current.computer?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
     memories: current.plan.memories, tools: current.tools, instructions: current.plan.instructions,
     basePrompt: current.plan.basePrompt, withoutTools: current.plan.withoutTools, greeting: current.plan.greeting});
   current.session = session;
+  current.replyOpen = false;
   const mine = () => call === current && current.session === session;
   const codecFailed = message => {
     if (!mine()) return;
@@ -2147,24 +2158,34 @@ function connect(current, credential) {
   });
   session.on('greeting', buffer => { if (mine()) current.audio.playGreeting(buffer); });
   session.on('audio', buffer => (current.downlink ? current.downlink.decode(buffer) : current.audio.play(buffer)));
+  for (const type of ['audio.segment', 'audio.retract'])
+    session.on(type, id => { if (mine()) current.audio.playback?.port.postMessage({type, id}); });
   session.on('flush', () => {
     current.downlink?.flush(); // packets still decoding belong to the interrupted line
     current.audio.flush();
   });
   session.on('reply.started', () => {
-    if (mine()) focusActive(current) ? checkFocus(current) : markUnrecognized(current);
+    if (!mine()) return;
+    current.replyOpen = true;
+    focusActive(current) ? checkFocus(current) : markUnrecognized(current);
     startBotCaption(current);
   });
   session.on('reply.text', ({delta}) => {
     heard(current, delta);
     if (!current.bot) startBotCaption(current);
     clearTimeout(current.previewCaptionTimer);
-    if (preview.active) preview.caption(`${current.bot.text.textContent}${delta}`);
-    current.bot.text.textContent += delta;
+    current.bot.rawText += delta;
+    const caption = siteCaption(current.agent, current.bot.rawText);
+    if (preview.active) preview.caption(caption);
+    current.bot.text.textContent = caption;
     scrollCaptions();
   });
   session.on('yield', () => interruptBot(current));
   session.on('reply.done', ({reason}) => {
+    if (!mine()) return;
+    current.replyOpen = reason === 'next_reply' || reason === 'context_limit';
+    if (reason === 'session_end') releaseAttachments(current, false);
+    else if (current.pendingText?.length) releaseAttachments(current);
     if (reason === 'yield') interruptBot(current);
     finishBot(current);
     // The line stays on the page a little after it is said, then clears.
@@ -2175,6 +2196,10 @@ function connect(current, credential) {
   });
   session.on('user.text', ({delta, final, text}) => {
     if (!mine()) return;
+    if (final) {
+      current.finalCaptionAt = Date.now();
+      if (current.pendingText?.length) releaseAttachments(current);
+    }
     if (current.pageToolsOnly && final && text) current.lastSiteQuestion = text;
     heard(current, delta, text);
     if (focusActive(current)) return; // with a voiceprint, user.focus is the caption
@@ -2192,6 +2217,8 @@ function connect(current, credential) {
   });
   session.on('session.continued', ({reason}) => {
     if (!mine()) return;
+    current.replyOpen = false;
+    if (current.pendingText?.length) releaseAttachments(current);
     finishBot(current);
     if (reason === 'tools_changed') return; // session.updated says what changed
     const divider = addCaption('system', tr('caption.continued'));
@@ -2221,6 +2248,7 @@ function connect(current, credential) {
 }
 
 async function closed(current, session, info) {
+  releaseAttachments(current, false);
   let {kind, message} = info;
   if (kind === 'busy') return enterQueue(current, undefined, true);
   // the gateway gave up after its queue timeout: say so, and leave retrying to the user
@@ -2299,27 +2327,18 @@ function closeCodecs(current) {
   current.uplink = current.downlink = undefined;
 }
 
-/**
- * Ends the call. `keep`: the page stays where it is, the conversation in view (a pause); otherwise a call view goes
- * back to the start screen, and a paused call is over too.
- */
-function endCall(message, level = 'info', {keep = false} = {}) {
+function endCall(message, level = 'info') {
   const current = call;
   call = undefined;
-  if (!keep) {
-    paused = undefined;
-    $('resume').hidden = true;
-    $('mute').hidden = false;
-  }
   if (current) {
     if (current.confirming) closeSheet(null);
     clearInterval(current.statusTimer);
+    releaseAttachments(current, false);
     clearTimeout(current.queueTimer);
     clearTimeout(current.retryTimer);
     current.session?.stop();
     closeCodecs(current);
-    // A call that was live says goodbye; one that pauses in the background, or never connected, does not.
-    if (current.readyAt && !keep) current.audio.chime('end');
+    if (current.readyAt) current.audio.chime('end');
     current.audio.stop();
     current.wakeLock?.release().catch(() => undefined);
   }
@@ -2329,46 +2348,25 @@ function endCall(message, level = 'info', {keep = false} = {}) {
   // A choice made by voice during the call (delegation, scene) is the one the next call starts with.
   ({mode, execution} = restoreMode(pref, PREFS));
   setMode(mode);
-  if ((view === 'talking' || view === 'busy') && !keep) show('ready');
+  if (view === 'talking' || view === 'busy') show('ready');
   else {
     updateNavCall();
     updateOrb(true);
   }
-  if (!keep) readyNotice(message, level);
-}
-
-/** A call paused while the page was in the background: what it was, to go on with the same conversation. */
-let paused;
-
-/**
- * The page went to the background or the screen locked, and the browser stops the microphone there: the call pauses
- * where it is, its conversation in view, until Resume (or the orb) picks it up again.
- */
-function pauseCall() {
-  const {plan} = call;
-  endCall('', 'info', {keep: true});
-  paused = {plan};
-  setPill('paused', tr('pill.paused'));
-  $('resume').hidden = false;
-  $('mute').hidden = true;
-  $('text').disabled = $('attach').disabled = true;
-  addCaption('system', tr('call.paused')).el.classList.add('divider');
-  updateOrb();
-}
-
-function resumeCall() {
-  const {plan} = paused;
-  paused = undefined;
-  $('resume').hidden = true;
-  $('mute').hidden = false;
-  startCallWith(plan, {stay: view !== 'talking' && view !== 'busy', keepConversation: true});
+  readyNotice(message, level);
 }
 
 async function requestWakeLock(current) {
+  if (document.hidden || !navigator.wakeLock || current.requestingWakeLock || current.wakeLock?.released === false) return;
+  current.requestingWakeLock = true;
   try {
-    current.wakeLock = await navigator.wakeLock?.request('screen');
+    const lock = await navigator.wakeLock.request('screen');
+    if (call === current) current.wakeLock = lock;
+    else await lock.release();
   } catch {
-    // unsupported or denied: the visibility handler still ends the call cleanly
+    // Screen wake locks are optional, including during a visibility transition.
+  } finally {
+    current.requestingWakeLock = false;
   }
 }
 
@@ -2385,21 +2383,30 @@ function wireTalking() {
     scrollCaptions();
   });
   $('end').addEventListener('click', () => endCall(''));
-  $('resume').addEventListener('click', resumeCall);
   $('mute').addEventListener('click', () => setMuted(!call?.audio.muted));
   $('previewToggle').addEventListener('click', () => setPreviewMode(true, previewOn && !previewFull));
+  // Enter attaches, Shift+Enter starts a new line; an Enter that picks an input-method candidate (中文输入) does neither.
   $('text').addEventListener('keydown', event => {
-    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) $('textForm').requestSubmit();
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    $('textForm').requestSubmit();
   });
   $('textForm').addEventListener('submit', event => {
     event.preventDefault();
     const text = $('text').value.trim();
-    if (text && call?.session?.sendText(text)) {
-      call.lastSpokeAt = Date.now(); // a typed request is a new request for the page tools too
-      const cap = addCaption('user', text);
-      cap.head.firstChild.textContent = tr('caption.youAttached');
-      cap.el.classList.add('attached');
-      $('text').value = '';
+    if (!text || !call?.session?.ready) return;
+    const queued = !call.computer && (call.replyOpen || call.pendingText?.length || call.hearing);
+    if (!queued && !call.session.sendText(text)) return;
+    const cap = addCaption('user', text);
+    cap.el.classList.add('attached');
+    const label = cap.head.firstChild;
+    label.textContent = tr(queued ? 'text.waiting' : 'caption.youAttached');
+    $('text').value = '';
+    if (queued) {
+      (call.pendingText ??= []).push({text, label});
+      releaseAttachments(call);
+    } else {
+      call.lastSpokeAt = Date.now();
       toast(tr('text.attached'), 4500);
     }
   });
@@ -2425,17 +2432,37 @@ function wireTalking() {
   $('busyCancel').addEventListener('click', () => endCall(tr('queue.cancelled')));
 }
 
-function resetTalking({keepConversation = false} = {}) {
-  // Attached text: the model reads it as pasted material ([USER TEXT #n]) and acts when the user refers to it by
-  // voice; typed text alone never starts a task (verified with the real model). Plain Q&A ignores it, so the box is
-  // there only for calls on the delegation contract (any call with tools or a computer), and never for a store.
+// Deliver overlapping pastes between turns. A user who talks over the old reply can finish
+// speaking first. Captions can be disabled or lost, so bound the wait after the last voiced audio.
+function releaseAttachments(current, send = true) {
+  if (!current.pendingText?.length) return;
+  clearTimeout(current.attachmentTimer);
+  if (send) {
+    if (current.replyOpen) return;
+    const voiceAt = current.lastVoiceAt ?? 0;
+    const wait = current.userCaptions && (current.finalCaptionAt ?? 0) < voiceAt ? 1800 : VOICE_HOLD_MS;
+    const remaining = voiceAt + wait - Date.now();
+    if (remaining > 0) {
+      current.attachmentTimer = setTimeout(() => releaseAttachments(current), remaining);
+      return;
+    }
+  }
+  for (const {text, label} of current.pendingText.splice(0)) {
+    const delivered = send && current.session.sendText(text);
+    label.textContent = tr(delivered ? 'caption.youAttached' : 'text.unsent');
+    if (delivered) current.lastSpokeAt = Date.now();
+  }
+}
+
+function resetTalking() {
+  // Workspace calls can submit text as a user turn. Service calls use their own scenario.
   const attachable = call?.sessionMode === 'delegation' && !call.service;
   $('textForm').hidden = !!call?.service;
   $('text').disabled = !attachable;
   $('attach').disabled = !attachable;
   $('text').placeholder = attachable ? tr('text.placeholder') : tr('text.unavailable');
   $('text').value = '';
-  if (!keepConversation) $('captions').replaceChildren();
+  $('captions').replaceChildren();
   captionsFollow = true;
   $('conversationLayout').dataset.mode = call?.sessionMode ?? 'qa';
   $('promptDetails').hidden = true;
@@ -2645,6 +2672,7 @@ function startBotCaption(current) {
   finishBot(current);
   for (const old of $('captions').querySelectorAll('.cap.now')) old.classList.remove('now');
   current.bot = addCaption('bot', '');
+  current.bot.rawText = '';
   current.bot.userTurn = current.lastSpokeAt;
   current.bot.el.classList.add('now', 'speaking');
 }
@@ -2741,7 +2769,11 @@ function tickTalking(current) {
 const TASK_STATUS = {running: tr('tasksTab.running'), needs_confirm: tr('tasks.waitingConfirm'), done: tr('task.done'), failed: tr('task.failed'), stopped: tr('task.stopped')};
 
 function renderTask(current, t) {
-  if (t.presentation === 'dialogue' && t.status !== 'needs_confirm') return;
+  const summary = typeof t.summary === 'string' ? t.summary.trim() : '';
+  const detailText = typeof t.detail === 'string' ? t.detail.trim() : '';
+  // A final task update can carry a short summary beside the complete answer.
+  const completedText = t.status === 'done' ? (detailText.length > summary.length ? detailText : summary) : '';
+  if (t.presentation === 'dialogue' && t.status !== 'needs_confirm' && !completedText) return;
   // The backend's work is part of the conversation: a card in the same stream as the replies, live as it goes.
   const box = $('captions');
   let card = current.tasks.get(t.task_id);
@@ -2778,7 +2810,11 @@ function renderTask(current, t) {
     head.append(badge, title, elapsed, stop);
     card = {el, badge, title, stop, detail, elapsed, started: Number(t.started_at) > 0 ? Number(t.started_at) * 1000 : Date.now()};
     disclosure.append(who, head);
-    el.append(disclosure, detail, ...attachActivity(card));
+    card.copyResult = node('button', 'task-more', tr('task.copyResult'));
+    card.copyResult.type = 'button';
+    card.copyResult.hidden = true;
+    card.copyResult.addEventListener('click', () => copy(card.result, tr('task.resultCopied')));
+    el.append(disclosure, detail, ...attachActivity(card), card.copyResult);
     box.append(el);
     current.tasks.set(t.task_id, card);
   }
@@ -2790,10 +2826,19 @@ function renderTask(current, t) {
   card.badge.dataset.state = status;
   card.badge.textContent = TASK_STATUS[status];
   if (t.title) card.title.textContent = t.title;
-  if (typeof t.detail === 'string') card.detail.textContent = t.detail.slice(0, 2000);
-  renderActivity(card, t);
+  if (typeof t.detail === 'string') card.detail.textContent = status === 'done' ? t.detail : t.detail.slice(0, 2000);
+  renderActivity(card, completedText ? {...t, summary: completedText} : t);
   // a card with the computer's own conclusion shows that instead of the plain detail (usually the same text)
   card.detail.hidden = !card.detail.textContent || hasSummary(card);
+  if (completedText) {
+    card.result = completedText;
+    card.copyResult.hidden = false;
+    if (!card.resultShown) {
+      card.resultShown = true;
+      card.el.open = true;
+      if (previewFull && !built) setPreviewMode(true, false);
+    }
+  }
   const live = status === 'running' || status === 'needs_confirm';
   // How long the backend has been at it: counting while it works (tickTasks), then the time it took.
   if (card.live && !live) card.finished = Date.now();
@@ -3018,9 +3063,10 @@ function audioFile(files) {
 }
 
 /**
- * Audio pasted or dropped on a call: a voice sample (声音克隆). With the app's tools the model reads it as pasted
- * material, like attached text, and switches when the user asks by voice (change_setting voice clone); a call without
- * them switches at once.
+ * Audio pasted or dropped on a call: a voice sample (声音克隆), switched to at once where the server can (from the next
+ * reply), and the model told that its voice changed. Left to the model, H20's model was unreliable: told nothing it
+ * never switched, told of the clip it sometimes switched unasked and sometimes only said it had. change_setting voice
+ * clone on the voice already in use changes nothing.
  */
 async function pasteVoice(file) {
   const current = call;
@@ -3038,13 +3084,14 @@ async function pasteVoice(file) {
   const cap = addCaption('user', tr('caption.pastedAudio', {name, seconds: sample.seconds}));
   cap.head.firstChild.textContent = tr('caption.youPastedAudio');
   cap.el.classList.add('attached');
-  if (current.appTools && current.sessionMode === 'delegation') {
-    current.session.sendText(tr('voice.pastedNote', {name, seconds: sample.seconds}));
-    current.lastSpokeAt = Date.now();
-  } else if (current.session.update({voiceSample: sample.pcm})) {
-    useClone(sample);
-    current.voice = 'clone';
+  useClone(sample);
+  if (!current.session.update({voiceSample: sample.pcm})) {
+    toast(tr('voice.pasteNextCall'), 6000);
+    return;
   }
+  Object.assign(current, {voice: 'clone', cloneSent: sample});
+  // Read, not answered: the user's own words ("…用他的音色说话") get the one reply.
+  if (current.sessionMode === 'delegation') current.session.sendText(tr('voice.pastedNote', {name, seconds: sample.seconds}), {respond: false});
 }
 
 /** A pasted sample becomes the 声音克隆 sample, as one uploaded in Settings would. */
@@ -3108,13 +3155,17 @@ const appToolApi = {
       if (id === 'clone' && !sample) {
         return {error: 'no voice sample yet: the user can paste an audio clip of the voice here, or record one in Settings, Voice front end'};
       }
+      const shown = id === VOICES[0].id ? 'default' : id; // never the old wire name back to the model
+      // Already this call's voice (a paste switches at once, and the model may still ask): nothing to change.
+      if (call && call.voice === id && (id !== 'clone' || call.cloneSent === sample)) {
+        return {note: 'already speaking in that voice on this call', value: shown};
+      }
       // On a call the voice changes now where the server can (from the next reply); otherwise from the next call.
       const now = call?.session?.update(sample ? {voiceSample: sample.pcm} : {voice: id === VOICES[0].id ? 'default' : id});
       if (sample) useClone(sample);
       selectVoice(id);
-      const shown = id === VOICES[0].id ? 'default' : id; // never the old wire name back to the model
       if (!now) return {note: next, value: shown};
-      call.voice = id;
+      Object.assign(call, {voice: id, cloneSent: sample});
       return {note: 'changed on this call: the next reply is in the new voice', value: shown};
     }
     if (name === 'scene') {
@@ -3140,19 +3191,6 @@ const appToolApi = {
         return {note: next};
       }
       setDelegation(value === 'on');
-      return {};
-    }
-    if (name === 'live_captions') {
-      liveCaptionsOn = value === 'on';
-      $('liveCaptions').checked = liveCaptionsOn;
-      pref.set(PREFS.liveCaptions, liveCaptionsOn ? '1' : '');
-      return {};
-    }
-    if (name === 'connection_details') {
-      detailsOn = value === 'on';
-      $('showDetails').checked = detailsOn;
-      pref.set(PREFS.details, detailsOn ? '1' : '');
-      $('statsLine').hidden = !detailsOn;
       return {};
     }
     return {error: 'unknown setting'};
@@ -3671,7 +3709,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v60';
+const WEB_VERSION = 'v66';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

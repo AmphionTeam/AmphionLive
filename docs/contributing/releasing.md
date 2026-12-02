@@ -16,13 +16,14 @@ Six packages, under the `@amphionteam` scope on GitHub Packages, all at one vers
 | `@amphionteam/livecode-codex` | `harness/hosts/codex-cli` | The Codex CLI plugin manifests, MCP server, lifecycle hooks and `$live` skill, and the `livecode-codex`, `livecode-codex-host` and `livecode-codex-hook` commands |
 | `@amphionteam/livecode-voice-linux-x64` | `harness/audio-io/npm/linux-x64` | The sidecar binary for Linux x64 |
 | `@amphionteam/livecode-voice-darwin-arm64` | `harness/audio-io/npm/darwin-arm64` | The sidecar binary for macOS on Apple silicon |
+| `@amphionteam/livecode-voice-win32-x64` | `harness/audio-io/npm/win32-x64` | The sidecar binary for Windows x64, with the C runtime linked in. Only DSH supports Windows |
 
 - The other workspace packages (core, the controller, the frontends, recording, the audio
   engine's TypeScript half, the browser client) are not published. `scripts/stage-release.mjs`
   bundles what each plugin uses into it with esbuild (ESM, target `node22`), keeping
   dynamic imports as separate chunks, so the voice stack waits for `/live start`, and
   third-party imports as npm dependencies.
-- A plugin that bundles the audio engine lists both platform packages as optional
+- A plugin that bundles the audio engine lists every platform package as optional
   dependencies at its own version; npm installs the matching one. Type declarations ship
   only where they import no workspace package.
 - Staging copies `harness/hosts/codex-cli/README.md` and `harness/hosts/dsh/README.md`
@@ -32,10 +33,10 @@ Six packages, under the `@amphionteam` scope on GitHub Packages, all at one vers
 
 ## Versioning
 
-- One version covers all six packages: the `version` in the four adapters' `package.json`
+- One version covers all seven packages: the `version` in the four adapters' `package.json`
   (`harness/hosts/pi`, `harness/hosts/dsh`, `harness/hosts/claude-code`,
-  `harness/hosts/codex-cli`) and both platform packages (`harness/audio-io/npm/linux-x64`,
-  `darwin-arm64`). Staging refuses mixed versions.
+  `harness/hosts/codex-cli`) and the three platform packages (`harness/audio-io/npm/linux-x64`,
+  `darwin-arm64`, `win32-x64`). Staging refuses mixed versions.
 - Staging writes the package version into the Claude Code and Codex CLI manifests
   (`plugin/.claude-plugin/plugin.json`, `plugin/.codex-plugin/plugin.json`); the checked-in
   version does not ship. No release step reads the versions of the root `package.json`,
@@ -130,7 +131,8 @@ Pushing a `v*` tag publishes.
 | --- | --- | --- |
 | `sidecar-linux` | An `ubuntu:20.04` container on `ubuntu-24.04` | Builds the release sidecar and fails if it needs a glibc newer than 2.31, so it runs on Ubuntu 20.04 and newer |
 | `sidecar-macos` | `macos-14` | Builds the release sidecar for `darwin-arm64` |
-| `publish` | `ubuntu-24.04`, Node.js 24, pnpm 9 | For a tag, checks that it names the version; runs `pnpm build`; places both sidecars; runs `node scripts/package-check.mjs`; stages the packages; publishes the two platform packages first, then the Pi, DSH, Claude Code and Codex CLI plugins |
+| `sidecar-windows` | `windows-2022` | Builds the release sidecar for `win32-x64`, linking the C runtime in (`-C target-feature=+crt-static`, and `harness/audio-io/crate/windows-static-crt.cmake` for Opus) so it runs without the VC++ redistributable |
+| `publish` | `ubuntu-24.04`, Node.js 24, pnpm 9 | For a tag, checks that it names the version; runs `pnpm build`; places the three sidecars; runs `node scripts/package-check.mjs`; stages the packages; publishes the three platform packages first, then the Pi, DSH, Claude Code and Codex CLI plugins |
 
 - The publish step skips an already-published version, so rerunning a run that failed
   partway publishes the rest. It publishes with the workflow's `GITHUB_TOKEN`, and a second
@@ -155,7 +157,7 @@ git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
 ```
 
 `scripts/publish-from-mac.sh` checks the tag out in a temporary worktree, builds the
-`darwin-arm64` sidecar, takes the `linux-x64` sidecar from the tag's Release run
-(`--run <id>` picks another), runs `package-check.mjs` and `stage-release.mjs`, and
+`darwin-arm64` sidecar, takes the `linux-x64` and `win32-x64` sidecars from the tag's Release
+run (`--run <id>` picks another), runs `package-check.mjs` and `stage-release.mjs`, and
 publishes in the workflow's order with your `gh` token, skipping versions already
 published.
