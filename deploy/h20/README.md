@@ -186,6 +186,14 @@ Then on 2026-12-02 (evening): `/app/` → `/var/www/amphionlive-1.0-web-20261202
   delegation (local-agents.mjs, now left out of this build: it runs on a computer).
 - Config backup: `/etc/nginx/livecode-https.conf.bak-20261202-web5`.
 
+Then on 2026-12-02 (16:54): `/app/` → `/var/www/amphionlive-1.0-web-20261202-6`, a plain build from `5ec2cd0` (main
+`66d012f`).
+- Delegation turned back on with the server agent stays on after a call ends (rememberMode keeps
+  livecode.app.serverAgent in step).
+- A task card's title (the request as spoken) takes two lines until the card is opened; a card narrower than 600px
+  puts it under the badge and Stop.
+- Config backup: `/etc/nginx/livecode-https.conf.bak-20261202-web6`.
+
 To roll back to the 2026-11-30 release: `sudo cp -a /etc/nginx/livecode-https.conf.bak-20261201-web2
 /etc/nginx/conf.d/livecode-https.conf && sudo nginx -t && sudo systemctl reload nginx`.
 
