@@ -1,0 +1,22 @@
+{
+  "name": "@amphionteam/livecode-voice-win32-x64",
+  "version": "0.2.0",
+  "description": "Windows x64 binary for the LiveCode audio engine",
+  "license": "MIT",
+  "os": [
+    "win32"
+  ],
+  "cpu": [
+    "x64"
+  ],
+  "files": [
+    "bin"
+  ],
+  "binary": "bin/livecode-voice.exe",
+  "bin": {
+    "livecode-voice": "bin/livecode-voice.exe"
+  },
+  "scripts": {
+    "prepack": "node ../../../../scripts/stage-audio-platform.mjs --platform win32 --arch x64"
+  }
+}

@@ -440,13 +440,31 @@ where
                     let _ = producer.try_push(mono);
                 }
             },
-            move |error| {
-                eprintln!("input stream error: {error}");
-                health.report_failure("input stream", error);
-            },
+            stream_errors("input stream", health),
             None,
         )
         .context("could not build input stream")
+}
+
+/// Logs every 100th overrun or underrun after the first.
+const XRUN_LOG_EVERY: u64 = 100;
+
+/// A stream's error callback. An overrun or underrun is a glitch the stream recovers from, so it
+/// is logged and counted; WASAPI reports one for every capture packet flagged as discontinuous,
+/// which some drivers do steadily. Any other error ends the audio session.
+fn stream_errors(component: &'static str, health: AudioHealth) -> impl FnMut(cpal::Error) {
+    let mut xruns: u64 = 0;
+    move |error| {
+        if error.kind() == cpal::ErrorKind::Xrun {
+            xruns += 1;
+            if xruns == 1 || xruns % XRUN_LOG_EVERY == 0 {
+                eprintln!("[livecode:audio] {component} glitch: {error} ({xruns} so far)");
+            }
+            return;
+        }
+        eprintln!("{component} error: {error}");
+        health.report_failure(component, error);
+    }
 }
 
 /// The playout queue's callback side, optionally copying what it plays.
@@ -490,10 +508,7 @@ where
                     *destination = T::from_sample(*sample);
                 }
             },
-            move |error| {
-                eprintln!("output stream error: {error}");
-                health.report_failure("output stream", error);
-            },
+            stream_errors("output stream", health),
             None,
         )
         .context("could not build output stream")
@@ -501,8 +516,29 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{playout_queue, realtime_buffer_size, DeviceKind};
-    use cpal::{BufferSize, SupportedBufferSize};
+    use super::{playout_queue, realtime_buffer_size, stream_errors, DeviceKind};
+    use crate::audio::AudioHealth;
+    use cpal::{BufferSize, ErrorKind, SupportedBufferSize};
+
+    #[test]
+    fn keeps_the_session_through_overruns_and_underruns() {
+        let health = AudioHealth::default();
+        let mut errors = stream_errors("input stream", health.clone());
+        for _ in 0..250 {
+            errors(ErrorKind::Xrun.into());
+        }
+        assert_eq!(health.failure(), None);
+    }
+
+    #[test]
+    fn ends_the_session_on_any_other_stream_error() {
+        let health = AudioHealth::default();
+        let mut errors = stream_errors("input stream", health.clone());
+        errors(ErrorKind::Xrun.into());
+        errors(ErrorKind::DeviceNotAvailable.into());
+        let failure = health.failure().expect("a lost device is a failure");
+        assert!(failure.starts_with("input stream: "), "{failure}");
+    }
 
     #[test]
     fn requests_device_callbacks_of_the_given_period() {

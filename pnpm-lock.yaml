@@ -68,6 +68,9 @@ importers:
       '@amphionteam/livecode-voice-linux-x64':
         specifier: workspace:*
         version: link:npm/linux-x64
+      '@amphionteam/livecode-voice-win32-x64':
+        specifier: workspace:*
+        version: link:npm/win32-x64
     devDependencies:
       '@types/node':
         specifier: ^22.0.0
@@ -82,6 +85,8 @@ importers:
   harness/audio-io/npm/darwin-arm64: {}
 
   harness/audio-io/npm/linux-x64: {}
+
+  harness/audio-io/npm/win32-x64: {}
 
   harness/controller:
     dependencies:
