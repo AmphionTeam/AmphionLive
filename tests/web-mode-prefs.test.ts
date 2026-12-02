@@ -40,6 +40,16 @@ describe('mode-prefs', () => {
     expect(restoreMode(pref, KEYS)).toEqual({mode: 'qa', execution: 'server'});
   });
 
+  it('keeps the server Agent on when it is turned back on after being off (a call that ends restores it)', () => {
+    const pref = store();
+    pref.set(KEYS.serverAgent, 'off'); // delegation turned off in Chat
+    rememberMode(pref, KEYS, 'qa', 'server');
+    rememberMode(pref, KEYS, 'delegation', 'server'); // and on again, from Chat or by voice
+    expect(restoreMode(pref, KEYS)).toEqual({mode: 'delegation', execution: 'server'});
+    rememberMode(pref, KEYS, 'qa', 'server');
+    expect(restoreMode(pref, KEYS)).toEqual({mode: 'qa', execution: 'server'});
+  });
+
   it('writes nothing while restoring', () => {
     const pref = store({
       [KEYS.mode]: 'delegation',

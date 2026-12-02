@@ -25,8 +25,15 @@ export function restoreMode(pref, keys) {
   };
 }
 
-/** The user picked a mode (问答, 服务端 Agent, a computer): keep it for the next visit. */
+/**
+ * The user picked a mode (问答, 服务端 Agent, a computer): keep it for the next visit. With the server agent,
+ * restoreMode reads on and off from its own key, so that key follows: delegation turned back on from Chat (or by
+ * voice) left an earlier "off" there, and every call that ended came back with delegation off.
+ */
 export function rememberMode(pref, keys, mode, execution) {
   pref.set(keys.mode, mode === 'delegation' ? 'delegation' : '');
   pref.set(keys.execution, execution);
+  if (keys.serverAgent && (mode !== 'delegation' || execution === 'server')) {
+    pref.set(keys.serverAgent, mode === 'delegation' ? 'on' : 'off');
+  }
 }

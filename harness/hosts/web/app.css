@@ -476,6 +476,15 @@ input[type="number"].input { -moz-appearance: textfield; }
 .task > summary .task-head { display: grid; width: 100%; grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: start; gap: 10px; }
 .task-title { white-space: normal; overflow: visible; overflow-wrap: anywhere; font-size: 15px; line-height: 1.6; }
+/* The title is the request as spoken, often long: two lines until the card is opened. A card narrower than 600px
+   (a phone, or the conversation beside a preview in a wide window) puts it under the badge and Stop. */
+.task:not([open]) .task-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.cap-task { container-type: inline-size; }
+@container (max-width: 600px) {
+  .task > summary .task-head { grid-template-columns: minmax(0, 1fr) auto; }
+  .task .badge { justify-self: start; }
+  .task-title { grid-column: 1 / -1; grid-row: 2; }
+}
 .task > summary::after { content: '展开'; display: block; font-size: 12px; color: var(--faint); margin-top: 8px; }
 :root:lang(en) .task:not([open]) > summary::after { content: 'Expand'; }
 .task[open] > summary::after { content: none; }
