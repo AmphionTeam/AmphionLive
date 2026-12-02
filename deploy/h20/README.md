@@ -157,6 +157,13 @@ Then on 2026-12-02: `/app/` → `/var/www/amphionlive-1.0-web-20261202-2`, a pla
 - The version is still v66; another session's v67 bump is not on main yet.
 - Config backup: `/etc/nginx/livecode-https.conf.bak-20261202-web2`.
 
+Then on 2026-12-02: `/app/` → `/var/www/amphionlive-1.0-web-20261202-3`, a plain build from `45a73b6` (main
+`f088051`).
+- Settings › Account › API / SK now leads with what a local AmphionLive needs: the endpoint, without `?model=`, and an
+  SK. Base URL and the protocol note fold under "Writing your own client". The page shows no FlexiSLM name.
+- The gateway's `/v1/models` still reports `flexislm`; renaming it is a gateway change, still to be decided.
+- Config backup: `/etc/nginx/livecode-https.conf.bak-20261202-web3`.
+
 To roll back to the 2026-11-30 release: `sudo cp -a /etc/nginx/livecode-https.conf.bak-20261201-web2
 /etc/nginx/conf.d/livecode-https.conf && sudo nginx -t && sudo systemctl reload nginx`.
 
