@@ -356,6 +356,8 @@ button.suggestion-status:hover { border-color: var(--danger); background: #FDECE
 .pane-tabs [role="tab"][aria-selected="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
 .pane-tools { display: inline-flex; gap: 2px; margin-left: auto; }
 .pane-tools .icon-btn { width: 32px; height: 32px; display: grid; place-items: center; }
+.pane-tools .pane-text-btn { width: auto; display: inline-flex; gap: 6px; padding: 0 10px; border-radius: 16px; font: inherit; font-size: 13px; cursor: pointer; }
+.pane-text-btn svg { width: 16px; height: 16px; }
 :is(.call-preview, .ws-detail) > :is(.pane-preview, .pane-config, .pane-store, .pane-source) { flex: 1 1 0; min-height: 0; }
 :is(.call-preview, .ws-detail) > :is(.pane-config, .pane-store) { overflow: auto; }
 :is(.call-preview, .ws-detail):not([data-tab="preview"]) > :is(.pane-preview, .pane-empty),
