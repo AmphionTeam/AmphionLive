@@ -183,6 +183,21 @@ fn register_connection_handlers(
         })
     }));
 
+    // Which local address carries the call: on a machine with VPN, WSL or other virtual
+    // adapters, a link that never connects shows here as the pairs ICE did or did not pick.
+    connection.on_ice_connection_state_change(Box::new(|state| {
+        eprintln!("[livecode:audio] ICE connection state: {state}");
+        Box::pin(async {})
+    }));
+    connection
+        .sctp()
+        .transport()
+        .ice_transport()
+        .on_selected_candidate_pair_change(Box::new(|pair| {
+            eprintln!("[livecode:audio] ICE selected pair: {pair}");
+            Box::pin(async {})
+        }));
+
     connection.on_peer_connection_state_change(Box::new(move |state| {
         let events = events.clone();
         Box::pin(async move {
