@@ -2647,7 +2647,9 @@ function swapScene(current, plan) {
   setPill('connecting', tr('pill.connecting'));
   updateNavCall();
   updateOrb();
-  if (view === 'workspace') renderWorkspacePage();
+  // The call's screen shows the new scene (its page, the store): from Scenes, Settings or Help the user is taken there,
+  // not left on the page they were on (the model had opened Scenes, then switched).
+  if (NAV_OF[view] !== 'chat') goChat();
   current.audio.chime('start');
   // The gateway frees the conversation that ended when its socket closes: the new one connects after that.
   let started = false;
@@ -4290,7 +4292,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v85';
+const WEB_VERSION = 'v86';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
