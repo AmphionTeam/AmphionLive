@@ -3242,12 +3242,20 @@ function heard(current, delta, text) {
  * the model the result, as compact JSON. The model sometimes repeats a call on the next frames; one run is enough.
  */
 const DONE_HERE_MS = 30_000; // how long after the page did something itself a hand-off of it counts as a repeat
-const DONE_HERE_TOPICS = {voice: /voice|声音|音色|嗓音|clone|克隆/i};
+// What a voice change said again names: a voice to speak in, a clip, a clone. Not voice as the way a page is used ("a
+// game I can control by voice", "voice commands", "用声音控制"): 30 s after the call's voice went back to default, such
+// a build request was dropped.
+const DONE_HERE_TOPICS = {
+  voice: /(?<!\bby |\bwith (?:my )?)(?<![a-z])voices?\b(?![\s-]*(?:control|command|input|recogni|activat|driven))|(?<!用)(?:声音|音色|嗓音)(?!控制|指令|命令|识别)|\bclon(?:e|ed|ing)\b|克隆/i,
+};
+const DONE_HERE_LONGEST = 200; // longer, a hand-off is a request of its own, not the same change said again
 
 /** Whether a hand-off repeats what the page has just done itself (noteDoneHere): the same topic, moments later. */
 function repeatsDoneHere(current, text) {
   const done = current.doneHere;
-  return Boolean(done && Date.now() - done.at < DONE_HERE_MS && DONE_HERE_TOPICS[done.topic]?.test(String(text ?? '')));
+  const said = String(text ?? '');
+  return Boolean(done && Date.now() - done.at < DONE_HERE_MS && said.length <= DONE_HERE_LONGEST
+    && DONE_HERE_TOPICS[done.topic]?.test(said));
 }
 
 // A request about the assistant's own voice, which this page changes (change_setting, a pasted clip), not an agent:
@@ -4370,7 +4378,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v90';
+const WEB_VERSION = 'v91';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
