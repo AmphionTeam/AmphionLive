@@ -3711,9 +3711,14 @@ const appToolApi = {
         : VOICES.find(v => v.id === value || v.label.toLowerCase().includes(value.toLowerCase()))?.id
           ?? (value === 'clone' ? 'clone' : undefined);
       if (!id) return {error: `unknown voice; one of ${appToolChoices().voices.join(', ')}`};
-      const sample = id === 'clone' ? call?.pastedVoice ?? clone : undefined;
+      // On a call, the clone is a clip pasted on it, or the cloned voice the call started in. Told "I will paste you an
+      // audio file", the model switched at once to a clip saved from an earlier call; a paste switches by itself (pasteVoice).
+      const sample = id !== 'clone' ? undefined
+        : call ? call.pastedVoice ?? (call.voice === 'clone' ? call.cloneSent : undefined) : clone;
       if (id === 'clone' && !sample) {
-        return {error: 'no voice sample yet: the user can paste an audio clip of the voice here, or record one in Settings, Voice front end'};
+        return {error: call
+          ? 'no audio pasted on this call yet: when the user pastes a clip, the voice changes to it by itself, so wait for it'
+          : 'no voice sample yet: the user can paste an audio clip of the voice here, or record one in Settings, Voice front end'};
       }
       const shown = id === VOICES[0].id ? 'default' : id; // never the old wire name back to the model
       // Already this call's voice (a paste switches at once, and the model may still ask): nothing to change.
@@ -4285,7 +4290,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v84';
+const WEB_VERSION = 'v85';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

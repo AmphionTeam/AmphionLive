@@ -44,8 +44,9 @@ export function appSessionTools({voices, scenes, help = false}) {
       + 'the voice server can (else from the next conversation); scene moves this call to that scene at once, where '
       + 'the conversation starts over: it is how to show a website, play a game, call a store or start a new project '
       + 'here; delegation applies to the next conversation. '
-      + `voice: ${voices.join(', ')} (default: the assistant's own voice; clone: the voice of audio the user pasted on `
-      + `this call or saved in Settings). scene: ${scenes.join(', ')}. delegation: on or off.`,
+      + `voice: ${voices.join(', ')} (default: the assistant's own voice; clone: the voice of a clip the user pasted on `
+      + 'this call. A paste switches the voice by itself, so when the user says they will paste or send audio, wait for '
+      + `it). scene: ${scenes.join(', ')}. delegation: on or off.`,
     parameters: {type: 'object', additionalProperties: false, required: ['name', 'value'], properties: {
       name: {type: 'string', enum: SETTINGS}, value: {type: 'string'}}}},
     {name: 'read_help', description: 'Read the Help entry on a feature of AmphionLive, to explain what it does or how '
