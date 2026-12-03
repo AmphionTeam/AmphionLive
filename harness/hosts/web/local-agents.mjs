@@ -71,9 +71,9 @@ function taskPrompt(text) {
 
 /**
  * How hard the page's agents reason (Pi --thinking, DSH reasoningEffort). DeepSeek V4.1 Flash, which both run here, has
- * low, high and max (no medium); thinking off made builds fast but unchecked, so high.
+ * low, high and max (no medium); thinking off made builds fast but unchecked, so low, the lightest with thinking on.
  */
-const AGENT_REASONING = 'high';
+const AGENT_REASONING = 'low';
 
 /** Reads JSON records split on LF only (Pi's docs/rpc.md: not readline, which also splits on U+2028). */
 function readRecords(stream, onRecord) {

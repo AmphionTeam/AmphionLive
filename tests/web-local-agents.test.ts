@@ -191,7 +191,7 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
     expect(started).toMatchObject({ok: true, steered: false});
     const records = await untilResult('pi-1');
     const child = children.at(-1)!;
-    expect(child.args).toEqual(expect.arrayContaining(['--mode', 'rpc', '--no-extensions', '--thinking', 'high']));
+    expect(child.args).toEqual(expect.arrayContaining(['--mode', 'rpc', '--no-extensions', '--thinking', 'low']));
     expect(child.cwd).toBe(join(home, 'AmphionLive'));
     expect((await stat(child.cwd)).isDirectory()).toBe(true);
     expect(child.got[0].message).toMatch(/^make a page\n\n\(Asked by voice/);
@@ -206,11 +206,11 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
     expect(first).toMatchObject({ok: true, steered: false});
     let records = await untilResult('dsh-1');
     const run = dshRuns.at(-1)!;
-    // Reasoning high through a patch that keeps the profile's own model.
+    // Reasoning low through a patch that keeps the profile's own model.
     const patch = join(tmpdir(), 'amphionlive-dsh-reasoning.yml');
     expect(run.args).toEqual(['--profile', 'headless', '--patch', patch, '--json', '-']);
     expect(await readFile(patch, 'utf8')).toBe("- id: agent-default-model\n  config:\n    provider: xingluo\n"
-      + "    model: deepseek-v4-1-flash-261017\n    reasoningEffort: 'high'\n");
+      + "    model: deepseek-v4-1-flash-261017\n    reasoningEffort: 'low'\n");
     expect(run.cwd).toBe(home);
     expect(run.task).toMatch(/^make a page\n\n\(Asked by voice/);
     const last = records.filter(record => record.type === 'task.update').at(-1)!;
