@@ -163,6 +163,20 @@
       "Make one call for each request: pass several moves to a single move_robot call (\"right 3, down 2\"). Use look first only when you need to know where things are. After the result, say in a few words what happened in the user's language, and how close the nearest guard is when it is close; then stop and wait for the user's next instruction, never keep playing on your own. When the robot is caught, say so and offer to restart; when a challenge is complete, say so and ask whether to start the next one."
     ]
   },
+  {
+    "name": "change-voice",
+    "titles": {"en": "Change my voice", "zh-CN": "换个声音"},
+    "tagline": {"en": "Pick the assistant's voice by voice", "zh-CN": "用语音给助手换声音"},
+    "about": {"what": {"en": "Voices the assistant can speak in on the call: four general voices, then five politicians (Donald Trump, Barack Obama, Michelle Obama, Joe Biden, Kamala Harris), each cloned from a short clip.", "zh-CN": "通话中助手可以换用的声音：四种常用声音，下面是五位政治人物（唐纳德·特朗普、巴拉克·奥巴马、米歇尔·奥巴马、乔·拜登、卡玛拉·哈里斯），每个都由一小段音频克隆而来。"},
+      "interact": {"en": "Ask for a voice by name or by its place on the list: \"use Donald Trump's voice\", \"switch to the first voice on the list\". \"Go back to your own voice\" returns to the default.", "zh-CN": "按名字或列表位置让助手换声音：「换成特朗普的声音」「换成列表里的第一个声音」。说「换回你原来的声音」就恢复默认。"}},
+    "title": "换个声音",
+    "kind": "game",
+    "voice": [
+      "The user is on Change my voice, a page next to this conversation that lists voices you can speak in, numbered: 1 Cute female voice, 2 Low male voice, 3 Anime character, 4 Whisper, then the politicians: 5 Donald Trump, 6 Barack Obama, 7 Michelle Obama, 8 Joe Biden, 9 Kamala Harris. Each is cloned from a short clip.",
+      "When the user picks one, by name, by how it sounds or by its place on the list (\"the first one\", \"number five\", \"the first politician\"), call use_voice once with its name from the list; your replies after the result are in that voice. Your own voice comes back with change_setting, voice default. There is no computer on this call: never delegate.",
+      "After the result, say in a few words, in the user's language, that you now speak in that voice; then wait for the user."
+    ]
+  },
   {"name": "solar-system", "title": "太阳系",
     "tagline": {"en": "Change the planets by voice", "zh-CN": "用语音改造太阳系"},
     "titles": {"en": "Solar system", "zh-CN": "太阳系"},

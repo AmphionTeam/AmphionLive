@@ -27,7 +27,7 @@ import {fileURLToPath} from 'node:url';
 import {matchLanguage, messages} from './i18n.js';
 import API_TEXT from './locales/control-api.js';
 
-const names = ['fourhz', 'robot-yard', 'blank'];
+const names = ['fourhz', 'robot-yard', 'change-voice', 'blank'];
 const seeds = fileURLToPath(new URL('../../../demos/workspaces/', import.meta.url));
 const types = {
   '.html': 'text/html; charset=utf-8',

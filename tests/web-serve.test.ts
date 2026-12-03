@@ -123,11 +123,11 @@ describe('serve.mjs', () => {
     expect((await fetch(`${base}/`, {redirect: 'manual'})).headers.get('location')).toBe('/app/');
   });
 
-  it('ships the three workspace demos on the standalone web server', async () => {
+  it('ships the four workspace demos on the standalone web server', async () => {
     const catalog = await fetch(`${base}/demo/workspaces`).then(response => response.json());
     expect(catalog.read_only).toBe(true);
     expect(catalog.workspaces.map((workspace: {name: string}) => workspace.name)).toEqual([
-      'fourhz', 'robot-yard', 'blank',
+      'fourhz', 'robot-yard', 'change-voice', 'blank',
     ]);
     expect(catalog.preview_port).not.toBe(port);
     const preview = `http://127.0.0.1:${catalog.preview_port}`;
@@ -139,6 +139,10 @@ describe('serve.mjs', () => {
     const tools = await fetch(`${base}/demo/workspaces/robot-yard/file?path=tools.json`)
       .then(response => response.json());
     expect(tools).toContainEqual(expect.objectContaining({name: 'move_robot'}));
+    // The voice demo's clips are served to its page as audio.
+    const clip = await fetch(`${preview}/change-voice/voices/donald-trump.mp3`);
+    expect([clip.status, clip.headers.get('content-type')]).toEqual([200, 'audio/mpeg']);
+    expect((await clip.arrayBuffer()).byteLength).toBeGreaterThan(10_000);
     expect((await fetch(`${base}/demo/workspaces/blank/reset`, {method: 'POST'})).status).toBe(405);
     expect((await fetch(`${preview}/blank/content.json`, {method: 'PUT', body: '{}'})).status).toBe(405);
   });

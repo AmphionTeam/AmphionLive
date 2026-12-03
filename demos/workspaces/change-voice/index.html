@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Change my voice</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="page">
+    <header class="top">
+      <h1 id="title">Change my voice</h1>
+      <div class="hint">
+        <p id="hintLead" class="hint-lead"></p>
+        <ul id="hintSays" class="hint-says"></ul>
+      </div>
+    </header>
+    <section class="group" aria-labelledby="generalTitle">
+      <h2 id="generalTitle"></h2>
+      <ol id="general" class="voices"></ol>
+    </section>
+    <section class="group" aria-labelledby="politiciansTitle">
+      <h2 id="politiciansTitle"></h2>
+      <ol id="politicians" class="voices"></ol>
+    </section>
+    <p id="status" class="status" role="status"></p>
+    <p id="footnote" class="footnote"></p>
+  </main>
+  <script src="script.js"></script>
+</body>
+</html>

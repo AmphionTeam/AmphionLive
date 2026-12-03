@@ -38,7 +38,9 @@ the switch is hidden; a `delegate` is answered as failed). A request may take se
 three, then down three" works; but a result that completes a challenge, and switching or restarting a challenge,
 wait for the user to speak, since the model otherwise plays on by itself.
 [Robot Yard](workspaces/robot-yard/) (机器人仓库) is the first: a robot on a grid, five challenges, moved with
-`move_robot`, `go_to` and `look`.
+`move_robot`, `go_to` and `look`. [Change my voice](workspaces/change-voice/) (换个声音) is a game in the same sense:
+its one tool, `use_voice`, answers with a voice clip (`voice_clip`, a Blob), and the web app switches the call's
+voice to it from the next reply, as with a pasted clip.
 
 ## How it fits together
 
@@ -50,7 +52,7 @@ wait for the user to speak, since the model otherwise plays on by itself.
   tmux session.
 - The web app finds the demo through `GET /demo/workspaces`
   ([workspace-preview.js](../harness/hosts/web/workspace-preview.js)). The
-  [standalone web server](../docs/get-started/hosts/web.md) ships fourhz.ai, 机器人仓库 and 空白项目; there
+  [standalone web server](../docs/get-started/hosts/web.md) ships fourhz.ai, 机器人仓库, 换个声音 and 空白项目; there
   the blank project is a working copy in `~/AmphionLive/blank` that Pi or Codex builds in, and Reset puts
   the starter back.
 

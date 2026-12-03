@@ -2220,14 +2220,15 @@ function connect(current, credential) {
   if (service) current.serviceBackend = new ServiceBackend(service);
   const url = new URL(serverUrl());
   if (service) url.searchParams.set('call', 'service');
-  const cloning = current.voice === 'clone' && clone;
+  // The call's own clip (a voice a page handed over, see useClipVoice) before the saved clone: a scene switch keeps it.
+  const cloning = current.voice === 'clone' && (current.callClone ?? clone);
   current.cloneSent = cloning || undefined;
   // The agent on this computer keeps its tasks by call, across reconnects (local-agents.mjs); no gateway links it.
   if (current.computer?.kind === 'local') current.localCall ??= crypto.randomUUID();
   const added = sessionHooks.map(hook => hook(current.plan, current) ?? {});
   const session = new DuplexSession({url: url.href, credential, playbackEdits: true, voice: cloning ? 'serena' : current.voice, mode: current.sessionMode, promptLanguage: current.promptLanguage,
     extras: Object.assign({decode: INTERRUPTION}, ...added.map(part => part.extras ?? {})), query: Object.assign({}, ...added.map(part => part.query ?? {})),
-    voiceSample: cloning ? clone.pcm : '',
+    voiceSample: cloning ? cloning.pcm : '',
     agentId: current.computer?.kind === 'local' ? undefined : current.computer?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
     memories: current.plan.memories, tools: current.tools, instructions: current.plan.instructions,
     basePrompt: current.plan.basePrompt, withoutTools: current.plan.withoutTools, greeting: current.plan.greeting});
@@ -2360,7 +2361,7 @@ function connect(current, credential) {
       addCaption('system', own.length ? tr('caption.toolsOn', {names: own.join(tr('list.separator'))}) : tr('caption.toolsOff'));
     }
     if (now) {
-      addCaption('system', now === 'clone' ? tr('caption.voiceClone')
+      addCaption('system', now === 'clone' ? (current.cloneName ? tr('caption.voiceNamed', {name: current.cloneName}) : tr('caption.voiceClone'))
         : tr('caption.voiceChanged', {voice: voiceLabel(now === 'default' ? VOICES[0].id : now)}));
       current.voiceWait?.settle(true);
     }
@@ -2604,8 +2605,12 @@ function sceneOpener(plan) {
   const zh = plan.promptLanguage === 'zh';
   const title = spokenTitle(workspace);
   if (workspace.game) {
-    return zh ? `（通话切换到了「${title}」，这个游戏就在对话旁边。用一句话跟用户打个招呼，说说怎么玩。）`
-      : `(The call moved to ${title}, a game shown beside this conversation. Greet the user in one short sentence and say how to play.)`;
+    // What the user can do there, in the scene's own words (Robot Yard: where to send the robot; Change my voice:
+    // which voice to ask for), else how to play.
+    const can = workspace.interact?.trim();
+    return zh ? `（通话切换到了「${title}」，就在对话旁边。用一句话跟用户打个招呼，${can ? `说说可以怎么用：${can}` : '说说怎么玩。'}）`
+      : `(The call moved to ${title}, shown beside this conversation. Greet the user in one short sentence and say `
+        + `${can ? `what they can do there: ${can}` : 'how to play.'})`;
   }
   return zh ? `（通话切换到了 ${title}，这个网站开在对话旁边的首页上。用一句话跟用户打个招呼，说说这是什么网站、可以问些什么。）`
     : `(The call moved to ${title}, a website open beside this conversation on its home page. Greet the user in one `
@@ -2730,7 +2735,8 @@ function wireTalking() {
       (call.pendingText ??= []).push({text, label});
       releaseAttachments(call);
     } else {
-      call.lastSpokeAt = Date.now();
+      // Typed, a request as much as a spoken one: a game takes its next action for it.
+      call.lastSpokeAt = call.lastRequestAt = Date.now();
       toast(tr('text.attached'), 4500);
     }
   });
@@ -2777,7 +2783,7 @@ function releaseAttachments(current, send = true) {
   for (const {text, label} of current.pendingText.splice(0)) {
     const delivered = send && current.session.sendText(text);
     label.textContent = tr(delivered ? 'caption.youAttached' : 'text.unsent');
-    if (delivered) current.lastSpokeAt = Date.now();
+    if (delivered) current.lastSpokeAt = current.lastRequestAt = Date.now();
   }
 }
 
@@ -3705,7 +3711,7 @@ async function pasteVoice(file) {
     current.pasteWait?.settle({ok: false, error: 'this server cannot change the voice during a call: the next call speaks in the pasted clip'});
     return;
   }
-  Object.assign(current, {voice: 'clone', cloneSent: sample});
+  Object.assign(current, {voice: 'clone', cloneSent: sample, callClone: sample, cloneName: undefined});
   noteDoneHere(current, 'voice');
   current.pasteWait?.pasted();
   // Read, not answered: the user's own words ("…用他的音色说话") get the one reply.
@@ -3818,7 +3824,7 @@ const appToolApi = {
       if (sample) useClone(sample);
       selectVoice(id);
       if (!now) return {note: next, value: shown};
-      Object.assign(call, {voice: id, cloneSent: sample});
+      Object.assign(call, {voice: id, cloneSent: sample, ...(sample ? {callClone: sample} : {}), cloneName: undefined});
       noteDoneHere(call, 'voice');
       // Answered once the server confirms the change (holdVoiceResult), so "done" is said in the new voice.
       return {awaitVoice: true, value: shown};
@@ -3977,8 +3983,37 @@ async function runGameTool(current, session, frame) {
   }
   // A call the game refused (bad arguments, no path) changed nothing: the model may try again, twice.
   if (!reading && result.ok === false && (current.gameRetries = (current.gameRetries ?? 0) + 1) <= 2) current.gameActed = false;
+  // A voice the page hands over (the change-voice demo: voice_clip, the clip as a Blob): the call speaks in it.
+  if (result.ok !== false && result.voice_clip instanceof Blob) return useClipVoice(current, session, frame, result, started);
   session.sendToolResult(JSON.stringify(result));
   toolCaption(frame, {state: result.ok === false ? 'failed' : 'done', result, ms: performance.now() - started});
+}
+
+/**
+ * A page tool's answer with a voice clip (voice_clip, a Blob: the change-voice demo): the call speaks in it from the next
+ * reply, as with a pasted clip, and the model's answer waits for the server's confirmation (holdVoiceResult). The voice
+ * is this call's alone: Settings keep their voice and clone, so the next call starts as before.
+ */
+async function useClipVoice(current, session, frame, result, started) {
+  const {voice_clip: clip, ...answer} = result;
+  const fail = error => {
+    const reply = {ok: false, error};
+    session.sendToolResult(JSON.stringify(reply));
+    toolCaption(frame, {state: 'failed', result: reply, ms: performance.now() - started});
+  };
+  let sample;
+  try {
+    sample = await prepareSample(clip, 'page');
+  } catch (error) {
+    if (call === current && current.session === session) fail(`the clip could not be used: ${error.message}`);
+    return;
+  }
+  if (call !== current || current.session !== session) return;
+  if (!session.update({voiceSample: sample.pcm})) return fail('this voice server cannot change the voice during a call');
+  Object.assign(current, {voice: 'clone', cloneSent: sample, callClone: sample,
+    cloneName: typeof answer.voice === 'string' && answer.voice ? answer.voice : undefined});
+  noteDoneHere(current, 'voice');
+  holdVoiceResult(current, session, frame, {...answer, awaitVoice: true}, started);
 }
 
 /** The computer asks before a risky step; one sheet at a time, 120 s, no answer = refused by the computer. */
@@ -4378,7 +4413,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v91';
+const WEB_VERSION = 'v92';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
