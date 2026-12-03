@@ -3243,8 +3243,13 @@ function repeatsDoneHere(current, text) {
   return Boolean(done && Date.now() - done.at < DONE_HERE_MS && DONE_HERE_TOPICS[done.topic]?.test(String(text ?? '')));
 }
 
-// A request about the assistant's own voice, which this page changes (change_setting, a pasted clip), not an agent.
-const VOICE_REQUEST = /\b(?:chang|switch|swap)\w*\b[^.?!]{0,30}\byour voice\b|\byour voice\b[^.?!]{0,20}\b(?:chang|switch)\w*|换.{0,6}(?:你的)?(?:声音|音色)|你的(?:声音|音色)/i;
+// A request about the assistant's own voice, which this page changes (change_setting, a pasted clip), not an agent:
+// "change your voice", "let's change the voice", "clone my voice". Not a page's own voice feature ("the voice
+// commands", "the voice of the robot").
+const NOT_ASSISTANT_VOICE = String.raw`(?!\s*(?:command|control|tool|input|recogni|of\b|(?:in|for) (?:the|this|my)\b))`;
+const VOICE_REQUEST = new RegExp(String.raw`\b(?:chang|switch|swap|clon)\w*\b[^.?!]{0,30}\b(?:your|the|this|that|my|a new|another) voice\b`
+  + NOT_ASSISTANT_VOICE + String.raw`|\b(?:your|the) voice\b` + NOT_ASSISTANT_VOICE + String.raw`[^.?!]{0,20}\b(?:chang|switch)\w*`
+  + '|换.{0,6}(?:你的)?(?:声音|音色)|你的(?:声音|音色)|(?:克隆|复刻).{0,6}(?:声音|音色)', 'i');
 
 /** Whether a hand-off names only texts the page sent as notes ([paste #n] of a note), with nothing else in it. */
 function onlyNotes(text, texts) {
@@ -4314,7 +4319,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v87';
+const WEB_VERSION = 'v88';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
