@@ -9,6 +9,12 @@ An empty page to build anything on.
 
 Replace any of it freely; nothing else depends on these files.
 
+## Building on a call
+
+The user is usually waiting on a voice call while you build, and the preview reloads by itself when a file
+changes. Write the files, then answer. Do not test the features: no browser automation, no scripts that load or
+click through the page, no test runs. At most, check that `tools.json` parses.
+
 ## Voice control
 
 To let the voice assistant use or play what you build (a game, a tool), give the page tools. The app reads them
