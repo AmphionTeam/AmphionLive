@@ -29,6 +29,7 @@ const POLL_MS = 1000;
  *   request(url, options)     every other /demo/workspaces/* request (adds the session's credential)
  *   previewUrl(workspace, page)   where a workspace's page is shown (previews on the page's own origin)
  *   account: true             the list depends on who is signed in: load it again after sign-in
+ *   reset(name)               resets a workspace another way (serve.mjs: a working copy here, through Local setup)
  */
 let transport = {prepare: async () => undefined, request: (url, options) => fetch(url, options), previewUrl: undefined,
   account: false};
@@ -494,8 +495,11 @@ export function demoRank(agent) {
 
 /** Puts a demo workspace's starter files back. */
 export async function resetWorkspace(name) {
-  const response = await transport.request(`/demo/workspaces/${encodeURIComponent(name)}/reset`, {method: 'POST'});
-  if (!response.ok) throw new Error(t('reset.failed', {status: response.status}));
+  if (transport.reset) await transport.reset(name);
+  else {
+    const response = await transport.request(`/demo/workspaces/${encodeURIComponent(name)}/reset`, {method: 'POST'});
+    if (!response.ok) throw new Error(t('reset.failed', {status: response.status}));
+  }
   resetSince.add(name);
 }
 

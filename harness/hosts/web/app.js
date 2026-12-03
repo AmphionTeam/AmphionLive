@@ -4,15 +4,16 @@ import {AudioIO, audioSupport} from './audio.js';
 import {OpusDownlink, OpusUplink, opusSupported} from './opus.js';
 import {Auth} from './auth.js';
 import {ORB_LOOKS, Orb} from './orb.js';
-import {APP_TOOL_NAMES, HELP_TOPICS, appSessionTools, helpEntry, runAppTool} from './app-tools.js';
+import {APP_TOOL_NAMES, HELP_TOPICS, appSessionTools, helpEntry, runAppTool, sceneName} from './app-tools.js';
 import {AdminView} from './admin.js';
 import {MemoryView} from './memory.js';
 import {CALLS_PATH, callRoute, MyCallsView} from './my-calls.js';
 import {ControlApi, ControlView, hostState, takeControlToken} from './control.js';
 import {VoiceprintView} from './voiceprint.js';
 import {attachActivity, hasSummary, renderActivity} from './task-card.js';
+import {withUserTexts} from './paste-refs.js';
 import {icon, mountIcons} from './ui-icons.js';
-import {WorkspacePreview, answerFromSite, canAddWorkspaces, demoAutoApproves, demoHasPageTools, demoIsGame, demoRank, demoReadOnly,
+import {WorkspacePreview, answerFromSite, canAddWorkspaces, configureWorkspaces, demoAutoApproves, demoHasPageTools, demoIsGame, demoRank, demoReadOnly,
   demoSessionTools, demoVoiceInstructions, demoWorkspace, demoWorkspaces, loadDemoWorkspaces, localWorkspaces, reloadDemoWorkspaces,
   runDemoTool, siteAnswerAlreadySpoken, siteCaption, workspaceRunsTools, workspacesNeedAccount} from './workspace-preview.js';
 import {MAX_SECONDS as CLONE_MAX_SECONDS, cloneWavUrl, forgetClone, loadClone, prepareSample, recordSample, saveClone}
@@ -96,6 +97,7 @@ let previewOn = false; // preview mode: the call's page fills the area beside th
 let previewFull = false; // and the conversation hidden: the page alone, with subtitles
 let settingsTab = 'frontend';
 let controlOk = false;
+let controlChecked = false; // the token from the Local setup link has been tried (setupControl)
 let appToolsOn = pref.get(PREFS.appTools) !== 'off'; // the voice model's tools for this page (app-tools.js)
 let adminView;
 let memoryView;
@@ -426,13 +428,18 @@ async function setupControl() {
   if (!controlToken) {
     $('controlHint').textContent = tr('control.openFromLink');
     $('controlHint').hidden = false;
+    configureWorkspaces({reset: async () => {
+      throw new Error(tr('ws.resetNeedsLink'));
+    }});
     return;
   }
-  // 本机配置 splits across the settings: the model server and the shared voice model under the front end, the host
-  // plugins and their updates under the backend.
+  // 本机配置 splits across the settings: the model servers under the front end (the hosts' voice model is the Model
+  // card's), the host plugins, their language and their updates under the backend.
   controlApi = new ControlApi(controlToken);
+  // The blank project's working copy here is reset through Local setup, like the other changes to this computer.
+  configureWorkspaces({reset: name => controlApi.call('POST', `/control/workspaces/${encodeURIComponent(name)}/reset`, {})});
   controlView = new ControlView({alert: $('controlAlert'), hosts: $('controlHosts'), models: $('controlModels'),
-    settings: $('controlSettings'), updates: $('controlUpdates')}, controlApi, {
+    language: $('controlLanguage'), updates: $('controlUpdates')}, controlApi, {
     toast, icon, copy: text => copy(text, tr('copy.command')),
     confirm: ({title, body, action, note}) => confirmSheet({title, body, action, note}),
     chosenHost: () => chosenHost()?.id, chooseHost, installGuide,
@@ -440,6 +447,7 @@ async function setupControl() {
   });
   const ok = await controlView.available();
   controlOk = ok;
+  controlChecked = true;
   refreshAgents(); // with the token, the coding agents here can take delegated tasks
   $('controlFrontend').hidden = $('controlBackend').hidden = !ok;
   // With 本机配置 the guides live in its host list (each host's Set up); the card keeps only how to connect.
@@ -552,7 +560,7 @@ async function refreshLocalAgents() {
   const data = controlOk ? await controlApi.call('GET', '/control/agents').catch(error => ({error})) : {};
   if (epoch !== agentsEpoch) return;
   agents = (data.agents ?? []).filter(a => a.ready).map(a => ({agent_id: `local:${a.id}`, kind: 'local', host: a.id,
-    name: tr('agent.local', {name: a.name}), online: true, busy: false, folder: data.folder}));
+    name: tr('agent.local', {name: a.name}), online: true, busy: false, folder: data.folder, apps: a.apps === true}));
   hosted = {enabled: false, state: 'disabled'};
   agentsAvailable = agents.length > 0;
   agentsLoading = false;
@@ -664,7 +672,9 @@ function renderDelegationCard() {
   $('delegationState').textContent = waiting ? tr('delegation.checking')
     : on ? (execution === 'server' ? tr('delegation.onServer', {state: $('hostedStatus').textContent})
       : agent ? tr('delegation.onComputer', {name: agentTitle(agent), state: agentState(agent).text}) : tr('agent.pick'))
-      : ready ? tr('delegation.off') : tr(methods.local && !agentsAvailable ? 'delegation.localOnly' : 'delegation.unavailable');
+      : ready ? tr('delegation.off') : tr(!methods.local || agentsAvailable ? 'delegation.unavailable'
+        // a tab still holding the link of an earlier launch (each launch has its own token)
+        : controlToken && controlChecked && !controlOk ? 'delegation.staleLink' : 'delegation.localOnly');
   $('delegationCard').dataset.on = String(on);
 }
 
@@ -775,7 +785,8 @@ function agentTitle(agent) {
 }
 
 function confirmWorkspaceReset(workspace) {
-  return confirmSheet({title: tr('reset.title', {name: workspace.title}), body: tr('reset.body'),
+  // On this computer the copy as it was is kept (bundled-workspaces.mjs: ~/AmphionLive/.reset/).
+  return confirmSheet({title: tr('reset.title', {name: workspace.title}), body: tr(methods.local ? 'reset.bodyLocal' : 'reset.body'),
     action: tr('reset.action'), danger: true});
 }
 
@@ -940,8 +951,9 @@ function selectWorkspace(workspace, agent) {
     renderWorkspacePage();
     toast(tr('ws.picked', {name: workspace.title}));
     // A build scene (the blank project, the to-do list ...) is built by the backend: picking one turns delegation on,
-    // where a backend is there to do it (never a detour to its settings).
-    if (workspace.kind === 'build' && mode !== 'delegation' && !call && backendReady()) setDelegation(true);
+    // where a backend is there to do it (never a detour to its settings) and can work in it (the account's own copy;
+    // a starter as it ships, as on serve.mjs, is read-only).
+    if (workspace.kind === 'build' && workspace.live && mode !== 'delegation' && !call && backendReady()) setDelegation(true);
     return;
   }
   // A demo deployment: the workspace is its computer.
@@ -1103,7 +1115,8 @@ function renderWorkspaceDetail(target = selectedTarget()) {
   $('wsNoPage').textContent = empty || '';
   $('wsNoPage').hidden = !empty;
   $('wsOpen').hidden = !shown;
-  // Only a project this account can put back: its own copy on a hosted server, never a starter or a folder of yours.
+  // Only a project that can be put back: the account's own copy on a hosted server, or the blank project's working copy
+  // on this computer (serve.mjs); never a starter as it ships, or a folder of yours.
   $('wsReset').hidden = !shown || readyPreview.resetButton.hidden;
   if (shown) $('wsOpen').href = readyPreview.pageUrl(readyPreview.page ?? '');
   const remembered = pref.get(PREFS.workspaceTab);
@@ -1934,7 +1947,8 @@ function startCall({stay = false, plain = false} = {}) {
       }
       return;
     }
-    const notice = tr(target.workspace.live ? 'demo.buildNeedsServer' : 'demo.starterOnly');
+    const notice = tr(target.workspace.live ? methods.local ? 'demo.buildNeedsLocal' : 'demo.buildNeedsServer'
+      : methods.local ? 'demo.starterLocal' : 'demo.starterOnly');
     if (stay) toast(notice);
     return readyNotice(notice, 'info');
   }
@@ -1977,9 +1991,12 @@ function sessionPlan(target = selectedTarget()) {
   const promptLanguage = promptLanguageChoice();
   if (target.kind === 'service') {
     const store = target.store;
+    // The store's tools as in training, and change_setting, so the caller can move the call on to another scene.
+    const own = appToolsOn ? appSessionTools(appToolChoices()).filter(tool => tool.name === 'change_setting') : [];
     return {target, callMode: 'delegation', sessionMode: 'delegation', service: store, agent: undefined, computer: undefined,
-      pageToolsOnly: false, appTools: false, tools: store?.tools ?? [], memories: [], instructions: store?.instructions ?? '',
-      basePrompt: false, withoutTools: SERVICE_WITHOUT_TOOLS, promptLanguage: undefined, greeting: false};
+      pageToolsOnly: false, appTools: own.length > 0, tools: [...(store?.tools ?? []), ...own], memories: [],
+      instructions: store?.instructions ?? '', basePrompt: false, withoutTools: SERVICE_WITHOUT_TOOLS, promptLanguage: undefined,
+      greeting: false};
   }
   // A plain call delegates when the switch in Chat says so; one from the orb on another page (voiceOnly) never does.
   const callMode = target.kind !== 'plain' ? 'delegation' : target.voiceOnly ? 'qa' : mode;
@@ -2001,11 +2018,12 @@ function sessionPlan(target = selectedTarget()) {
   } else {
     // A site demo either delegates to its computer (no page tools) or runs on the page tools alone, with no computer
     // attached, so nothing can be handed off; other workspaces delegate as always. The computer is the workspace's
-    // own in a demo deployment. A starter picked on its own has none, unless it is the account's own copy (live): that
-    // copy sits beside the gateway, so with delegation on the server agent works in it. A starter as it ships has none.
+    // own in a demo deployment. A starter picked on its own has none, unless it is a working copy (live): the account's
+    // own beside the gateway, where the server agent works with delegation on, or on this computer (serve.mjs, the blank
+    // project in ~/AmphionLive) the agent here. A starter as it ships has none.
     agent = target.agent;
     const chosen = demoReadOnly() && target.workspace.live && mode === 'delegation' ? selectedAgent() : undefined;
-    const server = chosen?.kind === 'server' && chosen.online && !chosen.busy ? chosen : undefined;
+    const server = ['server', 'local'].includes(chosen?.kind) && chosen.online && !chosen.busy ? chosen : undefined;
     const delegateTo = demoReadOnly() ? server : agent?.agent_id ? agent : undefined;
     // A page built here with its own tools.json plays on its tools alone when no computer is attached.
     pageToolsOnly = (demoHasPageTools(agent) && (demoIsGame(agent) || !demoDelegating() || !delegateTo))
@@ -2017,9 +2035,12 @@ function sessionPlan(target = selectedTarget()) {
     // can still change it.
     if (!pageToolsOnly && workspaceRunsTools(agent)) own = demoSessionTools(agent);
   }
-  // The voice model's tools for this page go with every call but a store's and a game's (each has its own rules).
-  const appTools = appToolsOn && !(target.kind === 'demo' && demoIsGame(agent));
-  const tools = [...own, ...(appTools ? appSessionTools(appToolChoices()) : [])];
+  // The voice model's tools for this page go with every call. A game keeps to its own rules, with change_setting alone
+  // of them, so the call can still move on to another scene by voice (as from a store's, above).
+  const game = target.kind === 'demo' && demoIsGame(agent);
+  const pageTools = appToolsOn ? appSessionTools(appToolChoices()).filter(tool => !game || tool.name === 'change_setting') : [];
+  const appTools = pageTools.length > 0;
+  const tools = [...own, ...pageTools];
   // A plain call with no backend takes the Q&A prompt (identity first), not the delegation contract's. Those tools
   // still need the contract, so the prompt goes as the call's whole instructions, and delegate stays out.
   const qa = target.kind === 'plain' && !computer && tools.length > 0;
@@ -2035,7 +2056,22 @@ function sessionPlan(target = selectedTarget()) {
     else plan.memories = [...plan.memories, attachmentPrompt];
   }
   plan.memories = [...plan.memories, ...sessionHooks.flatMap(hook => hook(plan)?.memories ?? [])];
+  if (plan.computer?.kind === 'local') plan.memories = [...plan.memories, localAgentLine(plan.computer)];
   return plan;
+}
+
+/**
+ * What the agent on this computer can reach, for the model. Without it the model takes the backend for a coding
+ * agent in a folder and refuses the user's notes, apps and accounts itself (on H20's model, "check my Notion" was
+ * refused every time without such a line and handed over with it, while small talk stayed its own). It names only
+ * what the agent has: no app the agent has no connector for.
+ */
+function localAgentLine(agent) {
+  const name = agent.host === 'codex' ? 'Codex CLI' : 'Pi';
+  const apps = agent.apps ? ", and the user's signed-in Chrome and desktop apps" : '';
+  return `Your background agent is ${name} on the user's computer, with the user's files, command line and network${apps}. `
+    + "Hand it any request about the user's files, projects, notes, apps, accounts or anything to look up, even one you "
+    + 'doubt it can reach: it tries and reports what it found. Never refuse such a request yourself.';
 }
 
 /**
@@ -2201,11 +2237,11 @@ function connect(current, credential) {
     clearTimeout(current.retryTimer);
     if (current.queuedSince && $('vibrate').checked) navigator.vibrate?.([120, 80, 120]);
     current.queuedSince = 0;
-    current.readyAt = Date.now();
+    current.readyAt ??= Date.now(); // a scene switch keeps the call's clock running
     // Someone who went to another page while it connected stays there; the call waits in Chat.
     if (view === 'busy' || view === 'talking') show('talking');
     else current.screen = 'talking';
-    setMuted(false);
+    if (!current.switchedAt) setMuted(false); // a scene switch keeps the microphone as it was
     renderCallPrompt(current, info);
     if (current.voice === 'clone' && info.voice !== 'clone')
       toast(tr('clone.unsupported'));
@@ -2308,7 +2344,16 @@ function connect(current, credential) {
 async function closed(current, session, info) {
   releaseAttachments(current, false);
   let {kind, message} = info;
-  if (kind === 'busy') return enterQueue(current, undefined, true);
+  if (kind === 'busy') {
+    // Just after a scene switch the gateway may not have freed the conversation that ended yet: try again shortly.
+    if (current.switchedAt && Date.now() - current.switchedAt < 10_000 && ++current.switchRetries <= 5) {
+      current.session = undefined;
+      current.retryTimer = setTimeout(() => call === current && !current.session
+        && begin(current).catch(error => call === current && endCall(describeStartError(error), 'error')), 400 * current.switchRetries);
+      return;
+    }
+    return enterQueue(current, undefined, true);
+  }
   // the gateway gave up after its queue timeout: say so, and leave retrying to the user
   if (kind === 'queue_timeout' || kind === 'timeout') return endCall(message, 'warn');
   if (kind === 'network' && !session.opened) {
@@ -2413,6 +2458,148 @@ function endCall(message, level = 'info') {
     updateOrb(true);
   }
   readyNotice(message, level);
+}
+
+const SWITCH_QUIET_MS = 500; // the line about a switch has been said: nothing playing for this long
+const SWITCH_WAIT_MS = 8000; // the longest a switch waits for that line
+
+/**
+ * change_setting(scene) on a call: the call goes on in the scene just picked. The model's line about it plays out, then
+ * this conversation ends and one in the new scene starts on the same call. The microphone, voice, clock and captions
+ * carry on, a divider marks the switch, and the page beside the conversation follows. The model gets no result: the
+ * conversation that asked is over. Returns the tool's answer: {switching}; {note} when the call is already there; or
+ * {error} when the call cannot go on in that scene now, with `before` (sceneChoice) picked again.
+ */
+function switchScene(current, before) {
+  // A delegation choice made on this call (change_setting delegation) is the next conversation's, which this is; as in
+  // setMode, there is no delegation without a backend to hand work to.
+  const saved = restoreMode(pref, PREFS);
+  execution = saved.execution;
+  mode = saved.mode === 'delegation' && (agentsAvailable || agentsLoading) ? 'delegation' : 'qa';
+  const target = selectedTarget();
+  if (target.workspace) delegateIn(target.workspace);
+  const plan = sessionPlan(target);
+  const here = current.plan.target;
+  if (!plan.service && !current.service && plan.target.kind === here.kind && plan.target.workspace?.name === here.workspace?.name)
+    return {note: 'this call is already in that scene'};
+  const blocked = switchBlocked(plan);
+  if (blocked) {
+    restoreScene(before);
+    renderWorkspacePage();
+    return {error: blocked};
+  }
+  current.switchTo = plan;
+  const asked = Date.now();
+  let quietSince = 0;
+  const wait = () => {
+    if (call !== current || current.switchTo !== plan) return;
+    const now = Date.now();
+    // Said: nothing playing, and the reply closed (or not closing: a line said before the call, then nothing).
+    const quiet = !current.playback?.playing && (!current.replyOpen || now - asked > 1500);
+    quietSince = quiet ? quietSince || now : 0;
+    if ((quiet && now - quietSince >= SWITCH_QUIET_MS) || now - asked >= SWITCH_WAIT_MS) return swapScene(current, plan);
+    current.switchTimer = setTimeout(wait, 100);
+  };
+  wait();
+  return {switching: true};
+}
+
+/** Why the call cannot go on in `plan` now, for the model to tell the user (startCall's checks); '' when it can. */
+function switchBlocked(plan) {
+  const {target} = plan;
+  if (target.kind === 'service') return target.store ? '' : 'there is no store to call in this language';
+  if (target.kind === 'demo' && !plan.computer && !plan.pageToolsOnly && demoReadOnly()) {
+    if (target.workspace.live && methods.local) return 'building there needs Delegation ability with Pi or Codex on this computer (Settings, Agent backend)';
+    return target.workspace.live ? 'building there needs Delegation ability with the server agent running; the user turns it on in Chat'
+      : 'that starter is only a preview here; to build by voice, the user adds a folder of theirs as a scene, with Delegation ability on';
+  }
+  if (target.kind === 'plain' && plan.callMode === 'delegation') {
+    const agent = selectedAgent();
+    if (!agent?.online || agent.busy) return 'the backend that takes delegated work is not available; the user checks Settings, Backend';
+  }
+  return '';
+}
+
+/**
+ * A scene the backend builds in (a build scene's own copy, a folder of the user's): the call going there delegates,
+ * where a backend can do the work, as picking the scene on the Scenes page does (setDelegation).
+ */
+function delegateIn(workspace) {
+  if (mode === 'delegation' || !backendReady()) return;
+  if (!(workspace.source === 'local' || (workspace.kind === 'build' && workspace.live))) return;
+  if (!(execution === 'server' && hosted.enabled && selectedAgent()?.online)) {
+    const computers = agents.filter(a => a.kind !== 'server' && a.online && !a.busy);
+    if (!computers.length) return;
+    if (!computers.some(a => a.agent_id === agentId)) {
+      agentId = computers[0].agent_id;
+      pref.set(PREFS.agent, agentId);
+    }
+    execution = 'computer';
+    pref.set(PREFS.serverAgent, 'off');
+  }
+  mode = 'delegation';
+  rememberMode(pref, PREFS, mode, execution);
+}
+
+/** The scene picked now: put back when a switch to another cannot start. */
+function sceneChoice() {
+  return {bundled: bundledScene, scene: pref.get(PREFS.scene), serviceTab: pref.get(PREFS.serviceTab), store: pref.get(PREFS.serviceStore)};
+}
+
+function restoreScene(saved) {
+  bundledScene = saved.bundled;
+  pref.set(PREFS.scene, saved.scene ?? '');
+  pref.set(PREFS.serviceTab, saved.serviceTab ?? '');
+  pref.set(PREFS.serviceStore, saved.store ?? '');
+}
+
+/** The switch itself: this conversation ends, and one in `plan`'s scene starts on the same call. */
+function swapScene(current, plan) {
+  clearTimeout(current.switchTimer);
+  current.switchTo = undefined;
+  const old = current.session;
+  current.session = undefined;
+  releaseAttachments(current, false);
+  if (current.confirming) closeSheet(null);
+  clearTimeout(current.queueTimer);
+  clearTimeout(current.retryTimer);
+  closeCodecs(current);
+  current.audio.flush();
+  // The agent on this computer works in the folder its call began in (local-agents.mjs): a new scene is a new call there.
+  if (current.localCall) {
+    controlApi?.call('POST', `/control/agents/calls/${encodeURIComponent(current.localCall)}/end`, {}).catch(() => undefined);
+    current.localCall = undefined;
+  }
+  plan.greeting = false; // the line about the switch was just said; a store still answers as the store, from its prompt
+  Object.assign(current, {mode: plan.callMode, agent: plan.agent, service: plan.service, plan, planKey: planKey(plan),
+    label: targetLabel(plan.target), pageToolsOnly: plan.pageToolsOnly, appTools: plan.appTools, tools: plan.tools,
+    sessionMode: plan.sessionMode, computer: plan.computer, promptLanguage: plan.promptLanguage, tasks: new Map(),
+    confirms: [], replyOpen: false, attempt: 0, queuedSince: 0, switchedAt: Date.now(), switchRetries: 0,
+    lastClientTool: undefined, appTurnAt: undefined, appCalls: 0, gameTurnAt: undefined, lastDelegate: undefined,
+    localTask: undefined, localLive: false, localStep: undefined, localNote: undefined, deliveredTexts: undefined,
+    lastSiteQuestion: undefined, serviceBackend: undefined});
+  finishBot(current);
+  const divider = addCaption('system', plan.service ? tr('caption.connectedService', {name: plan.service.name})
+    : tr('caption.sceneSwitched', {scene: current.label || tr('demo.plainCall')}));
+  divider.el.classList.add('divider');
+  renderCallScene();
+  setPill('connecting', tr('pill.connecting'));
+  updateNavCall();
+  updateOrb();
+  if (view === 'workspace') renderWorkspacePage();
+  current.audio.chime('start');
+  // The gateway frees the conversation that ended when its socket closes: the new one connects after that.
+  let started = false;
+  const next = () => {
+    if (started || call !== current || current.session) return;
+    started = true;
+    begin(current).catch(error => call === current && endCall(describeStartError(error), 'error'));
+  };
+  if (old && !['closed', 'idle'].includes(old.state)) {
+    old.on('closed', next);
+    setTimeout(next, 1600);
+    old.stop();
+  } else next();
 }
 
 async function requestWakeLock(current) {
@@ -2531,15 +2718,26 @@ function releaseAttachments(current, send = true) {
 }
 
 function resetTalking() {
+  $('text').value = '';
+  $('captions').replaceChildren();
+  captionsFollow = true;
+  renderCallScene();
+  $('latestCaption').hidden = true;
+  $('timer').textContent = '00:00';
+  $('statsLine').textContent = tr('stats.empty');
+  $('statsLine').hidden = !detailsOn;
+  $('netHint').hidden = true;
+  setMuted(false);
+}
+
+/** The parts of the call view that follow its scene, drawn again when the call moves to another (switchScene). */
+function renderCallScene() {
   // Workspace calls can submit text as a user turn. Service calls use their own scenario.
   const attachable = call?.sessionMode === 'delegation' && !call.service;
   $('textForm').hidden = !!call?.service;
   $('text').disabled = !attachable;
   $('attach').disabled = !attachable;
   $('text').placeholder = attachable ? tr('text.placeholder') : tr('text.unavailable');
-  $('text').value = '';
-  $('captions').replaceChildren();
-  captionsFollow = true;
   $('conversationLayout').dataset.mode = call?.sessionMode ?? 'qa';
   $('promptDetails').hidden = true;
   $('promptView').replaceChildren();
@@ -2553,12 +2751,6 @@ function resetTalking() {
   selectPane($('callPreview'), 'preview', available ? preview : undefined, $('callTabs'));
   if (call) renderConfiguration($('callConfig'), call.plan.target);
   setPreviewMode(available && ['demo', 'local'].includes(call.plan.target.kind));
-  $('latestCaption').hidden = true;
-  $('timer').textContent = '00:00';
-  $('statsLine').textContent = tr('stats.empty');
-  $('statsLine').hidden = !detailsOn;
-  $('netHint').hidden = true;
-  setMuted(false);
 }
 
 /**
@@ -2980,10 +3172,15 @@ function heard(current, delta, text) {
  * the model the result, as compact JSON. The model sometimes repeats a call on the next frames; one run is enough.
  */
 async function runClientTool(current, session, frame) {
+  if (current.switchTo) {
+    toolCaption(frame, {state: 'skipped', note: tr('tool.switching')});
+    return;
+  }
+  // The page's own tools first: a store's call has change_setting too, so the caller can move on by voice.
+  if (current.appTools && APP_TOOL_NAMES.has(frame.name)) return runPageAppTool(current, session, frame);
   if (current.service) return runServiceTool(current, session, frame);
   if (frame.name === 'delegate' && current.computer?.kind === 'local') return runLocalDelegate(current, session, frame);
   if (current.pageToolsOnly && demoIsGame(current.agent)) return runGameTool(current, session, frame);
-  if (current.appTools && APP_TOOL_NAMES.has(frame.name)) return runPageAppTool(current, session, frame);
   // A folder of the person's, or a page built on a call with its own tools.json: its page answers.
   if (workspaceRunsTools(current.agent) && !demoIsGame(current.agent)
     && demoSessionTools(current.agent).some(tool => tool.name === frame.name)) return runFolderTool(current, session, frame);
@@ -3090,7 +3287,8 @@ function runPageAppTool(current, session, frame) {
   } catch (error) {
     result = {ok: false, error: error.message};
   }
-  session.sendToolResult(JSON.stringify(result));
+  // A scene switch is answered by the switch: this conversation ends once its line is said (switchScene).
+  if (!result?.switching) session.sendToolResult(JSON.stringify(result));
   toolCaption(frame, {state: result?.ok === false ? 'failed' : 'done', result, ms: performance.now() - started});
 }
 
@@ -3103,6 +3301,12 @@ function runPageAppTool(current, session, frame) {
 async function runLocalDelegate(current, session, frame) {
   const {kind, text} = frame.arguments ?? {};
   const request = String(text ?? '').trim();
+  // "Are you still there?" while a task runs is a question for the model, not a new instruction for the agent.
+  if (current.localLive && kind !== 'cancel' && isCheckIn(request)) {
+    session.sendToolResult(progressReply(current.localStep, current.localNote));
+    toolCaption(frame, {state: 'answered', note: tr('tool.stillRunning')});
+    return;
+  }
   if (kind === 'cancel') {
     if (current.localTask) cancelLocalTask(current.localTask);
     toolCaption(frame, {state: 'delegated'});
@@ -3112,8 +3316,10 @@ async function runLocalDelegate(current, session, frame) {
   if (current.lastDelegate?.text === request && Date.now() - current.lastDelegate.at < 5000) return;
   current.lastDelegate = {text: request, at: Date.now()};
   try {
+    // The agent cannot see the call: the texts the user typed or pasted go with the task (paste-refs.js).
+    const task = withUserTexts(request, session.userTexts ?? [], current.deliveredTexts ??= new Set());
     const started = await controlApi.call('POST', `/control/agents/${current.computer.host}/tasks`,
-      {call: current.localCall, text: request, workspace: current.computer.workspace});
+      {call: current.localCall, text: task, workspace: current.computer.workspace});
     if (call !== current) return;
     current.localTask = started.task_id;
     toolCaption(frame, {state: 'delegated'});
@@ -3127,24 +3333,55 @@ async function runLocalDelegate(current, session, frame) {
 
 /** While the call lasts: the cards of its tasks on this computer as they change, and each end to the model. */
 async function followLocalTasks(current) {
-  if (current.localFollowing) return;
-  current.localFollowing = true;
+  const id = current.localCall;
+  if (current.localFollowing === id) return;
+  current.localFollowing = id;
   let after = 0;
-  while (call === current) {
-    const data = await controlApi.call('GET', `/control/agents/events?call=${encodeURIComponent(current.localCall)}&after=${after}`)
+  // A scene switch starts a new call there (swapScene): this one's records stop at the switch.
+  while (call === current && current.localCall === id) {
+    const data = await controlApi.call('GET', `/control/agents/events?call=${encodeURIComponent(id)}&after=${after}`)
       .catch(() => undefined);
-    if (call !== current) break;
+    if (call !== current || current.localCall !== id) break;
     if (!data) {
       await new Promise(resolve => setTimeout(resolve, 2000));
       continue;
     }
     for (const record of data.events) {
-      if (record.type === 'task.update') renderTask(current, record);
-      else if (record.type === 'task.result') current.session?.sendToolResult(record.text);
+      if (record.type === 'task.update') {
+        renderTask(current, record);
+        current.localLive = record.status === 'running';
+        current.localStep = record.steps?.at(-1)?.text ?? current.localStep;
+        current.localNote = record.status === 'running' ? latestNote(record.summary) : '';
+      } else if (record.type === 'task.result') {
+        current.localLive = false;
+        current.session?.sendToolResult(record.text);
+      }
     }
     after = data.next ?? after;
   }
-  current.localFollowing = false;
+  if (current.localFollowing === id) current.localFollowing = undefined;
+}
+
+const CHECK_IN = new RegExp('^(?:hello|hi|hey|uh|um|嗯|呃|喂)*(?:areyou(?:still)?(?:there|here|working|searching|onit)|imstill(?:there|here)|'
+  + 'anyupdates?|isit(?:ready|done)(?:yet)?|howsitgoing|howisitgoing|stillworking|你?还在吗|在吗|你?还在(?:查|处理|做|搜索)吗|'
+  + '查到了吗|好了没|好了吗|做好了吗|完成了吗|有结果了吗|还没结果吗|进度怎么样|进展如何|还要多久|还需要多久|要等多久)(?:了|呢|啊|呀)*$', 'u');
+
+/** A check-in on a running task ("Are you still there?", "进度怎么样"), not something to do. */
+function isCheckIn(text) {
+  return CHECK_IN.test(String(text).toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, ''));
+}
+
+/** The agent's last line so far: the one-sentence note it writes before each main step (local-agents.mjs asks for it). */
+function latestNote(summary) {
+  const line = String(summary ?? '').trim().split('\n').filter(Boolean).at(-1) ?? '';
+  return line.length > 200 ? `…${line.slice(-200)}` : line;
+}
+
+/** What the model hears for a check-in while a task on this computer runs: the latest step and the agent's latest note. */
+function progressReply(step, note) {
+  return 'progress\nThe task is still running; there is no result yet.' + (step ? `\nLatest step: ${step}` : '')
+    + (note ? `\nThe agent's latest note: ${note}` : '')
+    + '\nAnswer the user about its progress briefly; do not hand it over again or say it is done.';
 }
 
 /** The card's Stop, or the model's cancel, for a task on this computer. */
@@ -3266,6 +3503,7 @@ async function pasteVoice(file) {
   cap.head.firstChild.textContent = tr('caption.youPastedAudio');
   cap.el.classList.add('attached');
   useClone(sample);
+  selectVoice('clone'); // the voice from now on, as one chosen in Settings or by voice: the next calls keep it
   if (!current.session.update({voiceSample: sample.pcm})) {
     toast(tr('voice.pasteNextCall'), 6000);
     return;
@@ -3288,10 +3526,18 @@ function callDescription(current) {
   return `${scene}, ${current.computer ? 'delegating to the backend' : 'no delegation'}`;
 }
 
-/** What change_setting accepts, for the tool's description. */
+/**
+ * What change_setting accepts, for the tool's description: each scene by name, with its title where that differs (people
+ * say "4Hz" or "服务电话", not fourhz or service_call). On this computer a starter that holds no call is left out (the
+ * blank project is a read-only preview here, with no tools), so "a new project" goes to a folder of the user's.
+ */
 function appToolChoices() {
-  const scenes = ['plain', ...(demoReadOnly() ? demoWorkspaces().map(w => w.name) : []), ...localWorkspaces().map(w => w.name),
-    ...(serviceStores('en').length + serviceStores('zh').length ? ['service_call'] : [])];
+  const named = (name, title) => (title && title.toLowerCase() !== name.toLowerCase() ? `${name} (${title})` : name);
+  const holdsCall = w => !methods.local || w.live || demoHasPageTools({workspace: w.name});
+  const scenes = [named('plain', tr('demo.plainCall')),
+    ...(demoReadOnly() ? demoWorkspaces().filter(holdsCall).map(w => named(w.name, w.title)) : []),
+    ...localWorkspaces().map(w => named(w.name, w.title)),
+    ...(serviceStores('en').length + serviceStores('zh').length ? [named('service_call', tr('ws.serviceTitle'))] : [])];
   // The talker's own voice is default to the model; clone always (audio pasted on the call makes one).
   return {voices: ['default', ...VOICES.slice(1).map(v => v.id), 'clone'], scenes};
 }
@@ -3350,19 +3596,22 @@ const appToolApi = {
       return {note: 'changed on this call: the next reply is in the new voice', value: shown};
     }
     if (name === 'scene') {
-      if (value === 'plain') pickScene();
-      else if (value === 'service_call' && serviceStores(serviceLanguage()).length) {
+      const scene = sceneName(value);
+      const is = id => Boolean(id) && id.toLowerCase() === scene.toLowerCase();
+      const before = sceneChoice();
+      if (is('plain') || is(tr('demo.plainCall'))) pickScene();
+      else if ((is('service_call') || is(tr('ws.serviceTitle'))) && serviceStores(serviceLanguage()).length) {
         pickScene();
         pref.set(PREFS.serviceTab, '1');
-        drawStore(pref.get(PREFS.serviceStore));
+        drawStore(pref.get(PREFS.serviceStore)); // another store than the last one, also from a store's call
       } else {
-        const workspace = [...(demoReadOnly() ? demoWorkspaces() : []), ...localWorkspaces()]
-          .find(w => w.name === value || w.title === value);
+        const workspace = [...(demoReadOnly() ? demoWorkspaces() : []), ...localWorkspaces()].find(w => is(w.name) || is(w.title));
         if (!workspace) return {error: `unknown scene; one of ${appToolChoices().scenes.join(', ')}`};
         pickScene(workspace.name);
       }
       renderWorkspacePage();
-      return {note: next};
+      // On a call the scene changes now: the call goes on there (switchScene).
+      return call ? {...switchScene(call, before), value: scene} : {value: scene};
     }
     if (name === 'delegation') {
       if (value === 'on' && !backendReady()) return {error: 'no backend is connected: set one up in Settings, Backend'};
@@ -3890,7 +4139,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v68';
+const WEB_VERSION = 'v73';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
@@ -4070,10 +4319,54 @@ function endpointDetails() {
     lock = node('p', 'model-lock');
     lock.append(icon('lock'), document.createTextNode(tr('endpoint.locked')));
   }
-  return settingRows([
+  const rows = [
     [tr('endpoint.address'), local ? methods.model?.url ?? ENDPOINTS[1].url : serverUrl(), true],
     [tr('endpoint.auth'), !local ? tr('endpoint.account') : methods.model?.key ? tr('endpoint.keySaved') : tr('endpoint.noKey')],
-  ], lock);
+  ];
+  if (hostsOnAmphionLive()) {
+    const frontend = hostFrontend.frontend;
+    rows.push([tr('frontend.hostVoice'), VOICES.find(voice => voice.id === frontend.voice)?.label ?? frontend.voice
+      ?? tr('frontend.serverDefault')], [tr('frontend.promptLanguage'), promptLanguageName(frontend.promptLanguage)]);
+  }
+  return settingRows(rows, lock);
+}
+
+/** Whether the terminal hosts use AmphionLive-1.0, as 本机配置 on this computer reads them. */
+function hostsOnAmphionLive() {
+  return Boolean(methods.local && controlOk) && hostsUse() === 'amphionlive';
+}
+
+const PROMPT_LANGUAGES = [['', 'frontend.serverDefault'], ['zh', '中文'], ['en', 'English']];
+
+function promptLanguageName(value) {
+  const name = PROMPT_LANGUAGES.find(([id]) => id === (value ?? ''))?.[1] ?? value;
+  return name.startsWith('frontend.') ? tr(name) : name;
+}
+
+/**
+ * What the terminal hosts add to AmphionLive-1.0, for its Edit form when they use it: the voice (the page's presets, a
+ * saved voice ID, or the server's default) and the system prompt language. They always delegate.
+ */
+function hostFields() {
+  const frontend = hostFrontend.frontend;
+  const choices = (select, options, current) => {
+    for (const [value, label] of options) {
+      const option = node('option', '', label);
+      option.value = value;
+      option.selected = value === (current ?? '');
+      select.append(option);
+    }
+    return select;
+  };
+  const voices = [['', tr('frontend.serverDefault')], ...VOICES.map(voice => [voice.id, voice.label])];
+  if (frontend.voice && !voices.some(([id]) => id === frontend.voice)) voices.push([frontend.voice, frontend.voice]);
+  const voice = choices(node('select', 'input'), voices, frontend.voice);
+  const language = choices(node('select', 'input'), PROMPT_LANGUAGES.map(([id]) => [id, promptLanguageName(id)]),
+    frontend.promptLanguage);
+  return {
+    fields: [formField(tr('frontend.hostVoice'), voice, tr('frontend.hostVoiceNote')), formField(tr('frontend.promptLanguage'), language)],
+    settings: () => ({voice: voice.value, promptLanguage: language.value}),
+  };
 }
 
 function openaiDetails() {
@@ -4165,12 +4458,14 @@ function endpointForm() {
   removeBox.type = 'checkbox';
   remove.append(removeBox, document.createTextNode(` ${tr('endpoint.removeKey')}`));
   remove.hidden = !methods.model?.key;
-  return cardForm([endpoint, formField(tr('endpoint.key'), key, tr('endpoint.keyNote')), remove], async () => {
+  const hosts = hostsOnAmphionLive() ? hostFields() : undefined;
+  return cardForm([endpoint, formField(tr('endpoint.key'), key, tr('endpoint.keyNote')), remove, ...hosts?.fields ?? []], async () => {
     const url = select.value === 'custom' ? custom.value.trim() : ENDPOINTS.find(e => e.id === select.value).url;
     if (!/^wss?:\/\/[^\s]+$/.test(url)) throw new Error(tr('endpoint.badUrl'));
     const typed = key.value.trim();
     await controlView.api.call('PUT', '/control/web-model',
       {websocketUrl: url, ...(typed ? {apiKey: typed} : removeBox.checked ? {apiKey: null} : {})});
+    if (hosts) await controlView.api.call('POST', '/control/frontend', {use: 'amphionlive', settings: hosts.settings()});
     const fresh = await auth.methods();
     if (fresh.model) methods = {...methods, model: fresh.model};
     await loadHostFrontend();

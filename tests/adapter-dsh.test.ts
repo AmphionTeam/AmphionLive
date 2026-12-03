@@ -553,7 +553,7 @@ describe('DshHarnessAdapter', () => {
     expect(agent.injected).toHaveLength(1);
     expect(agent.injected[0]).toMatchObject({
       role: 'user',
-      content: [{type: 'text', text: 'User: hello\nLiveCode: hi'}],
+      content: [{type: 'text', text: 'User: hello\nAmphionLive: hi'}],
       source: {kind: 'livecode-transcript', form: 'notice'},
     });
     expect(agent.followups).toEqual([]);

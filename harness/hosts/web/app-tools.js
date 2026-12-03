@@ -22,7 +22,10 @@ export function helpEntry(topic, lang = 'en') {
   return {title: t(`${topic}.title`), text: t(`${topic}.body`), say: t(`${topic}.say`)};
 }
 
-/** The definitions sent as session_tools; `voices` and `scenes` are the values change_setting accepts. */
+/**
+ * The definitions sent as session_tools; `voices` and `scenes` are the values change_setting accepts (a scene with its
+ * title in brackets where that differs, which sceneName reads back).
+ */
 export function appSessionTools({voices, scenes}) {
   const lang = {type: 'string', enum: ['en', 'zh'], description: 'zh when the user speaks Chinese, en when they speak English'};
   return [
@@ -38,7 +41,8 @@ export function appSessionTools({voices, scenes}) {
       + 'questions about how the app is set up.',
     parameters: {type: 'object', additionalProperties: false, properties: {}}},
     {name: 'change_setting', description: 'Change one setting when the user asks to. voice changes on this call where '
-      + 'the voice server can (else from the next conversation); scene and delegation apply to the next conversation. '
+      + 'the voice server can (else from the next conversation); scene moves this call to that scene at once, where '
+      + 'the conversation starts over; delegation applies to the next conversation. '
       + `voice: ${voices.join(', ')} (default: the assistant's own voice; clone: the voice of audio the user pasted on `
       + `this call or saved in Settings). scene: ${scenes.join(', ')}. delegation: on or off.`,
     parameters: {type: 'object', additionalProperties: false, required: ['name', 'value'], properties: {
@@ -50,6 +54,11 @@ export function appSessionTools({voices, scenes}) {
     parameters: {type: 'object', additionalProperties: false, required: ['topic', 'lang'], properties: {
       topic: {type: 'string', enum: HELP_TOPICS}, lang}}},
   ];
+}
+
+/** A scene as change_setting names it: its name, also from "fourhz (fourhz.ai)" as the description lists it. */
+export function sceneName(value) {
+  return String(value ?? '').replace(/\s*[（(][^()（）]*[)）]\s*$/, '').trim();
 }
 
 const truthy = value => ['on', 'true', '1', 'yes', 'enable', 'enabled'].includes(String(value).trim().toLowerCase());
@@ -81,7 +90,9 @@ export function runAppTool(frame, app) {
       }
       const result = app.change(args.name, value);
       if (result?.error) return {ok: false, error: result.error};
-      return {ok: true, [args.name]: result?.value ?? value, ...(result?.note ? {note: result.note} : {})};
+      // switching: the call moves to the scene now, and the page answers by starting it there, not with this result.
+      return {ok: true, [args.name]: result?.value ?? value, ...(result?.note ? {note: result.note} : {}),
+        ...(result?.switching ? {switching: true} : {})};
     }
     case 'read_help': {
       if (!HELP_TOPICS.includes(args.topic)) return {ok: false, error: `topic must be one of ${HELP_TOPICS.join(', ')}`};

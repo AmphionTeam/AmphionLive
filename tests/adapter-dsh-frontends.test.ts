@@ -118,14 +118,25 @@ it('sends short composer text and long-paste notices on the FlexiSLM wire, then 
       message: {type: 'audio.input', audio: Buffer.alloc(32000).toString('base64')},
     });
     expect(sent.filter(item => item.type === 'input.text')).toEqual([
-      {type: 'input.text', role: 'user', text: '[USER TEXT #1]\n' + short},
+      {type: 'input.text', role: 'user', text: '[USER TEXT #1]\n' + short, respond: true},
       {
         type: 'input.text',
         role: 'user',
         text: '[USER TEXT #2] long paste: 2 lines, 1501 characters',
+        respond: true,
       },
       {type: 'input.text', role: 'tool', text: '[USER TEXT #2 SUMMARY]\n' + summary.slice(0, 1200)},
     ]);
+    // Sent while the user talks, a paste goes with their words: the model answers when they stop.
+    expect(input('the stack trace')).toBe(true);
+    const talking = Buffer.alloc(32000);
+    for (let offset = 0; offset < talking.length; offset += 2) talking.writeInt16LE(8000, offset);
+    audio.emitTransport({type: 'data', message: {type: 'audio.input', audio: talking.toString('base64')}});
+    expect(sent.filter(item => item.type === 'input.text').at(-1)).toEqual({
+      type: 'input.text',
+      role: 'user',
+      text: '[USER TEXT #3]\nthe stack trace',
+    });
     expect(agent.followups).toHaveLength(0);
     frame({
       data: JSON.stringify({

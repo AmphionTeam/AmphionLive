@@ -401,9 +401,11 @@ export function createControl(options) {
   }
 
   /**
-   * POST /control/frontend: the voice front end the terminal hosts use. amphionlive: the page's own server; openai:
-   * OpenAI Realtime (baseUrl, model, voice; its key in LIVECODE_REALTIME_API_KEY); chatgpt: ChatGPT voice with the
-   * Codex CLI sign-in, which is what the hosts use with no frontend section. The page keeps AmphionLive either way.
+   * POST /control/frontend: the voice front end the terminal hosts use. amphionlive: the page's own server, delegating
+   * (a coding host always does; voice Q&A is this page's), with the hosts' voice and prompt language ('' for the
+   * server's); openai: OpenAI Realtime (baseUrl, model, voice; its key in LIVECODE_REALTIME_API_KEY); chatgpt: ChatGPT
+   * voice with the Codex CLI sign-in, which is what the hosts use with no frontend section. The page keeps AmphionLive
+   * either way, and a setting left out keeps its saved value.
    */
   async function useFrontend(body) {
     const lib = await sharedConfig();
@@ -418,13 +420,18 @@ export function createControl(options) {
     const next = {...current.config};
     const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
     if (apiKey) checkKey(apiKey);
+    const settings = body.settings && typeof body.settings === 'object' ? body.settings : {};
     if (use === 'amphionlive') {
       if (!page) throw new ControlError(409, 'no_model', t('api.noPageModel'));
       const own = KEYLESS.includes(before.provider ?? '');
-      next.frontend = {provider: own ? before.provider : 'amphionlive-1', websocketUrl: page.url, apiKeyEnv: page.keyEnv,
-        ...(own && before.voice ? {voice: before.voice} : {})};
+      const frontend = {provider: 'amphionlive-1', websocketUrl: page.url, apiKeyEnv: page.keyEnv};
+      for (const key of ['voice', 'promptLanguage']) {
+        const value = typeof settings[key] === 'string' ? settings[key].trim() : undefined;
+        if (value) frontend[key] = value;
+        else if (value === undefined && own && before[key]) frontend[key] = before[key];
+      }
+      next.frontend = frontend;
     } else if (use === 'openai') {
-      const settings = body.settings && typeof body.settings === 'object' ? body.settings : {};
       const frontend = {provider: 'openai-realtime'};
       for (const key of ['baseUrl', 'model', 'voice']) {
         const value = typeof settings[key] === 'string' ? settings[key].trim() : '';

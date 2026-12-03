@@ -1,7 +1,7 @@
 [
   {
     "name": "move_robot",
-    "description": "Move the robot on the game board, one or more straight moves in order, one cell per step. Each move stops early at a wall, a locked door or the edge of the board; the robot picks up stars and the key it passes over, and opens the door when it carries the key. After every step of the robot the guards come one cell closer (a slow guard every other step); if one reaches the robot, or the robot walks into one, it is caught and the challenge is lost. Returns where the robot ended up, what happened, where the guards are and how far the nearest one is.",
+    "description": "Move the robot on the game board, one or more straight moves in order, one cell per step. Each move stops early at a wall, a locked door or the edge of the board; the robot picks up stars and the key it passes over, and opens the door when it carries the key. The guards come one cell closer every third step of the robot (a quick guard every other step); if one reaches the robot, or the robot walks into one, it is caught and the challenge is lost. Returns where the robot ended up, what happened, where the guards are and how far the nearest one is.",
     "parameters": {
       "type": "object",
       "additionalProperties": false,

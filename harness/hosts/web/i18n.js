@@ -1,6 +1,6 @@
 /*
  * The page's language: English or Simplified Chinese. The choice made with the switch in the header is kept in this
- * browser; without one, the browser's languages decide, and English is the fallback. Switching reloads the page, so
+ * browser; without one the page is in English, whatever the browser's languages. Switching reloads the page, so
  * every view renders in one language. `matchLanguage` is a copy of the one in @amphionlive/core/locale, which the
  * terminal hosts use (this directory is served as it is, without a build); tests/locale.test.ts holds both to one
  * table.
@@ -36,18 +36,12 @@ function stored() {
   try {
     return globalThis.localStorage?.getItem(STORAGE_KEY) ?? '';
   } catch {
-    return ''; // storage blocked: the browser's languages decide
+    return ''; // storage blocked: English
   }
 }
 
-function browserLocales() {
-  // Only a page has a browser's languages; Node also has a navigator, so tests would follow the machine's locale.
-  const nav = globalThis.document ? globalThis.navigator : undefined;
-  return nav ? [...(nav.languages ?? []), nav.language] : [];
-}
-
-/** The language this page renders in, fixed for the page's lifetime. */
-export const language = resolveLanguage(stored(), browserLocales());
+/** The language this page renders in, fixed for the page's lifetime: the choice kept in this browser, else English. */
+export const language = resolveLanguage(stored());
 
 /** Keeps the choice and reloads, so every view, including what is already rendered, uses it. */
 export function chooseLanguage(next) {
@@ -55,7 +49,7 @@ export function chooseLanguage(next) {
   try {
     globalThis.localStorage?.setItem(STORAGE_KEY, next);
   } catch {
-    // storage blocked: the reload below falls back to the browser's languages, so say nothing changed
+    // storage blocked: the reload below comes back in English, so say nothing changed
     return;
   }
   globalThis.location?.reload();

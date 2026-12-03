@@ -89,7 +89,7 @@ describe('livecode Trajectory Definition', () => {
           seq: events[1].seq,
           time: events[1].time,
           content: [
-            {type: 'text', text: 'User: Why is staging red?\nLiveCode: A stale lock file.'},
+            {type: 'text', text: 'User: Why is staging red?\nAmphionLive: A stale lock file.'},
           ],
           source: {kind: 'livecode-voice', form: 'notice'},
           producer: {role: 'inject', label: 'livecode-voice'},
@@ -119,11 +119,11 @@ describe('livecode Trajectory Definition', () => {
 
   it('describes session marks and approvals', () => {
     expect(trajectoryNoteText(markNote({kind: 'started', at: 1, model: 'gpt-live-1-codex'}))).toBe(
-      'LiveCode voice started (gpt-live-1-codex)'
+      'AmphionLive voice started (gpt-live-1-codex)'
     );
     expect(
       trajectoryNoteText(markNote({kind: 'ended', at: 9, exchanges: 3, durationMs: 41_600}))
-    ).toBe('LiveCode voice ended · 3 exchanges · 42s');
+    ).toBe('AmphionLive voice ended · 3 exchanges · 42s');
     expect(
       trajectoryNoteText(
         approvalNote({

@@ -128,7 +128,7 @@ export function createLiveCodeExtension(
       name: 'slash_command',
       label: 'Slash command',
       description:
-        'Run a slash command that an extension registered in this Pi session, for example "/live stop" to turn off LiveCode voice (the coding agent keeps running). Pass the full command with any arguments. Pass "?" to list the available commands.',
+        'Run a slash command that an extension registered in this Pi session, for example "/live stop" to turn off AmphionLive voice (the coding agent keeps running). Pass the full command with any arguments. Pass "?" to list the available commands.',
       parameters: slashCommandParameters,
       async execute(_toolCallId, {command}, _signal, _onUpdate, context) {
         shell.setContext(context);
@@ -160,7 +160,7 @@ export function createLiveCodeExtension(
       name: SAY_TOOL,
       label: 'Say to user',
       description:
-        'Have the LiveCode voice assistant say something to the user out loud now, while you keep working. Use "remind" for something the user should do or not forget, and "report" for how the work stands: a milestone, a blocker, or a question only the user can answer. Keep it to one or two plain sentences without code. Your final reply is read out by itself when you finish, so never repeat it here.',
+        'Have the AmphionLive voice assistant say something to the user out loud now, while you keep working. Use "remind" for something the user should do or not forget, and "report" for how the work stands: a milestone, a blocker, or a question only the user can answer. Keep it to one or two plain sentences without code. Your final reply is read out by itself when you finish, so never repeat it here.',
       parameters: sayParameters,
       // Active only while voice is on and `/live notify on` allows it.
       defaultActive: false,
@@ -176,7 +176,7 @@ export function createLiveCodeExtension(
               text: said
                 ? 'The voice will tell the user.'
                 : text
-                  ? 'LiveCode voice is off; nothing was said.'
+                  ? 'AmphionLive voice is off; nothing was said.'
                   : 'The message was empty; nothing was said.',
             },
           ],

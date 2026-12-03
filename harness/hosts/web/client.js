@@ -279,6 +279,8 @@ export class DuplexSession {
     this.failure = undefined;
     this.userEnded = false;
     this.sentBytes = 0;
+    /** The user texts this call sent, in the server's numbering order: {text, note}. */
+    this.userTexts = [];
     this.receivedPatches = 0;
   }
 
@@ -520,7 +522,10 @@ export class DuplexSession {
   sendText(text, {respond = true} = {}) {
     const trimmed = String(text ?? '').trim();
     if (!trimmed || !this.ready) return false;
-    return this.sendJson({type: 'input.text', role: 'user', text: trimmed, ...(respond ? {respond: true} : {})});
+    const sent = this.sendJson({type: 'input.text', role: 'user', text: trimmed, ...(respond ? {respond: true} : {})});
+    // The server numbers user texts as they arrive ([paste #n]); a local agent gets them from here (paste-refs.js).
+    if (sent) this.userTexts.push({text: trimmed, note: !respond});
+    return sent;
   }
 
   /** Delegation: the result of one of this page's session tools, which the model reads as a tool message. */

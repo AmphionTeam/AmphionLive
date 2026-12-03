@@ -29,7 +29,8 @@
  *   them: 「双工/duplex」 and 「哪些场景/which scenes」 read those Help topics, 「设置/settings」 opens Settings,
  *   「帮助/help/功能」 reads Help, 「声音/voice」 reads the settings; with a computer, 「网页/page」 builds a page in the temporary folder (the bundled blank starter,
  *   so the client switches to preview mode). delegation without agent_id is a call with page tools and no computer.
- *   「用他的音色说话 / in that voice」 switches to the clone voice (change_setting). session.update (advertised in
+ *   「用他的音色说话 / in that voice」 switches to the clone voice (change_setting); 「切换到… / switch to …」 naming a scene
+ *   of change_setting's list (its name or title) moves the call there (change_setting scene). session.update (advertised in
  *   session.ready session_update; sessionUpdate: false leaves it out) swaps the page tools, answering
  *   session.continued tools_changed + session.updated, and a voice or voice_sample, answering session.updated.
  * Workspaces: /demo/workspaces serves the bundled starters read-only (bundled-workspaces.mjs), as serve.mjs does;
@@ -342,7 +343,8 @@ class MockSession {
       this.say(zh ? '好的，现在就用这个声音和你说话。' : 'All right, this is my voice now.');
       return true;
     }
-    const want = [
+    const scene = this.tools.has('change_setting') ? this.sceneWanted(text) : undefined;
+    const want = scene ? [scene, 'change_setting', {name: 'scene', value: scene}] : ([
       [/\u7528.{0,4}(\u97f3\u8272|\u58f0\u97f3)\u8bf4\u8bdd|in (?:this|that|their|his|her) voice|use (?:this|that) voice/i, 'change_setting', {name: 'voice', value: 'clone'}],
       [/双工|duplex/i, 'read_help', {topic: 'duplex', lang}],
       [/哪些场景|什么场景|有什么场景|which scenes|what scenes/i, 'read_help', {topic: 'scenes', lang}],
@@ -350,7 +352,7 @@ class MockSession {
       [/工作区|workspace/i, 'open_view', {view: 'workspace'}],
       [/帮助|help|功能|what can you do|能做什么/i, 'read_help', {topic: /委派|delegat/i.test(text) ? 'delegation' : 'overview', lang}],
       [/声音|音色|voice|配置/i, 'get_settings', {}],
-    ].find(([pattern, name]) => pattern.test(text) && this.tools.has(name)) ?? this.ownTool(text, lang);
+    ].find(([pattern, name]) => pattern.test(text) && this.tools.has(name)) ?? this.ownTool(text, lang));
     if (!want) return false;
     const [, name, args] = want;
     this.pendingTool = {name, zh};
@@ -358,6 +360,19 @@ class MockSession {
       text: `<tool_call><function=${name}>${JSON.stringify(args)}</function></tool_call>`});
     this.say(zh ? '好的。' : 'Sure.');
     return true;
+  }
+
+  /** 「切换到… / switch to …」 naming a scene of change_setting's list, by its name or title: that scene's name. */
+  sceneWanted(text) {
+    if (!/切换到|切到|换到|switch to/i.test(text)) return undefined;
+    const tool = this.toolDefs.find(t => t?.name === 'change_setting');
+    const list = /scene: (.*?)\. delegation:/.exec(tool?.description ?? '')?.[1] ?? '';
+    const lower = text.toLowerCase();
+    for (const item of list.split(', ')) {
+      const [, name, title] = /^([\w-]+)(?: \((.*)\))?$/.exec(item.trim()) ?? [];
+      if (name && name !== 'plain' && [name, title].some(id => id && lower.includes(id.toLowerCase()))) return name;
+    }
+    return /普通|plain/i.test(text) ? 'plain' : undefined;
   }
 
   /** A workspace's own tool the text names, or one of whose choices it mentions ("dark" -> set_theme {theme: dark}). */

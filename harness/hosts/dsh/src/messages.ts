@@ -7,7 +7,7 @@ import {CONTROLLER_MESSAGES} from '@amphionlive/controller';
 import {formatMessage, translator} from '@amphionlive/core/locale';
 
 const REMEMBER_ON =
-  'LiveCode keeps its switches (ptt, text, record and the pet or plain mode) across {product} restarts, in {path}.';
+  'AmphionLive keeps its switches (ptt, text, record and the pet or plain mode) across {product} restarts, in {path}.';
 
 const shared = translator(CONTROLLER_MESSAGES, 'en');
 

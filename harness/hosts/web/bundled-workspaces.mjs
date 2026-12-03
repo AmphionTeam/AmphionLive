@@ -1,5 +1,7 @@
 // Publish the shipped examples on a separate loopback origin, using only the checked-in starter files, and the
-// person's own folders added as workspaces, read live from disk on the same origin.
+// person's own folders added as workspaces, read live from disk on the same origin. With `copies` (serve.mjs:
+// ~/AmphionLive), a build starter (the blank project) is a working copy there instead, made from the starter the first
+// time: live like a folder, built in by the agent here, and put back to the starter by a reset.
 //
 //   GET    /demo/workspaces                    {preview_port, read_only: true, workspaces: [starters],
 //                                              local: [folders], can_add}
@@ -9,13 +11,15 @@
 //   POST   /control/workspaces                 {title, what, interact, path, tools} adds a folder
 //   PUT    /control/workspaces/<name>          the same fields, replacing the folder's
 //   DELETE /control/workspaces/<name>          forgets the folder; its files stay where they are
+//   POST   /control/workspaces/<name>/reset    a build starter's copy back to the starter; the copy as it was goes to
+//                                              <copies>/.reset/<name>-<time> (the newest five are kept)
 //
 // Folders are this computer's: every request for one must name the server in Host (127.0.0.1 or localhost and its
 // port), so a DNS-rebinding page cannot read them, and only `authorize` (serve.mjs: the Local setup token) lets a
 // page add, change or forget one. Nothing outside a folder is ever served, symbolic links included.
 import {createHash} from 'node:crypto';
 import {once} from 'node:events';
-import {mkdir, readdir, readFile, realpath, rename, stat, writeFile} from 'node:fs/promises';
+import {copyFile, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {homedir} from 'node:os';
 import {basename, dirname, extname, join, sep} from 'node:path';
@@ -55,6 +59,13 @@ const TOOL_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 const TYPES = ['string', 'number', 'integer', 'boolean'];
 
 const tables = {en: messages(API_TEXT, 'en'), 'zh-CN': messages(API_TEXT, 'zh-CN')};
+
+// What a preview reloads through after a reset: what the old page kept in this origin's storage goes too.
+const RESET_PAGE = `<!doctype html><meta charset="utf-8"><title>Reset</title><script>
+try { localStorage.clear(); sessionStorage.clear(); } catch {}
+const next = new URLSearchParams(location.search).get('next') || '/';
+location.replace(next.startsWith('/') && !next.startsWith('//') ? next : '/');
+</script>`;
 
 function send(response, status, data, type = 'application/json; charset=utf-8') {
   response.writeHead(status, {'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff'});
@@ -232,6 +243,55 @@ export async function openBundledWorkspaces(options = {}) {
   // A root starter (workspaces.json `root`: a whole site, fourhz.ai) is the preview origin itself: a path not under
   // another workspace's name is one of its files.
   const rootName = workspaces.find(workspace => workspace.root)?.name;
+  // A build starter (no pages, not a game: the blank project) has a working copy in `copies`, for this computer only.
+  const copyNames = new Set(options.copies
+    ? workspaces.filter(w => !w.kind && !w.root && !(Array.isArray(w.pages) && w.pages.length)).map(w => w.name) : []);
+  const copyFailed = new Set(); // said once on the console
+
+  /**
+   * A build starter's working copy, made from the starter when it is missing or empty: {name, path}. When it cannot be
+   * made (no room, no rights, a file in its place), undefined: the starter is shown read-only, as without copies.
+   */
+  async function copyOf(name) {
+    if (!copyNames.has(name)) return undefined;
+    const path = join(options.copies, name);
+    try {
+      const present = await readdir(path).catch(error => {
+        if (error.code === 'ENOENT') return undefined;
+        throw error;
+      });
+      if (!present?.some(file => !file.startsWith('.'))) await seed(name, path);
+      return {name, path};
+    } catch (error) {
+      if (!copyFailed.has(name)) console.error(`The ${name} project's working copy at ${path} could not be made: ${error.message}`);
+      copyFailed.add(name);
+      return undefined;
+    }
+  }
+
+  async function seed(name, path) {
+    const {root, assets} = entries.get(name);
+    for (const file of assets) {
+      await mkdir(dirname(join(path, file)), {recursive: true});
+      await copyFile(join(root, file), join(path, file));
+    }
+  }
+
+  /** The starter's files back in the copy; the copy as it was goes to .reset/ beside it, where the newest five stay. */
+  async function resetCopy(name) {
+    const path = join(options.copies, name);
+    const kept = join(options.copies, '.reset');
+    await mkdir(kept, {recursive: true});
+    const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
+    let aside = join(kept, `${name}-${stamp}`);
+    for (let n = 2; await stat(aside).catch(() => undefined); n++) aside = join(kept, `${name}-${stamp}-${n}`);
+    await rename(path, aside).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    await seed(name, path);
+    const older = (await readdir(kept)).filter(file => file.startsWith(`${name}-`)).sort().slice(0, -5);
+    await Promise.all(older.map(file => rm(join(kept, file), {recursive: true, force: true})));
+  }
 
   /** One of a starter's files: its text files (the Source tab), or with `list` = its assets what the preview loads. */
   async function serve(response, entry, file, contentType, head = false, list = entry?.files) {
@@ -259,8 +319,11 @@ export async function openBundledWorkspaces(options = {}) {
   const preview = createServer(async (request, response) => {
     if (request.method !== 'GET' && request.method !== 'HEAD') return send(response, 405, '{}');
     const {pathname} = new URL(request.url, 'http://localhost');
+    if (pathname === '/__reset') return send(response, 200, RESET_PAGE, 'text/html; charset=utf-8');
     let [, name, ...parts] = pathname.split('/');
-    const folder = entries.has(name) ? undefined : await store?.find(name);
+    // A build starter's working copy is shown like a folder: live, from disk, to this computer only.
+    const copy = entries.has(name) && sameHost(request, previewPort) ? await copyOf(name) : undefined;
+    const folder = copy ?? (entries.has(name) ? undefined : await store?.find(name));
     if (!entries.has(name) && !folder && rootName) [name, parts] = [rootName, pathname.split('/').slice(1)];
     if (!entries.has(name) && !folder) return send(response, 404, '{}');
     if (!parts.length) {
@@ -301,6 +364,18 @@ export async function openBundledWorkspaces(options = {}) {
       request.resume();
       return send(response, refused[0], JSON.stringify({ok: false, error: refused[1], message: refused[2]}));
     }
+    const [, reset] = /^\/control\/workspaces\/([\w-]+)\/reset$/.exec(url.pathname) ?? [];
+    if (reset) {
+      request.resume();
+      if (request.method !== 'POST') return send(response, 405, JSON.stringify({ok: false, error: 'method', message: t('api.notFound')}));
+      if (!copyNames.has(reset)) return send(response, 404, JSON.stringify({ok: false, error: 'not_found', message: t('api.notFound')}));
+      try {
+        await resetCopy(reset);
+      } catch (error) {
+        return send(response, 500, JSON.stringify({ok: false, error: 'reset_failed', message: error.message}));
+      }
+      return send(response, 200, JSON.stringify({ok: true}));
+    }
     if (!store) return send(response, 404, JSON.stringify({ok: false, error: 'not_found', message: t('api.notFound')}));
     const [, name] = /^\/control\/workspaces(?:\/([\w-]+))?$/.exec(url.pathname) ?? [];
     try {
@@ -333,20 +408,23 @@ export async function openBundledWorkspaces(options = {}) {
     }
   }
 
-  return async function handleWorkspaceRequest(request, response, url) {
+  const handle = async function handleWorkspaceRequest(request, response, url) {
     const t = tables[matchLanguage(request.headers['x-livecode-language']) ?? 'en'];
     if (url.pathname === '/control/workspaces' || url.pathname.startsWith('/control/workspaces/'))
       return control(request, response, url, t);
     if (request.method !== 'GET') return send(response, 405, '{}');
+    const here = Boolean(options.port) && sameHost(request, options.port());
     if (url.pathname === '/demo/workspaces') {
-      const local = store && options.port && sameHost(request, options.port())
-        ? await Promise.all((await store.load()).map(described)) : [];
-      return send(response, 200, JSON.stringify({preview_port: previewPort, read_only: true, workspaces, local,
+      const local = store && here ? await Promise.all((await store.load()).map(described)) : [];
+      // A build starter with a working copy here is live: the agent here builds in it, and Local setup resets it.
+      const shown = await Promise.all(workspaces.map(async w => (here && await copyOf(w.name) ? {...w, live: true} : w)));
+      return send(response, 200, JSON.stringify({preview_port: previewPort, read_only: true, workspaces: shown, local,
         can_add: Boolean(store && options.authorize)}));
     }
     const [, name, action] = /^\/demo\/workspaces\/([\w-]+)\/(files|file|version)$/.exec(url.pathname) ?? [];
     const entry = entries.get(name);
-    if (entry) {
+    const copy = entry && here ? await copyOf(name) : undefined;
+    if (entry && !copy) {
       if (action === 'version') return send(response, 200, JSON.stringify({version: 'starter', page_version: 'starter', nav: null}));
       if (action === 'files') {
         const files = [...entry.files].map(path => ({path, kind: 'text'}));
@@ -354,8 +432,8 @@ export async function openBundledWorkspaces(options = {}) {
       }
       return void serve(response, entry, url.searchParams.get('path') ?? '', 'text/plain; charset=utf-8');
     }
-    const folder = name ? await store?.find(name) : undefined;
-    if (!folder || !options.port || !sameHost(request, options.port())) return send(response, 404, '{}');
+    const folder = copy ?? (name ? await store?.find(name) : undefined);
+    if (!folder || !here) return send(response, 404, '{}');
     if (action === 'version' || action === 'files') {
       const files = await walk(folder.path);
       const version = versionOf(files);
@@ -367,4 +445,7 @@ export async function openBundledWorkspaces(options = {}) {
     if (found.info.size > LIMITS.text) return send(response, 413, JSON.stringify({ok: false, error: 'too_large'}));
     send(response, 200, await readFile(found.resolved, 'utf8').catch(() => ''), 'text/plain; charset=utf-8');
   };
+  /** Where the agent here works for a build starter: its working copy (serve.mjs folderOf); undefined for the rest. */
+  handle.folderOf = async name => (await copyOf(name))?.path;
+  return handle;
 }

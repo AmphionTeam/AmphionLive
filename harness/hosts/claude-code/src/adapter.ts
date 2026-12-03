@@ -28,7 +28,7 @@ import type {SessionLog} from './session-log.js';
 import {exchangeLines, footerText, quantizeLevel, type Levels} from './view.js';
 
 /** Added to Claude Code's system prompt while a voice session listens. */
-export const VOICE_AGENT_GUIDANCE = `LiveCode voice session: the user is talking to you through a voice assistant that speaks your progress and results aloud.
+export const VOICE_AGENT_GUIDANCE = `AmphionLive voice session: the user is talking to you through a voice assistant that speaks your progress and results aloud.
 - During longer work, include brief user-facing progress text in your assistant messages between tool calls, so the user hears what you are doing without watching the screen. Before each new step or after a meaningful finding, write one short sentence saying what you found or what you do next. Do not narrate routine commands.
 - Open your final reply with a one- or two-sentence plain-language summary that works when heard. Keep code, paths, and logs below it, only where they help.
 - Ask any clarifying question in ordinary assistant text.`;
@@ -174,7 +174,7 @@ export class ClaudeHarnessAdapter implements HarnessAdapter {
     const credential = await this.codexCredential();
     if (!credential) {
       throw new Error(
-        `ChatGPT voice login is required: run ${CODEX_FILE_LOGIN} (LiveCode reads ~/.codex/auth.json, not the keyring), or configure another voice frontend with /live config.`
+        `ChatGPT voice login is required: run ${CODEX_FILE_LOGIN} (AmphionLive reads ~/.codex/auth.json, not the keyring), or configure another voice frontend with /live config.`
       );
     }
     return credential;
@@ -315,7 +315,7 @@ export class ClaudeHarnessAdapter implements HarnessAdapter {
 
   /** Claude Code's permission prompts stay in its own dialog; voice never answers them. */
   async answerApproval(): Promise<void> {
-    throw new Error('LiveCode does not answer Claude Code permission prompts.');
+    throw new Error('AmphionLive does not answer Claude Code permission prompts.');
   }
 
   onBackendEvent(listener: (event: BackendEvent) => void): Disposable {
@@ -386,7 +386,7 @@ export class ClaudeHarnessAdapter implements HarnessAdapter {
     });
   }
 
-  /** Keeps one item of the voice model's conversation in LiveCode's session log, for export. */
+  /** Keeps one item of the voice model's conversation in AmphionLive's session log, for export. */
   recordVoiceItem(item: VoiceLogItem): void {
     this.sessionLog?.append({type: 'voice', at: Date.now(), item});
   }

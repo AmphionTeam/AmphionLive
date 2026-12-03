@@ -375,9 +375,8 @@
           <input id="liveCaptions" type="checkbox" role="switch"></label>
       </section>
       <section id="controlFrontend" class="set-card stack-12" hidden>
-        <div class="set-card-head"><h2 class="set-title" data-i18n="control.title">Local setup</h2><p class="note" data-i18n="set.localFrontendNote">This computer's model server and the voice model every host (Pi, Claude Code, Codex CLI, DSH) uses.</p></div>
+        <div class="set-card-head"><h2 class="set-title" data-i18n="control.title">Local setup</h2><p class="note" data-i18n="set.localFrontendNote">This computer's model servers, and whether they answer. The terminal hosts use the voice model picked under Model.</p></div>
         <div id="controlModels"></div>
-        <div id="controlSettings"></div>
       </section>
       <p id="controlHint" class="note" hidden></p>
       <details class="advanced set-card">
@@ -403,6 +402,7 @@
         <div class="set-card-head"><h2 class="set-title" data-i18n="set.thisComputer">Configure hosts on this computer</h2><p class="note" data-i18n="set.thisComputerNote">Check plugin status and set up Pi, DSH, Codex CLI or Claude Code. All four use the voice settings under Audio front end.</p></div>
         <div id="controlAlert"></div>
         <div id="controlHosts"></div>
+        <div id="controlLanguage"></div>
         <div id="controlUpdates"></div>
       </section>
       <section id="hostSetupGuides" class="set-card stack-12">

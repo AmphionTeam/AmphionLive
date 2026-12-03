@@ -7,7 +7,6 @@
  * the settings from GET /control/config after every save.
  */
 import {h} from './admin.js';
-import {VOICES} from './client.js';
 import {language, messages} from './i18n.js';
 import TEXT from './locales/control.js';
 
@@ -16,16 +15,6 @@ const t = messages(TEXT);
 const TOKEN_KEY = 'livecode.control.token';
 const HEADER = 'X-LiveCode-Control';
 const LANGUAGE_HEADER = 'X-LiveCode-Language';
-const MASK = '••••••';
-
-export const FRONTENDS = [
-  {id: '', label: t('frontend.chatgpt'), sub: t('frontend.chatgptSub')},
-  {id: 'amphionlive-1', label: t('frontend.delegation'), sub: t('frontend.delegationSub')},
-  {id: 'amphionlive-1-qa', label: t('frontend.qa'), sub: t('frontend.qaSub')},
-  {id: 'openai-realtime', label: t('frontend.openai'), sub: t('frontend.openaiSub')},
-];
-
-const FLEXISLM = ['amphionlive-1', 'amphionlive-1-qa'];
 
 /** Takes #control=<token> out of the address bar into this tab's storage; returns the token in use, if any. */
 export function takeControlToken(win = window) {
@@ -141,7 +130,8 @@ function confirmText(host) {
 
 export class ControlView {
   /**
-   * root: one element for every part, or {alert, hosts, models, settings, updates}, an element for each.
+   * root: one element for every part, or {alert, hosts, models, language, updates}, an element for each. The hosts'
+   * voice model is not here: the page's Model card picks it.
    * ui: {toast(text), confirm({title, body, action, note}) -> Promise<bool>, copy(text)}
    */
   constructor(root, api, ui) {
@@ -154,9 +144,8 @@ export class ControlView {
     this.errors = {};
     this.results = {}; // host id -> {ok, message, changes, hint, output}
     this.running = '';
-    this.draft = undefined; // the settings form while it differs from what was read
     this.saving = false;
-    this.saveResult = undefined;
+    this.languageResult = undefined;
     this.openHosts = new Set(); // host rows opened to their details, kept open across redraws
     this.openGuides = new Set(); // host rows showing how to install from source (Set up)
     this.launchFolder = '~';
@@ -189,23 +178,12 @@ export class ControlView {
     } catch (error) {
       this.errors[name] = error;
     }
-    this.render(name === 'config' ? 'settings' : name);
+    this.render(name === 'config' ? 'language' : name);
   }
 
   loadHosts() { return this.load('hosts', '/control/hosts'); }
   loadModels() { return this.load('models', '/control/models'); }
-  async loadConfig() {
-    await this.load('config', '/control/config');
-    if (this.config) this.draft = this.formFrom(this.config);
-    this.render('settings');
-  }
-
-  formFrom(config) {
-    const f = config.frontend ?? {};
-    return {provider: config.frontend ? (f.provider ?? 'openai-realtime') : '', websocketUrl: f.websocketUrl ?? '',
-      baseUrl: f.baseUrl ?? '', model: f.model ?? '', voice: f.voice ?? '', promptLanguage: f.promptLanguage ?? '', apiKey: '',
-      language: config.language ?? 'auto'};
-  }
+  loadConfig() { return this.load('config', '/control/config'); }
 
   // ---------------------------------------------------------- render
 
@@ -215,7 +193,7 @@ export class ControlView {
       // Each part in a place of its own (the settings page splits them between the front end and the backend).
       this.slots = {...this.root};
     } else if (!this.slots) {
-      this.slots = {alert: h('div'), hosts: h('div'), models: h('div'), settings: h('div'), updates: h('div')};
+      this.slots = {alert: h('div'), hosts: h('div'), models: h('div'), language: h('div'), updates: h('div')};
       this.root.replaceChildren(
         h('p.body-14', t('intro')),
         ...Object.values(this.slots));
@@ -227,7 +205,7 @@ export class ControlView {
     if (!part || part === 'hosts') this.slots.hosts.replaceChildren(this.renderHosts());
     if (!part || part === 'models') this.slots.models.replaceChildren(this.renderModels());
     if (!part || part === 'updates') this.slots.updates.replaceChildren(this.renderUpdates());
-    if (!part || part === 'settings' || (part === 'models' && !this.draft?.websocketUrl)) this.slots.settings.replaceChildren(this.renderSettings());
+    if (!part || part === 'language') this.slots.language.replaceChildren(this.renderLanguage());
   }
 
   section(title, action, ...body) {
@@ -542,110 +520,39 @@ export class ControlView {
     })));
   }
 
-  renderSettings() {
-    const title = t('settings.title');
-    if (this.errors.config) return this.section(title, null, h('div.notice', {'data-level': 'error'}, this.errors.config.message));
-    if (!this.config || !this.draft) return this.section(title, null, h('p.note', {role: 'status'}, t('settings.loading')));
+  /** The host plugins' interface language (config.json `language`); this page keeps its own switch at the top. */
+  renderLanguage() {
+    const title = t('settings.language');
     const config = this.config;
-    if (!config.built) {
-      return this.section(title, null, h('div.notice', {'data-level': 'warn'},
-        t('settings.notBuilt')));
-    }
+    if (this.errors.config) return this.section(title, null, h('div.notice', {'data-level': 'error'}, this.errors.config.message));
+    if (!config) return this.section(title, null, h('p.note', {role: 'status'}, t('settings.loading')));
+    if (!config.built) return this.section(title, null, h('div.notice', {'data-level': 'warn'}, t('settings.notBuilt')));
     if (config.invalid) {
       return this.section(title, null, h('div.notice', {'data-level': 'error'},
         t('settings.invalid', {path: config.path, reason: config.invalid})),
       h('button.btn.btn-quiet.btn-48', {type: 'button', onclick: () => this.loadConfig()}, t('settings.refresh')));
     }
-    const d = this.draft;
-    const set = (key, value) => {
-      d[key] = value;
-      this.saveResult = undefined;
-    };
-    const provider = h('div.chips.frontend-chips', {role: 'radiogroup', 'aria-label': t('settings.model')}, FRONTENDS.map(option =>
-      h('button.chip', {type: 'button', role: 'radio', 'aria-checked': String(d.provider === option.id),
-        onclick: () => { set('provider', option.id); this.render('settings'); }}, option.label)));
-    const chosen = FRONTENDS.find(option => option.id === d.provider) ?? FRONTENDS[0];
-    const field = (key, label, attrs = {}, note) => h('label.stack-8', h('span.label', label),
-      h('input.input.mono', {value: d[key], autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', ...attrs,
-        oninput: event => set(key, event.target.value)}), note ? h('span.note', note) : null);
-    const webModel = this.models?.targets?.find(target => target.id === 'web')?.url;
-    const fields = [];
-    if (FLEXISLM.includes(d.provider)) {
-      fields.push(field('websocketUrl', t('settings.websocketUrl'), {type: 'url', required: true, placeholder: webModel ?? 'ws://127.0.0.1:8765'},
-        webModel && !d.websocketUrl ? t('settings.websocketHint') : null));
-      // A hosted server (live.amphiondev.com) takes an SK; this page and the hosts send it, a model server of
-      // your own needs none.
-      fields.push(field('apiKey', t('settings.serverKey', {env: config.apiKey?.env ?? 'LIVECODE_REALTIME_API_KEY'}),
-        {type: 'password', placeholder: config.apiKey?.set ? t('settings.keySaved') : t('settings.optional'), autocomplete: 'new-password'},
-        t('settings.serverKeyNote')));
-      fields.push(h('div.stack-8', h('span.label', t('settings.voice')), h('div.chips', {role: 'radiogroup', 'aria-label': t('settings.voice')},
-        VOICES.map(voice => h('button.chip', {type: 'button', role: 'radio',
-          'aria-checked': String((d.voice || VOICES[0].id) === voice.id),
-          onclick: () => { set('voice', voice.id); this.render('settings'); }}, voice.label)))));
-      if (d.voice && !VOICES.some(voice => voice.id === d.voice)) {
-        fields.push(field('voice', t('settings.savedVoiceId')));
-      }
-      fields.push(h('label.stack-8', h('span.label', t('settings.promptLanguage')), h('select.input', {onchange: event => set('promptLanguage', event.target.value)},
-        [['', t('settings.serverDefault')], ['zh', '中文'], ['en', 'English']].map(([value, text]) =>
-          h('option', {value, selected: d.promptLanguage === value}, text)))));
-    } else if (d.provider === 'openai-realtime') {
-      fields.push(field('baseUrl', t('settings.baseUrl'), {type: 'url', placeholder: 'https://api.openai.com/v1'}));
-      fields.push(field('model', t('settings.modelName'), {placeholder: 'gpt-realtime-2.1-mini'}));
-      fields.push(field('voice', t('settings.voiceName'), {placeholder: 'marin'}));
-      const saved = config.apiKey?.set;
-      fields.push(field('apiKey', t('settings.apiKey', {env: config.apiKey?.env ?? 'LIVECODE_REALTIME_API_KEY'}),
-        {type: 'password', placeholder: saved ? t('settings.keySaved') : t('settings.required'), autocomplete: 'new-password'},
-        saved ? null : t('settings.keyMissing')));
-    }
-    // The terminal hosts and the DSH pet read it; this page keeps its own choice (the switch at the top).
-    fields.push(h('label.stack-8', h('span.label', t('settings.language')),
-      h('select.input', {onchange: event => set('language', event.target.value)},
+    const result = this.languageResult;
+    return this.section(title, null,
+      h('select.input', {'aria-label': title, disabled: this.saving, onchange: event => this.saveLanguage(event.target.value)},
         [['auto', t('settings.languageAuto')], ['en', 'English'], ['zh-CN', '中文']].map(([value, text]) =>
-          h('option', {value, selected: d.language === value}, text))),
-      h('span.note', t('settings.languageNote'))));
-    const save = h('button.btn.btn-primary.btn-52', {type: 'submit', disabled: this.saving}, this.saving ? t('settings.saving') : t('settings.save'));
-    const form = h('form.card.stack-16', {autocomplete: 'off', onsubmit: event => {
-      event.preventDefault();
-      this.save();
-    }},
-    h('div.stack-8', h('span.label', t('settings.model')), provider, h('p.note', chosen.sub)),
-    ...fields,
-    this.saveResult ? h('div.notice', {'data-level': this.saveResult.ok ? 'info' : 'error',
-      role: this.saveResult.ok ? 'status' : 'alert'}, this.saveResult.message) : null,
-    save,
-    h('p.note.mono.config-path', t('settings.writes', {path: config.path})),
-    config.other?.length ? h('p.note', t('settings.other', {keys: config.other.join(t('listSeparator'))})) : null,
-    h('p.note', t('settings.projectNote')));
-    return this.section(title, null, form);
+          h('option', {value, selected: config.language === value}, text))),
+      result ? h('div.notice', {'data-level': result.ok ? 'info' : 'error', role: result.ok ? 'status' : 'alert'}, result.message)
+        : h('p.note', t('settings.languageNote')));
   }
 
-  async save() {
+  async saveLanguage(language) {
     if (this.saving) return;
-    const d = this.draft;
-    const saved = this.config.frontend;
-    if (!d.provider && saved && !(await this.ui.confirm({title: t('settings.revertTitle'), action: t('settings.revert'),
-      body: t('settings.revertBody')}))) return;
-    let frontend = null;
-    if (d.provider) {
-      // Keep the keys this form does not show; an emptied field means "use the default".
-      frontend = {...(saved ?? {}), provider: d.provider};
-      const shown = FLEXISLM.includes(d.provider) ? ['websocketUrl', 'voice', 'promptLanguage'] : ['baseUrl', 'model', 'voice'];
-      for (const key of shown) frontend[key] = d[key] || null;
-    }
-    const body = {frontend, language: d.language};
-    if ((d.provider === 'openai-realtime' || FLEXISLM.includes(d.provider)) && d.apiKey && d.apiKey !== MASK) body.apiKey = d.apiKey;
     this.saving = true;
-    this.saveResult = undefined;
-    this.render('settings');
+    this.languageResult = undefined;
+    this.render('language');
     try {
-      this.config = await this.api.call('PUT', '/control/config', body);
-      this.draft = this.formFrom(this.config);
-      this.saveResult = {ok: true, message: t('settings.saved')};
-      this.loadModels();
+      this.config = await this.api.call('PUT', '/control/config', {language});
+      this.languageResult = {ok: true, message: t('settings.languageSaved')};
     } catch (error) {
-      this.saveResult = {ok: false, message: error.message};
+      this.languageResult = {ok: false, message: error.message};
     }
     this.saving = false;
-    this.render('settings');
+    this.render('language');
   }
 }

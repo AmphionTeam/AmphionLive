@@ -310,7 +310,7 @@ describe('/live record on dsh', () => {
         notes.some(
           note =>
             note.kind === 'notice' &&
-            note.data.message === `Recording this LiveCode session to ${recordRoot}`
+            note.data.message === `Recording this AmphionLive session to ${recordRoot}`
         )
       ).toBe(true);
     }

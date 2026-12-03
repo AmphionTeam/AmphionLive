@@ -97,10 +97,15 @@ function settle(choice: DeciderChoice, running: readonly string[]): KindlessRout
   return choice;
 }
 
+/** What a delegation names of the user's typed, pasted or image input, which speech never contains. */
+const ATTACHMENT_REF = /\[(?:paste|image|user text) #\d+\]/gi;
+
 /**
  * The model sometimes rewrites an identifier (`W4082` heard, `W4802` delegated).
  * When its text introduces a digit code the transcript does not contain, keep
- * the transcript. Otherwise keep the model's wording.
+ * the transcript. Otherwise keep the model's wording. The number in a `[paste #n]`
+ * or `[image #n]` reference is not a code, and a kept transcript keeps the
+ * references after it, or the agent would never get what the user pasted.
  */
 export function delegationText(modelText: string, heard: readonly string[]): string {
   const transcript = heard
@@ -110,8 +115,10 @@ export function delegationText(modelText: string, heard: readonly string[]): str
     .trim();
   if (transcript.length < 8) return modelText;
   const heardCodes = codes(transcript);
-  const invented = [...codes(modelText)].filter(code => !heardCodes.has(code));
-  return invented.length > 0 ? transcript : modelText;
+  const invented = [...codes(modelText.replace(ATTACHMENT_REF, ' '))].filter(code => !heardCodes.has(code));
+  if (invented.length === 0) return modelText;
+  const refs = [...new Set(modelText.match(ATTACHMENT_REF) ?? [])];
+  return refs.length ? `${transcript}\n\n${refs.join(' ')}` : transcript;
 }
 
 /** Folds case and closing punctuation the way the orchestrator compares instructions. */

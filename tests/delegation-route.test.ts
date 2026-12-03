@@ -61,3 +61,14 @@ it('keeps the heard words when the model invents a different code', () => {
   expect(delegationText('Find order W4082.', ['Find order W4082 please'])).toBe('Find order W4082.');
   expect(delegationText('Book a table for two.', ['short'])).toBe('Book a table for two.');
 });
+
+it('keeps the paste and image references a delegation names', () => {
+  // The number in [paste #1] is not a code the model made up (the DSH call of 2026-12-03 lost its paste this way).
+  const heard = ["okay uh so I've got two more reminders in my Apple note here I will paste them here"];
+  const modelText = "Okay, so I've got two more reminders in my Apple Note here, I'll paste them here.\n\n[paste #1]";
+  expect(delegationText(modelText, heard)).toBe(modelText);
+  // A made-up code still brings the transcript back, with the references the model wrote.
+  expect(delegationText('Ship order W4802 with [paste #2] and [image #1]', ['ship order W4082 with this'])).toBe(
+    'ship order W4082 with this\n\n[paste #2] [image #1]'
+  );
+});

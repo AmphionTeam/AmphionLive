@@ -9,7 +9,13 @@ import type {
   SessionOptions,
 } from '@amphionlive/core';
 import {WebSocket as UndiciWebSocket} from 'undici';
-import {DELEGATE_KINDS, MEMORY_OPS, type DelegateKind, type MemoryOp} from './flexislm-contract.js';
+import {
+  DELEGATE_KINDS,
+  MEMORY_OPS,
+  USER_TYPING_MESSAGE,
+  type DelegateKind,
+  type MemoryOp,
+} from './flexislm-contract.js';
 import {
   delegationText,
   fallbackRoute,
@@ -322,7 +328,13 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
   private sendAudio(pcm: Buffer): void {
     if (this.mode === 'delegation') {
       for (const unit of this.runtime.addAudio(pcm)) {
-        for (const text of unit.userText) this.send({type: 'input.text', role: 'user', text});
+        // What the user sends asks the model for a reply (the server's `respond`, as the web page's typed text does);
+        // without it the model only reads the text and stays quiet. Sent while they talk, it goes with their words,
+        // which the model answers when they stop, as in training (a paste sent while asking about it); a reply asked
+        // for at once would answer the paste alone. That the user is typing asks for nothing.
+        const respond = !this.runtime.userSpeaking;
+        for (const text of unit.userText)
+          this.send({type: 'input.text', role: 'user', text, ...(respond && text !== USER_TYPING_MESSAGE ? {respond: true} : {})});
         for (const text of unit.events) this.send({type: 'input.text', role: 'tool', text});
       }
     }

@@ -1,7 +1,7 @@
 // harness/hosts/web/serve.mjs: the browser client against a model server without the account gateway.
 import {ChildProcess, spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdir, mkdtemp, rm, symlink, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile} from 'node:fs/promises';
 import {AddressInfo, createServer, Server, Socket, connect} from 'node:net';
 import {tmpdir} from 'node:os';
 import {resolve} from 'node:path';
@@ -89,8 +89,12 @@ describe('serve.mjs', () => {
     directory = await mkdtemp(resolve(tmpdir(), 'amphionlive-cli-'));
     const command = resolve(directory, 'amphionlive');
     await symlink(SERVE, command);
+    // Its own home: the blank project's working copy goes to ~/AmphionLive/blank. Not the command's folder: on a
+    // case-insensitive disk ~/AmphionLive would be the amphionlive link.
+    await mkdir(resolve(directory, 'home'));
     child = spawn(command, ['--port', String(port), '--model', `ws://127.0.0.1:${model.port}`], {
       cwd: directory,
+      env: {...process.env, HOME: resolve(directory, 'home')},
       stdio: ['ignore', 'pipe', 'inherit'],
     });
     startup = String((await once(child.stdout!, 'data'))[0]);
@@ -130,13 +134,45 @@ describe('serve.mjs', () => {
     for (const {name} of catalog.workspaces) {
       expect((await fetch(`${preview}/${name}/`)).headers.get('content-type')).toContain('text/html');
       const files = await fetch(`${base}/demo/workspaces/${name}/files`).then(response => response.json());
-      expect(files.files).toContainEqual({path: 'index.html', kind: 'text'});
+      expect(files.files).toContainEqual(expect.objectContaining({path: 'index.html', kind: 'text'}));
     }
     const tools = await fetch(`${base}/demo/workspaces/robot-yard/file?path=tools.json`)
       .then(response => response.json());
     expect(tools).toContainEqual(expect.objectContaining({name: 'move_robot'}));
     expect((await fetch(`${base}/demo/workspaces/blank/reset`, {method: 'POST'})).status).toBe(405);
     expect((await fetch(`${preview}/blank/content.json`, {method: 'PUT', body: '{}'})).status).toBe(405);
+  });
+
+  it('builds the blank project in a working copy here, which Local setup puts back to the starter', async () => {
+    const catalog = await fetch(`${base}/demo/workspaces`).then(response => response.json());
+    const live = (name: string) => catalog.workspaces.find((w: {name: string}) => w.name === name).live;
+    expect([live('blank'), live('robot-yard'), live('fourhz')]).toEqual([true, undefined, undefined]);
+    const preview = `http://127.0.0.1:${catalog.preview_port}`;
+    const copy = resolve(directory, 'home/AmphionLive/blank');
+    const starter = await readFile(resolve(__dirname, '../demos/workspaces/blank/index.html'), 'utf8');
+    expect(await fetch(`${preview}/blank/`).then(response => response.text())).toBe(starter);
+    // What the agent here writes is the page and the files at once.
+    const before = (await fetch(`${base}/demo/workspaces/blank/version`).then(response => response.json())).version;
+    await writeFile(resolve(copy, 'index.html'), '<h1>Pomodoro</h1>');
+    await writeFile(resolve(copy, 'timer.js'), 'export {};');
+    expect(await fetch(`${preview}/blank/`).then(response => response.text())).toBe('<h1>Pomodoro</h1>');
+    expect((await fetch(`${base}/demo/workspaces/blank/version`).then(response => response.json())).version).not.toBe(before);
+    const files = await fetch(`${base}/demo/workspaces/blank/files`).then(response => response.json());
+    expect(files.files.map((f: {path: string}) => f.path)).toContain('timer.js');
+    // A reset takes the Local setup token; the starter comes back, and the project as it was is kept aside.
+    const token = startup.match(/#control=([A-Za-z0-9_-]+)/)![1];
+    const post = (path: string, headers: Record<string, string> = {}) => fetch(`${base}${path}`, {method: 'POST', body: '{}',
+      headers: {'Content-Type': 'application/json', Origin: base, ...headers}});
+    expect((await post('/control/workspaces/blank/reset')).status).toBe(401);
+    expect((await post('/control/workspaces/robot-yard/reset', {'X-LiveCode-Control': token})).status).toBe(404);
+    expect((await post('/control/workspaces/blank/reset', {'X-LiveCode-Control': token})).status).toBe(200);
+    expect(await fetch(`${preview}/blank/`).then(response => response.text())).toBe(starter);
+    expect(await readdir(copy)).not.toContain('timer.js');
+    const kept = await readdir(resolve(directory, 'home/AmphionLive/.reset'));
+    expect(kept).toHaveLength(1);
+    expect(await readFile(resolve(directory, 'home/AmphionLive/.reset', kept[0], 'timer.js'), 'utf8')).toBe('export {};');
+    // The preview reloads through a page that clears what the old project kept in the browser.
+    expect(await fetch(`${preview}/__reset?next=/blank/`).then(response => response.text())).toContain('localStorage.clear()');
   });
 
   it('serves the site demo at the preview root, its routes and its images, and lists only its text', async () => {
@@ -186,6 +222,31 @@ describe('serve.mjs', () => {
     const response = await fetch(`http://127.0.0.1:${address}/healthz`);
     lonely.kill();
     expect(response.status).toBe(503);
+  });
+});
+
+describe('serve.mjs when the blank project cannot have its working copy', () => {
+  it('shows the starter read-only and keeps serving', async () => {
+    const home = await mkdtemp(resolve(tmpdir(), 'amphionlive-nocopy-'));
+    await writeFile(resolve(home, 'AmphionLive'), 'a file where the folder would go');
+    const port = await freePort();
+    const env = {...process.env, HOME: home};
+    delete env.AMPHIONLIVE_MODEL_URL;
+    const child = spawn(process.execPath, [SERVE, '--port', String(port), '--model', 'ws://127.0.0.1:9'],
+      {env, stdio: ['ignore', 'pipe', 'pipe']});
+    try {
+      await once(child.stdout!, 'data');
+      const base = `http://127.0.0.1:${port}`;
+      const catalog = await fetch(`${base}/demo/workspaces`).then(response => response.json());
+      expect(catalog.workspaces.find((w: {name: string}) => w.name === 'blank').live).toBeUndefined();
+      const page = await fetch(`http://127.0.0.1:${catalog.preview_port}/blank/`).then(response => response.text());
+      expect(page).toBe(await readFile(resolve(__dirname, '../demos/workspaces/blank/index.html'), 'utf8'));
+      expect((await fetch(`${base}/demo/workspaces/blank/files`)).status).toBe(200);
+      expect((await fetch(`${base}/auth/methods`)).status).toBe(200);
+    } finally {
+      child.kill();
+      await rm(home, {recursive: true, force: true});
+    }
   });
 });
 

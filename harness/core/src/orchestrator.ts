@@ -7,7 +7,7 @@ import {
   LONG_PASTE_CHARS,
   SUMMARY_MAX_CHARS,
   TYPING_NOTICE_MS,
-  expandPastes,
+  attachPastes,
   imageRefs,
   pasteRefs,
 } from './user-input.js';
@@ -256,6 +256,8 @@ export class Orchestrator {
   private readonly protocol: FrontendProtocol;
   // Typed text and images, numbered as the voice model saw them.
   private readonly pastes = new Map<number, string>();
+  /** Pastes the coding agent has been given, named or attached to a delegation. */
+  private readonly deliveredPastes = new Set<number>();
   private readonly images = new Map<number, ImageInput>();
   private imageCount = 0;
   private typingTimer: NodeJS.Timeout | undefined;
@@ -299,14 +301,14 @@ export class Orchestrator {
   }
 
   async start(): Promise<void> {
-    if (this.stopPromise) throw new Error('LiveCode session has stopped');
+    if (this.stopPromise) throw new Error('AmphionLive session has stopped');
     const context = await this.harness.readContext();
     const initialItems = selectContext(
       context,
       this.options.contextBudgetTokens ?? DEFAULT_CONTEXT_BUDGET_TOKENS
     );
     const savedMemories = await this.savedMemories();
-    if (this.stopPromise) throw new Error('LiveCode session has stopped');
+    if (this.stopPromise) throw new Error('AmphionLive session has stopped');
     const model = this.options.model ?? DEFAULT_MODEL;
     this.harness.setVoiceApprovals?.(this.protocol.voiceApproval);
     try {
@@ -323,9 +325,9 @@ export class Orchestrator {
       this.providerReady = true;
       // Push-to-talk starts closed, before the first captured frame can be sent.
       await this.enqueueGate(() => this.applyGate(this.gateWanted()));
-      if (this.stopPromise) throw new Error('LiveCode session has stopped');
+      if (this.stopPromise) throw new Error('AmphionLive session has stopped');
       await this.audio.openDevices(this.options.deviceSelection);
-      if (this.stopPromise) throw new Error('LiveCode session has stopped');
+      if (this.stopPromise) throw new Error('AmphionLive session has stopped');
     } catch (error) {
       await this.stop().catch(() => undefined);
       throw error;
@@ -348,7 +350,7 @@ export class Orchestrator {
       const reason = failureReason(error);
       this.log(`reading saved memories failed: ${reason}`);
       this.harness.ui.notify(
-        `LiveCode: saved memories were not loaded (${reason}); this session starts without them`,
+        `AmphionLive: saved memories were not loaded (${reason}); this session starts without them`,
         'warning'
       );
       return [];
@@ -753,7 +755,7 @@ export class Orchestrator {
       return;
     }
     if (this.audioRecoveries === 0) {
-      this.harness.ui.notify('LiveCode: audio device lost, reconnecting...', 'warning');
+      this.harness.ui.notify('AmphionLive: audio device lost, reconnecting...', 'warning');
     }
     // A failed reopen leaves the engine without devices and reporting no error,
     // so retries happen here instead of waiting for the next poll to notice.
@@ -805,7 +807,7 @@ export class Orchestrator {
         break;
       case 'error':
         this.log('realtime provider error');
-        this.harness.ui.notify(`LiveCode: ${event.message}`, 'warning');
+        this.harness.ui.notify(`AmphionLive: ${event.message}`, 'warning');
         this.emitState('error', event.message);
         break;
       case 'closed':
@@ -1321,8 +1323,8 @@ export class Orchestrator {
   }
 
   /**
-   * The instruction with its `[paste #n]` texts put back and the images it
-   * names, or undefined when it names input that never arrived.
+   * The instruction with its `[paste #n]` texts put back, any paste the agent has not been given
+   * yet after it, and the images it names; undefined when it names input that never arrived.
    */
   private attachments(text: string): {text: string; images: ImageInput[]} | undefined {
     if (!this.protocol.userInput) return {text, images: []};
@@ -1330,7 +1332,9 @@ export class Orchestrator {
     if (pasteRefs(text).some(n => !this.pastes.has(n)) || images.includes(undefined)) {
       return undefined;
     }
-    return {text: expandPastes(text, this.pastes), images: images as ImageInput[]};
+    const attached = attachPastes(text, this.pastes, this.deliveredPastes);
+    for (const n of attached.delivered) this.deliveredPastes.add(n);
+    return {text: attached.text, images: images as ImageInput[]};
   }
 
   /**
@@ -1347,19 +1351,19 @@ export class Orchestrator {
       if (op === 'add') {
         await memory.add(text);
         this.log('memory added');
-        this.harness.ui.notify(`LiveCode remembered: ${text}`, 'info');
+        this.harness.ui.notify(`AmphionLive remembered: ${text}`, 'info');
       } else if (!(await memory.remove(text))) {
         this.log('memory remove matched no saved memory; nothing was removed');
-        this.harness.ui.notify(`LiveCode: no saved memory reads "${text}"`, 'warning');
+        this.harness.ui.notify(`AmphionLive: no saved memory reads "${text}"`, 'warning');
       } else {
         this.log('memory removed');
-        this.harness.ui.notify(`LiveCode forgot: ${text}`, 'info');
+        this.harness.ui.notify(`AmphionLive forgot: ${text}`, 'info');
       }
     } catch (error) {
       const reason = failureReason(error);
       this.log(`memory ${op} failed: ${reason}`);
       this.harness.ui.notify(
-        `LiveCode: could not ${op === 'add' ? 'save' : 'remove'} the memory (${reason})`,
+        `AmphionLive: could not ${op === 'add' ? 'save' : 'remove'} the memory (${reason})`,
         'warning'
       );
     }
@@ -1559,7 +1563,7 @@ export class Orchestrator {
       // A frontend that cannot say it, such as FlexiSLM, leaves it to the screen;
       // the reply to typed work is on screen already.
       if (!delivery.spoken && message.kind !== 'result') {
-        this.harness.ui.notify(`LiveCode: ${message.text}`, 'info');
+        this.harness.ui.notify(`AmphionLive: ${message.text}`, 'info');
       }
     }
   }
@@ -1683,14 +1687,14 @@ const MAX_UNSAID_CHARS = 300;
 function unsaidText(notice: FrontendNotice): string | undefined {
   if (notice.type === 'agent.message') {
     return notice.kind === 'result'
-      ? 'LiveCode was cut off before reading the result; it is in the chat above.'
-      : `LiveCode did not get to say: ${truncateMiddle(notice.text, MAX_UNSAID_CHARS)}`;
+      ? 'AmphionLive was cut off before reading the result; it is in the chat above.'
+      : `AmphionLive did not get to say: ${truncateMiddle(notice.text, MAX_UNSAID_CHARS)}`;
   }
   if (notice.type === 'result' && notice.outcome === 'failed') {
-    return `LiveCode was cut off before saying the task failed: ${truncateMiddle(notice.error, MAX_UNSAID_CHARS)}`;
+    return `AmphionLive was cut off before saying the task failed: ${truncateMiddle(notice.error, MAX_UNSAID_CHARS)}`;
   }
   if (notice.type === 'result' && notice.outcome === 'done') {
-    return 'LiveCode was cut off before reading the result; it is in the chat above.';
+    return 'AmphionLive was cut off before reading the result; it is in the chat above.';
   }
   return undefined;
 }

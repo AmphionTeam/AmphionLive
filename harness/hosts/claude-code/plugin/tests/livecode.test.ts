@@ -110,7 +110,7 @@ test('runs no host and relays nothing in a session that never asks for voice', a
 });
 
 test('starts the host on the first /live and says hello on its socket', async ($, on) => {
-  const host = fakeHost(on, [READY, {type: 'footer', text: '○ LiveCode standby'}]);
+  const host = fakeHost(on, [READY, {type: 'footer', text: '○ AmphionLive standby'}]);
   await $.session.start(START);
   await host.settle();
   expect(host.spawned).toEqual([]);
@@ -177,7 +177,7 @@ test("relays the agent's turns and tools only while the host wants them", async 
 
 test('starts the host for the say tool and answers what it says', async ($, on) => {
   const host = fakeHost(on, [READY], event =>
-    event.type === 'say' ? {text: 'LiveCode voice is off; nothing was said.', isError: true} : {}
+    event.type === 'say' ? {text: 'AmphionLive voice is off; nothing was said.', isError: true} : {}
   );
   await $.session.start(START);
   const said = await $.tool.call({
@@ -188,7 +188,7 @@ test('starts the host for the say tool and answers what it says', async ($, on) 
   } as never);
   expect(host.spawned).toHaveLength(1);
   expect(said.isError).toBe(true);
-  expect(said.text).toBe('LiveCode voice is off; nothing was said.');
+  expect(said.text).toBe('AmphionLive voice is off; nothing was said.');
   expect(host.events).toEqual([HELLO, {type: 'say', kind: 'report', message: 'Tests pass.'}]);
   host.exit();
 });
@@ -228,7 +228,7 @@ test('gives typed prompts to the voice while text goes to it', async ($, on) => 
     wait: false,
     origin: {kind: 'composer'},
   } as never);
-  expect(submitted).toEqual({drop: 'Sent to the LiveCode voice.'});
+  expect(submitted).toEqual({drop: 'Sent to the AmphionLive voice.'});
   host.exit();
 });
 
@@ -259,7 +259,7 @@ test("opens the dialog pane from the person's command and keeps it between quest
   await $.session.start(START);
   await $.command.run({command: 'live', args: 'devices'} as never);
   expect(host.events.at(-1)).toEqual({type: 'live', args: 'devices', hold: true});
-  expect(panes).toEqual(['open LiveCode']);
+  expect(panes).toEqual(['open AmphionLive']);
 
   host.write({
     type: 'request',
@@ -277,11 +277,11 @@ test("opens the dialog pane from the person's command and keeps it between quest
   await host.settle();
   expect(host.events.at(-1)).toEqual({type: 'reply', id: 1, ok: true, value: 1});
   // Another question of the same command may follow, so the pane stays.
-  expect(panes).toEqual(['open LiveCode', 'open Microphone']);
+  expect(panes).toEqual(['open AmphionLive', 'open Microphone']);
 
   host.write({type: 'released'});
   await host.settle();
-  expect(panes).toEqual(['open LiveCode', 'open Microphone', 'close livecode-dialog']);
+  expect(panes).toEqual(['open AmphionLive', 'open Microphone', 'close livecode-dialog']);
   host.exit();
 });
 
@@ -302,19 +302,19 @@ test("adds LiveCode's state to the prompt footer, after the engine's own items",
   await $.command.run({command: 'live', args: 'start'} as never);
   await host.settle();
   await hint();
-  host.write({type: 'footer', text: '● LiveCode listening ▃'});
+  host.write({type: 'footer', text: '● AmphionLive listening ▃'});
   await host.settle();
   await hint();
   host.write({type: 'footer', text: null});
   await host.settle();
   await hint();
   // Voice stopping: the last footer wins however the writes interleave.
-  host.write({type: 'footer', text: '● LiveCode listening ▅'});
-  host.write({type: 'footer', text: '◌ LiveCode stopping…'});
+  host.write({type: 'footer', text: '● AmphionLive listening ▅'});
+  host.write({type: 'footer', text: '◌ AmphionLive stopping…'});
   host.write({type: 'footer', text: null});
   await host.settle();
   await hint();
-  expect(tails).toEqual([undefined, ' · ● LiveCode listening ▃', undefined, undefined]);
+  expect(tails).toEqual([undefined, ' · ● AmphionLive listening ▃', undefined, undefined]);
   host.exit();
 });
 

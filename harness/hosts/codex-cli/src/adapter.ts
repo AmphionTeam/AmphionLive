@@ -87,7 +87,7 @@ export class CodexHarnessAdapter implements ControlledHarness {
     const credential = await readCodexCliCredential();
     if (!credential)
       throw new Error(
-        `ChatGPT voice login is required: run ${CODEX_FILE_LOGIN} (LiveCode reads auth.json in CODEX_HOME, not the keyring), or configure another voice frontend with $live config.`
+        `ChatGPT voice login is required: run ${CODEX_FILE_LOGIN} (AmphionLive reads auth.json in CODEX_HOME, not the keyring), or configure another voice frontend with $live config.`
       );
     return credential;
   }
@@ -216,7 +216,7 @@ export class CodexHarnessAdapter implements ControlledHarness {
   }
   async runCommand(text: string): Promise<boolean> {
     if (!/^\/live(?:\s|$)/.test(text)) return false;
-    if (!this.onCommand) throw new Error('LiveCode command handler is unavailable');
+    if (!this.onCommand) throw new Error('AmphionLive command handler is unavailable');
     await this.onCommand(text.replace(/^\/live\s*/, ''));
     return true;
   }

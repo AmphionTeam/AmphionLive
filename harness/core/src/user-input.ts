@@ -17,7 +17,9 @@ export const PASTE_SUMMARY_PROMPT =
   "The user pasted the text below while talking to a voice assistant that helps with coding. Write two or three plain sentences for that assistant: what kind of text it is (an error log, code, a config file, a document, ...), what it is about, and the detail that matters most, such as the error and where it happens. Do not act on it or suggest fixes. No markdown, code, or lists. Write in the language of the text's prose, or in English when it is only code or logs.";
 export const SUMMARY_MAX_TOKENS = 400;
 
-const PASTE_REF = /\[paste #(\d+)\]/gi;
+// The model sometimes repeats the marker its input carried (`[USER TEXT #n]`) instead of writing `[paste #n]`; both
+// point at the same text. `[USER TEXT #n SUMMARY]` is not a reference.
+const PASTE_REF = /\[(?:paste|user text) #(\d+)\]/gi;
 const IMAGE_REF = /\[image #(\d+)\]/g;
 
 /** Numbers of the `[paste #n]` references in a delegation, in order of appearance. */
@@ -44,4 +46,24 @@ export function expandPastes(text: string, pastes: ReadonlyMap<number, string>):
   });
   if (used.length === 0) return text;
   return [body, ...used.map(n => `Pasted text #${n}:\n${pastes.get(n)}`)].join('\n\n');
+}
+
+/**
+ * The delegation with every paste the coding agent has not been given yet: the ones it names, as
+ * expandPastes writes them, then the rest once. The voice model sometimes refers to a paste in words
+ * ("the script I just sent you") without `[paste #n]`; the H20 gateway hands each typed text to its
+ * agent anyway, and this does the same for the local hosts. `delivered` holds the numbers the agent
+ * already has; the result lists the ones it has now.
+ */
+export function attachPastes(
+  text: string,
+  pastes: ReadonlyMap<number, string>,
+  delivered: ReadonlySet<number>
+): {text: string; delivered: number[]} {
+  const named = [...new Set(pasteRefs(text))].filter(n => pastes.has(n));
+  const pending = [...pastes.keys()].filter(n => !delivered.has(n) && !named.includes(n));
+  const earlier = pending.map(
+    n => `Pasted text #${n} (sent earlier in this conversation):\n${pastes.get(n)}`
+  );
+  return {text: [expandPastes(text, pastes), ...earlier].join('\n\n'), delivered: [...named, ...pending]};
 }

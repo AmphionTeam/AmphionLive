@@ -3,7 +3,7 @@
 // full show the end of the line being said.
 import {describe, expect, it, vi} from 'vitest';
 // @ts-expect-error a plain browser module without types
-import {HELP_TOPICS, appSessionTools, helpEntry, runAppTool} from '../harness/hosts/web/app-tools.js';
+import {HELP_TOPICS, appSessionTools, helpEntry, runAppTool, sceneName} from '../harness/hosts/web/app-tools.js';
 // @ts-expect-error a plain browser module without types
 import {subtitleTail} from '../harness/hosts/web/workspace-preview.js';
 
@@ -61,6 +61,30 @@ describe('Help, shown and spoken', () => {
     const tool = appSessionTools({voices: ['serena'], scenes: ['plain']}).find((t: {name: string}) => t.name === 'read_help');
     expect(tool.parameters.properties.topic.enum).toEqual(expect.arrayContaining(['duplex', 'scenes', 'voicecontrol']));
     expect(runAppTool({name: 'read_help', arguments: {topic: 'workspace', lang: 'en'}}, app()).ok).toBe(false);
+  });
+});
+
+describe('change_setting scene', () => {
+  it('moves the call to the scene at once, and tells the model so', () => {
+    const tool = appSessionTools({voices: ['default', 'clone'], scenes: ['plain (Plain call)', 'fourhz (fourhz.ai)', 'service_call (服务电话)']})
+      .find((t: {name: string}) => t.name === 'change_setting');
+    expect(tool.description).toContain('scene moves this call to that scene at once');
+    expect(tool.description).toContain('scene: plain (Plain call), fourhz (fourhz.ai), service_call (服务电话).');
+  });
+
+  it('reads a scene with its title as the scene', () => {
+    expect(sceneName('fourhz (fourhz.ai)')).toBe('fourhz');
+    expect(sceneName('service_call（服务电话）')).toBe('service_call');
+    expect(sceneName(' blank ')).toBe('blank');
+  });
+
+  it('leaves a switch unanswered: the page answers by starting the new scene', () => {
+    const switching = app({change: vi.fn(() => ({switching: true, value: 'service_call'}))});
+    expect(runAppTool({name: 'change_setting', arguments: {name: 'scene', value: 'service_call (服务电话)'}}, switching))
+      .toEqual({ok: true, scene: 'service_call', switching: true});
+    const refused = app({change: vi.fn(() => ({error: 'that starter is only a preview here'}))});
+    expect(runAppTool({name: 'change_setting', arguments: {name: 'scene', value: 'blank'}}, refused))
+      .toEqual({ok: false, error: 'that starter is only a preview here'});
   });
 });
 

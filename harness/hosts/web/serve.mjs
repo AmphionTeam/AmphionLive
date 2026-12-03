@@ -24,6 +24,7 @@ import {execFile} from 'node:child_process';
 import {createReadStream} from 'node:fs';
 import {readFile, stat} from 'node:fs/promises';
 import {createServer, request as httpRequest} from 'node:http';
+import {homedir} from 'node:os';
 import {request as httpsRequest} from 'node:https';
 import {connect} from 'node:net';
 import {connect as tlsConnect} from 'node:tls';
@@ -110,11 +111,14 @@ async function serveFile(response, pathname) {
 
 const control = createControl({port: () => server.address()?.port ?? port, modelUrl: fixedModel, pageModel});
 // Starters, and the folders added as workspaces (kept beside the LiveCode config; adding one needs the control token).
+// The blank project is a working copy in ~/AmphionLive/blank, where the agent here builds; resetting it needs the token.
 const bundledWorkspaces = await openBundledWorkspaces({store: join(dirname(control.configPath), 'workspaces.json'),
-  authorize: request => control.gate(request), port: () => server.address()?.port ?? port});
+  authorize: request => control.gate(request), port: () => server.address()?.port ?? port, copies: join(homedir(), 'AmphionLive')});
 const prompts = await servingPrompts(option('--contract', 'frontend_contract_v5_1.json'));
 // The voice model's delegated tasks, run by Pi or Codex CLI here; a call about an added folder works in that folder.
 const localAgents = createLocalAgents({gate: request => control.gate(request), async folderOf(name) {
+  const copy = await bundledWorkspaces?.folderOf(name);
+  if (copy) return copy;
   const saved = JSON.parse(await readFile(join(dirname(control.configPath), 'workspaces.json'), 'utf8').catch(() => '{}') || '{}');
   return (Array.isArray(saved.workspaces) ? saved.workspaces : []).find(w => w?.name === name && typeof w.path === 'string')?.path;
 }});

@@ -134,6 +134,16 @@ class VoiceChannel {
     );
   }
 
+  /**
+   * The window came back into focus with voice off: the stream opens again, and watching hands the pet, so the next
+   * start, to this conversation (voice-service.ts). Without it the window opened last kept them: voice relaunched in
+   * the previous workspace. A running voice stays where it is.
+   */
+  refollow(): void {
+    if (this.disposed || (this.view !== null && this.view.lifecycle !== 'off')) return;
+    this.stream?.restart();
+  }
+
   /** Shows the failure, then reopens the stream so the controls come back by themselves. */
   private recover(generation: number, reason: string): void {
     if (this.disposed || generation !== this.generation) return;
@@ -242,6 +252,7 @@ export class LivecodeClientVoice {
   private talkSequence = 0;
   private readonly listeners = new Set<() => void>();
   private readonly disposeList: () => void;
+  private readonly refocus = (): void => this.channel?.refollow();
   private disposed = false;
 
   readonly source: Source<VoiceClientSnapshot>;
@@ -258,6 +269,7 @@ export class LivecodeClientVoice {
     };
     const sessions = deps.sessions;
     this.disposeList = sessions?.list.subscribe(() => this.syncSelection()) ?? (() => undefined);
+    globalThis.addEventListener?.('focus', this.refocus);
     this.syncSelection();
   }
 
@@ -535,6 +547,7 @@ export class LivecodeClientVoice {
     const cancellation = this.cancelPushToTalk();
     this.disposed = true;
     this.disposeList();
+    globalThis.removeEventListener?.('focus', this.refocus);
     const channel = this.channel;
     this.channel = null;
     await Promise.all([cancellation, channel?.dispose()]);

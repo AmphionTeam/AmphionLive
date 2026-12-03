@@ -58,6 +58,16 @@ from amphionlive1.live_encoder import BatchedEncoder, PooledUserEncoder
 from amphionlive1.talker import DEFAULT_REPLY_OVERLAP, mimo_decode, pad_after_yield
 
 
+def overloaded_session(live, max_backlog: int):
+    """The session to shed when the GPU cannot keep up: the one furthest behind, outside a tool call. Frames that pile
+    up while a session writes a tool call wait by design, and they keep not counting while it catches up on them, so a
+    long call (or one rejected at the token limit) does not shed its session the moment it ends; growth past them does."""
+    for s in live:
+        s.tool_debt = s.backlog_frames if s.tool is not None else min(getattr(s, 'tool_debt', 0), s.backlog_frames)
+    behind = [s for s in live if s.ready and s.tool is None and s.backlog_frames - s.tool_debt > max_backlog]
+    return max(behind, key=lambda s: s.backlog_frames - s.tool_debt) if behind else None
+
+
 class SessionClosed(Exception):
     pass
 
@@ -742,9 +752,8 @@ class Engine:
             # Overload: when the GPU cannot keep up every session's backlog grows without bound. Shed the session
             # furthest behind (outside a tool call, whose frames wait by design) so the others can recover.
             if self.max_backlog > 0:
-                behind = [s for s in live if s.ready and s.tool is None and s.backlog_frames > self.max_backlog]
-                if behind:
-                    worst = max(behind, key=lambda s: s.backlog_frames)
+                worst = overloaded_session(live, self.max_backlog)
+                if worst is not None:
                     self.shed += 1
                     self._fail(worst, SessionClosed(f'server overloaded ({worst.backlog_frames} frames behind)'))
             # 3. one prefill chunk (a session given new tools or at its cache limit is first switched to a continued

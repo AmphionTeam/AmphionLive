@@ -154,8 +154,8 @@ it('answers in English with a Chinese interface, like the rest of the session lo
   writeFileSync(configPath, '{"language": "zh-CN"}');
   const dsh = launch();
   try {
-    expect((await dsh.run('/live remember')).text).toContain('LiveCode switches reset');
-    expect((await dsh.run('/live remember on')).text).toContain('LiveCode keeps its switches');
+    expect((await dsh.run('/live remember')).text).toContain('AmphionLive switches reset');
+    expect((await dsh.run('/live remember on')).text).toContain('AmphionLive keeps its switches');
   } finally {
     await dsh.close();
   }

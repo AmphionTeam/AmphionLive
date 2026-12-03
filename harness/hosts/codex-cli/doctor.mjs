@@ -99,7 +99,7 @@ async function checkTurn() {
     args.push('--model', model);
   }
   args.push(
-    'AmphionLive setup check. If your supplied LiveCode SessionStart hook context contains an MCP sessionId, reply exactly LIVE_CONTEXT_OK. Otherwise reply CONTEXT_MISSING. Do not echo the ID, use tools, or open the microphone.'
+    'AmphionLive setup check. If your supplied AmphionLive SessionStart hook context contains an MCP sessionId, reply exactly LIVE_CONTEXT_OK. Otherwise reply CONTEXT_MISSING. Do not echo the ID, use tools, or open the microphone.'
   );
   let output;
   let failed = false;
@@ -178,7 +178,7 @@ try {
   if (process.argv.includes('--json')) console.log(JSON.stringify(check));
   else {
     console.log(
-      'LiveCode skill: ' +
+      'AmphionLive skill: ' +
         (check.skill ? 'loaded' : 'missing') +
         '\nVoice tools: ' +
         (check.tools ? 'loaded' : 'missing')
@@ -213,11 +213,11 @@ try {
       );
     if (check.turn?.state === 'passed')
       console.log(
-        'Verified a real Codex reply and its LiveCode session context. Inside Codex, type $live status and approve the tool if prompted. Then type $live to call and $live again to hang up.'
+        'Verified a real Codex reply and its AmphionLive session context. Inside Codex, type $live status and approve the tool if prompted. Then type $live to call and $live again to hang up.'
       );
     if (!ready || (check.turn && check.turn.state !== 'passed')) process.exitCode = 1;
   }
 } catch (error) {
-  console.error('LiveCode setup check: ' + error.message);
+  console.error('AmphionLive setup check: ' + error.message);
   process.exitCode = 1;
 }
