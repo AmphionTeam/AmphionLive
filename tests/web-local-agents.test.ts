@@ -1,5 +1,5 @@
 import {EventEmitter} from 'node:events';
-import {mkdir, mkdtemp, rm, stat, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, rm, stat, writeFile} from 'node:fs/promises';
 import {createServer, type Server} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {tmpdir} from 'node:os';
@@ -37,6 +37,38 @@ class FakeChild extends EventEmitter {
     this.stdout.write(`${JSON.stringify(record)}\n`);
   }
   kill() {
+    this.emit('exit', null);
+  }
+}
+
+/** DSH headless: the task on stdin; when it ends, a run's JSON events, then exit 0. */
+class DshChild extends EventEmitter {
+  stdin = new PassThrough();
+  stdout = new PassThrough();
+  stderr = new PassThrough();
+  task = '';
+  killed = false;
+  release?: () => void;
+  constructor(readonly file: string, readonly args: string[], readonly cwd: string, hold = false) {
+    super();
+    this.stdin.setEncoding('utf8');
+    this.stdin.on('data', (chunk: string) => (this.task += chunk));
+    this.stdin.on('finish', () => {
+      const send = (record: Message) => this.stdout.write(`${JSON.stringify(record)}\n`);
+      send({type: 'session', sessionId: 'sess-1', cwd});
+      send({type: 'status', phase: 'turn_start', turn: 1});
+      send({type: 'text', text: 'Writing the page.'});
+      send({type: 'tool_call', callId: 'k1', tool: 'write', input: {path: 'index.html'}});
+      send({type: 'tool_result', callId: 'k1', status: 'completed', result: 'ok'});
+      this.release = () => {
+        send({type: 'final', text: 'Made index.html.'});
+        setTimeout(() => this.emit('exit', 0), 20);
+      };
+      if (!hold) this.release();
+    });
+  }
+  kill() {
+    this.killed = true;
     this.emit('exit', null);
   }
 }
@@ -90,6 +122,9 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
   let server: Server;
   let base: string;
   const children: FakeChild[] = [];
+  const dshRuns: DshChild[] = [];
+  let dshHolds = false;
+  let settings: Message = {};
   let piHolds = false;
   let refuse: [number, string, string] | undefined;
 
@@ -100,14 +135,24 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
     await writeFile(join(home, '.codex', 'config.toml'), 'model = "m"\n\n[plugins."chrome@openai-bundled"]\nenabled = true\n');
     const agents = createLocalAgents({
       gate: () => refuse, home: join(home, 'AmphionLive'), env: {CODEX_HOME: join(home, '.codex')},
+      agentSettings: async () => settings,
       async folderOf(name: string) {
         return name === 'site' ? home : undefined;
       },
       async run(file: string, args: string[]) {
         if (args[0] === '--version') return `${file} 1.0\n`;
+        if (file === 'dsh' && args.includes('--dump-config')) {
+          return '- id: jobs\n  name: x\n- id: agent-default-model\n  name: \'@deepseek-ai/dsh-agent-default-model\'\n'
+            + '  config:\n    provider: xingluo\n    model: deepseek-v4-1-flash-261017\n# == next\n- id: llm-retry\n';
+        }
         return 'Logged in using ChatGPT\n';
       },
       spawnImpl(file: string, args: string[], options: {cwd: string}) {
+        if (file === 'dsh') {
+          const run = new DshChild(file, args, options.cwd, dshHolds);
+          dshRuns.push(run);
+          return run;
+        }
         const child = new FakeChild(file, args, options.cwd, file === 'pi' ? pi(piHolds) : codex);
         children.push(child);
         return child;
@@ -138,7 +183,7 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
 
   it('lists the agents that can take tasks', async () => {
     const data = await (await fetch(`${base}/control/agents`)).json();
-    expect(data.agents.map((agent: Message) => [agent.id, agent.ready])).toEqual([['pi', true], ['codex', true]]);
+    expect(data.agents.map((agent: Message) => [agent.id, agent.ready])).toEqual([['pi', true], ['codex', true], ['dsh', true]]);
     expect(data.agents.find((agent: Message) => agent.id === 'codex').apps).toBe(true);
     expect(data.folder).toBe(join(home, 'AmphionLive'));
   });
@@ -148,7 +193,7 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
     expect(started).toMatchObject({ok: true, steered: false});
     const records = await untilResult('pi-1');
     const child = children.at(-1)!;
-    expect(child.args).toEqual(expect.arrayContaining(['--mode', 'rpc', '--no-extensions']));
+    expect(child.args).toEqual(expect.arrayContaining(['--mode', 'rpc', '--no-extensions', '--thinking', 'low']));
     expect(child.cwd).toBe(join(home, 'AmphionLive'));
     expect((await stat(child.cwd)).isDirectory()).toBe(true);
     expect(child.got[0].message).toMatch(/^make a page\n\n\(Asked by voice/);
@@ -156,6 +201,66 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
     expect(last).toMatchObject({task_id: started.task_id, status: 'done', files: [{path: 'index.html'}], output: 'README.md'});
     expect(last.steps.map((step: Message) => step.kind)).toEqual(['run', 'edit']);
     expect(records.at(-1)).toMatchObject({type: 'task.result', status: 'done', text: 'result done\nMade index.html.'});
+  });
+
+  it('runs a DSH task headless in the folder of the call, and goes on in its session', async () => {
+    const first = await post('/control/agents/dsh/tasks', {call: 'dsh-1', text: 'make a page', workspace: 'site'});
+    expect(first).toMatchObject({ok: true, steered: false});
+    let records = await untilResult('dsh-1');
+    const run = dshRuns.at(-1)!;
+    // Reasoning low through a patch that keeps the profile's own model.
+    const patch = join(tmpdir(), 'amphionlive-dsh-xingluo-deepseek-v4-1-flash-261017-low.yml');
+    expect(run.args).toEqual(['--profile', 'headless', '--patch', patch, '--json', '-']);
+    expect(await readFile(patch, 'utf8')).toBe("- id: agent-default-model\n  config:\n    provider: xingluo\n"
+      + "    model: deepseek-v4-1-flash-261017\n    reasoningEffort: 'low'\n");
+    expect(run.cwd).toBe(home);
+    expect(run.task).toMatch(/^make a page\n\n\(Asked by voice/);
+    const last = records.filter(record => record.type === 'task.update').at(-1)!;
+    expect(last).toMatchObject({task_id: first.task_id, status: 'done', files: [{path: 'index.html'}]});
+    expect(last.steps.map((step: Message) => step.kind)).toEqual(['edit']);
+    expect(records.at(-1)).toMatchObject({type: 'task.result', status: 'done', text: 'result done\nMade index.html.'});
+    // A follow-up on the same call continues the session the first run made.
+    const after = records.at(-1)!.seq;
+    await post('/control/agents/dsh/tasks', {call: 'dsh-1', text: 'make it blue'});
+    records = await untilResult('dsh-1', after);
+    expect(dshRuns.at(-1)!.args).toEqual(['--profile', 'headless', '--patch', patch, '--json', '--session-id', 'sess-1', '-']);
+    expect(records.at(-1)).toMatchObject({type: 'task.result', status: 'done'});
+  });
+
+  it('runs the model the LiveCode config names for the page\'s agents', async () => {
+    settings = {pi: {model: 'deepseek/deepseek-flash', thinking: 'low'},
+      dsh: {provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low'}};
+    try {
+      await post('/control/agents/pi/tasks', {call: 'pi-own', text: 'make a page'});
+      await untilResult('pi-own');
+      expect(children.at(-1)!.args).toEqual(expect.arrayContaining(['--model', 'deepseek/deepseek-flash', '--thinking', 'low']));
+      await post('/control/agents/dsh/tasks', {call: 'dsh-own', text: 'make a page'});
+      await untilResult('dsh-own');
+      const patch = dshRuns.at(-1)!.args[dshRuns.at(-1)!.args.indexOf('--patch') + 1];
+      expect(await readFile(patch, 'utf8')).toBe("- id: agent-default-model\n  config:\n    provider: deepseek-official\n"
+        + "    model: deepseek-flash\n    reasoningEffort: 'low'\n");
+    } finally {
+      settings = {};
+    }
+  });
+
+  it('lets a DSH run finish when a new instruction comes, then goes on with it in the same session', async () => {
+    dshHolds = true;
+    const first = await post('/control/agents/dsh/tasks', {call: 'dsh-2', text: 'make a page'});
+    await new Promise(done => setTimeout(done, 30));
+    const steered = await post('/control/agents/dsh/tasks', {call: 'dsh-2', text: 'make it blue'});
+    expect(steered).toMatchObject({ok: true, steered: true, task_id: first.task_id});
+    const working = dshRuns.at(-1)!;
+    dshHolds = false;
+    working.release!();
+    const records = await untilResult('dsh-2');
+    expect(working.killed).toBe(false);
+    const next = dshRuns.at(-1)!;
+    expect(next).not.toBe(working);
+    expect(next.args).toEqual(expect.arrayContaining(['--session-id', 'sess-1']));
+    expect(next.task).toMatch(/^While you worked, the user added: make it blue\./);
+    expect(records.filter(record => record.type === 'task.result')).toHaveLength(1);
+    expect(records.at(-1)).toMatchObject({type: 'task.result', task_id: first.task_id, status: 'done'});
   });
 
   it('steers the running task with a new instruction, and stops it on cancel', async () => {

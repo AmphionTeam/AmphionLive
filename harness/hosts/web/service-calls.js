@@ -15,6 +15,9 @@ const t = messages(TEXT);
 
 let data; // {prompt: {system_prompt, tools, contract}, stores: [...]}, or null outside a demo server
 
+/** The calls this page offers: ordering. The returns stores stay in the data, left out here. */
+const OFFERED_KINDS = new Set(['order']);
+
 export async function loadServiceCalls() {
   try {
     const response = await fetch('/demo/service-calls', {cache: 'no-cache'});
@@ -22,6 +25,7 @@ export async function loadServiceCalls() {
   } catch {
     data = null;
   }
+  if (Array.isArray(data?.stores)) data = {...data, stores: data.stores.filter(store => OFFERED_KINDS.has(store.kind))};
   return data;
 }
 
@@ -39,10 +43,14 @@ export function servicePrompt(store) {
   return store.instructions;
 }
 
-/** A store's line saves nothing about its callers: the memory tool stays out of a service call (without_tools). */
-export const SERVICE_WITHOUT_TOOLS = ['memory'];
+/**
+ * A store's line saves nothing about its callers and hands nothing off: the memory and delegate tools stay out of a
+ * service call (without_tools). With delegate in, the store's model handed requests it could not serve to a computer
+ * that a store's call never has.
+ */
+export const SERVICE_WITHOUT_TOOLS = ['memory', 'delegate'];
 
-/** Every tool in the system message's tools block: the contract's (delegate; no memory), then the store's. */
+/** Every tool in the system message's tools block: the contract's (neither memory nor delegate), then the store's. */
 export function servicePromptTools(store) {
   return [...data.prompt.tools.filter(tool => !SERVICE_WITHOUT_TOOLS.includes(tool.name)), ...store.tools];
 }

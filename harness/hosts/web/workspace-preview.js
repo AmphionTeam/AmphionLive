@@ -45,15 +45,21 @@ export function workspacesNeedAccount() {
 let demo; // {origin, autoApprove, readOnly, canAdd, byName: Map(name -> workspace)}, or undefined outside a demo server
 
 // The Chinese demo uses the brand's English pronunciation. Keep URLs and model IDs verbatim.
+/**
+ * The 4Hz site's name. Said "Four Hertz", so what the voice model reads spells it that way in either language ("4Hz"
+ * and "FourHz" were read out wrong); shown as 4Hz in English and FourHz in Chinese.
+ */
 function fourHzText(workspace, text, spelling) {
-  return workspace === 'fourhz' && language === 'zh-CN'
+  return workspace === 'fourhz'
     ? text.replace(/(?<![A-Za-z0-9_./-])(?:4Hz|FourHz|Four Hertz)(?![A-Za-z0-9_/-]|\.[A-Za-z0-9])/g, spelling)
     : text;
 }
 
+const BRAND_SHOWN = () => (language === 'zh-CN' ? 'FourHz' : '4Hz');
+
 export function siteCaption(agent, text) {
   const workspace = demoWorkspace(agent);
-  return workspace?.source === 'demo' ? fourHzText(workspace.name, text, 'FourHz') : text;
+  return workspace?.source === 'demo' ? fourHzText(workspace.name, text, BRAND_SHOWN()) : text;
 }
 
 /** A catalog text in the page language: workspaces.json gives `titles` / `about` as {en, "zh-CN"}. */
@@ -84,6 +90,10 @@ export function pageTools(list) {
 }
 
 /** What a build workspace's call knows about a page that gains its own tools (a game built on the call). */
+// A site without the computer: answered from its pages, each opened as it is read, so the user sees where the answer is.
+// A summary of the site in the prompt had the model answer from memory and open nothing.
+const SITE_ANSWERS = 'Answer questions about the site from the site: read_page the page that covers the question (it '
+  + 'opens beside the conversation, so the user sees it) and answer from what it returns, in a sentence or two.';
 const BUILT_PAGE_TOOLS = 'When the page in the preview has tools of its own (a game or app built on this call), call '
   + 'them directly when the user asks to use, play or control it, and say briefly what happened; building or changing '
   + 'the page is the computer\'s work.';
@@ -107,7 +117,7 @@ export async function loadDemoWorkspaces() {
       canAdd: data.can_add === true,
       byName: new Map(data.workspaces.map((w, order) => {
         const say = text => fourHzText(w.name, text, 'Four Hertz');
-        const label = text => fourHzText(w.name, text, 'FourHz');
+        const label = text => fourHzText(w.name, text, BRAND_SHOWN());
         const voice = list => {
           const result = lines(list).map(say);
           if (w.name === 'fourhz' && language === 'zh-CN')
@@ -196,8 +206,7 @@ export function demoVoiceInstructions(agent, delegating = true) {
   }
   if (workspace.pages.length && delegating) return workspace.voiceDelegate;
   if (workspace.kind === 'build') return [...workspace.voice, BUILT_PAGE_TOOLS];
-  // Without the computer the voice model answers basics (who, what) from a short summary of the site.
-  return workspace.summary ? [...workspace.voice, `About the site: ${workspace.summary}`] : workspace.voice;
+  return [...workspace.voice, SITE_ANSWERS];
 }
 
 /**

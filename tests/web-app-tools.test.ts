@@ -3,7 +3,7 @@
 // full show the end of the line being said.
 import {describe, expect, it, vi} from 'vitest';
 // @ts-expect-error a plain browser module without types
-import {HELP_TOPICS, appSessionTools, helpEntry, runAppTool, sceneName} from '../harness/hosts/web/app-tools.js';
+import {HELP_TOPICS, appSessionTools, guessScene, helpDigest, helpEntry, runAppTool, sceneName} from '../harness/hosts/web/app-tools.js';
 // @ts-expect-error a plain browser module without types
 import {subtitleTail} from '../harness/hosts/web/workspace-preview.js';
 
@@ -58,7 +58,7 @@ describe('Help, shown and spoken', () => {
   });
 
   it('offers duplex and scenes among the topics the model can read', () => {
-    const tool = appSessionTools({voices: ['serena'], scenes: ['plain']}).find((t: {name: string}) => t.name === 'read_help');
+    const tool = appSessionTools({voices: ['serena'], scenes: ['plain'], help: true}).find((t: {name: string}) => t.name === 'read_help');
     expect(tool.parameters.properties.topic.enum).toEqual(expect.arrayContaining(['duplex', 'scenes', 'voicecontrol']));
     expect(runAppTool({name: 'read_help', arguments: {topic: 'workspace', lang: 'en'}}, app()).ok).toBe(false);
   });
@@ -78,6 +78,28 @@ describe('change_setting scene', () => {
     expect(sceneName(' blank ')).toBe('blank');
   });
 
+  it('finds the scene a value means by its words when it is no scene\'s name', () => {
+    const local = [{name: 'plain', title: 'Plain call', kind: 'plain'}, {name: 'fourhz', title: 'fourhz.ai', kind: 'site'},
+      {name: 'robot-yard', title: 'Robot Yard', kind: 'game'}, {name: 'blank', title: 'Blank project', kind: 'build'},
+      {name: 'service_call', title: 'Service call', kind: 'service'}];
+    const guess = (value: string, scenes = local) => guessScene(value, scenes)?.name;
+    expect(guess('voice_call')).toBe('service_call');
+    expect(guess('customer service phone call')).toBe('service_call');
+    expect(guess('客服电话')).toBe('service_call');
+    expect(guess('plain call')).toBe('plain');
+    expect(guess('普通通话')).toBe('plain');
+    expect(guess('website')).toBe('fourhz');
+    expect(guess('4Hz 官网')).toBe('fourhz');
+    expect(guess('new_project')).toBe('blank');
+    expect(guess('新项目')).toBe('blank');
+    expect(guess('robot game')).toBe('robot-yard');
+    expect(guess('weather')).toBeUndefined();
+    // Two sites and neither named: no guess, the model gets the list.
+    const hosted = [...local, {name: 'drwuz', title: 'drwuz.com', kind: 'site'}];
+    expect(guess('website', hosted)).toBeUndefined();
+    expect(guess('the 4hz website', hosted)).toBe('fourhz');
+  });
+
   it('leaves a switch unanswered: the page answers by starting the new scene', () => {
     const switching = app({change: vi.fn(() => ({switching: true, value: 'service_call'}))});
     expect(runAppTool({name: 'change_setting', arguments: {name: 'scene', value: 'service_call (服务电话)'}}, switching))
@@ -85,6 +107,34 @@ describe('change_setting scene', () => {
     const refused = app({change: vi.fn(() => ({error: 'that starter is only a preview here'}))});
     expect(runAppTool({name: 'change_setting', arguments: {name: 'scene', value: 'blank'}}, refused))
       .toEqual({ok: false, error: 'that starter is only a preview here'});
+  });
+});
+
+describe('a call started from the Help page', () => {
+  it('is the only one with read_help', () => {
+    const names = (help: boolean) => appSessionTools({voices: ['default'], scenes: ['plain'], help}).map((t: {name: string}) => t.name);
+    expect(names(true)).toContain('read_help');
+    expect(names(false)).toEqual(['open_view', 'get_settings', 'change_setting']);
+  });
+
+  it('carries what Help says, every topic in short', () => {
+    for (const lang of ['en', 'zh']) {
+      const digest = helpDigest(lang);
+      for (const topic of HELP_TOPICS) expect(digest).toContain(`(${topic}): ${helpEntry(topic, lang).say}`);
+      expect(digest.length).toBeLessThan(4000);
+    }
+  });
+
+  it('holds a clone asked for before the paste until the clip is in', () => {
+    const page = app({change: vi.fn(() => ({awaitPaste: true, value: 'clone'}))});
+    expect(runAppTool({name: 'change_setting', arguments: {name: 'voice', value: 'clone'}}, page))
+      .toEqual({ok: true, voice: 'clone', awaitPaste: true});
+  });
+
+  it('answers a voice change once the server confirms it', () => {
+    const page = app({change: vi.fn(() => ({awaitVoice: true, value: 'default'}))});
+    expect(runAppTool({name: 'change_setting', arguments: {name: 'voice', value: 'default'}}, page))
+      .toEqual({ok: true, voice: 'default', awaitVoice: true});
   });
 });
 

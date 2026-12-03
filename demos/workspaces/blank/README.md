@@ -1,5 +1,11 @@
 # Blank
 
+**Fast delivery: the user is waiting on a voice call. Build it quickly, write the files and answer. No testing:
+no browser runs, no test scripts, no checks beyond making sure `tools.json` parses.**
+
+**Voice control comes from the call: the assistant hears the user and calls the tools in `tools.json` (see Voice
+control). The page never listens itself: no microphone, no speech recognition, no "tap to speak" button.**
+
 An empty page to build anything on.
 
 - `index.html`: the page. Put content inside `<main id="app">`. Its text follows the app's language: English, or the
@@ -9,10 +15,17 @@ An empty page to build anything on.
 
 Replace any of it freely; nothing else depends on these files.
 
+## Building on a call
+
+The user is usually waiting on a voice call while you build, and the preview reloads by itself when a file
+changes. Write the files, then answer. Do not test the features: no browser automation, no scripts that load or
+click through the page, no test runs. At most, check that `tools.json` parses.
+
 ## Voice control
 
-To let the voice assistant use or play what you build (a game, a tool), give the page tools. The app reads them
-within a second or two of being written, and a call that is on takes them without hanging up.
+To let the voice assistant use or play what you build (a game, a tool), give the page tools: they are the only way
+the user's voice reaches the page. The app reads them within a second or two of being written, and a call that is on
+takes them without hanging up.
 
 1. `tools.json` next to `index.html`: a list of `{name, description, parameters}`, `parameters` a JSON Schema object.
    The assistant only knows what the descriptions say: what each tool does and when to use it. Do not reuse the app's

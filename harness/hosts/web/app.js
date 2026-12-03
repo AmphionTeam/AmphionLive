@@ -4,7 +4,7 @@ import {AudioIO, audioSupport} from './audio.js';
 import {OpusDownlink, OpusUplink, opusSupported} from './opus.js';
 import {Auth} from './auth.js';
 import {ORB_LOOKS, Orb} from './orb.js';
-import {APP_TOOL_NAMES, HELP_TOPICS, appSessionTools, helpEntry, runAppTool, sceneName} from './app-tools.js';
+import {APP_TOOL_NAMES, HELP_TOPICS, appSessionTools, guessScene, helpDigest, helpEntry, runAppTool, sceneName} from './app-tools.js';
 import {AdminView} from './admin.js';
 import {MemoryView} from './memory.js';
 import {CALLS_PATH, callRoute, MyCallsView} from './my-calls.js';
@@ -298,7 +298,8 @@ function orbClicked() {
   if (view === 'talking') return;
   if (call) return goChat();
   if (view === 'workspace') return startCall();
-  startCall({stay: true, plain: true});
+  // From Help, the call is about the app: Help's digest goes with it, and read_help (sessionPlan).
+  startCall({stay: true, plain: true, help: view === 'help'});
 }
 
 function toast(text, ms = 3200) {
@@ -953,7 +954,9 @@ function selectWorkspace(workspace, agent) {
     // A build scene (the blank project, the to-do list ...) is built by the backend: picking one turns delegation on,
     // where a backend is there to do it (never a detour to its settings) and can work in it (the account's own copy;
     // a starter as it ships, as on serve.mjs, is read-only).
-    if (workspace.kind === 'build' && workspace.live && mode !== 'delegation' && !call && backendReady()) setDelegation(true);
+    // On also when it is nominally on with no agent behind it (the server agent picked on a page that has none).
+    if (workspace.kind === 'build' && workspace.live && (mode !== 'delegation' || !selectedAgent()?.online) && !call
+      && backendReady()) setDelegation(true);
     return;
   }
   // A demo deployment: the workspace is its computer.
@@ -1924,14 +1927,14 @@ function serverUrl() {
  * Starts a call to what Workspace has selected. `stay`: from the dock on another page, which stays in sight. `plain`:
  * a plain voice call instead, with no scene and no delegation (the orb on Settings, Help and the other pages).
  */
-function startCall({stay = false, plain = false} = {}) {
+function startCall({stay = false, plain = false, help = false, retried = false} = {}) {
   if (call) return;
   if (voice === 'clone' && !clone) {
     renderClone(tr('clone.needSample'), 'error');
     if (stay) toast(tr('clone.needSampleNotice'));
     return readyNotice(tr('clone.needSampleNotice'), 'error');
   }
-  const target = plain ? {kind: 'plain', voiceOnly: true} : selectedTarget();
+  const target = plain ? {kind: 'plain', voiceOnly: true, help} : selectedTarget();
   const planned = sessionPlan(target);
   if (target.kind === 'demo' && !planned.computer && !planned.pageToolsOnly && demoReadOnly()) {
     // Delegation is on with the server agent, but its workspace has stopped (it does when idle): start it, then the
@@ -1945,6 +1948,12 @@ function startCall({stay = false, plain = false} = {}) {
           readyNotice(hostedError || tr('hosted.connectFailed'), 'error');
         });
       }
+      return;
+    }
+    // A build project (the blank project) is built by the backend: with one there, delegation comes on for it, as
+    // picking it does, and the call starts. Once: a backend that still cannot work there leaves the notice below.
+    if (target.workspace.live && target.workspace.kind === 'build' && backendReady() && !retried) {
+      setDelegation(true).then(() => !call && startCall({stay, retried: true}));
       return;
     }
     const notice = tr(target.workspace.live ? methods.local ? 'demo.buildNeedsLocal' : 'demo.buildNeedsServer'
@@ -2038,19 +2047,25 @@ function sessionPlan(target = selectedTarget()) {
   // The voice model's tools for this page go with every call. A game keeps to its own rules, with change_setting alone
   // of them, so the call can still move on to another scene by voice (as from a store's, above).
   const game = target.kind === 'demo' && demoIsGame(agent);
-  const pageTools = appToolsOn ? appSessionTools(appToolChoices()).filter(tool => !game || tool.name === 'change_setting') : [];
+  const pageTools = appToolsOn ? appSessionTools({...appToolChoices(), help: Boolean(target.help)})
+    .filter(tool => !game || tool.name === 'change_setting') : [];
   const appTools = pageTools.length > 0;
   const tools = [...own, ...pageTools];
   // A plain call with no backend takes the Q&A prompt (identity first), not the delegation contract's. Those tools
-  // still need the contract, so the prompt goes as the call's whole instructions, and delegate stays out.
-  const qa = target.kind === 'plain' && !computer && tools.length > 0;
+  // still need the contract, so the prompt goes as the call's whole instructions, and delegate stays out. So does a
+  // site or a game run on its own tools with no computer (fourhz.ai, Robot Yard): delegation is off there, and the
+  // scene's own lines follow the Q&A prompt. A store's call leaves delegate out too (SERVICE_WITHOUT_TOOLS).
+  const ownToolsOnly = target.kind === 'demo' && !computer && (demoIsGame(agent) || demoHasPageTools(agent));
+  const qa = (target.kind === 'plain' || ownToolsOnly) && !computer && tools.length > 0;
+  const sceneLines = target.kind === 'plain' ? [] : demoVoiceInstructions(agent, Boolean(computer));
   const attachmentPrompt = promptLanguage === 'zh'
     ? '用户发来的文字是新的对话输入。结合之前说好的任务，直接给出完整结果。翻译、总结和改写由你直接完成。只有用户询问本应用如何使用时才查帮助。如果任务不明确，简短询问要怎么处理。'
     : 'Treat submitted text as a new user turn. Use the preceding request and give the full result. Translate, summarize or rewrite directly. Read app help only for a question about using this app. If the task is unclear, ask what to do with the text.';
   const plan = {target, callMode, sessionMode: callMode === 'delegation' || tools.length ? 'delegation' : 'qa', service: undefined,
-    agent, computer, pageToolsOnly, appTools, tools, memories: target.kind === 'plain' ? [] : demoVoiceInstructions(agent, Boolean(computer)),
-    instructions: qa ? qaInstructions(promptLanguage) : '', basePrompt: !qa, withoutTools: qa ? ['delegate'] : [], promptLanguage,
-    greeting: true};
+    agent, computer, pageToolsOnly, appTools, tools, memories: qa ? [] : sceneLines,
+    instructions: qa ? [qaInstructions(promptLanguage), ...sceneLines, ...(target.help ? [helpContext(promptLanguage)] : [])]
+      .join('\n') : '', basePrompt: !qa,
+    withoutTools: qa ? ['delegate'] : [], promptLanguage, greeting: true};
   if (plan.sessionMode === 'delegation') {
     if (qa) plan.instructions += '\n' + attachmentPrompt;
     else plan.memories = [...plan.memories, attachmentPrompt];
@@ -2067,7 +2082,7 @@ function sessionPlan(target = selectedTarget()) {
  * what the agent has: no app the agent has no connector for.
  */
 function localAgentLine(agent) {
-  const name = agent.host === 'codex' ? 'Codex CLI' : 'Pi';
+  const name = {codex: 'Codex CLI', dsh: 'DSH'}[agent.host] ?? 'Pi';
   const apps = agent.apps ? ", and the user's signed-in Chrome and desktop apps" : '';
   return `Your background agent is ${name} on the user's computer, with the user's files, command line and network${apps}. `
     + "Hand it any request about the user's files, projects, notes, apps, accounts or anything to look up, even one you "
@@ -2085,10 +2100,25 @@ function qaInstructions(language) {
   return `${SERVING_QA_PROMPT.en}\nUse an available tool when it directly and fully satisfies the user's request. Follow each tool's description and input schema.`;
 }
 
+/** For a call started from the Help page: what Help says, in short, and when to open an entry (read_help). */
+function helpContext(language) {
+  return language === 'zh'
+    ? `用户正在看 AmphionLive 的帮助页面，问的是这个应用。帮助内容，按主题：\n${helpDigest('zh')}\n关于本应用的问题，用上面的内容简短回答；用户想看详细说明时，用 read_help 在页面上打开那个主题。`
+    : `The user is on the Help page of AmphionLive and asks about the app. What Help says, by topic:\n${helpDigest('en')}\n`
+      + 'Answer questions about the app briefly from this; when the user wants the details, read_help opens that topic on the page.';
+}
+
 /** The name a call goes by in the dock: the workspace, or the store. */
 function targetLabel(target) {
   return target.kind === 'service' ? target.store?.name ?? '' : target.workspace?.title ?? '';
 }
+
+/**
+ * When the model stops for the user, sent with every call (the model server's per-call decode settings): a yield
+ * threshold under H20's 0.012, which a store's call missed an interruption by (its score peaked at 0.0061). The stop
+ * after a second of talking over a reply (force_yield_after) stays off: the model decides.
+ */
+const INTERRUPTION = {yield_threshold: 0.005};
 
 /** A call made from `plan` (sessionPlan). */
 function startCallWith(plan, {stay = false} = {}) {
@@ -2196,7 +2226,7 @@ function connect(current, credential) {
   if (current.computer?.kind === 'local') current.localCall ??= crypto.randomUUID();
   const added = sessionHooks.map(hook => hook(current.plan, current) ?? {});
   const session = new DuplexSession({url: url.href, credential, playbackEdits: true, voice: cloning ? 'serena' : current.voice, mode: current.sessionMode, promptLanguage: current.promptLanguage,
-    extras: Object.assign({}, ...added.map(part => part.extras ?? {})), query: Object.assign({}, ...added.map(part => part.query ?? {})),
+    extras: Object.assign({decode: INTERRUPTION}, ...added.map(part => part.extras ?? {})), query: Object.assign({}, ...added.map(part => part.query ?? {})),
     voiceSample: cloning ? clone.pcm : '',
     agentId: current.computer?.kind === 'local' ? undefined : current.computer?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
     memories: current.plan.memories, tools: current.tools, instructions: current.plan.instructions,
@@ -2243,6 +2273,11 @@ function connect(current, credential) {
     else current.screen = 'talking';
     if (!current.switchedAt) setMuted(false); // a scene switch keeps the microphone as it was
     renderCallPrompt(current, info);
+    // A scene the call switched to: the model hears what is there now and greets the user in it (sceneOpener).
+    if (current.opener) {
+      session.sendText(current.opener);
+      current.opener = '';
+    }
     if (current.voice === 'clone' && info.voice !== 'clone')
       toast(tr('clone.unsupported'));
     if (!current.captions) addCaption('system', current.service
@@ -2327,9 +2362,14 @@ function connect(current, credential) {
     if (now) {
       addCaption('system', now === 'clone' ? tr('caption.voiceClone')
         : tr('caption.voiceChanged', {voice: voiceLabel(now === 'default' ? VOICES[0].id : now)}));
+      current.voiceWait?.settle(true);
     }
   });
-  session.on('update.failed', ({message}) => mine() && addCaption('system', tr('caption.updateFailed', {message})));
+  session.on('update.failed', ({message}) => {
+    if (!mine()) return;
+    addCaption('system', tr('caption.updateFailed', {message}));
+    current.voiceWait?.settle(false, message);
+  });
   session.on('task.update', task => mine() && renderTask(current, task));
   session.on('tool_call', frame => mine() && runClientTool(current, session, frame));
   session.on('confirm.request', req => mine() && askConfirm(current, req));
@@ -2553,6 +2593,25 @@ function restoreScene(saved) {
   pref.set(PREFS.serviceStore, saved.store ?? '');
 }
 
+/**
+ * Fresh context for a site or a game the call switched to: what is on screen now, and a greeting of one sentence. A
+ * switch has no connection greeting, so the new conversation would wait in silence. Sent as the first thing the model
+ * reads there; not in a build scene (its agent would get the text) nor on a store's line (the store answers itself).
+ */
+function sceneOpener(plan) {
+  const workspace = plan.target.workspace;
+  if (plan.service || !workspace || !plan.pageToolsOnly) return '';
+  const zh = plan.promptLanguage === 'zh';
+  const title = spokenTitle(workspace);
+  if (workspace.game) {
+    return zh ? `（通话切换到了「${title}」，这个游戏就在对话旁边。用一句话跟用户打个招呼，说说怎么玩。）`
+      : `(The call moved to ${title}, a game shown beside this conversation. Greet the user in one short sentence and say how to play.)`;
+  }
+  return zh ? `（通话切换到了 ${title}，这个网站开在对话旁边的首页上。用一句话跟用户打个招呼，说说这是什么网站、可以问些什么。）`
+    : `(The call moved to ${title}, a website open beside this conversation on its home page. Greet the user in one `
+      + 'short sentence: say what the site is and what they can ask about it.)';
+}
+
 /** The switch itself: this conversation ends, and one in `plan`'s scene starts on the same call. */
 function swapScene(current, plan) {
   clearTimeout(current.switchTimer);
@@ -2571,6 +2630,7 @@ function swapScene(current, plan) {
     current.localCall = undefined;
   }
   plan.greeting = false; // the line about the switch was just said; a store still answers as the store, from its prompt
+  current.opener = sceneOpener(plan);
   Object.assign(current, {mode: plan.callMode, agent: plan.agent, service: plan.service, plan, planKey: planKey(plan),
     label: targetLabel(plan.target), pageToolsOnly: plan.pageToolsOnly, appTools: plan.appTools, tools: plan.tools,
     sessionMode: plan.sessionMode, computer: plan.computer, promptLanguage: plan.promptLanguage, tasks: new Map(),
@@ -2578,6 +2638,8 @@ function swapScene(current, plan) {
     lastClientTool: undefined, appTurnAt: undefined, appCalls: 0, gameTurnAt: undefined, lastDelegate: undefined,
     localTask: undefined, localLive: false, localStep: undefined, localNote: undefined, deliveredTexts: undefined,
     lastSiteQuestion: undefined, serviceBackend: undefined});
+  current.voiceWait?.settle(false);
+  current.pasteWait?.end();
   finishBot(current);
   const divider = addCaption('system', plan.service ? tr('caption.connectedService', {name: plan.service.name})
     : tr('caption.sceneSwitched', {scene: current.label || tr('demo.plainCall')}));
@@ -2586,7 +2648,9 @@ function swapScene(current, plan) {
   setPill('connecting', tr('pill.connecting'));
   updateNavCall();
   updateOrb();
-  if (view === 'workspace') renderWorkspacePage();
+  // The call's screen shows the new scene (its page, the store): from Scenes, Settings or Help the user is taken there,
+  // not left on the page they were on (the model had opened Scenes, then switched).
+  if (NAV_OF[view] !== 'chat') goChat();
   current.audio.chime('start');
   // The gateway frees the conversation that ended when its socket closes: the new one connects after that.
   let started = false;
@@ -3171,10 +3235,53 @@ function heard(current, delta, text) {
  * The voice model called one of this page's own tools (a demo workspace's show_page / read_page): run it here and give
  * the model the result, as compact JSON. The model sometimes repeats a call on the next frames; one run is enough.
  */
+const DONE_HERE_MS = 30_000; // how long after the page did something itself a hand-off of it counts as a repeat
+const DONE_HERE_TOPICS = {voice: /voice|声音|音色|嗓音|clone|克隆/i};
+
+/** Whether a hand-off repeats what the page has just done itself (noteDoneHere): the same topic, moments later. */
+function repeatsDoneHere(current, text) {
+  const done = current.doneHere;
+  return Boolean(done && Date.now() - done.at < DONE_HERE_MS && DONE_HERE_TOPICS[done.topic]?.test(String(text ?? '')));
+}
+
+// A request about the assistant's own voice, which this page changes (change_setting, a pasted clip), not an agent:
+// "change your voice", "let's change the voice", "clone my voice". Not a page's own voice feature ("the voice
+// commands", "the voice of the robot").
+const NOT_ASSISTANT_VOICE = String.raw`(?!\s*(?:command|control|tool|input|recogni|of\b|(?:in|for) (?:the|this|my)\b))`;
+const VOICE_REQUEST = new RegExp(String.raw`\b(?:chang|switch|swap|clon)\w*\b[^.?!]{0,30}\b(?:your|the|this|that|my|a new|another) voice\b`
+  + NOT_ASSISTANT_VOICE + String.raw`|\b(?:your|the) voice\b` + NOT_ASSISTANT_VOICE + String.raw`[^.?!]{0,20}\b(?:chang|switch)\w*`
+  + '|换.{0,6}(?:你的)?(?:声音|音色)|你的(?:声音|音色)|(?:克隆|复刻).{0,6}(?:声音|音色)', 'i');
+
+/** Whether a hand-off names only texts the page sent as notes ([paste #n] of a note), with nothing else in it. */
+function onlyNotes(text, texts) {
+  const refs = [...text.matchAll(/\[(?:paste|user text) #(\d+)\]/gi)].map(match => Number(match[1]));
+  return refs.length > 0 && !text.replace(/\[(?:paste|user text) #\d+\]/gi, '').trim()
+    && refs.every(n => texts[n - 1]?.note);
+}
+
+function noteDoneHere(current, topic) {
+  current.doneHere = {topic, at: Date.now()};
+}
+
 async function runClientTool(current, session, frame) {
   if (current.switchTo) {
     toolCaption(frame, {state: 'skipped', note: tr('tool.switching')});
     return;
+  }
+  // The page has just done it (the voice changed on a pasted clip or by change_setting), and the model hands the same
+  // request off as well ("And change your voice please."): dropped with no result, so the model falls quiet. A hand-off
+  // the gateway carries to a computer of the account is not the page's to drop.
+  if (frame.name === 'delegate' && frame.arguments?.kind !== 'cancel') {
+    const text = String(frame.arguments?.text ?? '');
+    // Not the agent's: the assistant's own voice (only this page changes it: a pasted clip, change_setting), and a
+    // hand-off of nothing but the page's own notes (the pasted-audio note came back as "[paste #1]"). Each such
+    // hand-off restarted a DSH build. Dropped with no result, so the model falls quiet.
+    const skip = repeatsDoneHere(current, text) ? 'tool.doneHere' : VOICE_REQUEST.test(text) ? 'tool.voiceHere'
+      : onlyNotes(text, session.userTexts ?? []) ? 'tool.noteNotTask' : '';
+    if (skip) {
+      toolCaption(frame, {state: 'skipped', note: tr(skip)});
+      return;
+    }
   }
   // The page's own tools first: a store's call has change_setting too, so the caller can move on by voice.
   if (current.appTools && APP_TOOL_NAMES.has(frame.name)) return runPageAppTool(current, session, frame);
@@ -3186,8 +3293,9 @@ async function runClientTool(current, session, frame) {
     && demoSessionTools(current.agent).some(tool => tool.name === frame.name)) return runFolderTool(current, session, frame);
   if (frame.name === 'delegate' && !current.computer && !(current.pageToolsOnly && demoHasPageTools(current.agent))) {
     // A call with this page's tools but no backend: say so, so the model can tell the user how to turn it on.
-    const text = 'result failed\nDelegation is off for this call: no backend agent is attached. Tell the user briefly '
-      + 'that they can switch on Delegation ability in Chat (it needs a backend; Settings, Backend) for the next conversation.';
+    const text = `result failed\nDelegation is off for this call: no backend agent is attached.${switchHint(current)} Otherwise `
+      + 'tell the user briefly that they can switch on Delegation ability in Chat (it needs a backend; Settings, Backend) for '
+      + 'the next conversation.';
     session.sendToolResult(text);
     toolCaption(frame, {state: 'refused', result: text, note: tr('tool.noBackend')});
     return;
@@ -3287,9 +3395,66 @@ function runPageAppTool(current, session, frame) {
   } catch (error) {
     result = {ok: false, error: error.message};
   }
+  if (result?.awaitPaste) return holdPasteResult(current, session, frame, result, started);
+  if (result?.awaitVoice) return holdVoiceResult(current, session, frame, result, started);
   // A scene switch is answered by the switch: this conversation ends once its line is said (switchScene).
   if (!result?.switching) session.sendToolResult(JSON.stringify(result));
   toolCaption(frame, {state: result?.ok === false ? 'failed' : 'done', result, ms: performance.now() - started});
+}
+
+const VOICE_CONFIRM_MS = 15_000; // a voice applies between replies: after the line being said, then confirmed
+
+/**
+ * change_setting voice on a call: the result goes to the model when the server confirms the new voice (session.updated),
+ * not when it is asked for, so the model says it is done in that voice (it said "done" in the old one before). A refused
+ * update (update.failed), or no confirmation in time, answers that it did not change.
+ */
+function holdVoiceResult(current, session, frame, result, started) {
+  const {awaitVoice, ...answer} = result;
+  current.voiceWait?.settle(false);
+  const wait = {settle(ok, error) {
+    if (current.voiceWait !== wait) return;
+    clearTimeout(wait.timer);
+    current.voiceWait = undefined;
+    const reply = ok ? {...answer, note: 'changed: this reply is in the new voice'}
+      : {ok: false, error: error || 'the voice server did not confirm the change'};
+    if (call === current && current.session === session) session.sendToolResult(JSON.stringify(reply));
+    toolCaption(frame, {state: ok ? 'done' : 'failed', result: reply, ms: performance.now() - started});
+  }};
+  wait.timer = setTimeout(() => wait.settle(false), VOICE_CONFIRM_MS);
+  current.voiceWait = wait;
+}
+
+const PASTE_WAIT_MS = 30_000; // change_setting clone asked before the paste: how long its answer waits for the clip
+
+/**
+ * change_setting clone on a call before the user pastes the clip ("I will send you an audio file"): the answer waits
+ * for the paste, which switches the voice by itself (pasteVoice), then for the server's confirmation (holdVoiceResult),
+ * so the model says it is done in the new voice. No paste in time answers that nothing changed.
+ */
+function holdPasteResult(current, session, frame, result, started) {
+  const {awaitPaste, ...answer} = result;
+  current.pasteWait?.end();
+  const wait = {
+    /** Stops waiting; whether this call's conversation can still take the answer. */
+    end() {
+      if (current.pasteWait !== wait) return false;
+      clearTimeout(wait.timer);
+      current.pasteWait = undefined;
+      return call === current && current.session === session;
+    },
+    settle(reply) {
+      if (!wait.end()) return;
+      session.sendToolResult(JSON.stringify(reply));
+      toolCaption(frame, {state: reply.ok === false ? 'failed' : 'done', result: reply, ms: performance.now() - started});
+    },
+    pasted() {
+      if (wait.end()) holdVoiceResult(current, session, frame, {...answer, awaitVoice: true}, started);
+    },
+  };
+  wait.timer = setTimeout(() => wait.settle({ok: false,
+    error: 'nothing changed: no clip was pasted. A clip the user pastes changes the voice by itself'}), PASTE_WAIT_MS);
+  current.pasteWait = wait;
 }
 
 /** A tool of a folder the person added: its page in the preview answers it (amphion.tool messages). */
@@ -3366,9 +3531,13 @@ const CHECK_IN = new RegExp('^(?:hello|hi|hey|uh|um|嗯|呃|喂)*(?:areyou(?:sti
   + 'anyupdates?|isit(?:ready|done)(?:yet)?|howsitgoing|howisitgoing|stillworking|你?还在吗|在吗|你?还在(?:查|处理|做|搜索)吗|'
   + '查到了吗|好了没|好了吗|做好了吗|完成了吗|有结果了吗|还没结果吗|进度怎么样|进展如何|还要多久|还需要多久|要等多久)(?:了|呢|啊|呀)*$', 'u');
 
-/** A check-in on a running task ("Are you still there?", "进度怎么样"), not something to do. */
+// A question whether the work is done, in a sentence ("please check again whether the voice game is ready").
+const CHECK_IN_ASKED = /^\W*(?:(?:uh|um|so|okay|ok|and|please|can you|could you)\W+)*(?:(?:check|see)\b.{0,20}\b(?:whether|if)\b.{0,50}\b(?:ready|done|finished|working)\b|is (?:it|the [\w ]{1,30}) (?:ready|done|finished)\b)|(?:好了没|好了吗|做好了吗|完成了吗|准备好了吗)/i;
+
+/** A check-in on a running task ("Are you still there?", "进度怎么样", "check whether it is ready"), not something to do. */
 function isCheckIn(text) {
-  return CHECK_IN.test(String(text).toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, ''));
+  const said = String(text);
+  return CHECK_IN.test(said.toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '')) || (said.length < 120 && CHECK_IN_ASKED.test(said));
 }
 
 /** The agent's last line so far: the one-sentence note it writes before each main step (local-agents.mjs asks for it). */
@@ -3497,6 +3666,14 @@ async function pasteVoice(file) {
     return;
   }
   if (call !== current) return;
+  current.pastedAt = Date.now();
+  // The clip of the voice already in use (pasted again, or the saved one): nothing to switch, nothing to tell the model,
+  // which took such a note for a new request and handed it off.
+  if (current.voice === 'clone' && current.cloneSent?.pcm === sample.pcm) {
+    addCaption('system', tr('caption.voiceAlready'));
+    current.pasteWait?.settle({ok: true, voice: 'clone'});
+    return;
+  }
   current.pastedVoice = sample;
   const name = file.name || tr('voice.pastedName');
   const cap = addCaption('user', tr('caption.pastedAudio', {name, seconds: sample.seconds}));
@@ -3506,9 +3683,12 @@ async function pasteVoice(file) {
   selectVoice('clone'); // the voice from now on, as one chosen in Settings or by voice: the next calls keep it
   if (!current.session.update({voiceSample: sample.pcm})) {
     toast(tr('voice.pasteNextCall'), 6000);
+    current.pasteWait?.settle({ok: false, error: 'this server cannot change the voice during a call: the next call speaks in the pasted clip'});
     return;
   }
   Object.assign(current, {voice: 'clone', cloneSent: sample});
+  noteDoneHere(current, 'voice');
+  current.pasteWait?.pasted();
   // Read, not answered: the user's own words ("…用他的音色说话") get the one reply.
   if (current.sessionMode === 'delegation') current.session.sendText(tr('voice.pastedNote', {name, seconds: sample.seconds}), {respond: false});
 }
@@ -3526,18 +3706,38 @@ function callDescription(current) {
   return `${scene}, ${current.computer ? 'delegating to the backend' : 'no delegation'}`;
 }
 
+/** A scene's title as the voice model should say it: the 4Hz site is "Four Hertz" aloud (as "FourHz" it was misread). */
+function spokenTitle(workspace) {
+  return workspace.name === 'fourhz' ? 'Four Hertz, fourhz.ai' : workspace.title;
+}
+
+/** The scenes a call can go to, as change_setting and guessScene know them: {name, title, kind, workspace?}. */
+function sceneEntries() {
+  const holdsCall = w => !methods.local || w.live || demoHasPageTools({workspace: w.name});
+  return [{name: 'plain', title: tr('demo.plainCall'), kind: 'plain'},
+    ...(demoReadOnly() ? demoWorkspaces().filter(holdsCall) : []).map(w => ({name: w.name, title: w.title, kind: w.kind, workspace: w})),
+    ...localWorkspaces().map(w => ({name: w.name, title: w.title, kind: 'local', workspace: w})),
+    ...(serviceStores(serviceLanguage()).length ? [{name: 'service_call', title: tr('ws.serviceTitle'), kind: 'service'}] : [])];
+}
+
 /**
  * What change_setting accepts, for the tool's description: each scene by name, with its title where that differs (people
  * say "4Hz" or "服务电话", not fourhz or service_call). On this computer a starter that holds no call is left out (the
  * blank project is a read-only preview here, with no tools), so "a new project" goes to a folder of the user's.
  */
 function appToolChoices() {
-  const named = (name, title) => (title && title.toLowerCase() !== name.toLowerCase() ? `${name} (${title})` : name);
+  // Each scene with its title where that differs, and what kind it is, so "the company website" finds the site.
+  const named = (name, title, kind) => {
+    const words = [title && title.toLowerCase() !== name.toLowerCase() ? title : '', kind].filter(Boolean);
+    return words.length ? `${name} (${words.join(', ')})` : name;
+  };
+  const kinds = {site: 'website', game: 'game', build: 'new project', local: 'folder'};
   const holdsCall = w => !methods.local || w.live || demoHasPageTools({workspace: w.name});
   const scenes = [named('plain', tr('demo.plainCall')),
-    ...(demoReadOnly() ? demoWorkspaces().filter(holdsCall).map(w => named(w.name, w.title)) : []),
-    ...localWorkspaces().map(w => named(w.name, w.title)),
-    ...(serviceStores('en').length + serviceStores('zh').length ? [named('service_call', tr('ws.serviceTitle'))] : [])];
+    ...(demoReadOnly() ? demoWorkspaces().filter(holdsCall).map(w => named(w.name, spokenTitle(w), kinds[w.kind])) : []),
+    ...localWorkspaces().map(w => named(w.name, w.title, kinds.local)),
+    ...(serviceStores('en').length + serviceStores('zh').length
+      ? [named('service_call', tr('ws.serviceTitle'), 'phone call to a store')] : [])];
   // The talker's own voice is default to the model; clone always (audio pasted on the call makes one).
   return {voices: ['default', ...VOICES.slice(1).map(v => v.id), 'clone'], scenes};
 }
@@ -3555,8 +3755,8 @@ const appToolApi = {
   settings() {
     const agent = selectedAgent();
     return {
+      // No voice: the model need not know which voice it speaks in (told it was a clone, it claimed changes).
       interface_language: language === 'zh-CN' ? 'zh' : 'en',
-      voice: voiceLabel(),
       scene: sceneLabel(),
       delegation: onOff(mode === 'delegation'),
       backend: !backendReady() ? 'none connected' : mode !== 'delegation' ? 'available'
@@ -3566,7 +3766,7 @@ const appToolApi = {
       front_end_model: 'AmphionLive-1.0',
       preview: call && preview.active ? previewFull ? 'page only' : onOff(previewOn) : 'no page',
       in_call: Boolean(call),
-      // The voice, scene and delegation above are the next conversation's; this one runs as it started.
+      // The scene and delegation above are the next conversation's; this one runs as it started.
       ...(call ? {this_call: callDescription(call)} : {}),
     };
   },
@@ -3578,37 +3778,47 @@ const appToolApi = {
         : VOICES.find(v => v.id === value || v.label.toLowerCase().includes(value.toLowerCase()))?.id
           ?? (value === 'clone' ? 'clone' : undefined);
       if (!id) return {error: `unknown voice; one of ${appToolChoices().voices.join(', ')}`};
-      const sample = id === 'clone' ? call?.pastedVoice ?? clone : undefined;
+      // On a call, the clone is a clip the user pastes on it, and a paste switches by itself (pasteVoice). Asked before
+      // the paste ("I will send you an audio file"), the answer waits for it (holdPasteResult): answered at once, the
+      // model said the voice from the user's audio was on, in a clone saved from an earlier call. Just after a paste, it
+      // is the voice in use; a clip pasted earlier on this call can be switched back to. The answers never say which
+      // voice the call speaks in: the model need not know, and "already" made it claim a change.
+      if (id === 'clone' && call) {
+        if (call.voice === 'clone' && Date.now() - (call.pastedAt ?? -Infinity) < DONE_HERE_MS) return {value: 'clone'};
+        if (call.voice === 'clone' || !call.pastedVoice) return {awaitPaste: true, value: 'clone'};
+      }
+      const sample = id !== 'clone' ? undefined : call ? call.pastedVoice : clone;
       if (id === 'clone' && !sample) {
         return {error: 'no voice sample yet: the user can paste an audio clip of the voice here, or record one in Settings, Voice front end'};
       }
       const shown = id === VOICES[0].id ? 'default' : id; // never the old wire name back to the model
-      // Already this call's voice (a paste switches at once, and the model may still ask): nothing to change.
-      if (call && call.voice === id && (id !== 'clone' || call.cloneSent === sample)) {
-        return {note: 'already speaking in that voice on this call', value: shown};
-      }
+      // Already this call's voice: nothing to change, and nothing to tell.
+      if (call && call.voice === id) return {value: shown};
       // On a call the voice changes now where the server can (from the next reply); otherwise from the next call.
       const now = call?.session?.update(sample ? {voiceSample: sample.pcm} : {voice: id === VOICES[0].id ? 'default' : id});
       if (sample) useClone(sample);
       selectVoice(id);
       if (!now) return {note: next, value: shown};
       Object.assign(call, {voice: id, cloneSent: sample});
-      return {note: 'changed on this call: the next reply is in the new voice', value: shown};
+      noteDoneHere(call, 'voice');
+      // Answered once the server confirms the change (holdVoiceResult), so "done" is said in the new voice.
+      return {awaitVoice: true, value: shown};
     }
     if (name === 'scene') {
-      const scene = sceneName(value);
-      const is = id => Boolean(id) && id.toLowerCase() === scene.toLowerCase();
+      const said = sceneName(value);
+      const is = id => Boolean(id) && id.toLowerCase() === said.toLowerCase();
+      const known = sceneEntries();
+      // Its name or title, else what its words say ("voice_call" is the service call, "the website" the site).
+      const entry = known.find(scene => is(scene.name) || is(scene.title)) ?? guessScene(said, known);
+      if (!entry) return {error: `unknown scene; one of ${appToolChoices().scenes.join(', ')}`};
+      const scene = entry.name;
       const before = sceneChoice();
-      if (is('plain') || is(tr('demo.plainCall'))) pickScene();
-      else if ((is('service_call') || is(tr('ws.serviceTitle'))) && serviceStores(serviceLanguage()).length) {
+      if (entry.kind === 'plain') pickScene();
+      else if (entry.kind === 'service') {
         pickScene();
         pref.set(PREFS.serviceTab, '1');
         drawStore(pref.get(PREFS.serviceStore)); // another store than the last one, also from a store's call
-      } else {
-        const workspace = [...(demoReadOnly() ? demoWorkspaces() : []), ...localWorkspaces()].find(w => is(w.name) || is(w.title));
-        if (!workspace) return {error: `unknown scene; one of ${appToolChoices().scenes.join(', ')}`};
-        pickScene(workspace.name);
-      }
+      } else pickScene(entry.workspace.name);
       renderWorkspacePage();
       // On a call the scene changes now: the call goes on there (switchScene).
       return call ? {...switchScene(call, before), value: scene} : {value: scene};
@@ -3651,8 +3861,8 @@ function runServiceTool(current, session, frame) {
   const result = frame.name === 'delegate' ? undefined : current.serviceBackend.run(frame.name, frame.arguments ?? {});
   if (!result) {
     const names = current.service.tools.map(tool => tool.name).join(', ');
-    const text = `result failed\nThere is no computer on this call. Use the store's tools (${names}), `
-      + 'or tell the caller briefly that this cannot be done on the phone.';
+    const text = `result failed\nThere is no computer on this call.${switchHint(current)} Otherwise use the store's tools `
+      + `(${names}), or tell the caller briefly that this cannot be done on the phone.`;
     session.sendToolResult(text);
     toolCaption(frame, {state: 'refused', result: text, note: tr('tool.serviceRefused')});
     return;
@@ -3702,12 +3912,22 @@ function renderCallPrompt(current, info) {
 const GAME_LOOKS_PER_REQUEST = 3;
 const GAME_READ_TOOLS = new Set(['look']);
 
+/**
+ * For a hand-off refused on a call that can change scene: what was asked may be another scene (on 2026-12-03 a store's
+ * model handed off "the next scenario is touring a website" and apologised), so the refusal names change_setting.
+ */
+function switchHint(current) {
+  if (!current.tools?.some(tool => tool.name === 'change_setting')) return '';
+  return ' If the user wants to go somewhere else (a website, a game, a plain call, a new project), move the call there now '
+    + `with change_setting (name: scene; value: one of ${appToolChoices().scenes.join(', ')}).`;
+}
+
 /** A game call (demoIsGame): the game page in the call's preview runs it; its JSON result goes back to the model. */
 async function runGameTool(current, session, frame) {
   if (frame.name === 'delegate') {
     const names = demoSessionTools(current.agent).map(tool => tool.name).join(', ');
-    const text = `result failed\nThere is no computer on this call. Use the game tools (${names}), `
-      + 'or tell the user briefly that the game cannot do that.';
+    const text = `result failed\nThere is no computer on this call.${switchHint(current)} Otherwise use the game tools `
+      + `(${names}), or tell the user briefly that the game cannot do that.`;
     session.sendToolResult(text);
     toolCaption(frame, {state: 'refused', result: text, note: tr('tool.gameRefused')});
     return;
@@ -4139,7 +4359,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v73';
+const WEB_VERSION = 'v89';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

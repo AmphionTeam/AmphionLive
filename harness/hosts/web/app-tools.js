@@ -26,7 +26,7 @@ export function helpEntry(topic, lang = 'en') {
  * The definitions sent as session_tools; `voices` and `scenes` are the values change_setting accepts (a scene with its
  * title in brackets where that differs, which sceneName reads back).
  */
-export function appSessionTools({voices, scenes}) {
+export function appSessionTools({voices, scenes, help = false}) {
   const lang = {type: 'string', enum: ['en', 'zh'], description: 'zh when the user speaks Chinese, en when they speak English'};
   return [
     {name: 'open_view', description: 'Open a part of the AmphionLive app the user is looking at: chat (the conversation), '
@@ -42,9 +42,11 @@ export function appSessionTools({voices, scenes}) {
     parameters: {type: 'object', additionalProperties: false, properties: {}}},
     {name: 'change_setting', description: 'Change one setting when the user asks to. voice changes on this call where '
       + 'the voice server can (else from the next conversation); scene moves this call to that scene at once, where '
-      + 'the conversation starts over; delegation applies to the next conversation. '
-      + `voice: ${voices.join(', ')} (default: the assistant's own voice; clone: the voice of audio the user pasted on `
-      + `this call or saved in Settings). scene: ${scenes.join(', ')}. delegation: on or off.`,
+      + 'the conversation starts over: it is how to show a website, play a game, call a store or start a new project '
+      + 'here; delegation applies to the next conversation. '
+      + `voice: ${voices.join(', ')} (default: the assistant's own voice; clone: the voice of a clip the user pasted on `
+      + 'this call. A paste switches the voice by itself, so when the user says they will paste or send audio, wait for '
+      + `it). scene: ${scenes.join(', ')}. delegation: on or off.`,
     parameters: {type: 'object', additionalProperties: false, required: ['name', 'value'], properties: {
       name: {type: 'string', enum: SETTINGS}, value: {type: 'string'}}}},
     {name: 'read_help', description: 'Read the Help entry on a feature of AmphionLive, to explain what it does or how '
@@ -53,12 +55,50 @@ export function appSessionTools({voices, scenes}) {
       + '`say`; the Help page, now open, has the details.',
     parameters: {type: 'object', additionalProperties: false, required: ['topic', 'lang'], properties: {
       topic: {type: 'string', enum: HELP_TOPICS}, lang}}},
-  ];
+  ].filter(tool => help || tool.name !== 'read_help'); // read_help: only a call started from the Help page
+}
+
+/** What Help says, topic by topic in short (each entry's spoken answer), for a call started from the Help page. */
+export function helpDigest(lang = 'en') {
+  return HELP_TOPICS.map(topic => {
+    const {title, say} = helpEntry(topic, lang);
+    return `- ${title} (${topic}): ${say}`;
+  }).join('\n');
 }
 
 /** A scene as change_setting names it: its name, also from "fourhz (fourhz.ai)" as the description lists it. */
 export function sceneName(value) {
   return String(value ?? '').replace(/\s*[（(][^()（）]*[)）]\s*$/, '').trim();
+}
+
+// What each kind of scene is called when the model does not use its name ("voice_call", "the website", "新项目"), in the
+// order they are tried: a plain call before the service call, so "plain call" stays plain.
+const SCENE_WORDS = [
+  ['plain', /\bplain\b|\bnormal\b|just talk|\bchat\b|普通|聊天/],
+  ['service', /\bservice\b|\bcustomer\b|\bstore\b|\bshop\b|\brestaurant\b|\border\b|\bphone\b|\bcall\b|客服|电话|服务|点餐|订餐/],
+  ['site', /web ?site|\bsite\b|\bweb\b|官网|网站|网页/],
+  ['build', /\bnew\b|\bblank\b|\bproject\b|\bbuild\b|新项目|项目|空白|新建/],
+  ['game', /\bgame\b|\brobot\b|游戏|机器人/],
+];
+
+/**
+ * The scene a change_setting value means when it is no scene's name or title: a scene its words name (4Hz is fourhz),
+ * else the one scene of the kind its words say. `scenes`: [{name, title, kind}], kind plain, service, site, game,
+ * build or local. Undefined when that is not clear (two sites and neither named): the model gets the list instead.
+ */
+export function guessScene(value, scenes) {
+  const text = String(value ?? '').toLowerCase().replace(/[_-]+/g, ' ');
+  const squash = id => String(id ?? '').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, '');
+  const flat = squash(text);
+  const named = scenes.filter(scene => [scene.name, scene.title, ...(scene.name === 'fourhz' ? ['4hz', 'fourhertz'] : [])]
+    .some(id => squash(id).length >= 3 && flat.includes(squash(id))));
+  if (named.length === 1) return named[0];
+  for (const [kind, words] of SCENE_WORDS) {
+    if (!words.test(text)) continue;
+    const ofKind = scenes.filter(scene => scene.kind === kind);
+    return ofKind.length === 1 ? ofKind[0] : undefined;
+  }
+  return undefined;
 }
 
 const truthy = value => ['on', 'true', '1', 'yes', 'enable', 'enabled'].includes(String(value).trim().toLowerCase());
@@ -92,7 +132,8 @@ export function runAppTool(frame, app) {
       if (result?.error) return {ok: false, error: result.error};
       // switching: the call moves to the scene now, and the page answers by starting it there, not with this result.
       return {ok: true, [args.name]: result?.value ?? value, ...(result?.note ? {note: result.note} : {}),
-        ...(result?.switching ? {switching: true} : {})};
+        ...(result?.switching ? {switching: true} : {}), ...(result?.awaitVoice ? {awaitVoice: true} : {}),
+        ...(result?.awaitPaste ? {awaitPaste: true} : {})};
     }
     case 'read_help': {
       if (!HELP_TOPICS.includes(args.topic)) return {ok: false, error: `topic must be one of ${HELP_TOPICS.join(', ')}`};
