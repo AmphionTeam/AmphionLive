@@ -26,7 +26,7 @@ export function helpEntry(topic, lang = 'en') {
  * The definitions sent as session_tools; `voices` and `scenes` are the values change_setting accepts (a scene with its
  * title in brackets where that differs, which sceneName reads back).
  */
-export function appSessionTools({voices, scenes}) {
+export function appSessionTools({voices, scenes, help = false}) {
   const lang = {type: 'string', enum: ['en', 'zh'], description: 'zh when the user speaks Chinese, en when they speak English'};
   return [
     {name: 'open_view', description: 'Open a part of the AmphionLive app the user is looking at: chat (the conversation), '
@@ -53,7 +53,15 @@ export function appSessionTools({voices, scenes}) {
       + '`say`; the Help page, now open, has the details.',
     parameters: {type: 'object', additionalProperties: false, required: ['topic', 'lang'], properties: {
       topic: {type: 'string', enum: HELP_TOPICS}, lang}}},
-  ];
+  ].filter(tool => help || tool.name !== 'read_help'); // read_help: only a call started from the Help page
+}
+
+/** What Help says, topic by topic in short (each entry's spoken answer), for a call started from the Help page. */
+export function helpDigest(lang = 'en') {
+  return HELP_TOPICS.map(topic => {
+    const {title, say} = helpEntry(topic, lang);
+    return `- ${title} (${topic}): ${say}`;
+  }).join('\n');
 }
 
 /** A scene as change_setting names it: its name, also from "fourhz (fourhz.ai)" as the description lists it. */
@@ -122,7 +130,7 @@ export function runAppTool(frame, app) {
       if (result?.error) return {ok: false, error: result.error};
       // switching: the call moves to the scene now, and the page answers by starting it there, not with this result.
       return {ok: true, [args.name]: result?.value ?? value, ...(result?.note ? {note: result.note} : {}),
-        ...(result?.switching ? {switching: true} : {})};
+        ...(result?.switching ? {switching: true} : {}), ...(result?.awaitVoice ? {awaitVoice: true} : {})};
     }
     case 'read_help': {
       if (!HELP_TOPICS.includes(args.topic)) return {ok: false, error: `topic must be one of ${HELP_TOPICS.join(', ')}`};

@@ -4,7 +4,7 @@ import {AudioIO, audioSupport} from './audio.js';
 import {OpusDownlink, OpusUplink, opusSupported} from './opus.js';
 import {Auth} from './auth.js';
 import {ORB_LOOKS, Orb} from './orb.js';
-import {APP_TOOL_NAMES, HELP_TOPICS, appSessionTools, guessScene, helpEntry, runAppTool, sceneName} from './app-tools.js';
+import {APP_TOOL_NAMES, HELP_TOPICS, appSessionTools, guessScene, helpDigest, helpEntry, runAppTool, sceneName} from './app-tools.js';
 import {AdminView} from './admin.js';
 import {MemoryView} from './memory.js';
 import {CALLS_PATH, callRoute, MyCallsView} from './my-calls.js';
@@ -298,7 +298,8 @@ function orbClicked() {
   if (view === 'talking') return;
   if (call) return goChat();
   if (view === 'workspace') return startCall();
-  startCall({stay: true, plain: true});
+  // From Help, the call is about the app: Help's digest goes with it, and read_help (sessionPlan).
+  startCall({stay: true, plain: true, help: view === 'help'});
 }
 
 function toast(text, ms = 3200) {
@@ -1926,14 +1927,14 @@ function serverUrl() {
  * Starts a call to what Workspace has selected. `stay`: from the dock on another page, which stays in sight. `plain`:
  * a plain voice call instead, with no scene and no delegation (the orb on Settings, Help and the other pages).
  */
-function startCall({stay = false, plain = false, retried = false} = {}) {
+function startCall({stay = false, plain = false, help = false, retried = false} = {}) {
   if (call) return;
   if (voice === 'clone' && !clone) {
     renderClone(tr('clone.needSample'), 'error');
     if (stay) toast(tr('clone.needSampleNotice'));
     return readyNotice(tr('clone.needSampleNotice'), 'error');
   }
-  const target = plain ? {kind: 'plain', voiceOnly: true} : selectedTarget();
+  const target = plain ? {kind: 'plain', voiceOnly: true, help} : selectedTarget();
   const planned = sessionPlan(target);
   if (target.kind === 'demo' && !planned.computer && !planned.pageToolsOnly && demoReadOnly()) {
     // Delegation is on with the server agent, but its workspace has stopped (it does when idle): start it, then the
@@ -2046,7 +2047,8 @@ function sessionPlan(target = selectedTarget()) {
   // The voice model's tools for this page go with every call. A game keeps to its own rules, with change_setting alone
   // of them, so the call can still move on to another scene by voice (as from a store's, above).
   const game = target.kind === 'demo' && demoIsGame(agent);
-  const pageTools = appToolsOn ? appSessionTools(appToolChoices()).filter(tool => !game || tool.name === 'change_setting') : [];
+  const pageTools = appToolsOn ? appSessionTools({...appToolChoices(), help: Boolean(target.help)})
+    .filter(tool => !game || tool.name === 'change_setting') : [];
   const appTools = pageTools.length > 0;
   const tools = [...own, ...pageTools];
   // A plain call with no backend takes the Q&A prompt (identity first), not the delegation contract's. Those tools
@@ -2061,7 +2063,8 @@ function sessionPlan(target = selectedTarget()) {
     : 'Treat submitted text as a new user turn. Use the preceding request and give the full result. Translate, summarize or rewrite directly. Read app help only for a question about using this app. If the task is unclear, ask what to do with the text.';
   const plan = {target, callMode, sessionMode: callMode === 'delegation' || tools.length ? 'delegation' : 'qa', service: undefined,
     agent, computer, pageToolsOnly, appTools, tools, memories: qa ? [] : sceneLines,
-    instructions: qa ? [qaInstructions(promptLanguage), ...sceneLines].join('\n') : '', basePrompt: !qa,
+    instructions: qa ? [qaInstructions(promptLanguage), ...sceneLines, ...(target.help ? [helpContext(promptLanguage)] : [])]
+      .join('\n') : '', basePrompt: !qa,
     withoutTools: qa ? ['delegate'] : [], promptLanguage, greeting: true};
   if (plan.sessionMode === 'delegation') {
     if (qa) plan.instructions += '\n' + attachmentPrompt;
@@ -2095,6 +2098,14 @@ function qaInstructions(language) {
     return `${SERVING_QA_PROMPT.zh}\n当某个可用的工具能直接、完整地满足用户的请求时，使用该工具。按照每个工具的描述和输入 schema 调用。`;
   }
   return `${SERVING_QA_PROMPT.en}\nUse an available tool when it directly and fully satisfies the user's request. Follow each tool's description and input schema.`;
+}
+
+/** For a call started from the Help page: what Help says, in short, and when to open an entry (read_help). */
+function helpContext(language) {
+  return language === 'zh'
+    ? `用户正在看 AmphionLive 的帮助页面，问的是这个应用。帮助内容，按主题：\n${helpDigest('zh')}\n关于本应用的问题，用上面的内容简短回答；用户想看详细说明时，用 read_help 在页面上打开那个主题。`
+    : `The user is on the Help page of AmphionLive and asks about the app. What Help says, by topic:\n${helpDigest('en')}\n`
+      + 'Answer questions about the app briefly from this; when the user wants the details, read_help opens that topic on the page.';
 }
 
 /** The name a call goes by in the dock: the workspace, or the store. */
@@ -2346,9 +2357,14 @@ function connect(current, credential) {
     if (now) {
       addCaption('system', now === 'clone' ? tr('caption.voiceClone')
         : tr('caption.voiceChanged', {voice: voiceLabel(now === 'default' ? VOICES[0].id : now)}));
+      current.voiceWait?.settle(true);
     }
   });
-  session.on('update.failed', ({message}) => mine() && addCaption('system', tr('caption.updateFailed', {message})));
+  session.on('update.failed', ({message}) => {
+    if (!mine()) return;
+    addCaption('system', tr('caption.updateFailed', {message}));
+    current.voiceWait?.settle(false, message);
+  });
   session.on('task.update', task => mine() && renderTask(current, task));
   session.on('tool_call', frame => mine() && runClientTool(current, session, frame));
   session.on('confirm.request', req => mine() && askConfirm(current, req));
@@ -2597,6 +2613,7 @@ function swapScene(current, plan) {
     lastClientTool: undefined, appTurnAt: undefined, appCalls: 0, gameTurnAt: undefined, lastDelegate: undefined,
     localTask: undefined, localLive: false, localStep: undefined, localNote: undefined, deliveredTexts: undefined,
     lastSiteQuestion: undefined, serviceBackend: undefined});
+  current.voiceWait?.settle(false);
   finishBot(current);
   const divider = addCaption('system', plan.service ? tr('caption.connectedService', {name: plan.service.name})
     : tr('caption.sceneSwitched', {scene: current.label || tr('demo.plainCall')}));
@@ -3327,9 +3344,33 @@ function runPageAppTool(current, session, frame) {
   } catch (error) {
     result = {ok: false, error: error.message};
   }
+  if (result?.awaitVoice) return holdVoiceResult(current, session, frame, result, started);
   // A scene switch is answered by the switch: this conversation ends once its line is said (switchScene).
   if (!result?.switching) session.sendToolResult(JSON.stringify(result));
   toolCaption(frame, {state: result?.ok === false ? 'failed' : 'done', result, ms: performance.now() - started});
+}
+
+const VOICE_CONFIRM_MS = 15_000; // a voice applies between replies: after the line being said, then confirmed
+
+/**
+ * change_setting voice on a call: the result goes to the model when the server confirms the new voice (session.updated),
+ * not when it is asked for, so the model says it is done in that voice (it said "done" in the old one before). A refused
+ * update (update.failed), or no confirmation in time, answers that it did not change.
+ */
+function holdVoiceResult(current, session, frame, result, started) {
+  const {awaitVoice, ...answer} = result;
+  current.voiceWait?.settle(false);
+  const wait = {settle(ok, error) {
+    if (current.voiceWait !== wait) return;
+    clearTimeout(wait.timer);
+    current.voiceWait = undefined;
+    const reply = ok ? {...answer, note: 'changed: this reply is in the new voice'}
+      : {ok: false, error: error || 'the voice server did not confirm the change'};
+    if (call === current && current.session === session) session.sendToolResult(JSON.stringify(reply));
+    toolCaption(frame, {state: ok ? 'done' : 'failed', result: reply, ms: performance.now() - started});
+  }};
+  wait.timer = setTimeout(() => wait.settle(false), VOICE_CONFIRM_MS);
+  current.voiceWait = wait;
 }
 
 /** A tool of a folder the person added: its page in the preview answers it (amphion.tool messages). */
@@ -3656,7 +3697,8 @@ const appToolApi = {
       if (!now) return {note: next, value: shown};
       Object.assign(call, {voice: id, cloneSent: sample});
       noteDoneHere(call, 'voice');
-      return {note: 'changed on this call: the next reply is in the new voice', value: shown};
+      // Answered once the server confirms the change (holdVoiceResult), so "done" is said in the new voice.
+      return {awaitVoice: true, value: shown};
     }
     if (name === 'scene') {
       const said = sceneName(value);
@@ -4213,7 +4255,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v81';
+const WEB_VERSION = 'v82';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

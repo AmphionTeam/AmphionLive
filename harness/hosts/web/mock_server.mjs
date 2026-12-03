@@ -29,7 +29,7 @@
  *   them: 「双工/duplex」 and 「哪些场景/which scenes」 read those Help topics, 「设置/settings」 opens Settings,
  *   「帮助/help/功能」 reads Help, 「声音/voice」 reads the settings; with a computer, 「网页/page」 builds a page in the temporary folder (the bundled blank starter,
  *   so the client switches to preview mode). delegation without agent_id is a call with page tools and no computer.
- *   「用他的音色说话 / in that voice」 switches to the clone voice (change_setting); 「切换到… / switch to …」 naming a scene
+ *   「用他的音色说话 / in that voice」 switches to the clone voice and 「默认声音 / default voice」 back (change_setting); 「切换到… / switch to …」 naming a scene
  *   of change_setting's list (its name or title) moves the call there (change_setting scene). session.update (advertised in
  *   session.ready session_update; sessionUpdate: false leaves it out) swaps the page tools, answering
  *   session.continued tools_changed + session.updated, and a voice or voice_sample, answering session.updated.
@@ -346,6 +346,7 @@ class MockSession {
     const scene = this.tools.has('change_setting') ? this.sceneWanted(text) : undefined;
     const want = scene ? [scene, 'change_setting', {name: 'scene', value: scene}] : ([
       [/\u7528.{0,4}(\u97f3\u8272|\u58f0\u97f3)\u8bf4\u8bdd|in (?:this|that|their|his|her) voice|use (?:this|that) voice/i, 'change_setting', {name: 'voice', value: 'clone'}],
+      [/default voice|默认(?:的)?(?:声音|音色)/i, 'change_setting', {name: 'voice', value: 'default'}],
       [/双工|duplex/i, 'read_help', {topic: 'duplex', lang}],
       [/哪些场景|什么场景|有什么场景|which scenes|what scenes/i, 'read_help', {topic: 'scenes', lang}],
       [/设置|settings/i, 'open_view', {view: 'settings', ...(/后端|backend/i.test(text) ? {section: 'backend'} : {})}],

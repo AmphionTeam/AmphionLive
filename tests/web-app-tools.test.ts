@@ -3,7 +3,7 @@
 // full show the end of the line being said.
 import {describe, expect, it, vi} from 'vitest';
 // @ts-expect-error a plain browser module without types
-import {HELP_TOPICS, appSessionTools, guessScene, helpEntry, runAppTool, sceneName} from '../harness/hosts/web/app-tools.js';
+import {HELP_TOPICS, appSessionTools, guessScene, helpDigest, helpEntry, runAppTool, sceneName} from '../harness/hosts/web/app-tools.js';
 // @ts-expect-error a plain browser module without types
 import {subtitleTail} from '../harness/hosts/web/workspace-preview.js';
 
@@ -58,7 +58,7 @@ describe('Help, shown and spoken', () => {
   });
 
   it('offers duplex and scenes among the topics the model can read', () => {
-    const tool = appSessionTools({voices: ['serena'], scenes: ['plain']}).find((t: {name: string}) => t.name === 'read_help');
+    const tool = appSessionTools({voices: ['serena'], scenes: ['plain'], help: true}).find((t: {name: string}) => t.name === 'read_help');
     expect(tool.parameters.properties.topic.enum).toEqual(expect.arrayContaining(['duplex', 'scenes', 'voicecontrol']));
     expect(runAppTool({name: 'read_help', arguments: {topic: 'workspace', lang: 'en'}}, app()).ok).toBe(false);
   });
@@ -107,6 +107,28 @@ describe('change_setting scene', () => {
     const refused = app({change: vi.fn(() => ({error: 'that starter is only a preview here'}))});
     expect(runAppTool({name: 'change_setting', arguments: {name: 'scene', value: 'blank'}}, refused))
       .toEqual({ok: false, error: 'that starter is only a preview here'});
+  });
+});
+
+describe('a call started from the Help page', () => {
+  it('is the only one with read_help', () => {
+    const names = (help: boolean) => appSessionTools({voices: ['default'], scenes: ['plain'], help}).map((t: {name: string}) => t.name);
+    expect(names(true)).toContain('read_help');
+    expect(names(false)).toEqual(['open_view', 'get_settings', 'change_setting']);
+  });
+
+  it('carries what Help says, every topic in short', () => {
+    for (const lang of ['en', 'zh']) {
+      const digest = helpDigest(lang);
+      for (const topic of HELP_TOPICS) expect(digest).toContain(`(${topic}): ${helpEntry(topic, lang).say}`);
+      expect(digest.length).toBeLessThan(4000);
+    }
+  });
+
+  it('answers a voice change once the server confirms it', () => {
+    const page = app({change: vi.fn(() => ({awaitVoice: true, value: 'default'}))});
+    expect(runAppTool({name: 'change_setting', arguments: {name: 'voice', value: 'default'}}, page))
+      .toEqual({ok: true, voice: 'default', awaitVoice: true});
   });
 });
 
