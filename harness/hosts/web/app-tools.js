@@ -42,7 +42,8 @@ export function appSessionTools({voices, scenes, help = false}) {
     parameters: {type: 'object', additionalProperties: false, properties: {}}},
     {name: 'change_setting', description: 'Change one setting when the user asks to. voice changes on this call where '
       + 'the voice server can (else from the next conversation); scene moves this call to that scene at once, where '
-      + 'the conversation starts over; delegation applies to the next conversation. '
+      + 'the conversation starts over: it is how to show a website, play a game, call a store or start a new project '
+      + 'here; delegation applies to the next conversation. '
       + `voice: ${voices.join(', ')} (default: the assistant's own voice; clone: the voice of audio the user pasted on `
       + `this call or saved in Settings). scene: ${scenes.join(', ')}. delegation: on or off.`,
     parameters: {type: 'object', additionalProperties: false, required: ['name', 'value'], properties: {

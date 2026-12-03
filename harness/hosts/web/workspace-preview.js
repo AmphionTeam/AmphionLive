@@ -45,15 +45,21 @@ export function workspacesNeedAccount() {
 let demo; // {origin, autoApprove, readOnly, canAdd, byName: Map(name -> workspace)}, or undefined outside a demo server
 
 // The Chinese demo uses the brand's English pronunciation. Keep URLs and model IDs verbatim.
+/**
+ * The 4Hz site's name. Said "Four Hertz", so what the voice model reads spells it that way in either language ("4Hz"
+ * and "FourHz" were read out wrong); shown as 4Hz in English and FourHz in Chinese.
+ */
 function fourHzText(workspace, text, spelling) {
-  return workspace === 'fourhz' && language === 'zh-CN'
+  return workspace === 'fourhz'
     ? text.replace(/(?<![A-Za-z0-9_./-])(?:4Hz|FourHz|Four Hertz)(?![A-Za-z0-9_/-]|\.[A-Za-z0-9])/g, spelling)
     : text;
 }
 
+const BRAND_SHOWN = () => (language === 'zh-CN' ? 'FourHz' : '4Hz');
+
 export function siteCaption(agent, text) {
   const workspace = demoWorkspace(agent);
-  return workspace?.source === 'demo' ? fourHzText(workspace.name, text, 'FourHz') : text;
+  return workspace?.source === 'demo' ? fourHzText(workspace.name, text, BRAND_SHOWN()) : text;
 }
 
 /** A catalog text in the page language: workspaces.json gives `titles` / `about` as {en, "zh-CN"}. */
@@ -111,7 +117,7 @@ export async function loadDemoWorkspaces() {
       canAdd: data.can_add === true,
       byName: new Map(data.workspaces.map((w, order) => {
         const say = text => fourHzText(w.name, text, 'Four Hertz');
-        const label = text => fourHzText(w.name, text, 'FourHz');
+        const label = text => fourHzText(w.name, text, BRAND_SHOWN());
         const voice = list => {
           const result = lines(list).map(say);
           if (w.name === 'fourhz' && language === 'zh-CN')

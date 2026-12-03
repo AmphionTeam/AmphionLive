@@ -2602,12 +2602,13 @@ function sceneOpener(plan) {
   const workspace = plan.target.workspace;
   if (plan.service || !workspace || !plan.pageToolsOnly) return '';
   const zh = plan.promptLanguage === 'zh';
+  const title = spokenTitle(workspace);
   if (workspace.game) {
-    return zh ? `（通话切换到了「${workspace.title}」，这个游戏就在对话旁边。用一句话跟用户打个招呼，说说怎么玩。）`
-      : `(The call moved to ${workspace.title}, a game shown beside this conversation. Greet the user in one short sentence and say how to play.)`;
+    return zh ? `（通话切换到了「${title}」，这个游戏就在对话旁边。用一句话跟用户打个招呼，说说怎么玩。）`
+      : `(The call moved to ${title}, a game shown beside this conversation. Greet the user in one short sentence and say how to play.)`;
   }
-  return zh ? `（通话切换到了 ${workspace.title}，这个网站开在对话旁边的首页上。用一句话跟用户打个招呼，说说这是什么网站、可以问些什么。）`
-    : `(The call moved to ${workspace.title}, a website open beside this conversation on its home page. Greet the user in one `
+  return zh ? `（通话切换到了 ${title}，这个网站开在对话旁边的首页上。用一句话跟用户打个招呼，说说这是什么网站、可以问些什么。）`
+    : `(The call moved to ${title}, a website open beside this conversation on its home page. Greet the user in one `
       + 'short sentence: say what the site is and what they can ask about it.)';
 }
 
@@ -3638,6 +3639,11 @@ function callDescription(current) {
   return `${scene}, ${current.computer ? 'delegating to the backend' : 'no delegation'}`;
 }
 
+/** A scene's title as the voice model should say it: the 4Hz site is "Four Hertz" aloud (as "FourHz" it was misread). */
+function spokenTitle(workspace) {
+  return workspace.name === 'fourhz' ? 'Four Hertz, fourhz.ai' : workspace.title;
+}
+
 /** The scenes a call can go to, as change_setting and guessScene know them: {name, title, kind, workspace?}. */
 function sceneEntries() {
   const holdsCall = w => !methods.local || w.live || demoHasPageTools({workspace: w.name});
@@ -3661,7 +3667,7 @@ function appToolChoices() {
   const kinds = {site: 'website', game: 'game', build: 'new project', local: 'folder'};
   const holdsCall = w => !methods.local || w.live || demoHasPageTools({workspace: w.name});
   const scenes = [named('plain', tr('demo.plainCall')),
-    ...(demoReadOnly() ? demoWorkspaces().filter(holdsCall).map(w => named(w.name, w.title, kinds[w.kind])) : []),
+    ...(demoReadOnly() ? demoWorkspaces().filter(holdsCall).map(w => named(w.name, spokenTitle(w), kinds[w.kind])) : []),
     ...localWorkspaces().map(w => named(w.name, w.title, kinds.local)),
     ...(serviceStores('en').length + serviceStores('zh').length
       ? [named('service_call', tr('ws.serviceTitle'), 'phone call to a store')] : [])];
@@ -4279,7 +4285,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v83';
+const WEB_VERSION = 'v84';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

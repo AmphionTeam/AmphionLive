@@ -23,7 +23,7 @@ it('opens a bundled site page in the browser without calling the live workspace 
   }
 });
 
-it.each(['zh-CN', 'en'])('uses the FourHz brand pronunciation on the Chinese demo (%s)', async locale => {
+it.each(['zh-CN', 'en'])('says the 4Hz brand as Four Hertz and shows it as the language writes it (%s)', async locale => {
   const brand = {workspace: 'fourhz'};
   const source = '4Hz 的产品，见 fourhz.ai。模型 fourhz-focus，采样率为 44Hz。';
   const catalog = {preview_port: 8799, workspaces: [{
@@ -40,7 +40,7 @@ it.each(['zh-CN', 'en'])('uses the FourHz brand pronunciation on the Chinese dem
     const site = await import('../harness/hosts/web/workspace-preview.js');
     await site.loadDemoWorkspaces();
     const chinese = locale === 'zh-CN';
-    const spoken = chinese ? 'Four Hertz' : '4Hz';
+    const spoken = 'Four Hertz';
     const pageText = source.replace('4Hz', spoken);
     expect(site.demoWorkspace(brand)?.tagline).toContain(chinese ? 'FourHz' : '4Hz');
     for (const delegating of [true, false])
@@ -51,7 +51,7 @@ it.each(['zh-CN', 'en'])('uses the FourHz brand pronunciation on the Chinese dem
     expect(result.text).toBe(pageText);
     const found = await site.searchSite(site.demoWorkspace(brand), spoken, chinese ? 'zh' : 'en');
     expect(found[0].excerpt).toBe(pageText);
-    expect(site.siteCaption(brand, '看看 Four Hertz。')).toBe(chinese ? '看看 FourHz。' : '看看 Four Hertz。');
+    expect(site.siteCaption(brand, '看看 Four Hertz。')).toBe(chinese ? '看看 FourHz。' : '看看 4Hz。');
     expect(site.siteCaption({workspace: 'other'}, '频率为 4Hz')).toBe('频率为 4Hz');
   } finally {
     vi.unstubAllGlobals();
