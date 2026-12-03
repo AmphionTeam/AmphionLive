@@ -30,8 +30,8 @@ const LAYER = join(REPO, 'deploy/h20/web');
 const LOCAL_ONLY = new Set(['serve.mjs', 'control.mjs', 'local-agents.mjs', 'mock_server.mjs', 'bundled-workspaces.mjs', 'serving-prompts.mjs',
   'package.json', 'node_modules', 'orb-lab.html', 'orb-lab.css', 'orb-lab.js']);
 // Demos whose online copy (workspace_service.py's templates) is not the repo's yet: their description stays the online
-// one, which matches the game it serves. Robot Yard online is still the box puzzle.
-const ONLINE_ABOUT = new Set(['robot-yard']);
+// one, which matches the game it serves. None since 2026-12-03, when Robot Yard online became the repo's chase game.
+const ONLINE_ABOUT = new Set([]);
 const CONTRACT = 'frontend_contract_v5_1.json'; // DUPLEX_MODEL_CONTRACT_FILE on H20
 
 const out = process.argv[2];
