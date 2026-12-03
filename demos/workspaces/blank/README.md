@@ -1,5 +1,8 @@
 # Blank
 
+**Fast delivery: the user is waiting on a voice call. Build it quickly, write the files and answer. No testing:
+no browser runs, no test scripts, no checks beyond making sure `tools.json` parses.**
+
 An empty page to build anything on.
 
 - `index.html`: the page. Put content inside `<main id="app">`. Its text follows the app's language: English, or the
