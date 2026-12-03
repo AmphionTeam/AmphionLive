@@ -2079,7 +2079,7 @@ function sessionPlan(target = selectedTarget()) {
  * what the agent has: no app the agent has no connector for.
  */
 function localAgentLine(agent) {
-  const name = agent.host === 'codex' ? 'Codex CLI' : 'Pi';
+  const name = {codex: 'Codex CLI', dsh: 'DSH'}[agent.host] ?? 'Pi';
   const apps = agent.apps ? ", and the user's signed-in Chrome and desktop apps" : '';
   return `Your background agent is ${name} on the user's computer, with the user's files, command line and network${apps}. `
     + "Hand it any request about the user's files, projects, notes, apps, accounts or anything to look up, even one you "
@@ -3517,6 +3517,12 @@ async function pasteVoice(file) {
     return;
   }
   if (call !== current) return;
+  // The clip of the voice already in use (pasted again, or the saved one): nothing to switch, nothing to tell the model,
+  // which took such a note for a new request and handed it off.
+  if (current.voice === 'clone' && current.cloneSent?.pcm === sample.pcm) {
+    addCaption('system', tr('caption.voiceAlready'));
+    return;
+  }
   current.pastedVoice = sample;
   const name = file.name || tr('voice.pastedName');
   const cap = addCaption('user', tr('caption.pastedAudio', {name, seconds: sample.seconds}));
@@ -4185,7 +4191,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v79';
+const WEB_VERSION = 'v80';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

@@ -6,7 +6,7 @@
  *
  *   GET  /control/agents                          -> {ok, folder, agents: [{id, name, ready, version?, reason?, apps?}]}
  *                                                    (apps: Codex has its Chrome, browser or computer-use plugin on)
- *   POST /control/agents/<pi|codex>/tasks {call, text, workspace?}
+ *   POST /control/agents/<pi|codex|dsh>/tasks {call, text, workspace?}
  *                                                 -> {ok, task_id, steered}: a new task, or the running one steered
  *   GET  /control/agents/events?call=&after=      -> {ok, events, next}: the call's records after `after`, waiting up to
  *                                                    25 s for one; a task.update, or a task.result whose `text` is what
@@ -21,6 +21,8 @@
  *   Codex CLI: `codex app-server` (`codex app-server generate-json-schema`), one thread per call in a workspace-write
  *     sandbox, approvals on request and each one decided by Codex's own auto-review: never full access. Its hooks are
  *     off, so the LiveCode plugin's voice hooks stay out too.
+ *   DSH (DeepSeek Harness): `dsh --profile headless --json`, one run per task with the task on stdin, the call's
+ *     session carried from run to run (--session-id). Its model and keys are the user's DSH profile's.
  */
 import {execFile, spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
@@ -28,7 +30,7 @@ import {mkdir, readFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 
-const BACKENDS = {pi: {name: 'Pi', command: 'pi'}, codex: {name: 'Codex CLI', command: 'codex'}};
+const BACKENDS = {pi: {name: 'Pi', command: 'pi'}, codex: {name: 'Codex CLI', command: 'codex'}, dsh: {name: 'DSH', command: 'dsh'}};
 const WAIT_MS = 25_000; // a long poll answers within this
 const UPDATE_MS = 300; // task.update records at most this often while a task streams
 const KEEP_EVENTS = 400; // per call, for a page that polls again after a hiccup
@@ -308,7 +310,101 @@ function codexDriver(call, on, {spawnImpl, env}) {
   };
 }
 
-const DRIVERS = {pi: piDriver, codex: codexDriver};
+/** One step on the card for a DSH tool call. */
+function dshStep(tool, input = {}) {
+  const name = String(tool ?? '').toLowerCase();
+  const path = input.path ?? input.file_path ?? input.filePath ?? '';
+  if (/bash|shell|exec|command/.test(name)) return ['run', input.command ?? input.cmd ?? tool];
+  if (/write|edit|patch/.test(name)) return ['edit', `${/write/.test(name) ? 'Write' : 'Edit'} ${path}`];
+  if (/read|view/.test(name)) return ['read', `Read ${path}`];
+  if (/grep|glob|find|search|^ls$/.test(name)) return ['search', `${tool} ${input.pattern ?? input.query ?? path}`];
+  return ['other', tool];
+}
+
+/**
+ * DSH headless (dsh-headless's JSON run events: session, status, text, tool_call, tool_result, final, error). A run
+ * answers one task and exits, so each task is a run, in the call's folder, continuing the call's session. A run takes
+ * no new input: a new instruction stops it and starts the next run in the same session with the instruction.
+ */
+function dshDriver(call, on, {spawnImpl, env}) {
+  let session;
+  let child;
+  let run; // the run going on: {said, final, error, stderr, tools, settled, stopping, replaced}
+  const begin = prompt => {
+    const mine = {said: '', final: '', error: '', stderr: '', tools: new Map(), settled: false, stopping: false, replaced: false};
+    run = mine;
+    const proc = spawnImpl('dsh', ['--profile', 'headless', '--json', ...(session ? ['--session-id', session] : []), '-'],
+      {cwd: call.folder, env, stdio: ['pipe', 'pipe', 'pipe']});
+    child = proc;
+    const settle = (status, text) => {
+      if (mine.settled || mine.replaced) return;
+      mine.settled = true;
+      on.settled(status, text);
+    };
+    proc.stdin.on('error', () => undefined);
+    proc.stderr.setEncoding('utf8');
+    proc.stderr.on('data', chunk => (mine.stderr = tail(mine.stderr + chunk, 2000)));
+    proc.on('error', e => settle('failed', `DSH could not start: ${e.message}`));
+    proc.on('exit', code => {
+      if (mine.stopping) settle('stopped', mine.final);
+      else if (mine.final) settle('done', mine.final);
+      else settle('failed', mine.error || `DSH stopped (exit ${code}). ${clip(mine.stderr.trim().split('\n').pop(), 200)}`);
+    });
+    readRecords(proc.stdout, record => {
+      if (mine.replaced) return;
+      switch (record.type) {
+        case 'session':
+          if (typeof record.sessionId === 'string') session = record.sessionId;
+          break;
+        case 'text':
+          if (record.text) on.said(mine.said = mine.said ? `${mine.said}\n${record.text}` : record.text);
+          break;
+        case 'tool_call':
+          mine.tools.set(record.callId, record);
+          on.step(...dshStep(record.tool, record.input));
+          break;
+        case 'tool_result': {
+          const started = mine.tools.get(record.callId);
+          mine.tools.delete(record.callId);
+          const name = String(started?.tool ?? '').toLowerCase();
+          const path = started?.input?.path ?? started?.input?.file_path ?? started?.input?.filePath;
+          if (/bash|shell|exec|command/.test(name)) on.output(String(record.result ?? ''));
+          if (/write|edit|patch/.test(name) && path && record.status !== 'error') on.file(path);
+          break;
+        }
+        case 'final':
+          mine.final = String(record.text ?? '');
+          break;
+        case 'error':
+          mine.error = String(record.message ?? 'DSH failed');
+          break;
+      }
+    });
+    proc.stdin.end(prompt);
+  };
+  return {
+    start: begin,
+    steer(text) {
+      if (run && !run.settled) {
+        run.replaced = true;
+        child?.kill();
+      }
+      begin(taskPrompt(`A new instruction for the task you were working on: ${text}`));
+    },
+    cancel() {
+      if (run && !run.settled) {
+        run.stopping = true;
+        child?.kill();
+      }
+    },
+    close() {
+      child?.kill();
+    },
+    kill: () => child?.kill(),
+  };
+}
+
+const DRIVERS = {pi: piDriver, codex: codexDriver, dsh: dshDriver};
 
 class AgentError extends Error {
   constructor(status, code, message) {
@@ -507,7 +603,7 @@ export function createLocalAgents({gate, folderOf = async () => undefined, home 
     const {pathname} = url;
     const {method} = request;
     if (pathname === '/control/agents' && method === 'GET') return agents();
-    const start = /^\/control\/agents\/(pi|codex)\/tasks$/.exec(pathname);
+    const start = /^\/control\/agents\/(pi|codex|dsh)\/tasks$/.exec(pathname);
     if (start && method === 'POST') return startTask(start[1], await readBody(request));
     if (pathname === '/control/agents/events' && method === 'GET')
       return events(url.searchParams.get('call') ?? '', Number(url.searchParams.get('after')) || 0);

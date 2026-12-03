@@ -126,7 +126,7 @@ as soon as the page starts. With an AmphionLive model server, voice can browse
 fourhz.ai (a copy of 4Hz's site: its products, pricing and the API docs of each product, 32 pages it
 can open, read and search) and play Robot Yard using their built-in tools. The blank project is a
 working copy in `~/AmphionLive/blank`, made from the starter the first time it is shown: with Delegation
-ability on and Pi or Codex as the backend, the agent builds in it while you talk, and the preview follows.
+ability on and Pi, Codex or DSH as the backend, the agent builds in it while you talk, and the preview follows.
 **Reset** beside the project puts the starter back (it needs the Local setup link); the project as it
 was is kept in `~/AmphionLive/.reset/` (the last five).
 

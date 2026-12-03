@@ -41,6 +41,32 @@ class FakeChild extends EventEmitter {
   }
 }
 
+/** DSH headless: the task on stdin; when it ends, a run's JSON events, then exit 0. */
+class DshChild extends EventEmitter {
+  stdin = new PassThrough();
+  stdout = new PassThrough();
+  stderr = new PassThrough();
+  task = '';
+  constructor(readonly file: string, readonly args: string[], readonly cwd: string) {
+    super();
+    this.stdin.setEncoding('utf8');
+    this.stdin.on('data', (chunk: string) => (this.task += chunk));
+    this.stdin.on('finish', () => {
+      const send = (record: Message) => this.stdout.write(`${JSON.stringify(record)}\n`);
+      send({type: 'session', sessionId: 'sess-1', cwd});
+      send({type: 'status', phase: 'turn_start', turn: 1});
+      send({type: 'text', text: 'Writing the page.'});
+      send({type: 'tool_call', callId: 'k1', tool: 'write', input: {path: 'index.html'}});
+      send({type: 'tool_result', callId: 'k1', status: 'completed', result: 'ok'});
+      send({type: 'final', text: 'Made index.html.'});
+      setTimeout(() => this.emit('exit', 0), 20);
+    });
+  }
+  kill() {
+    this.emit('exit', null);
+  }
+}
+
 /** Pi's RPC: a prompt runs a bash step and a write, then answers; with `hold`, it waits for steer or abort first. */
 function pi(hold = false) {
   let steered = '';
@@ -90,6 +116,7 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
   let server: Server;
   let base: string;
   const children: FakeChild[] = [];
+  const dshRuns: DshChild[] = [];
   let piHolds = false;
   let refuse: [number, string, string] | undefined;
 
@@ -108,6 +135,11 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
         return 'Logged in using ChatGPT\n';
       },
       spawnImpl(file: string, args: string[], options: {cwd: string}) {
+        if (file === 'dsh') {
+          const run = new DshChild(file, args, options.cwd);
+          dshRuns.push(run);
+          return run;
+        }
         const child = new FakeChild(file, args, options.cwd, file === 'pi' ? pi(piHolds) : codex);
         children.push(child);
         return child;
@@ -138,7 +170,7 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
 
   it('lists the agents that can take tasks', async () => {
     const data = await (await fetch(`${base}/control/agents`)).json();
-    expect(data.agents.map((agent: Message) => [agent.id, agent.ready])).toEqual([['pi', true], ['codex', true]]);
+    expect(data.agents.map((agent: Message) => [agent.id, agent.ready])).toEqual([['pi', true], ['codex', true], ['dsh', true]]);
     expect(data.agents.find((agent: Message) => agent.id === 'codex').apps).toBe(true);
     expect(data.folder).toBe(join(home, 'AmphionLive'));
   });
@@ -156,6 +188,26 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
     expect(last).toMatchObject({task_id: started.task_id, status: 'done', files: [{path: 'index.html'}], output: 'README.md'});
     expect(last.steps.map((step: Message) => step.kind)).toEqual(['run', 'edit']);
     expect(records.at(-1)).toMatchObject({type: 'task.result', status: 'done', text: 'result done\nMade index.html.'});
+  });
+
+  it('runs a DSH task headless in the folder of the call, and goes on in its session', async () => {
+    const first = await post('/control/agents/dsh/tasks', {call: 'dsh-1', text: 'make a page', workspace: 'site'});
+    expect(first).toMatchObject({ok: true, steered: false});
+    let records = await untilResult('dsh-1');
+    const run = dshRuns.at(-1)!;
+    expect(run.args).toEqual(['--profile', 'headless', '--json', '-']);
+    expect(run.cwd).toBe(home);
+    expect(run.task).toMatch(/^make a page\n\n\(Asked by voice/);
+    const last = records.filter(record => record.type === 'task.update').at(-1)!;
+    expect(last).toMatchObject({task_id: first.task_id, status: 'done', files: [{path: 'index.html'}]});
+    expect(last.steps.map((step: Message) => step.kind)).toEqual(['edit']);
+    expect(records.at(-1)).toMatchObject({type: 'task.result', status: 'done', text: 'result done\nMade index.html.'});
+    // A follow-up on the same call continues the session the first run made.
+    const after = records.at(-1)!.seq;
+    await post('/control/agents/dsh/tasks', {call: 'dsh-1', text: 'make it blue'});
+    records = await untilResult('dsh-1', after);
+    expect(dshRuns.at(-1)!.args).toEqual(['--profile', 'headless', '--json', '--session-id', 'sess-1', '-']);
+    expect(records.at(-1)).toMatchObject({type: 'task.result', status: 'done'});
   });
 
   it('steers the running task with a new instruction, and stops it on cancel', async () => {
