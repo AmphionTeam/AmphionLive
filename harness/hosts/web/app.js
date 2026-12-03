@@ -2103,12 +2103,11 @@ function targetLabel(target) {
 }
 
 /**
- * When the model stops for the user, sent with every call (the model server's per-call decode settings). On H20 on
- * 2026-12-03 the model talked on through 128 of 156 talk-overs of 1.2 s or more, all the user (their audio did not
- * correlate with its own, < 0.2), its yield score under the 0.012 threshold and mostly near zero. A lower threshold
- * catches the near misses (0.0061 in a store's call); after 1 s of the user talking over a reply, it stops anyway.
+ * When the model stops for the user, sent with every call (the model server's per-call decode settings): a yield
+ * threshold under H20's 0.012, which a store's call missed an interruption by (its score peaked at 0.0061). The stop
+ * after a second of talking over a reply (force_yield_after) stays off: the model decides.
  */
-const INTERRUPTION = {yield_threshold: 0.005, force_yield_after: 1.0};
+const INTERRUPTION = {yield_threshold: 0.005};
 
 /** A call made from `plan` (sessionPlan). */
 function startCallWith(plan, {stay = false} = {}) {
@@ -4186,7 +4185,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v78';
+const WEB_VERSION = 'v79';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
