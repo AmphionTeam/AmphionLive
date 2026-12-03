@@ -24,9 +24,10 @@
  *   DSH (DeepSeek Harness): `dsh --profile headless --json`, one run per task with the task on stdin, the call's
  *     session carried from run to run (--session-id). Its model and keys are the user's DSH profile's.
  * Which model they run, and how hard it reasons, can be set for the page's tasks alone (the user's own Pi and DSH keep
- * their settings): `agents` in the LiveCode config, read at each task, e.g.
- *   {"agents": {"pi": {"model": "deepseek/deepseek-flash", "thinking": "low"},
- *               "dsh": {"provider": "deepseek-official", "model": "deepseek-flash", "reasoningEffort": "low"}}}
+ * their settings): agents.json beside the LiveCode config (not in config.json, whose fields every host checks), read at
+ * each task, e.g.
+ *   {"pi": {"model": "deepseek/deepseek-flash", "thinking": "low"},
+ *    "dsh": {"provider": "deepseek-official", "model": "deepseek-flash", "reasoningEffort": "low"}}
  */
 import {execFile, spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';

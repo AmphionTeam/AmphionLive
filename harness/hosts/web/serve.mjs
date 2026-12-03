@@ -117,9 +117,9 @@ const bundledWorkspaces = await openBundledWorkspaces({store: join(dirname(contr
 const prompts = await servingPrompts(option('--contract', 'frontend_contract_v5_1.json'));
 // The voice model's delegated tasks, run by Pi or Codex CLI here; a call about an added folder works in that folder.
 const localAgents = createLocalAgents({gate: request => control.gate(request),
-  // The page's agents' model and reasoning (`agents` in the LiveCode config), read at each task.
+  // The page's agents' model and reasoning: agents.json beside the LiveCode config (whose own fields every host checks).
   async agentSettings() {
-    return JSON.parse(await readFile(control.configPath, 'utf8').catch(() => '{}') || '{}').agents ?? {};
+    return JSON.parse(await readFile(join(dirname(control.configPath), 'agents.json'), 'utf8').catch(() => '{}') || '{}');
   },
   async folderOf(name) {
   const copy = await bundledWorkspaces?.folderOf(name);
