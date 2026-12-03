@@ -368,9 +368,9 @@ class MockSession {
     const tool = this.toolDefs.find(t => t?.name === 'change_setting');
     const list = /scene: (.*?)\. delegation:/.exec(tool?.description ?? '')?.[1] ?? '';
     const lower = text.toLowerCase();
-    for (const item of list.split(', ')) {
-      const [, name, title] = /^([\w-]+)(?: \((.*)\))?$/.exec(item.trim()) ?? [];
-      if (name && name !== 'plain' && [name, title].some(id => id && lower.includes(id.toLowerCase()))) return name;
+    // Each scene is a name with what it is in brackets: "fourhz (fourhz.ai, website)".
+    for (const [, name, about] of list.matchAll(/([\w-]+)(?: \(([^)]*)\))?/g)) {
+      if (name !== 'plain' && [name, ...(about ?? '').split(', ')].some(id => id && lower.includes(id.toLowerCase()))) return name;
     }
     return /普通|plain/i.test(text) ? 'plain' : undefined;
   }

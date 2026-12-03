@@ -3186,8 +3186,9 @@ async function runClientTool(current, session, frame) {
     && demoSessionTools(current.agent).some(tool => tool.name === frame.name)) return runFolderTool(current, session, frame);
   if (frame.name === 'delegate' && !current.computer && !(current.pageToolsOnly && demoHasPageTools(current.agent))) {
     // A call with this page's tools but no backend: say so, so the model can tell the user how to turn it on.
-    const text = 'result failed\nDelegation is off for this call: no backend agent is attached. Tell the user briefly '
-      + 'that they can switch on Delegation ability in Chat (it needs a backend; Settings, Backend) for the next conversation.';
+    const text = `result failed\nDelegation is off for this call: no backend agent is attached.${switchHint(current)} Otherwise `
+      + 'tell the user briefly that they can switch on Delegation ability in Chat (it needs a backend; Settings, Backend) for '
+      + 'the next conversation.';
     session.sendToolResult(text);
     toolCaption(frame, {state: 'refused', result: text, note: tr('tool.noBackend')});
     return;
@@ -3532,12 +3533,18 @@ function callDescription(current) {
  * blank project is a read-only preview here, with no tools), so "a new project" goes to a folder of the user's.
  */
 function appToolChoices() {
-  const named = (name, title) => (title && title.toLowerCase() !== name.toLowerCase() ? `${name} (${title})` : name);
+  // Each scene with its title where that differs, and what kind it is, so "the company website" finds the site.
+  const named = (name, title, kind) => {
+    const words = [title && title.toLowerCase() !== name.toLowerCase() ? title : '', kind].filter(Boolean);
+    return words.length ? `${name} (${words.join(', ')})` : name;
+  };
+  const kinds = {site: 'website', game: 'game', build: 'new project', local: 'folder'};
   const holdsCall = w => !methods.local || w.live || demoHasPageTools({workspace: w.name});
   const scenes = [named('plain', tr('demo.plainCall')),
-    ...(demoReadOnly() ? demoWorkspaces().filter(holdsCall).map(w => named(w.name, w.title)) : []),
-    ...localWorkspaces().map(w => named(w.name, w.title)),
-    ...(serviceStores('en').length + serviceStores('zh').length ? [named('service_call', tr('ws.serviceTitle'))] : [])];
+    ...(demoReadOnly() ? demoWorkspaces().filter(holdsCall).map(w => named(w.name, w.title, kinds[w.kind])) : []),
+    ...localWorkspaces().map(w => named(w.name, w.title, kinds.local)),
+    ...(serviceStores('en').length + serviceStores('zh').length
+      ? [named('service_call', tr('ws.serviceTitle'), 'phone call to a store')] : [])];
   // The talker's own voice is default to the model; clone always (audio pasted on the call makes one).
   return {voices: ['default', ...VOICES.slice(1).map(v => v.id), 'clone'], scenes};
 }
@@ -3651,8 +3658,8 @@ function runServiceTool(current, session, frame) {
   const result = frame.name === 'delegate' ? undefined : current.serviceBackend.run(frame.name, frame.arguments ?? {});
   if (!result) {
     const names = current.service.tools.map(tool => tool.name).join(', ');
-    const text = `result failed\nThere is no computer on this call. Use the store's tools (${names}), `
-      + 'or tell the caller briefly that this cannot be done on the phone.';
+    const text = `result failed\nThere is no computer on this call.${switchHint(current)} Otherwise use the store's tools `
+      + `(${names}), or tell the caller briefly that this cannot be done on the phone.`;
     session.sendToolResult(text);
     toolCaption(frame, {state: 'refused', result: text, note: tr('tool.serviceRefused')});
     return;
@@ -3702,12 +3709,22 @@ function renderCallPrompt(current, info) {
 const GAME_LOOKS_PER_REQUEST = 3;
 const GAME_READ_TOOLS = new Set(['look']);
 
+/**
+ * For a hand-off refused on a call that can change scene: what was asked may be another scene (on 2026-12-03 a store's
+ * model handed off "the next scenario is touring a website" and apologised), so the refusal names change_setting.
+ */
+function switchHint(current) {
+  if (!current.tools?.some(tool => tool.name === 'change_setting')) return '';
+  return ' If the user wants to go somewhere else (a website, a game, a plain call, a new project), move the call there now '
+    + `with change_setting (name: scene; value: one of ${appToolChoices().scenes.join(', ')}).`;
+}
+
 /** A game call (demoIsGame): the game page in the call's preview runs it; its JSON result goes back to the model. */
 async function runGameTool(current, session, frame) {
   if (frame.name === 'delegate') {
     const names = demoSessionTools(current.agent).map(tool => tool.name).join(', ');
-    const text = `result failed\nThere is no computer on this call. Use the game tools (${names}), `
-      + 'or tell the user briefly that the game cannot do that.';
+    const text = `result failed\nThere is no computer on this call.${switchHint(current)} Otherwise use the game tools `
+      + `(${names}), or tell the user briefly that the game cannot do that.`;
     session.sendToolResult(text);
     toolCaption(frame, {state: 'refused', result: text, note: tr('tool.gameRefused')});
     return;
@@ -4139,7 +4156,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v74';
+const WEB_VERSION = 'v75';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
