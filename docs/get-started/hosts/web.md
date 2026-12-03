@@ -110,7 +110,9 @@ the call itself where the model server can (from the next reply): `default`, the
 voice, or `clone`. Paste or drop an audio file during a call (up to 6 s of speech is kept): the
 assistant speaks in that voice from its next reply, and the clip becomes the voice clone, as one
 uploaded in Settings would.
-Scene and delegation apply to the next conversation.
+A scene changes at once: the assistant says so, then the call goes on in that scene as a new conversation (a
+service call picks up as the store; the call's clock and captions carry on). Delegation applies to the next
+conversation.
 
 The page is in English or Chinese. It follows the browser's languages, falling back to
 English; **Language** at the top right overrides that and is remembered in this browser. The
