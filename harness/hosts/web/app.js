@@ -2462,8 +2462,11 @@ const SWITCH_WAIT_MS = 8000; // the longest a switch waits for that line
  * {error} when the call cannot go on in that scene now, with `before` (sceneChoice) picked again.
  */
 function switchScene(current, before) {
-  // A delegation choice made on this call (change_setting delegation) is the next conversation's, which this is.
-  ({mode, execution} = restoreMode(pref, PREFS));
+  // A delegation choice made on this call (change_setting delegation) is the next conversation's, which this is; as in
+  // setMode, there is no delegation without a backend to hand work to.
+  const saved = restoreMode(pref, PREFS);
+  execution = saved.execution;
+  mode = saved.mode === 'delegation' && (agentsAvailable || agentsLoading) ? 'delegation' : 'qa';
   const target = selectedTarget();
   if (target.workspace) delegateIn(target.workspace);
   const plan = sessionPlan(target);
@@ -4126,7 +4129,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v71';
+const WEB_VERSION = 'v72';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
