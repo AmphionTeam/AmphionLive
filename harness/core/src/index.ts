@@ -46,6 +46,7 @@ export {
   LONG_PASTE_CHARS,
   SUMMARY_MAX_CHARS,
   TYPING_NOTICE_MS,
+  attachPastes,
   expandPastes,
   imageRefs,
   pasteRefs,

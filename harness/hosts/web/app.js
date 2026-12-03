@@ -11,6 +11,7 @@ import {CALLS_PATH, callRoute, MyCallsView} from './my-calls.js';
 import {ControlApi, ControlView, hostState, takeControlToken} from './control.js';
 import {VoiceprintView} from './voiceprint.js';
 import {attachActivity, hasSummary, renderActivity} from './task-card.js';
+import {withUserTexts} from './paste-refs.js';
 import {icon, mountIcons} from './ui-icons.js';
 import {WorkspacePreview, answerFromSite, canAddWorkspaces, demoAutoApproves, demoHasPageTools, demoIsGame, demoRank, demoReadOnly,
   demoSessionTools, demoVoiceInstructions, demoWorkspace, demoWorkspaces, loadDemoWorkspaces, localWorkspaces, reloadDemoWorkspaces,
@@ -3138,8 +3139,10 @@ async function runLocalDelegate(current, session, frame) {
   if (current.lastDelegate?.text === request && Date.now() - current.lastDelegate.at < 5000) return;
   current.lastDelegate = {text: request, at: Date.now()};
   try {
+    // The agent cannot see the call: the texts the user typed or pasted go with the task (paste-refs.js).
+    const task = withUserTexts(request, session.userTexts ?? [], current.deliveredTexts ??= new Set());
     const started = await controlApi.call('POST', `/control/agents/${current.computer.host}/tasks`,
-      {call: current.localCall, text: request, workspace: current.computer.workspace});
+      {call: current.localCall, text: task, workspace: current.computer.workspace});
     if (call !== current) return;
     current.localTask = started.task_id;
     toolCaption(frame, {state: 'delegated'});
@@ -3946,7 +3949,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v69';
+const WEB_VERSION = 'v70';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

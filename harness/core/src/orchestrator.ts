@@ -7,7 +7,7 @@ import {
   LONG_PASTE_CHARS,
   SUMMARY_MAX_CHARS,
   TYPING_NOTICE_MS,
-  expandPastes,
+  attachPastes,
   imageRefs,
   pasteRefs,
 } from './user-input.js';
@@ -256,6 +256,8 @@ export class Orchestrator {
   private readonly protocol: FrontendProtocol;
   // Typed text and images, numbered as the voice model saw them.
   private readonly pastes = new Map<number, string>();
+  /** Pastes the coding agent has been given, named or attached to a delegation. */
+  private readonly deliveredPastes = new Set<number>();
   private readonly images = new Map<number, ImageInput>();
   private imageCount = 0;
   private typingTimer: NodeJS.Timeout | undefined;
@@ -1321,8 +1323,8 @@ export class Orchestrator {
   }
 
   /**
-   * The instruction with its `[paste #n]` texts put back and the images it
-   * names, or undefined when it names input that never arrived.
+   * The instruction with its `[paste #n]` texts put back, any paste the agent has not been given
+   * yet after it, and the images it names; undefined when it names input that never arrived.
    */
   private attachments(text: string): {text: string; images: ImageInput[]} | undefined {
     if (!this.protocol.userInput) return {text, images: []};
@@ -1330,7 +1332,9 @@ export class Orchestrator {
     if (pasteRefs(text).some(n => !this.pastes.has(n)) || images.includes(undefined)) {
       return undefined;
     }
-    return {text: expandPastes(text, this.pastes), images: images as ImageInput[]};
+    const attached = attachPastes(text, this.pastes, this.deliveredPastes);
+    for (const n of attached.delivered) this.deliveredPastes.add(n);
+    return {text: attached.text, images: images as ImageInput[]};
   }
 
   /**

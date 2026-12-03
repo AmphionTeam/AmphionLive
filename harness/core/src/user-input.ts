@@ -47,3 +47,23 @@ export function expandPastes(text: string, pastes: ReadonlyMap<number, string>):
   if (used.length === 0) return text;
   return [body, ...used.map(n => `Pasted text #${n}:\n${pastes.get(n)}`)].join('\n\n');
 }
+
+/**
+ * The delegation with every paste the coding agent has not been given yet: the ones it names, as
+ * expandPastes writes them, then the rest once. The voice model sometimes refers to a paste in words
+ * ("the script I just sent you") without `[paste #n]`; the H20 gateway hands each typed text to its
+ * agent anyway, and this does the same for the local hosts. `delivered` holds the numbers the agent
+ * already has; the result lists the ones it has now.
+ */
+export function attachPastes(
+  text: string,
+  pastes: ReadonlyMap<number, string>,
+  delivered: ReadonlySet<number>
+): {text: string; delivered: number[]} {
+  const named = [...new Set(pasteRefs(text))].filter(n => pastes.has(n));
+  const pending = [...pastes.keys()].filter(n => !delivered.has(n) && !named.includes(n));
+  const earlier = pending.map(
+    n => `Pasted text #${n} (sent earlier in this conversation):\n${pastes.get(n)}`
+  );
+  return {text: [expandPastes(text, pastes), ...earlier].join('\n\n'), delivered: [...named, ...pending]};
+}
