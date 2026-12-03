@@ -15,6 +15,9 @@ const t = messages(TEXT);
 
 let data; // {prompt: {system_prompt, tools, contract}, stores: [...]}, or null outside a demo server
 
+/** The calls this page offers: ordering. The returns stores stay in the data, left out here. */
+const OFFERED_KINDS = new Set(['order']);
+
 export async function loadServiceCalls() {
   try {
     const response = await fetch('/demo/service-calls', {cache: 'no-cache'});
@@ -22,6 +25,7 @@ export async function loadServiceCalls() {
   } catch {
     data = null;
   }
+  if (Array.isArray(data?.stores)) data = {...data, stores: data.stores.filter(store => OFFERED_KINDS.has(store.kind))};
   return data;
 }
 
