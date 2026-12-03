@@ -43,10 +43,14 @@ export function servicePrompt(store) {
   return store.instructions;
 }
 
-/** A store's line saves nothing about its callers: the memory tool stays out of a service call (without_tools). */
-export const SERVICE_WITHOUT_TOOLS = ['memory'];
+/**
+ * A store's line saves nothing about its callers and hands nothing off: the memory and delegate tools stay out of a
+ * service call (without_tools). With delegate in, the store's model handed requests it could not serve to a computer
+ * that a store's call never has.
+ */
+export const SERVICE_WITHOUT_TOOLS = ['memory', 'delegate'];
 
-/** Every tool in the system message's tools block: the contract's (delegate; no memory), then the store's. */
+/** Every tool in the system message's tools block: the contract's (neither memory nor delegate), then the store's. */
 export function servicePromptTools(store) {
   return [...data.prompt.tools.filter(tool => !SERVICE_WITHOUT_TOOLS.includes(tool.name)), ...store.tools];
 }

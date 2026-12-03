@@ -3,7 +3,7 @@
 // full show the end of the line being said.
 import {describe, expect, it, vi} from 'vitest';
 // @ts-expect-error a plain browser module without types
-import {HELP_TOPICS, appSessionTools, helpEntry, runAppTool, sceneName} from '../harness/hosts/web/app-tools.js';
+import {HELP_TOPICS, appSessionTools, guessScene, helpEntry, runAppTool, sceneName} from '../harness/hosts/web/app-tools.js';
 // @ts-expect-error a plain browser module without types
 import {subtitleTail} from '../harness/hosts/web/workspace-preview.js';
 
@@ -76,6 +76,28 @@ describe('change_setting scene', () => {
     expect(sceneName('fourhz (fourhz.ai)')).toBe('fourhz');
     expect(sceneName('service_call（服务电话）')).toBe('service_call');
     expect(sceneName(' blank ')).toBe('blank');
+  });
+
+  it('finds the scene a value means by its words when it is no scene\'s name', () => {
+    const local = [{name: 'plain', title: 'Plain call', kind: 'plain'}, {name: 'fourhz', title: 'fourhz.ai', kind: 'site'},
+      {name: 'robot-yard', title: 'Robot Yard', kind: 'game'}, {name: 'blank', title: 'Blank project', kind: 'build'},
+      {name: 'service_call', title: 'Service call', kind: 'service'}];
+    const guess = (value: string, scenes = local) => guessScene(value, scenes)?.name;
+    expect(guess('voice_call')).toBe('service_call');
+    expect(guess('customer service phone call')).toBe('service_call');
+    expect(guess('客服电话')).toBe('service_call');
+    expect(guess('plain call')).toBe('plain');
+    expect(guess('普通通话')).toBe('plain');
+    expect(guess('website')).toBe('fourhz');
+    expect(guess('4Hz 官网')).toBe('fourhz');
+    expect(guess('new_project')).toBe('blank');
+    expect(guess('新项目')).toBe('blank');
+    expect(guess('robot game')).toBe('robot-yard');
+    expect(guess('weather')).toBeUndefined();
+    // Two sites and neither named: no guess, the model gets the list.
+    const hosted = [...local, {name: 'drwuz', title: 'drwuz.com', kind: 'site'}];
+    expect(guess('website', hosted)).toBeUndefined();
+    expect(guess('the 4hz website', hosted)).toBe('fourhz');
   });
 
   it('leaves a switch unanswered: the page answers by starting the new scene', () => {

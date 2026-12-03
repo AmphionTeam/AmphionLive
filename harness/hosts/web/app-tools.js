@@ -61,6 +61,36 @@ export function sceneName(value) {
   return String(value ?? '').replace(/\s*[（(][^()（）]*[)）]\s*$/, '').trim();
 }
 
+// What each kind of scene is called when the model does not use its name ("voice_call", "the website", "新项目"), in the
+// order they are tried: a plain call before the service call, so "plain call" stays plain.
+const SCENE_WORDS = [
+  ['plain', /\bplain\b|\bnormal\b|just talk|\bchat\b|普通|聊天/],
+  ['service', /\bservice\b|\bcustomer\b|\bstore\b|\bshop\b|\brestaurant\b|\border\b|\bphone\b|\bcall\b|客服|电话|服务|点餐|订餐/],
+  ['site', /web ?site|\bsite\b|\bweb\b|官网|网站|网页/],
+  ['build', /\bnew\b|\bblank\b|\bproject\b|\bbuild\b|新项目|项目|空白|新建/],
+  ['game', /\bgame\b|\brobot\b|游戏|机器人/],
+];
+
+/**
+ * The scene a change_setting value means when it is no scene's name or title: a scene its words name (4Hz is fourhz),
+ * else the one scene of the kind its words say. `scenes`: [{name, title, kind}], kind plain, service, site, game,
+ * build or local. Undefined when that is not clear (two sites and neither named): the model gets the list instead.
+ */
+export function guessScene(value, scenes) {
+  const text = String(value ?? '').toLowerCase().replace(/[_-]+/g, ' ');
+  const squash = id => String(id ?? '').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, '');
+  const flat = squash(text);
+  const named = scenes.filter(scene => [scene.name, scene.title, ...(scene.name === 'fourhz' ? ['4hz', 'fourhertz'] : [])]
+    .some(id => squash(id).length >= 3 && flat.includes(squash(id))));
+  if (named.length === 1) return named[0];
+  for (const [kind, words] of SCENE_WORDS) {
+    if (!words.test(text)) continue;
+    const ofKind = scenes.filter(scene => scene.kind === kind);
+    return ofKind.length === 1 ? ofKind[0] : undefined;
+  }
+  return undefined;
+}
+
 const truthy = value => ['on', 'true', '1', 'yes', 'enable', 'enabled'].includes(String(value).trim().toLowerCase());
 const falsy = value => ['off', 'false', '0', 'no', 'disable', 'disabled'].includes(String(value).trim().toLowerCase());
 

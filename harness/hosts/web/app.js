@@ -4,7 +4,7 @@ import {AudioIO, audioSupport} from './audio.js';
 import {OpusDownlink, OpusUplink, opusSupported} from './opus.js';
 import {Auth} from './auth.js';
 import {ORB_LOOKS, Orb} from './orb.js';
-import {APP_TOOL_NAMES, HELP_TOPICS, appSessionTools, helpEntry, runAppTool, sceneName} from './app-tools.js';
+import {APP_TOOL_NAMES, HELP_TOPICS, appSessionTools, guessScene, helpEntry, runAppTool, sceneName} from './app-tools.js';
 import {AdminView} from './admin.js';
 import {MemoryView} from './memory.js';
 import {CALLS_PATH, callRoute, MyCallsView} from './my-calls.js';
@@ -953,7 +953,9 @@ function selectWorkspace(workspace, agent) {
     // A build scene (the blank project, the to-do list ...) is built by the backend: picking one turns delegation on,
     // where a backend is there to do it (never a detour to its settings) and can work in it (the account's own copy;
     // a starter as it ships, as on serve.mjs, is read-only).
-    if (workspace.kind === 'build' && workspace.live && mode !== 'delegation' && !call && backendReady()) setDelegation(true);
+    // On also when it is nominally on with no agent behind it (the server agent picked on a page that has none).
+    if (workspace.kind === 'build' && workspace.live && (mode !== 'delegation' || !selectedAgent()?.online) && !call
+      && backendReady()) setDelegation(true);
     return;
   }
   // A demo deployment: the workspace is its computer.
@@ -1924,7 +1926,7 @@ function serverUrl() {
  * Starts a call to what Workspace has selected. `stay`: from the dock on another page, which stays in sight. `plain`:
  * a plain voice call instead, with no scene and no delegation (the orb on Settings, Help and the other pages).
  */
-function startCall({stay = false, plain = false} = {}) {
+function startCall({stay = false, plain = false, retried = false} = {}) {
   if (call) return;
   if (voice === 'clone' && !clone) {
     renderClone(tr('clone.needSample'), 'error');
@@ -1945,6 +1947,12 @@ function startCall({stay = false, plain = false} = {}) {
           readyNotice(hostedError || tr('hosted.connectFailed'), 'error');
         });
       }
+      return;
+    }
+    // A build project (the blank project) is built by the backend: with one there, delegation comes on for it, as
+    // picking it does, and the call starts. Once: a backend that still cannot work there leaves the notice below.
+    if (target.workspace.live && target.workspace.kind === 'build' && backendReady() && !retried) {
+      setDelegation(true).then(() => !call && startCall({stay, retried: true}));
       return;
     }
     const notice = tr(target.workspace.live ? methods.local ? 'demo.buildNeedsLocal' : 'demo.buildNeedsServer'
@@ -2042,15 +2050,19 @@ function sessionPlan(target = selectedTarget()) {
   const appTools = pageTools.length > 0;
   const tools = [...own, ...pageTools];
   // A plain call with no backend takes the Q&A prompt (identity first), not the delegation contract's. Those tools
-  // still need the contract, so the prompt goes as the call's whole instructions, and delegate stays out.
-  const qa = target.kind === 'plain' && !computer && tools.length > 0;
+  // still need the contract, so the prompt goes as the call's whole instructions, and delegate stays out. So does a
+  // site or a game run on its own tools with no computer (fourhz.ai, Robot Yard): delegation is off there, and the
+  // scene's own lines follow the Q&A prompt. A store's call leaves delegate out too (SERVICE_WITHOUT_TOOLS).
+  const ownToolsOnly = target.kind === 'demo' && !computer && (demoIsGame(agent) || demoHasPageTools(agent));
+  const qa = (target.kind === 'plain' || ownToolsOnly) && !computer && tools.length > 0;
+  const sceneLines = target.kind === 'plain' ? [] : demoVoiceInstructions(agent, Boolean(computer));
   const attachmentPrompt = promptLanguage === 'zh'
     ? '用户发来的文字是新的对话输入。结合之前说好的任务，直接给出完整结果。翻译、总结和改写由你直接完成。只有用户询问本应用如何使用时才查帮助。如果任务不明确，简短询问要怎么处理。'
     : 'Treat submitted text as a new user turn. Use the preceding request and give the full result. Translate, summarize or rewrite directly. Read app help only for a question about using this app. If the task is unclear, ask what to do with the text.';
   const plan = {target, callMode, sessionMode: callMode === 'delegation' || tools.length ? 'delegation' : 'qa', service: undefined,
-    agent, computer, pageToolsOnly, appTools, tools, memories: target.kind === 'plain' ? [] : demoVoiceInstructions(agent, Boolean(computer)),
-    instructions: qa ? qaInstructions(promptLanguage) : '', basePrompt: !qa, withoutTools: qa ? ['delegate'] : [], promptLanguage,
-    greeting: true};
+    agent, computer, pageToolsOnly, appTools, tools, memories: qa ? [] : sceneLines,
+    instructions: qa ? [qaInstructions(promptLanguage), ...sceneLines].join('\n') : '', basePrompt: !qa,
+    withoutTools: qa ? ['delegate'] : [], promptLanguage, greeting: true};
   if (plan.sessionMode === 'delegation') {
     if (qa) plan.instructions += '\n' + attachmentPrompt;
     else plan.memories = [...plan.memories, attachmentPrompt];
@@ -3527,6 +3539,15 @@ function callDescription(current) {
   return `${scene}, ${current.computer ? 'delegating to the backend' : 'no delegation'}`;
 }
 
+/** The scenes a call can go to, as change_setting and guessScene know them: {name, title, kind, workspace?}. */
+function sceneEntries() {
+  const holdsCall = w => !methods.local || w.live || demoHasPageTools({workspace: w.name});
+  return [{name: 'plain', title: tr('demo.plainCall'), kind: 'plain'},
+    ...(demoReadOnly() ? demoWorkspaces().filter(holdsCall) : []).map(w => ({name: w.name, title: w.title, kind: w.kind, workspace: w})),
+    ...localWorkspaces().map(w => ({name: w.name, title: w.title, kind: 'local', workspace: w})),
+    ...(serviceStores(serviceLanguage()).length ? [{name: 'service_call', title: tr('ws.serviceTitle'), kind: 'service'}] : [])];
+}
+
 /**
  * What change_setting accepts, for the tool's description: each scene by name, with its title where that differs (people
  * say "4Hz" or "服务电话", not fourhz or service_call). On this computer a starter that holds no call is left out (the
@@ -3603,19 +3624,20 @@ const appToolApi = {
       return {note: 'changed on this call: the next reply is in the new voice', value: shown};
     }
     if (name === 'scene') {
-      const scene = sceneName(value);
-      const is = id => Boolean(id) && id.toLowerCase() === scene.toLowerCase();
+      const said = sceneName(value);
+      const is = id => Boolean(id) && id.toLowerCase() === said.toLowerCase();
+      const known = sceneEntries();
+      // Its name or title, else what its words say ("voice_call" is the service call, "the website" the site).
+      const entry = known.find(scene => is(scene.name) || is(scene.title)) ?? guessScene(said, known);
+      if (!entry) return {error: `unknown scene; one of ${appToolChoices().scenes.join(', ')}`};
+      const scene = entry.name;
       const before = sceneChoice();
-      if (is('plain') || is(tr('demo.plainCall'))) pickScene();
-      else if ((is('service_call') || is(tr('ws.serviceTitle'))) && serviceStores(serviceLanguage()).length) {
+      if (entry.kind === 'plain') pickScene();
+      else if (entry.kind === 'service') {
         pickScene();
         pref.set(PREFS.serviceTab, '1');
         drawStore(pref.get(PREFS.serviceStore)); // another store than the last one, also from a store's call
-      } else {
-        const workspace = [...(demoReadOnly() ? demoWorkspaces() : []), ...localWorkspaces()].find(w => is(w.name) || is(w.title));
-        if (!workspace) return {error: `unknown scene; one of ${appToolChoices().scenes.join(', ')}`};
-        pickScene(workspace.name);
-      }
+      } else pickScene(entry.workspace.name);
       renderWorkspacePage();
       // On a call the scene changes now: the call goes on there (switchScene).
       return call ? {...switchScene(call, before), value: scene} : {value: scene};
@@ -4156,7 +4178,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v75';
+const WEB_VERSION = 'v77';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
