@@ -1,5 +1,5 @@
 import {EventEmitter} from 'node:events';
-import {mkdir, mkdtemp, rm, stat, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, rm, stat, writeFile} from 'node:fs/promises';
 import {createServer, type Server} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {tmpdir} from 'node:os';
@@ -132,6 +132,10 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
       },
       async run(file: string, args: string[]) {
         if (args[0] === '--version') return `${file} 1.0\n`;
+        if (file === 'dsh' && args.includes('--dump-config')) {
+          return '- id: jobs\n  name: x\n- id: agent-default-model\n  name: \'@deepseek-ai/dsh-agent-default-model\'\n'
+            + '  config:\n    provider: xingluo\n    model: deepseek-v4-1-flash-261017\n# == next\n- id: llm-retry\n';
+        }
         return 'Logged in using ChatGPT\n';
       },
       spawnImpl(file: string, args: string[], options: {cwd: string}) {
@@ -180,7 +184,7 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
     expect(started).toMatchObject({ok: true, steered: false});
     const records = await untilResult('pi-1');
     const child = children.at(-1)!;
-    expect(child.args).toEqual(expect.arrayContaining(['--mode', 'rpc', '--no-extensions']));
+    expect(child.args).toEqual(expect.arrayContaining(['--mode', 'rpc', '--no-extensions', '--thinking', 'off']));
     expect(child.cwd).toBe(join(home, 'AmphionLive'));
     expect((await stat(child.cwd)).isDirectory()).toBe(true);
     expect(child.got[0].message).toMatch(/^make a page\n\n\(Asked by voice/);
@@ -195,7 +199,11 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
     expect(first).toMatchObject({ok: true, steered: false});
     let records = await untilResult('dsh-1');
     const run = dshRuns.at(-1)!;
-    expect(run.args).toEqual(['--profile', 'headless', '--json', '-']);
+    // Thinking off through a patch that keeps the profile's own model.
+    const patch = join(tmpdir(), 'amphionlive-dsh-thinking-off.yml');
+    expect(run.args).toEqual(['--profile', 'headless', '--patch', patch, '--json', '-']);
+    expect(await readFile(patch, 'utf8')).toBe("- id: agent-default-model\n  config:\n    provider: xingluo\n"
+      + "    model: deepseek-v4-1-flash-261017\n    reasoningEffort: 'off'\n");
     expect(run.cwd).toBe(home);
     expect(run.task).toMatch(/^make a page\n\n\(Asked by voice/);
     const last = records.filter(record => record.type === 'task.update').at(-1)!;
@@ -206,7 +214,7 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
     const after = records.at(-1)!.seq;
     await post('/control/agents/dsh/tasks', {call: 'dsh-1', text: 'make it blue'});
     records = await untilResult('dsh-1', after);
-    expect(dshRuns.at(-1)!.args).toEqual(['--profile', 'headless', '--json', '--session-id', 'sess-1', '-']);
+    expect(dshRuns.at(-1)!.args).toEqual(['--profile', 'headless', '--patch', patch, '--json', '--session-id', 'sess-1', '-']);
     expect(records.at(-1)).toMatchObject({type: 'task.result', status: 'done'});
   });
 

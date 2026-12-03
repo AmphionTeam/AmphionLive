@@ -26,8 +26,8 @@
  */
 import {execFile, spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
-import {mkdir, readFile} from 'node:fs/promises';
-import {homedir} from 'node:os';
+import {mkdir, readFile, writeFile} from 'node:fs/promises';
+import {homedir, tmpdir} from 'node:os';
 import {join} from 'node:path';
 
 const BACKENDS = {pi: {name: 'Pi', command: 'pi'}, codex: {name: 'Codex CLI', command: 'codex'}, dsh: {name: 'DSH', command: 'dsh'}};
@@ -64,7 +64,8 @@ function resultText(status, text) {
  */
 function taskPrompt(text) {
   return `${text}\n\n(Asked by voice through AmphionLive, a voice assistant. Before each main step, write one short `
-    + 'sentence saying what you are doing: the user may ask how it is going. The user hears your final message read '
+    + 'sentence saying what you are doing: the user may ask how it is going. Work quickly, as the user waits on the call: '
+    + 'check your work once at most, with no long test runs, then answer. The user hears your final message read '
     + "aloud: end with a short plain answer in the user's language, saying what you did or found. No tables.)";
 }
 
@@ -107,7 +108,8 @@ function piStep(tool, args = {}) {
  */
 function piDriver(call, on, {spawnImpl, env}) {
   const name = `AmphionLive call ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`;
-  const child = spawnImpl('pi', ['--mode', 'rpc', '--no-extensions', '--name', name],
+  // Thinking off: a voice call waits on the task, and DeepSeek's thinking made builds slow without making them better.
+  const child = spawnImpl('pi', ['--mode', 'rpc', '--no-extensions', '--thinking', 'off', '--name', name],
     {cwd: call.folder, env, stdio: ['pipe', 'pipe', 'pipe']});
   let busy = false;
   let said = '';
@@ -326,14 +328,15 @@ function dshStep(tool, input = {}) {
  * answers one task and exits, so each task is a run, in the call's folder, continuing the call's session. A run takes
  * no new input: a new instruction stops it and starts the next run in the same session with the instruction.
  */
-function dshDriver(call, on, {spawnImpl, env}) {
+function dshDriver(call, on, {spawnImpl, env, dshPatch}) {
   let session;
   let child;
   let run; // the run going on: {said, final, error, stderr, tools, settled, stopping, replaced}
   const begin = prompt => {
     const mine = {said: '', final: '', error: '', stderr: '', tools: new Map(), settled: false, stopping: false, replaced: false};
     run = mine;
-    const proc = spawnImpl('dsh', ['--profile', 'headless', '--json', ...(session ? ['--session-id', session] : []), '-'],
+    const proc = spawnImpl('dsh', ['--profile', 'headless', ...(dshPatch ? ['--patch', dshPatch] : []), '--json',
+      ...(session ? ['--session-id', session] : []), '-'],
       {cwd: call.folder, env, stdio: ['pipe', 'pipe', 'pipe']});
     child = proc;
     const settle = (status, text) => {
@@ -449,6 +452,26 @@ export function createLocalAgents({gate, folderOf = async () => undefined, home 
     return /\[plugins\."(?:chrome|browser|computer-use|unified-computer-use)@[^"]*"\]\s*\n\s*enabled\s*=\s*true/.test(text);
   }
 
+  /**
+   * A patch for the page's DSH runs: the headless profile's own model, with thinking off (reasoningEffort 'off'). A
+   * patch replaces the entry's whole config, so the provider and model come from the profile's composed config; when
+   * they cannot be read, no patch, and DSH runs as its profile says.
+   */
+  let dshPatchFile;
+  function dshThinkingOff() {
+    dshPatchFile ??= run('dsh', ['--profile', 'headless', '--dump-config']).then(async text => {
+      const [, block = ''] = /- id: agent-default-model\n(?:[^\n]*\n)*?  config:\n((?: {4}[^\n]*\n)+)/.exec(text) ?? [];
+      const provider = /^ {4}provider: (\S+)$/m.exec(block)?.[1];
+      const model = /^ {4}model: (\S+)$/m.exec(block)?.[1];
+      if (!provider || !model) return undefined;
+      const path = join(tmpdir(), 'amphionlive-dsh-thinking-off.yml');
+      await writeFile(path, `- id: agent-default-model\n  config:\n    provider: ${provider}\n    model: ${model}\n`
+        + "    reasoningEffort: 'off'\n");
+      return path;
+    }, () => undefined);
+    return dshPatchFile;
+  }
+
   async function agents() {
     const list = await Promise.all(Object.entries(BACKENDS).map(async ([id, {name, command}]) => {
       const version = await run(command, ['--version']).then(out => clip(out.split('\n')[0], 60), () => undefined);
@@ -518,7 +541,7 @@ export function createLocalAgents({gate, folderOf = async () => undefined, home 
         if (call.ended) finish(call);
       },
     };
-    return DRIVERS[call.backend](call, on, {spawnImpl, env});
+    return DRIVERS[call.backend](call, on, {spawnImpl, env, dshPatch: call.dshPatch});
   }
 
   function finish(call) {
@@ -557,6 +580,7 @@ export function createLocalAgents({gate, folderOf = async () => undefined, home 
       files: [], output: '', summary: '', detail: '', started: Date.now() / 1000};
     call.task = task;
     tasks.set(task.id, call);
+    if (backend === 'dsh') call.dshPatch ??= await dshThinkingOff();
     call.driver ??= makeDriver(call);
     update(call, true);
     await call.driver.start(taskPrompt(text));
