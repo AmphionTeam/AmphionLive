@@ -2639,6 +2639,7 @@ function swapScene(current, plan) {
     localTask: undefined, localLive: false, localStep: undefined, localNote: undefined, deliveredTexts: undefined,
     lastSiteQuestion: undefined, serviceBackend: undefined});
   current.voiceWait?.settle(false);
+  current.pasteWait?.end();
   finishBot(current);
   const divider = addCaption('system', plan.service ? tr('caption.connectedService', {name: plan.service.name})
     : tr('caption.sceneSwitched', {scene: current.label || tr('demo.plainCall')}));
@@ -3394,6 +3395,7 @@ function runPageAppTool(current, session, frame) {
   } catch (error) {
     result = {ok: false, error: error.message};
   }
+  if (result?.awaitPaste) return holdPasteResult(current, session, frame, result, started);
   if (result?.awaitVoice) return holdVoiceResult(current, session, frame, result, started);
   // A scene switch is answered by the switch: this conversation ends once its line is said (switchScene).
   if (!result?.switching) session.sendToolResult(JSON.stringify(result));
@@ -3421,6 +3423,38 @@ function holdVoiceResult(current, session, frame, result, started) {
   }};
   wait.timer = setTimeout(() => wait.settle(false), VOICE_CONFIRM_MS);
   current.voiceWait = wait;
+}
+
+const PASTE_WAIT_MS = 30_000; // change_setting clone asked before the paste: how long its answer waits for the clip
+
+/**
+ * change_setting clone on a call before the user pastes the clip ("I will send you an audio file"): the answer waits
+ * for the paste, which switches the voice by itself (pasteVoice), then for the server's confirmation (holdVoiceResult),
+ * so the model says it is done in the new voice. No paste in time answers that nothing changed.
+ */
+function holdPasteResult(current, session, frame, result, started) {
+  const {awaitPaste, ...answer} = result;
+  current.pasteWait?.end();
+  const wait = {
+    /** Stops waiting; whether this call's conversation can still take the answer. */
+    end() {
+      if (current.pasteWait !== wait) return false;
+      clearTimeout(wait.timer);
+      current.pasteWait = undefined;
+      return call === current && current.session === session;
+    },
+    settle(reply) {
+      if (!wait.end()) return;
+      session.sendToolResult(JSON.stringify(reply));
+      toolCaption(frame, {state: reply.ok === false ? 'failed' : 'done', result: reply, ms: performance.now() - started});
+    },
+    pasted() {
+      if (wait.end()) holdVoiceResult(current, session, frame, {...answer, awaitVoice: true}, started);
+    },
+  };
+  wait.timer = setTimeout(() => wait.settle({ok: false,
+    error: 'nothing changed: no clip was pasted. A clip the user pastes changes the voice by itself'}), PASTE_WAIT_MS);
+  current.pasteWait = wait;
 }
 
 /** A tool of a folder the person added: its page in the preview answers it (amphion.tool messages). */
@@ -3632,10 +3666,12 @@ async function pasteVoice(file) {
     return;
   }
   if (call !== current) return;
+  current.pastedAt = Date.now();
   // The clip of the voice already in use (pasted again, or the saved one): nothing to switch, nothing to tell the model,
   // which took such a note for a new request and handed it off.
   if (current.voice === 'clone' && current.cloneSent?.pcm === sample.pcm) {
     addCaption('system', tr('caption.voiceAlready'));
+    current.pasteWait?.settle({ok: true, voice: 'clone'});
     return;
   }
   current.pastedVoice = sample;
@@ -3647,10 +3683,12 @@ async function pasteVoice(file) {
   selectVoice('clone'); // the voice from now on, as one chosen in Settings or by voice: the next calls keep it
   if (!current.session.update({voiceSample: sample.pcm})) {
     toast(tr('voice.pasteNextCall'), 6000);
+    current.pasteWait?.settle({ok: false, error: 'this server cannot change the voice during a call: the next call speaks in the pasted clip'});
     return;
   }
   Object.assign(current, {voice: 'clone', cloneSent: sample});
   noteDoneHere(current, 'voice');
+  current.pasteWait?.pasted();
   // Read, not answered: the user's own words ("…用他的音色说话") get the one reply.
   if (current.sessionMode === 'delegation') current.session.sendText(tr('voice.pastedNote', {name, seconds: sample.seconds}), {respond: false});
 }
@@ -3717,8 +3755,8 @@ const appToolApi = {
   settings() {
     const agent = selectedAgent();
     return {
+      // No voice: the model need not know which voice it speaks in (told it was a clone, it claimed changes).
       interface_language: language === 'zh-CN' ? 'zh' : 'en',
-      voice: voiceLabel(),
       scene: sceneLabel(),
       delegation: onOff(mode === 'delegation'),
       backend: !backendReady() ? 'none connected' : mode !== 'delegation' ? 'available'
@@ -3728,7 +3766,7 @@ const appToolApi = {
       front_end_model: 'AmphionLive-1.0',
       preview: call && preview.active ? previewFull ? 'page only' : onOff(previewOn) : 'no page',
       in_call: Boolean(call),
-      // The voice, scene and delegation above are the next conversation's; this one runs as it started.
+      // The scene and delegation above are the next conversation's; this one runs as it started.
       ...(call ? {this_call: callDescription(call)} : {}),
     };
   },
@@ -3740,20 +3778,22 @@ const appToolApi = {
         : VOICES.find(v => v.id === value || v.label.toLowerCase().includes(value.toLowerCase()))?.id
           ?? (value === 'clone' ? 'clone' : undefined);
       if (!id) return {error: `unknown voice; one of ${appToolChoices().voices.join(', ')}`};
-      // On a call, the clone is a clip pasted on it, or the cloned voice the call started in. Told "I will paste you an
-      // audio file", the model switched at once to a clip saved from an earlier call; a paste switches by itself (pasteVoice).
-      const sample = id !== 'clone' ? undefined
-        : call ? call.pastedVoice ?? (call.voice === 'clone' ? call.cloneSent : undefined) : clone;
+      // On a call, the clone is a clip the user pastes on it, and a paste switches by itself (pasteVoice). Asked before
+      // the paste ("I will send you an audio file"), the answer waits for it (holdPasteResult): answered at once, the
+      // model said the voice from the user's audio was on, in a clone saved from an earlier call. Just after a paste, it
+      // is the voice in use; a clip pasted earlier on this call can be switched back to. The answers never say which
+      // voice the call speaks in: the model need not know, and "already" made it claim a change.
+      if (id === 'clone' && call) {
+        if (call.voice === 'clone' && Date.now() - (call.pastedAt ?? -Infinity) < DONE_HERE_MS) return {value: 'clone'};
+        if (call.voice === 'clone' || !call.pastedVoice) return {awaitPaste: true, value: 'clone'};
+      }
+      const sample = id !== 'clone' ? undefined : call ? call.pastedVoice : clone;
       if (id === 'clone' && !sample) {
-        return {error: call
-          ? 'no audio pasted on this call yet: when the user pastes a clip, the voice changes to it by itself, so wait for it'
-          : 'no voice sample yet: the user can paste an audio clip of the voice here, or record one in Settings, Voice front end'};
+        return {error: 'no voice sample yet: the user can paste an audio clip of the voice here, or record one in Settings, Voice front end'};
       }
       const shown = id === VOICES[0].id ? 'default' : id; // never the old wire name back to the model
-      // Already this call's voice (a paste switches at once, and the model may still ask): nothing to change.
-      if (call && call.voice === id && (id !== 'clone' || call.cloneSent === sample)) {
-        return {note: 'already speaking in that voice on this call', value: shown};
-      }
+      // Already this call's voice: nothing to change, and nothing to tell.
+      if (call && call.voice === id) return {value: shown};
       // On a call the voice changes now where the server can (from the next reply); otherwise from the next call.
       const now = call?.session?.update(sample ? {voiceSample: sample.pcm} : {voice: id === VOICES[0].id ? 'default' : id});
       if (sample) useClone(sample);
@@ -4319,7 +4359,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v88';
+const WEB_VERSION = 'v89';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

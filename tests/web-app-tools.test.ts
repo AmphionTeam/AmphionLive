@@ -125,6 +125,12 @@ describe('a call started from the Help page', () => {
     }
   });
 
+  it('holds a clone asked for before the paste until the clip is in', () => {
+    const page = app({change: vi.fn(() => ({awaitPaste: true, value: 'clone'}))});
+    expect(runAppTool({name: 'change_setting', arguments: {name: 'voice', value: 'clone'}}, page))
+      .toEqual({ok: true, voice: 'clone', awaitPaste: true});
+  });
+
   it('answers a voice change once the server confirms it', () => {
     const page = app({change: vi.fn(() => ({awaitVoice: true, value: 'default'}))});
     expect(runAppTool({name: 'change_setting', arguments: {name: 'voice', value: 'default'}}, page))

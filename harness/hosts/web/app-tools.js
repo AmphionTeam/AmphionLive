@@ -132,7 +132,8 @@ export function runAppTool(frame, app) {
       if (result?.error) return {ok: false, error: result.error};
       // switching: the call moves to the scene now, and the page answers by starting it there, not with this result.
       return {ok: true, [args.name]: result?.value ?? value, ...(result?.note ? {note: result.note} : {}),
-        ...(result?.switching ? {switching: true} : {}), ...(result?.awaitVoice ? {awaitVoice: true} : {})};
+        ...(result?.switching ? {switching: true} : {}), ...(result?.awaitVoice ? {awaitVoice: true} : {}),
+        ...(result?.awaitPaste ? {awaitPaste: true} : {})};
     }
     case 'read_help': {
       if (!HELP_TOPICS.includes(args.topic)) return {ok: false, error: `topic must be one of ${HELP_TOPICS.join(', ')}`};

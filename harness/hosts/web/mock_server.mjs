@@ -416,8 +416,8 @@ class MockSession {
       const scenes = (result.scenes ?? []).map(scene => scene.title).join(zh ? '、' : ', ');
       return this.say(`${result.say ?? ''}${scenes ? (zh ? `现在有：${scenes}。` : ` Right now there are: ${scenes}.`) : ''}`);
     }
-    if (pending.name === 'get_settings') return this.say(zh ? `现在的音色是${result.voice}，委派${result.delegation === 'on' ? '已开启' : '未开启'}。`
-      : `You are using the ${result.voice} voice, and delegation is ${result.delegation}.`);
+    if (pending.name === 'get_settings') return this.say(zh ? `委派${result.delegation === 'on' ? '已开启' : '未开启'}。`
+      : `Delegation is ${result.delegation}.`);
     if (!['open_view', 'read_help', 'get_settings'].includes(pending.name)) return this.say(zh ? `好了，${pending.name} 已经完成。` : `Done: ${pending.name} worked.`);
     this.say(zh ? '打开了。' : 'It is open.');
   }
