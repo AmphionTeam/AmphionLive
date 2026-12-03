@@ -124,8 +124,11 @@ Under **Scenes**, a source checkout includes **fourhz.ai**,
 **机器人仓库** (Robot Yard), and **空白项目** (Blank Project). All three can be previewed
 as soon as the page starts. With an AmphionLive model server, voice can browse
 fourhz.ai (a copy of 4Hz's site: its products, pricing and the API docs of each product, 32 pages it
-can open, read and search) and play Robot Yard using their built-in tools. To edit the blank project
-by voice with Pi, use the [workspace demo deployment](../../../demos/README.md#running-it).
+can open, read and search) and play Robot Yard using their built-in tools. The blank project is a
+working copy in `~/AmphionLive/blank`, made from the starter the first time it is shown: with Delegation
+ability on and Pi or Codex as the backend, the agent builds in it while you talk, and the preview follows.
+**Reset** beside the project puts the starter back (it needs the Local setup link); the project as it
+was is kept in `~/AmphionLive/.reset/` (the last five).
 
 | Option | Default | |
 | --- | --- | --- |

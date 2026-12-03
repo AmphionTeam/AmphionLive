@@ -13,7 +13,7 @@ import {VoiceprintView} from './voiceprint.js';
 import {attachActivity, hasSummary, renderActivity} from './task-card.js';
 import {withUserTexts} from './paste-refs.js';
 import {icon, mountIcons} from './ui-icons.js';
-import {WorkspacePreview, answerFromSite, canAddWorkspaces, demoAutoApproves, demoHasPageTools, demoIsGame, demoRank, demoReadOnly,
+import {WorkspacePreview, answerFromSite, canAddWorkspaces, configureWorkspaces, demoAutoApproves, demoHasPageTools, demoIsGame, demoRank, demoReadOnly,
   demoSessionTools, demoVoiceInstructions, demoWorkspace, demoWorkspaces, loadDemoWorkspaces, localWorkspaces, reloadDemoWorkspaces,
   runDemoTool, siteAnswerAlreadySpoken, siteCaption, workspaceRunsTools, workspacesNeedAccount} from './workspace-preview.js';
 import {MAX_SECONDS as CLONE_MAX_SECONDS, cloneWavUrl, forgetClone, loadClone, prepareSample, recordSample, saveClone}
@@ -428,11 +428,16 @@ async function setupControl() {
   if (!controlToken) {
     $('controlHint').textContent = tr('control.openFromLink');
     $('controlHint').hidden = false;
+    configureWorkspaces({reset: async () => {
+      throw new Error(tr('ws.resetNeedsLink'));
+    }});
     return;
   }
   // 本机配置 splits across the settings: the model servers under the front end (the hosts' voice model is the Model
   // card's), the host plugins, their language and their updates under the backend.
   controlApi = new ControlApi(controlToken);
+  // The blank project's working copy here is reset through Local setup, like the other changes to this computer.
+  configureWorkspaces({reset: name => controlApi.call('POST', `/control/workspaces/${encodeURIComponent(name)}/reset`, {})});
   controlView = new ControlView({alert: $('controlAlert'), hosts: $('controlHosts'), models: $('controlModels'),
     language: $('controlLanguage'), updates: $('controlUpdates')}, controlApi, {
     toast, icon, copy: text => copy(text, tr('copy.command')),
@@ -780,7 +785,8 @@ function agentTitle(agent) {
 }
 
 function confirmWorkspaceReset(workspace) {
-  return confirmSheet({title: tr('reset.title', {name: workspace.title}), body: tr('reset.body'),
+  // On this computer the copy as it was is kept (bundled-workspaces.mjs: ~/AmphionLive/.reset/).
+  return confirmSheet({title: tr('reset.title', {name: workspace.title}), body: tr(methods.local ? 'reset.bodyLocal' : 'reset.body'),
     action: tr('reset.action'), danger: true});
 }
 
@@ -1109,7 +1115,8 @@ function renderWorkspaceDetail(target = selectedTarget()) {
   $('wsNoPage').textContent = empty || '';
   $('wsNoPage').hidden = !empty;
   $('wsOpen').hidden = !shown;
-  // Only a project this account can put back: its own copy on a hosted server, never a starter or a folder of yours.
+  // Only a project that can be put back: the account's own copy on a hosted server, or the blank project's working copy
+  // on this computer (serve.mjs); never a starter as it ships, or a folder of yours.
   $('wsReset').hidden = !shown || readyPreview.resetButton.hidden;
   if (shown) $('wsOpen').href = readyPreview.pageUrl(readyPreview.page ?? '');
   const remembered = pref.get(PREFS.workspaceTab);
@@ -1940,7 +1947,8 @@ function startCall({stay = false, plain = false} = {}) {
       }
       return;
     }
-    const notice = tr(target.workspace.live ? 'demo.buildNeedsServer' : methods.local ? 'demo.starterLocal' : 'demo.starterOnly');
+    const notice = tr(target.workspace.live ? methods.local ? 'demo.buildNeedsLocal' : 'demo.buildNeedsServer'
+      : methods.local ? 'demo.starterLocal' : 'demo.starterOnly');
     if (stay) toast(notice);
     return readyNotice(notice, 'info');
   }
@@ -2010,11 +2018,12 @@ function sessionPlan(target = selectedTarget()) {
   } else {
     // A site demo either delegates to its computer (no page tools) or runs on the page tools alone, with no computer
     // attached, so nothing can be handed off; other workspaces delegate as always. The computer is the workspace's
-    // own in a demo deployment. A starter picked on its own has none, unless it is the account's own copy (live): that
-    // copy sits beside the gateway, so with delegation on the server agent works in it. A starter as it ships has none.
+    // own in a demo deployment. A starter picked on its own has none, unless it is a working copy (live): the account's
+    // own beside the gateway, where the server agent works with delegation on, or on this computer (serve.mjs, the blank
+    // project in ~/AmphionLive) the agent here. A starter as it ships has none.
     agent = target.agent;
     const chosen = demoReadOnly() && target.workspace.live && mode === 'delegation' ? selectedAgent() : undefined;
-    const server = chosen?.kind === 'server' && chosen.online && !chosen.busy ? chosen : undefined;
+    const server = ['server', 'local'].includes(chosen?.kind) && chosen.online && !chosen.busy ? chosen : undefined;
     const delegateTo = demoReadOnly() ? server : agent?.agent_id ? agent : undefined;
     // A page built here with its own tools.json plays on its tools alone when no computer is attached.
     pageToolsOnly = (demoHasPageTools(agent) && (demoIsGame(agent) || !demoDelegating() || !delegateTo))
@@ -2500,6 +2509,7 @@ function switchBlocked(plan) {
   const {target} = plan;
   if (target.kind === 'service') return target.store ? '' : 'there is no store to call in this language';
   if (target.kind === 'demo' && !plan.computer && !plan.pageToolsOnly && demoReadOnly()) {
+    if (target.workspace.live && methods.local) return 'building there needs Delegation ability with Pi or Codex on this computer (Settings, Agent backend)';
     return target.workspace.live ? 'building there needs Delegation ability with the server agent running; the user turns it on in Chat'
       : 'that starter is only a preview here; to build by voice, the user adds a folder of theirs as a scene, with Delegation ability on';
   }
@@ -4129,7 +4139,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v72';
+const WEB_VERSION = 'v73';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

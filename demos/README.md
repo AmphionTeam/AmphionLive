@@ -50,8 +50,9 @@ wait for the user to speak, since the model otherwise plays on by itself.
   tmux session.
 - The web app finds the demo through `GET /demo/workspaces`
   ([workspace-preview.js](../harness/hosts/web/workspace-preview.js)). The
-  [standalone web server](../docs/get-started/hosts/web.md) ships a starter preview of
-  AmphionTeam GitHub, 机器人仓库, and 空白项目.
+  [standalone web server](../docs/get-started/hosts/web.md) ships fourhz.ai, 机器人仓库 and 空白项目; there
+  the blank project is a working copy in `~/AmphionLive/blank` that Pi or Codex builds in, and Reset puts
+  the starter back.
 
 A Pi reports its folder name as its workspace when it connects to the gateway, and the app matches computers
 to demo workspaces by that name. Each Pi runs with its own `HOME`, so each gets its own agent id, and keeps
