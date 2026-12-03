@@ -194,6 +194,16 @@ Then on 2026-12-02 (16:54): `/app/` → `/var/www/amphionlive-1.0-web-20261202-6
   puts it under the badge and Stop.
 - Config backup: `/etc/nginx/livecode-https.conf.bak-20261202-web6`.
 
+Then on 2026-12-03 (21:15 CST): `/app/` and the three catalogs → `/var/www/amphionlive-1.0-web-20261203-2` (`499d1e6`,
+main `dfe4398`), then minutes later `-3` (`92da770`, main `b8fc4b9`, service worker `livecode-app-v90-h20`).
+- Every call sends `decode {yield_threshold: 0.005}`; the model service's default stays 0.012 for other clients.
+- Service calls are ordering calls only; a clone voice asked for before the paste waits for it; the model is not told
+  which voice it speaks in; a running task card shows its latest progress line while folded.
+- The Blank starter README in `operations/public-workspaces-20261123` is main's (fast delivery, no feature testing, the
+  page never listens itself); 13 of 16 account copies still had the old README and got it. Notes, the old README and
+  the list: `operations/web-20261203-2/`.
+- Config backups: `/etc/nginx/livecode-https.conf.bak-20261203-web8` (on `-1`), `.bak-20261203-web9` (on `-2`).
+
 Then on 2026-12-03 (16:50): `/app/` and the three catalogs → `/var/www/amphionlive-1.0-web-20261203-1`, a plain build
 from `566eef2` (main `0754435`). The catalogs had stayed on `20261201-3` since that release; they follow this one now.
 - The page opens in English unless Language says Chinese; a scene picked by voice takes over the call at once (a store's
