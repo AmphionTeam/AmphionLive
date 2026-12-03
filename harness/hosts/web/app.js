@@ -3141,7 +3141,11 @@ function renderTask(current, t) {
     elapsed.className = 'mono task-elapsed';
     head.append(badge, title, elapsed, stop);
     card = {el, badge, title, stop, detail, elapsed, started: Number(t.started_at) > 0 ? Number(t.started_at) * 1000 : Date.now()};
-    disclosure.append(who, head);
+    // While it works, its latest note (else its latest step) under the header: the progress shows with the card
+    // folded, through the long minutes an agent spends writing a big file.
+    card.latest = node('div', 'task-latest');
+    card.latest.hidden = true;
+    disclosure.append(who, head, card.latest);
     card.copyResult = node('button', 'task-more', tr('task.copyResult'));
     card.copyResult.type = 'button';
     card.copyResult.hidden = true;
@@ -3175,6 +3179,8 @@ function renderTask(current, t) {
   // How long the backend has been at it: counting while it works (tickTasks), then the time it took.
   if (card.live && !live) card.finished = Date.now();
   card.live = live;
+  if (live) card.latest.textContent = shortPaths(latestNote(t.summary) || t.steps?.at(-1)?.text || '') || card.latest.textContent;
+  card.latest.hidden = !live || !card.latest.textContent;
   card.elapsed.textContent = formatTime((card.finished ?? Date.now()) - card.started);
   card.stop.hidden = !live;
   if (live && card.stop.textContent !== tr('task.stopping')) card.stop.disabled = false;
@@ -3544,6 +3550,11 @@ function isCheckIn(text) {
 function latestNote(summary) {
   const line = String(summary ?? '').trim().split('\n').filter(Boolean).at(-1) ?? '';
   return line.length > 200 ? `…${line.slice(-200)}` : line;
+}
+
+/** A step as one line: file paths by their names ("Write /Users/…/blank/index.html" is "Write index.html"). */
+function shortPaths(text) {
+  return String(text).replace(/(?:\/[^\s/]+)+\/([^\s/]+)/g, '$1');
 }
 
 /** What the model hears for a check-in while a task on this computer runs: the latest step and the agent's latest note. */
@@ -4359,7 +4370,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v89';
+const WEB_VERSION = 'v90';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
