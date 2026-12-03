@@ -69,6 +69,12 @@ function taskPrompt(text) {
     + "aloud: end with a short plain answer in the user's language, saying what you did or found. No tables.)";
 }
 
+/**
+ * How hard the page's agents reason (Pi --thinking, DSH reasoningEffort). DeepSeek V4.1 Flash, which both run here, has
+ * low, high and max (no medium); thinking off made builds fast but unchecked, so high.
+ */
+const AGENT_REASONING = 'high';
+
 /** Reads JSON records split on LF only (Pi's docs/rpc.md: not readline, which also splits on U+2028). */
 function readRecords(stream, onRecord) {
   let buffer = '';
@@ -108,8 +114,7 @@ function piStep(tool, args = {}) {
  */
 function piDriver(call, on, {spawnImpl, env}) {
   const name = `AmphionLive call ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`;
-  // Thinking off: a voice call waits on the task, and DeepSeek's thinking made builds slow without making them better.
-  const child = spawnImpl('pi', ['--mode', 'rpc', '--no-extensions', '--thinking', 'off', '--name', name],
+  const child = spawnImpl('pi', ['--mode', 'rpc', '--no-extensions', '--thinking', AGENT_REASONING, '--name', name],
     {cwd: call.folder, env, stdio: ['pipe', 'pipe', 'pipe']});
   let busy = false;
   let said = '';
@@ -458,20 +463,20 @@ export function createLocalAgents({gate, folderOf = async () => undefined, home 
   }
 
   /**
-   * A patch for the page's DSH runs: the headless profile's own model, with thinking off (reasoningEffort 'off'). A
-   * patch replaces the entry's whole config, so the provider and model come from the profile's composed config; when
-   * they cannot be read, no patch, and DSH runs as its profile says.
+   * A patch for the page's DSH runs: the headless profile's own model, at AGENT_REASONING. A patch replaces the entry's
+   * whole config, so the provider and model come from the profile's composed config; when they cannot be read, no
+   * patch, and DSH runs as its profile says.
    */
   let dshPatchFile;
-  function dshThinkingOff() {
+  function dshReasoning() {
     dshPatchFile ??= run('dsh', ['--profile', 'headless', '--dump-config']).then(async text => {
       const [, block = ''] = /- id: agent-default-model\n(?:[^\n]*\n)*?  config:\n((?: {4}[^\n]*\n)+)/.exec(text) ?? [];
       const provider = /^ {4}provider: (\S+)$/m.exec(block)?.[1];
       const model = /^ {4}model: (\S+)$/m.exec(block)?.[1];
       if (!provider || !model) return undefined;
-      const path = join(tmpdir(), 'amphionlive-dsh-thinking-off.yml');
+      const path = join(tmpdir(), 'amphionlive-dsh-reasoning.yml');
       await writeFile(path, `- id: agent-default-model\n  config:\n    provider: ${provider}\n    model: ${model}\n`
-        + "    reasoningEffort: 'off'\n");
+        + `    reasoningEffort: '${AGENT_REASONING}'\n`);
       return path;
     }, () => undefined);
     return dshPatchFile;
@@ -585,7 +590,7 @@ export function createLocalAgents({gate, folderOf = async () => undefined, home 
       files: [], output: '', summary: '', detail: '', started: Date.now() / 1000};
     call.task = task;
     tasks.set(task.id, call);
-    if (backend === 'dsh') call.dshPatch ??= await dshThinkingOff();
+    if (backend === 'dsh') call.dshPatch ??= await dshReasoning();
     call.driver ??= makeDriver(call);
     update(call, true);
     await call.driver.start(taskPrompt(text));
