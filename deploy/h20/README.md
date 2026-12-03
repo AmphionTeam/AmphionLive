@@ -194,6 +194,15 @@ Then on 2026-12-02 (16:54): `/app/` → `/var/www/amphionlive-1.0-web-20261202-6
   puts it under the badge and Stop.
 - Config backup: `/etc/nginx/livecode-https.conf.bak-20261202-web6`.
 
+Then on 2026-12-03 (16:50): `/app/` and the three catalogs → `/var/www/amphionlive-1.0-web-20261203-1`, a plain build
+from `566eef2` (main `0754435`). The catalogs had stayed on `20261201-3` since that release; they follow this one now.
+- The page opens in English unless Language says Chinese; a scene picked by voice takes over the call at once (a store's
+  call and a game can be left by voice too).
+- Robot Yard online is the repo's chase game: its starter in `operations/public-workspaces-20261123` and all 28 account
+  copies (each identical to the old box-puzzle starter) got the repo's files, and the catalog entry follows the repo
+  (`ONLINE_ABOUT` is empty). Notes and the old starter: `operations/web-20261203/`.
+- Config backup: `/etc/nginx/livecode-https.conf.bak-20261203-web7` (`/app/` on `20261202-6`, catalogs on `20261201-3`).
+
 To roll back to the 2026-11-30 release: `sudo cp -a /etc/nginx/livecode-https.conf.bak-20261201-web2
 /etc/nginx/conf.d/livecode-https.conf && sudo nginx -t && sudo systemctl reload nginx`.
 
