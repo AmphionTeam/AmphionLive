@@ -84,6 +84,10 @@ export function pageTools(list) {
 }
 
 /** What a build workspace's call knows about a page that gains its own tools (a game built on the call). */
+// A site without the computer: answered from its pages, each opened as it is read, so the user sees where the answer is.
+// A summary of the site in the prompt had the model answer from memory and open nothing.
+const SITE_ANSWERS = 'Answer questions about the site from the site: read_page the page that covers the question (it '
+  + 'opens beside the conversation, so the user sees it) and answer from what it returns, in a sentence or two.';
 const BUILT_PAGE_TOOLS = 'When the page in the preview has tools of its own (a game or app built on this call), call '
   + 'them directly when the user asks to use, play or control it, and say briefly what happened; building or changing '
   + 'the page is the computer\'s work.';
@@ -196,8 +200,7 @@ export function demoVoiceInstructions(agent, delegating = true) {
   }
   if (workspace.pages.length && delegating) return workspace.voiceDelegate;
   if (workspace.kind === 'build') return [...workspace.voice, BUILT_PAGE_TOOLS];
-  // Without the computer the voice model answers basics (who, what) from a short summary of the site.
-  return workspace.summary ? [...workspace.voice, `About the site: ${workspace.summary}`] : workspace.voice;
+  return [...workspace.voice, SITE_ANSWERS];
 }
 
 /**

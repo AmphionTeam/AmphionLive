@@ -2273,6 +2273,11 @@ function connect(current, credential) {
     else current.screen = 'talking';
     if (!current.switchedAt) setMuted(false); // a scene switch keeps the microphone as it was
     renderCallPrompt(current, info);
+    // A scene the call switched to: the model hears what is there now and greets the user in it (sceneOpener).
+    if (current.opener) {
+      session.sendText(current.opener);
+      current.opener = '';
+    }
     if (current.voice === 'clone' && info.voice !== 'clone')
       toast(tr('clone.unsupported'));
     if (!current.captions) addCaption('system', current.service
@@ -2588,6 +2593,24 @@ function restoreScene(saved) {
   pref.set(PREFS.serviceStore, saved.store ?? '');
 }
 
+/**
+ * Fresh context for a site or a game the call switched to: what is on screen now, and a greeting of one sentence. A
+ * switch has no connection greeting, so the new conversation would wait in silence. Sent as the first thing the model
+ * reads there; not in a build scene (its agent would get the text) nor on a store's line (the store answers itself).
+ */
+function sceneOpener(plan) {
+  const workspace = plan.target.workspace;
+  if (plan.service || !workspace || !plan.pageToolsOnly) return '';
+  const zh = plan.promptLanguage === 'zh';
+  if (workspace.game) {
+    return zh ? `（通话切换到了「${workspace.title}」，这个游戏就在对话旁边。用一句话跟用户打个招呼，说说怎么玩。）`
+      : `(The call moved to ${workspace.title}, a game shown beside this conversation. Greet the user in one short sentence and say how to play.)`;
+  }
+  return zh ? `（通话切换到了 ${workspace.title}，这个网站开在对话旁边的首页上。用一句话跟用户打个招呼，说说这是什么网站、可以问些什么。）`
+    : `(The call moved to ${workspace.title}, a website open beside this conversation on its home page. Greet the user in one `
+      + 'short sentence: say what the site is and what they can ask about it.)';
+}
+
 /** The switch itself: this conversation ends, and one in `plan`'s scene starts on the same call. */
 function swapScene(current, plan) {
   clearTimeout(current.switchTimer);
@@ -2606,6 +2629,7 @@ function swapScene(current, plan) {
     current.localCall = undefined;
   }
   plan.greeting = false; // the line about the switch was just said; a store still answers as the store, from its prompt
+  current.opener = sceneOpener(plan);
   Object.assign(current, {mode: plan.callMode, agent: plan.agent, service: plan.service, plan, planKey: planKey(plan),
     label: targetLabel(plan.target), pageToolsOnly: plan.pageToolsOnly, appTools: plan.appTools, tools: plan.tools,
     sessionMode: plan.sessionMode, computer: plan.computer, promptLanguage: plan.promptLanguage, tasks: new Map(),
@@ -4255,7 +4279,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v82';
+const WEB_VERSION = 'v83';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
