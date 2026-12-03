@@ -239,7 +239,7 @@ h1 {
   background: var(--key);
 }
 
-/* A guard: a red ghost with eyes; the fast one darker. It slides one cell for each of the robot's steps. */
+/* A guard: a red ghost with eyes; the quick one darker. It slides one cell every third step of the robot (the quick one every other). */
 .guard .ghost {
   width: 70%;
   height: 74%;

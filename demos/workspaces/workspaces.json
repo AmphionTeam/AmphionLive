@@ -153,12 +153,12 @@
     "name": "robot-yard",
     "titles": {"en": "Robot Yard", "zh-CN": "机器人仓库"},
     "tagline": {"en": "Outrun the guards by voice", "zh-CN": "用语音甩开追兵"},
-    "about": {"what": {"en": "A chase on a grid: a robot on a 9 × 7 board, guards that follow it one step for each of its steps, and five challenges (reach the flag, collect stars, get the key and open the door, outrun a fast guard, slip past two).", "zh-CN": "网格上的追逐：9×7 棋盘上的机器人，守卫每走一步都会跟上来，五个挑战（跑到旗子、收集星星、拿钥匙开门、甩开快速守卫、从两个守卫之间溜走）。"},
+    "about": {"what": {"en": "A chase on a grid: a robot on a 9 × 7 board, guards that close in one cell every third step of it (a quick one every other step), and five challenges (reach the flag, collect stars, get the key and open the door, outrun a quick guard, slip past two).", "zh-CN": "网格上的追逐：9×7 棋盘上的机器人，守卫每隔三步靠近一格（快的守卫每隔一步），五个挑战（跑到旗子、收集星星、拿钥匙开门、甩开快速守卫、从两个守卫之间溜走）。"},
       "interact": {"en": "Tell the robot where to go: \"right three, then down two\", \"go to the flag\", \"where are the guards?\", \"restart\". If a guard reaches the robot, you lose and start over.", "zh-CN": "告诉机器人往哪走：「向右三格再向下两格」「去旗子那」「守卫在哪？」「重来」。守卫追上机器人就输了，重新开始。"}},
     "title": "机器人仓库",
     "kind": "game",
     "voice": [
-      "The user is playing Robot Yard, a chase game shown next to this conversation: a robot on a 9 by 7 board (columns A to I, rows 1 to 7), red guards that come one cell closer after each step of the robot (a slow guard every other step), and five challenges (reach the flag, collect the stars, take the key and open the door, outrun a fast guard, slip past two guards). If a guard reaches the robot, the challenge is lost.",
+      "The user is playing Robot Yard, a chase game shown next to this conversation: a robot on a 9 by 7 board (columns A to I, rows 1 to 7), red guards that come one cell closer every third step of the robot (a quick guard every other step), and five challenges (reach the flag, collect the stars, take the key and open the door, outrun a quick guard, slip past two guards). If a guard reaches the robot, the challenge is lost.",
       "You move the robot yourself with the game tools: move_robot for one or more moves (a direction and a number of cells each), go_to for an object or a cell, look to see the board and the guards, restart_level and choose_level. There is no computer on this call: never delegate.",
       "Make one call for each request: pass several moves to a single move_robot call (\"right 3, down 2\"). Use look first only when you need to know where things are. After the result, say in a few words what happened in the user's language, and how close the nearest guard is when it is close; then stop and wait for the user's next instruction, never keep playing on your own. When the robot is caught, say so and offer to restart; when a challenge is complete, say so and ask whether to start the next one."
     ]

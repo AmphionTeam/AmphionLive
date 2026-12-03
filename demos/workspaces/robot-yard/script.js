@@ -1,4 +1,4 @@
-// Robot Yard: a chase on a grid. Guards follow the robot, one step for each of its steps (a slow one every other step);
+// Robot Yard: a chase on a grid. Guards follow the robot, one cell for every third step of it (a quick one every other step);
 // reach the goal before one catches it. The voice assistant plays it through tool calls (tools.json), or you play it
 // with the arrow keys. The web app around this page posts {type: 'amphion.tool', id, name, arguments} and gets back
 // {type: 'amphion.tool.result', id, result}; result is the compact JSON the voice model reads and speaks from.
@@ -9,7 +9,8 @@ const CONFIG = {
   rows: 7,
 };
 
-// Legend: . floor, # wall, @ robot, F flag, * star, k key, D door, g guard (moves every other step), G guard (every step).
+// Legend: . floor, # wall, @ robot, F flag, * star, k key, D door, g guard (moves every third step), G quick guard (every
+// other step). A guard's first move comes after that many steps of the robot, so each challenge starts with a lead.
 const LEVELS = [
   {
     title: {zh: '跑向旗子', en: 'Run for the flag'},
@@ -54,8 +55,8 @@ const LEVELS = [
     ],
   },
   {
-    title: {zh: '快速守卫', en: 'A fast guard'},
-    goal: {zh: '这个守卫和你一样快：别往它那边走，跑到旗子。', en: 'This guard is as fast as you: keep away from it and reach the flag.'},
+    title: {zh: '快速守卫', en: 'A quick guard'},
+    goal: {zh: '这个守卫比别的快：别往它那边走，跑到旗子。', en: 'This guard is quicker than the others: keep away from it and reach the flag.'},
     win: 'flag',
     map: [
       'G........',
@@ -126,7 +127,7 @@ const $ = id => document.getElementById(id);
 const board = $('board');
 
 let level = 0;
-let state; // {robot: {c, r}, walls: Set, items: [{kind, c, r, gone}], guards: [{c, r, speed, progress}], hasKey, done, caught}
+let state; // {robot: {c, r}, walls: Set, items: [{kind, c, r, gone}], guards: [{c, r, every, steps}], hasKey, done, caught}
 let cells = []; // [r][c] -> cell element
 let pieces = new Map(); // item, guard or 'robot' -> element
 let animating = Promise.resolve();
@@ -154,7 +155,7 @@ function loadLevel(index) {
   spec.map.forEach((row, r) => [...row].forEach((ch, c) => {
     if (ch === '#') state.walls.add(`${c},${r}`);
     else if (ch === '@') state.robot = {c, r};
-    else if (ch === 'g' || ch === 'G') state.guards.push({c, r, speed: ch === 'G' ? 1 : 0.5, progress: 0});
+    else if (ch === 'g' || ch === 'G') state.guards.push({c, r, every: ch === 'G' ? 2 : 3, steps: 0});
     else if (ch === '*') state.items.push({kind: 'star', c, r});
     else if (ch === 'F') state.items.push({kind: 'flag', c, r});
     else if (ch === 'k') state.items.push({kind: 'key', c, r});
@@ -195,8 +196,8 @@ function makePiece(item) {
   if (item === 'robot') {
     el.className = 'piece robot';
     el.innerHTML = '<div class="body"></div>';
-  } else if (item.speed !== undefined) {
-    el.className = `piece guard${item.speed >= 1 ? ' fast' : ''}`;
+  } else if (item.every !== undefined) {
+    el.className = `piece guard${item.every < 3 ? ' fast' : ''}`;
     el.innerHTML = '<div class="ghost"></div>';
   } else if (item.kind === 'door') {
     el.className = 'piece door';
@@ -325,19 +326,17 @@ function step(dc, dr) {
   return event;
 }
 
-/** The guards' turn after a step of the robot: each comes one cell closer (a slow one every other step). */
+/** The guards' turn after a step of the robot: each comes one cell closer on every third step (a quick one every other). */
 function guardsMove() {
   for (const guard of state.guards) {
-    guard.progress += guard.speed;
-    while (guard.progress >= 1) {
-      guard.progress -= 1;
-      const path = pathBetween(guard, state.robot, {guard: true});
-      if (path?.length) {
-        guard.c = path[0].c;
-        guard.r = path[0].r;
-      }
-      if (guard.c === state.robot.c && guard.r === state.robot.r) return true;
+    guard.steps += 1;
+    if (guard.steps % guard.every) continue;
+    const path = pathBetween(guard, state.robot, {guard: true});
+    if (path?.length) {
+      guard.c = path[0].c;
+      guard.r = path[0].r;
     }
+    if (guard.c === state.robot.c && guard.r === state.robot.r) return true;
   }
   return false;
 }
@@ -538,7 +537,7 @@ function look() {
   return {
     challenge: level + 1, of: LEVELS.length, title: spec.title.en, goal: spec.goal.en,
     robot: name(state.robot.c, state.robot.r), ...(state.hasKey ? {has_key: true} : {}),
-    guards: state.guards.map(guard => ({at: name(guard.c, guard.r), moves: guard.speed >= 1 ? 'every step' : 'every other step'})),
+    guards: state.guards.map(guard => ({at: name(guard.c, guard.r), moves: guard.every === 2 ? 'every other step' : 'every third step'})),
     ...(state.caught ? {} : {nearest_guard_cells: nearestGuard()}),
     objects, walls, caught: state.caught, challenge_complete: state.done, left: whatIsLeft(),
   };
