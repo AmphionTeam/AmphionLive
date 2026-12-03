@@ -3234,13 +3234,23 @@ function heard(current, delta, text) {
  * The voice model called one of this page's own tools (a demo workspace's show_page / read_page): run it here and give
  * the model the result, as compact JSON. The model sometimes repeats a call on the next frames; one run is enough.
  */
-const DONE_HERE_MS = 15_000; // how long after the page did something itself a hand-off of it counts as a repeat
+const DONE_HERE_MS = 30_000; // how long after the page did something itself a hand-off of it counts as a repeat
 const DONE_HERE_TOPICS = {voice: /voice|声音|音色|嗓音|clone|克隆/i};
 
 /** Whether a hand-off repeats what the page has just done itself (noteDoneHere): the same topic, moments later. */
 function repeatsDoneHere(current, text) {
   const done = current.doneHere;
   return Boolean(done && Date.now() - done.at < DONE_HERE_MS && DONE_HERE_TOPICS[done.topic]?.test(String(text ?? '')));
+}
+
+// A request about the assistant's own voice, which this page changes (change_setting, a pasted clip), not an agent.
+const VOICE_REQUEST = /\b(?:chang|switch|swap)\w*\b[^.?!]{0,30}\byour voice\b|\byour voice\b[^.?!]{0,20}\b(?:chang|switch)\w*|换.{0,6}(?:你的)?(?:声音|音色)|你的(?:声音|音色)/i;
+
+/** Whether a hand-off names only texts the page sent as notes ([paste #n] of a note), with nothing else in it. */
+function onlyNotes(text, texts) {
+  const refs = [...text.matchAll(/\[(?:paste|user text) #(\d+)\]/gi)].map(match => Number(match[1]));
+  return refs.length > 0 && !text.replace(/\[(?:paste|user text) #\d+\]/gi, '').trim()
+    && refs.every(n => texts[n - 1]?.note);
 }
 
 function noteDoneHere(current, topic) {
@@ -3255,9 +3265,17 @@ async function runClientTool(current, session, frame) {
   // The page has just done it (the voice changed on a pasted clip or by change_setting), and the model hands the same
   // request off as well ("And change your voice please."): dropped with no result, so the model falls quiet. A hand-off
   // the gateway carries to a computer of the account is not the page's to drop.
-  if (frame.name === 'delegate' && frame.arguments?.kind !== 'cancel' && repeatsDoneHere(current, frame.arguments?.text)) {
-    toolCaption(frame, {state: 'skipped', note: tr('tool.doneHere')});
-    return;
+  if (frame.name === 'delegate' && frame.arguments?.kind !== 'cancel') {
+    const text = String(frame.arguments?.text ?? '');
+    // Not the agent's: the assistant's own voice (only this page changes it: a pasted clip, change_setting), and a
+    // hand-off of nothing but the page's own notes (the pasted-audio note came back as "[paste #1]"). Each such
+    // hand-off restarted a DSH build. Dropped with no result, so the model falls quiet.
+    const skip = repeatsDoneHere(current, text) ? 'tool.doneHere' : VOICE_REQUEST.test(text) ? 'tool.voiceHere'
+      : onlyNotes(text, session.userTexts ?? []) ? 'tool.noteNotTask' : '';
+    if (skip) {
+      toolCaption(frame, {state: 'skipped', note: tr(skip)});
+      return;
+    }
   }
   // The page's own tools first: a store's call has change_setting too, so the caller can move on by voice.
   if (current.appTools && APP_TOOL_NAMES.has(frame.name)) return runPageAppTool(current, session, frame);
@@ -3474,9 +3492,13 @@ const CHECK_IN = new RegExp('^(?:hello|hi|hey|uh|um|嗯|呃|喂)*(?:areyou(?:sti
   + 'anyupdates?|isit(?:ready|done)(?:yet)?|howsitgoing|howisitgoing|stillworking|你?还在吗|在吗|你?还在(?:查|处理|做|搜索)吗|'
   + '查到了吗|好了没|好了吗|做好了吗|完成了吗|有结果了吗|还没结果吗|进度怎么样|进展如何|还要多久|还需要多久|要等多久)(?:了|呢|啊|呀)*$', 'u');
 
-/** A check-in on a running task ("Are you still there?", "进度怎么样"), not something to do. */
+// A question whether the work is done, in a sentence ("please check again whether the voice game is ready").
+const CHECK_IN_ASKED = /^\W*(?:(?:uh|um|so|okay|ok|and|please|can you|could you)\W+)*(?:(?:check|see)\b.{0,20}\b(?:whether|if)\b.{0,50}\b(?:ready|done|finished|working)\b|is (?:it|the [\w ]{1,30}) (?:ready|done|finished)\b)|(?:好了没|好了吗|做好了吗|完成了吗|准备好了吗)/i;
+
+/** A check-in on a running task ("Are you still there?", "进度怎么样", "check whether it is ready"), not something to do. */
 function isCheckIn(text) {
-  return CHECK_IN.test(String(text).toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, ''));
+  const said = String(text);
+  return CHECK_IN.test(said.toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '')) || (said.length < 120 && CHECK_IN_ASKED.test(said));
 }
 
 /** The agent's last line so far: the one-sentence note it writes before each main step (local-agents.mjs asks for it). */
@@ -4292,7 +4314,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v86';
+const WEB_VERSION = 'v87';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

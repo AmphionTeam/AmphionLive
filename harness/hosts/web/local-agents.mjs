@@ -326,14 +326,16 @@ function dshStep(tool, input = {}) {
 /**
  * DSH headless (dsh-headless's JSON run events: session, status, text, tool_call, tool_result, final, error). A run
  * answers one task and exits, so each task is a run, in the call's folder, continuing the call's session. A run takes
- * no new input: a new instruction stops it and starts the next run in the same session with the instruction.
+ * no new input: a new instruction waits for the run's end and goes on in the same session then, so the task's result is
+ * the later run's. (Stopping the run for it restarted a build at every remark the voice passed on.)
  */
 function dshDriver(call, on, {spawnImpl, env, dshPatch}) {
   let session;
   let child;
   let run; // the run going on: {said, final, error, stderr, tools, settled, stopping, replaced}
   const begin = prompt => {
-    const mine = {said: '', final: '', error: '', stderr: '', tools: new Map(), settled: false, stopping: false, replaced: false};
+    const mine = {said: '', final: '', error: '', stderr: '', tools: new Map(), settled: false, stopping: false, replaced: false,
+      queued: []};
     run = mine;
     const proc = spawnImpl('dsh', ['--profile', 'headless', ...(dshPatch ? ['--patch', dshPatch] : []), '--json',
       ...(session ? ['--session-id', session] : []), '-'],
@@ -349,6 +351,12 @@ function dshDriver(call, on, {spawnImpl, env, dshPatch}) {
     proc.stderr.on('data', chunk => (mine.stderr = tail(mine.stderr + chunk, 2000)));
     proc.on('error', e => settle('failed', `DSH could not start: ${e.message}`));
     proc.on('exit', code => {
+      if (!mine.stopping && mine.final && mine.queued.length) {
+        mine.replaced = true; // its answer is not the task's yet: the instructions that came meanwhile go on from it
+        begin(taskPrompt(`While you worked, the user added: ${mine.queued.join(' / ')}. Do what that asks of the task, `
+          + 'if anything, then answer for the whole task.'));
+        return;
+      }
       if (mine.stopping) settle('stopped', mine.final);
       else if (mine.final) settle('done', mine.final);
       else settle('failed', mine.error || `DSH stopped (exit ${code}). ${clip(mine.stderr.trim().split('\n').pop(), 200)}`);
@@ -388,11 +396,8 @@ function dshDriver(call, on, {spawnImpl, env, dshPatch}) {
   return {
     start: begin,
     steer(text) {
-      if (run && !run.settled) {
-        run.replaced = true;
-        child?.kill();
-      }
-      begin(taskPrompt(`A new instruction for the task you were working on: ${text}`));
+      if (run && !run.settled && !run.replaced) run.queued.push(text);
+      else begin(taskPrompt(`A new instruction for the task you were working on: ${text}`));
     },
     cancel() {
       if (run && !run.settled) {
