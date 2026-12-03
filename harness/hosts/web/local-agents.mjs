@@ -23,6 +23,10 @@
  *     off, so the LiveCode plugin's voice hooks stay out too.
  *   DSH (DeepSeek Harness): `dsh --profile headless --json`, one run per task with the task on stdin, the call's
  *     session carried from run to run (--session-id). Its model and keys are the user's DSH profile's.
+ * Which model they run, and how hard it reasons, can be set for the page's tasks alone (the user's own Pi and DSH keep
+ * their settings): `agents` in the LiveCode config, read at each task, e.g.
+ *   {"agents": {"pi": {"model": "deepseek/deepseek-flash", "thinking": "low"},
+ *               "dsh": {"provider": "deepseek-official", "model": "deepseek-flash", "reasoningEffort": "low"}}}
  */
 import {execFile, spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
@@ -112,9 +116,10 @@ function piStep(tool, args = {}) {
  * Pi over RPC. `on`: step(kind, text), file(path), output(text), said(text), settled(status, text). Commands are fire
  * and forget: Pi answers each with a response record, and what follows arrives as events.
  */
-function piDriver(call, on, {spawnImpl, env}) {
+function piDriver(call, on, {spawnImpl, env, settings = {}}) {
   const name = `AmphionLive call ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`;
-  const child = spawnImpl('pi', ['--mode', 'rpc', '--no-extensions', '--thinking', AGENT_REASONING, '--name', name],
+  const child = spawnImpl('pi', ['--mode', 'rpc', '--no-extensions', ...(settings.model ? ['--model', String(settings.model)] : []),
+    '--thinking', String(settings.thinking ?? AGENT_REASONING), '--name', name],
     {cwd: call.folder, env, stdio: ['pipe', 'pipe', 'pipe']});
   let busy = false;
   let said = '';
@@ -450,7 +455,8 @@ async function readBody(request) {
  * `gate(request)`: serve.mjs's token check (control.gate), undefined when the request may pass. `folderOf(name)`: the
  * path of a workspace added from this computer, else undefined.
  */
-export function createLocalAgents({gate, folderOf = async () => undefined, home = join(homedir(), 'AmphionLive'),
+export function createLocalAgents({gate, folderOf = async () => undefined, agentSettings = async () => ({}),
+  home = join(homedir(), 'AmphionLive'),
   env = process.env, spawnImpl = spawn, run = (file, args) => new Promise((resolve, reject) =>
     execFile(file, args, {timeout: 15_000, env}, (error, stdout, stderr) => (error ? reject(error) : resolve(`${stdout}${stderr}`))))} = {}) {
   const calls = new Map();
@@ -462,24 +468,31 @@ export function createLocalAgents({gate, folderOf = async () => undefined, home 
     return /\[plugins\."(?:chrome|browser|computer-use|unified-computer-use)@[^"]*"\]\s*\n\s*enabled\s*=\s*true/.test(text);
   }
 
-  /**
-   * A patch for the page's DSH runs: the headless profile's own model, at AGENT_REASONING. A patch replaces the entry's
-   * whole config, so the provider and model come from the profile's composed config; when they cannot be read, no
-   * patch, and DSH runs as its profile says.
-   */
-  let dshPatchFile;
-  function dshReasoning() {
-    dshPatchFile ??= run('dsh', ['--profile', 'headless', '--dump-config']).then(async text => {
+  /** The headless profile's own default model ({provider, model}), read once from its composed config. */
+  let dshProfileModel;
+  function dshDefaultModel() {
+    dshProfileModel ??= run('dsh', ['--profile', 'headless', '--dump-config']).then(text => {
       const [, block = ''] = /- id: agent-default-model\n(?:[^\n]*\n)*?  config:\n((?: {4}[^\n]*\n)+)/.exec(text) ?? [];
-      const provider = /^ {4}provider: (\S+)$/m.exec(block)?.[1];
-      const model = /^ {4}model: (\S+)$/m.exec(block)?.[1];
-      if (!provider || !model) return undefined;
-      const path = join(tmpdir(), 'amphionlive-dsh-reasoning.yml');
-      await writeFile(path, `- id: agent-default-model\n  config:\n    provider: ${provider}\n    model: ${model}\n`
-        + `    reasoningEffort: '${AGENT_REASONING}'\n`);
-      return path;
-    }, () => undefined);
-    return dshPatchFile;
+      return {provider: /^ {4}provider: (\S+)$/m.exec(block)?.[1], model: /^ {4}model: (\S+)$/m.exec(block)?.[1]};
+    }, () => ({}));
+    return dshProfileModel;
+  }
+
+  /**
+   * A patch for the page's DSH runs: the model the settings name, else the profile's own, at the settings' reasoning
+   * effort, else AGENT_REASONING. A patch replaces the entry's whole config, so it always names the provider and model;
+   * when neither can be found, no patch, and DSH runs as its profile says.
+   */
+  async function dshPatch(settings = {}) {
+    const fallback = settings.provider && settings.model ? {} : await dshDefaultModel();
+    const provider = String(settings.provider ?? fallback.provider ?? '');
+    const model = String(settings.model ?? fallback.model ?? '');
+    if (!/^[\w.-]+$/.test(provider) || !/^[\w.:/-]+$/.test(model)) return undefined;
+    const effort = String(settings.reasoningEffort ?? AGENT_REASONING).replace(/[^\w-]/g, '');
+    const text = `- id: agent-default-model\n  config:\n    provider: ${provider}\n    model: ${model}\n    reasoningEffort: '${effort}'\n`;
+    const path = join(tmpdir(), `amphionlive-dsh-${provider}-${model.replace(/[^\w-]/g, '_')}-${effort}.yml`);
+    await writeFile(path, text);
+    return path;
   }
 
   async function agents() {
@@ -551,7 +564,7 @@ export function createLocalAgents({gate, folderOf = async () => undefined, home 
         if (call.ended) finish(call);
       },
     };
-    return DRIVERS[call.backend](call, on, {spawnImpl, env, dshPatch: call.dshPatch});
+    return DRIVERS[call.backend](call, on, {spawnImpl, env, dshPatch: call.dshPatch, settings: call.settings});
   }
 
   function finish(call) {
@@ -590,7 +603,10 @@ export function createLocalAgents({gate, folderOf = async () => undefined, home 
       files: [], output: '', summary: '', detail: '', started: Date.now() / 1000};
     call.task = task;
     tasks.set(task.id, call);
-    if (backend === 'dsh') call.dshPatch ??= await dshReasoning();
+    if (!call.driver) {
+      call.settings = (await agentSettings().catch(() => ({})))?.[backend] ?? {};
+      if (backend === 'dsh') call.dshPatch = await dshPatch(call.settings);
+    }
     call.driver ??= makeDriver(call);
     update(call, true);
     await call.driver.start(taskPrompt(text));

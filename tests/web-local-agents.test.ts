@@ -124,6 +124,7 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
   const children: FakeChild[] = [];
   const dshRuns: DshChild[] = [];
   let dshHolds = false;
+  let settings: Message = {};
   let piHolds = false;
   let refuse: [number, string, string] | undefined;
 
@@ -134,6 +135,7 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
     await writeFile(join(home, '.codex', 'config.toml'), 'model = "m"\n\n[plugins."chrome@openai-bundled"]\nenabled = true\n');
     const agents = createLocalAgents({
       gate: () => refuse, home: join(home, 'AmphionLive'), env: {CODEX_HOME: join(home, '.codex')},
+      agentSettings: async () => settings,
       async folderOf(name: string) {
         return name === 'site' ? home : undefined;
       },
@@ -207,7 +209,7 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
     let records = await untilResult('dsh-1');
     const run = dshRuns.at(-1)!;
     // Reasoning low through a patch that keeps the profile's own model.
-    const patch = join(tmpdir(), 'amphionlive-dsh-reasoning.yml');
+    const patch = join(tmpdir(), 'amphionlive-dsh-xingluo-deepseek-v4-1-flash-261017-low.yml');
     expect(run.args).toEqual(['--profile', 'headless', '--patch', patch, '--json', '-']);
     expect(await readFile(patch, 'utf8')).toBe("- id: agent-default-model\n  config:\n    provider: xingluo\n"
       + "    model: deepseek-v4-1-flash-261017\n    reasoningEffort: 'low'\n");
@@ -223,6 +225,23 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
     records = await untilResult('dsh-1', after);
     expect(dshRuns.at(-1)!.args).toEqual(['--profile', 'headless', '--patch', patch, '--json', '--session-id', 'sess-1', '-']);
     expect(records.at(-1)).toMatchObject({type: 'task.result', status: 'done'});
+  });
+
+  it('runs the model the LiveCode config names for the page\'s agents', async () => {
+    settings = {pi: {model: 'deepseek/deepseek-flash', thinking: 'low'},
+      dsh: {provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low'}};
+    try {
+      await post('/control/agents/pi/tasks', {call: 'pi-own', text: 'make a page'});
+      await untilResult('pi-own');
+      expect(children.at(-1)!.args).toEqual(expect.arrayContaining(['--model', 'deepseek/deepseek-flash', '--thinking', 'low']));
+      await post('/control/agents/dsh/tasks', {call: 'dsh-own', text: 'make a page'});
+      await untilResult('dsh-own');
+      const patch = dshRuns.at(-1)!.args[dshRuns.at(-1)!.args.indexOf('--patch') + 1];
+      expect(await readFile(patch, 'utf8')).toBe("- id: agent-default-model\n  config:\n    provider: deepseek-official\n"
+        + "    model: deepseek-flash\n    reasoningEffort: 'low'\n");
+    } finally {
+      settings = {};
+    }
   });
 
   it('lets a DSH run finish when a new instruction comes, then goes on with it in the same session', async () => {
