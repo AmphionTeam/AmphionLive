@@ -114,8 +114,8 @@ A scene changes at once: the assistant says so, then the call goes on in that sc
 service call picks up as the store; the call's clock and captions carry on). Delegation applies to the next
 conversation.
 
-The page is in English or Chinese. It follows the browser's languages, falling back to
-English; **Language** at the top right overrides that and is remembered in this browser. The
+The page is in English or Chinese. It opens in English, whatever the browser's languages;
+**Language** at the top right switches it and is remembered in this browser. The
 model's prompt always follows the interface language, and so do the demo pages. Switching
 reloads the page, so it is unavailable during a call. Product and host names (AmphionLive,
 Pi, Claude Code, Codex CLI, DSH) are never translated.
