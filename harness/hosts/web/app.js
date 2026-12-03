@@ -3190,9 +3190,29 @@ function heard(current, delta, text) {
  * The voice model called one of this page's own tools (a demo workspace's show_page / read_page): run it here and give
  * the model the result, as compact JSON. The model sometimes repeats a call on the next frames; one run is enough.
  */
+const DONE_HERE_MS = 15_000; // how long after the page did something itself a hand-off of it counts as a repeat
+const DONE_HERE_TOPICS = {voice: /voice|声音|音色|嗓音|clone|克隆/i};
+
+/** Whether a hand-off repeats what the page has just done itself (noteDoneHere): the same topic, moments later. */
+function repeatsDoneHere(current, text) {
+  const done = current.doneHere;
+  return Boolean(done && Date.now() - done.at < DONE_HERE_MS && DONE_HERE_TOPICS[done.topic]?.test(String(text ?? '')));
+}
+
+function noteDoneHere(current, topic) {
+  current.doneHere = {topic, at: Date.now()};
+}
+
 async function runClientTool(current, session, frame) {
   if (current.switchTo) {
     toolCaption(frame, {state: 'skipped', note: tr('tool.switching')});
+    return;
+  }
+  // The page has just done it (the voice changed on a pasted clip or by change_setting), and the model hands the same
+  // request off as well ("And change your voice please."): dropped with no result, so the model falls quiet. A hand-off
+  // the gateway carries to a computer of the account is not the page's to drop.
+  if (frame.name === 'delegate' && frame.arguments?.kind !== 'cancel' && repeatsDoneHere(current, frame.arguments?.text)) {
+    toolCaption(frame, {state: 'skipped', note: tr('tool.doneHere')});
     return;
   }
   // The page's own tools first: a store's call has change_setting too, so the caller can move on by voice.
@@ -3535,6 +3555,7 @@ async function pasteVoice(file) {
     return;
   }
   Object.assign(current, {voice: 'clone', cloneSent: sample});
+  noteDoneHere(current, 'voice');
   // Read, not answered: the user's own words ("…用他的音色说话") get the one reply.
   if (current.sessionMode === 'delegation') current.session.sendText(tr('voice.pastedNote', {name, seconds: sample.seconds}), {respond: false});
 }
@@ -3634,6 +3655,7 @@ const appToolApi = {
       selectVoice(id);
       if (!now) return {note: next, value: shown};
       Object.assign(call, {voice: id, cloneSent: sample});
+      noteDoneHere(call, 'voice');
       return {note: 'changed on this call: the next reply is in the new voice', value: shown};
     }
     if (name === 'scene') {
@@ -4191,7 +4213,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v80';
+const WEB_VERSION = 'v81';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
