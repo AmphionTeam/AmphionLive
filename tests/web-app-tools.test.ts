@@ -68,8 +68,15 @@ describe('change_setting scene', () => {
   it('moves the call to the scene at once, and tells the model so', () => {
     const tool = appSessionTools({voices: ['default', 'clone'], scenes: ['plain (Plain call)', 'fourhz (fourhz.ai)', 'service_call (服务电话)']})
       .find((t: {name: string}) => t.name === 'change_setting');
-    expect(tool.description).toContain('scene moves this call to that scene at once');
-    expect(tool.description).toContain('scene: plain (Plain call), fourhz (fourhz.ai), service_call (服务电话).');
+    expect(tool.description).toContain('scene moves the call there at once');
+    expect(tool.description).toContain('one of these: plain (Plain call), fourhz (fourhz.ai), service_call (服务电话).');
+  });
+
+  it('offers only the voice and the scene', () => {
+    const tool = appSessionTools({voices: ['default', 'clone'], scenes: ['plain (Plain call)']})
+      .find((t: {name: string}) => t.name === 'change_setting');
+    expect(tool.parameters.properties.name.enum).toEqual(['voice', 'scene']);
+    expect(tool.description).not.toContain('delegation');
   });
 
   it('reads a scene with its title as the scene', () => {

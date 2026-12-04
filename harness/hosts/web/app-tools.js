@@ -11,7 +11,7 @@ export const HELP_TOPICS = ['overview', 'duplex', 'talking', 'messages', 'delega
   'language', 'frontend', 'backend', 'voicecontrol', 'privacy'];
 export const VIEWS = ['chat', 'workspace', 'settings', 'help'];
 export const SETTINGS_SECTIONS = ['frontend', 'backend', 'account'];
-const SETTINGS = ['voice', 'scene', 'delegation'];
+const SETTINGS = ['voice', 'scene'];
 export const APP_TOOL_NAMES = new Set(['open_view', 'get_settings', 'change_setting', 'read_help']);
 
 const help = {en: messages(HELP_TEXT, 'en'), zh: messages(HELP_TEXT, 'zh-CN')};
@@ -40,14 +40,13 @@ export function appSessionTools({voices, scenes, help = false}) {
       + 'whether a backend is connected, captions, interface language (the prompt follows it), front-end model. Use it to answer '
       + 'questions about how the app is set up.',
     parameters: {type: 'object', additionalProperties: false, properties: {}}},
-    {name: 'change_setting', description: 'Change one setting when the user asks to. voice changes on this call where '
-      + 'the voice server can (else from the next conversation); scene moves this call to that scene at once, where '
-      + 'the conversation starts over: use it when the user asks to go to one of these scenes (show a website, play one of '
-      + 'these games, call a store, start a new project). A request to build or make something new, a game included, is '
-      + 'work for the backend: delegate it and stay here. delegation applies to the next conversation. '
-      + `voice: ${voices.join(', ')} (default: the assistant's own voice; clone: the voice of a clip the user pasted on `
-      + 'this call. A paste switches the voice by itself, so when the user says they will paste or send audio, wait for '
-      + `it). scene: ${scenes.join(', ')}. delegation: on or off.`,
+    {name: 'change_setting', description: 'Change the assistant\'s voice, or move this call to another scene, when the '
+      + 'user asks to. voice changes on this call where the voice server can (else from the next conversation): '
+      + `${voices.join(', ')} (default: the assistant's own voice; clone: the voice of a clip the user pasted on this `
+      + 'call; a paste switches the voice by itself, so when the user says they will paste or send audio, wait for it). '
+      + 'scene moves the call there at once and the conversation starts over; use it only when the user asks to go to '
+      + `one of these: ${scenes.join(', ')}. A request to build, add or change something is work for the backend: `
+      + 'delegate it and stay here.',
     parameters: {type: 'object', additionalProperties: false, required: ['name', 'value'], properties: {
       name: {type: 'string', enum: SETTINGS}, value: {type: 'string'}}}},
     {name: 'read_help', description: 'Read the Help entry on a feature of AmphionLive and open it on the Help page, so '
@@ -126,10 +125,6 @@ export function runAppTool(frame, app) {
     case 'change_setting': {
       if (!SETTINGS.includes(args.name)) return {ok: false, error: `name must be one of ${SETTINGS.join(', ')}`};
       let value = String(args.value ?? '').trim();
-      if (args.name === 'delegation') {
-        if (!truthy(value) && !falsy(value)) return {ok: false, error: 'value must be on or off'};
-        value = truthy(value) ? 'on' : 'off';
-      }
       const result = app.change(args.name, value);
       if (result?.error) return {ok: false, error: result.error};
       // switching: the call moves to the scene now, and the page answers by starting it there, not with this result.
