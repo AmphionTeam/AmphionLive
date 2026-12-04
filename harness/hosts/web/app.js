@@ -3379,18 +3379,23 @@ function repeatsDoneHere(current, text) {
 }
 
 // A request about the assistant's own voice, which this page changes (change_setting, a pasted clip), not an agent:
-// "change your voice", "let's change the voice", "clone my voice". Not a page's own voice feature ("the voice
-// commands", "the voice of the robot").
+// "change your voice", "let's change the voice", "clone my voice", "I want to give you a new voice". Not a page's own
+// voice feature ("the voice commands", "the voice of the robot").
 const NOT_ASSISTANT_VOICE = String.raw`(?!\s*(?:command|control|tool|input|recogni|of\b|(?:in|for) (?:the|this|my)\b))`;
 const VOICE_REQUEST = new RegExp(String.raw`\b(?:chang|switch|swap|clon)\w*\b[^.?!]{0,30}\b(?:your|the|this|that|my|a new|another) voice\b`
   + NOT_ASSISTANT_VOICE + String.raw`|\b(?:your|the) voice\b` + NOT_ASSISTANT_VOICE + String.raw`[^.?!]{0,20}\b(?:chang|switch)\w*`
-  + '|换.{0,6}(?:你的)?(?:声音|音色)|你的(?:声音|音色)|(?:克隆|复刻).{0,6}(?:声音|音色)', 'i');
+  + String.raw`|\bgive you\b[^.?!]{0,15}\b(?:a new|another|a different|my|this|that|his|her|their) voice\b` + NOT_ASSISTANT_VOICE
+  + String.raw`|\byour new voice\b` + NOT_ASSISTANT_VOICE
+  + '|换.{0,6}(?:你的)?(?:声音|音色)|你的(?:声音|音色)|(?:克隆|复刻).{0,6}(?:声音|音色)|给你.{0,4}(?:新|另).{0,3}(?:声音|音色)', 'i');
 
-/** Whether a hand-off names only texts the page sent as notes ([paste #n] of a note), with nothing else in it. */
+/**
+ * Whether a hand-off is only texts the page sent as notes, with nothing else in it: named ([paste #n] of a note) or
+ * copied out in full (the pasted-audio note came back word for word, and the agent answered "nothing to act on").
+ */
 function onlyNotes(text, texts) {
-  const refs = [...text.matchAll(/\[(?:paste|user text) #(\d+)\]/gi)].map(match => Number(match[1]));
-  return refs.length > 0 && !text.replace(/\[(?:paste|user text) #\d+\]/gi, '').trim()
-    && refs.every(n => texts[n - 1]?.note);
+  let rest = text.replace(/\[(?:paste|user text) #(\d+)\]/gi, (ref, n) => (texts[n - 1]?.note ? '' : ref));
+  for (const item of texts) if (item.note && item.text) rest = rest.split(item.text).join('');
+  return rest !== text && !rest.trim();
 }
 
 function noteDoneHere(current, topic) {
@@ -4613,7 +4618,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v111';
+const WEB_VERSION = 'v112';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
