@@ -2401,6 +2401,7 @@ function connect(current, credential) {
       if (current.pendingText?.length) releaseAttachments(current);
     }
     if (current.pageToolsOnly && final && text) current.lastSiteQuestion = text;
+    if (final && text) current.lastUserText = text;
     heard(current, delta, text);
     if (focusActive(current)) return; // with a voiceprint, user.focus is the caption
     if (delta || text) clearVoice(current, true);
@@ -2616,6 +2617,23 @@ function switchScene(current, before) {
   return {switching: true};
 }
 
+const BUILD_REQUEST = /\b(?:build|make|create|code|write|develop|design)\b|做一个|做个|写一个|写个|开发|搭一个|搭个|建一个|创建|生成一个/i;
+
+/**
+ * A scene switch the model reached for when the user asked to build something here: a call in a build scene (or the
+ * user's own folder) with an agent to build it, whose latest words ask to build or make something and do not name the
+ * scene it chose.
+ */
+function buildRequestHere(current, entry) {
+  const here = current?.plan?.target?.workspace;
+  if (!current?.computer || !here || (here.kind !== 'build' && here.source !== 'local')) return false;
+  const heard = String(current.lastUserText ?? '');
+  if (!BUILD_REQUEST.test(heard)) return false;
+  const lower = heard.toLowerCase();
+  const names = [entry.name, entry.title].filter(Boolean).map(id => String(id).toLowerCase());
+  return !names.some(id => lower.includes(id) || lower.includes(id.replace(/[-_]/g, ' ')));
+}
+
 /** Why the call cannot go on in `plan` now, for the model to tell the user (startCall's checks); '' when it can. */
 function switchBlocked(plan) {
   const {target} = plan;
@@ -2713,7 +2731,7 @@ function swapScene(current, plan) {
     confirms: [], replyOpen: false, attempt: 0, queuedSince: 0, switchedAt: Date.now(), switchRetries: 0,
     lastClientTool: undefined, appTurnAt: undefined, appCalls: 0, gameTurnAt: undefined, lastDelegate: undefined,
     localTask: undefined, localTasks: undefined, localLive: false, localStep: undefined, localNote: undefined, deliveredTexts: undefined,
-    lastSiteQuestion: undefined, serviceBackend: undefined});
+    lastSiteQuestion: undefined, lastUserText: undefined, serviceBackend: undefined});
   current.voiceWait?.settle(false);
   current.pasteWait?.end();
   finishBot(current);
@@ -3921,6 +3939,9 @@ const appToolApi = {
       // Its name or title, else what its words say ("voice_call" is the service call, "the website" the site).
       const entry = known.find(scene => is(scene.name) || is(scene.title)) ?? guessScene(said, known);
       if (!entry) return {error: `unknown scene; one of ${appToolChoices().scenes.join(', ')}`};
+      // "Build me a game" in a build scene is work for the backend, not a trip to a game scene the words happen to match.
+      if (buildRequestHere(call, entry)) return {error: 'the user asked to build something new, not to change scene: hand '
+        + 'their request to the backend with delegate, in their words, and stay in this scene'};
       const scene = entry.name;
       const before = sceneChoice();
       if (entry.kind === 'plain') pickScene();
@@ -4498,7 +4519,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v100';
+const WEB_VERSION = 'v101';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
