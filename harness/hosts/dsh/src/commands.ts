@@ -8,7 +8,7 @@ export function liveCommand(controller: LiveCodeController): DshCommandDefinitio
     name: 'live',
     description: 'Control AmphionLive voice, record sessions, or export model conversations',
     input: {
-      hint: 'start | stop | toggle | mute | unmute | mode [pet|plain] | text [on|off] | record [on|off] | export [current|all|session-id] | ptt [on|off] | remember [on|off] | devices | voice | surface [external|builtin]',
+      hint: 'start | stop | toggle | mute | unmute | mode [pet|plain] | text [on|off] | record [on|off] | export [current|all|session-id] | ptt [on|off] | remember [on|off] | devices | voice | login | logout | surface [external|builtin]',
     },
     handler: async invocation => {
       const input = invocation.rawInput.trim();
@@ -114,10 +114,14 @@ export function liveCommand(controller: LiveCodeController): DshCommandDefinitio
             return {kind: 'success', text: await controller.selectDevices(invocation.agent)};
           case 'voice':
             return {kind: 'success', text: await controller.selectVoice(invocation.agent)};
+          case 'login':
+            return {kind: 'success', text: await controller.login(invocation.agent)};
+          case 'logout':
+            return {kind: 'success', text: await controller.logout(invocation.agent)};
           default:
             return {
               kind: 'error',
-              text: `Unknown /live action "${action}". Use start, stop, toggle, mute, unmute, mode [pet|plain], text [on|off], record [on|off], export [current|all|session-id], ptt [on|off], remember [on|off], devices, voice, or surface [external|builtin].`,
+              text: `Unknown /live action "${action}". Use start, stop, toggle, mute, unmute, mode [pet|plain], text [on|off], record [on|off], export [current|all|session-id], ptt [on|off], remember [on|off], devices, voice, login, logout, or surface [external|builtin].`,
             };
         }
       } catch (error) {

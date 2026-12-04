@@ -35,7 +35,7 @@ the page then lists it as AmphionLive, with the pet's face as its icon, and can 
    the system asks. DSH's Trajectory tab shows `LiveCode voice started`.
 5. Say "What files are in this folder?" The reply shows in a speech bubble above the pet
    while you hear it, and the coding agent's work appears in the conversation.
-6. Press **Ctrl+C** in the active conversation or its voice window, click the pet again, or run `/live stop` to hang up. The Trajectory tab shows
+6. Press **Ctrl+C** in the active conversation or its voice window, click the pet again, or run `/live stop` to hang up. Outside macOS, Ctrl+C with text selected copies it instead, as it does without LiveCode. The Trajectory tab shows
    `LiveCode voice ended · <n> exchanges · <s>s`.
 
 One conversation, one voice: voice belongs to the conversation you have open. Selecting
@@ -63,6 +63,7 @@ voice by itself.
 | `/live text`, `/live text on` / `off` | Show or switch [typed input](../../user-guide/voice.md#typed-text-pastes-and-images). By default, FlexiSLM delegation mode receives plain text from the DSH composer and can delegate the full paste. Messages with attachments follow DSH’s usual path. |
 | `/live devices` | Pick the microphone, then the speaker, in a DSH question; voice must be off |
 | `/live voice` | Pick the voice for later sessions; voice must be off |
+| `/live login`, `/live logout` | Sign this computer in to (or out of) the AmphionLive account of the server the `amphionlive-1` front end runs on, as in [Pi](pi.md#signing-in-to-an-amphionlive-account); the approval page opens, and the result arrives as a LiveCode notice |
 | `/live record` / `on` / `off` | Show or switch recording (internal) |
 | `/live remember`, `/live remember on` / `off` | Show whether the switches are kept, or [keep](../../user-guide/switches.md#remember) push-to-talk, typed input, recording and the mode across DSH restarts; off resets them on the next start |
 | `/live export` / `current` / `all` / `<session-id>` | Export LiveCode conversations (internal) |
