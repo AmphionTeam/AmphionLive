@@ -156,7 +156,11 @@ python mac/export_hf_mlx.py \
   --output ./amphionlive-4b-mlx
 ```
 
-For 9B, select `--preset 9b` and `AmphionLive/AmphionLive-1.0-9B-14ksteps`. To rebuild the bundled Dots voice conditioning from scratch, install PyTorch and its audio dependencies and make the [AmphionLive SGLang reference](../docs/models/amphionlive1/sglang-omni.md) available, or reuse the Talker from a released MLX bundle.
+For 9B, select `--preset 9b` and `AmphionLive/AmphionLive-1.0-9B-14ksteps`. Use `--checkpoint-dir /path/to/checkpoint` when the checkpoint is already on disk.
+
+The same exporter runs on a Linux server with the [MLX CPU backend](https://ml-explore.github.io/mlx/build/html/install.html#cpu-only-linux) and glibc 2.35 or newer. Use a separate conversion environment and install `mlx[cpu]` and `mlx-lm` there. The resulting bundle uses the same MLX format on Apple Silicon.
+
+To rebuild the bundled Dots voice conditioning from scratch, install PyTorch and its audio dependencies and make the [AmphionLive SGLang reference](../docs/models/amphionlive1/sglang-omni.md) available, or reuse the Talker from a released MLX bundle.
 
 </details>
 
