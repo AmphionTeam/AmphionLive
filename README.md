@@ -133,12 +133,14 @@ the page itself.
 
 ## Models
 
-| Model | Hugging Face | Runs on |
+| Model | NVIDIA GPU | Apple Silicon Mac |
 | --- | --- | --- |
-| AmphionLive-1.0 9B | [AmphionLive-1.0-9B-14ksteps][model-9b] | An NVIDIA GPU server or an Apple Silicon Mac |
-| AmphionLive-1.0 4B | [AmphionLive-1.0-4B-14ksteps][model-4b] | An NVIDIA GPU server or an Apple Silicon Mac |
-| AmphionLive-1.0 1.7B | [AmphionLive-1.0-1.7B-16ksteps][model-1.7b] | An NVIDIA GPU server or an Apple Silicon Mac |
-| AmphionLive-1.0 0.6B | [AmphionLive-1.0-0.6B-14ksteps][model-0.6b] | An NVIDIA GPU server |
+| AmphionLive-1.0 9B | [AmphionLive-1.0-9B-14ksteps][model-9b] | [MLX 4-bit][mlx-9b] |
+| AmphionLive-1.0 4B | [AmphionLive-1.0-4B-14ksteps][model-4b] | [MLX 4-bit][mlx-4b] |
+| AmphionLive-1.0 1.7B | [AmphionLive-1.0-1.7B-16ksteps][model-1.7b] | [MLX 4-bit][mlx-1.7b] |
+| AmphionLive-1.0 0.6B | [AmphionLive-1.0-0.6B-14ksteps][model-0.6b] | — |
+
+The Mac bundles are private. See the [Mac quick start](mac/README.md#quick-start) for sign-in, download, and offline use.
 
 All four sizes share one Talker, [AmphionLive-1.0-Talker][talker-link]. Serving guides:
 [GPU server](model_serving/README.md) · [SGLang-Omni](docs/models/amphionlive1/sglang-omni.md) · [Apple Silicon Mac](mac/README.md).
@@ -204,6 +206,9 @@ Open Font License.
 [model-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B-14ksteps
 [model-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B-16ksteps
 [model-0.6b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-0.6B-14ksteps
+[mlx-9b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-9B-MLX-4bit
+[mlx-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B-MLX-4bit
+[mlx-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B-MLX-4bit
 [talker-link]: https://huggingface.co/AmphionLive/AmphionLive-1.0-Talker
 [platform-link]: docs/get-started/install.md
 [platform-shield]: https://img.shields.io/badge/platform-Linux_%7C_macOS-3fb950?style=flat-square&labelColor=000000&logo=linux&logoColor=white

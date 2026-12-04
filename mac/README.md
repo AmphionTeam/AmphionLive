@@ -13,7 +13,7 @@ Run **AmphionLive-1.0** (`1.7B`, `4B`, and `9B`) offline and locally on Apple Si
 
 ## Requirements
 
-- Apple Silicon Mac (`M1` / `M2` / `M3` / `M4`), macOS 14+
+- Apple Silicon Mac (M1 or later), macOS 14+
 - **16 GB unified memory minimum** (`1.7B` 4-bit ~4.2 GB; `4B` 4-bit ~5.5 GB; `9B` 4-bit ~8.1 GB; 24–36 GB recommended)
 - ~6–10 GB free disk per quantized MLX bundle
 
@@ -26,24 +26,42 @@ bash mac/install.sh
 source mac/.venv/bin/activate
 ```
 
-### 2. Run with a Pre-built MLX Checkpoint
+### 2. Download a Private MLX Bundle
 
-Download a pre-built AmphionLive-1.0 MLX checkpoint (`1.7B`, `4B`, or `9B`) to `<MODEL_DIR>`, then run:
+Each bundle contains a 4-bit MLX Thinker, the duplex heads, the streaming audio encoder, and the Dots Talker with a 4-bit language model. Sign in with a Hugging Face token that has read access to the private `AmphionLive` model repositories.
+
+| Size | Download |
+| --- | --- |
+| 1.7B | [AmphionLive-1.0-1.7B-MLX-4bit](https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B-MLX-4bit) |
+| 4B | [AmphionLive-1.0-4B-MLX-4bit](https://huggingface.co/AmphionLive/AmphionLive-1.0-4B-MLX-4bit) |
+| 9B | [AmphionLive-1.0-9B-MLX-4bit](https://huggingface.co/AmphionLive/AmphionLive-1.0-9B-MLX-4bit) |
 
 ```bash
-# Live full-duplex microphone + speaker conversation (defaults to Qwen3-TTS-0.6B-4bit)
-python mac/live.py --model-dir <MODEL_DIR> --lang zh --voice serena
+hf auth login
+SIZE=1.7B  # 1.7B, 4B, or 9B
+MODEL_DIR="$(hf download "AmphionLive/AmphionLive-1.0-${SIZE}-MLX-4bit")"
+```
+
+### 3. Run Locally
+
+Select `dots` to use the bundled Talker and run offline after downloading. Allow microphone access when macOS prompts for it.
+
+```bash
+# Live full-duplex microphone and speaker conversation
+python mac/live.py --model-dir "$MODEL_DIR" --talker-backend dots --lang zh --voice serena
 
 # Local WebSocket server (/ws/amphionlive + /v1/realtime)
 PYTHONPATH=mac python -m amphionlive_mlx.server \
-  --model-dir <MODEL_DIR> \
+  --model-dir "$MODEL_DIR" \
+  --talker-backend dots \
   --host 127.0.0.1 \
   --port 8080 \
   --voice serena
 
 # Offline full-duplex WAV inference
 python mac/run_wav.py \
-  --model-dir <MODEL_DIR> \
+  --model-dir "$MODEL_DIR" \
+  --talker-backend dots \
   --input input_16k.wav \
   --output assistant_48k.wav \
   --stereo duplex_48k.wav
@@ -57,7 +75,7 @@ node harness/hosts/web/serve.mjs --port 8790 --model ws://127.0.0.1:8080/ws/amph
 
 ### Talker Backend Options
 
-- **Default (`Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit` via `mlx-audio`)**:
+- **Default CLI backend (`Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit` via `mlx-audio`)** downloads its public weights on first use:
   ```bash
   --talker-backend mlx-audio \
   --mlx-audio-model mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit
@@ -67,7 +85,7 @@ node harness/hosts/web/serve.mjs --port 8790 --model ws://127.0.0.1:8080/ws/amph
   --talker-backend mlx-audio \
   --mlx-audio-model mlx-community/Kokoro-82M-bf16
   ```
-- **Optional native `dots.tts` (48 kHz, recommended for offline evaluation or M Max/Ultra)**:
+- **Bundled native `dots.tts` (48 kHz)**:
   ```bash
   --talker-backend dots --ode-steps 4
   ```
@@ -94,7 +112,7 @@ mac/
 ├── install.sh                    # Apple Silicon environment setup
 ├── live.py                       # Live mic + speaker full-duplex CLI (WebRTC AEC3)
 ├── run_wav.py                    # Offline full-duplex WAV evaluation runner
-├── export_hf_mlx.py              # Optional: HF/ModelScope LoRA+heads -> MLX exporter
+├── export_hf_mlx.py              # Optional: merged HF or LoRA+heads checkpoint -> MLX exporter
 ├── convert.py                    # Optional: exported server bundle -> MLX converter
 ├── assets/qwen3_flexislm_tok/    # FlexiSLM Qwen3 tokenizer config & chat template
 ├── amphionlive_mlx/
@@ -113,9 +131,9 @@ mac/
 Pre-built MLX checkpoints run directly without conversion. For maintainers or custom fine-tunes, two conversion tools are included:
 
 <details>
-<summary><b>Export from Hugging Face LoRA + Heads (<code>mac/export_hf_mlx.py</code>)</b></summary>
+<summary><b>Export from a Hugging Face checkpoint (<code>mac/export_hf_mlx.py</code>)</b></summary>
 
-Merges `lora.safetensors`, `audio_proj.safetensors`, and `heads.safetensors` into the matching base LLM and quantizes to MLX (`group_size=64`):
+The exporter quantizes a merged checkpoint directly, or first applies `lora.safetensors` to the matching base model for a LoRA checkpoint. It packages `audio_proj.safetensors` and `heads.safetensors` as the separate duplex heads.
 
 | Preset | Default Base LLM | Default LoRA |
 |---|---|---|
@@ -124,19 +142,21 @@ Merges `lora.safetensors`, `audio_proj.safetensors`, and `heads.safetensors` int
 | `9b` | `XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B` | `r=64, alpha=32` |
 
 ```bash
-# Full export (add --base-source modelscope for ModelScope base mirrors)
+# Full 4-bit export from the merged 1.7B checkpoint
 python mac/export_hf_mlx.py \
   --preset 1.7b \
-  --adapter-repo <HF_ADAPTER_REPO> \
-  --output <OUT_DIR>
+  --checkpoint-repo AmphionLive/AmphionLive-1.0-1.7B-16ksteps \
+  --output ./amphionlive-1.7b-mlx
 
-# Reuse encoder/talker/voices from an existing bundle (APFS clone on macOS)
+# Reuse the shared encoder, Talker, and voices for 4B
 python mac/export_hf_mlx.py \
   --preset 4b \
-  --adapter-repo <HF_ADAPTER_REPO> \
-  --reuse-from <EXISTING_MLX_DIR> \
-  --output <OUT_DIR>
+  --checkpoint-repo AmphionLive/AmphionLive-1.0-4B-14ksteps \
+  --reuse-from ./amphionlive-1.7b-mlx \
+  --output ./amphionlive-4b-mlx
 ```
+
+For 9B, select `--preset 9b` and `AmphionLive/AmphionLive-1.0-9B-14ksteps`. To rebuild the bundled Dots voice conditioning from scratch, install PyTorch and its audio dependencies and make the [AmphionLive SGLang reference](../docs/models/amphionlive1/sglang-omni.md) available, or reuse the Talker from a released MLX bundle.
 
 </details>
 

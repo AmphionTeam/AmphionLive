@@ -118,12 +118,14 @@ amphionlive                              # 在浏览器中打开本机配置（�
 
 ## 模型
 
-| 模型 | Hugging Face | 运行位置 |
+| 模型 | NVIDIA GPU | Apple Silicon Mac |
 | --- | --- | --- |
-| AmphionLive-1.0 9B | [AmphionLive-1.0-9B-14ksteps][model-9b] | NVIDIA GPU 服务器或 Apple Silicon Mac |
-| AmphionLive-1.0 4B | [AmphionLive-1.0-4B-14ksteps][model-4b] | NVIDIA GPU 服务器或 Apple Silicon Mac |
-| AmphionLive-1.0 1.7B | [AmphionLive-1.0-1.7B-16ksteps][model-1.7b] | NVIDIA GPU 服务器或 Apple Silicon Mac |
-| AmphionLive-1.0 0.6B | [AmphionLive-1.0-0.6B-14ksteps][model-0.6b] | NVIDIA GPU 服务器 |
+| AmphionLive-1.0 9B | [AmphionLive-1.0-9B-14ksteps][model-9b] | [MLX 4-bit][mlx-9b] |
+| AmphionLive-1.0 4B | [AmphionLive-1.0-4B-14ksteps][model-4b] | [MLX 4-bit][mlx-4b] |
+| AmphionLive-1.0 1.7B | [AmphionLive-1.0-1.7B-16ksteps][model-1.7b] | [MLX 4-bit][mlx-1.7b] |
+| AmphionLive-1.0 0.6B | [AmphionLive-1.0-0.6B-14ksteps][model-0.6b] | — |
+
+Mac 权重包通过 Hugging Face 私有仓库提供。登录、下载和离线运行步骤见 [Mac 快速上手](mac/README.md#quick-start)。
 
 四个尺寸共用一个 Talker：[AmphionLive-1.0-Talker][talker-link]。部署指南：[GPU 服务器](model_serving/README.md) ·
 [SGLang-Omni](docs/models/amphionlive1/sglang-omni.md) · [Apple Silicon Mac](mac/README.md)。每个模型都有两种模式：`amphionlive-1`
@@ -185,6 +187,9 @@ MIT，见 [LICENSE](LICENSE)。第三方组件保留各自的许可证，例如 
 [model-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B-14ksteps
 [model-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B-16ksteps
 [model-0.6b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-0.6B-14ksteps
+[mlx-9b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-9B-MLX-4bit
+[mlx-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B-MLX-4bit
+[mlx-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B-MLX-4bit
 [talker-link]: https://huggingface.co/AmphionLive/AmphionLive-1.0-Talker
 [platform-link]: docs/get-started/install.md
 [platform-shield]: https://img.shields.io/badge/platform-Linux_%7C_macOS-3fb950?style=flat-square&labelColor=000000&logo=linux&logoColor=white
