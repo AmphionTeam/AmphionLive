@@ -1,3 +1,5 @@
+
+
 <div align="center">
 
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/amphionlive-wordmark-white.svg"><img src="docs/assets/amphionlive-wordmark-ink.svg" width="380" alt="AmphionLive"></picture>
@@ -14,6 +16,8 @@ Open full-duplex speech models, training data and a voice harness for Claude Cod
 [![][node-shield]][node-link]
 
 Part of [Amphion][amphion-link], the open-source toolkit for audio, music and speech generation.
+
+https://github.com/user-attachments/assets/0229d50a-ab77-467c-add4-a8d557fffc3c
 
 </div>
 
