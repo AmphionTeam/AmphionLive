@@ -49,5 +49,6 @@ From the repository root:
 pnpm build             # builds the host into dist/
 pnpm test              # every test file passes
 pnpm package:check     # ends with "Installed … from a scoped registry; …"
-claude --plugin-dir "$PWD/harness/hosts/claude-code/plugin"   # /live is a command
+claude plugin marketplace add "$PWD/harness/hosts/claude-code/plugin"   # once
+claude plugin install livecode@amphionlive                           # once; then in claude, /live is a command
 ```

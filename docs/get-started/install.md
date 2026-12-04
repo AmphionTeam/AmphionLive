@@ -128,8 +128,8 @@ for Pi, Claude Code and DSH with one click (Codex CLI from the checkout), check 
 updates, and set the voice model for all hosts at once: run `node harness/hosts/web/serve.mjs`
 ([本机配置](hosts/web.md#本机配置-set-up-every-host-from-the-page)).
 
-Follow only your host's part. Then, in Pi or a Claude Code session started with
-`--plugin-dir`, `/live status` (Codex CLI: `$live status`) prints
+Follow only your host's part. Then, in Pi or a Claude Code session with LiveCode
+loaded, `/live status` (Codex CLI: `$live status`) prints
 `LiveCode · Codex voice (gpt-live-1-codex) · ChatGPT login · no frontend configured`
 without opening the microphone.
 
@@ -150,12 +150,12 @@ ls "$(npm root -g)/@amphionteam/livecode-claude/.claude-plugin/plugin.json"   # 
 claude --plugin-dir "$(npm root -g)/@amphionteam/livecode-claude"
 ```
 
-`--plugin-dir` loads the plugin for that session only, so start Claude Code the same way
-each time, for example with an alias. Or set `CLAUDE_CODE_PLUGIN_DIRS` to the same folder in
-your shell profile; Claude Code reads it at startup along with `--plugin-dir`.
+`--plugin-dir` loads the plugin for that session only. To load it in every Claude Code you
+start as `claude`, set `CLAUDE_CODE_PLUGIN_DIRS` to the same folder in your shell profile;
+Claude Code reads it at startup along with `--plugin-dir`.
 
 ```bash
-alias claude-live='claude --plugin-dir "$(npm root -g)/@amphionteam/livecode-claude"'
+export CLAUDE_CODE_PLUGIN_DIRS="$(npm root -g)/@amphionteam/livecode-claude"
 ```
 
 ### Codex CLI
@@ -253,7 +253,7 @@ LiveCode interrupts itself.
 | Host | Start | Check | Stop |
 | --- | --- | --- | --- |
 | Pi | `pi` in any project; `/live devices`; `/live` or **Ctrl+Shift+L** | status line: `● LiveCode` with a level meter | `/live` or **Ctrl+C** |
-| Claude Code | started with `--plugin-dir` as in step 4; `/live devices`; `/live` | prompt footer: `● LiveCode listening` | `/live`, or **Ctrl+C** when interrupting a turn |
+| Claude Code | started with LiveCode loaded as in step 4; `/live devices`; `/live` | prompt footer: `● LiveCode listening` | `/live`, or **Ctrl+C** when interrupting a turn |
 | Codex CLI | a new session after trusting the hooks; `$live devices`; `$live` or `$live start` | Codex CLI calls the `live` tool, then `listen` | `$live` again, `$live stop`, or **Ctrl+C** during the voice turn |
 | DSH | open a conversation; click the desktop pet; allow microphone access if asked | replies in a speech bubble above the pet | **Ctrl+C** in the active conversation or voice window, or `/live stop` |
 
@@ -268,7 +268,7 @@ does the work on screen. DSH's pet right-click menu and voice window are in Chin
 | Host | Update, then restart | Uninstall |
 | --- | --- | --- |
 | Pi | `pi update npm:@amphionteam/livecode-pi` (a plain `pi update` updates Pi itself); restart Pi | `pi remove npm:@amphionteam/livecode-pi` |
-| Claude Code | `npm update -g @amphionteam/livecode-claude`; restart Claude Code | `npm uninstall -g @amphionteam/livecode-claude`, and stop passing `--plugin-dir` |
+| Claude Code | `npm update -g @amphionteam/livecode-claude`; restart Claude Code | `npm uninstall -g @amphionteam/livecode-claude`, and stop passing `--plugin-dir` (or unset `CLAUDE_CODE_PLUGIN_DIRS`) |
 | Codex CLI | `npm update -g @amphionteam/livecode-codex`, then `livecode-codex install` so Codex CLI copies the new plugin files; start a new session | `livecode-codex uninstall`, then `codex plugin marketplace remove livecode` and `npm uninstall -g @amphionteam/livecode-codex` |
 | DSH | `"$DSH" plugin --profile desktop add "livecode-dsh@npm:@amphionteam/livecode-dsh@^$(npm view @amphionteam/livecode-dsh version)"` (`$DSH` as in [DSH](#dsh); an update inside `^0.2.0` would not reach a new minor version), then quit DSH fully and reopen it | `"$DSH" plugin --profile desktop remove livecode-dsh`, which also takes it out of `dsh.profile.bundles`, then restart DSH |
 

@@ -74,7 +74,7 @@ one only when its plugin folder changes. First-time steps per host, with checks:
 | Host | Link once | After `pnpm build` |
 | --- | --- | --- |
 | Pi | `pi install ./harness/hosts/pi`; Pi loads `harness/hosts/pi/dist/index.js` | Restart Pi |
-| Claude Code | Start it with `claude --plugin-dir "$PWD/harness/hosts/claude-code/plugin"` each time | Restart Claude Code |
+| Claude Code | `claude plugin marketplace add "$PWD/harness/hosts/claude-code/plugin"`, then `claude plugin install livecode@amphionlive` | Restart Claude Code |
 | Codex CLI | `pnpm --dir harness/hosts/codex-cli link --global`, then `livecode-codex install`, then review the hooks in `/hooks` | Start Codex CLI again; also run `livecode-codex install` when files under `harness/hosts/codex-cli/plugin/` changed |
 | DSH | Add `harness/hosts/dsh` as a `link:` dependency and a bundle in the DSH profile's `package.json`, then `pnpm --dir <profile> install` | Quit DSH fully and reopen it |
 

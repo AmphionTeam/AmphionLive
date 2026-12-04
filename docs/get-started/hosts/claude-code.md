@@ -16,10 +16,12 @@ and the voice model.
 | Route | Command | Notes |
 | --- | --- | --- |
 | Published 0.2.0 | `npm install -g @amphionteam/livecode-claude`, then `claude --plugin-dir "$(npm root -g)/@amphionteam/livecode-claude"` | After the one-time registry setup ([install](../install.md#claude-code)) |
-| From source | `claude --plugin-dir "$PWD/harness/hosts/claude-code/plugin"` | In a built checkout; the host runs from its `dist/`, so run `pnpm build` after a pull |
+| From source | `claude plugin marketplace add "$PWD/harness/hosts/claude-code/plugin"`, then `claude plugin install livecode@amphionlive` | Once, in a built checkout; then start Claude Code as `claude`. The host runs from its `dist/`, so run `pnpm build` after a pull |
 
-`--plugin-dir` loads the plugin for that session only, so start Claude Code the same way
-each time. The plugin needs a Claude Code version that loads hooks modules.
+For the published package, `--plugin-dir` loads the plugin for that session only, so start
+Claude Code the same way each time or set `CLAUDE_CODE_PLUGIN_DIRS` in your shell profile. From
+source, the installed plugin loads in every `claude`. The plugin needs a Claude Code version
+that loads hooks modules.
 
 ## Start a voice session
 

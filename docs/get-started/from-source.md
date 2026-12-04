@@ -201,14 +201,19 @@ pi list   # lists the path of harness/hosts/pi in your checkout
 
 ### Claude Code
 
-`--plugin-dir` loads the plugin for that session only, and the plugin runs LiveCode's host
-from `harness/hosts/claude-code/dist/src/host.js`. Start Claude Code the same way each time,
-or put the flag in an alias with the absolute path.
+The plugin folder is also a one-plugin marketplace, `amphionlive`. Install the plugin from it
+once; every Claude Code you start with plain `claude` then loads LiveCode. Claude Code reads a
+plugin installed from a folder marketplace from that folder, and the plugin runs LiveCode's
+host from `harness/hosts/claude-code/dist/src/host.js`, so a rebuild needs no reinstall.
 
 ```bash
 ls harness/hosts/claude-code/plugin/.claude-plugin/plugin.json harness/hosts/claude-code/dist/src/host.js   # both exist
-claude --plugin-dir "$PWD/harness/hosts/claude-code/plugin"
+claude plugin marketplace add "$PWD/harness/hosts/claude-code/plugin"
+claude plugin install livecode@amphionlive
+claude plugin list   # lists livecode@amphionlive, read from your checkout, enabled
 ```
+
+Do not also pass `--plugin-dir` with the same folder: that loads LiveCode twice.
 
 ### Codex CLI
 
@@ -300,7 +305,7 @@ Settings, recordings and exports are shared by both routes and stay where they a
 | Host | From the published package to source | From source to the published package |
 | --- | --- | --- |
 | Pi | `pi remove npm:@amphionteam/livecode-pi`, then step 7 | `pi remove ./harness/hosts/pi`, then [install.md, step 4](install.md#4-add-livecode-to-your-host) |
-| Claude Code | pass the checkout's plugin folder to `--plugin-dir` instead | pass the published package's folder instead |
+| Claude Code | stop passing `--plugin-dir` (or unset `CLAUDE_CODE_PLUGIN_DIRS`), then step 7 | `claude plugin uninstall livecode@amphionlive`, then [install.md, step 4](install.md#claude-code) |
 | Codex CLI | `livecode-codex uninstall` and `npm uninstall -g @amphionteam/livecode-codex`, then step 7 | `livecode-codex uninstall` and `pnpm remove --global @amphionlive/host-codex-cli`, then [install.md, step 4](install.md#codex-cli) |
 | DSH | `"$DSH" plugin --profile desktop add "livecode-dsh@link:/absolute/path/to/AmphionLive/harness/hosts/dsh"`, then restart DSH | `"$DSH" plugin --profile desktop add "livecode-dsh@npm:@amphionteam/livecode-dsh@^0.2.0"`, then restart DSH ([install.md](install.md#dsh)) |
 
@@ -308,8 +313,8 @@ Before switching to a published 0.1.0, remove `draft` and `switches.draft` from
 `~/.config/livecode/config.json`, or 0.1.0 stops voice
 ([What 0.1.0 does not have](install.md#what-010-does-not-have) has the messages).
 
-Check: `pi list`, or the `--plugin-dir` you start Claude Code with, shows only the route you
-want. For DSH, only one of these lists anything:
+Check: `pi list`, or `claude plugin list` together with the `--plugin-dir` or
+`CLAUDE_CODE_PLUGIN_DIRS` you start Claude Code with, shows only the route you want. For DSH, only one of these lists anything:
 `pnpm --dir "$PROFILE" list livecode-dsh --depth 0` (the `link:` of a source install) or
 `pnpm --dir "$PROFILE" list @amphionteam/livecode-dsh --depth 0` (the published package).
 
@@ -318,7 +323,7 @@ want. For DSH, only one of these lists anything:
 | Host | Remove |
 | --- | --- |
 | Pi | `pi remove ./harness/hosts/pi`, from the LiveCode folder |
-| Claude Code | start Claude Code without `--plugin-dir`, and drop the alias if you made one |
+| Claude Code | `claude plugin uninstall livecode@amphionlive`, then `claude plugin marketplace remove amphionlive` |
 | Codex CLI | `livecode-codex uninstall`, then `codex plugin marketplace remove livecode` and `pnpm remove --global @amphionlive/host-codex-cli` |
 | DSH | `"$DSH" plugin --profile desktop remove livecode-dsh`, which also takes it out of `dsh.profile.bundles`, then restart DSH |
 
