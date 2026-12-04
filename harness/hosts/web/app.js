@@ -2626,6 +2626,16 @@ function switchScene(current, before) {
   return {switching: true};
 }
 
+/**
+ * The model naming the pasted clip itself as the voice ("whisper.wav", "the pasted audio"): that is the clone. On
+ * 2026-12-04 change_setting voice "whisper.wav" right after a paste failed as an unknown voice, and the model told the
+ * user the voice was not available while the page already spoke in it.
+ */
+function pastedVoiceName(value) {
+  const said = String(value ?? '').trim().toLowerCase();
+  return /\.(?:wav|mp3|m4a|aac|ogg|opus|flac|webm)$/.test(said) || /\b(?:clone|cloned|pasted|paste|clip|audio|sample)\b/.test(said);
+}
+
 const BUILD_REQUEST = /\b(?:build|make|create|code|write|develop|design)\b|做一个|做个|写一个|写个|开发|搭一个|搭个|建一个|创建|生成一个/i;
 
 /**
@@ -3984,7 +3994,7 @@ const appToolApi = {
       // The model knows the talker's own voice as default (its wire id is an old name the server ignores).
       const id = value === 'default' ? VOICES[0].id
         : VOICES.find(v => v.id === value || v.label.toLowerCase().includes(value.toLowerCase()))?.id
-          ?? (value === 'clone' ? 'clone' : undefined);
+          ?? (value === 'clone' || pastedVoiceName(value) ? 'clone' : undefined);
       if (!id) return {error: `unknown voice; one of ${appToolChoices().voices.join(', ')}`};
       // On a call, the clone is a clip the user pastes on it, and a paste switches by itself (pasteVoice). Asked before
       // the paste ("I will send you an audio file"), the answer waits for it (holdPasteResult): answered at once, the
@@ -4599,7 +4609,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v107';
+const WEB_VERSION = 'v108';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
