@@ -119,7 +119,9 @@ docs/get-started/from-source.md, run the installer’s dry run
 for my host, then carry out the setup. Ask before using sudo
 or editing my shell profile.
 
-Verify that the plugin loads or the browser client opens.
+Verify that the plugin loads or the browser client opens. DSH
+is a desktop app: ask me to quit and reopen it and check its
+Plugins page, rather than operating its window.
 Walk me through sign-in, hook approval, or microphone permissions
 as needed, then show me how to start my first voice call.
 ```

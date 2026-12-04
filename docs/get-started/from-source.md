@@ -71,6 +71,8 @@ Set up AmphionLive for <your host: Pi, Claude Code, Codex CLI, DSH or Browser> o
 5. Stop and tell me if a check fails and docs/get-started/troubleshooting.md doesn't
    fix it.
 6. Verify that my plugin loads or that the amphionlive command serves the browser client.
+   DSH is a desktop app: ask me to quit and reopen it and check its Plugins page, rather
+   than operating its window.
    Walk me through any required sign-in, hook approval, or microphone permissions.
    Show me how to start the first voice session.
 
