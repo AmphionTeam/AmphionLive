@@ -2836,7 +2836,7 @@ function wireTalking() {
       return void openAudioPath(path);
     }
     const queued = !call.computer && (call.replyOpen || call.pendingText?.length || call.hearing);
-    if (!queued && !call.session.sendText(text)) return;
+    if (!queued && !sendUserText(call, text)) return;
     const cap = addCaption('user', text);
     cap.el.classList.add('attached');
     const label = cap.head.firstChild;
@@ -2892,10 +2892,25 @@ function releaseAttachments(current, send = true) {
     }
   }
   for (const {text, label} of current.pendingText.splice(0)) {
-    const delivered = send && current.session.sendText(text);
+    const delivered = send && sendUserText(current, text);
     label.textContent = tr(delivered ? 'caption.youAttached' : 'text.unsent');
     if (delivered) current.lastSpokeAt = current.lastRequestAt = Date.now();
   }
+}
+
+// On a call whose agent runs on this computer, a long typed text reaches the voice model shortened: the model wrote it
+// out again in its hand-off, and a 1,100-character delegate took 3.2 s, the reply's speech stopped meanwhile. The page
+// gives the agent the whole text with the next hand-off ([paste #n] or not: paste-refs.js).
+const LONG_TEXT_FOR_MODEL = 300;
+function sendUserText(current, text) {
+  const session = current.session;
+  if (current.computer?.kind !== 'local' || text.length <= LONG_TEXT_FOR_MODEL) return session.sendText(text);
+  const n = (session.userTexts?.length ?? 0) + 1;
+  const lines = text.split('\n');
+  const lead = lines[0].length > 200 ? `${lines[0].slice(0, 200).trimEnd()}…` : lines[0];
+  return session.sendText(text, {modelText: `${lead}\n[Long paste #${n}: ${text.length} characters, ${lines.length} lines, `
+    + `shown here only in part. Your background agent gets all of it with your hand-off: refer to it as [paste #${n}], `
+    + 'never copy it out.]'});
 }
 
 function resetTalking() {
@@ -4618,7 +4633,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v112';
+const WEB_VERSION = 'v113';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

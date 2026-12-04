@@ -81,3 +81,23 @@ it('marks a queued paste unsent when its call ends', () => {
   expect(p.sendText).not.toHaveBeenCalled();
   expect(p.labels[0].textContent).toBe('text.unsent');
 });
+
+it('shortens a long paste for the model when the agent runs on this computer, and keeps it whole for the agent', () => {
+  const spec = `Hook this Firefly Grove game up to voice control. Keep everything else.\n${'1. Add tools.json. '.repeat(40).trim()}`;
+  const local = page({kind: 'local'} as any);
+  (local.call.session as any).userTexts = [{text: 'hi', note: false}];
+  local.paste(spec);
+  const [[text, options]] = local.sendText.mock.calls as any;
+  expect(text).toBe(spec);
+  expect(options.modelText).toMatch(/^Hook this Firefly Grove game up to voice control\. Keep everything else\.\n\[Long paste #2: /);
+  expect(options.modelText).toContain('refer to it as [paste #2]');
+  expect(options.modelText.length).toBeLessThan(400);
+  for (const computer of [false, {kind: 'server'}]) {
+    const other = page(computer as any);
+    other.paste(spec);
+    expect(other.sendText.mock.calls).toEqual([[spec]]);
+  }
+  const short = page({kind: 'local'} as any);
+  short.paste('make it blue');
+  expect(short.sendText.mock.calls).toEqual([['make it blue']]);
+});
