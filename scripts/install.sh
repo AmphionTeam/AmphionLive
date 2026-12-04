@@ -742,38 +742,64 @@ setup_pi() {
   fi
 }
 
+CLAUDE_MARKETPLACE=amphionlive
+CLAUDE_PLUGIN_ID="livecode@$CLAUDE_MARKETPLACE"
+
+# Prints the folder Claude Code reads a marketplace or an installed plugin from, or nothing.
+# $1 is marketplace or plugin, $2 the name or id.
+claude_folder() {
+  local listing
+  if [[ "$1" == marketplace ]]; then listing="$(claude plugin marketplace list --json)"; else listing="$(claude plugin list --json)"; fi
+  printf '%s' "$listing" | node -e '
+    const [kind, name] = process.argv.slice(1);
+    const rows = JSON.parse(require("fs").readFileSync(0, "utf8"));
+    const row = rows.find(r => (kind === "marketplace" ? r.name : r.id) === name);
+    if (row) console.log(kind === "marketplace" ? row.path ?? "" : row.readFromFolder ?? "");
+  ' "$1" "$2"
+}
+
 setup_claude() {
   section "Claude Code"
-  has claude || todo "Install Claude Code: npm install -g @anthropic-ai/claude-code"
+  if ! has claude; then
+    warn "claude is not on PATH"
+    todo "Install Claude Code: npm install -g @anthropic-ai/claude-code, then run this script again with --host claude"
+    return
+  fi
   if [[ -f "$ABS_CLAUDE_PLUGIN/.claude-plugin/plugin.json" && -f "$REPO/harness/hosts/claude-code/dist/src/host.js" ]] || $DRY_RUN; then
     ok "plugin folder: $ABS_CLAUDE_PLUGIN"
   else
     bad "harness/hosts/claude-code/dist/src/host.js is missing: the build did not finish"
   fi
-  # --plugin-dir loads the plugin for one session; an alias keeps it.
-  local profile alias_line
+  # Earlier versions of this script added a claude-live alias with --plugin-dir; with the
+  # plugin installed it would load LiveCode a second time.
+  local profile
   profile="$(shell_profile)"
-  alias_line="alias claude-live='claude --plugin-dir \"$ABS_CLAUDE_PLUGIN\"'"
-  if [[ -f "$profile" ]] && grep -qF "$alias_line" "$profile"; then
-    ok "$profile already has the claude-live alias"
-    skip "claude-live alias (already in $profile)"
+  if [[ -f "$profile" ]] && grep -q "^alias claude-live=" "$profile"; then
+    warn "$profile still has the claude-live alias from an earlier install"
+    todo "Remove the claude-live alias from $profile and start Claude Code as plain claude"
+  fi
+  # The plugin folder is also a one-plugin marketplace. Claude Code reads a plugin installed
+  # from a folder marketplace from that folder, so a rebuild needs no reinstall.
+  local market installed
+  market="$(claude_folder marketplace "$CLAUDE_MARKETPLACE")"
+  installed="$(claude_folder plugin "$CLAUDE_PLUGIN_ID")"
+  if [[ "$installed" == "$ABS_CLAUDE_PLUGIN" ]]; then
+    ok "Claude Code already has $CLAUDE_PLUGIN_ID from this checkout"
+    skip "claude plugin install (already installed from this checkout)"
+  elif [[ -n "$market" && "$market" != "$ABS_CLAUDE_PLUGIN" ]]; then
+    warn "Claude Code's $CLAUDE_MARKETPLACE marketplace points at another folder: $market"
+    todo "Switch Claude Code to this checkout: claude plugin uninstall $CLAUDE_PLUGIN_ID; claude plugin marketplace remove $CLAUDE_MARKETPLACE; then run this script again with --host claude"
   else
-    say "  Claude Code loads LiveCode with: claude --plugin-dir \"$ABS_CLAUDE_PLUGIN\""
-    say "  To keep it, this would append one line to $profile:"
-    say "    $alias_line"
-    if confirm_profile "Append the claude-live alias to $profile?"; then
-      if $DRY_RUN; then
-        printf '    %s[dry-run]%s append to %s\n' "$DIM" "$RESET" "$profile"
-      else
-        printf '\n# AmphionLive (scripts/install.sh): Claude Code with LiveCode from this checkout\n%s\n' "$alias_line" >>"$profile"
-      fi
-      done_ "Added the claude-live alias to $profile"
-      todo "Claude Code: open a new shell and start it with claude-live"
+    say "  Registers this checkout's plugin folder as the $CLAUDE_MARKETPLACE marketplace and installs $CLAUDE_PLUGIN_ID (user scope)."
+    if confirm "Install $CLAUDE_PLUGIN_ID into Claude Code?"; then
+      [[ -n "$market" ]] || run claude plugin marketplace add "$ABS_CLAUDE_PLUGIN"
+      run claude plugin install "$CLAUDE_PLUGIN_ID"
+      done_ "claude plugin install $CLAUDE_PLUGIN_ID"
     else
-      todo "Claude Code: start it with claude --plugin-dir \"$ABS_CLAUDE_PLUGIN\" (or add that as an alias)"
+      todo "Install LiveCode into Claude Code: claude plugin marketplace add \"$ABS_CLAUDE_PLUGIN\" && claude plugin install $CLAUDE_PLUGIN_ID"
     fi
   fi
-  todo "Claude Code: /live status prints a 'LiveCode ·' line; /live devices, then /live to talk"
+  todo "Claude Code: restart it; /live status prints a 'LiveCode ·' line; /live devices, then /live to talk"
 }
 
 # The folder pnpm puts global commands in, or nothing when pnpm has none set up.

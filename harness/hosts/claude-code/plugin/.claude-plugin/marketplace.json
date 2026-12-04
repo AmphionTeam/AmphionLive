@@ -1,0 +1,11 @@
+{
+  "name": "amphionlive",
+  "owner": { "name": "AmphionTeam" },
+  "plugins": [
+    {
+      "name": "livecode",
+      "source": "./",
+      "description": "LiveCode: talk to Claude Code through a real-time voice frontend"
+    }
+  ]
+}

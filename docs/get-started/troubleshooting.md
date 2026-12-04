@@ -148,7 +148,7 @@ key and the lookup order are in [configuration.md](../reference/configuration.md
 
 | Symptom | Fix |
 | --- | --- |
-| `/live` is an unknown command | Claude Code started without `--plugin-dir`, or with a folder that is not the plugin; it must contain `.claude-plugin/plugin.json`. |
+| `/live` is an unknown command | LiveCode is not loaded. From source, `claude plugin list` must list `livecode@amphionlive` as enabled ([from-source.md, step 7](from-source.md#claude-code)); restart Claude Code after installing it. With the published package, Claude Code must start with `--plugin-dir` or `CLAUDE_CODE_PLUGIN_DIRS` naming a folder that contains `.claude-plugin/plugin.json`. |
 | `LiveCode: the voice host is slow to start; /live waits for it.` or `LiveCode: the voice host is still starting; try again in a moment.` | LiveCode's host process did not announce itself within 20 s. Wait a moment and run `/live` again. |
 | `LiveCode: the voice host could not start: <reason>. Update livecode-claude (…) and restart Claude Code.` | The reason names the cause. The host runs on the `node` on Claude Code's `PATH` (`LIVECODE_CLAUDE_NODE` names another), which must be Node.js 22.19 or newer. In a checkout, run `pnpm build` so `harness/hosts/claude-code/dist/src/host.js` exists; with the published package, install it again. Then restart Claude Code. |
 | `LiveCode: the voice host speaks protocol <n>, this mod <m>. …` | The plugin folder and the host come from different versions. Update or rebuild both and restart Claude Code; no other host starts in that session. |
