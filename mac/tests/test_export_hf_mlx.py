@@ -204,3 +204,44 @@ def test_contract_sha256_matches_frontend_contract_loader() -> None:
     sha = exp._contract_sha256(exp.DEFAULT_FRONTEND_CONTRACT)
     contract = FrontendContract.from_file(exp.DEFAULT_FRONTEND_CONTRACT, expected_sha256=sha)
     assert contract.sha256 == sha
+
+
+def test_export_merged_checkpoint_uses_the_published_thinker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import convert
+
+    source = tmp_path / "published"
+    source.mkdir()
+    (source / "model.safetensors.index.json").write_text("{}", encoding="utf-8")
+    (source / "duplex_config.json").write_text(json.dumps({
+        "frontend_contract_sha256": exp._contract_sha256(exp.DEFAULT_FRONTEND_CONTRACT),
+        "header_frames": 1,
+    }), encoding="utf-8")
+
+    shared = tmp_path / "shared"
+    (shared / "encoder").mkdir(parents=True)
+    (shared / "talker_mlx").mkdir()
+    output = tmp_path / "mlx"
+    calls = []
+
+    def quantize(src: Path, dst: Path, *, bits: int, group_size: int) -> None:
+        calls.append((src, dst, bits, group_size))
+
+    monkeypatch.setattr(convert, "convert_thinker", quantize)
+    monkeypatch.setattr(exp, "build_duplex_heads", lambda *_: (0, exp.DEFAULT_YIELD_AUDIO_CONFIG))
+    args = exp.build_arg_parser().parse_args([
+        "--preset", "4b",
+        "--checkpoint-repo", "AmphionLive/AmphionLive-1.0-4B-14ksteps",
+        "--checkpoint-dir", str(source),
+        "--checkpoint-revision", "pinned-source",
+        "--reuse-from", str(shared),
+        "--cache-dir", str(tmp_path / "cache"),
+        "--output", str(output),
+    ])
+
+    exp.run_full_or_incremental(args)
+
+    assert calls == [(source, output, 4, 64)]
+    manifest = json.loads((output / "amphionlive.json").read_text(encoding="utf-8"))
+    assert manifest["source_checkpoint"] == "AmphionLive/AmphionLive-1.0-4B-14ksteps"
+    assert manifest["source_checkpoint_revision"] == "pinned-source"
+    assert manifest["header_frames"] == 1

@@ -156,15 +156,15 @@ amphionlive                              # 在浏览器中打开本机配置（�
 
 ## 模型
 
-| 模型 | 基座文本模型 | 语言 | Mac 内存（4-bit） | 适合 |
+| 模型 | 基座文本模型 | 语言 | Mac 权重包与内存 | 适合 |
 | --- | --- | --- | --- | --- |
-| [AmphionLive-1.0-9B][model-9b] | MiMo-V2.6-Distill-Qwen-9B | 英文、中文 | 约 8.1 GB | 效果最好：工具调用和编程智能体 |
-| [AmphionLive-1.0-4B][model-4b] | Qwen3-4B | 英文、中文 | 约 5.5 GB | 对话能力接近 9B，更轻 |
-| [AmphionLive-1.0-1.7B][model-1.7b] | Qwen3-1.7B | 英文、中文 | 约 4.2 GB | 在小显卡和 Mac 上做语音聊天 |
+| [AmphionLive-1.0-9B][model-9b] | MiMo-V2.6-Distill-Qwen-9B | 英文、中文 | [MLX 4-bit][mlx-9b]，约 8.1 GB | 效果最好：工具调用和编程智能体 |
+| [AmphionLive-1.0-4B][model-4b] | Qwen3-4B | 英文、中文 | [MLX 4-bit][mlx-4b]，约 5.5 GB | 对话能力接近 9B，更轻 |
+| [AmphionLive-1.0-1.7B][model-1.7b] | Qwen3-1.7B | 英文、中文 | [MLX 4-bit][mlx-1.7b]，约 4.2 GB | 在小显卡和 Mac 上做语音聊天 |
 | [AmphionLive-1.0-0.6B][model-0.6b] | Qwen3-0.6B | 英文、中文 | 仅 GPU | 研究用：技术报告中的规模与消融对照 |
 
 - **GPU 服务器**：任何尺寸都建议一张 40 GB 以上显存的 NVIDIA GPU；9B 的 Thinker 约占 25 GB，Talker 约占 10 GB。指南：[我们的服务](model_serving/README.md) · [SGLang-Omni](docs/models/amphionlive1/sglang-omni.md)。
-- **Mac**：[MLX 版本](mac/README.md)支持 1.7B、4B 和 9B；0.6B 没有 Mac 版本。
+- **Mac**：MLX 4-bit 权重包支持 1.7B、4B 和 9B；0.6B 没有 Mac 版本。权重包目前是 Hugging Face 私有仓库，登录、下载和离线运行步骤见 [Mac 快速上手](mac/README.md#quick-start)。
 - **四个尺寸**共用一个 Talker：[AmphionLive-1.0-Talker][talker-link]，并都有两种模式：`amphionlive-1` 把任务委派给你的智能体，`amphionlive-1-qa` 只做语音问答。
 
 智能体插件也支持云端语音模型：OpenAI Realtime（WebRTC 或 WebSocket）和通义千问 Qwen Audio Realtime（DashScope）。Azure OpenAI
@@ -223,6 +223,9 @@ AmphionLive 是 [Amphion][amphion-link] 的一部分。欢迎来 [Amphion Discor
 [model-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B-14ksteps
 [model-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B-16ksteps
 [model-0.6b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-0.6B-14ksteps
+[mlx-9b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-9B-MLX-4bit
+[mlx-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B-MLX-4bit
+[mlx-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B-MLX-4bit
 [talker-link]: https://huggingface.co/AmphionLive/AmphionLive-1.0-Talker
 [platform-link]: docs/get-started/install.md
 [platform-shield]: https://img.shields.io/badge/platform-Linux_%7C_macOS-3fb950?style=flat-square&labelColor=000000&logo=linux&logoColor=white

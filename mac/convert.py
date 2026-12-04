@@ -64,6 +64,12 @@ TOKENIZER_FILES = (
     "chat_template.jinja",
     "generation_config.json",
 )
+THINKER_EXCLUDED_FILES = (
+    *ROOT_COPY_FILES,
+    "audio_proj.safetensors",
+    "heads.safetensors",
+    "lora.safetensors",
+)
 
 
 def _flatten_params(module: nn.Module) -> dict[str, mx.array]:
@@ -88,9 +94,7 @@ def convert_thinker(src: Path, dst: Path, *, bits: int, group_size: int) -> None
         with tempfile.TemporaryDirectory(prefix="am_thinker_hf_") as tmp:
             tmp_p = Path(tmp)
             for p in src.iterdir():
-                if p.name in ("encoder", "talker", "voices", "duplex_heads.safetensors"):
-                    continue
-                if p.is_file():
+                if p.is_file() and p.name not in THINKER_EXCLUDED_FILES:
                     os.symlink(p.resolve(), tmp_p / p.name)
             print(f"[convert] Quantizing Thinker -> {bits}-bit (group_size={group_size})...", flush=True)
             lm_convert(
@@ -111,9 +115,7 @@ def convert_thinker(src: Path, dst: Path, *, bits: int, group_size: int) -> None
         print("[convert] Copying bf16 Thinker (no quantization)...", flush=True)
         t_dir.mkdir(parents=True, exist_ok=True)
         for p in src.iterdir():
-            if p.name in ("encoder", "talker", "voices", "duplex_heads.safetensors"):
-                continue
-            if p.is_file():
+            if p.is_file() and p.name not in THINKER_EXCLUDED_FILES:
                 shutil.copy2(p.resolve(), t_dir / p.name)
 
     # Always preserve exact tokenizer / chat_template files from exported bundle
@@ -151,11 +153,14 @@ def _precompute_silence_and_voices(
     out_dir: Path,
 ) -> None:
     """Compute exact initial_silence_patches and CAM++ voice embeddings once using PyTorch CPU."""
-    import soundfile as sf
-    import torch
-
     # Load latent stats
-    raw_stats = torch.load(dots_base / "latent_stats.pt", map_location="cpu", weights_only=False)
+    stats_json = dots_base / "latent_stats.json"
+    if stats_json.is_file():
+        raw_stats = json.loads(stats_json.read_text(encoding="utf-8"))
+    else:
+        import torch
+
+        raw_stats = torch.load(dots_base / "latent_stats.pt", map_location="cpu", weights_only=False)
     mean = np.asarray(raw_stats["mean"], dtype=np.float32)
     std = np.sqrt(np.asarray(raw_stats["var"], dtype=np.float32))
     np.savez(out_dir / "latent_stats.npz", mean=mean, std=std)
@@ -181,6 +186,8 @@ def _precompute_silence_and_voices(
         pass
 
     if has_sglang_pkg or dots_native_dir is not None:
+        import torch
+
         if not has_sglang_pkg and dots_native_dir is not None:
             import types
 

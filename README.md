@@ -178,16 +178,17 @@ the page itself.
 
 ## Models
 
-| Model | Base text LLM | Speaks | Mac memory (4-bit) | Best for |
+| Model | Base text LLM | Speaks | Mac bundle and memory | Best for |
 | --- | --- | --- | --- | --- |
-| [AmphionLive-1.0-9B][model-9b] | MiMo-V2.6-Distill-Qwen-9B | English, Chinese | about 8.1 GB | The strongest: tool calls and coding agents |
-| [AmphionLive-1.0-4B][model-4b] | Qwen3-4B | English, Chinese | about 5.5 GB | Close to 9B in conversation, lighter |
-| [AmphionLive-1.0-1.7B][model-1.7b] | Qwen3-1.7B | English, Chinese | about 4.2 GB | Voice chat on small GPUs and Macs |
+| [AmphionLive-1.0-9B][model-9b] | MiMo-V2.6-Distill-Qwen-9B | English, Chinese | [MLX 4-bit][mlx-9b], about 8.1 GB | The strongest: tool calls and coding agents |
+| [AmphionLive-1.0-4B][model-4b] | Qwen3-4B | English, Chinese | [MLX 4-bit][mlx-4b], about 5.5 GB | Close to 9B in conversation, lighter |
+| [AmphionLive-1.0-1.7B][model-1.7b] | Qwen3-1.7B | English, Chinese | [MLX 4-bit][mlx-1.7b], about 4.2 GB | Voice chat on small GPUs and Macs |
 | [AmphionLive-1.0-0.6B][model-0.6b] | Qwen3-0.6B | English, Chinese | GPU only | Research: the report's scaling and ablation variant |
 
 - **On a GPU server**, plan one NVIDIA GPU with 40 GB or more for any size; the 9B Thinker takes about 25 GB and the
   Talker about 10 GB. Guides: [our server](model_serving/README.md) · [SGLang-Omni](docs/models/amphionlive1/sglang-omni.md).
-- **On a Mac**, the [MLX build](mac/README.md) covers 1.7B, 4B and 9B; 0.6B has no Mac build.
+- **On a Mac**, the MLX 4-bit bundles cover 1.7B, 4B and 9B; 0.6B has no Mac build. The bundles are private for now:
+  the [Mac quick start](mac/README.md#quick-start) covers sign-in, download and offline use.
 - **All four sizes** share one Talker, [AmphionLive-1.0-Talker][talker-link], and serve two modes: `amphionlive-1`
   hands tasks to your agent, and `amphionlive-1-qa` is voice-only Q&A.
 
@@ -251,6 +252,9 @@ license in each model card. The wordmark is set in Google Sans and Barlow, both 
 [model-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B-14ksteps
 [model-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B-16ksteps
 [model-0.6b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-0.6B-14ksteps
+[mlx-9b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-9B-MLX-4bit
+[mlx-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B-MLX-4bit
+[mlx-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B-MLX-4bit
 [talker-link]: https://huggingface.co/AmphionLive/AmphionLive-1.0-Talker
 [platform-link]: docs/get-started/install.md
 [platform-shield]: https://img.shields.io/badge/platform-Linux_%7C_macOS-3fb950?style=flat-square&labelColor=000000&logo=linux&logoColor=white
