@@ -977,7 +977,7 @@ setup_dsh() {
       ok "Electron runtime for the desktop pet is present"
       skip "Electron download (already present)"
     elif [[ -n "$electron_dir" || $DRY_RUN == true ]]; then
-      say "  Downloads the desktop pet's Electron runtime (over 100 MB) now instead of at the first start."
+      say "  Downloads the desktop pet's Electron runtime (over 100 MB, about 300 MB for Electron 44) now instead of at the first start."
       if run node "${electron_dir:-<electron>}/install.js"; then
         done_ "Downloaded the Electron runtime for the desktop pet"
       else
@@ -985,6 +985,7 @@ setup_dsh() {
       fi
     fi
   fi
+  warn "DSH's plugin manager has no record of a profile entry added by hand, so its plugin panel offers no update or uninstall for it. To have DSH manage LiveCode, add the published package from DSH's own Add plugin dialog instead."
   todo "DSH: reopen DSH and open a conversation; the message box shows LiveCode's microphone button and /live is a command"
 }
 
