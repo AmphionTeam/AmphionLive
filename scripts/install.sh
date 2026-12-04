@@ -125,7 +125,7 @@ confirm() {
     return 0
   fi
   if ! have_tty; then
-    printf '    %s (no terminal to ask: skipped)\n' "$1"
+    printf '    %s (no terminal to ask: skipped; --yes answers yes)\n' "$1"
     return 1
   fi
   ask_line "    $1 [y/N] "

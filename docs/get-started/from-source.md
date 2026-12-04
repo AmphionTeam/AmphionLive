@@ -28,6 +28,11 @@ asks before it installs a tool, registers LiveCode with a host or changes a DSH 
 (`--yes` answers those), and before it edits a shell profile (always on a terminal). Run it
 again any time: what is already in place is skipped.
 
+A coding agent has no terminal to answer these questions, so without `--yes` they are
+skipped and LiveCode is not added to the host. The agent shows you the `--dry-run` plan and,
+once you agree, runs the script with `--yes`. `--yes` never covers `sudo` or a shell profile:
+those stay in the summary, for you to run or for the agent to do after asking you.
+
 ```bash
 git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
 ./scripts/install.sh --dry-run                 # pick hosts and see the plan; changes nothing
@@ -59,8 +64,8 @@ Paste this into a coding agent that can run shell commands, with your host fille
 Set up AmphionLive for <your host: Pi, Claude Code, Codex CLI, DSH or Browser> on this machine.
 
 1. Clone https://github.com/AmphionTeam/AmphionLive.git (ask me where if I haven't said),
-   run ./scripts/install.sh --host <host> --dry-run in the clone, show me the plan, then run
-   it without --dry-run. If it fails, follow docs/get-started/from-source.md, only the parts
+   run ./scripts/install.sh --host <host> --dry-run in the clone, show me the plan, and once
+   I agree, run it with --yes instead of --dry-run. If it fails, follow docs/get-started/from-source.md, only the parts
    for my host. On a slow network, add --mirror cn (docs/get-started/mirrors.md).
 2. Run each step's check before the next; skip anything already installed at a recent
    enough version.
