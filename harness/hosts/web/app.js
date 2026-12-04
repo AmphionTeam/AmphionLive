@@ -3638,11 +3638,12 @@ async function followLocalTasks(current) {
       if (record.type === 'task.update') {
         renderTask(current, record);
         const task = tasks.get(record.task_id) ?? {since: Date.now(), told: 0};
-        tasks.set(record.task_id, {...task, live: record.status === 'running', step: record.steps?.at(-1)?.text ?? task.step,
-          note: record.status === 'running' ? latestNote(record.summary) : ''});
+        tasks.set(record.task_id, {...task, title: record.title ?? task.title, live: record.status === 'running',
+          step: record.steps?.at(-1)?.text ?? task.step, note: record.status === 'running' ? latestNote(record.summary) : ''});
       } else if (record.type === 'task.result') {
-        if (tasks.has(record.task_id)) tasks.get(record.task_id).live = false;
-        current.session?.sendToolResult(record.text);
+        const task = tasks.get(record.task_id);
+        if (task) task.live = false;
+        current.session?.sendToolResult(namedResult(record.text, task?.title, tasks.size > 1));
       }
       const running = [...tasks.values()].find(task => task.live);
       current.localLive = Boolean(running);
@@ -3655,9 +3656,10 @@ async function followLocalTasks(current) {
   if (current.localFollowing === id) current.localFollowing = undefined;
 }
 
-const PROGRESS_FIRST_MS = 12_000;
+const PROGRESS_FIRST_MS = 10_000;
 const PROGRESS_EVERY_MS = 20_000;
 const PROGRESS_MAX = 4;
+const PROGRESS_GAP_MS = 8_000; // between two progress lines, whichever tasks they are about
 
 /**
  * While a task on this computer runs, the model hears now and then what the agent is doing (a progress event, as the
@@ -3665,16 +3667,30 @@ const PROGRESS_MAX = 4;
  * step, once something new has happened, never over the user or a reply.
  */
 function tellLocalProgress(current) {
-  const task = [...(current.localTasks?.values() ?? [])].find(entry => entry.live);
-  if (!task || call !== current || !current.session) return;
+  if (call !== current || !current.session) return;
   const now = Date.now();
-  const line = task.note || (task.step ? shortPaths(task.step) : '');
-  if (!line || line === task.toldLine || task.told >= PROGRESS_MAX) return;
-  if (now - task.since < PROGRESS_FIRST_MS || now - (task.toldAt ?? 0) < PROGRESS_EVERY_MS) return;
   if (current.replyOpen || current.playback?.playing || now - (current.lastVoiceAt ?? 0) < 3000) return;
-  Object.assign(task, {told: task.told + 1, toldAt: now, toldLine: line});
+  if (now - (current.progressAt ?? 0) < PROGRESS_GAP_MS) return;
+  const live = [...(current.localTasks?.values() ?? [])].filter(entry => entry.live);
+  // The task that has waited longest for news, of those with something new to tell.
+  const task = live.map(entry => ({entry, line: entry.note || (entry.step ? shortPaths(entry.step) : '')}))
+    .filter(({entry, line}) => line && line !== entry.toldLine && entry.told < PROGRESS_MAX
+      && now - entry.since >= PROGRESS_FIRST_MS && now - (entry.toldAt ?? 0) >= PROGRESS_EVERY_MS)
+    .sort((a, b) => (a.entry.toldAt ?? a.entry.since) - (b.entry.toldAt ?? b.entry.since))[0];
+  if (!task) return;
+  const {entry, line} = task;
+  Object.assign(entry, {told: entry.told + 1, toldAt: now, toldLine: line});
+  current.progressAt = now;
+  const which = live.length > 1 && entry.title ? ` on the request "${entry.title}"` : '';
   current.session.sendToolResult('progress\nThe task is still running; there is no result yet. Tell the user in one short '
-    + `sentence what the agent is doing now: ${line}\nDo not say it is done and do not give a result.`);
+    + `sentence what the agent${which} is doing now: ${line}\nDo not say it is done and do not give a result.`);
+}
+
+/** A task's result, with the request it answers when the call has more than one, so the model reads it as that one's. */
+function namedResult(text, title, several) {
+  if (!several || !title) return text;
+  const [head, ...body] = String(text).split('\n');
+  return [head, `Request: ${title}`, ...body].join('\n');
 }
 
 const CHECK_IN = new RegExp('^(?:hello|hi|hey|uh|um|嗯|呃|喂)*(?:areyou(?:still)?(?:there|here|working|searching|onit)|imstill(?:there|here)|'
@@ -4546,7 +4562,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v103';
+const WEB_VERSION = 'v104';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

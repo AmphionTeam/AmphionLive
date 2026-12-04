@@ -86,7 +86,9 @@ function sideTaskPrompt(text, running) {
   return `${taskPrompt(text)}\n\n(Another task for this user is already running in this folder: "${clip(running, 160)}". `
     + 'Leave it alone: do not edit, move or delete its files and do not stop its processes. If the request above is about '
     + 'that running task (a change or an addition to it, or a question about how it is going), reply with exactly the one '
-    + 'word STEER and do nothing else. Otherwise do what it asks now, quickly; you may look things up on the web.)';
+    + 'word STEER and do nothing else. Otherwise do what it asks now, fast: one or two quick web searches at most when it '
+    + 'needs live facts, then answer in two or three spoken sentences with the key numbers, no headings, lists or '
+    + 'markdown. The user is waiting on the call while the other task runs.)';
 }
 
 const isSteer = text => /^\W*steer\W*$/i.test(String(text ?? '').trim());
