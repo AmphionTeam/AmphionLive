@@ -176,6 +176,7 @@ function show(next) {
   requestAnimationFrame(() => updateOrb(true));
   renderSuggestions();
   if (next === 'help') helpOpenedOnCall();
+  if (next === 'ready') renderDelegationCard(); // the scene may have changed on another page
 }
 
 /**
@@ -686,13 +687,18 @@ function renderDelegationCard() {
   $('delegationToggle').disabled = !!call || waiting || (!ready && !on);
   $('delegationNeedsBackend').hidden = ready || on || waiting;
   const agent = selectedAgent();
+  // A game, a site on its own tools or a store's call runs without hand-offs whatever the switch says (sessionPlan,
+  // as for the call itself): the card says so, so it matches the call the scene starts.
+  const target = on && !call ? selectedTarget() : undefined;
+  const offHere = Boolean(target && target.kind !== 'plain' && sessionPlan(target).withoutTools?.includes('delegate'));
   $('delegationState').textContent = waiting ? tr('delegation.checking')
+    : offHere ? tr('delegation.offInScene', {scene: targetLabel(target)})
     : on ? (execution === 'server' ? tr('delegation.onServer', {state: $('hostedStatus').textContent})
       : agent ? tr('delegation.onComputer', {name: agentTitle(agent), state: agentState(agent).text}) : tr('agent.pick'))
       : ready ? tr('delegation.off') : tr(!methods.local || agentsAvailable ? 'delegation.unavailable'
         // a tab still holding the link of an earlier launch (each launch has its own token)
         : controlToken && controlChecked && !controlOk ? 'delegation.staleLink' : 'delegation.localOnly');
-  $('delegationCard').dataset.on = String(on);
+  $('delegationCard').dataset.on = String(on && !offHere);
 }
 
 /**
@@ -4449,7 +4455,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v93';
+const WEB_VERSION = 'v94';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
