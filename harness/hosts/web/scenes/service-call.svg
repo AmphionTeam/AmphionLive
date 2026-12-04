@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" width="640" height="400">
+  <rect width="640" height="400" fill="#F3F0FF"/>
+  <rect y="318" width="640" height="82" fill="#E7E1FF"/>
+  <!-- the shop -->
+  <rect x="64" y="118" width="300" height="200" rx="6" fill="#FFFFFF"/>
+  <rect x="64" y="118" width="300" height="200" rx="6" fill="none" stroke="#D9D0FF" stroke-width="3"/>
+  <path d="M52 92h324v34H52z" fill="#7C5CFA"/>
+  <g fill="#F8F6FF">
+    <path d="M52 126h36v12a18 18 0 0 1-36 0z"/><path d="M124 126h36v12a18 18 0 0 1-36 0z"/>
+    <path d="M196 126h36v12a18 18 0 0 1-36 0z"/><path d="M268 126h36v12a18 18 0 0 1-36 0z"/>
+    <path d="M340 126h36v12a18 18 0 0 1-36 0z"/>
+  </g>
+  <g fill="#9F86FF">
+    <path d="M88 126h36v12a18 18 0 0 1-36 0z"/><path d="M160 126h36v12a18 18 0 0 1-36 0z"/>
+    <path d="M232 126h36v12a18 18 0 0 1-36 0z"/><path d="M304 126h36v12a18 18 0 0 1-36 0z"/>
+  </g>
+  <rect x="96" y="180" width="128" height="96" rx="6" fill="#EDE8FF"/>
+  <g fill="#C9BCFF">
+    <rect x="112" y="250" width="28" height="26" rx="4"/><rect x="146" y="238" width="28" height="38" rx="4"/>
+    <rect x="180" y="246" width="28" height="30" rx="4"/>
+  </g>
+  <rect x="96" y="180" width="128" height="96" rx="6" fill="none" stroke="#D9D0FF" stroke-width="3"/>
+  <rect x="250" y="190" width="82" height="128" rx="5" fill="#EDE8FF" stroke="#D9D0FF" stroke-width="3"/>
+  <circle cx="318" cy="256" r="5" fill="#9F86FF"/>
+  <!-- the order ticket -->
+  <g transform="rotate(4 476 150)">
+    <path d="M424 74h104v150l-13-9-13 9-13-9-13 9-13-9-13 9-13-9-13 9z" fill="#FFFFFF" stroke="#D9D0FF" stroke-width="3" stroke-linejoin="round"/>
+    <rect x="440" y="94" width="56" height="9" rx="4.5" fill="#7C5CFA"/>
+    <g fill="#CFC4FF">
+      <rect x="440" y="120" width="44" height="7" rx="3.5"/><rect x="496" y="120" width="16" height="7" rx="3.5"/>
+      <rect x="440" y="140" width="52" height="7" rx="3.5"/><rect x="500" y="140" width="12" height="7" rx="3.5"/>
+      <rect x="440" y="160" width="36" height="7" rx="3.5"/><rect x="496" y="160" width="16" height="7" rx="3.5"/>
+    </g>
+    <rect x="440" y="184" width="72" height="3" rx="1.5" fill="#E7E1FF"/>
+    <rect x="484" y="194" width="28" height="8" rx="4" fill="#9F86FF"/>
+  </g>
+  <!-- the call -->
+  <circle cx="470" cy="290" r="58" fill="#7C5CFA"/>
+  <path d="M449 266c-3 0-6 3-5 7 4 19 18 34 37 38 4 1 7-2 7-5v-9c0-2-2-4-4-5l-9-3c-2 0-4 0-5 2l-3 4c-7-4-13-10-17-17l4-3c2-1 2-3 2-5l-3-9c-1-2-3-4-5-4z" fill="#FFFFFF"/>
+  <g fill="none" stroke="#7C5CFA" stroke-width="7" stroke-linecap="round" opacity=".55">
+    <path d="M548 262a52 52 0 0 1 0 56"/><path d="M568 246a78 78 0 0 1 0 88"/>
+  </g>
+</svg>
