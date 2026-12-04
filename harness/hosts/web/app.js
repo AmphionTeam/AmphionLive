@@ -4,7 +4,7 @@ import {AudioIO, audioSupport} from './audio.js';
 import {OpusDownlink, OpusUplink, opusSupported} from './opus.js';
 import {Auth} from './auth.js';
 import {ORB_LOOKS, Orb} from './orb.js';
-import {APP_TOOL_NAMES, HELP_TOPICS, appSessionTools, guessScene, helpDigest, helpEntry, runAppTool, sceneName} from './app-tools.js';
+import {APP_TOOL_NAMES, HELP_TOPICS, appSessionTools, guessScene, helpEntry, helpIndex, runAppTool, sceneName} from './app-tools.js';
 import {AdminView} from './admin.js';
 import {MemoryView} from './memory.js';
 import {CALLS_PATH, callRoute, MyCallsView} from './my-calls.js';
@@ -175,6 +175,22 @@ function show(next) {
   if (next === 'workspace') renderWorkspacePage();
   requestAnimationFrame(() => updateOrb(true));
   renderSuggestions();
+  if (next === 'help') helpOpenedOnCall();
+}
+
+/**
+ * Help opened during a call that started elsewhere: the call takes read_help without hanging up (session.update),
+ * so what the assistant says about the app opens that topic here. Games and stores keep to their own tools.
+ */
+function helpOpenedOnCall() {
+  const current = call;
+  const tools = current?.tools ?? [];
+  if (!current?.session || !tools.some(tool => tool.name === 'open_view') || tools.some(tool => tool.name === 'read_help')) return;
+  const next = [...tools.filter(tool => !APP_TOOL_NAMES.has(tool.name)), ...appSessionTools({...appToolChoices(), help: true})];
+  // Only the app's own tools change, so the page-tools caption stays out of it.
+  current.quietToolsUpdate = true;
+  if (current.session.update({tools: next, withoutTools: current.plan.withoutTools})) current.tools = next;
+  else current.quietToolsUpdate = false;
 }
 
 /** Chat: the call when there is one (it goes on while other pages are open), else the start screen. */
@@ -1927,7 +1943,7 @@ function serverUrl() {
  * Starts a call to what Workspace has selected. `stay`: from the dock on another page, which stays in sight. `plain`:
  * a plain voice call instead, with no scene and no delegation (the orb on Settings, Help and the other pages).
  */
-function startCall({stay = false, plain = false, help = false, retried = false} = {}) {
+function startCall({stay = false, plain = false, help = false, retried = false, rechecked = false} = {}) {
   if (call) return;
   if (voice === 'clone' && !clone) {
     renderClone(tr('clone.needSample'), 'error');
@@ -1965,6 +1981,20 @@ function startCall({stay = false, plain = false, help = false, retried = false} 
     if (agentsLoading || agentsError) {
       refreshAgents();
       return readyNotice(tr('start.refreshing'));
+    }
+    const agent = selectedAgent();
+    if ((!agent || !agent.online && !agent.busy) && !rechecked) {
+      // What the page last heard can be stale (an agent that came back, a workspace stopped while idle, a status
+      // missed while another page was open): ask again, reconnect a stopped workspace as loading the page does, and
+      // only then send the user to Settings.
+      readyNotice(tr('start.checkingBackend'));
+      refreshAgents().then(async () => {
+        if (call) return;
+        if (execution === 'server' && hosted.enabled && !selectedAgent()?.online && !selectedAgent()?.busy)
+          await hostedAction('POST', {automatic: true});
+        if (!call) startCall({stay, plain, help, retried, rechecked: true});
+      });
+      return;
     }
     if (!selectedAgent()) {
       if (execution === 'server') {
@@ -2100,12 +2130,17 @@ function qaInstructions(language) {
   return `${SERVING_QA_PROMPT.en}\nUse an available tool when it directly and fully satisfies the user's request. Follow each tool's description and input schema.`;
 }
 
-/** For a call started from the Help page: what Help says, in short, and when to open an entry (read_help). */
+/**
+ * For a call started from the Help page: Help's topics, and every answer about the app given through read_help, which
+ * opens that topic on the page as it is spoken (as a site is answered by opening its pages).
+ */
 function helpContext(language) {
   return language === 'zh'
-    ? `用户正在看 AmphionLive 的帮助页面，问的是这个应用。帮助内容，按主题：\n${helpDigest('zh')}\n关于本应用的问题，用上面的内容简短回答；用户想看详细说明时，用 read_help 在页面上打开那个主题。`
-    : `The user is on the Help page of AmphionLive and asks about the app. What Help says, by topic:\n${helpDigest('en')}\n`
-      + 'Answer questions about the app briefly from this; when the user wants the details, read_help opens that topic on the page.';
+    ? `用户正在看 AmphionLive 的帮助页面，问的是这个应用。帮助的主题：\n${helpIndex('zh')}\n每个关于本应用的问题，都先用 read_help 打开最相关的主题：它会在页面上打开这个主题，让用户边听边看，并返回要说的内容。然后根据返回的 say 用自己的话简短回答。没有合适的主题时，直接简短回答。`
+    : `The user is on the Help page of AmphionLive and asks about the app. Help's topics:\n${helpIndex('en')}\n`
+      + 'For every question about the app, first call read_help with the topic that fits: it opens that topic on the page, '
+      + 'so the user sees it as you talk, and returns what to say. Then answer briefly, in your own words, from its say. '
+      + 'If no topic fits, answer briefly yourself.';
 }
 
 /** The name a call goes by in the dock: the workspace, or the store. */
@@ -2356,7 +2391,8 @@ function connect(current, credential) {
   });
   session.on('session.updated', ({tools, voice: now}) => {
     if (!mine()) return;
-    if (tools) {
+    if (tools && current.quietToolsUpdate) current.quietToolsUpdate = false;
+    else if (tools) {
       const own = tools.filter(name => !APP_TOOL_NAMES.has(name));
       addCaption('system', own.length ? tr('caption.toolsOn', {names: own.join(tr('list.separator'))}) : tr('caption.toolsOff'));
     }
@@ -4413,7 +4449,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v92';
+const WEB_VERSION = 'v93';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
