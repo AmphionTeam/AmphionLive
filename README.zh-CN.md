@@ -13,8 +13,6 @@
 [![][platform-shield]][platform-link]
 [![][node-shield]][node-link]
 
-<img width="85%" alt="本机配置一键配置：为 Claude Code 安装插件，确认后显示已配置" src="docs/assets/one-click-setup.zh-CN.gif" />
-
 </div>
 
 > [!NOTE]
@@ -43,17 +41,7 @@ AmphionLive 将语音模型、流式音频和可扩展的交互层结合起来�
 
 **一键配置**：一个页面把插件装进所有智能体，检查模型服务状态，所有智能体共用一份语音设置；页面右上角可切换中文和 English。[本机配置说明](docs/get-started/hosts/web.md#本机配置-set-up-every-host-from-the-page)。
 
-<p align="center">
-  <img width="420" alt="本机配置：各端插件、模型服务状态和各端共用的语音设置" src="docs/assets/control-center.zh-CN.png" />
-</p>
-
 **浏览器客户端**：在手机或电脑上与 AmphionLive-V1 语音问答，不接智能体。[指南](docs/get-started/hosts/web.md)。
-
-<p align="center">
-  <img width="640" alt="浏览器客户端开始对话前的界面；没有连接模型服务，所以状态显示模型维护中" src="docs/assets/web-client.zh-CN.png" />
-  <br>
-  <sub>浏览器客户端，截图时没有连接模型服务。</sub>
-</p>
 
 **可扩展**：语音模型、宿主和交互逻辑都可替换，也可以在同一套核心上构建新的语音应用。按键说话、文字输入等选项见[交互开关](docs/user-guide/switches.md)。
 
@@ -135,13 +123,6 @@ pnpm audio:package          # 为本机构建音频引擎
 </div>
 
 ## 架构
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.zh-CN.svg">
-    <img width="100%" alt="AmphionLive 架构：交互框架运行在你电脑上的编程智能体里，与 GPU 服务器上的 AmphionLive-V1（或可选的云端 Realtime 接口）传输全双工音频" src="docs/assets/architecture-light.zh-CN.svg">
-  </picture>
-</p>
 
 仓库包含两个部分：
 

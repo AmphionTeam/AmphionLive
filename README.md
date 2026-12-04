@@ -13,8 +13,6 @@ Full-duplex voice for natural conversation and real-time interaction.
 [![][platform-shield]][platform-link]
 [![][node-shield]][node-link]
 
-<img width="85%" alt="One-click setup on the Local setup page: set up the plugin for Claude Code, confirm, configured" src="docs/assets/one-click-setup.gif" />
-
 </div>
 
 > [!NOTE]
@@ -49,17 +47,7 @@ never stops while the agent works.
 
 **One-click setup** — one page installs the plugin into every agent, checks the model server and keeps one voice config for all of them; switch it between English and 中文 at the top right. [About the page](docs/get-started/hosts/web.md#本机配置-set-up-every-host-from-the-page).
 
-<p align="center">
-  <img width="420" alt="Local setup: host plugins, model server status and the shared voice settings" src="docs/assets/control-center.png" />
-</p>
-
 **Browser client** — voice Q&A with AmphionLive-V1 on a phone or laptop, with no agent attached. [Guide](docs/get-started/hosts/web.md).
-
-<p align="center">
-  <img width="640" alt="The browser client before a voice session; no model server is connected, so the status reads Model under maintenance" src="docs/assets/web-client.png" />
-  <br>
-  <sub>The browser client, shown without a model server connected.</sub>
-</p>
 
 **Extensible** — swap speech models, hosts and interaction logic, or build a new voice app on the same core. Push-to-talk, typed input and other options are in the [switches guide](docs/user-guide/switches.md).
 
@@ -144,13 +132,6 @@ The [full install guide](docs/get-started/from-source.md) has per-host setup and
 </div>
 
 ## Architecture
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
-    <img width="100%" alt="AmphionLive architecture: the harness runs on your computer inside your coding agent and streams full-duplex audio to AmphionLive-V1 on a GPU server, or to an optional cloud realtime API" src="docs/assets/architecture-light.svg">
-  </picture>
-</p>
 
 The repository holds both halves:
 
