@@ -8,6 +8,8 @@
  *                                                    (apps: Codex has its Chrome, browser or computer-use plugin on)
  *   POST /control/agents/<pi|codex|dsh>/tasks {call, text, workspace?}
  *                                                 -> {ok, task_id, steered}: a new task, or the running one steered
+ *                                                    (DSH: a request while a task runs is a task of its own beside it,
+ *                                                    unless its run finds the request is about that task: sideTaskPrompt)
  *   GET  /control/agents/events?call=&after=      -> {ok, events, next}: the call's records after `after`, waiting up to
  *                                                    25 s for one; a task.update, or a task.result whose `text` is what
  *                                                    the voice model reads (result done / failed / stopped)
@@ -73,6 +75,21 @@ function taskPrompt(text) {
     + 'check your work once at most, with no long test runs, then answer. The user hears your final message read '
     + "aloud: end with a short plain answer in the user's language, saying what you did or found. No tables.)";
 }
+
+/**
+ * A DSH request that came while another task runs: done beside it, in a session of its own, unless it is about that task
+ * (a change, an addition, a question how it goes), when its run only answers STEER and the request goes to that task as
+ * a new instruction. So "how's the stock market?" is answered while a game is still being built, and "make the robot
+ * blue" still reaches the build.
+ */
+function sideTaskPrompt(text, running) {
+  return `${taskPrompt(text)}\n\n(Another task for this user is already running in this folder: "${clip(running, 160)}". `
+    + 'Leave it alone: do not edit, move or delete its files and do not stop its processes. If the request above is about '
+    + 'that running task (a change or an addition to it, or a question about how it is going), reply with exactly the one '
+    + 'word STEER and do nothing else. Otherwise do what it asks now, quickly; you may look things up on the web.)';
+}
+
+const isSteer = text => /^\W*steer\W*$/i.test(String(text ?? '').trim());
 
 /**
  * How hard the page's agents reason (Pi --thinking, DSH reasoningEffort). DeepSeek V4.1 Flash, which both run here, has
@@ -514,55 +531,103 @@ export function createLocalAgents({gate, folderOf = async () => undefined, agent
     call.waiters.clear();
   }
 
-  function update(call, now = false) {
-    const task = call.task;
-    if (!task) return;
+  function update(call, now = false, task = call.task) {
+    if (!task || task.hidden) return;
     const record = () => ({type: 'task.update', task_id: task.id, status: task.status, title: task.title,
       steps: task.steps.slice(-8), files: task.files, output: task.output, summary: task.summary, detail: task.detail,
       started_at: task.started});
     if (now) {
-      clearTimeout(call.timer);
-      call.timer = undefined;
+      clearTimeout(task.timer);
+      task.timer = undefined;
       emit(call, record());
     } else {
-      call.timer ??= setTimeout(() => {
-        call.timer = undefined;
-        if (call.task === task) emit(call, record());
+      task.timer ??= setTimeout(() => {
+        task.timer = undefined;
+        emit(call, record());
       }, UPDATE_MS);
     }
   }
 
-  function makeDriver(call) {
+  const liveTasks = call => [call.task, ...(call.sides ?? [])].filter(task => task?.live);
+
+  /** A side task's run answered STEER: its request goes to the running task as a new instruction, and it never shows. */
+  function steerFromSide(call, side) {
+    call.sides.delete(side);
+    side.driver?.close();
+    side.live = false;
+    if (call.task?.live) {
+      call.aliases.set(side.id, call.task.id);
+      steer(call, side.text);
+    } else if (!call.ended) {
+      startOwn(call, side.text).catch(error => console.error(`agents: ${error?.message ?? error}`));
+    }
+  }
+
+  function steer(call, text) {
+    call.driver.steer(text);
+    call.task.steps.push({kind: 'other', text: clip(`New instruction: ${text}`, 160)});
+    update(call);
+  }
+
+  /** A driver for the call's own task (`side` undefined: call.task, whichever it is), or for one side task. */
+  function makeDriver(call, side) {
+    const current = () => side ?? call.task;
+    const show = task => {
+      // A side task shows once its run starts working (a tool call): until then it may still answer STEER.
+      if (task.hidden) {
+        task.hidden = false;
+        update(call, true, task);
+      }
+    };
     const on = {
       step(kind, text) {
-        if (!call.task?.live || !text) return;
-        call.task.steps.push({kind, text: clip(text, 160)});
-        if (call.task.steps.length > 30) call.task.steps.shift();
-        update(call);
+        const task = current();
+        if (!task?.live || !text) return;
+        show(task);
+        task.steps.push({kind, text: clip(text, 160)});
+        if (task.steps.length > 30) task.steps.shift();
+        update(call, false, task);
       },
       file(path) {
-        if (!call.task || call.task.files.some(file => file.path === path)) return;
-        call.task.files.push({path});
-        update(call);
+        const task = current();
+        if (!task || task.files.some(file => file.path === path)) return;
+        task.files.push({path});
+        update(call, false, task);
       },
       output(text) {
-        if (!call.task?.live || !text) return;
-        call.task.output = tail(text, 1500);
-        update(call);
+        const task = current();
+        if (!task?.live || !text) return;
+        task.output = tail(text, 1500);
+        update(call, false, task);
       },
       said(text) {
-        if (!call.task?.live) return;
-        call.task.summary = tail(text.trim(), 600);
-        update(call);
+        const task = current();
+        if (!task?.live) return;
+        task.summary = tail(text.trim(), 600);
+        update(call, false, task);
       },
       settled(status, text) {
-        const task = call.task;
+        const task = current();
         if (!task?.live) return;
+        if (side && status === 'done' && isSteer(text)) {
+          const shown = !task.hidden;
+          steerFromSide(call, task);
+          if (shown) {
+            Object.assign(task, {status: 'done', summary: 'Passed on to the running task.'});
+            update(call, true, task);
+          }
+          return;
+        }
+        show(task);
         Object.assign(task, {live: false, status, summary: clip(text, 600), detail: status === 'done' ? text : ''});
         if (status === 'failed' && text) task.detail = text;
-        update(call, true);
+        update(call, true, task);
         emit(call, {type: 'task.result', task_id: task.id, status, text: resultText(status, text)});
-        if (call.ended) finish(call);
+        if (side) {
+          call.sides.delete(task);
+          task.driver?.close();
+        }
+        if (call.ended && !liveTasks(call).length) finish(call);
       },
     };
     return DRIVERS[call.backend](call, on, {spawnImpl, env, dshPatch: call.dshPatch, settings: call.settings});
@@ -572,6 +637,8 @@ export function createLocalAgents({gate, folderOf = async () => undefined, agent
     clearTimeout(call.settleTimer);
     call.driver?.close();
     call.driver = undefined;
+    for (const side of call.sides ?? []) side.driver?.close();
+    call.sides?.clear();
     call.closed = true;
     for (const wake of call.waiters) wake();
     call.waiters.clear();
@@ -591,27 +658,46 @@ export function createLocalAgents({gate, folderOf = async () => undefined, agent
     if (!call) {
       const folder = (body.workspace && await folderOf(String(body.workspace))) || home;
       if (folder === home) await mkdir(home, {recursive: true});
-      call = {id, backend, folder, events: [], seq: 0, waiters: new Set()};
+      call = {id, backend, folder, events: [], seq: 0, waiters: new Set(), sides: new Set(), aliases: new Map()};
       calls.set(id, call);
     }
     if (call.task?.live) {
-      call.driver.steer(text);
-      call.task.steps.push({kind: 'other', text: clip(`New instruction: ${text}`, 160)});
-      update(call);
+      if (backend === 'dsh') return startSide(call, text);
+      steer(call, text);
       return {ok: true, task_id: call.task.id, steered: true};
     }
-    const task = {id: `t-${randomUUID().slice(0, 8)}`, live: true, status: 'running', title: clip(text, 80), steps: [],
-      files: [], output: '', summary: '', detail: '', started: Date.now() / 1000};
-    call.task = task;
-    tasks.set(task.id, call);
     if (!call.driver) {
       call.settings = (await agentSettings().catch(() => ({})))?.[backend] ?? {};
       if (backend === 'dsh') call.dshPatch = await dshPatch(call.settings);
     }
+    const task = await startOwn(call, text);
+    return {ok: true, task_id: task.id, steered: false};
+  }
+
+  function newTask(text, extra = {}) {
+    return {id: `t-${randomUUID().slice(0, 8)}`, live: true, status: 'running', title: clip(text, 80), steps: [],
+      files: [], output: '', summary: '', detail: '', started: Date.now() / 1000, ...extra};
+  }
+
+  /** The call's own task, in the call's session. */
+  async function startOwn(call, text) {
+    const task = newTask(text);
+    call.task = task;
+    tasks.set(task.id, call);
     call.driver ??= makeDriver(call);
     update(call, true);
     await call.driver.start(taskPrompt(text));
-    return {ok: true, task_id: task.id, steered: false};
+    return task;
+  }
+
+  /** A DSH request while the call's task runs: a run of its own beside it, hidden until it starts working. */
+  function startSide(call, text) {
+    const side = newTask(text, {text, hidden: true});
+    call.sides.add(side);
+    tasks.set(side.id, call);
+    side.driver = makeDriver(call, side);
+    side.driver.start(sideTaskPrompt(text, call.task.title));
+    return {ok: true, task_id: side.id, steered: false};
   }
 
   async function events(id, after) {
@@ -633,7 +719,11 @@ export function createLocalAgents({gate, folderOf = async () => undefined, agent
 
   function cancel(taskId) {
     const call = tasks.get(taskId);
-    if (call?.task?.id === taskId && call.task.live) call.driver?.cancel();
+    if (!call) return {ok: true};
+    const id = call.aliases.get(taskId) ?? taskId;
+    const side = [...call.sides].find(task => task.id === id);
+    if (side?.live) side.driver?.cancel();
+    else if (call.task?.id === id && call.task.live) call.driver?.cancel();
     return {ok: true};
   }
 
@@ -641,10 +731,10 @@ export function createLocalAgents({gate, folderOf = async () => undefined, agent
     const call = calls.get(id);
     if (!call || call.ended) return {ok: true};
     call.ended = true;
-    if (!call.task?.live) finish(call);
+    if (!liveTasks(call).length) finish(call);
     else call.settleTimer = setTimeout(() => {
       call.driver?.kill();
-      call.task.live = false;
+      for (const task of liveTasks(call)) task.live = false;
       finish(call);
     }, SETTLE_MS);
     return {ok: true};

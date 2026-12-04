@@ -41,7 +41,10 @@ class FakeChild extends EventEmitter {
   }
 }
 
-/** DSH headless: the task on stdin; when it ends, a run's JSON events, then exit 0. */
+/**
+ * DSH headless: the task on stdin; when it ends, a run's JSON events, then exit 0. A side task (a request while another
+ * task runs) answers STEER when it is about making something blue, else looks something up and answers at once.
+ */
 class DshChild extends EventEmitter {
   stdin = new PassThrough();
   stdout = new PassThrough();
@@ -55,6 +58,17 @@ class DshChild extends EventEmitter {
     this.stdin.on('data', (chunk: string) => (this.task += chunk));
     this.stdin.on('finish', () => {
       const send = (record: Message) => this.stdout.write(`${JSON.stringify(record)}\n`);
+      if (this.task.includes('Another task for this user is already running')) {
+        send({type: 'session', sessionId: 'sess-side', cwd});
+        if (/blue/.test(this.task.split('\n')[0])) send({type: 'final', text: 'STEER'});
+        else {
+          send({type: 'tool_call', callId: 's1', tool: 'web_search', input: {query: 'stock market today'}});
+          send({type: 'tool_result', callId: 's1', status: 'completed', result: 'ok'});
+          send({type: 'final', text: 'Stocks are up a little today.'});
+        }
+        setTimeout(() => this.emit('exit', 0), 20);
+        return;
+      }
       send({type: 'session', sessionId: 'sess-1', cwd});
       send({type: 'status', phase: 'turn_start', turn: 1});
       send({type: 'text', text: 'Writing the page.'});
@@ -244,23 +258,71 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
     }
   });
 
-  it('lets a DSH run finish when a new instruction comes, then goes on with it in the same session', async () => {
+  it('passes a request about the running DSH task on to it: the run finishes, then goes on with it in its session', async () => {
     dshHolds = true;
     const first = await post('/control/agents/dsh/tasks', {call: 'dsh-2', text: 'make a page'});
     await new Promise(done => setTimeout(done, 30));
-    const steered = await post('/control/agents/dsh/tasks', {call: 'dsh-2', text: 'make it blue'});
-    expect(steered).toMatchObject({ok: true, steered: true, task_id: first.task_id});
     const working = dshRuns.at(-1)!;
+    const second = await post('/control/agents/dsh/tasks', {call: 'dsh-2', text: 'make it blue'});
+    expect(second).toMatchObject({ok: true, steered: false});
+    // Its own run, in a session of its own, finds it is about the build and answers STEER.
+    const side = dshRuns.at(-1)!;
+    expect(side).not.toBe(working);
+    expect(side.args).not.toContain('--session-id');
+    expect(side.task).toMatch(/^make it blue\n[\s\S]*Another task for this user is already running in this folder: "make a page"/);
+    await new Promise(done => setTimeout(done, 60));
     dshHolds = false;
     working.release!();
     const records = await untilResult('dsh-2');
     expect(working.killed).toBe(false);
     const next = dshRuns.at(-1)!;
-    expect(next).not.toBe(working);
+    expect(next).not.toBe(side);
     expect(next.args).toEqual(expect.arrayContaining(['--session-id', 'sess-1']));
     expect(next.task).toMatch(/^While you worked, the user added: make it blue\./);
+    // The side task never shows: no card, no result of its own.
+    expect(records.some(record => record.task_id === second.task_id)).toBe(false);
     expect(records.filter(record => record.type === 'task.result')).toHaveLength(1);
     expect(records.at(-1)).toMatchObject({type: 'task.result', task_id: first.task_id, status: 'done'});
+    const build = records.filter(record => record.type === 'task.update' && record.task_id === first.task_id);
+    expect(build.flatMap((record: Message) => record.steps.map((step: Message) => step.text))).toContain('New instruction: make it blue');
+  });
+
+  it('answers another DSH request beside the running task, without stopping or waiting for it', async () => {
+    dshHolds = true;
+    const first = await post('/control/agents/dsh/tasks', {call: 'dsh-3', text: 'build a voice game'});
+    await new Promise(done => setTimeout(done, 30));
+    const working = dshRuns.at(-1)!;
+    const second = await post('/control/agents/dsh/tasks', {call: 'dsh-3', text: "how's the stock market today?"});
+    expect(second).toMatchObject({ok: true, steered: false});
+    expect(second.task_id).not.toBe(first.task_id);
+    const side = dshRuns.at(-1)!;
+    expect(side.args).not.toContain('--session-id');
+    expect(side.cwd).toBe(working.cwd);
+    // The side answer comes first, as a result of its own, while the build still runs.
+    let records = await untilResult('dsh-3');
+    const result = records.find(record => record.type === 'task.result')!;
+    expect(result).toMatchObject({task_id: second.task_id, status: 'done', text: 'result done\nStocks are up a little today.'});
+    expect(records.filter(record => record.type === 'task.update' && record.task_id === second.task_id).at(-1))
+      .toMatchObject({status: 'done', steps: [{kind: 'search'}]});
+    expect(working.killed).toBe(false);
+    dshHolds = false;
+    working.release!();
+    records = await untilResult('dsh-3', result.seq);
+    expect(records.filter(record => record.type === 'task.result')).toEqual([
+      expect.objectContaining({task_id: first.task_id, status: 'done', text: 'result done\nMade index.html.'})]);
+  });
+
+  it('stops a side task on its own cancel, leaving the running task alone', async () => {
+    dshHolds = true;
+    await post('/control/agents/dsh/tasks', {call: 'dsh-4', text: 'build a voice game'});
+    await new Promise(done => setTimeout(done, 30));
+    const working = dshRuns.at(-1)!;
+    const second = await post('/control/agents/dsh/tasks', {call: 'dsh-4', text: 'what time is it in Tokyo?'});
+    await post(`/control/agents/tasks/${second.task_id}/cancel`, {});
+    expect(working.killed).toBe(false);
+    dshHolds = false;
+    working.release!();
+    await untilResult('dsh-4');
   });
 
   it('steers the running task with a new instruction, and stops it on cancel', async () => {

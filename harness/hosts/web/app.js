@@ -2712,7 +2712,7 @@ function swapScene(current, plan) {
     sessionMode: plan.sessionMode, computer: plan.computer, promptLanguage: plan.promptLanguage, tasks: new Map(),
     confirms: [], replyOpen: false, attempt: 0, queuedSince: 0, switchedAt: Date.now(), switchRetries: 0,
     lastClientTool: undefined, appTurnAt: undefined, appCalls: 0, gameTurnAt: undefined, lastDelegate: undefined,
-    localTask: undefined, localLive: false, localStep: undefined, localNote: undefined, deliveredTexts: undefined,
+    localTask: undefined, localTasks: undefined, localLive: false, localStep: undefined, localNote: undefined, deliveredTexts: undefined,
     lastSiteQuestion: undefined, serviceBackend: undefined});
   current.voiceWait?.settle(false);
   current.pasteWait?.end();
@@ -3567,8 +3567,11 @@ async function runLocalDelegate(current, session, frame) {
     toolCaption(frame, {state: 'answered', note: tr('tool.stillRunning')});
     return;
   }
+  // Cancel stops the latest task still running (a question asked beside a build is newer than the build).
   if (kind === 'cancel') {
-    if (current.localTask) cancelLocalTask(current.localTask);
+    const live = [...(current.localTasks ?? new Map())].filter(([, task]) => task.live).map(([id]) => id);
+    const target = live.at(-1) ?? current.localTask;
+    if (target) cancelLocalTask(target);
     toolCaption(frame, {state: 'delegated'});
     return;
   }
@@ -3606,16 +3609,23 @@ async function followLocalTasks(current) {
       await new Promise(resolve => setTimeout(resolve, 2000));
       continue;
     }
+    // DSH answers a request beside a running task as a task of its own (local-agents.mjs): each has its card and its
+    // result, and a check-in hears about the earliest one still running (the build the others came beside).
+    const tasks = current.localTasks ??= new Map();
     for (const record of data.events) {
       if (record.type === 'task.update') {
         renderTask(current, record);
-        current.localLive = record.status === 'running';
-        current.localStep = record.steps?.at(-1)?.text ?? current.localStep;
-        current.localNote = record.status === 'running' ? latestNote(record.summary) : '';
+        const task = tasks.get(record.task_id) ?? {};
+        tasks.set(record.task_id, {live: record.status === 'running', step: record.steps?.at(-1)?.text ?? task.step,
+          note: record.status === 'running' ? latestNote(record.summary) : ''});
       } else if (record.type === 'task.result') {
-        current.localLive = false;
+        if (tasks.has(record.task_id)) tasks.get(record.task_id).live = false;
         current.session?.sendToolResult(record.text);
       }
+      const running = [...tasks.values()].find(task => task.live);
+      current.localLive = Boolean(running);
+      current.localStep = running?.step ?? current.localStep;
+      current.localNote = running?.note ?? '';
     }
     after = data.next ?? after;
   }
