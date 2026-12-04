@@ -1,8 +1,9 @@
-import {mkdtempSync, rmSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {createServer} from 'node:http';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {afterEach, describe, expect, it, vi} from 'vitest';
-import {PluginSession, type HookInput} from '../harness/hosts/codex-cli/src/runtime.js';
+import {PluginSession, sendHook, type HookInput} from '../harness/hosts/codex-cli/src/runtime.js';
 
 const SESSION_ID = '11111111-1111-4111-8111-111111111111';
 let dataRoot: string | undefined;
@@ -59,4 +60,47 @@ it('handles the native Interrupt hook by hanging up the current voice call', () 
   expect(session.hook({...stopInput(), hook_event_name: 'Interrupt'})).toEqual({});
   expect(stop).toHaveBeenCalledOnce();
   expect(abort).toHaveBeenCalledOnce();
+});
+
+describe('Codex hook without a working LiveCode host', () => {
+  const tool: HookInput = {
+    session_id: SESSION_ID,
+    hook_event_name: 'PreToolUse',
+    cwd: process.cwd(),
+  };
+  const endpoint = (contents: string) => {
+    dataRoot = mkdtempSync(join(tmpdir(), 'livecode-codex-hook-'));
+    process.env.LIVECODE_CODEX_DIR = dataRoot;
+    mkdirSync(join(dataRoot, 'plugin', 'endpoints'), {recursive: true});
+    writeFileSync(join(dataRoot, 'plugin', 'endpoints', `${SESSION_ID}.json`), contents);
+  };
+
+  it('lets Codex go on when the host does not answer in time', async () => {
+    endpoint('');
+    const hung = createServer(() => undefined);
+    const socket = join(dataRoot!, 'hung.sock');
+    await new Promise<void>(resolve => hung.listen(socket, resolve));
+    endpoint(JSON.stringify({pid: process.pid, socket}));
+    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    try {
+      await expect(sendHook(tool)).resolves.toEqual({});
+      expect(String(stderr.mock.calls[0]?.[0])).toContain('timed out');
+    } finally {
+      stderr.mockRestore();
+      hung.closeAllConnections();
+      await new Promise(resolve => hung.close(resolve));
+    }
+  });
+
+  it('lets Codex go on when the endpoint file is unreadable or its host has gone', async () => {
+    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    try {
+      endpoint('{"pid":');
+      await expect(sendHook(tool)).resolves.toEqual({});
+      endpoint(JSON.stringify({pid: 1, socket: join(tmpdir(), 'livecode-codex-gone.sock')}));
+      await expect(sendHook(tool)).resolves.toEqual({});
+    } finally {
+      stderr.mockRestore();
+    }
+  });
 });

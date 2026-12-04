@@ -38,9 +38,22 @@ export function saveContext(input: HookInput): void {
   mkdirSync(directory, {recursive: true, mode: 0o700});
   writeFileSync(contextFile(input.session_id), JSON.stringify(input), {mode: 0o600});
 }
+/**
+ * Hands a native hook to this session's LiveCode host. LiveCode never holds Codex CLI up: when
+ * the host has gone, hangs or fails, the hook answers nothing and Codex goes on as without it.
+ */
 export async function sendHook(input: HookInput): Promise<Record<string, unknown>> {
   const path = endpointFile(input.session_id);
   if (!existsSync(path)) return {};
+  try {
+    return await postHook(path, input);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`LiveCode did not answer the ${input.hook_event_name} hook: ${reason}\n`);
+    return {};
+  }
+}
+function postHook(path: string, input: HookInput): Promise<Record<string, unknown>> {
   const endpoint = object(JSON.parse(readFileSync(path, 'utf8')));
   return new Promise((resolve, reject) => {
     const body = JSON.stringify(input);
