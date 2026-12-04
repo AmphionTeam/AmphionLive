@@ -213,6 +213,22 @@ from `566eef2` (main `0754435`). The catalogs had stayed on `20261201-3` since t
   (`ONLINE_ABOUT` is empty). Notes and the old starter: `operations/web-20261203/`.
 - Config backup: `/etc/nginx/livecode-https.conf.bak-20261203-web7` (`/app/` on `20261202-6`, catalogs on `20261201-3`).
 
+Then on 2026-12-04 (17:05 CST), approved by Jiaqi: `/app/` and the three catalogs → `/var/www/amphionlive-1.0-web-20261204-1`,
+a plain build from `b177891` (main `6717078`, service worker `livecode-app-v93-h20`).
+- A call from Help answers through read_help, so the page opens each topic as it is spoken; Help opened during another
+  call adds read_help to it. Help's lead gives an example question. A backend the page last heard as offline is asked
+  about again (and a stopped workspace reconnected) before Start sends the user to Settings.
+- Voice Cloning (声音克隆, nine voices plus Morgan Freeman) joins the online catalog after Robot Yard; its seed and
+  manifest entry are in `operations/public-workspaces-20261123/demos/workspaces`. The workspace service now runs from
+  another session's `releases/fourhz-service-8ef2d5e-20261204` (drop-in `70-fourhz-service.conf`), whose `demos` links to
+  the same seeds. `livecode-workspaces` was restarted at 0 sessions.
+- The live `-3` folder matched its recorded build `92da770` before the switch (only BUILD.json's time and branch).
+- Config backup: `/etc/nginx/livecode-https.conf.bak-20261204-web10`. Notes and the seed rollback:
+  `operations/web-20261204-1/` on H20.
+- Still English-only or Chinese-only online: the fourhz.ai and AmphionTeam scene pictures are English screenshots in
+  both languages (only Blank has a Chinese picture, `SCENE_DETAILS` in app.js), and this layer's admin console, call
+  records, device page, API guide and prompt lab are Chinese only (no i18n).
+
 To roll back to the 2026-11-30 release: `sudo cp -a /etc/nginx/livecode-https.conf.bak-20261201-web2
 /etc/nginx/conf.d/livecode-https.conf && sudo nginx -t && sudo systemctl reload nginx`.
 
