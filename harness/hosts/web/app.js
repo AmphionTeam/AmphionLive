@@ -3618,6 +3618,7 @@ async function followLocalTasks(current) {
   if (current.localFollowing === id) return;
   current.localFollowing = id;
   let after = 0;
+  const ticker = setInterval(() => tellLocalProgress(current), 2000);
   // A scene switch starts a new call there (swapScene): this one's records stop at the switch.
   while (call === current && current.localCall === id) {
     const data = await controlApi.call('GET', `/control/agents/events?call=${encodeURIComponent(id)}&after=${after}`)
@@ -3633,8 +3634,8 @@ async function followLocalTasks(current) {
     for (const record of data.events) {
       if (record.type === 'task.update') {
         renderTask(current, record);
-        const task = tasks.get(record.task_id) ?? {};
-        tasks.set(record.task_id, {live: record.status === 'running', step: record.steps?.at(-1)?.text ?? task.step,
+        const task = tasks.get(record.task_id) ?? {since: Date.now(), told: 0};
+        tasks.set(record.task_id, {...task, live: record.status === 'running', step: record.steps?.at(-1)?.text ?? task.step,
           note: record.status === 'running' ? latestNote(record.summary) : ''});
       } else if (record.type === 'task.result') {
         if (tasks.has(record.task_id)) tasks.get(record.task_id).live = false;
@@ -3647,7 +3648,30 @@ async function followLocalTasks(current) {
     }
     after = data.next ?? after;
   }
+  clearInterval(ticker);
   if (current.localFollowing === id) current.localFollowing = undefined;
+}
+
+const PROGRESS_FIRST_MS = 12_000;
+const PROGRESS_EVERY_MS = 20_000;
+const PROGRESS_MAX = 4;
+
+/**
+ * While a task on this computer runs, the model hears now and then what the agent is doing (a progress event, as the
+ * contract's backend sends), so the call is not silent through a long build: the agent's latest note, else its latest
+ * step, once something new has happened, never over the user or a reply.
+ */
+function tellLocalProgress(current) {
+  const task = [...(current.localTasks?.values() ?? [])].find(entry => entry.live);
+  if (!task || call !== current || !current.session) return;
+  const now = Date.now();
+  const line = task.note || (task.step ? shortPaths(task.step) : '');
+  if (!line || line === task.toldLine || task.told >= PROGRESS_MAX) return;
+  if (now - task.since < PROGRESS_FIRST_MS || now - (task.toldAt ?? 0) < PROGRESS_EVERY_MS) return;
+  if (current.replyOpen || current.playback?.playing || now - (current.lastVoiceAt ?? 0) < 3000) return;
+  Object.assign(task, {told: task.told + 1, toldAt: now, toldLine: line});
+  current.session.sendToolResult('progress\nThe task is still running; there is no result yet. Tell the user in one short '
+    + `sentence what the agent is doing now: ${line}\nDo not say it is done and do not give a result.`);
 }
 
 const CHECK_IN = new RegExp('^(?:hello|hi|hey|uh|um|嗯|呃|喂)*(?:areyou(?:still)?(?:there|here|working|searching|onit)|imstill(?:there|here)|'
@@ -4519,7 +4543,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v101';
+const WEB_VERSION = 'v102';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
