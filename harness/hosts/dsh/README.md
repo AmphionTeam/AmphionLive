@@ -23,6 +23,7 @@ Packages and installed into a DSH profile under the name `livecode-dsh`.
 | Pet API | `./pet-api`, `./pet-adapter-example`, `./dsh-pet-link` | The experimental public API for third-party pets |
 | Pet assets | `assets/pet/` | The pet's videos and their upstream license, `LICENSE.dsh-pet` |
 | Bundle patch | `cordis.patch.yml` | Inserts the host plugin by the relative path `./dist/index.js`, so `link:` and `file:` installs in a profile resolve |
+| Display metadata | `./locale/*.json` (`locale/`), `./icon` (`assets/icon.png`) | The title, description and icon DSH's Plugins page shows for the bundle, read by package name without loading the plugin |
 
 The `dsh` field in `package.json` points DSH at `cordis.patch.yml` and lists the DSH client
 packages the client module is injected with. The plugin's `Config` is empty.

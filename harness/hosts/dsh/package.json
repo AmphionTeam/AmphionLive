@@ -2,6 +2,7 @@
   "name": "@amphionlive/host-dsh",
   "license": "MIT",
   "version": "0.2.0",
+  "description": "Voice for DSH: a desktop pet and a voice window that talk with the coding agent in your conversation",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -10,6 +11,7 @@
     "lib",
     "assets",
     "cordis.patch.yml",
+    "locale",
     "desktop"
   ],
   "exports": {
@@ -32,6 +34,8 @@
       "types": "./dist/pet-api.d.ts",
       "default": "./dist/pet-api.js"
     },
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./assets/icon.png",
     "./package.json": "./package.json"
   },
   "dsh": {

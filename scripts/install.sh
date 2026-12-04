@@ -870,6 +870,22 @@ dsh_running() {
 
 # The desktop app's version, when it can be found. An older app than DSH_MIN skips the
 # bundle at startup, so LiveCode would be missing with only a line in DSH's own log.
+# DSH's own command, which installs a plugin the way its Plugins page does: it checks
+# engines.dsh, runs DSH's bundled pnpm and selects the bundle, whether or not DSH is running.
+# The desktop app carries it; DSH links it as /usr/local/bin/dsh only when asked to.
+dsh_cli() {
+  local app
+  if [[ -n "${DSH_CLI:-}" ]]; then printf '%s\n' "$DSH_CLI"; return 0; fi
+  if [[ $OS == darwin ]]; then
+    for app in "/Applications/DeepSeek Harness.app" "$HOME/Applications/DeepSeek Harness.app"; do
+      [[ -x "$app/Contents/Resources/runtime/cli/bin/dsh" ]] || continue
+      printf '%s\n' "$app/Contents/Resources/runtime/cli/bin/dsh"
+      return 0
+    done
+  fi
+  has dsh && command -v dsh
+}
+
 dsh_version() {
   local app v
   if [[ $OS == darwin ]]; then
@@ -920,53 +936,74 @@ setup_dsh() {
     skip "DSH profile (already links $ABS_DSH)"
     linked=true
   else
-    say "  Profile manifest: $manifest"
-    [[ "$flags" == dep-other* ]] && say "    change dependencies.livecode-dsh from \"$other\" to \"$want\""
-    [[ "$flags" == dep-none* ]] && say "    add dependencies.livecode-dsh = \"$want\""
-    [[ "$flags" == *bundle-none ]] && say "    add \"livecode-dsh\" to dsh.profile.bundles"
-    say "    keep every other dependency, bundle and setting; save a backup beside it first"
-    say "    then: pnpm --dir \"$profile\" install"
-    if dsh_running; then
-      bad "DSH is running. Quit it fully (not just close the window) before its profile changes."
-      if $DRY_RUN; then
-        warn "a real run stops the DSH step here"
-      else
-        todo "DSH: quit DSH fully, then run this script again with --host dsh"
-        return
-      fi
+    local cli="" name=""
+    if [[ "$(dirname "$profile")" == "${DSH_HOME:-$HOME/.dsh}/profiles" ]]; then
+      name="$(basename "$profile")"
+      cli="$(dsh_cli || true)"
     fi
-    if ! $YES && ! $DRY_RUN; then
-      if ! confirm "Is DSH fully quit (no DSH window or menu-bar icon left)?"; then
-        todo "DSH: quit DSH fully, then run this script again with --host dsh"
-        return
-      fi
-    fi
-    if confirm "Change the DSH profile as shown above?"; then
-      local backup
-      backup="$manifest.bak-$(date +%Y%m%d%H%M%S)"
-      if $DRY_RUN; then
-        printf '    %s[dry-run]%s cp %s %s, then merge the two entries with node\n' "$DIM" "$RESET" "$manifest" "$backup"
+    if [[ -n "$cli" ]]; then
+      say "  Adds LiveCode to the DSH profile \"$name\" with DSH's own plugin command, as its Plugins page"
+      say "  would; DSH can stay open."
+      if confirm "Add LiveCode to the DSH profile?"; then
+        if run "$cli" plugin --profile "$name" add "livecode-dsh@$want"; then
+          done_ "DSH profile $name loads $ABS_DSH"
+          linked=true
+        else
+          bad "DSH's plugin command failed; its output above says why"
+          todo "DSH: fix what DSH's plugin command printed, then run this script again with --host dsh"
+        fi
       else
-        cp "$manifest" "$backup"
-        node -e '
-          const fs = require("fs");
-          const [file, want] = process.argv.slice(1);
-          const m = JSON.parse(fs.readFileSync(file, "utf8"));
-          m.dependencies = {...(m.dependencies || {}), "livecode-dsh": want};
-          m.dsh = m.dsh || {};
-          m.dsh.profile = m.dsh.profile || {};
-          const bundles = Array.isArray(m.dsh.profile.bundles) ? m.dsh.profile.bundles : [];
-          if (!bundles.includes("livecode-dsh")) bundles.push("livecode-dsh");
-          m.dsh.profile.bundles = bundles;
-          fs.writeFileSync(file, JSON.stringify(m, null, 2) + "\n");
-        ' "$manifest" "$want"
-        say "    backup: $backup"
+        todo "DSH: run $(show_cmd "$cli" plugin --profile "$name" add "livecode-dsh@$want")"
       fi
-      run pnpm --dir "$profile" install
-      done_ "DSH profile links $ABS_DSH (backup beside $manifest)"
-      linked=true
     else
-      todo "DSH: with DSH quit, merge the profile entries as in docs/get-started/from-source.md#dsh"
+      say "  Profile manifest: $manifest"
+      [[ "$flags" == dep-other* ]] && say "    change dependencies.livecode-dsh from \"$other\" to \"$want\""
+      [[ "$flags" == dep-none* ]] && say "    add dependencies.livecode-dsh = \"$want\""
+      [[ "$flags" == *bundle-none ]] && say "    add \"livecode-dsh\" to dsh.profile.bundles"
+      say "    keep every other dependency, bundle and setting; save a backup beside it first"
+      say "    then: pnpm --dir \"$profile\" install"
+      if dsh_running; then
+        bad "DSH is running. Quit it fully (not just close the window) before its profile changes."
+        if $DRY_RUN; then
+          warn "a real run stops the DSH step here"
+        else
+          todo "DSH: quit DSH fully, then run this script again with --host dsh"
+          return
+        fi
+      fi
+      if ! $YES && ! $DRY_RUN; then
+        if ! confirm "Is DSH fully quit (no DSH window or menu-bar icon left)?"; then
+          todo "DSH: quit DSH fully, then run this script again with --host dsh"
+          return
+        fi
+      fi
+      if confirm "Change the DSH profile as shown above?"; then
+        local backup
+        backup="$manifest.bak-$(date +%Y%m%d%H%M%S)"
+        if $DRY_RUN; then
+          printf '    %s[dry-run]%s cp %s %s, then merge the two entries with node\n' "$DIM" "$RESET" "$manifest" "$backup"
+        else
+          cp "$manifest" "$backup"
+          node -e '
+            const fs = require("fs");
+            const [file, want] = process.argv.slice(1);
+            const m = JSON.parse(fs.readFileSync(file, "utf8"));
+            m.dependencies = {...(m.dependencies || {}), "livecode-dsh": want};
+            m.dsh = m.dsh || {};
+            m.dsh.profile = m.dsh.profile || {};
+            const bundles = Array.isArray(m.dsh.profile.bundles) ? m.dsh.profile.bundles : [];
+            if (!bundles.includes("livecode-dsh")) bundles.push("livecode-dsh");
+            m.dsh.profile.bundles = bundles;
+            fs.writeFileSync(file, JSON.stringify(m, null, 2) + "\n");
+          ' "$manifest" "$want"
+          say "    backup: $backup"
+        fi
+        run pnpm --dir "$profile" install
+        done_ "DSH profile links $ABS_DSH (backup beside $manifest)"
+        linked=true
+      else
+        todo "DSH: with DSH quit, merge the profile entries as in docs/get-started/from-source.md#dsh"
+      fi
     fi
   fi
   if $linked; then
@@ -986,8 +1023,7 @@ setup_dsh() {
       fi
     fi
   fi
-  warn "DSH's plugin manager has no record of a profile entry added by hand, so its plugin panel offers no update or uninstall for it. To have DSH manage LiveCode, add the published package from DSH's own Add plugin dialog instead."
-  todo "DSH: reopen DSH and open a conversation; the message box shows LiveCode's microphone button and /live is a command"
+  todo "DSH: quit DSH fully if it is open, reopen it and open a conversation; DSH's Plugins page lists AmphionLive, the message box shows its microphone button and /live is a command"
 }
 
 setup_web() {

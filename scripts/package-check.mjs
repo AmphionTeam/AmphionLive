@@ -210,7 +210,15 @@ async function checkDsh(installRoot) {
     assert.ok(!existsSync(join(installRoot, 'node_modules', name)), `livecode-dsh installed ${name}`);
     await provide(installRoot, 'harness/hosts/dsh', name);
   }
-  for (const path of ['cordis.patch.yml', 'lib/client.js', 'desktop/main.cjs', 'assets/pet']) {
+  for (const path of [
+    'cordis.patch.yml',
+    'lib/client.js',
+    'desktop/main.cjs',
+    'assets/pet',
+    'assets/icon.png',
+    'locale/en.json',
+    'locale/zh.json',
+  ]) {
     assert.ok(existsSync(join(packageRoot, path)), `livecode-dsh is missing ${path}`);
   }
   const plugin = await import(pathToFileURL(join(packageRoot, 'dist/index.js')).href);

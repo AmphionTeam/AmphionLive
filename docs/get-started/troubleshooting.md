@@ -182,16 +182,19 @@ key and the lookup order are in [configuration.md](../reference/configuration.md
 
 **Symptom.** No LiveCode microphone button in the message box, and no `/live`.
 
-**Check.** The profile manifest has both entries (the `livecode-dsh` dependency and the
-`livecode-dsh` bundle), `pnpm --dir "$PROFILE" install` ran, and one of these lists it:
+**Check.** DSH's Plugins page lists AmphionLive without an error. The profile manifest has
+both entries (the `livecode-dsh` dependency and the `livecode-dsh` bundle), and one of these
+lists it:
 
 ```bash
 pnpm --dir "$PROFILE" list @amphionteam/livecode-dsh --depth 0   # published package
 pnpm --dir "$PROFILE" list livecode-dsh --depth 0                   # source install
 ```
 
-**Fix.** Add what is missing and install again. From source, the `link:` path must be
-absolute and the checkout built. Quit DSH fully and reopen the profile you edited.
+**Fix.** Add it again with DSH's own plugin command ([install.md, DSH](install.md#dsh)),
+which says what is wrong. A DSH older than LiveCode's `engines.dsh` floor, 0.2.0-rc.2, is
+refused as `incompatible-version` and skips the bundle at startup: update DSH. From source,
+the `link:` path must be absolute and the checkout built. Quit DSH fully and reopen it.
 
 ## Diagnostics
 

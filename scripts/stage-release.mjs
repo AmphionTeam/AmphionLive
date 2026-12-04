@@ -57,13 +57,15 @@ export const PLUGINS = {
   dsh: {
     dir: 'harness/hosts/dsh',
     name: `${SCOPE}/livecode-dsh`,
-    description: 'LiveCode voice sessions for DeepSeek Harness (dsh)',
+    description:
+      'Voice for DSH: a desktop pet and a voice window that talk with the coding agent in your conversation',
     entries: ['index.js', 'pet-api.js', 'dsh-pet-link.js', 'pet-adapter-example.js'],
     copy: {
       lib: 'lib',
       assets: 'assets',
       desktop: 'desktop',
       'cordis.patch.yml': 'cordis.patch.yml',
+      locale: 'locale',
       'README.md': 'README.md',
     },
     provided: [],
