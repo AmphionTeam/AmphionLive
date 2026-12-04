@@ -140,7 +140,7 @@ describe('serve.mjs', () => {
       .then(response => response.json());
     expect(tools).toContainEqual(expect.objectContaining({name: 'move_robot'}));
     // The voice demo's clips are served to its page as audio.
-    const clip = await fetch(`${preview}/voice-cloning/voices/donald-trump.mp3`);
+    const clip = await fetch(`${preview}/voice-cloning/voices/president-a.mp3`);
     expect([clip.status, clip.headers.get('content-type')]).toEqual([200, 'audio/mpeg']);
     expect((await clip.arrayBuffer()).byteLength).toBeGreaterThan(10_000);
     expect((await fetch(`${base}/demo/workspaces/blank/reset`, {method: 'POST'})).status).toBe(405);
