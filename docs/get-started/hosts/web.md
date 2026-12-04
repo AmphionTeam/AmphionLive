@@ -136,7 +136,7 @@ was is kept in `~/AmphionLive/.reset/` (the last five).
 | --- | --- | --- |
 | `--port` (or `PORT`) | `8790` | Where the page is served, on `127.0.0.1` only |
 | `--model` (or `AMPHIONLIVE_MODEL_URL`) | the AmphionLive front end saved in Local setup, else `ws://127.0.0.1:8765` | The model server's WebSocket address (`ws://` or `wss://`); its key, if it takes one, in `AMPHIONLIVE_MODEL_KEY` |
-| `--open` | off | Open the Local setup (本机配置) link (below) in the default browser |
+| `--no-open` | off | Only print the links: by default the Local setup (本机配置) link (below) opens in the default browser, and a launch while AmphionLive already serves the port opens that page instead |
 
 ## Use a hosted front end from your own computer
 
@@ -187,7 +187,7 @@ first-call guides for each host. On the hosted page, a call delegates to a compu
 connected to the account gateway (Pi or DSH with `/live remote on`); on the page
 `serve.mjs` serves, it delegates to Pi or Codex CLI on the same computer (below).
 
-After the source install, start it with `--open`. Saving settings uses the config validator
+After the source install, start it with `amphionlive`. Saving settings uses the config validator
 built during the install.
 
 ### Delegation on this computer
@@ -212,7 +212,7 @@ reads back.
   ten minutes to finish.
 
 ```bash
-amphionlive --open
+amphionlive
 ```
 
 The startup output prints two links; the second one opens 本机配置 and is valid for this

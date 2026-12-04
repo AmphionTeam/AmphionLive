@@ -101,11 +101,11 @@ If you already have a model server, add “Connect to my AmphionLive server at
 git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
 ./scripts/install.sh                      # dependencies and build; --dry-run shows the steps first
 export PATH="$HOME/.local/bin:$PATH"       # makes amphionlive available in this shell
-amphionlive --open                         # prints the web and Local setup links, then opens setup
+amphionlive                                # prints the web and Local setup links, then opens setup
 ```
 
-Run `amphionlive` whenever you want to start the web client. Open the printed web link
-or add `--open` to open Local setup, where you can configure your agent plugin and voice.
+Run `amphionlive` whenever you want to start the web client. It opens Local setup in your browser, where you
+can configure your agent plugin and voice (`--no-open` only prints the links).
 Start voice with `/live` in Pi, Claude Code or DSH, or `$live` in Codex CLI. Enter the same command again to hang up.
 
 - **One agent only:** `./scripts/install.sh --host pi|claude|codex|dsh|web`

@@ -92,7 +92,7 @@ describe('serve.mjs', () => {
     // Its own home: the blank project's working copy goes to ~/AmphionLive/blank. Not the command's folder: on a
     // case-insensitive disk ~/AmphionLive would be the amphionlive link.
     await mkdir(resolve(directory, 'home'));
-    child = spawn(command, ['--port', String(port), '--model', `ws://127.0.0.1:${model.port}`], {
+    child = spawn(command, ['--port', String(port), '--model', `ws://127.0.0.1:${model.port}`, '--no-open'], {
       cwd: directory,
       env: {...process.env, HOME: resolve(directory, 'home')},
       stdio: ['ignore', 'pipe', 'inherit'],
@@ -218,9 +218,33 @@ describe('serve.mjs', () => {
     expect(foreign.status).toBe(403);
   });
 
+  it('a second launch on the port finds this server and leaves it running', async () => {
+    const again = spawn(process.execPath, [SERVE, '--port', String(port), '--no-open'], {stdio: ['ignore', 'pipe', 'pipe']});
+    let said = '';
+    again.stdout!.on('data', chunk => (said += chunk));
+    const [code] = await once(again, 'exit');
+    expect(code).toBe(0);
+    expect(said).toContain(`already running at http://localhost:${port}/app/`);
+    expect((await fetch(`${base}/auth/methods`)).status).toBe(200);
+  });
+
+  it('says when another program holds the port', async () => {
+    const other = createServer(socket => socket.end('HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n'));
+    await new Promise<void>(done => other.listen(0, '127.0.0.1', done));
+    const taken = (other.address() as AddressInfo).port;
+    const blocked = spawn(process.execPath, [SERVE, '--port', String(taken), '--no-open'], {stdio: ['ignore', 'pipe', 'pipe']});
+    let said = '';
+    blocked.stderr!.on('data', chunk => (said += chunk));
+    const [code] = await once(blocked, 'exit');
+    other.close();
+    expect(code).toBe(1);
+    expect(said).toContain(`Port ${taken} is in use by another program`);
+  });
+
   it('reports a model server that is not there', async () => {
     const down = await freePort();
-    const lonely = spawn(process.execPath, [SERVE, '--port', String(await freePort()), '--model', `ws://127.0.0.1:${down}`]);
+    const lonely = spawn(process.execPath, [SERVE, '--port', String(await freePort()), '--model', `ws://127.0.0.1:${down}`,
+      '--no-open']);
     const line = String((await once(lonely.stdout!, 'data'))[0]);
     const address = line.match(/http:\/\/localhost:(\d+)/)![1];
     const response = await fetch(`http://127.0.0.1:${address}/healthz`);
@@ -236,7 +260,7 @@ describe('serve.mjs when the blank project cannot have its working copy', () => 
     const port = await freePort();
     const env = {...process.env, HOME: home};
     delete env.AMPHIONLIVE_MODEL_URL;
-    const child = spawn(process.execPath, [SERVE, '--port', String(port), '--model', 'ws://127.0.0.1:9'],
+    const child = spawn(process.execPath, [SERVE, '--port', String(port), '--model', 'ws://127.0.0.1:9', '--no-open'],
       {env, stdio: ['ignore', 'pipe', 'pipe']});
     try {
       await once(child.stdout!, 'data');
@@ -273,7 +297,7 @@ describe('serve.mjs following the front end saved in 本机配置', () => {
     const env = {...process.env, HOME: home};
     delete env.AMPHIONLIVE_MODEL_URL;
     delete env.LIVECODE_REALTIME_API_KEY;
-    child = spawn(process.execPath, [SERVE, '--port', String(port)], {env, stdio: ['ignore', 'pipe', 'inherit']});
+    child = spawn(process.execPath, [SERVE, '--port', String(port), '--no-open'], {env, stdio: ['ignore', 'pipe', 'inherit']});
     startup = String((await once(child.stdout!, 'data'))[0]);
   });
 

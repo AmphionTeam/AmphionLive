@@ -48,8 +48,8 @@ voice models run remotely either way: `gpt-live-1-codex` on OpenAI's service, Am
 on a GPU node you set up from [model_serving/README.md](../../model_serving/README.md).
 
 The installer links `~/.local/bin/amphionlive` to the web launcher in your checkout. Add
-`~/.local/bin` to your shell's `PATH` if needed, then run `amphionlive` from any directory
-and open the web link it prints. Pass `--open` to open the Local setup link automatically.
+`~/.local/bin` to your shell's `PATH` if needed, then run `amphionlive` from any directory.
+It prints the web link and opens the Local setup link in your browser (`--no-open` only prints them).
 
 ## Let your coding agent do it
 

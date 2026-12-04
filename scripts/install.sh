@@ -31,7 +31,7 @@ TODO=()
 MISSING=0
 WEB_ENTRY="$REPO/harness/hosts/web/serve.mjs"
 WEB_COMMAND="$HOME/.local/bin/amphionlive"
-WEB_START="node harness/hosts/web/serve.mjs --open"
+WEB_START="node harness/hosts/web/serve.mjs"
 
 usage() {
   cat <<'EOF'
@@ -680,9 +680,9 @@ fi
 
 if $WEB_INSTALLED; then
   if [[ "$(command -v amphionlive || true)" == "$WEB_COMMAND" ]]; then
-    WEB_START="amphionlive --open"
+    WEB_START="amphionlive"
   else
-    WEB_START="$(show_cmd "$WEB_COMMAND" --open)"
+    WEB_START="$(show_cmd "$WEB_COMMAND")"
     say '  To use amphionlive by name, put ~/.local/bin first on PATH.'
     say '  export PATH="$HOME/.local/bin:$PATH"'
   fi
