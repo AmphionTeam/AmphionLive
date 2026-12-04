@@ -1,4 +1,4 @@
-<div align="center"><a name="readme-top"></a>
+<div align="center">
 
 <h1>
   <picture>
@@ -9,7 +9,7 @@
 
 Full-duplex voice for natural conversation and real-time interaction.
 
-**English** · [简体中文](./README.zh-CN.md) · [Model][model-link] · [Report Issues][github-issues-link]
+**English** · [简体中文](./README.zh-CN.md) · [Models][hf-link]
 
 [![][license-shield]][license-link]
 [![][hf-shield]][hf-link]
@@ -18,14 +18,13 @@ Full-duplex voice for natural conversation and real-time interaction.
 
 </div>
 
-AmphionLive lets you talk with your coding agent while it works. Speak naturally and cut in whenever you like: the
-voice model listens while it speaks, hands the work to Claude Code, Codex CLI, Pi or DSH, keeps you posted and sums up
-the result in a sentence. The same voice runs in a browser for plain voice Q&A, and the framework is open for new voice
-apps and research.
+AmphionLive is an open stack for full-duplex voice: a speech model that listens while it speaks, the data it was
+trained on, and a harness that brings it into the coding agents you already use. Talk to Claude Code, Codex CLI, Pi or
+DSH while they work, cut in whenever you like, and hear the result in a sentence.
 
 > [!NOTE]
-> **AmphionLive-1.0 9B is out** on Hugging Face: [AmphionLive/AmphionLive-1.0-9B-14ksteps][model-link]. The 4B, 1.7B
-> and 0.6B models, the technical report, training code and datasets will follow.
+> **AmphionLive-1.0 is out** on Hugging Face in four sizes: [9B][model-9b], [4B][model-4b], [1.7B][model-1.7b] and
+> [0.6B][model-0.6b]. The technical report and the EmiliaDuplex dataset are coming soon.
 
 <p align="center">
   <img width="90%" alt="The AmphionLive web client, ready to talk: AmphionLive-1.0 is the audio front end and Pi on this computer the agent backend, with delegation on" src="docs/assets/workspace.png">
@@ -33,22 +32,21 @@ apps and research.
 
 ## Highlights
 
-- **Full duplex.** AmphionLive-1.0 listens and speaks at the same time, in 80 ms frames. Interrupt it mid-sentence: it
-  stops, hears you out and carries on.
-- **Your agent does the work.** Anything that needs your workspace goes to the agent in your own words, not a
-  paraphrase. While it works you hear short progress notes and can change the task ("Also log each retry.", "No, I
-  meant the download function.", "Cancel."); the result comes back in a sentence or two, and code, diffs and paths
-  stay on screen.
-- **Two-way.** Answer approvals by voice (Pi and DSH, with a cloud voice model), and let the agent speak up when it has
-  something to say (Pi, Claude Code, Codex CLI).
-- **One setup page.** `amphionlive` opens a local page that installs the plugin into every agent, checks the model
-  server and keeps one voice config for all of them, in English or 中文.
-- **Browser client.** Voice Q&A on a phone or laptop with no agent attached, plus demo scenes: a product website, a
-  voice game, voice cloning and a blank project the agent builds while you talk.
-- **Open and extensible.** Run the model on your own GPU or an Apple Silicon Mac, or use a cloud realtime model. Swap
-  speech models, hosts and interaction logic, or build a new voice app on the same core.
+- **A general-purpose full-duplex model.** AmphionLive-1.0 listens while it speaks, in 80 ms frames: interrupt it
+  mid-sentence and it stops, hears you out and carries on. It calls tools natively and hands longer work to a backend
+  agent. In our demos it takes a store's customer calls, guides visitors around a website, chats about everyday
+  things, and stays on as the voice of your coding agent.
+- **Light to train, open data, ready to deploy.** Each model starts from a public text LLM and becomes full-duplex in
+  three light stages: projector alignment, ASR training and LoRA fine-tuning. Its training data, EmiliaDuplex (55.8k
+  hours of two-channel dialogue in ten languages, covering daily conversation, delegation, tool use, interruptions and
+  real-world acoustics), will be released in full. Serve the model with our batched server or SGLang-Omni on an NVIDIA
+  GPU, or run it offline on an Apple Silicon Mac.
+- **Plugs into your coding agents and workflows.** Add full-duplex voice to Claude Code, Codex CLI, Pi and DSH.
+  Requests go to the agent in your own words, short progress notes keep you posted, you can change or cancel a task
+  mid-way, and the result comes back in a sentence while code and diffs stay on screen. One setup page configures every
+  agent and the voice model at once, and the browser client works on a phone or laptop with no agent at all.
 
-## Quick start
+## Get started
 
 **1. Install.** Linux x64 or macOS arm64 (on Windows, a terminal agent in WSL 2 with WSLg), Node.js 22.19+ or 24+.
 
@@ -58,34 +56,14 @@ git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
 export PATH="$HOME/.local/bin:$PATH"     # makes amphionlive available in this shell
 ```
 
-**2. Choose a voice model.**
+- **One agent only:** `./scripts/install.sh --host pi|claude|codex|dsh|web`
+- **Mainland China:** `./scripts/install.sh --mirror cn`; see [mirrors](docs/get-started/mirrors.md)
+- **Per-agent guides:** [Claude Code](docs/get-started/hosts/claude-code.md) · [Codex CLI](docs/get-started/hosts/codex-cli.md) · [Pi](docs/get-started/hosts/pi.md) · [DSH](docs/get-started/hosts/dsh.md) · [Browser](docs/get-started/hosts/web.md) · [feature comparison](docs/user-guide/features.md)
 
-| Option | What you need | Guide |
-| --- | --- | --- |
-| AmphionLive-1.0 on your GPU server | Linux and one NVIDIA GPU with 40 GB or more; your computer reaches it over an SSH tunnel | [Model server](model_serving/README.md#quick-start) |
-| AmphionLive-1.0 on your Mac | Apple Silicon, macOS 14+ and 16 GB of memory or more; runs offline | [Mac](mac/README.md) |
-| A hosted AmphionLive server | Its address and a personal key (SK) | [Hosted front end](docs/get-started/hosts/web.md#use-a-hosted-front-end-from-your-own-computer) |
-| A cloud realtime model (agent plugins only) | An OpenAI or DashScope API key, or the ChatGPT voice login | [Voice frontends](docs/user-guide/voice-frontends.md) |
+<details>
+<summary><b>Or let your coding agent install it</b></summary>
 
-**3. Start talking.**
-
-```bash
-amphionlive                              # opens Local setup in your browser
-```
-
-On the page, set up the plugin for your agent and choose the voice model. Then type `/live` in Pi, Claude Code or DSH,
-or `$live` in Codex CLI, and talk; the same command hangs up. For voice Q&A without an agent, start a conversation on
-the page itself.
-
-<div align="right">
-
-[![][back-to-top]](#readme-top)
-
-</div>
-
-## Install
-
-### Let your coding agent do it
+<br>
 
 Paste this into a coding agent that can run terminal commands.
 
@@ -108,15 +86,10 @@ as needed, then show me how to start my first voice call.
 If you already have a model server, add “Connect to my AmphionLive server at `<WebSocket URL>`” to the prompt. To set
 up the model as well, name [Apple Silicon](mac/README.md) or [an NVIDIA GPU server](model_serving/README.md#quick-start).
 
-### Installer options
-
-- **One agent only:** `./scripts/install.sh --host pi|claude|codex|dsh|web`
-- **Mainland China:** `./scripts/install.sh --mirror cn`; see [mirrors](docs/get-started/mirrors.md)
-- **Only print the links:** `amphionlive --no-open`; running `amphionlive` again while it runs reopens the page
-- **Per-agent guides:** [Claude Code](docs/get-started/hosts/claude-code.md) · [Codex CLI](docs/get-started/hosts/codex-cli.md) · [Pi](docs/get-started/hosts/pi.md) · [DSH](docs/get-started/hosts/dsh.md) · [Browser](docs/get-started/hosts/web.md) · [feature comparison](docs/user-guide/features.md)
+</details>
 
 <details>
-<summary><b>Install by hand instead</b></summary>
+<summary><b>Or install by hand</b></summary>
 
 <br>
 
@@ -139,32 +112,42 @@ The [full install guide](docs/get-started/from-source.md) has per-host setup and
 
 </details>
 
-<div align="right">
+**2. Choose a voice model.**
 
-[![][back-to-top]](#readme-top)
+| Option | What you need | Guide |
+| --- | --- | --- |
+| AmphionLive-1.0 on your GPU server | Linux and one NVIDIA GPU with 40 GB or more; your computer reaches it over an SSH tunnel | [Model server](model_serving/README.md#quick-start) |
+| AmphionLive-1.0 on your Mac | Apple Silicon, macOS 14+ and 16 GB of memory or more; runs offline | [Mac](mac/README.md) |
+| A hosted AmphionLive server | Its address and a personal key (SK) | [Hosted front end](docs/get-started/hosts/web.md#use-a-hosted-front-end-from-your-own-computer) |
+| A cloud realtime model (agent plugins only) | An OpenAI or DashScope API key, or the ChatGPT voice login | [Voice frontends](docs/user-guide/voice-frontends.md) |
 
-</div>
+**3. Start talking.**
+
+```bash
+amphionlive                              # opens Local setup in your browser (--no-open only prints the links)
+```
+
+On the page, set up the plugin for your agent and choose the voice model. Then type `/live` in Pi, Claude Code or DSH,
+or `$live` in Codex CLI, and talk; the same command hangs up. For voice Q&A without an agent, start a conversation on
+the page itself.
 
 ## Models
 
-| Model | Runs on | Links |
+| Model | Hugging Face | Runs on |
 | --- | --- | --- |
-| **AmphionLive-1.0 9B** (ours) | Your GPU server, or an Apple Silicon Mac | [Weights][model-link] · [Talker][talker-link] · [server guide](model_serving/README.md) · [Mac guide](mac/README.md) |
-| AmphionLive-1.0 4B, 1.7B and 0.6B (ours) | The same | Coming soon |
-| OpenAI Realtime, Qwen Audio Realtime | The provider's cloud | [Voice frontends](docs/user-guide/voice-frontends.md) |
-| Other Realtime-compatible services | The provider's servers | Set the endpoint, model and authentication; each needs a compatibility check |
-| Your own speech model | Anywhere | Register a frontend provider: [adding a model](docs/models/README.md) |
+| AmphionLive-1.0 9B | [AmphionLive-1.0-9B-14ksteps][model-9b] | An NVIDIA GPU server or an Apple Silicon Mac |
+| AmphionLive-1.0 4B | [AmphionLive-1.0-4B-14ksteps][model-4b] | An NVIDIA GPU server or an Apple Silicon Mac |
+| AmphionLive-1.0 1.7B | [AmphionLive-1.0-1.7B-16ksteps][model-1.7b] | An NVIDIA GPU server or an Apple Silicon Mac |
+| AmphionLive-1.0 0.6B | [AmphionLive-1.0-0.6B-14ksteps][model-0.6b] | An NVIDIA GPU server |
 
-AmphionLive-1.0 serves two modes: `amphionlive-1` hands tasks to your agent, and `amphionlive-1-qa` is voice-only Q&A.
-OpenAI Realtime runs over WebRTC or WebSocket and Qwen Audio Realtime over DashScope's WebSocket; Azure OpenAI Realtime
-is implemented but not yet validated live. With no voice config, the agent plugins use `gpt-live-1-codex` through the
-ChatGPT voice login.
+All four sizes share one Talker, [AmphionLive-1.0-Talker][talker-link]. Serving guides:
+[GPU server](model_serving/README.md) · [SGLang-Omni](docs/models/amphionlive1/sglang-omni.md) · [Apple Silicon Mac](mac/README.md).
+Each serves two modes: `amphionlive-1` hands tasks to your agent, and `amphionlive-1-qa` is voice-only Q&A.
 
-<div align="right">
-
-[![][back-to-top]](#readme-top)
-
-</div>
+The agent plugins also work with cloud voice models: OpenAI Realtime (WebRTC or WebSocket) and Qwen Audio Realtime
+(DashScope). Azure OpenAI Realtime is implemented but not yet validated live, and other Realtime-compatible services
+need a compatibility check. With no voice config, the plugins use `gpt-live-1-codex` through the ChatGPT voice login. To
+add your own speech model, see [adding a model](docs/models/README.md) and [voice frontends](docs/user-guide/voice-frontends.md).
 
 ## Architecture
 
@@ -190,12 +173,6 @@ The repository holds both halves:
 
 Details: [architecture overview](docs/architecture/overview.md).
 
-<div align="right">
-
-[![][back-to-top]](#readme-top)
-
-</div>
-
 ## Documentation
 
 - **Use it:** [install](docs/get-started/install.md) · [talking to AmphionLive](docs/user-guide/voice.md) · [switches](docs/user-guide/switches.md) (push-to-talk, typed input and more) · [troubleshooting](docs/get-started/troubleshooting.md)
@@ -211,14 +188,7 @@ in the pull request that brings your work in; the [research guide](docs/research
 
 ## Citation
 
-```bibtex
-@misc{amphionlive2026,
-  title        = {AmphionLive: Full-Duplex Voice for Natural Conversation and Real-Time Interaction},
-  author       = {{AmphionLive Team}},
-  year         = {2026},
-  howpublished = {\url{https://github.com/AmphionTeam/AmphionLive}}
-}
-```
+Coming soon.
 
 ## License
 
@@ -226,13 +196,14 @@ MIT. See [LICENSE](LICENSE). Third-party components keep their own licenses, suc
 (`harness/hosts/dsh/assets/pet/LICENSE.dsh-pet`). The wordmark is set in Google Sans and Barlow, both under the SIL
 Open Font License.
 
-[back-to-top]: https://img.shields.io/badge/-BACK_TO_TOP-151515?style=flat-square
-[github-issues-link]: https://github.com/AmphionTeam/AmphionLive/issues/new/choose
 [license-link]: ./LICENSE
 [license-shield]: https://img.shields.io/badge/License-MIT-58a6ff?style=flat-square&labelColor=000000
 [hf-link]: https://huggingface.co/AmphionLive
 [hf-shield]: https://img.shields.io/badge/Hugging_Face-AmphionLive-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white
-[model-link]: https://huggingface.co/AmphionLive/AmphionLive-1.0-9B-14ksteps
+[model-9b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-9B-14ksteps
+[model-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B-14ksteps
+[model-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B-16ksteps
+[model-0.6b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-0.6B-14ksteps
 [talker-link]: https://huggingface.co/AmphionLive/AmphionLive-1.0-Talker
 [platform-link]: docs/get-started/install.md
 [platform-shield]: https://img.shields.io/badge/platform-Linux_%7C_macOS-3fb950?style=flat-square&labelColor=000000&logo=linux&logoColor=white
