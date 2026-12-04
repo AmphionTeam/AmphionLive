@@ -3,7 +3,7 @@
 // full show the end of the line being said.
 import {describe, expect, it, vi} from 'vitest';
 // @ts-expect-error a plain browser module without types
-import {HELP_TOPICS, appSessionTools, guessScene, helpDigest, helpEntry, runAppTool, sceneName} from '../harness/hosts/web/app-tools.js';
+import {HELP_TOPICS, appSessionTools, guessScene, helpEntry, helpIndex, runAppTool, sceneName} from '../harness/hosts/web/app-tools.js';
 // @ts-expect-error a plain browser module without types
 import {subtitleTail} from '../harness/hosts/web/workspace-preview.js';
 
@@ -117,12 +117,15 @@ describe('a call started from the Help page', () => {
     expect(names(false)).toEqual(['open_view', 'get_settings', 'change_setting']);
   });
 
-  it('carries what Help says, every topic in short', () => {
+  it('lists Help\'s topics but answers through read_help, so each answer opens its topic', () => {
     for (const lang of ['en', 'zh']) {
-      const digest = helpDigest(lang);
-      for (const topic of HELP_TOPICS) expect(digest).toContain(`(${topic}): ${helpEntry(topic, lang).say}`);
-      expect(digest.length).toBeLessThan(4000);
+      const index = helpIndex(lang);
+      for (const topic of HELP_TOPICS) expect(index).toContain(`- ${helpEntry(topic, lang).title} (${topic})`);
+      for (const topic of HELP_TOPICS) expect(index).not.toContain(helpEntry(topic, lang).say);
     }
+    const tool = appSessionTools({voices: ['default'], scenes: ['plain'], help: true})
+      .find((t: {name: string}) => t.name === 'read_help');
+    expect(tool.description).toContain('Call it for every question about the app, before you answer');
   });
 
   it('holds a clone asked for before the paste until the clip is in', () => {

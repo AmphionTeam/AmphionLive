@@ -1,39 +1,73 @@
 <div align="center">
 
-<h1>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/amphionlive-wordmark-white.svg">
-    <img src="docs/assets/amphionlive-wordmark-ink.svg" width="380" alt="AmphionLive">
-  </picture>
-</h1>
+# <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/amphionlive-wordmark-white.svg"><img src="docs/assets/amphionlive-wordmark-ink.svg" width="380" alt="AmphionLive"></picture>
 
-面向自然对话与实时交互的全双工语音框架。
+**编程智能体干活时，你可以一直和它说话，随时打断。**
 
-[English](./README.md) · **简体中文** · [模型][hf-link]
+开源的全双工语音模型、训练数据，以及接入 Claude Code、Codex CLI、Pi 和 DSH 的语音交互框架。
+
+[English](./README.md) · **简体中文** · [模型][hf-link] · [Discord][discord-link]
 
 [![][license-shield]][license-link]
 [![][hf-shield]][hf-link]
 [![][platform-shield]][platform-link]
 [![][node-shield]][node-link]
 
+AmphionLive 是 [Amphion][amphion-link]（开源音频、音乐与语音生成工具包）的一部分。
+
 </div>
 
-AmphionLive 是一套开源的全双工语音方案：一个边听边说的语音模型、训练它的数据，以及把它接入你常用编程智能体的交互框架。Claude
-Code、Codex CLI、Pi 或 DSH 干活时，你可以和它们语音对话、随时插话，并用一句话听到结果。
+AmphionLive 是一套开源的全双工语音智能体方案：
 
-> [!NOTE]
-> **AmphionLive-1.0 已在 Hugging Face 发布**，共四个尺寸：[9B][model-9b]、[4B][model-4b]、[1.7B][model-1.7b]、[0.6B][model-0.6b]。技术报告和
-> EmiliaDuplex 数据集即将发布。
+- **研究者**可以拿到 AmphionLive-1.0：0.6B 到 9B 的全双工语音模型，以及训练它们的 5.58 万小时数据集 EmiliaDuplex（即将发布）。
+- **开发者**可以给已经在用的编程智能体加上语音：Claude Code、Codex CLI、[Pi][pi-link]（终端编程智能体）和 [DSH](docs/get-started/hosts/dsh.md)（DeepSeek Harness，桌面编程智能体）。智能体干活时你可以一直说话、随时打断，做完后听到一句话的总结。
 
-<p align="center">
-  <img width="90%" alt="AmphionLive 网页客户端，可以开始对话：音频前端是 AmphionLive-1.0，Agent 后端是本机 Pi，委派能力已开启" src="docs/assets/workspace.zh-CN.png">
-</p>
+## 动态
+
+- **2026-12** AmphionLive-1.0 在 Hugging Face 发布，共四个尺寸：[9B][model-9b]、[4B][model-4b]、[1.7B][model-1.7b]、[0.6B][model-0.6b]。技术报告和 EmiliaDuplex 数据集即将发布。
 
 ## 亮点
 
 - **通用的全双工模型**：AmphionLive-1.0 以 80 ms 为一帧，边听边说：说到一半直接插话，它会停下来听你说完，再接着往下聊。它原生支持工具调用，耗时的工作交给后端智能体完成。在我们的演示里，它可以当商家客服接电话、带你逛网站、陪你日常聊天，也可以作为编程智能体常驻在线的语音入口。
-- **训练轻量、数据开放、即可部署**：每个模型都从公开的文本大模型出发，只需投影层对齐、ASR 训练和 LoRA 微调三个轻量阶段即可具备全双工能力。训练数据 EmiliaDuplex（5.58 万小时、十种语言的双声道对话，涵盖日常对话、委派、工具调用、插话和真实声学环境）将完整开源。模型可以用我们的批处理服务或 SGLang-Omni 部署在 NVIDIA GPU 上，也可以在 Apple Silicon Mac 上离线运行。
-- **接入你的编程智能体和工作流**：为 Claude Code、Codex CLI、Pi 和 DSH 加上全双工语音。需求用你的原话交给智能体，过程中简短播报进度，可以随时改需求或取消，结果用一句话讲清楚，代码和 diff 留在屏幕上。一个配置页统一设置所有智能体和语音模型；浏览器客户端不接智能体也能在手机或电脑上使用。
+- **训练轻量、数据开放、即可部署**：每个模型都从公开的文本大模型出发（Qwen3 或 MiMo，见[模型](#模型)），只需投影层对齐、ASR 训练和 LoRA 微调三个轻量阶段即可具备全双工能力。训练数据 EmiliaDuplex（5.58 万小时、十种语言的双声道对话，涵盖日常对话、委派、工具调用、插话和真实声学环境）将完整开源。模型可以用我们的批处理服务或 SGLang-Omni 部署在 NVIDIA GPU 上，也可以在 Apple Silicon Mac 上离线运行。
+- **接入你的编程智能体和工作流**：需求用你的原话交给智能体，过程中简短播报进度，可以随时改需求或取消；说话时代码和 diff 留在屏幕上。一个配置页统一设置所有智能体和语音模型；浏览器客户端不接智能体也能在手机或电脑上使用。
+
+## 评测结果
+
+所有数字都是我们自己测的。我们的模型采用实时回放：评测音频像真实通话一样实时送入，延迟按播放端计时，也就是来电者实际听到的时间。各系统的完整设置见技术报告（即将发布）。
+
+**轮次切换与打断**（Full-Duplex-Bench v1.0 和 v1.5）：
+
+| 系统 | 接话 (%) ↑ | 接话延迟 (s) ↓ | 停顿处抢话 (%) ↓ | 回应打断 (%) ↑ | 停止延迟 (s) ↓ | 附和声中继续说 (%) ↑ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **AmphionLive-1.0-9B** | 99.2 | 1.00 | 37.5 | 87.5 | 1.18 | 99.0 |
+| **AmphionLive-1.0-4B** | 100.0 | 1.02 | 30.6 | 86.0 | 0.99 | 92.9 |
+| **AmphionLive-1.0-1.7B** | 99.2 | 1.00 | 40.3 | 86.5 | 1.09 | 94.9 |
+| **AmphionLive-1.0-0.6B** | 100.0 | 0.96 | 37.5 | 63.0 | 0.97 | 77.6 |
+| Moshi | 59.7 | 0.27 | 100.0 | 60.0 | 1.76 | 8.2 |
+| PersonaPlex-7B | 86.6 | 0.63 | 38.9 | 93.0 | 0.75 | 69.4 |
+| Freeze-Omni | 32.8 | 1.13 | 45.4 | 88.5 | 0.37 | 57.1 |
+| MiniCPM-o 4.5 | 87.4 | 2.44 | 42.6 | 73.5 | 2.60 | 87.8 |
+| Fun-Audio-Chat-8B + VAD | 99.2 | 2.40 | 17.6 | 90.0 | 0.42 | 25.5 |
+| Gander | 67.2 | 3.74 | 3.7 | 53.0 | 2.72 | 92.9 |
+| StepAudio 3 Realtime（API） | 99.2 | 1.88 | 16.7 | 78.0 | 1.53 | 81.6 |
+| Qwen-Audio-3.1 Realtime Plus（API） | 100.0 | 1.10 | 8.3 | 96.0 | 0.36 | 32.7 |
+
+停顿取自真实 CANDOR 对话中的 216 处句中停顿。在真实录音上，首次回复的中位延迟为 1.60 s（9B）和 1.64 s（4B）。
+
+**工具调用**（Full-Duplex-Bench v3）：100 条语音请求，所有系统使用同一个评判模型；需要调用全部预期工具、没有多余调用且参数正确才算通过。
+
+| 系统 | 设置 | Pass@1（共 100）↑ |
+| --- | --- | ---: |
+| **AmphionLive-1.0-9B** | 实时 | 60 |
+| **AmphionLive-1.0-4B** | 实时 | 39 |
+| **AmphionLive-1.0-1.7B** | 实时 | 30 |
+| **AmphionLive-1.0-0.6B** | 实时 | 0 |
+| StepAudio 3 Realtime（API） | 实时 | 66 |
+| Fun-Audio-Chat-8B | 离线，轮流对话 | 64 |
+| Qwen-Audio-3.1 Realtime Plus（API） | 实时 | 31 |
+| Gander | 离线 | 24 |
+| Realtime-Venus-Audio | 离线 | 22 |
 
 ## 快速开始
 
@@ -103,8 +137,8 @@ pnpm audio:package          # 为本机构建音频引擎
 | 方式 | 需要 | 指南 |
 | --- | --- | --- |
 | AmphionLive-1.0，部署在你的 GPU 服务器 | Linux，一张 40 GB 以上显存的 NVIDIA GPU；你的电脑通过 SSH 隧道连接 | [模型服务](model_serving/README.md#quick-start) |
-| AmphionLive-1.0，跑在你的 Mac 上 | Apple Silicon、macOS 14+、16 GB 以上内存；可离线运行 | [Mac](mac/README.md) |
-| 托管的 AmphionLive 服务 | 服务地址和个人密钥（SK） | [使用托管前端](docs/get-started/hosts/web.md#use-a-hosted-front-end-from-your-own-computer) |
+| AmphionLive-1.0，跑在你的 Mac 上 | Apple Silicon、macOS 14+、16 GB 以上内存；可离线运行（1.7B、4B、9B） | [Mac](mac/README.md) |
+| 托管的 AmphionLive 服务 | 服务地址和个人密钥（SK），在该服务的 **设置 → 账号 → API / SK** 中创建 | [使用托管前端](docs/get-started/hosts/web.md#use-a-hosted-front-end-from-your-own-computer) |
 | 云端 Realtime 模型（仅限智能体插件） | OpenAI 或 DashScope 的 API Key，或 ChatGPT 语音登录 | [语音前端](docs/user-guide/voice-frontends.md) |
 
 **3. 开始对话**：
@@ -116,20 +150,22 @@ amphionlive                              # 在浏览器中打开本机配置（�
 在页面上为你的智能体安装插件，并选好语音模型。然后在 Pi、Claude Code 或 DSH 里输入 `/live`（Codex CLI 用
 `$live`）开始说话，再次输入相同命令即可挂断。不接智能体时，直接在页面上开始对话即可语音问答。
 
+<p align="center">
+  <img width="85%" alt="AmphionLive 网页客户端，可以开始对话：音频前端是 AmphionLive-1.0，Agent 后端是本机 Pi，委派能力已开启" src="docs/assets/workspace.zh-CN.png">
+</p>
+
 ## 模型
 
-| 模型 | NVIDIA GPU | Apple Silicon Mac |
-| --- | --- | --- |
-| AmphionLive-1.0 9B | [AmphionLive-1.0-9B-14ksteps][model-9b] | [MLX 4-bit][mlx-9b] |
-| AmphionLive-1.0 4B | [AmphionLive-1.0-4B-14ksteps][model-4b] | [MLX 4-bit][mlx-4b] |
-| AmphionLive-1.0 1.7B | [AmphionLive-1.0-1.7B-16ksteps][model-1.7b] | [MLX 4-bit][mlx-1.7b] |
-| AmphionLive-1.0 0.6B | [AmphionLive-1.0-0.6B-14ksteps][model-0.6b] | — |
+| 模型 | 基座文本模型 | 语言 | Mac 权重包与内存 | 适合 |
+| --- | --- | --- | --- | --- |
+| [AmphionLive-1.0-9B][model-9b] | MiMo-V2.6-Distill-Qwen-9B | 英文、中文 | [MLX 4-bit][mlx-9b]，约 8.1 GB | 效果最好：工具调用和编程智能体 |
+| [AmphionLive-1.0-4B][model-4b] | Qwen3-4B | 英文、中文 | [MLX 4-bit][mlx-4b]，约 5.5 GB | 对话能力接近 9B，更轻 |
+| [AmphionLive-1.0-1.7B][model-1.7b] | Qwen3-1.7B | 英文、中文 | [MLX 4-bit][mlx-1.7b]，约 4.2 GB | 在小显卡和 Mac 上做语音聊天 |
+| [AmphionLive-1.0-0.6B][model-0.6b] | Qwen3-0.6B | 英文、中文 | 仅 GPU | 研究用：技术报告中的规模与消融对照 |
 
-Mac 权重包通过 Hugging Face 私有仓库提供。登录、下载和离线运行步骤见 [Mac 快速上手](mac/README.md#quick-start)。
-
-四个尺寸共用一个 Talker：[AmphionLive-1.0-Talker][talker-link]。部署指南：[GPU 服务器](model_serving/README.md) ·
-[SGLang-Omni](docs/models/amphionlive1/sglang-omni.md) · [Apple Silicon Mac](mac/README.md)。每个模型都有两种模式：`amphionlive-1`
-把任务委派给你的智能体，`amphionlive-1-qa` 只做语音问答。
+- **GPU 服务器**：任何尺寸都建议一张 40 GB 以上显存的 NVIDIA GPU；9B 的 Thinker 约占 25 GB，Talker 约占 10 GB。指南：[我们的服务](model_serving/README.md) · [SGLang-Omni](docs/models/amphionlive1/sglang-omni.md)。
+- **Mac**：MLX 4-bit 权重包支持 1.7B、4B 和 9B；0.6B 没有 Mac 版本。权重包目前是 Hugging Face 私有仓库，登录、下载和离线运行步骤见 [Mac 快速上手](mac/README.md#quick-start)。
+- **四个尺寸**共用一个 Talker：[AmphionLive-1.0-Talker][talker-link]，并都有两种模式：`amphionlive-1` 把任务委派给你的智能体，`amphionlive-1-qa` 只做语音问答。
 
 智能体插件也支持云端语音模型：OpenAI Realtime（WebRTC 或 WebSocket）和通义千问 Qwen Audio Realtime（DashScope）。Azure OpenAI
 Realtime 已实现，尚未经真实服务验证；其他兼容 Realtime 协议的服务需要先做兼容性验证。未配置语音时，插件默认通过 ChatGPT 语音登录使用
@@ -142,11 +178,6 @@ Realtime 已实现，尚未经真实服务验证；其他兼容 Realtime 协议�
 - **交互框架**（[`harness/`](harness/)）：加载到编程智能体里的插件、Rust 音频引擎、浏览器客户端和本机配置页。会话核心独立于智能体和语音模型。
 - **模型服务**（[`model_serving/`](model_serving/)）：AmphionLive-1.0 的服务端，运行在你自己的 GPU 上。你的电脑不需要 GPU，通过 [SSH 隧道](model_serving/README.md#5-the-ssh-tunnel)连到模型服务。
 
-<details>
-<summary><b>各部分运行在哪里</b></summary>
-
-<br>
-
 | 组件 | 运行位置 | 需要 |
 | --- | --- | --- |
 | 编程智能体（Claude Code、Codex CLI、Pi 或 DSH） | 你的电脑 | 智能体本身，以及它自己的模型和账号 |
@@ -154,8 +185,6 @@ Realtime 已实现，尚未经真实服务验证；其他兼容 Realtime 协议�
 | 浏览器客户端和本机配置页 | 你的电脑 | Node.js 和浏览器 |
 | AmphionLive-1.0 服务 | GPU 服务器，通过 [SSH 隧道](model_serving/README.md#5-the-ssh-tunnel)连接 | Linux，一张 40 GB 以上显存的 NVIDIA GPU，驱动支持 CUDA 12.8 |
 | 云端 Realtime 接口（可选） | 服务商的服务器 | 该服务商的账号和 API Key |
-
-</details>
 
 更多细节见[架构总览](docs/architecture/overview.md)。
 
@@ -171,14 +200,21 @@ Realtime 已实现，尚未经真实服务验证；其他兼容 Realtime 协议�
 
 AmphionLive 是全双工语音智能体研究的基础平台。基于它做了研究？在合入你工作的 PR 里把论文加到这一节；具体方式见[研究指南](docs/research/README.md)。
 
+## 社区
+
+AmphionLive 是 [Amphion][amphion-link] 的一部分。欢迎来 [Amphion Discord][discord-link] 和我们交流。
+
 ## 引用
 
 即将发布。
 
 ## 许可证
 
-MIT，见 [LICENSE](LICENSE)。第三方组件保留各自的许可证，例如 DSH 宠物动画（`harness/hosts/dsh/assets/pet/LICENSE.dsh-pet`）。标志字体为 Google Sans 和 Barlow，均采用 SIL Open Font License。
+代码采用 MIT 许可证，见 [LICENSE](LICENSE)。第三方组件保留各自的许可证，例如 DSH 宠物动画（`harness/hosts/dsh/assets/pet/LICENSE.dsh-pet`）。Hugging Face 上的模型权重以各模型卡中的许可证为准。标志字体为 Google Sans 和 Barlow，均采用 SIL Open Font License。
 
+[amphion-link]: https://github.com/open-mmlab/Amphion
+[discord-link]: https://discord.com/invite/drhW7ajqAG
+[pi-link]: https://www.npmjs.com/package/@earendil-works/pi-coding-agent
 [license-link]: ./LICENSE
 [license-shield]: https://img.shields.io/badge/License-MIT-58a6ff?style=flat-square&labelColor=000000
 [hf-link]: https://huggingface.co/AmphionLive

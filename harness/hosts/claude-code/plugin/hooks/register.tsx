@@ -504,7 +504,13 @@ async function settle($: EngineInterface, id: number, value: unknown): Promise<v
 /** The person's `/live` action opens the pane its questions will show in. */
 async function holdPane($: EngineInterface): Promise<void> {
   paneHeld = true;
-  await $.ui.open({id: DIALOG_PANE, title: 'AmphionLive', focus: true, closeOnEscape: true, rows: 4});
+  await $.ui.open({
+    id: DIALOG_PANE,
+    title: 'AmphionLive',
+    focus: true,
+    closeOnEscape: true,
+    rows: 4,
+  });
 }
 
 /** The host finished the action: the pane goes unless a question still shows. */

@@ -115,7 +115,9 @@ export function delegationText(modelText: string, heard: readonly string[]): str
     .trim();
   if (transcript.length < 8) return modelText;
   const heardCodes = codes(transcript);
-  const invented = [...codes(modelText.replace(ATTACHMENT_REF, ' '))].filter(code => !heardCodes.has(code));
+  const invented = [...codes(modelText.replace(ATTACHMENT_REF, ' '))].filter(
+    code => !heardCodes.has(code)
+  );
   if (invented.length === 0) return modelText;
   const refs = [...new Set(modelText.match(ATTACHMENT_REF) ?? [])];
   return refs.length ? `${transcript}\n\n${refs.join(' ')}` : transcript;

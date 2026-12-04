@@ -49,21 +49,22 @@ export function appSessionTools({voices, scenes, help = false}) {
       + `it). scene: ${scenes.join(', ')}. delegation: on or off.`,
     parameters: {type: 'object', additionalProperties: false, required: ['name', 'value'], properties: {
       name: {type: 'string', enum: SETTINGS}, value: {type: 'string'}}}},
-    {name: 'read_help', description: 'Read the Help entry on a feature of AmphionLive, to explain what it does or how '
-      + `to use it, and open it on the Help page. The language topic explains the interface language selector. Topics: ${HELP_TOPICS.join(', ')} (duplex: what a full-duplex model is; `
-      + 'scenes: what a call can start with, and the ones there are). Answer briefly, in your own words, from the returned '
-      + '`say`; the Help page, now open, has the details.',
+    {name: 'read_help', description: 'Read the Help entry on a feature of AmphionLive and open it on the Help page, so '
+      + 'the user sees it while you talk. Call it for every question about the app, before you answer. The language topic '
+      + `explains the interface language selector. Topics: ${HELP_TOPICS.join(', ')} (duplex: what a full-duplex model is; `
+      + 'scenes: what a call can start with, and the ones there are). Then answer briefly, in your own words, from the '
+      + 'returned `say`; the Help page, now open, has the details.',
     parameters: {type: 'object', additionalProperties: false, required: ['topic', 'lang'], properties: {
       topic: {type: 'string', enum: HELP_TOPICS}, lang}}},
-  ].filter(tool => help || tool.name !== 'read_help'); // read_help: only a call started from the Help page
+  ].filter(tool => help || tool.name !== 'read_help'); // read_help: only while the Help page is in the call
 }
 
-/** What Help says, topic by topic in short (each entry's spoken answer), for a call started from the Help page. */
-export function helpDigest(lang = 'en') {
-  return HELP_TOPICS.map(topic => {
-    const {title, say} = helpEntry(topic, lang);
-    return `- ${title} (${topic}): ${say}`;
-  }).join('\n');
+/**
+ * Help's topics by title, for a call with read_help. The answers come from the tool, not the prompt, so each one opens
+ * its topic on the page as it is spoken.
+ */
+export function helpIndex(lang = 'en') {
+  return HELP_TOPICS.map(topic => `- ${helpEntry(topic, lang).title} (${topic})`).join('\n');
 }
 
 /** A scene as change_setting names it: its name, also from "fourhz (fourhz.ai)" as the description lists it. */

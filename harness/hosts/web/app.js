@@ -4,7 +4,7 @@ import {AudioIO, audioSupport} from './audio.js';
 import {OpusDownlink, OpusUplink, opusSupported} from './opus.js';
 import {Auth} from './auth.js';
 import {ORB_LOOKS, Orb} from './orb.js';
-import {APP_TOOL_NAMES, HELP_TOPICS, appSessionTools, guessScene, helpDigest, helpEntry, runAppTool, sceneName} from './app-tools.js';
+import {APP_TOOL_NAMES, HELP_TOPICS, appSessionTools, guessScene, helpEntry, helpIndex, runAppTool, sceneName} from './app-tools.js';
 import {AdminView} from './admin.js';
 import {MemoryView} from './memory.js';
 import {CALLS_PATH, callRoute, MyCallsView} from './my-calls.js';
@@ -175,6 +175,23 @@ function show(next) {
   if (next === 'workspace') renderWorkspacePage();
   requestAnimationFrame(() => updateOrb(true));
   renderSuggestions();
+  if (next === 'help') helpOpenedOnCall();
+  if (next === 'ready') renderDelegationCard(); // the scene may have changed on another page
+}
+
+/**
+ * Help opened during a call that started elsewhere: the call takes read_help without hanging up (session.update),
+ * so what the assistant says about the app opens that topic here. Games and stores keep to their own tools.
+ */
+function helpOpenedOnCall() {
+  const current = call;
+  const tools = current?.tools ?? [];
+  if (!current?.session || !tools.some(tool => tool.name === 'open_view') || tools.some(tool => tool.name === 'read_help')) return;
+  const next = [...tools.filter(tool => !APP_TOOL_NAMES.has(tool.name)), ...appSessionTools({...appToolChoices(), help: true})];
+  // Only the app's own tools change, so the page-tools caption stays out of it.
+  current.quietToolsUpdate = true;
+  if (current.session.update({tools: next, withoutTools: current.plan.withoutTools})) current.tools = next;
+  else current.quietToolsUpdate = false;
 }
 
 /** Chat: the call when there is one (it goes on while other pages are open), else the start screen. */
@@ -670,13 +687,17 @@ function renderDelegationCard() {
   $('delegationToggle').disabled = !!call || waiting || (!ready && !on);
   $('delegationNeedsBackend').hidden = ready || on || waiting;
   const agent = selectedAgent();
+  // The switch is the user's: a scene picked only recommends a value (selectWorkspace). A store's call alone runs
+  // without hand-offs whatever it says (the trained call format), and the card says so.
+  const offHere = on && !call && selectedTarget().kind === 'service';
   $('delegationState').textContent = waiting ? tr('delegation.checking')
+    : offHere ? tr('delegation.offInService')
     : on ? (execution === 'server' ? tr('delegation.onServer', {state: $('hostedStatus').textContent})
       : agent ? tr('delegation.onComputer', {name: agentTitle(agent), state: agentState(agent).text}) : tr('agent.pick'))
       : ready ? tr('delegation.off') : tr(!methods.local || agentsAvailable ? 'delegation.unavailable'
         // a tab still holding the link of an earlier launch (each launch has its own token)
         : controlToken && controlChecked && !controlOk ? 'delegation.staleLink' : 'delegation.localOnly');
-  $('delegationCard').dataset.on = String(on);
+  $('delegationCard').dataset.on = String(on && !offHere);
 }
 
 /**
@@ -957,6 +978,10 @@ function selectWorkspace(workspace, agent) {
     // On also when it is nominally on with no agent behind it (the server agent picked on a page that has none).
     if (workspace.kind === 'build' && workspace.live && (mode !== 'delegation' || !selectedAgent()?.online) && !call
       && backendReady()) setDelegation(true);
+    // A game or a site plays on its own tools, so picking one recommends delegation off. Only a recommendation: the
+    // switch stays the user's, and a call follows whatever it says (sessionPlan).
+    else if (workspace.source !== 'local' && mode === 'delegation' && !call
+      && (demoIsGame({workspace: workspace.name}) || demoHasPageTools({workspace: workspace.name}))) setDelegation(false);
     return;
   }
   // A demo deployment: the workspace is its computer.
@@ -969,6 +994,8 @@ function selectWorkspace(workspace, agent) {
 
 function selectService() {
   pickScene();
+  // A store's call never hands off (its trained format), so picking one recommends delegation off, as for a game.
+  if (mode === 'delegation' && !call) setDelegation(false);
   pref.set(PREFS.serviceTab, '1');
   drawnStore();
   renderWorkspacePage();
@@ -1927,7 +1954,7 @@ function serverUrl() {
  * Starts a call to what Workspace has selected. `stay`: from the dock on another page, which stays in sight. `plain`:
  * a plain voice call instead, with no scene and no delegation (the orb on Settings, Help and the other pages).
  */
-function startCall({stay = false, plain = false, help = false, retried = false} = {}) {
+function startCall({stay = false, plain = false, help = false, retried = false, rechecked = false} = {}) {
   if (call) return;
   if (voice === 'clone' && !clone) {
     renderClone(tr('clone.needSample'), 'error');
@@ -1935,8 +1962,23 @@ function startCall({stay = false, plain = false, help = false, retried = false} 
     return readyNotice(tr('clone.needSampleNotice'), 'error');
   }
   const target = plain ? {kind: 'plain', voiceOnly: true, help} : selectedTarget();
+  const sceneAgent = target.kind === 'demo' && demoReadOnly() && mode === 'delegation' ? selectedAgent() : null;
+  if (sceneAgent !== null && (!sceneAgent || !sceneAgent.online && !sceneAgent.busy) && !rechecked) {
+    // The switch says delegate but the page last heard the backend as missing or offline: ask again (and reconnect a
+    // stopped workspace) before a call that would run without it.
+    readyNotice(tr('start.checkingBackend'));
+    refreshAgents().then(async () => {
+      if (call) return;
+      if (execution === 'server' && hosted.enabled && !selectedAgent()?.online && !selectedAgent()?.busy)
+        await hostedAction('POST', {automatic: true});
+      if (!call) startCall({stay, plain, help, retried, rechecked: true});
+    });
+    return;
+  }
   const planned = sessionPlan(target);
-  if (target.kind === 'demo' && !planned.computer && !planned.pageToolsOnly && demoReadOnly()) {
+  // Still none: the scene's call goes ahead on its own tools, and says it runs without hand-offs this time.
+  if (sceneAgent !== null && !planned.computer && planned.pageToolsOnly) toast(tr('start.noBackendThisCall'));
+  if (target.kind === 'demo' && !planned.computer && !planned.pageToolsOnly && demoReadOnly() && mode === 'delegation') {
     // Delegation is on with the server agent, but its workspace has stopped (it does when idle): start it, then the
     // call. Saying "turn on Delegation ability" here would ask for what is already on.
     if (target.workspace.live && mode === 'delegation' && execution === 'server' && hosted.enabled) {
@@ -1965,6 +2007,20 @@ function startCall({stay = false, plain = false, help = false, retried = false} 
     if (agentsLoading || agentsError) {
       refreshAgents();
       return readyNotice(tr('start.refreshing'));
+    }
+    const agent = selectedAgent();
+    if ((!agent || !agent.online && !agent.busy) && !rechecked) {
+      // What the page last heard can be stale (an agent that came back, a workspace stopped while idle, a status
+      // missed while another page was open): ask again, reconnect a stopped workspace as loading the page does, and
+      // only then send the user to Settings.
+      readyNotice(tr('start.checkingBackend'));
+      refreshAgents().then(async () => {
+        if (call) return;
+        if (execution === 'server' && hosted.enabled && !selectedAgent()?.online && !selectedAgent()?.busy)
+          await hostedAction('POST', {automatic: true});
+        if (!call) startCall({stay, plain, help, retried, rechecked: true});
+      });
+      return;
     }
     if (!selectedAgent()) {
       if (execution === 'server') {
@@ -2008,7 +2064,8 @@ function sessionPlan(target = selectedTarget()) {
       greeting: false};
   }
   // A plain call delegates when the switch in Chat says so; one from the orb on another page (voiceOnly) never does.
-  const callMode = target.kind !== 'plain' ? 'delegation' : target.voiceOnly ? 'qa' : mode;
+  const callMode = target.kind === 'plain' ? target.voiceOnly ? 'qa' : mode
+    : target.kind === 'demo' && demoReadOnly() ? mode : 'delegation';
   let agent;
   let computer;
   let pageToolsOnly = false;
@@ -2031,15 +2088,22 @@ function sessionPlan(target = selectedTarget()) {
     // own beside the gateway, where the server agent works with delegation on, or on this computer (serve.mjs, the blank
     // project in ~/AmphionLive) the agent here. A starter as it ships has none.
     agent = target.agent;
-    const chosen = demoReadOnly() && target.workspace.live && mode === 'delegation' ? selectedAgent() : undefined;
+    // On the starters (demoReadOnly) the Delegation switch decides; picking a scene only recommends a value. On, the
+    // backend takes hand-offs in the scene's working copy where there is one (live), else in its own temporary folder
+    // as on a plain call, while the page keeps its tools. A demo deployment keeps its own site switch.
+    const chosen = demoReadOnly() && mode === 'delegation' ? selectedAgent() : undefined;
     const server = ['server', 'local'].includes(chosen?.kind) && chosen.online && !chosen.busy ? chosen : undefined;
     const delegateTo = demoReadOnly() ? server : agent?.agent_id ? agent : undefined;
+    const handOff = demoReadOnly() ? Boolean(server) : !demoIsGame(agent) && demoDelegating();
     // A page built here with its own tools.json plays on its tools alone when no computer is attached.
-    pageToolsOnly = (demoHasPageTools(agent) && (demoIsGame(agent) || !demoDelegating() || !delegateTo))
-      || (workspaceRunsTools(agent) && !delegateTo);
+    pageToolsOnly = (demoHasPageTools(agent) && (!handOff || !delegateTo)) || (workspaceRunsTools(agent) && !delegateTo);
     computer = pageToolsOnly ? undefined : delegateTo;
     if (pageToolsOnly) own = demoSessionTools(agent);
-    else if (server) agent = computer = {...server, workspace: target.workspace.name};
+    else if (server && target.workspace.live) agent = computer = {...server, workspace: target.workspace.name};
+    else if (server) {
+      computer = {...server};
+      if (demoHasPageTools(agent)) own = demoSessionTools(agent);
+    }
     // A page built here with its own tools.json (a game made on an earlier call): played by voice while the computer
     // can still change it.
     if (!pageToolsOnly && workspaceRunsTools(agent)) own = demoSessionTools(agent);
@@ -2055,7 +2119,8 @@ function sessionPlan(target = selectedTarget()) {
   // still need the contract, so the prompt goes as the call's whole instructions, and delegate stays out. So does a
   // site or a game run on its own tools with no computer (fourhz.ai, Robot Yard): delegation is off there, and the
   // scene's own lines follow the Q&A prompt. A store's call leaves delegate out too (SERVICE_WITHOUT_TOOLS).
-  const ownToolsOnly = target.kind === 'demo' && !computer && (demoIsGame(agent) || demoHasPageTools(agent));
+  const ownToolsOnly = target.kind === 'demo' && !computer
+    && (demoIsGame(agent) || demoHasPageTools(agent) || (demoReadOnly() && mode !== 'delegation'));
   const qa = (target.kind === 'plain' || ownToolsOnly) && !computer && tools.length > 0;
   const sceneLines = target.kind === 'plain' ? [] : demoVoiceInstructions(agent, Boolean(computer));
   const attachmentPrompt = promptLanguage === 'zh'
@@ -2100,12 +2165,17 @@ function qaInstructions(language) {
   return `${SERVING_QA_PROMPT.en}\nUse an available tool when it directly and fully satisfies the user's request. Follow each tool's description and input schema.`;
 }
 
-/** For a call started from the Help page: what Help says, in short, and when to open an entry (read_help). */
+/**
+ * For a call started from the Help page: Help's topics, and every answer about the app given through read_help, which
+ * opens that topic on the page as it is spoken (as a site is answered by opening its pages).
+ */
 function helpContext(language) {
   return language === 'zh'
-    ? `用户正在看 AmphionLive 的帮助页面，问的是这个应用。帮助内容，按主题：\n${helpDigest('zh')}\n关于本应用的问题，用上面的内容简短回答；用户想看详细说明时，用 read_help 在页面上打开那个主题。`
-    : `The user is on the Help page of AmphionLive and asks about the app. What Help says, by topic:\n${helpDigest('en')}\n`
-      + 'Answer questions about the app briefly from this; when the user wants the details, read_help opens that topic on the page.';
+    ? `用户正在看 AmphionLive 的帮助页面，问的是这个应用。帮助的主题：\n${helpIndex('zh')}\n每个关于本应用的问题，都先用 read_help 打开最相关的主题：它会在页面上打开这个主题，让用户边听边看，并返回要说的内容。然后根据返回的 say 用自己的话简短回答。没有合适的主题时，直接简短回答。`
+    : `The user is on the Help page of AmphionLive and asks about the app. Help's topics:\n${helpIndex('en')}\n`
+      + 'For every question about the app, first call read_help with the topic that fits: it opens that topic on the page, '
+      + 'so the user sees it as you talk, and returns what to say. Then answer briefly, in your own words, from its say. '
+      + 'If no topic fits, answer briefly yourself.';
 }
 
 /** The name a call goes by in the dock: the workspace, or the store. */
@@ -2356,7 +2426,8 @@ function connect(current, credential) {
   });
   session.on('session.updated', ({tools, voice: now}) => {
     if (!mine()) return;
-    if (tools) {
+    if (tools && current.quietToolsUpdate) current.quietToolsUpdate = false;
+    else if (tools) {
       const own = tools.filter(name => !APP_TOOL_NAMES.has(name));
       addCaption('system', own.length ? tr('caption.toolsOn', {names: own.join(tr('list.separator'))}) : tr('caption.toolsOff'));
     }
@@ -3307,7 +3378,8 @@ async function runClientTool(current, session, frame) {
   if (current.appTools && APP_TOOL_NAMES.has(frame.name)) return runPageAppTool(current, session, frame);
   if (current.service) return runServiceTool(current, session, frame);
   if (frame.name === 'delegate' && current.computer?.kind === 'local') return runLocalDelegate(current, session, frame);
-  if (current.pageToolsOnly && demoIsGame(current.agent)) return runGameTool(current, session, frame);
+  if (demoIsGame(current.agent) && (current.pageToolsOnly
+    || demoSessionTools(current.agent).some(tool => tool.name === frame.name))) return runGameTool(current, session, frame);
   // A folder of the person's, or a page built on a call with its own tools.json: its page answers.
   if (workspaceRunsTools(current.agent) && !demoIsGame(current.agent)
     && demoSessionTools(current.agent).some(tool => tool.name === frame.name)) return runFolderTool(current, session, frame);
@@ -3320,7 +3392,7 @@ async function runClientTool(current, session, frame) {
     toolCaption(frame, {state: 'refused', result: text, note: tr('tool.noBackend')});
     return;
   }
-  const showPage = demoReadOnly() && current.pageToolsOnly ? page => {
+  const showPage = demoReadOnly() && demoHasPageTools(current.agent) ? page => {
     if (call !== current || current.session !== session || !preview.active) return false;
     preview.goTo(page);
     return true;
@@ -4413,7 +4485,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v92';
+const WEB_VERSION = 'v95';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
