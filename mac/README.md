@@ -39,12 +39,14 @@ Each bundle contains a 4-bit MLX Thinker, the duplex heads, the streaming audio 
 ```bash
 hf auth login
 SIZE=1.7B  # 1.7B, 4B, or 9B
-MODEL_DIR="$(hf download "AmphionLive/AmphionLive-1.0-${SIZE}-MLX-4bit")"
+MODEL_DIR="$(hf download --quiet "AmphionLive/AmphionLive-1.0-${SIZE}-MLX-4bit")"
 ```
 
 ### 3. Run Locally
 
 Select `dots` to use the bundled Talker and run offline after downloading. Allow microphone access when macOS prompts for it.
+
+The bundled `dots` Talker needs an M Max/Ultra chip for live calls: on a base M4 (24 GB) it generates speech at RTF ≈ 1.3, so a live call falls behind, while `run_wav.py` is unaffected. There, use `--talker-backend mlx-audio` for live calls (RTF ≈ 0.4 on the same Mac; its public weights download on first use).
 
 ```bash
 # Live full-duplex microphone and speaker conversation
