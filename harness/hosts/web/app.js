@@ -624,8 +624,11 @@ async function showSignedInComputers() {
 }
 
 function selectedAgent() {
-  const id = execution === 'server' ? hosted.agent_id : agentId;
-  return agents.find(a => a.agent_id === id && (a.kind === 'server') === (execution === 'server'));
+  // The server agent only where the page offers it: restoreMode takes it as on by default (the hosted page's), which on
+  // serve.mjs, with no server agent, left Delegation on with nobody to hand work to; there the agent here takes it.
+  const server = execution === 'server' && hosted.enabled;
+  const id = server ? hosted.agent_id : agentId;
+  return agents.find(a => a.agent_id === id && (a.kind === 'server') === server);
 }
 
 function agentState(a) {
@@ -4543,7 +4546,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v102';
+const WEB_VERSION = 'v103';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
