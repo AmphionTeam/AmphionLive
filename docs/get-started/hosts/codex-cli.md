@@ -78,6 +78,7 @@ its state, and notices name actions the same way, as `$live …`.
 | `$live config`, `$live config <field> <value>` | Show or edit the `frontend` while voice is off ([voice frontends](../../user-guide/voice-frontends.md)); without forms, name the field and value |
 | `$live voice`, `$live voice <name>` | [Pick the voice](../../user-guide/switches.md#voice) of a configured frontend |
 | `$live setup` | Every switch except draft mode in one form |
+| `$live login`, `$live logout` | Sign this computer in to (or out of) the AmphionLive account of the server the `amphionlive-1` front end runs on, as in [Pi](pi.md#signing-in-to-an-amphionlive-account) |
 | `$live draft off` | The only draft action: turns off a draft mode remembered in another host; `draft on` and a bare `draft` are refused |
 | `$live record on`, `$live record off` | [Record voice sessions](../../user-guide/switches.md#recording-internal) (internal) |
 | `$live export` | Export the current session, with Codex CLI's own rollout (internal) |

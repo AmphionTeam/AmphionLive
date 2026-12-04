@@ -256,4 +256,4 @@ it first when WSLg devices enumerate but streams or UDP candidates fail: it sepa
 problems from account problems. It exercises only the WebRTC path; the raw transport has
 unit tests but no end-to-end media check. Calibrating echo cancellation on external
 speakers is an open acceptance item on the
-[roadmap](https://github.com/users/petrichor20211/projects/2/views/1).
+roadmap project.

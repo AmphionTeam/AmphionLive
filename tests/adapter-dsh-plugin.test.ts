@@ -3,7 +3,7 @@
  * Cordis root context with fake dsh services, then driven through the /live
  * command surface. No dsh runtime is required.
  */
-import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {runInNewContext} from 'node:vm';
@@ -1026,5 +1026,68 @@ describe('livecode-dsh client composition', () => {
       await fiber.dispose();
     }
     expect(composer.sendSession).toBe(nativeSend);
+  });
+});
+
+describe('livecode-dsh manifest', () => {
+  const root = join(process.cwd(), 'harness/hosts/dsh');
+  const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
+    name: string;
+    description: string;
+    files: string[];
+    dependencies: Record<string, string>;
+    peerDependencies: Record<string, string>;
+    engines: Record<string, string>;
+  };
+
+  it('takes every DSH module it runs from the DSH it is loaded in', () => {
+    // DSH resolves a peer it ships to its own copy; a dependency would bring a second copy,
+    // fixed at the DSH release the plugin was built against.
+    const runtime = new Set<string>();
+    for (const file of readdirSync(join(root, 'src'), {recursive: true, encoding: 'utf8'})) {
+      if (!/\.tsx?$/.test(file)) continue;
+      const text = readFileSync(join(root, 'src', file), 'utf8');
+      for (const [, name] of text.matchAll(
+        /^import\s+(?!type\b)[^;]*?from\s+'(@deepseek-ai\/[^/']+)/gm
+      )) {
+        runtime.add(name);
+      }
+    }
+    expect([...runtime].sort()).toEqual([
+      '@deepseek-ai/cordis',
+      '@deepseek-ai/dsh-typert-protocol',
+    ]);
+    for (const name of runtime) expect(manifest.peerDependencies[name], name).toBeDefined();
+    expect(
+      Object.keys(manifest.dependencies).filter(name => name.startsWith('@deepseek-ai/'))
+    ).toEqual([]);
+  });
+
+  it('names only the oldest DSH it runs in, so a newer DSH loads it unchanged', () => {
+    // engines.dsh alone decides admission; install.sh reads the same floor.
+    expect(manifest.engines.dsh).toMatch(/^>=\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/);
+    expect(manifest.peerDependencies['@deepseek-ai/dsh-typert-protocol']).toBe(
+      manifest.engines.dsh
+    );
+  });
+
+  it("gives DSH's plugin page a title, a description and an icon", () => {
+    // DSH reads them by the package name without loading the plugin: <name>/locale/*.json and
+    // <name>/icon, the icon SVG, PNG, JPEG or WebP and at most 256 KiB.
+    const require = createRequire(join(root, 'package.json'));
+    const name = manifest.name;
+    for (const language of ['en', 'zh']) {
+      const {meta} = require(`${name}/locale/${language}.json`) as {
+        meta: {title: string; description: string};
+      };
+      expect(meta.title, language).toBe('AmphionLive');
+      expect(meta.description.length, language).toBeGreaterThan(20);
+    }
+    const icon = require.resolve(`${name}/icon`);
+    expect(icon.startsWith(root)).toBe(true);
+    expect(icon).toMatch(/\.(svg|png|jpe?g|webp)$/);
+    expect(readFileSync(icon).length).toBeLessThanOrEqual(256 * 1024);
+    expect(manifest.description).toBeTruthy();
+    expect(manifest.files).toEqual(expect.arrayContaining(['locale', 'assets']));
   });
 });

@@ -340,7 +340,13 @@ test('a native interruption hangs up while a spoken redirect keeps voice on', as
   host.write({type: 'abort', turnId: 'spoken'});
   await host.settle();
   const complete = (turnId: string) =>
-    $.turn.complete({turnId, reason: 'aborted', isAborted: true, answer: '', durationMs: 1} as never);
+    $.turn.complete({
+      turnId,
+      reason: 'aborted',
+      isAborted: true,
+      answer: '',
+      durationMs: 1,
+    } as never);
   await complete('spoken');
   await host.settle();
   expect(host.events.filter(e => e.type === 'live' && e.args === 'stop')).toHaveLength(0);

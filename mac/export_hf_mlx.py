@@ -219,6 +219,8 @@ def resolve_repo_or_dir(
         return cand.resolve()
 
     safe_name = repo_or_path.replace("/", "__")
+    if revision is not None:
+        safe_name += "@" + urllib.parse.quote(revision, safe="")
     local_dir = cache_dir / safe_name
     if source == "modelscope":
         return _download_modelscope_repo(repo_or_path, local_dir)
@@ -533,7 +535,7 @@ def run_full_or_incremental(args: argparse.Namespace) -> None:
     if not args.preset:
         raise ValueError("--preset (1.7b|4b|9b) is required unless --talker-only is set")
     if not args.adapter_repo and not args.adapter_dir:
-        raise ValueError("Provide --adapter-repo (HF repo ID) or --adapter-dir (local path)")
+        raise ValueError("Provide --checkpoint-repo (HF repo ID) or --checkpoint-dir (local path)")
 
     t0 = time.perf_counter()
     preset = PRESETS[args.preset]
@@ -551,27 +553,44 @@ def run_full_or_incremental(args: argparse.Namespace) -> None:
     adapter_dir = (
         Path(args.adapter_dir).expanduser().resolve()
         if args.adapter_dir
-        else resolve_repo_or_dir(args.adapter_repo, cache_dir=cache_dir, source="hf")
+        else resolve_repo_or_dir(
+            args.adapter_repo, cache_dir=cache_dir, revision=args.checkpoint_revision,
+        )
     )
 
     base_spec = args.base_model or preset.default_base_model
-    base_dir = resolve_repo_or_dir(base_spec, cache_dir=cache_dir, source=args.base_source)
+    merged = any((adapter_dir / name).is_file() for name in ("model.safetensors", "model.safetensors.index.json"))
+    if merged and args.keep_merged_hf:
+        raise ValueError("--keep-merged-hf applies only to LoRA inputs")
+    if not merged and not (adapter_dir / "lora.safetensors").is_file():
+        raise FileNotFoundError(f"No merged Thinker or LoRA weights found in {adapter_dir}")
 
     # Resolve frontend_contract.json
-    contract_src: Path | None = None
+    duplex_cfg_path = adapter_dir / "duplex_config.json"
+    duplex_cfg = json.loads(duplex_cfg_path.read_text(encoding="utf-8")) if duplex_cfg_path.is_file() else {}
+    contract_name = duplex_cfg.get("frontend_contract")
     if args.frontend_contract:
         contract_src = Path(args.frontend_contract).expanduser().resolve()
+    elif contract_name:
+        contract_src = DEFAULT_FRONTEND_CONTRACT.with_name(Path(contract_name).name)
     elif reuse is not None and (reuse / "frontend_contract.json").is_file():
         contract_src = reuse / "frontend_contract.json"
-    elif DEFAULT_FRONTEND_CONTRACT.is_file():
+    else:
         contract_src = DEFAULT_FRONTEND_CONTRACT
-    if contract_src is None or not contract_src.is_file():
+    if not contract_src.is_file():
         raise FileNotFoundError("Could not locate frontend_contract.json; pass --frontend-contract")
+    contract_sha = _contract_sha256(contract_src)
+    trained_contract_sha = duplex_cfg.get("frontend_contract_sha256")
+    if trained_contract_sha and contract_sha != trained_contract_sha:
+        raise ValueError(f"{contract_src} does not match checkpoint frontend contract {trained_contract_sha}")
 
     dst.mkdir(parents=True, exist_ok=True)
     if contract_src.resolve() != (dst / "frontend_contract.json").resolve():
         shutil.copy2(contract_src, dst / "frontend_contract.json")
-    contract_sha = _contract_sha256(dst / "frontend_contract.json")
+    for name in ("system_prompts_zh.json", "serving_delegation_prompts_v5_1.json"):
+        path = DEFAULT_FRONTEND_CONTRACT.with_name(name)
+        if path.is_file():
+            shutil.copy2(path, dst / name)
 
     # Voices (default to repo's model_serving/voices/)
     voices_src: Path | None = None
@@ -587,31 +606,23 @@ def run_full_or_incremental(args: argparse.Namespace) -> None:
     # 1. Assemble duplex_heads.safetensors
     _, yield_cfg = build_duplex_heads(adapter_dir, dst / "duplex_heads.safetensors")
 
-    # 2. Merge LoRA into base LLM and quantize Thinker via mac/convert.py
-    flexislm_tok = FLEXISLM_TOK_DIR if preset.use_flexislm_tok and FLEXISLM_TOK_DIR.is_dir() else None
-    if args.keep_merged_hf:
-        merged_dir = Path(args.keep_merged_hf).expanduser().resolve()
-        merge_base_and_lora(
-            base_dir,
-            adapter_dir / "lora.safetensors",
-            merged_dir,
-            lora_scale=lora_scale,
-            extract_qwen35_text=preset.extract_qwen35_text,
-            flexislm_tok_dir=flexislm_tok,
-        )
-        mac_convert.convert_thinker(merged_dir, dst, bits=args.bits, group_size=args.group_size)
+    # 2. Quantize the released Thinker, or merge a LoRA checkpoint first.
+    if merged:
+        mac_convert.convert_thinker(adapter_dir, dst, bits=args.bits, group_size=args.group_size)
     else:
+        base_dir = resolve_repo_or_dir(base_spec, cache_dir=cache_dir, source=args.base_source)
+        flexislm_tok = FLEXISLM_TOK_DIR if preset.use_flexislm_tok and FLEXISLM_TOK_DIR.is_dir() else None
         with tempfile.TemporaryDirectory(prefix=f"am_merged_{preset.name}_", dir=str(cache_dir)) as tmp_hf:
-            tmp_hf_p = Path(tmp_hf)
+            merged_dir = Path(args.keep_merged_hf).expanduser().resolve() if args.keep_merged_hf else Path(tmp_hf)
             merge_base_and_lora(
                 base_dir,
                 adapter_dir / "lora.safetensors",
-                tmp_hf_p,
+                merged_dir,
                 lora_scale=lora_scale,
                 extract_qwen35_text=preset.extract_qwen35_text,
                 flexislm_tok_dir=flexislm_tok,
             )
-            mac_convert.convert_thinker(tmp_hf_p, dst, bits=args.bits, group_size=args.group_size)
+            mac_convert.convert_thinker(merged_dir, dst, bits=args.bits, group_size=args.group_size)
 
     # 3. Encoder (reuse from --reuse-from, or convert from HF nvidia/nemotron-3.5-asr-streaming-0.6b)
     if args.encoder_dir or args.encoder_repo:
@@ -680,6 +691,11 @@ def run_full_or_incremental(args: argparse.Namespace) -> None:
         frontend_contract_sha256=contract_sha,
         yield_readout=args.yield_readout,
     )
+    for name in ("header_frames", "talker_number_words", "speech_delay_frames", "fused_call_after_reply"):
+        if name in duplex_cfg:
+            manifest[name] = duplex_cfg[name]
+    if args.checkpoint_revision:
+        manifest["source_checkpoint_revision"] = args.checkpoint_revision
     (dst / "amphionlive.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
     print(f"\nEXPORT_HF_MLX_DONE {dst} in {time.perf_counter() - t0:.1f}s", flush=True)
@@ -687,13 +703,14 @@ def run_full_or_incremental(args: argparse.Namespace) -> None:
 
 def build_arg_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
-        description="Merge AmphionLive HF LoRA+heads checkpoints into base LLMs and quantize for Apple Silicon MLX."
+        description="Quantize merged AmphionLive checkpoints or LoRA adapters for Apple Silicon MLX."
     )
     ap.add_argument("--preset", choices=tuple(PRESETS.keys()), help="Model tier preset (1.7b, 4b, 9b)")
     ap.add_argument("--output", "-o", help="Destination MLX bundle directory")
 
-    ap.add_argument("--adapter-repo", help="HF repo ID containing lora.safetensors, audio_proj.safetensors, heads.safetensors")
-    ap.add_argument("--adapter-dir", help="Local directory containing lora/audio_proj/heads safetensors")
+    ap.add_argument("--checkpoint-repo", "--adapter-repo", dest="adapter_repo", help="HF ID of the merged or LoRA checkpoint")
+    ap.add_argument("--checkpoint-dir", "--adapter-dir", dest="adapter_dir", help="Local snapshot of the merged or LoRA checkpoint")
+    ap.add_argument("--checkpoint-revision", help="Checkpoint revision to download and record in the bundle")
     ap.add_argument("--base-model", help="Base LLM HF/ModelScope repo ID or local directory (defaults to preset base)")
     ap.add_argument(
         "--base-source",

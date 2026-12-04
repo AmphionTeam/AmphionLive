@@ -66,7 +66,7 @@ its address) and no API key is set, Pi uses your account there.
 2. Approve it there while signed in. Pi keeps waiting in the background.
 3. Once approved, the sign-in is saved in `account.json` beside your config, readable only by you.
 
-The sign-in is per computer, so Claude Code and Codex CLI on the same computer use it too (DSH does not yet). Each voice start makes
+The sign-in is per computer, so Claude Code, Codex CLI and DSH on the same computer use it too. Each voice start makes
 a fresh access token from it; the refresh token rotates and is saved again. `/live logout` signs the computer out.
 
 The browser client's **Settings → Agent backend → Sign in & launch** does it in one click:

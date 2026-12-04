@@ -147,6 +147,6 @@ implementation, are in [architecture/overview.md](../architecture/overview.md#en
 
 The HaaS phases and open questions are in
 [design/voice-platform.md](../design/voice-platform.md). Milestones and issues are on the
-[roadmap project](https://github.com/users/petrichor20211/projects/2/views/1); this page
+roadmap project; this page
 changes only when the position changes, with the reason in the
 [decision log](decisions.md).

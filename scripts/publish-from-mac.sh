@@ -77,7 +77,6 @@ gh auth status >/dev/null 2>&1 || fail "gh is not signed in: gh auth login"
 if $PUBLISH && ! gh auth status 2>&1 | grep -q "write:packages"; then
   fail "the gh token cannot publish packages: gh auth refresh -s write:packages"
 fi
-pnpm() { npx -y pnpm@9 "$@"; }
 
 # The tagged commit, in a worktree of its own.
 git -C "$REPO" fetch --quiet origin "refs/tags/$TAG:refs/tags/$TAG" || fail "no tag $TAG on origin"
@@ -89,6 +88,9 @@ cleanup() {
 trap cleanup EXIT
 git -C "$REPO" worktree add --quiet --detach "$WORK/src" "$TAG"
 cd "$WORK/src"
+# The pnpm the tag pins in "packageManager", the one the Release workflow's pnpm/action-setup runs.
+PNPM_VERSION="$(node -p "require('./package.json').packageManager.replace(/^pnpm@/, '')")"
+pnpm() { npx -y "pnpm@$PNPM_VERSION" "$@"; }
 
 VERSION="$(node -p "require('./harness/hosts/pi/package.json').version")"
 [[ "v$VERSION" == "$TAG" ]] || fail "tag $TAG does not match package version $VERSION"

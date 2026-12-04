@@ -14,8 +14,11 @@ actions in DSH.
 
 | Route | How | Notes |
 | --- | --- | --- |
-| Published 0.2.0 | Add `@amphionteam/livecode-dsh` to a DSH profile under the name `livecode-dsh`, after the one-time registry setup | The pet's first start downloads Electron's runtime ([install](../install.md#dsh)) |
-| From source | Build the workspace and link `harness/hosts/dsh` into the profile | Rebuild after every pull, then quit DSH fully and reopen it |
+| Published 0.2.0 | Add `@amphionteam/livecode-dsh` under the name `livecode-dsh` with DSH's own `dsh plugin` command, after the one-time registry setup | The pet's first start downloads Electron's runtime ([install](../install.md#dsh)) |
+| From source | `./scripts/install.sh --host dsh` builds the workspace and adds `harness/hosts/dsh` with the same command | Rebuild after every pull, then quit DSH fully and reopen it |
+
+DSH's own command installs LiveCode as DSH's Plugins page would, and DSH can stay open:
+the page then lists it as AmphionLive, with the pet's face as its icon, and can turn it off.
 
 ## Start a voice session
 
@@ -32,7 +35,7 @@ actions in DSH.
    the system asks. DSH's Trajectory tab shows `LiveCode voice started`.
 5. Say "What files are in this folder?" The reply shows in a speech bubble above the pet
    while you hear it, and the coding agent's work appears in the conversation.
-6. Press **Ctrl+C** in the active conversation or its voice window, click the pet again, or run `/live stop` to hang up. The Trajectory tab shows
+6. Press **Ctrl+C** in the active conversation or its voice window, click the pet again, or run `/live stop` to hang up. Outside macOS, Ctrl+C with text selected copies it instead, as it does without LiveCode. The Trajectory tab shows
    `LiveCode voice ended · <n> exchanges · <s>s`.
 
 One conversation, one voice: voice belongs to the conversation you have open. Selecting
@@ -60,6 +63,7 @@ voice by itself.
 | `/live text`, `/live text on` / `off` | Show or switch [typed input](../../user-guide/voice.md#typed-text-pastes-and-images). By default, FlexiSLM delegation mode receives plain text from the DSH composer and can delegate the full paste. Messages with attachments follow DSH’s usual path. |
 | `/live devices` | Pick the microphone, then the speaker, in a DSH question; voice must be off |
 | `/live voice` | Pick the voice for later sessions; voice must be off |
+| `/live login`, `/live logout` | Sign this computer in to (or out of) the AmphionLive account of the server the `amphionlive-1` front end runs on, as in [Pi](pi.md#signing-in-to-an-amphionlive-account); the approval page opens, and the result arrives as a LiveCode notice |
 | `/live record` / `on` / `off` | Show or switch recording (internal) |
 | `/live remember`, `/live remember on` / `off` | Show whether the switches are kept, or [keep](../../user-guide/switches.md#remember) push-to-talk, typed input, recording and the mode across DSH restarts; off resets them on the next start |
 | `/live export` / `current` / `all` / `<session-id>` | Export LiveCode conversations (internal) |
@@ -262,11 +266,17 @@ start it, set it for your user in PowerShell, then quit DSH fully and start it a
 
 | Platform | DSH | Status |
 | --- | --- | --- |
-| macOS arm64 | DSH desktop 0.2.0-rc.2 | Verified in the official app; the menu-bar icon, the pet's face as the icon and the AmphionLive name not checked yet |
+| macOS arm64 | DSH desktop 0.2.0-rc.2 and 0.2.1-rc.2 | Verified in the official app; on 0.2.1-rc.2, only that a source install loads with DSH's own typert protocol and starts the pet. The menu-bar icon, the pet's face as the icon and the AmphionLive name not checked yet |
 | Windows x64 | DSH desktop 0.2.2-rc.5 | Verified in the official app from a source install: voice, a delegated task with a spoken result, barge-in, the pet and the voice window; **F8** push-to-talk not checked |
 | Linux x64 | DSH desktop | Expected to work, not verified |
 | macOS x64 | Any | Not supported: no audio sidecar package |
 
-LiveCode is built against DSH 0.2.0-rc.2. The audio sidecar ships for Linux x64 and macOS
-arm64, and for Windows x64 from the release after 0.2.0; until then, Windows needs a
-[source install](../from-source.md#dsh).
+LiveCode runs in DSH 0.2.0-rc.2 or newer, the `engines.dsh` floor in its `package.json`.
+It brings no copy of DSH's own modules: Cordis and the typert protocol are peer
+dependencies that DSH resolves to the copies it ships, so a newer DSH needs no new LiveCode
+release. An older DSH skips the bundle at startup, and `/live` is missing;
+`./scripts/install.sh --host dsh` checks the version first. The published 0.2.0 package
+still brings its own typert protocol, fixed at 0.2.0-rc.2.
+
+The audio sidecar ships for Linux x64 and macOS arm64, and for Windows x64 from the release
+after 0.2.0; until then, Windows needs a [source install](../from-source.md#dsh).

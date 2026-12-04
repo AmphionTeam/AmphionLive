@@ -17,6 +17,14 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 NODE_MIN=22.19.0
 PNPM_MIN=9.0.0
 CARGO_MIN=1.82.0
+# The oldest DSH the host plugin runs in: the floor of its "engines.dsh", which DSH itself
+# checks before it loads the bundle.
+DSH_MIN="$(sed -n 's/.*"dsh"[[:space:]]*:[[:space:]]*">=\([^"]*\)".*/\1/p' "$REPO/harness/hosts/dsh/package.json" 2>/dev/null | head -1)"
+# The pnpm this checkout is built and tested with. package.json pins it in "packageManager",
+# so corepack and pnpm/action-setup pick it up without being told; read it here so the script
+# installs the same version it was tested with.
+PNPM_PIN="$(sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"pnpm@\([^"]*\)".*/\1/p' "$REPO/package.json" 2>/dev/null | head -1)"
+[[ -n "$PNPM_PIN" ]] || PNPM_PIN=11.28.5
 KNOWN_HOSTS="pi claude codex dsh web"
 
 HOSTS=()
@@ -291,6 +299,9 @@ fi
 
 say ""
 say "Hosts: ${HOSTS[*]}    voice model: $([[ $VOICE == codex ]] && echo gpt-live-1-codex || echo amphionlive-1)    mirror: ${MIRROR:-none}"
+if [[ -z "$MIRROR" ]] && has npm && [[ "$(npm config get registry 2>/dev/null || true)" == *registry.npmjs.org* ]]; then
+  say "  Slow or blocked network? --mirror cn uses the mainland China mirrors for this run only (docs/get-started/mirrors.md)."
+fi
 
 # ---------------------------------------------------------------- mirrors (this run only)
 
@@ -466,7 +477,11 @@ pnpm_check() {
     v="$(pnpm --version 2>/dev/null || true)"
     if [[ -n "$v" ]] && version_ge "$v" "$PNPM_MIN"; then
       PNPM_MAJOR="${v%%.*}"
-      ok "pnpm $v"
+      if [[ "$PNPM_MAJOR" == "${PNPM_PIN%%.*}" ]]; then
+        ok "pnpm $v"
+      else
+        ok "pnpm $v (this checkout is built with pnpm $PNPM_PIN; \`corepack enable pnpm\` uses it)"
+      fi
       return 0
     fi
     bad "pnpm ${v:-?} is older than $PNPM_MIN"
@@ -480,18 +495,18 @@ if ! pnpm_check; then
   if $NODE_OK; then
     NODE_BIN_DIR="$(dirname "$(command -v node)")"
     if [[ -w "$NODE_BIN_DIR" ]] && has corepack; then
-      if confirm "Enable pnpm 9 with corepack (writes a pnpm shim next to node in $NODE_BIN_DIR; no sudo)?"; then
-        run corepack enable pnpm && run corepack prepare pnpm@9 --activate && installed=true
+      if confirm "Enable pnpm $PNPM_PIN with corepack (writes a pnpm shim next to node in $NODE_BIN_DIR; no sudo)?"; then
+        run corepack enable pnpm && run corepack prepare "pnpm@$PNPM_PIN" --activate && installed=true
       fi
     elif [[ -w "$NODE_BIN_DIR" ]] && has npm; then
-      if confirm "Install pnpm 9 with npm (npm install -g pnpm@9, into $NODE_BIN_DIR; no sudo)?"; then
-        run npm install -g pnpm@9 && installed=true
+      if confirm "Install pnpm $PNPM_PIN with npm (npm install -g pnpm@$PNPM_PIN, into $NODE_BIN_DIR; no sudo)?"; then
+        run npm install -g "pnpm@$PNPM_PIN" && installed=true
       fi
     else
       if has corepack; then
         SUDO_CMDS+=("${SUDO}corepack enable pnpm   # or use a Node.js version manager, whose folders need no sudo")
       else
-        SUDO_CMDS+=("${SUDO}npm install -g pnpm@9   # or use a Node.js version manager, whose folders need no sudo")
+        SUDO_CMDS+=("${SUDO}npm install -g pnpm@$PNPM_PIN   # or use a Node.js version manager, whose folders need no sudo")
       fi
     fi
   fi
@@ -504,11 +519,11 @@ if ! pnpm_check; then
       todo "pnpm is still not on PATH: open a new shell and run this script again"
     fi
   elif $installed; then
-    done_ "Would enable pnpm 9"
-    PNPM_MAJOR=9
+    done_ "Would enable pnpm $PNPM_PIN"
+    PNPM_MAJOR="${PNPM_PIN%%.*}"
   else
     MISSING=$((MISSING + 1))
-    todo "Install pnpm 9 or newer: corepack enable pnpm && corepack prepare pnpm@9 --activate (or npm install -g pnpm@9)"
+    todo "Install pnpm $PNPM_PIN: corepack enable pnpm && corepack prepare pnpm@$PNPM_PIN --activate (or npm install -g pnpm@$PNPM_PIN)"
   fi
 fi
 
@@ -853,6 +868,36 @@ dsh_running() {
   fi
 }
 
+# The desktop app's version, when it can be found. An older app than DSH_MIN skips the
+# bundle at startup, so LiveCode would be missing with only a line in DSH's own log.
+# DSH's own command, which installs a plugin the way its Plugins page does: it checks
+# engines.dsh, runs DSH's bundled pnpm and selects the bundle, whether or not DSH is running.
+# The desktop app carries it; DSH links it as /usr/local/bin/dsh only when asked to.
+dsh_cli() {
+  local app
+  if [[ -n "${DSH_CLI:-}" ]]; then printf '%s\n' "$DSH_CLI"; return 0; fi
+  if [[ $OS == darwin ]]; then
+    for app in "/Applications/DeepSeek Harness.app" "$HOME/Applications/DeepSeek Harness.app"; do
+      [[ -x "$app/Contents/Resources/runtime/cli/bin/dsh" ]] || continue
+      printf '%s\n' "$app/Contents/Resources/runtime/cli/bin/dsh"
+      return 0
+    done
+  fi
+  has dsh && command -v dsh
+}
+
+dsh_version() {
+  local app v
+  if [[ $OS == darwin ]]; then
+    for app in "/Applications/DeepSeek Harness.app" "$HOME/Applications/DeepSeek Harness.app"; do
+      [[ -f "$app/Contents/Info.plist" ]] || continue
+      v="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist" 2>/dev/null || true)"
+      [[ -n "$v" ]] && { printf '%s\n' "$v"; return 0; }
+    done
+  fi
+  return 1
+}
+
 setup_dsh() {
   section "DSH"
   local profile="${DSH_PROFILE:-$HOME/.dsh/profiles/desktop}"
@@ -862,6 +907,18 @@ setup_dsh() {
     warn "no DSH profile at $profile"
     todo "DSH: install the desktop app, launch it once so it creates its profile, quit it fully, then run this script again with --host dsh (another profile: DSH_PROFILE=<folder>)"
     return
+  fi
+  local dv
+  if dv="$(dsh_version)"; then
+    if version_ge "$dv" "$DSH_MIN"; then
+      ok "DeepSeek Harness $dv"
+    else
+      bad "DeepSeek Harness $dv is older than $DSH_MIN"
+      todo "DSH: update the DeepSeek Harness desktop app to $DSH_MIN or newer, then run this script again with --host dsh"
+      return
+    fi
+  else
+    warn "could not read the DeepSeek Harness version; it needs $DSH_MIN or newer"
   fi
   local state
   state="$(node -e '
@@ -879,53 +936,74 @@ setup_dsh() {
     skip "DSH profile (already links $ABS_DSH)"
     linked=true
   else
-    say "  Profile manifest: $manifest"
-    [[ "$flags" == dep-other* ]] && say "    change dependencies.livecode-dsh from \"$other\" to \"$want\""
-    [[ "$flags" == dep-none* ]] && say "    add dependencies.livecode-dsh = \"$want\""
-    [[ "$flags" == *bundle-none ]] && say "    add \"livecode-dsh\" to dsh.profile.bundles"
-    say "    keep every other dependency, bundle and setting; save a backup beside it first"
-    say "    then: pnpm --dir \"$profile\" install"
-    if dsh_running; then
-      bad "DSH is running. Quit it fully (not just close the window) before its profile changes."
-      if $DRY_RUN; then
-        warn "a real run stops the DSH step here"
-      else
-        todo "DSH: quit DSH fully, then run this script again with --host dsh"
-        return
-      fi
+    local cli="" name=""
+    if [[ "$(dirname "$profile")" == "${DSH_HOME:-$HOME/.dsh}/profiles" ]]; then
+      name="$(basename "$profile")"
+      cli="$(dsh_cli || true)"
     fi
-    if ! $YES && ! $DRY_RUN; then
-      if ! confirm "Is DSH fully quit (no DSH window or menu-bar icon left)?"; then
-        todo "DSH: quit DSH fully, then run this script again with --host dsh"
-        return
-      fi
-    fi
-    if confirm "Change the DSH profile as shown above?"; then
-      local backup
-      backup="$manifest.bak-$(date +%Y%m%d%H%M%S)"
-      if $DRY_RUN; then
-        printf '    %s[dry-run]%s cp %s %s, then merge the two entries with node\n' "$DIM" "$RESET" "$manifest" "$backup"
+    if [[ -n "$cli" ]]; then
+      say "  Adds LiveCode to the DSH profile \"$name\" with DSH's own plugin command, as its Plugins page"
+      say "  would; DSH can stay open."
+      if confirm "Add LiveCode to the DSH profile?"; then
+        if run "$cli" plugin --profile "$name" add "livecode-dsh@$want"; then
+          done_ "DSH profile $name loads $ABS_DSH"
+          linked=true
+        else
+          bad "DSH's plugin command failed; its output above says why"
+          todo "DSH: fix what DSH's plugin command printed, then run this script again with --host dsh"
+        fi
       else
-        cp "$manifest" "$backup"
-        node -e '
-          const fs = require("fs");
-          const [file, want] = process.argv.slice(1);
-          const m = JSON.parse(fs.readFileSync(file, "utf8"));
-          m.dependencies = {...(m.dependencies || {}), "livecode-dsh": want};
-          m.dsh = m.dsh || {};
-          m.dsh.profile = m.dsh.profile || {};
-          const bundles = Array.isArray(m.dsh.profile.bundles) ? m.dsh.profile.bundles : [];
-          if (!bundles.includes("livecode-dsh")) bundles.push("livecode-dsh");
-          m.dsh.profile.bundles = bundles;
-          fs.writeFileSync(file, JSON.stringify(m, null, 2) + "\n");
-        ' "$manifest" "$want"
-        say "    backup: $backup"
+        todo "DSH: run $(show_cmd "$cli" plugin --profile "$name" add "livecode-dsh@$want")"
       fi
-      run pnpm --dir "$profile" install
-      done_ "DSH profile links $ABS_DSH (backup beside $manifest)"
-      linked=true
     else
-      todo "DSH: with DSH quit, merge the profile entries as in docs/get-started/from-source.md#dsh"
+      say "  Profile manifest: $manifest"
+      [[ "$flags" == dep-other* ]] && say "    change dependencies.livecode-dsh from \"$other\" to \"$want\""
+      [[ "$flags" == dep-none* ]] && say "    add dependencies.livecode-dsh = \"$want\""
+      [[ "$flags" == *bundle-none ]] && say "    add \"livecode-dsh\" to dsh.profile.bundles"
+      say "    keep every other dependency, bundle and setting; save a backup beside it first"
+      say "    then: pnpm --dir \"$profile\" install"
+      if dsh_running; then
+        bad "DSH is running. Quit it fully (not just close the window) before its profile changes."
+        if $DRY_RUN; then
+          warn "a real run stops the DSH step here"
+        else
+          todo "DSH: quit DSH fully, then run this script again with --host dsh"
+          return
+        fi
+      fi
+      if ! $YES && ! $DRY_RUN; then
+        if ! confirm "Is DSH fully quit (no DSH window or menu-bar icon left)?"; then
+          todo "DSH: quit DSH fully, then run this script again with --host dsh"
+          return
+        fi
+      fi
+      if confirm "Change the DSH profile as shown above?"; then
+        local backup
+        backup="$manifest.bak-$(date +%Y%m%d%H%M%S)"
+        if $DRY_RUN; then
+          printf '    %s[dry-run]%s cp %s %s, then merge the two entries with node\n' "$DIM" "$RESET" "$manifest" "$backup"
+        else
+          cp "$manifest" "$backup"
+          node -e '
+            const fs = require("fs");
+            const [file, want] = process.argv.slice(1);
+            const m = JSON.parse(fs.readFileSync(file, "utf8"));
+            m.dependencies = {...(m.dependencies || {}), "livecode-dsh": want};
+            m.dsh = m.dsh || {};
+            m.dsh.profile = m.dsh.profile || {};
+            const bundles = Array.isArray(m.dsh.profile.bundles) ? m.dsh.profile.bundles : [];
+            if (!bundles.includes("livecode-dsh")) bundles.push("livecode-dsh");
+            m.dsh.profile.bundles = bundles;
+            fs.writeFileSync(file, JSON.stringify(m, null, 2) + "\n");
+          ' "$manifest" "$want"
+          say "    backup: $backup"
+        fi
+        run pnpm --dir "$profile" install
+        done_ "DSH profile links $ABS_DSH (backup beside $manifest)"
+        linked=true
+      else
+        todo "DSH: with DSH quit, merge the profile entries as in docs/get-started/from-source.md#dsh"
+      fi
     fi
   fi
   if $linked; then
@@ -937,7 +1015,7 @@ setup_dsh() {
       ok "Electron runtime for the desktop pet is present"
       skip "Electron download (already present)"
     elif [[ -n "$electron_dir" || $DRY_RUN == true ]]; then
-      say "  Downloads the desktop pet's Electron runtime (over 100 MB) now instead of at the first start."
+      say "  Downloads the desktop pet's Electron runtime (over 100 MB, about 300 MB for Electron 44) now instead of at the first start."
       if run node "${electron_dir:-<electron>}/install.js"; then
         done_ "Downloaded the Electron runtime for the desktop pet"
       else
@@ -945,7 +1023,7 @@ setup_dsh() {
       fi
     fi
   fi
-  todo "DSH: reopen DSH and open a conversation; the message box shows LiveCode's microphone button and /live is a command"
+  todo "DSH: quit DSH fully if it is open, reopen it and open a conversation; DSH's Plugins page lists AmphionLive, the message box shows its microphone button and /live is a command"
 }
 
 setup_web() {

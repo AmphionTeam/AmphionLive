@@ -16,7 +16,7 @@ replace: the private `@amphionteam` packages always come from GitHub Packages.
 | [Pi](hosts/pi.md) | `@amphionteam/livecode-pi` | `pi install` |
 | [Claude Code](hosts/claude-code.md) | `@amphionteam/livecode-claude` | `claude --plugin-dir` |
 | [Codex CLI](hosts/codex-cli.md) | `@amphionteam/livecode-codex` | `livecode-codex install` (Codex CLI's plugin commands) |
-| [DSH](hosts/dsh.md) (DeepSeek Harness desktop 0.2.0-rc.2) | `@amphionteam/livecode-dsh` | a dependency in the DSH profile |
+| [DSH](hosts/dsh.md) (DeepSeek Harness desktop 0.2.0-rc.2 or newer) | `@amphionteam/livecode-dsh` | a dependency in the DSH profile |
 
 ## What 0.1.0 does not have
 
@@ -179,10 +179,23 @@ mode: both want the microphone ([Codex CLI page](hosts/codex-cli.md#start-a-voic
 
 ### DSH
 
-Launch DSH once so it creates its profile, then quit it fully. With DSH quit, merge two
-entries into the profile manifest, `~/.dsh/profiles/desktop/package.json` for the default
-desktop profile. Keep every existing dependency, bundle and setting, and add `livecode-dsh`
-to the existing `bundles` list once (the two bundles shown stand for yours):
+Launch DSH once so it creates its profile. Then add the package with DSH's own plugin
+command, which installs a plugin the way DSH's Plugins page does: it checks the DSH
+version, runs DSH's bundled pnpm and turns the plugin on. DSH can stay open. On macOS the
+command is inside the app; a `dsh` that DSH put on your `PATH` works the same:
+
+```bash
+DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
+"$DSH" plugin --profile desktop add "livecode-dsh@npm:@amphionteam/livecode-dsh@^0.2.0"
+```
+
+Keep the name `livecode-dsh`: the profile loads the bundle by that name. Then quit DSH
+fully and reopen it; its Plugins page lists AmphionLive.
+
+Without DSH's command (Linux, or a profile outside `~/.dsh/profiles`), quit DSH and merge
+two entries into the profile manifest, `~/.dsh/profiles/desktop/package.json` for the
+default desktop profile. Keep every existing dependency, bundle and setting, and add
+`livecode-dsh` to the existing `bundles` list once (the two bundles shown stand for yours):
 
 ```json
 {
@@ -192,12 +205,12 @@ to the existing `bundles` list once (the two bundles shown stand for yours):
 ```
 
 Both are needed: the dependency installs the package under the name `livecode-dsh`, and the
-bundle entry loads that name. Do not edit `cordis.yml`, `cordis.patch.yml` or the DSH app itself. Install
-the profile's dependencies (pnpm lists the package under its own name, not the alias):
+bundle entry loads that name. Then run `pnpm --dir "$HOME/.dsh/profiles/desktop" install`.
+Either way, do not edit `cordis.yml`, `cordis.patch.yml` or the DSH app itself. Check (pnpm
+lists the package under its own name, not the alias):
 
 ```bash
 PROFILE="$HOME/.dsh/profiles/desktop"   # or your profile's folder
-pnpm --dir "$PROFILE" install
 pnpm --dir "$PROFILE" list @amphionteam/livecode-dsh --depth 0   # lists @amphionteam/livecode-dsh 0.2.0
 ```
 
@@ -257,10 +270,10 @@ does the work on screen. DSH's pet right-click menu and voice window are in Chin
 | Pi | `pi update npm:@amphionteam/livecode-pi` (a plain `pi update` updates Pi itself); restart Pi | `pi remove npm:@amphionteam/livecode-pi` |
 | Claude Code | `npm update -g @amphionteam/livecode-claude`; restart Claude Code | `npm uninstall -g @amphionteam/livecode-claude`, and stop passing `--plugin-dir` |
 | Codex CLI | `npm update -g @amphionteam/livecode-codex`, then `livecode-codex install` so Codex CLI copies the new plugin files; start a new session | `livecode-codex uninstall`, then `codex plugin marketplace remove livecode` and `npm uninstall -g @amphionteam/livecode-codex` |
-| DSH | quit DSH fully, `pnpm --dir "$PROFILE" add "livecode-dsh@npm:@amphionteam/livecode-dsh@^$(npm view @amphionteam/livecode-dsh version)"` (`pnpm update` stays inside the `^0.2.0` range), then reopen it | take `livecode-dsh` out of `dependencies` and `dsh.profile.bundles`, run `pnpm --dir "$PROFILE" install`, and restart DSH |
+| DSH | `"$DSH" plugin --profile desktop add "livecode-dsh@npm:@amphionteam/livecode-dsh@^$(npm view @amphionteam/livecode-dsh version)"` (`$DSH` as in [DSH](#dsh); an update inside `^0.2.0` would not reach a new minor version), then quit DSH fully and reopen it | `"$DSH" plugin --profile desktop remove livecode-dsh`, which also takes it out of `dsh.profile.bundles`, then restart DSH |
 
 `npm view @amphionteam/livecode-pi version` prints the newest published version; a DSH
-profile on `^0.1.0` needs the `pnpm add` above to reach 0.2.0. After an uninstall,
+profile on `^0.1.0` needs the `add` above to reach 0.2.0. After an uninstall,
 `pi list` no longer lists livecode-pi, `npm ls -g --depth 0` no longer lists
 `@amphionteam/livecode-claude` or `@amphionteam/livecode-codex`, and `codex plugin list`
 no longer lists `livecode-codex@livecode`. Settings, recordings, exports and logs stay;

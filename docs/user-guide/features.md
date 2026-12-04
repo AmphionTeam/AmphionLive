@@ -37,6 +37,7 @@ host page too.
 | Fall back to the system default when a chosen device is gone | Yes | Yes | Yes | Yes |
 | Choose the voice model (`frontend` in the config) | Yes | Yes | Yes | Yes |
 | Show or edit the frontend (`/live status`, `/live config`) | Yes | No | Yes | Yes |
+| Sign in to the AmphionLive account of a voice server (`/live login`, `/live logout`) | Yes | Yes | Yes | Yes |
 | Pick a voice (`/live voice`) | With a configured frontend | The nine `gpt-live-1-codex` voices, any frontend | With a configured frontend | With a configured frontend |
 | FlexiSLM delegation or Q&A (`/live mode`, `qa`, `delegation`) (internal) | Yes | No | Yes | Yes |
 | Interface language (English / 中文) | `language` in the config or `LIVECODE_LANGUAGE`, else the system locale | The voice controls follow the DSH app's language; the pet and the `/live remember` notices follow `language` | Like Pi; the mod's own buttons follow it once the host has started | Like Pi: notices and MCP forms |

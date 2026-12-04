@@ -34,6 +34,7 @@ microphone. A failed retry shows the retry's reason. The code side is in
 | The build stops in `opusic-sys` asking whether `cmake` is installed | Install CMake and a C toolchain ([from-source.md, step 1](from-source.md#1-system-packages)). |
 | Cargo says a package `cannot be built because it requires rustc <version> or newer` | Run `rustup update`. The build uses `~/.cargo/bin/cargo` whenever it exists, even when another `cargo` comes first on `PATH`. |
 | `pnpm --dir harness/hosts/codex-cli link --global` cannot find the global bin directory | Run `pnpm setup`, open a new shell, and link again. |
+| The first `pnpm install` looks frozen for minutes, with no output after `Scope: all … workspace projects` | pnpm 11 verifies the lockfile against its supply-chain policies before installing, one registry request per entry, and prints nothing while it does. On a slow registry that took over three minutes for 553 entries. Wait for it, or use the npm mirror ([mirrors.md](mirrors.md#npm-and-pnpm)), or run `./scripts/install.sh --mirror cn`. |
 | Warnings about the other platform's sidecar package during `pnpm install` | Expected: each sidecar package installs only on its own platform. |
 | A host still behaves like before after `git pull` | Build output is not tracked by git. Run `pnpm install`, `pnpm build` and `pnpm audio:package`, then restart the host ([from-source.md, Update](from-source.md#update)). |
 
@@ -181,16 +182,19 @@ key and the lookup order are in [configuration.md](../reference/configuration.md
 
 **Symptom.** No LiveCode microphone button in the message box, and no `/live`.
 
-**Check.** The profile manifest has both entries (the `livecode-dsh` dependency and the
-`livecode-dsh` bundle), `pnpm --dir "$PROFILE" install` ran, and one of these lists it:
+**Check.** DSH's Plugins page lists AmphionLive without an error. The profile manifest has
+both entries (the `livecode-dsh` dependency and the `livecode-dsh` bundle), and one of these
+lists it:
 
 ```bash
 pnpm --dir "$PROFILE" list @amphionteam/livecode-dsh --depth 0   # published package
 pnpm --dir "$PROFILE" list livecode-dsh --depth 0                   # source install
 ```
 
-**Fix.** Add what is missing and install again. From source, the `link:` path must be
-absolute and the checkout built. Quit DSH fully and reopen the profile you edited.
+**Fix.** Add it again with DSH's own plugin command ([install.md, DSH](install.md#dsh)),
+which says what is wrong. A DSH older than LiveCode's `engines.dsh` floor, 0.2.0-rc.2, is
+refused as `incompatible-version` and skips the bundle at startup: update DSH. From source,
+the `link:` path must be absolute and the checkout built. Quit DSH fully and reopen it.
 
 ## Diagnostics
 

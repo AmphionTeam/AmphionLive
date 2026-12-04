@@ -1,5 +1,5 @@
 // Installs each published plugin package the way a user does, from a registry that
-// serves the @petrichor20211 scope (here a local stand-in for GitHub Packages) with
+// serves the @amphionteam scope (here a local stand-in for GitHub Packages) with
 // everything else from the npm registry, and checks it loads:
 //
 // - Pi: the extension registers /live, and loading it starts nothing of the sidecar;
@@ -203,8 +203,22 @@ async function checkPi(installRoot) {
 async function checkDsh(installRoot) {
   // Installed under its bundle name: DSH profiles list bundles by package name.
   const packageRoot = join(installRoot, 'node_modules/livecode-dsh');
-  await provide(installRoot, 'harness/hosts/dsh', '@deepseek-ai/cordis');
-  for (const path of ['cordis.patch.yml', 'lib/client.js', 'desktop/main.cjs', 'assets/pet']) {
+  // Peers that DSH resolves to its own copies, so the package must not install them.
+  const manifest = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'));
+  for (const name of ['@deepseek-ai/cordis', '@deepseek-ai/dsh-typert-protocol']) {
+    assert.ok(manifest.peerDependencies?.[name], `livecode-dsh must take ${name} from DSH`);
+    assert.ok(!existsSync(join(installRoot, 'node_modules', name)), `livecode-dsh installed ${name}`);
+    await provide(installRoot, 'harness/hosts/dsh', name);
+  }
+  for (const path of [
+    'cordis.patch.yml',
+    'lib/client.js',
+    'desktop/main.cjs',
+    'assets/pet',
+    'assets/icon.png',
+    'locale/en.json',
+    'locale/zh.json',
+  ]) {
     assert.ok(existsSync(join(packageRoot, path)), `livecode-dsh is missing ${path}`);
   }
   const plugin = await import(pathToFileURL(join(packageRoot, 'dist/index.js')).href);

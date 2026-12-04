@@ -49,7 +49,10 @@ While voice is on, the user hears your progress and results rather than reading 
 - Ask any clarifying question in ordinary assistant text.
 
 Settings use `live` actions such as `config`, `voice`, `devices`, `setup`, `mute`,
-`unmute`, `ptt on/off`, `talk`, `notify on/off`, `remember on/off`, and `record on/off`.
+`unmute`, `ptt on/off`, `talk`, `text on/off`, `notify on/off` and `remember on/off`.
+`login` and `logout` sign this computer in to or out of the AmphionLive account of the
+server its frontend runs on. The lab adds `record on/off`, `export`, `mode` and
+`delegation`.
 MCP setting dialogs require client elicitation support. For text configuration,
 pass an explicit config field and value instead.
 

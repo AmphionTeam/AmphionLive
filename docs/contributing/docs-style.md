@@ -10,7 +10,7 @@ task they came for.
 - **Say it once.** Shared behavior lives on one canonical page; other pages link to it and
   state only their differences.
 - **Describe what is.** Present tense, current behavior. Plans live on the
-  [roadmap](https://github.com/users/petrichor20211/projects/2/views/1), changes in the
+  roadmap project, changes in the
   commit history.
 - **The code is the source of truth.** Check every command, flag, variable, default, path
   and version against the code before writing it.

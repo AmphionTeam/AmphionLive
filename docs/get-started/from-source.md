@@ -66,10 +66,13 @@ Set up AmphionLive for <your host: Pi, Claude Code, Codex CLI, DSH or Browser> o
    enough version.
 3. Ask me before any command that needs sudo, changes my shell profile, or changes how my
    credentials are stored. Never print or commit login tokens.
-4. DSH: quit it before editing its profile; keep every existing setting, only add LiveCode.
+4. DSH: let the script add LiveCode with DSH's own plugin command; never edit DSH's
+   profile files by hand while DSH's command is there.
 5. Stop and tell me if a check fails and docs/get-started/troubleshooting.md doesn't
    fix it.
 6. Verify that my plugin loads or that the amphionlive command serves the browser client.
+   DSH is a desktop app: ask me to quit and reopen it and check its Plugins page, rather
+   than operating its window.
    Walk me through any required sign-in, hook approval, or microphone permissions.
    Show me how to start the first voice session.
 
@@ -101,7 +104,8 @@ pactl info | grep "Server Name"    # Linux: names the PulseAudio or PipeWire ser
 
 ## 2. Node.js and pnpm
 
-Install Node.js 22.19 or newer and pnpm 9 or newer. Any Node.js version manager works; with
+Install Node.js 22.19 or newer and pnpm. `package.json` pins the pnpm version in
+`packageManager`, so `corepack enable pnpm` installs that one. Any Node.js version manager works; with
 [fnm](https://github.com/Schniz/fnm) (behind a slow network, see
 [mirrors.md](mirrors.md#nodejs)):
 
@@ -111,10 +115,10 @@ curl -fsSL https://fnm.vercel.app/install | bash
 fnm install 22
 fnm default 22
 corepack enable
-corepack prepare pnpm@9 --activate
+corepack prepare pnpm@11.28.5 --activate
 node --version                                    # v22.19.0 or newer
 node -p "process.platform + '-' + process.arch"   # linux-x64 or darwin-arm64
-pnpm --version                                    # 9 or newer
+pnpm --version                                    # 11.28.5, the pinned version
 ```
 
 ## 3. Rust
@@ -142,7 +146,7 @@ Install your host if you do not have it yet:
 | Pi | `npm install -g @earendil-works/pi-coding-agent` | `pi --version` prints 1.1.0 or newer |
 | Claude Code | `npm install -g @anthropic-ai/claude-code` | `claude --version` prints a version |
 | Codex CLI | `npm install -g @openai/codex` | `codex plugin --help` lists `marketplace` |
-| DSH | install the desktop app, launch it once so it creates its profile, then quit it fully | `ls ~/.dsh/profiles/desktop/package.json` finds the manifest |
+| DSH | install the desktop app and launch it once so it creates its profile | `ls ~/.dsh/profiles/desktop/package.json` finds the manifest |
 
 Then sign in for voice, with its checks, as in
 [install.md, step 3](install.md#3-sign-in-for-voice): Pi uses its own `/login`; Claude Code,
@@ -218,8 +222,8 @@ Put the plugin's commands on your `PATH`, then register the plugin with Codex CL
 under `$CODEX_HOME/plugins/cache/livecode/`.
 
 ```bash
-pnpm --dir harness/hosts/codex-cli link --global   # pnpm 9 and 10; run `pnpm setup` first if pnpm asks for PNPM_HOME
-# pnpm 11 and newer reject the line above; use: pnpm add --global ./harness/hosts/codex-cli
+pnpm add --global ./harness/hosts/codex-cli   # the pinned pnpm 11; run `pnpm setup` first if pnpm asks for PNPM_HOME
+# pnpm 10 and older: pnpm --dir harness/hosts/codex-cli link --global
 livecode-codex install
 which livecode-codex-host livecode-codex-hook     # both resolve
 codex plugin list                                 # lists livecode-codex@livecode as installed, enabled
@@ -233,14 +237,18 @@ Inside Codex, type `$live status` and review the tool permission if prompted. Th
 
 ### DSH
 
-With DSH quit, merge the two profile manifest entries as in [install.md, DSH](install.md#dsh),
-keeping every existing entry, but point the dependency at your checkout with an absolute
-path: `"livecode-dsh": "link:/absolute/path/to/AmphionLive/harness/hosts/dsh"`. Do not
-install the separate `dsh-pet` plugin: LiveCode ships its own pet assets.
+Add the checkout with DSH's own plugin command, as in [install.md, DSH](install.md#dsh),
+but as a `link:` to `harness/hosts/dsh`; `./scripts/install.sh --host dsh` runs the same
+command. DSH can stay open. Without DSH's command, quit DSH and merge the two profile
+manifest entries as in install.md, with
+`"livecode-dsh": "link:/absolute/path/to/AmphionLive/harness/hosts/dsh"` as the dependency,
+then run `pnpm --dir "$HOME/.dsh/profiles/desktop" install`. Do not install the separate
+`dsh-pet` plugin: LiveCode ships its own pet assets.
 
 ```bash
+DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"   # macOS; or a dsh on your PATH
+"$DSH" plugin --profile desktop add "livecode-dsh@link:$PWD/harness/hosts/dsh"   # in the LiveCode folder
 PROFILE="$HOME/.dsh/profiles/desktop"   # or your profile's folder
-pnpm --dir "$PROFILE" install
 pnpm --dir "$PROFILE" list livecode-dsh --depth 0   # shows a link: to your LiveCode folder
 ```
 
@@ -248,7 +256,8 @@ The first time the pet starts, LiveCode downloads Electron's runtime (the versio
 `harness/hosts/dsh/package.json`, over 100 MB), so the pet is slower to appear that once.
 To download it ahead, for example before going offline, run
 `pnpm --filter @amphionlive/host-dsh exec install-electron` in the LiveCode folder. Check: after
-restarting DSH and opening a conversation, the message box shows LiveCode's microphone
+quitting DSH fully, reopening it and opening a conversation, DSH's Plugins page lists
+AmphionLive with the pet's face as its icon, the message box shows LiveCode's microphone
 button and `/live` is a command.
 
 ## 8. First voice session
@@ -293,7 +302,7 @@ Settings, recordings and exports are shared by both routes and stay where they a
 | Pi | `pi remove npm:@amphionteam/livecode-pi`, then step 7 | `pi remove ./harness/hosts/pi`, then [install.md, step 4](install.md#4-add-livecode-to-your-host) |
 | Claude Code | pass the checkout's plugin folder to `--plugin-dir` instead | pass the published package's folder instead |
 | Codex CLI | `livecode-codex uninstall` and `npm uninstall -g @amphionteam/livecode-codex`, then step 7 | `livecode-codex uninstall` and `pnpm remove --global @amphionlive/host-codex-cli`, then [install.md, step 4](install.md#codex-cli) |
-| DSH | change the dependency to `link:/absolute/path/to/AmphionLive/harness/hosts/dsh` and run `pnpm --dir "$PROFILE" install` | change it to `npm:@amphionteam/livecode-dsh@^0.2.0` and run `pnpm --dir "$PROFILE" install` ([install.md](install.md#dsh)) |
+| DSH | `"$DSH" plugin --profile desktop add "livecode-dsh@link:/absolute/path/to/AmphionLive/harness/hosts/dsh"`, then restart DSH | `"$DSH" plugin --profile desktop add "livecode-dsh@npm:@amphionteam/livecode-dsh@^0.2.0"`, then restart DSH ([install.md](install.md#dsh)) |
 
 Before switching to a published 0.1.0, remove `draft` and `switches.draft` from
 `~/.config/livecode/config.json`, or 0.1.0 stops voice
@@ -311,7 +320,7 @@ want. For DSH, only one of these lists anything:
 | Pi | `pi remove ./harness/hosts/pi`, from the LiveCode folder |
 | Claude Code | start Claude Code without `--plugin-dir`, and drop the alias if you made one |
 | Codex CLI | `livecode-codex uninstall`, then `codex plugin marketplace remove livecode` and `pnpm remove --global @amphionlive/host-codex-cli` |
-| DSH | take `livecode-dsh` out of `dependencies` and `dsh.profile.bundles`, run `pnpm --dir "$PROFILE" install`, and restart DSH |
+| DSH | `"$DSH" plugin --profile desktop remove livecode-dsh`, which also takes it out of `dsh.profile.bundles`, then restart DSH |
 
 `livecode-codex uninstall` runs `codex plugin remove livecode-codex@livecode`, which removes
 the plugin and its cached copy but leaves the `livecode` marketplace registered; the second

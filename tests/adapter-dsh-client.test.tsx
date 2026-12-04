@@ -1059,6 +1059,33 @@ describe('DSH voice shortcuts', () => {
     expect(press({key: 'c', code: 'KeyC', shiftKey: false}).defaultPrevented).toBe(false);
   });
 
+  it("leaves Ctrl+C to DSH's Copy while text is selected, in the page or in a field", () => {
+    const {voice, stop} = voiceWith({lifecycle: 'on', activeSessionId: 'sa'});
+    const uninstall = installVoiceShortcuts(voice, document);
+    const chord = {key: 'c', code: 'KeyC', shiftKey: false};
+    const field = document.createElement('textarea');
+    const text = document.createElement('p');
+    document.body.append(field, text);
+    try {
+      field.value = 'copy me';
+      field.focus();
+      field.setSelectionRange(0, 4);
+      expect(press(chord).defaultPrevented).toBe(false);
+      field.blur();
+      text.textContent = 'a reply';
+      document.getSelection()?.selectAllChildren(text);
+      expect(press(chord).defaultPrevented).toBe(false);
+      expect(stop).not.toHaveBeenCalled();
+      document.getSelection()?.removeAllRanges();
+      expect(press(chord).defaultPrevented).toBe(true);
+      expect(stop).toHaveBeenCalledOnce();
+    } finally {
+      uninstall();
+      field.remove();
+      text.remove();
+    }
+  });
+
   it.each([
     {lifecycle: 'off', activeSessionId: null},
     {lifecycle: 'on', activeSessionId: 'sb'},

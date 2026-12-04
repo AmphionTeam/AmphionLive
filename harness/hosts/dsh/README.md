@@ -23,9 +23,17 @@ Packages and installed into a DSH profile under the name `livecode-dsh`.
 | Pet API | `./pet-api`, `./pet-adapter-example`, `./dsh-pet-link` | The experimental public API for third-party pets |
 | Pet assets | `assets/pet/` | The pet's videos and their upstream license, `LICENSE.dsh-pet` |
 | Bundle patch | `cordis.patch.yml` | Inserts the host plugin by the relative path `./dist/index.js`, so `link:` and `file:` installs in a profile resolve |
+| Display metadata | `./locale/*.json` (`locale/`), `./icon` (`assets/icon.png`) | The title, description and icon DSH's Plugins page shows for the bundle, read by package name without loading the plugin |
 
 The `dsh` field in `package.json` points DSH at `cordis.patch.yml` and lists the DSH client
 packages the client module is injected with. The plugin's `Config` is empty.
+
+Nothing in the package pins a DSH release. `engines.dsh` names the oldest DSH it runs in,
+and DSH checks only that floor. The DSH modules the host imports, `@deepseek-ai/cordis` and
+`@deepseek-ai/dsh-typert-protocol`, are peer dependencies, which DSH resolves to the copies
+it ships; a dependency on one would load a second copy, fixed at one DSH release. The
+client imports only React from DSH's module table, and an `inject` entry DSH lacks is
+skipped. `tests/adapter-dsh-plugin.test.ts` keeps these rules.
 
 ## How it works
 

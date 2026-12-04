@@ -57,13 +57,15 @@ export const PLUGINS = {
   dsh: {
     dir: 'harness/hosts/dsh',
     name: `${SCOPE}/livecode-dsh`,
-    description: 'LiveCode voice sessions for DeepSeek Harness (dsh)',
+    description:
+      'Voice for DSH: a desktop pet and a voice window that talk with the coding agent in your conversation',
     entries: ['index.js', 'pet-api.js', 'dsh-pet-link.js', 'pet-adapter-example.js'],
     copy: {
       lib: 'lib',
       assets: 'assets',
       desktop: 'desktop',
       'cordis.patch.yml': 'cordis.patch.yml',
+      locale: 'locale',
       'README.md': 'README.md',
     },
     provided: [],
@@ -75,13 +77,13 @@ export const PLUGINS = {
     description: 'LiveCode voice sessions for Claude Code',
     // Built beside the mod's protocol file, so the host is dist/src/host.js in the checkout.
     entries: ['src/host.js'],
-    // The package root is the Claude Code plugin; its mod finds the host in dist/.
+    // The package root is the Claude Code plugin; its mod finds the host in dist/. The whole
+    // hooks folder ships, so a module the mod imports cannot be left out.
     copy: {
       '.claude-plugin/plugin.json': 'plugin/.claude-plugin/plugin.json',
-      'hooks/hooks.json': 'plugin/hooks/hooks.json',
-      'hooks/register.tsx': 'plugin/hooks/register.tsx',
-      'hooks/protocol.ts': 'plugin/hooks/protocol.ts',
+      hooks: 'plugin/hooks',
       'types/index.d.ts': 'plugin/types/index.d.ts',
+      'README.md': 'README.md',
     },
     provided: [],
     fields: ['bin'],

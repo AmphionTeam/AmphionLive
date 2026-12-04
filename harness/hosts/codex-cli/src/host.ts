@@ -47,7 +47,7 @@ export const TOOLS = [
   {
     name: 'live',
     description:
-      'Control LiveCode voice in this official Codex session. Use toggle (the default), start, stop, status, talk, mute, unmute, ptt on/off, notify on/off, record on/off, remember on/off, config, voice, devices or setup. Starting voice is user initiated. Composer drafts and native keybindings are not plugin capabilities.',
+      'Control LiveCode voice in this official Codex session. Use toggle (the default), start, stop, status, talk, mute, unmute, ptt on/off, text on/off, notify on/off, remember on/off, config, voice, devices, setup, login or logout; the lab adds record on/off, export, mode and delegation. Starting voice is user initiated. Composer drafts and native keybindings are not plugin capabilities.',
     inputSchema: schema(
       {
         action: {
@@ -132,7 +132,7 @@ function session(id: string): Promise<PluginSession> {
     const file = contextFile(id);
     if (!existsSync(file))
       throw new Error(
-        "In this Codex session, type $live status to request its LiveCode session ID. If the ID is still missing, run livecode-codex doctor in your project terminal and follow the hook review steps it lists."
+        'In this Codex session, type $live status to request its LiveCode session ID. If the ID is still missing, run livecode-codex doctor in your project terminal and follow the hook review steps it lists.'
       );
     const context = object(JSON.parse(readFileSync(file, 'utf8'))) as unknown as HookInput;
     if (sessionId(context.session_id) !== id) throw new Error('Mismatched session context');

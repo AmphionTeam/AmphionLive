@@ -2883,9 +2883,10 @@ function renderCallScene() {
   $('promptDetails').hidden = true;
   $('promptView').replaceChildren();
   // A workspace's page (or the temporary folder's, with a computer working in it) can fill the call area. A workspace
-  // picked on its own starts there; a folder the backend builds in switches over when a page appears.
+  // picked on its own starts there; a folder the backend builds in switches over when a page appears. Delegation off
+  // keeps the page: a game or site runs on the page's own tools, and they need it open ("the page is not open").
   const target = call?.agent;
-  const available = call?.mode === 'delegation' && preview.show(target);
+  const available = preview.show(target);
   $('previewToggle').hidden = !available;
   $('callTarget').textContent = call?.label ?? '';
   previewOn = previewFull = false;
@@ -4485,7 +4486,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v95';
+const WEB_VERSION = 'v96';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

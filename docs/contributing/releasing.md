@@ -26,8 +26,9 @@ Six packages, under the `@amphionteam` scope on GitHub Packages, all at one vers
 - A plugin that bundles the audio engine lists every platform package as optional
   dependencies at its own version; npm installs the matching one. Type declarations ship
   only where they import no workspace package.
-- Staging copies `harness/hosts/codex-cli/README.md` and `harness/hosts/dsh/README.md`
-  into their packages, so their links are absolute GitHub URLs.
+- Staging copies `harness/hosts/claude-code/README.md`, `harness/hosts/codex-cli/README.md`
+  and `harness/hosts/dsh/README.md` into their packages, so their links are absolute GitHub
+  URLs.
 - No host source, host change or host binary ships: the DSH package's `cordis.patch.yml`
   only adds LiveCode's plugin to DSH's plugin list. Rust is used only for the sidecar.
 
@@ -132,7 +133,7 @@ Pushing a `v*` tag publishes.
 | `sidecar-linux` | An `ubuntu:20.04` container on `ubuntu-24.04` | Builds the release sidecar and fails if it needs a glibc newer than 2.31, so it runs on Ubuntu 20.04 and newer |
 | `sidecar-macos` | `macos-14` | Builds the release sidecar for `darwin-arm64` |
 | `sidecar-windows` | `windows-2022` | Builds the release sidecar for `win32-x64`, linking the C runtime in (`-C target-feature=+crt-static`, and `harness/audio-io/crate/windows-static-crt.cmake` for Opus) so it runs without the VC++ redistributable |
-| `publish` | `ubuntu-24.04`, Node.js 24, pnpm 9 | For a tag, checks that it names the version; runs `pnpm build`; places the three sidecars; runs `node scripts/package-check.mjs`; stages the packages; publishes the three platform packages first, then the Pi, DSH, Claude Code and Codex CLI plugins |
+| `publish` | `ubuntu-24.04`, Node.js 24, the pinned pnpm | For a tag, checks that it names the version; runs `pnpm build`; places the three sidecars; runs `node scripts/package-check.mjs`; stages the packages; publishes the three platform packages first, then the Pi, DSH, Claude Code and Codex CLI plugins |
 
 - The publish step skips an already-published version, so rerunning a run that failed
   partway publishes the rest. It publishes with the workflow's `GITHUB_TOKEN`, and a second
