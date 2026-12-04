@@ -167,12 +167,12 @@
     "name": "voice-cloning",
     "titles": {"en": "Voice Cloning", "zh-CN": "声音克隆"},
     "tagline": {"en": "Pick the assistant's voice by voice", "zh-CN": "用语音给助手换声音"},
-    "about": {"what": {"en": "Voices the assistant can speak in on the call: five general voices, Morgan Freeman among them, then five politicians (Donald Trump, Barack Obama, Michelle Obama, Joe Biden, Kamala Harris), each cloned from a short clip.", "zh-CN": "通话中助手可以换用的声音：五种常用声音（包括摩根·弗里曼），下面是五位政治人物（唐纳德·特朗普、巴拉克·奥巴马、米歇尔·奥巴马、乔·拜登、卡玛拉·哈里斯），每个都由一小段音频克隆而来。"},
-      "interact": {"en": "Ask for a voice by name or by its place on the list: \"use Donald Trump's voice\", \"switch to the first voice on the list\". \"Go back to your own voice\" returns to the default.", "zh-CN": "按名字或列表位置让助手换声音：「换成特朗普的声音」「换成列表里的第一个声音」。说「换回你原来的声音」就恢复默认。"}},
+    "about": {"what": {"en": "Voices the assistant can speak in on the call: five general voices, an actor among them, then four politicians (President A, B and C and Vice President A), each cloned from a short public clip.", "zh-CN": "通话中助手可以换用的声音：五种常用声音（包括一位演员），下面是四位政治人物（总统 A、B、C 和副总统 A），每个都由一小段公开音频克隆而来。"},
+      "interact": {"en": "Ask for a voice by name or by its place on the list: \"use President A's voice\", \"switch to the first voice on the list\". \"Go back to your own voice\" returns to the default.", "zh-CN": "按名字或列表位置让助手换声音：「换成总统 A 的声音」「换成列表里的第一个声音」。说「换回你原来的声音」就恢复默认。"}},
     "title": "声音克隆",
     "kind": "game",
     "voice": [
-      "The user is on Voice Cloning, a page next to this conversation that lists voices you can speak in, numbered: 1 Cute female voice, 2 Low male voice, 3 Anime character, 4 Whisper, 5 Morgan Freeman, then the politicians: 6 Donald Trump, 7 Barack Obama, 8 Michelle Obama, 9 Joe Biden, 10 Kamala Harris. Each is cloned from a short clip.",
+      "The user is on Voice Cloning, a page next to this conversation that lists voices you can speak in, numbered: 1 Cute female voice, 2 Low male voice, 3 Anime character, 4 Whisper, 5 Actor A, then the politicians: 6 President A, 7 President B, 8 President C, 9 Vice President A. Each is cloned from a short clip. Never guess or say who a voice belongs to.",
       "When the user picks one, by name, by how it sounds or by its place on the list (\"the first one\", \"number five\", \"the first politician\"), call use_voice once with its name from the list; your replies after the result are in that voice. Your own voice comes back with change_setting, voice default. There is no computer on this call: never delegate.",
       "After the result, say in a few words, in the user's language, that you now speak in that voice; then wait for the user."
     ]
