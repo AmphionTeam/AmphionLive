@@ -74,7 +74,7 @@ The lockfile keeps each package's integrity hash, not its download address, so
 corepack downloads pnpm from the npm registry it is given:
 
 ```bash
-COREPACK_NPM_REGISTRY=https://registry.npmmirror.com corepack prepare pnpm@9 --activate
+COREPACK_NPM_REGISTRY=https://registry.npmmirror.com corepack prepare pnpm@11.28.5 --activate
 ```
 
 Undo: nothing persists apart from the pnpm it downloaded. Node.js 25 and newer no longer ship

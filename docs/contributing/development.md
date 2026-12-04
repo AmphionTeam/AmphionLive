@@ -154,7 +154,8 @@ The declared versions disagree:
 | Rust | `rust-version` 1.82, edition 2021 | `harness/audio-io/crate/Cargo.toml`; no `rust-toolchain` file; releases build with the current stable |
 | Python | 3.12 | The model server (`model_serving/scripts/setup_env.sh`) and the `model` job in `ci.yml`; `tests/amphionlive1-contract.test.ts` runs `python3` with the standard library only |
 
-In practice, use Node.js 22.19 or newer (CI tests 22 and 24) and pnpm 9 or newer. The
+In practice, use Node.js 22.19 or newer (CI tests 22 and 24) and the pnpm version pinned in
+`package.json` (pnpm 11.28.5). The
 sidecar ships only for `linux-x64` (built against glibc 2.31) and `darwin-arm64`.
 
 ## README screenshots and the setup animation

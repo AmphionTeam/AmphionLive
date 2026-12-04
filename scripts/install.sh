@@ -17,6 +17,12 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 NODE_MIN=22.19.0
 PNPM_MIN=9.0.0
 CARGO_MIN=1.82.0
+DSH_MIN=0.2.0-rc.2
+# The pnpm this checkout is built and tested with. package.json pins it in "packageManager",
+# so corepack and pnpm/action-setup pick it up without being told; read it here so the script
+# installs the same version it was tested with.
+PNPM_PIN="$(sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"pnpm@\([^"]*\)".*/\1/p' "$REPO/package.json" 2>/dev/null | head -1)"
+[[ -n "$PNPM_PIN" ]] || PNPM_PIN=11.28.5
 KNOWN_HOSTS="pi claude codex dsh web"
 
 HOSTS=()
@@ -291,6 +297,9 @@ fi
 
 say ""
 say "Hosts: ${HOSTS[*]}    voice model: $([[ $VOICE == codex ]] && echo gpt-live-1-codex || echo amphionlive-1)    mirror: ${MIRROR:-none}"
+if [[ -z "$MIRROR" ]] && has npm && [[ "$(npm config get registry 2>/dev/null || true)" == *registry.npmjs.org* ]]; then
+  say "  Slow or blocked network? --mirror cn uses the mainland China mirrors for this run only (docs/get-started/mirrors.md)."
+fi
 
 # ---------------------------------------------------------------- mirrors (this run only)
 
@@ -466,7 +475,11 @@ pnpm_check() {
     v="$(pnpm --version 2>/dev/null || true)"
     if [[ -n "$v" ]] && version_ge "$v" "$PNPM_MIN"; then
       PNPM_MAJOR="${v%%.*}"
-      ok "pnpm $v"
+      if [[ "$PNPM_MAJOR" == "${PNPM_PIN%%.*}" ]]; then
+        ok "pnpm $v"
+      else
+        ok "pnpm $v (this checkout is built with pnpm $PNPM_PIN; \`corepack enable pnpm\` uses it)"
+      fi
       return 0
     fi
     bad "pnpm ${v:-?} is older than $PNPM_MIN"
@@ -480,18 +493,18 @@ if ! pnpm_check; then
   if $NODE_OK; then
     NODE_BIN_DIR="$(dirname "$(command -v node)")"
     if [[ -w "$NODE_BIN_DIR" ]] && has corepack; then
-      if confirm "Enable pnpm 9 with corepack (writes a pnpm shim next to node in $NODE_BIN_DIR; no sudo)?"; then
-        run corepack enable pnpm && run corepack prepare pnpm@9 --activate && installed=true
+      if confirm "Enable pnpm $PNPM_PIN with corepack (writes a pnpm shim next to node in $NODE_BIN_DIR; no sudo)?"; then
+        run corepack enable pnpm && run corepack prepare "pnpm@$PNPM_PIN" --activate && installed=true
       fi
     elif [[ -w "$NODE_BIN_DIR" ]] && has npm; then
-      if confirm "Install pnpm 9 with npm (npm install -g pnpm@9, into $NODE_BIN_DIR; no sudo)?"; then
-        run npm install -g pnpm@9 && installed=true
+      if confirm "Install pnpm $PNPM_PIN with npm (npm install -g pnpm@$PNPM_PIN, into $NODE_BIN_DIR; no sudo)?"; then
+        run npm install -g "pnpm@$PNPM_PIN" && installed=true
       fi
     else
       if has corepack; then
         SUDO_CMDS+=("${SUDO}corepack enable pnpm   # or use a Node.js version manager, whose folders need no sudo")
       else
-        SUDO_CMDS+=("${SUDO}npm install -g pnpm@9   # or use a Node.js version manager, whose folders need no sudo")
+        SUDO_CMDS+=("${SUDO}npm install -g pnpm@$PNPM_PIN   # or use a Node.js version manager, whose folders need no sudo")
       fi
     fi
   fi
@@ -504,11 +517,11 @@ if ! pnpm_check; then
       todo "pnpm is still not on PATH: open a new shell and run this script again"
     fi
   elif $installed; then
-    done_ "Would enable pnpm 9"
-    PNPM_MAJOR=9
+    done_ "Would enable pnpm $PNPM_PIN"
+    PNPM_MAJOR="${PNPM_PIN%%.*}"
   else
     MISSING=$((MISSING + 1))
-    todo "Install pnpm 9 or newer: corepack enable pnpm && corepack prepare pnpm@9 --activate (or npm install -g pnpm@9)"
+    todo "Install pnpm $PNPM_PIN: corepack enable pnpm && corepack prepare pnpm@$PNPM_PIN --activate (or npm install -g pnpm@$PNPM_PIN)"
   fi
 fi
 
@@ -853,6 +866,21 @@ dsh_running() {
   fi
 }
 
+# The desktop app's version, when it can be found. The host plugin pins
+# @deepseek-ai/dsh-typert-protocol, so an older app loads it and fails later, at the first
+# voice session, where it is much harder to diagnose.
+dsh_version() {
+  local app v
+  if [[ $OS == darwin ]]; then
+    for app in "/Applications/DeepSeek Harness.app" "$HOME/Applications/DeepSeek Harness.app"; do
+      [[ -f "$app/Contents/Info.plist" ]] || continue
+      v="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist" 2>/dev/null || true)"
+      [[ -n "$v" ]] && { printf '%s\n' "$v"; return 0; }
+    done
+  fi
+  return 1
+}
+
 setup_dsh() {
   section "DSH"
   local profile="${DSH_PROFILE:-$HOME/.dsh/profiles/desktop}"
@@ -862,6 +890,18 @@ setup_dsh() {
     warn "no DSH profile at $profile"
     todo "DSH: install the desktop app, launch it once so it creates its profile, quit it fully, then run this script again with --host dsh (another profile: DSH_PROFILE=<folder>)"
     return
+  fi
+  local dv
+  if dv="$(dsh_version)"; then
+    if version_ge "$dv" "$DSH_MIN"; then
+      ok "DeepSeek Harness $dv"
+    else
+      bad "DeepSeek Harness $dv is older than $DSH_MIN"
+      todo "DSH: update the DeepSeek Harness desktop app to $DSH_MIN or newer, then run this script again with --host dsh"
+      return
+    fi
+  else
+    warn "could not read the DeepSeek Harness version; it needs $DSH_MIN or newer"
   fi
   local state
   state="$(node -e '

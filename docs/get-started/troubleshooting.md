@@ -34,6 +34,7 @@ microphone. A failed retry shows the retry's reason. The code side is in
 | The build stops in `opusic-sys` asking whether `cmake` is installed | Install CMake and a C toolchain ([from-source.md, step 1](from-source.md#1-system-packages)). |
 | Cargo says a package `cannot be built because it requires rustc <version> or newer` | Run `rustup update`. The build uses `~/.cargo/bin/cargo` whenever it exists, even when another `cargo` comes first on `PATH`. |
 | `pnpm --dir harness/hosts/codex-cli link --global` cannot find the global bin directory | Run `pnpm setup`, open a new shell, and link again. |
+| The first `pnpm install` looks frozen for minutes, with no output after `Scope: all … workspace projects` | pnpm 11 verifies the lockfile against its supply-chain policies before installing, one registry request per entry, and prints nothing while it does. On a slow registry that took over three minutes for 553 entries. Wait for it, or use the npm mirror ([mirrors.md](mirrors.md#npm-and-pnpm)), or run `./scripts/install.sh --mirror cn`. |
 | Warnings about the other platform's sidecar package during `pnpm install` | Expected: each sidecar package installs only on its own platform. |
 | A host still behaves like before after `git pull` | Build output is not tracked by git. Run `pnpm install`, `pnpm build` and `pnpm audio:package`, then restart the host ([from-source.md, Update](from-source.md#update)). |
 

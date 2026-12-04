@@ -81,4 +81,4 @@ Recording sessions and exporting them as data.
 | --- | --- |
 | [recording/README.md](recording/README.md) | What recording covers, data governance, access to the model |
 | [recording/datasets.md](recording/datasets.md) | `/live record`, session exports, dataset formats |
-| [Full-Duplex-Coding-Bench](https://github.com/petrichor20211/Full-Duplex-Coding-Bench) | The voice benchmark, in its own repository; it drives LiveCode sessions and picks the commit to measure |
+| Full-Duplex-Coding-Bench | The voice benchmark, in its own private repository; it drives LiveCode sessions and picks the commit to measure |

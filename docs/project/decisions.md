@@ -175,7 +175,7 @@ purpose.
 
 ## 2026-10-22: Release host packages to GitHub Packages with the shared code bundled
 
-- **Decision:** Each host ships as one package under `@petrichor20211`, plus one sidecar
+- **Decision:** Each host ships as one package under `@amphionteam`, plus one sidecar
   package per platform, with the unpublished workspace packages bundled in by
   `scripts/stage-release.mjs` (dynamic imports kept as separate chunks); GitHub Packages
   serves them to people with repository access, not the public npm registry. Package names
@@ -196,7 +196,7 @@ purpose.
 ## 2026-10-21: The voice benchmark lives in its own repository
 
 - **Decision:** The voice benchmark moved to its own repository, now
-  [Full-Duplex-Coding-Bench](https://github.com/petrichor20211/Full-Duplex-Coding-Bench),
+  Full-Duplex-Coding-Bench (a private repository),
   which picks the LiveCode commit to measure and is never started from LiveCode's CI or
   pull requests; `tools/lib/voice-session.mjs` stays as its driver, with additive-only
   exports.
@@ -270,7 +270,7 @@ purpose.
 ## 2026-10-10: Plans live on the roadmap project, history in commits
 
 - **Decision:** Planning moved from `docs/ROADMAP.md` to the GitHub
-  [roadmap project](https://github.com/users/petrichor20211/projects/2/views/1), the docs
+  roadmap project, the docs
   describe the current state, and shipped changes live in the commit history; on
   2026-10-14 agent instructions and the changelog followed, local to each checkout and out
   of version control.

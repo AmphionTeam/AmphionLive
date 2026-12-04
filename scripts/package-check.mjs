@@ -1,5 +1,5 @@
 // Installs each published plugin package the way a user does, from a registry that
-// serves the @petrichor20211 scope (here a local stand-in for GitHub Packages) with
+// serves the @amphionteam scope (here a local stand-in for GitHub Packages) with
 // everything else from the npm registry, and checks it loads:
 //
 // - Pi: the extension registers /live, and loading it starts nothing of the sidecar;

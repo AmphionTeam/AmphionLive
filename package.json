@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "description": "AmphionLive: a framework for full-duplex voice conversations, real-time interaction and agent integration",
   "private": true,
+  "packageManager": "pnpm@11.28.5",
   "type": "module",
   "scripts": {
     "build": "pnpm -r run build",

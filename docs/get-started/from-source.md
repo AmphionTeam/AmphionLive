@@ -101,7 +101,8 @@ pactl info | grep "Server Name"    # Linux: names the PulseAudio or PipeWire ser
 
 ## 2. Node.js and pnpm
 
-Install Node.js 22.19 or newer and pnpm 9 or newer. Any Node.js version manager works; with
+Install Node.js 22.19 or newer and pnpm. `package.json` pins the pnpm version in
+`packageManager`, so `corepack enable pnpm` installs that one. Any Node.js version manager works; with
 [fnm](https://github.com/Schniz/fnm) (behind a slow network, see
 [mirrors.md](mirrors.md#nodejs)):
 
@@ -111,10 +112,10 @@ curl -fsSL https://fnm.vercel.app/install | bash
 fnm install 22
 fnm default 22
 corepack enable
-corepack prepare pnpm@9 --activate
+corepack prepare pnpm@11.28.5 --activate
 node --version                                    # v22.19.0 or newer
 node -p "process.platform + '-' + process.arch"   # linux-x64 or darwin-arm64
-pnpm --version                                    # 9 or newer
+pnpm --version                                    # 11.28.5, the pinned version
 ```
 
 ## 3. Rust
@@ -218,8 +219,8 @@ Put the plugin's commands on your `PATH`, then register the plugin with Codex CL
 under `$CODEX_HOME/plugins/cache/livecode/`.
 
 ```bash
-pnpm --dir harness/hosts/codex-cli link --global   # pnpm 9 and 10; run `pnpm setup` first if pnpm asks for PNPM_HOME
-# pnpm 11 and newer reject the line above; use: pnpm add --global ./harness/hosts/codex-cli
+pnpm add --global ./harness/hosts/codex-cli   # the pinned pnpm 11; run `pnpm setup` first if pnpm asks for PNPM_HOME
+# pnpm 10 and older: pnpm --dir harness/hosts/codex-cli link --global
 livecode-codex install
 which livecode-codex-host livecode-codex-hook     # both resolve
 codex plugin list                                 # lists livecode-codex@livecode as installed, enabled
