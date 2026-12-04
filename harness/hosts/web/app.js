@@ -2636,19 +2636,21 @@ function pastedVoiceName(value) {
   return /\.(?:wav|mp3|m4a|aac|ogg|opus|flac|webm)$/.test(said) || /\b(?:clone|cloned|pasted|paste|clip|audio|sample)\b/.test(said);
 }
 
-const BUILD_REQUEST = /\b(?:build|make|create|code|write|develop|design)\b|做一个|做个|写一个|写个|开发|搭一个|搭个|建一个|创建|生成一个/i;
+const SWITCH_ASKED = /\b(?:switch|scene|scenes|go (?:back )?to|take me to|open (?:the )?)\b|切换|切到|换到|换成|场景|打开|回到|去(?:到)?/i;
 
 /**
- * A scene switch the model reached for when the user asked to build something here: a call in a build scene (or the
- * user's own folder) with an agent to build it, whose latest words ask to build or make something and do not name the
- * scene it chose.
+ * A scene switch the user did not ask for, in a scene the agent builds in: the call is in a build scene (or the user's
+ * own folder) with an agent attached, and the user's latest words, spoken or typed, neither name the scene nor ask to
+ * switch. The model reached for a scene when asked to build or change something here: "build a game" went to Robot
+ * Yard, a pasted spec for voice control to Voice Cloning and to a stray folder (2026-12-04).
  */
-function buildRequestHere(current, entry) {
+function unaskedSwitch(current, entry) {
   const here = current?.plan?.target?.workspace;
   if (!current?.computer || !here || (here.kind !== 'build' && here.source !== 'local')) return false;
-  const heard = String(current.lastUserText ?? '');
-  if (!BUILD_REQUEST.test(heard)) return false;
-  const lower = heard.toLowerCase();
+  const typed = (current.session?.userTexts ?? []).filter(item => !item.note).slice(-2).map(item => item.text);
+  const said = [current.lastUserText ?? '', ...typed].join('\n');
+  if (SWITCH_ASKED.test(said)) return false;
+  const lower = said.toLowerCase();
   const names = [entry.name, entry.title].filter(Boolean).map(id => String(id).toLowerCase());
   return !names.some(id => lower.includes(id) || lower.includes(id.replace(/[-_]/g, ' ')));
 }
@@ -4030,8 +4032,9 @@ const appToolApi = {
       const entry = known.find(scene => is(scene.name) || is(scene.title)) ?? guessScene(said, known);
       if (!entry) return {error: `unknown scene; one of ${appToolChoices().scenes.join(', ')}`};
       // "Build me a game" in a build scene is work for the backend, not a trip to a game scene the words happen to match.
-      if (buildRequestHere(call, entry)) return {error: 'the user asked to build something new, not to change scene: hand '
-        + 'their request to the backend with delegate, in their words, and stay in this scene'};
+      if (unaskedSwitch(call, entry)) return {error: 'the user did not ask to change scene: what they asked for here (build, '
+        + 'add or change something) is work for the backend: hand their request to it with delegate, in their words, and '
+        + 'stay in this scene'};
       const scene = entry.name;
       const before = sceneChoice();
       if (entry.kind === 'plain') pickScene();
@@ -4609,7 +4612,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v108';
+const WEB_VERSION = 'v109';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
