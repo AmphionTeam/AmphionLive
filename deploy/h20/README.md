@@ -255,6 +255,14 @@ Then on 2026-12-04 (17:50 CST), approved by Jiaqi ("yes. push. merge approve"): 
 - No workspaces restart (catalog and seeds unchanged). Config backup: `/etc/nginx/livecode-https.conf.bak-20261204-web12`;
   notes in `operations/web-20261204-3/`.
 
+Then on 2026-12-04 (20:05 CST), approved by Jiaqi ("allow to push, deploy"): `/app/` and the three catalogs →
+`/var/www/amphionlive-1.0-web-20261204-4`, built from `d714721` (main `2d23596`, web v96, `livecode-app-v96-h20`).
+- A scene's page opens with Delegation off. Picking a game recommends Delegation off, and the page used to open only
+  with it on, so Robot Yard and Voice Cloning answered every tool with "the page is not open".
+- `-3` matched its build except the hand-edited catalog; `-4` carries that live catalog unchanged again.
+- No workspaces restart. Config backup: `/etc/nginx/livecode-https.conf.bak-20261204-web13`; notes and the switch
+  script in `operations/web-20261204-4/`.
+
 To roll back to the 2026-11-30 release: `sudo cp -a /etc/nginx/livecode-https.conf.bak-20261201-web2
 /etc/nginx/conf.d/livecode-https.conf && sudo nginx -t && sudo systemctl reload nginx`.
 
