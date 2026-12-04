@@ -2348,7 +2348,8 @@ function connect(current, credential) {
     renderCallPrompt(current, info);
     // A scene the call switched to: the model hears what is there now and greets the user in it (sceneOpener).
     if (current.opener) {
-      session.sendText(current.opener);
+      // Answered, but a note to the agent on this computer: never attached to a hand-off (paste-refs.js).
+      if (session.sendText(current.opener) && session.userTexts?.length) session.userTexts.at(-1).note = true;
       current.opener = '';
     }
     if (current.voice === 'clone' && info.voice !== 'clone')
@@ -2708,11 +2709,12 @@ function restoreScene(saved) {
 /**
  * Fresh context for a site or a game the call switched to: what is on screen now, and a greeting of one sentence. A
  * switch has no connection greeting, so the new conversation would wait in silence. Sent as the first thing the model
- * reads there; not in a build scene (its agent would get the text) nor on a store's line (the store answers itself).
+ * reads there, in a site or a game, with an agent attached or not (Delegation on: the agent never gets it); not in a
+ * build scene nor on a store's line (the store answers itself).
  */
 function sceneOpener(plan) {
   const workspace = plan.target.workspace;
-  if (plan.service || !workspace || !plan.pageToolsOnly) return '';
+  if (plan.service || !workspace || !(workspace.game || workspace.pages?.length)) return '';
   const zh = plan.promptLanguage === 'zh';
   const title = spokenTitle(workspace);
   if (workspace.game) {
@@ -4633,7 +4635,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v113';
+const WEB_VERSION = 'v114';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
