@@ -257,7 +257,7 @@ The shared configuration sets `thinker_base: pretrained`, matching this checkpoi
 `talker_from` to V2 checkpoint-14000 (`bridge.pt` and `dots_core.pt`). Missing donor files fail loading rather than
 falling back to released dots.tts. It also records the
 37-frame fusion window, header mode and one-frame speech delay. The server automatically uses yield threshold
-**0.03**, window **3**, a three-frame speech gate and **real** readout.
+**0.005** (the AmphionLive-1.0 release setting; V4.1 checkpoint-6000 was tuned at 0.03), window **3**, a three-frame speech gate and **real** readout.
 
 From your checkout's `model_serving/`, reuse the existing server environment and dots source:
 
@@ -306,7 +306,7 @@ donor is required to use the selected trained Talker. From
 CKPT="$PWD/checkpoint-6000-v4.1" bash scripts/start_server.sh --config "$PWD/model-v4.1-6000.yaml"
 ```
 
-`--decode-preset auto` selects V4.1's threshold **0.03**, window **3**, three-frame speech gate and start bias
+`--decode-preset auto` selects threshold **0.005** (the release setting since 2026-12-04; V4.1's tuning was 0.03), window **3**, three-frame speech gate and start bias
 **−1.5** in frames **10–38**; `--yield-readout auto` selects **real**. Explicit flags override the preset.
 The base package was verified by size and whole-file COS CRC64 on 2026-11-16; the V2-14000 donor and
 updated deployment package were added on 2026-11-17. `manifest-v4.1-6000.json` records the current files,
@@ -354,7 +354,7 @@ tuned, and how to tune one for a new checkpoint: [tuning/README.md](tuning/READM
 | `--prompt-language zh` | `en` | Select the system prompt language for new calls. A client may set `prompt_language` to `en` or `zh` in `session.start`. The server echoes the selection in `session.ready`. Both Q&A and delegation support this setting. |
 | `--memory-tool` | off | Include the `memory` tool in delegation prompts. Batched QA can also expose it when `--qa-assistant-prompt` is enabled. Explicit `without_tools` exclusions still apply to delegation calls. This flag controls tool availability in the prompt. |
 | `--opening-pad-bias` | off | Batched server only. A stronger start bias (e.g. `-3.5`) used instead of `--start-pad-bias` until the session's first reply, then the usual bias. A lone opening "hello" otherwise waits 6–12 s for an answer; on 13 replayed calls `-3.5` brought the first reply to 2.5–3.1 s without changing later turns (a whole-call `-3.5` tripled the replies of a 70 s call). Side effect: a long pause inside the opening sentence can draw an "ok, go on". |
-| `--yield-window 3 --yield-threshold 0.25` | v3 (v4.1: `3`, `0.03`) | Stop talking (yield) when the combined yield probability of the last 3 frames, 1 − Π(1 − p), reaches the threshold. |
+| `--yield-window 3 --yield-threshold 0.25` | v3 (v4.1 and the AmphionLive-1.0 release: `3`, `0.005`) | Stop talking (yield) when the combined yield probability of the last 3 frames, 1 − Π(1 − p), reaches the threshold. |
 | `--yield-readout auto` | `real` | V4.1's yield head also has a learned null state for the Thinker's, read in training on dropped frames. On text-writing frames `null` reads it instead of the Thinker state and `either` takes the larger of the two probabilities; other frames always read the Thinker state. On V4.1's held-out sessions the null state added false stops without catching more barge-ins, so `auto` reads the Thinker state. |
 | `--min-user-speech-frames 0` | v3 (v4.1: `3`) | A stop needs this many 80 ms blocks of user speech (microphone energy, one quiet block tolerated), like a VAD cascade's barge-in; a cough or a short word does not cut the reply. V4.1's low threshold relies on it: without it, false stops more than double. |
 | `--yield-speech-grace-frames 0` | v3 (v4.1: `3`) | Keep confirmed user speech valid within the same reply for up to this many additional 80 ms frames. A fresh score must still cross the yield threshold. Explicit `0` disables the grace period. |

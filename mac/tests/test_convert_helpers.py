@@ -88,7 +88,7 @@ def test_spec_parses_17b_4b_and_9b_manifests(tmp_path: Path) -> None:
                     "talker_has_trained_weights": has_trained,
                     "decode_preset": {
                         "yield_readout": "null",
-                        "yield_threshold": 0.03,
+                        "yield_threshold": 0.005,
                         "yield_window": 3,
                         "min_user_speech_frames": 3,
                     },
@@ -100,7 +100,7 @@ def test_spec_parses_17b_4b_and_9b_manifests(tmp_path: Path) -> None:
         assert spec.model_type == mt
         assert spec.hidden_size == hs
         assert spec.vocab_size == vs
-        assert spec.decode_preset.yield_threshold == 0.03
+        assert spec.decode_preset.yield_threshold == 0.005
         assert spec.decode_preset.yield_window == 3
 
 

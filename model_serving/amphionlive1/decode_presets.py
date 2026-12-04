@@ -23,7 +23,9 @@ DECODE_PRESETS = {
     # stopped within 1.6 s (0.87 s on average), 0.07 stops a minute on distractors and backchannels, 87% of
     # recorded turns answered. The 3-block speech gate is what keeps the low threshold off distractors.
     # Hold that gate for 240 ms within the same reply so a late score can still trigger a stop.
-    'v4.1': {'yield_threshold': 0.03, 'yield_window': 3, 'min_user_speech_frames': 3, 'start_pad_bias': -1.5,
+    # The AmphionLive-1.0 release checkpoints (V4.3) stop at 0.005, as the hosted service and the web client do since
+    # 2026-12-04; 0.03 was V4.1 checkpoint-6000's tuning.
+    'v4.1': {'yield_threshold': 0.005, 'yield_window': 3, 'min_user_speech_frames': 3, 'start_pad_bias': -1.5,
              'bias_window': [10, 38], 'yield_speech_grace_frames': 3},
 }
 

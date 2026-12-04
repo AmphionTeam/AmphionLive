@@ -48,7 +48,7 @@ def test_spec_and_contract_load() -> None:
     assert spec.encoder_prime_frames == 76
     assert spec.user_frame_lag == 1
     assert spec.decode_preset.yield_readout == "null"
-    assert abs(spec.decode_preset.yield_threshold - 0.03) < 1e-9
+    assert abs(spec.decode_preset.yield_threshold - 0.005) < 1e-9
     assert spec.decode_preset.yield_window == 3
     contract = FrontendContract.from_file(
         spec.frontend_contract_path, expected_sha256=spec.frontend_contract_sha256

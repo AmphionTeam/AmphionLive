@@ -156,7 +156,7 @@ class YieldAudioSpec:
 @dataclass(frozen=True, kw_only=True)
 class DecodePresetSpec:
     yield_readout: YieldReadoutMode = "null"
-    yield_threshold: float = 0.03
+    yield_threshold: float = 0.005
     yield_window: int = 3
     min_user_speech_frames: int = 3
     yield_speech_grace_frames: int = 3
@@ -215,7 +215,7 @@ DECODE_PRESET_V3 = DecodePresetSpec(
 
 DECODE_PRESET_V4_1 = DecodePresetSpec(
     yield_readout="null",
-    yield_threshold=0.03,
+    yield_threshold=0.005,
     yield_window=3,
     min_user_speech_frames=3,
     yield_speech_grace_frames=3,
