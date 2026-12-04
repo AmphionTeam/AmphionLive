@@ -218,7 +218,7 @@ a plain build from `b177891` (main `6717078`, service worker `livecode-app-v93-h
 - A call from Help answers through read_help, so the page opens each topic as it is spoken; Help opened during another
   call adds read_help to it. Help's lead gives an example question. A backend the page last heard as offline is asked
   about again (and a stopped workspace reconnected) before Start sends the user to Settings.
-- Voice Cloning (声音克隆, nine voices plus Morgan Freeman) joins the online catalog after Robot Yard; its seed and
+- Voice Cloning (声音克隆) joins the online catalog after Robot Yard; its seed and
   manifest entry are in `operations/public-workspaces-20261123/demos/workspaces`. The workspace service now runs from
   another session's `releases/fourhz-service-8ef2d5e-20261204` (drop-in `70-fourhz-service.conf`), whose `demos` links to
   the same seeds. `livecode-workspaces` was restarted at 0 sessions.
@@ -228,6 +228,16 @@ a plain build from `b177891` (main `6717078`, service worker `livecode-app-v93-h
 - Still English-only or Chinese-only online: the fourhz.ai and AmphionTeam scene pictures are English screenshots in
   both languages (only Blank has a Chinese picture, `SCENE_DETAILS` in app.js), and this layer's admin console, call
   records, device page, API guide and prompt lab are Chinese only (no i18n).
+
+Then on 2026-12-04 (17:23 CST), approved by Jiaqi ("allow push and restart"): `/app/` and the three catalogs →
+`/var/www/amphionlive-1.0-web-20261204-2`, a plain build from `5471877` (main `dab7b37`, still v93).
+- Voice Cloning names no one: Actor A, President A–C and Vice President A (演员 A、总统 A–C、副总统 A), nine voices. The
+  online catalog entry follows main's labels and voice lines, and the seed in `operations/public-workspaces-20261123`
+  is main's folder exactly; `livecode-workspaces` was restarted at 0 sessions.
+- The live catalog and seed hold none of the old names. The previous seed and manifest are kept in
+  `operations/web-20261204-2/` on H20, and `-1`'s catalog still has them; account copies made from the `-1` seed keep
+  the old files until Reset.
+- Config backup: `/etc/nginx/livecode-https.conf.bak-20261204-web11`.
 
 To roll back to the 2026-11-30 release: `sudo cp -a /etc/nginx/livecode-https.conf.bak-20261201-web2
 /etc/nginx/conf.d/livecode-https.conf && sudo nginx -t && sudo systemctl reload nginx`.
