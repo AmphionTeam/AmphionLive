@@ -2605,7 +2605,7 @@ function sceneOpener(plan) {
   const zh = plan.promptLanguage === 'zh';
   const title = spokenTitle(workspace);
   if (workspace.game) {
-    // What the user can do there, in the scene's own words (Robot Yard: where to send the robot; Change my voice:
+    // What the user can do there, in the scene's own words (Robot Yard: where to send the robot; Voice Cloning:
     // which voice to ask for), else how to play.
     const can = workspace.interact?.trim();
     return zh ? `（通话切换到了「${title}」，就在对话旁边。用一句话跟用户打个招呼，${can ? `说说可以怎么用：${can}` : '说说怎么玩。'}）`
@@ -3983,14 +3983,14 @@ async function runGameTool(current, session, frame) {
   }
   // A call the game refused (bad arguments, no path) changed nothing: the model may try again, twice.
   if (!reading && result.ok === false && (current.gameRetries = (current.gameRetries ?? 0) + 1) <= 2) current.gameActed = false;
-  // A voice the page hands over (the change-voice demo: voice_clip, the clip as a Blob): the call speaks in it.
+  // A voice the page hands over (the voice-cloning demo: voice_clip, the clip as a Blob): the call speaks in it.
   if (result.ok !== false && result.voice_clip instanceof Blob) return useClipVoice(current, session, frame, result, started);
   session.sendToolResult(JSON.stringify(result));
   toolCaption(frame, {state: result.ok === false ? 'failed' : 'done', result, ms: performance.now() - started});
 }
 
 /**
- * A page tool's answer with a voice clip (voice_clip, a Blob: the change-voice demo): the call speaks in it from the next
+ * A page tool's answer with a voice clip (voice_clip, a Blob: the voice-cloning demo): the call speaks in it from the next
  * reply, as with a pasted clip, and the model's answer waits for the server's confirmation (holdVoiceResult). The voice
  * is this call's alone: Settings keep their voice and clone, so the next call starts as before.
  */

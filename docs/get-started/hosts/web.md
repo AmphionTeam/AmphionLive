@@ -121,10 +121,10 @@ reloads the page, so it is unavailable during a call. Product and host names (Am
 Pi, Claude Code, Codex CLI, DSH) are never translated.
 
 Under **Scenes**, a source checkout includes **fourhz.ai**,
-**机器人仓库** (Robot Yard), **换个声音** (Change my voice) and **空白项目** (Blank Project). All four can be
+**机器人仓库** (Robot Yard), **声音克隆** (Voice Cloning) and **空白项目** (Blank Project). All four can be
 previewed as soon as the page starts. With an AmphionLive model server, voice can browse
 fourhz.ai (a copy of 4Hz's site: its products, pricing and the API docs of each product, 32 pages it
-can open, read and search) and play Robot Yard using their built-in tools. On Change my voice, ask for one of
+can open, read and search) and play Robot Yard using their built-in tools. On Voice Cloning, ask for one of
 its voices by name or by its place on the list ("use Donald Trump's voice", "the first one"): the call speaks in
 it from the next reply, and "go back to your own voice" returns to the default. The blank project is a
 working copy in `~/AmphionLive/blank`, made from the starter the first time it is shown: with Delegation

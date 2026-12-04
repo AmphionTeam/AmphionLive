@@ -127,7 +127,7 @@ describe('serve.mjs', () => {
     const catalog = await fetch(`${base}/demo/workspaces`).then(response => response.json());
     expect(catalog.read_only).toBe(true);
     expect(catalog.workspaces.map((workspace: {name: string}) => workspace.name)).toEqual([
-      'fourhz', 'robot-yard', 'change-voice', 'blank',
+      'fourhz', 'robot-yard', 'voice-cloning', 'blank',
     ]);
     expect(catalog.preview_port).not.toBe(port);
     const preview = `http://127.0.0.1:${catalog.preview_port}`;
@@ -140,7 +140,7 @@ describe('serve.mjs', () => {
       .then(response => response.json());
     expect(tools).toContainEqual(expect.objectContaining({name: 'move_robot'}));
     // The voice demo's clips are served to its page as audio.
-    const clip = await fetch(`${preview}/change-voice/voices/donald-trump.mp3`);
+    const clip = await fetch(`${preview}/voice-cloning/voices/donald-trump.mp3`);
     expect([clip.status, clip.headers.get('content-type')]).toEqual([200, 'audio/mpeg']);
     expect((await clip.arrayBuffer()).byteLength).toBeGreaterThan(10_000);
     expect((await fetch(`${base}/demo/workspaces/blank/reset`, {method: 'POST'})).status).toBe(405);

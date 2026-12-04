@@ -1,4 +1,4 @@
-// Change my voice: the voices the assistant can speak in on this call. The voice model picks one with use_voice
+// Voice Cloning: the voices the assistant can speak in on this call. The voice model picks one with use_voice
 // (tools.json); the page answers with the voice's clip (`voice_clip`, the MP3 as a Blob), and the web app around it
 // switches the call's voice to that clip from the next reply, as it does with a clip the user pastes. The web app
 // posts {type: 'amphion.tool', id, name, arguments} and gets back {type: 'amphion.tool.result', id, result}.
@@ -14,6 +14,8 @@ const VOICES = [
     about: {en: 'Lively, like a cartoon', zh: '活泼，像动画角色'}, also: ['anime', 'cartoon', '动漫', '二次元', '动画']},
   {id: 'whisper', group: 'general', name: {en: 'Whisper', zh: '耳语'},
     about: {en: 'Soft and breathy', zh: '轻声细语'}, also: ['whisper', '耳语', '悄悄话', '轻声']},
+  {id: 'morgan-freeman', group: 'general', name: {en: 'Morgan Freeman', zh: '摩根·弗里曼'},
+    about: {en: 'Actor and narrator', zh: '演员、旁白'}, also: ['morgan', 'freeman', '摩根', '弗里曼']},
   {id: 'donald-trump', group: 'politicians', name: {en: 'Donald Trump', zh: '唐纳德·特朗普'},
     about: {en: '45th and 47th U.S. president', zh: '美国第 45、47 任总统'}, also: ['trump', '特朗普', '川普']},
   {id: 'barack-obama', group: 'politicians', name: {en: 'Barack Obama', zh: '巴拉克·奥巴马'},
@@ -38,7 +40,7 @@ const LANG = (() => {
 
 const TEXT = {
   en: {
-    title: 'Change my voice',
+    title: 'Voice Cloning',
     lead: 'On a call, ask the assistant for a voice by its name or its place on the list:',
     says: ['“Use Donald Trump’s voice”', '“Switch to the first voice on the list”', '“Go back to your own voice”'],
     general: 'Voices',
@@ -50,7 +52,7 @@ const TEXT = {
     footnote: 'Each voice is cloned from a short public clip for a research demo: it is not the person speaking.',
   },
   zh: {
-    title: '换个声音',
+    title: '声音克隆',
     lead: '通话时，按名字或列表位置让助手换声音：',
     says: ['「换成特朗普的声音」', '「换成列表里的第一个声音」', '「换回你原来的声音」'],
     general: '常用声音',
@@ -146,8 +148,8 @@ function findVoice(said) {
   return place ? group[place - 1] : undefined;
 }
 
-const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth'];
-const CARDINALS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
+const CARDINALS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 
 /** A place on a list of `count`: "3", "#3", "number three", "the third", "第三个", "三号", "the last". */
 function placeIn(text, count) {
@@ -158,9 +160,9 @@ function placeIn(text, count) {
     n = ORDINALS.findIndex(word => new RegExp(`\\b${word}\\b`).test(text)) + 1;
   } else {
     const spoken = new RegExp(`\\b(?:number|no\\.?)\\s+(${CARDINALS.join('|')})\\b`).exec(text);
-    const chinese = /第\s*([一二三四五六七八九])|([一二三四五六七八九])\s*号/.exec(text);
+    const chinese = /第\s*([一二三四五六七八九十])|([一二三四五六七八九十])\s*号/.exec(text);
     if (spoken) n = CARDINALS.indexOf(spoken[1]) + 1;
-    else if (chinese) n = '一二三四五六七八九'.indexOf(chinese[1] ?? chinese[2]) + 1;
+    else if (chinese) n = '一二三四五六七八九十'.indexOf(chinese[1] ?? chinese[2]) + 1;
   }
   return n >= 1 && n <= count ? n : undefined;
 }
