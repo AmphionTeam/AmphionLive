@@ -77,12 +77,11 @@ export const PLUGINS = {
     description: 'LiveCode voice sessions for Claude Code',
     // Built beside the mod's protocol file, so the host is dist/src/host.js in the checkout.
     entries: ['src/host.js'],
-    // The package root is the Claude Code plugin; its mod finds the host in dist/.
+    // The package root is the Claude Code plugin; its mod finds the host in dist/. The whole
+    // hooks folder ships, so a module the mod imports cannot be left out.
     copy: {
       '.claude-plugin/plugin.json': 'plugin/.claude-plugin/plugin.json',
-      'hooks/hooks.json': 'plugin/hooks/hooks.json',
-      'hooks/register.tsx': 'plugin/hooks/register.tsx',
-      'hooks/protocol.ts': 'plugin/hooks/protocol.ts',
+      hooks: 'plugin/hooks',
       'types/index.d.ts': 'plugin/types/index.d.ts',
     },
     provided: [],
