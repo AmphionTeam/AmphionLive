@@ -239,6 +239,22 @@ Then on 2026-12-04 (17:23 CST), approved by Jiaqi ("allow push and restart"): `/
   the old files until Reset.
 - Config backup: `/etc/nginx/livecode-https.conf.bak-20261204-web11`.
 
+Then on 2026-12-04 (17:50 CST), approved by Jiaqi ("yes. push. merge approve"): `/app/` and the three catalogs →
+`/var/www/amphionlive-1.0-web-20261204-3`, built from `bd4482c` (main `7a22564`, web v95, `livecode-app-v95-h20`).
+- The delegation card says when the picked scene runs without hand-offs; the Delegation switch is the user's, and a
+  picked scene only recommends a value.
+- **Hand-merged catalog:** at 17:24:28 another session edited `-2/workspaces-catalog.json` in place for its workspace
+  service `releases/fourhz-native-110f6d1-1796376264` (top-level `fourhz_scene_protocol: 1`, per-scene `kind` and
+  `tools`). `-3` carries that live file unchanged (this build's catalog equalled `-2`'s build). The deploy layer does not
+  produce those fields: the next plain build drops them unless they come into `workspaces-catalog.online.json` or
+  `build-web.mjs`, so merge the live catalog again before a switch.
+- That service also loads its seeds from its own copy, `releases/fourhz-native-110f6d1-1796376264/demos` (identical to
+  `operations/public-workspaces-20261123/demos` at the time), not through the old symlink: a seed change needs both.
+- The five voice-cloning account copies made from the old seed (all unedited) now hold main's seed; backups and
+  rollback are in `operations/web-20261204-2/` on H20.
+- No workspaces restart (catalog and seeds unchanged). Config backup: `/etc/nginx/livecode-https.conf.bak-20261204-web12`;
+  notes in `operations/web-20261204-3/`.
+
 To roll back to the 2026-11-30 release: `sudo cp -a /etc/nginx/livecode-https.conf.bak-20261201-web2
 /etc/nginx/conf.d/livecode-https.conf && sudo nginx -t && sudo systemctl reload nginx`.
 
