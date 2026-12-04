@@ -2445,7 +2445,11 @@ function connect(current, credential) {
     current.voiceWait?.settle(false, message);
   });
   session.on('task.update', task => mine() && renderTask(current, task));
-  session.on('tool_call', frame => mine() && runClientTool(current, session, frame));
+  session.on('tool_call', frame => {
+    if (!mine()) return;
+    current.toolCallAt = Date.now();
+    runClientTool(current, session, frame);
+  });
   session.on('confirm.request', req => mine() && askConfirm(current, req));
   session.on('agent.reconnecting', () => mine() && agentReconnecting(current, true));
   session.on('agent.online', () => mine() && agentReconnecting(current, false));
@@ -2731,7 +2735,7 @@ function swapScene(current, plan) {
     sessionMode: plan.sessionMode, computer: plan.computer, promptLanguage: plan.promptLanguage, tasks: new Map(),
     confirms: [], replyOpen: false, attempt: 0, queuedSince: 0, switchedAt: Date.now(), switchRetries: 0,
     lastClientTool: undefined, appTurnAt: undefined, appCalls: 0, gameTurnAt: undefined, lastDelegate: undefined,
-    localTask: undefined, localTasks: undefined, localLive: false, localStep: undefined, localNote: undefined, deliveredTexts: undefined,
+    localTask: undefined, localTasks: undefined, heldResults: undefined, localLive: false, localStep: undefined, localNote: undefined, deliveredTexts: undefined,
     lastSiteQuestion: undefined, lastUserText: undefined, serviceBackend: undefined});
   current.voiceWait?.settle(false);
   current.pasteWait?.end();
@@ -3619,7 +3623,10 @@ async function followLocalTasks(current) {
   if (current.localFollowing === id) return;
   current.localFollowing = id;
   let after = 0;
-  const ticker = setInterval(() => tellLocalProgress(current), 2000);
+  const ticker = setInterval(() => {
+    deliverHeldResults(current);
+    tellLocalProgress(current);
+  }, 500);
   // A scene switch starts a new call there (swapScene): this one's records stop at the switch.
   while (call === current && current.localCall === id) {
     const data = await controlApi.call('GET', `/control/agents/events?call=${encodeURIComponent(id)}&after=${after}`)
@@ -3641,7 +3648,8 @@ async function followLocalTasks(current) {
       } else if (record.type === 'task.result') {
         const task = tasks.get(record.task_id);
         if (task) task.live = false;
-        current.session?.sendToolResult(namedResult(record.text, task?.title, tasks.size > 1));
+        (current.heldResults ??= []).push({text: namedResult(record.text, task?.title, tasks.size > 1), at: Date.now()});
+        deliverHeldResults(current);
       }
       const running = [...tasks.values()].find(task => task.live);
       current.localLive = Boolean(running);
@@ -3654,10 +3662,33 @@ async function followLocalTasks(current) {
   if (current.localFollowing === id) current.localFollowing = undefined;
 }
 
-const PROGRESS_FIRST_MS = 10_000;
-const PROGRESS_EVERY_MS = 20_000;
-const PROGRESS_MAX = 4;
-const PROGRESS_GAP_MS = 8_000; // between two progress lines, whichever tasks they are about
+const PROGRESS_FIRST_MS = 15_000;
+const PROGRESS_EVERY_MS = 30_000;
+const PROGRESS_MAX = 2;
+const PROGRESS_GAP_MS = 15_000; // between two progress lines, whichever tasks they are about
+const RESULT_HOLD_MS = 15_000; // a result waits at most this long for a quiet moment
+
+/**
+ * Whether the call is quiet enough for news from the agent: nobody speaking, nothing playing, no page tool just used.
+ * A result told over the user's next request (a game move) was answered with the move and then never read
+ * (2026-12-04 22:26: the stock-market answer).
+ */
+function quietForNews(current, now = Date.now()) {
+  return !current.replyOpen && !current.playback?.playing && now - (current.lastVoiceAt ?? 0) >= 1500
+    && now - (current.toolCallAt ?? 0) >= 2000;
+}
+
+/** Task results held for a quiet moment, one at a time; one held past RESULT_HOLD_MS goes as soon as nothing plays. */
+function deliverHeldResults(current) {
+  const next = current.heldResults?.[0];
+  if (!next || call !== current || !current.session) return;
+  const now = Date.now();
+  const overdue = now - next.at >= RESULT_HOLD_MS && !current.playback?.playing;
+  if (!quietForNews(current, now) && !overdue) return;
+  current.heldResults.shift();
+  current.progressAt = now; // no progress line right on top of a result
+  current.session.sendToolResult(next.text);
+}
 
 /**
  * While a task on this computer runs, the model hears now and then what the agent is doing (a progress event, as the
@@ -3667,7 +3698,7 @@ const PROGRESS_GAP_MS = 8_000; // between two progress lines, whichever tasks th
 function tellLocalProgress(current) {
   if (call !== current || !current.session) return;
   const now = Date.now();
-  if (current.replyOpen || current.playback?.playing || now - (current.lastVoiceAt ?? 0) < 3000) return;
+  if (!quietForNews(current, now) || current.heldResults?.length) return;
   if (now - (current.progressAt ?? 0) < PROGRESS_GAP_MS) return;
   const live = [...(current.localTasks?.values() ?? [])].filter(entry => entry.live);
   // The task that has waited longest for news, of those with something new to tell.
@@ -4560,7 +4591,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v105';
+const WEB_VERSION = 'v106';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
