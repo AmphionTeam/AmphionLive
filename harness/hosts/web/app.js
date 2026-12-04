@@ -2368,6 +2368,7 @@ function connect(current, credential) {
   session.on('reply.started', () => {
     if (!mine()) return;
     current.replyOpen = true;
+    current.modelTurnAt = Date.now();
     focusActive(current) ? checkFocus(current) : markUnrecognized(current);
     startBotCaption(current);
   });
@@ -2402,7 +2403,10 @@ function connect(current, credential) {
       if (current.pendingText?.length) releaseAttachments(current);
     }
     if (current.pageToolsOnly && final && text) current.lastSiteQuestion = text;
-    if (final && text) current.lastUserText = text;
+    if (final && text) {
+      current.lastUserText = text;
+      current.userSaidAt = Date.now();
+    }
     heard(current, delta, text);
     if (focusActive(current)) return; // with a voiceprint, user.focus is the caption
     if (delta || text) clearVoice(current, true);
@@ -2447,7 +2451,7 @@ function connect(current, credential) {
   session.on('task.update', task => mine() && renderTask(current, task));
   session.on('tool_call', frame => {
     if (!mine()) return;
-    current.toolCallAt = Date.now();
+    current.toolCallAt = current.modelTurnAt = Date.now();
     runClientTool(current, session, frame);
   });
   session.on('confirm.request', req => mine() && askConfirm(current, req));
@@ -2735,7 +2739,7 @@ function swapScene(current, plan) {
     sessionMode: plan.sessionMode, computer: plan.computer, promptLanguage: plan.promptLanguage, tasks: new Map(),
     confirms: [], replyOpen: false, attempt: 0, queuedSince: 0, switchedAt: Date.now(), switchRetries: 0,
     lastClientTool: undefined, appTurnAt: undefined, appCalls: 0, gameTurnAt: undefined, lastDelegate: undefined,
-    localTask: undefined, localTasks: undefined, heldResults: undefined, localLive: false, localStep: undefined, localNote: undefined, deliveredTexts: undefined,
+    localTask: undefined, localTasks: undefined, heldResults: undefined, userSaidAt: undefined, modelTurnAt: undefined, localLive: false, localStep: undefined, localNote: undefined, deliveredTexts: undefined,
     lastSiteQuestion: undefined, lastUserText: undefined, serviceBackend: undefined});
   current.voiceWait?.settle(false);
   current.pasteWait?.end();
@@ -3674,7 +3678,11 @@ const RESULT_HOLD_MS = 15_000; // a result waits at most this long for a quiet m
  * (2026-12-04 22:26: the stock-market answer).
  */
 function quietForNews(current, now = Date.now()) {
-  return !current.replyOpen && !current.playback?.playing && now - (current.lastVoiceAt ?? 0) >= 1500
+  // The user's last words wait for the model first: news sent right after them was answered instead of them
+  // (2026-12-04 22:34: "How's the stock market today" got "Still working on ..." twice and was never handed off).
+  // The final caption lags the speech: a reply begun up to 1.5 s before it answers it.
+  const unanswered = (current.userSaidAt ?? 0) - 1500 > (current.modelTurnAt ?? 0) && now - current.userSaidAt < 8000;
+  return !unanswered && !current.replyOpen && !current.playback?.playing && now - (current.lastVoiceAt ?? 0) >= 1500
     && now - (current.toolCallAt ?? 0) >= 2000;
 }
 
@@ -4591,7 +4599,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v106';
+const WEB_VERSION = 'v107';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
