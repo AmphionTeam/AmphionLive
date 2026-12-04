@@ -2,11 +2,12 @@
 /*
  * Run the browser client against your own model server, without the account gateway.
  *
- *   amphionlive [--port 8790] [--model ws://127.0.0.1:8765] [--open]
+ *   amphionlive [--port 8790] [--model ws://127.0.0.1:8765] [--no-open]
  *   then open http://localhost:8790/app/   (localhost counts as a secure context, so the microphone works)
  *   The startup line also prints http://localhost:8790/app/#control=<token>: that link opens 本机配置 (control.mjs),
  *   which edits the shared voice config and sets up LiveCode in Pi, DSH, Codex CLI and Claude Code.
- *   --open opens that link in the default browser.
+ *   The default browser opens that link unless --no-open (--open, the old opt-in, is still accepted). Launched while
+ *   AmphionLive already serves the port, it opens that server's page instead.
  *
  * Serves this directory at /app/ (and the repo's demos/service-calls stores at /demo/service-calls, for the service-call
  * workspace; the starters and the folders added as workspaces at /demo/workspaces, bundled-workspaces.mjs; the model
@@ -39,12 +40,13 @@ import {resolveLanguage} from './i18n.js';
 if (process.argv.includes('--help') || process.argv.includes('-h')) {
   console.log(`Usage: amphionlive [options]
 
-Start the AmphionLive web client and print its local URL.
+Start the AmphionLive web client, print its local URL and open its Local setup link in your browser.
+If AmphionLive already runs on the port, open that page instead.
 
   --port <port>    Local web port (default: 8790)
   --model <url>    Model WebSocket URL (default: the AmphionLive front end saved in Local setup, else
                    ws://127.0.0.1:8765); its key, if it takes one, in AMPHIONLIVE_MODEL_KEY
-  --open           Open the Local setup link in your browser
+  --no-open        Do not open a browser
   -h, --help       Show this help`);
   process.exit(0);
 }
@@ -222,22 +224,41 @@ server.on('upgrade', async (request, socket, head) => {
   socket.on('error', close);
 });
 
-/** The default browser, without a shell: the URL is one argument. */
-function openBrowser(url) {
+// The browser opens unless --no-open (--open, from when opening was opt-in, changes nothing).
+const OPEN = !process.argv.includes('--no-open');
+
+/** The default browser, without a shell: the URL is one argument. `done` runs once the opener has finished. */
+function openBrowser(url, done = () => {}) {
   const [file, args] = process.platform === 'darwin' ? ['open', [url]]
     : process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]] : ['xdg-open', [url]];
   execFile(file, args, {timeout: 10_000}, error => {
-    if (error) console.log(ZH ? '没能打开浏览器：请自己打开上面的本机配置链接。' : 'Could not open a browser; open the Local setup link above yourself.');
+    if (error) console.log(ZH ? '没能打开浏览器：请自己打开上面的链接。' : 'Could not open a browser; open the link above yourself.');
+    done();
   });
 }
 
-// Another launch (or another program) on the port: say so instead of a stack trace.
+// Another launch on the port: open the page that launch serves (it answers /auth/methods as a local server does).
+// Another program there: say so instead of a stack trace.
 server.on('error', error => {
   if (error.code !== 'EADDRINUSE') throw error;
-  console.error(ZH ? `端口 ${port} 已被占用：AmphionLive 可能已经在 http://localhost:${port}/app/ 运行。先关掉它，或用 --port 换一个端口。`
-    : `Port ${port} is in use: AmphionLive may already be running at http://localhost:${port}/app/. Stop it, or pick another port with --port.`);
-  process.exit(1);
+  void portTaken();
 });
+
+async function portTaken() {
+  const page = `http://localhost:${port}/app/`;
+  const running = await fetch(`http://127.0.0.1:${port}/auth/methods`, {signal: AbortSignal.timeout(2000)})
+    .then(response => response.ok && response.json()).then(methods => methods?.local === true).catch(() => false);
+  if (running) {
+    console.log(ZH ? `AmphionLive 已经在 ${page} 运行${OPEN ? '，已在浏览器中打开' : ''}。要重启它，先在它运行的终端里按 Ctrl+C。`
+      : `AmphionLive is already running at ${page}${OPEN ? '; opened it in your browser' : ''}. To restart it, press Ctrl+C where it runs first.`);
+    if (OPEN) openBrowser(page, () => process.exit(0));
+    else process.exit(0);
+    return;
+  }
+  console.error(ZH ? `端口 ${port} 已被占用：先关掉占用它的程序，或用 --port 换一个端口。`
+    : `Port ${port} is in use by another program: stop it, or pick another port with --port.`);
+  process.exit(1);
+}
 
 server.listen(port, '127.0.0.1', async () => {
   const at = server.address().port;
@@ -245,5 +266,5 @@ server.listen(port, '127.0.0.1', async () => {
   const model = await pageModel();
   console.log(`AmphionLive web client: http://localhost:${at}/app/  (model ${model.url}${model.key ? ', with its key' : ''})\n` +
     `${ZH ? '本机配置（仅本次启动有效，请勿分享）' : 'Local setup (this launch only, keep it private)'}: ${controlUrl}`);
-  if (process.argv.includes('--open')) openBrowser(controlUrl);
+  if (OPEN) openBrowser(controlUrl);
 });

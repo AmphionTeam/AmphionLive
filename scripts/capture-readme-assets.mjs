@@ -108,7 +108,7 @@ function prepareHome() {
 function startServer() {
   const child = spawn(
     process.execPath,
-    [join(REPO, 'harness/hosts/web/serve.mjs'), '--port', '0'],
+    [join(REPO, 'harness/hosts/web/serve.mjs'), '--port', '0', '--no-open'],
     {
       cwd: HOME,
       env: {HOME, PATH: `${BIN}:/usr/bin:/bin`, SHELL: '/bin/zsh', LANG: 'en_US.UTF-8'},

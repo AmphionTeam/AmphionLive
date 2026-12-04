@@ -4,7 +4,7 @@ import {AudioIO, audioSupport} from './audio.js';
 import {OpusDownlink, OpusUplink, opusSupported} from './opus.js';
 import {Auth} from './auth.js';
 import {ORB_LOOKS, Orb} from './orb.js';
-import {APP_TOOL_NAMES, HELP_TOPICS, appSessionTools, guessScene, helpDigest, helpEntry, runAppTool, sceneName} from './app-tools.js';
+import {APP_TOOL_NAMES, HELP_TOPICS, appSessionTools, guessScene, helpEntry, helpIndex, runAppTool, sceneName} from './app-tools.js';
 import {AdminView} from './admin.js';
 import {MemoryView} from './memory.js';
 import {CALLS_PATH, callRoute, MyCallsView} from './my-calls.js';
@@ -175,6 +175,22 @@ function show(next) {
   if (next === 'workspace') renderWorkspacePage();
   requestAnimationFrame(() => updateOrb(true));
   renderSuggestions();
+  if (next === 'help') helpOpenedOnCall();
+}
+
+/**
+ * Help opened during a call that started elsewhere: the call takes read_help without hanging up (session.update),
+ * so what the assistant says about the app opens that topic here. Games and stores keep to their own tools.
+ */
+function helpOpenedOnCall() {
+  const current = call;
+  const tools = current?.tools ?? [];
+  if (!current?.session || !tools.some(tool => tool.name === 'open_view') || tools.some(tool => tool.name === 'read_help')) return;
+  const next = [...tools.filter(tool => !APP_TOOL_NAMES.has(tool.name)), ...appSessionTools({...appToolChoices(), help: true})];
+  // Only the app's own tools change, so the page-tools caption stays out of it.
+  current.quietToolsUpdate = true;
+  if (current.session.update({tools: next, withoutTools: current.plan.withoutTools})) current.tools = next;
+  else current.quietToolsUpdate = false;
 }
 
 /** Chat: the call when there is one (it goes on while other pages are open), else the start screen. */
@@ -1927,7 +1943,7 @@ function serverUrl() {
  * Starts a call to what Workspace has selected. `stay`: from the dock on another page, which stays in sight. `plain`:
  * a plain voice call instead, with no scene and no delegation (the orb on Settings, Help and the other pages).
  */
-function startCall({stay = false, plain = false, help = false, retried = false} = {}) {
+function startCall({stay = false, plain = false, help = false, retried = false, rechecked = false} = {}) {
   if (call) return;
   if (voice === 'clone' && !clone) {
     renderClone(tr('clone.needSample'), 'error');
@@ -1965,6 +1981,20 @@ function startCall({stay = false, plain = false, help = false, retried = false} 
     if (agentsLoading || agentsError) {
       refreshAgents();
       return readyNotice(tr('start.refreshing'));
+    }
+    const agent = selectedAgent();
+    if ((!agent || !agent.online && !agent.busy) && !rechecked) {
+      // What the page last heard can be stale (an agent that came back, a workspace stopped while idle, a status
+      // missed while another page was open): ask again, reconnect a stopped workspace as loading the page does, and
+      // only then send the user to Settings.
+      readyNotice(tr('start.checkingBackend'));
+      refreshAgents().then(async () => {
+        if (call) return;
+        if (execution === 'server' && hosted.enabled && !selectedAgent()?.online && !selectedAgent()?.busy)
+          await hostedAction('POST', {automatic: true});
+        if (!call) startCall({stay, plain, help, retried, rechecked: true});
+      });
+      return;
     }
     if (!selectedAgent()) {
       if (execution === 'server') {
@@ -2100,12 +2130,17 @@ function qaInstructions(language) {
   return `${SERVING_QA_PROMPT.en}\nUse an available tool when it directly and fully satisfies the user's request. Follow each tool's description and input schema.`;
 }
 
-/** For a call started from the Help page: what Help says, in short, and when to open an entry (read_help). */
+/**
+ * For a call started from the Help page: Help's topics, and every answer about the app given through read_help, which
+ * opens that topic on the page as it is spoken (as a site is answered by opening its pages).
+ */
 function helpContext(language) {
   return language === 'zh'
-    ? `用户正在看 AmphionLive 的帮助页面，问的是这个应用。帮助内容，按主题：\n${helpDigest('zh')}\n关于本应用的问题，用上面的内容简短回答；用户想看详细说明时，用 read_help 在页面上打开那个主题。`
-    : `The user is on the Help page of AmphionLive and asks about the app. What Help says, by topic:\n${helpDigest('en')}\n`
-      + 'Answer questions about the app briefly from this; when the user wants the details, read_help opens that topic on the page.';
+    ? `用户正在看 AmphionLive 的帮助页面，问的是这个应用。帮助的主题：\n${helpIndex('zh')}\n每个关于本应用的问题，都先用 read_help 打开最相关的主题：它会在页面上打开这个主题，让用户边听边看，并返回要说的内容。然后根据返回的 say 用自己的话简短回答。没有合适的主题时，直接简短回答。`
+    : `The user is on the Help page of AmphionLive and asks about the app. Help's topics:\n${helpIndex('en')}\n`
+      + 'For every question about the app, first call read_help with the topic that fits: it opens that topic on the page, '
+      + 'so the user sees it as you talk, and returns what to say. Then answer briefly, in your own words, from its say. '
+      + 'If no topic fits, answer briefly yourself.';
 }
 
 /** The name a call goes by in the dock: the workspace, or the store. */
@@ -2220,14 +2255,15 @@ function connect(current, credential) {
   if (service) current.serviceBackend = new ServiceBackend(service);
   const url = new URL(serverUrl());
   if (service) url.searchParams.set('call', 'service');
-  const cloning = current.voice === 'clone' && clone;
+  // The call's own clip (a voice a page handed over, see useClipVoice) before the saved clone: a scene switch keeps it.
+  const cloning = current.voice === 'clone' && (current.callClone ?? clone);
   current.cloneSent = cloning || undefined;
   // The agent on this computer keeps its tasks by call, across reconnects (local-agents.mjs); no gateway links it.
   if (current.computer?.kind === 'local') current.localCall ??= crypto.randomUUID();
   const added = sessionHooks.map(hook => hook(current.plan, current) ?? {});
   const session = new DuplexSession({url: url.href, credential, playbackEdits: true, voice: cloning ? 'serena' : current.voice, mode: current.sessionMode, promptLanguage: current.promptLanguage,
     extras: Object.assign({decode: INTERRUPTION}, ...added.map(part => part.extras ?? {})), query: Object.assign({}, ...added.map(part => part.query ?? {})),
-    voiceSample: cloning ? clone.pcm : '',
+    voiceSample: cloning ? cloning.pcm : '',
     agentId: current.computer?.kind === 'local' ? undefined : current.computer?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
     memories: current.plan.memories, tools: current.tools, instructions: current.plan.instructions,
     basePrompt: current.plan.basePrompt, withoutTools: current.plan.withoutTools, greeting: current.plan.greeting});
@@ -2355,12 +2391,13 @@ function connect(current, credential) {
   });
   session.on('session.updated', ({tools, voice: now}) => {
     if (!mine()) return;
-    if (tools) {
+    if (tools && current.quietToolsUpdate) current.quietToolsUpdate = false;
+    else if (tools) {
       const own = tools.filter(name => !APP_TOOL_NAMES.has(name));
       addCaption('system', own.length ? tr('caption.toolsOn', {names: own.join(tr('list.separator'))}) : tr('caption.toolsOff'));
     }
     if (now) {
-      addCaption('system', now === 'clone' ? tr('caption.voiceClone')
+      addCaption('system', now === 'clone' ? (current.cloneName ? tr('caption.voiceNamed', {name: current.cloneName}) : tr('caption.voiceClone'))
         : tr('caption.voiceChanged', {voice: voiceLabel(now === 'default' ? VOICES[0].id : now)}));
       current.voiceWait?.settle(true);
     }
@@ -2604,8 +2641,12 @@ function sceneOpener(plan) {
   const zh = plan.promptLanguage === 'zh';
   const title = spokenTitle(workspace);
   if (workspace.game) {
-    return zh ? `（通话切换到了「${title}」，这个游戏就在对话旁边。用一句话跟用户打个招呼，说说怎么玩。）`
-      : `(The call moved to ${title}, a game shown beside this conversation. Greet the user in one short sentence and say how to play.)`;
+    // What the user can do there, in the scene's own words (Robot Yard: where to send the robot; Voice Cloning:
+    // which voice to ask for), else how to play.
+    const can = workspace.interact?.trim();
+    return zh ? `（通话切换到了「${title}」，就在对话旁边。用一句话跟用户打个招呼，${can ? `说说可以怎么用：${can}` : '说说怎么玩。'}）`
+      : `(The call moved to ${title}, shown beside this conversation. Greet the user in one short sentence and say `
+        + `${can ? `what they can do there: ${can}` : 'how to play.'})`;
   }
   return zh ? `（通话切换到了 ${title}，这个网站开在对话旁边的首页上。用一句话跟用户打个招呼，说说这是什么网站、可以问些什么。）`
     : `(The call moved to ${title}, a website open beside this conversation on its home page. Greet the user in one `
@@ -2730,7 +2771,8 @@ function wireTalking() {
       (call.pendingText ??= []).push({text, label});
       releaseAttachments(call);
     } else {
-      call.lastSpokeAt = Date.now();
+      // Typed, a request as much as a spoken one: a game takes its next action for it.
+      call.lastSpokeAt = call.lastRequestAt = Date.now();
       toast(tr('text.attached'), 4500);
     }
   });
@@ -2777,7 +2819,7 @@ function releaseAttachments(current, send = true) {
   for (const {text, label} of current.pendingText.splice(0)) {
     const delivered = send && current.session.sendText(text);
     label.textContent = tr(delivered ? 'caption.youAttached' : 'text.unsent');
-    if (delivered) current.lastSpokeAt = Date.now();
+    if (delivered) current.lastSpokeAt = current.lastRequestAt = Date.now();
   }
 }
 
@@ -3242,12 +3284,20 @@ function heard(current, delta, text) {
  * the model the result, as compact JSON. The model sometimes repeats a call on the next frames; one run is enough.
  */
 const DONE_HERE_MS = 30_000; // how long after the page did something itself a hand-off of it counts as a repeat
-const DONE_HERE_TOPICS = {voice: /voice|声音|音色|嗓音|clone|克隆/i};
+// What a voice change said again names: a voice to speak in, a clip, a clone. Not voice as the way a page is used ("a
+// game I can control by voice", "voice commands", "用声音控制"): 30 s after the call's voice went back to default, such
+// a build request was dropped.
+const DONE_HERE_TOPICS = {
+  voice: /(?<!\bby |\bwith (?:my )?)(?<![a-z])voices?\b(?![\s-]*(?:control|command|input|recogni|activat|driven))|(?<!用)(?:声音|音色|嗓音)(?!控制|指令|命令|识别)|\bclon(?:e|ed|ing)\b|克隆/i,
+};
+const DONE_HERE_LONGEST = 200; // longer, a hand-off is a request of its own, not the same change said again
 
 /** Whether a hand-off repeats what the page has just done itself (noteDoneHere): the same topic, moments later. */
 function repeatsDoneHere(current, text) {
   const done = current.doneHere;
-  return Boolean(done && Date.now() - done.at < DONE_HERE_MS && DONE_HERE_TOPICS[done.topic]?.test(String(text ?? '')));
+  const said = String(text ?? '');
+  return Boolean(done && Date.now() - done.at < DONE_HERE_MS && said.length <= DONE_HERE_LONGEST
+    && DONE_HERE_TOPICS[done.topic]?.test(said));
 }
 
 // A request about the assistant's own voice, which this page changes (change_setting, a pasted clip), not an agent:
@@ -3697,7 +3747,7 @@ async function pasteVoice(file) {
     current.pasteWait?.settle({ok: false, error: 'this server cannot change the voice during a call: the next call speaks in the pasted clip'});
     return;
   }
-  Object.assign(current, {voice: 'clone', cloneSent: sample});
+  Object.assign(current, {voice: 'clone', cloneSent: sample, callClone: sample, cloneName: undefined});
   noteDoneHere(current, 'voice');
   current.pasteWait?.pasted();
   // Read, not answered: the user's own words ("…用他的音色说话") get the one reply.
@@ -3810,7 +3860,7 @@ const appToolApi = {
       if (sample) useClone(sample);
       selectVoice(id);
       if (!now) return {note: next, value: shown};
-      Object.assign(call, {voice: id, cloneSent: sample});
+      Object.assign(call, {voice: id, cloneSent: sample, ...(sample ? {callClone: sample} : {}), cloneName: undefined});
       noteDoneHere(call, 'voice');
       // Answered once the server confirms the change (holdVoiceResult), so "done" is said in the new voice.
       return {awaitVoice: true, value: shown};
@@ -3969,8 +4019,37 @@ async function runGameTool(current, session, frame) {
   }
   // A call the game refused (bad arguments, no path) changed nothing: the model may try again, twice.
   if (!reading && result.ok === false && (current.gameRetries = (current.gameRetries ?? 0) + 1) <= 2) current.gameActed = false;
+  // A voice the page hands over (the voice-cloning demo: voice_clip, the clip as a Blob): the call speaks in it.
+  if (result.ok !== false && result.voice_clip instanceof Blob) return useClipVoice(current, session, frame, result, started);
   session.sendToolResult(JSON.stringify(result));
   toolCaption(frame, {state: result.ok === false ? 'failed' : 'done', result, ms: performance.now() - started});
+}
+
+/**
+ * A page tool's answer with a voice clip (voice_clip, a Blob: the voice-cloning demo): the call speaks in it from the next
+ * reply, as with a pasted clip, and the model's answer waits for the server's confirmation (holdVoiceResult). The voice
+ * is this call's alone: Settings keep their voice and clone, so the next call starts as before.
+ */
+async function useClipVoice(current, session, frame, result, started) {
+  const {voice_clip: clip, ...answer} = result;
+  const fail = error => {
+    const reply = {ok: false, error};
+    session.sendToolResult(JSON.stringify(reply));
+    toolCaption(frame, {state: 'failed', result: reply, ms: performance.now() - started});
+  };
+  let sample;
+  try {
+    sample = await prepareSample(clip, 'page');
+  } catch (error) {
+    if (call === current && current.session === session) fail(`the clip could not be used: ${error.message}`);
+    return;
+  }
+  if (call !== current || current.session !== session) return;
+  if (!session.update({voiceSample: sample.pcm})) return fail('this voice server cannot change the voice during a call');
+  Object.assign(current, {voice: 'clone', cloneSent: sample, callClone: sample,
+    cloneName: typeof answer.voice === 'string' && answer.voice ? answer.voice : undefined});
+  noteDoneHere(current, 'voice');
+  holdVoiceResult(current, session, frame, {...answer, awaitVoice: true}, started);
 }
 
 /** The computer asks before a risky step; one sheet at a time, 120 s, no answer = refused by the computer. */
@@ -4370,7 +4449,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v90';
+const WEB_VERSION = 'v93';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

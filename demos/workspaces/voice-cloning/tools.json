@@ -1,0 +1,31 @@
+[
+  {
+    "name": "use_voice",
+    "description": "Speak in another voice from the page's list, from your next reply on. The list, in order: 1 Cute female voice (可爱女声), 2 Low male voice (低沉男声), 3 Anime character (动漫角色), 4 Whisper (耳语), 5 Morgan Freeman (摩根·弗里曼), then the politicians: 6 Donald Trump (唐纳德·特朗普), 7 Barack Obama (巴拉克·奥巴马), 8 Michelle Obama (米歇尔·奥巴马), 9 Joe Biden (乔·拜登), 10 Kamala Harris (卡玛拉·哈里斯). Use it when the user asks for one of them by name, by how it sounds or by its place on the list (\"the first one\" is Cute female voice, \"the first politician\" is Donald Trump). Your own voice comes back with change_setting, voice default, not with this tool.",
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "voice"
+      ],
+      "properties": {
+        "voice": {
+          "type": "string",
+          "enum": [
+            "Cute female voice",
+            "Low male voice",
+            "Anime character",
+            "Whisper",
+            "Morgan Freeman",
+            "Donald Trump",
+            "Barack Obama",
+            "Michelle Obama",
+            "Joe Biden",
+            "Kamala Harris"
+          ],
+          "description": "the voice's name on the list"
+        }
+      }
+    }
+  }
+]

@@ -31,7 +31,7 @@ after every update. [Install](../install.md#update-and-uninstall) and
 ## Start a voice session
 
 1. In your project terminal, run `livecode-codex doctor --test`, or open
-   `amphionlive --open` and choose **Settings → Agent backend → Codex CLI → Set up → Test Codex and $live**.
+   `amphionlive` and choose **Settings → Agent backend → Codex CLI → Set up → Test Codex and $live**.
    The check opens a fresh read-only Codex turn and asks it to confirm receipt of its session context. It leaves the microphone off.
    Follow the next step it reports, then repeat the test.
    - If hooks need review, type `/hooks` **inside Codex**. Open each event named in the check.

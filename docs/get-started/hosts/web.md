@@ -121,10 +121,12 @@ reloads the page, so it is unavailable during a call. Product and host names (Am
 Pi, Claude Code, Codex CLI, DSH) are never translated.
 
 Under **Scenes**, a source checkout includes **fourhz.ai**,
-**机器人仓库** (Robot Yard), and **空白项目** (Blank Project). All three can be previewed
-as soon as the page starts. With an AmphionLive model server, voice can browse
+**机器人仓库** (Robot Yard), **声音克隆** (Voice Cloning) and **空白项目** (Blank Project). All four can be
+previewed as soon as the page starts. With an AmphionLive model server, voice can browse
 fourhz.ai (a copy of 4Hz's site: its products, pricing and the API docs of each product, 32 pages it
-can open, read and search) and play Robot Yard using their built-in tools. The blank project is a
+can open, read and search) and play Robot Yard using their built-in tools. On Voice Cloning, ask for one of
+its voices by name or by its place on the list ("use Donald Trump's voice", "the first one"): the call speaks in
+it from the next reply, and "go back to your own voice" returns to the default. The blank project is a
 working copy in `~/AmphionLive/blank`, made from the starter the first time it is shown: with Delegation
 ability on and Pi, Codex or DSH as the backend, the agent builds in it while you talk, and the preview follows.
 **Reset** beside the project puts the starter back (it needs the Local setup link); the project as it
@@ -134,7 +136,7 @@ was is kept in `~/AmphionLive/.reset/` (the last five).
 | --- | --- | --- |
 | `--port` (or `PORT`) | `8790` | Where the page is served, on `127.0.0.1` only |
 | `--model` (or `AMPHIONLIVE_MODEL_URL`) | the AmphionLive front end saved in Local setup, else `ws://127.0.0.1:8765` | The model server's WebSocket address (`ws://` or `wss://`); its key, if it takes one, in `AMPHIONLIVE_MODEL_KEY` |
-| `--open` | off | Open the Local setup (本机配置) link (below) in the default browser |
+| `--no-open` | off | Only print the links: by default the Local setup (本机配置) link (below) opens in the default browser, and a launch while AmphionLive already serves the port opens that page instead |
 
 ## Use a hosted front end from your own computer
 
@@ -185,7 +187,7 @@ first-call guides for each host. On the hosted page, a call delegates to a compu
 connected to the account gateway (Pi or DSH with `/live remote on`); on the page
 `serve.mjs` serves, it delegates to Pi or Codex CLI on the same computer (below).
 
-After the source install, start it with `--open`. Saving settings uses the config validator
+After the source install, start it with `amphionlive`. Saving settings uses the config validator
 built during the install.
 
 ### Delegation on this computer
@@ -210,7 +212,7 @@ reads back.
   ten minutes to finish.
 
 ```bash
-amphionlive --open
+amphionlive
 ```
 
 The startup output prints two links; the second one opens 本机配置 and is valid for this
