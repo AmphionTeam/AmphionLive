@@ -306,17 +306,15 @@ function wireOrbLook() {
 }
 
 /**
- * Tapping the orb: start (Chat), go back to the call, start one with the scene picked on the
- * Scenes page (into the call, its page in full), or, on Settings, Help and the other pages, a plain voice call that
- * stays on the page: whatever scene is picked, it is about the app (settings, help, scenes).
+ * Tapping the orb: go back to the call, or start one. On Help the call is about the app (a plain voice call that stays
+ * on the page, with Help's digest and read_help: sessionPlan); everywhere else it is the call Chat would start, with
+ * the scene picked and the Delegation switch as they are set.
  */
 function orbClicked() {
-  if (view === 'ready') return startCall();
   if (view === 'talking') return;
   if (call) return goChat();
-  if (view === 'workspace') return startCall();
-  // From Help, the call is about the app: Help's digest goes with it, and read_help (sessionPlan).
-  startCall({stay: true, plain: true, help: view === 'help'});
+  if (view === 'help') return startCall({stay: true, plain: true, help: true});
+  startCall();
 }
 
 function toast(text, ms = 3200) {
@@ -4562,7 +4560,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v104';
+const WEB_VERSION = 'v105';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
