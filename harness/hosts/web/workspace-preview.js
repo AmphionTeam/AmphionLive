@@ -196,10 +196,18 @@ export function demoAutoApproves(agent) {
  * What the voice model should know when talking about this computer's demo workspace: workspaces.json `voice`, or
  * `voice_delegate` for a site whose call delegates (demoDelegates).
  */
+const GAME_NO_COMPUTER = 'There is no computer on this call: never delegate.';
+const GAME_DELEGATES = 'A backend agent is on this call for work outside the game: hand off only requests that are '
+  + 'not about the game, and play the game with its own tools.';
+
 export function demoVoiceInstructions(agent, delegating = true) {
   const workspace = demoWorkspace(agent);
   if (!workspace) return [];
-  if (workspace.game) return workspace.voice;
+  // A game plays on its own tools; with Delegation ability switched on, a backend also takes work outside the game.
+  if (workspace.game) {
+    return delegating ? [...workspace.voice.map(line => line.replace(GAME_NO_COMPUTER, '').trim()).filter(Boolean), GAME_DELEGATES]
+      : workspace.voice;
+  }
   if (workspace.source === 'local') {
     return delegating ? workspace.voice
       : [...workspace.voice, 'There is no computer on this call to hand work to: if its tools cannot do something, say so briefly.'];
