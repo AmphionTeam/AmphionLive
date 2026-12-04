@@ -61,6 +61,7 @@ process, unless notify and remember are both on or Claude calls `say`.
 | `/live status` | Show the voice frontend in use |
 | `/live config [field [value]]` | Show or edit the `frontend` while voice is off ([voice frontends](../../user-guide/voice-frontends.md)) |
 | `/live voice [name]` | [Pick the voice](../../user-guide/switches.md#voice) of a configured frontend |
+| `/live login`, `/live logout` | Sign this computer in to (or out of) the AmphionLive account of the server the `amphionlive-1` front end runs on, as in [Pi](pi.md#signing-in-to-an-amphionlive-account) |
 | `/live record on`, `/live record off` | [Record voice sessions](../../user-guide/switches.md#recording-internal) (internal) |
 | `/live export` | Pick one past voice session, or `all`, and write it as JSON with Claude Code's transcript (internal) |
 | `/live mode qa`, `/live mode delegation`, `/live qa`, `/live delegation` | FlexiSLM only: Q&A or delegation, as a new voice session (internal) |

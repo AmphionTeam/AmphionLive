@@ -83,6 +83,7 @@ export const PLUGINS = {
       '.claude-plugin/plugin.json': 'plugin/.claude-plugin/plugin.json',
       hooks: 'plugin/hooks',
       'types/index.d.ts': 'plugin/types/index.d.ts',
+      'README.md': 'README.md',
     },
     provided: [],
     fields: ['bin'],

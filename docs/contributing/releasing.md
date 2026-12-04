@@ -26,8 +26,9 @@ Six packages, under the `@amphionteam` scope on GitHub Packages, all at one vers
 - A plugin that bundles the audio engine lists every platform package as optional
   dependencies at its own version; npm installs the matching one. Type declarations ship
   only where they import no workspace package.
-- Staging copies `harness/hosts/codex-cli/README.md` and `harness/hosts/dsh/README.md`
-  into their packages, so their links are absolute GitHub URLs.
+- Staging copies `harness/hosts/claude-code/README.md`, `harness/hosts/codex-cli/README.md`
+  and `harness/hosts/dsh/README.md` into their packages, so their links are absolute GitHub
+  URLs.
 - No host source, host change or host binary ships: the DSH package's `cordis.patch.yml`
   only adds LiveCode's plugin to DSH's plugin list. Rust is used only for the sidecar.
 
