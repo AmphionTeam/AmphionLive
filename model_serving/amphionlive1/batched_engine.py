@@ -8,7 +8,7 @@
   talker and tool-call bookkeeping as in ``_step``; events out.
 - A ``<tool_call>`` no longer blocks the frame loop: the session switches to writing it, one token per step
   (``tool_input`` / ``tool_output``, no user audio, as the single-session loop writes it between frames), while its
-  frames wait; then they catch up.
+  frames wait; then they catch up. Meanwhile the talker keeps speaking by wall time (``tool_wait``).
 - Checkpoints trained with ``header_frames: 1`` (the v2 run, checkpoint-5000 on): once the Thinker writes
   ``<|im_start|>``, the rest of the reply header (``assistant\n<think></think>``) is fed the same way, one token per
   step between frames (``Engine(header_tail=...)``, as ``engine.LiveDuplexSession``), and the reply starts on that
@@ -384,8 +384,12 @@ class BatchedSession(ReplyTiming):
             return self._reject_tool_call('control_boundary')
         tool['call'].append(token)
         tool['last'] = token
+        if len(tool['call']) == 2:
+            # No frames until the call is written (a long delegate takes seconds): the talker says the reply's
+            # words on by wall time, and its audio goes out as each token is written.
+            self._tell('tool_wait', time.time())
         if token != self.tool_close and len(tool['call']) < self.max_tool_tokens:
-            return []
+            return self.talker_events()
         if token != self.tool_close:
             return self._reject_tool_call('token_limit')
         text = mimo_decode(self.model, tool['call'], keep_special=True)

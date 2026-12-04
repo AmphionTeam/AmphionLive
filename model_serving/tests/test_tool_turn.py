@@ -102,3 +102,31 @@ def test_single_worker_checks_audio_before_reading_a_queued_result():
     decisions = [e for e in events.queue if e['type'].startswith('input.')]
     assert [e['type'] for e in decisions] == ['input.deferred', 'input.read']
     assert read == ['language']
+
+
+def test_writing_a_tool_call_tells_the_talker_and_passes_its_audio_on():
+    class Talker:
+        def __init__(self):
+            self.sent, self.out = [], []
+
+        def send(self, message):
+            self.sent.append(message)
+
+        def poll(self):
+            out, self.out = self.out, []
+            return out
+
+    s = object.__new__(BatchedSession)
+    s.talker = Talker()
+    s.tok_pad, s.im_start, s.im_end, s.tool_open, s.tool_close = 0, 1, 2, 3, 4
+    s.max_tool_tokens = 512
+    s.reply = {'rid': 7, 'ids': [10, 11]}
+    s.draining, s.yielded_rids = set(), set()
+    s.playback_edits, s.last_audio_rid = False, 7
+    s.tool = {'call': [3], 'last': 3, 'f': 40, 'fires': False}
+    s.talker.out = [('audio', 7, 42, 'pcm')]
+    assert s.tool_output(50) == [{'type': 'audio', 'frame': 42, 'pcm48k': 'pcm'}]
+    assert [m[0] for m in s.talker.sent] == ['tool_wait']
+    s.talker.out = [('audio', 7, 44, 'pcm2')]
+    assert s.tool_output(51) == [{'type': 'audio', 'frame': 44, 'pcm48k': 'pcm2'}]
+    assert len(s.talker.sent) == 1          # told once per call

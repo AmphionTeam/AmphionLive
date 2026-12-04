@@ -13,6 +13,8 @@ wrote it, through the bridge) and decodes one patch, or stalls until the next to
 - ``('next_patch', rid, f)``: a tool call moved the reply's first patch.
 - ``('yield', rid)``: the user cut in; the talker steps ``<|audio_gen_yield|>`` and stops.
 - ``('frame', f)``: frame ``f`` is over; the talker runs if a patch is due.
+- ``('tool_wait', t)``: from wall time ``t`` the frame loop writes a tool call and sends no frames; until the next
+  ``frame``, run-ahead counts that wall time as frames, so a reply's last words keep coming while the call is written.
 - ``('end', rid)``: the frame loop closed the reply (a new one started, or the session ended).
 
 A reply that starts while another is still speaking waits by default (``overlap='queue'``): the speaking reply says
@@ -47,6 +49,8 @@ DEFAULT_REPLY_OVERLAP = 'queue'
 DEFAULT_REPLY_GAP_MS = 200
 DEFAULT_RUN_AHEAD_MS = 1000
 DEFAULT_TRIM_LEAD_MS = 160
+MAX_HELD_FRAMES = 125   # run-ahead while a tool call is written grows with wall time, up to 10 s
+HELD_POLL_S = 0.04      # how often a talker process looks for a due patch while a tool call is written
 
 
 def add_initial_silence_argument(parser):
@@ -413,6 +417,7 @@ class TalkerWorker:
         self.run_ahead_frames = max(0, round(run_ahead_ms / 80))
         self.trim_lead_samples = max(0, int(DOTS_SR * trim_lead_ms / 1000))
         self.real_f = None                     # the last frame the frame loop finished
+        self.held_since = None                 # wall time the frame loop stopped for a tool call (``tool_wait``)
         self.deferred: list[tuple] = []        # (frame, item): a run-ahead reply's end, reported on its frame
 
     def _speaking(self) -> bool:
@@ -467,6 +472,9 @@ class TalkerWorker:
             if kind == 'start':
                 target['user_turn'] = message[3] if len(message) > 3 else None
                 target['next_patch'] = message[2] + 1 + dx.SPEECH_DELAY_FRAMES
+            return []
+        if kind == 'tool_wait':
+            self.held_since = message[1]
             return []
         if kind == 'frame':
             due = self.advance_clock(message[1])
@@ -573,14 +581,22 @@ class TalkerWorker:
 
     def advance_clock(self, f: int) -> list:
         self.real_f = f
+        self.held_since = None
         due = [item for frame, item in self.deferred if frame <= f]
         self.deferred = [(frame, item) for frame, item in self.deferred if frame > f]
         return due
 
+    def held_frames(self) -> int:
+        """Frames of wall time since the frame loop stopped for a tool call (at most ``MAX_HELD_FRAMES``)."""
+        if self.held_since is None:
+            return 0
+        return min(MAX_HELD_FRAMES, int((time.time() - self.held_since) / 0.08))
+
     def plan_ahead(self):
         reply = self.reply
+        limit = None if self.real_f is None else self.real_f + self.run_ahead_frames + self.held_frames()
         if not self.run_ahead_frames or self.real_f is None or reply is None or reply['talker'].done \
-                or reply['yield'] or not self.real_f < reply['next_patch'] <= self.real_f + self.run_ahead_frames:
+                or reply['yield'] or not self.real_f < reply['next_patch'] <= limit:
             return None, []
         f = reply['next_patch']
         talker = reply['talker']
@@ -824,9 +840,10 @@ def _talker_main(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: floa
         ahead = True        # whether a run-ahead step may be possible; any message may make one possible
         while True:
             try:
-                message = inbox.get_nowait() if ahead and worker.run_ahead_frames else inbox.get(timeout=5)
+                message = inbox.get_nowait() if ahead and worker.run_ahead_frames else \
+                    inbox.get(timeout=HELD_POLL_S if worker.held_since is not None else 5)
             except queue.Empty:
-                if ahead and worker.run_ahead_frames:
+                if (ahead or worker.held_since is not None) and worker.run_ahead_frames:
                     # Nothing to read: spend the time on the next patch, if its text is ready.
                     items, ahead = worker.run_ahead()
                     for item in items:
@@ -1008,12 +1025,14 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
         while True:
             # One cycle: every message queued now (all sessions' frames that are due), each session's patch computed
             # in order; with the batched vocoder, all of the cycle's patches are then decoded in one call.
+            # A session whose frame loop is writing a tool call sends nothing; its speech goes on by wall time.
+            held = any(worker.held_since is not None for worker in workers.values())
             try:
-                messages = [inbox.get_nowait() if ahead else inbox.get(timeout=5)]
+                messages = [inbox.get_nowait() if ahead else inbox.get(timeout=HELD_POLL_S if held else 5)]
             except queue.Empty:
                 if os.getppid() != parent:      # the server died without closing us: free the GPU
                     return
-                if not ahead:
+                if not ahead and not held:
                     continue
                 messages = []
             pause = options.get('pause')

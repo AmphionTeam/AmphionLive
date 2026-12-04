@@ -89,3 +89,18 @@ def test_trim_stops_at_its_budget(monkeypatch):
     w.trim_lead_samples = int(DOTS_SR * 0.1)
     out = w._trim_lead({}, [('audio', 1, 3, torch.zeros(7680))])
     assert out[0][3].numel() == 7680          # longer than the budget: sent as it is
+
+
+def test_a_tool_call_being_written_lets_the_reply_speak_on_by_wall_time(monkeypatch):
+    import time
+    w, turns = worker(monkeypatch)
+    w.run_ahead_frames, w.deferred = 6, []
+    say(w, 1, 0, 'abcdefghijklmnop')
+    w.handle(('frame', 0))
+    assert [item[2] for item in ahead(w) if item[0] == 'audio'] == [3, 5]
+    assert ahead(w) == []                    # at the limit: waits for the frame loop
+    w.handle(('tool_wait', time.time() - 0.4))   # the frame loop has been writing a tool call for 400 ms (5 frames)
+    assert [item[2] for item in ahead(w) if item[0] == 'audio'] == [7, 9, 11]
+    w.handle(('frame', 1))                   # frames again: back to the frame clock
+    assert w.held_since is None and w.held_frames() == 0
+    assert ahead(w) == []
