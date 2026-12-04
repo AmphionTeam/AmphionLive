@@ -1,11 +1,6 @@
 <div align="center">
 
-<h1>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/amphionlive-wordmark-white.svg">
-    <img src="docs/assets/amphionlive-wordmark-ink.svg" width="380" alt="AmphionLive">
-  </picture>
-</h1>
+# <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/amphionlive-wordmark-white.svg"><img src="docs/assets/amphionlive-wordmark-ink.svg" width="380" alt="AmphionLive"></picture>
 
 **编程智能体干活时，你可以一直和它说话，随时打断。**
 

@@ -1,11 +1,6 @@
 <div align="center">
 
-<h1>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/amphionlive-wordmark-white.svg">
-    <img src="docs/assets/amphionlive-wordmark-ink.svg" width="380" alt="AmphionLive">
-  </picture>
-</h1>
+# <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/amphionlive-wordmark-white.svg"><img src="docs/assets/amphionlive-wordmark-ink.svg" width="380" alt="AmphionLive"></picture>
 
 **Talk to your coding agent while it works, and cut in any time.**
 

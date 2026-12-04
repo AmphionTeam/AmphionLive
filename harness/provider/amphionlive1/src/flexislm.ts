@@ -334,7 +334,12 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
         // for at once would answer the paste alone. That the user is typing asks for nothing.
         const respond = !this.runtime.userSpeaking;
         for (const text of unit.userText)
-          this.send({type: 'input.text', role: 'user', text, ...(respond && text !== USER_TYPING_MESSAGE ? {respond: true} : {})});
+          this.send({
+            type: 'input.text',
+            role: 'user',
+            text,
+            ...(respond && text !== USER_TYPING_MESSAGE ? {respond: true} : {}),
+          });
         for (const text of unit.events) this.send({type: 'input.text', role: 'tool', text});
       }
     }

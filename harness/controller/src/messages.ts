@@ -212,10 +212,12 @@ const en = {
   'voice.unknown': 'Unknown AmphionLive-1.0 voice {name}{choices}',
   'voice.changed': 'AmphionLive voice: {name} · new session',
   'option.current': '{name} (current)',
-  'mode.notFlexi': '{command} is for the AmphionLive voice model; the configured one is {provider}.',
+  'mode.notFlexi':
+    '{command} is for the AmphionLive voice model; the configured one is {provider}.',
   'mode.codexLogin': 'the Codex voice login',
   'mode.show': 'AmphionLive mode: {mode} (a coding host always delegates)',
-  'mode.alwaysDelegation': 'AmphionLive · a coding host always uses delegation mode; for voice Q&A, use the web page',
+  'mode.alwaysDelegation':
+    'AmphionLive · a coding host always uses delegation mode; for voice Q&A, use the web page',
   'mode.unknown': 'Unknown AmphionLive mode {mode}: a coding host always delegates',
   'devices.stopFirst': 'AmphionLive devices: stop voice first ({command}), then pick them.',
   'devices.needsInteractive': 'AmphionLive devices: picking them needs the interactive terminal.',
@@ -315,7 +317,8 @@ export const CONTROLLER_MESSAGES: Messages<ControllerMessage> = {
     'setup.record.label': '录制会话',
     'setup.record.description': '把从现在起开始的每次语音会话录制为数据集（内部使用）',
     'setup.remember.label': '重启后保留',
-    'setup.remember.description': '重启 {product} 后保留这些开关，存在你自己的 AmphionLive 配置文件里',
+    'setup.remember.description':
+      '重启 {product} 后保留这些开关，存在你自己的 AmphionLive 配置文件里',
     'setup.hint': '设备：{devices} · 语音前端：{config}',
     'details.logged': '详情见 LIVECODE_LOG。',
     'details.unset': '设置 LIVECODE_LOG 可保留详情。',

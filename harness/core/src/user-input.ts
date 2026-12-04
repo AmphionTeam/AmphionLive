@@ -65,5 +65,8 @@ export function attachPastes(
   const earlier = pending.map(
     n => `Pasted text #${n} (sent earlier in this conversation):\n${pastes.get(n)}`
   );
-  return {text: [expandPastes(text, pastes), ...earlier].join('\n\n'), delivered: [...named, ...pending]};
+  return {
+    text: [expandPastes(text, pastes), ...earlier].join('\n\n'),
+    delivered: [...named, ...pending],
+  };
 }

@@ -132,7 +132,7 @@ function session(id: string): Promise<PluginSession> {
     const file = contextFile(id);
     if (!existsSync(file))
       throw new Error(
-        "In this Codex session, type $live status to request its LiveCode session ID. If the ID is still missing, run livecode-codex doctor in your project terminal and follow the hook review steps it lists."
+        'In this Codex session, type $live status to request its LiveCode session ID. If the ID is still missing, run livecode-codex doctor in your project terminal and follow the hook review steps it lists.'
       );
     const context = object(JSON.parse(readFileSync(file, 'utf8'))) as unknown as HookInput;
     if (sessionId(context.session_id) !== id) throw new Error('Mismatched session context');
