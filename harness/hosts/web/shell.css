@@ -282,11 +282,7 @@ button.suggestion-status:hover { border-color: var(--danger); background: #FDECE
 .preview-toggle svg { width: 16px; height: 16px; }
 
 .conversation-layout { position: relative; flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
-.conversation-layout[data-scene="service"] { background: #1B1424 url("scenes/service-backdrop.svg") center bottom / cover no-repeat; }
-/* At night in the pub: the conversation stays on a frosted card so its text reads as on any other call. */
-.conversation-layout[data-scene="service"] > .conversation-pane { margin: 12px auto; border-radius: 18px;
-  background: rgb(250 248 252 / 84%); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-  box-shadow: 0 18px 48px rgb(0 0 0 / 35%); }
+.conversation-layout[data-scene="service"] { background: #FBF4EA url("scenes/service-backdrop.svg") center bottom / cover no-repeat; }
 .conversation-pane { grid-area: 1 / 1; width: 100%; max-width: 780px; min-width: 0; min-height: 0; margin: 0 auto;
   display: flex; flex-direction: column; gap: 10px; padding: 8px 24px 0; }
 .composer-row { flex: none; display: flex; align-items: flex-end; justify-content: flex-end; gap: 14px; }
