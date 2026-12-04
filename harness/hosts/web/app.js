@@ -1432,7 +1432,8 @@ function wireWorkspaceForm() {
   $('wsPick').addEventListener('click', async () => {
     $('wsPick').disabled = true;
     try {
-      const picked = await controlView.api.call('POST', '/control/pick-folder');
+      // A POST to the control API must carry JSON (control.mjs gate): an empty body, or the pick fails with 415.
+      const picked = await controlView.api.call('POST', '/control/pick-folder', {});
       if (picked?.path) $('wsPath').value = picked.path;
     } catch (error) {
       toast(error.message, 5000);
@@ -4612,7 +4613,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v110';
+const WEB_VERSION = 'v111';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
