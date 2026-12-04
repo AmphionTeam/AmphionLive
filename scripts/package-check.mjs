@@ -203,7 +203,13 @@ async function checkPi(installRoot) {
 async function checkDsh(installRoot) {
   // Installed under its bundle name: DSH profiles list bundles by package name.
   const packageRoot = join(installRoot, 'node_modules/livecode-dsh');
-  await provide(installRoot, 'harness/hosts/dsh', '@deepseek-ai/cordis');
+  // Peers that DSH resolves to its own copies, so the package must not install them.
+  const manifest = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'));
+  for (const name of ['@deepseek-ai/cordis', '@deepseek-ai/dsh-typert-protocol']) {
+    assert.ok(manifest.peerDependencies?.[name], `livecode-dsh must take ${name} from DSH`);
+    assert.ok(!existsSync(join(installRoot, 'node_modules', name)), `livecode-dsh installed ${name}`);
+    await provide(installRoot, 'harness/hosts/dsh', name);
+  }
   for (const path of ['cordis.patch.yml', 'lib/client.js', 'desktop/main.cjs', 'assets/pet']) {
     assert.ok(existsSync(join(packageRoot, path)), `livecode-dsh is missing ${path}`);
   }

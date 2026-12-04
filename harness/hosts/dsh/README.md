@@ -27,6 +27,13 @@ Packages and installed into a DSH profile under the name `livecode-dsh`.
 The `dsh` field in `package.json` points DSH at `cordis.patch.yml` and lists the DSH client
 packages the client module is injected with. The plugin's `Config` is empty.
 
+Nothing in the package pins a DSH release. `engines.dsh` names the oldest DSH it runs in,
+and DSH checks only that floor. The DSH modules the host imports, `@deepseek-ai/cordis` and
+`@deepseek-ai/dsh-typert-protocol`, are peer dependencies, which DSH resolves to the copies
+it ships; a dependency on one would load a second copy, fixed at one DSH release. The
+client imports only React from DSH's module table, and an `inject` entry DSH lacks is
+skipped. `tests/adapter-dsh-plugin.test.ts` keeps these rules.
+
 ## How it works
 
 - DSH has its own controller (`src/controller.ts`), so a `/live` action added to the shared

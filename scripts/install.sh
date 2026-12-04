@@ -17,7 +17,9 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 NODE_MIN=22.19.0
 PNPM_MIN=9.0.0
 CARGO_MIN=1.82.0
-DSH_MIN=0.2.0-rc.2
+# The oldest DSH the host plugin runs in: the floor of its "engines.dsh", which DSH itself
+# checks before it loads the bundle.
+DSH_MIN="$(sed -n 's/.*"dsh"[[:space:]]*:[[:space:]]*">=\([^"]*\)".*/\1/p' "$REPO/harness/hosts/dsh/package.json" 2>/dev/null | head -1)"
 # The pnpm this checkout is built and tested with. package.json pins it in "packageManager",
 # so corepack and pnpm/action-setup pick it up without being told; read it here so the script
 # installs the same version it was tested with.
@@ -866,9 +868,8 @@ dsh_running() {
   fi
 }
 
-# The desktop app's version, when it can be found. The host plugin pins
-# @deepseek-ai/dsh-typert-protocol, so an older app loads it and fails later, at the first
-# voice session, where it is much harder to diagnose.
+# The desktop app's version, when it can be found. An older app than DSH_MIN skips the
+# bundle at startup, so LiveCode would be missing with only a line in DSH's own log.
 dsh_version() {
   local app v
   if [[ $OS == darwin ]]; then

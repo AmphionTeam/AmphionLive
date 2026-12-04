@@ -16,7 +16,7 @@ replace: the private `@amphionteam` packages always come from GitHub Packages.
 | [Pi](hosts/pi.md) | `@amphionteam/livecode-pi` | `pi install` |
 | [Claude Code](hosts/claude-code.md) | `@amphionteam/livecode-claude` | `claude --plugin-dir` |
 | [Codex CLI](hosts/codex-cli.md) | `@amphionteam/livecode-codex` | `livecode-codex install` (Codex CLI's plugin commands) |
-| [DSH](hosts/dsh.md) (DeepSeek Harness desktop 0.2.0-rc.2) | `@amphionteam/livecode-dsh` | a dependency in the DSH profile |
+| [DSH](hosts/dsh.md) (DeepSeek Harness desktop 0.2.0-rc.2 or newer) | `@amphionteam/livecode-dsh` | a dependency in the DSH profile |
 
 ## What 0.1.0 does not have
 

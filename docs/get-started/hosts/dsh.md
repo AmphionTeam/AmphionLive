@@ -262,11 +262,17 @@ start it, set it for your user in PowerShell, then quit DSH fully and start it a
 
 | Platform | DSH | Status |
 | --- | --- | --- |
-| macOS arm64 | DSH desktop 0.2.0-rc.2 | Verified in the official app; the menu-bar icon, the pet's face as the icon and the AmphionLive name not checked yet |
+| macOS arm64 | DSH desktop 0.2.0-rc.2 and 0.2.1-rc.2 | Verified in the official app; on 0.2.1-rc.2, only that a source install loads with DSH's own typert protocol and starts the pet. The menu-bar icon, the pet's face as the icon and the AmphionLive name not checked yet |
 | Windows x64 | DSH desktop 0.2.2-rc.5 | Verified in the official app from a source install: voice, a delegated task with a spoken result, barge-in, the pet and the voice window; **F8** push-to-talk not checked |
 | Linux x64 | DSH desktop | Expected to work, not verified |
 | macOS x64 | Any | Not supported: no audio sidecar package |
 
-LiveCode is built against DSH 0.2.0-rc.2. The audio sidecar ships for Linux x64 and macOS
-arm64, and for Windows x64 from the release after 0.2.0; until then, Windows needs a
-[source install](../from-source.md#dsh).
+LiveCode runs in DSH 0.2.0-rc.2 or newer, the `engines.dsh` floor in its `package.json`.
+It brings no copy of DSH's own modules: Cordis and the typert protocol are peer
+dependencies that DSH resolves to the copies it ships, so a newer DSH needs no new LiveCode
+release. An older DSH skips the bundle at startup, and `/live` is missing;
+`./scripts/install.sh --host dsh` checks the version first. The published 0.2.0 package
+still brings its own typert protocol, fixed at 0.2.0-rc.2.
+
+The audio sidecar ships for Linux x64 and macOS arm64, and for Windows x64 from the release
+after 0.2.0; until then, Windows needs a [source install](../from-source.md#dsh).

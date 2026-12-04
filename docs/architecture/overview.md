@@ -147,7 +147,7 @@ each changes only with its version.
 | Pi | The extension API and TUI; the `pi:confirmation:v1` event contract | Peer dependencies `@earendil-works/pi-coding-agent` and `@earendil-works/pi-tui` `^1.1.0` |
 | Claude Code | The hooks-module runtime the mod imports as `claude-code` | No npm dependency; nothing checks the host version |
 | Codex CLI | Plugin manifest, MCP over stdio, command hooks, skills, `codex plugin` commands | Nothing checks the host version |
-| DSH | Cordis plugins, the agent, session, command and typert services | Peer dependency `@deepseek-ai/cordis` `^4.0.4`; `@deepseek-ai/dsh-typert-protocol` `0.2.0-rc.2` exactly |
+| DSH | Cordis plugins, the agent, session, command and typert services | `engines.dsh` `>=0.2.0-rc.2`; peer dependencies `@deepseek-ai/cordis` `^4.0.4` and `@deepseek-ai/dsh-typert-protocol`, which DSH resolves to its own copies |
 
 The host versions last verified are in each host's guide under
 [get-started/hosts](../get-started/hosts).
