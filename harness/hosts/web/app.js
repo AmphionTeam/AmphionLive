@@ -2880,6 +2880,8 @@ function renderCallScene() {
   $('attach').disabled = !attachable;
   $('text').placeholder = attachable ? tr('text.placeholder') : tr('text.unavailable');
   $('conversationLayout').dataset.mode = call?.sessionMode ?? 'qa';
+  // A service call has no page to show: a shop behind the conversation sets the scene.
+  $('conversationLayout').dataset.scene = call?.service ? 'service' : '';
   $('promptDetails').hidden = true;
   $('promptView').replaceChildren();
   // A workspace's page (or the temporary folder's, with a computer working in it) can fill the call area. A workspace

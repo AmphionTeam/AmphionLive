@@ -282,6 +282,7 @@ button.suggestion-status:hover { border-color: var(--danger); background: #FDECE
 .preview-toggle svg { width: 16px; height: 16px; }
 
 .conversation-layout { position: relative; flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.conversation-layout[data-scene="service"] { background: url("scenes/service-backdrop.svg") center bottom / cover no-repeat; }
 .conversation-pane { grid-area: 1 / 1; width: 100%; max-width: 780px; min-width: 0; min-height: 0; margin: 0 auto;
   display: flex; flex-direction: column; gap: 10px; padding: 8px 24px 0; }
 .composer-row { flex: none; display: flex; align-items: flex-end; justify-content: flex-end; gap: 14px; }

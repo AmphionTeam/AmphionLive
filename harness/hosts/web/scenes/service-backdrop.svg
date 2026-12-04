@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" preserveAspectRatio="xMidYMax slice">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F7F8FB"/>
+      <stop offset=".55" stop-color="#F4F1FC"/>
+      <stop offset="1" stop-color="#EEE9FB"/>
+    </linearGradient>
+    <linearGradient id="counter" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E9E2FA"/>
+      <stop offset="1" stop-color="#E2D9F8"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#wall)"/>
+  <!-- pendant lamps -->
+  <g stroke="#E2DBF6" stroke-width="2">
+    <path d="M220 0v330"/><path d="M800 0v300"/><path d="M1380 0v330"/>
+  </g>
+  <g fill="#ECE6FB">
+    <path d="M190 330h60l-12-30h-36z"/><path d="M770 300h60l-12-30h-36z"/><path d="M1350 330h60l-12-30h-36z"/>
+  </g>
+  <g fill="#FFF6DD" opacity=".9">
+    <ellipse cx="220" cy="338" rx="22" ry="6"/><ellipse cx="800" cy="308" rx="22" ry="6"/><ellipse cx="1380" cy="338" rx="22" ry="6"/>
+  </g>
+  <!-- menu board -->
+  <rect x="600" y="420" width="400" height="170" rx="10" fill="#EDE8FA" stroke="#E2DBF6" stroke-width="3"/>
+  <g fill="#DCD3F5">
+    <rect x="636" y="452" width="120" height="12" rx="6"/>
+    <rect x="636" y="486" width="210" height="9" rx="4.5"/><rect x="900" y="486" width="64" height="9" rx="4.5"/>
+    <rect x="636" y="514" width="180" height="9" rx="4.5"/><rect x="900" y="514" width="64" height="9" rx="4.5"/>
+    <rect x="636" y="542" width="230" height="9" rx="4.5"/><rect x="900" y="542" width="64" height="9" rx="4.5"/>
+  </g>
+  <!-- shelves -->
+  <g fill="#E6E0F8">
+    <rect x="120" y="500" width="330" height="8" rx="4"/><rect x="120" y="610" width="330" height="8" rx="4"/>
+    <rect x="1150" y="500" width="330" height="8" rx="4"/><rect x="1150" y="610" width="330" height="8" rx="4"/>
+  </g>
+  <g fill="#EAE4FA">
+    <rect x="140" y="452" width="38" height="48" rx="8"/><rect x="190" y="440" width="44" height="60" rx="8"/>
+    <rect x="246" y="460" width="34" height="40" rx="8"/><rect x="330" y="446" width="48" height="54" rx="8"/>
+    <rect x="392" y="462" width="40" height="38" rx="8"/>
+    <rect x="150" y="566" width="54" height="44" rx="8"/><rect x="218" y="556" width="40" height="54" rx="8"/>
+    <rect x="300" y="570" width="60" height="40" rx="8"/><rect x="374" y="560" width="46" height="50" rx="8"/>
+    <rect x="1170" y="456" width="44" height="44" rx="8"/><rect x="1226" y="442" width="40" height="58" rx="8"/>
+    <rect x="1300" y="460" width="52" height="40" rx="8"/><rect x="1370" y="448" width="40" height="52" rx="8"/>
+    <rect x="1420" y="466" width="40" height="34" rx="8"/>
+    <rect x="1180" y="560" width="50" height="50" rx="8"/><rect x="1250" y="570" width="40" height="40" rx="8"/>
+    <rect x="1310" y="556" width="56" height="54" rx="8"/><rect x="1390" y="566" width="48" height="44" rx="8"/>
+  </g>
+  <!-- counter -->
+  <rect x="0" y="700" width="1600" height="26" fill="#E4DCF8"/>
+  <rect x="0" y="726" width="1600" height="174" fill="url(#counter)"/>
+  <g stroke="#DDD4F6" stroke-width="2">
+    <path d="M200 726v174"/><path d="M600 726v174"/><path d="M1000 726v174"/><path d="M1400 726v174"/>
+  </g>
+  <!-- the phone on the counter -->
+  <g transform="translate(1150 610)">
+    <rect x="0" y="40" width="150" height="50" rx="12" fill="#E7E0FA" stroke="#DCD3F5" stroke-width="3"/>
+    <path d="M14 46c0-24 26-40 61-40s61 16 61 40c0 7-5 11-11 11h-20c-6 0-10-5-10-10 0-10-9-16-20-16s-20 6-20 16c0 5-4 10-10 10h-20c-6 0-11-4-11-11z" fill="#DCD2F7"/>
+    <g fill="none" stroke="#D3C8F5" stroke-width="5" stroke-linecap="round">
+      <path d="M172 20a40 40 0 0 1 0 44"/><path d="M190 6a62 62 0 0 1 0 72"/>
+    </g>
+  </g>
+  <!-- a cup and a bag -->
+  <g fill="#E7E0FA" stroke="#DCD3F5" stroke-width="3">
+    <path d="M300 646h56l-6 54h-44z"/><path d="M420 630h80v70h-80z"/>
+  </g>
+  <path d="M440 630c0-18 40-18 40 0" fill="none" stroke="#DCD3F5" stroke-width="3"/>
+</svg>
