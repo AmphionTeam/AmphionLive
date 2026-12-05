@@ -145,7 +145,7 @@ pnpm audio:package          # 为本机构建音频引擎
 
 | 方式 | 需要 | 指南 |
 | --- | --- | --- |
-| AmphionLive-1.0，部署在你的 GPU 服务器 | Linux，一张 40 GB 以上显存的 NVIDIA GPU；你的电脑通过 SSH 隧道连接 | [模型服务](model_serving/README.md#quick-start) |
+| AmphionLive-1.0，部署在你的 GPU 服务器 | 可通过 SSH 连接的 Linux 服务器，配一张 NVIDIA GPU。以 4B 为例，BF16 单路语音会话的实测峰值为 19.9 GiB。 | [各型号峰值显存](#模型) · [部署指南](model_serving/README.md#quick-start) |
 | AmphionLive-1.0，跑在你的 Mac 上 | Apple Silicon、macOS 14+、16 GB 以上内存；可离线运行（1.7B、4B、9B） | [Mac](mac/README.md) |
 | 托管的 AmphionLive 服务 | 服务地址和个人密钥（SK），在该服务的 **设置 → 账号 → API / SK** 中创建 | [使用托管前端](docs/get-started/hosts/web.md#use-a-hosted-front-end-from-your-own-computer) |
 | 云端 Realtime 模型（仅限智能体插件） | OpenAI 或 DashScope 的 API Key，或 ChatGPT 语音登录 | [语音前端](docs/user-guide/voice-frontends.md) |
@@ -199,7 +199,7 @@ Realtime 已实现，尚未经真实服务验证；其他兼容 Realtime 协议�
 | 编程智能体（Claude Code、Codex CLI、Pi 或 DSH） | 你的电脑 | 智能体本身，以及它自己的模型和账号 |
 | AmphionLive 插件和音频引擎 | 你的电脑：Linux x64 或 macOS arm64（Windows 用 WSL 2） | Node.js 22.19+、pnpm；构建音频引擎需要 Rust |
 | 浏览器客户端和本机配置页 | 你的电脑 | Node.js 和浏览器 |
-| AmphionLive-1.0 服务 | GPU 服务器，通过 [SSH 隧道](model_serving/README.md#5-the-ssh-tunnel)连接 | Linux，一张 40 GB 以上显存的 NVIDIA GPU，驱动支持 CUDA 12.8 |
+| AmphionLive-1.0 服务 | GPU 服务器，通过 [SSH 隧道](model_serving/README.md#5-the-ssh-tunnel)连接 | Linux，一张 NVIDIA GPU，驱动支持 CUDA 12.8，显存按[所选模型](#模型)和并发会话数预留 |
 | 云端 Realtime 接口（可选） | 服务商的服务器 | 该服务商的账号和 API Key |
 
 更多细节见[架构总览](docs/architecture/overview.md)。

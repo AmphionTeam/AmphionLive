@@ -250,9 +250,9 @@ What runs where:
                    Browser-only voice Q&A can skip this.
   Remote, cloud    gpt-live-1-codex, the default voice model: OpenAI's service, signed in with
                    the ChatGPT account you use for Codex. No GPU needed.
-  Remote, your GPU amphionlive-1 (AmphionLive-V1): a model server on an NVIDIA GPU node with
-                   40 GB or more, reached over an SSH tunnel. Set up separately on that node
-                   (model_serving/README.md); this script does not install it.
+  Remote, your GPU amphionlive-1 runs on a Linux server with one NVIDIA GPU, reached over SSH.
+                   See the Models table in README.md for peak VRAM by model and allow extra
+                   for concurrent sessions. Follow model_serving/README.md on the GPU server.
 EOF
 
 if [[ ${#HOSTS[@]} -eq 0 ]]; then

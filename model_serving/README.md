@@ -101,7 +101,7 @@ the server. The `session.start` field `greeting: true` advertises the client's s
 
 | Need | |
 | --- | --- |
-| GPU | one NVIDIA GPU with ≥ 40 GB: A100 / A800 80 GB, H20, H800. The Thinker uses ~25 GB, the talker process ~10 GB. The driver must support CUDA 12.8 (`nvidia-smi` shows "CUDA Version: 12.8" or higher). |
+| GPU | One NVIDIA GPU with a driver that supports CUDA 12.8 (check with `nvidia-smi`). Use the [measured BF16 peak for your model](../README.md#models) to size a single voice session. Allow extra VRAM for concurrent sessions. |
 | CPU | the frame loop is bound by Python and kernel launches, so CPU speed matters more than GPU speed (see [speed](#speed)). Any recent server CPU works; 4 free cores are enough. |
 | Disk | ~15 GB for the environment, ~30 GB for the base models, plus the checkpoint (~27 GB). |
 | Software | Linux, `git`, conda (Miniconda is enough), network access to PyPI, download.pytorch.org, GitHub and (for the models) Hugging Face. No CUDA toolkit needed. |
