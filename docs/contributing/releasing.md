@@ -6,7 +6,7 @@ checks are in [testing.md](testing.md). Commands run from the repository root.
 
 ## What is published
 
-Six packages, under the `@amphionteam` scope on GitHub Packages, all at one version:
+Seven packages, under the `@amphionteam` scope on GitHub Packages, all at one version:
 
 | Package | Built from | Holds |
 | --- | --- | --- |
@@ -107,7 +107,7 @@ pnpm release:stage    # prints "Staged <name>@<version>" per package, into node_
 
 Pushing a `v*` tag publishes.
 
-1. Raise the version in the six `package.json` files named in [Versioning](#versioning)
+1. Raise the version in the seven `package.json` files named in [Versioning](#versioning)
    and merge that change to `main`.
 2. Tag the merge commit and push the tag:
 
@@ -131,17 +131,25 @@ Pushing a `v*` tag publishes.
 | [Release workflow](../../.github/workflows/release.yml) job | Runs on | Does |
 | --- | --- | --- |
 | `sidecar-linux` | An `ubuntu:20.04` container on `ubuntu-24.04` | Builds the release sidecar and fails if it needs a glibc newer than 2.31, so it runs on Ubuntu 20.04 and newer |
-| `sidecar-macos` | `macos-14` | Builds the release sidecar for `darwin-arm64` |
+| `sidecar-macos` | `macos-15` | Builds the release sidecar for `darwin-arm64` |
 | `sidecar-windows` | `windows-2022` | Builds the release sidecar for `win32-x64`, linking the C runtime in (`-C target-feature=+crt-static`, and `harness/audio-io/crate/windows-static-crt.cmake` for Opus) so it runs without the VC++ redistributable |
 | `publish` | `ubuntu-24.04`, Node.js 24, the pinned pnpm | For a tag, checks that it names the version; runs `pnpm build`; places the three sidecars; runs `node scripts/package-check.mjs`; stages the packages; publishes the three platform packages first, then the Pi, DSH, Claude Code and Codex CLI plugins |
 
 - The publish step skips an already-published version, so rerunning a run that failed
   partway publishes the rest. It publishes with the workflow's `GITHUB_TOKEN`, and a second
   release for the same ref waits for the first instead of cancelling it.
-- A manual run (Actions, then Release, then Run workflow, or `gh workflow run release.yml`)
-  stages the packages and runs `npm publish --dry-run`; ticking `publish`
-  (`-f publish=true`) publishes for real. It checks no tag, so it publishes whatever
-  version the chosen branch has: prefer the tag.
+- To recover an existing tag, run the workflow from `main` and pass the tag. All three
+  sidecar builds and the publish job check out the same tagged commit. Run the dry run
+  first, then repeat with publishing enabled:
+
+  ```bash
+  gh workflow run release.yml --ref main -f release_tag=v0.2.1
+  gh workflow run release.yml --ref main -f release_tag=v0.2.1 -f publish=true
+  ```
+
+- A manual branch run without a tag can still stage and dry-run the selected commit.
+  Real publishes require a tag that matches the package version. The workflow reads back
+  all seven versions from GitHub Packages and checks their linked repository.
 
 ### When the macOS job cannot run
 
@@ -149,7 +157,7 @@ If `sidecar-macos` fails before it starts (for example "The configuration ... is
 supported" when the repository has no macOS runner), `publish` is skipped and nothing is
 published. Publish the tag from an Apple silicon Mac instead, with Node.js 22.19 or newer,
 Rust, the Xcode command line tools and `gh` signed in with `write:packages`
-(`gh auth refresh -s write:packages`). Push access to the repository is enough.
+(`gh auth refresh -s write:packages`). The publishing account needs package write access. Creating the first package under the organization also requires permission to create organization packages.
 
 ```bash
 git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
