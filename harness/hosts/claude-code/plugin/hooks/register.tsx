@@ -328,7 +328,7 @@ async function handleMessage($: EngineInterface, message: HostMessage): Promise<
       // A toast is drawn under the plugin's name, a few short lines wide. A warning, an
       // error or a long notice goes in the conversation instead, where all of it shows.
       if (message.level === 'info' && message.text.length <= TOAST_CHARS) $.ui.toast(message.text);
-      else $.ui.log(message.text);
+      else logLines($, message.text);
       return;
     case 'submit':
       await $.prompt.submit({text: message.text, asUser: true});
@@ -347,7 +347,7 @@ async function handleMessage($: EngineInterface, message: HostMessage): Promise<
       return;
     case 'log':
       // Its own row in the conversation, in order, under the plugin's name.
-      $.ui.log(message.text);
+      logLines($, message.text);
       return;
     case 'transcript':
       await $.session.append({
@@ -457,6 +457,11 @@ async function fillDraft($: EngineInterface, text: string): Promise<boolean> {
   return true;
 }
 
+/** `$.ui.log` draws one line, so a text of several goes as one row per line it has. */
+function logLines($: EngineInterface, text: string): void {
+  for (const line of text.split('\n')) if (line.trim()) $.ui.log(line);
+}
+
 // ---- Dialogs ---------------------------------------------------------------------
 
 /** Shows one host dialog in the pane, after any already showing; resolves to its answer. */
@@ -479,12 +484,21 @@ function ask($: EngineInterface, request: DialogRequest): Promise<unknown> {
               rows: dialogRows(request),
             })
           )
-          .then(opened => {
+          .then(async opened => {
             // An unasked pane waits undrawn on a narrow terminal; the question stays open.
             if (!opened.isPlaced) {
               $.ui.toast(t('narrowPane', {title: request.title}));
+              return;
             }
-          });
+            // Opening a pane that is already open only retitles it, so the keys go to the
+            // new question here.
+            await $.ui.focus({requestId: DIALOG_PANE, key: focusKey(request)});
+          })
+          .catch(error =>
+            $.ui.log(`amphionlive: the dialog could not take the keys: ${String(error)}`, {
+              to: 'debug',
+            })
+          );
       })
   );
   dialogs = shown.catch(() => undefined);
@@ -495,10 +509,16 @@ async function settle($: EngineInterface, id: number, value: unknown): Promise<v
   const resolve = answerDialog.get(id);
   if (!resolve) return;
   answerDialog.delete(id);
+  // The command may ask again; reopening the pane later would no longer be the person's.
+  // Its answered question stays drawn until then, since a pane drawn without a control
+  // gives the keys back to the prompt and could not take them again for the next one.
+  if (paneHeld) {
+    resolve(value);
+    return;
+  }
   await update($, dialog, current => (current?.id === id ? null : current));
   resolve(value);
-  // The command may ask again; reopening the pane later would no longer be the person's.
-  if (!paneHeld) await $.ui.close({id: DIALOG_PANE});
+  await $.ui.close({id: DIALOG_PANE});
 }
 
 /** The person's `/live` action opens the pane its questions will show in. */
@@ -517,7 +537,10 @@ async function holdPane($: EngineInterface): Promise<void> {
 async function releasePane($: EngineInterface): Promise<void> {
   if (!paneHeld) return;
   paneHeld = false;
-  if (!(await read($, dialog))) await $.ui.close({id: DIALOG_PANE});
+  const current = await read($, dialog);
+  if (current && answerDialog.has(current.id)) return;
+  await update($, dialog, () => null);
+  await $.ui.close({id: DIALOG_PANE});
 }
 
 /**
@@ -906,9 +929,25 @@ export const register: Register = on => {
     const closed = await next(e);
     const current = await read($, dialog);
     if (current) await settle($, current.id, dismissed(current.request));
+    // An answered question kept for the next one goes with the pane.
+    await update($, dialog, () => null);
     return closed;
   });
 };
+
+/** The control a question's keys start on, by the key the pane draws it under. */
+function focusKey(request: DialogRequest): string {
+  switch (request.kind) {
+    case 'select':
+      return 'option-0';
+    case 'input':
+      return 'value';
+    case 'confirm':
+      return 'yes';
+    case 'setup':
+      return `row-${request.rows[0]?.id}`;
+  }
+}
 
 /** How tall the dialog pane opens: its content and a little room. */
 function dialogRows(request: DialogRequest): number {

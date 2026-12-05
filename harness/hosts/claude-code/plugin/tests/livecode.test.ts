@@ -256,6 +256,13 @@ test("opens the dialog pane from the person's command and keeps it between quest
     panes.push(`close ${e.id}`);
     return {value: undefined};
   });
+  const pane = () =>
+    $.ui.render({
+      component: 'Pane',
+      requestId: 'livecode-dialog',
+      surface: 'terminal',
+      props: {},
+    } as never) as Promise<{type: string} | {props: {children: unknown}}>;
   await $.session.start(START);
   await $.command.run({command: 'live', args: 'devices'} as never);
   expect(host.events.at(-1)).toEqual({type: 'live', args: 'devices', hold: true});
@@ -267,21 +274,31 @@ test("opens the dialog pane from the person's command and keeps it between quest
     request: {kind: 'select', title: 'Microphone', options: ['a', 'b']},
   });
   await host.settle();
-  await $.ui.render({
-    component: 'Pane',
-    requestId: 'livecode-dialog',
-    surface: 'terminal',
-    props: {},
-  } as never);
+  await pane();
   await $.ui.press({plugin: 'amphionlive', key: 'option-1'});
   await host.settle();
   expect(host.events.at(-1)).toEqual({type: 'reply', id: 1, ok: true, value: 1});
-  // Another question of the same command may follow, so the pane stays.
+  // Another question of the same command may follow, so the pane stays, still drawing a
+  // control so that it keeps the keys.
   expect(panes).toEqual(['open AmphionLive', 'open Microphone']);
+  expect(JSON.stringify(await pane())).toContain('option-1');
+
+  // The next question replaces it in the same pane.
+  host.write({type: 'request', id: 2, request: {kind: 'input', title: 'Model', value: 'm'}});
+  await host.settle();
+  expect(JSON.stringify(await pane())).toContain('"value":"m"');
+  await $.ui.input({plugin: 'amphionlive', key: 'value', text: 'gpt-x'});
+  await host.settle();
+  expect(host.events.at(-1)).toEqual({type: 'reply', id: 2, ok: true, value: 'gpt-x'});
 
   host.write({type: 'released'});
   await host.settle();
-  expect(panes).toEqual(['open AmphionLive', 'open Microphone', 'close livecode-dialog']);
+  expect(panes).toEqual([
+    'open AmphionLive',
+    'open Microphone',
+    'open Model',
+    'close livecode-dialog',
+  ]);
   host.exit();
 });
 
@@ -324,6 +341,21 @@ test('writes what was said into the conversation as log lines', async ($, on) =>
   host.write({type: 'log', text: 'On it.'});
   await host.settle();
   expect(host.logged).toEqual(['› Run the tests.', 'On it.']);
+  host.exit();
+});
+
+test('writes a notice of several lines as one row per line', async ($, on) => {
+  const host = fakeHost(on, [READY]);
+  await $.session.start(START);
+  await $.command.run({command: 'live', args: 'start'} as never);
+  await host.settle();
+  host.write({
+    type: 'notify',
+    text: 'AmphionLive · /tmp/config.json\n\nmodel (default)\nkey missing',
+    level: 'warning',
+  });
+  await host.settle();
+  expect(host.logged).toEqual(['AmphionLive · /tmp/config.json', 'model (default)', 'key missing']);
   host.exit();
 });
 
