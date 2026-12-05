@@ -164,14 +164,14 @@ amphionlive                              # 在浏览器中打开本机配置（�
 
 四个尺寸均支持多语言。
 
-| 模型 | 基座文本模型 | NVIDIA GPU 峰值显存 | Mac 权重包与峰值内存 | 适合 |
+| 模型 | 基座文本模型 | NVIDIA GPU 峰值显存（BF16） | Mac 权重包与峰值内存 | 适合 |
 | --- | --- | --- | --- | --- |
 | [AmphionLive-1.0-9B][model-9b] | MiMo-V2.6-Distill-Qwen-9B | 28.4 GiB | [MLX 4-bit][mlx-9b]，约 8.1 GB | 工具调用和编程智能体效果最好 |
 | [AmphionLive-1.0-4B][model-4b] | Qwen3-4B | 19.9 GiB | [MLX 4-bit][mlx-4b]，约 5.5 GB。**配备 16 GB 统一内存的 Mac 推荐选 4B。** | 对话能力接近 9B，更轻 |
 | [AmphionLive-1.0-1.7B][model-1.7b] | Qwen3-1.7B | 15.2 GiB | [MLX 4-bit][mlx-1.7b]，约 4.2 GB | 在小显卡和 Mac 上做语音聊天 |
-| [AmphionLive-1.0-0.6B][model-0.6b] | Qwen3-0.6B | 13.1 GiB（较早的检查点） | 仅 GPU | 模型规模与消融研究 |
+| [AmphionLive-1.0-0.6B][model-0.6b] | Qwen3-0.6B | 尚未验证 | 仅 GPU | 模型规模与消融研究 |
 
-- **GPU 显存**为单张 A100 80 GB 上运行一路 BF16 语音会话时测得的整套服务峰值，包含共享 Talker。并发会话需要额外显存。部署步骤见[服务指南](model_serving/README.md)或 [SGLang-Omni 指南](docs/models/amphionlive1/sglang-omni.md)。
+- **GPU 显存**为单张 80 GB A100 从服务启动到完成一路语音会话期间的峰值。Thinker 和共享 Talker 的核心权重使用 bfloat16（BF16）。相同条件下暂无 FP16 或 FP8 的实测数据。并发会话需要额外显存。部署步骤见[服务指南](model_serving/README.md)或 [SGLang-Omni 指南](docs/models/amphionlive1/sglang-omni.md)。
 - **Mac 内存**是在 M3 Pro 上使用 Qwen3-TTS 后端测得的峰值。公开 MLX 权重包的下载和运行步骤见 [Mac 快速上手](mac/README.md#quick-start)。
 - **四个尺寸**共用一个 Talker：[AmphionLive-1.0-Talker][talker-link]，并都有两种模式：`amphionlive-1` 把任务委派给你的智能体，`amphionlive-1-qa` 只做语音问答。
 
