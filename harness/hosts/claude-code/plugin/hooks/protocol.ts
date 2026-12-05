@@ -195,6 +195,7 @@ export const LIVE_ACTIONS: ReadonlyArray<{value: string; description: string; la
   {value: 'unmute', description: 'Unmute the microphone'},
   {value: 'setup', description: 'Turn the AmphionLive switches on or off in one list'},
   {value: 'devices', description: 'Pick the microphone and speaker'},
+  {value: 'voice', description: 'Pick the voice'},
   {value: 'config', description: 'Show or edit the voice frontend configuration'},
   {
     value: 'login',

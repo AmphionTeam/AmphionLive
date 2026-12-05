@@ -33,7 +33,7 @@ Pi loads the extension at startup, so restart Pi after installing or updating it
 
 ## Commands
 
-**Tab** offers the everyday actions (`mute`, `unmute`, `setup`, `devices`, `config`,
+**Tab** offers the everyday actions (`mute`, `unmute`, `setup`, `devices`, `voice`, `config`,
 `login`, `logout`), the lab's `record`, `export` and `mode`, then the fields `/live config`
 edits. The other forms in this table still run. A switch without `on` or `off` reports its
 state.
@@ -55,7 +55,7 @@ state.
 | `/live status` | Show the voice frontend in use |
 | `/live config [field [value]]` | Show or edit the `frontend` while voice is off ([voice frontends](../../user-guide/voice-frontends.md)) |
 | `/live login`, `/live logout` | Sign this computer in to (or out of) the AmphionLive account of the server the `amphionlive-1` front end runs on. See below |
-| `/live voice [name]` | [Pick the voice](../../user-guide/switches.md#voice) of a configured frontend |
+| `/live voice [name]` | [Pick the voice](../../user-guide/switches.md#voice): one of the nine `gpt-live-1-codex` voices, or a configured frontend's |
 | `/live record on`, `/live record off` | [Record voice sessions](../../user-guide/switches.md#recording-internal) (internal) |
 | `/live export` | Pick one past session, or `all`, and write it as JSON (internal) |
 | `/live mode qa`, `/live mode delegation`, `/live qa`, `/live delegation` | FlexiSLM only: Q&A or delegation, as a new voice session (internal) |

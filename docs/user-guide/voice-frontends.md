@@ -41,8 +41,8 @@ a bare `/live config` does, in its last line, `key set (<variable>)` or `key mis
 ## The default: ChatGPT voice login
 
 Without a `frontend` section, AmphionLive signs in with the ChatGPT account you use for Codex
-and talks to `gpt-live-1-codex` with the voice `cove`; only DSH offers other voices for
-it. The account's usage limits apply: when the voice service ends a session after
+and talks to `gpt-live-1-codex` with the voice `cove`; `/live voice` picks another of its
+nine voices ([switches.md](switches.md#voice)). The account's usage limits apply: when the voice service ends a session after
 reporting a usage-limit status, AmphionLive's message names it.
 
 AmphionLive reads the Codex CLI's `auth.json` in `CODEX_HOME` (by default

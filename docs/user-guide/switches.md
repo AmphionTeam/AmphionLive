@@ -149,10 +149,13 @@ at once.
 Codex CLI, until the session ends). The config file keeps its own `voice`, which
 `/live config voice` changes ([voice-frontends.md](voice-frontends.md)).
 
-- **ChatGPT voice login** (no `frontend` configured): Pi, Claude Code and Codex CLI offer
-  no choice and say so. DSH's `/live voice` offers the nine `gpt-live-1-codex` voices
-  (arbor, breeze, cove, ember, juniper, maple, sol, spruce, vale; cove by default)
-  whatever the frontend, but only the ChatGPT voice login speaks with the pick
+- **ChatGPT voice login** (no `frontend` configured): a bare `/live voice` lists the nine
+  `gpt-live-1-codex` voices (arbor, breeze, cove, ember, juniper, maple, sol, spruce,
+  vale; cove by default), and `/live voice <name>` picks one; either starts a new voice
+  session with it, ending the running one or turning voice on. `/live config voice` is
+  for a configured frontend: on the login it writes a `frontend` section, which switches
+  to the default configured frontend. DSH's `/live voice` offers the nine voices whatever
+  the frontend, but only the ChatGPT voice login speaks with the pick
   ([dsh.md](../get-started/hosts/dsh.md#devices-and-voice)).
 - **Configured frontend:** `/live voice <name>` starts a new voice session with that
   voice, ending the running one or turning voice on. A bare `/live voice` lists FlexiSLM's

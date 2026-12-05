@@ -230,6 +230,9 @@ export class LiveCodeController {
   /** `/live qa` or `/live delegation`: the FlexiSLM frontend chosen over the configured one. */
   /** `/live voice <name>`: the voice chosen over the configured one. */
   private voiceOverride: string | undefined;
+  // The ChatGPT voice login's voice, kept apart from `voiceOverride`: any realtime override
+  // would select a configured frontend instead of the login.
+  private codexVoice: string | undefined;
   private realtimeModule: RealtimeModule | undefined;
   /** `/live setup` changes apply one at a time, in order. */
   private applying: Promise<void> = Promise.resolve();
@@ -645,6 +648,7 @@ export class LiveCodeController {
           ...(this.log ? {log: this.log} : {}),
           talkMode: this.pushToTalk ? 'push' : 'open',
           draftMode: this.draftMode,
+          ...(this.codexVoice ? {voice: this.codexVoice} : {}),
           memory: memoriesBeside(this.userConfigFile()),
         },
         created: session => {
@@ -1366,16 +1370,17 @@ export class LiveCodeController {
 
   /**
    * `/live voice <name>` speaks with another voice; a bare `/live voice` picks one from a list
-   * (FlexiSLM's reference voices). Either way voice restarts as a new session. The file keeps
-   * its voice (`/live config voice` changes it).
+   * (the ChatGPT voice login's voices, or FlexiSLM's reference voices). Either way voice
+   * restarts as a new session. The file keeps its voice (`/live config voice` changes it).
    */
   async setVoice(name: string): Promise<void> {
+    if (!this.frontendConfigured()) {
+      await this.setCodexVoice(name);
+      return;
+    }
     const realtime = this.configuredFrontend();
     if (!realtime) {
-      this.notify(
-        text('voice.codexOnly', {voice: this.live('voice'), config: this.live('config')}),
-        'warning'
-      );
+      this.notify(text('voice.invalidConfig', {config: this.live('config')}), 'warning');
       return;
     }
     const flexislm = FLEXISLM_FRONTENDS.includes(realtime.provider ?? '');
@@ -1401,6 +1406,34 @@ export class LiveCodeController {
       return;
     }
     this.voiceOverride = name;
+    await this.restartVoice();
+    this.notify(text('voice.changed', {name}));
+  }
+
+  /** The ChatGPT voice login's voices, which `gpt-live-1-codex` takes at session start. */
+  private async setCodexVoice(name: string): Promise<void> {
+    const {LIVECODE_VOICES} = await import('@amphionlive/core');
+    const voices: readonly string[] = LIVECODE_VOICES;
+    const current = this.codexVoice ?? 'cove';
+    const choices = text('voice.choices', {list: voices.join(', ')});
+    if (!name) {
+      if (!this.shell.interactive()) {
+        this.notify(text('voice.show', {voice: current, choices}));
+        return;
+      }
+      const index = await this.shell.select(
+        text('voice.selectTitle'),
+        voices.map(voice => (voice === current ? text('option.current', {name: voice}) : voice))
+      );
+      if (index < 0) return;
+      name = voices[index];
+    }
+    name = name.toLowerCase();
+    if (!voices.includes(name)) {
+      this.notify(text('voice.unknownCodex', {name, choices}), 'warning');
+      return;
+    }
+    this.codexVoice = name;
     await this.restartVoice();
     this.notify(text('voice.changed', {name}));
   }

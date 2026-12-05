@@ -23,6 +23,7 @@ it('offers the short /live list and names the switches setup holds', () => {
     'unmute',
     'setup',
     'devices',
+    'voice',
     'config',
     'login',
     'logout',
@@ -34,6 +35,6 @@ it('offers the short /live list and names the switches setup holds', () => {
   const keyed = {...CLAUDE_SHELL, talk: {...CLAUDE_SHELL.talk, key: 'F8'}};
   expect(liveActions(keyed).map(action => action.value)).not.toContain('talk');
   expect(liveUsage(CLAUDE_SHELL)).toBe(
-    'Use /live talk, mute, unmute, setup, devices, config, login, logout; the lab adds record, export, mode. The switches (ptt, draft, text, notify, remember, record) take on or off.'
+    'Use /live talk, mute, unmute, setup, devices, voice, config, login, logout; the lab adds record, export, mode. The switches (ptt, draft, text, notify, remember, record) take on or off.'
   );
 });

@@ -127,7 +127,7 @@ frontend it names, by default `openai-realtime`, which needs an API key.
 `/live config` edits `provider`, `model`, `voice`, `protocol`, `transport`, `websocketUrl`
 and `baseUrl`, and writes the key to a `.env` file, never the JSON; other keys need a text
 editor. In Pi, Claude Code and Codex CLI, `/live voice` overrides `voice` for any
-configured frontend, and `/live mode`, `/live qa` and `/live delegation` override a
+configured frontend, or picks the ChatGPT voice login's voice, and `/live mode`, `/live qa` and `/live delegation` override a
 FlexiSLM `provider`, until the host restarts and without changing the file
 ([DSH](../user-guide/voice-frontends.md#dsh) differs). Defaults live in
 `harness/provider/realtime/src/config.ts`; the output rates come from the audio engine

@@ -45,7 +45,7 @@ process, unless notify and remember are both on or Claude calls `say`.
 
 ## Commands
 
-**Tab** offers the everyday actions (`talk`, `mute`, `unmute`, `setup`, `devices`, `config`,
+**Tab** offers the everyday actions (`talk`, `mute`, `unmute`, `setup`, `devices`, `voice`, `config`,
 `login`, `logout`), the lab's `record`, `export` and `mode`, then the fields `/live config`
 edits. The other forms in this table still run. A switch without `on` or `off` reports its
 state.
@@ -65,7 +65,7 @@ state.
 | `/live devices` | [Pick the microphone and speaker](../../user-guide/switches.md#devices) |
 | `/live status` | Show the voice frontend in use |
 | `/live config [field [value]]` | Show or edit the `frontend` while voice is off ([voice frontends](../../user-guide/voice-frontends.md)) |
-| `/live voice [name]` | [Pick the voice](../../user-guide/switches.md#voice) of a configured frontend |
+| `/live voice [name]` | [Pick the voice](../../user-guide/switches.md#voice): one of the nine `gpt-live-1-codex` voices, or a configured frontend's |
 | `/live login`, `/live logout` | Sign this computer in to (or out of) the AmphionLive account of the server the `amphionlive-1` front end runs on, as in [Pi](pi.md#signing-in-to-an-amphionlive-account) |
 | `/live record on`, `/live record off` | [Record voice sessions](../../user-guide/switches.md#recording-internal) (internal) |
 | `/live export` | Pick one past voice session, or `all`, and write it as JSON with Claude Code's transcript (internal) |

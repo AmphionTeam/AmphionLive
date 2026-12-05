@@ -156,8 +156,8 @@ credential the host supplies (`HarnessAdapter.getCodexCredential`, per host in
 - `setInputPaused` sends `input_audio.pause` and `input_audio.resume`, so the server ignores
   audio that still arrives; `close` sends `session.close` to free the call.
 - It accepts only the nine voices in `LIVECODE_VOICES` (`harness/core/src/orchestrator.ts`)
-  and rejects general realtime voices such as `marin`; only DSH offers a choice
-  ([switches.md](../user-guide/switches.md#voice)).
+  and rejects general realtime voices such as `marin`; `/live voice` picks one of them in
+  every host ([switches.md](../user-guide/switches.md#voice)).
 
 ### `openai-realtime`
 

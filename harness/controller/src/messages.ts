@@ -36,6 +36,7 @@ const en = {
   'action.unmute': 'Unmute the microphone',
   'action.talk': 'Push-to-talk: say one thing (starts voice when it is off)',
   'action.devices': 'Pick the microphone and speaker',
+  'action.voice': 'Pick the voice',
   'action.config': 'Show or edit the voice frontend configuration',
   'action.login':
     'Sign this computer in to your AmphionLive account, for the voice front end on its server',
@@ -182,8 +183,8 @@ const en = {
   'config.keySaved': 'AmphionLive · {name} saved to {path}',
   'config.projectRefused':
     'AmphionLive · {key} in a project .livecode.json is refused at session start. Put it in ~/.config/livecode/config.json or set LIVECODE_TRUST_PROJECT_CONFIG=1',
-  'voice.codexOnly':
-    'The Codex voice login has one voice; {voice} picks one for a configured voice frontend ({config}).',
+  'voice.invalidConfig': 'The voice frontend configuration is invalid; check it with {config}.',
+  'voice.unknownCodex': 'Unknown voice {name}{choices}',
   'voice.choices': ' · choices: {list}',
   'voice.show': 'AmphionLive voice: {voice}{choices}',
   'voice.selectTitle': 'AmphionLive voice',
@@ -220,6 +221,7 @@ export const CONTROLLER_MESSAGES: Messages<ControllerMessage> = {
     'action.unmute': '取消麦克风静音',
     'action.talk': '按键说话：说一句（语音未开启时会先开启）',
     'action.devices': '选择麦克风和扬声器',
+    'action.voice': '选择音色',
     'action.config': '查看或修改语音前端配置',
     'action.login': '用你的 AmphionLive 账号登录这台电脑，以使用服务器上的语音前端',
     'action.logout': '让这台电脑退出 AmphionLive 账号',
@@ -353,8 +355,8 @@ export const CONTROLLER_MESSAGES: Messages<ControllerMessage> = {
     'config.keySaved': 'AmphionLive · {name} 已保存到 {path}',
     'config.projectRefused':
       'AmphionLive · 项目 .livecode.json 里的 {key} 会在开始会话时被拒绝。请写到 ~/.config/livecode/config.json，或设置 LIVECODE_TRUST_PROJECT_CONFIG=1',
-    'voice.codexOnly':
-      'Codex 语音登录只有一种音色；{voice} 用于为已配置的语音前端（{config}）选择音色。',
+    'voice.invalidConfig': '语音前端配置无效，请用 {config} 检查。',
+    'voice.unknownCodex': '没有这个音色：{name}{choices}',
     'voice.choices': ' · 可选：{list}',
     'voice.show': 'AmphionLive 音色：{voice}{choices}',
     'voice.selectTitle': 'AmphionLive 音色',
