@@ -29,7 +29,7 @@ GitHub sections are for the GPU node that runs the AmphionLive-V1 model server
 
 ## The private @amphionteam packages
 
-The published LiveCode packages (`@amphionteam/livecode-pi`, `-claude`, `-dsh` and the
+The published AmphionLive packages (`@amphionteam/amphionlive-pi`, `-claude`, `-dsh` and the
 sidecar packages) live on GitHub Packages and need a token with `read:packages`
 ([install.md, step 1](install.md#1-let-npm-read-the-scope)). No public mirror has them, and
 they must never be requested from one: a public registry would answer `E404`, or with a

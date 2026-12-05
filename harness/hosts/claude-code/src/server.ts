@@ -13,7 +13,7 @@ import {ClaudeShell, type HostDependencies} from './shell.js';
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
 
 /**
- * LiveCode for one Claude Code session: the adapter, the `/live` controller,
+ * AmphionLive for one Claude Code session: the adapter, the `/live` controller,
  * and the wire to the mod. `handle` answers one event from the mod.
  */
 export class LiveCodeHost {

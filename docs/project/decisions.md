@@ -1,6 +1,6 @@
 # Decision log
 
-The decisions that shape LiveCode, newest first, with why and the evidence. Read this
+The decisions that shape AmphionLive, newest first, with why and the evidence. Read this
 before reopening a settled question; the position they add up to is in
 [vision.md](vision.md), and open proposals in [design/](../design/README.md). Unlike the
 rest of the docs, this page is history: it names dates, commits and pull requests on
@@ -46,17 +46,17 @@ purpose.
 
 ## 2026-11-05: Two product lines, Voice Coding and Harness as a Service
 
-- **Decision:** LiveCode is built and shipped as two product lines that share one core,
+- **Decision:** AmphionLive is built and shipped as two product lines that share one core,
   Voice Coding and Harness as a Service (HaaS) ([vision.md](vision.md)); neither may
-  degrade the other, and the product keeps the name LiveCode for now.
+  degrade the other, and the product keeps the name AmphionLive for now.
 - **Why:** Both run the same `Orchestrator` over the same two seams and feed each other; a
   "coding first" ranking would have kept HaaS on branches indefinitely.
 - **Evidence:** [design/voice-platform.md](../design/voice-platform.md); the hosted gateway
   and remote executor on `amphion-liveCode`; remote delegation #64; open voice API #67.
 
-## 2026-11-05: LiveCode keeps the saved memories itself, for every host
+## 2026-11-05: AmphionLive keeps the saved memories itself, for every host
 
-- **Decision:** The saved memories live in one user-editable file LiveCode owns,
+- **Decision:** The saved memories live in one user-editable file AmphionLive owns,
   `memories.json` beside the user's config file, which both controllers (the shared one
   and DSH's) pass as `OrchestratorOptions.memory`; a frontend with a memory tool edits it by
   exact text, as trained, with no receipt to the model and a notice to the user.
@@ -66,13 +66,13 @@ purpose.
   in `harness/core/src/orchestrator.ts`. Supersedes the optional `HarnessAdapter.memory`
   port added in #53.
 
-## 2026-11-05: Drop LiveCode-V1; FlexiSLM is the one trained frontend
+## 2026-11-05: Drop AmphionLive-V1; FlexiSLM is the one trained frontend
 
-- **Decision:** The `vllm-duplex` frontend (LiveCode-V1 on MiniCPM-o) and its unit
+- **Decision:** The `vllm-duplex` frontend (AmphionLive-V1 on MiniCPM-o) and its unit
   protocol, `<tool_call>` parsing, window settings and prompt builder are removed, so
   `vllm-duplex` is no longer a valid `frontend.provider`; FlexiSLM's contract keeps the
   wording, delegate kinds, memory tool and pacing of `livecode_v1`, its training protocol.
-- **Why:** FlexiSLM is the model in training for LiveCode (#81); the LiveCode-V1 code served
+- **Why:** FlexiSLM is the model in training for AmphionLive (#81); the AmphionLive-V1 code served
   only the other model, and what both share stays in one place.
 - **Evidence:** #81 (`ece5bf7`); `harness/provider/amphionlive1/src/flexislm-contract.ts` and its
   [fixture and test](../architecture/frontends.md#changing-the-trained-contract).
@@ -91,36 +91,36 @@ purpose.
 
 ## 2026-11-04: The Codex CLI plugin carries only its Codex manifest
 
-- **Decision:** The plugin ships `.codex-plugin/plugin.json`, which `livecode-codex install`
+- **Decision:** The plugin ships `.codex-plugin/plugin.json`, which `amphionlive-codex install`
   finds it by, and no vendor-neutral root `plugin.json`, which `tests/adapter-codex.test.ts`
   and `pnpm package:check` reject; `plugin/.mcp.json` lists the MCP server's variables in
   `env_vars` ([configuration.md](../reference/configuration.md#codex-cli-passes-only-listed-variables)).
 - **Why:** With a root `plugin.json`, Codex CLI 0.165.0 and 0.166.0 ignore the manifest's
-  hooks, so none of LiveCode's seven ran; Codex CLI also filters MCP servers' environment,
+  hooks, so none of AmphionLive's seven ran; Codex CLI also filters MCP servers' environment,
   so a custom `CODEX_HOME` split the hook context from the server.
 - **Evidence:** #69 (`96ab70c`); #68 found it while measuring Codex CLI startup.
 
 ## 2026-11-04: Measure every host's startup in CI
 
-- **Decision:** CI compares launch to first model request with and without LiveCode for Pi,
+- **Decision:** CI compares launch to first model request with and without AmphionLive for Pi,
   Claude Code and Codex CLI, and DSH's launch to a usable web UI, on pinned host versions
   (the startup comparisons, not carried into AmphionLive); overhead is
   report-only unless a manual run sets `max_overhead_ms`, and since #69 the Codex CLI job
-  fails when Codex CLI does not discover every LiveCode hook.
-- **Why:** LiveCode must not slow its host's startup (#24) and only DSH had a measurement;
+  fails when Codex CLI does not discover every AmphionLive hook.
+- **Why:** AmphionLive must not slow its host's startup (#24) and only DSH had a measurement;
   the Codex CLI comparison is what showed its hooks never loaded.
 - **Evidence:** #68 (`d884b4f`); `.github/workflows/host-startup.yml`,
   `scripts/host-startup-benchmark.mjs`; `.github/workflows/dsh-startup.yml` (`005bc5d`).
 
 ## 2026-10-28: Codex CLI through its official plugin interfaces, with Codex unmodified
 
-- **Decision:** LiveCode reaches Codex CLI only as an official plugin (MCP tools, lifecycle
+- **Decision:** AmphionLive reaches Codex CLI only as an official plugin (MCP tools, lifecycle
   hooks, a `live` skill) installed with Codex CLI's marketplace and plugin commands, with no
   Codex executable, source patch or replacement launcher; Codex CLI keeps the coding
   conversation, its tools and approval dialogs ([features.md](../user-guide/features.md)).
 - **Why:** An earlier prototype shipped a modified Codex CLI for native terminal parity,
   making host extension permission the distribution contract; public plugin APIs keep
-  LiveCode installable into the user's Codex CLI and consistent with the other hosts.
+  AmphionLive installable into the user's Codex CLI and consistent with the other hosts.
 - **Evidence:** #65 (`332e801`); `git show ece5bf7:docs/topics/codex-cli-adapter/progress.md`
   ("Issues and capability boundaries"); `harness/hosts/codex-cli/src/host.ts` (tools);
   `answerApproval` in `harness/hosts/codex-cli/src/adapter.ts`.
@@ -197,7 +197,7 @@ purpose.
 
 - **Decision:** The voice benchmark moved to its own repository, now
   Full-Duplex-Coding-Bench (a private repository),
-  which picks the LiveCode commit to measure and is never started from LiveCode's CI or
+  which picks the AmphionLive commit to measure and is never started from AmphionLive's CI or
   pull requests; `tools/lib/voice-session.mjs` stays as its driver, with additive-only
   exports.
 - **Why:** It built the Rust sidecar and drove a small self-hosted runner into swap until it
@@ -217,9 +217,9 @@ purpose.
 
 ## 2026-10-18: DSH has one desktop presentation and a public pet API
 
-- **Decision:** In DSH, LiveCode shows one native desktop companion, an independent pet
+- **Decision:** In DSH, AmphionLive shows one native desktop companion, an independent pet
   with a speech bubble and a floating voice window, and nothing in the DSH web page;
-  third-party pets use the framework-free `livecode-dsh/pet-api` (`PET_API_VERSION = 1`:
+  third-party pets use the framework-free `amphionlive-dsh/pet-api` (`PET_API_VERSION = 1`:
   start, owned stop, talk mode, a state stream), not a tray or companion surface. DSH is
   never modified and is verified in the official desktop client.
 - **Why:** The web and native pets showed one session twice with different state (the
@@ -246,7 +246,7 @@ purpose.
 
 ## 2026-10-16: The voice frontend comes from the configuration
 
-- **Decision:** A `frontend` section in the LiveCode config chooses the voice frontend and
+- **Decision:** A `frontend` section in the AmphionLive config chooses the voice frontend and
   its wire protocol (OpenAI, Azure or Qwen realtime), the ChatGPT voice login staying the
   default, and the audio engine gains a raw PCM transport for WebSocket frontends. An API
   key goes in a `.env` beside the config, never the JSON, and a project's `.livecode.json`
@@ -262,7 +262,7 @@ purpose.
 - **Decision:** The Pi extension imports the audio engine, the Codex provider and the
   orchestrator on first use, not when Pi loads it; `pnpm check:startup-imports` runs in CI
   and fails when the built extension pulls in a deferred package at startup.
-- **Why:** On a WSL checkout on a Windows drive, LiveCode's share of Pi startup fell from
+- **Why:** On a WSL checkout on a Windows drive, AmphionLive's share of Pi startup fell from
   about 8.1 s to 0.7 s, with about 0.1 s on the first `/live start`; the check caught a
   top-level import that loaded a second copy of Pi.
 - **Evidence:** #17 (`761cdce`, `67bda6d`, `d0174a8`); `scripts/startup-import-check.mjs`.
@@ -298,7 +298,7 @@ purpose.
 
 ## 2026-10-09: Own the thin realtime protocol and keep the frontend replaceable
 
-- **Decision:** LiveCode implements the realtime wire protocol itself rather than depending
+- **Decision:** AmphionLive implements the realtime wire protocol itself rather than depending
   on another plugin, and everything above `RealtimeProvider` stays independent of any one
   voice model.
 - **Why:** The protocol is small (8 server and 5 client event types in
@@ -310,7 +310,7 @@ purpose.
 
 ## 2026-10-09: The audio engine is a Rust sidecar built from published crates
 
-- **Decision:** `harness/audio-io` is a small Rust process, LiveCode's glue over
+- **Decision:** `harness/audio-io` is a small Rust process, AmphionLive's glue over
   published crates (device I/O, echo cancellation, resampling, Opus, WebRTC), driven over
   stdio with length-prefixed JSON frames and shipped as one prebuilt binary package per
   platform: a separate process, not a Node native module, that does not depend on core.

@@ -177,9 +177,9 @@ export interface HostShell extends ActionShell {
 export interface ControllerDependencies extends TransportDependencies {
   /** Builds the configured voice frontend; production uses the frontend registry. */
   createFrontendProvider?: (config: RealtimeApiOptions) => RealtimeProvider;
-  /** Frontend settings that win over the LiveCode configuration file. */
+  /** Frontend settings that win over the AmphionLive configuration file. */
   realtime?: Partial<RealtimeApiOptions>;
-  /** The LiveCode configuration file; defaults to the usual search. */
+  /** The AmphionLive configuration file; defaults to the usual search. */
   configPath?: string;
   /** How long an on-demand session stays connected once quiet; tests shorten it. */
   onDemandIdleMs?: number;
@@ -876,7 +876,7 @@ export class LiveCodeController {
     try {
       this.saveSwitches(enabled ? this.currentSwitches() : undefined);
     } catch (error) {
-      this.notify(`LiveCode · ${failureReason(error)}`, 'warning');
+      this.notify(`AmphionLive · ${failureReason(error)}`, 'warning');
       return;
     }
     this.rememberSwitches = enabled;
@@ -1207,7 +1207,7 @@ export class LiveCodeController {
       frontend?.frontend.implemented === false ? 'status.reserved' : 'status.configured'
     );
     this.notify(
-      `LiveCode · ${name} (${state}) · ${realtime.protocol ?? 'openai-realtime'}` +
+      `AmphionLive · ${name} (${state}) · ${realtime.protocol ?? 'openai-realtime'}` +
         `${setup ? ` · ${setup.transportMode}` : ''} · ${endpoint}`
     );
   }
@@ -1236,7 +1236,7 @@ export class LiveCodeController {
         ? loadLiveCodeConfig(path, process.cwd(), frontendEnvironment())
         : {};
     } catch (error) {
-      this.notify(`LiveCode · ${failureReason(error)}`, 'warning');
+      this.notify(`AmphionLive · ${failureReason(error)}`, 'warning');
       return;
     }
     if (!args) {
@@ -1269,7 +1269,7 @@ export class LiveCodeController {
       `url ${frontend.websocketUrl ?? frontend.baseUrl ?? fallback}`,
       `key ${key ? text('config.keySet', {env: frontend.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY'}) : text('config.keyMissing')}`,
     ];
-    this.notify(`LiveCode · ${path}\n\n${lines.join('\n')}`);
+    this.notify(`AmphionLive · ${path}\n\n${lines.join('\n')}`);
   }
 
   private async editField(
@@ -1317,7 +1317,7 @@ export class LiveCodeController {
       try {
         setEnvVariable(join(dirname(path), '.env'), name, value);
       } catch (error) {
-        this.notify(`LiveCode · ${failureReason(error)}`, 'warning');
+        this.notify(`AmphionLive · ${failureReason(error)}`, 'warning');
         return;
       }
       process.env[name] = value;
@@ -1330,10 +1330,10 @@ export class LiveCodeController {
       saveLiveCodeConfig(config, path);
     } catch (error) {
       config.frontend = previous;
-      this.notify(`LiveCode · ${failureReason(error)}`, 'warning');
+      this.notify(`AmphionLive · ${failureReason(error)}`, 'warning');
       return;
     }
-    this.notify(`LiveCode · ${field.key} = ${value}`);
+    this.notify(`AmphionLive · ${field.key} = ${value}`);
     if (
       path === projectConfigPath() &&
       !projectConfigTrusted() &&
@@ -1393,7 +1393,7 @@ export class LiveCodeController {
   }
 
   /**
-   * `/live mode qa|delegation` switches a FlexiSLM frontend between plain Q&A and LiveCode
+   * `/live mode qa|delegation` switches a FlexiSLM frontend between plain Q&A and AmphionLive
    * delegation; a bare `/live mode` picks one from a list. The model starts every session from
    * an empty context, so voice restarts as a new session in that mode.
    */

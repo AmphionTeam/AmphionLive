@@ -24,7 +24,7 @@ import {SCOPE, stage} from './stage-release.mjs';
 
 const repositoryRoot = fileURLToPath(new URL('../', import.meta.url));
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-const voicePackage = `${SCOPE}/livecode-voice-${platform()}-${arch()}`;
+const voicePackage = `${SCOPE}/amphionlive-voice-${platform()}-${arch()}`;
 
 function run(command, args, cwd, env = process.env) {
   const result = spawnSync(command, args, {cwd, env, encoding: 'utf8'});
@@ -142,7 +142,7 @@ async function provide(installRoot, from, name) {
 }
 
 async function checkPi(installRoot) {
-  const packageRoot = join(installRoot, 'node_modules', SCOPE, 'livecode-pi');
+  const packageRoot = join(installRoot, 'node_modules', SCOPE, 'amphionlive-pi');
   await provide(installRoot, 'harness/hosts/pi', '@earendil-works/pi-tui');
   await provide(installRoot, 'harness/hosts/pi', 'typebox');
 
@@ -202,12 +202,12 @@ async function checkPi(installRoot) {
 
 async function checkDsh(installRoot) {
   // Installed under its bundle name: DSH profiles list bundles by package name.
-  const packageRoot = join(installRoot, 'node_modules/livecode-dsh');
+  const packageRoot = join(installRoot, 'node_modules/amphionlive-dsh');
   // Peers that DSH resolves to its own copies, so the package must not install them.
   const manifest = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'));
   for (const name of ['@deepseek-ai/cordis', '@deepseek-ai/dsh-typert-protocol']) {
-    assert.ok(manifest.peerDependencies?.[name], `livecode-dsh must take ${name} from DSH`);
-    assert.ok(!existsSync(join(installRoot, 'node_modules', name)), `livecode-dsh installed ${name}`);
+    assert.ok(manifest.peerDependencies?.[name], `amphionlive-dsh must take ${name} from DSH`);
+    assert.ok(!existsSync(join(installRoot, 'node_modules', name)), `amphionlive-dsh installed ${name}`);
     await provide(installRoot, 'harness/hosts/dsh', name);
   }
   for (const path of [
@@ -219,19 +219,19 @@ async function checkDsh(installRoot) {
     'locale/en.json',
     'locale/zh.json',
   ]) {
-    assert.ok(existsSync(join(packageRoot, path)), `livecode-dsh is missing ${path}`);
+    assert.ok(existsSync(join(packageRoot, path)), `amphionlive-dsh is missing ${path}`);
   }
   const plugin = await import(pathToFileURL(join(packageRoot, 'dist/index.js')).href);
-  assert.equal(plugin.name, 'livecode-dsh');
+  assert.equal(plugin.name, 'amphionlive-dsh');
   assert.equal(typeof plugin.apply, 'function');
   const require = createRequire(pathToFileURL(join(installRoot, 'package.json')));
-  const petApi = await import(pathToFileURL(require.resolve('livecode-dsh/pet-api')).href);
+  const petApi = await import(pathToFileURL(require.resolve('amphionlive-dsh/pet-api')).href);
   assert.ok(Object.keys(petApi).length > 0);
   return packageRoot;
 }
 
 async function checkClaude(installRoot) {
-  const packageRoot = join(installRoot, 'node_modules', SCOPE, 'livecode-claude');
+  const packageRoot = join(installRoot, 'node_modules', SCOPE, 'amphionlive-claude');
   const plugin = JSON.parse(await readFile(join(packageRoot, '.claude-plugin/plugin.json'), 'utf8'));
   const manifest = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'));
   assert.equal(plugin.version, manifest.version);
@@ -244,7 +244,7 @@ async function checkClaude(installRoot) {
   if (spawnSync('claude', ['--version']).status === 0) run('claude', ['plugin', 'validate', packageRoot]);
   else console.warn('Skipped claude plugin validate: no claude on PATH');
 
-  // The host announces its socket first; HOME keeps it off the user's LiveCode data.
+  // The host announces its socket first; HOME keeps it off the user's AmphionLive data.
   const home = join(installRoot, 'home');
   await mkdir(home);
   const host = spawn(process.execPath, [join(packageRoot, 'dist/host.js')], {
@@ -304,10 +304,10 @@ try {
 
   const roots = {
     codex: await (async root => {
-      await install(root, registry, {[`${SCOPE}/livecode-codex`]: version});
-      const packageRoot = join(root, 'node_modules', SCOPE, 'livecode-codex');
+      await install(root, registry, {[`${SCOPE}/amphionlive-codex`]: version});
+      const packageRoot = join(root, 'node_modules', SCOPE, 'amphionlive-codex');
       const plugin = JSON.parse(await readFile(join(packageRoot, '.codex-plugin/plugin.json'), 'utf8'));
-      assert.equal(plugin.name, 'livecode-codex');
+      assert.equal(plugin.name, 'amphionlive-codex');
       assert.equal(existsSync(join(packageRoot, 'native')), false, 'Plugin must not contain a host CLI');
       assert.ok(existsSync(join(packageRoot, '.mcp.json')));
       assert.ok(existsSync(join(packageRoot, 'skills/live/SKILL.md')));
@@ -320,15 +320,15 @@ try {
       return packageRoot;
     })(join(temporaryRoot, 'codex')),
     pi: await (async root => {
-      await install(root, registry, {[`${SCOPE}/livecode-pi`]: version});
+      await install(root, registry, {[`${SCOPE}/amphionlive-pi`]: version});
       return checkPi(root);
     })(join(temporaryRoot, 'pi')),
     dsh: await (async root => {
-      await install(root, registry, {'livecode-dsh': `npm:${SCOPE}/livecode-dsh@${version}`});
+      await install(root, registry, {'amphionlive-dsh': `npm:${SCOPE}/amphionlive-dsh@${version}`});
       return checkDsh(root);
     })(join(temporaryRoot, 'dsh')),
     claude: await (async root => {
-      await install(root, registry, {[`${SCOPE}/livecode-claude`]: version});
+      await install(root, registry, {[`${SCOPE}/amphionlive-claude`]: version});
       return checkClaude(root);
     })(join(temporaryRoot, 'claude')),
   };

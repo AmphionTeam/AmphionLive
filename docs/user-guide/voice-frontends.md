@@ -8,9 +8,9 @@ Every key and variable named here is defined, with its default, in
 [install.md](../get-started/install.md), the conversation in [voice.md](voice.md), and
 writing a frontend in [architecture/frontends.md](../architecture/frontends.md).
 
-## The voice models LiveCode can use
+## The voice models AmphionLive can use
 
-A frontend connects LiveCode to one voice model, and the `frontend` section of the config
+A frontend connects AmphionLive to one voice model, and the `frontend` section of the config
 file picks it. Every host reads the same file again at each voice start, so an edit
 applies to the next session without restarting the host.
 
@@ -31,21 +31,21 @@ a bare `/live config` does, in its last line, `key set (<variable>)` or `key mis
 ```text
 /live status
 # With no frontend section:
-# LiveCode · Codex voice (gpt-live-1-codex) · ChatGPT login · no frontend configured
+# AmphionLive · Codex voice (gpt-live-1-codex) · ChatGPT login · no frontend configured
 # With a frontend: name, protocol, transport and endpoint (frontend.websocketUrl when set,
 # else the base URL), for example
-# LiveCode · openai-realtime (configured) · openai-realtime · webrtc · https://api.openai.com/v1
-# With a broken file: LiveCode · Frontend configuration is invalid: <reason>
+# AmphionLive · openai-realtime (configured) · openai-realtime · webrtc · https://api.openai.com/v1
+# With a broken file: AmphionLive · Frontend configuration is invalid: <reason>
 ```
 
 ## The default: ChatGPT voice login
 
-Without a `frontend` section, LiveCode signs in with the ChatGPT account you use for Codex
+Without a `frontend` section, AmphionLive signs in with the ChatGPT account you use for Codex
 and talks to `gpt-live-1-codex` with the voice `cove`; only DSH offers other voices for
 it. The account's usage limits apply: when the voice service ends a session after
-reporting a usage-limit status, LiveCode's message names it.
+reporting a usage-limit status, AmphionLive's message names it.
 
-LiveCode reads the Codex CLI's `auth.json` in `CODEX_HOME` (by default
+AmphionLive reads the Codex CLI's `auth.json` in `CODEX_HOME` (by default
 `~/.codex/auth.json`), not the system keyring, so sign in with the login stored in a file.
 DSH, and the message for a login that could not be renewed, add `--device-auth`.
 
@@ -54,7 +54,7 @@ codex -c 'cli_auth_credentials_store="file"' login
 ```
 
 Pi first tries its own `/login openai` (when its token carries a ChatGPT account id), then
-`/login openai-codex`, then `auth.json`. LiveCode renews an expiring access token and
+`/login openai-codex`, then `auth.json`. AmphionLive renews an expiring access token and
 writes it back to `auth.json` (owner-only), because each refresh token works once; the
 Codex CLI keeps working with the same file. Check: start voice and say something; a
 missing login stops the start with `ChatGPT voice login is required` and the command to
@@ -82,11 +82,11 @@ edit the file. Stop voice first: while voice is on, it only answers
 /live config apiKey                                 # enter the key in a dialog
 ```
 
-It edits the `frontend` section of the file LiveCode would read, named in its first line,
+It edits the `frontend` section of the file AmphionLive would read, named in its first line,
 or creates `~/.config/livecode/config.json`. Field names ignore case; the fields it does
 not edit ([list](../reference/configuration.md#frontend)), and removing a field, need a
 text editor. After each change it prints the change, such as
-`LiveCode · transport = websocket`, and the frontend line of `/live status`.
+`AmphionLive · transport = websocket`, and the frontend line of `/live status`.
 
 Enter the key in the dialog: it goes to a `.env` beside the config file, never into the
 JSON, and a key typed after the command is refused, because the command stays in input
@@ -125,7 +125,7 @@ OPENAI_API_KEY=<your key>
 }
 ```
 
-`"transport": "websocket"` sends raw PCM over a WebSocket instead. LiveCode applies proxy
+`"transport": "websocket"` sends raw PCM over a WebSocket instead. AmphionLive applies proxy
 variables to WebRTC call setup and sets no proxy of its own for a WebSocket session
 ([details](../reference/configuration.md#settings)).
 
@@ -145,7 +145,7 @@ variables to WebRTC call setup and sets no proxy of its own for a WebSocket sess
 }
 ```
 
-Replace the placeholders. LiveCode builds both endpoints from `baseUrl` alone, so it must
+Replace the placeholders. AmphionLive builds both endpoints from `baseUrl` alone, so it must
 include Azure's API path (`/openai/v1` here). This recipe has not been verified against a
 live Azure resource.
 
@@ -167,14 +167,14 @@ live Azure resource.
 
 For a workspace with a host and key of its own, set `websocketUrl` to
 `wss://<workspace-host>/api-ws/v1/realtime` and `model` to one the workspace offers, such
-as `qwen-audio-3.1-realtime-plus`. Keep `"transport": "websocket"`: without it, LiveCode
+as `qwen-audio-3.1-realtime-plus`. Keep `"transport": "websocket"`: without it, AmphionLive
 tries WebRTC call setup at `baseUrl` (by default OpenAI's). `/live status` then shows
 `qwen-audio-realtime · qwen-websocket` and the URL. Qwen's audio format and headers are in
 [architecture/frontends.md](../architecture/frontends.md#openai-realtime).
 
 ### FlexiSLM (lab)
 
-FlexiSLM is the team's full-duplex research voice model, trained for LiveCode. Its server,
+FlexiSLM is the team's full-duplex research voice model, trained for AmphionLive. Its server,
 `flexislm_serve`, and its weights are not in this repository and there is no public
 endpoint, so you need access to a GPU machine that runs it, in practice as a team member
 ([access](../recording/README.md#access)). For a server that listens only on that machine's
@@ -238,7 +238,7 @@ unused default protocol:
 
 ## Switch back to the ChatGPT voice login
 
-LiveCode uses the ChatGPT voice login whenever the config file it reads has no `frontend`
+AmphionLive uses the ChatGPT voice login whenever the config file it reads has no `frontend`
 section.
 
 1. Remove the `frontend` section from that file, or move the file away. Only the first
@@ -265,7 +265,7 @@ Everything else on this page applies to all four hosts; each host's page has mor
 
 | Host | Commands | Project `.livecode.json` | Note |
 | --- | --- | --- | --- |
-| Pi | `/live status`, `/live config` | Where Pi runs | Pi loads no `.env` itself; LiveCode reads [its own](../reference/configuration.md#api-keys-and-env-files), as in every host |
+| Pi | `/live status`, `/live config` | Where Pi runs | Pi loads no `.env` itself; AmphionLive reads [its own](../reference/configuration.md#api-keys-and-env-files), as in every host |
 | Claude Code | The same, with Claude Code's dialogs | Where the Claude Code session runs | |
 | Codex CLI | `$live status`, `$live config` | | Only the [listed variables](../reference/configuration.md#codex-cli-passes-only-listed-variables) pass: keep a key under another name in `~/.config/livecode/.env`. No draft mode: a remembered `switches.draft` from another host blocks voice until `$live draft off` |
 | DSH | None: edit the file, then start voice again | The DSH process's working directory, not a session's folder | Below |

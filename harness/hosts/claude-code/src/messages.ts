@@ -1,4 +1,4 @@
-/** What LiveCode shows in Claude Code beyond the shared `/live` notices, in English and Simplified Chinese. */
+/** What AmphionLive shows in Claude Code beyond the shared `/live` notices, in English and Simplified Chinese. */
 import {localized} from '@amphionlive/controller';
 import type {Messages} from '@amphionlive/core/locale';
 

@@ -1,8 +1,8 @@
 /**
- * Session exports for Claude Code: LiveCode's own session log (voice marks,
+ * Session exports for Claude Code: AmphionLive's own session log (voice marks,
  * exchanges, the voice model's conversation, the agent's prompt and tools) read
  * together with Claude Code's transcript of the same session, in the shared
- * LiveCode export format.
+ * AmphionLive export format.
  */
 import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {readdir, stat} from 'node:fs/promises';
@@ -36,15 +36,15 @@ const VOICE_MODEL = 'gpt-live-1-codex';
 
 export interface ListedLiveCodeSession {
   id: string;
-  /** LiveCode's session log. */
+  /** AmphionLive's session log. */
   path: string;
   label: string;
 }
 
-/** The session has no LiveCode voice mark, so there is nothing to export. */
+/** The session has no AmphionLive voice mark, so there is nothing to export. */
 export class NotLiveCodeSessionError extends Error {
   constructor() {
-    super('Not a LiveCode session');
+    super('Not a AmphionLive session');
     this.name = 'NotLiveCodeSessionError';
   }
 }
@@ -53,7 +53,7 @@ export function defaultExportDir(): string {
   return process.env.LIVECODE_EXPORT_DIR ?? join(liveCodeClaudeDir(), 'exports');
 }
 
-/** Sessions LiveCode talked in, newest first. */
+/** Sessions AmphionLive talked in, newest first. */
 export async function listLiveCodeSessions(
   dataDir = liveCodeClaudeDir()
 ): Promise<ListedLiveCodeSession[]> {
@@ -131,7 +131,7 @@ export async function writeLiveCodeExport(
   return destination;
 }
 
-/** The export of one session; undefined when LiveCode never talked in it. */
+/** The export of one session; undefined when AmphionLive never talked in it. */
 export function readLiveCodeExport(
   sessionLogPath: string,
   options: ReadExportOptions = {}

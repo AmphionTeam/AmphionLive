@@ -1,9 +1,9 @@
 # Install from source
 
-Build LiveCode from a checkout, load it into Pi, Claude Code, Codex CLI or DSH, and start a
+Build AmphionLive from a checkout, load it into Pi, Claude Code, Codex CLI or DSH, and start a
 first voice session.
 
-Use this route to work on LiveCode, or to get changes on `main` that the published 0.2.0
+Use this route to work on AmphionLive, or to get changes on `main` that the published 0.2.2
 does not have yet. Every step ends with a check: stop at the
 first that fails and see [troubleshooting.md](troubleshooting.md). Steps 4, 7 and 8 differ
 by host: follow only the part for yours. The published packages are in
@@ -23,13 +23,13 @@ by host: follow only the part for yours. The published packages are in
 `scripts/install.sh` runs steps 1 to 7 for the hosts you pick, on macOS arm64 and Linux x64.
 On Windows (DSH only), follow the steps below by hand in Git Bash.
 It checks the prerequisites and prints the command for anything missing, builds the checkout,
-and adds LiveCode to each host. It never runs `sudo`: it prints those commands for you. It
-asks before it installs a tool, registers LiveCode with a host or changes a DSH profile
+and adds AmphionLive to each host. It never runs `sudo`: it prints those commands for you. It
+asks before it installs a tool, registers AmphionLive with a host or changes a DSH profile
 (`--yes` answers those), and before it edits a shell profile (always on a terminal). Run it
 again any time: what is already in place is skipped.
 
 A coding agent has no terminal to answer these questions, so without `--yes` they are
-skipped and LiveCode is not added to the host. The agent shows you the `--dry-run` plan and,
+skipped and AmphionLive is not added to the host. The agent shows you the `--dry-run` plan and,
 once you agree, runs the script with `--yes`. `--yes` never covers `sudo` or a shell profile:
 those stay in the summary, for you to run or for the agent to do after asking you.
 
@@ -71,7 +71,7 @@ Set up AmphionLive for <your host: Pi, Claude Code, Codex CLI, DSH or Browser> o
    enough version.
 3. Ask me before any command that needs sudo, changes my shell profile, or changes how my
    credentials are stored. Never print or commit login tokens.
-4. DSH: let the script add LiveCode with DSH's own plugin command; never edit DSH's
+4. DSH: let the script add AmphionLive with DSH's own plugin command; never edit DSH's
    profile files by hand while DSH's command is there.
 5. Stop and tell me if a check fails and docs/get-started/troubleshooting.md doesn't
    fix it.
@@ -157,11 +157,11 @@ Then sign in for voice, with its checks, as in
 [install.md, step 3](install.md#3-sign-in-for-voice): Pi uses its own `/login`; Claude Code,
 Codex CLI and DSH read the Codex CLI's file-backed login. A coding agent hands this to you.
 
-## 5. Build LiveCode
+## 5. Build AmphionLive
 
 The repository is private: you need a GitHub account with access to it, and Git signed in
 over HTTPS (for example with `gh auth login`) or an SSH key. Keep the folder after setup:
-every host loads LiveCode from it.
+every host loads AmphionLive from it.
 
 ```bash
 git clone https://github.com/AmphionTeam/AmphionLive.git
@@ -170,12 +170,12 @@ pnpm install
 pnpm build
 pnpm audio:package
 pnpm test                                                                                    # all tests pass
-ls -l harness/audio-io/npm/$(node -p "process.platform+'-'+process.arch")/bin/livecode-voice   # the sidecar exists
+ls -l harness/audio-io/npm/$(node -p "process.platform+'-'+process.arch")/bin/amphionlive-voice   # the sidecar exists
 ```
 
 `pnpm audio:package` compiles the sidecar (`cargo build --release --locked`; the first build
 takes a few minutes), copies it into `harness/audio-io/npm/<platform>-<arch>/bin/`, and
-ends with `Staged @amphionteam/livecode-voice-<platform>-<arch> from …`. For DSH alone,
+ends with `Staged @amphionteam/amphionlive-voice-<platform>-<arch> from …`. For DSH alone,
 `pnpm dsh:install` does the same three steps with a frozen lockfile and builds only
 `@amphionlive/host-dsh` and the shared packages it depends on.
 
@@ -185,17 +185,17 @@ Run the audio check on the sidecar step 5 built. Without a path, `pnpm audio:doc
 builds a debug sidecar with Cargo (`LIVECODE_AUDIO_BINARY` names a binary instead).
 
 ```bash
-pnpm audio:doctor harness/audio-io/npm/$(node -p "process.platform+'-'+process.arch")/bin/livecode-voice
+pnpm audio:doctor harness/audio-io/npm/$(node -p "process.platform+'-'+process.arch")/bin/amphionlive-voice
 ```
 
 It lists your microphones and speakers and prints a local address. Check: open it and run
 the browser check as in [install.md, step 5](install.md#5-check-your-audio-optional).
 
-## 7. Add LiveCode to your host
+## 7. Add AmphionLive to your host
 
-Run these from the LiveCode folder. Each host then runs LiveCode from the checkout, so a
+Run these from the AmphionLive folder. Each host then runs AmphionLive from the checkout, so a
 rebuild needs no reinstall ([Update](#update)). In Pi or Claude Code, `/live status` prints
-`LiveCode · Codex voice (gpt-live-1-codex) · ChatGPT login · no frontend configured`.
+`AmphionLive · Codex voice (gpt-live-1-codex) · ChatGPT login · no frontend configured`.
 
 ### Pi
 
@@ -207,40 +207,40 @@ pi list   # lists the path of harness/hosts/pi in your checkout
 ### Claude Code
 
 The plugin folder is also a one-plugin marketplace, `amphionlive`. Install the plugin from it
-once; every Claude Code you start with plain `claude` then loads LiveCode. Claude Code reads a
-plugin installed from a folder marketplace from that folder, and the plugin runs LiveCode's
+once; every Claude Code you start with plain `claude` then loads AmphionLive. Claude Code reads a
+plugin installed from a folder marketplace from that folder, and the plugin runs AmphionLive's
 host from `harness/hosts/claude-code/dist/src/host.js`, so a rebuild needs no reinstall.
 
 ```bash
 ls harness/hosts/claude-code/plugin/.claude-plugin/plugin.json harness/hosts/claude-code/dist/src/host.js   # both exist
 claude plugin marketplace add "$PWD/harness/hosts/claude-code/plugin"
-claude plugin install livecode@amphionlive
-claude plugin list   # lists livecode@amphionlive, read from your checkout, enabled
+claude plugin install amphionlive@amphionlive
+claude plugin list   # lists amphionlive@amphionlive, read from your checkout, enabled
 ```
 
-Do not also pass `--plugin-dir` with the same folder: that loads LiveCode twice.
+Do not also pass `--plugin-dir` with the same folder: that loads AmphionLive twice.
 
 ### Codex CLI
 
-After registering the plugin, run `livecode-codex doctor --test` in your project terminal.
-It checks the hooks, skill and tools, then verifies a real Codex reply with its own LiveCode session context.
+After registering the plugin, run `amphionlive-codex doctor --test` in your project terminal.
+It checks the hooks, skill and tools, then verifies a real Codex reply with its own AmphionLive session context.
 It prints the next command if a manual step remains. [First call and hook menu](hosts/codex-cli.md#start-a-voice-session)
 
 Put the plugin's commands on your `PATH`, then register the plugin with Codex CLI.
-`livecode-codex install` runs `codex plugin marketplace add` with the plugin folder, then
-`codex plugin add livecode-codex@livecode`; Codex CLI copies the plugin into its own cache,
-under `$CODEX_HOME/plugins/cache/livecode/`.
+`amphionlive-codex install` runs `codex plugin marketplace add` with the plugin folder, then
+`codex plugin add amphionlive-codex@amphionlive`; Codex CLI copies the plugin into its own cache,
+under `$CODEX_HOME/plugins/cache/amphionlive/`.
 
 ```bash
 pnpm add --global ./harness/hosts/codex-cli   # the pinned pnpm 11; run `pnpm setup` first if pnpm asks for PNPM_HOME
 # pnpm 10 and older: pnpm --dir harness/hosts/codex-cli link --global
-livecode-codex install
-which livecode-codex-host livecode-codex-hook     # both resolve
-codex plugin list                                 # lists livecode-codex@livecode as installed, enabled
+amphionlive-codex install
+which amphionlive-codex-host amphionlive-codex-hook     # both resolve
+codex plugin list                                 # lists amphionlive-codex@amphionlive as installed, enabled
 ```
 
 If the check lists hooks to review, open `/hooks` inside Codex, select each listed event,
-and review the row whose source is `Plugin - livecode-codex@livecode`. It may be named
+and review the row whose source is `Plugin - amphionlive-codex@amphionlive`. It may be named
 **Unnamed hook**. After trusting and enabling the reviewed hooks, start or resume Codex.
 Inside Codex, type `$live status` and review the tool permission if prompted. Then type
 `$live` to call and `$live` again to hang up. Ctrl+C during the voice turn also hangs up.
@@ -251,23 +251,23 @@ Add the checkout with DSH's own plugin command, as in [install.md, DSH](install.
 but as a `link:` to `harness/hosts/dsh`; `./scripts/install.sh --host dsh` runs the same
 command. DSH can stay open. Without DSH's command, quit DSH and merge the two profile
 manifest entries as in install.md, with
-`"livecode-dsh": "link:/absolute/path/to/AmphionLive/harness/hosts/dsh"` as the dependency,
+`"amphionlive-dsh": "link:/absolute/path/to/AmphionLive/harness/hosts/dsh"` as the dependency,
 then run `pnpm --dir "$HOME/.dsh/profiles/desktop" install`. Do not install the separate
-`dsh-pet` plugin: LiveCode ships its own pet assets.
+`dsh-pet` plugin: AmphionLive ships its own pet assets.
 
 ```bash
 DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"   # macOS; or a dsh on your PATH
-"$DSH" plugin --profile desktop add "livecode-dsh@link:$PWD/harness/hosts/dsh"   # in the LiveCode folder
+"$DSH" plugin --profile desktop add "amphionlive-dsh@link:$PWD/harness/hosts/dsh"   # in the AmphionLive folder
 PROFILE="$HOME/.dsh/profiles/desktop"   # or your profile's folder
-pnpm --dir "$PROFILE" list livecode-dsh --depth 0   # shows a link: to your LiveCode folder
+pnpm --dir "$PROFILE" list amphionlive-dsh --depth 0   # shows a link: to your AmphionLive folder
 ```
 
-The first time the pet starts, LiveCode downloads Electron's runtime (the version pinned in
+The first time the pet starts, AmphionLive downloads Electron's runtime (the version pinned in
 `harness/hosts/dsh/package.json`, over 100 MB), so the pet is slower to appear that once.
 To download it ahead, for example before going offline, run
-`pnpm --filter @amphionlive/host-dsh exec install-electron` in the LiveCode folder. Check: after
+`pnpm --filter @amphionlive/host-dsh exec install-electron` in the AmphionLive folder. Check: after
 quitting DSH fully, reopening it and opening a conversation, DSH's Plugins page lists
-AmphionLive with the pet's face as its icon, the message box shows LiveCode's microphone
+AmphionLive with the pet's face as its icon, the message box shows AmphionLive's microphone
 button and `/live` is a command.
 
 ## 8. First voice session
@@ -277,7 +277,7 @@ Pi, Claude Code and DSH, follow [install.md, step 6](install.md#6-first-voice-se
 
 ### Codex CLI
 
-After trusting the hooks, start or resume Codex CLI in your project. Turn off its built-in voice mode if active. At the Codex prompt type `$live` or `$live start`: Codex CLI calls LiveCode's `live`
+After trusting the hooks, start or resume Codex CLI in your project. Turn off its built-in voice mode if active. At the Codex prompt type `$live` or `$live start`: Codex CLI calls AmphionLive's `live`
 tool and voice starts. Say "What files are in this folder?" The coding agent works in the
 same conversation while you hear short answers. On macOS, allow microphone access for your terminal if prompted. Type `$live` again or `$live stop` to hang up. **Ctrl+C** also hangs up when it interrupts the voice turn. You can also
 invoke `$live` (or pick `live` in `/skills`) and ask in plain words, such as "start voice"
@@ -298,21 +298,21 @@ git log -1 --oneline   # the commit you pulled
 ```
 
 Then restart your host: Pi and Claude Code fully, a new session for Codex CLI, and quit DSH
-fully and reopen it. For Codex CLI, also run `livecode-codex install` again so Codex CLI
+fully and reopen it. For Codex CLI, also run `amphionlive-codex install` again so Codex CLI
 copies the current plugin files. Check: after the restart, `/live status` (Codex CLI:
-`$live status`) still prints its `LiveCode ·` line in Pi, Claude Code and Codex CLI.
+`$live status`) still prints its `AmphionLive ·` line in Pi, Claude Code and Codex CLI.
 
 ## Switch between a source install and the published packages
 
-Load only one copy of LiveCode into a host: remove one route before adding the other.
+Load only one copy of AmphionLive into a host: remove one route before adding the other.
 Settings, recordings and exports are shared by both routes and stay where they are.
 
 | Host | From the published package to source | From source to the published package |
 | --- | --- | --- |
-| Pi | `pi remove npm:@amphionteam/livecode-pi`, then step 7 | `pi remove ./harness/hosts/pi`, then [install.md, step 4](install.md#4-add-livecode-to-your-host) |
-| Claude Code | stop passing `--plugin-dir` (or unset `CLAUDE_CODE_PLUGIN_DIRS`), then step 7 | `claude plugin uninstall livecode@amphionlive`, then [install.md, step 4](install.md#claude-code) |
-| Codex CLI | `livecode-codex uninstall` and `npm uninstall -g @amphionteam/livecode-codex`, then step 7 | `livecode-codex uninstall` and `pnpm remove --global @amphionlive/host-codex-cli`, then [install.md, step 4](install.md#codex-cli) |
-| DSH | `"$DSH" plugin --profile desktop add "livecode-dsh@link:/absolute/path/to/AmphionLive/harness/hosts/dsh"`, then restart DSH | `"$DSH" plugin --profile desktop add "livecode-dsh@npm:@amphionteam/livecode-dsh@^0.2.0"`, then restart DSH ([install.md](install.md#dsh)) |
+| Pi | `pi remove npm:@amphionteam/amphionlive-pi`, then step 7 | `pi remove ./harness/hosts/pi`, then [install.md, step 4](install.md#4-add-amphionlive-to-your-host) |
+| Claude Code | stop passing `--plugin-dir` (or unset `CLAUDE_CODE_PLUGIN_DIRS`), then step 7 | `claude plugin uninstall amphionlive@amphionlive`, then [install.md, step 4](install.md#claude-code) |
+| Codex CLI | `amphionlive-codex uninstall` and `npm uninstall -g @amphionteam/amphionlive-codex`, then step 7 | `amphionlive-codex uninstall` and `pnpm remove --global @amphionlive/host-codex-cli`, then [install.md, step 4](install.md#codex-cli) |
+| DSH | `"$DSH" plugin --profile desktop add "amphionlive-dsh@link:/absolute/path/to/AmphionLive/harness/hosts/dsh"`, then restart DSH | `"$DSH" plugin --profile desktop add "amphionlive-dsh@npm:@amphionteam/amphionlive-dsh@^0.2.2"`, then restart DSH ([install.md](install.md#dsh)) |
 
 Before switching to a published 0.1.0, remove `draft` and `switches.draft` from
 `~/.config/livecode/config.json`, or 0.1.0 stops voice
@@ -320,37 +320,37 @@ Before switching to a published 0.1.0, remove `draft` and `switches.draft` from
 
 Check: `pi list`, or `claude plugin list` together with the `--plugin-dir` or
 `CLAUDE_CODE_PLUGIN_DIRS` you start Claude Code with, shows only the route you want. For DSH, only one of these lists anything:
-`pnpm --dir "$PROFILE" list livecode-dsh --depth 0` (the `link:` of a source install) or
-`pnpm --dir "$PROFILE" list @amphionteam/livecode-dsh --depth 0` (the published package).
+`pnpm --dir "$PROFILE" list amphionlive-dsh --depth 0` (the `link:` of a source install) or
+`pnpm --dir "$PROFILE" list @amphionteam/amphionlive-dsh --depth 0` (the published package).
 
 ## Uninstall
 
 | Host | Remove |
 | --- | --- |
-| Pi | `pi remove ./harness/hosts/pi`, from the LiveCode folder |
-| Claude Code | `claude plugin uninstall livecode@amphionlive`, then `claude plugin marketplace remove amphionlive` |
-| Codex CLI | `livecode-codex uninstall`, then `codex plugin marketplace remove livecode` and `pnpm remove --global @amphionlive/host-codex-cli` |
-| DSH | `"$DSH" plugin --profile desktop remove livecode-dsh`, which also takes it out of `dsh.profile.bundles`, then restart DSH |
+| Pi | `pi remove ./harness/hosts/pi`, from the AmphionLive folder |
+| Claude Code | `claude plugin uninstall amphionlive@amphionlive`, then `claude plugin marketplace remove amphionlive` |
+| Codex CLI | `amphionlive-codex uninstall`, then `codex plugin marketplace remove amphionlive` and `pnpm remove --global @amphionlive/host-codex-cli` |
+| DSH | `"$DSH" plugin --profile desktop remove amphionlive-dsh`, which also takes it out of `dsh.profile.bundles`, then restart DSH |
 
-`livecode-codex uninstall` runs `codex plugin remove livecode-codex@livecode`, which removes
+`amphionlive-codex uninstall` runs `codex plugin remove amphionlive-codex@amphionlive`, which removes
 the plugin and its cached copy but leaves the `livecode` marketplace registered; the second
 command removes that. If `~/.local/bin/amphionlive` links to this checkout, remove that link
-before deleting the LiveCode folder.
+before deleting the AmphionLive folder.
 
 ```bash
 pi list                     # Pi: no longer lists harness/hosts/pi
-codex plugin list           # Codex CLI: no longer lists livecode-codex@livecode
-which livecode-codex        # Codex CLI: prints nothing
+codex plugin list           # Codex CLI: no longer lists amphionlive-codex@amphionlive
+which amphionlive-codex        # Codex CLI: prints nothing
 ```
 
-### Data LiveCode leaves behind
+### Data AmphionLive leaves behind
 
-Uninstalling removes code, not what LiveCode wrote: delete what you no longer want from
-[Where LiveCode stores data](../reference/configuration.md#where-livecode-stores-data), for
+Uninstalling removes code, not what AmphionLive wrote: delete what you no longer want from
+[Where AmphionLive stores data](../reference/configuration.md#where-amphionlive-stores-data), for
 both routes. Codex CLI's hook context files (`~/.codex/livecode/plugin/context/`) hold each
 session's full `SessionStart` input, are never cleaned up, and are safe to delete while
 Codex CLI is not running. Remove the Codex CLI login, `$CODEX_HOME/auth.json`, only to sign
-out of Codex CLI too: it belongs to the Codex CLI, and LiveCode only renews it.
+out of Codex CLI too: it belongs to the Codex CLI, and AmphionLive only renews it.
 
 ```bash
 ls -d ~/.config/livecode ~/.pi/agent/livecode-* ~/.claude/livecode ~/.codex/livecode ~/.dsh/livecode-* 2>/dev/null   # prints only what you kept

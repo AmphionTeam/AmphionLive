@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import path from 'node:path';
 
-const executable = process.platform === 'win32' ? 'livecode-voice.exe' : 'livecode-voice';
+const executable = process.platform === 'win32' ? 'amphionlive-voice.exe' : 'amphionlive-voice';
 const binary = process.argv[2] ?? path.resolve('harness/audio-io/crate/target/debug', executable);
 const child = spawn(binary, [], {stdio: ['pipe', 'pipe', 'inherit']});
 const exit = new Promise((resolve, reject) => {

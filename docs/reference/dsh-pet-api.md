@@ -1,21 +1,21 @@
 # DSH pet API (experimental)
 
 This page is for developers of an existing DSH desktop pet, or another DSH client module,
-who want their character to show LiveCode's voice state and offer voice controls in place
-of LiveCode's own pet. How DSH users talk to LiveCode is in [dsh.md](../get-started/hosts/dsh.md); how
+who want their character to show AmphionLive's voice state and offer voice controls in place
+of AmphionLive's own pet. How DSH users talk to AmphionLive is in [dsh.md](../get-started/hosts/dsh.md); how
 the DSH host plugin is built is in
 [hosts.md](../architecture/hosts.md#dsh-its-own-controller).
 
 ## Example
 
-Inside a DSH client module, after LiveCode's client module has mounted
+Inside a DSH client module, after AmphionLive's client module has mounted
 `remote.livecodeVoice`, take both services from the client service scope and bind one
 explicitly chosen conversation. Wire the commands to your pet's menu, on explicit user
 actions only, and drive its state from `watch()`. `showVoiceState`, `clearVoiceState` and
 `reportError` stand for your pet's own functions:
 
 ```ts
-import {createPetVoice} from 'livecode-dsh/pet-api';
+import {createPetVoice} from 'amphionlive-dsh/pet-api';
 
 const voice = createPetVoice(
   {commands: ctx.get('remote.commands'), livecodeVoice: ctx.get('remote.livecodeVoice')},
@@ -43,22 +43,22 @@ try {
 
 ## What it exposes
 
-`livecode-dsh/pet-api` exports `createPetVoice`, a framework-free binding over two DSH
+`amphionlive-dsh/pet-api` exports `createPetVoice`, a framework-free binding over two DSH
 client Remote services: `remote.commands` (DSH's command service) and
-`remote.livecodeVoice` (LiveCode's voice Remote, which LiveCode's client module
-mounts). It sends only `/live` commands, which LiveCode's DSH controller handles, and reads
+`remote.livecodeVoice` (AmphionLive's voice Remote, which AmphionLive's client module
+mounts). It sends only `/live` commands, which AmphionLive's DSH controller handles, and reads
 its state from the voice Remote.
 
 It opens no HTTP server and exposes no audio engine, credentials, task execution or way
 around approvals: the microphone, the voice model and the delegated tasks stay in the DSH
-host. LiveCode's own pet talks to the host over a private loopback bridge with its own
+host. AmphionLive's own pet talks to the host over a private loopback bridge with its own
 token, which is not part of this API.
 
 | Import | What it gives |
 | --- | --- |
-| `livecode-dsh/pet-api` | `createPetVoice`, `PET_API_VERSION`, and the types `PetVoice`, `PetRemote`, `LivecodeVoiceView` |
-| `livecode-dsh/pet-adapter-example` | `attachPetVoice`, a compiled example of wiring a binding to a pet's menu and state hooks |
-| `livecode-dsh/dsh-pet-link` | `linkDshPet`, an animation-only link to the PC2005 dsh-pet HTTP API |
+| `amphionlive-dsh/pet-api` | `createPetVoice`, `PET_API_VERSION`, and the types `PetVoice`, `PetRemote`, `LivecodeVoiceView` |
+| `amphionlive-dsh/pet-adapter-example` | `attachPetVoice`, a compiled example of wiring a binding to a pet's menu and state hooks |
+| `amphionlive-dsh/dsh-pet-link` | `linkDshPet`, an animation-only link to the PC2005 dsh-pet HTTP API |
 
 ## Calls
 
@@ -71,31 +71,31 @@ changes no setting. `voice.version` is `1` and `voice.sessionId` is the bound se
 | `start()` | `/live start-owned` | Starts voice in the bound conversation | Reply text ([Start and stop](#start-and-stop)) |
 | `stop()` | `/live stop-owned` | Stops voice in the bound conversation, or cancels its start | Reply text ([Start and stop](#start-and-stop)) |
 | `setTalkMode('open' \| 'push')` | `/live ptt off` / `/live ptt on` | Switches between the open microphone and push-to-talk | Reply text |
-| `setSurface('builtin' \| 'external')` | `/live surface builtin` / `external` | Shows or hides LiveCode's own pet, bubble and voice window | Reply text |
+| `setSurface('builtin' \| 'external')` | `/live surface builtin` / `external` | Shows or hides AmphionLive's own pet, bubble and voice window | Reply text |
 | `watch()` | None; reads `remote.livecodeVoice` | Streams the bound conversation's voice state | Async generator of `LivecodeVoiceView` |
 | `dispose()` | None | Releases the binding's subscriptions | Nothing |
 
-A command method resolves with the command's reply text, such as `LiveCode voice on.`, and
+A command method resolves with the command's reply text, such as `AmphionLive voice on.`, and
 rejects with an `Error`. A binding never retries a command by itself.
 
 | Rejects with | When |
 | --- | --- |
-| The gateway's message, or `LiveCode command transport failed` | The gateway reports that the call failed |
+| The gateway's message, or `AmphionLive command transport failed` | The gateway reports that the call failed |
 | `execute`'s own error | That call rejects |
-| `Missing LiveCode command result` | The host returns no result |
-| The host's text, such as `LiveCode failed: Voice belongs to another session.` | The command fails |
+| `Missing AmphionLive command result` | The host returns no result |
+| The host's text, such as `AmphionLive failed: Voice belongs to another session.` | The command fails |
 | `Invalid talk mode`, `Invalid pet surface` (thrown at once) | `setTalkMode` or `setSurface` gets any other argument |
 
 ### Start and stop
 
 Voice belongs to the conversation that started it, and `start()` and `stop()` act only on
 the bound one. While another conversation owns voice, both reject with
-`LiveCode failed: Voice belongs to another session.`
+`AmphionLive failed: Voice belongs to another session.`
 
 | Call | Resolves with |
 | --- | --- |
-| `start()` | Once voice is on, `LiveCode voice on.` (or `LiveCode voice on, recording this session as a dataset.`); `LiveCode voice is already on.`; `LiveCode start cancelled.` when a stop cancelled it |
-| `stop()` | `LiveCode voice stopped.`; `LiveCode voice is not on.` when voice was off. Called during a start, it cancels the start |
+| `start()` | Once voice is on, `AmphionLive voice on.` (or `AmphionLive voice on, recording this session as a dataset.`); `AmphionLive voice is already on.`; `AmphionLive start cancelled.` when a stop cancelled it |
+| `stop()` | `AmphionLive voice stopped.`; `AmphionLive voice is not on.` when voice was off. Called during a start, it cancels the start |
 
 A failed start, such as one without a ChatGPT voice login, rejects with the reason. When
 the user opens another conversation in DSH, a running voice session moves there by itself;
@@ -105,16 +105,16 @@ dispose the old binding and bind the selected one to follow it.
 
 `setTalkMode('push')` turns push-to-talk on and `setTalkMode('open')` turns it off, for the
 running session and later ones, until the DSH plugin restarts. It rejects while another
-conversation owns voice. The talk key (**F8**, or `LIVECODE_PTT_KEY`) stays in LiveCode's
+conversation owns voice. The talk key (**F8**, or `LIVECODE_PTT_KEY`) stays in AmphionLive's
 DSH client: the API offers no hold or tap gestures
 ([what users see](../get-started/hosts/dsh.md#push-to-talk)).
 
-`setSurface('external')` hides LiveCode's own pet, speech bubble and voice window, so only
+`setSurface('external')` hides AmphionLive's own pet, speech bubble and voice window, so only
 your pet presents voice; `setSurface('builtin')` brings them back. Neither stops voice or
 tasks. It is a user preference: change it only on an explicit user action, never
 automatically when your pet installs or binds, and once it is `external`, your pet must
 offer the voice controls. `/live surface builtin`, `/live mode pet` and `/live mode plain`
-always restore LiveCode's presentation. The setting is kept in memory, is `builtin` again
+always restore AmphionLive's presentation. The setting is kept in memory, is `builtin` again
 after the DSH plugin restarts, does not change when a binding is disposed, and shows in
 the view's `externalSurface` field.
 
@@ -124,7 +124,7 @@ the view's `externalSurface` field.
 update. Updates that arrive while your loop is busy are merged, so a slow consumer gets
 the latest view, not every step. A binding allows one active `watch()`; a second fails
 with `Pet voice binding already has a watcher`. Watching a conversation while voice is off
-also points LiveCode's own desktop pet at it, as selecting the conversation in DSH does.
+also points AmphionLive's own desktop pet at it, as selecting the conversation in DSH does.
 
 | Field | Meaning |
 | --- | --- |
@@ -140,9 +140,9 @@ also points LiveCode's own desktop pet at it, as selecting the conversation in D
 | `pttKey` | The talk key, such as `F8` |
 | `controlGeneration` | A counter that changes when voice starts, stops or ends, and when the talk mode changes |
 | `historyFailed` | A voice note could not be saved to the conversation's log during this session |
-| `uiMode` | `pet` or `plain`, LiveCode's own presentation mode |
+| `uiMode` | `pet` or `plain`, AmphionLive's own presentation mode |
 | `externalSurface` | The user chose an external pet (`setSurface('external')`) |
-| `desktopConnected` | LiveCode's own desktop pet is running |
+| `desktopConnected` | AmphionLive's own desktop pet is running |
 
 `uiMode`, `externalSurface` and `desktopConnected` are optional in the type; the host
 always sends them. A conversation that does not own voice sees `status`, `caption` and
@@ -156,11 +156,11 @@ On any of these, clear your voice animation, report the error, and create a fres
 
 | Error | When |
 | --- | --- |
-| `Unsupported LiveCode wire version` | A frame's `schemaVersion` is not `1` |
-| `LiveCode resync required; reconnect the pet binding` | The host's queue for this watcher overflowed: more than 128 notes or 512 KiB waiting (`MAX_QUEUED_NOTES`, `MAX_QUEUED_NOTE_BYTES` in `harness/hosts/dsh/src/voice-runtime.ts`) |
-| `Invalid LiveCode stream ordering; reconnect the pet binding` | A live view carries a different `hostEpoch` from the snapshot, or a revision not newer than the last one |
-| `LiveCode session mismatch` | A view is for another conversation |
-| `LiveCode voice stream ended; reconnect the pet binding` | The stream ended while the binding was still active |
+| `Unsupported AmphionLive wire version` | A frame's `schemaVersion` is not `1` |
+| `AmphionLive resync required; reconnect the pet binding` | The host's queue for this watcher overflowed: more than 128 notes or 512 KiB waiting (`MAX_QUEUED_NOTES`, `MAX_QUEUED_NOTE_BYTES` in `harness/hosts/dsh/src/voice-runtime.ts`) |
+| `Invalid AmphionLive stream ordering; reconnect the pet binding` | A live view carries a different `hostEpoch` from the snapshot, or a revision not newer than the last one |
+| `AmphionLive session mismatch` | A view is for another conversation |
+| `AmphionLive voice stream ended; reconnect the pet binding` | The stream ended while the binding was still active |
 | A transport error | The Remote failed |
 
 ## Disposal
@@ -173,7 +173,7 @@ another conversation.
 
 ## `attachPetVoice`
 
-`livecode-dsh/pet-adapter-example` exports `attachPetVoice(remote, sessionId, hooks)`,
+`amphionlive-dsh/pet-adapter-example` exports `attachPetVoice(remote, sessionId, hooks)`,
 which does the wiring of the example against three hooks your pet supplies:
 
 | Hook | Called with | Your pet does |
@@ -196,7 +196,7 @@ that holds the binding.
 
 ## `linkDshPet` for PC2005 dsh-pet
 
-`livecode-dsh/dsh-pet-link` exports `linkDshPet(voice, options)`, which drives the
+`amphionlive-dsh/dsh-pet-link` exports `linkDshPet(voice, options)`, which drives the
 animations of the PC2005 dsh-pet through its documented HTTP API:
 
 | Option | Meaning |

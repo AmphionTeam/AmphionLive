@@ -31,7 +31,7 @@ export class CodexShell implements HostShell {
   }
   readonly actions = {
     export: async () => {
-      if (!this.adapter.sessionLogPath) throw new Error('No LiveCode session log');
+      if (!this.adapter.sessionLogPath) throw new Error('No AmphionLive session log');
       const {writeLiveCodeExport} = await import('./export.js');
       const path = await writeLiveCodeExport(this.adapter.sessionLogPath, exportDir());
       this.adapter.ui.notify(text('exported', {path}), 'info');
@@ -102,7 +102,7 @@ export class CodexShell implements HostShell {
   }
 }
 
-/** Where `export` writes: `LIVECODE_EXPORT_DIR`, or under LiveCode's Codex CLI dir. */
+/** Where `export` writes: `LIVECODE_EXPORT_DIR`, or under AmphionLive's Codex CLI dir. */
 export function exportDir(): string {
   return process.env.LIVECODE_EXPORT_DIR ?? join(dataDir(), 'exports');
 }

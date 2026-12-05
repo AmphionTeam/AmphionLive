@@ -49,10 +49,10 @@ export interface LiveCodeDshDependencies {
   createProvider?: (credential: CodexCredential) => RealtimeProvider;
   /** Builds the configured voice frontend; production uses the frontend registry. */
   createFrontendProvider?: (config: RealtimeApiOptions) => RealtimeProvider;
-  /** Frontend settings that win over the LiveCode configuration file. */
+  /** Frontend settings that win over the AmphionLive configuration file. */
   realtime?: Partial<RealtimeApiOptions>;
   /**
-   * The LiveCode configuration file; defaults to LIVECODE_CONFIG, ./.livecode.json, then
+   * The AmphionLive configuration file; defaults to LIVECODE_CONFIG, ./.livecode.json, then
    * ~/.config/livecode/config.json. Remembered switches use it, else the user's own file.
    */
   configPath?: string;

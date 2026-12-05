@@ -1,13 +1,13 @@
 # Datasets, recordings and exports
 
-Internal: lab material for the LiveCode team, not part of the product.
+Internal: lab material for the AmphionLive team, not part of the product.
 
 How voice sessions become training data: recordings and exports,
 every file format they write, and the dataset check. The `/live record` and `/live export`
 commands are in [switches.md](../user-guide/switches.md#recording-internal) and the host
 pages ([Pi](../get-started/hosts/pi.md), [Claude Code](../get-started/hosts/claude-code.md),
 [Codex CLI](../get-started/hosts/codex-cli.md), [DSH](../get-started/hosts/dsh.md)), data paths in
-[configuration.md](../reference/configuration.md#where-livecode-stores-data), and the
+[configuration.md](../reference/configuration.md#where-amphionlive-stores-data), and the
 handling rules in [README.md](README.md).
 
 ## Two sources
@@ -28,7 +28,7 @@ on its own for an agent notice or a push-to-talk press. A remembered setting is 
 from the [user config](../reference/configuration.md#the-active-config-and-the-user-config),
 so a repository cannot turn recording on.
 
-A recorded session starts with "Recording this LiveCode session to `<dir>`"; on stop the
+A recorded session starts with "Recording this AmphionLive session to `<dir>`"; on stop the
 host reports the dataset sessions it wrote, encodes both full-length tracks, and reports the
 session export in a second notice. A recording's id is
 `livecode_live_<UTC stamp>` (DSH: `livecode_live_dsh_<UTC stamp>_<uuid>`), and its dataset
@@ -94,7 +94,7 @@ of the agent's prompt and the visible chat
 ([README.md](README.md#what-every-voice-session-keeps) lists where). `/live export` turns
 that log and the coding agent's own log into a session export and fine-tuning JSONL, without
 audio. A batch export goes on past a failed session and reports what it wrote, skipped (no
-LiveCode voice) and failed.
+AmphionLive voice) and failed.
 
 | Host | Agent log it reads | Export name |
 | --- | --- | --- |
@@ -155,12 +155,12 @@ Each event:
 | `user_cut_in_offset_seconds`, `assistant_stop_after_user_seconds` | For `interrupt`: when the next utterance began after the reply started, and how long the reply played on after it |
 | `overlap_seconds` | For `interrupt`, the overlap with the next utterance; otherwise how long the reply overlapped this utterance; `0` without a reply |
 | `wait_seconds` | Synthetic runs: the pause after this event's reply. `null` for the last event and every live event |
-| `context` | `[{at, channel, delegation_id, text}]`: what LiveCode told the voice model while the event ran (progress notes and results, `speakable` or `commentary`), captured just before it was sent. `delegation_id` is `null` for session-level context. Delegation context lacks the `[BACKEND] ` prefix the ChatGPT voice login adds on the wire; session-level context already carries its prefix |
+| `context` | `[{at, channel, delegation_id, text}]`: what AmphionLive told the voice model while the event ran (progress notes and results, `speakable` or `commentary`), captured just before it was sent. `delegation_id` is `null` for session-level context. Delegation context lacks the `[BACKEND] ` prefix the ChatGPT voice login adds on the wire; session-level context already carries its prefix |
 | `delegations` | `[{id, at, text, raw, tool_calls, reply, finished_at}]`: the work handed to the coding agent (below). A delegation belongs to the event that created it, even when its tool calls and result come in a later event or session |
 
 | Delegation field | Meaning |
 | --- | --- |
-| `raw` | The `delegation.created` item exactly as the ChatGPT voice login's data channel carried it; `null` under other frontends and for a correction LiveCode recovered itself |
+| `raw` | The `delegation.created` item exactly as the ChatGPT voice login's data channel carried it; `null` under other frontends and for a correction AmphionLive recovered itself |
 | `tool_calls` | `[{at, name, arguments, is_error, result}]`, with the result as the agent saw it |
 | `reply`, `finished_at` | The agent's final reply and when it settled. A request a later one interrupted settles with `reply: null` at the interruption; an unfinished one has both `null`. Cancel, approval and command delegations settle on their own acknowledgement, not on the running task's result |
 
@@ -179,9 +179,9 @@ writes the same file without `recording` and without audio.
 | --- | --- |
 | `session` | `{id, harness, cwd, path, model, thinkingLevel, voice}`. `harness` is `claude`, `codex` or `dsh`; Pi exports leave it out. `voice` is `{model, startedAt, endedAt, exchanges, durationMs}`: the voice model, its start and end, and the number of exchanges |
 | `session.model` | `{provider, id}` of the agent's model. Pi: from Pi. Claude Code: `anthropic` and the last model in the transcript. Codex CLI: `null`. DSH: the last captured request's model, else the session's configured one |
-| `session.path` | The agent log it was read from. Pi: the Pi session file. Claude Code: Claude Code's transcript, else LiveCode's log. Codex CLI: the native rollout. DSH: `dsh:<session-id>` |
+| `session.path` | The agent log it was read from. Pi: the Pi session file. Claude Code: Claude Code's transcript, else AmphionLive's log. Codex CLI: the native rollout. DSH: `dsh:<session-id>` |
 | `recording` | Recordings only: `{id, epochMs, startedAt, sampleRate, durationSeconds, audio: {user, assistant}, datasetSessions}`. `sampleRate` is `16000`. `epochMs` is the wall-clock time of the tracks' time 0, where both FLAC files in `audio` start. `datasetSessions` names the `sessions.jsonl` sessions cut from the same recording |
-| `frontend.notices` | Recordings only: `[{at, t, notice}]`, every notice LiveCode gave the voice frontend before any frontend worded it, so a recording made with one frontend can be rendered for another, such as FlexiSLM's training format |
+| `frontend.notices` | Recordings only: `[{at, t, notice}]`, every notice AmphionLive gave the voice frontend before any frontend worded it, so a recording made with one frontend can be rendered for another, such as FlexiSLM's training format |
 | `training.voice`, `training.agent` | The voice model's and the coding agent's conversations, in order (below) |
 | `events` | Normalized events: `spoken` exchanges, `user` messages, `assistant` messages (thinking, text, tool calls with native ids, usage) and `tool_result`s |
 | `warnings` | Missing inputs and conversion limits. Claude Code adds one when its transcript is missing; Codex CLI always notes that it projects the rollout; DSH explains omitted samples |
@@ -194,7 +194,7 @@ tracks. A recording's `events` and `training` lists keep only what happened duri
 | `voice` | `user` / `speech` | `text`, and in a recording `audio: {track: "user", start, end}` |
 | `voice` | `assistant` / `speech` | `text`, and in a recording `audio: {track: "assistant", start, end, truncated}`, or `audio: null` when it never played |
 | `voice` | `assistant` / `delegation` | `id`, `text`: the work it handed to the agent (recordings only) |
-| `voice` | `system` / `context` | `channel`, `delegationId`, `text`: what LiveCode told the voice model (recordings only) |
+| `voice` | `system` / `context` | `channel`, `delegationId`, `text`: what AmphionLive told the voice model (recordings only) |
 | `agent` | `user` | `content` |
 | `agent` | `assistant` | `thinking`, `content`, `toolCalls: [{id, name, arguments}]`, `usage`; `model` and `stopReason` when known |
 | `agent` | `tool` | `toolCallId`, `name`, `isError`, `content` |
@@ -254,7 +254,7 @@ reply (the native log keeps it).
 Every DSH export writes `<id>.dsh-session.jsonl`, DSH's own event log in the shape of DSH's
 session export: a `{"type": "session", ...}` header line, then one event per line. It is the
 agent's full trajectory: reasoning, intermediate assistant messages, tool calls and results
-with their raw payloads, approvals, LiveCode's `/live-note` results and the injected voice
+with their raw payloads, approvals, AmphionLive's `/live-note` results and the injected voice
 transcript. How a voice session appears in DSH's Trajectory tab is in
 [hosts/dsh.md](../get-started/hosts/dsh.md). DSH writes it and the other export files owner-only
 (`0600`), a recording's included.

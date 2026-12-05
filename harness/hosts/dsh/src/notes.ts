@@ -1,8 +1,8 @@
 /**
- * LiveCode voice notes: rows and state the host publishes into a session.
+ * AmphionLive voice notes: rows and state the host publishes into a session.
  *
  * External plugins must not append their own session event types: an unknown
- * non-ignorable type poisons the log for every later replay. LiveCode instead
+ * non-ignorable type poisons the log for every later replay. AmphionLive instead
  * publishes through its own `/live-note` command — the `command/run` and
  * `command/done` lifecycle events are known log-only types, the note travels
  * as the result text, and the client renders it through the commandview slot

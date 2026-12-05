@@ -70,7 +70,7 @@ const WIDGET_KEY = 'livecode';
 const TRANSCRIPT_ENTRY_TYPE = 'livecode-transcript';
 const EXCHANGE_ENTRY_TYPE = 'livecode-exchange';
 const MARK_ENTRY_TYPE = 'livecode-mark';
-const VOICE_ENTRY_TYPE = 'livecode-voice';
+const VOICE_ENTRY_TYPE = 'amphionlive-voice';
 const AGENT_SETUP_ENTRY_TYPE = 'livecode-agent-setup';
 // Written by earlier versions, one entry per spoken turn.
 const TURN_ENTRY_TYPE = 'livecode-turn';

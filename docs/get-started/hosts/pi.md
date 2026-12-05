@@ -1,6 +1,6 @@
-# LiveCode in Pi
+# AmphionLive in Pi
 
-LiveCode adds voice to Pi, the terminal coding agent, as a Pi extension: you talk, a voice
+AmphionLive adds voice to Pi, the terminal coding agent, as a Pi extension: you talk, a voice
 model answers, and real work goes to Pi's coding agent in the same session. Install it with
 [install](../install.md#pi) or [from source](../from-source.md#pi);
 shared behavior is in [voice](../../user-guide/voice.md) and
@@ -11,7 +11,7 @@ shared behavior is in [voice](../../user-guide/voice.md) and
 
 | Route | Command | Notes |
 | --- | --- | --- |
-| Published 0.2.0 | `pi install npm:@amphionteam/livecode-pi` | After the one-time registry setup ([install](../install.md#pi)) |
+| Published 0.2.2 | `pi install npm:@amphionteam/amphionlive-pi` | After the one-time registry setup ([install](../install.md#pi)) |
 | From source | `pi install ./harness/hosts/pi` | In a built checkout; a rebuild needs no reinstall |
 
 Pi loads the extension at startup, so restart Pi after installing or updating it.
@@ -22,9 +22,9 @@ Pi loads the extension at startup, so restart Pi after installing or updating it
    model ([voice frontends](../../user-guide/voice-frontends.md)).
    [Sign in from Pi](../install.md#sign-in-from-pi) lists every login it tries.
 2. Optional, while voice is off: `/live devices` picks the microphone and speaker.
-3. Run `/live` or press **Ctrl+Shift+L**. The status line shows `○ LiveCode connecting…`,
-   then `● LiveCode` with a level meter and the voice model's name. If voice cannot start,
-   it shows `✕ LiveCode unavailable` with the reason, and voice turns off
+3. Run `/live` or press **Ctrl+Shift+L**. The status line shows `○ AmphionLive connecting…`,
+   then `● AmphionLive` with a level meter and the voice model's name. If voice cannot start,
+   it shows `✕ AmphionLive unavailable` with the reason, and voice turns off
    ([troubleshooting](../troubleshooting.md)).
 4. Speak. Real work becomes a task for Pi's coding agent in this session.
 5. Press **Ctrl+C**, run `/live`, or press **Ctrl+Shift+L** again to stop. Voice also stops when the Pi
@@ -73,7 +73,7 @@ The browser client's **Settings → Agent backend → Sign in & launch** does it
 - It opens Pi with `LIVECODE_AUTOSTART='login start'`. Pi signs in, then turns voice on once the code is approved.
 - A page that is itself signed in to the same server approves the code by itself, so no approval page opens.
 
-LiveCode also gives Pi's coding agent two tools:
+AmphionLive also gives Pi's coding agent two tools:
 
 | Tool | What it does |
 | --- | --- |
@@ -84,7 +84,7 @@ LiveCode also gives Pi's coding agent two tools:
 
 **Status line.** A state mark, a level meter for whichever side is audible, the state and
 the voice model, from the moment voice starts connecting:
-`● LiveCode ▄ speaking · gpt-live-1-codex · working`.
+`● AmphionLive ▄ speaking · gpt-live-1-codex · working`.
 
 | Mark and word | Meaning |
 | --- | --- |
@@ -99,7 +99,7 @@ Then, when they apply: `mic muted`, `hold F8 to talk` (push-to-talk, not talking
 shows in capitals), `talking` (key held) or `talking · F8 to stop` (after a tap),
 `draft in the editor · Enter to send`, `working` (a task runs), and a short reason. An ended
 or failed session leaves its line for 10 s. With agent notices on and voice off, the line
-reads `○ LiveCode standby`, with `F8 to talk` when push-to-talk is on.
+reads `○ AmphionLive standby`, with `F8 to talk` when push-to-talk is on.
 
 **Captions and approval cards.** Above the editor, the last two lines of live speech: `›`
 for you, `✦` for the voice. While an approval waits, a card takes their place: the risk,
@@ -108,7 +108,7 @@ the action, a short summary, `Say "approve" or "deny"`, and the time left.
 **History.** Each exchange goes into the chat under a thin accent rule. Lines that repeat
 what Pi shows (your request as sent, a result read aloud) and filler appear only when you
 expand it, each with a note saying which it is. Dividers mark each session:
-`✦ LiveCode on · 14:02`, and `✦ LiveCode off · 3m 12s · 4 exchanges` with the reason.
+`✦ AmphionLive on · 14:02`, and `✦ AmphionLive off · 3m 12s · 4 exchanges` with the reason.
 
 ## Where files go
 
@@ -123,11 +123,11 @@ expand it, each with a note saying which it is. Dividers mark each session:
 | Voice at startup | Off until `/live` | `LIVECODE_AUTOSTART=start` (or any `/live` action) runs it when the first interactive session starts; the browser client's **Settings → Agent backend → Launch** sets it, and **Sign in & launch** sets `login start` |
 
 File formats are in [datasets](../../recording/datasets.md), the full list in
-[configuration](../../reference/configuration.md#where-livecode-stores-data).
+[configuration](../../reference/configuration.md#where-amphionlive-stores-data).
 
 ## Known limitations
 
-- Voice answers only `pi:confirmation:v1` approvals from other Pi extensions; LiveCode
+- Voice answers only `pi:confirmation:v1` approvals from other Pi extensions; AmphionLive
   gates no tool itself ([approvals by voice](../../user-guide/voice.md#approvals-by-voice)).
 - `/live export` always writes to `~/.pi/agent/livecode-exports/`, following neither
   `LIVECODE_EXPORT_DIR` nor `PI_CODING_AGENT_DIR`.

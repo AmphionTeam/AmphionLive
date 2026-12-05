@@ -75,7 +75,7 @@ export async function writeLiveCodeExport(
       if (item.kind !== 'session') voiceItems.push(item);
     }
   }
-  if (!header) throw new Error('Codex LiveCode log has no header');
+  if (!header) throw new Error('Codex AmphionLive log has no header');
   if (setup && voiceItems.length) samples.push(buildVoiceSample(setup, voiceItems));
   const messages: FineTuneMessage[] = [];
   const warnings: string[] = [];

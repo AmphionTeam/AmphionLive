@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const manifest = path.join(root, 'harness/audio-io/crate/Cargo.toml');
-const executable = process.platform === 'win32' ? 'livecode-voice.exe' : 'livecode-voice';
+const executable = process.platform === 'win32' ? 'amphionlive-voice.exe' : 'amphionlive-voice';
 const requestedBinary = process.argv[2] ?? process.env.LIVECODE_AUDIO_BINARY;
 const debugBinary = path.join(root, 'harness/audio-io/crate/target/debug', executable);
 
@@ -142,7 +142,7 @@ const page = String.raw`<!doctype html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LiveCode audio doctor</title>
+  <title>AmphionLive audio doctor</title>
   <style>
     :root { color-scheme: dark; font-family: ui-sans-serif, system-ui, sans-serif; }
     body { margin: 0 auto; padding: 32px 20px; max-width: 820px; background: #101417; color: #e9eef2; }
@@ -160,7 +160,7 @@ const page = String.raw`<!doctype html>
   </style>
 </head>
 <body>
-  <h1>LiveCode audio doctor</h1>
+  <h1>AmphionLive audio doctor</h1>
   <p class="muted">Account-free loop test: this page sends a synthetic 700 Hz WebRTC track to the Rust sidecar, while the sidecar returns your processed microphone track.</p>
 
   <section>

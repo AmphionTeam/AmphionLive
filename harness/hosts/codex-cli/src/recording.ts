@@ -13,7 +13,7 @@ import {dataDir} from './session-log.js';
 
 const MAX_SESSION_SECONDS = 120;
 
-/** Where `/live record` writes datasets: `LIVECODE_RECORD_DIR`, or under LiveCode's Codex CLI dir. */
+/** Where `/live record` writes datasets: `LIVECODE_RECORD_DIR`, or under AmphionLive's Codex CLI dir. */
 export function recordingDir(): string {
   return process.env.LIVECODE_RECORD_DIR ?? join(dataDir(), 'recordings');
 }
@@ -38,7 +38,7 @@ export class LiveRecorder {
   readonly rawDir: string;
   private readonly recording: LiveRecording;
   private toolEvents: Disposable | undefined;
-  /** LiveCode's log of the session being recorded, taken at the start. */
+  /** AmphionLive's log of the session being recorded, taken at the start. */
   private readonly sessionLog: string | undefined;
 
   constructor(

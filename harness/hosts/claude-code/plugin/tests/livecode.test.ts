@@ -181,7 +181,7 @@ test('starts the host for the say tool and answers what it says', async ($, on) 
   );
   await $.session.start(START);
   const said = await $.tool.call({
-    tool: 'mcp__livecode__say',
+    tool: 'mcp__amphionlive__say',
     tool_use_id: 'call-3',
     kind: 'report',
     message: 'Tests pass.',
@@ -273,7 +273,7 @@ test("opens the dialog pane from the person's command and keeps it between quest
     surface: 'terminal',
     props: {},
   } as never);
-  await $.ui.press({plugin: 'livecode', key: 'option-1'});
+  await $.ui.press({plugin: 'amphionlive', key: 'option-1'});
   await host.settle();
   expect(host.events.at(-1)).toEqual({type: 'reply', id: 1, ok: true, value: 1});
   // Another question of the same command may follow, so the pane stays.
@@ -285,7 +285,7 @@ test("opens the dialog pane from the person's command and keeps it between quest
   host.exit();
 });
 
-test("adds LiveCode's state to the prompt footer, after the engine's own items", async ($, on) => {
+test("adds AmphionLive's state to the prompt footer, after the engine's own items", async ($, on) => {
   const host = fakeHost(on, [READY]);
   const tails: Array<string | undefined> = [];
   on('ui.render', {component: 'PromptHint'}, (_$, e) => {

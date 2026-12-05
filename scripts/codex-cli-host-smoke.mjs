@@ -12,7 +12,7 @@ if (!process.argv[2]) {
   process.exit(2);
 }
 const host = resolve(process.argv[2]);
-const root = mkdtempSync(join(tmpdir(), 'livecode-codex-plugin-'));
+const root = mkdtempSync(join(tmpdir(), 'amphionlive-codex-plugin-'));
 const env = {...process.env, CODEX_HOME: root, LIVECODE_CODEX_DIR: join(root, 'livecode'), LIVECODE_CONFIG: join(root, 'config.json')};
 // Match the existing Claude package validation: use the official host when installed.
 // This home is isolated; hook trust, user settings and the microphone are untouched.
@@ -22,13 +22,13 @@ if (available.status === 0) {
   const pluginRoot = resolve(dirname(host), '..');
   for (const args of [
     ['plugin', 'marketplace', 'add', pluginRoot, '--json'],
-    ['plugin', 'add', 'livecode-codex@livecode', '--json'],
-    ['plugin', 'list', '--marketplace', 'livecode', '--json'],
-    ['plugin', 'remove', 'livecode-codex@livecode'],
+    ['plugin', 'add', 'amphionlive-codex@amphionlive', '--json'],
+    ['plugin', 'list', '--marketplace', 'amphionlive', '--json'],
+    ['plugin', 'remove', 'amphionlive-codex@amphionlive'],
   ]) {
     const result = spawnSync(codex, args, {env, encoding: 'utf8', timeout: 15_000});
     assert.equal(result.status, 0, result.stderr);
-    if (args[1] === 'list') assert.match(result.stdout, /livecode-codex/);
+    if (args[1] === 'list') assert.match(result.stdout, /amphionlive-codex/);
   }
   console.log('Official Codex plugin registration and removal passed');
 } else if (available.error?.code === 'ENOENT') {
@@ -43,7 +43,7 @@ const submit = prompt => spawnSync(process.execPath, [hook], {env, encoding: 'ut
   input: JSON.stringify({session_id: 'prompt-smoke', hook_event_name: 'UserPromptSubmit', cwd: root, prompt})});
 assert.equal(submit('an ordinary prompt').status, 0);
 assert.equal(existsSync(context), false);
-const recovered = submit('$livecode-codex:live status');
+const recovered = submit('$amphionlive-codex:live status');
 assert.equal(recovered.status, 0, recovered.stderr);
 assert.match(JSON.parse(recovered.stdout).hookSpecificOutput.additionalContext, /sessionId=prompt-smoke/);
 assert.equal(JSON.parse(readFileSync(context, 'utf8')).prompt, undefined);
@@ -58,7 +58,7 @@ const completion = new Promise((resolve, reject) => {
     try {
       const event = JSON.parse(line); assert.equal(event.error, undefined);
       if (event.id === 1) {
-        assert.equal(event.result.serverInfo.name, 'livecode');
+        assert.equal(event.result.serverInfo.name, 'amphionlive');
         send({method: 'notifications/initialized'}); send({id: 2, method: 'tools/list', params: {}});
       } else if (event.id === 2) {
         assert.deepEqual(event.result.tools.map(tool => tool.name), ['live', 'listen', 'task_result', 'say']);

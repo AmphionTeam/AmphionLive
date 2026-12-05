@@ -1,7 +1,7 @@
 {
-  "name": "@amphionteam/livecode-voice-win32-x64",
-  "version": "0.2.1",
-  "description": "Windows x64 binary for the LiveCode audio engine",
+  "name": "@amphionteam/amphionlive-voice-win32-x64",
+  "version": "0.2.2",
+  "description": "Windows x64 binary for the AmphionLive audio engine",
   "license": "Apache-2.0",
   "os": [
     "win32"
@@ -12,9 +12,9 @@
   "files": [
     "bin"
   ],
-  "binary": "bin/livecode-voice.exe",
+  "binary": "bin/amphionlive-voice.exe",
   "bin": {
-    "livecode-voice": "bin/livecode-voice.exe"
+    "amphionlive-voice": "bin/amphionlive-voice.exe"
   },
   "scripts": {
     "prepack": "node ../../../../scripts/stage-audio-platform.mjs --platform win32 --arch x64"

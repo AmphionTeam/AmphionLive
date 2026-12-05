@@ -1,13 +1,13 @@
 /**
- * Puts LiveCode voice notes into dsh's Trajectory tab. Notes stay log-only
+ * Puts AmphionLive voice notes into dsh's Trajectory tab. Notes stay log-only
  * `/live-note` command results, so the agent never sees them; this Definition
  * projects each confirmed one as a Trajectory context row, the only external
  * node shape the tab renders (unknown node kinds are dropped silently).
  */
 import {decodeLivecodeNote, LIVE_NOTE_COMMAND, type LivecodeNote} from '../notes.js';
 
-/** The source label Trajectory shows on LiveCode rows. */
-export const LIVECODE_TRAJECTORY_SOURCE = 'livecode-voice';
+/** The source label Trajectory shows on AmphionLive rows. */
+export const LIVECODE_TRAJECTORY_SOURCE = 'amphionlive-voice';
 
 interface ConversationEvent {
   readonly type: string;
@@ -109,7 +109,7 @@ export function trajectoryNoteText(note: LivecodeNote): string | undefined {
 }
 
 export const livecodeTrajectoryDefinition: LivecodeTrajectoryDefinition = {
-  kind: 'livecode-voice-note',
+  kind: 'amphionlive-voice-note',
   target: 'trajectory',
   // Every command is matched, since a done event carries no name; the run says
   // whether the command is /live-note.

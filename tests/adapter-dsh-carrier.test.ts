@@ -343,7 +343,7 @@ describe('livecodeVoice over the official rc.2 carrier', () => {
     });
 
     await host.plugin({
-      name: 'livecode-dsh',
+      name: 'amphionlive-dsh',
       inject,
       apply: ctx =>
         applyWith(ctx, {

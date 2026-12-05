@@ -136,7 +136,7 @@ export class DshHarnessAdapter implements HarnessAdapter {
         | {section(section: {name: string; order: number; text: string}): () => void}
         | undefined;
       this.guidanceDisposer = systemPrompt?.section({
-        name: 'livecode-voice',
+        name: 'amphionlive-voice',
         order: 900,
         text: VOICE_AGENT_GUIDANCE,
       });
@@ -345,7 +345,7 @@ export class DshHarnessAdapter implements HarnessAdapter {
     return this.ctx.get('commands') as DshCommandRuntime;
   }
 
-  /** Off, approvals go down the chain to DSH's own UI; LiveCode only reports them. */
+  /** Off, approvals go down the chain to DSH's own UI; AmphionLive only reports them. */
   setVoiceApprovals(enabled: boolean): void {
     this.voiceApprovals = enabled;
     if (!enabled) this.releaseApprovals();

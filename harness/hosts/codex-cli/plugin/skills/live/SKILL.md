@@ -1,11 +1,11 @@
 ---
 name: live
-description: Use LiveCode voice in the current official Codex session. Start or stop voice, listen to spoken work, report results and speak progress using the LiveCode MCP tools.
+description: Use AmphionLive voice in the current official Codex session. Start or stop voice, listen to spoken work, report results and speak progress using the AmphionLive MCP tools.
 ---
 
-Use the installed LiveCode MCP tools. Obtain the exact `sessionId` from the
-LiveCode hook context for this session (SessionStart or UserPromptSubmit on an explicit $live command); never invent or borrow another session's id.
-If context is missing, ask the user to check the LiveCode entries under /hooks and then type $live status or resume the session. Never change hook trust or permissions yourself.
+Use the installed AmphionLive MCP tools. Obtain the exact `sessionId` from the
+AmphionLive hook context for this session (SessionStart or UserPromptSubmit on an explicit $live command); never invent or borrow another session's id.
+If context is missing, ask the user to check the AmphionLive entries under /hooks and then type $live status or resume the session. Never change hook trust or permissions yourself.
 
 For `$live status`, call `live` once with action `status` and the supplied session ID. Report the returned state and end the turn.
 
@@ -27,7 +27,7 @@ For a voice conversation:
    supply these instructions between tool calls; they cannot terminate a tool that
    is already executing. Never claim such a tool has stopped until it has.
 5. Before completing a task, put its substantive result in normal Codex output.
-   `task_result` only delivers the spoken result to LiveCode; it does not draw a
+   `task_result` only delivers the spoken result to AmphionLive; it does not draw a
    result card or terminal caption. Then call `task_result` with the task id and
    actual result/error, and listen again. Do not tell the user that details are
    on screen unless they were written in normal output. The Codex Stop hook keeps
@@ -37,7 +37,7 @@ For a voice conversation:
    (Ctrl+C or Esc during the voice turn) and SessionEnd hook also release its audio resources.
 
 While voice is on, the user hears your progress and results rather than reading them
-(the same guidance the other LiveCode hosts add to the agent's prompt):
+(the same guidance the other AmphionLive hosts add to the agent's prompt):
 
 - During longer work, include brief user-facing progress text in your assistant messages
   between tool calls, so the user hears what you are doing without watching the screen.
@@ -67,4 +67,4 @@ interfaces do not expose direct composer editing, F8 handlers, fixed terminal
 captions, independent host-model completion, or native approval-response handles.
 Do not promise these features, use private APIs, approve tools by voice, or change
 the user's native approval policy. Ask the user to stop Codex's own voice mode
-before opening LiveCode audio. Native tool output/diffs/approvals stay in Codex.
+before opening AmphionLive audio. Native tool output/diffs/approvals stay in Codex.

@@ -39,7 +39,7 @@ export interface FooterView {
 }
 
 /**
- * LiveCode's part of the prompt footer, one line after the engine's own items
+ * AmphionLive's part of the prompt footer, one line after the engine's own items
  * (`⏵⏵ auto mode on · 1 shell · ● AmphionLive listening ▃ · › fix the tests`):
  * a state mark and word, one level meter for whichever side is audible, what
  * the person can do, and the speech in progress. Null when voice is off.

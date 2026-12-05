@@ -1,15 +1,15 @@
-# livecode-dsh
+# amphionlive-dsh
 
-LiveCode for DSH (DeepSeek Harness), the desktop app: a DSH profile plugin that adds voice
+AmphionLive for DSH (DeepSeek Harness), the desktop app: a DSH profile plugin that adds voice
 sessions, a desktop pet and a floating voice window, while the coding agent in the DSH
-conversation does the work. It is published as `@amphionteam/livecode-dsh` on GitHub
-Packages and installed into a DSH profile under the name `livecode-dsh`.
+conversation does the work. It is published as `@amphionteam/amphionlive-dsh` on GitHub
+Packages and installed into a DSH profile under the name `amphionlive-dsh`.
 
 | Topic | Page |
 | --- | --- |
-| Commands, push-to-talk, the pet and voice window, where files go, known limitations | [Using LiveCode in DSH](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/get-started/hosts/dsh.md) |
+| Commands, push-to-talk, the pet and voice window, where files go, known limitations | [Using AmphionLive in DSH](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/get-started/hosts/dsh.md) |
 | Install | [The published package](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/get-started/install.md#dsh) or [from source](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/get-started/from-source.md) |
-| Drive LiveCode voice from an existing third-party pet | [DSH pet API (experimental)](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/reference/dsh-pet-api.md) |
+| Drive AmphionLive voice from an existing third-party pet | [DSH pet API (experimental)](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/reference/dsh-pet-api.md) |
 | How DSH meets the adapter contract, and its own controller | [Hosts architecture](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/architecture/hosts.md#dsh-its-own-controller) |
 | Recording and export formats | [Datasets](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/recording/datasets.md) |
 
@@ -17,8 +17,8 @@ Packages and installed into a DSH profile under the name `livecode-dsh`.
 
 | Part | Entry | What it does |
 | --- | --- | --- |
-| Host plugin | `.` (`dist/index.js`) | The Cordis plugin `livecode-dsh`: `/live`, the log-only `/live-note` and `/live-export-log`, and the `livecodeVoice` Remote for input, state and history. Core's session code, the frontend registry and the lab's frontends load on the first voice start; the sidecar starts with each voice session and for `/live devices` |
-| Client module | `./client` (`lib/client.js`) | Plain-text routing from the composer, the microphone button, the push-to-talk key, LiveCode rows in the Trajectory tab, and empty renderers that keep LiveCode's command rows out of the conversation |
+| Host plugin | `.` (`dist/index.js`) | The Cordis plugin `amphionlive-dsh`: `/live`, the log-only `/live-note` and `/live-export-log`, and the `livecodeVoice` Remote for input, state and history. Core's session code, the frontend registry and the lab's frontends load on the first voice start; the sidecar starts with each voice session and for `/live devices` |
+| Client module | `./client` (`lib/client.js`) | Plain-text routing from the composer, the microphone button, the push-to-talk key, AmphionLive rows in the Trajectory tab, and empty renderers that keep AmphionLive's command rows out of the conversation |
 | Desktop helper | `desktop/` | An Electron app with the pet, its speech bubble and the voice window. It only presents state; the host owns the microphone, the frontend and the tasks |
 | Pet API | `./pet-api`, `./pet-adapter-example`, `./dsh-pet-link` | The experimental public API for third-party pets |
 | Pet assets | `assets/pet/` | The pet's videos and their upstream license, `LICENSE.dsh-pet` |

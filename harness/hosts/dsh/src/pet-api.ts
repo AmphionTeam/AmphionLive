@@ -49,10 +49,10 @@ export function createPetVoice(remote: PetRemote, sessionId: string): PetVoice {
     assertActive();
     const response = await remote.commands.execute(sessionId, line, []);
     if (!response.ok)
-      throw new Error(response.error?.message ?? 'LiveCode command transport failed');
+      throw new Error(response.error?.message ?? 'AmphionLive command transport failed');
     const result = response.value?.result;
-    if (!result) throw new Error('Missing LiveCode command result');
-    if (result.kind !== 'success') throw new Error(result.text ?? 'LiveCode command failed');
+    if (!result) throw new Error('Missing AmphionLive command result');
+    if (result.kind !== 'success') throw new Error(result.text ?? 'AmphionLive command failed');
     return result.text;
   }
   return {
@@ -83,22 +83,22 @@ export function createPetVoice(remote: PetRemote, sessionId: string): PetVoice {
         for await (const frame of remote.livecodeVoice.watch(sessionId, subscription.signal)) {
           if (disposed) return;
           if (frame.schemaVersion !== PET_API_VERSION)
-            throw new Error('Unsupported LiveCode wire version');
+            throw new Error('Unsupported AmphionLive wire version');
           if (frame.type === 'resync')
-            throw new Error('LiveCode resync required; reconnect the pet binding');
+            throw new Error('AmphionLive resync required; reconnect the pet binding');
           if (frame.type === 'snapshot') {
             epoch = frame.hostEpoch;
             revision = frame.revision;
           } else if (frame.type === 'live') {
             if (epoch !== frame.hostEpoch || frame.revision <= revision)
-              throw new Error('Invalid LiveCode stream ordering; reconnect the pet binding');
+              throw new Error('Invalid AmphionLive stream ordering; reconnect the pet binding');
             revision = frame.revision;
           } else continue;
           if (frame.view.selectedSessionId !== sessionId)
-            throw new Error('LiveCode session mismatch');
+            throw new Error('AmphionLive session mismatch');
           yield frame.view;
         }
-        if (!disposed) throw new Error('LiveCode voice stream ended; reconnect the pet binding');
+        if (!disposed) throw new Error('AmphionLive voice stream ended; reconnect the pet binding');
       } finally {
         subscription.abort();
         lifetime.signal.removeEventListener('abort', abort);

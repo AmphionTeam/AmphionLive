@@ -18,7 +18,7 @@ async function main(): Promise<void> {
   const livePrompt =
     event === 'UserPromptSubmit' &&
     typeof input.prompt === 'string' &&
-    /^\s*\$(?:livecode-codex:)?live(?:\s|$)/i.test(input.prompt);
+    /^\s*\$(?:amphionlive-codex:)?live(?:\s|$)/i.test(input.prompt);
   if (event === 'SessionStart' || livePrompt) {
     if (event === 'SessionStart' || !existsSync(contextFile(id))) {
       saveContext({
@@ -31,7 +31,7 @@ async function main(): Promise<void> {
     // Preserve instructions that a running call already queued for this native hook.
     const output = livePrompt ? await sendHook(input) : {};
     const previous = output.hookSpecificOutput as {additionalContext?: string} | undefined;
-    const guidance = `LiveCode plugin is available. Its MCP tools must use sessionId=${id}. No microphone opens until the user requests voice. Use the live skill for voice work; preserve native tool approvals.`;
+    const guidance = `AmphionLive plugin is available. Its MCP tools must use sessionId=${id}. No microphone opens until the user requests voice. Use the live skill for voice work; preserve native tool approvals.`;
     output.hookSpecificOutput = {
       hookEventName: event,
       additionalContext: [previous?.additionalContext, guidance].filter(Boolean).join('\n'),

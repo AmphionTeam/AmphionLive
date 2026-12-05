@@ -1,4 +1,4 @@
-// Builds dual-channel dataset sessions from recorded LiveCode runs: synthetic
+// Builds dual-channel dataset sessions from recorded AmphionLive runs: synthetic
 // runs on the sidecar's virtual clock, and live sessions on real devices.
 // Times are seconds on the recording's clock until they are remapped onto the
 // session.

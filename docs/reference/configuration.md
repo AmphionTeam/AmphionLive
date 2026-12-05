@@ -1,26 +1,26 @@
 # Configuration reference
 
-Every setting LiveCode reads, with its default, and where each host keeps its data. Setup
+Every setting AmphionLive reads, with its default, and where each host keeps its data. Setup
 steps are in [voice-frontends.md](../user-guide/voice-frontends.md), what each switch does
 in [switches.md](../user-guide/switches.md), and error fixes in
 [troubleshooting.md](../get-started/troubleshooting.md).
 
 ## Config files and lookup order
 
-LiveCode keeps its settings in one JSON file, read at each voice start and for
+AmphionLive keeps its settings in one JSON file, read at each voice start and for
 `/live status` and `/live config`, so an edit applies to the next session without a host
 restart. The first of these that applies wins:
 
 1. `$LIVECODE_CONFIG`, whenever the variable is set, resolved against the working
    directory. The file must exist: a missing one stops voice with
-   `Cannot read LiveCode JSON configuration: <path>` instead of falling through.
+   `Cannot read AmphionLive JSON configuration: <path>` instead of falling through.
 2. `.livecode.json` in the working directory: the project file. A repository can ship one,
    so it may not set where your key is sent.
 3. `~/.config/livecode/config.json`: the user file.
 
-With none, LiveCode runs on defaults: the ChatGPT voice login and every switch at its
+With none, AmphionLive runs on defaults: the ChatGPT voice login and every switch at its
 default. The working directory is the process's: where Pi runs, the Claude Code session's
-directory, where Codex CLI starts LiveCode's MCP server, or the DSH process's own
+directory, where Codex CLI starts AmphionLive's MCP server, or the DSH process's own
 directory, not a DSH session's folder.
 
 ### The active config and the user config
@@ -64,7 +64,7 @@ ignored.
 | Rule | Detail |
 | --- | --- |
 | Keys | One JSON object with `language`, `frontend`, `switches`, `draft`, and the legacy `backend`, `audio` and `transcriptPath` |
-| Unknown keys | Stop voice instead of being ignored: `Unknown LiveCode configuration field: <key>` at the top level, `Unknown configuration field: <section>.<key>` in a section |
+| Unknown keys | Stop voice instead of being ignored: `Unknown AmphionLive configuration field: <key>` at the top level, `Unknown configuration field: <section>.<key>` in a section |
 | Values | Strings in a section non-empty (the top-level `transcriptPath` any string, `language` one of `auto`, `en`, `zh-CN`); switches `true` or `false`; `outputSampleRate` a positive integer; `backend.args` an array of strings |
 | Fixed values | `provider`, `protocol`, `transport` and `authHeader`: only the values listed below |
 | URLs | `baseUrl` an `http:` or `https:` URL, `websocketUrl` a `ws:` or `wss:` URL, neither with a user name or password |
@@ -75,14 +75,14 @@ them; a later `/live remember on` writes `switches.draft`, so a user config shar
 0.1.0 install stops voice there until you remove that key. 0.1.0 keeps no saved memories.
 Neither 0.1.0 nor any build before the interface languages knows the top-level `language`
 key: a user config that sets it stops voice there with
-`Unknown LiveCode configuration field: language`, so leave it out of a config such an
+`Unknown AmphionLive configuration field: language`, so leave it out of a config such an
 install shares.
 
 ## Keys
 
 ### `language`
 
-The language LiveCode's own interface uses: `/live` notices, the status line or footer,
+The language AmphionLive's own interface uses: `/live` notices, the status line or footer,
 `/live setup` and the other dialogs, and the DSH pet. What the voice model and the coding
 agent read (prompts, tool descriptions, notices the agent relays) stays English, and so do
 the diagnostic log and errors that come from deeper layers, such as an audio device or a
@@ -103,7 +103,7 @@ hosts. Product names, commands, config keys and voice names are never translated
 
 ### `frontend`
 
-The `frontend` section chooses the voice model; without it, LiveCode uses the ChatGPT
+The `frontend` section chooses the voice model; without it, AmphionLive uses the ChatGPT
 voice login (`gpt-live-1-codex`). Any `frontend` section, even an empty `{}`, selects the
 frontend it names, by default `openai-realtime`, which needs an API key.
 
@@ -155,7 +155,7 @@ value.
 | `ondemand` | boolean | `false` | Connect only when needed: with agent notices on, voice connects for each message and closes once quiet. Set in `/live setup`, with no command of its own |
 | `plain` | boolean | `false` | DSH only: the voice window without a character instead of the pet (`/live mode plain`); the other hosts ignore it |
 
-The hosts read the section once, when LiveCode loads; if the user config cannot be read
+The hosts read the section once, when AmphionLive loads; if the user config cannot be read
 then, the switches start at their defaults and the reason goes to the diagnostics log
 (`LIVECODE_LOG`, or Codex CLI's session log). While `remember` and `notify` are both on,
 Claude Code keeps an `autostart` file in its data directory, so the say tool is there from
@@ -167,7 +167,7 @@ a session's start.
 | --- | --- | --- | --- |
 | `model` | string | Pi: the session's model; Claude Code: `haiku` | The host model that cleans up spoken requests in draft mode. Pi: `provider/model` as Pi's model registry names it; a name this Pi lacks gets one warning, and drafts use the session's model. Claude Code: a model alias or id it accepts. Codex CLI and DSH have no draft mode and ignore it |
 
-`draft.model` is read from the user config once, when LiveCode loads, so a change applies
+`draft.model` is read from the user config once, when AmphionLive loads, so a change applies
 after a host restart.
 
 ### Legacy sections
@@ -176,14 +176,14 @@ after a host restart.
 `outputDeviceId`) and the top-level `transcriptPath` pass validation, but nothing reads
 them. Pick the microphone and speaker with `/live devices`, which keeps the choice until
 the host restarts. The audio engine binary always comes from the
-`@amphionteam/livecode-voice-<platform>-<arch>` package installed with LiveCode (in a
+`@amphionteam/amphionlive-voice-<platform>-<arch>` package installed with AmphionLive (in a
 checkout, the one `pnpm audio:package` stages).
 
 ## API keys and .env files
 
 A frontend's key comes from the variable `frontend.apiKeyEnv` names, by default
 `LIVECODE_REALTIME_API_KEY`. Hosts load no `.env` file of their own, so at each voice
-start LiveCode merges these, an earlier source winning, and within one file the first
+start AmphionLive merges these, an earlier source winning, and within one file the first
 definition of a name:
 
 1. The real environment of the host process: a variable exported in your shell beats every
@@ -217,13 +217,13 @@ JSON array of one-line strings:
   duplicate entries are dropped, and a byte-order mark is accepted. A file that is not a
   JSON array of strings does not stop voice: the session starts without memories, and a
   warning names the problem.
-- LiveCode writes the whole file to `memories.json.<pid>.tmp` and renames it into place,
+- AmphionLive writes the whole file to `memories.json.<pid>.tmp` and renames it into place,
   with your default permissions, not owner-only.
 
 ## Environment variables
 
 Set these in the environment the host starts with. In Codex CLI, only the
-[listed variables](#codex-cli-passes-only-listed-variables) reach LiveCode.
+[listed variables](#codex-cli-passes-only-listed-variables) reach AmphionLive.
 
 ### Settings
 
@@ -243,34 +243,34 @@ Set these in the environment the host starts with. In Codex CLI, only the
 | `LIVECODE_REALTIME_MODEL` | `gpt-realtime-2.1-mini` | all | `frontend.model` when the file leaves it unset; also replaces the FlexiSLM label |
 | `LIVECODE_REALTIME_VOICE` | `marin` | all | `frontend.voice` when the file leaves it unset |
 | `LIVECODE_SAFETY_IDENTIFIER` | unset | all (Codex CLI: from a `.env` file only) | `frontend.safetyIdentifier` when the file leaves it unset |
-| `LIVECODE_LOG` | unset: no log file | Pi, Claude Code, DSH | File diagnostics are appended to, with timestamps; read once when LiveCode loads, so set it before the host starts. No effect in Codex CLI, whose diagnostics go to the session log as `diagnostic` entries |
+| `LIVECODE_LOG` | unset: no log file | Pi, Claude Code, DSH | File diagnostics are appended to, with timestamps; read once when AmphionLive loads, so set it before the host starts. No effect in Codex CLI, whose diagnostics go to the session log as `diagnostic` entries |
 | `LIVECODE_LANGUAGE` | unset: [`language`](#language) in the user config, else the system locale | Pi, Claude Code, Codex CLI, DSH | The interface language for this process: `en`, `zh-CN` (any `zh` tag) or `auto`. Wins over the config file |
 | `LIVECODE_PTT_KEY` | `f8` in Pi, `F8` in DSH | Pi, DSH | Push-to-talk key. Pi: a Pi key id such as `f9`. DSH: `F1` to `F12` in any case; anything else gets a warning and keeps `F8` |
 | `LIVECODE_AEC_DELAY_MS` | unset: measured, starting at 50 ms | all | Fixes the echo canceller's delay instead of measuring it: an integer from 0 to 500 (ms). Any other value stops the audio engine as it starts, so voice does not start. Recordings align the two tracks by it, 50 ms when unset |
-| `LIVECODE_RECORD_DIR` | per host, see [Where LiveCode stores data](#where-livecode-stores-data) | all | Where `/live record` writes datasets and recording exports (internal) |
+| `LIVECODE_RECORD_DIR` | per host, see [Where AmphionLive stores data](#where-amphionlive-stores-data) | all | Where `/live record` writes datasets and recording exports (internal) |
 | `LIVECODE_EXPORT_DIR` | per host | Claude Code, Codex CLI, DSH | Where `/live export` writes (internal); Pi ignores it |
-| `LIVECODE_CLAUDE_DIR` | `~/.claude/livecode` | Claude Code | LiveCode's Claude Code data directory: session logs, the `autostart` file, recordings and exports |
-| `LIVECODE_CLAUDE_NODE` | `node` on `PATH` | Claude Code | The Node.js executable that starts LiveCode's host process |
-| `LIVECODE_CODEX_DIR` | `$CODEX_HOME/livecode` | Codex CLI | LiveCode's Codex CLI data directory: session logs, hook context, endpoints, recordings and exports |
-| `CODEX_HOME` | `~/.codex` | all | Where the ChatGPT voice login's `auth.json` is read and renewed; in Codex CLI, also the parent of LiveCode's data directory |
+| `LIVECODE_CLAUDE_DIR` | `~/.claude/livecode` | Claude Code | AmphionLive's Claude Code data directory: session logs, the `autostart` file, recordings and exports |
+| `LIVECODE_CLAUDE_NODE` | `node` on `PATH` | Claude Code | The Node.js executable that starts AmphionLive's host process |
+| `LIVECODE_CODEX_DIR` | `$CODEX_HOME/livecode` | Codex CLI | AmphionLive's Codex CLI data directory: session logs, hook context, endpoints, recordings and exports |
+| `CODEX_HOME` | `~/.codex` | all | Where the ChatGPT voice login's `auth.json` is read and renewed; in Codex CLI, also the parent of AmphionLive's data directory |
 | `PI_CODING_AGENT_DIR` | `~/.pi/agent` | Pi | Only where `/live export` looks for Pi sessions (`<dir>/sessions`); recordings and exports do not follow it |
-| `CLAUDE_CONFIG_DIR` | `~/.claude` | Claude Code | Only where exports (`/live export`, and a recording's export) find Claude Code's transcript when the session log does not name it (`<dir>/projects/*/<session-id>.jsonl`); LiveCode's own data directory does not follow it |
+| `CLAUDE_CONFIG_DIR` | `~/.claude` | Claude Code | Only where exports (`/live export`, and a recording's export) find Claude Code's transcript when the session log does not name it (`<dir>/projects/*/<session-id>.jsonl`); AmphionLive's own data directory does not follow it |
 | `DSH_HOME` | `~/.dsh` | DSH | Parent of the default export directory only; recordings and the pet position stay under `~/.dsh` |
-| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, in either case | unset | all | Proxy for WebRTC call setup: the ChatGPT voice login, and OpenAI or Azure over WebRTC. WebSocket sessions (Qwen, OpenAI or Azure over WebSocket, FlexiSLM) get no proxy of LiveCode's own and use the host process's network setup. The JEV call is separate: a direct failure is retried once through `HTTPS_PROXY` or the macOS system proxy |
+| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, in either case | unset | all | Proxy for WebRTC call setup: the ChatGPT voice login, and OpenAI or Azure over WebRTC. WebSocket sessions (Qwen, OpenAI or Azure over WebSocket, FlexiSLM) get no proxy of AmphionLive's own and use the host process's network setup. The JEV call is separate: a direct failure is retried once through `HTTPS_PROXY` or the macOS system proxy |
 | `ALL_PROXY`, in either case | unset | Pi | Fallback proxy for the ChatGPT voice login's call setup, only when Pi forwards it with the credential of its own `/login` |
 
-### Set by LiveCode or the host (internal)
+### Set by AmphionLive or the host (internal)
 
 Do not set these; they are listed for readers of the code.
 
 | Variable | Default | Hosts | Meaning |
 | --- | --- | --- | --- |
 | `LIVECODE_CLAUDE_HOST` | `<plugin>/dist/host.js` in a package, `<plugin>/../dist/src/host.js` in a checkout | Claude Code | The host script the Claude Code plugin runs. For development only. |
-| `LIVECODE_CLAUDE_SOCKET` | `$TMPDIR/livecode-claude-<pid>-<random>.sock` | Claude Code | The socket the host process listens on. Tests set it. |
+| `LIVECODE_CLAUDE_SOCKET` | `$TMPDIR/amphionlive-claude-<pid>-<random>.sock` | Claude Code | The socket the host process listens on. Tests set it. |
 | `USERPROFILE`, `HOME` | system | Claude Code | The plugin finds `~/.claude/livecode` from these when `LIVECODE_CLAUDE_DIR` is unset; `USERPROFILE` wins. |
 | `TMPDIR` | system | Claude Code, Codex CLI | Parent of the host socket (Claude Code) and of each session's hook socket (Codex CLI). |
-| `LIVECODE_DESKTOP_ORIGIN`, `LIVECODE_DESKTOP_TOKEN` | set by LiveCode | DSH | Address and token of the local bridge, passed to the desktop window process. The window deletes the token from its environment after reading it. |
-| `DSH_DESKTOP_NODE_EXECUTABLE` | set by DSH | DSH | LiveCode opens its desktop window only when DSH runs under Electron or sets this variable. |
+| `LIVECODE_DESKTOP_ORIGIN`, `LIVECODE_DESKTOP_TOKEN` | set by AmphionLive | DSH | Address and token of the local bridge, passed to the desktop window process. The window deletes the token from its environment after reading it. |
+| `DSH_DESKTOP_NODE_EXECUTABLE` | set by DSH | DSH | AmphionLive opens its desktop window only when DSH runs under Electron or sets this variable. |
 | `ELECTRON_RUN_AS_NODE` | none | DSH | Removed from the desktop window's environment so Electron starts as an app. |
 | `LIVECODE_RECORD_MAX_BYTES` | none | Codex CLI | Listed in the Codex CLI plugin's variables, but nothing reads it. DSH's 64 KiB limit on one voice-history record is a constant in `harness/hosts/dsh/src/voice-protocol.ts`. |
 
@@ -285,7 +285,7 @@ Do not set these; they are listed for readers of the code.
 
 ### Codex CLI passes only listed variables
 
-Codex CLI starts LiveCode's MCP server with only the environment variables that
+Codex CLI starts AmphionLive's MCP server with only the environment variables that
 `harness/hosts/codex-cli/plugin/.mcp.json` lists:
 
 ```text
@@ -298,12 +298,12 @@ HTTPS_PROXY  HTTP_PROXY  ALL_PROXY  NO_PROXY  https_proxy  http_proxy  all_proxy
 ```
 
 Anything else, such as a key under another name or `LIVECODE_SAFETY_IDENTIFIER`, never
-reaches LiveCode in Codex CLI: put it in `~/.config/livecode/.env`, which LiveCode always
+reaches AmphionLive in Codex CLI: put it in `~/.config/livecode/.env`, which AmphionLive always
 reads. That includes the decider settings `LIVECODE_DECISION_TRANSPORT`,
 `LIVECODE_DECISION_URL`, `LIVECODE_DECISION_MODEL`, `LIVECODE_DECISION_API_KEY`,
 `OPENROUTER_API_KEY` and `LIVECODE_DECISION_TIMEOUT_MS`.
 
-## Where LiveCode stores data
+## Where AmphionLive stores data
 
 Paths are the defaults; the last column names what moves each one. Recording and export
 formats are in [lab/datasets.md](../recording/datasets.md).
@@ -315,7 +315,7 @@ formats are in [lab/datasets.md](../recording/datasets.md).
 | Settings | `~/.config/livecode/config.json`, or a project's `.livecode.json` | `LIVECODE_CONFIG` |
 | API keys | `~/.config/livecode/.env`, and a `.env` beside the active config | `LIVECODE_CONFIG` moves the second |
 | Saved memories | `~/.config/livecode/memories.json` | `LIVECODE_CONFIG` (its directory) |
-| ChatGPT voice login | `~/.codex/auth.json`: read, and rewritten owner-only when LiveCode renews the token; `auth.json.livecode.lock` beside it while renewing | `CODEX_HOME` |
+| ChatGPT voice login | `~/.codex/auth.json`: read, and rewritten owner-only when AmphionLive renews the token; `auth.json.livecode.lock` beside it while renewing | `CODEX_HOME` |
 | Diagnostics | The file `LIVECODE_LOG` names, none when unset; in Codex CLI, the session log instead (see below) | `LIVECODE_LOG` |
 
 ### Pi
@@ -337,7 +337,7 @@ formats are in [lab/datasets.md](../recording/datasets.md).
 | Exports (internal) | `~/.claude/livecode/exports/` | `LIVECODE_EXPORT_DIR`, or `LIVECODE_CLAUDE_DIR` |
 | Claude Code transcript that exports read | `~/.claude/projects/*/<session-id>.jsonl` | `CLAUDE_CONFIG_DIR` |
 | Host process output | Claude Code's debug log | none |
-| Host socket | `$TMPDIR/livecode-claude-<pid>-<random>.sock`, removed on exit | `LIVECODE_CLAUDE_SOCKET` |
+| Host socket | `$TMPDIR/amphionlive-claude-<pid>-<random>.sock`, removed on exit | `LIVECODE_CLAUDE_SOCKET` |
 
 ### Codex CLI
 
@@ -357,11 +357,11 @@ when `LIVECODE_CODEX_DIR` is unset.
 
 | Data | Location | Override |
 | --- | --- | --- |
-| Session records | Inside the DSH session's own event log, as `live-export-log` records. Once a session has used LiveCode, they include the full model requests of its later turns, whether or not recording is on. | none |
+| Session records | Inside the DSH session's own event log, as `live-export-log` records. Once a session has used AmphionLive, they include the full model requests of its later turns, whether or not recording is on. | none |
 | Recordings (internal) | `~/.dsh/livecode-recordings/`: datasets, `<id>.dsh-session.jsonl`, and `raw/<stamp>_<id>/` until the exports finish | `LIVECODE_RECORD_DIR`; DSH expands `~` and takes a relative path from your home folder |
 | Exports (internal) | `~/.dsh/livecode-exports/`, owner-only | `LIVECODE_EXPORT_DIR`, expanded as for recordings, or `DSH_HOME` |
 | Desktop pet position | `~/.dsh/livecode-desktop/position.json` | none; `DSH_HOME` does not apply |
 
-To remove everything LiveCode keeps, delete these paths after uninstalling;
+To remove everything AmphionLive keeps, delete these paths after uninstalling;
 [install.md](../get-started/install.md) covers uninstalling the packages, and
 [from-source.md](../get-started/from-source.md#uninstall) a source install.

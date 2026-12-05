@@ -1,6 +1,6 @@
 # Hosts and the adapter contract
 
-A host plugs into LiveCode through its adapter, which implements core's `HarnessAdapter`
+A host plugs into AmphionLive through its adapter, which implements core's `HarnessAdapter`
 contract; this page has that contract and how Pi, Claude Code, Codex CLI and DSH each meet
 it. What `/live` adds on top is in [controller.md](controller.md), the hand-off between the
 two models in [voice-interaction.md](voice-interaction.md), and what users see on each host
@@ -24,7 +24,7 @@ optional members switch features off where a host lacks them.
 | `submit(submission)` | Hand one instruction to the coding agent and resolve to the task id that will report it. `mode` is `new`, `steer` (picked up after the current step) or `interrupt` (stop the step now and redirect); `context` holds the last 12 voice turns, `images` the images it names | For every delegation that is not a stop phrase, control word, command or draft |
 | `listCommands()` | The host's slash commands | Nothing in core or the controller calls it |
 | `runCommand(text)` | Run `text` as a host command, or return false so it is submitted as a task | For a delegation that starts with `/` |
-| `cancel(taskId)` | Stop LiveCode's own task and report it as `task.failed` with `aborted: true` | For a stop phrase or `cancel` |
+| `cancel(taskId)` | Stop AmphionLive's own task and report it as `task.failed` with `aborted: true` | For a stop phrase or `cancel` |
 | `answerApproval(requestId, approved)` | Answer a pending approval, or throw when the host keeps its approvals | For a spoken `approve` or `deny`, with a frontend that answers approvals by voice |
 | `onBackendEvent(listener)` | The task's `BackendEvent`s. Subscribing means a voice session listens | Once per session |
 | `recordTranscript(entries)` | Write the voice conversation back into the host's session, hidden and without starting a turn | When the session stops |
@@ -46,7 +46,7 @@ Every adapter meets the same task semantics:
 - a steer reaches the running task without stopping its step;
 - an interrupt stops the running step and resumes the same task with the new instruction,
   and instructions that arrive while it waits join one resubmission;
-- cancel stops only LiveCode's own task and reports it as stopped;
+- cancel stops only AmphionLive's own task and reports it as stopped;
 - a step that runs silently is described after 12 s, then every 30 s;
 - nothing is said about the interrupted step while the interrupt waits.
 
@@ -73,8 +73,8 @@ turn. `PiShell` reads the talk key from terminal input while push-to-talk is on.
 | `submit` | `new`: `pi.sendUserMessage`, expanding a prompt template or skill it names. `steer`: the same with `deliverAs: 'steer'`, which Pi delivers once the running tool calls finish. `interrupt`: aborts the current step and resends the instruction as the same task's next turn; instructions arriving meanwhile join it. A `new` task while another runs waits for it |
 | `listCommands` | Every command `pi.getCommands()` returns |
 | `runCommand` | Only extension commands run without a turn; prompt templates and skills return false and become tasks |
-| `cancel` | Pi's abort, for LiveCode's own task only; a task Pi has not started yet reports as stopped at once |
-| `answerApproval` | Resolves a `pi:confirmation:v1` request that another Pi extension raised (limits in `src/confirmation.ts`); LiveCode never gates a tool itself |
+| `cancel` | Pi's abort, for AmphionLive's own task only; a task Pi has not started yet reports as stopped at once |
+| `answerApproval` | Resolves a `pi:confirmation:v1` request that another Pi extension raised (limits in `src/confirmation.ts`); AmphionLive never gates a tool itself |
 | `onBackendEvent` | Pi's agent, message and tool events, through `TaskReporter`; the result is the run's last assistant message. They become backend events only while a voice session listens; a run that began with voice off keeps only its last reply, for [results of typed work](controller.md#results-of-typed-work) |
 | `recordTranscript` | A hidden custom message (`display: false`, `triggerTurn: false`) |
 | `setVoiceApprovals(false)` | Stops claiming confirmation requests and releases pending ones, so whatever else answers them in Pi does; reports none |
@@ -89,7 +89,7 @@ still reach the model; the adapter's `context` transform removes exactly those m
 from every later request.
 
 Voice approvals use Pi's confirmation events (`harness/hosts/pi/src/confirmation.ts`).
-LiveCode listens for `pi:confirmation:v1:requested` and `pi:confirmation:v1:cancelled`,
+AmphionLive listens for `pi:confirmation:v1:requested` and `pi:confirmation:v1:cancelled`,
 answers each request it takes with `pi:confirmation:v1:acknowledged:<requestId>` before
 raising `approval.requested`, and sends the decision as
 `pi:confirmation:v1:resolved:<requestId>`. When voice approvals turn off, the session stops
@@ -105,10 +105,10 @@ Claude Code runs plugin code without Node, so `harness/hosts/claude-code` has tw
   only files inside `plugin/` and the `claude-code` runtime, so it keeps its own copies of
   the controller's `/live` tables (`LIVE_ACTIONS`, `DIALOG_ACTIONS`, `CONFIG_KEYS`), which
   change together with `harness/controller/src/actions.ts`.
-  It registers `/live` and the `say` tool, draws LiveCode's part of the prompt footer and
+  It registers `/live` and the `say` tool, draws AmphionLive's part of the prompt footer and
   the dialog pane, edits the prompt box for drafts, offers typed prompts to the host, and
   relays the agent's turns, steps and tools while the host asks for them.
-- **The host**, `src/host.ts` (bin `livecode-claude-host`), a Node process the mod spawns.
+- **The host**, `src/host.ts` (bin `amphionlive-claude-host`), a Node process the mod spawns.
   `LiveCodeHost` (`src/server.ts`) runs `ClaudeHarnessAdapter`, `ClaudeShell`, the
   controller, the audio engine and the frontends.
 
@@ -120,21 +120,21 @@ Claude Code runs plugin code without Node, so `harness/hosts/claude-code` has tw
 | `readContext`, `listCommands` | A `context` or `commands` request to the mod |
 | `submit` | `new`: a `submit` message; the mod starts a turn with the text. `steer`: queued until the main loop's next tool result and returned in the reply to `tool.end`, so the model reads it beside that result ("The user said this while you were working; …"); if the turn ends first, the steers start the task's next turn. `interrupt`: an `abort` message ends the turn, then the redirect is submitted as the task's next turn |
 | `runCommand` | Built-in, plugin and MCP commands run as the person would, through a `command` message; the user's own commands (`source: 'user'`) return false and become tasks |
-| `cancel` | Aborts the running turn, for LiveCode's own task only; queued or not-yet-started tasks report as stopped at once |
+| `cancel` | Aborts the running turn, for AmphionLive's own task only; queued or not-yet-started tasks report as stopped at once |
 | `answerApproval` | Throws: Claude Code's permission prompts stay in its own dialog, and no approval reaches voice |
 | `onBackendEvent` | The main loop's turns, steps (text, thinking, tool and input chunks) and tools, relayed by the mod. Subagent loops are not relayed |
-| `recordTranscript` | A `transcript` message: a hidden user row headed `[LiveCode voice conversation]` |
+| `recordTranscript` | A `transcript` message: a hidden user row headed `[AmphionLive voice conversation]` |
 | `setVoiceApprovals` | Not implemented |
 | `summarizeText` | A `summarize` request: one completion on the session's model |
 | `complete` | A `complete` request on `completionModel`: `haiku` by default, or `draft.model` |
-| `ui` | LiveCode's part of the prompt footer, settled exchanges as conversation rows, notices as toasts or conversation lines; no approval card. `showDraft` sends `compose`, and the mod edits the prompt box |
+| `ui` | AmphionLive's part of the prompt footer, settled exchanges as conversation rows, notices as toasts or conversation lines; no approval card. `showDraft` sends `compose`, and the mod edits the prompt box |
 | `watchDraft` | The mod's `draft` events, sent when the prompt box turns empty or non-empty |
 | Voice guidance | The mod adds its copy, `VOICE_GUIDANCE`, as a prompt section while `ModSwitches.guidance` is on |
 
 ### Host lifecycle
 
 - **Start.** The mod starts the host on the first `/live` (any action) or `say` call, or at
-  session start when the file `autostart` exists in LiveCode's Claude Code data directory;
+  session start when the file `autostart` exists in AmphionLive's Claude Code data directory;
   the host leaves that file while `remember` and `notify` are both on. It runs
   `LIVECODE_CLAUDE_NODE` with `LIVECODE_CLAUDE_HOST`, in the session's working directory
   (the variables and their defaults are in
@@ -189,15 +189,15 @@ replaces. Its manifest, `.codex-plugin/plugin.json`, names the skills, the MCP s
 stages, the root is the plugin; a checkout keeps it in `plugin/`. The data directory is in
 [configuration.md](../reference/configuration.md#codex-cli).
 
-`livecode-codex install` runs `codex plugin marketplace add <plugin directory>` and
-`codex plugin add livecode-codex@livecode`; `livecode-codex uninstall` runs
-`codex plugin remove livecode-codex@livecode` and leaves the marketplace registered. The
+`amphionlive-codex install` runs `codex plugin marketplace add <plugin directory>` and
+`codex plugin add amphionlive-codex@amphionlive`; `amphionlive-codex uninstall` runs
+`codex plugin remove amphionlive-codex@amphionlive` and leaves the marketplace registered. The
 installer never trusts the hooks for the user: they are reviewed in Codex CLI's `/hooks`.
 
 | Part | Started by | What it does |
 | --- | --- | --- |
-| `livecode-codex-host` (`src/host.ts`) | Codex CLI, for every session, from `.mcp.json`, with only the variables in `env_vars` ([list](../reference/configuration.md#codex-cli-passes-only-listed-variables); `tests/adapter-codex.test.ts` checks it) | An MCP stdio server with the tools `live`, `listen`, `task_result` and `say`, each requiring the exact `sessionId`. A session's first tool call builds its `PluginSession` (adapter, `CodexShell`, controller) from the saved `SessionStart` context. One server can hold several sessions; a second server for the same session is refused while the first one's process lives |
-| `livecode-codex-hook` (`src/hook.ts`) | Codex CLI, at seven hook events: `SessionStart` (timeout 10 s), `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop` (5 s each), `Interrupt` and `SessionEnd` (3 s each) | `SessionStart`: saves the hook input to `plugin/context/<session>.json` in the data directory and returns context naming the session id. Other events: forwards the input to the session's Unix socket (`POST /hook`, 1.2 s timeout) and prints the reply, which on `UserPromptSubmit`, `PreToolUse` and `PostToolUse` carries waiting instructions as `additionalContext`; until a LiveCode tool has opened the session there is no socket, and hooks do nothing |
+| `amphionlive-codex-host` (`src/host.ts`) | Codex CLI, for every session, from `.mcp.json`, with only the variables in `env_vars` ([list](../reference/configuration.md#codex-cli-passes-only-listed-variables); `tests/adapter-codex.test.ts` checks it) | An MCP stdio server with the tools `live`, `listen`, `task_result` and `say`, each requiring the exact `sessionId`. A session's first tool call builds its `PluginSession` (adapter, `CodexShell`, controller) from the saved `SessionStart` context. One server can hold several sessions; a second server for the same session is refused while the first one's process lives |
+| `amphionlive-codex-hook` (`src/hook.ts`) | Codex CLI, at seven hook events: `SessionStart` (timeout 10 s), `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop` (5 s each), `Interrupt` and `SessionEnd` (3 s each) | `SessionStart`: saves the hook input to `plugin/context/<session>.json` in the data directory and returns context naming the session id. Other events: forwards the input to the session's Unix socket (`POST /hook`, 1.2 s timeout) and prints the reply, which on `UserPromptSubmit`, `PreToolUse` and `PostToolUse` carries waiting instructions as `additionalContext`; until a AmphionLive tool has opened the session there is no socket, and hooks do nothing |
 | `$live` skill (`plugin/skills/live/SKILL.md`) | The coding agent in Codex CLI, when the user asks for voice | Teaches the loop below, the actions, and what the plugin cannot do |
 
 ### How Codex CLI meets the contract
@@ -205,17 +205,17 @@ installer never trusts the hooks for the user: they are reviewed in Codex CLI's 
 | Member | How Codex CLI meets it |
 | --- | --- |
 | `getCodexCredential` | The Codex CLI login file only |
-| `readContext` | Up to 40 recent items, typed prompts (from `UserPromptSubmit`) and task results, kept in memory from the moment a LiveCode tool opened the session |
+| `readContext` | Up to 40 recent items, typed prompts (from `UserPromptSubmit`) and task results, kept in memory from the moment a AmphionLive tool opened the session |
 | `submit` | Queues an `Instruction` (`new`, `append`, `interrupt` or `cancel`, with the task id, text and images) in an outbox the coding agent reads through `listen` and the hooks. `task.started` is emitted when a `new` instruction is taken. A `new` task while another runs is queued behind it |
 | `listCommands`, `runCommand` | `[]`; only `/live …` runs, through the controller, and anything else returns false |
 | `cancel` | A queued task reports as stopped at once; the active one gets a `cancel` instruction |
 | `answerApproval` | Throws: approvals stay in Codex CLI's native dialog |
 | `onBackendEvent` | Results from `task_result` or from the `Stop` hook's last assistant message; tool activity from `PreToolUse` and `PostToolUse` (tools whose name contains `livecode` are skipped), through `TaskReporter` |
-| `recordTranscript` | Written to LiveCode's session log, for export |
+| `recordTranscript` | Written to AmphionLive's session log, for export |
 | `setVoiceApprovals`, `summarizeText`, `complete` | Not implemented: no paste summaries and no draft cleanup |
 | `ui` | State returned in MCP results: the status, the caption, and messages (notices and settled exchange lines) that `listen` and every tool call hand back. No level meter, no approval card, no `showDraft`: draft mode is refused |
 | `watchDraft`, `setStandby`, `expectFrontendModel` | No-ops |
-| Voice guidance | The `live` skill carries `VOICE_AGENT_GUIDANCE`'s three points, since a plugin cannot edit Codex CLI's system prompt; the `SessionStart` hook adds a short context ("LiveCode plugin is available…") |
+| Voice guidance | The `live` skill carries `VOICE_AGENT_GUIDANCE`'s three points, since a plugin cannot edit Codex CLI's system prompt; the `SessionStart` hook adds a short context ("AmphionLive plugin is available…") |
 
 ### The cooperative hand-off
 
@@ -238,7 +238,7 @@ coding agent in Codex CLI, following the $live skill:
 
 The Stop hook is also the idle-wake mechanism. Codex supports returning
 `decision: "block"` from Stop to create an automatic continuation prompt. While the
-LiveCode session is running, the hook uses that continuation to ask the same coding agent
+AmphionLive session is running, the hook uses that continuation to ask the same coding agent
 to call `listen` again. The voice conversation therefore remains one active turn and no
 typed punctuation is needed to wake it. `live stop`, **Esc**, `Interrupt` and `SessionEnd`
 make the controller stop, after which Stop returns normally.
@@ -249,16 +249,16 @@ already running cannot be stopped. After that report, an interrupt's redirect st
 the same task id. The `Interrupt` hook fails every task and stops voice; `SessionEnd` also
 closes the session.
 
-The official plugin interfaces give LiveCode no way to edit the composer, bind a key, draw
+The official plugin interfaces give AmphionLive no way to edit the composer, bind a key, draw
 fixed captions, run a completion on the host's model, or answer a native approval
 (`SKILL.md`, [codex-cli.md](../get-started/hosts/codex-cli.md#known-limitations)). So push-to-talk is
 the `talk` action, draft mode is refused (`PluginSession.control`), and settings dialogs
 use MCP elicitation. The skill asks the user to stop Codex CLI's own voice mode before
-LiveCode opens audio.
+AmphionLive opens audio.
 
 ## DSH: its own controller
 
-`harness/hosts/dsh` is a Cordis plugin for the DSH desktop app; LiveCode never modifies
+`harness/hosts/dsh` is a Cordis plugin for the DSH desktop app; AmphionLive never modifies
 DSH itself. It keeps its own `LiveCodeController` (`src/controller.ts`) instead of the
 shared one, because:
 
@@ -298,7 +298,7 @@ DSH.
 | `devices`, `voice` | Pickers, while voice is off; kept in memory only |
 | `start-owned`, `stop-owned`, `surface external\|builtin`, `ptt down\|up\|tap\|cancel …` | Hidden: used by the client, the voice window and the pet API |
 
-`/live-note` and `/live-export-log` are LiveCode's own log-only commands, which the adapter
+`/live-note` and `/live-export-log` are AmphionLive's own log-only commands, which the adapter
 hides from `listCommands` and `runCommand`. The user-facing side is in
 [hosts/dsh.md](../get-started/hosts/dsh.md), the package in
 [harness/hosts/dsh/README.md](../../harness/hosts/dsh/README.md), and the public pet
@@ -312,7 +312,7 @@ API in [reference/dsh-pet-api.md](../reference/dsh-pet-api.md).
 | `readContext` | The user's own `user/message` events, earlier voice transcripts and `assistant/message` events, without what DSH injects for the agent; then one line naming the conversation's working directory |
 | `submit` | `new`: `agent.followup`. `steer`: `agent.steer`. `interrupt`: `agent.cancel({kind: 'user'})`, then a resubmission on the same task once the agent is idle; if the turn has not stopped after 30 s, the resubmission queues behind it instead. A `new` task admitted into a turn already running starts there |
 | `listCommands`, `runCommand` | DSH's command runtime, without `/live-note` and `/live-export-log` |
-| `cancel` | `agent.cancel({kind: 'user'})`, for LiveCode's own task only |
+| `cancel` | `agent.cancel({kind: 'user'})`, for AmphionLive's own task only |
 | `answerApproval` | While voice is on, claims the agent's `approval/request` waterfall and resolves `allowed-once` or `rejected`; after 60 s, or on teardown, passes the request down the chain to DSH's own approval UI |
 | `onBackendEvent` | Durable session events `turn/start`, `assistant/message`, `tool/call`, `tool/result` and `turn/end`; transient `agent/assistant-stream` frames feed spoken progress |
 | `recordTranscript` | Injects a user message labelled `livecode-transcript` and publishes a transcript note |
@@ -320,7 +320,7 @@ API in [reference/dsh-pet-api.md](../reference/dsh-pet-api.md).
 | `summarizeText` | A standalone request on the selected DSH model, with the shared paste summary prompt |
 | `complete`, `ui.showDraft` | No draft mode |
 | `ui` | The `livecodeVoice` Remote, which the voice window, the pet and the composer client read, and durable `/live-note` rows |
-| Voice guidance | A system prompt section named `livecode-voice`, at order 900, while voice listens |
+| Voice guidance | A system prompt section named `amphionlive-voice`, at order 900, while voice listens |
 
 ## Startup and lazy loading
 
@@ -328,7 +328,7 @@ API in [reference/dsh-pet-api.md](../reference/dsh-pet-api.md).
 | --- | --- | --- | --- |
 | Pi | The extension: the controller, and only the pure subpaths of core and recording and `@amphionlive/provider-realtime/config` that `scripts/startup-import-check.mjs` allows. Tool schemas are plain JSON Schema, so TypeBox stays unloaded | What [controller.md](controller.md#what-loads-when) lists, when an action first needs it; recorder and export modules when used | `pnpm check:startup-imports` |
 | Claude Code | The mod only: no Node, no workspace code | The host process on the first `/live` or `say` call, or with the session when the autostart file exists; inside it, the controller's rules | Nothing automated |
-| Codex CLI | The MCP server for every session, which imports the controller and the audio engine client; the hook command at each hook event | A session's controller on its first LiveCode tool call; core, the frontends and the sidecar process on `start` | `pnpm check:startup-imports` (the adapter's index only) |
+| Codex CLI | The MCP server for every session, which imports the controller and the audio engine client; the hook command at each hook event | A session's controller on its first AmphionLive tool call; core, the frontends and the sidecar process on `start` | `pnpm check:startup-imports` (the adapter's index only) |
 | DSH | The Cordis plugin: its controller, adapter, voice runtime and export journal, and `@amphionlive/core`'s root, which `src/devices.ts` imports for `LIVECODE_VOICES`; the client bundle in the DSH client | `@amphionlive/provider-realtime` and `@amphionlive/provider-amphionlive1` on the first voice start; the Electron helper when a client first watches a session's voice state (`livecodeVoice.watch`), in the desktop app only | Nothing automated |
 
 - A module a host loads at startup imports only `@amphionlive/controller` and pure

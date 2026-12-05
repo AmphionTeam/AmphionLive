@@ -403,7 +403,7 @@ export async function encodeFlac(
 
 /** Resolves the prebuilt binary from the platform package installed as an optional dependency. */
 export function findAudioEngineBinary(): string {
-  const packageName = `@amphionteam/livecode-voice-${process.platform}-${process.arch}`;
+  const packageName = `@amphionteam/amphionlive-voice-${process.platform}-${process.arch}`;
   try {
     const {binary} = require(`${packageName}/package.json`) as {
       binary: string;
@@ -411,7 +411,7 @@ export function findAudioEngineBinary(): string {
     return require.resolve(`${packageName}/${binary}`);
   } catch {
     throw new Error(
-      `Could not find the audio engine binary for ${process.platform}-${process.arch}. Reinstall the LiveCode package so npm adds ${packageName}; in a LiveCode checkout, run pnpm audio:package.`
+      `Could not find the audio engine binary for ${process.platform}-${process.arch}. Reinstall the AmphionLive package so npm adds ${packageName}; in a AmphionLive checkout, run pnpm audio:package.`
     );
   }
 }

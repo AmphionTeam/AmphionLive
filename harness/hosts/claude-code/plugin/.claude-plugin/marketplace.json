@@ -3,9 +3,9 @@
   "owner": { "name": "AmphionTeam" },
   "plugins": [
     {
-      "name": "livecode",
+      "name": "amphionlive",
       "source": "./",
-      "description": "LiveCode: talk to Claude Code through a real-time voice frontend"
+      "description": "AmphionLive: talk to Claude Code through a real-time voice frontend"
     }
   ]
 }

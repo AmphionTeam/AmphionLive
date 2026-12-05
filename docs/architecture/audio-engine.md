@@ -6,25 +6,25 @@ frontends. How a frontend picks its transport is in [frontends.md](frontends.md)
 tools are in [from-source.md](../get-started/from-source.md).
 
 ```text
-core -> SidecarAudioEngine (src/sidecar.ts) -> stdin/stdout IPC -> livecode-voice (crate/) -> devices, peer
+core -> SidecarAudioEngine (src/sidecar.ts) -> stdin/stdout IPC -> amphionlive-voice (crate/) -> devices, peer
 ```
 
 ## What it is
 
 | Part of `@amphionlive/audio-io` | Duty |
 | --- | --- |
-| `livecode-voice` (`crate/`) | The Rust sidecar; a separate process, so native audio crashes stay out of the host and any host can drive it |
+| `amphionlive-voice` (`crate/`) | The Rust sidecar; a separate process, so native audio crashes stay out of the host and any host can drive it |
 | `SidecarAudioEngine` (`src/sidecar.ts`) | The TypeScript client; spawns the sidecar on first use and drives it over stdin and stdout |
 
 The package knows nothing about core, the hosts or any frontend; the client satisfies
-core's `AudioEngine` interface structurally. Published crates do the work and LiveCode
+core's `AudioEngine` interface structurally. Published crates do the work and AmphionLive
 writes only the glue: `cpal` (devices), `sonora` (echo cancellation, noise suppression,
 gain control), `opus`, `webrtc` (the peer connection) and `rubato` (resampling).
 
 `findAudioEngineBinary` takes the binary from the platform package installed as an
-optional dependency, `@amphionteam/livecode-voice-<platform>-<arch>`. With none it fails:
-"Could not find the audio engine binary for <platform>-<arch>. Reinstall the LiveCode
-package so npm adds <package>; in a LiveCode checkout, run pnpm audio:package." A locally
+optional dependency, `@amphionteam/amphionlive-voice-<platform>-<arch>`. With none it fails:
+"Could not find the audio engine binary for <platform>-<arch>. Reinstall the AmphionLive
+package so npm adds <package>; in a AmphionLive checkout, run pnpm audio:package." A locally
 built binary has no runtime override: `LIVECODE_AUDIO_BINARY` is read only by
 `pnpm audio:doctor`, and `audio.binaryPath` is accepted but never read.
 
@@ -96,7 +96,7 @@ The version is hard-coded in four places that change together
 | `playback` | `state` (`started` or `ended`), `at` in session seconds, `truncated` on `ended` | Assistant speech starts or stops, while recording or on virtual devices |
 
 The client maps the first three events to `AudioTransportEvent`s (`state`, `data`,
-`error`). `livecode-voice encode-flac <in.pcm> <out.flac>` runs without the protocol: it
+`error`). `amphionlive-voice encode-flac <in.pcm> <out.flac>` runs without the protocol: it
 converts a recorded track (s16le mono, 48 kHz) to 16 kHz mono 16-bit FLAC.
 
 ## Raw PCM transport
@@ -211,7 +211,7 @@ the `libpulse-dev` the release job installs, and a missing `/dev/snd` on WSL is 
 the WSLg PulseAudio socket is reachable.
 
 ```bash
-pnpm audio:package   # expect: "Staged @amphionteam/livecode-voice-<platform>-<arch> from ..."
+pnpm audio:package   # expect: "Staged @amphionteam/amphionlive-voice-<platform>-<arch> from ..."
 pnpm audio:doctor    # expect: "Open http://127.0.0.1:<port> in a browser, then click ..."
 ```
 

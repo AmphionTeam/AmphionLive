@@ -161,7 +161,7 @@ export class ClaudeHarnessAdapter implements HarnessAdapter {
     > = readCodexCliCredential
   ) {}
 
-  /** The Claude Code session this host serves; its log keeps LiveCode's side for export. */
+  /** The Claude Code session this host serves; its log keeps AmphionLive's side for export. */
   bindSession(log: SessionLog | undefined): void {
     this.sessionLog = log;
   }
@@ -891,5 +891,5 @@ function partialTarget(json: string): string | undefined {
   }
 }
 
-/** The Codex CLI sign-in that stores its login where LiveCode reads it. */
+/** The Codex CLI sign-in that stores its login where AmphionLive reads it. */
 const CODEX_FILE_LOGIN = 'codex -c \'cli_auth_credentials_store="file"\' login';

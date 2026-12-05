@@ -31,7 +31,7 @@ function defaultFetch(url: string, init: JevInit): Promise<Response> {
 /**
  * One JEV question for a kindless delegation. Absent unless
  * `LIVECODE_DECISION_TRANSPORT=jev` and a key is set. The key is read from the
- * environment LiveCode already merges, including `~/.config/livecode/.env`.
+ * environment AmphionLive already merges, including `~/.config/livecode/.env`.
  * A missing key, a timeout, or a low-confidence answer leaves the rules in charge.
  */
 export function jevDeciderFromEnv(

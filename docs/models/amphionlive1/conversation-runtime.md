@@ -40,7 +40,7 @@
 
 ```bash
 python3 tools/stage_conversation_runtime.py /path/to/new-gateway-release
-# 将匹配版本的 LiveCode deployment/duplex-h20/*.py 放入同一个 release。
+# 将匹配版本的 AmphionLive deployment/duplex-h20/*.py 放入同一个 release。
 python3 -m compileall -q /path/to/new-gateway-release
 cd /path/to/new-gateway-release
 python3 -c 'import conversation_loader; print(conversation_loader.API_VERSION)'
@@ -72,7 +72,7 @@ DUPLEX_DIRECT_REPLY_TIMEOUT=4
 不要只把关闭 ASR 的会话改成 legacy；兼容分流与沉默恢复都需要转写，必须成套开启 ASR 并滚动重启模型。
 
 原生模式必须配套支持 `conversation` 回传的执行端。旧执行端不回传时结果会被拒绝，
-不能通过放宽校验上线。镜像 `livecode-dsh:20261105-conversation-r1` 已包含适配和预热池支持，
+不能通过放宽校验上线。镜像 `amphionlive-dsh:20261105-conversation-r1` 已包含适配和预热池支持，
 `image` 和 `pool_image` 必须一起切换。先核对在用容器；不能给旧池分配的账号直接开启 native。
 
 模型独立服务默认 `--no-user-asr`，H20 launcher 默认 `DUPLEX_USER_ASR=0`；需要字幕才显式设置 1。
@@ -97,7 +97,7 @@ Coding agent 收到一条消息，其中按时间列出当前通话最近的转�
 pnpm --filter @amphionlive/core build
 docker build -f model_serving/hosted/Dockerfile \
   --build-arg HOSTED_BASE_IMAGE=your-current-worker-image \
-  -t livecode-dsh:voice-events .
+  -t amphionlive-dsh:voice-events .
 ```
 
 先在隔离的工作区验证实际 agent 消息，再更新 worker 和预热池镜像。

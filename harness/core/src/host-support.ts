@@ -10,7 +10,7 @@ type LockStore = Record<symbol, symbol | undefined>;
 /** Another voice session in this process holds the microphone. */
 export class MicrophoneBusyError extends Error {
   /** What a status bar says about it. */
-  static readonly REASON = 'microphone is held by another LiveCode session';
+  static readonly REASON = 'microphone is held by another AmphionLive session';
 
   constructor() {
     super('Microphone already in use');

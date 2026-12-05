@@ -15,7 +15,7 @@ import {LIVE_EXPORT_COMMAND} from '../export-log-protocol.js';
 import {livecodeVoiceClientContribution} from '../voice-protocol.js';
 import type {SessionsService, VoiceClientDeps} from './contracts.js';
 
-export const name = 'livecode-dsh';
+export const name = 'amphionlive-dsh';
 
 export const inject = [
   'slots',

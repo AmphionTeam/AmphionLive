@@ -26,11 +26,11 @@ it, and are not kept.
 
 ## Push-to-talk
 
-`/live ptt on` makes LiveCode hear you only while you use the talk key, or after
+`/live ptt on` makes AmphionLive hear you only while you use the talk key, or after
 `/live talk` in a host without one; off (the default), the microphone is open whenever
 voice is on.
 
-- **Hold** the key to talk; LiveCode keeps listening 250 ms after release. **Tap** it to
+- **Hold** the key to talk; AmphionLive keeps listening 250 ms after release. **Tap** it to
   say one thing; tap again to stop early, or it stops after 8 s without speech.
   `/live talk` in Claude Code and `talk` in Codex CLI work like a tap.
 - With voice off, the first press (or `/live talk`) starts voice. Replies and progress
@@ -58,7 +58,7 @@ The remapped key must still auto-repeat F8, or every press counts as a tap.
 
 Speech recognition mangles identifiers, file names and commands, so `/live draft on` puts
 a spoken request in the composer (Pi's editor, Claude Code's prompt) instead of sending
-it. Only Pi and Claude Code have a composer LiveCode can write to.
+it. Only Pi and Claude Code have a composer AmphionLive can write to.
 
 - A model cleans it up with the recent conversation as context (names and terms, filler
   words, false starts) unless you have edited it meanwhile. More speech joins the same
@@ -80,20 +80,20 @@ the request waits on screen, and say so in a few words; FlexiSLM is not told abo
 
 `/live notify on` (off by default) lets the coding agent reach you by voice. Work you
 typed is read out when it finishes or fails (spoken work is read out as always), and the
-agent can call LiveCode's say tool to remind you (`remind`) or report how the work stands
+agent can call AmphionLive's say tool to remind you (`remind`) or report how the work stands
 (`report`): `livecode_say` in Pi, `say` in Claude Code and Codex CLI
 ([when each offers it](../architecture/controller.md#agent-notices)).
 
 - It waits until you stop talking and until an approval waiting for a spoken answer is
-  answered. If voice cannot connect, it is shown on screen ("LiveCode could not connect to
+  answered. If voice cannot connect, it is shown on screen ("AmphionLive could not connect to
   say: …"), as are reminders and reports with FlexiSLM, which cannot say them.
 - Unless [connect only when needed](#connect-only-when-needed) is on, voice connects at
-  once and stays connected, so the agent is heard within a second or two. LiveCode sends
+  once and stays connected, so the agent is heard within a second or two. AmphionLive sends
   silence while you are not talking, because the ChatGPT voice service closes a session
   that gets no audio for about 30 s.
 - In an interactive host it also turns [push-to-talk](#push-to-talk) on, so the microphone
   is not heard until you talk. While no voice session runs, Pi and Claude Code show
-  `○ LiveCode standby`, with how to talk when push-to-talk is on.
+  `○ AmphionLive standby`, with how to talk when push-to-talk is on.
 - `notify off` stops the agent speaking on its own, not replies to you; it turns
   push-to-talk off only if `notify on` turned it on, and leaves a running session alone.
 
@@ -139,7 +139,7 @@ file.
 
 A PulseAudio monitor source is marked "(what a speaker plays, not a microphone)": as the
 microphone, voice hears itself. A chosen device that is gone when voice starts falls back
-to the system default for that side, and LiveCode says so. One that disappears mid-session
+to the system default for that side, and AmphionLive says so. One that disappears mid-session
 is reopened up to 3 times, 500 ms apart, before the session ends; a recorded session ends
 at once.
 
@@ -172,7 +172,7 @@ replies keep playing.
 
 `/live record on` records every voice session started after it as a dataset for training
 voice models, until `/live record off`; `off` still finishes recording the current
-session. When a recorded session stops, LiveCode writes and reports the dataset
+session. When a recorded session stops, AmphionLive writes and reports the dataset
 (`sessions.jsonl` and two FLAC files per segment of up to 120 s), then reports the session
 export (`<recording-id>.json`) in a second message.
 
@@ -193,7 +193,7 @@ files go"). `/live export` (internal) writes a past session to JSON
 | Draft mode | In the editor | In the prompt | No: `draft on` is refused, and a kept `draft on` blocks `start`, `toggle` and `talk` until `draft off` | No |
 | Agent notices | `livecode_say` tool | `say` tool | `say` tool; each tool used by typed work is also spoken as `Using tool: <name>` | No |
 | Connect only when needed | Yes, with a standby status line | Yes, with a standby prompt footer | Yes, without a status display | No |
-| Typed input | Text and images from the editor | Text from the prompt | Only text and images you ask LiveCode to pass on | Plain text from the composer |
+| Typed input | Text and images from the editor | Text from the prompt | Only text and images you ask AmphionLive to pass on | Plain text from the composer |
 | Remember | Yes | Yes | Yes | No: push-to-talk and recording reset when DSH or the plugin restarts |
 | `/live setup` | A list | A list in a pane | A form without draft mode; needs MCP elicitation | No |
 | Devices | `/live devices` | `/live devices`, in a pane | With MCP elicitation; otherwise the system defaults | `/live devices` or the voice window, while voice is off |

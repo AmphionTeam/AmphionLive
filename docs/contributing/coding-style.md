@@ -131,7 +131,7 @@ and math.
 
 - **Library code never writes to the console.** The Codex CLI and Claude Code host
   processes keep stdout for their protocol and send `console.log` and `console.info` to
-  stderr at the top of `src/host.ts`. Only entry points print (the `livecode-codex`
+  stderr at the top of `src/host.ts`. Only entry points print (the `amphionlive-codex`
   installer, the Codex CLI hook). Known DSH exceptions: `console.error` in
   `harness/hosts/dsh/src/controller.ts`, `console.warn` in `voice-runtime.ts`; add no more.
 - **Messages for the person go through the host's `notify`** (`HarnessUi.notify(message,
@@ -151,7 +151,7 @@ and math.
   named constants in its module.
 - A fixed value is a named constant at the top of its module, with a one-line comment on
   what it means or, when measured or tuned, what it guards.
-- One configuration mechanism: the LiveCode config file (`LIVECODE_CONFIG`,
+- One configuration mechanism: the AmphionLive config file (`LIVECODE_CONFIG`,
   `./.livecode.json` or `~/.config/livecode/config.json`, API keys in the `.env` beside it)
   plus `LIVECODE_*` variables. A new setting is listed in
   [configuration.md](../reference/configuration.md).
@@ -176,7 +176,7 @@ and math.
 
 ## Rust (the audio sidecar)
 
-The crate `livecode-voice` in `harness/audio-io/crate`: edition 2021, `rust-version`
+The crate `amphionlive-voice` in `harness/audio-io/crate`: edition 2021, `rust-version`
 1.82, no `rustfmt.toml` or clippy configuration.
 
 - **Format and lint** with `cargo fmt` and `cargo clippy -- -D warnings`. CI runs neither;

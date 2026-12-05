@@ -58,7 +58,7 @@ Use the canonical terms in [glossary.md](../glossary.md).
 | Say | Do not say |
 | --- | --- |
 | host: the app a plugin loads into (Pi, Claude Code, Codex CLI, DSH) | harness, when that app is meant; backend app |
-| harness: any agent runtime LiveCode drives by voice | |
+| harness: any agent runtime AmphionLive drives by voice | |
 | Voice Coding, HaaS (Harness as a Service): the two product lines | ToC, ToB |
 | coding agent | backend (in user docs), worker |
 | voice model | voice assistant, voice AI |
@@ -66,7 +66,7 @@ Use the canonical terms in [glossary.md](../glossary.md).
 | core, controller, adapter, lab, sidecar | orchestration layer, native module |
 | task; steer, interrupt, cancel | job |
 | notice (`FrontendNotice`) | event, when a notice is meant |
-| DSH, Codex CLI, ChatGPT voice login, FlexiSLM | Dsh; Codex alone for the host; Codex voice; LiveCode-V1 |
+| DSH, Codex CLI, ChatGPT voice login, FlexiSLM | Dsh; Codex alone for the host; Codex voice; AmphionLive-V1 |
 
 Name packages by npm name in prose (`@amphionlive/core`) and by folder in file tables
 (`harness/core`).
@@ -92,7 +92,7 @@ Name packages by npm name in prose (`@amphionlive/core`) and by folder in file t
 
 | Kind | Where | Shape |
 | --- | --- | --- |
-| Front door | `README.md` | What LiveCode is, hosts, a short install, links by audience |
+| Front door | `README.md` | What AmphionLive is, hosts, a short install, links by audience |
 | Get started | `docs/get-started/` | Goal sentence; numbered steps, each ending with a check; next steps |
 | Host page | `docs/hosts/<host>.md` | The shape below |
 | User guide | `docs/user-guide/` | Host-neutral behavior; one table of per-host differences |
@@ -131,7 +131,7 @@ are exempt; history is their purpose.
 1. An existing page covers the topic: add a section there.
 2. Installing or the first run: `docs/get-started/`.
 3. One host only: that host's page.
-4. How a user works with LiveCode in any host: `docs/user-guide/`.
+4. How a user works with AmphionLive in any host: `docs/user-guide/`.
 5. A complete list to look things up in: `docs/reference/`.
 6. How the code works: `docs/architecture/`.
 7. How to contribute, test or release: `docs/contributing/`.

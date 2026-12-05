@@ -78,7 +78,7 @@ export async function runDshExport(
       selected = [target.toLowerCase() === 'current' ? agent.session.id : target];
     } else {
       signal.throwIfAborted();
-      await options.notify('Scanning DSH sessions for LiveCode voice…', 'info');
+      await options.notify('Scanning DSH sessions for AmphionLive voice…', 'info');
       const records = query
         ? await query.listSessions(signal)
         : (ctx.sessions.list?.() ?? []).map(session => ({
@@ -113,21 +113,21 @@ export async function runDshExport(
         const eligible = listed.filter(
           session => session.snapshot && hasLiveCodeSession(session.snapshot.snapshotEvents())
         );
-        if (eligible.length === 0) return result('No LiveCode sessions to export.');
+        if (eligible.length === 0) return result('No AmphionLive sessions to export.');
         const questions = ctx.get('userQuestions') as DshUserQuestions | undefined;
         if (!questions)
           return result(
             'The session picker is unavailable. Use /live export current, all, or a session ID.',
             'error'
           );
-        const allLabel = 'All LiveCode sessions';
+        const allLabel = 'All AmphionLive sessions';
         const answer = await questions.ask({
           agent,
           signal,
           questions: [
             {
               id: 'live-export-session',
-              question: 'Export a LiveCode session',
+              question: 'Export a AmphionLive session',
               options: [{label: allLabel}, ...eligible.map(session => ({label: session.label}))],
             },
           ],
@@ -138,7 +138,7 @@ export async function runDshExport(
           label === allLabel
             ? eligible.map(session => session.id)
             : eligible.filter(session => session.label === label).map(session => session.id);
-        if (selected.length === 0) return result('LiveCode export cancelled.');
+        if (selected.length === 0) return result('AmphionLive export cancelled.');
       }
     }
     let written = 0;
@@ -165,8 +165,8 @@ export async function runDshExport(
     }
     const text = [
       selected.length === 1 && written === 1
-        ? `LiveCode session exported to ${paths[0]}`
-        : `LiveCode export: ${written} written, ${skipped} skipped, ${failures.length} failed. Output: ${outDir}`,
+        ? `AmphionLive session exported to ${paths[0]}`
+        : `AmphionLive export: ${written} written, ${skipped} skipped, ${failures.length} failed. Output: ${outDir}`,
       ...failures,
       ...(warnings.length ? [`Export notes:\n${[...new Set(warnings)].join('\n')}`] : []),
     ].join('\n');
@@ -176,9 +176,9 @@ export async function runDshExport(
       failures.length ? 'error' : warnings.length ? 'warning' : 'info'
     );
   } catch (error) {
-    if (signal.aborted) return result('LiveCode export cancelled.');
+    if (signal.aborted) return result('AmphionLive export cancelled.');
     return result(
-      `LiveCode export failed: ${error instanceof Error ? error.message : String(error)}`,
+      `AmphionLive export failed: ${error instanceof Error ? error.message : String(error)}`,
       'error'
     );
   }

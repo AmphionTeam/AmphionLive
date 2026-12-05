@@ -42,7 +42,7 @@ export const CLAUDE_SHELL: ActionShell = {
 export interface HostDependencies extends ControllerDependencies {
   /** Where `/live export` writes. Production uses `~/.claude/livecode/exports`. */
   exportDir?: string;
-  /** Where LiveCode keeps its per-session logs; production uses `~/.claude/livecode`. */
+  /** Where AmphionLive keeps its per-session logs; production uses `~/.claude/livecode`. */
   dataDir?: string;
   /** Where `/live record on` writes datasets. Production uses `LIVECODE_RECORD_DIR` or `~/.claude/livecode/recordings`. */
   recordDir?: string;

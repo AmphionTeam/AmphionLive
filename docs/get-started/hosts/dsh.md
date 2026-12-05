@@ -1,12 +1,12 @@
-# LiveCode in DSH
+# AmphionLive in DSH
 
-LiveCode adds voice to DSH (DeepSeek Harness), the desktop app: you talk to a desktop pet
+AmphionLive adds voice to DSH (DeepSeek Harness), the desktop app: you talk to a desktop pet
 or a floating voice window, and what you ask goes to the coding agent in the DSH
 conversation. Install it with [install](../install.md#dsh) or
 [from source](../from-source.md#dsh); shared behavior is in
 [voice](../../user-guide/voice.md) and [switches](../../user-guide/switches.md), how the plugin
 is built in [hosts.md](../../architecture/hosts.md#dsh-its-own-controller), and a third-party
-pet can drive it through the [DSH pet API](../../reference/dsh-pet-api.md). LiveCode loads as
+pet can drive it through the [DSH pet API](../../reference/dsh-pet-api.md). AmphionLive loads as
 a profile bundle, never modifies the DSH app, and has its own, smaller set of `/live`
 actions in DSH.
 
@@ -14,17 +14,17 @@ actions in DSH.
 
 | Route | How | Notes |
 | --- | --- | --- |
-| Published 0.2.0 | Add `@amphionteam/livecode-dsh` under the name `livecode-dsh` with DSH's own `dsh plugin` command, after the one-time registry setup | The pet's first start downloads Electron's runtime ([install](../install.md#dsh)) |
+| Published 0.2.2 | Add `@amphionteam/amphionlive-dsh` under the name `amphionlive-dsh` with DSH's own `dsh plugin` command, after the one-time registry setup | The pet's first start downloads Electron's runtime ([install](../install.md#dsh)) |
 | From source | `./scripts/install.sh --host dsh` builds the workspace and adds `harness/hosts/dsh` with the same command | Rebuild after every pull, then quit DSH fully and reopen it |
 
-DSH's own command installs LiveCode as DSH's Plugins page would, and DSH can stay open:
+DSH's own command installs AmphionLive as DSH's Plugins page would, and DSH can stay open:
 the page then lists it as AmphionLive, with the pet's face as its icon, and can turn it off.
 
 ## Start a voice session
 
 1. Have a ChatGPT voice login, unless a `frontend` section names another voice model
    ([voice frontends](../../user-guide/voice-frontends.md)). DSH has no ChatGPT sign-in of
-   its own: LiveCode reads the Codex CLI login file, never the system keyring, and a
+   its own: AmphionLive reads the Codex CLI login file, never the system keyring, and a
    DeepSeek login does not replace it
    ([Sign in for Claude Code, Codex CLI and DSH](../install.md#sign-in-for-claude-code-codex-cli-and-dsh)).
 2. Open a conversation. The pet appears on the desktop and a microphone button in the
@@ -32,11 +32,11 @@ the page then lists it as AmphionLive, with the pet's face as its icon, and can 
 3. Optional, while voice is off: pick devices with `/live devices` and a voice with
    `/live voice`, or with the voice window's buttons.
 4. Click the pet, click the microphone button, or run `/live`. Allow microphone access if
-   the system asks. DSH's Trajectory tab shows `LiveCode voice started`.
+   the system asks. DSH's Trajectory tab shows `AmphionLive voice started`.
 5. Say "What files are in this folder?" The reply shows in a speech bubble above the pet
    while you hear it, and the coding agent's work appears in the conversation.
-6. Press **Ctrl+C** in the active conversation or its voice window, click the pet again, or run `/live stop` to hang up. Outside macOS, Ctrl+C with text selected copies it instead, as it does without LiveCode. The Trajectory tab shows
-   `LiveCode voice ended · <n> exchanges · <s>s`.
+6. Press **Ctrl+C** in the active conversation or its voice window, click the pet again, or run `/live stop` to hang up. Outside macOS, Ctrl+C with text selected copies it instead, as it does without AmphionLive. The Trajectory tab shows
+   `AmphionLive voice ended · <n> exchanges · <s>s`.
 
 One conversation, one voice: voice belongs to the conversation you have open. Selecting
 another conversation while voice is on stops it in the old one and starts it in the new
@@ -63,11 +63,11 @@ voice by itself.
 | `/live text`, `/live text on` / `off` | Show or switch [typed input](../../user-guide/voice.md#typed-text-pastes-and-images). By default, FlexiSLM delegation mode receives plain text from the DSH composer and can delegate the full paste. Messages with attachments follow DSH’s usual path. |
 | `/live devices` | Pick the microphone, then the speaker, in a DSH question; voice must be off |
 | `/live voice` | Pick the voice for later sessions; voice must be off |
-| `/live login`, `/live logout` | Sign this computer in to (or out of) the AmphionLive account of the server the `amphionlive-1` front end runs on, as in [Pi](pi.md#signing-in-to-an-amphionlive-account); the approval page opens, and the result arrives as a LiveCode notice |
+| `/live login`, `/live logout` | Sign this computer in to (or out of) the AmphionLive account of the server the `amphionlive-1` front end runs on, as in [Pi](pi.md#signing-in-to-an-amphionlive-account); the approval page opens, and the result arrives as a AmphionLive notice |
 | `/live record` / `on` / `off` | Show or switch recording (internal) |
 | `/live remember`, `/live remember on` / `off` | Show whether the switches are kept, or [keep](../../user-guide/switches.md#remember) push-to-talk, typed input, recording and the mode across DSH restarts; off resets them on the next start |
-| `/live export` / `current` / `all` / `<session-id>` | Export LiveCode conversations (internal) |
-| `/live surface external` / `builtin` | Hide LiveCode's pet and window for an [external pet](../../reference/dsh-pet-api.md), or bring them back |
+| `/live export` / `current` / `all` / `<session-id>` | Export AmphionLive conversations (internal) |
+| `/live surface external` / `builtin` | Hide AmphionLive's pet and window for an [external pet](../../reference/dsh-pet-api.md), or bring them back |
 
 Any other action, such as `draft`, `notify`, `setup` or `config`, is refused as
 unknown.
@@ -90,17 +90,17 @@ window), or **切换为桌宠** (Switch to the pet) in the voice window. With vo
 pet's menu also offers **隐藏桌宠** (Hide pet). A hidden pet comes back from **显示桌宠**
 (Show pet) in the tray icon's menu, `/live mode pet`, or when voice starts.
 
-LiveCode also puts an icon, the pet's face, in the Windows notification area (the macOS
+AmphionLive also puts an icon, the pet's face, in the Windows notification area (the macOS
 menu bar). Clicking it on Windows shows the pet, or the voice window in plain mode; its
 menu, opened with a right-click (a click on macOS), has the same voice actions and
 presentation choices as the pet's.
 
 The pet, the voice window, the tray icon and the voice controls in DSH show the product
-name AmphionLive. Commands, their replies and notices keep LiveCode, as in Pi: the command
+name AmphionLive. Commands, their replies and notices keep AmphionLive, as in Pi: the command
 is still `/live`.
 
 The device and voice buttons ask in DSH, without a time limit; cancelling keeps the current
-choice and shows no error, and a pick adds a notice naming the devices or voice. LiveCode
+choice and shows no error, and a pick adds a notice naming the devices or voice. AmphionLive
 keeps the whole pet inside the nearest display's work area at startup, after a drag, and
 when a display is added, removed or resized; only a drag saves its position, so a monitor
 that comes back gets the pet back. Errors appear in a dialog that does not stop the pet.
@@ -120,7 +120,7 @@ Hold and tap work as in [switches.md](../../user-guide/switches.md#push-to-talk)
   type in the message box; it is not a system-wide hotkey. It works in the conversation
   that owns voice, or in any one while voice is off, and not while voice starts or stops.
 - With **Ctrl**, **Shift**, **Alt** or **Meta** held, or while an input method is
-  composing, the key does nothing for LiveCode.
+  composing, the key does nothing for AmphionLive.
 - A press of 500 ms or longer is a hold; a shorter one is a tap.
 - With voice off, the key starts voice: a key still held when startup finishes opens
   input, a finished tap opens one utterance, and a long hold released before then leaves
@@ -138,13 +138,13 @@ Hold and tap work as in [switches.md](../../user-guide/switches.md#push-to-talk)
 ### Devices and voice
 
 - `/live devices` asks "Select microphone", then "Select speaker", each starting with
-  **System default**. While voice is on it answers "Stop LiveCode voice before picking
+  **System default**. While voice is on it answers "Stop AmphionLive voice before picking
   devices." A device gone at start falls back to the system default with a warning, and an
   unreadable device list fails the start.
 - `/live voice` asks "Select voice" with the nine voices `gpt-live-1-codex` accepts
   (`LIVECODE_VOICES`; cove without a pick, `DEFAULT_VOICE`, both in
   `harness/core/src/orchestrator.ts`). The pick applies to later sessions and is refused
-  while voice is on ("Stop LiveCode voice before picking a voice.").
+  while voice is on ("Stop AmphionLive voice before picking a voice.").
 - Only the ChatGPT voice login speaks the pick: `openai-realtime` keeps its configured
   voice, and a FlexiSLM frontend receives the picked name in place of its own, which its
   server replaces with its default voice. With a configured frontend, set the voice in the
@@ -156,7 +156,7 @@ Recording and export work as in [switches.md](../../user-guide/switches.md#recor
 and [datasets.md](../../recording/datasets.md#export-sessions), which also describes the extra
 `<id>.dsh-session.jsonl` native log DSH writes. The voice window's record button sets the
 same switch as `/live record on`. `/live export` asks in a DSH question for
-"All LiveCode sessions" or a conversation that used LiveCode, labeled
+"All AmphionLive sessions" or a conversation that used AmphionLive, labeled
 `<working directory> · <session id>`; `current`, `all` or a session id export without
 asking.
 
@@ -177,7 +177,7 @@ every desktop and over full-screen apps, full-screen DSH included. It follows
 the system's light or dark appearance. Under the pet's face and the conversation's title,
 a status card shows the voice state with a waveform and how to talk now. It also shows the bound
 conversation's title, with its id under **会话信息** (Session info); the conversation, your
-lines as **你** (You) and its lines as **LiveCode**, with live captions and
+lines as **你** (You) and its lines as **AmphionLive**, with live captions and
 **加载更早对话** (Load earlier conversation); warnings, errors and approvals as rows, with
 a pending approval as a card with its tool, summary and the words to answer it; and the
 [footer buttons](#desktop-and-message-box-controls).
@@ -190,7 +190,7 @@ reason in its tooltip, until voice changes state; while voice is connecting it c
 even before the start command returns. If the host stops answering, the button shows the
 voice state as syncing and reconnects by itself.
 
-The pet, its menu and the voice window follow the LiveCode interface language instead:
+The pet, its menu and the voice window follow the AmphionLive interface language instead:
 `LIVECODE_LANGUAGE`, else `language` in the [user config](../../reference/configuration.md),
 else the system locale, English when none is English or Chinese. It is read when the pet
 starts.
@@ -201,14 +201,14 @@ conversation's workspace, the directory you picked for it or its latest change. 
 at my code" goes to the agent in that workspace. FlexiSLM starts each session without either.
 A delegated request appears as your message, and the agent works on
 it as usual; the spoken exchange reaches the agent as context (`User: …` and
-`LiveCode: …` lines) without starting a turn. `/live` rows render as nothing. Other
+`AmphionLive: …` lines) without starting a turn. `/live` rows render as nothing. Other
 conversations see only that voice is on elsewhere, never its captions, exchanges or
 approvals.
 
-**The Trajectory tab.** LiveCode rows: each exchange, the `LiveCode voice started` and
-`LiveCode voice ended` marks, `Approval asked by voice: …` and how it was settled
+**The Trajectory tab.** AmphionLive rows: each exchange, the `AmphionLive voice started` and
+`AmphionLive voice ended` marks, `Approval asked by voice: …` and how it was settled
 (allowed once, rejected, cancelled, or left to DSH's prompt),
-`LiveCode info|warning|error: …` notices (the exchanges handed to the agent among them),
+`AmphionLive info|warning|error: …` notices (the exchanges handed to the agent among them),
 mode, push-to-talk and recording changes, and export reports. `/live devices`,
 `/live voice` and the reply to an unknown action get no row.
 
@@ -238,7 +238,7 @@ from your home folder, since DSH started from the Dock runs in `/`.
 
 Set variables in the environment DSH starts with: an app started from the desktop does
 not inherit them from your terminal. `DSH_HOME` moves only the exports. The full list is
-in [configuration](../../reference/configuration.md#where-livecode-stores-data).
+in [configuration](../../reference/configuration.md#where-amphionlive-stores-data).
 
 On Windows, `~` is your user folder (`%USERPROFILE%`). To keep a variable for DSH however you
 start it, set it for your user in PowerShell, then quit DSH fully and start it again:
@@ -259,7 +259,7 @@ start it, set it for your user in PowerShell, then quit DSH fully and start it a
   `/live remember on` keeps them.
 - No pet or voice window without the DSH desktop app (the DSH Web profile in a browser).
 - On Windows, a Bluetooth headset's microphone in hands-free mode (16 kHz) marks its audio
-  as discontinuous several times a second. LiveCode keeps the session and counts these as
+  as discontinuous several times a second. AmphionLive keeps the session and counts these as
   glitches in the diagnostic log; a wired or built-in microphone has none.
 
 ## Verified on
@@ -271,12 +271,10 @@ start it, set it for your user in PowerShell, then quit DSH fully and start it a
 | Linux x64 | DSH desktop | Expected to work, not verified |
 | macOS x64 | Any | Not supported: no audio sidecar package |
 
-LiveCode runs in DSH 0.2.0-rc.2 or newer, the `engines.dsh` floor in its `package.json`.
+AmphionLive runs in DSH 0.2.0-rc.2 or newer, the `engines.dsh` floor in its `package.json`.
 It brings no copy of DSH's own modules: Cordis and the typert protocol are peer
-dependencies that DSH resolves to the copies it ships, so a newer DSH needs no new LiveCode
+dependencies that DSH resolves to the copies it ships, so a newer DSH needs no new AmphionLive
 release. An older DSH skips the bundle at startup, and `/live` is missing;
-`./scripts/install.sh --host dsh` checks the version first. The published 0.2.0 package
-still brings its own typert protocol, fixed at 0.2.0-rc.2.
+`./scripts/install.sh --host dsh` checks the version first.
 
-The audio sidecar ships for Linux x64 and macOS arm64, and for Windows x64 from the release
-after 0.2.0; until then, Windows needs a [source install](../from-source.md#dsh).
+The 0.2.2 release ships the audio sidecar for Linux x64, macOS arm64 and Windows x64.

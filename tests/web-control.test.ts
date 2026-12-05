@@ -26,11 +26,11 @@ case "$1" in
   --version) echo "9.9.9" ;;
   list)
     echo "User packages:"
-    if [ -f "$HOME/pi-installed" ]; then echo "  npm:@amphionteam/livecode-pi"; echo "    $HOME/pi-pkg"; fi ;;
+    if [ -f "$HOME/pi-installed" ]; then echo "  npm:@amphionteam/amphionlive-pi"; echo "    $HOME/pi-pkg"; fi ;;
   install)
-    [ "$2" = "npm:@amphionteam/livecode-pi" ] || exit 3
+    [ "$2" = "npm:@amphionteam/amphionlive-pi" ] || exit 3
     mkdir -p "$HOME/pi-pkg"
-    printf '{"name":"@amphionteam/livecode-pi","version":"0.1.0"}' > "$HOME/pi-pkg/package.json"
+    printf '{"name":"@amphionteam/amphionlive-pi","version":"0.1.0"}' > "$HOME/pi-pkg/package.json"
     touch "$HOME/pi-installed"; echo "Installed" ;;
 esac
 `;
@@ -42,10 +42,10 @@ if [ "$1" = "install" ]; then
   if [ -n "$FAKE_NPM_FAIL" ]; then
     echo "npm error code E401 //npm.pkg.github.com/:_authToken=ghp_abcdefghijklmnopqrstuvwxyz0123" >&2; exit 1
   fi
-  dir="$HOME/npm-global/@amphionteam/livecode-claude"
+  dir="$HOME/npm-global/@amphionteam/amphionlive-claude"
   mkdir -p "$dir/.claude-plugin"
   echo '{}' > "$dir/.claude-plugin/plugin.json"
-  printf '{"name":"@amphionteam/livecode-claude","version":"%s"}' "\${FAKE_NPM_VERSION:-0.1.0}" > "$dir/package.json"
+  printf '{"name":"@amphionteam/amphionlive-claude","version":"%s"}' "\${FAKE_NPM_VERSION:-0.1.0}" > "$dir/package.json"
   echo "added 1 package"
 fi
 `;
@@ -64,17 +64,17 @@ case "$action" in
   install|update|add)
     [ "$action" = "add" ] && echo "$4" > "$HOME/pnpm-add-spec"
     # pnpm's default layout: the package and its electron side by side in .pnpm, linked from node_modules.
-    store="$dir/node_modules/.pnpm/livecode-dsh/node_modules"
-    pkg="$store/livecode-dsh"
+    store="$dir/node_modules/.pnpm/amphionlive-dsh/node_modules"
+    pkg="$store/amphionlive-dsh"
     mkdir -p "$pkg" "$store/electron"
-    ln -sfn "$pkg" "$dir/node_modules/livecode-dsh"
-    printf '{"name":"@amphionteam/livecode-dsh","version":"%s"}' "\${FAKE_DSH_VERSION:-0.1.0}" > "$pkg/package.json"
+    ln -sfn "$pkg" "$dir/node_modules/amphionlive-dsh"
+    printf '{"name":"@amphionteam/amphionlive-dsh","version":"%s"}' "\${FAKE_DSH_VERSION:-0.1.0}" > "$pkg/package.json"
     printf '{"name":"electron","version":"44.9.0"}' > "$store/electron/package.json"
     echo 'require("node:fs").writeFileSync(require("node:path").join(__dirname, "path.txt"), "Electron.app")' > "$store/electron/install.js"
     echo "done" ;;
   link)
     if [ -n "$FAKE_PNPM_NOHOME" ]; then echo "ERR_PNPM_NO_GLOBAL_BIN_DIR Unable to find the global bin directory. Run pnpm setup" >&2; exit 1; fi
-    for name in livecode-codex-host livecode-codex-hook; do printf '#!/bin/sh\n' > "$FAKE_BIN/$name"; chmod +x "$FAKE_BIN/$name"; done
+    for name in amphionlive-codex-host amphionlive-codex-hook; do printf '#!/bin/sh\n' > "$FAKE_BIN/$name"; chmod +x "$FAKE_BIN/$name"; done
     echo "linked" ;;
 esac
 `;
@@ -84,9 +84,9 @@ case "$1 $2" in
   "--version ") echo "codex-cli 0.169.1" ;;
   "plugin list")
     echo "PLUGIN                   STATUS              VERSION  SOURCE"
-    [ -f "$HOME/codex-added" ] && echo "livecode-codex@livecode  installed, enabled  0.1.0    /x" ;;
+    [ -f "$HOME/codex-added" ] && echo "amphionlive-codex@amphionlive  installed, enabled  0.1.0    /x" ;;
   "plugin marketplace") echo "$4" > "$HOME/codex-marketplace" ;;
-  "plugin add") [ "$3" = "livecode-codex@livecode" ] && touch "$HOME/codex-added" ;;
+  "plugin add") [ "$3" = "amphionlive-codex@amphionlive" ] && touch "$HOME/codex-added" ;;
 esac
 `;
 
@@ -421,7 +421,7 @@ describe('control.mjs', () => {
   });
 
   describe('hosts', () => {
-    it('detects Pi and installs LiveCode into it', async () => {
+    it('detects Pi and installs AmphionLive into it', async () => {
       await start();
       const before = (await call('GET', '/control/hosts')).body.hosts.find(
         (h: any) => h.id === 'pi'
@@ -434,13 +434,13 @@ describe('control.mjs', () => {
       });
       const reply = await call('POST', '/control/hosts/pi/configure', {body: {}});
       expect(reply.status).toBe(200);
-      expect(reply.body.changes).toEqual(['Ran pi install npm:@amphionteam/livecode-pi']);
+      expect(reply.body.changes).toEqual(['Ran pi install npm:@amphionteam/amphionlive-pi']);
       expect(reply.body.host).toMatchObject({
         configurable: false,
         plugin: {
           installed: true,
           version: '0.1.0',
-          source: 'npm:@amphionteam/livecode-pi',
+          source: 'npm:@amphionteam/amphionlive-pi',
           route: 'npm',
         },
       });
@@ -463,7 +463,7 @@ describe('control.mjs', () => {
       });
       const reply = await call('POST', '/control/hosts/claude/configure', {body: {}});
       expect(reply.status).toBe(200);
-      const dir = join(home, 'npm-global', '@amphionteam', 'livecode-claude');
+      const dir = join(home, 'npm-global', '@amphionteam', 'amphionlive-claude');
       const profile = readFileSync(join(home, '.zshrc'), 'utf8');
       expect(profile.startsWith('export EDITOR=vim\n')).toBe(true);
       expect(profile).toContain(`export CLAUDE_CODE_PLUGIN_DIRS="${dir}"`);
@@ -524,16 +524,16 @@ describe('control.mjs', () => {
 
     it('reads the DSH profile', async () => {
       const profile = join(home, '.dsh', 'profiles', 'desktop');
-      mkdirSync(join(profile, 'node_modules', 'livecode-dsh'), {recursive: true});
+      mkdirSync(join(profile, 'node_modules', 'amphionlive-dsh'), {recursive: true});
       writeFileSync(
         join(profile, 'package.json'),
         JSON.stringify({
-          dependencies: {'livecode-dsh': 'npm:@amphionteam/livecode-dsh@^0.1.0'},
-          dsh: {profile: {bundles: ['@deepseek-ai/dsh-base', 'livecode-dsh']}},
+          dependencies: {'amphionlive-dsh': 'npm:@amphionteam/amphionlive-dsh@^0.1.0'},
+          dsh: {profile: {bundles: ['@deepseek-ai/dsh-base', 'amphionlive-dsh']}},
         })
       );
       writeFileSync(
-        join(profile, 'node_modules', 'livecode-dsh', 'package.json'),
+        join(profile, 'node_modules', 'amphionlive-dsh', 'package.json'),
         '{"version":"0.1.0"}'
       );
       await start();
@@ -578,10 +578,10 @@ describe('control.mjs', () => {
       await start();
       const reply = await call('POST', '/control/hosts/dsh/configure', {body: {}});
       expect(reply.status).toBe(200);
-      expect(manifest().dependencies['livecode-dsh']).toBe('npm:@amphionteam/livecode-dsh@^0.3.1');
+      expect(manifest().dependencies['amphionlive-dsh']).toBe('npm:@amphionteam/amphionlive-dsh@^0.3.1');
     });
 
-    it('merges LiveCode into the profile, keeps the rest, installs it and its Electron runtime', async () => {
+    it('merges AmphionLive into the profile, keeps the rest, installs it and its Electron runtime', async () => {
       await start();
       const before = (await call('GET', '/control/hosts')).body.hosts.find(
         (h: any) => h.id === 'dsh'
@@ -601,10 +601,10 @@ describe('control.mjs', () => {
       const after = manifest();
       expect(after.dependencies).toEqual({
         '@deepseek-ai/dsh-base': '^0.2.0',
-        'livecode-dsh': 'npm:@amphionteam/livecode-dsh@^0.1.0',
+        'amphionlive-dsh': 'npm:@amphionteam/amphionlive-dsh@^0.1.0',
       });
       expect(after.dsh.profile).toEqual({
-        bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', 'livecode-dsh'],
+        bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', 'amphionlive-dsh'],
         theme: 'dark',
       });
       const backups = readdirSync(profile()).filter(name =>
@@ -640,14 +640,14 @@ describe('control.mjs', () => {
       await start();
       await call('POST', '/control/hosts/dsh/configure', {body: {}});
       const raised = manifest();
-      raised.dependencies['livecode-dsh'] = 'npm:@amphionteam/livecode-dsh@^0.2.0';
+      raised.dependencies['amphionlive-dsh'] = 'npm:@amphionteam/amphionlive-dsh@^0.2.0';
       writeFileSync(join(profile(), 'package.json'), JSON.stringify(raised, null, 2));
       rmSync(
         join(
           profile(),
           'node_modules',
           '.pnpm',
-          'livecode-dsh',
+          'amphionlive-dsh',
           'node_modules',
           'electron',
           'path.txt'
@@ -658,15 +658,15 @@ describe('control.mjs', () => {
       expect(dsh.reason).toBeUndefined();
       const reply = await call('POST', '/control/hosts/dsh/configure', {body: {}});
       expect(reply.status).toBe(200);
-      expect(manifest().dependencies['livecode-dsh']).toBe('npm:@amphionteam/livecode-dsh@^0.2.0');
+      expect(manifest().dependencies['amphionlive-dsh']).toBe('npm:@amphionteam/amphionlive-dsh@^0.2.0');
     });
 
-    it('leaves a hand-made livecode-dsh entry (a source link) alone', async () => {
+    it('leaves a hand-made amphionlive-dsh entry (a source link) alone', async () => {
       writeFileSync(
         join(profile(), 'package.json'),
         JSON.stringify({
-          dependencies: {'livecode-dsh': 'link:/src/harness/hosts/dsh'},
-          dsh: {profile: {bundles: ['livecode-dsh']}},
+          dependencies: {'amphionlive-dsh': 'link:/src/harness/hosts/dsh'},
+          dsh: {profile: {bundles: ['amphionlive-dsh']}},
         })
       );
       await start();
@@ -767,7 +767,7 @@ describe('control.mjs', () => {
       const update = await call('POST', '/control/hosts/claude/update', {body: {}});
       expect(update.status).toBe(200);
       expect(readFileSync(join(home, 'npm-installed-spec'), 'utf8').trim()).toBe(
-        '@amphionteam/livecode-claude@latest'
+        '@amphionteam/amphionlive-claude@latest'
       );
     });
 
@@ -796,7 +796,7 @@ describe('control.mjs', () => {
       const update = await call('POST', '/control/hosts/dsh/update', {body: {}});
       expect(update.status).toBe(200);
       expect(readFileSync(join(home, 'pnpm-add-spec'), 'utf8').trim()).toBe(
-        'livecode-dsh@npm:@amphionteam/livecode-dsh@^0.2.0'
+        'amphionlive-dsh@npm:@amphionteam/amphionlive-dsh@^0.2.0'
       );
     });
 

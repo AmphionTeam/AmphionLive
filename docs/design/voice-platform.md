@@ -34,7 +34,7 @@ listen through a running voice session. Without a shared direction, two things g
 - **Service code leaks into Voice Coding's hot paths**: host startup, the agent's tool
   loop, the default frontend, prompts and recording.
 - **Contracts are frozen too early or never labeled.** `harness/core/src/types.ts` changed
-  in 23 of the 206 commits on `main`, too often for a semver promise, while code LiveCode
+  in 23 of the 206 commits on `main`, too often for a semver promise, while code AmphionLive
   does not ship already relies on unversioned surfaces: the FlexiSLM frames, the
   voice-session driver and the Codex CLI MCP tools.
 
@@ -56,7 +56,7 @@ Concrete defects in `main` that this design addresses:
 Voice Coding and HaaS are built and shipped together, from one core
 ([vision.md](../project/vision.md#how-the-two-lines-relate)). Voice Coding is the flagship
 harness: the hardest one to drive by voice, and the source of the sessions FlexiSLM trains
-on. HaaS is built from three things LiveCode already has, each behind a clear boundary:
+on. HaaS is built from three things AmphionLive already has, each behind a clear boundary:
 
 - **The FlexiSLM frame protocol**, versioned and spoken by a hosted gateway that lives
   outside this repository.
@@ -115,7 +115,7 @@ coding user's default frontend never switches to a service without an explicit s
 ### Seams and surfaces
 
 Internal seams change whenever the product needs them; tests, not version numbers, keep
-them honest. Public surfaces are used by code LiveCode does not ship with, so each carries
+them honest. Public surfaces are used by code AmphionLive does not ship with, so each carries
 a version or an additive-only promise.
 
 | Name | What | Stability | Guarded by | Change in this design |
@@ -165,7 +165,7 @@ and the answer is remembered per caller. By default only the hosting agent may c
 today.
 
 **Transports.** Each host's native tools: MCP on Codex CLI, tools on Pi and Claude Code.
-LiveCode gives DSH's agent no tool and DSH keeps its own controller; whether DSH exposes
+AmphionLive gives DSH's agent no tool and DSH keeps its own controller; whether DSH exposes
 the primitives or keeps the pet API as its only surface is an
 [open question](#open-questions). A local socket guarded by a token file with mode `0600`,
 and a `livecode say` command line on it, come in v1.1, after consent is tested.
@@ -174,7 +174,7 @@ and a `livecode say` command line on it, come in v1.1, after consent is tested.
 
 | Left out | Why |
 | --- | --- |
-| `verbatim` speech and `ask` (a lease on the user's next answer) | Not in FlexiSLM's training data; LiveCode wires up only `delegate` and `memory` ([decision log](../project/decisions.md)) |
+| `verbatim` speech and `ask` (a lease on the user's next answer) | Not in FlexiSLM's training data; AmphionLive wires up only `delegate` and `memory` ([decision log](../project/decisions.md)) |
 | Arbitration across many callers | One queue, each item labeled by its caller, is enough while only the hosting agent calls by default |
 | Answering native approval dialogs by voice | Claude Code and Codex CLI keep their own dialogs |
 | Any network exposure | The voice API controls the user's own session on their machine |
@@ -227,7 +227,7 @@ scope and out of this repository.
 - **agent.v1 carries only core-produced text.** An executor sends the gateway only event
   text core produced, and `input.text` with `role: tool` is accepted only from core-produced
   notices, never a third party: the model treats tool input as trusted backend events, and
-  LiveCode already treats approval text from other extensions as untrusted data.
+  AmphionLive already treats approval text from other extensions as untrusted data.
 - **No seams for a distribution.** `main` adds no extension point for the Amphion
   distribution. `registerFrontendExtension` (`harness/provider/realtime/src/extensions.ts:37`
   on `community/next`) waits for a consumer in `main` (rule 7); if it lands, a default

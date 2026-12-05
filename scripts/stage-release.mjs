@@ -1,4 +1,4 @@
-// Stages the packages LiveCode publishes to GitHub Packages, one folder each, ready
+// Stages the packages AmphionLive publishes to GitHub Packages, one folder each, ready
 // for `npm publish`: the four plugins (Pi, DSH, Claude Code, Codex) with the shared
 // workspace code bundled in, and the audio sidecar's platform packages they share.
 //
@@ -28,8 +28,8 @@ const repositoryRoot = fileURLToPath(new URL('../', import.meta.url));
 export const PLUGINS = {
   codex: {
     dir: 'harness/hosts/codex-cli',
-    name: `${SCOPE}/livecode-codex`,
-    description: 'LiveCode voice plugin for the official Codex CLI',
+    name: `${SCOPE}/amphionlive-codex`,
+    description: 'AmphionLive voice plugin for the official Codex CLI',
     entries: ['src/install.js', 'src/host.js', 'src/hook.js'],
     // No plugin.json at the root: Codex then reads it instead of .codex-plugin/plugin.json
     // and finds none of the hooks.
@@ -47,8 +47,8 @@ export const PLUGINS = {
   },
   pi: {
     dir: 'harness/hosts/pi',
-    name: `${SCOPE}/livecode-pi`,
-    description: 'LiveCode voice sessions for the Pi coding agent',
+    name: `${SCOPE}/amphionlive-pi`,
+    description: 'AmphionLive voice sessions for the Pi coding agent',
     entries: ['index.js'],
     copy: {},
     provided: ['@earendil-works/pi-coding-agent', '@earendil-works/pi-tui', 'typebox'],
@@ -56,7 +56,7 @@ export const PLUGINS = {
   },
   dsh: {
     dir: 'harness/hosts/dsh',
-    name: `${SCOPE}/livecode-dsh`,
+    name: `${SCOPE}/amphionlive-dsh`,
     description:
       'Voice for DSH: a desktop pet and a voice window that talk with the coding agent in your conversation',
     entries: ['index.js', 'pet-api.js', 'dsh-pet-link.js', 'pet-adapter-example.js'],
@@ -73,8 +73,8 @@ export const PLUGINS = {
   },
   claude: {
     dir: 'harness/hosts/claude-code',
-    name: `${SCOPE}/livecode-claude`,
-    description: 'LiveCode voice sessions for Claude Code',
+    name: `${SCOPE}/amphionlive-claude`,
+    description: 'AmphionLive voice sessions for Claude Code',
     // Built beside the mod's protocol file, so the host is dist/src/host.js in the checkout.
     entries: ['src/host.js'],
     // The package root is the Claude Code plugin; its mod finds the host in dist/. The whole

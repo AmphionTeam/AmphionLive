@@ -65,7 +65,7 @@ function note(value: LivecodeNote, commandId?: string): Event[] {
 }
 
 describe('livecode Trajectory Definition', () => {
-  it('renders a confirmed exchange as a livecode-voice context row at its done event', () => {
+  it('renders a confirmed exchange as a amphionlive-voice context row at its done event', () => {
     const events = note(
       exchangeNote([
         {role: 'user', text: 'Why is staging red?'},
@@ -76,8 +76,8 @@ describe('livecode Trajectory Definition', () => {
     const [node] = project(events);
 
     expect(node).toEqual({
-      key: 'livecode-voice-note:cmd-a',
-      kind: 'livecode-voice-note',
+      key: 'amphionlive-voice-note:cmd-a',
+      kind: 'amphionlive-voice-note',
       id: 'cmd-a',
       target: 'trajectory',
       anchorSeq: events[1].seq,
@@ -91,8 +91,8 @@ describe('livecode Trajectory Definition', () => {
           content: [
             {type: 'text', text: 'User: Why is staging red?\nAmphionLive: A stale lock file.'},
           ],
-          source: {kind: 'livecode-voice', form: 'notice'},
-          producer: {role: 'inject', label: 'livecode-voice'},
+          source: {kind: 'amphionlive-voice', form: 'notice'},
+          producer: {role: 'inject', label: 'amphionlive-voice'},
           form: 'notice',
         },
       },

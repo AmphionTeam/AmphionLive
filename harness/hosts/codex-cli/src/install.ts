@@ -26,12 +26,12 @@ if (action === 'doctor') {
   process.exitCode = result.status ?? 1;
 } else if (action === 'install') {
   codex(['plugin', 'marketplace', 'add', plugin]);
-  codex(['plugin', 'add', 'livecode-codex@livecode']);
+  codex(['plugin', 'add', 'amphionlive-codex@amphionlive']);
   console.log(
-    'AmphionLive installed. Run livecode-codex doctor --test to check your setup and see the next step.'
+    'AmphionLive installed. Run amphionlive-codex doctor --test to check your setup and see the next step.'
   );
-} else if (action === 'uninstall') codex(['plugin', 'remove', 'livecode-codex@livecode']);
+} else if (action === 'uninstall') codex(['plugin', 'remove', 'amphionlive-codex@amphionlive']);
 else {
-  console.error('Use livecode-codex install, doctor [--test], or uninstall.');
+  console.error('Use amphionlive-codex install, doctor [--test], or uninstall.');
   process.exitCode = 1;
 }

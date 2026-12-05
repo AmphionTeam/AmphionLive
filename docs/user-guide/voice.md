@@ -1,6 +1,6 @@
 # Voice conversations
 
-How a LiveCode voice conversation works, the same in every host: what to say, how to
+How a AmphionLive voice conversation works, the same in every host: what to say, how to
 change or stop work, and what is sent where.
 
 Switches are in [switches.md](switches.md), host support in [features.md](features.md),
@@ -46,7 +46,7 @@ reply that opens with one or two plain sentences, code and paths after them.
 
 An instruction the task already has is not sent again. In Codex CLI these reach the agent
 between tool calls, after a running tool finishes. In DSH, a task fails if its turn has
-not stopped 30 s after an interrupt. LiveCode also recognizes these forms itself:
+not stopped 30 s after an interrupt. AmphionLive also recognizes these forms itself:
 
 | Kind | English | Chinese |
 | --- | --- | --- |
@@ -61,7 +61,7 @@ on as a request: "Okay, just stop.", "No, never mind.", "Wait, cancel that, stop
 "好吧，取消吧" cancel; "Cancel the deploy" does not. With nothing running, the voice says so.
 
 With a cloud voice model (the ChatGPT voice login or an `openai-realtime` frontend),
-LiveCode repairs what the voice only acknowledges while a task runs: 800 ms later it sends
+AmphionLive repairs what the voice only acknowledges while a task runs: 800 ms later it sends
 a correction as an interrupt, or cancels after a stop phrase. With a draft waiting, a
 spoken cancel drops only the draft ([draft mode](switches.md#draft-mode)).
 
@@ -99,7 +99,7 @@ Start talking while the voice speaks and it stops at once, drops the rest of tha
 and answers what you just said. The task keeps running; to change it, say a correction or
 a stop phrase.
 
-A result, failure or agent notice you cut off is shown on screen instead ("LiveCode was
+A result, failure or agent notice you cut off is shown on screen instead ("AmphionLive was
 cut off before reading the result; it is in the chat above."), as is whatever the voice
 had not said when the session stops. Barge-in does not work while
 [muted](switches.md#mute), or with [push-to-talk](switches.md#push-to-talk) on while you
@@ -128,14 +128,14 @@ prompt. DSH sends plain text from its composer. Slash commands and submissions w
 
 FlexiSLM in delegation mode has a memory tool. Ask it to remember something ("Remember
 that I use pnpm") or forget it, and it saves or removes a one-line memory that every later
-session starts with, shown as `LiveCode remembered: …`, `LiveCode forgot: …`, or a warning
+session starts with, shown as `AmphionLive remembered: …`, `AmphionLive forgot: …`, or a warning
 when nothing matches.
 
-The memories are `memories.json` beside your own LiveCode config file
+The memories are `memories.json` beside your own AmphionLive config file
 (`~/.config/livecode/memories.json`, or beside the file `LIVECODE_CONFIG` names), shared
 by all four hosts: an editable JSON array of strings
 ([format](../reference/configuration.md#saved-memories)). An invalid file starts the
-session without memories, and LiveCode says why. The cloud voice models neither read nor
+session without memories, and AmphionLive says why. The cloud voice models neither read nor
 change it. [`/live remember`](switches.md#remember), which keeps the switches, is
 separate.
 
@@ -152,7 +152,7 @@ separate.
 | A drafted request | The draft cleanup model (Pi's session model, Claude Code's `haiku`, or `draft.model`), with about 6000 characters of the conversation and the last eight voice turns | [Draft mode](switches.md#draft-mode) only |
 | Saved memories | FlexiSLM in delegation mode | When voice starts |
 | A transcript of the voice session | The coding agent's conversation (Pi, as a hidden message; Claude Code; DSH) | When voice stops |
-| Session logs, recordings and exports | Files on your machine; see each host page's "Where files go" | Logs as LiveCode runs; recordings and exports only when you ask |
+| Session logs, recordings and exports | Files on your machine; see each host page's "Where files go" | Logs as AmphionLive runs; recordings and exports only when you ask |
 
 The ChatGPT voice login uses your ChatGPT account (the Codex CLI's login, or in Pi, Pi's
 own ChatGPT `/login` when there is one; [sign-in](../get-started/install.md)), and

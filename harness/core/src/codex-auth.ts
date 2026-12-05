@@ -207,7 +207,7 @@ async function writeAuth(path: string, auth: StoredAuth): Promise<void> {
   }
 }
 
-/** One renewal at a time across LiveCode processes; each refresh token is single-use. */
+/** One renewal at a time across AmphionLive processes; each refresh token is single-use. */
 async function acquireLock(path: string): Promise<() => Promise<void>> {
   const deadline = Date.now() + LOCK_WAIT_MS;
   for (;;) {

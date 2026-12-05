@@ -220,7 +220,7 @@ export function loadLiveCodeConfig(
   try {
     config = JSON.parse(readFileSync(candidate, 'utf8'));
   } catch {
-    throw new Error(`Cannot read LiveCode JSON configuration: ${candidate}`);
+    throw new Error(`Cannot read AmphionLive JSON configuration: ${candidate}`);
   }
   validateConfig(config);
   if (!explicit && candidate === projectConfigPath(cwd))
@@ -321,7 +321,7 @@ function knownFrontends(): string[] {
 }
 
 /**
- * Throws the message voice would stop with when the file is not a valid LiveCode config. Exported for
+ * Throws the message voice would stop with when the file is not a valid AmphionLive config. Exported for
  * editors outside a host (the web client's local control API) so they accept exactly what the hosts read.
  */
 export function validateLiveCodeConfig(config: unknown): asserts config is LiveCodeConfig {
@@ -329,7 +329,7 @@ export function validateLiveCodeConfig(config: unknown): asserts config is LiveC
 }
 
 function validateConfig(config: unknown): asserts config is LiveCodeConfig {
-  if (!isRecord(config)) throw new Error('LiveCode configuration must be an object');
+  if (!isRecord(config)) throw new Error('AmphionLive configuration must be an object');
   const allowed: Record<string, string[]> = {
     frontend: [
       'provider',
@@ -363,7 +363,7 @@ function validateConfig(config: unknown): asserts config is LiveCodeConfig {
       continue;
     }
     if (!Object.hasOwn(allowed, key))
-      throw new Error(`Unknown LiveCode configuration field: ${key}`);
+      throw new Error(`Unknown AmphionLive configuration field: ${key}`);
     const value = config[key];
     if (!isRecord(value)) throw new Error(`${key} must be an object`);
     for (const [field, setting] of Object.entries(value)) {

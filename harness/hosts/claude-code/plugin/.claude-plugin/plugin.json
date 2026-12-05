@@ -1,10 +1,10 @@
 {
-  "name": "livecode",
-  "version": "0.1.0",
-  "description": "LiveCode: talk to Claude Code through a real-time voice frontend",
+  "name": "amphionlive",
+  "version": "0.2.2",
+  "description": "AmphionLive: talk to Claude Code through a real-time voice frontend",
   "types": "./types/index.d.ts",
   "author": {
-    "name": "LiveCode"
+    "name": "AmphionLive"
   },
   "license": "Apache-2.0"
 }

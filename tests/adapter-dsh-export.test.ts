@@ -85,7 +85,7 @@ afterEach(async () => {
   );
 });
 
-describe('DSH LiveCode export', () => {
+describe('DSH AmphionLive export', () => {
   it('requires a voice mark or captured setup, not a similarly named command result', () => {
     const {session, push} = history();
     push('command/done', 1_100, {
@@ -370,7 +370,7 @@ describe('DSH LiveCode export', () => {
     expect(read.warnings).toContain(
       'Historical interrupted replies are retained in the log but excluded from agent JSONL.'
     );
-    const directory = await mkdtemp(join(tmpdir(), 'livecode-dsh-export-test-'));
+    const directory = await mkdtemp(join(tmpdir(), 'amphionlive-dsh-export-test-'));
     directories.push(directory);
     await writeDshLiveCodeExport(h.session, directory);
     expect(await readdir(directory)).not.toContain(`${h.session.id}.agent.jsonl`);
@@ -485,7 +485,7 @@ describe('DSH LiveCode export', () => {
         expect.stringContaining('Deferred'),
       ])
     );
-    const directory = await mkdtemp(join(tmpdir(), 'livecode-dsh-export-test-'));
+    const directory = await mkdtemp(join(tmpdir(), 'amphionlive-dsh-export-test-'));
     directories.push(directory);
     await writeDshLiveCodeExport(h.session, directory);
     const raw = await readFile(join(directory, `${h.session.id}.dsh-session.jsonl`), 'utf8');
@@ -535,7 +535,7 @@ describe('DSH LiveCode export', () => {
   });
 
   it('writes all companions, removes obsolete empty samples and preserves raw attempts', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'livecode-dsh-export-test-'));
+    const directory = await mkdtemp(join(tmpdir(), 'amphionlive-dsh-export-test-'));
     directories.push(directory);
     const h = liveHistory();
     h.voice('voice', setup(1_100));
@@ -563,7 +563,7 @@ describe('DSH LiveCode export', () => {
   });
 
   it('rejects path identities before creating output outside the target directory', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'livecode-dsh-export-test-'));
+    const directory = await mkdtemp(join(tmpdir(), 'amphionlive-dsh-export-test-'));
     directories.push(directory);
     const h = history('../escape');
     h.voice('voice', setup(1_100));
