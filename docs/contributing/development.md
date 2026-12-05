@@ -156,7 +156,8 @@ The declared versions disagree:
 
 In practice, use Node.js 22.19 or newer (CI tests 22 and 24) and the pnpm version pinned in
 `package.json` (pnpm 11.28.5). The
-sidecar ships only for `linux-x64` (built against glibc 2.31) and `darwin-arm64`.
+sidecar ships for `linux-x64` (built against glibc 2.31) and `darwin-arm64`, and for
+`win32-x64`, which only DSH uses.
 
 ## README screenshots and the setup animation
 
