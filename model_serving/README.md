@@ -112,19 +112,19 @@ the server. The `session.start` field `greeting: true` advertises the client's s
 Check free VRAM on the GPU that will run the server with
 `nvidia-smi --query-gpu=index,name,memory.free --format=csv` (1 GiB = 1,024 MiB).
 These are starting points for one call on a BF16-capable GPU. For a budget between the examples,
-choose the largest model whose [measured peak](../README.md#models) leaves room for other GPU
-allocations. Prefer BF16 when it fits comfortably.
+choose the largest tested configuration in the table that leaves enough room for other GPU
+allocations. The [model table](../README.md#models) also lists the native BF16 peaks.
 
 | Free VRAM (examples) | Start with | Measured peak for one call |
 | --- | --- | ---: |
 | 8 or 12 GiB | Connect to a hosted or remote GPU server. The smallest measured local configuration for the current releases peaked at 13.3 GiB. | — |
 | 16 GiB | 1.7B with an NF4 Talker | 13.3 GiB |
 | 20 GiB | 4B with an NF4 Talker | 18.0 GiB |
-| 24 GiB | Start with 4B BF16 on the native server. To try the larger 9B model on an FP8-capable GPU, use the SGLang-Omni configuration below. | 19.9 GiB for 4B BF16. The 9B FP8 peak is unverified. |
+| 24 GiB | [Prequantized 9B FP8 Thinker](https://huggingface.co/AmphionLive/AmphionLive-1.0-9B-FP8) with the AmphionLive SGLang-Omni integration, or 4B BF16 on the native server. | 22.83 GiB for 9B FP8 (A100 Marlin), 19.9 GiB for 4B BF16. |
 | 28 GiB | 9B with an NF4 Talker if the card is otherwise idle, or 4B BF16 for more headroom | 26.5 or 19.9 GiB |
 | 32 GiB or more | 9B in BF16. For multiple callers, increase concurrency gradually and measure on your card. | 28.4 GiB for one call |
 
-The reference runs used one 80 GB A100 from cold start through a streamed reply. The NF4 runs
+The native BF16 and NF4 reference runs used one 80 GB A100 from cold start through a streamed reply. The NF4 runs
 used adapter-format Thinker checkpoints. The merged BF16 checkpoints matched the adapter BF16
 peaks. The published 0.6B checkpoint still needs its own measurement. [Measurement details](https://huggingface.co/AmphionLive/AmphionLive-1.0-Talker/blob/9b3d91e0f596f7812e2c07421f0244efaf21330e/README.md#deployment-memory-by-checkpoint)
 
@@ -138,7 +138,7 @@ python -m amphionlive1.batched_server --checkpoint /path/to/checkpoint \
 ```
 
 - **BF16** is the default. For the **4-bit NF4 Talker**, install `bitsandbytes==0.49.2` in the serving environment and append `--talker-llm-quantization nf4` to the command. This packs the Talker decoder's attention and MLP weights. The Thinker and Talker computation still use BF16.
-- **Trying 9B at 24 GiB with an 8-bit Thinker.** On an FP8-capable GPU, open SGLang-Omni's `examples/configs/amphionlive_9b.yaml` and set `quantization: fp8` and `max_sessions: 1`. This quantizes the Thinker. The encoder, Talker, caches and runtime buffers still need VRAM. The 28.4 GiB BF16 peak above was measured with the native server, which allocates memory differently. To check whether 9B FP8 fits your card, track peak VRAM from cold start through a streamed audio reply before increasing concurrency. [SGLang-Omni setup](../docs/models/amphionlive1/sglang-omni.md#h20-and-multi-gpu-tuning)
+- **9B FP8 with 24 GiB free.** Download the prequantized Thinker, set `quantization: fp8` and `max_sessions: 1`, and keep all three stages on one GPU. With 24,575 MiB free on an A100-SXM4-80GB, the default SGLang-Omni startup completed a spoken turn at a peak of 22.83 GiB (1,195 MiB free). The A100 used Marlin weight-only FP8. Starting from BF16 weights with the same FP8 setting ran out of memory while loading the Thinker. The unrestricted run peaked at 28.09 GiB. Both figures include the encoder, Thinker, Talker and runtime allocations sampled every 100 ms. Physical 24 GiB cards and native FP8 kernels still need separate measurements. The tested AmphionLive SGLang-Omni integration currently requires repository access. [Checkpoint and instructions](https://huggingface.co/AmphionLive/AmphionLive-1.0-9B-FP8)
 
 ## 2. Python environment
 

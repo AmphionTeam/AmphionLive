@@ -169,7 +169,7 @@ The [full install guide](docs/get-started/from-source.md) has per-host setup and
 
 | Option | What you need | Guide |
 | --- | --- | --- |
-| AmphionLive-1.0 on your GPU server | Linux, one NVIDIA GPU and SSH access. For one call, start with 1.7B + NF4 Talker at 16 GiB free or 9B BF16 at 32 GiB. At 24 GiB, 4B BF16 has a measured peak of 19.9 GiB. 9B FP8 on SGLang-Omni is an option to test on compatible cards. | [Settings by free VRAM, including 9B FP8](model_serving/README.md#choose-settings-for-your-gpu) · [Server setup](model_serving/README.md#quick-start) |
+| AmphionLive-1.0 on your GPU server | Linux, one NVIDIA GPU and SSH access. For one call, start with 1.7B + NF4 Talker at 16 GiB free or 9B BF16 at 32 GiB. At 24 GiB, use the prequantized 9B FP8 Thinker with the AmphionLive SGLang-Omni integration (22.83 GiB peak on A100), or 4B BF16 on the native server (19.9 GiB). | [Settings by free VRAM, including 9B FP8](model_serving/README.md#choose-settings-for-your-gpu) · [Server setup](model_serving/README.md#quick-start) |
 | AmphionLive-1.0 on your Mac | Apple Silicon, macOS 14+ and 16 GB of memory or more; runs offline (1.7B, 4B and 9B) | [Mac](mac/README.md) |
 | A hosted AmphionLive server | Its address and a personal key (SK), made on that server under **Settings → Account → API / SK** | [Hosted front end](docs/get-started/hosts/web.md#use-a-hosted-front-end-from-your-own-computer) |
 | A cloud realtime model (agent plugins only) | An OpenAI or DashScope API key, or the ChatGPT voice login | [Voice frontends](docs/user-guide/voice-frontends.md) |

@@ -62,10 +62,10 @@ Use one of the bundled configs in `sglang-omni/examples/configs/`:
 - `examples/configs/amphionlive_4b.yaml`
 - `examples/configs/amphionlive_1_7b.yaml`
 
-Launch a single-GPU instance:
+Launch a single-GPU instance serving `/v1/realtime`:
 
 ```bash
-python -m sglang_omni.entrypoints.server \
+sgl-omni serve --enable-realtime \
   --config examples/configs/amphionlive_9b.yaml \
   --model-path /path/to/exported-amphionlive-9b \
   --host 127.0.0.1 \
@@ -87,6 +87,10 @@ Expected result: HTTP `200`.
 `ode_steps=10` is the only recommended default. Human A/B listening and UTMOS evaluation
 showed clear audio degradation at `ode_steps=6` and `ode_steps=4`; do not lower `ode_steps`
 in production.
+
+### Single-GPU 9B FP8
+
+For a single call with 24 GiB free, use the prequantized 9B Thinker with `max_sessions: 1` and `quantization: fp8`. On an A100 with 24 GiB available, this configuration peaked at 22.83 GiB from cold start through the first complete audio reply. The model card includes a script to prepare an inference directory from an existing 9B SGLang-Omni export. [Checkpoint and setup](https://huggingface.co/AmphionLive/AmphionLive-1.0-9B-FP8)
 
 ### H20 and multi-GPU tuning
 
@@ -111,7 +115,10 @@ stages:
 
 ## 3. Connect an AmphionLive host
 
-Point the web client or any host frontend directly at `/ws/amphionlive`:
+The AmphionLive web client uses the binary PCM endpoint `/ws/amphionlive`.
+To expose it from a FastAPI launcher, call
+`sglang_omni.models.amphionlive.amphion_ws.mount_amphion_ws(app, client=client, pipeline_config=pipeline_config)`
+with the running pipeline's client and configuration. Then connect the web host:
 
 ```bash
 node harness/hosts/web/serve.mjs \
