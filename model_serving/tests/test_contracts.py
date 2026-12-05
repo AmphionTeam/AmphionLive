@@ -92,6 +92,8 @@ def test_prompt_language_is_per_call_and_keeps_the_contract(path):
         if mode == 'qa':
             assert en.startswith('You are AmphionLive, a voice assistant developed by Amphion Team. ')
             assert zh.startswith('你是 AmphionLive，一个由安菲翁科技开发的语音助手。')
+            assert '“My name is AmphionLive” in English or “我叫AmphionLive” in Chinese' in en
+            assert '中文回答“我叫AmphionLive”，英文回答“My name is AmphionLive”' in zh
         else:
             assert en.startswith('You are AmphionLive, a full-duplex voice agent developed by Amphion Team. ')
             assert zh.startswith('你是 AmphionLive，一个由安菲翁科技开发的全双工语音智能体。')

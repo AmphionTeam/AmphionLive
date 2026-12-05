@@ -14,7 +14,7 @@ from websockets.asyncio.server import serve  # noqa: E402
 
 from amphionlive1.batched_engine import BatchedSession
 from amphionlive1.batched_server import BatchedServer
-from amphionlive1.layout import CONTRACT, MimoSessionLayout
+from amphionlive1.layout import CONTRACT, SERVING_QA_PROMPT, MimoSessionLayout
 
 
 class ControlledEngine:
@@ -64,9 +64,8 @@ def test_account_qa_prompt_replaces_system_text_and_records_only_digest(tmp_path
         server.checkpoint, server.commit, server.run = 'fixture-checkpoint', 'fixture', {}
         server.interruption, server.instructions_sha256 = 'model_yield', sha256(b'').hexdigest()
 
-        original = ('You are AmphionLive, a voice assistant developed by Amphion Team. '
-                    'You talk with the user and answer their questions directly.')
-        chinese = '你是 AmphionLive，一个由安菲翁科技开发的语音助手。你与用户交谈，直接回答用户的问题。'
+        original = SERVING_QA_PROMPT['en']
+        chinese = SERVING_QA_PROMPT['zh']
         edited = 'You answer in one sentence.\nBegin with the result.'
         replacement_hash = sha256(('qa_system\0' + edited).encode()).hexdigest()
         cases = [({'account_qa_system': edited}, edited, replacement_hash), ({}, original, None),
