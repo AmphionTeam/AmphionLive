@@ -17,7 +17,10 @@ import {PLAIN, statusLine} from '../harness/hosts/pi/src/view.js';
 import {CLAUDE_MESSAGES} from '../harness/hosts/claude-code/src/messages.js';
 import {footerText} from '../harness/hosts/claude-code/src/view.js';
 import {CODEX_MESSAGES} from '../harness/hosts/codex-cli/src/messages.js';
-import {MOD_MESSAGES, matchModLanguage} from '../harness/hosts/claude-code/plugin/hooks/messages.js';
+import {
+  MOD_MESSAGES,
+  matchModLanguage,
+} from '../harness/hosts/claude-code/plugin/hooks/messages.js';
 
 const TAGS: Array<[string | undefined, 'en' | 'zh-CN' | undefined]> = [
   ['zh', 'zh-CN'],
@@ -162,10 +165,16 @@ describe('a host in Chinese', () => {
     refreshLanguage();
     const status = {state: 'hearing', muted: true, working: true} as const;
     expect(statusLine(status, null, PLAIN, 'F8', 'AmphionLive-1.0')).toBe(
-      '● AmphionLive 正在听 · AmphionLive-1.0 · 麦克风已静音 · 工作中'
+      '● AmphionLive 正在听 · AmphionLive-1.0 · 麦克风已静音 · Ctrl+Shift+M 取消静音 · 工作中'
     );
     expect(footerText({status, levels: null, caption: null})).toBe(
-      '● AmphionLive 正在听你说 · 麦克风已静音 · Claude 工作中'
+      '● AmphionLive 正在听你说 · 麦克风已静音 · /live unmute 取消静音 · Claude 工作中'
+    );
+    // An open microphone tells how to mute it.
+    const open = {state: 'listening'} as const;
+    expect(statusLine(open, null, PLAIN, 'F8')).toBe('● AmphionLive · Ctrl+Shift+M 静音');
+    expect(footerText({status: open, levels: null, caption: null})).toBe(
+      '● AmphionLive 聆听中 · /live mute 静音'
     );
   });
 });

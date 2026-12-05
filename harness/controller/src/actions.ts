@@ -25,6 +25,8 @@ export interface ActionShell {
   composer: string;
   /** How notices name an action: `/live` by default; Codex, which has no slash command, says `$live`. */
   command?: string;
+  /** Shortcuts the host binds, which hints name instead of the command: Pi's Ctrl+Shift+L and M. */
+  keys?: {toggle: string; mute: string};
 }
 
 /** An action as the person runs it in this host, such as "/live ptt off" or "$live ptt off". */
@@ -42,49 +44,25 @@ export interface LiveAction {
   lab?: boolean;
 }
 
-/** Every `/live` action, as the argument completion offers it. */
+/**
+ * The `/live` actions completion and the usage line offer. Bare `/live` turns voice on or
+ * off, and `setup` holds every switch; the forms left out here (`start`, `stop`, `toggle`,
+ * `status`, `voice`, each switch with `on` or `off`, `qa`, `delegation`) still run.
+ */
 export function liveActions(shell: ActionShell): LiveAction[] {
-  const {product, talk, composer} = shell;
+  const {talk} = shell;
   return [
-    {value: 'setup', description: text('action.setup')},
-    {value: 'start', description: text('action.start')},
-    {value: 'stop', description: text('action.stop')},
-    {value: 'toggle', description: text('action.toggle')},
-    {value: 'status', description: text('action.status')},
+    ...(talk.key ? [] : [{value: 'talk', description: text('action.talk')}]),
     {value: 'mute', description: text('action.mute')},
     {value: 'unmute', description: text('action.unmute')},
-    ...(talk.key ? [] : [{value: 'talk', description: text('action.talk')}]),
-    {value: 'ptt', description: text('action.ptt')},
-    {
-      value: 'ptt on',
-      description: talk.key
-        ? text('action.pttOnKey')
-        : text('action.pttOnCommand', {command: liveCommand(shell, 'talk')}),
-    },
-    {value: 'ptt off', description: text('action.pttOff')},
-    {value: 'draft', description: text('action.draft')},
-    {value: 'draft on', description: text('action.draftOn', {composer})},
-    {value: 'draft off', description: text('action.draftOff')},
-    {value: 'text', description: text('action.text')},
-    {value: 'text on', description: text('action.textOn')},
-    {value: 'text off', description: text('action.textOff')},
-    {value: 'notify', description: text('action.notify')},
-    {value: 'notify on', description: text('action.notifyOn')},
-    {value: 'notify off', description: text('action.notifyOff')},
-    {value: 'remember', description: text('action.remember', {product})},
-    {value: 'remember on', description: text('action.rememberOn', {product})},
-    {value: 'remember off', description: text('action.rememberOff', {product})},
+    {value: 'setup', description: text('action.setup')},
     {value: 'devices', description: text('action.devices')},
     {value: 'config', description: text('action.config')},
     {value: 'login', description: text('action.login')},
     {value: 'logout', description: text('action.logout')},
-    {value: 'voice', description: text('action.voice')},
     {value: 'record', description: text('action.record'), lab: true},
-    {value: 'record on', description: text('action.recordOn'), lab: true},
-    {value: 'record off', description: text('action.recordOff'), lab: true},
     {value: 'export', description: text('action.export'), lab: true},
     {value: 'mode', description: text('action.mode'), lab: true},
-    {value: 'delegation', description: text('action.delegation'), lab: true},
   ];
 }
 
@@ -94,13 +72,12 @@ export function liveUsage(shell: ActionShell): string {
     liveActions(shell)
       .filter(action => Boolean(action.lab) === lab && !action.value.includes(' '))
       .map(action => action.value);
-  const switches = SWITCH_VERBS.filter(verb => verbs(false).includes(verb) || verb === 'record');
   const list = (items: readonly string[]) => items.join(text('list'));
   return text('usage', {
     command: liveCommand(shell),
     verbs: list(verbs(false)),
     lab: list(verbs(true)),
-    switches: list(switches),
+    switches: list(SWITCH_VERBS),
   });
 }
 

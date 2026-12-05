@@ -187,45 +187,24 @@ export const DIALOG_ACTIONS: readonly string[] = [
 /**
  * Every `/live` action, as completion offers it: the controller's table for
  * Claude Code, copied here because a mod imports only its own folder.
- * `tests/adapter-claude-plugin.test.ts` keeps the two equal.
+ * `tests/live-actions.test.ts` keeps the two equal.
  */
 export const LIVE_ACTIONS: ReadonlyArray<{value: string; description: string; lab?: boolean}> = [
-  {value: 'setup', description: 'Turn the AmphionLive switches on or off in one list'},
-  {value: 'start', description: 'Turn voice on'},
-  {value: 'stop', description: 'Turn voice off'},
-  {value: 'toggle', description: 'Turn voice on or off'},
-  {value: 'status', description: 'Show the voice frontend'},
+  {value: 'talk', description: 'Push-to-talk: say one thing (starts voice when it is off)'},
   {value: 'mute', description: 'Mute the microphone'},
   {value: 'unmute', description: 'Unmute the microphone'},
-  {value: 'talk', description: 'Push-to-talk: say one thing (starts voice when it is off)'},
-  {value: 'ptt', description: 'Show whether push-to-talk is on'},
-  {value: 'ptt on', description: 'Talk only after /live talk'},
-  {value: 'ptt off', description: 'Keep the microphone open'},
-  {value: 'draft', description: 'Show whether draft mode is on'},
-  {value: 'draft on', description: 'What you say waits in the prompt for you to check and send'},
-  {value: 'draft off', description: 'What you say goes to the agent at once'},
-  {value: 'text', description: 'Show where typed input goes'},
-  {value: 'text on', description: 'Typed input goes to the voice while it is on'},
-  {value: 'text off', description: 'Typed input goes to the agent'},
-  {value: 'notify', description: 'Show whether the agent may speak to you'},
-  {value: 'notify on', description: 'Let the coding agent remind you or report by voice'},
-  {value: 'notify off', description: 'The coding agent speaks only through its replies'},
-  {value: 'remember', description: 'Show whether the switches survive a Claude Code restart'},
-  {
-    value: 'remember on',
-    description: 'Keep notify, ptt, draft, text and record across Claude Code restarts',
-  },
-  {value: 'remember off', description: 'Reset the switches when Claude Code restarts'},
+  {value: 'setup', description: 'Turn the AmphionLive switches on or off in one list'},
   {value: 'devices', description: 'Pick the microphone and speaker'},
   {value: 'config', description: 'Show or edit the voice frontend configuration'},
-  {value: 'voice', description: 'Pick the voice'},
+  {
+    value: 'login',
+    description:
+      'Sign this computer in to your AmphionLive account, for the voice front end on its server',
+  },
+  {value: 'logout', description: 'Sign this computer out of your AmphionLive account'},
   {value: 'record', description: 'Show whether sessions are recorded', lab: true},
-  {value: 'record on', description: 'Record every session as a dataset', lab: true},
-  {value: 'record off', description: 'Stop recording sessions', lab: true},
   {value: 'export', description: 'Export a past session log', lab: true},
-  {value: 'mode', description: 'Switch FlexiSLM between delegation and Q&A', lab: true},
-  {value: 'qa', description: 'FlexiSLM as a plain voice assistant', lab: true},
-  {value: 'delegation', description: 'FlexiSLM delegates to the coding agent', lab: true},
+  {value: 'mode', description: 'Switch AmphionLive-1.0 between delegation and Q&A', lab: true},
 ];
 
 /** The settings `/live config` edits, as completion offers them. */

@@ -32,7 +32,8 @@ that loads hooks modules.
 2. Optional, while voice is off: `/live devices` picks the microphone and speaker.
 3. Run `/live`. The first `/live` of a session starts the host process, and the mod waits
    up to 20 s for it. The status line above the prompt shows `◌ AmphionLive connecting…`, then
-   `● AmphionLive listening`. A slow host brings a toast; one that cannot start gets a reply
+   `● AmphionLive listening`. The first start of a session also says how to mute, hang up
+   and change settings. A slow host brings a toast; one that cannot start gets a reply
    with the reason and how to update the plugin
    ([troubleshooting](../troubleshooting.md#claude-code)).
 4. Speak. Real work becomes a prompt in this conversation.
@@ -44,8 +45,10 @@ process, unless notify and remember are both on or Claude calls `say`.
 
 ## Commands
 
-**Tab** completes actions, then the fields `/live config` edits. A switch without `on` or
-`off` reports its state.
+**Tab** offers the everyday actions (`talk`, `mute`, `unmute`, `setup`, `devices`, `config`,
+`login`, `logout`), the lab's `record`, `export` and `mode`, then the fields `/live config`
+edits. The other forms in this table still run. A switch without `on` or `off` reports its
+state.
 
 | Command | What it does |
 | --- | --- |
@@ -77,7 +80,7 @@ AmphionLive gives Claude one tool:
 ## What you see
 
 **Status line.** One dim line just above the prompt box, while voice is on:
-`● AmphionLive listening ▃ · › fix the tests`. A survey takes that place while it shows.
+`● AmphionLive listening ▃ · /live mute to mute · › fix the tests`. A survey takes that place while it shows.
 
 | Mark and word | Meaning |
 | --- | --- |
@@ -87,7 +90,8 @@ AmphionLive gives Claude one tool:
 | `◌ stopping…`, `◌ choosing devices` | Voice is stopping; `/live devices` is open |
 | `○ ended`, `✕ unavailable` | The session ended or could not start; the reason follows and also appears as a notice |
 
-Then, when they apply: `mic muted`, `/live talk to talk` (push-to-talk, not talking),
+Then, when they apply: `/live mute to mute` (microphone open), `mic muted · /live unmute to
+unmute`, `/live talk to talk` (push-to-talk, not talking),
 `talking`, `draft in the prompt · Enter to send`, `Claude working`, a short reason, and up
 to 80 characters of speech in progress after `›` for you or `✦` for the voice. An ended or
 failed session leaves its line for 10 s. With agent notices on and voice off, the status line
