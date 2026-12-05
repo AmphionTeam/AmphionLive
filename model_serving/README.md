@@ -151,8 +151,8 @@ To serve an AmphionLive 1.0 [Hugging Face export](https://huggingface.co/Amphion
 pass the local directory to either server:
 
 ```bash
-hf download AmphionLive/AmphionLive-1.0-9B-14ksteps --local-dir /data/models/amphionlive-9b-14k
-python -m amphionlive1.batched_server --checkpoint /data/models/amphionlive-9b-14k --config config/model.yaml
+hf download AmphionLive/AmphionLive-1.0-9B --local-dir /data/models/amphionlive-9b
+python -m amphionlive1.batched_server --checkpoint /data/models/amphionlive-9b --config config/model.yaml
 ```
 
 The merged Hugging Face exports bundle the BF16 Thinker, its tokenizer and chat template,

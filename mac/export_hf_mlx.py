@@ -1,23 +1,19 @@
 #!/usr/bin/env python3
-"""Export and quantize AmphionLive-1.0 Hugging Face checkpoints (LoRA + heads) to Apple Silicon MLX.
+"""Export merged or LoRA AmphionLive checkpoints to Apple Silicon MLX.
 
-Supports Scenario A (Hugging Face LoRA + duplex heads repos without full base weights):
-  - 1.7B preset: Qwen/Qwen3-1.7B + AmphionLive/AmphionLive-1.0-1.7B-* (r=64, alpha=32)
-  - 4B   preset: Qwen/Qwen3-4B   + AmphionLive/AmphionLive-1.0-4B-*   (r=64, alpha=32)
-  - 9B   preset: XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B (VLM -> text-only qwen3_5)
-                 + AmphionLive/AmphionLive-1.0-9B-* (r=64, alpha=32)
-  - Talker     : AmphionLive/AmphionLive-1.0-Talker (4-bit DotsQwen2 LLM + fp16 DiT/PE + fp32 Vocoder)
+The release checkpoints include the Thinker, audio projector and duplex heads.
+All model sizes use AmphionLive/AmphionLive-1.0-Talker.
 
 Examples:
-  # 1) One-command first-time export directly from Hugging Face (zero local paths needed)
+  # 1) Export the public 1.7B checkpoint directly from Hugging Face
   python mac/export_hf_mlx.py \
     --preset 1.7b \
-    --adapter-repo AmphionLive/AmphionLive-1.0-1.7B-16ksteps
+    --checkpoint-repo AmphionLive/AmphionLive-1.0-1.7B
 
-  # 2) Build 4B / 9B or update a new Thinker checkpoint (~10-35s, reuses encoder/talker/voices)
+  # 2) Export 4B and reuse a local bundle's encoder, Talker and voices
   python mac/export_hf_mlx.py \
     --preset 4b \
-    --adapter-repo AmphionLive/AmphionLive-1.0-4B-10ksteps \
+    --checkpoint-repo AmphionLive/AmphionLive-1.0-4B \
     --reuse-from ~/.cache/amphionlive-mlx/mlx-v4.3-1.7b
 
   # 3) Fast Talker-only update synced across 1.7B / 4B / 9B

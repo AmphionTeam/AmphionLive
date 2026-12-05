@@ -1,6 +1,6 @@
 {
   "name": "@amphionlive/host-dsh",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "version": "0.2.1",
   "description": "Voice for DSH: a desktop pet and a voice window that talk with the coding agent in your conversation",
   "type": "module",

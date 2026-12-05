@@ -14,7 +14,7 @@ Run **AmphionLive-1.0** (`1.7B`, `4B`, and `9B`) offline and locally on Apple Si
 ## Requirements
 
 - Apple Silicon Mac (M1 or later), macOS 14+
-- **16 GB unified memory minimum** (`1.7B` 4-bit ~4.2 GB; `4B` 4-bit ~5.5 GB; `9B` 4-bit ~8.1 GB; 24–36 GB recommended)
+- **16 GB unified memory minimum.** We recommend the 4B bundle for a 16 GB Mac. A 24–36 GB Mac provides more headroom for 9B.
 - ~6–10 GB free disk per quantized MLX bundle
 
 ## Quick Start
@@ -26,9 +26,9 @@ bash mac/install.sh
 source mac/.venv/bin/activate
 ```
 
-### 2. Download a Private MLX Bundle
+### 2. Download an MLX Bundle
 
-Each bundle contains a 4-bit MLX Thinker, the duplex heads, the streaming audio encoder, and the Dots Talker with a 4-bit language model. Sign in with a Hugging Face token that has read access to the private `AmphionLive` model repositories.
+Each bundle contains a 4-bit MLX Thinker, the duplex heads, the streaming audio encoder, and the Dots Talker with a 4-bit language model. The bundles are public and can be downloaded anonymously.
 
 | Size | Download |
 | --- | --- |
@@ -37,7 +37,6 @@ Each bundle contains a 4-bit MLX Thinker, the duplex heads, the streaming audio 
 | 9B | [AmphionLive-1.0-9B-MLX-4bit](https://huggingface.co/AmphionLive/AmphionLive-1.0-9B-MLX-4bit) |
 
 ```bash
-hf auth login
 SIZE=1.7B  # 1.7B, 4B, or 9B
 MODEL_DIR="$(hf download --quiet "AmphionLive/AmphionLive-1.0-${SIZE}-MLX-4bit")"
 ```
@@ -147,18 +146,18 @@ The exporter quantizes a merged checkpoint directly, or first applies `lora.safe
 # Full 4-bit export from the merged 1.7B checkpoint
 python mac/export_hf_mlx.py \
   --preset 1.7b \
-  --checkpoint-repo AmphionLive/AmphionLive-1.0-1.7B-16ksteps \
+  --checkpoint-repo AmphionLive/AmphionLive-1.0-1.7B \
   --output ./amphionlive-1.7b-mlx
 
 # Reuse the shared encoder, Talker, and voices for 4B
 python mac/export_hf_mlx.py \
   --preset 4b \
-  --checkpoint-repo AmphionLive/AmphionLive-1.0-4B-14ksteps \
+  --checkpoint-repo AmphionLive/AmphionLive-1.0-4B \
   --reuse-from ./amphionlive-1.7b-mlx \
   --output ./amphionlive-4b-mlx
 ```
 
-For 9B, select `--preset 9b` and `AmphionLive/AmphionLive-1.0-9B-14ksteps`. Use `--checkpoint-dir /path/to/checkpoint` when the checkpoint is already on disk.
+For 9B, select `--preset 9b` and `AmphionLive/AmphionLive-1.0-9B`. Use `--checkpoint-dir /path/to/checkpoint` when the checkpoint is already on disk.
 
 The same exporter runs on a Linux server with the [MLX CPU backend](https://ml-explore.github.io/mlx/build/html/install.html#cpu-only-linux) and glibc 2.35 or newer. Use a separate conversion environment and install `mlx[cpu]` and `mlx-lm` there. The resulting bundle uses the same MLX format on Apple Silicon.
 

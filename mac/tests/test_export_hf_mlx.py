@@ -230,7 +230,7 @@ def test_export_merged_checkpoint_uses_the_published_thinker(tmp_path: Path, mon
     monkeypatch.setattr(exp, "build_duplex_heads", lambda *_: (0, exp.DEFAULT_YIELD_AUDIO_CONFIG))
     args = exp.build_arg_parser().parse_args([
         "--preset", "4b",
-        "--checkpoint-repo", "AmphionLive/AmphionLive-1.0-4B-14ksteps",
+        "--checkpoint-repo", "AmphionLive/AmphionLive-1.0-4B",
         "--checkpoint-dir", str(source),
         "--checkpoint-revision", "pinned-source",
         "--reuse-from", str(shared),
@@ -242,6 +242,6 @@ def test_export_merged_checkpoint_uses_the_published_thinker(tmp_path: Path, mon
 
     assert calls == [(source, output, 4, 64)]
     manifest = json.loads((output / "amphionlive.json").read_text(encoding="utf-8"))
-    assert manifest["source_checkpoint"] == "AmphionLive/AmphionLive-1.0-4B-14ksteps"
+    assert manifest["source_checkpoint"] == "AmphionLive/AmphionLive-1.0-4B"
     assert manifest["source_checkpoint_revision"] == "pinned-source"
     assert manifest["header_frames"] == 1

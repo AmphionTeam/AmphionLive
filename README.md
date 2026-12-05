@@ -184,17 +184,19 @@ the page itself.
 
 ## Models
 
-| Model | Base text LLM | Speaks | Mac bundle and memory | Best for |
-| --- | --- | --- | --- | --- |
-| [AmphionLive-1.0-9B][model-9b] | MiMo-V2.6-Distill-Qwen-9B | English, Chinese | [MLX 4-bit][mlx-9b], about 8.1 GB | The strongest: tool calls and coding agents |
-| [AmphionLive-1.0-4B][model-4b] | Qwen3-4B | English, Chinese | [MLX 4-bit][mlx-4b], about 5.5 GB | Close to 9B in conversation, lighter |
-| [AmphionLive-1.0-1.7B][model-1.7b] | Qwen3-1.7B | English, Chinese | [MLX 4-bit][mlx-1.7b], about 4.2 GB | Voice chat on small GPUs and Macs |
-| [AmphionLive-1.0-0.6B][model-0.6b] | Qwen3-0.6B | English, Chinese | GPU only | Research: the report's scaling and ablation variant |
+All four models are multilingual.
 
-- **On a GPU server**, plan one NVIDIA GPU with 40 GB or more for any size; the 9B Thinker takes about 25 GB and the
-  Talker about 10 GB. Guides: [our server](model_serving/README.md) · [SGLang-Omni](docs/models/amphionlive1/sglang-omni.md).
-- **On a Mac**, the MLX 4-bit bundles cover 1.7B, 4B and 9B; 0.6B has no Mac build. The bundles are private for now:
-  the [Mac quick start](mac/README.md#quick-start) covers sign-in, download and offline use.
+| Model | Base text LLM | NVIDIA GPU peak VRAM | Mac bundle and peak memory | Best for |
+| --- | --- | --- | --- | --- |
+| [AmphionLive-1.0-9B][model-9b] | MiMo-V2.6-Distill-Qwen-9B | 28.4 GiB | [MLX 4-bit][mlx-9b], about 8.1 GB | Strongest for tool calls and coding agents |
+| [AmphionLive-1.0-4B][model-4b] | Qwen3-4B | 19.9 GiB | [MLX 4-bit][mlx-4b], about 5.5 GB. **Recommended for 16 GB Macs.** | Close to 9B in conversation, lighter |
+| [AmphionLive-1.0-1.7B][model-1.7b] | Qwen3-1.7B | 15.2 GiB | [MLX 4-bit][mlx-1.7b], about 4.2 GB | Voice chat on small GPUs and Macs |
+| [AmphionLive-1.0-0.6B][model-0.6b] | Qwen3-0.6B | 13.1 GiB (earlier checkpoint) | GPU only | Scaling and ablation research |
+
+- **GPU VRAM** was measured end to end for one BF16 voice session on a single A100 80 GB, including the shared Talker.
+  Allow extra memory for concurrent sessions. See the [serving guide](model_serving/README.md) or [SGLang-Omni guide](docs/models/amphionlive1/sglang-omni.md).
+- **Mac memory** was measured on an M3 Pro using the Qwen3-TTS backend. To download and run a public MLX bundle, follow the
+  [Mac quick start](mac/README.md#quick-start).
 - **All four sizes** share one Talker, [AmphionLive-1.0-Talker][talker-link], and serve two modes: `amphionlive-1`
   hands tasks to your agent, and `amphionlive-1-qa` is voice-only Q&A.
 
@@ -243,21 +245,21 @@ Coming soon.
 
 ## License
 
-The code is under the MIT license; see [LICENSE](LICENSE). Third-party components keep their own licenses, such as the
-DSH pet animations (`harness/hosts/dsh/assets/pet/LICENSE.dsh-pet`). The model weights on Hugging Face carry the
-license in each model card. The wordmark is set in Google Sans and Barlow, both under the SIL Open Font License.
+AmphionLive code and model weights are released under the [Apache License 2.0](LICENSE). Each model card lists the
+terms for its upstream components. The [DSH pet animations](harness/hosts/dsh/assets/pet/LICENSE.dsh-pet) carry their
+own license. The Google Sans and Barlow wordmark fonts use the SIL Open Font License.
 
 [amphion-link]: https://github.com/open-mmlab/Amphion
 [discord-link]: https://discord.com/invite/drhW7ajqAG
 [pi-link]: https://www.npmjs.com/package/@earendil-works/pi-coding-agent
 [license-link]: ./LICENSE
-[license-shield]: https://img.shields.io/badge/License-MIT-58a6ff?style=flat-square&labelColor=000000
+[license-shield]: https://img.shields.io/badge/License-Apache_2.0-58a6ff?style=flat-square&labelColor=000000
 [hf-link]: https://huggingface.co/AmphionLive
 [hf-shield]: https://img.shields.io/badge/Hugging_Face-AmphionLive-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white
-[model-9b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-9B-14ksteps
-[model-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B-14ksteps
-[model-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B-16ksteps
-[model-0.6b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-0.6B-14ksteps
+[model-9b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-9B
+[model-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B
+[model-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B
+[model-0.6b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-0.6B
 [mlx-9b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-9B-MLX-4bit
 [mlx-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B-MLX-4bit
 [mlx-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B-MLX-4bit

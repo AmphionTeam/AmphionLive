@@ -321,12 +321,9 @@ Only the project lead can answer these.
 7. Carried over from #67: where per-caller consent is stored (user config, session or
    both); how long events are kept for a cursor and whether they belong in session exports;
    whether DSH exposes the voice API or keeps the pet API as its only surface.
-8. The repository has no top-level `LICENSE` file and the plugin packages declare no
-   license; only the audio sidecar declares one (MIT, in its crate and the two
-   `livecode-voice-<platform>` packages), and the DSH pet animations carry their own
-   (`harness/hosts/dsh/assets/pet/LICENSE.dsh-pet`). Which license covers LiveCode
-   itself, and should a top-level license file be added before any public surface is
-   announced?
+8. Resolved 2026-12-05. AmphionLive code, including the plugin packages and audio
+   sidecar, uses the [Apache License 2.0](../../LICENSE). The
+   [DSH pet animations](../../harness/hosts/dsh/assets/pet/LICENSE.dsh-pet) retain their own license.
 
 ## Plan
 
