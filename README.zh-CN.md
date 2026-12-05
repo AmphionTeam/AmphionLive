@@ -15,6 +15,10 @@
 
 AmphionLive 是 [Amphion][amphion-link]（开源音频、音乐与语音生成工具包）的一部分。
 
+请打开下方视频的声音，听听演示中的对话。
+
+https://github.com/user-attachments/assets/0229d50a-ab77-467c-add4-a8d557fffc3c
+
 </div>
 
 AmphionLive 是一套开源的全双工语音智能体方案：

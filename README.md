@@ -17,6 +17,8 @@ Open full-duplex speech models, training data and a voice harness for Claude Cod
 
 Part of [Amphion][amphion-link], the open-source toolkit for audio, music and speech generation.
 
+Unmute the video below to hear the demo.
+
 https://github.com/user-attachments/assets/0229d50a-ab77-467c-add4-a8d557fffc3c
 
 </div>
