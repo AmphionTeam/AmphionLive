@@ -548,7 +548,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'live',
       description: t('commandDescription'),
-      argumentHint: '[start|stop|talk|setup|config|export|…]',
+      argumentHint: '[talk|mute|unmute|setup|devices|config|login|logout]',
     });
     await $.tool.register({
       name: SAY_TOOL,

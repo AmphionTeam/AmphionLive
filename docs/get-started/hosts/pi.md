@@ -23,7 +23,8 @@ Pi loads the extension at startup, so restart Pi after installing or updating it
    [Sign in from Pi](../install.md#sign-in-from-pi) lists every login it tries.
 2. Optional, while voice is off: `/live devices` picks the microphone and speaker.
 3. Run `/live` or press **Ctrl+Shift+L**. The status line shows `○ AmphionLive connecting…`,
-   then `● AmphionLive` with a level meter and the voice model's name. If voice cannot start,
+   then `● AmphionLive` with a level meter and the voice model's name, and the first start of a
+   session says how to mute, hang up and change settings. If voice cannot start,
    it shows `✕ AmphionLive unavailable` with the reason, and voice turns off
    ([troubleshooting](../troubleshooting.md)).
 4. Speak. Real work becomes a task for Pi's coding agent in this session.
@@ -32,8 +33,10 @@ Pi loads the extension at startup, so restart Pi after installing or updating it
 
 ## Commands
 
-**Tab** completes actions, then the fields `/live config` edits. A switch without `on` or
-`off` reports its state.
+**Tab** offers the everyday actions (`mute`, `unmute`, `setup`, `devices`, `config`,
+`login`, `logout`), the lab's `record`, `export` and `mode`, then the fields `/live config`
+edits. The other forms in this table still run. A switch without `on` or `off` reports its
+state.
 
 | Command | What it does |
 | --- | --- |
@@ -95,7 +98,8 @@ the voice model, from the moment voice starts connecting:
 | `○ stopping…`, `○ choosing devices` | Voice is stopping; `/live devices` is open |
 | `○ ended`, `✕ unavailable` | The session ended or could not start; the reason follows and also appears as a notice |
 
-Then, when they apply: `mic muted`, `hold F8 to talk` (push-to-talk, not talking; the key
+Then, when they apply: `Ctrl+Shift+M to mute` (microphone open), `mic muted · Ctrl+Shift+M
+to unmute`, `hold F8 to talk` (push-to-talk, not talking; the key
 shows in capitals), `talking` (key held) or `talking · F8 to stop` (after a tap),
 `draft in the editor · Enter to send`, `working` (a task runs), and a short reason. An ended
 or failed session leaves its line for 10 s. With agent notices on and voice off, the line

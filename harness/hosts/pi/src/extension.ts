@@ -19,6 +19,7 @@ import {TalkKey, talkKeyEvent} from './push-to-talk.js';
 import {openSetup} from './setup.js';
 import {text as piText} from './messages.js';
 import type {LiveRecorder} from './recording.js';
+import {MUTE_KEY_NAME, TOGGLE_KEY_NAME} from './view.js';
 
 export interface LiveCodeExtensionDependencies extends ControllerDependencies {
   /** Pi session root for tests. Production lists `~/.pi/agent/sessions`. */
@@ -62,6 +63,7 @@ const PI_SHELL: ActionShell = {
   get composer() {
     return piText('composer');
   },
+  keys: {toggle: TOGGLE_KEY_NAME, mute: MUTE_KEY_NAME},
 };
 
 /** The tool the coding agent calls to have the voice tell the user something. */
@@ -251,6 +253,7 @@ export function createLiveCodeExtension(
 class PiShell implements HostShell {
   readonly product = PI_SHELL.product;
   readonly talk = PI_SHELL.talk;
+  readonly keys = PI_SHELL.keys;
   get composer(): string {
     return PI_SHELL.composer;
   }

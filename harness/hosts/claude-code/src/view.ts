@@ -58,7 +58,8 @@ export function footerText(view: FooterView): string | null {
     head += ` ${LEVEL_GLYPHS[status.state === 'speaking' ? levels.speaker : levels.microphone]}`;
   }
   const parts = [head];
-  if (status.muted) parts.push(text('micMuted'));
+  if (status.muted) parts.push(text('micMuted'), text('unmuteHint'));
+  else if (state.meter && !status.talk) parts.push(text('muteHint'));
   if (status.talk === 'idle' && !status.muted) parts.push(text('liveTalk'));
   if (status.talk === 'held' || status.talk === 'turn') parts.push(text('talking'));
   if (status.draft) parts.push(text('draftWaiting'));

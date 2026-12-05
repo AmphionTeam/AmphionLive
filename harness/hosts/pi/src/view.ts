@@ -29,6 +29,10 @@ export type PaintColor =
 
 export const PLAIN: Paint = {fg: (_color, text) => text, bold: text => text};
 
+/** The shortcuts the extension binds, as hints name them. */
+export const TOGGLE_KEY_NAME = 'Ctrl+Shift+L';
+export const MUTE_KEY_NAME = 'Ctrl+Shift+M';
+
 const LEVEL_GLYPHS = '▁▂▃▄▅▆▇█';
 const MAX_REASON_CHARS = 48;
 const CAPTION_LINES = 2;
@@ -84,7 +88,13 @@ export function statusLine(
   const label = stateLabel(status.state);
   if (label) parts[0] += ` ${paint.fg(view.color, label)}`;
   if (model) parts.push(paint.fg('muted', model));
-  if (status.muted) parts.push(paint.fg('warning', text('micMuted')));
+  if (status.muted)
+    parts.push(
+      paint.fg('warning', text('micMuted')),
+      paint.fg('dim', text('unmuteHint', {key: MUTE_KEY_NAME}))
+    );
+  else if (view.meter && !status.talk)
+    parts.push(paint.fg('dim', text('muteHint', {key: MUTE_KEY_NAME})));
   if (status.talk === 'idle' && !status.muted)
     parts.push(paint.fg('dim', text('holdToTalk', {key: talkKey})));
   if (status.talk === 'held') parts.push(paint.fg('accent', text('talking')));

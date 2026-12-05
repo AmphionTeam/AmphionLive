@@ -216,6 +216,8 @@ export class LiveCodeController {
   private connectOnDemand = false;
   /** The running session was opened on demand and closes once quiet. */
   private onDemand = false;
+  // The first voice the person starts tells how to mute, hang up and change settings.
+  private startHinted = false;
   private idleTimer: NodeJS.Timeout | undefined;
   // What the agent asked to have said while voice was off, waiting for it to connect.
   private readonly unheard: Array<{kind: AgentMessageKind; text: string}> = [];
@@ -486,6 +488,17 @@ export class LiveCodeController {
       this.syncSwitches();
       // The session reported listening while it was still starting.
       this.watchIdle(this.adapter.currentStatus);
+    }
+    if (!onDemand && !this.startHinted) {
+      this.startHinted = true;
+      const {keys} = this.shell;
+      this.notify(
+        text('start.hint', {
+          mute: keys?.mute ?? this.live('mute'),
+          hangUp: keys?.toggle ?? this.live(),
+          setup: this.live('setup'),
+        })
+      );
     }
   }
 
