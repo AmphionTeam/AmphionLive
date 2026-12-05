@@ -145,7 +145,7 @@ pnpm audio:package          # 为本机构建音频引擎
 
 | 方式 | 需要 | 指南 |
 | --- | --- | --- |
-| AmphionLive-1.0，部署在你的 GPU 服务器 | 可通过 SSH 连接的 Linux 服务器，配一张 NVIDIA GPU。单路通话可按空闲显存选择配置。16 GiB 可从 1.7B + NF4 Talker 起步，24 GiB 可选 4B BF16，32 GiB 可选 9B BF16。 | [按显存选配置](model_serving/README.md#choose-settings-for-your-gpu) · [部署指南](model_serving/README.md#quick-start) |
+| AmphionLive-1.0，部署在你的 GPU 服务器 | 可通过 SSH 连接的 Linux 服务器，配一张 NVIDIA GPU。单路通话，空闲 16 GiB 可从 1.7B + NF4 Talker 起步，32 GiB 可选 9B BF16。空闲 24 GiB 时，4B BF16 的实测峰值为 19.9 GiB。硬件支持 FP8 时，也可用 SGLang-Omni 尝试 9B FP8。 | [按显存选配置，含 9B FP8](model_serving/README.md#choose-settings-for-your-gpu) · [部署指南](model_serving/README.md#quick-start) |
 | AmphionLive-1.0，跑在你的 Mac 上 | Apple Silicon、macOS 14+、16 GB 以上内存；可离线运行（1.7B、4B、9B） | [Mac](mac/README.md) |
 | 托管的 AmphionLive 服务 | 服务地址和个人密钥（SK），在该服务的 **设置 → 账号 → API / SK** 中创建 | [使用托管前端](docs/get-started/hosts/web.md#use-a-hosted-front-end-from-your-own-computer) |
 | 云端 Realtime 模型（仅限智能体插件） | OpenAI 或 DashScope 的 API Key，或 ChatGPT 语音登录 | [语音前端](docs/user-guide/voice-frontends.md) |

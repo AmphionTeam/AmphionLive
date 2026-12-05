@@ -120,7 +120,7 @@ allocations. Prefer BF16 when it fits comfortably.
 | 8 or 12 GiB | Connect to a hosted or remote GPU server. The smallest measured local configuration for the current releases peaked at 13.3 GiB. | — |
 | 16 GiB | 1.7B with an NF4 Talker | 13.3 GiB |
 | 20 GiB | 4B with an NF4 Talker | 18.0 GiB |
-| 24 GiB | 4B in BF16 | 19.9 GiB |
+| 24 GiB | Start with 4B BF16 on the native server. To try the larger 9B model on an FP8-capable GPU, use the SGLang-Omni configuration below. | 19.9 GiB for 4B BF16. The 9B FP8 peak is unverified. |
 | 28 GiB | 9B with an NF4 Talker if the card is otherwise idle, or 4B BF16 for more headroom | 26.5 or 19.9 GiB |
 | 32 GiB or more | 9B in BF16. For multiple callers, increase concurrency gradually and measure on your card. | 28.4 GiB for one call |
 
@@ -138,7 +138,7 @@ python -m amphionlive1.batched_server --checkpoint /path/to/checkpoint \
 ```
 
 - **BF16** is the default. For the **4-bit NF4 Talker**, install `bitsandbytes==0.49.2` in the serving environment and append `--talker-llm-quantization nf4` to the command. This packs the Talker decoder's attention and MLP weights. The Thinker and Talker computation still use BF16.
-- **8-bit FP8 Thinker** is an option with SGLang-Omni on compatible hardware such as H20. Set `quantization: fp8` in the model YAML and start with `max_sessions: 1`. The encoder, Talker and session buffers still consume VRAM. A comparable full-server FP8 peak has yet to be measured. Check cold-start and first-reply VRAM and latency on your GPU before increasing concurrency. [SGLang-Omni setup](../docs/models/amphionlive1/sglang-omni.md#h20-and-multi-gpu-tuning)
+- **Trying 9B at 24 GiB with an 8-bit Thinker.** On an FP8-capable GPU, open SGLang-Omni's `examples/configs/amphionlive_9b.yaml` and set `quantization: fp8` and `max_sessions: 1`. This quantizes the Thinker. The encoder, Talker, caches and runtime buffers still need VRAM. The 28.4 GiB BF16 peak above was measured with the native server, which allocates memory differently. To check whether 9B FP8 fits your card, track peak VRAM from cold start through a streamed audio reply before increasing concurrency. [SGLang-Omni setup](../docs/models/amphionlive1/sglang-omni.md#h20-and-multi-gpu-tuning)
 
 ## 2. Python environment
 
