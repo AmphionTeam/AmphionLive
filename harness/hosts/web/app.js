@@ -5001,6 +5001,7 @@ function installPrompt(host) {
     'Reuse an existing checkout or clone the repository. Follow docs/get-started/from-source.md: run '
     + `./scripts/install.sh --host ${host.id} --dry-run first, then carry out the setup. Ask before using sudo or editing `
     + 'my shell profile.',
+    `Reuse my model and account in ${host.name} for delegated tasks. If setup is needed, show me where to sign in or enter my provider's API key.`,
     host.id === 'codex'
       ? 'Run amphionlive-codex doctor --test in my project. Tell me which steps passed and exactly what to type in Terminal or Codex for anything still needed. Show me how to verify $live status, start a call with $live and hang up.'
       : `Verify that the AmphionLive plugin loads in ${host.name}, then show me how to start a voice call (${host.start.at(-1)}).`]
@@ -5050,7 +5051,7 @@ function installGuide(id) {
     tab.addEventListener('click', () => select(name));
     tabs.append(tab);
   }
-  box.append(tabs, agent, manual);
+  box.append(node('p', 'body-14', tr(`install.${id}`)), tabs, agent, manual);
   if (id === 'codex') {
     box.append(node('strong', '', tr('install.codexFirstCall')));
     const steps = node('ol');
@@ -5070,7 +5071,7 @@ function renderInstallGuides() {
     const box = node('details', 'install-guide');
     const summary = node('summary');
     summary.append(node('span', 'item-title', host.name));
-    box.append(summary, node('p', 'body-14', tr(`install.${host.id}`)), installGuide(host.id));
+    box.append(summary, installGuide(host.id));
     return box;
   }));
 }

@@ -78,7 +78,9 @@ Set up AmphionLive for <your host: Pi, Claude Code, Codex CLI, DSH or Browser> o
 6. Verify that my plugin loads or that the amphionlive command serves the browser client.
    DSH is a desktop app: ask me to quit and reopen it and check its Plugins page, rather
    than operating its window.
-   Walk me through any required sign-in, hook approval, or microphone permissions.
+   For delegated tasks, reuse my host's current model and account. If it needs setup, show me
+   where to sign in or enter my provider's API key. Skip this for browser-only voice Q&A.
+   Walk me through any required voice sign-in, hook approval, or microphone permissions.
    Show me how to start the first voice session.
 
 End with a short summary: what you installed, what you skipped, what I still need to do.
@@ -142,7 +144,9 @@ On Windows, install rustup with `winget install --source winget Rustlang.Rustup`
 toolchain targets MSVC, `x86_64-pc-windows-msvc`) and open a new Git Bash. The Windows build
 links the C runtime into the sidecar, so it runs without the VC++ redistributable.
 
-## 4. Your host and a ChatGPT sign-in
+<a id="4-your-host-and-a-chatgpt-sign-in"></a>
+
+## 4. Set up your coding agent and voice model
 
 Install your host if you do not have it yet:
 
@@ -153,9 +157,12 @@ Install your host if you do not have it yet:
 | Codex CLI | `npm install -g @openai/codex` | `codex plugin --help` lists `marketplace` |
 | DSH | install the desktop app and launch it once so it creates its profile | `ls ~/.dsh/profiles/desktop/package.json` finds the manifest |
 
-Then sign in for voice, with its checks, as in
-[install.md, step 3](install.md#3-sign-in-for-voice): Pi uses its own `/login`; Claude Code,
-Codex CLI and DSH read the Codex CLI's file-backed login. A coding agent hands this to you.
+For delegated tasks, try a typed question in the host. If it already answers, use its current
+model and account. Otherwise follow [the backend setup for your host](install.md#configure-your-coding-agent)
+to choose a subscription or configure a provider API key. Browser-only voice Q&A can skip host setup.
+
+For the default ChatGPT voice model, follow the [voice sign-in steps](install.md#3-sign-in-for-voice).
+For self-hosted AmphionLive or a cloud realtime API, [configure that voice frontend](../user-guide/voice-frontends.md).
 
 ## 5. Build AmphionLive
 

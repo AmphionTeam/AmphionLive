@@ -104,6 +104,9 @@ Codex CLI、DSH 或浏览器中选择。优先使用已有的仓库副本，否�
 安装脚本的 --dry-run，再完成安装。需要 sudo 或修改 shell
 启动配置时，先问我。
 
+如果要委派任务，请沿用我的编程智能体当前的模型和账号。如果还没配置，
+告诉我在哪里登录或填写服务商的 API key。如果我只用浏览器语音问答，跳过这一步。
+
 检查插件是否已加载，或浏览器页面能否打开。DSH 是桌面程序：请让我
 完全退出并重新打开 DSH，在它的插件页确认，不要去操作它的窗口。
 需要我登录、批准 hook 或允许麦克风权限时，请说明怎么操作，然后告诉我
@@ -147,7 +150,12 @@ pnpm audio:package          # 为本机构建音频引擎
 | 托管的 AmphionLive 服务 | 服务地址和个人密钥（SK），在该服务的 **设置 → 账号 → API / SK** 中创建 | [使用托管前端](docs/get-started/hosts/web.md#use-a-hosted-front-end-from-your-own-computer) |
 | 云端 Realtime 模型（仅限智能体插件） | OpenAI 或 DashScope 的 API Key，或 ChatGPT 语音登录 | [语音前端](docs/user-guide/voice-frontends.md) |
 
-**3. 开始对话**：
+**3. 接入编程智能体（可选）** 如果你的智能体已经能回答文字提问，就可以直接用它接收语音委派的任务。AmphionLive 会沿用它当前的模型和账号。
+Claude Code 可以用你的 Claude 订阅或 Anthropic API key，Codex CLI 可以用你的 ChatGPT 套餐或 OpenAI API key。
+Pi 在 `/login` 中选择支持的订阅或填写服务商的 API key，DSH 在「设置 → 模型」中配置服务商。委派任务的用量计入所选套餐或 API 账户。
+只在浏览器里做语音问答可以跳过这一步。[各客户端的后端配置步骤](docs/get-started/install.md#configure-your-coding-agent)
+
+**4. 开始对话**
 
 ```bash
 amphionlive                              # 在浏览器中打开本机配置（加 --no-open 只打印链接）

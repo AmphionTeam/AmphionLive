@@ -244,6 +244,10 @@ What runs where:
   This computer    the host plugin (Pi, Claude Code, Codex CLI or DSH), the audio sidecar
                    (Rust; microphone, speaker, echo cancellation) and the browser client's
                    page server. This script builds all of these.
+  Coding tasks     Your coding agent uses its own model and account. If it already answers
+                   typed questions, reuse that setup. For subscription and API key options
+                   by host, see docs/get-started/install.md (Configure your coding agent).
+                   Browser-only voice Q&A can skip this.
   Remote, cloud    gpt-live-1-codex, the default voice model: OpenAI's service, signed in with
                    the ChatGPT account you use for Codex. No GPU needed.
   Remote, your GPU amphionlive-1 (AmphionLive-V1): a model server on an NVIDIA GPU node with

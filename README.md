@@ -125,6 +125,10 @@ docs/get-started/from-source.md, run the installer’s dry run
 for my host, then carry out the setup. Ask before using sudo
 or editing my shell profile.
 
+For delegated tasks, reuse my coding agent's current model and account.
+If it needs setup, show me where to sign in or enter my provider's API key.
+Skip the coding agent setup for browser-only voice Q&A.
+
 Verify that the plugin loads or the browser client opens. DSH
 is a desktop app: ask me to quit and reopen it and check its
 Plugins page, rather than operating its window.
@@ -170,7 +174,14 @@ The [full install guide](docs/get-started/from-source.md) has per-host setup and
 | A hosted AmphionLive server | Its address and a personal key (SK), made on that server under **Settings → Account → API / SK** | [Hosted front end](docs/get-started/hosts/web.md#use-a-hosted-front-end-from-your-own-computer) |
 | A cloud realtime model (agent plugins only) | An OpenAI or DashScope API key, or the ChatGPT voice login | [Voice frontends](docs/user-guide/voice-frontends.md) |
 
-**3. Start talking.**
+**3. Connect your coding agent (optional).** If your agent already answers typed questions, AmphionLive can
+delegate tasks to it using its current model and account. Claude Code can use your
+Claude subscription or an Anthropic API key, and Codex CLI can use your ChatGPT plan or an OpenAI API key.
+In Pi, choose a supported subscription or provider key with `/login`. In DSH, configure your provider under
+**Settings → Models**. Usage follows the plan or API account you select in the agent. For browser-only voice
+Q&A, skip this step. [Backend setup by host](docs/get-started/install.md#configure-your-coding-agent)
+
+**4. Start talking.**
 
 ```bash
 amphionlive                              # opens Local setup in your browser (--no-open only prints the links)

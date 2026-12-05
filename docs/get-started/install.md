@@ -82,13 +82,32 @@ pactl info | grep "Server Name"                   # Linux: names the PulseAudio 
 If `pactl info` (from `pulseaudio-utils`) fails, see
 [No sound server](troubleshooting.md#no-sound-server).
 
+### Configure your coding agent
+
+Your voice model handles the conversation. When you ask it to do work in your project,
+your coding agent runs the task with its selected model. If the agent already answers a typed
+question, reuse that setup. Otherwise follow the steps for your host.
+
+| Host | Where to configure the backend model and account |
+| --- | --- |
+| Claude Code | Start `claude` and sign in with a Claude plan that includes Claude Code, or configure `ANTHROPIC_API_KEY` for API billing. Use `/model` to pick a model. [Claude Code authentication](https://code.claude.com/docs/en/authentication) |
+| Codex CLI | Run `codex login` for a ChatGPT plan with Codex access. For API billing, pass your OpenAI key to `codex login --with-api-key` on standard input. Check with `codex login status` and choose a model with `/model` inside Codex. [Codex authentication](https://developers.openai.com/codex/auth/) |
+| Pi | In Pi, use `/login` to sign in with a supported subscription or enter your provider's API key, then choose that provider's model with `/model`. [Pi quick start](https://docs.pi.dev/latest/quickstart) |
+| DSH | Open **Settings → Models** in DSH. For DeepSeek, save your DeepSeek API key and select a model in the conversation. If another provider is already configured, you can select its model there. [DSH model settings](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/providers.md) |
+
+Delegated tasks count toward the plan or API account configured in the host. For example,
+with a self-hosted AmphionLive voice model and Claude Code signed in through your subscription,
+speech runs on your hardware and coding tasks use your Claude plan. Browser-only voice Q&A
+needs just the voice model.
+
 ## 3. Sign in for voice
 
 The default voice frontend is the ChatGPT voice login: the voice model `gpt-live-1-codex`,
 signed in with the ChatGPT account you use for Codex, whose usage voice sessions count
 toward. The coding agent keeps its host's model. To use another voice model, such as one
 reached with an OpenAI Realtime API key, [configure a frontend](../user-guide/voice-frontends.md)
-and skip this step.
+and skip this step. If Codex CLI already uses an API key for coding, choosing a self-hosted
+AmphionLive or API-key voice frontend lets you keep that Codex login.
 
 ### Sign in from Pi
 
