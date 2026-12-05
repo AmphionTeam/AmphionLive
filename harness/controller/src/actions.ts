@@ -47,7 +47,7 @@ export interface LiveAction {
 /**
  * The `/live` actions completion and the usage line offer. Bare `/live` turns voice on or
  * off, and `setup` holds every switch; the forms left out here (`start`, `stop`, `toggle`,
- * `status`, `voice`, each switch with `on` or `off`, `qa`, `delegation`) still run.
+ * `status`, each switch with `on` or `off`, `qa`, `delegation`) still run.
  */
 export function liveActions(shell: ActionShell): LiveAction[] {
   const {talk} = shell;
@@ -57,6 +57,7 @@ export function liveActions(shell: ActionShell): LiveAction[] {
     {value: 'unmute', description: text('action.unmute')},
     {value: 'setup', description: text('action.setup')},
     {value: 'devices', description: text('action.devices')},
+    {value: 'voice', description: text('action.voice')},
     {value: 'config', description: text('action.config')},
     {value: 'login', description: text('action.login')},
     {value: 'logout', description: text('action.logout')},
