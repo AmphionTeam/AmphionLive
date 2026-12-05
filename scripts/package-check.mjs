@@ -283,9 +283,13 @@ try {
   const tarballs = join(temporaryRoot, 'tarballs');
   await mkdir(tarballs);
   for (const folder of await readdir(staged)) {
-    const output = run(npm, ['pack', '--pack-destination', tarballs], join(staged, folder));
-    const data = await readFile(join(tarballs, output.split(/\r?\n/).at(-1)));
+    const [packed] = JSON.parse(run(npm, ['pack', '--json', '--pack-destination', tarballs], join(staged, folder)));
+    const data = await readFile(join(tarballs, packed.filename));
     const manifest = JSON.parse(await readFile(join(staged, folder, 'package.json'), 'utf8'));
+    assert.equal(manifest.license, 'Apache-2.0');
+    for (const file of ['LICENSE', 'NOTICE']) {
+      assert.ok(packed.files.some(entry => entry.path === file), `${manifest.name} must ship ${file}`);
+    }
     records.set(manifest.name, {
       manifest,
       id: `${records.size}.tgz`,

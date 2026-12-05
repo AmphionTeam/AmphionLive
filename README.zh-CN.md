@@ -166,7 +166,7 @@ amphionlive                              # 在浏览器中打开本机配置（�
 | [AmphionLive-1.0-0.6B][model-0.6b] | Qwen3-0.6B | 英文、中文 | 仅 GPU | 研究用：技术报告中的规模与消融对照 |
 
 - **GPU 服务器**：任何尺寸都建议一张 40 GB 以上显存的 NVIDIA GPU；9B 的 Thinker 约占 25 GB，Talker 约占 10 GB。指南：[我们的服务](model_serving/README.md) · [SGLang-Omni](docs/models/amphionlive1/sglang-omni.md)。
-- **Mac**：MLX 4-bit 权重包支持 1.7B、4B 和 9B；0.6B 没有 Mac 版本。权重包目前是 Hugging Face 私有仓库，登录、下载和离线运行步骤见 [Mac 快速上手](mac/README.md#quick-start)。
+- **Mac**：可在 Hugging Face 公开下载 1.7B、4B 和 9B 的 MLX 4-bit 权重包，离线运行步骤见 [Mac 快速上手](mac/README.md#quick-start)。
 - **四个尺寸**共用一个 Talker：[AmphionLive-1.0-Talker][talker-link]，并都有两种模式：`amphionlive-1` 把任务委派给你的智能体，`amphionlive-1-qa` 只做语音问答。
 
 智能体插件也支持云端语音模型：OpenAI Realtime（WebRTC 或 WebSocket）和通义千问 Qwen Audio Realtime（DashScope）。Azure OpenAI
@@ -212,19 +212,19 @@ AmphionLive 是 [Amphion][amphion-link] 的一部分。欢迎来 [Amphion Discor
 
 ## 许可证
 
-代码采用 MIT 许可证，见 [LICENSE](LICENSE)。第三方组件保留各自的许可证，例如 DSH 宠物动画（`harness/hosts/dsh/assets/pet/LICENSE.dsh-pet`）。Hugging Face 上的模型权重以各模型卡中的许可证为准。标志字体为 Google Sans 和 Barlow，均采用 SIL Open Font License。
+AmphionLive 的代码和模型权重采用 [Apache License 2.0](LICENSE)。各模型卡列出了上游组件的许可条款。[DSH 宠物动画](harness/hosts/dsh/assets/pet/LICENSE.dsh-pet) 保留原许可证。标志使用的 Google Sans 和 Barlow 字体均采用 SIL Open Font License。
 
 [amphion-link]: https://github.com/open-mmlab/Amphion
 [discord-link]: https://discord.com/invite/drhW7ajqAG
 [pi-link]: https://www.npmjs.com/package/@earendil-works/pi-coding-agent
 [license-link]: ./LICENSE
-[license-shield]: https://img.shields.io/badge/License-MIT-58a6ff?style=flat-square&labelColor=000000
+[license-shield]: https://img.shields.io/badge/License-Apache_2.0-58a6ff?style=flat-square&labelColor=000000
 [hf-link]: https://huggingface.co/AmphionLive
 [hf-shield]: https://img.shields.io/badge/Hugging_Face-AmphionLive-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white
-[model-9b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-9B-14ksteps
-[model-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B-14ksteps
-[model-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B-16ksteps
-[model-0.6b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-0.6B-14ksteps
+[model-9b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-9B
+[model-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B
+[model-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B
+[model-0.6b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-0.6B
 [mlx-9b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-9B-MLX-4bit
 [mlx-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B-MLX-4bit
 [mlx-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B-MLX-4bit

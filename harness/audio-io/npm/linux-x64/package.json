@@ -2,7 +2,7 @@
   "name": "@amphionteam/livecode-voice-linux-x64",
   "version": "0.2.1",
   "description": "Linux x64 binary for the LiveCode audio engine",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "os": [
     "linux"
   ],

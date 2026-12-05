@@ -1,6 +1,6 @@
 {
   "name": "@amphionlive/provider-amphionlive1",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "version": "0.1.0",
   "description": "Voice frontend for AmphionLive-V1, the full-duplex model served from model_serving/: delegation and Q&A modes over 80 ms frames",
   "type": "module",

@@ -99,6 +99,14 @@ async function writeJson(path, value) {
   await writeFile(path, `${JSON.stringify(value, null, 2)}\n`);
 }
 
+async function writeReleaseManifest(target, manifest) {
+  for (const file of ['LICENSE', 'NOTICE']) {
+    await cp(join(repositoryRoot, file), join(target, file));
+    manifest.files.push(file);
+  }
+  await writeJson(join(target, 'package.json'), manifest);
+}
+
 const packageOf = specifier =>
   specifier.startsWith('@')
     ? specifier.split('/').slice(0, 2).join('/')
@@ -211,6 +219,7 @@ export async function stagePlugin(id, out) {
 
   const manifest = {
     ...common(plugin.name, source.version, plugin.description, plugin.dir),
+    license: source.license,
     type: 'module',
     engines: source.engines,
   };
@@ -260,7 +269,7 @@ export async function stagePlugin(id, out) {
     'dist',
     ...new Set(Object.keys(plugin.copy).map(path => path.split('/')[0])),
   ].filter(path => path !== 'README.md');
-  await writeJson(join(target, 'package.json'), manifest);
+  await writeReleaseManifest(target, manifest);
   return manifest;
 }
 
@@ -289,7 +298,7 @@ export async function stageVoice(out) {
       binary,
       bin,
     };
-    await writeJson(join(target, 'package.json'), manifest);
+    await writeReleaseManifest(target, manifest);
     staged.push(manifest);
   }
   return staged;

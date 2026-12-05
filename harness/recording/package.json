@@ -1,6 +1,6 @@
 {
   "name": "@amphionlive/recording",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "version": "0.1.0",
   "description": "Session recording for the harness: voice logs, recorded sessions and their export as datasets",
   "type": "module",

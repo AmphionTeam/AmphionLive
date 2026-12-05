@@ -1,6 +1,6 @@
 {
   "name": "amphionlive",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "version": "0.1.0",
   "description": "AmphionLive: a framework for full-duplex voice conversations, real-time interaction and agent integration",
   "private": true,

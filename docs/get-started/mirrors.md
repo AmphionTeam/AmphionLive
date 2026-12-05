@@ -168,9 +168,9 @@ Nothing persists; `bash scripts/setup_env.sh` then finds the environment and goe
 ## Hugging Face models (GPU node)
 
 The model server downloads its checkpoints and shared components from Hugging Face.
-Use the official Hub endpoint and an account with access for the private AmphionLive checkpoints
-and shared TS004 Talker. The [serving guide](../../model_serving/README.md#the-checkpoint) lists the
-files for a merged release. For public downloads, `hf` reads `HF_ENDPOINT`:
+The AmphionLive checkpoints and shared Talker are public. The
+[serving guide](../../model_serving/README.md#the-checkpoint) lists the files for a merged release.
+To download through a mirror, set `HF_ENDPOINT` for `hf`.
 
 ```bash
 export HF_ENDPOINT=https://hf-mirror.com
@@ -179,8 +179,7 @@ hf download XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B --local-dir /data/models/MiMo-V
 
 Undo: `unset HF_ENDPOINT`. For a permanent setting, add the `export` line to the GPU node's
 shell profile and remove it to undo. hf-mirror.com is a community mirror. With a mirror URL
-set, authentication tokens are sent to that mirror. Unset `HF_ENDPOINT` before authenticating
-or downloading the private AmphionLive files.
+set, authentication tokens are sent to that mirror. Unset `HF_ENDPOINT` before authenticating to the official Hub.
 
 ## GitHub
 
