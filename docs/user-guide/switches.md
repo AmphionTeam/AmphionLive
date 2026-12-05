@@ -192,7 +192,7 @@ files go"). `/live export` (internal) writes a past session to JSON
 | Push-to-talk | Hold or tap **F8** (`LIVECODE_PTT_KEY`) | `/live talk` says one thing | Ask for `talk` to say one thing | Hold or tap **F8** while the DSH window has focus (`LIVECODE_PTT_KEY`: `F1` to `F12`); also the mic button |
 | Draft mode | In the editor | In the prompt | No: `draft on` is refused, and a kept `draft on` blocks `start`, `toggle` and `talk` until `draft off` | No |
 | Agent notices | `livecode_say` tool | `say` tool | `say` tool; each tool used by typed work is also spoken as `Using tool: <name>` | No |
-| Connect only when needed | Yes, with a standby status line | Yes, with a standby prompt footer | Yes, without a status display | No |
+| Connect only when needed | Yes, with a standby status line | Yes, with a standby status line above the prompt | Yes, without a status display | No |
 | Typed input | Text and images from the editor | Text from the prompt | Only text and images you ask AmphionLive to pass on | Plain text from the composer |
 | Remember | Yes | Yes | Yes | No: push-to-talk and recording reset when DSH or the plugin restarts |
 | `/live setup` | A list | A list in a pane | A form without draft mode; needs MCP elicitation | No |

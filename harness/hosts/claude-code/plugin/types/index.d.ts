@@ -23,7 +23,7 @@ export type LiveCodeDialog = {
 declare module 'claude-code' {
   interface PluginState {
     amphionlive: {
-      /** AmphionLive's part of the prompt footer; null while voice is off. */
+      /** AmphionLive's status line above the prompt; null while voice is off. */
       footer: string | null;
       dialog: LiveCodeDialog | null;
     };

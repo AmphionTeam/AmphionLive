@@ -69,6 +69,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "amphionlive-voice"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64",
+ "bytes",
+ "cpal",
+ "flacenc",
+ "hound",
+ "opus",
+ "ringbuf",
+ "rubato",
+ "serde",
+ "serde_json",
+ "sonora",
+ "tokio",
+ "webrtc",
+]
+
+[[package]]
 name = "anyhow"
 version = "1.0.104"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1250,26 +1270,6 @@ name = "litemap"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
-
-[[package]]
-name = "amphionlive-voice"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "base64",
- "bytes",
- "cpal",
- "flacenc",
- "hound",
- "opus",
- "ringbuf",
- "rubato",
- "serde",
- "serde_json",
- "sonora",
- "tokio",
- "webrtc",
-]
 
 [[package]]
 name = "lock_api"

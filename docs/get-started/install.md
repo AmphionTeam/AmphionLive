@@ -272,7 +272,7 @@ AmphionLive interrupts itself.
 | Host | Start | Check | Stop |
 | --- | --- | --- | --- |
 | Pi | `pi` in any project; `/live devices`; `/live` or **Ctrl+Shift+L** | status line: `● AmphionLive` with a level meter | `/live` or **Ctrl+C** |
-| Claude Code | started with AmphionLive loaded as in step 4; `/live devices`; `/live` | prompt footer: `● AmphionLive listening` | `/live`, or **Ctrl+C** when interrupting a turn |
+| Claude Code | started with AmphionLive loaded as in step 4; `/live devices`; `/live` | line above the prompt: `● AmphionLive listening` | `/live`, or **Ctrl+C** when interrupting a turn |
 | Codex CLI | a new session after trusting the hooks; `$live devices`; `$live` or `$live start` | Codex CLI calls the `live` tool, then `listen` | `$live` again, `$live stop`, or **Ctrl+C** during the voice turn |
 | DSH | open a conversation; click the desktop pet; allow microphone access if asked | replies in a speech bubble above the pet | **Ctrl+C** in the active conversation or voice window, or `/live stop` |
 

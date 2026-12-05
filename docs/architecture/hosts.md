@@ -21,7 +21,7 @@ optional members switch features off where a host lacks them.
 | --- | --- | --- |
 | `getCodexCredential()` | The ChatGPT voice login token | Only by the controller (and DSH's controller), for a voice start with no frontend configured |
 | `readContext()` | Recent conversation, oldest first, untrimmed: core fits it into 5000 tokens for the voice model and 6000 characters for a draft cleanup | At session start, and when draft mode cleans up a draft |
-| `submit(submission)` | Hand one instruction to the coding agent and resolve to the task id that will report it. `mode` is `new`, `steer` (picked up after the current step) or `interrupt` (stop the step now and redirect); `context` holds the last 12 voice turns, `images` the images it names | For every delegation that is not a stop phrase, control word, command or draft |
+| `submit(submission)` | Hand one instruction to the coding agent and resolve to the task id that will report it. `mode` is `new`, `steer` (picked up after the current step) or `interrupt` (stop the step now and redirect); `context` holds the voice turns no earlier delegation carried (at most the last 12), `images` the images it names | For every delegation that is not a stop phrase, control word, command or draft |
 | `listCommands()` | The host's slash commands | Nothing in core or the controller calls it |
 | `runCommand(text)` | Run `text` as a host command, or return false so it is submitted as a task | For a delegation that starts with `/` |
 | `cancel(taskId)` | Stop AmphionLive's own task and report it as `task.failed` with `aborted: true` | For a stop phrase or `cancel` |
@@ -105,7 +105,7 @@ Claude Code runs plugin code without Node, so `harness/hosts/claude-code` has tw
   only files inside `plugin/` and the `claude-code` runtime, so it keeps its own copies of
   the controller's `/live` tables (`LIVE_ACTIONS`, `DIALOG_ACTIONS`, `CONFIG_KEYS`), which
   change together with `harness/controller/src/actions.ts`.
-  It registers `/live` and the `say` tool, draws AmphionLive's part of the prompt footer and
+  It registers `/live` and the `say` tool, draws AmphionLive's status line above the prompt and
   the dialog pane, edits the prompt box for drafts, offers typed prompts to the host, and
   relays the agent's turns, steps and tools while the host asks for them.
 - **The host**, `src/host.ts` (bin `amphionlive-claude-host`), a Node process the mod spawns.
@@ -127,7 +127,7 @@ Claude Code runs plugin code without Node, so `harness/hosts/claude-code` has tw
 | `setVoiceApprovals` | Not implemented |
 | `summarizeText` | A `summarize` request: one completion on the session's model |
 | `complete` | A `complete` request on `completionModel`: `haiku` by default, or `draft.model` |
-| `ui` | AmphionLive's part of the prompt footer, settled exchanges as conversation rows, notices as toasts or conversation lines; no approval card. `showDraft` sends `compose`, and the mod edits the prompt box |
+| `ui` | AmphionLive's status line above the prompt, settled exchanges as conversation rows, notices as toasts or conversation lines; no approval card. `showDraft` sends `compose`, and the mod edits the prompt box |
 | `watchDraft` | The mod's `draft` events, sent when the prompt box turns empty or non-empty |
 | Voice guidance | The mod adds its copy, `VOICE_GUIDANCE`, as a prompt section while `ModSwitches.guidance` is on |
 

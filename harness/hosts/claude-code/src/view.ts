@@ -1,4 +1,4 @@
-// The voice session in Claude Code: a line of the prompt footer, and transcript lines.
+// The voice session in Claude Code: a status line above the prompt, and transcript lines.
 import type {Caption, ExchangeLine, LiveState, LiveStatus} from '@amphionlive/core';
 import {text} from './messages.js';
 
@@ -39,8 +39,8 @@ export interface FooterView {
 }
 
 /**
- * AmphionLive's part of the prompt footer, one line after the engine's own items
- * (`⏵⏵ auto mode on · 1 shell · ● AmphionLive listening ▃ · › fix the tests`):
+ * AmphionLive's status line, drawn just above the prompt
+ * (`● AmphionLive listening ▃ · › fix the tests`):
  * a state mark and word, one level meter for whichever side is audible, what
  * the person can do, and the speech in progress. Null when voice is off.
  */

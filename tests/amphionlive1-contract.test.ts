@@ -120,6 +120,8 @@ it('submits model delegations as literal steers with or without a legacy kind', 
         ],
       })
     );
+    // Later delegations carry only turns the agent has not seen, here none.
+    expect(submit).toHaveBeenNthCalledWith(2, expect.objectContaining({context: []}));
     expect(audio.setSpeakerSuppressed).not.toHaveBeenCalled();
     for (const [index, {text}] of calls.entries()) {
       expect(submit).toHaveBeenNthCalledWith(
