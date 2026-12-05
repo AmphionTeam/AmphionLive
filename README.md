@@ -184,17 +184,19 @@ the page itself.
 
 ## Models
 
-| Model | Base text LLM | Speaks | Mac bundle and memory | Best for |
-| --- | --- | --- | --- | --- |
-| [AmphionLive-1.0-9B][model-9b] | MiMo-V2.6-Distill-Qwen-9B | English, Chinese | [MLX 4-bit][mlx-9b], about 8.1 GB | The strongest: tool calls and coding agents |
-| [AmphionLive-1.0-4B][model-4b] | Qwen3-4B | English, Chinese | [MLX 4-bit][mlx-4b], about 5.5 GB | Close to 9B in conversation, lighter |
-| [AmphionLive-1.0-1.7B][model-1.7b] | Qwen3-1.7B | English, Chinese | [MLX 4-bit][mlx-1.7b], about 4.2 GB | Voice chat on small GPUs and Macs |
-| [AmphionLive-1.0-0.6B][model-0.6b] | Qwen3-0.6B | English, Chinese | GPU only | Research: the report's scaling and ablation variant |
+All four models are multilingual.
 
-- **On a GPU server**, plan one NVIDIA GPU with 40 GB or more for any size; the 9B Thinker takes about 25 GB and the
-  Talker about 10 GB. Guides: [our server](model_serving/README.md) · [SGLang-Omni](docs/models/amphionlive1/sglang-omni.md).
-- **On a Mac**, download the public 1.7B, 4B or 9B MLX 4-bit bundle and follow the
-  [Mac quick start](mac/README.md#quick-start) for offline use.
+| Model | Base text LLM | NVIDIA GPU peak VRAM | Mac bundle and peak memory | Best for |
+| --- | --- | --- | --- | --- |
+| [AmphionLive-1.0-9B][model-9b] | MiMo-V2.6-Distill-Qwen-9B | 28.4 GiB | [MLX 4-bit][mlx-9b], about 8.1 GB | Strongest for tool calls and coding agents |
+| [AmphionLive-1.0-4B][model-4b] | Qwen3-4B | 19.9 GiB | [MLX 4-bit][mlx-4b], about 5.5 GB. **Recommended for 16 GB Macs.** | Close to 9B in conversation, lighter |
+| [AmphionLive-1.0-1.7B][model-1.7b] | Qwen3-1.7B | 15.2 GiB | [MLX 4-bit][mlx-1.7b], about 4.2 GB | Voice chat on small GPUs and Macs |
+| [AmphionLive-1.0-0.6B][model-0.6b] | Qwen3-0.6B | 13.1 GiB (earlier checkpoint) | GPU only | Scaling and ablation research |
+
+- **GPU VRAM** was measured end to end for one BF16 voice session on a single A100 80 GB, including the shared Talker.
+  Allow extra memory for concurrent sessions. See the [serving guide](model_serving/README.md) or [SGLang-Omni guide](docs/models/amphionlive1/sglang-omni.md).
+- **Mac memory** was measured on an M3 Pro using the Qwen3-TTS backend. To download and run a public MLX bundle, follow the
+  [Mac quick start](mac/README.md#quick-start).
 - **All four sizes** share one Talker, [AmphionLive-1.0-Talker][talker-link], and serve two modes: `amphionlive-1`
   hands tasks to your agent, and `amphionlive-1-qa` is voice-only Q&A.
 
