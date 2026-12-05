@@ -105,7 +105,7 @@ Claude Code runs plugin code without Node, so `harness/hosts/claude-code` has tw
   only files inside `plugin/` and the `claude-code` runtime, so it keeps its own copies of
   the controller's `/live` tables (`LIVE_ACTIONS`, `DIALOG_ACTIONS`, `CONFIG_KEYS`), which
   change together with `harness/controller/src/actions.ts`.
-  It registers `/live` and the `say` tool, draws AmphionLive's part of the prompt footer and
+  It registers `/live` and the `say` tool, draws AmphionLive's status line above the prompt and
   the dialog pane, edits the prompt box for drafts, offers typed prompts to the host, and
   relays the agent's turns, steps and tools while the host asks for them.
 - **The host**, `src/host.ts` (bin `amphionlive-claude-host`), a Node process the mod spawns.
@@ -127,7 +127,7 @@ Claude Code runs plugin code without Node, so `harness/hosts/claude-code` has tw
 | `setVoiceApprovals` | Not implemented |
 | `summarizeText` | A `summarize` request: one completion on the session's model |
 | `complete` | A `complete` request on `completionModel`: `haiku` by default, or `draft.model` |
-| `ui` | AmphionLive's part of the prompt footer, settled exchanges as conversation rows, notices as toasts or conversation lines; no approval card. `showDraft` sends `compose`, and the mod edits the prompt box |
+| `ui` | AmphionLive's status line above the prompt, settled exchanges as conversation rows, notices as toasts or conversation lines; no approval card. `showDraft` sends `compose`, and the mod edits the prompt box |
 | `watchDraft` | The mod's `draft` events, sent when the prompt box turns empty or non-empty |
 | Voice guidance | The mod adds its copy, `VOICE_GUIDANCE`, as a prompt section while `ModSwitches.guidance` is on |
 

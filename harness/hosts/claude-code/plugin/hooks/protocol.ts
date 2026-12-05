@@ -73,7 +73,7 @@ export type HostMessage =
   | {type: 'ready'; socket: string; version: number; language?: string}
   /** A line in the conversation the person sees and the model never reads. */
   | {type: 'log'; text: string}
-  /** AmphionLive's part of the prompt footer, one line; null hides it. */
+  /** AmphionLive's status line above the prompt; null hides it. */
   | {type: 'footer'; text: string | null}
   | {type: 'switches'; switches: ModSwitches}
   | {type: 'notify'; text: string; level: 'info' | 'warning' | 'error'}

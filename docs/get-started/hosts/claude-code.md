@@ -7,8 +7,8 @@ work goes to Claude in the same conversation. Install it with
 [voice](../../user-guide/voice.md) and [switches](../../user-guide/switches.md), and how the
 plugin is built in [hosts.md](../../architecture/hosts.md#claude-code-mod-and-host).
 
-The plugin is a hooks module (the mod), which adds `/live`, AmphionLive's part of the prompt
-footer and Claude's `say` tool, plus a host process that holds the microphone, the speaker
+The plugin is a hooks module (the mod), which adds `/live`, AmphionLive's status line above the
+prompt and Claude's `say` tool, plus a host process that holds the microphone, the speaker
 and the voice model.
 
 ## Install
@@ -31,7 +31,7 @@ that loads hooks modules.
    ([Sign in for Claude Code, Codex CLI and DSH](../install.md#sign-in-for-claude-code-codex-cli-and-dsh)).
 2. Optional, while voice is off: `/live devices` picks the microphone and speaker.
 3. Run `/live`. The first `/live` of a session starts the host process, and the mod waits
-   up to 20 s for it. The footer shows `◌ AmphionLive connecting…`, then
+   up to 20 s for it. The status line above the prompt shows `◌ AmphionLive connecting…`, then
    `● AmphionLive listening`. A slow host brings a toast; one that cannot start gets a reply
    with the reason and how to update the plugin
    ([troubleshooting](../troubleshooting.md#claude-code)).
@@ -76,8 +76,8 @@ AmphionLive gives Claude one tool:
 
 ## What you see
 
-**Prompt footer.** One dim line after Claude Code's own items, while voice is on:
-`⏵⏵ auto mode on · 1 shell · ● AmphionLive listening ▃ · › fix the tests`.
+**Status line.** One dim line just above the prompt box, while voice is on:
+`● AmphionLive listening ▃ · › fix the tests`. A survey takes that place while it shows.
 
 | Mark and word | Meaning |
 | --- | --- |
@@ -90,7 +90,7 @@ AmphionLive gives Claude one tool:
 Then, when they apply: `mic muted`, `/live talk to talk` (push-to-talk, not talking),
 `talking`, `draft in the prompt · Enter to send`, `Claude working`, a short reason, and up
 to 80 characters of speech in progress after `›` for you or `✦` for the voice. An ended or
-failed session leaves its line for 10 s. With agent notices on and voice off, the footer
+failed session leaves its line for 10 s. With agent notices on and voice off, the status line
 reads `○ AmphionLive standby`, with `/live talk to talk` when push-to-talk is on.
 
 **Conversation rows.** Each line of the voice conversation appears as a `livecode:` row:

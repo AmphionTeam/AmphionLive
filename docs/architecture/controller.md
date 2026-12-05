@@ -188,7 +188,7 @@ session runs turns it into the other kind.
 `notify on` turns push-to-talk on and starts voice as
 [switches.md](../user-guide/switches.md#agent-notices) describes; from `/live setup` it does
 not wait for the connection. While `notify` is on and no session runs,
-`setStandby(true, ptt)` shows Pi's standby footer or Claude Code's standby prompt footer;
+`setStandby(true, ptt)` shows Pi's standby footer or Claude Code's standby status line above the prompt;
 the Codex CLI adapter shows none.
 
 ## `HostShell`: what each host supplies

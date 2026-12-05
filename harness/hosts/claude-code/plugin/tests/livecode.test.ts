@@ -285,36 +285,33 @@ test("opens the dialog pane from the person's command and keeps it between quest
   host.exit();
 });
 
-test("adds AmphionLive's state to the prompt footer, after the engine's own items", async ($, on) => {
+test("shows AmphionLive's state just above the prompt", async ($, on) => {
   const host = fakeHost(on, [READY]);
-  const tails: Array<string | undefined> = [];
-  on('ui.render', {component: 'PromptHint'}, (_$, e) => {
-    tails.push(e.props.tail);
-    return {type: 'Text', props: {}, children: [e.props.hint]} as never;
-  });
-  const hint = () =>
-    $.ui.render({
-      component: 'PromptHint',
+  const band = async (hasSurvey = false) => {
+    const tree = (await $.ui.render({
+      component: 'AbovePrompt',
       surface: 'terminal',
-      props: {isDraft: false, isWorking: false, hint: '⏵⏵ auto mode on · 1 shell'},
-    } as never);
+      props: {hasSurvey, isWorking: false, maxRows: 10},
+    } as never)) as {children?: unknown[]} | null | undefined;
+    return tree?.children?.join('') ?? null;
+  };
   await $.session.start(START);
   await $.command.run({command: 'live', args: 'start'} as never);
   await host.settle();
-  await hint();
+  const shown = [await band()];
   host.write({type: 'footer', text: '● AmphionLive listening ▃'});
   await host.settle();
-  await hint();
+  shown.push(await band(), await band(true));
   host.write({type: 'footer', text: null});
   await host.settle();
-  await hint();
+  shown.push(await band());
   // Voice stopping: the last footer wins however the writes interleave.
   host.write({type: 'footer', text: '● AmphionLive listening ▅'});
   host.write({type: 'footer', text: '◌ AmphionLive stopping…'});
   host.write({type: 'footer', text: null});
   await host.settle();
-  await hint();
-  expect(tails).toEqual([undefined, ' · ● AmphionLive listening ▃', undefined, undefined]);
+  shown.push(await band());
+  expect(shown).toEqual([null, '● AmphionLive listening ▃', null, null, null]);
   host.exit();
 });
 

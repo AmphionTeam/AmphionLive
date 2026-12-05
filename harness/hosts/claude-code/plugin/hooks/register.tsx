@@ -797,12 +797,12 @@ export const register: Register = on => {
 
   // ---- Drawing ---------------------------------------------------------------------
 
-  // AmphionLive's state rides the prompt footer, after the engine's own items, as one dim line.
-  on('ui.render', {component: 'PromptHint'}, async ($, e, next) => {
+  // AmphionLive's state shows as one dim line just above the prompt; a survey takes the band.
+  on('ui.render', {component: 'AbovePrompt'}, async ($, e, next) => {
     const text = await read($, footer);
-    if (!text) return next(e);
-    const tail = e.props.tail ? `${e.props.tail} · ${text}` : ` · ${text}`;
-    return next({...e, props: {...e.props, tail}});
+    if (!text || e.props.hasSurvey) return next(e);
+    const {Text} = $.ui.resolve(e);
+    return <Text dimColor>{text}</Text>;
   });
 
   on('ui.render', {component: 'Pane', requestId: DIALOG_PANE}, async ($, e) => {

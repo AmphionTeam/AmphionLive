@@ -32,7 +32,7 @@ and the code in `src/`.
 | --- | --- |
 | `.claude-plugin/plugin.json` | The plugin manifest |
 | `hooks/hooks.json` | Names the hooks module, `register.tsx` |
-| `hooks/register.tsx` | The mod: `/live` and its completions, AmphionLive's line in the prompt footer and the `say` tool. It starts the host on the first `/live` |
+| `hooks/register.tsx` | The mod: `/live` and its completions, AmphionLive's status line above the prompt and the `say` tool. It starts the host on the first `/live` |
 | `hooks/protocol.ts`, `hooks/messages.ts` | The wire between the mod and the host, and the mod's English and Chinese words |
 | `amphionlive-claude-host` (`src/host.ts`) | The host process: the microphone, the speaker, the voice model and the shared controller |
 

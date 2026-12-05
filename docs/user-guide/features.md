@@ -83,9 +83,9 @@ serving needs user ASR enabled to include what you said.
 
 | Feature | Pi | DSH | Claude Code | Codex CLI |
 | --- | --- | --- | --- | --- |
-| Live captions | Above the input box | Speech bubble above the pet; full text in the voice window | In the prompt footer | None; each AmphionLive tool result carries the current caption |
+| Live captions | Above the input box | Speech bubble above the pet; full text in the voice window | In the status line above the prompt | None; each AmphionLive tool result carries the current caption |
 | Voice exchange history | In the chat | In the voice window, paged | In the chat, as rows under the `livecode` plugin name | In the chat, as Codex CLI relays the `listen` results |
-| Voice state | Status line | Pet animation; details in the voice window | Prompt footer | In every AmphionLive tool result; ask for it |
+| Voice state | Status line | Pet animation; details in the voice window | Status line above the prompt | In every AmphionLive tool result; ask for it |
 | Animated desktop pet with a speech bubble | n/a | Yes | n/a | n/a |
 | Pet mode or the character-free Plain mode | n/a | The pet's menu, the window button, or `/live mode pet` / `plain` | n/a | n/a |
 | API for an existing third-party pet | n/a | `amphionlive-dsh/pet-api` (experimental; [dsh-pet-api.md](../reference/dsh-pet-api.md)) | n/a | n/a |
