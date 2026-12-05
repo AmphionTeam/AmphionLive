@@ -166,7 +166,8 @@ Pi and DSH, **Ctrl+Shift+M** toggles it (in DSH, while its window has focus, or 
 pet's menu), and in Codex CLI you ask for `mute` or `unmute`. It works
 only while voice is on, every new session starts unmuted, and it applies on top of
 push-to-talk. While muted the voice model does not hear you and you cannot barge in;
-replies keep playing.
+replies keep playing. In Pi and Claude Code the status line names the way to mute while
+the microphone is open and the way to unmute while it is muted.
 
 ## Recording (internal)
 

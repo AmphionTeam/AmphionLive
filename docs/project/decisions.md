@@ -19,6 +19,46 @@ purpose.
 - Entries are not rewritten: a replaced decision gets a new entry, the old one a
   "Superseded by" line.
 
+## 2026-12-05: A short `/live` list, and hints that say how to mute and hang up
+
+- **Decision:** Completion and the usage line offer only `talk`, `mute`, `unmute`, `setup`,
+  `devices`, `config`, `login` and `logout`, plus the lab's `record`, `export` and `mode`;
+  the other forms (`start`, `stop`, `toggle`, `status`, `voice`, each switch with `on` or
+  `off`, `qa`, `delegation`) still run. The status line says how to mute while the
+  microphone is open and how to unmute while it is muted, and the first start a person
+  makes in a session says how to mute, hang up and change settings, naming a host's
+  shortcuts (`ActionShell.keys`) where it binds them. Codex CLI keeps its full action list
+  in the model-facing tool description.
+- **Why:** Completion offered 34 entries, many of them the same action twice or a switch
+  `/live setup` already holds, while nothing on screen told a person how to mute, unmute
+  or hang up once voice was on.
+- **Evidence:** #86 (`b258852`); `liveActions` in `harness/controller/src/actions.ts`;
+  `tests/live-actions.test.ts`, `tests/live-start-hint.test.ts`, `tests/locale.test.ts`.
+
+## 2026-12-05: Claude Code shows AmphionLive's status line above the prompt
+
+- **Decision:** The Claude Code mod draws AmphionLive's status line in the `AbovePrompt`
+  band, just above the input box, instead of appending it to the prompt footer; a survey
+  that holds the band takes precedence.
+- **Why:** At the end of the footer, after Claude Code's own items, the state was easy to
+  miss; above the prompt it sits with the conversation, as the project lead asked.
+- **Evidence:** #85 (`82584d6`); the `AbovePrompt` hook in
+  `harness/hosts/claude-code/plugin/hooks/register.tsx`;
+  `harness/hosts/claude-code/plugin/tests/livecode.test.ts`.
+
+## 2026-12-05: A delegation carries only the voice turns the agent has not seen
+
+- **Decision:** The orchestrator remembers the text each voice turn had when a delegation
+  carried it; a later delegation carries only turns no earlier one carried, or whose text
+  changed since (a partial that settled), at most the last 12. The first delegation of a
+  call still carries up to 12 turns. The hosted worker's `formatHostedVoiceDelegation`
+  is unchanged.
+- **Why:** Every delegation repeated the last 12 turns, so the coding agent read the same
+  conversation again in each prompt; the agent's own history already holds what earlier
+  delegations carried.
+- **Evidence:** #85 (`462f498`); `delegatedTurns` in `harness/core/src/orchestrator.ts`;
+  `tests/amphionlive1-contract.test.ts`.
+
 ## 2026-11-27: One interface language setting for every host, English and Chinese
 
 - **Decision:** Every interface people see offers English and Simplified Chinese, chosen by
