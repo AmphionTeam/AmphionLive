@@ -326,5 +326,5 @@ export class CodexHarnessAdapter implements ControlledHarness {
   }
 }
 
-/** The Codex CLI sign-in that stores its login where LiveCode reads it. */
+/** The Codex CLI sign-in that stores its login where AmphionLive reads it. */
 const CODEX_FILE_LOGIN = 'codex -c \'cli_auth_credentials_store="file"\' login';

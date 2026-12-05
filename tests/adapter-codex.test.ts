@@ -84,11 +84,11 @@ describe('Codex official-plugin handoff', () => {
     const plugin = JSON.parse(readFileSync(root + 'plugin/.codex-plugin/plugin.json', 'utf8'));
     const mcp = JSON.parse(readFileSync(root + 'plugin/.mcp.json', 'utf8'));
     expect(plugin).toMatchObject({
-      name: 'livecode-codex',
+      name: 'amphionlive-codex',
       skills: './skills',
       hooks: './hooks/hooks.json',
     });
-    expect(mcp.mcpServers.livecode.command).toBe('livecode-codex-host');
+    expect(mcp.mcpServers.amphionlive.command).toBe('amphionlive-codex-host');
     expect(manifest.bin.codex).toBeUndefined();
     expect(manifest.files).toEqual(['dist', 'doctor.mjs', 'plugin']);
   });

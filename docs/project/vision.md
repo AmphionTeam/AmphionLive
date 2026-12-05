@@ -1,15 +1,15 @@
 # Vision
 
-What LiveCode is, who it is for, what it will not become, and where it is going: the
+What AmphionLive is, who it is for, what it will not become, and where it is going: the
 position design and code reviews start from. The reasons are in the
 [decision log](decisions.md), the architecture direction in
 [design/voice-platform.md](../design/voice-platform.md), and the code layout in
 [architecture/overview.md](../architecture/overview.md).
 
-## What LiveCode is
+## What AmphionLive is
 
-LiveCode is the voice interface between people and agent harnesses. A person talks to a
-realtime voice model; LiveCode carries what they say, with everything the voice holds (the
+AmphionLive is the voice interface between people and agent harnesses. A person talks to a
+realtime voice model; AmphionLive carries what they say, with everything the voice holds (the
 request, corrections, urgency, timing), to an agent harness, and brings back what the
 agent did in a sentence or two. The harness keeps doing the work with its own model, tools
 and permissions.
@@ -20,8 +20,8 @@ It has two product lines that share one core:
 | --- | --- | --- |
 | For | Developers who work with a coding agent | Teams and companies that run their own agents |
 | What | Talk to the coding agent you already use | Make any agent harness reachable and drivable by voice, as a service |
-| Shape | One plugin per host: Pi, Claude Code, Codex CLI and DSH (the DeepSeek Harness desktop app), running on the user's machine | A hosted voice service in front (FlexiSLM or a cloud voice model, with sign-in) and an executor beside the customer's harness, with LiveCode's core in between |
-| Status | In `main`; v0.2.0 published for Pi, Claude Code, Codex CLI and DSH | Prototyped on branches: the hosted FlexiSLM gateway and mobile web client, and remote delegation; the open voice API is proposed ([design/voice-platform.md](../design/voice-platform.md)) |
+| Shape | One plugin per host: Pi, Claude Code, Codex CLI and DSH (the DeepSeek Harness desktop app), running on the user's machine | A hosted voice service in front (FlexiSLM or a cloud voice model, with sign-in) and an executor beside the customer's harness, with AmphionLive's core in between |
+| Status | In `main`; v0.2.2 published for Pi, Claude Code, Codex CLI and DSH | Prototyped on branches: the hosted FlexiSLM gateway and mobile web client, and remote delegation; the open voice API is proposed ([design/voice-platform.md](../design/voice-platform.md)) |
 
 ## How the two lines relate
 
@@ -65,7 +65,7 @@ It has two product lines that share one core:
 
 ## What it is not
 
-- **Not an agent framework.** LiveCode delegates: the harness plans the work and runs the
+- **Not an agent framework.** AmphionLive delegates: the harness plans the work and runs the
   tools.
 - **Not a published SDK, yet.** The workspace packages are not published; each host's
   package bundles them, and the contracts in `harness/core/src/types.ts` change often with
@@ -80,7 +80,7 @@ It has two product lines that share one core:
 
 ## What it will not do
 
-- **Change the host.** LiveCode uses each host's public plugin interfaces and never
+- **Change the host.** AmphionLive uses each host's public plugin interfaces and never
   patches, rebuilds or redistributes Pi, Claude Code, Codex CLI or DSH; DSH is verified in
   the official desktop client.
 - **Start the microphone on its own.** Voice starts on the user's command, key or a switch
@@ -100,7 +100,7 @@ It has two product lines that share one core:
 | Promise | Stable behavior for users of every host | Moves as fast as the research needs; marked "(internal)" in user docs |
 
 The split keeps research-only code out of what every coding user installs and loads
-([why](decisions.md#2026-10-24-research-code-moves-to-the-lab-package)). Recorded LiveCode
+([why](decisions.md#2026-10-24-research-code-moves-to-the-lab-package)). Recorded AmphionLive
 sessions become AmphionLive-V1's training data. Training data and benchmarks live in
 EmiliaDuplex; AmphionLive does not start a benchmark from CI or a pull request. Recording
 and data governance are in [recording/README.md](../recording/README.md).
@@ -108,7 +108,7 @@ and data governance are in [recording/README.md](../recording/README.md).
 ## Product principles
 
 - **It stays out of the way.** The agent keeps its model, tools, conversation and other
-  plugins; LiveCode adds a way to talk to it and a short note about the voice session in
+  plugins; AmphionLive adds a way to talk to it and a short note about the voice session in
   its instructions.
 - **It is extensible.** Work goes to the agent, so every tool, skill and plugin in the
   harness, the user's own included, is reachable by voice. A request that is one of the
@@ -125,12 +125,12 @@ and data governance are in [recording/README.md](../recording/README.md).
 - **Cheap to load.** A host session that never uses voice pays as little as possible.
   Heavy modules wait for the first `/live start`; the Claude Code host process starts on
   the first `/live`, `/live talk` or say tool call; CI compares every host's startup with
-  and without LiveCode.
+  and without AmphionLive.
 - **No model-facing behavior the trained model lacks.** FlexiSLM gets exactly the tools,
   event wording and pacing in its training data (`flexislm-contract.ts`, checked against a
   fixture generated from the training code); a change goes to the training data first.
-  LiveCode wires up the two tools the data has, `delegate` and `memory`, and adds none. The
-  cloud models' instructions in `harness/core/src/prompt.ts` are LiveCode's own and change
+  AmphionLive wires up the two tools the data has, `delegate` and `memory`, and adds none. The
+  cloud models' instructions in `harness/core/src/prompt.ts` are AmphionLive's own and change
   with those models.
 
 The architecture principles behind these, including no abstraction without a second
@@ -140,10 +140,10 @@ implementation, are in [architecture/overview.md](../architecture/overview.md#en
 
 | Track | Goal |
 | --- | --- |
-| Voice Coding V0 (v0.1 to v0.3) | All four hosts in a release: v0.1.0 shipped Pi, DSH and Claude Code, and v0.2.0 added Codex CLI. Reach the robustness of Codex's realtime voice mode, with CI and benchmarks for startup time and turn-taking latency. |
+| Voice Coding V0 (v0.1 to v0.3) | All four hosts in a release: v0.1.0 shipped Pi, DSH and Claude Code, and v0.2.2 added Codex CLI. Reach the robustness of Codex's realtime voice mode, with CI and benchmarks for startup time and turn-taking latency. |
 | Voice Coding V1 | Listen to the right person: follow the user's voice, ignore side conversations and background chatter, and handle several speakers and a wake word. Mix screen and image input into the conversation, let the voice model call the agent's tools, and add more speech and voice-model providers. |
 | HaaS | Label and version the surfaces a service speaks (the FlexiSLM frame protocol and the executor protocol), remove the coding-only assumptions from the shared contracts, offer a small local voice API (`say` and a non-destructive `events` stream, with consent per caller), and bring the hosted voice service and remote delegation from branches to a supported offering. |
-| Model | Full-Duplex-Coding-Bench as the LiveCode benchmark, and FlexiSLM as the LiveCode voice model (in training). Each capability is built in engineering first; LiveCode sessions then provide the data to train it into the model. |
+| Model | Full-Duplex-Coding-Bench as the AmphionLive benchmark, and FlexiSLM as the AmphionLive voice model (in training). Each capability is built in engineering first; AmphionLive sessions then provide the data to train it into the model. |
 
 The HaaS phases and open questions are in
 [design/voice-platform.md](../design/voice-platform.md). Milestones and issues are on the

@@ -142,7 +142,7 @@ export function cleanTools(tools, t = tables.en) {
   });
 }
 
-/** The folders added as workspaces, kept in one JSON file (mode 600) beside the LiveCode config. */
+/** The folders added as workspaces, kept in one JSON file (mode 600) beside the AmphionLive config. */
 class FolderStore {
   constructor(path, taken, home) {
     Object.assign(this, {path, taken, home, folders: undefined});

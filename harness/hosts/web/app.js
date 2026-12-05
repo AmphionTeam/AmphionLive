@@ -5002,7 +5002,7 @@ function installPrompt(host) {
     + `./scripts/install.sh --host ${host.id} --dry-run first, then carry out the setup. Ask before using sudo or editing `
     + 'my shell profile.',
     host.id === 'codex'
-      ? 'Run livecode-codex doctor --test in my project. Tell me which steps passed and exactly what to type in Terminal or Codex for anything still needed. Show me how to verify $live status, start a call with $live and hang up.'
+      ? 'Run amphionlive-codex doctor --test in my project. Tell me which steps passed and exactly what to type in Terminal or Codex for anything still needed. Show me how to verify $live status, start a call with $live and hang up.'
       : `Verify that the AmphionLive plugin loads in ${host.name}, then show me how to start a voice call (${host.start.at(-1)}).`]
     .join('\n\n');
 }

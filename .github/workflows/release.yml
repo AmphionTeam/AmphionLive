@@ -79,7 +79,7 @@ jobs:
         run: node scripts/stage-audio-platform.mjs --build
       - name: Check the glibc floor
         run: |
-          newest=$(objdump -T harness/audio-io/npm/linux-x64/bin/livecode-voice | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1)
+          newest=$(objdump -T harness/audio-io/npm/linux-x64/bin/amphionlive-voice | grep -o 'GLIBC_[0-9.]*' | sort -V | tail -1)
           echo "The sidecar needs $newest"
           if [ "$(printf '%s\n' "$newest" GLIBC_2.31 | sort -V | tail -1)" != GLIBC_2.31 ]; then
             echo "The sidecar needs a glibc newer than 2.31" >&2
@@ -164,12 +164,12 @@ jobs:
           for target in linux-x64 darwin-arm64; do
             bin=harness/audio-io/npm/$target/bin
             mkdir -p "$bin"
-            cp "$RUNNER_TEMP/voice/voice-$target/livecode-voice" "$bin/"
+            cp "$RUNNER_TEMP/voice/voice-$target/amphionlive-voice" "$bin/"
             # Artifacts drop the executable bit.
-            chmod +x "$bin/livecode-voice"
+            chmod +x "$bin/amphionlive-voice"
           done
           mkdir -p harness/audio-io/npm/win32-x64/bin
-          cp "$RUNNER_TEMP/voice/voice-win32-x64/livecode-voice.exe" harness/audio-io/npm/win32-x64/bin/
+          cp "$RUNNER_TEMP/voice/voice-win32-x64/amphionlive-voice.exe" harness/audio-io/npm/win32-x64/bin/
       - name: Check the packages install and load
         run: node scripts/package-check.mjs
       - name: Stage the packages
@@ -185,6 +185,10 @@ jobs:
           for name in $RELEASE_PACKAGES; do
             dir="$RUNNER_TEMP/release/$name"
             spec=$(node -p "const p = require('$dir/package.json'); p.name + '@' + p.version")
+            if [[ "${spec%@*}" != "@amphionteam/amphionlive-$name" ]]; then
+              echo "Unexpected package for $name: $spec" >&2
+              exit 1
+            fi
             # A rerun after a partial publish finishes the rest; a version cannot be published twice.
             if npm view "$spec" version >/dev/null 2>&1; then
               echo "$spec is already published"
@@ -202,9 +206,10 @@ jobs:
             manifest="$RUNNER_TEMP/release/$name/package.json"
             package=$(node -p 'require(process.argv[1]).name' "$manifest")
             version=$(node -p 'require(process.argv[1]).version' "$manifest")
-            actual=$(npm view "$package@$version" version --prefer-online)
-            [[ "$actual" == "$version" ]]
-            repo=$(gh api "/orgs/$GITHUB_REPOSITORY_OWNER/packages/npm/${package#*/}" --jq '.repository.full_name')
-            [[ "$repo" == "$GITHUB_REPOSITORY" ]]
-            echo "Verified $package@$actual ($repo)" | tee -a "$GITHUB_STEP_SUMMARY"
+            metadata=$(npm view "$package@$version" name version repository.url --json --prefer-online)
+            echo "$metadata"
+            jq -e --arg package "$package" --arg version "$version" --arg repository "git+https://github.com/$GITHUB_REPOSITORY.git" \
+              '.name == $package and .version == $version and .["repository.url"] == $repository' <<< "$metadata" >/dev/null
+            visibility=$(gh api "/orgs/$GITHUB_REPOSITORY_OWNER/packages/npm/${package#*/}" --jq '.visibility')
+            echo "Verified $package@$version ($GITHUB_REPOSITORY, $visibility)" | tee -a "$GITHUB_STEP_SUMMARY"
           done

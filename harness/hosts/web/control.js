@@ -363,7 +363,7 @@ export class ControlView {
     }
     if (!check.skill || !check.tools || check.missingHooks.length) {
       note(t('wizard.repair'));
-      commands('livecode-codex install');
+      commands('amphionlive-codex install');
     } else if (check.review.length) {
       note(t('wizard.trust', {events:check.review.map(e => e[0].toUpperCase() + e.slice(1)).join(', ')}));
       commands('/hooks');

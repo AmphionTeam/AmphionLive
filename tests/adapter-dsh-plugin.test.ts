@@ -1,5 +1,5 @@
 /**
- * Real-composition test: the livecode-dsh host plugin is loaded through a real
+ * Real-composition test: the amphionlive-dsh host plugin is loaded through a real
  * Cordis root context with fake dsh services, then driven through the /live
  * command surface. No dsh runtime is required.
  */
@@ -162,8 +162,8 @@ function fakeAccessToken(): string {
   return `hdr.${payload}.sig`;
 }
 
-describe('livecode-dsh voice frontend', () => {
-  it('starts the frontend named in the LiveCode configuration instead of the Codex login', async () => {
+describe('amphionlive-dsh voice frontend', () => {
+  it('starts the frontend named in the AmphionLive configuration instead of the Codex login', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'livecode-frontend-'));
     const configPath = join(directory, 'config.json');
     writeFileSync(
@@ -183,7 +183,7 @@ describe('livecode-dsh voice frontend', () => {
     const createFrontendProvider = vi.fn(() => ({}) as never);
     let options: OrchestratorOptions | undefined;
     const fiber = (await app.plugin({
-      name: 'livecode-dsh',
+      name: 'amphionlive-dsh',
       inject,
       apply: (ctx: Context) =>
         applyWith(ctx, {
@@ -223,7 +223,7 @@ describe('livecode-dsh voice frontend', () => {
   });
 });
 
-describe('livecode-dsh plugin composition', () => {
+describe('amphionlive-dsh plugin composition', () => {
   let app: Context;
   let agent: FakeAgent;
   let commands: FakeCommands;
@@ -257,7 +257,7 @@ describe('livecode-dsh plugin composition', () => {
   };
 
   beforeEach(async () => {
-    codexHome = mkdtempSync(join(tmpdir(), 'livecode-codex-'));
+    codexHome = mkdtempSync(join(tmpdir(), 'amphionlive-codex-'));
     writeFileSync(
       join(codexHome, 'auth.json'),
       JSON.stringify({tokens: {access_token: fakeAccessToken(), account_id: 'acct-test'}})
@@ -283,7 +283,7 @@ describe('livecode-dsh plugin composition', () => {
     app.provide('commands', commands);
     app.provide('typert', typert);
     fiber = (await app.plugin({
-      name: 'livecode-dsh',
+      name: 'amphionlive-dsh',
       inject,
       apply: (ctx: Context) =>
         applyWith(ctx, {
@@ -797,12 +797,12 @@ describe('livecode-dsh plugin composition', () => {
       face: string;
       invocations: Array<{id: string; mode?: string; scope?: {context: string; wire: string}}>;
     };
-    expect(contribution.package).toBe('livecode-dsh');
+    expect(contribution.package).toBe('amphionlive-dsh');
     expect(contribution.face).toBe('host');
     expect(contribution.invocations.map(entry => entry.id).sort()).toEqual([
-      'livecode-dsh#livecodeVoice/history',
-      'livecode-dsh#livecodeVoice/input',
-      'livecode-dsh#livecodeVoice/watch',
+      'amphionlive-dsh#livecodeVoice/history',
+      'amphionlive-dsh#livecodeVoice/input',
+      'amphionlive-dsh#livecodeVoice/watch',
     ]);
     const watch = contribution.invocations.find(entry => entry.id.endsWith('/watch'));
     expect(watch?.mode).toBe('stream');
@@ -861,7 +861,7 @@ describe('livecode-dsh plugin composition', () => {
   });
 });
 
-describe('livecode-dsh client composition', () => {
+describe('amphionlive-dsh client composition', () => {
   it('connects the composer and microphone to the voice service and restores native submission on unload', async () => {
     const {buildSync} = createRequire(join(process.cwd(), 'harness/hosts/dsh/package.json'))(
       'esbuild'
@@ -985,10 +985,10 @@ describe('livecode-dsh client composition', () => {
     try {
       await fiber;
       expect(mounted).toHaveLength(1);
-      expect((mounted[0] as {package: string}).package).toBe('livecode-dsh');
+      expect((mounted[0] as {package: string}).package).toBe('amphionlive-dsh');
       expect(registrations.some(spec => spec.name === 'shell.overlay')).toBe(false);
       expect(definitions).toEqual([
-        expect.objectContaining({kind: 'livecode-voice-note', target: 'trajectory'}),
+        expect.objectContaining({kind: 'amphionlive-voice-note', target: 'trajectory'}),
       ]);
       const mic = registrations.find(spec => spec.name === 'conversation.input.activity');
       expect(mic).toBeDefined();
@@ -1029,7 +1029,7 @@ describe('livecode-dsh client composition', () => {
   });
 });
 
-describe('livecode-dsh manifest', () => {
+describe('amphionlive-dsh manifest', () => {
   const root = join(process.cwd(), 'harness/hosts/dsh');
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
     name: string;

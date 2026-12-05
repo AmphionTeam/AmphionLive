@@ -25,7 +25,7 @@ const CSS = `
 /** Installs the stylesheet once per document; the returned disposer removes it. */
 export function installVoiceStyles(doc: Pick<Document, 'head' | 'createElement'>): () => void {
   const element = doc.createElement('style');
-  element.setAttribute('data-livecode-voice', 'true');
+  element.setAttribute('data-amphionlive-voice', 'true');
   element.textContent = CSS;
   doc.head.appendChild(element);
   return () => element.remove();

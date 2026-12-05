@@ -1,6 +1,6 @@
 /**
- * The LiveCode mod: Claude Code's side of LiveCode. It starts the host process
- * (`livecode-claude-host`, built from this package's `src/`) the first time
+ * The AmphionLive mod: Claude Code's side of AmphionLive. It starts the host process
+ * (`amphionlive-claude-host`, built from this package's `src/`) the first time
  * voice is asked for, tells it what Claude Code does as one `ModEvent` per HTTP
  * POST to the host's Unix socket, and carries out the `HostMessage` lines the
  * host writes on its stdout. Voice itself (microphone, speaker, the realtime
@@ -28,7 +28,7 @@ import {
   type StepChunk,
 } from './protocol';
 
-const PLUGIN = 'livecode';
+const PLUGIN = 'amphionlive';
 const SAY_TOOL = 'say';
 const SAY_TOOL_ID = `mcp__${PLUGIN}__${SAY_TOOL}`;
 const DIALOG_PANE = 'livecode-dialog';
@@ -58,8 +58,8 @@ async function environmentLanguage($: EngineInterface): Promise<ModLanguage> {
   );
 }
 
-const footer = atom({plugin: 'livecode', key: 'footer'} as const, null);
-const dialog = atom({plugin: 'livecode', key: 'dialog'} as const, null);
+const footer = atom({plugin: 'amphionlive', key: 'footer'} as const, null);
+const dialog = atom({plugin: 'amphionlive', key: 'dialog'} as const, null);
 
 const NO_SWITCHES: ModSwitches = {
   say: false,
@@ -69,7 +69,7 @@ const NO_SWITCHES: ModSwitches = {
   events: false,
 };
 
-const VOICE_GUIDANCE_ID = 'livecode-voice';
+const VOICE_GUIDANCE_ID = 'amphionlive-voice';
 
 /** The voice frontend speaks; this is added to the system prompt while it listens. */
 const VOICE_GUIDANCE = `AmphionLive voice session: the user is talking to you through a voice assistant that speaks your progress and results aloud.
@@ -177,14 +177,14 @@ async function post($: EngineInterface, event: ModEvent, to?: string): Promise<M
       socketPath: path,
     });
     if (!response.ok) {
-      $.ui.log(`livecode: ${event.type} answered ${response.status} ${response.text}`, {
+      $.ui.log(`amphionlive: ${event.type} answered ${response.status} ${response.text}`, {
         to: 'debug',
       });
       return {};
     }
     return (response.text ? JSON.parse(response.text) : {}) as ModReply;
   } catch (error) {
-    $.ui.log(`livecode: ${event.type} failed: ${String(error)}`, {to: 'debug'});
+    $.ui.log(`amphionlive: ${event.type} failed: ${String(error)}`, {to: 'debug'});
     return {};
   }
 }
@@ -262,12 +262,12 @@ async function runHost($: EngineInterface, argv: string[], cwd: string): Promise
     }
     if (!hostIncompatible) {
       const ended = await child.result;
-      $.ui.log(`livecode: the voice host exited (${ended.signal ?? ended.code})`, {to: 'debug'});
+      $.ui.log(`amphionlive: the voice host exited (${ended.signal ?? ended.code})`, {to: 'debug'});
       if (!socket) hostFailure = `it exited (${ended.signal ?? ended.code}) before it was ready`;
     }
   } catch (error) {
     hostFailure = error instanceof Error ? error.message : String(error);
-    $.ui.log(`livecode: the voice host could not start: ${hostFailure}`, {to: 'debug'});
+    $.ui.log(`amphionlive: the voice host could not start: ${hostFailure}`, {to: 'debug'});
   } finally {
     timeout.cancel?.();
     // The next `/live` starts a new host (`startHost` clears the run itself).
@@ -298,7 +298,7 @@ async function handleLine($: EngineInterface, line: string): Promise<void> {
   try {
     await handleMessage($, message);
   } catch (error) {
-    $.ui.log(`livecode: ${message.type} failed: ${String(error)}`, {to: 'debug'});
+    $.ui.log(`amphionlive: ${message.type} failed: ${String(error)}`, {to: 'debug'});
   }
 }
 
@@ -521,7 +521,7 @@ async function releasePane($: EngineInterface): Promise<void> {
 }
 
 /**
- * Where the host keeps LiveCode's data for Claude Code. The host leaves a file
+ * Where the host keeps AmphionLive's data for Claude Code. The host leaves a file
  * there while remembered switches need it from the start of a session.
  */
 async function dataDir($: EngineInterface): Promise<string | undefined> {
@@ -797,7 +797,7 @@ export const register: Register = on => {
 
   // ---- Drawing ---------------------------------------------------------------------
 
-  // LiveCode's state rides the prompt footer, after the engine's own items, as one dim line.
+  // AmphionLive's state rides the prompt footer, after the engine's own items, as one dim line.
   on('ui.render', {component: 'PromptHint'}, async ($, e, next) => {
     const text = await read($, footer);
     if (!text) return next(e);
@@ -812,7 +812,7 @@ export const register: Register = on => {
       return <Text dimColor>{t('answerInTerminal')}</Text>;
     }
     const {Box, Button, Input, Text} = $.ui.resolve(e);
-    if (!current) return <Text dimColor>LiveCode…</Text>;
+    if (!current) return <Text dimColor>AmphionLive…</Text>;
     const {id, request} = current;
     switch (request.kind) {
       case 'select':

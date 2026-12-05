@@ -28,13 +28,13 @@ export type {
 export function liveExportLogCommand(): DshCommandDefinition {
   return {
     name: LIVE_EXPORT_COMMAND,
-    description: 'LiveCode model conversation records (published automatically)',
+    description: 'AmphionLive model conversation records (published automatically)',
     recordInput: false,
     handler: invocation => {
       const log = decodeExportLog(invocation.rawInput);
       return log
         ? {kind: 'success', text: JSON.stringify(log)}
-        : {kind: 'error', text: 'Invalid LiveCode export record'};
+        : {kind: 'error', text: 'Invalid AmphionLive export record'};
     },
   };
 }

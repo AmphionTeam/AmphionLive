@@ -1,4 +1,4 @@
-/** Locale dictionaries for the LiveCode client half. */
+/** Locale dictionaries for the AmphionLive client half. */
 export const NS = 'livecode' as const;
 
 export const en = {

@@ -111,16 +111,16 @@ LINUX_BIN=harness/audio-io/npm/linux-x64/bin
 mkdir -p "$LINUX_BIN"
 gh run download "$RUN" -R "$GITHUB_REPO" -n voice-linux-x64 -D "$LINUX_BIN"
 # Artifacts drop the executable bit.
-chmod +x "$LINUX_BIN/livecode-voice"
+chmod +x "$LINUX_BIN/amphionlive-voice"
 echo "== Placing the win32-x64 sidecar from Release run $RUN"
 WINDOWS_BIN=harness/audio-io/npm/win32-x64/bin
 mkdir -p "$WINDOWS_BIN"
 gh run download "$RUN" -R "$GITHUB_REPO" -n voice-win32-x64 -D "$WINDOWS_BIN"
 # Staging skips a platform package without its binary; a release needs all three.
 for target in linux-x64 darwin-arm64; do
-  [[ -x harness/audio-io/npm/$target/bin/livecode-voice ]] || fail "no $target sidecar binary"
+  [[ -x harness/audio-io/npm/$target/bin/amphionlive-voice ]] || fail "no $target sidecar binary"
 done
-[[ -f $WINDOWS_BIN/livecode-voice.exe ]] || fail "no win32-x64 sidecar binary"
+[[ -f $WINDOWS_BIN/amphionlive-voice.exe ]] || fail "no win32-x64 sidecar binary"
 
 echo "== Checking the packages install and load"
 node scripts/package-check.mjs
@@ -140,6 +140,7 @@ if $PUBLISH; then echo "== Publishing $TAG"; else echo "== Dry run for $TAG (add
 for name in $PACKAGES; do
   dir="$WORK/release/$name"
   spec="$(node -p "const p = require('$dir/package.json'); p.name + '@' + p.version")"
+  [[ ${spec%@*} == "@amphionteam/amphionlive-$name" ]] || fail "unexpected package for $name: $spec"
   if npm view --userconfig "$NPMRC" "$spec" version >/dev/null 2>&1; then
     echo "$spec is already published"
     continue
@@ -148,7 +149,7 @@ for name in $PACKAGES; do
 done
 
 if $PUBLISH; then
-  echo "== Done. Check: gh api /orgs/AmphionTeam/packages/npm/livecode-codex/versions --jq '.[].name'"
+  echo "== Done. Check: gh api /orgs/AmphionTeam/packages/npm/amphionlive-codex/versions --jq '.[].name'"
 else
   echo "== Dry run finished. Run again with --publish to publish $TAG."
 fi

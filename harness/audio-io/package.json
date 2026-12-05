@@ -27,8 +27,8 @@
     "vitest": "^2.0.5"
   },
   "optionalDependencies": {
-    "@amphionteam/livecode-voice-darwin-arm64": "workspace:*",
-    "@amphionteam/livecode-voice-linux-x64": "workspace:*",
-    "@amphionteam/livecode-voice-win32-x64": "workspace:*"
+    "@amphionteam/amphionlive-voice-darwin-arm64": "workspace:*",
+    "@amphionteam/amphionlive-voice-linux-x64": "workspace:*",
+    "@amphionteam/amphionlive-voice-win32-x64": "workspace:*"
   }
 }

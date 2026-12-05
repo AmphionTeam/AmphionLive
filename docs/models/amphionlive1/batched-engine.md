@@ -3,7 +3,7 @@
 > 文中提到的 `tools/` 基准与检查脚本随基准一起在 EmiliaDuplex 中维护，不在本仓库；测量结果保留作参考。
 
 `amphionlive1.batched_server` 是在一张卡上同时服务多路独立全双工会话的服务端。它和单会话的
-`amphionlive1.server` 共用模型代码和 WebSocket 协议，客户端（LiveCode `amphionlive-1` provider、手机网页）
+`amphionlive1.server` 共用模型代码和 WebSocket 协议，客户端（AmphionLive `amphionlive-1` provider、手机网页）
 不需要任何修改。容量数据见 `docs/BENCHMARK-H20.md`。
 
 ## 1. 结构

@@ -1,4 +1,4 @@
 {
-  "name": "livecode",
-  "plugins": [{"name": "livecode-codex", "source": "./"}]
+  "name": "amphionlive",
+  "plugins": [{"name": "amphionlive-codex", "source": "./"}]
 }

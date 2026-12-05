@@ -1,5 +1,5 @@
 /**
- * The user's saved memories, kept by LiveCode in one file for every host: a JSON array of
+ * The user's saved memories, kept by AmphionLive in one file for every host: a JSON array of
  * one-line strings, which the user can read and edit. The trained models add and remove
  * them with the `memory` tool and are given the list when a voice session starts.
  */
@@ -7,7 +7,7 @@ import {mkdir, readFile, rename, writeFile} from 'node:fs/promises';
 import {dirname, join} from 'node:path';
 import type {MemoryStore} from './types.js';
 
-/** The memories file in the directory of the user's LiveCode config file. */
+/** The memories file in the directory of the user's AmphionLive config file. */
 export function memoriesBeside(configFile: string): MemoryStore {
   return new MemoryFile(join(dirname(configFile), 'memories.json'));
 }

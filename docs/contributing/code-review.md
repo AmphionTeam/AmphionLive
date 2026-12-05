@@ -1,6 +1,6 @@
 # Code review
 
-What a reviewer checks on a LiveCode pull request: where a change belongs, which surfaces
+What a reviewer checks on a AmphionLive pull request: where a change belongs, which surfaces
 need a version bump, and what blocks a merge. The workflow is in
 [CONTRIBUTING.md](../../.github/CONTRIBUTING.md), the code rules in [coding-style.md](coding-style.md)
 and the checks in [testing.md](testing.md).
@@ -82,7 +82,7 @@ Two rules apply to every layer:
 
 - **Second implementation.** A new seam, registry or optional capability names its second
   implementation in the pull request; without one, write the concrete code.
-- **No modified hosts.** LiveCode plugs in only through each host's official extension
+- **No modified hosts.** AmphionLive plugs in only through each host's official extension
   surface (a Pi extension, a Claude Code plugin, a Codex CLI plugin with MCP server, hooks
   and a skill, a DSH profile bundle) and never patches, rebuilds or redistributes a host.
 

@@ -39,7 +39,7 @@ const VOICE_MODEL = 'gpt-live-1-codex';
 const MARK_TYPE = 'livecode-mark';
 const EXCHANGE_TYPE = 'livecode-exchange';
 const TRANSCRIPT_TYPE = 'livecode-transcript';
-const VOICE_TYPE = 'livecode-voice';
+const VOICE_TYPE = 'amphionlive-voice';
 const AGENT_SETUP_TYPE = 'livecode-agent-setup';
 export interface ListedLiveCodeSession {
   id: string;
@@ -79,7 +79,7 @@ const MARK_NEEDLES = [
 const MARK_CARRY_BYTES = Math.max(...MARK_NEEDLES.map(needle => needle.length)) - 1;
 
 /**
- * Sessions that contain a LiveCode voice mark, newest file activity first.
+ * Sessions that contain a AmphionLive voice mark, newest file activity first.
  * Byte-scans session files for the mark. Pi's `SessionManager.listAll` parses every
  * message of every session, which stalls the picker when the session directory is large.
  * The scan sees every branch, so a listed session whose mark is only on an abandoned
@@ -125,7 +125,7 @@ export async function listLiveCodeSessions(
     .map(item => item.session);
 }
 
-/** The training log for one Pi session file. Undefined when it never used LiveCode. */
+/** The training log for one Pi session file. Undefined when it never used AmphionLive. */
 export async function readLiveCodeExport(
   sessionPath: string,
   options: ReadExportOptions = {}
@@ -377,10 +377,10 @@ function fineTuneMessage(message: Record<string, unknown>): FineTuneMessage | un
   };
 }
 
-/** The session has no LiveCode voice mark on its current branch, so there is nothing to export. */
+/** The session has no AmphionLive voice mark on its current branch, so there is nothing to export. */
 export class NotLiveCodeSessionError extends Error {
   constructor() {
-    super('Not a LiveCode session');
+    super('Not a AmphionLive session');
     this.name = 'NotLiveCodeSessionError';
   }
 }
@@ -488,7 +488,7 @@ async function fileContainsMark(handle: Awaited<ReturnType<typeof open>>): Promi
   return false;
 }
 
-/** Label fields from the session header and LiveCode entries, without projecting the transcript. */
+/** Label fields from the session header and AmphionLive entries, without projecting the transcript. */
 async function summarizeSession(path: string): Promise<ListedLiveCodeSession | undefined> {
   const stream = createReadStream(path, {encoding: 'utf8'});
   const lines = createInterface({input: stream, crlfDelay: Infinity});

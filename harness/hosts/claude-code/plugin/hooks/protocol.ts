@@ -1,5 +1,5 @@
 /**
- * The wire between the LiveCode mod inside Claude Code and the LiveCode host
+ * The wire between the AmphionLive mod inside Claude Code and the AmphionLive host
  * process it spawns. The host writes one `HostMessage` per line on its stdout;
  * the mod posts one `ModEvent` per HTTP request to the host's Unix socket and
  * reads a `ModReply` back.
@@ -73,7 +73,7 @@ export type HostMessage =
   | {type: 'ready'; socket: string; version: number; language?: string}
   /** A line in the conversation the person sees and the model never reads. */
   | {type: 'log'; text: string}
-  /** LiveCode's part of the prompt footer, one line; null hides it. */
+  /** AmphionLive's part of the prompt footer, one line; null hides it. */
   | {type: 'footer'; text: string | null}
   | {type: 'switches'; switches: ModSwitches}
   | {type: 'notify'; text: string; level: 'info' | 'warning' | 'error'}

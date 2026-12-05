@@ -1,6 +1,6 @@
 # Releasing
 
-How LiveCode's packages are versioned, checked and published to GitHub Packages, for
+How AmphionLive's packages are versioned, checked and published to GitHub Packages, for
 maintainers. Users install them as in [install.md](../get-started/install.md); the other
 checks are in [testing.md](testing.md). Commands run from the repository root.
 
@@ -10,13 +10,13 @@ Seven packages, under the `@amphionteam` scope on GitHub Packages, all at one ve
 
 | Package | Built from | Holds |
 | --- | --- | --- |
-| `@amphionteam/livecode-pi` | `harness/hosts/pi` | The Pi extension |
-| `@amphionteam/livecode-dsh` | `harness/hosts/dsh` | The DSH host plugin, the client bundle, the desktop pet and its assets, and the pet API. Installed under the alias `livecode-dsh`, its bundle name in a DSH profile |
-| `@amphionteam/livecode-claude` | `harness/hosts/claude-code` | The Claude Code plugin at the package root, and its host in `dist/` (`livecode-claude-host`) |
-| `@amphionteam/livecode-codex` | `harness/hosts/codex-cli` | The Codex CLI plugin manifests, MCP server, lifecycle hooks and `$live` skill, and the `livecode-codex`, `livecode-codex-host` and `livecode-codex-hook` commands |
-| `@amphionteam/livecode-voice-linux-x64` | `harness/audio-io/npm/linux-x64` | The sidecar binary for Linux x64 |
-| `@amphionteam/livecode-voice-darwin-arm64` | `harness/audio-io/npm/darwin-arm64` | The sidecar binary for macOS on Apple silicon |
-| `@amphionteam/livecode-voice-win32-x64` | `harness/audio-io/npm/win32-x64` | The sidecar binary for Windows x64, with the C runtime linked in. Only DSH supports Windows |
+| `@amphionteam/amphionlive-pi` | `harness/hosts/pi` | The Pi extension |
+| `@amphionteam/amphionlive-dsh` | `harness/hosts/dsh` | The DSH host plugin, the client bundle, the desktop pet and its assets, and the pet API. Installed under the alias `amphionlive-dsh`, its bundle name in a DSH profile |
+| `@amphionteam/amphionlive-claude` | `harness/hosts/claude-code` | The Claude Code plugin at the package root, and its host in `dist/` (`amphionlive-claude-host`) |
+| `@amphionteam/amphionlive-codex` | `harness/hosts/codex-cli` | The Codex CLI plugin manifests, MCP server, lifecycle hooks and `$live` skill, and the `amphionlive-codex`, `amphionlive-codex-host` and `amphionlive-codex-hook` commands |
+| `@amphionteam/amphionlive-voice-linux-x64` | `harness/audio-io/npm/linux-x64` | The sidecar binary for Linux x64 |
+| `@amphionteam/amphionlive-voice-darwin-arm64` | `harness/audio-io/npm/darwin-arm64` | The sidecar binary for macOS on Apple silicon |
+| `@amphionteam/amphionlive-voice-win32-x64` | `harness/audio-io/npm/win32-x64` | The sidecar binary for Windows x64, with the C runtime linked in. Only DSH supports Windows |
 
 - The other workspace packages (core, the controller, the frontends, recording, the audio
   engine's TypeScript half, the browser client) are not published. `scripts/stage-release.mjs`
@@ -30,7 +30,7 @@ Seven packages, under the `@amphionteam` scope on GitHub Packages, all at one ve
   and `harness/hosts/dsh/README.md` into their packages, so their links are absolute GitHub
   URLs.
 - No host source, host change or host binary ships: the DSH package's `cordis.patch.yml`
-  only adds LiveCode's plugin to DSH's plugin list. Rust is used only for the sidecar.
+  only adds AmphionLive's plugin to DSH's plugin list. Rust is used only for the sidecar.
 
 ## Versioning
 
@@ -52,11 +52,10 @@ Seven packages, under the `@amphionteam` scope on GitHub Packages, all at one ve
 - Each package's `repository` field links it to this repository on GitHub Packages, so it
   inherits the repository's access permissions.
 
-Published: `0.1.0` (tag `v0.1.0`) of `livecode-pi`, `livecode-dsh`, `livecode-claude`,
-`livecode-voice-linux-x64` and `livecode-voice-darwin-arm64`, and `0.2.0` (tag `v0.2.0`) of
-all six, the first release of `livecode-codex`
-([what 0.1.0 lacks](../get-started/install.md#what-010-does-not-have)). Raise the version
-past `0.2.0` before the next release: a release at a published version publishes nothing.
+The first release using the seven `@amphionteam/amphionlive-*` names is `v0.2.2`.
+The original `v0.2.1` tag used the retired names. Those seven private packages were
+removed. The `v0.2.0` tag was never published. The five `0.1.0` packages shipped
+under `@petrichor20211`. [Release history](https://github.com/AmphionTeam/AmphionLive/issues/74)
 
 ## Check before a release
 
@@ -77,8 +76,8 @@ Linux x64 or macOS arm64 machine, and network access to the npm registry. The ch
 3. Loads each plugin:
    - Pi: the extension registers `/live`, the **Ctrl+Shift+L** shortcut and its
      confirmation listeners without loading the sidecar engine.
-   - DSH: installed as `livecode-dsh`, its files are present and its host plugin and
-     `livecode-dsh/pet-api` import.
+   - DSH: installed as `amphionlive-dsh`, its files are present and its host plugin and
+     `amphionlive-dsh/pet-api` import.
    - Claude Code: the manifest carries the package version, `claude plugin validate` passes
      when `claude` is on `PATH`, and the host starts and announces itself.
    - Codex CLI: the package has the plugin manifest, `.mcp.json` and the `live` skill, and
@@ -122,7 +121,7 @@ Pushing a `v*` tag publishes.
 3. When the run has finished, check the packages:
 
    ```bash
-   gh api /orgs/AmphionTeam/packages/npm/livecode-pi/versions --jq '.[].name'    # lists the version you tagged
+   gh api /orgs/AmphionTeam/packages/npm/amphionlive-pi/versions --jq '.[].name'    # lists the version you tagged
    ```
 
 4. Update [install.md](../get-started/install.md) where it describes what the published
@@ -143,8 +142,8 @@ Pushing a `v*` tag publishes.
   first, then repeat with publishing enabled:
 
   ```bash
-  gh workflow run release.yml --ref main -f release_tag=v0.2.1
-  gh workflow run release.yml --ref main -f release_tag=v0.2.1 -f publish=true
+  gh workflow run release.yml --ref main -f release_tag=v0.2.2
+  gh workflow run release.yml --ref main -f release_tag=v0.2.2 -f publish=true
   ```
 
 - A manual branch run without a tag can still stage and dry-run the selected commit.
@@ -161,8 +160,8 @@ Rust, the Xcode command line tools and `gh` signed in with `write:packages`
 
 ```bash
 git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
-./scripts/publish-from-mac.sh v0.2.0              # builds, checks, stages and dry-runs every publish
-./scripts/publish-from-mac.sh v0.2.0 --publish    # publishes for real
+./scripts/publish-from-mac.sh v0.2.2              # builds, checks, stages and dry-runs every publish
+./scripts/publish-from-mac.sh v0.2.2 --publish    # publishes for real
 ```
 
 `scripts/publish-from-mac.sh` checks the tag out in a temporary worktree, builds the

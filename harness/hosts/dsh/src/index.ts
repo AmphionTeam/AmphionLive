@@ -1,7 +1,7 @@
 /**
- * livecode-dsh — DeepSeek Harness host plugin.
+ * amphionlive-dsh — DeepSeek Harness host plugin.
  *
- * Mounts LiveCode voice into a dsh profile: a /live command controls the
+ * Mounts AmphionLive voice into a dsh profile: a /live command controls the
  * session, agent work is driven through the public Agent handle, and voice
  * rows and status travel as /live-note command results — known log-only
  * session events that survive replay.
@@ -14,7 +14,7 @@ import {LivecodeVoiceRuntime} from './voice-runtime.js';
 import {LivecodeVoiceService} from './voice-service.js';
 import {liveExportLogCommand} from './export-log.js';
 
-export const name = 'livecode-dsh';
+export const name = 'amphionlive-dsh';
 
 export const inject = ['agents', 'sessions', 'commands', 'typert'];
 

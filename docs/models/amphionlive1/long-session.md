@@ -30,7 +30,7 @@
   只识别出语言标签、没有文字的行不发任何事件。
 - `final` 的 `text` 是整行文本（delta 拼接与它一致；极少数情况下 sentencepiece 解码不是前缀稳定的，
   此时 delta 会少发，以 `text` 为准）。
-- 与 LiveCode 手机网页 `deployment/duplex-h20/web/client.js` 里已预留的形状一致
+- 与 AmphionLive 手机网页 `deployment/duplex-h20/web/client.js` 里已预留的形状一致
   （`user.text {delta, final, text?}`、`session.continued {reason}`）。
 - 两个服务端的模块文档（`server.py`、`batched_server.py` 开头）已写入这些事件。
 

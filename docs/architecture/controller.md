@@ -29,7 +29,7 @@ for its export. The host's UI, agent API and keys come through the adapter and
 | --- | --- | --- |
 | Pi | `createLiveCodeExtension` in `harness/hosts/pi/src/extension.ts` | One per Pi process |
 | Claude Code | `LiveCodeHost` in `harness/hosts/claude-code/src/server.ts` | One per host process; it follows the Claude Code session across `/clear` and resume |
-| Codex CLI | `PluginSession` in `harness/hosts/codex-cli/src/runtime.ts` | One per Codex CLI session id, created on that session's first LiveCode tool call |
+| Codex CLI | `PluginSession` in `harness/hosts/codex-cli/src/runtime.ts` | One per Codex CLI session id, created on that session's first AmphionLive tool call |
 
 `run(args)` is the entry for a `/live` command; key bindings and the talk command call
 methods such as `toggle()` and `tap()` directly. `run` waits for `ready` (the remembered
@@ -141,7 +141,7 @@ tool, and the final reply to work the user typed is read out as well.
 | Host | Say tool | Kinds | Offered | Defined in |
 | --- | --- | --- | --- | --- |
 | Pi | `livecode_say` | `remind`, or `report` (the default) | Registered inactive; `PiShell.switchesChanged` makes it active while `notify` is on, whether or not voice runs | `harness/hosts/pi/src/extension.ts` |
-| Claude Code | `say` (the model sees `mcp__livecode__say`) | `remind` or `report`, required | Registered by the mod at every session start; in the prompt's tool list while `ModSwitches.say` (`notify`) is on, otherwise behind tool search. A call starts the host when none runs | `harness/hosts/claude-code/plugin/hooks/register.tsx`, `harness/hosts/claude-code/src/server.ts` |
+| Claude Code | `say` (the model sees `mcp__amphionlive__say`) | `remind` or `report`, required | Registered by the mod at every session start; in the prompt's tool list while `ModSwitches.say` (`notify`) is on, otherwise behind tool search. A call starts the host when none runs | `harness/hosts/claude-code/plugin/hooks/register.tsx`, `harness/hosts/claude-code/src/server.ts` |
 | Codex CLI | MCP tool `say` | `report`, `remind` or `result` | Always listed; refuses with an error while `notify` is off | `harness/hosts/codex-cli/src/host.ts` |
 | DSH | None | | | |
 
@@ -155,7 +155,7 @@ say tool -> adapter.sayToUser(kind, text), which tells the agent whether the voi
 
 Core holds the message while the user talks or a voice approval is pending
 ([wording](voice-interaction.md#how-core-handles-them)). `speakOnDemand` connects on demand
-when "connect only when needed" is on; if it cannot connect, a notice says "LiveCode could
+when "connect only when needed" is on; if it cannot connect, a notice says "AmphionLive could
 not connect to say: ...". FlexiSLM, whose training data has no agent-initiated event, drops
 the notice, and a `remind` or `report` that a frontend does not speak is shown as a notice.
 
@@ -224,7 +224,7 @@ host implements it is in [hosts.md](hosts.md).
 | `setStandby(standby, pushToTalk)` | Showing the standby status while no session runs |
 | `expectFrontendModel(model)` | Naming the voice model in the status before the session confirms it |
 | `recordVoiceItem(item)` | Keeping each item the voice model is given in the host's session log, for export |
-| `clearStatus()`, `clearUi()` | Clearing what LiveCode drew, after devices are picked and when voice stops |
+| `clearStatus()`, `clearUi()` | Clearing what AmphionLive drew, after devices are picked and when voice stops |
 | `sayToUser(kind, text)` | Agent notices; false while no voice can hear it |
 | `watchDraft(listener)` | Learning whether the composer holds an unsent draft; undefined where the host cannot tell |
 | `completionModel` | The host model that cleans up drafts; `draft.model` in the config sets it |
@@ -239,11 +239,11 @@ LIVECODE_LOG." or "Set LIVECODE_LOG to keep the details."
 The controller passes its log to core (`OrchestratorOptions.log`) and to the ChatGPT voice
 login, so transcribed turns, delegations, talk and draft changes, audio recovery and why
 the session ended go to the same file. The Codex CLI plugin passes its own logger, which
-writes `diagnostic` entries to LiveCode's session log for that Codex CLI session. The
+writes `diagnostic` entries to AmphionLive's session log for that Codex CLI session. The
 sidecar's stderr is discarded ([audio-engine.md](audio-engine.md#echo-cancellation)), and
 the Claude Code host's stderr goes to Claude Code's debug log through the mod. Where each
 host keeps its logs is in
-[configuration.md](../reference/configuration.md#where-livecode-stores-data).
+[configuration.md](../reference/configuration.md#where-amphionlive-stores-data).
 
 ## Add a `/live` action
 

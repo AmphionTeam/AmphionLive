@@ -12,7 +12,7 @@ const requestedArch = readArgument('--arch') ?? process.arch;
 const shouldBuild = process.argv.includes('--build');
 const target = `${requestedPlatform}-${requestedArch}`;
 const executable =
-  requestedPlatform === 'win32' ? 'livecode-voice.exe' : 'livecode-voice';
+  requestedPlatform === 'win32' ? 'amphionlive-voice.exe' : 'amphionlive-voice';
 const packageRoot = join(
   repositoryRoot,
   'harness',

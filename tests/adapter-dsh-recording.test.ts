@@ -202,13 +202,13 @@ describe('/live record on dsh', () => {
     commands.execute(agent as never, line, [] as never, new AbortController().signal);
 
   beforeEach(async () => {
-    codexHome = mkdtempSync(join(tmpdir(), 'livecode-codex-'));
+    codexHome = mkdtempSync(join(tmpdir(), 'amphionlive-codex-'));
     writeFileSync(
       join(codexHome, 'auth.json'),
       JSON.stringify({tokens: {access_token: fakeAccessToken(), account_id: 'acct-test'}})
     );
     process.env.CODEX_HOME = codexHome;
-    recordRoot = mkdtempSync(join(tmpdir(), 'livecode-dsh-record-'));
+    recordRoot = mkdtempSync(join(tmpdir(), 'amphionlive-dsh-record-'));
     provider = new FakeProvider();
     sessionOptions = undefined;
     sessionStarted = 0;
@@ -225,7 +225,7 @@ describe('/live record on dsh', () => {
     app.provide('commands', commands);
     app.provide('typert', typert);
     fiber = (await app.plugin({
-      name: 'livecode-dsh',
+      name: 'amphionlive-dsh',
       inject,
       apply: (ctx: Context) =>
         applyWith(ctx, {

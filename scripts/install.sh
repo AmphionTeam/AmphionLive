@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# One-click source install of AmphionLive (LiveCode) on macOS arm64 and Linux x64.
+# One-click source install of AmphionLive (AmphionLive) on macOS arm64 and Linux x64.
 #
 #   ./scripts/install.sh [--host pi|claude|codex|dsh|web ...] [--voice codex|amphionlive-1]
 #                        [--mirror cn] [--dry-run] [--yes]
 #
 # It checks the build prerequisites, builds this checkout (pnpm install, build, audio:package)
-# and adds LiveCode to the hosts you pick, following docs/get-started/from-source.md. It never
+# and adds AmphionLive to the hosts you pick, following docs/get-started/from-source.md. It never
 # runs sudo: commands that need it are printed for you to run. It asks before it changes a
 # shell profile, a host's configuration, a DSH profile or the global pnpm bin folder. Safe to
 # run again: what is already in place is skipped. Mirrors: docs/get-started/mirrors.md.
@@ -54,7 +54,7 @@ Usage: ./scripts/install.sh [options]
   --mirror cn      Use mainland China mirrors for this run only (npm, Electron, Rust).
                    Your global npm, pnpm and Cargo configuration is not changed.
   --dry-run        Print what would run and change; change nothing.
-  --yes            Answer yes to installing tools and registering LiveCode with the
+  --yes            Answer yes to installing tools and registering AmphionLive with the
                    chosen hosts. Edits to shell profiles still ask on a terminal.
   -h, --help       Show this help.
 
@@ -257,7 +257,7 @@ if [[ ${#HOSTS[@]} -eq 0 ]]; then
   fi
   cat <<'EOF'
 
-Which hosts should LiveCode be added to? (numbers or names, separated by spaces)
+Which hosts should AmphionLive be added to? (numbers or names, separated by spaces)
   1) pi      Pi coding agent
   2) claude  Claude Code
   3) codex   Codex CLI
@@ -628,7 +628,7 @@ section "Build this checkout"
 
 DSH_ONLY=false
 [[ ${#HOSTS[@]} -eq 1 ]] && selected dsh && DSH_ONLY=true
-SIDECAR="harness/audio-io/npm/$PLATFORM/bin/livecode-voice"
+SIDECAR="harness/audio-io/npm/$PLATFORM/bin/amphionlive-voice"
 
 # pnpm keeps a copy of the lockfile it installed in node_modules/.pnpm/lock.yaml.
 if [[ -f node_modules/.pnpm/lock.yaml ]] && cmp -s node_modules/.pnpm/lock.yaml pnpm-lock.yaml; then
@@ -723,27 +723,27 @@ setup_pi() {
     ok "Pi already loads $ABS_PI"
     skip "pi install (Pi already loads this checkout)"
   else
-    if printf '%s' "$list" | grep -q '@amphionteam/livecode-pi'; then
-      warn "Pi also loads the published npm:@amphionteam/livecode-pi; load only one copy"
-      todo "Remove the published Pi package: pi remove npm:@amphionteam/livecode-pi"
+    if printf '%s' "$list" | grep -q '@amphionteam/amphionlive-pi'; then
+      warn "Pi also loads the published npm:@amphionteam/amphionlive-pi; load only one copy"
+      todo "Remove the published Pi package: pi remove npm:@amphionteam/amphionlive-pi"
     fi
     say "  Adds this checkout to Pi's package list (Pi's own settings under ~/.pi/agent)."
     if confirm "Run pi install $ABS_PI?"; then
       run pi install "$ABS_PI"
       done_ "pi install $ABS_PI"
     else
-      todo "Add LiveCode to Pi: pi install $ABS_PI"
+      todo "Add AmphionLive to Pi: pi install $ABS_PI"
     fi
   fi
   if [[ "$VOICE" == codex ]]; then
-    todo "Pi: restart Pi fully and run /login openai-codex in it; /live status prints a 'LiveCode ·' line"
+    todo "Pi: restart Pi fully and run /login openai-codex in it; /live status prints a 'AmphionLive ·' line"
   else
-    todo "Pi: restart Pi fully; /live status prints a 'LiveCode ·' line naming amphionlive-1"
+    todo "Pi: restart Pi fully; /live status prints a 'AmphionLive ·' line naming amphionlive-1"
   fi
 }
 
 CLAUDE_MARKETPLACE=amphionlive
-CLAUDE_PLUGIN_ID="livecode@$CLAUDE_MARKETPLACE"
+CLAUDE_PLUGIN_ID="amphionlive@$CLAUDE_MARKETPLACE"
 
 # Prints the folder Claude Code reads a marketplace or an installed plugin from, or nothing.
 # $1 is marketplace or plugin, $2 the name or id.
@@ -771,7 +771,7 @@ setup_claude() {
     bad "harness/hosts/claude-code/dist/src/host.js is missing: the build did not finish"
   fi
   # Earlier versions of this script added a claude-live alias with --plugin-dir; with the
-  # plugin installed it would load LiveCode a second time.
+  # plugin installed it would load AmphionLive a second time.
   local profile
   profile="$(shell_profile)"
   if [[ -f "$profile" ]] && grep -q "^alias claude-live=" "$profile"; then
@@ -796,10 +796,10 @@ setup_claude() {
       run claude plugin install "$CLAUDE_PLUGIN_ID"
       done_ "claude plugin install $CLAUDE_PLUGIN_ID"
     else
-      todo "Install LiveCode into Claude Code: claude plugin marketplace add \"$ABS_CLAUDE_PLUGIN\" && claude plugin install $CLAUDE_PLUGIN_ID"
+      todo "Install AmphionLive into Claude Code: claude plugin marketplace add \"$ABS_CLAUDE_PLUGIN\" && claude plugin install $CLAUDE_PLUGIN_ID"
     fi
   fi
-  todo "Claude Code: restart it; /live status prints a 'LiveCode ·' line; /live devices, then /live to talk"
+  todo "Claude Code: restart it; /live status prints a 'AmphionLive ·' line; /live devices, then /live to talk"
 }
 
 # The folder pnpm puts global commands in, or nothing when pnpm has none set up.
@@ -813,7 +813,7 @@ setup_codex() {
     return
   fi
   local current target="" bin
-  current="$(command -v livecode-codex 2>/dev/null || true)"
+  current="$(command -v amphionlive-codex 2>/dev/null || true)"
   # pnpm's global command is a shell shim: follow the script it runs back to its real folder.
   # shellcheck disable=SC2016 # the $basedir in the JavaScript is shim text, not a shell variable
   [[ -n "$current" ]] && target="$(node -e '
@@ -826,10 +826,10 @@ setup_codex() {
     console.log(fs.realpathSync(script));
   ' "$current" 2>/dev/null || true)"
   if [[ -n "$target" && "$target" == "$ABS_CODEX"/* ]]; then
-    ok "livecode-codex comes from this checkout ($current)"
+    ok "amphionlive-codex comes from this checkout ($current)"
     skip "global link of harness/hosts/codex-cli (already linked)"
   else
-    [[ -n "$current" ]] && warn "livecode-codex on PATH comes from elsewhere: $current"
+    [[ -n "$current" ]] && warn "amphionlive-codex on PATH comes from elsewhere: $current"
     bin="$(pnpm_global_bin)"
     if [[ -z "$bin" ]]; then
       say "  pnpm has no global bin folder yet. pnpm setup creates one and adds it to your shell profile."
@@ -842,48 +842,48 @@ setup_codex() {
       bin='<pnpm global bin folder>'
     fi
     if [[ "$bin" != '<pnpm global bin folder>' && ":$PATH:" != *":$bin:"* ]]; then
-      warn "pnpm's global bin folder $bin is not on PATH; Codex CLI must find livecode-codex-host there"
+      warn "pnpm's global bin folder $bin is not on PATH; Codex CLI must find amphionlive-codex-host there"
       todo "Put $bin on PATH (pnpm setup does it), then open a new shell"
     fi
-    say "  Links harness/hosts/codex-cli globally: livecode-codex, livecode-codex-host and"
-    say "  livecode-codex-hook appear in $bin and point at this checkout."
+    say "  Links harness/hosts/codex-cli globally: amphionlive-codex, amphionlive-codex-host and"
+    say "  amphionlive-codex-hook appear in $bin and point at this checkout."
     if confirm "Link the Codex CLI plugin's commands globally with pnpm?"; then
       if [[ "$PNPM_MAJOR" -ge 11 ]]; then
         run pnpm add --global "$ABS_CODEX"
       else
         run pnpm --dir "$ABS_CODEX" link --global
       fi
-      done_ "Linked livecode-codex, livecode-codex-host, livecode-codex-hook into $bin"
+      done_ "Linked amphionlive-codex, amphionlive-codex-host, amphionlive-codex-hook into $bin"
       $DRY_RUN || hash -r
     else
       todo "Codex CLI: pnpm --dir harness/hosts/codex-cli link --global (pnpm 11: pnpm add --global ./harness/hosts/codex-cli)"
       return
     fi
   fi
-  if codex plugin list --marketplace livecode --json 2>/dev/null | node -e '
+  if codex plugin list --marketplace amphionlive --json 2>/dev/null | node -e '
     const fs = require("node:fs"), path = require("node:path"), os = require("node:os");
     try {
-      const plugin = JSON.parse(fs.readFileSync(0, "utf8")).installed.find(p => p.pluginId === "livecode-codex@livecode" && p.enabled);
+      const plugin = JSON.parse(fs.readFileSync(0, "utf8")).installed.find(p => p.pluginId === "amphionlive-codex@amphionlive" && p.enabled);
       if (!plugin || plugin.source?.path !== process.argv[1]) process.exit(1);
-      const cache = path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "plugins/cache/livecode/livecode-codex", plugin.version);
+      const cache = path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "plugins/cache/amphionlive/amphionlive-codex", plugin.version);
       const current = [".codex-plugin/plugin.json", ".mcp.json", "skills/live/SKILL.md", "hooks/hooks.json"].every(file =>
         fs.readFileSync(path.join(cache, file)).equals(fs.readFileSync(path.join(plugin.source.path, file))));
       process.exit(current ? 0 : 1);
     } catch { process.exit(1); }
   ' "$ABS_CODEX/plugin"; then
-    ok "Codex CLI already lists livecode-codex@livecode"
-    skip "livecode-codex install (installed copy is current)"
+    ok "Codex CLI already lists amphionlive-codex@amphionlive"
+    skip "amphionlive-codex install (installed copy is current)"
   else
     say "  Registers the plugin with Codex CLI: codex plugin marketplace add <plugin folder>, then"
-    say "  codex plugin add livecode-codex@livecode (Codex CLI copies it under \$CODEX_HOME/plugins/cache)."
-    if confirm "Run livecode-codex install?"; then
-      run livecode-codex install
-      done_ "livecode-codex install"
+    say "  codex plugin add amphionlive-codex@amphionlive (Codex CLI copies it under \$CODEX_HOME/plugins/cache)."
+    if confirm "Run amphionlive-codex install?"; then
+      run amphionlive-codex install
+      done_ "amphionlive-codex install"
     else
-      todo "Codex CLI: livecode-codex install"
+      todo "Codex CLI: amphionlive-codex install"
     fi
   fi
-  todo "Codex CLI: in your project terminal, run livecode-codex doctor --test. Follow its next step, then open Codex and type \$live."
+  todo "Codex CLI: in your project terminal, run amphionlive-codex doctor --test. Follow its next step, then open Codex and type \$live."
 }
 
 dsh_running() {
@@ -895,7 +895,7 @@ dsh_running() {
 }
 
 # The desktop app's version, when it can be found. An older app than DSH_MIN skips the
-# bundle at startup, so LiveCode would be missing with only a line in DSH's own log.
+# bundle at startup, so AmphionLive would be missing with only a line in DSH's own log.
 # DSH's own command, which installs a plugin the way its Plugins page does: it checks
 # engines.dsh, runs DSH's bundled pnpm and selects the bundle, whether or not DSH is running.
 # The desktop app carries it; DSH links it as /usr/local/bin/dsh only when asked to.
@@ -949,15 +949,15 @@ setup_dsh() {
   local state
   state="$(node -e '
     const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
-    const dep = (m.dependencies || {})["livecode-dsh"] || "";
+    const dep = (m.dependencies || {})["amphionlive-dsh"] || "";
     const bundles = ((m.dsh || {}).profile || {}).bundles || [];
-    console.log((dep === process.argv[2] ? "dep-ok" : dep ? "dep-other" : "dep-none") + " " + (bundles.includes("livecode-dsh") ? "bundle-ok" : "bundle-none"));
+    console.log((dep === process.argv[2] ? "dep-ok" : dep ? "dep-other" : "dep-none") + " " + (bundles.includes("amphionlive-dsh") ? "bundle-ok" : "bundle-none"));
     if (dep && dep !== process.argv[2]) console.log(dep);
   ' "$manifest" "$want")"
   local flags="${state%%$'\n'*}" other=""
   [[ "$state" == *$'\n'* ]] && other="${state#*$'\n'}"
   local linked=false
-  if [[ "$flags" == "dep-ok bundle-ok" ]] && [[ -e "$profile/node_modules/livecode-dsh" ]]; then
+  if [[ "$flags" == "dep-ok bundle-ok" ]] && [[ -e "$profile/node_modules/amphionlive-dsh" ]]; then
     ok "the DSH profile already loads this checkout ($manifest)"
     skip "DSH profile (already links $ABS_DSH)"
     linked=true
@@ -968,10 +968,10 @@ setup_dsh() {
       cli="$(dsh_cli || true)"
     fi
     if [[ -n "$cli" ]]; then
-      say "  Adds LiveCode to the DSH profile \"$name\" with DSH's own plugin command, as its Plugins page"
+      say "  Adds AmphionLive to the DSH profile \"$name\" with DSH's own plugin command, as its Plugins page"
       say "  would; DSH can stay open."
-      if confirm "Add LiveCode to the DSH profile?"; then
-        if run "$cli" plugin --profile "$name" add "livecode-dsh@$want"; then
+      if confirm "Add AmphionLive to the DSH profile?"; then
+        if run "$cli" plugin --profile "$name" add "amphionlive-dsh@$want"; then
           done_ "DSH profile $name loads $ABS_DSH"
           linked=true
         else
@@ -979,13 +979,13 @@ setup_dsh() {
           todo "DSH: fix what DSH's plugin command printed, then run this script again with --host dsh"
         fi
       else
-        todo "DSH: run $(show_cmd "$cli" plugin --profile "$name" add "livecode-dsh@$want")"
+        todo "DSH: run $(show_cmd "$cli" plugin --profile "$name" add "amphionlive-dsh@$want")"
       fi
     else
       say "  Profile manifest: $manifest"
-      [[ "$flags" == dep-other* ]] && say "    change dependencies.livecode-dsh from \"$other\" to \"$want\""
-      [[ "$flags" == dep-none* ]] && say "    add dependencies.livecode-dsh = \"$want\""
-      [[ "$flags" == *bundle-none ]] && say "    add \"livecode-dsh\" to dsh.profile.bundles"
+      [[ "$flags" == dep-other* ]] && say "    change dependencies.amphionlive-dsh from \"$other\" to \"$want\""
+      [[ "$flags" == dep-none* ]] && say "    add dependencies.amphionlive-dsh = \"$want\""
+      [[ "$flags" == *bundle-none ]] && say "    add \"amphionlive-dsh\" to dsh.profile.bundles"
       say "    keep every other dependency, bundle and setting; save a backup beside it first"
       say "    then: pnpm --dir \"$profile\" install"
       if dsh_running; then
@@ -1014,11 +1014,11 @@ setup_dsh() {
             const fs = require("fs");
             const [file, want] = process.argv.slice(1);
             const m = JSON.parse(fs.readFileSync(file, "utf8"));
-            m.dependencies = {...(m.dependencies || {}), "livecode-dsh": want};
+            m.dependencies = {...(m.dependencies || {}), "amphionlive-dsh": want};
             m.dsh = m.dsh || {};
             m.dsh.profile = m.dsh.profile || {};
             const bundles = Array.isArray(m.dsh.profile.bundles) ? m.dsh.profile.bundles : [];
-            if (!bundles.includes("livecode-dsh")) bundles.push("livecode-dsh");
+            if (!bundles.includes("amphionlive-dsh")) bundles.push("amphionlive-dsh");
             m.dsh.profile.bundles = bundles;
             fs.writeFileSync(file, JSON.stringify(m, null, 2) + "\n");
           ' "$manifest" "$want"
@@ -1094,7 +1094,7 @@ else
     else
       say "  Would set in $CONFIG (other settings kept):"
       say '    "frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765", "voice": "serena"}'
-      if confirm "Write this frontend section to your LiveCode config?"; then
+      if confirm "Write this frontend section to your AmphionLive config?"; then
         if $DRY_RUN; then
           printf '    %s[dry-run]%s merge the frontend section into %s\n' "$DIM" "$RESET" "$CONFIG"
         else

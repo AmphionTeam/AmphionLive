@@ -10,7 +10,7 @@ the same pull request.
 
 | Read | For |
 | --- | --- |
-| [get-started/install.md](get-started/install.md) | Installing the published 0.2.0 for Pi, Claude Code, Codex CLI and DSH, what 0.1.0 lacks, signing in, checking audio, updating, removing |
+| [get-started/install.md](get-started/install.md) | Installing the published 0.2.2 for Pi, Claude Code, Codex CLI and DSH, what 0.1.0 lacks, signing in, checking audio, updating, removing |
 | [get-started/from-source.md](get-started/from-source.md) | Building from source for any host (the only route for Codex CLI), with a prompt that lets a coding agent do the setup |
 | [get-started/troubleshooting.md](get-started/troubleshooting.md) | Symptoms and fixes, and the diagnostic log |
 | [get-started/hosts/pi.md](get-started/hosts/pi.md) | Pi: install, commands, the status line, files, limitations |
@@ -81,4 +81,4 @@ Recording sessions and exporting them as data.
 | --- | --- |
 | [recording/README.md](recording/README.md) | What recording covers, data governance, access to the model |
 | [recording/datasets.md](recording/datasets.md) | `/live record`, session exports, dataset formats |
-| Full-Duplex-Coding-Bench | The voice benchmark, in its own private repository; it drives LiveCode sessions and picks the commit to measure |
+| Full-Duplex-Coding-Bench | The voice benchmark, in its own private repository; it drives AmphionLive sessions and picks the commit to measure |

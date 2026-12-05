@@ -1,5 +1,5 @@
 /**
- * LiveCode's research side, kept apart from the product plugins: recording a
+ * AmphionLive's research side, kept apart from the product plugins: recording a
  * voice session as a dataset, the session export and fine-tuning formats, and the
  * voice model's log. The plugins load it only for `/live record` and `/live export`.
  */

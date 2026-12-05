@@ -1,15 +1,15 @@
-# LiveCode plugin for Codex CLI
+# AmphionLive plugin for Codex CLI
 
-`livecode-codex` installs LiveCode into the official Codex CLI as a plugin: an MCP server,
+`amphionlive-codex` installs AmphionLive into the official Codex CLI as a plugin: an MCP server,
 seven lifecycle hooks and the `live` skill. You type `$live start` and talk, and Codex CLI
 does the spoken work in the same conversation with its usual tools and approvals. It shares
-LiveCode's controller, voice frontends, audio sidecar, recordings and exports with the Pi
+AmphionLive's controller, voice frontends, audio sidecar, recordings and exports with the Pi
 and Claude Code adapters, and never patches, bundles or replaces Codex CLI.
 
 ## Status
 
-- **Published** from 0.2.0 on GitHub Packages, like the other LiveCode packages:
-  `npm install -g @amphionteam/livecode-codex`, then `livecode-codex install`
+- **Published** from 0.2.2 on GitHub Packages, like the other AmphionLive packages:
+  `npm install -g @amphionteam/amphionlive-codex`, then `amphionlive-codex install`
   ([install](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/get-started/install.md#codex-cli)),
   or [from source](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/get-started/from-source.md#codex-cli).
 - **Checked with** Codex CLI 0.165.0, 0.166.0 and 0.167.0-alpha.4.1 (plugin registration, MCP
@@ -30,13 +30,13 @@ and the code in `src/`.
 | Part | Role |
 | --- | --- |
 | `.codex-plugin/plugin.json` | The plugin manifest: names the skills, the MCP configuration and the hooks |
-| `.agents/plugins/marketplace.json` | The `livecode` marketplace that `livecode-codex install` adds |
-| `.mcp.json` | Starts `livecode-codex-host` and lists the environment variables Codex CLI passes it |
-| `hooks/hooks.json` | The seven hooks, each running `livecode-codex-hook` |
+| `.agents/plugins/marketplace.json` | The `livecode` marketplace that `amphionlive-codex install` adds |
+| `.mcp.json` | Starts `amphionlive-codex-host` and lists the environment variables Codex CLI passes it |
+| `hooks/hooks.json` | The seven hooks, each running `amphionlive-codex-hook` |
 | `skills/live/SKILL.md` | The `live` skill: how Codex CLI's model drives the tools |
-| `livecode-codex` (`src/install.ts`) | `install` runs `codex plugin marketplace add` and `codex plugin add livecode-codex@livecode`; `uninstall` runs `codex plugin remove livecode-codex@livecode`. Neither touches hook trust |
-| `livecode-codex-host` (`src/host.ts`) | The MCP stdio server, with the tools `live`, `listen`, `task_result` and `say` |
-| `livecode-codex-hook` (`src/hook.ts`) | The hook command |
+| `amphionlive-codex` (`src/install.ts`) | `install` runs `codex plugin marketplace add` and `codex plugin add amphionlive-codex@amphionlive`; `uninstall` runs `codex plugin remove amphionlive-codex@amphionlive`. Neither touches hook trust |
+| `amphionlive-codex-host` (`src/host.ts`) | The MCP stdio server, with the tools `live`, `listen`, `task_result` and `say` |
+| `amphionlive-codex-hook` (`src/hook.ts`) | The hook command |
 
 Keep no `plugin.json` at the plugin root: Codex CLI then reads it instead of
 `.codex-plugin/plugin.json` and finds none of the hooks. `pnpm package:check` rejects one.
@@ -46,11 +46,11 @@ snapshot of the session: `running`, `status`, `switches`, waiting `instructions`
 `messages`, and the `caption`. `live` with `input` sends text and base64 images to the
 running frontend and fails when it does not accept them; `task_result` refuses a pending
 redirect unless `aborted` is true. PreToolUse and PostToolUse feed tool calls other than
-LiveCode's own to the progress reporter and the recorder, and they and UserPromptSubmit
+AmphionLive's own to the progress reporter and the recorder, and they and UserPromptSubmit
 hand waiting instructions to the model as `additionalContext`.
 
 The skill writes a task's substantive result in normal Codex output before calling
-`task_result`. That tool supplies the spoken result to LiveCode but does not render a
+`task_result`. That tool supplies the spoken result to AmphionLive but does not render a
 terminal result card; an agent must not claim that details are on screen unless it wrote
 them there.
 

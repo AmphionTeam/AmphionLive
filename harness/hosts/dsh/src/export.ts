@@ -1,4 +1,4 @@
-/** DSH-native session reads converted to the shared LiveCode export format. */
+/** DSH-native session reads converted to the shared AmphionLive export format. */
 import {mkdir, mkdtemp, rename, rm, writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {isAbsolute, join, resolve} from 'node:path';
@@ -55,7 +55,7 @@ const SURFACE_TYPES = new Set([
 
 export class NotLiveCodeSessionError extends Error {
   constructor() {
-    super('Not a LiveCode session');
+    super('Not a AmphionLive session');
     this.name = 'NotLiveCodeSessionError';
   }
 }

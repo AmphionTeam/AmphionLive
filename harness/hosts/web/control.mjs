@@ -11,12 +11,12 @@
  *   POST /control/frontend {use: amphionlive|openai|chatgpt, settings?, apiKey?}  the terminal hosts' voice front end
  *   GET  /control/models                    -> {ok, targets: [{id, label, url, probed, reachable, ready, status, latencyMs}]}
  *   GET  /control/hosts                     -> {ok, hosts: [{id, name, installed, version, plugin, configurable, manual}]}
- *   POST /control/hosts/pi/configure        -> pi install npm:@amphionteam/livecode-pi
- *   POST /control/hosts/claude/configure    -> npm install -g @amphionteam/livecode-claude + CLAUDE_CODE_PLUGIN_DIRS
- *   POST /control/hosts/dsh/configure       -> merges livecode-dsh into the DSH profile (DSH quit), pnpm install, Electron
+ *   POST /control/hosts/pi/configure        -> pi install npm:@amphionteam/amphionlive-pi
+ *   POST /control/hosts/claude/configure    -> npm install -g @amphionteam/amphionlive-claude + CLAUDE_CODE_PLUGIN_DIRS
+ *   POST /control/hosts/dsh/configure       -> merges amphionlive-dsh into the DSH profile (DSH quit), pnpm install, Electron
  *   POST /control/hosts/codex/configure     -> links this checkout's Codex plugin with pnpm (add/link --global), codex plugin add
  *   GET  /control/updates                   -> {ok, repo, packages: [{host, package, installed, latest, update}]}
- *   POST /control/hosts/<pi|claude|dsh>/update  updates the published LiveCode package of that host to the newest version
+ *   POST /control/hosts/<pi|claude|dsh>/update  updates the published AmphionLive package of that host to the newest version
  *   POST /control/hosts/pi/launch {folder?, signIn?, approveHere?} opens Pi in a new terminal window in that folder
  *                                           (else the home folder) with LIVECODE_AUTOSTART=start, so voice is on as Pi
  *                                           starts; with signIn, `login start`: Pi signs in to the account first and
@@ -71,18 +71,18 @@ const KEYLESS = ['amphionlive-1', 'amphionlive-1-qa'];
 // (LIVECODE_REALTIME_API_KEY, their default) never takes its place.
 const AMPHIONLIVE_KEY_ENV = 'LIVECODE_AMPHIONLIVE_API_KEY';
 const SECRET_PARAM = /token|key|secret|sig|auth|pass|credential/i;
-const PI_PACKAGE = 'npm:@amphionteam/livecode-pi';
-const CLAUDE_PACKAGE = '@amphionteam/livecode-claude';
-const BLOCK_START = '# >>> LiveCode (AmphionLive 本机配置) >>>';
-const BLOCK_END = '# <<< LiveCode <<<';
-const DSH_NAME = 'livecode-dsh';
-const DSH_PACKAGE = '@amphionteam/livecode-dsh';
+const PI_PACKAGE = 'npm:@amphionteam/amphionlive-pi';
+const CLAUDE_PACKAGE = '@amphionteam/amphionlive-claude';
+const BLOCK_START = '# >>> AmphionLive (AmphionLive 本机配置) >>>';
+const BLOCK_END = '# <<< AmphionLive <<<';
+const DSH_NAME = 'amphionlive-dsh';
+const DSH_PACKAGE = '@amphionteam/amphionlive-dsh';
 const DSH_SPEC = `npm:${DSH_PACKAGE}@^0.1.0`;
 /** Our dependency entry at any version range: the one-click install writes DSH_SPEC, an update raises the range. */
 const isDshSpec = spec => typeof spec === 'string' && spec.startsWith(`npm:${DSH_PACKAGE}@`);
 /** The DSH desktop app: "DeepSeek Harness" on macOS, its lower-case executable on Linux. */
 const DSH_PROCESS = /DeepSeek Harness|deepseek-harness/i;
-const CODEX_PLUGIN = 'livecode-codex@livecode';
+const CODEX_PLUGIN = 'amphionlive-codex@amphionlive';
 /** The checkout this file belongs to (harness/hosts/web -> repository root). */
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
@@ -571,8 +571,8 @@ export function createControl(options) {
       if (!source) continue;
       const path = /^ {4}(\S.*)$/.exec(lines[i + 1] ?? '')?.[1]?.trim();
       const manifest = path ? await readJson(join(path, 'package.json')) : undefined;
-      const named = /livecode-pi|host-pi|adapter-pi/.test(manifest?.name ?? '');
-      if (named || /livecode-pi|hosts\/pi|adapter-pi/.test(source)) {
+      const named = /amphionlive-pi|host-pi|adapter-pi/.test(manifest?.name ?? '');
+      if (named || /amphionlive-pi|hosts\/pi|adapter-pi/.test(source)) {
         status.plugin = {installed: true, version: manifest?.version ?? null, source,
           route: source.startsWith('npm:') ? 'npm' : 'source'};
         break;
@@ -603,7 +603,7 @@ export function createControl(options) {
     const rest = block ? text.replace(block, '') : text;
     const ours = /export CLAUDE_CODE_PLUGIN_DIRS="((?:[^"\\]|\\.)*)"/.exec(block)?.[1]?.replace(/\\(.)/g, '$1') ?? null;
     const foreign = /^\s*(export\s+)?CLAUDE_CODE_PLUGIN_DIRS=/m.test(rest);
-    const alias = /--plugin-dir[^\n]*livecode/i.test(rest);
+    const alias = /--plugin-dir[^\n]*(?:amphionlive|livecode)/i.test(rest);
     return {file, text, block, ours, foreign, alias};
   }
 
@@ -656,7 +656,7 @@ export function createControl(options) {
     return result.stdout.split('\n').some(line => DSH_PROCESS.test(line));
   }
 
-  /** The Electron installer next to the installed livecode-dsh, and whether its runtime is already there. */
+  /** The Electron installer next to the installed amphionlive-dsh, and whether its runtime is already there. */
   async function dshElectron(profileDir) {
     try {
       // pnpm's default layout links the package from node_modules/.pnpm, where its electron sits beside it.
@@ -707,16 +707,16 @@ export function createControl(options) {
     const bin = await which('codex');
     const paths = codexPaths();
     const built = await stat(paths.host).then(() => true, () => false);
-    const commands = Boolean(await which('livecode-codex-host')) && Boolean(await which('livecode-codex-hook'));
+    const commands = Boolean(await which('amphionlive-codex-host')) && Boolean(await which('amphionlive-codex-hook'));
     const status = {id: 'codex', name: 'Codex CLI', installed: Boolean(bin), binary: bin ?? null,
       version: await version(bin, text => text.trim().split('\n')[0].split(/\s+/).pop()),
       plugin: {installed: false, version: null, source: null, configured: false, commands, route: 'source'},
       configurable: false,
       manual: [t('api.codexManualSource'),
-        'pnpm --dir harness/hosts/codex-cli link --global', t('api.codexManualPnpm11'), 'pnpm add --global ./harness/hosts/codex-cli', 'livecode-codex install',
+        'pnpm --dir harness/hosts/codex-cli link --global', t('api.codexManualPnpm11'), 'pnpm add --global ./harness/hosts/codex-cli', 'amphionlive-codex install',
         t('api.codexManualHooks')]};
     if (!bin) return {...status, reason: t('api.notOnPath', {name: 'codex'})};
-    // Only LiveCode's marketplace: listing every one also asks Codex's online catalog, which can hang for seconds.
+    // Only AmphionLive's marketplace: listing every one also asks Codex's online catalog, which can hang for seconds.
     const list = await run(bin, ['plugin', 'list', '-m', CODEX_PLUGIN.split('@')[1]]);
     const row = list.stdout.split('\n').find(line => line.trim().startsWith(`${CODEX_PLUGIN} `) || line.trim().startsWith(`${CODEX_PLUGIN}\t`));
     if (row) {
@@ -957,7 +957,7 @@ export function createControl(options) {
     if (running === null) throw new ControlError(409, 'dsh_unknown', t('api.dshUnknown'));
   }
 
-  /** Downloads Electron's runtime for the pet once; livecode-dsh 0.1.0 does not do it itself. */
+  /** Downloads Electron's runtime for the pet once; amphionlive-dsh 0.1.0 does not do it itself. */
   async function dshElectronInstall(profileDir) {
     const electron = await dshElectron(profileDir);
     if (electron.present) return undefined;
@@ -1054,7 +1054,7 @@ export function createControl(options) {
       args.push('--model', body.model);
     }
     const result = await run(process.execPath, args, body.test === true ? 125000 : 32000, {}, cwd);
-    if (!result.ok) throw installFailure(result, 'livecode-codex doctor');
+    if (!result.ok) throw installFailure(result, 'amphionlive-codex doctor');
     return {ok: true, ...JSON.parse(result.stdout), cwd, testedModel: body.model ?? null, voice: await codexVoiceSetup()};
   }
 
@@ -1141,7 +1141,7 @@ export function createControl(options) {
     const npm = await which('npm');
     const [pi, claude, dsh, repo] = await Promise.all([piStatus(), claudeStatus(), dshStatus(), repoState()]);
     const candidates = [
-      pi.plugin.installed && pi.plugin.route === 'npm' && {host: 'pi', name: 'Pi', package: '@amphionteam/livecode-pi', installed: pi.plugin.version},
+      pi.plugin.installed && pi.plugin.route === 'npm' && {host: 'pi', name: 'Pi', package: '@amphionteam/amphionlive-pi', installed: pi.plugin.version},
       claude.plugin.installed && {host: 'claude', name: 'Claude Code', package: CLAUDE_PACKAGE, installed: claude.plugin.version},
       dsh.plugin.installed && dsh.plugin.route === 'npm' && {host: 'dsh', name: 'DSH', package: DSH_PACKAGE, installed: dsh.plugin.version},
     ].filter(Boolean);
@@ -1166,7 +1166,7 @@ export function createControl(options) {
     if (id === 'pi') {
       const status = await piStatus();
       if (!status.plugin.installed || status.plugin.route !== 'npm') throw new ControlError(409, 'not_configurable', t('api.noPublished', {name: 'Pi'}));
-      const {latest} = await latestVersion(npm, '@amphionteam/livecode-pi');
+      const {latest} = await latestVersion(npm, '@amphionteam/amphionlive-pi');
       const result = await run(status.binary, ['update', PI_PACKAGE], installTimeoutMs);
       if (!result.ok) throw installFailure(result, `pi update ${PI_PACKAGE}`);
       checkUpdated('Pi', latest, (await piStatus()).plugin.version, result, `pi update ${PI_PACKAGE}`);

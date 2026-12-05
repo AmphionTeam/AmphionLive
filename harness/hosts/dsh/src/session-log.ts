@@ -2,7 +2,7 @@
  * Writes a dsh session's own event log beside a dataset, in the JSONL shape
  * dsh's session export uses: a header line, then one line per event. It is the
  * agent's full trajectory: reasoning, intermediate messages, tool calls with
- * their raw payloads, and LiveCode's notes and injected transcript.
+ * their raw payloads, and AmphionLive's notes and injected transcript.
  */
 import {mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join} from 'node:path';

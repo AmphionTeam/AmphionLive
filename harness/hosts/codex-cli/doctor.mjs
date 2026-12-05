@@ -6,7 +6,7 @@ import {existsSync, readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 
-const plugin = 'livecode-codex@livecode';
+const plugin = 'amphionlive-codex@amphionlive';
 const events = [
   'sessionStart',
   'userPromptSubmit',
@@ -58,9 +58,9 @@ async function inventory() {
       group => group.skills
     );
     const servers = (
-      await request('mcpServerStatus/list', {serverName: 'livecode', detail: 'full'})
+      await request('mcpServerStatus/list', {serverName: 'amphionlive', detail: 'full'})
     ).data;
-    const mcp = servers.find(s => s.pluginId === plugin && s.name === 'livecode');
+    const mcp = servers.find(s => s.pluginId === plugin && s.name === 'amphionlive');
     const missingHooks = events.filter(event => !hooks.some(h => h.eventName === event));
     const review = events.filter(event =>
       hooks.some(
@@ -72,7 +72,7 @@ async function inventory() {
       s =>
         s.enabled &&
         s.name.split(':').pop() === 'live' &&
-        (s.name.startsWith('livecode-codex:') || /[/\\]livecode-codex[/\\]/.test(s.path))
+        (s.name.startsWith('amphionlive-codex:') || /[/\\]amphionlive-codex[/\\]/.test(s.path))
     );
     const tools =
       !!mcp &&
@@ -184,22 +184,22 @@ try {
         (check.tools ? 'loaded' : 'missing')
     );
     if (!check.skill || !check.tools || check.missingHooks.length)
-      console.log('In Terminal: livecode-codex install, then rerun livecode-codex doctor.');
+      console.log('In Terminal: amphionlive-codex install, then rerun amphionlive-codex doctor.');
     if (check.review.length)
       console.log(
-        'In Codex: /hooks → open each listed event → highlight the row with Source “Plugin - livecode-codex@livecode” → review its command → press t if the footer shows “t trust”, then Esc to review the next event. Enable any trusted row that is unchecked.\nEvents: ' +
+        'In Codex: /hooks → open each listed event → highlight the row with Source “Plugin - amphionlive-codex@amphionlive” → review its command → press t if the footer shows “t trust”, then Esc to review the next event. Enable any trusted row that is unchecked.\nEvents: ' +
           check.review.join(', ')
       );
     if (ready) console.log('All seven hooks are trusted and enabled.');
     if (ready && !check.turn)
       console.log(
-        'In Terminal: livecode-codex doctor --test checks a real Codex reply and session context without opening your microphone.'
+        'In Terminal: amphionlive-codex doctor --test checks a real Codex reply and session context without opening your microphone.'
       );
     if (check.turn?.state === 'model')
       console.log(
         'Codex rejected the model. In Codex, type /model and choose an available model.' +
           (check.suggestedModel
-            ? '\nTo test a session-only choice: livecode-codex doctor --test --model ' +
+            ? '\nTo test a session-only choice: amphionlive-codex doctor --test --model ' +
               check.suggestedModel
             : '')
       );

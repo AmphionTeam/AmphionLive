@@ -39,7 +39,7 @@ export function saveContext(input: HookInput): void {
   writeFileSync(contextFile(input.session_id), JSON.stringify(input), {mode: 0o600});
 }
 /**
- * Hands a native hook to this session's LiveCode host. LiveCode never holds Codex CLI up: when
+ * Hands a native hook to this session's AmphionLive host. AmphionLive never holds Codex CLI up: when
  * the host has gone, hangs or fails, the hook answers nothing and Codex goes on as without it.
  */
 export async function sendHook(input: HookInput): Promise<Record<string, unknown>> {
@@ -49,7 +49,9 @@ export async function sendHook(input: HookInput): Promise<Record<string, unknown
     return await postHook(path, input);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    process.stderr.write(`LiveCode did not answer the ${input.hook_event_name} hook: ${reason}\n`);
+    process.stderr.write(
+      `AmphionLive did not answer the ${input.hook_event_name} hook: ${reason}\n`
+    );
     return {};
   }
 }
@@ -76,7 +78,7 @@ function postHook(path: string, input: HookInput): Promise<Record<string, unknow
         });
       }
     );
-    call.setTimeout(1200, () => call.destroy(new Error('LiveCode hook timed out')));
+    call.setTimeout(1200, () => call.destroy(new Error('AmphionLive hook timed out')));
     call.on('error', (error: NodeJS.ErrnoException) => {
       // An MCP server can disappear before its SessionEnd hook; no policy is changed.
       if (error.code === 'ENOENT' || error.code === 'ECONNREFUSED') resolve({});
@@ -117,7 +119,7 @@ export class PluginSession {
     const registry = endpointFile(this.id);
     if (existsSync(registry)) {
       const previous = object(JSON.parse(readFileSync(registry, 'utf8')));
-      if (typeof previous.pid !== 'number') throw new Error('Invalid LiveCode endpoint owner');
+      if (typeof previous.pid !== 'number') throw new Error('Invalid AmphionLive endpoint owner');
       try {
         process.kill(previous.pid, 0);
       } catch (error) {
@@ -125,7 +127,7 @@ export class PluginSession {
         else rmSync(registry);
       }
       if (existsSync(registry))
-        throw new Error('This Codex session already has a LiveCode MCP server');
+        throw new Error('This Codex session already has a AmphionLive MCP server');
     }
     this.socketDir = mkdtempSync(join(tmpdir(), 'lc-codex-'));
     const socket = join(this.socketDir, 'hook.sock');
@@ -165,7 +167,7 @@ export class PluginSession {
       this.controller.switches.draft
     )
       throw new Error(
-        'Saved draft mode requires composer access. Run the LiveCode action "draft off" first.'
+        'Saved draft mode requires composer access. Run the AmphionLive action "draft off" first.'
       );
     await this.controller.run(action);
   }
@@ -238,7 +240,7 @@ export class PluginSession {
       return {};
     }
     if (event === 'UserPromptSubmit') this.adapter.remember('user', string(input.prompt));
-    if (event === 'PreToolUse' && !String(input.tool_name).includes('livecode')) {
+    if (event === 'PreToolUse' && !String(input.tool_name).includes('amphionlive')) {
       this.adapter.toolStarted(
         string(input.tool_use_id),
         string(input.tool_name),
@@ -247,11 +249,11 @@ export class PluginSession {
       if (!this.adapter.activeTaskId && this.adapter.reportTypedRuns)
         this.adapter.sayToUser('report', `Using tool: ${string(input.tool_name)}`);
     }
-    if (event === 'PostToolUse' && !String(input.tool_name).includes('livecode'))
+    if (event === 'PostToolUse' && !String(input.tool_name).includes('amphionlive'))
       this.adapter.toolEnded(string(input.tool_use_id), false, JSON.stringify(input.tool_response));
     const instructions = this.adapter.takeInstructions();
     if (instructions.length) {
-      const text = `LiveCode voice instructions for the current coding agent: ${JSON.stringify(instructions)}. Acknowledge a stopped task with livecode task_result aborted=true before replacement work.`;
+      const text = `AmphionLive voice instructions for the current coding agent: ${JSON.stringify(instructions)}. Acknowledge a stopped task with amphionlive task_result aborted=true before replacement work.`;
       if (event === 'Stop') return {decision: 'block', reason: text};
       return {hookSpecificOutput: {hookEventName: event, additionalContext: text}};
     }
@@ -270,12 +272,12 @@ export class PluginSession {
     if (event === 'Stop' && this.adapter.hasInstructions)
       return {
         decision: 'block',
-        reason: `Continue with these LiveCode instructions: ${JSON.stringify(this.adapter.takeInstructions())}`,
+        reason: `Continue with these AmphionLive instructions: ${JSON.stringify(this.adapter.takeInstructions())}`,
       };
     if (event === 'Stop' && this.controller.running) {
       return {
         decision: 'block',
-        reason: `LiveCode voice is still active. Call the listen tool with sessionId=${this.id} and continue this voice conversation. Do not end the turn or ask the user to submit another prompt; use the live tool with action stop when the user wants to end voice.`,
+        reason: `AmphionLive voice is still active. Call the listen tool with sessionId=${this.id} and continue this voice conversation. Do not end the turn or ask the user to submit another prompt; use the live tool with action stop when the user wants to end voice.`,
       };
     }
     return {};

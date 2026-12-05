@@ -27,7 +27,7 @@ const en = {
   couldNotStart: 'AmphionLive: the voice host could not start{reason}. {reinstall}',
   failureDetail: ': {reason}',
   reinstall:
-    'Update livecode-claude (npm install -g @amphionteam/livecode-claude; in a checkout, pnpm build) and restart Claude Code.',
+    'Update amphionlive-claude (npm install -g @amphionteam/amphionlive-claude; in a checkout, pnpm build) and restart Claude Code.',
   narrowPane: 'AmphionLive: "{title}" waits in a pane; widen the terminal to answer.',
   sentToVoice: 'Sent to the AmphionLive voice.',
   answerInTerminal: 'Answer AmphionLive in the terminal.',
@@ -47,7 +47,7 @@ const MESSAGES: Record<ModLanguage, Record<keyof typeof en, string>> = {
     couldNotStart: 'AmphionLive：语音宿主没能启动{reason}。{reinstall}',
     failureDetail: '：{reason}',
     reinstall:
-      '请更新 livecode-claude（npm install -g @amphionteam/livecode-claude；在源码仓库里运行 pnpm build），然后重启 Claude Code。',
+      '请更新 amphionlive-claude（npm install -g @amphionteam/amphionlive-claude；在源码仓库里运行 pnpm build），然后重启 Claude Code。',
     narrowPane: 'AmphionLive：「{title}」在一个面板里等你回答；请把终端拉宽。',
     sentToVoice: '已发给 AmphionLive 语音。',
     answerInTerminal: '请在终端里回答 AmphionLive。',

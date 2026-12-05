@@ -10,7 +10,7 @@ export function jwt(accountId: string): string {
   return `header.${payload}.signature`;
 }
 
-/** The parts of Pi's extension API and context that LiveCode uses, recording what it does. */
+/** The parts of Pi's extension API and context that AmphionLive uses, recording what it does. */
 export function createPiFake(accessToken = jwt('account-1')) {
   const handlers = new Map<string, Array<(event: any, context: any) => any>>();
   const busHandlers = new Map<string, Array<(value: unknown) => void>>();

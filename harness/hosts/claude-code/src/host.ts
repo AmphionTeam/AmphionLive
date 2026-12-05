@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The LiveCode host process for Claude Code. The mod starts it once per
+ * The AmphionLive host process for Claude Code. The mod starts it once per
  * session; it announces its socket on stdout and from then on writes only
  * protocol lines there. Everything else goes to stderr, which the mod keeps in
  * Claude Code's debug log.
@@ -21,7 +21,7 @@ console.info = console.error;
 async function main(): Promise<void> {
   const socket =
     process.env.LIVECODE_CLAUDE_SOCKET ??
-    join(tmpdir(), `livecode-claude-${process.pid}-${randomBytes(4).toString('hex')}.sock`);
+    join(tmpdir(), `amphionlive-claude-${process.pid}-${randomBytes(4).toString('hex')}.sock`);
   const host = new LiveCodeHost(
     line => {
       writeOut(line);
@@ -58,7 +58,7 @@ async function main(): Promise<void> {
 }
 
 main().catch(error => {
-  console.error(`livecode-claude-host: ${error instanceof Error ? error.stack : String(error)}`);
+  console.error(`amphionlive-claude-host: ${error instanceof Error ? error.stack : String(error)}`);
   // eslint-disable-next-line n/no-process-exit
   process.exit(1);
 });

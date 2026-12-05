@@ -9,7 +9,7 @@ import type {ApprovalView, LiveStatus} from '@amphionlive/core';
 import type {LivecodeNote} from './notes.js';
 import type {DshTypertContribution, DshTypertRemoteContribution} from './dsh-types.js';
 
-export const LIVECODE_VOICE_PACKAGE = 'livecode-dsh';
+export const LIVECODE_VOICE_PACKAGE = 'amphionlive-dsh';
 export const LIVECODE_VOICE_SERVICE = 'livecodeVoice';
 export const LIVECODE_VOICE_SCHEMA_VERSION = 1;
 export const LIVECODE_HISTORY_DEFAULT_LIMIT = 50;
@@ -330,7 +330,7 @@ const agentParameter = {
 };
 
 const watchDescriptor = {
-  id: 'livecode-dsh#livecodeVoice/watch',
+  id: 'amphionlive-dsh#livecodeVoice/watch',
   service: LIVECODE_VOICE_SERVICE,
   namespace: LIVECODE_VOICE_SERVICE,
   method: 'watch',
@@ -339,11 +339,11 @@ const watchDescriptor = {
   scope: {context: 'agent', wire: 'agentId'},
   parameters: [agentParameter],
   cancellation: {parameter: 'signal' as const},
-  result: strictCodec('livecode-dsh#LivecodeVoiceFrame', () => voiceFrameSchema),
+  result: strictCodec('amphionlive-dsh#LivecodeVoiceFrame', () => voiceFrameSchema),
 };
 
 const historyDescriptor = {
-  id: 'livecode-dsh#livecodeVoice/history',
+  id: 'amphionlive-dsh#livecodeVoice/history',
   service: LIVECODE_VOICE_SERVICE,
   namespace: LIVECODE_VOICE_SERVICE,
   method: 'history',
@@ -355,14 +355,14 @@ const historyDescriptor = {
       name: 'request',
       wire: 'request',
       source: 'json' as const,
-      codec: strictCodec('livecode-dsh#LivecodeHistoryRequest', () => historyRequestSchema),
+      codec: strictCodec('amphionlive-dsh#LivecodeHistoryRequest', () => historyRequestSchema),
     },
   ],
-  result: strictCodec('livecode-dsh#LivecodeHistoryPage', () => historyPageSchema),
+  result: strictCodec('amphionlive-dsh#LivecodeHistoryPage', () => historyPageSchema),
 };
 
 const inputDescriptor = {
-  id: 'livecode-dsh#livecodeVoice/input',
+  id: 'amphionlive-dsh#livecodeVoice/input',
   service: LIVECODE_VOICE_SERVICE,
   namespace: LIVECODE_VOICE_SERVICE,
   method: 'input',
@@ -374,7 +374,7 @@ const inputDescriptor = {
       name: 'input',
       wire: 'input',
       source: 'json' as const,
-      codec: strictCodec('livecode-dsh#LivecodeTextInput', () =>
+      codec: strictCodec('amphionlive-dsh#LivecodeTextInput', () =>
         z.strictObject({voiceSessionId: z.string(), text: z.string()})
       ),
     },
@@ -390,8 +390,8 @@ export const livecodeVoiceHostContribution: DshTypertContribution = {
   model: {
     services: [
       {
-        description: 'LiveCode voice input, state and history.',
-        summary: 'LiveCode voice input, state and history.',
+        description: 'AmphionLive voice input, state and history.',
+        summary: 'AmphionLive voice input, state and history.',
         tags: [],
         key: LIVECODE_VOICE_SERVICE,
         exportName: 'LivecodeVoiceService',

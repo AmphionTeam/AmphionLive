@@ -5,7 +5,7 @@
  *   amphionlive [--port 8790] [--model ws://127.0.0.1:8765] [--no-open]
  *   then open http://localhost:8790/app/   (localhost counts as a secure context, so the microphone works)
  *   The startup line also prints http://localhost:8790/app/#control=<token>: that link opens 本机配置 (control.mjs),
- *   which edits the shared voice config and sets up LiveCode in Pi, DSH, Codex CLI and Claude Code.
+ *   which edits the shared voice config and sets up AmphionLive in Pi, DSH, Codex CLI and Claude Code.
  *   The default browser opens that link unless --no-open (--open, the old opt-in, is still accepted). Launched while
  *   AmphionLive already serves the port, it opens that server's page instead.
  *
@@ -112,14 +112,14 @@ async function serveFile(response, pathname) {
 }
 
 const control = createControl({port: () => server.address()?.port ?? port, modelUrl: fixedModel, pageModel});
-// Starters, and the folders added as workspaces (kept beside the LiveCode config; adding one needs the control token).
+// Starters, and the folders added as workspaces (kept beside the AmphionLive config; adding one needs the control token).
 // The blank project is a working copy in ~/AmphionLive/blank, where the agent here builds; resetting it needs the token.
 const bundledWorkspaces = await openBundledWorkspaces({store: join(dirname(control.configPath), 'workspaces.json'),
   authorize: request => control.gate(request), port: () => server.address()?.port ?? port, copies: join(homedir(), 'AmphionLive')});
 const prompts = await servingPrompts(option('--contract', 'frontend_contract_v5_1.json'));
 // The voice model's delegated tasks, run by Pi or Codex CLI here; a call about an added folder works in that folder.
 const localAgents = createLocalAgents({gate: request => control.gate(request),
-  // The page's agents' model and reasoning: agents.json beside the LiveCode config (whose own fields every host checks).
+  // The page's agents' model and reasoning: agents.json beside the AmphionLive config (whose own fields every host checks).
   async agentSettings() {
     return JSON.parse(await readFile(join(dirname(control.configPath), 'agents.json'), 'utf8').catch(() => '{}') || '{}');
   },

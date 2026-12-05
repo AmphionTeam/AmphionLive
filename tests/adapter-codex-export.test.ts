@@ -9,7 +9,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, {recursive: true, force: true});
 });
 function fixture() {
-  const root = mkdtempSync(join(tmpdir(), 'livecode-codex-export-'));
+  const root = mkdtempSync(join(tmpdir(), 'amphionlive-codex-export-'));
   roots.push(root);
   const log = join(root, 'session.jsonl'),
     native = join(root, 'rollout.jsonl');

@@ -7,7 +7,7 @@ export const DELEGATE_TOOL = {
   type: 'function',
   name: 'delegate',
   description:
-    "Hand the user's request to the background coding agent. text is the LiveCode " +
+    "Hand the user's request to the background coding agent. text is the AmphionLive " +
     "delegation body: the user's own words, an 'interrupt:' correction, or exactly " +
     'one control word (cancel, approve, deny). Typed or pasted text is written as ' +
     '[paste #n], never copied. mode is new when no task is running, ' +

@@ -47,8 +47,8 @@ const STAND_INS = {
 case "$1" in
   --version) echo "9.9.9" ;;
   list) echo "User packages:"
-    if [ -f "$HOME/pi-installed" ]; then echo "  npm:@amphionteam/livecode-pi"; echo "    $HOME/pi-pkg"; fi ;;
-  install) mkdir -p "$HOME/pi-pkg"; printf '{"name":"@amphionteam/livecode-pi","version":"0.1.0"}' > "$HOME/pi-pkg/package.json"
+    if [ -f "$HOME/pi-installed" ]; then echo "  npm:@amphionteam/amphionlive-pi"; echo "    $HOME/pi-pkg"; fi ;;
+  install) mkdir -p "$HOME/pi-pkg"; printf '{"name":"@amphionteam/amphionlive-pi","version":"0.1.0"}' > "$HOME/pi-pkg/package.json"
     touch "$HOME/pi-installed"; echo "Installed" ;;
 esac
 `,
@@ -57,9 +57,9 @@ if [ "$1" = "root" ]; then echo "$HOME/npm-global"; exit 0; fi
 if [ "$1" = "view" ]; then echo "0.1.0"; exit 0; fi
 if [ "$1" = "install" ]; then
   sleep 1
-  dir="$HOME/npm-global/@amphionteam/livecode-claude"
+  dir="$HOME/npm-global/@amphionteam/amphionlive-claude"
   mkdir -p "$dir/.claude-plugin"; echo '{}' > "$dir/.claude-plugin/plugin.json"
-  printf '{"name":"@amphionteam/livecode-claude","version":"0.1.0"}' > "$dir/package.json"
+  printf '{"name":"@amphionteam/amphionlive-claude","version":"0.1.0"}' > "$dir/package.json"
   echo "added 1 package"
 fi
 `,

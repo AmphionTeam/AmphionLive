@@ -1,7 +1,7 @@
 {
   "mcpServers": {
-    "livecode": {
-      "command": "livecode-codex-host",
+    "amphionlive": {
+      "command": "amphionlive-codex-host",
       "env_vars": [
         "CODEX_HOME",
         "LIVECODE_CODEX_DIR",

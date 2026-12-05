@@ -577,7 +577,7 @@ export class LivecodeVoiceRuntime {
 
 /**
  * The talk key: a function key F1–F12, in any case ("f9" as Pi writes it). Anything
- * else keeps F8 with a warning, so a key meant for another host never unloads LiveCode.
+ * else keeps F8 with a warning, so a key meant for another host never unloads AmphionLive.
  */
 export function pttKeyFromEnv(value: string | undefined): string {
   if (value === undefined) return 'F8';

@@ -18,7 +18,7 @@ function stopInput(): HookInput {
 }
 
 function sessionRunning(running: boolean): PluginSession {
-  dataRoot = mkdtempSync(join(tmpdir(), 'livecode-codex-hook-'));
+  dataRoot = mkdtempSync(join(tmpdir(), 'amphionlive-codex-hook-'));
   process.env.LIVECODE_CODEX_DIR = dataRoot;
   const session = new PluginSession(
     SESSION_ID,
@@ -62,14 +62,14 @@ it('handles the native Interrupt hook by hanging up the current voice call', () 
   expect(abort).toHaveBeenCalledOnce();
 });
 
-describe('Codex hook without a working LiveCode host', () => {
+describe('Codex hook without a working AmphionLive host', () => {
   const tool: HookInput = {
     session_id: SESSION_ID,
     hook_event_name: 'PreToolUse',
     cwd: process.cwd(),
   };
   const endpoint = (contents: string) => {
-    dataRoot = mkdtempSync(join(tmpdir(), 'livecode-codex-hook-'));
+    dataRoot = mkdtempSync(join(tmpdir(), 'amphionlive-codex-hook-'));
     process.env.LIVECODE_CODEX_DIR = dataRoot;
     mkdirSync(join(dataRoot, 'plugin', 'endpoints'), {recursive: true});
     writeFileSync(join(dataRoot, 'plugin', 'endpoints', `${SESSION_ID}.json`), contents);
@@ -97,7 +97,7 @@ describe('Codex hook without a working LiveCode host', () => {
     try {
       endpoint('{"pid":');
       await expect(sendHook(tool)).resolves.toEqual({});
-      endpoint(JSON.stringify({pid: 1, socket: join(tmpdir(), 'livecode-codex-gone.sock')}));
+      endpoint(JSON.stringify({pid: 1, socket: join(tmpdir(), 'amphionlive-codex-gone.sock')}));
       await expect(sendHook(tool)).resolves.toEqual({});
     } finally {
       stderr.mockRestore();

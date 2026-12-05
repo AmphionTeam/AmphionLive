@@ -10,7 +10,7 @@ import {text} from './messages.js';
 export interface TalkShell {
   /** The key held to talk, when there is one (Pi reads F8); undefined when a command is run. */
   key?: string;
-  /** Completes "LiveCode push-to-talk is on: …", such as "hold F8 to talk, or tap it to say one thing". */
+  /** Completes "AmphionLive push-to-talk is on: …", such as "hold F8 to talk, or tap it to say one thing". */
   instruction: string;
   /** One sentence telling how to talk, such as "Hold F8 to talk." */
   hint: string;

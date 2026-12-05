@@ -1,7 +1,7 @@
 {
-  "name": "@amphionteam/livecode-voice-darwin-arm64",
-  "version": "0.2.1",
-  "description": "macOS arm64 binary for the LiveCode audio engine",
+  "name": "@amphionteam/amphionlive-voice-darwin-arm64",
+  "version": "0.2.2",
+  "description": "macOS arm64 binary for the AmphionLive audio engine",
   "license": "Apache-2.0",
   "os": [
     "darwin"
@@ -12,9 +12,9 @@
   "files": [
     "bin"
   ],
-  "binary": "bin/livecode-voice",
+  "binary": "bin/amphionlive-voice",
   "bin": {
-    "livecode-voice": "bin/livecode-voice"
+    "amphionlive-voice": "bin/amphionlive-voice"
   },
   "scripts": {
     "prepack": "node ../../../../spikes/stage-audio-platform.mjs --platform darwin --arch arm64"

@@ -70,7 +70,7 @@ confidential.
 `/live record on` writes, for each later voice session, a dataset, a session export with
 full-length audio and fine-tuning samples, and raw tracks until they are written up
 ([files](datasets.md#directory-layout),
-[directories](../reference/configuration.md#where-livecode-stores-data)). Together they hold:
+[directories](../reference/configuration.md#where-amphionlive-stores-data)). Together they hold:
 
 | Data | What it includes |
 | --- | --- |
@@ -85,31 +85,31 @@ What each track holds and what each host keeps are in [datasets.md](datasets.md)
 
 Recording or not, every voice session writes its voice log (text, no audio) to the host's
 session log, and `/live export` turns it into export files. The paths are in
-[configuration.md](../reference/configuration.md#where-livecode-stores-data).
+[configuration.md](../reference/configuration.md#where-amphionlive-stores-data).
 
 | Host | Where the voice log goes |
 | --- | --- |
-| Pi | `livecode-voice`, `livecode-agent-setup`, `livecode-mark` and `livecode-exchange` entries in Pi's own session file |
-| Claude Code | LiveCode's `<session-id>.jsonl`, created on first voice use; the agent's system prompt and tools are added whenever they change |
-| Codex CLI | LiveCode's `<thread-id>.jsonl`. At every Codex CLI session start, voice or not, the SessionStart hook also writes its input to `plugin/context/<session-id>.json`, and nothing deletes it |
-| DSH | The conversation's own event log, through the log-only `/live-export-log` command. Once a conversation has used LiveCode, every later model request of its agent is captured with its full input (system prompt, messages, tools) whenever the plugin is loaded, recording or not |
+| Pi | `amphionlive-voice`, `livecode-agent-setup`, `livecode-mark` and `livecode-exchange` entries in Pi's own session file |
+| Claude Code | AmphionLive's `<session-id>.jsonl`, created on first voice use; the agent's system prompt and tools are added whenever they change |
+| Codex CLI | AmphionLive's `<thread-id>.jsonl`. At every Codex CLI session start, voice or not, the SessionStart hook also writes its input to `plugin/context/<session-id>.json`, and nothing deletes it |
+| DSH | The conversation's own event log, through the log-only `/live-export-log` command. Once a conversation has used AmphionLive, every later model request of its agent is captured with its full input (system prompt, messages, tools) whenever the plugin is loaded, recording or not |
 
 ### Consent and who may record
 
-- Recording is for the LiveCode team's research. Record only yourself, or people who agreed
+- Recording is for the AmphionLive team's research. Record only yourself, or people who agreed
   beforehand and know what the files above contain.
-- LiveCode asks nobody for consent. Only the person at the host sees the recording switch
+- AmphionLive asks nobody for consent. Only the person at the host sees the recording switch
   and the notices when a recorded session starts and ends. Tell anyone within range of the
   microphone.
 - Do not record work on code or data you may not share: the agent side of an export carries
   file contents and command output.
 - Recording changes nothing about what leaves the machine: the audio goes to the frontend's
   service in every session ([voice.md](../user-guide/voice.md#what-is-sent-where)). Whether a
-  FlexiSLM server keeps audio is up to its operators; LiveCode cannot see it.
+  FlexiSLM server keeps audio is up to its operators; AmphionLive cannot see it.
 
 ### File permissions
 
-LiveCode makes some files owner-only and leaves the rest to the process umask; with the
+AmphionLive makes some files owner-only and leaves the rest to the process umask; with the
 common umask `022` those are `0644`, readable by other local users.
 
 | Host | Owner-only | Left to the umask |
@@ -132,7 +132,7 @@ ls -ld ~/livecode-private   # drwx------
 
 ### Retention and sharing
 
-Retention is yours. LiveCode deletes only the raw tracks once a recording is written; it
+Retention is yours. AmphionLive deletes only the raw tracks once a recording is written; it
 never deletes recordings or session logs, and session logs keep growing. A later
 `/live export` of the same session replaces the earlier export in Pi, Claude Code and DSH;
 Codex CLI writes a separate file each time. A Pi or DSH voice log lives inside that
@@ -171,7 +171,7 @@ config and the `/live status` check.
 
 The server gets the microphone audio (16 kHz PCM, silence while the microphone is closed),
 the mode, the voice name, and, in delegation mode, the saved memories, typed text and what
-LiveCode tells the voice model about the task. Any API key that resolves for the frontend
+AmphionLive tells the voice model about the task. Any API key that resolves for the frontend
 (such as `LIVECODE_REALTIME_API_KEY` set for OpenAI in the environment or a `.env`) goes
 along as `authorization: Bearer <key>`: unset it before you connect to FlexiSLM.
 

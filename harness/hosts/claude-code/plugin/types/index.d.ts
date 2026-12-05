@@ -1,5 +1,5 @@
 /**
- * The LiveCode mod's state. Self-contained, as a contract must be: these
+ * The AmphionLive mod's state. Self-contained, as a contract must be: these
  * shapes mirror `HostRequest` and `SetupRow` in hooks/protocol.ts and change
  * with them.
  */
@@ -22,8 +22,8 @@ export type LiveCodeDialog = {
 
 declare module 'claude-code' {
   interface PluginState {
-    livecode: {
-      /** LiveCode's part of the prompt footer; null while voice is off. */
+    amphionlive: {
+      /** AmphionLive's part of the prompt footer; null while voice is off. */
       footer: string | null;
       dialog: LiveCodeDialog | null;
     };

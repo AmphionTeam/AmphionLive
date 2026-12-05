@@ -1,7 +1,7 @@
 {
   "name": "@amphionlive/host-claude-code",
   "license": "Apache-2.0",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "main": "./dist/src/index.js",
   "types": "./dist/src/index.d.ts",
@@ -10,7 +10,7 @@
     "plugin"
   ],
   "bin": {
-    "livecode-claude-host": "./dist/src/host.js"
+    "amphionlive-claude-host": "./dist/src/host.js"
   },
   "exports": {
     ".": {

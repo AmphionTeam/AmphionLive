@@ -1,6 +1,6 @@
 # Features by host
 
-What LiveCode supports in each host: Pi, DSH, Claude Code and Codex CLI.
+What AmphionLive supports in each host: Pi, DSH, Claude Code and Codex CLI.
 
 How each feature behaves is described once, in [voice.md](voice.md) and
 [switches.md](switches.md). Each host's commands, screens, files and the versions it was
@@ -10,7 +10,7 @@ verified on are on its page: [Pi](../get-started/hosts/pi.md), [DSH](../get-star
 The tables describe the source on `main`. The published 0.1.0 packages predate several
 rows, among them draft mode, saved memories and the Codex CLI plugin
 ([install.md](../get-started/install.md) lists what 0.1.0 lacks); the Codex CLI plugin is
-published from 0.2.0.
+published from 0.2.2.
 
 "Yes" means supported. "No" means not yet: a feature that lands in one host stays "No" in
 the others until it is ported. "n/a" means it does not apply. Rows marked (internal) are
@@ -56,7 +56,7 @@ describes the `language` key the other hosts read).
 | Draft mode (`/live draft on` / `off`) | Yes, in the editor | No | Yes, in the prompt | No |
 | Agent notices (`/live notify on` / `off`) | Yes, `livecode_say` tool | No | Yes, `say` tool | Yes, `say` tool |
 | Connect only when needed | Yes | No | Yes | Yes |
-| Typed input to a voice model that reads it (`/live text`) | Text and images | Plain text from the composer | Text only | Text and images you ask LiveCode to pass on |
+| Typed input to a voice model that reads it (`/live text`) | Text and images | Plain text from the composer | Text only | Text and images you ask AmphionLive to pass on |
 | All switches in one list (`/live setup`) | Yes | No | Yes | As an MCP form, without draft mode |
 | Keep the switches across restarts (`/live remember`) | Yes | Push-to-talk, typed input, recording and the pet or plain mode | Yes | Yes |
 
@@ -71,7 +71,7 @@ describes the `language` key the other hosts read).
 | Spoken progress notes during long tasks | Yes | Yes | Yes | Yes |
 | Answer approval requests by voice (cloud voice models) | Yes | Yes | No: its own dialog | No: its own dialog |
 | Barge-in: the voice stops when you talk | Yes | Yes | Yes | Yes |
-| A delegated host command (starting with `/`) runs as a command | Extension commands; prompt templates and skills become tasks | DSH commands | Built-in, plugin and MCP commands; skills and your own commands become tasks | LiveCode's own actions only |
+| A delegated host command (starting with `/`) runs as a command | Extension commands; prompt templates and skills become tasks | DSH commands | Built-in, plugin and MCP commands; skills and your own commands become tasks | AmphionLive's own actions only |
 | Saved memories (FlexiSLM in delegation mode) | Yes | Yes | Yes | Yes |
 | Voice transcript added to the agent's conversation when voice stops | Yes, as a hidden message | Yes | Yes | No |
 | Recent call transcript attached to each delegated task | Yes | Yes | Yes | Yes |
@@ -83,12 +83,12 @@ serving needs user ASR enabled to include what you said.
 
 | Feature | Pi | DSH | Claude Code | Codex CLI |
 | --- | --- | --- | --- | --- |
-| Live captions | Above the input box | Speech bubble above the pet; full text in the voice window | In the prompt footer | None; each LiveCode tool result carries the current caption |
+| Live captions | Above the input box | Speech bubble above the pet; full text in the voice window | In the prompt footer | None; each AmphionLive tool result carries the current caption |
 | Voice exchange history | In the chat | In the voice window, paged | In the chat, as rows under the `livecode` plugin name | In the chat, as Codex CLI relays the `listen` results |
-| Voice state | Status line | Pet animation; details in the voice window | Prompt footer | In every LiveCode tool result; ask for it |
+| Voice state | Status line | Pet animation; details in the voice window | Prompt footer | In every AmphionLive tool result; ask for it |
 | Animated desktop pet with a speech bubble | n/a | Yes | n/a | n/a |
 | Pet mode or the character-free Plain mode | n/a | The pet's menu, the window button, or `/live mode pet` / `plain` | n/a | n/a |
-| API for an existing third-party pet | n/a | `livecode-dsh/pet-api` (experimental; [dsh-pet-api.md](../reference/dsh-pet-api.md)) | n/a | n/a |
+| API for an existing third-party pet | n/a | `amphionlive-dsh/pet-api` (experimental; [dsh-pet-api.md](../reference/dsh-pet-api.md)) | n/a | n/a |
 
 ## Lab (internal)
 

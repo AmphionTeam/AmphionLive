@@ -272,7 +272,7 @@ function recordedSession(): Json[] {
 }
 
 describe('livecode rows in the released dsh rc.2 Trajectory', () => {
-  it('lays voice notes out as livecode-voice context cells beside the agent work', () => {
+  it('lays voice notes out as amphionlive-voice context cells beside the agent work', () => {
     const cells = trajectoryCells(recordedSession());
     const rows = cells.map(cell => [
       cell.kind,
@@ -282,18 +282,18 @@ describe('livecode rows in the released dsh rc.2 Trajectory', () => {
 
     expect(rows).toEqual([
       ['system', '', 'layout.initialSystemPrompt'],
-      ['context', 'livecode-voice', 'AmphionLive voice started (gpt-live-1-codex)'],
+      ['context', 'amphionlive-voice', 'AmphionLive voice started (gpt-live-1-codex)'],
       [
         'context',
-        'livecode-voice',
+        'amphionlive-voice',
         'AmphionLive info: Recording this AmphionLive session to ~/.dsh/livecode-recordings',
       ],
       ['user', 'user', 'Look at the README in this workspace'],
-      ['context', 'livecode-voice', 'User: Look at the README in this workspace\nAmphionLive: On it.'],
+      ['context', 'amphionlive-voice', 'User: Look at the README in this workspace\nAmphionLive: On it.'],
       ['message', '', 'layout.toolCallOnly'],
       ['tool', '', '{"file_path":"README.md"}'],
       ['message', '', 'It is a project.'],
-      ['context', 'livecode-voice', 'AmphionLive voice ended · 1 exchanges · 42s'],
+      ['context', 'amphionlive-voice', 'AmphionLive voice ended · 1 exchanges · 42s'],
       ['context', 'livecode-transcript', 'User: Look at the README in this workspace'],
     ]);
   });

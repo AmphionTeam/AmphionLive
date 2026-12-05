@@ -15,6 +15,6 @@
     "args": []
   },
   "audio": {
-    "binaryPath": "/absolute/path/to/livecode-voice"
+    "binaryPath": "/absolute/path/to/amphionlive-voice"
   }
 }

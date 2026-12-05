@@ -6,7 +6,7 @@ import {NotLiveCodeSessionError, listLiveCodeSessions, writeLiveCodeExport} from
 import type {ModLink} from './link.js';
 import {liveCodeClaudeDir} from './session-log.js';
 
-/** `/live export`: picks past sessions LiveCode talked in and writes their logs. */
+/** `/live export`: picks past sessions AmphionLive talked in and writes their logs. */
 export async function runExport(
   link: ModLink,
   ui: HarnessUi,

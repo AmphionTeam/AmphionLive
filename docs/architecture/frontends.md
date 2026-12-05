@@ -1,6 +1,6 @@
 # Voice frontends
 
-A frontend is the code that connects LiveCode to one voice model; this page is the contract
+A frontend is the code that connects AmphionLive to one voice model; this page is the contract
 it implements, how a host picks one, the frontends in the tree, and how to write a new one.
 
 Choosing and configuring an existing frontend is in
@@ -331,7 +331,7 @@ reuses the cloud wording. It type-checks against `harness/core/src/types.ts` and
 `harness/provider/realtime/src/registry.ts`, has the required members (`frontend`,
 `connect`, `onEvent`, `deliver`, `close`) and `configure`, and leaves out the optional
 `protocol` (so core treats it as a cloud model) and `setInputPaused`. Its server sends
-`ready`, then LiveCode's own `RealtimeEvent` objects; a real server needs a mapping.
+`ready`, then AmphionLive's own `RealtimeEvent` objects; a real server needs a mapping.
 
 ```ts
 import {WebSocket} from 'undici';
@@ -482,7 +482,7 @@ pnpm build   # expect: every package builds without errors
 ```
 
 ```text
-LiveCode · line-voice (configured) · openai-realtime · websocket · ws://127.0.0.1:9000
+AmphionLive · line-voice (configured) · openai-realtime · websocket · ws://127.0.0.1:9000
 ```
 
 The protocol in the status line is `frontend.protocol` (default `openai-realtime`), which

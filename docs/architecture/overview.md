@@ -1,11 +1,11 @@
 # Architecture overview
 
-LiveCode is a set of plugins that give a voice to the coding agent in Pi, Claude Code,
+AmphionLive is a set of plugins that give a voice to the coding agent in Pi, Claude Code,
 Codex CLI and DSH, with core's `Orchestrator` coupling one voice session to one host. This
 landing page has its layers, packages, seams and surfaces, the constraints that shaped it,
 and where a change starts.
 
-Read [vision.md](../project/vision.md) first (what LiveCode is and will not do; product
+Read [vision.md](../project/vision.md) first (what AmphionLive is and will not do; product
 versus lab), then this page, then [voice-interaction.md](voice-interaction.md), the core of
 the product, then the page of the layer you change. Before the first pull request, read
 [development.md](../contributing/development.md), [testing.md](../contributing/testing.md)
@@ -49,14 +49,14 @@ plugins and the two sidecar packages are published, with the workspace packages 
 | `@amphionlive/controller` | `harness/controller` | `/live` for Pi, Claude Code and Codex CLI | With the Pi extension, the Claude Code host process and the Codex CLI MCP server. DSH imports only its transport factories and diagnostic log |
 | `@amphionlive/provider-codex` | `harness/provider/codex` | `CodexLiveProvider`, the ChatGPT voice login: `gpt-live-1-codex` over WebRTC | The first voice start with no frontend configured |
 | `@amphionlive/provider-realtime` | `harness/provider/realtime` | The config file (`/config` subpath), the frontend registry and `selectFrontend`, `OpenAIRealtimeProvider` for OpenAI, Azure OpenAI and Qwen | `/config` with the host plugin; the root on the first voice start, `/live status` or a `/live config` change |
-| `@amphionlive/audio-io` | `harness/audio-io` | `SidecarAudioEngine`, the TypeScript client of the sidecar `livecode-voice` (`crate/`) | The first voice start or `/live devices`; the Codex CLI MCP server imports the client at launch. The sidecar spawns on the client's first request |
-| `@amphionteam/livecode-voice-linux-x64`, `@amphionteam/livecode-voice-darwin-arm64` | `harness/audio-io/npm/*` | The prebuilt sidecar binary for one platform | Installed as optional dependencies; resolved when the sidecar spawns |
+| `@amphionlive/audio-io` | `harness/audio-io` | `SidecarAudioEngine`, the TypeScript client of the sidecar `amphionlive-voice` (`crate/`) | The first voice start or `/live devices`; the Codex CLI MCP server imports the client at launch. The sidecar spawns on the client's first request |
+| `@amphionteam/amphionlive-voice-linux-x64`, `@amphionteam/amphionlive-voice-darwin-arm64` | `harness/audio-io/npm/*` | The prebuilt sidecar binary for one platform | Installed as optional dependencies; resolved when the sidecar spawns |
 | `@amphionlive/provider-amphionlive1` | `harness/provider/amphionlive1` | The AmphionLive-V1 frontends (`amphionlive-1`, `amphionlive-1-qa`): the 80 ms frame protocol, the runtime that paces events, the trained contract | The pure `contract` subpath may load with `recording/export-format`; the root, which registers the frontends, on the first voice start, `/live status` or a `/live config` change |
 | `@amphionlive/recording` (internal) | `harness/recording` | Recording, datasets, export formats, the voice model's log | Pure subpaths (`voice-log`, `export-format`, `live-recording`, `delegation-tracker`) may load with the host plugin; the root while a session is recorded |
-| `@amphionlive/host-pi` (`@amphionteam/livecode-pi`) | `harness/hosts/pi` | The Pi extension: `/live`, shortcuts, the talk key, the `livecode_say` and `slash_command` tools, `PiHarnessAdapter`, `PiShell` | When Pi starts, through `pi.extensions` in its `package.json` |
-| `@amphionlive/host-claude-code` (`@amphionteam/livecode-claude`) | `harness/hosts/claude-code` | The mod that runs inside Claude Code (`plugin/`) and the host process it spawns (`src/`) | The mod with every Claude Code session; the host on the first `/live` or `say` call, or with the session when the autostart file exists |
-| `@amphionlive/host-codex-cli` (`@amphionteam/livecode-codex`, unpublished) | `harness/hosts/codex-cli` | The Codex CLI plugin: MCP server, hook command, `$live` skill, installer | The MCP server with every Codex CLI session once installed; the hook command at each hook event; a session's controller on its first LiveCode tool call |
-| `@amphionlive/host-dsh` (`@amphionteam/livecode-dsh`) | `harness/hosts/dsh` | The DSH host plugin with its own controller, the DSH client bundle, the desktop pet and voice window, the pet API | With the DSH profile, core's root included; the frontends on the first voice start; the Electron desktop helper when a client first watches a session's voice state, in the desktop app only |
+| `@amphionlive/host-pi` (`@amphionteam/amphionlive-pi`) | `harness/hosts/pi` | The Pi extension: `/live`, shortcuts, the talk key, the `livecode_say` and `slash_command` tools, `PiHarnessAdapter`, `PiShell` | When Pi starts, through `pi.extensions` in its `package.json` |
+| `@amphionlive/host-claude-code` (`@amphionteam/amphionlive-claude`) | `harness/hosts/claude-code` | The mod that runs inside Claude Code (`plugin/`) and the host process it spawns (`src/`) | The mod with every Claude Code session; the host on the first `/live` or `say` call, or with the session when the autostart file exists |
+| `@amphionlive/host-codex-cli` (`@amphionteam/amphionlive-codex`, unpublished) | `harness/hosts/codex-cli` | The Codex CLI plugin: MCP server, hook command, `$live` skill, installer | The MCP server with every Codex CLI session once installed; the hook command at each hook event; a session's controller on its first AmphionLive tool call |
+| `@amphionlive/host-dsh` (`@amphionteam/amphionlive-dsh`) | `harness/hosts/dsh` | The DSH host plugin with its own controller, the DSH client bundle, the desktop pet and voice window, the pet API | With the DSH profile, core's root included; the frontends on the first voice start; the Electron desktop helper when a client first watches a session's voice state, in the desktop app only |
 | `@amphionlive/host-web` (unpublished) | `harness/hosts/web` | The browser client and `serve.mjs`, its local server: Q&A with AmphionLive-V1 from a browser | In the browser; not a Node dependency of anything |
 
 `model_serving/` holds the AmphionLive-V1 server, in Python ([model_serving/README.md](../../model_serving/README.md#10-code-map)).
@@ -132,15 +132,15 @@ each changes only with its version.
 
 | Surface | Between | Version | Rule |
 | --- | --- | --- | --- |
-| Sidecar IPC: 4-byte big-endian length plus JSON frames on stdin and stdout | `SidecarAudioEngine` and the `livecode-voice` binary | `PROTOCOL_VERSION` 3 in `harness/audio-io/crate/src/main.rs` and `harness/audio-io/src/sidecar.ts`; also hard-coded in `scripts/audio-engine-handshake.mjs` and `scripts/audio-engine-doctor.mjs` | The sidecar refuses a `hello` with another version. Change all four places together |
+| Sidecar IPC: 4-byte big-endian length plus JSON frames on stdin and stdout | `SidecarAudioEngine` and the `amphionlive-voice` binary | `PROTOCOL_VERSION` 3 in `harness/audio-io/crate/src/main.rs` and `harness/audio-io/src/sidecar.ts`; also hard-coded in `scripts/audio-engine-handshake.mjs` and `scripts/audio-engine-doctor.mjs` | The sidecar refuses a `hello` with another version. Change all four places together |
 | Claude Code mod and host wire: JSON lines on the host's stdout, HTTP `POST /event` on its Unix socket | The mod in `plugin/hooks/register.tsx` and the host in `src/` | `PROTOCOL_VERSION` 2 in `harness/hosts/claude-code/plugin/hooks/protocol.ts` | Bump when an older mod and a newer host cannot understand each other; the mod refuses a host of another version for the rest of the session |
-| DSH pet API (experimental) | `livecode-dsh/pet-api` and a third-party desktop pet | `PET_API_VERSION` 1 in `harness/hosts/dsh/src/pet-api.ts` | Documented in [dsh-pet-api.md](../reference/dsh-pet-api.md) |
+| DSH pet API (experimental) | `amphionlive-dsh/pet-api` and a third-party desktop pet | `PET_API_VERSION` 1 in `harness/hosts/dsh/src/pet-api.ts` | Documented in [dsh-pet-api.md](../reference/dsh-pet-api.md) |
 | DSH voice remote `livecodeVoice` (frames, notes, views) | The DSH host plugin and its clients: the composer, the desktop pet, the pet API | `LIVECODE_VOICE_SCHEMA_VERSION` 1 in `harness/hosts/dsh/src/voice-protocol.ts` | Strict Zod schemas; bump only for a wire-incompatible change. The pet API rejects a frame whose `schemaVersion` is not `PET_API_VERSION`, and `src/voice-runtime.ts` writes the literal `1`, so a bump changes all three |
 | FlexiSLM frames ([list](frontends.md#the-frame-protocol)) | `FlexiSlmDuplexFrontend` and the server in `model_serving/`, which changes in step with it | None on the wire; the trained contract is `model_serving/config/frontend_contract*.json`, held to the harness copy by `tests/amphionlive1-contract.test.ts` | Change the training data first, then both halves in one pull request ([frontends.md](frontends.md#changing-the-trained-contract)) |
-| Pi confirmation events `pi:confirmation:v1:*` | LiveCode and any other Pi extension that raises or answers an approval | `v1` in the event names and `version: 1` in the payloads; LiveCode's copy of the contract is `harness/hosts/pi/src/confirmation.ts` | An incompatible change uses new event names |
-| Codex CLI MCP tools `live`, `listen`, `task_result`, `say` | `livecode-codex-host` and the coding agent in Codex CLI, which the `$live` skill teaches | None (`serverInfo.version` is the package version) | The skill ships in the same package; keep `harness/hosts/codex-cli/src/host.ts` and `plugin/skills/live/SKILL.md` in step |
+| Pi confirmation events `pi:confirmation:v1:*` | AmphionLive and any other Pi extension that raises or answers an approval | `v1` in the event names and `version: 1` in the payloads; AmphionLive's copy of the contract is `harness/hosts/pi/src/confirmation.ts` | An incompatible change uses new event names |
+| Codex CLI MCP tools `live`, `listen`, `task_result`, `say` | `amphionlive-codex-host` and the coding agent in Codex CLI, which the `$live` skill teaches | None (`serverInfo.version` is the package version) | The skill ships in the same package; keep `harness/hosts/codex-cli/src/host.ts` and `plugin/skills/live/SKILL.md` in step |
 
-### Host interfaces LiveCode depends on
+### Host interfaces AmphionLive depends on
 
 | Host | Interface | Version constraint |
 | --- | --- | --- |
@@ -158,14 +158,14 @@ The host versions last verified are in each host's guide under
    approvals, pacing what gets spoken); it lives in core, not in any adapter.
 2. **Own the thin protocol.** The ChatGPT voice login's realtime protocol is eight server
    events and five client messages (`harness/provider/codex/src/provider.ts`), so
-   LiveCode speaks it directly instead of depending on another plugin.
+   AmphionLive speaks it directly instead of depending on another plugin.
 3. **The audio engine is glue** over published crates
    ([audio-engine.md](audio-engine.md#what-it-is)).
 4. **Keep the frontend replaceable.** The ChatGPT voice endpoint is private and may change,
    so everything above `RealtimeProvider` is independent of any one voice model.
 5. **No abstraction without a second implementation.**
 6. **Cheap to load, quiet in the host.** A host session that never uses voice pays as little
-   as possible for LiveCode, and diagnostics go to a file, not the host's console.
+   as possible for AmphionLive, and diagnostics go to a file, not the host's console.
 7. **One implementation of shared behavior**, in core or the controller; [Risks](#risks)
    lists the copies that remain.
 
@@ -205,7 +205,7 @@ session ends at the first audio failure instead. The invariants to keep are in
 
 - **Loading a host plugin stays cheap.** Pi loads the extension every time it starts, so
   heavy modules wait for the first `/live` action that needs them.
-- **LiveCode stays quiet in its host.** The Pi extension writes nothing to the console. The
+- **AmphionLive stays quiet in its host.** The Pi extension writes nothing to the console. The
   Claude Code host and the Codex CLI MCP server keep stdout for protocol lines and send
   `console.log` to stderr. The DSH plugin writes to the console only to warn about a
   `LIVECODE_PTT_KEY` that is not **F1** to **F12** and when restarting the desktop helper
@@ -223,7 +223,7 @@ session ends at the first audio failure instead. The invariants to keep are in
 - **Approval text is untrusted**: the extension that asked wrote it
   ([voice-interaction.md](voice-interaction.md#approvals)).
 - **The microphone lock is per process.** It lives on `globalThis` under
-  `Symbol.for('livecode.microphone-owner')`, so two LiveCode hosts in one process cannot
+  `Symbol.for('livecode.microphone-owner')`, so two AmphionLive hosts in one process cannot
   both hold voice. It does not span processes.
 - **The Claude Code host runs only when voice is wanted**
   ([hosts.md](hosts.md#host-lifecycle)).

@@ -1,13 +1,13 @@
-# LiveCode in Claude Code
+# AmphionLive in Claude Code
 
-LiveCode adds voice to Claude Code as a plugin: you talk, a voice model answers, and real
+AmphionLive adds voice to Claude Code as a plugin: you talk, a voice model answers, and real
 work goes to Claude in the same conversation. Install it with
 [install](../install.md#claude-code) or
 [from source](../from-source.md#claude-code); shared behavior is in
 [voice](../../user-guide/voice.md) and [switches](../../user-guide/switches.md), and how the
 plugin is built in [hosts.md](../../architecture/hosts.md#claude-code-mod-and-host).
 
-The plugin is a hooks module (the mod), which adds `/live`, LiveCode's part of the prompt
+The plugin is a hooks module (the mod), which adds `/live`, AmphionLive's part of the prompt
 footer and Claude's `say` tool, plus a host process that holds the microphone, the speaker
 and the voice model.
 
@@ -15,8 +15,8 @@ and the voice model.
 
 | Route | Command | Notes |
 | --- | --- | --- |
-| Published 0.2.0 | `npm install -g @amphionteam/livecode-claude`, then `claude --plugin-dir "$(npm root -g)/@amphionteam/livecode-claude"` | After the one-time registry setup ([install](../install.md#claude-code)) |
-| From source | `claude plugin marketplace add "$PWD/harness/hosts/claude-code/plugin"`, then `claude plugin install livecode@amphionlive` | Once, in a built checkout; then start Claude Code as `claude`. The host runs from its `dist/`, so run `pnpm build` after a pull |
+| Published 0.2.2 | `npm install -g @amphionteam/amphionlive-claude`, then `claude --plugin-dir "$(npm root -g)/@amphionteam/amphionlive-claude"` | After the one-time registry setup ([install](../install.md#claude-code)) |
+| From source | `claude plugin marketplace add "$PWD/harness/hosts/claude-code/plugin"`, then `claude plugin install amphionlive@amphionlive` | Once, in a built checkout; then start Claude Code as `claude`. The host runs from its `dist/`, so run `pnpm build` after a pull |
 
 For the published package, `--plugin-dir` loads the plugin for that session only, so start
 Claude Code the same way each time or set `CLAUDE_CODE_PLUGIN_DIRS` in your shell profile. From
@@ -26,20 +26,20 @@ that loads hooks modules.
 ## Start a voice session
 
 1. Have a ChatGPT voice login, unless a `frontend` section names another voice model
-   ([voice frontends](../../user-guide/voice-frontends.md)). LiveCode reads the Codex CLI
+   ([voice frontends](../../user-guide/voice-frontends.md)). AmphionLive reads the Codex CLI
    login file, never the system keyring
    ([Sign in for Claude Code, Codex CLI and DSH](../install.md#sign-in-for-claude-code-codex-cli-and-dsh)).
 2. Optional, while voice is off: `/live devices` picks the microphone and speaker.
 3. Run `/live`. The first `/live` of a session starts the host process, and the mod waits
-   up to 20 s for it. The footer shows `◌ LiveCode connecting…`, then
-   `● LiveCode listening`. A slow host brings a toast; one that cannot start gets a reply
+   up to 20 s for it. The footer shows `◌ AmphionLive connecting…`, then
+   `● AmphionLive listening`. A slow host brings a toast; one that cannot start gets a reply
    with the reason and how to update the plugin
    ([troubleshooting](../troubleshooting.md#claude-code)).
 4. Speak. Real work becomes a prompt in this conversation.
 5. Run `/live` again to stop.
 
 Voice belongs to one conversation: `/clear` and resuming another conversation stop it, and
-the host ends when Claude Code exits. A session that never runs `/live` starts no LiveCode
+the host ends when Claude Code exits. A session that never runs `/live` starts no AmphionLive
 process, unless notify and remember are both on or Claude calls `say`.
 
 ## Commands
@@ -53,7 +53,7 @@ process, unless notify and remember are both on or Claude calls `say`.
 | `/live start`, `/live stop` | Turn voice on, or off |
 | `/live setup` | Every switch in one list in a pane; rows toggle at once, **Done** closes it |
 | `/live mute`, `/live unmute` | [Mute](../../user-guide/switches.md#mute) the microphone |
-| `/live ptt on`, `/live ptt off` | [Push-to-talk](../../user-guide/switches.md#push-to-talk): LiveCode hears you only after `/live talk` |
+| `/live ptt on`, `/live ptt off` | [Push-to-talk](../../user-guide/switches.md#push-to-talk): AmphionLive hears you only after `/live talk` |
 | `/live talk` | Say one thing; starts the host and voice when they are off |
 | `/live draft on`, `/live draft off` | [Draft mode](../../user-guide/switches.md#draft-mode) in the prompt box, cleaned up by `haiku` or `draft.model` |
 | `/live text on`, `/live text off` | [Typed input](../../user-guide/switches.md#typed-input), text only |
@@ -68,16 +68,16 @@ process, unless notify and remember are both on or Claude calls `say`.
 | `/live export` | Pick one past voice session, or `all`, and write it as JSON with Claude Code's transcript (internal) |
 | `/live mode qa`, `/live mode delegation`, `/live qa`, `/live delegation` | FlexiSLM only: Q&A or delegation, as a new voice session (internal) |
 
-LiveCode gives Claude one tool:
+AmphionLive gives Claude one tool:
 
 | Tool | What it does |
 | --- | --- |
-| `say` (`mcp__livecode__say`) | Says a `remind` (a reminder you asked for) or a `report` (an update on long work) aloud while Claude works. In Claude's tool list while notify is on, otherwise behind tool search. Starts the host if none runs; with voice and notify off, it answers that voice is off |
+| `say` (`mcp__amphionlive__say`) | Says a `remind` (a reminder you asked for) or a `report` (an update on long work) aloud while Claude works. In Claude's tool list while notify is on, otherwise behind tool search. Starts the host if none runs; with voice and notify off, it answers that voice is off |
 
 ## What you see
 
 **Prompt footer.** One dim line after Claude Code's own items, while voice is on:
-`⏵⏵ auto mode on · 1 shell · ● LiveCode listening ▃ · › fix the tests`.
+`⏵⏵ auto mode on · 1 shell · ● AmphionLive listening ▃ · › fix the tests`.
 
 | Mark and word | Meaning |
 | --- | --- |
@@ -91,17 +91,17 @@ Then, when they apply: `mic muted`, `/live talk to talk` (push-to-talk, not talk
 `talking`, `draft in the prompt · Enter to send`, `Claude working`, a short reason, and up
 to 80 characters of speech in progress after `›` for you or `✦` for the voice. An ended or
 failed session leaves its line for 10 s. With agent notices on and voice off, the footer
-reads `○ LiveCode standby`, with `/live talk to talk` when push-to-talk is on.
+reads `○ AmphionLive standby`, with `/live talk to talk` when push-to-talk is on.
 
 **Conversation rows.** Each line of the voice conversation appears as a `livecode:` row:
 yours after `› `, the voice's as it said them. Lines that repeat what Claude Code shows
 (your request as sent, a result read aloud) are left out. Short notices are toasts;
 warnings, errors and notices over 100 characters are `livecode:` rows, so nothing is cut
 off. When voice stops, the whole voice conversation goes into the session as a hidden row
-headed `[LiveCode voice conversation]`, so Claude knows what was said.
+headed `[AmphionLive voice conversation]`, so Claude knows what was said.
 
 **Dialogs.** `/live setup`, `devices`, `config`, `mode`, `voice` and `export` ask in a
-LiveCode pane at the bottom of the screen. A pane your command opens shows at any width; a
+AmphionLive pane at the bottom of the screen. A pane your command opens shows at any width; a
 later question waits until the terminal is 144 columns wide, and a toast says so. **Esc**
 closes the pane and dismisses the question. On Claude Code's mobile surface the pane asks
 you to answer in the terminal; in `claude --print` every question is dismissed.
@@ -111,19 +111,19 @@ you to answer in the terminal; in `claude --print` every question is dismissed.
 | What | Where | Override |
 | --- | --- | --- |
 | Settings, remembered switches, `draft.model`, saved memories | `~/.config/livecode/`; a project's `.livecode.json` can hold the `frontend` | `LIVECODE_CONFIG` |
-| LiveCode's data for Claude Code | `~/.claude/livecode/` | `LIVECODE_CLAUDE_DIR`, not `CLAUDE_CONFIG_DIR` |
+| AmphionLive's data for Claude Code | `~/.claude/livecode/` | `LIVECODE_CLAUDE_DIR`, not `CLAUDE_CONFIG_DIR` |
 | Session log, written once voice is used | `sessions/<session-id>.jsonl` in the data folder | Follows the data folder |
 | Autostart marker, while notify and remember are on | `autostart` in the data folder | Follows the data folder |
 | Recordings (internal) | `recordings/` in the data folder | `LIVECODE_RECORD_DIR` |
 | Exports (internal): `<session-id>.json`, plus `.voice.jsonl` and `.agent.jsonl` with samples | `exports/` in the data folder | `LIVECODE_EXPORT_DIR` |
 | Claude Code's transcript that an export reads | `~/.claude/projects/*/<session-id>.jsonl` | `CLAUDE_CONFIG_DIR` |
-| Host socket, removed when the host exits | `$TMPDIR/livecode-claude-<pid>-<hex>.sock` | `LIVECODE_CLAUDE_SOCKET` |
+| Host socket, removed when the host exits | `$TMPDIR/amphionlive-claude-<pid>-<hex>.sock` | `LIVECODE_CLAUDE_SOCKET` |
 | Host error output, the mod's diagnostics | Claude Code's debug log | |
 | Diagnostics | Not kept | `LIVECODE_LOG`, a file path |
 
 `LIVECODE_CLAUDE_NODE` and `LIVECODE_CLAUDE_HOST` pick the Node.js executable and the host
 script the mod starts. Their defaults and the full list are in
-[configuration](../../reference/configuration.md#where-livecode-stores-data), file formats in
+[configuration](../../reference/configuration.md#where-amphionlive-stores-data), file formats in
 [datasets](../../recording/datasets.md).
 
 ## Known limitations
@@ -135,7 +135,7 @@ script the mod starts. Their defaults and the full list are in
   drops the prompt, attachments such as pasted images included.
 - Subagents are not followed: only the main conversation gives spoken progress and takes
   steers.
-- Once voice has run, LiveCode follows Claude's turns until Claude Code exits, even after
+- Once voice has run, AmphionLive follows Claude's turns until Claude Code exits, even after
   `/live stop`, `/clear` or a resume, and keeps Claude's system prompt and tool list in its
   session log for export.
 - A host that speaks another protocol version than the mod is refused for the session:

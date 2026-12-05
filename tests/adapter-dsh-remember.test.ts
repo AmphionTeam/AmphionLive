@@ -13,7 +13,7 @@ let directory: string;
 let configPath: string;
 
 beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), 'livecode-dsh-remember-'));
+  directory = mkdtempSync(join(tmpdir(), 'amphionlive-dsh-remember-'));
   configPath = join(directory, 'config.json');
   // English notices, whatever the machine's locale.
   writeFileSync(configPath, '{"language": "en"}');

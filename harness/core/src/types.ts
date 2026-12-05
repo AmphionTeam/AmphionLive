@@ -259,7 +259,7 @@ export interface CompletionRequest {
   fast?: boolean;
 }
 
-/** The user's saved memories, kept by LiveCode for every host (see `memories.ts`). */
+/** The user's saved memories, kept by AmphionLive for every host (see `memories.ts`). */
 export interface MemoryStore {
   /** Saved memories, verbatim. */
   list(): Promise<string[]>;

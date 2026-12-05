@@ -135,7 +135,7 @@ export function liveCommand(controller: LiveCodeController): DshCommandDefinitio
 }
 
 /**
- * The internal publish command. LiveCode runs it programmatically to place
+ * The internal publish command. AmphionLive runs it programmatically to place
  * voice rows and state into the session log as command results; the client
  * renders them through the commandview slot. `recordInput: false` keeps the
  * note out of `command/run` args — the result text is the single copy.

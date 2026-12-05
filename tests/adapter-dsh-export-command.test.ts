@@ -115,7 +115,7 @@ describe('DSH export command', () => {
       notify,
       journal,
     });
-    expect(result).toMatchObject({kind: 'success', text: 'LiveCode export cancelled.'});
+    expect(result).toMatchObject({kind: 'success', text: 'AmphionLive export cancelled.'});
     expect(snapshot).not.toHaveBeenCalled();
     expect(readdirSync(outDir)).toEqual([]);
   });
@@ -131,7 +131,7 @@ describe('DSH export command', () => {
       },
     });
     const result = await runDshExport(ctx, owner, cold.id, cancellation.signal, {outDir, notify});
-    expect(result).toMatchObject({kind: 'success', text: 'LiveCode export cancelled.'});
+    expect(result).toMatchObject({kind: 'success', text: 'AmphionLive export cancelled.'});
     expect(dispose).toHaveBeenCalledOnce();
     expect(readdirSync(outDir)).toEqual([]);
   });
@@ -214,7 +214,7 @@ describe('DSH export command', () => {
   it('cancels without writing when the picker has no selection', async () => {
     ctx.provide('userQuestions', {ask: async () => ({answers: []})});
     const result = await runDshExport(ctx, owner, '', signal(), {outDir, notify});
-    expect(result).toMatchObject({kind: 'success', text: 'LiveCode export cancelled.'});
+    expect(result).toMatchObject({kind: 'success', text: 'AmphionLive export cancelled.'});
     expect(readdirSync(outDir)).toEqual([]);
   });
 

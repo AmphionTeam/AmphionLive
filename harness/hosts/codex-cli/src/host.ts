@@ -36,7 +36,7 @@ const schema = (properties: Record<string, unknown>, required: string[]) => ({
   properties: {
     sessionId: {
       type: 'string',
-      description: 'Exact session_id supplied by a LiveCode hook in this Codex session',
+      description: 'Exact session_id supplied by a AmphionLive hook in this Codex session',
     },
     ...properties,
   },
@@ -47,7 +47,7 @@ export const TOOLS = [
   {
     name: 'live',
     description:
-      'Control LiveCode voice in this official Codex session. Use toggle (the default), start, stop, status, talk, mute, unmute, ptt on/off, text on/off, notify on/off, remember on/off, config, voice, devices, setup, login or logout; the lab adds record on/off, export, mode and delegation. Starting voice is user initiated. Composer drafts and native keybindings are not plugin capabilities.',
+      'Control AmphionLive voice in this official Codex session. Use toggle (the default), start, stop, status, talk, mute, unmute, ptt on/off, text on/off, notify on/off, remember on/off, config, voice, devices, setup, login or logout; the lab adds record on/off, export, mode and delegation. Starting voice is user initiated. Composer drafts and native keybindings are not plugin capabilities.',
     inputSchema: schema(
       {
         action: {
@@ -83,7 +83,7 @@ export const TOOLS = [
   {
     name: 'task_result',
     description:
-      'Report the outcome of a task obtained from LiveCode. Put the substantive result in normal Codex assistant output first: this tool delivers the spoken result but does not render a terminal result card. For an interrupt/cancel, stop that logical task at a safe boundary and report aborted=true before replacement work. This does not bypass native approvals.',
+      'Report the outcome of a task obtained from AmphionLive. Put the substantive result in normal Codex assistant output first: this tool delivers the spoken result but does not render a terminal result card. For an interrupt/cancel, stop that logical task at a safe boundary and report aborted=true before replacement work. This does not bypass native approvals.',
     inputSchema: schema(
       {
         taskId: {type: 'string'},
@@ -97,7 +97,7 @@ export const TOOLS = [
   {
     name: 'say',
     description:
-      'Speak a short progress report, reminder or result through LiveCode when notifications are enabled.',
+      'Speak a short progress report, reminder or result through AmphionLive when notifications are enabled.',
     inputSchema: schema(
       {kind: {type: 'string', enum: ['report', 'remind', 'result']}, text: {type: 'string'}},
       ['kind', 'text']
@@ -132,7 +132,7 @@ function session(id: string): Promise<PluginSession> {
     const file = contextFile(id);
     if (!existsSync(file))
       throw new Error(
-        'In this Codex session, type $live status to request its LiveCode session ID. If the ID is still missing, run livecode-codex doctor in your project terminal and follow the hook review steps it lists.'
+        'In this Codex session, type $live status to request its AmphionLive session ID. If the ID is still missing, run amphionlive-codex doctor in your project terminal and follow the hook review steps it lists.'
       );
     const context = object(JSON.parse(readFileSync(file, 'utf8'))) as unknown as HookInput;
     if (sessionId(context.session_id) !== id) throw new Error('Mismatched session context');
@@ -193,11 +193,11 @@ async function callTool(params: Record<string, unknown>, signal: AbortSignal): P
       throw new Error('Invalid voice notice kind');
     if (!runtime.adapter.noticesEnabled)
       throw new Error(
-        'LiveCode notifications are off. Enable notify on before speaking agent notices.'
+        'AmphionLive notifications are off. Enable notify on before speaking agent notices.'
       );
     if (!runtime.adapter.sayToUser(kind as 'report' | 'remind' | 'result', string(args.text)))
       throw new Error('Voice delivery is unavailable');
-  } else throw new Error(`Unknown LiveCode tool ${name}`);
+  } else throw new Error(`Unknown AmphionLive tool ${name}`);
   return runtime.snapshot();
 }
 async function receive(message: Record<string, unknown>): Promise<void> {
@@ -226,7 +226,7 @@ async function receive(message: Record<string, unknown>): Promise<void> {
       result = {
         protocolVersion: string(params.protocolVersion),
         capabilities: {tools: {}},
-        serverInfo: {name: 'livecode', version: packageVersion()},
+        serverInfo: {name: 'amphionlive', version: packageVersion()},
       };
     } else if (message.method === 'ping') result = {};
     else if (message.method === 'tools/list') result = {tools: TOOLS};

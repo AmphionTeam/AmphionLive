@@ -67,24 +67,24 @@ Build output is not tracked by git, so a host loads stale code until you rebuild
 
 ## Load your checkout into a host
 
-Each host runs LiveCode from the checkout, so a rebuild needs no reinstall; Codex CLI needs
+Each host runs AmphionLive from the checkout, so a rebuild needs no reinstall; Codex CLI needs
 one only when its plugin folder changes. First-time steps per host, with checks:
 [from-source.md](../get-started/from-source.md).
 
 | Host | Link once | After `pnpm build` |
 | --- | --- | --- |
 | Pi | `pi install ./harness/hosts/pi`; Pi loads `harness/hosts/pi/dist/index.js` | Restart Pi |
-| Claude Code | `claude plugin marketplace add "$PWD/harness/hosts/claude-code/plugin"`, then `claude plugin install livecode@amphionlive` | Restart Claude Code |
-| Codex CLI | `pnpm --dir harness/hosts/codex-cli link --global`, then `livecode-codex install`, then review the hooks in `/hooks` | Start Codex CLI again; also run `livecode-codex install` when files under `harness/hosts/codex-cli/plugin/` changed |
+| Claude Code | `claude plugin marketplace add "$PWD/harness/hosts/claude-code/plugin"`, then `claude plugin install amphionlive@amphionlive` | Restart Claude Code |
+| Codex CLI | `pnpm --dir harness/hosts/codex-cli link --global`, then `amphionlive-codex install`, then review the hooks in `/hooks` | Start Codex CLI again; also run `amphionlive-codex install` when files under `harness/hosts/codex-cli/plugin/` changed |
 | DSH | Add `harness/hosts/dsh` as a `link:` dependency and a bundle in the DSH profile's `package.json`, then `pnpm --dir <profile> install` | Quit DSH fully and reopen it |
 
 - **Claude Code.** The mod starts the host from `harness/hosts/claude-code/dist/src/host.js`
   ([hosts.md](../architecture/hosts.md#host-lifecycle)). A host that announces another
   `PROTOCOL_VERSION` is ended with a toast, and no other starts until the next Claude Code
   session. A mismatch means a stale build: run `pnpm build`.
-- **Codex CLI.** The hooks and the MCP server run the linked `livecode-codex-hook` and
-  `livecode-codex-host` from `dist/`. Codex CLI caches the plugin folder (skill, hook list,
-  `.mcp.json`) under `$CODEX_HOME/plugins/cache/livecode/`, hence the reinstall. The MCP
+- **Codex CLI.** The hooks and the MCP server run the linked `amphionlive-codex-hook` and
+  `amphionlive-codex-host` from `dist/`. Codex CLI caches the plugin folder (skill, hook list,
+  `.mcp.json`) under `$CODEX_HOME/plugins/cache/amphionlive/`, hence the reinstall. The MCP
   server sees only basic variables such as `HOME` and `PATH` plus those `.mcp.json` lists
   ([configuration.md](../reference/configuration.md#codex-cli-passes-only-listed-variables)).
 - **DSH.** Never edit the DSH app. A DSH started from the desktop does not inherit your

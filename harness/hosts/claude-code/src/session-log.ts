@@ -1,5 +1,5 @@
 /**
- * LiveCode's own log of one Claude Code session: what the voice session added
+ * AmphionLive's own log of one Claude Code session: what the voice session added
  * around the agent's transcript (marks, settled exchanges, the voice model's
  * conversation, the agent's prompt and tools). Claude Code keeps the agent's
  * side in its own transcript file; an export reads both.

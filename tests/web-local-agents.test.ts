@@ -241,7 +241,7 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
     expect(records.at(-1)).toMatchObject({type: 'task.result', status: 'done'});
   });
 
-  it('runs the model the LiveCode config names for the page\'s agents', async () => {
+  it('runs the model the AmphionLive config names for the page\'s agents', async () => {
     settings = {pi: {model: 'deepseek/deepseek-flash', thinking: 'low'},
       dsh: {provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'low'}};
     try {

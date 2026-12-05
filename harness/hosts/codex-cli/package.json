@@ -1,7 +1,7 @@
 {
   "name": "@amphionlive/host-codex-cli",
   "license": "Apache-2.0",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "main": "./dist/src/index.js",
   "types": "./dist/src/index.d.ts",
@@ -11,9 +11,9 @@
     "plugin"
   ],
   "bin": {
-    "livecode-codex": "./dist/src/install.js",
-    "livecode-codex-host": "./dist/src/host.js",
-    "livecode-codex-hook": "./dist/src/hook.js"
+    "amphionlive-codex": "./dist/src/install.js",
+    "amphionlive-codex-host": "./dist/src/host.js",
+    "amphionlive-codex-hook": "./dist/src/hook.js"
   },
   "exports": {
     ".": {
