@@ -179,8 +179,8 @@ and math.
 The crate `amphionlive-voice` in `harness/audio-io/crate`: edition 2021, `rust-version`
 1.82, no `rustfmt.toml` or clippy configuration.
 
-- **Format and lint** with `cargo fmt` and `cargo clippy -- -D warnings`. CI runs neither;
-  run them and `cargo test` before a pull request that touches the crate.
+- **Format and lint** with `cargo fmt` and `cargo clippy -- -D warnings`. CI runs only
+  `cargo test --locked`; run the other two before a pull request that touches the crate.
 - **Errors.** Return `anyhow::Result`; add context with `.context("…")` or
   `.with_context(|| format!(…))`; refuse with `bail!`. Messages start lowercase (except
   names such as `IPC` or `Opus`), have no trailing period and say what failed.

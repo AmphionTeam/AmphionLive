@@ -46,6 +46,10 @@ A contract that lives in two languages gets one test that reads both:
   `pnpm test`, `pnpm check:startup-imports`, `pnpm typecheck`.
 - **model**: `python -m pytest -q model_serving/tests` with CPU torch on Python 3.12.
 - **docs**: `pnpm docs:check`.
+- **claude-code-plugin**: `claude plugin validate` and `claude plugin test` on
+  `harness/hosts/claude-code/plugin`, with Claude Code 2.1.337 from npm.
+- **sidecar**: `cargo test --locked` in `harness/audio-io/crate` on Linux, so the crate
+  builds against the committed `Cargo.lock`.
 
 `.github/workflows/release.yml` builds the sidecar on each platform and runs the package
 check before it publishes a tag ([releasing.md](releasing.md)).
@@ -54,10 +58,9 @@ check before it publishes a tag ([releasing.md](releasing.md)).
 
 Run these yourself when your change touches what they cover:
 
-- The Rust checks: no workflow runs `cargo test`, `cargo clippy` or `cargo fmt`, and only
-  `release.yml` compiles the crate.
+- `cargo clippy` and `cargo fmt`, and the crate on macOS and Windows, which only
+  `release.yml` builds.
 - The package check, which only `release.yml` runs, on Linux x64.
-- The Claude Code mod's tests.
 - Anything that needs a GPU, a built sidecar, a real account or audio devices: the model
   server itself, the handshake, `pnpm audio:doctor` and real voice sessions.
 - Lint of `tests/` and `scripts/`.

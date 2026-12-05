@@ -52,3 +52,26 @@ jobs:
           node-version: 24
       # Links, anchors, headings and code fences in the Markdown; needs no install.
       - run: pnpm docs:check
+
+  claude-code-plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # The mod's tests run in Claude Code's own test runner, outside `pnpm test`; they need no
+      # install, build or sign-in.
+      - run: npm install -g @anthropic-ai/claude-code@2.1.337
+      - run: claude plugin validate harness/hosts/claude-code/plugin
+      - run: claude plugin test harness/hosts/claude-code/plugin
+
+  sidecar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libpulse-dev cmake pkg-config
+      # Builds and tests the audio engine against the committed Cargo.lock, which release
+      # builds otherwise check only when a version is tagged.
+      - run: cargo test --locked
+        working-directory: harness/audio-io/crate
