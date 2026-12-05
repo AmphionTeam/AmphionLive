@@ -231,6 +231,8 @@ export class Orchestrator {
     recovered: boolean;
     claimed: boolean;
   }> = [];
+  // The text each voice turn had when a delegation last carried it; the agent already holds those.
+  private readonly delegatedTurns = new WeakMap<Turn, string>();
   private progress: string[] = [];
   // What the coding agent asked to have said, waiting for the user to stop talking.
   private agentMessages: Array<{kind: AgentMessageKind; text: string}> = [];
@@ -1262,7 +1264,7 @@ export class Orchestrator {
       ...this.exchanges.slice(-VOICE_CONTEXT_TURNS).flatMap(exchange => exchange.turns),
       ...Object.values(this.openTurns),
     ]
-      .filter(turn => turn.text.trim())
+      .filter(turn => turn.text.trim() && this.delegatedTurns.get(turn) !== turn.text)
       .sort((a, b) => a.timestamp - b.timestamp)
       .slice(-VOICE_CONTEXT_TURNS);
     const latestUserTurn = [...turns].reverse().find(turn => turn.role === 'user');
@@ -1298,6 +1300,7 @@ export class Orchestrator {
       throw error;
     }
     this.pendingSubmission = undefined;
+    for (const turn of turns) this.delegatedTurns.set(turn, turn.text);
     if (this.stopPromise) return;
     remember(this.requests, request.text);
     this.deliveredInstructions.push({

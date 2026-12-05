@@ -293,7 +293,7 @@ export interface Submission {
   delegationId?: string;
   /** A correction recovered from a user transcript rather than a server delegation. */
   origin?: 'transcript';
-  /** The tail of the voice conversation, oldest first. */
+  /** Voice turns no earlier delegation carried, oldest first. */
   context?: VoiceContextTurn[];
   /** Index of the current user utterance in context, if already transcribed. */
   currentUserTurn?: number;
