@@ -12,6 +12,8 @@ import {
   type ActionShell,
   type ControllerDependencies,
   type HostShell,
+  type SetupAction,
+  type SetupActionId,
   type SetupRow,
   type Switches,
 } from '@amphionlive/controller';
@@ -93,9 +95,23 @@ export class ClaudeShell implements HostShell {
     return this.link.request<string | null>({kind: 'input', title, ...options});
   }
 
-  /** The mod shows the list; each change arrives as a `setup.toggle` event the host applies. */
-  async setup(rows: SetupRow[], hint: string): Promise<void> {
-    await this.link.request({kind: 'setup', title: text('setup.title'), hint, rows});
+  /**
+   * The mod shows the list; each switch change arrives as a `setup.toggle` event the host
+   * applies, and the reply names the setting picked.
+   */
+  async setup(
+    rows: SetupRow[],
+    actions: SetupAction[],
+    hint: string
+  ): Promise<SetupActionId | undefined> {
+    const picked = await this.link.request<SetupActionId | null>({
+      kind: 'setup',
+      title: text('setup.title'),
+      hint,
+      rows,
+      actions,
+    });
+    return picked ?? undefined;
   }
 
   async createRecorder(): Promise<LiveRecorder> {

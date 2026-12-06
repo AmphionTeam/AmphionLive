@@ -168,7 +168,7 @@ describe('a host in Chinese', () => {
       '● AmphionLive 正在听 · AmphionLive-1.0 · 麦克风已静音 · Ctrl+Shift+M 取消静音 · 工作中'
     );
     expect(footerText({status, levels: null, caption: null})).toBe(
-      '● AmphionLive 正在听你说 · 麦克风已静音 · /live unmute 取消静音 · Claude 工作中'
+      '● AmphionLive 正在听你说 · 麦克风已静音 · /live mute 取消静音 · Claude 工作中'
     );
     // An open microphone tells how to mute it.
     const open = {state: 'listening'} as const;

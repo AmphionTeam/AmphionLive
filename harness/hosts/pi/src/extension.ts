@@ -9,6 +9,8 @@ import {
   type ActionShell,
   type ControllerDependencies,
   type HostShell,
+  type SetupAction,
+  type SetupActionId,
   type SetupRow,
   type SetupSwitch,
 } from '@amphionlive/controller';
@@ -363,15 +365,16 @@ class PiShell implements HostShell {
   /** `/live setup`: every switch in one settings list, as Pi's own settings are. */
   async setup(
     rows: SetupRow[],
+    actions: SetupAction[],
     hint: string,
     apply: (id: SetupSwitch, enabled: boolean) => Promise<void>
-  ): Promise<void> {
+  ): Promise<SetupActionId | undefined> {
     const context = this.context;
     if (!context || context.mode !== 'tui') {
       this.adapter.ui.notify(piText('setup.needsInteractive'), 'info');
-      return;
+      return undefined;
     }
-    await openSetup(context, rows, hint, apply);
+    return openSetup(context, rows, actions, hint, apply);
   }
 
   async createRecorder(): Promise<LiveRecorder> {

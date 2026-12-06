@@ -14,6 +14,7 @@ export {
   liveCompletions,
   liveCommand,
   liveUsage,
+  setupActions,
   setupHint,
   setupRows,
 } from './actions.js';
@@ -21,6 +22,8 @@ export type {
   ActionShell,
   ConfigField,
   LiveAction,
+  SetupAction,
+  SetupActionId,
   SetupRow,
   SetupSwitch,
   Switches,

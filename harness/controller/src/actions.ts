@@ -45,40 +45,28 @@ export interface LiveAction {
 }
 
 /**
- * The `/live` actions completion and the usage line offer. Bare `/live` turns voice on or
- * off, and `setup` holds every switch; the forms left out here (`start`, `stop`, `toggle`,
- * `status`, each switch with `on` or `off`, `qa`, `delegation`) still run.
+ * The `/live` actions completion and the usage line offer: bare `/live` turns voice on or
+ * off, and `setup` holds every other setting. The older forms (`start`, `stop`, `unmute`,
+ * `devices`, `voice`, `config`, each switch with `on` or `off`, `login`, `record`,
+ * `export`, `mode`, …) still run, for scripts and for Codex CLI's model.
  */
 export function liveActions(shell: ActionShell): LiveAction[] {
   const {talk} = shell;
   return [
     ...(talk.key ? [] : [{value: 'talk', description: text('action.talk')}]),
     {value: 'mute', description: text('action.mute')},
-    {value: 'unmute', description: text('action.unmute')},
     {value: 'setup', description: text('action.setup')},
-    {value: 'devices', description: text('action.devices')},
-    {value: 'voice', description: text('action.voice')},
-    {value: 'config', description: text('action.config')},
-    {value: 'login', description: text('action.login')},
-    {value: 'logout', description: text('action.logout')},
-    {value: 'record', description: text('action.record'), lab: true},
-    {value: 'export', description: text('action.export'), lab: true},
-    {value: 'mode', description: text('action.mode'), lab: true},
   ];
 }
 
-/** The usage line an unknown action gets: the product's verbs, then the lab's. */
+/** The usage line an unknown action gets. */
 export function liveUsage(shell: ActionShell): string {
-  const verbs = (lab: boolean) =>
-    liveActions(shell)
-      .filter(action => Boolean(action.lab) === lab && !action.value.includes(' '))
-      .map(action => action.value);
-  const list = (items: readonly string[]) => items.join(text('list'));
   return text('usage', {
     command: liveCommand(shell),
-    verbs: list(verbs(false)),
-    lab: list(verbs(true)),
-    switches: list(SWITCH_VERBS),
+    verbs: liveActions(shell)
+      .map(action => liveCommand(shell, action.value))
+      .join(text('list')),
+    setup: liveCommand(shell, 'setup'),
   });
 }
 
@@ -137,10 +125,11 @@ export function findConfigField(name: string | undefined): ConfigField | undefin
 /** Completes `/live` arguments: the actions, then the settings `/live config` edits. */
 export function liveCompletions(prefix: string, shell: ActionShell): LiveAction[] {
   const typed = prefix.trimStart().toLowerCase();
-  return [
-    ...liveActions(shell),
-    ...CONFIG_FIELDS.map(field => ({value: `config ${field.key}`, description: field.title})),
-  ].filter(
+  // `config` is no longer offered, but its fields still complete once it is typed.
+  const fields = typed.startsWith('config ')
+    ? CONFIG_FIELDS.map(field => ({value: `config ${field.key}`, description: field.title}))
+    : [];
+  return [...liveActions(shell), ...fields].filter(
     item => item.value.toLowerCase().startsWith(typed) && item.value.toLowerCase() !== typed
   );
 }
@@ -196,11 +185,6 @@ export function setupRows(switches: Switches, shell: ActionShell): SetupRow[] {
     },
     {id: 'text', label: text('setup.text.label'), description: text('setup.text.description')},
     {
-      id: 'record',
-      label: text('setup.record.label'),
-      description: text('setup.record.description'),
-    },
-    {
       id: 'remember',
       label: text('setup.remember.label'),
       description: text('setup.remember.description', {product}),
@@ -209,9 +193,24 @@ export function setupRows(switches: Switches, shell: ActionShell): SetupRow[] {
 }
 
 /** The hint under the setup list. */
-export function setupHint(shell: Pick<ActionShell, 'command'>): string {
-  return text('setup.hint', {
-    devices: liveCommand(shell, 'devices'),
-    config: liveCommand(shell, 'config'),
-  });
+export function setupHint(): string {
+  return text('setup.hint');
+}
+
+/** The rows under the switches in `/live setup`, each opening its own dialog. */
+export type SetupActionId = 'devices' | 'voice' | 'config' | 'account' | 'developer';
+
+export interface SetupAction {
+  id: SetupActionId;
+  label: string;
+  description: string;
+}
+
+/** The settings `/live setup` opens beside its switches, developer options last. */
+export function setupActions(): SetupAction[] {
+  return (['devices', 'voice', 'config', 'account', 'developer'] as const).map(id => ({
+    id,
+    label: text(`setup.${id}.label`),
+    description: text(`setup.${id}.description`),
+  }));
 }

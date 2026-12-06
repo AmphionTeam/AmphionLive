@@ -302,6 +302,46 @@ test("opens the dialog pane from the person's command and keeps it between quest
   host.exit();
 });
 
+test('answers /live setup with the setting picked under the switches', async ($, on) => {
+  const host = fakeHost(on, [READY]);
+  on('ui.open', () => ({value: {isPlaced: true as const}}));
+  on('ui.close', () => ({value: undefined}));
+  await $.session.start(START);
+  await $.command.run({command: 'live', args: 'setup'} as never);
+  host.write({
+    type: 'request',
+    id: 1,
+    request: {
+      kind: 'setup',
+      title: 'AmphionLive settings',
+      hint: 'Esc closes',
+      rows: [
+        {
+          id: 'ptt',
+          label: 'Push-to-talk',
+          description: 'Talk only after /live talk',
+          enabled: false,
+        },
+      ],
+      actions: [{id: 'voice', label: 'Voice', description: 'Pick the voice'}],
+    },
+  });
+  await host.settle();
+  await $.ui.render({
+    component: 'Pane',
+    requestId: 'livecode-dialog',
+    surface: 'terminal',
+    props: {},
+  } as never);
+  await $.ui.press({plugin: 'amphionlive', key: 'row-ptt'});
+  await host.settle();
+  expect(host.events.at(-1)).toEqual({type: 'setup.toggle', id: 'ptt', enabled: true});
+  await $.ui.press({plugin: 'amphionlive', key: 'action-voice'});
+  await host.settle();
+  expect(host.events.at(-1)).toEqual({type: 'reply', id: 1, ok: true, value: 'voice'});
+  host.exit();
+});
+
 test("shows AmphionLive's state just above the prompt", async ($, on) => {
   const host = fakeHost(on, [READY]);
   const band = async (hasSurvey = false) => {

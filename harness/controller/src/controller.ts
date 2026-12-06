@@ -57,10 +57,13 @@ import {
   findConfigField,
   liveCommand,
   liveUsage,
+  setupActions,
   setupHint,
   setupRows,
   type ActionShell,
   type ConfigField,
+  type SetupAction,
+  type SetupActionId,
   type SetupRow,
   type SetupSwitch,
   type Switches,
@@ -160,14 +163,17 @@ export interface HostShell extends ActionShell {
   /** Asks for a line of text; resolves to it, or null when dismissed. */
   input(title: string, options: {value?: string; placeholder?: string}): Promise<string | null>;
   /**
-   * Shows the switches as a list; `apply` runs for each change, and the
-   * promise resolves once the list is closed.
+   * Shows the switches as a list, with the settings under them that open a dialog of their
+   * own; `apply` runs for each switch changed. Resolves once the list is closed: to the
+   * setting picked, which closes it, or undefined. A host that can only show a form leaves
+   * the settings out.
    */
   setup(
     rows: SetupRow[],
+    actions: SetupAction[],
     hint: string,
     apply: (id: SetupSwitch, enabled: boolean) => Promise<void>
-  ): Promise<void>;
+  ): Promise<SetupActionId | undefined>;
   /** The recorder for a session started with recording on; loaded on first use. */
   createRecorder(): Promise<SessionRecorder>;
   /** Actions of the host's own, by verb, such as `export`. */
@@ -312,7 +318,8 @@ export class LiveCodeController {
     else if (action === 'text on' || action === 'text off')
       await this.setTypedInput(action === 'text on');
     else if (action === 'text') this.reportTypedInput();
-    else if (action === 'mute' || action === 'unmute') await this.setMuted(action === 'mute');
+    else if (action === 'mute') await this.toggleMuted();
+    else if (action === 'unmute') await this.setMuted(false);
     else if (action === 'ptt on' || action === 'ptt off')
       await this.setPushToTalk(action === 'ptt on');
     else if (action === 'ptt') this.reportPushToTalk();
@@ -860,11 +867,43 @@ export class LiveCodeController {
       this.notify(text('setup.needsInteractive'));
       return;
     }
-    await this.shell.setup(
+    const picked = await this.shell.setup(
       setupRows(this.switches, this.shell),
-      setupHint(this.shell),
+      setupActions(),
+      setupHint(),
       (id, enabled) => this.applySetupSwitch(id, enabled)
     );
+    if (picked === 'devices') await this.selectDevices();
+    else if (picked === 'voice') await this.setVoice('');
+    else if (picked === 'config') await this.configure('');
+    else if (picked === 'account') await this.account();
+    else if (picked === 'developer') await this.developerOptions();
+  }
+
+  /** `/live setup` → AmphionLive account: sign in or out. */
+  private async account(): Promise<void> {
+    const index = await this.shell.select(text('account.title'), [
+      text('account.login'),
+      text('account.logout'),
+    ]);
+    if (index === 0) await this.login();
+    else if (index === 1) await this.logout();
+  }
+
+  /** `/live setup` → Developer options: what only the lab and its users need. */
+  private async developerOptions(): Promise<void> {
+    const index = await this.shell.select(text('developer.title'), [
+      text('developer.record', {
+        state: text(this.recordingEnabled ? 'state.on' : 'state.off'),
+      }),
+      text('developer.export'),
+      text('developer.mode'),
+      text('developer.status'),
+    ]);
+    if (index === 0) await this.setRecording(!this.recordingEnabled);
+    else if (index === 1) await this.shell.actions!.export!();
+    else if (index === 2) await this.setDuplexMode('');
+    else if (index === 3) await this.showStatus();
   }
 
   /** One `/live setup` switch changed. Changes apply one at a time, in order. */

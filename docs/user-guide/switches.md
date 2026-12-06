@@ -3,8 +3,8 @@
 Switches change how a voice conversation behaves; each is described once here, for every
 host, and [Differences by host](#differences-by-host) lists what varies.
 
-Run a switch as `/live <action>` in Pi and Claude Code, such as `/live ptt on`; in Codex
-CLI, invoke `$live` and ask for it in plain words ("ptt on"). DSH has its own, smaller set
+In Pi and Claude Code, `/live setup` holds every switch; each also runs by name, such as
+`/live ptt on`. In Codex CLI, invoke `$live` and ask for it in plain words ("ptt on"). DSH has its own, smaller set
 ([dsh.md](../get-started/hosts/dsh.md)). Without `on` or `off`, a switch shows its state. Keys and
 variables are in [configuration.md](../reference/configuration.md), and timings with their
 constants in
@@ -17,12 +17,14 @@ constants in
 | Agent notices | `/live notify on` / `off` | Off | Yes |
 | Connect only when needed | `/live setup` only | Off | Yes |
 | Typed input to voice | `/live text on` / `off` | On | Yes |
-| Recording (internal) | `/live record on` / `off` | Off | Yes |
+| Recording (internal) | `/live setup` → Developer options, or `/live record on` / `off` | Off | Yes |
 | Keep after restart | `/live remember on` / `off` | Off | n/a |
 
-`/live setup` lists these seven in this order (recording as "Record sessions") and applies
-each change at once; it needs an interactive session. Devices, voice and mute are not in
-it, and are not kept.
+`/live setup` lists these in this order, recording aside, and applies each change at once;
+it needs an interactive session. Under them it opens the devices, the voice, the voice
+model, the AmphionLive account and the developer options (recording, exports, FlexiSLM's
+mode, the frontend in use), each in its own dialog; Codex CLI's form has the switches
+only. Devices, voice and mute are not kept.
 
 ## Push-to-talk
 
@@ -132,7 +134,7 @@ pet or plain mode, and leaves the switches it lacks as another host wrote them.
 
 ## Devices
 
-`/live devices` picks the microphone, then the speaker, from lists that start with
+`/live setup` → Microphone and speaker (or `/live devices`) picks the microphone, then the speaker, from lists that start with
 **System default**. It works only while voice is off, needs an interactive session, and
 keeps the choice until the host restarts (in Codex CLI, until the session ends), in no
 file.
@@ -164,8 +166,8 @@ Codex CLI, until the session ends). The config file keeps its own `voice`, which
 
 ## Mute
 
-`/live mute` and `/live unmute` stop and restore the microphone while voice stays on; in
-Pi and DSH, **Ctrl+Shift+M** toggles it (in DSH, while its window has focus, or from the
+`/live mute` mutes the microphone while voice stays on, and again unmutes it (`/live
+unmute` only unmutes); in Pi and DSH, **Ctrl+Shift+M** toggles it (in DSH, while its window has focus, or from the
 pet's menu), and in Codex CLI you ask for `mute` or `unmute`. It works
 only while voice is on, every new session starts unmuted, and it applies on top of
 push-to-talk. While muted the voice model does not hear you and you cannot barge in;

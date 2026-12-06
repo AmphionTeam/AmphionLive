@@ -33,32 +33,37 @@ Pi loads the extension at startup, so restart Pi after installing or updating it
 
 ## Commands
 
-**Tab** offers the everyday actions (`mute`, `unmute`, `setup`, `devices`, `voice`, `config`,
-`login`, `logout`), the lab's `record`, `export` and `mode`, then the fields `/live config`
-edits. The other forms in this table still run. A switch without `on` or `off` reports its
-state.
+Three commands and two shortcuts cover daily use, and **Tab** offers only the commands:
 
 | Command | What it does |
 | --- | --- |
-| `/live`, **Ctrl+Shift+L** | Turn voice on or off (also `/live toggle`) |
-| `/live start`, `/live stop` | Turn voice on, or off |
-| `/live setup` | Every switch in one Pi settings list; changes apply at once |
-| `/live mute`, `/live unmute`, **Ctrl+Shift+M** | [Mute](../../user-guide/switches.md#mute) the microphone |
-| `/live ptt on`, `/live ptt off` | [Push-to-talk](../../user-guide/switches.md#push-to-talk) with the talk key |
+| `/live`, **Ctrl+Shift+L** | Turn voice on or off |
+| `/live mute`, **Ctrl+Shift+M** | [Mute](../../user-guide/switches.md#mute) the microphone, or unmute it |
 | **F8**, or the key `LIVECODE_PTT_KEY` names | With push-to-talk on: hold to talk, tap to say one thing ([the talk key](../../user-guide/switches.md#the-talk-key-in-a-terminal)) |
-| `/live talk` | Say one thing, as a tap does; completion does not offer it |
-| `/live draft on`, `/live draft off` | [Draft mode](../../user-guide/switches.md#draft-mode) in Pi's editor |
-| `/live text on`, `/live text off` | [Typed input](../../user-guide/switches.md#typed-input), images included |
-| `/live notify on`, `/live notify off` | [Agent notices](../../user-guide/switches.md#agent-notices) with the `livecode_say` tool |
-| `/live remember on`, `/live remember off` | [Keep the switches](../../user-guide/switches.md#remember) across Pi restarts |
-| `/live devices` | [Pick the microphone and speaker](../../user-guide/switches.md#devices) |
-| `/live status` | Show the voice frontend in use |
-| `/live config [field [value]]` | Show or edit the `frontend` while voice is off ([voice frontends](../../user-guide/voice-frontends.md)) |
-| `/live login`, `/live logout` | Sign this computer in to (or out of) the AmphionLive account of the server the `amphionlive-1` front end runs on. See below |
-| `/live voice [name]` | [Pick the voice](../../user-guide/switches.md#voice): one of the nine `gpt-live-1-codex` voices, or a configured frontend's |
-| `/live record on`, `/live record off` | [Record voice sessions](../../user-guide/switches.md#recording-internal) (internal) |
-| `/live export` | Pick one past session, or `all`, and write it as JSON (internal) |
-| `/live mode qa`, `/live mode delegation`, `/live qa`, `/live delegation` | FlexiSLM only: Q&A or delegation, as a new voice session (internal) |
+| `/live setup` | Every other setting, in one Pi settings list (below) |
+
+`/live setup` lists the switches, which change at once, then the settings, each of which
+closes the list and opens its own dialog. Escape closes it.
+
+| Row | What it does |
+| --- | --- |
+| Push-to-talk | [Push-to-talk](../../user-guide/switches.md#push-to-talk) with the talk key |
+| Draft mode | [Draft mode](../../user-guide/switches.md#draft-mode) in Pi's editor |
+| Agent notices | [Agent notices](../../user-guide/switches.md#agent-notices) with the `livecode_say` tool |
+| Connect only when needed | [Stand by](../../user-guide/switches.md#connect-only-when-needed) until something is said |
+| Typed input to voice | [Typed input](../../user-guide/switches.md#typed-input), images included |
+| Keep after restart | [Keep the switches](../../user-guide/switches.md#remember) across Pi restarts |
+| Microphone and speaker › | [Pick the devices](../../user-guide/switches.md#devices), while voice is off |
+| Voice › | [Pick the voice](../../user-guide/switches.md#voice): one of the nine `gpt-live-1-codex` voices, or a configured frontend's |
+| Voice model › | Show and edit the `frontend` while voice is off ([voice frontends](../../user-guide/voice-frontends.md)) |
+| AmphionLive account › | Sign this computer in to (or out of) the AmphionLive account of the server the `amphionlive-1` front end runs on. See below |
+| Developer options › | [Record voice sessions](../../user-guide/switches.md#recording-internal); export one past session, or `all`, as JSON; FlexiSLM's Q&A or delegation mode; show the voice frontend in use |
+
+Each of these also runs by name, for scripts and habits from earlier versions:
+`/live start`, `stop`, `toggle`, `talk`, `unmute`, `status`, `devices`, `voice [name]`,
+`config [field [value]]`, `login`, `logout`, `export`, `mode [qa|delegation]`, `qa`,
+`delegation`, and each switch (`ptt`, `draft`, `text`, `notify`, `remember`, `record`)
+with `on` or `off`, or alone to report its state.
 
 ### Signing in to an AmphionLive account
 
