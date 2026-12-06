@@ -72,6 +72,15 @@ describe('change_setting scene', () => {
     expect(tool.description).toContain('one of these: plain (Plain call), fourhz (fourhz.ai), service_call (服务电话).');
   });
 
+  it('sends build requests to the backend instead of a scene switch', () => {
+    // H20 calls on 12-06: "Create a Snake game" and "implement the to-do list" switched scenes under the older wording.
+    const tool = appSessionTools({voices: ['default'], scenes: ['todo-list (To-do list)', 'robot-yard (Robot Yard)']})
+      .find((t: {name: string}) => t.name === 'change_setting');
+    expect(tool.description).toContain('use it only when the user asks to go to');
+    expect(tool.description).toContain('A request to build, add or change something is work for the backend: delegate it and stay here.');
+    expect(tool.description).not.toMatch(/start a new project here|play a game/);
+  });
+
   it('offers only the voice and the scene', () => {
     const tool = appSessionTools({voices: ['default', 'clone'], scenes: ['plain (Plain call)']})
       .find((t: {name: string}) => t.name === 'change_setting');
