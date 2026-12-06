@@ -75,15 +75,26 @@ await writeFile(worker, sw.replace(cache[0], `const CACHE = '${cache[1]}-h20';`)
 const online = JSON.parse(await readFile(join(REPO, 'deploy/h20/workspaces-catalog.online.json'), 'utf8'));
 const shared = JSON.parse(await readFile(join(REPO, 'demos/workspaces/workspaces.json'), 'utf8'));
 const byName = new Map(shared.map(entry => [entry.name, entry]));
-const catalog = {...online, read_only: true, workspaces: online.workspaces.map(workspace => {
+const catalog = {...online, read_only: true, workspaces: await Promise.all(online.workspaces.map(async workspace => {
   const entry = ONLINE_ABOUT.has(workspace.name) ? {titles: byName.get(workspace.name)?.titles} : byName.get(workspace.name);
-  return {...workspace, ...(entry?.titles ? {titles: entry.titles} : {}), ...(entry?.about ? {about: entry.about} : {}),
+  // Signed-out guide readers use the shipped game's tool definitions. Signed-in calls load the account's working copy.
+  const tools = workspace.kind === 'game'
+    ? JSON.parse(await readFile(join(REPO, 'demos/workspaces', workspace.name, 'tools.json'), 'utf8')) : workspace.tools;
+  return {...workspace, tools, ...(entry?.titles ? {titles: entry.titles} : {}), ...(entry?.about ? {about: entry.about} : {}),
     ...(entry?.tagline ? {tagline: entry.tagline} : {}), live: true};
-})};
+}))};
 await writeFile(join(target, 'workspaces-catalog.json'), `${JSON.stringify(catalog)}\n`);
 
 // 5. /demo/service-calls and /demo/prompt-template.
-await cp(join(REPO, 'demos/service-calls/scenarios.json'), join(target, 'service-calls-scenarios.json'));
+// The hosted worker adds a first-speaker instruction to the original store prompts. Publish it
+// explicitly so the catalog, the model and a client's copied session.start all use the same text.
+const stores = JSON.parse(await readFile(join(REPO, 'demos/service-calls/scenarios.json'), 'utf8'));
+for (const store of stores.stores) {
+  if (store.kind !== 'order') continue;
+  const greeting = {en: 'Greet the user first.', zh: '请先向用户打招呼。'}[store.lang];
+  if (greeting && !store.instructions.trimEnd().endsWith(greeting)) store.instructions = store.instructions.trimEnd() + '\n\n' + greeting;
+}
+await writeFile(join(target, 'service-calls-scenarios.json'), JSON.stringify(stores) + '\n');
 const prompts = await servingPrompts(CONTRACT);
 if (!prompts) throw new Error('model_serving/config is missing');
 await writeFile(join(target, 'prompt-template.json'), `${JSON.stringify(prompts)}\n`);

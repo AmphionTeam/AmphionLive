@@ -1,3 +1,4 @@
+import {workspaceHint} from './workspace-hint.js';
 /*
  * The online service's layer over the shared browser client (H20, live.amphiondev.com). index.html loads it just
  * before app.js (build-web.mjs adds the tag), and it plugs in what only the online service has:
@@ -45,13 +46,6 @@ configureWorkspaces({
     return `${location.origin}/demo-preview/${encodeURIComponent(ticket)}/${String(page ?? '').replace(/^\/+/, '')}`;
   },
 });
-
-// As the live client words it (the server agent's projects are under /workspace/amphion-demo-workspaces).
-function workspaceHint(name) {
-  return 'The selected project is /workspace/amphion-demo-workspaces/' + name
-    + '. Start every delegated task with that full folder path. Read and edit files there. To show a page, write '
-    + 'a JSON object with page (relative URL) and seq (current timestamp) to .navigate.json in that project.';
-}
 
 app().then(({onSessionStart}) => onSessionStart(plan => {
   const name = plan.target.kind === 'demo' ? plan.target.workspace?.name : undefined;

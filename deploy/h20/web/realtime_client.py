@@ -1,4 +1,4 @@
-"""FlexiSLM realtime example. Python 3.10+, websockets 15 and python-socks[asyncio] 2.x."""
+"""AmphionLive-1.0 9B realtime audio example. Python 3.10+, websockets 15 and python-socks[asyncio] 2.x."""
 import argparse
 import asyncio
 from contextlib import ExitStack
@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 import time
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import urlencode, urlsplit, urlunsplit
 from urllib.request import Request
 import wave
 
@@ -31,10 +31,12 @@ def connection_info(base_url, key, model):
     request = Request(base_url.rstrip("/") + "/models", headers={"Authorization": f"Bearer {key}"})
     with build_opener(NoRedirect).open(request, timeout=15) as response:
         catalog = json.load(response)
-    if model not in [item["id"] for item in catalog["data"]]:
-        raise ValueError("Model is not available")
+    if not catalog["data"]:
+        raise SessionError("No models available for this account")
+    if model is not None and model not in [item["id"] for item in catalog["data"]]:
+        raise SessionError("Unknown model ID; use an ID returned by GET /v1/models")
     return urlunsplit(("wss" if base.scheme == "https" else "ws", base.netloc,
-                       base.path.rstrip("/") + "/realtime", "model=" + model, ""))
+                       base.path.rstrip("/") + "/realtime", urlencode({"model": model}) if model is not None else "", ""))
 
 
 async def run(args):
@@ -135,7 +137,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wav")
     parser.add_argument("--base-url", default=os.environ.get("LIVECODE_BASE_URL", "https://live.amphiondev.com/v1"))
-    parser.add_argument("--model", default="flexislm", choices=["flexislm"])
+    parser.add_argument("--model", help="Optional API ID from GET /v1/models (default: hosted model)")
     parser.add_argument("--output", default="reply.wav")
     parser.add_argument("--system-prompt", help="Use this text as the entire system prompt (default: server setting)")
     parser.add_argument("--timeline", help="Write packet times, WAV sample offsets and session settings to a new JSONL file")
