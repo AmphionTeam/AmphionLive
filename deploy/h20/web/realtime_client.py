@@ -71,7 +71,7 @@ async def run(args):
             sink.setparams((1, 2, 48000, 0, "NONE", "not compressed"))
             async with connect(url, additional_headers={"Authorization": f"Bearer {key}"},
                                max_size=2**22, open_timeout=15) as ws:
-                session = {"type": "session.start", "mode": "qa", "voice": "serena",
+                session = {"type": "session.start", "mode": "qa",
                            "greeting": False, "show_prompt": True}
                 if args.system_prompt is not None:
                     session.update(instructions=args.system_prompt, base_prompt=False)
