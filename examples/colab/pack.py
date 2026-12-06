@@ -1,5 +1,6 @@
 """Build the private Colab source archive. Pass the destination ZIP path."""
 import hashlib
+import json
 import sys
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
@@ -8,7 +9,8 @@ from scenes import ROOT, SCENARIOS, WEB, WORKSPACES, workspace_files, workspaces
 
 
 def pack(destination):
-    files = {ROOT / "LICENSE", ROOT / "NOTICE", SCENARIOS, WORKSPACES / "workspaces.json"}
+    manifest = WORKSPACES / "workspaces.json"
+    files = {ROOT / "LICENSE", ROOT / "NOTICE", SCENARIOS, manifest}
     for pattern in (
         "examples/colab/*.py", "examples/colab/*.js", "examples/colab/*.sh",
         "model_serving/amphionlive1/*.py", "model_serving/conversation/*.py",
@@ -26,7 +28,11 @@ def pack(destination):
         for file in sorted(files):
             entry = ZipInfo(file.relative_to(ROOT).as_posix())
             entry.external_attr = 0o100644 << 16
-            archive.writestr(entry, file.read_bytes(), compress_type=ZIP_DEFLATED)
+            if file == manifest:
+                content = (json.dumps(list(workspaces.values()), indent=2, ensure_ascii=False) + "\n").encode()
+            else:
+                content = file.read_bytes()
+            archive.writestr(entry, content, compress_type=ZIP_DEFLATED)
     return hashlib.sha256(destination.read_bytes()).hexdigest()
 
 

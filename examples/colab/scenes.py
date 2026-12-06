@@ -9,8 +9,6 @@ WORKSPACES = ROOT / "demos/workspaces"
 SCENARIOS = ROOT / "demos/service-calls/scenarios.json"
 HINTS = {
     "fourhz": "What speech-to-text products does Four Hertz offer?",
-    "amphionteam": "What does Amphion do? Show me its repository.",
-    "drwuz": "Show me the research group. What does the group work on?",
     "robot-yard": "Where is the robot? Move one step to the right.",
     "voice-cloning": "Switch to the whisper voice. Now tell me a short story.",
 }
