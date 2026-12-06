@@ -72,9 +72,10 @@ TalkerPool（K 个进程，可放在其他 GPU）◀── 按会话路由的消
 
 ```bash
 python -m amphionlive1.batched_server --checkpoint CKPT --config CFG --host 127.0.0.1 --port 8767 \
-  --max-sessions 32 --max-slots 8192 --talker-procs 2 --talker-device cuda \
-  --yield-window 3 --yield-threshold 0.25 --start-pad-bias -1.5 --bias-window 6 38
+  --max-sessions 32 --max-slots 8192 --talker-procs 2 --talker-device cuda
 ```
+
+解码与轮次参数不用传：默认值就是 AmphionLive-1.0 发布设置（见 `model_serving/README.md` 的 Settings）。
 
 | 参数 | 默认 | 说明 |
 | --- | --- | --- |
@@ -179,8 +180,7 @@ talker 改为服务进程内的线程（`--talker-mode thread`，默认），跑
 
 ```bash
 python -m amphionlive1.batched_server --checkpoint CKPT --config CFG --host 127.0.0.1 --port 8767 \
-  --max-sessions 16 --max-slots 16384 --talker-procs 1 --talker-mode thread --batched-dots \
-  --yield-window 3 --yield-threshold 0.25 --start-pad-bias -1.5 --bias-window 6 38
+  --max-sessions 16 --max-slots 16384 --talker-procs 1 --talker-mode thread --batched-dots
 ```
 
 - 显存：Thinker 18 GB + KV（16 × 16384 × 32 KiB = 8 GB）+ 线性状态和编码器约 3 GB + 进程内 dots 约 13 GB +

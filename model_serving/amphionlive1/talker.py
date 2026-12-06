@@ -48,7 +48,7 @@ DEFAULT_INITIAL_SILENCE_PATCHES = 1
 DEFAULT_REPLY_OVERLAP = 'queue'
 DEFAULT_REPLY_GAP_MS = 200
 DEFAULT_RUN_AHEAD_MS = 1000
-DEFAULT_TRIM_LEAD_MS = 160
+DEFAULT_TRIM_LEAD_MS = 0       # the release keeps every reply's leading audio (trimming is opt-in)
 MAX_HELD_FRAMES = 125   # run-ahead while a tool call is written grows with wall time, up to 10 s
 HELD_POLL_S = 0.04      # how often a talker process looks for a due patch while a tool call is written
 
@@ -73,7 +73,7 @@ def reply_overlap(cfg: dict) -> dict:
     run_ahead_ms = int(cfg.get('talker_run_ahead_ms', DEFAULT_RUN_AHEAD_MS))
     trim_lead_ms = cfg.get('talker_trim_lead_ms')
     if trim_lead_ms is None:
-        trim_lead_ms = DEFAULT_TRIM_LEAD_MS if run_ahead_ms > 0 else 0
+        trim_lead_ms = DEFAULT_TRIM_LEAD_MS
     return {'overlap': cfg.get('reply_overlap', DEFAULT_REPLY_OVERLAP),
             'gap_ms': int(cfg.get('reply_gap_ms', DEFAULT_REPLY_GAP_MS)),
             'run_ahead_ms': run_ahead_ms, 'trim_lead_ms': int(trim_lead_ms)}
@@ -86,8 +86,7 @@ def add_run_ahead_arguments(parser):
                              'surplus (default: %(default)s ms, 0 disables run-ahead)')
     parser.add_argument('--talker-trim-lead-ms', type=int,
                         help="drop up to this much leading quiet before a reply's first sound "
-                             f'(default {DEFAULT_TRIM_LEAD_MS} ms with run-ahead, 0 otherwise; '
-                             'set 0 to disable trimming)')
+                             f'(default {DEFAULT_TRIM_LEAD_MS}: no trimming; 160 was the default before 2026-12-06)')
 
 
 @torch.no_grad()

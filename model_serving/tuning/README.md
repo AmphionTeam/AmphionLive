@@ -17,6 +17,10 @@ The model decides two things every 80 ms frame, and the server turns each score 
 | | | ...and only once the user has spoken for N blocks of 80 ms (energy VAD, one quiet block tolerated) | `--min-user-speech-frames` |
 | | which state the head reads on frames where the model writes text: the Thinker's (`real`), V4.1's learned null state (`null`), or the larger (`either`) | | `--yield-readout` |
 
+Default since 2026-12-06: `null` for a head with the null state (release 9B fine-tune, FDB v1.5, null vs real:
+interruptions 183/191 vs 187/197, backchannel false yields 2/98 vs 3/97, stop while writing text 1.08 vs 1.14 s).
+`null` cannot see a typed barge-in during text writing; `either` can.
+
 The two optional controls below can be evaluated independently on a checkpoint with a trained null state.
 
 - `--yield-readout either --yield-null-logit-penalty 2.772589` divides the auxiliary head's odds by 16 on text-writing frames before comparing its score with the regular head. The regular head keeps its usual threshold. A penalty of zero gives the original `either` behavior. Check both early cut-ins and speech addressed to someone else before selecting a penalty.

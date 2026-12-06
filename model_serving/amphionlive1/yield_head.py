@@ -149,10 +149,17 @@ def null_logit_penalty(value) -> float:
 
 
 def default_yield_readout(model) -> str:
-    """Read the Thinker state for every checkpoint. V4.1 held-out tuning found that the null-state readout adds
-    false stops without enough additional barge-ins to justify them. ``null`` and ``either`` remain available;
-    see tuning/README.md for the scoring definitions, measured tradeoffs and checkpoint-specific settings."""
-    return 'real'
+    """``null`` for a checkpoint whose yield head has the learned null state (V4.1 on, every AmphionLive-1.0 release),
+    ``real`` otherwise. The design: on frames where the model writes text, the Thinker state is busy with the reply
+    and hides interruptions the audio window carries, so the head reads its null state there, the state training
+    reads on dropped frames; on every other frame it reads the real Thinker state.
+
+    Measured on the release 9B fine-tune, FDB v1.5, null vs real: interruptions handled 183/191 vs 187/197,
+    backchannel false yields 2/98 vs 3/97, stop while writing text 1.08 vs 1.14 s. A barge-in typed while the model
+    writes text carries no user audio, so the null state does not see it; ``either`` (the larger of the two
+    probabilities) keeps both. See tuning/README.md for the scoring definitions."""
+    head = getattr(model, 'audio_yield_head', None)
+    return 'null' if head is not None and getattr(head, 'null_hidden', None) is not None else 'real'
 
 
 def readout_yield_logits(model, hidden: torch.Tensor, audio: torch.Tensor, *, audio_history=None,

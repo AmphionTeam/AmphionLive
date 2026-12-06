@@ -421,7 +421,7 @@ def build_manifest(
     talker_source: str,
     yield_audio_config: dict[str, Any],
     frontend_contract_sha256: str,
-    yield_readout: str = "real",
+    yield_readout: str = "null",
 ) -> dict[str, Any]:
     return {
         "format": "amphionlive_export_v1",
@@ -747,8 +747,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
     ap.add_argument(
         "--yield-readout",
         choices=("real", "null", "either"),
-        default="real",
-        help="Default yield readout mode in amphionlive.json (default: real)",
+        default="null",
+        help="Default yield readout mode in amphionlive.json (default: null, the release setting)",
     )
     ap.add_argument(
         "--cache-dir",

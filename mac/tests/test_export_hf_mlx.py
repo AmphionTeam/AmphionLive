@@ -195,7 +195,7 @@ def test_presets_produce_valid_amphionlive_specs(tmp_path: Path) -> None:
         assert spec.model_type == preset.model_type
         assert spec.hidden_size == preset.hidden_size
         assert spec.vocab_size == preset.vocab_size
-        assert spec.decode_preset.yield_readout == "real"
+        assert spec.decode_preset.yield_readout == "null"
 
 
 def test_contract_sha256_matches_frontend_contract_loader() -> None:

@@ -307,7 +307,7 @@ CKPT="$PWD/checkpoint-6000-v4.1" bash scripts/start_server.sh --config "$PWD/mod
 ```
 
 `--decode-preset auto` selects threshold **0.005** (the release setting since 2026-12-04; V4.1's tuning was 0.03), window **3**, three-frame speech gate and start bias
-**−1.5** in frames **10–38**; `--yield-readout auto` selects **real**. Explicit flags override the preset.
+**−1.5** in frames **10–38**; `--yield-readout auto` selects **null** (V4.1 on). Explicit flags override the preset.
 The base package was verified by size and whole-file COS CRC64 on 2026-11-16; the V2-14000 donor and
 updated deployment package were added on 2026-11-17. `manifest-v4.1-6000.json` records the current files,
 sizes and checksums. This is an inference checkpoint; its completion marker records no optimizer states.
@@ -346,16 +346,33 @@ A flag given explicitly wins over the preset, and the log's first lines say whic
 tuned, and how to tune one for a new checkpoint: [tuning/README.md](tuning/README.md).
 `python -m amphionlive1.server --help` lists everything.
 
+The defaults are the AmphionLive-1.0 release settings (the H20 production launcher), so a first deployment needs no
+behaviour flags. Changed on 2026-12-06 (both servers unless noted):
+
+| Flag | Old default | New default |
+| --- | --- | --- |
+| `--yield-readout auto` | `real` | `null` for a null-state yield head (V4.1 on), else `real` |
+| `--force-reply-after` | `0` batched, `2.5` single-session | `1.6` |
+| `--force-result-after` | `0` (off) | `1.5` |
+| `--speech-delay-frames` | `auto` (checkpoint: 1 for the Hub exports) | `0` (`auto` still reads the checkpoint) |
+| `--talker-trim-lead-ms` | `160` with run-ahead | `0` (no trimming) |
+| `mac/export_hf_mlx.py --yield-readout` | `real` | `null` |
+| Mac MLX `force_reply_after` / `force_result_after` | `0` / `0` | `1.6` / `1.5` |
+
+Unchanged and already equal to production: `--decode-preset auto` (v4.1 for the releases: threshold 0.005, window 3,
+speech gate 3, grace 3, start bias −1.5 in 10–38), `--hold-tool-while-speaking-ms 600`, `--talker-run-ahead-ms 1000`,
+`--reply-overlap queue`, `--reply-gap-ms 200`, `--idle-pause`, no `--continuation`, `--prompt-language en`.
+
 | Flag | Default | What it does |
 | --- | --- | --- |
 | `--decode-preset auto` | auto | `v3` or `v4.1` (above), or name one to use it whatever the checkpoint. |
 | `--start-pad-bias -1.5 --bias-window 6 38` | v3 (v4.1: `-1.5`, `10 38`) | The model sometimes misses the moment to start replying after you stop talking (it wanted to, by a small margin, and stays silent). This lowers the "stay silent" logit by 1.5, only 0.5–3 s after your speech ends (microphone energy) and only until a reply starts. `--start-pad-bias 0` turns it off. |
-| `--force-reply-after 2.5` | on | When you have spoken (WebRTC VAD, at least 0.4 s while no reply plays) and 2.5 s of silence follow without a reply, the next token is forced to `<|im_start|>`; the model still writes the reply. It catches turns the start bias cannot: V4.2 checkpoint-4000 never answers 「你帮我写个贪吃蛇的小游戏在这个网站」 (it waits for the phrase to go on) and answers it this way 2.5 s after you stop. Forced starts carry `"forced": true` on `reply.started` and in the frame trace. `0` turns it off; `decode` can set it per session. |
+| `--force-reply-after 1.6` | on | When you have spoken (WebRTC VAD, at least 0.4 s while no reply plays) and 1.6 s of silence follow without a reply, the next token is forced to `<|im_start|>`; the model still writes the reply. It catches turns the start bias cannot: V4.2 checkpoint-4000 never answers 「你帮我写个贪吃蛇的小游戏在这个网站」 (it waits for the phrase to go on) and answers it this way once you stop (2.5 s until 2026-12-05, 1.6 s since). Forced starts carry `"forced": true` on `reply.started` and in the frame trace. `0` turns it off; `decode` can set it per session. |
 | `--prompt-language zh` | `en` | Select the system prompt language for new calls. A client may set `prompt_language` to `en` or `zh` in `session.start`. The server echoes the selection in `session.ready`. Both Q&A and delegation support this setting. |
 | `--memory-tool` | off | Include the `memory` tool in delegation prompts. Batched QA can also expose it when `--qa-assistant-prompt` is enabled. Explicit `without_tools` exclusions still apply to delegation calls. This flag controls tool availability in the prompt. |
 | `--opening-pad-bias` | off | Batched server only. A stronger start bias (e.g. `-3.5`) used instead of `--start-pad-bias` until the session's first reply, then the usual bias. A lone opening "hello" otherwise waits 6–12 s for an answer; on 13 replayed calls `-3.5` brought the first reply to 2.5–3.1 s without changing later turns (a whole-call `-3.5` tripled the replies of a 70 s call). Side effect: a long pause inside the opening sentence can draw an "ok, go on". |
 | `--yield-window 3 --yield-threshold 0.25` | v3 (v4.1 and the AmphionLive-1.0 release: `3`, `0.005`) | Stop talking (yield) when the combined yield probability of the last 3 frames, 1 − Π(1 − p), reaches the threshold. |
-| `--yield-readout auto` | `real` | V4.1's yield head also has a learned null state for the Thinker's, read in training on dropped frames. On text-writing frames `null` reads it instead of the Thinker state and `either` takes the larger of the two probabilities; other frames always read the Thinker state. On V4.1's held-out sessions the null state added false stops without catching more barge-ins, so `auto` reads the Thinker state. |
+| `--yield-readout auto` | `null` (V4.1 on), else `real` | V4.1's yield head also has a learned null state for the Thinker's, read in training on dropped frames. On text-writing frames `null` reads it instead of the Thinker state (which hides interruptions while the reply is written) and `either` takes the larger of the two probabilities; other frames always read the Thinker state. Release 9B fine-tune, FDB v1.5, null vs real: interruptions 183/191 vs 187/197, backchannel false yields 2/98 vs 3/97, stop while writing text 1.08 vs 1.14 s. A typed barge-in during text writing has no user audio, so `null` misses it; `either` covers it. |
 | `--min-user-speech-frames 0` | v3 (v4.1: `3`) | A stop needs this many 80 ms blocks of user speech (microphone energy, one quiet block tolerated), like a VAD cascade's barge-in; a cough or a short word does not cut the reply. V4.1's low threshold relies on it: without it, false stops more than double. |
 | `--yield-speech-grace-frames 0` | v3 (v4.1: `3`) | Keep confirmed user speech valid within the same reply for up to this many additional 80 ms frames. A fresh score must still cross the yield threshold. Explicit `0` disables the grace period. |
 | `--talker-from`, `--thinker-base` | off | Another checkpoint's talker, and the base a LoRA checkpoint merges into ([The checkpoint](#the-checkpoint)). |
@@ -363,8 +380,9 @@ tuned, and how to tune one for a new checkpoint: [tuning/README.md](tuning/READM
 | `--reply-overlap` | `queue` | A reply that starts while the previous one is still speaking (a tool result arrived, or the model added a second reply) waits: the previous reply says the rest of its text, then the new one speaks. `cut` stops the previous reply at once, as before, which the user hears as a sentence cut off and often said again. A barge-in (yield) still stops everything. Single-session and batched serving.  A reply the user talked over is cut instead, as a barge-in would, since the new reply answers them. |
 | `--reply-gap-ms` | `200` | The silence between a finished reply and the queued one after it. |
 | `--talker-run-ahead-ms` | `1000` | The process or batched Talker may synthesize up to this many milliseconds ahead of the Thinker when text is ready. The player can start after buffering 100 ms, and the engine reports the end of speech on its original frame. Set `0` to pace synthesis on the Thinker clock and use the player’s 200 ms default. |
-| `--talker-trim-lead-ms` | `160` with run-ahead, `0` otherwise | Limit how much leading quiet the Talker can trim from each reply. The trimmer keeps up to 20 ms before the first detected sound in its packet. Set `0` to disable trimming. |
-| `--force-result-after` | `0` (off) | Seconds after a backend's final result (`result done` / `result failed`) is read with no reply playing and the user quiet, after which a reply is forced to start (the model still writes it), so a result is never read in silence. For example `1.5`. |
+| `--talker-trim-lead-ms` | `0` | Limit how much leading quiet the Talker can trim from each reply (`0`: none, the release setting; `160` was the default before 2026-12-06). The trimmer keeps up to 20 ms before the first detected sound in its packet. |
+| `--speech-delay-frames` | `0` | Extra Thinker frames before a reply's first Talker patch is due. `0` starts on available text (the release setting); `auto` reads the checkpoint's training setting (1 for the Hub exports). |
+| `--force-result-after` | `1.5` | Seconds after a backend's final result (`result done` / `result failed`) is read with no reply playing and the user quiet, after which a reply is forced to start (the model still writes it), so a result is never read in silence. `0` turns it off. |
 | `--force-yield-after` | `0` (off) | Seconds of the user talking over a speaking reply (short pauses allowed) after which the reply stops as a barge-in even when the yield score stays low, as ckpt-6000's often do. Off unless set (for example `3`). |
 | `--hold-tool-while-speaking-ms` | `600` | A backend event (the agent's progress or result) that arrives while the user is talking waits until they have been quiet this long (at most 6 s), so the model reads the user's words first instead of answering the event and dropping them. `0` reads events at once. Single-session server only. |
 | `--talker process` | on | dots runs in its own process on the same GPU, beside the 80 ms frame loop. `inline` is simpler but needs a fast CPU. |
@@ -378,10 +396,11 @@ tuned, and how to tune one for a new checkpoint: [tuning/README.md](tuning/READM
 | `--max-slots 16384` | | Thinker cache length: one slot per 80 ms frame plus prompt, typed text and tool calls (about 20 min of talk per session). |
 | `--no-cuda-graph` | off | The eager Thinker (41 ms a frame instead of 16), for debugging. |
 
-The `v4.1` preset (checkpoint-6000 tuned on held-out traces, not on the benchmarks) is, written out:
+The `v4.1` preset (checkpoint-6000 tuned on held-out traces, not on the benchmarks; threshold 0.03 there, 0.005 for
+the release) with the default readout is, written out:
 
 ```bash
---yield-readout real --yield-threshold 0.03 --yield-window 3 --min-user-speech-frames 3 \
+--yield-readout null --yield-threshold 0.005 --yield-window 3 --min-user-speech-frames 3 \
 --yield-speech-grace-frames 3 \
 --start-pad-bias -1.5 --bias-window 10 38
 ```

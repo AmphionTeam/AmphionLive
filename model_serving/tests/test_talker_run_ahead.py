@@ -25,7 +25,7 @@ def test_default_run_ahead_and_silence_trim():
     for cfg in ({}, vars(parser.parse_args([]))):
         settings = reply_overlap(cfg)
         assert settings['run_ahead_ms'] == 1000
-        assert settings['trim_lead_ms'] == 160
+        assert settings['trim_lead_ms'] == 0   # the release keeps the lead (160 before 2026-12-06)
     settings = reply_overlap(vars(parser.parse_args(['--talker-run-ahead-ms', '0'])))
     assert settings['run_ahead_ms'] == 0
     assert settings['trim_lead_ms'] == 0

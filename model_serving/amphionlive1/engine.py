@@ -322,7 +322,7 @@ class LiveDuplexSession(ReplyTiming):
         ``yield_window`` W > 1 fires on 1 - prod(1 - p) over the last W eligible frames
         (checkpoint-4000 on: W=3 at 0.25; one-frame yield labels spread a stop over 2-3 frames).
         ``yield_readout`` (``yield_head.readout_yield_logits``): the state the yield head reads on text-writing frames;
-        None: ``real`` (``yield_head.default_yield_readout``).
+        None: ``null`` when the yield head has a null state, else ``real`` (``yield_head.default_yield_readout``).
         ``talker_number_words``: the inline talker reads numbers as words (checkpoints trained with
         ``talker_number_words``); a ``ProcessTalker`` reads it from its own config.
         ``header_tail`` (checkpoints trained with ``header_frames: 1``, the v2 run): once the Thinker writes

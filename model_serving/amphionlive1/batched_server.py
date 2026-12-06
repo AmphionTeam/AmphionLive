@@ -68,7 +68,8 @@ import yaml
 from amphionlive1 import hot_swap
 from amphionlive1.batched_engine import Engine
 from amphionlive1.deferred_listening import speech_grace_frames
-from amphionlive1.decode_presets import add_decode_preset_argument, apply_decode_preset
+from amphionlive1.decode_presets import (DEFAULT_FORCE_REPLY_AFTER, DEFAULT_FORCE_RESULT_AFTER,
+                                         add_decode_preset_argument, apply_decode_preset)
 from amphionlive1.engine import MODES
 from amphionlive1.long_session import add_long_arguments
 from amphionlive1.pcm_ingress import PcmIngress
@@ -256,8 +257,8 @@ class BatchedServer:
                     'bias_window': None if a.bias_window is None else list(a.bias_window),
                     'min_user_speech_frames': a.min_user_speech_frames,
                     'yield_speech_grace_frames': getattr(a, 'yield_speech_grace_frames', 0),
-                    'force_reply_after': getattr(a, 'force_reply_after', 0),
-                    'force_result_after': getattr(a, 'force_result_after', 0),
+                    'force_reply_after': getattr(a, 'force_reply_after', DEFAULT_FORCE_REPLY_AFTER),
+                    'force_result_after': getattr(a, 'force_result_after', DEFAULT_FORCE_RESULT_AFTER),
                     'force_yield_after': getattr(a, 'force_yield_after', 0),
                     'replay_barge_in': getattr(a, 'replay_barge_in', True)}
         for key, value in (overrides or {}).items():
@@ -326,7 +327,7 @@ class BatchedServer:
             ns = argparse.Namespace(checkpoint=checkpoint, config=self.args.config,
                                     header_frames=str(req.get('header_frames', 'auto')),
                                     talker_number_words=str(req.get('talker_number_words', 'auto')),
-                                    speech_delay_frames=str(req.get('speech_delay_frames', 'auto')))
+                                    speech_delay_frames=str(req.get('speech_delay_frames', self.args.speech_delay_frames)))
             return run_settings(ns, self.base_cfg)
 
         def done(future) -> None:
@@ -655,12 +656,12 @@ def main():
     ap.add_argument('--force-yield-after', type=float, default=0.0, metavar='SECONDS',
                     help='when the user talks over a speaking reply this long (microphone level, short pauses '
                          'allowed), stop the reply as a barge-in even if the yield score stays low (default 0: off)')
-    ap.add_argument('--force-result-after', type=float, default=0.0, metavar='SECONDS',
+    ap.add_argument('--force-result-after', type=float, default=DEFAULT_FORCE_RESULT_AFTER, metavar='SECONDS',
                     help='when a backend final result (result done/failed) has been read and this long passes with '
-                         'no reply and the user quiet, force a reply to start (default 0: off)')
-    ap.add_argument('--force-reply-after', type=float, default=0.0, metavar='SECONDS',
+                         'no reply and the user quiet, force a reply to start (default %(default)s; 0: off)')
+    ap.add_argument('--force-reply-after', type=float, default=DEFAULT_FORCE_REPLY_AFTER, metavar='SECONDS',
                     help='when the user spoke (WebRTC VAD) and this much silence follows with no reply, force the '
-                         'reply to start; the model still writes it (0 turns it off)')
+                         'reply to start; the model still writes it (default %(default)s; 0 turns it off)')
     ap.add_argument('--yield-null-logit-penalty', type=null_logit_penalty, default=0.0,
                     help='subtract from the auxiliary logit before the maximum in --yield-readout either')
     ap.add_argument('--yield-speech-grace-frames', type=speech_grace_frames, default=None,
@@ -685,7 +686,7 @@ def main():
     ap.add_argument('--memory-tool', action='store_true',
                     help='include the memory tool in the model prompt (off by default)')
     ap.add_argument('--yield-readout', choices=('auto',) + YIELD_READOUTS, default='auto',
-                    help='yield head state on text-writing frames (server.py --yield-readout)')
+                    help='yield head state on text-writing frames (server.py --yield-readout; auto: null for a null-state head)')
     ap.add_argument('--talker-from', default=None, help="another checkpoint's talker (server.py --talker-from)")
     ap.add_argument('--thinker-base', default=None, help='LoRA checkpoints: the base (server.py --thinker-base)')
     ap.add_argument('--eos-threshold', type=float, default=0.8)
@@ -738,8 +739,9 @@ def main():
     ap.add_argument('--cpu-threads', type=int, default=4)
     ap.add_argument('--warmup-patches', type=int, default=499)
     ap.add_argument('--verbose', action='store_true')
-    ap.add_argument('--speech-delay-frames', choices=['auto', '0', '1', '2'], default='auto',
-                    help='extra Thinker frames before the first talker patch is due (0 starts on available text)')
+    ap.add_argument('--speech-delay-frames', choices=['auto', '0', '1', '2'], default='0',
+                    help='extra Thinker frames before the first talker patch is due (default 0: start on available '
+                         "text, as the release serves; auto: the checkpoint's training setting)")
     ap.add_argument('--header-frames', choices=['auto', '0', '1', 'full'], default='auto',
                     help="frames the reply header takes: 1 for the v2 run (checkpoint-5000 on), full for checkpoint-4000; "
                          "auto reads the run's train_config.yaml or the checkpoint format's defaults")

@@ -168,7 +168,8 @@ class SessionRecorder:
 # neither. Serving a v2 checkpoint with the whole header per frame gives no replies, or a header the model was never
 # trained on if it is patched in per frame.
 from amphionlive1.deferred_listening import speech_grace_frames
-from amphionlive1.decode_presets import add_decode_preset_argument, apply_decode_preset
+from amphionlive1.decode_presets import (DEFAULT_FORCE_REPLY_AFTER, DEFAULT_FORCE_RESULT_AFTER,
+                                         add_decode_preset_argument, apply_decode_preset)
 from amphionlive1.run_settings import RUN_KEYS, run_settings
 
 
@@ -284,9 +285,9 @@ class Server:
                     'yield_readout': None if a.yield_readout == 'auto' else a.yield_readout,
                     'min_user_speech_frames': a.min_user_speech_frames,
                     'yield_speech_grace_frames': getattr(a, 'yield_speech_grace_frames', 0),
-                    'force_reply_after': getattr(a, 'force_reply_after', 0.0),
+                    'force_reply_after': getattr(a, 'force_reply_after', DEFAULT_FORCE_REPLY_AFTER),
                     'force_yield_after': getattr(a, 'force_yield_after', 0.0),
-                    'force_result_after': getattr(a, 'force_result_after', 0.0),
+                    'force_result_after': getattr(a, 'force_result_after', DEFAULT_FORCE_RESULT_AFTER),
                     'replay_barge_in': getattr(a, 'replay_barge_in', True)}
         for key, value in (overrides or {}).items():
             if key not in settings or value is None:
@@ -641,7 +642,7 @@ def main():
                          '(default: --decode-preset)')
     ap.add_argument('--yield-readout', choices=('auto',) + YIELD_READOUTS, default='auto',
                     help='what the yield head reads on text-writing frames: the Thinker state (real), its null state '
-                         '(null, V4.1 on) or the larger of the two (either); auto: real')
+                         '(null, V4.1 on) or the larger of the two (either); auto: null when the head has a null state, else real')
     ap.add_argument('--min-user-speech-frames', type=int, default=None,
                     help='a yield needs this many 80 ms blocks of user speech (microphone energy VAD); 0: off '
                          '(default: --decode-preset)')
@@ -654,9 +655,9 @@ def main():
     ap.add_argument('--force-yield-after', type=float, default=0.0, metavar='SECONDS',
                     help='when the user talks over a speaking reply this long (microphone level, short pauses '
                          'allowed), stop the reply as a barge-in even if the yield score stays low (default 0: off)')
-    ap.add_argument('--force-result-after', type=float, default=0.0, metavar='SECONDS',
+    ap.add_argument('--force-result-after', type=float, default=DEFAULT_FORCE_RESULT_AFTER, metavar='SECONDS',
                     help='when a backend final result (result done/failed) has been read and this long passes with '
-                         'no reply and the user quiet, force a reply to start (default 0: off)')
+                         'no reply and the user quiet, force a reply to start (default %(default)s; 0: off)')
     ap.add_argument('--replay-barge-in', action=argparse.BooleanOptionalAction, default=True,
                     help='after a yield, feed the user audio spoken over the cut reply again as listening slots, so the '
                          'next reply hears the whole interruption (it reached the Thinker only faintly while the reply '
@@ -665,9 +666,9 @@ def main():
                     help='append this line (after a blank line) to the system prompt of sessions with their own '
                          'instructions (service calls), as 1123v3 trained greet-first sessions ("Greet the user '
                          'first."): the model opens such a call, so it gets no pre-rendered greeting')
-    ap.add_argument('--force-reply-after', type=float, default=2.5, metavar='SECONDS',
+    ap.add_argument('--force-reply-after', type=float, default=DEFAULT_FORCE_REPLY_AFTER, metavar='SECONDS',
                     help='when the user spoke (WebRTC VAD) and this much silence follows with no reply, force the '
-                         'reply to start; the model still writes it (0 turns it off)')
+                         'reply to start; the model still writes it (default %(default)s; 0 turns it off)')
     ap.add_argument('--dots-optimize', action=argparse.BooleanOptionalAction, default=True,
                     help="dots' compiled fast path (the warm-up compiles it); needed for real time")
     ap.add_argument('--talker-from', default=None,
@@ -693,8 +694,9 @@ def main():
                     help='torch CPU threads per process once loaded (0: leave the default, one per visible core)')
     ap.add_argument('--warmup-patches', type=int, default=499)
     ap.add_argument('--verbose', action='store_true', help='log every event, not only tool calls')
-    ap.add_argument('--speech-delay-frames', choices=['auto', '0', '1', '2'], default='auto',
-                    help='extra Thinker frames before the first talker patch is due (0 starts on available text)')
+    ap.add_argument('--speech-delay-frames', choices=['auto', '0', '1', '2'], default='0',
+                    help='extra Thinker frames before the first talker patch is due (default 0: start on available '
+                         "text, as the release serves; auto: the checkpoint's training setting)")
     ap.add_argument('--header-frames', choices=['auto', '0', '1', 'full'], default='auto',
                     help="frames the reply header takes: 1 for the v2 run (checkpoint-5000 on), full for checkpoint-4000; "
                          "auto reads the run's train_config.yaml or the checkpoint format's defaults")

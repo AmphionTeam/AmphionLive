@@ -49,6 +49,9 @@ DEFAULT_FUSION_FFN_MULT = 4
 DEFAULT_MAX_TOOL_TOKENS = 512
 DEFAULT_VOICE_RMS_THRESHOLD = 0.02
 DEFAULT_REPLAY_MAX_FRAMES = 25
+# The release turn-taking timers (model_serving decode_presets.DEFAULT_FORCE_REPLY_AFTER / _RESULT_AFTER).
+DEFAULT_FORCE_REPLY_AFTER_S = 1.6
+DEFAULT_FORCE_RESULT_AFTER_S = 1.5
 RECENT_USER_HISTORY_FRAMES = 64
 BARGE_IN_QUIET_TOLERANCE_FRAMES = 3
 USER_RUN_QUIET_TOLERANCE_FRAMES = 1
@@ -851,11 +854,11 @@ class MLXThinkerStage:
             max_tool_tokens=max(1, int(overrides.get("max_tool_tokens", DEFAULT_MAX_TOOL_TOKENS))),
             voice_rms_threshold=float(overrides.get("voice_rms", DEFAULT_VOICE_RMS_THRESHOLD)),
             yield_null_logit_penalty=float(overrides.get("yield_null_logit_penalty", 0.0)),
-            force_reply_frames=seconds_to_frame_count(float(overrides.get("force_reply_after", 0.0))),
+            force_reply_frames=seconds_to_frame_count(float(overrides.get("force_reply_after", DEFAULT_FORCE_REPLY_AFTER_S))),
             force_min_speech_blocks=max(
                 1, seconds_to_frame_count(float(overrides.get("force_min_speech", 0.4)))
             ),
-            force_result_frames=seconds_to_frame_count(float(overrides.get("force_result_after", 0.0))),
+            force_result_frames=seconds_to_frame_count(float(overrides.get("force_result_after", DEFAULT_FORCE_RESULT_AFTER_S))),
             force_yield_blocks=seconds_to_frame_count(float(overrides.get("force_yield_after", 0.0))),
             apply_bias_window=apply_bias,
         )
