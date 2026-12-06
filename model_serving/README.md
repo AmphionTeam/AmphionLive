@@ -363,6 +363,12 @@ Unchanged and already equal to production: `--decode-preset auto` (v4.1 for the 
 speech gate 3, grace 3, start bias −1.5 in 10–38), `--hold-tool-while-speaking-ms 600`, `--talker-run-ahead-ms 1000`,
 `--reply-overlap queue`, `--reply-gap-ms 200`, `--idle-pause`, no `--continuation`, `--prompt-language en`.
 
+Still off by default although H20 turns them on: `--batched-dots` and `--batched-dit` (batched server only). They are
+throughput settings for many concurrent replies, not part of the conversational behaviour. `--batched-dit` reserves
+about 1.07 GB per `--dit-rows` row (8.6 GB at the default 8) in each Talker process. It also misses the equivalence
+tolerance against the per-row path ([batched engine 8.1](../docs/models/amphionlive1/batched-engine.md)). Neither
+flag has had an output-equivalence and memory smoke on all four release sizes in this repository yet.
+
 | Flag | Default | What it does |
 | --- | --- | --- |
 | `--decode-preset auto` | auto | `v3` or `v4.1` (above), or name one to use it whatever the checkpoint. |
