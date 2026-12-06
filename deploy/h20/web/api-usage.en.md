@@ -45,7 +45,7 @@ Omit `--system-prompt` to use the configured QA prompt. To supply the complete s
 
 ## WebSocket sequence
 
-1. Connect to the realtime voice URL with the Bearer header. Send `{"type":"session.start","mode":"qa","voice":"serena"}`.
+1. Connect to the realtime voice URL with the Bearer header. Send `{"type":"session.start","mode":"qa"}`.
 2. You may get `queue`: keep waiting. When `session.ready` arrives, check `input_sample_rate:16000` and `output_sample_rate:48000`.
 3. Every 20 ms send a 640-byte block of little-endian PCM16, and keep reading the binary audio and JSON text events coming back. Without a subprotocol, PCM is the default.
 4. `reply.done.text` is the complete reply and `reply.text.delta` the streaming caption. `yield` means the model hands the turn over: a realtime player should drop audio it has not played yet, so an interrupted reply does not keep playing.

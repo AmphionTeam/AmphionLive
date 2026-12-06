@@ -63,8 +63,8 @@ python realtime_client.py question.wav --output reply.wav</code></pre>
 <h2 id="evaluation">评测配置与系统提示词</h2>
 <p>每个独立音频样本新建一个 QA 会话。评测记录中，模型展示名填写 <b>AmphionLive-1.0</b>，机构填写 <b>Amphion Team</b>。连接时使用稳定 ID <code>flexislm</code>。2026 年 12 月 6 日服务返回的快照为 <code>checkpoint-14000</code>。每次记录会话返回的实际模型与音色，便于发现评测期间的变更。</p>
 <h3>使用服务已配置的系统提示词</h3>
-<p>在启动消息中省略 <code>instructions</code> 和 <code>base_prompt</code>，服务就会使用已配置的 QA 提示词。Python 示例省略 <code>--system-prompt</code> 即可。以下消息关闭连接问候音，并要求服务端返回实际生效的提示词。</p>
-<div class="guide-code"><pre lang="json"><code>{"type": "session.start", "mode": "qa", "voice": "serena", "greeting": false, "show_prompt": true}</code></pre>
+<p>在启动消息中省略 <code>instructions</code> 和 <code>base_prompt</code>，服务就会使用已配置的 QA 提示词。Python 示例省略 <code>--system-prompt</code> 即可。省略 <code>voice</code> 即可使用服务默认音色。以下消息关闭连接问候音，并要求服务端返回实际生效的提示词。</p>
+<div class="guide-code"><pre lang="json"><code>{"type": "session.start", "mode": "qa", "greeting": false, "show_prompt": true}</code></pre>
 <button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div>
 <p>2026 年 12 月 6 日线上服务返回的英文默认提示词原文如下。</p>
 <div class="guide-code"><pre lang="text"><code>You are AmphionLive, a voice assistant developed by Amphion Team. You talk with the user and answer their questions directly.
@@ -76,7 +76,7 @@ Whenever the caller asks your name or who you are, including after an interrupti
 <p>从 <code>session.ready</code> 读取 <code>system_prompt</code>、<code>model</code>、<code>voice</code> 和 <code>tools</code>，以记录本次会话的实际设置，包括可能生效的账号提示词。</p>
 <h3>使用评测方指定的提示词</h3>
 <p>如果评测要求统一角色，将指定原文填入 <code>instructions</code>，同时设置 <code>base_prompt: false</code>，即可替换完整系统提示词。下面的朋友角色用于联调。Python 示例也可以通过 <code>--system-prompt</code> 传入原文，它会在发送音频前核对服务端回显。</p>
-<div class="guide-code"><pre lang="json"><code>{"type": "session.start", "mode": "qa", "voice": "serena", "greeting": false, "show_prompt": true, "instructions": "Respond as the speaker's friend.", "base_prompt": false}</code></pre>
+<div class="guide-code"><pre lang="json"><code>{"type": "session.start", "mode": "qa", "greeting": false, "show_prompt": true, "instructions": "Respond as the speaker's friend.", "base_prompt": false}</code></pre>
 <button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div>
 <h3>回放音频与计时</h3>
 <p>下载第 4 步的 Python 示例后，可以先用默认提示词回放，再用示例销售角色回放。正式评测使用对应子项规定的原文与音频窗口。</p>
@@ -87,7 +87,7 @@ python realtime_client.py question.wav --output sales.wav --tail-seconds 10 --ti
 <p>WAV 文件按顺序拼接返回的音频包。测量话轮时，<code>--timeline</code> 会在同一客户端时钟上记录会话设置、输入发送时间、输出包到达时间、采样偏移及话轮事件。测量实际可听的间隔与重叠时，应按这条时间轴重建播放。全部完成后可运行 <code>unset LIVECODE_API_KEY</code>。</p>
 <h2 id="integration">集成到自己的客户端</h2>
 <ol><li>带 Bearer 请求头连接实时语音地址，发送下面的 session.start。</li><li>收到 queue 时继续等候；收到 session.ready 并核对采样率后再发送音频。</li><li>每 20 ms 发送 640 字节的 16 kHz PCM16，同时持续读取下行二进制音频和 JSON 事件。音频数据不含 WAV 文件头。</li><li>用 reply.text.delta 显示流式文字，reply.done.text 为完整回复。收到 yield 后，实时播放器应清空尚未播放的旧音频。</li><li>用户停止讲话后仍需发送静音并持续读取，结束时发送 session.end，等待 session.closed 或连接关闭。</li></ol>
-<div class="guide-code"><pre lang="json"><code>{"type":"session.start","mode":"qa","voice":"serena"}</code></pre>
+<div class="guide-code"><pre lang="json"><code>{"type":"session.start","mode":"qa"}</code></pre>
 <button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div><p>浏览器原生 WebSocket 无法设置 Authorization 请求头。先带 Bearer 调用 POST /auth/ws-ticket，body 为 {}，再连接以下地址。票据单次使用、60 秒有效，跨域浏览器仅允许服务配置的来源。</p>
 <div class="guide-code"><pre lang="text"><code>wss://live.amphiondev.com/v1/realtime?model=flexislm&amp;ticket=&lt;一次性票据&gt;</code></pre>
 <button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div><p>不要把长期 SK 写进浏览器打包产物。需要浏览器集成时，使用已登录用户会话或由自己的后端保管 SK 并签发票据。示例使用 qa 模式，不自动启动服务端 Agent；委派另需账号执行器与工具协议。</p>

@@ -45,7 +45,7 @@ python realtime_client.py question.wav --output reply.wav
 
 ## WebSocket 时序
 
-1. 带 Bearer 头连接实时语音地址。发送 `{"type":"session.start","mode":"qa","voice":"serena"}`。
+1. 带 Bearer 头连接实时语音地址。发送 `{"type":"session.start","mode":"qa"}`。
 2. 可能收到 `queue`，继续等待；收到 `session.ready` 后检查 `input_sample_rate:16000`、`output_sample_rate:48000`。
 3. 每 20 ms 发一块 640 字节小端 PCM16，同时持续读取下行二进制音频和 JSON 文本事件。无子协议时默认 PCM。
 4. `reply.done.text` 为完整回复，`reply.text.delta` 为流式字幕。`yield` 表示模型交出话轮，实时播放器应清空待播放音频，避免继续播放已被打断的旧回复。
