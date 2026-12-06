@@ -28,7 +28,7 @@ AmphionLive 是一套开源的全双工语音智能体方案：
 
 ## 在 Colab 里实时通话
 
-选择一个笔记本，运行所有单元格，再点击 **Start call** 开始对话。AmphionLive 说话时，你可以随时打断。模型在 Colab 分配的 GPU 上进行推理。要在免费 T4 上体验工具调用，打开 **4B** 笔记本，试着问“For Tokyo, please use the weather tool to check today’s forecast.”或“What’s on my calendar today?”，就能看到模拟工具调用并听到结果。
+选择一个笔记本，运行所有单元格，再点击 **Start call** 开始对话。AmphionLive 说话时，你可以随时打断。模型在 Colab 分配的 GPU 上进行推理。要在免费 T4 上体验工具调用，打开 **4B** 笔记本，取消可选单元格中模拟工具设置的注释并运行该单元格，再运行最后一个单元格，试着问“For Tokyo, please use the weather tool to check today’s forecast.”或“What’s on my calendar today?”，就能看到模拟工具调用并听到结果。
 
 | Colab 运行时 | 模型 | 笔记本 |
 | --- | --- | --- |
