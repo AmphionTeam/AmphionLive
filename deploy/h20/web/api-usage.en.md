@@ -1,10 +1,10 @@
 # AmphionLive-1.0: personal SKs and model access
 
-1. Open https://live.amphiondev.com/app/ and sign in with your own Feishu account.
+1. Open https://live.amphiondev.com/app/ and paste the invite code from the Amphion Team. Enter your display name under **Your name** and select **Redeem** to sign in.
 2. Go to Settings › Account › API / SK, enter a name and an expiry, then create and save the SK.
 3. The SK is shown only once. If you lose it, revoke it and create a new one; the list shows when each key expires and was last used.
 
-Each SK belongs to the signed-in account; creating, listing and revoking only ever touch your own keys. An SK's concurrent sessions are counted apart from the web page's (each against the account's limit), and it shares the account's daily quota. Once the account is disabled or the key expires or is revoked, it can no longer call the model and its open sessions are ended. Managing SKs needs an account sign-in; an SK cannot create or revoke other keys. Feishu sign-in keeps the current tenant's scope.
+Each SK belongs to the signed-in account; creating, listing and revoking only ever touch your own keys. An SK's concurrent sessions are counted apart from the web page's (each against the account's limit), and it shares the account's daily quota. Once the account is disabled or the key expires or is revoked, it can no longer call the model and its open sessions are ended. Managing SKs needs an account sign-in; an SK cannot create or revoke other keys.
 
 ## Endpoints
 
@@ -41,6 +41,8 @@ python realtime_client.py question.wav --output reply.wav
 
 The input is a **16 kHz, mono, PCM16 WAV**; the output `reply.wav` is a **48 kHz, mono, PCM16 WAV**. The example takes up to 5 minutes of input and by default appends 15 seconds of silence to receive the answer; for longer answers use `--tail-seconds 30`. It refuses to overwrite an existing output file. Quality and latency depend on the current model; a working connection does not mean retrieval or tool calls are always right.
 
+Omit `--system-prompt` to use the configured QA prompt. To supply the complete system message, use `--system-prompt "Your role instruction"`. Add `--timeline run.jsonl` to record session settings and packet timing. The [evaluation section](https://live.amphiondev.com/app/api-guide.html?lang=en#evaluation) includes the current prompt and replay settings.
+
 ## WebSocket sequence
 
 1. Connect to the realtime voice URL with the Bearer header. Send `{"type":"session.start","mode":"qa","voice":"serena"}`.
@@ -58,7 +60,7 @@ Server-agent delegation also needs this account's executor and the tool protocol
 | What you see | What to do |
 | --- | --- |
 | HTTP 401 | Check the Bearer header, whether the SK has expired or been revoked, and the account's status |
-| HTTP 403 | An SK cannot manage the account; manage keys signed in with Feishu, and check the allowed origins for browsers |
+| HTTP 403 | An SK cannot manage the account; manage keys while signed in to your account, and check the allowed origins for browsers |
 | HTTP 400 Unknown model | Use `flexislm` as the model ID, not a checkpoint name |
 | HTTP 503 / queue | The model is not ready or is busy; wait or try again later |
 | `user_limit` / `daily_limit` | Close the account's other sessions, or ask an administrator to adjust the quota |

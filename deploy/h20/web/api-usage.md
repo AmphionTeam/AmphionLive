@@ -1,10 +1,10 @@
 # AmphionLive-1.0 个人 SK 与模型接入
 
-1. 打开 https://live.amphiondev.com/app/ ，使用自己的飞书账号登录。
-2. 进入「设置 → API / SK」，填写名称和有效期，创建并保存 SK。
+1. 打开 https://live.amphiondev.com/app/ ，粘贴 Amphion 团队发给你的邀请码，填写「怎么称呼你」，点击「兑换」登录。
+2. 进入「设置 → 账号 → API / SK」，填写名称和有效期，创建并保存 SK。
 3. SK 仅显示一次。遗失后撤销并重新创建；列表可查看到期时间及最近使用时间。
 
-每个 SK 归属登录账号，创建、查看列表和撤销操作只对自己的密钥生效。SK 的并发数与网页分开计算（各按账号的上限），每日额度与账号共用；账号停用、密钥到期或撤销后不能再调用，已连接会话也会被终止。管理 SK 必须登录账号，SK 本身不能创建或撤销其他密钥。飞书登录沿用当前租户授权范围。
+每个 SK 归属登录账号，创建、查看列表和撤销操作只对自己的密钥生效。SK 的并发数与网页分开计算（各按账号的上限），每日额度与账号共用；账号停用、密钥到期或撤销后不能再调用，已连接会话也会被终止。管理 SK 必须登录账号，SK 本身不能创建或撤销其他密钥。
 
 ## 调用地址
 
@@ -41,6 +41,8 @@ python realtime_client.py question.wav --output reply.wav
 
 输入是 **16 kHz、单声道、PCM16 WAV**，输出 `reply.wav` 是 **48 kHz、单声道、PCM16 WAV**。示例最多接受 5 分钟输入，默认追加 15 秒静音收取回答，回答较长时可用 `--tail-seconds 30`。输出文件存在时会拒绝覆盖。模型质量与延迟受当前模型影响，接入成功不代表检索或工具调用一定正确。
 
+省略 `--system-prompt` 即可使用服务已配置的 QA 提示词，传入该参数可替换完整系统提示词。使用 `--timeline run.jsonl` 记录会话设置和收发时间。[评测配置](https://live.amphiondev.com/app/api-guide.zh-CN.html#evaluation)包含当前默认提示词原文和回放参数。
+
 ## WebSocket 时序
 
 1. 带 Bearer 头连接实时语音地址。发送 `{"type":"session.start","mode":"qa","voice":"serena"}`。
@@ -58,7 +60,7 @@ python realtime_client.py question.wav --output reply.wav
 | 现象 | 处理 |
 | --- | --- |
 | HTTP 401 | 检查 Bearer 头、SK 到期/撤销状态及账号状态 |
-| HTTP 403 | SK 不能管理账号；用飞书登录管理，浏览器检查来源白名单 |
+| HTTP 403 | SK 不能管理账号；登录个人账号管理，浏览器检查来源白名单 |
 | HTTP 400 Unknown model | 模型 ID 使用 `flexislm`，不要填 checkpoint 名 |
 | HTTP 503 / queue | 模型未就绪或繁忙，等候或稍后重试 |
 | `user_limit` / `daily_limit` | 关闭同账号其他会话，或联系管理员调整额度 |
