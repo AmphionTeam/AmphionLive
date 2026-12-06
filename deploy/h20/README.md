@@ -24,8 +24,8 @@ browser client, Chinese only. Its `app.js` (3,185 lines) has diverged from `main
 | `h20.js` | Loaded just before `app.js`. For account workspaces, `POST /demo/session` gives a bearer for the files and a ticket per preview (`/demo-preview/<ticket>/`). On a server-agent call to a demo, it sends `demo_workspace` and the live client's note on where that copy is (`/workspace/amphion-demo-workspaces/<name>`). It also registers the console's icons. It uses `main`'s hooks: `configureWorkspaces`, `onSessionStart` (`extras`, `memories`) and `registerIcons` |
 | `h20-icons.js` | The 23 Lucide icons the admin console uses that the shared set lacks |
 | `admin.js`, `admin-*.js`, `calls.js`, `theme.js`, `admin.css`, `admin-pages.css` | The online admin console, unchanged from the live release: overview, live sessions, models and services, settings, themes, people, invites, audit. `main`'s Settings › Account › Admin opens it |
-| `device.js`, `device/` | Device approval for `/live login` |
-| `api-guide.*`, `api-usage.md`, `realtime_client.py` | The developer guide and Python example linked from API / SK |
+| `device.js`, `device/` | Device approval for `/live login`, in the app's language (`i18n.js`) |
+| `api-guide.*`, `api-usage*.md`, `realtime_client.py` | The developer guide and Python example linked from API / SK. `api-guide.html` is English; `api-guide-language.js` sends a reader whose app language is Chinese to `api-guide.zh-CN.html` (`?lang=en` stays). `api-usage.md` is the Chinese short version, `api-usage.en.md` the English one |
 | `prompt-lab/` | The prompt debugging page, standalone |
 
 The online pages say AmphionLive-1.0 where the live ones said AmphionLive-1. Nothing else in them changed.
