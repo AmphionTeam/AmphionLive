@@ -70,7 +70,7 @@ import yaml
 
 from amphionlive1.engine import MODES, GraphedThinker, LiveDuplexSession
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
-from amphionlive1.tool_hold import ToolHold, add_tool_hold_argument
+from amphionlive1.tool_hold import add_tool_hold_argument, hold_for_session
 from amphionlive1.tool_turn import deferred_result, tool_origin
 from amphionlive1.idle import PostReplyIdle, listening
 from amphionlive1.voice_clone import save_voice_sample
@@ -484,11 +484,15 @@ class Server:
         """The GPU side: every queued packet at once, so frames that fell behind catch up in one go."""
         recorder = self.recorder
 
+        hold = hold_for_session(self.args, vars(self.args))
+
         def emit(event):
             if recorder is not None:
                 recorder.event(event)
             event['_t'] = time.time()
             loop.call_soon_threadsafe(out.put_nowait, event)
+            if event.get('type') in ('tool_call', 'reply.started', 'reply.done'):
+                hold.observe(event, time.time())     # the turn rule (tool_hold.py); released at the next packet
         pending_inputs = []
 
         def read_input(item):
@@ -509,7 +513,6 @@ class Server:
             pending_inputs.clear()
 
         last_stats = time.time()
-        hold = ToolHold(self.args.hold_tool_while_speaking_ms)
         self.lags = {'packet_to_frames': [], 'emit_to_send': self.send_delays}
         if self.talker is not None:
             self.lags['collect'] = self.talker.delays
@@ -525,8 +528,13 @@ class Server:
                     hold.audio(item[1].numpy(), item[2])
             # A backend event said over the user's words waits until they stop (tool_hold.py); held ones come back
             # after this packet's audio, so the model hears the user first.
+            for item in items:
+                if item[0] == 'insert' and item[1] == 'user':
+                    hold.user_turn(now)
             items = [item for item in items if not (item[0] == 'insert' and item[1] == 'tool' and hold.offer(item, now))]
             items += hold.release(now)
+            for event in hold.events():
+                emit(event)
             audio, closing = [], False
             for item in items:
                 if item[0] == 'insert':
