@@ -1,6 +1,7 @@
 """FlexiSLM realtime example. Python 3.10+, websockets 15 and python-socks[asyncio] 2.x."""
 import argparse
 import asyncio
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,10 @@ from urllib.request import Request
 import wave
 
 from websockets.asyncio.client import connect
+
+
+class SessionError(RuntimeError):
+    """A credential-free failure message suitable for the terminal."""
 
 
 def connection_info(base_url, key, model):
@@ -45,31 +50,61 @@ async def run(args):
         pcm = source.readframes(source.getnframes())
     output = Path(args.output)
     # Never overwrite an existing recording; keep the generated audio private.
-    with os.fdopen(os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as raw:
+    with ExitStack() as files:
+        def new_file(path, mode):
+            return files.enter_context(open(path, mode, opener=lambda name, flags: os.open(name, flags, 0o600)))
+
+        raw = new_file(output, "xb")
+        try:
+            timeline = new_file(args.timeline, "x") if args.timeline else None
+        except OSError:
+            raw.close()
+            output.unlink()
+            raise
+
+        def record(kind, **fields):
+            if timeline is not None:
+                elapsed = round((time.monotonic() - start) * 1000, 3)
+                print(json.dumps({"event": kind, "ms": elapsed, **fields}, ensure_ascii=False), file=timeline)
+
         with wave.open(raw, "wb") as sink:
             sink.setparams((1, 2, 48000, 0, "NONE", "not compressed"))
             async with connect(url, additional_headers={"Authorization": f"Bearer {key}"},
                                max_size=2**22, open_timeout=15) as ws:
-                await ws.send(json.dumps({"type": "session.start", "mode": "qa", "voice": "serena"}))
+                session = {"type": "session.start", "mode": "qa", "voice": "serena",
+                           "greeting": False, "show_prompt": True}
+                if args.system_prompt is not None:
+                    session.update(instructions=args.system_prompt, base_prompt=False)
+                await ws.send(json.dumps(session))
                 deadline = time.monotonic() + 90
                 while True:
                     frame = json.loads(await asyncio.wait_for(ws.recv(), max(.01, deadline - time.monotonic())))
                     if frame.get("type") == "error":
-                        raise RuntimeError("Session rejected: " + str(frame.get("code")))
+                        raise SessionError("Session rejected: " + str(frame.get("code")))
                     if frame.get("type") == "session.ready":
                         if (frame.get("input_sample_rate"), frame.get("output_sample_rate")) != (16000, 48000):
-                            raise RuntimeError("Unexpected audio format")
+                            raise SessionError("Unexpected audio format")
+                        if args.system_prompt is not None and frame.get("system_prompt") != args.system_prompt.strip():
+                            raise SessionError("Effective system prompt differs from the requested one")
                         break
                 print("Connected: 16 kHz input / 48 kHz output")
+                metadata = {field: frame.get(field) for field in
+                            ("model", "voice", "system_prompt", "tools", "input_sample_rate", "output_sample_rate")}
+                print(json.dumps(metadata, ensure_ascii=False))
+                start = time.monotonic()
+                record("session.ready", **metadata, input_samples=len(pcm) // 2, tail_seconds=args.tail_seconds)
 
                 async def receive():
                     async for message in ws:
                         if isinstance(message, bytes):
+                            record("output.audio", wav_sample=sink.tell(), samples=len(message) // 2)
                             sink.writeframesraw(message)
                         else:
                             event = json.loads(message)
+                            if event.get("type") in ("reply.started", "reply.done", "yield", "session.closed"):
+                                record(event["type"])
                             if event.get("type") == "error":
-                                raise RuntimeError("Session error: " + str(event.get("code")))
+                                raise SessionError("Session error: " + str(event.get("code")))
                             if event.get("type") == "reply.done":
                                 print(event.get("text", ""))
                             if event.get("type") == "session.closed":
@@ -79,13 +114,15 @@ async def run(args):
                 try:
                     # Keep receiving while sending 20 ms PCM frames at real-time speed.
                     audio = pcm + bytes(32000 * args.tail_seconds)
-                    start = time.monotonic()
                     for offset in range(0, len(audio), 640):
                         if receiver.done():
                             await receiver
-                            raise RuntimeError("Session ended before input completed")
+                            raise SessionError("Session ended before input completed")
                         await asyncio.sleep(max(0, start + offset / 32000 - time.monotonic()))
-                        await ws.send(audio[offset:offset + 640])
+                        chunk = audio[offset:offset + 640]
+                        if timeline is not None:
+                            record("input.audio", input_sample=offset // 2, samples=len(chunk) // 2)
+                        await ws.send(chunk)
                     await ws.send(json.dumps({"type": "session.end"}))
                     await asyncio.wait_for(receiver, 15)
                 finally:
@@ -100,9 +137,16 @@ if __name__ == "__main__":
     parser.add_argument("--base-url", default=os.environ.get("LIVECODE_BASE_URL", "https://live.amphiondev.com/v1"))
     parser.add_argument("--model", default="flexislm", choices=["flexislm"])
     parser.add_argument("--output", default="reply.wav")
-    parser.add_argument("--tail-seconds", type=int, default=15, choices=range(1, 61), metavar="1..60")
+    parser.add_argument("--system-prompt", help="Use this text as the entire system prompt (default: server setting)")
+    parser.add_argument("--timeline", help="Write packet times, WAV sample offsets and session settings to a new JSONL file")
+    parser.add_argument("--tail-seconds", type=int, default=15, choices=range(61), metavar="0..60")
+    args = parser.parse_args()
+    if args.system_prompt is not None and not args.system_prompt.strip():
+        parser.error("Omit --system-prompt to use the default, or supply nonempty text")
     try:
-        asyncio.run(run(parser.parse_args()))
+        asyncio.run(run(args))
+    except SessionError as failure:
+        parser.exit(1, f"{failure}\n")
     except Exception as failure:
         # Never print request headers or credentials.
         parser.exit(1, f"Request failed ({type(failure).__name__}); check input, credentials and service status.\n")

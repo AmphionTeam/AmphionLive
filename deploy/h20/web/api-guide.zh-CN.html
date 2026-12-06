@@ -19,15 +19,15 @@
     <nav aria-label="文档链接"><a href="https://ccnuebbmik1f.feishu.cn/docx/WTCqdV1lroW47FxJPMrceOjQnAb">飞书文档</a><a href="./">管理 SK</a><a href="api-guide.html?lang=en" hreflang="en" lang="en">English</a></nav>
   </header>
   <div class="guide-layout">
-    <nav class="guide-toc" aria-label="本文目录"><span>接入指南</span><a href="#get-sk">1. 创建自己的 SK</a><a href="#connection">2. 连接参数</a><a href="#authentication">3. 先验证鉴权</a><a href="#audio-example">4. 完成一次音频调用</a><a href="#integration">5. 集成到自己的客户端</a><a href="#troubleshooting">6. 遇到问题时</a>
+    <nav class="guide-toc" aria-label="本文目录"><span>接入指南</span><a href="#get-sk">1. 创建自己的 SK</a><a href="#connection">2. 连接参数</a><a href="#authentication">3. 先验证鉴权</a><a href="#audio-example">4. 完成一次音频调用</a><a href="#evaluation">5. 评测配置与系统提示词</a><a href="#integration">6. 集成到自己的客户端</a><a href="#troubleshooting">7. 遇到问题时</a>
       <a class="guide-download" href="realtime_client.py" download>Python 示例 <span data-icon="arrow-down"></span></a>
     </nav>
     <main class="guide-content" id="guide-content">
       <h1>AmphionLive-1.0 模型接入指南：个人 SK 与实时语音 API</h1>
-      <p>适用对象：通过自己的 SK 调用 AmphionLive-1.0 实时语音模型的开发者。完成本文后，你可以验证鉴权、发送一段音频，并保存模型回复。更新日期：2026-11-07。</p>
+      <p>适用对象：通过自己的 SK 调用 AmphionLive-1.0 实时语音模型的开发者。完成本文后，你可以验证鉴权、发送一段音频，并保存模型回复。更新日期：2026-12-06。</p>
 <p><b>协议说明：</b>该模型使用 FlexiSLM 原生双向 WebSocket。Base URL + SK 可以完成鉴权和调用，但不支持 OpenAI Chat Completions、OpenAI Realtime 事件协议或直接套用 OpenAI SDK。</p>
 <h2 id="get-sk">创建自己的 SK</h2>
-<ol><li>打开 https://live.amphiondev.com/app/，使用自己的飞书账号登录；公司同事沿用现有租户登录，外部成员可向管理员申请邀请码。</li><li>进入「设置 → API / SK」，填写名称并选择 7、30、90 或 365 天有效期，点击「创建 SK」。</li><li>立即复制保存。SK 仅显示一次，离开页面或点击隐藏后不能再次查看；遗失时撤销旧 SK 并重新创建。</li></ol>
+<ol><li>打开<a href="./">AmphionLive 登录页</a>，在「邀请码」中粘贴 Amphion 团队发给你的代码，在「怎么称呼你」中填写姓名，然后点击「兑换」登录。外部评测人员无需飞书账号。</li><li>进入「设置 → 账号 → API / SK」，填写名称并选择 7、30、90 或 365 天有效期，点击「创建 SK」。</li><li>立即复制保存。SK 仅显示一次，离开页面或点击隐藏后不能再次查看；遗失时撤销旧 SK 并重新创建。</li></ol>
 <p>每个 SK 归属当前账号，只能管理自己的密钥。列表显示创建时间、到期时间和最后使用时间。SK 沿用 lck_ 前缀，并发数与网页分开计算（各按账号的上限），每日额度与账号共用；撤销、到期或账号停用后不能继续调用，已连接会话也会被终止。SK 本身不能创建、查看或撤销其他密钥。</p>
 <h2 id="connection">连接参数</h2>
 <div class="guide-table"><table><thead><tr><th><p>参数</p></th><th><p>值</p></th></tr></thead><tbody>
@@ -56,11 +56,36 @@ curl --fail-with-body "$LIVECODE_BASE_URL/models" \
 python realtime_client.py question.wav --output reply.wav</code></pre>
 <button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div><p>成功结果：终端显示 Connected，收到 reply.done 时打印回复文字，最终显示 Saved: reply.wav。输出是 48 kHz 单声道 PCM16 WAV，可用播放器检查。输出路径已存在时会拒绝覆盖，请更换文件名。</p>
 <p>示例默认追加 15 秒静音以接收回答。这是收音窗口，不是首响应延迟。长回复可使用 --tail-seconds 30；若尾部不足，回复可能被提前结束。依赖为 websockets 和用于兼容 SOCKS 代理环境的 python-socks，不需要本地 GPU 或模型权重。</p>
-<div class="guide-code"><pre lang="bash"><code>python realtime_client.py question.wav --output reply-long.wav --tail-seconds 30
-unset LIVECODE_API_KEY</code></pre>
-<button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div><p>最后一条命令用于调用结束后从当前终端环境清除 SK。如果输入格式不符，可使用已有的音频工具转换；FFmpeg 用户可运行：</p>
+<div class="guide-code"><pre lang="bash"><code>python realtime_client.py question.wav --output reply-long.wav --tail-seconds 30</code></pre>
+<button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div><p>如果输入格式不符，可使用已有的音频工具转换；FFmpeg 用户可运行：</p>
 <div class="guide-code"><pre lang="bash"><code>ffmpeg -i input.wav -ar 16000 -ac 1 -c:a pcm_s16le question.wav</code></pre>
-<button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div><h2 id="integration">集成到自己的客户端</h2>
+<button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div>
+<h2 id="evaluation">评测配置与系统提示词</h2>
+<p>每个独立音频样本新建一个 QA 会话。评测记录中，模型展示名填写 <b>AmphionLive-1.0</b>，机构填写 <b>Amphion Team</b>。连接时使用稳定 ID <code>flexislm</code>。2026 年 12 月 6 日服务返回的快照为 <code>checkpoint-14000</code>。每次记录会话返回的实际模型与音色，便于发现评测期间的变更。</p>
+<h3>使用服务已配置的系统提示词</h3>
+<p>在启动消息中省略 <code>instructions</code> 和 <code>base_prompt</code>，服务就会使用已配置的 QA 提示词。Python 示例省略 <code>--system-prompt</code> 即可。以下消息关闭连接问候音，并要求服务端返回实际生效的提示词。</p>
+<div class="guide-code"><pre lang="json"><code>{"type": "session.start", "mode": "qa", "voice": "serena", "greeting": false, "show_prompt": true}</code></pre>
+<button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div>
+<p>2026 年 12 月 6 日线上服务返回的英文默认提示词原文如下。</p>
+<div class="guide-code"><pre lang="text"><code>You are AmphionLive, a voice assistant developed by Amphion Team. You talk with the user and answer their questions directly.
+Whenever the caller asks your name or who you are, including after an interruption, introduce yourself with “My name is AmphionLive” in English or “我叫AmphionLive” in Chinese.</code></pre>
+<button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div>
+<details><summary>设置 <code>prompt_language: "zh"</code> 时的中文默认提示词</summary><div class="guide-code"><pre lang="text"><code>你是 AmphionLive，一个由安菲翁科技开发的语音助手。你与用户交谈，直接回答用户的问题。
+对方问你叫什么名字或你是谁时，即使是中途打断，也用第一人称报出名字，中文回答“我叫AmphionLive”，英文回答“My name is AmphionLive”。</code></pre>
+<button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div></details>
+<p>从 <code>session.ready</code> 读取 <code>system_prompt</code>、<code>model</code>、<code>voice</code> 和 <code>tools</code>，以记录本次会话的实际设置，包括可能生效的账号提示词。</p>
+<h3>使用评测方指定的提示词</h3>
+<p>如果评测要求统一角色，将指定原文填入 <code>instructions</code>，同时设置 <code>base_prompt: false</code>，即可替换完整系统提示词。下面的朋友角色用于联调。Python 示例也可以通过 <code>--system-prompt</code> 传入原文，它会在发送音频前核对服务端回显。</p>
+<div class="guide-code"><pre lang="json"><code>{"type": "session.start", "mode": "qa", "voice": "serena", "greeting": false, "show_prompt": true, "instructions": "Respond as the speaker's friend.", "base_prompt": false}</code></pre>
+<button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div>
+<h3>回放音频与计时</h3>
+<p>下载第 4 步的 Python 示例后，可以先用默认提示词回放，再用示例销售角色回放。正式评测使用对应子项规定的原文与音频窗口。</p>
+<div class="guide-code"><pre lang="bash"><code>python realtime_client.py question.wav --output companion.wav --tail-seconds 20 --timeline companion.jsonl
+python realtime_client.py question.wav --output sales.wav --tail-seconds 10 --timeline sales.jsonl --system-prompt "Respond as the salesperson in this conversation."</code></pre>
+<button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div>
+<p>EQ Arena 的 Voice Delivery 要求实时发送指定说话人的音频，General Companion 在末尾补 20 秒静音，Sales 补 10 秒。Listener-Bench 回放 90 秒，允许模型全程插话，可设置 <code>--tail-seconds 0</code> 并全程边发边收。Customer Support 使用 Liva 的真实客服通话、生产提示词和后台工具，需要另外对接。<a href="https://eqarena.ai/category/voice-delivery#methodology">陪聊</a> · <a href="https://eqarena.ai/category/sales-voice-delivery#methodology">销售</a> · <a href="https://eqarena.ai/category/listening#methodology">倾听</a> · <a href="https://eqarena.ai/category/task-completion#methodology">客服</a></p>
+<p>WAV 文件按顺序拼接返回的音频包。测量话轮时，<code>--timeline</code> 会在同一客户端时钟上记录会话设置、输入发送时间、输出包到达时间、采样偏移及话轮事件。测量实际可听的间隔与重叠时，应按这条时间轴重建播放。全部完成后可运行 <code>unset LIVECODE_API_KEY</code>。</p>
+<h2 id="integration">集成到自己的客户端</h2>
 <ol><li>带 Bearer 请求头连接实时语音地址，发送下面的 session.start。</li><li>收到 queue 时继续等候；收到 session.ready 并核对采样率后再发送音频。</li><li>每 20 ms 发送 640 字节的 16 kHz PCM16，同时持续读取下行二进制音频和 JSON 事件。音频数据不含 WAV 文件头。</li><li>用 reply.text.delta 显示流式文字，reply.done.text 为完整回复。收到 yield 后，实时播放器应清空尚未播放的旧音频。</li><li>用户停止讲话后仍需发送静音并持续读取，结束时发送 session.end，等待 session.closed 或连接关闭。</li></ol>
 <div class="guide-code"><pre lang="json"><code>{"type":"session.start","mode":"qa","voice":"serena"}</code></pre>
 <button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div><p>浏览器原生 WebSocket 无法设置 Authorization 请求头。先带 Bearer 调用 POST /auth/ws-ticket，body 为 {}，再连接以下地址。票据单次使用、60 秒有效，跨域浏览器仅允许服务配置的来源。</p>
