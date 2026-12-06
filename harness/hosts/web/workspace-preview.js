@@ -63,10 +63,10 @@ export function siteCaption(agent, text) {
 }
 
 /** A catalog text in the page language: workspaces.json gives `titles` / `about` as {en, "zh-CN"}. */
-function localized(value, fallback = '') {
+function localized(value, fallback = '', locale = language) {
   if (typeof value === 'string') return value;
   if (!value || typeof value !== 'object') return fallback;
-  return value[language] ?? value.en ?? Object.values(value).find(text => typeof text === 'string') ?? fallback;
+  return value[locale] ?? value.en ?? Object.values(value).find(text => typeof text === 'string') ?? fallback;
 }
 
 /**
@@ -102,37 +102,41 @@ const BUILT_PAGE_TOOLS = 'When the page in the preview has tools of its own (a g
 const resetSince = new Set();
 
 /** Asks the server for its demo workspaces; resolves quietly to "none" anywhere else. */
-export async function loadDemoWorkspaces() {
+export async function loadDemoWorkspaces({publicCatalog, locale = language} = {}) {
   try {
-    await transport.prepare();
-    const response = await fetch('/demo/workspaces', {cache: 'no-store'});
-    if (!response.ok) return;
-    const data = await response.json();
-    if ((!transport.previewUrl && !Number.isInteger(data.preview_port)) || !Array.isArray(data.workspaces)) return;
+    let data = publicCatalog;
+    if (!data) {
+      await transport.prepare();
+      const response = await fetch('/demo/workspaces', {cache: 'no-store'});
+      if (!response.ok) return;
+      data = await response.json();
+      if (!transport.previewUrl && !Number.isInteger(data.preview_port)) return;
+    }
+    if (!Array.isArray(data.workspaces)) return;
     const lines = list => (Array.isArray(list) ? list.filter(line => typeof line === 'string') : []);
     const loaded = {
-      origin: transport.previewUrl ? location.origin : `${location.protocol}//${location.hostname}:${data.preview_port}`,
+      origin: publicCatalog || transport.previewUrl ? location.origin : `${location.protocol}//${location.hostname}:${data.preview_port}`,
       autoApprove: data.auto_approve === true,
       readOnly: data.read_only === true,
       canAdd: data.can_add === true,
       byName: new Map(data.workspaces.map((w, order) => {
         const say = text => fourHzText(w.name, text, 'Four Hertz');
-        const label = text => fourHzText(w.name, text, BRAND_SHOWN());
+        const label = text => fourHzText(w.name, text, locale === 'zh-CN' ? 'FourHz' : '4Hz');
         const voice = list => {
           const result = lines(list).map(say);
-          if (w.name === 'fourhz' && language === 'zh-CN')
+          if (w.name === 'fourhz' && locale === 'zh-CN')
             result.push('中文回答中提到本站品牌时，请写作 Four Hertz，按英文读。');
           return result;
         };
-        return [w.name, {name: w.name, title: localized(w.titles, w.title || w.name), order,
-          what: label(localized(w.about?.what)), interact: localized(w.about?.interact), tagline: label(localized(w.tagline)),
+        return [w.name, {name: w.name, title: localized(w.titles, w.title || w.name, locale), order,
+          what: label(localized(w.about?.what, '', locale)), interact: localized(w.about?.interact, '', locale), tagline: label(localized(w.tagline, '', locale)),
           source: 'demo', live: w.live === true,
           kind: w.kind === 'game' ? 'game' : Array.isArray(w.pages) && w.pages.length ? 'site' : 'build',
           voice: voice(w.voice), voiceDelegate: voice(w.voice_delegate),
           site: say(typeof w.site === 'string' ? w.site : w.name),
           pages: Array.isArray(w.pages) ? w.pages.filter(p => typeof p?.page === 'string') : [],
           root: w.root === true, summary: typeof w.summary === 'string' ? say(w.summary) : '',
-          game: w.kind === 'game', tools: []}];
+          game: w.kind === 'game', tools: publicCatalog ? pageTools(w.tools) : []}];
       })),
     };
     // The person's own folders: live (read from disk), their tools answered by their page.
@@ -147,7 +151,7 @@ export async function loadDemoWorkspaces() {
     }
     // A game's tools are its own tools.json, and so are those of a page built in a build workspace (a game made on an
     // earlier call): read now, so they are ready when a call starts.
-    await Promise.all([...loaded.byName.values()].filter(w => w.game || w.kind === 'build').map(async w => {
+    if (!publicCatalog) await Promise.all([...loaded.byName.values()].filter(w => w.game || w.kind === 'build').map(async w => {
       w.tools = pageTools(await getJson(`/demo/workspaces/${encodeURIComponent(w.name)}/file?path=tools.json`).catch(() => []));
     }));
     demo = loaded;

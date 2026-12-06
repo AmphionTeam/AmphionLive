@@ -56,3 +56,9 @@
   .guide-content p, .guide-content li, .guide-content a { color: black; }
   .guide-code { background: white; }
 }
+
+#demo-cases details { margin: 8px 0; padding: 0 12px; border-left: 2px solid var(--line); }
+#demo-cases summary { padding: 8px 0; cursor: pointer; font-weight: 550; }
+#demo-cases h4 { margin: 14px 0 6px; }
+#demo-cases .guide-code { margin: 8px 0 16px; }
+#demo-cases pre { max-height: 30rem; overflow: auto; }
