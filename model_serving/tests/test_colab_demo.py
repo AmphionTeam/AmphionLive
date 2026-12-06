@@ -14,22 +14,22 @@ import pytest
 DEMO = Path(__file__).resolve().parents[2] / "examples" / "colab"
 
 
-@pytest.mark.parametrize("name,memory,capability,profile,size,slots,patches,precision", [
-    ("Free-T4", 14913, "7.5", "1.7B FP16", "1.7B", "2048", "32", "float16"),
-    ("Free-T4", 14913, "7.5", "4B NF4", "4B", "2048", "32", "float16"),
-    ("Paid-GPU", 22500, "8.9", None, "4B", "4096", "64", "bfloat16"),
+@pytest.mark.parametrize("size,memory,capability,quantized,slots,patches,precision", [
+    ("0.6B", 14913, "7.5", False, "2048", "32", "float16"),
+    ("1.7B", 14913, "7.5", False, "2048", "32", "float16"),
+    ("4B", 14913, "7.5", True, "2048", "32", "float16"),
+    ("4B", 22500, "8.9", False, "4096", "64", "bfloat16"),
+    ("9B", 40000, "8.0", False, "4096", "64", "bfloat16"),
 ])
 def test_notebook_launches_a_single_local_voice_session(
-        name, memory, capability, profile, size, slots, patches, precision, monkeypatch, tmp_path):
-    notebook = json.loads((DEMO / f"AmphionLive-{name}.ipynb").read_text())
+        size, memory, capability, quantized, slots, patches, precision, monkeypatch, tmp_path):
+    notebook = json.loads((DEMO / f"AmphionLive-{size}.ipynb").read_text())
     preflight = next(cell for cell in notebook["cells"] if cell["cell_type"] == "code")
     monkeypatch.setattr("shutil.which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: f"GPU,{capability},{memory}")
     settings = {}
-    code = "".join(preflight["source"])
-    if profile:
-        code = code.replace('profile = "1.7B FP16"', f'profile = "{profile}"')
-    exec(code, settings)
+    exec("".join(preflight["source"]), settings)
+    assert settings["quantize_thinker"] is quantized
     assert settings["size"] == size
 
     launch = runpy.run_path(str(DEMO / "server.py"))["launch"]
@@ -46,7 +46,7 @@ def test_notebook_launches_a_single_local_voice_session(
                            ("--max-sessions", "1"), ("--max-slots", slots), ("--dit-patches", patches)]:
         assert args[args.index(flag) + 1] == expected
     assert start.call_args.kwargs["env"]["AMPHIONLIVE_CUDA_DTYPE"] == precision
-    assert start.call_args.kwargs["env"]["AMPHIONLIVE_THINKER_NF4"] == ("1" if profile == "4B NF4" else "0")
+    assert start.call_args.kwargs["env"]["AMPHIONLIVE_THINKER_NF4"] == ("1" if quantized else "0")
     assert "--talker-llm-quantization" not in args
 
 @pytest.mark.parametrize("name,arguments,outcome,answer", [

@@ -49,23 +49,31 @@ class Call:
     def start(self, use_tools=True):
         with self.lock:
             self._close()
-            self.socket = connect(f"ws://127.0.0.1:{self.port}", open_timeout=10, close_timeout=1)
-            try:
-                request = {"type": "session.start", "mode": "qa", "voice": "serena"}
-                if use_tools:
-                    request.update(mode="delegation", base_prompt=False, session_tools=DEMO_TOOLS,
-                                   without_tools=["delegate", "memory"], instructions=(
-                                       "You are AmphionLive, a friendly voice assistant. Answer briefly. "
-                                       "When asked about the weather, call get_weather. When asked about "
-                                       "appointments, call get_agenda. Read the tool result aloud. "
-                                       "Weather and calendar data in this demo are fictional."))
-                self.socket.send(json.dumps(request))
-                ready = json.loads(self.socket.recv(timeout=30))
-                if ready.get("type") != "session.ready":
-                    raise RuntimeError(ready.get("message", "The model could not start this call."))
-            except Exception:
+            request = {"type": "session.start", "mode": "qa", "voice": "serena"}
+            if use_tools:
+                request.update(mode="delegation", base_prompt=False, session_tools=DEMO_TOOLS,
+                               without_tools=["delegate", "memory"], instructions=(
+                                   "You are AmphionLive, a friendly voice assistant. Answer briefly. "
+                                   "When asked about the weather, call get_weather. When asked about "
+                                   "appointments, call get_agenda. Read the tool result aloud. "
+                                   "Weather and calendar data in this demo are fictional."))
+            deadline = time.monotonic() + 3
+            while True:
+                self.socket = connect(f"ws://127.0.0.1:{self.port}", open_timeout=10, close_timeout=1)
+                try:
+                    self.socket.send(json.dumps(request))
+                    ready = json.loads(self.socket.recv(timeout=30))
+                    if ready.get("type") == "session.ready":
+                        break
+                    message = ready.get("message", "The model could not start this call.")
+                    # The engine releases its only slot asynchronously after hangup.
+                    if message != "server full" or time.monotonic() >= deadline:
+                        raise RuntimeError(message)
+                except Exception:
+                    self._close()
+                    raise
                 self._close()
-                raise
+                time.sleep(0.2)
             self.session = secrets.token_hex(8)
             self.last_packet = time.monotonic()
             threading.Thread(target=self._watch, args=(self.session,), daemon=True).start()

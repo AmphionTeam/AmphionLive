@@ -10,7 +10,9 @@ from huggingface_hub import snapshot_download
 
 root = Path("/content/amphionlive-weights")
 size = sys.argv[1]
-thinkers = {"1.7B": "eda83c1418dacfb202eb1a7e76cdce72a52f0233",
+thinkers = {"0.6B": "62b8078130337a0232f8288d7a54387371b7ca48",
+            "9B": "789f24c4b4c2d33b3f6e63471acee6ee1f6b758b",
+            "1.7B": "eda83c1418dacfb202eb1a7e76cdce72a52f0233",
             "4B": "59de938c0ea850b9d1f729cbb754cc18a3c81833"}
 for repo, folder, rev, patterns in [
     (f"AmphionLive/AmphionLive-1.0-{size}", size, thinkers[size],

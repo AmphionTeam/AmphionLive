@@ -33,12 +33,14 @@ AmphionLive is an open stack for full-duplex voice agents:
 
 ## Try a live voice call in Colab
 
-Choose a notebook, run the cells, and press **Start call**. You can interrupt AmphionLive while it speaks. Both notebooks run the voice model on your assigned GPU. Try “What’s the weather in Tokyo?” or “What’s on my calendar today?” to see a mock tool call and hear its result.
+Choose a notebook, run the cells, and press **Start call**. You can interrupt AmphionLive while it speaks. Each notebook runs its model on your assigned GPU. Try “For Tokyo, please use the weather tool to check today’s forecast.” or “What’s on my calendar today?” to see a mock tool call and hear its result.
 
 | Colab runtime | Model | Notebook |
 | --- | --- | --- |
-| Free · T4 | 1.7B FP16 or 4B NF4 | [![Open the free T4 demo in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B) |
-| Paid · L4 (or larger GPU) | 4B | [![Open the paid GPU demo in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_) |
+| Free · T4 | 0.6B | [![Open the 0.6B demo in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1Ctn2kKpNwNw8SevvAV_IpPmnAfleW3Nd) |
+| Free · T4 | 1.7B | [![Open the 1.7B demo in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B) |
+| Free · T4 (NF4) or paid · L4 (dense) | 4B | [![Open the 4B demo in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_) |
+| Paid · A100 (at least 31 GiB free) | 9B | [![Open the 9B demo in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1Ihn_uanQWoD81HnuVD_qUwmzSpUUW55_) |
 
 ## News
 

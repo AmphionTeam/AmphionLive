@@ -28,12 +28,14 @@ AmphionLive 是一套开源的全双工语音智能体方案：
 
 ## 在 Colab 里实时通话
 
-选择一个笔记本，运行所有单元格，再点击 **Start call** 开始对话。AmphionLive 说话时，你可以随时打断。两个笔记本都在 Colab 分配的 GPU 上进行推理。试着问“What’s the weather in Tokyo?”或“What’s on my calendar today?”，就能看到模拟工具调用并听到结果。
+选择一个笔记本，运行所有单元格，再点击 **Start call** 开始对话。AmphionLive 说话时，你可以随时打断。模型在 Colab 分配的 GPU 上进行推理。试着问“For Tokyo, please use the weather tool to check today’s forecast.”或“What’s on my calendar today?”，就能看到模拟工具调用并听到结果。
 
 | Colab 运行时 | 模型 | 笔记本 |
 | --- | --- | --- |
-| 免费版 · T4 | 1.7B FP16 或 4B NF4 | [![在 Colab 打开免费版 T4 演示](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B) |
-| 付费版 · L4 或更大显存的 GPU | 4B | [![在 Colab 打开付费版 GPU 演示](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_) |
+| 免费版 · T4 | 0.6B | [![在 Colab 打开 0.6B 演示](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1Ctn2kKpNwNw8SevvAV_IpPmnAfleW3Nd) |
+| 免费版 · T4 | 1.7B | [![在 Colab 打开 1.7B 演示](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B) |
+| 免费版 · T4（NF4）或付费版 · L4（非量化） | 4B | [![在 Colab 打开 4B 演示](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_) |
+| 付费版 · A100（至少 31 GiB 可用显存） | 9B | [![在 Colab 打开 9B 演示](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1Ihn_uanQWoD81HnuVD_qUwmzSpUUW55_) |
 
 ## 动态
 
