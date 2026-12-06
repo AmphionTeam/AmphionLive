@@ -68,6 +68,7 @@ import numpy as np
 import torch
 import yaml
 
+from amphionlive1.precision import CUDA_DTYPE
 from amphionlive1.engine import MODES, GraphedThinker, LiveDuplexSession
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
 from amphionlive1.tool_hold import ToolHold, add_tool_hold_argument
@@ -225,9 +226,9 @@ class Server:
         if args.talker == 'inline':
             if args.dots_optimize:
                 # dots' core in bf16 so its static cache gets one dtype.
-                self.model.dots.core.to(torch.bfloat16)
+                self.model.dots.core.to(CUDA_DTYPE)
                 self.model.dots.set_optimize(True)
-            with torch.no_grad(), torch.autocast('cuda', dtype=torch.bfloat16):
+            with torch.no_grad(), torch.autocast('cuda', dtype=CUDA_DTYPE):
                 self.model.talker_initial_silence = initial_silence_patches(self.model.dots,
                                                                           args.talker_initial_silence_patches)
                 self.g_cond = self.g_conds[args.voice_ref] = voice_condition(
@@ -317,7 +318,7 @@ class Server:
             self.talker.reset(voice)
         else:
             if voice not in self.g_conds:
-                with torch.no_grad(), torch.autocast('cuda', dtype=torch.bfloat16):
+                with torch.no_grad(), torch.autocast('cuda', dtype=CUDA_DTYPE):
                     self.g_conds[voice] = voice_condition(self.model, load_wave(voice), self.device)
             g_cond = self.g_conds[voice]
         return LiveDuplexSession(self.model, self.layout, mode=mode, memories=memories, talker=self.talker,
@@ -410,7 +411,7 @@ class Server:
                                          if first.get('show_prompt') is True else {})}))
             async def synthesize(text):
                 def render():
-                    with torch.no_grad(), torch.autocast('cuda', dtype=torch.bfloat16):
+                    with torch.no_grad(), torch.autocast('cuda', dtype=CUDA_DTYPE):
                         request = time.monotonic_ns()
                         session.talker.send(('greeting', text, request))
                         deadline = time.monotonic() + 20

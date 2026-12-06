@@ -24,6 +24,7 @@ from typing import Optional
 
 import torch
 
+from amphionlive1.precision import CUDA_DTYPE
 from amphionlive1.yield_head import default_yield_readout, null_logit_penalty, readout_yield_logits
 
 from amphionlive1.deferred_listening import advance_yield, speech_grace_frames
@@ -486,7 +487,7 @@ class LiveDuplexSession(ReplyTiming):
     # ---------------------------------------------------------------- one frame
 
     def _autocast(self):
-        return torch.autocast(self.device.type, dtype=torch.bfloat16, enabled=self.device.type == 'cuda')
+        return torch.autocast(self.device.type, dtype=CUDA_DTYPE, enabled=self.device.type == 'cuda')
 
     def _run(self, embeds: torch.Tensor, users: torch.Tensor, closed: torch.Tensor, *, return_all: bool = False) -> torch.Tensor:
         """Slots through fusion and the Thinker cache; returns the last hidden state."""

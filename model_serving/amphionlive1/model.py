@@ -30,6 +30,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from amphionlive1.precision import CUDA_DTYPE
 from amphionlive1 import fused_norm
 from amphionlive1.encoder import ENCODER_DIM, NemotronStreamingEncoder
 from amphionlive1.interleave_config import interleave_config
@@ -81,7 +82,7 @@ class Thinker(nn.Module):
         else:
             # MiMo's Hub config advertises conditional generation. Use only its language model.
             from transformers.models.qwen3_5 import Qwen3_5ForCausalLM as CausalLM
-        self.lm = CausalLM.from_pretrained(mimo_path, dtype=torch.bfloat16,
+        self.lm = CausalLM.from_pretrained(mimo_path, dtype=CUDA_DTYPE,
                                            attn_implementation=attn_implementation)
         self.lm.requires_grad_(False)
         self.encoder = encoder
@@ -259,7 +260,26 @@ def load_dots(dots_path: str, device):
     row: the yield step's output is thrown away, but the same weights load every time)."""
     dots_on_path()
     from dots_tts.models.dots_tts.model import DotsTtsModel
-    dots = DotsTtsModel.from_pretrained(dots_path)
+    if os.environ.get("AMPHIONLIVE_LOW_RAM") == "1":
+        from accelerate import init_empty_weights
+        from safetensors.torch import load_file
+
+        class MappedDots(DotsTtsModel):
+            def __init__(self, *args, **kwargs):
+                # Keep real rotary and filter buffers. Parameters take their storage
+                # directly from the mapped release files after construction.
+                with init_empty_weights(include_buffers=False):
+                    super().__init__(*args, **kwargs)
+
+            @classmethod
+            def _load_artifact_module(cls, module, path):
+                state = cls._restore_artifact_state_dict(load_file(path), module)
+                module.load_state_dict(state, assign=True)
+                return module
+
+        dots = MappedDots.from_pretrained(dots_path)
+    else:
+        dots = DotsTtsModel.from_pretrained(dots_path)
     tok = load_dots_tokenizer(dots_path)
     if len(tok) != len(dots.tokenizer):
         grow_embeddings(dots.core.llm, len(tok))

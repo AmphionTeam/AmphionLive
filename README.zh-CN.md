@@ -26,6 +26,15 @@ AmphionLive 是一套开源的全双工语音智能体方案：
 - **研究者**可以拿到 AmphionLive-1.0：0.6B 到 9B 的全双工语音模型，以及训练它们的 5.58 万小时数据集 EmiliaDuplex（即将发布）。
 - **开发者**可以给已经在用的编程智能体加上语音：Claude Code、Codex CLI、[Pi][pi-link]（终端编程智能体）和 [DSH](docs/get-started/hosts/dsh.md)（DeepSeek Harness，桌面编程智能体）。智能体干活时你可以一直说话、随时打断，做完后听到一句话的总结。
 
+## 在 Colab 里实时通话
+
+选择一个笔记本，运行所有单元格，再点击 **Start call** 开始对话。AmphionLive 说话时，你可以随时打断。两个笔记本都在 Colab 分配的 GPU 上进行推理。
+
+| Colab 运行时 | 模型 | 笔记本 |
+| --- | --- | --- |
+| 免费版 · T4 | 1.7B | [![在 Colab 打开免费版 T4 演示](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B) |
+| 付费版 · L4 或更大显存的 GPU | 4B | [![在 Colab 打开付费版 GPU 演示](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_) |
+
 ## 动态
 
 - **2026-12** AmphionLive-1.0 在 Hugging Face 发布，共四个尺寸：[9B][model-9b]、[4B][model-4b]、[1.7B][model-1.7b]、[0.6B][model-0.6b]。技术报告和 EmiliaDuplex 数据集即将发布。

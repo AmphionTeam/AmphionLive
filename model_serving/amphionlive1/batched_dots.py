@@ -18,6 +18,7 @@ from typing import Optional
 import torch
 import torch.nn.functional as F
 
+from amphionlive1.precision import CUDA_DTYPE
 from amphionlive1.talker import apply_initial_silence
 
 ROW_BUCKETS = (1, 2, 3, 4, 6, 8, 12, 16, 24, 32)
@@ -233,9 +234,9 @@ class BatchedTurn:
         device = next(core.parameters()).device
         bucket = self.dots._resolve_generate_length_bucket(max_patches)
         cap = bucket * (core.hidden_patch_size + core.latent_patch_size)
-        z = lambda: torch.zeros(1, cap, core.fm_hidden_size, dtype=torch.bfloat16, device=device)
+        z = lambda: torch.zeros(1, cap, core.fm_hidden_size, dtype=CUDA_DTYPE, device=device)
         self.state = _GenerateState(fm_seq_len=0, fm_capacity=cap, fm_sequence=z(), fm_cfg_sequence=z(),
-                                    fm_null_g_cond=torch.zeros(1, core.fm_hidden_size, dtype=torch.bfloat16,
+                                    fm_null_g_cond=torch.zeros(1, core.fm_hidden_size, dtype=CUDA_DTYPE,
                                                                device=device))
         self.svoc = StreamingVocoder(self.dots._get_vocoder_inference())
         self.row = llm.alloc()

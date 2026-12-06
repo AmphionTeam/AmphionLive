@@ -31,6 +31,15 @@ AmphionLive is an open stack for full-duplex voice agents:
   coding agent) and [DSH](docs/get-started/hosts/dsh.md) (DeepSeek Harness, a desktop one). Keep talking while the
   agent works, interrupt any time, and hear a one-sentence summary when it is done.
 
+## Try a live voice call in Colab
+
+Choose a notebook, run the cells, and press **Start call**. You can interrupt AmphionLive while it speaks. Both notebooks run the voice model on your assigned GPU.
+
+| Colab runtime | Model | Notebook |
+| --- | --- | --- |
+| Free · T4 | 1.7B | [![Open the free T4 demo in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B) |
+| Paid · L4 (or larger GPU) | 4B | [![Open the paid GPU demo in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_) |
+
 ## News
 
 - **2026-12** AmphionLive-1.0 is out on Hugging Face in four sizes: [9B][model-9b], [4B][model-4b], [1.7B][model-1.7b]
