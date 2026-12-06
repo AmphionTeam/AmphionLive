@@ -35,6 +35,8 @@ AmphionLive is an open stack for full-duplex voice agents:
 
 Choose a notebook, run the cells, and press **Start call**. You can interrupt AmphionLive while it speaks. Each notebook runs its model on your assigned GPU. For a tool demo on a free T4, open **4B**, uncomment and run the optional mock-tools cell, then run the final cell and say “For Tokyo, please use the weather tool to check today’s forecast.” or “What’s on my calendar today?” to see a mock tool call and hear its result.
 
+In the last cell, choose **Robot Yard** and say “Move the robot one step to the right,” try a preset in **Voice Cloning**, or order from an English or Chinese mock store. You can also browse saved pages from 4Hz, AmphionTeam, and drwuz.com by voice. Each scene shows a suggested phrase and runs without a coding backend or service credentials. Hang up to switch scenes.
+
 | Colab runtime | Model | Notebook |
 | --- | --- | --- |
 | Free · T4 | 0.6B | [![Open the 0.6B demo in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1Ctn2kKpNwNw8SevvAV_IpPmnAfleW3Nd) |

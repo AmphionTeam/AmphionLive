@@ -63,7 +63,7 @@ const TEXT = {
   },
 }[LANG];
 
-const clipOf = voice => `voices/${voice.id}.mp3`;
+const clipOf = voice => document.getElementById(`clip-${voice.id}`)?.href ?? `voices/${voice.id}.mp3`;
 const $ = id => document.getElementById(id);
 const player = new Audio();
 let playing;
@@ -188,7 +188,7 @@ window.addEventListener('message', async event => {
   const run = TOOLS[message.name];
   const result = run ? await run(message.arguments ?? {}).catch(error => ({ok: false, error: error.message}))
     : {ok: false, error: `no tool ${message.name} on this page`};
-  event.source.postMessage({type: 'amphion.tool.result', id: message.id, result}, event.origin);
+  event.source.postMessage({type: 'amphion.tool.result', id: message.id, result}, event.origin === 'null' ? '*' : event.origin);
 });
 
 document.documentElement.lang = LANG === 'zh' ? 'zh-CN' : 'en';

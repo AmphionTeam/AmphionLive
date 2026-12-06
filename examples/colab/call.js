@@ -1,8 +1,8 @@
-function showCall(prefix, worklets) {
-  const panel = document.getElementById('amphion-call');
+function showCall(prefix, worklets, catalog, modules, scenePicker) {
+  const panel = document.getElementById(prefix);
   const [start, end] = panel.querySelectorAll('button');
   const status = panel.querySelector('[role="status"]');
-  const transcript = panel.querySelector('p');
+  const transcript = panel.querySelector('[data-transcript]');
   const toolsToggle = panel.querySelector('input');
   const toolLog = panel.querySelector('details');
   let active;
@@ -11,6 +11,29 @@ function showCall(prefix, worklets) {
     return result.data['application/json'];
   };
 
+  const scenes = scenePicker(panel, catalog, modules, invoke);
+
+  function log(event) {
+    const entry = document.createElement('li');
+    entry.textContent = event.name + '(' + JSON.stringify(event.arguments) + ') → ' + event.result;
+    toolLog.querySelector('ol').append(entry);
+    toolLog.hidden = false;
+    toolLog.open = true;
+  }
+
+  async function runTool(call, event) {
+    let result;
+    try {
+      result = await scenes.run(event) ?? {error: 'This tool is unavailable in the selected scene.'};
+    } catch (error) {
+      result = {error: String(error)};
+    }
+    if (active !== call) return;
+    const {voice_sample: sample, ...answer} = result;
+    const {events} = await invoke('resolve', call.id, event.ticket, answer, sample ?? null);
+    if (active === call) events.forEach(log);
+  }
+
   function stop(call, message = 'Call ended') {
     if (active !== call) return;
     active = null;
@@ -18,8 +41,7 @@ function showCall(prefix, worklets) {
     if (call.ctx) call.ctx.close().catch(() => {});
     if (call.id) invoke('stop', call.id).catch(() => {});
     status.textContent = message;
-    toolsToggle.disabled = false;
-    start.disabled = false;
+    scenes.lock(false);
     end.disabled = true;
   }
 
@@ -50,11 +72,10 @@ function showCall(prefix, worklets) {
           } else if (event.type === 'reply.done') {
             status.textContent = 'Listening';
           } else if (event.type === 'demo.tool') {
-            const entry = document.createElement('li');
-            entry.textContent = event.name + '(' + JSON.stringify(event.arguments) + ') → ' + event.result;
-            toolLog.querySelector('ol').append(entry);
-            toolLog.hidden = false;
-            toolLog.open = true;
+            log(event);
+          } else if (event.type === 'scene.tool') {
+            // The game can animate and the voice preview can decode a clip while microphone audio keeps flowing.
+            runTool(call, event).catch(error => stop(call, String(error)));
           } else if (event.type === 'error') {
             throw Error(event.message || 'The model ended the call.');
           }
@@ -68,10 +89,10 @@ function showCall(prefix, worklets) {
   }
 
   start.onclick = async () => {
-    const call = {chunks: [], bytes: 0};
+    const call = {chunks: [], bytes: 0, scene: scenes.id()};
     active = call;
     start.disabled = true;
-    toolsToggle.disabled = true;
+    scenes.lock(true);
     toolLog.hidden = true;
     toolLog.querySelector('ol').replaceChildren();
     end.disabled = false;
@@ -97,7 +118,13 @@ function showCall(prefix, worklets) {
       ctx.createMediaStreamSource(stream).connect(capture);
       capture.connect(ctx.destination); // The capture worklet writes silence to its output.
       status.textContent = 'Connecting to the model…';
-      const {id} = await invoke('start', toolsToggle.checked);
+      if (call.scene === 'robot-yard' || call.scene === 'voice-cloning') {
+        // Each new conversation gets its own board or voice selection.
+        const ready = await scenes.prepare();
+        if (active !== call) return;
+        if (!ready) throw Error('Select the scene again to reload its preview.');
+      }
+      const {id} = await invoke('start', toolsToggle.checked, call.scene);
       if (active !== call) { await invoke('stop', id); return; }
       call.id = id;
       capture.port.onmessage = ({data}) => {

@@ -574,7 +574,7 @@ window.addEventListener('message', event => {
   const message = event.data;
   if (event.source !== window.parent || message?.type !== 'amphion.tool') return;
   const result = runTool(message.name, message.arguments);
-  event.source.postMessage({type: 'amphion.tool.result', id: message.id, result}, event.origin);
+  event.source.postMessage({type: 'amphion.tool.result', id: message.id, result}, event.origin === 'null' ? '*' : event.origin);
 });
 
 // ------------------------------------------------------------------ keyboard and buttons
