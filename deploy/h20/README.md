@@ -297,3 +297,13 @@ The live client has these, and this release does not:
 
 `waveform.js` is not needed: the orb replaces the waveforms. Before the switch, move the last three
 rows into `main` and the rest into this layer.
+
+2026-12-06 15:13 (China time), approved by 牛万成: `/app/` → `/var/www/amphionlive-1.0-web-20261206-2`.
+- It is a copy of the previously served `…-20261206-1` with #94's 7 files swapped in (list in the release's
+  `PATCH-20261206-2.txt`): the English developer guide (`api-guide.html`, with the Chinese one at
+  `api-guide.zh-CN.html`), `api-usage.en.md`, and the device page in the app's language.
+- Not a fresh build, because `…-20261206-1` carries in-place edits that are not on this branch: `admin.js` and
+  `admin-public-usage.js`, `app.js`, `app-tools.js`, `prompt-template.js`, `sw.js` and `workspaces-catalog.json`.
+  Whoever made them should bring them here, so the next plain build keeps them.
+- Config backup: `/etc/nginx/livecode-https.conf.bak-20261206-web2`. Checked with Chrome on both domains under the
+  production CSP. Record: `operations/web-english-20261206/README.md`.
