@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>授权设备 · AmphionLive-1.0</title>
+  <title>Approve a device · AmphionLive-1.0</title>
   <meta name="theme-color" content="#F8F9FB">
   <meta name="referrer" content="no-referrer">
   <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
@@ -15,41 +15,41 @@
 <main class="app">
   <section class="view view-device">
     <div class="stack-10">
-      <div class="eyebrow">设备授权</div>
-      <h1 id="title" class="h1-26">允许电脑上的 Pi 使用你的语音服务？</h1>
+      <div class="eyebrow" data-i18n="eyebrow">Device approval</div>
+      <h1 id="title" class="h1-26" data-i18n="title">Let Pi on your computer use your voice service?</h1>
     </div>
 
     <div id="codeCard" class="code-card">
-      <div id="codeHint" class="label">请确认与电脑终端上显示的代码一致</div>
+      <div id="codeHint" class="label">Check that this matches the code in your computer's terminal</div>
       <div id="userCode" class="user-code">—</div>
       <form id="codeForm" class="row-10" autocomplete="off" hidden>
-        <input id="codeInput" class="input mono" placeholder="XXXX-XXXX" autocapitalize="characters" spellcheck="false" maxlength="12">
-        <button type="submit" class="btn btn-quiet btn-52">确定</button>
+        <input id="codeInput" class="input mono" placeholder="XXXX-XXXX" aria-label="Code" data-i18n-aria-label="codeLabel" autocapitalize="characters" spellcheck="false" maxlength="12">
+        <button type="submit" class="btn btn-quiet btn-52" data-i18n="ok">OK</button>
       </form>
     </div>
 
     <div id="details" class="kv">
-      <div><span>客户端</span><span id="client">Pi · AmphionLive-1.0 插件</span></div>
-      <div><span>账号</span><span id="account">—</span></div>
-      <div><span>权限</span><span>语音对话</span></div>
-      <div><span>有效期</span><span>30 天，可随时撤销</span></div>
+      <div><span data-i18n="client">Client</span><span id="client" data-i18n="piClient">Pi · AmphionLive-1.0 plugin</span></div>
+      <div><span data-i18n="account">Account</span><span id="account">—</span></div>
+      <div><span data-i18n="scope">Access</span><span data-i18n="scopeValue">Voice conversations</span></div>
+      <div><span data-i18n="validity">Valid for</span><span data-i18n="validityValue">30 days; you can revoke it at any time</span></div>
     </div>
 
     <p id="message" class="error-text" role="alert" hidden></p>
     <div class="grow"></div>
 
     <div id="actions" class="stack-12">
-      <button id="approve" type="button" class="btn btn-primary btn-56">授权</button>
-      <button id="deny" type="button" class="btn btn-outline">拒绝</button>
-      <p class="note">如果不是你本人刚刚在电脑上发起的请求，请点击拒绝。</p>
+      <button id="approve" type="button" class="btn btn-primary btn-56" data-i18n="approve">Approve</button>
+      <button id="deny" type="button" class="btn btn-outline" data-i18n="deny">Deny</button>
+      <p class="note" data-i18n="denyNote">If you did not just start this on your own computer, click Deny.</p>
     </div>
     <div id="loginActions" class="stack-12" hidden>
-      <a id="loginLink" class="btn btn-primary btn-56" href="../">登录后继续</a>
-      <p class="note">需要先登录你的 AmphionLive-1.0 账号，才能授权这台电脑。</p>
+      <a id="loginLink" class="btn btn-primary btn-56" href="../" data-i18n="signIn">Sign in to continue</a>
+      <p class="note" data-i18n="signInNote">Sign in to your AmphionLive-1.0 account first to approve this computer.</p>
     </div>
     <div id="doneActions" class="stack-12" hidden>
-      <a id="openVoice" class="btn btn-primary btn-56" href="../">打开 AmphionLive-1.0 语音</a>
-      <p id="openVoiceNote" class="note" hidden>授权完成后，也可以直接在这台设备上和助手语音对话。</p>
+      <a id="openVoice" class="btn btn-primary btn-56" href="../" data-i18n="openVoice">Open AmphionLive-1.0 voice</a>
+      <p id="openVoiceNote" class="note" hidden data-i18n="openVoiceNote">You can also talk to the assistant by voice on this device now.</p>
     </div>
   </section>
 </main>
