@@ -74,7 +74,7 @@ from amphionlive1.engine import MODES
 from amphionlive1.long_session import add_long_arguments
 from amphionlive1.pcm_ingress import PcmIngress
 from amphionlive1.recording import CallRecorder, recording_health, record_name, source_commit
-from amphionlive1.tool_hold import ToolHold, add_tool_hold_argument
+from amphionlive1.tool_hold import add_tool_hold_argument, hold_for_session
 from amphionlive1.tool_turn import tool_origin
 from amphionlive1.voice_clone import save_voice_sample
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
@@ -436,7 +436,8 @@ class BatchedServer:
             session.talker.send(('greeting', text))
             return await asyncio.wait_for(greeting_result, 20)
 
-        sender = asyncio.create_task(self._send(ws, out, ready, closed, sid, recorder, greeting_result))
+        hold = hold_for_session(self.args, self.decode_settings(overrides))
+        sender = asyncio.create_task(self._send(ws, out, ready, closed, sid, recorder, greeting_result, hold))
         try:
             await asyncio.wait({asyncio.ensure_future(ready.wait()), asyncio.ensure_future(closed.wait())},
                                return_when=asyncio.FIRST_COMPLETED)
@@ -452,6 +453,7 @@ class BatchedServer:
                                       **({'audio_prime_ms': 100} if getattr(self.args, 'talker_run_ahead_ms', 0) and self.talker is not None
                                          else {}),
                                       'result_speech': True,
+                                      'hold_result_until_turn_answered': hold.until_answered,
                                       'session_update': self.updates(mode),
                                       'assistant_instructions_sha256': self.instructions_sha256,
                                       **({'account_prompt_sha256': prompt_hash} if prompt_hash else {}),
@@ -465,7 +467,6 @@ class BatchedServer:
                                           'tools': [t['function'] for t in self.layout.tool_block(session.system_tools) or []]}
                                          if first.get('show_prompt') is True else {})}))
             await send_greeting(ws, self.args, first, reference, recorder, language=language, synthesize=synthesize)
-            hold = ToolHold(self.args.hold_tool_while_speaking_ms)
             ingress = PcmIngress(INPUT_SR, paced=self.args.max_backlog_frames > 0)
             async for message in ws:
                 if closed.is_set():
@@ -487,6 +488,8 @@ class BatchedServer:
                         self.engine.audio(sid, torch.from_numpy(pcm))
                         for pending in hold.release(now):
                             self.engine.insert(sid, *pending)
+                        if hold.log:
+                            emit(hold.events())
                     continue
                 frame = json.loads(message)
                 if recorder is not None:
@@ -517,8 +520,12 @@ class BatchedServer:
                         raise ValueError('invalid spoken tool result')
                     respond = frame['role'] == 'user' and frame.get('respond') is True
                     item = (frame['role'], str(frame['text']), spoken, tool_origin(frame), respond)
+                    if item[0] == 'user':
+                        hold.user_turn(time.monotonic())
                     if item[0] != 'tool' or not hold.offer(item, time.monotonic()):
                         self.engine.insert(sid, *item)
+                    if hold.log:
+                        emit(hold.events())
                 elif frame.get('type') == 'session.end':
                     break
         except Exception as error:      # the client went away
@@ -591,7 +598,7 @@ class BatchedServer:
         return recorder
 
     async def _send(self, ws, out: asyncio.Queue, ready: asyncio.Event, closed: asyncio.Event, sid: int,
-                    recorder: Optional[CallRecorder] = None, greeting_result=None):
+                    recorder: Optional[CallRecorder] = None, greeting_result=None, hold=None):
         try:
             while True:
                 events = await out.get()
@@ -628,6 +635,14 @@ class BatchedServer:
                         print(f'[serve] s{sid} {kind} frame {event.get("frame")}: '
                               f'{ {k: v for k, v in event.items() if k not in ("type", "frame")} }', flush=True)
                     await ws.send(json.dumps(event, ensure_ascii=False))
+                    if hold is not None and kind in ('tool_call', 'reply.started', 'reply.done'):
+                        # The turn rule (tool_hold.py): a reply to the user's new turn has finished -> held events go in.
+                        now = time.monotonic()
+                        hold.observe(event, now)
+                        for pending in hold.release(now):
+                            self.engine.insert(sid, *pending)
+                        if hold.log:
+                            out.put_nowait(hold.events())
         except Exception:
             closed.set()
             if recorder is not None and recorder.failure:
