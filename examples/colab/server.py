@@ -25,8 +25,8 @@ def stop(process):
         process.wait()
 
 
-def launch(size, fp16):
-    small = size == "1.7B"
+def launch(size, fp16, quantize_thinker=False):
+    small = size == "1.7B" or quantize_thinker
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -35,11 +35,12 @@ def launch(size, fp16):
             "--max-sessions", "1", "--max-slots", "2048" if small else "4096", "--talker-procs", "1",
             "--batched-dots", "--batched-dit", "--dit-rows", "1", "--dit-patches", "32" if small else "64",
             "--talker-cache-prefix", "--warmup-patches", "4", "--cpu-threads", "2",
-            "--qa-assistant-prompt", "--no-greeting", "--yield-threshold", "0.005"]
+            "--qa-assistant-prompt", "--no-greeting", "--yield-threshold", "0.005", "--force-result-after", "1"]
     if small:
         args += ["--ode-steps", "8"]
     env = dict(os.environ, MPLBACKEND="Agg", AMPHIONLIVE_CUDA_DTYPE="float16" if fp16 else "bfloat16",
-               AMPHIONLIVE_LOW_RAM="1", TORCHINDUCTOR_COMPILE_THREADS="1",
+               AMPHIONLIVE_LOW_RAM="1", AMPHIONLIVE_THINKER_NF4="1" if quantize_thinker else "0",
+               TORCHINDUCTOR_COMPILE_THREADS="1",
                OMP_NUM_THREADS="2", OPENBLAS_NUM_THREADS="2")
     # Avoid spending the first call compiling kernels for this short-lived runtime.
     env["TORCH_COMPILE_DISABLE"] = "1"

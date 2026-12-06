@@ -33,11 +33,11 @@ AmphionLive is an open stack for full-duplex voice agents:
 
 ## Try a live voice call in Colab
 
-Choose a notebook, run the cells, and press **Start call**. You can interrupt AmphionLive while it speaks. Both notebooks run the voice model on your assigned GPU.
+Choose a notebook, run the cells, and press **Start call**. You can interrupt AmphionLive while it speaks. Both notebooks run the voice model on your assigned GPU. Try “What’s the weather in Tokyo?” or “What’s on my calendar today?” to see a mock tool call and hear its result.
 
 | Colab runtime | Model | Notebook |
 | --- | --- | --- |
-| Free · T4 | 1.7B | [![Open the free T4 demo in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B) |
+| Free · T4 | 1.7B FP16 or 4B NF4 | [![Open the free T4 demo in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B) |
 | Paid · L4 (or larger GPU) | 4B | [![Open the paid GPU demo in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_) |
 
 ## News

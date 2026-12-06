@@ -9,6 +9,9 @@ install=(uv pip install --python "$prefix/bin/python")
 "${install[@]}" -r requirements.txt -c constraints.txt
 "${install[@]}" --no-deps 'nemo_toolkit @ git+https://github.com/NVIDIA-NeMo/Speech.git@097dfe9e2f'
 "${install[@]}" -r requirements-nemo.txt -c constraints.txt 'datasets==5.0.1' 'pyarrow==25.0.1' ipython 'langcodes[data]' lingua-language-detector WeTextProcessing
+if [[ ${1:-none} == nf4 ]]; then
+  "${install[@]}" 'bitsandbytes==0.49.2'
+fi
 if [[ ! -d third_party/dots.tts/.git ]]; then
   git clone --quiet https://github.com/rednote-hilab/dots.tts third_party/dots.tts
 fi

@@ -3,6 +3,8 @@ function showCall(prefix, worklets) {
   const [start, end] = panel.querySelectorAll('button');
   const status = panel.querySelector('[role="status"]');
   const transcript = panel.querySelector('p');
+  const toolsToggle = panel.querySelector('input');
+  const toolLog = panel.querySelector('details');
   let active;
   const invoke = async (method, ...args) => {
     const result = await google.colab.kernel.invokeFunction(prefix + '.' + method, args, {});
@@ -16,6 +18,7 @@ function showCall(prefix, worklets) {
     if (call.ctx) call.ctx.close().catch(() => {});
     if (call.id) invoke('stop', call.id).catch(() => {});
     status.textContent = message;
+    toolsToggle.disabled = false;
     start.disabled = false;
     end.disabled = true;
   }
@@ -46,6 +49,12 @@ function showCall(prefix, worklets) {
             transcript.textContent += event.delta || '';
           } else if (event.type === 'reply.done') {
             status.textContent = 'Listening';
+          } else if (event.type === 'demo.tool') {
+            const entry = document.createElement('li');
+            entry.textContent = event.name + '(' + JSON.stringify(event.arguments) + ') → ' + event.result;
+            toolLog.querySelector('ol').append(entry);
+            toolLog.hidden = false;
+            toolLog.open = true;
           } else if (event.type === 'error') {
             throw Error(event.message || 'The model ended the call.');
           }
@@ -62,6 +71,9 @@ function showCall(prefix, worklets) {
     const call = {chunks: [], bytes: 0};
     active = call;
     start.disabled = true;
+    toolsToggle.disabled = true;
+    toolLog.hidden = true;
+    toolLog.querySelector('ol').replaceChildren();
     end.disabled = false;
     status.textContent = 'Connecting microphone…';
     transcript.textContent = '';
@@ -85,7 +97,7 @@ function showCall(prefix, worklets) {
       ctx.createMediaStreamSource(stream).connect(capture);
       capture.connect(ctx.destination); // The capture worklet writes silence to its output.
       status.textContent = 'Connecting to the model…';
-      const {id} = await invoke('start');
+      const {id} = await invoke('start', toolsToggle.checked);
       if (active !== call) { await invoke('stop', id); return; }
       call.id = id;
       capture.port.onmessage = ({data}) => {

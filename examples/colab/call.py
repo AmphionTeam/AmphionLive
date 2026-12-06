@@ -13,6 +13,31 @@ from websockets.sync.client import connect
 HERE = Path(__file__).resolve().parent
 
 
+WEATHER = {
+    "tokyo": "Tokyo is rainy and 18 degrees Celsius.",
+    "paris": "Paris is sunny and 22 degrees Celsius.",
+    "london": "London is cloudy and 14 degrees Celsius.",
+}
+DEMO_TOOLS = [
+    {"name": "get_weather", "description": "Look up today's mock weather in Tokyo, Paris, or London.",
+     "parameters": {"type": "object", "properties": {"city": {"type": "string", "description": "City name"}},
+                    "required": ["city"]}},
+    {"name": "get_agenda", "description": "Read today's appointments from the sample calendar.",
+     "parameters": {"type": "object", "properties": {}}},
+]
+
+
+def mock_result(name, arguments):
+    if name == "get_weather" and isinstance(arguments.get("city"), str):
+        weather = WEATHER.get(arguments["city"].strip().casefold())
+        if weather:
+            return "done", weather
+        return "failed", "The demo has weather for Tokyo, Paris, and London. Please choose one."
+    if name == "get_agenda" and not arguments:
+        return "done", "Your demo calendar has a design review at ten and lunch with Maya at twelve thirty."
+    return "failed", "This demo supports get_weather with a city and get_agenda with no arguments."
+
+
 class Call:
     def __init__(self, port):
         self.port = port
@@ -21,12 +46,20 @@ class Call:
         self.last_packet = 0
         self.lock = threading.Lock()
 
-    def start(self):
+    def start(self, use_tools=True):
         with self.lock:
             self._close()
             self.socket = connect(f"ws://127.0.0.1:{self.port}", open_timeout=10, close_timeout=1)
             try:
-                self.socket.send(json.dumps({"type": "session.start", "mode": "qa", "voice": "serena"}))
+                request = {"type": "session.start", "mode": "qa", "voice": "serena"}
+                if use_tools:
+                    request.update(mode="delegation", base_prompt=False, session_tools=DEMO_TOOLS,
+                                   without_tools=["delegate", "memory"], instructions=(
+                                       "You are AmphionLive, a friendly voice assistant. Answer briefly. "
+                                       "When asked about the weather, call get_weather. When asked about "
+                                       "appointments, call get_agenda. Read the tool result aloud. "
+                                       "Weather and calendar data in this demo are fictional."))
+                self.socket.send(json.dumps(request))
                 ready = json.loads(self.socket.recv(timeout=30))
                 if ready.get("type") != "session.ready":
                     raise RuntimeError(ready.get("message", "The model could not start this call."))
@@ -65,7 +98,16 @@ class Call:
                         events.append({"type": "audio", "pcm": base64.b64encode(message).decode("ascii")})
                     else:
                         event = json.loads(message)
-                        if event.get("type") in {"yield", "reply.started", "reply.text", "reply.done", "error"}:
+                        if event.get("type") == "tool_call":
+                            name, args = event.get("name"), event.get("arguments", {})
+                            outcome, result = mock_result(name, args)
+                            response = {"type": "input.text", "role": "tool", "text": f"result {outcome}\n{result}"}
+                            if "frame" in event:
+                                response["tool_call_frame"] = event["frame"]
+                            self.socket.send(json.dumps(response))
+                            events.append({"type": "demo.tool", "name": name, "arguments": args,
+                                           "result": result, "outcome": outcome})
+                        elif event.get("type") in {"yield", "reply.started", "reply.text", "reply.done", "error"}:
                             events.append(event)
                 return JSON({"events": events})
             except Exception:
@@ -95,9 +137,11 @@ def show(port):
         output.register_callback(f"{prefix}.{name}", getattr(call, name))
     worklets = HERE.parents[1] / "harness/hosts/web"
     scripts = [(worklets / (name + "-worklet.js")).read_text() for name in ("capture", "playback")]
-    display(HTML('<div id="amphion-call"><button>Start call</button> '
+    display(HTML('<div id="amphion-call"><label><input type="checkbox" checked> Enable mock tools</label><br>'
+                 '<button>Start call</button> '
                  '<button disabled>Hang up</button> <span role="status">Ready</span>'
-                 '<p aria-live="off"></p></div>'))
+                 '<p aria-live="off"></p><details hidden><summary>Mock tool calls</summary>'
+                 '<ol></ol></details></div>'))
     output.eval_js("(" + (HERE / "call.js").read_text() + ")(" +
                    json.dumps(prefix) + "," + json.dumps(scripts) + ")")
     return call
