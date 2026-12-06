@@ -137,7 +137,7 @@ class Call:
         return JSON({"closed": True})
 
 
-def show(port):
+def show(port, enable_tools=True):
     call = Call(port)
     # Give each cell output its own callback names. Old output cannot hang up a newer call.
     prefix = "amphionlive." + secrets.token_hex(6)
@@ -145,7 +145,8 @@ def show(port):
         output.register_callback(f"{prefix}.{name}", getattr(call, name))
     worklets = HERE.parents[1] / "harness/hosts/web"
     scripts = [(worklets / (name + "-worklet.js")).read_text() for name in ("capture", "playback")]
-    display(HTML('<div id="amphion-call"><label><input type="checkbox" checked> Enable mock tools</label><br>'
+    checked = " checked" if enable_tools else ""
+    display(HTML(f'<div id="amphion-call"><label><input type="checkbox"{checked}> Enable mock tools</label><br>'
                  '<button>Start call</button> '
                  '<button disabled>Hang up</button> <span role="status">Ready</span>'
                  '<p aria-live="off"></p><details hidden><summary>Mock tool calls</summary>'
