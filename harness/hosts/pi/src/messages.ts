@@ -7,7 +7,7 @@ const en = {
   'talk.hint': 'Hold {key} to talk.',
   composer: 'editor',
   'command.live':
-    'Turn AmphionLive voice on or off (Ctrl+Shift+L); mute (Ctrl+Shift+M), setup for every switch, devices, config, login',
+    'Turn AmphionLive voice on or off (Ctrl+Shift+L); mute (Ctrl+Shift+M), and setup for every other setting',
   'shortcut.toggle': 'Toggle AmphionLive voice session',
   'shortcut.mute': 'Mute or unmute the AmphionLive microphone',
   'setup.needsInteractive': 'AmphionLive setup needs the interactive terminal.',
@@ -69,7 +69,7 @@ export const PI_MESSAGES: Messages<keyof typeof en> = {
     'talk.hint': '按住 {key} 说话。',
     composer: '编辑器',
     'command.live':
-      '开启或关闭 AmphionLive 语音（Ctrl+Shift+L）；mute 静音（Ctrl+Shift+M），setup 管理所有开关，devices，config，login',
+      '开启或关闭 AmphionLive 语音（Ctrl+Shift+L）；mute 静音（Ctrl+Shift+M），其他设置都在 setup 里',
     'shortcut.toggle': '开启或关闭 AmphionLive 语音',
     'shortcut.mute': 'AmphionLive 麦克风静音或取消静音',
     'setup.needsInteractive': 'AmphionLive 设置需要在交互式终端里进行。',

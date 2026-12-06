@@ -45,31 +45,37 @@ process, unless notify and remember are both on or Claude calls `say`.
 
 ## Commands
 
-**Tab** offers the everyday actions (`talk`, `mute`, `unmute`, `setup`, `devices`, `voice`, `config`,
-`login`, `logout`), the lab's `record`, `export` and `mode`, then the fields `/live config`
-edits. The other forms in this table still run. A switch without `on` or `off` reports its
-state.
+Three commands cover daily use, and **Tab** offers only them:
 
 | Command | What it does |
 | --- | --- |
-| `/live` | Turn voice on or off (also `/live toggle`) |
-| `/live start`, `/live stop` | Turn voice on, or off |
-| `/live setup` | Every switch in one list in a pane; rows toggle at once, **Done** closes it |
-| `/live mute`, `/live unmute` | [Mute](../../user-guide/switches.md#mute) the microphone |
-| `/live ptt on`, `/live ptt off` | [Push-to-talk](../../user-guide/switches.md#push-to-talk): AmphionLive hears you only after `/live talk` |
-| `/live talk` | Say one thing; starts the host and voice when they are off |
-| `/live draft on`, `/live draft off` | [Draft mode](../../user-guide/switches.md#draft-mode) in the prompt box, cleaned up by `haiku` or `draft.model` |
-| `/live text on`, `/live text off` | [Typed input](../../user-guide/switches.md#typed-input), text only |
-| `/live notify on`, `/live notify off` | [Agent notices](../../user-guide/switches.md#agent-notices) with the `say` tool |
-| `/live remember on`, `/live remember off` | [Keep the switches](../../user-guide/switches.md#remember); with notify also on, the host starts with every session, so `say` is offered from the start |
-| `/live devices` | [Pick the microphone and speaker](../../user-guide/switches.md#devices) |
-| `/live status` | Show the voice frontend in use |
-| `/live config [field [value]]` | Show or edit the `frontend` while voice is off ([voice frontends](../../user-guide/voice-frontends.md)) |
-| `/live voice [name]` | [Pick the voice](../../user-guide/switches.md#voice): one of the nine `gpt-live-1-codex` voices, or a configured frontend's |
-| `/live login`, `/live logout` | Sign this computer in to (or out of) the AmphionLive account of the server the `amphionlive-1` front end runs on, as in [Pi](pi.md#signing-in-to-an-amphionlive-account) |
-| `/live record on`, `/live record off` | [Record voice sessions](../../user-guide/switches.md#recording-internal) (internal) |
-| `/live export` | Pick one past voice session, or `all`, and write it as JSON with Claude Code's transcript (internal) |
-| `/live mode qa`, `/live mode delegation`, `/live qa`, `/live delegation` | FlexiSLM only: Q&A or delegation, as a new voice session (internal) |
+| `/live` | Turn voice on or off |
+| `/live talk` | Say one thing, with [push-to-talk](../../user-guide/switches.md#push-to-talk) on; starts the host and voice when they are off |
+| `/live mute` | [Mute](../../user-guide/switches.md#mute) the microphone, or unmute it |
+| `/live setup` | Every other setting, in one pane (below) |
+
+`/live setup` lists the switches, which toggle at once, then the settings, each of which
+closes the pane and opens its own dialog. **Done** or Escape closes it.
+
+| Row | What it does |
+| --- | --- |
+| Push-to-talk | [Push-to-talk](../../user-guide/switches.md#push-to-talk): AmphionLive hears you only after `/live talk` |
+| Draft mode | [Draft mode](../../user-guide/switches.md#draft-mode) in the prompt box, cleaned up by `haiku` or `draft.model` |
+| Agent notices | [Agent notices](../../user-guide/switches.md#agent-notices) with the `say` tool |
+| Connect only when needed | [Stand by](../../user-guide/switches.md#connect-only-when-needed) until something is said |
+| Typed input to voice | [Typed input](../../user-guide/switches.md#typed-input), text only |
+| Keep after restart | [Keep the switches](../../user-guide/switches.md#remember); with notify also on, the host starts with every session, so `say` is offered from the start |
+| Microphone and speaker › | [Pick the devices](../../user-guide/switches.md#devices), while voice is off |
+| Voice › | [Pick the voice](../../user-guide/switches.md#voice): one of the nine `gpt-live-1-codex` voices, or a configured frontend's |
+| Voice model › | Show and edit the `frontend` while voice is off ([voice frontends](../../user-guide/voice-frontends.md)) |
+| AmphionLive account › | Sign this computer in to (or out of) the AmphionLive account of the server the `amphionlive-1` front end runs on, as in [Pi](pi.md#signing-in-to-an-amphionlive-account) |
+| Developer options › | [Record voice sessions](../../user-guide/switches.md#recording-internal); export one past voice session, or `all`, as JSON with Claude Code's transcript; FlexiSLM's Q&A or delegation mode; show the voice frontend in use |
+
+Each of these also runs by name, for scripts and habits from earlier versions:
+`/live start`, `stop`, `toggle`, `unmute`, `status`, `devices`, `voice [name]`,
+`config [field [value]]`, `login`, `logout`, `export`, `mode [qa|delegation]`, `qa`,
+`delegation`, and each switch (`ptt`, `draft`, `text`, `notify`, `remember`, `record`)
+with `on` or `off`, or alone to report its state.
 
 AmphionLive gives Claude one tool:
 

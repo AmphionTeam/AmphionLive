@@ -60,13 +60,16 @@ after every update. [Install](../install.md#update-and-uninstall) and
 Codex CLI plugins have no slash commands, composer access or key bindings, so there is no
 `/live` and no talk key. Type `$live` and what you want in plain words, such as
 `$live mute`, or pick `live` in `/skills`. A switch asked for without `on` or `off` reports
-its state, and notices name actions the same way, as `$live …`.
+its state, and notices name actions the same way, as `$live …`. The actions are those of
+Pi and Claude Code; `$live setup` is a form of the switches only, so the settings
+`/live setup` opens there (devices, voice, voice model, account, developer options) are
+asked for by name.
 
 | Command | What it does |
 | --- | --- |
 | `$live` | Start voice when off and hang up when on (also `$live toggle`) |
 | `$live start`, `$live stop` | Explicitly start or stop voice |
-| `$live mute`, `$live unmute` | [Mute](../../user-guide/switches.md#mute) the microphone |
+| `$live mute`, `$live unmute` | [Mute](../../user-guide/switches.md#mute) the microphone, or unmute it; `unmute` only unmutes |
 | `$live ptt on`, `$live ptt off` | [Push-to-talk](../../user-guide/switches.md#push-to-talk): AmphionLive hears you only after `$live talk` |
 | `$live talk` | Say one thing; starts voice when it is off |
 | `$live notify on`, `$live notify off` | [Agent notices](../../user-guide/switches.md#agent-notices) with the `say` tool; each tool call of typed work is announced as `Using tool: <name>` |

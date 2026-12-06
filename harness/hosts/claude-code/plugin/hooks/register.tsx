@@ -571,7 +571,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'live',
       description: t('commandDescription'),
-      argumentHint: '[talk|mute|unmute|setup|devices|voice|config|login|logout]',
+      argumentHint: '[talk|mute|setup]',
     });
     await $.tool.register({
       name: SAY_TOOL,
@@ -912,6 +912,15 @@ export const register: Register = on => {
                 {row.label} <Text dimColor>{row.description}</Text>
               </Button>
             ))}
+            {request.actions.map(action => (
+              <Button
+                key={`action-${action.id}`}
+                plain
+                onPress={() => void settle($, id, action.id)}
+              >
+                {action.label} › <Text dimColor>{action.description}</Text>
+              </Button>
+            ))}
             <Text dimColor>{request.hint}</Text>
             <Button
               key="done"
@@ -959,6 +968,6 @@ function dialogRows(request: DialogRequest): number {
     case 'confirm':
       return 5;
     case 'setup':
-      return Math.min(20, request.rows.length + 4);
+      return Math.min(24, request.rows.length + request.actions.length + 4);
   }
 }

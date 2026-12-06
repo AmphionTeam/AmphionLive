@@ -2,6 +2,7 @@ import {join} from 'node:path';
 import type {
   HostShell,
   SessionRecorder,
+  SetupAction,
   SetupRow,
   SetupSwitch,
   Switches,
@@ -74,11 +75,13 @@ export class CodexShell implements HostShell {
     if (typeof result.value !== 'string') throw new Error('Invalid MCP input');
     return result.value;
   }
+  /** A form of the switches; the settings that open dialogs are run by name instead. */
   async setup(
     rows: SetupRow[],
+    _actions: SetupAction[],
     hint: string,
     apply: (id: SetupSwitch, enabled: boolean) => Promise<void>
-  ): Promise<void> {
+  ): Promise<undefined> {
     const supported = rows.filter(row => row.id !== 'draft');
     const result = await this.elicit(text('setup.title', {hint}), {
       type: 'object',
@@ -86,12 +89,13 @@ export class CodexShell implements HostShell {
         supported.map(row => [row.id, {type: 'boolean', title: row.label, default: row.enabled}])
       ),
     });
-    if (!result) return;
+    if (!result) return undefined;
     for (const row of supported)
       if (result[row.id] !== undefined) {
         if (typeof result[row.id] !== 'boolean') throw new Error('Invalid settings value');
         await apply(row.id, result[row.id] as boolean);
       }
+    return undefined;
   }
   async createRecorder(): Promise<SessionRecorder> {
     const {LiveRecorder} = await import('./recording.js');

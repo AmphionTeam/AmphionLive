@@ -19,7 +19,7 @@ export function matchModLanguage(tag: string | undefined | null): ModLanguage | 
 
 const en = {
   commandDescription:
-    'AmphionLive voice: /live turns it on or off; mute, setup for every switch, devices, config',
+    'AmphionLive voice: /live turns it on or off; talk, mute, and setup for every other setting',
   slowStart: 'AmphionLive: the voice host is slow to start; /live waits for it.',
   otherProtocolVersion:
     'AmphionLive: the voice host speaks protocol {host}, this mod {mod}. {reinstall}',
@@ -41,7 +41,7 @@ const MESSAGES: Record<ModLanguage, Record<keyof typeof en, string>> = {
   en,
   'zh-CN': {
     commandDescription:
-      'AmphionLive 语音：/live 开启或关闭；mute 静音，setup 管理所有开关，devices，config',
+      'AmphionLive 语音：/live 开启或关闭；talk 说一句，mute 静音，其他设置都在 setup 里',
     slowStart: 'AmphionLive：语音宿主启动较慢；/live 会等它就绪。',
     otherProtocolVersion: 'AmphionLive：语音宿主使用协议 {host}，这个插件是 {mod}。{reinstall}',
     otherProtocol: 'AmphionLive：语音宿主使用的是另一个协议版本。{reinstall}',

@@ -9,7 +9,7 @@
  * types and constants only: the mod runs without Node.
  */
 
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /**
  * The file the host leaves in its data directory while remembered agent
@@ -48,6 +48,13 @@ export interface SetupRow {
   enabled: boolean;
 }
 
+/** A setting under the switches; picking it closes the list and the host opens its dialog. */
+export interface SetupAction {
+  id: string;
+  label: string;
+  description: string;
+}
+
 /** Something only the mod can do or ask, answered with a `reply` event. */
 export type HostRequest =
   /** The conversation so far, oldest first. */
@@ -64,8 +71,11 @@ export type HostRequest =
   | {kind: 'input'; title: string; value?: string; placeholder?: string}
   /** Replies true or false. */
   | {kind: 'confirm'; title: string; message: string}
-  /** Shows the switches; each change is a `setup.toggle` event; replies once closed. */
-  | {kind: 'setup'; title: string; hint: string; rows: SetupRow[]};
+  /**
+   * Shows the switches and the settings under them; each switch change is a `setup.toggle`
+   * event. Replies once closed: with the setting picked, or null.
+   */
+  | {kind: 'setup'; title: string; hint: string; rows: SetupRow[]; actions: SetupAction[]};
 
 /** Host → mod, one JSON object per stdout line. */
 export type HostMessage =
@@ -191,21 +201,11 @@ export const DIALOG_ACTIONS: readonly string[] = [
  */
 export const LIVE_ACTIONS: ReadonlyArray<{value: string; description: string; lab?: boolean}> = [
   {value: 'talk', description: 'Push-to-talk: say one thing (starts voice when it is off)'},
-  {value: 'mute', description: 'Mute the microphone'},
-  {value: 'unmute', description: 'Unmute the microphone'},
-  {value: 'setup', description: 'Turn the AmphionLive switches on or off in one list'},
-  {value: 'devices', description: 'Pick the microphone and speaker'},
-  {value: 'voice', description: 'Pick the voice'},
-  {value: 'config', description: 'Show or edit the voice frontend configuration'},
+  {value: 'mute', description: 'Mute or unmute the microphone'},
   {
-    value: 'login',
-    description:
-      'Sign this computer in to your AmphionLive account, for the voice front end on its server',
+    value: 'setup',
+    description: 'Every other setting: switches, devices, voice, voice model, account',
   },
-  {value: 'logout', description: 'Sign this computer out of your AmphionLive account'},
-  {value: 'record', description: 'Show whether sessions are recorded', lab: true},
-  {value: 'export', description: 'Export a past session log', lab: true},
-  {value: 'mode', description: 'Switch AmphionLive-1.0 between delegation and Q&A', lab: true},
 ];
 
 /** The settings `/live config` edits, as completion offers them. */
@@ -223,10 +223,11 @@ export const CONFIG_KEYS: ReadonlyArray<{key: string; title: string}> = [
 /** Completes `/live` arguments: the actions, then the settings `/live config` edits. */
 export function liveCompletions(prefix: string): Array<{value: string; description: string}> {
   const typed = prefix.trimStart().toLowerCase();
-  return [
-    ...LIVE_ACTIONS,
-    ...CONFIG_KEYS.map(field => ({value: `config ${field.key}`, description: field.title})),
-  ].filter(
+  // `config` is no longer offered, but its fields still complete once it is typed.
+  const fields = typed.startsWith('config ')
+    ? CONFIG_KEYS.map(field => ({value: `config ${field.key}`, description: field.title}))
+    : [];
+  return [...LIVE_ACTIONS, ...fields].filter(
     item => item.value.toLowerCase().startsWith(typed) && item.value.toLowerCase() !== typed
   );
 }
