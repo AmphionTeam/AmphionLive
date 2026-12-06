@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="AmphionLive-1.0: getting a personal SK, the model endpoints, a Python audio example and troubleshooting.">
+  <meta name="referrer" content="no-referrer">
+  <title>AmphionLive-1.0 integration guide: personal SKs and the realtime voice API</title>
+  <script src="api-guide-language.js"></script>
+  <link rel="alternate" hreflang="zh-CN" href="api-guide.zh-CN.html">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="api-guide.css">
+  <script type="module" src="api-guide.js"></script>
+</head>
+<body class="guide-page">
+  <a class="guide-skip" href="#guide-content">Skip to content</a>
+  <header class="guide-header">
+    <a class="guide-brand" href="./"><img src="icons/icon.svg" width="28" height="28" alt="">AmphionLive-1.0</a>
+    <nav aria-label="Guide links"><a href="./">Manage SKs</a><a href="api-guide.zh-CN.html" hreflang="zh-CN" lang="zh-CN">中文</a></nav>
+  </header>
+  <div class="guide-layout">
+    <nav class="guide-toc" aria-label="Contents"><span>Integration guide</span><a href="#get-sk">1. Create your SK</a><a href="#connection">2. Connection details</a><a href="#authentication">3. Check authentication first</a><a href="#audio-example">4. Make one audio call</a><a href="#system-prompt">5. Set the system prompt</a><a href="#tools">6. Define available tools</a><a href="#integration">7. Build it into your client</a><a href="#troubleshooting">8. When something goes wrong</a>
+      <a class="guide-download" href="realtime_client.py" download>Python example <span data-icon="arrow-down"></span></a>
+    </nav>
+    <main class="guide-content" id="guide-content">
+      <h1>AmphionLive-1.0 integration guide: personal SKs and the realtime voice API</h1>
+      <p>For developers calling the AmphionLive-1.0 realtime voice model with their own SK. By the end you will have checked authentication, sent a piece of audio and saved the model's reply. Updated 2026-12-06.</p>
+<p>Use a WebSocket client that can send JSON events and binary PCM audio. The Python example below handles both.</p>
+<h2 id="get-sk">Create your SK</h2>
+<ol><li>Open the <a href="./">AmphionLive web app</a> on the server you connect to and sign in with your account.</li><li>Go to Settings › Account › API / SK, enter a name, choose an expiry of 7, 30, 90 or 365 days and click Create SK.</li><li>Copy and save it right away. The SK is shown only once: after you leave the page or hide it, it cannot be viewed again. If you lose it, revoke it and create a new one.</li></ol>
+<p>Use your SK as the Bearer credential for API requests. Revoke it from the same account if you lose it.</p>
+<h2 id="connection">Connection details</h2>
+<div class="guide-table"><table><thead><tr><th><p>Setting</p></th><th><p>Value</p></th></tr></thead><tbody>
+<tr><td><p>Base URL</p></td><td><p>https://your-server.example/v1</p></td></tr>
+<tr><td><p>Model ID</p></td><td><p>Any ID returned by GET /v1/models; omit it to use the server default</p></td></tr>
+<tr><td><p>Model list</p></td><td><p>GET /v1/models</p></td></tr>
+<tr><td><p>Realtime voice URL</p></td><td><p>wss://your-server.example/v1/realtime</p></td></tr>
+<tr><td><p>Authentication header</p></td><td><p>Authorization: Bearer &lt;SK&gt;</p></td></tr>
+<tr><td><p>Audio format</p></td><td><p>Input: 16 kHz, mono, PCM16 little-endian. Output: 48 kHz, mono, PCM16 little-endian.</p></td></tr>
+<tr><td><p>Protocol</p></td><td><p>Bidirectional WebSocket. Omit the audio subprotocol to stream raw PCM.</p></td></tr>
+</tbody></table>
+</div><p>Without a model query, the realtime endpoint uses the server’s default model. On a running server this page shows its own address in place of your-server.example. Keep the SK on your backend and out of URLs and logs.</p>
+<h2 id="authentication">Check authentication first</h2>
+<p>These commands work on macOS, Linux and Windows WSL and need Python 3.10+ and curl. Set up a separate environment first, then enter the SK through a hidden prompt so the real key stays out of your shell history:</p>
+<div class="guide-code"><pre lang="bash"><code>python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install 'websockets&gt;=15,&lt;16' 'python-socks[asyncio]&gt;=2.4,&lt;3'
+export LIVECODE_BASE_URL=https://your-server.example/v1
+export LIVECODE_API_KEY="$(python -c 'import getpass; print(getpass.getpass("AmphionLive-1.0 SK: "))')"
+curl --fail-with-body "$LIVECODE_BASE_URL/models" \
+  -H "Authorization: Bearer $LIVECODE_API_KEY"</code></pre>
+<button type="button" class="copy-btn" title="Copy code" aria-label="Copy code" data-copy><span data-icon="copy"></span></button></div><p>A successful response (HTTP 200) lists the accessible model, endpoint and audio formats. The Python client connects to the default realtime endpoint.</p>
+<h2 id="audio-example">Make one audio call</h2>
+<p>Prepare a question.wav of your own: 16 kHz, mono, PCM16 WAV, up to 5 minutes long. The example reads the file; it does not open the microphone or play anything back.</p>
+<div class="guide-code"><pre lang="bash"><code>curl -fSLO https://your-server.example/app/realtime_client.py
+python realtime_client.py question.wav --output reply.wav</code></pre>
+<button type="button" class="copy-btn" title="Copy code" aria-label="Copy code" data-copy><span data-icon="copy"></span></button></div><p>Expected result: the terminal prints Connected, prints the reply text when reply.done arrives, and ends with Saved: reply.wav. The output is a 48 kHz mono PCM16 WAV you can check in any player. If the output path already exists, the example refuses to overwrite it; pick another file name.</p>
+<p>By default the example appends 15 seconds of silence to receive the answer. That is the listening window, not the time to the first response. For long replies use --tail-seconds 30; with too short a tail the reply may be cut off. It depends only on websockets and on python-socks (for networks behind a SOCKS proxy), and needs no local GPU or model weights.</p>
+<div class="guide-code"><pre lang="bash"><code>python realtime_client.py question.wav --output reply-long.wav --tail-seconds 30</code></pre>
+<button type="button" class="copy-btn" title="Copy code" aria-label="Copy code" data-copy><span data-icon="copy"></span></button></div><p>If your audio is in another format, convert it with the tools you already have; with FFmpeg:</p>
+<div class="guide-code"><pre lang="bash"><code>ffmpeg -i input.wav -ar 16000 -ac 1 -c:a pcm_s16le question.wav</code></pre>
+<button type="button" class="copy-btn" title="Copy code" aria-label="Copy code" data-copy><span data-icon="copy"></span></button></div>
+<h2 id="system-prompt">Set the system prompt</h2>
+<p>Leave <code>instructions</code> and <code>base_prompt</code> out of <code>session.start</code> to use the prompt the server is configured with. To set the whole system message yourself, pass its text as <code>instructions</code> with <code>base_prompt: false</code>. With <code>show_prompt: true</code>, <code>session.ready</code> returns the effective <code>system_prompt</code>, <code>model</code>, <code>voice</code> and <code>tools</code>; record them with your results.</p>
+<div class="guide-code"><pre lang="json"><code>{"type": "session.start", "mode": "qa", "greeting": false, "show_prompt": true, "instructions": "Respond as the speaker's friend.", "base_prompt": false}</code></pre>
+<button type="button" class="copy-btn" title="Copy code" aria-label="Copy code" data-copy><span data-icon="copy"></span></button></div>
+<p>The Python example takes the same text with <code>--system-prompt</code> and checks the server’s echo before it streams audio. <code>--timeline</code> writes session settings, send times and output packet arrival times to a JSONL file for turn-timing measurements.</p>
+<h2 id="tools">Define available tools</h2>
+<p>Send the following JSON as the first WebSocket message. Select <code>mode: "delegation"</code> for tool calling. Each entry in <code>session_tools</code> has a unique <code>name</code>, a <code>description</code> and a JSON Schema object in <code>parameters</code>. Pass these definitions directly in the array. This example keeps only the client’s order lookup by excluding the built-in tools with <code>without_tools</code>. A client that handles its own tools can omit <code>agent_id</code>.</p>
+<div class="guide-code"><pre lang="json"><code>{
+  "type": "session.start",
+  "mode": "delegation",
+  "greeting": false,
+  "show_prompt": true,
+  "instructions": "You answer calls for a store. Look up an order before discussing its status.",
+  "base_prompt": false,
+  "session_tools": [
+    {
+      "name": "lookup_order",
+      "description": "Look up an order by its order number.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "description": "Order number supplied by the caller."
+          }
+        },
+        "required": [
+          "order_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "without_tools": [
+    "delegate",
+    "memory"
+  ]
+}</code></pre>
+<button type="button" class="copy-btn" title="Copy code" aria-label="Copy code" data-copy><span data-icon="copy"></span></button></div>
+<p>Wait for <code>session.ready</code> and inspect <code>tools</code> to verify the active schemas. When a <code>tool_call</code> arrives, read its <code>name</code> and <code>arguments</code>. Match the registered name, parse and validate the argument values against its schema (values can arrive as strings), then execute the handler in your client. For example, a call can contain these fields:</p>
+<div class="guide-code"><pre lang="json"><code>{"type":"tool_call","name":"lookup_order","arguments":{"order_id":"NW-1234"}}</code></pre>
+<button type="button" class="copy-btn" title="Copy code" aria-label="Copy code" data-copy><span data-icon="copy"></span></button></div>
+<p>Send the actual result back on the same socket as <code>input.text</code> with <code>role: "tool"</code>. Serialize structured results into the <code>text</code> string. This example shows a successful lookup. Continue sending audio or silence while reading the model’s spoken reply.</p>
+<div class="guide-code"><pre lang="json"><code>{"type": "input.text", "role": "tool", "text": "{\"found\":true,\"order_id\":\"NW-1234\",\"status\":\"delivered\"}"}</code></pre>
+<button type="button" class="copy-btn" title="Copy code" aria-label="Copy code" data-copy><span data-icon="copy"></span></button></div>
+<p>To change tools mid-call, first check that <code>session.ready.session_update</code> includes <code>session_tools</code>. Send <code>session.update</code> with the complete replacement <code>session_tools</code> array and any <code>without_tools</code> exclusions, then wait for <code>session.updated</code>. The tool-only example above runs entirely in your client. Attaching a server executor to handle <code>delegate</code> additionally requires its authorized <code>agent_id</code>.</p>
+<h2 id="integration">Build it into your client</h2>
+<ol><li>Connect to the realtime voice URL with the Bearer header and send the session.start below.</li><li>On queue, keep waiting. Send audio only after session.ready arrives and its sample rates match.</li><li>Every 20 ms, send 640 bytes of 16 kHz PCM16, and keep reading the binary audio and JSON events coming back. The audio has no WAV header.</li><li>Read the delta field of each reply.text event and the text field of reply.done. On yield, a realtime player should drop any old audio it has not played yet.</li><li>After the user stops talking, keep sending silence and keep reading. To finish, send session.end and wait for session.closed or for the connection to close.</li></ol>
+<div class="guide-code"><pre lang="json"><code>{"type":"session.start","mode":"qa"}</code></pre>
+<button type="button" class="copy-btn" title="Copy code" aria-label="Copy code" data-copy><span data-icon="copy"></span></button></div><p>A browser's native WebSocket cannot set an Authorization header. First call POST /auth/ws-ticket with the Bearer header and the body {}, then connect to the URL below. A ticket works once and for 60 seconds, and cross-origin browsers are allowed only from the origins the service is configured for.</p>
+<div class="guide-code"><pre lang="text"><code>wss://your-server.example/v1/realtime?ticket=&lt;one-time ticket&gt;</code></pre>
+<button type="button" class="copy-btn" title="Copy code" aria-label="Copy code" data-copy><span data-icon="copy"></span></button></div><p>Never put a long-lived SK in a browser bundle. For browser integrations, use the signed-in user's session, or keep the SK on your own back end and have it issue tickets. The Python audio example uses QA mode. See <a href="#tools">Define available tools</a> to run tools in your own client.</p>
+<h2 id="troubleshooting">When something goes wrong</h2>
+<div class="guide-table"><table><thead><tr><th><p>What you see</p></th><th><p>What to do</p></th></tr></thead><tbody>
+<tr><td><p>HTTP 401</p></td><td><p>Check the Authorization: Bearer header, whether the SK has expired or been revoked, and whether the account is disabled.</p></td></tr>
+<tr><td><p>HTTP 403</p></td><td><p>Sign in to your own account to manage keys; for browser requests check the allowed origins. An SK cannot manage the account.</p></td></tr>
+<tr><td><p>400 Unknown model</p></td><td><p>Use the realtime URL from section 2. If you set a model query explicitly, use an ID from GET /v1/models.</p></td></tr>
+<tr><td><p>HTTP 503 / queue</p></td><td><p>The model is not ready or is busy. On queue, keep waiting; if the connection is refused, try again later.</p></td></tr>
+<tr><td><p>user_limit / daily_limit</p></td><td><p>Close the account's other sessions, or ask an administrator to raise the account's quota.</p></td></tr>
+<tr><td><p>Connected but no sound</p></td><td><p>Send session.start first and wait for ready; check the audio format, that audio goes out in real time while you keep reading, and the silent tail.</p></td></tr>
+<tr><td><p>Output file already exists</p></td><td><p>The example does not overwrite files; use a new --output file name.</p></td></tr>
+</tbody></table>
+</div><p>For support, include the time of the request, status code and event type. Remove credentials before sharing logs. Calls follow the recording policy of the server you connect to.</p>
+
+      <footer>AmphionLive-1.0 · <a href="api-guide.zh-CN.html" hreflang="zh-CN" lang="zh-CN">中文版</a></footer>
+    </main>
+  </div>
+  <p id="guide-copy-status" class="guide-copy-status" role="status" hidden></p>
+</body>
+</html>

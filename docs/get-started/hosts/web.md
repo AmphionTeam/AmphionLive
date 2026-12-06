@@ -156,6 +156,11 @@ the browser client and the hosts on your computer:
    sends the key on the page's behalf. The browser never holds it, and the page's own cookies
    and Origin are not passed on. The hosts read the same settings.
 
+The same page serves two pages for this setup. `api-guide.html` (Chinese: `api-guide.zh-CN.html`,
+picked by the page's language switch) is the developer guide for calling the realtime API with an SK.
+It shows the server's own address in its examples, and `realtime_client.py` beside it is the Python
+example it uses. `device/` is where a signed-in user approves `/live login` from Pi on a computer.
+
 The **OpenAI Realtime** and **ChatGPT voice login** cards are for the terminal hosts. A click makes
 the hosts use one: OpenAI Realtime asks for its key (saved as `LIVECODE_REALTIME_API_KEY`) and
 model first, and ChatGPT voice needs Codex CLI signed in with `codex login`. The page itself keeps

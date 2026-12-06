@@ -43,7 +43,7 @@
  *   then open http://localhost:8790/app/  (localhost counts as a secure context, so the mic works)
  *
  * Behaviour: serves this directory at /app/; GET /healthz (Bearer or access_token) 200/401/503;
- * WebSocket at / with ?ticket= (one-time, from POST /auth/ws-ticket) or ?access_token= (an lck_ key or the legacy
+ * WebSocket at / (or /v1/realtime, with Authorization: Bearer <SK> as well) with ?ticket= (one-time, from POST /auth/ws-ticket) or ?access_token= (an lck_ key or the legacy
  * --token). /auth/*: the phase A contract written at the top of auth.js (invites LC-TEST-0001..3, device code
  * WDJB-MJHT, refresh cookie lc_refresh on Path=/auth); --no-auth-api answers 404 there, like today's gateway. The microphone is the clock: one 80 ms frame per 1280 samples received.
  * When the user speaks and then pauses ~0.6 s, it "replies": echoes the utterance back (16 -> 48 kHz) or, if it
@@ -1395,7 +1395,10 @@ class MockAuth {
   }
 
   /** WebSocket credential: a one-time ticket, or a key / legacy token as access_token. */
-  socketUser(url) {
+  socketUser(url, authorization) {
+    // Server clients (the guide's realtime_client.py) send Authorization: Bearer <SK>, as the gateway accepts.
+    const bearer = /^Bearer (\S+)$/.exec(authorization ?? '')?.[1];
+    if (bearer) return this.who(bearer);
     const ticket = url.searchParams.get('ticket');
     if (ticket) {
       const entry = this.tickets.get(ticket);
@@ -1510,9 +1513,10 @@ export async function startMockServer(overrides = {}) {
     const reject = (status, text) => {
       raw.end(`HTTP/1.1 ${status} ${text}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
     };
-    if (new URL(req.url, 'http://x').pathname !== '/') return reject(404, 'Not Found');
     const wsUrl = new URL(req.url, 'http://x');
-    const wsUser = authority.socketUser(wsUrl)
+    // '/' for the page; '/v1/realtime', the endpoint GET /v1/models advertises, for API clients.
+    if (wsUrl.pathname !== '/' && wsUrl.pathname !== '/v1/realtime') return reject(404, 'Not Found');
+    const wsUser = authority.socketUser(wsUrl, req.headers.authorization)
       ?? (options.anonymousWs && !wsUrl.searchParams.has('ticket') && !wsUrl.searchParams.has('access_token') ? 'u_local' : undefined);
     if (!wsUser) {
       stats.refusedAuth += 1;

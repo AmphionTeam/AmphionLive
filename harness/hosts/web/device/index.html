@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Approve a device · AmphionLive-1.0</title>
+  <meta name="theme-color" content="#F8F9FB">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="../icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="../app.css">
+  <script type="module" src="../device.js"></script>
+</head>
+<body>
+<main class="app">
+  <section class="view view-device">
+    <div class="stack-10">
+      <div class="eyebrow" data-i18n="eyebrow">Device approval</div>
+      <h1 id="title" class="h1-26" data-i18n="title">Let Pi on your computer use your voice service?</h1>
+    </div>
+
+    <div id="codeCard" class="code-card">
+      <div id="codeHint" class="label">Check that this matches the code in your computer's terminal</div>
+      <div id="userCode" class="user-code">—</div>
+      <form id="codeForm" class="row-10" autocomplete="off" hidden>
+        <input id="codeInput" class="input mono" placeholder="XXXX-XXXX" aria-label="Code" data-i18n-aria-label="codeLabel" autocapitalize="characters" spellcheck="false" maxlength="12">
+        <button type="submit" class="btn btn-quiet btn-52" data-i18n="ok">OK</button>
+      </form>
+    </div>
+
+    <div id="details" class="kv">
+      <div><span data-i18n="client">Client</span><span id="client" data-i18n="piClient">Pi · AmphionLive-1.0 plugin</span></div>
+      <div><span data-i18n="account">Account</span><span id="account">—</span></div>
+      <div><span data-i18n="scope">Access</span><span data-i18n="scopeValue">Voice conversations</span></div>
+      <div><span data-i18n="validity">Valid for</span><span data-i18n="validityValue">30 days; you can revoke it at any time</span></div>
+    </div>
+
+    <p id="message" class="error-text" role="alert" hidden></p>
+    <div class="grow"></div>
+
+    <div id="actions" class="stack-12">
+      <button id="approve" type="button" class="btn btn-primary btn-56" data-i18n="approve">Approve</button>
+      <button id="deny" type="button" class="btn btn-outline" data-i18n="deny">Deny</button>
+      <p class="note" data-i18n="denyNote">If you did not just start this on your own computer, click Deny.</p>
+    </div>
+    <div id="loginActions" class="stack-12" hidden>
+      <a id="loginLink" class="btn btn-primary btn-56" href="../" data-i18n="signIn">Sign in to continue</a>
+      <p class="note" data-i18n="signInNote">Sign in to your AmphionLive-1.0 account first to approve this computer.</p>
+    </div>
+    <div id="doneActions" class="stack-12" hidden>
+      <a id="openVoice" class="btn btn-primary btn-56" href="../" data-i18n="openVoice">Open AmphionLive-1.0 voice</a>
+      <p id="openVoiceNote" class="note" hidden data-i18n="openVoiceNote">You can also talk to the assistant by voice on this device now.</p>
+    </div>
+  </section>
+</main>
+</body>
+</html>
