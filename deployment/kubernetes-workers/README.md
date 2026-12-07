@@ -9,9 +9,9 @@ GPU Worker 在 Kubernetes Pod 中运行。主容器包含 GPU 模型、CPU Harne
 - 已加入集群的 NVIDIA GPU 节点、驱动、Container Toolkit 与 NVIDIA device plugin；Pod 通过 `nvidia.com/gpu: 1` 分配 GPU。
 - Kubernetes 版本支持原生 sidecar（本模板使用 `initContainers[].restartPolicy: Always`）。它保证主容器完成排空后再停止 controller 和 Workspace。
 - 已发布且包含模型运行环境、CPU Harness 和 Supervisor 的 GPU Worker 镜像；把所有 `example.com/amphionlive-worker:replace-with-reviewed-digest` 替换为已验收 digest。
-- 独立 CPU controller/Workspace 镜像：用 `gateway/hosted/Dockerfile.controller` 构建，并替换 `example.com/amphionlive-worker-controller:replace-with-reviewed-digest`。该 CPU 镜像包含 Kubernetes backend、Workspace HTTP 和 demo seeds；初始化、controller、Workspace 均使用它，只有模型主容器使用 GPU 镜像。
+- 独立 CPU controller/Workspace 镜像：模板已固定已发布 digest，构建文件为 `gateway/hosted/Dockerfile.controller`。该 CPU 镜像包含 Kubernetes backend、Workspace HTTP 和 demo seeds；初始化、controller、Workspace 均使用它，只有模型主容器使用 GPU 镜像。
 - GPU 节点必须存在 `runsc` RuntimeClass 对应的 gVisor 安全运行时；仅有这个名称对象还不代表节点已安装运行时，必须实机验收。模板不回退到普通 runc。
-- 独立 DSH 镜像，在 `worker-settings` 的 `controller.json.image` 中替换示例引用；镜像内工作目录应映射到 `/run/livecode/workspace`。
+- 独立 DSH 镜像：模板已固定与现有 H20 完全相同的已发布镜像 digest；镜像内工作目录应映射到 `/run/livecode/workspace`。
 - 在 `amphionlive-workers` 命名空间准备 `worker-private` Secret：`registry-token`、`management-token`、`provider-key`。凭证正文不能写进模板或 Git。
 - 准备只读镜像拉取 Secret `worker-image-pull`，它与节点 Registry Token 不是同一个凭证。
 - 准备 `model-runtime-config` ConfigMap 的 `model.yaml`；模型路径使用容器挂载后的 `/models/...`。
@@ -21,6 +21,8 @@ GPU Worker 在 Kubernetes Pod 中运行。主容器包含 GPU 模型、CPU Harne
 - 网关必须能路由到 GPU Pod IP，GPU Pod 必须能访问 `liveapi.amphiondev.com:443`。跨集群时配置实际 VPN/专线/受限 TLS 入口，DNS 不会创建路由。
 
 不要把模型、Provider 密钥、注册密钥或拉取凭证塞进镜像。
+
+已发布镜像及镜像内检查结果见 [镜像回执](IMAGE-RECEIPT.json)。GPU Worker 镜像仍在构建，模型主容器占位引用需等待其发布。
 
 ## 检查与应用
 
