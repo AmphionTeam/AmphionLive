@@ -13,6 +13,11 @@
 [![][platform-shield]][platform-link]
 [![][node-shield]][node-link]
 
+[![在 Colab 打开 0.6B 演示](https://img.shields.io/badge/Colab-0.6B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1Ctn2kKpNwNw8SevvAV_IpPmnAfleW3Nd)
+[![在 Colab 打开 1.7B 演示](https://img.shields.io/badge/Colab-1.7B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B)
+[![在 Colab 打开 4B 演示](https://img.shields.io/badge/Colab-4B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_)
+[![在 Colab 打开 9B 演示](https://img.shields.io/badge/Colab-9B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1Ihn_uanQWoD81HnuVD_qUwmzSpUUW55_)
+
 AmphionLive 是 [Amphion][amphion-link]（开源音频、音乐与语音生成工具包）的一部分。
 
 请打开下方视频的声音，听听演示中的对话。
@@ -26,19 +31,6 @@ AmphionLive 是一套开源的全双工语音智能体方案：
 - **研究者**可以拿到 AmphionLive-1.0：0.6B 到 9B 的全双工语音模型，以及训练它们的 5.58 万小时数据集 EmiliaDuplex（即将发布）。
 - **开发者**可以给已经在用的编程智能体加上语音：Claude Code、Codex CLI、[Pi][pi-link]（终端编程智能体）和 [DSH](docs/get-started/hosts/dsh.md)（DeepSeek Harness，桌面编程智能体）。智能体干活时你可以一直说话、随时打断，做完后听到一句话的总结。
 
-## 在 Colab 里实时通话
-
-选择一个笔记本，运行所有单元格，再点击 **Start call** 开始对话。AmphionLive 说话时，你可以随时打断。模型在 Colab 分配的 GPU 上进行推理。要在免费 T4 上体验工具调用，打开 **4B** 笔记本，取消可选单元格中模拟工具设置的注释并运行该单元格，再运行最后一个单元格，试着问“For Tokyo, please use the weather tool to check today’s forecast.”或“What’s on my calendar today?”，就能看到模拟工具调用并听到结果。
-
-在最后一个单元格选择 **Robot Yard**，试着说“让机器人向右走一步”。也可以在 **Voice Cloning** 里切换预设声音，给中文或英文模拟商店打电话点餐，或通过语音浏览 4Hz 的网页快照。每个场景都有示例说法，无需配置编程后端或服务密钥。挂断后即可切换场景。
-
-| Colab 运行时 | 模型 | 笔记本 |
-| --- | --- | --- |
-| 免费版 · T4 | 0.6B | [![在 Colab 打开 0.6B 演示](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1Ctn2kKpNwNw8SevvAV_IpPmnAfleW3Nd) |
-| 免费版 · T4 | 1.7B | [![在 Colab 打开 1.7B 演示](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B) |
-| 免费版 · T4（NF4）或付费版 · L4（非量化） | 4B | [![在 Colab 打开 4B 演示](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_) |
-| 付费版 · A100（至少 31 GiB 可用显存） | 9B | [![在 Colab 打开 9B 演示](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1Ihn_uanQWoD81HnuVD_qUwmzSpUUW55_) |
-
 ## 动态
 
 - **2026-12** AmphionLive-1.0 在 Hugging Face 发布，共四个尺寸：[9B][model-9b]、[4B][model-4b]、[1.7B][model-1.7b]、[0.6B][model-0.6b]。技术报告和 EmiliaDuplex 数据集即将发布。
@@ -49,42 +41,11 @@ AmphionLive 是一套开源的全双工语音智能体方案：
 - **训练轻量、数据开放、即可部署**：每个模型都从公开的文本大模型出发（Qwen3 或 MiMo，见[模型](#模型)），只需投影层对齐、ASR 训练和 LoRA 微调三个轻量阶段即可具备全双工能力。训练数据 EmiliaDuplex（5.58 万小时、十种语言的双声道对话，涵盖日常对话、委派、工具调用、插话和真实声学环境）将完整开源。模型可以用我们的批处理服务或 SGLang-Omni 部署在 NVIDIA GPU 上，也可以在 Apple Silicon Mac 上离线运行。
 - **接入你的编程智能体和工作流**：需求用你的原话交给智能体，过程中简短播报进度，可以随时改需求或取消；说话时代码和 diff 留在屏幕上。一个配置页统一设置所有智能体和语音模型；浏览器客户端不接智能体也能在手机或电脑上使用。
 
-## 评测结果
-
-所有数字都是我们自己测的。我们的模型采用实时回放：评测音频像真实通话一样实时送入，延迟按播放端计时，也就是来电者实际听到的时间。各系统的完整设置见技术报告（即将发布）。
-
-**轮次切换与打断**（Full-Duplex-Bench v1.0 和 v1.5）：
-
-| 系统 | 接话 (%) ↑ | 接话延迟 (s) ↓ | 停顿处抢话 (%) ↓ | 回应打断 (%) ↑ | 停止延迟 (s) ↓ | 附和声中继续说 (%) ↑ |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **AmphionLive-1.0-9B** | 99.2 | 1.00 | 37.5 | 87.5 | 1.18 | 99.0 |
-| **AmphionLive-1.0-4B** | 100.0 | 1.02 | 30.6 | 86.0 | 0.99 | 92.9 |
-| **AmphionLive-1.0-1.7B** | 99.2 | 1.00 | 40.3 | 86.5 | 1.09 | 94.9 |
-| **AmphionLive-1.0-0.6B** | 100.0 | 0.96 | 37.5 | 63.0 | 0.97 | 77.6 |
-| Moshi | 59.7 | 0.27 | 100.0 | 60.0 | 1.76 | 8.2 |
-| PersonaPlex-7B | 86.6 | 0.63 | 38.9 | 93.0 | 0.75 | 69.4 |
-| Freeze-Omni | 32.8 | 1.13 | 45.4 | 88.5 | 0.37 | 57.1 |
-| MiniCPM-o 4.5 | 87.4 | 2.44 | 42.6 | 73.5 | 2.60 | 87.8 |
-| Fun-Audio-Chat-8B + VAD | 99.2 | 2.40 | 17.6 | 90.0 | 0.42 | 25.5 |
-| Gander | 67.2 | 3.74 | 3.7 | 53.0 | 2.72 | 92.9 |
-| StepAudio 3 Realtime（API） | 99.2 | 1.88 | 16.7 | 78.0 | 1.53 | 81.6 |
-| Qwen-Audio-3.1 Realtime Plus（API） | 100.0 | 1.10 | 8.3 | 96.0 | 0.36 | 32.7 |
-
-停顿取自真实 CANDOR 对话中的 216 处句中停顿。在真实录音上，首次回复的中位延迟为 1.60 s（9B）和 1.64 s（4B）。
-
-**工具调用**（Full-Duplex-Bench v3）：100 条语音请求，所有系统使用同一个评判模型；需要调用全部预期工具、没有多余调用且参数正确才算通过。
-
-| 系统 | 设置 | Pass@1（共 100）↑ |
-| --- | --- | ---: |
-| **AmphionLive-1.0-9B** | 实时 | 60 |
-| **AmphionLive-1.0-4B** | 实时 | 39 |
-| **AmphionLive-1.0-1.7B** | 实时 | 30 |
-| **AmphionLive-1.0-0.6B** | 实时 | 0 |
-| StepAudio 3 Realtime（API） | 实时 | 66 |
-| Fun-Audio-Chat-8B | 离线，轮流对话 | 64 |
-| Qwen-Audio-3.1 Realtime Plus（API） | 实时 | 31 |
-| Gander | 离线 | 24 |
-| Realtime-Venus-Audio | 离线 | 22 |
+<p align="center">
+  <img src="docs/assets/amphionlive-benchmark-comparison.png" alt="AmphionLive-1.0-9B 与其他系统在实时接话延迟、独立工具调用，以及委派和独立模式下的 τ-Voice 评测中的对比。" />
+  <br>
+  <sub>AmphionLive 技术报告图 1。† 表示已发表的数值。</sub>
+</p>
 
 ## 快速开始
 

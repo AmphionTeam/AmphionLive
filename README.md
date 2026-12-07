@@ -15,6 +15,11 @@ Open full-duplex speech models, training data and a voice harness for Claude Cod
 [![][platform-shield]][platform-link]
 [![][node-shield]][node-link]
 
+[![Open the 0.6B demo in Colab](https://img.shields.io/badge/Colab-0.6B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1Ctn2kKpNwNw8SevvAV_IpPmnAfleW3Nd)
+[![Open the 1.7B demo in Colab](https://img.shields.io/badge/Colab-1.7B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B)
+[![Open the 4B demo in Colab](https://img.shields.io/badge/Colab-4B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_)
+[![Open the 9B demo in Colab](https://img.shields.io/badge/Colab-9B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1Ihn_uanQWoD81HnuVD_qUwmzSpUUW55_)
+
 Part of [Amphion][amphion-link], the open-source toolkit for audio, music and speech generation.
 
 Unmute the video below to hear the demo.
@@ -30,19 +35,6 @@ AmphionLive is an open stack for full-duplex voice agents:
 - **Developers** get voice for the coding agents they already use: Claude Code, Codex CLI, [Pi][pi-link] (a terminal
   coding agent) and [DSH](docs/get-started/hosts/dsh.md) (DeepSeek Harness, a desktop one). Keep talking while the
   agent works, interrupt any time, and hear a one-sentence summary when it is done.
-
-## Try a live voice call in Colab
-
-Choose a notebook, run the cells, and press **Start call**. You can interrupt AmphionLive while it speaks. Each notebook runs its model on your assigned GPU. For a tool demo on a free T4, open **4B**, uncomment and run the optional mock-tools cell, then run the final cell and say “For Tokyo, please use the weather tool to check today’s forecast.” or “What’s on my calendar today?” to see a mock tool call and hear its result.
-
-In the last cell, choose **Robot Yard** and say “Move the robot one step to the right,” try a preset in **Voice Cloning**, or order from an English or Chinese mock store. You can also browse the saved 4Hz website by voice. Each scene shows a suggested phrase and runs without a coding backend or service credentials. Hang up to switch scenes.
-
-| Colab runtime | Model | Notebook |
-| --- | --- | --- |
-| Free · T4 | 0.6B | [![Open the 0.6B demo in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1Ctn2kKpNwNw8SevvAV_IpPmnAfleW3Nd) |
-| Free · T4 | 1.7B | [![Open the 1.7B demo in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B) |
-| Free · T4 (NF4) or paid · L4 (dense) | 4B | [![Open the 4B demo in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_) |
-| Paid · A100 (at least 31 GiB free) | 9B | [![Open the 9B demo in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/drive/1Ihn_uanQWoD81HnuVD_qUwmzSpUUW55_) |
 
 ## News
 
@@ -65,46 +57,11 @@ In the last cell, choose **Robot Yard** and say “Move the robot one step to th
   page configures every agent and the voice model at once, and the browser client works on a phone or laptop with no
   agent at all.
 
-## Results
-
-All numbers are our own measurements. Our models run in realtime replay: the benchmark audio streams in as a live call
-would, and latency is timed at playback, the way a caller hears it. The technical report (coming soon) gives the full
-setup for every system.
-
-**Turn-taking and interruptions** on Full-Duplex-Bench v1.0 and v1.5:
-
-| System | Takes its turn (%) ↑ | Turn latency (s) ↓ | Jumps in at pauses (%) ↓ | Responds to interruptions (%) ↑ | Stop latency (s) ↓ | Talks on through backchannels (%) ↑ |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **AmphionLive-1.0-9B** | 99.2 | 1.00 | 37.5 | 87.5 | 1.18 | 99.0 |
-| **AmphionLive-1.0-4B** | 100.0 | 1.02 | 30.6 | 86.0 | 0.99 | 92.9 |
-| **AmphionLive-1.0-1.7B** | 99.2 | 1.00 | 40.3 | 86.5 | 1.09 | 94.9 |
-| **AmphionLive-1.0-0.6B** | 100.0 | 0.96 | 37.5 | 63.0 | 0.97 | 77.6 |
-| Moshi | 59.7 | 0.27 | 100.0 | 60.0 | 1.76 | 8.2 |
-| PersonaPlex-7B | 86.6 | 0.63 | 38.9 | 93.0 | 0.75 | 69.4 |
-| Freeze-Omni | 32.8 | 1.13 | 45.4 | 88.5 | 0.37 | 57.1 |
-| MiniCPM-o 4.5 | 87.4 | 2.44 | 42.6 | 73.5 | 2.60 | 87.8 |
-| Fun-Audio-Chat-8B + VAD | 99.2 | 2.40 | 17.6 | 90.0 | 0.42 | 25.5 |
-| Gander | 67.2 | 3.74 | 3.7 | 53.0 | 2.72 | 92.9 |
-| StepAudio 3 Realtime (API) | 99.2 | 1.88 | 16.7 | 78.0 | 1.53 | 81.6 |
-| Qwen-Audio-3.1 Realtime Plus (API) | 100.0 | 1.10 | 8.3 | 96.0 | 0.36 | 32.7 |
-
-Pauses are the 216 mid-turn pauses of real CANDOR conversations. On real-world recordings, the median first reply
-arrives after 1.60 s (9B) and 1.64 s (4B).
-
-**Tool calling** on Full-Duplex-Bench v3: 100 spoken requests, the same judge for every row, and a pass needs every
-expected call, no extra call and correct arguments.
-
-| System | Setting | Pass@1 (of 100) ↑ |
-| --- | --- | ---: |
-| **AmphionLive-1.0-9B** | Realtime | 60 |
-| **AmphionLive-1.0-4B** | Realtime | 39 |
-| **AmphionLive-1.0-1.7B** | Realtime | 30 |
-| **AmphionLive-1.0-0.6B** | Realtime | 0 |
-| StepAudio 3 Realtime (API) | Realtime | 66 |
-| Fun-Audio-Chat-8B | Offline, turn-based | 64 |
-| Qwen-Audio-3.1 Realtime Plus (API) | Realtime | 31 |
-| Gander | Offline | 24 |
-| Realtime-Venus-Audio | Offline | 22 |
+<p align="center">
+  <img src="docs/assets/amphionlive-benchmark-comparison.png" alt="AmphionLive-1.0-9B compared with reference systems on live turn latency, standalone tool use, and τ-Voice in delegation and standalone settings." />
+  <br>
+  <sub>Figure 1 from the AmphionLive technical report. † indicates a published value.</sub>
+</p>
 
 ## Get started
 
