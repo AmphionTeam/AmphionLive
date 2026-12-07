@@ -94,7 +94,8 @@ def main():
         log = (runtime / f'{name}.log').open('ab', buffering=0)
         os.chmod(log.name, 0o600)
         logs.append(log)
-        child = subprocess.Popen(command, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
+        child = subprocess.Popen(command, cwd=ROOT / 'model_serving' if name == 'model' else ROOT,
+                                 env=env, stdin=subprocess.DEVNULL,
                                  stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         children.append(child)
         return child

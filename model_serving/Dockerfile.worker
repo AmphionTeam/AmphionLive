@@ -1,0 +1,31 @@
+# Build from the repository root. No checkpoint or credential belongs in this image.
+ARG BASE_IMAGE=public.ecr.aws/docker/library/python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+FROM ${BASE_IMAGE}
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      git build-essential pkg-config libsndfile1 ffmpeg ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /opt/amphionlive
+COPY model_serving/requirements.txt model_serving/requirements-nemo.txt model_serving/constraints.txt /opt/requirements/
+RUN python -m venv /opt/model-env \
+    && /opt/model-env/bin/pip install --no-cache-dir torch==2.10.0 torchaudio==2.10.0 --index-url https://download.pytorch.org/whl/cu128 \
+    && /opt/model-env/bin/pip install --no-cache-dir -r /opt/requirements/requirements.txt -c /opt/requirements/constraints.txt \
+    && /opt/model-env/bin/pip install --no-cache-dir --no-deps 'nemo_toolkit @ git+https://github.com/NVIDIA-NeMo/Speech.git@097dfe9e2f' \
+    && /opt/model-env/bin/pip install --no-cache-dir -r /opt/requirements/requirements-nemo.txt -c /opt/requirements/constraints.txt
+COPY gateway/requirements.txt /opt/control-requirements.txt
+RUN python -m venv /opt/control-env \
+    && /opt/control-env/bin/pip install --no-cache-dir supervisor==4.3.0 -r /opt/control-requirements.txt
+RUN git clone --filter=blob:none https://github.com/rednote-hilab/dots.tts /opt/dots.tts \
+    && git -C /opt/dots.tts checkout -q b65ca71 \
+    && rm -rf /opt/dots.tts/.git
+COPY gateway /opt/amphionlive/gateway
+COPY model_serving /opt/amphionlive/model_serving
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
+    FLEXISLM_DOTS_SRC=/opt/dots.tts/src \
+    PYTHONPATH=/opt/amphionlive/model_serving \
+    NVIDIA_VISIBLE_DEVICES=all NVIDIA_DRIVER_CAPABILITIES=compute,utility
+RUN /opt/model-env/bin/python -c 'import torch, av, websockets; assert torch.__version__.split("+")[0] == "2.10.0"; assert "libopus" in av.codecs_available' \
+    && /opt/control-env/bin/python -c 'import supervisor, websockets; assert websockets.__version__ == "15.0.1"'
+STOPSIGNAL SIGTERM
+EXPOSE 8876
+ENTRYPOINT ["/opt/control-env/bin/python", "-B", "/opt/amphionlive/model_serving/scripts/container_worker.py"]
+CMD ["/run/amphionlive/worker.json"]
