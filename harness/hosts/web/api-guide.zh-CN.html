@@ -66,7 +66,7 @@ python realtime_client.py question.wav --output reply.wav</code></pre>
 <button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div>
 <p>Python 示例可用 <code>--system-prompt</code> 传入同样的原文，发送音频前会核对服务端回显。<code>--timeline</code> 会把会话设置、发送时间和输出包到达时间写入 JSONL 文件，便于测量话轮时间。</p>
 <h2 id="tools">定义可用工具</h2>
-<p>连接 WebSocket 后先发送以下 JSON。工具调用使用 <code>mode: "delegation"</code>。在 <code>session_tools</code> 数组中直接放入每个工具的唯一 <code>name</code>、<code>description</code> 和 JSON Schema 格式的 <code>parameters</code>。本例用 <code>without_tools</code> 排除内置的 <code>memory</code> 工具。<code>delegate</code> 始终和你的工具一起出现（模型训练时就是这样）：<code>without_tools</code> 里写了它会被忽略，<code>session.ready</code> 会在 <code>ignored_without_tools</code> 中列出。由客户端执行工具时可省略 <code>agent_id</code>；通话背后没有执行器时，请由客户端自己回应 <code>delegate</code> 调用（例如 <code>result failed</code>，说明这通电话无法转交任务），并在 instructions 中说明。</p>
+<p>连接 WebSocket 后先发送以下 JSON。工具调用使用 <code>mode: "delegation"</code>。在 <code>session_tools</code> 数组中直接放入每个工具的唯一 <code>name</code>、<code>description</code> 和 JSON Schema 格式的 <code>parameters</code>。本例用 <code>without_tools</code> 排除内置工具，只开放客户端的订单查询。由客户端执行工具时可省略 <code>agent_id</code>。</p>
 <div class="guide-code"><pre lang="json"><code>{
   "type": "session.start",
   "mode": "delegation",
@@ -94,6 +94,7 @@ python realtime_client.py question.wav --output reply.wav</code></pre>
     }
   ],
   "without_tools": [
+    "delegate",
     "memory"
   ]
 }</code></pre>

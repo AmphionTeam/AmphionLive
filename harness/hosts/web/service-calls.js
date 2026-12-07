@@ -37,37 +37,20 @@ export function serviceStore(id) {
   return data?.stores.find(store => store.id === id);
 }
 
-/**
- * A store's call has no computer behind it, but delegate stays in its tools block (the model was trained with delegate
- * beside a client's tools; the server keeps it whatever without_tools says). This line, after the store's own
- * instructions, says there is nobody to hand work to (as PAGE_ONLY_SITE / PAGE_ONLY_GAME in workspace-preview.js), and
- * the page answers a delegate call with "There is no computer on this call" (app.js runServiceTool).
- */
-export const SERVICE_NO_COMPUTER = {
-  en: 'There is no computer on this call to hand work to: if the store\'s tools cannot do something, tell the caller '
-    + 'briefly that it cannot be done on the phone instead of delegating.',
-  zh: '这通电话没有可以交办任务的电脑：店里的工具做不到的事，就简短告诉对方电话里办不了，不要委派。',
-};
-
-/** A store's instructions as its call sends them: its own, then the no-computer line in its language. */
-export function serviceInstructions(store) {
-  if (!store?.instructions) return '';
-  return `${store.instructions.trimEnd()}\n\n${SERVICE_NO_COMPUTER[store.lang === 'zh' ? 'zh' : 'en']}`;
-}
-
-/** A service call's system message: the store's instructions alone (base_prompt false), with no coding-assistant
- * prompt in front, as 1123v4 trains. */
+/** A service call's system message: the store's own instructions alone (base_prompt false), with no
+ * coding-assistant prompt in front, as 1123v4 trains. */
 export function servicePrompt(store) {
-  return serviceInstructions(store);
+  return store.instructions;
 }
 
 /**
- * A store's line saves nothing about its callers: the memory tool stays out of a service call (without_tools).
- * delegate cannot: a session with tools of its own always has it (the server ignores it in without_tools).
+ * A store's line saves nothing about its callers and hands nothing off: the memory and delegate tools stay out of a
+ * service call (without_tools). With delegate in, the store's model handed requests it could not serve to a computer
+ * that a store's call never has.
  */
-export const SERVICE_WITHOUT_TOOLS = ['memory'];
+export const SERVICE_WITHOUT_TOOLS = ['memory', 'delegate'];
 
-/** Every tool in the system message's tools block: the contract's (delegate, not memory), then the store's. */
+/** Every tool in the system message's tools block: the contract's (neither memory nor delegate), then the store's. */
 export function servicePromptTools(store) {
   return [...data.prompt.tools.filter(tool => !SERVICE_WITHOUT_TOOLS.includes(tool.name)), ...store.tools];
 }

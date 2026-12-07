@@ -26,9 +26,7 @@ Client to server:
                           coding-assistant prompt)
                          (show_prompt: true puts the system prompt and tools the model reads in session.ready)
                          (without_tools: contract tools to leave out of the tools block, e.g. ["memory"]; needs
-                          session_tools. "delegate" is never left out: a session with tools of its own always has
-                          it, as training had; the entry is dropped with a warning and session.ready says
-                          "ignored_without_tools": ["delegate"])
+                          session_tools)
   binary: microphone audio, PCM16 little-endian mono 16 kHz, any packet size, sent as it is captured
   {"type": "input.text", "role": "user" | "tool", "text": "..."}   read before the next frame
                          (typed text as ``[USER TEXT #n]\\n...``; backend notices as ``progress\\n...``,
@@ -409,8 +407,6 @@ class Server:
                                       **({'audio_prime_ms': 100} if getattr(self.args, 'talker_run_ahead_ms', 0) and self.talker is not None
                                          else {}),
                                       'decode': dict(self.decode_settings(overrides), yield_readout=session.yield_readout),
-                                      # without_tools entries kept anyway (delegate stays beside session tools).
-                                      **({'ignored_without_tools': list(tools.ignored)} if getattr(tools, 'ignored', ()) else {}),
                                       # show_prompt: what this session's model reads, for a demo page to display.
                                       **({'system_prompt': system, 'tools': [t['function'] for t in self.layout.tool_block(session.system_tools) or []]}
                                          if first.get('show_prompt') is True else {})}))

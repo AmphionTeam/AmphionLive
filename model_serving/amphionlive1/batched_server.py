@@ -28,11 +28,9 @@ Changing a call without hanging up (``session.update``; ``session.ready`` ``sess
 on this call: ``session_tools`` on delegation calls, ``voice`` with a Talker):
 
 - ``{"type": "session.update", "session_tools": [...], "without_tools": [...]}``: the call's own tools from now on,
-  checked as session.start's (``[]``: none of its own; ``delegate`` in without_tools is ignored, as at session.start:
-  it always stays beside a session's tools, and ``session.updated`` says ``ignored_without_tools``). At the next
-  quiet point (``long_session``, with or without ``--continuation``) the session continues in place with the new
-  tools in its prompt: ``session.continued`` reason ``tools_changed``, then
-  ``{"type": "session.updated", "session_tools": [names], "frame": f}``.
+  checked as session.start's (``[]``: none of its own). At the next quiet point (``long_session``, with or without
+  ``--continuation``) the session continues in place with the new tools in its prompt: ``session.continued`` reason
+  ``tools_changed``, then ``{"type": "session.updated", "session_tools": [names], "frame": f}``.
 - ``{"type": "session.update", "voice": "default" | "<name>"}`` (``default``: the server's own voice, --voice-ref) or
   ``"voice_sample": "<base64 16 kHz mono PCM16, 1.5-12 s>"`` (zero-shot cloning, as in session.start): the Talker
   switches between replies, then
@@ -457,8 +455,6 @@ class BatchedServer:
                                       'result_speech': True,
                                       'hold_result_until_turn_answered': hold.until_answered,
                                       'session_update': self.updates(mode),
-                                      # without_tools entries kept anyway (delegate stays beside session tools).
-                                      **({'ignored_without_tools': list(tools.ignored)} if getattr(tools, 'ignored', ()) else {}),
                                       'assistant_instructions_sha256': self.instructions_sha256,
                                       **({'account_prompt_sha256': prompt_hash} if prompt_hash else {}),
                                       'qa_assistant_prompt': self.args.qa_assistant_prompt,
