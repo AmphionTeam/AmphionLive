@@ -5,6 +5,9 @@ import os
 from pathlib import Path
 import shlex
 import sys
+import ipaddress
+import re
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -13,6 +16,20 @@ def prepare(source, model_python='/opt/model-env/bin/python', control_python='/o
     if source.stat().st_mode & 0o077:
         raise ValueError('Worker configuration must have mode 0600')
     config = json.loads(source.read_text())
+    address = os.environ.get('AMPHIONLIVE_WORKER_URL')
+    name = os.environ.get('AMPHIONLIVE_WORKER_NAME')
+    if address:
+        target = urlsplit(address)
+        if (target.scheme not in ('ws', 'wss') or target.username or target.password
+                or target.query or target.fragment or target.path != '/internal/mux'
+                or target.port is None):
+            raise ValueError('Invalid worker URL from Pod environment')
+        ipaddress.ip_address(target.hostname)
+        config['worker_url'] = address
+    if name:
+        if not re.fullmatch(r'[A-Za-z0-9._-]{1,80}', name):
+            raise ValueError('Invalid worker name from Pod environment')
+        config['name'] = name
     checkpoint = Path(config['checkpoint'])
     if not checkpoint.is_dir():
         raise ValueError('Mount the checkpoint directory before starting the worker')

@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('container_worker', ROOT / 'model_serving/scripts/container_worker.py')
@@ -25,6 +26,15 @@ class ContainerWorkerTests(unittest.TestCase):
             self.assertEqual(effective['python'], '/opt/model-env/bin/python')
             self.assertEqual(effective['control_python'], '/opt/control-env/bin/python')
             self.assertEqual(config.stat().st_mode & 0o077, 0)
+            with patch.dict('os.environ', {'AMPHIONLIVE_WORKER_URL': 'ws://10.2.3.4:8876/internal/mux',
+                                         'AMPHIONLIVE_WORKER_NAME': 'gpu-worker-abc123'}):
+                worker.prepare(source)
+                projected = json.loads((root / 'runtime/container-worker.json').read_text())
+                self.assertEqual(projected['worker_url'], 'ws://10.2.3.4:8876/internal/mux')
+                self.assertEqual(projected['name'], 'gpu-worker-abc123')
+            with patch.dict('os.environ', {'AMPHIONLIVE_WORKER_URL': 'ws://169.254.169.254/internal/mux?secret=x'}):
+                with self.assertRaisesRegex(ValueError, 'worker URL'):
+                    worker.prepare(source)
             token.chmod(0o644)
             with self.assertRaisesRegex(ValueError, 'Registry token'):
                 worker.prepare(source)
