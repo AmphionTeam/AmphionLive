@@ -49,7 +49,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install -r gateway/requirements.txt av==17.1.0
+      - run: pip install -r gateway/requirements.txt av==17.1.0 supervisor==4.3.0
       - run: python -B -m unittest discover -s gateway -p 'test_*.py'
       - run: python -B -m unittest discover -s gateway/hosted -p 'test_*.py'
       - run: PYTHONPATH=model_serving python -B -m unittest discover -s model_serving/tests -p test_opus_transport.py

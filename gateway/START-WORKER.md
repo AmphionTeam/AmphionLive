@@ -1,9 +1,11 @@
 # One-command model worker
 
-Install the model environment and download the intended checkpoint first. The
-launcher does not install dependencies, download weights, change model settings
-on another process, or stop an existing GPU service. Each runtime directory owns
-one foreground supervisor; run it under systemd for automatic process restart.
+详细中文步骤见 [GPU 部署与配置说明](GPU-DEPLOYMENT.zh-CN.md)。
+
+Prepare the private worker configuration and host GPU driver first. The bootstrap
+installs missing isolated environments and Supervisor automatically, then starts
+the model, CPU Harness and registration agent. Each runtime directory owns one
+Supervisor-managed worker; another running GPU service is never replaced.
 
 Create a private JSON configuration outside the checkout, with mode 0600:
 
@@ -53,6 +55,48 @@ by the launcher. Increase `capacity` only after verifying the actual GPU memory
 and concurrent model behavior. Default batched mode enables trusted account
 prompt handling. Explicit single mode is limited to capacity one.
 
+## Supervisor and automatic environment installation
+
+The start command bootstraps an isolated control environment with Supervisor,
+websockets and uv when missing. It installs managed Python 3.12 and reuses the
+project's pinned `setup_env.sh` for CUDA Torch, model dependencies, NeMo and
+dots.tts. Existing environment fingerprints avoid repeating installation. Use a
+dedicated model environment for this worker; do not point `python` at a shared
+production environment. The initial Linux host needs bash, curl, tar, sha256sum, git, network access
+and a working NVIDIA driver. If host Python is missing or older than 3.10, the
+entry script installs checksum-verified uv and user-local managed Python 3.12;
+it does not replace the system interpreter. The bootstrap checks the driver and
+never upgrades it or reboots the machine.
+
+A missing checkpoint is downloaded only when `model_repository` is configured
+explicitly; gated repositories still require the operator's Hugging Face
+credentials. There is no guessed model repository or silent model replacement.
+
+Supervisor runs the foreground worker launcher and automatically restarts it
+following an unexpected model/Harness failure. The launcher manages and restarts
+the registration/heartbeat agent independently without reloading a healthy GPU
+model. Start is idempotent for the same runtime directory; repeated invocation
+reports an already-running Supervisor worker.
+
+```sh
+bash model_serving/scripts/start_worker.sh /etc/amphionlive/gpu-01.json
+# Equivalent first-install entry:
+bash model_serving/scripts/install_worker.sh /etc/amphionlive/gpu-01.json
+```
+
+The generated mode-0600 Supervisor configuration and private logs live under
+`runtime_dir`. Its Unix control socket has mode 0600. Use the installed control
+Python to inspect it:
+
+```sh
+/var/lib/amphionlive/gpu-01/control-env/bin/python -m supervisor.supervisorctl -c /var/lib/amphionlive/gpu-01/supervisord.conf status
+```
+
+Supervisor allows 150 seconds for graceful stop. If the launcher cannot confirm
+drain it retains model/Harness processes; a subsequent launch refuses occupied
+ports instead of killing unrelated or active processes. Inspect component logs
+and complete recovery explicitly in that case.
+
 Gracefully stop only this worker:
 
 ```sh
@@ -63,7 +107,8 @@ Stop verifies the recorded supervisor process identity before signaling it.
 The supervisor asks its registration agent to drain, waits for gateway-tracked
 calls/cleanup, then stops its own Harness/model process groups. If drain fails or
 times out, it leaves Harness/model alive and reports an error for operator
-recovery. The old generic `stop_server.sh` is not used.
+recovery. The old generic `stop_server.sh` is not used. The stop command asks Supervisor
+to shut down and lets the foreground launcher drain its own worker.
 
 The worker URL must be reachable **from the TKE gateway pod**, not just from the
 GPU machine. Private IPs require private routing/VPN; publishing the gateway's

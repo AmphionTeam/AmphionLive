@@ -59,6 +59,7 @@ def main():
     harness_host = config['harness_host']
     for host, port in [('127.0.0.1', model_port), (harness_host, harness_port)]:
         with socket.socket() as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             probe.bind((host, port))
     token = Path(config['registry_token_file'])
     if token.stat().st_mode & 0o077 or len(token.read_text().strip()) < 32:
@@ -67,6 +68,7 @@ def main():
     if bool(tls_cert) != bool(tls_key):
         raise ValueError('harness_tls_cert and harness_tls_key must be configured together')
     python = config.get('python', sys.executable)
+    control_python = config.get('control_python', sys.executable)
     extra = config.get('model_args', [])
     if not isinstance(extra, list) or not all(isinstance(a, str) for a in extra):
         raise ValueError('model_args must be an array of arguments')
@@ -121,7 +123,7 @@ def main():
             command += ['--max-sessions', str(capacity), '--account-prompt-test']
         spawn('model', command + extra)
         ready(f'http://127.0.0.1:{model_port}/healthz')
-        harness_command = [python, 'gateway/worker_harness.py', '--host', harness_host,
+        harness_command = [control_python, 'gateway/worker_harness.py', '--host', harness_host,
               '--port', str(harness_port), '--model', f'ws://127.0.0.1:{model_port}/internal/mux',
               '--capacity', str(capacity), '--secret-file', str(token)]
         if tls_cert:
@@ -136,11 +138,18 @@ def main():
         else:
             health = config.get('harness_health_url') or f'http://{harness_host}:{harness_port}/healthz'
         ready(health)
-        registrar = spawn('registration', [python, 'gateway/register_worker.py', '--gateway', config['gateway'],
+        registration_command = [control_python, 'gateway/register_worker.py', '--gateway', config['gateway'],
             '--name', config['name'], '--url', config['worker_url'], '--capacity', str(capacity),
-            '--health-url', health, '--drain-timeout', '120'])
+            '--health-url', health, '--drain-timeout', '120']
+        registrar = spawn('registration', registration_command)
         print('Model and Harness ready; registration and heartbeats started.', flush=True)
         while not stop.wait(.5):
+            if registrar.poll() is not None and all(child.poll() is None for child in children[:2]):
+                children.remove(registrar)
+                print('Registration agent exited; restarting heartbeat agent without reloading model.', flush=True)
+                if stop.wait(5):
+                    break
+                registrar = spawn('registration', registration_command)
             if any(child.poll() is not None for child in children):
                 raise RuntimeError('Worker component exited; inspect private component logs')
     finally:

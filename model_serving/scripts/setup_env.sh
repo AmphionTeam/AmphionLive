@@ -15,7 +15,11 @@ cd "$ROOT"
 
 if [[ ! -x "$PREFIX/bin/python" ]]; then
   # conda-forge only: a fresh Miniconda refuses its default channels until their terms of service are accepted
-  "$CONDA" create -y -p "$PREFIX" --override-channels -c conda-forge python=3.12
+  if [[ "${AMPHIONLIVE_USE_VENV:-0}" == 1 ]]; then
+    "${AMPHIONLIVE_BOOTSTRAP_PYTHON:-python3}" -m venv "$PREFIX"
+  else
+    "$CONDA" create -y -p "$PREFIX" --override-channels -c conda-forge python=3.12
+  fi
 fi
 PY="$PREFIX/bin/python"
 "$PY" -m pip install --upgrade pip

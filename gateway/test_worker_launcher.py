@@ -39,6 +39,15 @@ class LauncherTests(unittest.TestCase):
             self.assertFalse((root / 'run/launcher.json').exists())
 
     def test_one_command_ready_registration_and_graceful_stop(self):
+        self.run_lifecycle(False)
+
+    def test_model_crash_exits_nonzero_after_draining_for_supervisor_restart(self):
+        self.run_lifecycle(True)
+
+    def test_heartbeat_crash_restarts_without_reloading_model(self):
+        self.run_lifecycle(False, True)
+
+    def run_lifecycle(self, crash, heartbeat_crash=False):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             fake = root / 'fake-python'
@@ -47,6 +56,10 @@ import http.server,signal,sys,os
 from pathlib import Path
 args=sys.argv[1:]
 if 'gateway/register_worker.py' in args:
+    if os.environ.get('CRASH_HEARTBEAT') == '1':
+        seen=Path(os.environ['EVENTS']+'.crashed')
+        if not seen.exists():
+            seen.write_text('once');raise SystemExit(7)
     Path(os.environ['EVENTS']).write_text('registered')
     def stop(*_):
         Path(os.environ['EVENTS']).write_text('drained')
@@ -54,6 +67,11 @@ if 'gateway/register_worker.py' in args:
     signal.signal(signal.SIGTERM,stop)
     signal.pause()
 else:
+    if '-m' in args:
+        with open(os.environ['EVENTS']+'.models','a') as f:f.write('model\\n')
+    if os.environ.get('CRASH_MODEL') == '1' and '-m' in args:
+        import threading
+        threading.Timer(2,lambda:os._exit(7)).start()
     port=int(args[args.index('--port')+1])
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
@@ -67,11 +85,11 @@ else:
             token.chmod(0o600)
             ports = [free_port(), free_port()]
             config = root / 'worker.json'
-            config.write_text(json.dumps(dict(runtime_dir=str(root / 'run'), python=str(fake),
+            config.write_text(json.dumps(dict(runtime_dir=str(root / 'run'), python=str(fake), control_python=str(fake),
                 checkpoint=str(root), registry_token_file=str(token), harness_host='127.0.0.1',
                 model_port=ports[0], harness_port=ports[1], gateway='https://gateway.example.com',
                 worker_url=f'ws://127.0.0.1:{ports[1]}/internal/mux', name='test',
-                environment={'EVENTS': str(root / 'events')}, startup_timeout=5)))
+                environment={'EVENTS': str(root / 'events'), 'CRASH_MODEL': '1' if crash else '0', 'CRASH_HEARTBEAT': '1' if heartbeat_crash else '0'}, startup_timeout=5)))
             config.chmod(0o600)
             process = subprocess.Popen([sys.executable, str(ROOT / 'model_serving/scripts/worker_launcher.py'), str(config)],
                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -82,11 +100,13 @@ else:
                         self.fail(process.communicate()[1])
                     time.sleep(.02)
                 self.assertEqual((root / 'events').read_text(), 'registered')
-                stop = subprocess.run([sys.executable, str(ROOT / 'model_serving/scripts/worker_launcher.py'), str(config), '--stop'], capture_output=True, text=True)
-                self.assertEqual(stop.returncode, 0, stop.stderr)
+                if not crash:
+                    stop = subprocess.run([sys.executable, str(ROOT / 'model_serving/scripts/worker_launcher.py'), str(config), '--stop'], capture_output=True, text=True)
+                    self.assertEqual(stop.returncode, 0, stop.stderr)
                 process.communicate(timeout=10)
-                self.assertEqual(process.returncode, 0)
+                self.assertEqual(process.returncode, 1 if crash else 0)
                 self.assertEqual((root / 'events').read_text(), 'drained')
+                self.assertEqual((root/'events.models').read_text().splitlines(), ['model'])
                 self.assertFalse((root / 'run/launcher.json').exists())
                 for port in ports:
                     with socket.socket() as client:
