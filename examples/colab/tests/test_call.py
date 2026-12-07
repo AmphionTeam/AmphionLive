@@ -24,6 +24,29 @@ def new_call():
 
 
 class SceneResultsTest(unittest.TestCase):
+    def test_prompt_selection(self):
+        call = new_call()
+        namespace = call.start.__globals__
+        store = next(iter(namespace["scenes"]["stores"]))
+        for scene, mock_tools in [("plain", False), ("plain", True), ("robot-yard", False),
+                                  ("fourhz", False), ("voice-cloning", False), (store, False)]:
+            with self.subTest(scene=scene, mock_tools=mock_tools):
+                socket = Mock()
+                socket.recv.return_value = json.dumps({"type": "session.ready"})
+                with patch.dict(namespace, {"connect": Mock(return_value=socket)}), patch("threading.Thread.start"):
+                    call.start(use_tools=mock_tools, scene=scene)
+                frame = json.loads(socket.send.call_args_list[0].args[0])
+                if scene == store:
+                    self.assertEqual(frame["instructions"], namespace["scenes"]["stores"][store]["instructions"])
+                    self.assertFalse(frame["base_prompt"])
+                    self.assertIn("delegate", frame["without_tools"])
+                elif scene == "plain" and not mock_tools:
+                    self.assertEqual(frame["mode"], "qa")
+                else:
+                    self.assertEqual(frame["mode"], "delegation")
+                    self.assertTrue(frame["session_tools"] and frame["memories"])
+                    self.assertTrue({"instructions", "base_prompt", "without_tools"}.isdisjoint(frame))
+
     def test_scene_keeps_onset_then_streams_continuously(self):
         call = new_call()
         call.preroll = bytearray()

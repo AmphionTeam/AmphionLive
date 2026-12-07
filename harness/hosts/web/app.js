@@ -20,7 +20,7 @@ import {MAX_SECONDS as CLONE_MAX_SECONDS, cloneWavUrl, forgetClone, loadClone, p
   from './voice-clone.js';
 import {KIND_TITLE, SERVICE_WITHOUT_TOOLS, ServiceBackend, loadServiceCalls, renderPromptView, renderStoreCard,
   renderStoreDetails, serviceStore, serviceStores} from './service-calls.js';
-import {SERVING_QA_PROMPT, assemblePrompt, loadPromptTemplate, promptTemplate} from './prompt-template.js';
+import {assemblePrompt, loadPromptTemplate, promptTemplate} from './prompt-template.js';
 import {rememberMode, restoreMode} from './mode-prefs.js';
 import {language, messages, mountLanguageMenu, translatePage} from './i18n.js';
 import PAGE_TEXT from './locales/page.js';
@@ -2084,11 +2084,7 @@ function sessionPlan(target = selectedTarget()) {
     pageToolsOnly = !computer;
     own = target.workspace.tools;
   } else {
-    // A site demo either delegates to its computer (no page tools) or runs on the page tools alone, with no computer
-    // attached, so nothing can be handed off; other workspaces delegate as always. The computer is the workspace's
-    // own in a demo deployment. A starter picked on its own has none, unless it is a working copy (live): the account's
-    // own beside the gateway, where the server agent works with delegation on, or on this computer (serve.mjs, the blank
-    // project in ~/AmphionLive) the agent here. A starter as it ships has none.
+    // The page owns its scene tools. The selected computer independently handles hand-offs.
     agent = target.agent;
     // On the starters (demoReadOnly) the Delegation switch decides; picking a scene only recommends a value. On, the
     // backend takes hand-offs in the scene's working copy where there is one (live), else in its own temporary folder
@@ -2100,15 +2096,9 @@ function sessionPlan(target = selectedTarget()) {
     // A page built here with its own tools.json plays on its tools alone when no computer is attached.
     pageToolsOnly = (demoHasPageTools(agent) && (!handOff || !delegateTo)) || (workspaceRunsTools(agent) && !delegateTo);
     computer = pageToolsOnly ? undefined : delegateTo;
-    if (pageToolsOnly) own = demoSessionTools(agent);
-    else if (server && target.workspace.live) agent = computer = {...server, workspace: target.workspace.name};
-    else if (server) {
-      computer = {...server};
-      if (demoHasPageTools(agent)) own = demoSessionTools(agent);
-    }
-    // A page built here with its own tools.json (a game made on an earlier call): played by voice while the computer
-    // can still change it.
-    if (!pageToolsOnly && workspaceRunsTools(agent)) own = demoSessionTools(agent);
+    own = demoSessionTools(agent);
+    if (!pageToolsOnly && server && target.workspace.live) agent = computer = {...server, workspace: target.workspace.name};
+    else if (!pageToolsOnly && server) computer = {...server};
   }
   // The voice model's tools for this page go with every call. A game keeps to its own rules, with change_setting alone
   // of them, so the call can still move on to another scene by voice (as from a store's, above).
@@ -2117,28 +2107,21 @@ function sessionPlan(target = selectedTarget()) {
     .filter(tool => !game || tool.name === 'change_setting') : [];
   const appTools = pageTools.length > 0;
   const tools = [...own, ...pageTools];
-  // A plain call with no backend takes the Q&A prompt (identity first), not the delegation contract's. Those tools
-  // still need the contract, so the prompt goes as the call's whole instructions, and delegate stays out. So does a
-  // site or a game run on its own tools with no computer (fourhz.ai, Robot Yard): delegation is off there, and the
-  // scene's own lines follow the Q&A prompt. A store's call leaves delegate out too (SERVICE_WITHOUT_TOOLS).
-  const ownToolsOnly = target.kind === 'demo' && !computer
-    && (demoIsGame(agent) || demoHasPageTools(agent) || (demoReadOnly() && mode !== 'delegation'));
-  const qa = (target.kind === 'plain' || ownToolsOnly) && !computer && tools.length > 0;
-  const sceneLines = target.kind === 'plain' ? [] : demoVoiceInstructions(agent, Boolean(computer));
+  const sceneLines = target.kind === 'plain' ? [] : demoVoiceInstructions(agent);
   const attachmentPrompt = promptLanguage === 'zh'
     ? '用户发来的文字是新的对话输入。结合之前说好的任务，直接给出完整结果。翻译、总结和改写由你直接完成。只有用户询问本应用如何使用时才查帮助。如果任务不明确，简短询问要怎么处理。'
     : 'Treat submitted text as a new user turn. Use the preceding request and give the full result. Translate, summarize or rewrite directly. Read app help only for a question about using this app. If the task is unclear, ask what to do with the text.';
   const plan = {target, callMode, sessionMode: callMode === 'delegation' || tools.length ? 'delegation' : 'qa', service: undefined,
-    agent, computer, pageToolsOnly, appTools, tools, memories: qa ? [] : sceneLines,
-    instructions: qa ? [qaInstructions(promptLanguage), ...sceneLines, ...(target.help ? [helpContext(promptLanguage)] : [])]
-      .join('\n') : '', basePrompt: !qa,
-    withoutTools: qa ? ['delegate'] : [], promptLanguage, greeting: true};
-  if (plan.sessionMode === 'delegation') {
-    if (qa) plan.instructions += '\n' + attachmentPrompt;
-    else plan.memories = [...plan.memories, attachmentPrompt];
-  }
+    agent, computer, pageToolsOnly, appTools, tools, memories: sceneLines,
+    instructions: '', basePrompt: true, withoutTools: [], promptLanguage, greeting: true};
+  if (target.help && tools.some(tool => tool.name === 'read_help')) plan.memories.push(helpContext(promptLanguage));
+  if (plan.sessionMode === 'delegation') plan.memories.push(attachmentPrompt);
   plan.memories = [...plan.memories, ...sessionHooks.flatMap(hook => hook(plan)?.memories ?? [])];
-  if (plan.computer?.kind === 'local') plan.memories = [...plan.memories, localAgentLine(plan.computer)];
+  if (tools.length && methods.local) {
+    plan.memories.push('When a local agent is connected, it can work with the user’s files, projects and authorized apps.');
+  } else if (plan.computer?.kind === 'local') {
+    plan.memories.push(localAgentLine(plan.computer));
+  }
   return plan;
 }
 
@@ -2154,17 +2137,6 @@ function localAgentLine(agent) {
   return `Your background agent is ${name} on the user's computer, with the user's files, command line and network${apps}. `
     + "Hand it any request about the user's files, projects, notes, apps, accounts or anything to look up, even one you "
     + 'doubt it can reach: it tries and reports what it found. Never refuse such a request yourself.';
-}
-
-/**
- * The Q&A system prompt as the server builds it, and a line on using the tools it carries: this page's, in a call with
- * no backend.
- */
-function qaInstructions(language) {
-  if (language === 'zh') {
-    return `${SERVING_QA_PROMPT.zh}\n当某个可用的工具能直接、完整地满足用户的请求时，使用该工具。按照每个工具的描述和输入 schema 调用。`;
-  }
-  return `${SERVING_QA_PROMPT.en}\nUse an available tool when it directly and fully satisfies the user's request. Follow each tool's description and input schema.`;
 }
 
 /**
@@ -4635,7 +4607,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v115';
+const WEB_VERSION = 'v116';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

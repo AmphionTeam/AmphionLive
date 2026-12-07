@@ -69,15 +69,16 @@ class Call:
             request = {"type": "session.start", "mode": "qa", "voice": "serena"}
             if scene != "plain":
                 instructions, tools = scenes["session_config"](scene)
-                request.update(mode="delegation", base_prompt=False, session_tools=tools,
-                               without_tools=["delegate", "memory"], instructions=instructions)
+                request.update(mode="delegation", session_tools=tools)
+                if scene in scenes["stores"]:
+                    request.update(base_prompt=False, without_tools=["delegate", "memory"], instructions=instructions)
+                else:
+                    request["memories"] = [instructions]
             elif use_tools:
-                request.update(mode="delegation", base_prompt=False, session_tools=DEMO_TOOLS,
-                               without_tools=["delegate", "memory"], instructions=(
-                                   "You are AmphionLive, a friendly voice assistant. Answer briefly. "
-                                   "When asked about the weather, call get_weather. When asked about "
-                                   "appointments, call get_agenda. Read the tool result aloud. "
-                                   "Weather and calendar data in this demo are fictional."))
+                request.update(mode="delegation", session_tools=DEMO_TOOLS, memories=[
+                    "When asked about the weather, call get_weather. When asked about appointments, call get_agenda. "
+                    "Read the tool result aloud. Weather and calendar data in this demo are fictional."
+                ])
             deadline = time.monotonic() + 3
             while True:
                 self.socket = connect(f"ws://127.0.0.1:{self.port}", open_timeout=10, close_timeout=1)
