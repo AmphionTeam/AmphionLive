@@ -19,6 +19,8 @@ flowchart LR
   D --- V
 ```
 
+模型进程内，流式语音编码器通过 NVIDIA NeMo 加载，把音频转换为特征；Thinker 负责理解、回答和生成工具调用，dots.tts 负责合成语音。NeMo 随模型进程运行，是现有编码器的运行依赖。Harness 负责把工具调用交给 DSH 执行，并将结果返回模型。
+
 主容器不挂载 Kubernetes API Token。只有 CPU controller 持有专属命名空间的 Pod/Secret 权限；它创建独立的 DSH Pod，不依赖宿主 Docker Socket。DSH 和 Worker 绑定同一 Kubernetes 节点，并共享该 Worker 的 RWO 工作盘。不同 Worker 不共享会话上下文；两分钟临时会话不做跨节点恢复。
 
 GPU 由 `nvidia.com/gpu: 1` 分配，Pod 内通常使用 `gpu=0`。Pod IP、名称、UID 和所在节点由 Downward API 提供。网络路由、设备插件、完整模型文件、私有凭证、GPU 所在可用区的存储类和 DSH 镜像仍需先配置。
