@@ -13,9 +13,9 @@ const agent = {kind: 'server', online: true, agent_id: 'demo-server'};
 const game = name => ['robot-yard', 'snake'].includes(name);
 const sceneTool = name => ({'robot-yard': 'move_robot', snake: 'snake_turn', fourhz: 'read_page'}[name]);
 
-function planFor(target, mode, language, appToolsOn = true) {
+function planFor(target, mode, language, appToolsOn = true, methods = {}) {
   const build = runInNewContext(implementation + '\nsessionPlan', {
-    mode, appToolsOn, methods: {}, promptLanguageChoice: () => language,
+    mode, appToolsOn, methods, promptLanguageChoice: () => language,
     demoReadOnly: () => true, selectedAgent: () => agent, sessionHooks: [],
     demoIsGame: scene => game(scene?.workspace), demoHasPageTools: () => true,
     workspaceRunsTools: scene => game(scene?.workspace),
@@ -54,6 +54,13 @@ it.each(['en', 'zh'])('uses the delegation prompt with either route, without del
     if (target.kind === 'demo') expect(names).toContain(sceneTool(name));
     if (target.help) expect(off.memories).toContain('Use read_help for app questions.');
   }
+});
+
+it('hides delegate on a local-capable host when the call has no computer attached', () => {
+  const p = planFor({kind: 'plain'}, 'qa', 'en', true, {local: true});
+  expect(p.computer).toBeUndefined();
+  expect(render(p).tools.map(tool => tool.name)).not.toContain('delegate');
+  expect(p.memories[0]).toBe(SERVING_QA_PROMPT.en.split('\n')[1]);
 });
 
 it('keeps the original store prompt and tool-free Q&A mode', () => {

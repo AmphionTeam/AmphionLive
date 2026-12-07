@@ -2110,7 +2110,7 @@ function sessionPlan(target = selectedTarget()) {
   // No computer on this call (Delegation off, page tools only): delegate stays out of the tools block, so the server
   // drops its prompt's delegate lines; the scene keeps its "no computer" line and the Q&A name rule leads. With delegate
   // declared and nothing to take it, the release 9B called it on 6 of 46 H20 calls (deleg-off-prompt-20261207).
-  const offline = !computer && tools.length > 0 && !methods.local;
+  const offline = !computer && tools.length > 0;
   const sceneLines = target.kind === 'plain' ? [] : demoVoiceInstructions(agent, !offline);
   const attachmentPrompt = promptLanguage === 'zh'
     ? '用户发来的文字是新的对话输入。结合之前说好的任务，直接给出完整结果。翻译、总结和改写由你直接完成。只有用户询问本应用如何使用时才查帮助。如果任务不明确，简短询问要怎么处理。'
@@ -2121,7 +2121,7 @@ function sessionPlan(target = selectedTarget()) {
   if (target.help && tools.some(tool => tool.name === 'read_help')) plan.memories.push(helpContext(promptLanguage));
   if (plan.sessionMode === 'delegation') plan.memories.push(attachmentPrompt);
   plan.memories = [...plan.memories, ...sessionHooks.flatMap(hook => hook(plan)?.memories ?? [])];
-  if (tools.length && methods.local) {
+  if (computer && tools.length && methods.local) {
     plan.memories.push('When a local agent is connected, it can work with the user’s files, projects and authorized apps.');
   } else if (plan.computer?.kind === 'local') {
     plan.memories.push(localAgentLine(plan.computer));
@@ -4616,7 +4616,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v116';
+const WEB_VERSION = 'v117';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

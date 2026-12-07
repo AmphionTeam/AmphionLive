@@ -377,6 +377,8 @@ class BatchedLongSessions:
             # As BatchedSession sets it: no tools of its own is the contract's block. build_context keeps a
             # session's base prompt as it is, so the base changes first (later cache-limit switches keep the tools).
             s.system_tools = tools or True
+            if render := getattr(s, 'prompt_for_tools', None):
+                s.system_text = render(without_delegate='delegate' in tools.without)
             s.system_ids_base = self.engine.layout.system_ids(s.system_text, tools=s.system_tools)
             self._continue(s, st, how, reason='tools_changed')
             s.emit([{'type': 'session.updated', 'session_tools': [tool['name'] for tool in tools], 'frame': s.f}])

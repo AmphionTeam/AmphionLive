@@ -16,6 +16,11 @@ HERE = Path(__file__).resolve().parent
 scenes = runpy.run_path(str(HERE / "scenes.py"))
 
 
+# The standalone notebook has page tools but no executor for handoffs.
+NAME_RULE = "Whenever the caller asks your name or who you are, including after an interruption, introduce yourself with “My name is AmphionLive” in English or “我叫AmphionLive” in Chinese."
+TYPED_TEXT_RULE = ("Treat submitted text as a new user turn. Use the preceding request and give the full result. Translate, summarize or rewrite directly. "
+                   "Read app help only for a question about using this app. If the task is unclear, ask what to do with the text.")
+
 WEATHER = {
     "tokyo": "Tokyo is rainy and 18 degrees Celsius.",
     "paris": "Paris is sunny and 22 degrees Celsius.",
@@ -79,6 +84,9 @@ class Call:
                     "When asked about the weather, call get_weather. When asked about appointments, call get_agenda. "
                     "Read the tool result aloud. Weather and calendar data in this demo are fictional."
                 ])
+            if request.get("memories"):
+                request["without_tools"] = ["delegate"]
+                request["memories"] = [NAME_RULE, *request["memories"], TYPED_TEXT_RULE]
             deadline = time.monotonic() + 3
             while True:
                 self.socket = connect(f"ws://127.0.0.1:{self.port}", open_timeout=10, close_timeout=1)
