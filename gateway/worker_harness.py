@@ -5,6 +5,7 @@ import contextlib
 import hmac
 import json
 import os
+import ssl
 from pathlib import Path
 import sys
 import tempfile
@@ -217,10 +218,16 @@ async def main(args):
                 return await harness.handle_http(request)
         SniffingConnection.api = InternalApi()
         tasks = [asyncio.create_task(harness.reap()), asyncio.create_task(harness.gateway.poll_status())]
+        tls = None
+        if args.tls_cert or args.tls_key:
+            if not args.tls_cert or not args.tls_key:
+                raise ValueError('Both worker TLS certificate and key are required')
+            tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            tls.load_cert_chain(args.tls_cert, args.tls_key)
         try:
             async with serve(harness.handle, args.host, args.port, process_request=harness.process_request,
                              select_subprotocol=harness.select_subprotocol, create_connection=SniffingConnection,
-                             max_size=2**22, compression=None):
+                             max_size=2**22, compression=None, ssl=tls):
                 await asyncio.Future()
         finally:
             for task in tasks:
@@ -236,5 +243,7 @@ if __name__ == '__main__':
     parser.add_argument('--model', required=True)
     parser.add_argument('--capacity', type=int, default=1)
     parser.add_argument('--secret-file', required=True)
+    parser.add_argument('--tls-cert')
+    parser.add_argument('--tls-key')
     parser.add_argument('--kind', choices=('workspace', 'service'), default='workspace')
     asyncio.run(main(parser.parse_args()))
