@@ -1,0 +1,148 @@
+/*
+ * The voice model's tools for this page itself (session_tools, run in the browser like a workspace's page tools):
+ * open a part of the app, read and change the settings, and explain a feature from Help.
+ * app.js supplies what each one does (`app` below); this module holds their definitions, checks the arguments and
+ * shapes the compact JSON results the model answers from.
+ */
+import {messages} from './i18n.js';
+import HELP_TEXT from './locales/help.js';
+
+export const HELP_TOPICS = ['overview', 'duplex', 'talking', 'messages', 'delegation', 'preview', 'scenes', 'attach', 'voice',
+  'language', 'frontend', 'backend', 'voicecontrol', 'privacy'];
+export const VIEWS = ['chat', 'workspace', 'settings', 'help'];
+export const SETTINGS_SECTIONS = ['frontend', 'backend', 'account'];
+const SETTINGS = ['voice', 'scene', 'delegation'];
+export const APP_TOOL_NAMES = new Set(['open_view', 'get_settings', 'change_setting', 'read_help']);
+
+const help = {en: messages(HELP_TEXT, 'en'), zh: messages(HELP_TEXT, 'zh-CN')};
+
+/** One Help entry in the user's language: {title, text (the page's, in detail), say (the short spoken answer)}. */
+export function helpEntry(topic, lang = 'en') {
+  const t = help[lang === 'zh' ? 'zh' : 'en'];
+  return {title: t(`${topic}.title`), text: t(`${topic}.body`), say: t(`${topic}.say`)};
+}
+
+/**
+ * The definitions sent as session_tools; `voices` and `scenes` are the values change_setting accepts (a scene with its
+ * title in brackets where that differs, which sceneName reads back).
+ */
+export function appSessionTools({voices, scenes, help = false}) {
+  const lang = {type: 'string', enum: ['en', 'zh'], description: 'zh when the user speaks Chinese, en when they speak English'};
+  return [
+    {name: 'open_view', description: 'Open a part of the AmphionLive app the user is looking at: chat (the conversation), '
+      + 'workspace (the Scenes page, 场景: what a call starts with), settings (section frontend, the audio front end: voice '
+      + 'model, voice, audio; backend, the agent backend: the agent that does delegated work and how to install it; '
+      + 'account: keys, call history, devices) or help. '
+      + 'The call goes on while another part is open. Use it when the user asks to go to, open or show one of them.',
+    parameters: {type: 'object', additionalProperties: false, required: ['view'], properties: {
+      view: {type: 'string', enum: VIEWS}, section: {type: 'string', enum: SETTINGS_SECTIONS, description: 'settings only'}}}},
+    {name: 'get_settings', description: 'Read the current settings and state of the app: voice, scene, delegation and '
+      + 'whether a backend is connected, captions, interface language (the prompt follows it), front-end model. Use it to answer '
+      + 'questions about how the app is set up.',
+    parameters: {type: 'object', additionalProperties: false, properties: {}}},
+    {name: 'change_setting', description: 'Change one setting when the user asks to. voice changes on this call where '
+      + 'the voice server can (else from the next conversation); scene moves this call to that scene at once, where '
+      + 'the conversation starts over: it is how to show a website, play a game, call a store or start a new project '
+      + 'here; delegation applies to the next conversation. '
+      + `voice: ${voices.join(', ')} (default: the assistant's own voice; clone: the voice of a clip the user pasted on `
+      + 'this call. A paste switches the voice by itself, so when the user says they will paste or send audio, wait for '
+      + `it). scene: ${scenes.join(', ')}. delegation: on or off.`,
+    parameters: {type: 'object', additionalProperties: false, required: ['name', 'value'], properties: {
+      name: {type: 'string', enum: SETTINGS}, value: {type: 'string'}}}},
+    {name: 'read_help', description: 'Read the Help entry on a feature of AmphionLive and open it on the Help page, so '
+      + 'the user sees it while you talk. Call it for every question about the app, before you answer. The language topic '
+      + `explains the interface language selector. Topics: ${HELP_TOPICS.join(', ')} (duplex: what a full-duplex model is; `
+      + 'scenes: what a call can start with, and the ones there are). Then answer briefly, in your own words, from the '
+      + 'returned `say`; the Help page, now open, has the details.',
+    parameters: {type: 'object', additionalProperties: false, required: ['topic', 'lang'], properties: {
+      topic: {type: 'string', enum: HELP_TOPICS}, lang}}},
+  ].filter(tool => help || tool.name !== 'read_help'); // read_help: only while the Help page is in the call
+}
+
+/**
+ * Help's topics by title, for a call with read_help. The answers come from the tool, not the prompt, so each one opens
+ * its topic on the page as it is spoken.
+ */
+export function helpIndex(lang = 'en') {
+  return HELP_TOPICS.map(topic => `- ${helpEntry(topic, lang).title} (${topic})`).join('\n');
+}
+
+/** A scene as change_setting names it: its name, also from "fourhz (fourhz.ai)" as the description lists it. */
+export function sceneName(value) {
+  return String(value ?? '').replace(/\s*[（(][^()（）]*[)）]\s*$/, '').trim();
+}
+
+// What each kind of scene is called when the model does not use its name ("voice_call", "the website", "新项目"), in the
+// order they are tried: a plain call before the service call, so "plain call" stays plain.
+const SCENE_WORDS = [
+  ['plain', /\bplain\b|\bnormal\b|just talk|\bchat\b|普通|聊天/],
+  ['service', /\bservice\b|\bcustomer\b|\bstore\b|\bshop\b|\brestaurant\b|\border\b|\bphone\b|\bcall\b|客服|电话|服务|点餐|订餐/],
+  ['site', /web ?site|\bsite\b|\bweb\b|官网|网站|网页/],
+  ['build', /\bnew\b|\bblank\b|\bproject\b|\bbuild\b|新项目|项目|空白|新建/],
+  ['game', /\bgame\b|\brobot\b|游戏|机器人/],
+];
+
+/**
+ * The scene a change_setting value means when it is no scene's name or title: a scene its words name (4Hz is fourhz),
+ * else the one scene of the kind its words say. `scenes`: [{name, title, kind}], kind plain, service, site, game,
+ * build or local. Undefined when that is not clear (two sites and neither named): the model gets the list instead.
+ */
+export function guessScene(value, scenes) {
+  const text = String(value ?? '').toLowerCase().replace(/[_-]+/g, ' ');
+  const squash = id => String(id ?? '').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, '');
+  const flat = squash(text);
+  const named = scenes.filter(scene => [scene.name, scene.title, ...(scene.name === 'fourhz' ? ['4hz', 'fourhertz'] : [])]
+    .some(id => squash(id).length >= 3 && flat.includes(squash(id))));
+  if (named.length === 1) return named[0];
+  for (const [kind, words] of SCENE_WORDS) {
+    if (!words.test(text)) continue;
+    const ofKind = scenes.filter(scene => scene.kind === kind);
+    return ofKind.length === 1 ? ofKind[0] : undefined;
+  }
+  return undefined;
+}
+
+const truthy = value => ['on', 'true', '1', 'yes', 'enable', 'enabled'].includes(String(value).trim().toLowerCase());
+const falsy = value => ['off', 'false', '0', 'no', 'disable', 'disabled'].includes(String(value).trim().toLowerCase());
+
+/**
+ * Runs an app tool; undefined when `frame` is not one (a workspace or contract tool). `app`:
+ *   open(view, section), settings(), change(name, value) -> {note?} | {error}, preview(on) -> {error?}, showHelp(topic),
+ *   scenes() -> [{scene, title, about}]
+ */
+export function runAppTool(frame, app) {
+  if (!APP_TOOL_NAMES.has(frame.name)) return undefined;
+  const args = frame.arguments ?? {};
+  switch (frame.name) {
+    case 'open_view': {
+      if (!VIEWS.includes(args.view)) return {ok: false, error: `view must be one of ${VIEWS.join(', ')}`};
+      const section = args.view === 'settings' && SETTINGS_SECTIONS.includes(args.section) ? args.section : undefined;
+      app.open(args.view, section);
+      return {ok: true, opened: section ? `settings/${section}` : args.view};
+    }
+    case 'get_settings':
+      return {ok: true, ...app.settings()};
+    case 'change_setting': {
+      if (!SETTINGS.includes(args.name)) return {ok: false, error: `name must be one of ${SETTINGS.join(', ')}`};
+      let value = String(args.value ?? '').trim();
+      if (args.name === 'delegation') {
+        if (!truthy(value) && !falsy(value)) return {ok: false, error: 'value must be on or off'};
+        value = truthy(value) ? 'on' : 'off';
+      }
+      const result = app.change(args.name, value);
+      if (result?.error) return {ok: false, error: result.error};
+      // switching: the call moves to the scene now, and the page answers by starting it there, not with this result.
+      return {ok: true, [args.name]: result?.value ?? value, ...(result?.note ? {note: result.note} : {}),
+        ...(result?.switching ? {switching: true} : {}), ...(result?.awaitVoice ? {awaitVoice: true} : {}),
+        ...(result?.awaitPaste ? {awaitPaste: true} : {})};
+    }
+    case 'read_help': {
+      if (!HELP_TOPICS.includes(args.topic)) return {ok: false, error: `topic must be one of ${HELP_TOPICS.join(', ')}`};
+      app.showHelp(args.topic);
+      // The spoken answer only: the page's own text stays on the page, so the reply is not a reading of it.
+      const {title, say} = helpEntry(args.topic, args.lang);
+      return {ok: true, topic: args.topic, title, say, ...(args.topic === 'scenes' ? {scenes: app.scenes()} : {})};
+    }
+  }
+  return undefined;
+}

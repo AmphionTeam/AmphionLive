@@ -1,0 +1,22 @@
+[Unit]
+Description=FourHz Live anonymous user web and voice proxy
+After=network-online.target livecode-duplex-gateway.service
+Wants=network-online.target
+[Service]
+Type=simple
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/data2/fourhz-live/releases/20261205
+EnvironmentFile=/data2/fourhz-live/config/service.env
+Environment=HOME=/data2/fourhz-live
+ExecStart=/usr/bin/node harness/hosts/web/serve.mjs --public-user --port 18880 --no-open
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/data2/fourhz-live
+[Install]
+WantedBy=multi-user.target

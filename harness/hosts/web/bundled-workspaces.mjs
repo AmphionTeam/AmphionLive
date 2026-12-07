@@ -232,7 +232,7 @@ export async function openBundledWorkspaces(options = {}) {
   });
   if (!manifest) return undefined; // The web directory can also be copied alone.
   const catalog = JSON.parse(manifest);
-  const workspaces = names.map(name => catalog.find(entry => entry.name === name));
+  const workspaces = options.allScenes ? catalog : names.map(name => catalog.find(entry => entry.name === name));
   if (workspaces.includes(undefined)) throw new Error('The bundled workspace catalog is missing a starter.');
   const entries = new Map(await Promise.all(workspaces.map(async workspace => {
     const root = await realpath(join(seeds, workspace.name));
@@ -348,7 +348,7 @@ export async function openBundledWorkspaces(options = {}) {
     if (request.method === 'HEAD') return send(response, 200, undefined, type);
     send(response, 200, await readFile(found.resolved).catch(() => ''), type);
   });
-  await once(preview.listen(0, '127.0.0.1'), 'listening');
+  await once(preview.listen(options.previewPort ?? 0, '127.0.0.1'), 'listening');
   const previewPort = preview.address().port;
 
   /** What the page shows of a folder: its card, where it is, its tools, whether it has a page to preview. */
@@ -418,7 +418,7 @@ export async function openBundledWorkspaces(options = {}) {
       const local = store && here ? await Promise.all((await store.load()).map(described)) : [];
       // A build starter with a working copy here is live: the agent here builds in it, and Local setup resets it.
       const shown = await Promise.all(workspaces.map(async w => (here && await copyOf(w.name) ? {...w, live: true} : w)));
-      return send(response, 200, JSON.stringify({preview_port: previewPort, read_only: true, workspaces: shown, local,
+      return send(response, 200, JSON.stringify({preview_origin: options.previewOrigin, preview_port: previewPort, read_only: true, workspaces: shown, local,
         can_add: Boolean(store && options.authorize)}));
     }
     const [, name, action] = /^\/demo\/workspaces\/([\w-]+)\/(files|file|version)$/.exec(url.pathname) ?? [];

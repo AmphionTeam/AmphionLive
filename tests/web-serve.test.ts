@@ -108,7 +108,7 @@ describe('serve.mjs', () => {
 
   it('tells the app there is no gateway', async () => {
     const response = await fetch(`${base}/auth/methods`);
-    expect(await response.json()).toEqual({local: true, control: true,
+    expect(await response.json()).toEqual({local: true, control: true, publicDelegation: false,
       model: {url: `ws://127.0.0.1:${model.port}`, key: false, source: 'serve.mjs --model'}});
     expect((await fetch(`${base}/auth/keys`)).status).toBe(404);
   });

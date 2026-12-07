@@ -23,7 +23,7 @@
  */
 import {execFile} from 'node:child_process';
 import {createReadStream} from 'node:fs';
-import {readFile, stat} from 'node:fs/promises';
+import {readFile, stat, mkdir, writeFile} from 'node:fs/promises';
 import {createServer, request as httpRequest} from 'node:http';
 import {homedir} from 'node:os';
 import {request as httpsRequest} from 'node:https';
@@ -36,6 +36,10 @@ import {createControl, maskUrl} from './control.mjs';
 import {createLocalAgents} from './local-agents.mjs';
 import {servingPrompts} from './serving-prompts.mjs';
 import {resolveLanguage} from './i18n.js';
+import {createPublicDelegation} from './public-delegation.mjs';
+import {createCallQueue, publicQueuedProxy} from './public-queue.mjs';
+import {randomUUID} from 'node:crypto';
+import {createPublicUser, observeWebSocket} from './public-user.mjs';
 
 if (process.argv.includes('--help') || process.argv.includes('-h')) {
   console.log(`Usage: amphionlive [options]
@@ -58,6 +62,19 @@ const ZH = resolveLanguage(process.env.LIVECODE_LANGUAGE,
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 // The 服务电话 tab's stores, from the repo's demos/ (absent in a copy of this directory alone: the tab stays hidden).
 const SERVICE_CALLS = join(ROOT, '../../../demos/service-calls/scenarios.json');
+const publicCallQueue = createCallQueue(8);
+const PUBLIC_USER = process.argv.includes('--public-user');
+const PUBLIC_DELEGATION = PUBLIC_USER && process.env.AMPHIONLIVE_PUBLIC_DELEGATION === '1';
+const publicDelegation = PUBLIC_DELEGATION ? createPublicDelegation({pageModel, workspaceUrl: process.env.AMPHIONLIVE_PUBLIC_WORKSPACE_URL, workspaceOrigin: process.env.AMPHIONLIVE_PUBLIC_WORKSPACE_ORIGIN}) : undefined;
+const STATIC_ROOT = PUBLIC_USER ? join(ROOT, '../user/') : ROOT;
+const usageFile = process.env.AMPHIONLIVE_USER_HISTORY ?? join(homedir(), '.amphionlive', 'user-events.jsonl');
+let visitorSecret;
+if (PUBLIC_USER) {
+  await mkdir(dirname(usageFile), {recursive: true, mode: 0o700});
+  await writeFile(`${usageFile}.secret`, randomUUID() + randomUUID(), {flag: 'wx', mode: 0o600}).catch(error => {if (error.code !== 'EEXIST') throw error;});
+  visitorSecret = await readFile(`${usageFile}.secret`);
+}
+const publicUser = PUBLIC_USER ? createPublicUser({file: usageFile, adminKey: process.env.AMPHIONLIVE_USER_ADMIN_KEY, secret: visitorSecret}) : undefined;
 const PCM_PROTOCOL = 'livecode.pcm.v1';
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
@@ -102,8 +119,8 @@ function json(response, status, body) {
 
 async function serveFile(response, pathname) {
   const relative = decodeURIComponent(pathname.slice('/app/'.length)) || 'index.html';
-  const file = normalize(join(ROOT, relative));
-  if (!file.startsWith(ROOT) || relative.split('/').some(part => part.startsWith('.'))) return json(response, 404, {});
+  const file = normalize(join(STATIC_ROOT, relative));
+  if (!file.startsWith(STATIC_ROOT) || relative.split('/').some(part => part.startsWith('.'))) return json(response, 404, {});
   const info = await stat(file).catch(() => undefined);
   const path = info?.isDirectory() ? join(file, 'index.html') : file;
   if (!info || (info.isDirectory() && !(await stat(path).catch(() => undefined)))) return json(response, 404, {});
@@ -114,8 +131,8 @@ async function serveFile(response, pathname) {
 const control = createControl({port: () => server.address()?.port ?? port, modelUrl: fixedModel, pageModel});
 // Starters, and the folders added as workspaces (kept beside the LiveCode config; adding one needs the control token).
 // The blank project is a working copy in ~/AmphionLive/blank, where the agent here builds; resetting it needs the token.
-const bundledWorkspaces = await openBundledWorkspaces({store: join(dirname(control.configPath), 'workspaces.json'),
-  authorize: request => control.gate(request), port: () => server.address()?.port ?? port, copies: join(homedir(), 'AmphionLive')});
+const bundledWorkspaces = await openBundledWorkspaces({allScenes: PUBLIC_USER, previewPort: Number(process.env.AMPHIONLIVE_PREVIEW_PORT) || 0, previewOrigin: process.env.AMPHIONLIVE_PREVIEW_ORIGIN, store: PUBLIC_USER ? undefined : join(dirname(control.configPath), 'workspaces.json'),
+  authorize: request => control.gate(request), port: () => server.address()?.port ?? port, copies: PUBLIC_USER ? undefined : join(homedir(), 'AmphionLive')});
 const prompts = await servingPrompts(option('--contract', 'frontend_contract_v5_1.json'));
 // The voice model's delegated tasks, run by Pi or Codex CLI here; a call about an added folder works in that folder.
 const localAgents = createLocalAgents({gate: request => control.gate(request),
@@ -134,13 +151,27 @@ process.on('exit', () => localAgents.stopAll());
 const server = createServer((request, response) => {
   const url = new URL(request.url, 'http://localhost');
   const {pathname} = url;
+  if (PUBLIC_USER) {
+    if (PUBLIC_DELEGATION && process.env.AMPHIONLIVE_PUBLIC_WORKSPACE_URL && (pathname === '/demo/session' || pathname.startsWith('/demo-preview/') || pathname.startsWith('/demo/workspaces/'))) {
+      const preview = pathname.startsWith('/demo-preview/');
+      if (!preview && !publicUser.sameOrigin(request)) return json(response, 403, {error: 'origin'});
+      return void publicDelegation.workspace(request, response, request.url, preview ? undefined : publicUser.identity(request, response));
+    }
+    if (PUBLIC_DELEGATION && ['/auth/agents', '/auth/hosted'].includes(pathname)) {
+      if (!publicUser.sameOrigin(request)) return json(response, 403, {error: 'origin'});
+      return void publicDelegation.proxy(request, response, pathname, publicUser.identity(request, response));
+    }
+    if (pathname.startsWith('/user/') && !pathname.startsWith('/user/app/')) return void publicUser.handle(request, response, pathname).catch(() => json(response, 500, {error: 'storage'}));
+    if (pathname.startsWith('/control/') || pathname.startsWith('/admin/')) return json(response, 403, {error: 'forbidden'});
+    if (pathname === '/app/' || pathname === '/') publicUser.identity(request, response);
+  }
   if (bundledWorkspaces && /^\/(?:demo|control)\/workspaces(?:\/|$)/.test(pathname))
     return void bundledWorkspaces(request, response, url);
   if (request.method === 'GET' && pathname === '/demo/prompt-template')
     return prompts ? json(response, 200, prompts) : json(response, 404, {ok: false, error: 'not_found'});
   // The page's model as the front-end card shows it: the address (masked) and whether a key goes along, never the key.
   if (request.method === 'GET' && pathname === '/auth/methods') {
-    return void pageModel().then(model => json(response, 200, {local: true, control: true,
+    return void pageModel().then(model => json(response, 200, {local: true, control: !PUBLIC_USER, publicDelegation: PUBLIC_DELEGATION,
       model: {url: maskUrl(model.url), key: Boolean(model.key), source: model.source}}));
   }
   if (/^\/control\/agents(?:\/|$)/.test(pathname)) return void localAgents.handle(request, response, url);
@@ -180,12 +211,45 @@ const server = createServer((request, response) => {
 // does not (a hosted gateway admits only its own pages by Origin).
 server.on('upgrade', async (request, socket, head) => {
   socket.on('error', () => socket.destroy());
+  if (PUBLIC_USER && (!publicUser.identity(request) || !publicUser.sameOrigin(request))) {
+    socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+    return;
+  }
+  const visitorId = publicUser?.identity(request);
+  const usageQuery = new URL(request.url ?? '/', 'http://page').searchParams;
+  const sessionId = usageQuery.get('usage_session')?.slice(0, 100) || randomUUID();
+  const scene = usageQuery.get('usage_scene')?.slice(0, 200) || '';
+  let userText = '', replyText = '';
+  const saveMessage = (role, text) => {
+    if (text?.trim()) void publicUser?.record({visitorId, sessionId, scene, type: 'message', role, text}).catch(error => console.error('Usage history write failed:', error.message));
+  };
+  const observeReply = PUBLIC_USER ? observeWebSocket(frame => {
+    if (frame.type === 'user.text') {userText += frame.delta ?? ''; if (frame.final) {saveMessage('user', frame.text ?? userText); userText = '';}}
+    if (frame.type === 'reply.started') {saveMessage('assistant', replyText); replyText = '';}
+    if (frame.type === 'reply.text') replyText += frame.delta ?? '';
+    if (frame.type === 'reply.done') {saveMessage('assistant', frame.text ?? replyText); replyText = '';}
+    if (frame.type === 'session.greeting') saveMessage('assistant', frame.text);
+  }) : undefined;
+  const observeInput = PUBLIC_USER ? observeWebSocket(frame => {
+    if (frame.type === 'input.text') saveMessage('user', frame.text);
+  }) : undefined;
+  if (observeInput) {if (head.length) observeInput(head); socket.on('data', observeInput);}
+  socket.once('close', () => {saveMessage('user', userText); saveMessage('assistant', replyText);});
   const offered = String(request.headers['sec-websocket-protocol'] ?? '').split(',').map(p => p.trim());
-  const {url, key} = await pageModel();
+  const {url, key: serviceKey} = await pageModel();
+  let key = serviceKey;
+  if (PUBLIC_DELEGATION) {
+    try {key = await publicDelegation.token(visitorId);} catch {socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n'); return;}
+  }
+  if (socket.destroyed) return;
   const model = new URL(url);
   const query = new URLSearchParams(model.search);
   for (const [name, value] of new URL(request.url ?? '/', 'http://page').searchParams) {
-    if (!query.has(name) && name !== 'access_token' && name !== 'ticket') query.set(name, value);
+    if (!query.has(name) && name !== 'access_token' && name !== 'ticket' && !name.startsWith('usage_')) query.set(name, value);
+  }
+  if (PUBLIC_USER) {
+    model.search = query.toString();
+    return publicQueuedProxy({request, socket, head, model, key, queue: publicCallQueue, protocol: PCM_PROTOCOL, observeInput, observeReply});
   }
   const {secure, host, port: at} = endpoint(model);
   const opened = () => {
@@ -209,6 +273,10 @@ server.on('upgrade', async (request, socket, head) => {
       let headers = pending.subarray(0, end).toString('latin1');
       if (offered.includes(PCM_PROTOCOL) && headers.startsWith('HTTP/1.1 101'))
         headers += `\r\nSec-WebSocket-Protocol: ${PCM_PROTOCOL}`;
+      if (observeReply && headers.startsWith('HTTP/1.1 101')) {
+        observeReply(pending.subarray(end + 4));
+        upstream.on('data', observeReply);
+      }
       socket.write(Buffer.concat([Buffer.from(headers, 'latin1'), pending.subarray(end)]));
       upstream.pipe(socket);
     };
@@ -262,7 +330,7 @@ async function portTaken() {
 
 server.listen(port, '127.0.0.1', async () => {
   const at = server.address().port;
-  const controlUrl = `http://localhost:${at}/app/#control=${control.token}`;
+  const controlUrl = PUBLIC_USER ? `http://localhost:${at}/app/` : `http://localhost:${at}/app/#control=${control.token}`;
   const model = await pageModel();
   console.log(`AmphionLive web client: http://localhost:${at}/app/  (model ${model.url}${model.key ? ', with its key' : ''})\n` +
     `${ZH ? '本机配置（仅本次启动有效，请勿分享）' : 'Local setup (this launch only, keep it private)'}: ${controlUrl}`);

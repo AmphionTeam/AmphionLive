@@ -1,0 +1,244 @@
+/* Standalone public experience. The workspace client remains independent. */
+.app-header, #sidebar, #delegationCard, #startSummary, .floating-orb, #view-workspace { display: none !important; }
+.app-body, .app-main { width: 100%; }
+.view-ready { max-width: 1120px; width: 100%; padding: 48px 32px 40px; gap: 32px; }
+.chat-setup { max-width: 100%; gap: 16px; }
+.public-scenes-title { margin: 0; font-size: 18px; font-weight: 500; color: var(--muted, #566171); }
+#demoPicker { width: 100%; overflow: visible; }
+#demoWorkspaces { display: flex; flex-wrap: nowrap; gap: 18px; overflow-x: auto; padding: 5px 4px 16px; scroll-snap-type: x proximity; }
+#demoWorkspaces .scene-card { flex: 0 0 238px; width: 238px; scroll-snap-align: start; text-align: left; }
+#demoWorkspaces .scene-art { height: 148px; }
+#demoWorkspaces .scene-title { font-size: 19px; }
+#demoWorkspaces .scene-subtitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.public-recording-note { margin: 0; font-size: 12px; color: #6a7380; text-align: center; }
+.scene-dialog { width: min(1060px, calc(100vw - 48px)); max-width: none; height: min(850px, calc(100dvh - 64px)); max-height: none; padding: 0; border: 1px solid #dce0e7; border-radius: 24px; background: #fff; color: #20252e; box-shadow: 0 24px 90px #10182838; }
+.scene-dialog::backdrop { background: #17203066; backdrop-filter: blur(4px); }
+.scene-dialog .ws-detail { position: static; height: 100%; max-height: none; box-sizing: border-box; border: 0; border-radius: 24px; padding: 24px; overflow-y: auto; }
+.scene-dialog .ws-detail-head { align-items: center; flex-wrap: wrap; }
+.scene-dialog .ws-detail-name h2 { font-size: 27px; }
+.public-dialog-actions { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.public-dialog-actions .page-cta { display: inline-flex !important; }
+.public-dialog-actions .icon-btn { font-size: 26px; }
+.scene-dialog .ready-preview { min-height: 380px; flex: 1 0 380px; }
+.scene-dialog #wsDetailActions:empty { display: none; }
+@media (max-width: 600px) {
+ .view-ready { padding: 26px 16px 32px; }
+ #demoWorkspaces .scene-card { flex-basis: 205px; width: 205px; }
+ .scene-dialog { width: calc(100vw - 24px); height: calc(100dvh - 32px); border-radius: 18px; }
+ .scene-dialog .ws-detail { padding: 16px; }
+ .scene-dialog .ws-detail-name h2 { font-size: 22px; }
+ .public-dialog-actions { gap: 4px; }
+}
+
+.public-wordmark { padding: 26px 32px 0; font-size: 32px; line-height: 1.2; font-weight: 700; letter-spacing: -1px; color: #20252e; }
+.public-wordmark span { font-weight: 400; }
+@media (max-width: 600px) { .public-wordmark { padding: 22px 20px 0; font-size: 28px; } }
+
+/* Keep the public landing page compact, with the orb as its start control. */
+#start { display: none !important; }
+.public-wordmark { padding: 20px 28px 0; font-size: 28px; flex: none; }
+.app-main > .view-ready { min-height: 100%; box-sizing: border-box; justify-content: center; }
+.view-ready { max-width: 1000px; padding: 18px 28px 24px; gap: clamp(16px, 3vh, 28px); }
+.chat-hero { padding-top: 0; gap: 12px; }
+.chat-hero h1 { font-size: clamp(22px, 2.6vw, 30px); }
+.orb-slot-hero { width: clamp(120px, 25dvh, 200px); margin: 10px 0 0; }
+.chat-setup { gap: 10px; }
+.public-scenes-title { font-size: 16px; }
+#demoWorkspaces { gap: 14px; padding-bottom: 10px; }
+#demoWorkspaces .scene-card { flex: 0 0 164px; width: 164px; }
+#demoWorkspaces .scene-art { height: clamp(76px, 14dvh, 100px); aspect-ratio: auto; }
+#demoWorkspaces .scene-title { font-size: 16px; }
+#demoWorkspaces .scene-subtitle { font-size: 12px; }
+.public-recording-note { font-size: 11px; }
+@media (max-width: 600px) {
+ .public-wordmark { padding: 16px 20px 0; font-size: 26px; }
+ .view-ready { padding: 16px 16px 20px; gap: 18px; }
+ #demoWorkspaces .scene-card { flex-basis: 150px; width: 150px; }
+}
+@media (max-height: 560px) {
+ .view-ready { gap: 12px; padding-block: 12px; }
+ .chat-hero { gap: 6px; }
+ .orb-slot-hero { width: 100px; margin: 4px 0 0; }
+}
+
+/* Lift the prompt while keeping the orb and scene rail in place. */
+.chat-hero h1 { position: relative; top: -24px; }
+#orb[data-place="stage"][data-state="idle"] .orb-face {
+ background: radial-gradient(circle at 35% 25%, #6198ff, #326cf0 60%, #2452d6) !important;
+ box-shadow: 0 0 30px rgb(55 112 246 / 22%);
+ animation: public-orb-breath 3.8s ease-in-out infinite;
+}
+#orb[data-place="stage"][data-state="idle"] .orb-face > span {
+ animation: public-orb-dot 3.8s ease-in-out infinite;
+}
+#orb[data-place="stage"][data-state="idle"] .orb-face > span:nth-child(2) { animation-delay: -.22s; }
+#orb[data-place="stage"][data-state="idle"] .orb-face > span:nth-child(3) { animation-delay: -.44s; }
+#orb[data-place="stage"][data-state="idle"] .orb-face > span:nth-child(4) { animation-delay: -.66s; }
+@keyframes public-orb-breath {
+ 0%, 100% { scale: .96; box-shadow: 0 0 22px rgb(55 112 246 / 16%); }
+ 50% { scale: 1.045; box-shadow: 0 0 48px rgb(55 112 246 / 32%); }
+}
+@keyframes public-orb-dot { 0%, 100% { scale: 1 1; opacity: .85; } 50% { scale: 1 1.45; opacity: 1; } }
+@media (max-height: 560px) { .chat-hero h1 { top: -8px; } }
+@media (prefers-reduced-motion: reduce) {
+ #orb[data-place="stage"][data-state="idle"] .orb-face,
+ #orb[data-place="stage"][data-state="idle"] .orb-face > span { animation: none; }
+}
+
+.public-wordmark { align-self: flex-start; text-decoration: none; }
+.public-wordmark:focus-visible { outline: 2px solid #326cf0; outline-offset: 4px; border-radius: 4px; }
+
+.public-attach-button { display: none; }
+.conversation-layout[data-preview="full"] .public-attach-button { display: inline-flex; align-items: center; height: 40px; padding: 0 18px; }
+.public-attach-dialog { width: min(560px, calc(100vw - 40px)); border: 1px solid #dce0e7; border-radius: 20px; padding: 24px; color: #20252e; background: white; }
+.public-attach-dialog::backdrop { background: #17203066; backdrop-filter: blur(4px); }
+.public-attach-dialog h2 { margin: 0 0 20px; font-size: 22px; }
+.public-attach-dialog > .icon-btn { position: absolute; top: 18px; right: 18px; font-size: 24px; }
+.public-attach-dialog .composer { width: 100%; }
+.public-attach-dialog textarea { min-height: 140px; }
+
+.public-topbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 16px 28px 0; flex: none; position: relative; z-index: 10; }
+.public-topbar .public-wordmark { padding: 0; }
+.public-topbar .language-button { height: 36px; font-size: 13px; background: white; }
+@media (max-width: 600px) { .public-topbar { padding: 14px 20px 0; } }
+
+/* Auto margins center a short rail and become zero when its cards overflow. */
+#demoWorkspaces .scene-card:first-child { margin-inline-start: auto; }
+#demoWorkspaces .scene-card:last-child { margin-inline-end: auto; }
+.talk-top { display: grid; grid-template-columns: minmax(0, 1fr) max-content max-content; justify-content: stretch; }
+.talk-heading { min-width: 0; overflow: hidden; }
+.talk-heading .pill { min-width: 0; overflow: hidden; }
+#pillText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.talk-tabs, .talk-actions { flex: none; justify-self: end; }
+@media (max-width: 700px) {
+ .talk-top { height: auto; min-height: 52px; grid-template-columns: minmax(0, 1fr) max-content; padding-block: 6px; row-gap: 6px; }
+ .talk-heading { grid-column: 1 / -1; }
+ .talk-tabs { justify-self: end; }
+ .talk-tabs [role="tab"] { padding-inline: 8px; font-size: 12px; }
+ .talk-actions #previewToggleLabel { display: none; }
+}
+
+.app > .public-recording-note { flex: none; padding: 10px 20px max(14px, env(safe-area-inset-bottom)); margin: 0; }
+.app:not([data-view="ready"]):not([data-view="talking"]):not([data-view="busy"]) > .public-recording-note { display: none; }
+
+.chat-setup { --public-card-width: 164px; width: min(100%, calc(var(--scene-count, 4) * var(--public-card-width) + (var(--scene-count, 4) - 1) * 14px + 8px)); }
+.public-scenes-title { padding-inline: 4px; }
+@media (max-width: 600px) { .chat-setup { --public-card-width: 150px; } }
+.scene-dialog .ws-detail-head { position: sticky; top: -24px; z-index: 5; flex: none; background: #fff; margin: -24px -24px 0; padding: 24px; border-bottom: 1px solid #edf0f5; }
+@media (max-width: 600px) { .scene-dialog .ws-detail-head { top: -16px; margin: -16px -16px 0; padding: 16px; } }
+
+.public-reset-dialog { width: min(420px, calc(100vw - 40px)); padding: 28px; border: 1px solid #e1e5ec; border-radius: 22px; background: #fff; color: #20252e; box-shadow: 0 24px 90px #10182838; }
+.public-reset-dialog::backdrop { background: rgb(17 24 39 / 36%); backdrop-filter: blur(3px); }
+.public-reset-mark { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; background: #fff0ef; color: #bb3535; margin-bottom: 18px; }
+.public-reset-mark svg { width: 22px; height: 22px; }
+.public-reset-dialog h2 { margin: 0 0 12px; font-size: 23px; line-height: 1.3; }
+.public-reset-dialog p { margin: 0; font-size: 14px; line-height: 1.65; color: #647084; }
+.public-reset-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 26px; }
+.public-reset-actions .btn { height: 42px; min-width: 100px; padding: 0 18px; font-size: 14px; border-radius: 12px; }
+.public-reset-confirm { background: #bf3939; color: #fff; border: 1px solid #bf3939; }
+.public-reset-confirm:hover { background: #a82e2e; }
+/* Keep scene details scrollable without showing a scrollbar. */
+.scene-dialog, .scene-dialog .ws-detail { scrollbar-width: none; -ms-overflow-style: none; }
+.scene-dialog::-webkit-scrollbar, .scene-dialog .ws-detail::-webkit-scrollbar { display: none; width: 0; height: 0; }
+
+/* Notifications sit beneath the active top bars, away from call controls. */
+.app #toast { top: var(--public-toast-top, 72px); bottom: auto; max-width: min(480px, calc(100vw - 32px)); width: max-content; padding: 10px 16px; border-radius: 12px; background: #fff; border: 1px solid #dce2ec; color: #344054; box-shadow: 0 6px 24px rgb(16 24 40 / 12%); font-size: 13px; line-height: 1.5; text-align: center; pointer-events: none; }
+
+/* The embedding page supplies its own branding and language control. */
+.public-embed .public-topbar, .public-embed .public-wordmark { display: none; }
+
+/* The parent owns page scrolling; no viewport-dependent outer height feeds back into resize messages. */
+html.public-embed, .public-embed body { height: auto; min-height: 0; overflow: visible; }
+.public-embed .app, .public-embed .app[data-view="talking"] { height: auto; min-height: 0; overflow: visible; }
+.public-embed .app-body, .public-embed .app-main { flex: 0 0 auto; height: auto; min-height: 0; overflow: visible; overscroll-behavior: auto; }
+.public-embed .app-main > .view { height: auto; min-height: 0; }
+.public-embed .view-ready { gap: 22px; padding-block: 18px 24px; }
+.public-embed .chat-hero { gap: 12px; }
+.public-embed .orb-slot-hero { width: min(200px, 60vw); margin: 10px 0 0; }
+.public-embed #demoWorkspaces .scene-art { height: 100px; }
+.public-embed .conversation-layout { flex: none; min-height: 620px; }
+.public-embed .conversation-pane .stream-wrap { flex: none; height: 360px; }
+.public-embed .call-preview > .pane-preview { min-height: 520px; }
+/* Plain call: a focused voice stage with audio-reactive concentric rings. */
+#view-talking[data-experience="voice"] .talk-top { height: auto; min-height: 108px; padding: 22px 20px 0; background: transparent; border: 0; display: flex; justify-content: center; }
+#view-talking[data-experience="voice"] .talk-heading { flex-direction: column; gap: 7px; text-align: center; }
+#view-talking[data-experience="voice"] .call-target { order: -2; font-size: 24px; font-weight: 600; color: #202735; letter-spacing: -.6px; }
+#view-talking[data-experience="voice"] .timer { order: -1; font-size: 14px; letter-spacing: .08em; }
+#view-talking[data-experience="voice"] .pill { background: transparent; padding: 0; font-size: 12px; color: #7b8494; }
+#view-talking[data-experience="voice"] .talk-actions,
+#view-talking[data-experience="voice"] #callTabs,
+#view-talking[data-experience="voice"] #conversationPane > :not(.composer-row, .controls) { display: none !important; }
+#view-talking[data-experience="voice"] .conversation-pane { max-width: none; display: grid; grid-template-rows: minmax(0, 1fr) auto; padding: 12px 24px max(32px, env(safe-area-inset-bottom)); }
+#view-talking[data-experience="voice"] .composer-row { justify-content: center; align-items: center; }
+#view-talking[data-experience="voice"] .composer { display: none !important; }
+#view-talking[data-experience="voice"] .orb-slot-call { width: clamp(130px, 27dvh, 230px); height: auto; aspect-ratio: 1; margin: 0; }
+#view-talking[data-experience="voice"] .controls { width: min(100%, 380px); justify-self: center; display: flex; gap: 8px; padding: 10px; background: #fff; border: 1px solid #e7eaf0; border-radius: 22px; box-shadow: 0 6px 30px rgb(16 24 40 / 4%); }
+#view-talking[data-experience="voice"] .controls > button { flex: 1; height: 48px; border-radius: 14px; }
+#view-talking[data-experience="voice"] .public-attach-button { display: inline-flex; justify-content: center; align-items: center; border: 0; background: #f3f5f9; font-size: 14px; }
+#view-talking[data-experience="voice"] #mute { background: #f3f5f9; border: 0; }
+#view-talking[data-experience="voice"] #mute[aria-pressed="true"] { background: #fff0ef; }
+#orb[data-experience="voice"] :is(.orb-canvas, .orb-glow, .orb-glyph) { visibility: hidden; }
+#orb[data-experience="voice"]::before, #orb[data-experience="voice"]::after { display: none; }
+#orb[data-experience="voice"] .orb-face { display: flex; animation: none; background: radial-gradient(circle at 34% 25%, #447ef0, #2454c9 75%) !important; box-shadow: 0 12px 40px rgb(32 76 174 / 12%); transition: filter .3s; }
+#orb[data-experience="voice"] .orb-face > span { display: none !important; }
+#orb[data-experience="voice"] .orb-face::before, #orb[data-experience="voice"] .orb-face::after { content: ''; position: absolute; inset: -14%; border-radius: 50%; pointer-events: none; }
+#orb[data-experience="voice"] .orb-face::before { background: rgb(67 116 222 / 9%); transform: scale(calc(1 + var(--voice-energy, 0) * .035)); }
+#orb[data-experience="voice"] .orb-face::after { inset: -31%; border: 1px solid rgb(67 116 222 / 12%); transform: scale(calc(1 + var(--voice-energy, 0) * .05)); opacity: calc(.45 + var(--voice-energy, 0) * .5); }
+#orb[data-experience="voice"][data-state="muted"] .orb-face { filter: saturate(.4); }
+@media (max-height: 560px) { #view-talking[data-experience="voice"] .talk-top { min-height: 80px; padding-top: 12px; } #view-talking[data-experience="voice"] .conversation-pane { padding-bottom: 16px; } }
+
+#orb[data-experience="voice"] .orb-face::before { border-radius: var(--voice-inner-shape, 50%); }
+#orb[data-experience="voice"] .orb-face::after { border-radius: var(--voice-outer-shape, 50%); }
+
+
+/* Thin organic voice contours; no stacked filled halos. */
+#view-talking[data-experience="voice"] .orb-slot-call { width: clamp(115px, 18dvh, 155px); }
+#orb[data-experience="voice"] .orb-face { background: radial-gradient(circle at 32% 24%, #4a79ed, #315bd3 65%, #294bbd) !important; box-shadow: inset 0 1px 1px rgb(255 255 255 / 12%), 0 8px 24px rgb(42 76 160 / 9%); }
+#orb[data-experience="voice"] .orb-face::before, #orb[data-experience="voice"] .orb-face::after { display: none; }
+#orb[data-experience="voice"]:has(.orb-button:hover) .orb-face { scale: 1; }
+.voice-field { position: absolute; inset: -50%; width: 200%; height: 200%; overflow: visible; z-index: 0; pointer-events: none; }
+#orb:not([data-experience="voice"]) .voice-field { display: none; }
+.voice-contour { fill: none; stroke: url(#voice-contour-gradient); stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; }
+.voice-contour-inner { opacity: .5; }
+.voice-contour-outer { opacity: .24; stroke: #778ad4; stroke-width: 1; }
+.voice-contour-ripple { stroke: #5f80d7; stroke-width: 1.1; }
+/* Keep the voice stage and its controls together instead of stretching across the screen. */
+#view-talking[data-experience="voice"] { justify-content: center; }
+#view-talking[data-experience="voice"] .talk-top { min-height: 86px; padding-top: 8px; }
+#view-talking[data-experience="voice"] .conversation-layout { flex: none; height: min(54dvh, 420px); }
+#view-talking[data-experience="voice"] .conversation-pane { padding-top: 4px; padding-bottom: 12px; }
+@media (max-height: 560px) {
+ #view-talking[data-experience="voice"] .talk-top { min-height: 72px; padding-top: 0; }
+ #view-talking[data-experience="voice"] .conversation-layout { height: min(62dvh, 340px); }
+ #view-talking[data-experience="voice"] .conversation-pane { padding-bottom: 6px; }
+}
+
+/* Prismatic light with a quiet core and asymmetric, fading wave fronts. */
+#orb[data-experience="voice"] .orb-face {
+ background: radial-gradient(ellipse at 24% 18%, #b7e9ff 0%, #80bcf7 17%, transparent 49%), radial-gradient(ellipse at 80% 78%, #b7a6ed 0%, transparent 55%), radial-gradient(ellipse at 30% 85%, #3872df 0%, transparent 58%), linear-gradient(145deg, #6697ef 8%, #3c62d7 49%, #7766d5 100%) !important;
+ background-size: 135% 135% !important;
+ box-shadow: inset 0 1px 3px #ffffff85, inset -3px -7px 16px #344bbb20, 0 10px 30px #466acb14;
+}
+.voice-contour { stroke-width: 1.6; }
+.voice-contour-inner { filter: drop-shadow(0 0 3px #7b9ded35); }
+.voice-contour-outer { stroke: url(#voice-contour-gradient); stroke-width: 1.2; }
+.voice-contour-ripple { stroke: url(#voice-contour-gradient); stroke-width: 1.25; }
+/* Embedded height must not depend on the iframe viewport it is resizing. */
+.public-embed #view-talking[data-experience="voice"] .conversation-layout { min-height: 0; height: 380px; }
+.public-embed #view-talking[data-experience="voice"] .orb-slot-call { width: 145px; }
+.public-embed #view-talking[data-experience="voice"] .talk-top { min-height: 86px; padding-top: 8px; }
+@media (max-width: 600px) {
+ .public-embed #view-talking[data-experience="voice"] .conversation-layout { height: 340px; }
+ .public-embed #view-talking[data-experience="voice"] .orb-slot-call { width: 130px; }
+}
+
+/* Keep scene previews clear of floating conversation subtitles. */
+.call-preview .preview-caption { display: none !important; }
+
+/* Voice effects sit behind the call heading and controls, never over their content. */
+#orb[data-experience="voice"] { z-index: 1; }
+#view-talking[data-experience="voice"] .talk-top,
+#view-talking[data-experience="voice"] .controls,
+.app[data-view="talking"] > .public-recording-note { position: relative; z-index: 2; }
+#view-talking[data-experience="voice"] .talk-top,
+.app[data-view="talking"] > .public-recording-note { background: var(--bg); }
