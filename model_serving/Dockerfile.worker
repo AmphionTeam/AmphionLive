@@ -20,7 +20,7 @@ RUN python -m venv /opt/model-env \
     && git -C /opt/nemo-source remote add origin https://github.com/NVIDIA-NeMo/Speech.git \
     && git -C /opt/nemo-source fetch --depth=1 --filter=blob:none origin 097dfe9e2f55baf653b83035868bdc89849f1b47 \
     && git -C /opt/nemo-source sparse-checkout init --cone \
-    && git -C /opt/nemo-source sparse-checkout set nemo requirements \
+    && git -C /opt/nemo-source sparse-checkout set nemo requirements tools/ctc_segmentation \
     && GIT_LFS_SKIP_SMUDGE=1 git -C /opt/nemo-source checkout --detach FETCH_HEAD \
     && test "$(git -C /opt/nemo-source rev-parse HEAD)" = 097dfe9e2f55baf653b83035868bdc89849f1b47 \
     && /opt/model-env/bin/pip install --no-cache-dir --no-deps /opt/nemo-source \
