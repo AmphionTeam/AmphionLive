@@ -1,10 +1,11 @@
 # Voice demo
 
 A web demo where people build and change small web pages by voice. The web app lists the demo workspaces
-(drwuz.com, fourhz.ai, AmphionTeam GitHub, 待办清单, 机器人仓库, 太阳系, 空白项目, 排序可视化, 接星星) on its start screen. Pick one, start a call, and ask for
-changes: the voice model hands them to a Pi coding agent working in that workspace.
+(drwuz.com, fourhz.ai, AmphionTeam GitHub, To-do List, Robot Yard, Solar System, Blank project,
+Sorting Visualizer, and Star Catcher) on its start screen. Pick one, start a call, and ask for
+changes. The voice model hands them to a Pi coding agent working in that workspace.
 
-The picked workspace shows in a viewer on the start screen and beside the conversation during a call: a 页面 tab
+The picked workspace shows in a viewer on the start screen and beside the conversation during a call: a **Preview** tab
 with the rendered page, and a tab per file with line numbers. When files change, the page reloads, the changed
 lines are highlighted, and the tabs of changed files you are not looking at get a dot. Its reset button puts the
 workspace's starter files back.
@@ -19,10 +20,10 @@ when they fully do the job and to delegate the rest. The page picks Chinese text
 Chinese, and runs one page per request: a call before the user has spoken again gets no result, which stops the
 model touring the site on its own. `voice` lines in the same entry go into the voice model's system prompt.
 
-The start screen's 委派给后端模型处理 switch picks how such a site's calls run. Off (the default): the page tools
+The **Delegation ability** switch picks how such a site's calls run. Off (the default): the page tools
 only, with no computer attached, so nothing can be delegated (a `delegate` call is answered as failed). On: no page
 tools, the workspace's Pi is attached, and `voice_delegate` lines tell the voice model to hand every request about
-the site to it; the Pi opens pages with its `navigate` tool. Every tool call the model makes shows in the 对话 tab
+the site to it; the Pi opens pages with its `navigate` tool. Every tool call the model makes shows in **Chat**
 with its arguments, state and result.
 
 drwuz.com and fourhz.ai use this. fourhz.ai is a copied web app that needs a whole origin, so it is marked `root`
@@ -37,8 +38,8 @@ the model as the tool's result, which it speaks from. A game call never delegate
 the switch is hidden; a `delegate` is answered as failed). A request may take several calls, up to six, so "right
 three, then down three" works; but a result that completes a challenge, and switching or restarting a challenge,
 wait for the user to speak, since the model otherwise plays on by itself.
-[Robot Yard](workspaces/robot-yard/) (机器人仓库) is the first: a robot on a grid, five challenges, moved with
-`move_robot`, `go_to` and `look`. [Voice Cloning](workspaces/voice-cloning/) (声音克隆) is a game in the same sense:
+[Robot Yard](workspaces/robot-yard/) is the first: a robot on a grid, five challenges, moved with
+`move_robot`, `go_to` and `look`. [Voice Cloning](workspaces/voice-cloning/) is a game in the same sense:
 its one tool, `use_voice`, answers with a voice clip (`voice_clip`, a Blob), and the web app switches the call's
 voice to it from the next reply, as with a pasted clip.
 
@@ -52,9 +53,9 @@ voice to it from the next reply, as with a pasted clip.
   tmux session.
 - The web app finds the demo through `GET /demo/workspaces`
   ([workspace-preview.js](../harness/hosts/web/workspace-preview.js)). The
-  [standalone web server](../docs/get-started/hosts/web.md) ships fourhz.ai, 机器人仓库, 声音克隆 and 空白项目; there
-  the blank project is a working copy in `~/AmphionLive/blank` that Pi or Codex builds in, and Reset puts
-  the starter back.
+  [standalone web server](../docs/get-started/hosts/web.md) ships fourhz.ai, Robot Yard,
+  Voice Cloning and Blank project. Pi or Codex builds in `~/AmphionLive/blank`. **Reset**
+  restores the starter.
 
 A Pi reports its folder name as its workspace when it connects to the gateway, and the app matches computers
 to demo workspaces by that name. Each Pi runs with its own `HOME`, so each gets its own agent id, and keeps
@@ -78,9 +79,9 @@ Then:
 demos/run-demo.sh start <demo-dir>   # also: stop, status
 ```
 
-Open `http://127.0.0.1:18864/app/`, open 高级：直接输入访问密钥 on the sign-in page, and paste the key from
-`<demo-dir>/pi-config/browser-key`; the browser keeps it. The first start makes that key, for a 演示 account
-that the Pis use too.
+Open `http://127.0.0.1:18864/app/` and select **Advanced: enter an access key** on the
+sign-in page. Paste the key from `<demo-dir>/pi-config/browser-key`. The first launch creates
+a key for the demo account that the Pi agents also use. The browser saves the key.
 
 To put the demo in front of a gateway that already runs, so people keep their usual address and sign-in, set
 `EXTERNAL_GATEWAY`, `GATEWAY_STATE` (that gateway's state folder, where the key is made), `ACCOUNT_USER` (the

@@ -163,7 +163,7 @@ sidecar ships for `linux-x64` (built against glibc 2.31) and `darwin-arm64`, and
 
 The README's pictures in `docs/assets` come in two languages: `README.md` shows the English
 interface, `README.zh-CN.md` the files with `.zh-CN` in their names. After a change to the
-browser client or 本机配置 (Local setup) that shows in them, capture both again from a built
+browser client or Local setup that shows in them, capture both again from a built
 checkout:
 
 ```bash

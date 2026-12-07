@@ -40,13 +40,12 @@ host page too.
 | Sign in to the AmphionLive account of a voice server (`/live login`, `/live logout`) | Yes | Yes | Yes | Yes |
 | Pick a voice (`/live voice`) | The nine `gpt-live-1-codex` voices, or a configured frontend's | The nine `gpt-live-1-codex` voices, any frontend | The nine `gpt-live-1-codex` voices, or a configured frontend's | The nine `gpt-live-1-codex` voices, or a configured frontend's |
 | FlexiSLM delegation or Q&A (`/live mode`, `qa`, `delegation`) (internal) | Yes | No | Yes | Yes |
-| Interface language (English / 中文) | `language` in the config or `LIVECODE_LANGUAGE`, else the system locale | The voice controls follow the DSH app's language; the pet and the `/live remember` notices follow `language` | Like Pi; the mod's own buttons follow it once the host has started | Like Pi: notices and MCP forms |
+| Interface language (English or Chinese) | `language` in the config or `LIVECODE_LANGUAGE`, else the system locale | The voice controls follow the DSH app's language; the pet and the `/live remember` notices follow `language` | Like Pi; the mod's own buttons follow it once the host has started | Like Pi: notices and MCP forms |
 
 Devices last until the host restarts (in Codex CLI, until the session ends); see
 [switches.md](switches.md#devices).
 
-The browser client is not a column here: it has its own 中文 / English switch in its header,
-remembered in that browser ([configuration.md](../reference/configuration.md#language)
+The browser client remembers the choice made with its **Language** switch ([configuration.md](../reference/configuration.md#language)
 describes the `language` key the other hosts read).
 
 ## Switches

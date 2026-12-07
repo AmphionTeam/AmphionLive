@@ -142,10 +142,10 @@ variables. A browser sign-in that cannot reach its local callback port is under
 
 ## 4. Add AmphionLive to your host
 
-From a checkout of this repository, the browser client's 本机配置 page can do this step
+From a checkout of this repository, the browser client's Local setup page can do this step
 for Pi, Claude Code and DSH with one click (Codex CLI from the checkout), check for
 updates, and set the voice model for all hosts at once: run `node harness/hosts/web/serve.mjs`
-([本机配置](hosts/web.md#本机配置-set-up-every-host-from-the-page)).
+([Local setup](hosts/web.md#set-up-every-host-with-local-setup)).
 
 Follow only your host's part. Then, in Pi or a Claude Code session with AmphionLive
 loaded, `/live status` (Codex CLI: `$live status`) prints

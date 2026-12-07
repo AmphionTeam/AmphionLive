@@ -1,6 +1,6 @@
 # drwuz.com
 
-A copy of [drwuz.com](https://drwuz.com/), the homepage of Zhizheng Wu (武执政), Associate Professor at The
+A copy of [drwuz.com](https://drwuz.com/), the homepage of Zhizheng Wu, Associate Professor at The
 Chinese University of Hong Kong, Shenzhen. People use it by voice: they ask to go to a part of the site, or ask
 a question the site answers.
 
@@ -13,7 +13,7 @@ site's own `?lang=zh` / `?lang=en` picks the page language.
 ## Files
 
 - `index.html`, `news.html`, `group.html`, `teaching.html`, `publications.html`: the pages.
-- `site.css`, `site.js`: shared style and behaviour (the English / 中文 switch, `?lang=zh`, video posters).
+- `site.css`, `site.js`: shared style and behaviour (the English / Chinese switch, `?lang=zh`, video posters).
 - Images: the portrait, group photos, the interview cover and QR codes.
 
 The site's ISCSLP 2026 talk page is not included, so its link on the home page does not open here.

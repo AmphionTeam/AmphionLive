@@ -92,13 +92,13 @@ frontend that refused a connection.
 | --- | --- |
 | `auto` (the default) | Follow the system locale: `LC_ALL`, `LC_MESSAGES`, `LANG`, then Node's own locale. Any `zh` locale gives Simplified Chinese, anything else English |
 | `en` | English |
-| `zh-CN` | Simplified Chinese (简体中文) |
+| `zh-CN` | Simplified Chinese |
 
 Read only from the user config, like `switches`. `LIVECODE_LANGUAGE` wins over it. Pi,
 Claude Code and Codex CLI read it again at each `/live` action, so a change applies to the
 next one without a restart; text a host registers when it loads (the `/live` command
 description, Pi's shortcut names) follows the language at that moment. The browser client
-has its own 中文 / English switch in its header; 本机配置 writes this key for the other
+has its own **Language** switch in its header. Local setup writes this key for the other
 hosts. Product names, commands, config keys and voice names are never translated.
 
 ### `frontend`
@@ -112,7 +112,7 @@ frontend it names, by default `openai-realtime`, which needs an API key.
 | `provider` | string | `openai-realtime` | The frontend: `openai-realtime`, `amphionlive-1` (FlexiSLM in delegation mode) or `amphionlive-1-qa` (FlexiSLM without tools). Cannot name the ChatGPT voice login |
 | `protocol` | string | `openai-realtime` | Wire protocol of `openai-realtime`: `openai-realtime`, `azure-openai-realtime` or `qwen-audio-realtime`. FlexiSLM ignores it |
 | `transport` | `webrtc` or `websocket` | `webrtc` | How `openai-realtime` carries audio: WebRTC, or raw PCM over a WebSocket; `qwen-audio-realtime` needs `websocket`. FlexiSLM ignores it and always uses its own raw PCM WebSocket |
-| `promptLanguage` | `en` or `zh` | server default | AmphionLive system prompt language. The web client's 系统提示词语言 setting applies to the next call. |
+| `promptLanguage` | `en` or `zh` | server default | AmphionLive system prompt language. The web client's **System prompt language (terminal hosts)** setting applies to the terminal hosts' next voice session. |
 | `websocketUrl` | `ws:` or `wss:` URL | `<baseUrl>/realtime`, with `wss:` for an `https:` base | WebSocket endpoint. `openai-realtime` adds `?model=<model>` when it has no `model` parameter; FlexiSLM uses it as it is. Required by FlexiSLM, and by `qwen-audio-realtime` unless `baseUrl` is set. Endpoint field |
 | `baseUrl` | `http:` or `https:` URL | `$LIVECODE_REALTIME_BASE_URL`, else `https://api.openai.com/v1` | HTTP base: WebRTC call setup posts to `<baseUrl>/realtime/calls`; without `websocketUrl`, also the WebSocket endpoint. Endpoint field |
 | `apiKeyEnv` | variable name | `LIVECODE_REALTIME_API_KEY` | Name of the variable that holds the key, never the key. The variable must hold a key, except with FlexiSLM. Endpoint field |
@@ -281,7 +281,7 @@ Do not set these; they are listed for readers of the code.
 | `LIVECODE_AUDIO_BINARY` | the debug build the script makes | `pnpm audio:doctor` | Audio engine binary to test; a path argument wins. Voice sessions ignore it. |
 | `PKG_CONFIG` | set to `/usr/bin/pkg-config` on Linux when that file exists | `pnpm audio:package`, `pnpm audio:doctor` | `pkg-config` for the Rust build; the scripts override any value you set. |
 | `LIVECODE_TEST_CODEX` | `codex` | `scripts/codex-cli-host-smoke.mjs` | Codex CLI executable for the package smoke test. |
-| `PORT`, `AMPHIONLIVE_MODEL_URL`, `AMPHIONLIVE_MODEL_KEY` | `8790`, the AmphionLive front end saved in 本机配置 (else `ws://127.0.0.1:8765`), none | `harness/hosts/web/serve.mjs` | The browser client's local port, the model server it forwards to (`ws://` or `wss://`) and that server's key, which `serve.mjs` sends for the page; `--port` and `--model` win, and `--open` opens the 本机配置 link in the default browser ([web.md](../get-started/hosts/web.md)). |
+| `PORT`, `AMPHIONLIVE_MODEL_URL`, `AMPHIONLIVE_MODEL_KEY` | `8790`, the AmphionLive front end saved in Local setup (else `ws://127.0.0.1:8765`), none | `harness/hosts/web/serve.mjs` | The browser client's local port, the model server it forwards to (`ws://` or `wss://`) and that server's key, which `serve.mjs` sends for the page; `--port` and `--model` win, and `--open` opens the Local setup link in the default browser ([web.md](../get-started/hosts/web.md)). |
 
 ### Codex CLI passes only listed variables
 

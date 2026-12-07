@@ -10,7 +10,7 @@ and anyone adding text to a host.
 
 Each interface spoke one language, and not the same one:
 
-- The browser client and 本机配置 (`harness/hosts/web`) and the DSH pet window
+- The browser client and Local setup (`harness/hosts/web`) and the DSH pet window
   (`harness/hosts/dsh/desktop`) were Chinese only.
 - `/live` in Pi, Claude Code and Codex CLI (`harness/controller`, the host adapters and the
   Claude Code mod) was English only.
@@ -41,12 +41,12 @@ small copies of the tag matcher; `tests/locale.test.ts` holds all three to one t
 
 | Host | How the language is chosen | Applies |
 | --- | --- | --- |
-| Browser client and 本机配置 | An **English / 中文** switch at the top right, kept in the browser; without a choice, the browser's languages | At once (the page reloads; not during a call) |
-| Pi, Claude Code, Codex CLI | The rule above; 本机配置 writes `language` under **Interface language** | At the next `/live` action |
+| Browser client and Local setup | A **Language** switch for English and Chinese at the top right, kept in the browser; without a choice, the browser's languages | At once (the page reloads; not during a call) |
+| Pi, Claude Code, Codex CLI | The rule above; Local setup writes `language` under **Interface language** | At the next `/live` action |
 | DSH pet and voice window | The rule above, resolved in the DSH host process and passed to the pet | When the pet starts |
 | DSH in-app controls | DSH's own language setting, as before | As DSH applies it |
 
-The local control API behind 本机配置 answers in the language the page sends with each
+The local control API behind Local setup answers in the language the page sends with each
 request (`X-LiveCode-Language`).
 
 ### How text is kept
@@ -70,14 +70,14 @@ Code, Codex CLI, DSH, FlexiSLM), commands and config keys are never translated.
   panel keeps its English marks so saved history does not mix languages.
 - **Errors raised deep in a layer** (the audio sidecar, frontends, the config validator)
   appear as the reason inside a translated notice.
-- **Demo content**: the demo workspaces, the 服务电话 scenarios and the mock server's replies
+- **Demo content**: the demo workspaces, the **Service calls** scenarios and the mock server's replies
   are data in their own language.
 
 ### Compatibility
 
 - `language` is a new config key. 0.1.0 and earlier builds reject unknown keys, so a user
   config shared with such an install stops voice there until the key is removed; **Follow
-  the system** in 本机配置 removes it, and nothing writes it unless the user picks a
+  the system** in Local setup removes it, and nothing writes it unless the user picks a
   language ([configuration.md](../reference/configuration.md#language)).
 - The Claude Code host's `ready` message gains an optional `language` field that older mods
   ignore, so the mod and host wire keep `PROTOCOL_VERSION` 2.
@@ -106,7 +106,7 @@ None.
 ## Plan
 
 1. The shared rule and the `language` key; tests for the order and the validator. Done.
-2. The browser client and 本机配置 with the header switch and the setting. Done.
+2. The browser client and Local setup with the header switch and the setting. Done.
 3. The DSH pet; `/live` in Pi, Claude Code and Codex CLI. Done.
 4. English and Chinese README pictures, captured by `scripts/capture-readme-assets.mjs`.
    Done.
