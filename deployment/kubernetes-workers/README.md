@@ -4,11 +4,13 @@ GPU Worker 在 Kubernetes Pod 中运行。主容器包含 GPU 模型、CPU Harne
 
 此目录是待配置、待实机验收的部署模板，未部署真实 GPU。当前已检查的 TKE 集群没有可用 GPU 与 `runsc` RuntimeClass；补齐设备、运行时及以下配置前，不应直接应用 GPU 工作负载。当前生产 TKE 已部署的只是 [中心网关](../tke-gateway/README.md)。
 
+镜像已发布的平台为 Linux/amd64，Worker 模板显式选择 `kubernetes.io/arch=amd64` 节点。
+
 ## 部署前必须准备
 
 - 已加入集群的 NVIDIA GPU 节点、驱动、Container Toolkit 与 NVIDIA device plugin；Pod 通过 `nvidia.com/gpu: 1` 分配 GPU。
 - Kubernetes 版本支持原生 sidecar（本模板使用 `initContainers[].restartPolicy: Always`）。它保证主容器完成排空后再停止 controller 和 Workspace。
-- 已发布且包含模型运行环境、CPU Harness 和 Supervisor 的 GPU Worker 镜像；把所有 `example.com/amphionlive-worker:replace-with-reviewed-digest` 替换为已验收 digest。
+- GPU Worker 镜像已发布，模板已固定 digest，包含模型运行环境、CPU Harness 和 Supervisor。
 - 独立 CPU controller/Workspace 镜像：模板已固定已发布 digest，构建文件为 `gateway/hosted/Dockerfile.controller`。该 CPU 镜像包含 Kubernetes backend、Workspace HTTP 和 demo seeds；初始化、controller、Workspace 均使用它，只有模型主容器使用 GPU 镜像。
 - GPU 节点必须存在 `runsc` RuntimeClass 对应的 gVisor 安全运行时；仅有这个名称对象还不代表节点已安装运行时，必须实机验收。模板不回退到普通 runc。
 - 独立 DSH 镜像：模板已固定与现有 H20 完全相同的已发布镜像 digest；镜像内工作目录应映射到 `/run/livecode/workspace`。
@@ -22,7 +24,7 @@ GPU Worker 在 Kubernetes Pod 中运行。主容器包含 GPU 模型、CPU Harne
 
 不要把模型、Provider 密钥、注册密钥或拉取凭证塞进镜像。
 
-已发布镜像及镜像内检查结果见 [镜像回执](IMAGE-RECEIPT.json)。GPU Worker 镜像仍在构建，模型主容器占位引用需等待其发布。
+已发布镜像及镜像内检查结果见 [镜像回执](IMAGE-RECEIPT.json)。GPU Worker、CPU controller 和 DSH 均已固定已发布 digest；GPU 镜像通过 CPU 导入、VAD 推理、Opus 和多会话协议检查，尚未在真实 GPU 上加载模型权重验收。
 
 ## 检查与应用
 

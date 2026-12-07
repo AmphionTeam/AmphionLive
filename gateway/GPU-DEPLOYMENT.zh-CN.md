@@ -35,7 +35,7 @@ GPU 由 `nvidia.com/gpu: 1` 分配，Pod 内通常使用 `gpu=0`。Pod IP、名�
 
 | 项目 | 配置要求 |
 | --- | --- |
-| 操作系统 | Linux；本镜像面向 NVIDIA GPU 节点 |
+| 操作系统与架构 | Linux/amd64；本镜像面向 NVIDIA GPU 节点 |
 | GPU 驱动 | 宿主 NVIDIA 驱动需支持 CUDA 12.8；镜像不会替换驱动或重启宿主机 |
 | 容器运行时 | Docker 与 NVIDIA Container Toolkit，先确认 Docker 能分配指定 GPU |
 | 显存与容量 | 与检查点、精度、缓存和 Talker 有关；默认 `capacity=1`，提高前先实测 |
@@ -56,8 +56,11 @@ Container Toolkit 安装和 Docker 配置。不要为部署 Worker 升级一台�
 ### 镜像获取与构建
 
 目标仓库是 `amphion-cn-test.tencentcloudcr.com/amphion/amphionlive-worker`。
-**GPU Worker 镜像当前仍在构建，尚未提供可部署的发布 digest。** 以下 `YOUR_IMAGE`
-表示后续已发布、经确认的完整镜像引用；不要把候选标签或 Dockerfile 存在视为镜像已发布。
+已发布 GPU Worker 镜像：
+
+`amphion-cn-test.tencentcloudcr.com/amphion/amphionlive-worker@sha256:23c7947f70e932b7571f9d9b3ad5b7df99b193ca12fa7eac359527e3a0e7a8f1`
+
+源码版本 `42b3bfc`。镜像内 NeMo 编码器、Talker 导入、Silero VAD CPU 推理、Opus 与真实 WebSocket 多会话检查已通过；真实 GPU 权重加载、显存和效果仍需在目标节点验收。全部镜像及验证记录见 [镜像回执](../deployment/kubernetes-workers/IMAGE-RECEIPT.json)。
 
 私有仓库首次拉取需要独立的只读拉取凭证。由运维把密码写到本机 0600 文件后，使用
 标准输入登录；不要把节点注册密钥用于镜像仓库登录：
@@ -65,14 +68,14 @@ Container Toolkit 安装和 Docker 配置。不要为部署 Worker 升级一台�
 ```sh
 docker login amphion-cn-test.tencentcloudcr.com \
   --username YOUR_READ_ONLY_USERNAME --password-stdin < /etc/amphionlive/tcr-pull-password
-docker pull YOUR_IMAGE
+docker pull amphion-cn-test.tencentcloudcr.com/amphion/amphionlive-worker@sha256:23c7947f70e932b7571f9d9b3ad5b7df99b193ca12fa7eac359527e3a0e7a8f1
 ```
 
 从源码构建时，在仓库根目录执行：
 
 ```sh
-docker build -f model_serving/Dockerfile.worker -t YOUR_IMAGE .
-docker push YOUR_IMAGE
+docker build -f model_serving/Dockerfile.worker -t amphion-cn-test.tencentcloudcr.com/amphion/amphionlive-worker:YOUR_TAG .
+docker push amphion-cn-test.tencentcloudcr.com/amphion/amphionlive-worker:YOUR_TAG
 ```
 
 构建不需要 GPU。依赖保留仓库固定版本：Python 3.12、Torch 2.10.0 / CUDA 12.8
@@ -137,7 +140,7 @@ docker run -d --name amphionlive-gpu-01 \
   -v /srv/amphionlive/model.yaml:/run/model.yaml:ro \
   -v /srv/amphionlive/runtime/gpu-01:/var/lib/amphionlive/gpu-01 \
   -v /srv/amphionlive/hf-cache:/var/cache/huggingface \
-  YOUR_IMAGE /run/amphionlive/worker.json
+  amphion-cn-test.tencentcloudcr.com/amphion/amphionlive-worker@sha256:23c7947f70e932b7571f9d9b3ad5b7df99b193ca12fa7eac359527e3a0e7a8f1 /run/amphionlive/worker.json
 ```
 
 只发布 Harness 端口，不发布模型的 8766 端口。容器内 GPU 模型保持回环监听。

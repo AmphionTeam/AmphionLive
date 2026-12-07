@@ -476,7 +476,7 @@
             "containers": [
               {
                 "name": "worker",
-                "image": "example.com/amphionlive-worker:replace-with-reviewed-digest",
+                "image": "amphion-cn-test.tencentcloudcr.com/amphion/amphionlive-worker@sha256:23c7947f70e932b7571f9d9b3ad5b7df99b193ca12fa7eac359527e3a0e7a8f1",
                 "env": [
                   {
                     "name": "POD_NAME",
@@ -677,7 +677,10 @@
                   ]
                 }
               }
-            ]
+            ],
+            "nodeSelector": {
+              "kubernetes.io/arch": "amd64"
+            }
           }
         },
         "volumeClaimTemplates": [
