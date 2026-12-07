@@ -29,35 +29,6 @@ def test_tools_replace_the_calls_own_and_an_empty_list_leaves_the_contracts():
     assert isinstance(cleared, SessionTools) and cleared == [] and not cleared.without
 
 
-def test_delegate_always_stays_beside_the_sessions_tools(caplog):
-    tools = session_update(LAYOUT, {'session_tools': [MOVE], 'without_tools': ['delegate', 'memory']}, 'delegation')
-    assert tools.without == {'memory'} and tools.ignored == ('delegate',)
-    assert 'ignored' in caplog.text
-    alone = session_update(LAYOUT, {'session_tools': [MOVE], 'without_tools': ['delegate']}, 'delegation')
-    assert alone.without == frozenset() and alone.ignored == ('delegate',)
-    plain = session_update(LAYOUT, {'session_tools': [MOVE], 'without_tools': ['memory']}, 'delegation')
-    assert plain.ignored == ()
-
-
-def test_the_tools_block_keeps_delegate_even_for_hand_built_session_tools():
-    from amphionlive1.layout import MimoSessionLayout
-    layout = MimoSessionLayout.__new__(MimoSessionLayout)
-    layout.frontend_tools = [{'type': 'function', 'function': {'name': name}} for name in ('delegate', 'memory')]
-    layout.qa_assistant_prompt = False
-    names = [t['function']['name'] for t in layout.tool_block(SessionTools([MOVE], without=['delegate', 'memory']))]
-    assert names == ['delegate', 'move_robot']
-
-
-def test_ignored_without_tools_is_on_session_updated():
-    long, s, events, _ = long_call()
-    s.pending_tools = (SessionTools([MOVE], without=['memory'], ignored=['delegate']), s.f)
-    long.maybe_update([s])
-    assert events[-1]['ignored_without_tools'] == ['delegate']
-    long, s, events, _ = long_call()
-    long.maybe_update([s])
-    assert 'ignored_without_tools' not in events[-1]
-
-
 def test_a_voice_alone_keeps_the_tools():
     assert session_update(LAYOUT, {'voice': 'warm'}, 'delegation') is None
     assert session_update(LAYOUT, {'voice_sample': 'AAAA'}, 'qa') is None     # the sample is checked when saved

@@ -408,7 +408,7 @@ flag has had an output-equivalence and memory smoke on all four release sizes in
 | `--start-pad-bias -1.5 --bias-window 6 38` | v3 (v4.1: `-1.5`, `10 38`) | The model sometimes misses the moment to start replying after you stop talking (it wanted to, by a small margin, and stays silent). This lowers the "stay silent" logit by 1.5, only 0.5–3 s after your speech ends (microphone energy) and only until a reply starts. `--start-pad-bias 0` turns it off. |
 | `--force-reply-after 1.6` | on | When you have spoken (WebRTC VAD, at least 0.4 s while no reply plays) and 1.6 s of silence follow without a reply, the next token is forced to `<|im_start|>`; the model still writes the reply. It catches turns the start bias cannot: V4.2 checkpoint-4000 never answers 「你帮我写个贪吃蛇的小游戏在这个网站」 (it waits for the phrase to go on) and answers it this way once you stop (2.5 s until 2026-12-05, 1.6 s since). Forced starts carry `"forced": true` on `reply.started` and in the frame trace. `0` turns it off; `decode` can set it per session. |
 | `--prompt-language zh` | `en` | Select the system prompt language for new calls. A client may set `prompt_language` to `en` or `zh` in `session.start`. The server echoes the selection in `session.ready`. Both Q&A and delegation support this setting. |
-| `--memory-tool` | off | Include the `memory` tool in delegation prompts. Batched QA can also expose it when `--qa-assistant-prompt` is enabled. Explicit `without_tools` exclusions still apply to delegation calls, except `delegate` (below). This flag controls tool availability in the prompt. |
+| `--memory-tool` | off | Include the `memory` tool in delegation prompts. Batched QA can also expose it when `--qa-assistant-prompt` is enabled. Explicit `without_tools` exclusions still apply to delegation calls. This flag controls tool availability in the prompt. |
 | `--opening-pad-bias` | off | Batched server only. A stronger start bias (e.g. `-3.5`) used instead of `--start-pad-bias` until the session's first reply, then the usual bias. A lone opening "hello" otherwise waits 6–12 s for an answer; on 13 replayed calls `-3.5` brought the first reply to 2.5–3.1 s without changing later turns (a whole-call `-3.5` tripled the replies of a 70 s call). Side effect: a long pause inside the opening sentence can draw an "ok, go on". |
 | `--yield-window 3 --yield-threshold 0.25` | v3 (v4.1 and the AmphionLive-1.0 release: `3`, `0.005`) | Stop talking (yield) when the combined yield probability of the last 3 frames, 1 − Π(1 − p), reaches the threshold. |
 | `--yield-readout auto` | `null` (V4.1 on), else `real` | V4.1's yield head also has a learned null state for the Thinker's, read in training on dropped frames. On text-writing frames `null` reads it instead of the Thinker state (which hides interruptions while the reply is written) and `either` takes the larger of the two probabilities; other frames always read the Thinker state. Release 9B fine-tune, FDB v1.5, null vs real: interruptions 183/191 vs 187/197, backchannel false yields 2/98 vs 3/97, stop while writing text 1.08 vs 1.14 s. A typed barge-in during text writing has no user audio, so `null` misses it; `either` covers it. |
@@ -678,21 +678,14 @@ its audio has arrived, so audio must keep flowing (LiveCode sends silence while 
 | Direction | Message | Fields |
 | --- | --- | --- |
 | client → server | `session.start` (first) | `mode: "qa" \| "delegation"`, `memories` (saved notes), `voice`, optional `decode` overrides |
-| server → client | `session.ready` | `mode`, `input_sample_rate` 16000, `output_sample_rate` 48000, `frame_ms` 80, `ignored_without_tools` when `without_tools` named `delegate` (see below); or `error` |
+| server → client | `session.ready` | `mode`, `input_sample_rate` 16000, `output_sample_rate` 48000, `frame_ms` 80; or `error` |
 | client → server | binary | microphone audio, PCM16 LE mono 16 kHz, any packet size |
 | client → server | `input.text` | `role: "user"` (typed text, as `[USER TEXT #n]\n...`) or `"tool"` (agent notices: `progress\n...`, `result done\n...`, `result failed`, `result stopped`), `text` |
 | client → server | `session.update` | batched server: `session_tools` (with `without_tools`) and/or `voice` (`default`: the server's own voice, or a voices-dir name) or `voice_sample` (base64 16 kHz PCM16, 1.5-12 s) change the call without hanging up; `session.ready` `session_update` lists what this call can change. An invalid one gets `error` code `session_update_invalid` (not fatal); the single-session server answers `session_update_unsupported` |
-| server → client | `session.updated` | `session_tools` (names, with `ignored_without_tools` as in `session.ready`) or `voice` (`clone`, `default` or the reference's name), `frame`: the change took effect. New tools come at a quiet point, after `session.continued` reason `tools_changed`; a new voice between replies |
+| server → client | `session.updated` | `session_tools` (names) or `voice` (`clone`, `default` or the reference's name), `frame`: the change took effect. New tools come at a quiet point, after `session.continued` reason `tools_changed`; a new voice between replies |
 | server → client | binary | speech, PCM16 LE mono 48 kHz, one 160 ms patch per message |
 | server → client | `reply.started`, `reply.text` (`delta`), `reply.done` (`reason`, `text`) | the reply being spoken |
 | server → client | `yield` | you cut in and the talker stopped: drop queued speech |
 | server → client | `tool_call` | `name`, `arguments`, `text` (raw `<tool_call>`) |
 | server → client | `stats` | `frame`, `backlog_frames`, `input_lag_ms`, `frame_ms_p50`, `frame_ms_max`, every 2 s |
 | client → server | `session.end` | |
-
-`delegate` always stays in the tools block of a session that has tools of its own (`session_tools`): the model was
-trained with it beside a client's tools, and prompts without it made its tool use worse. A `without_tools` that names
-`delegate` (session.start or session.update) still applies its other entries (e.g. `memory`); the `delegate` entry is
-dropped with a server warning, and `session.ready` / `session.updated` carry `"ignored_without_tools": ["delegate"]`.
-A client with no computer behind the call answers a `delegate` call itself (`result failed` with a short reason) and
-can say so in its `instructions`.

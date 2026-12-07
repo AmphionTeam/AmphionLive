@@ -67,7 +67,7 @@ python realtime_client.py question.wav --output reply.wav</code></pre>
 <button type="button" class="copy-btn" title="Copy code" aria-label="Copy code" data-copy><span data-icon="copy"></span></button></div>
 <p>The Python example takes the same text with <code>--system-prompt</code> and checks the server’s echo before it streams audio. <code>--timeline</code> writes session settings, send times and output packet arrival times to a JSONL file for turn-timing measurements.</p>
 <h2 id="tools">Define available tools</h2>
-<p>Send the following JSON as the first WebSocket message. Select <code>mode: "delegation"</code> for tool calling. Each entry in <code>session_tools</code> has a unique <code>name</code>, a <code>description</code> and a JSON Schema object in <code>parameters</code>. Pass these definitions directly in the array. This example leaves out the built-in <code>memory</code> tool with <code>without_tools</code>. <code>delegate</code> always stays next to your tools, as the model was trained (a <code>without_tools</code> entry for it is ignored, and <code>session.ready</code> then lists it in <code>ignored_without_tools</code>). A client that handles its own tools can omit <code>agent_id</code>; with no executor behind the call, answer a <code>delegate</code> call yourself, e.g. <code>result failed</code> and that nothing can be handed off on this call, and say so in your instructions.</p>
+<p>Send the following JSON as the first WebSocket message. Select <code>mode: "delegation"</code> for tool calling. Each entry in <code>session_tools</code> has a unique <code>name</code>, a <code>description</code> and a JSON Schema object in <code>parameters</code>. Pass these definitions directly in the array. This example keeps only the client’s order lookup by excluding the built-in tools with <code>without_tools</code>. A client that handles its own tools can omit <code>agent_id</code>.</p>
 <div class="guide-code"><pre lang="json"><code>{
   "type": "session.start",
   "mode": "delegation",
@@ -95,6 +95,7 @@ python realtime_client.py question.wav --output reply.wav</code></pre>
     }
   ],
   "without_tools": [
+    "delegate",
     "memory"
   ]
 }</code></pre>

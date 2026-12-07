@@ -75,10 +75,6 @@
 
 import {messages} from './i18n.js';
 import TEXT from './locales/client.js';
-import {ALWAYS_WITH_TOOLS} from './prompt-template.js';
-
-/** without_tools as sent: delegate never leaves a session that has tools of its own (the server ignores it anyway). */
-const sentWithout = names => (names ?? []).filter(name => !ALWAYS_WITH_TOOLS.includes(name));
 
 const t = messages(TEXT);
 
@@ -258,7 +254,7 @@ export class DuplexSession {
     this.tools = tools; // delegation: this page's own tools ({name, description, parameters}), offered as session_tools
     this.instructions = instructions; // a service call's operator rules (store, menu, policy) after the system prompt
     this.basePrompt = basePrompt; // false: the instructions are the whole system message (no coding-assistant prompt)
-    this.withoutTools = sentWithout(withoutTools); // contract tools (memory; never delegate) to leave out of the tools block
+    this.withoutTools = withoutTools; // contract tools (memory) to leave out of the tools block
     this.greeting = greeting; // request protected playback of the connection greeting
     this.voiceSample = voiceSample; // 声音克隆: base64 16 kHz PCM16 the replies are spoken in (voice-clone.js)
     this.showPrompt = showPrompt; // ask session.ready for the system prompt and tools the model reads
@@ -557,7 +553,6 @@ export class DuplexSession {
     if (tools !== undefined) {
       if (!this.canUpdate('session_tools')) return false;
       frame.session_tools = tools;
-      withoutTools = sentWithout(withoutTools);
       if (tools.length && withoutTools.length) frame.without_tools = withoutTools;
     }
     if (voice !== undefined || voiceSample !== undefined) {

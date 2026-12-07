@@ -4,7 +4,7 @@ import {expect, it} from 'vitest';
 import {assemblePrompt} from '../harness/hosts/web/prompt-template.js';
 import {servingPrompts} from '../harness/hosts/web/serving-prompts.mjs';
 import {appSessionTools} from '../harness/hosts/web/app-tools.js';
-import {SERVICE_NO_COMPUTER, SERVICE_WITHOUT_TOOLS, serviceInstructions} from '../harness/hosts/web/service-calls.js';
+import {SERVICE_WITHOUT_TOOLS} from '../harness/hosts/web/service-calls.js';
 
 const app = readFileSync(new URL('../harness/hosts/web/app.js', import.meta.url), 'utf8');
 const implementation = app.slice(app.indexOf('function sessionPlan('), app.indexOf('function localAgentLine('));
@@ -22,7 +22,7 @@ function planFor(target, mode, language, appToolsOn = true) {
     demoSessionTools: scene => [tool(sceneTool(scene.workspace))],
     demoVoiceInstructions: scene => ['Scene ' + scene.workspace],
     appSessionTools, appToolChoices: () => ({voices: ['default'], scenes: ['plain']}),
-    helpContext: () => 'Use read_help for app questions.', SERVICE_WITHOUT_TOOLS, serviceInstructions,
+    helpContext: () => 'Use read_help for app questions.', SERVICE_WITHOUT_TOOLS,
   });
   return build(target);
 }
@@ -50,22 +50,13 @@ it.each(['en', 'zh'])('uses the same delegation prompt and schemas with either r
   }
 });
 
-it('keeps the store prompt, with delegate in its tools and the no-computer line, and tool-free Q&A mode', () => {
-  for (const lang of ['en', 'zh']) {
-    const target = {kind: 'service', store: {lang, instructions: 'You take store orders.', tools: [tool('order')]}};
-    for (const mode of ['qa', 'delegation']) {
-      const store = planFor(target, mode, 'en');
-      expect(store.instructions).toBe(`You take store orders.\n\n${SERVICE_NO_COMPUTER[lang]}`);
-      expect(store.basePrompt).toBe(false);
-      expect(store.withoutTools).toEqual(['memory']);
-      expect(render(store).tools.map(s => s.name)).toEqual(['delegate', 'order', 'change_setting']);
-    }
+it('keeps the original store prompt and tool-free Q&A mode', () => {
+  const target = {kind: 'service', store: {instructions: 'You take store orders.', tools: [tool('order')]}};
+  for (const mode of ['qa', 'delegation']) {
+    const store = planFor(target, mode, 'en');
+    expect(store.instructions).toBe(target.store.instructions);
+    expect(store.basePrompt).toBe(false);
+    expect(render(store).tools.map(s => s.name)).not.toContain('delegate');
   }
   expect(planFor({kind: 'plain'}, 'qa', 'en', false).sessionMode).toBe('qa');
-});
-
-it('keeps delegate even when a plan still asks to leave it out, as the server does', () => {
-  const plan = {sessionMode: 'delegation', instructions: 'You take store orders.', basePrompt: false,
-    tools: [tool('order')], withoutTools: ['delegate', 'memory']};
-  expect(render(plan).tools.map(s => s.name)).toEqual(['delegate', 'order']);
 });

@@ -6,13 +6,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-import logging
 from pathlib import Path
 from typing import Optional
 
 from amphionlive1.checkpoint import checkpoint_metadata
 
-logger = logging.getLogger(__name__)
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CONTRACT_PATH = REPO_ROOT / 'config/frontend_contract.json'
 SR = 16000          # microphone / encoder rate
@@ -95,20 +93,13 @@ def frontend_system_text(memories=(), contract: Optional[dict] = None) -> str:
     return (contract or CONTRACT)['system_prompt'] + (f'\n\n{block}' if block else '')
 
 
-# Contract tools a session with tools of its own always keeps: the model was trained with delegate beside a client's
-# tools, and prompts without it made its tool use worse (2026-12-07 prompt replays), so without_tools cannot drop it.
-ALWAYS_WITH_TOOLS = ('delegate',)
-
-
 class SessionTools(list):
     """A session's own tools, and the contract tools its tools block leaves out (``without``: session.start
-    ``without_tools``, e.g. a service call without memory). It rides along wherever the block is rebuilt.
-    ``ignored``: the names asked for in without_tools that stay anyway (ALWAYS_WITH_TOOLS)."""
+    ``without_tools``, e.g. a service call without memory). It rides along wherever the block is rebuilt."""
 
-    def __init__(self, tools=(), without=(), ignored=()):
+    def __init__(self, tools=(), without=()):
         super().__init__(tools)
         self.without = frozenset(without)
-        self.ignored = tuple(ignored)
 
 
 def session_tools(tools, contract: Optional[dict] = None) -> list[dict]:
@@ -136,19 +127,14 @@ def session_tools(tools, contract: Optional[dict] = None) -> list[dict]:
 
 
 def tools_context(layout, frame) -> SessionTools:
-    """A session.start's or session.update's ``session_tools`` and ``without_tools``, checked. ``delegate`` stays in
-    the tools block whenever the session has tools of its own: asked for in without_tools, it is dropped from the list
-    with a warning, and the result's ``ignored`` names it (session.ready / session.updated ``ignored_without_tools``)."""
+    """A session.start's or session.update's ``session_tools`` and ``without_tools``, checked."""
     tools = session_tools(frame.get('session_tools'), layout.contract)
     without = frame.get('without_tools', [])
     names = {tool['name'] for tool in layout.contract['tool_schemas']}
     if not isinstance(without, list) or any(not isinstance(name, str) or name not in names for name in without) \
             or (without and not tools):
         raise ValueError('without_tools must name contract tools and accompany session_tools')
-    ignored = [name for name in dict.fromkeys(without) if name in ALWAYS_WITH_TOOLS]
-    if ignored:
-        logger.warning('without_tools %s ignored: a session with its own tools always keeps them', ignored)
-    return SessionTools(tools, [name for name in without if name not in ALWAYS_WITH_TOOLS], ignored)
+    return SessionTools(tools, without)
 
 
 def session_context(layout, frame, mode, language, memories, account_instructions=''):
@@ -243,8 +229,7 @@ class MimoSessionLayout:
     def tool_block(self, tools: bool | list = True) -> list | None:
         """The tools passed to MiMo's chat template."""
         if isinstance(tools, list):
-            # delegate stays beside the session's tools even if a caller built SessionTools by hand without it.
-            without = set(getattr(tools, 'without', ())) - (set(ALWAYS_WITH_TOOLS) if tools else set())
+            without = getattr(tools, 'without', ())
             block = [tool for tool in self.frontend_tools if tool['function']['name'] not in without] + [
                 {'type': 'function', 'function': tool} for tool in tools]
         elif tools:
