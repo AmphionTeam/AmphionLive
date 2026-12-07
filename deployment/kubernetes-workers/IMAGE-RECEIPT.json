@@ -27,5 +27,60 @@
     },
     "gpu_dependencies_required": false
   },
-  "gpu_workload_deployed": false
+  "gpu_workload_deployed": false,
+  "gpu_worker": {
+    "source_revision": "42b3bfceb18457769bbdbba31c895d3744e59ca0",
+    "image": "amphion-cn-test.tencentcloudcr.com/amphion/amphionlive-worker@sha256:23c7947f70e932b7571f9d9b3ad5b7df99b193ca12fa7eac359527e3a0e7a8f1",
+    "tag": "multi-gpu-42b3bfc",
+    "size_bytes": 5146729598,
+    "validation": {
+      "model_imports": [
+        "amphionlive1.batched_server",
+        "amphionlive1.talker",
+        "AudioToMelSpectrogramPreprocessor",
+        "ConformerEncoder",
+        "ASRModel",
+        "DotsTtsModel"
+      ],
+      "silero_onnx_cpu_inference": "passed",
+      "opus_tests": 4,
+      "container_tests_with_read_only_k8s_fixture": 2,
+      "real_gateway_model_mux_under_websockets_17_tests": 1,
+      "verified_runtime_source_files": 7,
+      "gpu_inference": "not_run_no_weights_or_GPU_on_builder"
+    },
+    "environments": {
+      "model-freeze.txt": {
+        "file": "gpu-model-freeze.txt",
+        "sha256": "655e255a49caff397ca1e2cfc46699c957133821c326c36b0c6b7c9ed192c561"
+      },
+      "control-freeze.txt": {
+        "file": "gpu-control-freeze.txt",
+        "sha256": "1212ef3438b307468deb856ea0b7059867ed27bfcd312549baf59265fa1b8389"
+      }
+    },
+    "pins": {
+      "torch": "2.10.0+cu128",
+      "cuda": "12.8",
+      "model_websockets": "17.0.1",
+      "control_websockets": "15.0.1",
+      "supervisor": "4.3.0",
+      "nemo_commit": "097dfe9e2f55baf653b83035868bdc89849f1b47",
+      "dots_commit": "b65ca7149fb43b8fb8d52916aa12738deda7b188",
+      "onnxruntime": "1.20.1",
+      "numpy": "1.26.4"
+    },
+    "source_sha256": {
+      "gateway/worker_harness.py": "17adb507c90a3c3ba9d49c8f02b7fa9899ef927fb7f71482d1ece539c36abadf",
+      "model_serving/scripts/worker_launcher.py": "ae67a52a76c69e1167bb820c237d0ed4f528aa3087c1d6f4cfd8f01ef9a760bf",
+      "model_serving/amphionlive1/session_transport.py": "34fef91e8e411c907ca3277ebe5bbed2c85a821c4211de1149da7cff864c951b",
+      "model_serving/scripts/container_worker.py": "ab839effe5d0d4daed973af23fcf7cbbac381f9f3e4b16728828a1e4c2d07877",
+      "model_serving/Dockerfile.worker": "fd6edff9d678075a362abcb587269847eda91eaa81fdd4f415f75301610af4bf",
+      "model_serving/requirements.txt": "807583be6aed0ac257b7894da452889c89dab98a26503262e92b4cf734ab47f5",
+      "model_serving/requirements-nemo.txt": "3d52ae2fa5167f1726fc544a1d25349a3e0a371c70667676f58db1d7688c6f0e"
+    },
+    "architecture": "amd64",
+    "os": "linux",
+    "published": true
+  }
 }
