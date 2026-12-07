@@ -9,8 +9,10 @@ RUN sed -i "s|http://deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/deb
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /opt/amphionlive
 COPY model_serving/requirements.txt model_serving/requirements-nemo.txt model_serving/constraints.txt /opt/requirements/
+ARG TORCH_WHEEL_URL
+ARG TORCH_WHEEL_CACHE
 RUN python -m venv /opt/model-env \
-    && /opt/model-env/bin/pip install --no-cache-dir torch==2.10.0 torchaudio==2.10.0 --index-url https://download.pytorch.org/whl/cu128 \
+    && PIP_FIND_LINKS="${TORCH_WHEEL_CACHE}" PIP_TRUSTED_HOST=127.0.0.1 /opt/model-env/bin/pip install --no-cache-dir "${TORCH_WHEEL_URL:-torch==2.10.0}" torchaudio==2.10.0 --index-url https://download.pytorch.org/whl/cu128 \
     && /opt/model-env/bin/pip install --no-cache-dir -r /opt/requirements/requirements.txt -c /opt/requirements/constraints.txt \
     && /opt/model-env/bin/pip install --no-cache-dir --no-deps 'nemo_toolkit @ git+https://github.com/NVIDIA-NeMo/Speech.git@097dfe9e2f' \
     && /opt/model-env/bin/pip install --no-cache-dir -r /opt/requirements/requirements-nemo.txt -c /opt/requirements/constraints.txt
@@ -26,7 +28,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
     FLEXISLM_DOTS_SRC=/opt/dots.tts/src \
     PYTHONPATH=/opt/amphionlive/model_serving \
     NVIDIA_VISIBLE_DEVICES=all NVIDIA_DRIVER_CAPABILITIES=compute,utility
-RUN /opt/model-env/bin/python -c 'import torch, av, websockets; assert torch.__version__.split("+")[0] == "2.10.0"; assert "libopus" in av.codecs_available' \
+RUN /opt/model-env/bin/python -c 'import torch, av, websockets; assert torch.__version__.split("+")[0] == "2.10.0"; assert torch.version.cuda == "12.8"; assert "libopus" in av.codecs_available' \
     && /opt/control-env/bin/python -c 'import supervisor, websockets; assert websockets.__version__ == "15.0.1"'
 STOPSIGNAL SIGTERM
 EXPOSE 8876
