@@ -1,0 +1,31 @@
+{
+  "verified_at": "2026-12-07T04:33:40.767860+00:00",
+  "dsh": {
+    "source": "H20 livecode-dsh:20261204-steps-lang",
+    "source_oci_descriptor_id": "sha256:08a1847269ddbc05d0656f0af5faee5c6e41757ab7782bdad45394d8ea6e98f9",
+    "image": "amphion-cn-test.tencentcloudcr.com/amphion/amphionlive-dsh@sha256:08a1847269ddbc05d0656f0af5faee5c6e41757ab7782bdad45394d8ea6e98f9",
+    "platform_manifest": "sha256:f6a5c997467ec1204007ec9b13e2ab996db70ce21513381750193af6031b0c0d",
+    "config_digest": "sha256:0e0691f3095200e0cd0949b4055786e85995e6fbacc3b72e3482902a5d019371",
+    "rootfs_diff_ids_match_source": true,
+    "runtime_user": "1000:1000",
+    "architecture": "amd64",
+    "published_without_rebuild": true
+  },
+  "controller": {
+    "image": "amphion-cn-test.tencentcloudcr.com/amphion/amphionlive-controller@sha256:3f09583b22894b8751f67b1e0acba1de2fe1a6c4494e7dd7968e3f5466941b0d",
+    "source_revision": "74a4d7cbfd04b2e79963c47c8b4e3c8a7ba61ca5",
+    "seed_source_revision": "daa828b4ee4c3686d34c3a99334b44039df14ae5",
+    "base_image": "amphion-cn-test.tencentcloudcr.com/amphion/amphionlive-gateway@sha256:cf4dcfbef15fb23114fcf90daf6a1e1875040e53cb8268d13addefe4874026a7",
+    "config_digest": "sha256:6a91e318437d16fb8a478351594718a788fb79bcf2f2350f9b76bf71fa120f90",
+    "architecture": "amd64",
+    "runtime_user": "1000:1000",
+    "inside_image_tests": {
+      "command": "python -B -m unittest test_kubernetes_executor -v",
+      "network": "none",
+      "passed": 9,
+      "duration_seconds": 4.639
+    },
+    "gpu_dependencies_required": false
+  },
+  "gpu_workload_deployed": false
+}
