@@ -37,6 +37,9 @@ CASES = [
     {'contract': 'frontend_contract_v5_1.json', 'mode': 'qa', 'language': 'zh'},
     {'contract': 'frontend_contract_v5_1.json', 'mode': 'delegation', 'language': 'en', 'instructions': STORE,
      'base_prompt': False, 'session_tools': [ORDER_TOOL], 'without_tools': ['memory']},
+    # delegate cannot leave a session that has tools of its own: only memory goes.
+    {'contract': 'frontend_contract_v5_1.json', 'mode': 'delegation', 'language': 'en', 'instructions': STORE,
+     'base_prompt': False, 'session_tools': [ORDER_TOOL], 'without_tools': ['delegate', 'memory'], 'memory_tool': True},
     {'contract': 'frontend_contract_v5_1.json', 'mode': 'delegation', 'language': 'zh', 'instructions': STORE,
      'memories': LINES},
     {'contract': 'frontend_contract.json', 'mode': 'delegation', 'language': 'zh', 'memories': LINES},

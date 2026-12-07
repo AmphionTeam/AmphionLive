@@ -19,7 +19,7 @@ import {WorkspacePreview, answerFromSite, canAddWorkspaces, configureWorkspaces,
 import {MAX_SECONDS as CLONE_MAX_SECONDS, cloneWavUrl, forgetClone, loadClone, prepareSample, recordSample, saveClone}
   from './voice-clone.js';
 import {KIND_TITLE, SERVICE_WITHOUT_TOOLS, ServiceBackend, loadServiceCalls, renderPromptView, renderStoreCard,
-  renderStoreDetails, serviceStore, serviceStores} from './service-calls.js';
+  renderStoreDetails, serviceInstructions, serviceStore, serviceStores} from './service-calls.js';
 import {assemblePrompt, loadPromptTemplate, promptTemplate} from './prompt-template.js';
 import {rememberMode, restoreMode} from './mode-prefs.js';
 import {language, messages, mountLanguageMenu, translatePage} from './i18n.js';
@@ -2062,7 +2062,7 @@ function sessionPlan(target = selectedTarget()) {
     const own = appToolsOn ? appSessionTools(appToolChoices()).filter(tool => tool.name === 'change_setting') : [];
     return {target, callMode: 'delegation', sessionMode: 'delegation', service: store, agent: undefined, computer: undefined,
       pageToolsOnly: false, appTools: own.length > 0, tools: [...(store?.tools ?? []), ...own], memories: [],
-      instructions: store?.instructions ?? '', basePrompt: false, withoutTools: SERVICE_WITHOUT_TOOLS, promptLanguage: undefined,
+      instructions: serviceInstructions(store), basePrompt: false, withoutTools: SERVICE_WITHOUT_TOOLS, promptLanguage: undefined,
       greeting: false};
   }
   // A plain call delegates when the switch in Chat says so; one from the orb on another page (voiceOnly) never does.

@@ -27,5 +27,6 @@ it('refuses what the server refuses', async () => {
   const served = await servingPrompts();
   expect(() => assemblePrompt(served, {mode: 'delegation', sessionTools: [{name: 'delegate', description: 'x', parameters: {}}]}))
     .toThrow(/unique/);
+  expect(() => assemblePrompt(served, {mode: 'delegation', withoutTools: ['delegate']})).toThrow(/accompany session_tools/);
   expect(() => assemblePrompt(served, {mode: 'delegation', basePrompt: false})).toThrow(/needs instructions/);
 });

@@ -1648,6 +1648,9 @@ export async function startMockServer(overrides = {}) {
           }
           ws.json({type: 'session.ready', mode: start.mode, prompt_language: start.prompt_language ?? 'en', input_sample_rate: 16000, output_sample_rate: 48000, frame_ms: 80,
             user_asr: options.userCaptions, interruption: 'model_yield', model: 'mock-checkpoint-6000', ...shown,
+            // as model_serving: delegate stays beside a session's own tools whatever without_tools says
+            ...((start.session_tools ?? []).length && (start.without_tools ?? []).includes('delegate')
+              ? {ignored_without_tools: ['delegate']} : {}),
             ...(options.sessionUpdate === false ? {} : {session_update: ['session_tools', 'voice']})});
           for (const [kind, value, at] of entry.queue) kind === 'audio' ? entry.session.audio(value, at) : entry.session.text(value, at);
           entry.queue = [];

@@ -106,3 +106,39 @@ def test_account_qa_prompt_replaces_system_text_and_records_only_digest(tmp_path
         assert len(system_messages) == len(cases)
 
     asyncio.run(check())
+
+
+def test_session_ready_names_a_delegate_left_in_by_without_tools(tmp_path):
+    """without_tools cannot take delegate out of a session with its own tools; session.ready says it was ignored."""
+    async def check():
+        layout = MimoSessionLayout.__new__(MimoSessionLayout)
+        layout.contract = CONTRACT
+        layout.assistant_instructions, layout.qa_assistant_prompt, layout.header_ids = '', False, [7]
+        layout.tokenizer = None
+        layout.system_ids = lambda content, tools: [9]
+        server = BatchedServer.__new__(BatchedServer)
+        server.args = SimpleNamespace(allow_prompt_overrides=False, account_prompt_test=False, talker_initial_silence_patches=2,
+                                      allow_long_overrides=False, user_asr=False, qa_assistant_prompt=False,
+                                      prompt_language='en', idle_pause=False, reply_overlap='queue', reply_gap_ms=200,
+                                      hold_tool_while_speaking_ms=600, max_backlog_frames=125,
+                                      record_dir=tmp_path, record_min_free_gb=0, record_stereo=False, verbose=False)
+        server.engine, server.contract, server.layout = ControlledEngine(layout), layout.contract, layout
+        server.voice_path = lambda _: 'fixture.wav'
+        server.decode_settings = lambda _: {}
+        server.checkpoint, server.commit, server.run = 'fixture-checkpoint', 'fixture', {}
+        server.interruption, server.instructions_sha256 = 'model_yield', sha256(b'').hexdigest()
+        order = {'name': 'place_order', 'description': 'Place the order.', 'parameters': {'type': 'object'}}
+        async with serve(server.handle, '127.0.0.1', 0) as listener:
+            url = f'ws://127.0.0.1:{listener.sockets[0].getsockname()[1]}'
+            for index, (without, ignored) in enumerate(((['delegate', 'memory'], ['delegate']), (['memory'], None))):
+                async with connect(url) as ws:
+                    await ws.send(json.dumps({'type': 'session.start', 'mode': 'delegation', 'base_prompt': False,
+                                              'record_id': f'20261207-120000_delegation-{index:08d}',
+                                              'instructions': 'You take orders for Sunrise Greens.',
+                                              'session_tools': [order], 'without_tools': without}))
+                    ready = json.loads(await asyncio.wait_for(ws.recv(), 5))
+                    assert ready['type'] == 'session.ready' and ready.get('ignored_without_tools') == ignored
+                    await ws.send(json.dumps({'type': 'session.end'}))
+                    await asyncio.wait_for(ws.wait_closed(), 5)
+
+    asyncio.run(check())
