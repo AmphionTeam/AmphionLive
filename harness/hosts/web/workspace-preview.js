@@ -105,7 +105,7 @@ const resetSince = new Set();
 export async function loadDemoWorkspaces() {
   try {
     await transport.prepare();
-    const response = await fetch('/demo/workspaces', {cache: 'no-store'});
+    const response = await transport.request('/demo/workspaces', {cache: 'no-store'});
     if (!response.ok) return;
     const data = await response.json();
     if ((!transport.previewUrl && !Number.isInteger(data.preview_port)) || !Array.isArray(data.workspaces)) return;
@@ -279,7 +279,7 @@ export function demoSessionTools(agent) {
  * builds with script: Markdown as it is, HTML as below, and a JSON file's HTML under one key (docs/content.json#deepfake).
  * Code samples are left out: they are not read aloud. A folder route is its index.html.
  */
-async function pageText(name, page, lang, source, limit = 1400, files) {
+export async function pageText(name, page, lang, source, limit = 1400, files) {
   const [route, anchor] = (source ?? page).replace(/^\/+/, '').split('#');
   const path = route.split('?')[0] || 'index.html';
   const json = path.endsWith('.json');

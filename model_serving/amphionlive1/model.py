@@ -30,6 +30,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
+from amphionlive1.precision import CUDA_DTYPE
 from amphionlive1 import fused_norm
 from amphionlive1.encoder import ENCODER_DIM, NemotronStreamingEncoder
 from amphionlive1.interleave_config import interleave_config
@@ -72,7 +73,8 @@ class AudioProjector(nn.Module):
 class Thinker(nn.Module):
     """The MiMo text stack plus the user-audio encoder and projector."""
 
-    def __init__(self, mimo_path: str, encoder: NemotronStreamingEncoder, attn_implementation: str = 'sdpa'):
+    def __init__(self, mimo_path: str, encoder: NemotronStreamingEncoder, attn_implementation: str = 'sdpa',
+                 *, nf4_device=None):
         super().__init__()
         from transformers import AutoConfig
 
@@ -81,8 +83,15 @@ class Thinker(nn.Module):
         else:
             # MiMo's Hub config advertises conditional generation. Use only its language model.
             from transformers.models.qwen3_5 import Qwen3_5ForCausalLM as CausalLM
-        self.lm = CausalLM.from_pretrained(mimo_path, dtype=torch.bfloat16,
-                                           attn_implementation=attn_implementation)
+        options = {}
+        if nf4_device is not None:
+            from transformers import BitsAndBytesConfig
+            options["device_map"] = {"": nf4_device}
+            options["quantization_config"] = BitsAndBytesConfig(
+                load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_use_double_quant=True,
+                bnb_4bit_compute_dtype=CUDA_DTYPE)
+        self.lm = CausalLM.from_pretrained(mimo_path, dtype=CUDA_DTYPE,
+                                           attn_implementation=attn_implementation, **options)
         self.lm.requires_grad_(False)
         self.encoder = encoder
         self.audio_proj = AudioProjector(encoder.dim, self.lm.config.hidden_size)
@@ -259,7 +268,26 @@ def load_dots(dots_path: str, device):
     row: the yield step's output is thrown away, but the same weights load every time)."""
     dots_on_path()
     from dots_tts.models.dots_tts.model import DotsTtsModel
-    dots = DotsTtsModel.from_pretrained(dots_path)
+    if os.environ.get("AMPHIONLIVE_LOW_RAM") == "1":
+        from accelerate import init_empty_weights
+        from safetensors.torch import load_file
+
+        class MappedDots(DotsTtsModel):
+            def __init__(self, *args, **kwargs):
+                # Keep real rotary and filter buffers. Parameters take their storage
+                # directly from the mapped release files after construction.
+                with init_empty_weights(include_buffers=False):
+                    super().__init__(*args, **kwargs)
+
+            @classmethod
+            def _load_artifact_module(cls, module, path):
+                state = cls._restore_artifact_state_dict(load_file(path), module)
+                module.load_state_dict(state, assign=True)
+                return module
+
+        dots = MappedDots.from_pretrained(dots_path)
+    else:
+        dots = DotsTtsModel.from_pretrained(dots_path)
     tok = load_dots_tokenizer(dots_path)
     if len(tok) != len(dots.tokenizer):
         grow_embeddings(dots.core.llm, len(tok))
@@ -422,7 +450,11 @@ def load_model(cfg: dict, checkpoint: str, device, *, with_dots: bool = True):
     tokenizer = load_thinker_tokenizer(cfg, ckpt)
     encoder = NemotronStreamingEncoder(cfg['encoder_path'], cfg['att_context_size'])
     thinker_path = thinker_model_path(cfg, ckpt)
-    thinker = Thinker(thinker_path, encoder, attn_implementation=cfg.get('attn_implementation', 'sdpa'))
+    quantized = os.environ.get('AMPHIONLIVE_THINKER_NF4') == '1'
+    if quantized and (not is_merged_hf_checkpoint(ckpt) or torch.device(device).type != 'cuda'):
+        raise ValueError("4-bit Thinker loading requires a merged Hugging Face checkpoint on CUDA")
+    thinker = Thinker(thinker_path, encoder, attn_implementation=cfg.get('attn_implementation', 'sdpa'),
+                      nf4_device=device if quantized else None)
     load_thinker_weights(thinker, ckpt, cfg, device)
     thinker.audio_proj.float()
     dots = load_dots(cfg['dots_path'], device) if with_dots else None

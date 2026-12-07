@@ -38,6 +38,7 @@ from typing import Optional
 import soundfile as sf
 import torch
 
+from amphionlive1.precision import CUDA_DTYPE
 from amphionlive1 import model as dx
 from amphionlive1 import talker_tags, talker_text
 from amphionlive1.greeting import render_cloned_greeting
@@ -139,7 +140,7 @@ class DotsTurn:
             owner._park()
         self.saved = None
         self.state = self.dots._allocate_generate_state(max_audio_patch_count=max_patches, device=device,
-                                                        dtype=torch.bfloat16 if device.type == 'cuda' else torch.float32)
+                                                        dtype=CUDA_DTYPE if device.type == 'cuda' else torch.float32)
         self.dots._flexislm_owner = self
         self.vocoder = self.dots._get_vocoder_inference()
         self.voc_state = self.vocoder.init_stream_state(batch_size=1, chunk_size=self.dots.core.latent_patch_size)
@@ -749,7 +750,7 @@ def warm_up_bridge(model, g_cond, patches: int = 499) -> float:
     device = next(bridge.parameters()).device if bridge is not None else None
     k = 0
     while not turn.done and turn.patches < patches:
-        hidden = (torch.randn(dim, device=device, dtype=torch.bfloat16)
+        hidden = (torch.randn(dim, device=device, dtype=CUDA_DTYPE)
                   if bridge is not None and k < len(ids) else None)
         turn.step(ids[k] if k < len(ids) else None, hidden, k >= len(ids))
         k += 1
@@ -814,7 +815,7 @@ def _talker_main(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: floa
           f'bridge {"on" if bridge is not None else "off (text only)"}', flush=True)
     dots.eval()
     if optimize:
-        dots.core.to(torch.bfloat16)
+        dots.core.to(CUDA_DTYPE)
     dots.to(device)
     if optimize:
         dots.set_optimize(True)
@@ -823,7 +824,7 @@ def _talker_main(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: floa
         # Before the warm-up: torch.compile guards on the thread count, so changing it later makes every warmed-up
         # graph recompile during live replies (5-20 s stalls).
         torch.set_num_threads(cpu_threads)
-    with torch.autocast('cuda', dtype=torch.bfloat16):
+    with torch.autocast('cuda', dtype=CUDA_DTYPE):
         model.talker_initial_silence = initial_silence_patches(
             dots, cfg.get('talker_initial_silence_patches', DEFAULT_INITIAL_SILENCE_PATCHES))
         g_cond = voice_condition(model, load_wave(voice_ref), device)
@@ -835,7 +836,7 @@ def _talker_main(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: floa
     voices = {voice_ref: g_cond}
     worker.log = lambda line: print(line, flush=True)
     outbox.put(('ready', time.time() - t))
-    with torch.autocast('cuda', dtype=torch.bfloat16):
+    with torch.autocast('cuda', dtype=CUDA_DTYPE):
         ahead = True        # whether a run-ahead step may be possible; any message may make one possible
         while True:
             try:
@@ -961,7 +962,7 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
           f'bridge {"on" if bridge is not None else "off (text only)"}', flush=True)
     dots.eval()
     if optimize:
-        dots.core.to(torch.bfloat16)
+        dots.core.to(CUDA_DTYPE)
     if options.get('llm_quantization') == 'nf4':
         dx.prepare_talker_llm_nf4(dots.core)
         print('[talker] LLM attention and MLP weights: NF4 (BF16 compute)', flush=True)
@@ -1001,7 +1002,7 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
         if path not in voices:
             voices[path] = voice_condition(model, load_wave(path), device)
         return voices[path]
-    with torch.autocast('cuda', dtype=torch.bfloat16):
+    with torch.autocast('cuda', dtype=CUDA_DTYPE):
         model.talker_initial_silence = initial_silence_patches(
             dots, cfg.get('talker_initial_silence_patches', DEFAULT_INITIAL_SILENCE_PATCHES))
         g_cond = voice(voice_ref)
@@ -1020,7 +1021,7 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
     import os
     parent = os.getppid()
     ahead = False
-    with torch.autocast('cuda', dtype=torch.bfloat16):
+    with torch.autocast('cuda', dtype=CUDA_DTYPE):
         while True:
             # One cycle: every message queued now (all sessions' frames that are due), each session's patch computed
             # in order; with the batched vocoder, all of the cycle's patches are then decoded in one call.

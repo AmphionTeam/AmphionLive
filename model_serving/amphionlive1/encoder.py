@@ -52,14 +52,21 @@ def _class_exists(target: str) -> bool:
 
 def load_preprocessor_and_encoder(path: str):
     """(preprocessor, encoder, preprocessor cfg) from a .nemo, whole model or modules only."""
-    with tarfile.open(path) as tar:
-        names = {Path(n).name: n for n in tar.getnames()}
-        cfg = yaml.safe_load(tar.extractfile(names['model_config.yaml']))
-        if _class_exists(cfg['target']):
-            from nemo.collections.asr.models import ASRModel
-            asr = ASRModel.restore_from(path, map_location='cpu')
-            return asr.preprocessor, asr.encoder, dict(asr.preprocessor._cfg)
-        state = torch.load(tar.extractfile(names['model_weights.ckpt']), map_location='cpu')
+    folder = Path(path)
+    if folder.is_dir():
+        # Colab stages the two encoder assets once. mmap keeps the frozen ASR
+        # decoder off the heap and avoids seeking repeatedly in a gzip stream.
+        cfg = yaml.safe_load((folder / 'model_config.yaml').read_text())
+        state = torch.load(folder / 'model_weights.ckpt', map_location='cpu', mmap=True)
+    else:
+        with tarfile.open(path) as tar:
+            names = {Path(n).name: n for n in tar.getnames()}
+            cfg = yaml.safe_load(tar.extractfile(names['model_config.yaml']))
+            if _class_exists(cfg['target']):
+                from nemo.collections.asr.models import ASRModel
+                asr = ASRModel.restore_from(path, map_location='cpu')
+                return asr.preprocessor, asr.encoder, dict(asr.preprocessor._cfg)
+            state = torch.load(tar.extractfile(names['model_weights.ckpt']), map_location='cpu')
     from omegaconf import OmegaConf
     from nemo.collections.asr.modules import AudioToMelSpectrogramPreprocessor, ConformerEncoder
     pre_cfg = {k: v for k, v in cfg['preprocessor'].items() if k != '_target_'}

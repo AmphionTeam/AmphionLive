@@ -47,6 +47,7 @@ from typing import Callable, Optional
 
 import torch
 
+from amphionlive1.precision import CUDA_DTYPE
 from amphionlive1 import model as dx
 from amphionlive1.batched_thinker import BatchedThinker
 from amphionlive1.deferred_listening import advance_yield, speech_grace_frames
@@ -605,7 +606,7 @@ class Engine:
         if self.native_listening is not None:
             self.native_listening.invalidate(r)
         embed = self.model._causal().get_input_embeddings()
-        with torch.autocast(self.device.type, dtype=torch.bfloat16, enabled=self.device.type == 'cuda'):
+        with torch.autocast(self.device.type, dtype=CUDA_DTYPE, enabled=self.device.type == 'cuda'):
             e = embed(torch.tensor(ids, device=self.device))[None]
             self.thinker.prefill(r, e, first=first)
 

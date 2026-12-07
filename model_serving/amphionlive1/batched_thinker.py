@@ -32,6 +32,7 @@ from typing import Optional
 import torch
 import torch.nn.functional as F
 
+from amphionlive1.precision import CUDA_DTYPE
 from amphionlive1 import model as dx
 from amphionlive1.yield_head import default_yield_readout, readout_yield_logits
 
@@ -287,7 +288,7 @@ class BatchedThinker:
     # ---------------------------------------------------------------- one slot per row (batched)
 
     def _autocast(self):
-        return torch.autocast(self.device.type, dtype=torch.bfloat16, enabled=self.device.type == 'cuda')
+        return torch.autocast(self.device.type, dtype=CUDA_DTYPE, enabled=self.device.type == 'cuda')
 
     def _step_body(self, b: int, Lb: int):
         """One slot for rows 0..b-1 over slots [0, Lb); reads the ``in_*`` buffers. Returns (token, alt, margin,
