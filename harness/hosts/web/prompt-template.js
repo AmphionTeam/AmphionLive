@@ -41,6 +41,13 @@ export function promptTemplate() {
   return template ?? null;
 }
 
+/**
+ * layout.ALWAYS_WITH_TOOLS: contract tools a session with tools of its own always keeps. The model was trained with
+ * delegate beside a client's tools; without_tools naming it is ignored (the server warns and says so in session.ready
+ * ignored_without_tools).
+ */
+export const ALWAYS_WITH_TOOLS = ['delegate'];
+
 /** layout._frontend_tools: the contract's tool schemas, with the delegate override in context. */
 export function frontendTools(contract, forContext = true) {
   const override = forContext ? contract.delegate_tool_override : undefined;
@@ -93,10 +100,11 @@ export function assemblePrompt(served, plan) {
   if (!basePrompt && !instructions) throw new Error('base_prompt false needs instructions');
   const memories = instructions ? [] : (plan.memories ?? []).map(String);
   const own = sessionTools(plan.sessionTools ?? [], contract);
-  const without = plan.withoutTools ?? [];
+  const asked = plan.withoutTools ?? [];
   const contractNames = new Set(contract.tool_schemas.map(schema => schema.name));
-  if (without.some(name => !contractNames.has(name)) || (without.length && !own.length))
+  if (asked.some(name => !contractNames.has(name)) || (asked.length && !own.length))
     throw new Error('without_tools must name contract tools and accompany session_tools');
+  const without = asked.filter(name => !ALWAYS_WITH_TOOLS.includes(name));   // delegate stays, as the server keeps it
   const qaPrompt = mode === 'qa' && !plan.qaAssistantPrompt;
 
   let systemPrompt;

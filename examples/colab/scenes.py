@@ -57,10 +57,20 @@ def scene_data(name):
     return {"workspace": w, "files": files}
 
 
+# As the web page's serviceInstructions (harness/hosts/web/service-calls.js): delegate stays in a store call's tools,
+# and nothing behind the call takes a hand-off.
+NO_COMPUTER = {
+    "en": "There is no computer on this call to hand work to: if the store's tools cannot do something, tell the caller "
+          "briefly that it cannot be done on the phone instead of delegating.",
+    "zh": "这通电话没有可以交办任务的电脑：店里的工具做不到的事，就简短告诉对方电话里办不了，不要委派。",
+}
+
+
 def session_config(name):
     if name in stores:
         store = stores[name]
-        return store["instructions"], store["tools"]
+        line = NO_COMPUTER["zh" if store["lang"] == "zh" else "en"]
+        return f'{store["instructions"].rstrip()}\n\n{line}', store["tools"]
     w = workspaces[name]
     instructions = " ".join(w["voice"])
     if "pages" in w:

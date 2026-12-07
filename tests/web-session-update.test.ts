@@ -44,6 +44,20 @@ describe('session.update from the client', () => {
     expect([session.voice, session.voiceSample]).toEqual(['default', '']);
   });
 
+  it('never asks the server to leave delegate out of a call with tools', () => {
+    const {session, sent} = live({session_update: ['session_tools']});
+    expect(session.update({tools: [move], withoutTools: ['delegate', 'memory']})).toBe(true);
+    expect(session.update({tools: [move], withoutTools: ['delegate']})).toBe(true);
+    expect(sent()).toEqual([
+      {type: 'session.update', session_tools: [move], without_tools: ['memory']},
+      {type: 'session.update', session_tools: [move]},
+    ]);
+    expect(session.withoutTools).toEqual([]);
+    const start = new DuplexSession({url: 'ws://localhost', mode: 'delegation', tools: [move],
+      withoutTools: ['memory', 'delegate']});
+    expect(start.withoutTools).toEqual(['memory']);
+  });
+
   it('sends nothing to a server that cannot, and no tools on a Q&A call', () => {
     const before = live({});
     expect(before.session.update({tools: [move]})).toBe(false);

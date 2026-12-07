@@ -37,9 +37,12 @@ class SceneResultsTest(unittest.TestCase):
                     call.start(use_tools=mock_tools, scene=scene)
                 frame = json.loads(socket.send.call_args_list[0].args[0])
                 if scene == store:
-                    self.assertEqual(frame["instructions"], namespace["scenes"]["stores"][store]["instructions"])
+                    self.assertTrue(frame["instructions"].startswith(
+                        namespace["scenes"]["stores"][store]["instructions"].rstrip()))
+                    self.assertTrue(any(frame["instructions"].endswith(line)
+                                        for line in namespace["scenes"]["NO_COMPUTER"].values()))
                     self.assertFalse(frame["base_prompt"])
-                    self.assertIn("delegate", frame["without_tools"])
+                    self.assertEqual(frame["without_tools"], ["memory"])
                 elif scene == "plain" and not mock_tools:
                     self.assertEqual(frame["mode"], "qa")
                 else:
@@ -60,6 +63,16 @@ class SceneResultsTest(unittest.TestCase):
         call.socket.send.assert_called_once_with(bytes(6400) + onset)
         call.exchange("current", base64.b64encode(silence))
         self.assertEqual(call.socket.send.call_args.args, (silence,))
+
+    def test_a_delegate_call_is_answered_there_is_no_computer(self):
+        call = new_call()
+        call.scene, call.tools = "store", {"place_order"}
+        call.socket.recv.side_effect = [json.dumps({"type": "tool_call", "name": "delegate", "frame": 9,
+                                                    "arguments": {"text": "Book me a taxi."}}), TimeoutError()]
+        events = call.exchange("current", base64.b64encode(bytes(2560)))["events"]
+        self.assertEqual([(e["name"], e["outcome"]) for e in events], [("delegate", "failed")])
+        packet = json.loads(call.socket.send.call_args.args[0])
+        self.assertTrue(packet["text"].startswith("result failed\nThere is no computer on this call."))
 
     def test_late_or_duplicate_result_cannot_answer_another_turn(self):
         call = new_call()

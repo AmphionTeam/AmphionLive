@@ -379,7 +379,8 @@ class BatchedLongSessions:
             s.system_tools = tools or True
             s.system_ids_base = self.engine.layout.system_ids(s.system_text, tools=s.system_tools)
             self._continue(s, st, how, reason='tools_changed')
-            s.emit([{'type': 'session.updated', 'session_tools': [tool['name'] for tool in tools], 'frame': s.f}])
+            s.emit([{'type': 'session.updated', 'session_tools': [tool['name'] for tool in tools], 'frame': s.f,
+                     **({'ignored_without_tools': list(tools.ignored)} if getattr(tools, 'ignored', ()) else {})}])
 
     def update_due(self, s, st, asked: int) -> Optional[str]:
         """None (wait), 'quiet' or 'force'. Never inside a tool call, an insert or a prefill (as ``Policy.decide``).

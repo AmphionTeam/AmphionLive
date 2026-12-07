@@ -71,7 +71,8 @@ class Call:
                 instructions, tools = scenes["session_config"](scene)
                 request.update(mode="delegation", session_tools=tools)
                 if scene in scenes["stores"]:
-                    request.update(base_prompt=False, without_tools=["delegate", "memory"], instructions=instructions)
+                    # delegate stays (the server keeps it beside session tools); _result answers it below.
+                    request.update(base_prompt=False, without_tools=["memory"], instructions=instructions)
                 else:
                     request["memories"] = [instructions]
             elif use_tools:
@@ -144,7 +145,11 @@ class Call:
                         event = json.loads(message)
                         if event.get("type") == "tool_call":
                             name = event.get("name")
-                            if name not in self.tools:
+                            if name == "delegate":
+                                events.append(self._result(event, "failed", "There is no computer on this call. Use "
+                                                           "this scene's tools, or tell the caller briefly that this "
+                                                           "cannot be done here."))
+                            elif name not in self.tools:
                                 events.append(self._result(event, "failed", "This tool is unavailable in this scene."))
                             elif self.scene == "plain":
                                 events.append(self._result(event, *mock_result(name, event.get("arguments", {}))))
