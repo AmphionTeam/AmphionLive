@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "default": "wave",
+  "themes": [
+    {
+      "id": "wave",
+      "name": "声波",
+      "description": "明亮、居中单栏：圆形开始按钮外一圈声波，场景卡片用真实截图，后台是明亮控制台。",
+      "thumbnail": "themes/wave/thumb.png",
+      "dark": false,
+      "files": [
+        "themes/wave/theme.css",
+        "themes/wave/theme.js",
+        "themes/wave/thumb.png"
+      ]
+    },
+    {
+      "id": "studio",
+      "name": "工作台",
+      "description": "左右两栏、宋体标题、编号步骤；场景按用途分组配插画，后台像一份运行报告。",
+      "thumbnail": "themes/studio/thumb.png",
+      "dark": false,
+      "files": [
+        "themes/studio/theme.css",
+        "themes/studio/theme.js",
+        "themes/studio/thumb.png",
+        "themes/studio/art/check-ok.svg",
+        "themes/studio/art/check.svg",
+        "themes/studio/art/clone-off.svg",
+        "themes/studio/art/clone-on.svg",
+        "themes/studio/art/cross.svg",
+        "themes/studio/art/mic.svg",
+        "themes/studio/art/running.svg",
+        "themes/studio/art/voice-off.svg",
+        "themes/studio/art/voice-on.svg",
+        "themes/studio/scenes/amphionteam.svg",
+        "themes/studio/scenes/blank.svg",
+        "themes/studio/scenes/drwuz.svg",
+        "themes/studio/scenes/fourhz.svg",
+        "themes/studio/scenes/group-app.svg",
+        "themes/studio/scenes/group-build.svg",
+        "themes/studio/scenes/group-game.svg",
+        "themes/studio/scenes/group-site.svg",
+        "themes/studio/scenes/normal.svg",
+        "themes/studio/scenes/robot-yard.svg",
+        "themes/studio/scenes/service.svg",
+        "themes/studio/scenes/solar-system.svg",
+        "themes/studio/scenes/sorting.svg",
+        "themes/studio/scenes/star-catcher.svg",
+        "themes/studio/scenes/todo-list.svg"
+      ]
+    },
+    {
+      "id": "stage",
+      "name": "沉浸",
+      "description": "深暖色暗场：按钮就是光源，场景海报横向轮播，通话页是随声音起伏的声音球和大字幕。",
+      "thumbnail": "themes/stage/thumb.png",
+      "dark": true,
+      "files": [
+        "themes/stage/theme.css",
+        "themes/stage/theme.js",
+        "themes/stage/thumb.png"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+**
+!gateway
+!gateway/**
+!model_serving
+!model_serving/amphionlive1
+!model_serving/amphionlive1/session_transport.py
+**/__pycache__
+**/*.pyc
+**/.env*
+**/*.db
+**/*.secret

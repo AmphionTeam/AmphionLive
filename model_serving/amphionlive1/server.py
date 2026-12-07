@@ -68,6 +68,8 @@ import numpy as np
 import torch
 import yaml
 
+from amphionlive1.opus_transport import model_transport, select_subprotocol
+from amphionlive1.session_transport import serve_multiplex
 from amphionlive1.engine import MODES, GraphedThinker, LiveDuplexSession
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
 from amphionlive1.tool_hold import ToolHold, add_tool_hold_argument
@@ -336,6 +338,9 @@ class Server:
                                  bias_window=None if d['bias_window'] is None else tuple(d['bias_window']))
 
     async def handle(self, ws):
+        if getattr(getattr(ws, 'request', None), 'path', '').split('?', 1)[0] == '/internal/mux':
+            return await serve_multiplex(ws, self.handle, capacity=1)
+        ws = model_transport(ws)
         if not self.busy.acquire(blocking=False):
             await ws.send(json.dumps({'type': 'error', 'message': 'another session is running'}))
             await ws.close()
@@ -708,7 +713,8 @@ def main():
 
     async def run():
         from websockets.asyncio.server import serve
-        async with serve(server.handle, args.host, args.port, max_size=2 ** 22, ping_interval=20):
+        async with serve(server.handle, args.host, args.port, max_size=2 ** 22, ping_interval=20,
+                         select_subprotocol=select_subprotocol):
             print(f'[serve] listening on ws://{args.host}:{args.port}', flush=True)
             await asyncio.Future()
 

@@ -7,6 +7,8 @@ harness/hosts/dsh/lib/
 docs/DEBUGLOG.md
 docs/CHECKLOG.md
 *.tsbuildinfo
+__pycache__/
+*.py[cod]
 harness/audio-io/crate/target
 harness/audio-io/npm/*/bin/
 # Local artifacts from the superseded host prototype; never packaged.

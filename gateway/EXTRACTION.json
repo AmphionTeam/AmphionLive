@@ -1,0 +1,207 @@
+{
+  "source_repository": "ssh://git@git.amphiondev.com:2222/amphion/liveCode.git",
+  "source_head": "ded03b8697f942430c16b0a0d0c8a673d2b033c6",
+  "working_tree_snapshot": true,
+  "files": [
+    {
+      "path": "agent_bridge.py",
+      "source": "liveCode/deployment/duplex-h20/agent_bridge.py",
+      "sha256": "29136f4beb55abacc00642ba4a59d95ffaaf5b7dc5989c21a86473f7021cd673"
+    },
+    {
+      "path": "auth_gateway.py",
+      "source": "liveCode/deployment/duplex-h20/auth_gateway.py",
+      "sha256": "b62973443f00e5cc2ccec27e23480fbba4205d456bf0b7e08011e9deb92d9c1c"
+    },
+    {
+      "path": "auth_http.py",
+      "source": "liveCode/deployment/duplex-h20/auth_http.py",
+      "sha256": "4319dd83509d4421e7297f45d2e4c47b75b86707f388fefbf99f07a5106a018a"
+    },
+    {
+      "path": "auth_store.py",
+      "source": "liveCode/deployment/duplex-h20/auth_store.py",
+      "sha256": "806d0143e5a4e980de544cfbc28037c065593d10b75ba9bd82bdd4290dc8bd3e"
+    },
+    {
+      "path": "call_analysis.py",
+      "source": "liveCode/deployment/duplex-h20/call_analysis.py",
+      "sha256": "1fb929a7257b449c6083b410df4b75587162ead3f6bf5f8e35d64cad98ea1b8a"
+    },
+    {
+      "path": "call_log.py",
+      "source": "liveCode/deployment/duplex-h20/call_log.py",
+      "sha256": "0bb6263f0e6cc3209f1108a62b8829cc3676448b33bca83a39e576559afb3072"
+    },
+    {
+      "path": "calls_api.py",
+      "source": "liveCode/deployment/duplex-h20/calls_api.py",
+      "sha256": "fad43a528e3324d95f9081bfaec3830833f614ae10444e008aefc13d0761d795"
+    },
+    {
+      "path": "caption_asr.py",
+      "source": "liveCode/deployment/duplex-h20/caption_asr.py",
+      "sha256": "5e73ba0ef1a02e88d2aa18e6ab714f359aa3777e6bfc4e580ba49094b99f1ebc"
+    },
+    {
+      "path": "conversation_context.py",
+      "source": "liveCode/deployment/duplex-h20/conversation_context.py",
+      "sha256": "6e2bae1c19f1362854ce0b033495cd29fe3e40c73fe4727124c9687fa8f49ea2"
+    },
+    {
+      "path": "conversation_loader.py",
+      "source": "liveCode/deployment/duplex-h20/conversation_loader.py",
+      "sha256": "e6f4707f6e719b6af29a06756292f05be88ad9da0b25ab7312301fc86f5d3499"
+    },
+    {
+      "path": "global_settings.py",
+      "source": "liveCode/deployment/duplex-h20/global_settings.py",
+      "sha256": "6908a41541fa9e98c9c20b31bc56e685ffb4ea0828bec0b46cc71cf8e524f616"
+    },
+    {
+      "path": "hosted_client.py",
+      "source": "liveCode/deployment/duplex-h20/hosted_client.py",
+      "sha256": "cab2806970edb8c3f9fed46d0a2949e313a8422e9c78ebbfa7b76d05533f6bde"
+    },
+    {
+      "path": "manage_users.py",
+      "source": "liveCode/deployment/duplex-h20/manage_users.py",
+      "sha256": "ec8a790c43aff4314f09d67229843035ad3ccf846416f019c42b0a6369ea6089"
+    },
+    {
+      "path": "metrics_history.py",
+      "source": "liveCode/deployment/duplex-h20/metrics_history.py",
+      "sha256": "56ca99d92c00952a75c92803eb537cd13097adaeebb4c64c3252fbce23f2e102"
+    },
+    {
+      "path": "monitor.py",
+      "source": "liveCode/deployment/duplex-h20/monitor.py",
+      "sha256": "29382e900b84cd376b697351e6dd760aa3daca569dfb55b8c31e83a073fc0c65"
+    },
+    {
+      "path": "prompt_defaults.py",
+      "source": "liveCode/deployment/duplex-h20/prompt_defaults.py",
+      "sha256": "444d8a7744dda0ef4e1ebc9b807fcf6d8a42d533a731756c1370f86b380fe703"
+    },
+    {
+      "path": "prompt_workbench.py",
+      "source": "liveCode/deployment/duplex-h20/prompt_workbench.py",
+      "sha256": "3be249e32197b9409dc4fd2cbef74279d720f9bc8bc1339b5c94eebb18e5ae59"
+    },
+    {
+      "path": "public_conversation.py",
+      "source": "liveCode/deployment/duplex-h20/public_conversation.py",
+      "sha256": "cf13f846c23ccdbb101c86e5c4668fcb5e893f16a0c1ad168a5aea02db68c5d5"
+    },
+    {
+      "path": "public_usage.py",
+      "source": "liveCode/deployment/duplex-h20/public_usage.py",
+      "sha256": "9dacc0576cb9e670849f57ffa177006e8dc0d76dbecfb2759af6a1cf595bccc2"
+    },
+    {
+      "path": "services.py",
+      "source": "liveCode/deployment/duplex-h20/services.py",
+      "sha256": "680420b5fd071e3d92a25ba3712984fd0106b93e7dd1793df9bbe945f93de2bc"
+    },
+    {
+      "path": "sso.py",
+      "source": "liveCode/deployment/duplex-h20/sso.py",
+      "sha256": "e8555fd0c6f9c617b7834adc4e76546d7aa6b7e06e2df75ee8401ddeaf2f2e7f"
+    },
+    {
+      "path": "test_auth_gateway.py",
+      "source": "liveCode/deployment/duplex-h20/test_auth_gateway.py",
+      "sha256": "66b446d8ddb832d9ce81b6292a4c41ca72fa85dc03c42762b4a4174a3a1b7fbe"
+    },
+    {
+      "path": "test_call_trace.py",
+      "source": "liveCode/deployment/duplex-h20/test_call_trace.py",
+      "sha256": "1ff45cabe892b448aa23a8331f823e13cc78776837695b403b037ce236a6bc55"
+    },
+    {
+      "path": "test_caption_asr.py",
+      "source": "liveCode/deployment/duplex-h20/test_caption_asr.py",
+      "sha256": "d60955355be569f3c6dc1dd7d08c90a652fdf7eda6ece406a4b0c28a3816cf6b"
+    },
+    {
+      "path": "test_conversation_context.py",
+      "source": "liveCode/deployment/duplex-h20/test_conversation_context.py",
+      "sha256": "2cbfcd461df9f7d7a2b97d63e491e07357ded69e291527bb3360405fc4921738"
+    },
+    {
+      "path": "test_global_settings.py",
+      "source": "liveCode/deployment/duplex-h20/test_global_settings.py",
+      "sha256": "05722d7b4193e8d8b03d1f3714ed3b18685ca991e14df571c114bd6c4cff98d4"
+    },
+    {
+      "path": "test_metrics_history.py",
+      "source": "liveCode/deployment/duplex-h20/test_metrics_history.py",
+      "sha256": "1dc2cb194d2a6e9668590ed71ff32f74cca6612391ce8c14f7db4299b1eb35b0"
+    },
+    {
+      "path": "test_prompt_workbench.py",
+      "source": "liveCode/deployment/duplex-h20/test_prompt_workbench.py",
+      "sha256": "312e0386d811c283ad01e0bf04a788ee226e4bde6bf1ab9f751cd57e9a4d9bae"
+    },
+    {
+      "path": "test_public_conversation.py",
+      "source": "liveCode/deployment/duplex-h20/test_public_conversation.py",
+      "sha256": "3f26078f09ac181029732538db53d5d4020185eb8d4cca598e94b1cda7a21baa"
+    },
+    {
+      "path": "test_public_usage.py",
+      "source": "liveCode/deployment/duplex-h20/test_public_usage.py",
+      "sha256": "833ae1736bc378d79b5c871aa57132e19a3843a671017f59f5ec8c094545134c"
+    },
+    {
+      "path": "test_public_visitor.py",
+      "source": "liveCode/deployment/duplex-h20/test_public_visitor.py",
+      "sha256": "f2537626a7349c28ec9f97f3491ade9fdc2109b62d17de1fe1d4b495f75d6da0"
+    },
+    {
+      "path": "voiceprint.py",
+      "source": "liveCode/deployment/duplex-h20/voiceprint.py",
+      "sha256": "7f042e6659bfe68562781768961485199caa9e2138f1c569473f9ea02b7b6452"
+    },
+    {
+      "path": "livecode_conversation/config.py",
+      "source": "H20 parity snapshot/livecode_conversation/config.py",
+      "sha256": "593e310e8345eed7c9f8aaa527133a270f958192d10195a57aaf9efbb126aad4"
+    },
+    {
+      "path": "livecode_conversation/legacy.py",
+      "source": "H20 parity snapshot/livecode_conversation/legacy.py",
+      "sha256": "facd74a2a69ae643126fa595175154f069035d84993438f8061d187bf255631d"
+    },
+    {
+      "path": "livecode_conversation/__init__.py",
+      "source": "H20 parity snapshot/livecode_conversation/__init__.py",
+      "sha256": "954735eefad3c15302e2fb72f93fba74acbf6add2294f95476b825b197bb85ae"
+    },
+    {
+      "path": "livecode_conversation/runtime.py",
+      "source": "H20 parity snapshot/livecode_conversation/runtime.py",
+      "sha256": "117a920151edd70cd952ece7be4bde803bfbbe2c5f4c37128ff20fa5e69d23f9"
+    },
+    {
+      "path": "livecode_conversation/presentation.py",
+      "source": "H20 parity snapshot/livecode_conversation/presentation.py",
+      "sha256": "1a3aac4726fa404d05d9f0e062d15899030023d60ce1690853d7b549f440d7b3"
+    },
+    {
+      "path": "livecode_conversation/capabilities.py",
+      "source": "H20 parity snapshot/livecode_conversation/capabilities.py",
+      "sha256": "5477e6e75c64abc6b611d0be5528f04683f1b837fbbc586d061e199d35077304"
+    },
+    {
+      "path": "web/themes/manifest.json",
+      "source": "liveCode/deployment/duplex-h20/web/themes/manifest.json",
+      "sha256": "5a9f79423ce02fc22ee0a0794d762f6219651e710a93f1207c80271043519019"
+    },
+    {
+      "path": "hosted/agent-policy.json",
+      "source": "liveCode/deployment/duplex-h20/hosted/agent-policy.json",
+      "sha256": "e4eb9890631d22b5949ff407cab223bf50ba0520da3e1879b9d04933aae216a9"
+    }
+  ]
+}

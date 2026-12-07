@@ -1,0 +1,2 @@
+websockets==15.0.1
+# Gateway forwards Opus bytes; only model-serving requires PyAV.

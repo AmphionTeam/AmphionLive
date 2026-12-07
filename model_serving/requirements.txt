@@ -23,3 +23,6 @@ torchdiffeq==0.2.5         # dots.tts imports it (not in its own dependency list
 #                                      git -C third_party/dots.tts checkout b65ca71
 #   dots.tts is imported from third_party/dots.tts/src, not pip-installed: its package metadata asks for numpy>=2.2.6,
 #   while NeMo's numba needs numpy<2, and the parts of dots used here run on numpy 1.26 (its other deps are above).
+
+# Model-side raw Opus transport (no codec work in the gateway).
+av==17.1.0

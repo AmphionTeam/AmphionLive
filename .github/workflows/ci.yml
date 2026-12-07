@@ -39,8 +39,20 @@ jobs:
       - run: pip install -c model_serving/constraints.txt transformers
       # CPU only: the tests cover the contracts and the server's settings, not the GPU path.
       - run: pip install --index-url https://download.pytorch.org/whl/cpu torch==2.10.0
-      - run: pip install pytest pyyaml numpy soundfile safetensors==0.8.0
+      - run: pip install pytest pyyaml numpy soundfile safetensors==0.8.0 websockets==15.0.1 av==17.1.0
       - run: python -m pytest -q model_serving/tests
+
+  gateway:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r gateway/requirements.txt av==17.1.0
+      - run: python -B -m unittest discover -s gateway -p 'test_*.py'
+      - run: python -B -m unittest discover -s gateway/hosted -p 'test_*.py'
+      - run: PYTHONPATH=model_serving python -B -m unittest discover -s model_serving/tests -p test_opus_transport.py
 
   docs:
     runs-on: ubuntu-latest

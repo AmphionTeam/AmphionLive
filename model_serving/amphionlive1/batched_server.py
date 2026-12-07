@@ -66,6 +66,8 @@ import torch
 import yaml
 
 from amphionlive1 import hot_swap
+from amphionlive1.opus_transport import model_transport, select_subprotocol
+from amphionlive1.session_transport import serve_multiplex
 from amphionlive1.batched_engine import Engine
 from amphionlive1.deferred_listening import speech_grace_frames
 from amphionlive1.decode_presets import add_decode_preset_argument, apply_decode_preset
@@ -347,6 +349,9 @@ class BatchedServer:
         future.add_done_callback(done)
 
     async def handle(self, ws):
+        if getattr(getattr(ws, 'request', None), 'path', '').split('?', 1)[0] == '/internal/mux':
+            return await serve_multiplex(ws, self.handle, capacity=self.args.max_sessions)
+        ws = model_transport(ws)
         first = json.loads(await ws.recv())
         mode = first.get('mode', 'delegation')
         if first.get('type') != 'session.start' or mode not in MODES:
@@ -828,7 +833,8 @@ def main():
             for instance in servers:
                 a = instance.args
                 await stack.enter_async_context(serve(instance.handle, a.host, a.port, max_size=2 ** 22,
-                                                       ping_interval=20, process_request=instance.process_request))
+                                                       ping_interval=20, process_request=instance.process_request,
+                                                       select_subprotocol=select_subprotocol))
                 print(f'[serve] listening on ws://{a.host}:{a.port} (up to {a.max_sessions} sessions)', flush=True)
             await asyncio.Future()
 

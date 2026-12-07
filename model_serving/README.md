@@ -631,3 +631,25 @@ its audio has arrived, so audio must keep flowing (LiveCode sends silence while 
 | server → client | `tool_call` | `name`, `arguments`, `text` (raw `<tool_call>`) |
 | server → client | `stats` | `frame`, `backlog_frames`, `input_lag_ms`, `frame_ms_p50`, `frame_ms_max`, every 2 s |
 | client → server | `session.end` | |
+
+### Compressed audio transport
+
+Both model servers negotiate `livecode.opus.v1` when PyAV/libopus is available
+(`av==17.1.0` in the serving requirements). Each binary WebSocket message then
+contains one raw 20 ms Opus packet: uplink mono 16 kHz, downlink mono 48 kHz.
+The model process decodes input to PCM for inference and encodes output speech;
+the CPU gateway forwards compressed audio unchanged. JSON control messages and
+sample-rate fields in `session.ready` retain their existing meanings.
+
+A per-call codec pads and sends the final partial output frame before
+`reply.done`; `yield` discards a partial frame so interrupted speech does not
+leak into the next reply. Invalid Opus packets close only that call with code
+1007. Clients offering `livecode.pcm.v1`, or no subprotocol, retain the original
+PCM transport. If Opus is unavailable, a client must offer PCM as a fallback and
+honor the protocol actually selected. `DUPLEX_OPUS=0` disables Opus negotiation.
+
+CPU transport regression checks (no model checkpoint or GPU):
+
+```sh
+PYTHONPATH=model_serving python -m unittest discover -s model_serving/tests -p test_opus_transport.py -v
+```

@@ -1,0 +1,70 @@
+{
+  "files": [
+    {
+      "path": "supervisor.py",
+      "source": "liveCode/deployment/duplex-h20/hosted/supervisor.py",
+      "sha256": "e5fb91248d29c840585fc5965f22ac9ddf9dea71f5c5007c66f2fa4d5e5abb32"
+    },
+    {
+      "path": "warm_pool.py",
+      "source": "liveCode/deployment/duplex-h20/hosted/warm_pool.py",
+      "sha256": "0f72b82882c7c81264be41813bb723452d17360a54e7493032458fbc7a98b6f4"
+    },
+    {
+      "path": "test_supervisor.py",
+      "source": "liveCode/deployment/duplex-h20/hosted/test_supervisor.py",
+      "sha256": "1f4b79ceab7efefbd8512b6d3e6abaf7c053c35a7de6fbefd7b2119bff71e04f"
+    },
+    {
+      "path": "test_warm_pool.py",
+      "source": "liveCode/deployment/duplex-h20/hosted/test_warm_pool.py",
+      "sha256": "017cf3dab0ebaadbb8fdf527fa6330a38fb6bfb5fd647e84b89b4a0acf1a64b3"
+    },
+    {
+      "path": "Dockerfile",
+      "source": "liveCode/deployment/duplex-h20/hosted/Dockerfile",
+      "sha256": "bc4a6ec5ff1c14b2bc6283d2805ad2bd33bbd563562609cbc8bdfff9d8a1b74c"
+    },
+    {
+      "path": "bridge.mjs",
+      "source": "pinned-H20-hosted-source/bridge.mjs",
+      "sha256": "ebc5a7c305026e447d5869a7558ddec4c5d1455cd97eddb901a186c389dfec54"
+    },
+    {
+      "path": "worker.mjs",
+      "source": "pinned-H20-hosted-source/worker.mjs",
+      "sha256": "97a23e96ce8eb960a3011ae3b14a8858a4102a3c794958ac65b5ffe876b8d01d"
+    },
+    {
+      "path": "policy.mjs",
+      "source": "pinned-H20-hosted-source/policy.mjs",
+      "sha256": "5111dad8f14df536ea1dd175bb6a2867fb60c19c9596f73dbda5e43d47732506"
+    },
+    {
+      "path": "agent-policy.json",
+      "source": "pinned-H20-hosted-source/agent-policy.json",
+      "sha256": "3d64633b04c6e6fe2a36645559466fdbea9f6c3fabf7c4623af7688be5cf03bc"
+    },
+    {
+      "path": "runtime/package.json",
+      "source": "pinned-H20-hosted-source/package.json",
+      "sha256": "7875af25d445d6833ca338a17ff85a96a75222401f66cb4eccef33ceda5a02c1"
+    },
+    {
+      "path": "runtime/package-lock.json",
+      "source": "pinned-H20-hosted-source/package-lock.json",
+      "sha256": "15e19e2bde56f51db6a7b952f6a6a695b108734b1e9fb658d28849acc7ab10cd"
+    },
+    {
+      "path": "workspace_service.py",
+      "source": "liveCode/deployment/duplex-h20/hosted/unit/workspaces/workspace_service.py",
+      "sha256": "9c589cea61abf33991ecf52c58f240b0c4094a330973d2a660c99af134c338f0"
+    },
+    {
+      "path": "test_workspace_service.py",
+      "source": "liveCode/deployment/duplex-h20/hosted/unit/workspaces/test_workspace_service.py",
+      "sha256": "82a0f31e78f23bc1af841c7d983018a159ca62d234282496cb6bf7adc15a5b82"
+    }
+  ],
+  "notes": "Source SHA values precede environment-path parameterization; bridge is pinned deployed CPU JS bundle, not newly bundled from sibling source. Source public_search tests target a different supervisor version and are excluded; supervisor has no public_search import or fallback."
+}
