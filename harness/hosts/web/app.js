@@ -20,7 +20,7 @@ import {MAX_SECONDS as CLONE_MAX_SECONDS, cloneWavUrl, forgetClone, loadClone, p
   from './voice-clone.js';
 import {KIND_TITLE, SERVICE_WITHOUT_TOOLS, ServiceBackend, loadServiceCalls, renderPromptView, renderStoreCard,
   renderStoreDetails, serviceStore, serviceStores} from './service-calls.js';
-import {assemblePrompt, loadPromptTemplate, promptTemplate} from './prompt-template.js';
+import {SERVING_QA_PROMPT, assemblePrompt, loadPromptTemplate, promptTemplate} from './prompt-template.js';
 import {rememberMode, restoreMode} from './mode-prefs.js';
 import {language, messages, mountLanguageMenu, translatePage} from './i18n.js';
 import PAGE_TEXT from './locales/page.js';
@@ -2107,13 +2107,17 @@ function sessionPlan(target = selectedTarget()) {
     .filter(tool => !game || tool.name === 'change_setting') : [];
   const appTools = pageTools.length > 0;
   const tools = [...own, ...pageTools];
-  const sceneLines = target.kind === 'plain' ? [] : demoVoiceInstructions(agent);
+  // No computer on this call (Delegation off, page tools only): delegate stays out of the tools block, so the server
+  // drops its prompt's delegate lines; the scene keeps its "no computer" line and the Q&A name rule leads. With delegate
+  // declared and nothing to take it, the release 9B called it on 6 of 46 H20 calls (deleg-off-prompt-20261207).
+  const offline = !computer && tools.length > 0 && !methods.local;
+  const sceneLines = target.kind === 'plain' ? [] : demoVoiceInstructions(agent, !offline);
   const attachmentPrompt = promptLanguage === 'zh'
     ? '用户发来的文字是新的对话输入。结合之前说好的任务，直接给出完整结果。翻译、总结和改写由你直接完成。只有用户询问本应用如何使用时才查帮助。如果任务不明确，简短询问要怎么处理。'
     : 'Treat submitted text as a new user turn. Use the preceding request and give the full result. Translate, summarize or rewrite directly. Read app help only for a question about using this app. If the task is unclear, ask what to do with the text.';
   const plan = {target, callMode, sessionMode: callMode === 'delegation' || tools.length ? 'delegation' : 'qa', service: undefined,
-    agent, computer, pageToolsOnly, appTools, tools, memories: sceneLines,
-    instructions: '', basePrompt: true, withoutTools: [], promptLanguage, greeting: true};
+    agent, computer, pageToolsOnly, appTools, tools, memories: [...(offline ? [nameRule(promptLanguage)] : []), ...sceneLines],
+    instructions: '', basePrompt: true, withoutTools: offline ? ['delegate'] : [], promptLanguage, greeting: true};
   if (target.help && tools.some(tool => tool.name === 'read_help')) plan.memories.push(helpContext(promptLanguage));
   if (plan.sessionMode === 'delegation') plan.memories.push(attachmentPrompt);
   plan.memories = [...plan.memories, ...sessionHooks.flatMap(hook => hook(plan)?.memories ?? [])];
@@ -2131,6 +2135,11 @@ function sessionPlan(target = selectedTarget()) {
  * refused every time without such a line and handed over with it, while small talk stayed its own). It names only
  * what the agent has: no app the agent has no connector for.
  */
+/** The Q&A prompt's name rule ("My name is AmphionLive" / "我叫AmphionLive"), a memory on a call without a computer. */
+function nameRule(language) {
+  return SERVING_QA_PROMPT[language === 'zh' ? 'zh' : 'en'].split('\n')[1];
+}
+
 function localAgentLine(agent) {
   const name = {codex: 'Codex CLI', dsh: 'DSH'}[agent.host] ?? 'Pi';
   const apps = agent.apps ? ", and the user's signed-in Chrome and desktop apps" : '';

@@ -196,10 +196,13 @@ export function demoAutoApproves(agent) {
 const PAGE_ONLY_SITE = 'There is no computer on this call to hand work to: if these tools cannot do something, say so briefly instead of delegating.';
 const PAGE_ONLY_GAME = 'There is no computer on this call: never delegate.';
 
-export function demoVoiceInstructions(agent) {
+export function demoVoiceInstructions(agent, delegating = true) {
   const workspace = demoWorkspace(agent);
   if (!workspace) return [];
-  const lines = workspace.voice.map(line => line.replace(PAGE_ONLY_GAME, '').replace(PAGE_ONLY_SITE, '').trim()).filter(Boolean);
+  // The "no computer" lines stay on a call without one (delegate is not offered there).
+  const lines = delegating
+    ? workspace.voice.map(line => line.replace(PAGE_ONLY_GAME, '').replace(PAGE_ONLY_SITE, '').trim()).filter(Boolean)
+    : [...workspace.voice];
   if (workspace.pages.length) lines.push(SITE_ANSWERS);
   if (workspace.kind === 'build') lines.push(BUILT_PAGE_TOOLS);
   return lines;
