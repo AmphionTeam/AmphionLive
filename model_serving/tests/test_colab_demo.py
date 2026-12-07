@@ -53,21 +53,27 @@ def test_notebook_launches_a_single_local_voice_session(
     ("get_weather", {"city": "Tokyo"}, "done", "18 degrees"),
     ("get_weather", {"city": "unknown city"}, "failed", "choose one"),
     ("get_agenda", {}, "done", "lunch with Maya"),
-    ("unexpected", {}, "failed", "demo supports"),
+    ("unexpected", {}, "failed", "unavailable in this scene"),
 ])
 def test_model_tool_call_returns_result_to_same_session_and_browser(monkeypatch, name, arguments, outcome, answer):
     # Only the display wrapper and transport depend on the notebook environment.
     monkeypatch.setitem(sys.modules, "google.colab", SimpleNamespace(output=None))
     monkeypatch.setitem(sys.modules, "IPython.display",
                         SimpleNamespace(HTML=None, display=None, JSON=lambda data: SimpleNamespace(data=data)))
-    monkeypatch.setitem(sys.modules, "websockets.sync.client", SimpleNamespace(connect=None))
+    socket = Mock()
+    socket.recv.side_effect = [
+        json.dumps({"type": "session.ready"}),
+        json.dumps({"type": "tool_call", "frame": 75, "name": name, "arguments": arguments}),
+        TimeoutError(),
+    ]
+    monkeypatch.setitem(sys.modules, "websockets.sync.client", SimpleNamespace(connect=Mock(return_value=socket)))
     call = runpy.run_path(str(DEMO / "call.py"))["Call"](8765)
-    call.session = "current"
-    call.socket = Mock()
-    call.socket.recv.side_effect = [
-        json.dumps({"type": "tool_call", "frame": 75, "name": name, "arguments": arguments}), TimeoutError()]
-    event, = call.exchange("current", "").data["events"]
+    session = call.start(use_tools=True).data["id"]
+    try:
+        event, = call.exchange(session, "").data["events"]
+    finally:
+        call.stop(session)
     assert event["type"] == "demo.tool" and event["arguments"] == arguments and answer in event["result"]
-    response = json.loads(call.socket.send.call_args.args[0])
+    response = json.loads(socket.send.call_args.args[0])
     assert response == {"type": "input.text", "role": "tool", "tool_call_frame": 75,
                         "text": f"result {outcome}\n{event['result']}"}
