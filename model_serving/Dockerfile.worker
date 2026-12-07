@@ -16,7 +16,15 @@ ARG TORCH_WHEEL_CACHE
 RUN python -m venv /opt/model-env \
     && PIP_FIND_LINKS="${TORCH_WHEEL_CACHE}" PIP_TRUSTED_HOST=127.0.0.1 /opt/model-env/bin/pip install --no-cache-dir "${TORCH_WHEEL_URL:-torch==2.10.0}" torchaudio==2.10.0 --index-url https://download.pytorch.org/whl/cu128 \
     && /opt/model-env/bin/pip install --no-cache-dir -r /opt/requirements/requirements.txt -c /opt/requirements/constraints.txt \
-    && /opt/model-env/bin/pip install --no-cache-dir --no-deps 'nemo_toolkit @ git+https://github.com/NVIDIA-NeMo/Speech.git@097dfe9e2f' \
+    && git init -q /opt/nemo-source \
+    && git -C /opt/nemo-source remote add origin https://github.com/NVIDIA-NeMo/Speech.git \
+    && git -C /opt/nemo-source fetch --depth=1 --filter=blob:none origin 097dfe9e2f55baf653b83035868bdc89849f1b47 \
+    && git -C /opt/nemo-source sparse-checkout init --cone \
+    && git -C /opt/nemo-source sparse-checkout set nemo requirements \
+    && GIT_LFS_SKIP_SMUDGE=1 git -C /opt/nemo-source checkout --detach FETCH_HEAD \
+    && test "$(git -C /opt/nemo-source rev-parse HEAD)" = 097dfe9e2f55baf653b83035868bdc89849f1b47 \
+    && /opt/model-env/bin/pip install --no-cache-dir --no-deps /opt/nemo-source \
+    && rm -rf /opt/nemo-source \
     && /opt/model-env/bin/pip install --no-cache-dir -r /opt/requirements/requirements-nemo.txt -c /opt/requirements/constraints.txt
 COPY gateway/requirements.txt /opt/control-requirements.txt
 RUN python -m venv /opt/control-env \
