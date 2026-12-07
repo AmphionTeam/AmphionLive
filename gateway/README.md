@@ -1,5 +1,7 @@
 # AmphionLive gateway and worker-local harness
 
+推荐 Kubernetes GPU Worker Pod 部署；完整中文步骤、配置表和网络要求见 [GPU 部署与配置说明](GPU-DEPLOYMENT.zh-CN.md)，资源模板见 [Kubernetes Worker 部署](../deployment/kubernetes-workers/README.md)。
+
 The edge gateway runs on CPU (including TKE). Each model machine runs a CPU
 Harness beside its GPU model. Accounts, permissions, quota enforcement and usage
 statistics stay at the edge. Conversation/tool/confirmation/cancellation state,

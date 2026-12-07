@@ -1,7 +1,7 @@
 # One-command model worker
 
 推荐使用预装运行环境的 GPU Worker 镜像，详见 [GPU 部署与配置说明](GPU-DEPLOYMENT.zh-CN.md)。
-本文是开发调试或未采用镜像时的源码启动替代方案；镜像入口不运行此安装引导。
+本文是开发调试或未采用镜像时的源码启动替代方案；镜像入口不运行此安装引导。Kubernetes 使用 [Worker Pod 部署模板](../deployment/kubernetes-workers/README.md)，不在 Pod 内运行 Docker 安装器或 `docker run`。
 
 Prepare the private worker configuration and host GPU driver first. The bootstrap
 installs missing isolated environments and Supervisor automatically, then starts

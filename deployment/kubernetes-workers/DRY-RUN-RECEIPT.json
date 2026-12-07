@@ -1,0 +1,29 @@
+{
+  "verified_at": "2026-12-07T04:17:26.852835+00:00",
+  "cluster": "cls-17eyrdg2",
+  "namespace": "amphionlive-workers",
+  "resources_sha256": "7b008cb63d7ccf633eed27e32b3ec6c6d56edd615b5d9ccac654e8fcf91761a5",
+  "server_dry_run": "PASS",
+  "network_policy_dry_run": "PASS",
+  "direct_pod_template_dry_run": "PASS",
+  "pod_security_enforce": "baseline",
+  "runtime_classes_observed": [],
+  "gpu_workloads_applied": false,
+  "actual_changes": [
+    "Created dedicated empty namespace",
+    "Set namespace Pod Security enforce=baseline"
+  ],
+  "direct_pod_test_adjustments": [
+    "Used existing default ServiceAccount because the worker-controller ServiceAccount was server-dry-run only",
+    "Added explicit workspace PVC volume corresponding to StatefulSet volumeClaimTemplate"
+  ],
+  "notes": [
+    "RuntimeClass runsc must be installed on GPU nodes before DSH workloads can run",
+    "Image/provider/storage/secret/model placeholders still require operator configuration",
+    "No GPU model, DSH Pod or workload was deployed; no runtime CUDA, gVisor or storage attachment validation was performed"
+  ],
+  "invocations": [
+    "inv-sc4693gt0d",
+    "inv-nc469dgf2p"
+  ]
+}

@@ -1,0 +1,728 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "v1",
+      "kind": "Namespace",
+      "metadata": {
+        "name": "amphionlive-workers",
+        "labels": {
+          "pod-security.kubernetes.io/enforce": "baseline",
+          "pod-security.kubernetes.io/enforce-version": "latest"
+        }
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "ServiceAccount",
+      "metadata": {
+        "name": "worker-controller",
+        "namespace": "amphionlive-workers"
+      },
+      "automountServiceAccountToken": false
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "Role",
+      "metadata": {
+        "name": "worker-controller",
+        "namespace": "amphionlive-workers"
+      },
+      "rules": [
+        {
+          "apiGroups": [
+            ""
+          ],
+          "resources": [
+            "pods",
+            "secrets"
+          ],
+          "verbs": [
+            "get",
+            "list",
+            "create",
+            "delete"
+          ]
+        }
+      ]
+    },
+    {
+      "apiVersion": "rbac.authorization.k8s.io/v1",
+      "kind": "RoleBinding",
+      "metadata": {
+        "name": "worker-controller",
+        "namespace": "amphionlive-workers"
+      },
+      "subjects": [
+        {
+          "kind": "ServiceAccount",
+          "name": "worker-controller",
+          "namespace": "amphionlive-workers"
+        }
+      ],
+      "roleRef": {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "Role",
+        "name": "worker-controller"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "ConfigMap",
+      "metadata": {
+        "name": "worker-settings",
+        "namespace": "amphionlive-workers"
+      },
+      "data": {
+        "worker.json": "{\n  \"checkpoint\": \"/models/checkpoint\",\n  \"gpu\": \"0\",\n  \"capacity\": 1,\n  \"model_mode\": \"batched\",\n  \"model_port\": 8766,\n  \"harness_host\": \"0.0.0.0\",\n  \"harness_port\": 8876,\n  \"gateway\": \"https://liveapi.amphiondev.com\",\n  \"worker_url\": \"ws://127.0.0.1:8876/internal/mux\",\n  \"name\": \"set-by-pod\",\n  \"registry_token_file\": \"/run/registry/registry-token\",\n  \"runtime_dir\": \"/var/lib/amphionlive\",\n  \"startup_timeout\": 1800,\n  \"model_args\": [\n    \"--config\",\n    \"/settings/model.yaml\"\n  ],\n  \"environment\": {\n    \"HF_HOME\": \"/var/cache/huggingface\"\n  }\n}",
+        "controller.json": "{\n  \"root\": \"/data/users\",\n  \"pvc_users_subpath\": \"users\",\n  \"image\": \"example.com/amphionlive-dsh:replace-with-reviewed-digest\",\n  \"provider_url\": \"https://YOUR_PROVIDER/v1\",\n  \"model\": \"YOUR_DELEGATION_MODEL\",\n  \"port\": 8795,\n  \"pool_size\": 0,\n  \"max_instances\": 4,\n  \"image_pull_secrets\": [\n    \"worker-image-pull\"\n  ],\n  \"runtime_class\": \"runsc\",\n  \"pod_lifetime_seconds\": 600,\n  \"max_idle_seconds\": 180,\n  \"volume_capacity_bytes\": 21474836480,\n  \"storage_warn_bytes\": 536870912,\n  \"storage_limit_bytes\": 1073741824\n}",
+        "render.py": "import json,os,pathlib\np=pathlib.Path('/generated');p.mkdir(exist_ok=True)\nbase=json.loads(pathlib.Path('/settings/worker.json').read_text())\nbase['environment'].update(DUPLEX_HOSTED_URL='http://127.0.0.1:8795',DUPLEX_HOSTED_TOKEN_FILE='/run/hosted/management-token',DUPLEX_WORKSPACE_URL='http://127.0.0.1:18869')\n(p/'worker.json').write_text(json.dumps(base));(p/'worker.json').chmod(0o600)\nc=json.loads(pathlib.Path('/settings/controller.json').read_text())\nc.update(namespace=os.environ['POD_NAMESPACE'],worker_pod=os.environ['POD_NAME'],worker_uid=os.environ['POD_UID'],node_name=os.environ['POD_NODE_NAME'],workspace_pvc='workspaces-'+os.environ['POD_NAME'],bridge_host=os.environ['POD_IP'],gateway_url='ws://'+os.environ['POD_IP']+':8876/agent',management_token=pathlib.Path('/private/management-token').read_text().strip(),provider_key=pathlib.Path('/private/provider-key').read_text().strip())\n(p/'controller.json').write_text(json.dumps(c));(p/'controller.json').chmod(0o600);os.chown(p/'controller.json',1000,1000)\npathlib.Path('/data/users').mkdir(exist_ok=True);os.chown('/data/users',1000,1000)\n"
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Service",
+      "metadata": {
+        "name": "gpu-worker",
+        "namespace": "amphionlive-workers"
+      },
+      "spec": {
+        "clusterIP": "None",
+        "selector": {
+          "app": "amphionlive-gpu-worker"
+        },
+        "ports": [
+          {
+            "name": "harness",
+            "port": 8876,
+            "targetPort": 8876
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "networking.k8s.io/v1",
+      "kind": "NetworkPolicy",
+      "metadata": {
+        "name": "dsh-sandbox-boundary",
+        "namespace": "amphionlive-workers"
+      },
+      "spec": {
+        "podSelector": {
+          "matchLabels": {
+            "app.kubernetes.io/component": "dsh"
+          }
+        },
+        "policyTypes": [
+          "Ingress",
+          "Egress"
+        ],
+        "ingress": [],
+        "egress": [
+          {
+            "to": [
+              {
+                "namespaceSelector": {
+                  "matchLabels": {
+                    "kubernetes.io/metadata.name": "kube-system"
+                  }
+                },
+                "podSelector": {
+                  "matchLabels": {
+                    "k8s-app": "kube-dns"
+                  }
+                }
+              }
+            ],
+            "ports": [
+              {
+                "port": 53,
+                "protocol": "UDP"
+              },
+              {
+                "port": 53,
+                "protocol": "TCP"
+              }
+            ]
+          },
+          {
+            "to": [
+              {
+                "podSelector": {
+                  "matchLabels": {
+                    "app.kubernetes.io/component": "worker"
+                  }
+                }
+              }
+            ],
+            "ports": [
+              {
+                "port": 8876,
+                "protocol": "TCP"
+              },
+              {
+                "port": 8795,
+                "protocol": "TCP"
+              }
+            ]
+          },
+          {
+            "to": [
+              {
+                "ipBlock": {
+                  "cidr": "0.0.0.0/0",
+                  "except": [
+                    "10.0.0.0/8",
+                    "172.16.0.0/12",
+                    "192.168.0.0/16",
+                    "169.254.0.0/16",
+                    "127.0.0.0/8",
+                    "100.64.0.0/10",
+                    "198.18.0.0/15"
+                  ]
+                }
+              }
+            ],
+            "ports": [
+              {
+                "port": 80,
+                "protocol": "TCP"
+              },
+              {
+                "port": 443,
+                "protocol": "TCP"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "apps/v1",
+      "kind": "StatefulSet",
+      "metadata": {
+        "name": "gpu-worker",
+        "namespace": "amphionlive-workers"
+      },
+      "spec": {
+        "serviceName": "gpu-worker",
+        "replicas": 1,
+        "selector": {
+          "matchLabels": {
+            "app": "amphionlive-gpu-worker"
+          }
+        },
+        "template": {
+          "metadata": {
+            "labels": {
+              "app": "amphionlive-gpu-worker",
+              "app.kubernetes.io/component": "worker"
+            }
+          },
+          "spec": {
+            "automountServiceAccountToken": false,
+            "serviceAccountName": "worker-controller",
+            "terminationGracePeriodSeconds": 180,
+            "imagePullSecrets": [
+              {
+                "name": "worker-image-pull"
+              }
+            ],
+            "securityContext": {
+              "fsGroup": 1000
+            },
+            "initContainers": [
+              {
+                "name": "prepare-config",
+                "image": "example.com/amphionlive-worker-controller:replace-with-reviewed-digest",
+                "command": [
+                  "python",
+                  "/settings/render.py"
+                ],
+                "env": [
+                  {
+                    "name": "POD_NAME",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "fieldPath": "metadata.name"
+                      }
+                    }
+                  },
+                  {
+                    "name": "POD_NAMESPACE",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "fieldPath": "metadata.namespace"
+                      }
+                    }
+                  },
+                  {
+                    "name": "POD_UID",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "fieldPath": "metadata.uid"
+                      }
+                    }
+                  },
+                  {
+                    "name": "POD_IP",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "fieldPath": "status.podIP"
+                      }
+                    }
+                  },
+                  {
+                    "name": "POD_NODE_NAME",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "fieldPath": "spec.nodeName"
+                      }
+                    }
+                  }
+                ],
+                "securityContext": {
+                  "allowPrivilegeEscalation": false,
+                  "capabilities": {
+                    "drop": [
+                      "ALL"
+                    ],
+                    "add": [
+                      "CHOWN"
+                    ]
+                  },
+                  "runAsUser": 0,
+                  "runAsGroup": 0
+                },
+                "volumeMounts": [
+                  {
+                    "name": "generated",
+                    "mountPath": "/generated"
+                  },
+                  {
+                    "name": "settings",
+                    "mountPath": "/settings",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "bootstrap-private",
+                    "mountPath": "/private",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "workspaces",
+                    "mountPath": "/data"
+                  }
+                ]
+              },
+              {
+                "name": "controller",
+                "image": "example.com/amphionlive-worker-controller:replace-with-reviewed-digest",
+                "command": [
+                  "python",
+                  "-B",
+                  "/opt/amphionlive/hosted/kubernetes_executor.py",
+                  "--config",
+                  "/run/controller/config.json"
+                ],
+                "env": [
+                  {
+                    "name": "POD_NAME",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "fieldPath": "metadata.name"
+                      }
+                    }
+                  },
+                  {
+                    "name": "POD_NAMESPACE",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "fieldPath": "metadata.namespace"
+                      }
+                    }
+                  },
+                  {
+                    "name": "POD_UID",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "fieldPath": "metadata.uid"
+                      }
+                    }
+                  },
+                  {
+                    "name": "POD_IP",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "fieldPath": "status.podIP"
+                      }
+                    }
+                  },
+                  {
+                    "name": "POD_NODE_NAME",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "fieldPath": "spec.nodeName"
+                      }
+                    }
+                  }
+                ],
+                "securityContext": {
+                  "allowPrivilegeEscalation": false,
+                  "capabilities": {
+                    "drop": [
+                      "ALL"
+                    ]
+                  },
+                  "runAsUser": 1000,
+                  "runAsGroup": 1000,
+                  "runAsNonRoot": true
+                },
+                "resources": {
+                  "requests": {
+                    "cpu": "100m",
+                    "memory": "256Mi"
+                  },
+                  "limits": {
+                    "cpu": "1",
+                    "memory": "1Gi"
+                  }
+                },
+                "volumeMounts": [
+                  {
+                    "name": "generated",
+                    "mountPath": "/run/controller/config.json",
+                    "subPath": "controller.json",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "workspaces",
+                    "mountPath": "/data"
+                  },
+                  {
+                    "name": "controller-api",
+                    "mountPath": "/var/run/amphionlive-controller",
+                    "readOnly": true
+                  }
+                ],
+                "restartPolicy": "Always"
+              },
+              {
+                "name": "workspace",
+                "image": "example.com/amphionlive-worker-controller:replace-with-reviewed-digest",
+                "command": [
+                  "python",
+                  "-B",
+                  "/opt/amphionlive/hosted/workspace_service.py"
+                ],
+                "env": [
+                  {
+                    "name": "AMPHIONLIVE_WORKSPACE_USERS",
+                    "value": "/data/users"
+                  },
+                  {
+                    "name": "AMPHIONLIVE_WORKSPACE_SEEDS",
+                    "value": "/opt/amphionlive/seeds"
+                  },
+                  {
+                    "name": "AMPHIONLIVE_WORKSPACE_ORIGIN",
+                    "value": "https://live.fourhz.cn"
+                  },
+                  {
+                    "name": "AMPHIONLIVE_WORKSPACE_AUTH_URL",
+                    "value": "http://127.0.0.1:8876/auth/me"
+                  },
+                  {
+                    "name": "AMPHIONLIVE_WORKSPACE_PORT",
+                    "value": "18869"
+                  }
+                ],
+                "securityContext": {
+                  "allowPrivilegeEscalation": false,
+                  "capabilities": {
+                    "drop": [
+                      "ALL"
+                    ],
+                    "add": [
+                      "SYS_CHROOT",
+                      "SETUID",
+                      "SETGID",
+                      "DAC_OVERRIDE"
+                    ]
+                  },
+                  "runAsUser": 0,
+                  "runAsGroup": 0
+                },
+                "resources": {
+                  "requests": {
+                    "cpu": "100m",
+                    "memory": "128Mi"
+                  },
+                  "limits": {
+                    "cpu": "1",
+                    "memory": "512Mi"
+                  }
+                },
+                "volumeMounts": [
+                  {
+                    "name": "workspaces",
+                    "mountPath": "/data"
+                  }
+                ],
+                "restartPolicy": "Always"
+              }
+            ],
+            "containers": [
+              {
+                "name": "worker",
+                "image": "example.com/amphionlive-worker:replace-with-reviewed-digest",
+                "env": [
+                  {
+                    "name": "POD_NAME",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "fieldPath": "metadata.name"
+                      }
+                    }
+                  },
+                  {
+                    "name": "POD_NAMESPACE",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "fieldPath": "metadata.namespace"
+                      }
+                    }
+                  },
+                  {
+                    "name": "POD_UID",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "fieldPath": "metadata.uid"
+                      }
+                    }
+                  },
+                  {
+                    "name": "POD_IP",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "fieldPath": "status.podIP"
+                      }
+                    }
+                  },
+                  {
+                    "name": "POD_NODE_NAME",
+                    "valueFrom": {
+                      "fieldRef": {
+                        "fieldPath": "spec.nodeName"
+                      }
+                    }
+                  },
+                  {
+                    "name": "AMPHIONLIVE_WORKER_NAME",
+                    "value": "$(POD_NAME)"
+                  },
+                  {
+                    "name": "AMPHIONLIVE_WORKER_URL",
+                    "value": "ws://$(POD_IP):8876/internal/mux"
+                  }
+                ],
+                "args": [
+                  "/run/config/worker.json"
+                ],
+                "resources": {
+                  "requests": {
+                    "cpu": "2",
+                    "memory": "8Gi",
+                    "nvidia.com/gpu": "1"
+                  },
+                  "limits": {
+                    "cpu": "8",
+                    "memory": "32Gi",
+                    "nvidia.com/gpu": "1"
+                  }
+                },
+                "securityContext": {
+                  "allowPrivilegeEscalation": false,
+                  "capabilities": {
+                    "drop": [
+                      "ALL"
+                    ]
+                  }
+                },
+                "volumeMounts": [
+                  {
+                    "name": "generated",
+                    "mountPath": "/run/config/worker.json",
+                    "subPath": "worker.json",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "registry",
+                    "mountPath": "/run/registry",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "hosted-private",
+                    "mountPath": "/run/hosted",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "settings",
+                    "mountPath": "/settings",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "model-config",
+                    "mountPath": "/settings/model.yaml",
+                    "subPath": "model.yaml",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "models",
+                    "mountPath": "/models",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "runtime",
+                    "mountPath": "/var/lib/amphionlive"
+                  },
+                  {
+                    "name": "cache",
+                    "mountPath": "/var/cache/huggingface"
+                  }
+                ],
+                "startupProbe": {
+                  "httpGet": {
+                    "path": "/healthz",
+                    "port": 8876
+                  },
+                  "failureThreshold": 360,
+                  "periodSeconds": 5,
+                  "timeoutSeconds": 2
+                },
+                "readinessProbe": {
+                  "httpGet": {
+                    "path": "/healthz",
+                    "port": 8876
+                  },
+                  "periodSeconds": 5,
+                  "timeoutSeconds": 2
+                }
+              }
+            ],
+            "volumes": [
+              {
+                "name": "generated",
+                "emptyDir": {}
+              },
+              {
+                "name": "runtime",
+                "emptyDir": {}
+              },
+              {
+                "name": "cache",
+                "emptyDir": {
+                  "sizeLimit": "20Gi"
+                }
+              },
+              {
+                "name": "models",
+                "persistentVolumeClaim": {
+                  "claimName": "model-weights"
+                }
+              },
+              {
+                "name": "settings",
+                "configMap": {
+                  "name": "worker-settings"
+                }
+              },
+              {
+                "name": "model-config",
+                "configMap": {
+                  "name": "model-runtime-config"
+                }
+              },
+              {
+                "name": "registry",
+                "secret": {
+                  "secretName": "worker-private",
+                  "items": [
+                    {
+                      "key": "registry-token",
+                      "path": "registry-token"
+                    }
+                  ],
+                  "defaultMode": 256
+                }
+              },
+              {
+                "name": "hosted-private",
+                "secret": {
+                  "secretName": "worker-private",
+                  "items": [
+                    {
+                      "key": "management-token",
+                      "path": "management-token"
+                    }
+                  ],
+                  "defaultMode": 256
+                }
+              },
+              {
+                "name": "bootstrap-private",
+                "secret": {
+                  "secretName": "worker-private",
+                  "defaultMode": 256
+                }
+              },
+              {
+                "name": "controller-api",
+                "projected": {
+                  "sources": [
+                    {
+                      "serviceAccountToken": {
+                        "path": "token",
+                        "expirationSeconds": 3600
+                      }
+                    },
+                    {
+                      "configMap": {
+                        "name": "kube-root-ca.crt",
+                        "items": [
+                          {
+                            "key": "ca.crt",
+                            "path": "ca.crt"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        "volumeClaimTemplates": [
+          {
+            "metadata": {
+              "name": "workspaces"
+            },
+            "spec": {
+              "accessModes": [
+                "ReadWriteOnce"
+              ],
+              "storageClassName": "replace-gpu-workspace-storage-class",
+              "resources": {
+                "requests": {
+                  "storage": "20Gi"
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
