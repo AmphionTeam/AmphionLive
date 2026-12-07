@@ -194,15 +194,24 @@ In Pi, choose a supported subscription or provider key with `/login`. In DSH, co
 **Settings → Models**. Usage follows the plan or API account you select in the agent. For browser-only voice
 Q&A, skip this step. [Backend setup by host](docs/get-started/install.md#configure-your-coding-agent)
 
-**4. Start talking.**
+**4. Start talking**, inside your coding agent or in the browser.
+
+| Where | Set up once (in the checkout) | Start and stop voice |
+| --- | --- | --- |
+| [Pi](docs/get-started/hosts/pi.md) | `./scripts/install.sh --host pi`, then restart Pi | `/live` or **Ctrl+Shift+L** |
+| [Claude Code](docs/get-started/hosts/claude-code.md) | `./scripts/install.sh --host claude`, then start `claude` | `/live` |
+| [Codex CLI](docs/get-started/hosts/codex-cli.md) | `./scripts/install.sh --host codex`, then `amphionlive-codex doctor --test` and trust the hooks it lists | `$live` |
+| [DeepSeek Harness (DSH)](docs/get-started/hosts/dsh.md) | `./scripts/install.sh --host dsh`, then quit and reopen DSH | click the pet, the microphone button, or `/live` |
+| [Browser](docs/get-started/hosts/web.md) | none | `amphionlive`, then start a conversation on the page |
+
+In an agent, speak once voice is on: the voice model answers, and real work becomes a task for that agent in the same
+conversation. The plugins use the ChatGPT voice login until you choose another voice model: add `--voice amphionlive-1` when
+installing, or pick AmphionLive-1.0 in `/live setup` or on the `amphionlive` page (**Local setup**), which also sets up
+the plugins if you skipped step 1's host option. Each agent's guide lists its commands and troubleshooting.
 
 ```bash
 amphionlive                              # opens Local setup in your browser (--no-open only prints the links)
 ```
-
-On the page, set up the plugin for your agent and choose the voice model. Then type `/live` in Pi, Claude Code or DSH,
-or `$live` in Codex CLI, and talk; the same command hangs up. For voice Q&A without an agent, start a conversation on
-the page itself.
 
 <p align="center">
   <img width="85%" alt="The AmphionLive web client, ready to talk: AmphionLive-1.0 is the audio front end and Pi on this computer the agent backend, with delegation on" src="docs/assets/workspace.png">

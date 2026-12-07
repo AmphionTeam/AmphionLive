@@ -168,14 +168,23 @@ Claude Code 可以用你的 Claude 订阅或 Anthropic API key，Codex CLI 可�
 Pi 在 `/login` 中选择支持的订阅或填写服务商的 API key，DSH 在「设置 → 模型」中配置服务商。委派任务的用量计入所选套餐或 API 账户。
 只在浏览器里做语音问答可以跳过这一步。[各客户端的后端配置步骤](docs/get-started/install.md#configure-your-coding-agent)
 
-**4. 开始对话**
+**4. 开始对话**：直接在编程智能体里，或在浏览器中。
+
+| 在哪里 | 一次性设置（在仓库目录中） | 开始 / 结束语音 |
+| --- | --- | --- |
+| [Pi](docs/get-started/hosts/pi.md) | `./scripts/install.sh --host pi`，然后重启 Pi | `/live` 或 **Ctrl+Shift+L** |
+| [Claude Code](docs/get-started/hosts/claude-code.md) | `./scripts/install.sh --host claude`，然后启动 `claude` | `/live` |
+| [Codex CLI](docs/get-started/hosts/codex-cli.md) | `./scripts/install.sh --host codex`，然后运行 `amphionlive-codex doctor --test` 并信任它列出的 hooks | `$live` |
+| [DeepSeek Harness (DSH)](docs/get-started/hosts/dsh.md) | `./scripts/install.sh --host dsh`，然后完全退出并重新打开 DSH | 点击桌宠、麦克风按钮，或 `/live` |
+| [浏览器](docs/get-started/hosts/web.md) | 无需设置 | 运行 `amphionlive`，在页面上开始对话 |
+
+在智能体里打开语音后直接说话：语音模型负责回答，真正的工作会作为任务交给同一对话里的智能体。插件默认使用 ChatGPT
+语音登录；要换成其他语音模型，可在安装时加 `--voice amphionlive-1`，或在 `/live setup`、`amphionlive` 页面（**本机配置**）
+中选择 AmphionLive-1.0。若第 1 步没有指定智能体，也可在该页面安装插件。各智能体的指南列出了全部命令和排障方法。
 
 ```bash
 amphionlive                              # 在浏览器中打开本机配置（加 --no-open 只打印链接）
 ```
-
-在页面上为你的智能体安装插件，并选好语音模型。然后在 Pi、Claude Code 或 DSH 里输入 `/live`（Codex CLI 用
-`$live`）开始说话，再次输入相同命令即可挂断。不接智能体时，直接在页面上开始对话即可语音问答。
 
 <p align="center">
   <img width="85%" alt="AmphionLive 网页客户端，可以开始对话：音频前端是 AmphionLive-1.0，Agent 后端是本机 Pi，委派能力已开启" src="docs/assets/workspace.zh-CN.png">
