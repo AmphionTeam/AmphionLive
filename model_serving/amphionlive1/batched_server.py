@@ -50,6 +50,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+from functools import partial
 import hashlib
 import http
 from importlib.util import find_spec
@@ -404,6 +405,9 @@ class BatchedServer:
         s = self.engine.sessions.get(sid)
         if s is not None:
             s.playback_edits = first.get('playback_edits') is True
+            if mode == 'delegation' and not first.get('instructions', '').strip():
+                s.prompt_for_tools = partial(self.layout.system_text, mode, memories, language=language,
+                                             account_instructions=account_instructions)
         if s is not None and (isinstance(long_overrides, dict) or account_instructions):
             s.long_overrides = dict(long_overrides) if isinstance(long_overrides, dict) else {}
             if account_instructions:

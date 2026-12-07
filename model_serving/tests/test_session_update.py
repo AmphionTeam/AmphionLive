@@ -212,6 +212,17 @@ def test_new_tools_switch_the_session_at_a_quiet_point_with_its_prompt_rebuilt()
     assert s.system_ids == ["system PROMPT ['move_robot', 'look']"] and events[-1]['reason'] == 'context_limit'
 
 
+def test_updating_the_delegate_exclusion_rebuilds_the_default_prompt():
+    def render(*, without_delegate):
+        return 'page tools only' if without_delegate else 'delegation available'
+
+    for excluded, expected in [(['delegate'], 'page tools only'), ([], 'delegation available')]:
+        long, s, _, _ = long_call(prompt_for_tools=render)
+        s.pending_tools = (SessionTools([MOVE], excluded), s.f)
+        long.maybe_update([s])
+        assert s.system_ids == [f"system {expected} ['move_robot']"]
+
+
 def test_no_tools_of_its_own_is_the_contracts_block_again():
     long, s, events, _ = long_call(system_tools=SessionTools([MOVE]))
     s.pending_tools = (SessionTools([]), s.f)

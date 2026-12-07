@@ -45,7 +45,10 @@ class SceneResultsTest(unittest.TestCase):
                 else:
                     self.assertEqual(frame["mode"], "delegation")
                     self.assertTrue(frame["session_tools"] and frame["memories"])
-                    self.assertTrue({"instructions", "base_prompt", "without_tools"}.isdisjoint(frame))
+                    self.assertTrue({"instructions", "base_prompt"}.isdisjoint(frame))
+                    self.assertEqual(frame["without_tools"], ["delegate"])
+                    self.assertEqual(frame["memories"][0], namespace["NAME_RULE"])
+                    self.assertEqual(frame["memories"][-1], namespace["TYPED_TEXT_RULE"])
 
     def test_scene_keeps_onset_then_streams_continuously(self):
         call = new_call()
