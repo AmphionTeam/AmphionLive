@@ -29,8 +29,13 @@ RUN python -m venv /opt/model-env \
 COPY gateway/requirements.txt /opt/control-requirements.txt
 RUN python -m venv /opt/control-env \
     && /opt/control-env/bin/pip install --no-cache-dir supervisor==4.3.0 -r /opt/control-requirements.txt
-RUN git clone --filter=blob:none https://github.com/rednote-hilab/dots.tts /opt/dots.tts \
-    && git -C /opt/dots.tts checkout -q b65ca71 \
+RUN git init -q /opt/dots.tts \
+    && git -C /opt/dots.tts remote add origin https://github.com/rednote-hilab/dots.tts \
+    && git -C /opt/dots.tts fetch --depth=1 --filter=blob:none origin b65ca7149fb43b8fb8d52916aa12738deda7b188 \
+    && git -C /opt/dots.tts sparse-checkout init --cone \
+    && git -C /opt/dots.tts sparse-checkout set src \
+    && GIT_LFS_SKIP_SMUDGE=1 git -C /opt/dots.tts checkout --detach FETCH_HEAD \
+    && test "$(git -C /opt/dots.tts rev-parse HEAD)" = b65ca7149fb43b8fb8d52916aa12738deda7b188 \
     && rm -rf /opt/dots.tts/.git
 COPY gateway /opt/amphionlive/gateway
 COPY model_serving /opt/amphionlive/model_serving
