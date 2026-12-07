@@ -83,6 +83,9 @@ class KubernetesTests(unittest.TestCase):
         self.assertEqual(result['state'],'running')
         state=self.controller.states['alice'];name=state['pod']
         pod=self.resources['pods'][name];spec=pod['spec'];container=spec['containers'][0]
+        self.assertEqual({item['name']: item['value'] for item in container['env']},
+            {'NARB_DISABLE_NATIVE_CACHE': '1', 'NPM_CONFIG_CACHE': '/workspace/.cache/npm',
+             'PIP_CACHE_DIR': '/workspace/.cache/pip', 'XDG_CACHE_HOME': '/workspace/.cache'})
         self.assertFalse(spec['automountServiceAccountToken'])
         self.assertEqual(spec['affinity']['nodeAffinity']['requiredDuringSchedulingIgnoredDuringExecution']['nodeSelectorTerms'][0]['matchFields'][0]['values'],['node-1'])
         self.assertEqual(container['securityContext']['capabilities']['drop'],['ALL'])

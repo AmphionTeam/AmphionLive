@@ -184,6 +184,10 @@ class KubernetesSupervisor(Supervisor):
                 affinity={'nodeAffinity': {'requiredDuringSchedulingIgnoredDuringExecution': {'nodeSelectorTerms': [
                     {'matchFields': [{'key': 'metadata.name', 'operator': 'In', 'values': [self.config['node_name']]}]}]}}},
                 containers=[dict(name='dsh', image=self.config['image'],
+                    env=[dict(name='NARB_DISABLE_NATIVE_CACHE', value='1'),
+                         dict(name='NPM_CONFIG_CACHE', value='/workspace/.cache/npm'),
+                         dict(name='PIP_CACHE_DIR', value='/workspace/.cache/pip'),
+                         dict(name='XDG_CACHE_HOME', value='/workspace/.cache')],
                     securityContext=dict(allowPrivilegeEscalation=False, readOnlyRootFilesystem=True,
                                          capabilities={'drop': ['ALL']}),
                     resources=dict(requests={'cpu': '100m', 'memory': '256Mi'}, limits={'cpu': '1', 'memory': '1Gi'}),
