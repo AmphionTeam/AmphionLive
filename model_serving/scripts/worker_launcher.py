@@ -76,8 +76,8 @@ def main():
     if any(a.split('=', 1)[0] in reserved for a in extra):
         raise ValueError('Model endpoint/capacity arguments are managed by the launcher')
     mode = config.get('model_mode', 'batched')
-    if mode not in ('single', 'batched') or (mode == 'single' and capacity != 1):
-        raise ValueError('Single-model mode requires capacity 1')
+    if mode != 'batched':
+        raise ValueError('Registered workers require batched mode for readiness and trusted account prompts; use capacity 1 for a single session')
     env = dict(os.environ, CUDA_VISIBLE_DEVICES=str(config.get('gpu', 0)),
                PYTHONPATH=str(ROOT / 'model_serving') + os.pathsep + os.environ.get('PYTHONPATH', ''),
                DUPLEX_REGISTRY_TOKEN_FILE=str(token))

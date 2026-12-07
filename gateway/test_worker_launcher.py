@@ -20,23 +20,25 @@ def free_port():
 
 
 class LauncherTests(unittest.TestCase):
-    def test_partial_tls_configuration_refuses_before_launching_children(self):
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            token = root / 'token'
-            token.write_text('x' * 40)
-            token.chmod(0o600)
-            config = root / 'worker.json'
-            config.write_text(json.dumps(dict(runtime_dir=str(root / 'run'),
-                registry_token_file=str(token), harness_host='127.0.0.1',
-                model_port=0, harness_port=0, harness_tls_cert='/missing/certificate')))
-            config.chmod(0o600)
-            result = subprocess.run([sys.executable, str(ROOT / 'model_serving/scripts/worker_launcher.py'), str(config)],
-                capture_output=True, text=True)
-            self.assertEqual(result.returncode, 1)
-            self.assertIn('must be configured together', result.stderr)
-            self.assertFalse((root / 'run/model.log').exists())
-            self.assertFalse((root / 'run/launcher.json').exists())
+    def test_invalid_worker_contract_refuses_before_launching_children(self):
+        for extra, error in [({'harness_tls_cert': '/missing/certificate'}, 'must be configured together'),
+                             ({'model_mode': 'single'}, 'Registered workers require batched mode')]:
+            with self.subTest(extra=extra), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                token = root / 'token'
+                token.write_text('x' * 40)
+                token.chmod(0o600)
+                config = root / 'worker.json'
+                config.write_text(json.dumps(dict(runtime_dir=str(root / 'run'),
+                    registry_token_file=str(token), harness_host='127.0.0.1',
+                    model_port=0, harness_port=0, **extra)))
+                config.chmod(0o600)
+                result = subprocess.run([sys.executable, str(ROOT / 'model_serving/scripts/worker_launcher.py'), str(config)],
+                    capture_output=True, text=True)
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(error, result.stderr)
+                self.assertFalse((root / 'run/model.log').exists())
+                self.assertFalse((root / 'run/launcher.json').exists())
 
     def test_one_command_ready_registration_and_graceful_stop(self):
         self.run_lifecycle(False)

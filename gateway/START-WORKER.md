@@ -1,6 +1,7 @@
 # One-command model worker
 
-详细中文步骤见 [GPU 部署与配置说明](GPU-DEPLOYMENT.zh-CN.md)。
+推荐使用预装运行环境的 GPU Worker 镜像，详见 [GPU 部署与配置说明](GPU-DEPLOYMENT.zh-CN.md)。
+本文是开发调试或未采用镜像时的源码启动替代方案；镜像入口不运行此安装引导。
 
 Prepare the private worker configuration and host GPU driver first. The bootstrap
 installs missing isolated environments and Supervisor automatically, then starts
@@ -53,7 +54,8 @@ minutes; the worker receives no traffic before readiness. Model startup argument
 are an argument array, never shell-evaluated. Endpoint/capacity flags are managed
 by the launcher. Increase `capacity` only after verifying the actual GPU memory
 and concurrent model behavior. Default batched mode enables trusted account
-prompt handling. Explicit single mode is limited to capacity one.
+prompt handling. Registered workers require batched mode; use capacity one for
+a single session. The standalone single-server development command is unchanged.
 
 ## Supervisor and automatic environment installation
 

@@ -44,7 +44,7 @@ def snapshot(gateway):
         model_ready=sum(w['model']['ready'] is True for w in workers))
     return dict(observed_at=datetime.now(timezone.utc).isoformat(),
         gateway=dict(uptime_seconds=max(0, time.time() - gateway.started),
-                     physical_connections=len(gateway.transport.links)),
+                     physical_connections=sum(not link.task.done() for link in gateway.transport.links.values())),
         counts=counts, capacity=sum(w['capacity'] for w in workers if w['state'] == 'ready'),
         active_sessions=len(gateway.sessions), queued_sessions=len(gateway.queue),
         available_sessions=sum(w['available_sessions'] for w in workers), workers=workers)

@@ -18,7 +18,13 @@ class ModelSession:
         self.remote_address = ws.remote_address
         self.queue = asyncio.Queue(32)
         self.ended = False
+        self.peeked = None
         self.token = None
+
+    async def peek(self):
+        if self.peeked is None:
+            self.peeked = await self.recv()
+        return self.peeked
 
     @property
     def state(self):
@@ -27,6 +33,9 @@ class ModelSession:
     async def recv(self):
         if self.ended:
             raise ConnectionClosedError(Close(1000, 'session ended'), None)
+        if self.peeked is not None:
+            value, self.peeked = self.peeked, None
+            return value
         value = await self.queue.get()
         if value is None:
             raise ConnectionClosedError(Close(1000, 'session ended'), None)

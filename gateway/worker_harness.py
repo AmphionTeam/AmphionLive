@@ -3,6 +3,7 @@ import argparse
 import asyncio
 import contextlib
 import hmac
+import hashlib
 import json
 import os
 import ssl
@@ -31,6 +32,7 @@ class WorkerHarness:
             raise ValueError('Worker requires capacity >=1 and a strong secret')
         self.secret, self.capacity, self.expires = secret, capacity, {}
         self.locks = {}
+        self.hosted_locks = {}
         model = Worker('local-model', model_url, capacity, kind=kind)
         model.transport = 'mux'
         model.status_url = model.health_url.rsplit('/', 1)[0] + '/status'
@@ -145,7 +147,7 @@ class WorkerHarness:
 
     async def handle(self, client):
         if client.request.path.split('?', 1)[0] == '/internal/mux':
-            return await serve_multiplex(client, self.handle_logical, self.capacity * 2, 120,
+            return await serve_multiplex(client, self.handle_logical, self.capacity * 2, 180,
                 (None, 'livecode.pcm.v1', 'livecode.opus.v1', 'livecode.agent.v1'))
         # Only authenticated, node-issued agent credentials can enter this path.
         return await self.gateway.handle(client)
@@ -160,10 +162,44 @@ class WorkerHarness:
             return
         if client.subprotocol == 'livecode.agent.v1':
             client.gateway_kind = 'agent'
+        elif self.gateway.hosted.enabled:
+            try:
+                await self.prepare_hosted(client, user['id'])
+            except (AuthError, asyncio.TimeoutError):
+                await client.send(json.dumps({'type': 'error', 'code': 'hosted_unavailable'}))
+                return
         client.gateway_user, client.gateway_credential = user, credential
         client.gateway_remote, client.gateway_client = 'edge', 'web'
         await self.gateway.any_ready()
         await self.gateway.handle(client)
+
+    async def prepare_hosted(self, client, uid):
+        if self.gateway.workers[0].kind == 'service':
+            return
+        first = await asyncio.wait_for(client.peek(), 10)
+        if not isinstance(first, str) or len(first) > 262144:
+            return
+        try:
+            frame = json.loads(first)
+        except ValueError:
+            return
+        agent_id = 'srv-' + hashlib.sha256(uid.encode()).hexdigest()[:24]
+        if not isinstance(frame, dict) or frame.get('type') != 'session.start' or frame.get('mode') != 'delegation' or frame.get('agent_id') != agent_id:
+            return
+        async with self.hosted_locks.setdefault(uid, asyncio.Lock()):
+            if any(s.user == uid and s.link is not None for s in self.gateway.sessions.values()):
+                return
+            previous = self.gateway.agents.online.get((uid, agent_id))
+            status = await self.gateway.hosted.start(uid)
+            if status.get('recreated') and previous:
+                await previous.ws.close(1000, 'hosted worker renewed')
+            deadline = time.monotonic() + 40
+            while time.monotonic() < deadline:
+                current = self.gateway.agents.online.get((uid, agent_id))
+                if current is not None and (not status.get('recreated') or current is not previous):
+                    return
+                await asyncio.sleep(.1)
+            raise AuthError('hosted_unavailable', 503)
 
     async def process_request(self, connection, request):
         path = request.path.split('?', 1)[0]
@@ -189,7 +225,8 @@ class WorkerHarness:
         while True:
             for uid, expiry in list(self.expires.items()):
                 async with self.locks.setdefault(uid, asyncio.Lock()):
-                    if self.expires.get(uid, 0) > time.monotonic() or any(s.user == uid for s in self.gateway.sessions.values()):
+                    preparing = self.hosted_locks.get(uid)
+                    if self.expires.get(uid, 0) > time.monotonic() or (preparing and preparing.locked()) or any(s.user == uid for s in self.gateway.sessions.values()):
                         continue
                     if self.gateway.hosted.enabled:
                         with contextlib.suppress(Exception):
@@ -203,6 +240,7 @@ class WorkerHarness:
                             self.gateway.store.db.execute(f'DELETE FROM {table} WHERE user_id=?', (uid,))
                         self.gateway.store.db.execute('DELETE FROM users WHERE id=?', (uid,))
                     self.expires.pop(uid, None)
+                self.hosted_locks.pop(uid, None)
             await asyncio.sleep(1)
 
 
