@@ -1,8 +1,8 @@
 {
-  "verified_at": "2026-12-07T04:27:15.709723+00:00",
+  "verified_at": "2026-12-07T04:35:30.896149+00:00",
   "cluster": "cls-17eyrdg2",
   "namespace": "amphionlive-workers",
-  "resources_sha256": "911ab33ef7b46e7f1eca97dc2ea77f0319867012cc5e51dd417839c418a71dc8",
+  "resources_sha256": "e76a2bfe19d6da10be87bb060b376d186e278256bdfabd77813ef68ae4d06e74",
   "server_dry_run": "PASS",
   "network_policy_dry_run": "PASS",
   "direct_pod_template_dry_run": "PASS",
@@ -21,10 +21,11 @@
     "RuntimeClass runsc must be installed on GPU nodes before DSH workloads can run",
     "Image/provider/storage/secret/model placeholders still require operator configuration",
     "No GPU model, DSH Pod or workload was deployed; no runtime CUDA, gVisor or storage attachment validation was performed",
-    "Init renderer copies fsGroup-widened Secret mounts to private 0600 generated files; actual filesystem mode regression passed without GPU"
+    "Init renderer copies fsGroup-widened Secret mounts to private 0600 generated files; actual filesystem mode regression passed without GPU",
+    "Validated template includes published CPU controller and DSH image digests and idle_timeout_seconds=180; GPU image placeholder remains pending publication. Later manifest edits require revalidation."
   ],
   "invocations": [
-    "inv-sc46g70keq",
-    "inv-nc46g80vud"
+    "inv-mc46t30t3p",
+    "inv-sc46t3ga7c"
   ]
 }
