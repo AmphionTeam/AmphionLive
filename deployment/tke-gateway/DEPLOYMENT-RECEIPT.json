@@ -1,0 +1,105 @@
+{
+  "verified_at": "2026-12-07T03:08:16.737875+00:00",
+  "cluster": "cls-17eyrdg2",
+  "namespace": "amphionlive-gateway",
+  "endpoint": "https://liveapi.amphiondev.com",
+  "source_commit": "c055451a42b5eee76606c0a711c790d6b89b23da",
+  "gateway_image": "amphion-cn-test.tencentcloudcr.com/amphion/amphionlive-gateway@sha256:cf4dcfbef15fb23114fcf90daf6a1e1875040e53cb8268d13addefe4874026a7",
+  "nginx_image": "docker.io/library/nginx@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10",
+  "pod": {
+    "name": "gateway-85b86c8cf4-rtlzt",
+    "ready": "2/2",
+    "restarts": 0,
+    "node": "172.16.48.9"
+  },
+  "storage": {
+    "claim": "gateway-data",
+    "bound_volume": "pvc-5727a9e7-e8c1-4fc4-9063-ee8abd082574",
+    "capacity": "10Gi",
+    "storage_class": "cn-prod-target-cbs-zone7",
+    "reclaim_policy": "Retain"
+  },
+  "ingress": {
+    "name": "gateway",
+    "class": "qcloud",
+    "ready": true,
+    "load_balancer_id": "lb-6wyq3n9i",
+    "cname": "lb-6wyq3n9i-5f8t1mcpbk9ndwy6.clb.gz-tencentclb.com",
+    "ip": "1.14.221.53",
+    "certificate_id": "cwp9kaxF",
+    "tls_secret": "liveapi-tls-cwp9kaxf"
+  },
+  "acceptance": {
+    "/auth/methods anonymous": {
+      "status": 200,
+      "body": {
+        "ok": true,
+        "feishu": false,
+        "invite": true,
+        "qwen_captions": false,
+        "tts_lines": [],
+        "ui_theme": "wave"
+      }
+    },
+    "/admin/fleet anonymous": {
+      "status": 401,
+      "body": {
+        "ok": false,
+        "error": "missing_token"
+      }
+    },
+    "/admin/fleet authenticated": {
+      "status": 200,
+      "body": {
+        "observed_at": "2026-12-07T03:03:34.573632+00:00",
+        "gateway": {
+          "uptime_seconds": 117.48224353790283,
+          "physical_connections": 0
+        },
+        "counts": {
+          "ready": 0,
+          "unhealthy": 0,
+          "unknown": 0,
+          "draining": 0,
+          "expired": 0,
+          "known": 0,
+          "registered": 0,
+          "online": 0,
+          "harnesses": 0,
+          "model_ready": 0
+        },
+        "capacity": 0,
+        "active_sessions": 0,
+        "queued_sessions": 0,
+        "available_sessions": 0,
+        "workers": []
+      }
+    },
+    "/admin/workers authenticated": {
+      "status": 200,
+      "body": {
+        "workers": []
+      }
+    },
+    "unauthorized_ws": {
+      "error": "InvalidStatus",
+      "status": 401
+    }
+  },
+  "additional_acceptance": {
+    "readyz": 200,
+    "ordinary_user_fleet": 403,
+    "rollout": "success"
+  },
+  "model_workers_registered": 0,
+  "old_accounts_migrated": false,
+  "production_browser_routing_switched": false,
+  "gpu_model_calls_performed": false,
+  "operator_user": "amphion-operator",
+  "notes": [
+    "Bootstrap API key exists only in the volume at /data/config/bootstrap-api-key, mode 0600.",
+    "Local registry/admin credentials are private operator files, not repository artifacts.",
+    "A disabled deployment-permission-check account remains as audit evidence.",
+    "Models and worker Harnesses must be separately started and registered before voice calls become available."
+  ]
+}
