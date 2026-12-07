@@ -6,6 +6,8 @@
 # Versions: the environment this was tested in.
 braceexpand==0.1.7
 cloudpickle==3.0.0
+# ASR modules import the common dataset module even for encoder inference.
+datasets==3.3.2
 editdistance==0.8.1
 einops==0.8.2
 fiddle==0.3.0
