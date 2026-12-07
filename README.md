@@ -7,17 +7,21 @@
 **Talk to your coding agent while it works, and cut in any time.**
 
 A full-duplex voice assistant that listens, speaks and calls tools at the same time: hand work to DeepSeek Harness, Claude Code, Pi or Codex CLI, take service calls, or just chat. Open models, data and harness.
-**English** · [Simplified Chinese](./README.zh-CN.md) · [Models][hf-link] · [Discord][discord-link]
+
+**English** · [中文](./README.zh-CN.md) · [Discord][discord-link]
+
+<br>
 
 [![][license-shield]][license-link]
 [![][hf-shield]][hf-link]
-[![][platform-shield]][platform-link]
-[![][node-shield]][node-link]
+[![EmiliaDuplex dataset][dataset-shield]][dataset-link]
 
+<!--
 [![Open the 0.6B demo in Colab](https://img.shields.io/badge/Colab-0.6B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1Ctn2kKpNwNw8SevvAV_IpPmnAfleW3Nd)
 [![Open the 1.7B demo in Colab](https://img.shields.io/badge/Colab-1.7B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B)
 [![Open the 4B demo in Colab](https://img.shields.io/badge/Colab-4B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_)
 [![Open the 9B demo in Colab](https://img.shields.io/badge/Colab-9B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1Ihn_uanQWoD81HnuVD_qUwmzSpUUW55_)
+-->
 
 Part of [Amphion][amphion-link], the open-source toolkit for audio, music and speech generation.
 
@@ -33,7 +37,7 @@ https://github.com/user-attachments/assets/4363328a-1be5-4fbb-9258-7242f13c3be3
 AmphionLive is an open stack for full-duplex voice agents:
 
 - **Researchers** get AmphionLive-1.0, full-duplex speech models from 0.6B to 9B, and EmiliaDuplex, the 55.8k-hour
-  dataset they were trained on (coming soon).
+  dataset they were trained on.
 - **Developers** get voice for the coding agents they already use: Claude Code, Codex CLI, [Pi][pi-link] (a terminal
   coding agent) and [DSH](docs/get-started/hosts/dsh.md) (DeepSeek Harness, a desktop one). Keep talking while the
   agent works, interrupt any time, and hear a one-sentence summary when it is done.
@@ -41,7 +45,7 @@ AmphionLive is an open stack for full-duplex voice agents:
 ## News
 
 - **2026-12** AmphionLive-1.0 is out on Hugging Face in four sizes: [9B][model-9b], [4B][model-4b], [1.7B][model-1.7b]
-  and [0.6B][model-0.6b]. The technical report and the EmiliaDuplex dataset are coming soon.
+  and [0.6B][model-0.6b]. The technical report is coming soon.
 
 ## Highlights
 
@@ -51,8 +55,8 @@ AmphionLive is an open stack for full-duplex voice agents:
   things, and stays on as the voice of your coding agent.
 - **Light to train, open data, ready to deploy.** Each model starts from a public text LLM (Qwen3 or MiMo; see
   [Models](#models)) and becomes full-duplex in three light stages: projector alignment, ASR training and LoRA
-  fine-tuning. Its training data, EmiliaDuplex (55.8k hours of two-channel dialogue in ten languages, covering daily
-  conversation, delegation, tool use, interruptions and real-world acoustics), will be released in full. Serve the model
+  fine-tuning. The [EmiliaDuplex training dataset][dataset-link] contains 55.8k hours of two-channel dialogue in ten
+  languages, covering daily conversation, delegation, tool use, interruptions and real-world acoustics. Serve the model
   with our batched server or SGLang-Omni on an NVIDIA GPU, or run it offline on an Apple Silicon Mac.
 - **Plugs into your coding agents and workflows.** Requests go to the agent in your own words, short progress notes
   keep you posted, you can change or cancel a task mid-way, and code and diffs stay on screen while you talk. One setup
@@ -249,6 +253,8 @@ own license. The Google Sans and Barlow wordmark fonts use the SIL Open Font Lic
 [license-shield]: https://img.shields.io/badge/License-Apache_2.0-58a6ff?style=flat-square&labelColor=000000
 [hf-link]: https://huggingface.co/AmphionLive
 [hf-shield]: https://img.shields.io/badge/Hugging_Face-AmphionLive-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white
+[dataset-link]: https://huggingface.co/datasets/AmphionLive/EmiliaDuplex
+[dataset-shield]: https://img.shields.io/badge/Data-EmiliaDuplex-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white
 [model-9b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-9B
 [model-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B
 [model-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B
@@ -257,7 +263,3 @@ own license. The Google Sans and Barlow wordmark fonts use the SIL Open Font Lic
 [mlx-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B-MLX-4bit
 [mlx-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B-MLX-4bit
 [talker-link]: https://huggingface.co/AmphionLive/AmphionLive-1.0-Talker
-[platform-link]: docs/get-started/install.md
-[platform-shield]: https://img.shields.io/badge/platform-Linux_%7C_macOS-3fb950?style=flat-square&labelColor=000000&logo=linux&logoColor=white
-[node-link]: https://nodejs.org/
-[node-shield]: https://img.shields.io/badge/Node.js-22.19%2B-3fb950?style=flat-square&labelColor=000000&logo=nodedotjs&logoColor=white
