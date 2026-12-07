@@ -145,7 +145,7 @@ pnpm audio:package          # 为本机构建音频引擎
 
 | 方式 | 需要 | 指南 |
 | --- | --- | --- |
-| AmphionLive-1.0，部署在你的 GPU 服务器 | Linux，一张 40 GB 以上显存的 NVIDIA GPU；你的电脑通过 SSH 隧道连接 | [模型服务](model_serving/README.md#quick-start) |
+| AmphionLive-1.0，部署在你的 GPU 服务器 | 可通过 SSH 连接的 Linux 服务器，配一张 NVIDIA GPU。单路通话，空闲 16 GiB 可从 1.7B + NF4 Talker 起步，32 GiB 可选 9B BF16。空闲 24 GiB 时，使用 AmphionLive 的 SGLang-Omni 集成可选预量化的 9B FP8 Thinker（A100 实测峰值 22.83 GiB）。使用原生服务可选 4B BF16（19.9 GiB）。 | [按显存选配置，含 9B FP8](model_serving/README.md#choose-settings-for-your-gpu) · [部署指南](model_serving/README.md#quick-start) |
 | AmphionLive-1.0，跑在你的 Mac 上 | Apple Silicon、macOS 14+、16 GB 以上内存；可离线运行（1.7B、4B、9B） | [Mac](mac/README.md) |
 | 托管的 AmphionLive 服务 | 服务地址和个人密钥（SK），在该服务的 **设置 → 账号 → API / SK** 中创建 | [使用托管前端](docs/get-started/hosts/web.md#use-a-hosted-front-end-from-your-own-computer) |
 | 云端 Realtime 模型（仅限智能体插件） | OpenAI 或 DashScope 的 API Key，或 ChatGPT 语音登录 | [语音前端](docs/user-guide/voice-frontends.md) |
@@ -172,14 +172,14 @@ amphionlive                              # 在浏览器中打开本机配置（�
 
 四个尺寸均支持多语言。
 
-| 模型 | 基座文本模型 | NVIDIA GPU 峰值显存（BF16） | Mac 权重包与峰值内存 | 适合 |
+| 模型 | 基座文本模型 | NVIDIA GPU 峰值显存（BF16 / NF4 Talker） | Mac 权重包与峰值内存 | 适合 |
 | --- | --- | --- | --- | --- |
-| [AmphionLive-1.0-9B][model-9b] | MiMo-V2.6-Distill-Qwen-9B | 28.4 GiB | [MLX 4-bit][mlx-9b]，约 8.1 GB | 工具调用和编程智能体效果最好 |
-| [AmphionLive-1.0-4B][model-4b] | Qwen3-4B | 19.9 GiB | [MLX 4-bit][mlx-4b]，约 5.5 GB。**配备 16 GB 统一内存的 Mac 推荐选 4B。** | 对话能力接近 9B，更轻 |
-| [AmphionLive-1.0-1.7B][model-1.7b] | Qwen3-1.7B | 15.2 GiB | [MLX 4-bit][mlx-1.7b]，约 4.2 GB | 在小显卡和 Mac 上做语音聊天 |
+| [AmphionLive-1.0-9B][model-9b] | MiMo-V2.6-Distill-Qwen-9B | 28.4 / 26.5 GiB | [MLX 4-bit][mlx-9b]，约 8.1 GB | 工具调用和编程智能体效果最好 |
+| [AmphionLive-1.0-4B][model-4b] | Qwen3-4B | 19.9 / 18.0 GiB | [MLX 4-bit][mlx-4b]，约 5.5 GB。**配备 16 GB 统一内存的 Mac 推荐选 4B。** | 对话能力接近 9B，更轻 |
+| [AmphionLive-1.0-1.7B][model-1.7b] | Qwen3-1.7B | 15.2 / 13.3 GiB | [MLX 4-bit][mlx-1.7b]，约 4.2 GB | 在小显卡和 Mac 上做语音聊天 |
 | [AmphionLive-1.0-0.6B][model-0.6b] | Qwen3-0.6B | 尚未验证 | 仅 GPU | 模型规模与消融研究 |
 
-- **GPU 显存**为单张 80 GB A100 从服务启动到完成一路语音会话期间的峰值。Thinker 和共享 Talker 的核心权重使用 bfloat16（BF16）。相同条件下暂无 FP16 或 FP8 的实测数据。并发会话需要额外显存。部署步骤见[服务指南](model_serving/README.md)或 [SGLang-Omni 指南](docs/models/amphionlive1/sglang-omni.md)。
+- **GPU 显存**是在一张 80 GB A100 上，从启动服务到完成一次流式语音回复测得的峰值。两组都使用 BF16 Thinker，后一组将 Talker 的注意力层和 MLP 权重量化为 4-bit NF4。SGLang-Omni 也支持在兼容 GPU 上使用 8-bit FP8 Thinker。FP16 和 FP8 在相同条件下的整套服务峰值仍待实测。[按空闲显存选配置，含 FP8 选项](model_serving/README.md#choose-settings-for-your-gpu)
 - **Mac 内存**是在 M3 Pro 上使用 Qwen3-TTS 后端测得的峰值。公开 MLX 权重包的下载和运行步骤见 [Mac 快速上手](mac/README.md#quick-start)。
 - **四个尺寸**共用一个 Talker：[AmphionLive-1.0-Talker][talker-link]，并都有两种模式：`amphionlive-1` 把任务委派给你的智能体，`amphionlive-1-qa` 只做语音问答。
 
@@ -199,7 +199,7 @@ Realtime 已实现，尚未经真实服务验证；其他兼容 Realtime 协议�
 | 编程智能体（Claude Code、Codex CLI、Pi 或 DSH） | 你的电脑 | 智能体本身，以及它自己的模型和账号 |
 | AmphionLive 插件和音频引擎 | 你的电脑：Linux x64 或 macOS arm64（Windows 用 WSL 2） | Node.js 22.19+、pnpm；构建音频引擎需要 Rust |
 | 浏览器客户端和本机配置页 | 你的电脑 | Node.js 和浏览器 |
-| AmphionLive-1.0 服务 | GPU 服务器，通过 [SSH 隧道](model_serving/README.md#5-the-ssh-tunnel)连接 | Linux，一张 40 GB 以上显存的 NVIDIA GPU，驱动支持 CUDA 12.8 |
+| AmphionLive-1.0 服务 | GPU 服务器，通过 [SSH 隧道](model_serving/README.md#5-the-ssh-tunnel)连接 | Linux，一张 PyTorch 能识别的 NVIDIA GPU，按[所选配置](model_serving/README.md#choose-settings-for-your-gpu)预留空闲显存 |
 | 云端 Realtime 接口（可选） | 服务商的服务器 | 该服务商的账号和 API Key |
 
 更多细节见[架构总览](docs/architecture/overview.md)。

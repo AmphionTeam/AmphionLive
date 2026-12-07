@@ -20,7 +20,7 @@ fi
 PY="$PREFIX/bin/python"
 "$PY" -m pip install --upgrade pip
 
-# torch from the CUDA 12.8 wheels (needs an NVIDIA driver for CUDA >= 12.8)
+# Install the PyTorch build with the CUDA 12.8 runtime libraries.
 "$PY" -m pip install torch==2.10.0 torchaudio==2.10.0 --index-url https://download.pytorch.org/whl/cu128
 "$PY" -m pip install -r requirements.txt -c constraints.txt
 

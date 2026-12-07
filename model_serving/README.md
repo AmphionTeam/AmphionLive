@@ -101,11 +101,44 @@ the server. The `session.start` field `greeting: true` advertises the client's s
 
 | Need | |
 | --- | --- |
-| GPU | one NVIDIA GPU with ≥ 40 GB: A100 / A800 80 GB, H20, H800. The Thinker uses ~25 GB, the talker process ~10 GB. The driver must support CUDA 12.8 (`nvidia-smi` shows "CUDA Version: 12.8" or higher). |
+| GPU | One NVIDIA GPU visible to PyTorch. Choose the model and precision for your [available VRAM](#choose-settings-for-your-gpu). |
 | CPU | the frame loop is bound by Python and kernel launches, so CPU speed matters more than GPU speed (see [speed](#speed)). Any recent server CPU works; 4 free cores are enough. |
 | Disk | ~15 GB for the environment, ~30 GB for the base models, plus the checkpoint (~27 GB). |
 | Software | Linux, `git`, conda (Miniconda is enough), network access to PyPI, download.pytorch.org, GitHub and (for the models) Hugging Face. No CUDA toolkit needed. |
 | Access | SSH from your laptop to the node (for the tunnel). |
+
+### Choose settings for your GPU
+
+Check free VRAM on the GPU that will run the server with
+`nvidia-smi --query-gpu=index,name,memory.free --format=csv` (1 GiB = 1,024 MiB).
+These are starting points for one call on a BF16-capable GPU. For a budget between the examples,
+choose the largest tested configuration in the table that leaves enough room for other GPU
+allocations. The [model table](../README.md#models) also lists the native BF16 peaks.
+
+| Free VRAM (examples) | Start with | Measured peak for one call |
+| --- | --- | ---: |
+| 8 or 12 GiB | Connect to a hosted or remote GPU server. The smallest measured local configuration for the current releases peaked at 13.3 GiB. | — |
+| 16 GiB | 1.7B with an NF4 Talker | 13.3 GiB |
+| 20 GiB | 4B with an NF4 Talker | 18.0 GiB |
+| 24 GiB | [Prequantized 9B FP8 Thinker](https://huggingface.co/AmphionLive/AmphionLive-1.0-9B-FP8) with the AmphionLive SGLang-Omni integration, or 4B BF16 on the native server. | 22.83 GiB for 9B FP8 (A100 Marlin), 19.9 GiB for 4B BF16. |
+| 28 GiB | 9B with an NF4 Talker if the card is otherwise idle, or 4B BF16 for more headroom | 26.5 or 19.9 GiB |
+| 32 GiB or more | 9B in BF16. For multiple callers, increase concurrency gradually and measure on your card. | 28.4 GiB for one call |
+
+The native BF16 and NF4 reference runs used one 80 GB A100 from cold start through a streamed reply. The NF4 runs
+used adapter-format Thinker checkpoints. The merged BF16 checkpoints matched the adapter BF16
+peaks. The published 0.6B checkpoint still needs its own measurement. [Measurement details](https://huggingface.co/AmphionLive/AmphionLive-1.0-Talker/blob/9b3d91e0f596f7812e2c07421f0244efaf21330e/README.md#deployment-memory-by-checkpoint)
+
+After setting the model paths in [section 3](#3-models), run the native batched server from
+`model_serving/` with the single-call settings used for sizing:
+
+```bash
+python -m amphionlive1.batched_server --checkpoint /path/to/checkpoint \
+  --max-sessions 1 --max-slots 8192 --talker-procs 1 --talker-mode thread \
+  --batched-dots --batched-dit --dit-rows 1 --dit-patches 64 --no-user-asr
+```
+
+- **BF16** is the default. For the **4-bit NF4 Talker**, install `bitsandbytes==0.49.2` in the serving environment and append `--talker-llm-quantization nf4` to the command. This packs the Talker decoder's attention and MLP weights. The Thinker and Talker computation still use BF16.
+- **9B FP8 with 24 GiB free.** Download the prequantized Thinker, set `quantization: fp8` and `max_sessions: 1`, and keep all three stages on one GPU. With 24,575 MiB free on an A100-SXM4-80GB, the default SGLang-Omni startup completed a spoken turn at a peak of 22.83 GiB (1,195 MiB free). The A100 used Marlin weight-only FP8. Starting from BF16 weights with the same FP8 setting ran out of memory while loading the Thinker. The unrestricted run peaked at 28.09 GiB. Both figures include the encoder, Thinker, Talker and runtime allocations sampled every 100 ms. Physical 24 GiB cards and native FP8 kernels still need separate measurements. The tested AmphionLive SGLang-Omni integration currently requires repository access. [Checkpoint and instructions](https://huggingface.co/AmphionLive/AmphionLive-1.0-9B-FP8)
 
 ## 2. Python environment
 
@@ -119,7 +152,7 @@ CONDA=/opt/miniconda3/bin/conda bash scripts/setup_env.sh  # if conda is not on 
 
 What it installs, pinned to the versions this was tested with:
 
-1. **torch 2.10.0 + torchaudio 2.10.0**, CUDA 12.8 wheels from download.pytorch.org.
+1. **torch 2.10.0 + torchaudio 2.10.0**, using the prebuilt CUDA 12.8 (`cu128`) wheels. The wheels supply the CUDA runtime libraries. The GPU node supplies the NVIDIA driver. CUDA 12.x supports minor-version compatibility on Linux, with limits for some features and JIT-compiled kernels. [NVIDIA driver compatibility](https://docs.nvidia.com/deploy/cuda-compatibility/latest/minor-version-compatibility.html)
 2. **requirements.txt**: transformers 5.14.1 (MiMo-V2.6 is a Qwen3.5 model, which needs transformers 5), websockets,
    soundfile, numpy 1.26, …, with `constraints.txt` keeping torch/transformers/numpy where they are.
 3. **NeMo** from github.com/NVIDIA-NeMo/Speech at commit `097dfe9e2f`: the Nemotron streaming encoder. Its `asr`
@@ -604,10 +637,10 @@ The serving pipeline runs in real time. These are behaviours of the model itself
 | `setup_env.sh`: `CondaToSNonInteractiveError` | an older copy of the script: it now creates the env from conda-forge. Or run the two `conda tos accept ...` commands it prints. |
 | `setup_env.sh`: pip keeps retrying a host (`NameResolutionError`, `Retrying ...`) | the node's pip config (`pip config list`) names an index it can't reach: `PIP_CONFIG_FILE=/dev/null bash scripts/setup_env.sh`, or set your mirror with `PIP_INDEX_URL=...`. |
 | `check_env.py`: transformers without Qwen3.5 | transformers older than 5: reinstall with `-c constraints.txt`. |
-| `check_env.py`: CUDA GPU fails | no GPU visible, or the driver is older than CUDA 12.8. |
+| `check_env.py`: CUDA GPU fails | Run `nvidia-smi` on the GPU node and check which devices are visible to the serving process. In its conda environment, run `python -c "import torch; print(torch.version.cuda, torch.cuda.get_device_name(0))"` to check the PyTorch build and CUDA initialization. If initialization reports an insufficient driver, update the NVIDIA driver for that GPU. |
 | `dots.tts source not found` | `third_party/dots.tts` is missing: run `scripts/setup_env.sh`, or clone it at `b65ca71` and set `FLEXISLM_DOTS_SRC=<clone>/src`. |
 | `missing <checkpoint>/lm.pt` from the launcher | `CKPT` must be the checkpoint directory itself. |
-| Out of GPU memory while loading | the GPU is shared: pick a free one with `GPU=`, or stop the other job. |
+| Out of GPU memory while loading or during a call | Check free VRAM on the chosen GPU and try the [single-call settings](#choose-settings-for-your-gpu). Fewer concurrent sessions, a smaller model or a quantized Talker can reduce the peak. |
 | LiveCode: `FlexiSLM server did not get ready in time` / connection refused | the tunnel is down, or the server is still loading (its log). |
 | `FlexiSLM server refused the session: another session is running` | one session per server: close the other client, or start a second server. |
 | `FlexiSLM server closed the connection` | the server was restarted or crashed: read its log. |
