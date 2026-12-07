@@ -30,8 +30,9 @@ RUN python -m venv /opt/model-env \
 COPY gateway/requirements.txt /opt/control-requirements.txt
 RUN python -m venv /opt/control-env \
     && /opt/control-env/bin/pip install --no-cache-dir supervisor==4.3.0 -r /opt/control-requirements.txt
+ARG DOTS_GIT_URL=https://github.com/rednote-hilab/dots.tts
 RUN git init -q /opt/dots.tts \
-    && git -C /opt/dots.tts remote add origin https://github.com/rednote-hilab/dots.tts \
+    && git -C /opt/dots.tts remote add origin "${DOTS_GIT_URL}" \
     && git -C /opt/dots.tts fetch --depth=1 --filter=blob:none origin b65ca7149fb43b8fb8d52916aa12738deda7b188 \
     && git -C /opt/dots.tts sparse-checkout init --cone \
     && git -C /opt/dots.tts sparse-checkout set src \
