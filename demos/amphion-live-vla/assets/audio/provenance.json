@@ -1,0 +1,28 @@
+{
+  "drawer": {
+    "src": "assets/audio/drawer-instruction.wav",
+    "sha256": "37ab3edc5230f671e2149ca64f89db8225a7ae99fb8c1b3d8820dc26e74e790c",
+    "duration_seconds": 2.44,
+    "reference_text": "open the middle drawer of the cabinet",
+    "source": "ELLSA official task recording, native PCM asset from instruction_study_v2",
+    "upstream_asset": "libero_eval_speech/libero_goal_0.wav",
+    "original_upstream_sha256": "a2b3655ad3f012827849647329ccbd5d48e97541708bd2001c314067c4bad070",
+    "source_plan_sha256": "16afe0b21d42ea4663e1fac82cb49699668b982e6b90200b50e638817a10e0e9",
+    "same_audio_as_historical_rollout_verified": false,
+    "label": "ELLSA 同任务指令录音",
+    "note": "与操作任务一致；历史轨迹未保存可核验的录音哈希，因此不能认定为当次原始同步录音。"
+  },
+  "bowl": {
+    "src": "assets/audio/bowl-instruction.wav",
+    "sha256": "5b82228d0baf9eae7f9a30a710720e001899762fe4d7526901ebde2ceadbb2c8",
+    "duration_seconds": 3.08,
+    "reference_text": "open the top drawer and put the bowl inside",
+    "source": "ELLSA official task recording, native PCM asset from instruction_study_v2",
+    "upstream_asset": "libero_eval_speech/libero_goal_3.wav",
+    "original_upstream_sha256": "7ed415641a8def92ab0f933e4d478a2c6c78045ffb5f35ba937cc2ff3147b615",
+    "source_plan_sha256": "16afe0b21d42ea4663e1fac82cb49699668b982e6b90200b50e638817a10e0e9",
+    "same_audio_as_historical_rollout_verified": false,
+    "label": "ELLSA 同任务指令录音",
+    "note": "与操作任务一致；历史轨迹未保存可核验的录音哈希，因此不能认定为当次原始同步录音。"
+  }
+}
