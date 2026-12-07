@@ -24,6 +24,16 @@ export const SERVING_QA_PROMPT = {
     + '对方问你叫什么名字或你是谁时，即使是中途打断，也用第一人称报出名字，中文回答“我叫AmphionLive”，英文回答“My name is AmphionLive”。',
 };
 
+/** layout.WITHOUT_DELEGATE_DROPS: what a call with delegate left out of its tools drops from the V5.1 prompt. */
+export const WITHOUT_DELEGATE_DROPS = {
+  en: [' Use delegate for workspace tasks, and for looking things up (the web, live or recent information, specific '
+    + 'facts, or anything the user asks to search), when the available frontend tools cannot fully handle them.',
+  '\nWhen the user says they will send you something, reply briefly and wait for it; call delegate only after '
+    + 'it has arrived, and write [paste #n] for typed or pasted text #n.'],
+  zh: ['可用的前端工具无法完整处理的工作区任务，以及需要查找的信息（网上、实时或最新的信息、具体事实，或用户要求搜索的内容），使用 delegate。',
+    '\n用户说要发给你东西时，简短回应并等待；东西到了再调用 delegate，用 [paste #n] 指代第 n 段输入或粘贴的文字。'],
+};
+
 let template; // what /demo/prompt-template sent, or null where the server has none
 
 export async function loadPromptTemplate() {
@@ -109,7 +119,14 @@ export function assemblePrompt(served, plan) {
     } else {
       base = frontendSystemText(contract, memories);
       if (mode === 'delegation' && contract.protocol === 'duplex_v5_1') {
-        base = served.v5_1[language] + base.slice(contract.system_prompt.length);
+        let prompt = served.v5_1[language];
+        if (without.includes('delegate')) {
+          for (const text of WITHOUT_DELEGATE_DROPS[language]) {
+            if (prompt.split(text).length !== 2) throw new Error(`serving delegation prompt (${language}) has changed`);
+            prompt = prompt.replace(text, '');
+          }
+        }
+        base = prompt + base.slice(contract.system_prompt.length);
       } else if (language === 'zh') {
         const original = contract.system_prompt;
         if (!(original in served.zh)) throw new Error('no Chinese translation for this checkpoint system prompt');

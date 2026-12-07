@@ -85,3 +85,22 @@ def test_service_context_uses_store_prompt_and_drops_session_memories():
     assert prompt == frame['instructions']
     assert memories == []
     assert [t['function']['name'] for t in s.tool_block(tools)] == ['delegate', 'place_order']
+
+
+def test_without_delegate_drops_the_delegate_lines_of_the_v5_1_prompt():
+    # a call with page tools and no computer (without_tools ["delegate"]): no line of the base prompt names delegate
+    from pathlib import Path
+
+    from amphionlive1.layout import load_contract, session_context
+    s = layout()
+    s.contract = load_contract(Path(__file__).resolve().parents[1] / 'config/frontend_contract_v5_1.json')
+    s.tokenizer = None
+    tools = [{'name': 'move_robot', 'description': 'Move the robot.', 'parameters': {'type': 'object'}}]
+    for language, kept in (('en', "Use an available frontend tool when it directly and fully satisfies the user's "
+                                  "request. Follow each tool's description and input schema."),
+                           ('zh', '当某个可用的前端工具能直接、完整地满足用户的请求时，使用该工具。按照每个工具的描述和输入 schema 调用。')):
+        frame = {'session_tools': tools, 'without_tools': ['delegate']}
+        system, _, _ = session_context(s, frame, 'delegation', language, ['The user is playing Robot Yard.'])
+        assert 'delegate' not in system and kept in system and 'Robot Yard' in system
+        with_delegate, _, _ = session_context(s, {'session_tools': tools}, 'delegation', language, [])
+        assert 'delegate' in with_delegate

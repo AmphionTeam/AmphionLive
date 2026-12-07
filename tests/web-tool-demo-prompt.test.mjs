@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {expect, it} from 'vitest';
-import {assemblePrompt} from '../harness/hosts/web/prompt-template.js';
+import {SERVING_QA_PROMPT, assemblePrompt} from '../harness/hosts/web/prompt-template.js';
 import {servingPrompts} from '../harness/hosts/web/serving-prompts.mjs';
 import {appSessionTools} from '../harness/hosts/web/app-tools.js';
 import {SERVICE_WITHOUT_TOOLS} from '../harness/hosts/web/service-calls.js';
@@ -22,7 +22,7 @@ function planFor(target, mode, language, appToolsOn = true) {
     demoSessionTools: scene => [tool(sceneTool(scene.workspace))],
     demoVoiceInstructions: scene => ['Scene ' + scene.workspace],
     appSessionTools, appToolChoices: () => ({voices: ['default'], scenes: ['plain']}),
-    helpContext: () => 'Use read_help for app questions.', SERVICE_WITHOUT_TOOLS,
+    helpContext: () => 'Use read_help for app questions.', SERVICE_WITHOUT_TOOLS, SERVING_QA_PROMPT,
   });
   return build(target);
 }
@@ -31,7 +31,7 @@ const served = await servingPrompts('frontend_contract_v5_1.json');
 const render = p => assemblePrompt(served, {mode: p.sessionMode, language: p.promptLanguage, memories: p.memories,
   instructions: p.instructions, basePrompt: p.basePrompt, sessionTools: p.tools, withoutTools: p.withoutTools});
 
-it.each(['en', 'zh'])('uses the same delegation prompt and schemas with either route in %s', language => {
+it.each(['en', 'zh'])('uses the delegation prompt with either route, without delegate when no computer, in %s', language => {
   for (const name of ['robot-yard', 'snake', 'fourhz', 'plain', 'help']) {
     const target = ['plain', 'help'].includes(name) ? {kind: 'plain', help: name === 'help'}
       : {kind: 'demo', agent: {workspace: name}, workspace: {name, live: true}};
@@ -42,9 +42,15 @@ it.each(['en', 'zh'])('uses the same delegation prompt and schemas with either r
     expect(off.instructions).toBe('');
     expect(off.basePrompt).toBe(true);
     expect(off.sessionMode).toBe('delegation');
-    expect(render(off)).toEqual(render(on));
+    expect(off.withoutTools).toEqual(['delegate']);
+    expect(on.withoutTools).toEqual([]);
+    expect(off.memories[0]).toBe(SERVING_QA_PROMPT[language].split('\n')[1]);
+    expect(off.memories.slice(1)).toEqual(on.memories);
+    const system = render(off).systemPrompt;
+    expect(system.split('Saved memories:')[0]).not.toContain('delegate');
     const names = render(off).tools.map(schema => schema.name);
-    expect(names).toContain('delegate');
+    expect(names).not.toContain('delegate');
+    expect(render(on).tools.map(schema => schema.name)).toContain('delegate');
     if (target.kind === 'demo') expect(names).toContain(sceneTool(name));
     if (target.help) expect(off.memories).toContain('Use read_help for app questions.');
   }

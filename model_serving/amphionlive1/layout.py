@@ -82,6 +82,27 @@ SERVING_QA_PROMPT = {
 }
 
 
+# What a delegation call without delegate (session.start without_tools ["delegate"]: page tools, no computer) drops
+# from the serving delegation prompt: the delegate sentence of the tool rule, and the paste rule, which names delegate.
+WITHOUT_DELEGATE_DROPS = {
+    'en': [' Use delegate for workspace tasks, and for looking things up (the web, live or recent information, specific '
+           'facts, or anything the user asks to search), when the available frontend tools cannot fully handle them.',
+           '\nWhen the user says they will send you something, reply briefly and wait for it; call delegate only after '
+           'it has arrived, and write [paste #n] for typed or pasted text #n.'],
+    'zh': ['可用的前端工具无法完整处理的工作区任务，以及需要查找的信息（网上、实时或最新的信息、具体事实，或用户要求搜索的内容），使用 delegate。',
+           '\n用户说要发给你东西时，简短回应并等待；东西到了再调用 delegate，用 [paste #n] 指代第 n 段输入或粘贴的文字。'],
+}
+
+
+def without_delegate_prompt(prompt: str, language: str) -> str:
+    """The V5.1 serving delegation prompt with its delegate lines dropped (each must be there once)."""
+    for text in WITHOUT_DELEGATE_DROPS[language]:
+        if prompt.count(text) != 1:
+            raise ValueError(f'serving delegation prompt ({language}) has changed: {text[:40]!r}')
+        prompt = prompt.replace(text, '')
+    return prompt
+
+
 def saved_memories_block(notes: list[str]) -> str:
     """The notes saved before the session, as the prompt lists them; empty when there are none."""
     return 'Saved memories:\n' + '\n'.join(f'- {note}' for note in notes) if notes else ''
@@ -149,7 +170,8 @@ def session_context(layout, frame, mode, language, memories, account_instruction
         memories = []
     tools = tools_context(layout, frame)
     system = layout.system_text(mode, memories, language=language, account_instructions=account_instructions,
-                                instructions=instructions, base_prompt=base_prompt)
+                                instructions=instructions, base_prompt=base_prompt,
+                                without_delegate='delegate' in tools.without)
     return system, tools, memories
 
 
@@ -200,11 +222,12 @@ class MimoSessionLayout:
         return self.tokenizer(text, add_special_tokens=False).input_ids
 
     def system_text(self, mode: str, memories=(), *, language: str = 'en', account_instructions: str = '',
-                    instructions: str = '', base_prompt: bool = True) -> str:
+                    instructions: str = '', base_prompt: bool = True, without_delegate: bool = False) -> str:
         """``instructions``: a session's own operator rules (a service-call store's role, menu and policy). Training
         writes a V1 timeline's ``instructions`` after the English prompt and a blank line, with nothing else, so such
         a session gets exactly that; with ``base_prompt`` False, the instructions alone (the 1123v4 recipe: a store's
-        line is not a coding assistant)."""
+        line is not a coding assistant). ``without_delegate``: delegate is left out of the tools block, so the V5.1
+        delegation prompt drops its delegate lines (WITHOUT_DELEGATE_DROPS)."""
         if instructions:
             return f'{frontend_system_text(memories, self.contract)}\n\n{instructions}' if base_prompt else instructions
         if language not in ('en', 'zh'):
@@ -214,7 +237,10 @@ class MimoSessionLayout:
         else:
             base = frontend_system_text(memories, self.contract)
             if mode == 'delegation' and self.contract['protocol'] == 'duplex_v5_1':
-                base = V5_1_DELEGATION_PROMPTS[language] + base[len(self.contract['system_prompt']):]
+                prompt = V5_1_DELEGATION_PROMPTS[language]
+                if without_delegate:
+                    prompt = without_delegate_prompt(prompt, language)
+                base = prompt + base[len(self.contract['system_prompt']):]
             elif language == 'zh':
                 original = self.contract['system_prompt']
                 if original not in CHINESE_SYSTEM_PROMPTS:
