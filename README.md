@@ -8,7 +8,7 @@
 
 Open full-duplex speech models, training data and a voice harness for Claude Code, Codex CLI, Pi and DSH.
 
-**English** · [简体中文](./README.zh-CN.md) · [Models][hf-link] · [Discord][discord-link]
+**English** · [Simplified Chinese](./README.zh-CN.md) · [Models][hf-link] · [Discord][discord-link]
 
 [![][license-shield]][license-link]
 [![][hf-shield]][hf-link]

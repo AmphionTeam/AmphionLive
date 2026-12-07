@@ -1,7 +1,7 @@
 # Sorting
 
 Watch sorting algorithms work on a row of bars, one comparison and swap at a time. Pick an algorithm, the
-number of bars and the speed, then press 开始.
+number of bars and the speed, then start the animation.
 
 - `algorithms.js`: the algorithms, the part worth reading. Each is a generator that sorts the array in place and
   `yield`s a step before every comparison and after every swap, so the page can animate it. `ALGORITHMS` at the

@@ -24,7 +24,7 @@ dedicated training branch of this repository (in preparation).
 >
 > The full rules, with rollback commands, are in the liveCode repository: `deployment/duplex-h20/SWITCHING.md`. Why: on
 > 2026-11-24 a dual-checkpoint release was switched straight onto production and restarted three times; calls failed
-> with 「模型暂时不可用」 for about 15 minutes.
+> with a model-unavailable error for about 15 minutes.
 
 ```text
  laptop (macOS)                                              GPU node

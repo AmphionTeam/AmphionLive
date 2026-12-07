@@ -47,7 +47,8 @@ After:
 ## Language
 
 - English, American spelling. "Cancelled" keeps two l's, as in `approval.cancelled`.
-- Chinese only in quoted phrases (stop words such as `算了，别做了`) and DSH interface labels.
+- Use English for prose, headings, navigation, and interface labels. Keep verbatim Chinese
+  examples where the exact words matter to the behavior being documented.
 - No first person, no marketing, no emoji. Address the reader as "you" in how-to steps.
 - State limits as plain negatives: "Codex CLI has no draft mode."
 

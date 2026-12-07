@@ -12,7 +12,7 @@ Every host starts voice in this order, so the failed step tells you where to loo
 /live start -> microphone lock -> sidecar -> remembered devices -> frontend -> connect -> devices open -> listening
 ```
 
-The status shows `connecting…` (DSH's voice window: `正在连接语音…`). One try, from the
+The status shows `connecting…` (**Connecting voice…** in the DSH voice window). One try, from the
 sidecar to opening the devices, may take at most 40 s; the ChatGPT voice login must also get
 `session.started` within 15 s of starting the call. A failure the frontend marks transient
 gets one more try, with `retrying` in the status, after 1 s, or 15 s when the call never

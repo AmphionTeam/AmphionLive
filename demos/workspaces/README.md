@@ -9,12 +9,12 @@ lists them in the order the web app shows them, with their display names.
 | [drwuz](drwuz/) | drwuz.com | A copy of drwuz.com, with a `navigate` tool for the agent | Navigating and asking about a site by voice |
 | [fourhz](fourhz/) | fourhz.ai | A copy of the fourhz.ai web app, served at the preview's root; one of the three built into the local web client. The voice model opens, reads and searches 32 pages: products, pricing, and the API docs of every product and mode (from `docs/content.json`) | Navigating and asking about a product site by voice |
 | [amphionteam](amphionteam/) | AmphionTeam GitHub | A GitHub-styled copy of github.com/AmphionTeam built by `demos/build-github-org.py` | Navigating an organization's projects by voice |
-| [todo-list](todo-list/) | 待办清单 | A to-do app whose items are in `todos.json` | Adding app features, editing data |
-| [robot-yard](robot-yard/) | 机器人仓库 | A chase on a grid: the voice model steers the robot away from the guards through the game's own tools (`tools.json`) | Controlling a game by voice, no delegation |
-| [solar-system](solar-system/) | 太阳系 | A canvas animation of the planets | Changing an animation |
-| [blank](blank/) | 空白项目 | An empty page with a stylesheet and a script | Building something from scratch; a page that writes a `tools.json` (its README says how) is played by voice on the same call |
-| [sorting](sorting/) | 排序可视化 | A step-by-step sorting visualizer | Learning, asking about pasted code |
-| [star-catcher](star-catcher/) | 接星星 | A small arcade game | Game rules, feel and visuals |
+| [todo-list](todo-list/) | To-do List | A to-do app whose items are in `todos.json` | Adding app features, editing data |
+| [robot-yard](robot-yard/) | Robot Yard | A chase on a grid: the voice model steers the robot away from the guards through the game's own tools (`tools.json`) | Controlling a game by voice, no delegation |
+| [solar-system](solar-system/) | Solar System | A canvas animation of the planets | Changing an animation |
+| [blank](blank/) | Blank project | An empty page with a stylesheet and a script | Building something from scratch; a page that writes a `tools.json` (its README says how) is played by voice on the same call |
+| [sorting](sorting/) | Sorting Visualizer | A step-by-step sorting visualizer | Learning, asking about pasted code |
+| [star-catcher](star-catcher/) | Star Catcher | A small arcade game | Game rules, feel and visuals |
 
 Every starter follows the same rules, so the coding agent and the preview pane can treat them alike:
 

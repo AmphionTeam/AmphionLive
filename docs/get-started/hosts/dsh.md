@@ -79,16 +79,15 @@ unknown.
 | Click the pet | Off: start voice, with push-to-talk off. Connecting: cancel. On: stop voice |
 | Drag the pet | Move it (a press that moves 6 pixels or more is a drag); the position is kept |
 | Right-click the pet or the voice window | The menu below |
-| Voice window footer | **开始语音** / **停止语音** (starting turns push-to-talk off); **音频设备** (Audio devices) and **选择音色** (Pick voice) while voice is off; **开启录制** / **关闭录制** (recording, from the next session) |
-| **回到桌宠 ↗** (Back to the pet), or closing the voice window | Back to pet mode; voice keeps running |
+| Voice window footer | **Start voice** / **Stop voice** (starting turns push-to-talk off). **Audio devices** and **Pick voice** are available while voice is off. **Record** applies from the next session |
+| **Back to pet**, or closing the voice window | Back to pet mode; voice keeps running |
 | Microphone button | Off: start voice here, keeping the push-to-talk setting. Connecting: cancel. On: switch between the open microphone and push-to-talk, without stopping voice. While voice moves to this conversation, after you selected it: open the one it is leaving |
 
-The menu offers **开始语音** (Start voice), **取消连接** (Cancel connecting),
-**切换为持续聆听** (Switch to continuous listening, which turns push-to-talk off) and
-**停止语音** (Stop voice) as the state allows, then **切换为语音窗口** (Switch to the voice
-window), or **切换为桌宠** (Switch to the pet) in the voice window. With voice off, the
-pet's menu also offers **隐藏桌宠** (Hide pet). A hidden pet comes back from **显示桌宠**
-(Show pet) in the tray icon's menu, `/live mode pet`, or when voice starts.
+The menu offers **Start voice**, **Cancel connecting**, **Switch to continuous listening**
+(which turns push-to-talk off), or **Stop voice** as the state allows. Use **Switch to voice
+window** or **Switch to pet** to change modes. With voice off, the pet's menu also offers
+**Hide pet**. Bring it back with **Show pet** in the tray icon's menu, `/live mode pet`,
+or by starting voice.
 
 AmphionLive also puts an icon, the pet's face, in the Windows notification area (the macOS
 menu bar). Clicking it on Windows shows the pet, or the voice window in plain mode; its
@@ -165,10 +164,10 @@ asking.
 **Pet mode** (the default). The pet floats above other windows, on every desktop and over
 full-screen apps, without a Dock or taskbar entry. It looks idle while voice is off or
 listening, and changes for hearing you, speaking, a running task and a pending approval.
-While voice is on, a label under it names the state (在听你说, 正在说, 工作中, 等你确认,
-or 按住 F8 说话 with push-to-talk) and a ring at its feet takes the state's color; with
-voice off the label appears only on hover. A
-speech bubble above it (below it near the top of the screen) shows the latest 90
+While voice is on, a label under it shows the state (**Hearing you**, **Speaking**,
+**Working**, **Needs your OK**, or **Hold F8 to talk** with push-to-talk). A ring at
+its feet takes the state's color. With voice off, the label appears only on hover.
+A speech bubble above it (below it near the top of the screen) shows the latest 90
 characters of the voice model's words as it speaks them, for 12 s after the speech ends;
 it clears when voice stops or the conversation changes, and never takes focus or clicks.
 
@@ -176,9 +175,9 @@ it clears when voice stops or the conversation changes, and never takes focus or
 every desktop and over full-screen apps, full-screen DSH included. It follows
 the system's light or dark appearance. Under the pet's face and the conversation's title,
 a status card shows the voice state with a waveform and how to talk now. It also shows the bound
-conversation's title, with its id under **会话信息** (Session info); the conversation, your
-lines as **你** (You) and its lines as **AmphionLive**, with live captions and
-**加载更早对话** (Load earlier conversation); warnings, errors and approvals as rows, with
+conversation's title, with its id under **Session**; the conversation, your
+lines as **You** and its lines as **AmphionLive**, with live captions and
+**Load earlier**; warnings, errors and approvals as rows, with
 a pending approval as a card with its tool, summary and the words to answer it; and the
 [footer buttons](#desktop-and-message-box-controls).
 

@@ -1,6 +1,6 @@
 # To-do list
 
-A small to-do app: add items, tick them off, filter by 全部 / 未完成 / 已完成, and clear finished ones.
+A small to-do app: add items, tick them off, filter to all, unfinished, or completed items, and clear finished ones.
 
 The items are in `todos.json`, a list of `{id, text, done}`. The page reads that file when it loads and writes the
 whole list back after every change, so the list on screen and the file are the same: read the file to see what is
