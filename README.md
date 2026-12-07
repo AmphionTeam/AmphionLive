@@ -8,9 +8,7 @@
 
 A full-duplex voice assistant that listens, speaks and calls tools at the same time: hand work to DeepSeek Harness, Claude Code, Pi or Codex CLI, take service calls, or just chat. Open models, data and harness.
 
-**English** · [中文](./README.zh-CN.md) · [Discord][discord-link]
-
-<br>
+**English** · [中文](./README.zh-CN.md) · [Discord][discord-link]<br><br>
 
 [![][license-shield]][license-link]
 [![][hf-shield]][hf-link]
@@ -23,9 +21,7 @@ A full-duplex voice assistant that listens, speaks and calls tools at the same t
 [![Open the 9B demo in Colab](https://img.shields.io/badge/Colab-9B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1Ihn_uanQWoD81HnuVD_qUwmzSpUUW55_)
 -->
 
-Part of [Amphion][amphion-link], the open-source toolkit for audio, music and speech generation.
-
-Unmute the video below to hear the demo.
+Part of [Amphion][amphion-link], the open-source toolkit for audio, music and speech generation. Unmute the video below to hear the demo.
 
 
 
