@@ -43,4 +43,34 @@ class ContainerWorkerTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'checkpoint'):
                 worker.prepare(source)
 
+    def test_kubernetes_init_privatises_group_readable_secret_mounts(self):
+        from auth_gateway import read_secret_file
+        from auth_store import read_secret
+        resources = json.loads((ROOT / 'deployment/kubernetes-workers/resources.json').read_text())
+        settings = next(item for item in resources['items'] if item['kind'] == 'ConfigMap')['data']
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ('settings', 'private', 'data', 'generated'):
+                (root / name).mkdir()
+            for name in ('worker.json', 'controller.json'):
+                (root / 'settings' / name).write_text(settings[name])
+            for name in ('registry-token', 'management-token', 'provider-key'):
+                target = root / 'private' / name
+                target.write_text('synthetic-' + name + '-credential-more-than-32-characters')
+                target.chmod(0o440)  # Kubelet fsGroup can widen a read-only Secret mount.
+            script = settings['render.py']
+            for name in ('settings', 'private', 'data', 'generated'):
+                script = script.replace("'/" + name, "'" + str(root / name))
+            environment = {'POD_NAMESPACE': 'test', 'POD_NAME': 'gpu-worker-0',
+                'POD_UID': 'synthetic-uid', 'POD_NODE_NAME': 'test-node', 'POD_IP': '10.0.0.1'}
+            with patch.dict('os.environ', environment), patch('os.chown'):
+                exec(compile(script, 'worker-init-render', 'exec'), {})
+            registry = root / 'generated/registry-token'
+            hosted = root / 'generated/management-token'
+            self.assertEqual(read_secret_file(registry, 'Registry token'), (root / 'private/registry-token').read_text())
+            self.assertEqual(read_secret(hosted, 'Hosted token'), (root / 'private/management-token').read_text())
+            self.assertEqual(registry.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(hosted.stat().st_mode & 0o777, 0o600)
+            self.assertEqual((root / 'private/registry-token').stat().st_mode & 0o777, 0o440)
+
 if __name__ == '__main__': unittest.main()

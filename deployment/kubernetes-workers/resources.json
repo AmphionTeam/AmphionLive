@@ -77,7 +77,7 @@
       "data": {
         "worker.json": "{\n  \"checkpoint\": \"/models/checkpoint\",\n  \"gpu\": \"0\",\n  \"capacity\": 1,\n  \"model_mode\": \"batched\",\n  \"model_port\": 8766,\n  \"harness_host\": \"0.0.0.0\",\n  \"harness_port\": 8876,\n  \"gateway\": \"https://liveapi.amphiondev.com\",\n  \"worker_url\": \"ws://127.0.0.1:8876/internal/mux\",\n  \"name\": \"set-by-pod\",\n  \"registry_token_file\": \"/run/registry/registry-token\",\n  \"runtime_dir\": \"/var/lib/amphionlive\",\n  \"startup_timeout\": 1800,\n  \"model_args\": [\n    \"--config\",\n    \"/settings/model.yaml\"\n  ],\n  \"environment\": {\n    \"HF_HOME\": \"/var/cache/huggingface\"\n  }\n}",
         "controller.json": "{\n  \"root\": \"/data/users\",\n  \"pvc_users_subpath\": \"users\",\n  \"image\": \"example.com/amphionlive-dsh:replace-with-reviewed-digest\",\n  \"provider_url\": \"https://YOUR_PROVIDER/v1\",\n  \"model\": \"YOUR_DELEGATION_MODEL\",\n  \"port\": 8795,\n  \"pool_size\": 0,\n  \"max_instances\": 4,\n  \"image_pull_secrets\": [\n    \"worker-image-pull\"\n  ],\n  \"runtime_class\": \"runsc\",\n  \"pod_lifetime_seconds\": 600,\n  \"max_idle_seconds\": 180,\n  \"volume_capacity_bytes\": 21474836480,\n  \"storage_warn_bytes\": 536870912,\n  \"storage_limit_bytes\": 1073741824\n}",
-        "render.py": "import json,os,pathlib\np=pathlib.Path('/generated');p.mkdir(exist_ok=True)\nbase=json.loads(pathlib.Path('/settings/worker.json').read_text())\nbase['environment'].update(DUPLEX_HOSTED_URL='http://127.0.0.1:8795',DUPLEX_HOSTED_TOKEN_FILE='/run/hosted/management-token',DUPLEX_WORKSPACE_URL='http://127.0.0.1:18869')\n(p/'worker.json').write_text(json.dumps(base));(p/'worker.json').chmod(0o600)\nc=json.loads(pathlib.Path('/settings/controller.json').read_text())\nc.update(namespace=os.environ['POD_NAMESPACE'],worker_pod=os.environ['POD_NAME'],worker_uid=os.environ['POD_UID'],node_name=os.environ['POD_NODE_NAME'],workspace_pvc='workspaces-'+os.environ['POD_NAME'],bridge_host=os.environ['POD_IP'],gateway_url='ws://'+os.environ['POD_IP']+':8876/agent',management_token=pathlib.Path('/private/management-token').read_text().strip(),provider_key=pathlib.Path('/private/provider-key').read_text().strip())\n(p/'controller.json').write_text(json.dumps(c));(p/'controller.json').chmod(0o600);os.chown(p/'controller.json',1000,1000)\npathlib.Path('/data/users').mkdir(exist_ok=True);os.chown('/data/users',1000,1000)\n"
+        "render.py": "import json,os,pathlib\np=pathlib.Path('/generated');p.mkdir(exist_ok=True)\nfor key in ('registry-token','management-token'):\n q=p/key;q.write_bytes((pathlib.Path('/private')/key).read_bytes());q.chmod(0o600)\nbase=json.loads(pathlib.Path('/settings/worker.json').read_text())\nbase['environment'].update(DUPLEX_HOSTED_URL='http://127.0.0.1:8795',DUPLEX_HOSTED_TOKEN_FILE='/run/hosted/management-token',DUPLEX_WORKSPACE_URL='http://127.0.0.1:18869')\n(p/'worker.json').write_text(json.dumps(base));(p/'worker.json').chmod(0o600)\nc=json.loads(pathlib.Path('/settings/controller.json').read_text())\nc.update(namespace=os.environ['POD_NAMESPACE'],worker_pod=os.environ['POD_NAME'],worker_uid=os.environ['POD_UID'],node_name=os.environ['POD_NODE_NAME'],workspace_pvc='workspaces-'+os.environ['POD_NAME'],bridge_host=os.environ['POD_IP'],gateway_url='ws://'+os.environ['POD_IP']+':8876/agent',management_token=pathlib.Path('/private/management-token').read_text().strip(),provider_key=pathlib.Path('/private/provider-key').read_text().strip())\n(p/'controller.json').write_text(json.dumps(c));(p/'controller.json').chmod(0o600);os.chown(p/'controller.json',1000,1000)\npathlib.Path('/data/users').mkdir(exist_ok=True);os.chown('/data/users',1000,1000)\n"
       }
     },
     {
@@ -558,16 +558,6 @@
                     "readOnly": true
                   },
                   {
-                    "name": "registry",
-                    "mountPath": "/run/registry",
-                    "readOnly": true
-                  },
-                  {
-                    "name": "hosted-private",
-                    "mountPath": "/run/hosted",
-                    "readOnly": true
-                  },
-                  {
                     "name": "settings",
                     "mountPath": "/settings",
                     "readOnly": true
@@ -590,6 +580,18 @@
                   {
                     "name": "cache",
                     "mountPath": "/var/cache/huggingface"
+                  },
+                  {
+                    "name": "generated",
+                    "mountPath": "/run/registry/registry-token",
+                    "subPath": "registry-token",
+                    "readOnly": true
+                  },
+                  {
+                    "name": "generated",
+                    "mountPath": "/run/hosted/management-token",
+                    "subPath": "management-token",
+                    "readOnly": true
                   }
                 ],
                 "startupProbe": {
@@ -642,32 +644,6 @@
                 "name": "model-config",
                 "configMap": {
                   "name": "model-runtime-config"
-                }
-              },
-              {
-                "name": "registry",
-                "secret": {
-                  "secretName": "worker-private",
-                  "items": [
-                    {
-                      "key": "registry-token",
-                      "path": "registry-token"
-                    }
-                  ],
-                  "defaultMode": 256
-                }
-              },
-              {
-                "name": "hosted-private",
-                "secret": {
-                  "secretName": "worker-private",
-                  "items": [
-                    {
-                      "key": "management-token",
-                      "path": "management-token"
-                    }
-                  ],
-                  "defaultMode": 256
                 }
               },
               {

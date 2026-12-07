@@ -43,6 +43,8 @@ kubectl -n amphionlive-workers get pods -o wide
 
 HF 临时缓存和主容器运行目录是本 Pod 的 emptyDir；Pod 替换后可丢失。StatefulSet 的工作区 PVC 不会因为每通电话结束而自动删除，它的保留与清理由运维策略决定；这里没有跨节点会话恢复。
 
+初始化容器把注册密钥和 Hosted 管理密钥从 Secret 卷复制到生成卷，明确设为 root 所有的 0600 文件，再按单文件挂载给主容器。不能直接依赖 Secret 的 `defaultMode: 0400`：Pod 的 fsGroup 可能给 Secret 增加组读取权限，导致严格密钥检查拒绝启动。
+
 主容器不挂载 Kubernetes API Token，也没有 Docker Socket。只有 CPU controller 挂载短期、自动轮换的投射 Token；Role 仅允许专属命名空间内 Pod/Secret 的 get、list、create、delete。不要为此授予 cluster-admin、nodes、exec、hostPath 或其他命名空间权限。
 
 controller 与 DSH 以 UID/GID 1000 运行。Workspace HTTP 的 chroot/fork/setuid 实现需要其容器内的 SYS_CHROOT、SETUID、SETGID，以及父进程读取 UID 1000 私有目录所需的 DAC_OVERRIDE；这些能力只给 Workspace 容器，不给模型、controller 或 DSH；初始化容器另有 CHOWN，用于把生成的 controller 配置和工作盘目录交给 UID 1000。DSH 无 API Token、无 GPU、只读根文件系统、无特权与 hostPath，并绑定 Worker Pod UID 作为 owner reference。
