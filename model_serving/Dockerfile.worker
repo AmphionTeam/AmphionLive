@@ -13,11 +13,12 @@ WORKDIR /opt/amphionlive
 COPY model_serving/requirements.txt model_serving/requirements-nemo.txt model_serving/constraints.txt /opt/requirements/
 ARG TORCH_WHEEL_URL
 ARG TORCH_WHEEL_CACHE
+ARG NEMO_GIT_URL=https://github.com/NVIDIA-NeMo/Speech.git
 RUN python -m venv /opt/model-env \
     && PIP_FIND_LINKS="${TORCH_WHEEL_CACHE}" PIP_TRUSTED_HOST=127.0.0.1 /opt/model-env/bin/pip install --no-cache-dir "${TORCH_WHEEL_URL:-torch==2.10.0}" torchaudio==2.10.0 --index-url https://download.pytorch.org/whl/cu128 \
     && /opt/model-env/bin/pip install --no-cache-dir -r /opt/requirements/requirements.txt -c /opt/requirements/constraints.txt \
     && git init -q /opt/nemo-source \
-    && git -C /opt/nemo-source remote add origin https://github.com/NVIDIA-NeMo/Speech.git \
+    && git -C /opt/nemo-source remote add origin "${NEMO_GIT_URL}" \
     && git -C /opt/nemo-source fetch --depth=1 --filter=blob:none origin 097dfe9e2f55baf653b83035868bdc89849f1b47 \
     && git -C /opt/nemo-source sparse-checkout init --cone \
     && git -C /opt/nemo-source sparse-checkout set nemo requirements tools/ctc_segmentation \
