@@ -13,7 +13,7 @@ omegaconf==2.3.0
 loguru==0.7.3
 websockets==17.0.1
 silero-vad==6.2.1          # whether the user talks (speech.py): idle pause, forced replies, talk-over
-onnxruntime>=1.18          # Silero runs as ONNX on one CPU thread
+onnxruntime==1.20.1       # Validated Silero CPU runtime; supports NeMo protobuf==4.24.4.
 torchdiffeq==0.2.5         # dots.tts imports it (not in its own dependency list)
 
 # Source installs (pinned commits; scripts/setup_env.sh):
