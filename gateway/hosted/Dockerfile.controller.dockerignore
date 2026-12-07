@@ -1,0 +1,12 @@
+**
+!gateway
+!gateway/hosted
+!gateway/hosted/*.py
+!gateway/hosted/agent-policy.json
+!demos
+!demos/workspaces
+!demos/workspaces/**
+**/node_modules
+**/__pycache__
+**/*.pyc
+**/.env*

@@ -1,0 +1,9 @@
+ARG BASE_IMAGE=amphion-cn-test.tencentcloudcr.com/amphion/amphionlive-gateway@sha256:cf4dcfbef15fb23114fcf90daf6a1e1875040e53cb8268d13addefe4874026a7
+FROM ${BASE_IMAGE}
+WORKDIR /opt/amphionlive/hosted
+COPY gateway/hosted/kubernetes_executor.py gateway/hosted/supervisor.py gateway/hosted/warm_pool.py gateway/hosted/workspace_service.py gateway/hosted/agent-policy.json ./
+COPY demos/workspaces /opt/amphionlive/seeds
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp
+USER 1000:1000
+ENTRYPOINT ["python", "-B"]
+CMD ["kubernetes_executor.py", "--config", "/run/controller/config.json"]
