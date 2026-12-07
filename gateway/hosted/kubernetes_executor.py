@@ -150,6 +150,9 @@ class KubernetesSupervisor(Supervisor):
         with self.lock:
             old = self.states.get(uid)
             if old and self.alive(old) and old['expires'] - time.time() >= 180:
+                old.pop('idle_after', None)
+                old['last_used'] = time.time()
+                self.save(old)
                 return dict(self.status(uid), recreated=False)
             if old:
                 self.stop(uid)

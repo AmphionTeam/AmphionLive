@@ -156,6 +156,19 @@ class KubernetesTests(unittest.TestCase):
         restarted.reap_once()
         self.assertEqual(restarted.status('alice')['state'], 'stopped')
 
+    def test_new_call_resets_idle_countdown_before_agent_attachment(self):
+        self.controller.start(self.start)
+        state = self.controller.states['alice']; name = state['pod']
+        self.controller.idle('alice', 60)
+        state['last_used'] = time.time()-65
+        self.assertFalse(self.controller.start(self.start)['recreated'])
+        self.controller.reap_once()
+        self.assertEqual(self.controller.status('alice')['state'], 'running')
+        self.assertIn(name, self.resources['pods'])
+        self.assertNotIn('idle_after', state)
+        restarted = KubernetesSupervisor(self.controller.config, self.api)
+        self.assertGreater(restarted.states['alice']['last_used'], time.time()-5)
+
     def test_start_rotates_old_pod_before_another_full_voice_call(self):
         self.assertTrue(self.controller.start(self.start)['recreated'])
         old = self.controller.states['alice'];old_name = old['pod']
