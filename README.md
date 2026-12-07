@@ -6,8 +6,7 @@
 
 **Talk to your coding agent while it works, and cut in any time.**
 
-Open full-duplex speech models, training data and a voice harness for Claude Code, Codex CLI, Pi and DSH.
-
+A full-duplex voice assistant that listens, speaks and calls tools at the same time: hand work to DeepSeek Harness, Claude Code, Pi or Codex CLI, take service calls, or just chat. Open models, data and harness.
 **English** · [Simplified Chinese](./README.zh-CN.md) · [Models][hf-link] · [Discord][discord-link]
 
 [![][license-shield]][license-link]
@@ -24,7 +23,10 @@ Part of [Amphion][amphion-link], the open-source toolkit for audio, music and sp
 
 Unmute the video below to hear the demo.
 
-https://github.com/user-attachments/assets/0229d50a-ab77-467c-add4-a8d557fffc3c
+
+
+https://github.com/user-attachments/assets/4363328a-1be5-4fbb-9258-7242f13c3be3
+
 
 </div>
 
