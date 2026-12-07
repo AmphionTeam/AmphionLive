@@ -1,8 +1,8 @@
 {
-  "verified_at": "2026-12-07T04:35:30.896149+00:00",
+  "verified_at": "2026-12-07T05:23:36.527090+00:00",
   "cluster": "cls-17eyrdg2",
   "namespace": "amphionlive-workers",
-  "resources_sha256": "e76a2bfe19d6da10be87bb060b376d186e278256bdfabd77813ef68ae4d06e74",
+  "resources_sha256": "7baf1f2b5e4507287cb74232fd14063e6ea6fd2e8a62c2040feea988193e125e",
   "server_dry_run": "PASS",
   "network_policy_dry_run": "PASS",
   "direct_pod_template_dry_run": "PASS",
@@ -22,10 +22,10 @@
     "Image/provider/storage/secret/model placeholders still require operator configuration",
     "No GPU model, DSH Pod or workload was deployed; no runtime CUDA, gVisor or storage attachment validation was performed",
     "Init renderer copies fsGroup-widened Secret mounts to private 0600 generated files; actual filesystem mode regression passed without GPU",
-    "Validated template includes published CPU controller and DSH image digests and idle_timeout_seconds=180; GPU image placeholder remains pending publication. Later manifest edits require revalidation."
+    "Final admission validation includes published immutable GPU, CPU controller and DSH images; GPU image sha256:23c7947f70e932b7571f9d9b3ad5b7df99b193ca12fa7eac359527e3a0e7a8f1 and kubernetes.io/arch=amd64 selector. No GPU workload was applied."
   ],
   "invocations": [
-    "inv-mc46t30t3p",
-    "inv-sc46t3ga7c"
+    "inv-bc4883gg01",
+    "inv-sc48840tw0"
   ]
 }
