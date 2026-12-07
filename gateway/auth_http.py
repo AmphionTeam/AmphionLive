@@ -330,6 +330,15 @@ class AuthApi:
 
     async def route(self, request):
         method, path = request.method, request.path
+        if path == '/admin/fleet':
+            if method != 'GET':
+                return Response(405, {'ok': False, 'error': 'method'})
+            self.limit('admin', request.ip)
+            if not self.gateway.admin.matches(request.bearer() or ''):
+                self.admin_principal(request)
+            await self.gateway.any_ready()
+            from fleet import snapshot
+            return Response(200, snapshot(self.gateway))
         affinity = getattr(self.gateway, 'affinity', None)
         if affinity and (path == '/demo/session' or path == '/demo/workspaces'
                          or path.startswith(('/demo/workspaces/', '/demo-preview/'))) and any(

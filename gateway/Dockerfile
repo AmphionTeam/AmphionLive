@@ -1,8 +1,11 @@
-FROM python:3.12-slim-bookworm
+ARG BASE_IMAGE=python:3.12-slim-bookworm
+FROM ${BASE_IMAGE}
+USER root
+ENTRYPOINT []
 WORKDIR /app
 COPY gateway/requirements.txt /app/gateway/requirements.txt
 RUN pip install --no-cache-dir -r /app/gateway/requirements.txt \
-    && useradd --uid 10001 --create-home amphionlive \
+    && (id amphionlive >/dev/null 2>&1 || useradd --uid 10001 --create-home amphionlive) \
     && mkdir -p /var/lib/amphionlive \
     && chown 10001:10001 /var/lib/amphionlive
 COPY gateway /app/gateway

@@ -213,6 +213,8 @@ class Worker:
         self.health_url = f"{scheme}://{target.netloc}/healthz"
         self.active = 0
         self.ready, self.ready_at = None, 0.0
+        self.health_status = None
+        self.health_checked = False
         self.reported_active = self.reported_capacity = self.reported_model = None
         self.reported_line = None   # the worker's TTS chain from /status talker_line (None: standard)
         # /status prompt fields (prompt_defaults.parse_status): account prompt modes it accepts, its default text
@@ -426,6 +428,8 @@ class Gateway:
         if not force and worker.ready is not None and now - worker.ready_at < self.health_ttl:
             return worker.ready
         status, _ = await http_get(worker.health_url)
+        worker.health_status = status
+        worker.health_checked = True
         was, worker.ready, worker.ready_at = worker.ready, status == 200, time.monotonic()
         if worker.ready and not was:
             await self.notify()

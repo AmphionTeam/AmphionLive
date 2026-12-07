@@ -15,6 +15,7 @@ class WorkerRegistry:
         self.gateway, self.worker_type, self.token = gateway, worker_type, token
         self.networks = [ipaddress.ip_network(n.strip()) for n in networks.split(',')]
         self.ttl, self.clock, self.entries = ttl, clock, {}
+        self.retired = {}
 
     def eligible(self, worker):
         entry = self.entries.get(worker.name)
@@ -39,6 +40,11 @@ class WorkerRegistry:
                 pool = getattr(self.gateway, 'transport', None)
                 if pool and not await pool.close_worker(worker):
                     continue
+                self.retired[name] = dict(name=name, url=worker.url, kind=worker.kind,
+                    capacity=worker.capacity, harness=getattr(worker, 'harness', False),
+                    expired_at=entry['expires'])
+                while len(self.retired) > 1024:
+                    self.retired.pop(next(iter(self.retired)))
                 self.gateway.workers.remove(worker)
                 del self.entries[name]
 
@@ -87,6 +93,7 @@ class WorkerRegistry:
                 entry = dict(worker=worker, lease=secrets.token_urlsafe(32),
                              expires=self.clock() + self.ttl, draining=False)
                 self.entries[name] = entry
+                self.retired.pop(name, None)
                 self.gateway.workers.append(worker)
                 await self.gateway.notify()
                 return response(201, dict(ok=True, lease=entry['lease'], ttl=self.ttl))

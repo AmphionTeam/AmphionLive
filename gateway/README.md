@@ -137,3 +137,24 @@ PCM-only optional gateway caption/voiceprint sidecars cannot consume Opus. Such
 requests explicitly report `feature_unavailable`; the model's own recognition
 remains available. Worker failures terminate active calls without replaying
 model output, tool calls or confirmed actions onto another model.
+
+## Fleet status API
+
+`GET /admin/fleet` accepts either an administrator access token or the private
+operator token configured by `DUPLEX_ADMIN_TOKEN_FILE`. Ordinary user tokens and
+registration credentials cannot read this view. The endpoint is read-only and
+never includes registration leases, account credentials, prompts or transcripts.
+
+The JSON response contains `counts` (known, registered, online, ready, unhealthy,
+unknown, draining, expired), usable `capacity`, `active_sessions`,
+`queued_sessions`, `available_sessions` and a `workers` list. Each worker reports
+its name, kind, endpoint, heartbeat age, capacity, Harness reachability and last
+known model readiness/name. Unknown readiness is `null`, not a fabricated healthy
+or failed result. A successful heartbeat alone does not imply the model is ready.
+Physical gateway connection count is separate from logical call concurrency.
+
+Expired instances remain visible in a bounded in-memory list of the last 1024
+retired registrations; re-registering the same name replaces that old entry.
+Gateway restart clears this transient discovery history. It is not a durable
+monitoring-event database. Serving capacity excludes unhealthy, draining and
+expired workers.
