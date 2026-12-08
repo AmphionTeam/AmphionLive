@@ -1019,7 +1019,10 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
     greetings = {}  # incremental synthesis on the owning worker, at most one patch per scheduler cycle
     outbox.put(('ready', time.time() - t))
     import os
-    parent = os.getppid()
+    # The parent-pid watch is for a talker *process* (the server died without closing it). A talker *thread* lives
+    # in the server's own process: its getppid() is the server's parent, which may change (a launcher that exits
+    # after the warm-up) without anything having died; the thread then stopped and every later reply was silent.
+    parent = None if options.get('thread') else os.getppid()
     ahead = False
     with torch.autocast('cuda', dtype=CUDA_DTYPE):
         while True:
@@ -1030,7 +1033,7 @@ def _pool_body(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: float,
             try:
                 messages = [inbox.get_nowait() if ahead else inbox.get(timeout=HELD_POLL_S if held else 5)]
             except queue.Empty:
-                if os.getppid() != parent:      # the server died without closing us: free the GPU
+                if parent is not None and os.getppid() != parent:   # the server died without closing us: free the GPU
                     return
                 if not ahead and not held:
                     continue
