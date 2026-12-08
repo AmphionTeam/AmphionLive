@@ -1,6 +1,6 @@
 {
   "name": "amphionlive",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "AmphionLive: talk to Claude Code through a real-time voice frontend",
   "types": "./types/index.d.ts",
   "author": {

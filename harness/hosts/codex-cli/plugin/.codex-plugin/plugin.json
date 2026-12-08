@@ -1,6 +1,6 @@
 {
   "name": "amphionlive-codex",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "AmphionLive voice tools for the official Codex CLI",
   "skills": "./skills",
   "mcpServers": "./.mcp.json",

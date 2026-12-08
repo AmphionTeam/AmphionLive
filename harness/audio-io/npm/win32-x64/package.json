@@ -1,6 +1,6 @@
 {
   "name": "@amphionteam/amphionlive-voice-win32-x64",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Windows x64 binary for the AmphionLive audio engine",
   "license": "Apache-2.0",
   "os": [
