@@ -126,3 +126,10 @@ DNS now uses weighted records: 129.226.146.82 and 43.134.47.161 have weight 100;
 150.109.7.121 and 43.133.33.195 have weight 0 as manual standbys. TTL is 60.
 No health checks or automatic failover are configured; zero weight does not
 provide fault detection. This change followed large observed backhaul variance.
+
+
+## Preview startup and sandbox follow-up
+
+The active relay is v4 on loopback port 18903. It forwards opaque `Origin: null` requests only for `/demo-preview/<ticket>/...` GET/HEAD/OPTIONS/PUT routes; the domestic workspace service still validates the scoped ticket, expiry, allowed save filenames and sandbox CSP. App/auth/WebSocket routes retain their normal origin checks. A browser regression covers a readable preview while its Source file-list request is held, followed by a working Source tab. The user app now starts preview navigation before fetching file lists/source text.
+
+For upgrades, start v4 beside v3, check the new port, then validate/reload the dedicated nginx virtual host. Keep v3 until established port-18902 connections drain. Keep the previous app bundle and HTML for rollback; stage the new bundle on all four Singapore relays before switching the HTML entry.
