@@ -67,7 +67,7 @@ AmphionLive is an open stack for full-duplex voice agents:
   agent at all.
 
 <p align="center">
-  <img src="docs/assets/amphionlive-benchmark-comparison.png" alt="AmphionLive-1.0-9B compared with reference systems on live turn latency, standalone tool use, and τ-Voice in delegation and standalone settings." />
+  <img src="docs/assets/amphionlive-benchmark-comparison.png" alt="AmphionLive-1.0-9B compared with other systems on turn-taking latency and early cut-in rate, backchannel resume and interruption success, standalone tool use, and τ-Voice 2.0." />
   <br>
   <sub>Figure 1 from the AmphionLive technical report. † indicates a published value.</sub>
 </p>
