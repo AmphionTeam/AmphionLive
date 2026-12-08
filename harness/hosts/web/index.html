@@ -599,8 +599,8 @@
           <figcaption><strong data-i18n="info.figure5">Figure 5</strong> <span data-i18n="info.datasetCaption">The two session families of EmiliaDuplex.</span></figcaption>
         </figure>
         <figure id="infoDatasetSample" class="report-figure report-sample">
-          <h4 data-i18n="info.sampleTitle">Data sample · Delegation, pasted text and a tool call</h4>
-          <p class="sample-description" data-i18n="info.sampleDescription">In this synthesized English session, the assistant delegates a coding request, yields when the user interrupts, then calls a tool for the new question. Select a speech span or event marker to inspect it and jump to its time.</p>
+          <h4 data-i18n="info.sampleTitle">Data sample · A spoken interruption</h4>
+          <p class="sample-description" data-i18n="info.sampleDescription">In this synthesized English Q&A, the user asks a new question while the assistant is speaking. The assistant stops and answers the new question. Play the sample to follow the transcript, or select a timeline marker to jump to that moment.</p>
           <div class="sample-playback">
             <audio controls preload="none" hidden aria-label="Play the sample audio" data-i18n-aria-label="info.samplePlay"></audio>
             <span class="sample-clock" aria-hidden="true"></span>
@@ -610,7 +610,7 @@
             <div class="sample-tracks"></div>
           </div>
           <p class="sample-detail" hidden><span class="sample-selection"></span></p>
-          <figcaption><span data-i18n="info.sampleSource">Source</span> <a href="https://emiliaduplex.github.io/#samples" target="_blank" rel="noopener">emiliaduplex.github.io</a> · <code>s07_tools_paper</code></figcaption>
+          <figcaption><span data-i18n="info.sampleSource">Source</span> <a href="https://emiliaduplex.github.io/#samples" target="_blank" rel="noopener">emiliaduplex.github.io</a> · <code>s02_bargein_en</code></figcaption>
         </figure>
       </section>
 
@@ -670,16 +670,8 @@
 
       <section class="report-section" data-about-topic="overview" aria-labelledby="info-harness">
         <h3 id="info-harness" data-i18n="info.harness">AmphionLive harness</h3>
-        <p data-i18n="info.harnessLead">The web client supports voice calls, scene selection and configuration. The DeepSeek Harness and Pi integrations add voice to the host’s existing session and retain its tools and permission prompts.</p>
-        <figure class="report-figure">
-          <div class="harness-examples">
-            <figure><a href="info-assets/web_chat.png" target="_blank" rel="noopener" aria-label="Open web chat screenshot" data-i18n-aria-label="info.openWebChat"><img src="info-assets/web_chat.png" alt="" width="1028" height="592" loading="lazy" decoding="async"></a><figcaption data-i18n="info.webChat">Web · Voice chat and delegation</figcaption></figure>
-            <figure><a href="info-assets/web_scenes.png" target="_blank" rel="noopener" aria-label="Open web scenes screenshot" data-i18n-aria-label="info.openWebScenes"><img src="info-assets/web_scenes.png" alt="" width="1028" height="592" loading="lazy" decoding="async"></a><figcaption data-i18n="info.webScenes">Web · Prebuilt scenes</figcaption></figure>
-            <figure><a href="info-assets/dsh.png" target="_blank" rel="noopener" aria-label="Open DeepSeek Harness screenshot" data-i18n-aria-label="info.openDsh"><img src="info-assets/dsh.png" alt="" width="1028" height="592" loading="lazy" decoding="async"></a><figcaption data-i18n="info.dsh">DeepSeek Harness · In-session voice</figcaption></figure>
-            <figure><a href="info-assets/pi.png" target="_blank" rel="noopener" aria-label="Open Pi screenshot" data-i18n-aria-label="info.openPi"><img src="info-assets/pi.png" alt="" width="1028" height="592" loading="lazy" decoding="async"></a><figcaption data-i18n="info.pi">Pi · In-session terminal voice</figcaption></figure>
-          </div>
-          <figcaption><strong data-i18n="info.figure10">Figure 10</strong> <span data-i18n="info.harnessCaption">The AmphionLive harness across web, desktop and terminal.</span></figcaption>
-        </figure>
+        <p data-i18n="info.harnessLead">A voice harness manages the live conversation: it streams microphone and assistant audio, handles interruptions, and reports progress while work runs in the background. A coding harness such as Claude Code, Codex CLI, Pi, or DeepSeek Harness plans the work and runs tools in the workspace.</p>
+        <p data-i18n="info.harnessIntegration">AmphionLive adds full-duplex voice to the existing coding session. You can keep talking while work is delegated, and the coding agent keeps its tools, workspace context, and permission prompts.</p>
       </section>
       <section class="report-section" data-about-topic="frontend" aria-labelledby="info-deploy">
         <h3 id="info-deploy" data-i18n="info.deploy">Models and deployment</h3>

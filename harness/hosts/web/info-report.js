@@ -62,7 +62,7 @@ export async function loadReportSample(root, t) {
   const rows = root.querySelector('.sample-tracks');
   const detail = root.querySelector('.sample-detail');
   const clock = root.querySelector('.sample-clock');
-  const source = 'info-assets/emiliaduplex-s07';
+  const source = 'info-assets/emiliaduplex-s02';
   try {
     const response = await fetch(`${source}.json`);
     if (!response.ok) throw new Error(response.statusText);
@@ -90,6 +90,19 @@ function attachSampleTimeline({audio, rows, detail, clock, segments, events, dur
   const formatted = time => `${time.toFixed(2)} s`;
   let queuedSeek;
   const text = detail.querySelector('.sample-selection');
+  const speech = segments.filter(segment => segment.text).sort((a, b) => a.start - b.start);
+  const showDetail = value => {
+    if (text.textContent !== value) text.textContent = value;
+    detail.hidden = false;
+  };
+  const followPlayback = () => {
+    const time = Math.min(audio.currentTime, duration);
+    drawClock(time);
+    if (audio.paused || !speech.length) return;
+    const active = speech.filter(({start, end}) => time >= start && time < end);
+    const lines = active.length ? active : [speech.findLast(({start}) => start <= time) ?? speech[0]];
+    showDetail(lines.map(({start, text}) => `${formatted(start)} · ${text}`).join('\n'));
+  };
   const drawClock = time => {
     rows.style.setProperty('--sample-cursor', percent(time));
     clock.textContent = `${formatted(time)} / ${formatted(duration)}`;
@@ -116,8 +129,7 @@ function attachSampleTimeline({audio, rows, detail, clock, segments, events, dur
       marker.addEventListener('click', () => {
         if (audio.readyState > 0) audio.currentTime = start;
         else queuedSeek = start;
-        text.textContent = `${formatted(start)} · ${name}`;
-        detail.hidden = false;
+        showDetail(`${formatted(start)} · ${name}`);
         drawClock(start);
       });
       track.append(marker);
@@ -130,6 +142,7 @@ function attachSampleTimeline({audio, rows, detail, clock, segments, events, dur
   audio.addEventListener('loadedmetadata', () => {
     if (queuedSeek !== undefined) audio.currentTime = queuedSeek;
   });
-  audio.addEventListener('timeupdate', () => drawClock(audio.currentTime));
-  audio.addEventListener('seeking', () => drawClock(audio.currentTime));
+  audio.addEventListener('play', followPlayback);
+  audio.addEventListener('timeupdate', followPlayback);
+  audio.addEventListener('seeking', followPlayback);
 }

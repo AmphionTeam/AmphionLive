@@ -1,5 +1,6 @@
 .report-section { min-width: 0; margin-block-start: 22px; padding-block-start: 17px; border-top: 1px solid var(--line); }
 .report-section > h3 { margin: 0 0 6px; font-size: 17px; font-weight: 650; }
+.report-section > p:last-child { margin-bottom: 0; }
 .report-section > p { margin: 0 0 14px; max-width: 80ch; color: var(--muted); font-size: 15px; line-height: 1.55; }
 .report-figure { margin: 0; padding: clamp(12px, 2.2vw, 22px); border: 1px solid var(--line); border-radius: 18px;
   background: var(--surface); }
@@ -67,14 +68,9 @@
 .architecture-example li { border: 1px solid var(--lane-ink); border-radius: 999px; background: var(--lane-surface);
   padding: 4px 9px; font-size: 12px; font-weight: 550; color: var(--lane-ink); }
 
-.harness-examples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
-.harness-examples figure { margin: 0; min-width: 0; }
-.harness-examples a { display: block; border-radius: 9px; }
-.harness-examples img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 9px; }
-.harness-examples figcaption { padding-top: 6px; color: var(--muted); font-size: 13px; }
 
 @media (max-width: 640px) {
-  .architecture-outputs, .harness-examples { grid-template-columns: minmax(0, 1fr); }
+  .architecture-outputs { grid-template-columns: minmax(0, 1fr); }
 }
 
 .report-sample { margin-top: 15px; }

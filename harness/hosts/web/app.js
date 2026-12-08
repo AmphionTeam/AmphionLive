@@ -4791,7 +4791,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v123';
+const WEB_VERSION = 'v124';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
@@ -5412,7 +5412,10 @@ function wireHelp() {
   const supplement = $('aboutSupplement').content.cloneNode(true);
   translatePage(t, supplement);
   renderBenchmarks(supplement.getElementById('infoBenchmarkCharts'), t);
-  $('helpIndex').replaceChildren(...HELP_TOPICS.map(topic => {
+  const illustratedTopics = new Set([...supplement.querySelectorAll('[data-about-topic] figure')]
+    .map(figure => figure.closest('[data-about-topic]').dataset.aboutTopic));
+  const topics = [...illustratedTopics, ...HELP_TOPICS.filter(topic => !illustratedTopics.has(topic))];
+  $('helpIndex').replaceChildren(...topics.map(topic => {
     const link = document.createElement('a');
     link.href = `#help-${topic}`;
     link.textContent = helpEntry(topic, lang).title;
@@ -5422,7 +5425,7 @@ function wireHelp() {
     });
     return link;
   }));
-  $('helpTopics').replaceChildren(...HELP_TOPICS.map(topic => {
+  $('helpTopics').replaceChildren(...topics.map(topic => {
     const {title, text} = helpEntry(topic, lang);
     const section = document.createElement('section');
     section.className = 'help-topic';
