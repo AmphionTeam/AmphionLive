@@ -4,6 +4,7 @@
 
 [![][hf-shield]][hf-link]
 [![EmiliaDuplex dataset][dataset-shield]][dataset-link]
+![arXiv: Technical Report Coming Soon][report-shield]
 [![][license-shield]][license-link] **English** · [中文](./README.zh-CN.md) · [Discord][discord-link]
 
 [<img src="https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&amp;labelColor=000000" width="193" height="23" alt="Experience it Live | Fourhz.ai">][live-link]
@@ -258,6 +259,7 @@ own license. The Google Sans and Barlow wordmark fonts use the SIL Open Font Lic
 [hf-shield]: https://img.shields.io/badge/Hugging_Face-AmphionLive-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white
 [dataset-link]: https://huggingface.co/datasets/AmphionLive/EmiliaDuplex
 [dataset-shield]: https://img.shields.io/badge/Data-EmiliaDuplex-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white
+[report-shield]: https://img.shields.io/badge/arXiv-Technical%20Report%20Coming%20Soon-B31B1B?style=flat-square&labelColor=000000&logo=arxiv&logoColor=white
 [model-9b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-9B
 [model-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B
 [model-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B
