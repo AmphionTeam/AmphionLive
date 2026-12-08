@@ -1,11 +1,11 @@
 # Install the published packages
 
-Install the published AmphionLive 0.2.2 into Pi, Claude Code, Codex CLI or DSH, with nothing
+Install the published AmphionLive 0.2.3 into Pi, Claude Code, Codex CLI or DSH, with nothing
 to build, and start a first voice session.
 
-The packages, all at version 0.2.2, are private: they install for people with access to the
+The packages, all at version 0.2.3, are private: they install for people with access to the
 AmphionLive repository. Each loads into the host you already have and does not include or
-replace it. Changes on `main` after 0.2.2 need a [source install](from-source.md),
+replace it. Changes on `main` after 0.2.3 need a [source install](from-source.md),
 which `./scripts/install.sh` runs for you ([Install with the script](from-source.md#install-with-the-script));
 failed checks are in [troubleshooting.md](troubleshooting.md). Where npm, GitHub or Hugging Face
 is slow or blocked, [mirrors.md](mirrors.md) lists mirrors and what each one can and cannot
@@ -20,7 +20,7 @@ replace: the private `@amphionteam` packages always come from GitHub Packages.
 
 ## What 0.1.0 does not have
 
-The rest of the docs describe `main`. 0.2.2 and a source install have these; an install
+The rest of the docs describe `main`. 0.2.3 and a source install have these; an install
 still on 0.1.0 does not, until you [update it](#update-and-uninstall):
 
 - Codex CLI support: `@amphionteam/amphionlive-codex` is published from 0.2.2.
@@ -58,7 +58,7 @@ Create a classic GitHub personal access token with the `read:packages` scope (**
 //npm.pkg.github.com/:_authToken=<your token>
 ```
 
-Check: `npm view @amphionteam/amphionlive-pi version` prints `0.2.2`, not `E401` or `E404`
+Check: `npm view @amphionteam/amphionlive-pi version` prints `0.2.3`, not `E401` or `E404`
 ([what those mean](troubleshooting.md#install)).
 
 ## 2. Check the requirements
@@ -205,7 +205,7 @@ command is inside the app; a `dsh` that DSH put on your `PATH` works the same:
 
 ```bash
 DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
-"$DSH" plugin --profile desktop add "amphionlive-dsh@npm:@amphionteam/amphionlive-dsh@^0.2.2"
+"$DSH" plugin --profile desktop add "amphionlive-dsh@npm:@amphionteam/amphionlive-dsh@^0.2.3"
 ```
 
 Keep the name `amphionlive-dsh`: the profile loads the bundle by that name. Then quit DSH
@@ -218,7 +218,7 @@ default desktop profile. Keep every existing dependency, bundle and setting, and
 
 ```json
 {
-  "dependencies": {"amphionlive-dsh": "npm:@amphionteam/amphionlive-dsh@^0.2.2"},
+  "dependencies": {"amphionlive-dsh": "npm:@amphionteam/amphionlive-dsh@^0.2.3"},
   "dsh": {"profile": {"bundles": ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app", "amphionlive-dsh"]}}
 }
 ```
@@ -230,7 +230,7 @@ lists the package under its own name, not the alias):
 
 ```bash
 PROFILE="$HOME/.dsh/profiles/desktop"   # or your profile's folder
-pnpm --dir "$PROFILE" list @amphionteam/amphionlive-dsh --depth 0   # lists @amphionteam/amphionlive-dsh 0.2.2
+pnpm --dir "$PROFILE" list @amphionteam/amphionlive-dsh --depth 0   # lists @amphionteam/amphionlive-dsh 0.2.3
 ```
 
 The desktop pet runs on Electron. From 0.2.2, the pet's first start downloads Electron's
@@ -294,10 +294,10 @@ prompted. Your settings and recordings use the same storage locations.
 | Pi | `pi update npm:@amphionteam/amphionlive-pi` (a plain `pi update` updates Pi itself); restart Pi | `pi remove npm:@amphionteam/amphionlive-pi` |
 | Claude Code | `npm update -g @amphionteam/amphionlive-claude`; restart Claude Code | `npm uninstall -g @amphionteam/amphionlive-claude`, and stop passing `--plugin-dir` (or unset `CLAUDE_CODE_PLUGIN_DIRS`) |
 | Codex CLI | `npm update -g @amphionteam/amphionlive-codex`, then `amphionlive-codex install` so Codex CLI copies the new plugin files; start a new session | `amphionlive-codex uninstall`, then `codex plugin marketplace remove amphionlive` and `npm uninstall -g @amphionteam/amphionlive-codex` |
-| DSH | `"$DSH" plugin --profile desktop add "amphionlive-dsh@npm:@amphionteam/amphionlive-dsh@^$(npm view @amphionteam/amphionlive-dsh version)"` (`$DSH` as in [DSH](#dsh); an update inside `^0.2.2` would not reach a new minor version), then quit DSH fully and reopen it | `"$DSH" plugin --profile desktop remove amphionlive-dsh`, which also takes it out of `dsh.profile.bundles`, then restart DSH |
+| DSH | `"$DSH" plugin --profile desktop add "amphionlive-dsh@npm:@amphionteam/amphionlive-dsh@^$(npm view @amphionteam/amphionlive-dsh version)"` (`$DSH` as in [DSH](#dsh); an update inside `^0.2.3` would not reach a new minor version), then quit DSH fully and reopen it | `"$DSH" plugin --profile desktop remove amphionlive-dsh`, which also takes it out of `dsh.profile.bundles`, then restart DSH |
 
 `npm view @amphionteam/amphionlive-pi version` prints the newest published version; a DSH
-profile on `^0.1.0` needs the `add` above to reach 0.2.2. After an uninstall,
+profile on `^0.1.0` needs the `add` above to reach 0.2.3. After an uninstall,
 `pi list` no longer lists amphionlive-pi, `npm ls -g --depth 0` no longer lists
 `@amphionteam/amphionlive-claude` or `@amphionteam/amphionlive-codex`, and `codex plugin list`
 no longer lists `amphionlive-codex@amphionlive`. Settings, recordings, exports and logs stay;

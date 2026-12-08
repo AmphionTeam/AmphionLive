@@ -3,7 +3,7 @@
 Build AmphionLive from a checkout, load it into Pi, Claude Code, Codex CLI or DSH, and start a
 first voice session.
 
-Use this route to work on AmphionLive, or to get changes on `main` that the published 0.2.2
+Use this route to work on AmphionLive, or to get changes on `main` that the published 0.2.3
 does not have yet. Every step ends with a check: stop at the
 first that fails and see [troubleshooting.md](troubleshooting.md). Steps 4, 7 and 8 differ
 by host: follow only the part for yours. The published packages are in
@@ -319,7 +319,7 @@ Settings, recordings and exports are shared by both routes and stay where they a
 | Pi | `pi remove npm:@amphionteam/amphionlive-pi`, then step 7 | `pi remove ./harness/hosts/pi`, then [install.md, step 4](install.md#4-add-amphionlive-to-your-host) |
 | Claude Code | stop passing `--plugin-dir` (or unset `CLAUDE_CODE_PLUGIN_DIRS`), then step 7 | `claude plugin uninstall amphionlive@amphionlive`, then [install.md, step 4](install.md#claude-code) |
 | Codex CLI | `amphionlive-codex uninstall` and `npm uninstall -g @amphionteam/amphionlive-codex`, then step 7 | `amphionlive-codex uninstall` and `pnpm remove --global @amphionlive/host-codex-cli`, then [install.md, step 4](install.md#codex-cli) |
-| DSH | `"$DSH" plugin --profile desktop add "amphionlive-dsh@link:/absolute/path/to/AmphionLive/harness/hosts/dsh"`, then restart DSH | `"$DSH" plugin --profile desktop add "amphionlive-dsh@npm:@amphionteam/amphionlive-dsh@^0.2.2"`, then restart DSH ([install.md](install.md#dsh)) |
+| DSH | `"$DSH" plugin --profile desktop add "amphionlive-dsh@link:/absolute/path/to/AmphionLive/harness/hosts/dsh"`, then restart DSH | `"$DSH" plugin --profile desktop add "amphionlive-dsh@npm:@amphionteam/amphionlive-dsh@^0.2.3"`, then restart DSH ([install.md](install.md#dsh)) |
 
 Before switching to a published 0.1.0, remove `draft` and `switches.draft` from
 `~/.config/livecode/config.json`, or 0.1.0 stops voice

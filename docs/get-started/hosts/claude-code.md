@@ -15,7 +15,7 @@ and the voice model.
 
 | Route | Command | Notes |
 | --- | --- | --- |
-| Published 0.2.2 | `npm install -g @amphionteam/amphionlive-claude`, then `claude --plugin-dir "$(npm root -g)/@amphionteam/amphionlive-claude"` | After the one-time registry setup ([install](../install.md#claude-code)) |
+| Published 0.2.3 | `npm install -g @amphionteam/amphionlive-claude`, then `claude --plugin-dir "$(npm root -g)/@amphionteam/amphionlive-claude"` | After the one-time registry setup ([install](../install.md#claude-code)) |
 | From source | `claude plugin marketplace add "$PWD/harness/hosts/claude-code/plugin"`, then `claude plugin install amphionlive@amphionlive` | Once, in a built checkout; then start Claude Code as `claude`. The host runs from its `dist/`, so run `pnpm build` after a pull |
 
 For the published package, `--plugin-dir` loads the plugin for that session only, so start

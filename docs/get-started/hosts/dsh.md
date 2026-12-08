@@ -14,7 +14,7 @@ actions in DSH.
 
 | Route | How | Notes |
 | --- | --- | --- |
-| Published 0.2.2 | Add `@amphionteam/amphionlive-dsh` under the name `amphionlive-dsh` with DSH's own `dsh plugin` command, after the one-time registry setup | The pet's first start downloads Electron's runtime ([install](../install.md#dsh)) |
+| Published 0.2.3 | Add `@amphionteam/amphionlive-dsh` under the name `amphionlive-dsh` with DSH's own `dsh plugin` command, after the one-time registry setup | The pet's first start downloads Electron's runtime ([install](../install.md#dsh)) |
 | From source | `./scripts/install.sh --host dsh` builds the workspace and adds `harness/hosts/dsh` with the same command | Rebuild after every pull, then quit DSH fully and reopen it |
 
 DSH's own command installs AmphionLive as DSH's Plugins page would, and DSH can stay open:
@@ -276,4 +276,4 @@ dependencies that DSH resolves to the copies it ships, so a newer DSH needs no n
 release. An older DSH skips the bundle at startup, and `/live` is missing;
 `./scripts/install.sh --host dsh` checks the version first.
 
-The 0.2.2 release ships the audio sidecar for Linux x64, macOS arm64 and Windows x64.
+The 0.2.3 release ships the audio sidecar for Linux x64, macOS arm64 and Windows x64.

@@ -11,7 +11,7 @@ shared behavior is in [voice](../../user-guide/voice.md) and
 
 | Route | Command | Notes |
 | --- | --- | --- |
-| Published 0.2.2 | `pi install npm:@amphionteam/amphionlive-pi` | After the one-time registry setup ([install](../install.md#pi)) |
+| Published 0.2.3 | `pi install npm:@amphionteam/amphionlive-pi` | After the one-time registry setup ([install](../install.md#pi)) |
 | From source | `pi install ./harness/hosts/pi` | In a built checkout; a rebuild needs no reinstall |
 
 Pi loads the extension at startup, so restart Pi after installing or updating it.
