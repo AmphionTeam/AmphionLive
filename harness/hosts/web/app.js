@@ -182,7 +182,7 @@ function show(next) {
   document.querySelector('.app').dataset.view = next;
   for (const name of VIEWS) $(`view-${name}`).hidden = name !== next;
   if (call && (next === 'talking' || next === 'busy')) call.screen = next;
-  $('sidebar').hidden = next === 'login';
+  $('sidebar').hidden = publicDemo || next === 'login';
   for (const item of document.querySelectorAll('[data-nav]')) {
     if (item.dataset.nav === NAV_OF[next]) item.setAttribute('aria-current', 'page');
     else item.removeAttribute('aria-current');
@@ -373,12 +373,14 @@ function applyLayoutPreferences() {
 async function boot() {
   document.documentElement.lang = language;
   translatePage(messages(PAGE_TEXT));
-  // Switching reloads the page, which would drop a call in progress.
-  mountLanguageMenu($('languageButton'), $('languageList'), {beforeSwitch: () => {
-    if (!call) return true;
-    toast(messages(PAGE_TEXT)('language.endCallFirst'));
-    return false;
-  }});
+  if (!publicDemo) {
+    // Switching reloads the page, which would drop a call in progress.
+    mountLanguageMenu($('languageButton'), $('languageList'), {beforeSwitch: () => {
+      if (!call) return true;
+      toast(messages(PAGE_TEXT)('language.endCallFirst'));
+      return false;
+    }});
+  }
   mountIcons();
   sceneMenu = mountSceneMenu($('homeSceneMenu'));
   if (showSceneTips) showTips = mountSceneTips($('sceneTip'), promptLanguageChoice());
@@ -395,7 +397,7 @@ async function boot() {
   window.addEventListener('resize', follow);
   document.addEventListener('scroll', follow, {capture: true, passive: true});
   new ResizeObserver(follow).observe(document.querySelector('.app-main'));
-  wireNav();
+  if (!publicDemo) wireNav();
   wireLogin();
   wireReady();
   wireTalking();
@@ -404,7 +406,7 @@ async function boot() {
   wireWorkspacePage();
   renderInstallGuides();
   if (publicDemo) {
-    for (const el of document.querySelectorAll('[data-nav="settings"], #view-tokens, #delegationCard, #demoDelegateRow, #frontendChip, #backendChip'))
+    for (const el of document.querySelectorAll('#view-tokens, #delegationCard, #demoDelegateRow'))
       el.inert = true;
     try {
       await configurePublicDemo();
@@ -4797,7 +4799,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v130';
+const WEB_VERSION = 'v133';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

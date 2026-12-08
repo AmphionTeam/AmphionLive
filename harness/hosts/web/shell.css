@@ -90,10 +90,9 @@ button.wordmark:hover { background: var(--raised); }
 
 /* ---------------------------------------------------------------- header status */
 
-/* The audio front end and the agent backend, each a chip that opens its part of Settings. A part that is missing or not
-   working shows a cross where the dot would be: red when it should be there and is not, grey when none is set up. */
-html[data-fourhz-public] :is(.wordmark-workspace, [data-nav="settings"], #accountChip, #delegationCard, #demoDelegateRow, #agentCard, #agentReadyStatus, .status-chips),
+html[data-fourhz-public] :is(.app-header, .sidebar, #delegationCard, #demoDelegateRow, #agentCard, #agentReadyStatus),
 html[data-hide-connection-badges] .status-chips { display: none !important; }
+/* The connection chips open Settings and show a cross when unavailable. */
 .status-chips { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .status-chip { display: inline-flex; align-items: center; gap: 7px; min-width: 0; height: 36px; padding: 0 12px;
   border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--text-2); font-size: 13px; }
