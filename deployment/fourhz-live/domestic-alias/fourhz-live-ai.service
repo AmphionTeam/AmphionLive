@@ -1,0 +1,21 @@
+[Unit]
+Description=FourHz Live .ai domain adapter on the domestic origin
+After=network-online.target fourhz-live.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nobody
+Group=nogroup
+WorkingDirectory=/opt/fourhz-live-domestic-alias
+ExecStart=/usr/bin/node domestic-alias/server.mjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

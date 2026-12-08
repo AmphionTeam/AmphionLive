@@ -144,3 +144,22 @@ test('compresses preview backhaul, decodes before relocation, and preserves sand
     await get(port,{path:'/auth/agents'});assert.equal(seen[1],'identity');
   } finally {relay.closeAllConnections();relay.close();upstream.closeAllConnections();upstream.close();}
 });
+
+
+test('domestic aliases use loopback transport with the canonical upstream Host and Origin', async () => {
+  let seen;
+  const upstream = createServer((req, res) => {
+    seen=req.headers;res.writeHead(200, {'content-type':'application/json'});
+    res.end(JSON.stringify({socket:'wss://live.fourhz.cn/'}));
+  });
+  const upstreamPort=await listen(upstream),relay=createRelay({
+    origins:new Map([['live.fourhz.ai',`http://127.0.0.1:${upstreamPort}`]]),
+    upstreamHosts:new Map([['live.fourhz.ai','live.fourhz.cn']]),
+  });const port=await listen(relay);
+  try {
+    const r=await get(port,{path:'/auth/methods',origin:'https://live.fourhz.ai'});
+    assert.equal(r.status,200);assert.equal(seen.host,'live.fourhz.cn');assert.equal(seen.origin,'https://live.fourhz.cn');
+    assert.equal(JSON.parse(r.body).socket,'wss://live.fourhz.ai/');
+    assert.equal((await get(port,{host:'evil.example'})).status,403);
+  } finally {relay.closeAllConnections();relay.close();upstream.closeAllConnections();upstream.close();}
+});

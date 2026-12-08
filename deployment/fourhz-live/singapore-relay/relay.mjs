@@ -42,7 +42,7 @@ function withoutHop(headers) {
 }
 
 /** Fixed upstreams only. No service keys or visitor state are stored on the relay. */
-export function createRelay({origins = HOSTS, requestImpl, upstreamAgent = agent} = {}) {
+export function createRelay({origins = HOSTS, upstreamHosts = new Map(), requestImpl, upstreamAgent = agent} = {}) {
   function prepare(req) {
     const origin = origins.get(req.headers.host);
     if (!origin || !req.url?.startsWith('/') || req.url.startsWith('//') || req.method === 'CONNECT') return;
@@ -53,7 +53,7 @@ export function createRelay({origins = HOSTS, requestImpl, upstreamAgent = agent
     if (req.headers.host === 'live.fourhz.ai' && req.headers.origin
       && req.headers.origin !== 'https://live.fourhz.ai' && !opaquePreview) return;
     const target = new URL(origin), headers = withoutHop(req.headers);
-    headers.host = target.host;
+    headers.host = upstreamHosts.get(req.headers.host) || target.host;
     // Preserve the original server's same-origin checks after TLS termination at our fixed public host.
     if (headers.origin === 'https://live.fourhz.ai') headers.origin = 'https://live.fourhz.cn';
     if (headers.origin === 'https://preview.live.fourhz.ai') headers.origin = 'https://preview.live.fourhz.cn';
