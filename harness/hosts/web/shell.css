@@ -41,7 +41,8 @@
 .app-header::after { content: none; }
 /* Keep the header out of view until the FourHz layout is known. */
 html[data-fourhz-public] .app:not([data-view]) .app-header,
-html[data-fourhz-embed] :is(.app-header, .sidebar, .ready-eyebrow) { display: none; }
+html[data-fourhz-public] .ready-eyebrow,
+html[data-fourhz-embed] :is(.app-header, .sidebar) { display: none; }
 .app-body { flex: 1 1 0; min-height: 0; display: flex; }
 .app-main { flex: 1 1 0; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; position: relative; }
 .app[data-view="talking"] .app-main { overflow: hidden; }
