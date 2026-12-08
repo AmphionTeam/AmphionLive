@@ -30,7 +30,7 @@ export function appSessionTools({voices, scenes, help = false, settingsLocked = 
   const lang = {type: 'string', enum: ['en', 'zh'], description: 'zh when the user speaks Chinese, en when they speak English'};
   if (settingsLocked) {
     const tools = [
-      {name: 'open_view', description: 'Open Chat, Scenes or Info without ending the call.',
+      {name: 'open_view', description: 'Open Chat, Scenes or About without ending the call.',
         parameters: {type: 'object', additionalProperties: false, required: ['view'], properties: {
           view: {type: 'string', enum: ['chat', 'workspace', 'help']}}}},
       {name: 'change_setting', description: 'Move the call to another scene when the user asks to go there. '
@@ -45,7 +45,7 @@ export function appSessionTools({voices, scenes, help = false, settingsLocked = 
     {name: 'open_view', description: 'Open a part of the AmphionLive app the user is looking at: chat (the conversation), '
       + 'workspace (the Scenes page, 场景: what a call starts with), settings (section frontend, the audio front end: voice '
       + 'model, voice, audio; backend, the agent backend: the agent that does delegated work and how to install it; '
-      + 'account: keys, call history, devices) or Info. '
+      + 'account: keys, call history, devices) or help (the About page). '
       + 'The call goes on while another part is open. Use it when the user asks to go to, open or show one of them.',
     parameters: {type: 'object', additionalProperties: false, required: ['view'], properties: {
       view: {type: 'string', enum: VIEWS}, section: {type: 'string', enum: SETTINGS_SECTIONS, description: 'settings only'}}}},
@@ -62,14 +62,14 @@ export function appSessionTools({voices, scenes, help = false, settingsLocked = 
       + 'delegate it and stay here.',
     parameters: {type: 'object', additionalProperties: false, required: ['name', 'value'], properties: {
       name: {type: 'string', enum: SETTINGS}, value: {type: 'string'}}}},
-    {name: 'read_help', description: 'Read the Help entry on a feature of AmphionLive and open it on the Info page, so '
+    {name: 'read_help', description: 'Read the About entry on a feature of AmphionLive and open it on the About page, so '
       + 'the user sees it while you talk. Call it for every question about the app, before you answer. The language topic '
       + `explains the interface language selector. Topics: ${HELP_TOPICS.join(', ')} (duplex: what a full-duplex model is; `
       + 'scenes: what a call can start with, and the ones there are). Then answer briefly, in your own words, from the '
-      + 'returned `say`; the Info page, now open, has the details.',
+      + 'returned `say`; the About page, now open, has the details.',
     parameters: {type: 'object', additionalProperties: false, required: ['topic', 'lang'], properties: {
       topic: {type: 'string', enum: HELP_TOPICS}, lang}}},
-  ].filter(tool => help || tool.name !== 'read_help'); // read_help: only while the Info page is in the call
+  ].filter(tool => help || tool.name !== 'read_help'); // read_help: only while the About page is in the call
 }
 
 /**

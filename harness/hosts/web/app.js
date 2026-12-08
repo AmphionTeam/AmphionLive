@@ -373,7 +373,6 @@ function applyLayoutPreferences() {
 async function boot() {
   document.documentElement.lang = language;
   translatePage(messages(PAGE_TEXT));
-  renderBenchmarks($('infoBenchmarkCharts'), messages(PAGE_TEXT));
   // Switching reloads the page, which would drop a call in progress.
   mountLanguageMenu($('languageButton'), $('languageList'), {beforeSwitch: () => {
     if (!call) return true;
@@ -2271,8 +2270,8 @@ function localAgentLine(agent) {
  */
 function helpContext(language) {
   return language === 'zh'
-    ? `用户正在看 AmphionLive 的帮助页面，问的是这个应用。帮助的主题：\n${helpIndex('zh')}\n每个关于本应用的问题，都先用 read_help 打开最相关的主题：它会在页面上打开这个主题，让用户边听边看，并返回要说的内容。然后根据返回的 say 用自己的话简短回答。没有合适的主题时，直接简短回答。`
-    : `The user is on the Help page of AmphionLive and asks about the app. Help's topics:\n${helpIndex('en')}\n`
+    ? `用户正在看 AmphionLive 的「关于」页面，问的是这个应用。页面主题：\n${helpIndex('zh')}\n每个关于本应用的问题，都先用 read_help 打开最相关的主题：它会在页面上打开这个主题，让用户边听边看，并返回要说的内容。然后根据返回的 say 用自己的话简短回答。没有合适的主题时，直接简短回答。`
+    : `The user is on the About page of AmphionLive and asks about the app. Topics:\n${helpIndex('en')}\n`
       + 'For every question about the app, first call read_help with the topic that fits: it opens that topic on the page, '
       + 'so the user sees it as you talk, and returns what to say. Then answer briefly, in your own words, from its say. '
       + 'If no topic fits, answer briefly yourself.';
@@ -4792,7 +4791,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v122';
+const WEB_VERSION = 'v123';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
@@ -5406,9 +5405,13 @@ function wireNav() {
   $('backendChip').addEventListener('click', () => openTokens('backend'));
 }
 
-/** Help: the topics the voice model's read_help also reads (locales/help.js), with an index beside them. */
+/** About topics stay in sync with the voice model's read_help entries. */
 function wireHelp() {
   const lang = language === 'zh-CN' ? 'zh' : 'en';
+  const t = messages(PAGE_TEXT);
+  const supplement = $('aboutSupplement').content.cloneNode(true);
+  translatePage(t, supplement);
+  renderBenchmarks(supplement.getElementById('infoBenchmarkCharts'), t);
   $('helpIndex').replaceChildren(...HELP_TOPICS.map(topic => {
     const link = document.createElement('a');
     link.href = `#help-${topic}`;
@@ -5427,7 +5430,8 @@ function wireHelp() {
     section.tabIndex = -1;
     const heading = document.createElement('h2');
     heading.textContent = title;
-    section.append(heading, ...helpBlocks(text));
+    const supplementalSections = supplement.querySelectorAll(`[data-about-topic="${topic}"]`);
+    section.append(heading, ...helpBlocks(text), ...supplementalSections);
     return section;
   }));
 }

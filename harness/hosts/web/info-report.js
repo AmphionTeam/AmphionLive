@@ -37,7 +37,7 @@ function element(tag, className, text) {
 export function renderBenchmarks(root, t) {
   for (const {title, max, digits, entries} of BENCHMARKS) {
     const panel = element('section', 'benchmark-panel');
-    panel.append(element('h3', '', t(title)));
+    panel.append(element('h4', '', t(title)));
     const data = element('dl', 'benchmark-data');
     for (const [name, value] of entries) {
       const row = element('div', 'benchmark-row');

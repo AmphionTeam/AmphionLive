@@ -1,6 +1,5 @@
-.report-info { display: grid; gap: 32px; max-width: 1120px; margin: 0 auto 30px; width: 100%; }
-.report-section { min-width: 0; }
-.report-section > h2 { margin: 0 0 6px; font-size: clamp(19px, 3vw, 24px); font-weight: 650; }
+.report-section { min-width: 0; margin-block-start: 22px; padding-block-start: 17px; border-top: 1px solid var(--line); }
+.report-section > h3 { margin: 0 0 6px; font-size: 17px; font-weight: 650; }
 .report-section > p { margin: 0 0 14px; max-width: 80ch; color: var(--muted); font-size: 15px; line-height: 1.55; }
 .report-figure { margin: 0; padding: clamp(12px, 2.2vw, 22px); border: 1px solid var(--line); border-radius: 18px;
   background: var(--surface); }
@@ -19,7 +18,7 @@
 .timeline-legend li { display: flex; align-items: center; gap: 6px; }
 .timeline-legend li::before { content: ""; width: 16px; height: 11px; border: 1px solid var(--lane-ink); border-radius: 3px;
   background: var(--lane-surface); }
-.timeline h3 { margin: 0 0 10px; font-size: 16px; font-weight: 650; }
+.timeline h4 { margin: 0 0 10px; font-size: 16px; font-weight: 650; }
 .timeline-grid { --lane-height: 64px; display: grid; grid-template-columns: var(--label-width) minmax(0, 1fr);
   grid-auto-rows: var(--lane-height); margin-bottom: 6px; position: relative; }
 .track-name { display: flex; justify-content: flex-end; align-items: center; padding-inline: 6px 12px;
@@ -75,12 +74,11 @@
 .harness-examples figcaption { padding-top: 6px; color: var(--muted); font-size: 13px; }
 
 @media (max-width: 640px) {
-  .report-info { gap: 23px; }
   .architecture-outputs, .harness-examples { grid-template-columns: minmax(0, 1fr); }
 }
 
 .report-sample { margin-top: 15px; }
-.report-figure > h3 { margin: 0 0 6px; font-size: 16px; font-weight: 650; }
+.report-figure > h4 { margin: 0 0 6px; font-size: 16px; font-weight: 650; }
 .sample-description, .capsule-note { margin: 0 0 11px; color: var(--muted); font-size: 14px; line-height: 1.55; }
 .sample-playback { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; }
 .sample-playback audio { width: min(100%, 440px); }
@@ -106,7 +104,7 @@
 
 .benchmark-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .benchmark-panel { min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 11px; }
-.benchmark-panel h3 { margin: 0 0 7px; font-size: 13px; font-weight: 650; }
+.benchmark-panel h4 { margin: 0 0 7px; font-size: 13px; font-weight: 650; }
 .benchmark-data { margin: 0; }
 .benchmark-row { display: grid; grid-template-columns: clamp(97px, 34%, 154px) minmax(0, 1fr);
   gap: 8px; min-height: 23px; align-items: center; font-size: 12px; color: var(--muted); }
@@ -118,7 +116,7 @@
 .benchmark-row[data-amphion] .benchmark-bar { background: #2b4c7e; }
 
 .report-links { display: flex; flex-wrap: wrap; gap: 7px 18px; }
-.report-info a { text-underline-offset: .22em; }
+.report-section a { text-underline-offset: .22em; }
 .deployment-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .deployment-table :is(th, td) { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: start; }
 .deployment-table th { font-weight: 600; }

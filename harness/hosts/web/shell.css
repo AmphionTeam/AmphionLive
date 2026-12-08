@@ -593,17 +593,17 @@ button.suggestion-status:hover { border-color: var(--danger); background: #FDECE
 
 /* ---------------------------------------------------------------- help */
 
-.help-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 32px; align-items: start; }
+.help-layout { display: grid; grid-template-columns: clamp(165px, 19%, 220px) minmax(0, 1fr); gap: 32px; align-items: start; }
 .help-index { position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px; padding-top: 4px; }
 .help-index a { padding: 7px 12px; border-radius: 8px; color: var(--muted); font-size: 14px; text-decoration: none; }
 .help-index a:hover { background: var(--raised); color: var(--text); }
-.help-topics { display: flex; flex-direction: column; gap: 12px; max-width: 720px; }
+.help-topics { display: flex; flex-direction: column; gap: 12px; max-width: 1120px; min-width: 0; }
 .help-topic { padding: 18px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); scroll-margin-top: 16px; }
-.help-topic h2 { margin: 0 0 6px; font-size: 17px; font-weight: 650; }
-.help-topic :is(p, ul) { margin: 0; color: var(--text-2); font-size: 15px; line-height: 1.7; }
-.help-topic :is(p, ul) + :is(p, ul) { margin-top: 10px; }
-.help-topic ul { padding-left: 22px; }
-.help-topic li + li { margin-top: 4px; }
+.help-topic > h2 { margin: 0 0 6px; font-size: 17px; font-weight: 650; }
+.help-topic > :is(p, ul) { margin: 0; color: var(--text-2); font-size: 15px; line-height: 1.7; }
+.help-topic > :is(p, ul) + :is(p, ul) { margin-top: 10px; }
+.help-topic > ul { padding-left: 22px; }
+.help-topic > ul > li + li { margin-top: 4px; }
 .help-topic[data-active] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .help-topic:focus-visible { outline: none; }
 
