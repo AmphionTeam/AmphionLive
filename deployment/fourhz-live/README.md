@@ -50,3 +50,7 @@ under 管理控制台 → 运行 → FourHz Live. Gateway admin-only endpoints `
 and `/admin/public-history` read the JSONL file with auditing. Anonymous/public service
 credentials cannot access those endpoints. Implementation is in the sibling liveCode
 repository and its deployed gateway release, with backups of patched files.
+
+### Public browser entry packaging
+
+Before activating a staged public release, run `node scripts/build-user-app.mjs <staged harness/hosts/user directory>` with the existing esbuild dependency installed. This bundles the exact staged browser modules into a content-hashed ESM file and updates only its HTML module entry. Keep the source modules, audio worklets, voice samples and previous bundles: their URLs remain in use by existing tabs and worklets resolve relative to the bundle in the same `/app/` directory. Upload the new bundle before switching `index.html`; invalidate only the cached public HTML on Singapore nodes after activation. Roll back by restoring the previous HTML entry. No service restart or active WebSocket interruption is required.
