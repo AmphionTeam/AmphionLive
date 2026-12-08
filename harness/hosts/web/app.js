@@ -25,7 +25,7 @@ import {rememberMode, restoreMode} from './mode-prefs.js';
 import {language, messages, mountLanguageMenu, translatePage} from './i18n.js';
 import PAGE_TEXT from './locales/page.js';
 import APP_TEXT from './locales/app.js';
-import {configurePublicDemo, publicDemo, recordPublicEvent} from './public-demo.js';
+import {configurePublicDemo, publicDemo, recordPublicEvent, redirectToFasterPublicSite} from './public-demo.js';
 import {mountSceneMenu, mountSceneTips, sceneGuide} from './scene-picker.js';
 import {loadReportSample, renderBenchmarks} from './info-report.js';
 import {createTrialLimit, FAREWELL_TIMEOUT_MS, TRIAL_FAREWELL, TRIAL_MS} from './trial-limit.js';
@@ -371,6 +371,7 @@ function applyLayoutPreferences() {
 }
 
 async function boot() {
+  if (publicDemo && await redirectToFasterPublicSite()) return;
   document.documentElement.lang = language;
   translatePage(messages(PAGE_TEXT));
   // Switching reloads the page, which would drop a call in progress.
@@ -4797,7 +4798,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v126';
+const WEB_VERSION = 'v127';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
