@@ -2,49 +2,6 @@ import {configureWorkspaces} from './workspace-preview.js';
 
 export const publicDemo = document.documentElement.hasAttribute('data-fourhz-public');
 
-// Only the bare, top-level .ai entry may switch origins. Query strings and fragments can carry app state.
-export async function redirectToFasterPublicSite() {
-  if (location.hostname !== 'live.fourhz.ai' || location.pathname !== '/app/' ||
-      location.search || location.hash || window.top !== window) return false;
-
-  // Derive the sibling domain at runtime so the serving proxy's static link rewrites cannot alter it.
-  const mainland = new URL(location.href);
-  mainland.hostname = mainland.hostname.replace(/\.ai$/, '.cn');
-  if (mainland.hostname === location.hostname) return false;
-  const entries = [location.href, mainland.href];
-  const probes = entries.map(() => new Image());
-  const sample = Date.now().toString(36);
-  const winner = await new Promise(resolve => {
-    const deadline = setTimeout(() => finish(), 2500);
-    let failures = 0;
-    function finish(entry) {
-      clearTimeout(deadline);
-      for (const probe of probes) {
-        probe.onload = null;
-        probe.onerror = null;
-        probe.removeAttribute('src');
-      }
-      resolve(entry);
-    }
-
-    for (const [index, entry] of entries.entries()) {
-      const probe = probes[index];
-      const url = new URL('icons/icon.svg', entry);
-      url.searchParams.set('probe', sample);
-      probe.referrerPolicy = 'no-referrer';
-      probe.onload = () => finish(entry);
-      probe.onerror = () => {
-        failures += 1;
-        if (failures === probes.length) finish();
-      };
-      probe.src = url.href;
-    }
-  });
-  if (winner !== mainland.href) return false;
-  location.replace(winner);
-  return true;
-}
-
 export async function configurePublicDemo() {
   if (location.hostname === 'live.fourhz.ai') {
     const response = await fetch('/user/bootstrap', {method: 'POST', credentials: 'same-origin', cache: 'no-store'});
