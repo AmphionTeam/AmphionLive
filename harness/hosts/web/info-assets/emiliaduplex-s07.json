@@ -1,0 +1,128 @@
+{
+  "id": "s07_tools_paper",
+  "duration": 36.256,
+  "segments": [
+    {
+      "ch": "user",
+      "start": 1.22,
+      "end": 5.06,
+      "text": "Here's a three sum problem, I pasted it, just write the Python for it.",
+      "kind": "speech"
+    },
+    {
+      "ch": "asst",
+      "start": 5.86,
+      "end": 6.58,
+      "text": "On it.",
+      "kind": "speech"
+    },
+    {
+      "ch": "asst",
+      "start": 10.1,
+      "end": 14.74,
+      "text": "Writing the two-pointer solution and checking it on the sample input.",
+      "kind": "speech"
+    },
+    {
+      "ch": "asst",
+      "start": 17.78,
+      "end": 23.416,
+      "text": "Done, it sorts the list and uses two pointers, skipping duplicates, and the sample gives the two expected triplets. Code is on screen.",
+      "kind": "truncated"
+    },
+    {
+      "ch": "user",
+      "start": 22.616,
+      "end": 25.216,
+      "text": "What's the schedule for bus route 23?",
+      "kind": "speech"
+    },
+    {
+      "ch": "asst",
+      "start": 26.016,
+      "end": 28.736,
+      "text": "Let me check.",
+      "kind": "speech"
+    },
+    {
+      "ch": "asst",
+      "start": 28.736,
+      "end": 36.256,
+      "text": "Route 23 has buses at eight to Central Station, nine to City Park, and ten to the Museum.",
+      "kind": "speech"
+    },
+    {
+      "ch": "backend",
+      "start": 9.59,
+      "end": 12.59,
+      "text": "progress: Writing a sort plus two-pointer solution in three_sum.py and checking it against the sample input.",
+      "kind": "speech"
+    },
+    {
+      "ch": "backend",
+      "start": 16.96,
+      "end": 19.96,
+      "text": "result: Done: a sort and two-pointer three sum that skips duplicates, and it returns the expected two triplets for the sample. ```python def three_sum(nums): \"\"\" Finds all unique triplets in the given list t…",
+      "kind": "speech"
+    },
+    {
+      "ch": "backend",
+      "start": 27.766,
+      "end": 30.766,
+      "text": "tool result: {\"status\":\"success\",\"data\":{\"route_number\":\"23\",\"schedule\":[{\"time\":\"08:00 AM\",\"destination\":\"Central Station\"},{\"time\":\"09:00 AM\",\"destination\":\"City Park\"},{\"time\":\"10:00 AM\",\"destination\":\"Museum\"…",
+      "kind": "speech"
+    }
+  ],
+  "events": [
+    {
+      "t": 1.661,
+      "type": "paste",
+      "label": "Pasted text"
+    },
+    {
+      "t": 5.86,
+      "type": "decision",
+      "label": "Reply starts"
+    },
+    {
+      "t": 5.86,
+      "type": "delegate",
+      "label": "delegate(new)"
+    },
+    {
+      "t": 9.59,
+      "type": "progress",
+      "label": "Backend progress"
+    },
+    {
+      "t": 16.96,
+      "type": "result",
+      "label": "Backend result"
+    },
+    {
+      "t": 22.616,
+      "type": "interrupt",
+      "label": "User barge-in"
+    },
+    {
+      "t": 23.416,
+      "type": "yield",
+      "label": "Assistant yields"
+    },
+    {
+      "t": 26.016,
+      "type": "decision",
+      "label": "Reply starts"
+    },
+    {
+      "t": 26.016,
+      "type": "tool",
+      "label": "Tool call: get_bus_schedule"
+    },
+    {
+      "t": 27.766,
+      "type": "result",
+      "label": "Tool result (get_bus_schedule)"
+    }
+  ]
+}

@@ -7,7 +7,7 @@ const source = fileURLToPath(new URL('../harness/hosts/web/', import.meta.url));
 const output = resolve(process.argv[2]);
 await mkdir(output);
 for (const entry of await readdir(source, {withFileTypes: true})) {
-  if (entry.isDirectory() && ['fonts', 'icons', 'locales', 'scenes'].includes(entry.name)
+  if (entry.isDirectory() && ['fonts', 'icons', 'info-assets', 'locales', 'scenes'].includes(entry.name)
       || entry.isFile() && /\.(?:css|js|webmanifest)$/.test(entry.name) && !/^(?:api-guide|device)/.test(entry.name)) {
     await cp(join(source, entry.name), join(output, entry.name), {recursive: entry.isDirectory()});
   }

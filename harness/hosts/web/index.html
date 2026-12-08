@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="wave.css">
   <link rel="stylesheet" href="my-calls.css">
   <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="info.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -60,7 +61,7 @@
     <button type="button" class="nav-item" data-nav="chat"><span data-icon="message-circle"></span><span data-i18n="nav.chat">Chat</span><span id="navCallBadge" class="nav-call" hidden></span></button>
     <button type="button" class="nav-item" data-nav="workspace"><span data-icon="layout-grid"></span><span data-i18n="nav.workspace">Scenes</span></button>
     <button type="button" class="nav-item" data-nav="settings"><span data-icon="settings"></span><span data-i18n="nav.settings">Settings</span></button>
-    <button type="button" class="nav-item" data-nav="help"><span data-icon="circle-help"></span><span data-i18n="nav.help">About</span></button>
+    <button type="button" class="nav-item" data-nav="help"><span data-icon="circle-help"></span><span data-i18n="nav.help">Info</span></button>
   </nav>
 
   <div class="app-main">
@@ -114,14 +115,14 @@
     <div class="chat-hero">
       <p class="ready-eyebrow" data-i18n="ready.eyebrow">AmphionLive-1.0</p>
       <h1 data-i18n="ready.heading">What would you like to talk about?</h1>
-      <div id="homeSceneMenu" class="home-scene-menu" hidden>
-        <button type="button" class="scene-menu-trigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="homeSceneList"></button>
-        <div id="homeSceneList" class="scene-menu-list" role="listbox" aria-label="Scenes" data-i18n-aria-label="ws.title" hidden></div>
-      </div>
       <div id="orbSlot" class="orb-slot orb-slot-hero" aria-hidden="true"></div>
       <button id="start" type="button" class="start-button" aria-label="Start a conversation" data-i18n-aria-label="ready.start">
         <span data-icon="mic"></span><span data-i18n="ready.startShort">Start conversation</span>
       </button>
+      <div id="homeSceneMenu" class="home-scene-menu" hidden>
+        <button type="button" class="scene-menu-trigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="homeSceneList"></button>
+        <div id="homeSceneList" class="scene-menu-list" role="listbox" aria-label="Scenes" data-i18n-aria-label="ws.title" hidden></div>
+      </div>
       <div id="readyNotice" class="notice" role="status" hidden></div>
       <p id="agentReadyStatus" class="note" role="status" hidden></p>
     </div>
@@ -520,10 +521,191 @@
   <section id="view-help" class="view view-page view-help" hidden>
     <header class="page-head">
       <div>
-        <h1 class="page-title" data-i18n="help.title">About</h1>
-        <p class="page-lead" data-i18n="help.lead">Click the button at the bottom right to talk to the voice assistant about this. For example, ask “How do I connect to an agent backend?”</p>
+        <h1 class="page-title" data-i18n="help.title">Info</h1>
+        <p class="page-lead" data-i18n="help.lead">Use the voice button to ask about full-duplex conversation, delegation, or the demo.</p>
       </div>
     </header>
+    <div class="report-info">
+      <section class="report-section" aria-labelledby="info-dataset">
+        <h2 id="info-dataset" data-i18n="info.dataset">EmiliaDuplex dataset</h2>
+        <p data-i18n="info.datasetLead">EmiliaDuplex contains 55.8k generated hours of two-channel dialogue, with 46.5k hours retained after filtering. Its two session families teach full-duplex turn-taking, delegation and tool use.</p>
+        <figure class="report-figure">
+          <div class="timeline-scroll" tabindex="0" role="region" aria-label="EmiliaDuplex session timelines" data-i18n-aria-label="info.timelineRegion">
+            <div class="timeline">
+              <ul class="timeline-legend">
+                <li class="session-user" data-i18n="info.user">User</li>
+                <li class="session-voice" data-i18n="info.voiceLegend">Voice front end / Assistant</li>
+                <li class="session-backend" data-i18n="info.backend">LLM backend</li>
+                <li class="session-filler" data-i18n="info.filler">Backchannel / filler</li>
+              </ul>
+              <h3 data-i18n="info.delegation">Delegation and tool use data</h3>
+              <div class="timeline-grid">
+                <span class="track-name" data-i18n="info.user">User</span>
+                <div class="timeline-track">
+                  <span class="session-event session-user" style="--x:0%;--span:15.4%" data-i18n="info.authBug">“Fix auth bug…”</span>
+                  <span class="session-event session-user" style="--x:49.7%;--span:16%" data-i18n="info.addTests">“Also add tests…”</span>
+                </div>
+                <span class="track-name" data-i18n="info.voiceFront">Voice front end</span>
+                <div class="timeline-track">
+                  <span class="session-event session-voice" style="--x:20%;--span:12.4%" data-i18n="info.onIt">“Sure, on it.”</span>
+                  <span class="session-event session-voice" style="--x:34.2%;--span:15.5%" data-i18n="info.checkingAuth">“Checking auth…”</span>
+                  <span class="session-event session-voice" style="--x:70%;--span:13.2%" data-i18n="info.noted">“Got it, noted.”</span>
+                  <span class="session-event session-voice" style="--x:85.6%;--span:14.4%" data-i18n="info.fixedTested">“Fixed &amp; tested…”</span>
+                </div>
+                <span class="track-name" data-i18n="info.backend">LLM backend</span>
+                <div class="timeline-track">
+                  <span class="session-event session-backend" style="--x:23%;--span:62%" data-i18n="info.asyncTask">Async task execution</span>
+                  <span class="timeline-feedback session-backend" style="--x:33.7%" data-i18n="info.note">Note</span>
+                  <span class="timeline-feedback session-backend" style="--x:85%" data-i18n="info.result">Result</span>
+                </div>
+                <div class="timeline-connections">
+                  <span class="timeline-arrow timeline-arrow-down" style="--x:22%"></span>
+                  <span class="timeline-arrow timeline-arrow-down" style="--x:73%"></span>
+                  <span class="timeline-arrow timeline-arrow-up" style="--x:33.7%"></span>
+                  <span class="timeline-arrow timeline-arrow-up" style="--x:85%"></span>
+                  <span class="timeline-action" style="--x:21%" data-i18n="info.delegateAction">Delegate</span>
+                  <span class="timeline-action" style="--x:72%" data-i18n="info.steer">Steer</span>
+                </div>
+              </div>
+              <div class="timeline-axis" aria-hidden="true">
+                <span style="--x:0%">0 s</span><span style="--x:24.2%">4 s</span><span style="--x:48.5%">8 s</span>
+                <span style="--x:72.7%">12 s</span><span style="--x:97%">16 s</span>
+              </div>
+              <h3 data-i18n="info.spokenQa">Multi-turn spoken QA data</h3>
+              <div class="timeline-grid timeline-qa">
+                <span class="track-name" data-i18n="info.user">User</span>
+                <div class="timeline-track">
+                  <span class="timeline-annotation session-filler" style="--x:30.2%" data-i18n="info.backchannel">Backchannel</span>
+                  <span class="timeline-annotation session-filler" style="--x:90%" data-i18n="info.pause">Mid-turn pause</span>
+                  <span class="session-event session-user" style="--x:0%;--span:14.6%" data-i18n="info.question">Question</span>
+                  <span class="session-event session-filler" style="--x:26.5%;--span:7.5%" data-i18n="info.mmHm">mm-hm</span>
+                  <span class="session-event session-user" style="--x:50.2%;--span:14%" data-i18n="info.interruption">Interruption</span>
+                  <span class="session-event session-user" style="--x:82.3%;--span:5.8%" data-i18n="info.soI">so I</span>
+                  <span class="session-event session-filler" style="--x:89.4%;--span:4%" data-i18n="info.um">um</span>
+                  <span class="session-event session-user" style="--x:94.6%;--span:5.4%" data-i18n="info.want">want…</span>
+                </div>
+                <span class="track-name" data-i18n="info.assistant">Assistant</span>
+                <div class="timeline-track">
+                  <span class="session-event session-voice" style="--x:19.4%;--span:36.4%" data-i18n="info.reply">Reply continues through the backchannel</span>
+                  <span class="session-event session-voice" style="--x:69.1%;--span:11.8%" data-i18n="info.newReply">New reply</span>
+                  <span class="timeline-wait" data-i18n="info.wait">Stay silent / wait</span>
+                </div>
+                <div class="timeline-connections">
+                  <span class="timeline-yield" style="--x:55.8%"><strong data-i18n="info.yield">Yield</strong></span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <figcaption><strong data-i18n="info.figure5">Figure 5</strong> <span data-i18n="info.datasetCaption">The two session families of EmiliaDuplex.</span></figcaption>
+        </figure>
+        <figure id="infoDatasetSample" class="report-figure report-sample">
+          <h3 data-i18n="info.sampleTitle">Data sample · Delegation, pasted text and a tool call</h3>
+          <p class="sample-description" data-i18n="info.sampleDescription">In this synthesized English session, the assistant delegates a coding request, yields when the user interrupts, then calls a tool for the new question. Select a speech span or event marker to inspect it and jump to its time.</p>
+          <div class="sample-playback">
+            <audio controls preload="none" hidden aria-label="Play the sample audio" data-i18n-aria-label="info.samplePlay"></audio>
+            <span class="sample-clock" aria-hidden="true"></span>
+          </div>
+          <p class="sample-status" role="status" data-i18n="info.sampleLoading">Loading the sample timeline…</p>
+          <div class="sample-timeline" tabindex="0" role="region" aria-label="Interactive sample timeline" data-i18n-aria-label="info.sampleRegion">
+            <div class="sample-tracks"></div>
+          </div>
+          <p class="sample-detail" hidden><span class="sample-selection"></span></p>
+          <figcaption><span data-i18n="info.sampleSource">Source</span> <a href="https://emiliaduplex.github.io/#samples" target="_blank" rel="noopener">emiliaduplex.github.io</a> · <code>s07_tools_paper</code></figcaption>
+        </figure>
+      </section>
+
+      <section class="report-section" aria-labelledby="info-model">
+        <h2 id="info-model" data-i18n="info.model">AmphionLive-1.0 architecture</h2>
+        <p data-i18n="info.modelLead">The voice front end processes incoming audio on an 80 ms clock while it speaks. It can keep talking through a backchannel, yield on an interruption, or call a tool without stopping the audio input.</p>
+        <figure class="report-figure architecture">
+          <div class="architecture-inputs">
+            <div class="architecture-block session-user">
+              <span data-i18n="info.userAudio">User audio</span>
+              <strong data-i18n="info.encoder">Nemotron 3.5 streaming audio encoder + projector</strong>
+            </div>
+            <span class="architecture-connector" aria-hidden="true"></span>
+            <div class="architecture-block session-user">
+              <strong data-i18n="info.fusion">Input fusion</strong>
+              <span data-i18n="info.fusionBody">80 ms audio features, previous text tokens and tool response tokens</span>
+            </div>
+            <span class="architecture-connector" aria-hidden="true"></span>
+            <div class="architecture-block session-backend">
+              <strong data-i18n="info.thinker">Qwen LLM Thinker (LoRA)</strong>
+              <span data-i18n="info.thinkerBody">Produces listen (padding), reply text, or a tool call on each frame</span>
+            </div>
+          </div>
+          <div class="architecture-outputs">
+            <div class="architecture-block session-voice">
+              <strong data-i18n="info.talker">Fine-tuned Dots TTS</strong>
+              <span data-i18n="info.talkerBody">Streams assistant audio from reply text.</span>
+            </div>
+            <div class="architecture-block session-filler">
+              <strong data-i18n="info.yieldHead">Audio yield head</strong>
+              <span data-i18n="info.yieldBody">Uses the recent 3 seconds of audio to decide whether the reply should continue or stop.</span>
+            </div>
+            <div class="architecture-block session-backend">
+              <strong data-i18n="info.toolCall">Client tool or delegated task</strong>
+              <span data-i18n="info.toolBody">Audio frames queue while the Thinker writes the call. Tool response tokens go back through input fusion.</span>
+            </div>
+          </div>
+          <ol class="architecture-example" aria-label="Example execution" data-i18n-aria-label="info.example">
+            <li class="session-user" data-i18n="info.authBug">“Fix auth bug…”</li>
+            <li class="session-voice" data-i18n="info.checking">“Checking…”</li>
+            <li class="session-filler" data-i18n="info.cutoff">“Use v2…” · Yield cutoff</li>
+            <li class="session-backend"><code>delegate(…)</code></li>
+            <li class="session-backend" data-i18n="info.toolResponse">Tool response</li>
+            <li class="session-voice" data-i18n="info.fixed">“Fixed.”</li>
+          </ol>
+          <figcaption><strong data-i18n="info.figure2">Figure 2</strong> <span data-i18n="info.modelCaption">Architecture of AmphionLive-1.0.</span></figcaption>
+        </figure>
+      </section>
+
+      <section class="report-section" aria-labelledby="info-benchmarks">
+        <h2 id="info-benchmarks" data-i18n="info.benchmarks">Benchmark comparisons</h2>
+        <figure class="report-figure">
+          <div class="benchmark-grid" id="infoBenchmarkCharts"></div>
+          <figcaption><strong data-i18n="info.figure1">Figure 1</strong> <span data-i18n="info.benchmarkCaption">AmphionLive-1.0-9B and reference systems. † Published values use their source protocols.</span></figcaption>
+        </figure>
+      </section>
+
+      <section class="report-section" aria-labelledby="info-harness">
+        <h2 id="info-harness" data-i18n="info.harness">AmphionLive harness</h2>
+        <p data-i18n="info.harnessLead">The web client supports voice calls, scene selection and configuration. The DeepSeek Harness and Pi integrations add voice to the host’s existing session and retain its tools and permission prompts.</p>
+        <figure class="report-figure">
+          <div class="harness-examples">
+            <figure><a href="info-assets/web_chat.png" target="_blank" rel="noopener" aria-label="Open web chat screenshot" data-i18n-aria-label="info.openWebChat"><img src="info-assets/web_chat.png" alt="" width="1028" height="592" loading="lazy" decoding="async"></a><figcaption data-i18n="info.webChat">Web · Voice chat and delegation</figcaption></figure>
+            <figure><a href="info-assets/web_scenes.png" target="_blank" rel="noopener" aria-label="Open web scenes screenshot" data-i18n-aria-label="info.openWebScenes"><img src="info-assets/web_scenes.png" alt="" width="1028" height="592" loading="lazy" decoding="async"></a><figcaption data-i18n="info.webScenes">Web · Prebuilt scenes</figcaption></figure>
+            <figure><a href="info-assets/dsh.png" target="_blank" rel="noopener" aria-label="Open DeepSeek Harness screenshot" data-i18n-aria-label="info.openDsh"><img src="info-assets/dsh.png" alt="" width="1028" height="592" loading="lazy" decoding="async"></a><figcaption data-i18n="info.dsh">DeepSeek Harness · In-session voice</figcaption></figure>
+            <figure><a href="info-assets/pi.png" target="_blank" rel="noopener" aria-label="Open Pi screenshot" data-i18n-aria-label="info.openPi"><img src="info-assets/pi.png" alt="" width="1028" height="592" loading="lazy" decoding="async"></a><figcaption data-i18n="info.pi">Pi · In-session terminal voice</figcaption></figure>
+          </div>
+          <figcaption><strong data-i18n="info.figure10">Figure 10</strong> <span data-i18n="info.harnessCaption">The AmphionLive harness across web, desktop and terminal.</span></figcaption>
+        </figure>
+      </section>
+      <section class="report-section" aria-labelledby="info-deploy">
+        <h2 id="info-deploy" data-i18n="info.deploy">Models and deployment</h2>
+        <p class="report-links"><a href="https://github.com/AmphionTeam/AmphionLive" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://huggingface.co/AmphionLive" target="_blank" rel="noopener">Hugging Face</a>
+          <a href="https://huggingface.co/datasets/AmphionLive/EmiliaDuplex" target="_blank" rel="noopener" data-i18n="info.datasetLink">EmiliaDuplex dataset</a></p>
+        <div class="report-figure">
+          <h3 data-i18n="info.checkpoints">AmphionLive-1.0 checkpoints</h3>
+          <table class="deployment-table">
+            <thead><tr><th scope="col" data-i18n="info.checkpoint">Checkpoint</th><th scope="col" data-i18n="info.notebook">Demo notebook</th></tr></thead>
+            <tbody>
+              <tr><th scope="row"><a href="https://huggingface.co/AmphionLive/AmphionLive-1.0-0.6B" target="_blank" rel="noopener">0.6B</a> <span data-i18n="info.researchVariant">· Scaling and ablation</span></th><td><a href="https://colab.research.google.com/drive/1Ctn2kKpNwNw8SevvAV_IpPmnAfleW3Nd" target="_blank" rel="noopener">Colab</a></td></tr>
+              <tr><th scope="row"><a href="https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B" target="_blank" rel="noopener">1.7B</a></th><td><a href="https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B" target="_blank" rel="noopener">Colab</a></td></tr>
+              <tr><th scope="row"><a href="https://huggingface.co/AmphionLive/AmphionLive-1.0-4B" target="_blank" rel="noopener">4B</a></th><td><a href="https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_" target="_blank" rel="noopener">Colab</a></td></tr>
+              <tr><th scope="row"><a href="https://huggingface.co/AmphionLive/AmphionLive-1.0-9B" target="_blank" rel="noopener">9B</a></th><td><a href="https://colab.research.google.com/drive/1Ihn_uanQWoD81HnuVD_qUwmzSpUUW55_" target="_blank" rel="noopener">Colab</a></td></tr>
+            </tbody>
+          </table>
+          <dl class="deployment-options">
+            <div><dt data-i18n="info.browser">Browser</dt><dd><a href="https://live.amphiondev.com/app/" target="_blank" rel="noopener" data-i18n="info.browserDemo">Open the AmphionLive hosted demo</a></dd></div>
+            <div><dt data-i18n="info.nvidia">NVIDIA GPU server</dt><dd><a href="https://github.com/AmphionTeam/AmphionLive/tree/main/model_serving#quick-start" target="_blank" rel="noopener" data-i18n="info.serverGuide">Native or SGLang-Omni serving on Linux</a></dd></div>
+            <div><dt>Apple Silicon</dt><dd><a href="https://github.com/AmphionTeam/AmphionLive/tree/main/mac" target="_blank" rel="noopener" data-i18n="info.macGuide">Run 1.7B, 4B, or 9B locally with MLX</a></dd></div>
+          </dl>
+          <p class="capsule-note" data-i18n="info.otherProviders">The agent plugins also support OpenAI Realtime and Qwen Audio Realtime (DashScope) as voice front ends.</p>
+        </div>
+      </section>
+    </div>
     <div class="help-layout">
       <nav id="helpIndex" class="help-index" aria-label="Topics" data-i18n-aria-label="help.topics"></nav>
       <div id="helpTopics" class="help-topics"></div>

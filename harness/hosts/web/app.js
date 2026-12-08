@@ -27,6 +27,7 @@ import PAGE_TEXT from './locales/page.js';
 import APP_TEXT from './locales/app.js';
 import {configurePublicDemo, publicDemo, recordPublicEvent} from './public-demo.js';
 import {mountSceneMenu, mountSceneTips, sceneGuide} from './scene-picker.js';
+import {loadReportSample, renderBenchmarks} from './info-report.js';
 import {createTrialLimit, FAREWELL_TIMEOUT_MS, TRIAL_FAREWELL, TRIAL_MS} from './trial-limit.js';
 
 const $ = id => document.getElementById(id);
@@ -372,6 +373,7 @@ function applyLayoutPreferences() {
 async function boot() {
   document.documentElement.lang = language;
   translatePage(messages(PAGE_TEXT));
+  renderBenchmarks($('infoBenchmarkCharts'), messages(PAGE_TEXT));
   // Switching reloads the page, which would drop a call in progress.
   mountLanguageMenu($('languageButton'), $('languageList'), {beforeSwitch: () => {
     if (!call) return true;
@@ -4790,7 +4792,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v121';
+const WEB_VERSION = 'v122';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
@@ -5441,8 +5443,14 @@ function helpBlocks(text) {
   });
 }
 
+let reportSampleLoaded = false;
+
 function openHelp(topic) {
   if (view !== 'help') show('help');
+  if (!reportSampleLoaded) {
+    reportSampleLoaded = true;
+    loadReportSample($('infoDatasetSample'), messages(PAGE_TEXT));
+  }
   if (!topic) return;
   const section = $(`help-${topic}`);
   for (const other of document.querySelectorAll('.help-topic[data-active]')) delete other.dataset.active;

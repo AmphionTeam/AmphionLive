@@ -17,6 +17,7 @@
 
 import {language, messages} from './i18n.js';
 import TEXT from './locales/workspace-preview.js';
+import {STARTER_SCENES} from './starter-scenes.js';
 
 const t = messages(TEXT);
 
@@ -109,13 +110,15 @@ export async function loadDemoWorkspaces() {
     if (!response.ok) return;
     const data = await response.json();
     if ((!transport.previewUrl && !Number.isInteger(data.preview_port)) || !Array.isArray(data.workspaces)) return;
+    const workspaces = transport.publicDemo ? STARTER_SCENES.map(name => data.workspaces.find(w => w.name === name)).filter(Boolean)
+      : data.workspaces;
     const lines = list => (Array.isArray(list) ? list.filter(line => typeof line === 'string') : []);
     const loaded = {
       origin: transport.previewUrl ? location.origin : `${location.protocol}//${location.hostname}:${data.preview_port}`,
       autoApprove: data.auto_approve === true,
       readOnly: transport.publicDemo || data.read_only === true,
       canAdd: !transport.publicDemo && data.can_add === true,
-      byName: new Map(data.workspaces.filter(w => !transport.publicDemo || w.name !== 'drwuz').map((w, order) => {
+      byName: new Map(workspaces.map((w, order) => {
         const say = text => fourHzText(w.name, text, 'Four Hertz');
         const label = text => fourHzText(w.name, text, BRAND_SHOWN());
         const voice = list => {
