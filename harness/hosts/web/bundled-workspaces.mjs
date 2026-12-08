@@ -26,8 +26,7 @@ import {basename, dirname, extname, join, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {matchLanguage, messages} from './i18n.js';
 import API_TEXT from './locales/control-api.js';
-
-const names = ['fourhz', 'robot-yard', 'voice-cloning', 'blank'];
+import {STARTER_SCENES} from './starter-scenes.js';
 const seeds = fileURLToPath(new URL('../../../demos/workspaces/', import.meta.url));
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -232,7 +231,7 @@ export async function openBundledWorkspaces(options = {}) {
   });
   if (!manifest) return undefined; // The web directory can also be copied alone.
   const catalog = JSON.parse(manifest);
-  const workspaces = names.map(name => catalog.find(entry => entry.name === name));
+  const workspaces = STARTER_SCENES.map(name => catalog.find(entry => entry.name === name));
   if (workspaces.includes(undefined)) throw new Error('The bundled workspace catalog is missing a starter.');
   const entries = new Map(await Promise.all(workspaces.map(async workspace => {
     const root = await realpath(join(seeds, workspace.name));

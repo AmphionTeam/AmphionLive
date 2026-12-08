@@ -25,6 +25,10 @@ import {rememberMode, restoreMode} from './mode-prefs.js';
 import {language, messages, mountLanguageMenu, translatePage} from './i18n.js';
 import PAGE_TEXT from './locales/page.js';
 import APP_TEXT from './locales/app.js';
+import {configurePublicDemo, publicDemo, recordPublicEvent} from './public-demo.js';
+import {mountSceneMenu, mountSceneTips, sceneGuide} from './scene-picker.js';
+import {loadReportSample, renderBenchmarks} from './info-report.js';
+import {createTrialLimit, FAREWELL_TIMEOUT_MS, TRIAL_FAREWELL, TRIAL_MS} from './trial-limit.js';
 
 const $ = id => document.getElementById(id);
 const tr = messages(APP_TEXT);
@@ -37,10 +41,12 @@ const PREFS = {promptLanguage: 'livecode.app.promptLanguage', voice: 'livecode.a
   mode: 'livecode.app.mode', agent: 'livecode.app.agent', labs: 'livecode.app.labs', details: 'livecode.app.details',
   voiceprint: 'livecode.app.voiceprint', execution: 'livecode.app.execution', serverAgent: 'livecode.app.serverAgent',
   demoDelegate: 'livecode.app.demoDelegate', liveCaptions: 'livecode.app.liveCaptions', host: 'livecode.app.backendHost',
-  orbLook: 'livecode.app.orbLook',
+  orbLook: 'livecode.app.orbLook', hideConnectionBadges: 'livecode.app.hideConnectionBadges',
+  homeScenePicker: 'livecode.app.homeScenePicker', autoHideConversation: 'livecode.app.autoHideConversation',
   serviceTab: 'livecode.app.serviceTab', serviceLang: 'livecode.app.serviceLang', serviceStore: 'livecode.app.serviceStore',
   appTools: 'livecode.app.appTools', workspaceTab: 'livecode.app.workspaceTab', prompts: 'livecode.app.serverPrompts',
   scene: 'livecode.app.scene'};
+const PUBLIC_PREFS = new Set([PREFS.scene, PREFS.serviceTab, PREFS.serviceStore, PREFS.serviceLang, PREFS.workspaceTab]);
 const LOGIN_ERRORS = {
   expired: tr('login.expired'),
   identity: tr('login.identity'),
@@ -58,6 +64,7 @@ const QUEUE_LIMIT_MS = 10 * 60 * 1000;
 
 const pref = {
   get(key) {
+    if (publicDemo && !PUBLIC_PREFS.has(key)) return '';
     try {
       return localStorage.getItem(key) ?? '';
     } catch {
@@ -65,6 +72,7 @@ const pref = {
     }
   },
   set(key, value) {
+    if (publicDemo && !PUBLIC_PREFS.has(key)) return;
     try {
       if (value) localStorage.setItem(key, value);
       else localStorage.removeItem(key);
@@ -83,7 +91,7 @@ const sessionHooks = [];
  * (sessionPlan, so the Configuration tab shows them), after the workspace's own; extras and query are read as each
  * call connects. Kept cheap and without side effects: plans are made for every render of the Configuration tab. */
 export function onSessionStart(hook) {
-  sessionHooks.push(hook);
+  if (!publicDemo) sessionHooks.push(hook);
 }
 
 /** For a deployment's modules: the signed-in account this page uses. */
@@ -95,6 +103,13 @@ let voice = pref.get(PREFS.voice) || 'serena';
 let orb; // the crystal orb (orb.js): the chat page's start button and the call's one visual
 let previewOn = false; // preview mode: the call's page fills the area beside the conversation
 let previewFull = false; // and the conversation hidden: the page alone, with subtitles
+const scenePickerDefault = document.documentElement.hasAttribute('data-home-scene-picker');
+const hideConversationDefault = document.documentElement.hasAttribute('data-auto-hide-conversation');
+const showSceneTips = document.documentElement.hasAttribute('data-scene-tips');
+const homeScenePicker = () => scenePickerDefault || pref.get(PREFS.homeScenePicker) === '1';
+const autoHideConversation = () => hideConversationDefault || pref.get(PREFS.autoHideConversation) === '1';
+let sceneMenu;
+let showTips;
 let settingsTab = 'frontend';
 let controlOk = false;
 let controlChecked = false; // the token from the Local setup link has been tried (setupControl)
@@ -108,7 +123,7 @@ let voiceprintView;
 let controlView; // 本机配置: only with serve.mjs on this computer and its #control=<token> link
 let controlApi; // its requests (control.js), also to the coding agents here that take delegated tasks (local-agents.mjs)
 const controlFresh = /(?:^#|&)control=/.test(location.hash); // opened from the link serve.mjs printed
-const controlToken = takeControlToken();
+const controlToken = publicDemo ? undefined : takeControlToken();
 let preview; // the demo workspace view in a call (workspace-preview.js); shows nothing outside a demo server
 let readyPreview; // the same on the start screen, for the workspace picked there
 let bundledScene; // the selected starter workspace, independent of remote-agent selection
@@ -141,6 +156,9 @@ const params = new URLSearchParams(location.search);
 // ---------------------------------------------------------------- views
 
 function show(next) {
+  if (publicDemo && NAV_OF[next] === 'settings') return;
+  if (next === 'workspace' && homeScenePicker()) return goChat();
+  if (next !== 'ready') sceneMenu?.close();
   if (view === 'keys' && next !== 'keys') {
     keysEpoch++;
     hideKey();
@@ -339,6 +357,19 @@ function loginError(text) {
 
 // ---------------------------------------------------------------- boot
 
+function applyLayoutPreferences() {
+  const badgesHidden = publicDemo || pref.get(PREFS.hideConnectionBadges) === '1';
+  const scenePicker = homeScenePicker();
+  document.documentElement.toggleAttribute('data-hide-connection-badges', badgesHidden);
+  document.documentElement.toggleAttribute('data-scene-picker-enabled', scenePicker);
+  $('hideConnectionBadges').checked = badgesHidden;
+  $('homeScenePicker').checked = scenePicker;
+  $('autoHideConversation').checked = autoHideConversation();
+  $('startSummary').hidden = scenePicker;
+  $('homeSceneMenu').hidden = !scenePicker;
+  if (!scenePicker) sceneMenu?.close();
+}
+
 async function boot() {
   document.documentElement.lang = language;
   translatePage(messages(PAGE_TEXT));
@@ -349,6 +380,9 @@ async function boot() {
     return false;
   }});
   mountIcons();
+  sceneMenu = mountSceneMenu($('homeSceneMenu'));
+  if (showSceneTips) showTips = mountSceneTips($('sceneTip'), promptLanguageChoice());
+  applyLayoutPreferences();
   orb = new Orb($('orbCanvas'), orbLook());
   wireOrbLook();
   $('orbButton').addEventListener('click', orbClicked);
@@ -365,10 +399,20 @@ async function boot() {
   wireLogin();
   wireReady();
   wireTalking();
-  wireTokens();
+  if (!publicDemo) wireTokens();
   wireHelp();
   wireWorkspacePage();
   renderInstallGuides();
+  if (publicDemo) {
+    for (const el of document.querySelectorAll('[data-nav="settings"], #view-tokens, #delegationCard, #demoDelegateRow, #frontendChip, #backendChip'))
+      el.inert = true;
+    try {
+      await configurePublicDemo();
+    } catch (error) {
+      loginError(error.message);
+      return;
+    }
+  }
   // The page fills the call area in preview mode: bring it up when the coding agent shows a page.
   preview = new WorkspacePreview($('previewPane'), {sourcePane: $('callSources'), confirmReset: confirmWorkspaceReset, icon,
     onNavigate: () => setPreviewMode(true), onTools: pageToolsChanged});
@@ -406,7 +450,7 @@ async function boot() {
   });
   let restored = 'none';
   await methodsLoaded;
-  if (methods.local) {
+  if (publicDemo || methods.local) {
     auth.useLocal(); // serve.mjs: no gateway, no accounts
     restored = 'local';
   } else {
@@ -423,7 +467,7 @@ async function boot() {
     if (invite) $('inviteName').focus();
   } else {
     afterLogin();
-    if (restored === 'local') setupControl();
+    if (restored === 'local' && !publicDemo) setupControl();
     if (invite) toast(tr('login.alreadySignedIn'), 5000);
   }
 
@@ -500,7 +544,7 @@ function afterLogin() {
   hosted = {enabled: false, state: 'stopped'};
   ({mode, execution} = restoreMode(pref, PREFS));
   loginError('');
-  if (params.get('return') === 'device') {
+  if (!publicDemo && params.get('return') === 'device') {
     const code = params.get('code');
     location.replace(`device/${code ? `?code=${encodeURIComponent(code)}` : ''}`);
     return;
@@ -518,7 +562,7 @@ function afterLogin() {
   const epoch = authEpoch;
   refreshCallsEntry(epoch);
   refreshAgents().then(() => {
-    if (epoch === authEpoch && auth.signedIn && mode === 'delegation' && execution === 'server'
+    if (!publicDemo && epoch === authEpoch && auth.signedIn && mode === 'delegation' && execution === 'server'
         && agentsAvailable && hosted.enabled && !selectedAgent()?.online)
       return hostedAction('POST', {automatic: true});
   });
@@ -529,7 +573,7 @@ function afterLogin() {
 
 /** GET /auth/agents decides whether the mode exists at all: a gateway without it (404) hides the mode. */
 async function refreshAgents({registrationOnly = false} = {}) {
-  if (methods.local) return refreshLocalAgents();
+  if (methods.local && !publicDemo) return refreshLocalAgents();
   if (!auth.signedIn) return;
   const epoch = ++agentsEpoch;
   agentsLoading = true;
@@ -537,7 +581,7 @@ async function refreshAgents({registrationOnly = false} = {}) {
   try {
     const data = await auth.api('GET', '/auth/agents');
     if (epoch !== agentsEpoch || !auth.signedIn) return;
-    const listed = Array.isArray(data.agents) ? data.agents : [];
+    const listed = Array.isArray(data.agents) ? data.agents.filter(agent => !publicDemo || agent.kind === 'server') : [];
     const online = listed.find(agent => agent.kind === 'server' && agent.online);
     // The authenticated gateway registry proves readiness; Docker status adds no evidence for a live Agent.
     const server = online ? {enabled: true, state: 'running', agent_id: online.agent_id}
@@ -647,8 +691,8 @@ function agentState(a) {
  */
 function setMode(next, target = execution, {remember = false} = {}) {
   if (call) return;
-  execution = target;
-  mode = next === 'delegation' && (agentsAvailable || agentsLoading) ? 'delegation' : 'qa';
+  execution = publicDemo ? 'server' : target;
+  mode = (publicDemo || next === 'delegation' && (agentsAvailable || agentsLoading)) ? 'delegation' : 'qa';
   if (remember) rememberMode(pref, PREFS, mode, execution);
   $('serverAgent').checked = mode === 'delegation' && execution === 'server';
   $('modeBlock').hidden = !agentsAvailable && !agentsLoading;
@@ -897,6 +941,7 @@ function sceneLabel() {
 
 /** The chat page's summary: what the next conversation uses, each a way to change it. */
 function renderStartSummary() {
+  if (homeScenePicker()) return renderHomeSceneMenu();
   const chip = (label, value, onclick) => {
     const button = node('button', 'summary-chip');
     button.type = 'button';
@@ -906,6 +951,27 @@ function renderStartSummary() {
   };
   // The voice is set in Settings, and the prompt follows the interface language: only the scene is picked here.
   $('startSummary').replaceChildren(chip(tr('summary.scene'), sceneLabel(), () => show('workspace')));
+}
+
+/** Reuse the same selection callbacks as Scenes, including the default store and delegated workspace rules. */
+function renderHomeSceneMenu() {
+  const target = selectedTarget();
+  const lang = promptLanguageChoice();
+  const items = [{id: 'normal', ...sceneGuide('normal', lang), select: selectPlain}];
+  const readOnly = demoReadOnly();
+  for (const workspace of demoWorkspaces()) {
+    const agent = readOnly ? undefined : agents.find(agent => agent.kind !== 'server' && agent.workspace === workspace.name && agent.online);
+    const details = sceneGuide(workspace.name, lang) ?? {icon: 'monitor', title: workspace.title, description: workspace.tagline || workspace.what};
+    items.push({id: workspace.name, ...details, disabled: !readOnly && (!agent || agent.busy),
+      select: () => selectWorkspace(workspace, agent)});
+  }
+  for (const folder of localWorkspaces()) {
+    items.push({id: folder.name, icon: 'folder', title: folder.title, description: folder.what || shortPath(folder.path),
+      select: () => selectWorkspace(folder)});
+  }
+  if (serviceStores(serviceLanguage(), 'order').length)
+    items.push({id: 'order', ...sceneGuide('order', lang), select: selectService});
+  sceneMenu?.render(items, target.kind === 'service' ? 'order' : target.workspace?.name || 'normal');
 }
 
 // ---------------------------------------------------------------- workspace page
@@ -958,6 +1024,7 @@ function selectedTarget() {
 function pickScene(name) {
   bundledScene = name ? {workspace: name} : undefined;
   pref.set(PREFS.scene, name ?? '');
+  if (publicDemo) recordPublicEvent('scene', {scene: name || 'normal'});
   pref.set(PREFS.serviceTab, '');
 }
 
@@ -972,7 +1039,7 @@ function selectWorkspace(workspace, agent) {
     pickScene(workspace.name);
     readyNotice('');
     renderWorkspacePage();
-    toast(tr('ws.picked', {name: workspace.title}));
+    if (!homeScenePicker()) toast(tr('ws.picked', {name: workspace.title}));
     // A build scene (the blank project, the to-do list ...) is built by the backend: picking one turns delegation on,
     // where a backend is there to do it (never a detour to its settings) and can work in it (the account's own copy;
     // a starter as it ships, as on serve.mjs, is read-only).
@@ -996,9 +1063,10 @@ function selectWorkspace(workspace, agent) {
 function selectService() {
   pickScene();
   // A store's call never hands off (its trained format), so picking one recommends delegation off, as for a game.
-  if (mode === 'delegation' && !call) setDelegation(false);
+  if (!publicDemo && mode === 'delegation' && !call) setDelegation(false);
   pref.set(PREFS.serviceTab, '1');
   drawnStore();
+  if (publicDemo) recordPublicEvent('scene', {scene: 'service'});
   renderWorkspacePage();
 }
 
@@ -1553,7 +1621,8 @@ function renderAgentList() {
 }
 
 async function hostedAction(method, {automatic = false} = {}) {
-  if (hostedPending || call) return;
+  if (publicDemo && (method !== 'POST' || !automatic)) return;
+  if (hostedPending || call && !(publicDemo && !publicNeedsAgent(call.plan.target))) return;
   const server = agents.find(agent => agent.agent_id === hosted.agent_id);
   if (method === 'POST' && server?.busy) {
     hostedError = tr('hosted.inUseRetry');
@@ -1780,7 +1849,7 @@ function wireReady() {
   cloneChip.textContent = tr('clone.chip');
   cloneChip.addEventListener('click', () => selectVoice('clone'));
   chips.append(cloneChip);
-  wireClone();
+  if (!publicDemo) wireClone();
   selectVoice(VOICES.some(v => v.id === voice) || voice === 'clone' ? voice : 'serena');
   $('modeQa').addEventListener('click', selectQaMode);
   $('serverAgent').addEventListener('change', async () => {
@@ -1818,8 +1887,9 @@ function wireReady() {
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || !call) return;
-    call.audio.resumeIfInterrupted();
-    if (call.readyAt) requestWakeLock(call);
+    call.trialLimit?.check();
+    call?.audio.resumeIfInterrupted();
+    if (call?.readyAt) requestWakeLock(call);
   });
   // Some browsers require a user gesture to resume audio after a system interruption.
   document.addEventListener('click', () => call?.audio.resumeIfInterrupted(), {capture: true});
@@ -1831,7 +1901,7 @@ function wireReady() {
  * choice is remembered like the settings' own. Off: plain calls (the scene stays as chosen).
  */
 async function setDelegation(on) {
-  if (call) return;
+  if (publicDemo || call) return;
   if (!on) {
     pref.set(PREFS.serverAgent, 'off');
     setMode('qa', execution, {remember: true});
@@ -1859,6 +1929,7 @@ async function setDelegation(on) {
 }
 
 function selectVoice(id) {
+  if (publicDemo && id !== 'serena') return;
   voice = id;
   renderStartSummary();
   pref.set(PREFS.voice, id);
@@ -1938,6 +2009,7 @@ function wantOpus() {
 }
 
 function serverUrl() {
+  if (publicDemo) return defaultServerUrl(location);
   const typed = pref.get(PREFS.server);
   if (!typed) return defaultServerUrl(location);
   try {
@@ -1956,6 +2028,53 @@ function serverUrl() {
  * Starts a call to what Workspace has selected. `stay`: from the dock on another page, which stays in sight. `plain`:
  * a plain voice call instead, with no scene and no delegation (the orb on Settings, Help and the other pages).
  */
+let preparingPublicAgent;
+let publicStartPending = false;
+
+function publicNeedsAgent(target) {
+  return target.kind !== 'service' && target.workspace?.name !== 'robot-yard';
+}
+
+function preparePublicAgent() {
+  preparingPublicAgent ??= (async () => {
+    await refreshAgents();
+    if (!selectedAgent()?.online) await hostedAction('POST', {automatic: true});
+    const agent = selectedAgent();
+    if (agent?.busy) throw new Error(tr('start.targetBusy'));
+    if (!agent?.online) throw new Error(tr('start.targetOffline'));
+  })().finally(() => { preparingPublicAgent = undefined; });
+  return preparingPublicAgent;
+}
+
+async function startPublicCall(target, stay) {
+  if (publicStartPending) return;
+  if (!publicNeedsAgent(target)) {
+    if (target.kind !== 'service' || target.store) startCallWith(sessionPlan(target), {stay});
+    return;
+  }
+  const audio = new AudioIO();
+  try {
+    audio.unlock();
+  } catch {
+    readyNotice(tr('start.audioFailed'), 'error');
+    return;
+  }
+  publicStartPending = true;
+  readyNotice(tr('start.checkingBackend'));
+  try {
+    await preparePublicAgent();
+    const plan = sessionPlan(target);
+    if (!plan.computer) throw new Error(tr('start.targetOffline'));
+    startCallWith(plan, {stay, audio});
+  } catch (error) {
+    audio.stop();
+    readyNotice(error.message, 'error');
+    if (stay) toast(error.message);
+  } finally {
+    publicStartPending = false;
+  }
+}
+
 function startCall({stay = false, plain = false, help = false, retried = false, rechecked = false} = {}) {
   if (call) return;
   if (voice === 'clone' && !clone) {
@@ -1964,6 +2083,7 @@ function startCall({stay = false, plain = false, help = false, retried = false, 
     return readyNotice(tr('clone.needSampleNotice'), 'error');
   }
   const target = plain ? {kind: 'plain', voiceOnly: true, help} : selectedTarget();
+  if (publicDemo) return startPublicCall(target, stay);
   const sceneAgent = target.kind === 'demo' && demoReadOnly() && mode === 'delegation' ? selectedAgent() : null;
   if (sceneAgent !== null && (!sceneAgent || !sceneAgent.online && !sceneAgent.busy) && !rechecked) {
     // The switch says delegate but the page last heard the backend as missing or offline: ask again (and reconnect a
@@ -2066,7 +2186,8 @@ function sessionPlan(target = selectedTarget()) {
       greeting: false};
   }
   // A plain call delegates when the switch in Chat says so; one from the orb on another page (voiceOnly) never does.
-  const callMode = target.kind === 'plain' ? target.voiceOnly ? 'qa' : mode
+  const usePublicAgent = publicDemo && publicNeedsAgent(target);
+  const callMode = publicDemo ? (usePublicAgent ? 'delegation' : 'qa') : target.kind === 'plain' ? target.voiceOnly ? 'qa' : mode
     : target.kind === 'demo' && demoReadOnly() ? mode : 'delegation';
   let agent;
   let computer;
@@ -2089,9 +2210,10 @@ function sessionPlan(target = selectedTarget()) {
     // On the starters (demoReadOnly) the Delegation switch decides; picking a scene only recommends a value. On, the
     // backend takes hand-offs in the scene's working copy where there is one (live), else in its own temporary folder
     // as on a plain call, while the page keeps its tools. A demo deployment keeps its own site switch.
-    const chosen = demoReadOnly() && mode === 'delegation' ? selectedAgent() : undefined;
+    const chosen = demoReadOnly() && callMode === 'delegation' ? selectedAgent() : undefined;
     const server = ['server', 'local'].includes(chosen?.kind) && chosen.online && !chosen.busy ? chosen : undefined;
-    const delegateTo = demoReadOnly() ? server : agent?.agent_id ? agent : undefined;
+    const delegateTo = publicDemo && !usePublicAgent ? undefined
+      : demoReadOnly() ? server : agent?.agent_id ? agent : undefined;
     const handOff = demoReadOnly() ? Boolean(server) : !demoIsGame(agent) && demoDelegating();
     // A page built here with its own tools.json plays on its tools alone when no computer is attached.
     pageToolsOnly = (demoHasPageTools(agent) && (!handOff || !delegateTo)) || (workspaceRunsTools(agent) && !delegateTo);
@@ -2103,7 +2225,7 @@ function sessionPlan(target = selectedTarget()) {
   // The voice model's tools for this page go with every call. A game keeps to its own rules, with change_setting alone
   // of them, so the call can still move on to another scene by voice (as from a store's, above).
   const game = target.kind === 'demo' && demoIsGame(agent);
-  const pageTools = appToolsOn ? appSessionTools({...appToolChoices(), help: Boolean(target.help)})
+  const pageTools = appToolsOn ? appSessionTools({...appToolChoices(), help: Boolean(target.help), canDelegate: Boolean(computer)})
     .filter(tool => !game || tool.name === 'change_setting') : [];
   const appTools = pageTools.length > 0;
   const tools = [...own, ...pageTools];
@@ -2154,8 +2276,8 @@ function localAgentLine(agent) {
  */
 function helpContext(language) {
   return language === 'zh'
-    ? `用户正在看 AmphionLive 的帮助页面，问的是这个应用。帮助的主题：\n${helpIndex('zh')}\n每个关于本应用的问题，都先用 read_help 打开最相关的主题：它会在页面上打开这个主题，让用户边听边看，并返回要说的内容。然后根据返回的 say 用自己的话简短回答。没有合适的主题时，直接简短回答。`
-    : `The user is on the Help page of AmphionLive and asks about the app. Help's topics:\n${helpIndex('en')}\n`
+    ? `用户正在看 AmphionLive 的「关于」页面，问的是这个应用。页面主题：\n${helpIndex('zh')}\n每个关于本应用的问题，都先用 read_help 打开最相关的主题：它会在页面上打开这个主题，让用户边听边看，并返回要说的内容。然后根据返回的 say 用自己的话简短回答。没有合适的主题时，直接简短回答。`
+    : `The user is on the About page of AmphionLive and asks about the app. Topics:\n${helpIndex('en')}\n`
       + 'For every question about the app, first call read_help with the topic that fits: it opens that topic on the page, '
       + 'so the user sees it as you talk, and returns what to say. Then answer briefly, in your own words, from its say. '
       + 'If no topic fits, answer briefly yourself.';
@@ -2174,14 +2296,16 @@ function targetLabel(target) {
 const INTERRUPTION = {yield_threshold: 0.005};
 
 /** A call made from `plan` (sessionPlan). */
-function startCallWith(plan, {stay = false} = {}) {
+function startCallWith(plan, {stay = false, audio} = {}) {
   // Audio must start inside this tap (iOS), before any await.
-  const audio = new AudioIO();
-  try {
-    audio.unlock();
-  } catch {
-    readyNotice(tr('start.audioFailed'), 'error');
-    return;
+  if (!audio) {
+    audio = new AudioIO();
+    try {
+      audio.unlock();
+    } catch {
+      readyNotice(tr('start.audioFailed'), 'error');
+      return;
+    }
   }
   audio.chime('start'); // on the tap itself, not when the server answers
   const current = {audio, voice, promptLanguage: plan.promptLanguage, attempt: 0, queuedSince: 0, captions: 0,
@@ -2189,6 +2313,10 @@ function startCallWith(plan, {stay = false} = {}) {
     planKey: planKey(plan), label: targetLabel(plan.target), pageToolsOnly: plan.pageToolsOnly, appTools: plan.appTools,
     tools: plan.tools, sessionMode: plan.sessionMode, computer: plan.computer};
   call = current;
+  if (publicDemo) {
+    current.publicSessionId = crypto.randomUUID();
+    recordPublicEvent('session.start', {sessionId: current.publicSessionId, scene: plan.target.workspace?.name || 'normal'});
+  }
   readyPreview.hide();
   readyNotice('');
   resetTalking();
@@ -2272,6 +2400,10 @@ function connect(current, credential) {
   const {service} = current;
   if (service) current.serviceBackend = new ServiceBackend(service);
   const url = new URL(serverUrl());
+  if (publicDemo) {
+    url.searchParams.set('usage_session', current.publicSessionId);
+    url.searchParams.set('usage_scene', current.plan.target.workspace?.name || 'normal');
+  }
   if (service) url.searchParams.set('call', 'service');
   // The call's own clip (a voice a page handed over, see useClipVoice) before the saved clone: a scene switch keeps it.
   const cloning = current.voice === 'clone' && (current.callClone ?? clone);
@@ -2279,8 +2411,9 @@ function connect(current, credential) {
   // The agent on this computer keeps its tasks by call, across reconnects (local-agents.mjs); no gateway links it.
   if (current.computer?.kind === 'local') current.localCall ??= crypto.randomUUID();
   const added = sessionHooks.map(hook => hook(current.plan, current) ?? {});
+  const workspace = publicDemo ? current.plan.target.workspace?.name : undefined;
   const session = new DuplexSession({url: url.href, credential, playbackEdits: true, voice: cloning ? 'serena' : current.voice, mode: current.sessionMode, promptLanguage: current.promptLanguage,
-    extras: Object.assign({decode: INTERRUPTION}, ...added.map(part => part.extras ?? {})), query: Object.assign({}, ...added.map(part => part.query ?? {})),
+    extras: Object.assign({decode: INTERRUPTION, ...(workspace ? {demo_workspace: workspace} : {})}, ...added.map(part => part.extras ?? {})), query: Object.assign({}, ...added.map(part => part.query ?? {})),
     voiceSample: cloning ? cloning.pcm : '',
     agentId: current.computer?.kind === 'local' ? undefined : current.computer?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
     memories: current.plan.memories, tools: current.tools, instructions: current.plan.instructions,
@@ -2322,6 +2455,7 @@ function connect(current, credential) {
     if (current.queuedSince && $('vibrate').checked) navigator.vibrate?.([120, 80, 120]);
     current.queuedSince = 0;
     current.readyAt ??= Date.now(); // a scene switch keeps the call's clock running
+    if (publicDemo) current.trialLimit ??= createTrialLimit({startedAt: current.readyAt, expire: () => finishPublicTrial(current)});
     // Someone who went to another page while it connected stays there; the call waits in Chat.
     if (view === 'busy' || view === 'talking') show('talking');
     else current.screen = 'talking';
@@ -2351,6 +2485,7 @@ function connect(current, credential) {
   session.on('reply.started', () => {
     if (!mine()) return;
     current.replyOpen = true;
+    if (current.trialEnding) current.trialFarewellStarted = true;
     current.modelTurnAt = Date.now();
     focusActive(current) ? checkFocus(current) : markUnrecognized(current);
     startBotCaption(current);
@@ -2369,6 +2504,7 @@ function connect(current, credential) {
   session.on('reply.done', ({reason}) => {
     if (!mine()) return;
     current.replyOpen = reason === 'next_reply' || reason === 'context_limit';
+    if (current.trialFarewellStarted && !current.replyOpen && reason !== 'yield') current.trialFarewellDoneAt = Date.now();
     if (reason === 'session_end') releaseAttachments(current, false);
     else if (current.pendingText?.length) releaseAttachments(current);
     if (reason === 'yield') interruptBot(current);
@@ -2535,10 +2671,23 @@ function closeCodecs(current) {
   current.uplink = current.downlink = undefined;
 }
 
+function finishPublicTrial(current) {
+  if (call !== current || current.trialEnding) return;
+  current.trialEnding = true;
+  setMuted(true);
+  current.trialEndTimer = setTimeout(() => call === current && endCall(''), FAREWELL_TIMEOUT_MS);
+  if (!current.session?.sendText(TRIAL_FAREWELL)) endCall('');
+}
+
 function endCall(message, level = 'info') {
   const current = call;
   call = undefined;
   if (current) {
+    if (publicDemo) {
+      recordPublicEvent('session.end', {sessionId: current.publicSessionId});
+      current.trialLimit?.stop();
+      clearTimeout(current.trialEndTimer);
+    }
     if (current.confirming) closeSheet(null);
     clearInterval(current.statusTimer);
     releaseAttachments(current, false);
@@ -2553,6 +2702,7 @@ function endCall(message, level = 'info') {
   }
   preview.hide();
   setPreviewMode(false);
+  showTips?.();
   orb.state('idle');
   // A choice made by voice during the call (delegation, scene) is the one the next call starts with.
   ({mode, execution} = restoreMode(pref, PREFS));
@@ -2579,8 +2729,8 @@ function switchScene(current, before) {
   // A delegation choice made on this call (change_setting delegation) is the next conversation's, which this is; as in
   // setMode, there is no delegation without a backend to hand work to.
   const saved = restoreMode(pref, PREFS);
-  execution = saved.execution;
-  mode = saved.mode === 'delegation' && (agentsAvailable || agentsLoading) ? 'delegation' : 'qa';
+  execution = publicDemo ? 'server' : saved.execution;
+  mode = publicDemo || saved.mode === 'delegation' && (agentsAvailable || agentsLoading) ? 'delegation' : 'qa';
   const target = selectedTarget();
   if (target.workspace) delegateIn(target.workspace);
   const plan = sessionPlan(target);
@@ -2642,6 +2792,7 @@ function unaskedSwitch(current, entry) {
 function switchBlocked(plan) {
   const {target} = plan;
   if (target.kind === 'service') return target.store ? '' : 'there is no store to call in this language';
+  if (publicDemo) return publicNeedsAgent(target) && !plan.computer ? 'the scene’s server agent is not available' : '';
   if (target.kind === 'demo' && !plan.computer && !plan.pageToolsOnly && demoReadOnly()) {
     if (target.workspace.live && methods.local) return 'building there needs Delegation ability with Pi or Codex on this computer (Settings, Agent backend)';
     return target.workspace.live ? 'building there needs Delegation ability with the server agent running; the user turns it on in Chat'
@@ -2802,7 +2953,7 @@ function wireTalking() {
     if (!event.repeat) endCall('');
   }, true);
   $('mute').addEventListener('click', () => setMuted(!call?.audio.muted));
-  $('previewToggle').addEventListener('click', () => setPreviewMode(true, previewOn && !previewFull));
+  $('previewToggle').addEventListener('click', () => setPreviewMode(true, previewOn ? !previewFull : autoHideConversation()));
   // Enter attaches, Shift+Enter starts a new line; an Enter that picks an input-method candidate (中文输入) does neither.
   $('text').addEventListener('keydown', event => {
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
@@ -2812,7 +2963,7 @@ function wireTalking() {
   $('textForm').addEventListener('submit', event => {
     event.preventDefault();
     const text = $('text').value.trim();
-    if (!text || !call?.session?.ready) return;
+    if (!text || !call?.session?.ready || call.trialEnding) return;
     const path = audioPath(text);
     if (path) {
       $('text').value = '';
@@ -2902,7 +3053,7 @@ function resetTalking() {
   captionsFollow = true;
   renderCallScene();
   $('latestCaption').hidden = true;
-  $('timer').textContent = '00:00';
+  $('timer').textContent = formatTime(publicDemo ? TRIAL_MS : 0);
   $('statsLine').textContent = tr('stats.empty');
   $('statsLine').hidden = !detailsOn;
   $('netHint').hidden = true;
@@ -2929,6 +3080,10 @@ function renderCallScene() {
   const available = preview.show(target);
   $('previewToggle').hidden = !available;
   $('callTarget').textContent = call?.label ?? '';
+  if (showTips) {
+    const scene = call?.service?.kind ?? call?.plan.target.workspace?.name ?? 'normal';
+    showTips(call && sceneGuide(scene, promptLanguageChoice())?.tips);
+  }
   previewOn = previewFull = false;
   selectPane($('callPreview'), 'preview', available ? preview : undefined, $('callTabs'));
   if (call) renderConfiguration($('callConfig'), call.plan.target);
@@ -2940,7 +3095,7 @@ function renderCallScene() {
  * page takes the whole area, the model's line runs across its foot as subtitles, and the orb and the call's buttons
  * stay in a strip below it.
  */
-function setPreviewMode(on, full = previewFull) {
+function setPreviewMode(on, full = previewOn ? previewFull : autoHideConversation()) {
   previewOn = Boolean(on && call && preview.active);
   previewFull = previewOn && full;
   $('conversationLayout').dataset.preview = previewFull ? 'full' : previewOn ? 'on' : 'off';
@@ -2953,6 +3108,7 @@ function setPreviewMode(on, full = previewFull) {
 }
 
 function setMuted(muted) {
+  if (call?.trialEnding && !muted) return;
   call?.audio.setMuted(muted);
   $('mute').setAttribute('aria-pressed', String(muted));
   $('mute').setAttribute('aria-label', muted ? tr('mute.unmute') : tr('mute.mute'));
@@ -3159,9 +3315,16 @@ function formatTime(ms) {
 
 function tickTalking(current) {
   if (call !== current) return;
+  current.trialLimit?.check();
+  if (call !== current) return;
   const {session} = current;
   const now = Date.now();
-  if (current.readyAt) $('timer').textContent = formatTime(now - current.readyAt);
+  if (current.trialFarewellDoneAt && now - current.trialFarewellDoneAt >= 800 && !current.playback?.playing)
+    return endCall('');
+  if (current.readyAt) {
+    const elapsed = now - current.readyAt;
+    $('timer').textContent = formatTime(publicDemo ? Math.ceil(Math.max(0, TRIAL_MS - elapsed) / 1000) * 1000 : elapsed);
+  }
   for (const card of current.tasks.values()) if (card.live) card.elapsed.textContent = formatTime(now - card.started);
   updateNavCall();
   updateOrb();
@@ -3290,7 +3453,7 @@ function renderTask(current, t) {
     if (!card.resultShown) {
       card.resultShown = true;
       card.el.open = true;
-      if (previewFull && !built) setPreviewMode(true, false);
+      if (previewFull && !built && !autoHideConversation()) setPreviewMode(true, false);
     }
   }
   const live = status === 'running' || status === 'needs_confirm';
@@ -3509,7 +3672,7 @@ async function runClientTool(current, session, frame) {
 const APP_TOOLS_PER_REQUEST = 4;
 
 /** One of the page's own tools (app-tools.js): open a page, read or change a setting, the preview, Help. */
-function runPageAppTool(current, session, frame) {
+async function runPageAppTool(current, session, frame) {
   const key = `${frame.name} ${JSON.stringify(frame.arguments ?? {})}`;
   if (current.lastClientTool?.key === key && Date.now() - current.lastClientTool.at < 3000) return;
   current.lastClientTool = {key, at: Date.now()};
@@ -3526,13 +3689,19 @@ function runPageAppTool(current, session, frame) {
   // decide, as for a site's tools, so the spoken answer comes back in the language being spoken.
   const said = current.heard ?? '';
   const lang = /[一-鿿]/.test(said) ? 'zh' : said.trim() ? 'en' : frame.arguments?.lang;
-  const call = frame.name === 'read_help' && lang ? {...frame, arguments: {...frame.arguments, lang}} : frame;
+  const request = frame.name === 'read_help' && lang ? {...frame, arguments: {...frame.arguments, lang}} : frame;
   let result;
   try {
-    result = runAppTool(call, appToolApi);
+    if (publicDemo && !publicNeedsAgent(current.plan.target) && frame.name === 'change_setting' && frame.arguments?.name === 'scene') {
+      const entry = requestedScene(frame.arguments.value);
+      if (entry && publicNeedsAgent(entry)) await preparePublicAgent();
+      if (call !== current || current.session !== session || !session.ready) return;
+    }
+    result = runAppTool(request, appToolApi, {settingsLocked: publicDemo});
   } catch (error) {
     result = {ok: false, error: error.message};
   }
+  if (call !== current || current.session !== session) return;
   if (result?.awaitPaste) return holdPasteResult(current, session, frame, result, started);
   if (result?.awaitVoice) return holdVoiceResult(current, session, frame, result, started);
   // A scene switch is answered by the switch: this conversation ends once its line is said (switchScene).
@@ -3880,6 +4049,7 @@ async function openAudioPath({path, name}) {
  * clone on the voice already in use changes nothing.
  */
 async function pasteVoice(file) {
+  if (publicDemo) return;
   const current = call;
   if (!current?.session?.ready) return;
   let sample;
@@ -3963,7 +4133,14 @@ function appToolChoices() {
     ...(serviceStores('en').length + serviceStores('zh').length
       ? [named('service_call', tr('ws.serviceTitle'), 'phone call to a store')] : [])];
   // The talker's own voice is default to the model; clone always (audio pasted on the call makes one).
-  return {voices: ['default', ...VOICES.slice(1).map(v => v.id), 'clone'], scenes};
+  return {voices: ['default', ...VOICES.slice(1).map(v => v.id), 'clone'], scenes, settingsLocked: publicDemo};
+}
+
+function requestedScene(value) {
+  const said = sceneName(value);
+  const is = id => Boolean(id) && id.toLowerCase() === said.toLowerCase();
+  const scenes = sceneEntries();
+  return scenes.find(scene => is(scene.name) || is(scene.title)) ?? guessScene(said, scenes);
 }
 
 const onOff = value => (value ? 'on' : 'off');
@@ -3995,6 +4172,7 @@ const appToolApi = {
     };
   },
   change(name, value) {
+    if (publicDemo && name !== 'scene') return {error: 'this demo’s settings are managed by the site'};
     const next = call ? tr('tool.nextCall') : undefined;
     if (name === 'voice') {
       // The model knows the talker's own voice as default (its wire id is an old name the server ignores).
@@ -4029,11 +4207,7 @@ const appToolApi = {
       return {awaitVoice: true, value: shown};
     }
     if (name === 'scene') {
-      const said = sceneName(value);
-      const is = id => Boolean(id) && id.toLowerCase() === said.toLowerCase();
-      const known = sceneEntries();
-      // Its name or title, else what its words say ("voice_call" is the service call, "the website" the site).
-      const entry = known.find(scene => is(scene.name) || is(scene.title)) ?? guessScene(said, known);
+      const entry = requestedScene(value);
       if (!entry) return {error: `unknown scene; one of ${appToolChoices().scenes.join(', ')}`};
       // "Build me a game" in a build scene is work for the backend, not a trip to a game scene the words happen to match.
       if (unaskedSwitch(call, entry)) return {error: 'the user did not ask to change scene: what they asked for here (build, '
@@ -4362,6 +4536,13 @@ function wireTokens() {
   window.addEventListener('hashchange', openCallsFromAddress);
   $('memoryBack').addEventListener('click', () => openTokens('account'));
   $('adminBack').addEventListener('click', () => openTokens('account'));
+  for (const key of ['hideConnectionBadges', 'homeScenePicker', 'autoHideConversation']) {
+    $(key).addEventListener('change', event => {
+      pref.set(PREFS[key], event.target.checked ? '1' : '');
+      applyLayoutPreferences();
+      renderStartSummary();
+    });
+  }
   $('appTools').checked = appToolsOn;
   $('appTools').addEventListener('change', () => {
     appToolsOn = $('appTools').checked;
@@ -4616,7 +4797,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v119';
+const WEB_VERSION = 'v126';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
@@ -5058,6 +5239,7 @@ function renderInstallGuides() {
 }
 
 async function openTokens(tab = settingsTab) {
+  if (publicDemo) return;
   $('versionLine').textContent = versionText();
   show('tokens');
   selectSettingsTab(typeof tab === 'string' ? tab : settingsTab);
@@ -5229,10 +5411,18 @@ function wireNav() {
   $('backendChip').addEventListener('click', () => openTokens('backend'));
 }
 
-/** Help: the topics the voice model's read_help also reads (locales/help.js), with an index beside them. */
+/** About topics stay in sync with the voice model's read_help entries. */
 function wireHelp() {
   const lang = language === 'zh-CN' ? 'zh' : 'en';
-  $('helpIndex').replaceChildren(...HELP_TOPICS.map(topic => {
+  const t = messages(PAGE_TEXT);
+  const supplement = $('aboutSupplement').content.cloneNode(true);
+  translatePage(t, supplement);
+  renderBenchmarks(supplement.getElementById('infoBenchmarkCharts'), t);
+  const illustratedTopics = new Set([...supplement.querySelectorAll('[data-about-topic] figure')]
+    .map(figure => figure.closest('[data-about-topic]').dataset.aboutTopic));
+  const topics = [...HELP_TOPICS.filter(topic => illustratedTopics.has(topic)),
+    ...HELP_TOPICS.filter(topic => !illustratedTopics.has(topic))];
+  $('helpIndex').replaceChildren(...topics.map(topic => {
     const link = document.createElement('a');
     link.href = `#help-${topic}`;
     link.textContent = helpEntry(topic, lang).title;
@@ -5242,7 +5432,7 @@ function wireHelp() {
     });
     return link;
   }));
-  $('helpTopics').replaceChildren(...HELP_TOPICS.map(topic => {
+  $('helpTopics').replaceChildren(...topics.map(topic => {
     const {title, text} = helpEntry(topic, lang);
     const section = document.createElement('section');
     section.className = 'help-topic';
@@ -5250,7 +5440,8 @@ function wireHelp() {
     section.tabIndex = -1;
     const heading = document.createElement('h2');
     heading.textContent = title;
-    section.append(heading, ...helpBlocks(text));
+    const supplementalSections = supplement.querySelectorAll(`[data-about-topic="${topic}"]`);
+    section.append(heading, ...helpBlocks(text), ...supplementalSections);
     return section;
   }));
 }
@@ -5266,8 +5457,14 @@ function helpBlocks(text) {
   });
 }
 
+let reportSampleLoaded = false;
+
 function openHelp(topic) {
   if (view !== 'help') show('help');
+  if (!reportSampleLoaded) {
+    reportSampleLoaded = true;
+    loadReportSample($('infoDatasetSample'), messages(PAGE_TEXT));
+  }
   if (!topic) return;
   const section = $(`help-${topic}`);
   for (const other of document.querySelectorAll('.help-topic[data-active]')) delete other.dataset.active;
