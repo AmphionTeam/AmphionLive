@@ -66,6 +66,29 @@ AmphionLive is an open stack for full-duplex voice agents:
   page configures every agent and the voice model at once, and the browser client works on a phone or laptop with no
   agent at all.
 
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="harness/hosts/web/info-assets/web_chat.png" alt="AmphionLive browser workspace with delegation enabled" width="100%"><br>
+      Web · Voice chat and delegation
+    </td>
+    <td width="50%" valign="top">
+      <img src="harness/hosts/web/info-assets/web_scenes.png" alt="AmphionLive Scenes panel showing available presets" width="100%"><br>
+      Web · Prebuilt scenes
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="harness/hosts/web/info-assets/dsh.png" alt="AmphionLive voice controls in a DeepSeek Harness session" width="100%"><br>
+      DeepSeek Harness · In-session voice
+    </td>
+    <td width="50%" valign="top">
+      <img src="harness/hosts/web/info-assets/pi.png" alt="An active AmphionLive voice session in the Pi terminal" width="100%"><br>
+      Pi · In-session terminal voice
+    </td>
+  </tr>
+</table>
+
 <p align="center">
   <img src="docs/assets/amphionlive-benchmark-results.png" alt="AmphionLive-1.0-9B compared with other systems on turn-taking latency and early cut-in rate, backchannel resume and interruption success, standalone tool use, and τ-Voice 2.0." />
   <br>
@@ -178,29 +201,6 @@ the plugins if you skipped step 1's host option. Each agent's guide lists its co
 ```bash
 amphionlive                              # opens Local setup in your browser (--no-open only prints the links)
 ```
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="harness/hosts/web/info-assets/web_chat.png" alt="AmphionLive browser workspace with delegation enabled" width="100%"><br>
-      Web · Voice chat and delegation
-    </td>
-    <td width="50%" valign="top">
-      <img src="harness/hosts/web/info-assets/web_scenes.png" alt="AmphionLive Scenes panel showing available presets" width="100%"><br>
-      Web · Prebuilt scenes
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="harness/hosts/web/info-assets/dsh.png" alt="AmphionLive voice controls in a DeepSeek Harness session" width="100%"><br>
-      DeepSeek Harness · In-session voice
-    </td>
-    <td width="50%" valign="top">
-      <img src="harness/hosts/web/info-assets/pi.png" alt="An active AmphionLive voice session in the Pi terminal" width="100%"><br>
-      Pi · In-session terminal voice
-    </td>
-  </tr>
-</table>
 
 ## Models
 
