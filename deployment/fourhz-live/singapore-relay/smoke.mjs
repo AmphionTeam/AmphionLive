@@ -22,6 +22,7 @@ async function api(path, {method = 'GET', body, token, preview = false} = {}) {
   });
 }
 assert.equal((await api('/app/?embed=1&lang=en')).status, 200);
+assert.equal((await api('/user/bootstrap', {method: 'POST'})).status, 204);
 assert.match(cookie, /^amphion_visitor=/);
 const methods = JSON.parse((await api('/auth/methods')).text);
 assert.equal(methods.publicDelegation, true);

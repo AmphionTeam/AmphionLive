@@ -5,9 +5,9 @@ import {once} from 'node:events';
 import {createRelay} from './relay.mjs';
 
 async function listen(server) {server.listen(0, '127.0.0.1'); await once(server, 'listening'); return server.address().port;}
-function get(port, {path = '/', host = 'live.fourhz.ai', origin, cookie} = {}) {
+function get(port, {path = '/', host = 'live.fourhz.ai', origin, cookie, method = 'GET'} = {}) {
   return new Promise((resolve, reject) => {
-    const req = request({hostname: '127.0.0.1', port, path, headers: {host, ...(origin ? {origin} : {}), ...(cookie ? {cookie} : {})}}, res => {
+    const req = request({hostname: '127.0.0.1', port, path, method, headers: {host, ...(origin ? {origin} : {}), ...(cookie ? {cookie} : {})}}, res => {
       const chunks = []; res.on('data', b => chunks.push(b)); res.on('end', () => resolve({status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks)}));
     }); req.on('error', reject); req.end();
   });
@@ -76,4 +76,16 @@ test('streams rewritten text early and preserves Unicode across arbitrary chunk 
  for(const byte of data)stream.write(Buffer.from([byte]));
  assert.ok(chunks.length>0,'HTML must be emitted before the upstream finishes');
  stream.end();await once(stream,'end');assert.equal(Buffer.concat(chunks).toString(),relocate(text));
+});
+
+test('public shell never shares cookies; uncached bootstrap preserves separate visitor identities', async()=>{
+ const upstream=createServer((req,res)=>{assert.equal(req.url,'/app/');assert.equal(req.method,'GET');res.writeHead(200,{'content-type':'text/html','set-cookie':'amphion_visitor='+(req.headers.cookie||'new')+'; Secure; HttpOnly; Partitioned'});res.end('<main>public template</main>')});
+ const at=await listen(upstream),relay=createRelay({origins:new Map([['live.fourhz.ai',`http://127.0.0.1:${at}`]])}),port=await listen(relay);
+ try {
+  const shell=await get(port,{path:'/public-shell'});assert.equal(shell.status,200);assert.equal(shell.headers['set-cookie'],undefined);assert.match(shell.headers['cache-control'],/s-maxage=600/);assert.match(shell.body.toString(),/public template/);
+  const a=await get(port,{path:'/user/bootstrap',method:'POST',origin:'https://live.fourhz.ai',cookie:'visitor-a'});
+  const b=await get(port,{path:'/user/bootstrap',method:'POST',origin:'https://live.fourhz.ai',cookie:'visitor-b'});
+  assert.equal(a.status,204);assert.equal(a.headers['cache-control'],'no-store');assert.notEqual(a.headers['set-cookie'][0],b.headers['set-cookie'][0]);
+  assert.equal((await get(port,{path:'/user/bootstrap',method:'POST'})).status,403);
+ } finally {relay.close();upstream.close();}
 });

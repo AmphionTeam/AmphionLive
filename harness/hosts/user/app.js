@@ -1,3 +1,4 @@
+import {ensurePublicVisitor} from './public-bootstrap.js';
 import {createSpeakingIndicator} from './speaking-indicator.js';
 import {createTrialLimit, TRIAL_FAREWELL, TRIAL_MS, FAREWELL_TIMEOUT_MS} from './trial-limit.js';
 import {publicIdentityContext} from './public-identity.js';
@@ -379,6 +380,16 @@ function loginError(text) {
 // ---------------------------------------------------------------- boot
 
 async function boot() {
+  const startButton = document.getElementById('orbButton');
+  if (startButton) startButton.disabled = true;
+  try {await ensurePublicVisitor();} catch (error) {
+    const notice = document.createElement('p'); notice.setAttribute('role', 'alert');
+    notice.textContent = error.message;
+    const retry = document.createElement('button'); retry.textContent = 'Retry'; retry.type = 'button';
+    retry.addEventListener('click', () => location.reload()); notice.append(retry);
+    document.querySelector('.app').prepend(notice); return;
+  }
+  if (startButton) startButton.disabled = false;
   document.documentElement.lang = language;
   translatePage(messages(PAGE_TEXT));
   // Switching reloads the page, which would drop a call in progress.

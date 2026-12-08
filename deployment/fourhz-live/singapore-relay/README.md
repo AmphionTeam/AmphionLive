@@ -102,3 +102,27 @@ backhaul delay. DNS IP rotation does not choose the fastest path.
 The browser max-age remains 60 seconds; the Singapore proxy freshness is 10 minutes.
 Before exposing a changed unversioned static file, clear the matching edge cache on
 all four nodes (or deploy a versioned asset URL). API and WS locations have no cache.
+
+## Cacheable HTML and independent identity bootstrap
+
+Only the public `/app/` template is cached for ten minutes. nginx maps it to
+`/public-shell` on relay v3 (loopback 18902); the relay removes `Set-Cookie`
+from that static response. Original `/app/` proxy requests retain their cookie
+contract. The preview host bypasses this public HTML rewrite entirely.
+
+The `.ai` browser obtains a distinct signed visitor cookie using an uncached,
+same-origin POST to `/user/bootstrap` before booting app requests or enabling
+the start button. The relay gets this cookie from the existing domestic service,
+keeping signing secrets and identity ownership in Guangzhou. Failed bootstrap
+is retryable and never falls through to an anonymous WS session. `.cn` boot
+remains compatible and does not request the new endpoint.
+
+Stage relay compatibility on all four nodes first, deploy the bootstrap module
+and client, purge their old edge entries, then enable the public HTML cache.
+Use a new relay process plus nginx reload to preserve already-open WS sessions.
+Clear the ten-minute `/app/` cache and changed asset entries on future releases.
+
+DNS now uses weighted records: 129.226.146.82 and 43.134.47.161 have weight 100;
+150.109.7.121 and 43.133.33.195 have weight 0 as manual standbys. TTL is 60.
+No health checks or automatic failover are configured; zero weight does not
+provide fault detection. This change followed large observed backhaul variance.

@@ -67,8 +67,24 @@ export function createRelay({origins = HOSTS, requestImpl, upstreamAgent = agent
     const prepared = prepare(req);
     if (!prepared) {res.writeHead(403); res.end(); return;}
     const fail = () => {if (!res.headersSent) {res.writeHead(502, {'content-type': 'application/json', 'cache-control': 'no-store'}); res.end('{"error":"live_origin_unavailable"}');} else res.destroy();};
-    const upstream = forward(req, prepared, reply => {
+    const pathname = new URL(req.url, 'http://relay').pathname;
+    const shell = req.headers.host === 'live.fourhz.ai' && req.method === 'GET' && pathname === '/public-shell';
+    const bootstrap = req.headers.host === 'live.fourhz.ai' && req.method === 'POST' && pathname === '/user/bootstrap';
+    if (bootstrap && req.headers.origin !== 'https://live.fourhz.ai') {res.writeHead(403); res.end(); return;}
+    if (bootstrap) delete prepared.headers['content-length'];
+    const outgoing = shell || bootstrap ? {...req, url: '/app/', method: 'GET'} : req;
+    const upstream = forward(outgoing, prepared, reply => {
+      if (bootstrap) {
+        if (reply.statusCode !== 200) {reply.resume(); fail(); return;}
+        const headers = {'cache-control': 'no-store'};
+        if (reply.headers['set-cookie']) headers['set-cookie'] = reply.headers['set-cookie'];
+        res.writeHead(204, headers); res.end(); reply.destroy(); return;
+      }
       const headers = withoutHop(reply.headers);
+      if (shell && reply.statusCode === 200) {
+        delete headers['set-cookie'];
+        headers['cache-control'] = 'public, max-age=0, s-maxage=600, must-revalidate';
+      }
       for (const field of ['content-security-policy', 'location', 'access-control-allow-origin', 'refresh'])
         if (typeof headers[field] === 'string') headers[field] = relocate(headers[field]);
       // Keep CSP/sandbox directives intact; relocate only the two exact service origins.
