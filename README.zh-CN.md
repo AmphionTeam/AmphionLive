@@ -22,9 +22,12 @@
 AmphionLive 是 [Amphion][amphion-link]（开源音频、音乐与语音生成工具包）的一部分。
 -->
 
-请打开下方视频的声音，听听演示中的对话。
+你可以打开下方视频的声音，听听演示中的对话。
 
-https://github.com/user-attachments/assets/0229d50a-ab77-467c-add4-a8d557fffc3c
+
+
+https://github.com/user-attachments/assets/874987d0-acb4-4946-89c9-64e7b83bfd75
+
 
 </div>
 
