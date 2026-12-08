@@ -2,16 +2,16 @@
 
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/amphionlive-wordmark-white.svg"><img src="docs/assets/amphionlive-wordmark-ink.svg" width="380" alt="AmphionLive"></picture>
 
+[![][hf-shield]][hf-link]
+[![EmiliaDuplex dataset][dataset-shield]][dataset-link]
+[![][license-shield]][license-link] **English** · [中文](./README.zh-CN.md) · [Discord][discord-link]<br><br>
+
 **Talk to your coding agent while it works, and cut in any time.**
 
 A full-duplex voice assistant that listens, speaks and calls tools at the same time: 
-
 hand work to DeepSeek Harness, Claude Code, Pi or Codex CLI, or just chat. Open models, data and voice agent harness.
 
-**English** · [中文](./README.zh-CN.md) · [Discord][discord-link]<br><br>
-[![][license-shield]][license-link]
-[![][hf-shield]][hf-link]
-[![EmiliaDuplex dataset][dataset-shield]][dataset-link]
+
 
 <!--
 [![Open the 0.6B demo in Colab](https://img.shields.io/badge/Colab-0.6B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1Ctn2kKpNwNw8SevvAV_IpPmnAfleW3Nd)
@@ -21,6 +21,8 @@ hand work to DeepSeek Harness, Claude Code, Pi or Codex CLI, or just chat. Open 
 
 Part of [Amphion][amphion-link], the open-source toolkit for audio, music and speech generation. 
 -->
+
+
 Unmute the video below to hear the demo:
 
 
