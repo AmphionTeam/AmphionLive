@@ -3074,7 +3074,7 @@ function renderCallScene() {
   $('textForm').hidden = !!call?.service;
   $('text').disabled = !attachable;
   $('attach').disabled = !attachable;
-  $('text').placeholder = attachable ? tr('text.placeholder') : tr('text.unavailable');
+  $('text').placeholder = attachable ? messages(PAGE_TEXT)('talk.textPlaceholder') : tr('text.unavailable');
   $('conversationLayout').dataset.mode = call?.sessionMode ?? 'qa';
   // A service call has no page to show: a shop behind the conversation sets the scene.
   $('conversationLayout').dataset.scene = call?.service ? 'service' : '';

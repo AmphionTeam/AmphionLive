@@ -190,9 +190,9 @@
         <!-- The text box, and the orb beside it, out of the conversation's way. -->
         <div class="composer-row">
         <form id="textForm" class="composer" autocomplete="off">
-          <label for="text" class="composer-label visually-hidden" data-i18n="talk.attachText">Attach text</label>
+          <label for="text" class="composer-label visually-hidden" data-i18n="talk.attachText">Attach code or text</label>
           <div class="composer-box">
-            <textarea id="text" class="composer-input" rows="2" placeholder="Paste code or text while speaking" data-i18n-placeholder="talk.textPlaceholder" spellcheck="false"></textarea>
+            <textarea id="text" class="composer-input" rows="2" placeholder="Attach code or text while speaking" data-i18n-placeholder="talk.textPlaceholder" spellcheck="false"></textarea>
             <button id="attach" type="submit" class="composer-send" data-i18n="talk.attach">Attach</button>
           </div>
         </form>
@@ -210,7 +210,9 @@
         <aside id="sceneTip" class="scene-tip" hidden>
           <strong data-i18n="talk.tipPrefix">You can ask:</strong>
           <span class="scene-tip-text"></span>
-          <button type="button" data-i18n="talk.nextTip" aria-label="Next tip" data-i18n-aria-label="talk.nextTipLabel">Next</button>
+          <button type="button" aria-label="Next tip" data-i18n-aria-label="talk.nextTipLabel">
+            <span data-icon="chevron-right"></span>
+          </button>
           <span class="visually-hidden" role="status"></span>
         </aside>
       </div>
