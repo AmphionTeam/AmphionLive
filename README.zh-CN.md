@@ -46,6 +46,29 @@ AmphionLive 是一套开源的全双工语音智能体方案：
 - **训练轻量、数据开放、即可部署**：每个模型都从公开的文本大模型出发（Qwen3 或 MiMo，见[模型](#模型)），只需投影层对齐、ASR 训练和 LoRA 微调三个轻量阶段即可具备全双工能力。训练数据 [EmiliaDuplex][dataset-link] 包含 5.58 万小时的十种语言双声道对话，涵盖日常对话、委派、工具调用、插话和真实声学环境。模型可以用我们的批处理服务或 SGLang-Omni 部署在 NVIDIA GPU 上，也可以在 Apple Silicon Mac 上离线运行。
 - **接入你的编程智能体和工作流**：需求用你的原话交给智能体，过程中简短播报进度，可以随时改需求或取消；说话时代码和 diff 留在屏幕上。一个配置页统一设置所有智能体和语音模型；浏览器客户端不接智能体也能在手机或电脑上使用。
 
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="harness/hosts/web/info-assets/web_chat.png" alt="已开启委派功能的 AmphionLive 网页工作台" width="100%"><br>
+      网页端 · 语音对话与委派
+    </td>
+    <td width="50%" valign="top">
+      <img src="harness/hosts/web/info-assets/web_scenes.png" alt="AmphionLive 网页工作台中的场景列表" width="100%"><br>
+      网页端 · 预设场景
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="harness/hosts/web/info-assets/dsh.png" alt="DeepSeek Harness 会话中的 AmphionLive 语音控件" width="100%"><br>
+      DeepSeek Harness · 会话内语音
+    </td>
+    <td width="50%" valign="top">
+      <img src="harness/hosts/web/info-assets/pi.png" alt="Pi 终端中正在进行的 AmphionLive 语音会话" width="100%"><br>
+      Pi · 终端内语音
+    </td>
+  </tr>
+</table>
+
 <p align="center">
   <img src="docs/assets/amphionlive-benchmark-results.png" alt="AmphionLive-1.0-9B 与其他系统在接话延迟与过早插话率、附和后恢复率与打断成功率、独立工具调用及 τ-Voice 2.0 上的对比。" />
   <br>
@@ -151,29 +174,6 @@ Pi 在 `/login` 中选择支持的订阅或填写服务商的 API key，DSH 在�
 ```bash
 amphionlive                              # 在浏览器中打开本机配置（加 --no-open 只打印链接）
 ```
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="harness/hosts/web/info-assets/web_chat.png" alt="已开启委派功能的 AmphionLive 网页工作台" width="100%"><br>
-      网页端 · 语音对话与委派
-    </td>
-    <td width="50%" valign="top">
-      <img src="harness/hosts/web/info-assets/web_scenes.png" alt="AmphionLive 网页工作台中的场景列表" width="100%"><br>
-      网页端 · 预设场景
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="harness/hosts/web/info-assets/dsh.png" alt="DeepSeek Harness 会话中的 AmphionLive 语音控件" width="100%"><br>
-      DeepSeek Harness · 会话内语音
-    </td>
-    <td width="50%" valign="top">
-      <img src="harness/hosts/web/info-assets/pi.png" alt="Pi 终端中正在进行的 AmphionLive 语音会话" width="100%"><br>
-      Pi · 终端内语音
-    </td>
-  </tr>
-</table>
 
 ## 模型
 
