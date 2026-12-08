@@ -47,7 +47,7 @@ AmphionLive 是一套开源的全双工语音智能体方案：
 - **接入你的编程智能体和工作流**：需求用你的原话交给智能体，过程中简短播报进度，可以随时改需求或取消；说话时代码和 diff 留在屏幕上。一个配置页统一设置所有智能体和语音模型；浏览器客户端不接智能体也能在手机或电脑上使用。
 
 <p align="center">
-  <img src="docs/assets/amphionlive-benchmark-comparison.png" alt="AmphionLive-1.0-9B 与其他系统在接话延迟与过早插话率、附和后恢复率与打断成功率、独立工具调用及 τ-Voice 2.0 上的对比。" />
+  <img src="docs/assets/amphionlive-benchmark-results.png" alt="AmphionLive-1.0-9B 与其他系统在接话延迟与过早插话率、附和后恢复率与打断成功率、独立工具调用及 τ-Voice 2.0 上的对比。" />
   <br>
   <sub>AmphionLive 技术报告图 1。† 表示已发表的数值。</sub>
 </p>
