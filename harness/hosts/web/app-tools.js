@@ -26,13 +26,27 @@ export function helpEntry(topic, lang = 'en') {
  * The definitions sent as session_tools; `voices` and `scenes` are the values change_setting accepts (a scene with its
  * title in brackets where that differs, which sceneName reads back).
  */
-export function appSessionTools({voices, scenes, help = false}) {
+export function appSessionTools({voices, scenes, help = false, settingsLocked = false, canDelegate = true}) {
   const lang = {type: 'string', enum: ['en', 'zh'], description: 'zh when the user speaks Chinese, en when they speak English'};
+  if (settingsLocked) {
+    const tools = [
+      {name: 'open_view', description: 'Open Chat, Scenes or About without ending the call.',
+        parameters: {type: 'object', additionalProperties: false, required: ['view'], properties: {
+          view: {type: 'string', enum: ['chat', 'workspace', 'help']}}}},
+      {name: 'change_setting', description: 'Move the call to another scene when the user asks to go there. '
+        + `Available scenes: ${scenes.join(', ')}.`
+        + (canDelegate ? ' To build or change something in the current scene, delegate the request.' : ''),
+        parameters: {type: 'object', additionalProperties: false, required: ['name', 'value'], properties: {
+          name: {type: 'string', enum: ['scene']}, value: {type: 'string'}}}},
+    ];
+    if (help) tools.push(appSessionTools({voices, scenes, help}).find(tool => tool.name === 'read_help'));
+    return tools;
+  }
   return [
     {name: 'open_view', description: 'Open a part of the AmphionLive app the user is looking at: chat (the conversation), '
       + 'workspace (the Scenes page, 场景: what a call starts with), settings (section frontend, the audio front end: voice '
       + 'model, voice, audio; backend, the agent backend: the agent that does delegated work and how to install it; '
-      + 'account: keys, call history, devices) or help. '
+      + 'account: keys, call history, devices) or help (the About page). '
       + 'The call goes on while another part is open. Use it when the user asks to go to, open or show one of them.',
     parameters: {type: 'object', additionalProperties: false, required: ['view'], properties: {
       view: {type: 'string', enum: VIEWS}, section: {type: 'string', enum: SETTINGS_SECTIONS, description: 'settings only'}}}},
@@ -49,14 +63,14 @@ export function appSessionTools({voices, scenes, help = false}) {
       + 'delegate it and stay here.',
     parameters: {type: 'object', additionalProperties: false, required: ['name', 'value'], properties: {
       name: {type: 'string', enum: SETTINGS}, value: {type: 'string'}}}},
-    {name: 'read_help', description: 'Read the Help entry on a feature of AmphionLive and open it on the Help page, so '
+    {name: 'read_help', description: 'Read the About entry on a feature of AmphionLive and open it on the About page, so '
       + 'the user sees it while you talk. Call it for every question about the app, before you answer. The language topic '
       + `explains the interface language selector. Topics: ${HELP_TOPICS.join(', ')} (duplex: what a full-duplex model is; `
       + 'scenes: what a call can start with, and the ones there are). Then answer briefly, in your own words, from the '
-      + 'returned `say`; the Help page, now open, has the details.',
+      + 'returned `say`; the About page, now open, has the details.',
     parameters: {type: 'object', additionalProperties: false, required: ['topic', 'lang'], properties: {
       topic: {type: 'string', enum: HELP_TOPICS}, lang}}},
-  ].filter(tool => help || tool.name !== 'read_help'); // read_help: only while the Help page is in the call
+  ].filter(tool => help || tool.name !== 'read_help'); // read_help: only while the About page is in the call
 }
 
 /**
@@ -110,9 +124,12 @@ const falsy = value => ['off', 'false', '0', 'no', 'disable', 'disabled'].includ
  *   open(view, section), settings(), change(name, value) -> {note?} | {error}, preview(on) -> {error?}, showHelp(topic),
  *   scenes() -> [{scene, title, about}]
  */
-export function runAppTool(frame, app) {
+export function runAppTool(frame, app, {settingsLocked = false} = {}) {
   if (!APP_TOOL_NAMES.has(frame.name)) return undefined;
   const args = frame.arguments ?? {};
+  if (settingsLocked && (frame.name === 'get_settings' || frame.name === 'open_view' && args.view === 'settings'
+      || frame.name === 'change_setting' && args.name !== 'scene'))
+    return {ok: false, error: 'The site manages settings for this demo.'};
   switch (frame.name) {
     case 'open_view': {
       if (!VIEWS.includes(args.view)) return {ok: false, error: `view must be one of ${VIEWS.join(', ')}`};

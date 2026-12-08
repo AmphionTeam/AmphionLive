@@ -92,6 +92,8 @@ button.wordmark:hover { background: var(--raised); }
 
 /* The audio front end and the agent backend, each a chip that opens its part of Settings. A part that is missing or not
    working shows a cross where the dot would be: red when it should be there and is not, grey when none is set up. */
+html[data-fourhz-public] :is(.wordmark-workspace, [data-nav="settings"], #accountChip, #delegationCard, #demoDelegateRow, #agentCard, #agentReadyStatus, .status-chips),
+html[data-hide-connection-badges] .status-chips { display: none !important; }
 .status-chips { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .status-chip { display: inline-flex; align-items: center; gap: 7px; min-width: 0; height: 36px; padding: 0 12px;
   border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--text-2); font-size: 13px; }
@@ -379,7 +381,7 @@ button.suggestion-status:hover { border-color: var(--danger); background: #FDECE
 .conversation-layout[data-preview="full"] > .call-preview { grid-area: 1 / 1; }
 .conversation-layout[data-preview="full"] > .conversation-pane { grid-area: 2 / 1; max-width: none; flex-direction: row;
   align-items: center; justify-content: center; gap: 14px; padding: 8px 20px; border-top: 1px solid var(--line); }
-.conversation-layout[data-preview="full"] > .conversation-pane > :not(.composer-row, .controls),
+.conversation-layout[data-preview="full"] > .conversation-pane > :not(.composer-row, .controls, .scene-tip),
 .conversation-layout[data-preview="full"] .composer { display: none !important; }
 .conversation-layout[data-preview="full"] .orb-slot-call { width: 52px; height: 52px; margin: 0; }
 .conversation-layout[data-preview="full"] .controls { padding: 0; }
@@ -591,17 +593,17 @@ button.suggestion-status:hover { border-color: var(--danger); background: #FDECE
 
 /* ---------------------------------------------------------------- help */
 
-.help-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 32px; align-items: start; }
+.help-layout { display: grid; grid-template-columns: clamp(165px, 19%, 220px) minmax(0, 1fr); gap: 32px; align-items: start; }
 .help-index { position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px; padding-top: 4px; }
 .help-index a { padding: 7px 12px; border-radius: 8px; color: var(--muted); font-size: 14px; text-decoration: none; }
 .help-index a:hover { background: var(--raised); color: var(--text); }
-.help-topics { display: flex; flex-direction: column; gap: 12px; max-width: 720px; }
+.help-topics { display: flex; flex-direction: column; gap: 12px; max-width: 1120px; min-width: 0; }
 .help-topic { padding: 18px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); scroll-margin-top: 16px; }
-.help-topic h2 { margin: 0 0 6px; font-size: 17px; font-weight: 650; }
-.help-topic :is(p, ul) { margin: 0; color: var(--text-2); font-size: 15px; line-height: 1.7; }
-.help-topic :is(p, ul) + :is(p, ul) { margin-top: 10px; }
-.help-topic ul { padding-left: 22px; }
-.help-topic li + li { margin-top: 4px; }
+.help-topic > h2 { margin: 0 0 6px; font-size: 17px; font-weight: 650; }
+.help-topic > :is(p, ul) { margin: 0; color: var(--text-2); font-size: 15px; line-height: 1.7; }
+.help-topic > :is(p, ul) + :is(p, ul) { margin-top: 10px; }
+.help-topic > ul { padding-left: 22px; }
+.help-topic > ul > li + li { margin-top: 4px; }
 .help-topic[data-active] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .help-topic:focus-visible { outline: none; }
 
@@ -669,6 +671,7 @@ button.suggestion-status:hover { border-color: var(--danger); background: #FDECE
     border-top: 1px solid var(--line); }
   .talk-tabs [role="tab"] { height: 28px; padding: 0 8px; font-size: 12px; }
   .talk-heading .timer, #callTarget { display: none; }
+  html[data-fourhz-public] .talk-heading .timer { display: inline; }
   .toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
   .app[data-view="login"] .toast { bottom: max(24px, env(safe-area-inset-bottom)); }
 }
@@ -681,3 +684,51 @@ button.suggestion-status:hover { border-color: var(--danger); background: #FDECE
 #agentSteps.install-connect { padding: 0 14px; border-top: 1px solid var(--line); }
 #agentSteps.install-connect[open] { padding-bottom: 14px; }
 #agentSteps.install-connect > :not(summary) { margin-top: 8px; }
+
+/* Optional scene selector on Chat. */
+html:is([data-home-scene-picker], [data-scene-picker-enabled]) [data-nav="workspace"] { display: none !important; }
+.home-scene-menu { position: relative; width: min(100%, 540px); margin: 8px auto 0; z-index: 35; }
+.scene-menu-trigger, .scene-menu-option { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+  gap: 12px; width: 100%; text-align: start; color: var(--text); }
+.scene-menu-trigger { padding: 10px 14px; min-height: 64px; border: 1px solid var(--line-strong); border-radius: 16px;
+  background: var(--surface); box-shadow: var(--shadow-card); }
+.scene-menu-trigger > svg { color: var(--muted); }
+.scene-menu-trigger[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.scene-menu-list { position: absolute; inset: calc(100% + 8px) 0 auto; max-height: min(340px, 48dvh, var(--scene-menu-space, 340px)); overflow: auto;
+  overscroll-behavior: contain; padding: 6px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface);
+  box-shadow: 0 12px 30px rgb(31 37 45 / 13%); }
+.home-scene-menu[data-opens-up="true"] .scene-menu-list { inset: auto 0 calc(100% + 8px); }
+.scene-menu-option { min-height: 53px; padding: 6px 10px; border: 0; border-radius: 11px; background: transparent; }
+.scene-menu-option:disabled { opacity: .55; cursor: default; }
+.scene-menu-option:not(:disabled):is(:hover, :focus-visible) { background: var(--raised); }
+.scene-menu-option[aria-selected="true"] { background: #eaf1ff; color: #184ba9; }
+.scene-menu-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--raised); }
+.scene-menu-trigger .scene-menu-icon { background: #eaf1ff; color: var(--accent); }
+.scene-menu-option[aria-selected="true"] .scene-menu-icon { background: var(--surface); }
+.scene-menu-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.scene-menu-title { font-size: 15px; line-height: 1.25; }
+.scene-menu-description { color: var(--muted); font-size: 13px; line-height: 1.35; }
+.scene-menu-check { display: grid; place-items: center; width: 18px; }
+
+/* A short, optional suggestion in the call controls area. */
+.scene-tip { display: flex; align-self: end; align-items: center; gap: 7px; max-width: 100%; margin: 0 0 8px auto; padding: 4px 5px 4px 12px;
+  min-height: 34px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--muted);
+  font-size: 13px; line-height: 1.3; }
+.scene-tip strong { flex: none; font-weight: 650; color: var(--accent); }
+.scene-tip-text { min-width: 0; }
+.scene-tip-line { display: block; animation: scene-tip-in .25s ease-out; }
+.scene-tip button { display: grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; border: 0;
+  border-radius: 50%; background: transparent; color: var(--muted); font-size: 12px; }
+.scene-tip button:hover { background: var(--raised); }
+@keyframes scene-tip-in { from { opacity: 0; transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .scene-tip-line { animation: none; } }
+.conversation-layout[data-preview="full"]:has(.scene-tip:not([hidden])) > .conversation-pane { position: relative; }
+.conversation-layout[data-preview="full"] .scene-tip { position: absolute; inset: 50% 20px auto auto; transform: translateY(-50%);
+  width: max-content; max-width: min(34%, 420px); margin: 0; }
+@media (max-width: 900px) {
+  .conversation-layout[data-preview="full"]:has(.scene-tip:not([hidden])) > .conversation-pane { flex-wrap: wrap; gap: 6px 14px; }
+  .conversation-layout[data-preview="full"] .scene-tip { position: static; transform: none; max-width: 100%; margin-inline: auto; }
+}
+@media (max-width: 640px) {
+  .conversation-layout[data-preview="full"] .scene-tip:not([hidden]) { flex-basis: 100%; justify-content: center; }
+}

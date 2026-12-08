@@ -1,0 +1,113 @@
+{
+  "id": "s02_bargein_en",
+  "lang": "en",
+  "duration": 58.282,
+  "segments": [
+    {
+      "ch": "user",
+      "start": 0,
+      "end": 4.31,
+      "text": "how does the fuel gage in the car measure how much gas is in the tank?",
+      "kind": "speech"
+    },
+    {
+      "ch": "asst",
+      "start": 5.11,
+      "end": 17.03,
+      "text": "The fuel gauge uses a float inside the tank connected to a variable resistor. As the gas level changes, the float moves, altering the resistance and sending a signal to the gauge on your dashboard.",
+      "kind": "speech"
+    },
+    {
+      "ch": "user",
+      "start": 17.03,
+      "end": 19.851,
+      "text": "what kind of leaders ask for a loyalty pledge",
+      "kind": "speech"
+    },
+    {
+      "ch": "asst",
+      "start": 20.651,
+      "end": 26.303,
+      "text": "Leaders who seek control or fear losing power often ask for loyalty pledges. This can be a red flag, indicating insecurity or authoritarian tendencies. Healthy leadership relies on trust and mutual respect, not forced allegiance.",
+      "kind": "truncated"
+    },
+    {
+      "ch": "user",
+      "start": 25.503,
+      "end": 28.737,
+      "text": "When filling a cavity, how do dentists know when to stop drilling?",
+      "kind": "speech"
+    },
+    {
+      "ch": "asst",
+      "start": 29.537,
+      "end": 38.361,
+      "text": "Dentists use visual cues and tactile feedback to identify healthy tooth structure. They stop drilling when they reach the boundary between decayed and healthy tissue, ensuring all decay is removed while preserving as much natural tooth as possible.",
+      "kind": "truncated"
+    },
+    {
+      "ch": "user",
+      "start": 37.561,
+      "end": 42.202,
+      "text": "Why isn't antibiotic resistance \"fixable\" by creating another antibiotic with a different mechanism?",
+      "kind": "speech"
+    },
+    {
+      "ch": "asst",
+      "start": 43.002,
+      "end": 58.282,
+      "text": "Bacteria evolve rapidly and can develop resistance to new antibiotics quickly. They share resistance genes easily, making it hard to stay ahead. Plus, developing new drugs is slow and expensive.",
+      "kind": "speech"
+    }
+  ],
+  "events": [
+    {
+      "t": 5.11,
+      "type": "decision",
+      "label": "Reply starts",
+      "text": "0.80 s after the user stops"
+    },
+    {
+      "t": 20.651,
+      "type": "decision",
+      "label": "Reply starts",
+      "text": "0.80 s after the user stops"
+    },
+    {
+      "t": 25.503,
+      "type": "interrupt",
+      "label": "User barge-in",
+      "text": "what kind of leaders ask for a loyalty pledge"
+    },
+    {
+      "t": 26.303,
+      "type": "yield",
+      "label": "Assistant yields",
+      "text": "reply cut 0.80 s after the barge-in"
+    },
+    {
+      "t": 29.537,
+      "type": "decision",
+      "label": "Reply starts",
+      "text": "0.80 s after the user stops"
+    },
+    {
+      "t": 37.561,
+      "type": "interrupt",
+      "label": "User barge-in",
+      "text": "When filling a cavity, how do dentists know when to stop drilling?"
+    },
+    {
+      "t": 38.361,
+      "type": "yield",
+      "label": "Assistant yields",
+      "text": "reply cut 0.80 s after the barge-in"
+    },
+    {
+      "t": 43.002,
+      "type": "decision",
+      "label": "Reply starts",
+      "text": "0.80 s after the user stops"
+    }
+  ]
+}

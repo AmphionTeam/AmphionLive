@@ -1,0 +1,15 @@
+/* Public Game scene: keep headings readable at every board size. */
+.game { gap: 18px; padding: 24px 20px; }
+.top { flex-direction: column; align-items: stretch; gap: 16px; }
+.top > div:first-child { min-width: 0; }
+.top .eyebrow { display: inline-flex; align-items: center; min-height: 24px; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-size: 11px; font-weight: 600; letter-spacing: .045em; white-space: nowrap; }
+.top h1 { margin: 10px 0 6px; font-size: clamp(22px, 3.5vw, 28px); line-height: 1.2; letter-spacing: -.025em; text-wrap: balance; }
+.top .goal { font-size: 13px; line-height: 1.6; max-width: 56ch; }
+.top .controls { align-self: flex-end; gap: 8px; }
+.top .controls button { height: 34px; min-width: 36px; padding: 0 12px; font-size: 13px; border-radius: 10px; box-shadow: 0 1px 2px rgb(42 37 32 / 4%); }
+.top .controls #restart { min-width: 88px; }
+.top .controls button:hover { border-color: #b8a991; background: #fff; }
+.top .controls button:focus-visible { outline: 2px solid var(--robot); outline-offset: 3px; }
+.bottom { font-size: 12px; line-height: 1.6; }
+@media (max-height: 560px) { .game { padding-block: 16px; gap: 12px; } .top { gap: 10px; } .top h1 { font-size: 22px; margin-top: 7px; } }
+@media (max-width: 420px) { .game { padding-inline: 12px; } .top .controls { align-self: stretch; } .top .controls #restart { flex: 1; } }

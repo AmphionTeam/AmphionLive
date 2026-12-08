@@ -2,26 +2,23 @@
 
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/amphionlive-wordmark-white.svg"><img src="docs/assets/amphionlive-wordmark-ink.svg" width="380" alt="AmphionLive"></picture>
 
-**编程智能体干活时，你可以一直和它说话，随时打断。**
-
-开源的全双工语音模型、训练数据，以及接入 Claude Code、Codex CLI、Pi 和 DSH 的语音交互框架。
-
-[English](./README.md) · **中文** · [Discord][discord-link]
-
-<br>
-
-[![][license-shield]][license-link]
+[![Experience it Live | Fourhz.ai][live-shield]][live-link]
 [![][hf-shield]][hf-link]
 [![EmiliaDuplex 数据集][dataset-shield]][dataset-link]
+[![][license-shield]][license-link] [English](./README.md) · **中文** · [Discord][discord-link]<br><br>
+
+**编程智能体干活时，你可以一直和它说话，随时打断。**
+
+AmphionLive 是一款能边听边说、同时调用工具的全双工语音助手。你可以把工作交给 DeepSeek Harness、Claude Code、Pi 或 Codex CLI，也可以和它聊天。模型、训练数据和语音智能体框架均已开源。
 
 <!--
 [![在 Colab 打开 0.6B 演示](https://img.shields.io/badge/Colab-0.6B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1Ctn2kKpNwNw8SevvAV_IpPmnAfleW3Nd)
 [![在 Colab 打开 1.7B 演示](https://img.shields.io/badge/Colab-1.7B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B)
 [![在 Colab 打开 4B 演示](https://img.shields.io/badge/Colab-4B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_)
 [![在 Colab 打开 9B 演示](https://img.shields.io/badge/Colab-9B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1Ihn_uanQWoD81HnuVD_qUwmzSpUUW55_)
--->
 
 AmphionLive 是 [Amphion][amphion-link]（开源音频、音乐与语音生成工具包）的一部分。
+-->
 
 请打开下方视频的声音，听听演示中的对话。
 
@@ -218,6 +215,8 @@ AmphionLive 的代码和模型权重采用 [Apache License 2.0](LICENSE)。各�
 [discord-link]: https://discord.com/invite/drhW7ajqAG
 [pi-link]: https://www.npmjs.com/package/@earendil-works/pi-coding-agent
 [license-link]: ./LICENSE
+[live-shield]: https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&labelColor=000000
+[live-link]: https://amphionlive.github.io/
 [license-shield]: https://img.shields.io/badge/License-Apache_2.0-58a6ff?style=flat-square&labelColor=000000
 [hf-link]: https://huggingface.co/AmphionLive
 [hf-shield]: https://img.shields.io/badge/Hugging_Face-AmphionLive-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white

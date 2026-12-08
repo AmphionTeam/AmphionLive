@@ -2,6 +2,7 @@
 
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/amphionlive-wordmark-white.svg"><img src="docs/assets/amphionlive-wordmark-ink.svg" width="380" alt="AmphionLive"></picture>
 
+[![Experience it Live | Fourhz.ai][live-shield]][live-link]
 [![][hf-shield]][hf-link]
 [![EmiliaDuplex dataset][dataset-shield]][dataset-link]
 [![][license-shield]][license-link] **English** · [中文](./README.zh-CN.md) · [Discord][discord-link]<br><br>
@@ -248,6 +249,8 @@ own license. The Google Sans and Barlow wordmark fonts use the SIL Open Font Lic
 [discord-link]: https://discord.com/invite/drhW7ajqAG
 [pi-link]: https://www.npmjs.com/package/@earendil-works/pi-coding-agent
 [license-link]: ./LICENSE
+[live-shield]: https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&labelColor=000000
+[live-link]: https://amphionlive.github.io/
 [license-shield]: https://img.shields.io/badge/License-Apache_2.0-58a6ff?style=flat-square&labelColor=000000
 [hf-link]: https://huggingface.co/AmphionLive
 [hf-shield]: https://img.shields.io/badge/Hugging_Face-AmphionLive-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white
