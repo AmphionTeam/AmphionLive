@@ -1,6 +1,6 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 // @ts-expect-error browser JavaScript module
-import {createTrialLimit, TRIAL_FAREWELL} from '../harness/hosts/user/trial-limit.js';
+import {createTrialLimit, TRIAL_FAREWELL} from '../harness/hosts/public-web/trial-limit.js';
 afterEach(() => vi.useRealTimers());
 function setup() {
   vi.useFakeTimers(); vi.setSystemTime(1_000_000);

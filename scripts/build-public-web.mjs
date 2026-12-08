@@ -24,4 +24,4 @@ export async function buildUserApp(directory) {
   return {file: name, modules: Object.keys(result.metafile.inputs).length, bytes: code.length};
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
-  console.log(JSON.stringify(await buildUserApp(process.argv[2] || 'harness/hosts/user')));
+  console.log(JSON.stringify(await buildUserApp(process.argv[2] || 'harness/hosts/public-web')));

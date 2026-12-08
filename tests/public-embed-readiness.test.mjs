@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 test('hidden iframe reaches readiness even when animation/resize callbacks never run',()=>{
- const source=readFileSync(new URL('../harness/hosts/user/app.js',import.meta.url),'utf8');
+ const source=readFileSync(new URL('../harness/hosts/public-web/app.js',import.meta.url),'utf8');
  const block=source.slice(source.indexOf('function observeEmbeddedSize()'),source.indexOf('// ---------------------------------------------------------------- views'));
  let height=0,tick,cleared=false;const sent=[];
  const parent={postMessage:m=>sent.push(m)};

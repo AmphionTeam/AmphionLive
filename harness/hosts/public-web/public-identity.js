@@ -13,5 +13,15 @@ export function publicIdentityContext(plan) {
   if (plan.instructions?.trim()) {
     return {instructions: `${plan.instructions}\n\n${identity}`, memories: plan.memories};
   }
-  return {instructions: '', memories: [...(plan.memories ?? []), identity]};
+  const memories = [...(plan.memories ?? [])];
+  if (plan.withoutTools?.includes('delegate') && memories.length) {
+    const pageIdentity = identity
+      .replace('Delegation remains available for actual work that needs the backend; ', '')
+      .replace("I'm AmphionLive, your real-time voice assistant.", 'My name is AmphionLive.')
+      .replace('我是AmphionLive，一个实时语音助手。', '我叫AmphionLive。');
+    memories.splice(memories.length - 1, 0, pageIdentity);
+  } else {
+    memories.push(identity);
+  }
+  return {instructions: '', memories};
 }

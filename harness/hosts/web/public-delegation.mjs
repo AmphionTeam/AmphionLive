@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {PUBLIC_ASSISTANT_IDENTITY} from '../user/public-identity.js';
+import {PUBLIC_ASSISTANT_IDENTITY} from '../public-web/public-identity.js';
 import {readFile} from 'node:fs/promises';
 /** Exchange the server-only service key for isolated visitor credentials; nothing here is browser storage. */
 export function createPublicDelegation({pageModel, fetchImpl = fetch, workspaceUrl = '', workspaceOrigin = 'https://livecode.amphiondev.com'}) {
@@ -92,7 +92,7 @@ export function createPublicDelegation({pageModel, fetchImpl = fetch, workspaceU
           .replaceAll('https://live.amphiondev.com/demo-preview/', `${publicOrigin}/demo-preview/`));
       }
       if (preview && /\.robot-yard\.[^/]+\/style\.css(?:\?|$)/.test(path) && result.ok) {
-        const layout = await readFile(new URL('../user/scene-game.css', import.meta.url), 'utf8');
+        const layout = await readFile(new URL('../public-web/scene-game.css', import.meta.url), 'utf8');
         content = Buffer.concat([content, Buffer.from('\n' + layout)]);
       }
       response.writeHead(result.status, outgoing);

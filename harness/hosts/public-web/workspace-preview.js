@@ -192,29 +192,20 @@ export function demoAutoApproves(agent) {
   return Boolean(demo?.autoApprove && demoWorkspace(agent));
 }
 
-/**
- * What the voice model should know when talking about this computer's demo workspace: workspaces.json `voice`, or
- * `voice_delegate` for a site whose call delegates (demoDelegates).
- */
-const GAME_NO_COMPUTER = 'There is no computer on this call: never delegate.';
-const GAME_DELEGATES = 'A backend agent is on this call for work outside the game: hand off only requests that are '
-  + 'not about the game, and play the game with its own tools.';
+/** Scene context belongs to the page. Older catalogs also contain routing advice for page-only calls. */
+const PAGE_ONLY_SITE = 'There is no computer on this call to hand work to: if these tools cannot do something, say so briefly instead of delegating.';
+const PAGE_ONLY_GAME = 'There is no computer on this call: never delegate.';
 
 export function demoVoiceInstructions(agent, delegating = true) {
   const workspace = demoWorkspace(agent);
   if (!workspace) return [];
-  // A game plays on its own tools; with Delegation ability switched on, a backend also takes work outside the game.
-  if (workspace.game) {
-    return delegating ? [...workspace.voice.map(line => line.replace(GAME_NO_COMPUTER, '').trim()).filter(Boolean), GAME_DELEGATES]
-      : workspace.voice;
-  }
-  if (workspace.source === 'local') {
-    return delegating ? workspace.voice
-      : [...workspace.voice, 'There is no computer on this call to hand work to: if its tools cannot do something, say so briefly.'];
-  }
-  if (workspace.pages.length && delegating) return workspace.voiceDelegate;
-  if (workspace.kind === 'build') return [...workspace.voice, BUILT_PAGE_TOOLS];
-  return [...workspace.voice, SITE_ANSWERS];
+  // The "no computer" lines stay on a call without one (delegate is not offered there).
+  const lines = delegating
+    ? workspace.voice.map(line => line.replace(PAGE_ONLY_GAME, '').replace(PAGE_ONLY_SITE, '').trim()).filter(Boolean)
+    : [...workspace.voice];
+  if (workspace.pages.length) lines.push(SITE_ANSWERS);
+  if (workspace.kind === 'build') lines.push(BUILT_PAGE_TOOLS);
+  return lines;
 }
 
 /**
@@ -701,8 +692,7 @@ export class WorkspacePreview {
     if (!workspace || this.busy) return;
     this.busy = workspace;
     try {
-      // The preview does not depend on the source browser. Start it before listing/downloading files,
-      // including when source requests are slow or unavailable across a relay.
+      // Preview rendering must not wait for the source browser file downloads.
       if (reloadPage) this.loadPage(fresh);
       const listing = await getJson(`/demo/workspaces/${encodeURIComponent(workspace.name)}/files`);
       const files = listing.files.filter(f => f.kind !== 'other')

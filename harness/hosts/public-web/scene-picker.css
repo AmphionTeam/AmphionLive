@@ -1,0 +1,60 @@
+/* Scene dropdown reference: 1440 × 800 canvas, with a fluid mobile layout. */
+.public-topbar {padding:16px 28px;gap:12px;flex-wrap:wrap}
+.public-wordmark {font-size:28px;line-height:1.2;font-weight:700;letter-spacing:-1px}
+.public-wordmark span {font-weight:400}
+.public-topbar .language-button {height:36px;padding:0 14px;border:1px solid #bfc6cf;border-radius:18px;font-size:14px;color:#1f252d;background:#fff}
+#view-ready.view-ready {position:relative;max-width:none;padding:16px 20px 0;justify-content:flex-start;align-items:center;gap:22px;overflow:visible}
+#view-ready .chat-hero {gap:0;width:100%;align-items:center}
+#view-ready .chat-hero h1 {top:0;margin:0;font:650 30px/1.5 'PingFang SC','Noto Sans SC','Microsoft YaHei',system-ui,sans-serif;letter-spacing:-.45px}
+#view-ready .orb-slot-hero {width:175px;height:175px;min-height:175px;margin:22px 0 0}
+#view-ready #start,#view-ready .public-scenes-title,#view-ready #demoPicker {display:none!important}
+#view-ready .chat-setup {width:100%;max-width:460px;gap:0;margin:0}
+.reference-caption {margin:16px 0 0;min-height:21px;color:#536070;font-size:14px;line-height:1.5;text-align:center}
+.reference-picker {position:relative;width:100%;z-index:32}
+.reference-trigger {display:flex;align-items:center;gap:12px;width:100%;min-height:56px;box-sizing:border-box;padding:8px 14px 8px 10px;background:#fff;border:1px solid #bfc6cf;border-radius:14px;box-shadow:0 1px 2px #1f252d0a;text-align:left;cursor:pointer}
+.reference-trigger:hover {border-color:#8a94a3}
+.reference-tile {width:36px;height:36px;flex-shrink:0;border-radius:10px;background:#eef1f4;color:#536070;display:grid;place-items:center}
+.reference-tile:empty::before {content:'⊞';font-size:25px;line-height:1}
+.has-selection .reference-tile {background:#eaf1ff;color:#2563eb}
+.reference-value {flex:1;min-width:0;display:flex;flex-direction:column}
+.reference-value strong {font-size:16px;line-height:1.4;font-weight:500;color:#536070}
+.has-selection .reference-value strong {font-weight:650;color:#1f252d}
+.reference-value small {font-size:12px;line-height:1.4;color:#3f4854;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reference-value small:empty {display:none}
+.reference-chevron {color:#536070;display:flex;transition:transform .15s}
+[aria-expanded=true] .reference-chevron {transform:rotate(180deg)}
+.reference-options {position:absolute;top:calc(100% + 8px);left:0;right:0;z-index:20;display:flex;flex-direction:column;gap:2px;padding:6px;background:#fff;border:1px solid #dce0e5;border-radius:14px;box-shadow:0 12px 32px #1f252d1f;max-height:min(360px,50dvh);overflow:auto}
+.reference-options[hidden],.reference-hints[hidden] {display:none}
+.reference-option {display:flex;align-items:center;gap:12px;width:100%;min-height:44px;box-sizing:border-box;padding:6px 10px 6px 6px;border:0;border-radius:10px;text-align:left;background:transparent;color:#1f252d;cursor:pointer}
+.reference-option:hover {background:#eef1f4}
+.reference-option.selected {background:#eaf1ff}
+.reference-option.selected strong {color:#1d4fb8}
+.reference-option-icon {width:32px;height:32px;flex-shrink:0;border-radius:8px;background:#eef1f4;color:#3f4854;display:grid;place-items:center}
+.reference-option-icon svg {width:18px;height:18px}
+.reference-option.selected .reference-option-icon {background:#fff;color:#2563eb}
+.reference-option strong {flex-shrink:0;font-size:15px;font-weight:600;line-height:1.4}
+.reference-option small {flex:1;min-width:0;font-size:13px;line-height:1.4;color:#536070;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reference-check {width:20px;height:20px;flex-shrink:0;color:#1d4fb8;visibility:hidden}
+.selected .reference-check {visibility:visible}
+.reference-hints {position:absolute;top:68px;right:calc(50% + 116px);width:280px;padding:12px;display:flex;flex-direction:column;gap:8px;background:#fff;border:1px solid #dce0e5;border-radius:12px;box-shadow:0 1px 2px #1f252d0a,0 6px 24px #1f252d0a;text-align:left;z-index:31}
+.reference-hints h2 {margin:0;font-size:14px;font-weight:650;line-height:1.4}
+.reference-hints p {margin:0;font-size:12px;line-height:1.5;color:#536070}
+.reference-examples {font-size:12px;font-weight:600;line-height:1.5;color:#1d4fb8}
+.reference-voices {display:flex;flex-wrap:wrap;gap:0 10px;font-size:12px;line-height:1.5}
+.reference-voices span {white-space:nowrap}.reference-voices b {font-weight:650;color:#1d4fb8}
+#orb[data-place=stage]:is([data-mode=idle],[data-mode=ready]):not([data-experience=voice]) .orb-face {transform:scale(1)!important;scale:1;animation:none;background:radial-gradient(circle at 32% 26%,#5b8df8 0%,#3b74f0 38%,#2563eb 72%,#2158de 100%)!important;box-shadow:0 12px 40px #2563eb38;gap:11px}
+#orb[data-place=stage]:is([data-mode=idle],[data-mode=ready]):not([data-experience=voice]) .orb-face > span {width:15px;height:30px!important;border-radius:8px;background:#ffffffe0;animation:reference-dot 1.6s ease-in-out infinite}
+#orb:is([data-mode=idle],[data-mode=ready]) .orb-face > span:nth-child(2) {animation-delay:.2s!important}
+#orb:is([data-mode=idle],[data-mode=ready]) .orb-face > span:nth-child(3) {animation-delay:.4s!important}
+#orb:is([data-mode=idle],[data-mode=ready]) .orb-face > span:nth-child(4) {animation-delay:.6s!important}
+@keyframes reference-dot {0%,100%{transform:scaleY(1)}50%{transform:scaleY(.55)}}
+@media(max-width:859px){.reference-hints{position:static;width:100%;max-width:460px;margin-top:2px}}
+@media(prefers-reduced-motion:reduce){#orb:is([data-mode=idle],[data-mode=ready]) .orb-face > span{animation:none!important}}
+
+.app {font-family:'PingFang SC','Noto Sans SC','Microsoft YaHei',system-ui,sans-serif}
+.reference-options {max-height:min(360px,calc(100dvh - var(--scene-menu-top,440px) - 48px))}
+/* An embedded dropdown participates in the measured document height. */
+.public-embed .reference-options { position: relative; top: auto; margin-top: 8px; max-height: none; overflow: visible; }
+/* Reserve the expanded menu footprint so embedding never resizes on menu toggles. */
+.public-embed #view-ready.view-ready { min-height: 700px; }
+.public-embed .reference-options { position: absolute; top: calc(100% + 8px); margin-top: 0; max-height: none; overflow: visible; }

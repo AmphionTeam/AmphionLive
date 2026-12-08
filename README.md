@@ -262,3 +262,7 @@ license in each model card. The wordmark is set in Google Sans and Barlow, both 
 [platform-shield]: https://img.shields.io/badge/platform-Linux_%7C_macOS-3fb950?style=flat-square&labelColor=000000&logo=linux&logoColor=white
 [node-link]: https://nodejs.org/
 [node-shield]: https://img.shields.io/badge/Node.js-22.19%2B-3fb950?style=flat-square&labelColor=000000&logo=nodedotjs&logoColor=white
+
+### Public web experience
+
+The public browser client deployed at [live.fourhz.cn/app](https://live.fourhz.cn/app/) lives in [`harness/hosts/public-web`](harness/hosts/public-web). See the [public web setup guide](docs/public-web.md) for local launch and production bundle instructions. The authenticated workspace client lives separately in `harness/hosts/web`.

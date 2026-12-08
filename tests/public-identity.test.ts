@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 // @ts-expect-error browser JavaScript module
-import {publicIdentityContext, PUBLIC_LANGUAGE_RULE, PUBLIC_CONVERSATION_RULE} from '../harness/hosts/user/public-identity.js';
+import {publicIdentityContext, PUBLIC_LANGUAGE_RULE, PUBLIC_CONVERSATION_RULE} from '../harness/hosts/public-web/public-identity.js';
 describe('public identity across call plans', () => {
   it('keeps the default contract and scene instructions while adding deployment identity', () => {
     const memories = ['Run the robot game', 'Delegate code changes'];

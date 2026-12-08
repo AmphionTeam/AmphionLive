@@ -66,7 +66,7 @@ const publicCallQueue = createCallQueue(8);
 const PUBLIC_USER = process.argv.includes('--public-user');
 const PUBLIC_DELEGATION = PUBLIC_USER && process.env.AMPHIONLIVE_PUBLIC_DELEGATION === '1';
 const publicDelegation = PUBLIC_DELEGATION ? createPublicDelegation({pageModel, workspaceUrl: process.env.AMPHIONLIVE_PUBLIC_WORKSPACE_URL, workspaceOrigin: process.env.AMPHIONLIVE_PUBLIC_WORKSPACE_ORIGIN}) : undefined;
-const STATIC_ROOT = PUBLIC_USER ? join(ROOT, '../user/') : ROOT;
+const STATIC_ROOT = PUBLIC_USER ? join(ROOT, '../public-web/') : ROOT;
 const usageFile = process.env.AMPHIONLIVE_USER_HISTORY ?? join(homedir(), '.amphionlive', 'user-events.jsonl');
 let visitorSecret;
 if (PUBLIC_USER) {

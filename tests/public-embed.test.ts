@@ -8,7 +8,7 @@ async function pageLanguage(search: string, stored: string) {
   vi.stubGlobal('document', {});
   vi.stubGlobal('location', {search});
   vi.stubGlobal('localStorage', {getItem: () => stored, setItem});
-  const {language} = await import('../harness/hosts/user/i18n.js');
+  const {language} = await import('../harness/hosts/public-web/i18n.js');
   expect(setItem).not.toHaveBeenCalled();
   return language;
 }

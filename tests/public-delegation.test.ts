@@ -3,9 +3,9 @@ import {describe, expect, it} from 'vitest';
 // @ts-expect-error plain Node module
 import {createPublicDelegation} from '../harness/hosts/web/public-delegation.mjs';
 // @ts-expect-error plain browser module
-import {PUBLIC_ASSISTANT_IDENTITY} from '../harness/hosts/user/public-identity.js';
+import {PUBLIC_ASSISTANT_IDENTITY} from '../harness/hosts/public-web/public-identity.js';
 // @ts-expect-error plain browser module
-import {Auth as PublicAuth} from '../harness/hosts/user/auth.js';
+import {Auth as PublicAuth} from '../harness/hosts/public-web/auth.js';
 describe('isolated public delegation credentials', () => {
   it('preserves server delegation capability in the anonymous client', async () => {
     const auth = new PublicAuth({fetchImpl: async () => Response.json({local: true, publicDelegation: true})});

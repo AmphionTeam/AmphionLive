@@ -1,6 +1,6 @@
 # Public user demo
 
-The separate browser client lives in `harness/hosts/user`. Start its Node proxy with:
+The separate browser client lives in `harness/hosts/public-web`. Start its Node proxy with:
 
 ```sh
 AMPHIONLIVE_MODEL_URL=wss://your-model-host/ \
@@ -35,3 +35,7 @@ When the gateway provides the service-key-only `/auth/public/visitor` exchange, 
 The public proxy allows only `GET /auth/agents` and `GET/POST /auth/hosted`; other account APIs stay unavailable. It forwards `/demo/session` with the visitor credential and the workspace service's expected Origin. The browser receives only scoped workspace manage/preview tickets. Workspace preview frames must use an opaque sandbox (`allow-scripts` without `allow-same-origin`); workspace CSP headers are preserved by the proxy. `AMPHIONLIVE_PUBLIC_WORKSPACE_ORIGIN` can override the upstream workspace service Origin, defaulting to `https://livecode.amphiondev.com`.
 
 For scene delegation the browser sends `demo_workspace` in `session.start`; the gateway directs hosted agent tasks into `/workspace/amphion-demo-workspaces/<scene>`. Plain calls remain in QA mode. Without the gateway exchange or a usable hosted agent, the frontend should report delegation unavailability explicitly and avoid presenting delegation as enabled.
+
+## Source and deployment layout
+
+The public `/app/` client is `harness/hosts/public-web/`; the separate authenticated workspace client remains `harness/hosts/web/`. The source entry is `app.js`. `node scripts/build-public-web.mjs <staged client directory>` generates the versioned browser bundle used in production. Public URLs and the existing `--public-user` launch option stay compatible.

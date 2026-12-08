@@ -16,7 +16,7 @@ const t = messages(TEXT);
 let data; // {prompt: {system_prompt, tools, contract}, stores: [...]}, or null outside a demo server
 
 /** The calls this page offers: ordering. The returns stores stay in the data, left out here. */
-const OFFERED_KINDS = new Set(['order']);
+const OFFERED_KINDS = new Set(['order', 'returns']);
 
 export async function loadServiceCalls() {
   try {

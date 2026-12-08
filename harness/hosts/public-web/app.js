@@ -1,4 +1,6 @@
 import {ensurePublicVisitor} from './public-bootstrap.js';
+import {LISTED_VOICE_TOOL, listedVoice, listedVoiceClip} from './listed-voices.js';
+import {mountScenePicker} from './scene-picker.js';
 import {createSpeakingIndicator} from './speaking-indicator.js';
 import {createTrialLimit, TRIAL_FAREWELL, TRIAL_MS, FAREWELL_TIMEOUT_MS} from './trial-limit.js';
 import {publicIdentityContext} from './public-identity.js';
@@ -24,7 +26,7 @@ import {MAX_SECONDS as CLONE_MAX_SECONDS, cloneWavUrl, forgetClone, loadClone, p
   from './voice-clone.js';
 import {KIND_TITLE, SERVICE_WITHOUT_TOOLS, ServiceBackend, loadServiceCalls, renderPromptView, renderStoreCard,
   renderStoreDetails, serviceStore, serviceStores} from './service-calls.js';
-import {SERVING_QA_PROMPT, assemblePrompt, loadPromptTemplate, promptTemplate} from './prompt-template.js';
+import {PAGE_TOOL_NAME_RULE, assemblePrompt, loadPromptTemplate, promptTemplate} from './prompt-template.js';
 import {rememberMode, restoreMode} from './mode-prefs.js';
 import {language, messages, mountLanguageMenu, translatePage} from './i18n.js';
 import PAGE_TEXT from './locales/page.js';
@@ -93,6 +95,7 @@ export function onSessionStart(hook) {
 /** For a deployment's modules: the signed-in account this page uses. */
 export {auth};
 let view = 'login';
+let publicScenePicker;
 let call; // the conversation in progress, if any
 let methods = {feishu: false, invite: true};
 let voice = pref.get(PREFS.voice) || 'serena';
@@ -170,7 +173,7 @@ function observeEmbeddedSize() {
       window.parent.postMessage({type: 'fourhz-live:focus'}, '*');
   }, true);
   window.addEventListener('load', schedule, {once: true});
-  // Initial readiness must not wait for animation frames: hidden iframes may suspend them.
+  // Initial readiness cannot depend on requestAnimationFrame in a hidden iframe.
   measure();
 }
 
@@ -433,7 +436,8 @@ async function boot() {
     if (!call) setMode(mode);
     if (backendVisible()) renderAgentList();
   });
-  // Public catalog intentionally contains only Plain call and the three project scenes.
+  loadServiceCalls().then(() => !call && renderWorkspacePage());
+  // Scene dropdown includes the project and service-call scenarios.
   loadPromptTemplate().then(() => view === 'workspace' && renderWorkspacePage());
 
   // an invite link (#invite=CODE, from an admin's QR code): prefill, then drop it from the address bar
@@ -2044,6 +2048,7 @@ function startCall({stay = false, plain = false, help = false, retried = false, 
     if (stay) toast(tr('clone.needSampleNotice'));
     return readyNotice(tr('clone.needSampleNotice'), 'error');
   }
+  if (!plain && !call && publicScenePicker && !publicScenePicker.ensurePicked()) return;
   const target = plain ? {kind: 'plain', voiceOnly: true, help} : selectedTarget();
   if (methods.publicDelegation && ['plain', 'demo'].includes(target.kind) && !publicPrepared) {
     if (publicAgentPreparation) return;
@@ -2144,6 +2149,10 @@ function startCall({stay = false, plain = false, help = false, retried = false, 
  *   tools, memories          session_tools; the voice lines sent as memories
  *   instructions, basePrompt, withoutTools, greeting   a store's call, as its training wrote it
  */
+function listedVoiceTools(tools) {
+  return [...tools.filter(tool => tool.name !== 'use_voice'), LISTED_VOICE_TOOL];
+}
+
 function sessionPlan(target = selectedTarget()) {
   const promptLanguage = promptLanguageChoice();
   if (target.kind === 'service') {
@@ -2151,7 +2160,7 @@ function sessionPlan(target = selectedTarget()) {
     // The store's tools as in training, and change_setting, so the caller can move the call on to another scene.
     const own = appToolsOn ? appSessionTools(appToolChoices()).filter(tool => tool.name === 'change_setting') : [];
     return {target, callMode: 'delegation', sessionMode: 'delegation', service: store, agent: undefined, computer: undefined,
-      pageToolsOnly: false, appTools: own.length > 0, tools: [...(store?.tools ?? []), ...own], memories: [],
+      pageToolsOnly: false, appTools: own.length > 0, tools: listedVoiceTools([...(store?.tools ?? []), ...own]), memories: [],
       instructions: store?.instructions ?? '', basePrompt: false, withoutTools: SERVICE_WITHOUT_TOOLS, promptLanguage: undefined,
       greeting: false};
   }
@@ -2174,11 +2183,7 @@ function sessionPlan(target = selectedTarget()) {
     pageToolsOnly = !computer;
     own = target.workspace.tools;
   } else {
-    // A site demo either delegates to its computer (no page tools) or runs on the page tools alone, with no computer
-    // attached, so nothing can be handed off; other workspaces delegate as always. The computer is the workspace's
-    // own in a demo deployment. A starter picked on its own has none, unless it is a working copy (live): the account's
-    // own beside the gateway, where the server agent works with delegation on, or on this computer (serve.mjs, the blank
-    // project in ~/AmphionLive) the agent here. A starter as it ships has none.
+    // The page owns its scene tools. The selected computer independently handles hand-offs.
     agent = target.agent;
     // On the starters (demoReadOnly) the Delegation switch decides; picking a scene only recommends a value. On, the
     // backend takes hand-offs in the scene's working copy where there is one (live), else in its own temporary folder
@@ -2190,19 +2195,9 @@ function sessionPlan(target = selectedTarget()) {
     // A page built here with its own tools.json plays on its tools alone when no computer is attached.
     pageToolsOnly = (demoHasPageTools(agent) && (!handOff || !delegateTo)) || (workspaceRunsTools(agent) && !delegateTo);
     computer = pageToolsOnly ? undefined : delegateTo;
-    if (pageToolsOnly) own = demoSessionTools(agent);
-    else if (server && target.workspace.live) {
-      computer = {...server, workspace: target.workspace.name};
-      if (methods.publicDelegation) own = demoSessionTools(agent);
-      agent = computer;
-    }
-    else if (server) {
-      computer = {...server};
-      if (demoHasPageTools(agent)) own = demoSessionTools(agent);
-    }
-    // A page built here with its own tools.json (a game made on an earlier call): played by voice while the computer
-    // can still change it.
-    if (!pageToolsOnly && workspaceRunsTools(agent)) own = demoSessionTools(agent);
+    own = demoSessionTools(agent);
+    if (!pageToolsOnly && server && target.workspace.live) agent = computer = {...server, workspace: target.workspace.name};
+    else if (!pageToolsOnly && server) computer = {...server};
   }
   // The voice model's tools for this page go with every call. A game keeps to its own rules, with change_setting alone
   // of them, so the call can still move on to another scene by voice (as from a store's, above).
@@ -2210,29 +2205,23 @@ function sessionPlan(target = selectedTarget()) {
   const pageTools = appToolsOn ? appSessionTools({...appToolChoices(), help: Boolean(target.help)})
     .filter(tool => !game || tool.name === 'change_setting') : [];
   const appTools = pageTools.length > 0;
-  const tools = [...own, ...pageTools];
-  // A plain call with no backend takes the Q&A prompt (identity first), not the delegation contract's. Those tools
-  // still need the contract, so the prompt goes as the call's whole instructions, and delegate stays out. So does a
-  // site or a game run on its own tools with no computer (fourhz.ai, Robot Yard): delegation is off there, and the
-  // scene's own lines follow the Q&A prompt. A store's call leaves delegate out too (SERVICE_WITHOUT_TOOLS).
-  const ownToolsOnly = target.kind === 'demo' && !computer
-    && (demoIsGame(agent) || demoHasPageTools(agent) || (demoReadOnly() && mode !== 'delegation'));
-  const qa = (target.kind === 'plain' || ownToolsOnly) && !computer && tools.length > 0;
-  const sceneLines = target.kind === 'plain' ? [] : demoVoiceInstructions(agent, Boolean(computer));
+  const tools = listedVoiceTools([...own, ...pageTools]);
+  const offline = !computer && tools.length > 0;
+  const sceneLines = target.kind === 'plain' ? [] : demoVoiceInstructions(agent, !offline);
   const attachmentPrompt = promptLanguage === 'zh'
     ? '用户发来的文字是新的对话输入。结合之前说好的任务，直接给出完整结果。翻译、总结和改写由你直接完成。只有用户询问本应用如何使用时才查帮助。如果任务不明确，简短询问要怎么处理。'
     : 'Treat submitted text as a new user turn. Use the preceding request and give the full result. Translate, summarize or rewrite directly. Read app help only for a question about using this app. If the task is unclear, ask what to do with the text.';
   const plan = {target, callMode, sessionMode: callMode === 'delegation' || tools.length ? 'delegation' : 'qa', service: undefined,
-    agent, computer, pageToolsOnly, appTools, tools, memories: qa ? [] : sceneLines,
-    instructions: qa ? [qaInstructions(promptLanguage), ...sceneLines, ...(target.help ? [helpContext(promptLanguage)] : [])]
-      .join('\n') : '', basePrompt: !qa,
-    withoutTools: qa ? ['delegate'] : [], promptLanguage, greeting: true};
-  if (plan.sessionMode === 'delegation') {
-    if (qa) plan.instructions += '\n' + attachmentPrompt;
-    else plan.memories = [...plan.memories, attachmentPrompt];
-  }
+    agent, computer, pageToolsOnly, appTools, tools, memories: [...(offline ? [PAGE_TOOL_NAME_RULE[promptLanguage]] : []), ...sceneLines],
+    instructions: '', basePrompt: true, withoutTools: offline ? ['delegate'] : [], promptLanguage, greeting: true};
+  if (target.help && tools.some(tool => tool.name === 'read_help')) plan.memories.push(helpContext(promptLanguage));
+  if (plan.sessionMode === 'delegation') plan.memories.push(attachmentPrompt);
   plan.memories = [...plan.memories, ...sessionHooks.flatMap(hook => hook(plan)?.memories ?? [])];
-  if (plan.computer?.kind === 'local') plan.memories = [...plan.memories, localAgentLine(plan.computer)];
+  if (computer && tools.length && methods.local) {
+    plan.memories.push('When a local agent is connected, it can work with the user’s files, projects and authorized apps.');
+  } else if (plan.computer?.kind === 'local') {
+    plan.memories.push(localAgentLine(plan.computer));
+  }
   return plan;
 }
 
@@ -2248,17 +2237,6 @@ function localAgentLine(agent) {
   return `Your background agent is ${name} on the user's computer, with the user's files, command line and network${apps}. `
     + "Hand it any request about the user's files, projects, notes, apps, accounts or anything to look up, even one you "
     + 'doubt it can reach: it tries and reports what it found. Never refuse such a request yourself.';
-}
-
-/**
- * The Q&A system prompt as the server builds it, and a line on using the tools it carries: this page's, in a call with
- * no backend.
- */
-function qaInstructions(language) {
-  if (language === 'zh') {
-    return `${SERVING_QA_PROMPT.zh}\n当某个可用的工具能直接、完整地满足用户的请求时，使用该工具。按照每个工具的描述和输入 schema 调用。`;
-  }
-  return `${SERVING_QA_PROMPT.en}\nUse an available tool when it directly and fully satisfies the user's request. Follow each tool's description and input schema.`;
 }
 
 /**
@@ -3516,6 +3494,25 @@ async function runClientTool(current, session, frame) {
       return;
     }
   }
+  // Shared voice catalog: independent of the preview, scene, account workspace and conversation language.
+  if (frame.name === 'use_voice' || (frame.name === 'change_setting'
+    && frame.arguments?.name === 'voice' && listedVoice(frame.arguments?.value))) {
+    const key = `listed-voice ${frame.arguments?.voice ?? frame.arguments?.value}`;
+    if (current.lastListedVoice?.key === key && Date.now() - current.lastListedVoice.at < 3000) return;
+    current.lastListedVoice = {key, at: Date.now()};
+    const started = performance.now();
+    try {
+      const result = await listedVoiceClip(frame.arguments?.voice ?? frame.arguments?.value);
+      if (call === current && current.session === session) return useClipVoice(current, session, frame, result, started);
+    } catch (error) {
+      if (call === current && current.session === session) {
+        const result = {ok: false, error: error.message};
+        session.sendToolResult(JSON.stringify(result));
+        toolCaption(frame, {state: 'failed', result, ms: performance.now() - started});
+      }
+    }
+    return;
+  }
   // The page's own tools first: a store's call has change_setting too, so the caller can move on by voice.
   if (current.appTools && APP_TOOL_NAMES.has(frame.name)) return runPageAppTool(current, session, frame);
   if (current.service) return runServiceTool(current, session, frame);
@@ -3830,7 +3827,7 @@ function pageToolsChanged(workspace) {
   if (!current?.session || current.service || demoWorkspace(current.agent) !== workspace) return;
   // Names the app's own tools already use would be refused with the whole update.
   const own = demoSessionTools(current.agent).filter(tool => !APP_TOOL_NAMES.has(tool.name));
-  const tools = [...own, ...(current.appTools ? appSessionTools(appToolChoices()) : [])];
+  const tools = [...own.filter(tool => tool.name !== 'use_voice'), ...(current.appTools ? appSessionTools(appToolChoices()) : []), LISTED_VOICE_TOOL];
   if (current.session.update({tools, withoutTools: current.plan.withoutTools})) current.tools = tools;
   else if (own.length) addCaption('system', tr('caption.toolsNextCall', {names: own.map(tool => tool.name).join(tr('list.separator'))}));
 }
@@ -4630,7 +4627,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v96';
+const WEB_VERSION = 'v98';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
@@ -5321,6 +5318,26 @@ function setupPublicPage() {
   const setup = document.querySelector('.chat-setup');
   const heading = node('h2', 'public-scenes-title', language === 'zh-CN' ? '选择一个场景' : 'Choose a scene');
   setup.append(heading, $('demoPicker'));
+  const pickerRoot=node('div');
+  setup.append(pickerRoot);
+  publicScenePicker=mountScenePicker(pickerRoot,{select: id => {
+    const names={browse:'fourhz',game:'robot-yard',coding:'blank'};
+    if(id==='general') selectPlain();
+    else if(names[id]) {
+      const workspace=demoWorkspaces().find(w=>w.name===names[id]);
+      if(!workspace)return false;
+      selectWorkspace(workspace);
+    } else {
+      const kind=id==='restaurant'?'order':'returns';
+      const store=serviceStores(serviceLanguage(),kind)[0];
+      if(!store){readyNotice('This scene is loading. Please try again.');return false;}
+      pickScene();pref.set(PREFS.serviceStore,store.id);pref.set(PREFS.serviceTab,'1');
+      renderWorkspacePage();
+    }
+    publicEvent('scene',{scene:id});
+    return true;
+  }});
+
   const dialog = node('dialog', 'scene-dialog');
   dialog.id = 'sceneDialog';
   dialog.setAttribute('aria-labelledby', 'wsDetailTitle');

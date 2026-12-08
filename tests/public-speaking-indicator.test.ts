@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 // @ts-expect-error browser JavaScript module
-import {createSpeakingIndicator} from '../harness/hosts/user/speaking-indicator.js';
+import {createSpeakingIndicator} from '../harness/hosts/public-web/speaking-indicator.js';
 describe('spoken-status pause buffer', () => {
   it('holds short breaths, renews on speech and settles after sustained silence', () => {
     let now=0;
