@@ -60,7 +60,7 @@
     <button type="button" class="nav-item" data-nav="chat"><span data-icon="message-circle"></span><span data-i18n="nav.chat">Chat</span><span id="navCallBadge" class="nav-call" hidden></span></button>
     <button type="button" class="nav-item" data-nav="workspace"><span data-icon="layout-grid"></span><span data-i18n="nav.workspace">Scenes</span></button>
     <button type="button" class="nav-item" data-nav="settings"><span data-icon="settings"></span><span data-i18n="nav.settings">Settings</span></button>
-    <button type="button" class="nav-item" data-nav="help"><span data-icon="circle-help"></span><span data-i18n="nav.help">Help</span></button>
+    <button type="button" class="nav-item" data-nav="help"><span data-icon="circle-help"></span><span data-i18n="nav.help">About</span></button>
   </nav>
 
   <div class="app-main">
@@ -114,6 +114,10 @@
     <div class="chat-hero">
       <p class="ready-eyebrow" data-i18n="ready.eyebrow">AmphionLive-1.0</p>
       <h1 data-i18n="ready.heading">What would you like to talk about?</h1>
+      <div id="homeSceneMenu" class="home-scene-menu" hidden>
+        <button type="button" class="scene-menu-trigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="homeSceneList"></button>
+        <div id="homeSceneList" class="scene-menu-list" role="listbox" aria-label="Scenes" data-i18n-aria-label="ws.title" hidden></div>
+      </div>
       <div id="orbSlot" class="orb-slot orb-slot-hero" aria-hidden="true"></div>
       <button id="start" type="button" class="start-button" aria-label="Start a conversation" data-i18n-aria-label="ready.start">
         <span data-icon="mic"></span><span data-i18n="ready.startShort">Start conversation</span>
@@ -202,6 +206,11 @@
             <span data-icon="x"></span><span data-i18n="talk.end">End</span>
           </button>
         </div>
+        <aside id="sceneTip" class="scene-tip" hidden>
+          <strong data-i18n="talk.tipPrefix">You can ask:</strong>
+          <span class="scene-tip-text"></span>
+          <button type="button"></button>
+        </aside>
       </div>
     </div>
   </section>
@@ -391,6 +400,8 @@
               <option value="pcm" data-i18n="settings.codecPcm">No compression (PCM, steadiest on Wi-Fi)</option>
             </select></label>
           <label class="check"><input id="hideConnectionBadges" type="checkbox"> <span data-i18n="settings.hideConnectionBadges">Hide the connection badges in the header</span></label>
+          <label class="check"><input id="homeScenePicker" type="checkbox"> <span data-i18n="settings.homeScenePicker">Choose scenes from a dropdown on Chat</span></label>
+          <label class="check"><input id="autoHideConversation" type="checkbox"> <span data-i18n="settings.autoHideConversation">Hide the conversation when a preview opens</span></label>
           <label class="check"><input id="showDetails" type="checkbox"> <span data-i18n="settings.details">Show connection details during a call (latency, frame time, bitrate, stalls; for troubleshooting)</span></label>
           <label id="labsRow" class="check" hidden><input id="labsDelegation" type="checkbox"> <span data-i18n="settings.labs">Experimental: my memories, voiceprint captions</span></label>
         </div>
@@ -509,7 +520,7 @@
   <section id="view-help" class="view view-page view-help" hidden>
     <header class="page-head">
       <div>
-        <h1 class="page-title" data-i18n="help.title">Help</h1>
+        <h1 class="page-title" data-i18n="help.title">About</h1>
         <p class="page-lead" data-i18n="help.lead">Click the button at the bottom right to talk to the voice assistant about this. For example, ask “How do I connect to an agent backend?”</p>
       </div>
     </header>

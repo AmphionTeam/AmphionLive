@@ -26,6 +26,7 @@ import {language, messages, mountLanguageMenu, translatePage} from './i18n.js';
 import PAGE_TEXT from './locales/page.js';
 import APP_TEXT from './locales/app.js';
 import {configurePublicDemo, publicDemo, recordPublicEvent} from './public-demo.js';
+import {mountSceneMenu, mountSceneTips, sceneGuide} from './scene-picker.js';
 import {createTrialLimit, FAREWELL_TIMEOUT_MS, TRIAL_FAREWELL, TRIAL_MS} from './trial-limit.js';
 
 const $ = id => document.getElementById(id);
@@ -40,6 +41,7 @@ const PREFS = {promptLanguage: 'livecode.app.promptLanguage', voice: 'livecode.a
   voiceprint: 'livecode.app.voiceprint', execution: 'livecode.app.execution', serverAgent: 'livecode.app.serverAgent',
   demoDelegate: 'livecode.app.demoDelegate', liveCaptions: 'livecode.app.liveCaptions', host: 'livecode.app.backendHost',
   orbLook: 'livecode.app.orbLook', hideConnectionBadges: 'livecode.app.hideConnectionBadges',
+  homeScenePicker: 'livecode.app.homeScenePicker', autoHideConversation: 'livecode.app.autoHideConversation',
   serviceTab: 'livecode.app.serviceTab', serviceLang: 'livecode.app.serviceLang', serviceStore: 'livecode.app.serviceStore',
   appTools: 'livecode.app.appTools', workspaceTab: 'livecode.app.workspaceTab', prompts: 'livecode.app.serverPrompts',
   scene: 'livecode.app.scene'};
@@ -100,6 +102,13 @@ let voice = pref.get(PREFS.voice) || 'serena';
 let orb; // the crystal orb (orb.js): the chat page's start button and the call's one visual
 let previewOn = false; // preview mode: the call's page fills the area beside the conversation
 let previewFull = false; // and the conversation hidden: the page alone, with subtitles
+const scenePickerDefault = document.documentElement.hasAttribute('data-home-scene-picker');
+const hideConversationDefault = document.documentElement.hasAttribute('data-auto-hide-conversation');
+const showSceneTips = document.documentElement.hasAttribute('data-scene-tips');
+const homeScenePicker = () => scenePickerDefault || pref.get(PREFS.homeScenePicker) === '1';
+const autoHideConversation = () => hideConversationDefault || pref.get(PREFS.autoHideConversation) === '1';
+let sceneMenu;
+let showTips;
 let settingsTab = 'frontend';
 let controlOk = false;
 let controlChecked = false; // the token from the Local setup link has been tried (setupControl)
@@ -147,6 +156,8 @@ const params = new URLSearchParams(location.search);
 
 function show(next) {
   if (publicDemo && NAV_OF[next] === 'settings') return;
+  if (next === 'workspace' && homeScenePicker()) return goChat();
+  if (next !== 'ready') sceneMenu?.close();
   if (view === 'keys' && next !== 'keys') {
     keysEpoch++;
     hideKey();
@@ -345,10 +356,17 @@ function loginError(text) {
 
 // ---------------------------------------------------------------- boot
 
-function renderConnectionBadges() {
-  const hidden = publicDemo || pref.get(PREFS.hideConnectionBadges) === '1';
-  document.documentElement.toggleAttribute('data-hide-connection-badges', hidden);
-  $('hideConnectionBadges').checked = hidden;
+function applyLayoutPreferences() {
+  const badgesHidden = publicDemo || pref.get(PREFS.hideConnectionBadges) === '1';
+  const scenePicker = homeScenePicker();
+  document.documentElement.toggleAttribute('data-hide-connection-badges', badgesHidden);
+  document.documentElement.toggleAttribute('data-scene-picker-enabled', scenePicker);
+  $('hideConnectionBadges').checked = badgesHidden;
+  $('homeScenePicker').checked = scenePicker;
+  $('autoHideConversation').checked = autoHideConversation();
+  $('startSummary').hidden = scenePicker;
+  $('homeSceneMenu').hidden = !scenePicker;
+  if (!scenePicker) sceneMenu?.close();
 }
 
 async function boot() {
@@ -361,7 +379,9 @@ async function boot() {
     return false;
   }});
   mountIcons();
-  renderConnectionBadges();
+  sceneMenu = mountSceneMenu($('homeSceneMenu'));
+  if (showSceneTips) showTips = mountSceneTips($('sceneTip'), promptLanguageChoice());
+  applyLayoutPreferences();
   orb = new Orb($('orbCanvas'), orbLook());
   wireOrbLook();
   $('orbButton').addEventListener('click', orbClicked);
@@ -920,6 +940,7 @@ function sceneLabel() {
 
 /** The chat page's summary: what the next conversation uses, each a way to change it. */
 function renderStartSummary() {
+  if (homeScenePicker()) return renderHomeSceneMenu();
   const chip = (label, value, onclick) => {
     const button = node('button', 'summary-chip');
     button.type = 'button';
@@ -929,6 +950,27 @@ function renderStartSummary() {
   };
   // The voice is set in Settings, and the prompt follows the interface language: only the scene is picked here.
   $('startSummary').replaceChildren(chip(tr('summary.scene'), sceneLabel(), () => show('workspace')));
+}
+
+/** Reuse the same selection callbacks as Scenes, including the default store and delegated workspace rules. */
+function renderHomeSceneMenu() {
+  const target = selectedTarget();
+  const lang = promptLanguageChoice();
+  const items = [{id: 'normal', ...sceneGuide('normal', lang), select: selectPlain}];
+  const readOnly = demoReadOnly();
+  for (const workspace of demoWorkspaces()) {
+    const agent = readOnly ? undefined : agents.find(agent => agent.kind !== 'server' && agent.workspace === workspace.name && agent.online);
+    const details = sceneGuide(workspace.name, lang) ?? {icon: 'monitor', title: workspace.title, description: workspace.tagline || workspace.what};
+    items.push({id: workspace.name, ...details, disabled: !readOnly && (!agent || agent.busy),
+      select: () => selectWorkspace(workspace, agent)});
+  }
+  for (const folder of localWorkspaces()) {
+    items.push({id: folder.name, icon: 'folder', title: folder.title, description: folder.what || shortPath(folder.path),
+      select: () => selectWorkspace(folder)});
+  }
+  if (serviceStores(serviceLanguage(), 'order').length)
+    items.push({id: 'order', ...sceneGuide('order', lang), select: selectService});
+  sceneMenu?.render(items, target.kind === 'service' ? 'order' : target.workspace?.name || 'normal');
 }
 
 // ---------------------------------------------------------------- workspace page
@@ -996,7 +1038,7 @@ function selectWorkspace(workspace, agent) {
     pickScene(workspace.name);
     readyNotice('');
     renderWorkspacePage();
-    toast(tr('ws.picked', {name: workspace.title}));
+    if (!homeScenePicker()) toast(tr('ws.picked', {name: workspace.title}));
     // A build scene (the blank project, the to-do list ...) is built by the backend: picking one turns delegation on,
     // where a backend is there to do it (never a detour to its settings) and can work in it (the account's own copy;
     // a starter as it ships, as on serve.mjs, is read-only).
@@ -2653,6 +2695,7 @@ function endCall(message, level = 'info') {
   }
   preview.hide();
   setPreviewMode(false);
+  showTips?.();
   orb.state('idle');
   // A choice made by voice during the call (delegation, scene) is the one the next call starts with.
   ({mode, execution} = restoreMode(pref, PREFS));
@@ -2903,7 +2946,7 @@ function wireTalking() {
     if (!event.repeat) endCall('');
   }, true);
   $('mute').addEventListener('click', () => setMuted(!call?.audio.muted));
-  $('previewToggle').addEventListener('click', () => setPreviewMode(true, previewOn && !previewFull));
+  $('previewToggle').addEventListener('click', () => setPreviewMode(true, previewOn ? !previewFull : autoHideConversation()));
   // Enter attaches, Shift+Enter starts a new line; an Enter that picks an input-method candidate (中文输入) does neither.
   $('text').addEventListener('keydown', event => {
     if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
@@ -3003,7 +3046,7 @@ function resetTalking() {
   captionsFollow = true;
   renderCallScene();
   $('latestCaption').hidden = true;
-  $('timer').textContent = '00:00';
+  $('timer').textContent = formatTime(publicDemo ? TRIAL_MS : 0);
   $('statsLine').textContent = tr('stats.empty');
   $('statsLine').hidden = !detailsOn;
   $('netHint').hidden = true;
@@ -3030,6 +3073,10 @@ function renderCallScene() {
   const available = preview.show(target);
   $('previewToggle').hidden = !available;
   $('callTarget').textContent = call?.label ?? '';
+  if (showTips) {
+    const scene = call?.service?.kind ?? call?.plan.target.workspace?.name ?? 'normal';
+    showTips(call && sceneGuide(scene, promptLanguageChoice())?.tips);
+  }
   previewOn = previewFull = false;
   selectPane($('callPreview'), 'preview', available ? preview : undefined, $('callTabs'));
   if (call) renderConfiguration($('callConfig'), call.plan.target);
@@ -3041,7 +3088,7 @@ function renderCallScene() {
  * page takes the whole area, the model's line runs across its foot as subtitles, and the orb and the call's buttons
  * stay in a strip below it.
  */
-function setPreviewMode(on, full = previewFull) {
+function setPreviewMode(on, full = previewOn ? previewFull : autoHideConversation()) {
   previewOn = Boolean(on && call && preview.active);
   previewFull = previewOn && full;
   $('conversationLayout').dataset.preview = previewFull ? 'full' : previewOn ? 'on' : 'off';
@@ -3399,7 +3446,7 @@ function renderTask(current, t) {
     if (!card.resultShown) {
       card.resultShown = true;
       card.el.open = true;
-      if (previewFull && !built) setPreviewMode(true, false);
+      if (previewFull && !built && !autoHideConversation()) setPreviewMode(true, false);
     }
   }
   const live = status === 'running' || status === 'needs_confirm';
@@ -4482,10 +4529,13 @@ function wireTokens() {
   window.addEventListener('hashchange', openCallsFromAddress);
   $('memoryBack').addEventListener('click', () => openTokens('account'));
   $('adminBack').addEventListener('click', () => openTokens('account'));
-  $('hideConnectionBadges').addEventListener('change', event => {
-    pref.set(PREFS.hideConnectionBadges, event.target.checked ? '1' : '');
-    renderConnectionBadges();
-  });
+  for (const key of ['hideConnectionBadges', 'homeScenePicker', 'autoHideConversation']) {
+    $(key).addEventListener('change', event => {
+      pref.set(PREFS[key], event.target.checked ? '1' : '');
+      applyLayoutPreferences();
+      renderStartSummary();
+    });
+  }
   $('appTools').checked = appToolsOn;
   $('appTools').addEventListener('change', () => {
     appToolsOn = $('appTools').checked;
@@ -4740,7 +4790,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v120';
+const WEB_VERSION = 'v121';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

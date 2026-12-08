@@ -3,8 +3,8 @@
  * the cache only answers when the network does not. Only this app's own GET requests are touched
  * (the WebSocket and /healthz are outside the scope and never cached).
  */
-const CACHE = 'livecode-app-v120'; // keep WEB_VERSION in app.js in step
-const SHELL = ['./', 'index.html', 'app.css', 'wave.css', 'my-calls.css', 'shell.css', 'my-calls.js', 'app.js', 'client.js', 'audio.js', 'opus.js', 'auth.js', 'orb.js', 'sounds.js', 'app-tools.js', 'prompt-template.js', 'admin.js', 'qr.js', 'memory.js', 'control.js', 'voiceprint.js', 'task-card.js', 'paste-refs.js', 'workspace-preview.js', 'service-calls.js', 'mode-prefs.js', 'voice-clone.js', 'i18n.js', 'public-demo.js', 'trial-limit.js',
+const CACHE = 'livecode-app-v121'; // keep WEB_VERSION in app.js in step
+const SHELL = ['./', 'index.html', 'app.css', 'wave.css', 'my-calls.css', 'shell.css', 'my-calls.js', 'app.js', 'client.js', 'audio.js', 'opus.js', 'auth.js', 'orb.js', 'sounds.js', 'app-tools.js', 'prompt-template.js', 'admin.js', 'qr.js', 'memory.js', 'control.js', 'voiceprint.js', 'task-card.js', 'paste-refs.js', 'workspace-preview.js', 'service-calls.js', 'mode-prefs.js', 'voice-clone.js', 'i18n.js', 'public-demo.js', 'trial-limit.js', 'scene-picker.js',
   'locales/admin.js', 'locales/app.js', 'locales/audio.js', 'locales/auth.js', 'locales/client.js', 'locales/control.js', 'locales/help.js', 'locales/memory.js', 'locales/my-calls.js', 'locales/page.js', 'locales/service-calls.js', 'locales/task-card.js', 'locales/voice-clone.js', 'locales/voiceprint.js', 'locales/workspace-preview.js', 'capture-worklet.js',
   'fonts/google-sans-500.woff2', 'fonts/barlow-300.woff2',
   'scenes/normal.svg', 'scenes/service-call.svg', 'scenes/service-backdrop.svg', 'scenes/fourhz.png', 'scenes/amphionteam.png', 'scenes/robot-yard.png', 'scenes/blank.png', 'scenes/blank-zh.png',

@@ -13,4 +13,4 @@ for (const entry of await readdir(source, {withFileTypes: true})) {
   }
 }
 const html = await readFile(join(source, 'index.html'), 'utf8');
-await writeFile(join(output, 'index.html'), html.replace('<html lang="en">', '<html lang="en" data-fourhz-public>'));
+await writeFile(join(output, 'index.html'), html.replace('<html lang="en">', '<html lang="en" data-fourhz-public data-home-scene-picker data-auto-hide-conversation data-scene-tips>'));
