@@ -80,7 +80,7 @@ Do not modify the existing domestic Live service, data or CCN instance.
 ## 2026-12-08 performance follow-up
 
 All four Singapore CVMs now serve the relay. Public JS/CSS/fonts/images/audio under
-`/app/` use the local nginx cache in `static-cache.conf`, with a 60-second freshness
+`/app/` use the local nginx cache in `static-cache.conf`, with a 10-minute freshness
 period and background refresh. HTML, cookies, authenticated APIs, hosted workspace
 responses and WebSocket frames are never cached. Enable HTTP/2 and gzip as shown
 in `nginx.conf`. Cache hits measured from Singapore returned app.js in 25 ms.
@@ -98,3 +98,7 @@ at `/opt/fourhz-live-relay/runtime/bin/node`; Ubuntu 24 uses its existing runtim
 Backhaul measurements vary significantly by CVM and time, including >20-second
 public transfers on some paths. Static caching does not eliminate WS/model
 backhaul delay. DNS IP rotation does not choose the fastest path.
+
+The browser max-age remains 60 seconds; the Singapore proxy freshness is 10 minutes.
+Before exposing a changed unversioned static file, clear the matching edge cache on
+all four nodes (or deploy a versioned asset URL). API and WS locations have no cache.
