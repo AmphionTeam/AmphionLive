@@ -117,3 +117,30 @@ test('allows opaque sandbox assets only on capability-scoped preview routes', as
     assert.equal(seen.length, count);
   } finally {relay.closeAllConnections();relay.close();upstream.closeAllConnections();upstream.close();}
 });
+
+
+test('compresses preview backhaul, decodes before relocation, and preserves sandbox headers', async () => {
+  const {gzipSync} = await import('node:zlib');
+  const text = 'const home="https://live.fourhz.cn"; // 语音预览😀\n'.repeat(1200);
+  const compressed = gzipSync(text);const seen = [];
+  const upstream = createServer((req, res) => {
+    seen.push(req.headers['accept-encoding']);
+    if (!req.url.startsWith('/demo-preview/')) {res.writeHead(200, {'content-type':'text/plain'});return res.end('ok');}
+    res.writeHead(200, {'content-type': 'application/javascript', 'content-encoding': 'gzip',
+      'content-length': compressed.length, 'access-control-allow-origin': 'null', 'cache-control': 'no-store',
+      'content-security-policy': 'sandbox allow-scripts; connect-src https://live.fourhz.cn/demo-preview/ticket/'});
+    res.end(compressed);
+  });
+  const upstreamPort = await listen(upstream);
+  const relay = createRelay({origins:new Map([['live.fourhz.ai', `http://127.0.0.1:${upstreamPort}`]])});
+  const port = await listen(relay);
+  try {
+    const r = await get(port, {path:'/demo-preview/ticket/app.js', origin:'null'});
+    assert.equal(r.status,200);assert.equal(r.body.toString(),text.replaceAll('live.fourhz.cn','live.fourhz.ai'));
+    assert.equal(r.headers['content-encoding'],undefined);assert.equal(r.headers['content-length'],undefined);
+    assert.equal(r.headers['access-control-allow-origin'],'null');assert.equal(r.headers['cache-control'],'no-store');
+    assert.match(r.headers['content-security-policy'],/^sandbox allow-scripts;/);
+    assert.equal(seen[0],'gzip');assert.ok(compressed.length < Buffer.byteLength(text)/10);
+    await get(port,{path:'/auth/agents'});assert.equal(seen[1],'identity');
+  } finally {relay.closeAllConnections();relay.close();upstream.closeAllConnections();upstream.close();}
+});

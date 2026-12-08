@@ -2047,11 +2047,13 @@ function startCall({stay = false, plain = false, help = false, retried = false, 
   const target = plain ? {kind: 'plain', voiceOnly: true, help} : selectedTarget();
   if (methods.publicDelegation && ['plain', 'demo'].includes(target.kind) && !publicPrepared) {
     if (publicAgentPreparation) return;
+    // A site's preview is independent of Agent startup. Reuse this same mounted frame when the call opens.
     try { publicPreparedAudio = new AudioIO(); publicPreparedAudio.unlock(); }
     catch (error) { return readyNotice(error.message, 'error'); }
+    if (target.kind === 'demo' && target.workspace.kind === 'site') preview.show({workspace: target.workspace.name});
     readyNotice(language === 'zh-CN' ? '正在连接服务端 Agent…' : 'Connecting server agent…');
     preparePublicAgent().then(() => startCall({stay, plain, help, retried, rechecked, publicPrepared: true}))
-      .catch(error => {publicPreparedAudio?.stop(); publicPreparedAudio = undefined; readyNotice(error.message, 'error');});
+      .catch(error => {publicPreparedAudio?.stop(); publicPreparedAudio = undefined; if (!call) preview.hide(); readyNotice(error.message, 'error');});
     return;
   }
   const sceneAgent = target.kind === 'demo' && demoReadOnly() && mode === 'delegation' ? selectedAgent() : null;
@@ -5385,8 +5387,11 @@ async function preparePublicAgent() {
   if (!publicAgentPreparation) publicAgentPreparation = (async () => {
     await refreshAgents();
     execution = 'server';
-    if (!selectedAgent()?.online) await hostedAction('POST', {automatic: true});
-    await refreshAgents();
+    if (!selectedAgent()?.online) {
+      await hostedAction('POST', {automatic: true});
+      // hostedAction already refreshes the registry until the Agent is online.
+      if (!selectedAgent()?.online) await refreshAgents();
+    }
     if (!selectedAgent()?.online) throw new Error(hostedError || agentsError || 'Server agent unavailable. Please retry.');
     if (selectedAgent().busy) throw new Error('This visitor already has an active agent conversation. End it before starting another.');
     setMode('delegation', 'server');

@@ -133,3 +133,10 @@ provide fault detection. This change followed large observed backhaul variance.
 The active relay is v4 on loopback port 18903. It forwards opaque `Origin: null` requests only for `/demo-preview/<ticket>/...` GET/HEAD/OPTIONS/PUT routes; the domestic workspace service still validates the scoped ticket, expiry, allowed save filenames and sandbox CSP. App/auth/WebSocket routes retain their normal origin checks. A browser regression covers a readable preview while its Source file-list request is held, followed by a working Source tab. The user app now starts preview navigation before fetching file lists/source text.
 
 For upgrades, start v4 beside v3, check the new port, then validate/reload the dedicated nginx virtual host. Keep v3 until established port-18902 connections drain. Keep the previous app bundle and HTML for rollback; stage the new bundle on all four Singapore relays before switching the HTML entry.
+
+
+## Preview latency measurements and compressed backhaul
+
+Controlled alternating tests with one browser/visitor and the same workspace (three old/new pairs) found medians of 14.0s vs 10.5s to visible content, and 19.8s vs 15.8s to the app header, for the earlier source-loading reorder. This is a modest improvement, not evidence that every preview loads in 4s. A separate cold call took 7.2s before preview navigation began because Agent startup ran first.
+
+The next change preloads the existing site preview frame while preparing the Agent, reuses it when opening the call, and hides/stops it if preparation fails. The registry is not queried a redundant second time after an Agent is already online. Relay v5 uses loopback port 18904 and requests gzip only on capability-scoped preview traffic. The origin preview location compresses text/CSS/JS/font responses; the relay streams decompression before its existing origin relocation and inflated-size limit. Cookie/auth/WS requests retain identity encoding, preview responses remain no-store, and scoped-ticket validation and sandbox CSP are unchanged. Stage v5 alongside v4, reload only its nginx virtual host, and retire v4 only after established connections drain.

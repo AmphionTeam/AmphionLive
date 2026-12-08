@@ -3,6 +3,7 @@ import {request as httpsRequest, Agent} from 'node:https';
 import {pathToFileURL} from 'node:url';
 import {Transform} from 'node:stream';
 import {StringDecoder} from 'node:string_decoder';
+import {createGunzip} from 'node:zlib';
 
 const HOSTS = new Map([
   ['live.fourhz.ai', 'https://live.fourhz.cn'],
@@ -56,7 +57,8 @@ export function createRelay({origins = HOSTS, requestImpl, upstreamAgent = agent
     // Preserve the original server's same-origin checks after TLS termination at our fixed public host.
     if (headers.origin === 'https://live.fourhz.ai') headers.origin = 'https://live.fourhz.cn';
     if (headers.origin === 'https://preview.live.fourhz.ai') headers.origin = 'https://preview.live.fourhz.cn';
-    headers['accept-encoding'] = 'identity';
+    // Compress the large, capability-scoped preview assets on the cross-border hop.
+    headers['accept-encoding'] = req.url.startsWith('/demo-preview/') ? 'gzip' : 'identity';
     for (const field of Object.keys(headers)) if (field.startsWith('x-forwarded-') || field === 'forwarded') delete headers[field];
     headers['x-forwarded-proto'] = 'https';
     return {target, headers};
@@ -97,14 +99,19 @@ export function createRelay({origins = HOSTS, requestImpl, upstreamAgent = agent
       if (!text || req.method === 'HEAD' || [204, 304].includes(reply.statusCode)) {
         res.writeHead(reply.statusCode || 502, headers); reply.pipe(res); return;
       }
-      if (headers['content-encoding'] && headers['content-encoding'] !== 'identity') {reply.resume(); fail(); return;}
+      const encoding = String(headers['content-encoding'] || 'identity').toLowerCase();
+      if (!['identity', 'gzip'].includes(encoding)) {reply.resume(); fail(); return;}
+      if (encoding === 'gzip') delete headers['content-length'];
       delete headers['content-encoding']; delete headers.etag; delete headers['content-md5'];
       // The fixed .cn -> .ai replacements have identical byte length.
       // Stream HTML immediately so its CSS/module requests need not wait for the full backhaul transfer.
       res.writeHead(reply.statusCode || 502, headers);
       const rewritten = createRelocationStream();
       rewritten.on('error', fail);
-      reply.pipe(rewritten).pipe(res);
+      if (encoding === 'gzip') {
+        const decoded = createGunzip(); decoded.on('error', fail);
+        reply.pipe(decoded).pipe(rewritten).pipe(res);
+      } else reply.pipe(rewritten).pipe(res);
       reply.on('error', fail);
     });
     upstream.on('timeout', () => upstream.destroy()); upstream.on('error', fail);
