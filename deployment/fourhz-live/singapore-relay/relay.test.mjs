@@ -1,0 +1,69 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer, request} from 'node:http';
+import {once} from 'node:events';
+import {createRelay} from './relay.mjs';
+
+async function listen(server) {server.listen(0, '127.0.0.1'); await once(server, 'listening'); return server.address().port;}
+function get(port, {path = '/', host = 'live.fourhz.ai', origin, cookie} = {}) {
+  return new Promise((resolve, reject) => {
+    const req = request({hostname: '127.0.0.1', port, path, headers: {host, ...(origin ? {origin} : {}), ...(cookie ? {cookie} : {})}}, res => {
+      const chunks = []; res.on('data', b => chunks.push(b)); res.on('end', () => resolve({status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks)}));
+    }); req.on('error', reject); req.end();
+  });
+}
+test('relocates public and opaque preview origins while preserving isolation and binary bytes', async () => {
+  const seen = [];
+  const upstream = createServer((req, res) => {
+    seen.push(req.headers);
+    if (req.url === '/image') {res.writeHead(200, {'content-type': 'image/png'}); return res.end(Buffer.from([0, 255, 128, 32]));}
+    res.writeHead(200, {'content-type': 'application/json', 'content-security-policy': "sandbox allow-scripts; script-src https://live.fourhz.cn/demo-preview/ticket/; frame-ancestors https://live.fourhz.cn", 'set-cookie': 'amphion_visitor=signed; Secure; HttpOnly; SameSite=None; Partitioned; Path=/', 'location': 'https://preview.live.fourhz.cn/project/'});
+    res.end('{"preview_origin":"https://preview.live.fourhz.cn","socket":"wss://live.fourhz.cn/"}');
+  });
+  const upstreamPort = await listen(upstream);
+  const origins = new Map(['live.fourhz.ai', 'preview.live.fourhz.ai'].map(h => [h, `http://127.0.0.1:${upstreamPort}`]));
+  const relay = createRelay({origins}); const port = await listen(relay);
+  try {
+    const result = await get(port, {origin: 'https://live.fourhz.ai', cookie: 'amphion_visitor=private-a'});
+    assert.equal(result.status, 200);
+    assert.deepEqual(JSON.parse(result.body), {preview_origin: 'https://preview.live.fourhz.ai', socket: 'wss://live.fourhz.ai/'});
+    assert.equal(result.headers.location, 'https://preview.live.fourhz.ai/project/');
+    assert.match(result.headers['content-security-policy'], /^sandbox allow-scripts;/);
+    assert.match(result.headers['content-security-policy'], /script-src https:\/\/live.fourhz.ai\/demo-preview\/ticket\//);
+    assert.match(result.headers['set-cookie'][0], /HttpOnly; SameSite=None; Partitioned/);
+    assert.equal(seen[0].origin, 'https://live.fourhz.cn'); assert.equal(seen[0].cookie, 'amphion_visitor=private-a');
+    await get(port, {cookie: 'amphion_visitor=private-b'});
+    assert.equal(seen[1].cookie, 'amphion_visitor=private-b');
+    assert.equal((await get(port, {host: 'evil.example'})).status, 403);
+    assert.equal((await get(port, {origin: 'https://evil.example'})).status, 403);
+    assert.equal((await get(port, {path: '//evil.example/'})).status, 403);
+    assert.deepEqual((await get(port, {path: '/image'})).body, Buffer.from([0, 255, 128, 32]));
+    const preview = await get(port, {host: 'preview.live.fourhz.ai', origin: 'null'});
+    assert.equal(preview.status, 200); assert.equal(seen.at(-1).origin, 'null');
+  } finally {relay.close(); upstream.close();}
+});
+test('streams a websocket handshake, subprotocol, head bytes and duplex binary without rewriting frames', async () => {
+  const upstream = createServer(), sockets = [];
+  let upstreamHeaders;
+  upstream.on('upgrade', (req, socket, head) => {
+    sockets.push(socket); upstreamHeaders = req.headers;
+    socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: test\r\nSec-WebSocket-Protocol: livecode.pcm.v1\r\n\r\n');
+    socket.write(Buffer.from([130, 2, 9, 8]));
+    if (head.length) socket.write(head);
+    socket.on('data', b => socket.write(b));
+  });
+  const upstreamPort = await listen(upstream), relay = createRelay({origins: new Map([['live.fourhz.ai', `http://127.0.0.1:${upstreamPort}`]])});
+  const port = await listen(relay);
+  let client;
+  try {
+    const req = request({hostname: '127.0.0.1', port, headers: {host: 'live.fourhz.ai', origin: 'https://live.fourhz.ai', cookie: 'amphion_visitor=signed', connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-key': 'dGhlIHNhbXBsZSBub25jZQ==', 'sec-websocket-version': '13', 'sec-websocket-protocol': 'livecode.pcm.v1'}});
+    const upgraded = once(req, 'upgrade'); req.end();
+    const [reply, socket, head] = await upgraded; client = socket;
+    assert.equal(reply.statusCode, 101); assert.equal(reply.headers['sec-websocket-protocol'], 'livecode.pcm.v1');
+    assert.equal(upstreamHeaders.origin, 'https://live.fourhz.cn'); assert.equal(upstreamHeaders.cookie, 'amphion_visitor=signed');
+    const first = head.length ? head : (await once(socket, 'data'))[0];
+    assert.deepEqual(first, Buffer.from([130, 2, 9, 8]));
+    const frame = Buffer.from([130, 128, 1, 2, 3, 4]); const echoed = once(socket, 'data'); socket.write(frame);
+    assert.deepEqual((await echoed)[0], frame);
+  } finally {client?.destroy(); sockets.forEach(s => s.destroy()); relay.closeAllConnections(); relay.close(); upstream.close();}
+});

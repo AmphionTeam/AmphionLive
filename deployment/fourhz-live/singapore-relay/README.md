@@ -1,0 +1,78 @@
+# Singapore Live relay
+
+Prepared 2026-12-08. Uses the existing Singapore CVM `ins-fkedtf6s`
+(`129.226.146.82`, private `172.22.0.17`). No new CVM, CCN or cross-border
+bandwidth has been purchased. Existing sites on this CVM are retained.
+
+## Traffic and isolation
+
+```
+fourhz.ai → live.fourhz.ai → HTTPS live.fourhz.cn → existing shared Live queue/model
+               Singapore         Guangzhou
+```
+
+The relay is bound to `127.0.0.1:18900`, behind a dedicated nginx virtual host.
+It accepts only `live.fourhz.ai` and `preview.live.fourhz.ai`, with two fixed,
+TLS-verified upstreams. It is not an open proxy. No model keys, visitor database
+or independent session queue are copied to Singapore. Visitor cookies remain
+host-only, Secure, HttpOnly and Partitioned; the domestic service remains the
+single source of visitor identities, hosted workspaces and concurrency limits.
+
+The main public Origin is checked before mapping it to the domestic service
+Origin. Both response headers and textual assets relocate the exact service
+origins. In particular, workspace preview CSP retains its opaque sandbox and
+scoped script URLs. Binary assets and WebSocket audio frames are not rewritten.
+Access logs record `$uri`, not query tickets or conversation bodies.
+
+Current backhaul is the public internet. This is not a private CCN connection;
+no latency guarantee or overseas reachability guarantee is implied.
+
+## Activation
+
+1. Add Route 53 A records, TTL 60, for `live.fourhz.ai` and
+   `preview.live.fourhz.ai`, pointing to `129.226.146.82`. Check existing records
+   first; do not replace an unrelated record or publish an unconfigured AAAA.
+2. The HTTP ACME virtual host is installed in
+   `/etc/nginx/conf.d/fourhz-live-sg.conf`; use the existing Certbot account to
+   issue a certificate with both names and webroot `/var/www/fourhz-live-acme`.
+   If new account/terms acceptance is requested, stop for the account owner.
+3. Install `nginx.conf` at that path, run `nginx -t`, then reload nginx. Leave
+   the other virtual hosts untouched. Install a renewal deploy hook which
+   checks and reloads nginx; confirm the Certbot renewal timer is enabled.
+4. Verify the public certificate, both public hosts, application JS/CSS,
+   anonymous cookie/session, voice input/output and all three project previews.
+5. Only after public verification, publish the web origin-selector change:
+   overseas `fourhz.ai`, `www.fourhz.ai` and `test.fourhz.ai` use Singapore;
+   domestic sites retain `live.fourhz.cn`. The selected exact iframe Origin
+   and source window must both match for resize/focus messages.
+
+The unit `fourhz-live-relay.service` is installed and enabled. Source is at
+`/opt/fourhz-live-relay/relay.mjs`; Ubuntu's repository supplies `/usr/bin/node`.
+Manage this service only; never restart unrelated CVM services.
+
+## Verification
+
+```
+node --test deployment/fourhz-live/singapore-relay/relay.test.mjs
+RELAY_URL=http://127.0.0.1:18900 node smoke.mjs /tmp/question-16k-mono-s16le.pcm
+```
+
+The smoke uses synthetic speech, creates one isolated anonymous workspace, and
+checks the hosted agent plus `robot-yard`, `fourhz`, and `blank` previews. It
+requires a real `user.text`, reply text and nonempty model audio before passing.
+Transient visitor capabilities stay in a mode-0600 file in `/tmp`, never logs
+or this repository. For public HTTPS, omit `RELAY_URL`.
+
+First Singapore loopback-to-origin integration passed on 2026-12-08:
+recognized “Hello, what is two plus three? Please answer in English”, answered
+“2 plus 3 is 5.”, returned 168960 bytes of PCM audio, no protocol errors.
+All three preview pages and the hosted agent passed. This precedes public DNS,
+TLS, browser/microphone and overseas website acceptance; those are separate gates.
+
+## Rollback
+
+Revert the website origin selection to the domestic endpoint first, allowing
+existing calls to finish. Stop/disable only `fourhz-live-relay.service` and
+remove only its nginx virtual host after backing it up. Check/reload nginx.
+Remove only the two DNS records added for this relay when no longer needed.
+Do not modify the existing domestic Live service, data or CCN instance.
