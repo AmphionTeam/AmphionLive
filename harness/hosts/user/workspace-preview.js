@@ -701,6 +701,9 @@ export class WorkspacePreview {
     if (!workspace || this.busy) return;
     this.busy = workspace;
     try {
+      // The preview does not depend on the source browser. Start it before listing/downloading files,
+      // including when source requests are slow or unavailable across a relay.
+      if (reloadPage) this.loadPage(fresh);
       const listing = await getJson(`/demo/workspaces/${encodeURIComponent(workspace.name)}/files`);
       const files = listing.files.filter(f => f.kind !== 'other')
         .sort((a, b) => fileRank(a.path) - fileRank(b.path) || a.path.localeCompare(b.path));
@@ -720,7 +723,6 @@ export class WorkspacePreview {
       for (const path of this.unseen) if (!texts.has(path) && !files.some(f => f.path === path)) this.unseen.delete(path);
       Object.assign(this, {files, texts, version: listing.version});
       if (workspace.kind === 'build') await this.readTools(workspace, files, texts);
-      if (reloadPage) this.loadPage(fresh);
       if (announce && edited.length) {
         this.status(t('status.edited', {time: new Date().toLocaleTimeString(language, {hour12: false}),
           files: edited.join(t('list.separator'))}));

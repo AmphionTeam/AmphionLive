@@ -45,7 +45,12 @@ export function createRelay({origins = HOSTS, requestImpl, upstreamAgent = agent
   function prepare(req) {
     const origin = origins.get(req.headers.host);
     if (!origin || !req.url?.startsWith('/') || req.url.startsWith('//') || req.method === 'CONNECT') return;
-    if (req.headers.host === 'live.fourhz.ai' && req.headers.origin && req.headers.origin !== 'https://live.fourhz.ai') return;
+    // Sandboxed workspace pages have an opaque origin. Their scoped preview ticket is
+    // verified by the upstream for each request; never extend this exception to app/auth/WS paths.
+    const opaquePreview = req.headers.origin === 'null' && ['GET', 'HEAD', 'OPTIONS', 'PUT'].includes(req.method)
+      && /^\/demo-preview\/[A-Za-z0-9_.-]+\//.test(req.url);
+    if (req.headers.host === 'live.fourhz.ai' && req.headers.origin
+      && req.headers.origin !== 'https://live.fourhz.ai' && !opaquePreview) return;
     const target = new URL(origin), headers = withoutHop(req.headers);
     headers.host = target.host;
     // Preserve the original server's same-origin checks after TLS termination at our fixed public host.

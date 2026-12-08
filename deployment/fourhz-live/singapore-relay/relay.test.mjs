@@ -89,3 +89,31 @@ test('public shell never shares cookies; uncached bootstrap preserves separate v
   assert.equal((await get(port,{path:'/user/bootstrap',method:'POST'})).status,403);
  } finally {relay.close();upstream.close();}
 });
+
+
+test('allows opaque sandbox assets only on capability-scoped preview routes', async () => {
+  const seen = [];
+  const upstream = createServer((req, res) => {
+    seen.push({path: req.url, origin: req.headers.origin, method: req.method});
+    if (!req.url.startsWith('/demo-preview/valid-ticket/')) {res.writeHead(403); return res.end();}
+    res.writeHead(200, {'content-type': 'application/javascript', 'access-control-allow-origin': 'null',
+      'content-security-policy': 'sandbox allow-scripts'});res.end('export const ready=true;');
+  });
+  const upstreamPort = await listen(upstream);
+  const relay = createRelay({origins: new Map([['live.fourhz.ai', `http://127.0.0.1:${upstreamPort}`]])});
+  const port = await listen(relay);
+  try {
+    for (const method of ['GET', 'HEAD', 'OPTIONS', 'PUT']) {
+      const r = await get(port, {path: '/demo-preview/valid-ticket/app.js', origin: 'null', method});
+      assert.equal(r.status, 200);assert.equal(r.headers['access-control-allow-origin'], 'null');
+      assert.equal(r.headers['content-security-policy'], 'sandbox allow-scripts');
+      assert.equal(seen.at(-1).origin, 'null');assert.equal(seen.at(-1).method, method);
+    }
+    assert.equal((await get(port, {path: '/demo-preview/invalid-ticket/app.js', origin: 'null'})).status, 403);
+    const count = seen.length;
+    for (const path of ['/app/app.js', '/auth/agents', '/', '/demo-preview/', '/demo-preview//app.js'])
+      assert.equal((await get(port, {path, origin: 'null'})).status, 403);
+    assert.equal((await get(port, {path: '/demo-preview/valid-ticket/app.js', origin: 'https://evil.example'})).status, 403);
+    assert.equal(seen.length, count);
+  } finally {relay.closeAllConnections();relay.close();upstream.closeAllConnections();upstream.close();}
+});
