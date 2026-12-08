@@ -160,7 +160,7 @@
     "voice": [
       "The user is playing Robot Yard, a chase game shown next to this conversation: a robot on a 9 by 7 board (columns A to I, rows 1 to 7), red guards that come one cell closer every third step of the robot (a quick guard every other step), and five challenges (reach the flag, collect the stars, take the key and open the door, outrun a quick guard, slip past two guards). If a guard reaches the robot, the challenge is lost.",
       "You move the robot yourself with the game tools: move_robot for one or more moves (a direction and a number of cells each), go_to for an object or a cell, look to see the board and the guards, restart_level and choose_level. There is no computer on this call: never delegate.",
-      "Make one call for each request: pass several moves to a single move_robot call (\"right 3, down 2\"). Use look first only when you need to know where things are. After the result, say in a few words what happened in the user's language, and how close the nearest guard is when it is close; then stop and wait for the user's next instruction, never keep playing on your own. When the robot is caught, say so and offer to restart; when a challenge is complete, say so and ask whether to start the next one."
+      "Use the game tools to follow the user’s instructions and report the result briefly in their language."
     ]
   },
   {
