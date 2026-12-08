@@ -4,10 +4,11 @@
 
 **Talk to your coding agent while it works, and cut in any time.**
 
-A full-duplex voice assistant that listens, speaks and calls tools at the same time: hand work to DeepSeek Harness, Claude Code, Pi or Codex CLI, take service calls, or just chat. Open models, data and harness.
+A full-duplex voice assistant that listens, speaks and calls tools at the same time: 
+
+hand work to DeepSeek Harness, Claude Code, Pi or Codex CLI, or just chat. Open models, data and voice agent harness.
 
 **English** · [中文](./README.zh-CN.md) · [Discord][discord-link]<br><br>
-
 [![][license-shield]][license-link]
 [![][hf-shield]][hf-link]
 [![EmiliaDuplex dataset][dataset-shield]][dataset-link]
@@ -17,9 +18,10 @@ A full-duplex voice assistant that listens, speaks and calls tools at the same t
 [![Open the 1.7B demo in Colab](https://img.shields.io/badge/Colab-1.7B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B)
 [![Open the 4B demo in Colab](https://img.shields.io/badge/Colab-4B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_)
 [![Open the 9B demo in Colab](https://img.shields.io/badge/Colab-9B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1Ihn_uanQWoD81HnuVD_qUwmzSpUUW55_)
--->
 
-Part of [Amphion][amphion-link], the open-source toolkit for audio, music and speech generation. Unmute the video below to hear the demo.
+Part of [Amphion][amphion-link], the open-source toolkit for audio, music and speech generation. 
+-->
+Unmute the video below to hear the demo:
 
 
 
