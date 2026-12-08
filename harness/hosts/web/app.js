@@ -4157,7 +4157,7 @@ async function runGameTool(current, session, frame) {
     toolCaption(frame, {state: 'refused', result: text, note: tr('tool.gameRefused')});
     return;
   }
-  const paced = current.agent?.workspace !== 'robot-yard';
+  const paced = !['robot-yard', 'voice-cloning'].includes(current.agent?.workspace);
   const reading = GAME_READ_TOOLS.has(frame.name);
   if (paced) {
     if ((current.lastRequestAt ?? 0) > (current.gameTurnAt ?? 0)) {
@@ -4616,7 +4616,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v118';
+const WEB_VERSION = 'v119';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
