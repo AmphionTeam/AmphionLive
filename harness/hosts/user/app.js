@@ -158,15 +158,19 @@ function observeEmbeddedSize() {
   const schedule = () => {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(measure);
+    setTimeout(measure, 0);
   };
+  // Hidden embeds may suspend rendering callbacks; readiness also needs a timer.
+  const readiness = setInterval(() => {measure(); if (previousHeight > 0) clearInterval(readiness);}, 250);
+  window.addEventListener('pagehide', () => clearInterval(readiness), {once: true});
   new ResizeObserver(schedule).observe(root);
   document.addEventListener('toggle', event => {
     if (event.newState === 'open' && event.target instanceof HTMLDialogElement && event.target.open)
       window.parent.postMessage({type: 'fourhz-live:focus'}, '*');
   }, true);
   window.addEventListener('load', schedule, {once: true});
-  schedule();
+  // Initial readiness must not wait for animation frames: hidden iframes may suspend them.
+  measure();
 }
 
 // ---------------------------------------------------------------- views
