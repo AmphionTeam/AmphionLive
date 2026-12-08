@@ -1,0 +1,22 @@
+[Unit]
+Description=FourHz Live Singapore fixed-origin relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nobody
+Group=nogroup
+WorkingDirectory=/opt/fourhz-live-relay
+ExecStart=/usr/bin/node /opt/fourhz-live-relay/relay-v2.mjs
+Restart=on-failure
+RestartSec=3
+Environment=PORT=18901
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

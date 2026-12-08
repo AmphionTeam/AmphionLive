@@ -76,3 +76,25 @@ existing calls to finish. Stop/disable only `fourhz-live-relay.service` and
 remove only its nginx virtual host after backing it up. Check/reload nginx.
 Remove only the two DNS records added for this relay when no longer needed.
 Do not modify the existing domestic Live service, data or CCN instance.
+
+## 2026-12-08 performance follow-up
+
+All four Singapore CVMs now serve the relay. Public JS/CSS/fonts/images/audio under
+`/app/` use the local nginx cache in `static-cache.conf`, with a 60-second freshness
+period and background refresh. HTML, cookies, authenticated APIs, hosted workspace
+responses and WebSocket frames are never cached. Enable HTTP/2 and gzip as shown
+in `nginx.conf`. Cache hits measured from Singapore returned app.js in 25 ms.
+
+The text relay now streams rather than buffering the whole origin response; its
+fixed domain substitutions preserve byte length and Unicode across arbitrary
+network chunks. Regression tests cover early output, isolation and WS bytes.
+
+This update was deployed blue/green to `fourhz-live-relay-v2.service` on loopback
+18901, using `/opt/fourhz-live-relay/relay-v2.mjs`. nginx was reloaded after the new
+process passed its health probe. Drain the old 18900 unit before stopping it; do
+not restart active calls. Ubuntu 22 nodes use an isolated verified Node 22 runtime
+at `/opt/fourhz-live-relay/runtime/bin/node`; Ubuntu 24 uses its existing runtime.
+
+Backhaul measurements vary significantly by CVM and time, including >20-second
+public transfers on some paths. Static caching does not eliminate WS/model
+backhaul delay. DNS IP rotation does not choose the fastest path.

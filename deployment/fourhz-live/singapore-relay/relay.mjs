@@ -1,6 +1,8 @@
 import {createServer, request as httpRequest} from 'node:http';
 import {request as httpsRequest, Agent} from 'node:https';
 import {pathToFileURL} from 'node:url';
+import {Transform} from 'node:stream';
+import {StringDecoder} from 'node:string_decoder';
 
 const HOSTS = new Map([
   ['live.fourhz.ai', 'https://live.fourhz.cn'],
@@ -12,6 +14,25 @@ export const relocate = value => String(value)
   .replaceAll('https://preview.live.fourhz.cn', 'https://preview.live.fourhz.ai')
   .replaceAll('https://live.fourhz.cn', 'https://live.fourhz.ai')
   .replaceAll('wss://live.fourhz.cn', 'wss://live.fourhz.ai');
+
+export function createRelocationStream() {
+  const decoder = new StringDecoder('utf8'); let pending = '', size = 0;
+  return new Transform({
+    transform(chunk, encoding, callback) {
+      size += chunk.length;
+      if (size > 8 * 1024 * 1024) return callback(new Error('upstream_text_too_large'));
+      pending += decoder.write(chunk);
+      let cut = Math.max(0, pending.length - 128);
+      for (const prefix of ['https://', 'wss://']) {
+        const at = pending.lastIndexOf(prefix, cut);
+        if (at >= 0 && at + 64 > cut) cut = at;
+      }
+      if (cut && /[\uD800-\uDBFF]/.test(pending[cut - 1])) cut--;
+      this.push(relocate(pending.slice(0, cut))); pending = pending.slice(cut); callback();
+    },
+    flush(callback) {this.push(relocate(pending + decoder.end())); callback();},
+  });
+}
 
 function withoutHop(headers) {
   const result = {...headers};
@@ -55,20 +76,14 @@ export function createRelay({origins = HOSTS, requestImpl, upstreamAgent = agent
       if (!text || req.method === 'HEAD' || [204, 304].includes(reply.statusCode)) {
         res.writeHead(reply.statusCode || 502, headers); reply.pipe(res); return;
       }
-      const chunks = []; let size = 0;
-      reply.on('data', chunk => {
-        size += chunk.length;
-        if (size > 8 * 1024 * 1024) {reply.destroy(); fail(); return;}
-        chunks.push(chunk);
-      });
-      reply.on('end', () => {
-        if (res.destroyed || res.writableEnded) return;
-        if (headers['content-encoding'] && headers['content-encoding'] !== 'identity') {fail(); return;}
-        const body = Buffer.from(relocate(Buffer.concat(chunks).toString('utf8')));
-        delete headers['content-encoding']; delete headers.etag; delete headers['content-md5'];
-        headers['content-length'] = String(body.length);
-        res.writeHead(reply.statusCode || 502, headers); res.end(body);
-      });
+      if (headers['content-encoding'] && headers['content-encoding'] !== 'identity') {reply.resume(); fail(); return;}
+      delete headers['content-encoding']; delete headers.etag; delete headers['content-md5'];
+      // The fixed .cn -> .ai replacements have identical byte length.
+      // Stream HTML immediately so its CSS/module requests need not wait for the full backhaul transfer.
+      res.writeHead(reply.statusCode || 502, headers);
+      const rewritten = createRelocationStream();
+      rewritten.on('error', fail);
+      reply.pipe(rewritten).pipe(res);
       reply.on('error', fail);
     });
     upstream.on('timeout', () => upstream.destroy()); upstream.on('error', fail);

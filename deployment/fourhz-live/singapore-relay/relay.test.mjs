@@ -67,3 +67,13 @@ test('streams a websocket handshake, subprotocol, head bytes and duplex binary w
     assert.deepEqual((await echoed)[0], frame);
   } finally {client?.destroy(); sockets.forEach(s => s.destroy()); relay.closeAllConnections(); relay.close(); upstream.close();}
 });
+
+test('streams rewritten text early and preserves Unicode across arbitrary chunk boundaries', async()=>{
+ const {createRelocationStream,relocate}=await import('./relay.mjs');
+ const text='前缀😀'.repeat(100)+'https://preview.live.fourhz.cn/path wss://live.fourhz.cn/ '+ '后缀🎙️'.repeat(100);
+ const stream=createRelocationStream(),chunks=[];stream.on('data',c=>chunks.push(c));
+ const data=Buffer.from(text);
+ for(const byte of data)stream.write(Buffer.from([byte]));
+ assert.ok(chunks.length>0,'HTML must be emitted before the upstream finishes');
+ stream.end();await once(stream,'end');assert.equal(Buffer.concat(chunks).toString(),relocate(text));
+});
