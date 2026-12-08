@@ -4133,10 +4133,7 @@ function renderCallPrompt(current, info) {
   if (current.service) $('promptView').prepend(renderStoreCard(current.service));
 }
 
-// One spoken request, one change to the game: the model otherwise plays on by itself, every result prompting a reply
-// with the next call (a finished challenge, then the next, its stars...). So per request (REQUEST_MIN_MS of speech)
-// it may look at the board, and make one call that changes it (several moves go in one move_robot); later calls get
-// no result until the user speaks again, which lets the model fall quiet.
+// Game-style previews can limit follow-up calls to one action per spoken request.
 const GAME_LOOKS_PER_REQUEST = 3;
 const GAME_READ_TOOLS = new Set(['look']);
 
@@ -4160,22 +4157,25 @@ async function runGameTool(current, session, frame) {
     toolCaption(frame, {state: 'refused', result: text, note: tr('tool.gameRefused')});
     return;
   }
-  if ((current.lastRequestAt ?? 0) > (current.gameTurnAt ?? 0)) {
-    current.gameTurnAt = Date.now();
-    current.gameActed = false;
-    current.gameLooks = 0;
-    current.gameRetries = 0;
-  }
-  // Not run, and no result: any result starts another reply, while none lets the model fall quiet.
+  const paced = current.agent?.workspace !== 'robot-yard';
   const reading = GAME_READ_TOOLS.has(frame.name);
-  const skip = current.gameActed ? tr('tool.gameActed')
-    : reading && current.gameLooks >= GAME_LOOKS_PER_REQUEST ? tr('tool.gameLooked') : '';
-  if (skip) {
-    toolCaption(frame, {state: 'skipped', note: skip});
-    return;
+  if (paced) {
+    if ((current.lastRequestAt ?? 0) > (current.gameTurnAt ?? 0)) {
+      current.gameTurnAt = Date.now();
+      current.gameActed = false;
+      current.gameLooks = 0;
+      current.gameRetries = 0;
+    }
+    // Not run, and no result: any result starts another reply, while none lets the model fall quiet.
+    const skip = current.gameActed ? tr('tool.gameActed')
+      : reading && current.gameLooks >= GAME_LOOKS_PER_REQUEST ? tr('tool.gameLooked') : '';
+    if (skip) {
+      toolCaption(frame, {state: 'skipped', note: skip});
+      return;
+    }
+    if (reading) current.gameLooks = (current.gameLooks ?? 0) + 1;
+    else current.gameActed = true;
   }
-  if (reading) current.gameLooks = (current.gameLooks ?? 0) + 1;
-  else current.gameActed = true;
   const started = performance.now();
   const result = await runDemoTool(current.agent, frame, current.heard ?? '', preview.frame)
     .catch(error => ({ok: false, error: error.message}));
@@ -4185,7 +4185,7 @@ async function runGameTool(current, session, frame) {
     return;
   }
   // A call the game refused (bad arguments, no path) changed nothing: the model may try again, twice.
-  if (!reading && result.ok === false && (current.gameRetries = (current.gameRetries ?? 0) + 1) <= 2) current.gameActed = false;
+  if (paced && !reading && result.ok === false && (current.gameRetries = (current.gameRetries ?? 0) + 1) <= 2) current.gameActed = false;
   // A voice the page hands over (the voice-cloning demo: voice_clip, the clip as a Blob): the call speaks in it.
   if (result.ok !== false && result.voice_clip instanceof Blob) return useClipVoice(current, session, frame, result, started);
   session.sendToolResult(JSON.stringify(result));
@@ -4616,7 +4616,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v117';
+const WEB_VERSION = 'v118';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
