@@ -233,7 +233,7 @@ in the pull request that brings your work in; the [research guide](docs/research
 
 ## Community
 
-AmphionLive is part of [Amphion][amphion-link]. Come and talk with us on the [Amphion Discord][discord-link].
+Come and talk with us on the [Amphion Discord][discord-link].
 
 ## Citation
 
