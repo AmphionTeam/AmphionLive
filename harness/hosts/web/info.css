@@ -5,7 +5,6 @@
 .report-figure { margin: 0; padding: clamp(12px, 2.2vw, 22px); border: 1px solid var(--line); border-radius: 18px;
   background: var(--surface); }
 .report-figure > figcaption { margin-top: 12px; color: var(--muted); font-size: 13px; line-height: 1.5; }
-.report-figure > figcaption strong { margin-inline-end: 5px; color: var(--accent); }
 
 .session-user { --lane-ink: #28548d; --lane-surface: #edf3fc; }
 .session-voice { --lane-ink: #206859; --lane-surface: #e8f5f1; }
@@ -68,9 +67,14 @@
 .architecture-example li { border: 1px solid var(--lane-ink); border-radius: 999px; background: var(--lane-surface);
   padding: 4px 9px; font-size: 12px; font-weight: 550; color: var(--lane-ink); }
 
+.harness-examples { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
+.harness-examples figure { margin: 0; min-width: 0; }
+.harness-examples a { display: block; border-radius: 9px; }
+.harness-examples img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 9px; }
+.harness-examples figcaption { padding-top: 6px; color: var(--muted); font-size: 13px; }
 
 @media (max-width: 640px) {
-  .architecture-outputs { grid-template-columns: minmax(0, 1fr); }
+  .architecture-outputs, .harness-examples { grid-template-columns: minmax(0, 1fr); }
 }
 
 .report-sample { margin-top: 15px; }

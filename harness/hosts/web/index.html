@@ -596,7 +596,7 @@
               </div>
             </div>
           </div>
-          <figcaption><strong data-i18n="info.figure5">Figure 5</strong> <span data-i18n="info.datasetCaption">The two session families of EmiliaDuplex.</span></figcaption>
+          <figcaption><span data-i18n="info.datasetCaption">The two session families of EmiliaDuplex.</span></figcaption>
         </figure>
         <figure id="infoDatasetSample" class="report-figure report-sample">
           <h4 data-i18n="info.sampleTitle">Data sample · A spoken interruption</h4>
@@ -656,7 +656,7 @@
             <li class="session-backend" data-i18n="info.toolResponse">Tool response</li>
             <li class="session-voice" data-i18n="info.fixed">“Fixed.”</li>
           </ol>
-          <figcaption><strong data-i18n="info.figure2">Figure 2</strong> <span data-i18n="info.modelCaption">Architecture of AmphionLive-1.0.</span></figcaption>
+          <figcaption><span data-i18n="info.modelCaption">Architecture of AmphionLive-1.0.</span></figcaption>
         </figure>
       </section>
 
@@ -664,7 +664,7 @@
         <h3 id="info-benchmarks" data-i18n="info.benchmarks">Benchmark comparisons</h3>
         <figure class="report-figure">
           <div class="benchmark-grid" id="infoBenchmarkCharts"></div>
-          <figcaption><strong data-i18n="info.figure1">Figure 1</strong> <span data-i18n="info.benchmarkCaption">AmphionLive-1.0-9B and reference systems. † Published values use their source protocols.</span></figcaption>
+          <figcaption><span data-i18n="info.benchmarkCaption">AmphionLive-1.0-9B and reference systems. † Published values use their source protocols.</span></figcaption>
         </figure>
       </section>
 
@@ -672,6 +672,12 @@
         <h3 id="info-harness" data-i18n="info.harness">AmphionLive harness</h3>
         <p data-i18n="info.harnessLead">A voice harness manages the live conversation: it streams microphone and assistant audio, handles interruptions, and reports progress while work runs in the background. A coding harness such as Claude Code, Codex CLI, Pi, or DeepSeek Harness plans the work and runs tools in the workspace.</p>
         <p data-i18n="info.harnessIntegration">AmphionLive adds full-duplex voice to the existing coding session. You can keep talking while work is delegated, and the coding agent keeps its tools, workspace context, and permission prompts.</p>
+        <div class="report-figure harness-examples">
+          <figure><a href="info-assets/web_chat.png" target="_blank" rel="noopener" aria-label="Open web chat screenshot" data-i18n-aria-label="info.openWebChat"><img src="info-assets/web_chat.png" alt="" width="1028" height="592" loading="lazy" decoding="async"></a><figcaption data-i18n="info.webChat">Web · Voice chat and delegation</figcaption></figure>
+          <figure><a href="info-assets/web_scenes.png" target="_blank" rel="noopener" aria-label="Open web scenes screenshot" data-i18n-aria-label="info.openWebScenes"><img src="info-assets/web_scenes.png" alt="" width="1028" height="592" loading="lazy" decoding="async"></a><figcaption data-i18n="info.webScenes">Web · Prebuilt scenes</figcaption></figure>
+          <figure><a href="info-assets/dsh.png" target="_blank" rel="noopener" aria-label="Open DeepSeek Harness screenshot" data-i18n-aria-label="info.openDsh"><img src="info-assets/dsh.png" alt="" width="1028" height="592" loading="lazy" decoding="async"></a><figcaption data-i18n="info.dsh">DeepSeek Harness · In-session voice</figcaption></figure>
+          <figure><a href="info-assets/pi.png" target="_blank" rel="noopener" aria-label="Open Pi screenshot" data-i18n-aria-label="info.openPi"><img src="info-assets/pi.png" alt="" width="1028" height="592" loading="lazy" decoding="async"></a><figcaption data-i18n="info.pi">Pi · In-session terminal voice</figcaption></figure>
+        </div>
       </section>
       <section class="report-section" data-about-topic="frontend" aria-labelledby="info-deploy">
         <h3 id="info-deploy" data-i18n="info.deploy">Models and deployment</h3>
