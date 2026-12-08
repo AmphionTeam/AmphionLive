@@ -26,8 +26,21 @@ export function helpEntry(topic, lang = 'en') {
  * The definitions sent as session_tools; `voices` and `scenes` are the values change_setting accepts (a scene with its
  * title in brackets where that differs, which sceneName reads back).
  */
-export function appSessionTools({voices, scenes, help = false}) {
+export function appSessionTools({voices, scenes, help = false, settingsLocked = false}) {
   const lang = {type: 'string', enum: ['en', 'zh'], description: 'zh when the user speaks Chinese, en when they speak English'};
+  if (settingsLocked) {
+    const tools = [
+      {name: 'open_view', description: 'Open Chat, Scenes or Help without ending the call.',
+        parameters: {type: 'object', additionalProperties: false, required: ['view'], properties: {
+          view: {type: 'string', enum: ['chat', 'workspace', 'help']}}}},
+      {name: 'change_setting', description: 'Move the call to another scene when the user asks to go there. '
+        + `Available scenes: ${scenes.join(', ')}. To build or change something in the current scene, delegate the request.`,
+        parameters: {type: 'object', additionalProperties: false, required: ['name', 'value'], properties: {
+          name: {type: 'string', enum: ['scene']}, value: {type: 'string'}}}},
+    ];
+    if (help) tools.push(appSessionTools({voices, scenes, help}).find(tool => tool.name === 'read_help'));
+    return tools;
+  }
   return [
     {name: 'open_view', description: 'Open a part of the AmphionLive app the user is looking at: chat (the conversation), '
       + 'workspace (the Scenes page, 场景: what a call starts with), settings (section frontend, the audio front end: voice '
@@ -110,9 +123,12 @@ const falsy = value => ['off', 'false', '0', 'no', 'disable', 'disabled'].includ
  *   open(view, section), settings(), change(name, value) -> {note?} | {error}, preview(on) -> {error?}, showHelp(topic),
  *   scenes() -> [{scene, title, about}]
  */
-export function runAppTool(frame, app) {
+export function runAppTool(frame, app, {settingsLocked = false} = {}) {
   if (!APP_TOOL_NAMES.has(frame.name)) return undefined;
   const args = frame.arguments ?? {};
+  if (settingsLocked && (frame.name === 'get_settings' || frame.name === 'open_view' && args.view === 'settings'
+      || frame.name === 'change_setting' && args.name !== 'scene'))
+    return {ok: false, error: 'The site manages settings for this demo.'};
   switch (frame.name) {
     case 'open_view': {
       if (!VIEWS.includes(args.view)) return {ok: false, error: `view must be one of ${VIEWS.join(', ')}`};

@@ -113,9 +113,9 @@ export async function loadDemoWorkspaces() {
     const loaded = {
       origin: transport.previewUrl ? location.origin : `${location.protocol}//${location.hostname}:${data.preview_port}`,
       autoApprove: data.auto_approve === true,
-      readOnly: data.read_only === true,
-      canAdd: data.can_add === true,
-      byName: new Map(data.workspaces.map((w, order) => {
+      readOnly: transport.publicDemo || data.read_only === true,
+      canAdd: !transport.publicDemo && data.can_add === true,
+      byName: new Map(data.workspaces.filter(w => !transport.publicDemo || w.name !== 'drwuz').map((w, order) => {
         const say = text => fourHzText(w.name, text, 'Four Hertz');
         const label = text => fourHzText(w.name, text, BRAND_SHOWN());
         const voice = list => {
@@ -126,7 +126,7 @@ export async function loadDemoWorkspaces() {
         };
         return [w.name, {name: w.name, title: localized(w.titles, w.title || w.name), order,
           what: label(localized(w.about?.what)), interact: localized(w.about?.interact), tagline: label(localized(w.tagline)),
-          source: 'demo', live: w.live === true,
+          source: 'demo', live: transport.publicDemo || w.live === true,
           kind: w.kind === 'game' ? 'game' : Array.isArray(w.pages) && w.pages.length ? 'site' : 'build',
           voice: voice(w.voice), voiceDelegate: voice(w.voice_delegate),
           site: say(typeof w.site === 'string' ? w.site : w.name),
@@ -136,7 +136,7 @@ export async function loadDemoWorkspaces() {
       })),
     };
     // The person's own folders: live (read from disk), their tools answered by their page.
-    for (const [index, w] of (Array.isArray(data.local) ? data.local : []).entries()) {
+    for (const [index, w] of (!transport.publicDemo && Array.isArray(data.local) ? data.local : []).entries()) {
       if (typeof w?.name !== 'string' || loaded.byName.has(w.name)) continue;
       const folder = {name: w.name, title: w.title || w.name, order: 1000 + index, what: w.what ?? '', interact: w.interact ?? '',
         source: 'local', kind: 'local', live: true, path: w.path ?? '', hasPage: w.has_page === true,
@@ -614,6 +614,7 @@ export class WorkspacePreview {
     toolbar.append(this.filePicker, actions);
     this.body = element('div', 'preview-body');
     this.frame = element('iframe', 'preview-frame');
+    if (transport.publicDemo) this.frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-downloads');
     this.frame.title = t('frame.title');
     this.frame.addEventListener('load', () => delete this.frame.dataset.loading); // callPage waits for it
     this.code = element('pre', 'code-view');
