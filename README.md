@@ -6,7 +6,7 @@
 [![EmiliaDuplex dataset][dataset-shield]][dataset-link]
 [![][license-shield]][license-link] **English** · [中文](./README.zh-CN.md) · [Discord][discord-link]
 
-[<img src="https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&amp;labelColor=000000" width="294" height="35" alt="Experience it Live | Fourhz.ai">][live-link]
+[<img src="https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&amp;labelColor=000000" width="193" height="23" alt="Experience it Live | Fourhz.ai">][live-link]
 
 **Open Source, Open Mic. Talk Freely, Run Locally.**
 
@@ -28,7 +28,10 @@ Unmute the video below to hear the demo:
 
 
 
-https://github.com/user-attachments/assets/4363328a-1be5-4fbb-9258-7242f13c3be3
+
+
+https://github.com/user-attachments/assets/015eff0a-51cc-449b-afa2-a86dda7dd1e7
+
 
 
 </div>
