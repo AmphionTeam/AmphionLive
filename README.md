@@ -6,12 +6,11 @@
 [![EmiliaDuplex dataset][dataset-shield]][dataset-link]
 [![][license-shield]][license-link] **English** · [中文](./README.zh-CN.md) · [Discord][discord-link]
 
-[<img src="https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&amp;labelColor=000000" height="28" alt="Experience it Live | Fourhz.ai">][live-link]
+[<img src="https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&amp;labelColor=000000" width="294" height="35" alt="Experience it Live | Fourhz.ai">][live-link]
 
-**Talk to your coding agent while it works, and cut in any time.**
+**Open Source, Open Mic. Talk Freely, Run Locally.**
 
-A full-duplex voice assistant that listens, speaks and calls tools at the same time: 
-hand work to DeepSeek Harness, Claude Code, Pi or Codex CLI, or just chat. Open models, data and voice agent harness.
+An open-source full-duplex voice interaction agent—it listens while it speaks, so you can interrupt, steer, or type mid-sentence while it chats, calls tools, or delegates tasks to DeepSeek Harness, Claude Code, Pi, and Codex CLI. Open models, data, and harness.
 
 
 

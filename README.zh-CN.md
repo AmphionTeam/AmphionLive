@@ -6,11 +6,11 @@
 [![EmiliaDuplex 数据集][dataset-shield]][dataset-link]
 [![][license-shield]][license-link] [English](./README.md) · **中文** · [Discord][discord-link]
 
-[<img src="https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&amp;labelColor=000000" height="28" alt="Experience it Live | Fourhz.ai">][live-link]
+[<img src="https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&amp;labelColor=000000" width="294" height="35" alt="Experience it Live | Fourhz.ai">][live-link]
 
-**编程智能体干活时，你可以一直和它说话，随时打断。**
+**Open Source, Open Mic. Talk Freely, Run Locally.**
 
-AmphionLive 是一款能边听边说、同时调用工具的全双工语音助手。你可以把工作交给 DeepSeek Harness、Claude Code、Pi 或 Codex CLI，也可以和它聊天。模型、训练数据和语音智能体框架均已开源。
+全栈开源的全双工语音交互 Agent——边说边听，随时可以打断、纠偏或中途打字贴内容；既可直接语音对话与调用工具，也能将任务异步委托给 DeepSeek Harness、Claude Code、Pi 或 Codex CLI。模型、数据与 Harness 全部开源。
 
 <!--
 [![在 Colab 打开 0.6B 演示](https://img.shields.io/badge/Colab-0.6B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1Ctn2kKpNwNw8SevvAV_IpPmnAfleW3Nd)
