@@ -2,10 +2,11 @@
 
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/amphionlive-wordmark-white.svg"><img src="docs/assets/amphionlive-wordmark-ink.svg" width="380" alt="AmphionLive"></picture>
 
-[![Experience it Live | Fourhz.ai][live-shield]][live-link]
 [![][hf-shield]][hf-link]
 [![EmiliaDuplex 数据集][dataset-shield]][dataset-link]
-[![][license-shield]][license-link] [English](./README.md) · **中文** · [Discord][discord-link]<br><br>
+[![][license-shield]][license-link] [English](./README.md) · **中文** · [Discord][discord-link]
+
+[<img src="https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&amp;labelColor=000000" height="28" alt="Experience it Live | Fourhz.ai">][live-link]
 
 **编程智能体干活时，你可以一直和它说话，随时打断。**
 
@@ -215,7 +216,6 @@ AmphionLive 的代码和模型权重采用 [Apache License 2.0](LICENSE)。各�
 [discord-link]: https://discord.com/invite/drhW7ajqAG
 [pi-link]: https://www.npmjs.com/package/@earendil-works/pi-coding-agent
 [license-link]: ./LICENSE
-[live-shield]: https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&labelColor=000000
 [live-link]: https://amphionlive.github.io/
 [license-shield]: https://img.shields.io/badge/License-Apache_2.0-58a6ff?style=flat-square&labelColor=000000
 [hf-link]: https://huggingface.co/AmphionLive
