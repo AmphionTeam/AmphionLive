@@ -10,6 +10,7 @@
 
 <br>
 
+[![Experience it Live | Fourhz.ai][live-shield]][live-link]
 [![][license-shield]][license-link]
 [![][hf-shield]][hf-link]
 [![EmiliaDuplex 数据集][dataset-shield]][dataset-link]
@@ -218,6 +219,8 @@ AmphionLive 的代码和模型权重采用 [Apache License 2.0](LICENSE)。各�
 [discord-link]: https://discord.com/invite/drhW7ajqAG
 [pi-link]: https://www.npmjs.com/package/@earendil-works/pi-coding-agent
 [license-link]: ./LICENSE
+[live-shield]: https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&labelColor=000000
+[live-link]: https://amphionlive.github.io/
 [license-shield]: https://img.shields.io/badge/License-Apache_2.0-58a6ff?style=flat-square&labelColor=000000
 [hf-link]: https://huggingface.co/AmphionLive
 [hf-shield]: https://img.shields.io/badge/Hugging_Face-AmphionLive-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white

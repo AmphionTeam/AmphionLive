@@ -9,6 +9,7 @@ A full-duplex voice assistant that listens, speaks and calls tools at the same t
 hand work to DeepSeek Harness, Claude Code, Pi or Codex CLI, or just chat. Open models, data and voice agent harness.
 
 **English** · [中文](./README.zh-CN.md) · [Discord][discord-link]<br><br>
+[![Experience it Live | Fourhz.ai][live-shield]][live-link]
 [![][license-shield]][license-link]
 [![][hf-shield]][hf-link]
 [![EmiliaDuplex dataset][dataset-shield]][dataset-link]
@@ -246,6 +247,8 @@ own license. The Google Sans and Barlow wordmark fonts use the SIL Open Font Lic
 [discord-link]: https://discord.com/invite/drhW7ajqAG
 [pi-link]: https://www.npmjs.com/package/@earendil-works/pi-coding-agent
 [license-link]: ./LICENSE
+[live-shield]: https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&labelColor=000000
+[live-link]: https://amphionlive.github.io/
 [license-shield]: https://img.shields.io/badge/License-Apache_2.0-58a6ff?style=flat-square&labelColor=000000
 [hf-link]: https://huggingface.co/AmphionLive
 [hf-shield]: https://img.shields.io/badge/Hugging_Face-AmphionLive-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white
