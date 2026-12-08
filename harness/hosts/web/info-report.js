@@ -62,7 +62,7 @@ export async function loadReportSample(root, t) {
   const rows = root.querySelector('.sample-tracks');
   const detail = root.querySelector('.sample-detail');
   const clock = root.querySelector('.sample-clock');
-  const source = 'info-assets/emiliaduplex-s02';
+  const source = 'info-assets/emiliaduplex-s06';
   try {
     const response = await fetch(`${source}.json`);
     if (!response.ok) throw new Error(response.statusText);

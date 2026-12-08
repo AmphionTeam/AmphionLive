@@ -1,0 +1,101 @@
+{
+  "id": "s06_delegation_en",
+  "lang": "en",
+  "duration": 37.82,
+  "segments": [
+    {
+      "ch": "user",
+      "start": 0.79,
+      "end": 2.39,
+      "text": "Hey there! How's it going?",
+      "kind": "speech"
+    },
+    {
+      "ch": "asst",
+      "start": 3.19,
+      "end": 9.19,
+      "text": "Hey! I'm good, thanks. Ready to dig into some code whenever you are. What are we working on today?",
+      "kind": "speech"
+    },
+    {
+      "ch": "user",
+      "start": 11.39,
+      "end": 20.69,
+      "text": "Okay, so I've got this little string problem here — can you write me a function that strips the duplicate letters but keeps the first appearance order?",
+      "kind": "speech"
+    },
+    {
+      "ch": "asst",
+      "start": 21.49,
+      "end": 23.81,
+      "text": "Sure, let me put that together for you.",
+      "kind": "speech"
+    },
+    {
+      "ch": "asst",
+      "start": 24.7,
+      "end": 29.58,
+      "text": "I've got it — one pass with a set to track what's already been seen.",
+      "kind": "speech"
+    },
+    {
+      "ch": "asst",
+      "start": 29.58,
+      "end": 37.82,
+      "text": "All done — the function keeps the first appearance of each letter and drops the rest, and the sample gives abcd. The code's on your screen.",
+      "kind": "speech"
+    },
+    {
+      "ch": "backend",
+      "start": 24.11,
+      "end": 27.11,
+      "text": "progress: Simple ordered dedupe: track seen characters in a set and build the result list in one pass.",
+      "kind": "speech"
+    },
+    {
+      "ch": "backend",
+      "start": 27.871,
+      "end": 30.871,
+      "text": "result: Done — the function walks the string once, keeps a set of characters already seen, and returns only the first occurrence of each. For the sample input abacbd it returns abcd. ```python def remove_dup…",
+      "kind": "speech"
+    }
+  ],
+  "events": [
+    {
+      "t": 3.19,
+      "type": "decision",
+      "label": "Reply starts",
+      "text": "0.80 s after the user stops"
+    },
+    {
+      "t": 21.49,
+      "type": "decision",
+      "label": "Reply starts",
+      "text": "0.80 s after the user stops"
+    },
+    {
+      "t": 14.45,
+      "type": "paste",
+      "label": "Pasted text",
+      "text": "You are given a string `s` consisting of lowercase English letters. Your task is to write a function that removes all duplicate characters from the string whil…"
+    },
+    {
+      "t": 21.49,
+      "type": "delegate",
+      "label": "delegate(new)",
+      "text": "Okay, so I've got this little string problem here [paste #1] — can you write me a function that strips the duplicate letters but keeps the first-appearance ord…"
+    },
+    {
+      "t": 24.11,
+      "type": "progress",
+      "label": "Backend progress",
+      "text": "Simple ordered dedupe: track seen characters in a set and build the result list in one pass."
+    },
+    {
+      "t": 27.871,
+      "type": "result",
+      "label": "Backend result",
+      "text": "Done — the function walks the string once, keeps a set of characters already seen, and returns only the first occurrence of each. For the sample input abacbd i…"
+    }
+  ]
+}
