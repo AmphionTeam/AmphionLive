@@ -25,7 +25,7 @@ import {rememberMode, restoreMode} from './mode-prefs.js';
 import {language, messages, mountLanguageMenu, translatePage} from './i18n.js';
 import PAGE_TEXT from './locales/page.js';
 import APP_TEXT from './locales/app.js';
-import {configurePublicDemo, publicDemo, recordPublicEvent} from './public-demo.js';
+import {configurePublicDemo, embeddedDemo, publicDemo, recordPublicEvent} from './public-demo.js';
 import {mountSceneMenu, mountSceneTips, sceneGuide} from './scene-picker.js';
 import {loadReportSample, renderBenchmarks} from './info-report.js';
 import {createTrialLimit, FAREWELL_TIMEOUT_MS, TRIAL_FAREWELL, TRIAL_MS} from './trial-limit.js';
@@ -182,7 +182,7 @@ function show(next) {
   document.querySelector('.app').dataset.view = next;
   for (const name of VIEWS) $(`view-${name}`).hidden = name !== next;
   if (call && (next === 'talking' || next === 'busy')) call.screen = next;
-  $('sidebar').hidden = publicDemo || next === 'login';
+  $('sidebar').hidden = embeddedDemo || next === 'login';
   for (const item of document.querySelectorAll('[data-nav]')) {
     if (item.dataset.nav === NAV_OF[next]) item.setAttribute('aria-current', 'page');
     else item.removeAttribute('aria-current');
@@ -372,8 +372,9 @@ function applyLayoutPreferences() {
 
 async function boot() {
   document.documentElement.lang = language;
+  document.documentElement.toggleAttribute('data-fourhz-embed', embeddedDemo);
   translatePage(messages(PAGE_TEXT));
-  if (!publicDemo) {
+  if (!embeddedDemo) {
     // Switching reloads the page, which would drop a call in progress.
     mountLanguageMenu($('languageButton'), $('languageList'), {beforeSwitch: () => {
       if (!call) return true;
@@ -397,7 +398,7 @@ async function boot() {
   window.addEventListener('resize', follow);
   document.addEventListener('scroll', follow, {capture: true, passive: true});
   new ResizeObserver(follow).observe(document.querySelector('.app-main'));
-  if (!publicDemo) wireNav();
+  if (!embeddedDemo) wireNav();
   wireLogin();
   wireReady();
   wireTalking();
@@ -406,7 +407,7 @@ async function boot() {
   wireWorkspacePage();
   renderInstallGuides();
   if (publicDemo) {
-    for (const el of document.querySelectorAll('#view-tokens, #delegationCard, #demoDelegateRow'))
+    for (const el of document.querySelectorAll('[data-nav="settings"], #view-tokens, #delegationCard, #demoDelegateRow, #frontendChip, #backendChip'))
       el.inert = true;
     try {
       await configurePublicDemo();
@@ -4799,7 +4800,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v133';
+const WEB_VERSION = 'v134';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

@@ -1,6 +1,7 @@
 import {configureWorkspaces} from './workspace-preview.js';
 
 export const publicDemo = document.documentElement.hasAttribute('data-fourhz-public');
+export const embeddedDemo = publicDemo && window.parent !== window && new URLSearchParams(location.search).get('embed') === '1';
 
 export async function configurePublicDemo() {
   if (location.hostname === 'live.fourhz.ai') {
@@ -26,7 +27,7 @@ export async function configurePublicDemo() {
     },
     previewUrl: (workspace, page) => `${location.origin}/demo-preview/${session.previews[workspace.name]}/${page.replace(/^\/+/, '')}`,
   });
-  if (window.parent !== window && new URLSearchParams(location.search).get('embed') === '1') {
+  if (embeddedDemo) {
     const root = document.querySelector('.app');
     let lastHeight = 0;
     const reportSize = () => {

@@ -39,6 +39,9 @@
 .toast { z-index: 45; }
 .sheet-backdrop { z-index: 50; }
 .app-header::after { content: none; }
+/* Keep the header out of view until the FourHz layout is known. */
+html[data-fourhz-public] .app:not([data-view]) .app-header,
+html[data-fourhz-embed] :is(.app-header, .sidebar, .ready-eyebrow) { display: none; }
 .app-body { flex: 1 1 0; min-height: 0; display: flex; }
 .app-main { flex: 1 1 0; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; position: relative; }
 .app[data-view="talking"] .app-main { overflow: hidden; }
@@ -90,9 +93,10 @@ button.wordmark:hover { background: var(--raised); }
 
 /* ---------------------------------------------------------------- header status */
 
-html[data-fourhz-public] :is(.app-header, .sidebar, #delegationCard, #demoDelegateRow, #agentCard, #agentReadyStatus),
+/* The audio front end and the agent backend, each a chip that opens its part of Settings. A part that is missing or not
+   working shows a cross where the dot would be: red when it should be there and is not, grey when none is set up. */
+html[data-fourhz-public] :is(.wordmark-workspace, [data-nav="settings"], #accountChip, #delegationCard, #demoDelegateRow, #agentCard, #agentReadyStatus, .status-chips),
 html[data-hide-connection-badges] .status-chips { display: none !important; }
-/* The connection chips open Settings and show a cross when unavailable. */
 .status-chips { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .status-chip { display: inline-flex; align-items: center; gap: 7px; min-width: 0; height: 36px; padding: 0 12px;
   border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--text-2); font-size: 13px; }
