@@ -30,11 +30,22 @@ it('runs a Robot Yard move, then a level change without waiting for another long
     expect.objectContaining({state: 'done'}));
 });
 
-it('keeps the action limit for Voice Cloning', async () => {
+it('runs a second Voice Cloning selection without another long utterance', async () => {
   const p = game('voice-cloning');
   await p.tool('use_voice', {name: 'the first voice'});
   await p.tool('use_voice', {name: 'the second voice'});
+  expect(p.runDemoTool).toHaveBeenCalledTimes(2);
+  expect(p.toolCaption).toHaveBeenLastCalledWith(
+    expect.objectContaining({name: 'use_voice', arguments: {name: 'the second voice'}}),
+    expect.objectContaining({state: 'done'}),
+  );
+});
+
+it('keeps the action limit for other game scenes', async () => {
+  const p = game('custom-game');
+  await p.tool('move');
+  await p.tool('move');
   expect(p.runDemoTool).toHaveBeenCalledTimes(1);
-  expect(p.toolCaption).toHaveBeenLastCalledWith(expect.objectContaining({name: 'use_voice'}),
+  expect(p.toolCaption).toHaveBeenLastCalledWith(expect.objectContaining({name: 'move'}),
     {state: 'skipped', note: 'tool.gameActed'});
 });
