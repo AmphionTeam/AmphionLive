@@ -382,7 +382,7 @@ async function boot() {
   }});
   mountIcons();
   sceneMenu = mountSceneMenu($('homeSceneMenu'));
-  showTips = mountSceneTips($('sceneTip'), promptLanguageChoice());
+  showTips = mountSceneTips($('sceneTip'));
   applyLayoutPreferences();
   orb = new Orb($('orbCanvas'), orbLook());
   wireOrbLook();
@@ -4807,7 +4807,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v131';
+const WEB_VERSION = 'v132';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

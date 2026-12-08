@@ -718,9 +718,9 @@ html:is([data-home-scene-picker], [data-scene-picker-enabled]) [data-nav="worksp
 .scene-tip strong { flex: none; font-weight: 650; color: var(--accent); }
 .scene-tip-text { min-width: 0; }
 .scene-tip-line { display: block; animation: scene-tip-in .25s ease-out; }
-.scene-tip button { display: grid; flex: none; place-items: center; width: 28px; height: 28px; padding: 0; border: 0;
-  border-radius: 50%; background: transparent; color: var(--muted); font-size: 12px; }
-.scene-tip button:hover { background: var(--raised); }
+.scene-tip button { display: grid; flex: none; place-items: center; min-width: 42px; height: 28px; padding: 0 9px; border: 0;
+  border-radius: 999px; background: transparent; color: var(--accent-text); font-size: 12px; font-weight: 600; }
+.scene-tip button:hover { background: var(--accent-soft); }
 @keyframes scene-tip-in { from { opacity: 0; transform: translateY(3px); } }
 @media (prefers-reduced-motion: reduce) { .scene-tip-line { animation: none; } }
 .conversation-layout[data-preview="full"]:has(.scene-tip:not([hidden])) > .conversation-pane { position: relative; }

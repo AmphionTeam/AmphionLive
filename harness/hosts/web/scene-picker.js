@@ -245,42 +245,45 @@ export function mountSceneMenu(root) {
 
 const ROTATION_MS = 8_000;
 
-/** One status pill per call, without announcing every rotation to screen readers. */
-export function mountSceneTips(root, lang) {
+/** Announce manual advances while keeping automatic rotation quiet for screen readers. */
+export function mountSceneTips(root) {
   const tip = root.querySelector('.scene-tip-text');
-  const toggle = root.querySelector('button');
+  const next = root.querySelector('button');
+  const announcement = root.querySelector('[role="status"]');
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let tips = [];
   let index = 0;
   let timer;
-  let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const labels = lang === 'zh' ? {pause: '暂停提示轮换', resume: '继续提示轮换'}
-    : {pause: 'Pause tips', resume: 'Resume tips'};
+
   const draw = () => {
     const line = element('span', 'scene-tip-line', tips[index]);
     tip.replaceChildren(line);
   };
-  const update = () => {
+  const advance = () => {
+    index = (index + 1) % tips.length;
+    draw();
+  };
+  const restartRotation = () => {
     clearInterval(timer);
-    const label = paused ? labels.resume : labels.pause;
-    toggle.setAttribute('aria-label', label);
-    toggle.title = label;
-    toggle.textContent = paused ? '▶' : 'Ⅱ';
-    if (paused || root.hidden || tips.length < 2) return;
+    if (tips.length < 2) return;
     timer = setInterval(() => {
-      if (document.hidden || root.matches(':hover') || root.contains(document.activeElement)) return;
-      index = (index + 1) % tips.length;
-      draw();
+      if (reducedMotion.matches || document.hidden || root.matches(':hover') || next.matches(':focus-visible')) return;
+      advance();
     }, ROTATION_MS);
   };
-  toggle.addEventListener('click', () => {
-    paused = !paused;
-    update();
+  next.addEventListener('click', () => {
+    if (tips.length < 2) return;
+    advance();
+    announcement.textContent = tips[index];
+    restartRotation();
   });
   return examples => {
     tips = examples ?? [];
     index = 0;
     root.hidden = !tips.length;
+    next.hidden = tips.length < 2;
+    announcement.textContent = '';
     if (tips.length) draw();
-    update();
+    restartRotation();
   };
 }
