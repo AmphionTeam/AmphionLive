@@ -7,8 +7,11 @@ export async function redirectToFasterPublicSite() {
   if (location.hostname !== 'live.fourhz.ai' || location.pathname !== '/app/' ||
       location.search || location.hash || window.top !== window) return false;
 
-  const mainland = 'https://live.fourhz.cn/app/';
-  const entries = [location.href, mainland];
+  // Derive the sibling domain at runtime so the serving proxy's static link rewrites cannot alter it.
+  const mainland = new URL(location.href);
+  mainland.hostname = mainland.hostname.replace(/\.ai$/, '.cn');
+  if (mainland.hostname === location.hostname) return false;
+  const entries = [location.href, mainland.href];
   const probes = entries.map(() => new Image());
   const sample = Date.now().toString(36);
   const winner = await new Promise(resolve => {
@@ -37,7 +40,7 @@ export async function redirectToFasterPublicSite() {
       probe.src = url.href;
     }
   });
-  if (winner !== mainland) return false;
+  if (winner !== mainland.href) return false;
   location.replace(winner);
   return true;
 }
