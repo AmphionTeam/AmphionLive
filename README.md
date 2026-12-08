@@ -179,9 +179,28 @@ the plugins if you skipped step 1's host option. Each agent's guide lists its co
 amphionlive                              # opens Local setup in your browser (--no-open only prints the links)
 ```
 
-<p align="center">
-  <img width="85%" alt="The AmphionLive web client, ready to talk: AmphionLive-1.0 is the audio front end and Pi on this computer the agent backend, with delegation on" src="docs/assets/workspace.png">
-</p>
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="harness/hosts/web/info-assets/web_chat.png" alt="AmphionLive browser workspace with delegation enabled" width="100%"><br>
+      Web · Voice chat and delegation
+    </td>
+    <td width="50%" valign="top">
+      <img src="harness/hosts/web/info-assets/web_scenes.png" alt="AmphionLive Scenes panel showing available presets" width="100%"><br>
+      Web · Prebuilt scenes
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="harness/hosts/web/info-assets/dsh.png" alt="AmphionLive voice controls in a DeepSeek Harness session" width="100%"><br>
+      DeepSeek Harness · In-session voice
+    </td>
+    <td width="50%" valign="top">
+      <img src="harness/hosts/web/info-assets/pi.png" alt="An active AmphionLive voice session in the Pi terminal" width="100%"><br>
+      Pi · In-session terminal voice
+    </td>
+  </tr>
+</table>
 
 ## Models
 

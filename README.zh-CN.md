@@ -152,9 +152,28 @@ Pi 在 `/login` 中选择支持的订阅或填写服务商的 API key，DSH 在�
 amphionlive                              # 在浏览器中打开本机配置（加 --no-open 只打印链接）
 ```
 
-<p align="center">
-  <img width="85%" alt="AmphionLive 网页客户端，可以开始对话：音频前端是 AmphionLive-1.0，Agent 后端是本机 Pi，委派能力已开启" src="docs/assets/workspace.zh-CN.png">
-</p>
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="harness/hosts/web/info-assets/web_chat.png" alt="已开启委派功能的 AmphionLive 网页工作台" width="100%"><br>
+      网页端 · 语音对话与委派
+    </td>
+    <td width="50%" valign="top">
+      <img src="harness/hosts/web/info-assets/web_scenes.png" alt="AmphionLive 网页工作台中的场景列表" width="100%"><br>
+      网页端 · 预设场景
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="harness/hosts/web/info-assets/dsh.png" alt="DeepSeek Harness 会话中的 AmphionLive 语音控件" width="100%"><br>
+      DeepSeek Harness · 会话内语音
+    </td>
+    <td width="50%" valign="top">
+      <img src="harness/hosts/web/info-assets/pi.png" alt="Pi 终端中正在进行的 AmphionLive 语音会话" width="100%"><br>
+      Pi · 终端内语音
+    </td>
+  </tr>
+</table>
 
 ## 模型
 
