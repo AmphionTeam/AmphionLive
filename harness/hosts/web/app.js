@@ -43,6 +43,7 @@ const PREFS = {promptLanguage: 'livecode.app.promptLanguage', voice: 'livecode.a
   demoDelegate: 'livecode.app.demoDelegate', liveCaptions: 'livecode.app.liveCaptions', host: 'livecode.app.backendHost',
   orbLook: 'livecode.app.orbLook', hideConnectionBadges: 'livecode.app.hideConnectionBadges',
   homeScenePicker: 'livecode.app.homeScenePicker', autoHideConversation: 'livecode.app.autoHideConversation',
+  sceneTips: 'livecode.app.sceneTips',
   serviceTab: 'livecode.app.serviceTab', serviceLang: 'livecode.app.serviceLang', serviceStore: 'livecode.app.serviceStore',
   appTools: 'livecode.app.appTools', workspaceTab: 'livecode.app.workspaceTab', prompts: 'livecode.app.serverPrompts',
   scene: 'livecode.app.scene'};
@@ -105,11 +106,11 @@ let previewOn = false; // preview mode: the call's page fills the area beside th
 let previewFull = false; // and the conversation hidden: the page alone, with subtitles
 const scenePickerDefault = document.documentElement.hasAttribute('data-home-scene-picker');
 const hideConversationDefault = document.documentElement.hasAttribute('data-auto-hide-conversation');
-const showSceneTips = document.documentElement.hasAttribute('data-scene-tips');
 const homeScenePicker = () => scenePickerDefault || pref.get(PREFS.homeScenePicker) === '1';
 const autoHideConversation = () => hideConversationDefault || pref.get(PREFS.autoHideConversation) === '1';
 let sceneMenu;
 let showTips;
+let sceneTipsOn = pref.get(PREFS.sceneTips) !== 'off';
 let settingsTab = 'frontend';
 let controlOk = false;
 let controlChecked = false; // the token from the Local setup link has been tried (setupControl)
@@ -381,7 +382,7 @@ async function boot() {
   }});
   mountIcons();
   sceneMenu = mountSceneMenu($('homeSceneMenu'));
-  if (showSceneTips) showTips = mountSceneTips($('sceneTip'), promptLanguageChoice());
+  showTips = mountSceneTips($('sceneTip'), promptLanguageChoice());
   applyLayoutPreferences();
   orb = new Orb($('orbCanvas'), orbLook());
   wireOrbLook();
@@ -3060,6 +3061,12 @@ function resetTalking() {
   setMuted(false);
 }
 
+function renderSceneTips() {
+  const scene = call?.service?.kind ?? call?.plan.target.workspace?.name ?? 'normal';
+  $('sceneTip').classList.toggle('scene-tip-centered', scene === 'normal');
+  showTips(call && sceneTipsOn ? sceneGuide(scene, promptLanguageChoice())?.tips : undefined);
+}
+
 /** The parts of the call view that follow its scene, drawn again when the call moves to another (switchScene). */
 function renderCallScene() {
   // Workspace calls can submit text as a user turn. Service calls use their own scenario.
@@ -3080,10 +3087,7 @@ function renderCallScene() {
   const available = preview.show(target);
   $('previewToggle').hidden = !available;
   $('callTarget').textContent = call?.label ?? '';
-  if (showTips) {
-    const scene = call?.service?.kind ?? call?.plan.target.workspace?.name ?? 'normal';
-    showTips(call && sceneGuide(scene, promptLanguageChoice())?.tips);
-  }
+  renderSceneTips();
   previewOn = previewFull = false;
   selectPane($('callPreview'), 'preview', available ? preview : undefined, $('callTabs'));
   if (call) renderConfiguration($('callConfig'), call.plan.target);
@@ -4543,6 +4547,12 @@ function wireTokens() {
       renderStartSummary();
     });
   }
+  $('sceneTips').checked = sceneTipsOn;
+  $('sceneTips').addEventListener('change', event => {
+    sceneTipsOn = event.target.checked;
+    pref.set(PREFS.sceneTips, sceneTipsOn ? '' : 'off');
+    renderSceneTips();
+  });
   $('appTools').checked = appToolsOn;
   $('appTools').addEventListener('change', () => {
     appToolsOn = $('appTools').checked;
@@ -4797,7 +4807,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v126';
+const WEB_VERSION = 'v129';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

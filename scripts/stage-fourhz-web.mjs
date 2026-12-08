@@ -15,4 +15,4 @@ for (const entry of await readdir(source, {withFileTypes: true})) {
 // The FourHz workspace proxy appends this overlay to Robot Yard’s stylesheet.
 await cp(fileURLToPath(new URL('./fourhz/scene-game.css', import.meta.url)), join(output, 'scene-game.css'));
 const html = await readFile(join(source, 'index.html'), 'utf8');
-await writeFile(join(output, 'index.html'), html.replace('<html lang="en">', '<html lang="en" data-fourhz-public data-home-scene-picker data-auto-hide-conversation data-scene-tips>'));
+await writeFile(join(output, 'index.html'), html.replace('<html lang="en">', '<html lang="en" data-fourhz-public data-home-scene-picker data-auto-hide-conversation>'));
