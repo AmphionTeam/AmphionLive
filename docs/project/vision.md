@@ -21,7 +21,7 @@ It has two product lines that share one core:
 | For | Developers who work with a coding agent | Teams and companies that run their own agents |
 | What | Talk to the coding agent you already use | Make any agent harness reachable and drivable by voice, as a service |
 | Shape | One plugin per host: Pi, Claude Code, Codex CLI and DSH (the DeepSeek Harness desktop app), running on the user's machine | A hosted voice service in front (FlexiSLM or a cloud voice model, with sign-in) and an executor beside the customer's harness, with AmphionLive's core in between |
-| Status | In `main`; v0.2.2 published for Pi, Claude Code, Codex CLI and DSH | Prototyped on branches: the hosted FlexiSLM gateway and mobile web client, and remote delegation; the open voice API is proposed ([design/voice-platform.md](../design/voice-platform.md)) |
+| Status | In `main`; v0.2.3 published for Pi, Claude Code, Codex CLI and DSH | Prototyped on branches: the hosted FlexiSLM gateway and mobile web client, and remote delegation; the open voice API is proposed ([design/voice-platform.md](../design/voice-platform.md)) |
 
 ## How the two lines relate
 

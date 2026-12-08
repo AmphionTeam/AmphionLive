@@ -10,7 +10,7 @@ the same pull request.
 
 | Read | For |
 | --- | --- |
-| [get-started/install.md](get-started/install.md) | Installing the published 0.2.2 for Pi, Claude Code, Codex CLI and DSH, what 0.1.0 lacks, signing in, checking audio, updating, removing |
+| [get-started/install.md](get-started/install.md) | Installing the published 0.2.3 for Pi, Claude Code, Codex CLI and DSH, what 0.1.0 lacks, signing in, checking audio, updating, removing |
 | [get-started/from-source.md](get-started/from-source.md) | Building from source for any host (the only route for Codex CLI), with a prompt that lets a coding agent do the setup |
 | [get-started/troubleshooting.md](get-started/troubleshooting.md) | Symptoms and fixes, and the diagnostic log |
 | [get-started/hosts/pi.md](get-started/hosts/pi.md) | Pi: install, commands, the status line, files, limitations |
