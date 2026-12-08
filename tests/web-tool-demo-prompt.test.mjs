@@ -7,7 +7,8 @@ import {appSessionTools, runAppTool} from '../harness/hosts/web/app-tools.js';
 import {SERVICE_WITHOUT_TOOLS} from '../harness/hosts/web/service-calls.js';
 
 const app = readFileSync(new URL('../harness/hosts/web/app.js', import.meta.url), 'utf8');
-const implementation = app.slice(app.indexOf('function sessionPlan('), app.indexOf('function localAgentLine('));
+const implementation = app.slice(app.indexOf('function publicNeedsAgent('), app.indexOf('function preparePublicAgent('))
+  + app.slice(app.indexOf('function sessionPlan('), app.indexOf('function localAgentLine('));
 const tool = name => ({name, description: name, parameters: {type: 'object', properties: {}}});
 const agent = {kind: 'server', online: true, agent_id: 'demo-server'};
 const game = name => ['robot-yard', 'snake'].includes(name);
@@ -19,7 +20,7 @@ function planFor(target, mode, language, appToolsOn = true, methods = {}, public
     demoReadOnly: () => true, selectedAgent: () => agent, sessionHooks: [],
     demoIsGame: scene => game(scene?.workspace), demoHasPageTools: () => true,
     workspaceRunsTools: scene => game(scene?.workspace),
-    demoSessionTools: scene => [tool(sceneTool(scene.workspace))],
+    demoSessionTools: scene => sceneTool(scene.workspace) ? [tool(sceneTool(scene.workspace))] : [],
     demoVoiceInstructions: scene => ['Scene ' + scene.workspace],
     appSessionTools, appToolChoices: () => ({voices: ['default'], scenes: ['plain'], settingsLocked: publicDemo}),
     helpContext: () => 'Use read_help for app questions.', SERVICE_WITHOUT_TOOLS, SERVING_QA_PROMPT,
@@ -74,11 +75,12 @@ it('keeps the original store prompt and tool-free Q&A mode', () => {
   expect(planFor({kind: 'plain'}, 'qa', 'en', false).sessionMode).toBe('qa');
 });
 
-it('always uses the FourHz server agent except in service calls', () => {
+it('keeps the FourHz server agent for delegated scenes and leaves service calls independent', () => {
   for (const target of [
     {kind: 'plain'},
     {kind: 'plain', help: true, voiceOnly: true},
-    {kind: 'demo', agent: {workspace: 'robot-yard'}, workspace: {name: 'robot-yard', live: true}},
+    ...['fourhz', 'voice-cloning', 'blank'].map(name =>
+      ({kind: 'demo', agent: {workspace: name}, workspace: {name, live: true}})),
   ]) {
     const plan = planFor(target, 'qa', 'en', true, {local: true}, true);
     expect(plan.computer.agent_id).toBe(agent.agent_id);
@@ -90,6 +92,22 @@ it('always uses the FourHz server agent except in service calls', () => {
   expect(store.greeting).toBe(false);
   expect(store.instructions).toBe('Take store orders.');
   expect(render(store).tools.map(schema => schema.name)).not.toContain('delegate');
+});
+
+it.each(['en', 'zh'])('uses the P5B page-tool prompt for FourHz Robot Yard in %s', language => {
+  const target = {kind: 'demo', agent: {workspace: 'robot-yard'}, workspace: {name: 'robot-yard', live: true}};
+  const plan = planFor(target, 'delegation', language, true, {local: true}, true);
+  expect(plan.callMode).toBe('qa');
+  expect(plan.sessionMode).toBe('delegation');
+  expect(plan.computer).toBeUndefined();
+  expect(plan.pageToolsOnly).toBe(true);
+  expect(plan.withoutTools).toEqual(['delegate']);
+  expect(plan.memories[0]).toBe(SERVING_QA_PROMPT[language].split('\n')[1]);
+  const {tools, systemPrompt} = render(plan);
+  expect(systemPrompt.split('Saved memories:')[0]).not.toContain('delegate');
+  expect(tools.map(schema => schema.name)).toEqual(expect.arrayContaining(['move_robot', 'change_setting']));
+  expect(tools.map(schema => schema.name)).not.toContain('delegate');
+  expect(tools.find(schema => schema.name === 'change_setting').description).not.toContain('delegate');
 });
 
 it('limits the FourHz page tools to navigation and scene changes', () => {

@@ -26,7 +26,7 @@ export function helpEntry(topic, lang = 'en') {
  * The definitions sent as session_tools; `voices` and `scenes` are the values change_setting accepts (a scene with its
  * title in brackets where that differs, which sceneName reads back).
  */
-export function appSessionTools({voices, scenes, help = false, settingsLocked = false}) {
+export function appSessionTools({voices, scenes, help = false, settingsLocked = false, canDelegate = true}) {
   const lang = {type: 'string', enum: ['en', 'zh'], description: 'zh when the user speaks Chinese, en when they speak English'};
   if (settingsLocked) {
     const tools = [
@@ -34,7 +34,8 @@ export function appSessionTools({voices, scenes, help = false, settingsLocked = 
         parameters: {type: 'object', additionalProperties: false, required: ['view'], properties: {
           view: {type: 'string', enum: ['chat', 'workspace', 'help']}}}},
       {name: 'change_setting', description: 'Move the call to another scene when the user asks to go there. '
-        + `Available scenes: ${scenes.join(', ')}. To build or change something in the current scene, delegate the request.`,
+        + `Available scenes: ${scenes.join(', ')}.`
+        + (canDelegate ? ' To build or change something in the current scene, delegate the request.' : ''),
         parameters: {type: 'object', additionalProperties: false, required: ['name', 'value'], properties: {
           name: {type: 'string', enum: ['scene']}, value: {type: 'string'}}}},
     ];

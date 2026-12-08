@@ -1622,7 +1622,7 @@ function renderAgentList() {
 
 async function hostedAction(method, {automatic = false} = {}) {
   if (publicDemo && (method !== 'POST' || !automatic)) return;
-  if (hostedPending || call && !(publicDemo && call.service)) return;
+  if (hostedPending || call && !(publicDemo && !publicNeedsAgent(call.plan.target))) return;
   const server = agents.find(agent => agent.agent_id === hosted.agent_id);
   if (method === 'POST' && server?.busy) {
     hostedError = tr('hosted.inUseRetry');
@@ -2031,6 +2031,10 @@ function serverUrl() {
 let preparingPublicAgent;
 let publicStartPending = false;
 
+function publicNeedsAgent(target) {
+  return target.kind !== 'service' && target.workspace?.name !== 'robot-yard';
+}
+
 function preparePublicAgent() {
   preparingPublicAgent ??= (async () => {
     await refreshAgents();
@@ -2044,8 +2048,8 @@ function preparePublicAgent() {
 
 async function startPublicCall(target, stay) {
   if (publicStartPending) return;
-  if (target.kind === 'service') {
-    if (target.store) startCallWith(sessionPlan(target), {stay});
+  if (!publicNeedsAgent(target)) {
+    if (target.kind !== 'service' || target.store) startCallWith(sessionPlan(target), {stay});
     return;
   }
   const audio = new AudioIO();
@@ -2182,7 +2186,8 @@ function sessionPlan(target = selectedTarget()) {
       greeting: false};
   }
   // A plain call delegates when the switch in Chat says so; one from the orb on another page (voiceOnly) never does.
-  const callMode = publicDemo ? 'delegation' : target.kind === 'plain' ? target.voiceOnly ? 'qa' : mode
+  const usePublicAgent = publicDemo && publicNeedsAgent(target);
+  const callMode = publicDemo ? (usePublicAgent ? 'delegation' : 'qa') : target.kind === 'plain' ? target.voiceOnly ? 'qa' : mode
     : target.kind === 'demo' && demoReadOnly() ? mode : 'delegation';
   let agent;
   let computer;
@@ -2207,7 +2212,8 @@ function sessionPlan(target = selectedTarget()) {
     // as on a plain call, while the page keeps its tools. A demo deployment keeps its own site switch.
     const chosen = demoReadOnly() && callMode === 'delegation' ? selectedAgent() : undefined;
     const server = ['server', 'local'].includes(chosen?.kind) && chosen.online && !chosen.busy ? chosen : undefined;
-    const delegateTo = demoReadOnly() ? server : agent?.agent_id ? agent : undefined;
+    const delegateTo = publicDemo && !usePublicAgent ? undefined
+      : demoReadOnly() ? server : agent?.agent_id ? agent : undefined;
     const handOff = demoReadOnly() ? Boolean(server) : !demoIsGame(agent) && demoDelegating();
     // A page built here with its own tools.json plays on its tools alone when no computer is attached.
     pageToolsOnly = (demoHasPageTools(agent) && (!handOff || !delegateTo)) || (workspaceRunsTools(agent) && !delegateTo);
@@ -2219,7 +2225,7 @@ function sessionPlan(target = selectedTarget()) {
   // The voice model's tools for this page go with every call. A game keeps to its own rules, with change_setting alone
   // of them, so the call can still move on to another scene by voice (as from a store's, above).
   const game = target.kind === 'demo' && demoIsGame(agent);
-  const pageTools = appToolsOn ? appSessionTools({...appToolChoices(), help: Boolean(target.help)})
+  const pageTools = appToolsOn ? appSessionTools({...appToolChoices(), help: Boolean(target.help), canDelegate: Boolean(computer)})
     .filter(tool => !game || tool.name === 'change_setting') : [];
   const appTools = pageTools.length > 0;
   const tools = [...own, ...pageTools];
@@ -2786,7 +2792,7 @@ function unaskedSwitch(current, entry) {
 function switchBlocked(plan) {
   const {target} = plan;
   if (target.kind === 'service') return target.store ? '' : 'there is no store to call in this language';
-  if (publicDemo) return plan.computer ? '' : 'the scene’s server agent is not available';
+  if (publicDemo) return publicNeedsAgent(target) && !plan.computer ? 'the scene’s server agent is not available' : '';
   if (target.kind === 'demo' && !plan.computer && !plan.pageToolsOnly && demoReadOnly()) {
     if (target.workspace.live && methods.local) return 'building there needs Delegation ability with Pi or Codex on this computer (Settings, Agent backend)';
     return target.workspace.live ? 'building there needs Delegation ability with the server agent running; the user turns it on in Chat'
@@ -3686,9 +3692,9 @@ async function runPageAppTool(current, session, frame) {
   const request = frame.name === 'read_help' && lang ? {...frame, arguments: {...frame.arguments, lang}} : frame;
   let result;
   try {
-    if (publicDemo && current.service && frame.name === 'change_setting' && frame.arguments?.name === 'scene') {
+    if (publicDemo && !publicNeedsAgent(current.plan.target) && frame.name === 'change_setting' && frame.arguments?.name === 'scene') {
       const entry = requestedScene(frame.arguments.value);
-      if (entry && entry.kind !== 'service') await preparePublicAgent();
+      if (entry && publicNeedsAgent(entry)) await preparePublicAgent();
       if (call !== current || current.session !== session || !session.ready) return;
     }
     result = runAppTool(request, appToolApi, {settingsLocked: publicDemo});
@@ -4791,7 +4797,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v124';
+const WEB_VERSION = 'v125';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
