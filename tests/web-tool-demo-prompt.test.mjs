@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {expect, it} from 'vitest';
-import {SERVING_QA_PROMPT, assemblePrompt} from '../harness/hosts/web/prompt-template.js';
+import {SERVING_NAME_RULE, SUBMITTED_TEXT_RULE, assemblePrompt} from '../harness/hosts/web/prompt-template.js';
 import {servingPrompts} from '../harness/hosts/web/serving-prompts.mjs';
 import {appSessionTools, runAppTool} from '../harness/hosts/web/app-tools.js';
 import {SERVICE_WITHOUT_TOOLS} from '../harness/hosts/web/service-calls.js';
@@ -23,7 +23,7 @@ function planFor(target, mode, language, appToolsOn = true, methods = {}, public
     demoSessionTools: scene => sceneTool(scene.workspace) ? [tool(sceneTool(scene.workspace))] : [],
     demoVoiceInstructions: scene => ['Scene ' + scene.workspace],
     appSessionTools, appToolChoices: () => ({voices: ['default'], scenes: ['plain'], settingsLocked: publicDemo}),
-    helpContext: () => 'Use read_help for app questions.', SERVICE_WITHOUT_TOOLS, SERVING_QA_PROMPT,
+    helpContext: () => 'Use read_help for app questions.', SERVICE_WITHOUT_TOOLS, SERVING_NAME_RULE, SUBMITTED_TEXT_RULE,
   });
   return build(target);
 }
@@ -45,7 +45,7 @@ it.each(['en', 'zh'])('uses the delegation prompt with either route, without del
     expect(off.sessionMode).toBe('delegation');
     expect(off.withoutTools).toEqual(['delegate']);
     expect(on.withoutTools).toEqual([]);
-    expect(off.memories[0]).toBe(SERVING_QA_PROMPT[language].split('\n')[1]);
+    expect(off.memories[0]).toBe(SERVING_NAME_RULE[language]);
     expect(off.memories.slice(1)).toEqual(on.memories);
     const system = render(off).systemPrompt;
     expect(system.split('Saved memories:')[0]).not.toContain('delegate');
@@ -61,10 +61,10 @@ it('hides delegate on a local-capable host when the call has no computer attache
   const p = planFor({kind: 'plain'}, 'qa', 'en', true, {local: true});
   expect(p.computer).toBeUndefined();
   expect(render(p).tools.map(tool => tool.name)).not.toContain('delegate');
-  expect(p.memories[0]).toBe(SERVING_QA_PROMPT.en.split('\n')[1]);
+  expect(p.memories[0]).toBe(SERVING_NAME_RULE.en);
 });
 
-it('keeps the original store prompt and tool-free Q&A mode', () => {
+it('keeps the original store prompt', () => {
   const target = {kind: 'service', store: {instructions: 'You take store orders.', tools: [tool('order')]}};
   for (const mode of ['qa', 'delegation']) {
     const store = planFor(target, mode, 'en');
@@ -72,7 +72,18 @@ it('keeps the original store prompt and tool-free Q&A mode', () => {
     expect(store.basePrompt).toBe(false);
     expect(render(store).tools.map(s => s.name)).not.toContain('delegate');
   }
-  expect(planFor({kind: 'plain'}, 'qa', 'en', false).sessionMode).toBe('qa');
+});
+
+it.each(['en', 'zh'])('uses the frontend rules with an empty tool list in plain Q&A in %s', language => {
+  const target = {kind: 'plain'};
+  const plain = planFor(target, 'qa', language, false);
+  const page = planFor(target, 'qa', language);
+  expect(plain.sessionMode).toBe('qa');
+  const {tools, systemPrompt} = render(plain);
+  expect(tools).toEqual([]);
+  const [body, notes] = systemPrompt.split('\n\nSaved memories:\n');
+  expect(body).toBe(render(page).systemPrompt.split('\n\nSaved memories:\n')[0]);
+  expect(notes).toBe(`- ${SERVING_NAME_RULE[language]}\n- ${SUBMITTED_TEXT_RULE[language]}`);
 });
 
 it('keeps the FourHz server agent for delegated scenes and leaves service calls independent', () => {
@@ -102,7 +113,7 @@ it.each(['en', 'zh'])('uses the P5B page-tool prompt for FourHz Robot Yard in %s
   expect(plan.computer).toBeUndefined();
   expect(plan.pageToolsOnly).toBe(true);
   expect(plan.withoutTools).toEqual(['delegate']);
-  expect(plan.memories[0]).toBe(SERVING_QA_PROMPT[language].split('\n')[1]);
+  expect(plan.memories[0]).toBe(SERVING_NAME_RULE[language]);
   const {tools, systemPrompt} = render(plan);
   expect(systemPrompt.split('Saved memories:')[0]).not.toContain('delegate');
   expect(tools.map(schema => schema.name)).toEqual(expect.arrayContaining(['move_robot', 'change_setting']));

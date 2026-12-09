@@ -14,14 +14,15 @@ export const SERVING_IDENTITY = {
   zh: '你是 AmphionLive，一个由安菲翁科技开发的全双工语音智能体。',
 };
 
-/** layout.SERVING_QA_PROMPT: Q&A mode's whole prompt, in place of the bundled qa_system_prompt. */
-export const SERVING_QA_PROMPT = {
-  en: 'You are AmphionLive, a voice assistant developed by Amphion Team. '
-    + 'You talk with the user and answer their questions directly.\n'
-    + 'Whenever the caller asks your name or who you are, including after an interruption, '
-    + 'introduce yourself with “My name is AmphionLive” in English or “我叫AmphionLive” in Chinese.',
-  zh: '你是 AmphionLive，一个由安菲翁科技开发的语音助手。你与用户交谈，直接回答用户的问题。\n'
-    + '对方问你叫什么名字或你是谁时，即使是中途打断，也用第一人称报出名字，中文回答“我叫AmphionLive”，英文回答“My name is AmphionLive”。',
+/** Notes shared by plain Q&A and the call plans that use them. */
+export const SERVING_NAME_RULE = {
+  "en": "Whenever the caller asks your name or who you are, including after an interruption, introduce yourself with “My name is AmphionLive” in English or “我叫AmphionLive” in Chinese.",
+  "zh": "对方问你叫什么名字或你是谁时，即使是中途打断，也用第一人称报出名字，中文回答“我叫AmphionLive”，英文回答“My name is AmphionLive”。"
+};
+
+export const SUBMITTED_TEXT_RULE = {
+  "en": "Treat submitted text as a new user turn. Use the preceding request and give the full result. Translate, summarize or rewrite directly. Read app help only for a question about using this app. If the task is unclear, ask what to do with the text.",
+  "zh": "用户发来的文字是新的对话输入。结合之前说好的任务，直接给出完整结果。翻译、总结和改写由你直接完成。只有用户询问本应用如何使用时才查帮助。如果任务不明确，简短询问要怎么处理。"
 };
 
 /** layout.WITHOUT_DELEGATE_DROPS: what a call with delegate left out of its tools drops from the V5.1 prompt. */
@@ -62,10 +63,23 @@ export function frontendTools(contract, forContext = true) {
 /** Python's ' '.join(text.split()). */
 const squash = text => String(text).split(/\s+/).filter(Boolean).join(' ');
 
+function savedMemoriesBlock(notes) {
+  return `Saved memories:\n${notes.map(note => `- ${note}`).join('\n')}`;
+}
+
 /** layout.frontend_system_text: the contract's prompt, then the saved memories when there are any. */
 function frontendSystemText(contract, memories) {
   const notes = memories.filter(note => String(note).trim()).map(squash);
-  return contract.system_prompt + (notes.length ? `\n\nSaved memories:\n${notes.map(note => `- ${note}`).join('\n')}` : '');
+  return contract.system_prompt + (notes.length ? `\n\n${savedMemoriesBlock(notes)}` : '');
+}
+
+/** layout.without_delegate_prompt: drop the backend delegation rules from the serving prompt. */
+function withoutDelegatePrompt(prompt, language) {
+  for (const text of WITHOUT_DELEGATE_DROPS[language]) {
+    if (prompt.split(text).length !== 2) throw new Error(`serving delegation prompt (${language}) has changed`);
+    prompt = prompt.replace(text, '');
+  }
+  return prompt;
 }
 
 /** layout.session_tools: a client's own tools as training renders them, the contract's text rewrites applied. */
@@ -115,27 +129,23 @@ export function assemblePrompt(served, plan) {
   } else {
     let base;
     if (qaPrompt) {
-      base = SERVING_QA_PROMPT[language];
+      const notes = [SERVING_NAME_RULE[language], SUBMITTED_TEXT_RULE[language]];
+      base = withoutDelegatePrompt(served.v5_1[language], language) + `\n\n${savedMemoriesBlock(notes)}`;
     } else {
       base = frontendSystemText(contract, memories);
       if (mode === 'delegation' && contract.protocol === 'duplex_v5_1') {
-        let prompt = served.v5_1[language];
-        if (without.includes('delegate')) {
-          for (const text of WITHOUT_DELEGATE_DROPS[language]) {
-            if (prompt.split(text).length !== 2) throw new Error(`serving delegation prompt (${language}) has changed`);
-            prompt = prompt.replace(text, '');
-          }
-        }
-        base = prompt + base.slice(contract.system_prompt.length);
+        const prompt = served.v5_1[language];
+        const servingPrompt = without.includes('delegate') ? withoutDelegatePrompt(prompt, language) : prompt;
+        base = servingPrompt + base.slice(contract.system_prompt.length);
       } else if (language === 'zh') {
         const original = contract.system_prompt;
         if (!(original in served.zh)) throw new Error('no Chinese translation for this checkpoint system prompt');
         base = served.zh[original] + base.slice(original.length);
       }
-      // The bundled prompt's opening role sentence gives way to the serving identity.
-      const stop = base.indexOf(language === 'zh' ? '。' : '.');
-      base = SERVING_IDENTITY[language] + (stop < 0 ? '' : base.slice(stop + 1));
     }
+    // The bundled prompt's opening role sentence gives way to the serving identity.
+    const stop = base.indexOf(language === 'zh' ? '。' : '.');
+    base = SERVING_IDENTITY[language] + (stop < 0 ? '' : base.slice(stop + 1));
     const guidelines = [plan.assistantInstructions, plan.accountInstructions].filter(Boolean).join('\n\n');
     systemPrompt = base + (guidelines ? `\n\nConversation guidelines:\n${guidelines}` : '');
   }
