@@ -20,6 +20,10 @@ actions in DSH.
 DSH's own command installs AmphionLive as DSH's Plugins page would, and DSH can stay open:
 the page then lists it as AmphionLive, with the pet's face as its icon, and can turn it off.
 
+
+https://github.com/user-attachments/assets/30846de2-55c7-4b0e-b183-b1f7554a24bd
+
+
 ## Start a voice session
 
 1. Have a ChatGPT voice login, unless a `frontend` section names another voice model
