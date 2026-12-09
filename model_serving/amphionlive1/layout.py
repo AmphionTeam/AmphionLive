@@ -65,10 +65,10 @@ CONTRACT = load_contract()
 FRONTEND_TOOLS = _frontend_tools(CONTRACT)
 QA_SYSTEM_PROMPT = CONTRACT['qa_system_prompt']
 PROMPTS_PATH = REPO_ROOT / 'config/prompts'
-TRAINING_PROMPT_FIELDS = json.loads((PROMPTS_PATH / 'training.json').read_text(encoding='utf-8'))
-SERVING_9B_PROMPTS = json.loads((PROMPTS_PATH / '9b.json').read_text(encoding='utf-8'))
+REPRODUCTION_PROMPT_FIELDS = json.loads((PROMPTS_PATH / 'reproduction.json').read_text(encoding='utf-8'))
+SERVING_9B_OVERRIDE_PROMPTS = json.loads((PROMPTS_PATH / '9b_override.json').read_text(encoding='utf-8'))
 LEGACY_ASSISTANT = json.loads((PROMPTS_PATH / 'legacy_assistant.json').read_text(encoding='utf-8'))
-SERVING_QA_PROMPT = SERVING_9B_PROMPTS['qa']
+SERVING_QA_PROMPT = SERVING_9B_OVERRIDE_PROMPTS['qa']
 
 
 def saved_memories_block(notes: list[str]) -> str:
@@ -217,13 +217,13 @@ class MimoSessionLayout:
         plain_qa = mode == 'qa' and not self.qa_assistant_prompt
         tool_mode = 'tool_call' if without_delegate else 'delegation'
         if self.training_prompts and (mode == 'delegation' or not self.qa_assistant_prompt):
-            field = TRAINING_PROMPT_FIELDS['qa' if plain_qa else tool_mode]
-            prompt = self.contract.get(field, self.contract[TRAINING_PROMPT_FIELDS['qa']])
+            field = REPRODUCTION_PROMPT_FIELDS['qa' if plain_qa else tool_mode]
+            prompt = self.contract.get(field, self.contract[REPRODUCTION_PROMPT_FIELDS['qa']])
             base = prompt if plain_qa else _with_memories(prompt, memories)
         elif plain_qa:
             base = SERVING_QA_PROMPT[language]
         elif mode == 'delegation' and self.contract['protocol'] == 'duplex_v5_1':
-            base = _with_memories(SERVING_9B_PROMPTS[tool_mode][language], memories)
+            base = _with_memories(SERVING_9B_OVERRIDE_PROMPTS[tool_mode][language], memories)
         else:
             base = _assistant_system_text(self.contract, language, memories)
         guidelines = '\n\n'.join(text for text in (self.assistant_instructions, account_instructions) if text)

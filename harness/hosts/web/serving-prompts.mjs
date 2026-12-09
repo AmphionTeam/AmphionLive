@@ -8,15 +8,15 @@ const CONFIG = fileURLToPath(new URL('../../../model_serving/config/', import.me
 const CONTRACTS = ['frontend_contract.json', 'frontend_contract_v3.json', 'frontend_contract_v5.json', 'frontend_contract_v5_1.json'];
 
 /** The checkpoint contract and prompt profile to preview, or undefined in a standalone copy of the web client. */
-export async function servingPrompts(contract = 'frontend_contract_v5_1.json', profile = '9b') {
+export async function servingPrompts(contract = 'frontend_contract_v5_1.json', profile = '9b_override') {
   const read = async name => JSON.parse(await readFile(join(CONFIG, name), 'utf8'));
   try {
     const contracts = Object.fromEntries(await Promise.all(CONTRACTS.map(async name => [name, await read(name)])));
-    if (!Object.hasOwn(contracts, contract) || !['9b', 'training'].includes(profile)) return undefined;
-    const [training, nineB, legacyAssistant] = await Promise.all([
-      read('prompts/training.json'), read('prompts/9b.json'), read('prompts/legacy_assistant.json'),
+    if (!Object.hasOwn(contracts, contract) || !['9b_override', 'reproduction'].includes(profile)) return undefined;
+    const [reproduction, nineBOverride, legacyAssistant] = await Promise.all([
+      read('prompts/reproduction.json'), read('prompts/9b_override.json'), read('prompts/legacy_assistant.json'),
     ]);
-    return {default: contract, profile, contracts, training, nineB, legacyAssistant};
+    return {default: contract, profile, contracts, reproduction, nineBOverride, legacyAssistant};
   } catch {
     return undefined;
   }

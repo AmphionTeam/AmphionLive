@@ -293,8 +293,8 @@ CKPT="$CKPT" bash scripts/start_server.sh --config config/model.finetuned-talker
 
 Both native servers select the [prompt profile](config/README.md) from the Thinker architecture and verified
 frontend contract. The 0.6B, 1.7B, and 4B defaults read the exact training prompts through
-[`prompts/training.json`](config/prompts/training.json). The 9B defaults read complete English and Chinese
-prompts from [`prompts/9b.json`](config/prompts/9b.json). Each profile covers plain Q&A, frontend tools
+[`prompts/reproduction.json`](config/prompts/reproduction.json). The 9B defaults read complete English and Chinese
+prompts from [`prompts/9b_override.json`](config/prompts/9b_override.json). Each profile covers plain Q&A, frontend tools
 with the backend disabled, and delegation.
 
 Explicit session instructions and prompt overrides take precedence. A service call with

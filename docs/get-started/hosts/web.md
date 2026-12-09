@@ -103,7 +103,7 @@ message, and each tool with its parameters. In a call it is the copy the model s
 reports (`show_prompt`); otherwise the server's last copy for the same configuration, or
 the copy the page assembles from the serving prompt files (`GET /demo/prompt-template`,
 held to the server's own code by `tests/fixtures/web-prompt-cases.json`). The local web
-host previews the 9B profile by default. Start it with `--prompt-profile training`
+host uses the `9b_override` preview by default. Start it with `--prompt-profile reproduction`
 to preview the native 0.6B, 1.7B, or 4B server's defaults before a call.
 
 **My workspaces** needs the page served on your own computer by `serve.mjs`, opened with the

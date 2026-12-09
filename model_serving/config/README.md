@@ -5,8 +5,8 @@ Both native servers use the checkpoint's Thinker architecture and verified contr
 
 | Native checkpoints | Prompt config |
 | --- | --- |
-| 0.6B, 1.7B, 4B | [`prompts/training.json`](prompts/training.json) maps each case to the exact field in the checkpoint's training contract. |
-| 9B | [`prompts/9b.json`](prompts/9b.json) contains the complete English and Chinese serving prompts for each case. |
+| 0.6B, 1.7B, 4B | [`prompts/reproduction.json`](prompts/reproduction.json) maps each case to the exact field in the checkpoint's training contract. |
+| 9B | [`prompts/9b_override.json`](prompts/9b_override.json) contains the complete English and Chinese serving prompts for each case. |
 
 | Case | Session | Tools |
 | --- | --- | --- |
