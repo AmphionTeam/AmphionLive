@@ -88,6 +88,24 @@ describe('change_setting scene', () => {
     expect(tool.description).not.toContain('delegation');
   });
 
+  it('offers and accepts only a default voice reset when the hosted scene allows it', () => {
+    const options = {voices: ['default'], scenes: ['plain'], settingsLocked: true};
+    const changeTool = (canResetVoice: boolean) => appSessionTools({...options, canResetVoice})
+      .find((tool: {name: string}) => tool.name === 'change_setting');
+    expect(changeTool(false).parameters.properties.name.enum).toEqual(['scene']);
+    expect(changeTool(true).parameters.properties.name.enum).toEqual(['voice', 'scene']);
+    expect(changeTool(true).description).toContain('set name to voice and value to default');
+
+    const page = app({change: vi.fn(() => ({value: 'default', awaitVoice: true}))});
+    const reset = {name: 'change_setting', arguments: {name: 'voice', value: 'default'}};
+    const permitted = {settingsLocked: true, canResetVoice: true};
+    expect(runAppTool(reset, page, options).ok).toBe(false);
+    expect(runAppTool({...reset, arguments: {name: 'voice', value: 'clone'}}, page, permitted).ok).toBe(false);
+    expect(runAppTool(reset, page, permitted)).toEqual({ok: true, voice: 'default', awaitVoice: true});
+    expect(page.change).toHaveBeenCalledTimes(1);
+    expect(page.change).toHaveBeenCalledWith('voice', 'default');
+  });
+
   it('reads a scene with its title as the scene', () => {
     expect(sceneName('fourhz (fourhz.ai)')).toBe('fourhz');
     expect(sceneName('service_call（服务电话）')).toBe('service_call');

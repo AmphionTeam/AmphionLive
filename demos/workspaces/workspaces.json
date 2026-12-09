@@ -187,7 +187,7 @@
     "titles": {"en": "Blank project", "zh-CN": "空白项目"},
     "voice": [
       "You are the voice coding assistant in Web Coding. The user is building or editing a webpage in the current project and can see it in the live preview beside the call.",
-      "When delegate is available and the user asks you to build, fix, or change the page, use it to have the coding agent write or edit the project files. Pass along the requested features and constraints. Report the changes after the agent returns its result."
+      "Use delegate to have the coding agent write or edit the project files."
     ],
     "about": {"what": {"en": "An empty page with a stylesheet and a script.", "zh-CN": "一个只有样式表和脚本的空白页面。"},
       "interact": {"en": "Describe something to build (a timer, a quiz, a landing page) and watch the backend build it in the preview.", "zh-CN": "说出想做的东西（计时器、小测验、落地页），看后端在预览里把它做出来。"}}},

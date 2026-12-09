@@ -427,6 +427,12 @@ export async function runDemoTool(agent, call, heard = '', frame = null, showPag
   const workspace = demoWorkspace(agent);
   if (workspace?.game || workspace?.source === 'local' || workspace?.kind === 'build') {
     if (!workspace.tools.some(tool => tool.name === call?.name)) return null;
+    // Hosted visitors can have starter pages created before the keep-current response was added.
+    if (transport.publicDemo && workspace.name === 'voice-cloning' && call.name === 'use_voice'
+        && /^(?:default|current)$/i.test(String(call.arguments?.voice ?? '').trim())) {
+      return {ok: true, changed: false,
+        message: 'The current voice was kept. Use a listed name to switch, or change_setting to restore the original voice.'};
+    }
     return callPage(frame, call);
   }
   if (!workspace?.pages.length || !PAGE_TOOLS.has(call?.name)) return null;
