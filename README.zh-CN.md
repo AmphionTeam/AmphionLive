@@ -9,7 +9,7 @@
 
 [English](./README.md) · **中文**
 
-[Discord][discord-link]
+[![Discord][discord-shield]][discord-link]
 
 [<img src="https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&amp;labelColor=000000" width="193" height="23" alt="Experience it Live | Fourhz.ai">][live-link]
 
@@ -43,6 +43,7 @@ AmphionLive 是一套开源的全双工语音智能体方案：
 ## 动态
 
 - **2026-12-09** 我们的 [AmphionLive 技术报告][report-link]已在 arXiv 发布。报告介绍了 EmiliaDuplex 数据集、全双工模型的训练与评测，以及语音智能体如何在对话过程中将任务交给后端智能体。
+  我们也改进了[在线演示][live-link]的体验。编程智能体在构建时，你会听到模型更频繁地汇报进度，现在也可以在**普通通话**中查看编程界面。
 - **2026-12** AmphionLive-1.0 在 Hugging Face 发布，共四个尺寸：[9B][model-9b]、[4B][model-4b]、[1.7B][model-1.7b]、[0.6B][model-0.6b]。
 
 ## 亮点
@@ -253,6 +254,7 @@ AmphionLive 的代码和模型权重采用 [Apache License 2.0](LICENSE)。各�
 
 [amphion-link]: https://github.com/open-mmlab/Amphion
 [discord-link]: https://discord.com/invite/drhW7ajqAG
+[discord-shield]: https://img.shields.io/badge/Discord-5865F2?style=flat-square&logo=discord&logoColor=white
 [pi-link]: https://www.npmjs.com/package/@earendil-works/pi-coding-agent
 [license-link]: ./LICENSE
 [live-link]: https://amphionlive.github.io/
