@@ -650,8 +650,8 @@ export class WorkspacePreview {
   showCallProject(result) {
     if (!demo || !/^blank-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(result?.workspace)) return false;
     const entry = result.entry;
-    if (entry !== '' && (typeof entry !== 'string' || !/\.html?$/i.test(entry) || /[\\?#%]/.test(entry)
-        || entry.split('/').some(part => !part || part.startsWith('.')) || !/^[a-f0-9]{16}$/.test(result.revision))) return false;
+    if (typeof entry !== 'string' || !/\.html?$/i.test(entry) || /[\\?#%]/.test(entry)
+        || entry.split('/').some(part => !part || part.startsWith('.')) || !/^[a-f0-9]{16}$/.test(result.revision)) return false;
     if (this.workspace?.name === result.workspace) {
       if (entry && entry !== this.page) this.goTo(entry);
       else void this.poll();
@@ -714,7 +714,8 @@ export class WorkspacePreview {
       if (nav && this.navSeq !== undefined && nav.seq !== this.navSeq) this.goTo(nav.page);
       this.navSeq = nav?.seq ?? 0;
       // The page's own saves (a to-do it just added) show in the file tabs but do not reload it.
-      const outside = this.pageVersion !== undefined && pageVersion !== this.pageVersion;
+      const outside = this.pageVersion !== undefined ? pageVersion !== this.pageVersion
+        : workspace.source === 'call' && this.version !== undefined && version !== this.version;
       this.pageVersion = pageVersion;
       if (version !== this.version || (workspace.source === 'call' && !this.page)) await this.refresh({reloadPage: outside, announce: outside});
     } catch {

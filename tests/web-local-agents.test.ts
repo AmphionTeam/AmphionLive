@@ -140,7 +140,7 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
   let dshHolds = false;
   let settings: Message = {};
   let piHolds = false;
-  const projects: {path: string; revision?: string; published?: boolean}[] = [];
+  const projects: {path: string; revision?: string; directoryCreated?: boolean; published?: boolean}[] = [];
   let refuse: [number, string, string] | undefined;
 
   beforeAll(async () => {
@@ -152,10 +152,12 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
       gate: () => refuse, home: join(home, 'AmphionLive'), env: {CODEX_HOME: join(home, '.codex')},
       agentSettings: async () => settings,
       async createCallProject() {
-        const project = {path: join(home, 'build-' + projects.length), revision: undefined as string | undefined, published: false};
+        const project = {path: join(home, 'build-' + projects.length), revision: undefined as string | undefined, directoryCreated: false, published: false};
         projects.push(project);
-        return {path: project.path, inspect: async () => project.revision && {workspace: project.path, entry: 'index.html',
-          revision: project.revision}, publish: () => { project.published = true; }, close() {}};
+        return {path: project.path, inspect: async () => {
+          if (project.revision) return {workspace: project.path, entry: 'index.html', revision: project.revision};
+          if (project.directoryCreated) return {workspace: project.path, entry: '', revision: ''};
+        }, publish: () => { project.published = true; }, close() {}};
       },
       async folderOf(name: string) {
         return name === 'site' ? home : undefined;
@@ -222,6 +224,22 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
     expect(last).toMatchObject({task_id: started.task_id, status: 'done', files: [{path: 'index.html'}], output: 'README.md'});
     expect(last.steps.map((step: Message) => step.kind)).toEqual(['run', 'edit']);
     expect(records.at(-1)).toMatchObject({type: 'task.result', status: 'done', text: 'result done\nMade index.html.'});
+  });
+
+  it('keeps the preview closed when a lookup creates an empty project', async () => {
+    dshHolds = true;
+    const call = 'lookup';
+    try {
+      const {task_id} = await post('/control/agents/dsh/tasks', {call, text: 'Who won the last F1 race?'});
+      const project = projects.at(-1)!;
+      project.directoryCreated = true;
+      // Give the early watcher time to inspect the directory before the backend finishes.
+      await new Promise(resolve => setTimeout(resolve, 650));
+      dshRuns.at(-1)!.release!();
+      const records = await untilResult(call);
+      expect(records.some(record => record.task_id === task_id && record.preview)).toBe(false);
+      expect(project.published).toBe(false);
+    } finally { dshHolds = false; }
   });
 
   it('publishes the call project before the coding task finishes', async () => {
