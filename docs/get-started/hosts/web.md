@@ -102,7 +102,10 @@ tool returns a short spoken version of its own, so the answer is not the page re
 message, and each tool with its parameters. In a call it is the copy the model server
 reports (`show_prompt`); otherwise the server's last copy for the same configuration, or
 the copy the page assembles from the serving prompt files (`GET /demo/prompt-template`,
-held to the server's own code by `tests/fixtures/web-prompt-cases.json`).
+held to the server's own code by `tests/fixtures/web-prompt-cases.json`). The local web
+host previews the `reproduction` profile by default for the current release contract. If the
+native server uses `--prompt-profile 9b_override`, pass the same flag to the local web host to
+preview that profile before a call.
 
 **My workspaces** needs the page served on your own computer by `serve.mjs`, opened with the
 Local setup link. **Add a local folder** takes the folder, a name, what it is, what you can do

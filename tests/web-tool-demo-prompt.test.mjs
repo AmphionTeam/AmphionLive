@@ -29,7 +29,8 @@ function planFor(target, mode, language, appToolsOn = true, methods = {}, public
 }
 
 const served = await servingPrompts('frontend_contract_v5_1.json');
-const render = p => assemblePrompt(served, {mode: p.sessionMode, language: p.promptLanguage, memories: p.memories,
+const nineBOverride = await servingPrompts('frontend_contract_v5_1.json', '9b_override');
+const render = (p, template = served) => assemblePrompt(template, {mode: p.sessionMode, language: p.promptLanguage, memories: p.memories,
   instructions: p.instructions, basePrompt: p.basePrompt, sessionTools: p.tools, withoutTools: p.withoutTools});
 
 it.each(['en', 'zh'])('uses the delegation prompt with either route, without delegate when no computer, in %s', language => {
@@ -74,15 +75,18 @@ it('keeps the original store prompt', () => {
   }
 });
 
-it.each(['en', 'zh'])('uses the frontend rules with an empty tool list in plain Q&A in %s', language => {
+it.each(['en', 'zh'])('uses the training prompt by default and keeps plain Q&A tool-free in %s', language => {
   const target = {kind: 'plain'};
   const plain = planFor(target, 'qa', language, false);
   const page = planFor(target, 'qa', language);
   expect(plain.sessionMode).toBe('qa');
   const {tools, systemPrompt} = render(plain);
   expect(tools).toEqual([]);
-  const [body, notes] = systemPrompt.split('\n\nSaved memories:\n');
-  expect(body).toBe(render(page).systemPrompt.split('\n\nSaved memories:\n')[0]);
+  expect(systemPrompt).toBe(served.contracts[served.default].qa_system_prompt);
+  const overridden = render(plain, nineBOverride);
+  expect(overridden.tools).toEqual([]);
+  const [body, notes] = overridden.systemPrompt.split('\n\nSaved memories:\n');
+  expect(body).toBe(render(page, nineBOverride).systemPrompt.split('\n\nSaved memories:\n')[0]);
   expect(notes).toBe(`- ${SERVING_NAME_RULE[language]}\n- ${SUBMITTED_TEXT_RULE[language]}`);
 });
 

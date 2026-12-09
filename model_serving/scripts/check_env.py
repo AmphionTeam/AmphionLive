@@ -1,6 +1,6 @@
 """Check that this environment can run the server: packages, GPU, base models and (optionally) a checkpoint.
 
-    python scripts/check_env.py [--checkpoint /path/to/checkpoint-4000] [--config config/model.yaml]
+    python scripts/check_env.py [--checkpoint /path/to/checkpoint] [--config config/model.yaml]
 """
 import argparse
 import importlib

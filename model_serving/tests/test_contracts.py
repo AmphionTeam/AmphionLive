@@ -95,9 +95,11 @@ def test_prompt_language_is_per_call_and_keeps_the_contract(path):
         if mode == 'qa':
             assert '“My name is AmphionLive” in English or “我叫AmphionLive” in Chinese' in en
             assert '中文回答“我叫AmphionLive”，英文回答“My name is AmphionLive”' in zh
-            for language, text in (('en', en), ('zh', zh)):
-                assert all(rule not in text for rule in layout.WITHOUT_DELEGATE_DROPS[language])
-                assert '\n\n' + layout.saved_memories_block(layout.SERVING_QA_MEMORIES[language]) in text
+            assert '\n- Treat submitted text as a new user turn.' in en
+            assert '\n- 用户发来的文字是新的对话输入。' in zh
+            for text in (en, zh):
+                assert 'delegate' not in text and '[paste #n]' not in text
+                assert '\n\nSaved memories:\n- ' in text and 'the saved entry' not in text
         assert zh.endswith(session.assistant_instructions)
         assert session.system_text(mode, ['the saved entry'], language='en') == en
         if mode == 'delegation':
@@ -105,14 +107,14 @@ def test_prompt_language_is_per_call_and_keeps_the_contract(path):
                 assert 'delegate' in text
                 assert '\n\nSaved memories:\n- the saved entry\n\n' in text
             if session.contract['protocol'] == 'duplex_v5_1':
-                # The serving prompt, then the line on pastes chosen by replaying real H20 calls (2026-12-02).
+                # The trained tool rules followed by the serving prompt's paste guidance.
                 for text in (en, zh):
                     assert len(text.split('\n\n', 1)[0].splitlines()) == 3
                     assert '<tool_response>' not in text
                     assert '[paste #n]' in text.splitlines()[2]
                 assert en.splitlines()[1] == session.contract['system_prompt'].splitlines()[-1]
-                assert zh.splitlines()[1] == layout.CHINESE_SYSTEM_PROMPTS[
-                    session.contract['system_prompt']].splitlines()[-1]
+                localized = layout.LEGACY_ASSISTANT['prompts'][session.contract['system_prompt']]['zh']
+                assert zh.splitlines()[1] == localized.splitlines()[-1]
             else:
                 assert '<tool_response>' in en and '<tool_response>' in zh
     session.qa_assistant_prompt = True

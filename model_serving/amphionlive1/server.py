@@ -1,6 +1,6 @@
 """Realtime FlexiSLM duplex over one WebSocket, for LiveCode's ``amphionlive-1`` frontend.
 
-python -m amphionlive1.server --checkpoint /path/to/checkpoint-4000 [--port 8765]
+python -m amphionlive1.server --checkpoint /path/to/checkpoint [--port 8765]
 
 The defaults are the recommended settings (README: Settings); every flag is listed by ``--help``.
 
@@ -76,7 +76,7 @@ from amphionlive1.tool_hold import add_tool_hold_argument, hold_for_session
 from amphionlive1.tool_turn import deferred_result, tool_origin
 from amphionlive1.idle import PostReplyIdle, listening
 from amphionlive1.voice_clone import save_voice_sample
-from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_context
+from amphionlive1.layout import DOTS_SR, MimoSessionLayout, add_prompt_profile_argument, checkpoint_contract, session_context
 from amphionlive1.long_session import Policy, SingleLongSession, add_long_arguments
 from amphionlive1.checkpoint import use_release_training_prompts, validate_checkpoint
 from amphionlive1.model import load_model
@@ -165,13 +165,10 @@ class SessionRecorder:
         print(f'[serve] recorded {self.dir}', flush=True)
 
 
-# Settings that differ between training runs and change what the model expects at inference. The v2 run
-# (checkpoint-5000 on) needs header_frames: 1 and talker_number_words: true; checkpoint-4000 of the first run has
-# neither. Serving a v2 checkpoint with the whole header per frame gives no replies, or a header the model was never
-# trained on if it is patched in per frame.
 from amphionlive1.deferred_listening import speech_grace_frames
 from amphionlive1.decode_presets import (DEFAULT_FORCE_REPLY_AFTER, DEFAULT_FORCE_RESULT_AFTER,
                                          add_decode_preset_argument, apply_decode_preset)
+# Resolve header and Talker settings from the training metadata and serving overrides.
 from amphionlive1.run_settings import RUN_KEYS, run_settings
 
 
@@ -206,8 +203,10 @@ class Server:
                                         cpu_threads=args.cpu_threads)
         self.model, tokenizer = load_model(cfg, args.checkpoint, self.device, with_dots=args.talker == 'inline')
         self.contract, _ = checkpoint_contract(args.checkpoint)
+        training_prompts = use_release_training_prompts(
+            self.model._causal().config, self.contract, profile=getattr(args, 'prompt_profile', 'auto'))
         self.layout = MimoSessionLayout(tokenizer, self.contract, memory_tool=getattr(args, 'memory_tool', False),
-                                        training_prompts=use_release_training_prompts(self.model._causal().config, self.contract))
+                                        training_prompts=training_prompts)
         framed, header = self.run['header_frames'], list(self.layout.header_ids)
         if framed and framed < len(header) and framed != 1:
             raise SystemExit(f'header_frames {framed}: the server supports 1 or the whole header')
@@ -629,6 +628,7 @@ class Server:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--prompt-language', choices=('en', 'zh'), default='en', help='default system prompt language')
+    add_prompt_profile_argument(ap)
     ap.add_argument('--checkpoint', required=True, help='local native checkpoint or Hugging Face download directory')
     ap.add_argument('--config', default=str(DEFAULT_CONFIG), help='base model paths and architecture (config/model.yaml)')
     ap.add_argument('--host', default='127.0.0.1')
@@ -709,10 +709,10 @@ def main():
                     help='extra Thinker frames before the first talker patch is due (default 0: start on available '
                          "text, as the release serves; auto: the checkpoint's training setting)")
     ap.add_argument('--header-frames', choices=['auto', '0', '1', 'full'], default='auto',
-                    help="frames the reply header takes: 1 for the v2 run (checkpoint-5000 on), full for checkpoint-4000; "
+                    help="frames the reply header takes: 0 for no extra frames, 1 for one frame, full for one per token; "
                          "auto reads the run's train_config.yaml or the checkpoint format's defaults")
     ap.add_argument('--talker-number-words', choices=['auto', 'on', 'off'], default='auto',
-                    help='the talker reads numbers as words (v2 run: on); auto as --header-frames')
+                    help='the talker reads numbers as words; auto resolves the saved run setting')
     add_long_arguments(ap)
     args = ap.parse_args()
     preset, filled = apply_decode_preset(args)

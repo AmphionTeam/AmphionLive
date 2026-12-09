@@ -64,46 +64,16 @@ def checkpoint_contract(checkpoint) -> tuple[dict, Path]:
 CONTRACT = load_contract()
 FRONTEND_TOOLS = _frontend_tools(CONTRACT)
 QA_SYSTEM_PROMPT = CONTRACT['qa_system_prompt']
-CHINESE_SYSTEM_PROMPTS = json.loads((REPO_ROOT / 'config/system_prompts_zh.json').read_text(encoding='utf-8'))
-V5_1_DELEGATION_PROMPTS = json.loads(
-    (REPO_ROOT / 'config/serving_delegation_prompts_v5_1.json').read_text(encoding='utf-8'))
-SERVING_IDENTITY = {
-    'en': 'You are AmphionLive, a full-duplex voice agent developed by Amphion Team.',
-    'zh': '你是 AmphionLive，一个由安菲翁科技开发的全双工语音智能体。',
-}
-# Q&A mode's whole prompt, in place of the bundled qa_system_prompt.
-# The name and submitted-text notes used with the frontend tool rules.
-SERVING_QA_MEMORIES = {
-    'en': (
-        'Whenever the caller asks your name or who you are, including after an interruption, introduce yourself with “My name is AmphionLive” in English or “我叫AmphionLive” in Chinese.',
-        'Treat submitted text as a new user turn. Use the preceding request and give the full result. Translate, summarize or rewrite directly. Read app help only for a question about using this app. If the task is unclear, ask what to do with the text.',
-    ),
-    'zh': (
-        '对方问你叫什么名字或你是谁时，即使是中途打断，也用第一人称报出名字，中文回答“我叫AmphionLive”，英文回答“My name is AmphionLive”。',
-        '用户发来的文字是新的对话输入。结合之前说好的任务，直接给出完整结果。翻译、总结和改写由你直接完成。只有用户询问本应用如何使用时才查帮助。如果任务不明确，简短询问要怎么处理。',
-    ),
-}
+PROMPTS_PATH = REPO_ROOT / 'config/prompts'
+REPRODUCTION_PROMPT_FIELDS = json.loads((PROMPTS_PATH / 'reproduction.json').read_text(encoding='utf-8'))
+SERVING_9B_OVERRIDE_PROMPTS = json.loads((PROMPTS_PATH / '9b_override.json').read_text(encoding='utf-8'))
+LEGACY_ASSISTANT = json.loads((PROMPTS_PATH / 'legacy_assistant.json').read_text(encoding='utf-8'))
+SERVING_QA_PROMPT = SERVING_9B_OVERRIDE_PROMPTS['qa']
 
 
-# What a delegation call without delegate (session.start without_tools ["delegate"]: page tools, no computer) drops
-# from the serving delegation prompt: the delegate sentence of the tool rule, and the paste rule, which names delegate.
-WITHOUT_DELEGATE_DROPS = {
-    'en': [' Use delegate for workspace tasks, and for looking things up (the web, live or recent information, specific '
-           'facts, or anything the user asks to search), when the available frontend tools cannot fully handle them.',
-           '\nWhen the user says they will send you something, reply briefly and wait for it; call delegate only after '
-           'it has arrived, and write [paste #n] for typed or pasted text #n.'],
-    'zh': ['可用的前端工具无法完整处理的工作区任务，以及需要查找的信息（网上、实时或最新的信息、具体事实，或用户要求搜索的内容），使用 delegate。',
-           '\n用户说要发给你东西时，简短回应并等待；东西到了再调用 delegate，用 [paste #n] 指代第 n 段输入或粘贴的文字。'],
-}
-
-
-def without_delegate_prompt(prompt: str, language: str) -> str:
-    """The V5.1 serving delegation prompt with its delegate lines dropped (each must be there once)."""
-    for text in WITHOUT_DELEGATE_DROPS[language]:
-        if prompt.count(text) != 1:
-            raise ValueError(f'serving delegation prompt ({language}) has changed: {text[:40]!r}')
-        prompt = prompt.replace(text, '')
-    return prompt
+def add_prompt_profile_argument(parser):
+    parser.add_argument('--prompt-profile', choices=('auto', 'reproduction', '9b_override'), default='auto',
+                        help='system prompts (default: auto, reproduction for released checkpoints)')
 
 
 def saved_memories_block(notes: list[str]) -> str:
@@ -111,23 +81,24 @@ def saved_memories_block(notes: list[str]) -> str:
     return 'Saved memories:\n' + '\n'.join(f'- {note}' for note in notes) if notes else ''
 
 
-def _with_serving_identity(prompt: str, language: str) -> str:
-    """Use the AmphionLive identity in place of the bundled opening role sentence."""
-    _, _, remainder = prompt.partition('。' if language == 'zh' else '.')
-    return SERVING_IDENTITY[language] + remainder
+def _assistant_system_text(contract: dict, language: str, memories) -> str:
+    original = contract['system_prompt']
+    if original in LEGACY_ASSISTANT['prompts']:
+        return _with_memories(LEGACY_ASSISTANT['prompts'][original][language], memories)
+    if language == 'zh':
+        raise ValueError('no Chinese translation for this checkpoint system prompt')
+    # Preserve the serving identity for custom contracts supplied outside the bundled profiles.
+    return LEGACY_ASSISTANT['english_identity'] + _with_memories(original, memories).partition('.')[2]
 
 
-SERVING_QA_PROMPT = {
-    language: (_with_serving_identity(without_delegate_prompt(prompt, language), language)
-               + '\n\n' + saved_memories_block(SERVING_QA_MEMORIES[language]))
-    for language, prompt in V5_1_DELEGATION_PROMPTS.items()
-}
+def _with_memories(prompt: str, memories) -> str:
+    block = saved_memories_block([' '.join(str(m).split()) for m in memories if str(m).strip()])
+    return prompt + (f'\n\n{block}' if block else '')
 
 
 def frontend_system_text(memories=(), contract: Optional[dict] = None) -> str:
     """Delegation mode's system message: the contract's prompt, then the saved memories when there are any."""
-    block = saved_memories_block([' '.join(str(m).split()) for m in memories if str(m).strip()])
-    return (contract or CONTRACT)['system_prompt'] + (f'\n\n{block}' if block else '')
+    return _with_memories((contract or CONTRACT)['system_prompt'], memories)
 
 
 class SessionTools(list):
@@ -238,43 +209,28 @@ class MimoSessionLayout:
     def ids(self, text: str) -> list[int]:
         return self.tokenizer(text, add_special_tokens=False).input_ids
 
-    def _training_system_text(self, mode: str, memories, without_delegate: bool) -> str:
-        qa = self.contract['qa_system_prompt']
-        tool_qa = self.contract.get('qa_unified_system_prompt', qa)
-        if mode == 'qa':
-            return qa
-        base = frontend_system_text(memories, self.contract)
-        # Frontend-only calls use the direct-answer prompt with their own scene notes.
-        return tool_qa + base[len(self.contract['system_prompt']):] if without_delegate else base
-
     def system_text(self, mode: str, memories=(), *, language: str = 'en', account_instructions: str = '',
                     instructions: str = '', base_prompt: bool = True, without_delegate: bool = False) -> str:
         """``instructions``: a session's own operator rules (a service-call store's role, menu and policy). Training
         writes a V1 timeline's ``instructions`` after the English prompt and a blank line, with nothing else, so such
         a session gets exactly that; with ``base_prompt`` False, the instructions alone (the 1123v4 recipe: a store's
-        line is not a coding assistant). ``without_delegate``: delegate is left out of the tools block, so the V5.1
-        delegation prompt drops its delegate lines (WITHOUT_DELEGATE_DROPS)."""
+        line is not a coding assistant). ``without_delegate`` selects the frontend-only tool prompt for V5.1 calls."""
         if instructions:
             return f'{frontend_system_text(memories, self.contract)}\n\n{instructions}' if base_prompt else instructions
         if language not in ('en', 'zh'):
             raise ValueError('prompt_language must be en or zh')
+        plain_qa = mode == 'qa' and not self.qa_assistant_prompt
+        tool_mode = 'tool_call' if without_delegate else 'delegation'
         if self.training_prompts and (mode == 'delegation' or not self.qa_assistant_prompt):
-            base = self._training_system_text(mode, memories, without_delegate)
-        elif mode == 'qa' and not self.qa_assistant_prompt:
+            field = REPRODUCTION_PROMPT_FIELDS['qa' if plain_qa else tool_mode]
+            prompt = self.contract.get(field, self.contract[REPRODUCTION_PROMPT_FIELDS['qa']])
+            base = prompt if plain_qa else _with_memories(prompt, memories)
+        elif plain_qa:
             base = SERVING_QA_PROMPT[language]
+        elif mode == 'delegation' and self.contract['protocol'] == 'duplex_v5_1':
+            base = _with_memories(SERVING_9B_OVERRIDE_PROMPTS[tool_mode][language], memories)
         else:
-            base = frontend_system_text(memories, self.contract)
-            if mode == 'delegation' and self.contract['protocol'] == 'duplex_v5_1':
-                prompt = V5_1_DELEGATION_PROMPTS[language]
-                if without_delegate:
-                    prompt = without_delegate_prompt(prompt, language)
-                base = prompt + base[len(self.contract['system_prompt']):]
-            elif language == 'zh':
-                original = self.contract['system_prompt']
-                if original not in CHINESE_SYSTEM_PROMPTS:
-                    raise ValueError('no Chinese translation for this checkpoint system prompt')
-                base = CHINESE_SYSTEM_PROMPTS[original] + base[len(original):]
-            base = _with_serving_identity(base, language)
+            base = _assistant_system_text(self.contract, language, memories)
         guidelines = '\n\n'.join(text for text in (self.assistant_instructions, account_instructions) if text)
         return base + ('\n\nConversation guidelines:\n' + guidelines if guidelines else '')
 

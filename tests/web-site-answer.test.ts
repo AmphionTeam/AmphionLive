@@ -1,5 +1,8 @@
+import {readFileSync} from 'node:fs';
 import {describe, expect, it, vi} from 'vitest';
-import {loadDemoWorkspaces, runDemoTool, siteAnswerAlreadySpoken} from '../harness/hosts/web/workspace-preview.js';
+import {assemblePrompt} from '../harness/hosts/web/prompt-template.js';
+import {servingPrompts} from '../harness/hosts/web/serving-prompts.mjs';
+import {configureWorkspaces, demoVoiceInstructions, loadDemoWorkspaces, runDemoTool, siteAnswerAlreadySpoken} from '../harness/hosts/web/workspace-preview.js';
 
 it('opens a bundled site page in the browser without calling the live workspace service', async () => {
   const request = vi.fn().mockResolvedValue(Response.json({
@@ -19,6 +22,51 @@ it('opens a bundled site page in the browser without calling the live workspace 
     expect(navigate).toHaveBeenCalledWith('repos/FlexiSLM.html?lang=zh#readme');
     expect(request).toHaveBeenCalledTimes(1);
   } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('includes the coding role and file-edit instructions in the Web Coding system prompt', async () => {
+  const catalog = JSON.parse(readFileSync(new URL('../demos/workspaces/workspaces.json', import.meta.url), 'utf8'));
+  const workspace = catalog.find(({name}: {name: string}) => name === 'blank');
+  const codingInstructions = [
+    'You are the voice coding assistant in Web Coding. The user is building or editing a webpage in the current project and can see it in the live preview beside the call.',
+    'Use delegate to have the coding agent write or edit the project files.',
+  ];
+  expect(workspace.voice).toEqual(codingInstructions);
+  vi.stubGlobal('location', {protocol: 'http:', hostname: 'localhost'});
+  vi.stubGlobal('fetch', vi.fn(async path => path === '/demo/workspaces'
+    ? Response.json({preview_port: 8799, workspaces: [workspace]})
+    : Response.json([])));
+  try {
+    await loadDemoWorkspaces();
+    const {systemPrompt, tools} = assemblePrompt(await servingPrompts(), {
+      mode: 'delegation', memories: demoVoiceInstructions({workspace: 'blank'}),
+    });
+    expect(systemPrompt).toContain(codingInstructions.join('\n- '));
+    expect(tools.map(({name}: {name: string}) => name)).toContain('delegate');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('keeps the hosted Voice Cloning voice with an older preview page', async () => {
+  const workspace = {name: 'voice-cloning', kind: 'game'};
+  const tools = [{name: 'use_voice', description: 'Use a named preset', parameters: {type: 'object'}}];
+  vi.stubGlobal('location', {protocol: 'https:', hostname: 'example.test'});
+  vi.stubGlobal('fetch', vi.fn(async path => path === '/demo/workspaces'
+    ? Response.json({preview_port: 8799, workspaces: [workspace]})
+    : Response.json(tools)));
+  configureWorkspaces({publicDemo: true});
+  try {
+    await loadDemoWorkspaces();
+    for (const voice of ['Default', ' current ']) {
+      const result = await runDemoTool({workspace: 'voice-cloning'}, {name: 'use_voice', arguments: {voice}});
+      expect(result).toMatchObject({ok: true, changed: false});
+      expect(result).not.toHaveProperty('voice_clip');
+    }
+  } finally {
+    configureWorkspaces({publicDemo: false});
     vi.unstubAllGlobals();
   }
 });

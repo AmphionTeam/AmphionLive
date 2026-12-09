@@ -206,7 +206,7 @@ function helpOpenedOnCall() {
   const current = call;
   const tools = current?.tools ?? [];
   if (!current?.session || !tools.some(tool => tool.name === 'open_view') || tools.some(tool => tool.name === 'read_help')) return;
-  const next = [...tools.filter(tool => !APP_TOOL_NAMES.has(tool.name)), ...appSessionTools({...appToolChoices(), help: true})];
+  const next = [...tools.filter(tool => !APP_TOOL_NAMES.has(tool.name)), ...appSessionTools({...appToolChoices(current.agent), help: true})];
   // Only the app's own tools change, so the page-tools caption stays out of it.
   current.quietToolsUpdate = true;
   if (current.session.update({tools: next, withoutTools: current.plan.withoutTools})) current.tools = next;
@@ -2226,7 +2226,7 @@ function sessionPlan(target = selectedTarget()) {
   // The voice model's tools for this page go with every call. A game keeps to its own rules, with change_setting alone
   // of them, so the call can still move on to another scene by voice (as from a store's, above).
   const game = target.kind === 'demo' && demoIsGame(agent);
-  const pageTools = appToolsOn ? appSessionTools({...appToolChoices(), help: Boolean(target.help), canDelegate: Boolean(computer)})
+  const pageTools = appToolsOn ? appSessionTools({...appToolChoices(agent), help: Boolean(target.help), canDelegate: Boolean(computer)})
     .filter(tool => !game || tool.name === 'change_setting') : [];
   const appTools = pageTools.length > 0;
   const tools = [...own, ...pageTools];
@@ -2565,7 +2565,8 @@ function connect(current, credential) {
     if (now) {
       addCaption('system', now === 'clone' ? (current.cloneName ? tr('caption.voiceNamed', {name: current.cloneName}) : tr('caption.voiceClone'))
         : tr('caption.voiceChanged', {voice: voiceLabel(now)}));
-      current.voiceWait?.settle(true);
+      const pending = current.voiceWait;
+      if (!pending?.expectedVoice || now === pending.expectedVoice) pending?.settle(true);
     }
   });
   session.on('update.failed', ({message}) => {
@@ -3770,7 +3771,9 @@ async function runPageAppTool(current, session, frame) {
       if (entry && publicNeedsAgent(entry)) await preparePublicAgent();
       if (call !== current || current.session !== session || !session.ready) return;
     }
-    result = runAppTool(request, appToolApi, {settingsLocked: publicDemo});
+    result = runAppTool(request, appToolApi, {
+      settingsLocked: publicDemo, canResetVoice: current.agent?.workspace === 'voice-cloning',
+    });
   } catch (error) {
     result = {ok: false, error: error.message};
   }
@@ -3791,11 +3794,16 @@ const VOICE_CONFIRM_MS = 15_000; // a voice applies between replies: after the l
  */
 function holdVoiceResult(current, session, frame, result, started) {
   const {awaitVoice, ...answer} = result;
+  const expectedVoice = publicDemo && answer.voice === 'default' ? 'default' : undefined;
   current.voiceWait?.settle(false);
-  const wait = {settle(ok, error) {
+  const wait = {expectedVoice, settle(ok, error) {
     if (current.voiceWait !== wait) return;
     clearTimeout(wait.timer);
     current.voiceWait = undefined;
+    if (ok && expectedVoice === 'default') {
+      Object.assign(current, {voice: VOICES[0].id, callClone: undefined, cloneSent: undefined, cloneName: undefined});
+      noteDoneHere(current, 'voice');
+    }
     const reply = ok ? {...answer, note: 'changed: this reply is in the new voice'}
       : {ok: false, error: error || 'the voice server did not confirm the change'};
     if (call === current && current.session === session) session.sendToolResult(JSON.stringify(reply));
@@ -4057,7 +4065,7 @@ function pageToolsChanged(workspace) {
   if (!current?.session || current.service || demoWorkspace(current.agent) !== workspace) return;
   // Names the app's own tools already use would be refused with the whole update.
   const own = demoSessionTools(current.agent).filter(tool => !APP_TOOL_NAMES.has(tool.name));
-  const tools = [...own, ...(current.appTools ? appSessionTools(appToolChoices()) : [])];
+  const tools = [...own, ...(current.appTools ? appSessionTools(appToolChoices(current.agent)) : [])];
   if (current.session.update({tools, withoutTools: current.plan.withoutTools})) current.tools = tools;
   else if (own.length) addCaption('system', tr('caption.toolsNextCall', {names: own.map(tool => tool.name).join(tr('list.separator'))}));
 }
@@ -4192,7 +4200,7 @@ function sceneEntries() {
  * say "4Hz" or "服务电话", not fourhz or service_call). On this computer a starter that holds no call is left out (the
  * blank project is a read-only preview here, with no tools), so "a new project" goes to a folder of the user's.
  */
-function appToolChoices() {
+function appToolChoices(agent) {
   // Each scene with its title where that differs, and what kind it is, so "the company website" finds the site.
   const named = (name, title, kind) => {
     const words = [title && title.toLowerCase() !== name.toLowerCase() ? title : '', kind].filter(Boolean);
@@ -4206,7 +4214,8 @@ function appToolChoices() {
     ...(serviceStores('en').length + serviceStores('zh').length
       ? [named('service_call', tr('ws.serviceTitle'), 'phone call to a store')] : [])];
   // The talker's own voice is default to the model; clone always (audio pasted on the call makes one).
-  return {voices: [...VOICES.map(v => v.id), 'clone'], scenes, settingsLocked: publicDemo};
+  return {voices: [...VOICES.map(v => v.id), 'clone'], scenes, settingsLocked: publicDemo,
+    canResetVoice: agent?.workspace === 'voice-cloning'};
 }
 
 function requestedScene(value) {
@@ -4245,7 +4254,13 @@ const appToolApi = {
     };
   },
   change(name, value) {
-    if (publicDemo && name !== 'scene') return {error: 'this demo’s settings are managed by the site'};
+    const resetsVoice = call?.agent?.workspace === 'voice-cloning' && name === 'voice' && value === 'default';
+    if (publicDemo && name !== 'scene') {
+      if (!resetsVoice) return {error: 'this demo’s settings are managed by the site'};
+      if (call.voice === VOICES[0].id) return {value: 'default'};
+      if (!call.session?.update({voice: 'default'})) return {error: 'this voice server cannot change the voice during a call'};
+      return {awaitVoice: true, value: 'default'};
+    }
     const next = call ? tr('tool.nextCall') : undefined;
     if (name === 'voice') {
       const id = VOICES.find(v => v.id === value || v.label.toLowerCase().includes(value.toLowerCase()))?.id
@@ -4873,7 +4888,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v134';
+const WEB_VERSION = 'v135';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

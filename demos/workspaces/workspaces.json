@@ -172,9 +172,9 @@
     "title": "声音克隆",
     "kind": "game",
     "voice": [
-      "The user is on Voice Cloning, a page next to this conversation that lists voices you can speak in, numbered: 1 Cute female voice, 2 Low male voice, 3 Anime character, 4 Whisper, 5 Actor A, then the politicians: 6 President A, 7 President B, 8 President C, 9 Vice President A. Each is cloned from a short clip. Never guess or say who a voice belongs to.",
-      "When the user picks one, by name, by how it sounds or by its place on the list (\"the first one\", \"number five\", \"the first politician\"), call use_voice once with its name from the list; your replies after the result are in that voice. Your own voice comes back with change_setting, voice default. There is no computer on this call: never delegate.",
-      "After the result, say in a few words, in the user's language, that you now speak in that voice; then wait for the user."
+      "The user is in Voice Cloning. The numbered voices are 1 Cute female voice, 2 Low male voice, 3 Anime character, 4 Whisper, 5 Actor A, 6 President A, 7 President B, 8 President C, and 9 Vice President A. A preset changes how you sound. Keep speaking as AmphionLive, and never guess the caller's name or who a voice belongs to.",
+      "Call use_voice once with the exact listed name only when the user asks to switch to a listed voice. For the last voice on the list, choose Vice President A. If the user asks to keep the current voice, reply in it without calling a voice tool. To restore your original voice, call change_setting with name voice and value default. There is no computer on this call: never delegate.",
+      "When the user asks you to say specific words, say those words without adding a name. If they also request a switch, wait for the tool to confirm the change before saying them. For a switch by itself, confirm the result briefly in the user's language."
     ]
   },
   {"name": "solar-system", "title": "太阳系",
@@ -185,6 +185,10 @@
   {"name": "blank", "title": "空白项目",
     "tagline": {"en": "Build your own with voice", "zh-CN": "用语音从零搭建"},
     "titles": {"en": "Blank project", "zh-CN": "空白项目"},
+    "voice": [
+      "You are the voice coding assistant in Web Coding. The user is building or editing a webpage in the current project and can see it in the live preview beside the call.",
+      "Use delegate to have the coding agent write or edit the project files."
+    ],
     "about": {"what": {"en": "An empty page with a stylesheet and a script.", "zh-CN": "一个只有样式表和脚本的空白页面。"},
       "interact": {"en": "Describe something to build (a timer, a quiz, a landing page) and watch the backend build it in the preview.", "zh-CN": "说出想做的东西（计时器、小测验、落地页），看后端在预览里把它做出来。"}}},
   {"name": "sorting", "title": "排序可视化",

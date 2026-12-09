@@ -26,7 +26,7 @@ export function helpEntry(topic, lang = 'en') {
  * The definitions sent as session_tools; `voices` and `scenes` are the values change_setting accepts (a scene with its
  * title in brackets where that differs, which sceneName reads back).
  */
-export function appSessionTools({voices, scenes, help = false, settingsLocked = false, canDelegate = true}) {
+export function appSessionTools({voices, scenes, help = false, settingsLocked = false, canDelegate = true, canResetVoice = false}) {
   const lang = {type: 'string', enum: ['en', 'zh'], description: 'zh when the user speaks Chinese, en when they speak English'};
   if (settingsLocked) {
     const tools = [
@@ -35,9 +35,10 @@ export function appSessionTools({voices, scenes, help = false, settingsLocked = 
           view: {type: 'string', enum: ['chat', 'workspace', 'help']}}}},
       {name: 'change_setting', description: 'Move the call to another scene when the user asks to go there. '
         + `Available scenes: ${scenes.join(', ')}.`
-        + (canDelegate ? ' To build or change something in the current scene, delegate the request.' : ''),
+        + (canDelegate ? ' To build or change something in the current scene, delegate the request.' : '')
+        + (canResetVoice ? ' When asked to restore the assistant’s original voice, set name to voice and value to default.' : ''),
         parameters: {type: 'object', additionalProperties: false, required: ['name', 'value'], properties: {
-          name: {type: 'string', enum: ['scene']}, value: {type: 'string'}}}},
+          name: {type: 'string', enum: canResetVoice ? SETTINGS : ['scene']}, value: {type: 'string'}}}},
     ];
     if (help) tools.push(appSessionTools({voices, scenes, help}).find(tool => tool.name === 'read_help'));
     return tools;
@@ -124,11 +125,12 @@ const falsy = value => ['off', 'false', '0', 'no', 'disable', 'disabled'].includ
  *   open(view, section), settings(), change(name, value) -> {note?} | {error}, preview(on) -> {error?}, showHelp(topic),
  *   scenes() -> [{scene, title, about}]
  */
-export function runAppTool(frame, app, {settingsLocked = false} = {}) {
+export function runAppTool(frame, app, {settingsLocked = false, canResetVoice = false} = {}) {
   if (!APP_TOOL_NAMES.has(frame.name)) return undefined;
   const args = frame.arguments ?? {};
+  const resetsVoice = canResetVoice && args.name === 'voice' && String(args.value ?? '').trim() === 'default';
   if (settingsLocked && (frame.name === 'get_settings' || frame.name === 'open_view' && args.view === 'settings'
-      || frame.name === 'change_setting' && args.name !== 'scene'))
+      || frame.name === 'change_setting' && args.name !== 'scene' && !resetsVoice))
     return {ok: false, error: 'The site manages settings for this demo.'};
   switch (frame.name) {
     case 'open_view': {

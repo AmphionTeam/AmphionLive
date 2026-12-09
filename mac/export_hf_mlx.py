@@ -583,8 +583,9 @@ def run_full_or_incremental(args: argparse.Namespace) -> None:
     dst.mkdir(parents=True, exist_ok=True)
     if contract_src.resolve() != (dst / "frontend_contract.json").resolve():
         shutil.copy2(contract_src, dst / "frontend_contract.json")
+    prompt_dir = DEFAULT_FRONTEND_CONTRACT.parent / "prompts" / "mlx"
     for name in ("system_prompts_zh.json", "serving_delegation_prompts_v5_1.json"):
-        path = DEFAULT_FRONTEND_CONTRACT.with_name(name)
+        path = prompt_dir / name
         if path.is_file():
             shutil.copy2(path, dst / name)
 

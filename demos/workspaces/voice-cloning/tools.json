@@ -1,7 +1,7 @@
 [
   {
     "name": "use_voice",
-    "description": "Speak in another voice from the page's list, from your next reply on. The list, in order: 1 Cute female voice (可爱女声), 2 Low male voice (低沉男声), 3 Anime character (动漫角色), 4 Whisper (耳语), 5 Actor A (演员 A), then the politicians: 6 President A (总统 A), 7 President B (总统 B), 8 President C (总统 C), 9 Vice President A (副总统 A). Use it when the user asks for one of them by name, by how it sounds or by its place on the list (\"the first one\" is Cute female voice, \"the first politician\" is President A). Your own voice comes back with change_setting, voice default, not with this tool.",
+    "description": "Switch to a voice on the page's list from your next reply on. Use the exact listed name: 1 Cute female voice (可爱女声), 2 Low male voice (低沉男声), 3 Anime character (动漫角色), 4 Whisper (耳语), 5 Actor A (演员 A), 6 President A (总统 A), 7 President B (总统 B), 8 President C (总统 C), 9 Vice President A (副总统 A). The last voice is Vice President A. To keep the current voice, reply without a voice tool. To restore your original voice, use change_setting with name voice and value default.",
     "parameters": {
       "type": "object",
       "additionalProperties": false,

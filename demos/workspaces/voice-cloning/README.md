@@ -18,6 +18,7 @@ app's language (`?lang=en|zh` from the preview), with Chinese names for every vo
   - `use_voice` answers `{ok: true, voice, voice_clip}`, `voice_clip` being the MP3 as a Blob. The web app switches
     the call's voice to that clip from the next reply, as with a pasted clip, and answers the model once the voice
     server confirms it. The voice is the call's alone: Settings keep their voice and clone.
+    A `current` or `default` argument returns `changed: false` and keeps the current voice.
   - Tool calls arrive as `postMessage({type: 'amphion.tool', id, name, arguments})` and are answered with
     `{type: 'amphion.tool.result', id, result}`.
 - `style.css`, `index.html`: the hint with what to say, the two groups of cards, the status line and the footnote.

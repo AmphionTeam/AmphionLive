@@ -12,7 +12,7 @@ import torch
 
 from amphionlive1.checkpoint import checkpoint_files, read_hf_heads
 
-# Turn-taking timers the AmphionLive-1.0 release serves with (H20 since 2026-12-05), the default of both servers.
+# Default turn-taking timers for both AmphionLive-1.0 servers.
 DEFAULT_FORCE_REPLY_AFTER = 1.6    # s of silence after the user spoke with no reply -> force the reply to start
 DEFAULT_FORCE_RESULT_AFTER = 1.5   # s after a backend's final result is read with no reply -> force the reply
 

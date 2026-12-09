@@ -157,12 +157,15 @@ def test_released_prompt_defaults_use_checkpoint_shape_and_contract():
         (SimpleNamespace(model_type='qwen3', hidden_size=2560, num_hidden_layers=36,
                          intermediate_size=9728, vocab_size=151936), True),
         (SimpleNamespace(model_type='qwen3_5_text', hidden_size=4096, num_hidden_layers=32,
+                         intermediate_size=12288, vocab_size=248320), True),
+        (SimpleNamespace(model_type='qwen3_5_text', hidden_size=4096, num_hidden_layers=48,
                          intermediate_size=12288, vocab_size=248320), False),
     ]
     for config, matches in size_configs:
         selected = use_release_training_prompts(config, v51)
         assert selected == matches
         assert not use_release_training_prompts(config, CONTRACT)
+        assert not use_release_training_prompts(config, v51, profile='9b_override')
         serving = MimoSessionLayout(Template(), v51, training_prompts=selected)
         assert serving.system_text('qa') == (v51['qa_system_prompt'] if matches else SERVING_QA_PROMPT['en'])
         assert serving.tool_block(False) is None

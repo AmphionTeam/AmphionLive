@@ -1,6 +1,6 @@
 """Many realtime FlexiSLM duplex sessions on one GPU, over the same WebSocket protocol as ``server.py``.
 
-python -m amphionlive1.batched_server --checkpoint /path/to/checkpoint-4000 [--port 8765] [--max-sessions 32]
+python -m amphionlive1.batched_server --checkpoint /path/to/checkpoint [--port 8765] [--max-sessions 32]
 
 Each connection is one independent session (``batched_engine``): the Thinker steps of all sessions run batched,
 dots speaks from a pool of talker processes (``--talker-procs``, optionally on another GPU: ``--talker-device``).
@@ -79,7 +79,8 @@ from amphionlive1.tool_hold import add_tool_hold_argument, hold_for_session
 from amphionlive1.tool_turn import tool_origin
 from amphionlive1.voice_clone import save_voice_sample
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
-from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_context, session_update
+from amphionlive1.layout import (DOTS_SR, MimoSessionLayout, add_prompt_profile_argument, checkpoint_contract,
+                                 session_context, session_update)
 from amphionlive1.checkpoint import use_release_training_prompts, validate_checkpoint
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
@@ -94,10 +95,7 @@ DEFAULT_CONFIG = REPO_ROOT / 'config/model.yaml'
 VOICES_DIR = REPO_ROOT / 'voices'
 
 
-# Settings that differ between training runs and change what the model expects at inference. The v2 run
-# (checkpoint-5000 on) needs header_frames: 1 and talker_number_words: true; checkpoint-4000 of the first run has
-# neither. Serving a v2 checkpoint with the whole header per frame gives no replies, or a header the model was never
-# trained on if it is patched in per frame.
+# Resolve header and Talker settings from the training metadata and serving overrides.
 from amphionlive1.run_settings import RUN_KEYS, run_settings
 
 
@@ -147,11 +145,13 @@ class BatchedServer:
             self.talker = start_talker()           # its own processes: loads while the Thinker does
         self.model, tokenizer = load_model(cfg, args.checkpoint, self.device, with_dots=False)
         self.contract, contract_path = checkpoint_contract(args.checkpoint)
+        training_prompts = use_release_training_prompts(
+            self.model._causal().config, self.contract, profile=getattr(args, 'prompt_profile', 'auto'))
         self.layout = MimoSessionLayout(tokenizer, self.contract,
                                         assistant_instructions=args.assistant_instructions,
                                         qa_assistant_prompt=args.qa_assistant_prompt,
                                         memory_tool=getattr(args, 'memory_tool', False),
-                                        training_prompts=use_release_training_prompts(self.model._causal().config, self.contract))
+                                        training_prompts=training_prompts)
         self.instructions_sha256 = hashlib.sha256(args.assistant_instructions.encode()).hexdigest()
         print(f'[serve] frontend contract {self.contract["protocol"]} ({contract_path.name})', flush=True)
         framed, header = self.run['header_frames'], list(self.layout.header_ids)
@@ -658,6 +658,7 @@ class BatchedServer:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--prompt-language', choices=('en', 'zh'), default='en', help='default system prompt language')
+    add_prompt_profile_argument(ap)
     ap.add_argument('--checkpoint', required=True, help='local native checkpoint or Hugging Face download directory')
     ap.add_argument('--config', default=str(DEFAULT_CONFIG))
     ap.add_argument('--host', default='127.0.0.1')
@@ -763,10 +764,10 @@ def main():
                     help='extra Thinker frames before the first talker patch is due (default 0: start on available '
                          "text, as the release serves; auto: the checkpoint's training setting)")
     ap.add_argument('--header-frames', choices=['auto', '0', '1', 'full'], default='auto',
-                    help="frames the reply header takes: 1 for the v2 run (checkpoint-5000 on), full for checkpoint-4000; "
+                    help="frames the reply header takes: 0 for no extra frames, 1 for one frame, full for one per token; "
                          "auto reads the run's train_config.yaml or the checkpoint format's defaults")
     ap.add_argument('--talker-number-words', choices=['auto', 'on', 'off'], default='auto',
-                    help='the talker reads numbers as words (v2 run: on); auto as --header-frames')
+                    help='the talker reads numbers as words; auto resolves the saved run setting')
     ap.add_argument('--max-gpu-gb', type=float, default=0.0,
                     help='at most this much GPU memory (GiB) for this process; 0: no limit')
     ap.add_argument('--swap-file', default='',
