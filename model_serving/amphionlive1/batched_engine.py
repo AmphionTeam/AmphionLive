@@ -53,7 +53,8 @@ from amphionlive1.batched_thinker import BatchedThinker
 from amphionlive1.deferred_listening import advance_yield, speech_grace_frames
 from amphionlive1.encoder import FRAME_SAMPLES
 from amphionlive1.tool_turn import deferred_result
-from amphionlive1.engine import MODES, ReplyTiming, checked_tool_call, speech_at
+from amphionlive1.engine import (MODES, InvalidGeneratedToolCall, ReplyTiming, checked_tool_call, speech_at,
+                                 tool_recovery_ids)
 from amphionlive1.idle import PostReplyIdle, listening
 from amphionlive1.live_encoder import BatchedEncoder, PooledUserEncoder
 from amphionlive1.talker import DEFAULT_REPLY_OVERLAP, mimo_decode, pad_after_yield
@@ -396,8 +397,8 @@ class BatchedSession(ReplyTiming):
         text = mimo_decode(self.model, tool['call'], keep_special=True)
         try:
             parsed = checked_tool_call(text, delegate_mode=getattr(self.layout, 'delegate_mode', None))
-        except ValueError:
-            return self._reject_tool_call('malformed_envelope')
+        except InvalidGeneratedToolCall as error:
+            return self._reject_tool_call(error.reason)
         self.tool = None
         events = [{'type': 'tool_call', 'frame': tool['f'], 'text': text, **parsed}]
         if tool.get('tool_only'):
@@ -416,9 +417,7 @@ class BatchedSession(ReplyTiming):
         tool, self.tool = self.tool, None
         # The sampled boundary/closing token has not entered KV yet. Close the partial assistant turn
         # before a normal tool response, without dispatching the malformed call or spending audio frames.
-        recovery = [self.tool_close, self.im_end] + self.layout.message_ids(
-            'tool', 'result failed\nThe generated tool call was invalid and was not executed. '
-            'Continue helping the user. If a tool is needed, generate a complete valid call.')
+        recovery = tool_recovery_ids(self.layout, self.tool_close, self.im_end)
         chunk = self.engine.prefill_chunk
         for i in range(0, len(recovery), chunk):
             self.prefill_queue.append((recovery[i:i + chunk], 'tool_recovery', False))

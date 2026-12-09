@@ -37,7 +37,8 @@ Server to client:
   {"type": "session.ready", "input_sample_rate": 16000, "output_sample_rate": 48000, "frame_ms": 80, ...}
   {"type": "session.greeting", "sample_rate": 48000, "text": "...", "audio": "<base64 PCM16>"}   optional
   binary: the assistant's speech, PCM16 little-endian mono 48 kHz, one 160 ms patch per message
-  {"type": "reply.started" | "reply.text" | "reply.done" | "yield" | "tool_call", ...}   see engine.py
+  {"type": "reply.started" | "reply.text" | "reply.done" | "yield" | "tool_call" | "tool_call.rejected", ...}
+                         see engine.py
   {"type": "stats", "frame": f, "backlog_frames": n, "input_lag_ms": l, "frame_ms_p50": x, "frame_ms_max": y}
       every 2 s; input_lag_ms is how long the newest audio waited before its frames ran
   {"type": "error", "message": "..."}
@@ -579,7 +580,7 @@ class Server:
     def _push(self, session, pcm, emit, read_pending=None):
         def deliver(events):
             for event in events:
-                if event['type'] in ('tool_call', 'session.continued') or self.args.verbose:
+                if event['type'] in ('tool_call', 'tool_call.rejected', 'session.continued') or self.args.verbose:
                     print(f'[serve] {event["type"]} frame {event.get("frame")}: '
                           f'{ {k: v for k, v in event.items() if k not in ("type", "frame", "pcm48k")} }', flush=True)
                 emit(event)
