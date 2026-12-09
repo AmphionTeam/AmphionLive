@@ -46,6 +46,15 @@ CASES = [
     {'contract': 'frontend_contract_v3.json', 'mode': 'delegation', 'language': 'en', 'session_tools': [VOICE_TOOL]},
     {'contract': 'frontend_contract_v5_1.json', 'mode': 'qa', 'language': 'en', 'qa_assistant_prompt': True,
      'memory_tool': True},
+    {'contract': 'frontend_contract_v5_1.json', 'mode': 'delegation', 'language': 'en', 'memories': LINES,
+     'session_tools': [PAGE_TOOL], 'without_tools': ['delegate']},
+    {'contract': 'frontend_contract_v5_1.json', 'mode': 'delegation', 'language': 'zh', 'memories': LINES,
+     'session_tools': [PAGE_TOOL], 'without_tools': ['delegate']},
+    {'contract': 'frontend_contract_v5_1.json', 'mode': 'qa', 'language': 'zh', 'training_prompts': True},
+    {'contract': 'frontend_contract_v5_1.json', 'mode': 'delegation', 'language': 'en', 'training_prompts': True,
+     'memories': LINES, 'session_tools': [PAGE_TOOL], 'without_tools': ['delegate']},
+    {'contract': 'frontend_contract_v5_1.json', 'mode': 'delegation', 'language': 'zh', 'training_prompts': True,
+     'memories': LINES, 'session_tools': [PAGE_TOOL]},
 ]
 
 
@@ -66,7 +75,8 @@ def render(case: dict) -> dict:
     layout = MimoSessionLayout(Template(), load_contract(CONFIG / case['contract']),
                                assistant_instructions=case.get('assistant_instructions', ''),
                                qa_assistant_prompt=case.get('qa_assistant_prompt', False),
-                               memory_tool=case.get('memory_tool', False))
+                               memory_tool=case.get('memory_tool', False),
+                               training_prompts=case.get('training_prompts', False))
     frame = {key: case[key] for key in ('instructions', 'base_prompt', 'session_tools', 'without_tools') if key in case}
     system, tools, _ = session_context(layout, frame, case['mode'], case['language'], case.get('memories', []),
                                        case.get('account_instructions', ''))

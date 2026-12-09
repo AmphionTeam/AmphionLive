@@ -291,13 +291,14 @@ CKPT="$CKPT" bash scripts/start_server.sh --config config/model.finetuned-talker
 
 ### Training prompts and benchmark reproduction
 
-The released 0.6B, 1.7B and 4B checkpoints use their training contract for the default Q&A and delegation
-prompts in both native servers. The servers identify those exports from the Thinker architecture and the
-verified frontend contract. Plain Q&A uses the checkpoint's exact direct-answer prompt and an empty tool
-block. Delegation uses the canonical assistant prompt with the tools available to the session. Frontend
-scenes with the backend disabled use the contract's direct-answer tool prompt with their own scene notes.
-A service call with `base_prompt: false` uses the store or domain instructions directly. The 9B native
-default uses the serving Q&A prompt. Explicit session instructions and prompt overrides take precedence.
+Both native servers select the [prompt profile](config/README.md) from the Thinker architecture and verified
+frontend contract. The 0.6B, 1.7B, and 4B defaults read the exact training prompts through
+[`prompts/training.json`](config/prompts/training.json). The 9B defaults read complete English and Chinese
+prompts from [`prompts/9b.json`](config/prompts/9b.json). Each profile covers plain Q&A, frontend tools
+with the backend disabled, and delegation.
+
+Explicit session instructions and prompt overrides take precedence. A service call with
+`base_prompt: false` uses its store or domain instructions directly.
 
 For exact benchmark prompts, use the archived checkpoint, tool schemas, decode settings, timing harness
 and scoring protocol for that run.
@@ -643,7 +644,7 @@ The serving pipeline runs in real time. These are behaviours of the model itself
 | `amphionlive1/live_encoder.py` | streaming Nemotron encoding: mel frames as their audio arrives, cache-aware chunks, CUDA graphs |
 | `amphionlive1/talker.py` | dots.tts reply by reply (`DotsTurn`, `TalkerWorker`), inline or in its own process (`ProcessTalker`), warm-ups |
 | `amphionlive1/model.py` | the model and checkpoint loading |
-| `amphionlive1/layout.py` | system prompts per mode, the frontend contract (`config/frontend_contract.json`), message formatting |
+| `amphionlive1/layout.py` | [prompt profile selection](config/README.md), frontend contract validation, message formatting |
 | `amphionlive1/encoder.py` | the Nemotron encoder (NeMo) |
 | `amphionlive1/decode_presets.py` | the tuned decode settings per checkpoint family (`--decode-preset`) |
 | `config/model.yaml` | base-model paths and architecture |

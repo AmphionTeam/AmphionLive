@@ -7,17 +7,16 @@ import {fileURLToPath} from 'node:url';
 const CONFIG = fileURLToPath(new URL('../../../model_serving/config/', import.meta.url));
 const CONTRACTS = ['frontend_contract.json', 'frontend_contract_v3.json', 'frontend_contract_v5.json', 'frontend_contract_v5_1.json'];
 
-/**
- * {default, contracts: {file: contract}, zh, v5_1}, or undefined when this directory was copied without the repo.
- * `contract`: the file the served checkpoint names (the V5.1 contract the current models are trained on, unless told).
- */
-export async function servingPrompts(contract = 'frontend_contract_v5_1.json') {
+/** The checkpoint contract and prompt profile to preview, or undefined in a standalone copy of the web client. */
+export async function servingPrompts(contract = 'frontend_contract_v5_1.json', profile = '9b') {
   const read = async name => JSON.parse(await readFile(join(CONFIG, name), 'utf8'));
   try {
     const contracts = Object.fromEntries(await Promise.all(CONTRACTS.map(async name => [name, await read(name)])));
-    if (!contracts[contract]) return undefined;
-    return {default: contract, contracts, zh: await read('system_prompts_zh.json'),
-      v5_1: await read('serving_delegation_prompts_v5_1.json')};
+    if (!Object.hasOwn(contracts, contract) || !['9b', 'training'].includes(profile)) return undefined;
+    const [training, nineB, legacyAssistant] = await Promise.all([
+      read('prompts/training.json'), read('prompts/9b.json'), read('prompts/legacy_assistant.json'),
+    ]);
+    return {default: contract, profile, contracts, training, nineB, legacyAssistant};
   } catch {
     return undefined;
   }

@@ -46,6 +46,8 @@ If AmphionLive already runs on the port, open that page instead.
   --port <port>    Local web port (default: 8790)
   --model <url>    Model WebSocket URL (default: the AmphionLive front end saved in Local setup, else
                    ws://127.0.0.1:8765); its key, if it takes one, in AMPHIONLIVE_MODEL_KEY
+  --prompt-profile <9b|training>
+                   Prompt preview for the native server (default: 9b)
   --no-open        Do not open a browser
   -h, --help       Show this help`);
   process.exit(0);
@@ -71,6 +73,11 @@ function option(name, fallback) {
 }
 
 const port = Number(option('--port', process.env.PORT ?? '8790'));
+const promptProfile = option('--prompt-profile', '9b');
+if (!['9b', 'training'].includes(promptProfile)) {
+  console.error('--prompt-profile must be 9b or training');
+  process.exit(2);
+}
 const DEFAULT_MODEL = 'ws://127.0.0.1:8765';
 const fixedModel = option('--model', process.env.AMPHIONLIVE_MODEL_URL);
 if (fixedModel && !/^wss?:\/\//.test(fixedModel)) {
@@ -116,7 +123,7 @@ const control = createControl({port: () => server.address()?.port ?? port, model
 // The blank project is a working copy in ~/AmphionLive/blank, where the agent here builds; resetting it needs the token.
 const bundledWorkspaces = await openBundledWorkspaces({store: join(dirname(control.configPath), 'workspaces.json'),
   authorize: request => control.gate(request), port: () => server.address()?.port ?? port, copies: join(homedir(), 'AmphionLive')});
-const prompts = await servingPrompts(option('--contract', 'frontend_contract_v5_1.json'));
+const prompts = await servingPrompts(option('--contract', 'frontend_contract_v5_1.json'), promptProfile);
 // The voice model's delegated tasks, run by Pi or Codex CLI here; a call about an added folder works in that folder.
 const localAgents = createLocalAgents({gate: request => control.gate(request), createCallProject: bundledWorkspaces?.createCallProject,
   // The page's agents' model and reasoning: agents.json beside the AmphionLive config (whose own fields every host checks).

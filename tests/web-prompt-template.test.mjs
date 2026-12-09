@@ -10,7 +10,7 @@ const cases = JSON.parse(readFileSync(resolve(__dirname, 'fixtures/web-prompt-ca
 
 it.each(cases.map((entry, index) => [`${index} ${entry.case.contract} ${entry.case.mode} ${entry.case.language}`, entry]))(
   'case %s matches the server', async (_, {case: given, expected}) => {
-    const served = await servingPrompts(given.contract);
+    const served = await servingPrompts(given.contract, given.training_prompts ? 'training' : '9b');
     const got = assemblePrompt(served, {
       contract: given.contract, mode: given.mode, language: given.language, memories: given.memories,
       sessionTools: given.session_tools, withoutTools: given.without_tools, instructions: given.instructions,

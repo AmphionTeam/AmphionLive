@@ -1,0 +1,5 @@
+{
+  "qa": "qa_system_prompt",
+  "tool_call": "qa_unified_system_prompt",
+  "delegation": "system_prompt"
+}
