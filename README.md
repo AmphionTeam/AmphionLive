@@ -5,11 +5,9 @@
 [![][hf-shield]][hf-link]
 [![EmiliaDuplex dataset][dataset-shield]][dataset-link]
 [![AmphionLive Tech Report on arXiv][report-shield]][report-link]
-[![][license-shield]][license-link]
+[![Discord | Amphion][discord-shield]][discord-link]
 
 **English** · [中文](./README.zh-CN.md)
-
-[Discord][discord-link]
 
 [<img src="https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&amp;labelColor=000000" width="193" height="23" alt="Experience it Live | Fourhz.ai">][live-link]
 
@@ -53,6 +51,8 @@ AmphionLive is an open stack for full-duplex voice agents:
 
 - **2026-12-09** Our [AmphionLive technical report][report-link] is now on arXiv. It describes the EmiliaDuplex dataset,
   how we train and evaluate the full-duplex models, and how the voice agent delegates tasks while you speak.
+  We also improved the experience of our [live demo][live-link]. You’ll hear more progress updates from the
+  model while the coding agent builds, and you can now view the coding UI in **General call**.
 - **2026-12** AmphionLive-1.0 is out on Hugging Face in four sizes: [9B][model-9b], [4B][model-4b], [1.7B][model-1.7b]
   and [0.6B][model-0.6b].
 
@@ -287,10 +287,9 @@ own license. The Google Sans and Barlow wordmark fonts use the SIL Open Font Lic
 
 [amphion-link]: https://github.com/open-mmlab/Amphion
 [discord-link]: https://discord.com/invite/drhW7ajqAG
+[discord-shield]: https://img.shields.io/badge/Discord-Amphion-5865F2?style=flat-square&labelColor=000000&logo=discord&logoColor=white
 [pi-link]: https://www.npmjs.com/package/@earendil-works/pi-coding-agent
-[license-link]: ./LICENSE
 [live-link]: https://amphionlive.github.io/
-[license-shield]: https://img.shields.io/badge/License-Apache_2.0-58a6ff?style=flat-square&labelColor=000000
 [hf-link]: https://huggingface.co/AmphionLive
 [hf-shield]: https://img.shields.io/badge/Hugging_Face-AmphionLive-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white
 [dataset-link]: https://huggingface.co/datasets/AmphionLive/EmiliaDuplex
