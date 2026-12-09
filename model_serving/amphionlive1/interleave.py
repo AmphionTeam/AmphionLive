@@ -26,7 +26,7 @@ def step_interleaved(session, user_frame):
         return s._run(e, torch.zeros_like(e), torch.zeros(e.shape[:2], dtype=torch.bool, device=s.device))
 
     def predict(h, *, content=False):
-        logits = s.causal.lm_head(h).clone()
+        logits = s._reply_logits(h).clone()
         if content:
             # Turn starts are decided only on audio outputs, never in a text burst.
             logits[..., s.im_start] = float('-inf')
@@ -61,7 +61,7 @@ def step_interleaved(session, user_frame):
         s.is_open, s.consumed = False, True
     elif not consumed:
         if not s.is_open and s.reply is None:
-            logits = s.causal.lm_head(h).clone()
+            logits = s._reply_logits(h).clone()
             if s.start_pad_bias and bias_open:
                 logits[..., s.tok_pad] += s.start_pad_bias
             output = int(logits.argmax())

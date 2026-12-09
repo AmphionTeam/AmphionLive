@@ -427,6 +427,7 @@ class LiveDuplexSession(ReplyTiming):
         if system_ids is None and self.system_text is None:
             self.system_text = layout.system_text(mode, memories)
         self.system_tools = tools or mode == 'delegation'
+        self.tool_calls_enabled = bool(layout.tool_block(self.system_tools))
         self.system_ids = list(system_ids) if system_ids is not None else layout.system_ids(self.system_text, tools=self.system_tools)
         with torch.no_grad(), self._autocast():
             ids = torch.tensor(self.system_ids, device=self.device)
@@ -594,6 +595,13 @@ class LiveDuplexSession(ReplyTiming):
         return self._finish_reply('tool_rejected') + [
             {'type': 'tool_call.rejected', 'frame': self.f, 'reason': reason, 'tokens': tokens}]
 
+    def _reply_logits(self, hidden: torch.Tensor) -> torch.Tensor:
+        logits = self.causal.lm_head(hidden)
+        if self.tool_open is not None and not self.tool_calls_enabled:
+            # The checkpoint can select the tool marker even when its prompt has no tool definitions.
+            logits[..., self.tool_open] = float('-inf')
+        return logits
+
     def _step(self, user_frame: torch.Tensor) -> list[dict]:
         if getattr(self.model, 'interleave', None):
             from amphionlive1.interleave import step_interleaved
@@ -631,7 +639,7 @@ class LiveDuplexSession(ReplyTiming):
             pads = self.embed(torch.full((1, replayed), self.tok_pad, dtype=torch.long, device=device))
             self._run(pads, users, torch.ones(1, replayed, dtype=torch.bool, device=device))
         self.replay = None
-        logits = self.causal.lm_head(h)
+        logits = self._reply_logits(h)
         bias_open = self._bias_open(f)
         if self.start_pad_bias and bias_open and not self.is_open and not self.in_header:
             logits = logits.clone()
@@ -701,8 +709,8 @@ class LiveDuplexSession(ReplyTiming):
                 # a tool call is written below and its reply opens on the next frame. The talker pairs a first word
                 # with this frame's state, as training pairs it with the onset frame.
                 e = self.embed(torch.tensor([[previous]], device=device))
-                logits = self.causal.lm_head(self._run(e, torch.zeros_like(e),
-                                                       torch.zeros(1, 1, dtype=torch.bool, device=device))).clone()
+                word_hidden = self._run(e, torch.zeros_like(e), torch.zeros(1, 1, dtype=torch.bool, device=device))
+                logits = self._reply_logits(word_hidden).clone()
                 logits[..., self.tok_pad] = float('-inf')
                 first, self.in_header = int(logits.argmax()), False
                 tool_only = first == self.tool_open and self.tool_open is not None and \
