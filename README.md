@@ -17,11 +17,6 @@ An open-source full-duplex voice interaction agent—it listens while it speaks,
 
 
 <!--
-[![Open the 0.6B demo in Colab](https://img.shields.io/badge/Colab-0.6B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-0.6B.ipynb)
-[![Open the 1.7B demo in Colab](https://img.shields.io/badge/Colab-1.7B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-1.7B.ipynb)
-[![Open the 4B demo in Colab](https://img.shields.io/badge/Colab-4B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-4B.ipynb)
-[![Open the 9B demo in Colab](https://img.shields.io/badge/Colab-9B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-9B.ipynb)
-
 Part of [Amphion][amphion-link], the open-source toolkit for audio, music and speech generation. 
 -->
 
@@ -211,12 +206,12 @@ amphionlive                              # opens Local setup in your browser (--
 
 All four models are multilingual.
 
-| Model | Base text LLM | NVIDIA GPU peak VRAM (BF16 / NF4 Talker) | Mac bundle and peak memory | Best for |
-| --- | --- | --- | --- | --- |
-| [AmphionLive-1.0-9B][model-9b] | MiMo-V2.6-Distill-Qwen-9B | 28.4 / 26.5 GiB | [MLX 4-bit][mlx-9b], about 8.1 GB | Strongest for tool calls and coding agents |
-| [AmphionLive-1.0-4B][model-4b] | Qwen3-4B | 19.9 / 18.0 GiB | [MLX 4-bit][mlx-4b], about 5.5 GB. **Recommended for 16 GB Macs.** | Close to 9B in conversation, lighter |
-| [AmphionLive-1.0-1.7B][model-1.7b] | Qwen3-1.7B | 15.2 / 13.3 GiB | [MLX 4-bit][mlx-1.7b], about 4.2 GB | Voice chat on small GPUs and Macs |
-| [AmphionLive-1.0-0.6B][model-0.6b] | Qwen3-0.6B | Unverified | GPU only | Scaling and ablation research |
+| Model | Colab | Base text LLM | NVIDIA GPU peak VRAM (BF16 / NF4 Talker) | Mac bundle and peak memory | Best for |
+| --- | --- | --- | --- | --- | --- |
+| [AmphionLive-1.0-9B][model-9b] | [Open in Colab](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-9B.ipynb) | MiMo-V2.6-Distill-Qwen-9B | 28.4 / 26.5 GiB | [MLX 4-bit][mlx-9b], about 8.1 GB | Strongest for tool calls and coding agents |
+| [AmphionLive-1.0-4B][model-4b] | [Open in Colab](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-4B.ipynb) | Qwen3-4B | 19.9 / 18.0 GiB | [MLX 4-bit][mlx-4b], about 5.5 GB. **Recommended for 16 GB Macs.** | Close to 9B in conversation, lighter |
+| [AmphionLive-1.0-1.7B][model-1.7b] | [Open in Colab](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-1.7B.ipynb) | Qwen3-1.7B | 15.2 / 13.3 GiB | [MLX 4-bit][mlx-1.7b], about 4.2 GB | Voice chat on small GPUs and Macs |
+| [AmphionLive-1.0-0.6B][model-0.6b] | [Open in Colab](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-0.6B.ipynb) | Qwen3-0.6B | Unverified | GPU only | Scaling and ablation research |
 
 - **GPU VRAM** was measured from server startup through one streamed reply on an 80 GB A100. Both configurations use a BF16 Thinker. The second figure uses 4-bit NF4 weights for the Talker's attention and MLP layers. SGLang-Omni also offers an 8-bit FP8 Thinker on compatible GPUs. Comparable full-server FP16 and FP8 peaks are still unmeasured. [Settings by free VRAM, including FP8](model_serving/README.md#choose-settings-for-your-gpu)
 - **Mac memory** was measured on an M3 Pro using the Qwen3-TTS backend. To download and run a public MLX bundle, follow the

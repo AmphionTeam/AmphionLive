@@ -23,12 +23,7 @@ function scenePicker(panel, catalog, modules, invoke) {
   add(choice, 'plain', 'Plain conversation');
   for (const w of catalog.workspaces) add(choice, w.id, w.title);
   add(choice, 'service', 'Simulated store order');
-  for (const lang of ['en', 'zh']) {
-    const group = document.createElement('optgroup');
-    group.label = lang === 'en' ? 'English' : '中文';
-    for (const s of catalog.stores.filter(s => s.lang === lang)) group.append(new Option(s.name, s.id));
-    store.append(group);
-  }
+  for (const s of catalog.stores) add(store, s.id, s.name);
   const id = () => choice.value === 'service' ? store.value : choice.value;
   function lock(value) {
     locked = value;
@@ -43,6 +38,7 @@ function scenePicker(panel, catalog, modules, invoke) {
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.style.cssText = 'width:100%;height:26rem;border:0';
     const doc = new DOMParser().parseFromString(files['index.html'], 'text/html');
+    doc.documentElement.dataset.previewLanguage = 'en';
     const style = doc.createElement('style');
     style.textContent = files['style.css'];
     doc.querySelector('link[rel="stylesheet"]').replaceWith(style);
@@ -69,9 +65,8 @@ function scenePicker(panel, catalog, modules, invoke) {
     const backend = new service.ServiceBackend(shop);
     const menu = service.parseMenu(shop.instructions);
     const item = menu?.sections.flatMap(section => section.items).find(item => !item.soldOut)?.name;
-    hint.textContent = shop.lang === 'zh'
-      ? '试着说：“我想点' + (item || '一份餐') + '，自取。” 核对订单后说：“确认下单。”'
-      : 'Try saying “I’d like ' + (item || 'to place an order') + ' for pickup.” After the readback, say “Yes, please place the order.”';
+    hint.textContent = 'Try saying “I’d like ' + (item || 'to place an order') +
+      ' for pickup.” After the readback, say “Yes, please place the order.”';
     preview.append(service.renderStoreCard(shop));
     return {run: call => backend.run(call.name, call.arguments)};
   }
@@ -97,7 +92,7 @@ function scenePicker(panel, catalog, modules, invoke) {
       title.textContent = w.title + ' · ' + page.page;
       const text = document.createElement('div');
       text.style.whiteSpace = 'pre-wrap';
-      text.textContent = await host.pageText(w.name, page.page, url.searchParams.get('lang'), page.text, 4500);
+      text.textContent = await host.pageText(w.name, page.page, 'en', page.text, 4500);
       if (version !== selection) return false;
       preview.replaceChildren(title, text);
       return true;
@@ -105,7 +100,7 @@ function scenePicker(panel, catalog, modules, invoke) {
     if (w.pages) {
       await showPage(w.pages[0].page);
     } else {
-      frame = gameFrame(w.title, files);
+      frame = gameFrame(w.titles?.en || w.title, files);
     }
     if (version !== selection) return;
     return {run: async call => {

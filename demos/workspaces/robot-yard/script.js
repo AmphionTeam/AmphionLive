@@ -84,8 +84,10 @@ const LEVELS = [
   },
 ];
 
-// The page speaks the app's language: ?lang=en|zh from the preview, else the last one used, else the browser's.
+// Inline previews can set a language. Standalone pages use the URL, saved preference, or browser language.
 const LANG = (() => {
+  const previewLanguage = document.documentElement.dataset.previewLanguage;
+  if (previewLanguage === 'en' || previewLanguage === 'zh') return previewLanguage;
   let lang = new URLSearchParams(location.search).get('lang');
   try {
     if (lang === 'en' || lang === 'zh') localStorage.setItem('lang', lang);
