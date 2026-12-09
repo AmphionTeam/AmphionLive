@@ -133,7 +133,7 @@ python -m amphionlive1.batched_server --checkpoint /path/to/checkpoint \
 
 ```bash
 bash scripts/setup_env.sh                    # at ./.env
-bash scripts/setup_env.sh /data/envs/flexislm-serve      # anywhere else
+bash scripts/setup_env.sh /path/to/amphionlive-env      # custom environment directory
 CONDA=/opt/miniconda3/bin/conda bash scripts/setup_env.sh  # if conda is not on PATH
 ```
 

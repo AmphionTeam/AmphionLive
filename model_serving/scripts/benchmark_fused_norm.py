@@ -7,9 +7,9 @@ is the patch and not drift between runs. Both variants also emit the same determ
 argmax token trace from identical synthetic inputs, which is the execution check the
 numeric unit test cannot give (whole graph, real weights, real buckets).
 
-Isolated GPU probe: it needs the memory of a stopped peer and must never run next to a
-full serving instance. Same synthetic-KV caveat as benchmark_thinker_decode.py: no
-encoder, Talker, WS pacing or EOS stop, so this is compute capacity, not natural tok/s.
+Use a GPU with enough free memory for the checkpoint and decode graphs. An idle GPU
+gives more repeatable timings. Like benchmark_thinker_decode.py, this probe measures
+decode compute with synthetic KV state, independent of audio streaming and EOS.
 """
 from __future__ import annotations
 
