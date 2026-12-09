@@ -51,7 +51,7 @@ AmphionLive is an open stack for full-duplex voice agents:
 
 ## News
 
-- **2026-12** Our [AmphionLive technical report][report-link] is now on arXiv. It describes the EmiliaDuplex dataset,
+- **2026-12-09** Our [AmphionLive technical report][report-link] is now on arXiv. It describes the EmiliaDuplex dataset,
   how we train and evaluate the full-duplex models, and how the voice agent delegates tasks while you speak.
 - **2026-12** AmphionLive-1.0 is out on Hugging Face in four sizes: [9B][model-9b], [4B][model-4b], [1.7B][model-1.7b]
   and [0.6B][model-0.6b].
