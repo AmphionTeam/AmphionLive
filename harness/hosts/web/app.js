@@ -5517,7 +5517,8 @@ function wireHelp() {
     const heading = document.createElement('h2');
     heading.textContent = title;
     const supplementalSections = supplement.querySelectorAll(`[data-about-topic="${topic}"]`);
-    section.append(heading, ...helpBlocks(text), ...supplementalSections);
+    const headingLinks = supplement.querySelectorAll(`[data-about-heading="${topic}"]`);
+    section.append(heading, ...headingLinks, ...helpBlocks(text), ...supplementalSections);
     return section;
   }));
 }
