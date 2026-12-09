@@ -4,7 +4,7 @@
 
 [![][hf-shield]][hf-link]
 [![EmiliaDuplex dataset][dataset-shield]][dataset-link]
-![arXiv: Coming Soon][report-shield]
+[![AmphionLive Tech Report on arXiv][report-shield]][report-link]
 [![][license-shield]][license-link]
 
 **English** · [中文](./README.zh-CN.md)
@@ -51,8 +51,10 @@ AmphionLive is an open stack for full-duplex voice agents:
 
 ## News
 
+- **2026-12-09** Our [AmphionLive technical report][report-link] is now on arXiv. It describes the EmiliaDuplex dataset,
+  how we train and evaluate the full-duplex models, and how the voice agent delegates tasks while you speak.
 - **2026-12** AmphionLive-1.0 is out on Hugging Face in four sizes: [9B][model-9b], [4B][model-4b], [1.7B][model-1.7b]
-  and [0.6B][model-0.6b]. The technical report is coming soon.
+  and [0.6B][model-0.6b].
 
 ## Highlights
 
@@ -264,7 +266,18 @@ Come and talk with us on the [Amphion Discord][discord-link].
 
 ## Citation
 
-Coming soon.
+```bibtex
+@misc{li2026amphionliveopensourcefullduplexvoice,
+  title = {AmphionLive: An Open-Source Full-Duplex Voice Interaction Agent},
+  author = {Jiaqi Li and Yutong Bian and Yanglin Zhang and Zihao Wang and Wancheng Niu
+            and Luoyuan Zhang and Junjie Ma and Yingda Shen and Yuxiang Wang and Zhizheng Wu},
+  year = {2026},
+  eprint = {2612.13684},
+  archivePrefix = {arXiv},
+  primaryClass = {cs.CL},
+  url = {https://arxiv.org/abs/2612.13684}
+}
+```
 
 ## License
 
@@ -282,7 +295,8 @@ own license. The Google Sans and Barlow wordmark fonts use the SIL Open Font Lic
 [hf-shield]: https://img.shields.io/badge/Hugging_Face-AmphionLive-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white
 [dataset-link]: https://huggingface.co/datasets/AmphionLive/EmiliaDuplex
 [dataset-shield]: https://img.shields.io/badge/Data-EmiliaDuplex-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white
-[report-shield]: https://img.shields.io/badge/arXiv-Coming%20Soon-B31B1B?style=flat-square&labelColor=000000&logo=arxiv&logoColor=white
+[report-link]: https://arxiv.org/abs/2612.13684
+[report-shield]: https://img.shields.io/badge/arXiv-Tech%20Report-B31B1B?style=flat-square&labelColor=000000&logo=arxiv&logoColor=white
 [model-9b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-9B
 [model-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B
 [model-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B
