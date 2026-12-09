@@ -1,3 +1,5 @@
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import {expect, it} from 'vitest';
 import {STARTER_SCENES} from '../harness/hosts/web/starter-scenes.js';
 import {sceneGuide, SCENE_GUIDES} from '../harness/hosts/web/scene-picker.js';
@@ -24,4 +26,22 @@ it('includes coding suggestions in general calls with a backend', () => {
     expect(tips.slice(2)).toEqual(sceneGuide('normal', lang).tips);
     expect(sceneGuide('order', lang, true).tips).toEqual(sceneGuide('order', lang).tips);
   }
+});
+
+it.each([true, false])('honors the preview layout preference outside the public demo (publicDemo=%s)', publicDemo => {
+  const app = readFileSync(new URL('../harness/hosts/web/app.js', import.meta.url), 'utf8');
+  const preferences = app.slice(app.indexOf('const scenePickerDefault'), app.indexOf('let sceneMenu'));
+  const previewMode = app.slice(app.indexOf('function setPreviewMode('), app.indexOf('function setMuted('));
+  const layout = {dataset: {}};
+  const elements = {conversationLayout: layout, previewToggle: {dataset: {}}, previewToggleLabel: {}, callPreview: {}, callTabs: {}};
+  const setPreviewMode = runInNewContext(`${preferences}\n${previewMode}\nsetPreviewMode`, {
+    publicDemo, pref: {get: () => '1'}, PREFS: {autoHideConversation: 'autoHideConversation'},
+    document: {documentElement: {hasAttribute: name => name === 'data-auto-hide-conversation'}},
+    call: {}, preview: {active: true}, previewOn: false, previewFull: false,
+    $: id => elements[id], tr: key => key, requestAnimationFrame: () => {},
+  });
+  setPreviewMode(true);
+  expect(layout.dataset.preview).toBe(publicDemo ? 'on' : 'full');
+  setPreviewMode(true, true);
+  expect(layout.dataset.preview).toBe('full');
 });
