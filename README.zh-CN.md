@@ -4,7 +4,7 @@
 
 [![][hf-shield]][hf-link]
 [![EmiliaDuplex 数据集][dataset-shield]][dataset-link]
-![arXiv: Coming Soon][report-shield]
+[![AmphionLive 技术报告（arXiv）][report-shield]][report-link]
 [![][license-shield]][license-link]
 
 [English](./README.md) · **中文**
@@ -42,7 +42,8 @@ AmphionLive 是一套开源的全双工语音智能体方案：
 
 ## 动态
 
-- **2026-12** AmphionLive-1.0 在 Hugging Face 发布，共四个尺寸：[9B][model-9b]、[4B][model-4b]、[1.7B][model-1.7b]、[0.6B][model-0.6b]。技术报告即将发布。
+- **2026-12** 我们的 [AmphionLive 技术报告][report-link]已在 arXiv 发布。报告介绍了 EmiliaDuplex 数据集、全双工模型的训练与评测，以及语音智能体如何在对话过程中将任务交给后端智能体。
+- **2026-12** AmphionLive-1.0 在 Hugging Face 发布，共四个尺寸：[9B][model-9b]、[4B][model-4b]、[1.7B][model-1.7b]、[0.6B][model-0.6b]。
 
 ## 亮点
 
@@ -233,7 +234,18 @@ AmphionLive 是 [Amphion][amphion-link] 的一部分。欢迎来 [Amphion Discor
 
 ## 引用
 
-即将发布。
+```bibtex
+@misc{li2026amphionliveopensourcefullduplexvoice,
+  title = {AmphionLive: An Open-Source Full-Duplex Voice Interaction Agent},
+  author = {Jiaqi Li and Yutong Bian and Yanglin Zhang and Zihao Wang and Wancheng Niu
+            and Luoyuan Zhang and Junjie Ma and Yingda Shen and Yuxiang Wang and Zhizheng Wu},
+  year = {2026},
+  eprint = {2612.13684},
+  archivePrefix = {arXiv},
+  primaryClass = {cs.CL},
+  url = {https://arxiv.org/abs/2612.13684}
+}
+```
 
 ## 许可证
 
@@ -249,7 +261,8 @@ AmphionLive 的代码和模型权重采用 [Apache License 2.0](LICENSE)。各�
 [hf-shield]: https://img.shields.io/badge/Hugging_Face-AmphionLive-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white
 [dataset-link]: https://huggingface.co/datasets/AmphionLive/EmiliaDuplex
 [dataset-shield]: https://img.shields.io/badge/Data-EmiliaDuplex-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white
-[report-shield]: https://img.shields.io/badge/arXiv-Coming%20Soon-B31B1B?style=flat-square&labelColor=000000&logo=arxiv&logoColor=white
+[report-link]: https://arxiv.org/abs/2612.13684
+[report-shield]: https://img.shields.io/badge/arXiv-Tech%20Report-B31B1B?style=flat-square&labelColor=000000&logo=arxiv&logoColor=white
 [model-9b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-9B
 [model-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B
 [model-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B
