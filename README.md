@@ -1,14 +1,16 @@
 <div align="center">
 
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/amphionlive-wordmark-white.svg"><img src="docs/assets/amphionlive-wordmark-ink.svg" width="380" alt="AmphionLive"></picture>
+**English** · [中文](./README.zh-CN.md)
 
 [![AmphionLive Tech Report on arXiv][report-shield]][report-link]
 [![EmiliaDuplex dataset][dataset-shield]][dataset-link]
 [![][hf-shield]][hf-link]
-[<img src="https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&amp;labelColor=000000" width="193" height="23" alt="Experience it Live | Fourhz.ai">][live-link]
 [![Discord | Amphion][discord-shield]][discord-link]
 
-**English** · [中文](./README.zh-CN.md)
+
+
+[<img src="https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&amp;labelColor=000000" width="193" height="23" alt="Experience it Live | Fourhz.ai">][live-link]
 
 **Open Source, Open Mic. Talk Freely, Run Locally.**
 
