@@ -177,6 +177,9 @@ class ConversationRuntime:
                 or frame.get("type") == "task.update" and frame.get("status") in ("running", "needs_confirm")
                 or frame.get("type") == "input.text"):
             return False
+        if (record.get("terminal_task") and frame.get("type") == "input.text"
+                and isinstance(text, str) and text.startswith("progress\n")):
+            return False
         stopped = (frame.get("type") == "input.text" and isinstance(text, str) and text.startswith("result stopped")
                    or frame.get("type") == "task.update" and frame.get("status") == "stopped")
         if record["superseded"] and not (link.cancelled and record.get("cancelled") and stopped):
@@ -206,6 +209,9 @@ class ConversationRuntime:
         if link.agent.credential and link.agent.credential[0] == "hosted":
             if not text.startswith("result "):
                 link.waiting_phase = waiting_phase(text)
+                # The backend sets the cadence. Forward every report from a running task, including activity updates.
+                if text.startswith("progress\n") and text[9:].strip() and not (link.cancelled or link.detached):
+                    return text
                 return None
             link.stop_waiting()
             checked = hosted_voice_result(text)
@@ -377,8 +383,7 @@ class ConversationRuntime:
         link.waiting_phase = "working"
         link.waiting_index = 0
         link.waiting_notice_at = link.voice_at = time.monotonic()
-        # Hosted task cards carry progress. Only terminal results or an explicit user status question
-        # may enter the speech model; periodic notices make it repeat its own acknowledgement.
+        # The hosted backend sends its own progress. Avoid a second stream of gateway reminders.
         if link.agent.credential and link.agent.credential[0] == "hosted":
             return
 

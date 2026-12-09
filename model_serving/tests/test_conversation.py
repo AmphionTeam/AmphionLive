@@ -31,12 +31,14 @@ class ConfigTests(unittest.TestCase):
 
 
 class RuntimeTests(unittest.IsolatedAsyncioTestCase):
-    async def test_hosted_automatic_progress_never_enters_the_voice_model(self):
+    async def test_hosted_progress_reaches_voice_without_duplicate_gateway_reminders(self):
         runtime, link, _, _, model, _ = self.make(mode='legacy')
         runtime.start_waiting(link)
         self.assertTrue(link.waiting_active)
         self.assertIsNone(link.waiting_task)
-        self.assertIsNone(runtime.agent_input(link, 'progress\n还在查，稍等。'))
+        for report in ('progress\nReading the game code', 'progress\n还在查，稍等。'):
+            self.assertEqual(runtime.agent_input(link, report), report)
+        self.assertIsNone(runtime.agent_input(link, 'progress\n  '))
         await runtime.waiting_notice(link, initial=True)
         await runtime.waiting_notice(link)
         self.assertFalse(model)
@@ -228,6 +230,8 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             card = {"type": "task.update", "task_id": task_id, "status": "done", "conversation": context}
             self.assertTrue(runtime.accept_agent_frame(link, card))
             self.assertEqual(runtime.task_update(link, card), request["arguments"]["text"])
+            late = {"type": "input.text", "text": "progress\nEditing", "conversation": context}
+            self.assertFalse(runtime.accept_agent_frame(link, late))
             result = {"type": "input.text", "text": "result done\n" + task_id,
                       "conversation": context, "tool_call_frame": 999}
             self.assertTrue(runtime.accept_agent_frame(link, result))

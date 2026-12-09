@@ -16,7 +16,6 @@ export const SCENE_GUIDES = {
       'Compare the train and bus from Boston to New York for a Friday evening trip.',
       'Summarize the text I paste into three points and list the action items.',
       'Suggest a vegetarian dinner I can make in 30 minutes with chickpeas and spinach.',
-      'Find the opening hours for the Getty Center this Sunday.',
       'Draft a short email asking to move a Monday meeting to Wednesday.'],
     ['普通通话', '提问，或交给助手一项任务',
       '帮我规划洛杉矶两天周末行程，安排一个博物馆和一项户外活动。',
@@ -27,7 +26,6 @@ export const SCENE_GUIDES = {
       '比较周五晚上从波士顿去纽约坐火车和坐大巴的方案。',
       '把我粘贴的文字总结成三点，再列出待办事项。',
       '用鹰嘴豆和菠菜推荐一道 30 分钟内能做好的素食晚餐。',
-      '帮我查盖蒂中心本周日几点开门。',
       '写一封简短邮件，问能不能把周一的会议改到周三。']),
   fourhz: labelledScene('globe',
     ['Web browsing', 'Explore the 4Hz site by voice',
@@ -146,8 +144,18 @@ export const SCENE_GUIDES = {
       '先把饮料从订单里去掉，再复述一下现在的订单。']),
 };
 
-export function sceneGuide(id, lang) {
+const generalTipsWithCoding = {
+  en: ["Please build me a game I can play. It's a snake game.", 'Build me a to-do list where I can check off tasks.',
+    ...SCENE_GUIDES.normal.en.tips],
+  zh: ['请帮我做一个能玩的游戏。我想玩贪吃蛇。', '帮我做一个待办清单，可以勾选已完成的任务。',
+    ...SCENE_GUIDES.normal.zh.tips],
+};
+
+export function sceneGuide(id, lang, canBuild = false) {
   const guide = SCENE_GUIDES[id];
+  if (id === 'normal' && canBuild && guide[lang]) {
+    return {icon: guide.icon, ...guide[lang], tips: generalTipsWithCoding[lang]};
+  }
   return guide && {icon: guide.icon, ...guide[lang]};
 }
 
@@ -250,6 +258,8 @@ export function mountSceneTips(root, lang) {
   const tip = root.querySelector('.scene-tip-text');
   const toggle = root.querySelector('button');
   let tips = [];
+  let previousExamples;
+  let previousCall;
   let index = 0;
   let timer;
   let paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -276,8 +286,15 @@ export function mountSceneTips(root, lang) {
     paused = !paused;
     update();
   });
-  return examples => {
-    tips = examples ?? [];
+  return (examples, currentCall) => {
+    if (examples && examples === previousExamples && currentCall === previousCall) return;
+    previousExamples = examples;
+    previousCall = currentCall;
+    tips = [...(examples ?? [])];
+    for (let i = tips.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [tips[i], tips[j]] = [tips[j], tips[i]];
+    }
     index = 0;
     root.hidden = !tips.length;
     if (tips.length) draw();

@@ -118,7 +118,7 @@ const bundledWorkspaces = await openBundledWorkspaces({store: join(dirname(contr
   authorize: request => control.gate(request), port: () => server.address()?.port ?? port, copies: join(homedir(), 'AmphionLive')});
 const prompts = await servingPrompts(option('--contract', 'frontend_contract_v5_1.json'));
 // The voice model's delegated tasks, run by Pi or Codex CLI here; a call about an added folder works in that folder.
-const localAgents = createLocalAgents({gate: request => control.gate(request),
+const localAgents = createLocalAgents({gate: request => control.gate(request), createCallProject: bundledWorkspaces?.createCallProject,
   // The page's agents' model and reasoning: agents.json beside the AmphionLive config (whose own fields every host checks).
   async agentSettings() {
     return JSON.parse(await readFile(join(dirname(control.configPath), 'agents.json'), 'utf8').catch(() => '{}') || '{}');
