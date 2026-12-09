@@ -1,7 +1,8 @@
 """Check that a notebook and its serving profile agree before downloading weights."""
 import io
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import re
 import runpy
 import subprocess
 import sys
@@ -12,6 +13,23 @@ import pytest
 
 
 DEMO = Path(__file__).resolve().parents[2] / "examples" / "colab"
+
+
+def test_notebook_packs_the_preview_modules_and_their_local_imports(monkeypatch):
+    output = Mock()
+    monkeypatch.setitem(sys.modules, "google.colab", SimpleNamespace(output=output))
+    monkeypatch.setitem(sys.modules, "IPython.display", SimpleNamespace(HTML=str, JSON=None, display=Mock()))
+    monkeypatch.setitem(sys.modules, "websockets.sync.client", SimpleNamespace(connect=None))
+    runpy.run_path(str(DEMO / "call.py"))["show"](8765)
+
+    expression = output.eval_js.call_args.args[0]
+    prefix = f"({(DEMO / 'call.js').read_text()})(..."
+    assert expression.startswith(prefix)
+    (_, _, _, modules), _ = json.JSONDecoder().raw_decode(expression[len(prefix):])
+    assert {"workspace-preview.js", "service-calls.js", "voice-clone.js"} <= modules.keys()
+    for name, source in modules.items():
+        for dependency in re.findall(r"""^import .+? from ['"]\./([^'"]+)['"];""", source, re.MULTILINE):
+            assert str(PurePosixPath(name).parent / dependency) in modules, (name, dependency)
 
 
 @pytest.mark.parametrize("size,memory,capability,quantized,slots,patches,precision", [

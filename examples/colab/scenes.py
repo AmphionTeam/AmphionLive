@@ -26,7 +26,7 @@ def catalog():
     return {
         "workspaces": [{"id": name, "title": w.get("titles", {}).get("en", w["title"]), "hint": HINTS[name]}
                        for name, w in workspaces.items()],
-        "stores": [{"id": s["id"], "name": s["name"], "lang": s["lang"]} for s in stores.values()],
+        "stores": [{"id": s["id"], "name": s["name"]} for s in stores.values() if s["lang"] == "en"],
     }
 
 
