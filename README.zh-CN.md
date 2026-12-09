@@ -5,7 +5,11 @@
 [![][hf-shield]][hf-link]
 [![EmiliaDuplex 数据集][dataset-shield]][dataset-link]
 ![arXiv: Coming Soon][report-shield]
-[![][license-shield]][license-link] [English](./README.md) · **中文** · [Discord][discord-link]
+[![][license-shield]][license-link]
+
+[English](./README.md) · **中文**
+
+[Discord][discord-link]
 
 [<img src="https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&amp;labelColor=000000" width="193" height="23" alt="Experience it Live | Fourhz.ai">][live-link]
 
