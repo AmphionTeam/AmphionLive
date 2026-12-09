@@ -1,4 +1,4 @@
-import {DuplexSession, VOICES, defaultServerUrl, probeHealth, FAILURES, redact, offeredProtocols, networkUnstable,
+import {DuplexSession, DEFAULT_VOICE, VOICES, defaultServerUrl, probeHealth, FAILURES, redact, offeredProtocols, networkUnstable,
   UNSTABLE_TEXT} from './client.js';
 import {AudioIO, audioSupport} from './audio.js';
 import {OpusDownlink, OpusUplink, opusSupported} from './opus.js';
@@ -100,7 +100,7 @@ export {auth};
 let view = 'login';
 let call; // the conversation in progress, if any
 let methods = {feishu: false, invite: true};
-let voice = pref.get(PREFS.voice) || 'serena';
+let voice = !publicDemo && pref.get(PREFS.voice) === 'clone' ? 'clone' : DEFAULT_VOICE;
 let orb; // the crystal orb (orb.js): the chat page's start button and the call's one visual
 let previewOn = false; // preview mode: the call's page fills the area beside the conversation
 let previewFull = false; // and the conversation hidden: the page alone, with subtitles
@@ -1851,7 +1851,7 @@ function wireReady() {
   cloneChip.addEventListener('click', () => selectVoice('clone'));
   chips.append(cloneChip);
   if (!publicDemo) wireClone();
-  selectVoice(VOICES.some(v => v.id === voice) || voice === 'clone' ? voice : 'serena');
+  selectVoice(voice);
   $('modeQa').addEventListener('click', selectQaMode);
   $('serverAgent').addEventListener('change', async () => {
     if ($('serverAgent').checked) await hostedAction('POST');
@@ -1930,7 +1930,7 @@ async function setDelegation(on) {
 }
 
 function selectVoice(id) {
-  if (publicDemo && id !== 'serena') return;
+  if (publicDemo && id !== DEFAULT_VOICE) return;
   voice = id;
   renderStartSummary();
   pref.set(PREFS.voice, id);
@@ -2413,7 +2413,7 @@ function connect(current, credential) {
     current.requestedProject ??= 'blank-' + crypto.randomUUID().replaceAll('-', '');
   }
   const workspace = publicDemo ? current.plan.target.workspace?.name ?? current.requestedProject : undefined;
-  const session = new DuplexSession({url: url.href, credential, playbackEdits: true, voice: cloning ? 'serena' : current.voice, mode: current.sessionMode, promptLanguage: current.promptLanguage,
+  const session = new DuplexSession({url: url.href, credential, playbackEdits: true, voice: cloning ? DEFAULT_VOICE : current.voice, mode: current.sessionMode, promptLanguage: current.promptLanguage,
     extras: Object.assign({decode: INTERRUPTION, ...(publicDemo ? {fourhz_preview_capable: true} : {}), ...(workspace ? {demo_workspace: workspace} : {})}, ...added.map(part => part.extras ?? {})), query: Object.assign({}, ...added.map(part => part.query ?? {})),
     voiceSample: cloning ? cloning.pcm : '',
     agentId: current.computer?.kind === 'local' ? undefined : current.computer?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
@@ -2564,7 +2564,7 @@ function connect(current, credential) {
     }
     if (now) {
       addCaption('system', now === 'clone' ? (current.cloneName ? tr('caption.voiceNamed', {name: current.cloneName}) : tr('caption.voiceClone'))
-        : tr('caption.voiceChanged', {voice: voiceLabel(now === 'default' ? VOICES[0].id : now)}));
+        : tr('caption.voiceChanged', {voice: voiceLabel(now)}));
       current.voiceWait?.settle(true);
     }
   });
@@ -4206,7 +4206,7 @@ function appToolChoices() {
     ...(serviceStores('en').length + serviceStores('zh').length
       ? [named('service_call', tr('ws.serviceTitle'), 'phone call to a store')] : [])];
   // The talker's own voice is default to the model; clone always (audio pasted on the call makes one).
-  return {voices: ['default', ...VOICES.slice(1).map(v => v.id), 'clone'], scenes, settingsLocked: publicDemo};
+  return {voices: [...VOICES.map(v => v.id), 'clone'], scenes, settingsLocked: publicDemo};
 }
 
 function requestedScene(value) {
@@ -4248,10 +4248,8 @@ const appToolApi = {
     if (publicDemo && name !== 'scene') return {error: 'this demo’s settings are managed by the site'};
     const next = call ? tr('tool.nextCall') : undefined;
     if (name === 'voice') {
-      // The model knows the talker's own voice as default (its wire id is an old name the server ignores).
-      const id = value === 'default' ? VOICES[0].id
-        : VOICES.find(v => v.id === value || v.label.toLowerCase().includes(value.toLowerCase()))?.id
-          ?? (value === 'clone' || pastedVoiceName(value) ? 'clone' : undefined);
+      const id = VOICES.find(v => v.id === value || v.label.toLowerCase().includes(value.toLowerCase()))?.id
+        ?? (value === 'clone' || pastedVoiceName(value) ? 'clone' : undefined);
       if (!id) return {error: `unknown voice; one of ${appToolChoices().voices.join(', ')}`};
       // On a call, the clone is a clip the user pastes on it, and a paste switches by itself (pasteVoice). Asked before
       // the paste ("I will send you an audio file"), the answer waits for it (holdPasteResult): answered at once, the
@@ -4266,18 +4264,17 @@ const appToolApi = {
       if (id === 'clone' && !sample) {
         return {error: 'no voice sample yet: the user can paste an audio clip of the voice here, or record one in Settings, Voice front end'};
       }
-      const shown = id === VOICES[0].id ? 'default' : id; // never the old wire name back to the model
       // Already this call's voice: nothing to change, and nothing to tell.
-      if (call && call.voice === id) return {value: shown};
+      if (call && call.voice === id) return {value: id};
       // On a call the voice changes now where the server can (from the next reply); otherwise from the next call.
-      const now = call?.session?.update(sample ? {voiceSample: sample.pcm} : {voice: id === VOICES[0].id ? 'default' : id});
+      const now = call?.session?.update(sample ? {voiceSample: sample.pcm} : {voice: id});
       if (sample) useClone(sample);
       selectVoice(id);
-      if (!now) return {note: next, value: shown};
+      if (!now) return {note: next, value: id};
       Object.assign(call, {voice: id, cloneSent: sample, ...(sample ? {callClone: sample} : {}), cloneName: undefined});
       noteDoneHere(call, 'voice');
       // Answered once the server confirms the change (holdVoiceResult), so "done" is said in the new voice.
-      return {awaitVoice: true, value: shown};
+      return {awaitVoice: true, value: id};
     }
     if (name === 'scene') {
       const entry = requestedScene(value);

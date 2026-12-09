@@ -140,7 +140,7 @@ pnpm audio:package          # 为本机构建音频引擎
 然后按对应智能体的指南加载插件。使用 AmphionLive-1.0 时，先[启动模型服务](model_serving/README.md#quick-start)，再把语音配置指向它：
 
 ```json
-{"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765", "voice": "serena"}}
+{"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765"}}
 ```
 
 [源码安装指南](docs/get-started/from-source.md)包含各客户端的配置和验证步骤。

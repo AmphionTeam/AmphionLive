@@ -70,7 +70,7 @@ On the laptop:
 ```bash
 ssh -N -L 8765:127.0.0.1:8765 -p <ssh port> <user>@<gpu node>     # leave it running
 cd AmphionLive && pnpm install && pnpm build && pnpm audio:package
-echo '{"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765", "voice": "serena"}}' \
+echo '{"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765"}}' \
   > ~/.config/livecode/config.json
 pi                                               # then type /live and talk
 ```
@@ -429,7 +429,7 @@ flag has had an output-equivalence and memory smoke on all four release sizes in
 | `--dots-optimize` | on | dots' compiled fast path. Needed for real time. |
 | `--talker-cache-prefix` | off | With `--batched-dots`, prefill the fixed streaming TTS prefix into each row before serving. Each reply can process its first text token with the decode graph. |
 | `--talker-llm-quantization` | `none` | `nf4` packs the Talker decoder's attention and MLP weights on GPU load, with BF16 compute. Install `bitsandbytes` in the CUDA serving environment (tested with 0.49.2). Benchmark first audio on the target GPU when choosing this memory-saving mode. |
-| `--voice-ref`, `--voices-dir` | `voices/serena_en_ref_16k.wav`, `voices/` | The default voice, and where named voices live. |
+| `--voice-ref`, `--voices-dir` | `voices/ts004-reference.wav`, `voices/` | The default voice, and where named voices live. |
 | `--record-dir` | `runs/recordings` | Every session is recorded (section 7). `--record-dir ''` turns it off. |
 | `--eos-threshold 0.8` | | When dots ends a reply's speech. |
 | `--max-slots 16384` | | Thinker cache length: one slot per 80 ms frame plus prompt, typed text and tool calls (about 20 min of talk per session). |
@@ -476,12 +476,13 @@ A client can override these for one session without a restart:
 
 ### Voices
 
-`voices/` holds five reference recordings, picked by name per session (LiveCode's `/live voice`):
-`serena`, `vivian`, `sohee`, `ono_anna` (English, female) and `ryan` (English, male). The default is `serena`. To add a
-voice, drop a 16 kHz mono WAV of 5–10 s of clean speech into `voices/` as `NAME_ref_16k.wav`. Voices the model was
-not trained with work, but the trained five sound most natural. The speaker encoder hears at most 10 s: of a longer
-recording (the `voice_ref` of a release, a cloned voice up to 12 s) it hears the 62 patches (9.92 s) in the middle,
-the same every time, so one recording is one voice across restarts and replays.
+The server uses `voices/ts004-reference.wav` by default. The Web preset **Amphion Female** follows
+the server's `--voice-ref`. Clients can still select `serena`, `vivian`, `sohee`, `ono_anna`, or `ryan`
+by name with `session.start.voice` or LiveCode's `/live voice`.
+
+To add a named voice, place a 16 kHz mono WAV of 5–10 seconds of clean speech in `voices/` as
+`NAME_ref_16k.wav`. The speaker encoder hears at most 10 seconds. For longer recordings it uses
+the same middle 62 patches (9.92 seconds) on every run.
 
 ### Speed
 
@@ -541,7 +542,7 @@ after every rebuild**: it loads the extension at startup.
 `~/.config/livecode/config.json` (the file Pi reads by default; delete it to go back to Pi's own voice):
 
 ```json
-{"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765", "voice": "serena"}}
+{"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765"}}
 ```
 
 To keep your usual setup, put it in another file and start Pi with `LIVECODE_CONFIG=<file> pi` instead.

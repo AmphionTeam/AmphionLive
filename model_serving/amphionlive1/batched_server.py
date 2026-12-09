@@ -661,7 +661,7 @@ def main():
     ap.add_argument('--config', default=str(DEFAULT_CONFIG))
     ap.add_argument('--host', default='127.0.0.1')
     ap.add_argument('--port', type=int, default=8765)
-    ap.add_argument('--voice-ref', default=str(VOICES_DIR / 'serena_en_ref_16k.wav'))
+    ap.add_argument('--voice-ref', default=str(VOICES_DIR / 'ts004-reference.wav'))
     ap.add_argument('--voices-dir', default=str(VOICES_DIR))
     ap.add_argument('--clones-dir', default=str(REPO_ROOT / 'runs/voice-clones'))
     add_greeting_arguments(ap)

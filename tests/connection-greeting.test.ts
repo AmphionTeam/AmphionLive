@@ -2,11 +2,15 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {expect, it, vi} from 'vitest';
 // @ts-expect-error a plain browser module without types
-import {DuplexSession, OPUS_PROTOCOL} from '../harness/hosts/web/client.js';
+import {DuplexSession, OPUS_PROTOCOL, VOICES} from '../harness/hosts/web/client.js';
 import type {AudioEngine, AudioTransportEvent} from '../harness/core/src/types.js';
 import {FlexiSlmDuplexFrontend} from '../harness/provider/amphionlive1/src/flexislm.js';
 
 const greeting = {type: 'session.greeting', sample_rate: 48000, audio: 'ABAAEA=='};
+
+it('shows the server default as the only Web voice preset', () => {
+  expect(VOICES).toEqual([{id: 'default', label: expect.stringContaining('Amphion Female')}]);
+});
 
 it.each(['', OPUS_PROTOCOL])(
   'receives one PCM greeting and keeps sending microphone audio (%s)',
@@ -23,7 +27,9 @@ it.each(['', OPUS_PROTOCOL])(
     session.on('audio', reply);
     session.start();
     session.socket.onopen();
-    expect(JSON.parse(session.socket.send.mock.calls[0][0])).toMatchObject({greeting: true});
+    const start = JSON.parse(session.socket.send.mock.calls[0][0]);
+    expect(start).toMatchObject({greeting: true});
+    expect(start).not.toHaveProperty('voice');
     session.handleMessage(JSON.stringify({type: 'session.ready'}));
     session.handleMessage(JSON.stringify(greeting));
     const mic = new ArrayBuffer(32);

@@ -188,8 +188,7 @@ ssh -N -L 8765:127.0.0.1:8765 <gpu-host>
 {
   "frontend": {
     "provider": "amphionlive-1",
-    "websocketUrl": "ws://127.0.0.1:8765",
-    "voice": "serena"
+    "websocketUrl": "ws://127.0.0.1:8765"
   }
 }
 ```

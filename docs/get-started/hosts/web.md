@@ -190,6 +190,8 @@ Its tool list is empty. The prompt includes the AmphionLive name rule and guidan
 text. When page tools are enabled without a connected backend, the browser registers the page
 tools and omits `delegate`.
 
+The Web voice preset **Amphion Female** uses the connected server's default reference recording.
+
 A network that cannot reach the server directly can use a tunnel to the gateway, giving the
 tunnel's local address (for example `ws://127.0.0.1:18765/v1/realtime`) instead. Calls made with
 an SK have their own session allowance, so they never keep you off the hosted web page.

@@ -16,14 +16,14 @@
  *           The HTTP probe GET /healthz accepts "Authorization: Bearer <TOKEN>": 200 ready, 503 model down, 401 bad token.
  *
  * Client -> server
- *   {"type":"session.start","mode":"qa","voice":"serena"}      must be the first message
+ *   {"type":"session.start","mode":"qa"}      must be the first message
  *        remote delegation (REMOTE-DELEGATION.md): {"mode":"delegation","agent_id":"<computer>"}; refused with
  *        error agent_offline | agent_busy | agent_forbidden
  *        labs, target-speaker captions: "voiceprint":"vp_…" (one of the account's, /auth/voiceprints); the gateway
  *        takes it out before the model sees the start
  *   {"type":"confirm.response","confirm_id":"c_…","approve":bool}   answer a confirm.request (delegation)
  *   {"type":"task.cancel","task_id":"t_…"}                     stop a running task (delegation)
- *        voices: serena, vivian, sohee, ono_anna, ryan (unknown names get the server default)
+ *        optional voice: serena, vivian, sohee, ono_anna, ryan (omit for the server default)
  *   binary: microphone, PCM16 little-endian mono 16 kHz, any packet size, sent continuously after session.ready.
  *        The microphone is the model's clock: one 80 ms frame runs per 80 ms of audio received, so while muted
  *        the client keeps sending silence. If audio stops, the conversation stops.
@@ -87,9 +87,10 @@ export const PCM_PROTOCOL = 'livecode.pcm.v1';
 /** Subprotocols to offer: Opus first when this browser can do it, else none (today's raw PCM). */
 export const offeredProtocols = opusAvailable => (opusAvailable ? [OPUS_PROTOCOL, PCM_PROTOCOL] : []);
 
-// One voice for now: the server speaks with its reference recording whatever id comes; serena is the id it expects.
+// The single Web preset follows the server's configured reference recording.
+export const DEFAULT_VOICE = 'default';
 export const VOICES = [
-  {id: 'serena', label: t('voice.serena')},
+  {id: DEFAULT_VOICE, label: t('voice.amphionFemale')},
 ];
 
 /**
@@ -243,7 +244,7 @@ export async function probeHealth(httpBase, token, fetchImpl = globalThis.fetch,
  *   closed {kind, message, retryable, code}
  */
 export class DuplexSession {
-  constructor({url, token, credential, voice = 'serena', mode = 'qa', promptLanguage, agentId, voiceprint, memories = [], tools = [],
+  constructor({url, token, credential, voice = DEFAULT_VOICE, mode = 'qa', promptLanguage, agentId, voiceprint, memories = [], tools = [],
     instructions = '', basePrompt = true, withoutTools = [], voiceSample = '', greeting = true, showPrompt = true, WebSocketImpl = globalThis.WebSocket, readyTimeoutMs = READY_TIMEOUT_MS, protocols = [],
     extras = {}, query = {}, playbackEdits = false} = {}) {
     this.playbackEdits = playbackEdits;
@@ -328,7 +329,8 @@ export class DuplexSession {
       this.transport = socket.protocol === OPUS_PROTOCOL ? 'opus' : 'pcm';
       this.emit('transport', {transport: this.transport});
       this.setState('starting');
-      const start = {type: 'session.start', mode: this.mode, voice: this.voice, greeting: this.greeting};
+      const start = {type: 'session.start', mode: this.mode, voice: this.voice === DEFAULT_VOICE ? undefined : this.voice,
+        greeting: this.greeting};
       if (this.playbackEdits && this.transport === 'pcm') start.playback_edits = true;
       if (this.mode === 'delegation') start.agent_id = this.agentId;
       if (this.promptLanguage) start.prompt_language = this.promptLanguage;

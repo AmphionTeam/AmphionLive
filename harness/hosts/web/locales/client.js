@@ -1,7 +1,7 @@
 /* Call failures and notices from the model connection (client.js). */
 export default {
   en: {
-    'voice.serena': 'Amphion Female',
+    'voice.amphionFemale': 'Amphion Female',
     'network.unstable': 'The network is unstable; the voice may break up',
     'fail.auth': 'The access token is invalid or has expired. Check it and enter it again.',
     'fail.busy': 'The service is busy: all slots are taken (only a few sessions can run at once during testing). Try again later.',
@@ -23,7 +23,7 @@ export default {
     'warning.server': 'Server error',
   },
   'zh-CN': {
-    'voice.serena': 'Amphion Female（女声）',
+    'voice.amphionFemale': 'Amphion Female（女声）',
     'network.unstable': '网络不太稳定，声音可能会断断续续',
     'fail.auth': '访问令牌无效或已过期，请检查后重新输入。',
     'fail.busy': '服务繁忙：当前名额已满（测试期同时只能有少量会话），请稍后再试。',
