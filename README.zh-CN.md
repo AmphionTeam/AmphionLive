@@ -16,11 +16,6 @@
 全栈开源的全双工语音交互 Agent——边说边听，随时可以打断、纠偏或中途打字贴内容；既可直接语音对话与调用工具，也能将任务异步委托给 DeepSeek Harness、Claude Code、Pi 或 Codex CLI。模型、数据与 Harness 全部开源。
 
 <!--
-[![在 Colab 打开 0.6B 演示](https://img.shields.io/badge/Colab-0.6B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-0.6B.ipynb)
-[![在 Colab 打开 1.7B 演示](https://img.shields.io/badge/Colab-1.7B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-1.7B.ipynb)
-[![在 Colab 打开 4B 演示](https://img.shields.io/badge/Colab-4B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-4B.ipynb)
-[![在 Colab 打开 9B 演示](https://img.shields.io/badge/Colab-9B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-9B.ipynb)
-
 AmphionLive 是 [Amphion][amphion-link]（开源音频、音乐与语音生成工具包）的一部分。
 -->
 
@@ -183,12 +178,12 @@ amphionlive                              # 在浏览器中打开本机配置（�
 
 四个尺寸均支持多语言。
 
-| 模型 | 基座文本模型 | NVIDIA GPU 峰值显存（BF16 / NF4 Talker） | Mac 权重包与峰值内存 | 适合 |
-| --- | --- | --- | --- | --- |
-| [AmphionLive-1.0-9B][model-9b] | MiMo-V2.6-Distill-Qwen-9B | 28.4 / 26.5 GiB | [MLX 4-bit][mlx-9b]，约 8.1 GB | 工具调用和编程智能体效果最好 |
-| [AmphionLive-1.0-4B][model-4b] | Qwen3-4B | 19.9 / 18.0 GiB | [MLX 4-bit][mlx-4b]，约 5.5 GB。**配备 16 GB 统一内存的 Mac 推荐选 4B。** | 对话能力接近 9B，更轻 |
-| [AmphionLive-1.0-1.7B][model-1.7b] | Qwen3-1.7B | 15.2 / 13.3 GiB | [MLX 4-bit][mlx-1.7b]，约 4.2 GB | 在小显卡和 Mac 上做语音聊天 |
-| [AmphionLive-1.0-0.6B][model-0.6b] | Qwen3-0.6B | 尚未验证 | 仅 GPU | 模型规模与消融研究 |
+| 模型 | Colab | 基座文本模型 | NVIDIA GPU 峰值显存（BF16 / NF4 Talker） | Mac 权重包与峰值内存 | 适合 |
+| --- | --- | --- | --- | --- | --- |
+| [AmphionLive-1.0-9B][model-9b] | [在 Colab 打开](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-9B.ipynb) | MiMo-V2.6-Distill-Qwen-9B | 28.4 / 26.5 GiB | [MLX 4-bit][mlx-9b]，约 8.1 GB | 工具调用和编程智能体效果最好 |
+| [AmphionLive-1.0-4B][model-4b] | [在 Colab 打开](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-4B.ipynb) | Qwen3-4B | 19.9 / 18.0 GiB | [MLX 4-bit][mlx-4b]，约 5.5 GB。**配备 16 GB 统一内存的 Mac 推荐选 4B。** | 对话能力接近 9B，更轻 |
+| [AmphionLive-1.0-1.7B][model-1.7b] | [在 Colab 打开](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-1.7B.ipynb) | Qwen3-1.7B | 15.2 / 13.3 GiB | [MLX 4-bit][mlx-1.7b]，约 4.2 GB | 在小显卡和 Mac 上做语音聊天 |
+| [AmphionLive-1.0-0.6B][model-0.6b] | [在 Colab 打开](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-0.6B.ipynb) | Qwen3-0.6B | 尚未验证 | 仅 GPU | 模型规模与消融研究 |
 
 - **GPU 显存**是在一张 80 GB A100 上，从启动服务到完成一次流式语音回复测得的峰值。两组都使用 BF16 Thinker，后一组将 Talker 的注意力层和 MLP 权重量化为 4-bit NF4。SGLang-Omni 也支持在兼容 GPU 上使用 8-bit FP8 Thinker。FP16 和 FP8 在相同条件下的整套服务峰值仍待实测。[按空闲显存选配置，含 FP8 选项](model_serving/README.md#choose-settings-for-your-gpu)
 - **Mac 内存**是在 M3 Pro 上使用 Qwen3-TTS 后端测得的峰值。公开 MLX 权重包的下载和运行步骤见 [Mac 快速上手](mac/README.md#quick-start)。

@@ -234,7 +234,7 @@ def show(port, enable_tools=False):
     scripts = [(web / (name + "-worklet.js")).read_text() for name in ("capture", "playback")]
     names = ("workspace-preview", "service-calls", "voice-clone")
     modules = {name + ".js": (web / (name + ".js")).read_text()
-               for name in (*names, "i18n", *("locales/" + name for name in names))}
+               for name in (*names, "i18n", "starter-scenes", *("locales/" + name for name in names))}
     checked = " checked" if enable_tools else ""
     display(HTML('<style>.amphion-colab .menu-item{margin:.5em 0}.amphion-colab .menu-category{font-weight:bold}'
                  '.amphion-colab .menu-item-head,.amphion-colab .menu-option,.amphion-colab .menu-choices{display:flex;gap:.6em;flex-wrap:wrap}'
