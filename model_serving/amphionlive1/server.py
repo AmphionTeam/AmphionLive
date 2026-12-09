@@ -37,7 +37,8 @@ Server to client:
   {"type": "session.ready", "input_sample_rate": 16000, "output_sample_rate": 48000, "frame_ms": 80, ...}
   {"type": "session.greeting", "sample_rate": 48000, "text": "...", "audio": "<base64 PCM16>"}   optional
   binary: the assistant's speech, PCM16 little-endian mono 48 kHz, one 160 ms patch per message
-  {"type": "reply.started" | "reply.text" | "reply.done" | "yield" | "tool_call", ...}   see engine.py
+  {"type": "reply.started" | "reply.text" | "reply.done" | "yield" | "tool_call" | "tool_call.rejected", ...}
+                         see engine.py
   {"type": "stats", "frame": f, "backlog_frames": n, "input_lag_ms": l, "frame_ms_p50": x, "frame_ms_max": y}
       every 2 s; input_lag_ms is how long the newest audio waited before its frames ran
   {"type": "error", "message": "..."}
@@ -77,7 +78,7 @@ from amphionlive1.idle import PostReplyIdle, listening
 from amphionlive1.voice_clone import save_voice_sample
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_context
 from amphionlive1.long_session import Policy, SingleLongSession, add_long_arguments
-from amphionlive1.checkpoint import validate_checkpoint
+from amphionlive1.checkpoint import use_release_training_prompts, validate_checkpoint
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
 from amphionlive1.talker import (ProcessTalker, add_initial_silence_argument, add_reply_overlap_arguments,
@@ -205,7 +206,8 @@ class Server:
                                         cpu_threads=args.cpu_threads)
         self.model, tokenizer = load_model(cfg, args.checkpoint, self.device, with_dots=args.talker == 'inline')
         self.contract, _ = checkpoint_contract(args.checkpoint)
-        self.layout = MimoSessionLayout(tokenizer, self.contract, memory_tool=getattr(args, 'memory_tool', False))
+        self.layout = MimoSessionLayout(tokenizer, self.contract, memory_tool=getattr(args, 'memory_tool', False),
+                                        training_prompts=use_release_training_prompts(self.model._causal().config, self.contract))
         framed, header = self.run['header_frames'], list(self.layout.header_ids)
         if framed and framed < len(header) and framed != 1:
             raise SystemExit(f'header_frames {framed}: the server supports 1 or the whole header')
@@ -579,7 +581,7 @@ class Server:
     def _push(self, session, pcm, emit, read_pending=None):
         def deliver(events):
             for event in events:
-                if event['type'] in ('tool_call', 'session.continued') or self.args.verbose:
+                if event['type'] in ('tool_call', 'tool_call.rejected', 'session.continued') or self.args.verbose:
                     print(f'[serve] {event["type"]} frame {event.get("frame")}: '
                           f'{ {k: v for k, v in event.items() if k not in ("type", "frame", "pcm48k")} }', flush=True)
                 emit(event)

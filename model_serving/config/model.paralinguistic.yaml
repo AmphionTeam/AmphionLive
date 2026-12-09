@@ -1,0 +1,47 @@
+# Text-conditioned Talker with paralinguistic tags and the standard encoder prime.
+# Paths are relative to model_serving/ when launching the server.
+mimo_path: weights/MiMo-V2.6-Distill-Qwen-9B
+encoder_path: weights/nemotron-3.5-asr-streaming-0.6b/nemotron-3.5-asr-streaming-0.6b.nemo
+dots_path: weights/paralinguistic-talker
+thinker_base: pretrained
+att_context_size:
+- 56
+- 1
+fusion_dim: 1024
+fusion_window_frames: 37
+thinker_hidden_size: 4096
+header_frames: 0
+talker_number_words: true
+speech_delay_frames: 1
+talker_bridge: false
+talker_tags:
+  boundary_rate: 0.15
+  tokens:
+  - '[Breathing]'
+  - '[Confirmation-en]'
+  - '[Cough]'
+  - '[Crying]'
+  - '[Dissatisfaction-hnn]'
+  - '[Gasp]'
+  - '[Groan]'
+  - '[Laughter]'
+  - '[Mouth-noise]'
+  - '[Question-ah]'
+  - '[Question-ei]'
+  - '[Question-en]'
+  - '[Question-oh]'
+  - '[Question-yi]'
+  - '[Shh]'
+  - '[Sigh]'
+  - '[Sneeze]'
+  - '[Sniff]'
+  - '[Snore]'
+  - '[Surprise-ah]'
+  - '[Surprise-oh]'
+  - '[Surprise-wa]'
+  - '[Surprise-yo]'
+  - '[Throat-clearing]'
+  - '[Uhm]'
+  - '[Yawn]'
+talker_line: paraling
+encoder_prime_frames: 76

@@ -272,78 +272,58 @@ silence. It then pauses encoder and Thinker steps. The microphone stream stays o
 session on speech, with up to 160 ms of pre-roll and a reset to the configured encoder cache. The feature runs
 in both serving modes. Use `--no-idle-pause` to leave inference running through silence.
 
-### V4.1 checkpoint-6000 on SRIBD
+### Portable presets for earlier checkpoints
 
-For a deployment on our shared server, use the `v4.1-serving` branch in your own checkout and run on
-an allocated GPU node with `/F00120260003` mounted. The checkpoint and base models already exist there;
-use [config/model.sribd-v4.1.yaml](config/model.sribd-v4.1.yaml).
+Run these presets from `model_serving/`. Place the encoder and base models at the relative `weights/` paths in the
+selected preset, and point `CKPT` to the Thinker checkpoint.
 
-| Artifact | Existing server path |
+| Preset | Use it with |
 | --- | --- |
-| V4.1 main checkpoint-6000 | `/F00120260003/flexislm_project/jiaqi/checkpoint_outputs/train_duplex_streaming_ml_alldata_v4_1/checkpoint-6000` |
-| MiMo base | `/F00120260003/flexislm_project/model/MiMo-V2.6-Distill-Qwen-9B` |
-| Nemotron encoder | `/F00120260003/flexislm_project/Duplex/model/nemotron-3.5-asr-streaming-0.6b/nemotron-3.5-asr-streaming-0.6b.nemo` |
-| dots.tts base (tokenizer, vocoder, speaker encoder) | `/F00120260003/flexislm_project/model/dots.tts-soar` |
-| Trained V2 checkpoint-14000 Talker | `/F00120260003/flexislm_project/jiaqi/checkpoint_outputs/train_duplex_streaming_ml_alldata_v2/checkpoint-14000` |
-
-The shared configuration sets `thinker_base: pretrained`, matching this checkpoint's LoRA, and pins
-`talker_from` to V2 checkpoint-14000 (`bridge.pt` and `dots_core.pt`). Missing donor files fail loading rather than
-falling back to released dots.tts. It also records the
-37-frame fusion window, header mode and one-frame speech delay. The server automatically uses yield threshold
-**0.005** (the AmphionLive-1.0 release setting; V4.1 checkpoint-6000 was tuned at 0.03), window **3**, a three-frame speech gate and **real** readout.
-
-From your checkout's `model_serving/`, reuse the existing server environment and dots source:
+| [Fine-tuned Talker](config/model.finetuned-talker.yaml) | A legacy LoRA checkpoint and the `talker-v2-14000/` Talker donor containing `bridge.pt` and `dots_core.pt` |
+| [Text-conditioned Talker](config/model.text-talker.yaml) | A compatible Talker in `weights/paralinguistic-talker/` with text-only conditioning |
+| [Paralinguistic Talker](config/model.paralinguistic.yaml) | A compatible Talker at the same relative path with paralinguistic tags enabled |
 
 ```bash
-# Choose your allocated GPU and a free port.
-export GPU=0 PORT=8765
-export PY=/F00120260003/flexislm_project/jiaqi/envs/fslm-stream/bin/python
-export CKPT=/F00120260003/flexislm_project/jiaqi/checkpoint_outputs/train_duplex_streaming_ml_alldata_v4_1/checkpoint-6000
-export FLEXISLM_DOTS_SRC=/F00120260003/flexislm_project/jiaqi/flexislm-serve/third_party/dots.tts/src
-export LD_LIBRARY_PATH=/F00120260003/flexislm_project/miniconda3/envs/duplex/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
-
-CUDA_VISIBLE_DEVICES="$GPU" "$PY" scripts/check_env.py \
-  --checkpoint "$CKPT" --config config/model.sribd-v4.1.yaml
-bash scripts/start_server.sh --config config/model.sribd-v4.1.yaml
+CKPT=checkpoints/checkpoint-6000
+python scripts/check_env.py --checkpoint "$CKPT" --config config/model.finetuned-talker.yaml
+CKPT="$CKPT" bash scripts/start_server.sh --config config/model.finetuned-talker.yaml
 ```
 
-The check should print `all good`. The launcher prints the log path; wait for `listening on ws://127.0.0.1:PORT`
-before connecting. The SSH tunnel and client connection are described in section 5 below. These shared paths
-were checked on 2026-11-16; the runtime check verifies access and packages on the GPU node you actually use.
+### Training prompts and benchmark reproduction
 
-### V4.1 checkpoint-6000 on COS
+The released 0.6B, 1.7B and 4B checkpoints use their training contract for the default Q&A and delegation
+prompts in both native servers. The servers identify those exports from the Thinker architecture and the
+verified frontend contract. Plain Q&A uses the checkpoint's exact direct-answer prompt and an empty tool
+block. Delegation uses the canonical assistant prompt with the tools available to the session. Frontend
+scenes with the backend disabled use the contract's direct-answer tool prompt with their own scene notes.
+A service call with `base_prompt: false` uses the store or domain instructions directly. The 9B native
+default uses the serving Q&A prompt. Explicit session instructions and prompt overrides take precedence.
 
-The verified inference package is in `ap-guangzhou` under
-`cos://<private-bucket>/livecode/` (request the bucket name privately):
+For exact benchmark prompts, use the archived checkpoint, tool schemas, decode settings, timing harness
+and scoring protocol for that run.
 
-| Artifact | Key under `livecode/` |
+| Condition | System prompt and tools |
 | --- | --- |
-| Checkpoint and saved training config | `checkpoint-6000-v4.1/` |
-| Thinker base | `weights/MiMo-V2.6-Distill-Qwen-9B/` |
-| User-audio encoder | `weights/nemotron-3.5-asr-streaming-0.6b/` |
-| dots.tts base (tokenizer, vocoder, speaker encoder) | `weights/dots.tts-soar/` |
-| Trained V2 checkpoint-14000 Talker | `talker-v2-14000/` (`bridge.pt`, `dots_core.pt`, provenance) |
-| AmphionLive serving source package | `AmphionLive-v4.1-serving.tar.gz` |
-| Portable model paths | `model-v4.1-6000.yaml` |
-| SHA256/CRC64 inventory | `manifest-v4.1-6000.json` |
-| Restore instructions | `RESTORE-v4.1-6000.md` |
+| Standalone VoiceBench, standalone OpenAudioBench, archived FDB v1.5 | English Q&A with an empty tool block and the contract's `qa_system_prompt`. The literal text is shown below. |
+| FDB v1.0 timing | English Q&A with an empty tool block. Use “You are AmphionLive, a full-duplex voice agent developed by Amphion Team. You talk with the user by voice and answer their questions directly.” |
+| FDB v3 | The English entry in the [archived delegation prompts](https://github.com/AmphionTeam/AmphionLive/blob/ddce3b70938289f53f5b07f434b7c7bac85ba6ea/model_serving/config/serving_delegation_prompts_v5_1.json) with the 12 tool schemas recorded for the benchmark plus `delegate`. |
+| VoiceBench and OpenAudioBench with delegation | The same archived English delegation prompt, a blank line and “Use the delegate tool to consult the backend for every user question, then give the user your answer.” The tool block contains `delegate`. |
+| τ-Voice | Use the archived policy and tools for the domain and condition under test. |
 
-Download the checkpoint, `weights/`, `talker-v2-14000/` and portable YAML into `model_serving/`, preserving their relative layout.
-This LoRA applies directly to released MiMo; the portable YAML sets `thinker_base: pretrained` and
-`talker_from: talker-v2-14000`. The same portable settings are in
-[config/model.cos-v4.1.yaml](config/model.cos-v4.1.yaml). V4.1 has no saved speech weights, so this explicit
-donor is required to use the selected trained Talker. From
-`model_serving/`, after installing the serving environment:
+The exact standalone Q&A text is
 
-```bash
-CKPT="$PWD/checkpoint-6000-v4.1" bash scripts/start_server.sh --config "$PWD/model-v4.1-6000.yaml"
+```text
+You are a helpful voice assistant. You talk with the user by voice and answer their questions directly.
 ```
 
-`--decode-preset auto` selects threshold **0.005** (the release setting since 2026-12-04; V4.1's tuning was 0.03), window **3**, three-frame speech gate and start bias
-**−1.5** in frames **10–38**; `--yield-readout auto` selects **null** (V4.1 on). Explicit flags override the preset.
-The base package was verified by size and whole-file COS CRC64 on 2026-11-16; the V2-14000 donor and
-updated deployment package were added on 2026-11-17. `manifest-v4.1-6000.json` records the current files,
-sizes and checksums. This is an inference checkpoint; its completion marker records no optimizer states.
+Start the batched server with `--allow-prompt-overrides` to send this text as `qa_system` in a Q&A
+`session.start`. Select `prompt_language: "en"` and use the default tool flags for an empty tool
+block. The text's SHA-256 is
+`66cab32dc55d5415130e79feea0b386829a63186e0118556ed51851854585be4`.
+The JSON pair of that prompt and the empty tool list has SHA-256
+`5aab2a115c148ade6c4aa1521bfe2cf67270513c1f098bc616edc65b4e2e2f28`.
+The archived delegate-enabled QA text has SHA-256
+`a65b5bfac19c2dc80685ead9c3e639a070ceeb367b1d98a0206d69bbe174550b`.
 
 ## 4. Run the server
 

@@ -11,8 +11,9 @@ audio that arrives meanwhile waits and the frames catch up after it.
 - ``reply.text``: new text of the reply (``delta``).
 - ``audio``: 48 kHz float audio of one dots patch (160 ms).
 - ``yield``: the user cut in; the talker stopped. The frontend drops audio it has not played.
-- ``reply.done``: the reply ended (``reason`` eos, yield, next_reply or session_end) with its ``text``.
+- ``reply.done``: the reply ended (``reason`` eos, yield, next_reply, tool_rejected or session_end) with its ``text``.
 - ``tool_call``: a ``<tool_call>`` (``name``, ``arguments``, raw ``text``).
+- ``tool_call.rejected``: an invalid generated call was discarded (``reason``, ``tokens``).
 """
 from __future__ import annotations
 
@@ -42,6 +43,12 @@ _FUNCTION = re.compile(r'<function=([^>]+)>(.*?)</function>', re.S)
 _PARAMETER = re.compile(r'<parameter=([^>]+)>(.*?)</parameter>', re.S)
 
 
+class InvalidGeneratedToolCall(ValueError):
+    def __init__(self, message: str, *, reason: str = 'malformed_envelope', tokens: Optional[int] = None):
+        super().__init__(f'Invalid generated tool call: {message}')
+        self.reason, self.tokens = reason, tokens
+
+
 def parse_tool_call(text: str) -> dict:
     """``<tool_call><function=NAME><parameter=KEY>VALUE</parameter>...</function></tool_call>``, as MiMo writes it."""
     match = _FUNCTION.search(text)
@@ -55,24 +62,24 @@ def checked_tool_call(text: str, *, delegate_mode: Optional[str] = None) -> dict
     Values stay strings; checking them against the offered schemas is the client's job."""
     begin, end = '<tool_call>', '</tool_call>'
     if not text.startswith(begin) or not text.endswith(end):
-        raise ValueError('Invalid generated tool call: incomplete envelope')
+        raise InvalidGeneratedToolCall('incomplete envelope')
     body = text[len(begin):-len(end)].strip()
     match = _FUNCTION.fullmatch(body)
     if match is None or re.fullmatch(r'[^\s<>]+', match.group(1).strip()) is None:
-        raise ValueError('Invalid generated tool call: malformed function')
+        raise InvalidGeneratedToolCall('malformed function')
     arguments, previous = {}, 0
     payload = match.group(2)
     for parameter in _PARAMETER.finditer(payload):
         if payload[previous:parameter.start()].strip():
-            raise ValueError('Invalid generated tool call: malformed parameters')
+            raise InvalidGeneratedToolCall('malformed parameters')
         key, value = parameter.groups()
         key = key.strip()
         if re.fullmatch(r'[^\s<>]+', key) is None or key in arguments:
-            raise ValueError('Invalid generated tool call: malformed or duplicate parameter')
+            raise InvalidGeneratedToolCall('malformed or duplicate parameter')
         arguments[key] = value
         previous = parameter.end()
     if payload[previous:].strip():
-        raise ValueError('Invalid generated tool call: malformed parameters')
+        raise InvalidGeneratedToolCall('malformed parameters')
     name = match.group(1).strip()
     call = {'name': name, 'arguments': arguments}
     if name == 'delegate' and delegate_mode is not None:
@@ -88,11 +95,19 @@ def decode_tool_call_tokens(step, *, open_id: int, close_id: int, stop_ids, max_
     while last != close_id and len(call) < max_tokens:
         last = int(step(last))
         if last in forbidden:
-            raise ValueError('Invalid generated tool call: unexpected control boundary')
+            raise InvalidGeneratedToolCall('unexpected control boundary', reason='control_boundary', tokens=len(call))
         call.append(last)
     if last != close_id:
-        raise ValueError(f'Invalid generated tool call: exceeded {max_tokens} tokens without closing')
+        raise InvalidGeneratedToolCall(f'exceeded {max_tokens} tokens without closing',
+                                       reason='token_limit', tokens=len(call))
     return call
+
+
+def tool_recovery_ids(layout, tool_close: int, im_end: int) -> list[int]:
+    """Close the partial assistant message and give the Thinker a tool failure to read."""
+    return [tool_close, im_end] + layout.message_ids(
+        'tool', 'result failed\nThe generated tool call was invalid and was not executed. '
+        'Continue helping the user. If a tool is needed, generate a complete valid call.')
 
 
 class GraphedThinker:
@@ -412,6 +427,7 @@ class LiveDuplexSession(ReplyTiming):
         if system_ids is None and self.system_text is None:
             self.system_text = layout.system_text(mode, memories)
         self.system_tools = tools or mode == 'delegation'
+        self.tool_calls_enabled = bool(layout.tool_block(self.system_tools))
         self.system_ids = list(system_ids) if system_ids is not None else layout.system_ids(self.system_text, tools=self.system_tools)
         with torch.no_grad(), self._autocast():
             ids = torch.tensor(self.system_ids, device=self.device)
@@ -569,6 +585,23 @@ class LiveDuplexSession(ReplyTiming):
                     events += self._finish_reply(item[2])
         return events
 
+    def _reject_tool_call(self, reason: str, tokens: int) -> list[dict]:
+        # The sampled boundary or closing token has not entered the cache. Repair the message before the next frame.
+        self.pending.append(tool_recovery_ids(self.layout, self.tool_close, self.im_end))
+        self.replay = None
+        self.recent_users.clear()
+        self.recent.clear()
+        self.is_open = self.in_header = False
+        return self._finish_reply('tool_rejected') + [
+            {'type': 'tool_call.rejected', 'frame': self.f, 'reason': reason, 'tokens': tokens}]
+
+    def _reply_logits(self, hidden: torch.Tensor) -> torch.Tensor:
+        logits = self.causal.lm_head(hidden)
+        if self.tool_open is not None and not self.tool_calls_enabled:
+            # The checkpoint can select the tool marker even when its prompt has no tool definitions.
+            logits[..., self.tool_open] = float('-inf')
+        return logits
+
     def _step(self, user_frame: torch.Tensor) -> list[dict]:
         if getattr(self.model, 'interleave', None):
             from amphionlive1.interleave import step_interleaved
@@ -606,7 +639,7 @@ class LiveDuplexSession(ReplyTiming):
             pads = self.embed(torch.full((1, replayed), self.tok_pad, dtype=torch.long, device=device))
             self._run(pads, users, torch.ones(1, replayed, dtype=torch.bool, device=device))
         self.replay = None
-        logits = self.causal.lm_head(h)
+        logits = self._reply_logits(h)
         bias_open = self._bias_open(f)
         if self.start_pad_bias and bias_open and not self.is_open and not self.in_header:
             logits = logits.clone()
@@ -676,8 +709,8 @@ class LiveDuplexSession(ReplyTiming):
                 # a tool call is written below and its reply opens on the next frame. The talker pairs a first word
                 # with this frame's state, as training pairs it with the onset frame.
                 e = self.embed(torch.tensor([[previous]], device=device))
-                logits = self.causal.lm_head(self._run(e, torch.zeros_like(e),
-                                                       torch.zeros(1, 1, dtype=torch.bool, device=device))).clone()
+                word_hidden = self._run(e, torch.zeros_like(e), torch.zeros(1, 1, dtype=torch.bool, device=device))
+                logits = self._reply_logits(word_hidden).clone()
                 logits[..., self.tok_pad] = float('-inf')
                 first, self.in_header = int(logits.argmax()), False
                 tool_only = first == self.tool_open and self.tool_open is not None and \
@@ -731,21 +764,28 @@ class LiveDuplexSession(ReplyTiming):
                 e = self.embed(torch.tensor([[last]], device=device))
                 h = self._run(e, torch.zeros_like(e), torch.zeros(1, 1, dtype=torch.bool, device=device))
                 return int(self.causal.lm_head(h).argmax())
-            call = decode_tool_call_tokens(next_tool_token, open_id=token, close_id=self.tool_close,
-                                           stop_ids=(self.tok_pad, self.im_start, self.im_end),
-                                           max_tokens=self.max_tool_tokens)
-            text = mimo_decode(model, call, keep_special=True)
-            parsed = checked_tool_call(text, delegate_mode=getattr(self.layout, 'delegate_mode', None))
-            events.append({'type': 'tool_call', 'frame': f, 'text': text, **parsed})
-            token = call[-1]
-            if getattr(model, 'call_after_reply', False) and token == self.tool_close and \
-                    (self.reply is None or self.reply['ids'] or self.reply['text_finished']):
-                # A tool-only message ends with <|im_end|> written after the call (training's last out slot): the
-                # call's close goes in, and <|im_end|> is the next frame's input.
-                next_tool_token(token)
-                token, self.is_open = self.im_end, False
-            if self.reply is not None and not self.reply['ids']:
-                self._tell('next_patch', self.reply['rid'], f + 1 + self.speech_delay)
+            call = []
+            try:
+                call = decode_tool_call_tokens(next_tool_token, open_id=token, close_id=self.tool_close,
+                                               stop_ids=(self.tok_pad, self.im_start, self.im_end),
+                                               max_tokens=self.max_tool_tokens)
+                text = mimo_decode(model, call, keep_special=True)
+                parsed = checked_tool_call(text, delegate_mode=getattr(self.layout, 'delegate_mode', None))
+            except InvalidGeneratedToolCall as error:
+                tokens = error.tokens if error.tokens is not None else len(call)
+                events += self._reject_tool_call(error.reason, tokens)
+                token, fires = self.tok_pad, False
+            else:
+                events.append({'type': 'tool_call', 'frame': f, 'text': text, **parsed})
+                token = call[-1]
+                if getattr(model, 'call_after_reply', False) and token == self.tool_close and \
+                        (self.reply is None or self.reply['ids'] or self.reply['text_finished']):
+                    # A tool-only message ends with <|im_end|> written after the call (training's last out slot): the
+                    # call's close goes in, and <|im_end|> is the next frame's input.
+                    next_tool_token(token)
+                    token, self.is_open = self.im_end, False
+                if self.reply is not None and not self.reply['ids']:
+                    self._tell('next_patch', self.reply['rid'], f + 1 + self.speech_delay)
         self.prev = pad_after_yield(token, fires, self.tok_pad)
         self.consumed = fires
         if device.type == 'cuda':

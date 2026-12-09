@@ -1,9 +1,8 @@
-# V4.1 checkpoint-6000 with the selected trained V2 checkpoint-14000 Talker.
-# Download the COS weights/, checkpoint-6000-v4.1/ and talker-v2-14000/ into model_serving/.
+# Legacy LoRA Thinker with a text-conditioned Talker.
+# Paths are relative to model_serving/ when launching the server.
 mimo_path: weights/MiMo-V2.6-Distill-Qwen-9B
 encoder_path: weights/nemotron-3.5-asr-streaming-0.6b/nemotron-3.5-asr-streaming-0.6b.nemo
-dots_path: weights/dots.tts-soar
-encoder_prime_frames: 76
+dots_path: weights/paralinguistic-talker
 att_context_size:
 - 56
 - 1
@@ -12,6 +11,7 @@ fusion_window_frames: 37
 thinker_hidden_size: 4096
 header_frames: 0
 talker_number_words: true
-talker_from: talker-v2-14000
+talker_bridge: false
 thinker_base: pretrained
 speech_delay_frames: 1
+encoder_prime_frames: 76

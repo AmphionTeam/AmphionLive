@@ -83,6 +83,7 @@ def test_v3_rewrites_the_client_tool_wording():
 @pytest.mark.parametrize('path', CONTRACTS, ids=lambda path: path.name)
 def test_prompt_language_is_per_call_and_keeps_the_contract(path):
     session = object.__new__(layout.MimoSessionLayout)
+    session.training_prompts = False
     session.contract = layout.load_contract(path)
     session.assistant_instructions = 'Keep ticket #42.'
     session.qa_assistant_prompt = False

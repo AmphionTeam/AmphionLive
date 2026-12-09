@@ -80,7 +80,7 @@ from amphionlive1.tool_turn import tool_origin
 from amphionlive1.voice_clone import save_voice_sample
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_context, session_update
-from amphionlive1.checkpoint import validate_checkpoint
+from amphionlive1.checkpoint import use_release_training_prompts, validate_checkpoint
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
 from amphionlive1.talker import (
@@ -150,7 +150,8 @@ class BatchedServer:
         self.layout = MimoSessionLayout(tokenizer, self.contract,
                                         assistant_instructions=args.assistant_instructions,
                                         qa_assistant_prompt=args.qa_assistant_prompt,
-                                        memory_tool=getattr(args, 'memory_tool', False))
+                                        memory_tool=getattr(args, 'memory_tool', False),
+                                        training_prompts=use_release_training_prompts(self.model._causal().config, self.contract))
         self.instructions_sha256 = hashlib.sha256(args.assistant_instructions.encode()).hexdigest()
         print(f'[serve] frontend contract {self.contract["protocol"]} ({contract_path.name})', flush=True)
         framed, header = self.run['header_frames'], list(self.layout.header_ids)

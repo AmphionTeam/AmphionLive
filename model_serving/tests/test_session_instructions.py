@@ -1,13 +1,16 @@
 """session.start ``instructions``: a service call's store rules after the system prompt, as training writes a V1
 timeline's ``instructions`` (duplex_data.DuplexSessionBuilder.system_text)."""
+from pathlib import Path
 from types import SimpleNamespace
 
-from amphionlive1.layout import CONTRACT, MimoSessionLayout, frontend_system_text
+from amphionlive1.checkpoint import use_release_training_prompts
+from amphionlive1.layout import CONTRACT, SERVING_QA_PROMPT, MimoSessionLayout, frontend_system_text, load_contract, session_context
 
 
 def layout(assistant_instructions=''):
     s = MimoSessionLayout.__new__(MimoSessionLayout)
     s.contract, s.qa_assistant_prompt, s.assistant_instructions = CONTRACT, False, assistant_instructions
+    s.training_prompts = False
     return s
 
 
@@ -104,3 +107,62 @@ def test_without_delegate_drops_the_delegate_lines_of_the_v5_1_prompt():
         assert 'delegate' not in system and kept in system and 'Robot Yard' in system
         with_delegate, _, _ = session_context(s, {'session_tools': tools}, 'delegation', language, [])
         assert 'delegate' in with_delegate
+
+
+
+def training_layout(**kwargs):
+    path = Path(__file__).resolve().parents[1] / 'config/frontend_contract_v5_1.json'
+    return MimoSessionLayout(Template(), load_contract(path), training_prompts=True, **kwargs)
+
+
+def test_training_prompts_match_qa_tool_context():
+    qa = training_layout()
+    assert qa.system_text('qa') == qa.contract['qa_system_prompt']
+    assert qa.tool_block(False) is None
+
+    remembered = training_layout(qa_assistant_prompt=True, memory_tool=True)
+    existing = training_layout(qa_assistant_prompt=True, memory_tool=True)
+    existing.training_prompts = False
+    assert remembered.system_text('qa') == existing.system_text('qa')
+    assert [item['function']['name'] for item in remembered.tool_block(False)] == ['memory']
+
+
+def test_training_delegation_and_frontend_tools_use_their_base_prompt_and_scene_notes():
+    scene = 'The user is playing Robot Yard.'
+    s = training_layout()
+    assert s.system_text('delegation', [scene]) == frontend_system_text([scene], s.contract)
+    tool = {'name': 'move_robot', 'description': 'Move the robot.', 'parameters': {'type': 'object'}}
+    frame = {'session_tools': [tool], 'without_tools': ['delegate']}
+    prompt, tools, _ = session_context(s, frame, 'delegation', 'en', [scene])
+    assert prompt == s.contract['qa_unified_system_prompt'] + '\n\nSaved memories:\n- ' + scene
+    assert [item['function']['name'] for item in s.tool_block(tools)] == ['move_robot']
+
+
+def test_training_service_scene_uses_store_rules():
+    s = training_layout()
+    frame = {'instructions': RULES, 'base_prompt': False, 'session_tools': ORDER, 'without_tools': ['delegate']}
+    prompt, tools, _ = session_context(s, frame, 'delegation', 'zh', ['outside the scene'])
+    assert prompt == RULES
+    assert [item['function']['name'] for item in s.tool_block(tools)] == ['place_order']
+
+
+
+def test_released_prompt_defaults_use_checkpoint_shape_and_contract():
+    v51 = training_layout().contract
+    size_configs = [
+        (SimpleNamespace(model_type='qwen3', hidden_size=1024, num_hidden_layers=28,
+                         intermediate_size=3072, vocab_size=151936), True),
+        (SimpleNamespace(model_type='qwen3', hidden_size=2048, num_hidden_layers=28,
+                         intermediate_size=6144, vocab_size=151936), True),
+        (SimpleNamespace(model_type='qwen3', hidden_size=2560, num_hidden_layers=36,
+                         intermediate_size=9728, vocab_size=151936), True),
+        (SimpleNamespace(model_type='qwen3_5_text', hidden_size=4096, num_hidden_layers=32,
+                         intermediate_size=12288, vocab_size=248320), False),
+    ]
+    for config, matches in size_configs:
+        selected = use_release_training_prompts(config, v51)
+        assert selected == matches
+        assert not use_release_training_prompts(config, CONTRACT)
+        serving = MimoSessionLayout(Template(), v51, training_prompts=selected)
+        assert serving.system_text('qa') == (v51['qa_system_prompt'] if matches else SERVING_QA_PROMPT['en'])
+        assert serving.tool_block(False) is None
