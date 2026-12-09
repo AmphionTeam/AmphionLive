@@ -118,7 +118,7 @@ def measure(model, args, mode):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--config', default='config/model.h20-v4.1.yaml')
+    parser.add_argument('--config', default='config/model.finetuned-talker.yaml')
     parser.add_argument('--checkpoint', default='/data2/livecode-duplex/models/checkpoint-6000-v4.1')
     parser.add_argument('--output', default='bench.json')
     parser.add_argument('--context', type=int, default=512, help='synthetic KV slots already in the row')

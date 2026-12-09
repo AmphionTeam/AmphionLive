@@ -7,6 +7,16 @@ from pathlib import Path
 HF_FILES = ('lora.safetensors', 'audio_proj.safetensors', 'heads.safetensors')
 HF_MODEL = 'model.safetensors'
 HF_MODEL_INDEX = 'model.safetensors.index.json'
+RELEASE_FRONTEND_CONTRACT_SHA256 = '2d66759e17302a24a1e2e49dd340a1fed9862adac5d4de259932c68c8ecd57ab'
+# Released 0.6B, 1.7B and 4B Thinkers. The shape survives local renames and weight quantization.
+SMALL_RELEASE_THINKER_SHAPES = {(1024, 28, 3072), (2048, 28, 6144), (2560, 36, 9728)}
+
+
+def use_release_training_prompts(config, contract: dict) -> bool:
+    if contract.get('sha256') != RELEASE_FRONTEND_CONTRACT_SHA256 or getattr(config, 'model_type', None) != 'qwen3':
+        return False
+    shape = tuple(getattr(config, key, None) for key in ('hidden_size', 'num_hidden_layers', 'intermediate_size'))
+    return getattr(config, 'vocab_size', None) == 151936 and shape in SMALL_RELEASE_THINKER_SHAPES
 
 
 def checkpoint_files(checkpoint) -> tuple[str, str, str]:
@@ -61,7 +71,7 @@ def checkpoint_metadata(checkpoint) -> dict:
         # Defaults shared by the 1.0 Hub exports, including older exports without duplex_config.json.
         metadata = {
             'frontend_contract': 'frontend_contract_v5_1.json',
-            'frontend_contract_sha256': '2d66759e17302a24a1e2e49dd340a1fed9862adac5d4de259932c68c8ecd57ab',
+            'frontend_contract_sha256': RELEASE_FRONTEND_CONTRACT_SHA256,
             'header_frames': 0,
             'talker_number_words': True,
             'speech_delay_frames': 1,

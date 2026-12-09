@@ -43,6 +43,7 @@ class ControlledEngine:
 def test_account_qa_prompt_replaces_system_text_and_records_only_digest(tmp_path):
     async def check():
         layout = MimoSessionLayout.__new__(MimoSessionLayout)
+        layout.training_prompts = False
         layout.contract = CONTRACT
         layout.assistant_instructions, layout.qa_assistant_prompt, layout.header_ids = '', False, [7]
         layout.tokenizer = None

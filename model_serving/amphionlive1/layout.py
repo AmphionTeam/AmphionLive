@@ -212,13 +212,14 @@ class MimoSessionLayout:
     """MiMo chat pieces as the model reads them (thinking disabled), for one frontend contract."""
 
     def __init__(self, tokenizer, contract: Optional[dict] = None, *, assistant_instructions: str = '',
-                 qa_assistant_prompt: bool = False, memory_tool: bool = False):
+                 qa_assistant_prompt: bool = False, memory_tool: bool = False, training_prompts: bool = False):
         if not isinstance(assistant_instructions, str) or len(assistant_instructions) > 4000:
             raise ValueError('assistant instructions must be at most 4000 characters')
         self.tokenizer = tokenizer
         self.contract = contract or CONTRACT
         self.assistant_instructions = assistant_instructions.strip()
         self.qa_assistant_prompt = bool(qa_assistant_prompt)
+        self.training_prompts = training_prompts
         self.frontend_tools = [
             tool for tool in _frontend_tools(self.contract)
             if memory_tool or tool['function']['name'] != 'memory'
@@ -237,6 +238,15 @@ class MimoSessionLayout:
     def ids(self, text: str) -> list[int]:
         return self.tokenizer(text, add_special_tokens=False).input_ids
 
+    def _training_system_text(self, mode: str, memories, without_delegate: bool) -> str:
+        qa = self.contract['qa_system_prompt']
+        tool_qa = self.contract.get('qa_unified_system_prompt', qa)
+        if mode == 'qa':
+            return qa
+        base = frontend_system_text(memories, self.contract)
+        # Frontend-only calls use the direct-answer prompt with their own scene notes.
+        return tool_qa + base[len(self.contract['system_prompt']):] if without_delegate else base
+
     def system_text(self, mode: str, memories=(), *, language: str = 'en', account_instructions: str = '',
                     instructions: str = '', base_prompt: bool = True, without_delegate: bool = False) -> str:
         """``instructions``: a session's own operator rules (a service-call store's role, menu and policy). Training
@@ -248,7 +258,9 @@ class MimoSessionLayout:
             return f'{frontend_system_text(memories, self.contract)}\n\n{instructions}' if base_prompt else instructions
         if language not in ('en', 'zh'):
             raise ValueError('prompt_language must be en or zh')
-        if mode == 'qa' and not self.qa_assistant_prompt:
+        if self.training_prompts and (mode == 'delegation' or not self.qa_assistant_prompt):
+            base = self._training_system_text(mode, memories, without_delegate)
+        elif mode == 'qa' and not self.qa_assistant_prompt:
             base = SERVING_QA_PROMPT[language]
         else:
             base = frontend_system_text(memories, self.contract)

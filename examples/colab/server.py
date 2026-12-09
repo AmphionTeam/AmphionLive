@@ -35,7 +35,7 @@ def launch(size, fp16, quantize_thinker=False):
             "--max-sessions", "1", "--max-slots", "2048" if small else "4096", "--talker-procs", "1",
             "--batched-dots", "--batched-dit", "--dit-rows", "1", "--dit-patches", "32" if small else "64",
             "--talker-cache-prefix", "--warmup-patches", "4", "--cpu-threads", "2",
-            "--qa-assistant-prompt", "--no-greeting", "--yield-threshold", "0.005", "--force-result-after", "1"]
+            "--no-greeting", "--yield-threshold", "0.005", "--force-result-after", "1"]
     if size == "9B":
         args += ["--prefill-chunk", "64"]
     if small:
