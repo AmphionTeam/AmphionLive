@@ -79,10 +79,7 @@ appears as soon as it is available. Try steering the snake, then ask by voice to
 The agent edits the same project within that call. Each new Chat starts a fresh project, including
 for returning visitors. The local web host keeps these folders under `~/AmphionLive/Call Projects/`.
 
-The FourHz public demo gives each call three minutes. Its hosted gateway advertises call previews
-in `session.ready` with `fourhz_local_preview`. The browser uses the authenticated
-`/demo/call-session` and per-project preview endpoints on that deployment. The local web host serves
-the preview directly from the coding agent's project folder.
+Calls have no time limit by default, including on self-hosted deployments. The timer shows elapsed time.
 
 For hosted workers with voice delegation already installed, build the progress update from
 the worker image you currently serve. The backend schedules its first activity report after
@@ -142,10 +139,9 @@ reloads the page, so it is unavailable during a call. Product and host names (Am
 Pi, Claude Code, Codex CLI, DSH) are never translated.
 
 Under **Scenes**, a source checkout includes **fourhz.ai**,
-**Robot Yard**, **Voice Cloning** and **Blank project**. All four can be
-previewed as soon as the page starts. With an AmphionLive model server, voice can browse
-fourhz.ai (a copy of 4Hz's site: its products, pricing and the API docs of each product, 32 pages it
-can open, read and search) and play Robot Yard using their built-in tools. On Voice Cloning, ask for one of
+**Robot Yard**, **Voice Cloning** and **Blank project**. You can preview all four as soon as the page starts.
+With an AmphionLive model server, you can use voice to open, read and search the browsing scene's
+32 pages of product information, pricing and API documentation, or play Robot Yard. On Voice Cloning, ask for one of
 its voices by name or by its place on the list ("use President A's voice", "the first one"): the call speaks in
 it from the next reply, and "go back to your own voice" returns to the default. The blank project is a
 working copy in `~/AmphionLive/blank`, made from the starter the first time it is shown: with Delegation

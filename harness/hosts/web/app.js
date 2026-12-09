@@ -25,7 +25,7 @@ import {rememberMode, restoreMode} from './mode-prefs.js';
 import {language, messages, mountLanguageMenu, translatePage} from './i18n.js';
 import PAGE_TEXT from './locales/page.js';
 import APP_TEXT from './locales/app.js';
-import {configurePublicDemo, publicDemo, recordPublicEvent} from './public-demo.js';
+import {configurePublicDemo, publicDemo, recordPublicEvent, timedDemo} from './public-demo.js';
 import {mountSceneMenu, mountSceneTips, sceneGuide} from './scene-picker.js';
 import {loadReportSample, renderBenchmarks} from './info-report.js';
 import {createTrialLimit, FAREWELL_TIMEOUT_MS, TRIAL_FAREWELL, TRIAL_MS} from './trial-limit.js';
@@ -2458,7 +2458,7 @@ function connect(current, credential) {
     if (current.queuedSince && $('vibrate').checked) navigator.vibrate?.([120, 80, 120]);
     current.queuedSince = 0;
     current.readyAt ??= Date.now(); // a scene switch keeps the call's clock running
-    if (publicDemo) {
+    if (timedDemo) {
       current.trialLimit ??= createTrialLimit({startedAt: current.readyAt, expire: () => finishPublicTrial(current)});
       tickTalking(current);
     }
@@ -3059,7 +3059,7 @@ function resetTalking() {
   captionsFollow = true;
   renderCallScene();
   $('latestCaption').hidden = true;
-  $('timer').textContent = formatTime(publicDemo ? TRIAL_MS : 0);
+  $('timer').textContent = formatTime(timedDemo ? TRIAL_MS : 0);
   $('statsLine').textContent = tr('stats.empty');
   $('statsLine').hidden = !detailsOn;
   $('netHint').hidden = true;
@@ -3332,7 +3332,7 @@ function tickTalking(current) {
     return endCall('');
   if (current.readyAt) {
     const elapsed = now - current.readyAt;
-    $('timer').textContent = formatTime(publicDemo ? Math.ceil(Math.max(0, TRIAL_MS - elapsed) / 1000) * 1000 : elapsed);
+    $('timer').textContent = formatTime(timedDemo ? Math.ceil(Math.max(0, TRIAL_MS - elapsed) / 1000) * 1000 : elapsed);
   }
   for (const card of current.tasks.values()) if (card.live) card.elapsed.textContent = formatTime(now - card.started);
   updateNavCall();
@@ -4876,7 +4876,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v132';
+const WEB_VERSION = 'v133';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

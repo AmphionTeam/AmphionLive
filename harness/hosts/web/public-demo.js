@@ -1,6 +1,7 @@
 import {configureWorkspaces} from './workspace-preview.js';
 
 export const publicDemo = document.documentElement.hasAttribute('data-fourhz-public');
+export const timedDemo = publicDemo && document.documentElement.hasAttribute('data-three-minute-trial');
 
 export async function configurePublicDemo() {
   if (location.hostname === 'live.fourhz.ai') {
