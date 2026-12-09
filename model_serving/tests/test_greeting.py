@@ -29,7 +29,7 @@ def test_every_builtin_voice_has_all_fifteen_pre_rendered_clips(monkeypatch, lan
 
 @pytest.mark.parametrize('language,subdir', [('en', ''), ('zh', 'zh')])
 def test_recording_preserves_mic_and_greeting(tmp_path, monkeypatch, language, subdir):
-    reference = GREETING_DIR.parent / 'voices' / 'serena_en_ref_16k.wav'
+    reference = GREETING_DIR.parent / 'voices' / 'ts004-reference.wav'
     args = SimpleNamespace(no_greeting=False, greetings_dir=GREETING_DIR)
     monkeypatch.setattr('amphionlive1.greeting.random.randrange', lambda _: 0)
     sent = []
@@ -58,7 +58,7 @@ def test_recording_preserves_mic_and_greeting(tmp_path, monkeypatch, language, s
     assert event['type'] == 'session.greeting'
     assert 'audio' not in event
 
-    # A different file with the same name must never receive Serena's greeting.
+    # A different file with the same name must never receive the bundled voice's greeting.
     different = Path(tmp_path / reference.name)
     different.write_bytes(b'different speaker')
     assert choose_greeting(GREETING_DIR, different, language) is None

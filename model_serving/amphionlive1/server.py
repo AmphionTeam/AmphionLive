@@ -10,7 +10,7 @@ encoder's chunk step too (``live_encoder``): on an A800 a frame costs ~30 ms; do
 own process.
 
 Client to server:
-  {"type": "session.start", "mode": "qa" | "delegation", "memories": ["..."], "voice": "serena"}   first message
+  {"type": "session.start", "mode": "qa" | "delegation", "memories": ["..."]}   first message, voice is optional
                          (optional "decode": {"start_pad_bias", "bias_window", "yield_window", "yield_threshold",
                                               "yield_readout", "min_user_speech_frames", "yield_speech_grace_frames",
                                               "yield_null_logit_penalty", "force_reply_after", "force_yield_after",
@@ -631,7 +631,7 @@ def main():
     ap.add_argument('--config', default=str(DEFAULT_CONFIG), help='base model paths and architecture (config/model.yaml)')
     ap.add_argument('--host', default='127.0.0.1')
     ap.add_argument('--port', type=int, default=8765)
-    ap.add_argument('--voice-ref', default=str(VOICES_DIR / 'serena_en_ref_16k.wav'),
+    ap.add_argument('--voice-ref', default=str(VOICES_DIR / 'ts004-reference.wav'),
                     help='default voice: a reference recording')
     ap.add_argument('--clones-dir', default=str(REPO_ROOT / 'runs/voice-clones'),
                     help='where session.start voice_sample recordings are saved as Talker references (voice cloning)')

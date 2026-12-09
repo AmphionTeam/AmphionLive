@@ -166,7 +166,7 @@ Then load the plugin into your agent as its guide says. To use AmphionLive-1.0, 
 and point the voice config at it:
 
 ```json
-{"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765", "voice": "serena"}}
+{"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765"}}
 ```
 
 The [full install guide](docs/get-started/from-source.md) has per-host setup and verification steps.
