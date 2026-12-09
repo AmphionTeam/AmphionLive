@@ -85,9 +85,8 @@ AmphionLive is an open stack for full-duplex voice agents:
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="docs/get-started/hosts/dsh.md"><img src="harness/hosts/web/info-assets/dsh.png" alt="AmphionLive voice controls in a DeepSeek Harness session" width="100%"></a><br>
-      DeepSeek Harness · In-session voice<br>
-      <a href="docs/get-started/hosts/dsh.md">▶ Watch the DSH plugin video demo</a>
+      <img src="harness/hosts/web/info-assets/dsh.png" alt="AmphionLive voice controls in a DeepSeek Harness session" width="100%"><br>
+      DeepSeek Harness · In-session voice
     </td>
     <td width="50%" valign="top">
       <img src="harness/hosts/web/info-assets/pi.png" alt="An active AmphionLive voice session in the Pi terminal" width="100%"><br>

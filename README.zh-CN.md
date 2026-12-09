@@ -63,9 +63,8 @@ AmphionLive 是一套开源的全双工语音智能体方案：
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <a href="docs/get-started/hosts/dsh.md"><img src="harness/hosts/web/info-assets/dsh.png" alt="DeepSeek Harness 会话中的 AmphionLive 语音控件" width="100%"></a><br>
-      DeepSeek Harness · 会话内语音<br>
-      <a href="docs/get-started/hosts/dsh.md">▶ 观看 DSH 插件视频演示</a>
+      <img src="harness/hosts/web/info-assets/dsh.png" alt="DeepSeek Harness 会话中的 AmphionLive 语音控件" width="100%"><br>
+      DeepSeek Harness · 会话内语音
     </td>
     <td width="50%" valign="top">
       <img src="harness/hosts/web/info-assets/pi.png" alt="Pi 终端中正在进行的 AmphionLive 语音会话" width="100%"><br>
