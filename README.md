@@ -5,11 +5,9 @@
 [![][hf-shield]][hf-link]
 [![EmiliaDuplex dataset][dataset-shield]][dataset-link]
 [![AmphionLive Tech Report on arXiv][report-shield]][report-link]
-[![][license-shield]][license-link]
+[![Discord | Amphion][discord-shield]][discord-link]
 
 **English** · [中文](./README.zh-CN.md)
-
-[![Discord][discord-shield]][discord-link]
 
 [<img src="https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&amp;labelColor=000000" width="193" height="23" alt="Experience it Live | Fourhz.ai">][live-link]
 
@@ -289,11 +287,9 @@ own license. The Google Sans and Barlow wordmark fonts use the SIL Open Font Lic
 
 [amphion-link]: https://github.com/open-mmlab/Amphion
 [discord-link]: https://discord.com/invite/drhW7ajqAG
-[discord-shield]: https://img.shields.io/badge/Discord-5865F2?style=flat-square&logo=discord&logoColor=white
+[discord-shield]: https://img.shields.io/badge/Discord-Amphion-5865F2?style=flat-square&labelColor=000000&logo=discord&logoColor=white
 [pi-link]: https://www.npmjs.com/package/@earendil-works/pi-coding-agent
-[license-link]: ./LICENSE
 [live-link]: https://amphionlive.github.io/
-[license-shield]: https://img.shields.io/badge/License-Apache_2.0-58a6ff?style=flat-square&labelColor=000000
 [hf-link]: https://huggingface.co/AmphionLive
 [hf-shield]: https://img.shields.io/badge/Hugging_Face-AmphionLive-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white
 [dataset-link]: https://huggingface.co/datasets/AmphionLive/EmiliaDuplex
