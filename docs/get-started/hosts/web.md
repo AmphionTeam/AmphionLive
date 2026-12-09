@@ -168,9 +168,10 @@ AmphionLive; its server is kept apart in `~/.config/livecode/web.json`, with its
 `LIVECODE_AMPHIONLIVE_API_KEY`. Without the Local setup link, or on the hosted page, a click shows
 how to set them up instead.
 
-A call with no backend uses the Q&A prompt and keeps the page tools. The default prompt asks the
-assistant to introduce itself as AmphionLive in English or Chinese when asked its name, including
-after an interruption. The page omits the `delegate` tool in this mode.
+Tool-free Q&A uses the frontend tool instructions with the backend delegation rules removed.
+Its tool list is empty. The prompt includes the AmphionLive name rule and guidance for submitted
+text. When page tools are enabled without a connected backend, the browser registers the page
+tools and omits `delegate`.
 
 A network that cannot reach the server directly can use a tunnel to the gateway, giving the
 tunnel's local address (for example `ws://127.0.0.1:18765/v1/realtime`) instead. Calls made with

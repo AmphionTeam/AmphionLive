@@ -72,13 +72,16 @@ SERVING_IDENTITY = {
     'zh': '你是 AmphionLive，一个由安菲翁科技开发的全双工语音智能体。',
 }
 # Q&A mode's whole prompt, in place of the bundled qa_system_prompt.
-SERVING_QA_PROMPT = {
-    'en': 'You are AmphionLive, a voice assistant developed by Amphion Team. '
-          'You talk with the user and answer their questions directly.\n'
-          'Whenever the caller asks your name or who you are, including after an interruption, '
-          'introduce yourself with “My name is AmphionLive” in English or “我叫AmphionLive” in Chinese.',
-    'zh': '你是 AmphionLive，一个由安菲翁科技开发的语音助手。你与用户交谈，直接回答用户的问题。\n'
-          '对方问你叫什么名字或你是谁时，即使是中途打断，也用第一人称报出名字，中文回答“我叫AmphionLive”，英文回答“My name is AmphionLive”。',
+# The name and submitted-text notes used with the frontend tool rules.
+SERVING_QA_MEMORIES = {
+    'en': (
+        'Whenever the caller asks your name or who you are, including after an interruption, introduce yourself with “My name is AmphionLive” in English or “我叫AmphionLive” in Chinese.',
+        'Treat submitted text as a new user turn. Use the preceding request and give the full result. Translate, summarize or rewrite directly. Read app help only for a question about using this app. If the task is unclear, ask what to do with the text.',
+    ),
+    'zh': (
+        '对方问你叫什么名字或你是谁时，即使是中途打断，也用第一人称报出名字，中文回答“我叫AmphionLive”，英文回答“My name is AmphionLive”。',
+        '用户发来的文字是新的对话输入。结合之前说好的任务，直接给出完整结果。翻译、总结和改写由你直接完成。只有用户询问本应用如何使用时才查帮助。如果任务不明确，简短询问要怎么处理。',
+    ),
 }
 
 
@@ -106,6 +109,19 @@ def without_delegate_prompt(prompt: str, language: str) -> str:
 def saved_memories_block(notes: list[str]) -> str:
     """The notes saved before the session, as the prompt lists them; empty when there are none."""
     return 'Saved memories:\n' + '\n'.join(f'- {note}' for note in notes) if notes else ''
+
+
+def _with_serving_identity(prompt: str, language: str) -> str:
+    """Use the AmphionLive identity in place of the bundled opening role sentence."""
+    _, _, remainder = prompt.partition('。' if language == 'zh' else '.')
+    return SERVING_IDENTITY[language] + remainder
+
+
+SERVING_QA_PROMPT = {
+    language: (_with_serving_identity(without_delegate_prompt(prompt, language), language)
+               + '\n\n' + saved_memories_block(SERVING_QA_MEMORIES[language]))
+    for language, prompt in V5_1_DELEGATION_PROMPTS.items()
+}
 
 
 def frontend_system_text(memories=(), contract: Optional[dict] = None) -> str:
@@ -246,9 +262,7 @@ class MimoSessionLayout:
                 if original not in CHINESE_SYSTEM_PROMPTS:
                     raise ValueError('no Chinese translation for this checkpoint system prompt')
                 base = CHINESE_SYSTEM_PROMPTS[original] + base[len(original):]
-            # Replace the bundled prompt's opening role sentence, which may still name LiveCode.
-            _, _, remainder = base.partition('。' if language == 'zh' else '.')
-            base = SERVING_IDENTITY[language] + remainder
+            base = _with_serving_identity(base, language)
         guidelines = '\n\n'.join(text for text in (self.assistant_instructions, account_instructions) if text)
         return base + ('\n\nConversation guidelines:\n' + guidelines if guidelines else '')
 
