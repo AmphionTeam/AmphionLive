@@ -15,7 +15,7 @@ import {withUserTexts} from './paste-refs.js';
 import {icon, mountIcons} from './ui-icons.js';
 import {WorkspacePreview, answerFromSite, canAddWorkspaces, configureWorkspaces, demoAutoApproves, demoHasPageTools, demoIsGame, demoRank, demoReadOnly,
   demoSessionTools, demoVoiceInstructions, demoWorkspace, demoWorkspaces, loadDemoWorkspaces, localWorkspaces, reloadDemoWorkspaces,
-  runDemoTool, siteAnswerAlreadySpoken, siteCaption, workspaceRunsTools, workspacesNeedAccount} from './workspace-preview.js';
+  resolveCallPreview, runDemoTool, siteAnswerAlreadySpoken, siteCaption, workspaceRunsTools, workspacesNeedAccount} from './workspace-preview.js';
 import {MAX_SECONDS as CLONE_MAX_SECONDS, cloneWavUrl, forgetClone, loadClone, prepareSample, recordSample, saveClone}
   from './voice-clone.js';
 import {KIND_TITLE, SERVICE_WITHOUT_TOOLS, ServiceBackend, loadServiceCalls, renderPromptView, renderStoreCard,
@@ -2409,9 +2409,12 @@ function connect(current, credential) {
   // The agent on this computer keeps its tasks by call, across reconnects (local-agents.mjs); no gateway links it.
   if (current.computer?.kind === 'local') current.localCall ??= crypto.randomUUID();
   const added = sessionHooks.map(hook => hook(current.plan, current) ?? {});
-  const workspace = publicDemo ? current.plan.target.workspace?.name : undefined;
+  if (publicDemo && current.plan.target.kind === 'plain' && current.computer?.kind === 'server') {
+    current.requestedProject ??= 'blank-' + crypto.randomUUID().replaceAll('-', '');
+  }
+  const workspace = publicDemo ? current.plan.target.workspace?.name ?? current.requestedProject : undefined;
   const session = new DuplexSession({url: url.href, credential, playbackEdits: true, voice: cloning ? 'serena' : current.voice, mode: current.sessionMode, promptLanguage: current.promptLanguage,
-    extras: Object.assign({decode: INTERRUPTION, ...(workspace ? {demo_workspace: workspace} : {})}, ...added.map(part => part.extras ?? {})), query: Object.assign({}, ...added.map(part => part.query ?? {})),
+    extras: Object.assign({decode: INTERRUPTION, ...(publicDemo ? {fourhz_preview_capable: true} : {}), ...(workspace ? {demo_workspace: workspace} : {})}, ...added.map(part => part.extras ?? {})), query: Object.assign({}, ...added.map(part => part.query ?? {})),
     voiceSample: cloning ? cloning.pcm : '',
     agentId: current.computer?.kind === 'local' ? undefined : current.computer?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
     memories: current.plan.memories, tools: current.tools, instructions: current.plan.instructions,
@@ -2446,6 +2449,8 @@ function connect(current, credential) {
   });
   session.on('ready', info => {
     if (!mine()) return;
+    current.previewProject = info.fourhz_local_preview === true ? current.requestedProject : undefined;
+    if (current.previewProject) void resolveCallPreview(current.previewProject, '').catch(() => {});
     current.userCaptions = info.user_asr !== false;
     current.audio.setPrime?.(info.audio_prime_ms);
     clearTimeout(current.queueTimer);
@@ -2453,7 +2458,10 @@ function connect(current, credential) {
     if (current.queuedSince && $('vibrate').checked) navigator.vibrate?.([120, 80, 120]);
     current.queuedSince = 0;
     current.readyAt ??= Date.now(); // a scene switch keeps the call's clock running
-    if (publicDemo) current.trialLimit ??= createTrialLimit({startedAt: current.readyAt, expire: () => finishPublicTrial(current)});
+    if (publicDemo) {
+      current.trialLimit ??= createTrialLimit({startedAt: current.readyAt, expire: () => finishPublicTrial(current)});
+      tickTalking(current);
+    }
     // Someone who went to another page while it connected stays there; the call waits in Chat.
     if (view === 'busy' || view === 'talking') show('talking');
     else current.screen = 'talking';
@@ -3061,7 +3069,7 @@ function resetTalking() {
 function renderSceneTips() {
   const scene = call?.service?.kind ?? call?.plan.target.workspace?.name ?? 'normal';
   $('sceneTip').classList.toggle('scene-tip-centered', scene === 'normal');
-  showTips(call && sceneTipsOn ? sceneGuide(scene, promptLanguageChoice())?.tips : undefined);
+  showTips(call && sceneTipsOn ? sceneGuide(scene, promptLanguageChoice(), Boolean(call.computer))?.tips : undefined, call);
 }
 
 /** The parts of the call view that follow its scene, drawn again when the call moves to another (switchScene). */
@@ -3088,7 +3096,7 @@ function renderCallScene() {
   previewOn = previewFull = false;
   selectPane($('callPreview'), 'preview', available ? preview : undefined, $('callTabs'));
   if (call) renderConfiguration($('callConfig'), call.plan.target);
-  setPreviewMode(available && ['demo', 'local'].includes(call.plan.target.kind));
+  setPreviewMode(available && (target?.callProject || ['demo', 'local'].includes(call.plan.target.kind)));
 }
 
 /**
@@ -3382,6 +3390,51 @@ function tickTalking(current) {
 
 const TASK_STATUS = {running: tr('tasksTab.running'), needs_confirm: tr('tasks.waitingConfirm'), done: tr('task.done'), failed: tr('task.failed'), stopped: tr('task.stopped')};
 
+/** A background build can open Blank before its first page, without reconnecting the call. */
+function watchCallProject(current, card, files) {
+  if (current.previewWatch || (current.agent?.callProject && card.status !== 'done')) return;
+  const name = current.previewProject;
+  const prefix = 'amphion-demo-workspaces/' + name + '/';
+  const reported = (files ?? []).map(f => String(f.path ?? '')).find(path => /\.html?$/i.test(path));
+  const entry = reported?.split(prefix).at(-1) ?? '';
+  const watch = async () => {
+    try {
+      while (call === current && current.previewProject === name) {
+        const result = await resolveCallPreview(name, entry).catch(() => undefined);
+        if (call !== current || current.previewProject !== name || current.plan.target.kind !== 'plain') break;
+        if (result?.ticket) {
+          const project = current.agent?.callProject ?? {name, title: 'Blank Project', source: 'call',
+            kind: 'build', live: true, pages: [], tools: []};
+          project.previewTicket = result.ticket;
+          current.agent = {...current.agent, callProject: project};
+          const open = () => {
+            if (call !== current || current.previewProject !== name || current.plan.target.kind !== 'plain') return;
+            if (preview.workspace !== project) preview.attach(project, result.entry ?? '');
+            else if (result.entry && !preview.page) preview.goTo(result.entry);
+            $('previewToggle').hidden = false;
+            selectPane($('callPreview'), 'preview', preview, $('callTabs'));
+            setPreviewMode(true, false);
+          };
+          if (!card.previewed) {
+            open();
+            card.previewed = true;
+            const reopen = node('button', 'task-more', tr('preview.show'));
+            reopen.type = 'button';
+            reopen.addEventListener('click', open);
+            card.el.append(reopen);
+          }
+          break;
+        }
+        if (!card.live) break;
+        await new Promise(resolve => setTimeout(resolve, 900));
+      }
+    } finally {
+      current.previewWatch = undefined;
+    }
+  };
+  current.previewWatch = watch();
+}
+
 function renderTask(current, t) {
   const summary = typeof t.summary === 'string' ? t.summary.trim() : '';
   const detailText = typeof t.detail === 'string' ? t.detail.trim() : '';
@@ -3470,7 +3523,26 @@ function renderTask(current, t) {
   if (current.confirming?.task_id === t.task_id && status !== 'needs_confirm') closeSheet(null);
   scrollCaptions();
   // A page the backend just finished building: show it (once per task), with the orb in the corner.
-  if (status === 'done' && built && preview.active && !card.previewed) {
+  if (current.previewProject && !card.previewed && (live || status === 'done')) {
+    watchCallProject(current, card, t.files ?? card.activity.files);
+  } else if ((live || status === 'done') && t.preview && current.localCall && current.plan.target.kind === 'plain' && !card.previewed) {
+    const localCall = current.localCall;
+    const open = () => {
+      if (call !== current || current.localCall !== localCall || !preview.showCallProject(t.preview)) return false;
+      $('previewToggle').hidden = false;
+      selectPane($('callPreview'), 'preview', preview, $('callTabs'));
+      setPreviewMode(true, false);
+      return true;
+    };
+    if (open()) {
+      current.agent = {...current.agent, callProject: preview.workspace};
+      card.previewed = true;
+      const reopen = node('button', 'task-more', tr('preview.show'));
+      reopen.type = 'button';
+      reopen.addEventListener('click', open);
+      card.el.append(reopen);
+    }
+  } else if (status === 'done' && built && preview.active && preview.workspace.source !== 'call' && !card.previewed) {
     card.previewed = true;
     preview.refresh({reloadPage: true});
     setPreviewMode(true);
@@ -4804,7 +4876,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v131';
+const WEB_VERSION = 'v132';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

@@ -102,6 +102,10 @@ const BUILT_PAGE_TOOLS = 'When the page in the preview has tools of its own (a g
 /** Workspaces reset since their page last loaded: what that page saved in the browser is cleared on next load. */
 const resetSince = new Set();
 
+export function resolveCallPreview(name, entry = '') {
+  return getJson('/demo/workspaces/' + encodeURIComponent(name) + '/preview?entry=' + encodeURIComponent(entry));
+}
+
 /** Asks the server for its demo workspaces; resolves quietly to "none" anywhere else. */
 export async function loadDemoWorkspaces() {
   try {
@@ -187,12 +191,12 @@ export function demoReadOnly() {
 
 /** The demo workspace a computer works in, if it is one. */
 export function demoWorkspace(agent) {
-  return agent?.workspace ? demo?.byName.get(agent.workspace) : undefined;
+  return agent?.callProject ?? (agent?.workspace ? demo?.byName.get(agent.workspace) : undefined);
 }
 
 /** Whether the demo server approves this computer's confirmations without asking (its demo agents only). */
 export function demoAutoApproves(agent) {
-  return Boolean(demo?.autoApprove && demoWorkspace(agent));
+  return Boolean(demo?.autoApprove && !agent?.callProject && demoWorkspace(agent));
 }
 
 /** Scene context belongs to the page. Older catalogs also contain routing advice for page-only calls. */
@@ -465,7 +469,7 @@ function callPage(frame, call) {
   if (!frame?.contentWindow || !frame.getAttribute('src')) return Promise.resolve({ok: false, error: 'the page is not open'});
   const id = `g${++pageCalls}`;
   const ask = () => frame.contentWindow?.postMessage({type: 'amphion.tool', id, name: call.name, arguments: call.arguments ?? {}},
-    transport.previewUrl ? '*' : demo.origin);
+    frame.hasAttribute('sandbox') ? '*' : demo.origin);
   const deadline = Date.now() + 3 * PAGE_TIMEOUT_MS;
   return new Promise(resolve => {
     let timer;
@@ -639,21 +643,49 @@ export class WorkspacePreview {
 
   /** Shows the workspace of `agent`; hides the view when it is not a demo workspace. Returns whether shown. */
   show(agent) {
-    const workspace = demoWorkspace(agent);
+    return this.attach(demoWorkspace(agent));
+  }
+
+  /** A verified result from this computer's coding agent. Only the server-chosen call folder is addressable. */
+  showCallProject(result) {
+    if (!demo || !/^blank-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(result?.workspace)) return false;
+    const entry = result.entry;
+    if (entry !== '' && (typeof entry !== 'string' || !/\.html?$/i.test(entry) || /[\\?#%]/.test(entry)
+        || entry.split('/').some(part => !part || part.startsWith('.')) || !/^[a-f0-9]{16}$/.test(result.revision))) return false;
+    if (this.workspace?.name === result.workspace) {
+      if (entry && entry !== this.page) this.goTo(entry);
+      else void this.poll();
+      return true;
+    }
+    const blank = demo.byName.get('blank');
+    if (!blank) return false;
+    return this.attach({...blank, name: result.workspace, source: 'call', tools: [], live: true}, entry);
+  }
+
+  attach(workspace, page = '') {
     if (workspace && workspace === this.workspace) return true;
     this.hide();
     if (!workspace) return false;
-    Object.assign(this, {workspace, version: undefined, pageVersion: undefined, navSeq: undefined, page: '',
+    Object.assign(this, {workspace, version: undefined, pageVersion: undefined, navSeq: undefined, page,
       files: [], texts: new Map(),
       changed: new Map(), unseen: new Set(), file: undefined});
     this.root.hidden = false;
     // Starters can be put back where each account has its own copy (live); a person's own folder never is.
-    this.resetButton.hidden = (demoReadOnly() && !workspace.live) || workspace.source === 'local';
+    this.resetButton.hidden = (demoReadOnly() && !workspace.live) || workspace.source === 'local' || workspace.source === 'call';
+    if (workspace.source === 'call' || transport.publicDemo) {
+      this.frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-downloads');
+    } else this.frame.removeAttribute('sandbox');
     this.frame.title = workspace.title;
     this.showSources(false);
-    this.openLink.href = this.pageUrl('');
+    this.openLink.href = this.pageUrl(page);
     this.status('');
-    this.refresh({reloadPage: true, fresh: resetSince.has(workspace.name)});
+    if (workspace.source === 'call' && page) this.loadPage();
+    if (workspace.source === 'call' && !page) {
+      this.frame.srcdoc = language === 'zh-CN' ? '<p>Blank Project · 等待后台写入第一页…</p>'
+        : '<p>Blank Project · Waiting for the first page…</p>';
+      this.openLink.removeAttribute('href');
+    }
+    this.refresh({reloadPage: workspace.source !== 'call', fresh: resetSince.has(workspace.name)});
     // A folder on this computer changes as someone works in it (a coding agent, an editor): follow it like a demo's.
     if (!demoReadOnly() || workspace.live) this.timer = setInterval(() => this.poll(), POLL_MS);
     return true;
@@ -667,6 +699,7 @@ export class WorkspacePreview {
     this.root.hidden = true;
     this.sources.hidden = true;
     this.frame.removeAttribute('src');
+    this.frame.removeAttribute('srcdoc');
     this.captionLine.textContent = '';
   }
 
@@ -683,7 +716,7 @@ export class WorkspacePreview {
       // The page's own saves (a to-do it just added) show in the file tabs but do not reload it.
       const outside = this.pageVersion !== undefined && pageVersion !== this.pageVersion;
       this.pageVersion = pageVersion;
-      if (version !== this.version) await this.refresh({reloadPage: outside, announce: outside});
+      if (version !== this.version || (workspace.source === 'call' && !this.page)) await this.refresh({reloadPage: outside, announce: outside});
     } catch {
       // A missed poll is retried on the next tick.
     }
@@ -714,7 +747,12 @@ export class WorkspacePreview {
       for (const path of this.unseen) if (!texts.has(path) && !files.some(f => f.path === path)) this.unseen.delete(path);
       Object.assign(this, {files, texts, version: listing.version});
       if (workspace.kind === 'build') await this.readTools(workspace, files, texts);
-      if (reloadPage) this.loadPage(fresh);
+      if (workspace !== this.workspace) return;
+      if (workspace.source === 'call' && !this.page) {
+        const first = await resolveCallPreview(workspace.name);
+        if (workspace !== this.workspace) return;
+        if (first?.entry) this.goTo(first.entry);
+      } else if (reloadPage) this.loadPage(fresh);
       if (announce && edited.length) {
         this.status(t('status.edited', {time: new Date().toLocaleTimeString(language, {hour12: false}),
           files: edited.join(t('list.separator'))}));
@@ -755,6 +793,7 @@ export class WorkspacePreview {
     if (!url.searchParams.has('lang')) url.searchParams.set('lang', language === 'zh-CN' ? 'zh' : 'en');
     const path = url.pathname + url.search + url.hash;
     this.frame.src = fresh && !transport.previewUrl ? `${demo.origin}/__reset?next=${encodeURIComponent(path)}` : url.origin + path;
+    this.frame.removeAttribute('srcdoc');
     this.frame.dataset.loading = '1';
     this.openLink.href = this.pageUrl(this.page);
   }

@@ -7,24 +7,34 @@ export async function configurePublicDemo() {
     const response = await fetch('/user/bootstrap', {method: 'POST', credentials: 'same-origin', cache: 'no-store'});
     if (!response.ok) throw new Error('Could not connect. Please reload and try again.');
   }
-  let session;
-  let pending;
-  const prepare = async () => {
-    if (session?.expires > Date.now() / 1000 + 60) return;
-    pending ??= fetch('/demo/session', {method: 'POST', credentials: 'same-origin',
-      headers: {'Content-Type': 'application/json'}, body: '{}'}).then(async response => {
-      if (!response.ok) throw new Error('Could not open scene workspace');
-      session = await response.json();
-    }).finally(() => { pending = undefined; });
-    await pending;
-  };
+  // The deployment issues separate credentials for named scenes and per-call projects.
+  const tickets = new Map();
+  const pending = new Map();
+  async function ticket(endpoint) {
+    const cached = tickets.get(endpoint);
+    if (cached?.expires > Date.now() / 1000 + 60) return cached;
+    if (!pending.has(endpoint)) {
+      const request = fetch(endpoint, {method: 'POST', credentials: 'same-origin',
+        headers: {'Content-Type': 'application/json'}, body: '{}'}).then(async response => {
+        if (!response.ok) throw new Error('Could not open scene workspace');
+        const next = await response.json();
+        tickets.set(endpoint, next);
+        return next;
+      }).finally(() => pending.delete(endpoint));
+      pending.set(endpoint, request);
+    }
+    return pending.get(endpoint);
+  }
+  const prepare = () => ticket('/demo/session');
   configureWorkspaces({publicDemo: true, prepare,
     request: async (url, options = {}) => {
-      await prepare();
+      const path = new URL(url, location.href).pathname;
+      const session = /^\/demo\/workspaces\/blank-[a-f0-9]{32}\//.test(path)
+        ? await ticket('/demo/call-session') : await prepare();
       return fetch(url, {...options, credentials: 'same-origin',
         headers: {...options.headers, Authorization: `Bearer ${session.manage}`}});
     },
-    previewUrl: (workspace, page) => `${location.origin}/demo-preview/${session.previews[workspace.name]}/${page.replace(/^\/+/, '')}`,
+    previewUrl: (workspace, page) => `${location.origin}/demo-preview/${workspace.previewTicket ?? tickets.get('/demo/session').previews[workspace.name]}/${page.replace(/^\/+/, '')}`,
   });
   if (window.parent !== window && new URLSearchParams(location.search).get('embed') === '1') {
     const root = document.querySelector('.app');

@@ -475,11 +475,12 @@ async function readBody(request) {
  * `gate(request)`: serve.mjs's token check (control.gate), undefined when the request may pass. `folderOf(name)`: the
  * path of a workspace added from this computer, else undefined.
  */
-export function createLocalAgents({gate, folderOf = async () => undefined, agentSettings = async () => ({}),
+export function createLocalAgents({gate, createCallProject, folderOf = async () => undefined, agentSettings = async () => ({}),
   home = join(homedir(), 'AmphionLive'),
   env = process.env, spawnImpl = spawn, run = (file, args) => new Promise((resolve, reject) =>
     execFile(file, args, {timeout: 15_000, env}, (error, stdout, stderr) => (error ? reject(error) : resolve(`${stdout}${stderr}`))))} = {}) {
   const calls = new Map();
+  const starting = new Map();
   const tasks = new Map(); // task id -> call
 
   /** Whether Codex reaches the user's apps: one of its Chrome, browser or computer-use plugins is enabled. */
@@ -537,7 +538,7 @@ export function createLocalAgents({gate, folderOf = async () => undefined, agent
     if (!task || task.hidden) return;
     const record = () => ({type: 'task.update', task_id: task.id, status: task.status, title: task.title,
       steps: task.steps.slice(-8), files: task.files, output: task.output, summary: task.summary, detail: task.detail,
-      started_at: task.started});
+      started_at: task.started, ...(task.preview && {preview: task.preview})});
     if (now) {
       clearTimeout(task.timer);
       task.timer = undefined;
@@ -608,7 +609,7 @@ export function createLocalAgents({gate, folderOf = async () => undefined, agent
         task.summary = tail(text.trim(), 600);
         update(call, false, task);
       },
-      settled(status, text) {
+      async settled(status, text) {
         const task = current();
         if (!task?.live) return;
         if (side && status === 'done' && isSteer(text)) {
@@ -621,7 +622,17 @@ export function createLocalAgents({gate, folderOf = async () => undefined, agent
           return;
         }
         show(task);
+        clearTimeout(task.previewTimer);
         Object.assign(task, {live: false, status, summary: clip(text, 600), detail: status === 'done' ? text : ''});
+        if (!side && status === 'done' && call.project && !call.ended) {
+          call.settling = call.project.inspect().then(preview => {
+            if (!call.ended && preview?.entry && preview.revision !== task.beforeRevision) {
+              call.project.publish();
+              task.preview = preview;
+            }
+          }).catch(() => undefined);
+          await call.settling;
+        }
         if (status === 'failed' && text) task.detail = text;
         update(call, true, task);
         emit(call, {type: 'task.result', task_id: task.id, status, text: resultText(status, text)});
@@ -645,6 +656,7 @@ export function createLocalAgents({gate, folderOf = async () => undefined, agent
     for (const wake of call.waiters) wake();
     call.waiters.clear();
     setTimeout(() => {
+      call.project?.close();
       calls.delete(call.id);
       for (const [id, owner] of tasks) if (owner === call) tasks.delete(id);
     }, FORGET_MS).unref();
@@ -661,6 +673,7 @@ export function createLocalAgents({gate, folderOf = async () => undefined, agent
       const folder = (body.workspace && await folderOf(String(body.workspace))) || home;
       if (folder === home) await mkdir(home, {recursive: true});
       call = {id, backend, folder, events: [], seq: 0, waiters: new Set(), sides: new Set(), aliases: new Map()};
+      if (!body.workspace && createCallProject) call.project = await createCallProject();
       calls.set(id, call);
     }
     if (call.task?.live) {
@@ -684,11 +697,33 @@ export function createLocalAgents({gate, folderOf = async () => undefined, agent
   /** The call's own task, in the call's session. */
   async function startOwn(call, text) {
     const task = newTask(text);
+    let prompt = taskPrompt(text);
+    if (call.project) {
+      task.beforeRevision = (await call.project.inspect())?.revision;
+      prompt += `\nWhen asked to build a playable web page or game, first create the directory below to open Blank Project on the caller’s screen. Deliver the browser-ready files in ${call.project.path}. `
+        + 'Put index.html and its relative assets there (for a nested build entry, '
+        + 'write preview.json with its relative HTML path in the entry field). Edit the same game there '
+        + 'for follow-ups. The call opens the page automatically. Use in-memory fallbacks for browser storage. '
+        + 'No web server is needed. For other tasks use your normal working folder.';
+    }
     call.task = task;
     tasks.set(task.id, call);
     call.driver ??= makeDriver(call);
     update(call, true);
-    await call.driver.start(taskPrompt(text));
+    if (call.project && task.beforeRevision === undefined) {
+      // Creating the call directory is the backend's scene switch. A non-web task never creates it.
+      const check = async () => {
+        const preview = await call.project.inspect().catch(() => undefined);
+        if (!task.live || call.ended) return;
+        if (preview) {
+          call.project.publish();
+          task.preview = preview;
+          update(call, true, task);
+        } else task.previewTimer = setTimeout(check, 500).unref();
+      };
+      task.previewTimer = setTimeout(check, 500).unref();
+    }
+    await call.driver.start(prompt);
     return task;
   }
 
@@ -747,7 +782,19 @@ export function createLocalAgents({gate, folderOf = async () => undefined, agent
     const {method} = request;
     if (pathname === '/control/agents' && method === 'GET') return agents();
     const start = /^\/control\/agents\/(pi|codex|dsh)\/tasks$/.exec(pathname);
-    if (start && method === 'POST') return startTask(start[1], await readBody(request));
+    if (start && method === 'POST') {
+      const body = await readBody(request);
+      const key = String(body.call ?? '').trim().slice(0, 100);
+      // Serialize initialization/steering for one call when two delegate frames arrive together.
+      const pending = (starting.get(key) ?? Promise.resolve()).catch(() => undefined)
+        .then(async () => {
+          await calls.get(key)?.settling;
+          return startTask(start[1], body);
+        });
+      starting.set(key, pending);
+      try { return await pending; }
+      finally { if (starting.get(key) === pending) starting.delete(key); }
+    }
     if (pathname === '/control/agents/events' && method === 'GET')
       return events(url.searchParams.get('call') ?? '', Number(url.searchParams.get('after')) || 0);
     const stop = /^\/control\/agents\/tasks\/([\w-]+)\/cancel$/.exec(pathname);

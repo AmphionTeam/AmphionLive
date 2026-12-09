@@ -17,7 +17,7 @@
 // Folders are this computer's: every request for one must name the server in Host (127.0.0.1 or localhost and its
 // port), so a DNS-rebinding page cannot read them, and only `authorize` (serve.mjs: the Local setup token) lets a
 // page add, change or forget one. Nothing outside a folder is ever served, symbolic links included.
-import {createHash} from 'node:crypto';
+import {createHash, randomUUID} from 'node:crypto';
 import {once} from 'node:events';
 import {copyFile, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
@@ -245,6 +245,15 @@ export async function openBundledWorkspaces(options = {}) {
   // A build starter (no pages, not a game: the blank project) has a working copy in `copies`, for this computer only.
   const copyNames = new Set(options.copies
     ? workspaces.filter(w => !w.kind && !w.root && !(Array.isArray(w.pages) && w.pages.length)).map(w => w.name) : []);
+  const callProjects = new Map(); // Only published projects are routable, never listed in the scene picker.
+
+  async function callFolder(name) {
+    const folder = callProjects.get(name);
+    if (!folder) return undefined;
+    // A generated symlink must not turn the whole project into a different document root.
+    return (await realpath(folder.path).catch(() => undefined)) === folder.path ? folder : undefined;
+  }
+
   const copyFailed = new Set(); // said once on the console
 
   /**
@@ -322,7 +331,13 @@ export async function openBundledWorkspaces(options = {}) {
     let [, name, ...parts] = pathname.split('/');
     // A build starter's working copy is shown like a folder: live, from disk, to this computer only.
     const copy = entries.has(name) && sameHost(request, previewPort) ? await copyOf(name) : undefined;
-    const folder = copy ?? (entries.has(name) ? undefined : await store?.find(name));
+    const folder = copy ?? (entries.has(name) ? undefined : await callFolder(name) ?? await store?.find(name));
+    // A sandboxed generated page has an opaque origin, including when it imports its own JS modules.
+    if (folder && callProjects.has(name)) {
+      response.setHeader('Access-Control-Allow-Origin', '*');
+      response.setHeader('Referrer-Policy', 'no-referrer');
+      response.setHeader('Content-Security-Policy', 'sandbox allow-scripts allow-forms allow-downloads');
+    }
     if (!entries.has(name) && !folder && rootName) [name, parts] = [rootName, pathname.split('/').slice(1)];
     if (!entries.has(name) && !folder) return send(response, 404, '{}');
     if (!parts.length) {
@@ -420,7 +435,12 @@ export async function openBundledWorkspaces(options = {}) {
       return send(response, 200, JSON.stringify({preview_port: previewPort, read_only: true, workspaces: shown, local,
         can_add: Boolean(store && options.authorize)}));
     }
-    const [, name, action] = /^\/demo\/workspaces\/([\w-]+)\/(files|file|version)$/.exec(url.pathname) ?? [];
+    const [, name, action] = /^\/demo\/workspaces\/([\w-]+)\/(files|file|version|preview)$/.exec(url.pathname) ?? [];
+    if (action === 'preview') {
+      const folder = here && await callFolder(name);
+      const preview = folder && await folder.inspect();
+      return send(response, preview ? 200 : 404, JSON.stringify(preview || {}));
+    }
     const entry = entries.get(name);
     const copy = entry && here ? await copyOf(name) : undefined;
     if (entry && !copy) {
@@ -431,7 +451,7 @@ export async function openBundledWorkspaces(options = {}) {
       }
       return void serve(response, entry, url.searchParams.get('path') ?? '', 'text/plain; charset=utf-8');
     }
-    const folder = copy ?? (name ? await store?.find(name) : undefined);
+    const folder = copy ?? (name ? await callFolder(name) ?? await store?.find(name) : undefined);
     if (!folder || !here) return send(response, 404, '{}');
     if (action === 'version' || action === 'files') {
       const files = await walk(folder.path);
@@ -446,5 +466,36 @@ export async function openBundledWorkspaces(options = {}) {
   };
   /** Where the agent here works for a build starter: its working copy (serve.mjs folderOf); undefined for the rest. */
   handle.folderOf = async name => (await copyOf(name))?.path;
+  if (options.copies) handle.createCallProject = async () => {
+    await mkdir(options.copies, {recursive: true});
+    const root = await realpath(options.copies);
+    const name = `blank-${randomUUID()}`;
+    const path = join(root, 'Call Projects', name);
+    // Only a web deliverable creates this directory. Ordinary tasks keep their usual cwd.
+    const folder = {name, path, inspect};
+    async function inspect() {
+      if (await realpath(path).catch(() => undefined) !== path || !(await stat(path).catch(() => undefined))?.isDirectory()) return;
+      const pending = {workspace: name, entry: '', revision: ''};
+      let entry = 'index.html';
+      const manifest = await folderFile(folder, 'preview.json');
+      if (manifest) {
+        if (manifest.info.size > 4096) return pending;
+        try {
+          entry = JSON.parse(await readFile(manifest.resolved, 'utf8')).entry;
+        } catch {
+          return pending;
+        }
+      }
+      if (typeof entry !== 'string' || !/\.html?$/i.test(entry) || /[\\?#%]/.test(entry)) return pending;
+      const file = await folderFile(folder, entry);
+      if (!file?.info.size || !/\.html?$/i.test(file.resolved)) return pending;
+      return {workspace: name, entry, revision: versionOf(await walk(path))};
+    }
+    return {
+      path, inspect,
+      publish() { callProjects.set(name, folder); },
+      close() { callProjects.delete(name); },
+    };
+  };
   return handle;
 }

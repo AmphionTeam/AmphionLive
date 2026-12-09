@@ -140,6 +140,7 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
   let dshHolds = false;
   let settings: Message = {};
   let piHolds = false;
+  const projects: {path: string; revision?: string; published?: boolean}[] = [];
   let refuse: [number, string, string] | undefined;
 
   beforeAll(async () => {
@@ -150,6 +151,12 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
     const agents = createLocalAgents({
       gate: () => refuse, home: join(home, 'AmphionLive'), env: {CODEX_HOME: join(home, '.codex')},
       agentSettings: async () => settings,
+      async createCallProject() {
+        const project = {path: join(home, 'build-' + projects.length), revision: undefined as string | undefined, published: false};
+        projects.push(project);
+        return {path: project.path, inspect: async () => project.revision && {workspace: project.path, entry: 'index.html',
+          revision: project.revision}, publish: () => { project.published = true; }, close() {}};
+      },
       async folderOf(name: string) {
         return name === 'site' ? home : undefined;
       },
@@ -215,6 +222,59 @@ describe('local-agents.mjs: delegated tasks for Pi and Codex CLI on this compute
     expect(last).toMatchObject({task_id: started.task_id, status: 'done', files: [{path: 'index.html'}], output: 'README.md'});
     expect(last.steps.map((step: Message) => step.kind)).toEqual(['run', 'edit']);
     expect(records.at(-1)).toMatchObject({type: 'task.result', status: 'done', text: 'result done\nMade index.html.'});
+  });
+
+  it('publishes the call project before the coding task finishes', async () => {
+    dshHolds = true;
+    const call = 'early-preview';
+    try {
+      const {task_id} = await post('/control/agents/dsh/tasks', {call, text: 'Build Snake'});
+      projects.at(-1)!.revision = 'first-build';
+      let after = 0;
+      let preview: Message | undefined;
+      while (!preview) {
+        const response = await fetch(`${base}/control/agents/events?call=${call}&after=${after}`);
+        const batch = await response.json();
+        after = batch.next;
+        preview = batch.events.find((event: Message) => event.preview);
+      }
+      expect(preview).toMatchObject({task_id, status: 'running', preview: {entry: 'index.html'}});
+      expect(projects.at(-1)!.published).toBe(true);
+      dshRuns.at(-1)!.release!();
+      await untilResult(call, after);
+    } finally { dshHolds = false; }
+  });
+
+  it('publishes changed builds across turns of one normal call and keeps another call separate', async () => {
+    const initial = projects.length;
+    dshHolds = true;
+    try {
+      for (const [call, text, revision, delivered] of [
+        ['snake', 'Build Snake', 'green', true], ['snake', 'Make it purple', 'purple', true],
+        ['snake', 'Explain the controls', 'purple', false], ['unrelated', 'Explain HTML', '', false],
+      ] as const) {
+        const projectIndex = call === 'snake' ? initial : initial + 1;
+        const {task_id} = await post('/control/agents/dsh/tasks', {call, text});
+        const run = dshRuns.at(-1)!;
+        expect(run.task).toContain(projects[projectIndex].path);
+        if (text === 'Make it purple') expect(run.args).toEqual(expect.arrayContaining(['--session-id', 'sess-1']));
+        projects[projectIndex].revision = revision;
+        run.release!();
+        let after = 0;
+        let records: Message[] = [];
+        do {
+          const more = await untilResult(call, after);
+          records = records.concat(more);
+          after = more.at(-1)!.seq;
+        } while (!records.some(r => r.task_id === task_id && r.type === 'task.result'));
+        const done = records.find(r => r.task_id === task_id && r.type === 'task.update' && r.status === 'done');
+        expect(done).toBeDefined();
+        if (delivered) expect(done!.preview).toMatchObject({workspace: projects[initial].path, revision});
+        else expect(done!.preview).toBeUndefined();
+      }
+      expect(projects.length).toBe(initial + 2);
+      expect(projects[initial + 1].published).toBe(false);
+    } finally { dshHolds = false; }
   });
 
   it('runs a DSH task headless in the folder of the call, and goes on in its session', async () => {

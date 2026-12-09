@@ -1,0 +1,162 @@
+--- a/bridge.mjs
++++ b/bridge.mjs
+@@ -44,8 +44,8 @@
+ var init_task_reporter = __esm({
+   "packages/core/dist/task-reporter.js"() {
+     "use strict";
+-    ACTIVITY_FIRST_MS = 12e3;
+-    ACTIVITY_REPEAT_MS = 3e4;
++    ACTIVITY_FIRST_MS = 7e3;
++    ACTIVITY_REPEAT_MS = 14e3;
+     MAX_TARGET_CHARS = 80;
+     TARGET_KEYS = [
+       "path",
+@@ -72,6 +72,10 @@
+       constructor(options) {
+         this.options = options;
+       }
++      startTask() {
++        this.firstReportDue = Date.now() + 3000;
++        this.watch(() => "Waiting for the model");
++      }
+       /** Whether the current message has been heard in part already. */
+       get progressSent() {
+         return this.sent;
+@@ -150,7 +154,9 @@
+           ...step.tool ? { tool: step.tool } : {},
+           ...step.toolCallId ? { toolCallId: step.toolCallId } : {}
+         };
+-        this.schedule(ACTIVITY_FIRST_MS);
++        const delay = this.firstReportDue === undefined
++          ? ACTIVITY_FIRST_MS : Math.max(0, this.firstReportDue - Date.now());
++        this.schedule(delay);
+       }
+       unwatch() {
+         clearTimeout(this.timer);
+@@ -171,6 +177,7 @@
+         const taskId = this.options.task();
+         if (!taskId || !text3)
+           return;
++        this.firstReportDue = undefined;
+         this.sent = true;
+         this.options.emit({ type: "update", taskId, text: text3, ...source ? { source } : {} });
+         if (this.step)
+@@ -191,6 +198,7 @@
+         const taskId = this.options.task();
+         if (!step || !taskId || !this.options.live())
+           return;
++        this.firstReportDue = undefined;
+         const seconds = Math.round((Date.now() - step.since) / 1e3);
+         const repeat = step.described > 0;
+         step.described += 1;
+@@ -3530,6 +3538,7 @@
+         this.now = options.now ?? Date.now;
+         this.log = options.log ?? (() => void 0);
+         this.progressGapMs = options.progressGapMs ?? PROGRESS_GAP_MS;
++        this.includeRepeatedActivity = options.includeRepeatedActivity ?? false;
+       }
+       /** Words a notice for the model and queues it for the next unit that may carry it. */
+       deliver(notice) {
+@@ -3558,7 +3567,7 @@
+             return queued(event, false);
+           }
+           case "progress": {
+-            if (notice.activity?.repeat)
++            if (notice.activity?.repeat && !this.includeRepeatedActivity)
+               return dropped();
+             const text3 = notice.activity ? activityText(notice.activity.tool, notice.activity.seconds) : notice.text;
+             return this.progress(progressEvent(text3));
+@@ -4330,8 +4339,8 @@
+     AGENT_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+     TASK_DETAIL_CHARS = 2e3;
+     TASK_TITLE_CHARS = 200;
+-    REMOTE_PROGRESS_GAP_MS = 15e3;
+-    REMOTE_QUIET_PROGRESS_MS = 2e4;
++    REMOTE_PROGRESS_GAP_MS = 8e3;
++    REMOTE_QUIET_PROGRESS_MS = 8e3;
+     READY_TIMEOUT_MS3 = 15e3;
+     BACKOFF_INITIAL_MS = 1e3;
+     BACKOFF_MAX_MS = 3e4;
+@@ -4547,6 +4556,7 @@
+         this.runtime = new V1Runtime({
+           log: this.log,
+           progressGapMs: REMOTE_PROGRESS_GAP_MS,
++          includeRepeatedActivity: true,
+           ...options.now ? { now: options.now } : {}
+         });
+         this.toolCalls = new FlexiSlmToolCalls({
+@@ -4587,7 +4597,8 @@
+         if (notice.type === "progress" && notice.source === "activity" && card?.status === "needs_confirm")
+           return { spoken: false, context: [] };
+         const delivery = this.runtime.deliver(worded);
+-        this.rememberDelivery(delivery, context);
++        const source = notice.type === "progress" && !notice.source && !notice.activity ? "agent" : "activity";
++        this.rememberDelivery(delivery, context, source);
+         this.tick();
+         return delivery;
+       }
+@@ -4676,7 +4687,7 @@
+         this.current = note.current;
+         this.update(card, card.status, card.detail);
+         if (note.key && card.status === "running")
+-          this.progressToModel(note.key);
++          this.progressToModel(note.key, "milestone");
+       }
+       /** Reports a task the core never ran, such as one refused while this computer was busy. */
+       reportTask(taskId, status, detail) {
+@@ -4697,6 +4708,7 @@
+               session_id: this.sessionId,
+               role: "tool",
+               text: text3,
++              ...(text3.startsWith("progress\n") ? {progress_source: this.progressSource} : {}),
+               ...conversation ? { conversation } : {}
+             });
+           }
+@@ -4706,17 +4718,17 @@
+       /** A long step with no progress for a while is named to the model once: 「正在运行 npm test」. */
+       nameQuietStep() {
+         const card = this.open;
+-        const step = this.current;
++        const step = this.current ?? card?.activity.steps?.at(-1)?.text;
+         if (!card || card.status !== "running" || !step || card.named.has(step))
+           return;
+         if (this.now() - this.lastProgressAt < REMOTE_QUIET_PROGRESS_MS)
+           return;
+         card.named.add(step);
+-        this.progressToModel(`\u6B63\u5728${step}`);
++        this.progressToModel(step);
+       }
+       /** Progress the computer itself reports; the runtime paces it with the agent's own. */
+-      progressToModel(text3) {
+-        this.rememberDelivery(this.runtime.deliver({ type: "progress", text: text3 }), this.open?.conversation);
++      progressToModel(text3, source = "activity") {
++        this.rememberDelivery(this.runtime.deliver({ type: "progress", text: text3 }), this.open?.conversation, source);
+         this.lastProgressAt = Math.max(this.lastProgressAt, this.now());
+       }
+       /** A new delegation opens a card unless a task is running, which it then joins. */
+@@ -4833,13 +4845,15 @@
+           ...this.emittingContext ?? card.conversation ? { conversation: this.emittingContext ?? card.conversation } : {}
+         });
+       }
+-      rememberDelivery(delivery, context) {
++      rememberDelivery(delivery, context, source) {
+         for (const item of delivery.context) {
+           if (item.text.startsWith("result ")) {
+             this.pendingResults.push(context);
+             this.progressContext = void 0;
+-          } else if (item.text.startsWith("progress\n"))
++          } else if (item.text.startsWith("progress\n")) {
+             this.progressContext = context;
++            this.progressSource = source;
++          }
+         }
+       }
+       emit(event) {
+@@ -6499,6 +6513,7 @@
+     this.reporter.reset();
+     this.reporter.unwatch();
+     this.emit({ type: "task.started", taskId });
++    this.reporter.startTask();
+   }
+   /**
+    * A user message admitted mid-task — queued input or a steer the loop
