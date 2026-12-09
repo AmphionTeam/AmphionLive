@@ -1,6 +1,6 @@
 # H20 RTF Baseline — checkpoint-8000-v3
 
-Baseline benchmark for the batched `flexislm_serve.batched_server` on the H20 GPU node.
+Historical baseline for the batched server on an NVIDIA H20.
 Run with [`scripts/benchmark_rtf.py`](../scripts/benchmark_rtf.py).
 
 ## Setup
@@ -50,21 +50,20 @@ to finish, giving TTFA ~3350 ms ≈ 1653 × 2.
 
 ## Instance Comparison (N=1 / N=2)
 
-| Instance | Checkpoint | dit-rows | N=1 TTFA | N=2 TTFA | N=2 frame_ms |
-|---|---|---:|---:|---:|---:|
-| Main (8767) | 8000-v3 | 8 | 521 ms | 757 ms | 28.0 |
-| Standby (8791) | 14000 | 2 | 527 ms | 853 ms | 28.0 |
+| Checkpoint | dit-rows | N=1 TTFA | N=2 TTFA | N=2 frame_ms |
+|---|---:|---:|---:|---:|
+| 8000-v3 | 8 | 521 ms | 757 ms | 28.0 |
+| 14000 | 2 | 527 ms | 853 ms | 28.0 |
 
-Identical Thinker frame_ms at N=2 (28.0 ms on both) confirms the step time is CUDA-graph-bound,
-not checkpoint-dependent. Standby's +13% higher TTFA at N=2 likely reflects TTS pipeline differences
-in checkpoint-14000.
+Both runs measured a 28.0 ms Thinker step at N=2. The 13% higher TTFA with checkpoint 14000
+likely reflects differences in the TTS pipeline.
 
 ## H20 VRAM Allocation
 
 | Process | VRAM |
 |---|---:|
-| Main (8767, max-sessions=8, dit-rows=8) | 50,342 MB (49.2 GB) |
-| Standby (8791, max-sessions=2, dit-rows=2) | 36,388 MB (35.5 GB) |
+| Checkpoint 8000-v3 (max-sessions=8, dit-rows=8) | 50,342 MB (49.2 GB) |
+| Checkpoint 14000 (max-sessions=2, dit-rows=2) | 36,388 MB (35.5 GB) |
 | Other | 1,246 MB (1.2 GB) |
 | **Free** | **9,371 MB (9.2 GB)** |
 | Total | 97,871 MB (95.6 GB) |

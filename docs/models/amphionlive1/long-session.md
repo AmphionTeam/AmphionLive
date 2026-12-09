@@ -8,8 +8,8 @@
 2. **长会话续接**：Thinker 缓存（`--max-slots`，默认 16384 槽 ≈ 21 分钟）快满时，服务端在原 WebSocket 上
    把会话「续」到一个新的状态，发 `session.continued`，不断线。
 
-两条服务路径都接上了：批处理引擎（`batched_server` / `batched_engine`，生产的未来路径）和单会话服务端
-（`server`）。H20 实测只跑了批处理路径；单会话路径只有代码和 CPU 测试覆盖（见第 5 节）。
+批处理引擎（`batched_server` / `batched_engine`）和单会话服务端（`server`）都实现了会话续接。
+第 4 节的 GPU 测量覆盖批处理路径。单会话续接的覆盖情况见第 5 节。
 
 ## 1. 协议新增（只增不改，旧客户端忽略未知类型）
 
@@ -30,8 +30,7 @@
   只识别出语言标签、没有文字的行不发任何事件。
 - `final` 的 `text` 是整行文本（delta 拼接与它一致；极少数情况下 sentencepiece 解码不是前缀稳定的，
   此时 delta 会少发，以 `text` 为准）。
-- 与 AmphionLive 手机网页 `deployment/duplex-h20/web/client.js` 里已预留的形状一致
-  （`user.text {delta, final, text?}`、`session.continued {reason}`）。
+- 网页客户端使用相同事件格式（`user.text {delta, final, text?}`、`session.continued {reason}`）。
 - 两个服务端的模块文档（`server.py`、`batched_server.py` 开头）已写入这些事件。
 
 ## 2. 用户侧转写（`amphionlive1/user_asr.py`）
@@ -49,7 +48,7 @@
   贪心逐 token 一致。
 - 语言提示：`--asr-language`，默认 `auto`。
 
-### 测量（H20，与生产和其他 dev 进程同卡，GPU 有争用）
+### 测量（NVIDIA H20，GPU 有争用）
 
 耗时（`tools/eval_user_asr.py`，B 路各一个编码器 chunk = 2 帧 = 160 ms 音频，CUDA 同步后计时，50 次）：
 
@@ -113,7 +112,7 @@
 - CPU 测试（`tests/test_long_session.py`）：续接后的行与「新会话读入同样的系统提示词和对话记录」逐步一致
   （隐状态、token、yield 概率）；未到阈值不切、回复中不切、硬上限强制切并截断回复、工具调用不截断。
 
-## 4. H20 实测（2026-10-22，`--max-slots 1024`，qa 模式，1 个 talker，dev 端口 8779）
+## 4. 历史验证（2026-10-22，NVIDIA H20，`--max-slots 1024`，qa 模式，1 个 Talker）
 
 `tools/long_session_check.py`：`say` 合成的「礼貌用户」（回复结束 1.5 s 后说下一句）。先说两条事实
 （名字和喜欢的颜色、项目名），再说闲聊直到续接，然后问「还记得我的名字和颜色吗」「项目叫什么」。
@@ -159,7 +158,7 @@
 | 强制切换 + 截尾（`turns`，0.95） | 中文这次在安静点切换，切换后把上一条回复重说了一遍，之后不回答 | 强制切换后 2/2 答对（不截尾时 0/1） |
 | `evict`（引擎内淘汰，窗口 327 槽 ≈ 26 s） | 照常对话，但窗口外的事实丢失：编造「我叫小Q，喜欢蓝色」 | 「I don't have access…」 |
 
-- 单会话生产补丁（未续接，对照）：英文 2/2 答对；中文同样问题在**没有续接**时也答错了
+- 单会话基线（未续接）：英文 2/2 答对；中文同样问题在**没有续接**时也答错了
   （「我叫小助手，最喜欢蓝色啦」「教育光支付服务」）。也就是说，这个 checkpoint 在中文语音里本来就常把
   「你还记得我叫什么」理解成问它自己——中文续接后的记忆问题有一部分不是续接造成的。
 - 结论：
@@ -177,13 +176,12 @@
 
 | 项 | 批处理引擎 | 单会话服务端 |
 | --- | --- | --- |
-| `user.text` | 实现，H20 实测（上表的字幕就是它发的） | 实现，H20 实测（生产补丁 `prod/user-asr`，中英文各一轮，转写器 2 s 就绪，无错误） |
-| `session.continued` | 实现，H20 实测（第 4 节） | 实现（`SingleLongSession`），**未在 GPU 上跑过** |
-| talker 子进程随父进程退出 | `TalkerPool`（已有空闲时检查父进程）+ 新增 Linux 父进程死亡信号 | `ProcessTalker` 原来**不会**随父进程退出（H20 上手动清理过一次）；本分支加了父进程死亡信号和空闲检查，CPU 上验证：父进程被 SIGKILL 后子进程 3 s 内退出。生产由 systemd 按 cgroup 清理，不受影响；`prod/user-asr` 补丁不含这项 |
+| `user.text` | 实现，第 4 节的历史验证包含用户字幕 | 实现，历史验证各覆盖一轮中英文转写 |
+| `session.continued` | 实现，第 4 节有 GPU 实测 | 实现（`SingleLongSession`），覆盖 CPU 测试 |
+| Talker 子进程随父进程退出 | `TalkerPool` 检查父进程并使用 Linux 父进程死亡信号 | `ProcessTalker` 使用父进程死亡信号和空闲检查。历史 CPU 测试中父进程被 SIGKILL 后子进程在 3 秒内退出 |
 | 录音（`--record-dir`） | 不支持（原本就不支持） | 事件会写进 events.jsonl；frames.jsonl 的 trace 跨续接继续 |
 
-- 生产网关 `DUPLEX_MAX_SESSION_SECONDS` 默认 1200 s（20 分钟），会先于 21 分钟的缓存上限把通话断掉；
-  要让续接生效，需要调高这个值（以及确认 `--max-slots`）。
+- 如果客户端或网关限制通话时长，请将它与 `--max-slots` 和续接阈值一起配置，使会话有时间触发续接。
 - 默认参数：`--user-asr` 关，服务不加载 RNNT 转写头；`--continuation` **默认关**（鉴于第 4 节的质量结论；关闭时行为与之前一样：
   到上限时该会话以 error 结束）。需要字幕时加 `--user-asr`，实验或灰度续接时加 `--continuation`。
 
@@ -203,30 +201,3 @@
 新参数（两个服务端相同）：`--user-asr/--no-user-asr`、`--asr-language auto`、`--asr-final-ms 800`、
 `--continuation/--no-continuation`（默认关）、`--continue-at 0.9`、`--continue-format typed|turns|system|none`、`--continue-trim`、`--continue-method reopen|evict`、`--evict-window`、`--allow-long-overrides`（仅批处理，实验用）、`--continue-budget 2000`。
 `/status` 新增 `long: {continued, user_asr_ms_p50, user_asr_ms_p99}`。
-
-## 7. 生产补丁：只上用户转写（单会话服务端）
-
-生产是单会话服务端（`current` → `releases/flexislm-499a2cb2/flexislm-serve`，与本仓库 `04c723a` 逐文件相同），
-由 `service/service.py start` 经 `service/model_entry.py` 启动。补丁只含转写，不含续接：
-
-- 分支 `prod/user-asr`（基于 `04c723a`，即生产现状；问答记忆版本不上线，部署以此分支为准）。`prod/user-asr-on-qa-memories` 仅作备用。
-- 改动：新增 `amphionlive1/user_asr.py`，`server.py` 加 `UserCaptions`（包装会话编码器的 `push`，帧被读取前转写；
-  转写异常只打日志，不影响通话）与参数 `--user-asr`（默认开）/`--asr-language`/`--asr-final-ms`。
-  `engine.py`、`layout.py` 不动，所以叠在问答记忆那一版上不冲突。`service.py`、`model_entry.py` 不用改。
-- 头部权重缓存 `/data2/livecode-duplex/cache/flexislm-serve/rnnt_head_*.pt` 已在 dev 中生成（与服务同一个 `XDG_CACHE_HOME`），
-  启动只多约 2 s；缓存缺失时多约 75 s。显存多约 0.2 GB。
-
-部署（需协调者同意，部署时以当时的 `current` 为底）：
-
-1. `B=$(readlink -f /data2/livecode-duplex/current)`；新目录 `releases/<B 的名字>-userasr-<sha>/flexislm-serve`，
-   `cp -a $B/.` 过去，再覆盖 `amphionlive1/server.py`、新增 `amphionlive1/user_asr.py`（取自与 B 同底的补丁分支；
-   B 若不是 `04c723a` 或 `b88a697`，先把补丁 rebase 到 B 对应的提交，冲突只可能在 `server.py`）。
-2. 新目录里 `python -m py_compile amphionlive1/*.py`，`CUDA_VISIBLE_DEVICES= python -m unittest tests.test_user_asr`。
-3. `ln -sfn <新目录> /data2/livecode-duplex/current.new && mv -T current.new current`；`sudo systemctl restart livecode-duplex-model`；
-   等 `service.py ready`。
-
-验证：`smoke_protocol.py` 通过；用 `tools/long_session_check.py --continuations 0`（或手机网页）说一句中文、一句英文，
-看到 `user.text` 的 delta 和 final；日志里有 `user transcriber ready`、没有 `user captions failed`；`stats` 的帧耗时与升级前相同（±1 ms）。
-
-回滚：`current` 指回旧目录（旧目录不删不改），重启服务。若只想关转写而不换代码：给 `service.py` 的启动命令加
-`--no-user-asr`（需要改 `service.py`，所以优先用切回旧目录）。

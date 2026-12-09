@@ -1,6 +1,6 @@
 """Many realtime FlexiSLM duplex sessions on one GPU, over the same WebSocket protocol as ``server.py``.
 
-python -m amphionlive1.batched_server --checkpoint /path/to/checkpoint-4000 [--port 8765] [--max-sessions 32]
+python -m amphionlive1.batched_server --checkpoint /path/to/checkpoint [--port 8765] [--max-sessions 32]
 
 Each connection is one independent session (``batched_engine``): the Thinker steps of all sessions run batched,
 dots speaks from a pool of talker processes (``--talker-procs``, optionally on another GPU: ``--talker-device``).
@@ -94,10 +94,7 @@ DEFAULT_CONFIG = REPO_ROOT / 'config/model.yaml'
 VOICES_DIR = REPO_ROOT / 'voices'
 
 
-# Settings that differ between training runs and change what the model expects at inference. The v2 run
-# (checkpoint-5000 on) needs header_frames: 1 and talker_number_words: true; checkpoint-4000 of the first run has
-# neither. Serving a v2 checkpoint with the whole header per frame gives no replies, or a header the model was never
-# trained on if it is patched in per frame.
+# Resolve header and Talker settings from the training metadata and serving overrides.
 from amphionlive1.run_settings import RUN_KEYS, run_settings
 
 
@@ -763,10 +760,10 @@ def main():
                     help='extra Thinker frames before the first talker patch is due (default 0: start on available '
                          "text, as the release serves; auto: the checkpoint's training setting)")
     ap.add_argument('--header-frames', choices=['auto', '0', '1', 'full'], default='auto',
-                    help="frames the reply header takes: 1 for the v2 run (checkpoint-5000 on), full for checkpoint-4000; "
+                    help="frames the reply header takes: 0 for no extra frames, 1 for one frame, full for one per token; "
                          "auto reads the run's train_config.yaml or the checkpoint format's defaults")
     ap.add_argument('--talker-number-words', choices=['auto', 'on', 'off'], default='auto',
-                    help='the talker reads numbers as words (v2 run: on); auto as --header-frames')
+                    help='the talker reads numbers as words; auto resolves the saved run setting')
     ap.add_argument('--max-gpu-gb', type=float, default=0.0,
                     help='at most this much GPU memory (GiB) for this process; 0: no limit')
     ap.add_argument('--swap-file', default='',

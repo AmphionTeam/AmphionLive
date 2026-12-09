@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Start the FlexiSLM duplex server on this GPU node, detached, with a log.
 #
-#   CKPT=/path/to/checkpoint-4000 bash scripts/start_server.sh
+#   CKPT=/path/to/checkpoint bash scripts/start_server.sh
 #   CKPT=... PORT=8766 GPU=1 bash scripts/start_server.sh
 #   CKPT=... bash scripts/start_server.sh --start-pad-bias 0          # extra flags go to the server
 #

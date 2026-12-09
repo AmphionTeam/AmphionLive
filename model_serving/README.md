@@ -1,30 +1,17 @@
-# AmphionLive-V1 model server
+# AmphionLive-1.0 model server
 
-Serve AmphionLive-V1 (the FlexiSLM full-duplex speech model) live, and talk to it through your microphone from any
-AmphionLive host: Pi, Claude Code, Codex CLI, DSH or the browser client.
+Serve the AmphionLive-1.0 full-duplex speech model and talk to it through your microphone from any AmphionLive host:
+Pi, Claude Code, Codex CLI, DSH or the browser client.
 
 The model runs as a WebSocket service on a GPU node. The harness runs on your laptop and reaches it through an SSH
 tunnel. You talk and it talks back, at the same time: it listens while it speaks, stops when you interrupt, and in
 delegation mode hands coding work to your coding agent and tells you what the agent found.
 
-This directory serves the model; it does not train it. The training code for AmphionLive-V1 will be published on a
-dedicated training branch of this repository (in preparation).
+This directory contains the inference server. The AmphionLive-1.0 training code will be published on a dedicated
+training branch of this repository (in preparation).
 
-> **Changing the shared H20 deployment (from 2026-11-24): cold-start and verify first, then switch.**
-> The H20 serves users all day. Nothing that can affect its availability (restart, switch, config, deploy) happens
-> without the owner's explicit approval in the conversation first. Before you replace the model, its config or launch flags:
-> 1. Take the lock: write who / what / start / rollback to `/data2/livecode-duplex/operations/CHANGE-LOCK`; if the file
->    exists, stop and talk to its owner.
-> 2. Start the candidate from a new `releases/` directory on a spare port (for example 8790) while production keeps
->    serving; wait for `/status` ready and verify it there: QA and delegation smoke calls, the interruption matrix against
->    the production baseline (same harness), the instance's real config.
-> 3. If the GPU cannot hold both (a single V4.2 checkpoint takes about 58 GiB, two about 76 GiB of 97 GiB), do not push
->    production out to try: verify on another GPU host, or switch in an announced maintenance window.
-> 4. Switch once, check real public calls, and roll back at the first failure; never restart production repeatedly.
->
-> The full rules, with rollback commands, are in the liveCode repository: `deployment/duplex-h20/SWITCHING.md`. Why: on
-> 2026-11-24 a dual-checkpoint release was switched straight onto production and restarted three times; calls failed
-> with a model-unavailable error for about 15 minutes.
+AmphionLive-1.0 follows FlexiSLM's three-stage training recipe and uses a streaming encoder and Talker. The
+[technical report](https://arxiv.org/html/2612.13684v1#S2) describes the architecture and training.
 
 ```text
  laptop (macOS)                                              GPU node
@@ -45,7 +32,7 @@ committed.
 Contents: [Quick start](#quick-start) · [Connection greeting](#connection-greeting) · [1. GPU node](#1-the-gpu-node) · [2. Environment](#2-python-environment) ·
 [3. Models](#3-models) · [4. Server](#4-run-the-server) · [5. Tunnel](#5-the-ssh-tunnel) ·
 [6. Harness](#6-the-harness-on-the-laptop) · [7. Recordings](#7-recordings-and-debugging) ·
-[8. Behaviour](#8-what-to-expect-from-checkpoint-4000) · [9. Troubleshooting](#9-troubleshooting) ·
+[8. Session behavior](#8-session-behavior) · [9. Troubleshooting](#9-troubleshooting) ·
 [10. Code](#10-code-map)
 
 Further reading: [batched engine](../docs/models/amphionlive1/batched-engine.md) ·
@@ -169,7 +156,7 @@ Then activate it (`conda activate ./.env`) or point the launcher at its python (
 To do it by hand, run the same commands as the script. Check the result any time with:
 
 ```bash
-python scripts/check_env.py --checkpoint /path/to/checkpoint-4000
+python scripts/check_env.py --checkpoint /path/to/checkpoint
 ```
 
 It checks Python, CUDA, the Python packages, the frontend contract, the model paths in `config/model.yaml`,
@@ -203,11 +190,14 @@ or tokenizer directory. Adapters merge at startup with rank 64 and alpha 32 by d
 Both export formats use the V5.1 frontend defaults, with overrides from `duplex_config.json` and serving
 flags. Restart to switch Hub checkpoints.
 
-The fine-tuned FlexiSLM checkpoint is a directory (for example `checkpoint-4000/`) with:
+### Native AmphionLive training checkpoints
+
+Pass the directory containing the saved AmphionLive weights to `--checkpoint`. A native training checkpoint can
+include the files below.
 
 | File | What |
 | --- | --- |
-| `lm.pt` | the Thinker (MiMo text stack), ~18 GB |
+| `lm.pt` | the full Thinker weights (about 18 GB for the MiMo-based 9B model) |
 | `audio_proj.pt` | the projector from encoder frames to Thinker embeddings |
 | `heads.pt` | the user-channel fusion and the yield head |
 | `bridge.pt` | the Thinker → talker bridge |
@@ -284,7 +274,7 @@ selected preset, and point `CKPT` to the Thinker checkpoint.
 | [Paralinguistic Talker](config/model.paralinguistic.yaml) | A compatible Talker at the same relative path with paralinguistic tags enabled |
 
 ```bash
-CKPT=checkpoints/checkpoint-6000
+CKPT=/path/to/checkpoint
 python scripts/check_env.py --checkpoint "$CKPT" --config config/model.finetuned-talker.yaml
 CKPT="$CKPT" bash scripts/start_server.sh --config config/model.finetuned-talker.yaml
 ```
@@ -331,9 +321,9 @@ The archived delegate-enabled QA text has SHA-256
 ### Start, check, stop
 
 ```bash
-CKPT=/path/to/checkpoint-4000 bash scripts/start_server.sh                    # port 8765, GPU 0
-CKPT=/path/to/checkpoint-4000 PORT=8766 GPU=1 bash scripts/start_server.sh    # another port / GPU
-CKPT=/path/to/checkpoint-4000 bash scripts/start_server.sh --start-pad-bias 0 # extra flags go to the server
+CKPT=/path/to/checkpoint bash scripts/start_server.sh                    # port 8765, GPU 0
+CKPT=/path/to/checkpoint PORT=8766 GPU=1 bash scripts/start_server.sh    # another port / GPU
+CKPT=/path/to/checkpoint bash scripts/start_server.sh --start-pad-bias 0 # extra flags go to the server
 bash scripts/stop_server.sh                                                    # stop (only this server's processes)
 ```
 
@@ -360,8 +350,7 @@ A flag given explicitly wins over the preset, and the log's first lines say whic
 tuned, and how to tune one for a new checkpoint: [tuning/README.md](tuning/README.md).
 `python -m amphionlive1.server --help` lists everything.
 
-The defaults are the AmphionLive-1.0 release settings (the H20 production launcher), so a first deployment needs no
-behaviour flags. Changed on 2026-12-06 (both servers unless noted):
+Both servers use the AmphionLive-1.0 release settings by default. The table lists the changes from 2026-12-06.
 
 | Flag | Old default | New default |
 | --- | --- | --- |
@@ -373,12 +362,11 @@ behaviour flags. Changed on 2026-12-06 (both servers unless noted):
 | `mac/export_hf_mlx.py --yield-readout` | `real` | `null` |
 | Mac MLX `force_reply_after` / `force_result_after` | `0` / `0` | `1.6` / `1.5` |
 
-Unchanged and already equal to production: `--decode-preset auto` (v4.1 for the releases: threshold 0.005, window 3,
+Other release defaults include `--decode-preset auto` (v4.1 for the releases: threshold 0.005, window 3,
 speech gate 3, grace 3, start bias −1.5 in 10–38), `--hold-tool-while-speaking-ms 600`, `--talker-run-ahead-ms 1000`,
 `--reply-overlap queue`, `--reply-gap-ms 200`, `--idle-pause`, no `--continuation`, `--prompt-language en`.
 
-Still off by default although H20 turns them on: `--batched-dots` and `--batched-dit` (batched server only). They are
-throughput settings for many concurrent replies, not part of the conversational behaviour. `--batched-dit` reserves
+The batched server offers opt-in throughput flags for concurrent replies, `--batched-dots` and `--batched-dit`. `--batched-dit` reserves
 about 1.07 GB per `--dit-rows` row (8.6 GB at the default 8) in each Talker process. It also misses the equivalence
 tolerance against the per-row path ([batched engine 8.1](../docs/models/amphionlive1/batched-engine.md)). Neither
 flag has had an output-equivalence and memory smoke on all four release sizes in this repository yet.
@@ -387,7 +375,7 @@ flag has had an output-equivalence and memory smoke on all four release sizes in
 | --- | --- | --- |
 | `--decode-preset auto` | auto | `v3` or `v4.1` (above), or name one to use it whatever the checkpoint. |
 | `--start-pad-bias -1.5 --bias-window 6 38` | v3 (v4.1: `-1.5`, `10 38`) | The model sometimes misses the moment to start replying after you stop talking (it wanted to, by a small margin, and stays silent). This lowers the "stay silent" logit by 1.5, only 0.5–3 s after your speech ends (microphone energy) and only until a reply starts. `--start-pad-bias 0` turns it off. |
-| `--force-reply-after 1.6` | on | When you have spoken (WebRTC VAD, at least 0.4 s while no reply plays) and 1.6 s of silence follow without a reply, the next token is forced to `<|im_start|>`; the model still writes the reply. It catches turns the start bias cannot: V4.2 checkpoint-4000 never answers 「你帮我写个贪吃蛇的小游戏在这个网站」 (it waits for the phrase to go on) and answers it this way once you stop (2.5 s until 2026-12-05, 1.6 s since). Forced starts carry `"forced": true` on `reply.started` and in the frame trace. `0` turns it off; `decode` can set it per session. |
+| `--force-reply-after 1.6` | on | When you have spoken (WebRTC VAD, at least 0.4 s while no reply plays) and 1.6 s of silence follow without a reply, the next token is forced to `<|im_start|>`; the model still writes the reply. Forced starts carry `"forced": true` on `reply.started` and in the frame trace. `0` turns it off; `decode` can set it per session. |
 | `--prompt-language zh` | `en` | Select the system prompt language for new calls. A client may set `prompt_language` to `en` or `zh` in `session.start`. The server echoes the selection in `session.ready`. Both Q&A and delegation support this setting. |
 | `--memory-tool` | off | Include the `memory` tool in delegation prompts. Batched QA can also expose it when `--qa-assistant-prompt` is enabled. Explicit `without_tools` exclusions still apply to delegation calls. This flag controls tool availability in the prompt. |
 | `--opening-pad-bias` | off | Batched server only. A stronger start bias (e.g. `-3.5`) used instead of `--start-pad-bias` until the session's first reply, then the usual bias. A lone opening "hello" otherwise waits 6–12 s for an answer; on 13 replayed calls `-3.5` brought the first reply to 2.5–3.1 s without changing later turns (a whole-call `-3.5` tripled the replies of a 70 s call). Side effect: a long pause inside the opening sentence can draw an "ok, go on". |
@@ -472,7 +460,6 @@ A frame must take under 80 ms on average. Measured with the defaults:
 | Node | Frame loop p50 (while talking) | Talker step (per 160 ms patch) |
 | --- | --- | --- |
 | A800, AMD EPYC 7763 | 30 ms | 54 ms |
-| H20, Xeon Platinum 8558 | 27 ms | 52 ms |
 | A100, EPYC 7742 2.25 GHz, busy shared host | ~60 ms | 55–90 ms |
 
 The Thinker's per-frame step and the encoder's chunk step replay from CUDA graphs (the Thinker on a static KV cache
@@ -596,21 +583,12 @@ The report shows each of your turns with the delay before the reply, or `NO REPL
 '<|im_start|>')` when the model almost started. Replaying the same `user_16k.wav` into servers with different
 settings or checkpoints compares them on identical input.
 
-## 8. What to expect from checkpoint-4000
+## 8. Session behavior
 
-The serving pipeline runs in real time. These are behaviours of the model itself, seen in live sessions:
-
-- **Reply starts.** Replies start 0.6–1.4 s after you stop talking. Without the start bias it often doesn't reply
-  at all; with it, it answers most questions, but occasionally replies to an unclear sound, often with
-  "Bye, talk soon."
-- **Mishearing.** "Oh, I mean… the file" was delegated as "Oh, I mean the docs folder"; "Please search for the
-  weather today" became "Presearch for the water today". Typing the corrected word works: typed text goes to the
-  model (as `[USER TEXT #n]`) and on to the agent.
-- **Over-delegating.** It sometimes sends small talk to the agent ("Yeah, good, thanks.").
-- **Repeats.** It can send the same request twice in a row; LiveCode drops a delegation that repeats the previous
-  one within 30 s.
-- **Memory.** It rarely saves a standing instruction ("from now on, call me …") as a memory.
-- **Languages.** It follows the language you speak (English and Chinese tested).
+- Choose `mode: "qa"` for direct answers or `mode: "delegation"` to make tools available.
+- To correct something the model heard, send typed text with `input.text` and `role: "user"`. It reaches the
+  model as `[USER TEXT #n]`.
+- Select the system prompt language with `prompt_language`. Enable the optional memory tool with `--memory-tool`.
 
 ## 9. Troubleshooting
 

@@ -1,6 +1,6 @@
 """Realtime FlexiSLM duplex over one WebSocket, for LiveCode's ``amphionlive-1`` frontend.
 
-python -m amphionlive1.server --checkpoint /path/to/checkpoint-4000 [--port 8765]
+python -m amphionlive1.server --checkpoint /path/to/checkpoint [--port 8765]
 
 The defaults are the recommended settings (README: Settings); every flag is listed by ``--help``.
 
@@ -165,13 +165,10 @@ class SessionRecorder:
         print(f'[serve] recorded {self.dir}', flush=True)
 
 
-# Settings that differ between training runs and change what the model expects at inference. The v2 run
-# (checkpoint-5000 on) needs header_frames: 1 and talker_number_words: true; checkpoint-4000 of the first run has
-# neither. Serving a v2 checkpoint with the whole header per frame gives no replies, or a header the model was never
-# trained on if it is patched in per frame.
 from amphionlive1.deferred_listening import speech_grace_frames
 from amphionlive1.decode_presets import (DEFAULT_FORCE_REPLY_AFTER, DEFAULT_FORCE_RESULT_AFTER,
                                          add_decode_preset_argument, apply_decode_preset)
+# Resolve header and Talker settings from the training metadata and serving overrides.
 from amphionlive1.run_settings import RUN_KEYS, run_settings
 
 
@@ -709,10 +706,10 @@ def main():
                     help='extra Thinker frames before the first talker patch is due (default 0: start on available '
                          "text, as the release serves; auto: the checkpoint's training setting)")
     ap.add_argument('--header-frames', choices=['auto', '0', '1', 'full'], default='auto',
-                    help="frames the reply header takes: 1 for the v2 run (checkpoint-5000 on), full for checkpoint-4000; "
+                    help="frames the reply header takes: 0 for no extra frames, 1 for one frame, full for one per token; "
                          "auto reads the run's train_config.yaml or the checkpoint format's defaults")
     ap.add_argument('--talker-number-words', choices=['auto', 'on', 'off'], default='auto',
-                    help='the talker reads numbers as words (v2 run: on); auto as --header-frames')
+                    help='the talker reads numbers as words; auto resolves the saved run setting')
     add_long_arguments(ap)
     args = ap.parse_args()
     preset, filled = apply_decode_preset(args)

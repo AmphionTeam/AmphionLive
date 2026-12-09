@@ -4,7 +4,7 @@
 
 `amphionlive1.batched_server` 是在一张卡上同时服务多路独立全双工会话的服务端。它和单会话的
 `amphionlive1.server` 共用模型代码和 WebSocket 协议，客户端（AmphionLive `amphionlive-1` provider、手机网页）
-不需要任何修改。容量数据见 `docs/BENCHMARK-H20.md`。
+可使用相同协议连接。参见[历史容量测量](../../../model_serving/benchmarks/h20-rtf-baseline.md)。
 
 ## 1. 结构
 
@@ -94,14 +94,13 @@ python -m amphionlive1.batched_server --checkpoint CKPT --config CFG --host 127.
 
 启动约 3–4 分钟：Thinker 加载 ~80 s，捕获全部 graph ~25–35 s，talker 加载和预热 ~140 s（并行）。
 
-## 4. 验证（2026-10-22，H20，端口 8777）
+## 4. 历史验证（2026-10-22，NVIDIA H20）
 
-### 单路与生产一致
+### 单会话与批处理对比
 
-`tools/replay_compare.py` 把 `config/smoke-question.wav` 实时推给批处理服务端（单路），与生产单会话引擎同一录音的
-记录（`recordings/20261022-130716_qa`、`20261022-130740_delegation`）对比：
+单会话引擎和批处理服务端（单路）以实时速度回放同一段测试音频。
 
-| 模式 | 生产单会话 | 批处理 B=1 |
+| 模式 | 单会话基线 | 批处理 B=1 |
 | --- | --- | --- |
 | qa | 第 46 帧开始回复，"I can answer questions, provide information, assist with tasks like writing or calculations, and offer support on various topics. How can I assist you today?"，音频 11.60 s | 第 46 帧，文本完全相同，音频 11.6 s，eos 结束 |
 | delegation | 第 46 帧，"Hi, I can help with code, docs, and debugging. What are you working on?"，音频 5.36 s | 第 46 帧，文本完全相同，音频 5.04 s |
@@ -119,7 +118,7 @@ python -m amphionlive1.batched_server --checkpoint CKPT --config CFG --host 127.
 - GPU 一致性：`tools/bench_batched.py equiv`（基准第 1 节）。
 - 缓存声码器与原窗口声码器：SNR 66 dB（基准 3.1 节）；`DotsTurn` 换入换出与单独合成逐采样一致（基准 3.3 节）。
 
-## 5. 压测结果（`tools/load_test.py`，端口 8777，每路实时推 `smoke-question.wav` 和静音）
+## 5. 历史压测（每路实时输入测试音频和静音）
 
 | 配置 | 路数 / 时长 | 输入延迟 p50 / p99 | 批处理步（stats frame_ms_max） | 结果 |
 | --- | --- | --- | --- | --- |
@@ -140,16 +139,13 @@ H20 时间片把 GPU 平分给三个进程，Thinker 进程只拿到约三分之
   关闭积压最多的那一路（`error: server overloaded ...`），让其他会话恢复。**尚未在压测中验证。**
 - 打断延迟（开始插话到收到 `yield`）在 8 路测试中 p50 917 ms、p99 1012 ms（含模型听出用户说话所需的
   约 0.5–0.8 s 语音；单会话基线未在同条件下测）。16 路失败测试中的数字没有意义。
-- 原始数据：H20 `dev/batched/runs/load/*.json`，本地副本 `docs/bench/load-*.json`。
 
-## 6. 切换生产方案（2026-10-22 22:48 已上线）
+## 6. 单卡并发与容量测试
 
-**已上线**：`release/batched-20261022` @9dfba29（本分支 + `feat/long-session` 的用户转写），16 会话、talker 线程、
-`--batched-dots`、`--user-asr`；网关容量 12。验收通过；12 路真实感稳定性测试 0 错误、输入延迟 p99 107 ms、帧 ≤ 20 ms，
-但首包 p95 11.7 s（同时说话超过 4 路的时间占 27%，实测每路约 24% 时间在说话），按数据建议网关容量 8。
-过程、时间线、回退见部署目录的 `UPGRADE-20261022.md`「批处理多会话引擎上线」。下文为上线前的方案。
+历史测试使用 16 路会话上限、Talker 线程、`--batched-dots` 和 `--user-asr`。12 路稳定性测试没有错误，
+输入延迟 p99 为 107 ms，帧耗时不超过 20 ms。首包 p95 为 11.7 s，超过 4 路同时说话的时间占 27%。
 
-### 6.1 同卡运行的修复与实测（2026-10-22 20:17–20:33 停机窗口）
+### 6.1 同卡运行的修复与实测（2026-10-22）
 
 talker 改为服务进程内的线程（`--talker-mode thread`，默认），跑在低优先级 CUDA stream；引擎在最高优先级 stream；
 有会话积压超过 3 帧时 talker 在周期之间让出。
@@ -163,7 +159,7 @@ talker 改为服务进程内的线程（`--talker-mode thread`，默认），跑
 16 路这次只跑了 5.5 分钟：为省显存用了 `--max-slots 4096`（每会话 5.4 分钟），16 路在第 4070 帧全部按设计
 因缓存用尽被关闭。引擎本身一直稳定。
 
-**完整 10 分钟复测**（20:44–21:09 停机窗口，`--max-slots 10240`，一个 talker 线程，`--batched-dots`）：
+**完整 10 分钟复测**（`--max-slots 10240`，一个 talker 线程，`--batched-dots`）：
 
 | 路数 | 输入延迟 p50 / p99 / 最大 | 批处理步（frame_ms）最大 | 错误 | 打断 | 首包 p50 | 结论 |
 | ---: | --- | --- | ---: | --- | ---: | --- |
@@ -172,19 +168,17 @@ talker 改为服务进程内的线程（`--talker-mode thread`，默认），跑
 
 32 路时最多 32 路同时有回复，talker 一直满负荷占用 GPU 空隙，编码器约 30 ms，批处理步偶尔超过 80 ms。
 两次的首包都在 18–21 s：压测客户端说话比例远高于真实用户（一半以上时间在回复），说话上限约 4–5 路再次得到印证。
-按标准，同卡稳定容量为 **16 路**；网关上限仍按同时说话 ≤ 4 取 8（6.2）。证据：`docs/bench/load-full-16-thread-10min.json`、
-`load-full-32-thread-10min.json`、`window3-timeline.log`。恢复后生产（字幕版）冒烟：1 个回复、14 个 `user.text` 事件。证据：`docs/bench/load-full-16-thread.json`、
-`docs/bench/contention-thread.jsonl`、`docs/bench/window2-timeline.log`。
+本次测试中，**16 路**达到帧耗时要求。第 6.2 节估算了同时说话路数对实际并发的影响。
 
-### 6.2 建议配置与容量（单张 H20，与生产同卡替换）
+### 6.2 单卡配置和容量示例
 
 ```bash
 python -m amphionlive1.batched_server --checkpoint CKPT --config CFG --host 127.0.0.1 --port 8767 \
   --max-sessions 16 --max-slots 16384 --talker-procs 1 --talker-mode thread --batched-dots
 ```
 
-- 显存：Thinker 18 GB + KV（16 × 16384 × 32 KiB = 8 GB）+ 线性状态和编码器约 3 GB + 进程内 dots 约 13 GB +
-  graph 约 3 GB，合计约 45 GB。现在生产两个进程约 35 GB，替换后多约 10 GB；同卡其他业务占 12.4 GB，总量约 57 GB，可以放下。
+- 显存估算约 45 GB。Thinker 权重 18 GB，KV 缓存 8 GB（16 × 16384 × 32 KiB），线性状态和编码器约 3 GB，
+  进程内 Dots TTS 约 13 GB，CUDA graph 约 3 GB。
 - **容量，说清楚上限**：听的一侧单卡实测 64 路达标（只听）；同卡带语音 16 路时 Thinker 延迟达标（5.5 分钟）。
   **真正的上限是同时说话的路数：同卡一个 talker 线程实时约 4–5 路**（专用卡约 7 路）。超过后不会影响听、打断和文本，
   但该进程上所有正在说话的会话的语音都会慢于实时（16 路测试：首包 p50 17 s、欠载 p50 11 s，这样的体验不可接受）。
@@ -199,39 +193,14 @@ python -m amphionlive1.batched_server --checkpoint CKPT --config CFG --host 127.
   | 12 | 3.6 | 28% | 6.0 | 81% |
   | 16 | 4.8 | 55% | 8.0 | 96% |
 
-  建议首期 **`DUPLEX_UPSTREAMS=ws://127.0.0.1:8767=8`**：问答类使用（p≈0.3）时只有约 6% 的时间超过 4 路；
-  如果实际使用更偏长回复（p≈0.5），降到 6。上线后用 `/status` 的 `speaking` 字段统计真实 p，再调整。
-  网关排队（已有 `queue_*` 配置）让第 9 路排队而不是进入后拖慢所有人。
+  按照这组条件，问答类负载（p≈0.3）可先测试 8 路，长回复负载（p≈0.5）可先测试 6 路。
+  根据 `/status` 的 `speaking` 字段和实际负载调整。
 - **提高说话上限的办法**（按投入从小到大）：
   1. `--ode-steps 4`：单 patch 约快 20%（6 句 CER 未劣化，需更多句子和人工试听确认），约 +1 路。
   2. 第二张卡放 dots：`--talker-mode process --talker-device cuda:1`（talker 单独占卡时用进程模式没有挤占问题），
      该卡约 7 路同时说话（批处理 dots），第一张卡的 Thinker 侧可到 50–64 路在线。
   3. DiT 和 patch 编码器跨行批处理（第 8.1 节，`--batched-dit`，已实现未上线：dots 单独实测 14 路实时，等价性容差未达到，待决定）。
-- 每会话最长 `--max-slots 16384` ≈ 21 分钟，与现在的单会话服务相同；网关的 `DUPLEX_MAX_SESSION_SECONDS` 应低于这个值。
-
-### 6.3 切换步骤
-
-1. 新 release 目录：`releases/flexislm-batched-<sha>/flexislm-serve`（`feat/batched-engine`，`third_party/dots.tts` 同提交 `b65ca71`），不覆盖现有 release。
-2. 停模型：`sudo systemctl stop livecode-duplex-model`（先用网关 `/status` 确认没有通话）。
-3. `service/service.py start` 的命令改为上面的 `-m amphionlive1.batched_server ...`，**不要经过 `model_entry.py`**（批处理服务端自带 `/healthz` 和编号隔离，`model_entry` 会给 `serve` 重复传 `process_request`）；`current` 指向新 release；`preflight` 的空闲显存要求从 40 GB 调到约 46 GB。
-4. 网关：`DUPLEX_UPSTREAMS=ws://127.0.0.1:8767=8`（见 6.2 的取值依据），`DUPLEX_WORKER_STATUS=1`，重启网关。
-5. `sudo systemctl start livecode-duplex-model`，等 `service.py ready`（约 5 分钟：Thinker 加载、talker 预热、graph 捕获串行进行）。
-
-### 6.4 验收
-
-1. `service.py ready` 为 200；`curl 127.0.0.1:8767/status` 显示 `capacity` 和 `talker.alive=[true]`。
-2. `tools/replay_compare.py run --url ws://127.0.0.1:8767 --wav config/smoke-question.wav` 与生产记录相同：qa 第 46 帧开始、
-   文本一致、音频约 11.6 s；delegation 同样。
-3. 2 路同时连接都能 `session.ready`（单会话版本第二路会被拒绝；`smoke_protocol.py` 的"第二会话被拒"检查需改为
-   "第 9 路收到 server full"）。
-4. `tools/load_test.py --clients 8 --seconds 300 --barge-prob 0.3 --pause 8`：输入延迟 p99 < 200 ms、帧 ≤ 80 ms、0 错误；
-   打断后收到 `yield`。
-5. 真实客户端（手机网页、Pi `/live`）各接一次 qa 和委派，确认打断后不再播放旧音频。
-
-### 6.5 回退
-
-`current` 指回 `releases/flexislm-499a2cb2/flexislm-serve`，`service.py` 命令改回 `model_entry.py`，网关容量改回 1，
-重启模型和网关（约 3 分钟加载）。新旧 release 并存，回退不需要重新下载任何东西。
+- `--max-slots 16384` 的会话上下文约对应 21 分钟的音频帧。配置客户端或网关的通话时长时请考虑此限制。
 
 ## 7. 已知限制
 
@@ -254,7 +223,7 @@ python -m amphionlive1.batched_server --checkpoint CKPT --config CFG --host 127.
 **结论先说**：dots 单独测（不带 Thinker），实时说话路数从 6 路（现生产 `--batched-dots`）提高到 **14 路**（16 路差约 2%），
 约 2.3 倍；批处理逻辑与 dots 逐行路径在 fp32 下一致（112 dB），但**设计里定的等价性容差（每行波形 SNR ≥ 60 dB、patch 数和
 CER 相同）没有达到**，原因是 bf16 舍入经 10 步 CFG ODE 放大，dots 自己换一个注意力后端也达不到（见下文）。是否以「ASR CER 不劣化
-+ 人工试听」替代原容差、是否上线，需要协调者决定。同卡带 Thinker 的全栈说话路数**没有实测**（需要生产停机窗口）。
++ 人工试听」替代原容差、是否上线，仍需听感验证。同卡带 Thinker 的全栈说话路数**没有实测**。
 
 **实现**
 
@@ -310,10 +279,9 @@ CER 相同）没有达到**，原因是 bf16 舍入经 10 步 CFG ODE 放大，d
   「池填随机数逐位相同」和 CPU 测试证明。会话层的「yield 后丢弃旧 patch」逻辑没有改动（`tests/test_batched.py` 覆盖）。
 - 结论：原定「每行 SNR ≥ 60 dB 且 patch 数、CER 相同」**不通过**。不通过不是因为实现错误（fp32 下 112 dB），而是这个 DiT 对 bf16
   末位差异极敏感：dots 自己从 flex 换成 sdpa（两者都是 dots 支持的设置）同样只有 8.6 dB、patch 数 10/12 相同。批处理 DiT 与生产的
-  偏离和这个是同一量级，12 句 ASR CER 没有变差。音频在 H20 `dev/batched-dit/runs/bench/dit/`（`dit_ref_*` 生产路径、`dit_alone_*`、
-  `dit_batch4_*`、`dit_long_*`），**需要人工试听**后再定。
+  偏离和这个是同一量级，12 句 ASR CER 没有变差。仍需用人工试听评估听感。
 
-**速度（dots 单独，不带 Thinker；同卡上有生产服务在跑，负载不受控）**
+**速度（dots 单独，不带 Thinker；GPU 有其他并发负载）**
 
 锁步（每轮所有回复都出 patch，第 40–60 个 patch，`dit_bench`）：
 
@@ -337,54 +305,13 @@ CER 相同）没有达到**，原因是 bf16 舍入经 10 步 CFG ODE 放大，d
 | `--batched-dit --dit-rows 16 --dit-patches 128` | | | | 实时（11.82） | **实时**（13.34，1 路落后 0.58 s） | 落后 0.41–1.37 s（14.68） | 落后 6.4 s（12.85；2 路超出池走逐行） |
 
 **单独一张卡上 dots 稳定支撑 14 路同时说话**（16 路约差 2%），生产路径 6 路，约 2.3 倍。同卡带 Thinker 时 talker 只用 Thinker 留下
-的空隙（6.1 节：生产路径同卡约 4–5 路），批处理后同卡的数字需要在停机窗口里全栈压测，本轮没有测。
+的空隙（6.1 节：生产路径同卡约 4–5 路），批处理后同卡的数字需要全栈压测，本轮没有测。
 
-无效的测量（已排除）：10:28–10:34 的生产路径实时测试和 10:43–10:46 的 12 行批处理测试，进程顶到了开发用的显存上限
-（`FLEXISLM_DEV_GPU_CAP_GB`），分配器反复释放重试，数字偏低。前者还与协调者 10:31–10:41 的生产稳定性测试重叠，
-拖慢了生产（该次生产测试作废）；10:40 开始的生产路径复测，启动阶段也与那次测试的最后一分钟重叠。之后的开发测试都先征得协调者同意，
-不与生产测试重叠。证据：`docs/bench/dit-20261023.jsonl`、`docs/bench/talker-dit-20261023.jsonl`。
-
-**整机显存估算（97.9 GB 卡，现生产约 60.2 GB，含监听侧 16 路）**
-
-| 配置 | 生产进程 | + CLAP 1.2 + Teffic 11.2 后剩余 | Teffic 停止时剩余 |
-| --- | ---: | ---: | ---: |
-| 现在（`--batched-dots`） | 60.2 GB | 25.3 GB | 36.5 GB |
-| `--batched-dit --dit-rows 8` | 约 70 GB | 约 15.5 GB | 约 26.5 GB |
-| `--batched-dit --dit-rows 16` | 约 78.5 GB | 约 7 GB | 约 18 GB |
-
-（池 + graph 的增量按上面的精确大小加 1 GB 估；超长回复转交 dots 时仍按需分配逐行缓存，与现在相同。）16 行与监听侧 16 路、
-Teffic 同时运行放得下，但开发窗口只剩约 4 GB（留 3 GB 余量后）；8 行留得多，但实时只能覆盖 8 路池内回复。
-
-**生产切换方案（未执行，由协调者安排）**
-
-- 发布目录：`releases/flexislm-batcheddit-<sha>/flexislm-serve`（`feat/batched-dit` 提交，`third_party/dots.tts` 同 `b65ca71`），
-  不覆盖现有 `flexislm-batched-9dfba29`。
-- 启动参数：在现命令上加 `--batched-dit --dit-rows 16 --dit-patches 128`（其余不变：`--max-sessions 16 --max-slots 20480
-  --talker-procs 1 --talker-mode thread --batched-dots --user-asr --no-continuation --cpu-threads 4`）。`service.py` 需要识别
-  新 release（例如 release 里放 `BATCHED_DIT` 标记文件时追加这三个参数），preflight 空闲显存要求从 50 GB 调到约 70 GB。
-  启动时间比现在多约 35 s（graph 捕获）。
-- 网关：先保持 `DUPLEX_UPSTREAMS=…=12` 不变；全栈压测数据出来后再定是否上调。
-- 验收（遵守 HANDOFF §6）：
-  1. **先对线上空跑**所有检查脚本（现生产上执行一遍，确认判定逻辑无误）再停机。
-  2. 停机前 `sudo systemctl reset-failed livecode-duplex-model`；启动后同时检查 `systemctl is-active` 与 `service.py ready`
-     （不只等 ready）。
-  3. `/status`：`talker.alive=[true]`；日志有 `batched DiT / patch encoder: N graphs`。
-  4. `replay_compare.py` 冒烟：qa / delegation 第 46 帧开始回复、文本与生产一致（文本由 Thinker 决定，不受影响），音频时长相近。
-  5. 全栈压测：`load_test.py --clients 12 --seconds 600`（与 6.1 同条件）：输入延迟 p99 < 200 ms、帧 ≤ 80 ms、0 错误，记录首包
-     p50 / p95 与同时说话路数（`/status` `speaking`）；与 10-22 的 12 路结果（首包 p95 11.7 s）对比。
-  6. 真实客户端各一次 qa / 委派 / 打断，人工听感。
-  7. **失败域分开**：网关检查失败只回退网关；模型检查失败才回退模型。
-- 回退：`current` 指回 `releases/flexislm-batched-9dfba29/flexislm-serve`（或去掉三个参数），`reset-failed` 后重启模型，
-  约 4–5 分钟。新旧 release 并存。
-- 预计停机：停模型到 ready 约 4–5 分钟（Thinker 加载约 80 s、dots 预热和 graph 捕获），加验收冒烟约 2 分钟。
-- **零停机评估**：不可行。新实例约 78 GB，与旧实例（60 GB）并存需要约 139 GB，卡上即使停掉 Teffic 也只有 36.5 GB 空闲；
-  `DUPLEX_UPSTREAMS` 双上游切换后排空旧实例需要两个实例同时在线，单卡做不到。缩小的临时实例（例如 `--max-sessions 4`、不开
-  batched-dit）仍要约 45 GB，也放不下。接近零停机的办法只有：低峰时段切换，切换前网关把新会话排队（`DUPLEX_QUEUE_TIMEOUT`
-  需要大于约 6 分钟，否则排队的人会超时），或者用第二张卡先起新实例再切网关。
+触发显存限制或与其他负载争用的试验已从上述结果剔除。
 
 **未做 / 后续**
 
-- 同卡全栈（Thinker + 批处理 dots）压测（需要停机窗口）。
+- 同卡全栈（Thinker + 批处理 dots）压测。
 - 批内逐位确定性：要让所有 GEMM 和 inductor kernel 与行数无关，需要按形状逐个补齐或固定 kernel，本轮只验证了原因。
 - 每 patch 剩余约 7 ms 的逐回复小算子（声码器 LSTM 前端等）合批，可再提高路数。
 
