@@ -700,22 +700,22 @@ export function createLocalAgents({gate, createCallProject, folderOf = async () 
     let prompt = taskPrompt(text);
     if (call.project) {
       task.beforeRevision = (await call.project.inspect())?.revision;
-      prompt += `\nWhen asked to build a playable web page or game, first create the directory below to open Blank Project on the caller’s screen. Deliver the browser-ready files in ${call.project.path}. `
-        + 'Put index.html and its relative assets there (for a nested build entry, '
-        + 'write preview.json with its relative HTML path in the entry field). Edit the same game there '
-        + 'for follow-ups. The call opens the page automatically. Use in-memory fallbacks for browser storage. '
-        + 'No web server is needed. For other tasks use your normal working folder.';
+      prompt += `\nIf the caller asks you to build or edit a playable web page or game, put the browser-ready files in ${call.project.path}. `
+        + 'Start with index.html and relative assets (for a nested build entry, write preview.json with its relative HTML '
+        + 'path in the entry field). Use the same project for follow-up edits, and in-memory fallbacks for browser storage. '
+        + 'The call previews a page once it exists. No web server is needed. '
+        + 'For research, fact lookup or other tasks, leave this project alone and answer the request directly.';
     }
     call.task = task;
     tasks.set(task.id, call);
     call.driver ??= makeDriver(call);
     update(call, true);
     if (call.project && task.beforeRevision === undefined) {
-      // Creating the call directory is the backend's scene switch. A non-web task never creates it.
+      // Detect the first page during the build, including when the first task creates the directory early.
       const check = async () => {
         const preview = await call.project.inspect().catch(() => undefined);
         if (!task.live || call.ended) return;
-        if (preview) {
+        if (preview?.entry) {
           call.project.publish();
           task.preview = preview;
           update(call, true, task);

@@ -3390,49 +3390,49 @@ function tickTalking(current) {
 
 const TASK_STATUS = {running: tr('tasksTab.running'), needs_confirm: tr('tasks.waitingConfirm'), done: tr('task.done'), failed: tr('task.failed'), stopped: tr('task.stopped')};
 
-/** A background build can open Blank before its first page, without reconnecting the call. */
-function watchCallProject(current, card, files) {
-  if (current.previewWatch || (current.agent?.callProject && card.status !== 'done')) return;
+/** Open the first page of a call project as soon as the preview service can serve it. */
+async function watchCallProject(current, card, files) {
+  if (current.agent?.callProject) return;
   const name = current.previewProject;
   const prefix = 'amphion-demo-workspaces/' + name + '/';
   const reported = (files ?? []).map(f => String(f.path ?? '')).find(path => /\.html?$/i.test(path));
-  const entry = reported?.split(prefix).at(-1) ?? '';
-  const watch = async () => {
-    try {
-      while (call === current && current.previewProject === name) {
-        const result = await resolveCallPreview(name, entry).catch(() => undefined);
-        if (call !== current || current.previewProject !== name || current.plan.target.kind !== 'plain') break;
-        if (result?.ticket) {
-          const project = current.agent?.callProject ?? {name, title: 'Blank Project', source: 'call',
-            kind: 'build', live: true, pages: [], tools: []};
-          project.previewTicket = result.ticket;
-          current.agent = {...current.agent, callProject: project};
-          const open = () => {
-            if (call !== current || current.previewProject !== name || current.plan.target.kind !== 'plain') return;
-            if (preview.workspace !== project) preview.attach(project, result.entry ?? '');
-            else if (result.entry && !preview.page) preview.goTo(result.entry);
-            $('previewToggle').hidden = false;
-            selectPane($('callPreview'), 'preview', preview, $('callTabs'));
-            setPreviewMode(true, false);
-          };
-          if (!card.previewed) {
-            open();
-            card.previewed = true;
-            const reopen = node('button', 'task-more', tr('preview.show'));
-            reopen.type = 'button';
-            reopen.addEventListener('click', open);
-            card.el.append(reopen);
-          }
-          break;
-        }
-        if (!card.live) break;
-        await new Promise(resolve => setTimeout(resolve, 900));
+  if (reported) card.previewEntry = reported.split(prefix).at(-1);
+  if (card.previewWatch) return;
+  const stillWatching = () => call === current && current.previewProject === name
+    && current.plan.target.kind === 'plain' && !current.agent?.callProject;
+
+  card.previewWatch = true;
+  try {
+    while (stillWatching()) {
+      const wasLive = card.live;
+      const result = await resolveCallPreview(name, card.previewEntry ?? '').catch(() => undefined);
+      if (!stillWatching()) return;
+      if (result?.ticket && result.entry) {
+        const project = {name, title: 'Blank Project', source: 'call', kind: 'build', live: true,
+          pages: [], tools: [], previewTicket: result.ticket};
+        current.agent = {...current.agent, callProject: project};
+        const open = () => {
+          if (call !== current || current.plan.target.kind !== 'plain' || current.agent?.callProject !== project) return;
+          if (preview.workspace !== project) preview.attach(project, result.entry);
+          $('previewToggle').hidden = false;
+          selectPane($('callPreview'), 'preview', preview, $('callTabs'));
+          setPreviewMode(true, false);
+        };
+        open();
+        card.previewed = true;
+        const reopen = node('button', 'task-more', tr('preview.show'));
+        reopen.type = 'button';
+        reopen.addEventListener('click', open);
+        card.el.append(reopen);
+        return;
       }
-    } finally {
-      current.previewWatch = undefined;
+      if (!wasLive) return;
+      // If the task completed during the request, check once more with its final files.
+      if (card.live) await new Promise(resolve => setTimeout(resolve, 900));
     }
-  };
-  current.previewWatch = watch();
+  } finally {
+    card.previewWatch = false;
+  }
 }
 
 function renderTask(current, t) {
@@ -3524,7 +3524,7 @@ function renderTask(current, t) {
   scrollCaptions();
   // A page the backend just finished building: show it (once per task), with the orb in the corner.
   if (current.previewProject && !card.previewed && (live || status === 'done')) {
-    watchCallProject(current, card, t.files ?? card.activity.files);
+    void watchCallProject(current, card, t.files ?? card.activity.files);
   } else if ((live || status === 'done') && t.preview && current.localCall && current.plan.target.kind === 'plain' && !card.previewed) {
     const localCall = current.localCall;
     const open = () => {
@@ -4873,7 +4873,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v133';
+const WEB_VERSION = 'v134';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

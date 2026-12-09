@@ -74,8 +74,8 @@ the whole area: what the assistant says runs across its foot as subtitles, and t
 and End stay in a strip below. **Show conversation** brings the column back.
 
 In **Chat** with a coding agent, try “Please build me a game I can play. It's a snake game.”
-Blank Project opens beside the conversation when the backend starts the build. The first page
-appears as soon as it is available. Try steering the snake, then ask by voice to change its color.
+The preview opens beside the conversation as soon as the coding agent writes the first page.
+Try steering the snake, then ask by voice to change its color.
 The agent edits the same project within that call. Each new Chat starts a fresh project, including
 for returning visitors. The local web host keeps these folders under `~/AmphionLive/Call Projects/`.
 
