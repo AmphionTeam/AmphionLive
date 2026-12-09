@@ -107,7 +107,7 @@ let previewFull = false; // and the conversation hidden: the page alone, with su
 const scenePickerDefault = document.documentElement.hasAttribute('data-home-scene-picker');
 const hideConversationDefault = document.documentElement.hasAttribute('data-auto-hide-conversation');
 const homeScenePicker = () => scenePickerDefault || pref.get(PREFS.homeScenePicker) === '1';
-const autoHideConversation = () => !publicDemo && (hideConversationDefault || pref.get(PREFS.autoHideConversation) === '1');
+const autoHideConversation = () => hideConversationDefault || pref.get(PREFS.autoHideConversation) === '1';
 let sceneMenu;
 let showTips;
 let sceneTipsOn = pref.get(PREFS.sceneTips) !== 'off';
