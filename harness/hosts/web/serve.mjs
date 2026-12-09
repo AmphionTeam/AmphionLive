@@ -34,7 +34,7 @@ import {fileURLToPath} from 'node:url';
 import {openBundledWorkspaces} from './bundled-workspaces.mjs';
 import {createControl, maskUrl} from './control.mjs';
 import {createLocalAgents} from './local-agents.mjs';
-import {servingPrompts} from './serving-prompts.mjs';
+import {PROMPT_PROFILES, servingPrompts} from './serving-prompts.mjs';
 import {resolveLanguage} from './i18n.js';
 
 if (process.argv.includes('--help') || process.argv.includes('-h')) {
@@ -46,8 +46,8 @@ If AmphionLive already runs on the port, open that page instead.
   --port <port>    Local web port (default: 8790)
   --model <url>    Model WebSocket URL (default: the AmphionLive front end saved in Local setup, else
                    ws://127.0.0.1:8765); its key, if it takes one, in AMPHIONLIVE_MODEL_KEY
-  --prompt-profile <9b_override|reproduction>
-                   Prompt preview for the native server (default: 9b_override)
+  --prompt-profile <auto|reproduction|9b_override>
+                   Prompt preview for the native server (default: auto)
   --no-open        Do not open a browser
   -h, --help       Show this help`);
   process.exit(0);
@@ -73,9 +73,9 @@ function option(name, fallback) {
 }
 
 const port = Number(option('--port', process.env.PORT ?? '8790'));
-const promptProfile = option('--prompt-profile', '9b_override');
-if (!['9b_override', 'reproduction'].includes(promptProfile)) {
-  console.error('--prompt-profile must be 9b_override or reproduction');
+const promptProfile = option('--prompt-profile', 'auto');
+if (!PROMPT_PROFILES.includes(promptProfile)) {
+  console.error('--prompt-profile must be auto, reproduction or 9b_override');
   process.exit(2);
 }
 const DEFAULT_MODEL = 'ws://127.0.0.1:8765';

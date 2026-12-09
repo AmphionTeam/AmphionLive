@@ -107,7 +107,7 @@ export function assemblePrompt(served, plan) {
     systemPrompt = basePrompt ? `${withMemories(contract.system_prompt, memories)}\n\n${instructions}` : instructions;
   } else {
     const v51 = contract.protocol === 'duplex_v5_1';
-    const reproduce = served.profile === 'reproduction' && v51;
+    const reproduce = served.profile === 'auto' ? v51 : served.profile === 'reproduction';
     const toolMode = without.includes('delegate') ? 'tool_call' : 'delegation';
     let base;
     if (reproduce && (mode === 'delegation' || plainQA)) {

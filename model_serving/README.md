@@ -282,10 +282,10 @@ CKPT="$CKPT" bash scripts/start_server.sh --config config/model.finetuned-talker
 ### Training prompts and benchmark reproduction
 
 Both native servers select the [prompt profile](config/README.md) from the Thinker architecture and verified
-frontend contract. The 0.6B, 1.7B, and 4B defaults read the exact training prompts through
-[`prompts/reproduction.json`](config/prompts/reproduction.json). The 9B defaults read complete English and Chinese
-prompts from [`prompts/9b_override.json`](config/prompts/9b_override.json). Each profile covers plain Q&A, frontend tools
-with the backend disabled, and delegation.
+frontend contract. The 0.6B, 1.7B, 4B, and 9B defaults all read the exact training prompts through
+[`prompts/reproduction.json`](config/prompts/reproduction.json). Use `--prompt-profile 9b_override` to select the
+previous [English and Chinese 9B serving prompts](config/prompts/9b_override.json). Each profile covers plain Q&A,
+frontend tools with the backend disabled, and delegation.
 
 Explicit session instructions and prompt overrides take precedence. A service call with
 `base_prompt: false` uses its store or domain instructions directly.
@@ -376,7 +376,7 @@ flag has had an output-equivalence and memory smoke on all four release sizes in
 | `--decode-preset auto` | auto | `v3` or `v4.1` (above), or name one to use it whatever the checkpoint. |
 | `--start-pad-bias -1.5 --bias-window 6 38` | v3 (v4.1: `-1.5`, `10 38`) | The model sometimes misses the moment to start replying after you stop talking (it wanted to, by a small margin, and stays silent). This lowers the "stay silent" logit by 1.5, only 0.5–3 s after your speech ends (microphone energy) and only until a reply starts. `--start-pad-bias 0` turns it off. |
 | `--force-reply-after 1.6` | on | When you have spoken (WebRTC VAD, at least 0.4 s while no reply plays) and 1.6 s of silence follow without a reply, the next token is forced to `<|im_start|>`; the model still writes the reply. Forced starts carry `"forced": true` on `reply.started` and in the frame trace. `0` turns it off; `decode` can set it per session. |
-| `--prompt-language zh` | `en` | Select the system prompt language for new calls. A client may set `prompt_language` to `en` or `zh` in `session.start`. The server echoes the selection in `session.ready`. Both Q&A and delegation support this setting. |
+| `--prompt-language zh` | `en` | Select the language for localized serving prompts. A client can set `prompt_language` to `en` or `zh` in `session.start`. The reproduction profile uses the checkpoint's training text verbatim. |
 | `--memory-tool` | off | Include the `memory` tool in delegation prompts. Batched QA can also expose it when `--qa-assistant-prompt` is enabled. Explicit `without_tools` exclusions still apply to delegation calls. This flag controls tool availability in the prompt. |
 | `--opening-pad-bias` | off | Batched server only. A stronger start bias (e.g. `-3.5`) used instead of `--start-pad-bias` until the session's first reply, then the usual bias. A lone opening "hello" otherwise waits 6–12 s for an answer; on 13 replayed calls `-3.5` brought the first reply to 2.5–3.1 s without changing later turns (a whole-call `-3.5` tripled the replies of a 70 s call). Side effect: a long pause inside the opening sentence can draw an "ok, go on". |
 | `--yield-window 3 --yield-threshold 0.25` | v3 (v4.1 and the AmphionLive-1.0 release: `3`, `0.005`) | Stop talking (yield) when the combined yield probability of the last 3 frames, 1 − Π(1 − p), reaches the threshold. |

@@ -71,6 +71,11 @@ LEGACY_ASSISTANT = json.loads((PROMPTS_PATH / 'legacy_assistant.json').read_text
 SERVING_QA_PROMPT = SERVING_9B_OVERRIDE_PROMPTS['qa']
 
 
+def add_prompt_profile_argument(parser):
+    parser.add_argument('--prompt-profile', choices=('auto', 'reproduction', '9b_override'), default='auto',
+                        help='system prompts (default: auto, reproduction for released checkpoints)')
+
+
 def saved_memories_block(notes: list[str]) -> str:
     """The notes saved before the session, as the prompt lists them; empty when there are none."""
     return 'Saved memories:\n' + '\n'.join(f'- {note}' for note in notes) if notes else ''

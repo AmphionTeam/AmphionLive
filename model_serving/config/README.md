@@ -3,10 +3,10 @@
 All four released checkpoints name the same [training frontend contract](frontend_contract_v5_1.json).
 Both native servers use the checkpoint's Thinker architecture and verified contract to choose defaults.
 
-| Native checkpoints | Prompt config |
+| Native serving | Prompt config |
 | --- | --- |
-| 0.6B, 1.7B, 4B | [`prompts/reproduction.json`](prompts/reproduction.json) maps each case to the exact field in the checkpoint's training contract. |
-| 9B | [`prompts/9b_override.json`](prompts/9b_override.json) contains the complete English and Chinese serving prompts for each case. |
+| Default for 0.6B, 1.7B, 4B, and 9B | [`prompts/reproduction.json`](prompts/reproduction.json) maps each case to the exact field in the checkpoint's training contract. |
+| `--prompt-profile 9b_override` | [`prompts/9b_override.json`](prompts/9b_override.json) contains the previous 9B serving prompts in English and Chinese. |
 
 | Case | Session | Tools |
 | --- | --- | --- |

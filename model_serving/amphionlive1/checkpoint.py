@@ -8,15 +8,21 @@ HF_FILES = ('lora.safetensors', 'audio_proj.safetensors', 'heads.safetensors')
 HF_MODEL = 'model.safetensors'
 HF_MODEL_INDEX = 'model.safetensors.index.json'
 RELEASE_FRONTEND_CONTRACT_SHA256 = '2d66759e17302a24a1e2e49dd340a1fed9862adac5d4de259932c68c8ecd57ab'
-# Released 0.6B, 1.7B and 4B Thinkers. The shape survives local renames and weight quantization.
-SMALL_RELEASE_THINKER_SHAPES = {(1024, 28, 3072), (2048, 28, 6144), (2560, 36, 9728)}
+# Released Thinker shapes by architecture and vocabulary size.
+RELEASE_THINKER_SHAPES = {
+    ('qwen3', 151936): {(1024, 28, 3072), (2048, 28, 6144), (2560, 36, 9728)},
+    ('qwen3_5_text', 248320): {(4096, 32, 12288)},
+}
 
 
-def use_release_training_prompts(config, contract: dict) -> bool:
-    if contract.get('sha256') != RELEASE_FRONTEND_CONTRACT_SHA256 or getattr(config, 'model_type', None) != 'qwen3':
+def use_release_training_prompts(config, contract: dict, *, profile: str = 'auto') -> bool:
+    if profile != 'auto':
+        return profile == 'reproduction'
+    if contract.get('sha256') != RELEASE_FRONTEND_CONTRACT_SHA256:
         return False
+    family = (getattr(config, 'model_type', None), getattr(config, 'vocab_size', None))
     shape = tuple(getattr(config, key, None) for key in ('hidden_size', 'num_hidden_layers', 'intermediate_size'))
-    return getattr(config, 'vocab_size', None) == 151936 and shape in SMALL_RELEASE_THINKER_SHAPES
+    return shape in RELEASE_THINKER_SHAPES.get(family, ())
 
 
 def checkpoint_files(checkpoint) -> tuple[str, str, str]:

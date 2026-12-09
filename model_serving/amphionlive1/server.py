@@ -76,7 +76,7 @@ from amphionlive1.tool_hold import add_tool_hold_argument, hold_for_session
 from amphionlive1.tool_turn import deferred_result, tool_origin
 from amphionlive1.idle import PostReplyIdle, listening
 from amphionlive1.voice_clone import save_voice_sample
-from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_context
+from amphionlive1.layout import DOTS_SR, MimoSessionLayout, add_prompt_profile_argument, checkpoint_contract, session_context
 from amphionlive1.long_session import Policy, SingleLongSession, add_long_arguments
 from amphionlive1.checkpoint import use_release_training_prompts, validate_checkpoint
 from amphionlive1.model import load_model
@@ -203,8 +203,10 @@ class Server:
                                         cpu_threads=args.cpu_threads)
         self.model, tokenizer = load_model(cfg, args.checkpoint, self.device, with_dots=args.talker == 'inline')
         self.contract, _ = checkpoint_contract(args.checkpoint)
+        training_prompts = use_release_training_prompts(
+            self.model._causal().config, self.contract, profile=getattr(args, 'prompt_profile', 'auto'))
         self.layout = MimoSessionLayout(tokenizer, self.contract, memory_tool=getattr(args, 'memory_tool', False),
-                                        training_prompts=use_release_training_prompts(self.model._causal().config, self.contract))
+                                        training_prompts=training_prompts)
         framed, header = self.run['header_frames'], list(self.layout.header_ids)
         if framed and framed < len(header) and framed != 1:
             raise SystemExit(f'header_frames {framed}: the server supports 1 or the whole header')
@@ -626,6 +628,7 @@ class Server:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--prompt-language', choices=('en', 'zh'), default='en', help='default system prompt language')
+    add_prompt_profile_argument(ap)
     ap.add_argument('--checkpoint', required=True, help='local native checkpoint or Hugging Face download directory')
     ap.add_argument('--config', default=str(DEFAULT_CONFIG), help='base model paths and architecture (config/model.yaml)')
     ap.add_argument('--host', default='127.0.0.1')

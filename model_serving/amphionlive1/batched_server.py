@@ -79,7 +79,8 @@ from amphionlive1.tool_hold import add_tool_hold_argument, hold_for_session
 from amphionlive1.tool_turn import tool_origin
 from amphionlive1.voice_clone import save_voice_sample
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
-from amphionlive1.layout import DOTS_SR, MimoSessionLayout, checkpoint_contract, session_context, session_update
+from amphionlive1.layout import (DOTS_SR, MimoSessionLayout, add_prompt_profile_argument, checkpoint_contract,
+                                 session_context, session_update)
 from amphionlive1.checkpoint import use_release_training_prompts, validate_checkpoint
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
@@ -144,11 +145,13 @@ class BatchedServer:
             self.talker = start_talker()           # its own processes: loads while the Thinker does
         self.model, tokenizer = load_model(cfg, args.checkpoint, self.device, with_dots=False)
         self.contract, contract_path = checkpoint_contract(args.checkpoint)
+        training_prompts = use_release_training_prompts(
+            self.model._causal().config, self.contract, profile=getattr(args, 'prompt_profile', 'auto'))
         self.layout = MimoSessionLayout(tokenizer, self.contract,
                                         assistant_instructions=args.assistant_instructions,
                                         qa_assistant_prompt=args.qa_assistant_prompt,
                                         memory_tool=getattr(args, 'memory_tool', False),
-                                        training_prompts=use_release_training_prompts(self.model._causal().config, self.contract))
+                                        training_prompts=training_prompts)
         self.instructions_sha256 = hashlib.sha256(args.assistant_instructions.encode()).hexdigest()
         print(f'[serve] frontend contract {self.contract["protocol"]} ({contract_path.name})', flush=True)
         framed, header = self.run['header_frames'], list(self.layout.header_ids)
@@ -655,6 +658,7 @@ class BatchedServer:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--prompt-language', choices=('en', 'zh'), default='en', help='default system prompt language')
+    add_prompt_profile_argument(ap)
     ap.add_argument('--checkpoint', required=True, help='local native checkpoint or Hugging Face download directory')
     ap.add_argument('--config', default=str(DEFAULT_CONFIG))
     ap.add_argument('--host', default='127.0.0.1')
