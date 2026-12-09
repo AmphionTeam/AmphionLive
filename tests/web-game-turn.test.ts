@@ -41,6 +41,32 @@ it('runs a second Voice Cloning selection without another long utterance', async
   );
 });
 
+it('keeps the active Voice Cloning preset for current or default and can still select the last voice', async () => {
+  const source = readFileSync(new URL('../demos/workspaces/voice-cloning/script.js', import.meta.url), 'utf8');
+  const voices = source.slice(source.indexOf('const VOICES ='), source.indexOf('const LANG ='));
+  const selection = source.slice(source.indexOf('function findVoice('), source.indexOf('const TOOLS ='));
+  const clip = new Blob(['voice sample']);
+  const fetchClip = vi.fn(async () => ({ok: true, blob: async () => clip}));
+  const status = {textContent: ''};
+  const useVoice = runInNewContext(voices + '\n' + selection + '\nuseVoice', {
+    LANG: 'en', TEXT: {chosen: (voice: string) => voice}, chosen: undefined,
+    fetch: fetchClip, clipOf: (voice: {id: string}) => voice.id, render: vi.fn(), $: () => status,
+  });
+
+  await useVoice({voice: 'Low male voice'});
+  for (const voice of ['default', 'current']) {
+    const result = await useVoice({voice});
+    expect(result).toMatchObject({ok: true, changed: false});
+    expect(result).not.toHaveProperty('voice_clip');
+  }
+  expect(fetchClip).toHaveBeenCalledTimes(1);
+  expect(status.textContent).toBe('Low male voice');
+
+  const result = await useVoice({voice: 'the last voice on the list'});
+  expect(result).toMatchObject({ok: true, voice: 'Vice President A', voice_clip: clip});
+  expect(fetchClip).toHaveBeenLastCalledWith('vice-president-a');
+});
+
 it('keeps the action limit for other game scenes', async () => {
   const p = game('custom-game');
   await p.tool('move');

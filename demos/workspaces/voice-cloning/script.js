@@ -168,6 +168,10 @@ function placeIn(text, count) {
 }
 
 async function useVoice(args) {
+  // A default request sent to this list tool must not replace the current clip.
+  if (['current', 'default'].includes(String(args.voice ?? '').trim().toLowerCase())) {
+    return {ok: true, changed: false, message: 'The current voice was kept. Use a listed name to switch, or change_setting to restore the original voice.'};
+  }
   const voice = findVoice(args.voice);
   if (!voice) {
     return {ok: false, error: `no voice like "${args.voice}" on the list: `

@@ -191,7 +191,8 @@ class Call:
                 return JSON({"events": []})
             failed = result.get("ok") is False or "error" in result
             description = json.dumps(result, ensure_ascii=False)
-            if self.scene == "voice-cloning" and not failed and event["name"] in {"use_voice", "change_setting"}:
+            if (self.scene == "voice-cloning" and not failed and result.get("changed") is not False
+                    and event["name"] in {"use_voice", "change_setting"}):
                 if self.voice_update:
                     return JSON({"events": [self._result(event, "failed", "A voice change is already in progress.")]})
                 update = {"type": "session.update"}

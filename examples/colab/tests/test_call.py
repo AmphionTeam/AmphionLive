@@ -77,6 +77,17 @@ class SceneResultsTest(unittest.TestCase):
         self.assertEqual(call.resolve("current", "ticket", {})["events"], [])
         call.socket.send.assert_called_once()
 
+    def test_keep_current_voice_returns_tool_result_without_a_voice_update(self):
+        call = new_call()
+        call.scene = "voice-cloning"
+        call.pending["ticket"] = {"name": "use_voice", "arguments": {"voice": "default"}, "frame": 42}
+        result = call.resolve("current", "ticket", {"ok": True, "changed": False})
+        self.assertEqual(result["events"][0]["outcome"], "done")
+        call.socket.send.assert_called_once()
+        packet = json.loads(call.socket.send.call_args.args[0])
+        self.assertEqual(packet["type"], "input.text")
+        self.assertEqual(packet["tool_call_frame"], 42)
+
     def test_voice_result_waits_for_server_and_reports_rejection(self):
         for event, outcome in [
             ({"type": "session.updated", "voice": "default"}, "done"),
