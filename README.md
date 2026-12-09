@@ -18,10 +18,10 @@ An open-source full-duplex voice interaction agent—it listens while it speaks,
 
 
 <!--
-[![Open the 0.6B demo in Colab](https://img.shields.io/badge/Colab-0.6B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1Ctn2kKpNwNw8SevvAV_IpPmnAfleW3Nd)
-[![Open the 1.7B demo in Colab](https://img.shields.io/badge/Colab-1.7B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B)
-[![Open the 4B demo in Colab](https://img.shields.io/badge/Colab-4B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_)
-[![Open the 9B demo in Colab](https://img.shields.io/badge/Colab-9B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1Ihn_uanQWoD81HnuVD_qUwmzSpUUW55_)
+[![Open the 0.6B demo in Colab](https://img.shields.io/badge/Colab-0.6B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-0.6B.ipynb)
+[![Open the 1.7B demo in Colab](https://img.shields.io/badge/Colab-1.7B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-1.7B.ipynb)
+[![Open the 4B demo in Colab](https://img.shields.io/badge/Colab-4B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-4B.ipynb)
+[![Open the 9B demo in Colab](https://img.shields.io/badge/Colab-9B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-9B.ipynb)
 
 Part of [Amphion][amphion-link], the open-source toolkit for audio, music and speech generation. 
 -->

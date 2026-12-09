@@ -16,10 +16,10 @@
 全栈开源的全双工语音交互 Agent——边说边听，随时可以打断、纠偏或中途打字贴内容；既可直接语音对话与调用工具，也能将任务异步委托给 DeepSeek Harness、Claude Code、Pi 或 Codex CLI。模型、数据与 Harness 全部开源。
 
 <!--
-[![在 Colab 打开 0.6B 演示](https://img.shields.io/badge/Colab-0.6B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1Ctn2kKpNwNw8SevvAV_IpPmnAfleW3Nd)
-[![在 Colab 打开 1.7B 演示](https://img.shields.io/badge/Colab-1.7B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B)
-[![在 Colab 打开 4B 演示](https://img.shields.io/badge/Colab-4B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_)
-[![在 Colab 打开 9B 演示](https://img.shields.io/badge/Colab-9B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1Ihn_uanQWoD81HnuVD_qUwmzSpUUW55_)
+[![在 Colab 打开 0.6B 演示](https://img.shields.io/badge/Colab-0.6B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-0.6B.ipynb)
+[![在 Colab 打开 1.7B 演示](https://img.shields.io/badge/Colab-1.7B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-1.7B.ipynb)
+[![在 Colab 打开 4B 演示](https://img.shields.io/badge/Colab-4B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-4B.ipynb)
+[![在 Colab 打开 9B 演示](https://img.shields.io/badge/Colab-9B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/github/AmphionTeam/AmphionLive/blob/main/examples/colab/AmphionLive-9B.ipynb)
 
 AmphionLive 是 [Amphion][amphion-link]（开源音频、音乐与语音生成工具包）的一部分。
 -->
