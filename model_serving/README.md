@@ -287,7 +287,7 @@ frontend contract. Use `--prompt-profile <name>` to select a preset explicitly.
 | Profile | Default and prompt source |
 | --- | --- |
 | `reproduction` | Default for the released 0.6B, 1.7B, and 4B checkpoints. [Shared reproduction](config/prompts/reproduction.json) uses the checkpoint's training-contract prompt for each session type. |
-| `9b_reproduction` | Default for the released 9B checkpoint. [9B reproduction](config/prompts/9b_reproduction.json) uses the paper's Delegation prompt and shares the Q&A and frontend-only prompts with `reproduction`. |
+| `9b_reproduction` | Default for the released 9B checkpoint. [9B reproduction](config/prompts/9b_reproduction.json) uses the [archived benchmark Delegation template](https://github.com/AmphionTeam/AmphionLive/blob/ddce3b70938289f53f5b07f434b7c7bac85ba6ea/model_serving/config/serving_delegation_prompts_v5_1.json) and shares the Q&A and frontend-only prompts with `reproduction`. |
 | `9b_deployment` | [9B deployment](config/prompts/9b_deployment.json) supplies the English and Chinese prompts previously used for serving. `9b_override` remains an alias. |
 
 To match the local web host's preview before a call, pass it the native server's selected profile.
