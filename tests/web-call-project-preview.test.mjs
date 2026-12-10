@@ -3,31 +3,41 @@ import {runInNewContext} from 'node:vm';
 import {expect, it, vi} from 'vitest';
 
 const app = readFileSync(new URL('../harness/hosts/web/app.js', import.meta.url), 'utf8');
-const watch = app.slice(app.indexOf('async function watchCallProject('), app.indexOf('function renderTask('));
+const watch = app.slice(app.indexOf('function showCompletedPreview('), app.indexOf('function renderTask('));
 
 function setup(resolveCallPreview) {
   const call = {previewProject: 'blank-project', plan: {target: {kind: 'plain'}}};
   const card = {status: 'done', live: false, el: {append: vi.fn()}};
-  const preview = {attach: vi.fn()};
-  const context = {call, preview, resolveCallPreview, $: () => ({}), selectPane: vi.fn(),
+  const preview = {active: false, attach: vi.fn(() => { preview.active = true; })};
+  const show = vi.fn();
+  const context = {call, preview, resolveCallPreview, view: 'help', show, $: () => ({}), selectPane: vi.fn(),
     setPreviewMode: vi.fn(), tr: x => x, node: () => ({addEventListener: vi.fn()})};
   runInNewContext(watch, context);
-  return {call, card, preview, watch: files => context.watchCallProject(call, card, files)};
+  return {call, card, preview, show, foreground: () => context.showCompletedPreview(call, card),
+    watch: files => context.watchCallProject(call, card, files)};
 }
 
 it('leaves a hosted lookup in Chat even if the service issues a ticket for an empty project', async () => {
-  const {watch, preview, call} = setup(vi.fn().mockResolvedValue({ticket: 'workspace-ticket', entry: null}));
+  const {watch, preview, call, show} = setup(vi.fn().mockResolvedValue({ticket: 'workspace-ticket', entry: null}));
   await watch();
   expect(preview.attach).not.toHaveBeenCalled();
   expect(call.agent).toBeUndefined();
+  expect(show).not.toHaveBeenCalled();
 });
 
 it('opens the first verified page while the coding task is still running', async () => {
-  const {watch, preview, card} = setup(vi.fn().mockResolvedValue({ticket: 'workspace-ticket', entry: 'index.html'}));
+  const {watch, preview, card, show, foreground} = setup(vi.fn().mockResolvedValue({ticket: 'workspace-ticket', entry: 'index.html'}));
   card.live = true;
+  card.status = 'running';
   await watch();
   expect(preview.attach).toHaveBeenCalledWith(expect.objectContaining({name: 'blank-project'}), 'index.html');
   expect(card.previewed).toBe(true);
+  expect(show).not.toHaveBeenCalled();
+  card.status = 'done';
+  foreground();
+  foreground();
+  expect(show).toHaveBeenCalledTimes(1);
+  expect(show).toHaveBeenCalledWith('talking');
 });
 
 it('checks the final page when a task ends during an in-flight empty preview request', async () => {

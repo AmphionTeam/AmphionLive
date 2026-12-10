@@ -4,10 +4,11 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {expect, it} from 'vitest';
+import {sceneGreeting} from '../harness/hosts/web/scene-greetings.js';
 
 const app = readFileSync(new URL('../harness/hosts/web/app.js', import.meta.url), 'utf8');
 const slice = (from: string, to: string) => app.slice(app.indexOf(from), app.indexOf(to, app.indexOf(from)));
-const context: Record<string, any> = {spokenTitle: (w: any) => w.title};
+const context: Record<string, any> = {sceneGreeting, spokenTitle: (w: any) => w.title};
 runInNewContext(`${slice('function sceneOpener(', '/** The switch itself')}\nthis.sceneOpener = sceneOpener;`, context);
 
 const site = {title: 'Four Hertz, fourhz.ai', pages: ['/'], game: false};
@@ -28,4 +29,17 @@ it('says what a game offers, and stays quiet in a build scene or on a store line
 
 it('uses no model opener when a call enters About', () => {
   expect(context.sceneOpener(plan(undefined, {target: {help: true}}))).toBe('');
+});
+
+it('uses the recorded greeting instead of a model turn in the four starter scenes', () => {
+  for (const name of ['fourhz', 'robot-yard', 'voice-cloning', 'blank']) {
+    for (const language of ['en', 'zh']) {
+      expect(context.sceneOpener(plan({...site, name}, {promptLanguage: language}))).toBe('');
+      const {file, text} = sceneGreeting(name, language)!;
+      expect(text.length).toBeGreaterThan(0);
+      const audio = readFileSync(new URL(`../harness/hosts/web/greetings/${file}.pcm`, import.meta.url));
+      expect(audio.length).toBeGreaterThan(96000);
+      expect(audio.length % 960).toBe(0);
+    }
+  }
 });
