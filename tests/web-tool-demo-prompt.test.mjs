@@ -93,7 +93,6 @@ it.each(['en', 'zh'])('uses the training prompt by default and keeps plain Q&A t
 it('keeps the FourHz server agent for delegated scenes and leaves service calls independent', () => {
   for (const target of [
     {kind: 'plain'},
-    {kind: 'plain', help: true, voiceOnly: true},
     ...['fourhz', 'voice-cloning', 'blank'].map(name =>
       ({kind: 'demo', agent: {workspace: name}, workspace: {name, live: true}})),
   ]) {
@@ -107,6 +106,15 @@ it('keeps the FourHz server agent for delegated scenes and leaves service calls 
   expect(store.greeting).toBe(false);
   expect(store.instructions).toBe('Take store orders.');
   expect(render(store).tools.map(schema => schema.name)).not.toContain('delegate');
+});
+
+it.each(['en', 'zh'])('starts the FourHz About scene with help tools and its own opening in %s', language => {
+  const target = {kind: 'plain', help: true, voiceOnly: true};
+  const plan = planFor(target, 'delegation', language, false, {local: true}, true);
+  expect(plan.computer).toBeUndefined();
+  expect(plan.greeting).toBe(false);
+  expect(plan.memories).toContain('Use read_help for app questions.');
+  expect(render(plan).tools.map(schema => schema.name)).toEqual(['read_help']);
 });
 
 it.each(['en', 'zh'])('uses the P5B page-tool prompt for FourHz Robot Yard in %s', language => {

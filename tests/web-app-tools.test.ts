@@ -45,8 +45,9 @@ describe('Help, shown and spoken', () => {
     const page = app();
     const result = runAppTool({name: 'read_help', arguments: {topic: 'duplex', lang: 'zh'}}, page);
     expect(page.showHelp).toHaveBeenCalledWith('duplex');
-    expect(result).toEqual({ok: true, topic: 'duplex', title: helpEntry('duplex', 'zh').title, say: helpEntry('duplex', 'zh').say});
-    expect(JSON.stringify(result)).not.toContain(helpEntry('duplex', 'zh').text.slice(0, 40));
+    const {title, say, text: details} = helpEntry('duplex', 'zh');
+    expect(result).toEqual({ok: true, topic: 'duplex', title, say, details});
+    expect(result.say).not.toContain(details.slice(0, 40));
   });
 
   it('lists the scenes there are with the scenes topic', () => {
@@ -159,7 +160,18 @@ describe('a call started from the Help page', () => {
     }
     const tool = appSessionTools({voices: ['default'], scenes: ['plain'], help: true})
       .find((t: {name: string}) => t.name === 'read_help');
-    expect(tool.description).toContain('Call it for every question about the app, before you answer');
+    expect(tool.description).toContain('Open the most specific About topic before answering');
+  });
+
+  it.each(['en', 'zh'])('opens the dedicated harness topic and returns its spoken answer (%s)', lang => {
+    const page = app();
+    const tools = appSessionTools({voices: ['default'], scenes: ['plain'], help: true, settingsLocked: true});
+    const help = tools.find((tool: {name: string}) => tool.name === 'read_help');
+    expect(help.parameters.properties.topic.enum).toContain('harness');
+    const {title, say, text: details} = helpEntry('harness', lang);
+    expect(runAppTool({name: 'read_help', arguments: {topic: 'harness', lang}}, page))
+      .toEqual({ok: true, topic: 'harness', title, say, details});
+    expect(page.showHelp).toHaveBeenCalledWith('harness');
   });
 
   it('holds a clone asked for before the paste until the clip is in', () => {

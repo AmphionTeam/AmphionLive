@@ -336,6 +336,12 @@ function orbClicked() {
   startCall();
 }
 
+function startAboutScene() {
+  if (publicDemo) recordPublicEvent('scene', {scene: 'about'});
+  openHelp();
+  startCall({stay: true, plain: true, help: true});
+}
+
 function toast(text, ms = 3200) {
   const el = $('toast');
   el.textContent = text;
@@ -954,6 +960,9 @@ function renderStartSummary() {
   $('startSummary').replaceChildren(chip(tr('summary.scene'), sceneLabel(), () => show('workspace')));
 }
 
+const FOURHZ_SCENE_ORDER = new Map(['normal', 'fourhz', 'order', 'blank', 'about', 'robot-yard', 'voice-cloning']
+  .map((id, index) => [id, index]));
+
 /** Reuse the same selection callbacks as Scenes, including the default store and delegated workspace rules. */
 function renderHomeSceneMenu() {
   const target = selectedTarget();
@@ -972,6 +981,11 @@ function renderHomeSceneMenu() {
   }
   if (serviceStores(serviceLanguage(), 'order').length)
     items.push({id: 'order', ...sceneGuide('order', lang), select: selectService});
+  items.push({id: 'about', ...sceneGuide('about', lang), select: startAboutScene});
+  if (publicDemo) {
+    const rank = id => FOURHZ_SCENE_ORDER.get(id) ?? FOURHZ_SCENE_ORDER.size;
+    items.sort((a, b) => rank(a.id) - rank(b.id));
+  }
   sceneMenu?.render(items, target.kind === 'service' ? 'order' : target.workspace?.name || 'normal');
 }
 
@@ -1095,6 +1109,11 @@ function renderWorkspacePage() {
       selected: target.workspace === workspace, disabled: !readOnly && (!agent?.online || agent.busy),
       hint: readOnly ? '' : agent ? agentState(agent).text : tr('demo.notConnected'), onSelect: () => selectWorkspace(workspace, agent)}));
   }
+  const about = sceneGuide('about', promptLanguageChoice());
+  const aboutCard = workspaceCard({id: 'about', title: about.title, subtitle: about.description,
+    kind: 'voice', art: cardArt(about.icon), selected: false, onSelect: startAboutScene});
+  const robotYard = demos.findIndex(card => card.dataset.scene === 'robot-yard');
+  demos.splice(robotYard < 0 ? demos.length : robotYard, 0, aboutCard);
   grid.replaceChildren(...demos);
   const stores = serviceStores('en').length + serviceStores('zh').length;
   $('serviceSection').hidden = !stores;
@@ -2033,7 +2052,7 @@ let preparingPublicAgent;
 let publicStartPending = false;
 
 function publicNeedsAgent(target) {
-  return target.kind !== 'service' && target.workspace?.name !== 'robot-yard';
+  return !target.help && target.kind !== 'service' && target.workspace?.name !== 'robot-yard';
 }
 
 function preparePublicAgent() {
@@ -2226,8 +2245,8 @@ function sessionPlan(target = selectedTarget()) {
   // The voice model's tools for this page go with every call. A game keeps to its own rules, with change_setting alone
   // of them, so the call can still move on to another scene by voice (as from a store's, above).
   const game = target.kind === 'demo' && demoIsGame(agent);
-  const pageTools = appToolsOn ? appSessionTools({...appToolChoices(agent), help: Boolean(target.help), canDelegate: Boolean(computer)})
-    .filter(tool => !game || tool.name === 'change_setting') : [];
+  const pageTools = appSessionTools({...appToolChoices(agent), help: Boolean(target.help), canDelegate: Boolean(computer)})
+    .filter(tool => tool.name === 'read_help' || appToolsOn && (!game || tool.name === 'change_setting'));
   const appTools = pageTools.length > 0;
   const tools = [...own, ...pageTools];
   // No computer on this call (Delegation off, page tools only): delegate stays out of the tools block, so the server
@@ -2237,7 +2256,7 @@ function sessionPlan(target = selectedTarget()) {
   const sceneLines = target.kind === 'plain' ? [] : demoVoiceInstructions(agent, !offline);
   const plan = {target, callMode, sessionMode: callMode === 'delegation' || tools.length ? 'delegation' : 'qa', service: undefined,
     agent, computer, pageToolsOnly, appTools, tools, memories: [...(offline ? [nameRule(promptLanguage)] : []), ...sceneLines],
-    instructions: '', basePrompt: true, withoutTools: offline ? ['delegate'] : [], promptLanguage, greeting: true};
+    instructions: '', basePrompt: true, withoutTools: offline ? ['delegate'] : [], promptLanguage, greeting: !target.help};
   if (target.help && tools.some(tool => tool.name === 'read_help')) plan.memories.push(helpContext(promptLanguage));
   if (plan.sessionMode === 'delegation') plan.memories.push(SUBMITTED_TEXT_RULE[promptLanguage]);
   plan.memories = [...plan.memories, ...sessionHooks.flatMap(hook => hook(plan)?.memories ?? [])];
@@ -2274,15 +2293,17 @@ function localAgentLine(agent) {
  */
 function helpContext(language) {
   return language === 'zh'
-    ? `用户正在看 AmphionLive 的「关于」页面，问的是这个应用。页面主题：\n${helpIndex('zh')}\n每个关于本应用的问题，都先用 read_help 打开最相关的主题：它会在页面上打开这个主题，让用户边听边看，并返回要说的内容。然后根据返回的 say 用自己的话简短回答。没有合适的主题时，直接简短回答。`
-    : `The user is on the About page of AmphionLive and asks about the app. Topics:\n${helpIndex('en')}\n`
-      + 'For every question about the app, first call read_help with the topic that fits: it opens that topic on the page, '
-      + 'so the user sees it as you talk, and returns what to say. Then answer briefly, in your own words, from its say. '
-      + 'If no topic fits, answer briefly yourself.';
+    ? `用户正在看 AmphionLive 的「关于」页面。可以查询的主题：\n${helpIndex('zh')}\n`
+      + '用户提问后，先用 read_help 打开最具体的主题，根据返回的 say 或 details 简短回答。问到 AmphionLive harness 或语音编排框架时查 harness，介绍它怎样协调语音模型、音频和委派任务。'
+      + '如果帮助没有覆盖问题，简短说明能确认的内容，避免猜测。'
+    : `The user is on the AmphionLive About page. Available topics:\n${helpIndex('en')}\n`
+      + 'For each question about AmphionLive, call read_help with the most specific topic, then answer briefly from its say or details. '
+      + 'For the harness, open harness and explain how it connects the voice model, audio and delegated work. If the topics do not cover a detail, say what you can verify.';
 }
 
 /** The name a call goes by in the dock: the workspace, or the store. */
 function targetLabel(target) {
+  if (target.help) return sceneGuide('about', promptLanguageChoice()).title;
   return target.kind === 'service' ? target.store?.name ?? '' : target.workspace?.title ?? '';
 }
 
@@ -2309,11 +2330,12 @@ function startCallWith(plan, {stay = false, audio} = {}) {
   const current = {audio, voice, promptLanguage: plan.promptLanguage, attempt: 0, queuedSince: 0, captions: 0,
     mode: plan.callMode, agent: plan.agent, service: plan.service, tasks: new Map(), confirms: [], plan,
     planKey: planKey(plan), label: targetLabel(plan.target), pageToolsOnly: plan.pageToolsOnly, appTools: plan.appTools,
-    tools: plan.tools, sessionMode: plan.sessionMode, computer: plan.computer};
+    tools: plan.tools, sessionMode: plan.sessionMode, computer: plan.computer,
+    opener: plan.target.help ? sceneOpener(plan) : ''};
   call = current;
   if (publicDemo) {
     current.publicSessionId = crypto.randomUUID();
-    recordPublicEvent('session.start', {sessionId: current.publicSessionId, scene: plan.target.workspace?.name || 'normal'});
+    recordPublicEvent('session.start', {sessionId: current.publicSessionId, scene: plan.target.help ? 'about' : plan.target.workspace?.name || 'normal'});
   }
   readyPreview.hide();
   readyNotice('');
@@ -2400,7 +2422,7 @@ function connect(current, credential) {
   const url = new URL(serverUrl());
   if (publicDemo) {
     url.searchParams.set('usage_session', current.publicSessionId);
-    url.searchParams.set('usage_scene', current.plan.target.workspace?.name || 'normal');
+    url.searchParams.set('usage_scene', current.plan.target.help ? 'about' : current.plan.target.workspace?.name || 'normal');
   }
   if (service) url.searchParams.set('call', 'service');
   // The call's own clip (a voice a page handed over, see useClipVoice) before the saved clone: a scene switch keeps it.
@@ -2467,7 +2489,7 @@ function connect(current, credential) {
     else current.screen = 'talking';
     if (!current.switchedAt) setMuted(false); // a scene switch keeps the microphone as it was
     renderCallPrompt(current, info);
-    // A scene the call switched to: the model hears what is there now and greets the user in it (sceneOpener).
+    // Give About and in-call scene switches their own opening line.
     if (current.opener) {
       // Answered, but a note to the agent on this computer: never attached to a hand-off (paste-refs.js).
       if (session.sendText(current.opener) && session.userTexts?.length) session.userTexts.at(-1).note = true;
@@ -2846,15 +2868,15 @@ function restoreScene(saved) {
 }
 
 /**
- * Fresh context for a site or a game the call switched to: what is on screen now, and a greeting of one sentence. A
- * switch has no connection greeting, so the new conversation would wait in silence. Sent as the first thing the model
- * reads there, in a site or a game, with an agent attached or not (Delegation on: the agent never gets it); not in a
- * build scene nor on a store's line (the store answers itself).
+ * The first model turn in About or after switching to a site or a game. The note is local to the conversation.
  */
 function sceneOpener(plan) {
+  const zh = plan.promptLanguage === 'zh';
+  if (plan.target.help) return zh
+    ? '（用户刚打开 AmphionLive 的「关于」页面。先说「关于 AmphionLive，有什么想知道的都可以问我。」然后等用户提问。）'
+    : '(The user just opened the AmphionLive About page. Say “Ask me anything about AmphionLive.” Then wait for a question.)';
   const workspace = plan.target.workspace;
   if (plan.service || !workspace || !(workspace.game || workspace.pages?.length)) return '';
-  const zh = plan.promptLanguage === 'zh';
   const title = spokenTitle(workspace);
   if (workspace.game) {
     // What the user can do there, in the scene's own words (Robot Yard: where to send the robot; Voice Cloning:
@@ -3068,7 +3090,7 @@ function resetTalking() {
 }
 
 function renderSceneTips() {
-  const scene = call?.service?.kind ?? call?.plan.target.workspace?.name ?? 'normal';
+  const scene = call?.plan.target.help ? 'about' : call?.service?.kind ?? call?.plan.target.workspace?.name ?? 'normal';
   $('sceneTip').classList.toggle('scene-tip-centered', scene === 'normal');
   showTips(call && sceneTipsOn ? sceneGuide(scene, promptLanguageChoice(), Boolean(call.computer))?.tips : undefined, call);
 }
@@ -5511,8 +5533,8 @@ function wireHelp() {
   renderBenchmarks(supplement.getElementById('infoBenchmarkCharts'), t);
   const illustratedTopics = new Set([...supplement.querySelectorAll('[data-about-topic] figure')]
     .map(figure => figure.closest('[data-about-topic]').dataset.aboutTopic));
-  const topics = [...HELP_TOPICS.filter(topic => illustratedTopics.has(topic)),
-    ...HELP_TOPICS.filter(topic => !illustratedTopics.has(topic))];
+  const topics = ['overview', ...HELP_TOPICS.filter(topic => topic !== 'overview' && illustratedTopics.has(topic)),
+    ...HELP_TOPICS.filter(topic => topic !== 'overview' && !illustratedTopics.has(topic))];
   $('helpIndex').replaceChildren(...topics.map(topic => {
     const link = document.createElement('a');
     link.href = `#help-${topic}`;

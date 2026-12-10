@@ -7,8 +7,9 @@
 import {messages} from './i18n.js';
 import HELP_TEXT from './locales/help.js';
 
-export const HELP_TOPICS = ['overview', 'duplex', 'talking', 'messages', 'delegation', 'preview', 'scenes', 'attach', 'voice',
-  'language', 'frontend', 'backend', 'voicecontrol', 'privacy'];
+export const HELP_TOPICS = ['overview', 'harness', 'duplex', 'dataset', 'models', 'benchmarks', 'reproduce', 'setup',
+  'talking', 'messages', 'tools', 'delegation', 'preview', 'scenes', 'attach', 'voice', 'language', 'frontend', 'backend',
+  'voicecontrol', 'privacy'];
 export const VIEWS = ['chat', 'workspace', 'settings', 'help'];
 export const SETTINGS_SECTIONS = ['frontend', 'backend', 'account'];
 const SETTINGS = ['voice', 'scene'];
@@ -64,11 +65,10 @@ export function appSessionTools({voices, scenes, help = false, settingsLocked = 
       + 'delegate it and stay here.',
     parameters: {type: 'object', additionalProperties: false, required: ['name', 'value'], properties: {
       name: {type: 'string', enum: SETTINGS}, value: {type: 'string'}}}},
-    {name: 'read_help', description: 'Read the About entry on a feature of AmphionLive and open it on the About page, so '
-      + 'the user sees it while you talk. Call it for every question about the app, before you answer. The language topic '
-      + `explains the interface language selector. Topics: ${HELP_TOPICS.join(', ')} (duplex: what a full-duplex model is; `
-      + 'scenes: what a call can start with, and the ones there are). Then answer briefly, in your own words, from the '
-      + 'returned `say`; the About page, now open, has the details.',
+    {name: 'read_help', description: 'Open the most specific About topic before answering a question about AmphionLive. '
+      + 'Choose harness for what connects the speech model, audio and coding agent. Use models for checkpoints, '
+      + 'dataset for EmiliaDuplex, benchmarks for what the results measure, and reproduce for how to run evaluations. '
+      + `Available topics: ${HELP_TOPICS.join(', ')}. Use say for a short answer and details for specific follow-up questions.`,
     parameters: {type: 'object', additionalProperties: false, required: ['topic', 'lang'], properties: {
       topic: {type: 'string', enum: HELP_TOPICS}, lang}}},
   ].filter(tool => help || tool.name !== 'read_help'); // read_help: only while the About page is in the call
@@ -154,9 +154,9 @@ export function runAppTool(frame, app, {settingsLocked = false, canResetVoice = 
     case 'read_help': {
       if (!HELP_TOPICS.includes(args.topic)) return {ok: false, error: `topic must be one of ${HELP_TOPICS.join(', ')}`};
       app.showHelp(args.topic);
-      // The spoken answer only: the page's own text stays on the page, so the reply is not a reading of it.
-      const {title, say} = helpEntry(args.topic, args.lang);
-      return {ok: true, topic: args.topic, title, say, ...(args.topic === 'scenes' ? {scenes: app.scenes()} : {})};
+      // Give the model a short spoken version and the details for follow-up questions.
+      const {title, say, text: details} = helpEntry(args.topic, args.lang);
+      return {ok: true, topic: args.topic, title, say, details, ...(args.topic === 'scenes' ? {scenes: app.scenes()} : {})};
     }
   }
   return undefined;

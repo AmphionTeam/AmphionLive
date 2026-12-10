@@ -3,8 +3,8 @@ import {STARTER_SCENES} from '../harness/hosts/web/starter-scenes.js';
 import {sceneGuide, SCENE_GUIDES} from '../harness/hosts/web/scene-picker.js';
 
 it('provides the localized tips for every scene offered by the FourHz picker', () => {
-  const ids = ['normal', ...STARTER_SCENES, 'order'];
-  const tipCounts = {normal: 9, fourhz: 9, 'robot-yard': 10, 'voice-cloning': 7, blank: 7, order: 10};
+  const ids = ['normal', ...STARTER_SCENES, 'order', 'about'];
+  const tipCounts = {normal: 9, fourhz: 9, 'robot-yard': 10, 'voice-cloning': 7, blank: 7, order: 10, about: 4};
   expect(Object.keys(SCENE_GUIDES).sort()).toEqual(ids.sort());
   for (const id of ids) {
     const en = sceneGuide(id, 'en');
