@@ -13,14 +13,14 @@ const move = {name: 'move', description: 'Move the robot: a direction and a numb
   parameters: {type: 'object', properties: {direction: {type: 'string', enum: ['up', 'down', 'left', 'right']}}}};
 
 /** A session on a stand-in socket, already past session.ready with `ready`'s fields. */
-function live(ready: Record<string, unknown>, mode = 'delegation') {
+function live(ready: Record<string, unknown>, mode = 'delegation', inlineReadHelp = false) {
   class Socket {
     protocol = '';
     readyState = 1;
     send = vi.fn();
     close = vi.fn();
   }
-  const session = new DuplexSession({url: 'ws://localhost', mode, WebSocketImpl: Socket});
+  const session = new DuplexSession({url: 'ws://localhost', mode, WebSocketImpl: Socket, inlineReadHelp});
   session.start();
   session.socket.onopen();
   session.handleMessage(JSON.stringify({type: 'session.ready', ...ready}));
@@ -28,6 +28,24 @@ function live(ready: Record<string, unknown>, mode = 'delegation') {
     .filter((frame: {type: string}) => frame.type === 'session.update');
   return {session, sent};
 }
+
+describe('inline About tool results', () => {
+  it('negotiates the feature and correlates only the About receipt', () => {
+    const {session} = live({inline_read_help: true}, 'delegation', true);
+    session.sendToolResult('lookup', {readHelpFrame: 96});
+    session.sendToolResult('backend result');
+    const [start, lookup, backend] = session.socket.send.mock.calls.map(([data]: [string]) => JSON.parse(data));
+    expect(start).toMatchObject({type: 'session.start', inline_read_help: true});
+    expect(lookup).toEqual({type: 'input.text', role: 'tool', text: 'lookup', inline_read_help: true, tool_call_frame: 96});
+    expect(backend).toEqual({type: 'input.text', role: 'tool', text: 'backend result'});
+  });
+
+  it('uses the legacy receipt when the server does not advertise inline lookup', () => {
+    const {session} = live({}, 'delegation', true);
+    session.sendToolResult('lookup', {readHelpFrame: 0});
+    expect(JSON.parse(session.socket.send.mock.calls[1][0])).toEqual({type: 'input.text', role: 'tool', text: 'lookup'});
+  });
+});
 
 describe('session.update from the client', () => {
   it('sends new tools and a voice where the server says it can', () => {

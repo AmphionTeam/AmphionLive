@@ -6,6 +6,7 @@ from amphionlive1.speech import listening, talking_over
 
 CONFIRM_BLOCKS = 8  # 640 ms of detected speech
 SEPARATE_AFTER_QUIET = 3  # 240 ms between utterances
+READ_HELP_TIMEOUT = 1.0  # seconds for the browser's local lookup before the model resumes
 
 
 def tool_origin(frame: dict) -> int | None:
@@ -45,6 +46,6 @@ class SpokenTurns:
         return origin is not None and self.latest > origin
 
 
-def deferred_result(origin: int, frame: int) -> dict:
+def deferred_result(origin: int, frame: int, reason: str = 'new_user_turn') -> dict:
     return {'type': 'input.deferred', 'role': 'tool', 'tool_call_frame': origin,
-            'frame': frame, 'reason': 'new_user_turn'}
+            'frame': frame, 'reason': reason}

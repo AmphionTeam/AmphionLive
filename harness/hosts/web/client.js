@@ -246,8 +246,9 @@ export async function probeHealth(httpBase, token, fetchImpl = globalThis.fetch,
 export class DuplexSession {
   constructor({url, token, credential, voice = DEFAULT_VOICE, mode = 'qa', promptLanguage, agentId, voiceprint, memories = [], tools = [],
     instructions = '', basePrompt = true, withoutTools = [], voiceSample = '', greeting = true, showPrompt = true, WebSocketImpl = globalThis.WebSocket, readyTimeoutMs = READY_TIMEOUT_MS, protocols = [],
-    extras = {}, query = {}, playbackEdits = false} = {}) {
+    extras = {}, query = {}, playbackEdits = false, inlineReadHelp = false} = {}) {
     this.playbackEdits = playbackEdits;
+    this.inlineReadHelp = inlineReadHelp;
     this.extras = extras; // a deployment's own session.start fields (app.js onSessionStart), never ones set above
     this.query = query; // and its own socket address parameters
     this.agentId = agentId;
@@ -332,6 +333,7 @@ export class DuplexSession {
       const start = {type: 'session.start', mode: this.mode, voice: this.voice === DEFAULT_VOICE ? undefined : this.voice,
         greeting: this.greeting};
       if (this.playbackEdits && this.transport === 'pcm') start.playback_edits = true;
+      if (this.inlineReadHelp && this.mode === 'delegation') start.inline_read_help = true;
       if (this.mode === 'delegation') start.agent_id = this.agentId;
       if (this.promptLanguage) start.prompt_language = this.promptLanguage;
       if (this.voiceprint) start.voiceprint = this.voiceprint;
@@ -534,8 +536,10 @@ export class DuplexSession {
   }
 
   /** Delegation: the result of one of this page's session tools, which the model reads as a tool message. */
-  sendToolResult(text) {
-    return this.ready && this.sendJson({type: 'input.text', role: 'tool', text: String(text)});
+  sendToolResult(text, {readHelpFrame} = {}) {
+    const inline = this.readyInfo?.inline_read_help === true && Number.isSafeInteger(readHelpFrame) && readHelpFrame >= 0;
+    return this.ready && this.sendJson({type: 'input.text', role: 'tool', text: String(text),
+      ...(inline ? {inline_read_help: true, tool_call_frame: readHelpFrame} : {})});
   }
 
   /** Whether the server can change this call's 'session_tools' or 'voice' without hanging up (session.ready). */
