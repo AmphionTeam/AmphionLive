@@ -45,7 +45,8 @@ export class ControlApi {
   }
 
   async call(method, path, body) {
-    const headers = {[HEADER]: this.token, [LANGUAGE_HEADER]: language};
+    const headers = {[LANGUAGE_HEADER]: language};
+    if (this.token) headers[HEADER] = this.token;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     let response;
     try {

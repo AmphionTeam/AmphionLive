@@ -160,21 +160,19 @@ was is kept in `~/AmphionLive/.reset/` (the last five).
 
 ## Use a hosted front end from your own computer
 
-A hosted AmphionLive server such as `live.amphiondev.com` serves the same front end. Under
-**Settings → Account → API / SK** there it shows the realtime address
-(`wss://live.amphiondev.com/v1/realtime`) and makes personal keys (SKs). To talk to it from
-the browser client and the hosts on your computer:
+A hosted AmphionLive server issues a WebSocket address and a key (SK). For FourHz, copy both
+from its **API** page.
 
-1. Open the page from the startup link and go to **Settings → Audio front end → Model**. The
-   AmphionLive-1.0 card shows its endpoint and whether a key is saved. Hover over it, choose
-   **Edit**, pick **AmphionLive online** (or another address), and paste the SK as the
-   authorization key. Leave the key empty to keep the saved one. Local setup saves the endpoint
-   in `~/.config/livecode/config.json` and the key in `~/.config/livecode/.env` as
-   `LIVECODE_REALTIME_API_KEY`. On the hosted page itself the card shows the server's own endpoint
-   and your sign-in, and cannot be edited.
-2. Start `amphionlive` without `--model`. The page follows the saved front end, and `serve.mjs`
-   sends the key on the page's behalf. The browser never holds it, and the page's own cookies
-   and Origin are not passed on. The hosts read the same settings.
+1. Start `amphionlive` without `--model`. In the local page, open
+   **Settings → Audio front end → AmphionLive-1.0 → Edit**.
+2. Choose **Another address…**, paste the WebSocket URL, then paste the SK in
+   **Authorization key** and save. A blank key keeps the saved key for the same URL.
+3. Start a conversation. The standalone server stores the connection in a private local file
+   and supplies the key to the selected server.
+
+Use the **Local setup** link to apply the connection to terminal hosts. When those hosts use
+AmphionLive, Local setup stores their key in `~/.config/livecode/.env` as
+`LIVECODE_AMPHIONLIVE_API_KEY`. The hosted page shows its own server's endpoint and sign-in.
 
 The same page serves two pages for this setup. `api-guide.html` (Chinese: `api-guide.zh-CN.html`,
 picked by the page's language switch) is the developer guide for calling the realtime API with an SK.
@@ -184,9 +182,8 @@ example it uses. `device/` is where a signed-in user approves `/live login` from
 The **OpenAI Realtime** and **ChatGPT voice login** cards are for the terminal hosts. A click makes
 the hosts use one: OpenAI Realtime asks for its key (saved as `LIVECODE_REALTIME_API_KEY`) and
 model first, and ChatGPT voice needs Codex CLI signed in with `codex login`. The page itself keeps
-AmphionLive; its server is kept apart in `~/.config/livecode/web.json`, with its key as
-`LIVECODE_AMPHIONLIVE_API_KEY`. Without the Local setup link, or on the hosted page, a click shows
-how to set them up instead.
+AmphionLive. Use the Local setup link to configure either terminal provider. The cards also
+show their setup steps.
 
 Tool-free Q&A uses the frontend tool instructions with the backend delegation rules removed.
 Its tool list is empty. The prompt includes the AmphionLive name rule and guidance for submitted
