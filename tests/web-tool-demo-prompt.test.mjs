@@ -117,6 +117,29 @@ it.each(['en', 'zh'])('starts the FourHz About scene with help tools and its own
   expect(render(plan).tools.map(schema => schema.name)).toEqual(['read_help']);
 });
 
+it('selects the About preview before opening a call on the About page', () => {
+  const selection = app.slice(app.indexOf('function selectedTarget('), app.indexOf('function selectWorkspace('));
+  const start = app.slice(app.indexOf('function startCall('), app.indexOf('function sessionPlan('));
+  const screens = [];
+  const prefs = new Map();
+  const {selectAbout, selectedTarget, startCall} = runInNewContext(
+    `let bundledScene;\n${selection}\n${start}\n({selectAbout, selectedTarget, startCall})`, {
+      voice: 'default', call: undefined, publicDemo: false, serviceSelected: () => false,
+      pref: prefs, PREFS: {scene: 'scene', serviceTab: 'serviceTab'}, readyNotice: () => {},
+      renderWorkspacePage: () => screens.push('preview'), openHelp: () => screens.push('about'),
+      sessionPlan: target => ({target, callMode: 'qa'}),
+      startCallWith: (plan, {stay}) => screens.push({target: plan.target, stay}),
+    });
+  selectAbout();
+  const target = {kind: 'plain', voiceOnly: true, help: true};
+  expect(prefs.get('scene')).toBe('about');
+  expect(selectedTarget()).toEqual(target);
+  expect(screens).toEqual(['preview']);
+
+  startCall();
+  expect(screens).toEqual(['preview', 'about', {target, stay: true}]);
+});
+
 it.each(['en', 'zh'])('uses the P5B page-tool prompt for FourHz Robot Yard in %s', language => {
   const target = {kind: 'demo', agent: {workspace: 'robot-yard'}, workspace: {name: 'robot-yard', live: true}};
   const plan = planFor(target, 'delegation', language, true, {local: true}, true);

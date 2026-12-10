@@ -127,7 +127,7 @@ const controlFresh = /(?:^#|&)control=/.test(location.hash); // opened from the 
 const controlToken = publicDemo ? undefined : takeControlToken();
 let preview; // the demo workspace view in a call (workspace-preview.js); shows nothing outside a demo server
 let readyPreview; // the same on the start screen, for the workspace picked there
-let bundledScene; // the selected starter workspace, independent of remote-agent selection
+let bundledScene; // the selected starter scene, independent of remote-agent selection
 let voiceprintsOn = false; // the gateway has the service and this credential is an account
 let mode = 'qa'; // 'qa' | 'delegation' (remote delegation, shown only when the gateway has /auth/agents)
 let agents = [];
@@ -336,12 +336,6 @@ function orbClicked() {
   startCall();
 }
 
-function startAboutScene() {
-  if (publicDemo) recordPublicEvent('scene', {scene: 'about'});
-  openHelp();
-  startCall({stay: true, plain: true, help: true});
-}
-
 function toast(text, ms = 3200) {
   const el = $('toast');
   el.textContent = text;
@@ -427,7 +421,7 @@ async function boot() {
   loadDemoWorkspaces().then(() => {
     // The workspace picked last time, if it is still there.
     const saved = pref.get(PREFS.scene);
-    if (saved && demoWorkspace({workspace: saved})) bundledScene = {workspace: saved};
+    if (saved === 'about' || (saved && demoWorkspace({workspace: saved}))) bundledScene = {workspace: saved};
     else if (saved) pref.set(PREFS.scene, '');
     if (!call) setMode(mode);
     if (backendVisible()) renderAgentList();
@@ -942,7 +936,7 @@ function voiceLabel(id = voice) {
 function sceneLabel() {
   const target = selectedTarget();
   if (target.kind === 'service') return target.store ? tr('ws.serviceNamed', {name: target.store.name}) : tr('ws.serviceTitle');
-  if (target.workspace) return target.workspace.title;
+  if (target.help || target.workspace) return targetLabel(target);
   return mode === 'delegation' ? tr('demo.tempFolder') : tr('demo.plainCall');
 }
 
@@ -981,12 +975,13 @@ function renderHomeSceneMenu() {
   }
   if (serviceStores(serviceLanguage(), 'order').length)
     items.push({id: 'order', ...sceneGuide('order', lang), select: selectService});
-  items.push({id: 'about', ...sceneGuide('about', lang), select: startAboutScene});
+  items.push({id: 'about', ...sceneGuide('about', lang), select: selectAbout});
   if (publicDemo) {
     const rank = id => FOURHZ_SCENE_ORDER.get(id) ?? FOURHZ_SCENE_ORDER.size;
     items.sort((a, b) => rank(a.id) - rank(b.id));
   }
-  sceneMenu?.render(items, target.kind === 'service' ? 'order' : target.workspace?.name || 'normal');
+  const selected = target.help ? 'about' : target.kind === 'service' ? 'order' : target.workspace?.name ?? 'normal';
+  sceneMenu?.render(items, selected);
 }
 
 // ---------------------------------------------------------------- workspace page
@@ -1027,6 +1022,7 @@ function selectedService() {
  */
 function selectedTarget() {
   if (serviceSelected()) return {kind: 'service', store: drawnStore()};
+  if (bundledScene?.workspace === 'about') return {kind: 'plain', voiceOnly: true, help: true};
   if (bundledScene) {
     const workspace = demoWorkspace(bundledScene);
     if (workspace) return {kind: workspace.source === 'local' ? 'local' : 'demo', workspace, agent: bundledScene};
@@ -1046,6 +1042,12 @@ function pickScene(name) {
 function selectPlain() {
   if (!demoReadOnly() && selectedTarget().kind === 'demo') return selectQaMode();
   pickScene();
+  renderWorkspacePage();
+}
+
+function selectAbout() {
+  pickScene('about');
+  readyNotice('');
   renderWorkspacePage();
 }
 
@@ -1099,7 +1101,7 @@ function renderWorkspacePage() {
   const grid = $('demoWorkspaces');
   const focused = document.activeElement?.closest?.('.scene-card')?.dataset.scene;
   const demos = [workspaceCard({id: 'normal', title: tr('demo.plainCall'), subtitle: tr('demo.tagline.normal'), kind: 'voice',
-    image: 'normal.svg', selected: target.kind === 'plain', onSelect: selectPlain})];
+    image: 'normal.svg', selected: target.kind === 'plain' && !target.help, onSelect: selectPlain})];
   for (const workspace of demoWorkspaces()) {
     const agent = readOnly ? undefined : computers.find(a => a.workspace === workspace.name && a.online)
       ?? computers.find(a => a.workspace === workspace.name);
@@ -1111,7 +1113,7 @@ function renderWorkspacePage() {
   }
   const about = sceneGuide('about', promptLanguageChoice());
   const aboutCard = workspaceCard({id: 'about', title: about.title, subtitle: about.description,
-    kind: 'voice', art: cardArt(about.icon), selected: false, onSelect: startAboutScene});
+    kind: 'voice', art: cardArt(about.icon), selected: Boolean(target.help), onSelect: selectAbout});
   const robotYard = demos.findIndex(card => card.dataset.scene === 'robot-yard');
   demos.splice(robotYard < 0 ? demos.length : robotYard, 0, aboutCard);
   grid.replaceChildren(...demos);
@@ -1152,6 +1154,7 @@ function shortPath(path) {
 
 const PANES = {
   plain: ['config'],
+  about: ['preview', 'config'],
   service: ['store', 'config'],
   workspace: ['preview', 'config', 'source'],
 };
@@ -1188,7 +1191,10 @@ function renderWorkspaceDetail(target = selectedTarget()) {
   let description;
   let meta = '';
   let panes;
-  if (target.kind === 'plain') {
+  if (target.help) {
+    const about = sceneGuide('about', promptLanguageChoice());
+    [title, badge, description, panes] = [about.title, tr('demo.kind.voice'), about.description, PANES.about];
+  } else if (target.kind === 'plain') {
     [title, badge, description, panes] = [tr('demo.plainCall'), tr('demo.kind.voice'), joinText(tr('ws.plainWhat'), tr('ws.plainInteract')),
       PANES.plain];
   } else if (target.kind === 'service') {
@@ -1229,6 +1235,7 @@ function renderWorkspaceDetail(target = selectedTarget()) {
   // The page of the picked workspace (none in a call: it is in the call's own preview).
   const shown = target.workspace && !call ? readyPreview.show(target.agent ?? {workspace: target.workspace.name}) : false;
   if (!shown) readyPreview.hide();
+  $('wsAboutPreview').hidden = !target.help;
   const empty = target.workspace && (call ? tr('ws.inCall') : target.workspace.source === 'local' && !target.workspace.hasPage
     ? tr('ws.noPage') : '');
   $('wsNoPage').textContent = empty || '';
@@ -1884,7 +1891,10 @@ function wireReady() {
   $('agentCard').addEventListener('click', openAgents);
   $('delegationToggle').addEventListener('change', event => setDelegation(event.target.checked));
   $('delegationSetup').addEventListener('click', () => openTokens('backend'));
-  $('wsToChat').addEventListener('click', goChat);
+  $('wsToChat').addEventListener('click', () => {
+    if (!call && selectedTarget().help) startCall();
+    else goChat();
+  });
   $('demoDelegate').addEventListener('change', event => {
     pref.set(PREFS.demoDelegate, event.target.checked ? '1' : '');
     renderWorkspacePage();
@@ -2103,6 +2113,10 @@ function startCall({stay = false, plain = false, help = false, retried = false, 
     return readyNotice(tr('clone.needSampleNotice'), 'error');
   }
   const target = plain ? {kind: 'plain', voiceOnly: true, help} : selectedTarget();
+  if (target.help) {
+    openHelp();
+    stay = true;
+  }
   if (publicDemo) return startPublicCall(target, stay);
   const sceneAgent = target.kind === 'demo' && demoReadOnly() && mode === 'delegation' ? selectedAgent() : null;
   if (sceneAgent !== null && (!sceneAgent || !sceneAgent.online && !sceneAgent.busy) && !rechecked) {
@@ -5558,6 +5572,10 @@ function wireHelp() {
     section.append(heading, ...headingLinks, ...helpBlocks(text), ...supplementalSections);
     return section;
   }));
+  const overview = $('help-overview').cloneNode(true);
+  overview.removeAttribute('id');
+  overview.removeAttribute('tabindex');
+  $('wsAboutPreview').replaceChildren(overview);
 }
 
 /** A Help body as the page shows it: paragraphs split by blank lines, and a list where every line starts "- ". */

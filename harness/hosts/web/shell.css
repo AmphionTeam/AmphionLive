@@ -428,6 +428,7 @@ button.suggestion-status:hover { border-color: var(--danger); background: #FDECE
   text-transform: uppercase; }
 .ws-about p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.6; }
 .ws-detail .ready-preview { height: auto; padding: 0; border: 0; border-radius: 0; box-shadow: none; }
+.ws-detail .about-scene-preview { overflow: auto; }
 .ws-detail .service-details { padding-right: 4px; }
 /* The whole panel scrolls: the store and the configuration take the room they need under the description and tabs. */
 .ws-detail { overflow-y: auto; }
