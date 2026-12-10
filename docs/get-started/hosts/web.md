@@ -164,8 +164,9 @@ from its **API** page.
 
 1. Start `amphionlive` without `--model`. In the local page, open
    **Settings → Audio front end → AmphionLive-1.0 → Edit**.
-2. Choose **Another address…**, paste the WebSocket URL, then paste the SK in
-   **Authorization key** and save. A blank key keeps the saved key for the same URL.
+2. Choose the FourHz preset that matches the WebSocket URL you copied. For another server,
+   choose **Another address…** and paste its URL. Paste the SK in **Authorization key** and
+   save. A blank key keeps the saved key for the same URL.
 3. Start a conversation. The standalone server stores the connection in a private local file
    and supplies the key to the selected server. The **Model** card is where you change this
    address in the local browser.

@@ -15,7 +15,7 @@
  * connects without a credential), forwards GET /healthz and every WebSocket to the model server, and answers any
  * other /auth/* call with 404, which hides the views that need an account (keys, memories, remote delegation).
  * The model server is --model when given; otherwise the AmphionLive front end saved in 本机配置, with its key (a hosted
- * server such as live.amphiondev.com takes an SK from its API / SK page), which this server sends on the page's
+ * server such as FourHz takes an SK from its API page), which this server sends on the page's
  * behalf: the key never reaches the browser.
  * /control/* is the local control API (control.mjs), guarded by Host, Origin and a per-launch token; under it,
  * /control/agents runs the voice model's delegated tasks in Pi or Codex CLI on this computer (local-agents.mjs).

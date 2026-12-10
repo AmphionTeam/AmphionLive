@@ -4975,9 +4975,11 @@ function selectSettingsTab(tab) {
 }
 
 /** The endpoints offered when editing the AmphionLive front end on this computer; any other ws/wss address also goes. */
+const LOCAL_ENDPOINT = {id: 'thisComputer', label: 'endpoint.thisComputer', url: 'ws://127.0.0.1:8765'};
 const ENDPOINTS = [
-  {id: 'online', url: 'wss://live.amphiondev.com/v1/realtime'},
-  {id: 'thisComputer', url: 'ws://127.0.0.1:8765'},
+  {id: 'fourhzAi', label: 'endpoint.fourhz', url: 'wss://live.fourhz.ai/api/preview/voice'},
+  {id: 'fourhzCn', label: 'endpoint.fourhz', url: 'wss://live.fourhz.cn/api/preview/voice'},
+  LOCAL_ENDPOINT,
 ];
 
 let editingFrontend = ''; // the card whose settings are open
@@ -5124,7 +5126,7 @@ function endpointDetails() {
     lock.append(icon('lock'), document.createTextNode(tr(local ? 'endpoint.fixed' : 'endpoint.locked')));
   }
   const rows = [
-    [tr('endpoint.address'), local ? methods.model?.url ?? ENDPOINTS[1].url : serverUrl(), true],
+    [tr('endpoint.address'), local ? methods.model?.url ?? LOCAL_ENDPOINT.url : serverUrl(), true],
     [tr('endpoint.auth'), !local ? tr('endpoint.account') : methods.model?.key ? tr('endpoint.keySaved') : tr('endpoint.noKey')],
   ];
   if (hostsOnAmphionLive()) {
@@ -5243,7 +5245,7 @@ function endpointForm() {
   const preset = ENDPOINTS.find(endpoint => endpoint.url === current);
   const select = node('select', 'input');
   for (const endpoint of [...ENDPOINTS, {id: 'custom'}]) {
-    const option = node('option', '', endpoint.url ? `${tr(`endpoint.${endpoint.id}`)} · ${endpoint.url}` : tr('endpoint.custom'));
+    const option = node('option', '', endpoint.url ? `${tr(endpoint.label)} · ${endpoint.url}` : tr('endpoint.custom'));
     option.value = endpoint.id;
     option.selected = endpoint.id === (preset?.id ?? 'custom');
     select.append(option);
