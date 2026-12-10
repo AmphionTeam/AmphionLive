@@ -32,12 +32,13 @@ function app(extra = {}) {
 describe('Help, shown and spoken', () => {
   it.each(HELP_TOPICS)('%s: the spoken answer is short and in its own words', (topic: string) => {
     for (const lang of ['en', 'zh']) {
-      const {title, text, say} = helpEntry(topic, lang);
+      const {title, text, say, details} = helpEntry(topic, lang);
       expect(title, `${topic} ${lang}`).not.toMatch(/\.title$/);
       expect(say, `${topic} ${lang}`).not.toMatch(/\.say$/);
       // The page has the detail; the voice only the gist, never a passage of the page read out.
       expect(say.length, `${topic} ${lang}`).toBeLessThan(text.length / 2);
       expect(longestShared(say, text) / say.length, `${topic} ${lang}`).toBeLessThan(0.3);
+      expect(say + details, `${topic} ${lang}`).not.toMatch(/›|\bPi\b/);
     }
   });
 
@@ -206,10 +207,16 @@ describe('a call started from the Help page', () => {
     const tools = appSessionTools({voices: ['default'], scenes: ['plain'], help: true, settingsLocked: true});
     const help = tools.find((tool: {name: string}) => tool.name === 'read_help');
     expect(help.parameters.properties.topic.enum).toContain('harness');
-    const {title, say, text: details} = helpEntry('harness', lang);
+    const {title, say, details} = helpEntry('harness', lang);
     expect(runAppTool({name: 'read_help', arguments: {topic: 'harness', lang}}, page))
       .toEqual({ok: true, topic: 'harness', title, say, details});
     expect(page.showHelp).toHaveBeenCalledWith('harness');
+  });
+
+  it.each(['en', 'zh'])('keeps client names visible and uses spoken settings directions (%s)', lang => {
+    const entry = helpEntry('backend', lang);
+    expect(entry.text).toContain('Pi');
+    expect(entry.say + entry.details).toMatch(lang === 'en' ? /open settings/i : /打开设置/);
   });
 
   it('holds a clone asked for before the paste until the clip is in', () => {

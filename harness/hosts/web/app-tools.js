@@ -17,10 +17,13 @@ export const APP_TOOL_NAMES = new Set(['open_view', 'get_settings', 'change_sett
 
 const help = {en: messages(HELP_TEXT, 'en'), zh: messages(HELP_TEXT, 'zh-CN')};
 
-/** One Help entry in the user's language: {title, text (the page's, in detail), say (the short spoken answer)}. */
+/** One Help entry in the user's language, including the longer answer used in a call. */
 export function helpEntry(topic, lang = 'en') {
-  const t = help[lang === 'zh' ? 'zh' : 'en'];
-  return {title: t(`${topic}.title`), text: t(`${topic}.body`), say: t(`${topic}.say`)};
+  const [tag, locale] = lang === 'zh' ? ['zh', 'zh-CN'] : ['en', 'en'];
+  const t = help[tag];
+  const text = t(`${topic}.body`);
+  return {title: t(`${topic}.title`), text, say: t(`${topic}.say`),
+    details: HELP_TEXT[locale][`${topic}.spokenDetails`] ?? text};
 }
 
 /**
@@ -157,7 +160,7 @@ export function runAppTool(frame, app, {settingsLocked = false, canResetVoice = 
       if (!HELP_TOPICS.includes(args.topic)) return {ok: false, error: `topic must be one of ${HELP_TOPICS.join(', ')}`};
       app.showHelp(args.topic);
       // Give the model a short spoken version and the details for follow-up questions.
-      const {title, say, text: details} = helpEntry(args.topic, args.lang);
+      const {title, say, details} = helpEntry(args.topic, args.lang);
       return {ok: true, topic: args.topic, title, say, details, ...(args.topic === 'scenes' ? {scenes: app.scenes()} : {})};
     }
   }
