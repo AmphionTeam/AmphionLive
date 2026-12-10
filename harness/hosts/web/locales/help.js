@@ -71,8 +71,8 @@ export default {
     'voicecontrol.say': 'In a call, just ask me to open a page, read out your settings, change my voice, go to another scene, or explain a feature. A new voice and a new scene start right away.',
     'voicecontrol.body': 'During a call you can ask the assistant to:\n\n- open Chat, Scenes, Settings or About;\n- read out your current settings;\n- change the voice, or go to another scene;\n- explain any feature here, from this Help.\n\nThe voice changes on the call itself where the model server can, and a new scene starts at once on the same call. Delegation is set with its switch in Chat. Tap the orb on Help to start a plain voice call about the app. To turn it off, open Settings, choose Audio front end, and switch off Voice control of this page.',
     'privacy.title': 'Privacy',
-    'privacy.say': 'Calls are kept on our server, sound and text, to check quality, so please keep anything sensitive out of them. Your call history and keys are in Settings, under Account.',
-    'privacy.body': 'Conversation audio and text are recorded on the server for quality checks and troubleshooting. Do not share sensitive information.\n\n- Open Settings and choose Account to see your call history, your personal keys and the devices signed in to your account. A key stops working as soon as you revoke it, and a device you sign out has to sign in again.\n- A voice clone sample stays in this browser until a call starts; then it goes to the model server for that call.\n- Each person who signs in has their own conversations, kept apart from everyone else\'s.',
+    'privacy.say': 'The FourHz demo briefly stores what was said as audio and text so we can diagnose problems. If you run your own server, it does not send your calls to FourHz.',
+    'privacy.body': 'When you use the FourHz demo, call audio and text are kept briefly on the server to diagnose problems. If you self-host, your deployment handles call audio and text and does not upload them to FourHz. Do not share sensitive information in the demo.\n\n- Open Settings and choose Account to see your call history, your personal keys and the devices signed in to your account. A key stops working as soon as you revoke it, and a device you sign out has to sign in again.\n- A voice clone sample stays in this browser until a call starts; then it goes to the model server for that call.\n- Each person who signs in has their own conversations, kept apart from everyone else\'s.',
   },
   'zh-CN': {
     'open_source.title': '开源代码与公开发布',
@@ -142,7 +142,7 @@ export default {
     'voicecontrol.say': '通话中你可以直接让我打开页面、读出当前设置、换音色、切换到别的场景，或者介绍某个功能。换音色和换场景都马上生效。',
     'voicecontrol.body': '通话中，你可以让助手：\n\n- 打开「对话」「场景」「设置」或「关于」；\n- 读出当前的设置；\n- 换音色，或切换到别的场景；\n- 根据本帮助介绍这里的任何功能。\n\n模型服务器支持时，音色在这通电话里就换；换场景会在这通电话里马上切过去。委派用「对话」里的开关设置。在「帮助」页面点语音球，就能开始一通专门问应用的普通语音通话。打开设置，选择音频前端，关闭「语音操作本页面」即可。',
     'privacy.title': '隐私',
-    'privacy.say': '通话的声音和文字会留在服务器上，用来检查质量，所以请别说敏感的事。通话记录和密钥在设置的「账号」里。',
-    'privacy.body': '通话的音频和文字会记录在服务器上，用于质量检查和排查问题，请不要透露敏感信息。\n\n- 打开设置并选择账号，可以查看通话记录、个人密钥和登录了你账号的设备。密钥一撤销就立即失效；退出登录的设备需要重新登录。\n- 声音克隆的样本在开始通话前只保存在本浏览器，通话开始时才发给模型服务器。\n- 每个人登录后都有自己独立的对话，互不影响。',
+    'privacy.say': '在 FourHz 体验时，服务器会暂存通话的声音和文字，方便检测问题。自己部署的话，通话内容只在自己的服务里处理，不会传给 FourHz。',
+    'privacy.body': '通过 FourHz 体验入口通话时，音频和文字会短期留在服务器上，用于检测问题。自行部署时，通话的音频和文字由你自己的服务处理，不会上传到 FourHz。请勿在体验时提供敏感信息。\n\n- 打开设置并选择账号，可以查看通话记录、个人密钥和登录了你账号的设备。密钥一撤销就立即失效；退出登录的设备需要重新登录。\n- 声音克隆的样本在开始通话前只保存在本浏览器，通话开始时才发给模型服务器。\n- 每个人登录后都有自己独立的对话，互不影响。',
   },
 };
