@@ -7,22 +7,36 @@ from pathlib import Path
 HF_FILES = ('lora.safetensors', 'audio_proj.safetensors', 'heads.safetensors')
 HF_MODEL = 'model.safetensors'
 HF_MODEL_INDEX = 'model.safetensors.index.json'
+PROMPT_PROFILES = ('auto', 'reproduction', '9b_reproduction', '9b_deployment', '9b_override')
 RELEASE_FRONTEND_CONTRACT_SHA256 = '2d66759e17302a24a1e2e49dd340a1fed9862adac5d4de259932c68c8ecd57ab'
 # Released Thinker shapes by architecture and vocabulary size.
 RELEASE_THINKER_SHAPES = {
-    ('qwen3', 151936): {(1024, 28, 3072), (2048, 28, 6144), (2560, 36, 9728)},
-    ('qwen3_5_text', 248320): {(4096, 32, 12288)},
+    ('qwen3', 151936): {(1024, 28, 3072): '0.6b', (2048, 28, 6144): '1.7b', (2560, 36, 9728): '4b'},
+    ('qwen3_5_text', 248320): {(4096, 32, 12288): '9b'},
 }
 
 
-def use_release_training_prompts(config, contract: dict, *, profile: str = 'auto') -> bool:
-    if profile != 'auto':
-        return profile == 'reproduction'
+def released_thinker_size(config, contract: dict) -> str | None:
     if contract.get('sha256') != RELEASE_FRONTEND_CONTRACT_SHA256:
-        return False
+        return None
     family = (getattr(config, 'model_type', None), getattr(config, 'vocab_size', None))
     shape = tuple(getattr(config, key, None) for key in ('hidden_size', 'num_hidden_layers', 'intermediate_size'))
-    return shape in RELEASE_THINKER_SHAPES.get(family, ())
+    return RELEASE_THINKER_SHAPES.get(family, {}).get(shape)
+
+
+def resolve_prompt_profile(config, contract: dict, *, profile: str = 'auto') -> str:
+    if profile == '9b_override':
+        return '9b_deployment'
+    if profile != 'auto':
+        return profile
+    size = released_thinker_size(config, contract)
+    if size == '9b':
+        return '9b_reproduction'
+    return 'reproduction' if size else '9b_deployment'
+
+
+def use_release_training_prompts(config, contract: dict, *, profile: str = 'auto') -> bool:
+    return resolve_prompt_profile(config, contract, profile=profile) in ('reproduction', '9b_reproduction')
 
 
 def checkpoint_files(checkpoint) -> tuple[str, str, str]:

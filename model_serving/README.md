@@ -281,11 +281,16 @@ CKPT="$CKPT" bash scripts/start_server.sh --config config/model.finetuned-talker
 
 ### Training prompts and benchmark reproduction
 
-Both native servers select the [prompt profile](config/README.md) from the Thinker architecture and verified
-frontend contract. The 0.6B, 1.7B, 4B, and 9B defaults all read the exact training prompts through
-[`prompts/reproduction.json`](config/prompts/reproduction.json). Use `--prompt-profile 9b_override` to select the
-previous [English and Chinese 9B serving prompts](config/prompts/9b_override.json). Each profile covers plain Q&A,
-frontend tools with the backend disabled, and delegation.
+With `--prompt-profile auto`, both native servers select a profile from the Thinker architecture and verified
+frontend contract. Use `--prompt-profile <name>` to select a preset explicitly.
+
+| Profile | Default and prompt source |
+| --- | --- |
+| `reproduction` | Default for the released 0.6B, 1.7B, and 4B checkpoints. [Shared reproduction](config/prompts/reproduction.json) uses the checkpoint's training-contract prompt for each session type. |
+| `9b_reproduction` | Default for the released 9B checkpoint. [9B reproduction](config/prompts/9b_reproduction.json) uses the paper's Delegation prompt and shares the Q&A and frontend-only prompts with `reproduction`. |
+| `9b_deployment` | [9B deployment](config/prompts/9b_deployment.json) supplies the English and Chinese prompts previously used for serving. `9b_override` remains an alias. |
+
+To match the local web host's preview before a call, pass it the native server's selected profile.
 
 Explicit session instructions and prompt overrides take precedence. A service call with
 `base_prompt: false` uses its store or domain instructions directly.

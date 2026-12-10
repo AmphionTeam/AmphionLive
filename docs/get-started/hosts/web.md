@@ -104,7 +104,7 @@ reports (`show_prompt`); otherwise the server's last copy for the same configura
 the copy the page assembles from the serving prompt files (`GET /demo/prompt-template`,
 held to the server's own code by `tests/fixtures/web-prompt-cases.json`). The local web
 host previews the `reproduction` profile by default for the current release contract. If the
-native server uses `--prompt-profile 9b_override`, pass the same flag to the local web host to
+native server uses a named profile such as `--prompt-profile 9b_reproduction` or `--prompt-profile 9b_deployment`, pass the same flag to the local web host to
 preview that profile before a call.
 
 **My workspaces** needs the page served on your own computer by `serve.mjs`, opened with the

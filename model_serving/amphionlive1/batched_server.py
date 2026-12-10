@@ -81,7 +81,7 @@ from amphionlive1.voice_clone import save_voice_sample
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
 from amphionlive1.layout import (DOTS_SR, MimoSessionLayout, add_prompt_profile_argument, checkpoint_contract,
                                  session_context, session_update)
-from amphionlive1.checkpoint import use_release_training_prompts, validate_checkpoint
+from amphionlive1.checkpoint import resolve_prompt_profile, validate_checkpoint
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
 from amphionlive1.talker import (
@@ -145,13 +145,13 @@ class BatchedServer:
             self.talker = start_talker()           # its own processes: loads while the Thinker does
         self.model, tokenizer = load_model(cfg, args.checkpoint, self.device, with_dots=False)
         self.contract, contract_path = checkpoint_contract(args.checkpoint)
-        training_prompts = use_release_training_prompts(
+        prompt_profile = resolve_prompt_profile(
             self.model._causal().config, self.contract, profile=getattr(args, 'prompt_profile', 'auto'))
         self.layout = MimoSessionLayout(tokenizer, self.contract,
                                         assistant_instructions=args.assistant_instructions,
                                         qa_assistant_prompt=args.qa_assistant_prompt,
                                         memory_tool=getattr(args, 'memory_tool', False),
-                                        training_prompts=training_prompts)
+                                        prompt_profile=prompt_profile)
         self.instructions_sha256 = hashlib.sha256(args.assistant_instructions.encode()).hexdigest()
         print(f'[serve] frontend contract {self.contract["protocol"]} ({contract_path.name})', flush=True)
         framed, header = self.run['header_frames'], list(self.layout.header_ids)
