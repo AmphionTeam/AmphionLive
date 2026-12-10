@@ -55,6 +55,14 @@ CASES = [
      'memories': LINES, 'session_tools': [PAGE_TOOL], 'without_tools': ['delegate']},
     {'contract': 'frontend_contract_v5_1.json', 'mode': 'delegation', 'language': 'zh', 'training_prompts': True,
      'memories': LINES, 'session_tools': [PAGE_TOOL]},
+    {'contract': 'frontend_contract_v5_1.json', 'mode': 'delegation', 'language': 'en',
+     'prompt_profile': '9b_reproduction'},
+    {'contract': 'frontend_contract_v5_1.json', 'mode': 'delegation', 'language': 'zh',
+     'prompt_profile': '9b_reproduction', 'memories': LINES},
+    {'contract': 'frontend_contract_v5_1.json', 'mode': 'delegation', 'language': 'en',
+     'prompt_profile': '9b_reproduction', 'session_tools': [PAGE_TOOL], 'without_tools': ['delegate']},
+    {'contract': 'frontend_contract_v5_1.json', 'mode': 'delegation', 'language': 'en',
+     'prompt_profile': '9b_deployment'},
 ]
 
 
@@ -76,7 +84,8 @@ def render(case: dict) -> dict:
                                assistant_instructions=case.get('assistant_instructions', ''),
                                qa_assistant_prompt=case.get('qa_assistant_prompt', False),
                                memory_tool=case.get('memory_tool', False),
-                               training_prompts=case.get('training_prompts', False))
+                               training_prompts=case.get('training_prompts', False),
+                               prompt_profile=case.get('prompt_profile'))
     frame = {key: case[key] for key in ('instructions', 'base_prompt', 'session_tools', 'without_tools') if key in case}
     system, tools, _ = session_context(layout, frame, case['mode'], case['language'], case.get('memories', []),
                                        case.get('account_instructions', ''))

@@ -46,7 +46,7 @@ If AmphionLive already runs on the port, open that page instead.
   --port <port>    Local web port (default: 8790)
   --model <url>    Model WebSocket URL (default: the AmphionLive front end saved in Local setup, else
                    ws://127.0.0.1:8765); its key, if it takes one, in AMPHIONLIVE_MODEL_KEY
-  --prompt-profile <auto|reproduction|9b_override>
+  --prompt-profile <auto|reproduction|9b_reproduction|9b_deployment>
                    Prompt preview for the native server (default: auto)
   --no-open        Do not open a browser
   -h, --help       Show this help`);
@@ -75,7 +75,7 @@ function option(name, fallback) {
 const port = Number(option('--port', process.env.PORT ?? '8790'));
 const promptProfile = option('--prompt-profile', 'auto');
 if (!PROMPT_PROFILES.includes(promptProfile)) {
-  console.error('--prompt-profile must be auto, reproduction or 9b_override');
+  console.error('--prompt-profile must be one of ' + PROMPT_PROFILES.join(', '));
   process.exit(2);
 }
 const DEFAULT_MODEL = 'ws://127.0.0.1:8765';

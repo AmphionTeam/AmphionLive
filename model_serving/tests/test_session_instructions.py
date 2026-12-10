@@ -3,7 +3,7 @@ timeline's ``instructions`` (duplex_data.DuplexSessionBuilder.system_text)."""
 from pathlib import Path
 from types import SimpleNamespace
 
-from amphionlive1.checkpoint import use_release_training_prompts
+from amphionlive1.checkpoint import resolve_prompt_profile, use_release_training_prompts
 from amphionlive1.layout import CONTRACT, SERVING_QA_PROMPT, MimoSessionLayout, frontend_system_text, load_contract, session_context
 
 
@@ -169,3 +169,28 @@ def test_released_prompt_defaults_use_checkpoint_shape_and_contract():
         serving = MimoSessionLayout(Template(), v51, training_prompts=selected)
         assert serving.system_text('qa') == (v51['qa_system_prompt'] if matches else SERVING_QA_PROMPT['en'])
         assert serving.tool_block(False) is None
+
+
+def test_released_9b_uses_the_paper_delegation_prompt_by_default():
+    import hashlib
+
+    v51 = training_layout().contract
+    config = SimpleNamespace(model_type='qwen3_5_text', hidden_size=4096, num_hidden_layers=32,
+                             intermediate_size=12288, vocab_size=248320)
+    for profile in ('auto', '9b_reproduction'):
+        selected = resolve_prompt_profile(config, v51, profile=profile)
+        assert selected == '9b_reproduction'
+        layout = MimoSessionLayout(Template(), v51, prompt_profile=selected)
+        prompt = layout.system_text('delegation', language='en')
+        assert hashlib.sha256(prompt.encode()).hexdigest() == (
+            '746ecd38da726eaa2b78d60dc72e27e9d347fec8b85e364fbeb1f3432ecebdaf')
+        assert layout.system_text('delegation', language='zh').startswith('你是一个语音智能体。')
+        assert layout.system_text('qa') == v51['qa_system_prompt']
+        assert layout.system_text('delegation', without_delegate=True) == v51['qa_unified_system_prompt']
+    shared = MimoSessionLayout(Template(), v51, prompt_profile=resolve_prompt_profile(config, v51, profile='reproduction'))
+    assert shared.system_text('delegation') == v51['system_prompt']
+    for profile in ('9b_deployment', '9b_override'):
+        selected = resolve_prompt_profile(config, v51, profile=profile)
+        assert selected == '9b_deployment'
+        deployment = MimoSessionLayout(Template(), v51, prompt_profile=selected)
+        assert deployment.system_text('delegation', language='en').startswith('You are AmphionLive,')

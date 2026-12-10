@@ -107,12 +107,14 @@ export function assemblePrompt(served, plan) {
     systemPrompt = basePrompt ? `${withMemories(contract.system_prompt, memories)}\n\n${instructions}` : instructions;
   } else {
     const v51 = contract.protocol === 'duplex_v5_1';
-    const reproduce = served.profile === 'auto' ? v51 : served.profile === 'reproduction';
+    const reproduce = served.profile === 'auto' ? v51 : ['reproduction', '9b_reproduction'].includes(served.profile);
     const toolMode = without.includes('delegate') ? 'tool_call' : 'delegation';
     let base;
     if (reproduce && (mode === 'delegation' || plainQA)) {
-      const field = served.reproduction[plainQA ? 'qa' : toolMode];
-      const prompt = contract[field] ?? contract[served.reproduction.qa];
+      const promptCase = plainQA ? 'qa' : toolMode;
+      const field = served.reproduction[promptCase];
+      const localized = served.profile === '9b_reproduction' ? served.nineBReproduction[promptCase] : undefined;
+      const prompt = localized?.[language] ?? contract[field] ?? contract[served.reproduction.qa];
       base = plainQA ? prompt : withMemories(prompt, memories);
     } else if (plainQA) {
       base = served.nineBOverride.qa[language];

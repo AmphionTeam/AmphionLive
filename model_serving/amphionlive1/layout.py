@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 from typing import Optional
 
-from amphionlive1.checkpoint import checkpoint_metadata
+from amphionlive1.checkpoint import PROMPT_PROFILES, checkpoint_metadata
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CONTRACT_PATH = REPO_ROOT / 'config/frontend_contract.json'
@@ -66,14 +66,15 @@ FRONTEND_TOOLS = _frontend_tools(CONTRACT)
 QA_SYSTEM_PROMPT = CONTRACT['qa_system_prompt']
 PROMPTS_PATH = REPO_ROOT / 'config/prompts'
 REPRODUCTION_PROMPT_FIELDS = json.loads((PROMPTS_PATH / 'reproduction.json').read_text(encoding='utf-8'))
-SERVING_9B_OVERRIDE_PROMPTS = json.loads((PROMPTS_PATH / '9b_override.json').read_text(encoding='utf-8'))
+REPRODUCTION_9B_PROMPTS = json.loads((PROMPTS_PATH / '9b_reproduction.json').read_text(encoding='utf-8'))
+SERVING_9B_DEPLOYMENT_PROMPTS = json.loads((PROMPTS_PATH / '9b_deployment.json').read_text(encoding='utf-8'))
 LEGACY_ASSISTANT = json.loads((PROMPTS_PATH / 'legacy_assistant.json').read_text(encoding='utf-8'))
-SERVING_QA_PROMPT = SERVING_9B_OVERRIDE_PROMPTS['qa']
+SERVING_QA_PROMPT = SERVING_9B_DEPLOYMENT_PROMPTS['qa']
 
 
 def add_prompt_profile_argument(parser):
-    parser.add_argument('--prompt-profile', choices=('auto', 'reproduction', '9b_override'), default='auto',
-                        help='system prompts (default: auto, reproduction for released checkpoints)')
+    parser.add_argument('--prompt-profile', choices=PROMPT_PROFILES, default='auto',
+                        help='prompt preset (auto selects 9b_reproduction for the released 9B checkpoint)')
 
 
 def saved_memories_block(notes: list[str]) -> str:
@@ -183,14 +184,17 @@ class MimoSessionLayout:
     """MiMo chat pieces as the model reads them (thinking disabled), for one frontend contract."""
 
     def __init__(self, tokenizer, contract: Optional[dict] = None, *, assistant_instructions: str = '',
-                 qa_assistant_prompt: bool = False, memory_tool: bool = False, training_prompts: bool = False):
+                 qa_assistant_prompt: bool = False, memory_tool: bool = False, training_prompts: bool = False,
+                 prompt_profile: Optional[str] = None):
         if not isinstance(assistant_instructions, str) or len(assistant_instructions) > 4000:
             raise ValueError('assistant instructions must be at most 4000 characters')
         self.tokenizer = tokenizer
         self.contract = contract or CONTRACT
         self.assistant_instructions = assistant_instructions.strip()
         self.qa_assistant_prompt = bool(qa_assistant_prompt)
-        self.training_prompts = training_prompts
+        self.training_prompts = (training_prompts if prompt_profile is None
+                                 else prompt_profile in ('reproduction', '9b_reproduction'))
+        self.prompt_profile = prompt_profile
         self.frontend_tools = [
             tool for tool in _frontend_tools(self.contract)
             if memory_tool or tool['function']['name'] != 'memory'
@@ -222,13 +226,16 @@ class MimoSessionLayout:
         plain_qa = mode == 'qa' and not self.qa_assistant_prompt
         tool_mode = 'tool_call' if without_delegate else 'delegation'
         if self.training_prompts and (mode == 'delegation' or not self.qa_assistant_prompt):
-            field = REPRODUCTION_PROMPT_FIELDS['qa' if plain_qa else tool_mode]
-            prompt = self.contract.get(field, self.contract[REPRODUCTION_PROMPT_FIELDS['qa']])
+            case = 'qa' if plain_qa else tool_mode
+            localized = REPRODUCTION_9B_PROMPTS.get(case) if self.prompt_profile == '9b_reproduction' else None
+            field = REPRODUCTION_PROMPT_FIELDS[case]
+            prompt = localized[language] if localized else self.contract.get(
+                field, self.contract[REPRODUCTION_PROMPT_FIELDS['qa']])
             base = prompt if plain_qa else _with_memories(prompt, memories)
         elif plain_qa:
             base = SERVING_QA_PROMPT[language]
         elif mode == 'delegation' and self.contract['protocol'] == 'duplex_v5_1':
-            base = _with_memories(SERVING_9B_OVERRIDE_PROMPTS[tool_mode][language], memories)
+            base = _with_memories(SERVING_9B_DEPLOYMENT_PROMPTS[tool_mode][language], memories)
         else:
             base = _assistant_system_text(self.contract, language, memories)
         guidelines = '\n\n'.join(text for text in (self.assistant_instructions, account_instructions) if text)
