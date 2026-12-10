@@ -1,7 +1,8 @@
 """ToolHold: a backend event said over the user's words waits until they stop."""
 import numpy as np
 
-from amphionlive1.tool_hold import EARLIER_REQUEST_MARKER, ToolHold, add_tool_hold_argument, hold_for_session, mark_earlier
+from amphionlive1.tool_hold import (EARLIER_REQUEST_MARKER, ToolHold, add_tool_hold_argument,
+                                     agent_event, hold_for_session, mark_earlier)
 
 VOICE = np.full(1280, 0.1, dtype=np.float32)
 QUIET = np.zeros(1280, dtype=np.float32)
@@ -32,6 +33,27 @@ def test_later_events_queue_behind_a_held_one_in_order():
     hold.audio(QUIET, 1.7)
     assert hold.offer('result', 1.7) is True  # behind the held one, even though the user is quiet now
     assert hold.release(1.7) == ['progress', 'result']
+
+
+def test_terminal_result_supersedes_only_its_held_progress():
+    hold = ToolHold(600)
+    hold.audio(VOICE, 1.0)
+    for call in ('first', 'second'):
+        accepted, cancelled = hold.accept_agent_event((call, 'progress'))
+        assert accepted
+        assert hold.offer((call, 'Checking the files'), 1.1, cancelled)
+
+    accepted, cancelled = hold.accept_agent_event(('first', 'result'))
+    assert accepted and cancelled is None
+    assert hold.offer(('first', 'The files are ready'), 1.2)
+    assert hold.accept_agent_event(('first', 'progress')) == (False, None)
+    assert hold.accept_agent_event(('first', 'result')) == (False, None)
+    assert hold.release(1.7) == [('second', 'Checking the files'), ('first', 'The files are ready')]
+
+
+def test_agent_event_identity_is_optional():
+    assert agent_event({'role': 'tool'}) is None
+    assert agent_event({'role': 'tool', 'agent_event': {'call_id': 'test:c1', 'kind': 'result'}}) == ('test:c1', 'result')
 
 
 def test_a_long_talk_does_not_hold_an_event_forever():

@@ -72,7 +72,7 @@ import yaml
 from amphionlive1.precision import CUDA_DTYPE
 from amphionlive1.engine import MODES, GraphedThinker, LiveDuplexSession
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
-from amphionlive1.tool_hold import add_tool_hold_argument, hold_for_session
+from amphionlive1.tool_hold import add_tool_hold_argument, agent_event, hold_for_session
 from amphionlive1.tool_turn import deferred_result, tool_origin
 from amphionlive1.idle import PostReplyIdle, listening
 from amphionlive1.voice_clone import save_voice_sample
@@ -402,6 +402,7 @@ class Server:
         try:
             await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'prompt_language': language, 'input_sample_rate': INPUT_SR,
                                       'output_sample_rate': DOTS_SR, 'frame_ms': 80,
+                                      'agent_event_queue': True,
                                       'model': Path(self.args.checkpoint).name, 'idle_pause': self.args.idle_pause,
                                       'voice': 'clone' if first.get('voice_sample') is not None else Path(voice).stem,
                                       # Speech made ahead of real time needs less cushion in the player.
@@ -449,7 +450,7 @@ class Server:
                     recorder.event(record)
                 if frame.get('type') == 'input.text' and frame.get('role') in ('user', 'tool') and frame.get('text'):
                     respond = frame['role'] == 'user' and frame.get('respond') is True
-                    work.put(('insert', frame['role'], str(frame['text']), tool_origin(frame), respond))
+                    work.put(('insert', frame['role'], str(frame['text']), tool_origin(frame), respond, agent_event(frame)))
                 elif frame.get('type') == 'session.update':
                     # batched_server changes tools and voice in place; one session here has no such switch. Not fatal.
                     out.put_nowait({'type': 'error', 'code': 'session_update_unsupported',
@@ -501,7 +502,10 @@ class Server:
         pending_inputs = []
 
         def read_input(item):
-            _, role, text, origin, respond = item
+            _, role, text, origin, respond, *progress = item
+            if progress and progress[0] is not None and progress[0].is_set():
+                emit(deferred_result(origin, session.f, 'agent_progress_superseded'))
+                return
             if session.spoken_turns.supersedes(origin):
                 emit(deferred_result(origin, session.f))
                 return
@@ -536,8 +540,17 @@ class Server:
             for item in items:
                 if item[0] == 'insert' and item[1] == 'user':
                     hold.user_turn(now)
-            items = [item for item in items if not (item[0] == 'insert' and item[1] == 'tool' and hold.offer(item, now))]
-            items += hold.release(now)
+            ready = []
+            for item in items:
+                if item[0] == 'insert' and item[1] == 'tool':
+                    accepted, progress_cancelled = hold.accept_agent_event(item[5] if len(item) > 5 else None)
+                    if not accepted:
+                        continue
+                    item = (*item[:5], progress_cancelled)
+                    if hold.offer(item, now, progress_cancelled):
+                        continue
+                ready.append(item)
+            items = ready + hold.release(now)
             for event in hold.events():
                 emit(event)
             audio, closing = [], False

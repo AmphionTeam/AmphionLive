@@ -656,3 +656,11 @@ its audio has arrived, so audio must keep flowing (LiveCode sends silence while 
 | server → client | `tool_call` | `name`, `arguments`, `text` (raw `<tool_call>`) |
 | server → client | `stats` | `frame`, `backlog_frames`, `input_lag_ms`, `frame_ms_p50`, `frame_ms_max`, every 2 s |
 | client → server | `session.end` | |
+
+When `session.ready` advertises `agent_event_queue`, the gateway can include
+`agent_event: {"call_id": "...", "kind": "progress" | "result"}` on a tool input
+for a delegation. Use the validated `conversation.call_id` from the original
+delegation. The gateway's `ConversationRuntime.agent_voice_input` constructs
+the frame after the agent response is accepted. A result supersedes unread
+progress for that call and is accepted once per voice session. Tool inputs
+without `agent_event` use their existing delivery path.

@@ -6,6 +6,8 @@ from types import SimpleNamespace
 import pytest
 
 from amphionlive1.batched_engine import BatchedSession, Engine
+from amphionlive1.batched_server import BatchedServer
+from amphionlive1.tool_hold import ToolHold
 from amphionlive1.tool_turn import SpokenTurns, tool_origin
 
 
@@ -41,7 +43,7 @@ def test_tool_origin_is_optional_and_rejects_invalid_metadata():
         tool_origin({'role': 'user', 'tool_call_frame': 86})
 
 
-def test_batched_worker_rechecks_queued_result_before_prefill_and_forced_speech():
+def batched_worker():
     s = object.__new__(BatchedSession)
     s.sid, s.row, s.f = 1, 0, 150
     s.tool = s.encoder = s.idle = s.speech_after_prefill = None
@@ -58,6 +60,46 @@ def test_batched_worker_rechecks_queued_result_before_prefill_and_forced_speech(
     engine.long = SimpleNamespace(on_insert=lambda session, role, text, frame: history.append(text))
     engine.thinker = SimpleNamespace(pos=[0], max_len=1000)
     engine._prefill_ids = lambda row, ids, first: prefills.extend(ids)
+    return s, engine, events, history, prefills
+
+
+@pytest.mark.parametrize('pending_stage', ['hold', 'inbox', 'prefill'])
+def test_batched_result_replaces_only_unread_progress_from_its_call(pending_stage):
+    s, engine, events, _, prefills = batched_worker()
+    server = object.__new__(BatchedServer)
+    server.engine = engine
+    hold = ToolHold(until_answered=pending_stage == 'hold')
+    hold.observe({'type': 'tool_call'}, 0.)
+    hold.user_turn(0.1)
+
+    def send(call_id, kind, text, now, **fields):
+        server._input_text(1, {'role': 'tool', 'text': text, **fields,
+                              'agent_event': {'call_id': call_id, 'kind': kind}}, hold, False, now)
+
+    send('call:a', 'progress', 'progress\nReading A', 0.2)
+    send('call:b', 'progress', 'progress\nReading B', 0.3)
+    if pending_stage == 'prefill':
+        engine._drain(0)
+        assert len(s.inserts) == 2
+    send('call:a', 'result', 'result done\nA is ready', 0.4, spoken='A is ready')
+    send('call:a', 'result', 'result done\nDuplicate A', 0.5)
+    send('call:a', 'progress', 'progress\nLate progress for A', 0.6)
+    if pending_stage == 'hold':
+        assert not hold.release(0.6)
+        hold.observe({'type': 'reply.started'}, 0.7)
+        hold.observe({'type': 'reply.done', 'reason': 'eos'}, 0.8)
+        for item in hold.release(0.8):
+            engine.insert(1, *item)
+    engine._drain(0)
+    while s.inserts:
+        engine._prefill_one()
+    assert prefills == ['progress\nReading B', 'result done\nA is ready']
+    assert list(s.forced_speech) == [s.im_start, 'A is ready', s.im_end]
+    assert sum(event['type'] == 'input.deferred' for event in events) == (pending_stage != 'hold')
+
+
+def test_batched_worker_rechecks_queued_result_before_prefill_and_forced_speech():
+    s, engine, events, history, prefills = batched_worker()
 
     engine.insert(1, 'tool', 'result done\nvoice', 'voice', 86)
     engine._drain(0)
@@ -102,6 +144,25 @@ def test_single_worker_checks_audio_before_reading_a_queued_result():
     decisions = [e for e in events.queue if e['type'].startswith('input.')]
     assert [e['type'] for e in decisions] == ['input.deferred', 'input.read']
     assert read == ['language']
+
+
+def test_single_worker_resolves_agent_notice_identity_before_reading():
+    from amphionlive1.server import Server
+
+    server = object.__new__(Server)
+    server.args = SimpleNamespace(hold_tool_while_speaking_ms=0, verbose=False)
+    server.recorder = server.long = server.talker = None
+    server.send_delays = []
+    queue, events, read = Queue(), Queue(), []
+    s = SimpleNamespace(spoken_turns=SpokenTurns(), f=10, idle=None, close=lambda: [],
+                        insert=lambda role, text: read.append(text))
+    queue.put(('insert', 'tool', 'progress\nReading A', None, False, ('a', 'progress')))
+    queue.put(('insert', 'tool', 'progress\nReading B', None, False, ('b', 'progress')))
+    queue.put(('insert', 'tool', 'result failed\nA is unavailable', None, False, ('a', 'result')))
+    queue.put(('insert', 'tool', 'result failed\nDuplicate A', None, False, ('a', 'result')))
+    queue.put(('close',))
+    server._work_inner(s, queue, SimpleNamespace(call_soon_threadsafe=lambda fn, value: fn(value)), events)
+    assert read == ['progress\nReading B', 'result failed\nA is unavailable']
 
 
 def test_writing_a_tool_call_tells_the_talker_and_passes_its_audio_on():
