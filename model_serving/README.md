@@ -83,6 +83,8 @@ Use `--voices-dir` and `--output-dir` to generate for a custom set, then point t
 that output. A reference without matching clips connects immediately. `--no-greeting` disables the feature on
 the server. The `session.start` field `greeting: true` advertises the client's support for the
 `session.greeting` JSON frame. Its `audio` is base64-encoded 48 kHz mono PCM16, independent of the reply transport.
+For an About call, the Web host also sends `about_greeting: "en"` or `"zh"`. The Talker renders
+the fixed welcome in the call's voice. The server can use a matching recorded connection greeting when synthesis is unavailable.
 
 ## 1. The GPU node
 

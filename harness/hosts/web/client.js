@@ -38,6 +38,7 @@
  *        optional "session_update":["session_tools","voice"]: what session.update may change on this server
  *   {"type":"session.greeting","sample_rate":48000,"text":"...","audio":"<base64 PCM16>"}
  *        one connection greeting sent to clients that send greeting:true, in either transport.
+ *        session.start can also select the About greeting with about_greeting:"en" or "zh".
  *   binary: assistant speech, PCM16 little-endian mono 48 kHz; any size (the live server sends 80 ms = 7680 bytes,
  *        older notes say 160 ms), so the player must not assume one
  *   {"type":"reply.started","frame":n}                          a new reply; play its audio again
@@ -402,6 +403,7 @@ export class DuplexSession {
           const pcm = Uint8Array.from(raw, byte => byte.charCodeAt(0));
           this.greetingReceived = true;
           this.emit('greeting', pcm.buffer);
+          if (typeof frame.text === 'string' && frame.text) this.emit('greeting.text', frame.text);
         } catch {
           // Invalid optional audio should not end the conversation.
         }

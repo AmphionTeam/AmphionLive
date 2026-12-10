@@ -185,6 +185,17 @@ describe('change_setting scene', () => {
 });
 
 describe('a call started from the Help page', () => {
+  it.each([true, false])('opens the About page with both tool names (settings locked: %s)', settingsLocked => {
+    const tools = appSessionTools({voices: ['default'], scenes: ['plain'], settingsLocked});
+    const navigation = tools.find((tool: {name: string}) => tool.name === 'open_view');
+    expect(navigation.parameters.properties.view.enum).toEqual(expect.arrayContaining(['about', 'help']));
+    const page = app();
+    for (const view of ['about', 'help']) {
+      expect(runAppTool({name: 'open_view', arguments: {view}}, page, {settingsLocked})).toEqual({ok: true, opened: view});
+    }
+    expect(page.open.mock.calls).toEqual([['help', undefined], ['help', undefined]]);
+  });
+
   it('is the only one with read_help', () => {
     const names = (help: boolean) => appSessionTools({voices: ['default'], scenes: ['plain'], help}).map((t: {name: string}) => t.name);
     expect(names(true)).toContain('read_help');

@@ -25,3 +25,7 @@ it('says what a game offers, and stays quiet in a build scene or on a store line
   expect(context.sceneOpener(plan({title: 'Blank project', pages: [], game: false, kind: 'build'}))).toBe('');
   expect(context.sceneOpener(plan(site, {service: {name: 'Harbor Burgers'}}))).toBe('');
 });
+
+it('uses no model opener when a call enters About', () => {
+  expect(context.sceneOpener(plan(undefined, {target: {help: true}}))).toBe('');
+});

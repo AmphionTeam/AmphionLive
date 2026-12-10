@@ -6,7 +6,7 @@ import {DuplexSession, OPUS_PROTOCOL, VOICES} from '../harness/hosts/web/client.
 import type {AudioEngine, AudioTransportEvent} from '../harness/core/src/types.js';
 import {FlexiSlmDuplexFrontend} from '../harness/provider/amphionlive1/src/flexislm.js';
 
-const greeting = {type: 'session.greeting', sample_rate: 48000, audio: 'ABAAEA=='};
+const greeting = {type: 'session.greeting', text: 'Ask me anything about AmphionLive.', sample_rate: 48000, audio: 'ABAAEA=='};
 
 it('shows the server default as the only Web voice preset', () => {
   expect(VOICES).toEqual([{id: 'default', label: expect.stringContaining('Amphion Female')}]);
@@ -22,8 +22,10 @@ it.each(['', OPUS_PROTOCOL])(
     }
     const session = new DuplexSession({url: 'ws://localhost', WebSocketImpl: Socket});
     const play = vi.fn();
+    const caption = vi.fn();
     const reply = vi.fn();
     session.on('greeting', play);
+    session.on('greeting.text', caption);
     session.on('audio', reply);
     session.start();
     session.socket.onopen();
@@ -41,6 +43,8 @@ it.each(['', OPUS_PROTOCOL])(
     expect(reply).not.toHaveBeenCalled();
     expect(play).toHaveBeenCalledTimes(1);
     expect(play).toHaveBeenCalledWith(new Uint8Array([0, 16, 0, 16]).buffer);
+    expect(caption).toHaveBeenCalledTimes(1);
+    expect(caption).toHaveBeenCalledWith(greeting.text);
   }
 );
 

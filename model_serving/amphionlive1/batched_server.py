@@ -438,7 +438,7 @@ class BatchedServer:
 
         async def synthesize(text):
             if session.talker is None:
-                raise RuntimeError('voice cloning requires a Talker')
+                raise RuntimeError('greeting synthesis requires a Talker')
             session.talker.send(('greeting', text))
             return await asyncio.wait_for(greeting_result, 20)
 

@@ -10,7 +10,7 @@ import HELP_TEXT from './locales/help.js';
 export const HELP_TOPICS = ['overview', 'open_source', 'harness', 'duplex', 'dataset', 'models', 'benchmarks', 'reproduce', 'setup',
   'talking', 'messages', 'tools', 'delegation', 'preview', 'scenes', 'attach', 'voice', 'language', 'frontend', 'backend',
   'voicecontrol', 'privacy'];
-export const VIEWS = ['chat', 'workspace', 'settings', 'help'];
+export const VIEWS = ['chat', 'workspace', 'settings', 'about', 'help'];
 export const SETTINGS_SECTIONS = ['frontend', 'backend', 'account'];
 const SETTINGS = ['voice', 'scene'];
 export const APP_TOOL_NAMES = new Set(['open_view', 'get_settings', 'change_setting', 'read_help']);
@@ -34,9 +34,10 @@ export function appSessionTools({voices, scenes, help = false, settingsLocked = 
   const lang = {type: 'string', enum: ['en', 'zh'], description: 'The language of the About call'};
   if (settingsLocked) {
     const tools = [
-      {name: 'open_view', description: 'Open Chat, Scenes or About without ending the call.',
+      {name: 'open_view', description: 'When the user asks to open a page, open Chat, Scenes or About without ending the call. '
+        + 'Both about and help open the About page.',
         parameters: {type: 'object', additionalProperties: false, required: ['view'], properties: {
-          view: {type: 'string', enum: ['chat', 'workspace', 'help']}}}},
+          view: {type: 'string', enum: VIEWS.filter(view => view !== 'settings')}}}},
       {name: 'change_setting', description: 'Move the call to another scene when the user asks to go there. '
         + `Available scenes: ${scenes.join(', ')}.`
         + (canDelegate ? ' To build or change something in the current scene, delegate the request.' : '')
@@ -51,7 +52,7 @@ export function appSessionTools({voices, scenes, help = false, settingsLocked = 
     {name: 'open_view', description: 'Open a part of the AmphionLive app the user is looking at: chat (the conversation), '
       + 'workspace (the Scenes page, 场景: what a call starts with), settings (section frontend, the audio front end: voice '
       + 'model, voice, audio; backend, the agent backend: the agent that does delegated work and how to install it; '
-      + 'account: keys, call history, devices) or help (the About page). '
+      + 'account: keys, call history, devices), or about (the About page, also called help). '
       + 'The call goes on while another part is open. Use it when the user asks to go to, open or show one of them.',
     parameters: {type: 'object', additionalProperties: false, required: ['view'], properties: {
       view: {type: 'string', enum: VIEWS}, section: {type: 'string', enum: SETTINGS_SECTIONS, description: 'settings only'}}}},
@@ -140,8 +141,9 @@ export function runAppTool(frame, app, {settingsLocked = false, canResetVoice = 
   switch (frame.name) {
     case 'open_view': {
       if (!VIEWS.includes(args.view)) return {ok: false, error: `view must be one of ${VIEWS.join(', ')}`};
-      const section = args.view === 'settings' && SETTINGS_SECTIONS.includes(args.section) ? args.section : undefined;
-      app.open(args.view, section);
+      const view = args.view === 'about' ? 'help' : args.view;
+      const section = view === 'settings' && SETTINGS_SECTIONS.includes(args.section) ? args.section : undefined;
+      app.open(view, section);
       return {ok: true, opened: section ? `settings/${section}` : args.view};
     }
     case 'get_settings':
