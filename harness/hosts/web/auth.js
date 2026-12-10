@@ -306,7 +306,8 @@ export class Auth {
       if (status !== 200) return {feishu: false, invite: true};
       if (data.local === true) {
         return {local: true, ...(data.control === true ? {control: true} : {}), feishu: false, invite: false,
-          ...(data.model && typeof data.model.url === 'string' ? {model: {url: data.model.url, key: data.model.key === true}} : {})};
+          ...(data.model && typeof data.model.url === 'string' ? {model: {url: data.model.url, key: data.model.key === true,
+            ...(typeof data.model.editable === 'boolean' ? {editable: data.model.editable} : {})}} : {})};
       }
       return {feishu: data.feishu === true, invite: data.invite !== false};
     } catch {

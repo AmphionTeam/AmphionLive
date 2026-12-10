@@ -6,8 +6,8 @@
  *   GET  /control/config                    -> {ok, path, exists, frontend, apiKey: {env, set}, invalid?}
  *   PUT  /control/config {frontend|null, apiKey?, language?}  writes ~/.config/livecode/config.json (and the key to .env;
  *                                           apiKey null removes it)
- *   PUT  /control/web-model {websocketUrl, apiKey?|null}  the AmphionLive server this page uses (web.json beside the
- *                                           config, its key in .env as LIVECODE_AMPHIONLIVE_API_KEY)
+ *   PUT  /control/web-model {websocketUrl, apiKey?|null}  the AmphionLive server this page uses (private local settings).
+ *                                           Local setup can also update the terminal hosts and their .env.
  *   POST /control/frontend {use: amphionlive|openai|chatgpt, settings?, apiKey?}  the terminal hosts' voice front end
  *   GET  /control/models                    -> {ok, targets: [{id, label, url, probed, reachable, ready, status, latencyMs}]}
  *   GET  /control/hosts                     -> {ok, hosts: [{id, name, installed, version, plugin, configurable, manual}]}
@@ -35,12 +35,11 @@
  * Every host (Pi, Claude Code, Codex CLI, DSH) reads the same user config at each voice start
  * (docs/reference/configuration.md), so a setting saved here applies to all of them.
  *
- * Security: serve.mjs listens on 127.0.0.1 only. On top of that every /control/ request must name this server in
- * Host (a DNS-rebinding page names its own host), carry no foreign Origin, and send the per-launch token from the
- * startup URL (#control=<token>) in the X-LiveCode-Control header, which a cross-origin page cannot add without a
- * CORS preflight this server never answers. Commands run with execFile, fixed arguments and timeouts, never a shell;
+ * Security: serve.mjs listens on 127.0.0.1 only. /control/ checks Host and Origin and requires the per-launch
+ * X-LiveCode-Control token. The standalone host can allow a same-origin JSON PUT to save just the Web connection.
+ * Commands run with execFile, fixed arguments and timeouts, never a shell;
  * the one exception is Launch, which writes a small script (every value single-quoted) for the terminal to run.
- * Nothing here logs request bodies; the API key is written to .env and never sent back.
+ * Nothing here logs request bodies or sends the saved key back.
  */
 import {execFile} from 'node:child_process';
 import {createRequire} from 'node:module';
@@ -157,7 +156,7 @@ class ControlError extends Error {
 }
 
 /**
- * options: {port: number | () => number, modelUrl, pageModel?, token?, home?, env?, cwd?, platform?, repoRoot?, timeoutMs?,
+ * options: {port: number | () => number, modelUrl, pageModel?, webModelEdit?, token?, home?, env?, cwd?, platform?, repoRoot?, timeoutMs?,
  *   installTimeoutMs?}. pageModel: () => Promise<{url, key, source}>, the model server serve.mjs talks to now (modelUrl
  *   is the fixed one otherwise).
  * `home` and `env` exist for tests: nothing here reads the real home folder or PATH when they are given.
@@ -177,11 +176,12 @@ export function createControl(options) {
   // The AmphionLive server this page talks to, kept apart from the hosts' front end (config.json allows no other
   // section), so the hosts can use OpenAI Realtime or ChatGPT voice while the page keeps AmphionLive.
   const webModelPath = join(dirname(configPath), 'web.json');
+  const browserModelPath = join(dirname(configPath), '.web-connection.json');
   let busy = false;
 
   // ------------------------------------------------------------ request gate
 
-  function refuse(request) {
+  function refuse(request, webOnly = false) {
     const host = String(request.headers.host ?? '').toLowerCase();
     if (host !== `127.0.0.1:${port()}` && host !== `localhost:${port()}`)
       return [403, 'bad_host', t('api.badHost')];
@@ -191,7 +191,7 @@ export function createControl(options) {
       return [403, 'bad_origin', t('api.noOrigin')];
     const site = request.headers['sec-fetch-site'];
     if (site !== undefined && site !== 'same-origin' && site !== 'none') return [403, 'bad_origin', t('api.badOrigin')];
-    if (!sameToken(request.headers[CONTROL_HEADER], token))
+    if (!webOnly && !sameToken(request.headers[CONTROL_HEADER], token))
       return [401, 'bad_token', t('api.badToken')];
     if (['PUT', 'POST'].includes(request.method) && !String(request.headers['content-type'] ?? '').startsWith('application/json'))
       return [415, 'bad_type', t('api.badType')];
@@ -289,6 +289,7 @@ export function createControl(options) {
 
   /** A variable as the hosts see it: the environment, else the .env files they read (frontendEnvironment). */
   async function envValue(name) {
+    if (!name) return '';
     if (env[name]?.trim()) return env[name].trim();
     for (const file of [envPath, join(dirname(configPath), '.env')]) {
       const text = await readFile(file, 'utf8').catch(() => '');
@@ -302,14 +303,20 @@ export function createControl(options) {
     return '';
   }
 
+  async function readWebModel() {
+    const settings = await readJson(webModelPath);
+    return settings?.browserConnection === true ? (await readJson(browserModelPath))?.model : settings?.model;
+  }
+
   /**
    * The AmphionLive front end saved here, which the page follows too when serve.mjs has no --model: its address and
    * key (a hosted server such as live.amphiondev.com takes one). Undefined for none, or another kind of front end.
    */
   async function savedModel() {
-    const web = (await readJson(webModelPath))?.model;
+    const web = await readWebModel();
     if (typeof web?.websocketUrl === 'string') {
-      return {url: web.websocketUrl, key: await envValue(web.apiKeyEnv ?? AMPHIONLIVE_KEY_ENV), source: 'web.json'};
+      const key = typeof web.apiKey === 'string' ? web.apiKey : await envValue(web.apiKeyEnv ?? AMPHIONLIVE_KEY_ENV);
+      return {url: web.websocketUrl, key, source: 'web.json'};
     }
     const {config} = await readConfig();
     const frontend = config.frontend;
@@ -354,9 +361,16 @@ export function createControl(options) {
     await writeAtomic(path, `${text}${text && !text.endsWith('\n') ? '\n' : ''}${name}=${value}\n`, 0o600);
   }
 
-  async function writeWebModel(url) {
-    await mkdir(dirname(webModelPath), {recursive: true, mode: 0o700});
-    await writeAtomic(webModelPath, `${JSON.stringify({model: {websocketUrl: url, apiKeyEnv: AMPHIONLIVE_KEY_ENV}}, null, 2)}\n`, 0o600);
+  async function writeWebModel(url, webKey) {
+    if (webKey === undefined) {
+      const model = {websocketUrl: url, apiKeyEnv: AMPHIONLIVE_KEY_ENV};
+      return writeAtomic(webModelPath, `${JSON.stringify({model}, null, 2)}\n`, 0o600);
+    }
+    // Keep the endpoint and key in one atomic record. The local app excludes dotfiles from its static files.
+    const model = {websocketUrl: url, apiKeyEnv: '', ...(webKey ? {apiKey: webKey} : {})};
+    await writeAtomic(browserModelPath, `${JSON.stringify({model}, null, 2)}\n`, 0o600);
+    if ((await readJson(webModelPath))?.browserConnection !== true)
+      await writeAtomic(webModelPath, '{"browserConnection":true}\n', 0o600);
   }
 
   /**
@@ -364,8 +378,11 @@ export function createControl(options) {
    * end, its key moved to its own name. Undefined when neither names one.
    */
   async function keepWebModel() {
-    const saved = (await readJson(webModelPath))?.model;
-    if (typeof saved?.websocketUrl === 'string') return {url: saved.websocketUrl, keyEnv: saved.apiKeyEnv ?? AMPHIONLIVE_KEY_ENV};
+    const saved = await readWebModel();
+    if (typeof saved?.websocketUrl === 'string') {
+      const webKey = typeof saved.apiKey === 'string' ? saved.apiKey : undefined;
+      return {url: saved.websocketUrl, keyEnv: webKey ? AMPHIONLIVE_KEY_ENV : saved.apiKeyEnv ?? AMPHIONLIVE_KEY_ENV, webKey};
+    }
     const {config} = await readConfig();
     const frontend = config.frontend;
     if (!frontend?.websocketUrl || !KEYLESS.includes(frontend.provider ?? '')) return undefined;
@@ -384,16 +401,28 @@ export function createControl(options) {
     await writeAtomic(configPath, `${JSON.stringify(config, null, 2)}\n`, 0o600);
   }
 
-  /** PUT /control/web-model: the page's AmphionLive server and its key; the hosts on AmphionLive follow it. */
-  async function saveWebModel(body) {
-    const url = typeof body?.websocketUrl === 'string' ? body.websocketUrl.trim() : '';
-    if (!/^wss?:\/\/\S+$/.test(url)) throw new ControlError(400, 'invalid', t('api.badUrl'));
-    const apiKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+  async function saveWebModel(body, webOnly) {
+    if (options.webModelEdit === false) throw new ControlError(409, 'fixed_model', t('api.fixedWebModel'));
+    const current = await savedModel();
+    const input = typeof body?.websocketUrl === 'string' ? body.websocketUrl.trim() : '';
+    const address = maskUrl(current?.url) === input ? current.url : input;
+    const target = URL.parse(address);
+    if (!/^wss?:\/\/\S+$/.test(address) || !target || target.username || target.password || target.hash || address.includes(MASK))
+      throw new ControlError(400, 'invalid', t('api.badUrl'));
+    const url = address;
+    const sameEndpoint = URL.parse(current?.url ?? '')?.href === target.href;
+    const typed = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+    const apiKey = typed || (sameEndpoint && body.apiKey !== null ? current.key : '');
     if (apiKey) checkKey(apiKey);
+    if (webOnly) {
+      if (!sameEndpoint || typed || body.apiKey === null) await writeWebModel(url, apiKey);
+      return {ok: true, model: {url: maskUrl(url), key: Boolean(apiKey)}};
+    }
     await keepWebModel();
-    await writeWebModel(url);
     if (apiKey) await setEnvValue(envPath, AMPHIONLIVE_KEY_ENV, apiKey);
-    else if (body.apiKey === null) await removeEnvVariable(envPath, AMPHIONLIVE_KEY_ENV);
+    else await removeEnvVariable(envPath, AMPHIONLIVE_KEY_ENV);
+    const browserConnection = (await readJson(webModelPath))?.browserConnection === true;
+    await writeWebModel(url, browserConnection ? apiKey : undefined);
     const {config, invalid} = await readConfig();
     if (!invalid && KEYLESS.includes(config.frontend?.provider ?? ''))
       await writeConfigFile({...config, frontend: {...config.frontend, websocketUrl: url, apiKeyEnv: AMPHIONLIVE_KEY_ENV}});
@@ -448,6 +477,7 @@ export function createControl(options) {
     } catch (error) {
       throw new ControlError(400, 'invalid', error.message);
     }
+    if (use === 'amphionlive' && page.webKey) await setEnvValue(envPath, AMPHIONLIVE_KEY_ENV, page.webKey);
     await writeConfigFile(next);
     if (apiKey) await setEnvValue(envPath, 'LIVECODE_REALTIME_API_KEY', apiKey);
     return configView();
@@ -1231,12 +1261,13 @@ export function createControl(options) {
 
   // ------------------------------------------------------------ routes
 
-  async function route(request, pathname) {
+  async function route(request, pathname, webOnly) {
     const {method} = request;
     if (pathname === '/control/session' && method === 'GET') return {ok: true, configPath, platform};
     if (pathname === '/control/config' && method === 'GET') return configView();
     if (pathname === '/control/config' && method === 'PUT') return exclusive(async () => saveConfig(await readBody(request)));
-    if (pathname === '/control/web-model' && method === 'PUT') return exclusive(async () => saveWebModel(await readBody(request)));
+    if (pathname === '/control/web-model' && method === 'PUT')
+      return exclusive(async () => saveWebModel(await readBody(request), webOnly));
     if (pathname === '/control/frontend' && method === 'POST') return exclusive(async () => useFrontend(await readBody(request)));
     if (pathname === '/control/models' && method === 'GET') return models();
     if (pathname === '/control/hosts' && method === 'GET') return hosts();
@@ -1261,13 +1292,15 @@ export function createControl(options) {
   }
 
   async function answer(request, response, pathname) {
-    const refused = refuse(request);
+    const webOnly = options.webModelEdit === true && pathname === '/control/web-model' && request.method === 'PUT'
+      && request.headers[CONTROL_HEADER] === undefined;
+    const refused = refuse(request, webOnly);
     if (refused) {
       request.resume();
       return send(response, refused[0], {ok: false, error: refused[1], message: refused[2]});
     }
     try {
-      send(response, 200, await route(request, pathname));
+      send(response, 200, await route(request, pathname, webOnly));
     } catch (error) {
       if (error instanceof ControlError)
         return send(response, error.status, {ok: false, error: error.code, message: error.message, ...error.extra});

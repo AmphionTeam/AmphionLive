@@ -22,6 +22,12 @@ describe('Auth', () => {
     expect(await new Auth({fetchImpl}).methods()).toEqual({local: true, feishu: false, invite: false});
   });
 
+  it('carries the standalone editor capability without granting Local setup', async () => {
+    const model = {url: 'wss://voice.example/api/preview/voice', key: false, editable: true};
+    const {fetchImpl} = fakeFetch({'/auth/methods': {status: 200, body: {local: true, model}}});
+    expect(await new Auth({fetchImpl}).methods()).toEqual({local: true, feishu: false, invite: false, model});
+  });
+
   it('keeps reading a gateway as before', async () => {
     const {fetchImpl} = fakeFetch({'/auth/methods': {status: 200, body: {feishu: true}}});
     expect(await new Auth({fetchImpl}).methods()).toEqual({feishu: true, invite: true});

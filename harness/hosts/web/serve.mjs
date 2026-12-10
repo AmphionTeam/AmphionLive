@@ -114,11 +114,14 @@ async function serveFile(response, pathname) {
   const info = await stat(file).catch(() => undefined);
   const path = info?.isDirectory() ? join(file, 'index.html') : file;
   if (!info || (info.isDirectory() && !(await stat(path).catch(() => undefined)))) return json(response, 404, {});
-  response.writeHead(200, {'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'cache-control': 'no-cache'});
+  const extension = extname(path);
+  response.writeHead(200, {'content-type': TYPES[extension] ?? 'application/octet-stream', 'cache-control': 'no-cache',
+    ...(extension === '.html' ? {'x-frame-options': 'SAMEORIGIN'} : {})});
   createReadStream(path).pipe(response);
 }
 
-const control = createControl({port: () => server.address()?.port ?? port, modelUrl: fixedModel, pageModel});
+const control = createControl({port: () => server.address()?.port ?? port, modelUrl: fixedModel, pageModel,
+  webModelEdit: !fixedModel});
 // Starters, and the folders added as workspaces (kept beside the AmphionLive config; adding one needs the control token).
 // The blank project is a working copy in ~/AmphionLive/blank, where the agent here builds; resetting it needs the token.
 const bundledWorkspaces = await openBundledWorkspaces({store: join(dirname(control.configPath), 'workspaces.json'),
@@ -148,7 +151,7 @@ const server = createServer((request, response) => {
   // The page's model as the front-end card shows it: the address (masked) and whether a key goes along, never the key.
   if (request.method === 'GET' && pathname === '/auth/methods') {
     return void pageModel().then(model => json(response, 200, {local: true, control: true,
-      model: {url: maskUrl(model.url), key: Boolean(model.key), source: model.source}}));
+      model: {url: maskUrl(model.url), key: Boolean(model.key), source: model.source, editable: !fixedModel}}));
   }
   if (/^\/control\/agents(?:\/|$)/.test(pathname)) return void localAgents.handle(request, response, url);
   if (pathname.startsWith('/control/')) return void control.handle(request, response, pathname);
@@ -271,7 +274,7 @@ server.listen(port, '127.0.0.1', async () => {
   const at = server.address().port;
   const controlUrl = `http://localhost:${at}/app/#control=${control.token}`;
   const model = await pageModel();
-  console.log(`AmphionLive web client: http://localhost:${at}/app/  (model ${model.url}${model.key ? ', with its key' : ''})\n` +
+  console.log(`AmphionLive web client: http://localhost:${at}/app/  (model ${maskUrl(model.url)}${model.key ? ', with its key' : ''})\n` +
     `${ZH ? '本机配置（仅本次启动有效，请勿分享）' : 'Local setup (this launch only, keep it private)'}: ${controlUrl}`);
   if (OPEN) openBrowser(controlUrl);
 });

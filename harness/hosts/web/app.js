@@ -5000,8 +5000,8 @@ async function loadHostFrontend() {
 
 /**
  * 设置 › 音频前端: the voice models. This page talks to AmphionLive-1.0 (its card shows where and how it authorizes);
- * the terminal hosts use the card picked here. On this computer, opened from the 本机配置 link, a click picks one and
- * Edit changes its settings; elsewhere a click shows how to set it up, and online the page's own model is the server's.
+ * the terminal hosts use the card picked here. The standalone page can edit its own connection. Local setup can also
+ * configure the terminal hosts.
  */
 function renderFrontendModels() {
   const local = Boolean(methods.local);
@@ -5032,7 +5032,7 @@ function renderFrontendModels() {
     else if (card.id === 'openai' && used === 'openai') text.append(openaiDetails());
     else if (card.id === 'chatgpt' && hostFrontend) text.append(chatgptDetails());
     option.append(text);
-    if (local && !editingFrontend && card.id !== 'chatgpt') {
+    if (local && !editingFrontend && card.id !== 'chatgpt' && (card.id !== 'amphionlive' || methods.model?.editable !== false)) {
       const edit = node('button', 'pill-btn model-edit');
       edit.type = 'button';
       edit.append(icon('pencil'), document.createTextNode(tr('endpoint.edit')));
@@ -5048,8 +5048,12 @@ function renderFrontendModels() {
   $('frontendStatus').textContent = $('statusText').textContent;
 }
 
+function canEditWebModel() {
+  return methods.local && (methods.model?.editable ?? controlOk);
+}
+
 function editFrontend(id) {
-  if (!controlOk) return showFrontendHelp(id);
+  if (id === 'amphionlive' ? !canEditWebModel() : !controlOk) return showFrontendHelp(id);
   editingFrontend = id;
   renderFrontendModels();
   $('frontendModels').querySelector('.endpoint-form :is(select, input)')?.focus();
@@ -5062,8 +5066,8 @@ function editFrontend(id) {
 async function pickFrontend(id) {
   if (editingFrontend) return;
   if (!methods.local || !controlOk) {
+    if (id === 'amphionlive' && methods.local) return editFrontend(id);
     if (id !== 'amphionlive') showFrontendHelp(id);
-    else if (methods.local) toast(tr('endpoint.needsLink'), 5000);
     return;
   }
   if (!hostFrontend) await loadHostFrontend();
@@ -5083,6 +5087,10 @@ async function pickFrontend(id) {
 
 /** Where a front end cannot be set up from this page: the steps for the terminal hosts. */
 function showFrontendHelp(id) {
+  if (id === 'amphionlive') {
+    const note = methods.model?.editable === false ? 'endpoint.fixed' : 'endpoint.needsLink';
+    return confirmSheet({title: tr('frontendHelp.amphionliveTitle'), steps: [tr(note)], action: tr('sheet.ok'), cancel: ''});
+  }
   const name = frontendName(id);
   const here = !methods.local ? tr('frontendHelp.computer', {name}) : controlOk ? tr('frontendHelp.again', {name})
     : tr('frontendHelp.here', {name});
@@ -5107,9 +5115,9 @@ function settingRows(rows, extra) {
 function endpointDetails() {
   const local = Boolean(methods.local);
   let lock;
-  if (!local) {
+  if (!local || methods.model?.editable === false) {
     lock = node('p', 'model-lock');
-    lock.append(icon('lock'), document.createTextNode(tr('endpoint.locked')));
+    lock.append(icon('lock'), document.createTextNode(tr(local ? 'endpoint.fixed' : 'endpoint.locked')));
   }
   const rows = [
     [tr('endpoint.address'), local ? methods.model?.url ?? ENDPOINTS[1].url : serverUrl(), true],
@@ -5225,7 +5233,7 @@ function cardInput(type, value, placeholder) {
   return input;
 }
 
-/** The page's AmphionLive server and its key (本机配置: web.json and the .env; the hosts on AmphionLive follow). */
+/** The page's AmphionLive server and key. Local setup can also save the terminal host settings. */
 function endpointForm() {
   const current = methods.model?.url ?? '';
   const preset = ENDPOINTS.find(endpoint => endpoint.url === current);
@@ -5255,14 +5263,14 @@ function endpointForm() {
     const url = select.value === 'custom' ? custom.value.trim() : ENDPOINTS.find(e => e.id === select.value).url;
     if (!/^wss?:\/\/[^\s]+$/.test(url)) throw new Error(tr('endpoint.badUrl'));
     const typed = key.value.trim();
-    await controlView.api.call('PUT', '/control/web-model',
+    const api = controlOk ? controlView.api : new ControlApi();
+    const {model} = await api.call('PUT', '/control/web-model',
       {websocketUrl: url, ...(typed ? {apiKey: typed} : removeBox.checked ? {apiKey: null} : {})});
     if (hosts) await controlView.api.call('POST', '/control/frontend', {use: 'amphionlive', settings: hosts.settings()});
-    const fresh = await auth.methods();
-    if (fresh.model) methods = {...methods, model: fresh.model};
+    methods = {...methods, model: {...methods.model, ...model}};
     await loadHostFrontend();
     refreshStatus();
-    return tr('endpoint.saved');
+    return tr(hosts ? 'endpoint.saved' : 'endpoint.savedWeb');
   });
 }
 

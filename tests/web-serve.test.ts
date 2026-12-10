@@ -109,7 +109,7 @@ describe('serve.mjs', () => {
   it('tells the app there is no gateway', async () => {
     const response = await fetch(`${base}/auth/methods`);
     expect(await response.json()).toEqual({local: true, control: true,
-      model: {url: `ws://127.0.0.1:${model.port}`, key: false, source: 'serve.mjs --model'}});
+      model: {url: `ws://127.0.0.1:${model.port}`, key: false, source: 'serve.mjs --model', editable: false}});
     expect((await fetch(`${base}/auth/keys`)).status).toBe(404);
   });
 
@@ -117,6 +117,7 @@ describe('serve.mjs', () => {
     const page = await fetch(`${base}/app/`);
     expect(page.status).toBe(200);
     expect(page.headers.get('content-type')).toContain('text/html');
+    expect(page.headers.get('x-frame-options')).toBe('SAMEORIGIN');
     expect((await fetch(`${base}/app/client.js`)).status).toBe(200);
     expect((await fetch(`${base}/app/%2e%2e/serve.mjs`)).status).toBe(404);
     expect((await fetch(`${base}/app/..%2f..%2fpackage.json`)).status).toBe(404);
@@ -319,7 +320,21 @@ describe('serve.mjs following the front end saved in 本机配置', () => {
     expect(forwarded).not.toContain('access_token');
     const methods = await (await fetch(`http://127.0.0.1:${port}/auth/methods`)).json();
     expect(methods.model).toEqual({url: `ws://127.0.0.1:${model.port}/v1/realtime?model=flexislm`, key: true,
-      source: 'config.json frontend.websocketUrl'});
+      source: 'config.json frontend.websocketUrl', editable: true});
     expect(JSON.stringify(methods)).not.toContain('lck_test_key');
+  });
+
+  it('uses the new Web key for the next call from a plain local page', async () => {
+    const origin = `http://127.0.0.1:${port}`;
+    const url = `ws://127.0.0.1:${model.port}/api/preview/voice`;
+    const response = await fetch(origin + '/control/web-model', {method: 'PUT',
+      headers: {Origin: origin, 'Content-Type': 'application/json'},
+      body: JSON.stringify({websocketUrl: url, apiKey: 'test-fourhz-sk'})});
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ok: true, model: {url, key: true}});
+    await upgrade(port, [], 'x');
+    expect(model.requests.at(-1)?.split('\r\n')[0]).toBe('GET /api/preview/voice HTTP/1.1');
+    expect(model.requests.at(-1)).toContain('Authorization: Bearer test-fourhz-sk');
+    expect(await readFile(resolve(home, '.config/livecode/.env'), 'utf8')).toBe('LIVECODE_REALTIME_API_KEY=lck_test_key\n');
   });
 });

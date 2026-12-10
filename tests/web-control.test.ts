@@ -108,7 +108,7 @@ describe('control.mjs', () => {
   let port: number;
   let env: Record<string, string>;
 
-  async function start(extraEnv: Record<string, string> = {}) {
+  async function start(extraEnv: Record<string, string> = {}, webModelEdit?: boolean) {
     env = {PATH: `${bin}:/usr/bin:/bin`, HOME: home, SHELL: '/bin/zsh', ...extraEnv};
     const control = createControl({
       port: () => port,
@@ -118,6 +118,7 @@ describe('control.mjs', () => {
       cwd: home,
       repoRoot: join(root, 'repo'),
       modelUrl: 'ws://127.0.0.1:1/',
+      webModelEdit,
       timeoutMs: 5000,
       installTimeoutMs: 5000,
     });
@@ -165,6 +166,64 @@ describe('control.mjs', () => {
   afterEach(async () => {
     await new Promise(done => server?.close(done));
     rmSync(root, {recursive: true, force: true});
+  });
+
+  describe('Web connection settings without Local setup', () => {
+    const path = '/control/web-model';
+    const noToken = {'x-livecode-control': ''};
+    const address = 'wss://voice.example/api/preview/voice';
+
+    beforeEach(() => start({}, true));
+
+    it('limits the editor to same-origin JSON and keeps the broader control token required', async () => {
+      const body = {websocketUrl: address, apiKey: 'test-web-key'};
+      for (const headers of [
+        {...noToken, origin: ''},
+        {...noToken, origin: 'http://other.example'},
+        {...noToken, host: 'other.example'},
+        {...noToken, 'sec-fetch-site': 'cross-site'},
+      ]) {
+        expect((await call('PUT', path, {body, headers})).status).toBe(403);
+      }
+      expect((await call('PUT', path, {body, headers: {...noToken, 'content-type': 'text/plain'}})).status).toBe(415);
+      expect((await call('PUT', path, {body, headers: {'x-livecode-control': 'wrong'}})).status).toBe(401);
+      expect((await call('POST', '/control/frontend', {body: {use: 'chatgpt'}, headers: noToken})).status).toBe(401);
+      expect((await call('GET', '/control/session', {headers: noToken})).status).toBe(401);
+    });
+
+    it('saves only the Web connection and never carries a key across addresses', async () => {
+      const dir = join(home, '.config', 'livecode');
+      const web = join(dir, '.web-connection.json');
+      const config = JSON.stringify({frontend: {provider: 'amphionlive-1', websocketUrl: 'wss://voice.example/realtime'}});
+      mkdirSync(dir, {recursive: true});
+      writeFileSync(join(dir, 'config.json'), config);
+      const envFile = join(dir, '.env');
+      writeFileSync(envFile, 'LIVECODE_REALTIME_API_KEY=terminal-test-key\n');
+      const saved = (body: unknown) => call('PUT', path, {body, headers: noToken});
+      const newKey = 'browser-test-key';
+      expect(await saved({websocketUrl: address, apiKey: newKey})).toEqual({
+        status: 200, body: {ok: true, model: {url: address, key: true}},
+      });
+      expect(statSync(web).mode & 0o777).toBe(0o600);
+      expect(readFileSync(join(dir, 'web.json'), 'utf8')).not.toContain(newKey);
+      expect((await saved({websocketUrl: address})).body.model.key).toBe(true);
+      expect(JSON.parse(readFileSync(web, 'utf8')).model.apiKey).toBe(newKey);
+      const next = 'wss://other.example/api/preview/voice';
+      expect((await saved({websocketUrl: next})).body.model).toEqual({url: next, key: false});
+      expect(readFileSync(web, 'utf8')).not.toContain(newKey);
+      expect(readFileSync(join(dir, 'config.json'), 'utf8')).toBe(config);
+      expect(readFileSync(envFile, 'utf8')).toBe('LIVECODE_REALTIME_API_KEY=terminal-test-key\n');
+    });
+
+    it('keeps a redacted URL when unchanged and drops an explicitly cleared browser key', async () => {
+      const saved = (body: unknown) => call('PUT', path, {body, headers: noToken});
+      const url = address + '?token=url-test-key';
+      const masked = address + '?token=' + MASK;
+      expect((await saved({websocketUrl: url, apiKey: 'browser-test-key'})).body.model.url).toBe(masked);
+      expect((await saved({websocketUrl: masked})).body.model).toEqual({url: masked, key: true});
+      expect((await saved({websocketUrl: 'wss://other.example/?token=' + MASK})).status).toBe(400);
+      expect((await saved({websocketUrl: masked, apiKey: null})).body.model).toEqual({url: masked, key: false});
+    });
   });
 
   describe('request gate', () => {
