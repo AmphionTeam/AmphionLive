@@ -310,7 +310,7 @@ export function createControl(options) {
 
   /**
    * The AmphionLive front end saved here, which the page follows too when serve.mjs has no --model: its address and
-   * key (a hosted server such as live.amphiondev.com takes one). Undefined for none, or another kind of front end.
+   * key (a hosted server such as FourHz takes one). Undefined for none, or another kind of front end.
    */
   async function savedModel() {
     const web = await readWebModel();

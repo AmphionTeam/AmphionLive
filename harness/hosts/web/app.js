@@ -522,6 +522,7 @@ async function setupControl() {
 }
 
 function applyMethods() {
+  $('serverAddressSetting').hidden = publicDemo || methods.local;
   $('feishu').hidden = !methods.feishu;
   $('feishu').dataset.soon = String(!methods.feishu);
   $('feishuLabel').textContent = tr('login.feishu');
@@ -1747,8 +1748,7 @@ async function refreshStatus() {
 
 /**
  * While the audio front end cannot be reached, one pill in the bottom-right corner says so. Tapping it checks again
- * and opens the front end's settings where it can be fixed: the model server on this computer (本机配置), else the
- * server address.
+ * and opens the model settings on the local page or the server address on a hosted page.
  */
 function renderSuggestions() {
   const box = $('suggestions');
@@ -1763,7 +1763,10 @@ function renderSuggestions() {
   pill.addEventListener('click', () => {
     openTokens('frontend');
     refreshStatus();
-    if (controlOk) return $('controlFrontend').scrollIntoView({block: 'start'});
+    if (methods.local) {
+      $('frontendModels').querySelector('[data-card="amphionlive"] .model-pick')?.focus();
+      return;
+    }
     const advanced = $('server').closest('details');
     if (advanced) advanced.open = true;
     $('server').focus();
@@ -2041,7 +2044,8 @@ function wantOpus() {
 }
 
 function serverUrl() {
-  if (publicDemo) return defaultServerUrl(location);
+  // The standalone host owns the model address and supplies its SK on the browser's behalf.
+  if (publicDemo || methods.local) return defaultServerUrl(location);
   const typed = pref.get(PREFS.server);
   if (!typed) return defaultServerUrl(location);
   try {
@@ -4971,9 +4975,11 @@ function selectSettingsTab(tab) {
 }
 
 /** The endpoints offered when editing the AmphionLive front end on this computer; any other ws/wss address also goes. */
+const LOCAL_ENDPOINT = {id: 'thisComputer', label: 'endpoint.thisComputer', url: 'ws://127.0.0.1:8765'};
 const ENDPOINTS = [
-  {id: 'online', url: 'wss://live.amphiondev.com/v1/realtime'},
-  {id: 'thisComputer', url: 'ws://127.0.0.1:8765'},
+  {id: 'fourhzAi', label: 'endpoint.fourhz', url: 'wss://live.fourhz.ai/api/preview/voice'},
+  {id: 'fourhzCn', label: 'endpoint.fourhz', url: 'wss://live.fourhz.cn/api/preview/voice'},
+  LOCAL_ENDPOINT,
 ];
 
 let editingFrontend = ''; // the card whose settings are open
@@ -5120,7 +5126,7 @@ function endpointDetails() {
     lock.append(icon('lock'), document.createTextNode(tr(local ? 'endpoint.fixed' : 'endpoint.locked')));
   }
   const rows = [
-    [tr('endpoint.address'), local ? methods.model?.url ?? ENDPOINTS[1].url : serverUrl(), true],
+    [tr('endpoint.address'), local ? methods.model?.url ?? LOCAL_ENDPOINT.url : serverUrl(), true],
     [tr('endpoint.auth'), !local ? tr('endpoint.account') : methods.model?.key ? tr('endpoint.keySaved') : tr('endpoint.noKey')],
   ];
   if (hostsOnAmphionLive()) {
@@ -5239,7 +5245,7 @@ function endpointForm() {
   const preset = ENDPOINTS.find(endpoint => endpoint.url === current);
   const select = node('select', 'input');
   for (const endpoint of [...ENDPOINTS, {id: 'custom'}]) {
-    const option = node('option', '', endpoint.url ? `${tr(`endpoint.${endpoint.id}`)} · ${endpoint.url}` : tr('endpoint.custom'));
+    const option = node('option', '', endpoint.url ? `${tr(endpoint.label)} · ${endpoint.url}` : tr('endpoint.custom'));
     option.value = endpoint.id;
     option.selected = endpoint.id === (preset?.id ?? 'custom');
     select.append(option);
