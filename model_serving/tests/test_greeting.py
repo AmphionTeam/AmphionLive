@@ -90,3 +90,45 @@ def test_clone_synthesizes_each_call_without_a_prerecorded_clip(tmp_path, langua
     assert len(rendered) == 2
     assert all(('你好' in text) == (language == 'zh') for text in rendered)
     assert [np.frombuffer(base64.b64decode(event['audio']), '<i2')[0] for event in sent] == [1, 2]
+
+
+@pytest.mark.parametrize('language,text', [
+    ('en', 'Ask me anything about AmphionLive.'),
+    ('zh', '关于 AmphionLive，有什么想知道的都可以问我。'),
+])
+def test_about_greeting_synthesizes_only_the_fixed_line(tmp_path, language, text):
+    args = SimpleNamespace(no_greeting=False, greetings_dir=tmp_path)
+    sent, rendered = [], []
+
+    async def synthesize(line):
+        rendered.append(line)
+        return np.full(480, 4096, dtype='<i2')
+
+    async def send(message):
+        sent.append(json.loads(message))
+
+    ws = SimpleNamespace(send=send)
+    reference = tmp_path / 'custom-voice.wav'
+    asyncio.run(send_greeting(ws, args, {'greeting': False, 'about_greeting': language},
+                              reference, None, language='en', synthesize=synthesize))
+    asyncio.run(send_greeting(ws, args, {'greeting': True, 'about_greeting': language},
+                              reference, None, language='en', synthesize=synthesize))
+    assert rendered == [text]
+    assert [(event['type'], event['text']) for event in sent] == [('session.greeting', text)]
+
+
+def test_about_greeting_falls_back_to_recording_in_the_requested_language(monkeypatch):
+    reference = GREETING_DIR.parent / 'voices' / 'ts004-reference.wav'
+    args = SimpleNamespace(no_greeting=False, greetings_dir=GREETING_DIR)
+    monkeypatch.setattr('amphionlive1.greeting.random.randrange', lambda _: 0)
+    sent = []
+
+    async def synthesize(_):
+        raise RuntimeError('Talker not available')
+
+    async def send(message):
+        sent.append(json.loads(message))
+
+    asyncio.run(send_greeting(SimpleNamespace(send=send), args, {'greeting': True, 'about_greeting': 'zh'},
+                              reference, None, language='en', synthesize=synthesize))
+    assert [event['text'] for event in sent] == [(GREETING_DIR / 'zh' / 'lines.txt').read_text().splitlines()[0]]

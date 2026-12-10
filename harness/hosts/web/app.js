@@ -2272,7 +2272,7 @@ function sessionPlan(target = selectedTarget()) {
   const sceneLines = target.kind === 'plain' ? [] : demoVoiceInstructions(agent, !offline);
   const plan = {target, callMode, sessionMode: callMode === 'delegation' || tools.length ? 'delegation' : 'qa', service: undefined,
     agent, computer, pageToolsOnly, appTools, tools, memories: [...(offline ? [nameRule(promptLanguage)] : []), ...sceneLines],
-    instructions: '', basePrompt: true, withoutTools: offline ? ['delegate'] : [], promptLanguage, greeting: !target.help};
+    instructions: '', basePrompt: true, withoutTools: offline ? ['delegate'] : [], promptLanguage, greeting: true};
   if (target.help && tools.some(tool => tool.name === 'read_help')) plan.memories.push(helpContext(promptLanguage));
   if (plan.sessionMode === 'delegation') plan.memories.push(SUBMITTED_TEXT_RULE[promptLanguage]);
   plan.memories = [...plan.memories, ...sessionHooks.flatMap(hook => hook(plan)?.memories ?? [])];
@@ -2346,8 +2346,7 @@ function startCallWith(plan, {stay = false, audio} = {}) {
   const current = {audio, voice, promptLanguage: plan.promptLanguage, attempt: 0, queuedSince: 0, captions: 0,
     mode: plan.callMode, agent: plan.agent, service: plan.service, tasks: new Map(), confirms: [], plan,
     planKey: planKey(plan), label: targetLabel(plan.target), pageToolsOnly: plan.pageToolsOnly, appTools: plan.appTools,
-    tools: plan.tools, sessionMode: plan.sessionMode, computer: plan.computer,
-    opener: plan.target.help ? sceneOpener(plan) : ''};
+    tools: plan.tools, sessionMode: plan.sessionMode, computer: plan.computer};
   call = current;
   if (publicDemo) {
     current.publicSessionId = crypto.randomUUID();
@@ -2451,9 +2450,10 @@ function connect(current, credential) {
     current.requestedProject ??= 'blank-' + crypto.randomUUID().replaceAll('-', '');
   }
   const workspace = publicDemo ? current.plan.target.workspace?.name ?? current.requestedProject : undefined;
+  const aboutGreeting = current.plan.target.help && current.plan.greeting ? {about_greeting: current.promptLanguage} : {};
   const session = new DuplexSession({url: url.href, credential, playbackEdits: true, inlineReadHelp: true,
     voice: cloning ? DEFAULT_VOICE : current.voice, mode: current.sessionMode, promptLanguage: current.promptLanguage,
-    extras: Object.assign({decode: INTERRUPTION, ...(publicDemo ? {fourhz_preview_capable: true} : {}), ...(workspace ? {demo_workspace: workspace} : {})}, ...added.map(part => part.extras ?? {})), query: Object.assign({}, ...added.map(part => part.query ?? {})),
+    extras: Object.assign({decode: INTERRUPTION, ...(publicDemo ? {fourhz_preview_capable: true} : {}), ...(workspace ? {demo_workspace: workspace} : {}), ...aboutGreeting}, ...added.map(part => part.extras ?? {})), query: Object.assign({}, ...added.map(part => part.query ?? {})),
     voiceSample: cloning ? cloning.pcm : '',
     agentId: current.computer?.kind === 'local' ? undefined : current.computer?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
     memories: current.plan.memories, tools: current.tools, instructions: current.plan.instructions,
@@ -2506,7 +2506,7 @@ function connect(current, credential) {
     else current.screen = 'talking';
     if (!current.switchedAt) setMuted(false); // a scene switch keeps the microphone as it was
     renderCallPrompt(current, info);
-    // Give About and in-call scene switches their own opening line.
+    // Websites and games can describe themselves when a running call changes scenes.
     if (current.opener) {
       // Answered, but a note to the agent on this computer: never attached to a hand-off (paste-refs.js).
       if (session.sendText(current.opener) && session.userTexts?.length) session.userTexts.at(-1).note = true;
@@ -2519,7 +2519,14 @@ function connect(current, credential) {
     updatePill(current);
     requestWakeLock(current);
   });
-  session.on('greeting', buffer => { if (mine()) current.audio.playGreeting(buffer); });
+  session.on('greeting', buffer => {
+    if (!mine()) return;
+    current.audio.playGreeting(buffer);
+    if (current.plan.target.help) current.plan.greeting = false; // About welcomes once across reconnects
+  });
+  session.on('greeting.text', text => {
+    if (mine() && current.plan.target.help) addCaption('bot', text);
+  });
   session.on('audio', buffer => (current.downlink ? current.downlink.decode(buffer) : current.audio.play(buffer)));
   for (const type of ['audio.segment', 'audio.retract'])
     session.on(type, id => { if (mine()) current.audio.playback?.port.postMessage({type, id}); });
@@ -2885,13 +2892,10 @@ function restoreScene(saved) {
 }
 
 /**
- * The first model turn in About or after switching to a site or a game. The note is local to the conversation.
+ * The first model turn after switching to a site or a game. The note is local to the conversation.
  */
 function sceneOpener(plan) {
   const zh = plan.promptLanguage === 'zh';
-  if (plan.target.help) return zh
-    ? '（用户刚打开 AmphionLive 的「关于」页面。先说「关于 AmphionLive，有什么想知道的都可以问我。」然后等用户提问。）'
-    : '(The user just opened the AmphionLive About page. Say “Ask me anything about AmphionLive.” Then wait for a question.)';
   const workspace = plan.target.workspace;
   if (plan.service || !workspace || !(workspace.game || workspace.pages?.length)) return '';
   const title = spokenTitle(workspace);
@@ -2925,7 +2929,7 @@ function swapScene(current, plan) {
     controlApi?.call('POST', `/control/agents/calls/${encodeURIComponent(current.localCall)}/end`, {}).catch(() => undefined);
     current.localCall = undefined;
   }
-  plan.greeting = false; // the line about the switch was just said; a store still answers as the store, from its prompt
+  plan.greeting = Boolean(plan.target.help); // About uses the connection greeting on entry
   current.opener = sceneOpener(plan);
   Object.assign(current, {mode: plan.callMode, agent: plan.agent, service: plan.service, plan, planKey: planKey(plan),
     label: targetLabel(plan.target), pageToolsOnly: plan.pageToolsOnly, appTools: plan.appTools, tools: plan.tools,

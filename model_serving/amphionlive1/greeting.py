@@ -13,6 +13,10 @@ import soundfile as sf
 GREETING_DIR = Path(__file__).resolve().parents[1] / 'greetings'
 SAMPLE_RATE = 48000
 MAX_SECONDS = 4
+ABOUT_GREETING = {
+    'en': 'Ask me anything about AmphionLive.',
+    'zh': '关于 AmphionLive，有什么想知道的都可以问我。',
+}
 
 
 def voice_folder(reference: Path) -> str:
@@ -96,18 +100,23 @@ async def send_greeting(ws, args, start, reference, recorder, *, language: str, 
     if start.get('greeting') is not True or args.no_greeting or (
             getattr(args, 'greet_first_prompt', '') and str(start.get('instructions') or '').strip()):
         return
-    if start.get('voice_sample') is not None:
-        text = '你好，有什么我能帮你的吗？' if language == 'zh' else 'Hi! How can I help?'
+    cloned = start.get('voice_sample') is not None
+    about_language = start.get('about_greeting')
+    if about_language not in ('en', 'zh'):
+        about_language = None
+    text = ABOUT_GREETING.get(about_language)
+    chosen = None
+    if synthesize is not None and (text or cloned):
+        text = text or ('你好，有什么我能帮你的吗？' if language == 'zh' else 'Hi! How can I help?')
         try:
-            pcm = await synthesize(text)
+            chosen = (text, await synthesize(text))
         except (TimeoutError, RuntimeError) as error:
-            print(f'[greeting] cloned-voice synthesis failed: {error!r}', flush=True)
-            return
-    else:
-        chosen = choose_greeting(args.greetings_dir, Path(reference), language)
-        if chosen is None:
-            return
-        text, pcm = chosen
+            print(f'[greeting] synthesis failed: {error!r}', flush=True)
+    if chosen is None and not cloned:
+        chosen = choose_greeting(args.greetings_dir, Path(reference), about_language or language)
+    if chosen is None:
+        return
+    text, pcm = chosen
     event = {'type': 'session.greeting', 'text': text, 'sample_rate': SAMPLE_RATE}
     await ws.send(json.dumps(dict(event, audio=base64.b64encode(pcm.tobytes()).decode('ascii'))))
     if recorder is not None:

@@ -412,6 +412,9 @@ class Server:
                                       **({'system_prompt': system, 'tools': [t['function'] for t in self.layout.tool_block(session.system_tools) or []]}
                                          if first.get('show_prompt') is True else {})}))
             async def synthesize(text):
+                if session.talker is None:
+                    raise RuntimeError('greeting synthesis requires a Talker')
+
                 def render():
                     with torch.no_grad(), torch.autocast('cuda', dtype=CUDA_DTYPE):
                         request = time.monotonic_ns()
