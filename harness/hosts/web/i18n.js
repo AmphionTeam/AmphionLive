@@ -1,7 +1,7 @@
 /*
- * The page's language: English or Simplified Chinese. The choice made with the switch in the header is kept in this
- * browser; without one the page is in English, whatever the browser's languages. Switching reloads the page, so
- * every view renders in one language. `matchLanguage` is a copy of the one in @amphionlive/core/locale, which the
+ * The page's language: English or Simplified Chinese. A supported lang parameter selects the language for a direct
+ * visit. The header switch stores a browser preference and reloads the page so every view uses the same language.
+ * `matchLanguage` is a copy of the one in @amphionlive/core/locale, which the
  * terminal hosts use (this directory is served as it is, without a build); tests/locale.test.ts holds both to one
  * table.
  *
@@ -40,8 +40,8 @@ function stored() {
   }
 }
 
-/** The language this page renders in, fixed for the page's lifetime: the choice kept in this browser, else English. */
-export const language = resolveLanguage(stored());
+const linkedLanguage = matchLanguage(new URLSearchParams(globalThis.location?.search).get('lang'));
+export const language = linkedLanguage ?? resolveLanguage(stored());
 
 /** Keeps the choice and reloads, so every view, including what is already rendered, uses it. */
 export function chooseLanguage(next) {
@@ -49,7 +49,12 @@ export function chooseLanguage(next) {
   try {
     globalThis.localStorage?.setItem(STORAGE_KEY, next);
   } catch {
-    // storage blocked: the reload below comes back in English, so say nothing changed
+    if (!linkedLanguage) return;
+  }
+  if (linkedLanguage) {
+    const url = new URL(globalThis.location.href);
+    url.searchParams.set('lang', next);
+    globalThis.location.replace(url.href);
     return;
   }
   globalThis.location?.reload();
