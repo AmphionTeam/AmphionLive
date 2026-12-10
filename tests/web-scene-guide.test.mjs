@@ -4,7 +4,7 @@ import {sceneGuide, SCENE_GUIDES} from '../harness/hosts/web/scene-picker.js';
 
 it('provides the localized tips for every scene offered by the FourHz picker', () => {
   const ids = ['normal', ...STARTER_SCENES, 'order', 'about'];
-  const englishTipCounts = {normal: 9, fourhz: 9, 'robot-yard': 4, 'voice-cloning': 7, blank: 7, order: 5, about: 4};
+  const englishTipCounts = {normal: 11, fourhz: 9, 'robot-yard': 4, 'voice-cloning': 7, blank: 7, order: 5, about: 4};
   const chineseTipCounts = {...englishTipCounts, 'robot-yard': 2};
   expect(Object.keys(SCENE_GUIDES).sort()).toEqual(ids.sort());
   for (const id of ids) {
@@ -18,11 +18,19 @@ it('provides the localized tips for every scene offered by the FourHz picker', (
   }
 });
 
-it('includes coding suggestions in general calls with a backend', () => {
-  for (const [lang, first] of [['en', "Please build me a game I can play. It's a snake game."], ['zh', '请帮我做一个能玩的游戏。我想玩贪吃蛇。']]) {
-    const tips = sceneGuide('normal', lang, true).tips;
-    expect(tips[0]).toBe(first);
-    expect(tips.slice(2)).toEqual(sceneGuide('normal', lang).tips);
+it('keeps the general call openers before the rotating tips and optional coding tips', () => {
+  for (const [lang, opening, firstCodingTip] of [
+    ['en', ['Please introduce yourself', 'What is a full-duplex model'], "Please build me a game I can play. It's a snake game."],
+    ['zh', ['请介绍一下你自己', '什么是全双工模型'], '请帮我做一个能玩的游戏。我想玩贪吃蛇。'],
+  ]) {
+    const plain = sceneGuide('normal', lang);
+    const coding = sceneGuide('normal', lang, true);
+    expect(plain.fixedTipCount).toBe(2);
+    expect(coding.fixedTipCount).toBe(2);
+    expect(plain.tips.slice(0, 2)).toEqual(opening);
+    expect(coding.tips.slice(0, 2)).toEqual(opening);
+    expect(coding.tips[2]).toBe(firstCodingTip);
+    expect(coding.tips.slice(4)).toEqual(plain.tips.slice(2));
     expect(sceneGuide('order', lang, true).tips).toEqual(sceneGuide('order', lang).tips);
   }
 });

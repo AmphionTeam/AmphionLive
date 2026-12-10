@@ -3117,7 +3117,8 @@ function resetTalking() {
 function renderSceneTips() {
   const scene = call?.plan.target.help ? 'about' : call?.service?.kind ?? call?.plan.target.workspace?.name ?? 'normal';
   $('sceneTip').classList.toggle('scene-tip-centered', scene === 'normal');
-  showTips(call && sceneTipsOn ? sceneGuide(scene, promptLanguageChoice(), Boolean(call.computer))?.tips : undefined, call);
+  const guide = call && sceneTipsOn ? sceneGuide(scene, promptLanguageChoice(), Boolean(call.computer)) : undefined;
+  showTips(guide?.tips, call, guide?.fixedTipCount);
 }
 
 /** The parts of the call view that follow its scene, drawn again when the call moves to another (switchScene). */

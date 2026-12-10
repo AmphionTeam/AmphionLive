@@ -1,5 +1,7 @@
 import {icon} from './ui-icons.js';
 
+const GENERAL_FIXED_TIP_COUNT = 2;
+
 function labelledScene(iconName, en, zh) {
   const copy = ([title, description, ...tips]) => ({title, description, tips});
   return {icon: iconName, en: copy(en), zh: copy(zh)};
@@ -8,6 +10,8 @@ function labelledScene(iconName, en, zh) {
 export const SCENE_GUIDES = {
   normal: labelledScene('mic',
     ['General call', 'Ask a question or give the assistant a task',
+      'Please introduce yourself',
+      'What is a full-duplex model',
       'Plan a two-day weekend in Los Angeles with one museum and one outdoor stop.',
       'Check tomorrow’s weather in San Francisco. Will I need a jacket?',
       'Who finished in the top three at the latest Formula 1 Grand Prix?',
@@ -18,6 +22,8 @@ export const SCENE_GUIDES = {
       'Suggest a vegetarian dinner I can make in 30 minutes with chickpeas and spinach.',
       'Draft a short email asking to move a Monday meeting to Wednesday.'],
     ['普通通话', '提问，或交给助手一项任务',
+      '请介绍一下你自己',
+      '什么是全双工模型',
       '帮我规划洛杉矶两天周末行程，安排一个博物馆和一项户外活动。',
       '查一下旧金山明天的天气，需要带外套吗？',
       '最近一场 F1 大奖赛的前三名是谁？',
@@ -117,17 +123,22 @@ export const SCENE_GUIDES = {
       '切换到空白项目场景']),
 };
 
+function withCodingTips(lang, examples) {
+  const {tips} = SCENE_GUIDES.normal[lang];
+  return [...tips.slice(0, GENERAL_FIXED_TIP_COUNT), ...examples, ...tips.slice(GENERAL_FIXED_TIP_COUNT)];
+}
+
 const generalTipsWithCoding = {
-  en: ["Please build me a game I can play. It's a snake game.", 'Build me a to-do list where I can check off tasks.',
-    ...SCENE_GUIDES.normal.en.tips],
-  zh: ['请帮我做一个能玩的游戏。我想玩贪吃蛇。', '帮我做一个待办清单，可以勾选已完成的任务。',
-    ...SCENE_GUIDES.normal.zh.tips],
+  en: withCodingTips('en', ["Please build me a game I can play. It's a snake game.", 'Build me a to-do list where I can check off tasks.']),
+  zh: withCodingTips('zh', ['请帮我做一个能玩的游戏。我想玩贪吃蛇。', '帮我做一个待办清单，可以勾选已完成的任务。']),
 };
 
 export function sceneGuide(id, lang, canBuild = false) {
   const guide = SCENE_GUIDES[id];
-  if (id === 'normal' && canBuild && guide[lang]) {
-    return {icon: guide.icon, ...guide[lang], tips: generalTipsWithCoding[lang]};
+  if (id === 'normal' && guide[lang]) {
+    const copy = guide[lang];
+    return {icon: guide.icon, ...copy, tips: canBuild ? generalTipsWithCoding[lang] : copy.tips,
+      fixedTipCount: GENERAL_FIXED_TIP_COUNT};
   }
   return guide && {icon: guide.icon, ...guide[lang]};
 }
@@ -259,13 +270,13 @@ export function mountSceneTips(root, lang) {
     paused = !paused;
     update();
   });
-  return (examples, currentCall) => {
+  return (examples, currentCall, fixedTipCount = 0) => {
     if (examples && examples === previousExamples && currentCall === previousCall) return;
     previousExamples = examples;
     previousCall = currentCall;
     tips = [...(examples ?? [])];
-    for (let i = tips.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+    for (let i = tips.length - 1; i > fixedTipCount; i--) {
+      const j = fixedTipCount + Math.floor(Math.random() * (i - fixedTipCount + 1));
       [tips[i], tips[j]] = [tips[j], tips[i]];
     }
     index = 0;
