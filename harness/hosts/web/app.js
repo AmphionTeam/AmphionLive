@@ -10,7 +10,7 @@ import {MemoryView} from './memory.js';
 import {CALLS_PATH, callRoute, MyCallsView} from './my-calls.js';
 import {ControlApi, ControlView, hostState, takeControlToken} from './control.js';
 import {VoiceprintView} from './voiceprint.js';
-import {attachActivity, hasSummary, renderActivity} from './task-card.js';
+import {attachActivity, finishLocalTask, hasSummary, renderActivity} from './task-card.js';
 import {withUserTexts} from './paste-refs.js';
 import {icon, mountIcons} from './ui-icons.js';
 import {WorkspacePreview, answerFromSite, canAddWorkspaces, configureWorkspaces, demoAutoApproves, demoHasPageTools, demoIsGame, demoRank, demoReadOnly,
@@ -3952,11 +3952,11 @@ async function followLocalTasks(current) {
       if (record.type === 'task.update') {
         renderTask(current, record);
         const task = tasks.get(record.task_id) ?? {since: Date.now(), told: 0};
-        tasks.set(record.task_id, {...task, title: record.title ?? task.title, live: record.status === 'running',
+        tasks.set(record.task_id, {...task, title: record.title ?? task.title, live: !task.resultSeen && record.status === 'running',
           step: record.steps?.at(-1)?.text ?? task.step, note: record.status === 'running' ? latestNote(record.summary) : ''});
       } else if (record.type === 'task.result') {
-        const task = tasks.get(record.task_id);
-        if (task) task.live = false;
+        const task = finishLocalTask(tasks, record.task_id);
+        if (!task) continue;
         (current.heldResults ??= []).push({text: namedResult(record.text, task?.title, tasks.size > 1), at: Date.now()});
         deliverHeldResults(current);
       }
@@ -3998,9 +3998,9 @@ function deliverHeldResults(current) {
   const now = Date.now();
   const overdue = now - next.at >= RESULT_HOLD_MS && !current.playback?.playing;
   if (!quietForNews(current, now) && !overdue) return;
+  if (!current.session.sendToolResult(next.text)) return;
   current.heldResults.shift();
   current.progressAt = now; // no progress line right on top of a result
-  current.session.sendToolResult(next.text);
 }
 
 /**
