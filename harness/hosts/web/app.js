@@ -48,6 +48,8 @@ const PREFS = {promptLanguage: 'livecode.app.promptLanguage', voice: 'livecode.a
   appTools: 'livecode.app.appTools', workspaceTab: 'livecode.app.workspaceTab', prompts: 'livecode.app.serverPrompts',
   scene: 'livecode.app.scene'};
 const PUBLIC_PREFS = new Set([PREFS.scene, PREFS.serviceTab, PREFS.serviceStore, PREFS.serviceLang, PREFS.workspaceTab]);
+// Local folder slugs cannot contain a colon.
+const ABOUT_SCENE = 'scene:about';
 const LOGIN_ERRORS = {
   expired: tr('login.expired'),
   identity: tr('login.identity'),
@@ -421,7 +423,7 @@ async function boot() {
   loadDemoWorkspaces().then(() => {
     // The workspace picked last time, if it is still there.
     const saved = pref.get(PREFS.scene);
-    if (saved === 'about' || (saved && demoWorkspace({workspace: saved}))) bundledScene = {workspace: saved};
+    if (saved === ABOUT_SCENE || (saved && demoWorkspace({workspace: saved}))) bundledScene = {workspace: saved};
     else if (saved) pref.set(PREFS.scene, '');
     if (!call) setMode(mode);
     if (backendVisible()) renderAgentList();
@@ -954,7 +956,7 @@ function renderStartSummary() {
   $('startSummary').replaceChildren(chip(tr('summary.scene'), sceneLabel(), () => show('workspace')));
 }
 
-const FOURHZ_SCENE_ORDER = new Map(['normal', 'fourhz', 'order', 'blank', 'about', 'robot-yard', 'voice-cloning']
+const FOURHZ_SCENE_ORDER = new Map(['normal', 'fourhz', 'order', 'blank', ABOUT_SCENE, 'robot-yard', 'voice-cloning']
   .map((id, index) => [id, index]));
 
 /** Reuse the same selection callbacks as Scenes, including the default store and delegated workspace rules. */
@@ -975,12 +977,12 @@ function renderHomeSceneMenu() {
   }
   if (serviceStores(serviceLanguage(), 'order').length)
     items.push({id: 'order', ...sceneGuide('order', lang), select: selectService});
-  items.push({id: 'about', ...sceneGuide('about', lang), select: selectAbout});
+  items.push({id: ABOUT_SCENE, ...sceneGuide('about', lang), select: selectAbout});
   if (publicDemo) {
     const rank = id => FOURHZ_SCENE_ORDER.get(id) ?? FOURHZ_SCENE_ORDER.size;
     items.sort((a, b) => rank(a.id) - rank(b.id));
   }
-  const selected = target.help ? 'about' : target.kind === 'service' ? 'order' : target.workspace?.name ?? 'normal';
+  const selected = target.help ? ABOUT_SCENE : target.kind === 'service' ? 'order' : target.workspace?.name ?? 'normal';
   sceneMenu?.render(items, selected);
 }
 
@@ -1022,7 +1024,7 @@ function selectedService() {
  */
 function selectedTarget() {
   if (serviceSelected()) return {kind: 'service', store: drawnStore()};
-  if (bundledScene?.workspace === 'about') return {kind: 'plain', voiceOnly: true, help: true};
+  if (bundledScene?.workspace === ABOUT_SCENE) return {kind: 'plain', voiceOnly: true, help: true};
   if (bundledScene) {
     const workspace = demoWorkspace(bundledScene);
     if (workspace) return {kind: workspace.source === 'local' ? 'local' : 'demo', workspace, agent: bundledScene};
@@ -1035,7 +1037,7 @@ function selectedTarget() {
 function pickScene(name) {
   bundledScene = name ? {workspace: name} : undefined;
   pref.set(PREFS.scene, name ?? '');
-  if (publicDemo) recordPublicEvent('scene', {scene: name || 'normal'});
+  if (publicDemo) recordPublicEvent('scene', {scene: name === ABOUT_SCENE ? 'about' : name || 'normal'});
   pref.set(PREFS.serviceTab, '');
 }
 
@@ -1046,7 +1048,7 @@ function selectPlain() {
 }
 
 function selectAbout() {
-  pickScene('about');
+  pickScene(ABOUT_SCENE);
   readyNotice('');
   renderWorkspacePage();
 }
@@ -1112,7 +1114,7 @@ function renderWorkspacePage() {
       hint: readOnly ? '' : agent ? agentState(agent).text : tr('demo.notConnected'), onSelect: () => selectWorkspace(workspace, agent)}));
   }
   const about = sceneGuide('about', promptLanguageChoice());
-  const aboutCard = workspaceCard({id: 'about', title: about.title, subtitle: about.description,
+  const aboutCard = workspaceCard({id: ABOUT_SCENE, title: about.title, subtitle: about.description,
     kind: 'voice', art: cardArt(about.icon), selected: Boolean(target.help), onSelect: selectAbout});
   const robotYard = demos.findIndex(card => card.dataset.scene === 'robot-yard');
   demos.splice(robotYard < 0 ? demos.length : robotYard, 0, aboutCard);
