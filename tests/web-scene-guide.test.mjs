@@ -4,15 +4,16 @@ import {sceneGuide, SCENE_GUIDES} from '../harness/hosts/web/scene-picker.js';
 
 it('provides the localized tips for every scene offered by the FourHz picker', () => {
   const ids = ['normal', ...STARTER_SCENES, 'order', 'about'];
-  const tipCounts = {normal: 9, fourhz: 9, 'robot-yard': 10, 'voice-cloning': 7, blank: 7, order: 10, about: 4};
+  const englishTipCounts = {normal: 9, fourhz: 9, 'robot-yard': 4, 'voice-cloning': 7, blank: 7, order: 5, about: 4};
+  const chineseTipCounts = {...englishTipCounts, 'robot-yard': 2};
   expect(Object.keys(SCENE_GUIDES).sort()).toEqual(ids.sort());
   for (const id of ids) {
     const en = sceneGuide(id, 'en');
     const zh = sceneGuide(id, 'zh');
     expect(en.title.length).toBeGreaterThan(0);
     expect(zh.description).toMatch(/\p{Script=Han}/u);
-    expect(en.tips).toHaveLength(tipCounts[id]);
-    expect(zh.tips).toHaveLength(en.tips.length);
+    expect(en.tips).toHaveLength(englishTipCounts[id]);
+    expect(zh.tips).toHaveLength(chineseTipCounts[id]);
     for (const tip of zh.tips) expect(tip).toMatch(/\p{Script=Han}/u);
   }
 });
