@@ -64,13 +64,28 @@ describe('Help, shown and spoken', () => {
     expect(runAppTool({name: 'read_help', arguments: {topic: 'workspace', lang: 'en'}}, app()).ok).toBe(false);
   });
 
-  it('gives the model distinct topics for open source, released weights and recording privacy', () => {
+  it('gives the model distinct topics for released data, released weights, open source and recording privacy', () => {
     const tool = appSessionTools({voices: ['default'], scenes: [], help: true, settingsLocked: true})
       .find((entry: {name: string}) => entry.name === 'read_help');
-    expect(tool.parameters.properties.topic.enum).toEqual(expect.arrayContaining(['open_source', 'models', 'privacy']));
+    expect(tool.parameters.properties.topic.enum).toEqual(expect.arrayContaining(['dataset', 'open_source', 'models', 'privacy']));
+    expect(tool.description).toContain('dataset for what training data we released');
     expect(tool.description).toContain('open_source for source code');
-    expect(tool.description).toContain('models for published weights');
-    expect(tool.description).toContain('privacy for recording and data handling');
+    expect(tool.description).toContain('models for published model weights');
+    expect(tool.description).toContain('privacy for call recordings and user data');
+  });
+
+  it.each([
+    ['en', '55,800 hours', '46,500 hours'],
+    ['zh', '五万五千八百小时', '四万六千五百小时'],
+  ])('answers the dataset release question with the release and training sizes (%s)', (lang, released, training) => {
+    const page = app();
+    const result = runAppTool({name: 'read_help', arguments: {topic: 'dataset', lang}}, page);
+    expect(page.showHelp).toHaveBeenCalledWith('dataset');
+    expect(result.say).toContain('EmiliaDuplex');
+    expect(result.say).toContain(released);
+    expect(result.say).toContain(training);
+    expect(result.details).toContain('16 kHz');
+    expect(result.details).toContain('FLAC');
   });
 
   it.each(['en', 'zh'])('opens the public release and model cards topics (%s)', lang => {

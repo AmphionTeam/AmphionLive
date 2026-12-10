@@ -66,10 +66,10 @@ export function appSessionTools({voices, scenes, help = false, settingsLocked = 
     parameters: {type: 'object', additionalProperties: false, required: ['name', 'value'], properties: {
       name: {type: 'string', enum: SETTINGS}, value: {type: 'string'}}}},
     {name: 'read_help', description: 'Open the most specific About topic before answering a question about AmphionLive. '
-      + 'Use open_source for source code, open releases and licensing, models for published weights, versions and sizes, '
-      + 'privacy for recording and data handling, and duplex for simultaneous listening and speaking. Choose harness for '
-      + 'what connects the voice model, audio and agent, dataset for EmiliaDuplex, benchmarks for what the results measure, '
-      + 'and reproduce for how to run evaluations. '
+      + 'Use dataset for what training data we released, its source, scale, languages, format and download (EmiliaDuplex). '
+      + 'Use models for published model weights, model versions and parameter counts. Use open_source for source code and licensing. '
+      + 'Use privacy for call recordings and user data. Choose duplex for simultaneous listening and speaking, harness for '
+      + 'what connects the voice model, audio and agent, benchmarks for what the results measure, and reproduce for how to run evaluations. '
       + `Available topics: ${HELP_TOPICS.join(', ')}. Wait for the result, then give one brief answer based on say. Use details for follow-up questions.`,
     parameters: {type: 'object', additionalProperties: false, required: ['topic', 'lang'], properties: {
       topic: {type: 'string', enum: HELP_TOPICS}, lang}}},
