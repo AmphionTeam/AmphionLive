@@ -3,7 +3,7 @@
 // full show the end of the line being said.
 import {describe, expect, it, vi} from 'vitest';
 // @ts-expect-error a plain browser module without types
-import {HELP_TOPICS, appSessionTools, guessScene, helpEntry, helpIndex, runAppTool, sceneName} from '../harness/hosts/web/app-tools.js';
+import {HELP_TOPICS, appSessionTools, guessScene, helpEntry, helpIndex, helpTopicForQuestion, runAppTool, sceneName} from '../harness/hosts/web/app-tools.js';
 // @ts-expect-error a plain browser module without types
 import {subtitleTail} from '../harness/hosts/web/workspace-preview.js';
 
@@ -62,6 +62,34 @@ describe('Help, shown and spoken', () => {
     const tool = appSessionTools({voices: ['serena'], scenes: ['plain'], help: true}).find((t: {name: string}) => t.name === 'read_help');
     expect(tool.parameters.properties.topic.enum).toEqual(expect.arrayContaining(['duplex', 'scenes', 'voicecontrol']));
     expect(runAppTool({name: 'read_help', arguments: {topic: 'workspace', lang: 'en'}}, app()).ok).toBe(false);
+  });
+
+  it.each([
+    ['那我们这次有没有做开源呢？', 'privacy', 'open_source'],
+    ['Is AmphionLive open source?', 'privacy', 'open_source'],
+    ['开源的模型规格有哪些？', 'open_source', 'models'],
+    ['发布了哪些权重，哪些尺寸的模型呢？', 'overview', 'models'],
+    ['Which model sizes have you published?', 'overview', 'models'],
+    ['How do you handle voice recordings?', 'privacy', 'privacy'],
+    ['我的录音也会开源吗？', 'privacy', 'privacy'],
+    ['复现评测需要什么模型权重？', 'reproduce', 'reproduce'],
+    [undefined, 'dataset', 'dataset'],
+  ])('routes %s from %s to %s', (question, topic, expected) => {
+    expect(helpTopicForQuestion(question, topic)).toBe(expected);
+  });
+
+  it.each(['en', 'zh'])('opens the public release and model cards topics (%s)', lang => {
+    const page = app();
+    const source = runAppTool({name: 'read_help', arguments: {topic: 'open_source', lang}}, page);
+    expect(page.showHelp).toHaveBeenCalledWith('open_source');
+    expect(source.details).toContain('Apache 2.0');
+    expect(source.details).toContain('EmiliaDuplex');
+
+    const models = runAppTool({name: 'read_help', arguments: {topic: 'models', lang}}, page);
+    expect(page.showHelp).toHaveBeenCalledWith('models');
+    expect(models.details).toContain('AmphionLive-1.0');
+    expect(models.details.match(/\b\d+(?:\.\d+)?B\b/g)?.slice(0, 4)).toEqual(['0.6B', '1.7B', '4B', '9B']);
+    expect(models.say).toBe(helpEntry('models', lang).say);
   });
 });
 

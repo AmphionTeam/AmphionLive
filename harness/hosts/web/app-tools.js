@@ -7,7 +7,7 @@
 import {messages} from './i18n.js';
 import HELP_TEXT from './locales/help.js';
 
-export const HELP_TOPICS = ['overview', 'harness', 'duplex', 'dataset', 'models', 'benchmarks', 'reproduce', 'setup',
+export const HELP_TOPICS = ['overview', 'open_source', 'harness', 'duplex', 'dataset', 'models', 'benchmarks', 'reproduce', 'setup',
   'talking', 'messages', 'tools', 'delegation', 'preview', 'scenes', 'attach', 'voice', 'language', 'frontend', 'backend',
   'voicecontrol', 'privacy'];
 export const VIEWS = ['chat', 'workspace', 'settings', 'help'];
@@ -21,6 +21,21 @@ const help = {en: messages(HELP_TEXT, 'en'), zh: messages(HELP_TEXT, 'zh-CN')};
 export function helpEntry(topic, lang = 'en') {
   const t = help[lang === 'zh' ? 'zh' : 'en'];
   return {title: t(`${topic}.title`), text: t(`${topic}.body`), say: t(`${topic}.say`)};
+}
+
+/** Resolve release questions when a fresh user caption conflicts with a broad About topic. */
+export function helpTopicForQuestion(question = '', topic) {
+  const modelSpecs = /模型(?:的)?(?:权重|版本|规格|尺寸|大小)|\bmodel (?:sizes?|weights?|versions?)\b/i;
+  const releasedWeights = /(?:发布|公开)(?:了)?(?:哪些|什么)(?:模型|权重)|\b(?:which|what) (?:released|published|public) (?:models|weights)\b/i;
+  if (['overview', 'privacy', 'open_source'].includes(topic) && (modelSpecs.test(question) || releasedWeights.test(question))) {
+    return 'models';
+  }
+  const releaseTerms = /开源|许可证|\b(?:open[ -]source(?:d)?|licen[cs](?:e|ing))\b/i;
+  const callData = /录音|通话记录|\b(?:recordings?|call history)\b/i;
+  if (['overview', 'privacy'].includes(topic) && releaseTerms.test(question) && !callData.test(question)) {
+    return 'open_source';
+  }
+  return topic;
 }
 
 /**
@@ -66,9 +81,11 @@ export function appSessionTools({voices, scenes, help = false, settingsLocked = 
     parameters: {type: 'object', additionalProperties: false, required: ['name', 'value'], properties: {
       name: {type: 'string', enum: SETTINGS}, value: {type: 'string'}}}},
     {name: 'read_help', description: 'Open the most specific About topic before answering a question about AmphionLive. '
-      + 'Choose harness for what connects the speech model, audio and coding agent. Use models for checkpoints, '
-      + 'dataset for EmiliaDuplex, benchmarks for what the results measure, and reproduce for how to run evaluations. '
-      + `Available topics: ${HELP_TOPICS.join(', ')}. Use say for a short answer and details for specific follow-up questions.`,
+      + 'Use open_source for source code, open releases and licensing, models for published weights, versions and sizes, '
+      + 'privacy for recording and data handling, and duplex for simultaneous listening and speaking. Choose harness for '
+      + 'what connects the voice model, audio and agent, dataset for EmiliaDuplex, benchmarks for what the results measure, '
+      + 'and reproduce for how to run evaluations. '
+      + `Available topics: ${HELP_TOPICS.join(', ')}. Wait for the result, then give one brief answer based on say. Use details for follow-up questions.`,
     parameters: {type: 'object', additionalProperties: false, required: ['topic', 'lang'], properties: {
       topic: {type: 'string', enum: HELP_TOPICS}, lang}}},
   ].filter(tool => help || tool.name !== 'read_help'); // read_help: only while the About page is in the call
