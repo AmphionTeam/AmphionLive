@@ -2309,12 +2309,12 @@ function localAgentLine(agent) {
  */
 function helpContext(language) {
   return language === 'zh'
-    ? `用户正在看 AmphionLive 的「关于」页面。可以查询的主题：\n${helpIndex('zh')}\n`
-      + '用户提问后，先用 read_help 查最具体的主题，等待结果，再根据 say 简短回答一次。追问细节时用 details。'
-      + '发布信息以回执为准。用户打断并改问时，只回答新问题。帮助未覆盖的细节，说明能确认的内容。'
-    : `The user is on the AmphionLive About page. Available topics:\n${helpIndex('en')}\n`
-      + 'For an AmphionLive question, call read_help with the most specific topic. Wait for the result, then answer once from say. Use details for follow-ups. '
-      + 'Use the tool result for release facts. If the user interrupts with a new question, answer that question. If help does not cover a detail, say what you can verify.';
+    ? `这是中文的 AmphionLive「关于」通话。全程用中文回复，调用 read_help 时用 lang=zh。可以查询的主题：\n${helpIndex('zh')}\n`
+      + '先静默调用 read_help 查最具体的主题，再根据回执的 say 简短回答一次，追问时用 details。'
+      + '发布信息以回执为准。用户改问时只回答新问题，帮助未覆盖的细节只说能确认的内容。'
+    : `This AmphionLive About call is in English. Speak English throughout and use lang=en for read_help. Available topics:\n${helpIndex('en')}\n`
+      + 'Call read_help silently with the most specific topic before speaking. Answer briefly once from say, or from details for a follow-up. '
+      + 'Use the result for release facts. If the user moves on, answer the new question. For details outside the help, say what you can verify.';
 }
 
 /** The name a call goes by in the dock: the workspace, or the store. */
@@ -3797,11 +3797,9 @@ async function runPageAppTool(current, session, frame) {
     return;
   }
   const started = performance.now();
-  // The model names the language unreliably (en for a question asked in Chinese): the conversation's last words
-  // decide, as for a site's tools, so the spoken answer comes back in the language being spoken.
-  const said = current.heard ?? '';
-  const lang = /[一-鿿]/.test(said) ? 'zh' : said.trim() ? 'en' : frame.arguments?.lang;
-  const request = frame.name === 'read_help' && lang ? {...frame, arguments: {...frame.arguments, lang}} : frame;
+  // About uses the language chosen for this call.
+  const request = frame.name === 'read_help'
+    ? {...frame, arguments: {...frame.arguments, lang: current.promptLanguage}} : frame;
   let result;
   try {
     if (publicDemo && !publicNeedsAgent(current.plan.target) && frame.name === 'change_setting' && frame.arguments?.name === 'scene') {
@@ -3820,7 +3818,7 @@ async function runPageAppTool(current, session, frame) {
   if (result?.awaitVoice) return holdVoiceResult(current, session, frame, result, started);
   // A scene switch is answered by the switch: this conversation ends once its line is said (switchScene).
   if (!result?.switching) session.sendToolResult(JSON.stringify(result));
-  toolCaption(frame, {state: result?.ok === false ? 'failed' : 'done', result, ms: performance.now() - started});
+  toolCaption(request, {state: result?.ok === false ? 'failed' : 'done', result, ms: performance.now() - started});
 }
 
 const VOICE_CONFIRM_MS = 15_000; // a voice applies between replies: after the line being said, then confirmed

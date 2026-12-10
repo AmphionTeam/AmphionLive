@@ -31,7 +31,7 @@ export function helpEntry(topic, lang = 'en') {
  * title in brackets where that differs, which sceneName reads back).
  */
 export function appSessionTools({voices, scenes, help = false, settingsLocked = false, canDelegate = true, canResetVoice = false}) {
-  const lang = {type: 'string', enum: ['en', 'zh'], description: 'zh when the user speaks Chinese, en when they speak English'};
+  const lang = {type: 'string', enum: ['en', 'zh'], description: 'The language of the About call'};
   if (settingsLocked) {
     const tools = [
       {name: 'open_view', description: 'Open Chat, Scenes or About without ending the call.',
@@ -160,8 +160,9 @@ export function runAppTool(frame, app, {settingsLocked = false, canResetVoice = 
       if (!HELP_TOPICS.includes(args.topic)) return {ok: false, error: `topic must be one of ${HELP_TOPICS.join(', ')}`};
       app.showHelp(args.topic);
       // Give the model a short spoken version and the details for follow-up questions.
-      const {title, say, details} = helpEntry(args.topic, args.lang);
-      return {ok: true, topic: args.topic, title, say, details, ...(args.topic === 'scenes' ? {scenes: app.scenes()} : {})};
+      const lang = args.lang === 'zh' ? 'zh' : 'en';
+      const {title, say, details} = helpEntry(args.topic, lang);
+      return {ok: true, topic: args.topic, lang, title, say, details, ...(args.topic === 'scenes' ? {scenes: app.scenes()} : {})};
     }
   }
   return undefined;

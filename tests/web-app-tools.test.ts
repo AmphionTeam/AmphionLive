@@ -47,7 +47,7 @@ describe('Help, shown and spoken', () => {
     const result = runAppTool({name: 'read_help', arguments: {topic: 'duplex', lang: 'zh'}}, page);
     expect(page.showHelp).toHaveBeenCalledWith('duplex');
     const {title, say, text: details} = helpEntry('duplex', 'zh');
-    expect(result).toEqual({ok: true, topic: 'duplex', title, say, details});
+    expect(result).toEqual({ok: true, topic: 'duplex', lang: 'zh', title, say, details});
     expect(result.say).not.toContain(details.slice(0, 40));
   });
 
@@ -209,7 +209,7 @@ describe('a call started from the Help page', () => {
     expect(help.parameters.properties.topic.enum).toContain('harness');
     const {title, say, details} = helpEntry('harness', lang);
     expect(runAppTool({name: 'read_help', arguments: {topic: 'harness', lang}}, page))
-      .toEqual({ok: true, topic: 'harness', title, say, details});
+      .toEqual({ok: true, topic: 'harness', lang, title, say, details});
     expect(page.showHelp).toHaveBeenCalledWith('harness');
   });
 
