@@ -3,7 +3,7 @@
 // full show the end of the line being said.
 import {describe, expect, it, vi} from 'vitest';
 // @ts-expect-error a plain browser module without types
-import {HELP_TOPICS, appSessionTools, guessScene, helpEntry, helpIndex, helpTopicForQuestion, runAppTool, sceneName} from '../harness/hosts/web/app-tools.js';
+import {HELP_TOPICS, appSessionTools, guessScene, helpEntry, helpIndex, runAppTool, sceneName} from '../harness/hosts/web/app-tools.js';
 // @ts-expect-error a plain browser module without types
 import {subtitleTail} from '../harness/hosts/web/workspace-preview.js';
 
@@ -64,18 +64,13 @@ describe('Help, shown and spoken', () => {
     expect(runAppTool({name: 'read_help', arguments: {topic: 'workspace', lang: 'en'}}, app()).ok).toBe(false);
   });
 
-  it.each([
-    ['那我们这次有没有做开源呢？', 'privacy', 'open_source'],
-    ['Is AmphionLive open source?', 'privacy', 'open_source'],
-    ['开源的模型规格有哪些？', 'open_source', 'models'],
-    ['发布了哪些权重，哪些尺寸的模型呢？', 'overview', 'models'],
-    ['Which model sizes have you published?', 'overview', 'models'],
-    ['How do you handle voice recordings?', 'privacy', 'privacy'],
-    ['我的录音也会开源吗？', 'privacy', 'privacy'],
-    ['复现评测需要什么模型权重？', 'reproduce', 'reproduce'],
-    [undefined, 'dataset', 'dataset'],
-  ])('routes %s from %s to %s', (question, topic, expected) => {
-    expect(helpTopicForQuestion(question, topic)).toBe(expected);
+  it('gives the model distinct topics for open source, released weights and recording privacy', () => {
+    const tool = appSessionTools({voices: ['default'], scenes: [], help: true, settingsLocked: true})
+      .find((entry: {name: string}) => entry.name === 'read_help');
+    expect(tool.parameters.properties.topic.enum).toEqual(expect.arrayContaining(['open_source', 'models', 'privacy']));
+    expect(tool.description).toContain('open_source for source code');
+    expect(tool.description).toContain('models for published weights');
+    expect(tool.description).toContain('privacy for recording and data handling');
   });
 
   it.each(['en', 'zh'])('opens the public release and model cards topics (%s)', lang => {

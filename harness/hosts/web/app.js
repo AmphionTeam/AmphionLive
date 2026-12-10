@@ -4,7 +4,7 @@ import {AudioIO, audioSupport} from './audio.js';
 import {OpusDownlink, OpusUplink, opusSupported} from './opus.js';
 import {Auth} from './auth.js';
 import {ORB_LOOKS, Orb} from './orb.js';
-import {APP_TOOL_NAMES, HELP_TOPICS, appSessionTools, guessScene, helpEntry, helpIndex, helpTopicForQuestion, runAppTool, sceneName} from './app-tools.js';
+import {APP_TOOL_NAMES, HELP_TOPICS, appSessionTools, guessScene, helpEntry, helpIndex, runAppTool, sceneName} from './app-tools.js';
 import {AdminView} from './admin.js';
 import {MemoryView} from './memory.js';
 import {CALLS_PATH, callRoute, MyCallsView} from './my-calls.js';
@@ -2311,11 +2311,9 @@ function helpContext(language) {
   return language === 'zh'
     ? `用户正在看 AmphionLive 的「关于」页面。可以查询的主题：\n${helpIndex('zh')}\n`
       + '用户提问后，先用 read_help 查最具体的主题，等待结果，再根据 say 简短回答一次。追问细节时用 details。'
-      + '问开源或许可用 open_source，问已发布权重、版本或尺寸用 models，并以回执为准。问录音或隐私用 privacy。'
-      + '用户打断并改问时，只回答新问题。帮助未覆盖的细节，说明能确认的内容。'
+      + '发布信息以回执为准。用户打断并改问时，只回答新问题。帮助未覆盖的细节，说明能确认的内容。'
     : `The user is on the AmphionLive About page. Available topics:\n${helpIndex('en')}\n`
       + 'For an AmphionLive question, call read_help with the most specific topic. Wait for the result, then answer once from say. Use details for follow-ups. '
-      + 'Use open_source for open releases and licensing, models for published weights, versions and sizes, and privacy for recording and data handling. '
       + 'Use the tool result for release facts. If the user interrupts with a new question, answer that question. If help does not cover a detail, say what you can verify.';
 }
 
@@ -2617,10 +2615,6 @@ function connect(current, credential) {
   session.on('task.update', task => mine() && renderTask(current, task));
   session.on('tool_call', frame => {
     if (!mine()) return;
-    if (frame.name === 'read_help' && current.userSaidAt > (current.modelTurnAt ?? 0)) {
-      const topic = helpTopicForQuestion(current.lastUserText, frame.arguments?.topic);
-      if (topic !== frame.arguments?.topic) frame = {...frame, arguments: {...frame.arguments, topic}};
-    }
     current.toolCallAt = current.modelTurnAt = Date.now();
     runClientTool(current, session, frame);
   });

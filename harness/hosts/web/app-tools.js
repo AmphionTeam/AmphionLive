@@ -23,21 +23,6 @@ export function helpEntry(topic, lang = 'en') {
   return {title: t(`${topic}.title`), text: t(`${topic}.body`), say: t(`${topic}.say`)};
 }
 
-/** Resolve release questions when a fresh user caption conflicts with a broad About topic. */
-export function helpTopicForQuestion(question = '', topic) {
-  const modelSpecs = /模型(?:的)?(?:权重|版本|规格|尺寸|大小)|\bmodel (?:sizes?|weights?|versions?)\b/i;
-  const releasedWeights = /(?:发布|公开)(?:了)?(?:哪些|什么)(?:模型|权重)|\b(?:which|what) (?:released|published|public) (?:models|weights)\b/i;
-  if (['overview', 'privacy', 'open_source'].includes(topic) && (modelSpecs.test(question) || releasedWeights.test(question))) {
-    return 'models';
-  }
-  const releaseTerms = /开源|许可证|\b(?:open[ -]source(?:d)?|licen[cs](?:e|ing))\b/i;
-  const callData = /录音|通话记录|\b(?:recordings?|call history)\b/i;
-  if (['overview', 'privacy'].includes(topic) && releaseTerms.test(question) && !callData.test(question)) {
-    return 'open_source';
-  }
-  return topic;
-}
-
 /**
  * The definitions sent as session_tools; `voices` and `scenes` are the values change_setting accepts (a scene with its
  * title in brackets where that differs, which sceneName reads back).
