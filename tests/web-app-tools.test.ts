@@ -185,15 +185,21 @@ describe('change_setting scene', () => {
 });
 
 describe('a call started from the Help page', () => {
-  it.each([true, false])('opens the About page with both tool names (settings locked: %s)', settingsLocked => {
+  it.each([true, false])('opens About and returns a localized introduction for both view names (settings locked: %s)', settingsLocked => {
     const tools = appSessionTools({voices: ['default'], scenes: ['plain'], settingsLocked});
     const navigation = tools.find((tool: {name: string}) => tool.name === 'open_view');
     expect(navigation.parameters.properties.view.enum).toEqual(expect.arrayContaining(['about', 'help']));
+    expect(navigation.description).toContain('say field');
     const page = app();
-    for (const view of ['about', 'help']) {
-      expect(runAppTool({name: 'open_view', arguments: {view}}, page, {settingsLocked})).toEqual({ok: true, opened: view});
+    for (const [language, opening] of [['en', /AmphionLive About page/], ['zh', /AmphionLive 的关于页面/]] as const) {
+      for (const view of ['about', 'help']) {
+        expect(runAppTool({name: 'open_view', arguments: {view}}, page, {settingsLocked, language}))
+          .toEqual({ok: true, opened: view, say: expect.stringMatching(opening)});
+      }
     }
-    expect(page.open.mock.calls).toEqual([['help', undefined], ['help', undefined]]);
+    expect(page.open.mock.calls).toEqual(Array.from({length: 4}, () => ['help', undefined]));
+    expect(runAppTool({name: 'open_view', arguments: {view: 'chat'}}, page, {settingsLocked}))
+      .toEqual({ok: true, opened: 'chat'});
   });
 
   it('is the only one with read_help', () => {

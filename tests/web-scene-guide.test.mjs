@@ -20,8 +20,8 @@ it('provides the localized tips for every scene offered by the FourHz picker', (
 
 it('keeps the general call openers before the rotating tips and optional coding tips', () => {
   for (const [lang, opening, firstCodingTip] of [
-    ['en', ['Please introduce yourself', 'What is a full-duplex model'], "Please build me a game I can play. It's a snake game."],
-    ['zh', ['请介绍一下你自己', '什么是全双工模型'], '请帮我做一个能玩的游戏。我想玩贪吃蛇。'],
+    ['en', ['Please introduce yourself', 'Please open the About page'], "Please build me a game I can play. It's a snake game."],
+    ['zh', ['请介绍一下你自己', '请打开 AmphionLive 的关于页面'], '请帮我做一个能玩的游戏。我想玩贪吃蛇。'],
   ]) {
     const plain = sceneGuide('normal', lang);
     const coding = sceneGuide('normal', lang, true);
