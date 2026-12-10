@@ -48,6 +48,17 @@ export const SCENE_GUIDES = {
       '在哪里可以试用 AI 生成语音检测？',
       '打开关于录入和管理声纹的文档。',
       '打开服务状态页。']),
+  about: labelledScene('circle-help',
+    ['Know more about AmphionLive', 'Ask about the models, data and voice harness',
+      'What is the AmphionLive harness?',
+      'Which AmphionLive models can I try?',
+      'What is in the EmiliaDuplex dataset?',
+      'How can I reproduce the benchmark results?'],
+    ['了解 AmphionLive', '问问模型、数据和语音编排框架',
+      'AmphionLive 的 harness 是什么？',
+      '有哪些 AmphionLive 模型可以试用？',
+      'EmiliaDuplex 数据集里有什么？',
+      '怎样复现报告里的评测结果？']),
   'robot-yard': labelledScene('bot',
     ['Robot Yard', 'Guide the robot and avoid the guards',
       'Move right three squares, then down two.',
@@ -170,7 +181,7 @@ export function mountSceneMenu(root) {
     const anchor = trigger.getBoundingClientRect();
     const above = anchor.top - page.top - 16;
     const below = page.bottom - anchor.bottom - 16;
-    const opensUp = below < Math.min(list.scrollHeight, 320) && above > below;
+    const opensUp = below < list.scrollHeight && above > below;
     root.dataset.opensUp = String(opensUp);
     list.style.setProperty('--scene-menu-space', `${Math.max(120, opensUp ? above : below)}px`);
     (list.querySelector('[aria-selected="true"]:not(:disabled)') ?? enabled()[0])?.focus();

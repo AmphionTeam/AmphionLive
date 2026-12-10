@@ -32,12 +32,13 @@ function app(extra = {}) {
 describe('Help, shown and spoken', () => {
   it.each(HELP_TOPICS)('%s: the spoken answer is short and in its own words', (topic: string) => {
     for (const lang of ['en', 'zh']) {
-      const {title, text, say} = helpEntry(topic, lang);
+      const {title, text, say, details} = helpEntry(topic, lang);
       expect(title, `${topic} ${lang}`).not.toMatch(/\.title$/);
       expect(say, `${topic} ${lang}`).not.toMatch(/\.say$/);
       // The page has the detail; the voice only the gist, never a passage of the page read out.
       expect(say.length, `${topic} ${lang}`).toBeLessThan(text.length / 2);
       expect(longestShared(say, text) / say.length, `${topic} ${lang}`).toBeLessThan(0.3);
+      expect(say + details, `${topic} ${lang}`).not.toMatch(/›|\bPi\b/);
     }
   });
 
@@ -45,8 +46,9 @@ describe('Help, shown and spoken', () => {
     const page = app();
     const result = runAppTool({name: 'read_help', arguments: {topic: 'duplex', lang: 'zh'}}, page);
     expect(page.showHelp).toHaveBeenCalledWith('duplex');
-    expect(result).toEqual({ok: true, topic: 'duplex', title: helpEntry('duplex', 'zh').title, say: helpEntry('duplex', 'zh').say});
-    expect(JSON.stringify(result)).not.toContain(helpEntry('duplex', 'zh').text.slice(0, 40));
+    const {title, say, text: details} = helpEntry('duplex', 'zh');
+    expect(result).toEqual({ok: true, topic: 'duplex', lang: 'zh', title, say, details});
+    expect(result.say).not.toContain(details.slice(0, 40));
   });
 
   it('lists the scenes there are with the scenes topic', () => {
@@ -61,6 +63,44 @@ describe('Help, shown and spoken', () => {
     const tool = appSessionTools({voices: ['serena'], scenes: ['plain'], help: true}).find((t: {name: string}) => t.name === 'read_help');
     expect(tool.parameters.properties.topic.enum).toEqual(expect.arrayContaining(['duplex', 'scenes', 'voicecontrol']));
     expect(runAppTool({name: 'read_help', arguments: {topic: 'workspace', lang: 'en'}}, app()).ok).toBe(false);
+  });
+
+  it('gives the model distinct topics for released data, released weights, open source and recording privacy', () => {
+    const tool = appSessionTools({voices: ['default'], scenes: [], help: true, settingsLocked: true})
+      .find((entry: {name: string}) => entry.name === 'read_help');
+    expect(tool.parameters.properties.topic.enum).toEqual(expect.arrayContaining(['dataset', 'open_source', 'models', 'privacy']));
+    expect(tool.description).toContain('dataset for what training data we released');
+    expect(tool.description).toContain('open_source for source code');
+    expect(tool.description).toContain('models for published model weights');
+    expect(tool.description).toContain('privacy for call recordings and user data');
+  });
+
+  it.each([
+    ['en', '55,800 hours', '46,500 hours'],
+    ['zh', '五万五千八百小时', '四万六千五百小时'],
+  ])('answers the dataset release question with the release and training sizes (%s)', (lang, released, training) => {
+    const page = app();
+    const result = runAppTool({name: 'read_help', arguments: {topic: 'dataset', lang}}, page);
+    expect(page.showHelp).toHaveBeenCalledWith('dataset');
+    expect(result.say).toContain('EmiliaDuplex');
+    expect(result.say).toContain(released);
+    expect(result.say).toContain(training);
+    expect(result.details).toContain('16 kHz');
+    expect(result.details).toContain('FLAC');
+  });
+
+  it.each(['en', 'zh'])('opens the public release and model cards topics (%s)', lang => {
+    const page = app();
+    const source = runAppTool({name: 'read_help', arguments: {topic: 'open_source', lang}}, page);
+    expect(page.showHelp).toHaveBeenCalledWith('open_source');
+    expect(source.details).toContain('Apache 2.0');
+    expect(source.details).toContain('EmiliaDuplex');
+
+    const models = runAppTool({name: 'read_help', arguments: {topic: 'models', lang}}, page);
+    expect(page.showHelp).toHaveBeenCalledWith('models');
+    expect(models.details).toContain('AmphionLive-1.0');
+    expect(models.details.match(/\b\d+(?:\.\d+)?B\b/g)?.slice(0, 4)).toEqual(['0.6B', '1.7B', '4B', '9B']);
+    expect(models.say).toBe(helpEntry('models', lang).say);
   });
 });
 
@@ -159,7 +199,24 @@ describe('a call started from the Help page', () => {
     }
     const tool = appSessionTools({voices: ['default'], scenes: ['plain'], help: true})
       .find((t: {name: string}) => t.name === 'read_help');
-    expect(tool.description).toContain('Call it for every question about the app, before you answer');
+    expect(tool.description).toContain('Open the most specific About topic before answering');
+  });
+
+  it.each(['en', 'zh'])('opens the dedicated harness topic and returns its spoken answer (%s)', lang => {
+    const page = app();
+    const tools = appSessionTools({voices: ['default'], scenes: ['plain'], help: true, settingsLocked: true});
+    const help = tools.find((tool: {name: string}) => tool.name === 'read_help');
+    expect(help.parameters.properties.topic.enum).toContain('harness');
+    const {title, say, details} = helpEntry('harness', lang);
+    expect(runAppTool({name: 'read_help', arguments: {topic: 'harness', lang}}, page))
+      .toEqual({ok: true, topic: 'harness', lang, title, say, details});
+    expect(page.showHelp).toHaveBeenCalledWith('harness');
+  });
+
+  it.each(['en', 'zh'])('keeps client names visible and uses spoken settings directions (%s)', lang => {
+    const entry = helpEntry('backend', lang);
+    expect(entry.text).toContain('Pi');
+    expect(entry.say + entry.details).toMatch(lang === 'en' ? /open settings/i : /打开设置/);
   });
 
   it('holds a clone asked for before the paste until the clip is in', () => {

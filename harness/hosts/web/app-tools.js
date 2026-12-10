@@ -7,8 +7,9 @@
 import {messages} from './i18n.js';
 import HELP_TEXT from './locales/help.js';
 
-export const HELP_TOPICS = ['overview', 'duplex', 'talking', 'messages', 'delegation', 'preview', 'scenes', 'attach', 'voice',
-  'language', 'frontend', 'backend', 'voicecontrol', 'privacy'];
+export const HELP_TOPICS = ['overview', 'open_source', 'harness', 'duplex', 'dataset', 'models', 'benchmarks', 'reproduce', 'setup',
+  'talking', 'messages', 'tools', 'delegation', 'preview', 'scenes', 'attach', 'voice', 'language', 'frontend', 'backend',
+  'voicecontrol', 'privacy'];
 export const VIEWS = ['chat', 'workspace', 'settings', 'help'];
 export const SETTINGS_SECTIONS = ['frontend', 'backend', 'account'];
 const SETTINGS = ['voice', 'scene'];
@@ -16,10 +17,13 @@ export const APP_TOOL_NAMES = new Set(['open_view', 'get_settings', 'change_sett
 
 const help = {en: messages(HELP_TEXT, 'en'), zh: messages(HELP_TEXT, 'zh-CN')};
 
-/** One Help entry in the user's language: {title, text (the page's, in detail), say (the short spoken answer)}. */
+/** One Help entry in the user's language, including the longer answer used in a call. */
 export function helpEntry(topic, lang = 'en') {
-  const t = help[lang === 'zh' ? 'zh' : 'en'];
-  return {title: t(`${topic}.title`), text: t(`${topic}.body`), say: t(`${topic}.say`)};
+  const [tag, locale] = lang === 'zh' ? ['zh', 'zh-CN'] : ['en', 'en'];
+  const t = help[tag];
+  const text = t(`${topic}.body`);
+  return {title: t(`${topic}.title`), text, say: t(`${topic}.say`),
+    details: HELP_TEXT[locale][`${topic}.spokenDetails`] ?? text};
 }
 
 /**
@@ -27,7 +31,7 @@ export function helpEntry(topic, lang = 'en') {
  * title in brackets where that differs, which sceneName reads back).
  */
 export function appSessionTools({voices, scenes, help = false, settingsLocked = false, canDelegate = true, canResetVoice = false}) {
-  const lang = {type: 'string', enum: ['en', 'zh'], description: 'zh when the user speaks Chinese, en when they speak English'};
+  const lang = {type: 'string', enum: ['en', 'zh'], description: 'The language of the About call'};
   if (settingsLocked) {
     const tools = [
       {name: 'open_view', description: 'Open Chat, Scenes or About without ending the call.',
@@ -64,11 +68,12 @@ export function appSessionTools({voices, scenes, help = false, settingsLocked = 
       + 'delegate it and stay here.',
     parameters: {type: 'object', additionalProperties: false, required: ['name', 'value'], properties: {
       name: {type: 'string', enum: SETTINGS}, value: {type: 'string'}}}},
-    {name: 'read_help', description: 'Read the About entry on a feature of AmphionLive and open it on the About page, so '
-      + 'the user sees it while you talk. Call it for every question about the app, before you answer. The language topic '
-      + `explains the interface language selector. Topics: ${HELP_TOPICS.join(', ')} (duplex: what a full-duplex model is; `
-      + 'scenes: what a call can start with, and the ones there are). Then answer briefly, in your own words, from the '
-      + 'returned `say`; the About page, now open, has the details.',
+    {name: 'read_help', description: 'Open the most specific About topic before answering a question about AmphionLive. '
+      + 'Use dataset for what training data we released, its source, scale, languages, format and download (EmiliaDuplex). '
+      + 'Use models for published model weights, model versions and parameter counts. Use open_source for source code and licensing. '
+      + 'Use privacy for call recordings and user data. Choose duplex for simultaneous listening and speaking, harness for '
+      + 'what connects the voice model, audio and agent, benchmarks for what the results measure, and reproduce for how to run evaluations. '
+      + `Available topics: ${HELP_TOPICS.join(', ')}. Wait for the result, then give one brief answer based on say. Use details for follow-up questions.`,
     parameters: {type: 'object', additionalProperties: false, required: ['topic', 'lang'], properties: {
       topic: {type: 'string', enum: HELP_TOPICS}, lang}}},
   ].filter(tool => help || tool.name !== 'read_help'); // read_help: only while the About page is in the call
@@ -154,9 +159,10 @@ export function runAppTool(frame, app, {settingsLocked = false, canResetVoice = 
     case 'read_help': {
       if (!HELP_TOPICS.includes(args.topic)) return {ok: false, error: `topic must be one of ${HELP_TOPICS.join(', ')}`};
       app.showHelp(args.topic);
-      // The spoken answer only: the page's own text stays on the page, so the reply is not a reading of it.
-      const {title, say} = helpEntry(args.topic, args.lang);
-      return {ok: true, topic: args.topic, title, say, ...(args.topic === 'scenes' ? {scenes: app.scenes()} : {})};
+      // Give the model a short spoken version and the details for follow-up questions.
+      const lang = args.lang === 'zh' ? 'zh' : 'en';
+      const {title, say, details} = helpEntry(args.topic, lang);
+      return {ok: true, topic: args.topic, lang, title, say, details, ...(args.topic === 'scenes' ? {scenes: app.scenes()} : {})};
     }
   }
   return undefined;
