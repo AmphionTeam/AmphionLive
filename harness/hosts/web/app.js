@@ -2407,11 +2407,31 @@ async function begin(current) {
   connect(current, credential);
 }
 
+function sendCallAudio(current, pcm) {
+  if (current.uplink) current.uplink.encode(pcm);
+  else current.session?.sendAudio(pcm);
+}
+
+function releaseOpeningAudio(current, spoken) {
+  const preroll = current.openingAudio;
+  current.openingAudio = undefined;
+  if (spoken && preroll) for (const pcm of preroll) sendCallAudio(current, pcm);
+}
+
+function sendRespondingText(current, text, options) {
+  const sent = current.session?.sendText(text, options);
+  if (sent) releaseOpeningAudio(current, false);
+  return sent;
+}
+
 function wireAudio(current) {
   const {audio} = current;
   audio.onPcm = pcm => {
-    if (current.uplink) current.uplink.encode(pcm);
-    else current.session?.sendAudio(pcm);
+    const preroll = current.openingAudio;
+    if (!preroll) return sendCallAudio(current, pcm);
+    // The capture worklet emits 20 ms packets. Preserve the start of a spoken request.
+    preroll.push(pcm);
+    if (preroll.length > 8) preroll.shift();
   };
   audio.onLevel = rms => {
     if (call === current) orb.level(audio.muted ? 0 : rms, 'user');
@@ -2458,6 +2478,7 @@ function connect(current, credential) {
   const aboutGreeting = current.plan.target.help && current.plan.greeting ? {about_greeting: current.promptLanguage} : {};
   const welcome = current.plan.greeting && sceneGreeting(current.plan.target.workspace?.name, current.promptLanguage);
   const welcomeAudio = welcome && loadGreetingAudio(welcome.file);
+  if (welcome) current.openingAudio ??= [];
   const session = new DuplexSession({url: url.href, credential, playbackEdits: true, inlineReadHelp: true,
     voice: cloning ? DEFAULT_VOICE : current.voice, mode: current.sessionMode, promptLanguage: current.promptLanguage,
     extras: Object.assign({decode: INTERRUPTION, ...(publicDemo ? {fourhz_preview_capable: true} : {}), ...(workspace ? {demo_workspace: workspace} : {}), ...aboutGreeting}, ...added.map(part => part.extras ?? {})), query: Object.assign({}, ...added.map(part => part.query ?? {})),
@@ -2745,7 +2766,7 @@ function finishPublicTrial(current) {
   current.trialEnding = true;
   setMuted(true);
   current.trialEndTimer = setTimeout(() => call === current && endCall(''), FAREWELL_TIMEOUT_MS);
-  if (!current.session?.sendText(TRIAL_FAREWELL)) endCall('');
+  if (!sendRespondingText(current, TRIAL_FAREWELL)) endCall('');
 }
 
 function endCall(message, level = 'info') {
@@ -2954,7 +2975,7 @@ function swapScene(current, plan) {
     confirms: [], replyOpen: false, attempt: 0, queuedSince: 0, switchedAt: Date.now(), switchRetries: 0,
     lastClientTool: undefined, appTurnAt: undefined, appCalls: 0, gameTurnAt: undefined, lastDelegate: undefined,
     localTask: undefined, localTasks: undefined, heldResults: undefined, userSaidAt: undefined, modelTurnAt: undefined, localLive: false, localStep: undefined, localNote: undefined, deliveredTexts: undefined,
-    lastSiteQuestion: undefined, lastUserText: undefined, serviceBackend: undefined});
+    lastSiteQuestion: undefined, lastUserText: undefined, serviceBackend: undefined, openingAudio: undefined});
   current.voiceWait?.settle(false);
   current.pasteWait?.end();
   finishBot(current);
@@ -3105,11 +3126,11 @@ function releaseAttachments(current, send = true) {
 const LONG_TEXT_FOR_MODEL = 300;
 function sendUserText(current, text) {
   const session = current.session;
-  if (current.computer?.kind !== 'local' || text.length <= LONG_TEXT_FOR_MODEL) return session.sendText(text);
+  if (current.computer?.kind !== 'local' || text.length <= LONG_TEXT_FOR_MODEL) return sendRespondingText(current, text);
   const n = (session.userTexts?.length ?? 0) + 1;
   const lines = text.split('\n');
   const lead = lines[0].length > 200 ? `${lines[0].slice(0, 200).trimEnd()}…` : lines[0];
-  return session.sendText(text, {modelText: `${lead}\n[Long paste #${n}: ${text.length} characters, ${lines.length} lines, `
+  return sendRespondingText(current, text, {modelText: `${lead}\n[Long paste #${n}: ${text.length} characters, ${lines.length} lines, `
     + `shown here only in part. Your background agent gets all of it with your hand-off: refer to it as [paste #${n}], `
     + 'never copy it out.]'});
 }
@@ -3250,6 +3271,7 @@ function noteVoice(current, rms) {
   if (call !== current || !current.readyAt) return;
   const now = Date.now();
   if (rms > VOICE_RMS) {
+    if (current.openingAudio && current.session?.ready) releaseOpeningAudio(current, true);
     if (!current.voiceMs) current.voiceStartAt = now;
     current.voiceMs = (current.voiceMs ?? 0) + 50;
     current.lastVoiceAt = now;
@@ -4959,7 +4981,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v136';
+const WEB_VERSION = 'v137';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
