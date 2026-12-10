@@ -2418,8 +2418,8 @@ function releaseOpeningAudio(current, spoken) {
   if (spoken && preroll) for (const pcm of preroll) sendCallAudio(current, pcm);
 }
 
-function sendRespondingText(current, text, options) {
-  const sent = current.session?.sendText(text, options);
+function sendRespondingText(current, ...args) {
+  const sent = current.session?.sendText(...args);
   if (sent) releaseOpeningAudio(current, false);
   return sent;
 }

@@ -66,7 +66,7 @@ it('holds microphone silence during a recorded welcome and keeps the first spoke
 
   call.openingAudio = [11];
   microphone.sendRespondingText(call, 'Move right');
-  expect(session.sendText).toHaveBeenCalledWith('Move right', undefined);
+  expect(session.sendText).toHaveBeenCalledWith('Move right');
   expect(call.openingAudio).toBeUndefined();
   expect(session.sendAudio).toHaveBeenLastCalledWith(10);
   audio.onPcm(12);
