@@ -393,11 +393,12 @@ class BatchedServer:
         except ValueError as error:
             await ws.send(json.dumps({'type': 'error', 'message': str(error)}))
             return
+        inline_read_help = mode == 'delegation' and first.get('inline_read_help') is True
         sid = self.engine.open(emit, mode=mode, memories=memories, voice=reference,
                                decode=self.decode_settings(overrides), qa_system=account_qa_system or qa_system, session_tools=tools,
                                account_instructions=account_instructions, system_text=system,
                                # Only the gateway decides (user chose the paralinguistic chain and landed on it).
-                               talker_tags=first.get('talker_tags') is True)
+                               talker_tags=first.get('talker_tags') is True, inline_read_help=inline_read_help)
         if sid is None:
             await ws.send(json.dumps({'type': 'error', 'message': 'server full'}))
             await ws.close()
@@ -459,6 +460,7 @@ class BatchedServer:
                                          else {}),
                                       'result_speech': True,
                                       'hold_result_until_turn_answered': hold.until_answered,
+                                      'inline_read_help': inline_read_help,
                                       'session_update': self.updates(mode),
                                       'assistant_instructions_sha256': self.instructions_sha256,
                                       **({'account_prompt_sha256': prompt_hash} if prompt_hash else {}),
@@ -518,17 +520,7 @@ class BatchedServer:
                                       + ([f'voice {Path(voice[0]).name}'] if voice is not None else [])), flush=True)
                     self.engine.update(sid, tools=tools, voice=voice)
                 elif frame.get('type') == 'input.text' and frame.get('role') in ('user', 'tool') and frame.get('text'):
-                    spoken = frame.get('spoken')
-                    if spoken is not None and (frame['role'] != 'tool' or not isinstance(spoken, str)
-                                               or not 0 < len(spoken) <= 600
-                                               or not str(frame['text']).startswith('result ')):
-                        raise ValueError('invalid spoken tool result')
-                    respond = frame['role'] == 'user' and frame.get('respond') is True
-                    item = (frame['role'], str(frame['text']), spoken, tool_origin(frame), respond)
-                    if item[0] == 'user':
-                        hold.user_turn(time.monotonic())
-                    if item[0] != 'tool' or not hold.offer(item, time.monotonic()):
-                        self.engine.insert(sid, *item)
+                    self._input_text(sid, frame, hold, inline_read_help, time.monotonic())
                     if hold.log:
                         emit(hold.events())
                 elif frame.get('type') == 'session.end':
@@ -552,6 +544,23 @@ class BatchedServer:
                 except Exception as error:
                     print(f'[serve] session {sid} recording failed: {error!r}', flush=True)
             print(f'[serve] session {sid} closed', flush=True)
+
+    def _input_text(self, sid, frame, hold, inline_read_help, now):
+        role, text, spoken = frame['role'], str(frame['text']), frame.get('spoken')
+        if spoken is not None and (role != 'tool' or not isinstance(spoken, str)
+                                   or not 0 < len(spoken) <= 600 or not text.startswith('result ')):
+            raise ValueError('invalid spoken tool result')
+        origin = tool_origin(frame)
+        item = (role, text, spoken, origin, role == 'user' and frame.get('respond') is True)
+        if role == 'tool' and frame.get('inline_read_help') is True:
+            # The engine matches the call and can discard a late or duplicate lookup before reading any tokens.
+            if inline_read_help and origin is not None and spoken is None:
+                self.engine.insert(sid, *item, inline_read_help=True)
+            return
+        if role == 'user':
+            hold.user_turn(now)
+        if role != 'tool' or not hold.offer(item, now):
+            self.engine.insert(sid, *item)
 
     def open_recorder(self, first: dict, sid: int, mode: str, reference, overrides: dict, session):
         """Recording is mandatory when configured; any storage failure rejects admission."""

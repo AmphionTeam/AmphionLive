@@ -10,7 +10,7 @@ import {MemoryView} from './memory.js';
 import {CALLS_PATH, callRoute, MyCallsView} from './my-calls.js';
 import {ControlApi, ControlView, hostState, takeControlToken} from './control.js';
 import {VoiceprintView} from './voiceprint.js';
-import {attachActivity, hasSummary, renderActivity} from './task-card.js';
+import {attachActivity, finishLocalTask, hasSummary, renderActivity} from './task-card.js';
 import {withUserTexts} from './paste-refs.js';
 import {icon, mountIcons} from './ui-icons.js';
 import {WorkspacePreview, answerFromSite, canAddWorkspaces, configureWorkspaces, demoAutoApproves, demoHasPageTools, demoIsGame, demoRank, demoReadOnly,
@@ -2451,7 +2451,8 @@ function connect(current, credential) {
     current.requestedProject ??= 'blank-' + crypto.randomUUID().replaceAll('-', '');
   }
   const workspace = publicDemo ? current.plan.target.workspace?.name ?? current.requestedProject : undefined;
-  const session = new DuplexSession({url: url.href, credential, playbackEdits: true, voice: cloning ? DEFAULT_VOICE : current.voice, mode: current.sessionMode, promptLanguage: current.promptLanguage,
+  const session = new DuplexSession({url: url.href, credential, playbackEdits: true, inlineReadHelp: true,
+    voice: cloning ? DEFAULT_VOICE : current.voice, mode: current.sessionMode, promptLanguage: current.promptLanguage,
     extras: Object.assign({decode: INTERRUPTION, ...(publicDemo ? {fourhz_preview_capable: true} : {}), ...(workspace ? {demo_workspace: workspace} : {})}, ...added.map(part => part.extras ?? {})), query: Object.assign({}, ...added.map(part => part.query ?? {})),
     voiceSample: cloning ? cloning.pcm : '',
     agentId: current.computer?.kind === 'local' ? undefined : current.computer?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
@@ -3785,8 +3786,10 @@ const APP_TOOLS_PER_REQUEST = 4;
 
 /** One of the page's own tools (app-tools.js): open a page, read or change a setting, the preview, Help. */
 async function runPageAppTool(current, session, frame) {
+  const readHelp = frame.name === 'read_help';
+  const inline = readHelp && session.readyInfo?.inline_read_help === true;
   const key = `${frame.name} ${JSON.stringify(frame.arguments ?? {})}`;
-  if (current.lastClientTool?.key === key && Date.now() - current.lastClientTool.at < 3000) return;
+  if (!inline && current.lastClientTool?.key === key && Date.now() - current.lastClientTool.at < 3000) return;
   current.lastClientTool = {key, at: Date.now()};
   if ((current.lastSpokeAt ?? 0) > (current.appTurnAt ?? 0) || !current.appTurnAt) {
     current.appTurnAt = Date.now();
@@ -3817,7 +3820,7 @@ async function runPageAppTool(current, session, frame) {
   if (result?.awaitPaste) return holdPasteResult(current, session, frame, result, started);
   if (result?.awaitVoice) return holdVoiceResult(current, session, frame, result, started);
   // A scene switch is answered by the switch: this conversation ends once its line is said (switchScene).
-  if (!result?.switching) session.sendToolResult(JSON.stringify(result));
+  if (!result?.switching) session.sendToolResult(JSON.stringify(result), readHelp ? {readHelpFrame: frame.frame} : undefined);
   toolCaption(request, {state: result?.ok === false ? 'failed' : 'done', result, ms: performance.now() - started});
 }
 
@@ -3949,11 +3952,11 @@ async function followLocalTasks(current) {
       if (record.type === 'task.update') {
         renderTask(current, record);
         const task = tasks.get(record.task_id) ?? {since: Date.now(), told: 0};
-        tasks.set(record.task_id, {...task, title: record.title ?? task.title, live: record.status === 'running',
+        tasks.set(record.task_id, {...task, title: record.title ?? task.title, live: !task.resultSeen && record.status === 'running',
           step: record.steps?.at(-1)?.text ?? task.step, note: record.status === 'running' ? latestNote(record.summary) : ''});
       } else if (record.type === 'task.result') {
-        const task = tasks.get(record.task_id);
-        if (task) task.live = false;
+        const task = finishLocalTask(tasks, record.task_id);
+        if (!task) continue;
         (current.heldResults ??= []).push({text: namedResult(record.text, task?.title, tasks.size > 1), at: Date.now()});
         deliverHeldResults(current);
       }
@@ -3995,9 +3998,9 @@ function deliverHeldResults(current) {
   const now = Date.now();
   const overdue = now - next.at >= RESULT_HOLD_MS && !current.playback?.playing;
   if (!quietForNews(current, now) && !overdue) return;
+  if (!current.session.sendToolResult(next.text)) return;
   current.heldResults.shift();
   current.progressAt = now; // no progress line right on top of a result
-  current.session.sendToolResult(next.text);
 }
 
 /**

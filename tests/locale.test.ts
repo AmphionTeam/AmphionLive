@@ -1,7 +1,7 @@
 import {mkdtempSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 import {matchLanguage, resolveLanguage, systemLocales} from '@amphionlive/core/locale';
 import {uiLanguage, validateLiveCodeConfig} from '@amphionlive/provider-realtime/config';
 import {
@@ -62,6 +62,39 @@ describe('matching a locale tag', () => {
     expect(matchLanguage(tag)).toBe(expected);
     expect(webMatch(tag)).toBe(expected);
     expect(matchModLanguage(tag)).toBe(expected);
+  });
+});
+
+describe('web language links', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it.each([
+    ['zh', 'en', 'zh-CN'],
+    ['en', 'zh-CN', 'en'],
+    ['unsupported', 'zh-CN', 'zh-CN'],
+  ])('opens ?lang=%s over the saved choice %s when supported', async (query, saved, expected) => {
+    vi.stubGlobal('document', {});
+    vi.stubGlobal('location', {search: `?lang=${query}`});
+    vi.stubGlobal('localStorage', {getItem: () => saved});
+    vi.resetModules();
+    const {language} = await import('../harness/hosts/web/i18n.js');
+    expect(language).toBe(expected);
+  });
+
+  it('updates the linked language and keeps other URL parameters when switching', async () => {
+    const replace = vi.fn();
+    const setItem = vi.fn();
+    const url = new URL('http://localhost:8790/app/?lang=zh&embed=1#about');
+    vi.stubGlobal('location', {search: url.search, href: url.href, replace});
+    vi.stubGlobal('localStorage', {getItem: () => 'zh-CN', setItem});
+    vi.resetModules();
+    const {chooseLanguage} = await import('../harness/hosts/web/i18n.js');
+    chooseLanguage('en');
+    expect(setItem).toHaveBeenCalledWith('livecode.app.language', 'en');
+    expect(replace).toHaveBeenCalledWith('http://localhost:8790/app/?lang=en&embed=1#about');
   });
 });
 

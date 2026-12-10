@@ -52,7 +52,7 @@ from amphionlive1 import model as dx
 from amphionlive1.batched_thinker import BatchedThinker
 from amphionlive1.deferred_listening import advance_yield, speech_grace_frames
 from amphionlive1.encoder import FRAME_SAMPLES
-from amphionlive1.tool_turn import deferred_result
+from amphionlive1.tool_turn import READ_HELP_TIMEOUT, deferred_result
 from amphionlive1.engine import (MODES, InvalidGeneratedToolCall, ReplyTiming, checked_tool_call, speech_at,
                                  tool_recovery_ids)
 from amphionlive1.idle import PostReplyIdle, listening
@@ -61,12 +61,12 @@ from amphionlive1.talker import DEFAULT_REPLY_OVERLAP, mimo_decode, pad_after_yi
 
 
 def overloaded_session(live, max_backlog: int):
-    """The session to shed when the GPU cannot keep up: the one furthest behind, outside a tool call. Frames that pile
-    up while a session writes a tool call wait by design, and they keep not counting while it catches up on them, so a
-    long call (or one rejected at the token limit) does not shed its session the moment it ends; growth past them does."""
+    """Shed the session furthest behind. Audio queued while writing a call or waiting for a lookup is exempt
+    until the session catches up, so only further backlog growth can shed it."""
     for s in live:
-        s.tool_debt = s.backlog_frames if s.tool is not None else min(getattr(s, 'tool_debt', 0), s.backlog_frames)
-    behind = [s for s in live if s.ready and s.tool is None and s.backlog_frames - s.tool_debt > max_backlog]
+        waiting = s.tool is not None or getattr(s, 'pending_read_help', None) is not None
+        s.tool_debt = s.backlog_frames if waiting else min(getattr(s, 'tool_debt', 0), s.backlog_frames)
+    behind = [s for s in live if s.ready and s.backlog_frames - s.tool_debt > max_backlog]
     return max(behind, key=lambda s: s.backlog_frames - s.tool_debt) if behind else None
 
 
@@ -79,6 +79,8 @@ class BatchedSession(ReplyTiming):
 
     playback_edits = False
     last_audio_rid = None
+    inline_read_help = False
+    pending_read_help: Optional[tuple[int, float]] = None
 
     def __init__(self, engine: 'Engine', sid: int, *, mode: str, memories=(), voice: Optional[str] = None,
                  yield_threshold: float = 0.25, eos_threshold: float = 0.8, start_pad_bias: float = 0.0,
@@ -163,6 +165,13 @@ class BatchedSession(ReplyTiming):
     def observe_voice(self, pcm: torch.Tensor) -> None:
         self._observe_voice(pcm)
 
+    def expire_read_help(self, now: float) -> None:
+        if self.pending_read_help is None:
+            return
+        origin, deadline = self.pending_read_help
+        if self.spoken_turns.supersedes(origin) or now >= deadline:
+            self.pending_read_help = None
+
     def _bias_open(self, f: int) -> bool:
         if self.bias_window is None:
             return True
@@ -200,12 +209,14 @@ class BatchedSession(ReplyTiming):
             return False
         if self.tool is not None:
             return True
+        if self.pending_read_help is not None:
+            return False
         if self.inserts and self.inserts[0][0] <= self.f:
             return False
         return self.f < self.frames_ready
 
     def due_insert(self) -> bool:
-        return (not (self.idle and self.idle.paused) and self.tool is None
+        return (not (self.idle and self.idle.paused) and self.tool is None and self.pending_read_help is None
                 and bool(self.inserts) and self.inserts[0][0] <= self.f)
 
     # ---------------------------------------------------------------- one frame, around the batched step
@@ -401,6 +412,13 @@ class BatchedSession(ReplyTiming):
             return self._reject_tool_call(error.reason)
         self.tool = None
         events = [{'type': 'tool_call', 'frame': tool['f'], 'text': text, **parsed}]
+        if self.inline_read_help and parsed['name'] == 'read_help' and not tool['fires']:
+            self.pending_read_help = (tool['f'], time.monotonic() + READ_HELP_TIMEOUT)
+            # Finish the call in KV before prefilling its result. Forced slots do not advance microphone time
+            # or sample a reply token while the result is in flight.
+            self.tool = {'forced': [self.tool_close, self.im_end]}
+            self.prev, self.consumed, self.is_open, self.in_header = self.tok_pad, False, False, False
+            return events
         if tool.get('tool_only'):
             # The message ends with <|im_end|> written after the call (training's last out slot): the call's close
             # goes in as a zero-time step, and <|im_end|> is the next frame's input.
@@ -638,7 +656,8 @@ class Engine:
 
     def open(self, emit, *, mode: str, memories=(), voice=None, decode: Optional[dict] = None,
              qa_system: Optional[str] = None, session_tools=None, account_instructions: str = '',
-             talker_tags: bool = False, system_text: Optional[str] = None) -> Optional[int]:
+             talker_tags: bool = False, system_text: Optional[str] = None,
+             inline_read_help: bool = False) -> Optional[int]:
         """A new session, or None when full. ``emit(events)`` is called from the engine thread."""
         with self.lock:
             if len(self.sessions) >= self.max_sessions or self.idle_task is not None or self.draining:
@@ -661,6 +680,7 @@ class Engine:
                                yield_speech_grace_frames=d.get('yield_speech_grace_frames', 0))
             s.memories = list(memories)
             s.talker_tags = talker_tags
+            s.inline_read_help = inline_read_help
             self.sessions[sid] = s
         self.inbox.put(('open', sid))
         return sid
@@ -686,8 +706,10 @@ class Engine:
         self.inbox.put(('audio', sid, pcm, time.time()))
 
     def insert(self, sid: int, role: str, text: str, spoken: Optional[str] = None,
-               tool_call_frame: Optional[int] = None, respond: bool = False) -> None:
-        self.inbox.put(('insert', sid, role, text, spoken, tool_call_frame, respond))
+               tool_call_frame: Optional[int] = None, respond: bool = False, *,
+               inline_read_help: bool = False) -> None:
+        kind = 'read_help_result' if inline_read_help else 'insert'
+        self.inbox.put((kind, sid, role, text, spoken, tool_call_frame, respond))
 
     def update(self, sid: int, tools=None, voice: Optional[tuple[str, str]] = None) -> None:
         """session.update, checked by the server: ``tools`` a ``layout.SessionTools`` (the call's own tools from
@@ -747,9 +769,11 @@ class Engine:
                 continue
             for s in live:
                 self._stamp_frames(s)
+                s.expire_read_help(time.monotonic())
             # Back-pressure: talker threads wait between their cycles while any session is behind.
             if self.talker is not None and getattr(self.talker, 'thread', False):
-                self.talker.pause(any(s.ready and s.tool is None and s.backlog_frames > self.pause_backlog
+                self.talker.pause(any(s.ready and s.tool is None and s.pending_read_help is None
+                                      and s.backlog_frames > self.pause_backlog
                                       for s in live))
             if self.long is not None:
                 self.long.after_encode(live)
@@ -804,7 +828,7 @@ class Engine:
                 self.idle_task = None
 
     def _has_work(self) -> bool:
-        return any(s is not None and (s.wants_step() or s.prefill_queue) for s in self.rows)
+        return any(s is not None and (s.wants_step() or s.prefill_queue or s.due_insert()) for s in self.rows)
 
     def _drain(self, timeout: float) -> None:
         items = []
@@ -841,11 +865,25 @@ class Engine:
                     if s.caption_encoder is not None:
                         s.caption_encoder.push(pcm)
                     s.last_audio_at = item[3]
-                elif kind == 'insert':
+                elif kind in ('insert', 'read_help_result'):
+                    inline = kind == 'read_help_result'
+                    origin = item[5]
+                    if inline:
+                        s.expire_read_help(time.monotonic())
+                        if s.pending_read_help is None or s.pending_read_help[0] != origin:
+                            reason = 'new_user_turn' if s.spoken_turns.supersedes(origin) else 'no_pending_call'
+                            self._emit(s, [deferred_result(origin, s.f, reason)])
+                            continue
+                        s.pending_read_help = None
+                    elif item[2] == 'user':
+                        s.pending_read_help = None
+                        if s.inserts and s.inserts[0][-1]:
+                            old = s.inserts.popleft()
+                            self._emit(s, [deferred_result(old[6], s.f)])
                     if s.idle:
                         s.idle.inserted()
                     # After the frames whose audio came before it (as the single-session loop runs them first).
-                    if s.encoder is not None and not (s.idle and s.idle.paused):
+                    if not inline and s.encoder is not None and not (s.idle and s.idle.paused):
                         self.encoder.run([s.encoder])
                         self._stamp_frames(s)
                     ids = self.layout.message_ids(item[2], item[3])
@@ -856,8 +894,14 @@ class Engine:
                         if any(token in controls for token in speech):
                             raise ValueError('spoken result contains protocol control tokens')
                     final_result = item[2] == 'tool' and item[3].startswith(('result done', 'result failed'))
-                    s.inserts.append((s.frames_ready, ids, speech, final_result, item[2], item[3], item[5], item[6]))
-                    if item[5] is None:
+                    insert = (s.f if inline else s.frames_ready, ids, speech, final_result, item[2], item[3],
+                              origin, item[6], inline)
+                    if inline:
+                        # Read the lookup before consuming the audio queued while the browser answered.
+                        s.inserts.appendleft(insert)
+                    else:
+                        s.inserts.append(insert)
+                    if origin is None:
                         self._emit(s, [{'type': 'input.read', 'role': item[2], 'frame': s.f}])
                 elif kind == 'update':
                     _, _, tools, voice = item
@@ -938,12 +982,12 @@ class Engine:
         self._prefill_rr = (getattr(self, '_prefill_rr', -1) + 1) % len(pending)
         s = pending[self._prefill_rr]
         if not s.prefill_queue:
-            at, ids, speech, final_result, role, text, origin, respond = s.inserts.popleft()
+            at, ids, speech, final_result, role, text, origin, respond, _inline = s.inserts.popleft()
             if origin is not None:
                 if s.spoken_turns.supersedes(origin):
                     self._emit(s, [deferred_result(origin, s.f)])
                     return
-                self._emit(s, [{'type': 'input.read', 'role': role, 'frame': s.f}])
+                self._emit(s, [{'type': 'input.read', 'role': role, 'frame': s.f, 'tool_call_frame': origin}])
             if role == 'user':
                 s.last_reply_start = None
                 if respond:

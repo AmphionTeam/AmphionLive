@@ -55,6 +55,15 @@ export function hasSummary(card) {
   return Boolean(card.activity?.summary);
 }
 
+/** Accept a task's terminal event once for automatic speech, including one received before its first card update. */
+export function finishLocalTask(tasks, id) {
+  const task = tasks.get(id) ?? {};
+  if (task.resultSeen) return null;
+  Object.assign(task, {live: false, resultSeen: true});
+  tasks.set(id, task);
+  return task;
+}
+
 function paint(card) {
   const {steps = [], files = [], output = '', summary = ''} = card.activity;
   card.summary.textContent = summary;

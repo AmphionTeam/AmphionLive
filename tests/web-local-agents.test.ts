@@ -8,8 +8,17 @@ import {PassThrough} from 'node:stream';
 import {afterAll, beforeAll, describe, expect, it} from 'vitest';
 // @ts-expect-error: plain JavaScript
 import {createLocalAgents} from '../harness/hosts/web/local-agents.mjs';
+import {finishLocalTask} from '../harness/hosts/web/task-card.js';
 
 type Message = Record<string, any>;
+
+it('accepts one automatic voice result per local task, even when terminal events are replayed', () => {
+  const tasks = new Map<string, object>([['build', {title: 'Build a page', live: true}]]);
+  expect(finishLocalTask(tasks, 'build')).toMatchObject({title: 'Build a page', live: false});
+  expect(finishLocalTask(tasks, 'build')).toBeNull();
+  expect(finishLocalTask(tasks, 'side-question')).toMatchObject({live: false});
+  expect(finishLocalTask(tasks, 'side-question')).toBeNull();
+});
 
 /** A child process whose stdin lines go to `answer`, which writes records back with `send`. */
 class FakeChild extends EventEmitter {
