@@ -1,5 +1,7 @@
 import {icon} from './ui-icons.js';
 
+const GENERAL_FIXED_TIP_COUNT = 2;
+
 function labelledScene(iconName, en, zh) {
   const copy = ([title, description, ...tips]) => ({title, description, tips});
   return {icon: iconName, en: copy(en), zh: copy(zh)};
@@ -8,6 +10,8 @@ function labelledScene(iconName, en, zh) {
 export const SCENE_GUIDES = {
   normal: labelledScene('mic',
     ['General call', 'Ask a question or give the assistant a task',
+      'Please introduce yourself',
+      'What is a full-duplex model',
       'Plan a two-day weekend in Los Angeles with one museum and one outdoor stop.',
       'Check tomorrow’s weather in San Francisco. Will I need a jacket?',
       'Who finished in the top three at the latest Formula 1 Grand Prix?',
@@ -18,6 +22,8 @@ export const SCENE_GUIDES = {
       'Suggest a vegetarian dinner I can make in 30 minutes with chickpeas and spinach.',
       'Draft a short email asking to move a Monday meeting to Wednesday.'],
     ['普通通话', '提问，或交给助手一项任务',
+      '请介绍一下你自己',
+      '什么是全双工模型',
       '帮我规划洛杉矶两天周末行程，安排一个博物馆和一项户外活动。',
       '查一下旧金山明天的天气，需要带外套吗？',
       '最近一场 F1 大奖赛的前三名是谁？',
@@ -61,27 +67,13 @@ export const SCENE_GUIDES = {
       '怎样复现报告里的评测结果？']),
   'robot-yard': labelledScene('bot',
     ['Robot Yard', 'Guide the robot and avoid the guards',
-      'Move right three squares, then down two.',
-      'Where are the guards, and which one is closest?',
-      'What’s the goal of this level?',
-      'Tell me where the robot and the flag are.',
-      'Go to the flag using a path around the walls.',
-      'Move the robot to cell C4.',
-      'Find the key and go to it.',
-      'Check whether the door is locked.',
+      'Move right three squares',
       'Restart this level.',
-      'Switch to level three.'],
+      'Switch to level two.',
+      'Switch to the Voice Cloning scene.'],
     ['机器人仓库', '指挥机器人避开守卫',
-      '向右三格，再向下两格。',
-      '守卫都在哪儿？哪个离机器人最近？',
-      '这一关的目标是什么？',
-      '告诉我机器人和旗子分别在哪儿。',
-      '绕开墙，走到旗子那儿。',
-      '让机器人走到 C4。',
-      '找到钥匙，然后走过去。',
-      '看看门锁着没有。',
-      '重开这一关。',
-      '切到第三关。']),
+      '切换到声音克隆场景',
+      '切换到空白项目场景']),
   'voice-cloning': labelledScene('audio-lines',
     ['Voice Cloning', 'Try voices from the on-screen list',
       'Use the first voice on the list.',
@@ -93,7 +85,7 @@ export const SCENE_GUIDES = {
       'Keep the current voice and say “See you tomorrow.”'],
     ['声音克隆', '试用页面列表里的声音',
       '换成列表里的第一个声音。',
-      '用低沉男声从一数到五。',
+      '换成低沉男声',
       '我可以选哪些声音？',
       '列表里哪个是耳语？',
       '换成列表里的第六个声音。',
@@ -118,40 +110,35 @@ export const SCENE_GUIDES = {
       '做个调色板工具，显示每个色块的十六进制色值。']),
   order: labelledScene('phone',
     ['Restaurant ordering', 'Call a restaurant and order food',
-      'What’s on the menu?',
-      'Tell me the total before placing the order.',
-      'Which drinks are available, and how much are they?',
-      'What’s the least expensive main dish?',
-      'Do you have any vegetarian options on the menu?',
-      'Recommend a main and a drink that fit a twenty-dollar budget.',
-      'Can you make the dish you just recommended without onions?',
-      'Put together an order for two people and read it back before submitting.',
-      'Make that two instead of one, and tell me the updated total.',
-      'Remove the drink from the draft order and read the order back.'],
+      'Please tell me what you have on the menu.',
+      'What main dishes do you recommend?',
+      'I’d like to learn more about AmphionLive.',
+      'Switch to the Robot Yard scene.',
+      'Switch to the Blank Project scene.'],
     ['餐厅点餐', '打电话看菜单、下单',
-      '菜单上有什么？',
-      '下单前先告诉我总价。',
-      '有哪些饮料可选？各多少钱？',
-      '最便宜的主菜是什么？',
-      '菜单上有哪些素食选项？',
-      '二十美元以内，帮我搭配一份主菜和一杯饮料。',
-      '刚才推荐的那道菜能不放洋葱吗？',
-      '帮我们两个人搭配一份订单，提交前先复述一下。',
-      '刚才那份改成两份，再告诉我新的总价。',
-      '先把饮料从订单里去掉，再复述一下现在的订单。']),
+      '请告诉我你们店铺有什么',
+      '有什么主食推荐吗',
+      '我想了解更多关于 amphionlive 的更多内容',
+      '切换到机器人仓库场景',
+      '切换到空白项目场景']),
 };
 
+function withCodingTips(lang, examples) {
+  const {tips} = SCENE_GUIDES.normal[lang];
+  return [...tips.slice(0, GENERAL_FIXED_TIP_COUNT), ...examples, ...tips.slice(GENERAL_FIXED_TIP_COUNT)];
+}
+
 const generalTipsWithCoding = {
-  en: ["Please build me a game I can play. It's a snake game.", 'Build me a to-do list where I can check off tasks.',
-    ...SCENE_GUIDES.normal.en.tips],
-  zh: ['请帮我做一个能玩的游戏。我想玩贪吃蛇。', '帮我做一个待办清单，可以勾选已完成的任务。',
-    ...SCENE_GUIDES.normal.zh.tips],
+  en: withCodingTips('en', ["Please build me a game I can play. It's a snake game.", 'Build me a to-do list where I can check off tasks.']),
+  zh: withCodingTips('zh', ['请帮我做一个能玩的游戏。我想玩贪吃蛇。', '帮我做一个待办清单，可以勾选已完成的任务。']),
 };
 
 export function sceneGuide(id, lang, canBuild = false) {
   const guide = SCENE_GUIDES[id];
-  if (id === 'normal' && canBuild && guide[lang]) {
-    return {icon: guide.icon, ...guide[lang], tips: generalTipsWithCoding[lang]};
+  if (id === 'normal' && guide[lang]) {
+    const copy = guide[lang];
+    return {icon: guide.icon, ...copy, tips: canBuild ? generalTipsWithCoding[lang] : copy.tips,
+      fixedTipCount: GENERAL_FIXED_TIP_COUNT};
   }
   return guide && {icon: guide.icon, ...guide[lang]};
 }
@@ -283,13 +270,13 @@ export function mountSceneTips(root, lang) {
     paused = !paused;
     update();
   });
-  return (examples, currentCall) => {
+  return (examples, currentCall, fixedTipCount = 0) => {
     if (examples && examples === previousExamples && currentCall === previousCall) return;
     previousExamples = examples;
     previousCall = currentCall;
     tips = [...(examples ?? [])];
-    for (let i = tips.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+    for (let i = tips.length - 1; i > fixedTipCount; i--) {
+      const j = fixedTipCount + Math.floor(Math.random() * (i - fixedTipCount + 1));
       [tips[i], tips[j]] = [tips[j], tips[i]];
     }
     index = 0;

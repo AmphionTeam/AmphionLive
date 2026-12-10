@@ -27,6 +27,7 @@ import PAGE_TEXT from './locales/page.js';
 import APP_TEXT from './locales/app.js';
 import {configurePublicDemo, publicDemo, recordPublicEvent, timedDemo} from './public-demo.js';
 import {mountSceneMenu, mountSceneTips, sceneGuide} from './scene-picker.js';
+import {loadGreetingAudio, sceneGreeting} from './scene-greetings.js';
 import {loadReportSample, renderBenchmarks} from './info-report.js';
 import {createTrialLimit, FAREWELL_TIMEOUT_MS, TRIAL_FAREWELL, TRIAL_MS} from './trial-limit.js';
 
@@ -2406,11 +2407,31 @@ async function begin(current) {
   connect(current, credential);
 }
 
+function sendCallAudio(current, pcm) {
+  if (current.uplink) current.uplink.encode(pcm);
+  else current.session?.sendAudio(pcm);
+}
+
+function releaseOpeningAudio(current, spoken) {
+  const preroll = current.openingAudio;
+  current.openingAudio = undefined;
+  if (spoken && preroll) for (const pcm of preroll) sendCallAudio(current, pcm);
+}
+
+function sendRespondingText(current, ...args) {
+  const sent = current.session?.sendText(...args);
+  if (sent) releaseOpeningAudio(current, false);
+  return sent;
+}
+
 function wireAudio(current) {
   const {audio} = current;
   audio.onPcm = pcm => {
-    if (current.uplink) current.uplink.encode(pcm);
-    else current.session?.sendAudio(pcm);
+    const preroll = current.openingAudio;
+    if (!preroll) return sendCallAudio(current, pcm);
+    // The capture worklet emits 20 ms packets. Preserve the start of a spoken request.
+    preroll.push(pcm);
+    if (preroll.length > 8) preroll.shift();
   };
   audio.onLevel = rms => {
     if (call === current) orb.level(audio.muted ? 0 : rms, 'user');
@@ -2455,13 +2476,16 @@ function connect(current, credential) {
   }
   const workspace = publicDemo ? current.plan.target.workspace?.name ?? current.requestedProject : undefined;
   const aboutGreeting = current.plan.target.help && current.plan.greeting ? {about_greeting: current.promptLanguage} : {};
+  const welcome = current.plan.greeting && sceneGreeting(current.plan.target.workspace?.name, current.promptLanguage);
+  const welcomeAudio = welcome && loadGreetingAudio(welcome.file);
+  if (welcome) current.openingAudio ??= [];
   const session = new DuplexSession({url: url.href, credential, playbackEdits: true, inlineReadHelp: true,
     voice: cloning ? DEFAULT_VOICE : current.voice, mode: current.sessionMode, promptLanguage: current.promptLanguage,
     extras: Object.assign({decode: INTERRUPTION, ...(publicDemo ? {fourhz_preview_capable: true} : {}), ...(workspace ? {demo_workspace: workspace} : {}), ...aboutGreeting}, ...added.map(part => part.extras ?? {})), query: Object.assign({}, ...added.map(part => part.query ?? {})),
     voiceSample: cloning ? cloning.pcm : '',
     agentId: current.computer?.kind === 'local' ? undefined : current.computer?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
     memories: current.plan.memories, tools: current.tools, instructions: current.plan.instructions,
-    basePrompt: current.plan.basePrompt, withoutTools: current.plan.withoutTools, greeting: current.plan.greeting});
+    basePrompt: current.plan.basePrompt, withoutTools: current.plan.withoutTools, greeting: current.plan.greeting && !welcome});
   current.session = session;
   current.replyOpen = false;
   const mine = () => call === current && current.session === session;
@@ -2510,6 +2534,15 @@ function connect(current, credential) {
     else current.screen = 'talking';
     if (!current.switchedAt) setMuted(false); // a scene switch keeps the microphone as it was
     renderCallPrompt(current, info);
+    if (welcome) {
+      current.plan.greeting = false;
+      const spokeAt = current.lastSpokeAt;
+      void welcomeAudio.then(pcm => {
+        if (!pcm || !mine() || current.lastSpokeAt !== spokeAt || current.replyOpen) return;
+        current.audio.playGreeting(pcm);
+        addCaption('bot', welcome.text);
+      });
+    }
     // Websites and games can describe themselves when a running call changes scenes.
     if (current.opener) {
       // Answered, but a note to the agent on this computer: never attached to a hand-off (paste-refs.js).
@@ -2733,7 +2766,7 @@ function finishPublicTrial(current) {
   current.trialEnding = true;
   setMuted(true);
   current.trialEndTimer = setTimeout(() => call === current && endCall(''), FAREWELL_TIMEOUT_MS);
-  if (!current.session?.sendText(TRIAL_FAREWELL)) endCall('');
+  if (!sendRespondingText(current, TRIAL_FAREWELL)) endCall('');
 }
 
 function endCall(message, level = 'info') {
@@ -2901,7 +2934,8 @@ function restoreScene(saved) {
 function sceneOpener(plan) {
   const zh = plan.promptLanguage === 'zh';
   const workspace = plan.target.workspace;
-  if (plan.service || !workspace || !(workspace.game || workspace.pages?.length)) return '';
+  if (plan.service || !workspace || sceneGreeting(workspace.name, plan.promptLanguage)
+      || !(workspace.game || workspace.pages?.length)) return '';
   const title = spokenTitle(workspace);
   if (workspace.game) {
     // What the user can do there, in the scene's own words (Robot Yard: where to send the robot; Voice Cloning:
@@ -2933,7 +2967,7 @@ function swapScene(current, plan) {
     controlApi?.call('POST', `/control/agents/calls/${encodeURIComponent(current.localCall)}/end`, {}).catch(() => undefined);
     current.localCall = undefined;
   }
-  plan.greeting = Boolean(plan.target.help); // About uses the connection greeting on entry
+  plan.greeting = Boolean(plan.target.help || sceneGreeting(plan.target.workspace?.name, plan.promptLanguage));
   current.opener = sceneOpener(plan);
   Object.assign(current, {mode: plan.callMode, agent: plan.agent, service: plan.service, plan, planKey: planKey(plan),
     label: targetLabel(plan.target), pageToolsOnly: plan.pageToolsOnly, appTools: plan.appTools, tools: plan.tools,
@@ -2941,7 +2975,7 @@ function swapScene(current, plan) {
     confirms: [], replyOpen: false, attempt: 0, queuedSince: 0, switchedAt: Date.now(), switchRetries: 0,
     lastClientTool: undefined, appTurnAt: undefined, appCalls: 0, gameTurnAt: undefined, lastDelegate: undefined,
     localTask: undefined, localTasks: undefined, heldResults: undefined, userSaidAt: undefined, modelTurnAt: undefined, localLive: false, localStep: undefined, localNote: undefined, deliveredTexts: undefined,
-    lastSiteQuestion: undefined, lastUserText: undefined, serviceBackend: undefined});
+    lastSiteQuestion: undefined, lastUserText: undefined, serviceBackend: undefined, openingAudio: undefined});
   current.voiceWait?.settle(false);
   current.pasteWait?.end();
   finishBot(current);
@@ -3092,11 +3126,11 @@ function releaseAttachments(current, send = true) {
 const LONG_TEXT_FOR_MODEL = 300;
 function sendUserText(current, text) {
   const session = current.session;
-  if (current.computer?.kind !== 'local' || text.length <= LONG_TEXT_FOR_MODEL) return session.sendText(text);
+  if (current.computer?.kind !== 'local' || text.length <= LONG_TEXT_FOR_MODEL) return sendRespondingText(current, text);
   const n = (session.userTexts?.length ?? 0) + 1;
   const lines = text.split('\n');
   const lead = lines[0].length > 200 ? `${lines[0].slice(0, 200).trimEnd()}…` : lines[0];
-  return session.sendText(text, {modelText: `${lead}\n[Long paste #${n}: ${text.length} characters, ${lines.length} lines, `
+  return sendRespondingText(current, text, {modelText: `${lead}\n[Long paste #${n}: ${text.length} characters, ${lines.length} lines, `
     + `shown here only in part. Your background agent gets all of it with your hand-off: refer to it as [paste #${n}], `
     + 'never copy it out.]'});
 }
@@ -3117,7 +3151,8 @@ function resetTalking() {
 function renderSceneTips() {
   const scene = call?.plan.target.help ? 'about' : call?.service?.kind ?? call?.plan.target.workspace?.name ?? 'normal';
   $('sceneTip').classList.toggle('scene-tip-centered', scene === 'normal');
-  showTips(call && sceneTipsOn ? sceneGuide(scene, promptLanguageChoice(), Boolean(call.computer))?.tips : undefined, call);
+  const guide = call && sceneTipsOn ? sceneGuide(scene, promptLanguageChoice(), Boolean(call.computer)) : undefined;
+  showTips(guide?.tips, call, guide?.fixedTipCount);
 }
 
 /** The parts of the call view that follow its scene, drawn again when the call moves to another (switchScene). */
@@ -3236,6 +3271,7 @@ function noteVoice(current, rms) {
   if (call !== current || !current.readyAt) return;
   const now = Date.now();
   if (rms > VOICE_RMS) {
+    if (current.openingAudio && current.session?.ready) releaseOpeningAudio(current, true);
     if (!current.voiceMs) current.voiceStartAt = now;
     current.voiceMs = (current.voiceMs ?? 0) + 50;
     current.lastVoiceAt = now;
@@ -3438,6 +3474,14 @@ function tickTalking(current) {
 
 const TASK_STATUS = {running: tr('tasksTab.running'), needs_confirm: tr('tasks.waitingConfirm'), done: tr('task.done'), failed: tr('task.failed'), stopped: tr('task.stopped')};
 
+function showCompletedPreview(current, card) {
+  if (call !== current || card.status !== 'done' || !card.previewed || card.previewForegrounded || !preview.active) return;
+  card.previewForegrounded = true;
+  selectPane($('callPreview'), 'preview', preview, $('callTabs'));
+  setPreviewMode(true);
+  if (view !== 'talking') show('talking');
+}
+
 /** Open the first page of a call project as soon as the preview service can serve it. */
 async function watchCallProject(current, card, files) {
   if (current.agent?.callProject) return;
@@ -3468,6 +3512,7 @@ async function watchCallProject(current, card, files) {
         };
         open();
         card.previewed = true;
+        showCompletedPreview(current, card);
         const reopen = node('button', 'task-more', tr('preview.show'));
         reopen.type = 'button';
         reopen.addEventListener('click', open);
@@ -3596,6 +3641,7 @@ function renderTask(current, t) {
     setPreviewMode(true);
     toast(tr('preview.opened'));
   }
+  showCompletedPreview(current, card);
 }
 
 const PAGE_TOOL_NAMES = new Set(['show_page', 'read_page', 'search_site']);
@@ -4935,7 +4981,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v135';
+const WEB_VERSION = 'v137';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

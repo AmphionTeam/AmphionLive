@@ -7,6 +7,7 @@ const app = readFileSync(new URL('../harness/hosts/web/app.js', import.meta.url)
 const submitStart = app.indexOf("  $('textForm').addEventListener('submit'");
 const submit = app.slice(submitStart, app.indexOf('\n  });', submitStart) + '\n  });'.length);
 const release = app.slice(app.indexOf('function releaseAttachments('), app.indexOf('function resetTalking()'));
+const openingAudio = app.slice(app.indexOf('function sendCallAudio('), app.indexOf('function wireAudio('));
 function page(computer = false) {
   const sendText = vi.fn(() => true);
   const call = {session: {ready: true, sendText}, userCaptions: true, computer, replyOpen: false, lastVoiceAt: 0, finalCaptionAt: 0};
@@ -22,7 +23,7 @@ function page(computer = false) {
       labels.push(label);
       return {head: {firstChild: label}, el: {classList: {add: vi.fn()}}};
     }};
-  runInNewContext(release + '\n' + submit + '\nthis.release = (send = true) => releaseAttachments(call, send);', state);
+  runInNewContext(openingAudio + release + '\n' + submit + '\nthis.release = (send = true) => releaseAttachments(call, send);', state);
   return {call, labels, sendText, openAudioPath, release: state.release, paste: (text: string) => {
     input.value = text;
     form.dispatchEvent(new Event('submit'));
