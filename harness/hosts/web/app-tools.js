@@ -16,7 +16,7 @@ const SETTINGS = ['voice', 'scene'];
 export const APP_TOOL_NAMES = new Set(['open_view', 'get_settings', 'change_setting', 'read_help']);
 
 const help = {en: messages(HELP_TEXT, 'en'), zh: messages(HELP_TEXT, 'zh-CN')};
-const ABOUT_OPEN_DESCRIPTION = ' After opening About, give the short introduction from the say field.';
+const ABOUT_OPEN_DESCRIPTION = ' After opening About (关于), give the short introduction from the say field.';
 
 /** One Help entry in the user's language, including the longer answer used in a call. */
 export function helpEntry(topic, lang = 'en') {

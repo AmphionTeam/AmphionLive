@@ -23,7 +23,7 @@ export const SCENE_GUIDES = {
       'Draft a short email asking to move a Monday meeting to Wednesday.'],
     ['普通通话', '提问，或交给助手一项任务',
       '请介绍一下你自己',
-      '请打开关于页面',
+      '请打开 AmphionLive 的关于页面',
       '帮我规划洛杉矶两天周末行程，安排一个博物馆和一项户外活动。',
       '查一下旧金山明天的天气，需要带外套吗？',
       '最近一场 F1 大奖赛的前三名是谁？',
