@@ -232,11 +232,17 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(runtime.task_update(link, card), request["arguments"]["text"])
             late = {"type": "input.text", "text": "progress\nEditing", "conversation": context}
             self.assertFalse(runtime.accept_agent_frame(link, late))
+            self.assertEqual(runtime.agent_voice_input(link, late, late["text"])["agent_event"],
+                             {"call_id": context["call_id"], "kind": "progress"})
             result = {"type": "input.text", "text": "result done\n" + task_id,
                       "conversation": context, "tool_call_frame": 999}
             self.assertTrue(runtime.accept_agent_frame(link, result))
             self.assertEqual(runtime.tool_input_origin(link, result), request["frame"])
             self.assertEqual(runtime.agent_input(link, result["text"]), result["text"])
+            self.assertEqual(runtime.agent_voice_input(link, result, result["text"])["agent_event"],
+                             {"call_id": context["call_id"], "kind": "result"})
+            self.assertNotIn("agent_event", runtime.agent_voice_input(
+                link, {**result, "conversation": {**context, "turn_id": -1}}, result["text"]))
             self.assertFalse(runtime.accept_agent_frame(link, result))
         self.assertEqual(link.outstanding, 0)
 

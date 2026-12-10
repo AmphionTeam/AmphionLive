@@ -205,6 +205,24 @@ class ConversationRuntime:
         record = link.call_records[frame["conversation"]["call_id"]]
         return record.get("model_frame")
 
+    @staticmethod
+    def agent_voice_input(link, frame, text):
+        """Forward progress and results with their validated delegation identity."""
+        payload = {"type": "input.text", "role": "tool", "text": text}
+        context = frame.get("conversation")
+        if link.policy_mode != "model_native" or not isinstance(context, dict):
+            return payload
+        call_id = context.get("call_id")
+        record = link.call_records.get(call_id) if isinstance(call_id, str) else None
+        if not record or not record["delegate"] or context != record["context"]:
+            return payload
+        status = text.partition("\n")[0]
+        if status == "progress":
+            payload["agent_event"] = {"call_id": call_id, "kind": "progress"}
+        elif status.startswith("result "):
+            payload["agent_event"] = {"call_id": call_id, "kind": "result"}
+        return payload
+
     def agent_input(self, link, text):
         if link.agent.credential and link.agent.credential[0] == "hosted":
             if not text.startswith("result "):

@@ -16,12 +16,26 @@ been quiet for ``answer_wait_s`` (the forced reply and forced result delays toge
 """
 from __future__ import annotations
 
+from threading import Event
+
 import numpy as np
 
 from amphionlive1.speech import SpeechBlocks, listening, talking_over
 
 # Marker before a result released after the user's newer turn was answered (--held-result-marker).
 EARLIER_REQUEST_MARKER = '(this answers the user\'s earlier request)'
+
+
+def agent_event(frame) -> tuple[str, str] | None:
+    event = frame.get('agent_event')
+    if event is None:
+        return None
+    if frame.get('role') != 'tool' or not isinstance(event, dict):
+        raise ValueError('invalid agent_event')
+    call_id, kind = event.get('call_id'), event.get('kind')
+    if not isinstance(call_id, str) or not call_id or kind not in ('progress', 'result'):
+        raise ValueError('invalid agent_event')
+    return call_id, kind
 
 
 def add_tool_hold_argument(parser):
@@ -73,6 +87,7 @@ class ToolHold:
         self.last_voice = None
         self.held: list = []
         self.held_since = None
+        self.agent_results: dict[str, Event] = {}
         # Turn rule (until_answered): times are on the caller's clock, like ``now`` everywhere here.
         self.until_answered = until_answered
         self.min_turn = min_turn_ms / 1000
@@ -144,7 +159,25 @@ class ToolHold:
         return self.until_answered and self.turn_at is not None
 
     # -- tool events ---------------------------------------------------------------------------------------------
-    def offer(self, item, now: float) -> bool:
+    def accept_agent_event(self, event: tuple[str, str] | None) -> tuple[bool, Event | None]:
+        """Accept a result once and invalidate any unread progress for the same call.
+
+        The voice worker also uses the event to check progress that already left this hold.
+        """
+        if event is None:
+            return True, None
+        call_id, kind = event
+        completed = self.agent_results.get(call_id)
+        if completed is None:
+            self.agent_results[call_id] = completed = Event()
+        if completed.is_set():
+            return False, None
+        if kind == 'result':
+            completed.set()
+            return True, None
+        return True, completed
+
+    def offer(self, item, now: float, progress_cancelled: Event | None = None) -> bool:
         """True when ``item`` must wait; it then comes back from ``release``."""
         turn = self.unanswered()
         if not self.held and not self.speaking(now) and not turn:
@@ -155,7 +188,7 @@ class ToolHold:
             self.turn_held = True
             self.log.append({'type': 'tool.held', 'reason': 'unanswered_turn',
                              'turn_age_s': round(now - self.turn_at, 3)})
-        self.held.append(item)
+        self.held.append((item, progress_cancelled))
         return True
 
     def release(self, now: float) -> list:
@@ -181,7 +214,8 @@ class ToolHold:
             else:
                 return []
             self._answered(now, why)
-        items, self.held, held_since = self.held, [], self.held_since
+        held, self.held, held_since = self.held, [], self.held_since
+        items = [item for item, cancelled in held if cancelled is None or not cancelled.is_set()]
         self.held_since = None
         if self.turn_held:
             self.turn_held = False

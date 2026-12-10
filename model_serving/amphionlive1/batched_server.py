@@ -75,7 +75,7 @@ from amphionlive1.engine import MODES
 from amphionlive1.long_session import add_long_arguments
 from amphionlive1.pcm_ingress import PcmIngress
 from amphionlive1.recording import CallRecorder, recording_health, record_name, source_commit
-from amphionlive1.tool_hold import add_tool_hold_argument, hold_for_session
+from amphionlive1.tool_hold import add_tool_hold_argument, agent_event, hold_for_session
 from amphionlive1.tool_turn import tool_origin
 from amphionlive1.voice_clone import save_voice_sample
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
@@ -459,6 +459,7 @@ class BatchedServer:
                                       **({'audio_prime_ms': 100} if getattr(self.args, 'talker_run_ahead_ms', 0) and self.talker is not None
                                          else {}),
                                       'result_speech': True,
+                                      'agent_event_queue': True,
                                       'hold_result_until_turn_answered': hold.until_answered,
                                       'inline_read_help': inline_read_help,
                                       'session_update': self.updates(mode),
@@ -551,7 +552,10 @@ class BatchedServer:
                                    or not 0 < len(spoken) <= 600 or not text.startswith('result ')):
             raise ValueError('invalid spoken tool result')
         origin = tool_origin(frame)
-        item = (role, text, spoken, origin, role == 'user' and frame.get('respond') is True)
+        accepted, progress_cancelled = hold.accept_agent_event(agent_event(frame))
+        if not accepted:
+            return
+        item = (role, text, spoken, origin, role == 'user' and frame.get('respond') is True, progress_cancelled)
         if role == 'tool' and frame.get('inline_read_help') is True:
             # The engine matches the call and can discard a late or duplicate lookup before reading any tokens.
             if inline_read_help and origin is not None and spoken is None:
@@ -559,7 +563,7 @@ class BatchedServer:
             return
         if role == 'user':
             hold.user_turn(now)
-        if role != 'tool' or not hold.offer(item, now):
+        if role != 'tool' or not hold.offer(item, now, progress_cancelled):
             self.engine.insert(sid, *item)
 
     def open_recorder(self, first: dict, sid: int, mode: str, reference, overrides: dict, session):

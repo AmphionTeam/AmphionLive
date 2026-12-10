@@ -706,10 +706,11 @@ class Engine:
         self.inbox.put(('audio', sid, pcm, time.time()))
 
     def insert(self, sid: int, role: str, text: str, spoken: Optional[str] = None,
-               tool_call_frame: Optional[int] = None, respond: bool = False, *,
+               tool_call_frame: Optional[int] = None, respond: bool = False,
+               progress_cancelled: Optional[threading.Event] = None, *,
                inline_read_help: bool = False) -> None:
         kind = 'read_help_result' if inline_read_help else 'insert'
-        self.inbox.put((kind, sid, role, text, spoken, tool_call_frame, respond))
+        self.inbox.put((kind, sid, role, text, spoken, tool_call_frame, respond, progress_cancelled))
 
     def update(self, sid: int, tools=None, voice: Optional[tuple[str, str]] = None) -> None:
         """session.update, checked by the server: ``tools`` a ``layout.SessionTools`` (the call's own tools from
@@ -868,6 +869,10 @@ class Engine:
                 elif kind in ('insert', 'read_help_result'):
                     inline = kind == 'read_help_result'
                     origin = item[5]
+                    progress_cancelled = item[7]
+                    if progress_cancelled is not None and progress_cancelled.is_set():
+                        self._emit(s, [deferred_result(origin, s.f, 'agent_progress_superseded')])
+                        continue
                     if inline:
                         s.expire_read_help(time.monotonic())
                         if s.pending_read_help is None or s.pending_read_help[0] != origin:
@@ -895,7 +900,7 @@ class Engine:
                             raise ValueError('spoken result contains protocol control tokens')
                     final_result = item[2] == 'tool' and item[3].startswith(('result done', 'result failed'))
                     insert = (s.f if inline else s.frames_ready, ids, speech, final_result, item[2], item[3],
-                              origin, item[6], inline)
+                              origin, item[6], progress_cancelled, inline)
                     if inline:
                         # Read the lookup before consuming the audio queued while the browser answered.
                         s.inserts.appendleft(insert)
@@ -982,7 +987,10 @@ class Engine:
         self._prefill_rr = (getattr(self, '_prefill_rr', -1) + 1) % len(pending)
         s = pending[self._prefill_rr]
         if not s.prefill_queue:
-            at, ids, speech, final_result, role, text, origin, respond, _inline = s.inserts.popleft()
+            at, ids, speech, final_result, role, text, origin, respond, progress_cancelled, _inline = s.inserts.popleft()
+            if progress_cancelled is not None and progress_cancelled.is_set():
+                self._emit(s, [deferred_result(origin, s.f, 'agent_progress_superseded')])
+                return
             if origin is not None:
                 if s.spoken_turns.supersedes(origin):
                     self._emit(s, [deferred_result(origin, s.f)])
