@@ -67,7 +67,8 @@ jobs:
       - run: claude plugin test harness/hosts/claude-code/plugin
 
   sidecar:
-    runs-on: ubuntu-latest
+    # Use the same runner OS as the Linux sidecar release workflow.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libpulse-dev cmake pkg-config
