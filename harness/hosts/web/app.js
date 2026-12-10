@@ -3866,6 +3866,7 @@ async function runPageAppTool(current, session, frame) {
     }
     result = runAppTool(request, appToolApi, {
       settingsLocked: publicDemo, canResetVoice: current.agent?.workspace === 'voice-cloning',
+      language: current.promptLanguage,
     });
   } catch (error) {
     result = {ok: false, error: error.message};
@@ -4981,7 +4982,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v137';
+const WEB_VERSION = 'v138';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

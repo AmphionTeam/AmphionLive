@@ -16,6 +16,7 @@ const SETTINGS = ['voice', 'scene'];
 export const APP_TOOL_NAMES = new Set(['open_view', 'get_settings', 'change_setting', 'read_help']);
 
 const help = {en: messages(HELP_TEXT, 'en'), zh: messages(HELP_TEXT, 'zh-CN')};
+const ABOUT_OPEN_DESCRIPTION = ' After opening About, give the short introduction from the say field.';
 
 /** One Help entry in the user's language, including the longer answer used in a call. */
 export function helpEntry(topic, lang = 'en') {
@@ -35,7 +36,7 @@ export function appSessionTools({voices, scenes, help = false, settingsLocked = 
   if (settingsLocked) {
     const tools = [
       {name: 'open_view', description: 'When the user asks to open a page, open Chat, Scenes or About without ending the call. '
-        + 'Both about and help open the About page.',
+        + 'Both about and help open the About page.' + ABOUT_OPEN_DESCRIPTION,
         parameters: {type: 'object', additionalProperties: false, required: ['view'], properties: {
           view: {type: 'string', enum: VIEWS.filter(view => view !== 'settings')}}}},
       {name: 'change_setting', description: 'Move the call to another scene when the user asks to go there. '
@@ -53,7 +54,8 @@ export function appSessionTools({voices, scenes, help = false, settingsLocked = 
       + 'workspace (the Scenes page, 场景: what a call starts with), settings (section frontend, the audio front end: voice '
       + 'model, voice, audio; backend, the agent backend: the agent that does delegated work and how to install it; '
       + 'account: keys, call history, devices), or about (the About page, also called help). '
-      + 'The call goes on while another part is open. Use it when the user asks to go to, open or show one of them.',
+      + 'The call goes on while another part is open. Use it when the user asks to go to, open or show one of them.'
+      + ABOUT_OPEN_DESCRIPTION,
     parameters: {type: 'object', additionalProperties: false, required: ['view'], properties: {
       view: {type: 'string', enum: VIEWS}, section: {type: 'string', enum: SETTINGS_SECTIONS, description: 'settings only'}}}},
     {name: 'get_settings', description: 'Read the current settings and state of the app: voice, scene, delegation and '
@@ -131,7 +133,7 @@ const falsy = value => ['off', 'false', '0', 'no', 'disable', 'disabled'].includ
  *   open(view, section), settings(), change(name, value) -> {note?} | {error}, preview(on) -> {error?}, showHelp(topic),
  *   scenes() -> [{scene, title, about}]
  */
-export function runAppTool(frame, app, {settingsLocked = false, canResetVoice = false} = {}) {
+export function runAppTool(frame, app, {settingsLocked = false, canResetVoice = false, language = 'en'} = {}) {
   if (!APP_TOOL_NAMES.has(frame.name)) return undefined;
   const args = frame.arguments ?? {};
   const resetsVoice = canResetVoice && args.name === 'voice' && String(args.value ?? '').trim() === 'default';
@@ -144,7 +146,9 @@ export function runAppTool(frame, app, {settingsLocked = false, canResetVoice = 
       const view = args.view === 'about' ? 'help' : args.view;
       const section = view === 'settings' && SETTINGS_SECTIONS.includes(args.section) ? args.section : undefined;
       app.open(view, section);
-      return {ok: true, opened: section ? `settings/${section}` : args.view};
+      const opened = section ? `settings/${section}` : args.view;
+      return view === 'help' ? {ok: true, opened, say: help[language === 'zh' ? 'zh' : 'en']('overview.opening')}
+        : {ok: true, opened};
     }
     case 'get_settings':
       return {ok: true, ...app.settings()};
