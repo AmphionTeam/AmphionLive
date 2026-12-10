@@ -67,11 +67,24 @@ jobs:
       - run: claude plugin test harness/hosts/claude-code/plugin
 
   sidecar:
-    # Use the same runner OS as the Linux sidecar release workflow.
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libpulse-dev cmake pkg-config
+      - name: Install audio build dependencies
+        run: |
+          . /etc/os-release
+          # Some runner images leave only a third-party APT repository configured.
+          sources="$RUNNER_TEMP/sidecar-ubuntu.sources"
+          cat > "$sources" <<EOF
+          Types: deb
+          URIs: https://archive.ubuntu.com/ubuntu/
+          Suites: ${VERSION_CODENAME} ${VERSION_CODENAME}-updates ${VERSION_CODENAME}-security
+          Components: main universe
+          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+          EOF
+          apt_options=(-o "Dir::Etc::sourcelist=$sources" -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${apt_options[@]}" update
+          sudo apt-get "${apt_options[@]}" install -y libasound2-dev libpulse-dev cmake pkg-config
       # Builds and tests the audio engine against the committed Cargo.lock, which release
       # builds otherwise check only when a version is tagged.
       - run: cargo test --locked
