@@ -64,8 +64,7 @@ On every other page the orb glides into the bottom-right corner:
 
 In preview mode the orb sits in the page's corner. While the audio front end cannot be reached,
 the orb is grey and a single **Audio front end not ready** pill appears in the corner. Tapping
-the pill checks again and opens the settings where it can be fixed: the model server here, or
-the server address.
+the pill checks again and opens the audio front end settings.
 
 When a workspace has a page, or the backend builds one, the call switches to preview mode:
 the page fills the call area with the conversation in a column on its right, and the
@@ -168,7 +167,8 @@ from its **API** page.
 2. Choose **Another address…**, paste the WebSocket URL, then paste the SK in
    **Authorization key** and save. A blank key keeps the saved key for the same URL.
 3. Start a conversation. The standalone server stores the connection in a private local file
-   and supplies the key to the selected server.
+   and supplies the key to the selected server. The **Model** card is where you change this
+   address in the local browser.
 
 Use the **Local setup** link to apply the connection to terminal hosts. When those hosts use
 AmphionLive, Local setup stores their key in `~/.config/livecode/.env` as

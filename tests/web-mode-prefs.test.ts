@@ -61,6 +61,18 @@ describe('mode-prefs', () => {
     expect([...pref.values]).toEqual(before);
   });
 
+  it('uses the standalone Web proxy even with a saved browser address override', () => {
+    const app = readFileSync(resolve(__dirname, '../harness/hosts/web/app.js'), 'utf8');
+    const definition = app.match(/function serverUrl\(\) \{[\s\S]*?\n\}/)?.[0];
+    expect(definition).toBeDefined();
+    const choose = new Function('methods', 'publicDemo', 'pref', 'PREFS', 'location', 'defaultServerUrl',
+      `${definition}\nreturn serverUrl();`);
+    const pref = store({server: 'wss://voice.example/api/preview/voice'});
+    const pageUrl = () => 'ws://localhost:8790/';
+    expect(choose({local: true}, false, pref, {server: 'server'}, {}, pageUrl)).toBe(pageUrl());
+    expect(choose({local: false}, false, pref, {server: 'server'}, {}, pageUrl)).toBe(pref.get('server'));
+  });
+
   it('is the only writer of the mode in app.js, and only for explicit choices', () => {
     const app = readFileSync(resolve(__dirname, '../harness/hosts/web/app.js'), 'utf8');
     const setMode = app.slice(

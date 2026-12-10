@@ -522,6 +522,7 @@ async function setupControl() {
 }
 
 function applyMethods() {
+  $('serverAddressSetting').hidden = publicDemo || methods.local;
   $('feishu').hidden = !methods.feishu;
   $('feishu').dataset.soon = String(!methods.feishu);
   $('feishuLabel').textContent = tr('login.feishu');
@@ -1747,8 +1748,7 @@ async function refreshStatus() {
 
 /**
  * While the audio front end cannot be reached, one pill in the bottom-right corner says so. Tapping it checks again
- * and opens the front end's settings where it can be fixed: the model server on this computer (本机配置), else the
- * server address.
+ * and opens the model settings on the local page or the server address on a hosted page.
  */
 function renderSuggestions() {
   const box = $('suggestions');
@@ -1763,7 +1763,10 @@ function renderSuggestions() {
   pill.addEventListener('click', () => {
     openTokens('frontend');
     refreshStatus();
-    if (controlOk) return $('controlFrontend').scrollIntoView({block: 'start'});
+    if (methods.local) {
+      $('frontendModels').querySelector('[data-card="amphionlive"] .model-pick')?.focus();
+      return;
+    }
     const advanced = $('server').closest('details');
     if (advanced) advanced.open = true;
     $('server').focus();
@@ -2041,7 +2044,8 @@ function wantOpus() {
 }
 
 function serverUrl() {
-  if (publicDemo) return defaultServerUrl(location);
+  // The standalone host owns the model address and supplies its SK on the browser's behalf.
+  if (publicDemo || methods.local) return defaultServerUrl(location);
   const typed = pref.get(PREFS.server);
   if (!typed) return defaultServerUrl(location);
   try {
