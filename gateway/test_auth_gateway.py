@@ -2050,6 +2050,37 @@ class WaitingVoiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(sent), count)
         bridge.runtime.close(link)
 
+    async def test_native_delegate_repeat_uses_utterance_onset(self):
+        from livecode_conversation.config import RoutingConfig
+        bridge, conn, link, sent = self.make_link()
+        bridge.runtime.config = RoutingConfig("legacy", users={"test": "model_native"}, native_guards=True)
+        bridge.runtime.configure(link)
+        request = "查询广州今天的天气"
+
+        async def delegate(frame, text):
+            return await bridge.from_model(link, {"type": "tool_call", "name": "delegate", "frame": frame,
+                                                  "arguments": {"kind": "task", "text": text}})
+
+        async def finish_latest():
+            await bridge.from_agent(conn, json.dumps({"type": "input.text", "role": "tool", "session_id": link.session_id,
+                "text": "result done\n广州多云", "conversation": sent[-1]["conversation"]}))
+
+        link.user_speech({"delta": "查一下广州", "final": False})
+        self.assertTrue(await delegate(1, request))
+        await finish_latest()
+        link.user_speech({"delta": "今天的天气", "final": False})
+        self.assertIs(await delegate(2, request), False)
+        self.assertTrue(await delegate(3, "换算 100 美元为人民币"))
+        await finish_latest()
+        link.user_speech({"text": "查一下广州今天的天气", "final": True})
+        self.assertIs(await delegate(4, request), False)
+        link.user_speech({"delta": "广州天气再查一下", "final": False})
+        self.assertTrue(await delegate(5, request))
+        await finish_latest()
+        bridge.runtime.typed(link, "请重新查询广州天气")
+        self.assertTrue(await delegate(6, request))
+        bridge.runtime.close(link)
+
     async def test_unanswered_direct_turn_retries_original_text_once_without_agent_task(self):
         bridge, _, link, sent = self.make_link()
         final = {"text": "你是谁", "final": True}
