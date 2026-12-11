@@ -189,6 +189,49 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(link.waiting_active)
         self.assertEqual(agent[0]["conversation"]["origin"], "model")
 
+    async def test_native_dedupes_only_completed_repeats_in_the_same_known_utterance(self):
+        runtime, link, agent, _, _, _ = self.make()
+        task = "读取 README.md"
+
+        async def emit(frame, text=task):
+            return await runtime.from_model(link, self.call(text, frame=frame))
+
+        def complete(call, status="done"):
+            result = {"type": "input.text", "role": "tool", "text": f"result {status}\nFile result",
+                      "conversation": call["conversation"]}
+            self.assertTrue(runtime.accept_agent_frame(link, result))
+            runtime.agent_input(link, result["text"])
+
+        link.user_speech({"delta": "请读取", "final": False})
+        first = await emit(1)
+        # Pending work can still be joined by the Agent.
+        self.assertTrue(await emit(2))
+        complete(first)
+        link.user_speech({"delta": "README.md", "final": False})
+        self.assertFalse(await emit(3))
+        self.assertTrue(await emit(4, "列出目录"))
+        self.final(runtime, link, "请读取 README.md")
+        self.assertFalse(await emit(5))
+
+        link.user_speech({"delta": "再读一次", "final": False})
+        retried = await emit(6)
+        complete(retried, "failed")
+        succeeded = await emit(7)
+        complete(succeeded)
+        self.assertFalse(await emit(8))
+
+        runtime.typed(link, "请再读一次 README.md")
+        self.assertTrue(await emit(9))
+        self.assertEqual(len(agent), 6)
+
+    async def test_native_cannot_infer_same_utterance_without_any_user_input_signal(self):
+        runtime, link, agent, _, _, _ = self.make()
+        first = await runtime.from_model(link, self.call(frame=1))
+        self.assertTrue(runtime.accept_agent_frame(link, {"type": "input.text", "text": "result done",
+                                                        "conversation": first["conversation"]}))
+        self.assertTrue(await runtime.from_model(link, self.call(frame=2)))
+        self.assertEqual(len(agent), 2)
+
     async def test_native_asr_never_injects_text_or_starts_a_silence_retry(self):
         runtime, link, agent, _, model, _ = self.make()
         link.reply_timeout = 0

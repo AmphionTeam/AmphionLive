@@ -4,7 +4,7 @@ import {AudioIO, audioSupport} from './audio.js';
 import {OpusDownlink, OpusUplink, opusSupported} from './opus.js';
 import {Auth} from './auth.js';
 import {ORB_LOOKS, Orb} from './orb.js';
-import {APP_TOOL_NAMES, HELP_TOPICS, appSessionTools, guessScene, helpEntry, helpIndex, runAppTool, sceneName} from './app-tools.js';
+import {APP_TOOL_NAMES, FOURHZ_SCENE_ALIASES, HELP_TOPICS, appSessionTools, guessScene, helpEntry, helpIndex, runAppTool, sceneName} from './app-tools.js';
 import {AdminView} from './admin.js';
 import {MemoryView} from './memory.js';
 import {CALLS_PATH, callRoute, MyCallsView} from './my-calls.js';
@@ -2284,6 +2284,11 @@ function sessionPlan(target = selectedTarget()) {
     instructions: '', basePrompt: true, withoutTools: offline ? ['delegate'] : [], promptLanguage, greeting: true};
   if (target.help && tools.some(tool => tool.name === 'read_help')) plan.memories.push(helpContext(promptLanguage));
   if (plan.sessionMode === 'delegation') plan.memories.push(SUBMITTED_TEXT_RULE[promptLanguage]);
+  if (tools.some(tool => tool.name === 'change_setting')) {
+    plan.memories.push(promptLanguage === 'zh'
+      ? '用户要求切换到已有场景（含网站、游戏或普通通话）时，直接调用 change_setting，name 填 scene，value 填场景 ID。'
+      : 'When asked to switch to an existing scene, including a website, game or plain call, call change_setting with name scene and the scene ID as value.');
+  }
   plan.memories = [...plan.memories, ...sessionHooks.flatMap(hook => hook(plan)?.memories ?? [])];
   if (computer && tools.length && methods.local) {
     plan.memories.push('When a local agent is connected, it can work with the user’s files, projects and authorized apps.');
@@ -2598,8 +2603,6 @@ function connect(current, credential) {
     if (!mine()) return;
     current.replyOpen = reason === 'next_reply' || reason === 'context_limit';
     if (current.trialFarewellStarted && !current.replyOpen && reason !== 'yield') current.trialFarewellDoneAt = Date.now();
-    if (reason === 'session_end') releaseAttachments(current, false);
-    else if (current.pendingText?.length) releaseAttachments(current);
     if (reason === 'yield') interruptBot(current);
     finishBot(current);
     // The line stays on the page a little after it is said, then clears.
@@ -2610,10 +2613,6 @@ function connect(current, credential) {
   });
   session.on('user.text', ({delta, final, text}) => {
     if (!mine()) return;
-    if (final) {
-      current.finalCaptionAt = Date.now();
-      if (current.pendingText?.length) releaseAttachments(current);
-    }
     if (current.pageToolsOnly && final && text) current.lastSiteQuestion = text;
     if (final && text) {
       current.lastUserText = text;
@@ -2636,7 +2635,6 @@ function connect(current, credential) {
   session.on('session.continued', ({reason}) => {
     if (!mine()) return;
     current.replyOpen = false;
-    if (current.pendingText?.length) releaseAttachments(current);
     finishBot(current);
     if (reason === 'tools_changed') return; // session.updated says what changed
     const divider = addCaption('system', tr('caption.continued'));
@@ -2677,7 +2675,6 @@ function connect(current, credential) {
 }
 
 async function closed(current, session, info) {
-  releaseAttachments(current, false);
   let {kind, message} = info;
   if (kind === 'busy') {
     // Just after a scene switch the gateway may not have freed the conversation that ended yet: try again shortly.
@@ -2784,7 +2781,6 @@ function endCall(message, level = 'info') {
     }
     if (current.confirming) closeSheet(null);
     clearInterval(current.statusTimer);
-    releaseAttachments(current, false);
     clearTimeout(current.queueTimer);
     clearTimeout(current.retryTimer);
     current.session?.stop();
@@ -2960,7 +2956,6 @@ function swapScene(current, plan) {
   current.switchTo = undefined;
   const old = current.session;
   current.session = undefined;
-  releaseAttachments(current, false);
   if (current.confirming) closeSheet(null);
   clearTimeout(current.queueTimer);
   clearTimeout(current.retryTimer);
@@ -3061,21 +3056,14 @@ function wireTalking() {
       $('text').value = '';
       return void openAudioPath(path);
     }
-    const queued = !call.computer && (call.replyOpen || call.pendingText?.length || call.hearing);
-    if (!queued && !sendUserText(call, text)) return;
+    if (!sendUserText(call, text)) return;
     const cap = addCaption('user', text);
     cap.el.classList.add('attached');
-    const label = cap.head.firstChild;
-    label.textContent = tr(queued ? 'text.waiting' : 'caption.youAttached');
+    cap.head.firstChild.textContent = tr('caption.youAttached');
     $('text').value = '';
-    if (queued) {
-      (call.pendingText ??= []).push({text, label});
-      releaseAttachments(call);
-    } else {
-      // Typed, a request as much as a spoken one: a game takes its next action for it.
-      call.lastSpokeAt = call.lastRequestAt = Date.now();
-      toast(tr('text.attached'), 4500);
-    }
+    // Typed, a request as much as a spoken one: a game takes its next action for it.
+    call.lastSpokeAt = call.lastRequestAt = Date.now();
+    toast(tr('text.attached'), 4500);
   });
   // Audio pasted or dropped on a call is a voice sample (pasteVoice); pasted text stays text for the box.
   document.addEventListener('paste', event => {
@@ -3100,28 +3088,6 @@ function wireTalking() {
   if (typeof navigator.vibrate !== 'function') $('vibrate').closest('.toggle-row').hidden = true;
   $('busyBack').addEventListener('click', () => endCall(tr('queue.cancelled')));
   $('busyCancel').addEventListener('click', () => endCall(tr('queue.cancelled')));
-}
-
-// Deliver overlapping pastes between turns. A user who talks over the old reply can finish
-// speaking first. Captions can be disabled or lost, so bound the wait after the last voiced audio.
-function releaseAttachments(current, send = true) {
-  if (!current.pendingText?.length) return;
-  clearTimeout(current.attachmentTimer);
-  if (send) {
-    if (current.replyOpen) return;
-    const voiceAt = current.lastVoiceAt ?? 0;
-    const wait = current.userCaptions && (current.finalCaptionAt ?? 0) < voiceAt ? 1800 : VOICE_HOLD_MS;
-    const remaining = voiceAt + wait - Date.now();
-    if (remaining > 0) {
-      current.attachmentTimer = setTimeout(() => releaseAttachments(current), remaining);
-      return;
-    }
-  }
-  for (const {text, label} of current.pendingText.splice(0)) {
-    const delivered = send && sendUserText(current, text);
-    label.textContent = tr(delivered ? 'caption.youAttached' : 'text.unsent');
-    if (delivered) current.lastSpokeAt = current.lastRequestAt = Date.now();
-  }
 }
 
 // On a call whose agent runs on this computer, a long typed text reaches the voice model shortened: the model wrote it
@@ -4307,7 +4273,8 @@ function appToolChoices(agent) {
   const kinds = {site: 'website', game: 'game', build: 'new project', local: 'folder'};
   const holdsCall = w => !methods.local || w.live || demoHasPageTools({workspace: w.name});
   const scenes = [named('plain', tr('demo.plainCall')),
-    ...(demoReadOnly() ? demoWorkspaces().filter(holdsCall).map(w => named(w.name, spokenTitle(w), kinds[w.kind])) : []),
+    ...(demoReadOnly() ? demoWorkspaces().filter(holdsCall).map(w => named(w.name,
+      w.name === 'fourhz' ? FOURHZ_SCENE_ALIASES.join(', ') : spokenTitle(w), kinds[w.kind])) : []),
     ...localWorkspaces().map(w => named(w.name, w.title, kinds.local)),
     ...(serviceStores('en').length + serviceStores('zh').length
       ? [named('service_call', tr('ws.serviceTitle'), 'phone call to a store')] : [])];
