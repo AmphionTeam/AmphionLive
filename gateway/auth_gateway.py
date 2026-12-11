@@ -69,7 +69,6 @@ from hosted_client import HostedExecutors
 import global_settings
 from metrics_history import MetricsHistory
 import prompt_defaults
-from public_conversation import skip_public_completed_turn_delegate
 import sso as sso_mod
 from worker_registry import WorkerRegistry
 from worker_transport import WorkerPool
@@ -946,10 +945,6 @@ class Gateway:
                         frame = json.loads(message)
                         if isinstance(frame, dict) and frame.get("type") == "tool_call":
                             if frame.get("name") == "memory" and session.fresh_conversation:
-                                continue
-                            if skip_public_completed_turn_delegate(session, frame):
-                                self.trace_tool_call(session, dict(frame), forwarded_to_agent=False)
-                                log_event("public_completed_turn_delegate_skipped", sid=session.id)
                                 continue
                             received = dict(frame) if session.trace is not None else None
                             if session.monitor is not None:
