@@ -61,6 +61,13 @@ class ConversationState:
         self.shadow_turns = {}
         self.call_records = {}
         self.model_call_frame = -1
+        self.native_input_turn = 0
+        self.native_speech_open = False
+        self.native_completed_tasks: set[str] = set()
+
+    def native_input_started(self):
+        self.native_input_turn += 1
+        self.native_completed_tasks.clear()
 
     def close_conversation(self):
         self.stop_waiting()
@@ -89,6 +96,15 @@ class ConversationState:
     def user_speech(self, frame):
         self.user_at = time.monotonic()
         if self.policy_mode == "model_native":
+            final = frame.get("final") is True
+            text = frame.get("text") if final or frame.get("snapshot") is True else None
+            fragment = text or frame.get("delta")
+            if isinstance(fragment, str) and fragment.strip():
+                if not self.native_speech_open:
+                    self.native_input_started()
+                self.native_speech_open = True
+            if final:
+                self.native_speech_open = False
             return
         # Finish the utterance already in flight at cancellation before accepting a new turn.
         if isinstance(frame.get("delta"), str) and frame["delta"].strip():
@@ -151,6 +167,8 @@ class ConversationRuntime:
             link.voice_gate = link.voice_gate_read = False
             link.user_text = text[-8000:]
             link.user_turn += 1
+            if link.policy_mode == "model_native":
+                link.native_input_started()
 
     @staticmethod
     def cancel(link):
@@ -189,6 +207,9 @@ class ConversationRuntime:
             if record["result_seen"]:
                 return False
             record["result_seen"] = True
+            request = record.get("input_request")
+            if request and request[0] == link.native_input_turn and text.partition("\n")[0] == "result done":
+                link.native_completed_tasks.add(request[1])
         if frame.get("type") == "task.update":
             status = frame.get("status")
             if record.get("terminal_task") and status in ("running", "needs_confirm"):
@@ -467,25 +488,32 @@ class ConversationRuntime:
             if not recovered:
                 self.shadow(link, model_call=frame)
             native = link.policy_mode == "model_native"
+            input_request = None
             if native:
                 model_frame = frame.get("frame")
                 if recovered or link.detached or not self.valid_call(frame) or type(model_frame) is not int or model_frame < 0:
                     self.log("conversation_invalid_call", sid=link.session.id)
                     return False
-                # Model frames, rather than optional ASR captions, identify new actions. Old/replayed
-                # frames cannot dispatch again; a later identical request is a new model decision.
+                # Old/replayed model frames cannot dispatch again, even when ASR is unavailable.
                 if model_frame <= link.model_call_frame:
                     self.log("conversation_duplicate_call", sid=link.session.id, turn=link.user_turn)
                     return False
                 link.model_call_frame = model_frame
-                link.user_turn += 1
                 if frame.get("name") == "delegate" and frame["arguments"]["kind"] == "task":
+                    if link.native_input_turn:
+                        task_text = frame["arguments"]["text"].strip()
+                        input_request = (link.native_input_turn, task_text)
+                        if task_text in link.native_completed_tasks and not link.cancelled:
+                            self.log("conversation_duplicate_call", sid=link.session.id, turn=link.user_turn,
+                                     reason="completed_in_same_utterance")
+                            return False
                     if link.cancelled:
                         for record in link.call_records.values():
                             if record["delegate"] and not record["result_seen"]:
                                 link.outstanding = max(0, link.outstanding - 1)
                             record["superseded"] = record["result_seen"] = True
                     link.cancelled = False
+                link.user_turn += 1
             if frame.get("name") == "delegate":
                 arguments = frame.get("arguments") if isinstance(frame.get("arguments"), dict) else {}
                 cancelling = isinstance(arguments, dict) and arguments.get("kind") == "cancel"
@@ -550,6 +578,7 @@ class ConversationRuntime:
                 link.call_records[frame["conversation"]["call_id"]] = {
                     "context": dict(frame["conversation"]), "superseded": False, "result_seen": False,
                     "delegate": frame.get("name") == "delegate",
+                    "input_request": input_request,
                     "model_frame": model_frame if frame.get("name") == "delegate" else None,
                     "task_title": self.transport.clean_text(frame["arguments"]["text"])[:120],
                 }
