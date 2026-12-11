@@ -3,7 +3,7 @@
 // full show the end of the line being said.
 import {describe, expect, it, vi} from 'vitest';
 // @ts-expect-error a plain browser module without types
-import {HELP_TOPICS, appSessionTools, guessScene, helpEntry, helpIndex, runAppTool, sceneName} from '../harness/hosts/web/app-tools.js';
+import {FOURHZ_SCENE_ALIASES, HELP_TOPICS, appSessionTools, guessScene, helpEntry, helpIndex, runAppTool, sceneName} from '../harness/hosts/web/app-tools.js';
 // @ts-expect-error a plain browser module without types
 import {subtitleTail} from '../harness/hosts/web/workspace-preview.js';
 
@@ -105,6 +105,15 @@ describe('Help, shown and spoken', () => {
 });
 
 describe('change_setting scene', () => {
+  it('offers the IDs of the available scenes for public scene switching', () => {
+    const scenes = ['plain (普通通话)', `fourhz (${FOURHZ_SCENE_ALIASES.join(', ')}, website)`];
+    const tool = appSessionTools({voices: [], scenes, settingsLocked: true})
+      .find((entry: {name: string}) => entry.name === 'change_setting');
+    expect(tool.parameters.properties.value.enum).toEqual(['plain', 'fourhz']);
+    expect(tool.description).toContain('切换场景');
+    expect(tool.description).toContain('4 赫兹');
+  });
+
   it('moves the call to the scene at once, and tells the model so', () => {
     const tool = appSessionTools({voices: ['default', 'clone'], scenes: ['plain (Plain call)', 'fourhz (fourhz.ai)', 'service_call (服务电话)']})
       .find((t: {name: string}) => t.name === 'change_setting');
@@ -171,7 +180,10 @@ describe('change_setting scene', () => {
     // Two sites and neither named: no guess, the model gets the list.
     const hosted = [...local, {name: 'drwuz', title: 'drwuz.com', kind: 'site'}];
     expect(guess('website', hosted)).toBeUndefined();
-    expect(guess('the 4hz website', hosted)).toBe('fourhz');
+    for (const name of ['FourHz', 'Four Hertz', '4 Hz', '4 赫兹', '四赫兹']) {
+      expect(guess(`切换到 ${name} 的网页场景`, hosted)).toBe('fourhz');
+      expect(guess(name, hosted.filter(scene => scene.name !== 'fourhz'))).toBeUndefined();
+    }
   });
 
   it('leaves a switch unanswered: the page answers by starting the new scene', () => {

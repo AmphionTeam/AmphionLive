@@ -2,20 +2,20 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {expect, it, vi} from 'vitest';
 
-// Exercise the submit handler and the scheduling code used by the shipped page.
+// Exercise the text submission code used by the shipped page.
 const app = readFileSync(new URL('../harness/hosts/web/app.js', import.meta.url), 'utf8');
 const submitStart = app.indexOf("  $('textForm').addEventListener('submit'");
 const submit = app.slice(submitStart, app.indexOf('\n  });', submitStart) + '\n  });'.length);
-const release = app.slice(app.indexOf('function releaseAttachments('), app.indexOf('function resetTalking()'));
+const sendUserText = app.slice(app.indexOf('const LONG_TEXT_FOR_MODEL'), app.indexOf('function resetTalking()'));
 const openingAudio = app.slice(app.indexOf('function sendCallAudio('), app.indexOf('function wireAudio('));
 function page(computer = false) {
   const sendText = vi.fn(() => true);
-  const call = {session: {ready: true, sendText}, userCaptions: true, computer, replyOpen: false, lastVoiceAt: 0, finalCaptionAt: 0};
+  const call = {session: {ready: true, sendText}, computer, replyOpen: false, hearing: false};
   const labels: Array<{textContent: string}> = [];
   const input = {value: ''};
   const form = new EventTarget();
   const openAudioPath = vi.fn();
-  const state = {call, release: (_send: boolean) => {}, VOICE_HOLD_MS: 700, Date, setTimeout, clearTimeout,
+  const state = {call, Date,
     $: (id: string) => id === 'text' ? input : form, tr: (key: string) => key, toast: vi.fn(), openAudioPath,
     audioPath: (text: string) => /\.wav$/.test(text) ? {path: text, name: text.split('/').pop()} : undefined,
     addCaption: () => {
@@ -23,20 +23,20 @@ function page(computer = false) {
       labels.push(label);
       return {head: {firstChild: label}, el: {classList: {add: vi.fn()}}};
     }};
-  runInNewContext(openingAudio + release + '\n' + submit + '\nthis.release = (send = true) => releaseAttachments(call, send);', state);
-  return {call, labels, sendText, openAudioPath, release: state.release, paste: (text: string) => {
+  runInNewContext(openingAudio + sendUserText + '\n' + submit, state);
+  return {call, labels, sendText, openAudioPath, input, paste: (text: string) => {
     input.value = text;
     form.dispatchEvent(new Event('submit'));
   }};
 }
 
-it('sends an idle paste immediately and routes an attached computer immediately', () => {
-  for (const computer of [false, true]) {
-    const p = page(computer);
-    p.call.replyOpen = computer;
-    p.paste('hello');
-    expect(p.sendText.mock.calls).toEqual([['hello']]);
-  }
+it.each([false, true])('submits once while both speakers are talking (agent connected: %s)', computer => {
+  const p = page(computer);
+  p.call.replyOpen = p.call.hearing = true;
+  p.paste('source paragraph');
+  expect(p.sendText.mock.calls).toEqual([['source paragraph']]);
+  expect(p.labels[0].textContent).toBe('caption.youAttached');
+  expect(p.input.value).toBe('');
 });
 
 it('takes a pasted audio path as a voice sample, never as text for the model', () => {
@@ -47,40 +47,12 @@ it('takes a pasted audio path as a voice sample, never as text for the model', (
   expect(p.labels).toEqual([]);
 });
 
-it('delivers an overlapping paste once after both speakers finish', () => {
-  vi.useFakeTimers();
-  try {
-    vi.setSystemTime(100000);
-    const p = page();
-    p.call.replyOpen = true;
-    p.paste('source paragraph');
-    p.call.lastVoiceAt = Date.now();
-    p.call.replyOpen = false;
-    p.release(true);
-    vi.advanceTimersByTime(800);
-    expect(p.sendText).not.toHaveBeenCalled();
-    p.call.replyOpen = true;
-    p.call.finalCaptionAt = Date.now();
-    p.release(true);
-    vi.advanceTimersByTime(2000);
-    expect(p.sendText).not.toHaveBeenCalled();
-    p.call.replyOpen = false;
-    p.release(true);
-    p.release(true);
-    expect(p.sendText.mock.calls).toEqual([['source paragraph']]);
-    expect(p.labels[0].textContent).toBe('caption.youAttached');
-  } finally { vi.useRealTimers(); }
-});
-
-it('marks a queued paste unsent when its call ends', () => {
+it('keeps submitted text in the input when the session cannot send it', () => {
   const p = page();
-  p.call.replyOpen = true;
-  p.paste('old call only');
-  p.release(false);
-  p.call.replyOpen = false;
-  p.release(true);
-  expect(p.sendText).not.toHaveBeenCalled();
-  expect(p.labels[0].textContent).toBe('text.unsent');
+  p.sendText.mockReturnValue(false);
+  p.paste('unsent source paragraph');
+  expect(p.input.value).toBe('unsent source paragraph');
+  expect(p.labels).toEqual([]);
 });
 
 it('shortens a long paste for the model when the agent runs on this computer, and keeps it whole for the agent', () => {
