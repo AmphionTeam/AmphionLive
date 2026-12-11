@@ -283,6 +283,7 @@ describe('serve.mjs following the front end saved in 本机配置', () => {
   let model: Awaited<ReturnType<typeof fakeModel>>;
   let child: ChildProcess;
   let home: string;
+  let configDir: string;
   let port: number;
   let startup: string;
 
@@ -291,13 +292,18 @@ describe('serve.mjs following the front end saved in 本机配置', () => {
     port = await freePort();
     // A hosted server, as Local setup saves it: the address in config.json, its SK in the .env beside it.
     home = await mkdtemp(resolve(tmpdir(), 'amphionlive-home-'));
-    await mkdir(resolve(home, '.config/amphionlive'), {recursive: true});
-    await writeFile(resolve(home, '.config/amphionlive/config.json'), JSON.stringify({frontend: {provider: 'amphionlive-1',
+    const configRoot = resolve(home, 'settings');
+    configDir = resolve(configRoot, 'amphionlive');
+    await mkdir(configDir, {recursive: true});
+    await writeFile(resolve(configDir, 'config.json'), JSON.stringify({frontend: {provider: 'amphionlive-1',
       websocketUrl: `ws://127.0.0.1:${model.port}/v1/realtime?model=flexislm`}}));
-    await writeFile(resolve(home, '.config/amphionlive/.env'), 'AMPHIONLIVE_REALTIME_API_KEY=lck_test_key\n');
-    const env = {...process.env, HOME: home};
+    await writeFile(resolve(configDir, '.env'), 'AMPHIONLIVE_REALTIME_API_KEY=lck_test_key\n');
+    const env = {...process.env, HOME: home, XDG_CONFIG_HOME: configRoot};
+    delete env.AMPHIONLIVE_CONFIG;
+    delete env.LIVECODE_CONFIG;
     delete env.AMPHIONLIVE_MODEL_URL;
     delete env.AMPHIONLIVE_REALTIME_API_KEY;
+    delete env.LIVECODE_REALTIME_API_KEY;
     child = spawn(process.execPath, [SERVE, '--port', String(port), '--no-open'], {env, stdio: ['ignore', 'pipe', 'inherit']});
     startup = String((await once(child.stdout!, 'data'))[0]);
   });
@@ -335,6 +341,6 @@ describe('serve.mjs following the front end saved in 本机配置', () => {
     await upgrade(port, [], 'x');
     expect(model.requests.at(-1)?.split('\r\n')[0]).toBe('GET /api/preview/voice HTTP/1.1');
     expect(model.requests.at(-1)).toContain('Authorization: Bearer test-fourhz-sk');
-    expect(await readFile(resolve(home, '.config/amphionlive/.env'), 'utf8')).toBe('AMPHIONLIVE_REALTIME_API_KEY=lck_test_key\n');
+    expect(await readFile(resolve(configDir, '.env'), 'utf8')).toBe('AMPHIONLIVE_REALTIME_API_KEY=lck_test_key\n');
   });
 });
