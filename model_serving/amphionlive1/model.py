@@ -114,14 +114,42 @@ class _WindowLayer(nn.Module):
         self.linear2 = nn.Linear(ffn_dim, dim)
         self.relative_bias = nn.Parameter(torch.zeros(num_heads, lookback + 1))
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(self, x: torch.Tensor, *, query_chunk_size: int | None = None) -> torch.Tensor:
+        """Use the chunked path for training and any call that records gradients.
+
+        For teacher-forced evaluation with the training numerics, pass a
+        query chunk size of 256 explicitly, even in eval/no-grad mode.
+        Query chunks preserve the configured lookback across boundaries.
+        """
         b, t, d = x.shape
+        w = self.lookback
         q, k, v = self.qkv(self.norm1(x)).view(b, t, 3, self.num_heads, d // self.num_heads).permute(2, 0, 3, 1, 4)
-        index = torch.arange(t, device=x.device)
-        distance = index[:, None] - index[None, :]
-        bias = self.relative_bias[:, distance.clamp(0, self.lookback)]
-        bias = bias.masked_fill((distance < 0) | (distance > self.lookback), float('-inf'))
-        attn = F.scaled_dot_product_attention(q, k, v, attn_mask=bias.to(q.dtype).unsqueeze(0))
+        if query_chunk_size is None and (self.training or torch.is_grad_enabled()):
+            query_chunk_size = 256
+
+        if query_chunk_size is None:
+            index = torch.arange(t, device=x.device)
+            distance = index[:, None] - index[None, :]
+            bias = self.relative_bias[:, distance.clamp(0, w)]
+            bias = bias.masked_fill((distance < 0) | (distance > w), float('-inf'))
+            attn = F.scaled_dot_product_attention(q, k, v, attn_mask=bias.to(q.dtype).unsqueeze(0))
+        else:
+            if query_chunk_size < 1:
+                raise ValueError("query_chunk_size must be positive")
+            windows = []
+            for start in range(0, t, query_chunk_size):
+                end = min(t, start + query_chunk_size)
+                lo = max(0, start - w)
+                distance = (torch.arange(start, end, device=x.device)[:, None]
+                            - torch.arange(lo, end, device=x.device)[None, :])
+                # Embedding lookup avoids the contended backward of gathering the bias by advanced indexing.
+                bias = F.embedding(distance.clamp(0, w), self.relative_bias.t()).permute(2, 0, 1)
+                bias = bias.masked_fill((distance < 0) | (distance > w), float('-inf'))
+                windows.append(F.scaled_dot_product_attention(
+                    q[:, :, start:end], k[:, :, lo:end], v[:, :, lo:end], attn_mask=bias.to(q.dtype).unsqueeze(0)
+                ))
+            attn = torch.cat(windows, dim=2)
+
         x = x + self.out_proj(attn.transpose(1, 2).reshape(b, t, d))
         return x + self.linear2(F.gelu(self.linear1(self.norm2(x))))
 
