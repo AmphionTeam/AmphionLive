@@ -112,9 +112,9 @@ function showCall(prefix, worklets, catalog, modules, scenePicker) {
       }
       if (active !== call) return;
       const ctx = call.ctx;
-      call.player = new AudioWorkletNode(ctx, 'livecode-playback', {numberOfInputs: 0, outputChannelCount: [1]});
+      call.player = new AudioWorkletNode(ctx, 'amphionlive-playback', {numberOfInputs: 0, outputChannelCount: [1]});
       call.player.connect(ctx.destination);
-      const capture = new AudioWorkletNode(ctx, 'livecode-capture', {channelCount: 1, outputChannelCount: [1]});
+      const capture = new AudioWorkletNode(ctx, 'amphionlive-capture', {channelCount: 1, outputChannelCount: [1]});
       ctx.createMediaStreamSource(stream).connect(capture);
       capture.connect(ctx.destination); // The capture worklet writes silence to its output.
       status.textContent = 'Connecting to the model…';

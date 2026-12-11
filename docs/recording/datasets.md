@@ -55,9 +55,9 @@ exports are 16 kHz mono 16-bit FLAC.
 - The assistant track is what the speaker played, so a reply cut off by barge-in is cut off
   in the recording too.
 - The microphone sets the clock. Played audio is held back by a fixed delay, the larger of
-  `LIVECODE_AEC_DELAY_MS` (by default 50 ms) and 60 ms, not by the delay the echo canceller
+  `AMPHIONLIVE_AEC_DELAY_MS` (by default 50 ms) and 60 ms, not by the delay the echo canceller
   measures, so where the real playout-plus-capture delay is much longer the assistant track
-  sits early. Setting `LIVECODE_AEC_DELAY_MS` moves it, and also fixes the canceller's delay.
+  sits early. Setting `AMPHIONLIVE_AEC_DELAY_MS` moves it, and also fixes the canceller's delay.
 
 ### How a live session becomes dataset sessions
 
@@ -84,7 +84,7 @@ exports are 16 kHz mono 16-bit FLAC.
 | The session export, in Pi, Claude Code or Codex CLI | "Session export for `<id>` failed; the dataset is kept." The raw tracks are removed. |
 | The session export, in DSH | "Session export failed: ... Raw audio kept in ..."; the raw tracks stay |
 
-Details go to the `LIVECODE_LOG` file (Pi, Claude Code, DSH) or to `diagnostic` entries in
+Details go to the `AMPHIONLIVE_LOG` file (Pi, Claude Code, DSH) or to `diagnostic` entries in
 the Codex CLI session log.
 
 ## Export sessions
@@ -111,7 +111,7 @@ A recording directory holds one `sessions.jsonl` and these files per recording (
 `<recording-id>.dsh-session.jsonl`, the conversation's whole native log):
 
 ```text
-livecode-recordings/
+amphionlive-recordings/
   sessions.jsonl                     # one line per dataset session, appended
   <recording-id>_0000.user.flac      # dataset session audio, with .assistant.flac
   <recording-id>.json                # session export
@@ -170,7 +170,7 @@ snap to the 16 kHz grid, and times are rounded to 1 µs.
 
 ### Session export JSON
 
-`<name>.json` (`LiveCodeExport` in `harness/recording/src/export-format.ts`) is one voice-enabled
+`<name>.json` (`AmphionLiveExport` in `harness/recording/src/export-format.ts`) is one voice-enabled
 session in two shapes: the events as they happened, and the message lists each model trains
 on. A recording writes `<recording-id>.json` beside its full-length tracks; `/live export`
 writes the same file without `recording` and without audio.

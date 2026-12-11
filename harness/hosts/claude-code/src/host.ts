@@ -5,11 +5,12 @@
  * protocol lines there. Everything else goes to stderr, which the mod keeps in
  * Claude Code's debug log.
  */
+import {amphionLiveEnv} from '@amphionlive/core/local-config';
 import {randomBytes} from 'node:crypto';
 import {rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {LiveCodeHost, serve} from './server.js';
+import {AmphionLiveHost, serve} from './server.js';
 
 const PARENT_POLL_MS = 2000;
 
@@ -20,9 +21,9 @@ console.info = console.error;
 
 async function main(): Promise<void> {
   const socket =
-    process.env.LIVECODE_CLAUDE_SOCKET ??
+    amphionLiveEnv('AMPHIONLIVE_CLAUDE_SOCKET') ??
     join(tmpdir(), `amphionlive-claude-${process.pid}-${randomBytes(4).toString('hex')}.sock`);
-  const host = new LiveCodeHost(
+  const host = new AmphionLiveHost(
     line => {
       writeOut(line);
     },

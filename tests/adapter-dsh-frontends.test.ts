@@ -9,17 +9,17 @@ import {FakeAgent, FakeCommands} from './support/dsh-host.js';
 import {liveCommand} from '../harness/hosts/dsh/src/commands.js';
 import {listFrontends} from '@amphionlive/provider-realtime';
 import {FakeAudioEngine, FakeProvider} from './support/testkit/index.js';
-import {LivecodeVoiceRuntime} from '../harness/hosts/dsh/src/voice-runtime.js';
-import {LiveCodeController} from '../harness/hosts/dsh/src/controller.js';
+import {AmphionLiveVoiceRuntime} from '../harness/hosts/dsh/src/voice-runtime.js';
+import {AmphionLiveController} from '../harness/hosts/dsh/src/controller.js';
 import type {DshAgent} from '../harness/hosts/dsh/src/dsh-types.js';
 
 // DSH picks its frontend straight from the registry, so it has to load the
 // AmphionLive-V1 frontends first: a configured amphionlive-1 is registered there.
 it('registers the AmphionLive-V1 frontends before a start selects the configured one', async () => {
   const ctx = new Context();
-  const runtime = new LivecodeVoiceRuntime(ctx);
+  const runtime = new AmphionLiveVoiceRuntime(ctx);
   let registered: string[] = [];
-  const controller = new LiveCodeController(
+  const controller = new AmphionLiveController(
     ctx,
     {
       createAudioEngine: () => new FakeAudioEngine(),
@@ -84,7 +84,7 @@ it('sends short composer text and long-paste notices on the FlexiSLM wire, then 
       }
     },
   };
-  const controller = new LiveCodeController(ctx, {
+  const controller = new AmphionLiveController(ctx, {
     createAudioEngine: () => audio,
     realtime: {provider: 'amphionlive-1', websocketUrl: 'ws://test/'},
     createFrontendProvider: () =>

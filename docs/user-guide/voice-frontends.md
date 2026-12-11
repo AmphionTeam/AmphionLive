@@ -64,7 +64,7 @@ run.
 
 A `frontend` section switches every new session, in every host that reads the file; even
 an empty `"frontend": {}` selects `openai-realtime`, which needs an API key. Put it in
-your user config, `~/.config/livecode/config.json`: a project's `.livecode.json` may
+your user config, `~/.config/amphionlive/config.json`: a project's `.amphionlive.json` may
 choose the model and voice, but not the endpoint, the key variable or the auth header
 ([why](../reference/configuration.md#what-a-project-file-may-not-set)). Write it from a
 [vendor recipe](#vendor-recipes), or let `/live config` write it.
@@ -83,30 +83,30 @@ edit the file. Stop voice first: while voice is on, it only answers
 ```
 
 It edits the `frontend` section of the file AmphionLive would read, named in its first line,
-or creates `~/.config/livecode/config.json`. Field names ignore case; the fields it does
+or creates `~/.config/amphionlive/config.json`. Field names ignore case; the fields it does
 not edit ([list](../reference/configuration.md#frontend)), and removing a field, need a
 text editor. After each change it prints the change, such as
 `AmphionLive · transport = websocket`, and the frontend line of `/live status`.
 
 Enter the key in the dialog: it goes to a `.env` beside the config file, never into the
 JSON, and a key typed after the command is refused, because the command stays in input
-history and the session log. With a project `.livecode.json`, that `.env` is in the
-project directory: keep it out of version control, or point `LIVECODE_CONFIG` at your user
+history and the session log. With a project `.amphionlive.json`, that `.env` is in the
+project directory: keep it out of version control, or point `AMPHIONLIVE_CONFIG` at your user
 config first. In Codex CLI the dialogs need a client with MCP elicitation; without one,
-give the field and value in one action and put the key in `~/.config/livecode/.env`
+give the field and value in one action and put the key in `~/.config/amphionlive/.env`
 yourself.
 
 ## Vendor recipes
 
-Each recipe is a complete `frontend` section for `~/.config/livecode/config.json`; each
+Each recipe is a complete `frontend` section for `~/.config/amphionlive/config.json`; each
 field is in [configuration.md](../reference/configuration.md#frontend). Endpoints, model
 names and voices are the vendors' own: check them against the vendor's console. Put the
 key in the variable `apiKeyEnv` names, exported in your shell or in
-`~/.config/livecode/.env`, then check with `/live status` and a bare `/live config` before
+`~/.config/amphionlive/.env`, then check with `/live status` and a bare `/live config` before
 you talk.
 
 ```bash
-# ~/.config/livecode/.env, readable only by you (chmod 600)
+# ~/.config/amphionlive/.env, readable only by you (chmod 600)
 OPENAI_API_KEY=<your key>
 ```
 
@@ -199,14 +199,14 @@ A V5.1 checkpoint delegates with text only, and each call goes to the agent as a
 steer: it continues the running task, or opens one when nothing runs. A stop phrase or an
 unrelated request is steered too, and the agent reads it. To have such a call stop or
 replace the running task, or drop a sentence meant for someone else in the room, add a
-decider in `~/.config/livecode/.env` (mode `600`, not the JSON config), for example an
+decider in `~/.config/amphionlive/.env` (mode `600`, not the JSON config), for example an
 open model served with vLLM:
 
 ```bash
-LIVECODE_DECISION_TRANSPORT=openai
-LIVECODE_DECISION_URL=http://127.0.0.1:18120/v1
-LIVECODE_DECISION_MODEL=qwen3-4b-route
-LIVECODE_DECISION_API_KEY=...
+AMPHIONLIVE_DECISION_TRANSPORT=openai
+AMPHIONLIVE_DECISION_URL=http://127.0.0.1:18120/v1
+AMPHIONLIVE_DECISION_MODEL=qwen3-4b-route
+AMPHIONLIVE_DECISION_API_KEY=...
 ```
 
 One way to serve it, on a GPU with about 10 GB free (Qwen3-4B-Instruct-2507 in FP8;
@@ -224,7 +224,7 @@ Pass the key through `VLLM_API_KEY`, not `--api-key`, which vLLM writes to its s
 The decider is asked only while a task runs, and its answer counts only when it is sure
 (0.75 to stop or replace, 0.7 to drop); a slower answer than 1.5 s, an error or a doubt
 leaves the steer as it was. With nothing running, the call opens work without asking.
-`LIVECODE_DECISION_TRANSPORT=jev` uses OpenRouter System One instead
+`AMPHIONLIVE_DECISION_TRANSPORT=jev` uses OpenRouter System One instead
 (`OPENROUTER_API_KEY`); the words and the running task are then sent to that service. Names,
 defaults and the proxy retry are in [configuration.md](../reference/configuration.md#settings).
 Voices and ignored fields are in [configuration.md](../reference/configuration.md#frontend).
@@ -251,7 +251,7 @@ section.
 ## Keep several setups
 
 Keep each frontend in a file of its own and choose one when you start the host, such as
-`LIVECODE_CONFIG=~/.config/livecode/qwen.json pi`. That file is then your user config too:
+`AMPHIONLIVE_CONFIG=~/.config/amphionlive/qwen.json pi`. That file is then your user config too:
 remembered switches and `draft.model` are read and written there, and `memories.json` sits
 beside it. It must exist, or voice does not start, and the variable belongs in your shell,
 not in a `.env` file.
@@ -262,16 +262,16 @@ Everything else on this page applies to all four hosts; each host's page has mor
 ([Pi](../get-started/hosts/pi.md), [Claude Code](../get-started/hosts/claude-code.md),
 [Codex CLI](../get-started/hosts/codex-cli.md), [DSH](../get-started/hosts/dsh.md)).
 
-| Host | Commands | Project `.livecode.json` | Note |
+| Host | Commands | Project `.amphionlive.json` | Note |
 | --- | --- | --- | --- |
 | Pi | `/live status`, `/live config` | Where Pi runs | Pi loads no `.env` itself; AmphionLive reads [its own](../reference/configuration.md#api-keys-and-env-files), as in every host |
 | Claude Code | The same, with Claude Code's dialogs | Where the Claude Code session runs | |
-| Codex CLI | `$live status`, `$live config` | | Only the [listed variables](../reference/configuration.md#codex-cli-passes-only-listed-variables) pass: keep a key under another name in `~/.config/livecode/.env`. No draft mode: a remembered `switches.draft` from another host blocks voice until `$live draft off` |
+| Codex CLI | `$live status`, `$live config` | | Only the [listed variables](../reference/configuration.md#codex-cli-passes-only-listed-variables) pass: keep a key under another name in `~/.config/amphionlive/.env`. No draft mode: a remembered `switches.draft` from another host blocks voice until `$live draft off` |
 | DSH | None: edit the file, then start voice again | The DSH process's working directory, not a session's folder | Below |
 
 ### DSH
 
-Keep DSH settings in `~/.config/livecode/config.json`. DSH's `/live voice` picks one of
+Keep DSH settings in `~/.config/amphionlive/config.json`. DSH's `/live voice` picks one of
 the ChatGPT voice login's voices: with a configured frontend, set `frontend.voice` and
 leave `/live voice` alone, since OpenAI, Azure and Qwen ignore the pick and FlexiSLM does
 not know those voices. `/live mode` switches between the pet and the plain view, not
@@ -281,5 +281,5 @@ FlexiSLM modes; choose the FlexiSLM mode with `frontend.provider`.
 
 Errors about the config file, a missing key or an unreachable server, with fixes, are in
 [troubleshooting.md](../get-started/troubleshooting.md). To keep a failure's details, set
-`LIVECODE_LOG` to a file path before starting the host; Codex CLI keeps them in its
+`AMPHIONLIVE_LOG` to a file path before starting the host; Codex CLI keeps them in its
 session log instead.

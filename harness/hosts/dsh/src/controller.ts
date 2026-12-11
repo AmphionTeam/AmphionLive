@@ -1,4 +1,5 @@
 /** Owns one voice session lifecycle: transports, microphone lock, start/stop. */
+import {amphionLiveEnv} from '@amphionlive/core/local-config';
 import {spawn} from 'node:child_process';
 import {hostname} from 'node:os';
 import type {
@@ -29,22 +30,22 @@ import {
   frontendConfigured,
   resolveRealtimeOptions,
   userConfigPath,
-  type LiveCodeSwitches,
+  type AmphionLiveSwitches,
   type ResolvedFrontendOptions,
 } from '@amphionlive/provider-realtime/config';
-import {LivecodeExportJournal} from './export-log.js';
+import {AmphionLiveExportJournal} from './export-log.js';
 import {runDshExport} from './export-command.js';
 import {freezeDshSession} from './session-log.js';
 import {accountText, rememberText} from './messages.js';
-import {noticeNote, publishLivecodeNote} from './notes.js';
+import {noticeNote, publishAmphionLiveNote} from './notes.js';
 import {deviceLabels, selectDevices, selectVoice} from './devices.js';
 import {DshLiveRecorder} from './recording.js';
-import {foldLivecodeHistory} from './voice-history.js';
-import {LivecodeVoiceRuntime} from './voice-runtime.js';
-import type {LivecodeTextInput, LivecodeUiMode} from './voice-protocol.js';
+import {foldAmphionLiveHistory} from './voice-history.js';
+import {AmphionLiveVoiceRuntime} from './voice-runtime.js';
+import type {AmphionLiveTextInput, AmphionLiveUiMode} from './voice-protocol.js';
 import type {DesktopVoicePet} from './desktop.js';
 
-export interface LiveCodeDshDependencies {
+export interface AmphionLiveDshDependencies {
   createAudioEngine?: () => AudioEngine;
   createProvider?: (credential: CodexCredential) => RealtimeProvider;
   /** Builds the configured voice frontend; production uses the frontend registry. */
@@ -52,8 +53,8 @@ export interface LiveCodeDshDependencies {
   /** Frontend settings that win over the AmphionLive configuration file. */
   realtime?: Partial<RealtimeApiOptions>;
   /**
-   * The AmphionLive configuration file; defaults to LIVECODE_CONFIG, ./.livecode.json, then
-   * ~/.config/livecode/config.json. Remembered switches use it, else the user's own file.
+   * The AmphionLive configuration file; defaults to AMPHIONLIVE_CONFIG, ./.amphionlive.json, then
+   * ~/.config/amphionlive/config.json. Remembered switches use it, else the user's own file.
    */
   configPath?: string;
   createSession?: (
@@ -62,9 +63,9 @@ export interface LiveCodeDshDependencies {
     audio: AudioEngine,
     options: OrchestratorOptions
   ) => LiveSession;
-  /** Where recording (`/live record on`) writes datasets. Defaults to LIVECODE_RECORD_DIR or ~/.dsh/livecode-recordings. */
+  /** Where recording (`/live record on`) writes datasets. Defaults to AMPHIONLIVE_RECORD_DIR or ~/.dsh/amphionlive-recordings. */
   recordDir?: string;
-  /** Where `/live export` writes sessions. Defaults to ~/.dsh/livecode-exports. */
+  /** Where `/live export` writes sessions. Defaults to ~/.dsh/amphionlive-exports. */
   exportDir?: string;
 }
 
@@ -98,11 +99,11 @@ function openInBrowser(url: string): void {
 }
 
 /** Start/stop/toggle/devices against the agent that invoked /live. */
-export class LiveCodeController {
+export class AmphionLiveController {
   private readonly ctx: Context;
   /** The shared realtime voice source; the plugin service and client read it. */
-  readonly runtime: LivecodeVoiceRuntime;
-  private readonly lockToken = Symbol('livecode-microphone-owner');
+  readonly runtime: AmphionLiveVoiceRuntime;
+  private readonly lockToken = Symbol('amphionlive-microphone-owner');
   private adapter: DshHarnessAdapter | undefined;
   private agent: DshAgent | undefined;
   private session: LiveSession | undefined;
@@ -120,7 +121,7 @@ export class LiveCodeController {
   private startGeneration = 0;
   private talkOperation: TalkOperation | undefined;
   private readonly retiredTalkTokens = new Set<string>();
-  private readonly exportJournal: LivecodeExportJournal;
+  private readonly exportJournal: AmphionLiveExportJournal;
   private readonly pendingExports = new Set<Promise<void>>();
   private exportLoggingInstalled = false;
   private desktop: DesktopVoicePet | undefined;
@@ -138,12 +139,12 @@ export class LiveCodeController {
 
   constructor(
     ctx: Context,
-    private readonly dependencies: LiveCodeDshDependencies,
-    runtime?: LivecodeVoiceRuntime
+    private readonly dependencies: AmphionLiveDshDependencies,
+    runtime?: AmphionLiveVoiceRuntime
   ) {
     this.ctx = ctx;
-    this.runtime = runtime ?? new LivecodeVoiceRuntime(ctx);
-    this.exportJournal = new LivecodeExportJournal(ctx, diagnosticLog);
+    this.runtime = runtime ?? new AmphionLiveVoiceRuntime(ctx);
+    this.exportJournal = new AmphionLiveExportJournal(ctx, diagnosticLog);
     this.restoreSwitches();
   }
 
@@ -204,7 +205,7 @@ export class LiveCodeController {
   }
 
   /** Offer text only to the same live call that the composer submitted it to. */
-  receiveInput(agent: DshAgent, {voiceSessionId, text}: LivecodeTextInput): boolean {
+  receiveInput(agent: DshAgent, {voiceSessionId, text}: AmphionLiveTextInput): boolean {
     if (
       !this.runtime.typedInput ||
       this.agent?.id !== agent.id ||
@@ -250,7 +251,7 @@ export class LiveCodeController {
   }
 
   /** Switches the DSH voice presentation between direct pet mode and character-free plain mode. */
-  async setMode(agent: DshAgent, mode: LivecodeUiMode): Promise<string> {
+  async setMode(agent: DshAgent, mode: AmphionLiveUiMode): Promise<string> {
     this.runtime.setExternalSurface(false);
     this.runtime.setUiMode(mode);
     // `/live mode pet` is also how a hidden pet is brought back.
@@ -266,7 +267,7 @@ export class LiveCodeController {
 
   async reportMode(agent: DshAgent): Promise<string> {
     const mode = this.runtime.getUiMode();
-    const other: LivecodeUiMode = mode === 'pet' ? 'plain' : 'pet';
+    const other: AmphionLiveUiMode = mode === 'pet' ? 'plain' : 'pet';
     return this.recordingNotice(
       agent,
       `AmphionLive UI mode is ${mode}. Use /live mode ${other} to switch.`
@@ -281,7 +282,7 @@ export class LiveCodeController {
   ): Promise<string> {
     try {
       const commands = this.ctx.get('commands') as DshCommandRuntime;
-      await publishLivecodeNote(commands, agent, noticeNote(text, level));
+      await publishAmphionLiveNote(commands, agent, noticeNote(text, level));
     } catch {
       // The command result still reports the setting if note publication fails.
     }
@@ -337,7 +338,7 @@ export class LiveCodeController {
     }
   }
 
-  private currentSwitches(): LiveCodeSwitches {
+  private currentSwitches(): AmphionLiveSwitches {
     return {
       remember: true,
       ptt: this.talkMode === 'push',
@@ -440,7 +441,7 @@ export class LiveCodeController {
       expires: Date.now() + grant.expires_in * 1000,
       pid: process.pid,
     });
-    if (process.env.LIVECODE_LOGIN_BROWSER !== '0') openInBrowser(link);
+    if (amphionLiveEnv('AMPHIONLIVE_LOGIN_BROWSER') !== '0') openInBrowser(link);
     this.loginCode = grant.user_code;
     void core
       .waitForApproval(origin, grant)
@@ -572,7 +573,7 @@ export class LiveCodeController {
         history: (sessionId, beforeSeq) => {
           const owner = this.desktopAgent;
           if (!owner || owner.id !== sessionId) throw new Error('Desktop session changed');
-          return foldLivecodeHistory(owner.session.snapshotEvents(), {limit: 50, beforeSeq});
+          return foldAmphionLiveHistory(owner.session.snapshotEvents(), {limit: 50, beforeSeq});
         },
         command: async command => {
           const owner = this.desktopAgent;
@@ -1055,7 +1056,7 @@ export class LiveCodeController {
                 diagnosticLog?.(
                   `session export failed: ${error instanceof Error ? error.stack : String(error)}`
                 );
-                await publishLivecodeNote(
+                await publishAmphionLiveNote(
                   this.ctx.commands,
                   owner,
                   noticeNote(
@@ -1093,7 +1094,7 @@ export class LiveCodeController {
     level: 'info' | 'warning' | 'error'
   ): Promise<void> {
     for (const chunk of message.match(/.{1,8192}/gsu) ?? ['']) {
-      await publishLivecodeNote(this.ctx.commands, agent, noticeNote(chunk, level));
+      await publishAmphionLiveNote(this.ctx.commands, agent, noticeNote(chunk, level));
     }
   }
 
@@ -1114,7 +1115,7 @@ export class LiveCodeController {
     this.agentDisposedListener = undefined;
   }
 
-  /** The injected engine, or the sidecar, whose own diagnostics go to LIVECODE_LOG. */
+  /** The injected engine, or the sidecar, whose own diagnostics go to AMPHIONLIVE_LOG. */
   private async createAudioEngine(): Promise<AudioEngine> {
     if (this.dependencies.createAudioEngine) return this.dependencies.createAudioEngine();
     const {SidecarAudioEngine} = await import('@amphionlive/audio-io');

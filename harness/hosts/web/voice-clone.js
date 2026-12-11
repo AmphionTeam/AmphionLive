@@ -15,13 +15,14 @@ const t = messages(TEXT);
 export const MAX_SECONDS = 6;
 export const MIN_SECONDS = 2;
 const SR = 16000;
-const KEY = 'livecode.app.voiceClone';
+const KEY = 'amphionlive.app.voiceClone';
+const LEGACY_KEY = 'livecode.app.voiceClone';
 const QUIET = 0.01;     // trim level (RMS of 20 ms windows)
 const LOW_LEVEL = 0.02; // a sample quieter than this overall is hard to clone from
 
 export function loadClone() {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) || 'null');
+    const saved = JSON.parse((localStorage.getItem(KEY) ?? localStorage.getItem(LEGACY_KEY)) || 'null');
     return saved && typeof saved.pcm === 'string' ? saved : null;
   } catch {
     return null;
@@ -31,6 +32,7 @@ export function loadClone() {
 export function saveClone(clone) {
   try {
     localStorage.setItem(KEY, JSON.stringify(clone));
+    localStorage.removeItem(LEGACY_KEY);
   } catch {
     // private mode or full storage: the sample still works for this page
   }
@@ -39,6 +41,7 @@ export function saveClone(clone) {
 export function forgetClone() {
   try {
     localStorage.removeItem(KEY);
+    localStorage.removeItem(LEGACY_KEY);
   } catch {
     // nothing stored
   }

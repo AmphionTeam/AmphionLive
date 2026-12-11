@@ -45,10 +45,10 @@
 <div class="guide-code"><pre lang="bash"><code>python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install 'websockets&gt;=15,&lt;16' 'python-socks[asyncio]&gt;=2.4,&lt;3'
-export LIVECODE_BASE_URL=https://your-server.example/v1
-export LIVECODE_API_KEY="$(python -c 'import getpass; print(getpass.getpass("AmphionLive-1.0 SK: "))')"
-curl --fail-with-body "$LIVECODE_BASE_URL/models" \
-  -H "Authorization: Bearer $LIVECODE_API_KEY"</code></pre>
+export AMPHIONLIVE_BASE_URL=https://your-server.example/v1
+export AMPHIONLIVE_API_KEY="$(python -c 'import getpass; print(getpass.getpass("AmphionLive-1.0 SK: "))')"
+curl --fail-with-body "$AMPHIONLIVE_BASE_URL/models" \
+  -H "Authorization: Bearer $AMPHIONLIVE_API_KEY"</code></pre>
 <button type="button" class="copy-btn" title="复制代码" aria-label="复制代码" data-copy><span data-icon="copy"></span></button></div><p>成功时返回 HTTP 200，并列出可访问的模型、连接地址和音频格式。Python 示例直接连接默认实时端点。</p>
 <h2 id="audio-example">完成一次音频调用</h2>
 <p>准备一段自己的 question.wav：16 kHz、单声道、PCM16 WAV，长度不超过 5 分钟。示例读取文件，不打开麦克风，也不会自动播放录音。</p>

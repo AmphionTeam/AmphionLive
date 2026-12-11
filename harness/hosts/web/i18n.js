@@ -12,7 +12,8 @@
 
 export const LANGUAGES = ['en', 'zh-CN'];
 export const LANGUAGE_NAMES = {en: 'English', 'zh-CN': '中文'};
-const STORAGE_KEY = 'livecode.app.language';
+const STORAGE_KEY = 'amphionlive.app.language';
+const LEGACY_STORAGE_KEY = 'livecode.app.language';
 
 /** The UI language a setting or locale tag names; any zh tag is Chinese, any en tag English. */
 export function matchLanguage(tag) {
@@ -34,7 +35,8 @@ export function resolveLanguage(choice, locales = []) {
 function stored() {
   if (!globalThis.document) return ''; // Node also has a localStorage (with a warning); only a page keeps a choice
   try {
-    return globalThis.localStorage?.getItem(STORAGE_KEY) ?? '';
+    const storage = globalThis.localStorage;
+    return storage?.getItem(STORAGE_KEY) ?? storage?.getItem(LEGACY_STORAGE_KEY) ?? '';
   } catch {
     return ''; // storage blocked: English
   }
@@ -48,6 +50,7 @@ export function chooseLanguage(next) {
   if (!LANGUAGES.includes(next) || next === language) return;
   try {
     globalThis.localStorage?.setItem(STORAGE_KEY, next);
+    globalThis.localStorage?.removeItem(LEGACY_STORAGE_KEY);
   } catch {
     if (!linkedLanguage) return;
   }

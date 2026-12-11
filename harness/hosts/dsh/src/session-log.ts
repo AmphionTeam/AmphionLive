@@ -68,7 +68,7 @@ export function writeSessionLog(
   const content = [header, ...events].map(line => JSON.stringify(line)).join('\n') + '\n';
   const directory = dirname(path);
   mkdirSync(directory, {recursive: true});
-  const temporary = mkdtempSync(join(directory, '.livecode-session-'));
+  const temporary = mkdtempSync(join(directory, '.amphionlive-session-'));
   try {
     const file = join(temporary, 'session.jsonl');
     writeFileSync(file, content, {mode: 0o600, flag: 'wx'});

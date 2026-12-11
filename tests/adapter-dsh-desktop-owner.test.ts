@@ -1,7 +1,7 @@
 import {afterEach, expect, it, vi} from 'vitest';
 import {Context} from '@deepseek-ai/cordis';
-import {LiveCodeController} from '../harness/hosts/dsh/src/controller.js';
-import {LivecodeVoiceRuntime} from '../harness/hosts/dsh/src/voice-runtime.js';
+import {AmphionLiveController} from '../harness/hosts/dsh/src/controller.js';
+import {AmphionLiveVoiceRuntime} from '../harness/hosts/dsh/src/voice-runtime.js';
 import type {DesktopVoiceOwner} from '../harness/hosts/dsh/src/desktop-bridge.js';
 import type {DshAgent} from '../harness/hosts/dsh/src/dsh-types.js';
 
@@ -39,9 +39,9 @@ it('shares one startup across selection changes and attaches without creating au
   );
   helper.dispose.mockResolvedValue();
   const ctx = new Context();
-  const runtime = new LivecodeVoiceRuntime(ctx);
+  const runtime = new AmphionLiveVoiceRuntime(ctx);
   const createAudioEngine = vi.fn();
-  const controller = new LiveCodeController(ctx, {createAudioEngine}, runtime);
+  const controller = new AmphionLiveController(ctx, {createAudioEngine}, runtime);
   const first = controller.attachDesktop({
     id: 'a',
     session: {snapshotEvents: () => []},
@@ -80,8 +80,8 @@ it('reports failed helper startup and permits retry without leaking its bridge',
   helper.start.mockRejectedValueOnce(new Error('helper failed')).mockResolvedValue();
   helper.dispose.mockResolvedValue();
   const ctx = new Context();
-  const runtime = new LivecodeVoiceRuntime(ctx);
-  const controller = new LiveCodeController(ctx, {}, runtime);
+  const runtime = new AmphionLiveVoiceRuntime(ctx);
+  const controller = new AmphionLiveController(ctx, {}, runtime);
   await expect(
     controller.attachDesktop({id: 'a', session: {snapshotEvents: () => []}} as unknown as DshAgent)
   ).rejects.toThrow('helper failed');
@@ -103,9 +103,9 @@ it('recovers an exited helper without audio, keeps the title current, and cancel
   helper.start.mockResolvedValue();
   helper.dispose.mockResolvedValue();
   const ctx = new Context();
-  const runtime = new LivecodeVoiceRuntime(ctx);
+  const runtime = new AmphionLiveVoiceRuntime(ctx);
   const createAudioEngine = vi.fn();
-  const controller = new LiveCodeController(ctx, {createAudioEngine}, runtime);
+  const controller = new AmphionLiveController(ctx, {createAudioEngine}, runtime);
   const events = [{type: 'session/title', data: {title: '项目检查'}}];
   const agent = {id: 'a', session: {snapshotEvents: () => events}} as unknown as DshAgent;
   await controller.attachDesktop(agent);
@@ -131,8 +131,8 @@ it('keeps a hidden pet hidden in the host until it is shown, switched to, or voi
   helper.start.mockResolvedValue();
   helper.dispose.mockResolvedValue();
   const ctx = new Context();
-  const runtime = new LivecodeVoiceRuntime(ctx);
-  const controller = new LiveCodeController(ctx, {createAudioEngine: vi.fn()}, runtime);
+  const runtime = new AmphionLiveVoiceRuntime(ctx);
+  const controller = new AmphionLiveController(ctx, {createAudioEngine: vi.fn()}, runtime);
   await controller.attachDesktop({id: 'a', session: {snapshotEvents: () => []}} as unknown as DshAgent);
   const owner = helper.owners[0];
 

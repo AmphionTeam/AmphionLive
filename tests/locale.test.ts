@@ -3,10 +3,10 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {matchLanguage, resolveLanguage, systemLocales} from '@amphionlive/core/locale';
-import {uiLanguage, validateLiveCodeConfig} from '@amphionlive/provider-realtime/config';
+import {uiLanguage, validateAmphionLiveConfig} from '@amphionlive/provider-realtime/config';
 import {
   CONTROLLER_MESSAGES,
-  LiveCodeController,
+  AmphionLiveController,
   refreshLanguage,
   type ControlledHarness,
   type HostShell,
@@ -41,7 +41,7 @@ const TAGS: Array<[string | undefined, 'en' | 'zh-CN' | undefined]> = [
 ];
 
 function tempDir(): string {
-  return mkdtempSync(join(tmpdir(), 'livecode-locale-'));
+  return mkdtempSync(join(tmpdir(), 'amphionlive-locale-'));
 }
 
 function configWith(language: unknown): string {
@@ -50,10 +50,10 @@ function configWith(language: unknown): string {
   return path;
 }
 
-const savedLanguage = process.env.LIVECODE_LANGUAGE;
+const savedLanguage = process.env.AMPHIONLIVE_LANGUAGE;
 afterEach(() => {
-  if (savedLanguage === undefined) delete process.env.LIVECODE_LANGUAGE;
-  else process.env.LIVECODE_LANGUAGE = savedLanguage;
+  if (savedLanguage === undefined) delete process.env.AMPHIONLIVE_LANGUAGE;
+  else process.env.AMPHIONLIVE_LANGUAGE = savedLanguage;
   refreshLanguage();
 });
 
@@ -87,13 +87,15 @@ describe('web language links', () => {
   it('updates the linked language and keeps other URL parameters when switching', async () => {
     const replace = vi.fn();
     const setItem = vi.fn();
+    const removeItem = vi.fn();
     const url = new URL('http://localhost:8790/app/?lang=zh&embed=1#about');
     vi.stubGlobal('location', {search: url.search, href: url.href, replace});
-    vi.stubGlobal('localStorage', {getItem: () => 'zh-CN', setItem});
+    vi.stubGlobal('localStorage', {getItem: () => 'zh-CN', setItem, removeItem});
     vi.resetModules();
     const {chooseLanguage} = await import('../harness/hosts/web/i18n.js');
     chooseLanguage('en');
-    expect(setItem).toHaveBeenCalledWith('livecode.app.language', 'en');
+    expect(setItem).toHaveBeenCalledWith('amphionlive.app.language', 'en');
+    expect(removeItem).toHaveBeenCalledWith('livecode.app.language');
     expect(replace).toHaveBeenCalledWith('http://localhost:8790/app/?lang=en&embed=1#about');
   });
 });
@@ -114,14 +116,14 @@ describe('resolving the interface language', () => {
     ]);
   });
 
-  it('prefers LIVECODE_LANGUAGE, then the config file, then the system locale', () => {
+  it('prefers AMPHIONLIVE_LANGUAGE, then the config file, then the system locale', () => {
     const zhConfig = configWith('zh-CN');
     const cwd = tempDir();
-    expect(uiLanguage({LIVECODE_LANGUAGE: 'en', LANG: 'zh_CN.UTF-8'}, cwd, zhConfig)).toBe('en');
+    expect(uiLanguage({AMPHIONLIVE_LANGUAGE: 'en', LANG: 'zh_CN.UTF-8'}, cwd, zhConfig)).toBe('en');
     expect(uiLanguage({LANG: 'en_US.UTF-8'}, cwd, zhConfig)).toBe('zh-CN');
     expect(uiLanguage({LANG: 'zh_CN.UTF-8'}, cwd, configWith('auto'))).toBe('zh-CN');
     expect(uiLanguage({LANG: 'zh_CN.UTF-8'}, cwd, join(cwd, 'missing.json'))).toBe('zh-CN');
-    expect(uiLanguage({LIVECODE_CONFIG: zhConfig, LANG: 'en_US.UTF-8'}, cwd)).toBe('zh-CN');
+    expect(uiLanguage({AMPHIONLIVE_CONFIG: zhConfig, LANG: 'en_US.UTF-8'}, cwd)).toBe('zh-CN');
   });
 
   it('falls back to the locale when the config file is broken', () => {
@@ -132,11 +134,11 @@ describe('resolving the interface language', () => {
 
   it('accepts only en, zh-CN and auto in the config file', () => {
     for (const language of ['en', 'zh-CN', 'auto'])
-      expect(() => validateLiveCodeConfig({language})).not.toThrow();
-    expect(() => validateLiveCodeConfig({language: 'fr'})).toThrow(
+      expect(() => validateAmphionLiveConfig({language})).not.toThrow();
+    expect(() => validateAmphionLiveConfig({language: 'fr'})).toThrow(
       'language must be one of auto, en, zh-CN'
     );
-    expect(() => validateLiveCodeConfig({language: true})).toThrow('language must be one of');
+    expect(() => validateAmphionLiveConfig({language: true})).toThrow('language must be one of');
   });
 });
 
@@ -161,7 +163,7 @@ describe('message tables', () => {
 });
 
 /** A controller with an adapter that only records notices; enough for commands that need no voice. */
-function quietController(notices: string[]): LiveCodeController {
+function quietController(notices: string[]): AmphionLiveController {
   const ui = {notify: (message: string) => notices.push(message)};
   const adapter = new Proxy(
     {ui, currentStatus: undefined, setStandby: () => undefined, clearStatus: () => undefined},
@@ -174,16 +176,16 @@ function quietController(notices: string[]): LiveCodeController {
     interactive: () => false,
     switchesChanged: () => undefined,
   } as unknown as HostShell;
-  return new LiveCodeController(adapter, shell, {configPath: join(tempDir(), 'config.json')});
+  return new AmphionLiveController(adapter, shell, {configPath: join(tempDir(), 'config.json')});
 }
 
 describe('a host in Chinese', () => {
-  it('says /live notices in the language LIVECODE_LANGUAGE names, from the next action', async () => {
+  it('says /live notices in the language AMPHIONLIVE_LANGUAGE names, from the next action', async () => {
     const notices: string[] = [];
     const controller = quietController(notices);
-    process.env.LIVECODE_LANGUAGE = 'en';
+    process.env.AMPHIONLIVE_LANGUAGE = 'en';
     await controller.run('stop');
-    process.env.LIVECODE_LANGUAGE = 'zh-CN';
+    process.env.AMPHIONLIVE_LANGUAGE = 'zh-CN';
     await controller.run('stop');
     await controller.run('ptt');
     expect(notices).toEqual([
@@ -194,7 +196,7 @@ describe('a host in Chinese', () => {
   });
 
   it('draws the Pi footer and the Claude Code footer in Chinese', () => {
-    process.env.LIVECODE_LANGUAGE = 'zh-CN';
+    process.env.AMPHIONLIVE_LANGUAGE = 'zh-CN';
     refreshLanguage();
     const status = {state: 'hearing', muted: true, working: true} as const;
     expect(statusLine(status, null, PLAIN, 'F8', 'AmphionLive-1.0')).toBe(

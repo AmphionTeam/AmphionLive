@@ -1,4 +1,4 @@
-"""The real-world tuning sessions: LiveCode QA recordings with speech, user turns from an energy VAD.
+"""The real-world tuning sessions: AmphionLive QA recordings with speech, user turns from an energy VAD.
 
     python build_realworld_set.py WORK [RAW]      RAW: livecode_realworld/raw (one folder per recorded session)
 

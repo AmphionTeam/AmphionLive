@@ -13,7 +13,7 @@ import type {
   FineTuneExport,
   FineTuneMessage,
   FineTuneSample,
-  LiveCodeExport,
+  AmphionLiveExport,
   ReadExportOptions,
   SpokenLine,
 } from '@amphionlive/recording/export-format';
@@ -22,7 +22,7 @@ export type {
   FineTuneMessage,
   FineTuneSample,
   FineTuneTool,
-  LiveCodeExport,
+  AmphionLiveExport,
   ReadExportOptions,
   RecordingInfo,
   TrainingAgentMessage,
@@ -41,13 +41,13 @@ const EXCHANGE_TYPE = 'livecode-exchange';
 const TRANSCRIPT_TYPE = 'livecode-transcript';
 const VOICE_TYPE = 'amphionlive-voice';
 const AGENT_SETUP_TYPE = 'livecode-agent-setup';
-export interface ListedLiveCodeSession {
+export interface ListedAmphionLiveSession {
   id: string;
   path: string;
   label: string;
 }
 
-export interface LiveCodeListProgress {
+export interface AmphionLiveListProgress {
   loaded: number;
   total: number;
   found: number;
@@ -83,12 +83,12 @@ const MARK_CARRY_BYTES = Math.max(...MARK_NEEDLES.map(needle => needle.length)) 
  * Byte-scans session files for the mark. Pi's `SessionManager.listAll` parses every
  * message of every session, which stalls the picker when the session directory is large.
  * The scan sees every branch, so a listed session whose mark is only on an abandoned
- * branch has nothing to export (`NotLiveCodeSessionError`).
+ * branch has nothing to export (`NotAmphionLiveSessionError`).
  */
-export async function listLiveCodeSessions(
+export async function listAmphionLiveSessions(
   sessionsDir?: string,
-  onProgress?: (progress: LiveCodeListProgress) => void
-): Promise<ListedLiveCodeSession[]> {
+  onProgress?: (progress: AmphionLiveListProgress) => void
+): Promise<ListedAmphionLiveSession[]> {
   const files = await collectSessionFiles(sessionsDir ?? defaultSessionsRoot());
   if (files.length === 0) return [];
 
@@ -105,7 +105,7 @@ export async function listLiveCodeSessions(
   };
   report(true);
 
-  const listed: Array<{session: ListedLiveCodeSession; mtimeMs: number}> = [];
+  const listed: Array<{session: ListedAmphionLiveSession; mtimeMs: number}> = [];
   await mapWithConcurrency(files, SCAN_CONCURRENCY, async path => {
     try {
       const session = await scanSessionFile(path);
@@ -126,17 +126,17 @@ export async function listLiveCodeSessions(
 }
 
 /** The training log for one Pi session file. Undefined when it never used AmphionLive. */
-export async function readLiveCodeExport(
+export async function readAmphionLiveExport(
   sessionPath: string,
   options: ReadExportOptions = {}
-): Promise<LiveCodeExport | undefined> {
+): Promise<AmphionLiveExport | undefined> {
   return (await loadExport(sessionPath, options))?.exported;
 }
 
 async function loadExport(
   sessionPath: string,
   options: ReadExportOptions
-): Promise<{exported: LiveCodeExport; fineTune: FineTuneExport} | undefined> {
+): Promise<{exported: AmphionLiveExport; fineTune: FineTuneExport} | undefined> {
   const {SessionManager, buildContextEntries, buildSessionProjection, convertToLlm} =
     await loadPi();
   const path = resolve(sessionPath);
@@ -227,7 +227,7 @@ async function loadExport(
       window
     ),
   };
-  const exported: LiveCodeExport = {
+  const exported: AmphionLiveExport = {
     session: {
       id: header.id,
       cwd: header.cwd,
@@ -378,26 +378,26 @@ function fineTuneMessage(message: Record<string, unknown>): FineTuneMessage | un
 }
 
 /** The session has no AmphionLive voice mark on its current branch, so there is nothing to export. */
-export class NotLiveCodeSessionError extends Error {
+export class NotAmphionLiveSessionError extends Error {
   constructor() {
     super('Not a AmphionLive session');
-    this.name = 'NotLiveCodeSessionError';
+    this.name = 'NotAmphionLiveSessionError';
   }
 }
 
 /**
- * Writes `~/.pi/agent/livecode-exports/<session-id>.json` and returns that path.
+ * Writes `~/.pi/agent/amphionlive-exports/<session-id>.json` and returns that path.
  * A recording is written as `<recording-id>.json` instead, next to its audio.
  * Beside it, `<name>.voice.jsonl` and `<name>.agent.jsonl` hold the fine-tuning
  * samples of each model, when the log has any.
  */
-export async function writeLiveCodeExport(
+export async function writeAmphionLiveExport(
   sessionPath: string,
   exportDir = defaultExportDir(),
   options: ReadExportOptions = {}
 ): Promise<string> {
   const loaded = await loadExport(sessionPath, options);
-  if (!loaded) throw new NotLiveCodeSessionError();
+  if (!loaded) throw new NotAmphionLiveSessionError();
   const {exported, fineTune} = loaded;
   mkdirSync(exportDir, {recursive: true});
   const name = options.recording?.id ?? exported.session.id;
@@ -412,7 +412,7 @@ export async function writeLiveCodeExport(
 }
 
 function defaultExportDir(): string {
-  return join(homedir(), '.pi', 'agent', 'livecode-exports');
+  return join(homedir(), '.pi', 'agent', 'amphionlive-exports');
 }
 
 function defaultSessionsRoot(): string {
@@ -458,7 +458,7 @@ async function collectSessionFiles(root: string): Promise<string[]> {
 
 async function scanSessionFile(
   path: string
-): Promise<{session: ListedLiveCodeSession; mtimeMs: number} | undefined> {
+): Promise<{session: ListedAmphionLiveSession; mtimeMs: number} | undefined> {
   const handle = await open(path, 'r');
   let mtimeMs = 0;
   let marked = false;
@@ -489,7 +489,7 @@ async function fileContainsMark(handle: Awaited<ReturnType<typeof open>>): Promi
 }
 
 /** Label fields from the session header and AmphionLive entries, without projecting the transcript. */
-async function summarizeSession(path: string): Promise<ListedLiveCodeSession | undefined> {
+async function summarizeSession(path: string): Promise<ListedAmphionLiveSession | undefined> {
   const stream = createReadStream(path, {encoding: 'utf8'});
   const lines = createInterface({input: stream, crlfDelay: Infinity});
   let id = '';

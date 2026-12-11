@@ -13,10 +13,10 @@ if (!process.argv[2]) {
 }
 const host = resolve(process.argv[2]);
 const root = mkdtempSync(join(tmpdir(), 'amphionlive-codex-plugin-'));
-const env = {...process.env, CODEX_HOME: root, LIVECODE_CODEX_DIR: join(root, 'livecode'), LIVECODE_CONFIG: join(root, 'config.json')};
+const env = {...process.env, CODEX_HOME: root, AMPHIONLIVE_CODEX_DIR: join(root, 'amphionlive'), AMPHIONLIVE_CONFIG: join(root, 'config.json')};
 // Match the existing Claude package validation: use the official host when installed.
 // This home is isolated; hook trust, user settings and the microphone are untouched.
-const codex = process.env.LIVECODE_TEST_CODEX ?? 'codex';
+const codex = process.env.AMPHIONLIVE_TEST_CODEX ?? 'codex';
 const available = spawnSync(codex, ['plugin', '--help'], {env, encoding: 'utf8'});
 if (available.status === 0) {
   const pluginRoot = resolve(dirname(host), '..');
@@ -38,7 +38,7 @@ const hook = join(dirname(host), 'hook.js');
 const started = spawnSync(process.execPath, [hook], {env, input: JSON.stringify({session_id: 'host-smoke', hook_event_name: 'SessionStart', cwd: root, transcript_path: null}), encoding: 'utf8'});
 assert.equal(started.status, 0, started.stderr);
 assert.match(JSON.parse(started.stdout).hookSpecificOutput.additionalContext, /sessionId=host-smoke/);
-const context = join(env.LIVECODE_CODEX_DIR, 'plugin', 'context', 'prompt-smoke.json');
+const context = join(env.AMPHIONLIVE_CODEX_DIR, 'plugin', 'context', 'prompt-smoke.json');
 const submit = prompt => spawnSync(process.execPath, [hook], {env, encoding: 'utf8',
   input: JSON.stringify({session_id: 'prompt-smoke', hook_event_name: 'UserPromptSubmit', cwd: root, prompt})});
 assert.equal(submit('an ordinary prompt').status, 0);
@@ -68,7 +68,7 @@ const completion = new Promise((resolve, reject) => {
         assert.notEqual(event.result.isError, true, event.result.content[0].text);
         const status = JSON.parse(event.result.content[0].text);
         assert.equal(status.running, false); assert.equal(status.sessionId, 'host-smoke');
-        const receipt = JSON.parse(readFileSync(join(env.LIVECODE_CODEX_DIR, 'plugin', 'setup-status.json'), 'utf8'));
+        const receipt = JSON.parse(readFileSync(join(env.AMPHIONLIVE_CODEX_DIR, 'plugin', 'setup-status.json'), 'utf8'));
         assert.equal(receipt.cwd, root); assert.ok(receipt.at > 0);
         checked = true; child.stdin.end();
       } else throw new Error('Unexpected MCP reply');

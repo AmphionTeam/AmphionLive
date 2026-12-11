@@ -8,9 +8,9 @@ import {describe, expect, it} from 'vitest';
 import {rememberMode, restoreMode} from '../harness/hosts/web/mode-prefs.js';
 
 const KEYS = {
-  mode: 'livecode.app.mode',
-  execution: 'livecode.app.execution',
-  serverAgent: 'livecode.app.serverAgent',
+  mode: 'amphionlive.app.mode',
+  execution: 'amphionlive.app.execution',
+  serverAgent: 'amphionlive.app.serverAgent',
 };
 
 function store(initial: Record<string, string> = {}) {

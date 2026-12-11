@@ -1,15 +1,15 @@
 import {expect, it, vi} from 'vitest';
-import {createLiveCodeExtension} from '../harness/hosts/pi/src/extension.js';
+import {createAmphionLiveExtension} from '../harness/hosts/pi/src/extension.js';
 import {createPiFake} from './support/pi-host.js';
-import {isolateLiveCodeConfig} from './support/config.js';
+import {isolateAmphionLiveConfig} from './support/config.js';
 import {FakeAudioEngine, FakeProvider} from './support/testkit/index.js';
 
-isolateLiveCodeConfig();
+isolateAmphionLiveConfig();
 
 it('tells how to mute, hang up and change settings on the first start only', async () => {
-  vi.stubEnv('LIVECODE_LANGUAGE', 'en');
+  vi.stubEnv('AMPHIONLIVE_LANGUAGE', 'en');
   const host = createPiFake();
-  createLiveCodeExtension({
+  createAmphionLiveExtension({
     createAudioEngine: () => new FakeAudioEngine(),
     createProvider: () => new FakeProvider(),
   })(host.pi as never);

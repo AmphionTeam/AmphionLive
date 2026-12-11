@@ -2,7 +2,7 @@
  * 本机配置: the page half of control.mjs. Shown only by serve.mjs on this computer, and only when the page was opened
  * with the link serve.mjs prints (#control=<token>); the hosted deployment has no /control/ API and never shows it.
  *
- * The token moves from the address bar into sessionStorage (this tab only) and goes out as X-LiveCode-Control.
+ * The token moves from the address bar into sessionStorage (this tab only) and goes out as X-AmphionLive-Control.
  * What the page says is what the server read back: host states come from GET /control/hosts after every action,
  * the settings from GET /control/config after every save.
  */
@@ -12,9 +12,10 @@ import TEXT from './locales/control.js';
 
 const t = messages(TEXT);
 
-const TOKEN_KEY = 'livecode.control.token';
-const HEADER = 'X-LiveCode-Control';
-const LANGUAGE_HEADER = 'X-LiveCode-Language';
+const TOKEN_KEY = 'amphionlive.control.token';
+const LEGACY_TOKEN_KEY = 'livecode.control.token';
+const HEADER = 'X-AmphionLive-Control';
+const LANGUAGE_HEADER = 'X-AmphionLive-Language';
 
 /** Takes #control=<token> out of the address bar into this tab's storage; returns the token in use, if any. */
 export function takeControlToken(win = window) {
@@ -26,13 +27,14 @@ export function takeControlToken(win = window) {
     win.history.replaceState(null, '', `${win.location.pathname}${win.location.search}${rest ? `#${rest}` : ''}`);
     try {
       win.sessionStorage.setItem(TOKEN_KEY, fresh);
+      win.sessionStorage.removeItem(LEGACY_TOKEN_KEY);
     } catch {
       // storage blocked: the token lasts for this page only
     }
     return fresh;
   }
   try {
-    return win.sessionStorage.getItem(TOKEN_KEY) ?? '';
+    return win.sessionStorage.getItem(TOKEN_KEY) ?? win.sessionStorage.getItem(LEGACY_TOKEN_KEY) ?? '';
   } catch {
     return '';
   }

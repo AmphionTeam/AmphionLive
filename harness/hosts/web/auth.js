@@ -35,7 +35,8 @@ import TEXT from './locales/auth.js';
 
 const t = messages(TEXT);
 
-const KEY_STORAGE = 'livecode.app.token'; // same key the first version used, so testers keep their entry
+const KEY_STORAGE = 'amphionlive.app.token';
+const LEGACY_KEY_STORAGE = 'livecode.app.token';
 
 /** A personal key's state from the gateway's row: revoked wins, then expiry (epoch seconds). */
 export function keyState(key, now = Date.now() / 1000) {
@@ -137,7 +138,8 @@ export class Auth {
 
   /** On page load: a stored manual key wins (explicit choice); otherwise try the refresh cookie. */
   async restore() {
-    const stored = storage()?.getItem(KEY_STORAGE);
+    const saved = storage();
+    const stored = saved?.getItem(KEY_STORAGE) ?? saved?.getItem(LEGACY_KEY_STORAGE);
     if (stored) {
       this.useKey(stored, false);
       return 'key';
@@ -178,7 +180,11 @@ export class Auth {
     this.accessToken = undefined;
     this.user = undefined;
     try {
-      if (remember) storage()?.setItem(KEY_STORAGE, this.key);
+      if (remember) {
+        const saved = storage();
+        saved?.setItem(KEY_STORAGE, this.key);
+        saved?.removeItem(LEGACY_KEY_STORAGE);
+      }
     } catch {
       // storage blocked: this visit only
     }
@@ -186,7 +192,9 @@ export class Auth {
 
   forgetKey() {
     try {
-      storage()?.removeItem(KEY_STORAGE);
+      const saved = storage();
+      saved?.removeItem(KEY_STORAGE);
+      saved?.removeItem(LEGACY_KEY_STORAGE);
     } catch {
       // nothing stored
     }

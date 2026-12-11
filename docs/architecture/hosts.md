@@ -60,7 +60,7 @@ and satisfy it structurally.
 
 ## Pi
 
-`harness/hosts/pi` is a Pi extension. `createLiveCodeExtension` (`src/extension.ts`)
+`harness/hosts/pi` is a Pi extension. `createAmphionLiveExtension` (`src/extension.ts`)
 builds `PiHarnessAdapter`, `PiShell` and the controller, and registers `/live`,
 **Ctrl+Shift+L**, **Ctrl+Shift+M**, the `livecode_say` tool and the `slash_command` tool,
 with which the coding agent runs any extension command (such as `/live stop`) without a
@@ -109,7 +109,7 @@ Claude Code runs plugin code without Node, so `harness/hosts/claude-code` has tw
   the dialog pane, edits the prompt box for drafts, offers typed prompts to the host, and
   relays the agent's turns, steps and tools while the host asks for them.
 - **The host**, `src/host.ts` (bin `amphionlive-claude-host`), a Node process the mod spawns.
-  `LiveCodeHost` (`src/server.ts`) runs `ClaudeHarnessAdapter`, `ClaudeShell`, the
+  `AmphionLiveHost` (`src/server.ts`) runs `ClaudeHarnessAdapter`, `ClaudeShell`, the
   controller, the audio engine and the frontends.
 
 ### How Claude Code meets the contract
@@ -136,10 +136,10 @@ Claude Code runs plugin code without Node, so `harness/hosts/claude-code` has tw
 - **Start.** The mod starts the host on the first `/live` (any action) or `say` call, or at
   session start when the file `autostart` exists in AmphionLive's Claude Code data directory;
   the host leaves that file while `remember` and `notify` are both on. It runs
-  `LIVECODE_CLAUDE_NODE` with `LIVECODE_CLAUDE_HOST`, in the session's working directory
+  `AMPHIONLIVE_CLAUDE_NODE` with `AMPHIONLIVE_CLAUDE_HOST`, in the session's working directory
   (the variables and their defaults are in
   [configuration.md](../reference/configuration.md#environment-variables)).
-- **Ready.** The host serves HTTP on a Unix socket (`LIVECODE_CLAUDE_SOCKET`) and announces
+- **Ready.** The host serves HTTP on a Unix socket (`AMPHIONLIVE_CLAUDE_SOCKET`) and announces
   it with a `ready` line carrying its protocol version; lines the controller writes first
   are held back until then. The mod waits 20 s (`READY_TIMEOUT_MS`), then says the host is
   slow and drops events until the host announces itself.
@@ -176,9 +176,9 @@ The protocol lives in one file, `plugin/hooks/protocol.ts`, which the host re-ex
 
 To change the wire, edit only `protocol.ts` (pure types and constants: the mod has no
 Node) and bump `PROTOCOL_VERSION` when an older mod and a newer host could not understand
-each other. Handle a new `ModEvent` in `LiveCodeHost.handle`, a new `HostMessage` in the
+each other. Handle a new `ModEvent` in `AmphionLiveHost.handle`, a new `HostMessage` in the
 mod's message handler, and mirror dialog request shapes in `plugin/types/index.d.ts`.
-The mod's own tests (`plugin/tests/livecode.test.ts`) run under `claude plugin test`, not
+The mod's own tests (`plugin/tests/amphionlive.test.ts`) run under `claude plugin test`, not
 `pnpm test`.
 
 ## Codex CLI: MCP server, hooks and the `$live` skill
@@ -259,7 +259,7 @@ AmphionLive opens audio.
 ## DSH: its own controller
 
 `harness/hosts/dsh` is a Cordis plugin for the DSH desktop app; AmphionLive never modifies
-DSH itself. It keeps its own `LiveCodeController` (`src/controller.ts`) instead of the
+DSH itself. It keeps its own `AmphionLiveController` (`src/controller.ts`) instead of the
 shared one, because:
 
 - one DSH process serves many sessions and agents, and voice belongs to one agent at a
@@ -270,7 +270,7 @@ shared one, because:
   push-to-talk with operation tokens
   (`/live ptt down|up|tap|cancel <token> <epoch> <generation>`);
 - voice state reaches the clients through the `livecodeVoice` Remote
-  (`src/voice-protocol.ts`, `LIVECODE_VOICE_SCHEMA_VERSION` 1), and voice rows go to the
+  (`src/voice-protocol.ts`, `AMPHIONLIVE_VOICE_SCHEMA_VERSION` 1), and voice rows go to the
   session log as `/live-note` command results, log-only session events that survive
   replay.
 
@@ -293,7 +293,7 @@ DSH.
 | `record [on\|off]` (internal) | Records sessions started after the change |
 | `export [current\|all\|<session-id>]` (internal) | Exports sessions without resuming their agents |
 | `mute`, `unmute` | The microphone, while voice is on, as in Pi |
-| `ptt [on\|off]` | Push-to-talk; the key is `LIVECODE_PTT_KEY`, **F1** to **F12**, by default **F8** |
+| `ptt [on\|off]` | Push-to-talk; the key is `AMPHIONLIVE_PTT_KEY`, **F1** to **F12**, by default **F8** |
 | `remember [on\|off]` | Keeps `ptt`, `text`, `record` and the mode (as `plain`) in the shared `switches` section, read once when the controller is built; writes keep the keys other hosts wrote |
 | `devices`, `voice` | Pickers, while voice is off; kept in memory only |
 | `start-owned`, `stop-owned`, `surface external\|builtin`, `ptt down\|up\|tap\|cancel …` | Hidden: used by the client, the voice window and the pet API |
@@ -329,7 +329,7 @@ API in [reference/dsh-pet-api.md](../reference/dsh-pet-api.md).
 | Pi | The extension: the controller, and only the pure subpaths of core and recording and `@amphionlive/provider-realtime/config` that `scripts/startup-import-check.mjs` allows. Tool schemas are plain JSON Schema, so TypeBox stays unloaded | What [controller.md](controller.md#what-loads-when) lists, when an action first needs it; recorder and export modules when used | `pnpm check:startup-imports` |
 | Claude Code | The mod only: no Node, no workspace code | The host process on the first `/live` or `say` call, or with the session when the autostart file exists; inside it, the controller's rules | Nothing automated |
 | Codex CLI | The MCP server for every session, which imports the controller and the audio engine client; the hook command at each hook event | A session's controller on its first AmphionLive tool call; core, the frontends and the sidecar process on `start` | `pnpm check:startup-imports` (the adapter's index only) |
-| DSH | The Cordis plugin: its controller, adapter, voice runtime and export journal, and `@amphionlive/core`'s root, which `src/devices.ts` imports for `LIVECODE_VOICES`; the client bundle in the DSH client | `@amphionlive/provider-realtime` and `@amphionlive/provider-amphionlive1` on the first voice start; the Electron helper when a client first watches a session's voice state (`livecodeVoice.watch`), in the desktop app only | Nothing automated |
+| DSH | The Cordis plugin: its controller, adapter, voice runtime and export journal, and `@amphionlive/core`'s root, which `src/devices.ts` imports for `AMPHIONLIVE_VOICES`; the client bundle in the DSH client | `@amphionlive/provider-realtime` and `@amphionlive/provider-amphionlive1` on the first voice start; the Electron helper when a client first watches a session's voice state (`livecodeVoice.watch`), in the desktop app only | Nothing automated |
 
 - A module a host loads at startup imports only `@amphionlive/controller` and pure
   subpaths; everything else waits behind `import()`. The two exceptions are in the table:
@@ -357,7 +357,7 @@ reference; Codex CLI's is the smallest.
 3. **Controller.** Use the shared one unless the host's model of sessions differs as DSH's
    does. Implement `HostShell` ([controller.md](controller.md#hostshell-what-each-host-supplies)),
    with `command` set if the host has no slash commands (Codex CLI's `$live`). Build
-   `new LiveCodeController(adapter, shell, dependencies)` and route the host's command to
+   `new AmphionLiveController(adapter, shell, dependencies)` and route the host's command to
    `run(args)`, completions to `liveCompletions(prefix, shell)`, typed input to
    `receiveInput`, a talk key to `gesture` or a talk command to `tap`, an agent session
    restart to `syncSwitches`, and shutdown to `stop()` then `exportsDone()`.

@@ -3,7 +3,8 @@ const {app, BrowserWindow, ipcMain, Menu, Tray, dialog, nativeImage, screen} = r
 const {join} = require('node:path');
 const {homedir} = require('node:os');
 const {visiblePosition, loadPosition, savePosition} = require('./position.cjs');
-const positionFile = join(homedir(), '.dsh', 'livecode-desktop', 'position.json');
+const positionFile = join(homedir(), '.dsh', 'amphionlive-desktop', 'position.json');
+const legacyPositionFile = join(homedir(), '.dsh', 'livecode-desktop', 'position.json');
 const {voiceActions, primaryVoiceAction, PetGesture} = require('./interactions.cjs');
 const {PetSpeech, bubbleBounds} = require('./bubble.cjs');
 const speech = new PetSpeech();
@@ -17,7 +18,7 @@ let ready = false;
 const petHidden = () => view?.petHidden === true;
 let tray;
 // The host resolves the interface language and passes it here (desktop.ts); messages.mjs loads when the app is ready.
-const language = process.env.LIVECODE_LANGUAGE;
+const language = process.env.AMPHIONLIVE_LANGUAGE;
 let t;
 // Not "Electron": the name macOS and Windows show for the helper, and its own Chromium data
 // folder instead of the one every unnamed Electron app shares. It must be set before ready.
@@ -47,12 +48,12 @@ function publish() {
   if (details && !details.isDestroyed()) details.webContents.send('voice-state', state);
   syncBubble();
 }
-const origin = process.env.LIVECODE_DESKTOP_ORIGIN;
-const token = process.env.LIVECODE_DESKTOP_TOKEN;
+const origin = process.env.AMPHIONLIVE_DESKTOP_ORIGIN;
+const token = process.env.AMPHIONLIVE_DESKTOP_TOKEN;
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin ?? '') || !token) {
-  throw new Error('Missing private LiveCode bridge address');
+  throw new Error('Missing private AmphionLive bridge address');
 }
-delete process.env.LIVECODE_DESKTOP_TOKEN;
+delete process.env.AMPHIONLIVE_DESKTOP_TOKEN;
 let pet;
 let details;
 let bubble;
@@ -129,7 +130,7 @@ function openDetails() {
   });
 }
 async function command(action) {
-  if (!view) throw new Error('No attached LiveCode session');
+  if (!view) throw new Error('No attached AmphionLive session');
   const modeAction = ['mode-pet', 'mode-plain', 'pet-hide', 'pet-show'].includes(action);
   const setting = ['devices', 'voice', 'record-on', 'record-off'].includes(action);
   if (setting && (commands.size || (['devices', 'voice'].includes(action) && view.lifecycle !== 'off'))) return;
@@ -197,7 +198,7 @@ function placePet(position) {
   return safe;
 }
 function loadSaved() {
-  try { return loadPosition(positionFile); }
+  try { return loadPosition(positionFile) ?? loadPosition(legacyPositionFile); }
   catch (error) { report(error); return undefined; }
 }
 function rememberPosition() {
@@ -209,7 +210,7 @@ app.whenReady().then(async () => {
   t = petMessages(language);
   app.dock?.hide();
   // Its own taskbar group on Windows, not Electron's.
-  if (process.platform === 'win32') app.setAppUserModelId('com.amphionteam.livecode.desktop');
+  if (process.platform === 'win32') app.setAppUserModelId('com.amphionteam.amphionlive.desktop');
   pet = new BrowserWindow({...windowOptions(220, 260), frame: false, transparent: true,
     alwaysOnTop: true, skipTaskbar: true, resizable: false, hasShadow: false,
     // showInactive keeps DSH focused; the first macOS click must still reach the pet.
@@ -235,7 +236,7 @@ app.whenReady().then(async () => {
   pet.once('ready-to-show', () => {
     ready = true;
     publish();
-    process.stdout.write('livecode-desktop-ready\n');
+    process.stdout.write('amphionlive-desktop-ready\n');
   });
   ipcMain.on('pet-menu', event => {
     if (event.sender !== pet.webContents && event.sender !== details?.webContents) return;
@@ -283,7 +284,7 @@ app.whenReady().then(async () => {
         void updateHistory().catch(error => { historyAt = Date.now(); if (details && !details.isDestroyed()) details.webContents.send('history-error', error.message); });
     } catch (error) {
       // The owning host has gone away. Do not leave an apparently listening orphan pet.
-      console.error('LiveCode desktop disconnected:', error.message);
+      console.error('AmphionLive desktop disconnected:', error.message);
       app.quit();
       return;
     }

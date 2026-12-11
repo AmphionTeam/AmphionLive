@@ -19,6 +19,14 @@ const events = [
 const run = promisify(execFile);
 const cwd = process.cwd();
 
+function codexDataDirectory() {
+  const root = process.env.CODEX_HOME ?? join(homedir(), '.codex');
+  const current = join(root, 'amphionlive');
+  const legacy = join(root, 'livecode');
+  return process.env.AMPHIONLIVE_CODEX_DIR ?? process.env.LIVECODE_CODEX_DIR ??
+    (!existsSync(current) && existsSync(legacy) ? legacy : current);
+}
+
 async function inventory() {
   const child = spawn('codex', ['app-server', '--listen', 'stdio://'], {
     stdio: ['pipe', 'pipe', 'ignore'],
@@ -138,9 +146,7 @@ async function checkTurn() {
             : 'failed',
     };
   const id = log.find(e => e.type === 'thread.started')?.thread_id;
-  const dir =
-    process.env.LIVECODE_CODEX_DIR ??
-    join(process.env.CODEX_HOME ?? join(homedir(), '.codex'), 'livecode');
+  const dir = codexDataDirectory();
   const context =
     typeof id === 'string' &&
     /^[a-zA-Z0-9-]+$/.test(id) &&
@@ -158,9 +164,7 @@ async function checkTurn() {
 
 try {
   const check = await inventory();
-  const dir =
-    process.env.LIVECODE_CODEX_DIR ??
-    join(process.env.CODEX_HOME ?? join(homedir(), '.codex'), 'livecode');
+  const dir = codexDataDirectory();
   check.activity = {};
   for (const stage of ['status', 'call']) {
     try {

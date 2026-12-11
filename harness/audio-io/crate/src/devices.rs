@@ -458,7 +458,7 @@ fn stream_errors(component: &'static str, health: AudioHealth) -> impl FnMut(cpa
         if cfg!(windows) && error.kind() == cpal::ErrorKind::Xrun {
             xruns += 1;
             if xruns == 1 || xruns % XRUN_LOG_EVERY == 0 {
-                eprintln!("[livecode:audio] {component} glitch: {error} ({xruns} so far)");
+                eprintln!("[amphionlive:audio] {component} glitch: {error} ({xruns} so far)");
             }
             return;
         }

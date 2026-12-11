@@ -11,7 +11,7 @@ import {createRequire} from 'node:module';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {Context} from '@deepseek-ai/cordis';
 import type {AudioDevice, OrchestratorOptions, TalkGesture, TalkMode} from '@amphionlive/core';
-import {applyWith, decodeLivecodeNote, inject, type LivecodeNote} from '@amphionlive/host-dsh';
+import {applyWith, decodeAmphionLiveNote, inject, type AmphionLiveNote} from '@amphionlive/host-dsh';
 import type {
   DshAgent,
   DshAnyEvent,
@@ -19,10 +19,10 @@ import type {
   DshUserMessage,
 } from '@amphionlive/host-dsh';
 import type {ComposerService} from '../harness/hosts/dsh/src/client/composer-input.js';
-import type {LivecodeVoiceService} from '../harness/hosts/dsh/src/voice-service.js';
-import {isolateLiveCodeConfig} from './support/config.js';
+import type {AmphionLiveVoiceService} from '../harness/hosts/dsh/src/voice-service.js';
+import {isolateAmphionLiveConfig} from './support/config.js';
 
-isolateLiveCodeConfig();
+isolateAmphionLiveConfig();
 
 type Listener = (...args: never[]) => unknown;
 
@@ -133,9 +133,9 @@ class FakeCommands {
 }
 
 /** Collects the live-note payloads a real client would fold out of the log. */
-function sessionNotes(events: readonly DshAnyEvent[]): LivecodeNote[] {
+function sessionNotes(events: readonly DshAnyEvent[]): AmphionLiveNote[] {
   const names = new Map<string, string>();
-  const notes: LivecodeNote[] = [];
+  const notes: AmphionLiveNote[] = [];
   for (const event of events) {
     if (event.type === 'command/run') {
       const data = event.data as {commandId?: string; name?: string};
@@ -143,7 +143,7 @@ function sessionNotes(events: readonly DshAnyEvent[]): LivecodeNote[] {
     } else if (event.type === 'command/done') {
       const data = event.data as {commandId?: string; kind?: string; text?: string};
       if (data.commandId && names.get(data.commandId) === 'live-note' && data.kind === 'success') {
-        const note = decodeLivecodeNote(data.text);
+        const note = decodeAmphionLiveNote(data.text);
         if (note) notes.push(note);
       }
     }
@@ -164,7 +164,7 @@ function fakeAccessToken(): string {
 
 describe('amphionlive-dsh voice frontend', () => {
   it('starts the frontend named in the AmphionLive configuration instead of the Codex login', async () => {
-    const directory = mkdtempSync(join(tmpdir(), 'livecode-frontend-'));
+    const directory = mkdtempSync(join(tmpdir(), 'amphionlive-frontend-'));
     const configPath = join(directory, 'config.json');
     writeFileSync(
       configPath,
@@ -270,7 +270,7 @@ describe('amphionlive-dsh plugin composition', () => {
     typertRegistrations.length = 0;
     sessionStarted = 0;
     sessionStopped = 0;
-    vi.stubEnv('LIVECODE_PTT_KEY', 'F8');
+    vi.stubEnv('AMPHIONLIVE_PTT_KEY', 'F8');
     sessionGestures.length = 0;
     sessionModes.length = 0;
     sessionMutes.length = 0;
@@ -383,7 +383,7 @@ describe('amphionlive-dsh plugin composition', () => {
   });
 
   async function snapshot() {
-    const service = app.get('livecodeVoice') as LivecodeVoiceService;
+    const service = app.get('livecodeVoice') as AmphionLiveVoiceService;
     const signal = new AbortController();
     const watch = service.watch(agent as never, signal.signal)[Symbol.asyncIterator]();
     try {
@@ -613,7 +613,7 @@ describe('amphionlive-dsh plugin composition', () => {
 
   it('publishes the new generation with connecting ownership in the first startup frame', async () => {
     await execute('/live ptt on');
-    const service = app.get('livecodeVoice') as LivecodeVoiceService;
+    const service = app.get('livecodeVoice') as AmphionLiveVoiceService;
     const signal = new AbortController();
     const watch = service.watch(agent as never, signal.signal)[Symbol.asyncIterator]();
     delayStart();

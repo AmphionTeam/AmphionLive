@@ -19,7 +19,7 @@ function stopInput(): HookInput {
 
 function sessionRunning(running: boolean): PluginSession {
   dataRoot = mkdtempSync(join(tmpdir(), 'amphionlive-codex-hook-'));
-  process.env.LIVECODE_CODEX_DIR = dataRoot;
+  process.env.AMPHIONLIVE_CODEX_DIR = dataRoot;
   const session = new PluginSession(
     SESSION_ID,
     {session_id: SESSION_ID, hook_event_name: 'SessionStart', cwd: process.cwd()},
@@ -33,7 +33,7 @@ function sessionRunning(running: boolean): PluginSession {
 }
 
 afterEach(() => {
-  delete process.env.LIVECODE_CODEX_DIR;
+  delete process.env.AMPHIONLIVE_CODEX_DIR;
   if (dataRoot) rmSync(dataRoot, {recursive: true, force: true});
   dataRoot = undefined;
 });
@@ -70,7 +70,7 @@ describe('Codex hook without a working AmphionLive host', () => {
   };
   const endpoint = (contents: string) => {
     dataRoot = mkdtempSync(join(tmpdir(), 'amphionlive-codex-hook-'));
-    process.env.LIVECODE_CODEX_DIR = dataRoot;
+    process.env.AMPHIONLIVE_CODEX_DIR = dataRoot;
     mkdirSync(join(dataRoot, 'plugin', 'endpoints'), {recursive: true});
     writeFileSync(join(dataRoot, 'plugin', 'endpoints', `${SESSION_ID}.json`), contents);
   };

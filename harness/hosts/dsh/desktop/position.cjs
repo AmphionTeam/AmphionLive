@@ -18,7 +18,7 @@ function loadPosition(path) {
   catch (error) { if (error.code === 'ENOENT') return null; throw error; }
   const position = JSON.parse(text);
   if (!Array.isArray(position) || position.length !== 2 || !position.every(Number.isInteger))
-    throw new Error('Invalid saved LiveCode pet position');
+    throw new Error('Invalid saved AmphionLive pet position');
   return position;
 }
 function savePosition(path, position) {

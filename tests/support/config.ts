@@ -4,15 +4,15 @@ import {join} from 'node:path';
 import {afterEach, beforeEach, vi} from 'vitest';
 
 /**
- * Points LIVECODE_CONFIG at an empty configuration for every test in the file,
+ * Points AMPHIONLIVE_CONFIG at an empty configuration for every test in the file,
  * so a developer's own frontend settings never pick a session's frontend.
  */
-export function isolateLiveCodeConfig(): void {
+export function isolateAmphionLiveConfig(): void {
   let directory: string | undefined;
   beforeEach(() => {
-    directory = mkdtempSync(join(tmpdir(), 'livecode-no-config-'));
+    directory = mkdtempSync(join(tmpdir(), 'amphionlive-no-config-'));
     writeFileSync(join(directory, 'config.json'), '{}');
-    vi.stubEnv('LIVECODE_CONFIG', join(directory, 'config.json'));
+    vi.stubEnv('AMPHIONLIVE_CONFIG', join(directory, 'config.json'));
   });
   afterEach(() => {
     vi.unstubAllEnvs();

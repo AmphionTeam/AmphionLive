@@ -80,7 +80,7 @@ class ClipRecorder {
     await this.ctx.audioWorklet.addModule(new URL('capture-worklet.js', import.meta.url).toString());
     await this.resumed.catch(() => undefined);
     this.source = this.ctx.createMediaStreamSource(this.stream);
-    this.node = new AudioWorkletNode(this.ctx, 'livecode-capture', {
+    this.node = new AudioWorkletNode(this.ctx, 'amphionlive-capture', {
       numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit'});
     const sink = this.ctx.createGain();
     sink.gain.value = 0;

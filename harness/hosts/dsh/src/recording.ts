@@ -1,3 +1,4 @@
+import {amphionLiveEnv} from '@amphionlive/core/local-config';
 import {randomUUID} from 'node:crypto';
 import {existsSync, readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
@@ -35,10 +36,10 @@ export interface DshRecordingResult {
   exported?: Promise<{path: string; warnings: string[]}>;
 }
 
-/** Where `/live record` writes datasets: `LIVECODE_RECORD_DIR`, or under the dsh home. */
+/** Where `/live record` writes datasets: `AMPHIONLIVE_RECORD_DIR`, or under the dsh home. */
 export function recordingDir(): string {
-  const configured = process.env.LIVECODE_RECORD_DIR;
-  return configured ? expandHome(configured) : join(homedir(), '.dsh', 'livecode-recordings');
+  const configured = amphionLiveEnv('AMPHIONLIVE_RECORD_DIR');
+  return configured ? expandHome(configured) : join(homedir(), '.dsh', 'amphionlive-recordings');
 }
 
 /**
@@ -189,9 +190,9 @@ export class DshLiveRecorder {
       datasetSessions.push(id);
     }
     const exported = (async () => {
-      const {writeDshLiveCodeExport} = await import('./export.js');
+      const {writeDshAmphionLiveExport} = await import('./export.js');
       const tracks = await writeRecordingTracks(this.rawDir, this.outDir, this.id);
-      const result = await writeDshLiveCodeExport(session, this.outDir, {
+      const result = await writeDshAmphionLiveExport(session, this.outDir, {
         window: {from: epoch, to: endedAt},
         recording: {
           id: this.id,

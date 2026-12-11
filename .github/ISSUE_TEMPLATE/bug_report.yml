@@ -1,5 +1,5 @@
 name: Bug report
-description: LiveCode does something wrong, or not what its docs say.
+description: AmphionLive does something wrong, or not what its docs say.
 labels: ["bug"]
 body:
   - type: markdown
@@ -12,7 +12,7 @@ body:
     id: host
     attributes:
       label: Host
-      description: The app you use LiveCode in. Pick every host where you see the problem.
+      description: The app you use AmphionLive in. Pick every host where you see the problem.
       multiple: true
       options:
         - Pi
@@ -29,9 +29,9 @@ body:
     validations:
       required: false
   - type: input
-    id: livecode-version
+    id: amphionlive-version
     attributes:
-      label: LiveCode version or commit
+      label: AmphionLive version or commit
       description: The package version for a published install, or `git rev-parse --short HEAD` for a source checkout.
       placeholder: 0.1.0, or a commit such as ece5bf7
     validations:
@@ -61,7 +61,7 @@ body:
     id: frontend
     attributes:
       label: Voice frontend
-      description: The voice model LiveCode used. `/live status` (`$live status` in Codex CLI) shows it.
+      description: The voice model AmphionLive used. `/live status` (`$live status` in Codex CLI) shows it.
       options:
         - ChatGPT voice login (default, gpt-live-1-codex)
         - OpenAI Realtime (protocol openai-realtime)
@@ -99,9 +99,9 @@ body:
   - type: textarea
     id: log
     attributes:
-      label: LIVECODE_LOG excerpt
+      label: AMPHIONLIVE_LOG excerpt
       description: |
-        Start the host with `LIVECODE_LOG` set to a file, reproduce the problem, and paste the lines around it. In Codex CLI, look for `diagnostic` entries in the session log under `$CODEX_HOME/livecode/sessions/`. Remove anything secret first.
+        Start the host with `AMPHIONLIVE_LOG` set to a file, reproduce the problem, and paste the lines around it. In Codex CLI, look for `diagnostic` entries in the session log under `$CODEX_HOME/amphionlive/sessions/`. Remove anything secret first.
       render: text
     validations:
       required: false

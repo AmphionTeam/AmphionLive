@@ -40,7 +40,7 @@ skipped. `tests/adapter-dsh-plugin.test.ts` keeps these rules.
 - DSH has its own controller (`src/controller.ts`), so a `/live` action added to the shared
   controller has to be ported here; `DshHarnessAdapter` (`src/adapter.ts`) maps DSH's
   agent, session events and approvals onto core's `HarnessAdapter`.
-- Voice state lives in `LivecodeVoiceRuntime` (`src/voice-runtime.ts`) and reaches the
+- Voice state lives in `AmphionLiveVoiceRuntime` (`src/voice-runtime.ts`) and reaches the
   client through the `livecodeVoice` Remote. Durable voice rows are `/live-note` command
   results, because a plugin cannot add its own session event types.
 - The host starts the desktop helper when the client first watches a conversation's voice
@@ -72,7 +72,7 @@ pnpm --filter @amphionlive/host-dsh lint        # no errors
   `zod` is bundled in. Never edit the generated `lib/client.js`.
 - The host tests use structural fakes of DSH's `Context`, `Agent` and `Session`
   (`tests/support/dsh-host.ts`), so no DSH install is needed. `applyWith(ctx, deps)` in
-  `src/index.ts` takes `LiveCodePluginDependencies`, which extends `LiveCodeDshDependencies`
+  `src/index.ts` takes `AmphionLivePluginDependencies`, which extends `AmphionLiveDshDependencies`
   (`src/controller.ts`), to inject the controller, the audio engine, the ChatGPT voice login
   frontend or a configured one, the config path, the session and the recording and export
   directories.

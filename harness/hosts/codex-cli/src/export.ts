@@ -1,3 +1,4 @@
+import {amphionLiveEnv} from '@amphionlive/core/local-config';
 import {createReadStream, existsSync, mkdirSync, writeFileSync} from 'node:fs';
 import {createInterface} from 'node:readline';
 import {basename, join} from 'node:path';
@@ -10,7 +11,7 @@ import type {
   ExportEvent,
   FineTuneMessage,
   FineTuneSample,
-  LiveCodeExport,
+  AmphionLiveExport,
   ReadExportOptions,
 } from '@amphionlive/recording/export-format';
 import type {VoiceLogItem} from '@amphionlive/recording/voice-log';
@@ -41,9 +42,9 @@ function parseArguments(args: string, warnings: string[]): unknown {
 }
 
 /** Streaming reads preserve the native rollout; exports never modify or synthesize source logs. */
-export async function writeLiveCodeExport(
+export async function writeAmphionLiveExport(
   path: string,
-  outDir = process.env.LIVECODE_EXPORT_DIR ?? join(dataDir(), 'exports'),
+  outDir = amphionLiveEnv('AMPHIONLIVE_EXPORT_DIR') ?? join(dataDir(), 'exports'),
   options: ReadExportOptions = {}
 ): Promise<string> {
   let header: Record<string, unknown> | undefined;
@@ -166,7 +167,7 @@ export async function writeLiveCodeExport(
   warnings.push(
     'The rollout does not preserve every model request tool schema or per-message token usage. Agent JSONL is a conversation projection, not exact model-request replay; zero usage means unavailable.'
   );
-  const exported: LiveCodeExport = {
+  const exported: AmphionLiveExport = {
     session: {
       id: string(header.threadId),
       harness: 'codex',

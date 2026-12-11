@@ -12,7 +12,7 @@ async function voiceWindow(lang) {
   document.documentElement.innerHTML = html.replace(/^<!doctype html>\s*<html[^>]*>/i, '').replace(/<\/html>\s*$/, '');
   window.history.replaceState(null, '', `/pet.html?details=1&lang=${lang}`);
   let push;
-  window.livecodePet = {subscribe: callback => (push = callback), history() {}, historyError() {}, loadHistory() {},
+  window.amphionlivePet = {subscribe: callback => (push = callback), history() {}, historyError() {}, loadHistory() {},
     menu() {}, pointer() {}, command() {}, talk() {}};
   HTMLMediaElement.prototype.play = () => Promise.resolve();
   await import('../harness/hosts/dsh/desktop/pet.mjs');
@@ -20,7 +20,7 @@ async function voiceWindow(lang) {
   return id => document.getElementById(id);
 }
 
-afterEach(() => delete window.livecodePet);
+afterEach(() => delete window.amphionlivePet);
 
 it('renders the voice window in English when the host passes en', async () => {
   const el = await voiceWindow('en');

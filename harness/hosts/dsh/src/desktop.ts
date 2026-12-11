@@ -37,10 +37,10 @@ export class DesktopVoicePet {
       {
         env: {
           ...env,
-          LIVECODE_DESKTOP_ORIGIN: address.origin,
-          LIVECODE_DESKTOP_TOKEN: address.token,
+          AMPHIONLIVE_DESKTOP_ORIGIN: address.origin,
+          AMPHIONLIVE_DESKTOP_TOKEN: address.token,
           // The pet shows the interface language every host resolves, fixed for this helper's life.
-          LIVECODE_LANGUAGE: uiLanguage(),
+          AMPHIONLIVE_LANGUAGE: uiLanguage(),
         },
         stdio: ['ignore', 'pipe', 'inherit'],
       }
@@ -64,7 +64,7 @@ export class DesktopVoicePet {
       const exited = () => finish(new Error('Desktop pet exited before becoming ready'));
       const timeout = setTimeout(() => finish(new Error('Desktop pet readiness timed out')), 15000);
       lines.on('line', line => {
-        if (line === 'livecode-desktop-ready') finish();
+        if (line === 'amphionlive-desktop-ready') finish();
       });
       child.once('error', failed);
       child.once('exit', exited);

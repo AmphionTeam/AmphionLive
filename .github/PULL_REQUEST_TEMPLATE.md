@@ -44,5 +44,5 @@
 - [ ] A changed versioned surface has its version bumped ([list](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/contributing/code-review.md#public-surfaces-and-versions))
 - [ ] The voice model gets no behavior AmphionLive-V1 was not trained on
 - [ ] Docs and `docs/user-guide/features.md` are updated, or nothing user-visible changed
-- [ ] No secrets, server addresses, personal paths or local files (`.env`, `.livecode.json`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`)
+- [ ] No secrets, server addresses, personal paths or local files (`.env`, `.amphionlive.json`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`)
 - [ ] Commits follow Conventional Commits, one change per commit

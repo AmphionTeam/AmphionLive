@@ -53,7 +53,7 @@ impl Capture {
         let sample_rate = input.sample_rate;
         let samples = input.take_samples();
         let worker = thread::Builder::new()
-            .name("livecode-capture".to_owned())
+            .name("amphionlive-capture".to_owned())
             .spawn(move || {
                 if let Err(error) = run_capture(
                     samples,
@@ -242,7 +242,7 @@ pub(crate) fn skip_stale_capture(
     source.clear();
     at_48k.clear();
     eprintln!(
-        "[livecode:audio] capture fell {} ms behind; skipped to the newest audio",
+        "[amphionlive:audio] capture fell {} ms behind; skipped to the newest audio",
         lag.as_millis()
     );
     Some(lag)

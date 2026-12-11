@@ -21,11 +21,20 @@ import {
   systemLocales,
 } from '@amphionlive/core/locale';
 import type {UiLanguage} from '@amphionlive/core/locale';
+import {
+  amphionLiveEnv,
+  amphionLiveEnvNames,
+  canonicalEnvName,
+  configDirectories,
+  explicitConfigPath,
+  projectSettingsFiles,
+  userSettingsFile,
+} from '@amphionlive/core/local-config';
 
 /** What the top-level `language` key accepts. */
 const LANGUAGE_SETTINGS: readonly string[] = [AUTO_LANGUAGE, ...UI_LANGUAGES];
 
-export interface LiveCodeFrontendConfig {
+export interface AmphionLiveFrontendConfig {
   provider?: string;
   transport?: 'webrtc' | 'websocket';
   apiKeyEnv?: string;
@@ -50,7 +59,7 @@ export interface LiveCodeFrontendConfig {
  * The host's `/live` switches. They reset when the host restarts unless
  * `remember` is set; then the last value of each is kept here.
  */
-export interface LiveCodeSwitches {
+export interface AmphionLiveSwitches {
   remember?: boolean;
   notify?: boolean;
   ptt?: boolean;
@@ -65,17 +74,17 @@ export interface LiveCodeSwitches {
 }
 
 /** Draft mode settings. */
-export interface LiveCodeDraftConfig {
+export interface AmphionLiveDraftConfig {
   /** The host model that cleans drafts up; the host's quick model when unset. */
   model?: string;
 }
 
-export interface LiveCodeConfig {
+export interface AmphionLiveConfig {
   /** Interface language every host shows: `en`, `zh-CN`, or `auto` for the system locale. */
   language?: string;
-  frontend?: LiveCodeFrontendConfig;
-  switches?: LiveCodeSwitches;
-  draft?: LiveCodeDraftConfig;
+  frontend?: AmphionLiveFrontendConfig;
+  switches?: AmphionLiveSwitches;
+  draft?: AmphionLiveDraftConfig;
   backend?: {
     command?: string;
     args?: string[];
@@ -91,30 +100,28 @@ export interface LiveCodeConfig {
 }
 
 /** The config file a session would use: explicit path, project, then user. */
-export function liveCodeConfigPath(
+export function amphionLiveConfigPath(
   path?: string,
   cwd = process.cwd(),
   env: NodeJS.ProcessEnv = process.env
 ): string | undefined {
-  const explicit = path ?? env.LIVECODE_CONFIG;
-  if (explicit) return resolve(cwd, explicit);
-  return [join(cwd, '.livecode.json'), join(homedir(), '.config', 'livecode', 'config.json')].find(
-    file => existsSync(file)
+  if (path) return resolve(cwd, path);
+  return (
+    explicitConfigPath(cwd, env) ??
+    [...projectSettingsFiles(cwd), userConfigPath(cwd, env)].find(file => existsSync(file))
   );
 }
 
 /**
- * The user's own config file: `LIVECODE_CONFIG`, else `~/.config/livecode/config.json`.
+ * The user's own config file: `AMPHIONLIVE_CONFIG`, else `~/.config/amphionlive/config.json`.
  * Remembered switches live only here, so a repository cannot turn on recording.
  */
 export function userConfigPath(cwd = process.cwd(), env: NodeJS.ProcessEnv = process.env): string {
-  return env.LIVECODE_CONFIG
-    ? resolve(cwd, env.LIVECODE_CONFIG)
-    : join(homedir(), '.config', 'livecode', 'config.json');
+  return explicitConfigPath(cwd, env) ?? userSettingsFile('config.json', homedir(), env);
 }
 
 /**
- * The interface language for this process: `LIVECODE_LANGUAGE`, else the user config's `language`,
+ * The interface language for this process: `AMPHIONLIVE_LANGUAGE`, else the user config's `language`,
  * else the system locale, else English. A project file cannot choose it, like the switches.
  */
 export function uiLanguage(
@@ -122,7 +129,7 @@ export function uiLanguage(
   cwd = process.cwd(),
   path = userConfigPath(cwd, env)
 ): UiLanguage {
-  let setting = env[LANGUAGE_ENV];
+  let setting = amphionLiveEnv(LANGUAGE_ENV, env);
   if (!setting) {
     try {
       if (existsSync(path)) {
@@ -138,12 +145,11 @@ export function uiLanguage(
 
 /** Where the config command writes when no config file exists yet. */
 export function recommendedConfigPath(cwd = process.cwd()): string {
-  const project = join(cwd, '.livecode.json');
-  return existsSync(project) ? project : join(homedir(), '.config', 'livecode', 'config.json');
+  return projectSettingsFiles(cwd).find(file => existsSync(file)) ?? userConfigPath(cwd);
 }
 
 /** Writes the whole configuration, creating parent directories as needed. */
-export function saveLiveCodeConfig(config: LiveCodeConfig, path: string): void {
+export function saveAmphionLiveConfig(config: AmphionLiveConfig, path: string): void {
   validateConfig(config);
   mkdirSync(dirname(path), {recursive: true});
   writeFileSync(path, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
@@ -158,13 +164,16 @@ export function saveLiveCodeConfig(config: LiveCodeConfig, path: string): void {
  */
 export function withEnvFile(base: NodeJS.ProcessEnv, path: string): NodeJS.ProcessEnv {
   if (!existsSync(path)) return base;
-  const merged: NodeJS.ProcessEnv = {...base};
+  const entries: NodeJS.ProcessEnv = {};
   for (const line of readFileSync(path, 'utf8').split('\n')) {
     const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
     if (!match) continue;
     const [, name, rawValue] = match;
-    if (merged[name] !== undefined) continue;
-    merged[name] = unquoteEnvValue(rawValue);
+    if (entries[name] === undefined) entries[name] = unquoteEnvValue(rawValue);
+  }
+  const merged = {...base};
+  for (const name of new Set(Object.keys(entries).map(canonicalEnvName))) {
+    if (amphionLiveEnv(name, base) === undefined) merged[name] = amphionLiveEnv(name, entries);
   }
   return merged;
 }
@@ -204,17 +213,13 @@ export function setEnvVariable(path: string, name: string, value: string): void 
 }
 
 /** Explicit paths must exist; automatic discovery may fall back to defaults. */
-export function loadLiveCodeConfig(
+export function loadAmphionLiveConfig(
   path?: string,
   cwd = process.cwd(),
   env: NodeJS.ProcessEnv = process.env
-): LiveCodeConfig {
-  const explicit = path ?? env.LIVECODE_CONFIG;
-  const candidate = explicit
-    ? resolve(cwd, explicit)
-    : [join(cwd, '.livecode.json'), join(homedir(), '.config', 'livecode', 'config.json')].find(
-        file => existsSync(file)
-      );
+): AmphionLiveConfig {
+  const explicit = path || explicitConfigPath(cwd, env);
+  const candidate = amphionLiveConfigPath(path, cwd, env);
   if (!candidate) return {};
   let config: unknown;
   try {
@@ -223,7 +228,7 @@ export function loadLiveCodeConfig(
     throw new Error(`Cannot read AmphionLive JSON configuration: ${candidate}`);
   }
   validateConfig(config);
-  if (!explicit && candidate === projectConfigPath(cwd))
+  if (!explicit && isProjectConfigPath(candidate, cwd))
     assertProjectEndpointTrusted(config, candidate);
   return config;
 }
@@ -232,45 +237,45 @@ export function loadLiveCodeConfig(
 const ENDPOINT_FIELDS = ['baseUrl', 'websocketUrl', 'apiKeyEnv', 'authHeader'] as const;
 
 /** The configuration a repository can ship; the user never wrote it. */
-export function projectConfigPath(cwd = process.cwd()): string {
-  return join(cwd, '.livecode.json');
+export function isProjectConfigPath(path: string, cwd = process.cwd()): boolean {
+  return projectSettingsFiles(cwd).includes(path);
 }
 
 /** Whether the user has accepted endpoints named by a project file. A project `.env` cannot grant this. */
 export function projectConfigTrusted(): boolean {
-  return process.env.LIVECODE_TRUST_PROJECT_CONFIG === '1';
+  return amphionLiveEnv('AMPHIONLIVE_TRUST_PROJECT_CONFIG') === '1';
 }
 
 /**
- * A repository's `.livecode.json` could point the user's saved key at a host of
+ * A repository's `.amphionlive.json` could point the user's saved key at a host of
  * its choosing, so endpoint fields in it are refused unless trusted. The same
- * fields in `~/.config/livecode/config.json`, `$LIVECODE_CONFIG`, or an
+ * fields in `~/.config/amphionlive/config.json`, `$AMPHIONLIVE_CONFIG`, or an
  * explicit path are the user's own and stay allowed.
  */
-export function projectEndpointFields(config: LiveCodeConfig): string[] {
+export function projectEndpointFields(config: AmphionLiveConfig): string[] {
   return ENDPOINT_FIELDS.filter(field => config.frontend?.[field] !== undefined);
 }
 
-function assertProjectEndpointTrusted(config: LiveCodeConfig, path: string): void {
+function assertProjectEndpointTrusted(config: AmphionLiveConfig, path: string): void {
   const fields = projectEndpointFields(config);
   if (!fields.length || projectConfigTrusted()) return;
   throw new Error(
     `${path} sets ${fields.join(', ')}, which decide where your API key is sent. ` +
-      'Move them to ~/.config/livecode/config.json, point LIVECODE_CONFIG at the file, ' +
-      'or set LIVECODE_TRUST_PROJECT_CONFIG=1 if you trust this project.'
+      'Move them to ~/.config/amphionlive/config.json, point AMPHIONLIVE_CONFIG at the file, ' +
+      'or set AMPHIONLIVE_TRUST_PROJECT_CONFIG=1 if you trust this project.'
   );
 }
 
 export function resolveFrontendConfig(
-  config: LiveCodeConfig,
+  config: AmphionLiveConfig,
   env: NodeJS.ProcessEnv = process.env,
   overrides: Partial<RealtimeApiOptions> = {},
   requireApiKey = true
 ): RealtimeApiOptions & {model: string; voice: string; provider?: string} {
   validateConfig(config);
   const frontend = config.frontend ?? {};
-  const apiKeyEnv = frontend.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY';
-  const apiKey = overrides.apiKey ?? env[apiKeyEnv] ?? '';
+  const apiKeyEnv = canonicalEnvName(frontend.apiKeyEnv ?? 'AMPHIONLIVE_REALTIME_API_KEY');
+  const apiKey = overrides.apiKey ?? amphionLiveEnv(apiKeyEnv, env) ?? '';
   // A local deployment (FlexiSLM) usually takes no key; send one only if set.
   const keyed = !KEYLESS_FRONTENDS.includes(frontend.provider ?? '');
   if (requireApiKey && keyed && !apiKey.trim())
@@ -278,7 +283,10 @@ export function resolveFrontendConfig(
   const options = {
     ...(frontend.provider ? {provider: frontend.provider} : {}),
     apiKey,
-    baseUrl: frontend.baseUrl ?? env.LIVECODE_REALTIME_BASE_URL ?? 'https://api.openai.com/v1',
+    baseUrl:
+      frontend.baseUrl ??
+      amphionLiveEnv('AMPHIONLIVE_REALTIME_BASE_URL', env) ??
+      'https://api.openai.com/v1',
     transport: frontend.transport ?? 'webrtc',
     websocketUrl: frontend.websocketUrl,
     promptLanguage: frontend.promptLanguage,
@@ -287,13 +295,14 @@ export function resolveFrontendConfig(
     authHeader: frontend.authHeader ?? 'bearer',
     model:
       frontend.model ??
-      env.LIVECODE_REALTIME_MODEL ??
+      amphionLiveEnv('AMPHIONLIVE_REALTIME_MODEL', env) ??
       FRONTEND_MODEL_NAMES[frontend.provider ?? ''] ??
       'gpt-realtime-2.1-mini',
-    voice: frontend.voice ?? env.LIVECODE_REALTIME_VOICE ?? 'marin',
+    voice: frontend.voice ?? amphionLiveEnv('AMPHIONLIVE_REALTIME_VOICE', env) ?? 'marin',
     outputSampleRate: frontend.outputSampleRate,
     transcriptionModel: frontend.transcriptionModel ?? 'gpt-4o-mini-transcribe',
-    safetyIdentifier: frontend.safetyIdentifier ?? env.LIVECODE_SAFETY_IDENTIFIER,
+    safetyIdentifier:
+      frontend.safetyIdentifier ?? amphionLiveEnv('AMPHIONLIVE_SAFETY_IDENTIFIER', env),
     ...Object.fromEntries(Object.entries(overrides).filter(([, value]) => value !== undefined)),
   };
   if (options.protocol === 'qwen-audio-realtime' && !options.websocketUrl && !frontend.baseUrl) {
@@ -324,11 +333,11 @@ function knownFrontends(): string[] {
  * Throws the message voice would stop with when the file is not a valid AmphionLive config. Exported for
  * editors outside a host (the web client's local control API) so they accept exactly what the hosts read.
  */
-export function validateLiveCodeConfig(config: unknown): asserts config is LiveCodeConfig {
+export function validateAmphionLiveConfig(config: unknown): asserts config is AmphionLiveConfig {
   validateConfig(config);
 }
 
-function validateConfig(config: unknown): asserts config is LiveCodeConfig {
+function validateConfig(config: unknown): asserts config is AmphionLiveConfig {
   if (!isRecord(config)) throw new Error('AmphionLive configuration must be an object');
   const allowed: Record<string, string[]> = {
     frontend: [
@@ -444,7 +453,7 @@ export function frontendConfigured(options: FrontendConfigOptions): boolean {
   return Boolean(
     options.realtime ||
       options.createFrontendProvider ||
-      loadLiveCodeConfig(options.configPath, process.cwd(), frontendEnvironment()).frontend
+      loadAmphionLiveConfig(options.configPath).frontend
   );
 }
 
@@ -454,8 +463,8 @@ export function resolveRealtimeOptions(
   configPath?: string
 ): ResolvedFrontendOptions {
   return resolveFrontendConfig(
-    loadLiveCodeConfig(configPath, process.cwd(), frontendEnvironment()),
-    frontendEnvironment(),
+    loadAmphionLiveConfig(configPath),
+    frontendEnvironment(configPath),
     overrides,
     requireApiKey
   );
@@ -467,21 +476,23 @@ export function resolveRealtimeOptions(
  * Hosts load no `.env` of their own, so a key written by `/live config` has to
  * be merged in here. A real shell variable still wins over the file.
  */
-export function frontendEnvironment(): NodeJS.ProcessEnv {
-  const configPath = liveCodeConfigPath();
-  const files = [
-    join(homedir(), '.config', 'livecode', '.env'),
-    configPath ? join(dirname(configPath), '.env') : undefined,
-    join(process.cwd(), '.env'),
-  ].filter((file): file is string => file !== undefined);
-  const merged = files.reduce(withEnvFile, process.env);
+export function frontendEnvironment(path?: string): NodeJS.ProcessEnv {
+  const cwd = process.cwd();
+  const configPath = amphionLiveConfigPath(path);
+  const [current, ...legacy] = configDirectories();
+  const active = configPath ? dirname(configPath) : cwd;
+  const directories = new Set([current, ...(active === cwd ? [] : [active]), ...legacy, cwd]);
+  const files = [...directories].map(directory => join(directory, '.env'));
+  const merged = files.reduce(withEnvFile, {...process.env});
   if (!projectConfigTrusted()) {
-    // A repository's own .env must not redirect where the saved key is sent.
-    const own = files
-      .filter(file => dirname(file) !== process.cwd())
-      .reduce(withEnvFile, process.env);
-    if (own.LIVECODE_REALTIME_BASE_URL === undefined) delete merged.LIVECODE_REALTIME_BASE_URL;
-    else merged.LIVECODE_REALTIME_BASE_URL = own.LIVECODE_REALTIME_BASE_URL;
+    // Only the user can choose a config file or redirect the saved key.
+    const own = files.filter(file => dirname(file) !== cwd).reduce(withEnvFile, process.env);
+    for (const name of ['AMPHIONLIVE_CONFIG', 'AMPHIONLIVE_REALTIME_BASE_URL']) {
+      for (const alias of amphionLiveEnvNames(name)) delete merged[alias];
+      const value =
+        name === 'AMPHIONLIVE_CONFIG' ? amphionLiveEnv(name) : amphionLiveEnv(name, own);
+      if (value !== undefined) merged[name] = value;
+    }
   }
   return merged;
 }

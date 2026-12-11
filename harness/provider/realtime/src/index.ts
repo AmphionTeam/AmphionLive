@@ -16,24 +16,24 @@ export type {
 export {BUILTIN_FRONTENDS, DEFAULT_FRONTEND, PROTOCOLS} from './protocols.js';
 export type {AudioTransportMode, RealtimeProtocol} from './protocols.js';
 export {
-  liveCodeConfigPath,
-  loadLiveCodeConfig,
-  projectConfigPath,
+  amphionLiveConfigPath,
+  loadAmphionLiveConfig,
+  isProjectConfigPath,
   projectConfigTrusted,
   projectEndpointFields,
   recommendedConfigPath,
   resolveFrontendConfig,
-  saveLiveCodeConfig,
+  saveAmphionLiveConfig,
   setEnvVariable,
   userConfigPath,
-  validateLiveCodeConfig,
+  validateAmphionLiveConfig,
   withEnvFile,
 } from './config.js';
 export type {
-  LiveCodeConfig,
-  LiveCodeDraftConfig,
-  LiveCodeFrontendConfig,
-  LiveCodeSwitches,
+  AmphionLiveConfig,
+  AmphionLiveDraftConfig,
+  AmphionLiveFrontendConfig,
+  AmphionLiveSwitches,
 } from './config.js';
 export {
   frontendConfigured,

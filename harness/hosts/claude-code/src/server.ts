@@ -1,12 +1,12 @@
 import {createServer, type Server} from 'node:http';
 import {rmSync} from 'node:fs';
 import {failureReason} from '@amphionlive/core/host-support';
-import {LiveCodeController, currentLanguage} from '@amphionlive/controller';
+import {AmphionLiveController, currentLanguage} from '@amphionlive/controller';
 import {ClaudeHarnessAdapter} from './adapter.js';
 import {LineLink} from './link.js';
 import {text} from './messages.js';
 import {PROTOCOL_VERSION, type ModEvent, type ModReply} from './protocol.js';
-import {SessionLog, liveCodeClaudeDir, sessionLogPath} from './session-log.js';
+import {SessionLog, amphionLiveClaudeDir, sessionLogPath} from './session-log.js';
 import {ClaudeShell, type HostDependencies} from './shell.js';
 
 /** Largest event body the host reads; a long paste fits several times over. */
@@ -16,11 +16,11 @@ const MAX_BODY_BYTES = 8 * 1024 * 1024;
  * AmphionLive for one Claude Code session: the adapter, the `/live` controller,
  * and the wire to the mod. `handle` answers one event from the mod.
  */
-export class LiveCodeHost {
+export class AmphionLiveHost {
   readonly link: LineLink;
   readonly adapter: ClaudeHarnessAdapter;
   readonly shell: ClaudeShell;
-  readonly controller: LiveCodeController;
+  readonly controller: AmphionLiveController;
 
   /**
    * `announceFirst` holds every line back until {@link announce}: the mod
@@ -36,7 +36,7 @@ export class LiveCodeHost {
     if (announceFirst) this.link.hold();
     this.adapter = new ClaudeHarnessAdapter(this.link);
     this.shell = new ClaudeShell(this.adapter, this.link, dependencies);
-    this.controller = new LiveCodeController(this.adapter, this.shell, dependencies);
+    this.controller = new AmphionLiveController(this.adapter, this.shell, dependencies);
     this.adapter.onTypedInput = text => this.controller.receiveInput(text);
   }
 
@@ -54,7 +54,7 @@ export class LiveCodeHost {
     switch (event.type) {
       case 'hello': {
         const log = new SessionLog(
-          sessionLogPath(event.sessionId, this.dependencies.dataDir ?? liveCodeClaudeDir()),
+          sessionLogPath(event.sessionId, this.dependencies.dataDir ?? amphionLiveClaudeDir()),
           {
             sessionId: event.sessionId,
             cwd: event.cwd,
@@ -151,7 +151,7 @@ export class LiveCodeHost {
 }
 
 /** Serves `POST /event` on a Unix socket; resolves once listening. */
-export function serve(host: LiveCodeHost, socketPath: string): Promise<Server> {
+export function serve(host: AmphionLiveHost, socketPath: string): Promise<Server> {
   rmSync(socketPath, {force: true});
   const server = createServer((request, response) => {
     if (request.method !== 'POST' || request.url !== '/event') {

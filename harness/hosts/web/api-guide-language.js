@@ -7,7 +7,7 @@
   let choice = asked;
   if (!choice) {
     try {
-      choice = localStorage.getItem('livecode.app.language') ?? '';
+      choice = localStorage.getItem('amphionlive.app.language') ?? localStorage.getItem('livecode.app.language') ?? '';
     } catch {
       // storage blocked: English, as in the app
     }

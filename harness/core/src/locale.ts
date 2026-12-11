@@ -12,7 +12,7 @@ export type UiLanguage = (typeof UI_LANGUAGES)[number];
 export const AUTO_LANGUAGE = 'auto';
 
 /** Overrides the config file's `language` for one process. */
-export const LANGUAGE_ENV = 'LIVECODE_LANGUAGE';
+export const LANGUAGE_ENV = 'AMPHIONLIVE_LANGUAGE';
 
 /**
  * The UI language a setting or locale tag names: `zh`, `zh-CN`, `zh_TW.UTF-8` and `zh-Hans`

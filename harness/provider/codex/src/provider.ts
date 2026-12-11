@@ -358,7 +358,7 @@ export class CodexLiveProvider implements RealtimeProvider {
   }
 
   private log(message: string): void {
-    this.options.log?.(`[livecode:codex] ${message}`);
+    this.options.log?.(`[amphionlive:codex] ${message}`);
   }
 }
 

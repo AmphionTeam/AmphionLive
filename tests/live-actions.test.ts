@@ -15,13 +15,13 @@ afterEach(() => {
 });
 
 it("keeps the Claude Code mod's copy of the /live actions equal to the controller's", () => {
-  vi.stubEnv('LIVECODE_LANGUAGE', 'en');
+  vi.stubEnv('AMPHIONLIVE_LANGUAGE', 'en');
   refreshLanguage();
   expect(LIVE_ACTIONS).toEqual(liveActions(CLAUDE_SHELL));
 });
 
 it('offers talk, mute and setup, and leaves every other setting to setup', () => {
-  vi.stubEnv('LIVECODE_LANGUAGE', 'en');
+  vi.stubEnv('AMPHIONLIVE_LANGUAGE', 'en');
   refreshLanguage();
   expect(liveActions(CLAUDE_SHELL).map(action => action.value)).toEqual(['talk', 'mute', 'setup']);
   // Pi holds a key to talk, so it has no talk action.

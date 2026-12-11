@@ -1,4 +1,4 @@
-import {createLiveCodeExtension} from './extension.js';
+import {createAmphionLiveExtension} from './extension.js';
 
 export {PiHarnessAdapter} from './adapter.js';
 export {extractAccountId} from '@amphionlive/core/codex-auth';
@@ -17,21 +17,21 @@ export type {
   ConfirmationRequest,
   ConfirmationResolution,
 } from './confirmation.js';
-export {listLiveCodeSessions, writeLiveCodeExport} from './export.js';
+export {listAmphionLiveSessions, writeAmphionLiveExport} from './export.js';
 export type {
   FineTuneExport,
   FineTuneMessage,
   FineTuneSample,
   FineTuneTool,
-  ListedLiveCodeSession,
-  LiveCodeExport,
+  ListedAmphionLiveSession,
+  AmphionLiveExport,
   RecordingInfo,
   TrainingAgentMessage,
   TrainingVoiceMessage,
 } from './export.js';
-export {createLiveCodeExtension, liveCompletions} from './extension.js';
+export {createAmphionLiveExtension, liveCompletions} from './extension.js';
 export {TalkKey, pressedKey, talkKeyEvent, type KeyEvent} from './push-to-talk.js';
 export {withVoiceLog, type VoiceLogItem} from './voice-log.js';
-export type {LiveCodeExtensionDependencies} from './extension.js';
+export type {AmphionLiveExtensionDependencies} from './extension.js';
 
-export default createLiveCodeExtension();
+export default createAmphionLiveExtension();

@@ -9,7 +9,7 @@ import type {
   DshGenerateOptions,
   DshModelMessage,
 } from './dsh-types.js';
-import {decodeLivecodeNote, LIVE_NOTE_COMMAND} from './notes.js';
+import {decodeAmphionLiveNote, LIVE_NOTE_COMMAND} from './notes.js';
 import {
   decodeExportLog,
   LIVE_EXPORT_COMMAND,
@@ -64,7 +64,7 @@ export function readExportLogs(events: readonly DshAnyEvent[]): ExportLog[] {
   return logs;
 }
 
-export function hasLiveCodeSession(events: readonly DshAnyEvent[]): boolean {
+export function hasAmphionLiveSession(events: readonly DshAnyEvent[]): boolean {
   if (readExportLogs(events).some(log => log.kind === 'voice' && log.item.kind === 'session')) {
     return true;
   }
@@ -84,14 +84,14 @@ export function hasLiveCodeSession(events: readonly DshAnyEvent[]): boolean {
       data.kind !== 'success'
     )
       continue;
-    const note = decodeLivecodeNote(typeof data.text === 'string' ? data.text : undefined);
+    const note = decodeAmphionLiveNote(typeof data.text === 'string' ? data.text : undefined);
     if (note?.kind === 'mark' && note.data.kind === 'started') return true;
   }
   return false;
 }
 
 /** Serializes journal appends per native session; observers never veto agent work. */
-export class LivecodeExportJournal {
+export class AmphionLiveExportJournal {
   private readonly pending = new Map<string, Promise<void>>();
   private readonly errors = new Map<string, string[]>();
   private readonly agents = new Map<string, DshAgent>();
@@ -112,7 +112,7 @@ export class LivecodeExportJournal {
         if (!agent) return next();
         if (
           !this.agents.has(agent.session.id) &&
-          !hasLiveCodeSession(agent.session.snapshotEvents())
+          !hasAmphionLiveSession(agent.session.snapshotEvents())
         ) {
           return next();
         }

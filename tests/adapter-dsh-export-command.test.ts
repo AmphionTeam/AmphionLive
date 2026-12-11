@@ -6,14 +6,14 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {liveCommand} from '../harness/hosts/dsh/src/commands.js';
 import {runDshExport} from '../harness/hosts/dsh/src/export-command.js';
 import {
-  LivecodeExportJournal,
+  AmphionLiveExportJournal,
   liveExportLogCommand,
   readExportLogs,
 } from '../harness/hosts/dsh/src/export-log.js';
 import {LIVE_EXPORT_COMMAND} from '../harness/hosts/dsh/src/export-log-protocol.js';
-import {LiveCodeController} from '../harness/hosts/dsh/src/controller.js';
-import {decodeLivecodeNote} from '../harness/hosts/dsh/src/notes.js';
-import {parseLivecodeNote} from '../harness/hosts/dsh/src/voice-protocol.js';
+import {AmphionLiveController} from '../harness/hosts/dsh/src/controller.js';
+import {decodeAmphionLiveNote} from '../harness/hosts/dsh/src/notes.js';
+import {parseAmphionLiveNote} from '../harness/hosts/dsh/src/voice-protocol.js';
 import type {
   DshAgent,
   DshAnyEvent,
@@ -21,9 +21,9 @@ import type {
   DshGenerateOptions,
   DshSession,
 } from '../harness/hosts/dsh/src/dsh-types.js';
-import {isolateLiveCodeConfig} from './support/config.js';
+import {isolateAmphionLiveConfig} from './support/config.js';
 
-isolateLiveCodeConfig();
+isolateAmphionLiveConfig();
 
 function session(id: string, live = true): DshSession {
   const events: DshAnyEvent[] = live
@@ -77,7 +77,7 @@ describe('DSH export command', () => {
   let owner: DshAgent;
   let notify: ReturnType<typeof vi.fn>;
   beforeEach(() => {
-    outDir = mkdtempSync(join(tmpdir(), 'livecode-export-command-'));
+    outDir = mkdtempSync(join(tmpdir(), 'amphionlive-export-command-'));
     ctx = new Context();
     owner = agent();
     notify = vi.fn(async () => {});
@@ -93,7 +93,7 @@ describe('DSH export command', () => {
       rawInput: 'ExPoRt Session-AbC',
       signal: signal(),
     };
-    await liveCommand({exportSession} as unknown as LiveCodeController).handler(invocation);
+    await liveCommand({exportSession} as unknown as AmphionLiveController).handler(invocation);
     expect(exportSession).toHaveBeenCalledWith(owner, 'Session-AbC', invocation.signal);
   });
 
@@ -109,7 +109,7 @@ describe('DSH export command', () => {
     const snapshot = vi.spyOn(owner.session, 'snapshotEvents');
     const journal = {
       flush: async () => cancellation.abort(),
-    } as unknown as LivecodeExportJournal;
+    } as unknown as AmphionLiveExportJournal;
     const result = await runDshExport(ctx, owner, 'current', cancellation.signal, {
       outDir,
       notify,
@@ -137,7 +137,7 @@ describe('DSH export command', () => {
   });
 
   it('includes journal capture failures in manual export metadata and the notice', async () => {
-    const journal = new LivecodeExportJournal(ctx);
+    const journal = new AmphionLiveExportJournal(ctx);
     ctx.provide('commands', {
       execute: async () => {
         throw new Error('capture storage unavailable');
@@ -224,14 +224,14 @@ describe('DSH export command', () => {
     ctx.provide('commands', {
       execute: async (_agent: DshAgent, line: string) => {
         if (line.startsWith(`/${LIVE_EXPORT_COMMAND}`)) throw new Error(error);
-        const note = decodeLivecodeNote(line.slice('/live-note'.length));
-        expect(parseLivecodeNote(note)).toBeDefined();
+        const note = decodeAmphionLiveNote(line.slice('/live-note'.length));
+        expect(parseAmphionLiveNote(note)).toBeDefined();
         if (note?.kind === 'notice') notes.push(note.data.message);
         return {result: {kind: 'success'}};
       },
     });
     ctx.provide('agents', {get: () => owner});
-    const controller = new LiveCodeController(ctx, {exportDir: outDir});
+    const controller = new AmphionLiveController(ctx, {exportDir: outDir});
     controller.installExportLogging();
     ctx.waterfall(
       {},
@@ -260,7 +260,7 @@ describe('DSH model export journal', () => {
   let ctx: Context;
   let native: DshSession;
   let owner: DshAgent;
-  let journal: LivecodeExportJournal;
+  let journal: AmphionLiveExportJournal;
   let definition: DshCommandDefinition;
   let sequence: number;
   let execute: ReturnType<typeof vi.fn>;
@@ -284,7 +284,7 @@ describe('DSH model export journal', () => {
     });
     ctx.provide('commands', {execute});
     ctx.provide('agents', {get: (id: string) => (id === owner.id ? owner : undefined)});
-    journal = new LivecodeExportJournal(ctx);
+    journal = new AmphionLiveExportJournal(ctx);
     journal.install();
   });
   afterEach(async () => journal.dispose());

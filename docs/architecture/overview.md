@@ -135,7 +135,7 @@ each changes only with its version.
 | Sidecar IPC: 4-byte big-endian length plus JSON frames on stdin and stdout | `SidecarAudioEngine` and the `amphionlive-voice` binary | `PROTOCOL_VERSION` 3 in `harness/audio-io/crate/src/main.rs` and `harness/audio-io/src/sidecar.ts`; also hard-coded in `scripts/audio-engine-handshake.mjs` and `scripts/audio-engine-doctor.mjs` | The sidecar refuses a `hello` with another version. Change all four places together |
 | Claude Code mod and host wire: JSON lines on the host's stdout, HTTP `POST /event` on its Unix socket | The mod in `plugin/hooks/register.tsx` and the host in `src/` | `PROTOCOL_VERSION` 2 in `harness/hosts/claude-code/plugin/hooks/protocol.ts` | Bump when an older mod and a newer host cannot understand each other; the mod refuses a host of another version for the rest of the session |
 | DSH pet API (experimental) | `amphionlive-dsh/pet-api` and a third-party desktop pet | `PET_API_VERSION` 1 in `harness/hosts/dsh/src/pet-api.ts` | Documented in [dsh-pet-api.md](../reference/dsh-pet-api.md) |
-| DSH voice remote `livecodeVoice` (frames, notes, views) | The DSH host plugin and its clients: the composer, the desktop pet, the pet API | `LIVECODE_VOICE_SCHEMA_VERSION` 1 in `harness/hosts/dsh/src/voice-protocol.ts` | Strict Zod schemas; bump only for a wire-incompatible change. The pet API rejects a frame whose `schemaVersion` is not `PET_API_VERSION`, and `src/voice-runtime.ts` writes the literal `1`, so a bump changes all three |
+| DSH voice remote `livecodeVoice` (frames, notes, views) | The DSH host plugin and its clients: the composer, the desktop pet, the pet API | `AMPHIONLIVE_VOICE_SCHEMA_VERSION` 1 in `harness/hosts/dsh/src/voice-protocol.ts` | Strict Zod schemas; bump only for a wire-incompatible change. The pet API rejects a frame whose `schemaVersion` is not `PET_API_VERSION`, and `src/voice-runtime.ts` writes the literal `1`, so a bump changes all three |
 | FlexiSLM frames ([list](frontends.md#the-frame-protocol)) | `FlexiSlmDuplexFrontend` and the server in `model_serving/`, which changes in step with it | None on the wire; the trained contract is `model_serving/config/frontend_contract*.json`, held to the harness copy by `tests/amphionlive1-contract.test.ts` | Change the training data first, then both halves in one pull request ([frontends.md](frontends.md#changing-the-trained-contract)) |
 | Pi confirmation events `pi:confirmation:v1:*` | AmphionLive and any other Pi extension that raises or answers an approval | `v1` in the event names and `version: 1` in the payloads; AmphionLive's copy of the contract is `harness/hosts/pi/src/confirmation.ts` | An incompatible change uses new event names |
 | Codex CLI MCP tools `live`, `listen`, `task_result`, `say` | `amphionlive-codex-host` and the coding agent in Codex CLI, which the `$live` skill teaches | None (`serverInfo.version` is the package version) | The skill ships in the same package; keep `harness/hosts/codex-cli/src/host.ts` and `plugin/skills/live/SKILL.md` in step |
@@ -208,10 +208,10 @@ session ends at the first audio failure instead. The invariants to keep are in
 - **AmphionLive stays quiet in its host.** The Pi extension writes nothing to the console. The
   Claude Code host and the Codex CLI MCP server keep stdout for protocol lines and send
   `console.log` to stderr. The DSH plugin writes to the console only to warn about a
-  `LIVECODE_PTT_KEY` that is not **F1** to **F12** and when restarting the desktop helper
+  `AMPHIONLIVE_PTT_KEY` that is not **F1** to **F12** and when restarting the desktop helper
   fails. Adapter callbacks run inside error boundaries, and Pi turns task events into
   backend events only while a voice session listens. Diagnostics go to the file
-  `LIVECODE_LOG` names ([controller.md](controller.md#diagnostics)).
+  `AMPHIONLIVE_LOG` names ([controller.md](controller.md#diagnostics)).
 - **Only `session.started` proves a session started**: the voice service can still reject
   a session after it answered the offer and the data channel opened.
 - **A start gets one retry and a deadline.** A frontend marks a transient failure with
@@ -244,7 +244,7 @@ session ends at the first audio failure instead. The invariants to keep are in
 | Risk | Mitigation |
 | --- | --- |
 | The ChatGPT voice endpoint changes or requires attestation | The `RealtimeProvider` seam; other frontends configured with `/live config`; the real-account check `scripts/real-voice-e2e.mjs` |
-| Echo from external speakers makes the voice model interrupt itself | Sidecar echo cancellation with a measured delay, the `LIVECODE_AEC_DELAY_MS` override, a headset ([audio-engine.md](audio-engine.md#echo-cancellation)) |
+| Echo from external speakers makes the voice model interrupt itself | Sidecar echo cancellation with a measured delay, the `AMPHIONLIVE_AEC_DELAY_MS` override, a headset ([audio-engine.md](audio-engine.md#echo-cancellation)) |
 | The sidecar binary is missing on install | Platform packages as optional dependencies, and an error naming the missing one ([audio-engine.md](audio-engine.md#what-it-is)). Only `linux-x64` and `darwin-arm64` exist |
 | A host's plugin API changes | Thin adapters, `pnpm package:check` installing every plugin as a user would |
 | Wrong or missed delegations | Prompt-driven decisions, whole-utterance control words, stop-phrase and correction repair for cloud models |

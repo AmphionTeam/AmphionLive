@@ -28,7 +28,7 @@ Match the code around you first; where it has no convention, follow this page.
 - **Fail loudly.** A failure the user can act on reaches them with its reason; one nobody
   can act on goes to the diagnostic log; nothing disappears silently ([Errors](#errors)).
 - **Configuration over magic values.** A value someone may change is a config key or a
-  `LIVECODE_*` variable; a fixed value is a named constant
+  `AMPHIONLIVE_*` variable; a fixed value is a named constant
   ([Configuration and constants](#configuration-and-constants)).
 
 ## TypeScript
@@ -51,7 +51,7 @@ Match the code around you first; where it has no convention, follow this page.
 | Kind | Form | Example |
 | --- | --- | --- |
 | Functions, methods, variables | camelCase | `startLiveSession`, `failureReason` |
-| Classes, interfaces, type aliases | PascalCase, no `I` prefix | `LiveCodeController`, `HarnessAdapter` |
+| Classes, interfaces, type aliases | PascalCase, no `I` prefix | `AmphionLiveController`, `HarnessAdapter` |
 | Module constants | UPPER_SNAKE_CASE | `LONG_PASTE_CHARS`, `PROTOCOL_VERSION` |
 | Files | kebab-case; React components in PascalCase | `session-host.ts`, `MicButton.tsx` |
 | Workspace packages | `@amphionlive/<name>`; host packages `@amphionlive/host-<host>`, frontends `@amphionlive/provider-<name>` | `@amphionlive/core`, `@amphionlive/host-dsh` |
@@ -116,7 +116,7 @@ and math.
   with `startRetryDelay`.
 - **Catch at the edge of every host callback** (command handler, shortcut, event hook,
   tool) and report, so nothing reaches the host's editor or event loop; inside, let errors
-  propagate. `LiveCodeController.run` never throws; the Pi extension wraps each handler in
+  propagate. `AmphionLiveController.run` never throws; the Pi extension wraps each handler in
   `runSafely`.
 - **A catch does something defined**: report (a notice or a log line), return the
   caller's fallback (`undefined` for "not found"), or retry. One that drops an error says
@@ -136,13 +136,13 @@ and math.
   `harness/hosts/dsh/src/controller.ts`, `console.warn` in `voice-runtime.ts`; add no more.
 - **Messages for the person go through the host's `notify`** (`HarnessUi.notify(message,
   level)`). A notice answers something the person did; it is not a progress log. A failure
-  notice may end with `DETAILS_HINT`, which points at `LIVECODE_LOG`.
+  notice may end with `DETAILS_HINT`, which points at `AMPHIONLIVE_LOG`.
 - **Diagnostics go through an injected `DiagnosticLogger`**, called as `log?.(message)`:
-  lines in the `LIVECODE_LOG` file in Pi, Claude Code and DSH, `diagnostic` session-log
+  lines in the `AMPHIONLIVE_LOG` file in Pi, Claude Code and DSH, `diagnostic` session-log
   entries in Codex CLI. Terse English, lowercase, no level prefix: `session export failed: …`.
-- **A component that shares the log tags its lines**: `[livecode:core]` (the orchestrator)
-  and `[livecode:codex]` (the ChatGPT voice login frontend) in one private `log` method;
-  `harness/audio-io/src/sidecar.ts` writes `[livecode:audio]` at each call.
+- **A component that shares the log tags its lines**: `[amphionlive:core]` (the orchestrator)
+  and `[amphionlive:codex]` (the ChatGPT voice login frontend) in one private `log` method;
+  `harness/audio-io/src/sidecar.ts` writes `[amphionlive:audio]` at each call.
 
 ### Configuration and constants
 
@@ -151,9 +151,9 @@ and math.
   named constants in its module.
 - A fixed value is a named constant at the top of its module, with a one-line comment on
   what it means or, when measured or tuned, what it guards.
-- One configuration mechanism: the AmphionLive config file (`LIVECODE_CONFIG`,
-  `./.livecode.json` or `~/.config/livecode/config.json`, API keys in the `.env` beside it)
-  plus `LIVECODE_*` variables. A new setting is listed in
+- One configuration mechanism: the AmphionLive config file (`AMPHIONLIVE_CONFIG`,
+  `./.amphionlive.json` or `~/.config/amphionlive/config.json`, API keys in the `.env` beside it)
+  plus `AMPHIONLIVE_*` variables. A new setting is listed in
   [configuration.md](../reference/configuration.md).
 
 ### Files and size
@@ -191,7 +191,7 @@ The crate `amphionlive-voice` in `harness/audio-io/crate`: edition 2021, `rust-v
 - **Panics.** `unwrap()` only in tests. `expect("…")` is for an invariant that cannot fail,
   and its message names it: `"input samples can only be consumed by one capture worker"`.
 - **stdout is the IPC channel** (length-prefixed JSON), so nothing else writes to it.
-  Diagnostics go to stderr with `eprintln!`; status lines carry `[livecode:audio]`
+  Diagnostics go to stderr with `eprintln!`; status lines carry `[amphionlive:audio]`
   (`main.rs`, `peer.rs`, `audio.rs`), the audio threads' failure lines
   (`input stream error: …`, `capture pipeline stopped: …`) do not. The hosts drop sidecar
   stderr ([development.md](development.md#logs-and-diagnostics)).

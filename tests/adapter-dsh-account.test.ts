@@ -11,7 +11,7 @@ import {loadAccount} from '@amphionlive/core';
 import {FakeAgent, FakeCommands} from './support/dsh-host.js';
 import {FakeAudioEngine, FakeProvider} from './support/testkit/index.js';
 import {liveCommand} from '../harness/hosts/dsh/src/commands.js';
-import {LiveCodeController} from '../harness/hosts/dsh/src/controller.js';
+import {AmphionLiveController} from '../harness/hosts/dsh/src/controller.js';
 import type {DshAgent} from '../harness/hosts/dsh/src/dsh-types.js';
 // @ts-expect-error: the mock gateway is plain JavaScript
 import {startMockServer} from '../harness/hosts/web/mock_server.mjs';
@@ -28,11 +28,11 @@ afterAll(async () => {
   await rm(home, {recursive: true, force: true});
 });
 
-function dsh(dependencies: ConstructorParameters<typeof LiveCodeController>[1]) {
+function dsh(dependencies: ConstructorParameters<typeof AmphionLiveController>[1]) {
   const ctx = new Context();
   const commands = new FakeCommands();
   ctx.provide('commands', commands);
-  const controller = new LiveCodeController(ctx, dependencies);
+  const controller = new AmphionLiveController(ctx, dependencies);
   commands.register(liveCommand(controller));
   const agent = new FakeAgent() as unknown as DshAgent;
   const run = async (line: string) =>
@@ -73,7 +73,7 @@ it('signs in with /live login, gives the voice frontend the account, and /live l
       return new FakeProvider();
     },
   });
-  vi.stubEnv('LIVECODE_LOGIN_BROWSER', '0');
+  vi.stubEnv('AMPHIONLIVE_LOGIN_BROWSER', '0');
   try {
     const started = await run('/live login');
     const pending = JSON.parse(await readFile(join(home, 'login-pending.json'), 'utf8')) as {

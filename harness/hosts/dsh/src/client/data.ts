@@ -4,7 +4,7 @@
  * disposes each generation before the next selection takes over, and exposes
  * loading/stale/error phases — a failed channel is never shown as idle.
  */
-import type {LivecodeVoiceFrame, LivecodeVoiceView} from '../voice-protocol.js';
+import type {AmphionLiveVoiceFrame, AmphionLiveVoiceView} from '../voice-protocol.js';
 import type {CommandEnvelope, RemoteStream, Source, VoiceClientDeps} from './contracts.js';
 
 export type VoicePhase = 'idle' | 'loading' | 'ready' | 'stale' | 'error';
@@ -16,7 +16,7 @@ export interface VoiceSessionState {
   readonly error: string | null;
   readonly hostEpoch: string | null;
   readonly revision: number;
-  readonly view: LivecodeVoiceView | null;
+  readonly view: AmphionLiveVoiceView | null;
 }
 
 export interface VoiceClientSnapshot {
@@ -65,7 +65,7 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function withoutCaption(view: LivecodeVoiceView | null): LivecodeVoiceView | null {
+function withoutCaption(view: AmphionLiveVoiceView | null): AmphionLiveVoiceView | null {
   if (view === null || view.caption === null) return view;
   return {...view, caption: null};
 }
@@ -76,7 +76,7 @@ class VoiceChannel {
   private consumer: Promise<void> | null = null;
   private generation = 0;
   private disposed = false;
-  private view: LivecodeVoiceView | null = null;
+  private view: AmphionLiveVoiceView | null = null;
   private hostEpoch: string | null = null;
   private revision = 0;
   private phase: Exclude<VoicePhase, 'idle'> = 'loading';
@@ -111,7 +111,7 @@ class VoiceChannel {
     }
     const generation = ++this.generation;
     const stream = this.deps.remote.$stream({
-      name: 'livecode voice',
+      name: 'AmphionLive voice',
       open: signal => voice.watch(this.sessionId, signal),
       // A host reload ends the stream normally; that reads as a failure to recover from.
       ended: () => new Error('voice stream ended'),
@@ -166,7 +166,7 @@ class VoiceChannel {
     this.changed();
   }
 
-  private apply(frame: LivecodeVoiceFrame): void {
+  private apply(frame: AmphionLiveVoiceFrame): void {
     switch (frame.type) {
       case 'snapshot':
         this.hostEpoch = frame.hostEpoch;
@@ -240,7 +240,7 @@ export function commandErrorText(envelope: CommandEnvelope): string {
  * guarded on the channel being synchronized, shares one pending slot, and is
  * dropped when its owning session changed underneath it.
  */
-export class LivecodeClientVoice {
+export class AmphionLiveClientVoice {
   private channel: VoiceChannel | null = null;
   private currentId: string | null = null;
   private snapshot: VoiceClientSnapshot = IDLE_SNAPSHOT;

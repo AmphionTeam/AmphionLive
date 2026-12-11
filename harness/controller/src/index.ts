@@ -1,4 +1,4 @@
-export {LiveCodeController} from './controller.js';
+export {AmphionLiveController} from './controller.js';
 export type {
   ControlledHarness,
   ControllerDependencies,

@@ -118,8 +118,8 @@ contracts.
   0o600`, directories `0o700`), like the `.env` key file, the refreshed Codex `auth.json`
   and the Claude Code, Codex CLI and DSH session logs. Lab recordings and dataset files use
   the default mode.
-- [ ] A project-level `.livecode.json` cannot set endpoint fields (`baseUrl`,
-  `websocketUrl`, `apiKeyEnv`, `authHeader`) unless `LIVECODE_TRUST_PROJECT_CONFIG=1`
+- [ ] A project-level `.amphionlive.json` cannot set endpoint fields (`baseUrl`,
+  `websocketUrl`, `apiKeyEnv`, `authHeader`) unless `AMPHIONLIVE_TRUST_PROJECT_CONFIG=1`
   (`ENDPOINT_FIELDS` in `harness/provider/realtime/src/config.ts`).
 - [ ] Nothing opens the microphone unless the user started voice or turned on a switch that
   starts it (the talk key, or agent notices connecting when the agent has something to
@@ -155,6 +155,6 @@ contracts.
   request title is one too and the description reads as a commit body, because a squash
   merge uses them on `main`.
 - [ ] No build output or local files: `dist/`, `lib/`, `npm/*/bin/`, `artifacts/`, `.env`,
-  `.livecode.json`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`.
+  `.amphionlive.json`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`.
 - [ ] No unrelated formatting churn, commented-out code or `TODO` without an issue link; no
   generated-by lines or co-author trailers for tools in commits or the description.

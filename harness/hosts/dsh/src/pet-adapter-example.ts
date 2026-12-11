@@ -1,5 +1,5 @@
 /** Example adapter boundary: the pet supplies its own supported menu/state hooks. */
-import {createPetVoice, type PetRemote, type LivecodeVoiceView} from './pet-api.js';
+import {createPetVoice, type PetRemote, type AmphionLiveVoiceView} from './pet-api.js';
 
 export interface ExistingPetHooks {
   /** Add only these menu entries; return a function that removes only these entries. */
@@ -10,7 +10,7 @@ export interface ExistingPetHooks {
     restoreBuiltin(): Promise<string | undefined>;
   }): () => void;
   /** null releases this adapter's state. The pet decides how to animate it. */
-  setVoiceState(view: LivecodeVoiceView | null): void;
+  setVoiceState(view: AmphionLiveVoiceView | null): void;
   reportError(error: unknown): void;
 }
 

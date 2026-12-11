@@ -1,5 +1,5 @@
 // harness/hosts/web/auth.js in local mode: no accounts, no credential on the socket.
-import {describe, expect, it} from 'vitest';
+import {describe, expect, it, vi} from 'vitest';
 // @ts-expect-error a plain browser module without types
 import {Auth} from '../harness/hosts/web/auth.js';
 
@@ -17,6 +17,28 @@ function fakeFetch(routes: Record<string, {status: number; body: unknown}>) {
 }
 
 describe('Auth', () => {
+  it('restores an earlier browser key and clears both saved copies on sign-out', async () => {
+    const values = new Map([['livecode.app.token', 'test-key']]);
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    });
+    try {
+      const auth = new Auth({fetchImpl: fakeFetch({}).fetchImpl});
+      expect(await auth.restore()).toBe('key');
+      expect(await auth.bearer()).toBe('test-key');
+      auth.useKey('test-new-key', true);
+      expect(values.get('amphionlive.app.token')).toBe('test-new-key');
+      expect(values.has('livecode.app.token')).toBe(false);
+      values.set('livecode.app.token', 'test-old-key');
+      auth.forgetKey();
+      expect(values.size).toBe(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('reads a local server from /auth/methods', async () => {
     const {fetchImpl} = fakeFetch({'/auth/methods': {status: 200, body: {local: true}}});
     expect(await new Auth({fetchImpl}).methods()).toEqual({local: true, feishu: false, invite: false});

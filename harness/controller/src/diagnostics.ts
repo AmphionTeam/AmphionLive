@@ -1,3 +1,4 @@
+import {amphionLiveEnv} from '@amphionlive/core/local-config';
 import {appendFileSync} from 'node:fs';
 import type {
   AudioEngine,
@@ -6,11 +7,12 @@ import type {
   RealtimeProvider,
 } from '@amphionlive/core';
 
-/** Appends timestamped diagnostics to the file named by LIVECODE_LOG, when set. */
-export const diagnosticLog: DiagnosticLogger | undefined = process.env.LIVECODE_LOG
+/** Appends timestamped diagnostics to the file named by AMPHIONLIVE_LOG, when set. */
+const logFile = amphionLiveEnv('AMPHIONLIVE_LOG');
+export const diagnosticLog: DiagnosticLogger | undefined = logFile
   ? message => {
       try {
-        appendFileSync(process.env.LIVECODE_LOG!, `${new Date().toISOString()} ${message}\n`);
+        appendFileSync(logFile, `${new Date().toISOString()} ${message}\n`);
       } catch {
         // Diagnostics never break a session.
       }

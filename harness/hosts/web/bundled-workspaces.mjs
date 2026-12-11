@@ -24,6 +24,7 @@ import {createServer} from 'node:http';
 import {homedir} from 'node:os';
 import {basename, dirname, extname, join, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {requestLanguageHeader} from './control.mjs';
 import {matchLanguage, messages} from './i18n.js';
 import API_TEXT from './locales/control-api.js';
 import {STARTER_SCENES} from './starter-scenes.js';
@@ -423,7 +424,7 @@ export async function openBundledWorkspaces(options = {}) {
   }
 
   const handle = async function handleWorkspaceRequest(request, response, url) {
-    const t = tables[matchLanguage(request.headers['x-livecode-language']) ?? 'en'];
+    const t = tables[matchLanguage(requestLanguageHeader(request)) ?? 'en'];
     if (url.pathname === '/control/workspaces' || url.pathname.startsWith('/control/workspaces/'))
       return control(request, response, url, t);
     if (request.method !== 'GET') return send(response, 405, '{}');

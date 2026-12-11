@@ -56,7 +56,7 @@ token, which is not part of this API.
 
 | Import | What it gives |
 | --- | --- |
-| `amphionlive-dsh/pet-api` | `createPetVoice`, `PET_API_VERSION`, and the types `PetVoice`, `PetRemote`, `LivecodeVoiceView` |
+| `amphionlive-dsh/pet-api` | `createPetVoice`, `PET_API_VERSION`, and the types `PetVoice`, `PetRemote`, `AmphionLiveVoiceView` |
 | `amphionlive-dsh/pet-adapter-example` | `attachPetVoice`, a compiled example of wiring a binding to a pet's menu and state hooks |
 | `amphionlive-dsh/dsh-pet-link` | `linkDshPet`, an animation-only link to the PC2005 dsh-pet HTTP API |
 
@@ -72,7 +72,7 @@ changes no setting. `voice.version` is `1` and `voice.sessionId` is the bound se
 | `stop()` | `/live stop-owned` | Stops voice in the bound conversation, or cancels its start | Reply text ([Start and stop](#start-and-stop)) |
 | `setTalkMode('open' \| 'push')` | `/live ptt off` / `/live ptt on` | Switches between the open microphone and push-to-talk | Reply text |
 | `setSurface('builtin' \| 'external')` | `/live surface builtin` / `external` | Shows or hides AmphionLive's own pet, bubble and voice window | Reply text |
-| `watch()` | None; reads `remote.livecodeVoice` | Streams the bound conversation's voice state | Async generator of `LivecodeVoiceView` |
+| `watch()` | None; reads `remote.livecodeVoice` | Streams the bound conversation's voice state | Async generator of `AmphionLiveVoiceView` |
 | `dispose()` | None | Releases the binding's subscriptions | Nothing |
 
 A command method resolves with the command's reply text, such as `AmphionLive voice on.`, and
@@ -105,7 +105,7 @@ dispose the old binding and bind the selected one to follow it.
 
 `setTalkMode('push')` turns push-to-talk on and `setTalkMode('open')` turns it off, for the
 running session and later ones, until the DSH plugin restarts. It rejects while another
-conversation owns voice. The talk key (**F8**, or `LIVECODE_PTT_KEY`) stays in AmphionLive's
+conversation owns voice. The talk key (**F8**, or `AMPHIONLIVE_PTT_KEY`) stays in AmphionLive's
 DSH client: the API offers no hold or tap gestures
 ([what users see](../get-started/hosts/dsh.md#push-to-talk)).
 
@@ -120,7 +120,7 @@ the view's `externalSurface` field.
 
 ## State stream
 
-`watch()` yields a snapshot of the bound conversation, then one `LivecodeVoiceView` per
+`watch()` yields a snapshot of the bound conversation, then one `AmphionLiveVoiceView` per
 update. Updates that arrive while your loop is busy are merged, so a slow consumer gets
 the latest view, not every step. A binding allows one active `watch()`; a second fails
 with `Pet voice binding already has a watcher`. Watching a conversation while voice is off
@@ -179,7 +179,7 @@ which does the wiring of the example against three hooks your pet supplies:
 | Hook | Called with | Your pet does |
 | --- | --- | --- |
 | `addVoiceMenu(actions)` | `{start, stop, useThisPet, restoreBuiltin}`; `useThisPet` is `setSurface('external')`, `restoreBuiltin` is `setSurface('builtin')` | Adds only these entries, and returns a function that removes only them |
-| `setVoiceState(view)` | Each `LivecodeVoiceView`, then `null` when the binding ends | Animates as it sees fit; `null` releases the adapter's state |
+| `setVoiceState(view)` | Each `AmphionLiveVoiceView`, then `null` when the binding ends | Animates as it sees fit; `null` releases the adapter's state |
 | `reportError(error)` | A stream error | Shows or logs it |
 
 It returns `{dispose, settled}`. Call `dispose()` when the pet unloads or the user selects

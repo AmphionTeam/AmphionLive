@@ -172,8 +172,8 @@ from its **API** page.
    address in the local browser.
 
 Use the **Local setup** link to apply the connection to terminal hosts. When those hosts use
-AmphionLive, Local setup stores their key in `~/.config/livecode/.env` as
-`LIVECODE_AMPHIONLIVE_API_KEY`. The hosted page shows its own server's endpoint and sign-in.
+AmphionLive, Local setup stores their key in `~/.config/amphionlive/.env` as
+`AMPHIONLIVE_WEB_API_KEY`. The hosted page shows its own server's endpoint and sign-in.
 
 The same page serves two pages for this setup. `api-guide.html` (Chinese: `api-guide.zh-CN.html`,
 picked by the page's language switch) is the developer guide for calling the realtime API with an SK.
@@ -181,7 +181,7 @@ It shows the server's own address in its examples, and `realtime_client.py` besi
 example it uses. `device/` is where a signed-in user approves `/live login` from Pi on a computer.
 
 The **OpenAI Realtime** and **ChatGPT voice login** cards are for the terminal hosts. A click makes
-the hosts use one: OpenAI Realtime asks for its key (saved as `LIVECODE_REALTIME_API_KEY`) and
+the hosts use one: OpenAI Realtime asks for its key (saved as `AMPHIONLIVE_REALTIME_API_KEY`) and
 model first, and ChatGPT voice needs Codex CLI signed in with `codex login`. The page itself keeps
 AmphionLive. Use the Local setup link to configure either terminal provider. The cards also
 show their setup steps.
@@ -250,7 +250,7 @@ AmphionLive web client: http://localhost:8790/app/  (model ws://127.0.0.1:8765)
 Local setup (this launch only, keep it private): http://localhost:8790/app/#control=<token>
 ```
 
-The second line is in Chinese when `LIVECODE_LANGUAGE` or the shell's locale is Chinese.
+The second line is in Chinese when `AMPHIONLIVE_LANGUAGE` or the shell's locale is Chinese.
 
 Opened from that link, the page goes straight to **Settings → Agent backend**, where the host
 plugins and their interface language are; the model server and the hosts' voice model are under
@@ -258,26 +258,26 @@ plugins and their interface language are; the model server and the hosts' voice 
 
 | Section | What it does |
 | --- | --- |
-| Host plugins | Detects Pi, Claude Code, DSH and Codex CLI (on `PATH`, version) and whether AmphionLive is installed and loaded in each, with its version. Only one host is the agent backend at a time: the radio on a set-up host makes it the active one (Launch does too), and the header shows that one. **Set up** on a row holds every way to install into that host: the one-click install where it is offered, and from source, as a prompt to paste into a coding agent or as the commands to run yourself. A row opens to its details: the program, where AmphionLive loads from, the model its coding agent runs on and where that is set, and the voice front end. For Pi, **Launch** opens it in a new terminal window in a folder with voice already on (`LIVECODE_AUTOSTART=start`); **Sign in & launch** signs the computer in to the AmphionLive account first (`/live login`, see [Pi](pi.md#signing-in-to-an-amphionlive-account)) |
+| Host plugins | Detects Pi, Claude Code, DSH and Codex CLI (on `PATH`, version) and whether AmphionLive is installed and loaded in each, with its version. Only one host is the agent backend at a time: the radio on a set-up host makes it the active one (Launch does too), and the header shows that one. **Set up** on a row holds every way to install into that host: the one-click install where it is offered, and from source, as a prompt to paste into a coding agent or as the commands to run yourself. A row opens to its details: the program, where AmphionLive loads from, the model its coding agent runs on and where that is set, and the voice front end. For Pi, **Launch** opens it in a new terminal window in a folder with voice already on (`AMPHIONLIVE_AUTOSTART=start`); **Sign in & launch** signs the computer in to the AmphionLive account first (`/live login`, see [Pi](pi.md#signing-in-to-an-amphionlive-account)) |
 | Model server | Probes `GET /healthz` of the model server `serve.mjs` forwards to and of the configured `frontend.websocketUrl`: ready, model not ready (503), needs a key (401) or unreachable, with the round-trip time. The ChatGPT voice login and cloud Realtime APIs are not probed |
 | Interface language | Under **Configure hosts on this computer** (Backend): the top-level `language` of the user config, the interface language of Pi, Claude Code, Codex CLI and the DSH pet (**Follow the system** removes the key) |
 
 ### One config for every host
 
-Settings are written to the user config, `~/.config/livecode/config.json` (or the file
-`LIVECODE_CONFIG` names in the environment `serve.mjs` starts with). Pi, Claude Code,
+Settings are written to the user config, `~/.config/amphionlive/config.json` (or the file
+`AMPHIONLIVE_CONFIG` names in the environment `serve.mjs` starts with). Pi, Claude Code,
 Codex CLI and DSH read it at each voice start
 ([lookup order](../../reference/configuration.md#config-files-and-lookup-order)), so a
 change applies to the next voice session in every host, without a restart. A project's
-`.livecode.json` still wins in that project.
+`.amphionlive.json` still wins in that project.
 
 - The file is validated with the same code the hosts use, so Local setup cannot save what
   voice would refuse; the error is shown on the page and the file is left as it was. A file
   that is already unreadable is not overwritten.
 - It is written through a temporary file and a rename, owner-only (`0600`). Other sections
   (`switches`, `draft`) are kept.
-- The API key goes to `~/.config/livecode/.env` under the variable `frontend.apiKeyEnv`
-  names (by default `LIVECODE_REALTIME_API_KEY`), owner-only, as `/live config apiKey`
+- The API key goes to `~/.config/amphionlive/.env` under the variable `frontend.apiKeyEnv`
+  names (by default `AMPHIONLIVE_REALTIME_API_KEY`), owner-only, as `/live config apiKey`
   does. The page is only told whether a key is saved, never the key; credential-looking
   query values in a model address (`token`, `key`, ...) are shown masked, and sending the
   mask back keeps the saved value.
@@ -288,7 +288,7 @@ change applies to the next voice session in every host, without a restart. A pro
 | --- | --- | --- |
 | Pi | **One-click install** | Runs `pi install npm:@amphionteam/amphionlive-pi`. Restart Pi afterwards. Not offered when Pi already lists a AmphionLive package, published or from source |
 | Claude Code | **One-click set up** | Runs `npm install -g @amphionteam/amphionlive-claude` if it is missing, then adds a marked three-line block to `~/.zshrc` (zsh) or `~/.bashrc` (`~/.bash_profile` on macOS) that sets `CLAUDE_CODE_PLUGIN_DIRS` to the package folder, so every Claude Code started from a new terminal loads AmphionLive without `--plugin-dir`. Delete the block to undo. Not offered for another shell, or when the profile already sets `CLAUDE_CODE_PLUGIN_DIRS` itself |
-| DSH | **One-click install** | Only while DSH is quit (the process list shows no `DeepSeek Harness`): copies the profile manifest to `package.json.bak-livecode-<time>`, merges the two entries from [install.md](../install.md#dsh) (`amphionlive-dsh` dependency and bundle) keeping every other entry, runs `pnpm --dir <profile> install`, then downloads the pet's Electron runtime. If `pnpm install` fails the manifest is put back. Reopen DSH afterwards. Not offered when the profile already names `amphionlive-dsh` another way, such as a `link:` to a checkout |
+| DSH | **One-click install** | Only while DSH is quit (the process list shows no `DeepSeek Harness`): copies the profile manifest to `package.json.bak-amphionlive-<time>`, merges the two entries from [install.md](../install.md#dsh) (`amphionlive-dsh` dependency and bundle) keeping every other entry, runs `pnpm --dir <profile> install`, then downloads the pet's Electron runtime. If `pnpm install` fails the manifest is put back. Reopen DSH afterwards. Not offered when the profile already names `amphionlive-dsh` another way, such as a `link:` to a checkout |
 | Codex CLI | **One-click set up** | Uses this checkout, since Codex CLI has no published package: needs `pnpm build` first. Runs `pnpm --dir harness/hosts/codex-cli link --global` (on pnpm 11, which dropped that form, `pnpm add --global harness/hosts/codex-cli`) when `amphionlive-codex-host` is not on `PATH` (if pnpm has no global bin folder, it says to run `pnpm setup`), then `codex plugin marketplace add harness/hosts/codex-cli/plugin` and `codex plugin add amphionlive-codex@amphionlive`. You still review and enable AmphionLive's seven hooks in Codex CLI's `/hooks`; the page cannot do that for you. After pulling and rebuilding the checkout, click again to copy the current plugin |
 
 Each button asks first, saying what it will run and change, and the card shows the result
@@ -306,7 +306,7 @@ so `serve.mjs` guards it on top of listening on `127.0.0.1` only:
 - A request with an `Origin` must come from the page itself, a write must carry one, and a
   browser's `Sec-Fetch-Site` must be `same-origin`.
 - Every request needs the per-launch random token from the startup link, sent in the
-  `X-LiveCode-Control` header. The page moves it from the address bar into this tab's
+  `X-AmphionLive-Control` header. The page moves it from the address bar into this tab's
   `sessionStorage`. A custom header also makes any cross-site request need a CORS preflight,
   which `serve.mjs` never answers. Restarting `serve.mjs` makes a new token.
 - Commands run without a shell (`execFile`), with fixed arguments and timeouts, one

@@ -2,10 +2,10 @@ import {mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {afterEach, describe, expect, it} from 'vitest';
-import {readDshLiveCodeExport, writeDshLiveCodeExport} from '../harness/hosts/dsh/src/export.js';
+import {readDshAmphionLiveExport, writeDshAmphionLiveExport} from '../harness/hosts/dsh/src/export.js';
 import {LIVE_EXPORT_COMMAND} from '../harness/hosts/dsh/src/export-log.js';
 import type {DshAnyEvent, DshModelMessage, DshSession} from '../harness/hosts/dsh/src/dsh-types.js';
-import {encodeLivecodeNote, exchangeNote, markNote} from '../harness/hosts/dsh/src/notes.js';
+import {encodeAmphionLiveNote, exchangeNote, markNote} from '../harness/hosts/dsh/src/notes.js';
 import type {VoiceLogItem} from '@amphionlive/recording/voice-log';
 
 type Json = Record<string, unknown>;
@@ -73,7 +73,7 @@ function liveHistory() {
   const result = history();
   result.note(
     1_100,
-    encodeLivecodeNote(markNote({kind: 'started', at: 1_100, model: 'gpt-live-1-codex'}))
+    encodeAmphionLiveNote(markNote({kind: 'started', at: 1_100, model: 'gpt-live-1-codex'}))
   );
   return result;
 }
@@ -91,9 +91,9 @@ describe('DSH AmphionLive export', () => {
     push('command/done', 1_100, {
       commandId: 'unknown',
       kind: 'success',
-      text: encodeLivecodeNote(markNote({kind: 'started', at: 1_100})),
+      text: encodeAmphionLiveNote(markNote({kind: 'started', at: 1_100})),
     });
-    expect(readDshLiveCodeExport(session)).toBeUndefined();
+    expect(readDshAmphionLiveExport(session)).toBeUndefined();
   });
 
   it('writes native tool ids, raw arguments, reasoning and results into comparable training messages', () => {
@@ -102,7 +102,7 @@ describe('DSH AmphionLive export', () => {
     h.voice('voice-1', {kind: 'speech', at: 1_200, role: 'user', text: 'Read the file'});
     h.note(
       1_240,
-      encodeLivecodeNote(
+      encodeAmphionLiveNote(
         exchangeNote(
           [
             {role: 'user', text: 'Read the file', echo: 'request'},
@@ -162,7 +162,7 @@ describe('DSH AmphionLive export', () => {
       },
       {surfaceOp: 'append'}
     );
-    const exported = readDshLiveCodeExport(h.session)!;
+    const exported = readDshAmphionLiveExport(h.session)!;
     expect(exported.exported.session).toMatchObject({
       id: 'Session-MixedCase',
       harness: 'dsh',
@@ -226,9 +226,9 @@ describe('DSH AmphionLive export', () => {
     });
     h.voice('recorded', {kind: 'speech', at: 1_400, role: 'assistant', text: 'Done'});
     h.voice('recorded', {kind: 'speech', at: 1_600, role: 'user', text: 'After stop'});
-    const all = readDshLiveCodeExport(h.session)!;
+    const all = readDshAmphionLiveExport(h.session)!;
     expect(all.fineTune.voice).toHaveLength(2);
-    const recorded = readDshLiveCodeExport(h.session, {
+    const recorded = readDshAmphionLiveExport(h.session, {
       voiceSessionId: 'recorded',
       window: {from: 1_200, to: 1_500},
       recording: {
@@ -296,7 +296,7 @@ describe('DSH AmphionLive export', () => {
       {message: message('assistant', 'a2', 'New reply')},
       {surfaceOp: 'append'}
     );
-    const read = readDshLiveCodeExport(h.session)!;
+    const read = readDshAmphionLiveExport(h.session)!;
     expect(read.exported.training.agent.map(item => item.content)).toEqual([
       'Compacted summary',
       'New reply',
@@ -343,7 +343,7 @@ describe('DSH AmphionLive export', () => {
       {message: message('assistant', 'a1', 'Committed reply')},
       {surfaceOp: 'append'}
     );
-    const read = readDshLiveCodeExport(h.session)!;
+    const read = readDshAmphionLiveExport(h.session)!;
     expect(read.fineTune.agent).toHaveLength(1);
     expect(read.fineTune.agent[0].messages.at(-1)).toEqual({
       role: 'assistant',
@@ -361,7 +361,7 @@ describe('DSH AmphionLive export', () => {
       {message: message('assistant', 'partial', 'Interrupted prefix'), interrupted: true},
       {surfaceOp: 'append'}
     );
-    const read = readDshLiveCodeExport(h.session)!;
+    const read = readDshAmphionLiveExport(h.session)!;
     expect(read.fineTune.agent).toEqual([]);
     expect(read.exported.training.agent.map(item => item.content)).toEqual(['Work']);
     expect(read.exported.events).toContainEqual(
@@ -372,7 +372,7 @@ describe('DSH AmphionLive export', () => {
     );
     const directory = await mkdtemp(join(tmpdir(), 'amphionlive-dsh-export-test-'));
     directories.push(directory);
-    await writeDshLiveCodeExport(h.session, directory);
+    await writeDshAmphionLiveExport(h.session, directory);
     expect(await readdir(directory)).not.toContain(`${h.session.id}.agent.jsonl`);
     const raw = (await readFile(join(directory, `${h.session.id}.dsh-session.jsonl`), 'utf8'))
       .trim()
@@ -397,7 +397,7 @@ describe('DSH AmphionLive export', () => {
       {message: message('assistant', 'a1', 'Complete answer')},
       {surfaceOp: 'append'}
     );
-    const read = readDshLiveCodeExport(h.session)!;
+    const read = readDshAmphionLiveExport(h.session)!;
     expect(read.fineTune.agent).toEqual([]);
     expect(read.exported.training.agent.map(item => item.content)).toEqual([
       'Work',
@@ -431,7 +431,7 @@ describe('DSH AmphionLive export', () => {
       {surfaceOp: 'append'}
     );
     h.push('user/message', 1_900, message('user', 'later', 'After stop'), {surfaceOp: 'append'});
-    const read = readDshLiveCodeExport(h.session, {window: {from: 1_500, to: 1_800}})!;
+    const read = readDshAmphionLiveExport(h.session, {window: {from: 1_500, to: 1_800}})!;
     expect(read.exported.training.agent.map(item => item.content)).toEqual([
       'Recording request',
       'Recorded answer',
@@ -477,7 +477,7 @@ describe('DSH AmphionLive export', () => {
       {message: message('assistant', 'a2', 'Done')},
       {surfaceOp: 'append'}
     );
-    const read = readDshLiveCodeExport(h.session)!;
+    const read = readDshAmphionLiveExport(h.session)!;
     expect(read.fineTune.agent).toEqual([]);
     expect(read.warnings).toEqual(
       expect.arrayContaining([
@@ -487,7 +487,7 @@ describe('DSH AmphionLive export', () => {
     );
     const directory = await mkdtemp(join(tmpdir(), 'amphionlive-dsh-export-test-'));
     directories.push(directory);
-    await writeDshLiveCodeExport(h.session, directory);
+    await writeDshAmphionLiveExport(h.session, directory);
     const raw = await readFile(join(directory, `${h.session.id}.dsh-session.jsonl`), 'utf8');
     expect(raw).toContain('synthetic.txt');
     expect(raw).toContain('deferLoading');
@@ -527,7 +527,7 @@ describe('DSH AmphionLive export', () => {
       {message: message('assistant', 'a1', 'Done')},
       {surfaceOp: 'append'}
     );
-    const read = readDshLiveCodeExport(h.session)!;
+    const read = readDshAmphionLiveExport(h.session)!;
     expect(read.fineTune.agent).toEqual([]);
     expect(read.warnings).toContain(
       'Deferred or dynamic tool history cannot be represented faithfully in chat JSONL.'
@@ -542,7 +542,7 @@ describe('DSH AmphionLive export', () => {
     h.voice('voice', {kind: 'speech', at: 1_200, role: 'user', text: 'Hello'});
     h.push('assistant/attempt', 1_250, {stream: ['raw failed attempt']});
     await writeFile(join(directory, `${h.session.id}.agent.jsonl`), 'obsolete\n');
-    const result = await writeDshLiveCodeExport(h.session, directory);
+    const result = await writeDshAmphionLiveExport(h.session, directory);
     expect(result.path).toBe(join(directory, `${h.session.id}.json`));
     const files = await readdir(directory);
     expect(files.sort()).toEqual(
@@ -567,7 +567,7 @@ describe('DSH AmphionLive export', () => {
     directories.push(directory);
     const h = history('../escape');
     h.voice('voice', setup(1_100));
-    await expect(writeDshLiveCodeExport(h.session, directory)).rejects.toThrow(
+    await expect(writeDshAmphionLiveExport(h.session, directory)).rejects.toThrow(
       'Invalid DSH export filename identity'
     );
     expect(await readdir(directory)).toEqual([]);

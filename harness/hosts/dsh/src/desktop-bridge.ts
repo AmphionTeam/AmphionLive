@@ -3,7 +3,7 @@ import {randomBytes, timingSafeEqual} from 'node:crypto';
 import {createServer, type Server, type IncomingMessage} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {z} from 'zod';
-import type {LivecodeHistoryPage, LivecodeVoiceView} from './voice-protocol.js';
+import type {AmphionLiveHistoryPage, AmphionLiveVoiceView} from './voice-protocol.js';
 
 const commandSchema = z.strictObject({
   sessionId: z.string().min(1),
@@ -32,12 +32,12 @@ export type DesktopVoiceCommand = z.infer<typeof commandSchema>;
 export interface DesktopVoiceOwner {
   /** Returns the explicitly attached session, never an arbitrary recent session. */
   snapshot():
-    | (LivecodeVoiceView & {
+    | (AmphionLiveVoiceView & {
         readonly sessionTitle?: string | null;
         readonly recordingEnabled?: boolean;
       })
     | null;
-  history?(sessionId: string, beforeSeq?: number): LivecodeHistoryPage;
+  history?(sessionId: string, beforeSeq?: number): AmphionLiveHistoryPage;
   command(command: DesktopVoiceCommand): Promise<void>;
 }
 

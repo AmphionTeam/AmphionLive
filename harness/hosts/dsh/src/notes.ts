@@ -21,12 +21,12 @@ import type {DshAgent, DshCommandRuntime} from './dsh-types.js';
 export const LIVE_NOTE_COMMAND = 'live-note';
 export const LIVE_NOTE_LINE = `/${LIVE_NOTE_COMMAND}`;
 
-export interface LivecodeStatusNote {
+export interface AmphionLiveStatusNote {
   readonly kind: 'status';
   readonly data: LiveStatus;
 }
 
-export interface LivecodeExchangeNote {
+export interface AmphionLiveExchangeNote {
   readonly kind: 'exchange';
   readonly data: {
     readonly lines: readonly ExchangeLine[];
@@ -34,17 +34,17 @@ export interface LivecodeExchangeNote {
   };
 }
 
-export interface LivecodeTranscriptNote {
+export interface AmphionLiveTranscriptNote {
   readonly kind: 'transcript';
   readonly data: {readonly entries: readonly TranscriptEntry[]};
 }
 
-export interface LivecodeMarkNote {
+export interface AmphionLiveMarkNote {
   readonly kind: 'mark';
   readonly data: SessionMark;
 }
 
-export interface LivecodeNoticeNote {
+export interface AmphionLiveNoticeNote {
   readonly kind: 'notice';
   readonly data: {
     readonly message: string;
@@ -52,7 +52,7 @@ export interface LivecodeNoticeNote {
   };
 }
 
-export interface LivecodeApprovalNote {
+export interface AmphionLiveApprovalNote {
   readonly kind: 'approval';
   readonly data: {
     readonly kind: 'pending' | 'cancelled' | 'allowed-once' | 'rejected' | 'handed-off';
@@ -62,22 +62,22 @@ export interface LivecodeApprovalNote {
   };
 }
 
-export type LivecodeNote =
-  | LivecodeStatusNote
-  | LivecodeExchangeNote
-  | LivecodeTranscriptNote
-  | LivecodeMarkNote
-  | LivecodeNoticeNote
-  | LivecodeApprovalNote;
+export type AmphionLiveNote =
+  | AmphionLiveStatusNote
+  | AmphionLiveExchangeNote
+  | AmphionLiveTranscriptNote
+  | AmphionLiveMarkNote
+  | AmphionLiveNoticeNote
+  | AmphionLiveApprovalNote;
 
 const NOTE_KINDS = new Set(['status', 'exchange', 'transcript', 'mark', 'notice', 'approval']);
 
-export function encodeLivecodeNote(note: LivecodeNote): string {
+export function encodeAmphionLiveNote(note: AmphionLiveNote): string {
   return JSON.stringify(note);
 }
 
 /** Reads a note from /live-note raw input or its persisted result text. */
-export function decodeLivecodeNote(text: string | undefined): LivecodeNote | undefined {
+export function decodeAmphionLiveNote(text: string | undefined): AmphionLiveNote | undefined {
   if (text === undefined) return undefined;
   try {
     const parsed: unknown = JSON.parse(text);
@@ -87,7 +87,7 @@ export function decodeLivecodeNote(text: string | undefined): LivecodeNote | und
       typeof (parsed as {kind?: unknown}).kind === 'string' &&
       NOTE_KINDS.has((parsed as {kind: string}).kind)
     ) {
-      return parsed as LivecodeNote;
+      return parsed as AmphionLiveNote;
     }
     return undefined;
   } catch {
@@ -102,37 +102,37 @@ const NEVER_ABORT = new AbortController().signal;
  * agent. The command appends its own lifecycle events to the session log; the
  * client observes them through the session event stream.
  */
-export async function publishLivecodeNote(
+export async function publishAmphionLiveNote(
   commands: Pick<DshCommandRuntime, 'execute'>,
   agent: DshAgent,
-  note: LivecodeNote
+  note: AmphionLiveNote
 ): Promise<boolean> {
   const execution = await commands.execute(
     agent,
-    `${LIVE_NOTE_LINE} ${encodeLivecodeNote(note)}`,
+    `${LIVE_NOTE_LINE} ${encodeAmphionLiveNote(note)}`,
     [],
     NEVER_ABORT
   );
   return execution !== undefined && execution.result.kind === 'success';
 }
 
-export function statusNote(status: LiveStatus): LivecodeNote {
+export function statusNote(status: LiveStatus): AmphionLiveNote {
   return {kind: 'status', data: status};
 }
 
-export function exchangeNote(lines: ExchangeLine[], timing?: ExchangeTiming): LivecodeNote {
+export function exchangeNote(lines: ExchangeLine[], timing?: ExchangeTiming): AmphionLiveNote {
   return {kind: 'exchange', data: timing ? {lines, timing} : {lines}};
 }
 
-export function transcriptNote(entries: TranscriptEntry[]): LivecodeNote {
+export function transcriptNote(entries: TranscriptEntry[]): AmphionLiveNote {
   return {kind: 'transcript', data: {entries}};
 }
 
-export function markNote(mark: SessionMark): LivecodeNote {
+export function markNote(mark: SessionMark): AmphionLiveNote {
   return {kind: 'mark', data: mark};
 }
 
-export function noticeNote(message: string, level: 'info' | 'warning' | 'error'): LivecodeNote {
+export function noticeNote(message: string, level: 'info' | 'warning' | 'error'): AmphionLiveNote {
   return {kind: 'notice', data: {message, level}};
 }
 
@@ -140,7 +140,7 @@ export function noticeNote(message: string, level: 'info' | 'warning' | 'error')
 export function approvalNote(
   approval: ApprovalView | null,
   outcome?: 'allowed-once' | 'rejected' | 'handed-off'
-): LivecodeNote {
+): AmphionLiveNote {
   return {
     kind: 'approval',
     data: approval

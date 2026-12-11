@@ -11,7 +11,7 @@ const voiceActions = (view, pending) => interactions.voiceActions(view, pending,
 const primaryVoiceAction = (view, pending) => interactions.primaryVoiceAction(view, pending, t);
 
 it('persists placement and recovers an unplugged monitor without losing negative display coordinates', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'livecode-position-'));
+  const dir = mkdtempSync(join(tmpdir(), 'amphionlive-position-'));
   try {
     const file = join(dir, 'position.json');
     expect(position.loadPosition(file)).toBeNull();

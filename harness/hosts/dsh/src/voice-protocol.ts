@@ -6,25 +6,25 @@
  */
 import {z} from 'zod';
 import type {ApprovalView, LiveStatus} from '@amphionlive/core';
-import type {LivecodeNote} from './notes.js';
+import type {AmphionLiveNote} from './notes.js';
 import type {DshTypertContribution, DshTypertRemoteContribution} from './dsh-types.js';
 
-export const LIVECODE_VOICE_PACKAGE = 'amphionlive-dsh';
-export const LIVECODE_VOICE_SERVICE = 'livecodeVoice';
-export const LIVECODE_VOICE_SCHEMA_VERSION = 1;
-export const LIVECODE_HISTORY_DEFAULT_LIMIT = 50;
-export const LIVECODE_HISTORY_MAX_LIMIT = 100;
-export const LIVECODE_PAGE_MAX_BYTES = 256 * 1024;
-export const LIVECODE_RECORD_MAX_BYTES = 64 * 1024;
+export const AMPHIONLIVE_VOICE_PACKAGE = 'amphionlive-dsh';
+export const AMPHIONLIVE_VOICE_SERVICE = 'livecodeVoice';
+export const AMPHIONLIVE_VOICE_SCHEMA_VERSION = 1;
+export const AMPHIONLIVE_HISTORY_DEFAULT_LIMIT = 50;
+export const AMPHIONLIVE_HISTORY_MAX_LIMIT = 100;
+export const AMPHIONLIVE_PAGE_MAX_BYTES = 256 * 1024;
+export const AMPHIONLIVE_RECORD_MAX_BYTES = 64 * 1024;
 
-export type LivecodeVoiceLifecycle = 'off' | 'connecting' | 'on' | 'stopping';
-export type LivecodeUiMode = 'pet' | 'plain';
+export type AmphionLiveVoiceLifecycle = 'off' | 'connecting' | 'on' | 'stopping';
+export type AmphionLiveUiMode = 'pet' | 'plain';
 
-export interface LivecodeVoiceView {
+export interface AmphionLiveVoiceView {
   readonly selectedSessionId: string;
   readonly activeSessionId: string | null;
   readonly voiceSessionId: string | null;
-  readonly lifecycle: LivecodeVoiceLifecycle;
+  readonly lifecycle: AmphionLiveVoiceLifecycle;
   readonly status: LiveStatus | null;
   /** True while this conversation routes plain composer text to voice. */
   readonly acceptsText?: boolean;
@@ -41,7 +41,7 @@ export interface LivecodeVoiceView {
   /** A durable /live-note publish failed since the current voice session started. */
   readonly historyFailed: boolean;
   /** Presentation mode: direct pet conversation ('pet') or character-free window ('plain'). */
-  readonly uiMode?: LivecodeUiMode;
+  readonly uiMode?: AmphionLiveUiMode;
   readonly desktopConnected?: boolean;
   /** Explicit user choice to delegate presentation to an external pet. */
   readonly externalSurface?: boolean;
@@ -49,64 +49,64 @@ export interface LivecodeVoiceView {
   readonly petHidden?: boolean;
 }
 
-export type LivecodeNoteWarning = 'unreadable' | 'oversize' | 'failed';
+export type AmphionLiveNoteWarning = 'unreadable' | 'oversize' | 'failed';
 
-export interface LivecodeNoteRecord {
+export interface AmphionLiveNoteRecord {
   readonly commandId: string;
   readonly seq: number;
   readonly time: number;
-  readonly note?: LivecodeNote;
-  readonly warning?: LivecodeNoteWarning;
+  readonly note?: AmphionLiveNote;
+  readonly warning?: AmphionLiveNoteWarning;
   readonly bytes?: number;
 }
 
-export interface LivecodeHistoryPage {
-  readonly records: readonly LivecodeNoteRecord[];
+export interface AmphionLiveHistoryPage {
+  readonly records: readonly AmphionLiveNoteRecord[];
   readonly throughSeq: number;
   readonly beforeSeq?: number;
   readonly complete: boolean;
 }
 
-export interface LivecodeVoiceFrameBase {
-  readonly schemaVersion: typeof LIVECODE_VOICE_SCHEMA_VERSION;
+export interface AmphionLiveVoiceFrameBase {
+  readonly schemaVersion: typeof AMPHIONLIVE_VOICE_SCHEMA_VERSION;
   readonly hostEpoch: string;
 }
 
-export interface LivecodeSnapshotFrame extends LivecodeVoiceFrameBase {
+export interface AmphionLiveSnapshotFrame extends AmphionLiveVoiceFrameBase {
   readonly type: 'snapshot';
   readonly revision: number;
-  readonly view: LivecodeVoiceView;
+  readonly view: AmphionLiveVoiceView;
   readonly throughSeq: number;
-  readonly history: LivecodeHistoryPage;
+  readonly history: AmphionLiveHistoryPage;
 }
 
-export interface LivecodeLiveFrame extends LivecodeVoiceFrameBase {
+export interface AmphionLiveLiveFrame extends AmphionLiveVoiceFrameBase {
   readonly type: 'live';
   readonly revision: number;
-  readonly view: LivecodeVoiceView;
+  readonly view: AmphionLiveVoiceView;
 }
 
-export interface LivecodeNoteFrame extends LivecodeVoiceFrameBase {
+export interface AmphionLiveNoteFrame extends AmphionLiveVoiceFrameBase {
   readonly type: 'note';
-  readonly record: LivecodeNoteRecord;
+  readonly record: AmphionLiveNoteRecord;
 }
 
-export interface LivecodeResyncFrame extends LivecodeVoiceFrameBase {
+export interface AmphionLiveResyncFrame extends AmphionLiveVoiceFrameBase {
   readonly type: 'resync';
 }
 
-export type LivecodeVoiceFrame =
-  | LivecodeSnapshotFrame
-  | LivecodeLiveFrame
-  | LivecodeNoteFrame
-  | LivecodeResyncFrame;
+export type AmphionLiveVoiceFrame =
+  | AmphionLiveSnapshotFrame
+  | AmphionLiveLiveFrame
+  | AmphionLiveNoteFrame
+  | AmphionLiveResyncFrame;
 
-export interface LivecodeTextInput {
+export interface AmphionLiveTextInput {
   readonly voiceSessionId: string;
   readonly text: string;
 }
 
-export interface LivecodeHistoryRequest {
+export interface AmphionLiveHistoryRequest {
   readonly beforeSeq?: number;
   readonly throughSeq?: number;
   readonly limit: number;
@@ -220,9 +220,9 @@ const noteSchema = z.discriminatedUnion('kind', [
 ]);
 
 /** Boundary validation for one note payload, from either the wire or the log. */
-export function parseLivecodeNote(value: unknown): LivecodeNote | undefined {
+export function parseAmphionLiveNote(value: unknown): AmphionLiveNote | undefined {
   const parsed = noteSchema.safeParse(value);
-  return parsed.success ? (parsed.data as LivecodeNote) : undefined;
+  return parsed.success ? (parsed.data as AmphionLiveNote) : undefined;
 }
 
 const uiModeSchema = z.enum(['pet', 'plain']);
@@ -273,12 +273,12 @@ const historyRequestSchema = z
   .strictObject({
     beforeSeq: safeSeq.min(0).optional(),
     throughSeq: safeSeq.min(-1).optional(),
-    limit: z.number().int().min(1).max(LIVECODE_HISTORY_MAX_LIMIT),
+    limit: z.number().int().min(1).max(AMPHIONLIVE_HISTORY_MAX_LIMIT),
   })
   .readonly();
 
 const frameBase = {
-  schemaVersion: z.literal(LIVECODE_VOICE_SCHEMA_VERSION),
+  schemaVersion: z.literal(AMPHIONLIVE_VOICE_SCHEMA_VERSION),
   hostEpoch: z.string().min(1),
 };
 
@@ -331,21 +331,21 @@ const agentParameter = {
 
 const watchDescriptor = {
   id: 'amphionlive-dsh#livecodeVoice/watch',
-  service: LIVECODE_VOICE_SERVICE,
-  namespace: LIVECODE_VOICE_SERVICE,
+  service: AMPHIONLIVE_VOICE_SERVICE,
+  namespace: AMPHIONLIVE_VOICE_SERVICE,
   method: 'watch',
   mode: 'stream' as const,
   invocation: {kind: 'direct' as const},
   scope: {context: 'agent', wire: 'agentId'},
   parameters: [agentParameter],
   cancellation: {parameter: 'signal' as const},
-  result: strictCodec('amphionlive-dsh#LivecodeVoiceFrame', () => voiceFrameSchema),
+  result: strictCodec('amphionlive-dsh#AmphionLiveVoiceFrame', () => voiceFrameSchema),
 };
 
 const historyDescriptor = {
   id: 'amphionlive-dsh#livecodeVoice/history',
-  service: LIVECODE_VOICE_SERVICE,
-  namespace: LIVECODE_VOICE_SERVICE,
+  service: AMPHIONLIVE_VOICE_SERVICE,
+  namespace: AMPHIONLIVE_VOICE_SERVICE,
   method: 'history',
   invocation: {kind: 'direct' as const},
   scope: {context: 'agent', wire: 'agentId'},
@@ -355,16 +355,16 @@ const historyDescriptor = {
       name: 'request',
       wire: 'request',
       source: 'json' as const,
-      codec: strictCodec('amphionlive-dsh#LivecodeHistoryRequest', () => historyRequestSchema),
+      codec: strictCodec('amphionlive-dsh#AmphionLiveHistoryRequest', () => historyRequestSchema),
     },
   ],
-  result: strictCodec('amphionlive-dsh#LivecodeHistoryPage', () => historyPageSchema),
+  result: strictCodec('amphionlive-dsh#AmphionLiveHistoryPage', () => historyPageSchema),
 };
 
 const inputDescriptor = {
   id: 'amphionlive-dsh#livecodeVoice/input',
-  service: LIVECODE_VOICE_SERVICE,
-  namespace: LIVECODE_VOICE_SERVICE,
+  service: AMPHIONLIVE_VOICE_SERVICE,
+  namespace: AMPHIONLIVE_VOICE_SERVICE,
   method: 'input',
   invocation: {kind: 'direct' as const},
   scope: {context: 'agent', wire: 'agentId'},
@@ -374,7 +374,7 @@ const inputDescriptor = {
       name: 'input',
       wire: 'input',
       source: 'json' as const,
-      codec: strictCodec('amphionlive-dsh#LivecodeTextInput', () =>
+      codec: strictCodec('amphionlive-dsh#AmphionLiveTextInput', () =>
         z.strictObject({voiceSessionId: z.string(), text: z.string()})
       ),
     },
@@ -382,8 +382,8 @@ const inputDescriptor = {
   result: strictCodec('boolean', () => z.boolean()),
 };
 
-export const livecodeVoiceHostContribution: DshTypertContribution = {
-  package: LIVECODE_VOICE_PACKAGE,
+export const amphionLiveVoiceHostContribution: DshTypertContribution = {
+  package: AMPHIONLIVE_VOICE_PACKAGE,
   face: 'host',
   schemas: [],
   invocations: [watchDescriptor, historyDescriptor, inputDescriptor],
@@ -393,16 +393,20 @@ export const livecodeVoiceHostContribution: DshTypertContribution = {
         description: 'AmphionLive voice input, state and history.',
         summary: 'AmphionLive voice input, state and history.',
         tags: [],
-        key: LIVECODE_VOICE_SERVICE,
-        exportName: 'LivecodeVoiceService',
+        key: AMPHIONLIVE_VOICE_SERVICE,
+        exportName: 'AmphionLiveVoiceService',
         members: [
           {
             kind: 'method',
             name: 'watch',
-            signature: '(agent, signal) => AsyncIterable<LivecodeVoiceFrame>',
+            signature: '(agent, signal) => AsyncIterable<AmphionLiveVoiceFrame>',
           },
           {kind: 'method', name: 'input', signature: '(agent, input) => boolean'},
-          {kind: 'method', name: 'history', signature: '(agent, request) => LivecodeHistoryPage'},
+          {
+            kind: 'method',
+            name: 'history',
+            signature: '(agent, request) => AmphionLiveHistoryPage',
+          },
         ],
         types: [],
       },
@@ -412,7 +416,7 @@ export const livecodeVoiceHostContribution: DshTypertContribution = {
   },
 };
 
-export const livecodeVoiceClientContribution: DshTypertRemoteContribution = {
-  package: LIVECODE_VOICE_PACKAGE,
+export const amphionLiveVoiceClientContribution: DshTypertRemoteContribution = {
+  package: AMPHIONLIVE_VOICE_PACKAGE,
   descriptors: [watchDescriptor, historyDescriptor, inputDescriptor],
 };

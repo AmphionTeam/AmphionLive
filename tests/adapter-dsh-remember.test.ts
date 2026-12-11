@@ -5,8 +5,8 @@ import {join} from 'node:path';
 import {afterEach, beforeEach, expect, it} from 'vitest';
 import {FakeAgent, FakeCommands} from './support/dsh-host.js';
 import {liveCommand} from '../harness/hosts/dsh/src/commands.js';
-import {LiveCodeController} from '../harness/hosts/dsh/src/controller.js';
-import {LivecodeVoiceRuntime} from '../harness/hosts/dsh/src/voice-runtime.js';
+import {AmphionLiveController} from '../harness/hosts/dsh/src/controller.js';
+import {AmphionLiveVoiceRuntime} from '../harness/hosts/dsh/src/voice-runtime.js';
 import type {DshAgent} from '../harness/hosts/dsh/src/dsh-types.js';
 
 let directory: string;
@@ -28,8 +28,8 @@ function launch() {
   const ctx = new Context();
   const commands = new FakeCommands();
   ctx.provide('commands', commands);
-  const runtime = new LivecodeVoiceRuntime(ctx);
-  const controller = new LiveCodeController(ctx, {configPath}, runtime);
+  const runtime = new AmphionLiveVoiceRuntime(ctx);
+  const controller = new AmphionLiveController(ctx, {configPath}, runtime);
   commands.register(liveCommand(controller));
   const agent = new FakeAgent() as unknown as DshAgent;
   const run = async (line: string) =>

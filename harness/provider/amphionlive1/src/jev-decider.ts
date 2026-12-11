@@ -1,3 +1,4 @@
+import {amphionLiveEnv} from '@amphionlive/core/local-config';
 import {execFileSync} from 'node:child_process';
 import {ProxyAgent, fetch as undiciFetch} from 'undici';
 import {frontendEnvironment} from '@amphionlive/provider-realtime';
@@ -30,19 +31,21 @@ function defaultFetch(url: string, init: JevInit): Promise<Response> {
 
 /**
  * One JEV question for a kindless delegation. Absent unless
- * `LIVECODE_DECISION_TRANSPORT=jev` and a key is set. The key is read from the
- * environment AmphionLive already merges, including `~/.config/livecode/.env`.
+ * `AMPHIONLIVE_DECISION_TRANSPORT=jev` and a key is set. The key is read from the
+ * environment AmphionLive already merges, including `~/.config/amphionlive/.env`.
  * A missing key, a timeout, or a low-confidence answer leaves the rules in charge.
  */
 export function jevDeciderFromEnv(
   env: NodeJS.ProcessEnv = frontendEnvironment(),
   fetchImpl: JevFetch = defaultFetch
 ): RouteDecider | undefined {
-  if (env.LIVECODE_DECISION_TRANSPORT?.trim().toLowerCase() !== 'jev') return undefined;
-  const apiKey = env.LIVECODE_DECISION_API_KEY?.trim() || env.OPENROUTER_API_KEY?.trim();
+  if (amphionLiveEnv('AMPHIONLIVE_DECISION_TRANSPORT', env)?.trim().toLowerCase() !== 'jev')
+    return undefined;
+  const apiKey =
+    amphionLiveEnv('AMPHIONLIVE_DECISION_API_KEY', env)?.trim() || env.OPENROUTER_API_KEY?.trim();
   if (!apiKey) return undefined;
-  const url = env.LIVECODE_DECISION_URL?.trim() || DEFAULT_URL;
-  const model = env.LIVECODE_DECISION_MODEL?.trim() || DEFAULT_MODEL;
+  const url = amphionLiveEnv('AMPHIONLIVE_DECISION_URL', env)?.trim() || DEFAULT_URL;
+  const model = amphionLiveEnv('AMPHIONLIVE_DECISION_MODEL', env)?.trim() || DEFAULT_MODEL;
   return new JevRouteDecider(url, model, apiKey, fetchImpl);
 }
 

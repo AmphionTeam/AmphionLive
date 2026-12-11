@@ -1,9 +1,9 @@
 import {expect, it, vi} from 'vitest';
 import {DesktopVoiceBridge} from '../harness/hosts/dsh/src/desktop-bridge.js';
-import type {LivecodeVoiceView} from '../harness/hosts/dsh/src/voice-protocol.js';
+import type {AmphionLiveVoiceView} from '../harness/hosts/dsh/src/voice-protocol.js';
 
 it('binds desktop commands to the attached session and rejects browser/unauthenticated callers', async () => {
-  const view: LivecodeVoiceView = {
+  const view: AmphionLiveVoiceView = {
     selectedSessionId: 'session-a',
     activeSessionId: 'session-a',
     voiceSessionId: 'voice-a',

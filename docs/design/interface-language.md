@@ -26,7 +26,7 @@ README's screenshots showed a Chinese interface to English readers.
 
 One rule everywhere, first match wins:
 
-1. `LIVECODE_LANGUAGE` in the environment (`en`, `zh-CN`; any `zh` or `en` tag matches).
+1. `AMPHIONLIVE_LANGUAGE` in the environment (`en`, `zh-CN`; any `zh` or `en` tag matches).
 2. The top-level `language` key of the user config (`en`, `zh-CN` or `auto`). Like
    `switches`, it is read from the user config only, so a cloned project cannot set it.
 3. The system locale: `LC_ALL`, `LC_MESSAGES`, `LANG`, then the runtime's own.
@@ -47,7 +47,7 @@ small copies of the tag matcher; `tests/locale.test.ts` holds all three to one t
 | DSH in-app controls | DSH's own language setting, as before | As DSH applies it |
 
 The local control API behind Local setup answers in the language the page sends with each
-request (`X-LiveCode-Language`).
+request (`X-AmphionLive-Language`).
 
 ### How text is kept
 
@@ -81,7 +81,7 @@ Code, Codex CLI, DSH, FlexiSLM), commands and config keys are never translated.
   language ([configuration.md](../reference/configuration.md#language)).
 - The Claude Code host's `ready` message gains an optional `language` field that older mods
   ignore, so the mod and host wire keep `PROTOCOL_VERSION` 2.
-- The Codex CLI plugin passes `LIVECODE_LANGUAGE` and the locale variables to its MCP server;
+- The Codex CLI plugin passes `AMPHIONLIVE_LANGUAGE` and the locale variables to its MCP server;
   an older plugin without them falls back to English.
 - The browser client's service worker cache moves to `v50` for the new files.
 

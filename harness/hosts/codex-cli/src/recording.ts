@@ -1,3 +1,4 @@
+import {amphionLiveEnv} from '@amphionlive/core/local-config';
 import {existsSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {
@@ -8,14 +9,14 @@ import {
 import type {VoiceMessage} from '@amphionlive/recording';
 import type {AudioEngine, Disposable, FrontendNotice, RealtimeProvider} from '@amphionlive/core';
 import type {CodexHarnessAdapter} from './adapter.js';
-import {writeLiveCodeExport, type RecordingInfo} from './export.js';
+import {writeAmphionLiveExport, type RecordingInfo} from './export.js';
 import {dataDir} from './session-log.js';
 
 const MAX_SESSION_SECONDS = 120;
 
-/** Where `/live record` writes datasets: `LIVECODE_RECORD_DIR`, or under AmphionLive's Codex CLI dir. */
+/** Where `/live record` writes datasets: `AMPHIONLIVE_RECORD_DIR`, or under AmphionLive's Codex CLI dir. */
 export function recordingDir(): string {
-  return process.env.LIVECODE_RECORD_DIR ?? join(dataDir(), 'recordings');
+  return amphionLiveEnv('AMPHIONLIVE_RECORD_DIR') ?? join(dataDir(), 'recordings');
 }
 
 /** What `finish()` wrote. */
@@ -126,7 +127,7 @@ export class LiveRecorder {
       audio: tracks.audio,
       datasetSessions,
     };
-    return writeLiveCodeExport(sessionLog, this.outDir, {
+    return writeAmphionLiveExport(sessionLog, this.outDir, {
       window: {from: epochMs, to: Date.now() + 1000},
       recording,
       voice,

@@ -25,7 +25,7 @@ gain control), `opus`, `webrtc` (the peer connection) and `rubato` (resampling).
 optional dependency, `@amphionteam/amphionlive-voice-<platform>-<arch>`. With none it fails:
 "Could not find the audio engine binary for <platform>-<arch>. Reinstall the AmphionLive
 package so npm adds <package>; in a AmphionLive checkout, run pnpm audio:package." A locally
-built binary has no runtime override: `LIVECODE_AUDIO_BINARY` is read only by
+built binary has no runtime override: `AMPHIONLIVE_AUDIO_BINARY` is read only by
 `pnpm audio:doctor`, and `audio.binaryPath` is accepted but never read.
 
 ## Transports
@@ -157,12 +157,12 @@ device timestamps, and the time each captured block waits before processing.
   follow a change).
 - The canceller is updated only on a move of 5 ms or more. A change of 25 ms or more goes
   to stderr as `echo delay now <n> ms (playout queue <q>, output <o>, input <i>, capture <c>)`.
-- `LIVECODE_AEC_DELAY_MS`, an integer from 0 to 500, replaces the measurement for
+- `AMPHIONLIVE_AEC_DELAY_MS`, an integer from 0 to 500, replaces the measurement for
   calibration on known hardware. The sidecar reads it from the host's environment when it
   starts, and an invalid value stops it from starting. Headphones avoid echo altogether.
 
 The hosts create the client without a logger, so the sidecar's stderr, delay lines
-included, never reaches `LIVECODE_LOG`. `pnpm audio:doctor`
+included, never reaches `AMPHIONLIVE_LOG`. `pnpm audio:doctor`
 prints it.
 
 ## Recording and virtual devices
@@ -173,7 +173,7 @@ tracks there, s16le mono at 48 kHz, one processing block at a time:
 - `user.pcm`: the processed microphone signal, and zeros while the microphone is muted or
   push-to-talk is idle.
 - `assistant.pcm`: what the speaker played, tapped from the output callback and aligned to
-  the microphone by the configured delay (`LIVECODE_AEC_DELAY_MS`, else 50 ms, never less
+  the microphone by the configured delay (`AMPHIONLIVE_AEC_DELAY_MS`, else 50 ms, never less
   than 60 ms), not the measured one ([datasets.md](../recording/datasets.md#how-the-tracks-are-made)
   says what that means for a recording). When the queue drifts more than 40 ms from its
   target, one sample is dropped or repeated.

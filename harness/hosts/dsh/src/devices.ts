@@ -1,5 +1,5 @@
 /** Pickers routed through dsh's user-questions seam. */
-import {LIVECODE_VOICES, type AudioDevice, type DeviceSelection} from '@amphionlive/core';
+import {AMPHIONLIVE_VOICES, type AudioDevice, type DeviceSelection} from '@amphionlive/core';
 import type {DshAgent, DshUserQuestions} from './dsh-types.js';
 
 /**
@@ -40,13 +40,13 @@ export async function selectVoice(
       {
         id: 'voice',
         question: 'Select voice',
-        options: LIVECODE_VOICES.map(voice => ({label: voice})),
+        options: AMPHIONLIVE_VOICES.map(voice => ({label: voice})),
       },
     ],
   });
   const selected = answer.answers.find(item => item.id === 'voice')?.selected[0];
   return selected !== undefined &&
-    LIVECODE_VOICES.includes(selected as (typeof LIVECODE_VOICES)[number])
+    AMPHIONLIVE_VOICES.includes(selected as (typeof AMPHIONLIVE_VOICES)[number])
     ? selected
     : null;
 }

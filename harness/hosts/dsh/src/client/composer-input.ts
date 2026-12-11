@@ -1,5 +1,5 @@
 import type {VoiceRemote} from './contracts.js';
-import type {LivecodeClientVoice} from './data.js';
+import type {AmphionLiveClientVoice} from './data.js';
 
 export interface ComposerService {
   sendSession(
@@ -14,7 +14,7 @@ export interface ComposerService {
 /** DSH 0.2 sends both Enter and the send button through this method, after resolving editor references. */
 export function installComposerInput(
   composer: ComposerService,
-  voice: LivecodeClientVoice,
+  voice: AmphionLiveClientVoice,
   remote: VoiceRemote
 ): () => void {
   const previous = Object.getOwnPropertyDescriptor(composer, 'sendSession');

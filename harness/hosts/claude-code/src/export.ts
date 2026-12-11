@@ -4,6 +4,7 @@
  * together with Claude Code's transcript of the same session, in the shared
  * AmphionLive export format.
  */
+import {amphionLiveEnv} from '@amphionlive/core/local-config';
 import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {readdir, stat} from 'node:fs/promises';
 import {homedir} from 'node:os';
@@ -18,23 +19,23 @@ import type {
   FineTuneExport,
   FineTuneMessage,
   FineTuneSample,
-  LiveCodeExport,
+  AmphionLiveExport,
   ReadExportOptions,
   SpokenLine,
 } from '@amphionlive/recording/export-format';
 import type {VoiceLogItem} from '@amphionlive/recording/voice-log';
 import type {AgentSetup} from './protocol.js';
-import {liveCodeClaudeDir, type SessionLogEntry} from './session-log.js';
+import {amphionLiveClaudeDir, type SessionLogEntry} from './session-log.js';
 export type {
   FineTuneExport,
-  LiveCodeExport,
+  AmphionLiveExport,
   ReadExportOptions,
   RecordingInfo,
 } from '@amphionlive/recording/export-format';
 
 const VOICE_MODEL = 'gpt-live-1-codex';
 
-export interface ListedLiveCodeSession {
+export interface ListedAmphionLiveSession {
   id: string;
   /** AmphionLive's session log. */
   path: string;
@@ -42,21 +43,21 @@ export interface ListedLiveCodeSession {
 }
 
 /** The session has no AmphionLive voice mark, so there is nothing to export. */
-export class NotLiveCodeSessionError extends Error {
+export class NotAmphionLiveSessionError extends Error {
   constructor() {
     super('Not a AmphionLive session');
-    this.name = 'NotLiveCodeSessionError';
+    this.name = 'NotAmphionLiveSessionError';
   }
 }
 
 export function defaultExportDir(): string {
-  return process.env.LIVECODE_EXPORT_DIR ?? join(liveCodeClaudeDir(), 'exports');
+  return amphionLiveEnv('AMPHIONLIVE_EXPORT_DIR') ?? join(amphionLiveClaudeDir(), 'exports');
 }
 
 /** Sessions AmphionLive talked in, newest first. */
-export async function listLiveCodeSessions(
-  dataDir = liveCodeClaudeDir()
-): Promise<ListedLiveCodeSession[]> {
+export async function listAmphionLiveSessions(
+  dataDir = amphionLiveClaudeDir()
+): Promise<ListedAmphionLiveSession[]> {
   const directory = join(dataDir, 'sessions');
   let names: string[];
   try {
@@ -64,7 +65,7 @@ export async function listLiveCodeSessions(
   } catch {
     return [];
   }
-  const listed: Array<{session: ListedLiveCodeSession; mtimeMs: number}> = [];
+  const listed: Array<{session: ListedAmphionLiveSession; mtimeMs: number}> = [];
   for (const name of names) {
     const path = join(directory, name);
     try {
@@ -111,13 +112,13 @@ export async function listLiveCodeSessions(
  * audio) and, when the log has any, `<name>.voice.jsonl` and `<name>.agent.jsonl`
  * fine-tuning samples. Returns the export's path.
  */
-export async function writeLiveCodeExport(
+export async function writeAmphionLiveExport(
   sessionLogPath: string,
   exportDir = defaultExportDir(),
   options: ReadExportOptions = {}
 ): Promise<string> {
-  const loaded = readLiveCodeExport(sessionLogPath, options);
-  if (!loaded) throw new NotLiveCodeSessionError();
+  const loaded = readAmphionLiveExport(sessionLogPath, options);
+  if (!loaded) throw new NotAmphionLiveSessionError();
   const {exported, fineTune} = loaded;
   mkdirSync(exportDir, {recursive: true});
   const name = options.recording?.id ?? exported.session.id;
@@ -132,10 +133,10 @@ export async function writeLiveCodeExport(
 }
 
 /** The export of one session; undefined when AmphionLive never talked in it. */
-export function readLiveCodeExport(
+export function readAmphionLiveExport(
   sessionLogPath: string,
   options: ReadExportOptions = {}
-): {exported: LiveCodeExport; fineTune: FineTuneExport} | undefined {
+): {exported: AmphionLiveExport; fineTune: FineTuneExport} | undefined {
   const log = readSessionLog(sessionLogPath);
   const header = log.find(
     (entry): entry is Extract<SessionLogEntry, {type: 'header'}> => entry.type === 'header'
@@ -203,7 +204,7 @@ export function readLiveCodeExport(
       : {};
   };
   const model = [...transcript].reverse().find(message => message.model)?.model;
-  const exported: LiveCodeExport = {
+  const exported: AmphionLiveExport = {
     session: {
       id: header.sessionId,
       harness: 'claude',

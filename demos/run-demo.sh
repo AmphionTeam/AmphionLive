@@ -81,7 +81,7 @@ if store.get_user(user) is None:
 print(store.create_key(user, "demo agents", actor="demo-setup")[1])
 PY
 )
-  (umask 077; printf 'LIVECODE_REALTIME_API_KEY=%s\n' "$key" >"$demo/pi-config/.env"; printf '%s\n' "$key" >"$demo/pi-config/browser-key")
+  (umask 077; printf 'AMPHIONLIVE_REALTIME_API_KEY=%s\n' "$key" >"$demo/pi-config/.env"; printf '%s\n' "$key" >"$demo/pi-config/browser-key")
   echo "made a key for the ${ACCOUNT_USER:-demo} account; it is in $demo/pi-config/browser-key"
 }
 
@@ -136,7 +136,7 @@ JSON
     for _ in $(seq 50); do [[ -d $demo/workspaces/$name ]] && break; sleep 0.2; done
   done
 
-  # One Pi per workspace. Its own HOME gives it its own agent id (~/.config/livecode/agent-id); its Pi settings,
+  # One Pi per workspace. Its own HOME gives it its own agent id (~/.config/amphionlive/agent-id); its Pi settings,
   # models and sign-ins stay the user's own through PI_CODING_AGENT_DIR. pi-demo-tools.ts adds the navigate tool.
   local pi_dir=${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}
   for name in $names; do
@@ -145,7 +145,7 @@ JSON
     [[ -d $demo/workspaces/$name ]] || { echo "error: no workspace folder for $name; not starting its Pi" >&2; continue; }
     (umask 077; mkdir -p "$demo/homes/$name")
     tmux new-session -d -s "$session" -x 160 -y 48 -c "$demo/workspaces/$name" \
-      env HOME="$demo/homes/$name" PI_CODING_AGENT_DIR="$pi_dir" LIVECODE_CONFIG="$demo/pi-config/config.json" \
+      env HOME="$demo/homes/$name" PI_CODING_AGENT_DIR="$pi_dir" AMPHIONLIVE_CONFIG="$demo/pi-config/config.json" \
       DEMO_URL="http://127.0.0.1:$demo_port" \
       "${PI_BIN:-pi}" --thinking "${PI_THINKING:-off}" --no-extensions --extension "$PI_EXTENSION" \
       --extension "$repo/demos/pi-demo-tools.ts"

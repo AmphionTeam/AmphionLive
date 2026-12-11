@@ -11,7 +11,7 @@ import {
 import {createServer, request, type Server} from 'node:http';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {LiveCodeController} from '@amphionlive/controller';
+import {AmphionLiveController} from '@amphionlive/controller';
 import {SidecarAudioEngine} from '@amphionlive/audio-io';
 import {CodexHarnessAdapter} from './adapter.js';
 import {CodexShell, type Elicit} from './shell.js';
@@ -90,7 +90,7 @@ function postHook(path: string, input: HookInput): Promise<Record<string, unknow
 
 export class PluginSession {
   readonly adapter: CodexHarnessAdapter;
-  readonly controller: LiveCodeController;
+  readonly controller: AmphionLiveController;
   readonly log: SessionLog;
   private server: Server | undefined;
   private socketDir: string | undefined;
@@ -108,10 +108,14 @@ export class PluginSession {
       this.log.append({type: 'native-path', path: context.transcript_path});
     this.adapter.onRecord = entry => this.log.append(entry);
     this.adapter.sessionLogPath = this.log.path;
-    this.controller = new LiveCodeController(this.adapter, new CodexShell(this.adapter, elicit), {
-      createAudioEngine: () => new SidecarAudioEngine(),
-      log: message => this.log.append({type: 'diagnostic', message}),
-    });
+    this.controller = new AmphionLiveController(
+      this.adapter,
+      new CodexShell(this.adapter, elicit),
+      {
+        createAudioEngine: () => new SidecarAudioEngine(),
+        log: message => this.log.append({type: 'diagnostic', message}),
+      }
+    );
     this.adapter.onCommand = args => this.control(args);
   }
   async open(): Promise<void> {

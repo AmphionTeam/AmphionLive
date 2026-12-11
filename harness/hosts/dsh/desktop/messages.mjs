@@ -1,7 +1,7 @@
 /**
  * The desktop pet's text in each interface language. The DSH host resolves the language
  * (`uiLanguage` in @amphionlive/provider-realtime/config) and starts the helper with it in
- * LIVECODE_LANGUAGE; the windows get it in their `lang` query.
+ * AMPHIONLIVE_LANGUAGE; the windows get it in their `lang` query.
  */
 export const MESSAGES = {
   en: {

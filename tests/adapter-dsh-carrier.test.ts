@@ -14,15 +14,15 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {Context} from '@deepseek-ai/cordis';
 import {
   applyWith,
-  encodeLivecodeNote,
+  encodeAmphionLiveNote,
   exchangeNote,
   inject,
   noticeNote,
   type DshAnyEvent,
 } from '@amphionlive/host-dsh';
-import {isolateLiveCodeConfig} from './support/config.js';
+import {isolateAmphionLiveConfig} from './support/config.js';
 
-isolateLiveCodeConfig();
+isolateAmphionLiveConfig();
 
 const rootRequire = createRequire(join(process.cwd(), 'package.json'));
 const adapterRequire = createRequire(join(process.cwd(), 'harness/hosts/dsh/package.json'));
@@ -144,13 +144,13 @@ function noteEvents(session: FakeSession): void {
   push('command/done', {
     commandId: 'cmd-note-1',
     kind: 'success',
-    text: encodeLivecodeNote(exchangeNote([{role: 'user', text: 'hello'}])),
+    text: encodeAmphionLiveNote(exchangeNote([{role: 'user', text: 'hello'}])),
   });
   push('command/run', {commandId: 'cmd-note-2', name: 'live-note', source: {kind: 'plugin'}});
   push('command/done', {
     commandId: 'cmd-note-2',
     kind: 'success',
-    text: encodeLivecodeNote(noticeNote('voice ready', 'info')),
+    text: encodeAmphionLiveNote(noticeNote('voice ready', 'info')),
   });
   push('command/run', {commandId: 'cmd-other', name: 'other-command', source: {kind: 'user'}});
   push('command/done', {commandId: 'cmd-other', kind: 'success', text: 'unrelated'});
@@ -235,7 +235,7 @@ function loadOfficialClients(): OfficialClientBundles {
 }
 
 /** Builds the plugin's client half exactly like scripts/build-client.mjs, minus the wrapper. */
-function buildLivecodeClientBundle(): {
+function buildAmphionLiveClientBundle(): {
   apply(ctx: Context): Promise<void>;
   inject: string[];
   name: string;
@@ -339,7 +339,7 @@ describe('livecodeVoice over the official rc.2 carrier', () => {
       resolve: async (id: string) => (id === AGENT_ID ? agentCtx : undefined),
     });
     disposeEvents = host.typertGateway.registerRemoteEvents(signal => idleRemoteEvents(signal), {
-      home: '/tmp/livecode-carrier',
+      home: '/tmp/amphionlive-carrier',
     });
 
     await host.plugin({
@@ -430,7 +430,7 @@ describe('livecodeVoice over the official rc.2 carrier', () => {
         id === AGENT_ID ? official.typertOwnedValue(sessionCtx, () => {}) : undefined,
     });
 
-    const fiber = await client.plugin(buildLivecodeClientBundle());
+    const fiber = await client.plugin(buildAmphionLiveClientBundle());
     expect(fiber).toBeDefined();
     await vi.waitFor(() => {
       expect(client.connection.generation.getSnapshot()).toBeDefined();
@@ -591,7 +591,7 @@ describe('livecodeVoice over the official rc.2 carrier', () => {
       data: {
         commandId: 'cmd-live-1',
         kind: 'success',
-        text: encodeLivecodeNote(exchangeNote([{role: 'assistant', text: 'done'}])),
+        text: encodeAmphionLiveNote(exchangeNote([{role: 'assistant', text: 'done'}])),
       },
     } as DshAnyEvent);
     const next = await iterator.next();

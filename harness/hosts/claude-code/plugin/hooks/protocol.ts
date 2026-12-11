@@ -19,7 +19,7 @@ export const AUTOSTART_FILE = 'autostart';
 
 /** Host behaviour the mod applies on its side. */
 export interface ModSwitches {
-  /** `livecode_say` is offered to the agent and answered. */
+  /** `say` is offered to the agent and answered. */
   say: boolean;
   /** The voice guidance is part of the system prompt. */
   guidance: boolean;
@@ -154,7 +154,7 @@ export type ModEvent =
   /** A prompt typed at the composer; replies `handled` when voice took it. */
   | {type: 'prompt'; text: string; attachments: number}
   | {type: 'draft'; typing: boolean}
-  /** `livecode_say`. */
+  /** `say`. */
   | {type: 'say'; kind: string; message: string}
   | {type: 'setup.toggle'; id: string; enabled: boolean}
   | {type: 'reply'; id: number; ok: boolean; value?: unknown; error?: string}

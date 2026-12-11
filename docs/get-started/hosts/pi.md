@@ -39,7 +39,7 @@ Three commands and two shortcuts cover daily use, and **Tab** offers only the co
 | --- | --- |
 | `/live`, **Ctrl+Shift+L** | Turn voice on or off |
 | `/live mute`, **Ctrl+Shift+M** | [Mute](../../user-guide/switches.md#mute) the microphone, or unmute it |
-| **F8**, or the key `LIVECODE_PTT_KEY` names | With push-to-talk on: hold to talk, tap to say one thing ([the talk key](../../user-guide/switches.md#the-talk-key-in-a-terminal)) |
+| **F8**, or the key `AMPHIONLIVE_PTT_KEY` names | With push-to-talk on: hold to talk, tap to say one thing ([the talk key](../../user-guide/switches.md#the-talk-key-in-a-terminal)) |
 | `/live setup` | Every other setting, in one Pi settings list (below) |
 
 `/live setup` lists the switches, which change at once, then the settings, each of which
@@ -78,7 +78,7 @@ The sign-in is per computer, so Claude Code, Codex CLI and DSH on the same compu
 a fresh access token from it; the refresh token rotates and is saved again. `/live logout` signs the computer out.
 
 The browser client's **Settings → Agent backend → Sign in & launch** does it in one click:
-- It opens Pi with `LIVECODE_AUTOSTART='login start'`. Pi signs in, then turns voice on once the code is approved.
+- It opens Pi with `AMPHIONLIVE_AUTOSTART='login start'`. Pi signs in, then turns voice on once the code is approved.
 - A page that is itself signed in to the same server approves the code by itself, so no approval page opens.
 
 AmphionLive also gives Pi's coding agent two tools:
@@ -123,13 +123,13 @@ expand it, each with a note saying which it is. Dividers mark each session:
 
 | What | Where | Override |
 | --- | --- | --- |
-| Settings, remembered switches, `draft.model`, saved memories | `~/.config/livecode/config.json`, `memories.json` beside it; a project's `.livecode.json` can hold the `frontend` | `LIVECODE_CONFIG` |
+| Settings, remembered switches, `draft.model`, saved memories | `~/.config/amphionlive/config.json`, `memories.json` beside it; a project's `.amphionlive.json` can hold the `frontend` | `AMPHIONLIVE_CONFIG` |
 | Exchanges, session marks, voice log, agent setup, hidden transcript | The Pi session file | Where Pi keeps its sessions |
-| Recordings (internal) | `~/.pi/agent/livecode-recordings/` | `LIVECODE_RECORD_DIR` |
-| Exports (internal) | `~/.pi/agent/livecode-exports/` | None |
+| Recordings (internal) | `~/.pi/agent/amphionlive-recordings/` | `AMPHIONLIVE_RECORD_DIR` |
+| Exports (internal) | `~/.pi/agent/amphionlive-exports/` | None |
 | Sessions `/live export` lists | `~/.pi/agent/sessions/` | `PI_CODING_AGENT_DIR` (its `sessions/`) |
-| Diagnostics | Not kept | `LIVECODE_LOG`, a file path |
-| Voice at startup | Off until `/live` | `LIVECODE_AUTOSTART=start` (or any `/live` action) runs it when the first interactive session starts; the browser client's **Settings → Agent backend → Launch** sets it, and **Sign in & launch** sets `login start` |
+| Diagnostics | Not kept | `AMPHIONLIVE_LOG`, a file path |
+| Voice at startup | Off until `/live` | `AMPHIONLIVE_AUTOSTART=start` (or any `/live` action) runs it when the first interactive session starts; the browser client's **Settings → Agent backend → Launch** sets it, and **Sign in & launch** sets `login start` |
 
 File formats are in [datasets](../../recording/datasets.md), the full list in
 [configuration](../../reference/configuration.md#where-amphionlive-stores-data).
@@ -138,8 +138,8 @@ File formats are in [datasets](../../recording/datasets.md), the full list in
 
 - Voice answers only `pi:confirmation:v1` approvals from other Pi extensions; AmphionLive
   gates no tool itself ([approvals by voice](../../user-guide/voice.md#approvals-by-voice)).
-- `/live export` always writes to `~/.pi/agent/livecode-exports/`, following neither
-  `LIVECODE_EXPORT_DIR` nor `PI_CODING_AGENT_DIR`.
+- `/live export` always writes to `~/.pi/agent/amphionlive-exports/`, following neither
+  `AMPHIONLIVE_EXPORT_DIR` nor `PI_CODING_AGENT_DIR`.
 - `/live export all` is not an action: run `/live export` and pick `all`.
 - Push-to-talk, `/live setup`, `/live devices` and `/live export` need Pi's interactive
   terminal; elsewhere they say so and do nothing.

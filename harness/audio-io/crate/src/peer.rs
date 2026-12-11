@@ -51,7 +51,7 @@ pub struct Peer {
 
 impl Peer {
     pub async fn new(events: mpsc::UnboundedSender<Outbound>) -> Result<Self> {
-        eprintln!("[livecode:audio] creating WebRTC peer");
+        eprintln!("[amphionlive:audio] creating WebRTC peer");
         let mut media_engine = MediaEngine::default();
         media_engine
             .register_default_codecs()
@@ -70,7 +70,7 @@ impl Peer {
 
         let audio_track = Arc::new(TrackLocalStaticSample::new(
             microphone_codec(),
-            "livecode-audio".to_owned(),
+            "amphionlive-audio".to_owned(),
             "microphone".to_owned(),
         ));
         let audio_sender = connection
@@ -90,7 +90,7 @@ impl Peer {
         register_data_channel_handlers(&data_channel, events.clone());
         register_connection_handlers(&connection, events, remote_audio.clone());
 
-        eprintln!("[livecode:audio] WebRTC peer created");
+        eprintln!("[amphionlive:audio] WebRTC peer created");
         Ok(Self {
             connection,
             audio_track,
@@ -101,7 +101,7 @@ impl Peer {
     }
 
     pub async fn create_offer(&self) -> Result<String> {
-        eprintln!("[livecode:audio] creating WebRTC offer");
+        eprintln!("[amphionlive:audio] creating WebRTC offer");
         let offer = self
             .connection
             .create_offer(None)
@@ -121,19 +121,19 @@ impl Peer {
             .local_description()
             .await
             .context("local WebRTC description is unavailable")?;
-        eprintln!("[livecode:audio] WebRTC offer ready");
+        eprintln!("[amphionlive:audio] WebRTC offer ready");
         Ok(description.sdp)
     }
 
     pub async fn apply_answer(&self, sdp: String) -> Result<()> {
-        eprintln!("[livecode:audio] applying WebRTC answer");
+        eprintln!("[amphionlive:audio] applying WebRTC answer");
         self.connection
             .set_remote_description(
                 RTCSessionDescription::answer(sdp).context("invalid WebRTC answer")?,
             )
             .await
             .context("could not apply WebRTC answer")?;
-        eprintln!("[livecode:audio] WebRTC answer applied");
+        eprintln!("[amphionlive:audio] WebRTC answer applied");
         Ok(())
     }
 
@@ -157,13 +157,13 @@ impl Peer {
     }
 
     pub async fn close(&self) -> Result<()> {
-        eprintln!("[livecode:audio] closing WebRTC peer");
+        eprintln!("[amphionlive:audio] closing WebRTC peer");
         self.rtcp_task.abort();
         self.connection
             .close()
             .await
             .context("could not close WebRTC peer connection")?;
-        eprintln!("[livecode:audio] WebRTC peer closed");
+        eprintln!("[amphionlive:audio] WebRTC peer closed");
         Ok(())
     }
 }
@@ -177,7 +177,7 @@ fn register_connection_handlers(
         let remote_audio = remote_audio.clone();
         Box::pin(async move {
             if track.kind() == RTPCodecType::Audio {
-                eprintln!("[livecode:audio] remote audio track received");
+                eprintln!("[amphionlive:audio] remote audio track received");
                 remote_audio.send_replace(Some(track));
             }
         })
@@ -186,7 +186,7 @@ fn register_connection_handlers(
     // Which local address carries the call: on a machine with VPN, WSL or other virtual
     // adapters, a link that never connects shows here as the pairs ICE did or did not pick.
     connection.on_ice_connection_state_change(Box::new(|state| {
-        eprintln!("[livecode:audio] ICE connection state: {state}");
+        eprintln!("[amphionlive:audio] ICE connection state: {state}");
         Box::pin(async {})
     }));
     connection
@@ -194,14 +194,14 @@ fn register_connection_handlers(
         .transport()
         .ice_transport()
         .on_selected_candidate_pair_change(Box::new(|pair| {
-            eprintln!("[livecode:audio] ICE selected pair: {pair}");
+            eprintln!("[amphionlive:audio] ICE selected pair: {pair}");
             Box::pin(async {})
         }));
 
     connection.on_peer_connection_state_change(Box::new(move |state| {
         let events = events.clone();
         Box::pin(async move {
-            eprintln!("[livecode:audio] WebRTC connection state: {state:?}");
+            eprintln!("[amphionlive:audio] WebRTC connection state: {state:?}");
             let state = match state {
                 RTCPeerConnectionState::Connected => Some("connected"),
                 RTCPeerConnectionState::Disconnected => Some("disconnected"),
@@ -223,7 +223,7 @@ fn register_data_channel_handlers(
     let open_events = events.clone();
     data_channel.on_open(Box::new(move || {
         Box::pin(async move {
-            eprintln!("[livecode:audio] realtime data channel opened");
+            eprintln!("[amphionlive:audio] realtime data channel opened");
             emit(&open_events, TransportEvent::State { state: "ready" });
         })
     }));

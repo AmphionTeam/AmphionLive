@@ -41,7 +41,7 @@ voice is on.
 
 ### The talk key in a terminal
 
-Pi reads **F8**, or the Pi key name `LIVECODE_PTT_KEY` sets before Pi starts, such as
+Pi reads **F8**, or the Pi key name `AMPHIONLIVE_PTT_KEY` sets before Pi starts, such as
 `f9`; while push-to-talk is on, the key never reaches Pi's editor. DSH reads its own key
 in the DSH window ([dsh.md](../get-started/hosts/dsh.md)).
 
@@ -122,8 +122,8 @@ straight to the agent, and `/live text` shows which is on.
 
 Switches reset when the host restarts. `/live remember on` keeps the current values of
 notify, ptt, draft, text, record and connect only when needed, and every later change, in
-the `switches` section of your own config file (`LIVECODE_CONFIG`, by default
-`~/.config/livecode/config.json`), never a project's `.livecode.json`, so a repository
+the `switches` section of your own config file (`AMPHIONLIVE_CONFIG`, by default
+`~/.config/amphionlive/config.json`), never a project's `.amphionlive.json`, so a repository
 cannot turn recording on.
 
 A kept switch never starts voice by itself: push-to-talk waits for the talk key, and agent
@@ -186,7 +186,7 @@ On real devices only a WebRTC frontend records audio: the ChatGPT voice login, o
 `openai-realtime` with `"transport": "webrtc"`. With FlexiSLM or any
 `"transport": "websocket"` setup, the session ends with "Nothing was recorded."
 ([datasets.md](../recording/datasets.md#what-can-be-recorded)). Recordings go to
-`LIVECODE_RECORD_DIR`, by default under the host's data directory (each host page's "Where
+`AMPHIONLIVE_RECORD_DIR`, by default under the host's data directory (each host page's "Where
 files go"). `/live export` (internal) writes a past session to JSON
 ([features.md](features.md) per host); layout, formats and write failures are in
 [datasets.md](../recording/datasets.md).
@@ -195,7 +195,7 @@ files go"). `/live export` (internal) writes a past session to JSON
 
 | Switch | Pi | Claude Code | Codex CLI | DSH |
 | --- | --- | --- | --- | --- |
-| Push-to-talk | Hold or tap **F8** (`LIVECODE_PTT_KEY`) | `/live talk` says one thing | Ask for `talk` to say one thing | Hold or tap **F8** while the DSH window has focus (`LIVECODE_PTT_KEY`: `F1` to `F12`); also the mic button |
+| Push-to-talk | Hold or tap **F8** (`AMPHIONLIVE_PTT_KEY`) | `/live talk` says one thing | Ask for `talk` to say one thing | Hold or tap **F8** while the DSH window has focus (`AMPHIONLIVE_PTT_KEY`: `F1` to `F12`); also the mic button |
 | Draft mode | In the editor | In the prompt | No: `draft on` is refused, and a kept `draft on` blocks `start`, `toggle` and `talk` until `draft off` | No |
 | Agent notices | `livecode_say` tool | `say` tool | `say` tool; each tool used by typed work is also spoken as `Using tool: <name>` | No |
 | Connect only when needed | Yes, with a standby status line | Yes, with a standby status line above the prompt | Yes, without a status display | No |

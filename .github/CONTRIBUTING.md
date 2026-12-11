@@ -74,7 +74,7 @@ python -m pytest model_serving/tests   # in the model's environment, or any Pyth
 - **A version bump** for a changed
   [versioned surface](../docs/contributing/code-review.md#public-surfaces-and-versions).
 - **Nothing private or local**: no secrets, server addresses, personal paths, build output,
-  `.env`, `.livecode.json`, `AGENTS.md`, `CLAUDE.md` or `CHANGELOG.md`.
+  `.env`, `.amphionlive.json`, `AGENTS.md`, `CLAUDE.md` or `CHANGELOG.md`.
 
 ## Where a change belongs
 

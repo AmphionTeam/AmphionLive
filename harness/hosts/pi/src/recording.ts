@@ -1,3 +1,4 @@
+import {amphionLiveEnv} from '@amphionlive/core/local-config';
 import {existsSync, readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
@@ -14,13 +15,16 @@ import type {
   HarnessAdapter,
   RealtimeProvider,
 } from '@amphionlive/core';
-import {writeLiveCodeExport, type RecordingInfo} from './export.js';
+import {writeAmphionLiveExport, type RecordingInfo} from './export.js';
 
 const MAX_SESSION_SECONDS = 120;
 
-/** Where `/live record` writes datasets: `LIVECODE_RECORD_DIR`, or under Pi's agent dir. */
+/** Where `/live record` writes datasets: `AMPHIONLIVE_RECORD_DIR`, or under Pi's agent dir. */
 export function recordingDir(): string {
-  return process.env.LIVECODE_RECORD_DIR ?? join(homedir(), '.pi', 'agent', 'livecode-recordings');
+  return (
+    amphionLiveEnv('AMPHIONLIVE_RECORD_DIR') ??
+    join(homedir(), '.pi', 'agent', 'amphionlive-recordings')
+  );
 }
 
 /** A harness that can say where its session log lives, so the agent's side can be exported. */
@@ -149,7 +153,7 @@ export class LiveRecorder {
       audio: tracks.audio,
       datasetSessions,
     };
-    return writeLiveCodeExport(sessionFile, this.outDir, {
+    return writeAmphionLiveExport(sessionFile, this.outDir, {
       window: {from: epochMs, to: Date.now() + 1000},
       recording,
       voice,

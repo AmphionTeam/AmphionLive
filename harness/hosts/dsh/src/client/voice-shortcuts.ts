@@ -1,4 +1,4 @@
-import type {LivecodeClientVoice} from './data.js';
+import type {AmphionLiveClientVoice} from './data.js';
 
 /** Whether Ctrl+C copies here: not on macOS (Cmd+C), and only with text selected in the page or a field. */
 function copies(doc: Document): boolean {
@@ -9,7 +9,7 @@ function copies(doc: Document): boolean {
   return (doc.getSelection()?.toString() ?? '') !== '';
 }
 
-export function installVoiceShortcuts(voice: LivecodeClientVoice, doc: Document): () => void {
+export function installVoiceShortcuts(voice: AmphionLiveClientVoice, doc: Document): () => void {
   const keydown = (event: KeyboardEvent) => {
     if (!event.ctrlKey || event.altKey || event.metaKey || event.isComposing) return;
     const {session, sessionId} = voice.source.getSnapshot();

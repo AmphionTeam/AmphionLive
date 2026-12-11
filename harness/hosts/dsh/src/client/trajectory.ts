@@ -4,10 +4,10 @@
  * projects each confirmed one as a Trajectory context row, the only external
  * node shape the tab renders (unknown node kinds are dropped silently).
  */
-import {decodeLivecodeNote, LIVE_NOTE_COMMAND, type LivecodeNote} from '../notes.js';
+import {decodeAmphionLiveNote, LIVE_NOTE_COMMAND, type AmphionLiveNote} from '../notes.js';
 
 /** The source label Trajectory shows on AmphionLive rows. */
-export const LIVECODE_TRAJECTORY_SOURCE = 'amphionlive-voice';
+export const AMPHIONLIVE_TRAJECTORY_SOURCE = 'amphionlive-voice';
 
 interface ConversationEvent {
   readonly type: string;
@@ -55,7 +55,7 @@ export interface TrajectoryViewNode {
   readonly data: {readonly kind: 'node'; readonly node: TrajectoryContextNode};
 }
 
-export interface LivecodeTrajectoryDefinition {
+export interface AmphionLiveTrajectoryDefinition {
   readonly kind: string;
   readonly target: 'trajectory';
   match(event: ConversationEvent): {id: string; role: 'start' | 'update'} | null;
@@ -85,7 +85,7 @@ const APPROVAL_SETTLED = {
 } as const;
 
 /** The row text for a note, or undefined for notes Trajectory leaves out. */
-export function trajectoryNoteText(note: LivecodeNote): string | undefined {
+export function trajectoryNoteText(note: AmphionLiveNote): string | undefined {
   switch (note.kind) {
     case 'exchange':
       return note.data.lines
@@ -108,7 +108,7 @@ export function trajectoryNoteText(note: LivecodeNote): string | undefined {
   }
 }
 
-export const livecodeTrajectoryDefinition: LivecodeTrajectoryDefinition = {
+export const amphionLiveTrajectoryDefinition: AmphionLiveTrajectoryDefinition = {
   kind: 'amphionlive-voice-note',
   target: 'trajectory',
   // Every command is matched, since a done event carries no name; the run says
@@ -125,7 +125,7 @@ export const livecodeTrajectoryDefinition: LivecodeTrajectoryDefinition = {
     if (!state.live || match.event.type !== 'command/done') return state;
     const done = commandData(match.event);
     if (done.kind !== 'success' || typeof done.text !== 'string') return state;
-    const note = decodeLivecodeNote(done.text);
+    const note = decodeAmphionLiveNote(done.text);
     const text = note && trajectoryNoteText(note);
     if (text === undefined || text === '') return state;
     return {
@@ -150,8 +150,8 @@ export const livecodeTrajectoryDefinition: LivecodeTrajectoryDefinition = {
           seq: note.seq,
           time: note.time,
           content: [{type: 'text', text: note.text}],
-          source: {kind: LIVECODE_TRAJECTORY_SOURCE, form: 'notice'},
-          producer: {role: 'inject', label: LIVECODE_TRAJECTORY_SOURCE},
+          source: {kind: AMPHIONLIVE_TRAJECTORY_SOURCE, form: 'notice'},
+          producer: {role: 'inject', label: AMPHIONLIVE_TRAJECTORY_SOURCE},
           form: 'notice',
         },
       },

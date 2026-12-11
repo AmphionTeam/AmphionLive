@@ -1,11 +1,12 @@
+import {amphionLiveEnv, hostDataDirectory} from '@amphionlive/core/local-config';
 import {appendFileSync, mkdirSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname, join} from 'node:path';
 
 export function dataDir(): string {
   return (
-    process.env.LIVECODE_CODEX_DIR ??
-    join(process.env.CODEX_HOME ?? join(homedir(), '.codex'), 'livecode')
+    amphionLiveEnv('AMPHIONLIVE_CODEX_DIR') ??
+    hostDataDirectory(process.env.CODEX_HOME ?? join(homedir(), '.codex'))
   );
 }
 

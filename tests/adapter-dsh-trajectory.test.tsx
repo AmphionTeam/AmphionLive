@@ -1,18 +1,18 @@
 /** The Trajectory Definition that projects /live-note results into context rows. */
 import {describe, expect, it} from 'vitest';
 import {
-  livecodeTrajectoryDefinition as definition,
+  amphionLiveTrajectoryDefinition as definition,
   trajectoryNoteText,
   type TrajectoryViewNode,
 } from '../harness/hosts/dsh/src/client/trajectory.js';
 import {
   approvalNote,
-  encodeLivecodeNote,
+  encodeAmphionLiveNote,
   exchangeNote,
   markNote,
   statusNote,
   transcriptNote,
-  type LivecodeNote,
+  type AmphionLiveNote,
 } from '../harness/hosts/dsh/src/notes.js';
 
 interface Event {
@@ -60,8 +60,8 @@ function command(
   ];
 }
 
-function note(value: LivecodeNote, commandId?: string): Event[] {
-  return command('live-note', {text: encodeLivecodeNote(value)}, commandId);
+function note(value: AmphionLiveNote, commandId?: string): Event[] {
+  return command('live-note', {text: encodeAmphionLiveNote(value)}, commandId);
 }
 
 describe('livecode Trajectory Definition', () => {
@@ -101,10 +101,10 @@ describe('livecode Trajectory Definition', () => {
 
   it('leaves out other commands, failed notes, status, and transcripts', () => {
     const events = [
-      ...command('compact', {text: encodeLivecodeNote(markNote({kind: 'started', at: 1}))}),
+      ...command('compact', {text: encodeAmphionLiveNote(markNote({kind: 'started', at: 1}))}),
       ...command('live-note', {
         kind: 'error',
-        text: encodeLivecodeNote(markNote({kind: 'started', at: 1})),
+        text: encodeAmphionLiveNote(markNote({kind: 'started', at: 1})),
       }),
       ...command('live-note', {text: 'not json'}),
       ...note(statusNote({state: 'listening'})),

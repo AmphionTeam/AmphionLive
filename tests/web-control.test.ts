@@ -128,6 +128,7 @@ describe('control.mjs', () => {
     });
     await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
     port = (server.address() as AddressInfo).port;
+    return control;
   }
 
   /** A request with full control over Host and Origin, which fetch does not allow. */
@@ -136,7 +137,7 @@ describe('control.mjs', () => {
     path: string,
     {body, headers = {}}: {body?: unknown; headers?: Record<string, string>} = {}
   ): Promise<Reply> {
-    const base: Record<string, string> = {host: `localhost:${port}`, 'x-livecode-control': TOKEN};
+    const base: Record<string, string> = {host: `localhost:${port}`, 'x-amphionlive-control': TOKEN};
     if (method !== 'GET') base.origin = `http://localhost:${port}`;
     if (body !== undefined) base['content-type'] = 'application/json';
     const all = {...base, ...headers};
@@ -153,7 +154,7 @@ describe('control.mjs', () => {
   }
 
   beforeEach(() => {
-    root = mkdtempSync(join(tmpdir(), 'livecode-control-'));
+    root = mkdtempSync(join(tmpdir(), 'amphionlive-control-'));
     home = join(root, 'home');
     bin = join(root, 'bin');
     mkdirSync(home);
@@ -168,9 +169,39 @@ describe('control.mjs', () => {
     rmSync(root, {recursive: true, force: true});
   });
 
+  describe('legacy configuration', () => {
+    it('reads the old Web endpoint and key without reusing the key when the endpoint changes', async () => {
+      const dir = join(home, '.config', 'livecode');
+      const legacyEnv = 'LIVECODE_AMPHIONLIVE_API_KEY=example-key\n';
+      const url = 'wss://voice.example/api/preview/voice';
+      mkdirSync(dir, {recursive: true});
+      writeFileSync(join(dir, 'web.json'), JSON.stringify({model: {
+        websocketUrl: url, apiKeyEnv: 'LIVECODE_AMPHIONLIVE_API_KEY',
+      }}));
+      writeFileSync(join(dir, '.env'), legacyEnv);
+      const control = await start();
+      expect(await control.savedModel()).toMatchObject({url, key: 'example-key'});
+
+      const next = 'wss://other.example/api/preview/voice';
+      const reply = await call('PUT', '/control/web-model', {body: {websocketUrl: next}});
+      expect(reply).toMatchObject({status: 200, body: {model: {url: next, key: false}}});
+      expect(await control.savedModel()).toMatchObject({url: next, key: ''});
+      expect(readFileSync(join(dir, '.env'), 'utf8')).toBe(legacyEnv);
+    });
+
+    it('accepts the headers used by a cached Web client', async () => {
+      await start();
+      const headers = {'x-amphionlive-control': '', 'x-livecode-control': TOKEN};
+      expect((await call('GET', '/control/session', {headers})).status).toBe(200);
+      expect((await call('GET', '/control/session', {
+        headers: {...headers, 'x-amphionlive-control': 'wrong'},
+      })).status).toBe(401);
+    });
+  });
+
   describe('Web connection settings without Local setup', () => {
     const path = '/control/web-model';
-    const noToken = {'x-livecode-control': ''};
+    const noToken = {'x-amphionlive-control': ''};
     const address = 'wss://voice.example/api/preview/voice';
 
     beforeEach(() => start({}, true));
@@ -186,19 +217,19 @@ describe('control.mjs', () => {
         expect((await call('PUT', path, {body, headers})).status).toBe(403);
       }
       expect((await call('PUT', path, {body, headers: {...noToken, 'content-type': 'text/plain'}})).status).toBe(415);
-      expect((await call('PUT', path, {body, headers: {'x-livecode-control': 'wrong'}})).status).toBe(401);
+      expect((await call('PUT', path, {body, headers: {'x-amphionlive-control': 'wrong'}})).status).toBe(401);
       expect((await call('POST', '/control/frontend', {body: {use: 'chatgpt'}, headers: noToken})).status).toBe(401);
       expect((await call('GET', '/control/session', {headers: noToken})).status).toBe(401);
     });
 
     it('saves only the Web connection and never carries a key across addresses', async () => {
-      const dir = join(home, '.config', 'livecode');
+      const dir = join(home, '.config', 'amphionlive');
       const web = join(dir, '.web-connection.json');
       const config = JSON.stringify({frontend: {provider: 'amphionlive-1', websocketUrl: 'wss://voice.example/realtime'}});
       mkdirSync(dir, {recursive: true});
       writeFileSync(join(dir, 'config.json'), config);
       const envFile = join(dir, '.env');
-      writeFileSync(envFile, 'LIVECODE_REALTIME_API_KEY=terminal-test-key\n');
+      writeFileSync(envFile, 'AMPHIONLIVE_REALTIME_API_KEY=terminal-test-key\n');
       const saved = (body: unknown) => call('PUT', path, {body, headers: noToken});
       const newKey = 'browser-test-key';
       expect(await saved({websocketUrl: address, apiKey: newKey})).toEqual({
@@ -212,7 +243,7 @@ describe('control.mjs', () => {
       expect((await saved({websocketUrl: next})).body.model).toEqual({url: next, key: false});
       expect(readFileSync(web, 'utf8')).not.toContain(newKey);
       expect(readFileSync(join(dir, 'config.json'), 'utf8')).toBe(config);
-      expect(readFileSync(envFile, 'utf8')).toBe('LIVECODE_REALTIME_API_KEY=terminal-test-key\n');
+      expect(readFileSync(envFile, 'utf8')).toBe('AMPHIONLIVE_REALTIME_API_KEY=terminal-test-key\n');
     });
 
     it('keeps a redacted URL when unchanged and drops an explicitly cleared browser key', async () => {
@@ -232,26 +263,26 @@ describe('control.mjs', () => {
     it('answers the right token from this server', async () => {
       const reply = await call('GET', '/control/session');
       expect(reply.status).toBe(200);
-      expect(reply.body.configPath).toBe(join(home, '.config', 'livecode', 'config.json'));
+      expect(reply.body.configPath).toBe(join(home, '.config', 'amphionlive', 'config.json'));
     });
 
     it('answers in the language the page sends, else Accept-Language, else English', async () => {
-      const wrong = {'x-livecode-control': 'nope'};
+      const wrong = {'x-amphionlive-control': 'nope'};
       const message = async (headers: Record<string, string>) =>
         (await call('GET', '/control/session', {headers: {...wrong, ...headers}})).body.message;
-      expect(await message({'x-livecode-language': 'zh-CN'})).toContain('本机配置');
-      expect(await message({'x-livecode-language': 'en'})).toContain('Local setup');
+      expect(await message({'x-amphionlive-language': 'zh-CN'})).toContain('本机配置');
+      expect(await message({'x-amphionlive-language': 'en'})).toContain('Local setup');
       expect(await message({'accept-language': 'zh-TW,zh;q=0.9'})).toContain('本机配置');
-      expect(await message({'x-livecode-language': 'fr'})).toContain('Local setup');
+      expect(await message({'x-amphionlive-language': 'fr'})).toContain('Local setup');
       expect(await message({})).toContain('Local setup');
     });
 
     it('refuses a missing or wrong token', async () => {
       expect(
-        (await call('GET', '/control/session', {headers: {'x-livecode-control': ''}})).status
+        (await call('GET', '/control/session', {headers: {'x-amphionlive-control': ''}})).status
       ).toBe(401);
       expect(
-        (await call('GET', '/control/config', {headers: {'x-livecode-control': 'nope'}})).body.error
+        (await call('GET', '/control/config', {headers: {'x-amphionlive-control': 'nope'}})).body.error
       ).toBe('bad_token');
     });
 
@@ -288,12 +319,12 @@ describe('control.mjs', () => {
   });
 
   describe('shared config', () => {
-    const file = () => join(home, '.config', 'livecode', 'config.json');
+    const file = () => join(home, '.config', 'amphionlive', 'config.json');
 
     beforeEach(() => start());
 
     it('writes a validated file, owner-only, and keeps the other sections', async () => {
-      mkdirSync(join(home, '.config', 'livecode'), {recursive: true});
+      mkdirSync(join(home, '.config', 'amphionlive'), {recursive: true});
       writeFileSync(file(), JSON.stringify({switches: {remember: true, notify: true}}));
       expect((await call('GET', '/control/config')).body).toMatchObject({
         exists: true,
@@ -326,12 +357,12 @@ describe('control.mjs', () => {
     });
 
     it('saves an AmphionLive server\'s key in the .env, replaces it, and removes it when asked', async () => {
-      mkdirSync(join(home, '.config', 'livecode'), {recursive: true});
-      const env = join(home, '.config', 'livecode', '.env');
+      mkdirSync(join(home, '.config', 'amphionlive'), {recursive: true});
+      const env = join(home, '.config', 'amphionlive', '.env');
       writeFileSync(env, 'OTHER=1\n');
       const frontend = {provider: 'amphionlive-1', websocketUrl: 'wss://live.example/v1/realtime'};
       await call('PUT', '/control/config', {body: {frontend, apiKey: 'lck_first'}});
-      expect(readFileSync(env, 'utf8')).toContain('LIVECODE_REALTIME_API_KEY=lck_first');
+      expect(readFileSync(env, 'utf8')).toContain('AMPHIONLIVE_REALTIME_API_KEY=lck_first');
       const replaced = await call('PUT', '/control/config', {body: {frontend, apiKey: 'lck_second'}});
       expect(replaced.body.apiKey).toMatchObject({set: true});
       expect(readFileSync(env, 'utf8')).not.toContain('lck_first');
@@ -342,38 +373,38 @@ describe('control.mjs', () => {
     });
 
     it('keeps the page on AmphionLive while the hosts switch to ChatGPT voice or OpenAI Realtime', async () => {
-      const dir = join(home, '.config', 'livecode');
+      const dir = join(home, '.config', 'amphionlive');
       mkdirSync(dir, {recursive: true});
       const env = join(dir, '.env');
       // Saved the earlier way: the hosts' AmphionLive front end, its key under the default name.
       writeFileSync(file(), JSON.stringify({frontend: {provider: 'amphionlive-1', websocketUrl: 'wss://live.example/v1/realtime'}}));
-      writeFileSync(env, 'LIVECODE_REALTIME_API_KEY=lck_page\n');
+      writeFileSync(env, 'AMPHIONLIVE_REALTIME_API_KEY=lck_page\n');
       const chatgpt = await call('POST', '/control/frontend', {body: {use: 'chatgpt'}});
       expect(chatgpt.status).toBe(200);
       expect(JSON.parse(readFileSync(file(), 'utf8'))).toEqual({});
       expect(JSON.parse(readFileSync(join(dir, 'web.json'), 'utf8')).model.websocketUrl).toBe('wss://live.example/v1/realtime');
-      expect(readFileSync(env, 'utf8')).toBe('LIVECODE_AMPHIONLIVE_API_KEY=lck_page\n');
+      expect(readFileSync(env, 'utf8')).toBe('AMPHIONLIVE_WEB_API_KEY=lck_page\n');
       // OpenAI Realtime wants a key of its own, kept apart from the page's.
       expect((await call('POST', '/control/frontend', {body: {use: 'openai'}})).body.error).toBe('key_required');
       await call('POST', '/control/frontend', {body: {use: 'openai', settings: {voice: 'cedar'}, apiKey: 'sk-openai'}});
       expect(JSON.parse(readFileSync(file(), 'utf8')).frontend).toEqual({provider: 'openai-realtime', voice: 'cedar'});
-      expect(readFileSync(env, 'utf8')).toContain('LIVECODE_AMPHIONLIVE_API_KEY=lck_page');
-      expect(readFileSync(env, 'utf8')).toContain('LIVECODE_REALTIME_API_KEY=sk-openai');
+      expect(readFileSync(env, 'utf8')).toContain('AMPHIONLIVE_WEB_API_KEY=lck_page');
+      expect(readFileSync(env, 'utf8')).toContain('AMPHIONLIVE_REALTIME_API_KEY=sk-openai');
       // Back on AmphionLive, the hosts follow the page's server and key.
       await call('POST', '/control/frontend', {body: {use: 'amphionlive'}});
       expect(JSON.parse(readFileSync(file(), 'utf8')).frontend).toEqual({provider: 'amphionlive-1',
-        websocketUrl: 'wss://live.example/v1/realtime', apiKeyEnv: 'LIVECODE_AMPHIONLIVE_API_KEY'});
+        websocketUrl: 'wss://live.example/v1/realtime', apiKeyEnv: 'AMPHIONLIVE_WEB_API_KEY'});
       // A new page server and key: the hosts on AmphionLive move with it.
       const moved = await call('PUT', '/control/web-model', {body: {websocketUrl: 'ws://127.0.0.1:18765/v1/realtime', apiKey: 'lck_new'}});
       expect(moved.body.model).toEqual({url: 'ws://127.0.0.1:18765/v1/realtime', key: true});
       expect(JSON.parse(readFileSync(file(), 'utf8')).frontend.websocketUrl).toBe('ws://127.0.0.1:18765/v1/realtime');
-      expect(readFileSync(env, 'utf8')).toContain('LIVECODE_AMPHIONLIVE_API_KEY=lck_new');
+      expect(readFileSync(env, 'utf8')).toContain('AMPHIONLIVE_WEB_API_KEY=lck_new');
       expect((await call('PUT', '/control/web-model', {body: {websocketUrl: 'http://nope'}})).status).toBe(400);
       expect(statSync(env).mode & 0o777).toBe(0o600);
     });
 
     it('gives the hosts on AmphionLive a voice and a prompt language, always delegating', async () => {
-      const dir = join(home, '.config', 'livecode');
+      const dir = join(home, '.config', 'amphionlive');
       mkdirSync(dir, {recursive: true});
       // Voice Q&A saved the earlier way: a coding host runs it as delegation, and saving says so.
       writeFileSync(file(), JSON.stringify({frontend: {provider: 'amphionlive-1-qa', websocketUrl: 'wss://live.example/v1/realtime',
@@ -382,11 +413,11 @@ describe('control.mjs', () => {
       expect(set.status).toBe(200);
       const saved = () => JSON.parse(readFileSync(file(), 'utf8')).frontend;
       expect(saved()).toEqual({provider: 'amphionlive-1', websocketUrl: 'wss://live.example/v1/realtime',
-        apiKeyEnv: 'LIVECODE_AMPHIONLIVE_API_KEY', voice: 'serena', promptLanguage: 'zh'});
+        apiKeyEnv: 'AMPHIONLIVE_WEB_API_KEY', voice: 'serena', promptLanguage: 'zh'});
       // Left out, a setting stays; empty, it goes back to the server's default.
       await call('POST', '/control/frontend', {body: {use: 'amphionlive', settings: {promptLanguage: ''}}});
       expect(saved()).toEqual({provider: 'amphionlive-1', websocketUrl: 'wss://live.example/v1/realtime',
-        apiKeyEnv: 'LIVECODE_AMPHIONLIVE_API_KEY', voice: 'serena'});
+        apiKeyEnv: 'AMPHIONLIVE_WEB_API_KEY', voice: 'serena'});
       const bad = await call('POST', '/control/frontend', {body: {use: 'amphionlive', settings: {promptLanguage: 'fr'}}});
       expect(bad).toMatchObject({status: 400, body: {error: 'invalid'}});
       expect(saved().voice).toBe('serena');
@@ -442,13 +473,13 @@ describe('control.mjs', () => {
         body: {frontend: {provider: 'openai-realtime'}, apiKey: 'sk-live-abcdefghijklmnop1234'},
       });
       expect(reply.body.apiKey).toEqual({
-        env: 'LIVECODE_REALTIME_API_KEY',
+        env: 'AMPHIONLIVE_REALTIME_API_KEY',
         set: true,
         needed: true,
       });
-      const envFile = join(home, '.config', 'livecode', '.env');
+      const envFile = join(home, '.config', 'amphionlive', '.env');
       expect(readFileSync(envFile, 'utf8')).toBe(
-        'LIVECODE_REALTIME_API_KEY=sk-live-abcdefghijklmnop1234\n'
+        'AMPHIONLIVE_REALTIME_API_KEY=sk-live-abcdefghijklmnop1234\n'
       );
       expect(statSync(envFile).mode & 0o777).toBe(0o600);
       const read = await call('GET', '/control/config');
@@ -468,7 +499,7 @@ describe('control.mjs', () => {
     });
 
     it('does not overwrite a file it cannot read', async () => {
-      mkdirSync(join(home, '.config', 'livecode'), {recursive: true});
+      mkdirSync(join(home, '.config', 'amphionlive'), {recursive: true});
       writeFileSync(file(), '{"frontend": ');
       expect((await call('GET', '/control/config')).body).toMatchObject({
         exists: true,
@@ -667,7 +698,7 @@ describe('control.mjs', () => {
         theme: 'dark',
       });
       const backups = readdirSync(profile()).filter(name =>
-        name.startsWith('package.json.bak-livecode-')
+        name.startsWith('package.json.bak-amphionlive-')
       );
       expect(backups).toHaveLength(1);
       expect(JSON.parse(readFileSync(join(profile(), backups[0]), 'utf8'))).toEqual(ORIGINAL);

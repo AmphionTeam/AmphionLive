@@ -38,16 +38,18 @@ const VIEWS = ['login', 'ready', 'talking', 'busy', 'workspace', 'tokens', 'help
 const NAV_OF = {ready: 'chat', talking: 'chat', busy: 'chat', workspace: 'workspace', tokens: 'settings', keys: 'settings',
   admin: 'settings', memory: 'settings', voiceprint: 'settings', calls: 'settings', help: 'help'};
 const SETTINGS_TABS = ['frontend', 'backend', 'account'];
-const PREFS = {promptLanguage: 'livecode.app.promptLanguage', voice: 'livecode.app.voice', server: 'livecode.app.server', codec: 'livecode.app.codec',
-  mode: 'livecode.app.mode', agent: 'livecode.app.agent', labs: 'livecode.app.labs', details: 'livecode.app.details',
-  voiceprint: 'livecode.app.voiceprint', execution: 'livecode.app.execution', serverAgent: 'livecode.app.serverAgent',
-  demoDelegate: 'livecode.app.demoDelegate', liveCaptions: 'livecode.app.liveCaptions', host: 'livecode.app.backendHost',
-  orbLook: 'livecode.app.orbLook', hideConnectionBadges: 'livecode.app.hideConnectionBadges',
-  homeScenePicker: 'livecode.app.homeScenePicker', autoHideConversation: 'livecode.app.autoHideConversation',
-  sceneTips: 'livecode.app.sceneTips',
-  serviceTab: 'livecode.app.serviceTab', serviceLang: 'livecode.app.serviceLang', serviceStore: 'livecode.app.serviceStore',
-  appTools: 'livecode.app.appTools', workspaceTab: 'livecode.app.workspaceTab', prompts: 'livecode.app.serverPrompts',
-  scene: 'livecode.app.scene'};
+const PREFS = {promptLanguage: 'amphionlive.app.promptLanguage', voice: 'amphionlive.app.voice',
+  server: 'amphionlive.app.server', codec: 'amphionlive.app.codec', mode: 'amphionlive.app.mode',
+  agent: 'amphionlive.app.agent', labs: 'amphionlive.app.labs', details: 'amphionlive.app.details',
+  voiceprint: 'amphionlive.app.voiceprint', execution: 'amphionlive.app.execution',
+  serverAgent: 'amphionlive.app.serverAgent', demoDelegate: 'amphionlive.app.demoDelegate',
+  liveCaptions: 'amphionlive.app.liveCaptions', host: 'amphionlive.app.backendHost',
+  orbLook: 'amphionlive.app.orbLook', hideConnectionBadges: 'amphionlive.app.hideConnectionBadges',
+  homeScenePicker: 'amphionlive.app.homeScenePicker', autoHideConversation: 'amphionlive.app.autoHideConversation',
+  sceneTips: 'amphionlive.app.sceneTips', serviceTab: 'amphionlive.app.serviceTab',
+  serviceLang: 'amphionlive.app.serviceLang', serviceStore: 'amphionlive.app.serviceStore',
+  appTools: 'amphionlive.app.appTools', workspaceTab: 'amphionlive.app.workspaceTab',
+  prompts: 'amphionlive.app.serverPrompts', scene: 'amphionlive.app.scene'};
 const PUBLIC_PREFS = new Set([PREFS.scene, PREFS.serviceTab, PREFS.serviceStore, PREFS.serviceLang, PREFS.workspaceTab]);
 // Local folder slugs cannot contain a colon.
 const ABOUT_SCENE = 'scene:about';
@@ -66,11 +68,12 @@ const REQUEST_MIN_MS = 600;
 const VOICE_HOLD_MS = 700;
 const QUEUE_LIMIT_MS = 10 * 60 * 1000;
 
+const legacyPreference = key => key.replace(/^amphionlive\.app\./, 'livecode.app.');
 const pref = {
   get(key) {
     if (publicDemo && !PUBLIC_PREFS.has(key)) return '';
     try {
-      return localStorage.getItem(key) ?? '';
+      return localStorage.getItem(key) ?? localStorage.getItem(legacyPreference(key)) ?? '';
     } catch {
       return '';
     }
@@ -80,6 +83,7 @@ const pref = {
     try {
       if (value) localStorage.setItem(key, value);
       else localStorage.removeItem(key);
+      localStorage.removeItem(legacyPreference(key));
     } catch {
       // storage blocked: the setting lasts for this visit
     }
@@ -1519,8 +1523,8 @@ function openWorkspaceForm(folder) {
 
 /** The control-token request this page makes for folders (the mock needs none). */
 async function workspaceRequest(method, path, body) {
-  const headers = {'content-type': 'application/json', 'x-livecode-language': language};
-  if (controlToken) headers['x-livecode-control'] = controlToken;
+  const headers = {'content-type': 'application/json', 'x-amphionlive-language': language};
+  if (controlToken) headers['x-amphionlive-control'] = controlToken;
   const response = await fetch(path, {method, headers, body: body === undefined ? undefined : JSON.stringify(body)});
   const data = await response.json().catch(() => ({}));
   if (!response.ok || data.ok === false) throw new Error(data.message || tr('wsForm.failed', {status: response.status}));
@@ -4949,11 +4953,11 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v138';
+const WEB_VERSION = 'v139';
 
-/** "网页 v18", plus the Android shell version from its User-Agent ("LiveCodeAndroid/1.0.3"). */
+/** "网页 v18", plus the Android shell version from its User-Agent ("AmphionLiveAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
-  const app = /LiveCodeAndroid(?:\/([\d.]+))?/.exec(ua);
+  const app = /AmphionLiveAndroid(?:\/([\d.]+))?/.exec(ua);
   const parts = [];
   if (app) parts.push(app[1] ? tr('version.android', {version: app[1]}) : tr('version.androidOld'));
   parts.push(tr('version.web', {version: WEB_VERSION}));
@@ -5294,7 +5298,7 @@ function endpointForm() {
   });
 }
 
-/** OpenAI Realtime for the terminal hosts: saving picks it (its key in the .env as LIVECODE_REALTIME_API_KEY). */
+/** OpenAI Realtime for the terminal hosts: saving picks it (its key in the .env as AMPHIONLIVE_REALTIME_API_KEY). */
 function openaiForm() {
   const frontend = hostsUse() === 'openai' ? hostFrontend?.frontend ?? {} : {};
   const baseUrl = cardInput('url', frontend.baseUrl, 'https://api.openai.com/v1');

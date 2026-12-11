@@ -31,6 +31,7 @@ import {connect} from 'node:net';
 import {connect as tlsConnect} from 'node:tls';
 import {dirname, extname, join, normalize} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {amphionLiveEnv} from '../../core/src/local-config.mjs';
 import {openBundledWorkspaces} from './bundled-workspaces.mjs';
 import {createControl, maskUrl} from './control.mjs';
 import {createLocalAgents} from './local-agents.mjs';
@@ -53,8 +54,8 @@ If AmphionLive already runs on the port, open that page instead.
   process.exit(0);
 }
 
-// The terminal lines below follow LIVECODE_LANGUAGE, else the shell's locale (the page has its own switch).
-const ZH = resolveLanguage(process.env.LIVECODE_LANGUAGE,
+// The terminal lines below follow AMPHIONLIVE_LANGUAGE, else the shell's locale (the page has its own switch).
+const ZH = resolveLanguage(amphionLiveEnv('AMPHIONLIVE_LANGUAGE'),
   [process.env.LC_ALL, process.env.LC_MESSAGES, process.env.LANG].filter(tag => tag && tag !== 'C' && tag !== 'POSIX')) === 'zh-CN';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
