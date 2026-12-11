@@ -125,8 +125,8 @@ Three lists in `harness/provider/realtime/src/protocols.ts` decide the rest:
 | List | Effect |
 | --- | --- |
 | `BUILTIN_FRONTENDS` | Names the validator accepts before the registry has them |
-| `KEYLESS_FRONTENDS` | Names that need no API key. Every other frontend fails without one: "Realtime API key is missing. Set LIVECODE_REALTIME_API_KEY." (or the variable `frontend.apiKeyEnv` names) |
-| `FRONTEND_MODEL_NAMES` | The model name a frontend gets when neither `frontend.model` nor `LIVECODE_REALTIME_MODEL` is set; status and logs show it. A name not in the list falls back to `gpt-realtime-2.1-mini` |
+| `KEYLESS_FRONTENDS` | Names that need no API key. Every other frontend fails without one: "Realtime API key is missing. Set AMPHIONLIVE_REALTIME_API_KEY." (or the variable `frontend.apiKeyEnv` names) |
+| `FRONTEND_MODEL_NAMES` | The model name a frontend gets when neither `frontend.model` nor `AMPHIONLIVE_REALTIME_MODEL` is set; status and logs show it. A name not in the list falls back to `gpt-realtime-2.1-mini` |
 
 ## Cloud frontends
 
@@ -155,7 +155,7 @@ credential the host supplies (`HarnessAdapter.getCodexCredential`, per host in
   given).
 - `setInputPaused` sends `input_audio.pause` and `input_audio.resume`, so the server ignores
   audio that still arrives; `close` sends `session.close` to free the call.
-- It accepts only the nine voices in `LIVECODE_VOICES` (`harness/core/src/orchestrator.ts`)
+- It accepts only the nine voices in `AMPHIONLIVE_VOICES` (`harness/core/src/orchestrator.ts`)
   and rejects general realtime voices such as `marin`; `/live voice` picks one of them in
   every host ([switches.md](../user-guide/switches.md#voice)).
 
@@ -275,7 +275,7 @@ sends and reads (`FlexiSlmClientFrame`, `FlexiSlmServerFrame`).
 
 | Direction | Message | Fields and handling |
 | --- | --- | --- |
-| client to server | `session.start` | `mode` (`qa` or `delegation`), `memories` (the saved memories; empty in Q&A), `voice` (a `/live voice` choice, else `frontend.voice`, else `LIVECODE_REALTIME_VOICE`, else `marin`) |
+| client to server | `session.start` | `mode` (`qa` or `delegation`), `memories` (the saved memories; empty in Q&A), `voice` (a `/live voice` choice, else `frontend.voice`, else `AMPHIONLIVE_REALTIME_VOICE`, else `marin`) |
 | server to client | `session.ready` | Starts the session. Typed with `mode` and `output_sample_rate`; the client reads neither |
 | server to client | `error` | Before `session.ready`, refuses the session; after it, reported as a frontend error |
 | client to server | binary | Microphone audio, PCM16 LE mono 16 kHz, any packet size (the engine's 20 ms frames, or 80 ms of silence) |
@@ -459,14 +459,14 @@ In `harness/provider/realtime/src/protocols.ts`, add `'line-voice'` to `BUILTIN_
 (so a config naming it validates before the lab loads), to `KEYLESS_FRONTENDS` (the local
 server takes no key), and to `FRONTEND_MODEL_NAMES`, for example `'line-voice':
 'line-voice'` (so status does not name the OpenAI default model). Then select it in
-`~/.config/livecode/config.json`:
+`~/.config/amphionlive/config.json`:
 
 ```json
 {"frontend": {"provider": "line-voice", "websocketUrl": "ws://127.0.0.1:9000"}}
 ```
 
 A setting the configuration lacks goes into `RealtimeApiOptions` (`options.ts`),
-`LiveCodeFrontendConfig` and the `frontend` allow-list in `validateConfig` (with a type check
+`AmphionLiveFrontendConfig` and the `frontend` allow-list in `validateConfig` (with a type check
 of its own unless it is a non-empty string, the only type the validator accepts by
 default), and is mapped in `resolveFrontendConfig` (all three in
 `harness/provider/realtime/src/config.ts`). For `/live config` to edit it too, see

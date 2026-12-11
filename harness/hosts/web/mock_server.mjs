@@ -21,7 +21,7 @@
  * Admin: invite LC-ADMIN-0001 makes a role=admin account; /admin/* follows the contract at the top of admin.js.
  * --queue: when full, hold new sockets and send {"type":"queue","position":n} until a slot frees (else: busy);
  *   after --queue-timeout-ms (60000, like the gateway's DUPLEX_QUEUE_TIMEOUT) send error queue_timeout and close 1013.
- * Admin monitor: /admin/sessions carries name, source, client (User-Agent: LiveCodeAndroid = app, Mozilla = web, else pi),
+ * Admin monitor: /admin/sessions carries name, source, client (User-Agent: AmphionLiveAndroid = app, Mozilla = web, else pi),
  *   mode, started_at, speaking and the recently ended sessions; GET /admin/sessions/{sid}/transcript?after=n returns the
  *   text entries (audited as admin.transcript.view). --no-monitor answers monitor_disabled, like DUPLEX_MONITOR=0.
  * Personal keys: GET /auth/keys returns the gateway's rows (created, expires, revoked, last_used); DELETE /auth/keys/{id}.
@@ -571,7 +571,7 @@ class MockSession {
       task.confirm = `c_${task.id}`;
       this.update(task, 'needs_confirm', '等待手机确认：将删除工作区内的 tmp 目录');
       this.ws.json({type: 'confirm.request', session_id: this.sid, task_id: task.id, confirm_id: task.confirm,
-        summary: '将要执行：rm -rf tmp（工作区 liveCode 内，12 个文件）'});
+        summary: '将要执行：rm -rf tmp（工作区 amphionLive 内，12 个文件）'});
       this.later(task, this.options.confirmTimeoutMs, () => task.status === 'needs_confirm' && this.confirmed(task.confirm, false, true));
       return;
     }
@@ -857,7 +857,7 @@ class MockMonitor {
 
 /** web | app | pi from the handshake's User-Agent, like monitor.py client_kind. */
 export function clientKind(userAgent = '') {
-  if (/LiveCodeAndroid/.test(userAgent)) return 'app';
+  if (/AmphionLiveAndroid/.test(userAgent)) return 'app';
   return /Mozilla\//.test(userAgent) ? 'web' : 'pi';
 }
 

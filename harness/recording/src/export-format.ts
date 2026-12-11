@@ -137,7 +137,7 @@ export interface ReadExportOptions {
   notices?: FrontendNoticeRecord[];
 }
 
-export interface LiveCodeExport {
+export interface AmphionLiveExport {
   session: {
     id: string;
     harness?: 'pi' | 'dsh' | 'claude' | 'codex';

@@ -1,6 +1,6 @@
 /** Styles for the DSH composer voice entry. */
 const CSS = `
-.livecode-mic {
+.amphionlive-mic {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -12,14 +12,14 @@ const CSS = `
   color: inherit;
   cursor: pointer;
 }
-.livecode-mic:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
-.livecode-mic:disabled { opacity: 0.5; cursor: default; }
-.livecode-mic-on { color: var(--dsw-alias-state-success-primary); }
-.livecode-mic-push { color: var(--dsw-alias-state-warn-primary); }
-.livecode-mic-error { color: var(--dsw-alias-state-error-primary); }
-.livecode-mic-elsewhere { color: var(--dsw-alias-link); }
-.livecode-mic-busy { color: var(--dsw-alias-label-secondary); }
-.livecode-mic:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:1px; }
+.amphionlive-mic:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); }
+.amphionlive-mic:disabled { opacity: 0.5; cursor: default; }
+.amphionlive-mic-on { color: var(--dsw-alias-state-success-primary); }
+.amphionlive-mic-push { color: var(--dsw-alias-state-warn-primary); }
+.amphionlive-mic-error { color: var(--dsw-alias-state-error-primary); }
+.amphionlive-mic-elsewhere { color: var(--dsw-alias-link); }
+.amphionlive-mic-busy { color: var(--dsw-alias-label-secondary); }
+.amphionlive-mic:focus-visible { outline:2px solid var(--dsw-alias-brand-primary); outline-offset:1px; }
 `;
 
 /** Installs the stylesheet once per document; the returned disposer removes it. */

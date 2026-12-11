@@ -6,8 +6,8 @@ import type {
   DshSessionQuery,
   DshUserQuestions,
 } from './dsh-types.js';
-import type {LivecodeExportJournal} from './export-log.js';
-import {hasLiveCodeSession} from './export-log.js';
+import type {AmphionLiveExportJournal} from './export-log.js';
+import {hasAmphionLiveSession} from './export-log.js';
 import {freezeDshSession} from './session-log.js';
 
 interface ListedSession {
@@ -19,7 +19,7 @@ interface ListedSession {
 
 interface ExportCommandOptions {
   outDir?: string;
-  journal?: LivecodeExportJournal;
+  journal?: AmphionLiveExportJournal;
   notify(message: string, level: 'info' | 'warning' | 'error'): Promise<void>;
 }
 
@@ -31,7 +31,7 @@ export async function runDshExport(
   signal: AbortSignal,
   options: ExportCommandOptions
 ): Promise<DshCommandResult> {
-  const {defaultExportDir, NotLiveCodeSessionError, writeDshLiveCodeExport} = await import(
+  const {defaultExportDir, NotAmphionLiveSessionError, writeDshAmphionLiveExport} = await import(
     './export.js'
   );
   const outDir = options.outDir ?? defaultExportDir();
@@ -111,7 +111,7 @@ export async function runDshExport(
         selected = listed.map(session => session.id);
       } else {
         const eligible = listed.filter(
-          session => session.snapshot && hasLiveCodeSession(session.snapshot.snapshotEvents())
+          session => session.snapshot && hasAmphionLiveSession(session.snapshot.snapshotEvents())
         );
         if (eligible.length === 0) return result('No AmphionLive sessions to export.');
         const questions = ctx.get('userQuestions') as DshUserQuestions | undefined;
@@ -151,7 +151,7 @@ export async function runDshExport(
       try {
         const snapshot = snapshots.get(id) ?? (await read(id));
         signal.throwIfAborted();
-        const exported = await writeDshLiveCodeExport(snapshot, outDir, {
+        const exported = await writeDshAmphionLiveExport(snapshot, outDir, {
           warnings: options.journal?.getErrors(id).map(error => `Model capture failed: ${error}`),
         });
         paths.push(exported.path);
@@ -159,7 +159,7 @@ export async function runDshExport(
         warnings.push(...exported.warnings.map(warning => `${id}: ${warning}`));
       } catch (error) {
         signal.throwIfAborted();
-        if (error instanceof NotLiveCodeSessionError) skipped++;
+        if (error instanceof NotAmphionLiveSessionError) skipped++;
         else failures.push(`${id}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }

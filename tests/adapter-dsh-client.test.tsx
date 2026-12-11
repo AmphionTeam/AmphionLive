@@ -6,7 +6,7 @@ import {createRoot, type Root} from 'react-dom/client';
 import {
   commandErrorText,
   commandSucceeded,
-  LivecodeClientVoice,
+  AmphionLiveClientVoice,
   type VoiceClientSnapshot,
   type VoiceSessionState,
 } from '../harness/hosts/dsh/src/client/data.js';
@@ -20,10 +20,10 @@ import type {
   VoiceClientDeps,
 } from '../harness/hosts/dsh/src/client/contracts.js';
 import type {
-  LivecodeHistoryPage,
-  LivecodeNoteRecord,
-  LivecodeVoiceFrame,
-  LivecodeVoiceView,
+  AmphionLiveHistoryPage,
+  AmphionLiveNoteRecord,
+  AmphionLiveVoiceFrame,
+  AmphionLiveVoiceView,
 } from '../harness/hosts/dsh/src/voice-protocol.js';
 import {en, zh} from '../harness/hosts/dsh/src/client/locales.js';
 import {installPushToTalk} from '../harness/hosts/dsh/src/client/push-to-talk.js';
@@ -31,7 +31,7 @@ import {installVoiceShortcuts} from '../harness/hosts/dsh/src/client/voice-short
 
 (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
 
-function viewFor(sessionId: string, lifecycle: LivecodeVoiceView['lifecycle']): LivecodeVoiceView {
+function viewFor(sessionId: string, lifecycle: AmphionLiveVoiceView['lifecycle']): AmphionLiveVoiceView {
   return {
     selectedSessionId: sessionId,
     activeSessionId: lifecycle === 'off' ? null : sessionId,
@@ -49,11 +49,11 @@ function viewFor(sessionId: string, lifecycle: LivecodeVoiceView['lifecycle']): 
 }
 
 function snapshotFrame(
-  view: LivecodeVoiceView,
-  records: LivecodeNoteRecord[] = [],
+  view: AmphionLiveVoiceView,
+  records: AmphionLiveNoteRecord[] = [],
   throughSeq = -1,
-  history: Partial<LivecodeHistoryPage> = {}
-): LivecodeVoiceFrame {
+  history: Partial<AmphionLiveHistoryPage> = {}
+): AmphionLiveVoiceFrame {
   return {
     type: 'snapshot',
     schemaVersion: 1,
@@ -65,7 +65,7 @@ function snapshotFrame(
   };
 }
 
-function liveFrame(view: LivecodeVoiceView, revision: number): LivecodeVoiceFrame {
+function liveFrame(view: AmphionLiveVoiceView, revision: number): AmphionLiveVoiceFrame {
   return {type: 'live', schemaVersion: 1, hostEpoch: 'epoch-1', revision, view};
 }
 
@@ -86,7 +86,7 @@ class FakeStream {
     this.waiter?.();
   }
 
-  push(frame: LivecodeVoiceFrame): void {
+  push(frame: AmphionLiveVoiceFrame): void {
     this.queue.push({value: frame, generation: 0, accept: () => undefined});
     this.waiter?.();
   }
@@ -150,9 +150,9 @@ function makeDeps(
   }[] = [];
   const carrierFailures: ((error: unknown) => void)[] = [];
   const uiWorkspace = {openSession: vi.fn()};
-  const pendingHistory: LivecodeHistoryPage[] = [];
+  const pendingHistory: AmphionLiveHistoryPage[] = [];
   const historyGate: {hold: boolean} = {hold: false};
-  const held: ((envelope: {ok: true; value: LivecodeHistoryPage}) => void)[] = [];
+  const held: ((envelope: {ok: true; value: AmphionLiveHistoryPage}) => void)[] = [];
   const deps: VoiceClientDeps = {
     sessions: sessions as VoiceClientDeps['sessions'],
     uiWorkspace,
@@ -211,14 +211,14 @@ async function flush(): Promise<void> {
   });
 }
 
-function sessionState(voice: LivecodeClientVoice): VoiceSessionState | null {
+function sessionState(voice: AmphionLiveClientVoice): VoiceSessionState | null {
   return voice.source.getSnapshot().session;
 }
 
-describe('LivecodeClientVoice', () => {
+describe('AmphionLiveClientVoice', () => {
   it('opens one shared channel for the mainView session and reports ready state', async () => {
     const {deps, streams, watched} = makeDeps(['sa'], 'sa');
-    const voice = new LivecodeClientVoice(deps);
+    const voice = new AmphionLiveClientVoice(deps);
     await flush();
     expect(watched).toEqual(['sa']);
     expect(streams).toHaveLength(1);
@@ -232,7 +232,7 @@ describe('LivecodeClientVoice', () => {
 
   it('follows a mainView session that only exists in byId, with its title', async () => {
     const {deps, watched} = makeDeps(['sa'], 'sub', [], {sub: 'Subagent session'});
-    const voice = new LivecodeClientVoice(deps);
+    const voice = new AmphionLiveClientVoice(deps);
     await flush();
     expect(watched).toEqual(['sub']);
     const snapshot = voice.source.getSnapshot();
@@ -243,7 +243,7 @@ describe('LivecodeClientVoice', () => {
 
   it('retires the old generation before following a new selection', async () => {
     const {deps, sessions, streams, watched} = makeDeps(['sa', 'sb'], 'sa');
-    const voice = new LivecodeClientVoice(deps);
+    const voice = new AmphionLiveClientVoice(deps);
     await flush();
     sessions.setMain('sb');
     await flush();
@@ -256,7 +256,7 @@ describe('LivecodeClientVoice', () => {
 
   it('marks the channel stale on carrier failure and drops the live caption', async () => {
     const {deps, streams, carrierFailures} = makeDeps(['sa'], 'sa');
-    const voice = new LivecodeClientVoice(deps);
+    const voice = new AmphionLiveClientVoice(deps);
     await flush();
     streams[0].push(snapshotFrame(viewFor('sa', 'on')));
     streams[0].push(
@@ -281,7 +281,7 @@ describe('LivecodeClientVoice', () => {
 
   it('restarts the carrier on a resync frame and stays stale until the snapshot', async () => {
     const {deps, streams} = makeDeps(['sa'], 'sa');
-    const voice = new LivecodeClientVoice(deps);
+    const voice = new AmphionLiveClientVoice(deps);
     await flush();
     streams[0].push(snapshotFrame(viewFor('sa', 'off')));
     await flush();
@@ -297,7 +297,7 @@ describe('LivecodeClientVoice', () => {
 
   it('takes the pet back to its conversation when its window regains focus with voice off', async () => {
     const {deps, streams} = makeDeps(['sa'], 'sa');
-    const voice = new LivecodeClientVoice(deps);
+    const voice = new AmphionLiveClientVoice(deps);
     await flush();
     streams[0].push(snapshotFrame(viewFor('sa', 'off')));
     await flush();
@@ -319,7 +319,7 @@ describe('LivecodeClientVoice', () => {
       {ok: true, value: {result: {kind: 'success', text: 'on'}}},
     ];
     const {deps, streams, executed} = makeDeps(['sa'], 'sa', envelopes);
-    const voice = new LivecodeClientVoice(deps);
+    const voice = new AmphionLiveClientVoice(deps);
     await flush();
     streams[0].push(snapshotFrame(viewFor('sa', 'off')));
     await flush();
@@ -336,7 +336,7 @@ describe('LivecodeClientVoice', () => {
 
   it('refuses controls while the channel is stale or another command is pending', async () => {
     const {deps, streams, carrierFailures, executed} = makeDeps(['sa'], 'sa');
-    const voice = new LivecodeClientVoice(deps);
+    const voice = new AmphionLiveClientVoice(deps);
     await flush();
     streams[0].push(snapshotFrame(viewFor('sa', 'off')));
     await flush();
@@ -367,7 +367,7 @@ describe('LivecodeClientVoice', () => {
 
   it('sends explicit PTT mode commands while off and on', async () => {
     const {deps, streams, executed} = makeDeps(['sa'], 'sa');
-    const voice = new LivecodeClientVoice(deps);
+    const voice = new AmphionLiveClientVoice(deps);
     streams[0].push(snapshotFrame(viewFor('sa', 'off')));
     await flush();
     expect(await voice.controls.setTalkMode('push')).toBeNull();
@@ -380,7 +380,7 @@ describe('LivecodeClientVoice', () => {
 
   it('scopes run() and input mode to the session the channel actually follows', async () => {
     const {deps, streams, executed} = makeDeps(['sa'], 'sa');
-    const voice = new LivecodeClientVoice(deps);
+    const voice = new AmphionLiveClientVoice(deps);
     await flush();
     streams[0].push(snapshotFrame(viewFor('sa', 'on')));
     await flush();
@@ -411,7 +411,7 @@ describe('LivecodeClientVoice', () => {
 
   it('targets stop and navigation at the owning session, not the viewed one', async () => {
     const {deps, streams, executed, uiWorkspace} = makeDeps(['sa', 'sb'], 'sb');
-    const voice = new LivecodeClientVoice(deps);
+    const voice = new AmphionLiveClientVoice(deps);
     await flush();
     streams[0].push(
       snapshotFrame({
@@ -432,7 +432,7 @@ describe('LivecodeClientVoice', () => {
 
   it('survives selection loss with only the last-owner breadcrumb retained', async () => {
     const {deps, sessions, streams} = makeDeps(['sa', 'sb'], 'sa');
-    const voice = new LivecodeClientVoice(deps);
+    const voice = new AmphionLiveClientVoice(deps);
     await flush();
     streams[0].push(snapshotFrame(viewFor('sa', 'on')));
     await flush();
@@ -446,7 +446,7 @@ describe('LivecodeClientVoice', () => {
 
   it('clears control pending for the viewer even when the issuing session changed', async () => {
     const {deps, sessions, streams} = makeDeps(['sa', 'sb'], 'sa');
-    const voice = new LivecodeClientVoice(deps);
+    const voice = new AmphionLiveClientVoice(deps);
     await flush();
     streams[0].push(snapshotFrame(viewFor('sa', 'off')));
     await flush();
@@ -477,7 +477,7 @@ describe('LivecodeClientVoice', () => {
 
 describe('DSH push-to-talk keyboard', () => {
   let setup: ReturnType<typeof makeDeps>;
-  let voice: LivecodeClientVoice;
+  let voice: AmphionLiveClientVoice;
   let uninstall: () => void;
   let now: number;
 
@@ -500,7 +500,7 @@ describe('DSH push-to-talk keyboard', () => {
       line: ['/live', 'ptt', gesture, fields[3], fields[4], generation].join(' '),
     };
   };
-  const pushView = (lifecycle: LivecodeVoiceView['lifecycle'] = 'on'): LivecodeVoiceView => ({
+  const pushView = (lifecycle: AmphionLiveVoiceView['lifecycle'] = 'on'): AmphionLiveVoiceView => ({
     ...viewFor('sa', lifecycle),
     talkMode: 'push',
   });
@@ -509,7 +509,7 @@ describe('DSH push-to-talk keyboard', () => {
     now = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => now);
     setup = makeDeps(['sa', 'sb'], 'sa');
-    voice = new LivecodeClientVoice(setup.deps);
+    voice = new AmphionLiveClientVoice(setup.deps);
     setup.streams[0].push(snapshotFrame(pushView()));
     await flush();
     uninstall = installPushToTalk(voice, document, window);
@@ -811,7 +811,7 @@ function fakeControls(overrides: Partial<VoiceControls> = {}): VoiceControls {
 }
 
 function readySnapshot(
-  view: LivecodeVoiceView | null,
+  view: AmphionLiveVoiceView | null,
   overrides: Partial<VoiceClientSnapshot> = {}
 ): VoiceClientSnapshot {
   return {
@@ -872,7 +872,7 @@ describe('MicButton', () => {
     const container = document.createElement('div');
     const root = createRoot(container);
     const controls = fakeControls();
-    const render = async (view: LivecodeVoiceView, language: 'en' | 'zh', draft = '') => {
+    const render = async (view: AmphionLiveVoiceView, language: 'en' | 'zh', draft = '') => {
       const dict: Record<string, string> = language === 'zh' ? zh : en;
       const native = language === 'zh' ? '发送消息' : 'Send a message';
       await act(async () => {
@@ -931,7 +931,7 @@ describe('MicButton', () => {
         snapshot: readySnapshot({...viewFor('sa', 'on'), talkMode, pttKey: 'F10'}),
         controls: fakeControls({setTalkMode, stop}),
       });
-      const button = container.querySelector<HTMLButtonElement>('.livecode-mic')!;
+      const button = container.querySelector<HTMLButtonElement>('.amphionlive-mic')!;
       expect(button.getAttribute('aria-label')).toBe(en['mic.stop']);
       if (talkMode === 'push') expect(button.title).toContain(t('ptt.hint', {key: 'F10'}));
       expect(button.querySelector('line')).toBeNull();
@@ -960,7 +960,7 @@ describe('MicButton', () => {
         snapshot: readySnapshot({...viewFor('sa', 'off'), talkMode}),
         controls,
       });
-      const button = container.querySelector<HTMLButtonElement>('.livecode-mic')!;
+      const button = container.querySelector<HTMLButtonElement>('.amphionlive-mic')!;
       expect(button.getAttribute('aria-label')).toBe(en['mic.start']);
       await act(async () => button.click());
       expect(calls).toEqual(talkMode === 'push' ? ['mode open', 'start'] : ['start']);
@@ -979,7 +979,7 @@ describe('MicButton', () => {
       },
     });
     const {container, unmount} = await renderMic({snapshot: base, controls});
-    const button = container.querySelector<HTMLButtonElement>('.livecode-mic')!;
+    const button = container.querySelector<HTMLButtonElement>('.amphionlive-mic')!;
     await act(async () => button.click());
     expect(button.getAttribute('aria-label')).toBe(`${en['mic.error']}: start failed`);
     expect(button.disabled).toBe(false);
@@ -997,7 +997,7 @@ describe('MicButton', () => {
       snapshot: {...base, controlPending: true},
       controls: fakeControls({stop}),
     });
-    const button = container.querySelector<HTMLButtonElement>('.livecode-mic')!;
+    const button = container.querySelector<HTMLButtonElement>('.amphionlive-mic')!;
     expect(button.getAttribute('aria-label')).toBe(en['mic.cancelStart']);
     expect(button.disabled).toBe(false);
     await act(async () => button.click());
@@ -1012,7 +1012,7 @@ describe('MicButton', () => {
       session: {...base.session!, phase: 'loading'},
     };
     const {container, unmount} = await renderMic({snapshot, controls: fakeControls()});
-    const button = container.querySelector<HTMLButtonElement>('.livecode-mic')!;
+    const button = container.querySelector<HTMLButtonElement>('.amphionlive-mic')!;
     expect(button.disabled).toBe(true);
     expect(button.getAttribute('aria-label')).toBe(en['mic.syncing']);
     await unmount();

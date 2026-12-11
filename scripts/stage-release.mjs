@@ -327,7 +327,7 @@ function readArgument(name) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const out = resolve(readArgument('--out') ?? join(repositoryRoot, 'node_modules/.cache/livecode-release'));
+  const out = resolve(readArgument('--out') ?? join(repositoryRoot, 'node_modules/.cache/amphionlive-release'));
   const only = readArgument('--only')?.split(',');
   for (const manifest of await stage(out, only)) {
     console.log(`Staged ${manifest.name}@${manifest.version}`);

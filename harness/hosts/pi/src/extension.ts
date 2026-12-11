@@ -1,8 +1,9 @@
+import {amphionLiveEnv} from '@amphionlive/core/local-config';
 import type {ExtensionAPI, ExtensionContext} from '@earendil-works/pi-coding-agent';
 import {isKittyProtocolActive, type AutocompleteItem, type KeyId} from '@earendil-works/pi-tui';
 import {failureReason} from '@amphionlive/core/host-support';
 import {
-  LiveCodeController,
+  AmphionLiveController,
   detailsHint,
   diagnosticLog,
   liveCompletions as completeLive,
@@ -16,33 +17,33 @@ import {
 } from '@amphionlive/controller';
 import type {TObject, TOptional, TString} from 'typebox';
 import {PiHarnessAdapter} from './adapter.js';
-import type {LiveCodeListProgress} from './export.js';
+import type {AmphionLiveListProgress} from './export.js';
 import {TalkKey, talkKeyEvent} from './push-to-talk.js';
 import {openSetup} from './setup.js';
 import {text as piText} from './messages.js';
 import type {LiveRecorder} from './recording.js';
 import {MUTE_KEY_NAME, TOGGLE_KEY_NAME} from './view.js';
 
-export interface LiveCodeExtensionDependencies extends ControllerDependencies {
+export interface AmphionLiveExtensionDependencies extends ControllerDependencies {
   /** Pi session root for tests. Production lists `~/.pi/agent/sessions`. */
   sessionsDir?: string;
-  /** Directory that receives `<session-id>.json`. Production uses `~/.pi/agent/livecode-exports`. */
+  /** Directory that receives `<session-id>.json`. Production uses `~/.pi/agent/amphionlive-exports`. */
   exportDir?: string;
-  /** Where recording (`/live record on`) writes datasets, session exports and audio. Production uses `LIVECODE_RECORD_DIR` or `~/.pi/agent/livecode-recordings`. */
+  /** Where recording (`/live record on`) writes datasets, session exports and audio. Production uses `AMPHIONLIVE_RECORD_DIR` or `~/.pi/agent/amphionlive-recordings`. */
   recordDir?: string;
 }
 
 const EXPORT_WIDGET_KEY = 'livecode-export';
 /** The push-to-talk key, as a Pi key id. */
-const TALK_KEY = (process.env.LIVECODE_PTT_KEY?.trim().toLowerCase() || 'f8') as KeyId;
+const TALK_KEY = (amphionLiveEnv('AMPHIONLIVE_PTT_KEY')?.trim().toLowerCase() || 'f8') as KeyId;
 
 /**
- * LIVECODE_AUTOSTART: a /live action to run when the first interactive session starts, for a Pi launched to talk
+ * AMPHIONLIVE_AUTOSTART: a /live action to run when the first interactive session starts, for a Pi launched to talk
  * right away (本机配置's Launch button sets it to `start`, `1` or `on` mean the same; Sign in & launch sets `login start`:
  * sign in to the account, then voice). Read once per process, so a later session (/new, /resume) starts quiet like
  * any other.
  */
-let autostart = process.env.LIVECODE_AUTOSTART?.trim() ?? '';
+let autostart = amphionLiveEnv('AMPHIONLIVE_AUTOSTART')?.trim() ?? '';
 function takeAutostart(): string {
   const value = autostart;
   autostart = '';
@@ -110,14 +111,14 @@ const slashCommandParameters = {
 } as TObject<{command: TString}>;
 
 /** Extension factory with injectable transports for hardware/account-free tests. */
-export function createLiveCodeExtension(
-  dependencies: LiveCodeExtensionDependencies = {}
+export function createAmphionLiveExtension(
+  dependencies: AmphionLiveExtensionDependencies = {}
 ): (pi: ExtensionAPI) => void {
   return pi => {
     const adapter = new PiHarnessAdapter(pi);
     adapter.talkKey = TALK_KEY_NAME;
     const shell = new PiShell(pi, adapter, dependencies);
-    const controller = new LiveCodeController(adapter, shell, dependencies);
+    const controller = new AmphionLiveController(adapter, shell, dependencies);
     shell.controller = controller;
 
     pi.registerCommand('live', {
@@ -260,7 +261,7 @@ class PiShell implements HostShell {
     return PI_SHELL.composer;
   }
   readonly actions: HostShell['actions'];
-  controller: LiveCodeController | undefined;
+  controller: AmphionLiveController | undefined;
   private context: ExtensionContext | undefined;
   private talkKey: TalkKey | undefined;
   private stopReadingKeys: (() => void) | undefined;
@@ -268,7 +269,7 @@ class PiShell implements HostShell {
   constructor(
     private readonly pi: ExtensionAPI,
     private readonly adapter: PiHarnessAdapter,
-    private readonly dependencies: LiveCodeExtensionDependencies
+    private readonly dependencies: AmphionLiveExtensionDependencies
   ) {
     this.actions = {
       export: async () => {
@@ -385,20 +386,19 @@ class PiShell implements HostShell {
 
 async function runExport(
   context: ExtensionContext,
-  dependencies: LiveCodeExtensionDependencies
+  dependencies: AmphionLiveExtensionDependencies
 ): Promise<void> {
   if (context.hasUI === false) {
     context.ui.notify(piText('export.needsInteractive'), 'info');
     return;
   }
-  const {NotLiveCodeSessionError, listLiveCodeSessions, writeLiveCodeExport} = await import(
-    './export.js'
-  );
-  let sessions: Awaited<ReturnType<typeof listLiveCodeSessions>>;
+  const {NotAmphionLiveSessionError, listAmphionLiveSessions, writeAmphionLiveExport} =
+    await import('./export.js');
+  let sessions: Awaited<ReturnType<typeof listAmphionLiveSessions>>;
   try {
     context.ui.setWidget(EXPORT_WIDGET_KEY, [piText('export.scanning')]);
     await new Promise(resolve => setImmediate(resolve));
-    sessions = await listLiveCodeSessions(dependencies.sessionsDir, progress => {
+    sessions = await listAmphionLiveSessions(dependencies.sessionsDir, progress => {
       context.ui.setWidget(EXPORT_WIDGET_KEY, [formatExportProgress(progress)]);
     });
   } catch (error) {
@@ -433,9 +433,9 @@ async function runExport(
   const failed: string[] = [];
   for (const session of chosen) {
     try {
-      written.push(await writeLiveCodeExport(session.path, dependencies.exportDir));
+      written.push(await writeAmphionLiveExport(session.path, dependencies.exportDir));
     } catch (error) {
-      if (error instanceof NotLiveCodeSessionError) {
+      if (error instanceof NotAmphionLiveSessionError) {
         skipped.push(session.id);
       } else {
         failed.push(session.id);
@@ -472,7 +472,7 @@ function uniqueLabels(sessions: Array<{label: string; path: string}>): string[] 
   );
 }
 
-function formatExportProgress(progress: LiveCodeListProgress): string {
+function formatExportProgress(progress: AmphionLiveListProgress): string {
   const width = 24;
   const ratio = progress.total === 0 ? 0 : progress.loaded / progress.total;
   const filled = Math.min(width, Math.round(ratio * width));

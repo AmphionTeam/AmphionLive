@@ -1,3 +1,4 @@
+import {amphionLiveEnv} from '@amphionlive/core/local-config';
 import {join} from 'node:path';
 import type {
   HostShell,
@@ -33,8 +34,8 @@ export class CodexShell implements HostShell {
   readonly actions = {
     export: async () => {
       if (!this.adapter.sessionLogPath) throw new Error('No AmphionLive session log');
-      const {writeLiveCodeExport} = await import('./export.js');
-      const path = await writeLiveCodeExport(this.adapter.sessionLogPath, exportDir());
+      const {writeAmphionLiveExport} = await import('./export.js');
+      const path = await writeAmphionLiveExport(this.adapter.sessionLogPath, exportDir());
       this.adapter.ui.notify(text('exported', {path}), 'info');
     },
   };
@@ -101,12 +102,12 @@ export class CodexShell implements HostShell {
     const {LiveRecorder} = await import('./recording.js');
     return new LiveRecorder(
       this.adapter,
-      process.env.LIVECODE_RECORD_DIR ?? join(dataDir(), 'recordings')
+      amphionLiveEnv('AMPHIONLIVE_RECORD_DIR') ?? join(dataDir(), 'recordings')
     );
   }
 }
 
-/** Where `export` writes: `LIVECODE_EXPORT_DIR`, or under AmphionLive's Codex CLI dir. */
+/** Where `export` writes: `AMPHIONLIVE_EXPORT_DIR`, or under AmphionLive's Codex CLI dir. */
 export function exportDir(): string {
-  return process.env.LIVECODE_EXPORT_DIR ?? join(dataDir(), 'exports');
+  return amphionLiveEnv('AMPHIONLIVE_EXPORT_DIR') ?? join(dataDir(), 'exports');
 }

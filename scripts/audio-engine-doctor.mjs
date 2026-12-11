@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const manifest = path.join(root, 'harness/audio-io/crate/Cargo.toml');
 const executable = process.platform === 'win32' ? 'amphionlive-voice.exe' : 'amphionlive-voice';
-const requestedBinary = process.argv[2] ?? process.env.LIVECODE_AUDIO_BINARY;
+const requestedBinary = process.argv[2] ?? process.env.AMPHIONLIVE_AUDIO_BINARY;
 const debugBinary = path.join(root, 'harness/audio-io/crate/target/debug', executable);
 
 function resolveBinary() {

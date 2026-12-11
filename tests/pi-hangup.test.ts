@@ -1,17 +1,17 @@
 import {expect, it, vi} from 'vitest';
-import {createLiveCodeExtension} from '../harness/hosts/pi/src/extension.js';
+import {createAmphionLiveExtension} from '../harness/hosts/pi/src/extension.js';
 import {createPiFake} from './support/pi-host.js';
-import {isolateLiveCodeConfig} from './support/config.js';
+import {isolateAmphionLiveConfig} from './support/config.js';
 import {FakeAudioEngine, FakeProvider} from './support/testkit/index.js';
 
-isolateLiveCodeConfig();
+isolateAmphionLiveConfig();
 
 it.each(['\x03', '\x1b[99;5u'])('hangs up on Ctrl+C only during a call (%j)', async chord => {
   const host = createPiFake();
   const audio = new FakeAudioEngine();
   const remove = vi.fn();
   host.ui.onTerminalInput.mockReturnValue(remove);
-  createLiveCodeExtension({
+  createAmphionLiveExtension({
     createAudioEngine: () => audio,
     createProvider: () => new FakeProvider(),
   })(host.pi as never);

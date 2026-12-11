@@ -23,9 +23,9 @@ branches without changing the orchestration model:
   executes, through the core `Orchestrator` run without a terminal next to the user's
   agent (PR #64, branch `feat/remote-delegation`).
 
-The Amphion distribution, branch `amphion-liveCode`, carries its own gateway, executor and
+The separate Amphion distribution carries its own gateway, executor and
 extension points. It is developed apart from `main` and does not merge back
-([decision log](../project/decisions.md#2026-11-06-amphion-livecode-is-developed-apart-from-main)),
+([decision log](../project/decisions.md#2026-11-06-the-amphion-distribution-is-developed-apart-from-main)),
 so this design does not plan for it.
 
 PR #67 also proposes an open voice API that lets other plugins and scripts speak and
@@ -168,7 +168,7 @@ today.
 AmphionLive gives DSH's agent no tool and DSH keeps its own controller; whether DSH exposes
 the primitives or keeps the pet API as its only surface is an
 [open question](#open-questions). A local socket guarded by a token file with mode `0600`,
-and a `livecode say` command line on it, come in v1.1, after consent is tested.
+and a `amphionlive say` command line on it, come in v1.1, after consent is tested.
 
 **Left out:**
 
@@ -297,7 +297,7 @@ they disagreed:
   Realtime facade.
 - Voice answers to native approval dialogs in Claude Code and Codex CLI.
 - A multi-tenant core, or moving the orchestrator into the gateway.
-- The Amphion distribution (`amphion-liveCode`): its gateway, executor, extension points
+- The separate Amphion distribution: its gateway, executor, extension points
   and deployment material.
 - The gateway's implementation, capacity planning, deployment and operations.
 
@@ -312,7 +312,7 @@ Only the project lead can answer these.
    with the FlexiSLM server's team?
 3. Must the client show a server-declared `recording` flag, what consent does a hosted
    session ask for before it records, and who sets retention?
-4. `amphion-liveCode` does not merge back (settled 2026-11-06). Do the generic fixes on
+4. The Amphion distribution stays separate (settled 2026-11-06). Do the generic fixes on
    `community/next`, the branch it grew from, come to `main`? Will `main` become public?
 5. Is the cloud default `gpt-live-1-codex` a lasting commitment for coding users, given that
    its endpoint is private and its usage counts against the user's ChatGPT account?
@@ -342,14 +342,14 @@ runs in parallel with Phases 1 to 3 and is owned by the gateway's owners.
 ## Decision history
 
 - 2026-11-04: Proposed. Synthesized from three reviews of `main` at `ece5bf7` and the
-  branches `amphion-liveCode`, `community/next`, `feat/open-voice-api` (#67) and
+  the separate Amphion distribution branch, `community/next`, `feat/open-voice-api` (#67) and
   `feat/remote-delegation` (#64), one per lens: platform SDK, hosted service, and coding
   first. It builds on the decision to wire up only what FlexiSLM's training data has and on
   #81, which left FlexiSLM as the one trained frontend.
 - 2026-11-05: Positioning updated by the project lead: Voice Coding and HaaS are both
   product lines, built together from one core. The technical proposal is unchanged; the
   "coding first" framing is replaced by the rule that neither line may degrade the other.
-- 2026-11-06: The project lead set `amphion-liveCode` apart from `main`: it does not merge
+- 2026-11-06: The project lead set the Amphion distribution apart from `main`: it does not merge
   back. Its evidence is replaced with #64's, the old Phase 5 (seams for the distribution,
   exit: the branch only adds code) is dropped, the SDK question becomes Phase 5, and
   `registerFrontendExtension` waits for a consumer in `main`.

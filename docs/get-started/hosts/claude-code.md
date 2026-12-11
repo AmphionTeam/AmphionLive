@@ -103,10 +103,10 @@ to 80 characters of speech in progress after `›` for you or `✦` for the voic
 failed session leaves its line for 10 s. With agent notices on and voice off, the status line
 reads `○ AmphionLive standby`, with `/live talk to talk` when push-to-talk is on.
 
-**Conversation rows.** Each line of the voice conversation appears as a `livecode:` row:
+**Conversation rows.** Each line of the voice conversation appears as a AmphionLive row:
 yours after `› `, the voice's as it said them. Lines that repeat what Claude Code shows
 (your request as sent, a result read aloud) are left out. Short notices are toasts;
-warnings, errors and notices over 100 characters are `livecode:` rows, so nothing is cut
+warnings, errors and notices over 100 characters are AmphionLive rows, so nothing is cut
 off. When voice stops, the whole voice conversation goes into the session as a hidden row
 headed `[AmphionLive voice conversation]`, so Claude knows what was said.
 
@@ -120,18 +120,18 @@ you to answer in the terminal; in `claude --print` every question is dismissed.
 
 | What | Where | Override |
 | --- | --- | --- |
-| Settings, remembered switches, `draft.model`, saved memories | `~/.config/livecode/`; a project's `.livecode.json` can hold the `frontend` | `LIVECODE_CONFIG` |
-| AmphionLive's data for Claude Code | `~/.claude/livecode/` | `LIVECODE_CLAUDE_DIR`, not `CLAUDE_CONFIG_DIR` |
+| Settings, remembered switches, `draft.model`, saved memories | `~/.config/amphionlive/`; a project's `.amphionlive.json` can hold the `frontend` | `AMPHIONLIVE_CONFIG` |
+| AmphionLive's data for Claude Code | `~/.claude/amphionlive/` | `AMPHIONLIVE_CLAUDE_DIR`, not `CLAUDE_CONFIG_DIR` |
 | Session log, written once voice is used | `sessions/<session-id>.jsonl` in the data folder | Follows the data folder |
 | Autostart marker, while notify and remember are on | `autostart` in the data folder | Follows the data folder |
-| Recordings (internal) | `recordings/` in the data folder | `LIVECODE_RECORD_DIR` |
-| Exports (internal): `<session-id>.json`, plus `.voice.jsonl` and `.agent.jsonl` with samples | `exports/` in the data folder | `LIVECODE_EXPORT_DIR` |
+| Recordings (internal) | `recordings/` in the data folder | `AMPHIONLIVE_RECORD_DIR` |
+| Exports (internal): `<session-id>.json`, plus `.voice.jsonl` and `.agent.jsonl` with samples | `exports/` in the data folder | `AMPHIONLIVE_EXPORT_DIR` |
 | Claude Code's transcript that an export reads | `~/.claude/projects/*/<session-id>.jsonl` | `CLAUDE_CONFIG_DIR` |
-| Host socket, removed when the host exits | `$TMPDIR/amphionlive-claude-<pid>-<hex>.sock` | `LIVECODE_CLAUDE_SOCKET` |
+| Host socket, removed when the host exits | `$TMPDIR/amphionlive-claude-<pid>-<hex>.sock` | `AMPHIONLIVE_CLAUDE_SOCKET` |
 | Host error output, the mod's diagnostics | Claude Code's debug log | |
-| Diagnostics | Not kept | `LIVECODE_LOG`, a file path |
+| Diagnostics | Not kept | `AMPHIONLIVE_LOG`, a file path |
 
-`LIVECODE_CLAUDE_NODE` and `LIVECODE_CLAUDE_HOST` pick the Node.js executable and the host
+`AMPHIONLIVE_CLAUDE_NODE` and `AMPHIONLIVE_CLAUDE_HOST` pick the Node.js executable and the host
 script the mod starts. Their defaults and the full list are in
 [configuration](../../reference/configuration.md#where-amphionlive-stores-data), file formats in
 [datasets](../../recording/datasets.md).

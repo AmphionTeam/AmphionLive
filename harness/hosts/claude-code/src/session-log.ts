@@ -4,6 +4,7 @@
  * conversation, the agent's prompt and tools). Claude Code keeps the agent's
  * side in its own transcript file; an export reads both.
  */
+import {amphionLiveEnv, hostDataDirectory} from '@amphionlive/core/local-config';
 import {appendFileSync, mkdirSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname, join} from 'node:path';
@@ -19,12 +20,12 @@ export type SessionLogEntry =
   | {type: 'voice'; at: number; item: VoiceLogItem}
   | {type: 'agent-setup'; at: number; setup: AgentSetup};
 
-/** `~/.claude/livecode`, or `LIVECODE_CLAUDE_DIR`. */
-export function liveCodeClaudeDir(): string {
-  return process.env.LIVECODE_CLAUDE_DIR ?? join(homedir(), '.claude', 'livecode');
+/** `~/.claude/amphionlive`, or `AMPHIONLIVE_CLAUDE_DIR`. */
+export function amphionLiveClaudeDir(): string {
+  return amphionLiveEnv('AMPHIONLIVE_CLAUDE_DIR') ?? hostDataDirectory(join(homedir(), '.claude'));
 }
 
-export function sessionLogPath(sessionId: string, root = liveCodeClaudeDir()): string {
+export function sessionLogPath(sessionId: string, root = amphionLiveClaudeDir()): string {
   return join(root, 'sessions', `${sessionId}.jsonl`);
 }
 

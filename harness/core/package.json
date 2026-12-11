@@ -40,6 +40,10 @@
     "./locale": {
       "types": "./dist/locale.d.ts",
       "default": "./dist/locale.js"
+    },
+    "./local-config": {
+      "types": "./dist/local-config.d.mts",
+      "default": "./dist/local-config.mjs"
     }
   },
   "scripts": {

@@ -211,7 +211,7 @@ export interface HarnessUi {
   showDraft?(draft: DraftView | null): void;
 }
 
-export type LiveCodeState =
+export type AmphionLiveState =
   | 'idle'
   | 'listening'
   | 'speaking'
@@ -221,8 +221,8 @@ export type LiveCodeState =
   | 'error'
   | 'disconnected';
 
-export interface LiveCodeStateEvent {
-  state: LiveCodeState;
+export interface AmphionLiveStateEvent {
+  state: AmphionLiveState;
   detail?: string;
   timestamp: number;
 }

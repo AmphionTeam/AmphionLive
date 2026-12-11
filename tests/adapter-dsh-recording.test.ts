@@ -17,10 +17,10 @@ import type {
   DshCommandDefinition,
   DshUserMessage,
 } from '@amphionlive/host-dsh';
-import {decodeLivecodeNote, type LivecodeNote} from '@amphionlive/host-dsh';
-import {isolateLiveCodeConfig} from './support/config.js';
+import {decodeAmphionLiveNote, type AmphionLiveNote} from '@amphionlive/host-dsh';
+import {isolateAmphionLiveConfig} from './support/config.js';
 
-isolateLiveCodeConfig();
+isolateAmphionLiveConfig();
 
 type Listener = (...args: never[]) => unknown;
 
@@ -115,9 +115,9 @@ class FakeCommands {
   }
 }
 
-function sessionNotes(events: readonly DshAnyEvent[]): LivecodeNote[] {
+function sessionNotes(events: readonly DshAnyEvent[]): AmphionLiveNote[] {
   const names = new Map<string, string>();
-  const notes: LivecodeNote[] = [];
+  const notes: AmphionLiveNote[] = [];
   for (const event of events) {
     if (event.type === 'command/run') {
       const data = event.data as {commandId?: string; name?: string};
@@ -125,7 +125,7 @@ function sessionNotes(events: readonly DshAnyEvent[]): LivecodeNote[] {
     } else if (event.type === 'command/done') {
       const data = event.data as {commandId?: string; kind?: string; text?: string};
       if (data.commandId && names.get(data.commandId) === 'live-note' && data.kind === 'success') {
-        const note = decodeLivecodeNote(data.text);
+        const note = decodeAmphionLiveNote(data.text);
         if (note) notes.push(note);
       }
     }

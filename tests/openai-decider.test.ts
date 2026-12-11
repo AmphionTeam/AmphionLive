@@ -4,12 +4,12 @@ import {deciderFromEnv} from '../harness/provider/amphionlive1/src/route-decider
 
 it('is off unless the transport, the URL and the model are all set', () => {
   expect(deciderFromEnv({})).toBeUndefined();
-  expect(deciderFromEnv({LIVECODE_DECISION_TRANSPORT: 'openai', LIVECODE_DECISION_URL: 'http://h/v1'})).toBeUndefined();
-  expect(deciderFromEnv({LIVECODE_DECISION_TRANSPORT: 'rules', LIVECODE_DECISION_URL: 'http://h/v1', LIVECODE_DECISION_MODEL: 'm'})).toBeUndefined();
+  expect(deciderFromEnv({AMPHIONLIVE_DECISION_TRANSPORT: 'openai', AMPHIONLIVE_DECISION_URL: 'http://h/v1'})).toBeUndefined();
+  expect(deciderFromEnv({AMPHIONLIVE_DECISION_TRANSPORT: 'rules', AMPHIONLIVE_DECISION_URL: 'http://h/v1', AMPHIONLIVE_DECISION_MODEL: 'm'})).toBeUndefined();
   expect(
-    deciderFromEnv({LIVECODE_DECISION_TRANSPORT: 'OpenAI', LIVECODE_DECISION_URL: 'http://h/v1', LIVECODE_DECISION_MODEL: 'm'})?.name
+    deciderFromEnv({AMPHIONLIVE_DECISION_TRANSPORT: 'OpenAI', AMPHIONLIVE_DECISION_URL: 'http://h/v1', AMPHIONLIVE_DECISION_MODEL: 'm'})?.name
   ).toBe('decider m');
-  expect(deciderFromEnv({LIVECODE_DECISION_TRANSPORT: 'jev', LIVECODE_DECISION_API_KEY: 'k'})?.name).toBe('jev');
+  expect(deciderFromEnv({AMPHIONLIVE_DECISION_TRANSPORT: 'jev', AMPHIONLIVE_DECISION_API_KEY: 'k'})?.name).toBe('jev');
 });
 
 it('asks a chat endpoint with a JSON schema and reads the answer', async () => {

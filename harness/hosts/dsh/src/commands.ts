@@ -1,9 +1,9 @@
 /** The /live human command: voice session control with no model turn. */
 import type {DshCommandDefinition} from './dsh-types.js';
-import type {LiveCodeController} from './controller.js';
-import {decodeLivecodeNote, encodeLivecodeNote, LIVE_NOTE_COMMAND} from './notes.js';
+import type {AmphionLiveController} from './controller.js';
+import {decodeAmphionLiveNote, encodeAmphionLiveNote, LIVE_NOTE_COMMAND} from './notes.js';
 
-export function liveCommand(controller: LiveCodeController): DshCommandDefinition {
+export function liveCommand(controller: AmphionLiveController): DshCommandDefinition {
   return {
     name: 'live',
     description: 'Control AmphionLive voice, record sessions, or export model conversations',
@@ -146,11 +146,11 @@ export function liveNoteCommand(): DshCommandDefinition {
     description: 'AmphionLive voice rows (published automatically by /live)',
     recordInput: false,
     handler: invocation => {
-      const note = decodeLivecodeNote(invocation.rawInput);
+      const note = decodeAmphionLiveNote(invocation.rawInput);
       if (!note) {
         return {kind: 'error', text: '/live-note carries a AmphionLive note payload'};
       }
-      return {kind: 'success', text: encodeLivecodeNote(note)};
+      return {kind: 'success', text: encodeAmphionLiveNote(note)};
     },
   };
 }

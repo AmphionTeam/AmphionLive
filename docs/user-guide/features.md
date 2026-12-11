@@ -31,7 +31,7 @@ host page too.
 | Mute (`/live mute`, `/live unmute`) | Yes, also **Ctrl+Shift+M** | Yes, also **Ctrl+Shift+M** and the pet's menu | Yes | Yes |
 | Push-to-talk (`/live ptt on` / `off`) | Yes | Yes, also the mic button | Yes | Yes |
 | Talk with push-to-talk on | Hold or tap **F8** | Hold or tap **F8** in the DSH window | `/live talk`, one utterance | Ask to `talk`, one utterance |
-| Talk key set by `LIVECODE_PTT_KEY` | Any Pi key name | `F1` to `F12` | n/a | n/a |
+| Talk key set by `AMPHIONLIVE_PTT_KEY` | Any Pi key name | `F1` to `F12` | n/a | n/a |
 | Microphone and speaker picker (`/live devices`) | Yes | Yes, also in the voice window | Yes | With MCP elicitation |
 | Devices kept across restarts | No | No | No | No |
 | Fall back to the system default when a chosen device is gone | Yes | Yes | Yes | Yes |
@@ -40,10 +40,13 @@ host page too.
 | Sign in to the AmphionLive account of a voice server (`/live login`, `/live logout`) | Yes | Yes | Yes | Yes |
 | Pick a voice (`/live voice`) | The nine `gpt-live-1-codex` voices, or a configured frontend's | The nine `gpt-live-1-codex` voices, any frontend | The nine `gpt-live-1-codex` voices, or a configured frontend's | The nine `gpt-live-1-codex` voices, or a configured frontend's |
 | FlexiSLM delegation or Q&A (`/live mode`, `qa`, `delegation`) (internal) | Yes | No | Yes | Yes |
-| Interface language (English or Chinese) | `language` in the config or `LIVECODE_LANGUAGE`, else the system locale | The voice controls follow the DSH app's language; the pet and the `/live remember` notices follow `language` | Like Pi; the mod's own buttons follow it once the host has started | Like Pi: notices and MCP forms |
+| Interface language (English or Chinese) | `language` in the config or `AMPHIONLIVE_LANGUAGE`, else the system locale | The voice controls follow the DSH app's language; the pet and the `/live remember` notices follow `language` | Like Pi; the mod's own buttons follow it once the host has started | Like Pi: notices and MCP forms |
 
 Devices last until the host restarts (in Codex CLI, until the session ends); see
 [switches.md](switches.md#devices).
+
+All four hosts use the new configuration path on a fresh install and can read an existing
+configuration at the earlier path. [Configuration lookup order](../reference/configuration.md#config-files-and-lookup-order)
 
 The browser client remembers the choice made with its **Language** switch ([configuration.md](../reference/configuration.md#language)
 describes the `language` key the other hosts read).
@@ -83,7 +86,7 @@ serving needs user ASR enabled to include what you said.
 | Feature | Pi | DSH | Claude Code | Codex CLI |
 | --- | --- | --- | --- | --- |
 | Live captions | Above the input box | Speech bubble above the pet; full text in the voice window | In the status line above the prompt | None; each AmphionLive tool result carries the current caption |
-| Voice exchange history | In the chat | In the voice window, paged | In the chat, as rows under the `livecode` plugin name | In the chat, as Codex CLI relays the `listen` results |
+| Voice exchange history | In the chat | In the voice window, paged | In the chat, as rows under the AmphionLive plugin name | In the chat, as Codex CLI relays the `listen` results |
 | Voice state | Status line | Pet animation; details in the voice window | Status line above the prompt | In every AmphionLive tool result; ask for it |
 | Animated desktop pet with a speech bubble | n/a | Yes | n/a | n/a |
 | Pet mode or the character-free Plain mode | n/a | The pet's menu, the window button, or `/live mode pet` / `plain` | n/a | n/a |

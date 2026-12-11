@@ -2,20 +2,20 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {Orchestrator, type BackendEvent} from '@amphionlive/core';
 import {DelegationTracker} from '@amphionlive/recording';
 import {FakeAudioEngine, FakeProvider} from './support/testkit/index.js';
-import {decodeLivecodeNote, DshHarnessAdapter, liveNoteCommand} from '@amphionlive/host-dsh';
+import {decodeAmphionLiveNote, DshHarnessAdapter, liveNoteCommand} from '@amphionlive/host-dsh';
 import {workspaceLine} from '../harness/hosts/dsh/src/adapter.js';
 import type {
   DshAnyEvent,
   DshApprovalRequestEvent,
   DshAssistantStreamFrame,
-  LivecodeNote,
+  AmphionLiveNote,
 } from '@amphionlive/host-dsh';
 import {FakeAgent, FakeCommands, FakeContext, makeEvent, textStream} from './support/dsh-host.js';
 
 /** Collects the live-note payloads a real client would fold out of the log. */
-function sessionNotes(events: readonly DshAnyEvent[]): LivecodeNote[] {
+function sessionNotes(events: readonly DshAnyEvent[]): AmphionLiveNote[] {
   const names = new Map<string, string>();
-  const notes: LivecodeNote[] = [];
+  const notes: AmphionLiveNote[] = [];
   for (const event of events) {
     if (event.type === 'command/run') {
       const data = event.data as {commandId?: string; name?: string};
@@ -23,7 +23,7 @@ function sessionNotes(events: readonly DshAnyEvent[]): LivecodeNote[] {
     } else if (event.type === 'command/done') {
       const data = event.data as {commandId?: string; kind?: string; text?: string};
       if (data.commandId && names.get(data.commandId) === 'live-note' && data.kind === 'success') {
-        const note = decodeLivecodeNote(data.text);
+        const note = decodeAmphionLiveNote(data.text);
         if (note) notes.push(note);
       }
     }
@@ -178,7 +178,7 @@ describe('DshHarnessAdapter', () => {
         false
       );
       expect(
-        provider.delegationContexts.some(item => item.delegationId.startsWith('livecode-redirect-'))
+        provider.delegationContexts.some(item => item.delegationId.startsWith('amphionlive-redirect-'))
       ).toBe(false);
     } finally {
       await orchestrator.stop();

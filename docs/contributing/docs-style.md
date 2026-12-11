@@ -81,8 +81,8 @@ Name packages by npm name in prose (`@amphionlive/core`) and by folder in file t
 - Every code fence names a language (`bash`, `json`, `ts`, `text`, `yaml`). Commands run
   from the repository root unless stated.
 - Units with a space: `200 ms`, `16 kHz`, `30 s`.
-- A default with its override: "`LIVECODE_RECORD_DIR`, by default
-  `~/.pi/agent/livecode-recordings/`".
+- A default with its override: "`AMPHIONLIVE_RECORD_DIR`, by default
+  `~/.pi/agent/amphionlive-recordings/`".
 - Diagrams are ASCII in `text` fences. A flow fits on one line where it can:
   `voice model -> core -> adapter -> coding agent`.
 - Relative links between docs, with GitHub anchors. Package READMEs are published, so they

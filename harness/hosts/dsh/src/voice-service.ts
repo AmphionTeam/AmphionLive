@@ -2,40 +2,40 @@
 import {Service, type Context} from '@deepseek-ai/cordis';
 import {bindTypertRemote} from '@deepseek-ai/dsh-typert-protocol';
 import type {DshAgent} from './dsh-types.js';
-import {foldLivecodeHistory} from './voice-history.js';
-import type {LivecodeVoiceRuntime} from './voice-runtime.js';
+import {foldAmphionLiveHistory} from './voice-history.js';
+import type {AmphionLiveVoiceRuntime} from './voice-runtime.js';
 import {
-  LIVECODE_VOICE_SERVICE,
-  type LivecodeHistoryPage,
-  type LivecodeHistoryRequest,
-  type LivecodeVoiceFrame,
-  type LivecodeTextInput,
+  AMPHIONLIVE_VOICE_SERVICE,
+  type AmphionLiveHistoryPage,
+  type AmphionLiveHistoryRequest,
+  type AmphionLiveVoiceFrame,
+  type AmphionLiveTextInput,
 } from './voice-protocol.js';
 
-export class LivecodeVoiceService extends Service {
+export class AmphionLiveVoiceService extends Service {
   readonly typertRemote;
-  private readonly runtime: LivecodeVoiceRuntime;
+  private readonly runtime: AmphionLiveVoiceRuntime;
 
   constructor(
     ctx: Context,
-    runtime: LivecodeVoiceRuntime,
+    runtime: AmphionLiveVoiceRuntime,
     private readonly opened?: (agent: DshAgent) => void,
-    private readonly receiveInput?: (agent: DshAgent, input: LivecodeTextInput) => boolean
+    private readonly receiveInput?: (agent: DshAgent, input: AmphionLiveTextInput) => boolean
   ) {
-    super(ctx, LIVECODE_VOICE_SERVICE);
+    super(ctx, AMPHIONLIVE_VOICE_SERVICE);
     this.runtime = runtime;
-    this.typertRemote = bindTypertRemote(this, LIVECODE_VOICE_SERVICE);
+    this.typertRemote = bindTypertRemote(this, AMPHIONLIVE_VOICE_SERVICE);
   }
 
-  input(agent: DshAgent, input: LivecodeTextInput): boolean {
+  input(agent: DshAgent, input: AmphionLiveTextInput): boolean {
     return this.receiveInput?.(agent, input) ?? false;
   }
 
-  history(agent: DshAgent, request: LivecodeHistoryRequest): LivecodeHistoryPage {
-    return foldLivecodeHistory(agent.session.snapshotEvents(), request);
+  history(agent: DshAgent, request: AmphionLiveHistoryRequest): AmphionLiveHistoryPage {
+    return foldAmphionLiveHistory(agent.session.snapshotEvents(), request);
   }
 
-  async *watch(agent: DshAgent, signal: AbortSignal): AsyncIterable<LivecodeVoiceFrame> {
+  async *watch(agent: DshAgent, signal: AbortSignal): AsyncIterable<AmphionLiveVoiceFrame> {
     // Watching is how the client opens a conversation: voice and the pet follow it. Neither
     // the pet's download nor a voice restart delays this stream.
     this.opened?.(agent);

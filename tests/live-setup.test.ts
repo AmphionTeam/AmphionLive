@@ -1,16 +1,16 @@
 import {expect, it, vi} from 'vitest';
-import {createLiveCodeExtension} from '../harness/hosts/pi/src/extension.js';
+import {createAmphionLiveExtension} from '../harness/hosts/pi/src/extension.js';
 import {createPiFake} from './support/pi-host.js';
-import {isolateLiveCodeConfig} from './support/config.js';
+import {isolateAmphionLiveConfig} from './support/config.js';
 import {FakeAudioEngine, FakeProvider} from './support/testkit/index.js';
 
-isolateLiveCodeConfig();
+isolateAmphionLiveConfig();
 
 async function piHost() {
-  vi.stubEnv('LIVECODE_LANGUAGE', 'en');
+  vi.stubEnv('AMPHIONLIVE_LANGUAGE', 'en');
   const host = createPiFake();
   const audio = new FakeAudioEngine();
-  createLiveCodeExtension({
+  createAmphionLiveExtension({
     createAudioEngine: () => audio,
     createProvider: () => new FakeProvider(),
   })(host.pi as never);

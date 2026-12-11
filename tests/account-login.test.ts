@@ -3,7 +3,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {writeFile} from 'node:fs/promises';
 import {afterAll, beforeAll, describe, expect, it, vi} from 'vitest';
-import {LiveCodeController} from '@amphionlive/controller';
+import {AmphionLiveController} from '@amphionlive/controller';
 import {
   AccountError,
   accountAccessToken,
@@ -113,9 +113,9 @@ describe('account sign-in (device flow)', () => {
     const stub = (extra: Record<string, unknown>) => new Proxy(extra, {get: (target, key) => key in target ? target[key as string] : () => undefined});
     const adapter = stub({ui: stub({notify: (message: string) => void notes.push(message)}), completionModel: undefined});
     const shell = stub({product: 'Pi', composer: 'editor', talk: {}, interactive: () => false});
-    vi.stubEnv('LIVECODE_LOGIN_BROWSER', '0');
+    vi.stubEnv('AMPHIONLIVE_LOGIN_BROWSER', '0');
     try {
-      const controller = new LiveCodeController(adapter as never, shell as never, {configPath});
+      const controller = new AmphionLiveController(adapter as never, shell as never, {configPath});
       await controller.run('login');
       const pendingFile = join(home, 'login-pending.json');
       const pending = JSON.parse(await readFile(pendingFile, 'utf8')) as {user_code: string; server: string};

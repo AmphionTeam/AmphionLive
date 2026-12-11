@@ -1,4 +1,5 @@
 /** DSH-native session reads converted to the shared AmphionLive export format. */
+import {amphionLiveEnv} from '@amphionlive/core/local-config';
 import {mkdir, mkdtemp, rename, rm, writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {isAbsolute, join, resolve} from 'node:path';
@@ -11,14 +12,14 @@ import {
   type FineTuneMessage,
   type FineTuneSample,
   type FineTuneTool,
-  type LiveCodeExport,
+  type AmphionLiveExport,
   type ReadExportOptions,
   type SpokenLine,
 } from '@amphionlive/recording/export-format';
 import type {VoiceLogItem} from '@amphionlive/recording/voice-log';
 import type {DshAnyEvent, DshModelMessage, DshSession} from './dsh-types.js';
 import {readExportLogs} from './export-log.js';
-import {decodeLivecodeNote, LIVE_NOTE_COMMAND, type LivecodeNote} from './notes.js';
+import {decodeAmphionLiveNote, LIVE_NOTE_COMMAND, type AmphionLiveNote} from './notes.js';
 
 export interface DshReadExportOptions extends ReadExportOptions {
   /** Identifies the realtime session even when its setup predates the audio clock. */
@@ -28,14 +29,14 @@ export interface DshReadExportOptions extends ReadExportOptions {
 }
 
 export interface DshExportRead {
-  exported: LiveCodeExport;
+  exported: AmphionLiveExport;
   fineTune: FineTuneExport;
   warnings: string[];
 }
 
 interface NoteRecord {
   event: DshAnyEvent;
-  note: LivecodeNote;
+  note: AmphionLiveNote;
 }
 
 interface VoiceSessionLog {
@@ -53,18 +54,18 @@ const SURFACE_TYPES = new Set([
   'tool/result',
 ]);
 
-export class NotLiveCodeSessionError extends Error {
+export class NotAmphionLiveSessionError extends Error {
   constructor() {
     super('Not a AmphionLive session');
-    this.name = 'NotLiveCodeSessionError';
+    this.name = 'NotAmphionLiveSessionError';
   }
 }
 
 export function defaultExportDir(): string {
-  const configured = process.env.LIVECODE_EXPORT_DIR;
+  const configured = amphionLiveEnv('AMPHIONLIVE_EXPORT_DIR');
   return configured
     ? expandHome(configured)
-    : join(process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'livecode-exports');
+    : join(process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'amphionlive-exports');
 }
 
 /**
@@ -78,7 +79,7 @@ export function expandHome(path: string): string {
 }
 
 /** No agent is resumed and no model is called while interpreting a detached session. */
-export function readDshLiveCodeExport(
+export function readDshAmphionLiveExport(
   session: DshSession,
   options: DshReadExportOptions = {}
 ): DshExportRead | undefined {
@@ -193,7 +194,7 @@ export function readDshLiveCodeExport(
     : typeof config?.provider === 'string' && typeof config.model === 'string'
       ? {provider: config.provider, id: config.model}
       : null;
-  const exported: LiveCodeExport = {
+  const exported: AmphionLiveExport = {
     session: {
       id: session.id,
       harness: 'dsh',
@@ -252,7 +253,7 @@ function noteRecords(events: readonly DshAnyEvent[]): NoteRecord[] {
       commands.get(data.commandId) === LIVE_NOTE_COMMAND &&
       typeof data.text === 'string'
     ) {
-      const note = decodeLivecodeNote(data.text);
+      const note = decodeAmphionLiveNote(data.text);
       if (note) notes.push({event, note});
     }
   }
@@ -637,14 +638,14 @@ function iso(at: number): string {
 const writes = new Map<string, Promise<void>>();
 
 /** Writes companions first and publishes the JSON last; concurrent writes are serialized. */
-export async function writeDshLiveCodeExport(
+export async function writeDshAmphionLiveExport(
   session: DshSession,
   outDir = defaultExportDir(),
   options: DshReadExportOptions = {}
 ): Promise<{path: string; warnings: string[]}> {
   const header = {...session.header};
   const events = structuredClone([...session.snapshotEvents()]);
-  const loaded = readDshLiveCodeExport(
+  const loaded = readDshAmphionLiveExport(
     {
       id: session.id,
       header,
@@ -660,7 +661,7 @@ export async function writeDshLiveCodeExport(
     },
     options
   );
-  if (!loaded) throw new NotLiveCodeSessionError();
+  if (!loaded) throw new NotAmphionLiveSessionError();
   const name = options.recording?.id ?? session.id;
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/.test(name) || name === '.' || name === '..') {
     throw new Error('Invalid DSH export filename identity');
@@ -671,7 +672,7 @@ export async function writeDshLiveCodeExport(
   const writing = (async () => {
     await previous?.catch(() => undefined);
     await mkdir(directory, {recursive: true});
-    const temporary = await mkdtemp(join(directory, '.livecode-export-'));
+    const temporary = await mkdtemp(join(directory, '.amphionlive-export-'));
     try {
       const files = new Map<string, string>();
       files.set(

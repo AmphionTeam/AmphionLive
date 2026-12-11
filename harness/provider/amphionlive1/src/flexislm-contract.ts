@@ -16,7 +16,7 @@ export type DelegateKind = (typeof DELEGATE_KINDS)[number];
 export const MEMORY_OPS = ['add', 'remove'] as const;
 export type MemoryOp = (typeof MEMORY_OPS)[number];
 
-/** Duplex `LIVECODE_V1_MEMORY_SCHEMA`; the export describes memory calls with it. */
+/** Duplex `AMPHIONLIVE_V1_MEMORY_SCHEMA`; the export describes memory calls with it. */
 export const MEMORY_TOOL = {
   name: 'memory',
   description:

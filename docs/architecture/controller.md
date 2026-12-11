@@ -7,12 +7,12 @@ frontend configuration and diagnostics. What each switch does for the user is in
 and DSH has [its own controller](hosts.md#dsh-its-own-controller).
 
 ```text
-/live, talk key or command -> LiveCodeController + HostShell -> startLiveSession -> Orchestrator
+/live, talk key or command -> AmphionLiveController + HostShell -> startLiveSession -> Orchestrator
 ```
 
 ## What the controller owns
 
-`LiveCodeController` (`harness/controller/src/controller.ts`) is built from the host's
+`AmphionLiveController` (`harness/controller/src/controller.ts`) is built from the host's
 adapter (a `ControlledHarness`), its `HostShell`, and optional `ControllerDependencies`,
 through which tests inject transports and frontends and a host can inject its own audio
 engine factory, logger or config path (Codex CLI injects the first two).
@@ -27,8 +27,8 @@ for its export. The host's UI, agent API and keys come through the adapter and
 
 | Host | Where the controller is built | How many |
 | --- | --- | --- |
-| Pi | `createLiveCodeExtension` in `harness/hosts/pi/src/extension.ts` | One per Pi process |
-| Claude Code | `LiveCodeHost` in `harness/hosts/claude-code/src/server.ts` | One per host process; it follows the Claude Code session across `/clear` and resume |
+| Pi | `createAmphionLiveExtension` in `harness/hosts/pi/src/extension.ts` | One per Pi process |
+| Claude Code | `AmphionLiveHost` in `harness/hosts/claude-code/src/server.ts` | One per host process; it follows the Claude Code session across `/clear` and resume |
 | Codex CLI | `PluginSession` in `harness/hosts/codex-cli/src/runtime.ts` | One per Codex CLI session id, created on that session's first AmphionLive tool call |
 
 `run(args)` is the entry for a `/live` command; key bindings and the talk command call
@@ -83,7 +83,7 @@ switches. Notices name actions with `liveCommand`: `$live ptt off` in Codex CLI.
 | `mode [qa\|delegation]`, `qa`, `delegation` (internal) | `setDuplexMode()` | Switches a configured FlexiSLM frontend between Q&A and delegation and restarts voice as a new session. Kept in memory only |
 | `export` (internal) | `HostShell.actions.export` | The host's own export of a past session; each of the three hosts supplies one |
 
-`/live config` edits the active config file, creating `~/.config/livecode/config.json` when
+`/live config` edits the active config file, creating `~/.config/amphionlive/config.json` when
 none exists, and only the eight fields in `CONFIG_FIELDS`
 ([configuration.md](../reference/configuration.md#frontend)).
 
@@ -200,7 +200,7 @@ the Codex CLI adapter shows none.
 | --- | --- | --- | --- |
 | `product` | `Pi` | `Claude Code` | `Codex` |
 | `command`, how notices name actions | `/live` (default) | `/live` (default) | `$live` |
-| `talk.key` | **F8**, or `LIVECODE_PTT_KEY` | None: `/live talk` | None: the `talk` action |
+| `talk.key` | **F8**, or `AMPHIONLIVE_PTT_KEY` | None: `/live talk` | None: the `talk` action |
 | `composer` | `editor` | `prompt` | `Codex prompt` |
 | `interactive()` | The command's context has a UI | What the mod's `hello` said | Always true |
 | `pushToTalkChanged` | Reads the talk key from terminal input, or releases it | Not defined | Not defined |
@@ -232,9 +232,9 @@ host implements it is in [hosts.md](hosts.md).
 ## Diagnostics
 
 `diagnosticLog` (`harness/controller/src/diagnostics.ts`) appends timestamped lines to the
-file `LIVECODE_LOG` names. Whether it is set is decided once, when the module loads, and a
+file `AMPHIONLIVE_LOG` names. Whether it is set is decided once, when the module loads, and a
 failed write is ignored. `DETAILS_HINT` ends failure notices with "Details are in
-LIVECODE_LOG." or "Set LIVECODE_LOG to keep the details."
+AMPHIONLIVE_LOG." or "Set AMPHIONLIVE_LOG to keep the details."
 
 The controller passes its log to core (`OrchestratorOptions.log`) and to the ChatGPT voice
 login, so transcribed turns, delegations, talk and draft changes, audio recovery and why
@@ -251,7 +251,7 @@ host keeps its logs is in
    set `lab: true` for recording, export or FlexiSLM-only actions so `liveUsage` lists it
    after the product actions, and add a verb that asks the user something to
    `DIALOG_ACTIONS`.
-2. **Dispatch.** Add a branch to `LiveCodeController.dispatch` before the host-action
+2. **Dispatch.** Add a branch to `AmphionLiveController.dispatch` before the host-action
    fallback and implement it as a method. Word every notice with `this.notify` and
    `this.live(...)`, so Codex CLI reads `$live`.
 3. **Claude Code mod.** The mod cannot import the controller: update `LIVE_ACTIONS`, and
@@ -283,7 +283,7 @@ verb (`ondemand` has none):
    and report methods (the setter calls `persistSwitches`) and their `dispatch` branches;
    handle it in `applySetupSwitch`, `currentSwitches` and `restoreSwitches`; and name it
    in `setRemember`'s notice and the `remember on` description in `liveActions()`.
-3. Add the key to `LiveCodeSwitches` and to the `switches` allow-list of `validateConfig`
+3. Add the key to `AmphionLiveSwitches` and to the `switches` allow-list of `validateConfig`
    (`harness/provider/realtime/src/config.ts`), or saving the remembered switches fails
    with "Unknown configuration field".
 4. If hosts react to it, call `syncSwitches` from the setter and react in each

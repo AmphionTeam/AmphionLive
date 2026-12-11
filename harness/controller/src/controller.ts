@@ -12,6 +12,7 @@
  * given for `/live export`, records sessions, and brings the full-duplex
  * frontends.
  */
+import {amphionLiveEnv, canonicalEnvName} from '@amphionlive/core/local-config';
 import {spawn} from 'node:child_process';
 import {existsSync} from 'node:fs';
 import {hostname} from 'node:os';
@@ -35,19 +36,19 @@ import type {VoiceLogItem} from '@amphionlive/recording/voice-log';
 import {
   frontendConfigured,
   frontendEnvironment,
-  liveCodeConfigPath,
-  loadLiveCodeConfig,
-  projectConfigPath,
+  amphionLiveConfigPath,
+  loadAmphionLiveConfig,
+  isProjectConfigPath,
   projectConfigTrusted,
   projectEndpointFields,
   recommendedConfigPath,
   resolveRealtimeOptions,
-  saveLiveCodeConfig,
+  saveAmphionLiveConfig,
   setEnvVariable,
   userConfigPath,
-  type LiveCodeConfig,
-  type LiveCodeFrontendConfig,
-  type LiveCodeSwitches,
+  type AmphionLiveConfig,
+  type AmphionLiveFrontendConfig,
+  type AmphionLiveSwitches,
   type RealtimeApiOptions,
   type ResolvedFrontendOptions,
 } from '@amphionlive/provider-realtime/config';
@@ -198,8 +199,8 @@ export interface ControllerDependencies extends TransportDependencies {
   log?: DiagnosticLogger;
 }
 
-export class LiveCodeController {
-  private readonly lockToken = Symbol('livecode-microphone-owner');
+export class AmphionLiveController {
+  private readonly lockToken = Symbol('amphionlive-microphone-owner');
   private session: LiveSession | undefined;
   private startPromise: Promise<void> | undefined;
   /** The code a /live login is waiting to have approved. */
@@ -979,7 +980,7 @@ export class LiveCodeController {
     }
   }
 
-  private currentSwitches(): LiveCodeSwitches {
+  private currentSwitches(): AmphionLiveSwitches {
     return {
       remember: true,
       notify: this.agentVoice,
@@ -1002,7 +1003,7 @@ export class LiveCodeController {
   }
 
   /** Writes the switches into the user's config, leaving its other sections alone. */
-  private saveSwitches(switches: LiveCodeSwitches | undefined): void {
+  private saveSwitches(switches: AmphionLiveSwitches | undefined): void {
     saveRememberedSwitches(this.userConfigFile(), switches);
   }
 
@@ -1074,7 +1075,7 @@ export class LiveCodeController {
       pid: process.pid,
     });
     // Launched by the page to sign in, the page approves the code; otherwise the approval page opens.
-    const byPage = process.env.LIVECODE_LOGIN_BROWSER === '0';
+    const byPage = amphionLiveEnv('AMPHIONLIVE_LOGIN_BROWSER') === '0';
     if (!byPage) openInBrowser(link);
     this.notify(text(byPage ? 'login.page' : 'login.open', {code: grant.user_code, link}));
     this.loginCode = grant.user_code;
@@ -1281,16 +1282,11 @@ export class LiveCodeController {
       this.notify(text('config.stopFirst'), 'warning');
       return;
     }
-    const path =
-      this.dependencies.configPath ??
-      liveCodeConfigPath(undefined, process.cwd(), frontendEnvironment()) ??
-      recommendedConfigPath();
-    let config: LiveCodeConfig;
+    const path = this.dependencies.configPath ?? amphionLiveConfigPath() ?? recommendedConfigPath();
+    let config: AmphionLiveConfig;
     try {
       // A first run has no file yet; the first edit creates it.
-      config = existsSync(path)
-        ? loadLiveCodeConfig(path, process.cwd(), frontendEnvironment())
-        : {};
+      config = existsSync(path) ? loadAmphionLiveConfig(path) : {};
     } catch (error) {
       this.notify(`AmphionLive · ${failureReason(error)}`, 'warning');
       return;
@@ -1314,22 +1310,23 @@ export class LiveCodeController {
     await this.editField(config, path, field);
   }
 
-  private showConfiguration(config: LiveCodeConfig, path: string): void {
+  private showConfiguration(config: AmphionLiveConfig, path: string): void {
     const frontend = config.frontend ?? {};
-    const key = frontendEnvironment()[frontend.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY'];
+    const keyName = canonicalEnvName(frontend.apiKeyEnv ?? 'AMPHIONLIVE_REALTIME_API_KEY');
+    const key = amphionLiveEnv(keyName, frontendEnvironment(path));
     const fallback = text('config.default');
     const lines = [
       `model ${frontend.model ?? fallback}`,
       `voice ${frontend.voice ?? fallback}`,
       `protocol ${frontend.protocol ?? 'openai-realtime'}`,
       `url ${frontend.websocketUrl ?? frontend.baseUrl ?? fallback}`,
-      `key ${key ? text('config.keySet', {env: frontend.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY'}) : text('config.keyMissing')}`,
+      `key ${key ? text('config.keySet', {env: keyName}) : text('config.keyMissing')}`,
     ];
     this.notify(`AmphionLive · ${path}\n\n${lines.join('\n')}`);
   }
 
   private async editField(
-    config: LiveCodeConfig,
+    config: AmphionLiveConfig,
     path: string,
     preselected?: string
   ): Promise<void> {
@@ -1347,7 +1344,7 @@ export class LiveCodeController {
     }
     if (!field) return;
     const current = String(
-      (config.frontend ?? {})[field.key as keyof LiveCodeFrontendConfig] ?? ''
+      (config.frontend ?? {})[field.key as keyof AmphionLiveFrontendConfig] ?? ''
     );
     const value = await this.shell.input(field.title, {
       ...(field.key === 'apiKey' ? {} : {value: current}),
@@ -1358,7 +1355,7 @@ export class LiveCodeController {
   }
 
   private async writeField(
-    config: LiveCodeConfig,
+    config: AmphionLiveConfig,
     path: string,
     key: string,
     value: string,
@@ -1369,7 +1366,7 @@ export class LiveCodeController {
       return;
     }
     if (field.key === 'apiKey') {
-      const name = config.frontend?.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY';
+      const name = canonicalEnvName(config.frontend?.apiKeyEnv ?? 'AMPHIONLIVE_REALTIME_API_KEY');
       try {
         setEnvVariable(join(dirname(path), '.env'), name, value);
       } catch (error) {
@@ -1383,7 +1380,7 @@ export class LiveCodeController {
     const previous = config.frontend;
     config.frontend = {...config.frontend, [field.key]: value};
     try {
-      saveLiveCodeConfig(config, path);
+      saveAmphionLiveConfig(config, path);
     } catch (error) {
       config.frontend = previous;
       this.notify(`AmphionLive · ${failureReason(error)}`, 'warning');
@@ -1391,7 +1388,7 @@ export class LiveCodeController {
     }
     this.notify(`AmphionLive · ${field.key} = ${value}`);
     if (
-      path === projectConfigPath() &&
+      isProjectConfigPath(path) &&
       !projectConfigTrusted() &&
       projectEndpointFields(config).length
     ) {
@@ -1451,8 +1448,8 @@ export class LiveCodeController {
 
   /** The ChatGPT voice login's voices, which `gpt-live-1-codex` takes at session start. */
   private async setCodexVoice(name: string): Promise<void> {
-    const {LIVECODE_VOICES} = await import('@amphionlive/core');
-    const voices: readonly string[] = LIVECODE_VOICES;
+    const {AMPHIONLIVE_VOICES} = await import('@amphionlive/core');
+    const voices: readonly string[] = AMPHIONLIVE_VOICES;
     const current = this.codexVoice ?? 'cove';
     const choices = text('voice.choices', {list: voices.join(', ')});
     if (!name) {

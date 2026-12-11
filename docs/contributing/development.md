@@ -22,7 +22,7 @@ Local and never committed: `node_modules/`, every `dist/`, `harness/hosts/dsh/li
 (the DSH client bundle), `harness/audio-io/crate/target/`,
 `harness/audio-io/npm/*/bin/`, the root `data/` (dataset output), `model_serving/third_party/`,
 `model_serving/weights/`, `model_serving/runs/`, and `.env`,
-`.livecode.json`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`.
+`.amphionlive.json`, `AGENTS.md`, `CLAUDE.md`, `CHANGELOG.md`.
 
 ## Build
 
@@ -88,28 +88,28 @@ one only when its plugin folder changes. First-time steps per host, with checks:
   server sees only basic variables such as `HOME` and `PATH` plus those `.mcp.json` lists
   ([configuration.md](../reference/configuration.md#codex-cli-passes-only-listed-variables)).
 - **DSH.** Never edit the DSH app. A DSH started from the desktop does not inherit your
-  terminal's variables, so set `LIVECODE_LOG` and `CODEX_HOME` where DSH is launched.
+  terminal's variables, so set `AMPHIONLIVE_LOG` and `CODEX_HOME` where DSH is launched.
   `pnpm dsh:install` builds only what DSH needs.
 
 ## Logs and diagnostics
 
 | Host | Where diagnostics go |
 | --- | --- |
-| Pi, Claude Code | The file named by `LIVECODE_LOG`, set in the environment you start the host from |
-| DSH | The file named by `LIVECODE_LOG` in the DSH app's environment |
-| Codex CLI | `diagnostic` entries in the session log, `$CODEX_HOME/livecode/sessions/<thread id>.jsonl` (`LIVECODE_CODEX_DIR` overrides `$CODEX_HOME/livecode`) |
+| Pi, Claude Code | The file named by `AMPHIONLIVE_LOG`, set in the environment you start the host from |
+| DSH | The file named by `AMPHIONLIVE_LOG` in the DSH app's environment |
+| Codex CLI | `diagnostic` entries in the session log, `$CODEX_HOME/amphionlive/sessions/<thread id>.jsonl` (`AMPHIONLIVE_CODEX_DIR` overrides `$CODEX_HOME/amphionlive`) |
 
 ```bash
-LIVECODE_LOG="$HOME/livecode.log" pi
-tail -f "$HOME/livecode.log"   # timestamped lines appear after /live start
+AMPHIONLIVE_LOG="$HOME/amphionlive.log" pi
+tail -f "$HOME/amphionlive.log"   # timestamped lines appear after /live start
 ```
 
-- An export failure notice ends with "Set LIVECODE_LOG to keep the details." without
-  `LIVECODE_LOG` and "Details are in LIVECODE_LOG." with it (`DETAILS_HINT` in
+- An export failure notice ends with "Set AMPHIONLIVE_LOG to keep the details." without
+  `AMPHIONLIVE_LOG` and "Details are in AMPHIONLIVE_LOG." with it (`DETAILS_HINT` in
   `harness/controller/src/diagnostics.ts`).
 - `/live status` (`$live status` in Codex CLI) shows which frontend the controller will
   use, or why its configuration is invalid.
-- The hosts drop the sidecar's stderr: its `[livecode:audio]` status lines, such as the
+- The hosts drop the sidecar's stderr: its `[amphionlive:audio]` status lines, such as the
   measured echo delay, and its audio threads' failure lines. To read it, run
   `pnpm audio:doctor`, `node scripts/audio-engine-handshake.mjs [binary]`, or
   `node scripts/start-probe.mjs --run`, which prints sidecar and frontend lines for one real
@@ -179,5 +179,5 @@ Playwright is not a dependency of this repository. `--lang en|zh-CN` and
 
 ## Script output
 
-Release staging writes under `node_modules/.cache/livecode-release/`. Benchmarks are not part
+Release staging writes under `node_modules/.cache/amphionlive-release/`. Benchmarks are not part
 of this repository; they live with the data in EmiliaDuplex.

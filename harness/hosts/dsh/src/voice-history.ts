@@ -1,17 +1,17 @@
 /** Cold history fold: scans a session's durable events once and projects the confirmed /live-note command results into pages. */
 import type {DshAnyEvent} from './dsh-types.js';
-import {decodeLivecodeNote, LIVE_NOTE_COMMAND} from './notes.js';
+import {decodeAmphionLiveNote, LIVE_NOTE_COMMAND} from './notes.js';
 import {
-  LIVECODE_HISTORY_DEFAULT_LIMIT,
-  LIVECODE_HISTORY_MAX_LIMIT,
-  LIVECODE_PAGE_MAX_BYTES,
-  LIVECODE_RECORD_MAX_BYTES,
-  parseLivecodeNote,
+  AMPHIONLIVE_HISTORY_DEFAULT_LIMIT,
+  AMPHIONLIVE_HISTORY_MAX_LIMIT,
+  AMPHIONLIVE_PAGE_MAX_BYTES,
+  AMPHIONLIVE_RECORD_MAX_BYTES,
+  parseAmphionLiveNote,
 } from './voice-protocol.js';
 import type {
-  LivecodeHistoryPage,
-  LivecodeHistoryRequest,
-  LivecodeNoteRecord,
+  AmphionLiveHistoryPage,
+  AmphionLiveHistoryRequest,
+  AmphionLiveNoteRecord,
 } from './voice-protocol.js';
 
 interface CommandDone {
@@ -39,7 +39,7 @@ function utf8Bytes(value: string): number {
   return Buffer.byteLength(value, 'utf8');
 }
 
-function oversizedRecord(record: LivecodeNoteRecord, bytes: number): LivecodeNoteRecord {
+function oversizedRecord(record: AmphionLiveNoteRecord, bytes: number): AmphionLiveNoteRecord {
   return {
     commandId: record.commandId,
     seq: record.seq,
@@ -53,7 +53,7 @@ function warnedRecord(
   event: DshAnyEvent,
   commandId: string,
   warning: 'unreadable' | 'failed'
-): LivecodeNoteRecord {
+): AmphionLiveNoteRecord {
   return {commandId, seq: event.seq, time: eventTime(event), warning};
 }
 
@@ -61,14 +61,14 @@ function warnedRecord(
  * Reads the visible note carried by one confirmed /live-note result. Anything
  * unparseable surfaces as an unreadable warning entry, never a guessed payload.
  */
-function noteFromDone(event: DshAnyEvent, data: CommandDone): LivecodeNoteRecord | undefined {
+function noteFromDone(event: DshAnyEvent, data: CommandDone): AmphionLiveNoteRecord | undefined {
   const commandId = data as {commandId?: string};
   const id = commandId.commandId ?? '';
   if (data.kind !== 'success') return warnedRecord(event, id, 'failed');
-  const note = decodeLivecodeNote(data.text);
+  const note = decodeAmphionLiveNote(data.text);
   if (note === undefined) return warnedRecord(event, id, 'unreadable');
   if (!VISIBLE_NOTE_KINDS.has(note.kind)) return undefined;
-  const strict = parseLivecodeNote(note);
+  const strict = parseAmphionLiveNote(note);
   if (strict === undefined) return warnedRecord(event, id, 'unreadable');
   return {commandId: id, seq: event.seq, time: eventTime(event), note: strict};
 }
@@ -77,9 +77,9 @@ function legacyNoteRecord(
   event: DshAnyEvent,
   kind: string,
   payload: unknown
-): LivecodeNoteRecord | undefined {
+): AmphionLiveNoteRecord | undefined {
   if (!VISIBLE_NOTE_KINDS.has(kind)) return undefined;
-  const note = parseLivecodeNote({kind, data: payload});
+  const note = parseAmphionLiveNote({kind, data: payload});
   if (note === undefined) {
     return {
       commandId: `legacy-${event.seq}`,
@@ -96,7 +96,7 @@ function legacyNoteRecord(
  * events fold directly; the original `livecode/<kind>` and bare `plugin:livecode`
  * rows fold only when the durable event is marked ignorable.
  */
-function legacyRecord(event: DshAnyEvent): LivecodeNoteRecord | undefined {
+function legacyRecord(event: DshAnyEvent): AmphionLiveNoteRecord | undefined {
   const ignorable = (event as {ignorable?: boolean}).ignorable === true;
   if (event.type.startsWith(LEGACY_PLUGIN_PREFIX)) {
     return legacyNoteRecord(event, event.type.slice(LEGACY_PLUGIN_PREFIX.length), event.data);
@@ -115,7 +115,7 @@ function legacyRecord(event: DshAnyEvent): LivecodeNoteRecord | undefined {
 
 /** The exact serialized size of one page as it goes on the wire. */
 function pageBytes(
-  records: readonly LivecodeNoteRecord[],
+  records: readonly AmphionLiveNoteRecord[],
   throughSeq: number,
   beforeSeq: number | undefined,
   complete: boolean
@@ -137,13 +137,13 @@ function pageBytes(
  * live coverage) and at or after `beforeSeq` (exclusive paging cursor) are
  * skipped. Empty history reports throughSeq -1 — never the last page's seq.
  */
-export function foldLivecodeHistory(
+export function foldAmphionLiveHistory(
   events: readonly DshAnyEvent[],
-  request: LivecodeHistoryRequest
-): LivecodeHistoryPage {
+  request: AmphionLiveHistoryRequest
+): AmphionLiveHistoryPage {
   const limit = Math.min(
-    Math.max(Math.trunc(request.limit ?? LIVECODE_HISTORY_DEFAULT_LIMIT), 1),
-    LIVECODE_HISTORY_MAX_LIMIT
+    Math.max(Math.trunc(request.limit ?? AMPHIONLIVE_HISTORY_DEFAULT_LIMIT), 1),
+    AMPHIONLIVE_HISTORY_MAX_LIMIT
   );
   const through =
     request.throughSeq !== undefined
@@ -155,7 +155,7 @@ export function foldLivecodeHistory(
     return {records: [], throughSeq: through === -1 ? -1 : through, complete: true};
   }
   const names = new Map<string, string | undefined>();
-  const candidates: LivecodeNoteRecord[] = [];
+  const candidates: AmphionLiveNoteRecord[] = [];
   for (const event of events) {
     if (event.seq > through) break;
     if (request.beforeSeq !== undefined && event.seq >= request.beforeSeq) continue;
@@ -177,19 +177,19 @@ export function foldLivecodeHistory(
     const legacy = legacyRecord(event);
     if (legacy !== undefined) candidates.push(legacy);
   }
-  const page: LivecodeNoteRecord[] = [];
+  const page: AmphionLiveNoteRecord[] = [];
   let exhausted = candidates.length;
   for (let index = candidates.length - 1; index >= 0 && page.length < limit; index--) {
     let record = candidates[index];
     let bytes = utf8Bytes(JSON.stringify(record));
-    if (bytes > LIVECODE_RECORD_MAX_BYTES) {
+    if (bytes > AMPHIONLIVE_RECORD_MAX_BYTES) {
       record = oversizedRecord(record, bytes);
       bytes = utf8Bytes(JSON.stringify(record));
     }
     const projected = pageBytes([record, ...page], through, record.seq, false);
-    if (projected > LIVECODE_PAGE_MAX_BYTES && page.length > 0) break;
-    if (projected > LIVECODE_PAGE_MAX_BYTES) {
-      record = oversizedRecord(record, Math.max(bytes, LIVECODE_PAGE_MAX_BYTES));
+    if (projected > AMPHIONLIVE_PAGE_MAX_BYTES && page.length > 0) break;
+    if (projected > AMPHIONLIVE_PAGE_MAX_BYTES) {
+      record = oversizedRecord(record, Math.max(bytes, AMPHIONLIVE_PAGE_MAX_BYTES));
     }
     page.unshift(record);
     exhausted = index;

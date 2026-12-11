@@ -1,4 +1,4 @@
-import type {LivecodeClientVoice, VoiceClientSnapshot} from './data.js';
+import type {AmphionLiveClientVoice, VoiceClientSnapshot} from './data.js';
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 
@@ -28,7 +28,7 @@ export function pushToTalkHint(snapshot: VoiceClientSnapshot, t: Translate): str
 
 /** Captures only the configured function key; ordinary typing and IME stay intact. */
 export function installPushToTalk(
-  voice: LivecodeClientVoice,
+  voice: AmphionLiveClientVoice,
   doc: Document,
   win: Window
 ): () => void {

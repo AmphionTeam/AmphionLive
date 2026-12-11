@@ -2,9 +2,13 @@ import type {DiagnosticLogger, HarnessUi} from '@amphionlive/core';
 import {failureReason} from '@amphionlive/core/host-support';
 import {detailsHint} from '@amphionlive/controller';
 import {text} from './messages.js';
-import {NotLiveCodeSessionError, listLiveCodeSessions, writeLiveCodeExport} from './export.js';
+import {
+  NotAmphionLiveSessionError,
+  listAmphionLiveSessions,
+  writeAmphionLiveExport,
+} from './export.js';
 import type {ModLink} from './link.js';
-import {liveCodeClaudeDir} from './session-log.js';
+import {amphionLiveClaudeDir} from './session-log.js';
 
 /** `/live export`: picks past sessions AmphionLive talked in and writes their logs. */
 export async function runExport(
@@ -12,9 +16,9 @@ export async function runExport(
   ui: HarnessUi,
   options: {dataDir?: string; exportDir?: string; log?: DiagnosticLogger} = {}
 ): Promise<void> {
-  let sessions: Awaited<ReturnType<typeof listLiveCodeSessions>>;
+  let sessions: Awaited<ReturnType<typeof listAmphionLiveSessions>>;
   try {
-    sessions = await listLiveCodeSessions(options.dataDir ?? liveCodeClaudeDir());
+    sessions = await listAmphionLiveSessions(options.dataDir ?? amphionLiveClaudeDir());
   } catch (error) {
     ui.notify(text('export.failed', {reason: failureReason(error)}), 'error');
     return;
@@ -49,9 +53,9 @@ export async function runExport(
   const failed: string[] = [];
   for (const session of chosen) {
     try {
-      written.push(await writeLiveCodeExport(session.path, options.exportDir));
+      written.push(await writeAmphionLiveExport(session.path, options.exportDir));
     } catch (error) {
-      if (error instanceof NotLiveCodeSessionError) {
+      if (error instanceof NotAmphionLiveSessionError) {
         skipped.push(session.id);
       } else {
         failed.push(session.id);

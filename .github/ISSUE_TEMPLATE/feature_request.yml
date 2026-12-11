@@ -1,11 +1,11 @@
 name: Feature request
-description: Propose something LiveCode should do.
+description: Propose something AmphionLive should do.
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        LiveCode is the voice interface between people and agent harnesses: Voice Coding plugins for the coding agent you already use, and HaaS for a team's own agent. Read [vision](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/project/vision.md) for what it is and will not do, and [decisions](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/project/decisions.md) for what was already decided.
+        AmphionLive is the voice interface between people and agent harnesses: Voice Coding plugins for the coding agent you already use, and HaaS for a team's own agent. Read [vision](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/project/vision.md) for what it is and will not do, and [decisions](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/project/decisions.md) for what was already decided.
   - type: textarea
     id: problem
     attributes:
@@ -17,7 +17,7 @@ body:
     id: proposal
     attributes:
       label: Proposal
-      description: What LiveCode should do. Describe what the user says, hears and sees.
+      description: What AmphionLive should do. Describe what the user says, hears and sees.
     validations:
       required: true
   - type: dropdown
@@ -53,7 +53,7 @@ body:
     id: alternatives
     attributes:
       label: Alternatives
-      description: Other ways to solve the problem, including doing it outside LiveCode, and why they fall short.
+      description: Other ways to solve the problem, including doing it outside AmphionLive, and why they fall short.
     validations:
       required: false
   - type: checkboxes
@@ -63,5 +63,5 @@ body:
       options:
         - label: The voice model would need no behavior that FlexiSLM was not trained on, or this says so above.
           required: false
-        - label: This does not need LiveCode to modify a host itself.
+        - label: This does not need AmphionLive to modify a host itself.
           required: false

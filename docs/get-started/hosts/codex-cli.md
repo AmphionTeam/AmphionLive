@@ -118,14 +118,14 @@ dialog.
 
 | What | Where | Override |
 | --- | --- | --- |
-| Settings, remembered switches, saved memories | `~/.config/livecode/`; a project's `.livecode.json` can hold the `frontend` | `LIVECODE_CONFIG` |
-| API keys | `~/.config/livecode/.env` (see below) | |
-| AmphionLive's data for Codex CLI | `$CODEX_HOME/livecode/`, by default `~/.codex/livecode/` | `LIVECODE_CODEX_DIR` |
+| Settings, remembered switches, saved memories | `~/.config/amphionlive/`; a project's `.amphionlive.json` can hold the `frontend` | `AMPHIONLIVE_CONFIG` |
+| API keys | `~/.config/amphionlive/.env` (see below) | |
+| AmphionLive's data for Codex CLI | `$CODEX_HOME/amphionlive/`, by default `~/.codex/amphionlive/` | `AMPHIONLIVE_CODEX_DIR` |
 | Session log: exchanges, voice log, hook events, diagnostics; from the first tool call | `sessions/<thread-id>.jsonl` in the data folder | Follows the data folder |
 | SessionStart hook input, written at every session start, never removed | `plugin/context/<session-id>.json` in the data folder | Follows the data folder |
 | Hook endpoint, removed at shutdown | `plugin/endpoints/<session-id>.json` in the data folder, and a socket in `$TMPDIR/lc-codex-*/` | Follows the data folder |
-| Recordings (internal) | `recordings/` in the data folder | `LIVECODE_RECORD_DIR` |
-| Exports (internal): `<thread-id>-<time>.json`, `.voice.jsonl` and `.agent.jsonl`, always both, never overwritten | `exports/` in the data folder | `LIVECODE_EXPORT_DIR` |
+| Recordings (internal) | `recordings/` in the data folder | `AMPHIONLIVE_RECORD_DIR` |
+| Exports (internal): `<thread-id>-<time>.json`, `.voice.jsonl` and `.agent.jsonl`, always both, never overwritten | `exports/` in the data folder | `AMPHIONLIVE_EXPORT_DIR` |
 | Codex CLI's rollout that an export reads | The transcript path Codex CLI gives the SessionStart hook | |
 
 `<session-id>` and `<thread-id>` are the same id, the one SessionStart hands over. File
@@ -136,7 +136,7 @@ Codex CLI passes the MCP server only basics such as `HOME` and `PATH` and the va
 `plugin/.mcp.json` names
 ([the list](../../reference/configuration.md#codex-cli-passes-only-listed-variables)). Keep a
 key under any other name, such as one a frontend's `apiKeyEnv` names, in
-`~/.config/livecode/.env`; a variable that does reach the server wins over the file.
+`~/.config/amphionlive/.env`; a variable that does reach the server wins over the file.
 `$live config apiKey` asks for the key in a form and refuses one typed after the command,
 so the key stays out of the conversation; without forms, edit the `.env` yourself.
 
@@ -174,7 +174,7 @@ them with private APIs.
   AmphionLive note to the context.
 - `export` covers only the current session, and fails when Codex CLI gave the hooks no
   rollout path.
-- Failure notices suggest `LIVECODE_LOG`, but diagnostics go to the session log as
+- Failure notices suggest `AMPHIONLIVE_LOG`, but diagnostics go to the session log as
   `diagnostic` entries.
 
 ## Verified on

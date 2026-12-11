@@ -61,7 +61,7 @@ Held-out, never a benchmark. It lives at `/F00120260003/flexislm_project/jiaqi/w
 | en / zh distractors | 20 / 15 | barge-ins with a second talker (TV, someone else) the model must ignore | simulated duplex sets, `test` split |
 | en / zh pauses | 15 / 10 | users pausing mid-turn (no false starts) and continuing | simulated |
 | backchannel | 15 | listener "mm-hm"s while the model talks (no false stops) | simulated |
-| real-world | 23 (46 turns) | LiveCode QA recordings: real microphones, real pauses; no barge-in labels | `livecode_realworld/raw`, 2026-10-22 |
+| real-world | 23 (46 turns) | AmphionLive QA recordings: real microphones, real pauses; no barge-in labels | `livecode_realworld/raw`, 2026-10-22 |
 
 The simulated sessions come from the training data's `test` split, which the run's own validation also holds out.
 `build_sim_set.py` (seed 20261116) rebuilt with the Duplex training code reproduces them. `build_realworld_set.py`
@@ -268,7 +268,7 @@ preset.
 | `analyze_tune.py` | every setting's turn-taking and yield scores from the traces |
 | `pick_settings.py` | the selection rule above |
 | `diag_misses.py` | per missed barge-in: late, gated, or the head never rose |
-| `build_sim_set.py`, `build_realworld_set.py` | rebuild the tune set (needs the Duplex training code / the LiveCode recordings) |
+| `build_sim_set.py`, `build_realworld_set.py` | rebuild the tune set (needs the Duplex training code / the AmphionLive recordings) |
 | `../amphionlive1/decode_presets.py` | the presets and the checkpoint-family detection |
 | `../amphionlive1/deferred_listening.py` | `advance_yield`, the decision both servers and the analyzer replay |
 

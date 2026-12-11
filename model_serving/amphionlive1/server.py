@@ -1,4 +1,4 @@
-"""Realtime FlexiSLM duplex over one WebSocket, for LiveCode's ``amphionlive-1`` frontend.
+"""Realtime FlexiSLM duplex over one WebSocket, for AmphionLive's ``amphionlive-1`` frontend.
 
 python -m amphionlive1.server --checkpoint /path/to/checkpoint [--port 8765]
 

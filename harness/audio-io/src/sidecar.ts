@@ -290,7 +290,7 @@ export class SidecarAudioEngine {
     // By line: a pipe chunk can end mid-line, and one can hold several lines.
     createInterface({input: child.stderr!, crlfDelay: Infinity}).on('line', line => {
       const detail = line.trim();
-      if (detail) this.log(`[livecode:audio] sidecar stderr: ${detail}`);
+      if (detail) this.log(`[amphionlive:audio] sidecar stderr: ${detail}`);
     });
     child.once('error', error => {
       this.handleChildExit(child, new Error(`Could not start audio engine: ${error.message}`));
@@ -366,7 +366,7 @@ export class SidecarAudioEngine {
     this.child = null;
     this.pending = Buffer.alloc(0);
     if (!this.closing) {
-      this.log(`[livecode:audio] ${error.message}`);
+      this.log(`[amphionlive:audio] ${error.message}`);
       this.emitTransport({type: 'state', state: 'closed'});
     }
     for (const callback of this.callbacks.values()) callback.reject(error);

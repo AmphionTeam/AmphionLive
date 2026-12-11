@@ -1,9 +1,10 @@
 /**
  * What `/live` says to the person, in English and Simplified Chinese. The language is read
- * with `uiLanguage` (`LIVECODE_LANGUAGE`, the user config's `language`, the system locale)
+ * with `uiLanguage` (`AMPHIONLIVE_LANGUAGE`, the user config's `language`, the system locale)
  * on first use and again at each `/live` action, so a changed setting applies without a
  * restart. Host views use `localized` with their own tables. Log lines stay English.
  */
+import {amphionLiveEnv} from '@amphionlive/core/local-config';
 import {translator} from '@amphionlive/core/locale';
 import type {Messages, UiLanguage} from '@amphionlive/core/locale';
 import {uiLanguage} from '@amphionlive/provider-realtime/config';
@@ -110,8 +111,8 @@ const en = {
   'developer.status': 'Show the voice frontend in use',
   'state.on': 'on',
   'state.off': 'off',
-  'details.logged': ' Details are in LIVECODE_LOG.',
-  'details.unset': ' Set LIVECODE_LOG to keep the details.',
+  'details.logged': ' Details are in AMPHIONLIVE_LOG.',
+  'details.unset': ' Set AMPHIONLIVE_LOG to keep the details.',
   'run.failed': 'AmphionLive {action} failed: {reason}',
   'stop.alreadyOff': 'AmphionLive voice is already off.',
   'start.hint':
@@ -193,7 +194,7 @@ const en = {
   'config.selectTitle': 'AmphionLive setting',
   'config.keySaved': 'AmphionLive · {name} saved to {path}',
   'config.projectRefused':
-    'AmphionLive · {key} in a project .livecode.json is refused at session start. Put it in ~/.config/livecode/config.json or set LIVECODE_TRUST_PROJECT_CONFIG=1',
+    'AmphionLive · {key} in a project .amphionlive.json is refused at session start. Put it in ~/.config/amphionlive/config.json or set AMPHIONLIVE_TRUST_PROJECT_CONFIG=1',
   'voice.invalidConfig': 'The voice frontend configuration is invalid; check it with {config}.',
   'voice.unknownCodex': 'Unknown voice {name}{choices}',
   'voice.choices': ' · choices: {list}',
@@ -298,8 +299,8 @@ export const CONTROLLER_MESSAGES: Messages<ControllerMessage> = {
     'developer.status': '查看正在使用的语音前端',
     'state.on': '开',
     'state.off': '关',
-    'details.logged': '详情见 LIVECODE_LOG。',
-    'details.unset': '设置 LIVECODE_LOG 可保留详情。',
+    'details.logged': '详情见 AMPHIONLIVE_LOG。',
+    'details.unset': '设置 AMPHIONLIVE_LOG 可保留详情。',
     'run.failed': 'AmphionLive {action} 失败：{reason}',
     'stop.alreadyOff': 'AmphionLive 语音已经关闭。',
     'start.hint': 'AmphionLive 正在聆听。{mute} 静音，{hangUp} 挂断，{setup} 修改设置。',
@@ -376,7 +377,7 @@ export const CONTROLLER_MESSAGES: Messages<ControllerMessage> = {
     'config.selectTitle': 'AmphionLive 设置项',
     'config.keySaved': 'AmphionLive · {name} 已保存到 {path}',
     'config.projectRefused':
-      'AmphionLive · 项目 .livecode.json 里的 {key} 会在开始会话时被拒绝。请写到 ~/.config/livecode/config.json，或设置 LIVECODE_TRUST_PROJECT_CONFIG=1',
+      'AmphionLive · 项目 .amphionlive.json 里的 {key} 会在开始会话时被拒绝。请写到 ~/.config/amphionlive/config.json，或设置 AMPHIONLIVE_TRUST_PROJECT_CONFIG=1',
     'voice.invalidConfig': '语音前端配置无效，请用 {config} 检查。',
     'voice.unknownCodex': '没有这个音色：{name}{choices}',
     'voice.choices': ' · 可选：{list}',
@@ -408,5 +409,5 @@ export const text = localized(CONTROLLER_MESSAGES);
 
 /** Appended to a failure notice whose details went to the diagnostic log, not the screen. */
 export function detailsHint(): string {
-  return text(process.env.LIVECODE_LOG ? 'details.logged' : 'details.unset');
+  return text(amphionLiveEnv('AMPHIONLIVE_LOG') ? 'details.logged' : 'details.unset');
 }

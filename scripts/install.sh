@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-click source install of AmphionLive (AmphionLive) on macOS arm64 and Linux x64.
+# One-click source install of AmphionLive on macOS arm64 and Linux x64.
 #
 #   ./scripts/install.sh [--host pi|claude|codex|dsh|web ...] [--voice codex|amphionlive-1]
 #                        [--mirror cn] [--dry-run] [--yes]
@@ -1070,7 +1070,6 @@ done
 # ---------------------------------------------------------------- voice model
 
 section "Voice model"
-CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}/livecode/config.json"
 if [[ "$VOICE" == codex ]]; then
   say "  gpt-live-1-codex (remote, OpenAI): needs the ChatGPT login you use for Codex."
   if $NEEDS_AGENT_HOST; then
@@ -1084,6 +1083,11 @@ if [[ "$VOICE" == codex ]]; then
   fi
 else
   say "  amphionlive-1 (remote, your GPU node): the model server is set up on that node, not here."
+  CONFIG="$(node --input-type=module -e '
+    import {pathToFileURL} from "node:url";
+    const config = await import(pathToFileURL(process.argv[1]).href);
+    console.log(config.explicitConfigPath() ?? config.userSettingsFile("config.json"));
+  ' "$REPO/harness/core/src/local-config.mjs")"
   current_provider=""
   if [[ -f "$CONFIG" ]]; then
     current_provider="$(node -p 'const f = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).frontend; f ? (f.provider || f.protocol || "openai-realtime") : ""' "$CONFIG" 2>/dev/null || echo '?')"

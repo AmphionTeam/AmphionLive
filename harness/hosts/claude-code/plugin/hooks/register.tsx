@@ -11,7 +11,7 @@
  */
 import {atom, read, update} from 'claude-code';
 import type {EngineInterface, Register} from 'claude-code';
-import type {LiveCodeDialogRequest} from '../types';
+import type {AmphionLiveDialogRequest} from '../types';
 import {matchModLanguage, modText, type ModLanguage, type ModMessage} from './messages';
 import {
   AUTOSTART_FILE,
@@ -31,7 +31,7 @@ import {
 const PLUGIN = 'amphionlive';
 const SAY_TOOL = 'say';
 const SAY_TOOL_ID = `mcp__${PLUGIN}__${SAY_TOOL}`;
-const DIALOG_PANE = 'livecode-dialog';
+const DIALOG_PANE = 'amphionlive-dialog';
 /** Streaming chunks are sent in batches at most this often. */
 const CHUNK_FLUSH_MS = 100;
 /** How long the host has to announce its socket. */
@@ -46,11 +46,13 @@ function t(key: ModMessage, params: Record<string, string | number> = {}): strin
   return modText(language, key, {reinstall: modText(language, 'reinstall'), ...params});
 }
 
-/** `LIVECODE_LANGUAGE`, then the POSIX locale variables; the host also reads the config file. */
+/** `AMPHIONLIVE_LANGUAGE`, then the POSIX locale variables; the host also reads the config file. */
 async function environmentLanguage($: EngineInterface): Promise<ModLanguage> {
   // The engine lists what a module reads, so each name is spelled out.
   return (
-    matchModLanguage(await $.env.get('LIVECODE_LANGUAGE')) ??
+    matchModLanguage(
+      (await $.env.get('AMPHIONLIVE_LANGUAGE')) ?? (await $.env.get('LIVECODE_LANGUAGE'))
+    ) ??
     matchModLanguage(await $.env.get('LC_ALL')) ??
     matchModLanguage(await $.env.get('LC_MESSAGES')) ??
     matchModLanguage(await $.env.get('LANG')) ??
@@ -82,7 +84,7 @@ const SAY_DESCRIPTION =
   'Use kind "remind" for a reminder the user asked for, and "report" for a short update on long-running work. ' +
   'Keep the message to one or two plain sentences that work when heard.';
 
-type DialogRequest = LiveCodeDialogRequest;
+type DialogRequest = AmphionLiveDialogRequest;
 
 /** What a dismissed dialog answers, per kind. */
 function dismissed(request: DialogRequest): unknown {
@@ -170,7 +172,7 @@ async function post($: EngineInterface, event: ModEvent, to?: string): Promise<M
   const path = to ?? socket ?? (await whenReady());
   if (!path) return {};
   try {
-    const response = await $.http.fetch('http://livecode/event', {
+    const response = await $.http.fetch('http://amphionlive/event', {
       method: 'POST',
       headers: {'content-type': 'application/json'},
       body: JSON.stringify(event),
@@ -240,7 +242,7 @@ async function runHost($: EngineInterface, argv: string[], cwd: string): Promise
     const child = $.process.spawn({argv, cwd});
     reading: for await (const {stream, text} of child) {
       if (stream === 'stderr') {
-        $.ui.log(`livecode-host: ${text.trimEnd()}`, {to: 'debug'});
+        $.ui.log(`amphionlive-host: ${text.trimEnd()}`, {to: 'debug'});
         continue;
       }
       buffered += text;
@@ -292,7 +294,7 @@ async function handleLine($: EngineInterface, line: string): Promise<void> {
   try {
     message = JSON.parse(line) as HostMessage;
   } catch {
-    $.ui.log(`livecode-host: ${line}`, {to: 'debug'});
+    $.ui.log(`amphionlive-host: ${line}`, {to: 'debug'});
     return;
   }
   try {
@@ -548,11 +550,15 @@ async function releasePane($: EngineInterface): Promise<void> {
  * there while remembered switches need it from the start of a session.
  */
 async function dataDir($: EngineInterface): Promise<string | undefined> {
-  const named = await $.env.get('LIVECODE_CLAUDE_DIR');
+  const named =
+    (await $.env.get('AMPHIONLIVE_CLAUDE_DIR')) ?? (await $.env.get('LIVECODE_CLAUDE_DIR'));
   if (named) return named;
   // USERPROFILE first: it is Node's home on Windows, where HOME may be set as well.
   const home = (await $.env.get('USERPROFILE')) || (await $.env.get('HOME'));
-  return home ? `${home}/.claude/livecode` : undefined;
+  if (!home) return undefined;
+  const current = `${home}/.claude/amphionlive`;
+  const legacy = `${home}/.claude/livecode`;
+  return !(await $.fs.exists(current)) && (await $.fs.exists(legacy)) ? legacy : current;
 }
 
 export const register: Register = on => {
@@ -588,9 +594,13 @@ export const register: Register = on => {
     // The npm package carries the host in the plugin's own dist/; a checkout builds it beside.
     const packaged = `${$.plugin.root}/dist/host.js`;
     const host =
+      (await $.env.get('AMPHIONLIVE_CLAUDE_HOST')) ??
       (await $.env.get('LIVECODE_CLAUDE_HOST')) ??
       ((await $.fs.exists(packaged)) ? packaged : `${$.plugin.root}/../dist/src/host.js`);
-    const node = (await $.env.get('LIVECODE_CLAUDE_NODE')) ?? 'node';
+    const node =
+      (await $.env.get('AMPHIONLIVE_CLAUDE_NODE')) ??
+      (await $.env.get('LIVECODE_CLAUDE_NODE')) ??
+      'node';
     hostCommand = {argv: [node, host], cwd: e.cwd};
     hostIncompatible = false;
     // The host starts with the first `/live`, or now when remembered agent

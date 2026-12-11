@@ -44,7 +44,7 @@ purpose.
   miss; above the prompt it sits with the conversation, as the project lead asked.
 - **Evidence:** #85 (`82584d6`); the `AbovePrompt` hook in
   `harness/hosts/claude-code/plugin/hooks/register.tsx`;
-  `harness/hosts/claude-code/plugin/tests/livecode.test.ts`.
+  `harness/hosts/claude-code/plugin/tests/amphionlive.test.ts`.
 
 ## 2026-12-05: A delegation carries only the voice turns the agent has not seen
 
@@ -62,7 +62,7 @@ purpose.
 ## 2026-11-27: One interface language setting for every host, English and Chinese
 
 - **Decision:** Every interface people see offers English and Simplified Chinese, chosen by
-  one rule: `LIVECODE_LANGUAGE`, else the user config's `language`, else the system locale,
+  one rule: `AMPHIONLIVE_LANGUAGE`, else the user config's `language`, else the system locale,
   else English. The browser client adds a header switch kept in the browser. Text a model
   reads, logs and saved history stay English.
 - **Why:** The browser client and the DSH pet were Chinese only and `/live` English only, so
@@ -71,9 +71,9 @@ purpose.
 - **Evidence:** [interface-language.md](../design/interface-language.md),
   `harness/core/src/locale.ts`, `tests/locale.test.ts`.
 
-## 2026-11-06: `amphion-liveCode` is developed apart from `main`
+## 2026-11-06: The Amphion distribution is developed apart from `main`
 
-- **Decision:** The Amphion distribution, branch `amphion-liveCode` (a hosted gateway with
+- **Decision:** The separate Amphion distribution (a hosted gateway with
   its deployment material, a remote executor in `packages/enterprise`, and extension
   points), does not merge back into `main`. `main` adds no seam, plan step or exit
   criterion for it; a fix found there comes to `main` as its own pull request.
@@ -92,7 +92,7 @@ purpose.
 - **Why:** Both run the same `Orchestrator` over the same two seams and feed each other; a
   "coding first" ranking would have kept HaaS on branches indefinitely.
 - **Evidence:** [design/voice-platform.md](../design/voice-platform.md); the hosted gateway
-  and remote executor on `amphion-liveCode`; remote delegation #64; open voice API #67.
+  and remote executor in the separate Amphion distribution; remote delegation #64; open voice API #67.
 
 ## 2026-11-05: AmphionLive keeps the saved memories itself, for every host
 
@@ -171,7 +171,7 @@ purpose.
   request goes to the host's composer, one model completion outside the agent loop fixes
   transcription errors, the user's edits win, and **Enter** sends it. The configurable
   talk-key binding the same pull request first carried was reverted: push-to-talk stays
-  **F8** or `LIVECODE_PTT_KEY`.
+  **F8** or `AMPHIONLIVE_PTT_KEY`.
 - **Why:** A misheard coding request costs an agent turn and another to undo it, and a
   switch keeps the default flow; DSH, and later Codex CLI (#65), expose neither the
   composer nor a one-shot model call to plugins.
@@ -289,9 +289,9 @@ purpose.
 - **Decision:** A `frontend` section in the AmphionLive config chooses the voice frontend and
   its wire protocol (OpenAI, Azure or Qwen realtime), the ChatGPT voice login staying the
   default, and the audio engine gains a raw PCM transport for WebSocket frontends. An API
-  key goes in a `.env` beside the config, never the JSON, and a project's `.livecode.json`
+  key goes in a `.env` beside the config, never the JSON, and a project's `.amphionlive.json`
   cannot set the [endpoint fields](../reference/configuration.md#what-a-project-file-may-not-set)
-  unless the user sets `LIVECODE_TRUST_PROJECT_CONFIG=1`.
+  unless the user sets `AMPHIONLIVE_TRUST_PROJECT_CONFIG=1`.
 - **Why:** The Codex realtime endpoint is private and may change, so the voice model must be
   replaceable; a cloned repository must not choose where the user's key is sent.
 - **Evidence:** #50 (`261d174`); `83d8554`; `harness/provider/realtime/src/config.ts`

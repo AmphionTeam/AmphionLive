@@ -35,7 +35,7 @@ async fn main() -> Result<()> {
         }
     }
 
-    eprintln!("[livecode:audio] sidecar started");
+    eprintln!("[amphionlive:audio] sidecar started");
     let mut reader = tokio::io::stdin();
     let (outbound_tx, mut outbound_rx) = mpsc::unbounded_channel();
     let writer_task = tokio::spawn(async move {
@@ -63,7 +63,7 @@ async fn main() -> Result<()> {
             match request.command.as_str() {
                 "hello" if request.protocol == Some(PROTOCOL_VERSION) => {
                     hello_received = true;
-                    eprintln!("[livecode:audio] protocol handshake complete");
+                    eprintln!("[amphionlive:audio] protocol handshake complete");
                     Ok(Response::default())
                 }
                 "hello" => bail!("unsupported protocol version; expected {PROTOCOL_VERSION}"),
@@ -98,7 +98,7 @@ async fn main() -> Result<()> {
                             let greeting = message.get("greeting").and_then(|value| value.as_bool())
                                 == Some(true);
                             if let Err(error) = raw.push_base64(audio, greeting) {
-                                eprintln!("[livecode:audio] dropped raw audio chunk: {error:#}");
+                                eprintln!("[amphionlive:audio] dropped raw audio chunk: {error:#}");
                             }
                         } else {
                             bail!("raw audio mode only accepts audio.play messages");
@@ -180,7 +180,7 @@ async fn main() -> Result<()> {
                         (input, output, true)
                     };
                     eprintln!(
-                        "[livecode:audio] devices opened (input {} Hz, output {} Hz{})",
+                        "[amphionlive:audio] devices opened (input {} Hz, output {} Hz{})",
                         opened_input.sample_rate,
                         opened_output.sample_rate,
                         if processing { "" } else { ", virtual" }
@@ -266,7 +266,7 @@ async fn main() -> Result<()> {
                         (input, output, true)
                     };
                     eprintln!(
-                        "[livecode:audio] raw devices opened (input {} Hz, output {} Hz, {} channels{})",
+                        "[amphionlive:audio] raw devices opened (input {} Hz, output {} Hz, {} channels{})",
                         opened_input.sample_rate,
                         opened_output.sample_rate,
                         opened_output.channels,
@@ -298,7 +298,7 @@ async fn main() -> Result<()> {
                         .context("setAudioControls requires speakerSuppressed")?;
                     shared_audio.set_controls(microphone_muted, speaker_suppressed);
                     eprintln!(
-                        "[livecode:audio] controls updated (microphone muted: \
+                        "[amphionlive:audio] controls updated (microphone muted: \
                          {microphone_muted}, speaker suppressed: {speaker_suppressed})"
                     );
                     Ok(Response::default())
@@ -315,7 +315,7 @@ async fn main() -> Result<()> {
                     })
                 }
                 "close" => {
-                    eprintln!("[livecode:audio] closing audio session");
+                    eprintln!("[amphionlive:audio] closing audio session");
                     if let Some(mut active) = playout.take() {
                         active.stop().await;
                     }
@@ -329,7 +329,7 @@ async fn main() -> Result<()> {
                     if let Some(peer) = peer.as_ref() {
                         peer.close().await?;
                     }
-                    eprintln!("[livecode:audio] audio session closed");
+                    eprintln!("[amphionlive:audio] audio session closed");
                     Ok(Response::default())
                 }
                 command => bail!("unsupported request type: {command}"),
@@ -358,6 +358,6 @@ async fn main() -> Result<()> {
     writer_task
         .await
         .context("audio IPC writer task failed")??;
-    eprintln!("[livecode:audio] sidecar stopped");
+    eprintln!("[amphionlive:audio] sidecar stopped");
     Ok(())
 }

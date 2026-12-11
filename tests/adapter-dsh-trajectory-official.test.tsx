@@ -9,15 +9,15 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {join} from 'node:path';
 import {describe, expect, it} from 'vitest';
-import {livecodeTrajectoryDefinition} from '../harness/hosts/dsh/src/client/trajectory.js';
+import {amphionLiveTrajectoryDefinition} from '../harness/hosts/dsh/src/client/trajectory.js';
 import {
-  encodeLivecodeNote,
+  encodeAmphionLiveNote,
   exchangeNote,
   markNote,
   noticeNote,
   statusNote,
   transcriptNote,
-  type LivecodeNote,
+  type AmphionLiveNote,
 } from '../harness/hosts/dsh/src/notes.js';
 
 const rootRequire = createRequire(join(process.cwd(), 'package.json'));
@@ -109,7 +109,7 @@ function trajectoryCells(events: Json[]): Cell[] {
       inspectRequestPrompt: conversation.inspectRequestPrompt,
     },
   });
-  eventRegistry.register(livecodeTrajectoryDefinition);
+  eventRegistry.register(amphionLiveTrajectoryDefinition);
 
   const Assembler = conversation.ConversationNodeAssembler as new (
     events: Registry,
@@ -162,7 +162,7 @@ function recordedSession(): Json[] {
     push('command/run', {commandId, name, ...(args ? {args} : {}), source: {kind: 'user'}});
     push('command/done', {commandId, kind: 'success', text});
   };
-  const note = (value: LivecodeNote) => command('live-note', encodeLivecodeNote(value));
+  const note = (value: AmphionLiveNote) => command('live-note', encodeAmphionLiveNote(value));
   const message = (id: string, text: string, source: Json) =>
     push(
       'user/message',
@@ -173,7 +173,7 @@ function recordedSession(): Json[] {
   command('live', 'Voice set to maple.', 'voice');
   note(statusNote({state: 'connecting'}));
   note(markNote({kind: 'started', at: time, model: 'gpt-live-1-codex'}));
-  note(noticeNote('Recording this AmphionLive session to ~/.dsh/livecode-recordings', 'info'));
+  note(noticeNote('Recording this AmphionLive session to ~/.dsh/amphionlive-recordings', 'info'));
   command('live', 'AmphionLive voice on, recording this session as a dataset.', 'record');
   push('turn/start', {turn: 1});
   push('step/start', {turn: 1, step: 1});
@@ -286,7 +286,7 @@ describe('livecode rows in the released dsh rc.2 Trajectory', () => {
       [
         'context',
         'amphionlive-voice',
-        'AmphionLive info: Recording this AmphionLive session to ~/.dsh/livecode-recordings',
+        'AmphionLive info: Recording this AmphionLive session to ~/.dsh/amphionlive-recordings',
       ],
       ['user', 'user', 'Look at the README in this workspace'],
       ['context', 'amphionlive-voice', 'User: Look at the README in this workspace\nAmphionLive: On it.'],

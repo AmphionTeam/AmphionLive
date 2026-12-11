@@ -169,8 +169,8 @@ describe('serve.mjs', () => {
     const post = (path: string, headers: Record<string, string> = {}) => fetch(`${base}${path}`, {method: 'POST', body: '{}',
       headers: {'Content-Type': 'application/json', Origin: base, ...headers}});
     expect((await post('/control/workspaces/blank/reset')).status).toBe(401);
-    expect((await post('/control/workspaces/robot-yard/reset', {'X-LiveCode-Control': token})).status).toBe(404);
-    expect((await post('/control/workspaces/blank/reset', {'X-LiveCode-Control': token})).status).toBe(200);
+    expect((await post('/control/workspaces/robot-yard/reset', {'X-AmphionLive-Control': token})).status).toBe(404);
+    expect((await post('/control/workspaces/blank/reset', {'X-AmphionLive-Control': token})).status).toBe(200);
     expect(await fetch(`${preview}/blank/`).then(response => response.text())).toBe(starter);
     expect(await readdir(copy)).not.toContain('timer.js');
     const kept = await readdir(resolve(directory, 'home/AmphionLive/.reset'));
@@ -212,10 +212,10 @@ describe('serve.mjs', () => {
     const token = startup.match(/#control=([A-Za-z0-9_-]+)/)![1];
     expect(startup).toContain(`http://localhost:${port}/app/#control=${token}`);
     expect((await fetch(`${base}/control/session`)).status).toBe(401);
-    const ok = await fetch(`${base}/control/session`, {headers: {'X-LiveCode-Control': token}});
+    const ok = await fetch(`${base}/control/session`, {headers: {'X-AmphionLive-Control': token}});
     expect(ok.status).toBe(200);
     expect(await ok.json()).toMatchObject({ok: true});
-    const foreign = await fetch(`${base}/control/session`, {headers: {'X-LiveCode-Control': token, Origin: 'http://evil.example'}});
+    const foreign = await fetch(`${base}/control/session`, {headers: {'X-AmphionLive-Control': token, Origin: 'http://evil.example'}});
     expect(foreign.status).toBe(403);
   });
 
@@ -291,13 +291,13 @@ describe('serve.mjs following the front end saved in 本机配置', () => {
     port = await freePort();
     // A hosted server, as Local setup saves it: the address in config.json, its SK in the .env beside it.
     home = await mkdtemp(resolve(tmpdir(), 'amphionlive-home-'));
-    await mkdir(resolve(home, '.config/livecode'), {recursive: true});
-    await writeFile(resolve(home, '.config/livecode/config.json'), JSON.stringify({frontend: {provider: 'amphionlive-1',
+    await mkdir(resolve(home, '.config/amphionlive'), {recursive: true});
+    await writeFile(resolve(home, '.config/amphionlive/config.json'), JSON.stringify({frontend: {provider: 'amphionlive-1',
       websocketUrl: `ws://127.0.0.1:${model.port}/v1/realtime?model=flexislm`}}));
-    await writeFile(resolve(home, '.config/livecode/.env'), 'LIVECODE_REALTIME_API_KEY=lck_test_key\n');
+    await writeFile(resolve(home, '.config/amphionlive/.env'), 'AMPHIONLIVE_REALTIME_API_KEY=lck_test_key\n');
     const env = {...process.env, HOME: home};
     delete env.AMPHIONLIVE_MODEL_URL;
-    delete env.LIVECODE_REALTIME_API_KEY;
+    delete env.AMPHIONLIVE_REALTIME_API_KEY;
     child = spawn(process.execPath, [SERVE, '--port', String(port), '--no-open'], {env, stdio: ['ignore', 'pipe', 'inherit']});
     startup = String((await once(child.stdout!, 'data'))[0]);
   });
@@ -335,6 +335,6 @@ describe('serve.mjs following the front end saved in 本机配置', () => {
     await upgrade(port, [], 'x');
     expect(model.requests.at(-1)?.split('\r\n')[0]).toBe('GET /api/preview/voice HTTP/1.1');
     expect(model.requests.at(-1)).toContain('Authorization: Bearer test-fourhz-sk');
-    expect(await readFile(resolve(home, '.config/livecode/.env'), 'utf8')).toBe('LIVECODE_REALTIME_API_KEY=lck_test_key\n');
+    expect(await readFile(resolve(home, '.config/amphionlive/.env'), 'utf8')).toBe('AMPHIONLIVE_REALTIME_API_KEY=lck_test_key\n');
   });
 });

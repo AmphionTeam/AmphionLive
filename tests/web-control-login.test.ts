@@ -29,7 +29,7 @@ describe('control.mjs: sign-in state and the folder picker', () => {
   });
 
   function call(method: string, path: string, body: object = {}): Promise<{status: number; body: Record<string, unknown>}> {
-    const headers: Record<string, string> = {host: `localhost:${port}`, 'x-livecode-control': TOKEN};
+    const headers: Record<string, string> = {host: `localhost:${port}`, 'x-amphionlive-control': TOKEN};
     if (method !== 'GET') Object.assign(headers, {origin: `http://localhost:${port}`, 'content-type': 'application/json'});
     return new Promise((resolve, reject) => {
       const req = httpRequest({host: '127.0.0.1', port, method, path, headers}, res => {
@@ -62,7 +62,7 @@ describe('control.mjs: sign-in state and the folder picker', () => {
 
   it('reports a waiting sign-in and the account, never its token', async () => {
     expect((await call('GET', '/control/login')).body).toMatchObject({ok: true, pending: null, account: null});
-    const dir = join(home, '.config', 'livecode');
+    const dir = join(home, '.config', 'amphionlive');
     await mkdir(dir, {recursive: true});
     await writeFile(join(dir, 'login-pending.json'), JSON.stringify({server: 'https://gw', user_code: 'ABCD-EFGH',
       verification_uri: 'https://gw/app/device', client_name: 'Pi', expires: Date.now() + 60_000, pid: 1}));

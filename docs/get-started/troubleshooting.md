@@ -80,7 +80,7 @@ For the default frontend, the ChatGPT voice login
 | `The selected microphone is no longer available; using the system default microphone.` (or speaker) | The device picked with `/live devices` is gone, so the system default is used. Pick another while voice is off. |
 | `AmphionLive: audio device lost, reconnecting...` | A device failed mid-session, for example unplugged headphones. AmphionLive reopens the devices up to 3 times, 500 ms apart; without devices picked in `/live devices`, voice moves to the new system default. |
 | The session ends with `Audio unavailable` | Reopening failed 3 times, or the session was being recorded (a recorded session ends instead of reopening). Run the [audio check](install.md#5-check-your-audio-optional) and start again. |
-| `Audio engine exited with code 1` as voice starts | The sidecar stopped at startup, for example on an invalid `LIVECODE_AEC_DELAY_MS`. The hosts do not show its messages; run the audio check with the same environment to see them. |
+| `Audio engine exited with code 1` as voice starts | The sidecar stopped at startup, for example on an invalid `AMPHIONLIVE_AEC_DELAY_MS`. The hosts do not show its messages; run the audio check with the same environment to see them. |
 | The voice model hears what the computer plays | The microphone is a PulseAudio monitor source, marked "(what a speaker plays, not a microphone)" in the device list. Pick a real microphone with `/live devices`. |
 | The voice ignores you | The status shows `mic muted` (run `/live unmute`) or a talk hint such as `hold F8 to talk` or `/live talk to talk`: push-to-talk is on ([switches.md](../user-guide/switches.md#push-to-talk)). |
 | AmphionLive interrupts itself or answers its own voice on speakers | Use headphones, or [calibrate the echo delay](#calibrate-the-echo-delay). |
@@ -104,19 +104,19 @@ delay, starting from 50 ms ([audio-engine.md](../architecture/audio-engine.md#ec
 **Check.** Run the audio check ([install.md, step 5](install.md#5-check-your-audio-optional)
 or [from-source.md, step 6](from-source.md#6-check-your-audio-optional-no-account-needed))
 on those speakers and click **Start diagnostic**. Each move of 25 ms or more prints a line
-such as `[livecode:audio] echo delay now 300 ms (playout queue …, output …, input …, capture …)`;
+such as `[amphionlive:audio] echo delay now 300 ms (playout queue …, output …, input …, capture …)`;
 none means it stayed near 50 ms.
 
-**Fix.** Start the host with that value as a fixed `LIVECODE_AEC_DELAY_MS`: a whole number
+**Fix.** Start the host with that value as a fixed `AMPHIONLIVE_AEC_DELAY_MS`: a whole number
 of milliseconds from 0 to 500 (any other value stops the sidecar at startup, and voice fails
 with `Audio engine exited with code 1`). Claude Code and Codex CLI take it from their shell
 the same way; DSH needs it in the app's environment. Talk over the voice on speakers; if it
 still cuts itself off, try 50 ms more or less.
 
 ```bash
-LIVECODE_AEC_DELAY_MS=300 pi
-LIVECODE_AEC_DELAY_MS=300 node audio-engine-doctor.mjs <sidecar path>   # check: no "echo delay now" lines, or the sidecar's error
-LIVECODE_AEC_DELAY_MS=300 pnpm audio:doctor <sidecar path>              # the same check in a checkout
+AMPHIONLIVE_AEC_DELAY_MS=300 pi
+AMPHIONLIVE_AEC_DELAY_MS=300 node audio-engine-doctor.mjs <sidecar path>   # check: no "echo delay now" lines, or the sidecar's error
+AMPHIONLIVE_AEC_DELAY_MS=300 pnpm audio:doctor <sidecar path>              # the same check in a checkout
 ```
 
 ## Voice frontend configuration
@@ -127,11 +127,11 @@ key and the lookup order are in [configuration.md](../reference/configuration.md
 | Symptom | Fix |
 | --- | --- |
 | `/live status` prints `AmphionLive · Frontend configuration is invalid: <reason>` | Fix what the reason names; the rows below give the common ones. |
-| `Cannot read AmphionLive JSON configuration: <path>` | The file is missing or not valid JSON. A file `LIVECODE_CONFIG` names must exist: AmphionLive does not fall back to another. |
+| `Cannot read AmphionLive JSON configuration: <path>` | The file is missing or not valid JSON. A file `AMPHIONLIVE_CONFIG` names must exist: AmphionLive does not fall back to another. |
 | `Unknown AmphionLive configuration field: <key>` or `Unknown configuration field: <section>.<field>` | A misspelled or unsupported key; remove or correct it. 0.1.0 reports this for the `draft` section and for `switches.draft`, which `/live remember` in a source install writes; remove both. |
 | `frontend.provider must be one of …` | Use one of the names listed in the message. |
 | `Realtime API key is missing. Set <VARIABLE>.` | Set that variable, or run `/live config apiKey` (Codex CLI: `$live config apiKey`), which writes it to the `.env` beside the configuration. |
-| `<path>/.livecode.json sets baseUrl, … which decide where your API key is sent. …` | A project configuration may not choose where your key goes. Move those fields to `~/.config/livecode/config.json`, point `LIVECODE_CONFIG` at the file, or set `LIVECODE_TRUST_PROJECT_CONFIG=1` if you trust the project. |
+| `<path>/.amphionlive.json sets baseUrl, … which decide where your API key is sent. …` | A project configuration may not choose where your key goes. Move those fields to `~/.config/amphionlive/config.json`, point `AMPHIONLIVE_CONFIG` at the file, or set `AMPHIONLIVE_TRUST_PROJECT_CONFIG=1` if you trust the project. |
 | `frontend.websocketUrl must be a ws(s) URL without embedded credentials` or `frontend.baseUrl must be an HTTP(S) URL without embedded credentials` | Use a `ws://`, `wss://`, `http://` or `https://` URL with no user name or password. |
 | `frontend.websocketUrl is required for the qwen-audio-realtime protocol` | Add `frontend.websocketUrl`. |
 | (internal) `amphionlive-1 needs frontend.websocketUrl`, `FlexiSLM server refused the session: <reason>`, or `voice did not start within 40 s` with a FlexiSLM frontend | Point `frontend.websocketUrl` at a running `flexislm_serve` that accepts the session. |
@@ -142,7 +142,7 @@ key and the lookup order are in [configuration.md](../reference/configuration.md
 | Symptom | Fix |
 | --- | --- |
 | `/live` is an unknown command | AmphionLive is not loaded: `pi list` must list it. Install it ([install.md, step 4](install.md#pi) or [from-source.md, step 7](from-source.md#pi)) and restart Pi. |
-| **F8** does not reach Pi, because the terminal or the desktop takes it | Start Pi with another talk key, as a Pi key id: `LIVECODE_PTT_KEY=f9 pi`. The status line names the key. |
+| **F8** does not reach Pi, because the terminal or the desktop takes it | Start Pi with another talk key, as a Pi key id: `AMPHIONLIVE_PTT_KEY=f9 pi`. The status line names the key. |
 
 ## Claude Code
 
@@ -150,7 +150,7 @@ key and the lookup order are in [configuration.md](../reference/configuration.md
 | --- | --- |
 | `/live` is an unknown command | AmphionLive is not loaded. From source, `claude plugin list` must list `amphionlive@amphionlive` as enabled ([from-source.md, step 7](from-source.md#claude-code)); restart Claude Code after installing it. With the published package, Claude Code must start with `--plugin-dir` or `CLAUDE_CODE_PLUGIN_DIRS` naming a folder that contains `.claude-plugin/plugin.json`. |
 | `AmphionLive: the voice host is slow to start; /live waits for it.` or `AmphionLive: the voice host is still starting; try again in a moment.` | AmphionLive's host process did not announce itself within 20 s. Wait a moment and run `/live` again. |
-| `AmphionLive: the voice host could not start: <reason>. Update amphionlive-claude (…) and restart Claude Code.` | The reason names the cause. The host runs on the `node` on Claude Code's `PATH` (`LIVECODE_CLAUDE_NODE` names another), which must be Node.js 22.19 or newer. In a checkout, run `pnpm build` so `harness/hosts/claude-code/dist/src/host.js` exists; with the published package, install it again. Then restart Claude Code. |
+| `AmphionLive: the voice host could not start: <reason>. Update amphionlive-claude (…) and restart Claude Code.` | The reason names the cause. The host runs on the `node` on Claude Code's `PATH` (`AMPHIONLIVE_CLAUDE_NODE` names another), which must be Node.js 22.19 or newer. In a checkout, run `pnpm build` so `harness/hosts/claude-code/dist/src/host.js` exists; with the published package, install it again. Then restart Claude Code. |
 | `AmphionLive: the voice host speaks protocol <n>, this mod <m>. …` | The plugin folder and the host come from different versions. Update or rebuild both and restart Claude Code; no other host starts in that session. |
 | 0.1.0: `AmphionLive: the voice host is not running.` | The host failed to start, and 0.1.0 gives no reason. Start Claude Code with `--debug-file <path>` and look for `livecode-host:` and `livecode:` lines in that file. |
 
@@ -163,7 +163,7 @@ key and the lookup order are in [configuration.md](../reference/configuration.md
 | `amphionlive-codex`, `amphionlive-codex-host` or `amphionlive-codex-hook` is not found | They are not on `PATH`. Run `pnpm --dir harness/hosts/codex-cli link --global` in the checkout (after `pnpm setup` if pnpm asks), then check with `which amphionlive-codex-host amphionlive-codex-hook`. |
 | `Saved draft mode requires composer access. Run the AmphionLive action "draft off" first.` | Draft mode was remembered in Pi or Claude Code, and Pi, Claude Code and Codex CLI share the remembered switches. Run `$live draft off`; this turns draft mode off for the other hosts too. |
 | `this Codex client cannot open MCP setting dialogs. Name what you want instead, such as "ptt on" or "config voice marin"; devices stay the system default.` | Name the setting and value in your request instead of opening a dialog. |
-| `Realtime API key is missing` although the variable is set in your shell | Codex CLI passes the MCP server only the variables in [configuration.md](../reference/configuration.md#codex-cli-passes-only-listed-variables). Keep any other key in `~/.config/livecode/.env` or save it with `$live config apiKey`. |
+| `Realtime API key is missing` although the variable is set in your shell | Codex CLI passes the MCP server only the variables in [configuration.md](../reference/configuration.md#codex-cli-passes-only-listed-variables). Keep any other key in `~/.config/amphionlive/.env` or save it with `$live config apiKey`. |
 | A message says `/live start` | In Codex CLI the same action is `$live start`. |
 
 ## DSH
@@ -173,10 +173,10 @@ key and the lookup order are in [configuration.md](../reference/configuration.md
 | No AmphionLive microphone button in the message box and no `/live` | See [AmphionLive does not load in DSH](#amphionlive-does-not-load-in-dsh). |
 | No desktop pet, with `Electron runtime missing and its download failed (<code>); run: node <path>/install.js` | The first-start download of Electron's runtime failed. Run the printed command with network access, then restart DSH. In a checkout, `pnpm --filter amphionlive-dsh exec install-electron` does the same. |
 | 0.1.0: no desktop pet, with `Electron runtime missing; run the Electron installer first` or an error about `electron/path.txt` | 0.1.0 never downloads the runtime. Run Electron's installer as in [install.md, step 4](install.md#dsh). |
-| 0.1.0: AmphionLive does not load while `LIVECODE_PTT_KEY` is set | 0.1.0 accepts only an uppercase `F1` to `F12`; fix or unset it. A source install warns `[livecode] LIVECODE_PTT_KEY=… is not a function key F1–F12; using F8.` and keeps **F8**. |
+| 0.1.0: AmphionLive does not load while `AMPHIONLIVE_PTT_KEY` is set | 0.1.0 accepts only an uppercase `F1` to `F12`; fix or unset it. A source install warns `[amphionlive] AMPHIONLIVE_PTT_KEY=… is not a function key F1–F12; using F8.` and keeps **F8**. |
 | `Stop AmphionLive voice before picking devices.` | Stop voice, pick the devices, then start voice again. |
 | The device or voice choice is gone after a restart | DSH keeps them in memory only. Pick them again. |
-| `CODEX_HOME`, `LIVECODE_LOG` or `LIVECODE_AEC_DELAY_MS` has no effect | DSH reads them from its own environment, which lacks your terminal's when DSH starts from Finder or a launcher. Make them visible to the DSH app. |
+| `CODEX_HOME`, `AMPHIONLIVE_LOG` or `AMPHIONLIVE_AEC_DELAY_MS` has no effect | DSH reads them from its own environment, which lacks your terminal's when DSH starts from Finder or a launcher. Make them visible to the DSH app. |
 
 ### AmphionLive does not load in DSH
 
@@ -207,29 +207,29 @@ recordings and exports are in
 
 ### Keep a diagnostics log
 
-Set `LIVECODE_LOG` to a file path before the host starts, in the shell that starts Pi or
+Set `AMPHIONLIVE_LOG` to a file path before the host starts, in the shell that starts Pi or
 Claude Code (AmphionLive's host inherits it) or in the DSH app's environment. AmphionLive reads it
 once, when it loads, and gives each line an ISO timestamp. Codex CLI does not use it:
 diagnostics go to the session log, `sessions/<thread id>.jsonl` under
-`$CODEX_HOME/livecode/` (or `LIVECODE_CODEX_DIR`), as `"type":"diagnostic"` entries.
+`$CODEX_HOME/amphionlive/` (or `AMPHIONLIVE_CODEX_DIR`), as `"type":"diagnostic"` entries.
 
 ```bash
-LIVECODE_LOG="$HOME/livecode.log" pi
+AMPHIONLIVE_LOG="$HOME/amphionlive.log" pi
 ```
 
-Check: after starting voice once, `tail "$HOME/livecode.log"` shows `[livecode:core]` lines,
-and `[livecode:codex]` lines with the ChatGPT voice login. The log holds what you and the
+Check: after starting voice once, `tail "$HOME/amphionlive.log"` shows `[amphionlive:core]` lines,
+and `[amphionlive:codex]` lines with the ChatGPT voice login. The log holds what you and the
 voice model said (turn transcripts and each delegation's text), so treat it as private.
-Export failures end with `Set LIVECODE_LOG to keep the details.`, or
-`Details are in LIVECODE_LOG.` when it is set.
+Export failures end with `Set AMPHIONLIVE_LOG to keep the details.`, or
+`Details are in AMPHIONLIVE_LOG.` when it is set.
 
 ### Log tags
 
 | Tag | Comes from | Where it shows |
 | --- | --- | --- |
-| `[livecode:core]` | the session in core: talk mode, turns, delegations, audio recovery, why the session ended | `LIVECODE_LOG`; the Codex CLI session log |
-| `[livecode:codex]` | the ChatGPT voice frontend: `posting WebRTC offer`, `WebRTC answer applied; waiting for session.started`, `session.started received`, `WebRTC peer never connected (last transport state: …)`, `call setup failed (HTTP <status>)`, `session closed by the server…` | `LIVECODE_LOG`; the Codex CLI session log |
-| no tag | the controller, such as `/live <action> failed: <reason>` | `LIVECODE_LOG`; the Codex CLI session log |
-| `[livecode:audio]` | the sidecar: startup, echo delay, device errors | only the terminal of the audio check; the hosts do not keep the sidecar's messages |
-| `[livecode]` | DSH warnings, such as an unusable `LIVECODE_PTT_KEY` | the console output of the DSH process |
-| `livecode-host:` and `livecode:` | Claude Code: the host's error output and its start and exit | Claude Code's debug log (`claude --debug-file <path>`) |
+| `[amphionlive:core]` | the session in core: talk mode, turns, delegations, audio recovery, why the session ended | `AMPHIONLIVE_LOG`; the Codex CLI session log |
+| `[amphionlive:codex]` | the ChatGPT voice frontend: `posting WebRTC offer`, `WebRTC answer applied; waiting for session.started`, `session.started received`, `WebRTC peer never connected (last transport state: …)`, `call setup failed (HTTP <status>)`, `session closed by the server…` | `AMPHIONLIVE_LOG`; the Codex CLI session log |
+| no tag | the controller, such as `/live <action> failed: <reason>` | `AMPHIONLIVE_LOG`; the Codex CLI session log |
+| `[amphionlive:audio]` | the sidecar: startup, echo delay, device errors | only the terminal of the audio check; the hosts do not keep the sidecar's messages |
+| `[amphionlive]` | DSH warnings, such as an unusable `AMPHIONLIVE_PTT_KEY` | the console output of the DSH process |
+| `amphionlive-host:` and `amphionlive:` | Claude Code: the host's error output and its start and exit | Claude Code's debug log (`claude --debug-file <path>`) |

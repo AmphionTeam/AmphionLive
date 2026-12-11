@@ -9,11 +9,11 @@
  */
 import {useLayoutEffect, useRef, useState, type ReactElement} from 'react';
 import {showComposerPlaceholder} from './composer-placeholder.js';
-import type {LivecodeClientVoice, VoiceClientSnapshot} from './data.js';
+import type {AmphionLiveClientVoice, VoiceClientSnapshot} from './data.js';
 import {pushToTalkHint} from './push-to-talk.js';
 
 export type VoiceControls = Pick<
-  LivecodeClientVoice['controls'],
+  AmphionLiveClientVoice['controls'],
   'start' | 'stop' | 'setTalkMode' | 'returnToOwner'
 >;
 
@@ -127,7 +127,7 @@ export function MicButton({
     <button
       ref={button}
       type="button"
-      className={`livecode-mic livecode-mic-${tone}`}
+      className={`amphionlive-mic amphionlive-mic-${tone}`}
       data-live={live || undefined}
       disabled={
         locked === true || action === null || (!cancellable && (busy || snapshot.controlPending))

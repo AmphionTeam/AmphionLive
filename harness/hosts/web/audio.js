@@ -79,7 +79,7 @@ export class AudioIO {
     await ctx.resume().catch(() => undefined);
 
     this.source = ctx.createMediaStreamSource(this.stream);
-    this.capture = new AudioWorkletNode(ctx, 'livecode-capture', {
+    this.capture = new AudioWorkletNode(ctx, 'amphionlive-capture', {
       numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit',
     });
     this.sink = ctx.createGain();
@@ -93,7 +93,7 @@ export class AudioIO {
       else if (data.type === 'level') this.onLevel(data.rms);
     };
 
-    this.playback = new AudioWorkletNode(ctx, 'livecode-playback', {
+    this.playback = new AudioWorkletNode(ctx, 'amphionlive-playback', {
       numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1],
     });
     this.playback.connect(ctx.destination);

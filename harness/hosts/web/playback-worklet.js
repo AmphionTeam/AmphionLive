@@ -155,4 +155,4 @@ class PlaybackProcessor extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor('livecode-playback', PlaybackProcessor);
+registerProcessor('amphionlive-playback', PlaybackProcessor);

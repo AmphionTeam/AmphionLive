@@ -4,7 +4,7 @@
  *
  *   GET  /control/session                   -> {ok, configPath, platform}            checks the token
  *   GET  /control/config                    -> {ok, path, exists, frontend, apiKey: {env, set}, invalid?}
- *   PUT  /control/config {frontend|null, apiKey?, language?}  writes ~/.config/livecode/config.json (and the key to .env;
+ *   PUT  /control/config {frontend|null, apiKey?, language?}  writes ~/.config/amphionlive/config.json (and the key to .env;
  *                                           apiKey null removes it)
  *   PUT  /control/web-model {websocketUrl, apiKey?|null}  the AmphionLive server this page uses (private local settings).
  *                                           Local setup can also update the terminal hosts and their .env.
@@ -18,7 +18,7 @@
  *   GET  /control/updates                   -> {ok, repo, packages: [{host, package, installed, latest, update}]}
  *   POST /control/hosts/<pi|claude|dsh>/update  updates the published AmphionLive package of that host to the newest version
  *   POST /control/hosts/pi/launch {folder?, signIn?, approveHere?} opens Pi in a new terminal window in that folder
- *                                           (else the home folder) with LIVECODE_AUTOSTART=start, so voice is on as Pi
+ *                                           (else the home folder) with AMPHIONLIVE_AUTOSTART=start, so voice is on as Pi
  *                                           starts; with signIn, `login start`: Pi signs in to the account first and
  *                                           opens the page to approve its code, unless this page approves it
  *                                           (approveHere: it is signed in to that account)
@@ -36,7 +36,7 @@
  * (docs/reference/configuration.md), so a setting saved here applies to all of them.
  *
  * Security: serve.mjs listens on 127.0.0.1 only. /control/ checks Host and Origin and requires the per-launch
- * X-LiveCode-Control token. The standalone host can allow a same-origin JSON PUT to save just the Web connection.
+ * X-AmphionLive-Control token. The standalone host can allow a same-origin JSON PUT to save just the Web connection.
  * Commands run with execFile, fixed arguments and timeouts, never a shell;
  * the one exception is Launch, which writes a small script (every value single-quoted) for the terminal to run.
  * Nothing here logs request bodies or sends the saved key back.
@@ -50,15 +50,24 @@ import {homedir} from 'node:os';
 import {basename, delimiter, dirname, extname, isAbsolute, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {AsyncLocalStorage} from 'node:async_hooks';
+import {
+  amphionLiveEnv, amphionLiveEnvNames, canonicalEnvName,
+  configDirectories, explicitConfigPath, userSettingsFile,
+} from '../../core/src/local-config.mjs';
 import {matchLanguage, messages} from './i18n.js';
 import API_TEXT from './locales/control-api.js';
 
-export const CONTROL_HEADER = 'x-livecode-control';
+export const CONTROL_HEADER = 'x-amphionlive-control';
+const LEGACY_CONTROL_HEADER = 'x-livecode-control';
 const AUDIO_TYPES = {'.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg',
   '.oga': 'audio/ogg', '.opus': 'audio/ogg', '.flac': 'audio/flac', '.webm': 'audio/webm'};
 const AUDIO_MAX_BYTES = 25 * 1024 * 1024;
 /** The page's language (i18n.js); messages for that request are in it, English without one. */
-export const LANGUAGE_HEADER = 'x-livecode-language';
+export const LANGUAGE_HEADER = 'x-amphionlive-language';
+const LEGACY_LANGUAGE_HEADER = 'x-livecode-language';
+export function requestLanguageHeader(request) {
+  return request.headers[LANGUAGE_HEADER] ?? request.headers[LEGACY_LANGUAGE_HEADER];
+}
 const requestLanguage = new AsyncLocalStorage();
 const TEXT = {en: messages(API_TEXT, 'en'), 'zh-CN': messages(API_TEXT, 'zh-CN')};
 const t = (key, params) => TEXT[requestLanguage.getStore() ?? 'en'](key, params);
@@ -67,8 +76,8 @@ export const MASK = '••••••';
 const BODY_LIMIT = 64 * 1024;
 const KEYLESS = ['amphionlive-1', 'amphionlive-1-qa'];
 // The page's AmphionLive server keeps its key under a name of its own, so an OpenAI Realtime key for the hosts
-// (LIVECODE_REALTIME_API_KEY, their default) never takes its place.
-const AMPHIONLIVE_KEY_ENV = 'LIVECODE_AMPHIONLIVE_API_KEY';
+// (AMPHIONLIVE_REALTIME_API_KEY, their default) never takes its place.
+const AMPHIONLIVE_KEY_ENV = 'AMPHIONLIVE_WEB_API_KEY';
 const SECRET_PARAM = /token|key|secret|sig|auth|pass|credential/i;
 const PI_PACKAGE = 'npm:@amphionteam/amphionlive-pi';
 const CLAUDE_PACKAGE = '@amphionteam/amphionlive-claude';
@@ -88,7 +97,9 @@ const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '
 /** The validator and .env helpers the hosts themselves use; absent until `pnpm build` has made dist/. */
 let shared;
 function sharedConfig() {
-  shared ??= import('@amphionlive/provider-realtime/config').catch(() => undefined);
+  shared ??= import('@amphionlive/provider-realtime/config')
+    .then(config => typeof config.validateAmphionLiveConfig === 'function' ? config : undefined)
+    .catch(() => undefined);
   return shared;
 }
 
@@ -171,13 +182,19 @@ export function createControl(options) {
   const timeoutMs = options.timeoutMs ?? 15_000;
   const installTimeoutMs = options.installTimeoutMs ?? 300_000;
   const port = () => (typeof options.port === 'function' ? options.port() : options.port);
-  const configPath = env.LIVECODE_CONFIG ? resolve(cwd, env.LIVECODE_CONFIG) : join(home, '.config', 'livecode', 'config.json');
-  const envPath = join(home, '.config', 'livecode', '.env');
+  const explicit = explicitConfigPath(cwd, env);
+  const configPath = explicit ?? userSettingsFile('config.json', home, env);
+  const configDirs = configDirectories(home, env);
+  const envPath = join(configDirs[0], '.env');
+  const envFiles = [...new Set([configDirs[0], dirname(configPath), ...configDirs.slice(1)])]
+    .map(directory => join(directory, '.env'));
   // The AmphionLive server this page talks to, kept apart from the hosts' front end (config.json allows no other
   // section), so the hosts can use OpenAI Realtime or ChatGPT voice while the page keeps AmphionLive.
-  const webModelPath = join(dirname(configPath), 'web.json');
-  const browserModelPath = join(dirname(configPath), '.web-connection.json');
+  const webModelPath = explicit ? join(dirname(explicit), 'web.json') : userSettingsFile('web.json', home, env);
+  const browserModelPath = join(dirname(webModelPath), '.web-connection.json');
   let busy = false;
+
+  const controlToken = request => request.headers[CONTROL_HEADER] ?? request.headers[LEGACY_CONTROL_HEADER];
 
   // ------------------------------------------------------------ request gate
 
@@ -191,7 +208,7 @@ export function createControl(options) {
       return [403, 'bad_origin', t('api.noOrigin')];
     const site = request.headers['sec-fetch-site'];
     if (site !== undefined && site !== 'same-origin' && site !== 'none') return [403, 'bad_origin', t('api.badOrigin')];
-    if (!webOnly && !sameToken(request.headers[CONTROL_HEADER], token))
+    if (!webOnly && !sameToken(controlToken(request), token))
       return [401, 'bad_token', t('api.badToken')];
     if (['PUT', 'POST'].includes(request.method) && !String(request.headers['content-type'] ?? '').startsWith('application/json'))
       return [415, 'bad_type', t('api.badType')];
@@ -280,27 +297,35 @@ export function createControl(options) {
     }
     const lib = await sharedConfig();
     try {
-      lib?.validateLiveCodeConfig(config);
+      lib?.validateAmphionLiveConfig(config);
     } catch (error) {
       return {exists: true, config: {}, invalid: error.message};
     }
     return {exists: true, config};
   }
 
-  /** A variable as the hosts see it: the environment, else the .env files they read (frontendEnvironment). */
-  async function envValue(name) {
-    if (!name) return '';
-    if (env[name]?.trim()) return env[name].trim();
-    for (const file of [envPath, join(dirname(configPath), '.env')]) {
+  async function envFileValue(name, files) {
+    const names = amphionLiveEnvNames(name);
+    for (const file of files) {
       const text = await readFile(file, 'utf8').catch(() => '');
+      const settings = new Map();
       for (const line of text.split('\n')) {
         const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/.exec(line);
-        if (match?.[1] !== name) continue;
-        const value = match[2].trim();
-        return /^(["']).*\1$/.test(value) ? value.slice(1, -1) : value.replace(/\s+#.*$/, '');
+        if (match && names.includes(match[1]) && !settings.has(match[1]))
+          settings.set(match[1], match[2].trim());
+      }
+      for (const alias of names) {
+        const value = settings.get(alias);
+        if (value !== undefined)
+          return /^(["']).*\1$/.test(value) ? value.slice(1, -1) : value.replace(/\s+#.*$/, '').trim();
       }
     }
-    return '';
+  }
+
+  /** The shell takes precedence over saved values, including credentials in the old config directory. */
+  async function envValue(name) {
+    if (!name) return '';
+    return amphionLiveEnv(name, env)?.trim() ?? await envFileValue(name, envFiles) ?? '';
   }
 
   async function readWebModel() {
@@ -321,16 +346,13 @@ export function createControl(options) {
     const {config} = await readConfig();
     const frontend = config.frontend;
     if (!frontend?.websocketUrl || !KEYLESS.includes(frontend.provider ?? '')) return undefined;
-    return {url: frontend.websocketUrl, key: await envValue(frontend.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY'),
+    return {url: frontend.websocketUrl, key: await envValue(frontend.apiKeyEnv ?? 'AMPHIONLIVE_REALTIME_API_KEY'),
       source: 'config.json frontend.websocketUrl'};
   }
 
   async function keyState(frontend) {
-    const name = frontend?.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY';
-    const lib = await sharedConfig();
-    const files = [envPath, join(dirname(configPath), '.env')];
-    let set = Boolean(env[name]?.trim());
-    if (!set && lib) set = Boolean(files.reduce((merged, file) => lib.withEnvFile(merged, file), {})[name]?.trim());
+    const name = canonicalEnvName(frontend?.apiKeyEnv ?? 'AMPHIONLIVE_REALTIME_API_KEY');
+    const set = Boolean(await envValue(name));
     return {env: name, set, needed: Boolean(frontend) && !KEYLESS.includes(frontend.provider ?? '')};
   }
 
@@ -361,6 +383,16 @@ export function createControl(options) {
     await writeAtomic(path, `${text}${text && !text.endsWith('\n') ? '\n' : ''}${name}=${value}\n`, 0o600);
   }
 
+  async function clearEnvValue(name) {
+    const aliases = amphionLiveEnvNames(name);
+    // An explicit empty entry keeps a saved legacy key from being used with a new endpoint.
+    if (await envFileValue(name, envFiles.slice(1))) {
+      await setEnvValue(envPath, aliases[0], '');
+    } else {
+      for (const alias of aliases) await removeEnvVariable(envPath, alias);
+    }
+  }
+
   async function writeWebModel(url, webKey) {
     if (webKey === undefined) {
       const model = {websocketUrl: url, apiKeyEnv: AMPHIONLIVE_KEY_ENV};
@@ -386,7 +418,7 @@ export function createControl(options) {
     const {config} = await readConfig();
     const frontend = config.frontend;
     if (!frontend?.websocketUrl || !KEYLESS.includes(frontend.provider ?? '')) return undefined;
-    const oldEnv = frontend.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY';
+    const oldEnv = frontend.apiKeyEnv ?? 'AMPHIONLIVE_REALTIME_API_KEY';
     const key = await envValue(oldEnv);
     if (key && oldEnv !== AMPHIONLIVE_KEY_ENV) {
       await setEnvValue(envPath, AMPHIONLIVE_KEY_ENV, key);
@@ -420,7 +452,7 @@ export function createControl(options) {
     }
     await keepWebModel();
     if (apiKey) await setEnvValue(envPath, AMPHIONLIVE_KEY_ENV, apiKey);
-    else await removeEnvVariable(envPath, AMPHIONLIVE_KEY_ENV);
+    else await clearEnvValue(AMPHIONLIVE_KEY_ENV);
     const browserConnection = (await readJson(webModelPath))?.browserConnection === true;
     await writeWebModel(url, browserConnection ? apiKey : undefined);
     const {config, invalid} = await readConfig();
@@ -432,7 +464,7 @@ export function createControl(options) {
   /**
    * POST /control/frontend: the voice front end the terminal hosts use. amphionlive: the page's own server, delegating
    * (a coding host always does; voice Q&A is this page's), with the hosts' voice and prompt language ('' for the
-   * server's); openai: OpenAI Realtime (baseUrl, model, voice; its key in LIVECODE_REALTIME_API_KEY); chatgpt: ChatGPT
+   * server's); openai: OpenAI Realtime (baseUrl, model, voice; its key in AMPHIONLIVE_REALTIME_API_KEY); chatgpt: ChatGPT
    * voice with the Codex CLI sign-in, which is what the hosts use with no frontend section. The page keeps AmphionLive
    * either way, and a setting left out keeps its saved value.
    */
@@ -467,19 +499,19 @@ export function createControl(options) {
         if (value) frontend[key] = value;
         else if (before.provider === 'openai-realtime' && before[key]) frontend[key] = before[key];
       }
-      if (!apiKey && !(await envValue('LIVECODE_REALTIME_API_KEY')))
+      if (!apiKey && !(await envValue('AMPHIONLIVE_REALTIME_API_KEY')))
         throw new ControlError(400, 'key_required', t('api.openaiKeyRequired'));
       next.frontend = frontend;
     } else delete next.frontend;
     try {
-      lib.validateLiveCodeConfig(next);
+      lib.validateAmphionLiveConfig(next);
       if (next.frontend) lib.resolveFrontendConfig(next, {}, {}, false);
     } catch (error) {
       throw new ControlError(400, 'invalid', error.message);
     }
     if (use === 'amphionlive' && page.webKey) await setEnvValue(envPath, AMPHIONLIVE_KEY_ENV, page.webKey);
     await writeConfigFile(next);
-    if (apiKey) await setEnvValue(envPath, 'LIVECODE_REALTIME_API_KEY', apiKey);
+    if (apiKey) await setEnvValue(envPath, 'AMPHIONLIVE_REALTIME_API_KEY', apiKey);
     return configView();
   }
 
@@ -509,7 +541,7 @@ export function createControl(options) {
     if (body.language === 'auto' || body.language === null) delete next.language;
     else if (body.language !== undefined) next.language = body.language;
     try {
-      lib.validateLiveCodeConfig(next);
+      lib.validateAmphionLiveConfig(next);
       if (next.frontend) lib.resolveFrontendConfig(next, {}, {}, false);
     } catch (error) {
       throw new ControlError(400, 'invalid', error.message);
@@ -518,9 +550,9 @@ export function createControl(options) {
     if (apiKey === MASK) apiKey = '';
     if (apiKey && /[\r\n]/.test(apiKey)) throw new ControlError(400, 'invalid', t('api.keyNewline'));
     await writeAtomic(configPath, `${JSON.stringify(next, null, 2)}\n`, 0o600);
-    const keyName = next.frontend?.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY';
+    const keyName = canonicalEnvName(next.frontend?.apiKeyEnv ?? 'AMPHIONLIVE_REALTIME_API_KEY');
     if (apiKey) lib.setEnvVariable(envPath, keyName, apiKey);
-    else if (body.apiKey === null) await removeEnvVariable(envPath, keyName);
+    else if (body.apiKey === null) await clearEnvValue(keyName);
     return configView();
   }
 
@@ -571,7 +603,7 @@ export function createControl(options) {
     } else if (KEYLESS.includes(frontend.provider ?? '')) {
       if (frontend.websocketUrl && frontend.websocketUrl !== page?.url)
         targets.push({id: 'frontend', label: t('api.pluginModel'), source: 'config.json frontend.websocketUrl', url: frontend.websocketUrl,
-          key: await envValue(frontend.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY')});
+          key: await envValue(frontend.apiKeyEnv ?? 'AMPHIONLIVE_REALTIME_API_KEY')});
       else if (frontend.websocketUrl) targets[0].source += t('api.alsoPlugin');
       else targets.push({id: 'frontend', label: t('api.pluginModel'), source: 'config.json', url: null, note: t('api.flexislmNeedsUrl')});
     } else {
@@ -843,7 +875,7 @@ export function createControl(options) {
   const singleQuoted = value => `'${String(value).replace(/'/g, `'\\''`)}'`;
 
   /**
-   * Pi in a new terminal window, in `folder`, with voice on as it starts (LIVECODE_AUTOSTART, the Pi extension). With
+   * Pi in a new terminal window, in `folder`, with voice on as it starts (AMPHIONLIVE_AUTOSTART, the Pi extension). With
    * `signIn` it signs in to the account first (`/live login start`), opening the page to approve the code unless
    * `approveHere` (this page approves it).
    */
@@ -852,8 +884,12 @@ export function createControl(options) {
     if (!status.installed) throw new ControlError(409, 'not_installed', status.reason ?? t('api.piNotFound'));
     if (!status.plugin.installed) throw new ControlError(409, 'not_configured', t('api.launchNeedsPlugin'));
     const folder = await launchFolder(body?.folder);
-    const exports = body?.signIn !== true ? 'LIVECODE_AUTOSTART=start'
-      : `LIVECODE_AUTOSTART='login start'${body?.approveHere === true ? ' LIVECODE_LOGIN_BROWSER=0' : ''}`;
+    const settings = [['AMPHIONLIVE_AUTOSTART', body?.signIn === true ? "'login start'" : 'start']];
+    if (body?.signIn === true && body?.approveHere === true) settings.push(['AMPHIONLIVE_LOGIN_BROWSER', '0']);
+    const exports = settings.map(([name, value]) => `${name}=${value}`).join(' ');
+    // The Web launcher can also start a Pi package installed before the settings were renamed.
+    const compatibleExports = settings.flatMap(([name, value]) =>
+      amphionLiveEnvNames(name).map(alias => `${alias}=${value}`)).join(' ');
     const command = `cd ${singleQuoted(folder)} && ${exports} pi`;
     const dir = join(dirname(configPath), 'launch');
     await mkdir(dir, {recursive: true, mode: 0o700});
@@ -866,7 +902,7 @@ export function createControl(options) {
     const shell = /\/(?:zsh|bash)$/.test(String(env.SHELL ?? '')) ? env.SHELL : '/bin/sh';
     const script = join(dir, `pi-${Date.now()}.command`);
     await writeFile(script, `#!${shell}${shell === '/bin/sh' ? '' : ' -l'}\ncd ${singleQuoted(folder)} || exit 1\n`
-      + `export ${exports}\nexec ${singleQuoted(status.binary)}\n`, {mode: 0o700});
+      + `export ${compatibleExports}\nexec ${singleQuoted(status.binary)}\n`, {mode: 0o700});
     let opened;
     if (platform === 'darwin') opened = await run('/usr/bin/open', ['-a', 'Terminal', script]);
     else if (platform === 'linux') {
@@ -1018,7 +1054,7 @@ export function createControl(options) {
     const bundles = manifest.dsh?.profile?.bundles;
     const needsEdit = !isDshSpec(manifest.dependencies?.[DSH_NAME]) || !(Array.isArray(bundles) && bundles.includes(DSH_NAME));
     if (needsEdit || !status.plugin.installed) {
-      const backup = `${manifestPath}.bak-livecode-${stamp()}`;
+      const backup = `${manifestPath}.bak-amphionlive-${stamp()}`;
       if (needsEdit) {
         if (bundles !== undefined && !Array.isArray(bundles))
           throw new ControlError(409, 'not_configurable', t('api.dshBundles'));
@@ -1070,7 +1106,7 @@ export function createControl(options) {
       return {state: (await keyState(frontend)).set ? 'firstCall' : 'key'};
     }
     if (!frontend.websocketUrl) return {state: 'settings'};
-    const key = await envValue(frontend.apiKeyEnv ?? 'LIVECODE_REALTIME_API_KEY');
+    const key = await envValue(frontend.apiKeyEnv ?? 'AMPHIONLIVE_REALTIME_API_KEY');
     const result = await probe(frontend.websocketUrl, key);
     return {state: result.ready ? 'healthy' : [401, 403].includes(result.status) ? 'key' : 'unreachable'};
   }
@@ -1287,13 +1323,14 @@ export function createControl(options) {
   }
 
   function handle(request, response, pathname) {
-    const header = request.headers[LANGUAGE_HEADER] ?? String(request.headers['accept-language'] ?? '').split(',')[0];
+    const header = requestLanguageHeader(request) ??
+      String(request.headers['accept-language'] ?? '').split(',')[0];
     return requestLanguage.run(matchLanguage(header) ?? 'en', () => answer(request, response, pathname));
   }
 
   async function answer(request, response, pathname) {
     const webOnly = options.webModelEdit === true && pathname === '/control/web-model' && request.method === 'PUT'
-      && request.headers[CONTROL_HEADER] === undefined;
+      && controlToken(request) === undefined;
     const refused = refuse(request, webOnly);
     if (refused) {
       request.resume();

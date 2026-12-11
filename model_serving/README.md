@@ -58,7 +58,7 @@ On the laptop:
 ssh -N -L 8765:127.0.0.1:8765 -p <ssh port> <user>@<gpu node>     # leave it running
 cd AmphionLive && pnpm install && pnpm build && pnpm audio:package
 echo '{"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765"}}' \
-  > ~/.config/livecode/config.json
+  > ~/.config/amphionlive/config.json
 pi                                               # then type /live and talk
 ```
 
@@ -421,7 +421,7 @@ the release) with the default readout is, written out:
 ```
 
 Against `--yield-readout either --yield-threshold 0.25 --start-pad-bias 0`, on 75 held-out simulated sessions and 23
-LiveCode recordings:
+AmphionLive recordings:
 - Barge-ins stopped within 1.6 s: 85% → 96%, 1.02 → 0.87 s after the user starts.
 - Stops on distractors and backchannels: 0.10 → 0.07 per minute of model speech. Both settings also stop three times
   inside the user's own turn, after a reply that started in their pause; that's the right call.
@@ -454,7 +454,7 @@ A client can override these for one session without a restart:
 
 The server uses `voices/ts004-reference.wav` by default. The Web preset **Amphion Female** follows
 the server's `--voice-ref`. Clients can still select `serena`, `vivian`, `sohee`, `ono_anna`, or `ryan`
-by name with `session.start.voice` or LiveCode's `/live voice`.
+by name with `session.start.voice` or AmphionLive's `/live voice`.
 
 To add a named voice, place a 16 kHz mono WAV of 5–10 seconds of clean speech in `voices/` as
 `NAME_ref_16k.wav`. The speaker encoder hears at most 10 seconds. For longer recordings it uses
@@ -474,17 +474,17 @@ with sdpa attention), so most of the remaining time is Python and kernel launche
 
 ## 5. The SSH tunnel
 
-From the laptop, keep this running while you use LiveCode:
+From the laptop, keep this running while you use AmphionLive:
 
 ```bash
 ssh -N -o ServerAliveInterval=15 -L 8765:127.0.0.1:8765 -p <ssh port> <user>@<gpu node>
 ```
 
-The local port (first 8765) is what LiveCode connects to; the second is the server's `PORT`. With a password login,
+The local port (first 8765) is what AmphionLive connects to; the second is the server's `PORT`. With a password login,
 install your key once (`ssh-copy-id -p <port> <user>@<node>`) so the tunnel can reconnect. A recreated container has
 a new host key: `ssh-keygen -R "[<host>]:<port>"`.
 
-Check the tunnel and the server without LiveCode (needs `websockets`, `numpy`, `soundfile` on the laptop):
+Check the tunnel and the server without AmphionLive (needs `websockets`, `numpy`, `soundfile` on the laptop):
 
 ```bash
 python tools/live_replay_check.py some_16k_mono.wav ws://127.0.0.1:8765 qa
@@ -514,13 +514,13 @@ after every rebuild**: it loads the extension at startup.
 
 ### Configure the voice frontend
 
-`~/.config/livecode/config.json` (the file Pi reads by default; delete it to go back to Pi's own voice):
+`~/.config/amphionlive/config.json` (the file Pi reads by default; delete it to go back to Pi's own voice):
 
 ```json
 {"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765"}}
 ```
 
-To keep your usual setup, put it in another file and start Pi with `LIVECODE_CONFIG=<file> pi` instead.
+To keep your usual setup, put it in another file and start Pi with `AMPHIONLIVE_CONFIG=<file> pi` instead.
 No API key is needed for this frontend.
 
 ### The coding agent (delegation mode)
@@ -552,7 +552,7 @@ Start `pi` in the project you want to work on, then:
 | `/live` (Ctrl+Shift+L) | voice on / off |
 | `/live mode` | pick `delegation` (hands coding work to the agent) or `qa` (plain voice assistant): a new voice session in that mode. Typed: `/live mode qa`, `/live qa`, `/live delegation`. |
 | `/live voice` | pick a voice: a new voice session with it. Typed: `/live voice ryan`. |
-| `/live status` | which frontend and endpoint this Pi uses, e.g. `LiveCode · amphionlive-1 (ready) · ... · duplex-websocket · ws://127.0.0.1:8765` |
+| `/live status` | which frontend and endpoint this Pi uses, e.g. `AmphionLive · amphionlive-1 (ready) · ... · duplex-websocket · ws://127.0.0.1:8765` |
 | `/live mute`, `/live ptt on` | mute the microphone; push-to-talk (F8) |
 | `/live text off` | stop sending what you type in Pi's editor to the model (on by default while voice is on) |
 
@@ -571,7 +571,7 @@ Every session is saved in `runs/recordings/<YYYYmmdd-HHMMSS>_<mode>/`:
 | --- | --- |
 | `user_16k.wav` | the microphone exactly as the server received it |
 | `assistant_48k.wav`, `stereo_48k.wav` | the model's speech, each patch at the frame that produced it; stereo = you on the left, the model on the right |
-| `events.jsonl` | every event with wall time: `reply.started` / `reply.done`, `yield`, `tool_call`, `client.input.text` (what LiveCode sent: typed text, agent notices), `stats` |
+| `events.jsonl` | every event with wall time: `reply.started` / `reply.done`, `yield`, `tool_call`, `client.input.text` (what AmphionLive sent: typed text, agent notices), `stats` |
 | `frames.jsonl` | one line per 80 ms frame: `tok` (the Thinker's token), `pad_margin` (how much "stay silent" beat the runner-up: near 0 = it almost spoke), `alt` (the runner-up), `p_yield`, `inserted` (text read before the frame) |
 | `meta.json` | mode, voice, checkpoint, settings, microphone level per second |
 
@@ -608,12 +608,12 @@ settings or checkpoints compares them on identical input.
 | `dots.tts source not found` | `third_party/dots.tts` is missing: run `scripts/setup_env.sh`, or clone it at `b65ca71` and set `FLEXISLM_DOTS_SRC=<clone>/src`. |
 | `missing <checkpoint>/lm.pt` from the launcher | `CKPT` must be the checkpoint directory itself. |
 | Out of GPU memory while loading or during a call | Check free VRAM on the chosen GPU and try the [single-call settings](#choose-settings-for-your-gpu). Fewer concurrent sessions, a smaller model or a quantized Talker can reduce the peak. |
-| LiveCode: `FlexiSLM server did not get ready in time` / connection refused | the tunnel is down, or the server is still loading (its log). |
+| AmphionLive: `FlexiSLM server did not get ready in time` / connection refused | the tunnel is down, or the server is still loading (its log). |
 | `FlexiSLM server refused the session: another session is running` | one session per server: close the other client, or start a second server. |
 | `FlexiSLM server closed the connection` | the server was restarted or crashed: read its log. |
-| You hear Pi's built-in voice instead | Pi found no frontend config: check `~/.config/livecode/config.json`; `/live status` must name `amphionlive-1`. A session started before the config took effect keeps its frontend: `/live` off and on. |
-| `Realtime API key is missing` | LiveCode older than main: pull and rebuild. |
-| `/live mode` or `/live voice` does nothing | LiveCode older than main, or Pi not restarted after the rebuild. |
+| You hear Pi's built-in voice instead | Pi found no frontend config: check `~/.config/amphionlive/config.json`; `/live status` must name `amphionlive-1`. A session started before the config took effect keeps its frontend: `/live` off and on. |
+| `Realtime API key is missing` | AmphionLive older than main: pull and rebuild. |
+| `/live mode` or `/live voice` does nothing | AmphionLive older than main, or Pi not restarted after the rebuild. |
 | Choppy or late speech | the stats (`input_lag_ms`) and the log's `packet_to_frames` / `collect` lines: above ~300 ms the node is too slow. Use `--talker process` and `--cpu-threads 4` (the defaults), or a node with a faster CPU. |
 | `[talker] reply N: ... slow steps` with multi-second steps | dots recompiled during a reply. Restart with `TORCH_LOGS=recompiles` in the environment; the log names the guard that failed. |
 | `OAuth refresh failed ... unsupported_country_region_territory` | Pi's coding agent can't reach OpenAI: switch it to DeepSeek (section 6). |
@@ -640,7 +640,7 @@ settings or checkpoints compares them on identical input.
 ### WebSocket protocol
 
 JSON text messages for control, binary messages for audio. The microphone is the model's clock: a frame runs when
-its audio has arrived, so audio must keep flowing (LiveCode sends silence while muted).
+its audio has arrived, so audio must keep flowing (AmphionLive sends silence while muted).
 
 | Direction | Message | Fields |
 | --- | --- | --- |

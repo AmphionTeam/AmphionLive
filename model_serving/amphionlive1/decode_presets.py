@@ -23,7 +23,7 @@ DECODE_PRESETS = {
     # V2/V3 runs (checkpoint-4000 on): the start bias chosen on four replayed real delegation sessions.
     'v3': {'yield_threshold': 0.25, 'yield_window': 3, 'min_user_speech_frames': 0, 'start_pad_bias': -1.5,
            'bias_window': [6, 38], 'yield_speech_grace_frames': 0},
-    # V4.1 checkpoint-6000, traced on 75 held-out simulated sessions and 23 LiveCode recordings: 96% of barge-ins
+    # V4.1 checkpoint-6000, traced on 75 held-out simulated sessions and 23 AmphionLive recordings: 96% of barge-ins
     # stopped within 1.6 s (0.87 s on average), 0.07 stops a minute on distractors and backchannels, 87% of
     # recorded turns answered. The 3-block speech gate is what keeps the low threshold off distractors.
     # Hold that gate for 240 ms within the same reply so a late score can still trigger a stop.

@@ -37,8 +37,8 @@ import type {
   FrontendProtocol,
   HarnessAdapter,
   ImageInput,
-  LiveCodeState,
-  LiveCodeStateEvent,
+  AmphionLiveState,
+  AmphionLiveStateEvent,
   LiveStatus,
   MemoryStore,
   RealtimeEvent,
@@ -57,7 +57,7 @@ import type {
  * The voices `gpt-live-1-codex` accepts at session start, from Codex's V3 voice
  * contract. GA realtime voices (`marin`, `ash`, …) are rejected by this model.
  */
-export const LIVECODE_VOICES = [
+export const AMPHIONLIVE_VOICES = [
   'arbor',
   'breeze',
   'cove',
@@ -250,11 +250,11 @@ export class Orchestrator {
    */
   private unsaid: Array<{at: number; text: string}> = [];
   private stopPromise: Promise<void> | undefined;
-  private readonly stateListeners = new Set<(event: LiveCodeStateEvent) => void>();
+  private readonly stateListeners = new Set<(event: AmphionLiveStateEvent) => void>();
   private readonly noticeListeners = new Set<
     (notice: FrontendNotice, delivery: Delivery) => void
   >();
-  private lastState: LiveCodeState | undefined;
+  private lastState: AmphionLiveState | undefined;
   private readonly protocol: FrontendProtocol;
   // Typed text and images, numbered as the voice model saw them.
   private readonly pastes = new Map<number, string>();
@@ -282,7 +282,7 @@ export class Orchestrator {
     ];
   }
 
-  onState(listener: (event: LiveCodeStateEvent) => void): Disposable {
+  onState(listener: (event: AmphionLiveStateEvent) => void): Disposable {
     this.stateListeners.add(listener);
     return {dispose: () => this.stateListeners.delete(listener)};
   }
@@ -1079,7 +1079,7 @@ export class Orchestrator {
     const timer = setTimeout(() => {
       if (this.stopPromise || this.redirection?.revision !== revision) return;
       this.redirection = undefined;
-      const delegationId = `livecode-redirect-${++this.redirectionSequence}`;
+      const delegationId = `amphionlive-redirect-${++this.redirectionSequence}`;
       this.localDelegations.add(delegationId);
       this.log('recovering an explicit correction without a server delegation');
       this.enqueueDelegation(delegationId, `interrupt: ${correction}`, 'transcript');
@@ -1101,7 +1101,7 @@ export class Orchestrator {
     this.stopRepair = setTimeout(() => {
       this.stopRepair = undefined;
       if (this.stopPromise || this.task !== task || this.cancelledAt >= turn.timestamp) return;
-      const delegationId = `livecode-stop-${++this.redirectionSequence}`;
+      const delegationId = `amphionlive-stop-${++this.redirectionSequence}`;
       this.localDelegations.add(delegationId);
       this.log('recovering a spoken stop without a server cancel');
       this.enqueueDelegation(delegationId, CANCEL_WORD, 'transcript', 'cancel');
@@ -1663,13 +1663,13 @@ export class Orchestrator {
   }
 
   private log(message: string): void {
-    this.options.log?.(`[livecode:core] ${message}`);
+    this.options.log?.(`[amphionlive:core] ${message}`);
   }
 
-  private emitState(state: LiveCodeState, detail?: string): void {
+  private emitState(state: AmphionLiveState, detail?: string): void {
     if (state === this.lastState && !detail) return;
     this.lastState = state;
-    const event: LiveCodeStateEvent = {
+    const event: AmphionLiveStateEvent = {
       state,
       timestamp: Date.now(),
       ...(detail ? {detail} : {}),

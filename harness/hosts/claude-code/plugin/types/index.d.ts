@@ -4,11 +4,16 @@
  * with them.
  */
 
-export type LiveCodeSetupRow = {id: string; label: string; description: string; enabled: boolean};
-export type LiveCodeSetupAction = {id: string; label: string; description: string};
+export type AmphionLiveSetupRow = {
+  id: string;
+  label: string;
+  description: string;
+  enabled: boolean;
+};
+export type AmphionLiveSetupAction = {id: string; label: string; description: string};
 
 /** A host request only the person can answer, shown in the dialog pane. */
-export type LiveCodeDialogRequest =
+export type AmphionLiveDialogRequest =
   | {kind: 'select'; title: string; options: string[]}
   | {kind: 'input'; title: string; value?: string; placeholder?: string}
   | {kind: 'confirm'; title: string; message: string}
@@ -16,15 +21,15 @@ export type LiveCodeDialogRequest =
       kind: 'setup';
       title: string;
       hint: string;
-      rows: LiveCodeSetupRow[];
-      actions: LiveCodeSetupAction[];
+      rows: AmphionLiveSetupRow[];
+      actions: AmphionLiveSetupAction[];
     };
 
-export type LiveCodeDialog = {
+export type AmphionLiveDialog = {
   id: number;
-  request: LiveCodeDialogRequest;
+  request: AmphionLiveDialogRequest;
   /** `setup`: the rows as last toggled. */
-  rows?: LiveCodeSetupRow[];
+  rows?: AmphionLiveSetupRow[];
 };
 
 declare module 'claude-code' {
@@ -32,7 +37,7 @@ declare module 'claude-code' {
     amphionlive: {
       /** AmphionLive's status line above the prompt; null while voice is off. */
       footer: string | null;
-      dialog: LiveCodeDialog | null;
+      dialog: AmphionLiveDialog | null;
     };
   }
 }

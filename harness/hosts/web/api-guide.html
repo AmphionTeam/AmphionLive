@@ -46,10 +46,10 @@
 <div class="guide-code"><pre lang="bash"><code>python3 -m venv .venv
 . .venv/bin/activate
 python -m pip install 'websockets&gt;=15,&lt;16' 'python-socks[asyncio]&gt;=2.4,&lt;3'
-export LIVECODE_BASE_URL=https://your-server.example/v1
-export LIVECODE_API_KEY="$(python -c 'import getpass; print(getpass.getpass("AmphionLive-1.0 SK: "))')"
-curl --fail-with-body "$LIVECODE_BASE_URL/models" \
-  -H "Authorization: Bearer $LIVECODE_API_KEY"</code></pre>
+export AMPHIONLIVE_BASE_URL=https://your-server.example/v1
+export AMPHIONLIVE_API_KEY="$(python -c 'import getpass; print(getpass.getpass("AmphionLive-1.0 SK: "))')"
+curl --fail-with-body "$AMPHIONLIVE_BASE_URL/models" \
+  -H "Authorization: Bearer $AMPHIONLIVE_API_KEY"</code></pre>
 <button type="button" class="copy-btn" title="Copy code" aria-label="Copy code" data-copy><span data-icon="copy"></span></button></div><p>A successful response (HTTP 200) lists the accessible model, endpoint and audio formats. The Python client connects to the default realtime endpoint.</p>
 <h2 id="audio-example">Make one audio call</h2>
 <p>Prepare a question.wav of your own: 16 kHz, mono, PCM16 WAV, up to 5 minutes long. The example reads the file; it does not open the microphone or play anything back.</p>

@@ -53,7 +53,7 @@ describe('dsh session log', () => {
   });
 
   it('writes the header and every event as dsh export JSONL', () => {
-    dir = mkdtempSync(join(tmpdir(), 'livecode-session-log-'));
+    dir = mkdtempSync(join(tmpdir(), 'amphionlive-session-log-'));
     const path = join(dir, 'nested', 'rec.dsh-session.jsonl');
     const written = writeSessionLog(session({version: 4, createdAt: 5, cwd: '/repo'}), path);
 
@@ -74,7 +74,7 @@ describe('dsh session log', () => {
   });
 
   it('replaces a public existing log with an owner-only file', () => {
-    dir = mkdtempSync(join(tmpdir(), 'livecode-session-log-'));
+    dir = mkdtempSync(join(tmpdir(), 'amphionlive-session-log-'));
     const path = join(dir, 'rec.jsonl');
     writeFileSync(path, 'old log');
     chmodSync(path, 0o644);
@@ -84,7 +84,7 @@ describe('dsh session log', () => {
   });
 
   it('replaces the output link without overwriting the linked file', context => {
-    dir = mkdtempSync(join(tmpdir(), 'livecode-session-log-'));
+    dir = mkdtempSync(join(tmpdir(), 'amphionlive-session-log-'));
     const target = join(dir, 'other-file');
     const path = join(dir, 'rec.jsonl');
     writeFileSync(target, 'keep this file');
@@ -102,7 +102,7 @@ describe('dsh session log', () => {
   });
 
   it('writes a minimal header when the session exposes none', () => {
-    dir = mkdtempSync(join(tmpdir(), 'livecode-session-log-'));
+    dir = mkdtempSync(join(tmpdir(), 'amphionlive-session-log-'));
     const path = join(dir, 'rec.jsonl');
     writeSessionLog(session(), path);
     expect(JSON.parse(readFileSync(path, 'utf8').split('\n')[0])).toEqual({
@@ -181,7 +181,7 @@ const exporting = vi.hoisted(() => ({
   afterDataset: undefined as (() => void) | undefined,
 }));
 vi.mock('../harness/hosts/dsh/src/export.js', () => ({
-  writeDshLiveCodeExport: exporting.write,
+  writeDshAmphionLiveExport: exporting.write,
 }));
 vi.mock('@amphionlive/recording', async importOriginal => ({
   ...(await importOriginal<object>()),
@@ -214,7 +214,7 @@ describe('DshLiveRecorder session log', () => {
   });
 
   it('writes the dsh session log beside the dataset and points the session at it', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'livecode-record-log-'));
+    dir = mkdtempSync(join(tmpdir(), 'amphionlive-record-log-'));
     const epoch = Date.now() - 10_000;
     const log: DshAnyEvent[] = [
       {type: 'user/message', seq: 0, time: epoch - 60_000, data: {}},
@@ -337,7 +337,7 @@ describe('DshLiveRecorder session log', () => {
   }
 
   it('freezes the native prefix and stop time before dataset encoding', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'livecode-record-cutoff-'));
+    dir = mkdtempSync(join(tmpdir(), 'amphionlive-record-cutoff-'));
     const epoch = Date.now() - 10_000;
     const endedAt = epoch + 5_000;
     const log: DshAnyEvent[] = [
@@ -373,7 +373,7 @@ describe('DshLiveRecorder session log', () => {
   });
 
   it('returns completed datasets while full-track encoding is still pending', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'livecode-record-pending-'));
+    dir = mkdtempSync(join(tmpdir(), 'amphionlive-record-pending-'));
     const epoch = Date.now() - 10_000;
     const recorder = makeRecorder([], epoch);
     let release!: (tracks: RecordingTracks) => void;
@@ -404,7 +404,7 @@ describe('DshLiveRecorder session log', () => {
   });
 
   it('keeps raw audio and the native log when session export fails', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'livecode-record-export-failure-'));
+    dir = mkdtempSync(join(tmpdir(), 'amphionlive-record-export-failure-'));
     const recorder = makeRecorder([], Date.now() - 10_000);
     exporting.write.mockRejectedValueOnce(new Error('export is read-only'));
     const result = await recorder.finish();
@@ -417,7 +417,7 @@ describe('DshLiveRecorder session log', () => {
   });
 
   it('exports valid silent recordings even when no dataset turns were formed', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'livecode-record-silent-'));
+    dir = mkdtempSync(join(tmpdir(), 'amphionlive-record-silent-'));
     const recorder = makeRecorder([], Date.now() - 10_000);
     writeFileSync(join(recorder.rawDir, 'user.pcm'), Buffer.alloc(48_000 * 2));
     const result = await recorder.finish();
@@ -429,7 +429,7 @@ describe('DshLiveRecorder session log', () => {
   });
 
   it('keeps raw tracks after full-track encoding fails', async () => {
-    dir = mkdtempSync(join(tmpdir(), 'livecode-record-track-failure-'));
+    dir = mkdtempSync(join(tmpdir(), 'amphionlive-record-track-failure-'));
     const recorder = makeRecorder([], Date.now() - 10_000);
     exporting.tracks.mockRejectedValueOnce(new Error('encoder failed'));
     const result = await recorder.finish();
@@ -439,7 +439,7 @@ describe('DshLiveRecorder session log', () => {
   });
 
   it('keeps scratch directories distinct when recordings start in the same millisecond', () => {
-    dir = mkdtempSync(join(tmpdir(), 'livecode-record-identities-'));
+    dir = mkdtempSync(join(tmpdir(), 'amphionlive-record-identities-'));
     vi.useFakeTimers();
     try {
       const create = () => new DshLiveRecorder({} as never, {} as never, {} as never, dir);

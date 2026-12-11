@@ -148,7 +148,7 @@ async function newPage(browser, lang, viewport, extra = {}) {
     ...extra,
   });
   // The page's own language switch keeps its choice here (harness/hosts/web/i18n.js).
-  await context.addInitScript(value => localStorage.setItem('livecode.app.language', value), lang);
+  await context.addInitScript(value => localStorage.setItem('amphionlive.app.language', value), lang);
   return {context, page: await context.newPage()};
 }
 

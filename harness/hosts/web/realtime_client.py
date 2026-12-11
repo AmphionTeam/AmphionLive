@@ -40,9 +40,9 @@ def connection_info(base_url, key, model):
 
 
 async def run(args):
-    key = os.environ.get("LIVECODE_API_KEY", "").strip()
+    key = os.environ.get("AMPHIONLIVE_API_KEY", "").strip()
     if not key:
-        raise ValueError("Set LIVECODE_API_KEY first")
+        raise ValueError("Set AMPHIONLIVE_API_KEY first")
     url = await asyncio.to_thread(connection_info, args.base_url, key, args.model)
     with wave.open(args.wav, "rb") as source:
         if (source.getframerate(), source.getnchannels(), source.getsampwidth()) != (16000, 1, 2):
@@ -136,8 +136,8 @@ async def run(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("wav")
-    parser.add_argument("--base-url", default=os.environ.get("LIVECODE_BASE_URL"),
-                        help="The server's API base, e.g. https://your-server.example/v1 (default: $LIVECODE_BASE_URL)")
+    parser.add_argument("--base-url", default=os.environ.get("AMPHIONLIVE_BASE_URL"),
+                        help="The server's API base, e.g. https://your-server.example/v1 (default: $AMPHIONLIVE_BASE_URL)")
     parser.add_argument("--model", help="Optional API ID from GET /v1/models (default: the server's default model)")
     parser.add_argument("--output", default="reply.wav")
     parser.add_argument("--system-prompt", help="Use this text as the entire system prompt (default: server setting)")
@@ -145,7 +145,7 @@ if __name__ == "__main__":
     parser.add_argument("--tail-seconds", type=int, default=15, choices=range(61), metavar="0..60")
     args = parser.parse_args()
     if not args.base_url:
-        parser.error("Set LIVECODE_BASE_URL or pass --base-url")
+        parser.error("Set AMPHIONLIVE_BASE_URL or pass --base-url")
     if args.system_prompt is not None and not args.system_prompt.strip():
         parser.error("Omit --system-prompt to use the default, or supply nonempty text")
     try:

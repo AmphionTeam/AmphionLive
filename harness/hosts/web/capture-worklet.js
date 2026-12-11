@@ -97,4 +97,4 @@ class CaptureProcessor extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor('livecode-capture', CaptureProcessor);
+registerProcessor('amphionlive-capture', CaptureProcessor);

@@ -1,5 +1,5 @@
 /** Locale dictionaries for the AmphionLive client half. */
-export const NS = 'livecode' as const;
+export const NS = 'amphionlive' as const;
 
 export const en = {
   'composer.voicePlaceholder': 'Type or paste code while speaking',

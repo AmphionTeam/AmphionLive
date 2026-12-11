@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {act, createElement} from 'react';
 import {Context} from '@deepseek-ai/cordis';
-import type {LivecodeVoiceFrame} from '../harness/hosts/dsh/src/voice-protocol.js';
+import type {AmphionLiveVoiceFrame} from '../harness/hosts/dsh/src/voice-protocol.js';
 import {en} from '../harness/hosts/dsh/src/client/locales.js';
 
 (globalThis as {IS_REACT_ACT_ENVIRONMENT?: boolean}).IS_REACT_ACT_ENVIRONMENT = true;
@@ -39,7 +39,7 @@ function clientBundlePath(name: string): string {
 
 const SESSION_ID = 'agent-1';
 
-function snapshotFrame(): Extract<LivecodeVoiceFrame, {type: 'snapshot'}> {
+function snapshotFrame(): Extract<AmphionLiveVoiceFrame, {type: 'snapshot'}> {
   return {
     type: 'snapshot',
     schemaVersion: 1,
@@ -87,7 +87,7 @@ describe('official renderer without an embedded voice surface', () => {
   let ctx: Context;
   let container: HTMLDivElement;
   let unmount: (() => void) | undefined;
-  let sendFrame: ((frame: LivecodeVoiceFrame) => void) | undefined;
+  let sendFrame: ((frame: AmphionLiveVoiceFrame) => void) | undefined;
 
   beforeEach(async () => {
     const renderer = loadClientBundle(clientBundlePath('dsh-client-ui-renderer')) as {
@@ -109,10 +109,10 @@ describe('official renderer without an embedded voice surface', () => {
     });
     const voice = {
       watch: () =>
-        (async function* (): AsyncGenerator<LivecodeVoiceFrame> {
+        (async function* (): AsyncGenerator<AmphionLiveVoiceFrame> {
           yield snapshotFrame();
           while (true) {
-            yield await new Promise<LivecodeVoiceFrame>(resolve => {
+            yield await new Promise<AmphionLiveVoiceFrame>(resolve => {
               sendFrame = resolve;
             });
           }
@@ -126,7 +126,7 @@ describe('official renderer without an embedded voice surface', () => {
       },
       $stream: (options: {
         name: string;
-        open(signal: AbortSignal): AsyncIterable<LivecodeVoiceFrame>;
+        open(signal: AbortSignal): AsyncIterable<AmphionLiveVoiceFrame>;
         carrierFailed?: (error: unknown) => void;
       }) => {
         const controller = new AbortController();

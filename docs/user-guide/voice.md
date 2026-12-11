@@ -132,7 +132,7 @@ session starts with, shown as `AmphionLive remembered: …`, `AmphionLive forgot
 when nothing matches.
 
 The memories are `memories.json` beside your own AmphionLive config file
-(`~/.config/livecode/memories.json`, or beside the file `LIVECODE_CONFIG` names), shared
+(`~/.config/amphionlive/memories.json`, or beside the file `AMPHIONLIVE_CONFIG` names), shared
 by all four hosts: an editable JSON array of strings
 ([format](../reference/configuration.md#saved-memories)). An invalid file starts the
 session without memories, and AmphionLive says why. The cloud voice models neither read nor

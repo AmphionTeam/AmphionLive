@@ -1,7 +1,7 @@
 /** Public, framework-free API for a pet inside the DSH client service scope. */
-import type {LivecodeVoiceFrame, LivecodeVoiceView} from './voice-protocol.js';
+import type {AmphionLiveVoiceFrame, AmphionLiveVoiceView} from './voice-protocol.js';
 
-export type {LivecodeVoiceView} from './voice-protocol.js';
+export type {AmphionLiveVoiceView} from './voice-protocol.js';
 export const PET_API_VERSION = 1;
 
 export interface PetVoice {
@@ -11,13 +11,13 @@ export interface PetVoice {
   stop(): Promise<string | undefined>;
   setTalkMode(mode: 'open' | 'push'): Promise<string | undefined>;
   setSurface(surface: 'builtin' | 'external'): Promise<string | undefined>;
-  watch(): AsyncGenerator<LivecodeVoiceView>;
+  watch(): AsyncGenerator<AmphionLiveVoiceView>;
   dispose(): void;
 }
 
 export interface PetRemote {
   livecodeVoice: {
-    watch(sessionId: string, signal: AbortSignal): AsyncIterable<LivecodeVoiceFrame>;
+    watch(sessionId: string, signal: AbortSignal): AsyncIterable<AmphionLiveVoiceFrame>;
   };
   commands: {
     execute(
@@ -70,7 +70,7 @@ export function createPetVoice(remote: PetRemote, sessionId: string): PetVoice {
       if (surface !== 'builtin' && surface !== 'external') throw new Error('Invalid pet surface');
       return command(`/live surface ${surface}`);
     },
-    async *watch(): AsyncGenerator<LivecodeVoiceView> {
+    async *watch(): AsyncGenerator<AmphionLiveVoiceView> {
       assertActive();
       if (watching) throw new Error('Pet voice binding already has a watcher');
       watching = true;

@@ -133,7 +133,7 @@ Hold and tap work as in [switches.md](../../user-guide/switches.md#push-to-talk)
   conversation cancels either, and the next conversation does not inherit it.
 - On a Mac keyboard **F8** is the play/pause media key by default: press **fn**+**F8**, or
   turn on *Use F1, F2, etc. keys as standard function keys* in System Settings.
-- `LIVECODE_PTT_KEY` takes `F1` through `F12` in any case (`f9` works), from the
+- `AMPHIONLIVE_PTT_KEY` takes `F1` through `F12` in any case (`f9` works), from the
   environment DSH starts with; any other value keeps **F8** and logs a warning. The key is
   parsed in `harness/hosts/dsh/src/voice-runtime.ts`; the microphone button's tooltip
   shows it.
@@ -145,7 +145,7 @@ Hold and tap work as in [switches.md](../../user-guide/switches.md#push-to-talk)
   devices." A device gone at start falls back to the system default with a warning, and an
   unreadable device list fails the start.
 - `/live voice` asks "Select voice" with the nine voices `gpt-live-1-codex` accepts
-  (`LIVECODE_VOICES`; cove without a pick, `DEFAULT_VOICE`, both in
+  (`AMPHIONLIVE_VOICES`; cove without a pick, `DEFAULT_VOICE`, both in
   `harness/core/src/orchestrator.ts`). The pick applies to later sessions and is refused
   while voice is on ("Stop AmphionLive voice before picking a voice.").
 - Only the ChatGPT voice login speaks the pick: `openai-realtime` keeps its configured
@@ -194,7 +194,7 @@ even before the start command returns. If the host stops answering, the button s
 voice state as syncing and reconnects by itself.
 
 The pet, its menu and the voice window follow the AmphionLive interface language instead:
-`LIVECODE_LANGUAGE`, else `language` in the [user config](../../reference/configuration.md),
+`AMPHIONLIVE_LANGUAGE`, else `language` in the [user config](../../reference/configuration.md),
 else the system locale, English when none is English or Chinese. It is read when the pet
 starts.
 
@@ -224,19 +224,19 @@ FlexiSLM it stays in DSH's prompt
 
 | What | Where | Override |
 | --- | --- | --- |
-| Settings | `.livecode.json` in the DSH app's working directory, else `~/.config/livecode/config.json` | `LIVECODE_CONFIG` |
-| Saved memories | `memories.json` beside your own config file, by default `~/.config/livecode/memories.json` | `LIVECODE_CONFIG` |
+| Settings | `.amphionlive.json` in the DSH app's working directory, else `~/.config/amphionlive/config.json` | `AMPHIONLIVE_CONFIG` |
+| Saved memories | `memories.json` beside your own config file, by default `~/.config/amphionlive/memories.json` | `AMPHIONLIVE_CONFIG` |
 | ChatGPT voice login, read and renewed in place | `~/.codex/auth.json` | `CODEX_HOME` |
 | Each agent model request, with a pointer to its reply, and the voice log, recording on or not | Hidden `/live-export-log` rows in the conversation's own DSH session log | None |
-| Recordings (internal) | `~/.dsh/livecode-recordings/` | `LIVECODE_RECORD_DIR` |
-| Raw audio of a recording, until its export succeeds | `raw/<UTC stamp>_<uuid>/` in the recording directory | Follows `LIVECODE_RECORD_DIR` |
-| Exports (internal) | `$DSH_HOME/livecode-exports/`, else `~/.dsh/livecode-exports/` | `LIVECODE_EXPORT_DIR` |
-| Pet position | `~/.dsh/livecode-desktop/position.json` | None |
-| Push-to-talk, typed input, recording and mode, after `/live remember on` | The `switches` section of your own config file, by default `~/.config/livecode/config.json`, shared with the other hosts | `LIVECODE_CONFIG` |
+| Recordings (internal) | `~/.dsh/amphionlive-recordings/` | `AMPHIONLIVE_RECORD_DIR` |
+| Raw audio of a recording, until its export succeeds | `raw/<UTC stamp>_<uuid>/` in the recording directory | Follows `AMPHIONLIVE_RECORD_DIR` |
+| Exports (internal) | `$DSH_HOME/amphionlive-exports/`, else `~/.dsh/amphionlive-exports/` | `AMPHIONLIVE_EXPORT_DIR` |
+| Pet position | `~/.dsh/amphionlive-desktop/position.json` | None |
+| Push-to-talk, typed input, recording and mode, after `/live remember on` | The `switches` section of your own config file, by default `~/.config/amphionlive/config.json`, shared with the other hosts | `AMPHIONLIVE_CONFIG` |
 | Devices, voice, surface; the switches above while remember is off | In memory only | None |
-| Diagnostics | Not kept | `LIVECODE_LOG`, a file path |
+| Diagnostics | Not kept | `AMPHIONLIVE_LOG`, a file path |
 
-`LIVECODE_RECORD_DIR` and `LIVECODE_EXPORT_DIR` expand `~`, and a relative path is taken
+`AMPHIONLIVE_RECORD_DIR` and `AMPHIONLIVE_EXPORT_DIR` expand `~`, and a relative path is taken
 from your home folder, since DSH started from the Dock runs in `/`.
 
 Set variables in the environment DSH starts with: an app started from the desktop does
@@ -247,7 +247,7 @@ On Windows, `~` is your user folder (`%USERPROFILE%`). To keep a variable for DS
 start it, set it for your user in PowerShell, then quit DSH fully and start it again:
 
 ```powershell
-[Environment]::SetEnvironmentVariable('LIVECODE_LOG', "$env:USERPROFILE\.dsh\livecode.log", 'User')
+[Environment]::SetEnvironmentVariable('AMPHIONLIVE_LOG', "$env:USERPROFILE\.dsh\amphionlive.log", 'User')
 ```
 
 ## Known limitations

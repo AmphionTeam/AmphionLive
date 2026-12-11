@@ -40,13 +40,13 @@ import {
   exchangeNote,
   markNote,
   noticeNote,
-  publishLivecodeNote,
+  publishAmphionLiveNote,
   statusNote,
   transcriptNote,
-  type LivecodeNote,
+  type AmphionLiveNote,
   LIVE_NOTE_COMMAND,
 } from './notes.js';
-import type {LivecodeVoiceRuntime} from './voice-runtime.js';
+import type {AmphionLiveVoiceRuntime} from './voice-runtime.js';
 import {LIVE_EXPORT_COMMAND} from './export-log-protocol.js';
 
 /** Appended to the agent's system prompt while a voice session is listening. */
@@ -119,7 +119,7 @@ export class DshHarnessAdapter implements HarnessAdapter {
   constructor(
     private readonly ctx: Context,
     private readonly agent: DshAgent,
-    private readonly runtime?: LivecodeVoiceRuntime,
+    private readonly runtime?: AmphionLiveVoiceRuntime,
     private readonly voiceSessionId?: string
   ) {
     this.bindEvents();
@@ -432,16 +432,16 @@ export class DshHarnessAdapter implements HarnessAdapter {
    * detaches, and a failed publish surfaces on the live view rather than
    * publishing a follow-up notice about the notice.
    */
-  private publish(note: LivecodeNote): void {
+  private publish(note: AmphionLiveNote): void {
     void this.publishTracked(note);
   }
 
-  private publishTracked(note: LivecodeNote): Promise<void> {
+  private publishTracked(note: AmphionLiveNote): Promise<void> {
     if (this.disposed) return Promise.resolve();
     const voiceSessionId = this.voiceSessionId;
     const pending = this.containAsync(async () => {
       try {
-        const ok = await publishLivecodeNote(this.commands(), this.agent, note);
+        const ok = await publishAmphionLiveNote(this.commands(), this.agent, note);
         if (!ok) this.reportPublishFailure(voiceSessionId);
       } catch {
         this.reportPublishFailure(voiceSessionId);
@@ -729,7 +729,7 @@ export class DshHarnessAdapter implements HarnessAdapter {
     next: () => Promise<DshApprovalOutcome>
   ): Promise<DshApprovalOutcome> {
     if (this.listeners.size === 0 || this.disposed) return next();
-    const requestId = request.callId ?? `livecode-approval-${++this.taskSequence}`;
+    const requestId = request.callId ?? `amphionlive-approval-${++this.taskSequence}`;
     if (this.approvals.has(requestId)) return next();
     if (!this.voiceApprovals) return this.observeApproval(request, requestId, next);
 

@@ -1,5 +1,5 @@
 const {contextBridge, ipcRenderer} = require('electron');
-contextBridge.exposeInMainWorld('livecodePet', {
+contextBridge.exposeInMainWorld('amphionlivePet', {
   subscribe(callback) { ipcRenderer.on('voice-state', (_event, value) => callback(value)); },
   history(callback) { ipcRenderer.on('voice-history', (_event, value) => callback(value)); },
   historyError(callback) { ipcRenderer.on('history-error', (_event, value) => callback(value)); },

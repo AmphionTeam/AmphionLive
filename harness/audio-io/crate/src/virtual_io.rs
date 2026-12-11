@@ -55,7 +55,7 @@ impl VirtualIo {
         };
         let worker_stop = Arc::clone(&stop);
         let worker = thread::Builder::new()
-            .name("livecode-virtual-clock".to_owned())
+            .name("amphionlive-virtual-clock".to_owned())
             .spawn(move || {
                 if let Err(error) = clock.run(&worker_stop) {
                     eprintln!("virtual clock stopped: {error:#}");

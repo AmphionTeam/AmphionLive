@@ -189,7 +189,7 @@ ends with `Staged @amphionteam/amphionlive-voice-<platform>-<arch> from …`. Fo
 ## 6. Check your audio (optional, no account needed)
 
 Run the audio check on the sidecar step 5 built. Without a path, `pnpm audio:doctor` first
-builds a debug sidecar with Cargo (`LIVECODE_AUDIO_BINARY` names a binary instead).
+builds a debug sidecar with Cargo (`AMPHIONLIVE_AUDIO_BINARY` names a binary instead).
 
 ```bash
 pnpm audio:doctor harness/audio-io/npm/$(node -p "process.platform+'-'+process.arch")/bin/amphionlive-voice
@@ -322,7 +322,7 @@ Settings, recordings and exports are shared by both routes and stay where they a
 | DSH | `"$DSH" plugin --profile desktop add "amphionlive-dsh@link:/absolute/path/to/AmphionLive/harness/hosts/dsh"`, then restart DSH | `"$DSH" plugin --profile desktop add "amphionlive-dsh@npm:@amphionteam/amphionlive-dsh@^0.2.3"`, then restart DSH ([install.md](install.md#dsh)) |
 
 Before switching to a published 0.1.0, remove `draft` and `switches.draft` from
-`~/.config/livecode/config.json`, or 0.1.0 stops voice
+`~/.config/amphionlive/config.json`, or 0.1.0 stops voice
 ([What 0.1.0 does not have](install.md#what-010-does-not-have) has the messages).
 
 Check: `pi list`, or `claude plugin list` together with the `--plugin-dir` or
@@ -340,7 +340,7 @@ Check: `pi list`, or `claude plugin list` together with the `--plugin-dir` or
 | DSH | `"$DSH" plugin --profile desktop remove amphionlive-dsh`, which also takes it out of `dsh.profile.bundles`, then restart DSH |
 
 `amphionlive-codex uninstall` runs `codex plugin remove amphionlive-codex@amphionlive`, which removes
-the plugin and its cached copy but leaves the `livecode` marketplace registered; the second
+the plugin and its cached copy but leaves the `amphionlive` marketplace registered; the second
 command removes that. If `~/.local/bin/amphionlive` links to this checkout, remove that link
 before deleting the AmphionLive folder.
 
@@ -354,11 +354,11 @@ which amphionlive-codex        # Codex CLI: prints nothing
 
 Uninstalling removes code, not what AmphionLive wrote: delete what you no longer want from
 [Where AmphionLive stores data](../reference/configuration.md#where-amphionlive-stores-data), for
-both routes. Codex CLI's hook context files (`~/.codex/livecode/plugin/context/`) hold each
+both routes. Codex CLI's hook context files (`~/.codex/amphionlive/plugin/context/`) hold each
 session's full `SessionStart` input, are never cleaned up, and are safe to delete while
 Codex CLI is not running. Remove the Codex CLI login, `$CODEX_HOME/auth.json`, only to sign
 out of Codex CLI too: it belongs to the Codex CLI, and AmphionLive only renews it.
 
 ```bash
-ls -d ~/.config/livecode ~/.pi/agent/livecode-* ~/.claude/livecode ~/.codex/livecode ~/.dsh/livecode-* 2>/dev/null   # prints only what you kept
+ls -d ~/.config/amphionlive ~/.pi/agent/amphionlive-* ~/.claude/amphionlive ~/.codex/amphionlive ~/.dsh/amphionlive-* 2>/dev/null   # prints only what you kept
 ```

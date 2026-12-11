@@ -248,7 +248,7 @@ async function checkClaude(installRoot) {
   const home = join(installRoot, 'home');
   await mkdir(home);
   const host = spawn(process.execPath, [join(packageRoot, 'dist/host.js')], {
-    env: {...process.env, HOME: home, LIVECODE_CLAUDE_SOCKET: join(installRoot, 'host.sock')},
+    env: {...process.env, HOME: home, AMPHIONLIVE_CLAUDE_SOCKET: join(installRoot, 'host.sock')},
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let stderr = '';
@@ -269,7 +269,7 @@ async function checkClaude(installRoot) {
   return packageRoot;
 }
 
-const temporaryRoot = await mkdtemp(join(tmpdir(), 'livecode-package-check-'));
+const temporaryRoot = await mkdtemp(join(tmpdir(), 'amphionlive-package-check-'));
 let server;
 try {
   const staged = join(temporaryRoot, 'staged');

@@ -1,5 +1,5 @@
 /** Experimental PC2005 dsh-pet adapter. Uses only its documented animation API. */
-import type {PetVoice, LivecodeVoiceView} from './pet-api.js';
+import type {PetVoice, AmphionLiveVoiceView} from './pet-api.js';
 
 export type DshPetPose = 'listening' | 'hearing' | 'speaking' | 'working' | 'approval';
 export interface DshPetLinkOptions {
@@ -10,7 +10,7 @@ export interface DshPetLinkOptions {
   onAccepted(playbackId: string): void;
 }
 
-function pose(view: LivecodeVoiceView, sessionId: string): DshPetPose | null {
+function pose(view: AmphionLiveVoiceView, sessionId: string): DshPetPose | null {
   if (view.lifecycle !== 'on' || view.activeSessionId !== sessionId) return null;
   if (view.status?.state === 'speaking') return 'speaking';
   if (view.approval) return 'approval';

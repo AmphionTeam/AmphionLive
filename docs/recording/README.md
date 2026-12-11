@@ -35,7 +35,7 @@ when needed.
 | Voice log | `src/voice-log.ts` | `withVoiceLog` wraps the frontend of every voice session, recorded or not, and hands each item (session setup, both sides' speech, delegations, memory calls, context) to the host's session log; `/live export` reads it back |
 | Recording | `src/live-recording.ts`, `src/delegation-tracker.ts` | Collects transcripts, playback spans, delegations, tool calls and notices on the recording's clock while the sidecar records both audio tracks |
 | Datasets | `src/dataset.ts`, `src/live-dataset.ts`, `src/writer.ts` | Builds `sessions.jsonl` records, splices the tracks and encodes 16 kHz FLAC through the sidecar |
-| Exports and fine-tuning formats | `src/export-format.ts` | The session export type (`LiveCodeExport`) and the pure builders for the voice and agent training formats; each host's writer is its adapter's `export.ts` |
+| Exports and fine-tuning formats | `src/export-format.ts` | The session export type (`AmphionLiveExport`) and the pure builders for the voice and agent training formats; each host's writer is its adapter's `export.ts` |
 
 ## Boundary rules
 
@@ -124,10 +124,10 @@ export directories inside a directory only you can read, set in the environment 
 starts from:
 
 ```bash
-mkdir -p ~/livecode-private && chmod 700 ~/livecode-private
-export LIVECODE_RECORD_DIR=~/livecode-private/recordings
-export LIVECODE_EXPORT_DIR=~/livecode-private/exports   # Pi ignores this variable
-ls -ld ~/livecode-private   # drwx------
+mkdir -p ~/amphionlive-private && chmod 700 ~/amphionlive-private
+export AMPHIONLIVE_RECORD_DIR=~/amphionlive-private/recordings
+export AMPHIONLIVE_EXPORT_DIR=~/amphionlive-private/exports   # Pi ignores this variable
+ls -ld ~/amphionlive-private   # drwx------
 ```
 
 ### Retention and sharing
@@ -139,7 +139,7 @@ Codex CLI writes a separate file each time. A Pi or DSH voice log lives inside t
 session's own log, so it goes when the session does.
 
 Never commit recordings. The default recording and export directories are outside any
-checkout; if you point `LIVECODE_RECORD_DIR` or a synthetic run's `--out` into the
+checkout; if you point `AMPHIONLIVE_RECORD_DIR` or a synthetic run's `--out` into the
 repository, use `data/` at the root, which `.gitignore` excludes (`/data/`). Never attach
 recordings, exports or session logs to issues, pull requests or chats; share them only with
 people covered by the same consent.
@@ -172,7 +172,7 @@ config and the `/live status` check.
 The server gets the microphone audio (16 kHz PCM, silence while the microphone is closed),
 the mode, the voice name, and, in delegation mode, the saved memories, typed text and what
 AmphionLive tells the voice model about the task. Any API key that resolves for the frontend
-(such as `LIVECODE_REALTIME_API_KEY` set for OpenAI in the environment or a `.env`) goes
+(such as `AMPHIONLIVE_REALTIME_API_KEY` set for OpenAI in the environment or a `.env`) goes
 along as `authorization: Bearer <key>`: unset it before you connect to FlexiSLM.
 
 ### FlexiSLM and recording

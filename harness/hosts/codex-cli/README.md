@@ -69,7 +69,7 @@ pnpm package:check           # ends with "Installed … from a scoped registry; 
 
 - `pnpm package:check` needs Rust. It installs every staged package from a local registry,
   then runs `scripts/codex-cli-host-smoke.mjs`: with `codex` on the `PATH` (or
-  `LIVECODE_TEST_CODEX` naming one) it registers and removes the plugin in an isolated
+  `AMPHIONLIVE_TEST_CODEX` naming one) it registers and removes the plugin in an isolated
   `CODEX_HOME` and checks MCP discovery, the hook context, `live status` and shutdown;
   without Codex CLI it checks the MCP server alone.
 - `pnpm check:startup-imports` loads only the package's `index`, not `host.js`, so it does

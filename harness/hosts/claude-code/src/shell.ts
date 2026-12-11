@@ -23,7 +23,7 @@ import {text} from './messages.js';
 import type {ModLink} from './link.js';
 import {AUTOSTART_FILE} from './protocol.js';
 import type {LiveRecorder} from './recording.js';
-import {liveCodeClaudeDir} from './session-log.js';
+import {amphionLiveClaudeDir} from './session-log.js';
 
 /** How `/live` reads in Claude Code: its name, and that `/live talk` is run to talk. */
 export const CLAUDE_SHELL: ActionShell = {
@@ -42,11 +42,11 @@ export const CLAUDE_SHELL: ActionShell = {
 };
 
 export interface HostDependencies extends ControllerDependencies {
-  /** Where `/live export` writes. Production uses `~/.claude/livecode/exports`. */
+  /** Where `/live export` writes. Production uses `~/.claude/amphionlive/exports`. */
   exportDir?: string;
-  /** Where AmphionLive keeps its per-session logs; production uses `~/.claude/livecode`. */
+  /** Where AmphionLive keeps its per-session logs; production uses `~/.claude/amphionlive`. */
   dataDir?: string;
-  /** Where `/live record on` writes datasets. Production uses `LIVECODE_RECORD_DIR` or `~/.claude/livecode/recordings`. */
+  /** Where `/live record on` writes datasets. Production uses `AMPHIONLIVE_RECORD_DIR` or `~/.claude/amphionlive/recordings`. */
   recordDir?: string;
 }
 
@@ -125,7 +125,7 @@ export class ClaudeShell implements HostShell {
    * else, `/live talk` included, starts the host on demand.
    */
   private markAutostart(wanted: boolean): void {
-    const path = join(this.dependencies.dataDir ?? liveCodeClaudeDir(), AUTOSTART_FILE);
+    const path = join(this.dependencies.dataDir ?? amphionLiveClaudeDir(), AUTOSTART_FILE);
     try {
       if (wanted) {
         mkdirSync(dirname(path), {recursive: true});

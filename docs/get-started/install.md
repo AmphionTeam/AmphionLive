@@ -11,6 +11,10 @@ failed checks are in [troubleshooting.md](troubleshooting.md). Where npm, GitHub
 is slow or blocked, [mirrors.md](mirrors.md) lists mirrors and what each one can and cannot
 replace: the private `@amphionteam` packages always come from GitHub Packages.
 
+The new config paths and environment variable names are available in source installs
+of this revision. For the published packages, follow the
+[configuration reference for v0.2.3](https://github.com/AmphionTeam/AmphionLive/blob/v0.2.3/docs/reference/configuration.md).
+
 | Host | Package | How it loads |
 | --- | --- | --- |
 | [Pi](hosts/pi.md) | `@amphionteam/amphionlive-pi` | `pi install` |
@@ -41,8 +45,8 @@ still on 0.1.0 does not, until you [update it](#update-and-uninstall):
   says nothing while voice is off; `/live devices` does nothing while voice is on instead
   of saying to stop voice first; the device list does not mark PulseAudio monitor sources.
 - DSH does not download the desktop pet's Electron runtime ([step 4](#dsh) has the
-  command), and a `LIVECODE_PTT_KEY` other than an uppercase `F1` to `F12` stops the DSH
-  plugin from loading.
+  command). An invalid push-to-talk key stops the DSH plugin from loading. Use an uppercase
+  `F1` to `F12`.
 - A user config holding `draft` or `switches.draft` (written by a source install) stops
   voice with `Unknown AmphionLive configuration field: draft` or
   `Unknown configuration field: switches.draft`; remove those keys.
@@ -180,7 +184,7 @@ export CLAUDE_CODE_PLUGIN_DIRS="$(npm root -g)/@amphionteam/amphionlive-claude"
 ### Codex CLI
 
 The package holds the Codex CLI plugin and its three commands. `amphionlive-codex install`
-registers the package folder as the `livecode` marketplace with `codex plugin marketplace add`,
+registers the package folder as the `amphionlive` marketplace with `codex plugin marketplace add`,
 then runs `codex plugin add amphionlive-codex@amphionlive`; Codex CLI copies the plugin into its
 own cache, under `$CODEX_HOME/plugins/cache/amphionlive/`. It needs a Codex CLI with
 `codex plugin` and lifecycle hooks (CI runs 0.166.0).

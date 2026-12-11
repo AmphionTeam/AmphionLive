@@ -113,8 +113,8 @@ class SessionTools(list):
 
 def session_tools(tools, contract: Optional[dict] = None) -> list[dict]:
     """A delegation client's own tools (``session.start`` ``session_tools``) as training renders them after the
-    enabled contract tools: ``{name, description, parameters}`` each, with ``tool_text_rewrites`` applied (v3: the
-    client's livecode_* / dsh_* controls keep their names, their descriptions lose the LiveCode name)."""
+    enabled contract tools: ``{name, description, parameters}`` each. The rewrite table normalizes descriptions
+    from older clients while preserving their tool names."""
     tools = tools or []
     if not isinstance(tools, list) or not all(
             isinstance(tool, dict) and isinstance(tool.get('name'), str) and isinstance(tool.get('description'), str)

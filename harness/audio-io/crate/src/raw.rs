@@ -50,7 +50,7 @@ impl RawCapture {
         let sample_rate = input.sample_rate;
         let samples = input.take_samples();
         let worker = thread::Builder::new()
-            .name("livecode-raw-capture".to_owned())
+            .name("amphionlive-raw-capture".to_owned())
             .spawn(move || {
                 if let Err(error) = run_capture(
                     samples,

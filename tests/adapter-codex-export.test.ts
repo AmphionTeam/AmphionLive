@@ -2,7 +2,7 @@ import {afterEach, expect, it} from 'vitest';
 import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {writeLiveCodeExport} from '../harness/hosts/codex-cli/src/export.js';
+import {writeAmphionLiveExport} from '../harness/hosts/codex-cli/src/export.js';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -71,7 +71,7 @@ function fixture() {
 it('exports native images and paired tools without changing the source rollout', async () => {
   const f = fixture(),
     before = readFileSync(f.native, 'utf8');
-  const path = await writeLiveCodeExport(f.log, join(f.root, 'exports'));
+  const path = await writeAmphionLiveExport(f.log, join(f.root, 'exports'));
   const exported = JSON.parse(readFileSync(path, 'utf8'));
   const sample = JSON.parse(readFileSync(path.replace(/\.json$/, '.agent.jsonl'), 'utf8'));
   expect(exported.session).toMatchObject({harness: 'codex', id: 'thread-a'});
@@ -85,7 +85,7 @@ it('exports native images and paired tools without changing the source rollout',
 });
 it('retains voice setup before a recording window and excludes orphan tool results', async () => {
   const f = fixture();
-  const path = await writeLiveCodeExport(f.log, join(f.root, 'exports'), {
+  const path = await writeAmphionLiveExport(f.log, join(f.root, 'exports'), {
     window: {from: 1150, to: 1400},
   });
   const voice = JSON.parse(readFileSync(path.replace(/\.json$/, '.voice.jsonl'), 'utf8'));
@@ -97,7 +97,7 @@ it('retains voice setup before a recording window and excludes orphan tool resul
 it('fails clearly when the native rollout is unavailable', async () => {
   const f = fixture();
   rmSync(f.native);
-  await expect(writeLiveCodeExport(f.log, join(f.root, 'exports'))).rejects.toThrow(
+  await expect(writeAmphionLiveExport(f.log, join(f.root, 'exports'))).rejects.toThrow(
     'rollout is unavailable'
   );
 });
@@ -108,7 +108,7 @@ it('keeps malformed tool-call arguments as raw text instead of failing the expor
     '"arguments":"{\\"cmd\\":"'
   );
   writeFileSync(f.native, rows);
-  const path = await writeLiveCodeExport(f.log, join(f.root, 'exports'));
+  const path = await writeAmphionLiveExport(f.log, join(f.root, 'exports'));
   const exported = JSON.parse(readFileSync(path, 'utf8'));
   expect(
     exported.events.find((e: {type: string; toolCalls?: unknown[]}) => e.toolCalls?.length)

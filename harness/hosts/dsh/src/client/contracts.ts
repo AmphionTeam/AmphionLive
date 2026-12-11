@@ -1,9 +1,9 @@
 /** Shared contracts for the React-free client data layer and the slot components that consume it. */
 import type {
-  LivecodeHistoryPage,
-  LivecodeHistoryRequest,
-  LivecodeTextInput,
-  LivecodeVoiceFrame,
+  AmphionLiveHistoryPage,
+  AmphionLiveHistoryRequest,
+  AmphionLiveTextInput,
+  AmphionLiveVoiceFrame,
 } from '../voice-protocol.js';
 
 /** The renderer's external-source contract (getSnapshot + subscribe). */
@@ -39,17 +39,17 @@ export interface CommandEnvelope {
 export interface VoiceRemote {
   input(
     sessionId: string,
-    input: LivecodeTextInput
+    input: AmphionLiveTextInput
   ): Promise<{ok: true; value: boolean} | {ok: false; error: {message: string}}>;
-  watch(sessionId: string, signal: AbortSignal): AsyncIterable<LivecodeVoiceFrame>;
+  watch(sessionId: string, signal: AbortSignal): AsyncIterable<AmphionLiveVoiceFrame>;
   history(
     sessionId: string,
-    request: LivecodeHistoryRequest
-  ): Promise<{ok: boolean; value?: LivecodeHistoryPage; error?: {message?: string}}>;
+    request: AmphionLiveHistoryRequest
+  ): Promise<{ok: boolean; value?: AmphionLiveHistoryPage; error?: {message?: string}}>;
 }
 
 export interface StreamItem {
-  value: LivecodeVoiceFrame;
+  value: AmphionLiveVoiceFrame;
   generation: number;
   accept(): void;
 }
@@ -64,7 +64,7 @@ export interface RemoteStream {
 
 export interface StreamOptions {
   name: string;
-  open(signal: AbortSignal): AsyncIterable<LivecodeVoiceFrame>;
+  open(signal: AbortSignal): AsyncIterable<AmphionLiveVoiceFrame>;
   /** Required by the DSH gateway: it throws what this returns when a stream ends. */
   ended: (accepted: boolean) => Error;
   carrierFailed?: (error: unknown) => void;

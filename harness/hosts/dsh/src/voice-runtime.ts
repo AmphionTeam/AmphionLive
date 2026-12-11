@@ -5,23 +5,24 @@
  * resync instead of silent loss. One instance lives for the plugin runtime;
  * its hostEpoch identifies it on the wire.
  */
+import {amphionLiveEnv} from '@amphionlive/core/local-config';
 import {randomUUID} from 'node:crypto';
 import type {Context} from '@deepseek-ai/cordis';
 import type {ApprovalView, LiveStatus, TalkMode} from '@amphionlive/core';
-import {decodeLivecodeNote, LIVE_NOTE_COMMAND} from './notes.js';
+import {decodeAmphionLiveNote, LIVE_NOTE_COMMAND} from './notes.js';
 import type {DshAnyEvent, DshSession} from './dsh-types.js';
-import {foldLivecodeHistory, VISIBLE_NOTE_KINDS} from './voice-history.js';
+import {foldAmphionLiveHistory, VISIBLE_NOTE_KINDS} from './voice-history.js';
 import {
-  LIVECODE_HISTORY_DEFAULT_LIMIT,
-  LIVECODE_RECORD_MAX_BYTES,
-  parseLivecodeNote,
+  AMPHIONLIVE_HISTORY_DEFAULT_LIMIT,
+  AMPHIONLIVE_RECORD_MAX_BYTES,
+  parseAmphionLiveNote,
 } from './voice-protocol.js';
 import type {
-  LivecodeNoteRecord,
-  LivecodeUiMode,
-  LivecodeVoiceFrame,
-  LivecodeVoiceLifecycle,
-  LivecodeVoiceView,
+  AmphionLiveNoteRecord,
+  AmphionLiveUiMode,
+  AmphionLiveVoiceFrame,
+  AmphionLiveVoiceLifecycle,
+  AmphionLiveVoiceView,
 } from './voice-protocol.js';
 
 /** Per-watcher durable-note queue: 128 records or 512KiB serialized, then resync. */
@@ -36,7 +37,7 @@ const MAX_STATUS_REASON_CHARS = 1024;
 interface RuntimeState {
   activeSessionId: string | null;
   voiceSessionId: string | null;
-  lifecycle: LivecodeVoiceLifecycle;
+  lifecycle: AmphionLiveVoiceLifecycle;
   readsText: boolean;
   status: LiveStatus | null;
   working: boolean;
@@ -58,7 +59,7 @@ const OFF_STATE: RuntimeState = {
 };
 
 interface QueuedFrame {
-  readonly frame: LivecodeVoiceFrame;
+  readonly frame: AmphionLiveVoiceFrame;
   /** Serialized size of a note record; zero for every other frame kind. */
   readonly noteBytes: number;
 }
@@ -103,15 +104,15 @@ function clampStatus(status: LiveStatus): LiveStatus {
 function confirmRecord(
   event: DshAnyEvent,
   name: string | undefined
-): LivecodeNoteRecord | undefined {
+): AmphionLiveNoteRecord | undefined {
   const data = event.data as {commandId?: string; kind?: string; text?: string};
   if (name !== LIVE_NOTE_COMMAND || data.commandId === undefined) return undefined;
   const time = (event as {time?: number; ts?: number}).time ?? (event as {ts?: number}).ts ?? 0;
   if (data.kind !== 'success') {
     return {commandId: data.commandId, seq: event.seq, time, warning: 'failed'};
   }
-  const loose = decodeLivecodeNote(data.text);
-  const note = loose === undefined ? undefined : parseLivecodeNote(loose);
+  const loose = decodeAmphionLiveNote(data.text);
+  const note = loose === undefined ? undefined : parseAmphionLiveNote(loose);
   if (note === undefined) {
     return {commandId: data.commandId, seq: event.seq, time, warning: 'unreadable'};
   }
@@ -123,10 +124,13 @@ function confirmRecord(
  * The oversize placeholder matches the cold-history warning shape: one live
  * record never exceeds the record budget and never forces an endless resync.
  */
-function boundedRecord(record: LivecodeNoteRecord): {record: LivecodeNoteRecord; bytes: number} {
+function boundedRecord(record: AmphionLiveNoteRecord): {
+  record: AmphionLiveNoteRecord;
+  bytes: number;
+} {
   let bytes = utf8Bytes(JSON.stringify(record));
-  if (bytes <= LIVECODE_RECORD_MAX_BYTES) return {record, bytes};
-  const placeholder: LivecodeNoteRecord = {
+  if (bytes <= AMPHIONLIVE_RECORD_MAX_BYTES) return {record, bytes};
+  const placeholder: AmphionLiveNoteRecord = {
     commandId: record.commandId,
     seq: record.seq,
     time: record.time,
@@ -137,11 +141,11 @@ function boundedRecord(record: LivecodeNoteRecord): {record: LivecodeNoteRecord;
   return {record: placeholder, bytes};
 }
 
-export class LivecodeVoiceRuntime {
+export class AmphionLiveVoiceRuntime {
   readonly hostEpoch = randomUUID();
   private revision = 0;
   private state: RuntimeState = {...OFF_STATE};
-  private uiMode: LivecodeUiMode = 'pet';
+  private uiMode: AmphionLiveUiMode = 'pet';
   private externalSurface = false;
   private petHidden = false;
   private desktopConnected = false;
@@ -158,7 +162,7 @@ export class LivecodeVoiceRuntime {
   private disposed = false;
 
   constructor(ctx: Context) {
-    this.pttKey = pttKeyFromEnv(process.env.LIVECODE_PTT_KEY);
+    this.pttKey = pttKeyFromEnv(amphionLiveEnv('AMPHIONLIVE_PTT_KEY'));
     this.disposeListener = ctx.on('session/event', (session, event) =>
       this.onSessionEvent(session, event)
     );
@@ -310,7 +314,7 @@ export class LivecodeVoiceRuntime {
     this.bump();
   }
 
-  getUiMode(): LivecodeUiMode {
+  getUiMode(): AmphionLiveUiMode {
     return this.uiMode;
   }
 
@@ -321,7 +325,7 @@ export class LivecodeVoiceRuntime {
     this.bump();
   }
 
-  setUiMode(mode: LivecodeUiMode): void {
+  setUiMode(mode: AmphionLiveUiMode): void {
     if (this.disposed || this.uiMode === mode) return;
     this.uiMode = mode;
     this.bump();
@@ -349,7 +353,7 @@ export class LivecodeVoiceRuntime {
    * state; every other session sees only lifecycle and owner identity — never
    * its captions, exchanges, or approval content.
    */
-  viewFor(selectedSessionId: string): LivecodeVoiceView {
+  viewFor(selectedSessionId: string): AmphionLiveVoiceView {
     const state = this.state;
     const privateFace =
       state.activeSessionId !== null
@@ -428,7 +432,7 @@ export class LivecodeVoiceRuntime {
     }
   }
 
-  private pushFrame(watcher: Watcher, frame: LivecodeVoiceFrame): void {
+  private pushFrame(watcher: Watcher, frame: AmphionLiveVoiceFrame): void {
     if (watcher.closed) return;
     if (frame.type === 'live') {
       const index = watcher.pending.findIndex(pending => pending.frame.type === 'live');
@@ -440,7 +444,7 @@ export class LivecodeVoiceRuntime {
     watcher.waiter?.();
   }
 
-  private pushNote(watcher: Watcher, record: LivecodeNoteRecord): void {
+  private pushNote(watcher: Watcher, record: AmphionLiveNoteRecord): void {
     if (watcher.closed || watcher.resyncPending) return;
     const bounded = boundedRecord(record);
     watcher.pendingNoteBytes += bounded.bytes;
@@ -476,7 +480,7 @@ export class LivecodeVoiceRuntime {
    * One watcher: registers before the snapshot so events racing the open queue
    * into its mailbox and dedupe against the watermark; abort ends the stream.
    */
-  watch(session: DshSession, signal: AbortSignal): AsyncIterable<LivecodeVoiceFrame> {
+  watch(session: DshSession, signal: AbortSignal): AsyncIterable<AmphionLiveVoiceFrame> {
     const watcher: Watcher = {
       sessionId: session.id,
       pending: [],
@@ -501,15 +505,15 @@ export class LivecodeVoiceRuntime {
       (sum, entry) => sum + (entry.frame.type === 'note' ? 1 : 0),
       0
     );
-    const snapshot: LivecodeVoiceFrame = {
+    const snapshot: AmphionLiveVoiceFrame = {
       type: 'snapshot',
       schemaVersion: 1,
       hostEpoch: this.hostEpoch,
       revision: this.revision,
       view: this.viewFor(session.id),
       throughSeq,
-      history: foldLivecodeHistory(events, {
-        limit: LIVECODE_HISTORY_DEFAULT_LIMIT,
+      history: foldAmphionLiveHistory(events, {
+        limit: AMPHIONLIVE_HISTORY_DEFAULT_LIMIT,
         throughSeq,
       }),
     };
@@ -529,7 +533,7 @@ export class LivecodeVoiceRuntime {
     })();
   }
 
-  private take(watcher: Watcher, signal: AbortSignal): Promise<LivecodeVoiceFrame | undefined> {
+  private take(watcher: Watcher, signal: AbortSignal): Promise<AmphionLiveVoiceFrame | undefined> {
     if (watcher.pending.length > 0) return Promise.resolve(this.dequeue(watcher));
     if (watcher.closed || signal.aborted) return Promise.resolve(undefined);
     return new Promise(resolve => {
@@ -546,7 +550,7 @@ export class LivecodeVoiceRuntime {
     });
   }
 
-  private dequeue(watcher: Watcher): LivecodeVoiceFrame {
+  private dequeue(watcher: Watcher): AmphionLiveVoiceFrame {
     const entry = watcher.pending.shift()!;
     if (entry.frame.type === 'note') {
       watcher.pendingNoteBytes = Math.max(0, watcher.pendingNoteBytes - entry.noteBytes);
@@ -584,7 +588,7 @@ export function pttKeyFromEnv(value: string | undefined): string {
   const key = value.trim().toUpperCase();
   if (/^F(?:[1-9]|1[0-2])$/.test(key)) return key;
   console.warn(
-    `[livecode] LIVECODE_PTT_KEY=${JSON.stringify(value)} is not a function key F1–F12; using F8.`
+    `[amphionlive] AMPHIONLIVE_PTT_KEY=${JSON.stringify(value)} is not a function key F1–F12; using F8.`
   );
   return 'F8';
 }

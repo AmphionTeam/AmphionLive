@@ -11,7 +11,7 @@ export {
   renderCloudNotice,
 } from './cloud-notices.js';
 export type {ContextSink} from './cloud-notices.js';
-export {LIVECODE_VOICES, Orchestrator} from './orchestrator.js';
+export {AMPHIONLIVE_VOICES, Orchestrator} from './orchestrator.js';
 export {
   ACTIVITY_FIRST_MS,
   ACTIVITY_REPEAT_MS,
@@ -92,8 +92,8 @@ export type {
   HarnessUi,
   ImageInput,
   LineEcho,
-  LiveCodeState,
-  LiveCodeStateEvent,
+  AmphionLiveState,
+  AmphionLiveStateEvent,
   LiveState,
   LiveStatus,
   MemoryStore,

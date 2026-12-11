@@ -2,20 +2,20 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {Context} from '@deepseek-ai/cordis';
 import {
-  encodeLivecodeNote,
+  encodeAmphionLiveNote,
   exchangeNote,
   noticeNote,
   statusNote,
   transcriptNote,
   type DshAnyEvent,
 } from '@amphionlive/host-dsh';
-import {foldLivecodeHistory} from '../harness/hosts/dsh/src/voice-history.js';
-import {LivecodeVoiceRuntime, pttKeyFromEnv} from '../harness/hosts/dsh/src/voice-runtime.js';
-import {LivecodeVoiceService} from '../harness/hosts/dsh/src/voice-service.js';
+import {foldAmphionLiveHistory} from '../harness/hosts/dsh/src/voice-history.js';
+import {AmphionLiveVoiceRuntime, pttKeyFromEnv} from '../harness/hosts/dsh/src/voice-runtime.js';
+import {AmphionLiveVoiceService} from '../harness/hosts/dsh/src/voice-service.js';
 import {
-  livecodeVoiceClientContribution,
-  parseLivecodeNote,
-  type LivecodeVoiceFrame,
+  amphionLiveVoiceClientContribution,
+  parseAmphionLiveNote,
+  type AmphionLiveVoiceFrame,
 } from '../harness/hosts/dsh/src/voice-protocol.js';
 
 class FakeSession {
@@ -29,7 +29,7 @@ class FakeSession {
 let nextSeq = 1;
 beforeEach(() => {
   nextSeq = 1;
-  vi.stubEnv('LIVECODE_PTT_KEY', 'F8');
+  vi.stubEnv('AMPHIONLIVE_PTT_KEY', 'F8');
 });
 afterEach(() => vi.unstubAllEnvs());
 function event(type: string, data: object): DshAnyEvent {
@@ -43,15 +43,15 @@ function liveNote(id: string, text: string, kind = 'success'): [DshAnyEvent, Dsh
   ];
 }
 
-async function nextFrame(iterator: AsyncIterator<LivecodeVoiceFrame>): Promise<LivecodeVoiceFrame> {
+async function nextFrame(iterator: AsyncIterator<AmphionLiveVoiceFrame>): Promise<AmphionLiveVoiceFrame> {
   const result = await iterator.next();
   if (result.done) throw new Error('stream ended');
   return result.value;
 }
 
-describe('foldLivecodeHistory', () => {
+describe('foldAmphionLiveHistory', () => {
   it('reports throughSeq -1 for empty history instead of a fabricated watermark', () => {
-    expect(foldLivecodeHistory([], {limit: 50})).toEqual({
+    expect(foldAmphionLiveHistory([], {limit: 50})).toEqual({
       records: [],
       throughSeq: -1,
       complete: true,
@@ -60,12 +60,12 @@ describe('foldLivecodeHistory', () => {
 
   it('pairs live-note run/done by commandId and keeps successful results only', () => {
     const events: DshAnyEvent[] = [
-      ...liveNote('a', encodeLivecodeNote(exchangeNote([{role: 'user', text: 'hi'}]))),
+      ...liveNote('a', encodeAmphionLiveNote(exchangeNote([{role: 'user', text: 'hi'}]))),
       event('command/run', {commandId: 'b', name: 'other', source: {kind: 'user'}}),
       event('command/done', {commandId: 'b', kind: 'success', text: 'unrelated'}),
-      ...liveNote('c', encodeLivecodeNote(noticeNote('warn', 'warning'))),
+      ...liveNote('c', encodeAmphionLiveNote(noticeNote('warn', 'warning'))),
     ];
-    const page = foldLivecodeHistory(events, {limit: 50});
+    const page = foldAmphionLiveHistory(events, {limit: 50});
     expect(page.records.map(record => record.seq)).toEqual([2, 6]);
     expect(page.records[0].note?.kind).toBe('exchange');
     expect(page.records[1].note?.kind).toBe('notice');
@@ -78,16 +78,16 @@ describe('foldLivecodeHistory', () => {
       event('command/done', {
         commandId: 'orphan',
         kind: 'success',
-        text: encodeLivecodeNote(noticeNote('x', 'info')),
+        text: encodeAmphionLiveNote(noticeNote('x', 'info')),
       }),
       event('command/run', {commandId: 'p', name: 'prompt'}),
       event('command/done', {
         commandId: 'p',
         kind: 'success',
-        text: encodeLivecodeNote(noticeNote('y', 'info')),
+        text: encodeAmphionLiveNote(noticeNote('y', 'info')),
       }),
     ];
-    const page = foldLivecodeHistory(events, {limit: 50});
+    const page = foldAmphionLiveHistory(events, {limit: 50});
     expect(page.records).toHaveLength(0);
     expect(page.complete).toBe(true);
   });
@@ -97,31 +97,31 @@ describe('foldLivecodeHistory', () => {
       ...liveNote('a', 'garbage', 'error'),
       ...liveNote('b', 'not a note at all'),
     ];
-    const page = foldLivecodeHistory(events, {limit: 50});
+    const page = foldAmphionLiveHistory(events, {limit: 50});
     expect(page.records.map(record => record.warning)).toEqual(['failed', 'unreadable']);
     expect(page.records.map(record => record.seq)).toEqual([2, 4]);
   });
 
   it('excludes status and transcript records from display and paging counts', () => {
     const events: DshAnyEvent[] = [
-      ...liveNote('a', encodeLivecodeNote(statusNote({state: 'listening'}))),
+      ...liveNote('a', encodeAmphionLiveNote(statusNote({state: 'listening'}))),
       ...liveNote(
         'b',
-        encodeLivecodeNote(transcriptNote([{role: 'user', text: 'x', timestamp: 0}]))
+        encodeAmphionLiveNote(transcriptNote([{role: 'user', text: 'x', timestamp: 0}]))
       ),
-      ...liveNote('c', encodeLivecodeNote(exchangeNote([{role: 'assistant', text: 'ok'}]))),
+      ...liveNote('c', encodeAmphionLiveNote(exchangeNote([{role: 'assistant', text: 'ok'}]))),
     ];
-    const page = foldLivecodeHistory(events, {limit: 50});
+    const page = foldAmphionLiveHistory(events, {limit: 50});
     expect(page.records.map(record => record.seq)).toEqual([6]);
   });
 
   it('keeps the watermark stable instead of adopting the last record seq', () => {
     const events: DshAnyEvent[] = [
-      ...liveNote('a', encodeLivecodeNote(noticeNote('one', 'info'))),
+      ...liveNote('a', encodeAmphionLiveNote(noticeNote('one', 'info'))),
       event('user/message', {text: 'later'}),
       event('assistant/message', {text: 'later reply'}),
     ];
-    const page = foldLivecodeHistory(events, {limit: 50});
+    const page = foldAmphionLiveHistory(events, {limit: 50});
     expect(page.throughSeq).toBe(4);
     expect(page.records.map(record => record.seq)).toEqual([2]);
   });
@@ -129,32 +129,32 @@ describe('foldLivecodeHistory', () => {
   it('honors an explicit watermark cut and produces a progressing page cursor', () => {
     const events: DshAnyEvent[] = [];
     for (let index = 0; index < 6; index++) {
-      events.push(...liveNote(`n${index}`, encodeLivecodeNote(noticeNote(`n${index}`, 'info'))));
+      events.push(...liveNote(`n${index}`, encodeAmphionLiveNote(noticeNote(`n${index}`, 'info'))));
     }
-    const first = foldLivecodeHistory(events, {limit: 4});
+    const first = foldAmphionLiveHistory(events, {limit: 4});
     expect(first.records.map(record => record.seq)).toEqual([6, 8, 10, 12]);
     expect(first.complete).toBe(false);
     expect(first.beforeSeq).toBe(6);
-    const second = foldLivecodeHistory(events, {limit: 4, beforeSeq: first.beforeSeq});
+    const second = foldAmphionLiveHistory(events, {limit: 4, beforeSeq: first.beforeSeq});
     expect(second.records.map(record => record.seq)).toEqual([2, 4]);
     expect(second.complete).toBe(true);
     expect(second.throughSeq).toBe(first.throughSeq);
   });
 
   it('clamps the requested limit to the documented bounds', () => {
-    const events: DshAnyEvent[] = liveNote('a', encodeLivecodeNote(noticeNote('x', 'info')));
-    expect(foldLivecodeHistory(events, {limit: 0}).records).toHaveLength(1);
+    const events: DshAnyEvent[] = liveNote('a', encodeAmphionLiveNote(noticeNote('x', 'info')));
+    expect(foldAmphionLiveHistory(events, {limit: 0}).records).toHaveLength(1);
     const many: DshAnyEvent[] = [];
     for (let index = 0; index < 150; index++) {
-      many.push(...liveNote(`m${index}`, encodeLivecodeNote(noticeNote('x', 'info'))));
+      many.push(...liveNote(`m${index}`, encodeAmphionLiveNote(noticeNote('x', 'info'))));
     }
-    expect(foldLivecodeHistory(many, {limit: 500}).records).toHaveLength(100);
+    expect(foldAmphionLiveHistory(many, {limit: 500}).records).toHaveLength(100);
   });
 
   it('replaces an oversized record with a typed warning carrying its seq, never truncating', () => {
-    const huge = encodeLivecodeNote(exchangeNote([{role: 'user', text: 'x'.repeat(200 * 1024)}]));
+    const huge = encodeAmphionLiveNote(exchangeNote([{role: 'user', text: 'x'.repeat(200 * 1024)}]));
     const events: DshAnyEvent[] = liveNote('big', huge);
-    const page = foldLivecodeHistory(events, {limit: 50});
+    const page = foldAmphionLiveHistory(events, {limit: 50});
     expect(page.records).toHaveLength(1);
     expect(page.records[0].warning).toBe('oversize');
     expect(page.records[0].seq).toBe(2);
@@ -176,7 +176,7 @@ describe('foldLivecodeHistory', () => {
       event('livecode/exchange', {lines: [{role: 'user', text: 'non-ignorable'}]}),
       event('livecode/status', {state: 'listening'}),
     ];
-    const page = foldLivecodeHistory(events, {limit: 50});
+    const page = foldAmphionLiveHistory(events, {limit: 50});
     expect(page.records.map(record => record.note?.kind)).toEqual(['exchange', 'notice', 'mark']);
     expect(page.records.map(record => record.commandId)).toEqual([
       'legacy-1',
@@ -186,10 +186,10 @@ describe('foldLivecodeHistory', () => {
   });
 });
 
-describe('LivecodeVoiceRuntime', () => {
+describe('AmphionLiveVoiceRuntime', () => {
   it('opens a truthful off snapshot: lifecycle off, watermark -1, no invented state', async () => {
     const ctx = new Context();
-    const runtime = new LivecodeVoiceRuntime(ctx);
+    const runtime = new AmphionLiveVoiceRuntime(ctx);
     const session = new FakeSession('s1');
     const iterator = runtime
       .watch(session as never, new AbortController().signal)
@@ -208,8 +208,8 @@ describe('LivecodeVoiceRuntime', () => {
   });
 
   it.each(['F1', 'F8', 'F12'])('publishes validated key %s from host configuration', async key => {
-    vi.stubEnv('LIVECODE_PTT_KEY', key);
-    const runtime = new LivecodeVoiceRuntime(new Context());
+    vi.stubEnv('AMPHIONLIVE_PTT_KEY', key);
+    const runtime = new AmphionLiveVoiceRuntime(new Context());
     try {
       const iterator = runtime
         .watch(new FakeSession('s1') as never, new AbortController().signal)
@@ -225,17 +225,17 @@ describe('LivecodeVoiceRuntime', () => {
     ['f9', 'F9'],
     [' F8', 'F8'],
     ['F12 ', 'F12'],
-  ])('normalizes LIVECODE_PTT_KEY %j to %s', (value, key) => {
+  ])('normalizes AMPHIONLIVE_PTT_KEY %j to %s', (value, key) => {
     expect(pttKeyFromEnv(value)).toBe(key);
   });
 
   it.each(['', 'F0', 'F13', 'Ctrl+Space', 'Space'])(
-    'keeps F8 with a warning for unsupported LIVECODE_PTT_KEY %j',
+    'keeps F8 with a warning for unsupported AMPHIONLIVE_PTT_KEY %j',
     value => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       try {
         expect(pttKeyFromEnv(value)).toBe('F8');
-        expect(warn).toHaveBeenCalledWith(expect.stringContaining('LIVECODE_PTT_KEY'));
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining('AMPHIONLIVE_PTT_KEY'));
       } finally {
         warn.mockRestore();
       }
@@ -243,11 +243,11 @@ describe('LivecodeVoiceRuntime', () => {
   );
 
   it('defaults to F8 and resets talk mode and generation for a fresh runtime', async () => {
-    vi.stubEnv('LIVECODE_PTT_KEY', undefined);
-    const first = new LivecodeVoiceRuntime(new Context());
+    vi.stubEnv('AMPHIONLIVE_PTT_KEY', undefined);
+    const first = new AmphionLiveVoiceRuntime(new Context());
     first.setTalkMode('push');
     first.invalidateControls();
-    const second = new LivecodeVoiceRuntime(new Context());
+    const second = new AmphionLiveVoiceRuntime(new Context());
     try {
       const iterator = second
         .watch(new FakeSession('s1') as never, new AbortController().signal)
@@ -262,7 +262,7 @@ describe('LivecodeVoiceRuntime', () => {
   });
 
   it('publishes settings and control invalidation while off and retains them across voice sessions', async () => {
-    const runtime = new LivecodeVoiceRuntime(new Context());
+    const runtime = new AmphionLiveVoiceRuntime(new Context());
     const iterator = runtime
       .watch(new FakeSession('s1') as never, new AbortController().signal)
       [Symbol.asyncIterator]();
@@ -300,7 +300,7 @@ describe('LivecodeVoiceRuntime', () => {
 
   it('publishes confirmed lifecycle transitions with one shared revision counter', async () => {
     const ctx = new Context();
-    const runtime = new LivecodeVoiceRuntime(ctx);
+    const runtime = new AmphionLiveVoiceRuntime(ctx);
     const session = new FakeSession('s1');
     const signal = new AbortController();
     const iteratorA = runtime.watch(session as never, signal.signal)[Symbol.asyncIterator]();
@@ -328,7 +328,7 @@ describe('LivecodeVoiceRuntime', () => {
 
   it('delivers note frames only to watchers of the emitting session', async () => {
     const ctx = new Context();
-    const runtime = new LivecodeVoiceRuntime(ctx);
+    const runtime = new AmphionLiveVoiceRuntime(ctx);
     const sessionA = new FakeSession('sa');
     const sessionB = new FakeSession('sb');
     const signalA = new AbortController();
@@ -348,13 +348,13 @@ describe('LivecodeVoiceRuntime', () => {
       event('command/done', {
         commandId: 'c1',
         kind: 'success',
-        text: encodeLivecodeNote(noticeNote('hi', 'info')),
+        text: encodeAmphionLiveNote(noticeNote('hi', 'info')),
       })
     );
     const note = await nextFrame(itA);
     expect(note.type).toBe('note');
     const contested = await Promise.race([
-      itB.next().then(result => result.value as LivecodeVoiceFrame | 'done'),
+      itB.next().then(result => result.value as AmphionLiveVoiceFrame | 'done'),
       new Promise<'none'>(resolve => setTimeout(() => resolve('none'), 50)),
     ]);
     expect(contested).toBe('none');
@@ -365,7 +365,7 @@ describe('LivecodeVoiceRuntime', () => {
 
   it('scopes the private face to the owning session only', async () => {
     const ctx = new Context();
-    const runtime = new LivecodeVoiceRuntime(ctx);
+    const runtime = new AmphionLiveVoiceRuntime(ctx);
     const sessionA = new FakeSession('sa');
     const sessionB = new FakeSession('sb');
     const signal = new AbortController();
@@ -398,7 +398,7 @@ describe('LivecodeVoiceRuntime', () => {
 
   it('resyncs a slow watcher instead of silently dropping durable records', async () => {
     const ctx = new Context();
-    const runtime = new LivecodeVoiceRuntime(ctx);
+    const runtime = new AmphionLiveVoiceRuntime(ctx);
     const session = new FakeSession('s1');
     const signal = new AbortController();
     const iterator = runtime.watch(session as never, signal.signal)[Symbol.asyncIterator]();
@@ -416,11 +416,11 @@ describe('LivecodeVoiceRuntime', () => {
         event('command/done', {
           commandId: id,
           kind: 'success',
-          text: encodeLivecodeNote(noticeNote('flood', 'info')),
+          text: encodeAmphionLiveNote(noticeNote('flood', 'info')),
         })
       );
     }
-    const drained: LivecodeVoiceFrame[] = [];
+    const drained: AmphionLiveVoiceFrame[] = [];
     for (let index = 0; index < 140 && drained.at(-1)?.type !== 'resync'; index++) {
       const pending = await Promise.race([
         iterator.next(),
@@ -438,7 +438,7 @@ describe('LivecodeVoiceRuntime', () => {
 
   it('keeps a fast consumer on the live note path with no resync beyond 256 notes', async () => {
     const ctx = new Context();
-    const runtime = new LivecodeVoiceRuntime(ctx);
+    const runtime = new AmphionLiveVoiceRuntime(ctx);
     const session = new FakeSession('s1');
     const signal = new AbortController();
     const iterator = runtime.watch(session as never, signal.signal)[Symbol.asyncIterator]();
@@ -458,7 +458,7 @@ describe('LivecodeVoiceRuntime', () => {
         event('command/done', {
           commandId: id,
           kind: 'success',
-          text: encodeLivecodeNote(noticeNote('fast', 'info')),
+          text: encodeAmphionLiveNote(noticeNote('fast', 'info')),
         })
       );
       const frame = await nextFrame(iterator);
@@ -473,7 +473,7 @@ describe('LivecodeVoiceRuntime', () => {
 
   it('publishes exactly one bounded resync for a stalled consumer, then stays quiet', async () => {
     const ctx = new Context();
-    const runtime = new LivecodeVoiceRuntime(ctx);
+    const runtime = new AmphionLiveVoiceRuntime(ctx);
     const session = new FakeSession('s1');
     const signal = new AbortController();
     const iterator = runtime.watch(session as never, signal.signal)[Symbol.asyncIterator]();
@@ -491,11 +491,11 @@ describe('LivecodeVoiceRuntime', () => {
         event('command/done', {
           commandId: id,
           kind: 'success',
-          text: encodeLivecodeNote(noticeNote('stall', 'info')),
+          text: encodeAmphionLiveNote(noticeNote('stall', 'info')),
         })
       );
     }
-    const drained: LivecodeVoiceFrame[] = [];
+    const drained: AmphionLiveVoiceFrame[] = [];
     for (let index = 0; index < 140; index++) {
       const pending = await Promise.race([
         iterator.next(),
@@ -512,12 +512,12 @@ describe('LivecodeVoiceRuntime', () => {
 
   it('counts the live note queue in exact UTF8 bytes for CJK and emoji payloads', async () => {
     const ctx = new Context();
-    const runtime = new LivecodeVoiceRuntime(ctx);
+    const runtime = new AmphionLiveVoiceRuntime(ctx);
     const session = new FakeSession('s1');
     const signal = new AbortController();
     const iterator = runtime.watch(session as never, signal.signal)[Symbol.asyncIterator]();
     await nextFrame(iterator);
-    const heavy = encodeLivecodeNote(exchangeNote([{role: 'user', text: '漢字🚀'.repeat(4000)}]));
+    const heavy = encodeAmphionLiveNote(exchangeNote([{role: 'user', text: '漢字🚀'.repeat(4000)}]));
     let resyncs = 0;
     for (let index = 0; index < 20; index++) {
       const id = `cjk-${index}`;
@@ -532,7 +532,7 @@ describe('LivecodeVoiceRuntime', () => {
         event('command/done', {commandId: id, kind: 'success', text: heavy})
       );
     }
-    const drained: LivecodeVoiceFrame[] = [];
+    const drained: AmphionLiveVoiceFrame[] = [];
     for (let index = 0; index < 40; index++) {
       const pending = await Promise.race([
         iterator.next(),
@@ -550,7 +550,7 @@ describe('LivecodeVoiceRuntime', () => {
 
   it('emits the oversize warning placeholder for an over-budget live note', async () => {
     const ctx = new Context();
-    const runtime = new LivecodeVoiceRuntime(ctx);
+    const runtime = new AmphionLiveVoiceRuntime(ctx);
     const session = new FakeSession('s1');
     const signal = new AbortController();
     const iterator = runtime.watch(session as never, signal.signal)[Symbol.asyncIterator]();
@@ -566,7 +566,7 @@ describe('LivecodeVoiceRuntime', () => {
       event('command/done', {
         commandId: 'big',
         kind: 'success',
-        text: encodeLivecodeNote(exchangeNote([{role: 'user', text: 'x'.repeat(200 * 1024)}])),
+        text: encodeAmphionLiveNote(exchangeNote([{role: 'user', text: 'x'.repeat(200 * 1024)}])),
       })
     );
     const frame = await nextFrame(iterator);
@@ -582,7 +582,7 @@ describe('LivecodeVoiceRuntime', () => {
 
   it('delivers a live-note record whose run predates the watch open', async () => {
     const ctx = new Context();
-    const runtime = new LivecodeVoiceRuntime(ctx);
+    const runtime = new AmphionLiveVoiceRuntime(ctx);
     const session = new FakeSession('s1');
     session.events.push(
       event('command/run', {commandId: 'seeded', name: 'live-note'}),
@@ -591,7 +591,7 @@ describe('LivecodeVoiceRuntime', () => {
       event('command/done', {
         commandId: 'settled',
         kind: 'success',
-        text: encodeLivecodeNote(noticeNote('old', 'info')),
+        text: encodeAmphionLiveNote(noticeNote('old', 'info')),
       })
     );
     const signal = new AbortController();
@@ -603,7 +603,7 @@ describe('LivecodeVoiceRuntime', () => {
       event('command/done', {
         commandId: 'seeded',
         kind: 'success',
-        text: encodeLivecodeNote(noticeNote('arrived', 'info')),
+        text: encodeAmphionLiveNote(noticeNote('arrived', 'info')),
       })
     );
     const frame = await nextFrame(iterator);
@@ -615,11 +615,11 @@ describe('LivecodeVoiceRuntime', () => {
       event('command/done', {
         commandId: 'other-cmd',
         kind: 'success',
-        text: encodeLivecodeNote(noticeNote('imposter', 'info')),
+        text: encodeAmphionLiveNote(noticeNote('imposter', 'info')),
       })
     );
     const contested = await Promise.race([
-      iterator.next().then(result => result.value as LivecodeVoiceFrame | 'done'),
+      iterator.next().then(result => result.value as AmphionLiveVoiceFrame | 'done'),
       new Promise<'none'>(resolve => setTimeout(() => resolve('none'), 30)),
     ]);
     expect(contested).toBe('none');
@@ -629,7 +629,7 @@ describe('LivecodeVoiceRuntime', () => {
 
   it('reports an explicit ended status after stop while preserving a failure flag', async () => {
     const ctx = new Context();
-    const runtime = new LivecodeVoiceRuntime(ctx);
+    const runtime = new AmphionLiveVoiceRuntime(ctx);
     const session = new FakeSession('s1');
     const signal = new AbortController();
     const iterator = runtime.watch(session as never, signal.signal)[Symbol.asyncIterator]();
@@ -655,7 +655,7 @@ describe('LivecodeVoiceRuntime', () => {
 
   it('keeps an unavailable reason over a generic ended status', async () => {
     const ctx = new Context();
-    const runtime = new LivecodeVoiceRuntime(ctx);
+    const runtime = new AmphionLiveVoiceRuntime(ctx);
     const session = new FakeSession('s1');
     const signal = new AbortController();
     const iterator = runtime.watch(session as never, signal.signal)[Symbol.asyncIterator]();
@@ -674,7 +674,7 @@ describe('LivecodeVoiceRuntime', () => {
 
   it('bounds the wire caption and live approval so output always validates', async () => {
     const ctx = new Context();
-    const runtime = new LivecodeVoiceRuntime(ctx);
+    const runtime = new AmphionLiveVoiceRuntime(ctx);
     const session = new FakeSession('s1');
     const signal = new AbortController();
     const iterator = runtime.watch(session as never, signal.signal)[Symbol.asyncIterator]();
@@ -702,7 +702,7 @@ describe('LivecodeVoiceRuntime', () => {
 
   it('ends the stream cleanly on abort and on runtime dispose', async () => {
     const ctx = new Context();
-    const runtime = new LivecodeVoiceRuntime(ctx);
+    const runtime = new AmphionLiveVoiceRuntime(ctx);
     const session = new FakeSession('s1');
     const signal = new AbortController();
     const iterator = runtime.watch(session as never, signal.signal)[Symbol.asyncIterator]();
@@ -720,15 +720,15 @@ describe('LivecodeVoiceRuntime', () => {
   });
 });
 
-describe('LivecodeVoiceService', () => {
+describe('AmphionLiveVoiceService', () => {
   it('routes watch through the shared runtime and history through the fold', async () => {
     const ctx = new Context();
-    const runtime = new LivecodeVoiceRuntime(ctx);
+    const runtime = new AmphionLiveVoiceRuntime(ctx);
     const session = new FakeSession('s1');
     session.events.push(
-      ...liveNote('a', encodeLivecodeNote(exchangeNote([{role: 'user', text: 'hi'}])))
+      ...liveNote('a', encodeAmphionLiveNote(exchangeNote([{role: 'user', text: 'hi'}])))
     );
-    const service = new LivecodeVoiceService(ctx, runtime);
+    const service = new AmphionLiveVoiceService(ctx, runtime);
     const agent = {id: 's1', session, status: 'idle'} as never;
     const page = service.history(agent, {limit: 10});
     expect(page.records.map(record => record.seq)).toHaveLength(1);
@@ -742,12 +742,12 @@ describe('LivecodeVoiceService', () => {
   });
 });
 
-describe('LivecodeVoiceService desktop pet', () => {
+describe('AmphionLiveVoiceService desktop pet', () => {
   it('streams voice state while the pet is still starting', async () => {
     const ctx = new Context();
-    const runtime = new LivecodeVoiceRuntime(ctx);
+    const runtime = new AmphionLiveVoiceRuntime(ctx);
     const shown: string[] = [];
-    const service = new LivecodeVoiceService(ctx, runtime, agent => shown.push(agent.id));
+    const service = new AmphionLiveVoiceService(ctx, runtime, agent => shown.push(agent.id));
     const agent = {id: 's1', session: new FakeSession('s1'), status: 'idle'} as never;
     const signal = new AbortController();
     const iterator = service.watch(agent, signal.signal)[Symbol.asyncIterator]();
@@ -759,7 +759,7 @@ describe('LivecodeVoiceService desktop pet', () => {
 });
 
 describe('livecodeVoice strict PTT codec', () => {
-  const descriptor = livecodeVoiceClientContribution.descriptors.find(
+  const descriptor = amphionLiveVoiceClientContribution.descriptors.find(
     item => item.method === 'watch'
   )!.result;
   if (descriptor.mode !== 'strict') throw new Error('watch must use a strict codec');
@@ -788,7 +788,7 @@ describe('livecodeVoice strict PTT codec', () => {
   it.each(['idle', 'held', 'turn'])('accepts talk %s in live frames and durable notes', talk => {
     const status = {state: 'listening', talk};
     expect(() => codec.parse({...frame, view: {...frame.view, status}})).not.toThrow();
-    expect(parseLivecodeNote({kind: 'status', data: status})).toEqual({
+    expect(parseAmphionLiveNote({kind: 'status', data: status})).toEqual({
       kind: 'status',
       data: status,
     });
@@ -796,7 +796,7 @@ describe('livecodeVoice strict PTT codec', () => {
 
   it('keeps historical status.muted readable without accepting a top-level mute control', () => {
     const status = {state: 'listening', muted: true};
-    expect(parseLivecodeNote({kind: 'status', data: status})).toEqual({
+    expect(parseAmphionLiveNote({kind: 'status', data: status})).toEqual({
       kind: 'status',
       data: status,
     });
@@ -824,6 +824,6 @@ describe('livecodeVoice strict PTT codec', () => {
   });
 
   it.each(['open', 'push', null, 1])('rejects invalid durable talk status %j', talk => {
-    expect(parseLivecodeNote({kind: 'status', data: {state: 'listening', talk}})).toBeUndefined();
+    expect(parseAmphionLiveNote({kind: 'status', data: {state: 'listening', talk}})).toBeUndefined();
   });
 });

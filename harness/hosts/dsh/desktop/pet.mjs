@@ -64,10 +64,10 @@ document.addEventListener('keydown', event => {
   if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey || event.isComposing ||
       event.key.toLowerCase() !== 'c' || !['connecting', 'on'].includes(currentView?.lifecycle)) return;
   event.preventDefault();
-  if (!event.repeat) window.livecodePet.command('stop');
+  if (!event.repeat) window.amphionlivePet.command('stop');
 }, true);
-document.getElementById('voice-control').onclick = () => window.livecodePet.command(currentView?.lifecycle === 'off' ? 'start' : 'stop');
-document.getElementById('pet-mode').onclick = () => window.livecodePet.command('mode-pet');
+document.getElementById('voice-control').onclick = () => window.amphionlivePet.command(currentView?.lifecycle === 'off' ? 'start' : 'stop');
+document.getElementById('pet-mode').onclick = () => window.amphionlivePet.command('mode-pet');
 const transcript = new Transcript(t);
 const element = id => document.getElementById(id);
 let rendered;
@@ -98,19 +98,19 @@ function renderConversation(older = false) {
   if (older) panel.scrollTop += panel.scrollHeight - height;
   else if (bottom) panel.scrollTop = panel.scrollHeight;
 }
-element('earlier').onclick = () => window.livecodePet.loadHistory(transcript.beforeSeq);
+element('earlier').onclick = () => window.amphionlivePet.loadHistory(transcript.beforeSeq);
 for (const action of ['devices', 'voice']) element(action).onclick = () => {
   element('setting-hint').textContent = t('settings.inDsh');
-  window.livecodePet.command(action);
+  window.amphionlivePet.command(action);
 };
-element('record').onclick = () => window.livecodePet.command(currentView.recordingEnabled ? 'record-off' : 'record-on');
-window.livecodePet.history(value => {
+element('record').onclick = () => window.amphionlivePet.command(currentView.recordingEnabled ? 'record-off' : 'record-on');
+window.amphionlivePet.history(value => {
   if (!transcript.merge(value)) return;
   element('history-error').textContent = '';
   renderConversation(value.older);
 });
-window.livecodePet.historyError(message => { element('history-error').textContent = t('history.failed', {message}); });
-window.livecodePet.subscribe(view => {
+window.amphionlivePet.historyError(message => { element('history-error').textContent = t('history.failed', {message}); });
+window.amphionlivePet.subscribe(view => {
   if (bubbleMode) {
     element('speech-text').textContent = view.bubbleText;
     element('speech').classList.toggle('below', view.below);
@@ -164,25 +164,25 @@ talk.addEventListener('pointerdown', event => {
   if (event.button !== 0 || event.isPrimary === false) return;
   pointer = event.pointerId;
   talk.setPointerCapture(pointer);
-  window.livecodePet.pointer('down', {x:event.screenX, y:event.screenY});
+  window.amphionlivePet.pointer('down', {x:event.screenX, y:event.screenY});
 });
 talk.addEventListener('pointermove', event => {
-  if (event.pointerId === pointer) window.livecodePet.pointer('move', {x:event.screenX, y:event.screenY});
+  if (event.pointerId === pointer) window.amphionlivePet.pointer('move', {x:event.screenX, y:event.screenY});
 });
 talk.addEventListener('pointerup', event => {
   if (event.pointerId !== pointer) return;
   pointer = null;
-  window.livecodePet.pointer('up', {x:event.screenX, y:event.screenY});
+  window.amphionlivePet.pointer('up', {x:event.screenX, y:event.screenY});
 });
 for (const type of ['pointercancel', 'lostpointercapture']) talk.addEventListener(type, () => {
   if (pointer === null) return;
   pointer = null;
-  window.livecodePet.pointer('cancel');
+  window.amphionlivePet.pointer('cancel');
 });
 window.addEventListener('blur', () => {
   pointer = null;
-  window.livecodePet.pointer('cancel');
+  window.amphionlivePet.pointer('cancel');
 });
 // Keyboard activation is explicit; pointer clicks are classified by the main process.
-talk.addEventListener('click', event => { if (event.detail === 0) window.livecodePet.talk(); });
-document.addEventListener('contextmenu', event => { event.preventDefault(); window.livecodePet.menu(); });
+talk.addEventListener('click', event => { if (event.detail === 0) window.amphionlivePet.talk(); });
+document.addEventListener('contextmenu', event => { event.preventDefault(); window.amphionlivePet.menu(); });

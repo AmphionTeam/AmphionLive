@@ -83,7 +83,7 @@ Linux x64 or macOS arm64 machine, and network access to the npm registry. The ch
    - Codex CLI: the package has the plugin manifest, `.mcp.json` and the `live` skill, and
      no root `plugin.json` (it would hide the hooks). `scripts/codex-cli-host-smoke.mjs`
      registers and removes the plugin with `codex` when it is on `PATH` (or
-     `LIVECODE_TEST_CODEX` names it) and checks the SessionStart hook's context, MCP
+     `AMPHIONLIVE_TEST_CODEX` names it) and checks the SessionStart hook's context, MCP
      discovery of `live`, `listen`, `task_result` and `say`, status and shutdown, without
      starting voice.
 4. Fails if any JavaScript file of an installed plugin imports an unpublished
@@ -97,7 +97,7 @@ checked. To stage without installing:
 ```bash
 pnpm build
 pnpm audio:package    # optional; without it, the platform packages are skipped
-pnpm release:stage    # prints "Staged <name>@<version>" per package, into node_modules/.cache/livecode-release
+pnpm release:stage    # prints "Staged <name>@<version>" per package, into node_modules/.cache/amphionlive-release
 ```
 
 `--out <dir>` stages elsewhere, and `--only pi,dsh,claude,codex,voice` picks packages.

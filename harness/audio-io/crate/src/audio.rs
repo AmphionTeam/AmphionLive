@@ -12,12 +12,12 @@ use sonora::{AudioProcessing, Config, StreamConfig};
 pub const PROCESSING_SAMPLE_RATE: u32 = 48_000;
 pub const PROCESSING_BLOCK_SAMPLES: usize = 480;
 
-const AEC_DELAY_ENV: &str = "LIVECODE_AEC_DELAY_MS";
+const AEC_DELAY_ENV: &str = "AMPHIONLIVE_AEC_DELAY_MS";
 const DEFAULT_AEC_DELAY_MS: i32 = 50;
 const MAX_AEC_DELAY_MS: i32 = 500;
 // A smoothed delay that moves less than this keeps the canceller's setting.
 const AEC_DELAY_STEP_MS: i32 = 5;
-// A change this large is logged, so drift shows in LIVECODE_LOG.
+// A change this large is logged, so drift shows in AMPHIONLIVE_LOG.
 const AEC_DELAY_LOG_STEP_MS: i32 = 25;
 // Per-block weight of a new measurement: about half a second to follow a change,
 // so the bursty queues of a shared audio server do not move the canceller every block.
@@ -57,7 +57,7 @@ pub struct AudioShared {
     render_wait_us: Arc<AtomicU32>,
     output_latency_us: Arc<AtomicU32>,
     input_latency_us: Arc<AtomicU32>,
-    /// `LIVECODE_AEC_DELAY_MS`: a calibrated delay that replaces the measured one.
+    /// `AMPHIONLIVE_AEC_DELAY_MS`: a calibrated delay that replaces the measured one.
     fixed_delay_ms: Option<i32>,
 }
 
@@ -206,7 +206,7 @@ impl EchoDelay {
             self.logged = delay;
             let [queue, output, input, capture] = parts.map(|part| part.round() as i64);
             eprintln!(
-                "[livecode:audio] echo delay now {delay} ms (playout queue {queue}, output {output}, input {input}, capture {capture})"
+                "[amphionlive:audio] echo delay now {delay} ms (playout queue {queue}, output {output}, input {input}, capture {capture})"
             );
         }
     }
@@ -222,12 +222,16 @@ pub fn configured_aec_delay_ms() -> Result<i32> {
     Ok(aec_delay_override()?.unwrap_or(DEFAULT_AEC_DELAY_MS))
 }
 
-/// `LIVECODE_AEC_DELAY_MS`, when set.
+/// `AMPHIONLIVE_AEC_DELAY_MS`, when set.
 pub fn aec_delay_override() -> Result<Option<i32>> {
-    let value = match env::var(AEC_DELAY_ENV) {
+    let setting = match env::var(AEC_DELAY_ENV) {
+        Err(env::VarError::NotPresent) => env::var("LIVECODE_AEC_DELAY_MS"),
+        setting => setting,
+    };
+    let value = match setting {
         Ok(value) => value,
         Err(env::VarError::NotPresent) => return Ok(None),
-        Err(error) => return Err(error).context("LIVECODE_AEC_DELAY_MS is not valid Unicode"),
+        Err(error) => return Err(error).context("AMPHIONLIVE_AEC_DELAY_MS is not valid Unicode"),
     };
     let delay = value
         .parse::<i32>()

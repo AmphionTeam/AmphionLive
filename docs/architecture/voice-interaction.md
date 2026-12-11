@@ -113,8 +113,8 @@ text and an optional `DelegationMode`.
 An unreadable client-targeted `gpt-live-1-codex` item raises "The voice model sent an
 unreadable delegation."
 
-Core also makes local delegations from the transcript: `livecode-redirect-<n>` for a
-recovered correction, `livecode-stop-<n>` for a recovered stop. Their notices have no server
+Core also makes local delegations from the transcript: `amphionlive-redirect-<n>` for a
+recovered correction, `amphionlive-stop-<n>` for a recovered stop. Their notices have no server
 item to attach to, so `cloud-notices` sends them as session context prefixed `[BACKEND] `.
 `enqueueDelegation` ignores an id it has seen and handles delegations one at a time.
 

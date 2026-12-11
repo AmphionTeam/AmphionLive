@@ -4,7 +4,7 @@
     "transport": "webrtc",
     "protocol": "openai-realtime",
     "authHeader": "bearer",
-    "apiKeyEnv": "LIVECODE_REALTIME_API_KEY",
+    "apiKeyEnv": "AMPHIONLIVE_REALTIME_API_KEY",
     "baseUrl": "https://api.openai.com/v1",
     "model": "gpt-realtime-2.1-mini",
     "voice": "marin",

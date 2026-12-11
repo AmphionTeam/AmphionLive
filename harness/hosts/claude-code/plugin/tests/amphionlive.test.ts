@@ -2,7 +2,7 @@ import type {On} from 'claude-code';
 import {expect, mock, test} from 'claude-code/testing';
 import {PROTOCOL_VERSION, type HostMessage, type ModEvent, type ModReply} from '../hooks/protocol';
 
-const SOCKET = '/tmp/livecode-test.sock';
+const SOCKET = '/tmp/amphionlive-test.sock';
 
 /**
  * Stands in for the host process: it writes `lines` on stdout once started
@@ -123,7 +123,9 @@ test('starts the host on the first /live and says hello on its socket', async ($
 });
 
 test('starts the host with the session while remembered switches ask for it', async ($, on) => {
-  const host = fakeHost(on, [READY], () => ({}), 0, ['/home/someone/.claude/livecode/autostart']);
+  const host = fakeHost(on, [READY], () => ({}), 0, [
+    '/home/someone/.claude/amphionlive/autostart',
+  ]);
   await $.session.start(START);
   await host.settle();
   expect(host.spawned).toHaveLength(1);
@@ -259,7 +261,7 @@ test("opens the dialog pane from the person's command and keeps it between quest
   const pane = () =>
     $.ui.render({
       component: 'Pane',
-      requestId: 'livecode-dialog',
+      requestId: 'amphionlive-dialog',
       surface: 'terminal',
       props: {},
     } as never) as Promise<{type: string} | {props: {children: unknown}}>;
@@ -297,7 +299,7 @@ test("opens the dialog pane from the person's command and keeps it between quest
     'open AmphionLive',
     'open Microphone',
     'open Model',
-    'close livecode-dialog',
+    'close amphionlive-dialog',
   ]);
   host.exit();
 });
@@ -329,7 +331,7 @@ test('answers /live setup with the setting picked under the switches', async ($,
   await host.settle();
   await $.ui.render({
     component: 'Pane',
-    requestId: 'livecode-dialog',
+    requestId: 'amphionlive-dialog',
     surface: 'terminal',
     props: {},
   } as never);

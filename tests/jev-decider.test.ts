@@ -3,12 +3,12 @@ import {JevRouteDecider, jevDeciderFromEnv} from '../harness/provider/amphionliv
 
 it('stays off unless the transport is jev and a key is set', () => {
   expect(jevDeciderFromEnv({})).toBeUndefined();
-  expect(jevDeciderFromEnv({LIVECODE_DECISION_TRANSPORT: 'jev'})).toBeUndefined();
+  expect(jevDeciderFromEnv({AMPHIONLIVE_DECISION_TRANSPORT: 'jev'})).toBeUndefined();
   expect(
-    jevDeciderFromEnv({LIVECODE_DECISION_TRANSPORT: 'rules', OPENROUTER_API_KEY: 'present'})
+    jevDeciderFromEnv({AMPHIONLIVE_DECISION_TRANSPORT: 'rules', OPENROUTER_API_KEY: 'present'})
   ).toBeUndefined();
   expect(
-    jevDeciderFromEnv({LIVECODE_DECISION_TRANSPORT: 'jev', LIVECODE_DECISION_API_KEY: 'present'})
+    jevDeciderFromEnv({AMPHIONLIVE_DECISION_TRANSPORT: 'jev', AMPHIONLIVE_DECISION_API_KEY: 'present'})
   ).toBeTypeOf('object');
 });
 

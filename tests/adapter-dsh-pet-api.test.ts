@@ -5,14 +5,14 @@ import {join} from 'node:path';
 import {expect, it, vi} from 'vitest';
 import {createPetVoice, type PetRemote} from '../harness/hosts/dsh/src/pet-api.js';
 import {attachPetVoice} from '../harness/hosts/dsh/src/pet-adapter-example.js';
-import {LivecodeVoiceRuntime} from '../harness/hosts/dsh/src/voice-runtime.js';
-import {LiveCodeController} from '../harness/hosts/dsh/src/controller.js';
+import {AmphionLiveVoiceRuntime} from '../harness/hosts/dsh/src/voice-runtime.js';
+import {AmphionLiveController} from '../harness/hosts/dsh/src/controller.js';
 import {DshHarnessAdapter} from '../harness/hosts/dsh/src/adapter.js';
 import type {AudioEngine, CodexCredential} from '@amphionlive/core';
 import type {DshAgent, DshSession} from '../harness/hosts/dsh/src/dsh-types.js';
 
 function fixture() {
-  const runtime = new LivecodeVoiceRuntime(new Context());
+  const runtime = new AmphionLiveVoiceRuntime(new Context());
   const execute = vi.fn<PetRemote['commands']['execute']>().mockResolvedValue({
     ok: true,
     value: {result: {kind: 'success', text: 'done'}},
@@ -29,7 +29,7 @@ function fixture() {
 
 it('host rejects another pet session during connection and lets only the owner cancel', async () => {
   const ctx = new Context();
-  const runtime = new LivecodeVoiceRuntime(ctx);
+  const runtime = new AmphionLiveVoiceRuntime(ctx);
   let resolveCredential!: (value: CodexCredential) => void;
   const credentialReady = new Promise<CodexCredential>(resolve => {
     resolveCredential = resolve;
@@ -37,10 +37,10 @@ it('host rejects another pet session during connection and lets only the owner c
   const closeAudio = vi.fn(async () => {});
   const createAudioEngine = vi.fn(() => ({close: closeAudio}) as unknown as AudioEngine);
   // An empty config keeps the default Codex frontend, whatever the developer's own config selects.
-  const directory = mkdtempSync(join(tmpdir(), 'livecode-pet-api-'));
+  const directory = mkdtempSync(join(tmpdir(), 'amphionlive-pet-api-'));
   const configPath = join(directory, 'config.json');
   writeFileSync(configPath, '{}');
-  const controller = new LiveCodeController(ctx, {createAudioEngine, configPath}, runtime);
+  const controller = new AmphionLiveController(ctx, {createAudioEngine, configPath}, runtime);
   const credential = vi
     .spyOn(DshHarnessAdapter.prototype, 'getCodexCredential')
     .mockReturnValue(credentialReady);

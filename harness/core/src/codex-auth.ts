@@ -197,7 +197,7 @@ async function errorCode(response: Response): Promise<string> {
 
 /** Replaces the file in one step, owner-only, so a reader never sees half a file. */
 async function writeAuth(path: string, auth: StoredAuth): Promise<void> {
-  const temporary = join(dirname(path), `.auth.json.livecode-${process.pid}-${Date.now()}`);
+  const temporary = join(dirname(path), `.auth.json.amphionlive-${process.pid}-${Date.now()}`);
   await writeFile(temporary, `${JSON.stringify(auth, null, 2)}\n`, {mode: 0o600});
   try {
     await rename(temporary, path);

@@ -21,10 +21,11 @@ AGENTS.md
 CLAUDE.md
 CHANGELOG.md
 
-# Local LiveCode configuration and the credentials beside it. `/live config`
+# Local AmphionLive configuration and the credentials beside it. `/live config`
 # writes the API key into one of these, so none of them may be committed.
 .env
 .env.local
+.amphionlive.json
 .livecode.json
 
 # Local install of DSH and Pi for manual testing (see .test-env/README.md).
