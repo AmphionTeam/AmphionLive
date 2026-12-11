@@ -1,6 +1,6 @@
 """One owner for a public visitor's completed conversational/settings turn.
 
-Use the actual current-turn reply, not a list of language names or exact questions.
+Use the completed current-turn reply, not the text of an open reply.
 A capability/setting request already confirmed by the voice does not become an
 agent task. Work requests, compound requests and unfinished acknowledgements pass.
 """
@@ -22,13 +22,13 @@ _BARE_ACK = re.compile(r"(?:yes|sure|certainly|of course|okay|ok|可以|好的|�
 
 def _current_spoken_reply(session):
     monitor = getattr(session, "monitor", None)
-    if monitor is None:
+    if monitor is None or monitor.reply_open:
         return ""
-    spoken = "".join(getattr(monitor, "reply", []) or [])
+    spoken = ""
     for entry, _ in reversed(getattr(monitor, "entries", []) or []):
         if entry.get("role") == "user":
             break
-        if entry.get("role") == "assistant":
+        if entry.get("role") == "assistant" and not entry.get("interrupted"):
             spoken = entry.get("text", "") + " " + spoken
     return spoken.strip()
 

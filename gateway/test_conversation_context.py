@@ -18,6 +18,7 @@ class ContextTests(unittest.IsolatedAsyncioTestCase):
         s.monitor.add("user", "speech", "我们计划周五去广州，两个人")
         s.monitor.add("assistant", "reply", "可以考虑高铁", interrupted=True)
         s.monitor.add("task", "task", "not a voice turn")
+        s.monitor.typed({"text": "uuuuuuuuuu"})
         s.monitor.model_frame("user.text", {"text": "把刚才的安排整理一下", "snapshot": True})
         link = SimpleNamespace(session=s, suspended=None, agent=SimpleNamespace(send=AsyncMock()))
         frame = {"type": "tool_call", "name": "delegate", "arguments": {"kind": "task", "text": "整理安排"}}
@@ -26,9 +27,11 @@ class ContextTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(frame["arguments"], sent["arguments"])
         self.assertNotIn("conversation_context", frame)
         turns = sent["conversation_context"]["turns"]
-        self.assertEqual([t["role"] for t in turns], ["user", "assistant", "user"])
+        self.assertEqual([t["role"] for t in turns], ["user", "assistant", "user", "user"])
+        self.assertNotIn("kind", turns[0])
         self.assertTrue(turns[1]["interrupted"])
-        self.assertTrue(turns[2]["partial"])
+        self.assertEqual(turns[2], {"role": "user", "text": "uuuuuuuuuu", "kind": "typed"})
+        self.assertTrue(turns[3]["partial"])
         s.user = "bob"
         self.assertIsNone(snapshot(s))
 

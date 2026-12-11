@@ -53,6 +53,7 @@ class ConversationState:
         self.waiting_phase = "working"
         self.waiting_index = 0
         self.waiting_notice_at = self.voice_at = self.user_at = 0.0
+        self.user_turn_at = 0.0       # start of the current native speech or typed turn
         self.voice_busy = False
         self.result_speech = False
         self.delegated_text = ""
@@ -114,6 +115,15 @@ class ConversationState:
         self.user_at = time.monotonic()
         self.user_frames += 1
         if self.policy_mode == "model_native":
+            final = frame.get("final") is True
+            text = frame.get("text") if final or frame.get("snapshot") is True else None
+            fragment = text or frame.get("delta")
+            if isinstance(fragment, str) and fragment.strip():
+                if not self.asr_open:
+                    self.user_turn_at = self.user_at
+                self.asr_open = True
+            if final:
+                self.asr_open = False
             return
         # Finish the utterance already in flight at cancellation before accepting a new turn.
         if isinstance(frame.get("delta"), str) and frame["delta"].strip():
@@ -171,7 +181,7 @@ class ConversationRuntime:
 
     def typed(self, link, text):
         if text.strip():
-            link.user_at = time.monotonic()
+            link.user_at = link.user_turn_at = time.monotonic()
             link.stop_direct_reply()
             link.cancelled = link.cancelled_utterance = False
             link.voice_gate = link.voice_gate_read = False
@@ -458,8 +468,8 @@ class ConversationRuntime:
         del link.issued[:-32]
 
     def stale(self, link, text):
-        """True when nothing the user said or typed since an earlier call can be asking for this one again."""
-        issued = [entry for entry in link.issued if link.user_at <= entry[1]]
+        """A transcript update within an open utterance does not ask to rerun a task."""
+        issued = [entry for entry in link.issued if link.user_turn_at <= entry[1]]
         if not issued:
             return False
         if STATUS_QUESTION.fullmatch(re.sub(r"[\W_]+", "", text).casefold()):

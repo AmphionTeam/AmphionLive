@@ -38,7 +38,10 @@ def snapshot(session, clean=lambda text: text):
     turns = []
     for entry, _ in monitor.entries:
         if entry.get("role") in ("user", "assistant") and entry.get("kind") in ("speech", "typed", "reply"):
-            turns.append({key: entry[key] for key in ("role", "text", "interrupted") if key in entry})
+            turn = {key: entry[key] for key in ("role", "text", "interrupted") if key in entry}
+            if entry["role"] == "user" and entry["kind"] == "typed":
+                turn["kind"] = "typed"
+            turns.append(turn)
     if monitor.heard:
         turns.append({"role": "user", "text": "".join(monitor.heard), "partial": True})
     if monitor.reply_open and monitor.reply:

@@ -2,8 +2,11 @@ import unittest
 from types import SimpleNamespace
 from public_conversation import skip_public_completed_turn_delegate as skip
 
-def session(spoken, user="public-test", entries=None):
-    return SimpleNamespace(user=user, monitor=SimpleNamespace(reply=[spoken], entries=entries or []))
+def session(spoken, user="public-test", entries=None, *, reply_open=False):
+    entries = list(entries or [])
+    if spoken and not reply_open:
+        entries.append(({"role": "assistant", "text": spoken}, 0))
+    return SimpleNamespace(user=user, monitor=SimpleNamespace(reply_open=reply_open, entries=entries))
 
 def frame(text, **extra):
     return {"name": "delegate", "arguments": {"text": text, **extra}}
@@ -53,5 +56,12 @@ class PublicConversationTests(unittest.TestCase):
     def test_saved_completed_reply_is_seen_after_reply_done(self):
         entries=[({"role":"user","text":"switch"},0),({"role":"assistant","text":"Switched to Maya."},0)]
         self.assertTrue(skip(session("",entries=entries),frame("Change the voice to Maya")))
+
+    def test_open_or_interrupted_reply_does_not_complete_a_turn(self):
+        request = frame("切换到网页浏览场景。")
+        self.assertFalse(skip(session("好的，我查一下。", reply_open=True), request))
+        interrupted = [({"role": "assistant", "text": "好的，已经", "interrupted": True}, 0)]
+        self.assertFalse(skip(session("", entries=interrupted), request))
+
 
 if __name__ == '__main__': unittest.main()
