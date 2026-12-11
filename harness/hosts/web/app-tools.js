@@ -13,6 +13,7 @@ export const HELP_TOPICS = ['overview', 'open_source', 'harness', 'duplex', 'dat
 export const VIEWS = ['chat', 'workspace', 'settings', 'about', 'help'];
 export const SETTINGS_SECTIONS = ['frontend', 'backend', 'account'];
 const SETTINGS = ['voice', 'scene'];
+export const FOURHZ_SCENE_ALIASES = ['Four Hertz', 'fourhz.ai', '4Hz', '4 赫兹', '四赫兹'];
 export const APP_TOOL_NAMES = new Set(['open_view', 'get_settings', 'change_setting', 'read_help']);
 
 const help = {en: messages(HELP_TEXT, 'en'), zh: messages(HELP_TEXT, 'zh-CN')};
@@ -34,17 +35,21 @@ export function helpEntry(topic, lang = 'en') {
 export function appSessionTools({voices, scenes, help = false, settingsLocked = false, canDelegate = true, canResetVoice = false}) {
   const lang = {type: 'string', enum: ['en', 'zh'], description: 'The language of the About call'};
   if (settingsLocked) {
+    const sceneIds = scenes.map(sceneName);
+    const values = [...new Set(canResetVoice ? [...sceneIds, 'default'] : sceneIds)];
     const tools = [
       {name: 'open_view', description: 'When the user asks to open a page, open Chat, Scenes or About without ending the call. '
         + 'Both about and help open the About page.' + ABOUT_OPEN_DESCRIPTION,
         parameters: {type: 'object', additionalProperties: false, required: ['view'], properties: {
           view: {type: 'string', enum: VIEWS.filter(view => view !== 'settings')}}}},
-      {name: 'change_setting', description: 'Move the call to another scene when the user asks to go there. '
+      {name: 'change_setting', description: 'Switch this call to an existing scene (切换场景). Set name to scene and value '
+        + 'to the scene ID when asked to switch to or open a listed scene, including its website. '
         + `Available scenes: ${scenes.join(', ')}.`
         + (canDelegate ? ' To build or change something in the current scene, delegate the request.' : '')
         + (canResetVoice ? ' When asked to restore the assistant’s original voice, set name to voice and value to default.' : ''),
         parameters: {type: 'object', additionalProperties: false, required: ['name', 'value'], properties: {
-          name: {type: 'string', enum: canResetVoice ? SETTINGS : ['scene']}, value: {type: 'string'}}}},
+          name: {type: 'string', enum: canResetVoice ? SETTINGS : ['scene']},
+          value: {type: 'string', ...(values.length ? {enum: values} : {})}}}},
     ];
     if (help) tools.push(appSessionTools({voices, scenes, help}).find(tool => tool.name === 'read_help'));
     return tools;
@@ -114,7 +119,7 @@ export function guessScene(value, scenes) {
   const text = String(value ?? '').toLowerCase().replace(/[_-]+/g, ' ');
   const squash = id => String(id ?? '').toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, '');
   const flat = squash(text);
-  const named = scenes.filter(scene => [scene.name, scene.title, ...(scene.name === 'fourhz' ? ['4hz', 'fourhertz'] : [])]
+  const named = scenes.filter(scene => [scene.name, scene.title, ...(scene.name === 'fourhz' ? FOURHZ_SCENE_ALIASES : [])]
     .some(id => squash(id).length >= 3 && flat.includes(squash(id))));
   if (named.length === 1) return named[0];
   for (const [kind, words] of SCENE_WORDS) {
