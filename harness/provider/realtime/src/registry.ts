@@ -30,7 +30,7 @@ export interface FrontendSetup {
  * A realtime voice frontend, plus what a host must know to wire it up.
  *
  * Register a factory with {@link registerFrontend} to make a new frontend
- * selectable through `frontend.provider`. A full-duplex model such as FlexiSLM
+ * selectable through `frontend.provider`. A full-duplex model such as AmphionLive-1.0
  * implements this same interface, with the raw PCM path of {@link AudioTransportMode}.
  */
 export interface RealtimeFrontend extends RealtimeProvider {

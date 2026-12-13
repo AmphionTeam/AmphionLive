@@ -1,4 +1,4 @@
-"""Many realtime FlexiSLM duplex sessions on one GPU, over the same WebSocket protocol as ``server.py``.
+"""Many realtime AmphionLive-1.0 duplex sessions on one GPU, over the same WebSocket protocol as ``server.py``.
 
 python -m amphionlive1.batched_server --checkpoint /path/to/checkpoint [--port 8765] [--max-sessions 32]
 

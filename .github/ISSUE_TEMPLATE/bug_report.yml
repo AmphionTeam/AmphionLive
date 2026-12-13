@@ -67,7 +67,7 @@ body:
         - OpenAI Realtime (protocol openai-realtime)
         - Azure OpenAI Realtime (protocol azure-openai-realtime)
         - Qwen Audio Realtime (protocol qwen-audio-realtime)
-        - FlexiSLM (amphionlive-1 or amphionlive-1-qa, internal)
+        - AmphionLive-1.0 (amphionlive-1 or amphionlive-1-qa, internal)
         - Not sure
     validations:
       required: true

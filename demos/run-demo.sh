@@ -9,7 +9,8 @@
 #
 #   GATEWAY_DIR=/path/to/gateway            # auth_gateway.py and auth_store.py
 #   GATEWAY_PYTHON=/path/to/venv/bin/python # a Python with the gateway's dependencies
-#   PI_EXTENSION=/path/to/adapter-pi/dist/index.js
+#   PI_EXTENSION=/path/to/adapter-pi/dist/index.js # requires /live remote on
+#   DEMO_PROVIDER=amphionlive-1 # optional override for an older remote adapter
 #   MODEL_URL=ws://127.0.0.1:18842          # the model server, usually an SSH tunnel
 #   DEMO_PORT=18864 GATEWAY_PORT=18865 PREVIEW_PORT=18867   # optional; these are the defaults
 #   AUTO_APPROVE=1   # optional, the default: the web app approves the agents' confirmations by itself; 0 asks
@@ -113,7 +114,7 @@ start() {
   account
   cat >"$demo/pi-config/config.json" <<JSON
 {
-  "frontend": {"provider": "flexislm-duplex", "websocketUrl": "ws://$demo_host:$demo_port", "voice": "serena"},
+  "frontend": {"provider": "${DEMO_PROVIDER:-amphionlive-1}", "websocketUrl": "ws://$demo_host:$demo_port", "voice": "serena"},
   "remote": {"enabled": true}
 }
 JSON

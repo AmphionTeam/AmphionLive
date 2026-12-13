@@ -605,7 +605,7 @@ export function createControl(options) {
         targets.push({id: 'frontend', label: t('api.pluginModel'), source: 'config.json frontend.websocketUrl', url: frontend.websocketUrl,
           key: await envValue(frontend.apiKeyEnv ?? 'AMPHIONLIVE_REALTIME_API_KEY')});
       else if (frontend.websocketUrl) targets[0].source += t('api.alsoPlugin');
-      else targets.push({id: 'frontend', label: t('api.pluginModel'), source: 'config.json', url: null, note: t('api.flexislmNeedsUrl')});
+      else targets.push({id: 'frontend', label: t('api.pluginModel'), source: 'config.json', url: null, note: t('api.amphionLiveNeedsUrl')});
     } else {
       targets.push({id: 'frontend', label: t('api.pluginModel'), source: t('api.configProtocol', {protocol: frontend.protocol ?? 'openai-realtime'}),
         url: frontend.websocketUrl ?? frontend.baseUrl ?? null, note: t('api.cloudNote')});

@@ -57,7 +57,7 @@ closes the list and opens its own dialog. Escape closes it.
 | Voice › | [Pick the voice](../../user-guide/switches.md#voice): one of the nine `gpt-live-1-codex` voices, or a configured frontend's |
 | Voice model › | Show and edit the `frontend` while voice is off ([voice frontends](../../user-guide/voice-frontends.md)) |
 | AmphionLive account › | Sign this computer in to (or out of) the AmphionLive account of the server the `amphionlive-1` front end runs on. See below |
-| Developer options › | [Record voice sessions](../../user-guide/switches.md#recording-internal); export one past session, or `all`, as JSON; FlexiSLM's Q&A or delegation mode; show the voice frontend in use |
+| Developer options › | [Record voice sessions](../../user-guide/switches.md#recording-internal); export one past session, or `all`, as JSON; check AmphionLive-1.0's delegation mode; show the voice frontend in use |
 
 Each of these also runs by name, for scripts and habits from earlier versions:
 `/live start`, `stop`, `toggle`, `talk`, `unmute`, `status`, `devices`, `voice [name]`,

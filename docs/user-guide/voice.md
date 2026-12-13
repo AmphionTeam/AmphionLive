@@ -1,6 +1,6 @@
 # Voice conversations
 
-How a AmphionLive voice conversation works, the same in every host: what to say, how to
+How an AmphionLive voice conversation works, the same in every host: what to say, how to
 change or stop work, and what is sent where.
 
 Switches are in [switches.md](switches.md), host support in [features.md](features.md),
@@ -34,7 +34,7 @@ reply that opens with one or two plain sentences, code and paths after them.
 | Answer an approval (Pi and DSH, cloud voice models) | "Approve." / "Deny." |
 | Check progress | "What are you doing right now?" |
 | Cut the voice off | Start talking; it stops as soon as it hears you. |
-| Save a memory (FlexiSLM in delegation mode) | "Remember that I use pnpm." |
+| Save a memory (AmphionLive-1.0 in delegation mode) | "Remember that I use pnpm." |
 
 ## Change or stop a running task
 
@@ -76,14 +76,14 @@ approval is answered, expires or is withdrawn.
 
 A stop phrase still cancels the task (stop repair, after 800 ms), and with an
 `openai-realtime` frontend an explicit correction redirects it. Claude Code and Codex CLI
-keep approvals in their own dialog; with FlexiSLM they are answered in the host's dialog,
+keep approvals in their own dialog; with AmphionLive-1.0 they are answered in the host's dialog,
 and the voice is only told that one is pending.
 
 ## Progress notes and results
 
 - The voice speaks the agent's own progress sentences, at most one every 8 s, newest only.
 - After 12 s without one, it says in a few words what the agent is busy with, such as the
-  file it is editing, and again every 30 s of quiet (FlexiSLM hears of a quiet step once).
+  file it is editing, and again every 30 s of quiet (AmphionLive-1.0 hears of a quiet step once).
 - A note waits for your turn to end, and for an approval waiting for a spoken answer.
 - Tool names reach the voice model for awareness only; it does not read them out.
 - The result is summed up in one or two sentences that point you to the screen. It
@@ -108,12 +108,12 @@ are not using the talk key.
 ## Typed text, pastes and images
 
 With [typed input](switches.md#typed-input) on (the default), what you type while voice is
-on goes to the voice model if it reads typed input, which only FlexiSLM in delegation mode
+on goes to the voice model if it reads typed input, which only AmphionLive-1.0 in delegation mode
 (`amphionlive-1`) does; with the cloud voice models it goes to the agent as usual. With
-FlexiSLM:
+AmphionLive-1.0:
 
 - Each text and image is numbered. The voice model names it `[paste #n]` or `[image #n]`
-  when it delegates, and the agent gets the full text and image. FlexiSLM itself reads
+  when it delegates, and the agent gets the full text and image. AmphionLive-1.0 itself reads
   only an image's reference, not the picture.
 - Text over 1500 characters arrives as a note that a long paste came in, then as a summary
   of at most 1200 characters by the host's model (Pi, DSH and Claude Code). Codex CLI sends just the long-paste notice.
@@ -143,14 +143,14 @@ separate.
 
 | What | Where it goes | When |
 | --- | --- | --- |
-| Your microphone audio | The voice model's service: OpenAI's ChatGPT service for the ChatGPT voice login, the endpoint a configured frontend names, or your FlexiSLM server | While voice is on and you are heard; muted, or with push-to-talk and no key in use, silence or nothing |
-| The recent conversation with the coding agent | The voice model (cloud only; FlexiSLM starts each session empty) | Once, at voice start: the newest messages that fit about 5000 tokens |
+| Your microphone audio | The voice model's service: OpenAI's ChatGPT service for the ChatGPT voice login, the endpoint a configured frontend names, or your AmphionLive-1.0 server | While voice is on and you are heard; muted, or with push-to-talk and no key in use, silence or nothing |
+| The recent conversation with the coding agent | The voice model (cloud only; AmphionLive-1.0 starts each session empty) | Once, at voice start: the newest messages that fit about 5000 tokens |
 | Progress sentences, tool names, results, approval details | The voice model | During a task; for a cloud voice model, results cut to 4000 characters and progress notes to 600 |
 | Your request | The coding agent, and so the service that runs the host's model | Each delegation, in your words, with the typed text and images it names |
-| Typed text and images | FlexiSLM in delegation mode, with typed input on; otherwise the coding agent | When you send them |
+| Typed text and images | AmphionLive-1.0 in delegation mode, with typed input on; otherwise the coding agent | When you send them |
 | A long paste | The host's own model, for a summary (Pi, DSH, Claude Code) | Over 1500 characters, with a voice model that reads typed input |
 | A drafted request | The draft cleanup model (Pi's session model, Claude Code's `haiku`, or `draft.model`), with about 6000 characters of the conversation and the last eight voice turns | [Draft mode](switches.md#draft-mode) only |
-| Saved memories | FlexiSLM in delegation mode | When voice starts |
+| Saved memories | AmphionLive-1.0 in delegation mode | When voice starts |
 | A transcript of the voice session | The coding agent's conversation (Pi, as a hidden message; Claude Code; DSH) | When voice stops |
 | Session logs, recordings and exports | Files on your machine; see each host page's "Where files go" | Logs as AmphionLive runs; recordings and exports only when you ask |
 

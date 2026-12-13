@@ -43,7 +43,7 @@ const UPDATE_MS = 300; // task.update records at most this often while a task st
 const KEEP_EVENTS = 400; // per call, for a page that polls again after a hiccup
 const SETTLE_MS = 10 * 60_000; // a hung-up call's agent gets this long to finish before it is stopped
 const FORGET_MS = 30 * 60_000; // an ended call's records are kept this long
-const RESULT_CHARS = 4000; // flexislm-contract.ts RESULT_LIMIT_CHARS: the model reads at most this much
+const RESULT_CHARS = 4000; // Match RESULT_LIMIT_CHARS in harness/provider/amphionlive1/src/contract.ts.
 
 const clip = (text, n) => {
   const s = String(text ?? '').replace(/\s+/g, ' ').trim();
@@ -51,14 +51,14 @@ const clip = (text, n) => {
 };
 const tail = (text, n) => (text.length > n ? text.slice(-n) : text);
 
-/** flexislm-contract.ts clipResult: the middle of a long result is cut, both ends kept. */
+/** Keep both ends of a long result, as the delegation contract specifies. */
 function clipResult(text) {
   if (text.length <= RESULT_CHARS) return text;
   const half = Math.floor(RESULT_CHARS / 2) - 20;
   return `${text.slice(0, half)}\n...[middle omitted]...\n${text.slice(-half)}`;
 }
 
-/** What the voice model reads when a task ends (flexislm-contract.ts: result done / failed / stopped). */
+/** Match the result events in the delegation contract. */
 function resultText(status, text) {
   if (status === 'done') return `result done\n${clipResult(text.trim() || 'Done.')}`;
   if (status === 'stopped') return 'result stopped';

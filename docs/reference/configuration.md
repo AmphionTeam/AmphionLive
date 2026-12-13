@@ -120,31 +120,31 @@ frontend it names, by default `openai-realtime`, which needs an API key.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `provider` | string | `openai-realtime` | The frontend: `openai-realtime`, `amphionlive-1` (FlexiSLM in delegation mode) or `amphionlive-1-qa` (FlexiSLM without tools). Cannot name the ChatGPT voice login |
-| `protocol` | string | `openai-realtime` | Wire protocol of `openai-realtime`: `openai-realtime`, `azure-openai-realtime` or `qwen-audio-realtime`. FlexiSLM ignores it |
-| `transport` | `webrtc` or `websocket` | `webrtc` | How `openai-realtime` carries audio: WebRTC, or raw PCM over a WebSocket; `qwen-audio-realtime` needs `websocket`. FlexiSLM ignores it and always uses its own raw PCM WebSocket |
+| `provider` | string | `openai-realtime` | Choose `openai-realtime` or `amphionlive-1`. Coding hosts also accept `amphionlive-1-qa` and run it in delegation mode. Remove the `frontend` section to use the ChatGPT voice login. |
+| `protocol` | string | `openai-realtime` | Wire protocol of `openai-realtime`: `openai-realtime`, `azure-openai-realtime` or `qwen-audio-realtime`. AmphionLive-1.0 ignores it |
+| `transport` | `webrtc` or `websocket` | `webrtc` | How `openai-realtime` carries audio: WebRTC, or raw PCM over a WebSocket; `qwen-audio-realtime` needs `websocket`. AmphionLive-1.0 ignores it and always uses its own raw PCM WebSocket |
 | `promptLanguage` | `en` or `zh` | server default | AmphionLive system prompt language. The web client's **System prompt language (terminal hosts)** setting applies to the terminal hosts' next voice session. |
-| `websocketUrl` | `ws:` or `wss:` URL | `<baseUrl>/realtime`, with `wss:` for an `https:` base | WebSocket endpoint. `openai-realtime` adds `?model=<model>` when it has no `model` parameter; FlexiSLM uses it as it is. Required by FlexiSLM, and by `qwen-audio-realtime` unless `baseUrl` is set. Endpoint field |
+| `websocketUrl` | `ws:` or `wss:` URL | `<baseUrl>/realtime`, with `wss:` for an `https:` base | WebSocket endpoint. AmphionLive-1.0 requires this URL and uses it unchanged. `openai-realtime` adds `?model=<model>` when absent. Qwen requires a URL unless `baseUrl` is set. Endpoint field |
 | `baseUrl` | `http:` or `https:` URL | `$AMPHIONLIVE_REALTIME_BASE_URL`, else `https://api.openai.com/v1` | HTTP base: WebRTC call setup posts to `<baseUrl>/realtime/calls`; without `websocketUrl`, also the WebSocket endpoint. Endpoint field |
-| `apiKeyEnv` | variable name | `AMPHIONLIVE_REALTIME_API_KEY` | Name of the variable that holds the key, never the key. The variable must hold a key, except with FlexiSLM. Endpoint field |
-| `authHeader` | `bearer` or `api-key` | `bearer` | `bearer` sends `Authorization: Bearer <key>`; `api-key` an `api-key: <key>` header, as direct Azure access expects. FlexiSLM always uses Bearer when a key is set. Endpoint field |
+| `apiKeyEnv` | variable name | `AMPHIONLIVE_REALTIME_API_KEY` | Name of the variable that holds the key, never the key. The variable must hold a key, except with AmphionLive-1.0. Endpoint field |
+| `authHeader` | `bearer` or `api-key` | `bearer` | `bearer` sends `Authorization: Bearer <key>`; `api-key` an `api-key: <key>` header, as direct Azure access expects. AmphionLive-1.0 always uses Bearer when a key is set. Endpoint field |
 | `deployment` | string | unset | Azure only (`azure-openai-realtime`): sent in place of `model`, as the session's model and the `?model=` value |
-| `model` | string | `$AMPHIONLIVE_REALTIME_MODEL`, else `FlexiSLM` for the FlexiSLM frontends, else `gpt-realtime-2.1-mini` | Voice model name; for FlexiSLM only a label in status and logs, since the server owns the model |
-| `voice` | string | `$AMPHIONLIVE_REALTIME_VOICE`, else `marin` | Output voice. FlexiSLM knows `serena`, `vivian`, `sohee`, `ono_anna` and `ryan`; any other name gets the server's default voice |
-| `outputSampleRate` | positive integer, Hz | The frontend's own rate: `24000` for OpenAI and Qwen, `48000` for FlexiSLM | Playout rate for raw PCM transports. Set it only when the model returns another rate: a wrong value plays audio at the wrong speed |
+| `model` | string | `$AMPHIONLIVE_REALTIME_MODEL`, then `AmphionLive-1.0` for either local provider ID or `gpt-realtime-2.1-mini` for `openai-realtime` | Local servers select their own model. This setting only changes its label in status and logs for local sessions. |
+| `voice` | string | `$AMPHIONLIVE_REALTIME_VOICE`, else `marin` | Output voice. AmphionLive-1.0 knows `serena`, `vivian`, `sohee`, `ono_anna` and `ryan`; any other name gets the server's default voice |
+| `outputSampleRate` | positive integer, Hz | The frontend's own rate: `24000` for OpenAI and Qwen, `48000` for AmphionLive-1.0 | Playout rate for raw PCM transports. Set it only when the model returns another rate: a wrong value plays audio at the wrong speed |
 | `transcriptionModel` | string | `gpt-4o-mini-transcribe` | Input transcription in OpenAI and Azure sessions; Qwen does not use it |
 | `safetyIdentifier` | string | `$AMPHIONLIVE_SAFETY_IDENTIFIER`, else unset | Sent as the `openai-safety-identifier` header, on WebRTC call setup only |
 
 `/live config` edits `provider`, `model`, `voice`, `protocol`, `transport`, `websocketUrl`
 and `baseUrl`, and writes the key to a `.env` file, never the JSON; other keys need a text
 editor. In Pi, Claude Code and Codex CLI, `/live voice` overrides `voice` for any
-configured frontend, or picks the ChatGPT voice login's voice, and `/live mode`, `/live qa` and `/live delegation` override a
-FlexiSLM `provider`, until the host restarts and without changing the file
-([DSH](../user-guide/voice-frontends.md#dsh) differs). Defaults live in
+configured frontend, or picks the ChatGPT voice login's voice. The choice lasts until
+the host restarts. [DSH](../user-guide/voice-frontends.md#dsh) handles voices separately.
+Defaults live in
 `harness/provider/realtime/src/config.ts`; the output rates come from the audio engine
 for OpenAI (`harness/audio-io/src/sidecar.ts`) and from the frontends for Qwen
-(`harness/provider/realtime/src/provider.ts`) and FlexiSLM
-(`harness/provider/amphionlive1/src/flexislm.ts`).
+(`harness/provider/realtime/src/provider.ts`) and AmphionLive-1.0
+(`harness/provider/amphionlive1/src/frontend.ts`).
 
 ### `switches`
 
@@ -242,16 +242,16 @@ Set these in the environment the host starts with. In Codex CLI, only the
 | --- | --- | --- | --- |
 | `AMPHIONLIVE_CONFIG` | unset: the [lookup order](#config-files-and-lookup-order) | all | The config file to use; it must exist when voice starts. Also the user config: remembered switches and `draft.model` are read there, `memories.json` sits beside it, and `/live config` edits it |
 | `AMPHIONLIVE_TRUST_PROJECT_CONFIG` | unset | all | `1` lets a project `.amphionlive.json` set endpoint fields, and a `.env` in the working directory set `AMPHIONLIVE_REALTIME_BASE_URL`. Real environment only |
-| `AMPHIONLIVE_REALTIME_API_KEY` | unset | all | The key when `frontend.apiKeyEnv` is unset; `/live config apiKey` saves under this name. FlexiSLM sends it as a Bearer token when set |
+| `AMPHIONLIVE_REALTIME_API_KEY` | unset | all | The key when `frontend.apiKeyEnv` is unset; `/live config apiKey` saves under this name. AmphionLive-1.0 sends it as a Bearer token when set |
 | `AMPHIONLIVE_DECISION_TRANSPORT` | unset: no decider | all | Who may re-route an AmphionLive-1.0 (V5.1) `delegate` while a task runs. Unset, every such call is the literal steer the model was trained for. `openai`: an OpenAI-compatible chat endpoint, such as a self-hosted open model. `jev`: OpenRouter System One. Read from the shell or from `~/.config/amphionlive/.env` |
 | `AMPHIONLIVE_DECISION_URL` | `openai`: required; `jev`: `https://openrouter.ai/api/v1/systemone` | all | For `openai`, the `/v1` base URL (`/chat/completions` is added). For `jev`, a direct call that answers "Request path cannot be relayed", or does not answer, is retried once through `HTTPS_PROXY` or the macOS system proxy |
 | `AMPHIONLIVE_DECISION_MODEL` | `openai`: required; `jev`: `typesafe/jev-1.14` | all | The decision model's name on that endpoint |
 | `AMPHIONLIVE_DECISION_API_KEY` | unset | all | Sent as a Bearer token. For `jev` it is required, with `OPENROUTER_API_KEY` as the fallback. Put it in `~/.config/amphionlive/.env`, not in `config.json`; a shell export wins over the file |
 | `OPENROUTER_API_KEY` | unset | all | `jev` only: fallback for `AMPHIONLIVE_DECISION_API_KEY` |
 | `AMPHIONLIVE_DECISION_TIMEOUT_MS` | `1500` | all | `openai` only: past this the steer goes out unchanged |
-| The variable `frontend.apiKeyEnv` names, such as `OPENAI_API_KEY`, `AZURE_OPENAI_API_KEY` or `DASHSCOPE_API_KEY` | unset | all | The frontend's key; required unless the frontend is FlexiSLM |
+| The variable `frontend.apiKeyEnv` names, such as `OPENAI_API_KEY`, `AZURE_OPENAI_API_KEY` or `DASHSCOPE_API_KEY` | unset | all | The frontend's key; required unless the frontend is AmphionLive-1.0 |
 | `AMPHIONLIVE_REALTIME_BASE_URL` | `https://api.openai.com/v1` | all | `frontend.baseUrl` when the file leaves it unset; ignored from a `.env` in the working directory of an untrusted project |
-| `AMPHIONLIVE_REALTIME_MODEL` | `gpt-realtime-2.1-mini` | all | `frontend.model` when the file leaves it unset; also replaces the FlexiSLM label |
+| `AMPHIONLIVE_REALTIME_MODEL` | [Frontend default](#frontend) | all | Sets the model or the local server label when `frontend.model` is unset. |
 | `AMPHIONLIVE_REALTIME_VOICE` | `marin` | all | `frontend.voice` when the file leaves it unset |
 | `AMPHIONLIVE_SAFETY_IDENTIFIER` | unset | all (Codex CLI: from a `.env` file only) | `frontend.safetyIdentifier` when the file leaves it unset |
 | `AMPHIONLIVE_LOG` | unset: no log file | Pi, Claude Code, DSH | File diagnostics are appended to, with timestamps; read once when AmphionLive loads, so set it before the host starts. No effect in Codex CLI, whose diagnostics go to the session log as `diagnostic` entries |
@@ -267,7 +267,7 @@ Set these in the environment the host starts with. In Codex CLI, only the
 | `PI_CODING_AGENT_DIR` | `~/.pi/agent` | Pi | Only where `/live export` looks for Pi sessions (`<dir>/sessions`); recordings and exports do not follow it |
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | Claude Code | Only where exports (`/live export`, and a recording's export) find Claude Code's transcript when the session log does not name it (`<dir>/projects/*/<session-id>.jsonl`); AmphionLive's own data directory does not follow it |
 | `DSH_HOME` | `~/.dsh` | DSH | Parent of the default export directory only; recordings and the pet position stay under `~/.dsh` |
-| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, in either case | unset | all | Proxy for WebRTC call setup: the ChatGPT voice login, and OpenAI or Azure over WebRTC. WebSocket sessions (Qwen, OpenAI or Azure over WebSocket, FlexiSLM) get no proxy of AmphionLive's own and use the host process's network setup. The JEV call is separate: a direct failure is retried once through `HTTPS_PROXY` or the macOS system proxy |
+| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, in either case | unset | all | Proxy for WebRTC call setup: the ChatGPT voice login, and OpenAI or Azure over WebRTC. WebSocket sessions (Qwen, OpenAI or Azure over WebSocket, AmphionLive-1.0) get no proxy of AmphionLive's own and use the host process's network setup. The JEV call is separate: a direct failure is retried once through `HTTPS_PROXY` or the macOS system proxy |
 | `ALL_PROXY`, in either case | unset | Pi | Fallback proxy for the ChatGPT voice login's call setup, only when Pi forwards it with the credential of its own `/login` |
 
 ### Set by AmphionLive or the host (internal)
@@ -289,6 +289,8 @@ Do not set these; they are listed for readers of the code.
 
 | Variable | Default | Hosts | Meaning |
 | --- | --- | --- | --- |
+| `DEMO_PROVIDER` | `amphionlive-1` | [Demo launcher](../../demos/README.md#running-it) | Frontend ID for the remote Pi adapter. Set in `demo.env` if the adapter uses a different ID. |
+| `AMPHIONLIVE_DOTS_SRC` | `model_serving/third_party/dots.tts/src` | Native server and tuning scripts | Path to the directory containing `dots_tts` for a custom checkout. |
 | `AMPHIONLIVE_AUDIO_BINARY` | the debug build the script makes | `pnpm audio:doctor` | Audio engine binary to test; a path argument wins. Voice sessions ignore it. |
 | `PKG_CONFIG` | set to `/usr/bin/pkg-config` on Linux when that file exists | `pnpm audio:package`, `pnpm audio:doctor` | `pkg-config` for the Rust build; the scripts override any value you set. |
 | `AMPHIONLIVE_TEST_CODEX` | `codex` | `scripts/codex-cli-host-smoke.mjs` | Codex CLI executable for the package smoke test. |

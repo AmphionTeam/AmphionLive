@@ -8,15 +8,15 @@ boundary, interim rules for contributors, and a phased plan. For the project lea
 maintainers and reviewers; it builds on [vision.md](../project/vision.md), and the code as
 built is in [overview.md](../architecture/overview.md), [hosts.md](../architecture/hosts.md)
 and [frontends.md](../architecture/frontends.md). Code references are to `main` at
-`ece5bf7` unless a branch is named.
+`ece5bf7` unless a branch is named. Model names and frontend paths follow the current release.
 
 ## Problem
 
 Voice Coding, the four host plugins, is in `main`. HaaS's two shapes have been built on
 branches without changing the orchestration model:
 
-- **A hosted FlexiSLM voice service.** A gateway in front of FlexiSLM workers handles
-  sign-in, admission limits and recording, so a team can use FlexiSLM without a ChatGPT
+- **A hosted AmphionLive-1.0 voice service.** A gateway in front of the model workers handles
+  sign-in, admission limits and recording, so a team can use the service without a ChatGPT
   account or an API key of its own. The client's sign-in is on PR #64; the gateway itself
   is not in `main`.
 - **Remote delegation.** A phone talks to the voice model and the user's computer only
@@ -35,7 +35,7 @@ listen through a running voice session. Without a shared direction, two things g
   loop, the default frontend, prompts and recording.
 - **Contracts are frozen too early or never labeled.** `harness/core/src/types.ts` changed
   in 23 of the 206 commits on `main`, too often for a semver promise, while code AmphionLive
-  does not ship already relies on unversioned surfaces: the FlexiSLM frames, the
+  does not ship already relies on unversioned surfaces: the AmphionLive-1.0 frames, the
   voice-session driver and the Codex CLI MCP tools.
 
 Concrete defects in `main` that this design addresses:
@@ -47,7 +47,7 @@ Concrete defects in `main` that this design addresses:
 | The agent guidance is copied | `VOICE_AGENT_GUIDANCE` is byte-identical in `harness/hosts/pi/src/adapter.ts:79`, `harness/hosts/claude-code/src/adapter.ts:28` and `harness/hosts/dsh/src/adapter.ts:50` |
 | `say` is implemented per host | `sayToUser` in `adapter-pi/src/adapter.ts:596`, `adapter-claude/src/adapter.ts:391` and `adapter-codex/src/adapter.ts:231`, each with its own tool wiring (`livecode_say` at `adapter-pi/src/extension.ts:152`, `adapter-claude/src/server.ts:125`, the `say` MCP tool in `adapter-codex/src/host.ts`); it returns only whether voice was there to hear it |
 | Codex CLI reads remove what they return | `splice(0)` at `adapter-codex/src/adapter.ts:178` and `:211`; two `listen` callers each see part of the conversation |
-| The FlexiSLM wire has no version | `FlexiSlmClientFrame` and `FlexiSlmServerFrame` at `harness/provider/amphionlive1/src/flexislm.ts:67-104` |
+| The AmphionLive-1.0 wire has no version | `AmphionLiveClientFrame` and `AmphionLiveServerFrame` at `harness/provider/amphionlive1/src/frontend.ts` |
 
 ## Proposal
 
@@ -55,10 +55,10 @@ Concrete defects in `main` that this design addresses:
 
 Voice Coding and HaaS are built and shipped together, from one core
 ([vision.md](../project/vision.md#how-the-two-lines-relate)). Voice Coding is the flagship
-harness: the hardest one to drive by voice, and the source of the sessions FlexiSLM trains
+harness: the hardest one to drive by voice, and the source of the sessions AmphionLive-1.0 trains
 on. HaaS is built from three things AmphionLive already has, each behind a clear boundary:
 
-- **The FlexiSLM frame protocol**, versioned and spoken by a hosted gateway that lives
+- **The AmphionLive-1.0 frame protocol**, versioned and spoken by a hosted gateway that lives
   outside this repository.
 - **The core run headless as a remote executor** beside the customer's harness. The
   executor on PR #64 builds an unchanged `Orchestrator` with a gateway-backed frontend and
@@ -87,10 +87,10 @@ coding user's default frontend never switches to a service without an explicit s
                                     listCommands, runCommand
                B  RealtimeProvider, FrontendNotice, FrontendProtocol   frontend seam
                C  AudioEngine       WebRTC and raw PCM transports
- Frontends   ChatGPT voice login (default) | OpenAI, Azure, Qwen | FlexiSLM (lab)
+ Frontends   ChatGPT voice login (default) | OpenAI, Azure, Qwen | AmphionLive-1.0 (lab)
  Audio       Rust sidecar over stdio
  Surfaces    D DSH pet API v1 | E voice-session.mjs | F Codex CLI MCP tools
-             W FlexiSLM frames (no version)
+             W AmphionLive-1.0 frames (no version)
  Off main    gateway, remote executor, frontend extensions (branches only)
 ```
 
@@ -103,8 +103,8 @@ coding user's default frontend never switches to a service without an explicit s
  core: Orchestrator, startLiveSession; the coding instructions stay in core
    ├ B  frontend seam (internal); the credential comes from the frontend factory
    └ C  AudioEngine (internal)
- frontends: ChatGPT voice login | OpenAI, Azure, Qwen | FlexiSLM client
-   └ W  FlexiSLM frame protocol vN ──────── public, versioned, co-owned with flexislm_serve
+ frontends: ChatGPT voice login | OpenAI, Azure, Qwen | AmphionLive-1.0 client
+   └ W  AmphionLive-1.0 frame protocol vN ──────── public, versioned, shared with model_serving/
  local public: D pet API v1 | E voice-session.mjs | V voice API v1
  ════════════════════════════ process / network boundary ════════════════════════════
  out of tree: gateway (sign-in, quotas, recording policy, memory) | mobile and web clients
@@ -122,9 +122,9 @@ a version or an additive-only promise.
 | --- | --- | --- | --- | --- |
 | A | Host seam: `HarnessAdapter`, `BackendEvent`, `Submission` | Internal, no semver | `tests/harness-contract.test.ts` against Pi, DSH, Claude Code and Codex CLI | Required: `submit`, `cancel`, `onBackendEvent`, `answerApproval`, `readContext`, `recordTranscript`, `ui`. `listCommands` and `runCommand` become optional. `getCodexCredential` is removed: the `codex()` option of `selectFrontend` (`harness/provider/realtime/src/select.ts:22`) obtains the credential itself |
 | H | Controller seam: `HostShell` | Internal | The host tests that run the controller: `tests/adapter-pi.test.ts`, `tests/adapter-claude-plugin.test.ts`, `tests/adapter-codex.test.ts` | Unchanged; nothing host-specific moves into the controller |
-| B | Frontend seam: `RealtimeProvider`, `FrontendNotice`, `FrontendProtocol` | Internal | `tests/flexislm-contract.test.ts` for FlexiSLM's wording | Unchanged; each frontend words notices itself through `deliver` |
+| B | Frontend seam: `RealtimeProvider`, `FrontendNotice`, `FrontendProtocol` | Internal | `tests/amphionlive1-contract.test.ts` for AmphionLive-1.0's wording | Unchanged; each frontend words notices itself through `deliver` |
 | C | Audio seam: `AudioEngine` | Internal | `tests/audio-engine.test.ts` | Unchanged; a `none` transport replaces stubbing when a second user needs it |
-| W | FlexiSLM frame protocol | Public | Nothing yet: no version field and no fixture shared with the server | A version on `session.start` and `session.ready`; `session.ready` gains a server-declared `recording` flag that `/live status` shows; a JSON fixture shared with the server |
+| W | AmphionLive-1.0 frame protocol | Public | Nothing yet: no version field and no fixture shared with the server | A version on `session.start` and `session.ready`; `session.ready` gains a server-declared `recording` flag that `/live status` shows; a JSON fixture shared with the server |
 | D | DSH pet API | Public, `PET_API_VERSION = 1` | `tests/adapter-dsh-pet-api.test.ts` | Unchanged, not expanded |
 | E | `tools/lib/voice-session.mjs`, used by Full-Duplex-Coding-Bench | Public, additive-only | Its header and `tests/voice-session.test.mjs` | Unchanged, not expanded |
 | F | Codex CLI MCP tools `live`, `listen`, `task_result`, `say` | Public to Codex's agent through the `live` skill | `tests/adapter-codex.test.ts` | Become the Codex CLI transport of V |
@@ -174,11 +174,11 @@ and a `amphionlive say` command line on it, come in v1.1, after consent is teste
 
 | Left out | Why |
 | --- | --- |
-| `verbatim` speech and `ask` (a lease on the user's next answer) | Not in FlexiSLM's training data; AmphionLive wires up only `delegate` and `memory` ([decision log](../project/decisions.md)) |
+| `verbatim` speech and `ask` (a lease on the user's next answer) | Not in AmphionLive-1.0's training data; AmphionLive wires up only `delegate` and `memory` ([decision log](../project/decisions.md)) |
 | Arbitration across many callers | One queue, each item labeled by its caller, is enough while only the hosting agent calls by default |
 | Answering native approval dialogs by voice | Claude Code and Codex CLI keep their own dialogs |
 | Any network exposure | The voice API controls the user's own session on their machine |
-| An OpenAI Realtime facade | FlexiSLM decides frame by frame; a facade would have to turn function results into trained event text byte for byte |
+| An OpenAI Realtime facade | AmphionLive-1.0 decides frame by frame; a facade would have to turn function results into trained event text byte for byte |
 
 **Relation to #67.** Version 1 is that proposal's plan steps 2 and 3; step 4 is split so
 that consent comes before the socket, and step 5 (`verbatim`, `ask`, arbitration) waits.
@@ -198,27 +198,27 @@ scope and out of this repository.
  voice clients                                   executors
  host plugins, mobile and web                    core Orchestrator, headless, next to
         │                                        the user's agent
-        │ W  FlexiSLM frames vN                          │ agent.v1
+        │ W  AmphionLive-1.0 frames vN                   │ agent.v1
         ▼                                                ▼
  ┌──────────────── gateway: no coding semantics ──────────────────┐
  │ sign-in, quotas, queue, recording policy, memory per account   │
  └───────────────────────────────┬────────────────────────────────┘
                                  ▼
-                     FlexiSLM workers (flexislm_serve)
+                     AmphionLive-1.0 workers (model_serving/)
  Local mode is unchanged: plugin → Orchestrator → RealtimeProvider → audio sidecar.
 ```
 
 - **The gateway lives outside this repository**, with its operations docs, deployment
   material, addresses, credentials and account identifiers. `main` holds W's client side
-  (the lab's FlexiSLM frontend) and any core seam an executor needs, landed with a reason
+  (the lab's AmphionLive-1.0 frontend) and any core seam an executor needs, landed with a reason
   that also applies to coding users.
 - **Nothing hosted loads at coding-host startup.** `pnpm check:startup-imports` enforces it
   in CI for the Pi extension and the Codex CLI adapter; the startup comparisons in CI
   measure it for every host.
-- **W is versioned with the FlexiSLM server's owners.** Its frames are in
-  [frontends.md](../architecture/frontends.md#the-frame-protocol) (`flexislm.ts:67-104`).
+- **W is versioned with the AmphionLive-1.0 server's owners.** Its frames are in
+  [frontends.md](../architecture/frontends.md#the-frame-protocol) (`frontend.ts`).
   The version goes on `session.start` and `session.ready`, a shared JSON fixture is tested
-  on both sides as `tests/flexislm-contract.test.ts` tests the trained contract, and the
+  on both sides as `tests/amphionlive1-contract.test.ts` tests the trained contract, and the
   client rejects an unknown major version with a clear message.
 - **The remote executor is just another host**, an adapter behind A built from the
   unchanged `Orchestrator`. The orchestrator is not forked, moved into the gateway or made
@@ -252,11 +252,11 @@ Until this design is accepted or replaced, contributors place a change by these 
    dialogs, configuration, recording, `say`, `events`); host differences go through
    `HostShell`, and nothing in it is specific to one host.
 3. **Frontend**: how one voice model is reached or words a notice. Cloud prompts change in
-   `harness/core/src/prompt.ts`; FlexiSLM wording changes in the training code first,
-   then the fixture is regenerated, then the code (`flexislm-contract.ts`).
+   `harness/core/src/prompt.ts`; AmphionLive-1.0 wording changes in the training code first,
+   then in the [server and harness contracts](../architecture/frontends.md#changing-the-trained-contract).
 4. **Adapter**: one host's events or UI. Text several hosts share, such as
    `VOICE_AGENT_GUIDANCE`, is defined once, not copied.
-5. **Lab**: research (recording, datasets, exports, the FlexiSLM frontend, benchmarks). Its
+5. **Lab**: research (recording, datasets, exports, the AmphionLive-1.0 frontend, benchmarks). Its
    index and frontends load only through `import()` on first use, such as `/live start` or
    `/live export`; only the pure subpaths `scripts/startup-import-check.mjs` allows load
    earlier.
@@ -281,12 +281,12 @@ they disagreed:
 
 | Question | Resolution | Why |
 | --- | --- | --- |
-| SDK now (platform) or later (coding first) | Later, but split | The credential and slash-command leaks already cost `main` (a login only one frontend uses, required of every host; Codex CLI's empty `listCommands`) and are cheap to fix, so they move to Phase 1. Persona injection has no second user: the executor on #64 still fronts a coding agent (Pi or DSH), and FlexiSLM's server builds its own prompt (`harness/core/src/prompt.ts:12-14`). Persona injection, a media transport split, a session observer stream and publishing wait for a non-coding consumer (Phase 5) |
+| SDK now (platform) or later (coding first) | Later, but split | The credential and slash-command leaks already cost `main` (a login only one frontend uses, required of every host; Codex CLI's empty `listCommands`) and are cheap to fix, so they move to Phase 1. Persona injection has no second user: the executor on #64 still fronts a coding agent (Pi or DSH), and AmphionLive-1.0's server builds its own prompt (`harness/core/src/prompt.ts:12-14`). Persona injection, a media transport split, a session observer stream and publishing wait for a non-coding consumer (Phase 5) |
 | HaaS as an SDK (platform) or hosted voice plus executor (hosted) | Hosted voice plus bring-your-own executor first | It is the only HaaS shape running today, and the executor reuses the `Orchestrator`, so it needs no new architecture |
 | `ToolActivityEvent` in core (hosted) or not (coding first) | Not now | It carries raw tool arguments and results off the machine, for one consumer; reconsider when a local consumer, such as lab trajectory export, needs it too. Tenancy, capacity and an executor SDK stay on the gateway side |
 | Land the extension mechanism (hosted) or block it (coding first) | Neither for now: it waits for a consumer in `main` | Its one consumer is the Amphion distribution, which does not merge back (2026-11-06). The startup-cost objection was partly overstated, since the Pi `tool_call` gate is registered only when some plugin asks for it; but the plugin APIs differ per host and cover only Pi and DSH, and the gate is awaited on every tool call |
 | Public protocol: the trained text (hosted) or `FrontendNotice` (platform) | W is public as a frame protocol; `role: tool` text comes only from core | Both lenses' "do not" lists agree that third parties never write trusted tool input |
-| `ask` and `verbatim` in v1 (platform) or excluded (coding first) | Excluded | They are not in FlexiSLM's training data; #67 itself asks whether `ask` can wait |
+| `ask` and `verbatim` in v1 (platform) or excluded (coding first) | Excluded | They are not in AmphionLive-1.0's training data; #67 itself asks whether `ask` can wait |
 | Persona and coding wording hard-coded | Left as they are, on purpose | The coding wording at `orchestrator.ts:316`, `prompt.ts:4,16` and `harness/provider/realtime/src/delegation.ts:10` is right for the coding product and is not a defect |
 
 ## Not in scope
@@ -305,18 +305,18 @@ they disagreed:
 
 Only the project lead can answer these.
 
-1. HaaS first ships as "FlexiSLM voice as a service plus a bring-your-own executor". Is an
+1. HaaS first ships as "AmphionLive-1.0 voice as a service plus a bring-your-own executor". Is an
    embeddable client SDK part of HaaS too, and which customer needs it first? This design
    assumes the service and executor come first.
 2. Who owns versioning of W and agent.v1, and where does the gateway live: with this team or
-   with the FlexiSLM server's team?
+   with the AmphionLive-1.0 server's team?
 3. Must the client show a server-declared `recording` flag, what consent does a hosted
    session ask for before it records, and who sets retention?
 4. The Amphion distribution stays separate (settled 2026-11-06). Do the generic fixes on
    `community/next`, the branch it grew from, come to `main`? Will `main` become public?
 5. Is the cloud default `gpt-live-1-codex` a lasting commitment for coding users, given that
    its endpoint is private and its usage counts against the user's ChatGPT account?
-6. Will FlexiSLM be trained on delegation outside coding, or on `say` and `ask` semantics?
+6. Will AmphionLive-1.0 be trained on delegation outside coding, or on `say` and `ask` semantics?
    Phase 5 and a voice API v2 depend on it.
 7. Carried over from #67: where per-caller consent is stored (user config, session or
    both); how long events are kept for a cursor and whether they belong in session exports;
@@ -335,7 +335,7 @@ runs in parallel with Phases 1 to 3 and is owned by the gateway's owners.
 | 0. Documents and labels | Shared understanding | [vision.md](../project/vision.md); the surfaces table in [architecture/overview.md](../architecture/overview.md#surfaces-and-stability); the decision rules in [contributing/code-review.md](../contributing/code-review.md); docs that name four hosts | The docs name four hosts, and the review checklist includes rules 6 and 8 |
 | 1. Shared debt both lines need | One implementation of each shared behavior | One `say` in the controller; one `VOICE_AGENT_GUIDANCE`; `getCodexCredential` moved into the frontend factory; `listCommands` and `runCommand` optional | A search finds one definition of each; contract tests cover `say` on every host that offers it; `packages/testkit/src/fake-harness.ts` implements neither `getCodexCredential` nor the slash-command methods; `pnpm bench:host-startup` shows no regression |
 | 2. Voice API v1, local | Let a third party use voice safely | `events({since})`; Codex CLI `listen` rebuilt on it; the per-caller consent registry; `say` results | Two concurrent readers see identical events; an unconsented caller gets `unavailable`; tests show no primitive opens the microphone |
-| 3. Version W with the FlexiSLM server's owners | A stable wire for HaaS | Version and `recording` fields; a JSON fixture shared with the server; an unknown-major-version error | Changing a frame on either side fails a test on both sides |
+| 3. Version W with the AmphionLive-1.0 server's owners | A stable wire for HaaS | Version and `recording` fields; a JSON fixture shared with the server; an unknown-major-version error | Changing a frame on either side fails a test on both sides |
 | 4. Data governance for the hosted service | What users are told matches what the service does | Privacy text that matches recording; an opt-out that records nothing; append-only recording storage with a stated retention; deployment material kept in the service's own repository | All of the above verified on the running service |
 | 5. The SDK question, reopened (gated) | Decide on persona injection, an audio `none` transport, a session observer stream and published 0.x packages | Entry requires a written requirement from a non-coding `HarnessAdapter` or a committed external customer | A clean-machine `npm install` runs a non-coding example on virtual devices in CI |
 
@@ -344,8 +344,8 @@ runs in parallel with Phases 1 to 3 and is owned by the gateway's owners.
 - 2026-11-04: Proposed. Synthesized from three reviews of `main` at `ece5bf7` and the
   the separate Amphion distribution branch, `community/next`, `feat/open-voice-api` (#67) and
   `feat/remote-delegation` (#64), one per lens: platform SDK, hosted service, and coding
-  first. It builds on the decision to wire up only what FlexiSLM's training data has and on
-  #81, which left FlexiSLM as the one trained frontend.
+  first. It builds on the decision to wire up only what AmphionLive-1.0's training data has and on
+  #81, which left AmphionLive-1.0 as the one trained frontend.
 - 2026-11-05: Positioning updated by the project lead: Voice Coding and HaaS are both
   product lines, built together from one core. The technical proposal is unchanged; the
   "coding first" framing is replaced by the rule that neither line may degrade the other.

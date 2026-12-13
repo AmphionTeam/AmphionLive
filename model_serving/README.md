@@ -10,8 +10,8 @@ delegation mode hands coding work to your coding agent and tells you what the ag
 This directory contains the inference server. The AmphionLive-1.0 training code will be published on a dedicated
 training branch of this repository (in preparation).
 
-AmphionLive-1.0 follows FlexiSLM's three-stage training recipe and uses a streaming encoder and Talker. The
-[technical report](https://arxiv.org/html/2612.13684v1#S2) describes the architecture and training.
+The [technical report](https://arxiv.org/html/2612.13684v1#S2) describes the streaming encoder, Thinker,
+Talker and three stages of training.
 
 ```text
  laptop (macOS)                                              GPU node
@@ -602,14 +602,14 @@ Start `pi` in the project you want to work on, then:
 | In Pi | |
 | --- | --- |
 | `/live` (Ctrl+Shift+L) | voice on / off |
-| `/live mode` | pick `delegation` (hands coding work to the agent) or `qa` (plain voice assistant): a new voice session in that mode. Typed: `/live mode qa`, `/live qa`, `/live delegation`. |
+| `/live mode` | Show delegation mode. For voice-only Q&A, open the [browser client](../docs/get-started/hosts/web.md#run-it). |
 | `/live voice` | pick a voice: a new voice session with it. Typed: `/live voice ryan`. |
 | `/live status` | which frontend and endpoint this Pi uses, e.g. `AmphionLive · amphionlive-1 (ready) · ... · duplex-websocket · ws://127.0.0.1:8765` |
 | `/live mute`, `/live ptt on` | mute the microphone; push-to-talk (F8) |
 | `/live text off` | stop sending what you type in Pi's editor to the model (on by default while voice is on) |
 
-`/live mode` and `/live voice` last until Pi exits; `/live config voice <name>` writes the file. Each session starts
-from an empty context.
+`/live voice` lasts until Pi exits. Use `/live config voice <name>` to save your choice.
+Each session starts with an empty context.
 
 Echo cancellation and noise suppression on the Mac normally keep the model's own voice out of the microphone, so
 laptop speakers work. If the model starts answering itself (repeating its own last line), noise suppression was
@@ -660,15 +660,15 @@ tail -n 5 "$session/frames.jsonl"
 | `setup_env.sh`: pip keeps retrying a host (`NameResolutionError`, `Retrying ...`) | the node's pip config (`pip config list`) names an index it can't reach: `PIP_CONFIG_FILE=/dev/null bash scripts/setup_env.sh`, or set your mirror with `PIP_INDEX_URL=...`. |
 | `check_env.py`: transformers without Qwen3.5 | transformers older than 5: reinstall with `-c constraints.txt`. |
 | `check_env.py`: CUDA GPU fails | Run `nvidia-smi` on the GPU node and check which devices are visible to the serving process. In its conda environment, run `python -c "import torch; print(torch.version.cuda, torch.cuda.get_device_name(0))"` to check the PyTorch build and CUDA initialization. If initialization reports an insufficient driver, update the NVIDIA driver for that GPU. |
-| `dots.tts source not found` | `third_party/dots.tts` is missing: run `scripts/setup_env.sh`, or clone it at `b65ca71` and set `FLEXISLM_DOTS_SRC=<clone>/src`. |
+| `dots.tts source not found` | `third_party/dots.tts` is missing: run `scripts/setup_env.sh`, or clone it at `b65ca71` and set `AMPHIONLIVE_DOTS_SRC=<clone>/src`. |
 | `missing checkpoint files` | Point `CKPT` or `--checkpoint` at the directory containing the weights. Keep each [Hub snapshot](#the-checkpoint) separate from [native checkpoints](#native-amphionlive-training-checkpoints). |
 | Out of GPU memory while loading or during a call | Check free VRAM on the chosen GPU and try the [single-call settings](#choose-settings-for-your-gpu). Fewer concurrent sessions, a smaller model or a quantized Talker can reduce the peak. |
-| AmphionLive: `FlexiSLM server did not get ready in time` / connection refused | the tunnel is down, or the server is still loading (its log). |
-| `FlexiSLM server refused the session: another session is running` | one session per server: close the other client, or start a second server. |
-| `FlexiSLM server closed the connection` | the server was restarted or crashed: read its log. |
+| `AmphionLive-1.0 server did not get ready in time` or connection refused | Check the tunnel and the server log. The model may still be loading. |
+| `AmphionLive-1.0 server refused the session: another session is running` | Close the other client or start another instance of the single-session server. |
+| `AmphionLive-1.0 server closed the connection` | Check the server log for a crash or restart. |
 | You hear the default ChatGPT voice | Pi found no frontend config: check `~/.config/amphionlive/config.json`; `/live status` must name `amphionlive-1`. A session started before the config took effect keeps its frontend: `/live` off and on. |
 | `Realtime API key is missing` | AmphionLive older than main: pull and rebuild. |
-| `/live mode` or `/live voice` does nothing | AmphionLive older than main, or Pi not restarted after the rebuild. |
+| `/live mode qa` leaves Pi in delegation mode | Pi always delegates. Use the [browser client](../docs/get-started/hosts/web.md#run-it) for voice Q&A. |
 | Choppy or late speech | the stats (`input_lag_ms`) and the log's `packet_to_frames` / `collect` lines: above ~300 ms the node is too slow. Use `--talker process` and `--cpu-threads 4` (the defaults), or a node with a faster CPU. |
 | `[talker] reply N: ... slow steps` with multi-second steps | dots recompiled during a reply. Restart with `TORCH_LOGS=recompiles` in the environment; the log names the guard that failed. |
 | `OAuth refresh failed ... unsupported_country_region_territory` | Pi's coding agent can't reach OpenAI: switch it to DeepSeek (section 6). |

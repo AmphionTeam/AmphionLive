@@ -392,7 +392,7 @@ interface DelegationNotice {
 /**
  * Something the runtime tells the voice frontend. It says what happened, not
  * how to word it: each frontend renders it (cloud models as instructions,
- * FlexiSLM in its trained event format) or leaves it out.
+ * AmphionLive-1.0 in its trained event format) or leaves it out.
  */
 export type FrontendNotice =
   /** Progress meant to be heard while work continues. */

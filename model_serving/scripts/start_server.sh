@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start the FlexiSLM duplex server on this GPU node, detached, with a log.
+# Start the AmphionLive-1.0 duplex server on this GPU node, detached, with a log.
 #
 #   CKPT=/path/to/checkpoint bash scripts/start_server.sh
 #   CKPT=... PORT=8766 GPU=1 bash scripts/start_server.sh
@@ -22,8 +22,8 @@ LOG="$LOG_DIR/server_$(hostname)_${PORT}.log"
 PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}" "$PY" -c \
   'import sys; from amphionlive1.checkpoint import validate_checkpoint; validate_checkpoint(sys.argv[1])' "$CKPT"
 CKPT=$(cd -- "$CKPT" && pwd)
-if [[ ! -d "$ROOT/third_party/dots.tts/src" && -z "${FLEXISLM_DOTS_SRC:-}" ]]; then
-  echo "missing third_party/dots.tts: run scripts/setup_env.sh (or set FLEXISLM_DOTS_SRC)" >&2
+if [[ ! -d "$ROOT/third_party/dots.tts/src" && -z "${AMPHIONLIVE_DOTS_SRC:-${FLEXISLM_DOTS_SRC:-}}" ]]; then
+  echo "missing third_party/dots.tts: run scripts/setup_env.sh (or set AMPHIONLIVE_DOTS_SRC)" >&2
   exit 1
 fi
 if ss -ltn 2>/dev/null | grep -q "127.0.0.1:$PORT "; then

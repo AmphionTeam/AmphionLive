@@ -32,7 +32,7 @@ export default defineConfig({
       '@amphionlive/provider-realtime': source('harness/provider/realtime/src/index.ts'),
       '@amphionlive/provider-codex': source('harness/provider/codex/src/index.ts'),
       '@amphionlive/provider-amphionlive1/contract': source(
-        'harness/provider/amphionlive1/src/flexislm-contract.ts'
+        'harness/provider/amphionlive1/src/contract.ts'
       ),
       '@amphionlive/provider-amphionlive1': source('harness/provider/amphionlive1/src/index.ts'),
       '@amphionlive/host-pi': source('harness/hosts/pi/src/index.ts'),

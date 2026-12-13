@@ -191,7 +191,7 @@ amphionlive                              # 在浏览器中打开本机配置（�
 
 - **GPU 显存**是在一张 80 GB A100 上，从启动服务到完成一次流式语音回复测得的峰值。两组都使用 BF16 Thinker，后一组将 Talker 的注意力层和 MLP 权重量化为 4-bit NF4。[9B FP8 的 22.83 GiB 峰值](docs/models/amphionlive1/sglang-omni.md#single-gpu-9b-fp8) 来自单独的 SGLang-Omni 单路通话测试。表中未列出原生服务的 FP16 或 FP8 数据。[按空闲显存选配置，含 FP8 选项](model_serving/README.md#choose-settings-for-your-gpu)
 - **Mac 内存**是在 M3 Pro 上使用 Qwen3-TTS 后端测得的峰值。公开 MLX 权重包的下载和运行步骤见 [Mac 快速上手](mac/README.md#quick-start)。
-- **四个尺寸**共用一个 Talker：[AmphionLive-1.0-Talker][talker-link]，并都有两种模式：`amphionlive-1` 把任务委派给你的智能体，`amphionlive-1-qa` 只做语音问答。
+- **四个尺寸**共用 [AmphionLive-1.0-Talker][talker-link]。编程插件通过 `amphionlive-1` 将任务委派给你的智能体。只想语音问答时，请使用[网页端](docs/get-started/hosts/web.md#run-it)。
 
 智能体插件也支持云端语音模型：OpenAI Realtime（WebRTC 或 WebSocket）和通义千问 Qwen Audio Realtime（DashScope）。Azure OpenAI
 Realtime 已实现，尚未经真实服务验证；其他兼容 Realtime 协议的服务需要先做兼容性验证。未配置语音时，插件默认通过 ChatGPT 语音登录使用

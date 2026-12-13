@@ -69,7 +69,7 @@ closes the pane and opens its own dialog. **Done** or Escape closes it.
 | Voice › | [Pick the voice](../../user-guide/switches.md#voice): one of the nine `gpt-live-1-codex` voices, or a configured frontend's |
 | Voice model › | Show and edit the `frontend` while voice is off ([voice frontends](../../user-guide/voice-frontends.md)) |
 | AmphionLive account › | Sign this computer in to (or out of) the AmphionLive account of the server the `amphionlive-1` front end runs on, as in [Pi](pi.md#signing-in-to-an-amphionlive-account) |
-| Developer options › | [Record voice sessions](../../user-guide/switches.md#recording-internal); export one past voice session, or `all`, as JSON with Claude Code's transcript; FlexiSLM's Q&A or delegation mode; show the voice frontend in use |
+| Developer options › | [Record voice sessions](../../user-guide/switches.md#recording-internal); export one past voice session, or `all`, as JSON with Claude Code's transcript; check AmphionLive-1.0's delegation mode; show the voice frontend in use |
 
 Each of these also runs by name, for scripts and habits from earlier versions:
 `/live start`, `stop`, `toggle`, `unmute`, `status`, `devices`, `voice [name]`,
@@ -103,7 +103,7 @@ to 80 characters of speech in progress after `›` for you or `✦` for the voic
 failed session leaves its line for 10 s. With agent notices on and voice off, the status line
 reads `○ AmphionLive standby`, with `/live talk to talk` when push-to-talk is on.
 
-**Conversation rows.** Each line of the voice conversation appears as a AmphionLive row:
+**Conversation rows.** Each line of the voice conversation appears as an AmphionLive row:
 yours after `› `, the voice's as it said them. Lines that repeat what Claude Code shows
 (your request as sent, a result read aloud) are left out. Short notices are toasts;
 warnings, errors and notices over 100 characters are AmphionLive rows, so nothing is cut

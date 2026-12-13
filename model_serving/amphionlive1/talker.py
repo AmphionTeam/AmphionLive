@@ -135,13 +135,13 @@ class DotsTurn:
         device = next(self.dots.core.parameters()).device
         # dots keeps its LLM StaticCache and FM buffers in workspaces shared by every reply (fixed addresses for its
         # compiled steps), and allocating a reply resets them: park the reply that holds them first.
-        owner = getattr(self.dots, '_flexislm_owner', None)
+        owner = getattr(self.dots, '_amphionlive_owner', None)
         if owner is not None:
             owner._park()
         self.saved = None
         self.state = self.dots._allocate_generate_state(max_audio_patch_count=max_patches, device=device,
                                                         dtype=CUDA_DTYPE if device.type == 'cuda' else torch.float32)
-        self.dots._flexislm_owner = self
+        self.dots._amphionlive_owner = self
         self.vocoder = self.dots._get_vocoder_inference()
         self.voc_state = self.vocoder.init_stream_state(batch_size=1, chunk_size=self.dots.core.latent_patch_size)
         self.svoc = None
@@ -163,7 +163,7 @@ class DotsTurn:
         return layers, st.fm_sequence, st.fm_cfg_sequence
 
     def _park(self) -> None:
-        if self.done or getattr(self.dots, '_flexislm_owner', None) is not self:
+        if self.done or getattr(self.dots, '_amphionlive_owner', None) is not self:
             return
         layers, fm, cfg = self._shared()
         n, m = int(self.state.llm_state.seq_len), int(self.state.fm_seq_len)
@@ -173,10 +173,10 @@ class DotsTurn:
             'kv': [(l.keys[:, :, :n].clone(), l.values[:, :, :n].clone(), l.cumulative_length.clone())
                    if getattr(l, 'is_initialized', False) else None for l in layers],
             'fm': None if fm is None else fm[:, :m].clone(), 'cfg': None if cfg is None else cfg[:, :m].clone()}
-        self.dots._flexislm_owner = None
+        self.dots._amphionlive_owner = None
 
     def _acquire(self) -> None:
-        owner = getattr(self.dots, '_flexislm_owner', None)
+        owner = getattr(self.dots, '_amphionlive_owner', None)
         if owner is self:
             return
         if owner is not None:
@@ -198,7 +198,7 @@ class DotsTurn:
                 buf.zero_()
                 buf[:, :part.shape[1]].copy_(part)
         self.saved = None
-        self.dots._flexislm_owner = self
+        self.dots._amphionlive_owner = self
 
     def _push(self, ids: list[int], hidden_rows: list[Optional[torch.Tensor]]):
         if not self.started:
@@ -273,8 +273,8 @@ class DotsTurn:
         return prob
 
     def _release(self) -> None:
-        if getattr(self.dots, '_flexislm_owner', None) is self:
-            self.dots._flexislm_owner = None
+        if getattr(self.dots, '_amphionlive_owner', None) is self:
+            self.dots._amphionlive_owner = None
         self.saved = None
 
 
@@ -395,7 +395,7 @@ class TalkerWorker:
     def __init__(self, model, g_cond, *, eos_threshold: float = 0.8, batched=None, dit=None, enc=None,
                  number_words: bool = False, tags: Optional[dict] = None, overlap: str = DEFAULT_REPLY_OVERLAP,
                  gap_ms: int = DEFAULT_REPLY_GAP_MS, run_ahead_ms: int = DEFAULT_RUN_AHEAD_MS, trim_lead_ms: int = 0):
-        """``model`` needs ``dots``, ``bridge`` and ``mimo_tokenizer`` (a FlexiSLMDuplex with dots has them).
+        """``model`` needs ``dots``, ``bridge`` and ``mimo_tokenizer`` (an AmphionLiveDuplex with dots has them).
         ``number_words``: dots reads the reply with numbers in words (``talker_text``), for checkpoints trained with
         ``talker_number_words``; a number that may still grow is held back, as in training.
         ``batched``: a ``batched_dots.BatchedDotsLLM``; replies are then ``BatchedTurn`` and the process steps them

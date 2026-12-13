@@ -94,18 +94,21 @@ class SentencePieceText:
 
 def _head_state(nemo_path: str) -> dict:
     """The head's weights, config and tokenizer from the ``.nemo``. Reading ``model_weights.ckpt`` (2.5 GB) out of
-    the tar takes a minute or more, so the head's 80 MB are cached under ``$XDG_CACHE_HOME/flexislm-serve``."""
+    the tar takes a minute or more, so the head's 80 MB are cached under ``$XDG_CACHE_HOME/amphionlive-serve``."""
     import hashlib
     import os
     import yaml
     st = os.stat(nemo_path)
     key = hashlib.sha256(f'{os.path.realpath(nemo_path)}:{st.st_size}:{int(st.st_mtime)}'.encode()).hexdigest()[:16]
-    cache = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'flexislm-serve' / f'rnnt_head_{key}.pt'
-    if cache.is_file():
-        try:
-            return torch.load(cache, map_location='cpu')
-        except Exception:
-            pass
+    root = Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache')
+    cache = root / 'amphionlive-serve' / f'rnnt_head_{key}.pt'
+    # Reuse existing heads after an upgrade. Write new heads only to the current directory.
+    for candidate in (cache, root / 'flexislm-serve' / cache.name):
+        if candidate.is_file():
+            try:
+                return torch.load(candidate, map_location='cpu')
+            except Exception:
+                pass
     with tarfile.open(nemo_path) as tar:
         names = {Path(n).name: n for n in tar.getnames()}
         cfg = yaml.safe_load(tar.extractfile(names['model_config.yaml']))

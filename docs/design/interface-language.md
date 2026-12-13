@@ -56,7 +56,7 @@ Each interface keeps its strings in one table per language with the same keys
 `harness/hosts/web/locales/*.js`, `harness/hosts/dsh/desktop/messages.mjs`). Tests check that
 both languages have the same keys and placeholders. Sentences are whole entries with
 `{name}` placeholders, never glued fragments. Product and host names (AmphionLive, Pi, Claude
-Code, Codex CLI, DSH, FlexiSLM), commands and config keys are never translated.
+Code, Codex CLI, DSH, AmphionLive-1.0), commands and config keys are never translated.
 
 ### What stays English, and why
 

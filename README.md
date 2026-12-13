@@ -218,8 +218,9 @@ All four models are multilingual.
 - **GPU VRAM** was measured from server startup through one streamed reply on an 80 GB A100. Both configurations use a BF16 Thinker. The second figure uses 4-bit NF4 weights for the Talker's attention and MLP layers. The [9B FP8 result](docs/models/amphionlive1/sglang-omni.md#single-gpu-9b-fp8) of 22.83 GiB comes from a separate single-call SGLang-Omni run. The native server table has no FP16 or FP8 measurements. [Settings by free VRAM, including FP8](model_serving/README.md#choose-settings-for-your-gpu)
 - **Mac memory** was measured on an M3 Pro using the Qwen3-TTS backend. To download and run a public MLX bundle, follow the
   [Mac quick start](mac/README.md#quick-start).
-- **All four sizes** share one Talker, [AmphionLive-1.0-Talker][talker-link], and serve two modes: `amphionlive-1`
-  hands tasks to your agent, and `amphionlive-1-qa` is voice-only Q&A.
+- **All four sizes** share [AmphionLive-1.0-Talker][talker-link]. The coding plugins use
+  `amphionlive-1` to delegate tasks to your agent. For voice-only Q&A, use the
+  [browser client](docs/get-started/hosts/web.md#run-it).
 
 The agent plugins also work with cloud voice models: OpenAI Realtime (WebRTC or WebSocket) and Qwen Audio Realtime
 (DashScope). Azure OpenAI Realtime is implemented but not yet validated live, and other Realtime-compatible services

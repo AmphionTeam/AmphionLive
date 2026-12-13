@@ -38,7 +38,7 @@ it on the client before any device opens.
 | `webrtc` (default) | ChatGPT voice login; `openai-realtime` over WebRTC | `openDevices`, after `offer` | Opus on the peer connection's audio track | Opus over the peer connection |
 | `websocket` | `openai-realtime` with `frontend.transport: "websocket"` | `openRawDevices`, `inputSampleRate` 24000 | `audio.input` transport events: 20 ms of base64 PCM16 | `sendData({type: 'audio.play', audio})`: base64 PCM16 at `outputSampleRate` |
 | `qwen-websocket` | `openai-realtime` with the Qwen protocol | `openRawDevices`, `inputSampleRate` 16000 | As above, at 16 kHz | As above, 24 kHz |
-| `duplex-websocket` | FlexiSLM | `openRawDevices`, `inputSampleRate` 16000 | As above, at 16 kHz | As above, 48 kHz |
+| `duplex-websocket` | AmphionLive-1.0 | `openRawDevices`, `inputSampleRate` 16000 | As above, at 16 kHz | As above, 48 kHz |
 
 `outputSampleRate` is `frontend.outputSampleRate`, else the frontend's own rate, else
 24 kHz. Both transports share the device layer, the echo canceller, the level meters and
@@ -190,10 +190,10 @@ cancellation, noise suppression and gain control; playout drains in real time; a
 ## Failures and recovery
 
 - **Sidecar exit.** The client emits a `closed` transport state and rejects every pending
-  request. The ChatGPT voice login and `openai-realtime` end the session on it. FlexiSLM
+  request. The ChatGPT voice login and `openai-realtime` end the session on it. AmphionLive-1.0
   ignores it: the next request starts a fresh sidecar with no devices open, which answers
   level polls with silence. Only a level poll in flight at the exit fails and sends core
-  into device recovery; otherwise the FlexiSLM session goes on without audio.
+  into device recovery; otherwise the AmphionLive-1.0 session goes on without audio.
 - **Device loss.** A device or worker error (a device unplugged, Bluetooth dropped) is kept
   and returned by the next `inspectLevels`. Core reopens the devices, or ends a recorded
   session at once ([behavior constants](voice-interaction.md#behavior-constants)); when

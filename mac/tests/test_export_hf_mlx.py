@@ -49,7 +49,8 @@ def test_build_duplex_heads_combines_audio_proj_and_reads_metadata(tmp_path: Pat
     assert set(loaded.keys()) == {"audio_proj.fc1.weight", "audio_proj.norm.weight", "control_head.weight"}
 
 
-def test_merge_base_and_lora_dense_qwen3_math(tmp_path: Path) -> None:
+@pytest.mark.parametrize("legacy", [False, True], ids=["current", "v1.0.0"])
+def test_merge_base_and_lora_dense_qwen3_math(tmp_path: Path, legacy: bool) -> None:
     base_dir = tmp_path / "base"
     base_dir.mkdir()
     (base_dir / "config.json").write_text(json.dumps({"model_type": "qwen3", "hidden_size": 4}), encoding="utf-8")
@@ -71,13 +72,14 @@ def test_merge_base_and_lora_dense_qwen3_math(tmp_path: Path) -> None:
     )
 
     out_dir = tmp_path / "merged"
+    tokenizer = {"flexislm_tok_dir": exp.FLEXISLM_TOK_DIR} if legacy else {"qwen3_tok_dir": exp.QWEN3_TOK_DIR}
     merged_count = exp.merge_base_and_lora(
         base_dir,
         lora_path,
         out_dir,
         lora_scale=0.5,
         extract_qwen35_text=False,
-        flexislm_tok_dir=exp.FLEXISLM_TOK_DIR,
+        **tokenizer,
     )
     assert merged_count == 1
     assert (out_dir / "chat_template.jinja").is_file()
@@ -179,6 +181,7 @@ def test_merge_rejects_unmatched_lora_keys(tmp_path: Path) -> None:
 
 def test_presets_produce_valid_amphionlive_specs(tmp_path: Path) -> None:
     for name, preset in exp.PRESETS.items():
+        assert preset.use_qwen3_tok == preset.use_flexislm_tok == (name in {"1.7b", "4b"})
         bdir = tmp_path / f"bundle_{name}"
         bdir.mkdir()
         (bdir / "frontend_contract.json").write_text("{}", encoding="utf-8")

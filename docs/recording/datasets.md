@@ -38,7 +38,7 @@ sessions are `<recording-id>_0000`, `<recording-id>_0001` and so on.
 
 On real devices only WebRTC frontends record: the ChatGPT voice login, and
 `openai-realtime` (OpenAI or Azure protocol) on the default `"transport": "webrtc"`. With a
-raw PCM frontend (any `"transport": "websocket"` setup, and FlexiSLM) the start notice
+raw PCM frontend (any `"transport": "websocket"` setup, and AmphionLive-1.0) the start notice
 still appears, but the session ends with "Nothing was recorded." (`openRawDevices` in
 `harness/audio-io/crate/src/main.rs`). A recorded session does not reopen lost audio
 devices: unplugging a headset ends it with "Audio unavailable", where an unrecorded session
@@ -181,7 +181,7 @@ writes the same file without `recording` and without audio.
 | `session.model` | `{provider, id}` of the agent's model. Pi: from Pi. Claude Code: `anthropic` and the last model in the transcript. Codex CLI: `null`. DSH: the last captured request's model, else the session's configured one |
 | `session.path` | The agent log it was read from. Pi: the Pi session file. Claude Code: Claude Code's transcript, else AmphionLive's log. Codex CLI: the native rollout. DSH: `dsh:<session-id>` |
 | `recording` | Recordings only: `{id, epochMs, startedAt, sampleRate, durationSeconds, audio: {user, assistant}, datasetSessions}`. `sampleRate` is `16000`. `epochMs` is the wall-clock time of the tracks' time 0, where both FLAC files in `audio` start. `datasetSessions` names the `sessions.jsonl` sessions cut from the same recording |
-| `frontend.notices` | Recordings only: `[{at, t, notice}]`, every notice AmphionLive gave the voice frontend before any frontend worded it, so a recording made with one frontend can be rendered for another, such as FlexiSLM's training format |
+| `frontend.notices` | Recordings only: `[{at, t, notice}]`, every notice AmphionLive gave the voice frontend before any frontend worded it, so a recording made with one frontend can be rendered for another, such as AmphionLive-1.0's training format |
 | `training.voice`, `training.agent` | The voice model's and the coding agent's conversations, in order (below) |
 | `events` | Normalized events: `spoken` exchanges, `user` messages, `assistant` messages (thinking, text, tool calls with native ids, usage) and `tool_result`s |
 | `warnings` | Missing inputs and conversion limits. Claude Code adds one when its transcript is missing; Codex CLI always notes that it projects the rollout; DSH explains omitted samples |
@@ -220,13 +220,13 @@ messages, built the same way in every host (`buildVoiceSample`):
 | --- | --- |
 | `system` messages | The voice instructions, then each initial context item, then `Saved memories:` with one `- ` line per memory when the frontend has a memory tool and memories exist |
 | `user` and `assistant` messages | Both sides' speech, ordered by when each turn started (Codex CLI keeps the log's order) |
-| A delegation | An assistant call to the `delegate` tool with arguments `{text}`, then a `tool` message. Context for that delegation, prefixed `[BACKEND] `, is appended to that `tool` message until the next spoken turn; later context becomes a `system` message. The delegation mode the voice model chose (such as steer or interrupt, or FlexiSLM's `task`, `interrupt`, `cancel`) is not in the voice log |
+| A delegation | An assistant call to the `delegate` tool with arguments `{text}`, then a `tool` message. Context for that delegation, prefixed `[BACKEND] `, is appended to that `tool` message until the next spoken turn; later context becomes a `system` message. The delegation mode the voice model chose (such as steer or interrupt, or AmphionLive-1.0's `task`, `interrupt`, `cancel`) is not in the voice log |
 | A memory edit | An assistant call to the `memory` tool with `{op, text}` (`add` or `remove`) and no `tool` message, as the model was trained |
 | `tools` | `delegate`, plus `memory` when the frontend has a memory tool |
 
 The wording is the ChatGPT voice login's: `[BACKEND] ` on delegation context, initial items
 as separate system messages. The `openai-realtime` frontend sends `[BACKEND] <channel>:
-<text>` and folds initial items into the instructions, and FlexiSLM context has no
+<text>` and folds initial items into the instructions, and AmphionLive-1.0 context has no
 delegation id, so it lands as system messages.
 
 `<name>.agent.jsonl` differs by host. Pi and Claude Code write a sample only when the

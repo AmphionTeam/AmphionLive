@@ -49,7 +49,7 @@ Usage: ./scripts/install.sh [options]
                    Without --host you are asked. web (the browser client and the local
                    settings page) needs no host setup and is always available.
   --voice <model>  Voice model to prepare: codex (gpt-live-1-codex, the default; needs a
-                   ChatGPT login) or amphionlive-1 (AmphionLive-V1 on your own GPU node).
+                   ChatGPT login) or amphionlive-1 (AmphionLive-1.0 on your own GPU node).
                    Without it you are asked when a terminal is attached.
   --mirror cn      Use mainland China mirrors for this run only (npm, Electron, Rust).
                    Your global npm, pnpm and Cargo configuration is not changed.
@@ -297,7 +297,7 @@ EOF
   elif $NEEDS_AGENT_HOST; then
     VOICE=codex
   else
-    VOICE=amphionlive-1 # the browser client talks to AmphionLive-V1 only
+    VOICE=amphionlive-1 # the browser client talks to AmphionLive-1.0 only
   fi
 fi
 
@@ -1123,9 +1123,9 @@ else
     fi
   fi
 fi
-# The browser client talks to AmphionLive-V1 only, whatever the agent hosts use.
+# The browser client talks to AmphionLive-1.0 only, whatever the agent hosts use.
 if [[ "$VOICE" != codex ]] || selected web; then
-  todo "GPU node: start the AmphionLive-V1 server (model_serving/README.md; HF_ENDPOINT and pip mirrors in docs/get-started/mirrors.md), then keep a tunnel open: ssh -N -L 8765:127.0.0.1:8765 <user>@<gpu node>"
+  todo "GPU node: start the AmphionLive-1.0 server (model_serving/README.md; HF_ENDPOINT and pip mirrors in docs/get-started/mirrors.md), then keep a tunnel open: ssh -N -L 8765:127.0.0.1:8765 <user>@<gpu node>"
 fi
 if $NEEDS_AGENT_HOST; then
   todo "First voice session: use headphones, start voice in your host and say \"What files are in this folder?\" (docs/get-started/install.md#6-first-voice-session)"

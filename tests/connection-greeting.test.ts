@@ -4,7 +4,7 @@ import {expect, it, vi} from 'vitest';
 // @ts-expect-error a plain browser module without types
 import {DuplexSession, OPUS_PROTOCOL, VOICES} from '../harness/hosts/web/client.js';
 import type {AudioEngine, AudioTransportEvent} from '../harness/core/src/types.js';
-import {FlexiSlmDuplexFrontend} from '../harness/provider/amphionlive1/src/flexislm.js';
+import {AmphionLiveDuplexFrontend} from '../harness/provider/amphionlive1/src/frontend.js';
 
 const greeting = {type: 'session.greeting', text: 'Ask me anything about AmphionLive.', sample_rate: 48000, audio: 'ABAAEA=='};
 
@@ -65,8 +65,8 @@ it('routes native greeting PCM to protected playout while forwarding microphone 
       return {dispose() {}};
     },
   };
-  const frontend = new FlexiSlmDuplexFrontend(
-    {websocketUrl: 'ws://localhost'} as ConstructorParameters<typeof FlexiSlmDuplexFrontend>[0],
+  const frontend = new AmphionLiveDuplexFrontend(
+    {websocketUrl: 'ws://localhost'} as ConstructorParameters<typeof AmphionLiveDuplexFrontend>[0],
     'qa',
     () => socket
   );

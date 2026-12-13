@@ -134,7 +134,7 @@ key and the lookup order are in [configuration.md](../reference/configuration.md
 | `<path>/.amphionlive.json sets baseUrl, … which decide where your API key is sent. …` | A project configuration may not choose where your key goes. Move those fields to `~/.config/amphionlive/config.json`, point `AMPHIONLIVE_CONFIG` at the file, or set `AMPHIONLIVE_TRUST_PROJECT_CONFIG=1` if you trust the project. |
 | `frontend.websocketUrl must be a ws(s) URL without embedded credentials` or `frontend.baseUrl must be an HTTP(S) URL without embedded credentials` | Use a `ws://`, `wss://`, `http://` or `https://` URL with no user name or password. |
 | `frontend.websocketUrl is required for the qwen-audio-realtime protocol` | Add `frontend.websocketUrl`. |
-| `amphionlive-1 needs frontend.websocketUrl`, `FlexiSLM server refused the session: <reason>`, or `voice did not start within 40 s` with a FlexiSLM frontend | Start the [model server](../../model_serving/README.md#quick-start), then check `frontend.websocketUrl` and any SSH tunnel. The native server defaults to `ws://127.0.0.1:8765`. |
+| `amphionlive-1 needs frontend.websocketUrl`, `AmphionLive-1.0 server refused the session: <reason>`, or `voice did not start within 40 s` with a local server | Start the [model server](../../model_serving/README.md#quick-start), then check `frontend.websocketUrl` and any SSH tunnel. The native server defaults to `ws://127.0.0.1:8765`. |
 | No sound, or sound at the wrong speed, with a WebSocket frontend | `frontend.outputSampleRate` does not match the rate the model sends. |
 
 ## Pi

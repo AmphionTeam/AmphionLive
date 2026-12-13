@@ -1,14 +1,10 @@
 import {LONG_PASTE_CHARS} from '@amphionlive/core/user-input';
 
 /**
- * The delegation contract the FlexiSLM model was trained on (Duplex's training protocol
- * `livecode_v1`): the two tools, the wording of every input event, and the pacing the training
- * data follows. The model learned behaviour from data, not from rules, so the runtime has to
- * send these byte for byte. The server builds the prompt and renders the tools itself.
- *
- * Copied from Duplex; `tests/fixtures/flexislm-contract.json` is generated from the Duplex
- * sources by `tools/flexislm/contract_fixture.py`, and `tests/flexislm-contract.test.ts`
- * fails when this file drifts from it. Change Duplex first, regenerate, then change this file.
+ * AmphionLive-1.0 learned the delegation tools, event wording and pacing from training data.
+ * The server builds the prompt and renders the tools. Keep the harness events byte-for-byte
+ * consistent with training. The tests in `tests/amphionlive1-contract.test.ts` compare the
+ * tool schemas here with `model_serving/config/frontend_contract*.json`.
  */
 
 export const DELEGATE_KINDS = ['task', 'interrupt', 'cancel'] as const;

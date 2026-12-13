@@ -22,7 +22,7 @@ Match the code around you first; where it has no convention, follow this page.
   (`[FIX]`, `P1`, `step 3`), no hand-written level prefixes in log text.
 - **No provenance.** Code does not name the tool, agent, session or ticket that wrote it,
   or where a snippet came from. A contract kept in step with another repository names its
-  source (`harness/provider/amphionlive1/src/flexislm-contract.ts` and `model_serving/config/`).
+  source (`harness/provider/amphionlive1/src/contract.ts` and `model_serving/config/`).
 - **No dead code**: no unreachable branches, unused parameters, commented-out blocks or
   stubs kept for later. Git keeps the history.
 - **Fail loudly.** A failure the user can act on reaches them with its reason; one nobody
@@ -80,12 +80,12 @@ and math.
 - **Startup-safe helpers are subpath exports** that import nothing heavy, listed in
   [overview.md](../architecture/overview.md#packages) and as `allowedSpecifiers` in
   `scripts/startup-import-check.mjs`. `@amphionlive/provider-amphionlive1` is a subpath so the
-  controller can `await import()` the FlexiSLM frontends without the rest of the lab. A new
+  controller can `await import()` the AmphionLive-1.0 frontends without the rest of the lab. A new
   subpath follows [overview.md](../architecture/overview.md#constraints-learned-the-hard-way).
 - **No work at import time in library modules.** Process-level effects (redirecting the
   console, reading stdin) belong to entry points (`harness/hosts/codex-cli/src/host.ts`).
   The one exception is a frontend registering itself: `openai-realtime` in
-  `@amphionlive/provider-realtime`, the FlexiSLM frontends in `@amphionlive/provider-amphionlive1`.
+  `@amphionlive/provider-realtime`, the AmphionLive-1.0 frontends in `@amphionlive/provider-amphionlive1`.
 - **`@amphionlive/core` has no npm dependencies**: Node built-ins only, never a host,
   frontend or UI package.
 

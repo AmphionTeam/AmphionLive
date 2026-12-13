@@ -11,7 +11,7 @@ import {
   userImageMessage,
   userTextMessage,
   userTextSummaryMessage,
-} from './flexislm-contract.js';
+} from './contract.js';
 
 /** The model hears 16 kHz mono 16-bit PCM. */
 export const INPUT_SAMPLE_RATE = 16_000;
@@ -36,18 +36,18 @@ export interface InputUnit {
   events: string[];
 }
 
-export interface FlexiSlmRuntimeOptions {
+export interface AmphionLiveRuntimeOptions {
   now?: () => number;
   log?: (message: string) => void;
 }
 
 /**
- * What the FlexiSLM model hears besides the microphone, and when. It words notices in the
+ * What the AmphionLive-1.0 model hears besides the microphone, and when. It words notices in the
  * trained event format, releases them with the second of audio they fall in, holds backend
  * events while the user talks, and paces progress, as the training data does. It opens no
  * connection.
  */
-export class FlexiSlmRuntime {
+export class AmphionLiveRuntime {
   private readonly now: () => number;
   private readonly log: (message: string) => void;
   private pcm = Buffer.alloc(0);
@@ -61,7 +61,7 @@ export class FlexiSlmRuntime {
   private lastVoiceAt = -Infinity;
   private vadCarry = Buffer.alloc(0);
 
-  constructor(options: FlexiSlmRuntimeOptions = {}) {
+  constructor(options: AmphionLiveRuntimeOptions = {}) {
     this.now = options.now ?? Date.now;
     this.log = options.log ?? (() => undefined);
   }

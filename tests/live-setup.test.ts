@@ -48,7 +48,7 @@ it('a setting picked in /live setup opens its own dialog', async () => {
     expect(host.ui.select.mock.calls[1][1]).toEqual([
       'Record sessions as a dataset: off',
       'Export a past session',
-      'AmphionLive-1.0 mode: delegation or Q&A',
+      'Show AmphionLive-1.0 mode',
       'Show the voice frontend in use',
     ]);
     expect(host.ui.notify.mock.calls.at(-1)?.[0]).toContain('AmphionLive · Codex voice');

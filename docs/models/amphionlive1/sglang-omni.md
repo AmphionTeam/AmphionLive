@@ -2,7 +2,7 @@
 
 Run AmphionLive-1.0 (9B, 4B, and 1.7B) as a native 80 ms full-duplex server on
 [SGLang-Omni](https://github.com/sgl-project/sglang-omni) with drop-in compatibility for
-all AmphionLive hosts (`amphionlive-1` and `amphionlive-1-qa`).
+the AmphionLive coding hosts and browser client.
 
 ## Overview
 

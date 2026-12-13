@@ -1,7 +1,7 @@
 import {interruptRequest} from '@amphionlive/core';
 
 /**
- * What a FlexiSLM `delegate` call means when the model did not say: V5.1 checkpoints
+ * What an AmphionLive-1.0 `delegate` call means when the model did not say: V5.1 checkpoints
  * write `delegate` with text only (the server marks it `delegate_mode: steer`), and an
  * explicit `kind` from an older checkpoint never comes through here.
  *

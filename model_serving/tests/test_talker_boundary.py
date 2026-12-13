@@ -16,4 +16,4 @@ def test_chinese_does_not_wait_for_punctuation():
 
 
 def test_latin_before_chinese_still_waits():
-    assert not _boundary_after('打开Flexi我们', 7)       # "Flexi" may grow; scripts can share a pre-token
+    assert not _boundary_after('打开Amphi我们', 7)       # "Amphi" may grow; scripts can share a pre-token
