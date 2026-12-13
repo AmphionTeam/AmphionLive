@@ -11,7 +11,7 @@ while Azure can route through `frontend.deployment`. Hosts share this interface.
 | OpenAI Realtime API | WebRTC / WebSocket | Implemented: realtime speech, interruption and tool delegation |
 | Azure OpenAI Realtime API | Shared Realtime adapter | Implemented: Azure protocol option, deployment routing and API-key authentication; live Azure validation remains outstanding |
 | Qwen Audio Realtime (DashScope) | WebSocket | Implemented: dedicated protocol handling for audio streaming, server-side VAD and tool delegation |
-| Self-hosted `amphionlive-1` | Custom full-duplex WebSocket | Implemented: task delegation and voice-only Q&A (`amphionlive-1-qa`) |
+| Self-hosted `amphionlive-1` | Custom full-duplex WebSocket | Task delegation in coding hosts and voice Q&A in the browser |
 | Other Realtime-compatible model services | Configurable endpoint, model and authentication | Configurable through the existing adapter; each service still needs compatibility validation |
 | Other custom speech models | Register a frontend provider | Extension interface available; the model's protocol adapter must be implemented |
 
@@ -28,7 +28,8 @@ See [voice frontends](../user-guide/voice-frontends.md) for configuration recipe
 ## AmphionLive-1.0
 
 AmphionLive-1.0 listens while it speaks. Use `amphionlive-1` to delegate coding work
-or `amphionlive-1-qa` for voice Q&A. Choose a [released checkpoint](../../README.md#models)
+or the [browser client](../get-started/hosts/web.md#run-it) for voice Q&A.
+Choose a [released checkpoint](../../README.md#models)
 and run the native server on a GPU or use an [MLX bundle on Apple silicon](../../mac/README.md#quick-start).
 The [SGLang-Omni exporter](amphionlive1/sglang-omni.md) takes native training checkpoints.
 
@@ -44,7 +45,7 @@ The [SGLang-Omni exporter](amphionlive1/sglang-omni.md) takes native training ch
 | Frontend | Mode |
 | --- | --- |
 | `amphionlive-1` | Delegation: the trained prompt and tools; hands work to the coding agent |
-| `amphionlive-1-qa` | Q&A: a plain voice assistant, no tools |
+| `amphionlive-1-qa` | Q&A for direct frontend use. The four coding hosts map this ID to `amphionlive-1` for delegation. |
 
 The model server and the harness each hold half of the contract the model was trained on:
 `model_serving/config/frontend_contract*.json` and `harness/provider/amphionlive1`. A change to one

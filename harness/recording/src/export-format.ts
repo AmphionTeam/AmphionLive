@@ -118,7 +118,7 @@ export interface RecordingInfo {
 /**
  * A notice the runtime gave the voice frontend, before any frontend worded it.
  * A recording made with one frontend can be rendered for another from these,
- * such as FlexiSLM's training format.
+ * such as AmphionLive-1.0's training format.
  */
 export interface FrontendNoticeRecord {
   at: string;

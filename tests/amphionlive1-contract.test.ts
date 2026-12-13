@@ -1,6 +1,6 @@
-// The harness and the model server each carry half of the AmphionLive-V1 contract: the server builds the prompt
+// The harness and the model server each carry half of the AmphionLive-1.0 contract: the server builds the prompt
 // and tools from model_serving/config/frontend_contract*.json, the harness sends events in the wording the model was trained
-// on (harness/provider/amphionlive1/src/flexislm-contract.ts). These tests keep the two halves in step.
+// on (harness/provider/amphionlive1/src/contract.ts). These tests keep the two halves in step.
 import {execFileSync} from 'node:child_process';
 import {readdirSync, readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
@@ -11,8 +11,8 @@ import {
   MEMORY_OPS,
   MEMORY_TOOL,
   savedMemoriesBlock,
-} from '../harness/provider/amphionlive1/src/flexislm-contract.js';
-import {FlexiSlmDuplexFrontend} from '../harness/provider/amphionlive1/src/flexislm.js';
+} from '../harness/provider/amphionlive1/src/contract.js';
+import {AmphionLiveDuplexFrontend} from '../harness/provider/amphionlive1/src/frontend.js';
 
 const MODEL = resolve(__dirname, '../model_serving');
 const CONFIG = join(MODEL, 'config');
@@ -49,7 +49,7 @@ it('exports the memory tool exactly as frontend_contract.json has it', () => {
   expect(base?.tools.find(t => t.name === 'memory')).toEqual(MEMORY_TOOL);
 });
 
-it('submits model delegations as literal steers with or without a legacy kind', async () => {
+function testFrontend(mode: 'delegation' | 'qa') {
   const handlers = new Map<string, (event: {data?: unknown}) => void>();
   const socket = {
     send: vi.fn(),
@@ -57,11 +57,29 @@ it('submits model delegations as literal steers with or without a legacy kind', 
     addEventListener: (type: string, handler: (event: {data?: unknown}) => void) =>
       handlers.set(type, handler),
   };
-  const provider = new FlexiSlmDuplexFrontend(
-    {websocketUrl: 'ws://localhost/'},
-    'delegation',
+  const provider = new AmphionLiveDuplexFrontend(
+    {apiKey: '', websocketUrl: 'ws://localhost/'},
+    mode,
     () => socket
   );
+  const send = (frame: object) => handlers.get('message')?.({data: JSON.stringify(frame)});
+  return {provider, send, socket};
+}
+
+it.each(['delegation', 'qa'] as const)('names AmphionLive-1.0 in %s setup and refusal errors', async mode => {
+  const {provider, send, socket} = testFrontend(mode);
+  expect(provider.frontend.summary).toContain('AmphionLive-1.0');
+  const connected = provider.connect(
+    {model: '', voice: '', instructions: '', initialItems: []},
+    {} as AudioEngine
+  );
+  send({type: 'error', message: 'busy'});
+  await expect(connected).rejects.toThrow('AmphionLive-1.0 server refused the session: busy');
+  expect(socket.close).toHaveBeenCalledOnce();
+});
+
+it('submits model delegations as literal steers with or without a legacy kind', async () => {
+  const {provider, send} = testFrontend('delegation');
   const subscription = {dispose: vi.fn()};
   const audio = {
     onTransportEvent: () => subscription,
@@ -79,7 +97,6 @@ it('submits model delegations as literal steers with or without a legacy kind', 
     ui: {setStatus: vi.fn(), setCaption: vi.fn(), showExchange: vi.fn(), showDraft},
   } as unknown as HarnessAdapter;
   new Orchestrator(harness, provider, audio, {draftMode: true});
-  const send = (frame: object) => handlers.get('message')?.({data: JSON.stringify(frame)});
   const connect = provider.connect(
     {model: '', voice: '', instructions: '', initialItems: []},
     audio

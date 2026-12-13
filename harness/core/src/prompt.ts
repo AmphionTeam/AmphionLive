@@ -11,7 +11,7 @@ export const DENY_WORD = 'deny';
 
 /**
  * Frontend instructions for the cloud realtime models (gpt-realtime, gpt-live). They are
- * free to change for those models: FlexiSLM's server builds the prompt it was trained on.
+ * free to change for those models: AmphionLive-1.0's server builds the prompt it was trained on.
  */
 export const INSTRUCTIONS = `You are AmphionLive, the voice of a coding assistant. You talk with the user; a background coding agent with full access to their workspace does the work.
 

@@ -1,10 +1,10 @@
 /**
- * The experimental full-duplex frontend: FlexiSLM, in delegation and Q&A mode. It becomes
+ * The AmphionLive-1.0 frontend supports delegation and Q&A. It becomes
  * selectable through `frontend.provider` once {@link registerLabFrontends} has run; the
  * controller runs it before it builds a frontend.
  */
 import {registerFrontend} from '@amphionlive/provider-realtime';
-import {FlexiSlmDuplexFrontend} from './flexislm.js';
+import {AmphionLiveDuplexFrontend} from './frontend.js';
 
 let registered = false;
 
@@ -12,21 +12,34 @@ let registered = false;
 export function registerLabFrontends(): void {
   if (registered) return;
   registered = true;
-  registerFrontend('amphionlive-1', options => new FlexiSlmDuplexFrontend(options, 'delegation'));
-  registerFrontend('amphionlive-1-qa', options => new FlexiSlmDuplexFrontend(options, 'qa'));
+  registerFrontend(
+    'amphionlive-1',
+    options => new AmphionLiveDuplexFrontend(options, 'delegation')
+  );
+  registerFrontend('amphionlive-1-qa', options => new AmphionLiveDuplexFrontend(options, 'qa'));
 }
 
 // Loading the module is asking for them, as it was while provider-realtime held them.
 registerLabFrontends();
 
-export {FlexiSlmDuplexFrontend} from './flexislm.js';
+export {AmphionLiveDuplexFrontend} from './frontend.js';
 export type {
-  FlexiSlmClientFrame,
-  FlexiSlmMode,
-  FlexiSlmServerFrame,
+  AmphionLiveClientFrame,
+  AmphionLiveMode,
+  AmphionLiveServerFrame,
   FrameSocket,
   FrameSocketFactory,
-} from './flexislm.js';
-export {APPROVAL_PENDING_TEXT, FlexiSlmRuntime} from './flexislm-runtime.js';
-export type {InputUnit} from './flexislm-runtime.js';
-export * as FLEXISLM_CONTRACT from './flexislm-contract.js';
+} from './frontend.js';
+export {APPROVAL_PENDING_TEXT, AmphionLiveRuntime} from './runtime.js';
+export type {InputUnit} from './runtime.js';
+export * as AMPHIONLIVE_CONTRACT from './contract.js';
+
+// Preserve imports from the original workspace package. New code uses the names above.
+export {AmphionLiveDuplexFrontend as FlexiSlmDuplexFrontend} from './frontend.js';
+export type {
+  AmphionLiveClientFrame as FlexiSlmClientFrame,
+  AmphionLiveMode as FlexiSlmMode,
+  AmphionLiveServerFrame as FlexiSlmServerFrame,
+} from './frontend.js';
+export {AmphionLiveRuntime as FlexiSlmRuntime} from './runtime.js';
+export * as FLEXISLM_CONTRACT from './contract.js';

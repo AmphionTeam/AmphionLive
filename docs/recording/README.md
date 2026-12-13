@@ -105,7 +105,7 @@ session log, and `/live export` turns it into export files. The paths are in
   file contents and command output.
 - Recording changes nothing about what leaves the machine: the audio goes to the frontend's
   service in every session ([voice.md](../user-guide/voice.md#what-is-sent-where)). Whether a
-  FlexiSLM server keeps audio is up to its operators; AmphionLive cannot see it.
+  AmphionLive-1.0 server keeps audio is up to its operators; AmphionLive cannot see it.
 
 ### File permissions
 
@@ -148,33 +148,32 @@ people covered by the same consent.
 
 ## AmphionLive-1.0
 
-The [frontend](../architecture/frontends.md#the-amphionlive-1-runtime) connects to the
-model in delegation mode (`amphionlive-1`) or Q&A mode (`amphionlive-1-qa`).
-Some client messages use the name FlexiSLM.
+The [frontend](../architecture/frontends.md#the-amphionlive-1-runtime) uses delegation
+in coding hosts. For voice-only Q&A, use the [browser client](../get-started/hosts/web.md#run-it).
 
 ### Access
 
 Follow the [GPU quick start](../../model_serving/README.md#quick-start) to download the
 weights and run the server. Set `frontend.websocketUrl` to its address or the local end
-of an SSH tunnel. The [frontend guide](../user-guide/voice-frontends.md#flexislm-lab)
+of an SSH tunnel. The [frontend guide](../user-guide/voice-frontends.md#amphionlive-10)
 shows the configuration and the `/live status` check.
 
 | Failure | Message |
 | --- | --- |
 | No `frontend.websocketUrl` | `amphionlive-1 needs frontend.websocketUrl` |
-| The server refuses the start | `FlexiSLM server refused the session: …` with the server's reason |
+| The server refuses the start | `AmphionLive-1.0 server refused the session: …` with the server's reason |
 | The server is not ready within the 40 s every host gives a start (`START_TIMEOUT_MS`, `harness/core/src/session-host.ts`) | `voice did not start within 40 s` |
-| The same in a driver that builds the `Orchestrator` directly: the frontend's own 60 s (`READY_TIMEOUT_MS`) runs out | `FlexiSLM server did not get ready in time` |
+| The same in a driver that builds the `Orchestrator` directly: the frontend's own 60 s (`READY_TIMEOUT_MS`) runs out | `AmphionLive-1.0 server did not get ready in time` |
 
-### What FlexiSLM receives
+### What the server receives
 
 The server gets the microphone audio (16 kHz PCM, silence while the microphone is closed),
 the mode, the voice name, and, in delegation mode, the saved memories, typed text and what
 AmphionLive tells the voice model about the task. Any API key that resolves for the frontend
 (such as `AMPHIONLIVE_REALTIME_API_KEY` set for OpenAI in the environment or a `.env`) goes
-along as `authorization: Bearer <key>`: unset it before you connect to FlexiSLM.
+along as `authorization: Bearer <key>`: unset it before you connect to AmphionLive-1.0.
 
-### FlexiSLM and recording
+### Server recording
 
 On real devices, the sidecar records WebRTC audio only. AmphionLive-1.0 uses a raw PCM
 WebSocket, so `/live record` can report "Nothing was recorded" even when the server
@@ -188,6 +187,5 @@ saved the call.
   write a recording or free space falls below `--record-min-free-gb` (100 GB by default).
 - On either server, `--user-asr` enables live user transcripts independently of recording.
 
-Pacing, the frame protocol and the mode switches (`/live mode`, `/live qa`,
-`/live delegation`, outside DSH) are in
+For pacing, session modes and the frame protocol, see
 [architecture/frontends.md](../architecture/frontends.md#the-amphionlive-1-runtime).

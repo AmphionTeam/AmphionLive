@@ -22,7 +22,7 @@ constants in
 
 `/live setup` lists these in this order, recording aside, and applies each change at once;
 it needs an interactive session. Under them it opens the devices, the voice, the voice
-model, the AmphionLive account and the developer options (recording, exports, FlexiSLM's
+model, the AmphionLive account and the developer options (recording, exports, AmphionLive-1.0's
 mode, the frontend in use), each in its own dialog; Codex CLI's form has the switches
 only. Devices, voice and mute are not kept.
 
@@ -76,7 +76,7 @@ The cleanup model is Pi's session model or Claude Code's `haiku`, unless `draft.
 names another ([configuration.md](../reference/configuration.md#draft)). If the cleanup
 fails or does not look like a rewrite, the transcription stays as heard
 ([rules](../architecture/voice-interaction.md#draft-mode)). Cloud voice models are told
-the request waits on screen, and say so in a few words; FlexiSLM is not told about drafts.
+the request waits on screen, and say so in a few words; AmphionLive-1.0 is not told about drafts.
 
 ## Agent notices
 
@@ -88,7 +88,7 @@ agent can call AmphionLive's say tool to remind you (`remind`) or report how the
 
 - It waits until you stop talking and until an approval waiting for a spoken answer is
   answered. If voice cannot connect, it is shown on screen ("AmphionLive could not connect to
-  say: …"), as are reminders and reports with FlexiSLM, which cannot say them.
+  say: …"), as are reminders and reports with AmphionLive-1.0, which cannot say them.
 - Unless [connect only when needed](#connect-only-when-needed) is on, voice connects at
   once and stays connected, so the agent is heard within a second or two. AmphionLive sends
   silence while you are not talking, because the ChatGPT voice service closes a session
@@ -113,7 +113,7 @@ you stop it.
 ## Typed input
 
 `/live text on` (the default) sends what you type while voice is on to a voice model that
-reads typed input: only FlexiSLM in delegation mode
+reads typed input: only AmphionLive-1.0 in delegation mode
 ([details](voice.md#typed-text-pastes-and-images)). With the cloud voice models, typed
 text goes to the coding agent whatever this switch says. `/live text off` sends it
 straight to the agent, and `/live text` shows which is on.
@@ -160,7 +160,7 @@ Codex CLI, until the session ends). The config file keeps its own `voice`, which
   the frontend, but only the ChatGPT voice login speaks with the pick
   ([dsh.md](../get-started/hosts/dsh.md#devices-and-voice)).
 - **Configured frontend:** `/live voice <name>` starts a new voice session with that
-  voice, ending the running one or turning voice on. A bare `/live voice` lists FlexiSLM's
+  voice, ending the running one or turning voice on. A bare `/live voice` lists AmphionLive-1.0's
   voices (serena, vivian, sohee, ono_anna, ryan), or shows the current voice of other
   frontends.
 
@@ -183,7 +183,7 @@ session. When a recorded session stops, AmphionLive writes and reports the datas
 export (`<recording-id>.json`) in a second message.
 
 On real devices only a WebRTC frontend records audio: the ChatGPT voice login, or
-`openai-realtime` with `"transport": "webrtc"`. With FlexiSLM or any
+`openai-realtime` with `"transport": "webrtc"`. With AmphionLive-1.0 or any
 `"transport": "websocket"` setup, the session ends with "Nothing was recorded."
 ([datasets.md](../recording/datasets.md#what-can-be-recorded)). Recordings go to
 `AMPHIONLIVE_RECORD_DIR`, by default under the host's data directory (each host page's "Where

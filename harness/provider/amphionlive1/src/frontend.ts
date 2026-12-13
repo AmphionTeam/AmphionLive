@@ -15,14 +15,14 @@ import {
   USER_TYPING_MESSAGE,
   type DelegateKind,
   type MemoryOp,
-} from './flexislm-contract.js';
+} from './contract.js';
 import {
   delegationText,
   fallbackRoute,
   routeKindless,
   type KindlessRoute,
 } from './delegation-route.js';
-import {FlexiSlmRuntime, INPUT_SAMPLE_RATE} from './flexislm-runtime.js';
+import {AmphionLiveRuntime, INPUT_SAMPLE_RATE} from './runtime.js';
 import {deciderFromEnv} from './route-decider.js';
 import {
   attributeNotice,
@@ -43,17 +43,17 @@ import type {
  * Delegation: the trained delegation prompt, tools, saved memories and event wording.
  * The server builds the prompt for either mode from the contract it trained on.
  */
-export type FlexiSlmMode = 'qa' | 'delegation';
+export type AmphionLiveMode = 'qa' | 'delegation';
 
-const METADATA: Record<FlexiSlmMode, FrontendMetadata> = {
+const METADATA: Record<AmphionLiveMode, FrontendMetadata> = {
   delegation: {
     name: 'amphionlive-1',
-    summary: 'FlexiSLM duplex (80 ms frames) that hands coding work to the agent',
+    summary: 'AmphionLive-1.0 duplex (80 ms frames) that hands coding work to the agent',
     implemented: true,
   },
   qa: {
     name: 'amphionlive-1-qa',
-    summary: 'FlexiSLM duplex (80 ms frames) as a plain voice assistant, no tools',
+    summary: 'AmphionLive-1.0 duplex (80 ms frames) as a plain voice assistant, no tools',
     implemented: true,
   },
 };
@@ -85,10 +85,10 @@ export interface FrameSocket {
 export type FrameSocketFactory = (url: string, headers: Record<string, string>) => FrameSocket;
 
 /** Client → server JSON frames; microphone audio goes as binary PCM16 16 kHz frames. */
-export type FlexiSlmClientFrame =
+export type AmphionLiveClientFrame =
   | {
       type: 'session.start';
-      mode: FlexiSlmMode;
+      mode: AmphionLiveMode;
       memories: string[];
       /** A reference voice the server knows by name (`frontend.voice`); others get its default. */
       voice: string;
@@ -100,10 +100,10 @@ export type FlexiSlmClientFrame =
   | {type: 'session.end'};
 
 /** Server → client JSON frames; the model's speech comes as binary PCM16 48 kHz frames. */
-export type FlexiSlmServerFrame =
+export type AmphionLiveServerFrame =
   | {
       type: 'session.ready';
-      mode: FlexiSlmMode;
+      mode: AmphionLiveMode;
       output_sample_rate: number;
       prompt_language?: 'en' | 'zh';
     }
@@ -135,19 +135,19 @@ export type FlexiSlmServerFrame =
   | {type: 'error'; message: string};
 
 /**
- * The FlexiSLM duplex model served frame by frame (Duplex `duplex_flexislm.serve.server`).
+ * The AmphionLive-1.0 duplex model served frame by frame (`model_serving/amphionlive1/server.py`).
  *
  * Microphone audio from the engine's raw duplex transport (16 kHz, echo-cancelled) goes to the
  * server as it is captured; the server runs one model step per 80 ms of it and streams back
  * speech patch by patch with the reply's text, yields and tool calls. In delegation mode
- * {@link FlexiSlmRuntime} words notices in the trained event format and decides when they may go.
+ * {@link AmphionLiveRuntime} words notices in the trained event format and decides when they may go.
  */
-export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
+export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
   readonly frontend: FrontendMetadata;
   readonly protocol: FrontendProtocol;
 
   private readonly listeners = new Set<(event: RealtimeEvent) => void>();
-  private readonly runtime: FlexiSlmRuntime;
+  private readonly runtime: AmphionLiveRuntime;
   private readonly log: (message: string) => void;
   private socket: FrameSocket | undefined;
   private audio: AudioEngine | undefined;
@@ -172,7 +172,7 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
 
   constructor(
     private readonly options: RealtimeApiOptions,
-    private readonly mode: FlexiSlmMode,
+    private readonly mode: AmphionLiveMode,
     private readonly openSocket: FrameSocketFactory = (url, headers) =>
       new UndiciWebSocket(url, {headers}) as unknown as FrameSocket,
     log?: (message: string) => void
@@ -188,7 +188,7 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
       memory: delegation,
     };
     this.log = log ?? (() => undefined);
-    this.runtime = new FlexiSlmRuntime({log: this.log});
+    this.runtime = new AmphionLiveRuntime({log: this.log});
   }
 
   configure(): FrontendSetup {
@@ -211,7 +211,7 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
     this.socket = socket;
     const ready = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(
-        () => reject(new Error('FlexiSLM server did not get ready in time')),
+        () => reject(new Error('AmphionLive-1.0 server did not get ready in time')),
         READY_TIMEOUT_MS
       );
       timer.unref();
@@ -247,18 +247,18 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
         }
         if (frame?.type === 'error' && !this.ready) {
           clearTimeout(timer);
-          reject(new Error(`FlexiSLM server refused the session: ${frame.message}`));
+          reject(new Error(`AmphionLive-1.0 server refused the session: ${frame.message}`));
           return;
         }
         if (frame) this.handleFrame(frame);
       });
       socket.addEventListener('close', () => {
         clearTimeout(timer);
-        if (!this.ready) reject(new Error('FlexiSLM server closed the connection'));
-        else this.end('FlexiSLM server closed the connection');
+        if (!this.ready) reject(new Error('AmphionLive-1.0 server closed the connection'));
+        else this.end('AmphionLive-1.0 server closed the connection');
       });
       socket.addEventListener('error', () => {
-        if (this.ready) this.emit({type: 'error', message: 'FlexiSLM connection error'});
+        if (this.ready) this.emit({type: 'error', message: 'AmphionLive-1.0 connection error'});
       });
     });
     try {
@@ -357,7 +357,7 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
     if (bytes?.length) this.audio?.sendData({type: 'audio.play', audio: bytes.toString('base64')});
   }
 
-  private handleFrame(frame: FlexiSlmServerFrame): void {
+  private handleFrame(frame: AmphionLiveServerFrame): void {
     switch (frame.type) {
       case 'session.greeting':
         if (
@@ -403,7 +403,7 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
       case 'stats':
         if (frame.backlog_frames > 2 || (frame.input_lag_ms ?? 0) > 300)
           this.log(
-            `FlexiSLM behind: ${frame.backlog_frames} frames, input lag ${frame.input_lag_ms ?? '?'} ms ` +
+            `AmphionLive-1.0 behind: ${frame.backlog_frames} frames, input lag ${frame.input_lag_ms ?? '?'} ms ` +
               `(frame p50 ${frame.frame_ms_p50} ms)`
           );
         break;
@@ -413,7 +413,7 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
     }
   }
 
-  private toolCall(frame: Extract<FlexiSlmServerFrame, {type: 'tool_call'}>): void {
+  private toolCall(frame: Extract<AmphionLiveServerFrame, {type: 'tool_call'}>): void {
     const args = frame.arguments ?? {};
     // Typed text reaches the model as `[USER TEXT #n]`, and a delegation refers to it as `[paste #n]`,
     // which the core expands into what was typed. The model sometimes copies the input header
@@ -511,7 +511,7 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
       this.log(`frame ${frame}: dropped a repeated delegation of "${text}"`);
       return;
     }
-    const delegationId = `flexislm-${this.calls + 1}`;
+    const delegationId = `amphionlive-delegation-${this.calls + 1}`;
     noteDelegation(this.ledger, kind, text, delegationId);
     this.heard = [];
     this.lastDelegation = {text, at: now};
@@ -532,7 +532,7 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
     void this.audio?.setSpeakerSuppressed(suppressed).catch(() => undefined);
   }
 
-  private send(frame: FlexiSlmClientFrame): void {
+  private send(frame: AmphionLiveClientFrame): void {
     this.socket?.send(JSON.stringify(frame));
   }
 
@@ -547,10 +547,10 @@ export class FlexiSlmDuplexFrontend implements RealtimeFrontend {
   }
 }
 
-function parseFrame(data: string): FlexiSlmServerFrame | undefined {
+function parseFrame(data: string): AmphionLiveServerFrame | undefined {
   try {
     const frame = JSON.parse(data) as {type?: unknown};
-    return typeof frame?.type === 'string' ? (frame as FlexiSlmServerFrame) : undefined;
+    return typeof frame?.type === 'string' ? (frame as AmphionLiveServerFrame) : undefined;
   } catch {
     return undefined;
   }

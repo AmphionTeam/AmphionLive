@@ -94,8 +94,8 @@ def test_spoken_ends_still_cover_every_character():
 
 
 def test_dots_pieces_leave_out_spaces_before_chinese_only():
-    s = '比如 FlexiSLM 讲 二零二六 级'
-    assert [s[a:b] for a, b in talker_text.dots_pieces(s)] == ['比如 FlexiSLM', '讲', '二零二六', '级']
+    s = '比如 AmphionLive 讲 二零二六 级'
+    assert [s[a:b] for a, b in talker_text.dots_pieces(s)] == ['比如 AmphionLive', '讲', '二零二六', '级']
     assert talker_text.dots_pieces('Sure, let me check.') == [(0, 19)]
     assert talker_text.dots_pieces('') == []
     t = ' 他 '

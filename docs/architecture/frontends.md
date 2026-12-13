@@ -15,7 +15,7 @@ in [voice-interaction.md](voice-interaction.md).
 | --- | --- | --- | --- | --- |
 | ChatGPT voice login (no `frontend` section): `gpt-live-1-codex` | `CodexLiveProvider`, `@amphionlive/provider-codex` | WebRTC | The model decides when to speak; server-side client delegation | `cloud-notices`: `[BACKEND]` context, receipts, voice approvals |
 | `openai-realtime` (OpenAI, Azure, Qwen) | `OpenAIRealtimeProvider`, `@amphionlive/provider-realtime` | WebRTC, or raw PCM over WebSocket (`websocket`, `qwen-websocket`) | Half duplex, server-side turn detection; a `delegate` tool | `cloud-notices` |
-| `amphionlive-1`, `amphionlive-1-qa` | `FlexiSlmDuplexFrontend`, `@amphionlive/provider-amphionlive1` | Raw PCM over WebSocket (`duplex-websocket`) | Full duplex, one model step per 80 ms | Delegation mode: the trained event format (`flexislm-contract.ts`). Q&A mode: nothing |
+| `amphionlive-1`, `amphionlive-1-qa` | `AmphionLiveDuplexFrontend`, `@amphionlive/provider-amphionlive1` | Raw PCM over WebSocket (`duplex-websocket`) | Full duplex, one model step per 80 ms | Delegation mode: the trained event format (`contract.ts`). Q&A mode: nothing |
 
 ## The contracts
 
@@ -60,14 +60,14 @@ delegation from the transcript.
 to speak about it: core waits for that reply and, for a result, a failure or an agent
 message, shows the text on screen if the user talks over it. `context` lists what was sent
 (`{delegationId?, channel, text}`) for the voice log and recordings; a notice left out
-returns `{spoken: false, context: []}`. The cloud wording is in
-[voice-interaction.md](voice-interaction.md#where-backend-is-added), FlexiSLM's
-[below](#how-flexislm-is-told-things). A new notice type is silent on every frontend until
-it is added to `renderCloudNotice` and `FlexiSlmRuntime.deliver`.
+returns `{spoken: false, context: []}`. See
+[cloud notices](voice-interaction.md#where-backend-is-added) and
+[AmphionLive-1.0 notices](#how-the-model-receives-notices). A new notice type stays silent
+until its frontend handles it in `renderCloudNotice` or `AmphionLiveRuntime.deliver`.
 
 ### `FrontendProtocol`
 
-| Field | Meaning | Cloud default | FlexiSLM |
+| Field | Meaning | Cloud default | AmphionLive-1.0 |
 | --- | --- | --- | --- |
 | `voiceApproval` | The model answers approvals by voice; otherwise the host's own UI does | `true` | `false` |
 | `repairsCorrections` | Core recovers corrections and stops the model only acknowledged | `true` | `false` |
@@ -99,9 +99,9 @@ every host:
    voice login (`gpt-live-1-codex`, voice `cove`). Even an empty `"frontend": {}` turns
    this off.
 2. Otherwise `resolveRealtimeOptions` merges the config file, the `.env` files and the
-   host's overrides (`/live mode`, `/live qa`, `/live delegation`, `/live voice`) into
-   `RealtimeApiOptions`, and `createFrontend(frontend.provider)` builds the frontend from
-   the registry; an unset `provider` means `openai-realtime`.
+   host's overrides, including `/live voice`, into `RealtimeApiOptions`. Coding hosts
+   map `amphionlive-1-qa` to `amphionlive-1` before calling `createFrontend`. An unset
+   `provider` defaults to `openai-realtime`.
 3. It calls `configure()` and returns a `FrontendChoice`: the provider, its model and voice,
    and the transport `{mode, outputSampleRate}`, where `frontend.outputSampleRate` wins over
    the frontend's own. The session host applies the transport before any device opens
@@ -110,7 +110,7 @@ every host:
 **Registry** (`harness/provider/realtime/src/registry.ts`): maps names to factories; a later
 `registerFrontend` replaces an earlier one. Loading `@amphionlive/provider-realtime`
 registers `openai-realtime`, and loading `@amphionlive/provider-amphionlive1` registers the two
-FlexiSLM names (`registerLabFrontends`). The shared controller imports both at the first
+AmphionLive-1.0 names (`registerLabFrontends`). The shared controller imports both at the first
 voice start, or at `/live status` or a `/live config` change with a frontend configured; the
 DSH controller at `/live start`. Nothing loads them when a host starts.
 
@@ -184,25 +184,25 @@ protocols, chosen by `frontend.protocol`:
 ## The amphionlive-1 runtime
 
 The [native server](../../model_serving/README.md#quick-start) processes a microphone frame
-every 80 ms and streams speech and text back while it listens. The harness uses the
-name FlexiSLM in code and some messages. See [frontend setup](../user-guide/voice-frontends.md#flexislm-lab)
-and [recording behavior](../recording/README.md#flexislm-and-recording).
+every 80 ms and streams speech and text back while it listens.
+See [frontend setup](../user-guide/voice-frontends.md#amphionlive-10)
+and [recording behavior](../recording/README.md#server-recording).
 
 | Name | Mode | What the model gets |
 | --- | --- | --- |
 | `amphionlive-1` | `delegation` | The delegation prompt, saved memories, the `delegate` tool and backend events. The native server adds the `memory` tool with `--memory-tool`. |
 | `amphionlive-1-qa` | `qa` | By default, the spoken Q&A prompt and microphone audio, without tools or backend notices. |
 
-The server builds the prompt and renders the tools for either mode. Every session starts
-from an empty context, so in the shared controller `/live mode`, `/live qa` and
-`/live delegation` switch between the two names by restarting voice as a new session.
+The server builds the prompt and renders the tools for either mode. Coding hosts use
+delegation. In Pi, Claude Code and Codex CLI, `/live mode` reports the mode and `/live qa`
+points to the [browser client](../get-started/hosts/web.md#run-it).
 `/live voice` picks one of the server's reference voices by lowercased name (listed in
 [configuration.md](../reference/configuration.md#frontend)); the fallback to `marin` is in
 the [frame protocol](#the-frame-protocol).
 
 ### What the frontend does
 
-`FlexiSlmDuplexFrontend` (`harness/provider/amphionlive1/src/flexislm.ts`):
+`AmphionLiveDuplexFrontend` (`harness/provider/amphionlive1/src/frontend.ts`):
 
 - Declares the protocol in the [`FrontendProtocol`](#frontendprotocol) table and asks for
   the `duplex-websocket` transport: 16 kHz capture, playout at `frontend.outputSampleRate`
@@ -224,12 +224,12 @@ the [frame protocol](#the-frame-protocol).
 
 With `--user-asr`, the server sends `user.text` updates. The frontend emits
 `input_transcript.added` for deltas and `turn.done` for the final user transcript.
-[Server recording](../recording/README.md#flexislm-and-recording) is independent of ASR.
+[Server recording](../recording/README.md#server-recording) is independent of ASR.
 
-### How FlexiSLM is told things
+### How the model receives notices
 
-`FlexiSlmRuntime` (`harness/provider/amphionlive1/src/flexislm-runtime.ts`) words notices with the
-functions in `flexislm-contract.ts` and decides when they may go. In Q&A mode `deliver`
+`AmphionLiveRuntime` (`harness/provider/amphionlive1/src/runtime.ts`) words notices with the
+functions in `contract.ts` and decides when they may go. In Q&A mode `deliver`
 drops everything. Each message goes to the server as `input.text` with the role in the last
 column.
 
@@ -258,15 +258,14 @@ Pacing follows the training data:
   `VAD_HANGOVER_MS`). A paste summary waits for nothing.
 - At most one progress event waits, the newest, and progress goes out at least 8 s apart
   (`PROGRESS_GAP_MS`). A result replaces progress that was not sent.
-- A quiet step is described once, after 12 s. That delay is core's `ACTIVITY_FIRST_MS`;
-  `ACTIVITY_AFTER_MS` in the contract is checked only against the fixture, so changing
-  core's value drifts from the trained pacing without a failing test.
+- A quiet step is described once, after 12 s. Keep core's `ACTIVITY_FIRST_MS` in sync
+  with `ACTIVITY_AFTER_MS` in the training contract.
 
 ### The frame protocol
 
 JSON text messages carry control; binary messages carry audio. There is no version field:
-the client in `flexislm.ts` and the server change together. The table lists what the client
-sends and reads (`FlexiSlmClientFrame`, `FlexiSlmServerFrame`).
+the client in `frontend.ts` and the server change together. The table lists what the client
+sends and reads (`AmphionLiveClientFrame`, `AmphionLiveServerFrame`).
 
 | Direction | Message | Fields and handling |
 | --- | --- | --- |
@@ -292,7 +291,7 @@ data holds, byte for byte. The contract has two halves in this repository:
 - `model_serving/config/frontend_contract*.json`, one file per training protocol: the system prompt,
   the tool schemas and their hashes. The server builds each session's prompt and tools from
   the file the checkpoint names, and refuses a file whose hash does not match.
-- `harness/provider/amphionlive1/src/flexislm-contract.ts`: the delegate kinds, the memory
+- `harness/provider/amphionlive1/src/contract.ts`: the delegate kinds, the memory
   tool, every event template and the pacing numbers the harness sends.
 
 `tests/amphionlive1-contract.test.ts` fails when the two halves disagree, and
@@ -301,7 +300,7 @@ in this order:
 
 1. Change the training data first, so the model and the contract agree.
 2. Add or change the contract file in `model_serving/config/` with its new hashes.
-3. Change `flexislm-contract.ts`, and `flexislm-runtime.ts` if the wording or pacing logic
+3. Change `contract.ts`, and `runtime.ts` if the wording or pacing logic
    changes, in the same pull request.
 
 ```bash
@@ -430,13 +429,13 @@ What core relies on beyond the types:
 
 - **User transcripts.** Barge-in, captions, echo marking and correction repair read
   `input_transcript.added` and `turn.done`. A model that sends none must silence the speaker
-  itself on a barge-in (`audio.setSpeakerSuppressed`), as FlexiSLM does.
+  itself on a barge-in (`audio.setSpeakerSuppressed`), as AmphionLive-1.0 does.
 - **Delegation modes.** A model that follows the cloud prompt sends `new`, `steer`,
   `interrupt`, `control` or no mode; one that only passes the user's words sends `task`,
   `interrupt` or `cancel` ([routing](voice-interaction.md#routing-in-handledelegation)).
 - **Closing.** Emit `closed` once when the server ends the session, never from `close()`.
 - **Pausing.** Without `setInputPaused`, a closed microphone gate only stops capture; a
-  server whose clock runs on input audio needs silence instead, as FlexiSLM sends.
+  server whose clock runs on input audio needs silence instead, as AmphionLive-1.0 sends.
 
 ### 2. Register it and make it selectable
 
@@ -447,7 +446,7 @@ where the hosts load frontends; a host never loads a module outside the lab that
 ```ts
 import {LineVoiceFrontend} from './line-voice.js';
 
-// inside registerLabFrontends(), after the FlexiSLM registrations:
+// inside registerLabFrontends(), after the AmphionLive-1.0 registrations:
 registerFrontend('line-voice', options => new LineVoiceFrontend(options));
 ```
 

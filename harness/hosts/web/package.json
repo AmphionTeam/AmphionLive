@@ -3,7 +3,7 @@
   "license": "Apache-2.0",
   "version": "0.1.0",
   "private": true,
-  "description": "Browser client for AmphionLive-V1: talk to the model from a phone or laptop browser",
+  "description": "Talk to AmphionLive-1.0 from a phone or laptop browser",
   "type": "module",
   "scripts": {
     "start": "node serve.mjs"

@@ -1563,7 +1563,7 @@ export class Orchestrator {
       // The tool call that asked for it is on screen, so reading it out is no news.
       remember(this.results, message.text);
       const delivery = this.notify({type: 'agent.message', ...message});
-      // A frontend that cannot say it, such as FlexiSLM, leaves it to the screen;
+      // A frontend that cannot say it, such as AmphionLive-1.0, leaves it to the screen;
       // the reply to typed work is on screen already.
       if (!delivery.spoken && message.kind !== 'result') {
         this.harness.ui.notify(`AmphionLive: ${message.text}`, 'info');

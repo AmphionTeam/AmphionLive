@@ -84,7 +84,7 @@ Use absolute model paths when running from `tuning/`. The original run used abou
 cd model_serving/tuning
 export WORK=/path/to/tuning
 export PY="$PWD/../.env/bin/python"
-export FLEXISLM_DOTS_SRC="$PWD/../third_party/dots.tts/src"
+export AMPHIONLIVE_DOTS_SRC="$PWD/../third_party/dots.tts/src"
 
 # 1. Traces: sim (A and B), then real-world (A and B). Resumable: rerun to continue.
 bash run_traces.sh /path/to/checkpoint-N cN 0,1,2,3

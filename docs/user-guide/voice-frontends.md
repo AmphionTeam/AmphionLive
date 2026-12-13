@@ -20,7 +20,7 @@ applies to the next session without restarting the host.
 | OpenAI Realtime (`gpt-realtime-2.1-mini` unless you name another) | `provider` `openai-realtime`, `protocol` `openai-realtime` | WebRTC, or raw PCM over WebSocket | API key |
 | Azure OpenAI Realtime | `protocol` `azure-openai-realtime` | WebRTC, or raw PCM over WebSocket | API key, usually in an `api-key` header |
 | Qwen Audio Realtime (DashScope) | `protocol` `qwen-audio-realtime` | Raw PCM over WebSocket: 16 kHz up, 24 kHz down | API key |
-| AmphionLive-1.0 (FlexiSLM) | `provider` `amphionlive-1` or `amphionlive-1-qa` | Its own raw PCM WebSocket: 16 kHz up, 48 kHz down | None |
+| AmphionLive-1.0 | `provider` `amphionlive-1` | Its own raw PCM WebSocket: 16 kHz up, 48 kHz down | None |
 
 ## Check which voice model is active
 
@@ -178,7 +178,7 @@ tries WebRTC call setup at `baseUrl` (by default OpenAI's). `/live status` then 
 
 The [GPU quick start](../../model_serving/README.md#quick-start) covers the model download
 and the server in `model_serving/`. For local inference on Apple silicon, see the
-[Mac guide](../../mac/README.md#quick-start). Some client messages call the model FlexiSLM.
+[Mac guide](../../mac/README.md#quick-start).
 
 For the native GPU server, use `ws://127.0.0.1:8765`. If it runs on another machine,
 forward its port first. Replace `user@gpu-host` with your SSH destination.
@@ -198,8 +198,10 @@ Set `frontend.websocketUrl` to the local end of the connection.
 }
 ```
 
-`amphionlive-1` is delegation mode, which hands coding work to the agent;
-`amphionlive-1-qa` answers on its own, with no tools. The speech socket needs no key.
+Pi, Claude Code, Codex CLI and DSH use delegation even if your config still says
+`amphionlive-1-qa`. For voice-only Q&A, open the [browser client](../get-started/hosts/web.md#run-it).
+The native server needs no API key.
+
 A V5.1 checkpoint delegates with text only, and each call goes to the agent as a literal
 steer: it continues the running task, or opens one when nothing runs. A stop phrase or an
 unrelated request is steered too, and the agent reads it. To have such a call stop or
@@ -278,9 +280,9 @@ Everything else on this page applies to all four hosts; each host's page has mor
 
 Keep DSH settings in `~/.config/amphionlive/config.json`. DSH's `/live voice` picks one of
 the ChatGPT voice login's voices: with a configured frontend, set `frontend.voice` and
-leave `/live voice` alone, since OpenAI, Azure and Qwen ignore the pick and FlexiSLM does
-not know those voices. `/live mode` switches between the pet and the plain view, not
-FlexiSLM modes; choose the FlexiSLM mode with `frontend.provider`.
+leave `/live voice` alone, since OpenAI, Azure and Qwen ignore the pick and AmphionLive-1.0 does
+not know those voices. DSH's `/live mode` switches between the pet and the plain view.
+Both views use delegation with AmphionLive-1.0.
 
 ## When it does not work
 

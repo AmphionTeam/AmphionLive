@@ -79,7 +79,7 @@ interface TalkOperation {
 class StartCancelled extends Error {}
 
 /** The AmphionLive frontends a server account (/live login) signs in to, as in the other hosts. */
-const FLEXISLM_FRONTENDS = ['amphionlive-1', 'amphionlive-1-qa'];
+const AMPHIONLIVE_FRONTENDS = ['amphionlive-1', 'amphionlive-1-qa'];
 
 /** Opens a link in the default browser, quietly: where there is none the notice still shows it. */
 function openInBrowser(url: string): void {
@@ -390,7 +390,7 @@ export class AmphionLiveController {
     if (
       !frontend?.websocketUrl ||
       frontend.apiKey?.trim() ||
-      !FLEXISLM_FRONTENDS.includes(frontend.provider ?? '')
+      !AMPHIONLIVE_FRONTENDS.includes(frontend.provider ?? '')
     )
       return overrides;
     const {AccountError, accountAccessToken, gatewayOrigin} = await import('@amphionlive/core');
@@ -417,7 +417,7 @@ export class AmphionLiveController {
    */
   async login(agent: DshAgent): Promise<string> {
     const frontend = this.configuredFrontend();
-    if (!frontend?.websocketUrl || !FLEXISLM_FRONTENDS.includes(frontend.provider ?? '')) {
+    if (!frontend?.websocketUrl || !AMPHIONLIVE_FRONTENDS.includes(frontend.provider ?? '')) {
       return this.recordingNotice(
         agent,
         accountText('login.noServer', {command: this.userConfigFile()}),

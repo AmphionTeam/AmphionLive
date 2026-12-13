@@ -106,16 +106,16 @@ purpose.
   in `harness/core/src/orchestrator.ts`. Supersedes the optional `HarnessAdapter.memory`
   port added in #53.
 
-## 2026-11-05: Drop AmphionLive-V1; FlexiSLM is the one trained frontend
+## 2026-11-05: Retire the MiniCPM-o frontend
 
 - **Decision:** The `vllm-duplex` frontend (AmphionLive-V1 on MiniCPM-o) and its unit
   protocol, `<tool_call>` parsing, window settings and prompt builder are removed, so
-  `vllm-duplex` is no longer a valid `frontend.provider`; FlexiSLM's contract keeps the
-  wording, delegate kinds, memory tool and pacing of `livecode_v1`, its training protocol.
-- **Why:** FlexiSLM is the model in training for AmphionLive (#81); the AmphionLive-V1 code served
-  only the other model, and what both share stays in one place.
-- **Evidence:** #81 (`ece5bf7`); `harness/provider/amphionlive1/src/flexislm-contract.ts` and its
-  [fixture and test](../architecture/frontends.md#changing-the-trained-contract).
+  `vllm-duplex` is no longer a valid `frontend.provider`. The remaining frontend kept the
+  wording, delegate kinds, memory tool and pacing of the `livecode_v1` training protocol.
+- **Why:** The team focused training on the model later released as AmphionLive-1.0 (#81).
+  Removing the MiniCPM-o integration kept the shared code in one place.
+- **Evidence:** #81 (`ece5bf7`); `harness/provider/amphionlive1/src/contract.ts` and its
+  [contract tests](../architecture/frontends.md#changing-the-trained-contract).
 
 ## 2026-11-04: Wire up only what the training data has: `delegate` and `memory`
 
@@ -127,7 +127,7 @@ purpose.
   to model-facing behavior start in the training data.
 - **Evidence:** #79 (closed unmerged for that reason; branch `docs/livecode-note-tool` keeps
   the generic session-tool plumbing); #81 ("only connects what the training data already
-  has"); `DELEGATE_KINDS`, `MEMORY_OPS` in `harness/provider/amphionlive1/src/flexislm-contract.ts`.
+  has"); `DELEGATE_KINDS`, `MEMORY_OPS` in `harness/provider/amphionlive1/src/contract.ts`.
 
 ## 2026-11-04: The Codex CLI plugin carries only its Codex manifest
 

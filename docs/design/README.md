@@ -18,7 +18,7 @@ change:
 No design doc is needed for a bug fix that restores documented behavior, a change inside
 one host's UI, a refactor that keeps every contract, or a docs change; when in doubt, open
 an issue and ask. Before any design: a new seam or optional capability names its second
-implementation (a design with only one waits), and a FlexiSLM model-facing change starts
+implementation (a design with only one waits), and an AmphionLive-1.0 model-facing change starts
 in the training data ([vision.md](../project/vision.md)).
 
 ## How a design moves

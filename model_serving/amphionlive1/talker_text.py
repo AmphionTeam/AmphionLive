@@ -265,7 +265,7 @@ def dots_pieces(said: str) -> list[tuple[int, int]]:
     the next character, and " 级" or " 硕" is no token of its own: it becomes two or three byte pieces that dots
     rarely saw ("级" came out as "g" / "序" / "系", "硕士生" as "俗世生" on call 20261126-145956_delegation-4ac29aa8).
     Cut there, every piece is ordinary tokens, and a piece's last token is final at once (a space follows it in
-    ``said``). Spaces before Latin text ("比如 FlexiSLM") stay: " Flex" is an ordinary token."""
+    ``said``). Keep spaces before Latin text, as in "比如 AmphionLive"."""
     pieces, pos = [], 0
     for m in _SPACE_BEFORE_CJK.finditer(said):
         if m.start() > pos:

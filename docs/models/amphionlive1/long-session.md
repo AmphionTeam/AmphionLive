@@ -41,7 +41,7 @@
 双工模型读的是 `prompt_kernel` **之前**的编码器帧，所以转写只需在已经算好的帧上再跑这个小头，编码器零额外开销。
 
 - `RnntHead`：纯 torch 重写（one-hot 是常量，折进第一层偏置），权重从 `.nemo` 读。读 2.5 GB 的
-  `model_weights.ckpt` 要 ~75 s，所以头的 80 MB 缓存到 `$XDG_CACHE_HOME/flexislm-serve/rnnt_head_*.pt`，之后 0.6 s。
+  `model_weights.ckpt` 要 ~75 s，所以头的 80 MB 缓存到 `$XDG_CACHE_HOME/amphionlive-serve/rnnt_head_*.pt`，之后 0.6 s。
 - `UserTranscriber`：每个会话一行预测网络状态（池化），所有会话本轮新出的编码器帧一起贪心解码；每帧固定
   `max_symbols`=6 次迭代，用掩码代替提前退出，整个解码按（行数分桶 × 帧数）捕获 CUDA graph，每次调用只同步一次主机。
   贪心规则与 NeMo 相同（每帧写到 blank 为止），CPU 测试验证：批处理、任意分块、不同长度的流，与逐流逐帧的参考

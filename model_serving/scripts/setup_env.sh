@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Create the Python environment for flexislm-serve from nothing.
+# Create the Python environment for the AmphionLive-1.0 server from nothing.
 #
 #   bash scripts/setup_env.sh                 # conda env at ./.env (Python 3.12)
 #   bash scripts/setup_env.sh /path/to/env    # somewhere else, e.g. on shared storage

@@ -2,7 +2,7 @@
   "name": "@amphionlive/provider-amphionlive1",
   "license": "Apache-2.0",
   "version": "0.1.0",
-  "description": "Voice frontend for AmphionLive-V1, the full-duplex model served from model_serving/: delegation and Q&A modes over 80 ms frames",
+  "description": "Full-duplex AmphionLive-1.0 voice frontend for delegation and Q&A over 80 ms frames",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -15,8 +15,8 @@
       "default": "./dist/index.js"
     },
     "./contract": {
-      "types": "./dist/flexislm-contract.d.ts",
-      "default": "./dist/flexislm-contract.js"
+      "types": "./dist/contract.d.ts",
+      "default": "./dist/contract.js"
     }
   },
   "scripts": {

@@ -1030,8 +1030,8 @@ class MockAuth {
     }
     if (!user) return send(401, {ok: false, error: bearer ? 'invalid_token' : 'missing_token'});
     if (path === '/v1/models' && req.method === 'GET') return send(200, {object: 'list',
-      base_url: `http://${req.headers.host}/v1`, data: [{id: 'flexislm', object: 'model',
-        protocol: 'flexislm.realtime.v1', endpoint: `ws://${req.headers.host}/v1/realtime?model=flexislm`}]});
+      base_url: `http://${req.headers.host}/v1`, data: [{id: 'amphionlive-1', object: 'model',
+        protocol: 'amphionlive.realtime.v1', endpoint: `ws://${req.headers.host}/v1/realtime?model=amphionlive-1`}]});
     if (path.startsWith('/admin/')) {
       if (!this.access.has(bearer)) return send(403, {ok: false, error: 'access_token_required'});
       if (this.users.get(user)?.role !== 'admin') return send(403, {ok: false, error: 'not_admin'});

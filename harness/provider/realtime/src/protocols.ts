@@ -3,7 +3,7 @@
  *
  * `openai-realtime` and its Azure and Qwen variants are half duplex: the server
  * segments turns with VAD and the voice model delegates work back to the
- * client. Full-duplex frontends such as FlexiSLM are registered by the lab and
+ * client. Full-duplex frontends such as AmphionLive-1.0 are registered by the lab and
  * speak their own protocol over the `duplex-websocket` transport.
  */
 export type RealtimeProtocol = 'openai-realtime' | 'azure-openai-realtime' | 'qwen-audio-realtime';

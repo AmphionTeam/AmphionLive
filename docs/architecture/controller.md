@@ -47,7 +47,7 @@ tables (actions, `/live config` fields, `/live setup` rows) are pure data in
 | Loaded | When |
 | --- | --- |
 | `@amphionlive/core`, `@amphionlive/recording/voice-log` | The first voice start |
-| `@amphionlive/provider-realtime` and `@amphionlive/provider-amphionlive1`, which registers the FlexiSLM frontends | The first voice start, or `/live status` or a `/live config` change with a frontend configured |
+| `@amphionlive/provider-realtime` and `@amphionlive/provider-amphionlive1`, which registers the AmphionLive-1.0 frontends | The first voice start, or `/live status` or a `/live config` change with a frontend configured |
 | `@amphionlive/audio-io` | The first voice start or `/live devices`, unless the host injects `createAudioEngine` (Codex CLI does) |
 | `@amphionlive/provider-codex` | A voice start with no frontend configured: the ChatGPT voice login |
 | The host's recorder | The start of a session recorded with `/live record on` (`HostShell.createRecorder`) |
@@ -78,9 +78,9 @@ switches. Notices name actions with `liveCommand`: `$live ptt off` in Codex CLI.
 | `devices` | `selectDevices()` | Picks the microphone and speaker while voice is off, in an interactive session; flags PulseAudio monitor sources. Kept in memory until the host restarts |
 | `status` | `showStatus()` | Names the frontend without opening audio |
 | `config [field [value]]` | `configure()` | Shows or edits the `frontend` section of the config file; refused while voice is on |
-| `voice [name]` | `setVoice()` | With a configured frontend, restarts voice with the named voice; bare, FlexiSLM offers its five reference voices and other frontends report the current one. Refused with the ChatGPT voice login. Kept in memory only |
+| `voice [name]` | `setVoice()` | A name restarts the session with that voice. With no name, AmphionLive-1.0 lists its five voices, the ChatGPT login offers a picker, and other frontends report the current voice. Kept in memory only |
 | `record`, `record on`, `record off` (internal) | `reportRecording()`, `setRecording()` | Records every session started after the change |
-| `mode [qa\|delegation]`, `qa`, `delegation` (internal) | `setDuplexMode()` | Switches a configured FlexiSLM frontend between Q&A and delegation and restarts voice as a new session. Kept in memory only |
+| `mode [qa\|delegation]`, `qa`, `delegation` (internal) | `setDuplexMode()` | Reports delegation mode for AmphionLive-1.0. A Q&A request points to the browser and leaves the session running. |
 | `export` (internal) | `HostShell.actions.export` | The host's own export of a past session; each of the three hosts supplies one |
 
 `/live config` edits the active config file, creating `~/.config/amphionlive/config.json` when
@@ -156,7 +156,7 @@ say tool -> adapter.sayToUser(kind, text), which tells the agent whether the voi
 Core holds the message while the user talks or a voice approval is pending
 ([wording](voice-interaction.md#how-core-handles-them)). `speakOnDemand` connects on demand
 when "connect only when needed" is on; if it cannot connect, a notice says "AmphionLive could
-not connect to say: ...". FlexiSLM, whose training data has no agent-initiated event, drops
+not connect to say: ...". AmphionLive-1.0, whose training data has no agent-initiated event, drops
 the notice, and a `remind` or `report` that a frontend does not speak is shown as a notice.
 
 ### Results of typed work

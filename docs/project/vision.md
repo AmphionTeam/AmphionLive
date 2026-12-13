@@ -20,8 +20,8 @@ It has two product lines that share one core:
 | --- | --- | --- |
 | For | Developers who work with a coding agent | Teams and companies that run their own agents |
 | What | Talk to the coding agent you already use | Make any agent harness reachable and drivable by voice, as a service |
-| Shape | One plugin per host: Pi, Claude Code, Codex CLI and DSH (the DeepSeek Harness desktop app), running on the user's machine | A hosted voice service in front (FlexiSLM or a cloud voice model, with sign-in) and an executor beside the customer's harness, with AmphionLive's core in between |
-| Status | [Published packages](../get-started/install.md) for Pi, Claude Code, Codex CLI and DSH | Prototyped on branches: the hosted FlexiSLM gateway and mobile web client, and remote delegation; the open voice API is proposed ([design/voice-platform.md](../design/voice-platform.md)) |
+| Shape | One plugin per host: Pi, Claude Code, Codex CLI and DSH (the DeepSeek Harness desktop app), running on the user's machine | A hosted voice service in front (AmphionLive-1.0 or a cloud voice model, with sign-in) and an executor beside the customer's harness, with AmphionLive's core in between |
+| Status | [Published packages](../get-started/install.md) for Pi, Claude Code, Codex CLI and DSH | Prototyped on branches: the hosted AmphionLive-1.0 gateway and mobile web client, and remote delegation; the open voice API is proposed ([design/voice-platform.md](../design/voice-platform.md)) |
 
 ## How the two lines relate
 
@@ -31,11 +31,11 @@ It has two product lines that share one core:
   remote harness for HaaS.
 - **The same two seams.** `HarnessAdapter` is the harness side: each host adapter is a
   harness integration, and a customer's agent joins the same way. The frontend seam is the
-  voice side: cloud voice models for individual users, FlexiSLM as a service for teams.
+  voice side: cloud voice models for individual users, AmphionLive-1.0 as a service for teams.
 - **Voice Coding is the flagship harness and the proving ground.** Coding is the hardest
   harness to drive by voice (long tasks, exact identifiers, approvals, changes of course
-  mid-task); what works there works for simpler agents. Voice Coding sessions, recorded
-  with consent, are the data FlexiSLM trains on, and FlexiSLM is what HaaS serves.
+  mid-task). Voice Coding sessions recorded with consent provide training data for
+  AmphionLive-1.0, the model the hosted service runs.
 - **HaaS gives back to Voice Coding**: driving a desktop coding agent from a phone (remote
   delegation), memory that follows the user across sessions and devices, and a voice model
   that needs no ChatGPT account.
@@ -47,7 +47,7 @@ It has two product lines that share one core:
 | Coding users (Voice Coding) | Voice for the agent they already use, one plugin per host, nothing else in their setup changing | [Install](../get-started/install.md), then [Pi](../get-started/hosts/pi.md), [Claude Code](../get-started/hosts/claude-code.md), [Codex CLI](../get-started/hosts/codex-cli.md) or [DSH](../get-started/hosts/dsh.md) |
 | Teams and companies (HaaS) | Their own agent reachable by voice without building a voice stack: sign-in, a voice model, the interaction, an executor next to the agent | [design/voice-platform.md](../design/voice-platform.md) |
 | Integrators | A small, tested contract for adding a harness or a voice frontend, and the few public surfaces: the DSH pet API and the voice-session driver | [hosts.md](../architecture/hosts.md), [frontends.md](../architecture/frontends.md), [dsh-pet-api.md](../reference/dsh-pet-api.md) |
-| Researchers | Recorded sessions, datasets and exports, the FlexiSLM frontend, a voice benchmark that drives real sessions | [lab/README.md](../recording/README.md) |
+| Researchers | Recorded sessions, datasets and exports, the AmphionLive-1.0 frontend, a voice benchmark that drives real sessions | [Recording](../recording/README.md) |
 
 ## Neither line may degrade the other
 
@@ -74,9 +74,9 @@ It has two product lines that share one core:
 - **Not a multi-tenant core.** One voice session per process holds the microphone
   (`microphoneLock` in `harness/core/src/host-support.ts`). Sign-in, quotas and many users
   belong to the hosted service, which runs one executor per session.
-- **Not a clone of the OpenAI Realtime API.** FlexiSLM's client streams audio and text, and
+- **Not a clone of the OpenAI Realtime API.** AmphionLive-1.0's client streams audio and text, and
   the model decides on every 80 ms step whether to speak or yield (`FRAME_MS` in
-  `harness/provider/amphionlive1/src/flexislm.ts`); the client never asks for a response.
+  `harness/provider/amphionlive1/src/frontend.ts`); the client never asks for a response.
 
 ## What it will not do
 
@@ -126,9 +126,9 @@ and data governance are in [recording/README.md](../recording/README.md).
   Heavy modules wait for the first `/live start`; the Claude Code host process starts on
   the first `/live`, `/live talk` or say tool call; CI compares every host's startup with
   and without AmphionLive.
-- **No model-facing behavior the trained model lacks.** FlexiSLM gets exactly the tools,
-  event wording and pacing in its training data (`flexislm-contract.ts`, checked against a
-  fixture generated from the training code); a change goes to the training data first.
+- **No model-facing behavior the trained model lacks.** AmphionLive-1.0 gets exactly the tools,
+  event wording and pacing in its training data. Update the training data before
+  changing the [trained contract](../architecture/frontends.md#changing-the-trained-contract).
   AmphionLive wires up the two tools the data has, `delegate` and `memory`, and adds none. The
   cloud models' instructions in `harness/core/src/prompt.ts` are AmphionLive's own and change
   with those models.
@@ -142,8 +142,8 @@ implementation, are in [architecture/overview.md](../architecture/overview.md#en
 | --- | --- |
 | Voice Coding V0 (v0.1 to v0.3) | All four hosts in a release: v0.1.0 shipped Pi, DSH and Claude Code, and v0.2.2 added Codex CLI. Reach the robustness of Codex's realtime voice mode, with CI and benchmarks for startup time and turn-taking latency. |
 | Voice Coding V1 | Listen to the right person: follow the user's voice, ignore side conversations and background chatter, and handle several speakers and a wake word. Mix screen and image input into the conversation, let the voice model call the agent's tools, and add more speech and voice-model providers. |
-| HaaS | Label and version the surfaces a service speaks (the FlexiSLM frame protocol and the executor protocol), remove the coding-only assumptions from the shared contracts, offer a small local voice API (`say` and a non-destructive `events` stream, with consent per caller), and bring the hosted voice service and remote delegation from branches to a supported offering. |
-| Model | Full-Duplex-Coding-Bench as the AmphionLive benchmark, and FlexiSLM as the AmphionLive voice model (in training). Each capability is built in engineering first; AmphionLive sessions then provide the data to train it into the model. |
+| HaaS | Label and version the surfaces a service speaks (the AmphionLive-1.0 frame protocol and the executor protocol), remove the coding-only assumptions from the shared contracts, offer a small local voice API (`say` and a non-destructive `events` stream, with consent per caller), and bring the hosted voice service and remote delegation from branches to a supported offering. |
+| Model | Full-Duplex-Coding-Bench as the AmphionLive benchmark, and [AmphionLive-1.0](../../README.md#models) as the released voice model. Each capability is built in engineering first; AmphionLive sessions then provide the data to train it into the model. |
 
 The HaaS phases and open questions are in
 [design/voice-platform.md](../design/voice-platform.md). Milestones and issues are on the

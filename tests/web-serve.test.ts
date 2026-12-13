@@ -296,7 +296,7 @@ describe('serve.mjs following the front end saved in 本机配置', () => {
     configDir = resolve(configRoot, 'amphionlive');
     await mkdir(configDir, {recursive: true});
     await writeFile(resolve(configDir, 'config.json'), JSON.stringify({frontend: {provider: 'amphionlive-1',
-      websocketUrl: `ws://127.0.0.1:${model.port}/v1/realtime?model=flexislm`}}));
+      websocketUrl: `ws://127.0.0.1:${model.port}/v1/realtime?model=amphionlive-1`}}));
     await writeFile(resolve(configDir, '.env'), 'AMPHIONLIVE_REALTIME_API_KEY=lck_test_key\n');
     const env = {...process.env, HOME: home, XDG_CONFIG_HOME: configRoot};
     delete env.AMPHIONLIVE_CONFIG;
@@ -315,17 +315,17 @@ describe('serve.mjs following the front end saved in 本机配置', () => {
   });
 
   it('talks to the saved server with its key, and keeps the page\'s Origin and cookies to itself', async () => {
-    expect(startup).toContain(`(model ws://127.0.0.1:${model.port}/v1/realtime?model=flexislm, with its key)`);
+    expect(startup).toContain(`(model ws://127.0.0.1:${model.port}/v1/realtime?model=amphionlive-1, with its key)`);
     expect(startup).not.toContain('lck_test_key');
     const {head} = await upgrade(port, [`Origin: http://localhost:${port}`, 'Cookie: other=app'], 'x');
     expect(head).toMatch(/^HTTP\/1\.1 101/);
     const forwarded = model.requests.at(-1)!;
-    expect(forwarded.split('\r\n')[0]).toBe('GET /v1/realtime?model=flexislm HTTP/1.1');
+    expect(forwarded.split('\r\n')[0]).toBe('GET /v1/realtime?model=amphionlive-1 HTTP/1.1');
     expect(forwarded).toContain('Authorization: Bearer lck_test_key');
     expect(forwarded).not.toMatch(/^(origin|cookie):/im);
     expect(forwarded).not.toContain('access_token');
     const methods = await (await fetch(`http://127.0.0.1:${port}/auth/methods`)).json();
-    expect(methods.model).toEqual({url: `ws://127.0.0.1:${model.port}/v1/realtime?model=flexislm`, key: true,
+    expect(methods.model).toEqual({url: `ws://127.0.0.1:${model.port}/v1/realtime?model=amphionlive-1`, key: true,
       source: 'config.json frontend.websocketUrl', editable: true});
     expect(JSON.stringify(methods)).not.toContain('lck_test_key');
   });

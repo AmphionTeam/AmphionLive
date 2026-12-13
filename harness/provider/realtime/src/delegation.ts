@@ -2,7 +2,7 @@ import type {DelegationMode, DelegationRequest} from '@amphionlive/core';
 
 const MODES: readonly DelegationMode[] = ['new', 'steer', 'interrupt', 'control'];
 
-/** The delegate tool of the cloud realtime frontends. FlexiSLM's server renders the one it trained on. */
+/** The delegate tool of the cloud realtime frontends. AmphionLive-1.0's server renders the one it trained on. */
 export const DELEGATE_TOOL = {
   type: 'function',
   name: 'delegate',

@@ -1,9 +1,9 @@
 import {Context} from '@deepseek-ai/cordis';
 import {expect, it, vi} from 'vitest';
 import {
-  FlexiSlmDuplexFrontend,
+  AmphionLiveDuplexFrontend,
   type FrameSocket,
-} from '../harness/provider/amphionlive1/src/flexislm.js';
+} from '../harness/provider/amphionlive1/src/frontend.js';
 import {PASTE_SUMMARY_PROMPT} from '@amphionlive/core/user-input';
 import {FakeAgent, FakeCommands} from './support/dsh-host.js';
 import {liveCommand} from '../harness/hosts/dsh/src/commands.js';
@@ -14,8 +14,8 @@ import {AmphionLiveController} from '../harness/hosts/dsh/src/controller.js';
 import type {DshAgent} from '../harness/hosts/dsh/src/dsh-types.js';
 
 // DSH picks its frontend straight from the registry, so it has to load the
-// AmphionLive-V1 frontends first: a configured amphionlive-1 is registered there.
-it('registers the AmphionLive-V1 frontends before a start selects the configured one', async () => {
+// AmphionLive-1.0 frontends first: a configured amphionlive-1 is registered there.
+it('registers the AmphionLive-1.0 frontends before a start selects the configured one', async () => {
   const ctx = new Context();
   const runtime = new AmphionLiveVoiceRuntime(ctx);
   let registered: string[] = [];
@@ -49,7 +49,7 @@ it('registers the AmphionLive-V1 frontends before a start selects the configured
   }
 });
 
-it('sends short composer text and long-paste notices on the FlexiSLM wire, then delegates the full paste', async () => {
+it('sends short composer text and long-paste notices on the AmphionLive-1.0 wire, then delegates the full paste', async () => {
   const ctx = new Context();
   const agent = new FakeAgent();
   const owner = agent as unknown as DshAgent;
@@ -88,7 +88,7 @@ it('sends short composer text and long-paste notices on the FlexiSLM wire, then 
     createAudioEngine: () => audio,
     realtime: {provider: 'amphionlive-1', websocketUrl: 'ws://test/'},
     createFrontendProvider: () =>
-      new FlexiSlmDuplexFrontend({websocketUrl: 'ws://test/'}, 'delegation', () => socket),
+      new AmphionLiveDuplexFrontend({websocketUrl: 'ws://test/'}, 'delegation', () => socket),
   });
   commands.register(liveCommand(controller));
   const run = (command: string) =>

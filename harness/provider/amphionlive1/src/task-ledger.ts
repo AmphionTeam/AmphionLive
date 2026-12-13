@@ -1,7 +1,7 @@
 import type {FrontendNotice} from '@amphionlive/core';
 
 /**
- * The FlexiSLM session's task ledger. The orchestrator still runs one task at
+ * The AmphionLive-1.0 session's task ledger. The orchestrator still runs one task at
  * a time; this records which request that slot is, which requests it replaced,
  * and which result belongs to which request.
  *

@@ -115,7 +115,7 @@ mac/
 ├── run_wav.py                    # Offline full-duplex WAV evaluation runner
 ├── export_hf_mlx.py              # Optional: merged HF or LoRA+heads checkpoint -> MLX exporter
 ├── convert.py                    # Optional: exported server bundle -> MLX converter
-├── assets/qwen3_flexislm_tok/    # FlexiSLM Qwen3 tokenizer config & chat template
+├── assets/qwen3_amphionlive_tok/ # AmphionLive-1.0 Qwen3 tokenizer config & chat template
 ├── amphionlive_mlx/
 │   ├── spec.py                   # Manifest, FrontendContract, SessionPromptLayout
 │   ├── perception.py             # Pure-MLX Nemotron-3.5-0.6B FastConformer

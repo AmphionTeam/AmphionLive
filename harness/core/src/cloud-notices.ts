@@ -5,7 +5,7 @@ import type {Channel, Delivery, FrontendNotice} from './types.js';
  * How the cloud realtime models (gpt-realtime, gpt-live) are told what the
  * runtime knows. They are half-duplex or cannot be trained, so every notice is
  * worded as instructions and routed as either speakable context, which makes
- * the model reply, or commentary, which it only reads. FlexiSLM has its own
+ * the model reply, or commentary, which it only reads. AmphionLive-1.0 has its own
  * wording, copied from its training data.
  */
 

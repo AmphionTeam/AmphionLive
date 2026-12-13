@@ -55,7 +55,8 @@ if str(MAC_DIR) not in sys.path:
 
 DEFAULT_FRONTEND_CONTRACT = REPO_ROOT / "model_serving" / "config" / "frontend_contract_v5_1.json"
 DEFAULT_VOICES_DIR = REPO_ROOT / "model_serving" / "voices"
-FLEXISLM_TOK_DIR = MAC_DIR / "assets" / "qwen3_flexislm_tok"
+QWEN3_TOK_DIR = MAC_DIR / "assets" / "qwen3_amphionlive_tok"
+FLEXISLM_TOK_DIR = QWEN3_TOK_DIR  # Compatibility with scripts importing the v1.0.0 exporter.
 DEFAULT_TALKER_REPO = "AmphionLive/AmphionLive-1.0-Talker"
 DEFAULT_ENCODER_REPO = "nvidia/nemotron-3.5-asr-streaming-0.6b"
 
@@ -86,7 +87,12 @@ class ModelPreset:
     lora_rank: int = 64
     lora_alpha: float = 32.0
     extract_qwen35_text: bool = False
+    # Preserve the v1.0.0 constructor keyword for custom presets.
     use_flexislm_tok: bool = False
+
+    @property
+    def use_qwen3_tok(self) -> bool:
+        return self.use_flexislm_tok
 
 
 PRESETS: dict[str, ModelPreset] = {
@@ -317,9 +323,12 @@ def merge_base_and_lora(
     *,
     lora_scale: float,
     extract_qwen35_text: bool = False,
-    flexislm_tok_dir: Path | None = None,
+    qwen3_tok_dir: Path | None = None,
+    flexislm_tok_dir: Path | None = None,  # v1.0.0 keyword
 ) -> int:
     """Stream base safetensors shards, merge LoRA in fp32 -> native dtype using MLX, and save HF layout."""
+    if qwen3_tok_dir is None:
+        qwen3_tok_dir = flexislm_tok_dir
     out_hf_dir.mkdir(parents=True, exist_ok=True)
     pairs = load_lora_pairs(lora_path)
     print(f"[lora] Loaded {len(pairs)} A/B pairs (scale={lora_scale}) from {lora_path.name}", flush=True)
@@ -338,9 +347,9 @@ def merge_base_and_lora(
         fp = base_dir / fn
         if fp.is_file():
             shutil.copy2(fp, out_hf_dir / fn)
-    if flexislm_tok_dir is not None and flexislm_tok_dir.is_dir():
+    if qwen3_tok_dir is not None and qwen3_tok_dir.is_dir():
         for fn in ("chat_template.jinja", "tokenizer_config.json"):
-            fp = flexislm_tok_dir / fn
+            fp = qwen3_tok_dir / fn
             if fp.is_file():
                 shutil.copy2(fp, out_hf_dir / fn)
 
@@ -608,7 +617,7 @@ def run_full_or_incremental(args: argparse.Namespace) -> None:
         mac_convert.convert_thinker(adapter_dir, dst, bits=args.bits, group_size=args.group_size)
     else:
         base_dir = resolve_repo_or_dir(base_spec, cache_dir=cache_dir, source=args.base_source)
-        flexislm_tok = FLEXISLM_TOK_DIR if preset.use_flexislm_tok and FLEXISLM_TOK_DIR.is_dir() else None
+        qwen3_tok = QWEN3_TOK_DIR if preset.use_qwen3_tok and QWEN3_TOK_DIR.is_dir() else None
         with tempfile.TemporaryDirectory(prefix=f"am_merged_{preset.name}_", dir=str(cache_dir)) as tmp_hf:
             merged_dir = Path(args.keep_merged_hf).expanduser().resolve() if args.keep_merged_hf else Path(tmp_hf)
             merge_base_and_lora(
@@ -617,7 +626,7 @@ def run_full_or_incremental(args: argparse.Namespace) -> None:
                 merged_dir,
                 lora_scale=lora_scale,
                 extract_qwen35_text=preset.extract_qwen35_text,
-                flexislm_tok_dir=flexislm_tok,
+                qwen3_tok_dir=qwen3_tok,
             )
             mac_convert.convert_thinker(merged_dir, dst, bits=args.bits, group_size=args.group_size)
 

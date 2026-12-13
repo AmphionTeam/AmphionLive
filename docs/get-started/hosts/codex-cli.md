@@ -85,7 +85,7 @@ asked for by name.
 | `$live draft off` | The only draft action: turns off a draft mode remembered in another host; `draft on` and a bare `draft` are refused |
 | `$live record on`, `$live record off` | [Record voice sessions](../../user-guide/switches.md#recording-internal) (internal) |
 | `$live export` | Export the current session, with Codex CLI's own rollout (internal) |
-| `$live mode qa`, `$live mode delegation`, `$live qa`, `$live delegation` | FlexiSLM only: Q&A or delegation, as a new voice session (internal) |
+| `$live mode`, `$live mode delegation`, `$live delegation`, `$live mode qa`, `$live qa` | Show the AmphionLive-1.0 mode. Codex CLI always uses delegation. Asking for Q&A directs you to the [browser client](web.md#run-it). |
 | **Ctrl+C** or **Esc** | Interrupts Codex CLI's turn; the Interrupt hook then stops voice and drops AmphionLive's tasks |
 
 Forms are MCP elicitation dialogs; a client without them is told to name the setting

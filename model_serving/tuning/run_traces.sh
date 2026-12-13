@@ -2,7 +2,7 @@
 # Trace one checkpoint over the whole tune set: one worker per GPU, each its shard of the simulated sessions
 # (passes A and B), then its shard of the real-world sessions (passes A and B). Resumable; logs in WORK/logs/.
 #   WORK=/path/to/tuning PY=/path/to/python bash run_traces.sh CKPT TAG [GPUS]       e.g. ... ckpt-12000 c12000 0,1,2,3
-# Needs FLEXISLM_DOTS_SRC (dots.tts source) like the server; TAG names traces/<TAG>/ (empty: traces/ itself).
+# Set AMPHIONLIVE_DOTS_SRC for a custom dots.tts checkout. TAG names traces/<TAG>/ (empty means traces/ itself).
 set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 CKPT=${1:?checkpoint directory}

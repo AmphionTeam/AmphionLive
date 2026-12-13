@@ -197,7 +197,7 @@ installer never trusts the hooks for the user: they are reviewed in Codex CLI's 
 | Part | Started by | What it does |
 | --- | --- | --- |
 | `amphionlive-codex-host` (`src/host.ts`) | Codex CLI, for every session, from `.mcp.json`, with only the variables in `env_vars` ([list](../reference/configuration.md#codex-cli-passes-only-listed-variables); `tests/adapter-codex.test.ts` checks it) | An MCP stdio server with the tools `live`, `listen`, `task_result` and `say`, each requiring the exact `sessionId`. A session's first tool call builds its `PluginSession` (adapter, `CodexShell`, controller) from the saved `SessionStart` context. One server can hold several sessions; a second server for the same session is refused while the first one's process lives |
-| `amphionlive-codex-hook` (`src/hook.ts`) | Codex CLI, at seven hook events: `SessionStart` (timeout 10 s), `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop` (5 s each), `Interrupt` and `SessionEnd` (3 s each) | `SessionStart`: saves the hook input to `plugin/context/<session>.json` in the data directory and returns context naming the session id. Other events: forwards the input to the session's Unix socket (`POST /hook`, 1.2 s timeout) and prints the reply, which on `UserPromptSubmit`, `PreToolUse` and `PostToolUse` carries waiting instructions as `additionalContext`; until a AmphionLive tool has opened the session there is no socket, and hooks do nothing |
+| `amphionlive-codex-hook` (`src/hook.ts`) | Codex CLI, at seven hook events: `SessionStart` (timeout 10 s), `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Stop` (5 s each), `Interrupt` and `SessionEnd` (3 s each) | `SessionStart`: saves the hook input to `plugin/context/<session>.json` in the data directory and returns context naming the session id. Other events: forwards the input to the session's Unix socket (`POST /hook`, 1.2 s timeout) and prints the reply, which on `UserPromptSubmit`, `PreToolUse` and `PostToolUse` carries waiting instructions as `additionalContext`; until an AmphionLive tool has opened the session there is no socket, and hooks do nothing |
 | `$live` skill (`plugin/skills/live/SKILL.md`) | The coding agent in Codex CLI, when the user asks for voice | Teaches the loop below, the actions, and what the plugin cannot do |
 
 ### How Codex CLI meets the contract
@@ -205,7 +205,7 @@ installer never trusts the hooks for the user: they are reviewed in Codex CLI's 
 | Member | How Codex CLI meets it |
 | --- | --- |
 | `getCodexCredential` | The Codex CLI login file only |
-| `readContext` | Up to 40 recent items, typed prompts (from `UserPromptSubmit`) and task results, kept in memory from the moment a AmphionLive tool opened the session |
+| `readContext` | Up to 40 recent items, typed prompts (from `UserPromptSubmit`) and task results, kept in memory from the moment an AmphionLive tool opened the session |
 | `submit` | Queues an `Instruction` (`new`, `append`, `interrupt` or `cancel`, with the task id, text and images) in an outbox the coding agent reads through `listen` and the hooks. `task.started` is emitted when a `new` instruction is taken. A `new` task while another runs is queued behind it |
 | `listCommands`, `runCommand` | `[]`; only `/live …` runs, through the controller, and anything else returns false |
 | `cancel` | A queued task reports as stopped at once; the active one gets a `cancel` instruction |
@@ -281,7 +281,7 @@ frontends registered, `withVoiceLog` (lab), `microphoneLock` and `failureReason`
 `rememberedSwitches` and `saveRememberedSwitches` (`harness/controller/src/remember.ts`),
 and `CONTROLLER_MESSAGES` with `localized` and `refreshLanguage` for the `remember`
 notices. Nothing else in the shared controller reaches DSH: `setup`, `notify`, `draft`,
-`talk`, `status`, `config` and the FlexiSLM `mode` are not DSH actions, and a feature added to
+`talk`, `status`, `config` and the AmphionLive-1.0 `mode` are not DSH actions, and a feature added to
 `harness/controller` must be ported to `src/commands.ts` and the DSH controller to reach
 DSH.
 

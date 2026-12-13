@@ -63,8 +63,13 @@ the user's Pi settings and model sign-ins through `PI_CODING_AGENT_DIR`.
 
 ## Running it
 
-You need the account gateway (with a Python that has its dependencies), a build of the Pi adapter with remote
-control, a model server, tmux and Pi. Make a folder for the demo's state with a `demo.env` naming them:
+You need the account gateway and its Python dependencies, a model server, tmux and Pi.
+Set `PI_EXTENSION` to a separate Pi adapter build that supports the `remote` config section
+and `/live remote on`. The standard Pi plugin lacks those features. The demo uses the
+`amphionlive-1` frontend by default. If your adapter expects a different provider ID, set
+`DEMO_PROVIDER` in `demo.env`.
+
+Create a folder for the demo's state and add a `demo.env` file there.
 
 ```bash
 GATEWAY_DIR=/path/to/gateway

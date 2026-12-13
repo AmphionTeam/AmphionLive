@@ -135,7 +135,7 @@ also points AmphionLive's own desktop pet at it, as selecting the conversation i
 | `status` | `{state, working?, reason?, talk?}` or `null`; `state` is `connecting`, `listening`, `hearing`, `speaking`, `approval`, `stopping`, `devices`, `ended` or `unavailable`, and `talk` is `idle`, `held` or `turn` |
 | `working` | A delegated task is running |
 | `caption` | The latest live caption, `{role, text, truncated?}` with `role` `user` (yours) or `assistant` (the voice model's), or `null` |
-| `approval` | A pending approval, `{title, summary, riskCategory, expiresAt?, approveWord, denyWord}`, or `null`. In DSH `title` is the tool name and `riskCategory` is always `other`; it stays `null` with FlexiSLM, which leaves approvals to DSH's own prompt |
+| `approval` | A pending approval, `{title, summary, riskCategory, expiresAt?, approveWord, denyWord}`, or `null`. In DSH `title` is the tool name and `riskCategory` is always `other`; it stays `null` with AmphionLive-1.0, which leaves approvals to DSH's own prompt |
 | `talkMode` | `open` or `push` |
 | `pttKey` | The talk key, such as `F8` |
 | `controlGeneration` | A counter that changes when voice starts, stops or ends, and when the talk mode changes |

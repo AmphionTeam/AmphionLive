@@ -276,7 +276,7 @@ export function resolveFrontendConfig(
   const frontend = config.frontend ?? {};
   const apiKeyEnv = canonicalEnvName(frontend.apiKeyEnv ?? 'AMPHIONLIVE_REALTIME_API_KEY');
   const apiKey = overrides.apiKey ?? amphionLiveEnv(apiKeyEnv, env) ?? '';
-  // A local deployment (FlexiSLM) usually takes no key; send one only if set.
+  // A local deployment (AmphionLive-1.0) usually takes no key; send one only if set.
   const keyed = !KEYLESS_FRONTENDS.includes(frontend.provider ?? '');
   if (requireApiKey && keyed && !apiKey.trim())
     throw new Error(`Realtime API key is missing. Set ${apiKeyEnv}.`);

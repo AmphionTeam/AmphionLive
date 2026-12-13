@@ -81,10 +81,10 @@ import {
 /** The frontend registry, loaded on the first start with the lab's frontends registered. */
 type RealtimeModule = typeof import('@amphionlive/provider-realtime');
 
-/** The frontends `/live qa` and `/live delegation` switch between. */
-const FLEXISLM_FRONTENDS = ['amphionlive-1', 'amphionlive-1-qa'];
-/** Reference voices the FlexiSLM server knows by name (Duplex config/flexislm/voices). */
-const FLEXISLM_VOICES = ['serena', 'vivian', 'sohee', 'ono_anna', 'ryan'];
+/** Both provider IDs use delegation in coding hosts. */
+const AMPHIONLIVE_FRONTENDS = ['amphionlive-1', 'amphionlive-1-qa'];
+/** Reference voices the AmphionLive-1.0 server knows by name. */
+const AMPHIONLIVE_VOICES = ['serena', 'vivian', 'sohee', 'ono_anna', 'ryan'];
 /** `/live mode` choices: the mode and what it is for. */
 /** The model the Codex voice login talks to, when no other frontend is configured. */
 const CODEX_VOICE_MODEL = 'gpt-live-1-codex';
@@ -234,7 +234,6 @@ export class AmphionLiveController {
   private stopWatchingDraft: (() => void) | undefined;
   // Gestures made while the session the talk key started is still connecting.
   private earlyGestures: TalkGesture[] | undefined;
-  /** `/live qa` or `/live delegation`: the FlexiSLM frontend chosen over the configured one. */
   /** `/live voice <name>`: the voice chosen over the configured one. */
   private voiceOverride: string | undefined;
   // The ChatGPT voice login's voice, kept apart from `voiceOverride`: any realtime override
@@ -1024,7 +1023,7 @@ export class AmphionLiveController {
     if (
       !frontend?.websocketUrl ||
       frontend.apiKey?.trim() ||
-      !FLEXISLM_FRONTENDS.includes(frontend.provider ?? '')
+      !AMPHIONLIVE_FRONTENDS.includes(frontend.provider ?? '')
     )
       return overrides;
     const {AccountError, accountAccessToken, gatewayOrigin} = await import('@amphionlive/core');
@@ -1052,7 +1051,7 @@ export class AmphionLiveController {
    */
   private async login(startAfter = false): Promise<void> {
     const frontend = this.configuredFrontend();
-    if (!frontend?.websocketUrl || !FLEXISLM_FRONTENDS.includes(frontend.provider ?? '')) {
+    if (!frontend?.websocketUrl || !AMPHIONLIVE_FRONTENDS.includes(frontend.provider ?? '')) {
       this.notify(text('login.noServer', {command: this.live('config')}), 'warning');
       return;
     }
@@ -1205,7 +1204,7 @@ export class AmphionLiveController {
     return this.realtimeModule;
   }
 
-  /** Frontend settings that win over the file: the host's own, then `/live qa|delegation`. */
+  /** The selected voice overrides the host and file defaults. */
   private realtimeOverrides(): Partial<RealtimeApiOptions> | undefined {
     if (!this.voiceOverride) return this.dependencies.realtime;
     return {...this.dependencies.realtime, voice: this.voiceOverride};
@@ -1406,7 +1405,7 @@ export class AmphionLiveController {
 
   /**
    * `/live voice <name>` speaks with another voice; a bare `/live voice` picks one from a list
-   * (the ChatGPT voice login's voices, or FlexiSLM's reference voices). Either way voice
+   * (the ChatGPT voice login's voices, or AmphionLive-1.0's reference voices). Either way voice
    * restarts as a new session. The file keeps its voice (`/live config voice` changes it).
    */
   async setVoice(name: string): Promise<void> {
@@ -1419,25 +1418,27 @@ export class AmphionLiveController {
       this.notify(text('voice.invalidConfig', {config: this.live('config')}), 'warning');
       return;
     }
-    const flexislm = FLEXISLM_FRONTENDS.includes(realtime.provider ?? '');
-    const choices = flexislm ? text('voice.choices', {list: FLEXISLM_VOICES.join(', ')}) : '';
+    const isAmphionLive = AMPHIONLIVE_FRONTENDS.includes(realtime.provider ?? '');
+    const choices = isAmphionLive
+      ? text('voice.choices', {list: AMPHIONLIVE_VOICES.join(', ')})
+      : '';
     if (!name) {
-      if (!flexislm || !this.shell.interactive()) {
+      if (!isAmphionLive || !this.shell.interactive()) {
         this.notify(text('voice.show', {voice: realtime.voice, choices}));
         return;
       }
       const index = await this.shell.select(
         text('voice.selectTitle'),
-        FLEXISLM_VOICES.map(voice =>
+        AMPHIONLIVE_VOICES.map(voice =>
           voice === realtime.voice ? text('option.current', {name: voice}) : voice
         )
       );
       if (index < 0) return;
-      name = FLEXISLM_VOICES[index];
+      name = AMPHIONLIVE_VOICES[index];
     }
-    // The FlexiSLM server names its reference voices in lowercase.
-    if (flexislm) name = name.toLowerCase();
-    if (flexislm && !FLEXISLM_VOICES.includes(name)) {
+    // The AmphionLive-1.0 server names its reference voices in lowercase.
+    if (isAmphionLive) name = name.toLowerCase();
+    if (isAmphionLive && !AMPHIONLIVE_VOICES.includes(name)) {
       this.notify(text('voice.unknown', {name, choices}), 'warning');
       return;
     }
@@ -1474,16 +1475,12 @@ export class AmphionLiveController {
     this.notify(text('voice.changed', {name}));
   }
 
-  /**
-   * `/live mode qa|delegation` switches a FlexiSLM frontend between plain Q&A and AmphionLive
-   * delegation; a bare `/live mode` picks one from a list. The model starts every session from
-   * an empty context, so voice restarts as a new session in that mode.
-   */
+  /** Report delegation mode and direct Q&A requests to the web client. */
   async setDuplexMode(mode: string): Promise<void> {
     const provider = this.configuredFrontend()?.provider;
-    if (!provider || !FLEXISLM_FRONTENDS.includes(provider)) {
+    if (!provider || !AMPHIONLIVE_FRONTENDS.includes(provider)) {
       this.notify(
-        text('mode.notFlexi', {
+        text('mode.otherProvider', {
           command: this.live('mode'),
           provider: provider ?? text('mode.codexLogin'),
         }),

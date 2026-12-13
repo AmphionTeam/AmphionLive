@@ -45,7 +45,7 @@ body:
         - Controller (/live behavior shared by Pi, Claude Code and Codex CLI)
         - Frontend (how one voice model is reached or words a notice)
         - Adapter (one host's events or UI)
-        - Lab (recording, datasets, exports, FlexiSLM, benchmarks)
+        - Lab (recording, datasets, exports, AmphionLive-1.0, benchmarks)
         - Not sure
     validations:
       required: true
@@ -61,7 +61,7 @@ body:
     attributes:
       label: Scope
       options:
-        - label: The voice model would need no behavior that FlexiSLM was not trained on, or this says so above.
+        - label: I described any behavior that AmphionLive-1.0 would need additional training to support.
           required: false
         - label: This does not need AmphionLive to modify a host itself.
           required: false

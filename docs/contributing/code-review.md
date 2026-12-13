@@ -1,6 +1,6 @@
 # Code review
 
-What a reviewer checks on a AmphionLive pull request: where a change belongs, which surfaces
+What a reviewer checks on an AmphionLive pull request: where a change belongs, which surfaces
 need a version bump, and what blocks a merge. The workflow is in
 [CONTRIBUTING.md](../../.github/CONTRIBUTING.md), the code rules in [coding-style.md](coding-style.md)
 and the checks in [testing.md](testing.md).
@@ -37,7 +37,7 @@ A **block** must be fixed before merge:
 - Host startup made more expensive without a stated reason.
 - A secret, credential, server address, account name or personal absolute path in the
   diff; user data written readable by others.
-- Behavior FlexiSLM was not trained on; FlexiSLM wording changed here before Duplex.
+- Model behavior or wording that the AmphionLive-1.0 training data does not support.
 - A user-visible change without the feature matrix or docs.
 - A modified host (DSH, Codex CLI, Claude Code, Pi) instead of its official extension surface.
 
@@ -71,7 +71,7 @@ Ask in this order:
 | --- | --- | --- |
 | Orchestration every host and frontend shares: the task slot, pacing, approvals, typed input, notices | core (`harness/core`) | No host, frontend or UI import; no npm dependencies |
 | `/live` behavior shared by Pi, Claude Code and Codex CLI: actions, switches, dialogs, configuration, recording, the say tool | controller (`harness/controller`) | Nothing host-specific; differences go through `HostShell`. DSH gets a feature only when it is ported to its own controller |
-| How one voice model is reached, or how it words a notice | the frontend: `harness/provider/codex`, `harness/provider/realtime`, `harness/provider/amphionlive1/src` | Cloud and FlexiSLM wording rules in [Model-facing behavior](#model-facing-behavior) |
+| How one voice model is reached, or how it words a notice | the frontend: `harness/provider/codex`, `harness/provider/realtime`, `harness/provider/amphionlive1/src` | Cloud and AmphionLive-1.0 wording rules in [Model-facing behavior](#model-facing-behavior) |
 | Translating one host's events or UI | that host's adapter (`harness/hosts/*`) | Text shared by hosts is not copied again; the four copies of `VOICE_AGENT_GUIDANCE` change together ([which](../architecture/voice-interaction.md#what-each-prompt-is-for)) |
 | Recording sessions and exporting them | `harness/recording` | Its root loads only on demand (`/live start`, `/live export`); hosts load only its startup-safe subpaths |
 | Serving AmphionLive-1.0 | `model_serving/` | Changes to what a session is told change the contract on both sides |
@@ -90,7 +90,7 @@ Two rules apply to every layer:
 
 A versioned surface changed without a version bump is a block: the sidecar IPC, the
 Claude Code mod and host wire, the DSH pet API, the DSH voice remote, the voice-session
-driver, the FlexiSLM frames and delegation contract, the Pi confirmation events, and the
+driver, the AmphionLive-1.0 frames and delegation contract, the Pi confirmation events, and the
 Codex CLI MCP tools with their skill ([overview.md](../architecture/overview.md#public-surfaces)
 has each version and rule). Workspace packages are unpublished; tests, not versions, hold their
 contracts.
@@ -98,7 +98,7 @@ contracts.
 - [ ] A new config key or environment variable is in
   [configuration.md](../reference/configuration.md) with its default.
 - [ ] A dataset or export format change updates [datasets.md](../recording/datasets.md).
-- [ ] A release version change sets the same version in the four adapters and both
+- [ ] A release version change sets the same version in the four adapters and all three
   platform packages ([releasing.md](releasing.md)).
 
 ### Startup cost
@@ -127,12 +127,12 @@ contracts.
 
 ### Model-facing behavior
 
-- [ ] The voice model gets no behavior, tool or wording FlexiSLM's training data lacks; the
+- [ ] The voice model gets no behavior, tool or wording AmphionLive-1.0's training data lacks; the
   session tools wired up are the trained ones, delegation and memory
   ([decisions.md](../project/decisions.md)).
-- [ ] A FlexiSLM wording change goes to Duplex, the FlexiSLM training repository, first;
-  then the fixture is regenerated and `flexislm-contract.ts` changed to match
-  ([frontends.md](../architecture/frontends.md#changing-the-trained-contract)).
+- [ ] Changes to what AmphionLive-1.0 hears start in the training data. Update the
+  [server and harness contracts](../architecture/frontends.md#changing-the-trained-contract)
+  together.
 - [ ] Cloud instructions change only in `harness/core/src/prompt.ts`, cloud notice wording
   only in `harness/core/src/cloud-notices.ts`.
 - [ ] Approval text stays untrusted: the model treats titles and summaries as data, and only

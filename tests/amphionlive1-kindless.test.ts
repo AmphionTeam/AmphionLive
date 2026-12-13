@@ -1,6 +1,6 @@
 import {expect, it} from 'vitest';
 import type {AudioEngine, RealtimeEvent} from '../harness/core/src/types.js';
-import {FlexiSlmDuplexFrontend} from '../harness/provider/amphionlive1/src/flexislm.js';
+import {AmphionLiveDuplexFrontend} from '../harness/provider/amphionlive1/src/frontend.js';
 
 function harness() {
   const handlers = new Map<string, (event: {data?: unknown}) => void>();
@@ -15,8 +15,8 @@ function harness() {
     onTransportEvent: () => ({dispose() {}}),
   };
   const events: RealtimeEvent[] = [];
-  const frontend = new FlexiSlmDuplexFrontend(
-    {websocketUrl: 'ws://localhost'} as ConstructorParameters<typeof FlexiSlmDuplexFrontend>[0],
+  const frontend = new AmphionLiveDuplexFrontend(
+    {websocketUrl: 'ws://localhost'} as ConstructorParameters<typeof AmphionLiveDuplexFrontend>[0],
     'delegation',
     () => socket
   );
@@ -82,18 +82,18 @@ it('does not speak the result of a task that was replaced, and speaks the curren
   frame({type: 'tool_call', frame: 2, name: 'delegate', arguments: {text: "What is Nvidia's stock price?", kind: 'interrupt'}});
   const result = (delegationId: string, text: string) =>
     frontend.deliver({type: 'result', outcome: 'done', delegationId, text, openingHeard: false});
-  expect(result('flexislm-1', 'Table at 7.').spoken).toBe(false);
-  const current = result('flexislm-2', 'The price is 140.');
+  expect(result('amphionlive-delegation-1', 'Table at 7.').spoken).toBe(false);
+  const current = result('amphionlive-delegation-2', 'The price is 140.');
   expect(current.context[0]?.text).toContain("What is Nvidia's stock price?");
   expect(current.context[0]?.text).toContain('The price is 140.');
-  expect(result('flexislm-2', 'The price is 140.').spoken).toBe(false);
+  expect(result('amphionlive-delegation-2', 'The price is 140.').spoken).toBe(false);
 });
 
 it('accepts the same request again once its result has been delivered', async () => {
   const {events, frame, frontend, connected} = harness();
   await connected;
   frame({type: 'tool_call', frame: 1, name: 'delegate', arguments: {text: 'Book a table for two.'}, delegate_mode: 'steer'});
-  frontend.deliver({type: 'result', outcome: 'done', delegationId: 'flexislm-1', text: 'Table at 7.', openingHeard: false});
+  frontend.deliver({type: 'result', outcome: 'done', delegationId: 'amphionlive-delegation-1', text: 'Table at 7.', openingHeard: false});
   frame({type: 'tool_call', frame: 2, name: 'delegate', arguments: {text: 'Book a table for two.'}, delegate_mode: 'steer'});
   expect(delegations(events)).toHaveLength(2);
 });
@@ -106,7 +106,7 @@ it('leaves the answer of a single task worded as the agent wrote it', async () =
   const delivery = frontend.deliver({
     type: 'result',
     outcome: 'done',
-    delegationId: 'flexislm-1',
+    delegationId: 'amphionlive-delegation-1',
     text: 'Table at 7.',
     openingHeard: false,
   });

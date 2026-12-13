@@ -64,7 +64,7 @@ voice by itself.
 | `/live mode`, `/live mode pet` / `plain` | Show the presentation mode, or switch between the pet and the voice window, which also undoes `/live surface external`; voice keeps running |
 | `/live mute` / `unmute` | Stop or restore the microphone while voice stays on, as in Pi; **Ctrl+Shift+M** toggles it while the DSH window has focus, and so does the pet's menu. Each voice session starts unmuted |
 | `/live ptt`, `/live ptt on` / `off` | Show whether push-to-talk is on and the talk key; turn [push-to-talk](#push-to-talk) on, or go back to the open microphone |
-| `/live text`, `/live text on` / `off` | Show or switch [typed input](../../user-guide/voice.md#typed-text-pastes-and-images). By default, FlexiSLM delegation mode receives plain text from the DSH composer and can delegate the full paste. Messages with attachments follow DSH’s usual path. |
+| `/live text`, `/live text on` / `off` | Show or switch [typed input](../../user-guide/voice.md#typed-text-pastes-and-images). By default, AmphionLive-1.0 delegation mode receives plain text from the DSH composer and can delegate the full paste. Messages with attachments follow DSH’s usual path. |
 | `/live devices` | Pick the microphone, then the speaker, in a DSH question; voice must be off |
 | `/live voice` | Pick the voice for later sessions; voice must be off |
 | `/live login`, `/live logout` | Sign this computer in to (or out of) the AmphionLive account of the server the `amphionlive-1` front end runs on, as in [Pi](pi.md#signing-in-to-an-amphionlive-account); the approval page opens, and the result arrives as a AmphionLive notice |
@@ -149,7 +149,7 @@ Hold and tap work as in [switches.md](../../user-guide/switches.md#push-to-talk)
   `harness/core/src/orchestrator.ts`). The pick applies to later sessions and is refused
   while voice is on ("Stop AmphionLive voice before picking a voice.").
 - Only the ChatGPT voice login speaks the pick: `openai-realtime` keeps its configured
-  voice, and a FlexiSLM frontend receives the picked name in place of its own, which its
+  voice, and an AmphionLive-1.0 frontend receives the picked name in place of its own, which its
   server replaces with its default voice. With a configured frontend, set the voice in the
   config file and make no pick.
 
@@ -201,7 +201,7 @@ starts.
 **The conversation.** Voice starts with the conversation so far, without what DSH adds for
 the agent (workspace instructions, runtime context, skill lists), and is told the
 conversation's workspace, the directory you picked for it or its latest change. So "look
-at my code" goes to the agent in that workspace. FlexiSLM starts each session without either.
+at my code" goes to the agent in that workspace. AmphionLive-1.0 starts each session without either.
 A delegated request appears as your message, and the agent works on
 it as usual; the spoken exchange reaches the agent as context (`User: …` and
 `AmphionLive: …` lines) without starting a turn. `/live` rows render as nothing. Other
@@ -217,7 +217,7 @@ mode, push-to-talk and recording changes, and export reports. `/live devices`,
 
 **Approvals.** With a cloud voice model, an approval is asked by voice and goes to DSH's
 own prompt after 60 s without a spoken answer, and the Trajectory row says so. With
-FlexiSLM it stays in DSH's prompt
+AmphionLive-1.0 it stays in DSH's prompt
 ([approvals by voice](../../user-guide/voice.md#approvals-by-voice)).
 
 ## Where files go
@@ -253,8 +253,8 @@ start it, set it for your user in PowerShell, then quit DSH fully and start it a
 ## Known limitations
 
 - No draft mode, agent notices, `/live setup`, `/live status` or `/live config`.
-- No `/live qa` or `/live delegation`: name `amphionlive-1-qa` or `amphionlive-1` in
-  the config file instead.
+- AmphionLive-1.0 always uses delegation in DSH. For voice-only Q&A, use the
+  [browser client](web.md#run-it).
 - With push-to-talk on, the talk key starts voice.
 - **F8** does nothing while DSH is minimized or the pet or the voice window has focus.
 - Devices, the voice, mute and `/live surface` are lost when DSH or the plugin restarts,

@@ -69,7 +69,7 @@ plugins and the two sidecar packages are published, with the workspace packages 
 - **Adapters never touch a voice model's wire protocol.** They speak `HarnessAdapter`;
   the shared controller's hosts also speak its `ControlledHarness` and `HostShell`.
 - **The audio engine does not depend on core.** `SidecarAudioEngine` imports only Node
-  built-ins, and the package's only dependencies are the two platform packages.
+  built-ins, and the package lists three optional platform packages.
 - **Recording depends on core, the audio engine and the AmphionLive-1.0 contract subpath.**
   Product code reaches it only through `import()`, apart from its four pure subpaths.
 - **The AmphionLive-1.0 frontends depend on core and `@amphionlive/provider-realtime`.**
@@ -96,7 +96,7 @@ implementation to it.
 | --- | --- | --- | --- | --- |
 | Host | `HarnessAdapter` in `harness/core/src/types.ts` | `PiHarnessAdapter`, `ClaudeHarnessAdapter`, `CodexHarnessAdapter`, `DshHarnessAdapter` | The task semantics in [hosts.md](hosts.md#task-semantics) | [hosts.md](hosts.md) |
 | Controller shell | `ControlledHarness` and `HostShell` in `harness/controller/src/controller.ts`, `ActionShell` in `actions.ts` | Pi, Claude Code, Codex CLI | `tsc -b`; the Claude Code mod's copy of the tables is kept in step by hand | [controller.md](controller.md#hostshell-what-each-host-supplies) |
-| Frontend | `RealtimeProvider`, `FrontendNotice`, `FrontendProtocol` in `types.ts`; the registry in `harness/provider/realtime/src/registry.ts` | `CodexLiveProvider`, `OpenAIRealtimeProvider`, `FlexiSlmDuplexFrontend` | `tests/amphionlive1-contract.test.ts` for AmphionLive-1.0 | [frontends.md](frontends.md) |
+| Frontend | `RealtimeProvider`, `FrontendNotice`, `FrontendProtocol` in `types.ts`; the registry in `harness/provider/realtime/src/registry.ts` | `CodexLiveProvider`, `OpenAIRealtimeProvider`, `AmphionLiveDuplexFrontend` | `tests/amphionlive1-contract.test.ts` for AmphionLive-1.0 | [frontends.md](frontends.md) |
 | Audio | `AudioEngine` in `types.ts` | `SidecarAudioEngine` | `cargo test` in `harness/audio-io/crate` | [audio-engine.md](audio-engine.md#transports) |
 
 Across the host seam, interrupting a running step is host mechanics and stays in the
@@ -136,7 +136,7 @@ each changes only with its version.
 | Claude Code mod and host wire: JSON lines on the host's stdout, HTTP `POST /event` on its Unix socket | The mod in `plugin/hooks/register.tsx` and the host in `src/` | `PROTOCOL_VERSION` 2 in `harness/hosts/claude-code/plugin/hooks/protocol.ts` | Bump when an older mod and a newer host cannot understand each other; the mod refuses a host of another version for the rest of the session |
 | DSH pet API (experimental) | `amphionlive-dsh/pet-api` and a third-party desktop pet | `PET_API_VERSION` 1 in `harness/hosts/dsh/src/pet-api.ts` | Documented in [dsh-pet-api.md](../reference/dsh-pet-api.md) |
 | DSH voice remote `livecodeVoice` (frames, notes, views) | The DSH host plugin and its clients: the composer, the desktop pet, the pet API | `AMPHIONLIVE_VOICE_SCHEMA_VERSION` 1 in `harness/hosts/dsh/src/voice-protocol.ts` | Strict Zod schemas; bump only for a wire-incompatible change. The pet API rejects a frame whose `schemaVersion` is not `PET_API_VERSION`, and `src/voice-runtime.ts` writes the literal `1`, so a bump changes all three |
-| FlexiSLM frames ([list](frontends.md#the-frame-protocol)) | `FlexiSlmDuplexFrontend` and the server in `model_serving/`, which changes in step with it | None on the wire; the trained contract is `model_serving/config/frontend_contract*.json`, held to the harness copy by `tests/amphionlive1-contract.test.ts` | Change the training data first, then both halves in one pull request ([frontends.md](frontends.md#changing-the-trained-contract)) |
+| AmphionLive-1.0 frames ([list](frontends.md#the-frame-protocol)) | `AmphionLiveDuplexFrontend` and the server in `model_serving/`, which changes in step with it | None on the wire; the trained contract is `model_serving/config/frontend_contract*.json`, held to the harness copy by `tests/amphionlive1-contract.test.ts` | Change the training data first, then both halves in one pull request ([frontends.md](frontends.md#changing-the-trained-contract)) |
 | Pi confirmation events `pi:confirmation:v1:*` | AmphionLive and any other Pi extension that raises or answers an approval | `v1` in the event names and `version: 1` in the payloads; AmphionLive's copy of the contract is `harness/hosts/pi/src/confirmation.ts` | An incompatible change uses new event names |
 | Codex CLI MCP tools `live`, `listen`, `task_result`, `say` | `amphionlive-codex-host` and the coding agent in Codex CLI, which the `$live` skill teaches | None (`serverInfo.version` is the package version) | The skill ships in the same package; keep `harness/hosts/codex-cli/src/host.ts` and `plugin/skills/live/SKILL.md` in step |
 
@@ -257,7 +257,7 @@ session ends at the first audio failure instead. The invariants to keep are in
 | --- | --- |
 | How a delegation is routed: new, steer, interrupt, cancel, stop phrases, corrections | `harness/core/src/orchestrator.ts` (`handleDelegation`), `harness/core/src/prompt.ts` |
 | What a cloud voice model is told | `harness/core/src/prompt.ts` (`INSTRUCTIONS`), `harness/core/src/cloud-notices.ts` |
-| What AmphionLive-1.0 is told | `harness/provider/amphionlive1/src/flexislm-contract.ts` and `model_serving/config/frontend_contract*.json` (training code first), `flexislm-runtime.ts` |
+| What AmphionLive-1.0 is told | `harness/provider/amphionlive1/src/contract.ts` and `model_serving/config/frontend_contract*.json` (training code first), `runtime.ts` |
 | Spoken progress and quiet-step descriptions | `harness/core/src/task-reporter.ts`, the pacing constants at the top of `orchestrator.ts` |
 | Session start, retry, rollback, the microphone lock | `harness/core/src/session-host.ts`, `harness/core/src/host-support.ts` |
 | Draft cleanup | `harness/core/src/draft.ts` |

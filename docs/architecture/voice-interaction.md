@@ -4,8 +4,8 @@ How core turns what the user says into tasks for the coding agent, and the agent
 progress and results back into speech, the same way in all four hosts.
 
 Quoted sentences are what the cloud frontends (`gpt-live-1-codex`, `openai-realtime`) are
-told; FlexiSLM gets the same facts in its trained format
-([frontends.md](frontends.md#how-flexislm-is-told-things)). Layers are in
+told; AmphionLive-1.0 gets the same facts in its trained format
+([frontends.md](frontends.md#how-the-model-receives-notices)). Layers are in
 [overview.md](overview.md), each host's side in [hosts.md](hosts.md), and what users hear
 in [voice.md](../user-guide/voice.md).
 
@@ -18,7 +18,7 @@ sits between them.
 | --- | --- | --- |
 | What it is | `gpt-live-1-codex` with the ChatGPT voice login by default, or a configured frontend | The agent inside Pi, Claude Code, Codex CLI or DSH |
 | What it does | Listens, speaks, takes turns, yields when interrupted; decides whether an utterance needs the workspace; compresses results into a sentence or two | Reads and edits code, runs commands, reasons over several steps; the source of truth for results |
-| Prompt | `INSTRUCTIONS` (`harness/core/src/prompt.ts`) on cloud frontends; FlexiSLM's server builds its trained prompt | Its own system prompt, plus `VOICE_AGENT_GUIDANCE` while voice listens (not in Codex CLI) |
+| Prompt | `INSTRUCTIONS` (`harness/core/src/prompt.ts`) on cloud frontends; AmphionLive-1.0's server builds its trained prompt | Its own system prompt, plus `VOICE_AGENT_GUIDANCE` while voice listens (not in Codex CLI) |
 | `[BACKEND]` | Marks background results; core and the frontend add it. The model never says it handed work to a background agent | Never sees it; writes plain assistant text |
 
 ```text
@@ -32,7 +32,7 @@ Core decides what the voice model must learn; the frontend words it (cloud front
 ## What each prompt is for
 
 `INSTRUCTIONS` reaches every frontend as `SessionOptions.instructions` from
-`Orchestrator.start`; FlexiSLM's server ignores it. It tells the voice model to:
+`Orchestrator.start`; AmphionLive-1.0's server ignores it. It tells the voice model to:
 
 - Delegate every request that needs the workspace before acknowledging it: in the user's
   own words, unnarrowed, only what the user just said, never because of a `[BACKEND]`
@@ -108,7 +108,7 @@ text and an optional `DelegationMode`.
 | --- | --- | --- |
 | `gpt-live-1-codex` | Server-side client delegation: an item with `type: 'delegation'`, `target: 'client'`, a non-empty id and a text body | None; core reads the text |
 | `openai-realtime` | The `delegate` function tool (`harness/provider/realtime/src/delegation.ts`); the call id is the delegation id | `new`, `steer`, `interrupt` (an `interrupt:` body) or `control` (a whole-body control word) |
-| FlexiSLM delegation mode | A `tool_call` frame named `delegate` | `task`, `interrupt` or `cancel`; the text is the user's words |
+| AmphionLive-1.0 delegation mode | A `tool_call` frame named `delegate` | `task`, `interrupt` or `cancel`; the text is the user's words |
 
 An unreadable client-targeted `gpt-live-1-codex` item raises "The voice model sent an
 unreadable delegation."
@@ -182,7 +182,7 @@ filler words and the correction patterns are in `harness/core/src/prompt.ts`;
 
 The cloud models often only acknowledge a correction or stop, so core recovers both from
 the transcript, only with `protocol.repairsCorrections` (on for cloud frontends, off for
-FlexiSLM):
+AmphionLive-1.0):
 
 - **Correction repair.** A user turn with a correction settles while work runs, with no
   voice approval pending and no delegation since that speech began claiming it. Core
@@ -205,7 +205,7 @@ or interrupt clears the "opening already spoken" record (`spokenUpdate`), a stee
 ### Typed text, pastes and images
 
 Typed input reaches the voice model only when the frontend declares `protocol.userInput`
-(FlexiSLM delegation mode) and `/live text` is on; otherwise `receiveUserInput` returns
+(AmphionLive-1.0 delegation mode) and `/live text` is on; otherwise `receiveUserInput` returns
 false and the host handles the text as without voice
 ([voice.md](../user-guide/voice.md#typed-text-pastes-and-images) says which host passes
 what). Core numbers what arrives (`harness/core/src/user-input.ts`):
@@ -264,7 +264,7 @@ While the user speaks (`hearing`), an update retries when the user's turn ends, 
 update replaces its content. Only an update without `source` is recorded in
 `spokenUpdate`, and the clear after `task.replied` means the next result is checked only
 against progress spoken after that reply. A frontend that does not speak an
-`agent.message`, such as FlexiSLM, leaves it to a host notice. The wording:
+`agent.message`, such as AmphionLive-1.0, leaves it to a host notice. The wording:
 
 ```text
 [BACKEND] Progress update, work continues: <sentence the agent wrote>
@@ -319,7 +319,7 @@ every context message with `[BACKEND] <channel>: `, so its session notices read
 Voice approvals exist only where the host raises approval events and the frontend declares
 `protocol.voiceApproval`: Pi and DSH with a cloud frontend (each host's side is in the
 `answerApproval` rows of [hosts.md](hosts.md)). With voice approvals off, Pi reports
-nothing and DSH still reports each pending one. FlexiSLM declares `voiceApproval: false`;
+nothing and DSH still reports each pending one. AmphionLive-1.0 declares `voiceApproval: false`;
 its runtime only tells the model that the work waits for an on-screen confirmation.
 
 While one is pending, core shows the first in the queue (`HarnessUi.showApproval`) and sends
@@ -370,9 +370,8 @@ model are in [switches.md](../user-guide/switches.md#draft-mode).
    `discarded`). A spoken cancel then does not reach a running task; mode `cancel` drops the
    draft and stops the task.
 
-Interrupts, FlexiSLM `task` delegations and sent drafts are never drafted, and FlexiSLM is
-not told about drafts. Stopping the session releases the composer without touching text the
-user edited.
+Interrupts, AmphionLive-1.0 `task` delegations and sent drafts skip drafting. The model
+receives no draft notices. Stopping the session preserves the user's edits in the composer.
 
 ## Push-to-talk
 
@@ -407,8 +406,9 @@ These rules decide what the user hears and sees, not what the agent receives.
 - **Barge-in.** When user speech starts while the speaker plays, a speakable waits for its
   reply, or a reply is in progress, `Playback` (`harness/core/src/playback.ts`) suppresses
   the speaker and the engine drops queued and arriving audio, until the first speech that
-  answers the new input. It needs user transcripts, which FlexiSLM does not send
-  ([frontends.md](frontends.md#what-the-frontend-does)).
+  answers the new input. This path needs user transcripts. The native
+  AmphionLive-1.0 server sends them with `--user-asr`. The frontend also handles
+  [yield frames](frontends.md#what-the-frontend-does) directly.
 - **Cut-off notices.** A result, failure or agent message the user talked over is shown by
   the host instead, as is whatever is unsaid when the session stops
   ([voice.md](../user-guide/voice.md#barge-in) has the wording).
@@ -431,7 +431,7 @@ These rules decide what the user hears and sees, not what the agent receives.
 - `[BACKEND]` never appears in the agent's prompt or output, only in context given to the
   voice model.
 - Core emits notices, never wording. Cloud wording lives only in `cloud-notices.ts`,
-  FlexiSLM wording only in `flexislm-runtime.ts` and `flexislm-contract.ts`. Text for
+  AmphionLive-1.0 wording only in `runtime.ts` and `contract.ts`. Text for
   `appendDelegationContext` carries no `[BACKEND]`; the session forms carry it themselves,
   and the two approval messages carry none.
 - `commentary` never sets `replyPending` and is never narrated. Tool activity stays

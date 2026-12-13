@@ -39,9 +39,11 @@ host page too.
 | Show or edit the frontend (`/live status`, `/live config`) | Yes | No | Yes | Yes |
 | Sign in to the AmphionLive account of a voice server (`/live login`, `/live logout`) | Yes | Yes | Yes | Yes |
 | Pick a voice (`/live voice`) | The nine `gpt-live-1-codex` voices, or a configured frontend's | The nine `gpt-live-1-codex` voices, any frontend | The nine `gpt-live-1-codex` voices, or a configured frontend's | The nine `gpt-live-1-codex` voices, or a configured frontend's |
-| AmphionLive-1.0 delegation or Q&A (`/live mode`, `qa`, `delegation`) | Yes | No | Yes | Yes |
+| AmphionLive-1.0 task delegation | Yes | Yes | Yes | Yes |
+| Switch to voice-only Q&A in the coding host | No | No | No | No |
 | Interface language (English or Chinese) | `language` in the config or `AMPHIONLIVE_LANGUAGE`, else the system locale | The voice controls follow the DSH app's language; the pet and the `/live remember` notices follow `language` | Like Pi; the mod's own buttons follow it once the host has started | Like Pi: notices and MCP forms |
 
+For voice-only Q&A, use the [browser client](../get-started/hosts/web.md#run-it).
 Devices last until the host restarts (in Codex CLI, until the session ends); see
 [switches.md](switches.md#devices).
 

@@ -1,4 +1,4 @@
-"""The FlexiSLM duplex model, for inference: build it and load a checkpoint.
+"""The AmphionLive-1.0 duplex model, for inference: build it and load a checkpoint.
 
 Parts (module names match the checkpoint's state dicts):
 
@@ -12,11 +12,10 @@ Parts (module names match the checkpoint's state dicts):
 - Talker: dots.tts (``third_party/dots.tts``), speaking each reply patch by patch (160 ms), with ``bridge`` adding a
   projection of the Thinker state that wrote each text token to that token's dots embedding.
 
-A checkpoint directory holds ``lm.pt`` and ``audio_proj.pt`` (Thinker), ``heads.pt`` (fusion and yield head),
-``bridge.pt`` and ``dots_core.pt`` (talker), with ``dots_tokenizer/``. A LoRA checkpoint (V4.1 on) holds ``lora.pt``
-in place of ``lm.pt``: its ``duplex_config.json`` names the adapters' rank and alpha and the base they adapt, and the
-adapters are merged into the base weights at load (``load_thinker_weights``). A checkpoint trained without speech
-has no talker files; dots.tts then speaks as released, with a zero bridge (``talker_weights``).
+Native checkpoints contain ``audio_proj.pt``, ``heads.pt`` and either ``lm.pt`` or ``lora.pt``. For LoRA,
+``load_thinker_weights`` reads the rank, alpha and base from ``duplex_config.json`` and merges the adapters
+at load time. The optional pair ``bridge.pt`` and ``dots_core.pt`` supplies the trained Talker. See the
+serving guide for released checkpoints and the Talker fallback.
 """
 from __future__ import annotations
 
@@ -40,7 +39,14 @@ from amphionlive1.checkpoint import (
 from amphionlive1.yield_head import CausalAudioYieldHead, audio_yield_is_banded, validate_audio_yield_checkpoint
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DOTS_SRC = Path(os.environ.get('FLEXISLM_DOTS_SRC', REPO_ROOT / 'third_party/dots.tts/src'))
+
+
+def _dots_source() -> Path:
+    return Path(os.environ.get('AMPHIONLIVE_DOTS_SRC') or os.environ.get('FLEXISLM_DOTS_SRC')
+                or REPO_ROOT / 'third_party/dots.tts/src')
+
+
+DOTS_SRC = _dots_source()
 
 SPEECH_DELAY_FRAMES = 2       # a reply's first dots patch is generated two frames after its first text slot
 FRAMES_PER_PATCH = 2          # one dots patch (160 ms) per two 80 ms frames
@@ -223,7 +229,7 @@ class ThinkerTalkerBridge(nn.Module):
         return self.text_scale * self.proj(self.norm(hidden))
 
 
-class FlexiSLMDuplex(nn.Module):
+class AmphionLiveDuplex(nn.Module):
     """Thinker, fusion, yield head and (optionally) dots with its bridge, plus the MiMo token ids the loop needs."""
 
     def __init__(self, thinker: Thinker, dots, tokenizer, *, fusion_dim: int = 1024, fusion_window: int = 38,
@@ -263,6 +269,10 @@ class FlexiSLMDuplex(nn.Module):
     def project_user(self, frames: torch.Tensor) -> torch.Tensor:
         proj = self.thinker.audio_proj
         return proj(frames.to(dtype=next(proj.parameters()).dtype))
+
+
+# Older callers and serialized models can still resolve the original class name.
+FlexiSLMDuplex = AmphionLiveDuplex
 
 
 def load_dots_tokenizer(dots_path: str):
@@ -495,7 +505,7 @@ def load_model(cfg: dict, checkpoint: str, device, *, with_dots: bool = True):
         raise ValueError('interleaved checkpoint contains obsolete fusion weights')
     fusion_window = (checkpoint_fusion_window(heads) if heads.get('yield_audio_config') is not None
                      else int(cfg.get('fusion_window_frames', 38)))
-    model = FlexiSLMDuplex(thinker, dots, tokenizer, fusion_dim=int(cfg.get('fusion_dim', 1024)),
+    model = AmphionLiveDuplex(thinker, dots, tokenizer, fusion_dim=int(cfg.get('fusion_dim', 1024)),
                            fusion_window=fusion_window,
                            yield_audio_config=cfg.get('yield_audio_head', heads.get('yield_audio_config')),
                            yield_audio_banded=audio_yield_is_banded(heads),
