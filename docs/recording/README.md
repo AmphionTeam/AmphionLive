@@ -5,7 +5,7 @@ rather than for the person talking to their coding agent. Its formats follow wha
 models train on, so they change with the research; they are not a stable interface.
 
 File formats and per-host commands are in [datasets.md](datasets.md). How a frontend talks
-to AmphionLive-V1 is in [architecture/frontends.md](../architecture/frontends.md); generators
+to AmphionLive-1.0 is in [architecture/frontends.md](../architecture/frontends.md); generators
 of synthetic sessions and the benchmarks live with the training data in EmiliaDuplex.
 
 ## What it is
@@ -24,7 +24,7 @@ when needed.
 
 | Moment | What loads |
 | --- | --- |
-| Host startup | At most the pure subpaths `@amphionlive/recording/voice-log`, `/export-format`, `/live-recording` and `/delegation-tracker`. They load only Node built-ins, each other, the AmphionLive-V1 contract constants (`@amphionlive/provider-amphionlive1/contract`) and `@amphionlive/core/user-input`, and do no I/O when loaded |
+| Host startup | At most the pure subpaths `@amphionlive/recording/voice-log`, `/export-format`, `/live-recording` and `/delegation-tracker`. They load only Node built-ins, each other, the AmphionLive-1.0 contract constants (`@amphionlive/provider-amphionlive1/contract`) and `@amphionlive/core/user-input`, and do no I/O when loaded |
 | `/live export` | The host's export writer, which uses `@amphionlive/recording/export-format` |
 | End of a recorded session | The package root: dataset builders and the FLAC writers |
 
@@ -48,7 +48,7 @@ when needed.
    (`harness/hosts/*/src/recording.ts`) and export writer (`export.ts`); this package holds
    only host-neutral formats and builders.
 3. **The trained contract is changed on both sides together.** The export describes memory
-   calls with the AmphionLive-V1 contract, which changes as
+   calls with the AmphionLive-1.0 contract, which changes as
    [Changing the trained contract](../architecture/frontends.md#changing-the-trained-contract)
    describes. Wire up only what the training data has (the `delegate` and `memory` tools;
    [why](../project/decisions.md#2026-11-04-wire-up-only-what-the-training-data-has-delegate-and-memory)).
@@ -144,21 +144,20 @@ repository, use `data/` at the root, which `.gitignore` excludes (`/data/`). Nev
 recordings, exports or session logs to issues, pull requests or chats; share them only with
 people covered by the same consent.
 
-## FlexiSLM
+<a id="flexislm"></a>
 
-FlexiSLM is the team's full-duplex voice model. The lab holds only its client, the
-`amphionlive-1` (delegation) and `amphionlive-1-qa` (Q&A) frontends
-([what each gets](../architecture/frontends.md#the-amphionlive-1-runtime)); this
-repository ships no FlexiSLM server, model or endpoint.
+## AmphionLive-1.0
+
+The [frontend](../architecture/frontends.md#the-amphionlive-1-runtime) connects to the
+model in delegation mode (`amphionlive-1`) or Q&A mode (`amphionlive-1-qa`).
+Some client messages use the name FlexiSLM.
 
 ### Access
 
-`flexislm_serve`, the server in the team's FlexiSLM training code, serves the model. There is
-no public endpoint and no hosted service, and this repository cannot tell you where a server
-runs or how many sessions it takes: ask the project lead for access. Then point
-`frontend.websocketUrl` in your own config file at the server, or at the local end of an SSH
-port forward; [voice-frontends.md](../user-guide/voice-frontends.md#flexislm-lab) has the
-config and the `/live status` check.
+Follow the [GPU quick start](../../model_serving/README.md#quick-start) to download the
+weights and run the server. Set `frontend.websocketUrl` to its address or the local end
+of an SSH tunnel. The [frontend guide](../user-guide/voice-frontends.md#flexislm-lab)
+shows the configuration and the `/live status` check.
 
 | Failure | Message |
 | --- | --- |
@@ -177,9 +176,18 @@ along as `authorization: Bearer <key>`: unset it before you connect to FlexiSLM.
 
 ### FlexiSLM and recording
 
-`/live record` records nothing with FlexiSLM. On real devices the sidecar records only for
-WebRTC frontends, and FlexiSLM uses a raw PCM WebSocket, so the session ends with "Nothing
-was recorded." FlexiSLM also never sends user transcripts, which live datasets are built
-from. Pacing, the frame protocol and the mode switches (`/live mode`, `/live qa`,
-`/live delegation`; not in DSH) are in
+On real devices, the sidecar records WebRTC audio only. AmphionLive-1.0 uses a raw PCM
+WebSocket, so `/live record` can report "Nothing was recorded" even when the server
+saved the call.
+
+- The native single-session server records calls under `model_serving/runs/recordings/`
+  by default. Start it with `--record-dir ''` to turn recording off.
+- The batched server starts with recording off. Point `--record-dir PATH` at an existing
+  writable directory to enable it.
+  Once enabled, the server refuses new calls with `recording_unavailable` if it cannot
+  write a recording or free space falls below `--record-min-free-gb` (100 GB by default).
+- On either server, `--user-asr` enables live user transcripts independently of recording.
+
+Pacing, the frame protocol and the mode switches (`/live mode`, `/live qa`,
+`/live delegation`, outside DSH) are in
 [architecture/frontends.md](../architecture/frontends.md#the-amphionlive-1-runtime).

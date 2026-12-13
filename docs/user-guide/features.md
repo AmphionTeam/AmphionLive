@@ -39,7 +39,7 @@ host page too.
 | Show or edit the frontend (`/live status`, `/live config`) | Yes | No | Yes | Yes |
 | Sign in to the AmphionLive account of a voice server (`/live login`, `/live logout`) | Yes | Yes | Yes | Yes |
 | Pick a voice (`/live voice`) | The nine `gpt-live-1-codex` voices, or a configured frontend's | The nine `gpt-live-1-codex` voices, any frontend | The nine `gpt-live-1-codex` voices, or a configured frontend's | The nine `gpt-live-1-codex` voices, or a configured frontend's |
-| FlexiSLM delegation or Q&A (`/live mode`, `qa`, `delegation`) (internal) | Yes | No | Yes | Yes |
+| AmphionLive-1.0 delegation or Q&A (`/live mode`, `qa`, `delegation`) | Yes | No | Yes | Yes |
 | Interface language (English or Chinese) | `language` in the config or `AMPHIONLIVE_LANGUAGE`, else the system locale | The voice controls follow the DSH app's language; the pet and the `/live remember` notices follow `language` | Like Pi; the mod's own buttons follow it once the host has started | Like Pi: notices and MCP forms |
 
 Devices last until the host restarts (in Codex CLI, until the session ends); see
@@ -74,7 +74,7 @@ describes the `language` key the other hosts read).
 | Answer approval requests by voice (cloud voice models) | Yes | Yes | No: its own dialog | No: its own dialog |
 | Barge-in: the voice stops when you talk | Yes | Yes | Yes | Yes |
 | A delegated host command (starting with `/`) runs as a command | Extension commands; prompt templates and skills become tasks | DSH commands | Built-in, plugin and MCP commands; skills and your own commands become tasks | AmphionLive's own actions only |
-| Saved memories (FlexiSLM in delegation mode) | Yes | Yes | Yes | Yes |
+| [Saved memories](voice.md#saved-memories) in delegation mode (voice edits require `--memory-tool` on the native server) | Yes | Yes | Yes | Yes |
 | Voice transcript added to the agent's conversation when voice stops | Yes, as a hidden message | Yes | Yes | No |
 | Recent call transcript attached to each delegated task | Yes | Yes | Yes | Yes |
 

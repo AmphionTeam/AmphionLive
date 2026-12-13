@@ -40,7 +40,7 @@ Where to start in the code:
 
 ## Model research
 
-AmphionLive-V1 is served from `model_serving/` and trained with a contract the harness shares
+AmphionLive-1.0 is served from `model_serving/` and trained with a contract the harness shares
 ([models](../models/README.md)). Its training code will be published on a dedicated training
 branch of this repository (in preparation); model research that changes training will build
 on it. Directions that fit:

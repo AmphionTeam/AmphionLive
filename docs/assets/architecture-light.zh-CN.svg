@@ -24,7 +24,7 @@
     <text x="370" y="227" text-anchor="middle" font-size="12" fill="#59636e">Claude Code · Codex CLI · Pi · DSH</text>
 
     <rect x="718" y="56" width="164" height="76" rx="10" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
-    <text x="800" y="88" text-anchor="middle" font-size="15" font-weight="600" fill="#0a3069">AmphionLive-V1</text>
+    <text x="800" y="88" text-anchor="middle" font-size="15" font-weight="600" fill="#0a3069">AmphionLive-1.0</text>
     <text x="800" y="111" text-anchor="middle" font-size="12" fill="#59636e">全双工，80 ms 一帧</text>
 
     <rect x="700" y="176" width="200" height="68" rx="10" fill="none" stroke="#d1d9e0" stroke-dasharray="5 4"/>

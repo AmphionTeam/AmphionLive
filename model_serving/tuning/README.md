@@ -4,7 +4,7 @@ This is a handoff for whoever tunes the next checkpoint. It covers:
 - what the decode settings are;
 - how to tune them in one afternoon without touching a benchmark;
 - the rule that picks them;
-- how the current presets in `amphionlive1/decode_presets.py` were arrived at, including the mistakes along the way.
+- how the original presets were chosen. The [current presets](../amphionlive1/decode_presets.py) include later updates.
 
 ## What is tuned
 
@@ -12,10 +12,13 @@ The model decides two things every 80 ms frame, and the server turns each score 
 
 | Decision | Score | Settings | Flag |
 | --- | --- | --- | --- |
-| Start a reply | the margin of the "stay silent" (pad) logit over the best word | a bias subtracted from the pad logit, only within a window of frames after the user's speech last ended (microphone energy) | `--start-pad-bias`, `--bias-window FROM TO` |
+| Start a reply | the margin of the "stay silent" (pad) logit over the best word | a bias subtracted from the pad logit, only within a window of frames after the user's speech last ended | `--start-pad-bias`, `--bias-window FROM TO` |
 | Stop talking (yield) on a barge-in | the yield head's probability p per frame | fire when 1 − Π(1 − p) over the last W frames reaches a threshold | `--yield-threshold`, `--yield-window` |
-| | | ...and only once the user has spoken for N blocks of 80 ms (energy VAD, one quiet block tolerated) | `--min-user-speech-frames` |
+| | | ...and only once the user has spoken for N blocks of 80 ms (one quiet block tolerated) | `--min-user-speech-frames` |
 | | which state the head reads on frames where the model writes text: the Thinker's (`real`), V4.1's learned null state (`null`), or the larger (`either`) | | `--yield-readout` |
+
+The [live server](../amphionlive1/speech.py) detects speech with Silero VAD and an energy floor.
+The offline trace runner uses microphone energy alone when no detector is attached.
 
 Default since 2026-12-06: `null` for a head with the null state (release 9B fine-tune, FDB v1.5, null vs real:
 interruptions 183/191 vs 187/197, backchannel false yields 2/98 vs 3/97, stop while writing text 1.08 vs 1.14 s).
@@ -39,7 +42,7 @@ Every setting trades one of these against the other.
 Running the server once per candidate setting would be slow. Instead, each tuning session runs twice through the
 engine (`tune_trace.py`, talker inline so speech spans are real), saving every frame's scores:
 
-- **Pass A** uses default decoding: yield threshold 0.25, `either`, no start bias.
+- **Pass A** uses a fixed baseline with yield threshold 0.25, `either`, a three-frame window and no start bias.
   - Up to a user turn's first reply start, a run with any start bias ≤ 0 is identical to this one.
   - So "would bias b with window w have started here?" reads off the trace: was `pad_margin < −b` inside the window?
 - **Pass B** has yields disabled (threshold 9.0), so the model talks through every barge-in.
@@ -53,8 +56,9 @@ Every setting can then be scored in seconds (`analyze_tune.py`). The approximati
 
 ## The tune set
 
-Held-out, never a benchmark. It lives at `/F00120260003/flexislm_project/jiaqi/work/amphionlive_v4_1_20261116/tune_set/`
-(73 MB); copy it, or point `WORK` at that folder, and keep it fixed so checkpoints stay comparable.
+Keep the held-out sessions fixed across checkpoints. Supply the audio and manifests in
+`$WORK/tune_set/`. The trace runner reads `manifest.jsonl` and `manifest_realworld.jsonl`.
+The original evaluation used the following groups.
 
 | Group | Sessions | What it tests | Source |
 | --- | --- | --- | --- |
@@ -70,16 +74,17 @@ reproduces the 23 exactly.
 
 ## Recipe for a new checkpoint
 
-Environment, as for the server: the `fslm-stream` env, `FLEXISLM_DOTS_SRC` pointing at the dots.tts source, and
-`LD_LIBRARY_PATH` with the duplex env's lib. One worker per GPU takes about 28 GB. A full checkpoint takes about
-2 hours on 4 A100s.
+Set up the [serving environment](../README.md#2-python-environment) first.
+From the repository root, set `WORK` to the parent of `tune_set/`. The trace runner reads
+`$WORK/model.yaml` when present and falls back to `model_serving/config/model.yaml`.
+Use absolute model paths when running from `tuning/`. The original run used about
+28 GB per worker and took about two hours on four A100s.
 
 ```bash
 cd model_serving/tuning
-export WORK=/F00120260003/flexislm_project/jiaqi/work/amphionlive_v4_1_20261116   # tune_set/ inside; model.yaml there too
-export PY=/F00120260003/flexislm_project/jiaqi/envs/fslm-stream/bin/python
-export FLEXISLM_DOTS_SRC=/F00120260003/flexislm_project/jiaqi/flexislm-serve/third_party/dots.tts/src
-export LD_LIBRARY_PATH=/F00120260003/flexislm_project/miniconda3/envs/duplex/lib
+export WORK=/path/to/tuning
+export PY="$PWD/../.env/bin/python"
+export FLEXISLM_DOTS_SRC="$PWD/../third_party/dots.tts/src"
 
 # 1. Traces: sim (A and B), then real-world (A and B). Resumable: rerun to continue.
 bash run_traces.sh /path/to/checkpoint-N cN 0,1,2,3
@@ -142,7 +147,11 @@ pause, and stopping there is the right call.
 - **False stops:** any other first stop, classed by where it falls: distractor, backchannel (±0.5 s), inside a user
   turn, or silence. Reported per minute of model speech.
 
-## How the current presets came about
+## How the presets were chosen
+
+The results below describe earlier checkpoints. V4.1 checkpoint-6000 used a yield
+threshold of `0.03`. The [`v4.1` preset](../amphionlive1/decode_presets.py) now uses
+`0.005` for the AmphionLive-1.0 release checkpoints.
 
 ### `v3` (V2/V3 runs, checkpoint-4000 on)
 
@@ -275,8 +284,8 @@ preset.
 ## Pitfalls seen so far
 
 - **Cache size.** Real-world sessions run long. The trace runner uses a 16384-slot Thinker cache; 4096 overflowed.
-- **The wrong env.** The duplex env's transformers (4.57) can't load the Thinker (`qwen3_5`). Use `fslm-stream`
-  for traces and FDB generation.
+- **Python environment.** Run traces in the serving environment. The original training
+  environment used Transformers 4.57, which could not load `qwen3_5`.
 - **Pass A's yields are real.** Pass A runs with yields on (`either` 0.25), so its turn-taking reflects that
   setting's interruptions. Re-trace pass A only if the new preset changes yields a lot, which it didn't for V4.1.
 - **A changed trace format.** Engine changes that alter the trace fields (`p_real`, `p_null`, `open`, `speaking`,

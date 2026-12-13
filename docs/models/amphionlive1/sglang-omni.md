@@ -18,7 +18,7 @@ WebSocket PCM16 (16 kHz, 80 ms) -> Perception (Nemotron) -> Thinker (SGLang + Fu
 - **Thinker stage**: SGLang runtime hosting either Qwen3.5 hybrid (`9B`, 24 Gated DeltaNet
   + 8 full-attention layers) or Qwen3 dense (`4B`, `1.7B`), paired with batched audio-text
   fusion and barge-in yield heads.
-- **Talker stage**: Native Dots.TTS (`dots_native`) streaming audio synthesizer running at
+- **Talker stage**: Native Dots.TTS (`talker_backend: native_dots`) streaming audio synthesizer running at
   48 kHz with `ode_steps=10` (default), compiled CUDA-graphed `BatchedDiT` and
   `BatchedPatchEncoder` (`torch.compile(fullgraph=True)`), and pre-warmed cached
   `BatchVocoder`.
@@ -29,21 +29,35 @@ WebSocket PCM16 (16 kHz, 80 ms) -> Perception (Nemotron) -> Thinker (SGLang + Fu
 | `AmphionLive-1.0-4B` | Qwen3-4B Dense | Prefill CUDA Graph (`O4`) | 16 | ~46 GiB |
 | `AmphionLive-1.0-1.7B` | Qwen3-1.7B Dense | Prefill CUDA Graph (`O4`) | 24 | ~40 GiB |
 
-## 1. Clone and export a self-contained bundle
+## 1. Export a native training checkpoint
 
-Prior to public upstream submission, clone the internal mirror branch:
+Use the [AmphionLive branch of SGLang-Omni](https://github.com/AmphionTeam/amphionlive-sglang-omni/tree/feat/amphionlive).
 
 ```bash
 git clone -b feat/amphionlive https://github.com/AmphionTeam/amphionlive-sglang-omni.git
 cd amphionlive-sglang-omni
 ```
 
-Convert a training checkpoint into an SGLang-Omni bundle containing `perception/`,
-`thinker/`, `talker/`, `manifest.json`, and `voice_refs/`:
+The [exporter](https://github.com/AmphionTeam/amphionlive-sglang-omni/blob/a48a2b53db40fb77bf0d20a98ff03752a4e71fa3/scripts/export_amphionlive.py)
+reads a native training directory containing `duplex_config.json`, `heads.pt`,
+`audio_proj.pt` and either `lm.pt` or `lora.pt`. LoRA also needs `thinker_lora.rank`
+and `thinker_lora.alpha` in the config. For a merged Hugging Face release, use the
+[native server quick start](../../../model_serving/README.md#quick-start).
+
+For a fresh export, supply the encoder directory and the frontend contract used in
+training. Replace the paths below with your local copies. `--base-model` and
+`--dots-base` supply the original Thinker and Talker paths when training paths are
+unavailable. `--voices-dir` adds optional reference audio.
 
 ```bash
 python scripts/export_amphionlive.py \
-  --checkpoint /path/to/amphionlive-checkpoint \
+  --checkpoint /path/to/native-checkpoint \
+  --base-model /path/to/thinker-base \
+  --dots-base /path/to/dots-base \
+  --encoder-dir /path/to/encoder \
+  --contract /path/to/frontend_contract_v5_1.json \
+  --voices-dir /path/to/voices \
+  --copy-assets \
   --output /path/to/exported-amphionlive-9b
 
 python scripts/export_amphionlive.py \
@@ -51,12 +65,15 @@ python scripts/export_amphionlive.py \
   --output /path/to/exported-amphionlive-9b
 ```
 
-When `--verify` exits `0`, the bundle is self-contained and ready to serve with no runtime
-dependency on external training directories.
+The bundle root holds `model*.safetensors`, `config.json`, `tokenizer.json`,
+`amphionlive.json`, `duplex_heads.safetensors` and `frontend_contract.json`.
+The other assets live in `encoder/`, `talker/dots_base/` and, if supplied, `voices/`.
+Use `--copy-assets` when moving the bundle to another machine. The default export
+uses symbolic links, which can pass `--verify` while their source paths are available.
 
 ## 2. Start the SGLang-Omni server
 
-Use one of the bundled configs in `sglang-omni/examples/configs/`:
+From the `amphionlive-sglang-omni` checkout, choose the config for your model.
 
 - `examples/configs/amphionlive_9b.yaml`
 - `examples/configs/amphionlive_4b.yaml`
@@ -118,7 +135,7 @@ stages:
 The AmphionLive web client uses the binary PCM endpoint `/ws/amphionlive`.
 To expose it from a FastAPI launcher, call
 `sglang_omni.models.amphionlive.amphion_ws.mount_amphion_ws(app, client=client, pipeline_config=pipeline_config)`
-with the running pipeline's client and configuration. Then connect the web host:
+with the running pipeline's client and configuration. From the AmphionLive repository root, start the web host.
 
 ```bash
 node harness/hosts/web/serve.mjs \
@@ -126,8 +143,8 @@ node harness/hosts/web/serve.mjs \
   --model ws://127.0.0.1:8080/ws/amphionlive
 ```
 
-Open `http://localhost:8790/app/` and start a call. The client negotiates `livecode.pcm.v1`
-and receives `session.ready` with `input_sample_rate: 16000`, `output_sample_rate: 48000`,
+Open `http://localhost:8790/app/` and start a call. The PCM endpoint sends
+`session.ready` with `input_sample_rate: 16000`, `output_sample_rate: 48000`,
 and `frame_ms: 80`.
 
 ## 4. Run benchmarks

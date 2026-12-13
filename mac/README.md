@@ -15,7 +15,7 @@ Run **AmphionLive-1.0** (`1.7B`, `4B`, and `9B`) offline and locally on Apple Si
 
 - Apple Silicon Mac (M1 or later), macOS 14+
 - **16 GB unified memory minimum.** We recommend the 4B bundle for a 16 GB Mac. A 24–36 GB Mac provides more headroom for 9B.
-- ~6–10 GB free disk per quantized MLX bundle
+- Allow about 7 GB for the 1.7B bundle, 8 GB for 4B or 11 GB for 9B, plus space for the Python environment and any additional downloads.
 
 ## Quick Start
 

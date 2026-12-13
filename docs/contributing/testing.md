@@ -7,8 +7,8 @@ repository root unless a row says otherwise.
 
 | Check | Needs | Covers |
 | --- | --- | --- |
-| `pnpm test` | `python3` on `PATH` (standard library only) | The Vitest suite in `tests/`: the adapter contract every host meets (`harness-contract`), the DSH and Codex CLI hosts (`adapter-dsh-*`, `adapter-codex*`), the AmphionLive-V1 contract both halves share, the browser client's local server and local sign-in, and the workspace layout. No build, account, microphone or GPU |
-| `python -m pytest model_serving/tests` | A Python with CPU torch, `pytest` and `pyyaml` (or the model's own environment) | The model server's frontend contracts and their hashes, which contract a checkpoint gets, the prompt's saved memories, client tool names and wording, the server flags that decide what a deployment loads, and conversation routing, tool validation, cancellation, task correlation and result presentation |
+| `pnpm test` | `python3` on `PATH` (standard library only) | The Vitest suite in `tests/`: the adapter contract every host meets (`harness-contract`), the DSH and Codex CLI hosts (`adapter-dsh-*`, `adapter-codex*`), the AmphionLive-1.0 contract both halves share, the browser client's local server and local sign-in, and the workspace layout. No build, account, microphone or GPU |
+| `python -m pytest model_serving/tests` | The [CI dependencies](../../.github/workflows/ci.yml) including CPU torch, `pytest`, `pyyaml`, `numpy`, `soundfile` and `safetensors`, or the serving environment | The model server's frontend contracts and their hashes, which contract a checkpoint gets, the prompt's saved memories, client tool names and wording, the server flags that decide what a deployment loads, and conversation routing, tool validation, cancellation, task correlation and result presentation |
 | `pnpm typecheck` | Nothing more | The root TypeScript project references: every harness package |
 | `pnpm lint` | Nothing more | `gts lint` in each workspace package with a `lint` script |
 | `pnpm check:startup-imports` | `pnpm build` | Loading the built Pi extension, and importing the built Codex CLI adapter, pulls in none of the packages that wait for `/live start`. A short allowlist of side-effect-free subpaths in `scripts/startup-import-check.mjs` is exempt |
@@ -18,7 +18,7 @@ repository root unless a row says otherwise.
 | `pnpm audio:doctor [binary]` | Rust, unless you pass a binary; audio devices; a browser | An account-free two-way audio loop through the sidecar, with mute, suppression and echo-cancellation wiring |
 | `pnpm package:check` | Rust; Linux x64 or macOS arm64; network access to the npm registry | Builds and stages the host packages and this machine's sidecar package, installs them from a local registry, loads each one and starts the sidecar once ([releasing.md](releasing.md#check-before-a-release)) |
 | `claude plugin test harness/hosts/claude-code/plugin` | Claude Code | The Claude Code mod in Claude Code's own mod test environment |
-| A real voice session | A host, a voice model (a cloud login or your own AmphionLive-V1 server), audio devices | Everything a user hears or sees. Nothing automated replaces it |
+| A real voice session | A host, a voice model (a cloud login or your own AmphionLive-1.0 server), audio devices | Everything a user hears or sees. Nothing automated replaces it |
 
 ## Write tests
 

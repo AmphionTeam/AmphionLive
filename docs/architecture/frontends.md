@@ -183,19 +183,15 @@ protocols, chosen by `frontend.protocol`:
 
 ## The amphionlive-1 runtime
 
-Lab material (internal): access and data governance are in
-[the lab README](../recording/README.md).
-
-FlexiSLM is the team's full-duplex voice model, served by `flexislm_serve` from the Duplex
-repository. The server runs one model step per 80 ms of microphone audio and streams the
-reply back as speech and text, so the model listens while it speaks and decides for itself
-when to talk. Reaching a server and configuring the frontend is in
-[voice-frontends.md](../user-guide/voice-frontends.md#flexislm-lab).
+The [native server](../../model_serving/README.md#quick-start) processes a microphone frame
+every 80 ms and streams speech and text back while it listens. The harness uses the
+name FlexiSLM in code and some messages. See [frontend setup](../user-guide/voice-frontends.md#flexislm-lab)
+and [recording behavior](../recording/README.md#flexislm-and-recording).
 
 | Name | Mode | What the model gets |
 | --- | --- | --- |
-| `amphionlive-1` | `delegation` | The trained delegation prompt and its two tools, `delegate` (`kind`: `task`, `interrupt`, `cancel`) and `memory` (`op`: `add`, `remove`), with the user's saved memories; backend events in the trained format |
-| `amphionlive-1-qa` | `qa` | The plain spoken Q&A prompt: no tools, no notices, only the microphone |
+| `amphionlive-1` | `delegation` | The delegation prompt, saved memories, the `delegate` tool and backend events. The native server adds the `memory` tool with `--memory-tool`. |
+| `amphionlive-1-qa` | `qa` | By default, the spoken Q&A prompt and microphone audio, without tools or backend notices. |
 
 The server builds the prompt and renders the tools for either mode. Every session starts
 from an empty context, so in the shared controller `/live mode`, `/live qa` and
@@ -216,20 +212,19 @@ the [frame protocol](#the-frame-protocol).
 - Waits up to 60 s for `session.ready` (`READY_TIMEOUT_MS`), but the session host gives the
   whole start 40 s, so a cold server that needs longer fails the start.
 - Sends `authorization: Bearer <key>` only when a key resolves.
-- Turns `tool_call` frames into `delegation.created` (mode from `kind`) and
-  `memory.requested`. A call that repeats the previous one's text (ignoring case) within
-  30 s (`REPEAT_DELEGATION_MS`) is dropped, because the model sometimes says the same call
-  again. `[USER TEXT #n]` in a delegation is read as `[paste #n]`.
+- Maps `delegate` calls to `delegation.created` and `memory` calls to `memory.requested`.
+  V5.1 sends text only. The default route steers the current task or opens one. Older
+  contracts can supply `kind` explicitly. The client drops a repeat of the last delegation
+  within 30 seconds if its instructions are still open, comparing text case-insensitively.
+  `[USER TEXT #n]` in a delegation is read as `[paste #n]`.
 - Suppresses the speaker on `yield` and restores it on the next `reply.started`.
 - Reads `stats` only to log a backlog over 2 frames or an input lag over 300 ms, and only
   when constructed with a logger; `registerLabFrontends` passes none, so hosts log nothing
   from it.
 
-The client receives no user transcript, so core's barge-in, correction repair and the
-user's side of captions and exchanges do not apply; only the model's replies are shown.
-For the same reason, and because the raw transport records no audio on real devices,
-`/live record` yields nothing with FlexiSLM
-([lab/README.md](../recording/README.md#flexislm-and-recording)).
+With `--user-asr`, the server sends `user.text` updates. The frontend emits
+`input_transcript.added` for deltas and `turn.done` for the final user transcript.
+[Server recording](../recording/README.md#flexislm-and-recording) is independent of ASR.
 
 ### How FlexiSLM is told things
 
@@ -281,6 +276,7 @@ sends and reads (`FlexiSlmClientFrame`, `FlexiSlmServerFrame`).
 | client to server | binary | Microphone audio, PCM16 LE mono 16 kHz, any packet size (the engine's 20 ms frames, or 80 ms of silence) |
 | client to server | `input.text` | `role`: `user` for typed input or `tool` for backend events; `text` |
 | server to client | binary | Speech, PCM16 LE mono, played at 48 kHz unless `frontend.outputSampleRate` says otherwise |
+| server to client | `user.text` | With `--user-asr`, partial `delta` updates followed by `final: true` and `text` |
 | server to client | `reply.started`, `reply.text`, `reply.done` | `frame`; `delta` (streamed as the model's transcript); `reason` and `text`. A new start or a done settles the model's turn |
 | server to client | `yield` | `frame`, `prob`: the user cut in and the model stopped; queued speech is dropped |
 | server to client | `tool_call` | `frame`, `text` (the raw call), `name` (`delegate`, `memory` or null), `arguments` (strings) |
@@ -290,7 +286,7 @@ sends and reads (`FlexiSlmClientFrame`, `FlexiSlmServerFrame`).
 
 ### Changing the trained contract
 
-AmphionLive-V1 learned its behavior from data, so the runtime must send what the training
+AmphionLive-1.0 learned its behavior from data, so the runtime must send what the training
 data holds, byte for byte. The contract has two halves in this repository:
 
 - `model_serving/config/frontend_contract*.json`, one file per training protocol: the system prompt,

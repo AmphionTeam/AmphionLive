@@ -247,10 +247,10 @@ host keeps its logs is in
 
 ## Add a `/live` action
 
-1. **Table.** Add a `LiveAction` to `liveActions()` in `harness/controller/src/actions.ts`;
-   set `lab: true` for recording, export or FlexiSLM-only actions so `liveUsage` lists it
-   after the product actions, and add a verb that asks the user something to
-   `DIALOG_ACTIONS`.
+1. **Table.** Use `setupActions()` in `harness/controller/src/actions.ts` for a setting
+   in the setup menu. `liveActions()` supplies the short completion and usage list
+   (`talk` on hosts without a talk key, `mute` and `setup`). Add any verb that opens a
+   dialog to `DIALOG_ACTIONS`.
 2. **Dispatch.** Add a branch to `AmphionLiveController.dispatch` before the host-action
    fallback and implement it as a method. Word every notice with `this.notify` and
    `this.live(...)`, so Codex CLI reads `$live`.

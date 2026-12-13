@@ -12,7 +12,7 @@ Commands run from the repository root unless stated.
 | Directory | Holds |
 | --- | --- |
 | `harness/` | The pnpm workspace packages: `core`, `controller`, `audio-io`, `recording`, `hosts/*` and `provider/*`; each one's npm name, role and load time is in [overview.md](../architecture/overview.md#packages) |
-| `model_serving/` | The AmphionLive-V1 server, in Python, with its own tests in `model_serving/tests/` ([model_serving/README.md](../../model_serving/README.md)) |
+| `model_serving/` | The AmphionLive-1.0 server, in Python, with its own tests in `model_serving/tests/` ([model_serving/README.md](../../model_serving/README.md)) |
 | `tests/` | The Vitest suite ([testing.md](testing.md#where-tests-go)) |
 | `scripts/` | Maintained Node scripts behind the root scripts and CI: sidecar and release staging, the installed-package check, the startup-import check, the docs check, account-free sidecar probes |
 | `docs/` | This documentation; the map is [docs/README.md](../README.md) |
@@ -110,11 +110,9 @@ tail -f "$HOME/amphionlive.log"   # timestamped lines appear after /live start
 - `/live status` (`$live status` in Codex CLI) shows which frontend the controller will
   use, or why its configuration is invalid.
 - The hosts drop the sidecar's stderr: its `[amphionlive:audio]` status lines, such as the
-  measured echo delay, and its audio threads' failure lines. To read it, run
-  `pnpm audio:doctor`, `node scripts/audio-engine-handshake.mjs [binary]`, or
-  `node scripts/start-probe.mjs --run`, which prints sidecar and frontend lines for one real
-  `/live start` in Pi on your account ([testing.md](testing.md#checks) lists what each
-  needs).
+  measured echo delay, and its audio threads' failure lines. For sidecar diagnostics, run
+  `pnpm audio:doctor` or `node scripts/audio-engine-handshake.mjs [binary]`.
+  See [testing.md](testing.md#checks) for requirements.
 
 Per-host session logs, recordings and exports, and the variables that move them, are in
 [configuration.md](../reference/configuration.md); common failures in

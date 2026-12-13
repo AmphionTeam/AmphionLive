@@ -189,7 +189,7 @@ amphionlive                              # 在浏览器中打开本机配置（�
 | [AmphionLive-1.0-1.7B][model-1.7b] | Qwen3-1.7B | 15.2 / 13.3 GiB | [MLX 4-bit][mlx-1.7b]，约 4.2 GB | 在小显卡和 Mac 上做语音聊天 |
 | [AmphionLive-1.0-0.6B][model-0.6b] | Qwen3-0.6B | 尚未验证 | 仅 GPU | 模型规模与消融研究 |
 
-- **GPU 显存**是在一张 80 GB A100 上，从启动服务到完成一次流式语音回复测得的峰值。两组都使用 BF16 Thinker，后一组将 Talker 的注意力层和 MLP 权重量化为 4-bit NF4。SGLang-Omni 也支持在兼容 GPU 上使用 8-bit FP8 Thinker。FP16 和 FP8 在相同条件下的整套服务峰值仍待实测。[按空闲显存选配置，含 FP8 选项](model_serving/README.md#choose-settings-for-your-gpu)
+- **GPU 显存**是在一张 80 GB A100 上，从启动服务到完成一次流式语音回复测得的峰值。两组都使用 BF16 Thinker，后一组将 Talker 的注意力层和 MLP 权重量化为 4-bit NF4。[9B FP8 的 22.83 GiB 峰值](docs/models/amphionlive1/sglang-omni.md#single-gpu-9b-fp8) 来自单独的 SGLang-Omni 单路通话测试。表中未列出原生服务的 FP16 或 FP8 数据。[按空闲显存选配置，含 FP8 选项](model_serving/README.md#choose-settings-for-your-gpu)
 - **Mac 内存**是在 M3 Pro 上使用 Qwen3-TTS 后端测得的峰值。公开 MLX 权重包的下载和运行步骤见 [Mac 快速上手](mac/README.md#quick-start)。
 - **四个尺寸**共用一个 Talker：[AmphionLive-1.0-Talker][talker-link]，并都有两种模式：`amphionlive-1` 把任务委派给你的智能体，`amphionlive-1-qa` 只做语音问答。
 

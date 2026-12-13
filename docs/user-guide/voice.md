@@ -126,10 +126,10 @@ prompt. DSH sends plain text from its composer. Slash commands and submissions w
 
 ## Saved memories
 
-FlexiSLM in delegation mode has a memory tool. Ask it to remember something ("Remember
-that I use pnpm") or forget it, and it saves or removes a one-line memory that every later
-session starts with, shown as `AmphionLive remembered: …`, `AmphionLive forgot: …`, or a warning
-when nothing matches.
+In delegation mode, `amphionlive-1` receives your saved memories when voice starts.
+To add or remove memories by voice, start the [native server](../../model_serving/README.md#settings)
+with `--memory-tool`. It is off by default. Try "Remember that I use pnpm" or ask the
+model to forget it. The host reports what changed or warns when nothing matches.
 
 The memories are `memories.json` beside your own AmphionLive config file
 (`~/.config/amphionlive/memories.json`, or beside the file `AMPHIONLIVE_CONFIG` names), shared

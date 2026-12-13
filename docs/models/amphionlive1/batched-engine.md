@@ -1,6 +1,6 @@
 # 批处理多会话引擎
 
-> 文中提到的 `tools/` 基准与检查脚本随基准一起在 EmiliaDuplex 中维护，不在本仓库；测量结果保留作参考。
+> 文中提到的 `tools/` 基准与检查脚本随基准一起在 EmiliaDuplex 中维护，不在本仓库；本文中的 `tests/test_batched.py` 和 `tests/test_batched_dit.py` 也属于历史验证，未随本仓库发布。
 
 `amphionlive1.batched_server` 是在一张卡上同时服务多路独立全双工会话的服务端。它和单会话的
 `amphionlive1.server` 共用模型代码和 WebSocket 协议，客户端（AmphionLive `amphionlive-1` provider、手机网页）
@@ -59,20 +59,29 @@ TalkerPool（K 个进程，可放在其他 GPU）◀── 按会话路由的消
 新增（客户端看不到，除非主动请求）：
 
 - 满载时新连接收到 `{"type": "error", "message": "server full"}` 后被关闭（单会话版本是 "another session is running"）。
-- `GET /healthz`：预热完成后 200，否则 503。
+- `GET /healthz`：预热完成且录音存储检查通过时返回 200，否则返回 503。未启用录音时无需检查存储。
 - `GET /status`：JSON，网关 `auth_gateway.py` 的 `parse_worker_status` 可直接读取：
   `active_sessions`、`capacity`、`speaking`、`frame_ms_p50/p99`、`input_lag_ms_p50/p99`、`rows_per_step_mean`、
   `encoder_ms_p50/p99`、`host_ms_p50/p99`、`refused`、`closed_with_error`、`talker`（每进程会话数、存活、收音频延迟）。
 
 `stats` 中的 `frame_ms_*` 是该会话所在批处理步的耗时；`input_lag_ms` 是凑齐该帧的音频包到达到该帧算完的时间。
 
-不支持的：`--record-dir` 录音（多人时默认关闭，见多会话方案）；`--talker inline`。
+录音默认关闭。先创建可写目录，再用 `--record-dir PATH` 指向它。每通电话会单独保存（见第 7 节）。磁盘剩余空间低于
+`--record-min-free-gb`（默认 100 GB）或目录无法写入时，服务端会拒绝新会话并返回 `recording_unavailable`。
+加 `--record-stereo` 可另存立体声混音。
+
+切换 Hugging Face 权重时，向服务进程发送 `SIGUSR2` 可停止接收新会话。等现有通话结束后，用新权重重启服务。
+[热切换](../../../model_serving/amphionlive1/hot_swap.py)（`--swap-file` 和 `SIGUSR1`）只适用于兼容的原生完整 Thinker 权重。
+前端契约必须一致，启用 Talker 时还需用 `.receipt.json` 中的 SHA-256 确认 `bridge.pt` 和 `dots_core.pt` 未变。
 
 ## 3. 参数
 
+按照[部署指南](../../../model_serving/README.md#quick-start)准备环境和模型，在 `model_serving/` 下运行。
+将 `CKPT` 换成权重目录，`CFG` 换成模型配置文件。以下为同卡示例。
+
 ```bash
 python -m amphionlive1.batched_server --checkpoint CKPT --config CFG --host 127.0.0.1 --port 8767 \
-  --max-sessions 32 --max-slots 8192 --talker-procs 2 --talker-device cuda
+  --max-sessions 32 --max-slots 8192 --talker-procs 1 --talker-mode thread --talker-device cuda
 ```
 
 解码与轮次参数不用传：默认值就是 AmphionLive-1.0 发布设置（见 `model_serving/README.md` 的 Settings）。
@@ -81,7 +90,8 @@ python -m amphionlive1.batched_server --checkpoint CKPT --config CFG --host 127.
 | --- | --- | --- |
 | `--max-sessions` | 32 | 同时在线上限（Thinker 缓存行数）。显存：每行 `max-slots × 32 KiB` + 48 MiB。 |
 | `--max-slots` | 16384 | 每会话 Thinker 缓存槽位（每 80 ms 一个，加提示词、插入、工具调用）；8192 约 10.5 分钟。 |
-| `--talker-procs` | 2 | talker 进程数（每个约 13 GB）。0 = 不说话（只测听的一侧）。同卡时不要超过 1。 |
+| `--talker-procs` | 2 | Talker 实例数。设为 0 可只测听的一侧。与 Thinker 同卡时建议设为 1。 |
+| `--talker-mode` | `thread` | 同卡时使用线程和低优先级 CUDA 流。独立 GPU 可用 `process`。 |
 | `--max-backlog-frames` | 125 | 过载保护：积压最多的会话超过该帧数时被关闭（0 关闭此功能）。 |
 | `--talker-device` | cuda | talker 所在 GPU，可设为另一张卡，例如 `cuda:1`。 |
 | `--vocoder` | cached | `cached`：逐层缓存流式声码器；`windowed`：dots 原实现。 |
@@ -210,7 +220,7 @@ python -m amphionlive1.batched_server --checkpoint CKPT --config CFG --host 127.
   会挤占 Thinker，只应在 talker 单独放卡时使用。
 - dots 长回复超过 64 patch 时有一次约 0.6 s 的分桶增长停顿（单会话版本同样存在）。
 - 多路时 token 与单路可能在打平处不同（bf16 批处理数值），不影响行为但不能逐 token 复现单会话结果。
-- 录音（`--record-dir`，默认关）：见 `amphionlive1/recording.py`。每通电话一个文件夹，名字用网关在 `session.start` 里给的 `record_id`，网关把它那一侧的记录（用户、客户端、结束原因、文字记录）写成同一文件夹里的 `gateway.json`；`meta.json` 的 `t0` 与网关时间同一时钟，`events.jsonl` 的 `t`、`frames.jsonl` 的 `f`（×80 ms）都能对到 `user_16k.wav`。原始流边录边写盘，结束时在线程池里转成 WAV；默认不写可重算的 `stereo_48k.wav`（`--record-stereo`）；剩余空间低于 `--record-min-free-gb`（默认 100）时不再开新录音。
+- 录音（`--record-dir`，默认关）：见 `amphionlive1/recording.py`。每通电话一个文件夹，名字用网关在 `session.start` 里给的 `record_id`，网关把它那一侧的记录（用户、客户端、结束原因、文字记录）写成同一文件夹里的 `gateway.json`；`meta.json` 的 `t0` 与网关时间同一时钟，`events.jsonl` 的 `t`、`frames.jsonl` 的 `f`（×80 ms）都能对到 `user_16k.wav`。原始流边录边写盘，结束时在线程池里转成 WAV；默认不写可重算的 `stereo_48k.wav`（`--record-stereo`）；启用录音后，存储不可用时新通话会被拒绝。
 - 编码器和 Thinker 步在同一线程顺序执行；60 路以上需要更多卡（多 worker 由网关分配）。
 
 ## 8. 下一步设计

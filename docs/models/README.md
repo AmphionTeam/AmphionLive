@@ -23,11 +23,14 @@ Realtime events and audio formats; an OpenAI-compatible text chat API alone is i
 See [voice frontends](../user-guide/voice-frontends.md) for configuration recipes and
 [configuration](../reference/configuration.md) for endpoint, model and authentication options.
 
-## AmphionLive-V1
+<a id="amphionlive-v1"></a>
 
-Our own full-duplex speech model (amphionlive-1): it listens while it speaks, takes
-barge-in from the audio itself, and hands coding work to the agent with a trained
-`delegate` tool. You serve it yourself from `model_serving/`. Its training code for AmphionLive-V1 will be published on a dedicated training branch of this repository (in preparation).
+## AmphionLive-1.0
+
+AmphionLive-1.0 listens while it speaks. Use `amphionlive-1` to delegate coding work
+or `amphionlive-1-qa` for voice Q&A. Choose a [released checkpoint](../../README.md#models)
+and run the native server on a GPU or use an [MLX bundle on Apple silicon](../../mac/README.md#quick-start).
+The [SGLang-Omni exporter](amphionlive1/sglang-omni.md) takes native training checkpoints.
 
 | Read | For |
 | --- | --- |

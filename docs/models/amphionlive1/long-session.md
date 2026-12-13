@@ -1,6 +1,6 @@
 # 长会话续接与用户语音转写
 
-> 文中提到的 `tools/` 基准与检查脚本随基准一起在 EmiliaDuplex 中维护，不在本仓库；测量结果保留作参考。
+> 文中提到的 `tools/` 基准与检查脚本随基准一起在 EmiliaDuplex 中维护，不在本仓库；文中的 `docs/bench/long/` 原始记录和旧版 `tests/` 用例也未随本仓库发布。
 
 分支 `feat/long-session`（基于 `feat/batched-engine`）。两件事：
 
@@ -179,7 +179,7 @@
 | `user.text` | 实现，第 4 节的历史验证包含用户字幕 | 实现，历史验证各覆盖一轮中英文转写 |
 | `session.continued` | 实现，第 4 节有 GPU 实测 | 实现（`SingleLongSession`），覆盖 CPU 测试 |
 | Talker 子进程随父进程退出 | `TalkerPool` 检查父进程并使用 Linux 父进程死亡信号 | `ProcessTalker` 使用父进程死亡信号和空闲检查。历史 CPU 测试中父进程被 SIGKILL 后子进程在 3 秒内退出 |
-| 录音（`--record-dir`） | 不支持（原本就不支持） | 事件会写进 events.jsonl；frames.jsonl 的 trace 跨续接继续 |
+| 录音（`--record-dir`） | 默认关闭。指定目录后按通话保存，详见[批处理引擎](batched-engine.md)。 | 默认写入 `runs/recordings/`。传 `--record-dir ''` 可关闭。 |
 
 - 如果客户端或网关限制通话时长，请将它与 `--max-slots` 和续接阈值一起配置，使会话有时间触发续接。
 - 默认参数：`--user-asr` 关，服务不加载 RNNT 转写头；`--continuation` **默认关**（鉴于第 4 节的质量结论；关闭时行为与之前一样：
@@ -193,11 +193,17 @@
 | `amphionlive1/long_session.py` | 会话记录、上下文构建、切换策略、批处理钩子 `BatchedLongSessions`、单会话 `SingleLongSession`、命令行参数 |
 | `amphionlive1/batched_engine.py` | 钩子 6 处（`self.long`：admit、编码后、插入、预填充前、关闭、`/status` 的 `long` 字段） |
 | `amphionlive1/batched_server.py`、`server.py` | 参数与构建；协议文档 |
-| `tests/test_user_asr.py`、`tests/test_long_session.py` | CPU 测试（`CUDA_VISIBLE_DEVICES= python -m unittest tests.test_user_asr tests.test_long_session tests.test_batched`，18 项） |
+| `tests/test_user_asr.py`、`tests/test_long_session.py`、`tests/test_batched.py` | 历史 CPU 验证（18 项） |
 | `tools/eval_user_asr.py` | 转写准确率与耗时 |
 | `tools/long_session_check.py` | 端到端长通话检查 |
 | `docs/bench/long/` | 本文数字的原始记录 |
 
-新参数（两个服务端相同）：`--user-asr/--no-user-asr`、`--asr-language auto`、`--asr-final-ms 800`、
+在本仓库根目录检查服务端参数和录音逻辑（不含历史长通话实验）：
+
+```bash
+python -m pytest -q model_serving/tests/test_server_flags.py model_serving/tests/test_recording.py
+```
+
+服务端参数：`--user-asr/--no-user-asr`、`--asr-language auto`、`--asr-final-ms 800`、
 `--continuation/--no-continuation`（默认关）、`--continue-at 0.9`、`--continue-format typed|turns|system|none`、`--continue-trim`、`--continue-method reopen|evict`、`--evict-window`、`--allow-long-overrides`（仅批处理，实验用）、`--continue-budget 2000`。
 `/status` 新增 `long: {continued, user_asr_ms_p50, user_asr_ms_p99}`。

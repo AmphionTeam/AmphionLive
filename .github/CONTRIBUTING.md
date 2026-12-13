@@ -65,7 +65,7 @@ python -m pytest model_serving/tests   # in the model's environment, or any Pyth
 
 - **Tests** for new logic, where [testing.md](../docs/contributing/testing.md#where-tests-go)
   says; a bug fix adds a test that fails without it.
-- **Both halves of the AmphionLive-V1 contract** when it changes: `model_serving/config/` and
+- **Both halves of the AmphionLive-1.0 contract** when it changes: `model_serving/config/` and
   `harness/provider/amphionlive1` in the same pull request.
 - **The touch points for a new host** in [hosts.md](../docs/architecture/hosts.md).
 - **The feature matrix**: a feature added, removed or changed in any host updates
@@ -82,12 +82,12 @@ python -m pytest model_serving/tests   # in the model's environment, or any Pyth
 | --- | --- |
 | Orchestration every host and frontend shares: the task slot, pacing, approvals, typed input, notices | core, `harness/core` |
 | `/live` behavior shared by Pi, Claude Code and Codex CLI | controller, `harness/controller` |
-| How one voice model is reached or how it words a notice | its frontend, `harness/provider/*`; cloud instructions in `harness/core/src/prompt.ts`; AmphionLive-V1 wording in its trained contract first |
+| How one voice model is reached or how it words a notice | its frontend, `harness/provider/*`; cloud instructions in `harness/core/src/prompt.ts`; AmphionLive-1.0 wording in its trained contract first |
 | Translating one host's events or UI | that host's adapter, `harness/hosts/*` |
 | Recording sessions and exporting them | `harness/recording` |
-| Serving AmphionLive-V1: the engine, batching, long calls, server-side conversation handling | `model_serving/` |
+| Serving AmphionLive-1.0: the engine, batching, long calls, server-side conversation handling | `model_serving/` |
 | Training data and benchmarks | EmiliaDuplex, not this repository |
-| Code for one business customer, model behavior AmphionLive-V1 was not trained on, hosted features loaded at startup, server addresses or credentials | nowhere in main |
+| Code for one business customer, model behavior AmphionLive-1.0 was not trained on, hosted features loaded at startup, server addresses or credentials | nowhere in main |
 
 A new seam or optional capability names its second implementation, and the harness never
 modifies a host itself ([layering rules](../docs/contributing/code-review.md#layering)).

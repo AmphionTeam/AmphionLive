@@ -221,9 +221,9 @@ JSON array of one-line strings:
 ["Prefers pnpm over npm", "The staging branch is called next"]
 ```
 
-- Only FlexiSLM in delegation mode, the one frontend with a memory tool, loads and saves
-  memories: it gets the list at each voice start and adds or removes an entry when you ask
-  ([voice.md](../user-guide/voice.md#saved-memories)).
+- `amphionlive-1` loads the list when a delegation session starts. To let the model add
+  or remove entries by voice, enable `--memory-tool` on the native server. It is off
+  by default. See [saved memories](../user-guide/voice.md#saved-memories).
 - You can edit it by hand: each entry is read as one line with single spaces, empty and
   duplicate entries are dropped, and a byte-order mark is accepted. A file that is not a
   JSON array of strings does not stop voice: the session starts without memories, and a
@@ -243,7 +243,7 @@ Set these in the environment the host starts with. In Codex CLI, only the
 | `AMPHIONLIVE_CONFIG` | unset: the [lookup order](#config-files-and-lookup-order) | all | The config file to use; it must exist when voice starts. Also the user config: remembered switches and `draft.model` are read there, `memories.json` sits beside it, and `/live config` edits it |
 | `AMPHIONLIVE_TRUST_PROJECT_CONFIG` | unset | all | `1` lets a project `.amphionlive.json` set endpoint fields, and a `.env` in the working directory set `AMPHIONLIVE_REALTIME_BASE_URL`. Real environment only |
 | `AMPHIONLIVE_REALTIME_API_KEY` | unset | all | The key when `frontend.apiKeyEnv` is unset; `/live config apiKey` saves under this name. FlexiSLM sends it as a Bearer token when set |
-| `AMPHIONLIVE_DECISION_TRANSPORT` | unset: no decider | all | Who may re-route an AmphionLive-V1 (V5.1) `delegate` while a task runs. Unset, every such call is the literal steer the model was trained for. `openai`: an OpenAI-compatible chat endpoint, such as a self-hosted open model. `jev`: OpenRouter System One. Read from the shell or from `~/.config/amphionlive/.env` |
+| `AMPHIONLIVE_DECISION_TRANSPORT` | unset: no decider | all | Who may re-route an AmphionLive-1.0 (V5.1) `delegate` while a task runs. Unset, every such call is the literal steer the model was trained for. `openai`: an OpenAI-compatible chat endpoint, such as a self-hosted open model. `jev`: OpenRouter System One. Read from the shell or from `~/.config/amphionlive/.env` |
 | `AMPHIONLIVE_DECISION_URL` | `openai`: required; `jev`: `https://openrouter.ai/api/v1/systemone` | all | For `openai`, the `/v1` base URL (`/chat/completions` is added). For `jev`, a direct call that answers "Request path cannot be relayed", or does not answer, is retried once through `HTTPS_PROXY` or the macOS system proxy |
 | `AMPHIONLIVE_DECISION_MODEL` | `openai`: required; `jev`: `typesafe/jev-1.14` | all | The decision model's name on that endpoint |
 | `AMPHIONLIVE_DECISION_API_KEY` | unset | all | Sent as a Bearer token. For `jev` it is required, with `OPENROUTER_API_KEY` as the fallback. Put it in `~/.config/amphionlive/.env`, not in `config.json`; a shell export wins over the file |

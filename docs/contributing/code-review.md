@@ -54,7 +54,7 @@ approval.
 - [ ] A contract change in `harness/core/src/types.ts` updates every implementation in the
   same pull request: every adapter for `HarnessAdapter`; every frontend for
   `RealtimeProvider`.
-- [ ] A change to the AmphionLive-V1 contract changes `model_serving/config/` and
+- [ ] A change to the AmphionLive-1.0 contract changes `model_serving/config/` and
   `harness/provider/amphionlive1` together, and `tests/amphionlive1-contract.test.ts` passes.
 - [ ] A new host covers every touch point in [hosts.md](../architecture/hosts.md).
 - [ ] Every callback a host calls catches its own failures; each `catch` reports, falls back
@@ -74,7 +74,7 @@ Ask in this order:
 | How one voice model is reached, or how it words a notice | the frontend: `harness/provider/codex`, `harness/provider/realtime`, `harness/provider/amphionlive1/src` | Cloud and FlexiSLM wording rules in [Model-facing behavior](#model-facing-behavior) |
 | Translating one host's events or UI | that host's adapter (`harness/hosts/*`) | Text shared by hosts is not copied again; the four copies of `VOICE_AGENT_GUIDANCE` change together ([which](../architecture/voice-interaction.md#what-each-prompt-is-for)) |
 | Recording sessions and exporting them | `harness/recording` | Its root loads only on demand (`/live start`, `/live export`); hosts load only its startup-safe subpaths |
-| Serving AmphionLive-V1 | `model_serving/` | Changes to what a session is told change the contract on both sides |
+| Serving AmphionLive-1.0 | `model_serving/` | Changes to what a session is told change the contract on both sides |
 | Training data and benchmarks | EmiliaDuplex | Not in this repository |
 | Something for one business customer, model-facing behavior the training data lacks, a hosted feature loaded at host startup, or server addresses, credentials or account IDs | nowhere in main | Its own repository or deployment |
 

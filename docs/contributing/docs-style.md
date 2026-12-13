@@ -67,7 +67,7 @@ Use the canonical terms in [glossary.md](../glossary.md).
 | core, controller, adapter, lab, sidecar | orchestration layer, native module |
 | task; steer, interrupt, cancel | job |
 | notice (`FrontendNotice`) | event, when a notice is meant |
-| DSH, Codex CLI, ChatGPT voice login, FlexiSLM | Dsh; Codex alone for the host; Codex voice; AmphionLive-V1 |
+| DSH, Codex CLI, ChatGPT voice login, AmphionLive-1.0 | Dsh; Codex alone for the host; Codex voice; AmphionLive-V1 |
 
 Name packages by npm name in prose (`@amphionlive/core`) and by folder in file tables
 (`harness/core`).

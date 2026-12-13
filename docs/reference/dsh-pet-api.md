@@ -219,8 +219,8 @@ animation it was given.
 `linkDshPet` owns the binding it is given: it returns `{done, dispose}`, where `dispose()`
 also disposes the binding, and `done` rejects on a stream, transport or dsh-pet error. It
 adds no menu entries, never starts voice, and does not change the pet's configuration.
-Maintainers check it against an isolated upstream dsh-pet with
-`node scripts/dsh-pet-link-probe.mjs <base-url>` after `pnpm build`.
+To check the [integration](../../harness/hosts/dsh/src/dsh-pet-link.ts) against a test pet,
+compare the ID from `onAccepted` with the pet's `/playback/<playbackId>` response.
 
 ## Versioning
 

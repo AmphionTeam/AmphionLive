@@ -104,8 +104,10 @@ docker build -f model_serving/hosted/Dockerfile \
 
 切换到 `legacy` 前，请先启用用户 ASR。
 
+在仓库根目录运行会话测试：
+
 ```bash
-python3 -m unittest discover -s tests -p test_conversation.py -q
+python -m pytest -q model_serving/tests/test_conversation.py
 ```
 
 ## 2026-11-09 查询与口播更新

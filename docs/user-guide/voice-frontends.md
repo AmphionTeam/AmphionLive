@@ -20,7 +20,7 @@ applies to the next session without restarting the host.
 | OpenAI Realtime (`gpt-realtime-2.1-mini` unless you name another) | `provider` `openai-realtime`, `protocol` `openai-realtime` | WebRTC, or raw PCM over WebSocket | API key |
 | Azure OpenAI Realtime | `protocol` `azure-openai-realtime` | WebRTC, or raw PCM over WebSocket | API key, usually in an `api-key` header |
 | Qwen Audio Realtime (DashScope) | `protocol` `qwen-audio-realtime` | Raw PCM over WebSocket: 16 kHz up, 24 kHz down | API key |
-| FlexiSLM (lab) | `provider` `amphionlive-1` or `amphionlive-1-qa` | Its own raw PCM WebSocket: 16 kHz up, 48 kHz down | None |
+| AmphionLive-1.0 (FlexiSLM) | `provider` `amphionlive-1` or `amphionlive-1-qa` | Its own raw PCM WebSocket: 16 kHz up, 48 kHz down | None |
 
 ## Check which voice model is active
 
@@ -172,17 +172,22 @@ tries WebRTC call setup at `baseUrl` (by default OpenAI's). `/live status` then 
 `qwen-audio-realtime · qwen-websocket` and the URL. Qwen's audio format and headers are in
 [architecture/frontends.md](../architecture/frontends.md#openai-realtime).
 
-### FlexiSLM (lab)
+<a id="flexislm-lab"></a>
 
-FlexiSLM is the team's full-duplex research voice model, trained for AmphionLive. Its server,
-`flexislm_serve`, and its weights are not in this repository and there is no public
-endpoint, so you need access to a GPU machine that runs it, in practice as a team member
-([access](../recording/README.md#access)). For a server that listens only on that machine's
-loopback interface, forward its port and point `websocketUrl` at the local end:
+### AmphionLive-1.0
+
+The [GPU quick start](../../model_serving/README.md#quick-start) covers the model download
+and the server in `model_serving/`. For local inference on Apple silicon, see the
+[Mac guide](../../mac/README.md#quick-start). Some client messages call the model FlexiSLM.
+
+For the native GPU server, use `ws://127.0.0.1:8765`. If it runs on another machine,
+forward its port first. Replace `user@gpu-host` with your SSH destination.
 
 ```bash
-ssh -N -L 8765:127.0.0.1:8765 <gpu-host>
+ssh -N -L 8765:127.0.0.1:8765 user@gpu-host
 ```
+
+Set `frontend.websocketUrl` to the local end of the connection.
 
 ```json
 {
