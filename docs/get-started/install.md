@@ -1,19 +1,17 @@
 # Install the published packages
 
-Install the published AmphionLive 0.2.3 into Pi, Claude Code, Codex CLI or DSH, with nothing
-to build, and start a first voice session.
+Install AmphionLive 1.0.0 into Pi, Claude Code, Codex CLI or DSH. Install the host
+separately. All four plugins and three audio sidecars are public on GitHub Packages.
 
-The packages, all at version 0.2.3, are private: they install for people with access to the
-AmphionLive repository. Each loads into the host you already have and does not include or
-replace it. Changes on `main` after 0.2.3 need a [source install](from-source.md),
-which `./scripts/install.sh` runs for you ([Install with the script](from-source.md#install-with-the-script));
-failed checks are in [troubleshooting.md](troubleshooting.md). Where npm, GitHub or Hugging Face
-is slow or blocked, [mirrors.md](mirrors.md) lists mirrors and what each one can and cannot
-replace: the private `@amphionteam` packages always come from GitHub Packages.
+GitHub's [npm registry](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages)
+requires authentication even for public packages. [Configure npm](#1-let-npm-read-the-scope)
+once, or [build from source](from-source.md) without a registry token. See
+[troubleshooting](troubleshooting.md) for install errors and [mirrors](mirrors.md)
+for slow downloads.
 
-The new config paths and environment variable names are available in source installs
-of this revision. For the published packages, follow the
-[configuration reference for v0.2.3](https://github.com/AmphionTeam/AmphionLive/blob/v0.2.3/docs/reference/configuration.md).
+Version 1.0.0 uses `~/.config/amphionlive/` and `AMPHIONLIVE_` environment variables.
+Existing installations can keep their previous settings. See the
+[configuration lookup order](../reference/configuration.md#config-files-and-lookup-order).
 
 | Host | Package | How it loads |
 | --- | --- | --- |
@@ -24,32 +22,10 @@ of this revision. For the published packages, follow the
 
 ## What 0.1.0 does not have
 
-The rest of the docs describe `main`. 0.2.3 and a source install have these; an install
-still on 0.1.0 does not, until you [update it](#update-and-uninstall):
-
-- Codex CLI support: `@amphionteam/amphionlive-codex` is published from 0.2.2.
-- Draft mode (`/live draft`) in Pi and Claude Code, and saved memories (`memories.json`)
-  for a voice frontend with a memory tool.
-- The shared `/live` controller: Pi and Claude Code each carry their own copy, Claude Code
-  starts AmphionLive's host process with every session instead of on the first `/live`, and a
-  host that fails to start says only "the voice host is not running".
-- Spoken stop phrases ("Cancel that. Stop.", `算了，别做了`) that reliably stop the task with
-  the ChatGPT voice login.
-- Full failure reasons: 0.1.0 cuts them at 120 characters, so a fix at the end can be lost.
-  Claude Code shows long notices as a narrow toast instead of a chat line.
-- The right sign-in hint: Claude Code's "login is required" suggests a plain `codex login`,
-  which can keep the login in the OS keyring, where AmphionLive cannot read it; sign in as in
-  [step 3](#3-sign-in-for-voice) instead.
-- `/live notify off` leaves push-to-talk on even when `/live notify on` turned it on.
-- A bare `/live text` is an unknown action instead of reporting the state; `/live stop`
-  says nothing while voice is off; `/live devices` does nothing while voice is on instead
-  of saying to stop voice first; the device list does not mark PulseAudio monitor sources.
-- DSH does not download the desktop pet's Electron runtime ([step 4](#dsh) has the
-  command). An invalid push-to-talk key stops the DSH plugin from loading. Use an uppercase
-  `F1` to `F12`.
-- A user config holding `draft` or `switches.draft` (written by a source install) stops
-  voice with `Unknown AmphionLive configuration field: draft` or
-  `Unknown configuration field: switches.draft`; remove those keys.
+If you still use 0.1.0, [update the plugin](#update-and-uninstall) before using
+Codex CLI, draft mode or saved memories. The old release can reject `draft`
+or `switches.draft` in your config and needs a manual Electron download for DSH.
+The four plugins and three platform packages share one version starting with 0.2.2.
 
 ## 1. Let npm read the scope
 
@@ -62,8 +38,9 @@ Create a classic GitHub personal access token with the `read:packages` scope (**
 //npm.pkg.github.com/:_authToken=<your token>
 ```
 
-Check: `npm view @amphionteam/amphionlive-pi version` prints `0.2.3`, not `E401` or `E404`
-([what those mean](troubleshooting.md#install)).
+Run `npm view @amphionteam/amphionlive-pi version` to check registry access.
+It prints the latest version. See [install errors](troubleshooting.md#install)
+if you get `E401` or `E404`.
 
 ## 2. Check the requirements
 
@@ -209,7 +186,7 @@ command is inside the app; a `dsh` that DSH put on your `PATH` works the same:
 
 ```bash
 DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
-"$DSH" plugin --profile desktop add "amphionlive-dsh@npm:@amphionteam/amphionlive-dsh@^0.2.3"
+"$DSH" plugin --profile desktop add "amphionlive-dsh@npm:@amphionteam/amphionlive-dsh@^1.0.0"
 ```
 
 Keep the name `amphionlive-dsh`: the profile loads the bundle by that name. Then quit DSH
@@ -222,7 +199,7 @@ default desktop profile. Keep every existing dependency, bundle and setting, and
 
 ```json
 {
-  "dependencies": {"amphionlive-dsh": "npm:@amphionteam/amphionlive-dsh@^0.2.3"},
+  "dependencies": {"amphionlive-dsh": "npm:@amphionteam/amphionlive-dsh@^1.0.0"},
   "dsh": {"profile": {"bundles": ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app", "amphionlive-dsh"]}}
 }
 ```
@@ -234,7 +211,7 @@ lists the package under its own name, not the alias):
 
 ```bash
 PROFILE="$HOME/.dsh/profiles/desktop"   # or your profile's folder
-pnpm --dir "$PROFILE" list @amphionteam/amphionlive-dsh --depth 0   # lists @amphionteam/amphionlive-dsh 0.2.3
+pnpm --dir "$PROFILE" list amphionlive-dsh --depth 0   # check the version installed under the alias
 ```
 
 The desktop pet runs on Electron. From 0.2.2, the pet's first start downloads Electron's
@@ -283,25 +260,26 @@ AmphionLive interrupts itself.
 `/live devices` picks your microphone and speaker; Pi keeps the choice until it restarts.
 In DSH, opening a conversation brings up the pet and a microphone button in the message box.
 Then say "What files are in this folder?" You hear a short answer while the coding agent
-does the work on screen. DSH's pet right-click menu and voice window are in Chinese; the
-[DSH page](hosts/dsh.md) explains them.
+does the work on screen. The [DSH pet menu and voice window](hosts/dsh.md) follow the
+AmphionLive interface language (English or Chinese).
 
 ## Update and uninstall
 
-Version 0.2.2 uses the AmphionLive package and plugin names. If you installed an
-earlier release, remove its plugin registration in your host before installing the
-AmphionLive package in step 4. For Codex CLI, review the new plugin’s hooks when
-prompted. Your settings and recordings use the same storage locations.
+If you installed a release before 0.2.2, remove its old plugin registration in
+your host before installing the AmphionLive package in step 4. For Codex CLI,
+review the new plugin’s hooks when prompted.
 
 | Host | Update, then restart | Uninstall |
 | --- | --- | --- |
 | Pi | `pi update npm:@amphionteam/amphionlive-pi` (a plain `pi update` updates Pi itself); restart Pi | `pi remove npm:@amphionteam/amphionlive-pi` |
-| Claude Code | `npm update -g @amphionteam/amphionlive-claude`; restart Claude Code | `npm uninstall -g @amphionteam/amphionlive-claude`, and stop passing `--plugin-dir` (or unset `CLAUDE_CODE_PLUGIN_DIRS`) |
-| Codex CLI | `npm update -g @amphionteam/amphionlive-codex`, then `amphionlive-codex install` so Codex CLI copies the new plugin files; start a new session | `amphionlive-codex uninstall`, then `codex plugin marketplace remove amphionlive` and `npm uninstall -g @amphionteam/amphionlive-codex` |
-| DSH | `"$DSH" plugin --profile desktop add "amphionlive-dsh@npm:@amphionteam/amphionlive-dsh@^$(npm view @amphionteam/amphionlive-dsh version)"` (`$DSH` as in [DSH](#dsh); an update inside `^0.2.3` would not reach a new minor version), then quit DSH fully and reopen it | `"$DSH" plugin --profile desktop remove amphionlive-dsh`, which also takes it out of `dsh.profile.bundles`, then restart DSH |
+| Claude Code | `npm install -g @amphionteam/amphionlive-claude@latest`; restart Claude Code | `npm uninstall -g @amphionteam/amphionlive-claude`, and stop passing `--plugin-dir` (or unset `CLAUDE_CODE_PLUGIN_DIRS`) |
+| Codex CLI | `npm install -g @amphionteam/amphionlive-codex@latest`, then `amphionlive-codex install` so Codex CLI copies the new plugin files; start a new session | `amphionlive-codex uninstall`, then `codex plugin marketplace remove amphionlive` and `npm uninstall -g @amphionteam/amphionlive-codex` |
+| DSH | `"$DSH" plugin --profile desktop add "amphionlive-dsh@npm:@amphionteam/amphionlive-dsh@^$(npm view @amphionteam/amphionlive-dsh version)"` (`$DSH` as in [DSH](#dsh)), then quit DSH fully and reopen it | `"$DSH" plugin --profile desktop remove amphionlive-dsh`, which also takes it out of `dsh.profile.bundles`, then restart DSH |
 
-`npm view @amphionteam/amphionlive-pi version` prints the newest published version; a DSH
-profile on `^0.1.0` needs the `add` above to reach 0.2.3. After an uninstall,
+For DSH, use the `add` command above to move from a 0.x dependency range to 1.x.
+A plain `pnpm update` stays within the old range.
+
+After an uninstall,
 `pi list` no longer lists amphionlive-pi, `npm ls -g --depth 0` no longer lists
 `@amphionteam/amphionlive-claude` or `@amphionteam/amphionlive-codex`, and `codex plugin list`
 no longer lists `amphionlive-codex@amphionlive`. Settings, recordings, exports and logs stay;

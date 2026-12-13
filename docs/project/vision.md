@@ -21,7 +21,7 @@ It has two product lines that share one core:
 | For | Developers who work with a coding agent | Teams and companies that run their own agents |
 | What | Talk to the coding agent you already use | Make any agent harness reachable and drivable by voice, as a service |
 | Shape | One plugin per host: Pi, Claude Code, Codex CLI and DSH (the DeepSeek Harness desktop app), running on the user's machine | A hosted voice service in front (FlexiSLM or a cloud voice model, with sign-in) and an executor beside the customer's harness, with AmphionLive's core in between |
-| Status | In `main`; v0.2.3 published for Pi, Claude Code, Codex CLI and DSH | Prototyped on branches: the hosted FlexiSLM gateway and mobile web client, and remote delegation; the open voice API is proposed ([design/voice-platform.md](../design/voice-platform.md)) |
+| Status | [Published packages](../get-started/install.md) for Pi, Claude Code, Codex CLI and DSH | Prototyped on branches: the hosted FlexiSLM gateway and mobile web client, and remote delegation; the open voice API is proposed ([design/voice-platform.md](../design/voice-platform.md)) |
 
 ## How the two lines relate
 
@@ -101,7 +101,7 @@ It has two product lines that share one core:
 
 The split keeps research-only code out of what every coding user installs and loads
 ([why](decisions.md#2026-10-24-research-code-moves-to-the-lab-package)). Recorded AmphionLive
-sessions become AmphionLive-V1's training data. Training data and benchmarks live in
+sessions become AmphionLive-1.0's training data. Training data and benchmarks live in
 EmiliaDuplex; AmphionLive does not start a benchmark from CI or a pull request. Recording
 and data governance are in [recording/README.md](../recording/README.md).
 

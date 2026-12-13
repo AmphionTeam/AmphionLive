@@ -691,7 +691,7 @@ describe('control.mjs', () => {
       const after = manifest();
       expect(after.dependencies).toEqual({
         '@deepseek-ai/dsh-base': '^0.2.0',
-        'amphionlive-dsh': 'npm:@amphionteam/amphionlive-dsh@^0.1.0',
+        'amphionlive-dsh': 'npm:@amphionteam/amphionlive-dsh@^1.0.0',
       });
       expect(after.dsh.profile).toEqual({
         bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', 'amphionlive-dsh'],

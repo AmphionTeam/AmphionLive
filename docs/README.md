@@ -10,23 +10,25 @@ the same pull request.
 
 | Read | For |
 | --- | --- |
-| [get-started/install.md](get-started/install.md) | Installing the published 0.2.3 for Pi, Claude Code, Codex CLI and DSH, what 0.1.0 lacks, signing in, checking audio, updating, removing |
+| [get-started/install.md](get-started/install.md) | Installing published packages for Pi, Claude Code, Codex CLI and DSH, what 0.1.0 lacks, signing in, checking audio, updating, removing |
 | [get-started/from-source.md](get-started/from-source.md) | Building from source for any host (the only route for Codex CLI), with a prompt that lets a coding agent do the setup |
 | [get-started/troubleshooting.md](get-started/troubleshooting.md) | Symptoms and fixes, and the diagnostic log |
 | [get-started/hosts/pi.md](get-started/hosts/pi.md) | Pi: install, commands, the status line, files, limitations |
 | [get-started/hosts/claude-code.md](get-started/hosts/claude-code.md) | Claude Code: the plugin, `/live`, the status line above the prompt, files, limitations |
 | [get-started/hosts/codex-cli.md](get-started/hosts/codex-cli.md) | Codex CLI: the plugin, its hooks and the `$live` skill, files, limitations |
 | [get-started/hosts/dsh.md](get-started/hosts/dsh.md) | DSH: the desktop pet and voice window, push-to-talk, files, limitations |
-| [get-started/hosts/web.md](get-started/hosts/web.md) | The browser client: Q&A with AmphionLive-V1 from a laptop or phone, no install |
+| [get-started/hosts/web.md](get-started/hosts/web.md) | Browser Q&A and local delegation to Pi or Codex CLI |
 | [user-guide/voice.md](user-guide/voice.md) | Talking to AmphionLive: delegation, steering, stopping, approvals, progress notes, barge-in, typed input, memories, privacy and cost |
 | [user-guide/switches.md](user-guide/switches.md) | Push-to-talk, draft mode, agent notices and every other switch, with per-host differences |
 | [user-guide/features.md](user-guide/features.md) | What each host supports, feature by feature |
-| [user-guide/voice-frontends.md](user-guide/voice-frontends.md) | Choosing the voice model: ChatGPT voice login, OpenAI, Azure OpenAI, Qwen, AmphionLive-V1 |
-| [models/README.md](models/README.md) | The voice models side by side: AmphionLive-V1 and the open realtime APIs, adding a model |
+| [user-guide/voice-frontends.md](user-guide/voice-frontends.md) | Choosing the voice model: ChatGPT voice login, OpenAI, Azure OpenAI, Qwen, AmphionLive-1.0 |
+| [models/README.md](models/README.md) | The voice models side by side: AmphionLive-1.0 and the open realtime APIs, adding a model |
 | [reference/configuration.md](reference/configuration.md) | Config files and lookup order, every key, variable and default, and where each host stores data |
 | [glossary.md](glossary.md) | Every term these docs use, with its name in the code |
 
-## Serve AmphionLive-V1
+<a id="serve-amphionlive-v1"></a>
+
+## Serve AmphionLive-1.0
 
 | Read | For |
 | --- | --- |
@@ -45,7 +47,7 @@ the same pull request.
 | [architecture/controller.md](architecture/controller.md) | What `/live` does in Pi, Claude Code and Codex CLI, `HostShell`, adding an action |
 | [architecture/hosts.md](architecture/hosts.md) | The `HarnessAdapter` contract, how each host meets it, adding a host |
 | [architecture/voice-interaction.md](architecture/voice-interaction.md) | How the voice model and the coding agent hand work to each other |
-| [architecture/frontends.md](architecture/frontends.md) | Frontend contracts, the cloud frontends, the AmphionLive-V1 runtime, writing a frontend |
+| [architecture/frontends.md](architecture/frontends.md) | Frontend contracts, the cloud frontends, the AmphionLive-1.0 runtime, writing a frontend |
 | [research/README.md](research/README.md) | Doing research on AmphionLive: where harness and model work goes, seams to start from, sending it back |
 | [architecture/audio-engine.md](architecture/audio-engine.md) | The Rust audio sidecar: IPC, the audio pipeline, echo cancellation, transports |
 | [reference/dsh-pet-api.md](reference/dsh-pet-api.md) | The experimental DSH pet API (version 1) for your own desktop pet |

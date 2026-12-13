@@ -13,7 +13,7 @@ hours, so if a just-published version is missing, retry later or use the upstrea
 `./scripts/install.sh --mirror cn` applies the npm, pnpm, Electron and Rust mirrors below to
 its own run only and leaves your global configuration alone
 ([from-source.md](from-source.md#install-with-the-script)). The Python, Hugging Face and
-GitHub sections are for the GPU node that runs the AmphionLive-V1 model server
+GitHub sections are for the GPU node that runs the AmphionLive-1.0 model server
 ([model_serving/README.md](../../model_serving/README.md)); nothing there runs on the laptop.
 
 | What | Mirror | Used for |
@@ -25,15 +25,16 @@ GitHub sections are for the GPU node that runs the AmphionLive-V1 model server
 | crates.io | `sparse+https://rsproxy.cn/index/` | building the audio sidecar |
 | PyPI | `https://pypi.tuna.tsinghua.edu.cn/simple` or `https://mirrors.aliyun.com/pypi/simple/` | the model server's Python environment |
 | conda-forge | `https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud/conda-forge` | the model server's conda environment |
-| Hugging Face | `https://hf-mirror.com` | the model server's base models |
+| Hugging Face | `https://hf-mirror.com` | AmphionLive checkpoints, encoder and Talker |
 
-## The private @amphionteam packages
+<a id="the-private-amphionteam-packages"></a>
 
-The published AmphionLive packages (`@amphionteam/amphionlive-pi`, `-claude`, `-dsh` and the
-sidecar packages) live on GitHub Packages and need a token with `read:packages`
-([install.md, step 1](install.md#1-let-npm-read-the-scope)). No public mirror has them, and
-they must never be requested from one: a public registry would answer `E404`, or with a
-package someone else published under that name.
+## The @amphionteam packages
+
+The four plugins (`@amphionteam/amphionlive-pi`, `-claude`, `-codex` and `-dsh`)
+and the three audio sidecars use GitHub Packages. Configure the
+[registry and token](install.md#1-let-npm-read-the-scope) even when you use a
+mirror for dependencies from npm.
 
 Keep the scope line in `~/.npmrc` pointing at GitHub, and change only the default registry.
 npm and pnpm use a scope's own registry before the default one, so the settings below leave
@@ -167,15 +168,16 @@ Nothing persists; `bash scripts/setup_env.sh` then finds the environment and goe
 
 ## Hugging Face models (GPU node)
 
-The model server downloads its checkpoints and shared components from Hugging Face.
-The AmphionLive checkpoints and shared Talker are public. The
-[serving guide](../../model_serving/README.md#the-checkpoint) lists the files for a merged release.
-To download through a mirror, set `HF_ENDPOINT` for `hf`.
+From `model_serving/`, set `HF_ENDPOINT` before running the Hugging Face CLI.
+For example, download the merged 9B checkpoint through the mirror.
 
 ```bash
 export HF_ENDPOINT=https://hf-mirror.com
-hf download XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B --local-dir /data/models/MiMo-V2.6-Distill-Qwen-9B
+hf download AmphionLive/AmphionLive-1.0-9B --local-dir weights/amphionlive-9b
 ```
+
+Then [download the encoder and shared Talker and configure the server](../../model_serving/README.md#the-checkpoint).
+Leave `HF_ENDPOINT` set for those downloads to use the same mirror.
 
 Undo: `unset HF_ENDPOINT`. For a permanent setting, add the `export` line to the GPU node's
 shell profile and remove it to undo. hf-mirror.com is a community mirror. With a mirror URL

@@ -113,7 +113,7 @@ export function hostState(host) {
 
 function confirmText(host) {
   if (host.id === 'pi') {
-    return {title: t('confirm.piTitle'), action: t('confirm.install'), body: t('confirm.piBody'), note: t('confirm.privateNote')};
+    return {title: t('confirm.piTitle'), action: t('confirm.install'), body: t('confirm.piBody'), note: t('confirm.registryNote')};
   }
   if (host.id === 'dsh') {
     const steps = host.plugin.installed && host.plugin.configured
@@ -128,7 +128,7 @@ function confirmText(host) {
   }
   return {title: t('confirm.claudeTitle'), action: t('confirm.configure'),
     body: t(host.plugin.installed ? 'confirm.claudeBody' : 'confirm.claudeBodyInstall', {profile: host.plugin.profile}),
-    note: host.plugin.installed ? '' : t('confirm.privateNote')};
+    note: host.plugin.installed ? '' : t('confirm.registryNote')};
 }
 
 export class ControlView {

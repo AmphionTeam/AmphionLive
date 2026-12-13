@@ -85,7 +85,7 @@ const BLOCK_START = '# >>> AmphionLive (AmphionLive 本机配置) >>>';
 const BLOCK_END = '# <<< AmphionLive <<<';
 const DSH_NAME = 'amphionlive-dsh';
 const DSH_PACKAGE = '@amphionteam/amphionlive-dsh';
-const DSH_SPEC = `npm:${DSH_PACKAGE}@^0.1.0`;
+const DSH_SPEC = `npm:${DSH_PACKAGE}@^1.0.0`;
 /** Our dependency entry at any version range: the one-click install writes DSH_SPEC, an update raises the range. */
 const isDshSpec = spec => typeof spec === 'string' && spec.startsWith(`npm:${DSH_PACKAGE}@`);
 /** The DSH desktop app: "DeepSeek Harness" on macOS, its lower-case executable on Linux. */

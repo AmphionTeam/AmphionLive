@@ -46,11 +46,11 @@ Seven packages, under the `@amphionteam` scope on GitHub Packages, all at one ve
   the tag only against `harness/hosts/pi/package.json`.
 - A published version cannot be published again, and the workflow skips it; to fix a
   release, raise the version and release again.
-- Versions are below 1.0, with no written compatibility policy, no changelog file
-  (`CHANGELOG.md` is ignored by git) and no GitHub Release; the commit history between two
-  tags is the record.
-- Each package's `repository` field links it to this repository on GitHub Packages, so it
-  inherits the repository's access permissions.
+- The release record is the tag and the commits since the preceding tag. Publishing
+  does not create a separate GitHub Release.
+- Each package links to this repository through `repository`. GitHub manages
+  [package visibility separately from inherited access](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility).
+  The npm registry requires authentication for public packages too.
 
 The first release using the seven `@amphionteam/amphionlive-*` names is `v0.2.2`.
 The original `v0.2.1` tag used the retired names. Those seven private packages were
@@ -107,7 +107,9 @@ pnpm release:stage    # prints "Staged <name>@<version>" per package, into node_
 Pushing a `v*` tag publishes.
 
 1. Raise the version in the seven `package.json` files named in [Versioning](#versioning)
-   and merge that change to `main`.
+   and the checked-in Claude Code and Codex CLI plugin manifests. Check the DSH fallback
+   range in `harness/hosts/web/control.mjs` when changing the major version. Update the
+   [installation guide](../get-started/install.md) and merge the change to `main`.
 2. Tag the merge commit and push the tag:
 
    ```bash
@@ -121,11 +123,14 @@ Pushing a `v*` tag publishes.
 3. When the run has finished, check the packages:
 
    ```bash
-   gh api /orgs/AmphionTeam/packages/npm/amphionlive-pi/versions --jq '.[].name'    # lists the version you tagged
+   for name in pi dsh claude codex voice-linux-x64 voice-darwin-arm64 voice-win32-x64; do
+     pkg="/orgs/AmphionTeam/packages/npm/amphionlive-$name"
+     gh api "$pkg" --jq '[.name, .visibility] | @tsv'
+     gh api "$pkg/versions" --jq '.[].name' | grep -Fx "$version" || exit 1
+   done
    ```
 
-4. Update [install.md](../get-started/install.md) where it describes what the published
-   version contains.
+4. Verify that all seven entries are public and include the tagged version.
 
 | [Release workflow](../../.github/workflows/release.yml) job | Runs on | Does |
 | --- | --- | --- |

@@ -1,13 +1,11 @@
 # Browser client
 
-Talk to AmphionLive-V1 from a browser on a laptop or a phone, with nothing installed but
+Talk to AmphionLive-1.0 from a browser on a laptop or a phone, with nothing installed but
 Node.js. The client lives in `harness/hosts/web`; it is plain HTML and JavaScript, with no
 build step.
 
-The browser client talks to the model directly. It has no coding agent of its own, so it
-runs the model in Q&A mode: a voice assistant you can interrupt at any time. To hand work to
-a coding agent by voice, use a terminal host ([Pi](pi.md), [Claude Code](claude-code.md),
-[Codex CLI](codex-cli.md)) or [DSH](dsh.md).
+For a voice-only Q&A call, connect the browser to the model server. To work on files
+by voice, turn on [local delegation](#delegation-on-this-computer) with Pi or Codex CLI.
 
 ## Run it
 
@@ -289,12 +287,11 @@ change applies to the next voice session in every host, without a restart. A pro
 | Pi | **One-click install** | Runs `pi install npm:@amphionteam/amphionlive-pi`. Restart Pi afterwards. Not offered when Pi already lists a AmphionLive package, published or from source |
 | Claude Code | **One-click set up** | Runs `npm install -g @amphionteam/amphionlive-claude` if it is missing, then adds a marked three-line block to `~/.zshrc` (zsh) or `~/.bashrc` (`~/.bash_profile` on macOS) that sets `CLAUDE_CODE_PLUGIN_DIRS` to the package folder, so every Claude Code started from a new terminal loads AmphionLive without `--plugin-dir`. Delete the block to undo. Not offered for another shell, or when the profile already sets `CLAUDE_CODE_PLUGIN_DIRS` itself |
 | DSH | **One-click install** | Only while DSH is quit (the process list shows no `DeepSeek Harness`): copies the profile manifest to `package.json.bak-amphionlive-<time>`, merges the two entries from [install.md](../install.md#dsh) (`amphionlive-dsh` dependency and bundle) keeping every other entry, runs `pnpm --dir <profile> install`, then downloads the pet's Electron runtime. If `pnpm install` fails the manifest is put back. Reopen DSH afterwards. Not offered when the profile already names `amphionlive-dsh` another way, such as a `link:` to a checkout |
-| Codex CLI | **One-click set up** | Uses this checkout, since Codex CLI has no published package: needs `pnpm build` first. Runs `pnpm --dir harness/hosts/codex-cli link --global` (on pnpm 11, which dropped that form, `pnpm add --global harness/hosts/codex-cli`) when `amphionlive-codex-host` is not on `PATH` (if pnpm has no global bin folder, it says to run `pnpm setup`), then `codex plugin marketplace add harness/hosts/codex-cli/plugin` and `codex plugin add amphionlive-codex@amphionlive`. You still review and enable AmphionLive's seven hooks in Codex CLI's `/hooks`; the page cannot do that for you. After pulling and rebuilding the checkout, click again to copy the current plugin |
+| Codex CLI | **One-click set up** | Runs from this checkout after `pnpm build`. The [published Codex CLI package](../install.md#codex-cli) is a separate install option. Runs `pnpm --dir harness/hosts/codex-cli link --global` (on pnpm 11, which dropped that form, `pnpm add --global harness/hosts/codex-cli`) when `amphionlive-codex-host` is not on `PATH` (if pnpm has no global bin folder, it says to run `pnpm setup`), then `codex plugin marketplace add harness/hosts/codex-cli/plugin` and `codex plugin add amphionlive-codex@amphionlive`. You still review and enable AmphionLive's seven hooks in Codex CLI's `/hooks`; the page cannot do that for you. After pulling and rebuilding the checkout, click again to copy the current plugin |
 
 Each button asks first, saying what it will run and change, and the card shows the result
-read back from the computer afterwards. The packages are private, so installing needs the
-`~/.npmrc` token from [install.md, step 1](../install.md#1-let-npm-read-the-scope); a
-refused download says so.
+read back from the computer afterwards. For buttons that install from GitHub Packages, set up the
+[GitHub Packages token in `~/.npmrc`](../install.md#1-let-npm-read-the-scope) first.
 
 ### Security
 
@@ -330,7 +327,7 @@ the row says the newest version is unknown rather than up to date.
 | --- | --- | --- |
 | Pi | `pi update npm:@amphionteam/amphionlive-pi` | Restart Pi |
 | Claude Code | `npm install -g @amphionteam/amphionlive-claude@latest` | Restart Claude Code |
-| DSH | `pnpm --dir <profile> add amphionlive-dsh@npm:@amphionteam/amphionlive-dsh@^<newest>` (DSH quit; `pnpm update` would stay within `^0.1.0`), and the Electron runtime if it is missing | Reopen DSH |
+| DSH | `pnpm --dir <profile> add amphionlive-dsh@npm:@amphionteam/amphionlive-dsh@^<newest>` (DSH quit; `pnpm update` would stay within the previous version range), and the Electron runtime if it is missing | Reopen DSH |
 
 After the command the page reads the installed version again; if it is still older than
 the newest (a version range, or a registry rule that holds back new releases), it says so
@@ -364,8 +361,7 @@ open `http://localhost:8790/app/` there.
 
 ## Limitations
 
-- Ordinary calls use Q&A. The bundled demos run their own browser tools. Editing a workspace by voice requires a coding agent connected through the demo gateway.
+- Local delegation requires Pi or Codex CLI on the machine running `serve.mjs`. The bundled demos also have their own browser tools.
 - Raw PCM only: Opus needs the account gateway, which is not part of this repository.
 - One model server serves one call at a time with `amphionlive1.server`; use
   `amphionlive1.batched_server` for several ([batched engine](../../models/amphionlive1/batched-engine.md)).
-- The interface is in Chinese.

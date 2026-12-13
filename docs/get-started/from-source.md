@@ -3,8 +3,8 @@
 Build AmphionLive from a checkout, load it into Pi, Claude Code, Codex CLI or DSH, and start a
 first voice session.
 
-Use this route to work on AmphionLive, or to get changes on `main` that the published 0.2.3
-does not have yet. Every step ends with a check: stop at the
+Use this route to develop AmphionLive, build without a GitHub Packages token or
+try changes on `main` since the latest release. Every step ends with a check: stop at the
 first that fails and see [troubleshooting.md](troubleshooting.md). Steps 4, 7 and 8 differ
 by host: follow only the part for yours. The published packages are in
 [install.md](install.md), the development loop in
@@ -42,14 +42,14 @@ git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
 | Option | |
 | --- | --- |
 | `--host pi\|claude\|codex\|dsh\|web` | the hosts to set up, repeatable; asked when left out. `web`, the browser client, needs no host and is always available |
-| `--voice codex\|amphionlive-1` | the voice model: `gpt-live-1-codex` (OpenAI, the default) or AmphionLive-V1 on your own GPU node; asked when left out |
+| `--voice codex\|amphionlive-1` | the voice model: `gpt-live-1-codex` (OpenAI, the default) or AmphionLive-1.0 on your own GPU node; asked when left out |
 | `--mirror cn` | mainland China mirrors for npm, Electron and Rust, for this run only ([mirrors.md](mirrors.md)) |
 | `--dry-run` | print what would run and change, change nothing |
 | `--yes` | answer yes to tool installs and host registration |
 
 It ends with what it did, what it skipped and what is left for you: signing in, enabling the
 Codex CLI hooks in `/hooks`, restarting your host and the first voice session (step 8). The
-voice models run remotely either way: `gpt-live-1-codex` on OpenAI's service, AmphionLive-V1
+voice models run remotely either way: `gpt-live-1-codex` on OpenAI's service, AmphionLive-1.0
 on a GPU node you set up from [model_serving/README.md](../../model_serving/README.md).
 
 The installer links `~/.local/bin/amphionlive` to the web launcher in your checkout. Add
@@ -166,9 +166,8 @@ For self-hosted AmphionLive or a cloud realtime API, [configure that voice front
 
 ## 5. Build AmphionLive
 
-The repository is private: you need a GitHub account with access to it, and Git signed in
-over HTTPS (for example with `gh auth login`) or an SSH key. Keep the folder after setup:
-every host loads AmphionLive from it.
+Clone the [public repository](https://github.com/AmphionTeam/AmphionLive) over HTTPS.
+Keep the checkout after setup. Each host loads AmphionLive from it.
 
 ```bash
 git clone https://github.com/AmphionTeam/AmphionLive.git
@@ -319,11 +318,10 @@ Settings, recordings and exports are shared by both routes and stay where they a
 | Pi | `pi remove npm:@amphionteam/amphionlive-pi`, then step 7 | `pi remove ./harness/hosts/pi`, then [install.md, step 4](install.md#4-add-amphionlive-to-your-host) |
 | Claude Code | stop passing `--plugin-dir` (or unset `CLAUDE_CODE_PLUGIN_DIRS`), then step 7 | `claude plugin uninstall amphionlive@amphionlive`, then [install.md, step 4](install.md#claude-code) |
 | Codex CLI | `amphionlive-codex uninstall` and `npm uninstall -g @amphionteam/amphionlive-codex`, then step 7 | `amphionlive-codex uninstall` and `pnpm remove --global @amphionlive/host-codex-cli`, then [install.md, step 4](install.md#codex-cli) |
-| DSH | `"$DSH" plugin --profile desktop add "amphionlive-dsh@link:/absolute/path/to/AmphionLive/harness/hosts/dsh"`, then restart DSH | `"$DSH" plugin --profile desktop add "amphionlive-dsh@npm:@amphionteam/amphionlive-dsh@^0.2.3"`, then restart DSH ([install.md](install.md#dsh)) |
+| DSH | `"$DSH" plugin --profile desktop add "amphionlive-dsh@link:/absolute/path/to/AmphionLive/harness/hosts/dsh"`, then restart DSH | `"$DSH" plugin --profile desktop add "amphionlive-dsh@npm:@amphionteam/amphionlive-dsh@^1.0.0"`, then restart DSH ([install.md](install.md#dsh)) |
 
-Before switching to a published 0.1.0, remove `draft` and `switches.draft` from
-`~/.config/amphionlive/config.json`, or 0.1.0 stops voice
-([What 0.1.0 does not have](install.md#what-010-does-not-have) has the messages).
+An old 0.1.0 plugin may reject draft settings in a newer config file
+([What 0.1.0 does not have](install.md#what-010-does-not-have) has details).
 
 Check: `pi list`, or `claude plugin list` together with the `--plugin-dir` or
 `CLAUDE_CODE_PLUGIN_DIRS` you start Claude Code with, shows only the route you want. For DSH, only one of these lists anything:

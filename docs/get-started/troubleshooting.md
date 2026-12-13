@@ -27,9 +27,9 @@ microphone. A failed retry shows the retry's reason. The code side is in
 | Symptom | Fix |
 | --- | --- |
 | `npm error code E401` | The token in `~/.npmrc` is missing, expired, or lacks `read:packages`. Create a classic token ([install.md, step 1](install.md#1-let-npm-read-the-scope)). |
-| `E404` from `npm.pkg.github.com` for `amphionlive-pi`, `amphionlive-claude`, `amphionlive-codex` or `amphionlive-dsh` | The token's account cannot see the AmphionLive repository. Ask for access. |
+| `E404` from `npm.pkg.github.com` for `amphionlive-pi`, `amphionlive-claude`, `amphionlive-codex` or `amphionlive-dsh` | Check the package name, requested version and [GitHub Packages token](install.md#1-let-npm-read-the-scope), or [build from source](from-source.md). |
 | `E404` from `registry.npmjs.org` for any `@amphionteam/…` package | `~/.npmrc` lacks the `@amphionteam:registry=https://npm.pkg.github.com` line, so npm asked the public registry. |
-| `Could not find the audio engine binary for <platform>-<arch>…` | Only `linux-x64` and `darwin-arm64` have a sidecar package; on Apple silicon, `node -p process.arch` must print `arm64`. If npm skipped optional dependencies (`--omit=optional`, or `optional=false` in `.npmrc`), install again without that. In a checkout, run `pnpm audio:package`. |
+| `Could not find the audio engine binary for <platform>-<arch>…` | Sidecar packages cover `linux-x64`, `darwin-arm64` and, for DSH, `win32-x64`. On Apple silicon, `node -p process.arch` must print `arm64`. If npm skipped optional dependencies (`--omit=optional`, or `optional=false` in `.npmrc`), install again without that. In a checkout, run `pnpm audio:package`. |
 | The build stops in `alsa-sys` with `Pkg-config failed - usually this is because alsa development headers are not installed` | Install `libasound2-dev` (Debian, Ubuntu) or `alsa-lib-devel` (Fedora) ([from-source.md, step 1](from-source.md#1-system-packages)). The build already uses `/usr/bin/pkg-config`, so a Conda `pkg-config` first on `PATH` is not the cause. |
 | The build stops in `opusic-sys` asking whether `cmake` is installed | Install CMake and a C toolchain ([from-source.md, step 1](from-source.md#1-system-packages)). |
 | Cargo says a package `cannot be built because it requires rustc <version> or newer` | Run `rustup update`. The build uses `~/.cargo/bin/cargo` whenever it exists, even when another `cargo` comes first on `PATH`. |
@@ -134,7 +134,7 @@ key and the lookup order are in [configuration.md](../reference/configuration.md
 | `<path>/.amphionlive.json sets baseUrl, … which decide where your API key is sent. …` | A project configuration may not choose where your key goes. Move those fields to `~/.config/amphionlive/config.json`, point `AMPHIONLIVE_CONFIG` at the file, or set `AMPHIONLIVE_TRUST_PROJECT_CONFIG=1` if you trust the project. |
 | `frontend.websocketUrl must be a ws(s) URL without embedded credentials` or `frontend.baseUrl must be an HTTP(S) URL without embedded credentials` | Use a `ws://`, `wss://`, `http://` or `https://` URL with no user name or password. |
 | `frontend.websocketUrl is required for the qwen-audio-realtime protocol` | Add `frontend.websocketUrl`. |
-| (internal) `amphionlive-1 needs frontend.websocketUrl`, `FlexiSLM server refused the session: <reason>`, or `voice did not start within 40 s` with a FlexiSLM frontend | Point `frontend.websocketUrl` at a running `flexislm_serve` that accepts the session. |
+| `amphionlive-1 needs frontend.websocketUrl`, `FlexiSLM server refused the session: <reason>`, or `voice did not start within 40 s` with a FlexiSLM frontend | Start the [model server](../../model_serving/README.md#quick-start), then check `frontend.websocketUrl` and any SSH tunnel. The native server defaults to `ws://127.0.0.1:8765`. |
 | No sound, or sound at the wrong speed, with a WebSocket frontend | `frontend.outputSampleRate` does not match the rate the model sends. |
 
 ## Pi
