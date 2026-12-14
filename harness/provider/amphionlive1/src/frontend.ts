@@ -60,6 +60,9 @@ const METADATA: Record<AmphionLiveMode, FrontendMetadata> = {
 
 /** dots speaks at 48 kHz; the engine resamples to the device. */
 const OUTPUT_SAMPLE_RATE = 48_000;
+// The raw sidecar primes an empty playout queue with silence (devices.rs).
+const PLAYOUT_PRIME_MS = 60;
+const FINISH_TAIL_MS = 320;
 const MAX_GREETING_BASE64_LENGTH = (4 * OUTPUT_SAMPLE_RATE * 2 * 4) / 3;
 /** Loading the prompt takes well under a second; a cold server can take longer. */
 const READY_TIMEOUT_MS = 60_000;
@@ -93,10 +96,12 @@ export type AmphionLiveClientFrame =
       /** A reference voice the server knows by name (`frontend.voice`); others get its default. */
       voice: string;
       greeting?: boolean;
+      playback_feedback?: boolean;
       prompt_language?: 'en' | 'zh';
     }
   /** Read by the model before its next frame: typed text as `user`, backend events as `tool`. */
   | {type: 'input.text'; role: 'user' | 'tool'; text: string}
+  | {type: 'playback.drained'; id: string}
   | {type: 'session.end'};
 
 /** Server → client JSON frames; the model's speech comes as binary PCM16 48 kHz frames. */
@@ -110,12 +115,13 @@ export type AmphionLiveServerFrame =
       prompt_language?: 'en' | 'zh';
     }
   | {type: 'session.greeting'; sample_rate: number; audio: string}
+  | {type: 'audio.end'; id: string}
   | {type: 'reply.started'; frame: number}
   | {type: 'reply.text'; frame: number; delta: string}
   | {type: 'reply.done'; frame: number; reason: string; text: string}
   | {type: 'user.text'; delta: string; final: boolean; text?: string}
   /** The user cut in and the model stopped talking. */
-  | {type: 'yield'; frame: number; prob: number}
+  | {type: 'yield'; frame: number; prob: number; audio_complete?: boolean}
   | {
       type: 'tool_call';
       frame: number;
@@ -156,6 +162,12 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
   private subscription: Disposable | undefined;
   private silence: NodeJS.Timeout | undefined;
   private speakerSuppressed = false;
+  private dropAudio = false;
+  private queuedUntil = 0;
+  private greetingUntil = 0;
+  private replyStartsAt?: number;
+  private drainId?: string;
+  private drainTimer?: NodeJS.Timeout;
   private speech = '';
   private calls = 0;
   private lastDelegation: {text: string; at: number} | undefined;
@@ -224,6 +236,7 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
           memories: this.mode === 'delegation' ? [...(session.savedMemories ?? [])] : [],
           voice: session.voice,
           greeting: true,
+          playback_feedback: true,
           ...(this.options.promptLanguage ? {prompt_language: this.options.promptLanguage} : {}),
         });
       });
@@ -304,6 +317,7 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
 
   async close(): Promise<void> {
     this.closed = true;
+    clearTimeout(this.drainTimer);
     clearInterval(this.silence);
     this.silence = undefined;
     this.subscription?.dispose();
@@ -350,14 +364,56 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
   }
 
   private play(data: unknown): void {
-    if (this.speakerSuppressed) return;
+    if (this.dropAudio || this.closed) return;
     const bytes =
       data instanceof ArrayBuffer
         ? Buffer.from(data)
         : ArrayBuffer.isView(data)
           ? Buffer.from(data.buffer, data.byteOffset, data.byteLength)
           : undefined;
-    if (bytes?.length) this.audio?.sendData({type: 'audio.play', audio: bytes.toString('base64')});
+    if (bytes?.length) {
+      const start = this.queuePcm(
+        bytes.length,
+        this.options.outputSampleRate ?? OUTPUT_SAMPLE_RATE
+      );
+      this.replyStartsAt ??= start;
+      this.audio?.sendData({type: 'audio.play', audio: bytes.toString('base64')});
+    }
+  }
+
+  /** The sidecar reports no queue depth. Count PCM16 samples at the configured playout rate. */
+  private queuePcm(bytes: number, rate: number): number {
+    const now = performance.now();
+    const start = this.queuedUntil > now ? this.queuedUntil : now + PLAYOUT_PRIME_MS;
+    this.queuedUntil = start + (bytes * 500) / rate;
+    return start;
+  }
+
+  /** Even a short reply can still be waiting behind a greeting or an earlier reply. */
+  private timeToTail(): number {
+    if (this.replyStartsAt === undefined) return 0;
+    return Math.max(this.replyStartsAt + 1, this.queuedUntil - FINISH_TAIL_MS) - performance.now();
+  }
+
+  private audioEnded(id: string): void {
+    if (
+      !this.ready ||
+      this.closed ||
+      this.dropAudio ||
+      typeof id !== 'string' ||
+      !id ||
+      id === this.drainId
+    )
+      return;
+    clearTimeout(this.drainTimer);
+    this.drainId = id;
+    const ack = () => this.send({type: 'playback.drained', id});
+    const wait = Math.ceil(this.timeToTail());
+    if (wait <= 0) ack();
+    else {
+      this.drainTimer = setTimeout(ack, wait);
+      this.drainTimer.unref();
+    }
   }
 
   private handleFrame(frame: AmphionLiveServerFrame): void {
@@ -373,10 +429,18 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
           frame.audio.length <= MAX_GREETING_BASE64_LENGTH
         ) {
           this.greetingReceived = true;
+          this.queuePcm(Buffer.byteLength(frame.audio, 'base64'), frame.sample_rate);
+          this.greetingUntil = this.queuedUntil;
           this.audio?.sendData({type: 'audio.play', audio: frame.audio, greeting: true});
         }
         break;
+      case 'audio.end':
+        this.audioEnded(frame.id);
+        break;
       case 'reply.started':
+        clearTimeout(this.drainTimer);
+        this.replyStartsAt = undefined;
+        this.dropAudio = false;
         this.endSpeech();
         this.suppressSpeaker(false);
         break;
@@ -394,11 +458,21 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
         this.emit({type: 'output_transcript.added', transcript: frame.delta});
         break;
       case 'reply.done':
+        clearTimeout(this.drainTimer);
         this.endSpeech();
         break;
       case 'yield':
-        // The rest of the cut-off line must not play.
-        this.suppressSpeaker(true);
+        clearTimeout(this.drainTimer);
+        this.dropAudio = true;
+        // A yield may cross our acknowledgement. Finish only a confirmed short tail.
+        if (
+          frame.audio_complete !== true ||
+          this.replyStartsAt === undefined ||
+          this.timeToTail() > 0
+        ) {
+          this.queuedUntil = this.greetingUntil;
+          this.suppressSpeaker(true);
+        }
         break;
       case 'tool_call':
         this.toolCall(frame);
@@ -543,6 +617,7 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
   private end(reason: string): void {
     if (this.closed) return;
     this.closed = true;
+    clearTimeout(this.drainTimer);
     this.emit({type: 'closed', reason});
   }
 
