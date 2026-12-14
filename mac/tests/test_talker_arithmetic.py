@@ -13,7 +13,8 @@ if str(MAC_DIR) not in sys.path:
     sys.path.insert(0, str(MAC_DIR))
 
 from amphionlive_mlx.talker import (
-    DotsTalkerMLX, MlxAudioTalkerBackend, _Qwen3TurnState, spoken_number_words, stable_text_length,
+    DEFAULT_MAX_PATCHES, DotsTalkerMLX, MlxAudioTalkerBackend, TalkerFrameInput, _Qwen3TurnState,
+    spoken_number_words, stable_text_length,
 )
 
 
@@ -82,3 +83,61 @@ def test_dots_does_not_commit_an_unresolved_operator(text, expected):
         turn = Mock(text=text, text_finished=True, is_token_cache_dirty=True)
         dots._refresh_tokens(turn)
         assert dots.tokenizer.call_args.args[0] == (expected if enabled else text)
+
+
+@pytest.mark.parametrize("capped", [True, False])
+def test_dots_completion_belongs_to_speaking_turn_even_after_new_header(capped):
+    dots = object.__new__(DotsTalkerMLX)
+    dots.use_number_words = True
+    dots.tokenizer = Mock(return_value={"input_ids": [1], "offset_mapping": [(0, 4)]})
+    turn = Mock(reply_id=3, text="2+2.", text_finished=True, is_token_cache_dirty=True, is_done=False,
+                next_patch_frame=0, pushed_tokens=1, tce_pushed=True, patch_count=DEFAULT_MAX_PATCHES if capped else 2)
+    session = {"active_turn": turn, "waiting_replies": []}
+    dots._run_one_patch = Mock(return_value=True)
+    out = dots.step_frame(session, TalkerFrameInput(frame_index=5, reply_id=4, reply_started=True))
+    assert session["waiting_replies"][0].reply_id == 4
+    assert out.audio_reply_id == 3 and out.reply_done_reason == "eos"
+    assert out.spoken_text == ("" if capped else "two plus two.")
+
+
+@pytest.mark.parametrize("capped", [True, False])
+def test_qwen_reports_each_normalized_clause_only_at_natural_end(talker, capped):
+    turn = _Qwen3TurnState(reply_id=7, next_patch_frame=0, voice="ryan",
+                           text="**2+2**. 好。", text_finished=True)
+    session = {"active_turn": turn, "waiting_replies": []}
+    talker._is_qwen3_tts = True
+    talker._q3_tc = Mock()
+    real_patch = talker._q3_run_patch
+
+    def patch(turn, out):
+        turn.clause_step_count = turn.clause_max_steps if capped and turn.clause_queue else 1
+        turn.clause_done = turn.clause_step_count < turn.clause_max_steps
+        turn.patch_count += 1
+        out.pcm_patches.append(bytes(8))
+        return real_patch(turn, out)
+
+    talker._q3_run_patch = patch
+    first = talker.step_frame(session, TalkerFrameInput(frame_index=0))
+    assert first.audio_reply_id == 7 and first.pcm_patches and not first.spoken_text
+    last = talker.step_frame(session, TalkerFrameInput(frame_index=2))
+    assert last.audio_reply_id == 7 and last.reply_done_reason == "eos"
+    assert last.spoken_text == ("" if capped else "two plus two. 好。")
+
+
+@pytest.mark.parametrize("failed", [True, False])
+def test_flash_excludes_a_reply_with_missing_audio(talker, failed):
+    talker._is_qwen3_tts = False
+    talker.source_sr = talker.output_sample_rate_hz = 48000
+    talker.patch_bytes = 4
+    audio = [Mock(audio=[0.5, 0.25])]
+    talker.model.generate.side_effect = [[] if failed else audio, audio]
+    session = talker.new_session("ryan")
+    first = talker.step_frame(session, TalkerFrameInput(
+        frame_index=0, reply_id=8, reply_started=True, reply_text_delta="2+2."
+    ))
+    assert not first.spoken_text
+    last = talker.step_frame(session, TalkerFrameInput(
+        frame_index=1, reply_id=8, reply_text_delta="Yes.", reply_finished=True
+    ))
+    assert last.audio_reply_id == 8 and last.reply_done_reason == "eos"
+    assert last.spoken_text == ("" if failed else "two plus two. Yes.")

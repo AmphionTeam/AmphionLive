@@ -42,8 +42,6 @@ from amphionlive_mlx.spec import (
 )
 from amphionlive_mlx.yield_diagnostics import YieldSnapshot
 
-FINISH_TAIL_SAMPLES = OUTPUT_SAMPLE_RATE_HZ * 320 // 1000  # two 160 ms Talker patches
-
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Talk live to AmphionLive-1.0 locally on Mac (MLX).")
@@ -128,10 +126,10 @@ def main() -> None:
     played_q: queue.Queue[np.ndarray] = queue.Queue(maxsize=500)
     mic_q: queue.Queue[np.ndarray] = queue.Queue(maxsize=500)
 
-    def finish_short_tail() -> bool:
+    def finish_short_tail(samples: int, allowance: int) -> bool:
         # Called under spk_lock only after the active Talker's final patch.
         # A later interruption may clear the next reply without cutting this one.
-        if playback_started and 0 < len(spk_buf) <= FINISH_TAIL_SAMPLES:
+        if playback_started and 0 < len(spk_buf) < samples and len(spk_buf) <= allowance:
             finishing.extend(spk_buf)
             spk_buf.clear()
             return True
@@ -209,9 +207,12 @@ def main() -> None:
                     mic_accum = mic_accum[FRAME_SAMPLES:]
                     active = session.thinker.active_reply
                     draining = active is not None and active.reply_id == session.draining_reply_id
+                    # Snapshot the old turn before inference can replace its accounting.
+                    if draining:
+                        samples_sent, allowance = session.audio_samples, session.finish_samples
                     with spk_lock:
                         queued_samples = len(finishing) + len(spk_buf)
-                        finishing_tail = draining and finish_short_tail()
+                        finishing_tail = draining and finish_short_tail(samples_sent, allowance)
                         pending = bool(spk_buf)
                     if trace:
                         queued = 1000 * queued_samples / OUTPUT_SAMPLE_RATE_HZ
@@ -238,7 +239,7 @@ def main() -> None:
                             if out.yield_fired or superseded:
                                 # The device may have crossed the cutoff during inference.
                                 if draining:
-                                    finish_short_tail()
+                                    finish_short_tail(samples_sent, allowance)
                                 spk_buf.clear()
                             playback_started = False
                     if out.yield_fired:

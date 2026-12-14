@@ -348,7 +348,10 @@ def create_app(
                             if session.draining_reply_id is not None and waiting_id is None:
                                 # The marker follows the last binary patch, including same-frame EOS.
                                 waiting_id = session.draining_reply_id
-                                await send_json(websocket, {"type": "audio.end", "id": str(waiting_id)})
+                                await send_json(websocket, {
+                                    "type": "audio.end", "id": str(waiting_id),
+                                    "samples": session.audio_samples, "finish_samples": session.finish_samples,
+                                })
                                 deadline = time.monotonic() + PLAYBACK_TIMEOUT_S
                         if s_meta["frame_count"] % STATS_INTERVAL_FRAMES == 0:
                             await send_json(

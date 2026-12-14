@@ -1361,6 +1361,9 @@ class TalkerFrameInput:
 class TalkerStepOutput:
     pcm_patches: list[bytes] = field(default_factory=list)
     reply_done_reason: str | None = None
+    # A queued Talker can still be speaking an earlier reply than the Thinker.
+    audio_reply_id: int | None = None
+    spoken_text: str = ""  # Complete, normalized speech only at natural EOS.
     dots_llm_ms: float = 0.0
     dit_ode_ms: float = 0.0
     patch_encoder_ms: float = 0.0
@@ -1892,6 +1895,7 @@ class DotsTalkerMLX:
                 break
 
             self._refresh_tokens(turn)
+            out.audio_reply_id = turn.reply_id
             idx = turn.pushed_tokens
             has_final = idx < len(turn.cached_token_ends) and (
                 (turn.text_finished and turn.cached_is_whole)
@@ -1933,6 +1937,8 @@ class DotsTalkerMLX:
                     turn.is_done = True
                     session["active_turn"] = None
                     out.reply_done_reason = "eos"
+                    if turn.pushed_tokens and turn.cached_is_whole and turn.patch_count < DEFAULT_MAX_PATCHES:
+                        out.spoken_text = turn.cached_spoken_text
                     break
                 else:
                     turn.next_patch_frame = frame_in.frame_index + FRAMES_PER_PATCH
@@ -2031,6 +2037,7 @@ class _Qwen3TurnState:
     text_finished: bool = False
     consumed_chars: int = 0
     clause_queue: list[str] = field(default_factory=list)
+    spoken_clauses: list[str] | None = field(default_factory=list)
     clause_active: bool = False
     clause_done: bool = False
     is_done: bool = False
@@ -2207,6 +2214,8 @@ class MlxAudioTalkerBackend:
     def _q3_start_clause(self, turn: _Qwen3TurnState, clause: str) -> None:
         is_zh = bool(_CJK_RE.search(clause))
         spoken = self._spoken_clause(clause)
+        if turn.spoken_clauses is not None:
+            turn.spoken_clauses.append(spoken)
         lang = "chinese" if is_zh else "english"
         input_embeds, _trailing, tts_pad_embed = self.model._prepare_generation_inputs(
             spoken,
@@ -2331,6 +2340,9 @@ class MlxAudioTalkerBackend:
 
         if turn.clause_done:
             turn.clause_active = False
+            if not turn.clause_step_count or turn.clause_step_count >= turn.clause_max_steps:
+                # A silent or capped clause invalidates the estimate for the entire reply.
+                turn.spoken_clauses = None
 
         return reply_finished_now or turn.patch_count >= DEFAULT_MAX_PATCHES
 
@@ -2423,6 +2435,7 @@ class MlxAudioTalkerBackend:
 
         turn: _Qwen3TurnState | None = session["active_turn"]
         if turn is not None and not turn.is_done and frame_in.frame_index >= turn.next_patch_frame:
+            out.audio_reply_id = turn.reply_id
             self._q3_extract_clauses(turn)
             if not turn.clause_active:
                 if turn.clause_queue:
@@ -2446,6 +2459,8 @@ class MlxAudioTalkerBackend:
                     turn.next_patch_frame = frame_in.frame_index + FRAMES_PER_PATCH
                 else:
                     turn.next_patch_frame = frame_in.frame_index + 1
+            if turn.is_done and turn.text_finished and turn.spoken_clauses and turn.patch_count < DEFAULT_MAX_PATCHES:
+                out.spoken_text = " ".join(turn.spoken_clauses)
 
         out.total_ms = (time.perf_counter() - t0) * 1000.0
         return out
@@ -2485,6 +2500,7 @@ class MlxAudioTalkerBackend:
             "voice": v_en,
             "voice_zh": v_zh,
             "active_reply_id": None,
+            "spoken_clauses": [],
             "buffered_text": "",
             "pending_pcm": bytearray(),
             "text_finished": False,
@@ -2497,10 +2513,10 @@ class MlxAudioTalkerBackend:
 
     def _synthesize_clause(
         self, text: str, voice: str, *, voice_zh: str | None = None
-    ) -> bytes:
+    ) -> tuple[bytes, str]:
         cleaned = text.strip()
         if not cleaned:
-            return b""
+            return b"", ""
         is_zh = bool(_CJK_RE.search(cleaned))
         spoken = self._spoken_clause(cleaned)
         chunks: list[np.ndarray] = []
@@ -2513,11 +2529,11 @@ class MlxAudioTalkerBackend:
             if arr.size > 0:
                 chunks.append(arr)
         if not chunks:
-            return b""
+            return b"", ""
         wave = np.concatenate(chunks)
         return waveform_to_pcm16_bytes(
             wave, source_sr=self.source_sr, target_sr=self.output_sample_rate_hz
-        )
+        ), spoken
 
     def _pop_patches(self, session: dict[str, Any], *, flush_all: bool) -> list[bytes]:
         buf: bytearray = session["pending_pcm"]
@@ -2543,6 +2559,7 @@ class MlxAudioTalkerBackend:
 
         if frame_in.yield_fired:
             session["active_reply_id"] = None
+            session["spoken_clauses"] = []
             session["buffered_text"] = ""
             session["pending_pcm"].clear()
             session["text_finished"] = False
@@ -2552,6 +2569,7 @@ class MlxAudioTalkerBackend:
 
         if frame_in.reply_started and frame_in.reply_id is not None:
             session["active_reply_id"] = frame_in.reply_id
+            session["spoken_clauses"] = []
             session["buffered_text"] = ""
             session["pending_pcm"].clear()
             session["text_finished"] = False
@@ -2561,20 +2579,19 @@ class MlxAudioTalkerBackend:
             session["text_finished"] = True
 
         t_syn = time.perf_counter()
+        out.audio_reply_id = session["active_reply_id"]
         m = FLASH_CLAUSE_BOUNDARY.search(session["buffered_text"])
-        if session["text_finished"] and session["buffered_text"]:
-            pcm = self._synthesize_clause(
-                session["buffered_text"], session["voice"], voice_zh=session.get("voice_zh")
-            )
-            session["pending_pcm"].extend(pcm)
-            session["buffered_text"] = ""
-            out.vocoder_ms = (time.perf_counter() - t_syn) * 1000.0
-        elif m is not None:
-            seg = session["buffered_text"][: m.end()]
-            session["buffered_text"] = session["buffered_text"][m.end() :]
-            pcm = self._synthesize_clause(
+        if session["buffered_text"] and (session["text_finished"] or m is not None):
+            end = len(session["buffered_text"]) if session["text_finished"] else m.end()
+            seg = session["buffered_text"][:end]
+            session["buffered_text"] = session["buffered_text"][end:]
+            pcm, spoken = self._synthesize_clause(
                 seg, session["voice"], voice_zh=session.get("voice_zh")
             )
+            if not pcm and seg.strip():
+                session["spoken_clauses"] = None
+            elif spoken and session["spoken_clauses"] is not None:
+                session["spoken_clauses"].append(spoken)
             session["pending_pcm"].extend(pcm)
             out.vocoder_ms = (time.perf_counter() - t_syn) * 1000.0
 
@@ -2586,6 +2603,8 @@ class MlxAudioTalkerBackend:
             out.reply_done_reason = "session_end"
         elif session["text_finished"] and not session["buffered_text"]:
             out.pcm_patches = self._pop_patches(session, flush_all=True)
+            if out.audio_reply_id is not None and session["spoken_clauses"]:
+                out.spoken_text = " ".join(session["spoken_clauses"])
             session["active_reply_id"] = None
             session["text_finished"] = False
             out.reply_done_reason = "eos"

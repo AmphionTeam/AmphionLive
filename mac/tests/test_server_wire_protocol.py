@@ -156,6 +156,7 @@ def test_feedback_orders_final_pcm_and_accepts_only_the_current_ack(action, monk
             if session.frame_counter == 1:
                 assert playback_pending is False
                 session.draining_reply_id = 7
+                session.audio_samples, session.finish_samples = 5, 4
                 return DuplexFrameOutput(frame_index=0, reply_id=7, reply_started=True, text_delta="Hello",
                                          pcm_patches=[b"last patch"])
             assert playback_pending and session.draining_reply_id == 7
@@ -173,7 +174,7 @@ def test_feedback_orders_final_pcm_and_accepts_only_the_current_ack(action, monk
         assert ws.receive_json()["type"] == "reply.started"
         assert ws.receive_json()["type"] == "reply.text"
         assert ws.receive_bytes() == b"last patch"
-        assert ws.receive_json() == {"type": "audio.end", "id": "7"}
+        assert ws.receive_json() == {"type": "audio.end", "id": "7", "samples": 5, "finish_samples": 4}
         ws.send_json({"type": "playback.drained", "id": "6"})
         if action == "interrupt":
             ws.send_bytes(frame)

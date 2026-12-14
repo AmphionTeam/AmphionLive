@@ -48,7 +48,7 @@ def player():
     )
     session = DuplexSession("test", "qa", "en", "serena", Mock(), state, {})
 
-    def step(queued=False, *, peak=False, end=False, patch=b"", new=False):
+    def step(queued=False, *, peak=False, end=False, patch=b"", new=False, spoken="old", rid=1):
         logits = mx.eye(4)
         stage._forward_last = Mock(side_effect=[(None, logits[t]) for t in ([1, 0, 3] if new else [0])])
         heads.readout_yield_logits.return_value = SimpleNamespace(
@@ -56,6 +56,7 @@ def player():
         )
         engine.talker.step_frame.return_value = TalkerStepOutput(
             reply_done_reason="eos" if end else None, pcm_patches=[patch] if patch else [],
+            audio_reply_id=rid, spoken_text=spoken if end else "",
         )
         return AmphionLiveMLXEngine.step_float32_frame(engine, session, np.zeros(FRAME_SAMPLES), playback_pending=queued)
 
@@ -110,16 +111,32 @@ def test_no_player_feedback_preserves_immediate_completion(player):
     assert session.draining_reply_id is None and session.thinker.active_reply is None
 
 
-@pytest.mark.parametrize("remaining,finished,played,late,decision,kept", [
-    (15360, True, True, False, "finishing_tail", True),   # exactly 320 ms at 48 kHz
-    (15361, True, True, False, "fired", False),
-    (15361, True, True, True, "fired", True),             # crossed during inference
-    (960, False, True, False, "fired", False),             # more synthesis is pending
-    (960, True, False, False, "fired", False),             # playback has not begun
-    (0, True, True, False, "playback_drained", False),
+def test_only_the_current_audio_turn_can_decide_the_allowance(player):
+    session, step = player
+    old = step(True, end=True, patch=bytes(48000), rid=0)
+    assert not old.reply_finished and old.reply_done_reason is None
+    assert session.draining_reply_id is None and session.thinker.active_reply.reply_id == 1
+    step(True, patch=bytes(19200))  # gap before the first sound
+    step(True, patch=bytes(12) + b"\x00\x40" * 400)
+    step(True, end=True, patch=bytes(1200), spoken="word " * 15)
+    assert session.draining_reply_id == 1
+    assert (session.audio_samples, session.finish_samples) == (1000, 500)
+
+
+@pytest.mark.parametrize("spoken,remaining,finished,played,late,decision,kept", [
+    ("word " * 15, 48000, True, 48000, False, "finishing_tail", True),
+    ("word " * 16, 48000, True, 48000, False, "fired", False),
+    ("字" * 30, 48000, True, 48000, False, "finishing_tail", True),
+    ("字" * 30, 48001, True, 47999, False, "fired", False),
+    ("字" * 30, 48001, True, 47999, True, "fired", True),  # crossed during inference
+    ("Just one more.", 160000, True, 960, False, "finishing_tail", True),
+    ("", 960, True, 960, False, "fired", False),            # unknown text
+    ("Yes", 960, False, 960, False, "fired", False),        # synthesis still pending
+    ("Yes", 960, True, 0, False, "fired", False),            # playback has not begun
+    ("Yes", 0, True, 960, False, "playback_drained", False),
 ])
 def test_live_finishes_only_short_terminal_audio(
-    player, monkeypatch, tmp_path, remaining, finished, played, late, decision, kept
+    player, monkeypatch, tmp_path, spoken, remaining, finished, played, late, decision, kept
 ):
     session, step = player
     sd = Mock()
@@ -140,7 +157,7 @@ def test_live_finishes_only_short_terminal_audio(
         block = np.zeros(320, dtype=np.float32)
         yield from [block] * 4
         if played:
-            assert np.all(play(960) == 0.5)
+            assert np.all(play(played) == 0.5)
         yield from [block] * 4
         if decision == "finishing_tail":
             yield from [block] * 8
@@ -157,8 +174,8 @@ def test_live_finishes_only_short_terminal_audio(
 
     def advance(_session, _frame, *, playback_pending):
         if engine.step_float32_frame.call_count == 1:
-            patch = b"\x00\x40" * (remaining + (960 if played else 0))
-            return step(playback_pending, end=finished, patch=patch)
+            patch = b"\x00\x40" * (remaining + played)
+            return step(playback_pending, end=finished, patch=patch, spoken=spoken)
         if engine.step_float32_frame.call_count == 3:
             # A new reply starts while the last word of the old one is still playing.
             assert not playback_pending
