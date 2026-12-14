@@ -10,6 +10,10 @@ Both native servers select a profile from the Thinker architecture and verified 
 | `9b_reproduction` | [Archived benchmark Delegation prompt](prompts/9b_reproduction.json) layered over shared reproduction. This is the default for the released 9B checkpoint. |
 | `9b_deployment` | [9B deployment prompts](prompts/9b_deployment.json) in English and Chinese. The previous `9b_override` flag remains an alias. |
 
+Both 9B profiles keep their own system text and use the training definition of `delegate(text, kind)`.
+The server retains `delegate_mode: steer` on the wire. The frontend ignores the generated kind for routing.
+The 9B memory tool stays off by default.
+
 | Case | Session | Tools |
 | --- | --- | --- |
 | `qa` | Plain Q&A | Empty tool block |

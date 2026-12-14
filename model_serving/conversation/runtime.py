@@ -319,6 +319,8 @@ class ConversationRuntime:
         if not isinstance(text, str) or not text.strip() or len(text) > 8000:
             return False
         if frame.get("name") == "delegate":
+            if frame.get("delegate_mode") == "steer" and set(arguments) == {"text"}:
+                return True
             return set(arguments) == {"kind", "text"} and arguments.get("kind") in ("task", "interrupt", "cancel")
         if frame.get("name") == "memory":
             return set(arguments) == {"op", "text"} and arguments.get("op") in ("add", "remove")
@@ -488,10 +490,17 @@ class ConversationRuntime:
             if not recovered:
                 self.shadow(link, model_call=frame)
             native = link.policy_mode == "model_native"
+            steer = frame.get("name") == "delegate" and frame.get("delegate_mode") == "steer"
+            if (native or steer) and not self.valid_call(frame):
+                self.log("conversation_invalid_call", sid=link.session.id)
+                return False
+            if steer:
+                # Keep the raw model frame for diagnostics. A steer can never cancel or replace a task.
+                frame = dict(frame, arguments={**frame["arguments"], "kind": "task"})
             input_request = None
             if native:
                 model_frame = frame.get("frame")
-                if recovered or link.detached or not self.valid_call(frame) or type(model_frame) is not int or model_frame < 0:
+                if recovered or link.detached or type(model_frame) is not int or model_frame < 0:
                     self.log("conversation_invalid_call", sid=link.session.id)
                     return False
                 # Old/replayed model frames cannot dispatch again, even when ASR is unavailable.

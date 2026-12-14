@@ -70,7 +70,7 @@ def hosted_turn_kind(text):
 
 
 def legacy_tool_payload(link, frame):
-    """Compatibility-only task context; native model arguments are never rewritten."""
+    """Compatibility-only task context. Native mode preserves the model's task text."""
     payload = dict(frame)
     cancelling = frame.get("arguments", {}).get("kind") == "cancel"
     if frame.get("name") == "delegate" and link.agent.credential and link.agent.credential[0] == "hosted" \

@@ -21,9 +21,13 @@ Run **AmphionLive-1.0** (`1.7B`, `4B`, and `9B`) offline and locally on Apple Si
 
 For the 1.7B and 4B bundles, MLX uses the [native training profile](../model_serving/README.md#training-prompts-and-benchmark-reproduction).
 Keep the sibling `model_serving/amphionlive1` and `model_serving/config` directories in the checkout.
-The shared prompt code uses the Python standard library. The 9B bundle keeps its existing prompts.
+The shared prompt code uses the Python standard library.
 
-Ordinary delegation includes `delegate(text, kind)` and `memory` even without saved notes.
+The released 9B bundle keeps its localized system text and uses the original `delegate(text, kind)` schema.
+Its WebSocket calls carry `delegate_mode: steer`, so the frontend ignores the generated kind when routing.
+The 9B memory tool stays off by default.
+
+For 1.7B and 4B, ordinary delegation includes `delegate(text, kind)` and `memory` even without saved notes.
 Per-session `instructions` omit saved notes and the default memory tool. Plain Q&A has no tools.
 The training profile ignores saved notes and silently consumes memory requests by default.
 Use `--no-memory-tool` to remove the definition or `--memory-tool` to let a client handle memory.

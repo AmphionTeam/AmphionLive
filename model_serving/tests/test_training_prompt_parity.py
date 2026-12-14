@@ -36,17 +36,17 @@ class Tokenizer:
         return 1
 
 
-def configs(tmp_path, size, memory=None):
-    family, width, layers, inter, vocab = SHAPES[size]
-    cfg = dict(model_type=family, hidden_size=width, num_hidden_layers=layers,
+def configs(tmp_path, size, memory=None, *, mlx_type=None, manifest_type=None, layers=None, contract=V51):
+    family, width, depth, inter, vocab = SHAPES[size]
+    cfg = dict(model_type=family, hidden_size=width, num_hidden_layers=layers or depth,
                intermediate_size=inter, vocab_size=vocab)
-    (tmp_path / 'config.json').write_text(json.dumps(cfg))
-    (tmp_path / 'frontend_contract.json').write_text(json.dumps(V51))
+    (tmp_path / 'config.json').write_text(json.dumps(dict(cfg, model_type=mlx_type or family)))
+    (tmp_path / 'frontend_contract.json').write_text(json.dumps(contract))
     (tmp_path / 'serving_delegation_prompts_v5_1.json').write_text('{"en":"legacy", "zh":"legacy-zh"}')
-    spec = AmphionLiveSpec(model_dir=tmp_path, model_type=family, hidden_size=width, vocab_size=vocab,
-                           frontend_contract_sha256=V51["sha256"])
-    profile = resolve_prompt_profile(SimpleNamespace(**cfg), V51)
-    native = MimoSessionLayout(Tokenizer(), V51, prompt_profile=profile, memory_tool=memory)
+    spec = AmphionLiveSpec(model_dir=tmp_path, model_type=manifest_type or family, hidden_size=width,
+                           vocab_size=vocab, frontend_contract_sha256=contract["sha256"])
+    profile = resolve_prompt_profile(SimpleNamespace(**cfg), contract)
+    native = MimoSessionLayout(Tokenizer(), contract, prompt_profile=profile, memory_tool=memory)
     mac = SessionPromptLayout.from_spec(Tokenizer(), spec, memory_tool=memory)
     return native, mac
 
@@ -119,15 +119,35 @@ def test_explicit_memory_flag_and_training_schema_are_independent(tmp_path, memo
     assert mac.session_prompt('qa', 'en', [], '', True)[1] is None
 
 
-def test_9b_keeps_previous_text_and_override(tmp_path):
-    native, mac = configs(tmp_path, "9b")
+@pytest.mark.parametrize("mlx_type", ["qwen3_5_text", "qwen3_5"])
+@pytest.mark.parametrize("memory", [None, False, True])
+def test_9b_keeps_localized_text_and_steer_with_trained_delegate(tmp_path, mlx_type, memory):
+    native, mac = configs(tmp_path, "9b", memory, mlx_type=mlx_type)
     assert native.prompt_profile == "9b_reproduction"
     assert native.delegate_mode == mac.delegate_mode == "steer"
     assert mac.native_layout is None
     assert mac.system_text("delegation", language="zh") == "legacy-zh"
+    assert mac.system_text("delegation") == "legacy"
+    tools = V51["tool_schemas"] if memory else V51["tool_schemas"][:1]
+    assert mac.frontend_tools == native.frontend_tools == [
+        {"type": "function", "function": tool} for tool in tools]
+    assert native.tool_block(False) is None
+    assert mac.session_prompt("qa", "en", [], "", True)[1] is None
+
+
+def test_9b_steers_without_optional_override_and_accepts_mlx_manifest_alias(tmp_path):
+    contract = {key: value for key, value in V51.items() if key != 'delegate_tool_override'}
+    native, mac = configs(tmp_path, "9b", mlx_type="qwen3_5", manifest_type="qwen3_5", contract=contract)
+    deployment = MimoSessionLayout(Tokenizer(), contract, prompt_profile='9b_deployment')
+    assert native.delegate_mode == mac.delegate_mode == deployment.delegate_mode == "steer"
+    assert native.frontend_tools == mac.frontend_tools == deployment.frontend_tools
+
+
+def test_unknown_shape_keeps_short_schema(tmp_path):
+    native, mac = configs(tmp_path, "9b", layers=48)
     assert mac.frontend_tools == native.frontend_tools
-    assert len(native.frontend_tools) == 1
-    assert native.frontend_tools[0]['function']['parameters']['required'] == ['text']
+    assert native.frontend_tools[0]["function"]["parameters"]["required"] == ["text"]
+    assert native.system_text("delegation").startswith("You are AmphionLive,")
 
 
 def test_unverified_shape_or_hash_does_not_opt_in(tmp_path):

@@ -232,6 +232,19 @@ def test_openai_realtime_ws_wire_protocol(caplog) -> None:
         assert json.loads(ws.receive_text())["type"] == "input_audio_buffer.committed"
 
 
+def test_websocket_preserves_steer_and_typed_delegations():
+    stub = _StubEngine()
+    for mode in ("steer", None):
+        call = ParsedToolCall(name="delegate", arguments={"kind": "cancel", "text": "Stop the task."},
+                              text="<raw>", delegate_mode=mode)
+        stub.step_pcm16_frame = lambda *a, **kw: DuplexFrameOutput(frame_index=0, tool_calls=[call])
+        with TestClient(create_app(stub)).websocket_connect("/ws/amphionlive") as ws:
+            ws.send_json({"type": "session.start", "mode": "delegation"})
+            assert ws.receive_json()["type"] == "session.ready"
+            ws.send_bytes(bytes(FRAME_SAMPLES * 2))
+            assert ws.receive_json() == {"type": "tool_call", "frame": 0, **call.to_payload_dict()}
+
+
 def test_memory_note_reaches_the_client_without_appearing_in_diagnostics(caplog):
     stub = _StubEngine()
     call = ParsedToolCall(name="memory", arguments={"op": "add", "text": "private note"},

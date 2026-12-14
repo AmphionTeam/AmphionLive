@@ -216,6 +216,17 @@ def test_server_logs_do_not_duplicate_rejections_or_expose_memory(capsys, event)
         assert 'private' not in logs and '12345' not in logs
 
 
+@pytest.mark.parametrize('profile', ['9b_deployment', '9b_reproduction', 'training', 'reproduction'])
+@pytest.mark.parametrize('interleaved', [False, True])
+def test_generated_kind_does_not_select_the_9b_route(profile, interleaved):
+    text = VALID_CALL.replace('</function>', '<parameter=kind>cancel</parameter></function>')
+    layout = SimpleNamespace(prompt_profile=profile, delegate_mode=None if profile == 'training' else 'steer')
+    call = engine.checked_session_call(text, layout, True, interleaved=interleaved)
+    assert call['arguments'] == {'text': 'sort the list', 'kind': 'cancel'}
+    typed = profile == 'training' or (interleaved and profile == 'reproduction')
+    assert call.get('delegate_mode') == (None if typed else 'steer')
+
+
 @pytest.mark.parametrize('interleaved', [False, True])
 def test_training_profile_will_not_dispatch_an_excluded_memory_call(interleaved):
     text = '<tool_call><function=memory><parameter=op>add</parameter><parameter=text>test</parameter></function></tool_call>'

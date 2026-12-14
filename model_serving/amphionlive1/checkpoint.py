@@ -34,7 +34,8 @@ def resolve_prompt_profile(config, contract: dict, *, profile: str = 'auto') -> 
         return 'training'
     if size == '9b':
         return '9b_reproduction'
-    return '9b_deployment'
+    # Unrecognized checkpoints retain the fallback system text and short tool schema.
+    return 'auto'
 
 
 def use_release_training_prompts(config, contract: dict, *, profile: str = 'auto') -> bool:
