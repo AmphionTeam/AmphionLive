@@ -272,3 +272,76 @@ def test_live_plays_engine_audio_at_48k_without_resampling(monkeypatch):
     out = np.empty((960, 1), dtype=np.float32)
     kwargs["callback"](out, len(out), None, None)
     np.testing.assert_allclose(out[:, 0], patch[:960] / 32768, atol=1e-6)
+
+
+@pytest.fixture
+def render_live(monkeypatch):
+    """Step the real callback with mock input. The filter must receive exactly what the speaker played."""
+    sd = Mock()
+    sd.InputStream.return_value = sd.OutputStream.return_value = nullcontext()
+    monkeypatch.setitem(sys.modules, "sounddevice", sd)
+    spec = importlib.util.spec_from_file_location("live_cli", MAC_DIR / "live.py")
+    live = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(live)
+    monkeypatch.setattr(sys, "argv", ["live.py", "--no-aec"])
+    filtered = []
+    original_filter = live.lfilter
+
+    def spy(taps, denominator, audio, zi):
+        filtered.append(audio.copy())
+        return original_filter(taps, denominator, audio, zi=zi)
+
+    monkeypatch.setattr(live, "lfilter", spy)
+    engine = Mock()
+    engine.open_session.return_value.draining_reply_id = None
+    monkeypatch.setattr(live, "AmphionLiveMLXEngine", lambda *args, **kwargs: engine)
+
+    def render(steps):
+        blocks = []
+
+        def mic():
+            block = np.zeros(320, dtype=np.float32)
+            for _, count in steps:
+                yield from [block] * 4
+                for _ in range(count):
+                    out = np.empty((960, 1), dtype=np.float32)
+                    sd.OutputStream.call_args.kwargs["callback"](out, 960, None, None)
+                    blocks.append(out[:, 0])
+
+        inputs = Mock()
+        inputs.get.side_effect = mic()
+        queues = iter([live.queue.Queue(), inputs])
+        live.queue = SimpleNamespace(Queue=lambda **kw: next(queues))
+        engine.step_float32_frame.side_effect = [message for message, _ in steps]
+        with pytest.raises(StopIteration):
+            live.main()
+        np.testing.assert_array_equal(filtered, blocks)
+        return np.concatenate(blocks)
+
+    return render
+
+
+@pytest.mark.parametrize("available", [610, 960, 992])
+def test_live_fades_only_when_pcm_runs_out_and_resumes(render_live, available):
+    # A 20 ms callback has 960 samples. Run dry within a callback, exactly at
+    # the boundary or just after it. Resume on a final patch after two silent blocks.
+    before = DuplexFrameOutput(frame_index=0, pcm_patches=[b"\x00\x40" * available])
+    after = DuplexFrameOutput(frame_index=1, pcm_patches=[b"\x00\xc0" * 660], reply_finished=True)
+    audio = render_live([(before, 4), (after, 1)])
+    edge = 370 if available == 610 else 960
+    assert np.all(audio[:edge] == .5)
+    np.testing.assert_allclose(audio[edge:edge + 240], np.linspace(.5, 0, 240), atol=1e-7)
+    assert np.all(audio[edge + 240:3840] == 0)
+    np.testing.assert_allclose(audio[3840:4080], np.linspace(0, -.5, 240), atol=1e-7)
+    assert np.all(audio[4080:4500] == -.5) and np.all(audio[4500:] == 0)
+
+
+def test_live_never_dips_between_on_time_patches_or_after_a_hard_cut(render_live):
+    first = DuplexFrameOutput(frame_index=0, pcm_patches=[b"\x00\x40" * 960])
+    next_patch = DuplexFrameOutput(frame_index=1, pcm_patches=[b"\x00\x40" * 960])
+    cut = DuplexFrameOutput(frame_index=2, yield_fired=True, reply_finished=True)
+    fresh = DuplexFrameOutput(frame_index=3, reply_started=True, pcm_patches=[b"\x00\xc0" * 960])
+    audio = render_live([(first, 1), (next_patch, 2), (cut, 1), (fresh, 1)])
+    assert np.all(audio[:1920] == .5)
+    assert np.all(audio[2160:3840] == 0)
+    assert np.all(audio[3840:] == -.5)
