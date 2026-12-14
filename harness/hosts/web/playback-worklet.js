@@ -3,7 +3,7 @@
  *
  * idle -> priming when audio arrives; priming -> playing once PRIME_MS is buffered, or once nothing new has
  * arrived for FLUSH_IDLE_MS (the end of a short reply). Running dry goes back to idle (an underrun is counted
- * only if more audio follows). A yield may leave up to 320 ms of an already playing, confirmed ending.
+ * only if more audio follows). An audible reply can finish if little spoken text remains.
  * Other cuts fade out over ~5 ms and keep the connection greeting.
  */
 const SOURCE_RATE = 48000;
@@ -11,7 +11,7 @@ const CAPACITY = SOURCE_RATE * 30; // 30 s ring
 const PRIME_MS = 200;
 const REPRIME_MS = 120;
 const FLUSH_IDLE_MS = 300;
-const TAIL_SAMPLES = SOURCE_RATE * 320 / 1000;
+const SAMPLE_EPSILON = 1e-4; // fractional read cursor at 44.1 kHz
 
 class PlaybackProcessor extends AudioWorkletProcessor {
   constructor() {
@@ -40,9 +40,9 @@ class PlaybackProcessor extends AudioWorkletProcessor {
         this.greetingRead = 0;
       } else if (data?.type === 'reply.started') {
         this.replyStart = this.write;
-        this.endId = undefined;
+        this.audioEnd = undefined;
       } else if (data?.type === 'audio.end') {
-        this.endId = data.id;
+        this.audioEnd = data;
         this.final = true;
         if (this.state === 'idle' || this.buffered() <= 0) this.clear();
         this.reportDrain();
@@ -68,7 +68,7 @@ class PlaybackProcessor extends AudioWorkletProcessor {
   enqueue(pcm, scale) {
     if (this.segment?.muted) return;
     this.final = false;
-    this.endId = undefined;
+    this.audioEnd = undefined;
     let n = pcm.length;
     let offset = 0;
     const free = CAPACITY - (this.write - Math.floor(this.read)) - 2;
@@ -92,22 +92,28 @@ class PlaybackProcessor extends AudioWorkletProcessor {
   }
 
   shortTail() {
-    return this.state === 'playing' && !this.greeting && this.read > this.replyStart &&
-      (!this.segment || Math.ceil(this.read) > this.segment.firstSound) &&
-      this.buffered() <= TAIL_SAMPLES + 1e-4; // fractional read cursor at 44.1 kHz
+    if (!this.audioEnd || this.state !== 'playing' || this.greeting || this.read <= this.replyStart) return false;
+    const {samples, finish_samples} = this.audioEnd;
+    // The next reply can start generating while the previous one still sends PCM.
+    // Until less than this reply's full length remains, none of it has played.
+    const remaining = this.buffered();
+    return Number.isSafeInteger(samples) && Number.isSafeInteger(finish_samples) &&
+      finish_samples > 0 && finish_samples <= samples && remaining + SAMPLE_EPSILON < samples &&
+      remaining <= finish_samples + SAMPLE_EPSILON &&
+      (!this.segment || Math.ceil(this.read) > this.segment.firstSound);
   }
 
   reportDrain() {
-    if (this.endId === undefined) return;
+    if (!this.audioEnd) return;
     if (this.shortTail()) this.keepUntil = this.write;
     else if (this.state !== 'idle') return;
-    this.port.postMessage({type: 'playback.drained', id: this.endId});
-    this.endId = undefined;
+    this.port.postMessage({type: 'playback.drained', id: this.audioEnd.id});
+    this.audioEnd = undefined;
   }
 
   flush({bargeIn, audioComplete} = {}) {
-    this.endId = undefined;
     if (audioComplete && this.shortTail()) this.keepUntil = this.write;
+    this.audioEnd = undefined;
     this.segment = undefined;
     if (this.state !== 'playing' || this.greeting || this.buffered() <= 0) return this.clear();
     this.final = true;

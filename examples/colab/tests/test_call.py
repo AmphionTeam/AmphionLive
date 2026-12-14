@@ -53,7 +53,7 @@ class SceneResultsTest(unittest.TestCase):
 
     def test_end_of_audio_follows_pcm_and_ack_can_arrive_between_mic_packets(self):
         call = new_call()
-        marker = {"type": "audio.end", "id": "7"}
+        marker = {"type": "audio.end", "id": "7", "samples": 320, "finish_samples": 240}
         call.socket.recv.side_effect = [bytes(640), json.dumps(marker), TimeoutError(), TimeoutError()]
         audio, end = call.exchange("current", "")["events"]
         self.assertEqual(audio["type"], "audio")

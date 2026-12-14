@@ -21,6 +21,7 @@ function player(sampleRate = 48000) {
   return {
     send,
     drained,
+    end: (id, samples, allowance = samples) => send({type: 'audio.end', id, samples, finish_samples: allowance}),
     mark: id => send({type: 'audio.segment', id}),
     retract: id => send({type: 'audio.retract', id}),
     push: (value, size) => send({type: 'push', pcm: new Int16Array(size).fill(value).buffer}),
@@ -32,20 +33,20 @@ function player(sampleRate = 48000) {
   };
 }
 
-test('report a confirmed end once at 320 ms of playing PCM, never while priming', () => {
+test('report a confirmed end once within the remaining text allowance, never while priming', () => {
   const p = player();
-  p.push(4096, 15360 + 128);
-  p.send({type: 'audio.end', id: 'one'});
+  p.push(4096, 48000 + 128);
+  p.end('one', 48000 + 128, 48000);
   p.render(127);
   assert.deepEqual(p.drained, []);
   p.render(1);
   assert.deepEqual(p.drained, ['one']);
-  assert.ok(p.render(15360).every(x => x === .125));
+  assert.ok(p.render(48000).every(x => x === .125));
   p.render(300);
   p.send({type: 'audio.end', id: 'empty'});
   assert.deepEqual(p.drained, ['one', 'empty']);
   p.push(8192, 960);
-  p.send({type: 'audio.end', id: 'priming'});
+  p.end('priming', 960);
   assert.ok(p.render(128).every(x => x === 0));
   p.send({type: 'flush', audioComplete: true});
   p.push(4096, 9600);
@@ -53,17 +54,54 @@ test('report a confirmed end once at 320 ms of playing PCM, never while priming'
   assert.deepEqual(p.drained, ['one', 'empty']);
 });
 
-test('a crossed yield can finish only a confirmed short tail, measured at the source rate', () => {
+test('the same queued audio can finish slow speech but interrupt denser text', () => {
+  for (const [allowance, keep] of [[192000, true], [48000, false]]) {
+    const p = player();
+    p.push(4096, 240000);
+    p.render(48000);
+    p.end('one', 240000, allowance);
+    p.send({type: 'flush', bargeIn: true, audioComplete: true});
+    assert.equal(p.render(400).at(-1), keep ? .125 : 0);
+    assert.deepEqual(p.drained, keep ? ['one'] : []);
+  }
+});
+
+test('a crossed yield respects the exact allowance in source samples', () => {
   for (const rate of [44100, 48000]) {
-    for (const [samples, complete, keep] of [[15360, true, true], [15361, true, false], [9600, false, false]]) {
+    for (const [remaining, complete, keep] of [[24000, true, true], [24001, true, false], [9600, false, false]]) {
       const p = player(rate);
-      p.push(4096, 480 + samples);
+      p.push(4096, 480 + remaining);
+      if (complete) p.end('one', 480 + remaining, 24000);
       p.render(rate / 100);
       p.send({type: 'flush', bargeIn: true, audioComplete: complete});
-      const after = p.render(400);
-      assert.equal(after[399], keep ? .125 : 0);
-      assert.deepEqual(p.drained, []);
+      assert.equal(p.render(400).at(-1), keep ? .125 : 0);
+      assert.deepEqual(p.drained, keep ? ['one'] : []);
     }
+  }
+});
+
+test('a new reply can still be waiting behind PCM received after its header', () => {
+  const p = player();
+  p.push(4096, 9600);
+  p.send({type: 'reply.started'});
+  p.push(4096, 4800);
+  p.push(8192, 9600);
+  p.end('two', 9600);
+  assert.equal(p.render(14400).at(-1), .125);
+  assert.deepEqual(p.drained, []);
+  assert.equal(p.render(1)[0], .25);
+  assert.deepEqual(p.drained, ['two']);
+});
+
+test('missing, invalid or zero text allowances wait for an empty player', () => {
+  for (const allowance of [undefined, 0, -1, 12001, 11999.5, '12000']) {
+    const p = player();
+    p.push(4096, 12000);
+    p.send({type: 'audio.end', id: 'one', samples: 12000, finish_samples: allowance});
+    p.render(11999);
+    assert.deepEqual(p.drained, []);
+    p.render(1);
+    assert.deepEqual(p.drained, ['one']);
   }
 });
 
@@ -71,9 +109,10 @@ test('a second yield drops only the unplayed replacement, while stop always cuts
   const p = player();
   p.push(4096, 12000);
   p.render(128);
-  p.send({type: 'audio.end', id: 'one'});
+  p.end('one', 12000);
   p.send({type: 'reply.started'});
   p.push(8192, 1600);
+  p.end('replacement', 1600);
   p.send({type: 'flush', bargeIn: true, audioComplete: true});
   const out = p.render(13000);
   assert.ok(out.subarray(0, 11872).every(x => x === .125));
@@ -81,7 +120,7 @@ test('a second yield drops only the unplayed replacement, while stop always cuts
   p.send({type: 'reply.started'});
   p.push(8192, 12000);
   p.render(128);
-  p.send({type: 'audio.end', id: 'two'});
+  p.end('two', 12000);
   p.send({type: 'flush'});
   assert.ok(p.render(480).subarray(240).every(x => x === 0));
   assert.deepEqual(p.drained, ['one', 'two']);
@@ -93,8 +132,8 @@ test('a fade never reaches PCM arriving during or after a cut, even with only 12
       const p = player();
       p.push(4096, 9600 + remaining);
       p.render(9600);
-      if (remaining > 15360) p.send({type: 'audio.end', id: 'old'});
-      p.send({type: 'flush', bargeIn: true, audioComplete: remaining > 15360});
+      if (remaining > 240) p.end('old', 9600 + remaining, 12000);
+      p.send({type: 'flush', bargeIn: true, audioComplete: remaining > 240});
       const fade = Math.min(remaining, 240);
       if (!immediate) assert.equal(p.render(fade).at(-1), 0);
       p.send({type: 'reply.started'});
@@ -114,12 +153,12 @@ test('playback feedback is opt-in, correlated and invalidated on replacement, yi
     const audio = new AudioIO();
     audio.playback = {port: {postMessage: msg => flushes.push(msg)}};
     session.on('flush', options => audio.flush(options));
-    session.on('audio.end', id => ends.push(id));
+    session.on('audio.end', frame => ends.push(frame));
     session.start(); session.socket.onopen();
     assert.equal(sent.shift().playback_feedback === true, playbackFeedback);
     const send = (type, data = {}) => session.handleMessage(JSON.stringify({type, ...data}));
     send('session.ready');
-    send('audio.end', {id: 'a'});
+    send('audio.end', {id: 'a', samples: 240000, finish_samples: 48000});
     send('reply.started');
     assert.equal(session.playbackDrained('a'), false);
     send('audio.end', {id: 'b'});
@@ -133,7 +172,10 @@ test('playback feedback is opt-in, correlated and invalidated on replacement, yi
     send('reply.started');
     send('yield', {audio_complete: 'true'});
     session.finish('ended');
-    assert.deepEqual(ends, playbackFeedback ? ['a', 'b', 'c'] : []);
+    assert.deepEqual(ends, playbackFeedback ? [
+      {type: 'audio.end', id: 'a', samples: 240000, finish_samples: 48000},
+      {type: 'audio.end', id: 'b'}, {type: 'audio.end', id: 'c'},
+    ] : []);
     assert.deepEqual(sent, playbackFeedback ? [{type: 'playback.drained', id: 'b'}] : []);
     assert.deepEqual(flushes, [{type: 'flush', bargeIn: true, audioComplete: true},
       {type: 'flush', bargeIn: true, audioComplete: false}, {type: 'flush'}]);

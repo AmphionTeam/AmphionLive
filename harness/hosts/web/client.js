@@ -44,8 +44,9 @@
  *   {"type":"reply.started","frame":n}                          a new reply; play its audio again
  *   {"type":"reply.text","frame":n,"delta":"..."}               caption text, appended
  *   {"type":"reply.done","frame":n,"reason":"eos|yield|next_reply|session_end","text":"..."}
- *   {"type":"audio.end","id":"..."}   final packet sent. With playback_feedback:true the player answers
- *                                        {"type":"playback.drained","id":"..."} at the short tail or silence.
+ *   {"type":"audio.end","id":"...","samples":n,"finish_samples":m}   final packet sent. The player answers
+ *        {"type":"playback.drained","id":"..."} once this reply is playing with at most m of its n samples left,
+ *        or when empty. The server sets m from about three seconds of spoken text.
  *   {"type":"yield","frame":n,"prob":p}   ignore audio until reply.started. Only audio_complete:true allows
  *                                            a short, already audible ending to finish.
  *   {"type":"tool_call",...}                                    delegation: shown, never executed on the phone
@@ -421,7 +422,7 @@ export class DuplexSession {
         if (this.playbackFeedback && this.ready && !this.suppressed && typeof frame.id === 'string' &&
             frame.id && frame.id !== this.lastAudioEnd) {
           this.pendingAudioEnd = this.lastAudioEnd = frame.id;
-          this.emit('audio.end', frame.id);
+          this.emit('audio.end', frame);
         }
         return;
       case 'reply.started':

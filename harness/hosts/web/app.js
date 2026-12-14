@@ -2600,7 +2600,7 @@ function connect(current, credential) {
     if (current.downlink) current.downlink.decode(buffer);
     else current.audio.play(buffer);
   });
-  session.on('audio.end', id => afterAudio(() => current.audio.playback?.port.postMessage({type: 'audio.end', id})));
+  session.on('audio.end', frame => afterAudio(() => current.audio.playback?.port.postMessage(frame)));
   for (const type of ['audio.segment', 'audio.retract'])
     session.on(type, id => { if (mine()) current.audio.playback?.port.postMessage({type, id}); });
   session.on('flush', options => {
@@ -4983,7 +4983,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v140';
+const WEB_VERSION = 'v141';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("AmphionLiveAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

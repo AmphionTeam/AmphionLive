@@ -60,7 +60,7 @@ function showCall(prefix, worklets, catalog, modules, scenePicker) {
             const buffer = Uint8Array.from(atob(event.pcm), c => c.charCodeAt(0)).buffer;
             call.player.port.postMessage({type: 'push', pcm: buffer}, [buffer]);
           } else if (event.type === 'audio.end' && !call.suppressed) {
-            call.player.port.postMessage({type: 'audio.end', id: event.id});
+            call.player.port.postMessage(event);
           } else if (event.type === 'yield' || (event.type === 'reply.done' && event.reason === 'yield')) {
             // Some servers send both events for one cut. A second flush would erase a protected tail.
             if (!call.suppressed) call.player.port.postMessage({
