@@ -2501,6 +2501,7 @@ function connect(current, credential) {
   const welcomeAudio = welcome && loadGreetingAudio(welcome.file);
   if (welcome) current.openingAudio ??= [];
   const session = new DuplexSession({url: url.href, credential, playbackEdits: true, inlineReadHelp: true,
+    playbackFeedback: Boolean(current.audio.playback),
     voice: cloning ? DEFAULT_VOICE : current.voice, mode: current.sessionMode, promptLanguage: current.promptLanguage,
     extras: Object.assign({decode: INTERRUPTION, ...(publicDemo ? {fourhz_preview_capable: true} : {}),
       ...(workspace ? {demo_workspace: workspace} : {}), ...aboutGreeting}, ...added.map(part => part.extras ?? {}),
@@ -2588,15 +2589,29 @@ function connect(current, credential) {
   session.on('greeting.text', text => {
     if (mine() && current.plan.target.help) addCaption('bot', text);
   });
-  session.on('audio', buffer => (current.downlink ? current.downlink.decode(buffer) : current.audio.play(buffer)));
+  const afterAudio = callback => {
+    if (!mine()) return;
+    if (current.downlink) current.downlink.afterAudio(() => { if (mine()) callback(); });
+    else callback();
+  };
+  current.audio.onDrained = id => mine() && session.playbackDrained(id);
+  session.on('audio', buffer => {
+    if (!mine()) return;
+    if (current.downlink) current.downlink.decode(buffer);
+    else current.audio.play(buffer);
+  });
+  session.on('audio.end', id => afterAudio(() => current.audio.playback?.port.postMessage({type: 'audio.end', id})));
   for (const type of ['audio.segment', 'audio.retract'])
     session.on(type, id => { if (mine()) current.audio.playback?.port.postMessage({type, id}); });
-  session.on('flush', () => {
-    current.downlink?.flush(); // packets still decoding belong to the interrupted line
-    current.audio.flush();
+  session.on('flush', options => {
+    if (!mine()) return;
+    if (options?.audioComplete) return afterAudio(() => current.audio.flush(options));
+    current.downlink?.flush();
+    current.audio.flush(options);
   });
   session.on('reply.started', () => {
     if (!mine()) return;
+    afterAudio(() => current.audio.playback?.port.postMessage({type: 'reply.started'}));
     current.replyOpen = true;
     if (current.trialEnding) current.trialFarewellStarted = true;
     current.modelTurnAt = Date.now();
@@ -4968,7 +4983,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v139';
+const WEB_VERSION = 'v140';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("AmphionLiveAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

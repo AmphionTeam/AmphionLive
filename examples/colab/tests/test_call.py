@@ -36,6 +36,7 @@ class SceneResultsTest(unittest.TestCase):
                 with patch.dict(namespace, {"connect": Mock(return_value=socket)}), patch("threading.Thread.start"):
                     call.start(use_tools=mock_tools, scene=scene)
                 frame = json.loads(socket.send.call_args_list[0].args[0])
+                self.assertTrue(frame["playback_feedback"])
                 if scene == store:
                     self.assertEqual(frame["instructions"], namespace["scenes"]["stores"][store]["instructions"])
                     self.assertFalse(frame["base_prompt"])
@@ -49,6 +50,19 @@ class SceneResultsTest(unittest.TestCase):
                     self.assertEqual(frame["without_tools"], ["delegate"])
                     self.assertEqual(frame["memories"][0], namespace["NAME_RULE"])
                     self.assertEqual(frame["memories"][-1], namespace["TYPED_TEXT_RULE"])
+
+    def test_end_of_audio_follows_pcm_and_ack_can_arrive_between_mic_packets(self):
+        call = new_call()
+        marker = {"type": "audio.end", "id": "7"}
+        call.socket.recv.side_effect = [bytes(640), json.dumps(marker), TimeoutError(), TimeoutError()]
+        audio, end = call.exchange("current", "")["events"]
+        self.assertEqual(audio["type"], "audio")
+        self.assertEqual(end, marker)
+        with self.assertRaises(RuntimeError):
+            call.exchange("old", "", ["7"])
+        call.exchange("current", "", ["7"])
+        call.socket.send.assert_called_once()
+        self.assertEqual(json.loads(call.socket.send.call_args.args[0]), {"type": "playback.drained", "id": "7"})
 
     def test_scene_keeps_onset_then_streams_continuously(self):
         call = new_call()

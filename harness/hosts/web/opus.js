@@ -100,14 +100,33 @@ export class OpusDownlink {
 
   /** One raw Opus packet. */
   decode(packet) {
+    if (this.waiting) return this.waiting.push(() => this.decode(packet));
     if (this.decoder.state !== 'configured') return;
     this.decoder.decode(new EncodedAudioChunk({type: 'key', timestamp: this.timestamp, duration: FRAME_US,
       data: packet}));
     this.timestamp += FRAME_US;
   }
 
+  /** Place a playback marker after all earlier decoder outputs and before any later packets. */
+  afterAudio(callback) {
+    if (this.waiting) return this.waiting.push(() => this.afterAudio(callback));
+    if (this.decoder.state !== 'configured') return;
+    const waiting = this.waiting = [];
+    this.decoder.flush().then(() => {
+      if (this.waiting !== waiting) return; // interrupted or closed
+      this.waiting = undefined;
+      callback();
+      for (const next of waiting) next();
+    }, error => {
+      if (this.waiting !== waiting) return;
+      this.waiting = undefined;
+      this.onError(t('opus.decode', {error: error?.message ?? error}));
+    });
+  }
+
   /** Barge-in: drop packets still queued in the decoder, so nothing decoded afterwards belongs to the cut line. */
   flush() {
+    this.waiting = undefined;
     try {
       if (this.decoder.state === 'configured') {
         this.decoder.reset(); // discards pending work and outputs; needs configure again
@@ -120,6 +139,7 @@ export class OpusDownlink {
   }
 
   close() {
+    this.waiting = undefined;
     try {
       if (this.decoder.state !== 'closed') this.decoder.close();
     } catch {

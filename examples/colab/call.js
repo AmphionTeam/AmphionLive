@@ -46,24 +46,30 @@ function showCall(prefix, worklets, catalog, modules, scenePicker) {
   }
 
   async function exchange(call) {
-    if (call.busy || !call.id || call.bytes < 2560 || active !== call) return;
+    if (call.busy || !call.id || active !== call) return;
     call.busy = true;
     try {
-      while (active === call && call.bytes >= 2560) {
+      while (active === call && (call.bytes >= 2560 || call.drained.length)) {
         const chunks = call.chunks.splice(0);
         call.bytes = 0;
         const pcm = btoa(chunks.map(chunk => String.fromCharCode(...new Uint8Array(chunk))).join(''));
-        const {events} = await invoke('exchange', call.id, pcm);
+        const {events} = await invoke('exchange', call.id, pcm, call.drained.splice(0));
         if (active !== call) break;
         for (const event of events) {
           if (event.type === 'audio' && !call.suppressed) {
             const buffer = Uint8Array.from(atob(event.pcm), c => c.charCodeAt(0)).buffer;
             call.player.port.postMessage({type: 'push', pcm: buffer}, [buffer]);
+          } else if (event.type === 'audio.end' && !call.suppressed) {
+            call.player.port.postMessage({type: 'audio.end', id: event.id});
           } else if (event.type === 'yield' || (event.type === 'reply.done' && event.reason === 'yield')) {
+            // Some servers send both events for one cut. A second flush would erase a protected tail.
+            if (!call.suppressed) call.player.port.postMessage({
+              type: 'flush', bargeIn: true, audioComplete: event.audio_complete === true,
+            });
             call.suppressed = true;
-            call.player.port.postMessage({type: 'flush'});
             status.textContent = 'Listening';
           } else if (event.type === 'reply.started') {
+            call.player.port.postMessage({type: 'reply.started'});
             call.suppressed = false;
             transcript.textContent = '';
             status.textContent = 'AmphionLive is speaking';
@@ -89,7 +95,7 @@ function showCall(prefix, worklets, catalog, modules, scenePicker) {
   }
 
   start.onclick = async () => {
-    const call = {chunks: [], bytes: 0, scene: scenes.id()};
+    const call = {chunks: [], bytes: 0, drained: [], scene: scenes.id()};
     active = call;
     start.disabled = true;
     scenes.lock(true);
@@ -113,6 +119,11 @@ function showCall(prefix, worklets, catalog, modules, scenePicker) {
       if (active !== call) return;
       const ctx = call.ctx;
       call.player = new AudioWorkletNode(ctx, 'amphionlive-playback', {numberOfInputs: 0, outputChannelCount: [1]});
+      call.player.port.onmessage = ({data}) => {
+        if (active !== call || data.type !== 'playback.drained') return;
+        call.drained.push(data.id);
+        void exchange(call);
+      };
       call.player.connect(ctx.destination);
       const capture = new AudioWorkletNode(ctx, 'amphionlive-capture', {channelCount: 1, outputChannelCount: [1]});
       ctx.createMediaStreamSource(stream).connect(capture);

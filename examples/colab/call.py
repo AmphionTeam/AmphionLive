@@ -71,7 +71,7 @@ class Call:
     def start(self, use_tools=False, scene="plain"):
         with self.lock:
             self._close()
-            request = {"type": "session.start", "mode": "qa", "voice": "serena"}
+            request = {"type": "session.start", "mode": "qa", "voice": "serena", "playback_feedback": True}
             if scene != "plain":
                 instructions, tools = scenes["session_config"](scene)
                 request.update(mode="delegation", session_tools=tools)
@@ -124,13 +124,16 @@ class Call:
                     self._close()
                     return
 
-    def exchange(self, session, pcm):
+    def exchange(self, session, pcm, drained=()):
         with self.lock:
             if session != self.session or self.socket is None:
                 raise RuntimeError("The call ended. Press Start call to reconnect.")
             self.last_packet = time.monotonic()
             try:
                 audio = base64.b64decode(pcm, validate=True)
+                for reply_id in drained:
+                    if isinstance(reply_id, str):
+                        self.socket.send(json.dumps({"type": "playback.drained", "id": reply_id}))
                 if self.preroll is not None:
                     # Long initial silence sometimes makes the model choose a scene action on its own.
                     # Keep the 200 ms before the first audible input, then stream continuously, including silence.
@@ -171,7 +174,7 @@ class Call:
                                 events.append(self._result(original, "failed", event.get("message", "Voice change failed.")))
                             else:
                                 events.append(self._result(original, "done", description))
-                        elif event.get("type") in {"yield", "reply.started", "reply.text", "reply.done", "error"}:
+                        elif event.get("type") in {"audio.end", "yield", "reply.started", "reply.text", "reply.done", "error"}:
                             events.append(event)
                 return JSON({"events": events})
             except Exception:
