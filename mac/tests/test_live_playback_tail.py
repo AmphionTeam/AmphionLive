@@ -146,3 +146,34 @@ def test_live_callback_clears_only_interrupted_or_superseded_audio(monkeypatch, 
     out = np.empty((320, 1), dtype=np.float32)
     sd.OutputStream.call_args.kwargs["callback"](out, len(out), None, None)
     assert np.all(np.sign(out) == first_sample)
+
+
+def test_live_plays_engine_audio_at_48k_without_resampling(monkeypatch):
+    sd = Mock()
+    sd.InputStream.return_value = sd.OutputStream.return_value = nullcontext()
+    monkeypatch.setitem(sys.modules, "sounddevice", sd)
+    spec = importlib.util.spec_from_file_location("live_cli", MAC_DIR / "live.py")
+    live = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(live)
+    monkeypatch.setattr(sys, "argv", ["live.py", "--no-aec", "--talker-backend", "mlx-audio"])
+
+    def feed(**kwargs):
+        for _ in range(8):
+            kwargs["callback"](np.zeros((320, 1), dtype=np.float32), 320, None, None)
+        return nullcontext()
+
+    sd.InputStream.side_effect = feed
+    engine = Mock()
+    monkeypatch.setattr(live, "AmphionLiveMLXEngine", lambda *args, **kwargs: engine)
+    patch = (np.arange(7680) % 200 - 100).astype("<i2")
+    engine.step_float32_frame.side_effect = [
+        DuplexFrameOutput(frame_index=0, output_sample_rate_hz=48000, pcm_patches=[patch.tobytes()]),
+        StopIteration(),
+    ]
+    with pytest.raises(StopIteration):
+        live.main()
+    kwargs = sd.OutputStream.call_args.kwargs
+    assert kwargs["samplerate"] == 48000 and kwargs["blocksize"] == 960
+    out = np.empty((960, 1), dtype=np.float32)
+    kwargs["callback"](out, len(out), None, None)
+    np.testing.assert_allclose(out[:, 0], patch[:960] / 32768, atol=1e-6)
