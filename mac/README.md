@@ -92,16 +92,18 @@ node harness/hosts/web/serve.mjs --port 8790 --model ws://127.0.0.1:8080/ws/amph
 
 Add `--yield-trace /path/to/new-file.jsonl` to `mac/live.py` to record one decision per input frame. Use a new filename for each run. The trace contains timing, speech levels and reply IDs, with no audio or transcript.
 
-A high `yield_prob` alone cannot interrupt a reply. If `decision=speech_gate`, compare `user_run` with `min_user_speech_frames` and check the next few frames for `yield_fired`. The 4B preset requires three qualifying 80 ms blocks. Try one change at a time:
+A high `yield_prob` alone cannot interrupt a reply. If `decision=speech_gate`, check the next few frames for `yield_fired`. If the interruption was missed, compare `user_run` (speech detected over playback) with `listening_run` (the same blocks evaluated at the listening threshold). Both counts stop at `min_user_speech_frames`. The 4B preset requires three qualifying 80 ms blocks.
 
-- If `block_rms` regularly falls between 0.01 and 0.02 during speech with headphones, try `--talk-over-rms 0.01`. This leaves the number of required blocks unchanged.
-- For very short interruptions with only two qualifying blocks, try `--min-user-speech-frames 2`.
+- If `listening_run` reaches three but `user_run` falls short during speech with headphones, try `--talk-over-rms 0.01`. This keeps three-block confirmation.
+- If both counts reach only two during a short interruption, try `--min-user-speech-frames 2`.
 
-Both settings can increase false interruptions from noise or speaker echo. Check quiet and speaker-only audio before keeping either setting.
+Try one change at a time. Both settings can increase false interruptions from noise or speaker echo. Check quiet and speaker-only audio before keeping either setting. A `playback_drained` decision means the last queued audio had already left the player before this frame's decision.
 
 The local player keeps a reply interruptible until its software queue drains, even after synthesis ends. When a new reply supersedes an old one, `mlx-audio` also discards the old queued samples before playing the new reply. It cannot recall samples already sent to the device. For gaps, inspect `patch_ms`, `queued_before_ms`, `queued_after_ms` and `zero_fill_ms` together. Zero filling includes intentional silence between replies.
 
 ### Talker Backend Options
+
+With number normalization enabled, `mlx-audio` reads `+`, `×`, `÷` and `=` as words between numbers in the same English clause. For example, the transcript keeps `2 + 2 equals 4.` while the voice says “two plus two equals four.”
 
 - **Default CLI backend (`Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit` via `mlx-audio`)** downloads its public weights on first use:
   ```bash
