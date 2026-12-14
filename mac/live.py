@@ -49,6 +49,8 @@ def main() -> None:
         ),
     )
     ap.add_argument("--mode", choices=("qa", "delegation"), default="qa")
+    ap.add_argument("--memory-tool", action=argparse.BooleanOptionalAction, default=None,
+                    help="Enable saved notes and edits, or omit the tool with --no-memory-tool (training default: definition only)")
     ap.add_argument("--lang", choices=("en", "zh"), default="en")
     ap.add_argument("--voice", default="serena")
     ap.add_argument("--talker-backend", choices=("mlx-audio", "dots", "none"), default="mlx-audio")
@@ -80,6 +82,7 @@ def main() -> None:
         talker_backend=args.talker_backend,  # type: ignore[arg-type]
         ode_steps=args.ode_steps,
         default_voice=args.voice,
+        memory_tool=args.memory_tool,
         mlx_audio_model=args.mlx_audio_model,
     )
     session = engine.open_session("live-mic", mode=args.mode, language=args.lang, voice=args.voice)
@@ -158,6 +161,7 @@ def main() -> None:
                     frame = mic_accum[:FRAME_SAMPLES]
                     mic_accum = mic_accum[FRAME_SAMPLES:]
                     out = engine.step_float32_frame(session, frame, eos=False)
+                    out.warn_undispatched_tools("mac/live.py")
                     if out.reply_started:
                         print("\nAssistant: ", end="", flush=True)
                     if out.text_delta:

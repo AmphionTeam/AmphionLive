@@ -195,8 +195,15 @@ def create_app(
             mode: SessionMode = "delegation" if msg.get("mode") == "delegation" else "qa"
             lang: PromptLanguage = "zh" if msg.get("prompt_language") == "zh" else "en"
             voice = str(msg.get("voice") or engine.default_voice)
-            instructions = str(msg.get("instructions") or "")
-            base_prompt = bool(msg.get("base_prompt", True))
+            instructions = msg.get("instructions", "")
+            base_prompt = msg.get("base_prompt", True)
+            # Training profiles validate these values in the shared session_context.
+            layout = getattr(getattr(engine, "thinker", None), "layout", None)
+            if getattr(layout, "native_layout", None) is None:
+                instructions = str(instructions or "")
+                base_prompt = bool(base_prompt)
+            if getattr(getattr(layout, "native_layout", None), "memory_disabled", False):
+                msg.pop("memories", None)
             memories = [str(x) for x in (msg.get("memories") or [])]
             decode_overrides = dict(msg.get("decode") or {})
 
@@ -218,6 +225,9 @@ def create_app(
                 instructions=instructions,
                 base_prompt=base_prompt,
                 memories=memories,
+                scene_instructions=msg.get("scene_instructions", ""),
+                session_tools=msg.get("session_tools"),
+                without_tools=msg.get("without_tools"),
                 decode_overrides=decode_overrides,
             )
 
@@ -235,6 +245,12 @@ def create_app(
                     "idle_pause": False,
                     "interruption": "model_yield",
                     "decode": decode_overrides,
+                    **({"memory_enabled": False} if getattr(getattr(layout, "native_layout", None),
+                                                            "memory_disabled", False) else {}),
+                    **({
+                        "system_prompt": session.thinker.system_text,
+                        "tools": [tool["function"] for tool in session.thinker.system_tools or []],
+                    } if msg.get("show_prompt") is True else {}),
                 },
             )
 
@@ -259,11 +275,13 @@ def create_app(
                         for ev in events:
                             et = ev.get("type")
                             if et in ("reply.started", "reply.done", "yield", "tool_call"):
+                                # A memory call contains the saved note in both arguments and raw XML.
+                                logged = {"type": et, "name": "memory"} if ev.get("name") == "memory" else ev
                                 logger.info(
                                     "[%s] f=%d %s (p=%.1f th=%.1f tk=%.1f llm=%.1f voc=%.1f tot=%.1f ms)",
                                     sid,
                                     out.frame_index,
-                                    json.dumps(ev, ensure_ascii=False),
+                                    json.dumps(logged, ensure_ascii=False),
                                     out.perception_ms,
                                     out.thinker_ms,
                                     out.talker_ms,
@@ -376,6 +394,7 @@ def create_app(
                         fb = bytes(pcm_buf[:FRAME_BYTES])
                         del pcm_buf[:FRAME_BYTES]
                         out = await run_gpu(engine.step_pcm16_frame, session, fb, eos=False)
+                        out.warn_undispatched_tools("/v1/realtime")
                         recent_frame_ms.append(out.total_ms)
                         if out.previous_reply_finished and s_meta["resp_id"] is not None:
                             await send_json(
@@ -437,7 +456,8 @@ def create_app(
                     if pcm_buf:
                         tail = bytes(pcm_buf) + bytes(FRAME_BYTES - len(pcm_buf))
                         pcm_buf.clear()
-                        await run_gpu(engine.step_pcm16_frame, session, tail, eos=False)
+                        out = await run_gpu(engine.step_pcm16_frame, session, tail, eos=False)
+                        out.warn_undispatched_tools("/v1/realtime")
                     await send_json(websocket, {"type": "input_audio_buffer.committed"})
         except WebSocketDisconnect:
             pass
@@ -465,6 +485,8 @@ def main() -> None:
         "--mlx-audio-model",
         default="mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit",
     )
+    ap.add_argument("--memory-tool", action=argparse.BooleanOptionalAction, default=None,
+                    help="Enable saved notes and edits, or omit the tool with --no-memory-tool (training default: definition only)")
     args = ap.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -475,6 +497,7 @@ def main() -> None:
         talker_backend=args.talker_backend,  # type: ignore[arg-type]
         ode_steps=args.ode_steps,
         default_voice=args.voice,
+        memory_tool=args.memory_tool,
         mlx_audio_model=args.mlx_audio_model,
     ).result()
     app = create_app(engine, gpu_executor=gpu_executor)

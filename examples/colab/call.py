@@ -87,6 +87,8 @@ class Call:
             if request.get("memories"):
                 request["without_tools"] = ["delegate"]
                 request["memories"] = [NAME_RULE, *request["memories"], TYPED_TEXT_RULE]
+                # Small models ignore saved notes. Send only the notebook's built-in scene rules separately.
+                request["scene_instructions"] = "\n\n".join(request["memories"])
             deadline = time.monotonic() + 3
             while True:
                 self.socket = connect(f"ws://127.0.0.1:{self.port}", open_timeout=10, close_timeout=1)

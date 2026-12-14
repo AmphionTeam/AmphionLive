@@ -6,6 +6,7 @@ import {readdirSync, readFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {Orchestrator, type AudioEngine, type HarnessAdapter} from '@amphionlive/core';
 import {describe, expect, it, vi} from 'vitest';
+import {withVoiceLog} from '../harness/recording/src/voice-log.js';
 import {
   DELEGATE_KINDS,
   MEMORY_OPS,
@@ -155,6 +156,27 @@ it('submits model delegations as literal steers with or without a legacy kind', 
 });
 
 describe('saved memories', () => {
+  it('leaves ignored notes and edits out of the session log when memory is disabled', async () => {
+    const {provider, send} = testFrontend('delegation');
+    const record = vi.fn();
+    const logged = withVoiceLog(provider, record);
+    const audio = {onTransportEvent: () => ({dispose() {}}), setSpeakerSuppressed: vi.fn()} as unknown as AudioEngine;
+    const connected = logged.connect(
+      {model: '', voice: '', instructions: '', initialItems: [], savedMemories: ['private note']},
+      audio
+    );
+    send({type: 'session.ready', mode: 'delegation', memory_enabled: false});
+    await connected;
+    try {
+      expect(provider.protocol.memory).toBe(false);
+      send({type: 'tool_call', frame: 1, name: 'memory', arguments: {op: 'add', text: 'private note'}});
+      expect(record).toHaveBeenCalledOnce();
+      expect(record.mock.calls[0][0]).not.toHaveProperty('savedMemories');
+    } finally {
+      await logged.close();
+    }
+  });
+
   const python = (notes: string[]) =>
     execFileSync(
       'python3',

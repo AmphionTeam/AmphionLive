@@ -137,7 +137,7 @@ def test_amphionlive_ws_wire_protocol() -> None:
     assert stub.queued_inserts == [("tool", "26C sunny")]
 
 
-def test_openai_realtime_ws_wire_protocol() -> None:
+def test_openai_realtime_ws_wire_protocol(caplog) -> None:
     stub = _StubEngine()
     app = create_app(stub)  # type: ignore[arg-type]
     client = TestClient(app)
@@ -161,6 +161,9 @@ def test_openai_realtime_ws_wire_protocol() -> None:
         assert json.loads(ws.receive_text())["type"] == "response.audio_transcript.delta"
         done1 = json.loads(ws.receive_text())
         assert done1["type"] == "response.done" and done1["response"]["status"] == "completed"
+        assert [m for m in caplog.messages if "no_tool_handler" in m] == [
+            "Dropped generated tool call: frame=1 reason=no_tool_handler consumer=/v1/realtime"
+        ]
 
         # Frames 2 & 3 -> barge-in cancelled
         ws.send_text(json.dumps({"type": "input_audio_buffer.append", "audio": frame_b64}))
@@ -172,3 +175,40 @@ def test_openai_realtime_ws_wire_protocol() -> None:
 
         ws.send_text(json.dumps({"type": "input_audio_buffer.commit"}))
         assert json.loads(ws.receive_text())["type"] == "input_audio_buffer.committed"
+
+
+def test_memory_note_reaches_the_client_without_appearing_in_diagnostics(caplog):
+    stub = _StubEngine()
+    call = ParsedToolCall(name="memory", arguments={"op": "add", "text": "private note"},
+                          text="<raw>private note</raw>")
+    stub.step_pcm16_frame = lambda *a, **kw: DuplexFrameOutput(frame_index=0, tool_calls=[call])
+    with caplog.at_level("INFO", logger="amphionlive_mlx.server"):
+        with TestClient(create_app(stub)).websocket_connect("/ws/amphionlive") as ws:
+            ws.send_json({"type": "session.start", "mode": "delegation"})
+            assert ws.receive_json()["type"] == "session.ready"
+            ws.send_bytes(bytes(FRAME_SAMPLES * 2))
+            event = ws.receive_json()
+            assert event["arguments"] == call.arguments and event["text"] == call.text
+    assert "memory" in caplog.text and "private note" not in caplog.text
+
+
+def test_session_prompt_options_reach_the_engine_and_effective_tools_are_returned():
+    from types import SimpleNamespace
+
+    stub = _StubEngine()
+    tool = {"name": "lookup", "description": "Search", "parameters": {}}
+
+    def open_session(sid, **kwargs):
+        assert kwargs["without_tools"] == ["delegate", "memory"]
+        assert kwargs["session_tools"] == [tool]
+        return SimpleNamespace(thinker=SimpleNamespace(
+            system_text="Use lookup", system_tools=[{"type": "function", "function": tool}]
+        ))
+
+    stub.open_session = open_session
+    with TestClient(create_app(stub)).websocket_connect("/ws/amphionlive") as ws:
+        ws.send_json({"type": "session.start", "mode": "delegation", "session_tools": [tool],
+                      "without_tools": ["delegate", "memory"], "show_prompt": True})
+        ready = ws.receive_json()
+        assert ready["system_prompt"] == "Use lookup"
+        assert ready["tools"] == [tool]

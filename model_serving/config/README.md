@@ -1,11 +1,12 @@
 # Serving configuration
 
 All four released checkpoints name the same [training frontend contract](frontend_contract_v5_1.json).
-Both native servers use the checkpoint's Thinker architecture and verified contract to choose defaults.
+Both native servers select a profile from the Thinker architecture and verified contract. MLX uses the same layout for released small-model configurations.
 
 | Native serving | Prompt config |
 | --- | --- |
-| `reproduction` | [Shared training contract fields](prompts/reproduction.json) for plain Q&A, frontend tools, and delegation. This is the default for the released 0.6B, 1.7B, and 4B checkpoints. |
+| `training` | Default for released 0.6B, 1.7B, and 4B. Uses the [training fields](prompts/reproduction.json) and original schemas. Ordinary delegation includes `delegate(text, kind)` followed by `memory`. |
+| `reproduction` | Same prompt fields, with the shorter serving override for `delegate` and memory off by default. |
 | `9b_reproduction` | [Archived benchmark Delegation prompt](prompts/9b_reproduction.json) layered over shared reproduction. This is the default for the released 9B checkpoint. |
 | `9b_deployment` | [9B deployment prompts](prompts/9b_deployment.json) in English and Chinese. The previous `9b_override` flag remains an alias. |
 
@@ -14,6 +15,11 @@ Both native servers use the checkpoint's Thinker architecture and verified contr
 | `qa` | Plain Q&A | Empty tool block |
 | `tool_call` | Delegation session with `delegate` excluded through `without_tools` | Available frontend tools |
 | `delegation` | Delegation session with backend assistance | Enabled contract tools and any session tools |
+
+In the training profile, per-session `instructions` suppress saved notes and the default memory tool.
+Ordinary delegation retains the definition and ignores saved notes and memory operations by default.
+Use `--memory-tool` to enable them or `--no-memory-tool` to also omit the definition.
+For `zh`, training uses the [archived Chinese templates](prompts/mlx/system_prompts_zh.json).
 
 The server adds session notes and guidelines where applicable. Explicit instructions and prompt
 overrides take precedence. For exact benchmark conditions, see the

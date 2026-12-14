@@ -14,7 +14,9 @@ def pack(destination):
     for pattern in (
         "examples/colab/*.py", "examples/colab/*.js", "examples/colab/*.sh",
         "model_serving/amphionlive1/*.py", "model_serving/conversation/*.py",
-        "model_serving/config/*.json", "model_serving/config/model.yaml", "model_serving/constraints.txt",
+        "model_serving/config/*.json", "model_serving/config/prompts/*.json",
+        "model_serving/config/prompts/mlx/system_prompts_zh.json",
+        "model_serving/config/model.yaml", "model_serving/constraints.txt",
         "model_serving/requirements*.txt", "model_serving/voices/serena_en_ref_16k.wav",
     ):
         files.update(f for f in ROOT.glob(pattern) if not f.name.startswith("test_"))

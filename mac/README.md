@@ -17,6 +17,20 @@ Run **AmphionLive-1.0** (`1.7B`, `4B`, and `9B`) offline and locally on Apple Si
 - **16 GB unified memory minimum.** We recommend the 4B bundle for a 16 GB Mac. A 24–36 GB Mac provides more headroom for 9B.
 - Allow about 7 GB for the 1.7B bundle, 8 GB for 4B or 11 GB for 9B, plus space for the Python environment and any additional downloads.
 
+## Session prompts
+
+For the 1.7B and 4B bundles, MLX uses the [native training profile](../model_serving/README.md#training-prompts-and-benchmark-reproduction).
+Keep the sibling `model_serving/amphionlive1` and `model_serving/config` directories in the checkout.
+The shared prompt code uses the Python standard library. The 9B bundle keeps its existing prompts.
+
+Ordinary delegation includes `delegate(text, kind)` and `memory` even without saved notes.
+Per-session `instructions` omit saved notes and the default memory tool. Plain Q&A has no tools.
+The training profile ignores saved notes and silently consumes memory requests by default.
+Use `--no-memory-tool` to remove the definition or `--memory-tool` to let a client handle memory.
+Select `zh` to render the archived Chinese prompts.
+For `/ws/amphionlive`, send `show_prompt: true` in `session.start` to inspect the effective prompt and tools.
+For the local web preview of small models pass `--prompt-profile training` to `serve.mjs`.
+
 ## Quick Start
 
 ### 1. Install

@@ -81,7 +81,7 @@ function sessionTools(tools, contract) {
  * The session's system text and the tools in its tools block, as the server builds them for `plan`:
  *   {contract (a file name; the template's default), mode: 'qa' | 'delegation', language: 'en' | 'zh', memories,
  *    sessionTools, withoutTools, instructions, basePrompt, assistantInstructions, accountInstructions, memoryTool,
- *    qaAssistantPrompt}
+ *    qaAssistantPrompt, sceneInstructions}
  * Returns {systemPrompt, tools: [{name, description, parameters}], contract}.
  */
 export function assemblePrompt(served, plan) {
@@ -94,7 +94,9 @@ export function assemblePrompt(served, plan) {
   const instructions = String(plan.instructions ?? '').trim();
   const basePrompt = plan.basePrompt ?? true;
   if (!basePrompt && !instructions) throw new Error('base_prompt false needs instructions');
-  const memories = instructions ? [] : (plan.memories ?? []).map(String);
+  const training = served.profile === 'training';
+  const ignoreMemories = training && plan.memoryTool !== true;
+  const memories = instructions || ignoreMemories ? [] : (plan.memories ?? []).map(String);
   const own = sessionTools(plan.sessionTools ?? [], contract);
   const without = plan.withoutTools ?? [];
   const contractNames = new Set(contract.tool_schemas.map(schema => schema.name));
@@ -107,14 +109,17 @@ export function assemblePrompt(served, plan) {
     systemPrompt = basePrompt ? `${withMemories(contract.system_prompt, memories)}\n\n${instructions}` : instructions;
   } else {
     const v51 = contract.protocol === 'duplex_v5_1';
-    const reproduce = served.profile === 'auto' ? v51 : ['reproduction', '9b_reproduction'].includes(served.profile);
+    const reproduce = served.profile === 'auto' ? v51
+      : training || ['reproduction', '9b_reproduction'].includes(served.profile);
     const toolMode = without.includes('delegate') ? 'tool_call' : 'delegation';
     let base;
     if (reproduce && (mode === 'delegation' || plainQA)) {
       const promptCase = plainQA ? 'qa' : toolMode;
       const field = served.reproduction[promptCase];
       const localized = served.profile === '9b_reproduction' ? served.nineBReproduction[promptCase] : undefined;
-      const prompt = localized?.[language] ?? contract[field] ?? contract[served.reproduction.qa];
+      const canonical = contract[field] ?? contract[served.reproduction.qa];
+      const prompt = training && language === 'zh' ? served.trainingZh[canonical] ?? canonical
+        : localized?.[language] ?? canonical;
       base = plainQA ? prompt : withMemories(prompt, memories);
     } else if (plainQA) {
       base = served.nineBOverride.qa[language];
@@ -123,11 +128,15 @@ export function assemblePrompt(served, plan) {
     } else {
       base = assistantSystemText(contract, language, memories, served.legacyAssistant);
     }
-    const guidelines = [plan.assistantInstructions, plan.accountInstructions].filter(Boolean).join('\n\n');
+    const scene = ignoreMemories && mode === 'delegation' && plan.sceneInstructions !== undefined ? plan.sceneInstructions : '';
+    if (typeof scene !== 'string' || [...scene].length > 12000)
+      throw new Error('scene_instructions must be text of at most 12000 characters');
+    const guidelines = [plan.assistantInstructions, plan.accountInstructions, scene].filter(Boolean).join('\n\n');
     systemPrompt = base + (guidelines ? `\n\nConversation guidelines:\n${guidelines}` : '');
   }
 
-  const contractTools = frontendTools(contract).filter(tool => plan.memoryTool || tool.name !== 'memory');
+  const memoryTool = plan.memoryTool ?? (training && mode === 'delegation' && !instructions);
+  const contractTools = frontendTools(contract, !training).filter(tool => memoryTool || tool.name !== 'memory');
   let tools = [];
   if (mode === 'delegation') tools = own.length ? [...contractTools.filter(tool => !without.includes(tool.name)), ...own] : contractTools;
   else if (plan.qaAssistantPrompt) tools = contractTools.filter(tool => tool.name === 'memory');

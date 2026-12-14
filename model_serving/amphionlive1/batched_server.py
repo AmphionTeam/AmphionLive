@@ -71,7 +71,7 @@ from amphionlive1.batched_engine import Engine
 from amphionlive1.deferred_listening import speech_grace_frames
 from amphionlive1.decode_presets import (DEFAULT_FORCE_REPLY_AFTER, DEFAULT_FORCE_RESULT_AFTER,
                                          add_decode_preset_argument, apply_decode_preset)
-from amphionlive1.engine import MODES
+from amphionlive1.engine import MODES, event_log_fields
 from amphionlive1.long_session import add_long_arguments
 from amphionlive1.pcm_ingress import PcmIngress
 from amphionlive1.recording import CallRecorder, recording_health, record_name, source_commit
@@ -150,7 +150,7 @@ class BatchedServer:
         self.layout = MimoSessionLayout(tokenizer, self.contract,
                                         assistant_instructions=args.assistant_instructions,
                                         qa_assistant_prompt=args.qa_assistant_prompt,
-                                        memory_tool=getattr(args, 'memory_tool', False),
+                                        memory_tool=getattr(args, 'memory_tool', None),
                                         prompt_profile=prompt_profile)
         self.instructions_sha256 = hashlib.sha256(args.assistant_instructions.encode()).hexdigest()
         print(f'[serve] frontend contract {self.contract["protocol"]} ({contract_path.name})', flush=True)
@@ -360,6 +360,8 @@ class BatchedServer:
 
         def emit(events):
             loop.call_soon_threadsafe(out.put_nowait, events)
+        if getattr(self.layout, 'memory_disabled', False):
+            first.pop('memories', None)
         memories = [str(m) for m in first.get('memories') or []]
         voice = first.get('voice')
         overrides = first.get('decode') or {}
@@ -407,9 +409,12 @@ class BatchedServer:
         s = self.engine.sessions.get(sid)
         if s is not None:
             s.playback_edits = first.get('playback_edits') is True
+            s.omit_training_memory = (getattr(self.layout, 'default_training_memory', False) and
+                                      bool(first.get('instructions', '').strip()))
             if mode == 'delegation' and not first.get('instructions', '').strip():
                 s.prompt_for_tools = partial(self.layout.system_text, mode, memories, language=language,
-                                             account_instructions=account_instructions)
+                                             account_instructions=account_instructions,
+                                             scene_instructions=first.get('scene_instructions', ''))
         if s is not None and (isinstance(long_overrides, dict) or account_instructions):
             s.long_overrides = dict(long_overrides) if isinstance(long_overrides, dict) else {}
             if account_instructions:
@@ -471,6 +476,7 @@ class BatchedServer:
                                       'yield_null_logit_penalty': self.engine.thinker.yield_null_logit_penalty,
                                       'native_listening': (self.engine.native_listening.status()
                                                            if self.engine.native_listening else None),
+                                      **({'memory_enabled': False} if getattr(self.layout, 'memory_disabled', False) else {}),
                                       **({'system_prompt': session.system_text,
                                           'tools': [t['function'] for t in self.layout.tool_block(session.system_tools) or []]}
                                          if first.get('show_prompt') is True else {})}))
@@ -502,6 +508,8 @@ class BatchedServer:
                 frame = json.loads(message)
                 if recorder is not None:
                     record = dict(frame, type='client.' + str(frame.get('type')))
+                    if getattr(self.layout, 'memory_disabled', False):
+                        record.pop('memories', None)
                     if 'voice_sample' in record:     # the audio is the clone file; the log keeps its size
                         record['voice_sample'] = len(str(record['voice_sample']))
                     try:
@@ -649,9 +657,10 @@ class BatchedServer:
                     if pcm is not None:
                         await ws.send((pcm.clamp(-1, 1) * 32767).round().to(torch.int16).numpy().astype('<i2').tobytes())
                         continue
-                    if kind == 'tool_call' or self.args.verbose:
+                    # The batched engine has already logged this rejection with its session id.
+                    if kind == 'tool_call' or (self.args.verbose and kind != 'tool_call.rejected'):
                         print(f'[serve] s{sid} {kind} frame {event.get("frame")}: '
-                              f'{ {k: v for k, v in event.items() if k not in ("type", "frame")} }', flush=True)
+                              f'{event_log_fields(event)}', flush=True)
                     await ws.send(json.dumps(event, ensure_ascii=False))
                     if hold is not None and kind in ('tool_call', 'reply.started', 'reply.done'):
                         # The turn rule (tool_hold.py): a reply to the user's new turn has finished -> held events go in.
@@ -717,8 +726,8 @@ def main():
                     help='trusted server-owned UTF-8 conversation instructions appended to the trained prompt')
     ap.add_argument('--qa-assistant-prompt', action='store_true',
                     help='QA uses the trained assistant prompt and saved memories')
-    ap.add_argument('--memory-tool', action='store_true',
-                    help='include the memory tool in the model prompt (off by default)')
+    ap.add_argument('--memory-tool', action=argparse.BooleanOptionalAction, default=None,
+                    help='enable saved notes and edits, or omit the tool with --no-memory-tool (training default: definition only)')
     ap.add_argument('--yield-readout', choices=('auto',) + YIELD_READOUTS, default='auto',
                     help='yield head state on text-writing frames (server.py --yield-readout; auto: null for a null-state head)')
     ap.add_argument('--talker-from', default=None, help="another checkpoint's talker (server.py --talker-from)")

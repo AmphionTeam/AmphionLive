@@ -34,7 +34,7 @@ reply that opens with one or two plain sentences, code and paths after them.
 | Answer an approval (Pi and DSH, cloud voice models) | "Approve." / "Deny." |
 | Check progress | "What are you doing right now?" |
 | Cut the voice off | Start talking; it stops as soon as it hears you. |
-| Save a memory (AmphionLive-1.0 in delegation mode) | "Remember that I use pnpm." |
+| [Save a memory](#saved-memories) (AmphionLive-1.0 in delegation mode with `--memory-tool`) | "Remember that I use pnpm." |
 
 ## Change or stop a running task
 
@@ -126,10 +126,15 @@ prompt. DSH sends plain text from its composer. Slash commands and submissions w
 
 ## Saved memories
 
-In delegation mode, `amphionlive-1` receives your saved memories when voice starts.
-To add or remove memories by voice, start the [native server](../../model_serving/README.md#settings)
-with `--memory-tool`. It is off by default. Try "Remember that I use pnpm" or ask the
-model to forget it. The host reports what changed or warns when nothing matches.
+In delegation mode the host sends saved notes to the server when voice starts.
+The [training profile](../../model_serving/README.md#training-prompts-and-benchmark-reproduction)
+used by the released 0.6B, 1.7B and 4B models keeps the `memory` definition in the
+prompt to match training. By default it leaves out the notes and silently ignores
+requests to save or remove them.
+
+Start the server with `--memory-tool` to enable voice edits. Try "Remember that I use
+pnpm" or ask the model to forget it. The host reports what changed or warns when
+nothing matches.
 
 The memories are `memories.json` beside your own AmphionLive config file
 (`~/.config/amphionlive/memories.json`, or beside the file `AMPHIONLIVE_CONFIG` names), shared
@@ -150,7 +155,7 @@ separate.
 | Typed text and images | AmphionLive-1.0 in delegation mode, with typed input on; otherwise the coding agent | When you send them |
 | A long paste | The host's own model, for a summary (Pi, DSH, Claude Code) | Over 1500 characters, with a voice model that reads typed input |
 | A drafted request | The draft cleanup model (Pi's session model, Claude Code's `haiku`, or `draft.model`), with about 6000 characters of the conversation and the last eight voice turns | [Draft mode](switches.md#draft-mode) only |
-| Saved memories | AmphionLive-1.0 in delegation mode | When voice starts |
+| Saved memories | The AmphionLive-1.0 server in delegation mode | When voice starts |
 | A transcript of the voice session | The coding agent's conversation (Pi, as a hidden message; Claude Code; DSH) | When voice stops |
 | Session logs, recordings and exports | Files on your machine; see each host page's "Where files go" | Logs as AmphionLive runs; recordings and exports only when you ask |
 

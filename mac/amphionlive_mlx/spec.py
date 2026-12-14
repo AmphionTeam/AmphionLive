@@ -514,6 +514,7 @@ class SessionPromptLayout:
         assistant_instructions: str = "",
         qa_assistant_prompt: bool = False,
         memory_tool: bool = False,
+        native_layout: Any = None,
         chinese_system_prompts: Mapping[str, str] | None = None,
         delegation_prompts_v5_1: Mapping[PromptLanguage, str] | None = None,
     ) -> None:
@@ -521,6 +522,14 @@ class SessionPromptLayout:
         self.contract = contract
         self.assistant_instructions = assistant_instructions.strip()
         self.qa_assistant_prompt = bool(qa_assistant_prompt)
+        self.native_layout = native_layout
+        if native_layout is not None:
+            self.frontend_tools = native_layout.frontend_tools
+            self.delegate_mode = native_layout.delegate_mode
+            self.header_ids = native_layout.header_ids
+            self.im_end_token_id = native_layout.im_end
+            return
+
         self.frontend_tools: list[dict[str, Any]] = [
             tool
             for tool in contract.frontend_tools(for_context=True)
@@ -560,12 +569,30 @@ class SessionPromptLayout:
         *,
         assistant_instructions: str = "",
         qa_assistant_prompt: bool = False,
-        memory_tool: bool = False,
+        memory_tool: bool | None = None,
     ) -> SessionPromptLayout:
         contract = FrontendContract.from_file(
             spec.frontend_contract_path,
             expected_sha256=spec.frontend_contract_sha256,
         )
+        # Match the verified Thinker config, never the directory name or the precision.
+        # Keep old bundles and the 9B localization on their existing defaults.
+        config_path = spec.thinker_dir / "config.json"
+        if spec.model_type == "qwen3" and config_path.is_file():
+            from types import SimpleNamespace
+            from .native_prompts import MimoSessionLayout, load_contract, resolve_prompt_profile
+
+            config = SimpleNamespace(**json.loads(config_path.read_text(encoding="utf-8")))
+            profile = resolve_prompt_profile(config, {"sha256": contract.sha256})
+            if (profile == "training" and config.hidden_size == spec.hidden_size
+                    and config.vocab_size == spec.vocab_size):
+                native = MimoSessionLayout(
+                    tokenizer, load_contract(spec.frontend_contract_path), assistant_instructions=assistant_instructions,
+                    qa_assistant_prompt=qa_assistant_prompt, memory_tool=memory_tool,
+                    prompt_profile=profile,
+                )
+                return cls(tokenizer=tokenizer, contract=contract, native_layout=native,
+                           assistant_instructions=assistant_instructions, qa_assistant_prompt=qa_assistant_prompt)
         zh = _load_optional_str_map(spec.model_dir / CHINESE_PROMPTS_FILENAME)
         raw_del = _load_optional_str_map(spec.model_dir / DELEGATION_PROMPTS_V5_1_FILENAME)
         del_over: dict[PromptLanguage, str] = {}
@@ -578,10 +605,24 @@ class SessionPromptLayout:
             contract=contract,
             assistant_instructions=assistant_instructions,
             qa_assistant_prompt=qa_assistant_prompt,
-            memory_tool=memory_tool,
+            memory_tool=bool(memory_tool),
             chinese_system_prompts=zh,
             delegation_prompts_v5_1=del_over,
         )
+
+    def session_prompt(self, mode: SessionMode, language: PromptLanguage, memories: Sequence[str],
+                       instructions: str, base_prompt: bool, session_tools=None, without_tools=None,
+                       scene_instructions: str = ""):
+        """Resolve the prompt and the actual tool block together for a fresh session."""
+        if self.native_layout is not None:
+            from .native_prompts import session_context
+
+            frame = dict(instructions=instructions, base_prompt=base_prompt, scene_instructions=scene_instructions,
+                         session_tools=session_tools, without_tools=[] if without_tools is None else without_tools)
+            text, tools, _ = session_context(self.native_layout, frame, mode, language, memories)
+            return text, self.native_layout.tool_block((tools or True) if mode == "delegation" else False)
+        text = self.system_text(mode, memories, language=language, instructions=instructions, base_prompt=base_prompt)
+        return text, self.frontend_tools if mode == "delegation" else None
 
     def encode_text(self, text: str) -> list[int]:
         enc = self.tokenizer(text, add_special_tokens=False)
@@ -597,6 +638,11 @@ class SessionPromptLayout:
         instructions: str = "",
         base_prompt: bool = True,
     ) -> str:
+        if self.native_layout is not None:
+            return self.native_layout.system_text(
+                mode, memories, language=language,
+                account_instructions=account_instructions, instructions=instructions, base_prompt=base_prompt,
+            )
         if instructions:
             return (
                 f"{format_frontend_system_text(self.contract, memories)}\n\n{instructions}"
@@ -633,6 +679,8 @@ class SessionPromptLayout:
             tool_list = list(self.frontend_tools)
         else:
             tool_list = None
+        if self.native_layout is not None:
+            return self.native_layout.render_system_ids(text, tool_list)
         rendered = self.tokenizer.apply_chat_template(
             [{"role": "system", "content": text}],
             tools=tool_list,
@@ -642,4 +690,6 @@ class SessionPromptLayout:
         return self.encode_text(rendered)
 
     def message_token_ids(self, role: str, text: str) -> list[int]:
+        if self.native_layout is not None:
+            return self.native_layout.message_ids(role, text)
         return self.encode_text(f"<|im_start|>{role}\n{text}<|im_end|>")

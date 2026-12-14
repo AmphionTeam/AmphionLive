@@ -1,0 +1,139 @@
+"""The Mac prompt adapter has no MLX, Torch or model dependency. Check it in native CI too."""
+import json
+from pathlib import Path
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+from amphionlive1.checkpoint import resolve_prompt_profile
+from amphionlive1.layout import MimoSessionLayout, load_contract, session_context
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'mac'))
+from amphionlive_mlx.spec import AmphionLiveSpec, SessionPromptLayout
+
+V51 = load_contract(ROOT / "model_serving/config/frontend_contract_v5_1.json")
+CUSTOM = dict(name="lookup", description="Look up a record", parameters={"type": "object"})
+SHAPES = {
+    "0.6b": ("qwen3", 1024, 28, 3072, 151936),
+    "1.7b": ("qwen3", 2048, 28, 6144, 151936),
+    "4b": ("qwen3", 2560, 36, 9728, 151936),
+    "9b": ("qwen3_5_text", 4096, 32, 12288, 248320),
+}
+
+
+class Tokenizer:
+    def apply_chat_template(self, messages, tools=None, **kwargs):
+        if len(messages) == 2:
+            return '<|im_start|>user\nU<|im_end|><|im_start|>assistant\nA<|im_end|>'
+        return json.dumps([messages, tools], ensure_ascii=False)
+
+    def __call__(self, text, **kwargs):
+        return SimpleNamespace(input_ids=list(text.encode()))
+
+    def convert_tokens_to_ids(self, token):
+        return 1
+
+
+def configs(tmp_path, size, memory=None):
+    family, width, layers, inter, vocab = SHAPES[size]
+    cfg = dict(model_type=family, hidden_size=width, num_hidden_layers=layers,
+               intermediate_size=inter, vocab_size=vocab)
+    (tmp_path / 'config.json').write_text(json.dumps(cfg))
+    (tmp_path / 'frontend_contract.json').write_text(json.dumps(V51))
+    (tmp_path / 'serving_delegation_prompts_v5_1.json').write_text('{"en":"legacy", "zh":"legacy-zh"}')
+    spec = AmphionLiveSpec(model_dir=tmp_path, model_type=family, hidden_size=width, vocab_size=vocab,
+                           frontend_contract_sha256=V51["sha256"])
+    profile = resolve_prompt_profile(SimpleNamespace(**cfg), V51)
+    native = MimoSessionLayout(Tokenizer(), V51, prompt_profile=profile, memory_tool=memory)
+    mac = SessionPromptLayout.from_spec(Tokenizer(), spec, memory_tool=memory)
+    return native, mac
+
+
+@pytest.mark.parametrize("size", ["0.6b", "1.7b", "4b"])
+@pytest.mark.parametrize("language", ["en", "zh"])
+def test_training_sessions_share_prompts_and_ordered_tool_definitions(tmp_path, size, language):
+    native, mac = configs(tmp_path, size)
+    assert native.prompt_profile == mac.native_layout.prompt_profile == "training"
+    raw = [{"type": "function", "function": tool} for tool in V51["tool_schemas"]]
+    assert native.frontend_tools == mac.frontend_tools == raw
+    assert native.delegate_mode is mac.delegate_mode is None
+    assert raw[0]["function"]["parameters"]["required"] == ["text", "kind"]
+    zh = json.loads((ROOT / 'model_serving/config/prompts/mlx/system_prompts_zh.json').read_text())
+
+    def expected(field):
+        return zh[V51[field]] if language == 'zh' else V51[field]
+
+    assert mac.system_text('delegation', language=language) == expected('system_prompt')
+    assert mac.system_text('qa', language=language) == expected('qa_system_prompt')
+    assert mac.message_token_ids('tool', 'result done\nOK') == native.message_ids('tool', 'result done\nOK')
+    for layout in (native, mac):
+        assert layout.system_text('delegation', ['private'], instructions='service') == (
+            V51['system_prompt'] + '\n\nservice')
+    # Reuse the layout to ensure a restricted session doesn't change the next call.
+    for mode, frame, names in [
+        ("qa", {}, []),
+        ("delegation", {"instructions": "Take orders", "base_prompt": False}, ["delegate"]),
+        ("delegation", {"instructions": "Take orders", "base_prompt": False,
+                        "session_tools": [CUSTOM], "without_tools": ["delegate", "memory"]}, ["lookup"]),
+        ("delegation", {"session_tools": [CUSTOM], "without_tools": ["delegate"],
+                        "scene_instructions": "Use lookup."}, ["memory", "lookup"]),
+        ("delegation", {"instructions": "Take orders", "session_tools": [CUSTOM]}, ["delegate", "lookup"]),
+        ("delegation", {"session_tools": [CUSTOM], "without_tools": ["delegate"]}, ["memory", "lookup"]),
+        ("delegation", {"session_tools": [CUSTOM], "without_tools": ["memory"]}, ["delegate", "lookup"]),
+        ("delegation", {}, ["delegate", "memory"]),
+    ]:
+        memories = ['  test  note ']
+        system, tools, retained = session_context(native, frame, mode, language, memories)
+        assert retained == []
+        selected = (tools or True) if mode == 'delegation' else False
+        text, block = mac.session_prompt(mode, language, memories, frame.get('instructions', ''),
+                                         frame.get('base_prompt', True), frame.get('session_tools'),
+                                         frame.get('without_tools'), frame.get('scene_instructions', ''))
+        assert text == system
+        assert "test note" not in text and "Saved memories:" not in text
+        if frame.get("instructions"):
+            prefix = V51['system_prompt'] + '\n\n' if frame.get('base_prompt', True) else ''
+            assert text == prefix + 'Take orders'
+        elif mode == "qa":
+            assert text == expected('qa_system_prompt')
+        elif frame.get("without_tools") == ["delegate"]:
+            suffix = '\n\nConversation guidelines:\nUse lookup.' if frame.get("scene_instructions") else ''
+            assert text == expected('qa_unified_system_prompt') + suffix
+        else:
+            assert text == expected('system_prompt')
+        assert [t['function']['name'] for t in block or []] == names
+        assert native.system_ids(system, selected) == mac.system_token_ids(text, tools=block or False)
+
+
+@pytest.mark.parametrize("memory", [False, True])
+def test_explicit_memory_flag_and_training_schema_are_independent(tmp_path, memory):
+    native, mac = configs(tmp_path, '1.7b', memory)
+    for instructions in ('', 'Take orders'):
+        text, block = mac.session_prompt('delegation', 'en', ['private note'], instructions, True)
+        assert ('private note' in text) == (memory and not instructions)
+        assert len(block) == 1 + int(memory)
+        assert block[0]['function'] == V51['tool_schemas'][0]
+        assert native.tool_block(True) == block
+    assert mac.session_prompt('qa', 'en', [], '', True)[1] is None
+
+
+def test_9b_keeps_previous_text_and_override(tmp_path):
+    native, mac = configs(tmp_path, "9b")
+    assert native.prompt_profile == "9b_reproduction"
+    assert native.delegate_mode == mac.delegate_mode == "steer"
+    assert mac.native_layout is None
+    assert mac.system_text("delegation", language="zh") == "legacy-zh"
+    assert mac.frontend_tools == native.frontend_tools
+    assert len(native.frontend_tools) == 1
+    assert native.frontend_tools[0]['function']['parameters']['required'] == ['text']
+
+
+def test_unverified_shape_or_hash_does_not_opt_in(tmp_path):
+    cfg = SimpleNamespace(model_type="qwen3", hidden_size=2560, num_hidden_layers=36,
+                          intermediate_size=9728, vocab_size=151936)
+    assert resolve_prompt_profile(cfg, dict(V51, sha256='other')) != 'training'
+    assert resolve_prompt_profile(cfg, V51, profile='9b_deployment') == '9b_deployment'
+    cfg.num_hidden_layers = 35
+    assert resolve_prompt_profile(cfg, V51) != 'training'

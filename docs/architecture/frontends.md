@@ -72,7 +72,7 @@ until its frontend handles it in `renderCloudNotice` or `AmphionLiveRuntime.deli
 | `voiceApproval` | The model answers approvals by voice; otherwise the host's own UI does | `true` | `false` |
 | `repairsCorrections` | Core recovers corrections and stops the model only acknowledged | `true` | `false` |
 | `userInput` | The model reads typed text, pastes and images, and names them `[paste #n]` and `[image #n]` | unset | delegation mode only |
-| `memory` | The model keeps the user's saved memories with a memory tool | unset | delegation mode only |
+| `memory` | The frontend can handle memory requests from the server | unset | delegation mode only |
 
 ### `RealtimeFrontend` and `FrontendSetup`
 
@@ -190,7 +190,7 @@ and [recording behavior](../recording/README.md#server-recording).
 
 | Name | Mode | What the model gets |
 | --- | --- | --- |
-| `amphionlive-1` | `delegation` | The delegation prompt, saved memories, the `delegate` tool and backend events. The native server adds the `memory` tool with `--memory-tool`. |
+| `amphionlive-1` | `delegation` | The delegation prompt, the `delegate` tool and backend events. The [training profile](../../model_serving/README.md#training-prompts-and-benchmark-reproduction) includes the `memory` definition by default for ordinary sessions, omits saved notes and silently drops memory calls before dispatch. Voice edits require `--memory-tool`. |
 | `amphionlive-1-qa` | `qa` | By default, the spoken Q&A prompt and microphone audio, without tools or backend notices. |
 
 The server builds the prompt and renders the tools for either mode. Coding hosts use
@@ -213,8 +213,10 @@ the [frame protocol](#the-frame-protocol).
   whole start 40 s, so a cold server that needs longer fails the start.
 - Sends `authorization: Bearer <key>` only when a key resolves.
 - Maps `delegate` calls to `delegation.created` and `memory` calls to `memory.requested`.
-  V5.1 sends text only. The default route steers the current task or opens one. Older
-  contracts can supply `kind` explicitly. The client drops a repeat of the last delegation
+  The `training` profile preserves an explicit `kind` (`task`, `interrupt` or `cancel`).
+  Calls without a `kind` or marked `delegate_mode: steer` use the routing rules and
+  optional decider. The default route steers the current task or opens one.
+  The client drops a repeat of the last delegation
   within 30 seconds if its instructions are still open, comparing text case-insensitively.
   `[USER TEXT #n]` in a delegation is read as `[paste #n]`.
 - Suppresses the speaker on `yield` and restores it on the next `reply.started`.

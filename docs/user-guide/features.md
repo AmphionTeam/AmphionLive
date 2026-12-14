@@ -76,7 +76,7 @@ describes the `language` key the other hosts read).
 | Answer approval requests by voice (cloud voice models) | Yes | Yes | No: its own dialog | No: its own dialog |
 | Barge-in: the voice stops when you talk | Yes | Yes | Yes | Yes |
 | A delegated host command (starting with `/`) runs as a command | Extension commands; prompt templates and skills become tasks | DSH commands | Built-in, plugin and MCP commands; skills and your own commands become tasks | AmphionLive's own actions only |
-| [Saved memories](voice.md#saved-memories) in delegation mode (voice edits require `--memory-tool` on the native server) | Yes | Yes | Yes | Yes |
+| [Saved memories](voice.md#saved-memories) in delegation mode (voice edits require `--memory-tool` on the server) | Yes | Yes | Yes | Yes |
 | Voice transcript added to the agent's conversation when voice stops | Yes, as a hidden message | Yes | Yes | No |
 | Recent call transcript attached to each delegated task | Yes | Yes | Yes | Yes |
 

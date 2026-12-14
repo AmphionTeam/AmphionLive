@@ -5,15 +5,18 @@ one incoming audio frame. Header/tool decoding and content bursts use the same
 Thinker cache without advancing that clock.
 """
 from __future__ import annotations
+import logging
 import time
 import torch
 from amphionlive1 import model as dx
 from amphionlive1.yield_head import yield_logits
 from amphionlive1.deferred_listening import advance_yield
 
+logger = logging.getLogger(__name__)
+
 
 def step_interleaved(session, user_frame):
-    from amphionlive1.engine import checked_tool_call
+    from amphionlive1.engine import InvalidGeneratedToolCall, checked_session_call, tool_rejection_message
     s, f = session, session.f
     tick = time.perf_counter()
     events = []
@@ -99,16 +102,23 @@ def step_interleaved(session, user_frame):
                         call.append(token)
                         protocol_count += 1
                         if protocol_count > s.max_tool_tokens:
+                            logger.warning(tool_rejection_message(s, f, 'token_limit', len(call) - 1))
                             raise ValueError('interleaved tool prelude exceeded max_tool_tokens')
                         h = run_text(token)
                         if token == s.tool_close:
                             break
                         token = predict(h)
                         if token in (s.tok_pad, s.im_start, s.im_end, s.tool_open):
+                            logger.warning(tool_rejection_message(s, f, 'control_boundary', len(call), token))
                             raise ValueError('invalid interleaved tool-call boundary')
                     text = dx_text(s.model, call, keep_special=True)
-                    events.append({'type': 'tool_call', 'frame': f, 'text': text, 'ids': call,
-                                   **checked_tool_call(text)})
+                    try:
+                        parsed = checked_session_call(text, s.layout, s.system_tools, interleaved=True)
+                    except InvalidGeneratedToolCall as error:
+                        logger.warning(tool_rejection_message(s, f, error.reason, len(call)))
+                        raise
+                    if parsed is not None:
+                        events.append({'type': 'tool_call', 'frame': f, 'text': text, 'ids': call, **parsed})
                     if s.reply['speech_pending']:
                         s.reply['tool_prelude'] = True
                         s.reply['start_frame'] = f + 1

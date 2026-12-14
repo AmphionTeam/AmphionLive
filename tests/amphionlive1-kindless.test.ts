@@ -34,7 +34,7 @@ function harness() {
 const delegations = (events: RealtimeEvent[]) =>
   events.filter(event => event.type === 'delegation.created');
 
-it('keeps an explicit kind from an older checkpoint and drops the same call repeated inside the window', async () => {
+it('keeps an explicit delegate kind and drops the same call repeated inside the window', async () => {
   const {events, frame, connected} = harness();
   await connected;
   const call = {type: 'tool_call', frame: 1, name: 'delegate', arguments: {text: 'Find the bug in main.ts', kind: 'task'}};
@@ -43,7 +43,21 @@ it('keeps an explicit kind from an older checkpoint and drops the same call repe
   expect(delegations(events)).toMatchObject([{text: 'Find the bug in main.ts', mode: 'task'}]);
 });
 
-it('sends a V5.1 delegation as a steer at once, without waiting for anything (#26)', async () => {
+it('routes a training-profile interrupt directly and handles a memory call once', async () => {
+  const {events, frame, connected} = harness();
+  await connected;
+  frame({type: 'tool_call', frame: 1, name: 'delegate', arguments: {text: 'Review the code.', kind: 'task'}});
+  frame({type: 'tool_call', frame: 2, name: 'delegate', arguments: {text: 'Fix it instead.', kind: 'interrupt'}});
+  expect(delegations(events).map(event => event.mode)).toEqual(['task', 'interrupt']);
+  const note = {type: 'tool_call', name: 'memory', arguments: {op: 'add', text: 'I use pnpm.'}};
+  frame({...note, frame: 3});
+  frame({...note, frame: 4});
+  expect(events.filter(e => e.type === 'memory.requested')).toEqual([
+    {type: 'memory.requested', op: 'add', text: 'I use pnpm.'},
+  ]);
+});
+
+it('sends a delegation marked as a steer at once, without waiting for anything (#26)', async () => {
   const {events, frame, connected} = harness();
   await connected;
   frame({type: 'tool_call', frame: 3, name: 'delegate', arguments: {text: 'Book a table for two.'}, delegate_mode: 'steer'});
