@@ -25,6 +25,7 @@ from pathlib import Path
 
 import numpy as np
 import sounddevice as sd
+from scipy.signal import firwin, lfilter
 
 MAC_DIR = Path(__file__).resolve().parent
 if str(MAC_DIR) not in sys.path:
@@ -38,7 +39,6 @@ from amphionlive_mlx.spec import (
     OUTPUT_SAMPLE_RATE_HZ,
     PCM16_AMPLITUDE_SCALE,
 )
-from amphionlive_mlx.talker import resample_audio_np
 from amphionlive_mlx.yield_diagnostics import YieldSnapshot
 
 
@@ -109,25 +109,30 @@ def main() -> None:
     session.thinker.talk_over_rms_threshold = args.talk_over_rms
     print(f"Ready in {time.perf_counter() - t0:.1f}s. Speak whenever you like; Ctrl+C to quit.", flush=True)
 
-    # Audio queues at 16 kHz (320-sample = 20 ms callbacks, 4 callbacks = 80 ms frame)
+    # Mic at 16 kHz, speaker at the engine's 48 kHz, both in 20 ms callbacks (4 mic callbacks = 80 ms frame)
     cb_frames = 320
+    out_ratio = OUTPUT_SAMPLE_RATE_HZ // INPUT_SAMPLE_RATE_HZ
+    out_cb_frames = cb_frames * out_ratio
+    # The AEC reference must be 16 kHz: low-pass and decimate the played audio with a filter whose state carries
+    # across callbacks, so block edges add no clicks.
+    ref_taps = firwin(96, 0.9 * INPUT_SAMPLE_RATE_HZ / 2, fs=OUTPUT_SAMPLE_RATE_HZ).astype(np.float32)
+    ref_state = np.zeros(ref_taps.size - 1, dtype=np.float32)
     spk_buf: collections.deque[float] = collections.deque()
     spk_lock = threading.Lock()
     zero_fill_samples = 0
     played_q: queue.Queue[np.ndarray] = queue.Queue(maxsize=500)
     mic_q: queue.Queue[np.ndarray] = queue.Queue(maxsize=500)
 
-    def enqueue_playback(pcm16_bytes: bytes | None, sr: int) -> None:
+    def enqueue_playback(pcm16_bytes: bytes | None) -> None:
         with spk_lock:
             if pcm16_bytes is None:
                 spk_buf.clear()
                 return
             arr = np.frombuffer(pcm16_bytes, dtype="<i2").astype(np.float32) / PCM16_AMPLITUDE_SCALE
-            arr_16k = resample_audio_np(arr, sr, INPUT_SAMPLE_RATE_HZ)
-            spk_buf.extend(arr_16k.tolist())
+            spk_buf.extend(arr.tolist())
 
     def out_cb(outdata: np.ndarray, frames: int, _t: object, _status: object) -> None:
-        nonlocal zero_fill_samples
+        nonlocal zero_fill_samples, ref_state
         with spk_lock:
             n = min(frames, len(spk_buf))
             if args.yield_trace:
@@ -141,8 +146,9 @@ def main() -> None:
         if n < frames:
             y = np.pad(y, (0, frames - n))
         outdata[:, 0] = y
+        ref, ref_state = lfilter(ref_taps, 1.0, y, zi=ref_state)
         try:
-            played_q.put_nowait(y.copy())
+            played_q.put_nowait(ref[::out_ratio].astype(np.float32))
         except queue.Full:
             pass
 
@@ -156,7 +162,12 @@ def main() -> None:
         device=args.din, samplerate=INPUT_SAMPLE_RATE_HZ, channels=1, blocksize=cb_frames, dtype="float32", callback=in_cb
     )
     outs = sd.OutputStream(
-        device=args.dout, samplerate=INPUT_SAMPLE_RATE_HZ, channels=1, blocksize=cb_frames, dtype="float32", callback=out_cb
+        device=args.dout,
+        samplerate=OUTPUT_SAMPLE_RATE_HZ,
+        channels=1,
+        blocksize=out_cb_frames,
+        dtype="float32",
+        callback=out_cb,
     )
 
     aec: EchoCanceller | None = None
@@ -191,7 +202,7 @@ def main() -> None:
                     with spk_lock:
                         queued_samples = len(spk_buf)
                     if trace:
-                        queued = 1000 * queued_samples / INPUT_SAMPLE_RATE_HZ
+                        queued = 1000 * queued_samples / OUTPUT_SAMPLE_RATE_HZ
                         before = YieldSnapshot.before_step(session.thinker, queued)
                     out = engine.step_float32_frame(session, frame, playback_pending=queued_samples > 0)
                     out.warn_undispatched_tools("mac/live.py")
@@ -208,15 +219,15 @@ def main() -> None:
                         and out.reply_started and not out.reply_finished
                     )
                     if out.yield_fired or superseded:
-                        enqueue_playback(None, out.output_sample_rate_hz)
+                        enqueue_playback(None)
                     if out.yield_fired:
                         print(" [barge-in yield]", flush=True)
                     for patch in out.pcm_patches:
-                        enqueue_playback(patch, out.output_sample_rate_hz)
+                        enqueue_playback(patch)
                     if trace:
                         with spk_lock:
-                            queued = 1000 * len(spk_buf) / INPUT_SAMPLE_RATE_HZ
-                            zero_fill_ms = 1000 * zero_fill_samples / INPUT_SAMPLE_RATE_HZ
+                            queued = 1000 * len(spk_buf) / OUTPUT_SAMPLE_RATE_HZ
+                            zero_fill_ms = 1000 * zero_fill_samples / OUTPUT_SAMPLE_RATE_HZ
                             zero_fill_samples = 0
                         record = before.record(
                             session.thinker, out, user_frame_lag=engine.spec.user_frame_lag,
