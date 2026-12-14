@@ -4,12 +4,13 @@
  * idle -> priming when audio arrives; priming -> playing once PRIME_MS is buffered, or once nothing new has
  * arrived for FLUSH_IDLE_MS (the end of a short reply). Running dry goes back to idle (an underrun is counted
  * only if more audio follows). An audible reply can finish if little spoken text remains.
- * Other cuts fade out over ~5 ms and keep the connection greeting.
+ * Ramp down when the queue runs dry and back up on refill. Explicit cuts keep the connection greeting.
  */
 const SOURCE_RATE = 48000;
 const CAPACITY = SOURCE_RATE * 30; // 30 s ring
 const PRIME_MS = 200;
 const REPRIME_MS = 120;
+const FADE_SAMPLES = SOURCE_RATE * 0.005;
 const FLUSH_IDLE_MS = 300;
 const SAMPLE_EPSILON = 1e-4; // fractional read cursor at 44.1 kHz
 
@@ -20,6 +21,9 @@ class PlaybackProcessor extends AudioWorkletProcessor {
     this.write = 0; // absolute sample counts at 48 kHz
     this.read = 0; // fractional
     this.step = SOURCE_RATE / sampleRate;
+    this.gain = 1;
+    this.fadeStep = this.step / FADE_SAMPLES;
+    this.tailGain = this.tail = this.last = 0;
     this.state = 'idle';
     this.prime = (PRIME_MS * SOURCE_RATE) / 1000;
     this.lastPush = 0;
@@ -39,6 +43,12 @@ class PlaybackProcessor extends AudioWorkletProcessor {
         this.greeting = new Int16Array(data.pcm);
         this.greetingRead = 0;
       } else if (data?.type === 'reply.started') {
+        if (this.dryAt !== undefined) {
+          // A fresh reply must not replay the old interpolation sample or inherit a recovery ramp.
+          this.read = this.write;
+          this.dryAt = undefined;
+          this.gain = 1;
+        }
         this.replyStart = this.write;
         this.audioEnd = undefined;
       } else if (data?.type === 'audio.end') {
@@ -125,13 +135,15 @@ class PlaybackProcessor extends AudioWorkletProcessor {
     this.keepUntil = 0;
     // Fade only samples already buffered at the cut. A new reply can arrive before the next render.
     const start = Math.floor(this.read);
-    this.write = Math.min(this.write, start + SOURCE_RATE * 0.005);
+    this.write = Math.min(this.write, start + FADE_SAMPLES);
     for (let i = start; i < this.write; i += 1)
-      this.ring[i % CAPACITY] *= (this.write - i - 1) / (this.write - start);
+      this.ring[i % CAPACITY] *= this.gain * (this.write - i - 1) / (this.write - start);
+    this.gain = 1;
   }
 
   clear() {
     this.read = this.write;
+    this.gain = 1;
     this.state = 'idle';
     this.dryAt = undefined;
     this.keepUntil = 0;
@@ -146,10 +158,15 @@ class PlaybackProcessor extends AudioWorkletProcessor {
   process(inputs, outputs) {
     const output = outputs[0];
     const out = output[0];
-    if (this.state === 'priming') {
+    if (this.state === 'priming' && this.buffered() > 0) {
       const waited = currentTime - this.lastPush;
       if (this.buffered() >= this.prime || waited * 1000 >= FLUSH_IDLE_MS) this.state = 'playing';
     }
+    // Only a shortage inside this render block is certain. A packet can still
+    // arrive before the next one, even when less than 5 ms remains.
+    const playable = Math.floor((this.buffered() - 1 + SAMPLE_EPSILON) / this.step) + 1;
+    const fadeAt = !this.final && !this.greeting && playable < out.length
+      ? Math.max(0, playable - FADE_SAMPLES / this.step) : Infinity;
     for (let i = 0; i < out.length; i += 1) {
       if (this.greeting) {
         const index = Math.floor(this.greetingRead);
@@ -160,23 +177,29 @@ class PlaybackProcessor extends AudioWorkletProcessor {
         if (this.greetingRead >= this.greeting.length) this.greeting = undefined;
         continue;
       }
-      if (this.state !== 'playing') {
-        out[i] = 0;
-        continue;
-      }
-      if (!this.final && this.buffered() < 1 + this.step) {
-        // ran dry: wait for a little more before resuming so playback does not stutter patch by patch
+      if (this.state === 'playing' && !this.final && this.buffered() + SAMPLE_EPSILON < 1) {
+        // A fractional read at 44.1 kHz must not cost a whole packet on refill.
+        this.read = this.write;
         this.state = 'idle';
         this.prime = (REPRIME_MS * SOURCE_RATE) / 1000;
         this.dryAt = currentTime;
-        out[i] = 0;
-        continue;
+        // Complete the 5 ms ramp from the last value when the block didn't
+        // contain enough actual audio. A quick refill can crossfade into it.
+        this.tail = this.last;
+        this.tailGain = this.gain;
+        this.gain = 0;
       }
+      if (this.tailGain > 0) this.tailGain = Math.max(0, this.tailGain - this.fadeStep);
+      out[i] = this.tail * this.tailGain;
+      if (this.state !== 'playing') continue;
       const index = Math.floor(this.read);
       const frac = this.read - index;
       const a = this.ring[index % CAPACITY];
       const b = index + 1 < this.write ? this.ring[(index + 1) % CAPACITY] : 0;
-      out[i] = a + (b - a) * frac;
+      if (i >= fadeAt && this.read >= this.keepUntil) this.gain = Math.max(0, this.gain - this.fadeStep);
+      else if (this.gain < 1 || this.tailGain) this.gain = Math.min(1 - this.tailGain, this.gain + this.fadeStep);
+      this.last = a + (b - a) * frac;
+      out[i] += this.last * this.gain;
       this.read += this.step;
       if (this.final && this.read >= this.write) this.clear();
     }
