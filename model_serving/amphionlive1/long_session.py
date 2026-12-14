@@ -47,7 +47,7 @@ from typing import Callable, Optional
 import torch
 
 from amphionlive1.encoder import FRAME_SAMPLES
-from amphionlive1.layout import QA_SYSTEM_PROMPT, frontend_system_text
+from amphionlive1.layout import QA_SYSTEM_PROMPT, SessionTools, frontend_system_text
 from amphionlive1.live_encoder import BatchedEncoder, LiveUserEncoder, PooledUserEncoder
 
 FORMATS = ('turns', 'system', 'typed', 'none')
@@ -110,6 +110,8 @@ def build_context(layout, entries: list[dict], *, mode: str, memories=(), system
     session's own prompt (``turns`` keeps it as it is; by default it is rebuilt from mode and memories)."""
     if fmt not in FORMATS:
         raise ValueError(f'fmt must be one of {FORMATS}')
+    if getattr(layout, 'memory_disabled', False):
+        memories = ()
     base = system_text or (QA_SYSTEM_PROMPT if mode == 'qa' else frontend_system_text(memories))
     tools = mode == 'delegation' if system_tools is None else system_tools
     pieces = []           # newest first: (token count, ids or line)
@@ -274,7 +276,7 @@ class BatchedLongSessions:
         s.long = LongState(stream)
         if self.caption_pool is not None:
             s.caption_encoder = PooledUserEncoder(self.caption_pool, user_lag=self.engine.model.user_lag)
-        s.long.memories = list(memories)
+        s.long.memories = [] if getattr(s.layout, 'memory_disabled', False) else list(memories)
         emit = s.emit
 
         def observed(events, _s=s, _emit=emit):
@@ -376,6 +378,8 @@ class BatchedLongSessions:
             tools = pending[0]
             # As BatchedSession sets it: no tools of its own is the contract's block. build_context keeps a
             # session's base prompt as it is, so the base changes first (later cache-limit switches keep the tools).
+            if getattr(s, 'omit_training_memory', False):
+                tools = SessionTools(tools, tools.without | {'memory'})
             s.system_tools = tools or True
             if render := getattr(s, 'prompt_for_tools', None):
                 s.system_text = render(without_delegate='delegate' in tools.without)
@@ -477,7 +481,8 @@ class SingleLongSession:
     def __init__(self, session, *, transcriber=None, continuation: bool = True, policy: Optional[Policy] = None,
                  mode: str = 'qa', memories=(), log: Callable[[str], None] = print):
         self.s, self.transcriber, self.log = session, transcriber, log
-        self.mode, self.memories = mode, list(memories)
+        self.mode = mode
+        self.memories = [] if getattr(session.layout, 'memory_disabled', False) else list(memories)
         thinker = session.thinker
         self.continuation = continuation and thinker is not None
         self.policy = policy or Policy(thinker.max_len if thinker is not None else 1 << 30)

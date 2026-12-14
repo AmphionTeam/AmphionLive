@@ -1,11 +1,17 @@
-"""Generated tool calls through the single-session audio loop."""
+"""Generated tool calls through the single, batched and interleaved audio loops."""
+import asyncio
+import json
+import logging
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 import torch
 
-from amphionlive1 import engine
+from amphionlive1 import engine, interleave
+from amphionlive1.batched_engine import BatchedSession
+from amphionlive1.batched_server import BatchedServer
+from amphionlive1.server import Server
 
 
 PAD, IM_START, IM_END, HEADER, TOOL_OPEN, TOOL_CLOSE, BODY, TOOL_RESULT, SYSTEM = range(9)
@@ -51,18 +57,28 @@ def session(monkeypatch, predictions, tool_text, *, frames, mode='delegation'):
     return live, forwarded
 
 
-@pytest.mark.parametrize('last,reason,tokens', [
+BAD_CALLS = pytest.mark.parametrize('last,reason,tokens', [
     (TOOL_CLOSE, 'malformed_envelope', 3),
     (IM_END, 'control_boundary', 2),
     (BODY, 'token_limit', 3),
 ])
-def test_bad_tool_call_recovers_before_the_next_audio_frame(monkeypatch, last, reason, tokens):
+
+
+def warning(frame, reason, tokens):
+    boundary = ' boundary=im_end' if reason == 'control_boundary' else ''
+    return f'Dropped generated tool call: frame={frame} reason={reason} tokens={tokens}{boundary}'
+
+
+@BAD_CALLS
+def test_bad_tool_call_recovers_before_the_next_audio_frame(monkeypatch, caplog, last, reason, tokens):
     live, forwarded = session(monkeypatch, [IM_START, TOOL_OPEN, BODY, last, PAD],
                               '<tool_call>invalid function</tool_call>', frames=2)
 
     assert live.push_audio(torch.zeros(2560)) == [
         {'type': 'tool_call.rejected', 'frame': 0, 'reason': reason, 'tokens': tokens},
     ]
+    assert caplog.messages == [warning(0, reason, tokens)]
+    assert caplog.records[0].levelno == logging.WARNING
     assert forwarded == [SYSTEM, PAD, IM_START, HEADER, TOOL_OPEN, BODY, TOOL_CLOSE, IM_END, TOOL_RESULT, PAD]
     role, message = live.layout.message_ids.call_args.args
     assert role == 'tool' and message.startswith('result failed\n')
@@ -70,7 +86,7 @@ def test_bad_tool_call_recovers_before_the_next_audio_frame(monkeypatch, last, r
     assert not (live.is_open or live.in_header or live.consumed)
 
 
-def test_well_formed_tool_call_is_dispatched(monkeypatch):
+def test_well_formed_tool_call_is_dispatched(monkeypatch, caplog):
     live, forwarded = session(monkeypatch, [IM_START, TOOL_OPEN, BODY, TOOL_CLOSE, IM_END], VALID_CALL, frames=1)
 
     assert live.push_audio(torch.zeros(1280)) == [
@@ -78,6 +94,7 @@ def test_well_formed_tool_call_is_dispatched(monkeypatch):
          'arguments': {'text': 'sort the list'}, 'delegate_mode': 'steer'},
     ]
     assert forwarded == [SYSTEM, PAD, IM_START, HEADER, TOOL_OPEN, BODY, TOOL_CLOSE]
+    assert not caplog.records
     assert live.prev == IM_END
     live.layout.message_ids.assert_not_called()
 
@@ -86,15 +103,47 @@ def test_well_formed_tool_call_is_dispatched(monkeypatch):
     (IM_START, (TOOL_OPEN, BODY), IM_END),
     (IM_START, BODY, (TOOL_OPEN, IM_END)),
 ], ids=['first_reply_token', 'later_audio_frame'])
-def test_session_without_tools_continues_the_reply(monkeypatch, predictions):
+def test_session_without_tools_continues_the_reply(monkeypatch, caplog, predictions):
     live, forwarded = session(monkeypatch, [*predictions, PAD, PAD], VALID_CALL, frames=2, mode='qa')
 
     assert live.push_audio(torch.zeros(2560)) == [{'type': 'reply.started', 'frame': 0}]
     assert live.reply['ids'] == [BODY]
     assert live.reply['text_finished']
+    assert not caplog.records
     assert live.prev == IM_END
     assert TOOL_OPEN not in forwarded
     live.layout.message_ids.assert_not_called()
+
+
+@pytest.mark.parametrize('op', ['add', 'remove'])
+def test_default_training_memory_is_silent_and_preserves_decode(monkeypatch, caplog, op):
+    text = (f'<tool_call><function=memory><parameter=op>{op}</parameter>'
+            '<parameter=text>private</parameter></function></tool_call>')
+    live, forwarded = session(monkeypatch, [IM_START, TOOL_OPEN, BODY, TOOL_CLOSE, IM_END], text, frames=1)
+    live.layout.prompt_profile = 'training'
+    live.layout.memory_disabled = True
+    assert live.push_audio(torch.zeros(1280)) == []
+    assert forwarded == [SYSTEM, PAD, IM_START, HEADER, TOOL_OPEN, BODY, TOOL_CLOSE]
+    assert live.prev == IM_END and not caplog.records
+    live.layout.message_ids.assert_not_called()
+    assert engine.checked_session_call(text, live.layout, True, interleaved=True) is None
+
+
+def test_batched_training_memory_is_silent_and_closes_tool_message():
+    model = SimpleNamespace(pad_id=PAD, im_start=IM_START, im_end=IM_END, tool_call_ids=(TOOL_OPEN, TOOL_CLOSE),
+                            mimo_tokenizer=Mock())
+    model.mimo_tokenizer.decode.return_value = (
+        '<tool_call><function=memory><parameter=op>add</parameter><parameter=text>private</parameter>'
+        '</function></tool_call>')
+    layout = Mock(header_ids=[IM_START, HEADER], prompt_profile='training', memory_disabled=True)
+    batch = SimpleNamespace(model=model, layout=layout, header_tail=[HEADER], log=Mock(),
+                            rejected_tool_calls=0, prefill_chunk=64)
+    live = BatchedSession(batch, 7, mode='delegation', max_tool_tokens=3)
+    live.tool = {'call': [TOOL_OPEN, BODY], 'last': BODY, 'f': 18, 'fires': False, 'tool_only': True}
+    assert live.tool_output(TOOL_CLOSE) == []
+    assert live.prev == IM_END and live.tool == {'forced': [TOOL_CLOSE]}
+    batch.log.assert_not_called()
+    assert batch.rejected_tool_calls == 0
 
 
 def test_tokenizer_failure_still_reaches_the_caller(monkeypatch):
@@ -104,3 +153,75 @@ def test_tokenizer_failure_still_reaches_the_caller(monkeypatch):
     with pytest.raises(ValueError, match='tokenizer failure'):
         live.push_audio(torch.zeros(1280))
     live.layout.message_ids.assert_not_called()
+
+
+@BAD_CALLS
+def test_batched_rejection_logs_metadata_once(last, reason, tokens):
+    model = SimpleNamespace(pad_id=PAD, im_start=IM_START, im_end=IM_END, tool_call_ids=(TOOL_OPEN, TOOL_CLOSE),
+                            mimo_tokenizer=Mock())
+    model.mimo_tokenizer.decode.return_value = '<tool_call>private request</tool_call>'
+    layout = Mock(header_ids=[IM_START, HEADER])
+    layout.message_ids.return_value = [TOOL_RESULT]
+    batch = SimpleNamespace(model=model, layout=layout, header_tail=[HEADER], log=Mock(),
+                            rejected_tool_calls=0, prefill_chunk=64)
+    live = BatchedSession(batch, 7, mode='delegation', max_tool_tokens=3)
+    live.tool = {'call': [TOOL_OPEN], 'last': TOOL_OPEN, 'f': 18, 'fires': False}
+    assert live.tool_output(BODY) == []
+    assert live.tool_output(last) == [
+        {'type': 'tool_call.rejected', 'frame': 18, 'reason': reason, 'tokens': tokens},
+    ]
+    batch.log.assert_called_once_with(f'[engine] WARNING session 7 {warning(18, reason, tokens)}')
+    assert batch.rejected_tool_calls == 1
+
+
+@BAD_CALLS
+def test_interleaved_rejection_warns_before_raising(monkeypatch, caplog, last, reason, tokens):
+    live, _ = session(monkeypatch, [IM_START, TOOL_OPEN, BODY, last, BODY],
+                      '<tool_call>private request</tool_call>', frames=1)
+    live.model.interleave = {'text_tokens': 6, 'audio_frames': 12}
+    live.model.delay = 1
+    monkeypatch.setattr(interleave, 'yield_logits', lambda *args: torch.tensor(-20.0))
+    with pytest.raises(ValueError):
+        live.push_audio(torch.zeros(1280))
+    assert caplog.messages == [warning(0, reason, tokens)]
+    assert caplog.records[0].levelno == logging.WARNING
+
+
+@pytest.mark.parametrize('event', [
+    {'type': 'tool_call.rejected', 'frame': 0, 'reason': 'control_boundary', 'tokens': 2},
+    {'type': 'tool_call', 'frame': 0, 'name': 'memory', 'text': '<raw>private</raw>',
+     'arguments': {'op': 'add', 'text': 'private'}, 'ids': [12345]},
+])
+def test_server_logs_do_not_duplicate_rejections_or_expose_memory(capsys, event):
+    original = json.loads(json.dumps(event))
+    args = SimpleNamespace(verbose=True)
+    live = SimpleNamespace(idle=None, push_audio=lambda pcm, on_frame, **kwargs: on_frame([event]))
+    emit = Mock()
+    Server._push(SimpleNamespace(args=args, long=None), live, torch.zeros(1280), emit)
+    emit.assert_called_once_with(original)
+
+    async def send():
+        out = asyncio.Queue()
+        out.put_nowait([{'type': '_ready'}, event, {'type': '_closed'}])
+        ws = AsyncMock()
+        await BatchedServer._send(SimpleNamespace(args=args), ws, out, asyncio.Event(), asyncio.Event(), 7)
+        ws.send.assert_awaited_once()
+        assert json.loads(ws.send.await_args.args[0]) == original
+
+    asyncio.run(send())
+    logs = capsys.readouterr().out
+    assert 'tool_call.rejected' not in logs
+    if event['type'] == 'tool_call':
+        assert logs.count('memory') == 2
+        assert 'private' not in logs and '12345' not in logs
+
+
+@pytest.mark.parametrize('interleaved', [False, True])
+def test_training_profile_will_not_dispatch_an_excluded_memory_call(interleaved):
+    text = '<tool_call><function=memory><parameter=op>add</parameter><parameter=text>test</parameter></function></tool_call>'
+    layout = SimpleNamespace(prompt_profile='training', memory_disabled=False, delegate_mode=None, tool_block=lambda tools: tools)
+    with pytest.raises(engine.InvalidGeneratedToolCall) as err:
+        engine.checked_session_call(text, layout, [{'function': {'name': 'delegate'}}], interleaved=interleaved)
+    assert err.value.reason == 'tool_unavailable'
+    memory = [{'function': {'name': 'memory'}}]
+    assert engine.checked_session_call(text, layout, memory, interleaved=interleaved)['name'] == 'memory'

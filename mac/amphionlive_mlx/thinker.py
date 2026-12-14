@@ -9,6 +9,7 @@ Implements exact AmphionLive-1.0 V4.3:
 
 from __future__ import annotations
 
+import logging
 import math
 import re
 import time
@@ -38,6 +39,8 @@ from .spec import (
     YieldAudioSpec,
     YieldReadoutMode,
 )
+
+logger = logging.getLogger(__name__)
 
 CONTROL_SLOTS = 5
 YIELD_CONTROL_SLOT = 0
@@ -524,6 +527,8 @@ class ThinkerSessionState:
     system_ids: list[int]
     prev_token_id: int
     kv_cache: list[Any]
+    system_text: str = ""
+    system_tools: list[dict[str, Any]] | None = None
     replay_barge_in: bool = True
     replay_max_frames: int = DEFAULT_REPLAY_MAX_FRAMES
     max_tool_tokens: int = DEFAULT_MAX_TOOL_TOKENS
@@ -770,12 +775,13 @@ class MLXThinkerStage:
         model_dir: str | Path,
         *,
         heads_dtype: mx.Dtype = mx.float32,
+        memory_tool: bool | None = None,
     ) -> MLXThinkerStage:
         spec = AmphionLiveSpec.from_model_dir(model_dir)
         lm, tokenizer_wrapper = mlx_lm_load(str(spec.thinker_dir))
         # mlx_lm TokenizerWrapper wraps HF tokenizer at ._tokenizer
         hf_tok = getattr(tokenizer_wrapper, "_tokenizer", tokenizer_wrapper)
-        layout = SessionPromptLayout.from_spec(hf_tok, spec)
+        layout = SessionPromptLayout.from_spec(hf_tok, spec, memory_tool=memory_tool)
         heads = DuplexHeadsMLX.from_spec(spec, dtype=heads_dtype)
         # Detect embed dtype from model weights (bf16 for quantized/bf16 models)
         probe = lm.model.embed_tokens(mx.array([[spec.pad_token_id]]))
@@ -831,15 +837,14 @@ class MLXThinkerStage:
         base_prompt: bool = True,
         memories: Sequence[str] = (),
         decode_overrides: Mapping[str, Any] | None = None,
+        scene_instructions: str = "",
+        session_tools: list[dict[str, Any]] | None = None,
+        without_tools: list[str] | None = None,
     ) -> ThinkerSessionState:
-        sys_text = self.layout.system_text(
-            mode,
-            memories,
-            language=language,
-            instructions=instructions,
-            base_prompt=base_prompt,
+        sys_text, block = self.layout.session_prompt(
+            mode, language, memories, instructions, base_prompt, session_tools, without_tools, scene_instructions,
         )
-        system_ids = self.layout.system_token_ids(sys_text, tools=(mode == "delegation"))
+        system_ids = self.layout.system_token_ids(sys_text, tools=block or False)
         overrides = dict(decode_overrides or {})
         preset = self.spec.decode_preset.with_overrides(overrides)
         apply_bias = "bias_window" not in overrides or overrides["bias_window"] is not None
@@ -847,6 +852,8 @@ class MLXThinkerStage:
             mode=mode,
             decode_preset=preset,
             system_ids=system_ids,
+            system_text=sys_text,
+            system_tools=block,
             prev_token_id=self.spec.pad_token_id,
             kv_cache=make_prompt_cache(self.lm),
             replay_barge_in=bool(overrides.get("replay_barge_in", True)),
@@ -1181,11 +1188,20 @@ class MLXThinkerStage:
             tool_tokens = [start_tok]
             next_in = start_tok
             forbidden = {
-                spec.pad_token_id,
-                spec.im_start_token_id,
-                spec.im_end_token_id,
-                spec.tool_open_token_id,
+                spec.pad_token_id: "pad",
+                spec.im_start_token_id: "im_start",
+                spec.im_end_token_id: "im_end",
+                spec.tool_open_token_id: "tool_open",
             }
+
+            def reject(reason: str, boundary: str | None = None) -> None:
+                # Keep generated arguments and user content out of server logs.
+                logger.warning(
+                    "Dropped generated tool call: frame=%d reason=%s tokens=%d%s",
+                    res.frame_index, reason, len(tool_tokens), f" boundary={boundary}" if boundary else "",
+                )
+                self._finalize_transition(res, state, spec.pad_token_id, force_start)
+
             while True:
                 emb, fms = self._fuse_decode_token(state, next_in)
                 fusion_ms += fms
@@ -1195,7 +1211,7 @@ class MLXThinkerStage:
                 tokens_generated += 1
                 ntok = int(mx.argmax(lg2).item())
                 if ntok in forbidden:
-                    self._finalize_transition(res, state, spec.pad_token_id, force_start)
+                    reject("control_boundary", forbidden[ntok])
                     return
                 tool_tokens.append(ntok)
                 if ntok == spec.tool_close_token_id:
@@ -1203,9 +1219,17 @@ class MLXThinkerStage:
                     try:
                         parsed = checked_tool_call(raw_txt, delegate_mode=self.layout.delegate_mode)
                     except ValueError:
-                        self._finalize_transition(res, state, spec.pad_token_id, force_start)
+                        reject("malformed_envelope")
                         return
-                    res.tool_calls.append(parsed)
+                    memory = parsed.name == "memory" and self.layout.native_layout is not None
+                    if memory and self.layout.native_layout.memory_disabled:
+                        # Consume the normal closing tokens without dispatch, failure text or a log.
+                        pass
+                    elif memory and not any(t["function"]["name"] == "memory" for t in state.system_tools or []):
+                        reject("tool_unavailable")
+                        return
+                    else:
+                        res.tool_calls.append(parsed)
                     should_close = spec.fused_call_after_reply and (
                         state.active_reply is None
                         or bool(state.active_reply.token_ids)
@@ -1224,7 +1248,7 @@ class MLXThinkerStage:
                         self._finalize_transition(res, state, spec.tool_close_token_id, force_start)
                     return
                 if len(tool_tokens) >= state.max_tool_tokens:
-                    self._finalize_transition(res, state, spec.pad_token_id, force_start)
+                    reject("token_limit")
                     return
                 next_in = ntok
 

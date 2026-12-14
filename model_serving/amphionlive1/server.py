@@ -70,7 +70,7 @@ import torch
 import yaml
 
 from amphionlive1.precision import CUDA_DTYPE
-from amphionlive1.engine import MODES, GraphedThinker, LiveDuplexSession
+from amphionlive1.engine import MODES, GraphedThinker, LiveDuplexSession, event_log_fields
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
 from amphionlive1.tool_hold import add_tool_hold_argument, agent_event, hold_for_session
 from amphionlive1.tool_turn import deferred_result, tool_origin
@@ -205,7 +205,7 @@ class Server:
         self.contract, _ = checkpoint_contract(args.checkpoint)
         prompt_profile = resolve_prompt_profile(
             self.model._causal().config, self.contract, profile=getattr(args, 'prompt_profile', 'auto'))
-        self.layout = MimoSessionLayout(tokenizer, self.contract, memory_tool=getattr(args, 'memory_tool', False),
+        self.layout = MimoSessionLayout(tokenizer, self.contract, memory_tool=getattr(args, 'memory_tool', None),
                                         prompt_profile=prompt_profile)
         framed, header = self.run['header_frames'], list(self.layout.header_ids)
         if framed and framed < len(header) and framed != 1:
@@ -354,6 +354,8 @@ class Server:
         if first.get('type') != 'session.start' or mode not in MODES:
             await ws.send(json.dumps({'type': 'error', 'message': f'expected session.start with mode in {MODES}'}))
             return
+        if getattr(self.layout, 'memory_disabled', False):
+            first.pop('memories', None)
         memories = [str(m) for m in first.get('memories') or []]
         loop = asyncio.get_running_loop()
         out: asyncio.Queue = asyncio.Queue()
@@ -410,6 +412,7 @@ class Server:
                                          else {}),
                                       'decode': dict(self.decode_settings(overrides), yield_readout=session.yield_readout),
                                       # show_prompt: what this session's model reads, for a demo page to display.
+                                      **({'memory_enabled': False} if getattr(self.layout, 'memory_disabled', False) else {}),
                                       **({'system_prompt': system, 'tools': [t['function'] for t in self.layout.tool_block(session.system_tools) or []]}
                                          if first.get('show_prompt') is True else {})}))
             async def synthesize(text):
@@ -445,6 +448,8 @@ class Server:
                 frame = json.loads(message)
                 if recorder is not None:
                     record = dict(frame, type='client.' + str(frame.get('type')))
+                    if getattr(self.layout, 'memory_disabled', False):
+                        record.pop('memories', None)
                     if 'voice_sample' in record:
                         record['voice_sample'] = len(str(record['voice_sample']))
                     recorder.event(record)
@@ -596,9 +601,11 @@ class Server:
     def _push(self, session, pcm, emit, read_pending=None):
         def deliver(events):
             for event in events:
-                if event['type'] in ('tool_call', 'tool_call.rejected', 'session.continued') or self.args.verbose:
+                # The engine already warned about rejected calls, including offline and warm-up.
+                if event['type'] in ('tool_call', 'session.continued') or (
+                        self.args.verbose and event['type'] != 'tool_call.rejected'):
                     print(f'[serve] {event["type"]} frame {event.get("frame")}: '
-                          f'{ {k: v for k, v in event.items() if k not in ("type", "frame", "pcm48k")} }', flush=True)
+                          f'{event_log_fields(event)}', flush=True)
                 emit(event)
 
         def frame_done(events):
@@ -704,8 +711,8 @@ def main():
     ap.add_argument('--thinker-base', default=None,
                     help="LoRA checkpoints: the base the adapters merge into ('pretrained' or an lm.pt), when the "
                          "checkpoint's training-time base path is not on this machine")
-    ap.add_argument('--memory-tool', action='store_true',
-                    help='include the memory tool in delegation prompts (off by default)')
+    ap.add_argument('--memory-tool', action=argparse.BooleanOptionalAction, default=None,
+                    help='enable saved notes and edits, or omit the tool with --no-memory-tool (training default: definition only)')
     add_initial_silence_argument(ap)
     add_reply_overlap_arguments(ap)
     add_run_ahead_arguments(ap)

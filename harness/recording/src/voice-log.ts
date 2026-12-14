@@ -74,7 +74,9 @@ export function withVoiceLog(
         voice: options.voice,
         instructions: options.instructions,
         initialItems: options.initialItems,
-        ...(options.savedMemories ? {savedMemories: [...options.savedMemories]} : {}),
+        ...(options.savedMemories && provider.protocol?.memory !== false
+          ? {savedMemories: [...options.savedMemories]}
+          : {}),
       });
     },
     onEvent: listener => provider.onEvent(listener),

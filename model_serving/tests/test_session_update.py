@@ -272,3 +272,12 @@ def test_a_reply_cut_by_the_switch_is_left_out_of_the_transcript():
     st.observe([{'type': 'reply.started', 'frame': 3}, {'type': 'reply.done', 'reason': 'tools_changed',
                                                           'text': 'cut short', 'frame': 9}], 9)
     assert st.log.entries[-1]['cut'] is True
+
+
+def test_tool_updates_do_not_restore_memory_in_instruction_sessions():
+    for own in ([], [MOVE]):
+        long, s, _, _ = long_call(omit_training_memory=True)
+        s.pending_tools = (SessionTools(own), s.f)
+        long.maybe_update([s])
+        assert s.system_tools.without == {'memory'}
+        assert list(s.system_tools) == own

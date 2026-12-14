@@ -36,6 +36,9 @@ def launch(size, fp16, quantize_thinker=False):
             "--batched-dots", "--batched-dit", "--dit-rows", "1", "--dit-patches", "32" if small else "64",
             "--talker-cache-prefix", "--warmup-patches", "4", "--cpu-threads", "2",
             "--no-greeting", "--yield-threshold", "0.005", "--force-result-after", "1"]
+    if size in {"0.6B", "1.7B", "4B"}:
+        # These demos handle only the listed scene tools. They have no memory store.
+        args.append("--no-memory-tool")
     if size == "9B":
         args += ["--prefill-chunk", "64"]
     if small:

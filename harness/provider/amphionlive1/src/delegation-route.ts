@@ -1,9 +1,8 @@
 import {interruptRequest} from '@amphionlive/core';
 
 /**
- * What an AmphionLive-1.0 `delegate` call means when the model did not say: V5.1 checkpoints
- * write `delegate` with text only (the server marks it `delegate_mode: steer`), and an
- * explicit `kind` from an older checkpoint never comes through here.
+ * Route a delegation that omits `kind` or carries `delegate_mode: steer`.
+ * The training profile keeps explicit kinds and routes them directly.
  *
  * `steer` is the trained contract (#26): the words go to the agent as they are, continuing
  * the running task or opening one when nothing runs. `interrupt` replaces the running

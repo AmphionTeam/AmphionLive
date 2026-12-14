@@ -74,6 +74,14 @@ class DuplexFrameOutput:
     total_ms: float = 0.0
     tokens_generated: int = 0
 
+    def warn_undispatched_tools(self, consumer: str) -> None:
+        """Audio-only clients have no downstream tool runner."""
+        for _ in self.tool_calls:
+            logger.warning(
+                "Dropped generated tool call: frame=%d reason=no_tool_handler consumer=%s",
+                self.frame_index, consumer,
+            )
+
 
 @dataclass
 class DuplexSession:
@@ -105,6 +113,7 @@ class AmphionLiveMLXEngine:
         talker_dtype: mx.Dtype = mx.float16,
         talker_llm_bits: int | None = None,
         perception_bits: int | None = 8,
+        memory_tool: bool | None = None,
     ) -> None:
         self.model_dir = Path(model_dir).expanduser().resolve()
         self.spec = AmphionLiveSpec.from_model_dir(self.model_dir)
@@ -125,7 +134,7 @@ class AmphionLiveMLXEngine:
         )
         t1 = time.perf_counter()
         logger.info("Loading MLX Thinker from %s...", self.spec.thinker_dir)
-        self.thinker = MLXThinkerStage.from_model_dir(self.model_dir)
+        self.thinker = MLXThinkerStage.from_model_dir(self.model_dir, memory_tool=memory_tool)
         t2 = time.perf_counter()
 
         self.talker: DotsTalkerMLX | MlxAudioTalkerBackend | None
@@ -171,6 +180,9 @@ class AmphionLiveMLXEngine:
         instructions: str = "",
         base_prompt: bool = True,
         memories: Sequence[str] = (),
+        scene_instructions: str = "",
+        session_tools: list[dict[str, Any]] | None = None,
+        without_tools: list[str] | None = None,
         decode_overrides: Mapping[str, Any] | None = None,
     ) -> DuplexSession:
         resolved_voice = voice or self.default_voice
@@ -186,6 +198,9 @@ class AmphionLiveMLXEngine:
                 instructions=instructions,
                 base_prompt=base_prompt,
                 memories=memories,
+                scene_instructions=scene_instructions,
+                session_tools=session_tools,
+                without_tools=without_tools,
                 decode_overrides=decode_overrides,
             ),
             talker=self.talker.new_session(resolved_voice) if self.talker is not None else None,
@@ -407,6 +422,8 @@ class AmphionLiveMLXEngine:
                 first_audio_frame = None
                 reply_start_time_s = time.perf_counter()
                 events.append({"frame": out.frame_index, "type": "reply.started", "reply_id": out.reply_id})
+            for call in out.tool_calls:
+                events.append({"frame": out.frame_index, "type": "tool_call", **call.to_payload_dict()})
             if out.yield_fired:
                 events.append(
                     {"frame": out.frame_index, "type": "yield", "prob": round(out.yield_prob, 4)}

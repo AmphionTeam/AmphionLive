@@ -65,6 +65,7 @@ def test_notebook_launches_a_single_local_voice_session(
         assert args[args.index(flag) + 1] == expected
     assert start.call_args.kwargs["env"]["AMPHIONLIVE_CUDA_DTYPE"] == precision
     assert start.call_args.kwargs["env"]["AMPHIONLIVE_THINKER_NF4"] == ("1" if quantized else "0")
+    assert ("--no-memory-tool" in args) == (size != "9B")
     assert "--talker-llm-quantization" not in args
 
 @pytest.mark.parametrize("name,arguments,outcome,answer", [

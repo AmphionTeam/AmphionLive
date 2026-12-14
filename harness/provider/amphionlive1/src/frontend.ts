@@ -103,6 +103,8 @@ export type AmphionLiveClientFrame =
 export type AmphionLiveServerFrame =
   | {
       type: 'session.ready';
+      /** A schema-only memory tool does not handle saved notes or edits. */
+      memory_enabled?: boolean;
       mode: AmphionLiveMode;
       output_sample_rate: number;
       prompt_language?: 'en' | 'zh';
@@ -241,6 +243,7 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
             socket.close();
             return;
           }
+          if (frame.memory_enabled === false) this.protocol.memory = false;
           this.ready = true;
           resolve();
           return;
@@ -414,13 +417,14 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
   }
 
   private toolCall(frame: Extract<AmphionLiveServerFrame, {type: 'tool_call'}>): void {
+    if (frame.name === 'memory' && !this.protocol.memory) return;
     const args = frame.arguments ?? {};
     // Typed text reaches the model as `[USER TEXT #n]`, and a delegation refers to it as `[paste #n]`,
     // which the core expands into what was typed. The model sometimes copies the input header
     // instead; read it as the reference it means, so the agent still gets the typed words.
     const text = (args.text ?? '').trim().replace(USER_TEXT_REF, '[paste #$1]');
     if (this.mode !== 'delegation' || !text) {
-      this.log(`frame ${frame.frame}: unusable tool call ${frame.text}`);
+      this.log(`frame ${frame.frame}: unusable tool call`);
       return;
     }
     const kind = args.kind as DelegateKind | undefined;
@@ -430,7 +434,7 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
       kind !== undefined &&
       DELEGATE_KINDS.includes(kind)
     ) {
-      // An older checkpoint said what it meant.
+      // The training profile preserves the explicit kind.
       this.acceptDelegation(frame.frame, text, kind);
     } else if (frame.name === 'delegate' && (kind === undefined || DELEGATE_KINDS.includes(kind))) {
       this.acceptKindless(frame.frame, text);
@@ -439,18 +443,18 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
       const now = Date.now();
       const key = `${args.op} ${text.toLowerCase()}`;
       if (this.lastMemoryCall?.key === key && now - this.lastMemoryCall.at < REPEAT_DELEGATION_MS) {
-        this.log(`frame ${frame.frame}: dropped a repeated memory ${args.op} of "${text}"`);
+        this.log(`frame ${frame.frame}: dropped a repeated memory ${args.op}`);
         return;
       }
       this.lastMemoryCall = {key, at: now};
       this.emit({type: 'memory.requested', op: args.op as MemoryOp, text});
     } else {
-      this.log(`frame ${frame.frame}: unusable tool call ${frame.text}`);
+      this.log(`frame ${frame.frame}: unusable tool call`);
     }
   }
 
   /**
-   * A V5.1 delegation (#26): a steer unless the rules or a configured decider are sure it
+   * A kindless delegation defaults to steer unless the rules or a configured decider are sure it
    * stops, replaces or repeats. Without a decider it goes out at once, as before.
    */
   private acceptKindless(frame: number | undefined, modelText: string): void {

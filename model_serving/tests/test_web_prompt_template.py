@@ -63,6 +63,18 @@ CASES = [
      'prompt_profile': '9b_reproduction', 'session_tools': [PAGE_TOOL], 'without_tools': ['delegate']},
     {'contract': 'frontend_contract_v5_1.json', 'mode': 'delegation', 'language': 'en',
      'prompt_profile': '9b_deployment'},
+    {'contract': 'frontend_contract_v5_1.json', 'mode': 'delegation', 'language': 'zh',
+     'prompt_profile': 'training', 'memories': LINES},
+    {'contract': 'frontend_contract_v5_1.json', 'mode': 'delegation', 'language': 'en',
+     'prompt_profile': 'training', 'instructions': STORE, 'base_prompt': False, 'memories': LINES},
+    {'contract': 'frontend_contract_v5_1.json', 'mode': 'delegation', 'language': 'en',
+     'prompt_profile': 'training', 'memory_tool': False, 'memories': LINES},
+    {'contract': 'frontend_contract_v5_1.json', 'mode': 'qa', 'language': 'zh', 'prompt_profile': 'training'},
+    {'contract': 'frontend_contract_v5_1.json', 'mode': 'delegation', 'language': 'zh',
+     'prompt_profile': 'training', 'memories': LINES, 'scene_instructions': 'Use the page tools.',
+     'session_tools': [PAGE_TOOL], 'without_tools': ['delegate']},
+    {'contract': 'frontend_contract_v5_1.json', 'mode': 'delegation', 'language': 'en',
+     'prompt_profile': 'training', 'memory_tool': True, 'memories': LINES},
 ]
 
 
@@ -83,10 +95,10 @@ def render(case: dict) -> dict:
     layout = MimoSessionLayout(Template(), load_contract(CONFIG / case['contract']),
                                assistant_instructions=case.get('assistant_instructions', ''),
                                qa_assistant_prompt=case.get('qa_assistant_prompt', False),
-                               memory_tool=case.get('memory_tool', False),
+                               memory_tool=case.get('memory_tool'),
                                training_prompts=case.get('training_prompts', False),
                                prompt_profile=case.get('prompt_profile'))
-    frame = {key: case[key] for key in ('instructions', 'base_prompt', 'session_tools', 'without_tools') if key in case}
+    frame = {key: case[key] for key in ('instructions', 'base_prompt', 'session_tools', 'without_tools', 'scene_instructions') if key in case}
     system, tools, _ = session_context(layout, frame, case['mode'], case['language'], case.get('memories', []),
                                        case.get('account_instructions', ''))
     # batched_engine.Session: a delegation session reads the contract's tools and its own; a Q&A session none.

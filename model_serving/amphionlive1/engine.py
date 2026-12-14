@@ -17,6 +17,7 @@ audio that arrives meanwhile waits and the frames catch up after it.
 """
 from __future__ import annotations
 
+import logging
 import math
 import re
 import time
@@ -38,15 +39,18 @@ from amphionlive1.tool_turn import SpokenTurns
 from amphionlive1.talker import (DEFAULT_REPLY_GAP_MS, DEFAULT_REPLY_OVERLAP, LocalTalker, TalkerWorker, mimo_decode,
                                  pad_after_yield)
 
+logger = logging.getLogger(__name__)
+
 MODES = ('qa', 'delegation')
 _FUNCTION = re.compile(r'<function=([^>]+)>(.*?)</function>', re.S)
 _PARAMETER = re.compile(r'<parameter=([^>]+)>(.*?)</parameter>', re.S)
 
 
 class InvalidGeneratedToolCall(ValueError):
-    def __init__(self, message: str, *, reason: str = 'malformed_envelope', tokens: Optional[int] = None):
+    def __init__(self, message: str, *, reason: str = 'malformed_envelope', tokens: Optional[int] = None,
+                 boundary: Optional[int] = None):
         super().__init__(f'Invalid generated tool call: {message}')
-        self.reason, self.tokens = reason, tokens
+        self.reason, self.tokens, self.boundary = reason, tokens, boundary
 
 
 def parse_tool_call(text: str) -> dict:
@@ -87,6 +91,19 @@ def checked_tool_call(text: str, *, delegate_mode: Optional[str] = None) -> dict
     return call
 
 
+def checked_session_call(text: str, layout, tools, *, interleaved=False) -> Optional[dict]:
+    """A disabled memory call completes normally in the decoder but emits no event."""
+    # Interleaved checkpoints have always emitted typed calls.
+    mode = None if interleaved else getattr(layout, 'delegate_mode', None)
+    call = checked_tool_call(text, delegate_mode=mode)
+    if call['name'] == 'memory' and getattr(layout, 'prompt_profile', None) == 'training':
+        if layout.memory_disabled:
+            return None
+        if not any(t['function']['name'] == 'memory' for t in layout.tool_block(tools) or []):
+            raise InvalidGeneratedToolCall('memory unavailable for session', reason='tool_unavailable')
+    return call
+
+
 def decode_tool_call_tokens(step, *, open_id: int, close_id: int, stop_ids, max_tokens: int) -> list[int]:
     """The call's tokens through ``</tool_call>``; a call that writes a frame/chat boundary or a nested
     ``<tool_call>``, or does not close within ``max_tokens``, raises."""
@@ -95,12 +112,30 @@ def decode_tool_call_tokens(step, *, open_id: int, close_id: int, stop_ids, max_
     while last != close_id and len(call) < max_tokens:
         last = int(step(last))
         if last in forbidden:
-            raise InvalidGeneratedToolCall('unexpected control boundary', reason='control_boundary', tokens=len(call))
+            raise InvalidGeneratedToolCall('unexpected control boundary', reason='control_boundary',
+                                           tokens=len(call), boundary=last)
         call.append(last)
     if last != close_id:
         raise InvalidGeneratedToolCall(f'exceeded {max_tokens} tokens without closing',
                                        reason='token_limit', tokens=len(call))
     return call
+
+
+def event_log_fields(event: dict) -> dict:
+    """Keep memory notes out of server diagnostics, including their raw XML and token IDs."""
+    if event['type'] == 'tool_call' and event.get('name') == 'memory':
+        return {'name': 'memory'}
+    return {k: v for k, v in event.items() if k not in ('type', 'frame', 'pcm48k')}
+
+
+def tool_rejection_message(session, frame: int, reason: str, tokens: int, boundary: Optional[int] = None) -> str:
+    """Log only control metadata, never generated arguments or the user's request."""
+    message = f'Dropped generated tool call: frame={frame} reason={reason} tokens={tokens}'
+    if boundary is not None:
+        names = {session.tok_pad: 'pad', session.im_start: 'im_start',
+                 session.im_end: 'im_end', session.tool_open: 'tool_open'}
+        message += f' boundary={names.get(boundary, "unknown")}'
+    return message
 
 
 def tool_recovery_ids(layout, tool_close: int, im_end: int) -> list[int]:
@@ -585,7 +620,8 @@ class LiveDuplexSession(ReplyTiming):
                     events += self._finish_reply(item[2])
         return events
 
-    def _reject_tool_call(self, reason: str, tokens: int) -> list[dict]:
+    def _reject_tool_call(self, reason: str, tokens: int, boundary: Optional[int] = None) -> list[dict]:
+        logger.warning(tool_rejection_message(self, self.f, reason, tokens, boundary))
         # The sampled boundary or closing token has not entered the cache. Repair the message before the next frame.
         self.pending.append(tool_recovery_ids(self.layout, self.tool_close, self.im_end))
         self.replay = None
@@ -770,13 +806,14 @@ class LiveDuplexSession(ReplyTiming):
                                                stop_ids=(self.tok_pad, self.im_start, self.im_end),
                                                max_tokens=self.max_tool_tokens)
                 text = mimo_decode(model, call, keep_special=True)
-                parsed = checked_tool_call(text, delegate_mode=getattr(self.layout, 'delegate_mode', None))
+                parsed = checked_session_call(text, self.layout, self.system_tools)
             except InvalidGeneratedToolCall as error:
                 tokens = error.tokens if error.tokens is not None else len(call)
-                events += self._reject_tool_call(error.reason, tokens)
+                events += self._reject_tool_call(error.reason, tokens, error.boundary)
                 token, fires = self.tok_pad, False
             else:
-                events.append({'type': 'tool_call', 'frame': f, 'text': text, **parsed})
+                if parsed is not None:
+                    events.append({'type': 'tool_call', 'frame': f, 'text': text, **parsed})
                 token = call[-1]
                 if getattr(model, 'call_after_reply', False) and token == self.tool_close and \
                         (self.reply is None or self.reply['ids'] or self.reply['text_finished']):

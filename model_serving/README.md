@@ -334,10 +334,20 @@ frontend contract. Use `--prompt-profile <name>` to select a preset explicitly.
 
 | Profile | Default and prompt source |
 | --- | --- |
-| `reproduction` | Default for the released 0.6B, 1.7B, and 4B checkpoints. [Shared reproduction](config/prompts/reproduction.json) uses the checkpoint's training-contract prompt for each session type. |
+| `training` | Default for released 0.6B, 1.7B, and 4B. Uses [training prompt fields](config/prompts/reproduction.json) and original tool definitions, including both required arguments of `delegate` (`text` and `kind`). |
+| `reproduction` | Uses the same prompt fields with the shorter serving definition of `delegate` and memory off by default. |
 | `9b_reproduction` | Default for the released 9B checkpoint. [9B reproduction](config/prompts/9b_reproduction.json) uses the [archived benchmark Delegation template](https://github.com/AmphionTeam/AmphionLive/blob/ddce3b70938289f53f5b07f434b7c7bac85ba6ea/model_serving/config/serving_delegation_prompts_v5_1.json) and shares the Q&A and frontend-only prompts with `reproduction`. |
 | `9b_deployment` | [9B deployment](config/prompts/9b_deployment.json) supplies the English and Chinese prompts previously used for serving. `9b_override` remains an alias. |
 
+Ordinary `training` delegation lists `delegate` and `memory` in training order, then any session tools.
+By default the definition of `memory` only preserves the training format. The server discards incoming
+saved notes before building the prompt or recording the session, and consumes generated memory calls
+without dispatching them or adding a tool result. It signals `memory_enabled: false` in `session.ready`
+so the client can omit the notes from its voice log. Clients may still send notes in `session.start`.
+The web and notebook clients pass built-in scene rules separately as `scene_instructions`.
+A session with its own `instructions` omits notes and the default memory tool. Plain Q&A has no tools.
+The training profile uses the archived Chinese text when the client selects `zh`.
+To inspect what the server actually rendered, send `show_prompt: true` in `session.start`.
 To match the local web host's preview before a call, pass it the native server's selected profile.
 
 Explicit session instructions and prompt overrides take precedence. A service call with
@@ -430,7 +440,7 @@ flag has had an output-equivalence and memory smoke on all four release sizes in
 | `--start-pad-bias -1.5 --bias-window 6 38` | v3 (v4.1: `-1.5`, `10 38`) | The model sometimes misses the moment to start replying after you stop talking (it wanted to, by a small margin, and stays silent). This lowers the "stay silent" logit by 1.5, only 0.5–3 s after your speech ends and only until a reply starts. `--start-pad-bias 0` turns it off. |
 | `--force-reply-after 1.6` | on | When you have spoken (at least 0.4 s detected by Silero VAD with an energy floor while no reply plays) and 1.6 s of silence follow without a reply, the next token is forced to `<\|im_start\|>`; the model still writes the reply. Forced starts carry `"forced": true` on `reply.started` and in the frame trace. `0` turns it off; `decode` can set it per session. |
 | `--prompt-language zh` | `en` | Select the language for localized serving prompts. A client can set `prompt_language` to `en` or `zh` in `session.start`. The reproduction profile uses the checkpoint's training text verbatim. |
-| `--memory-tool` | off | Include the `memory` tool in delegation prompts. Batched QA can also expose it when `--qa-assistant-prompt` is enabled. Explicit `without_tools` exclusions still apply to delegation calls. This flag controls tool availability in the prompt. |
+| `--memory-tool` / `--no-memory-tool` | auto | In the `training` profile, enable saved notes and memory requests with `--memory-tool` or remove the definition with `--no-memory-tool`. Other profiles keep their existing defaults. Explicit `without_tools` exclusions still apply. |
 | `--opening-pad-bias` | off | Batched server only. A stronger start bias (e.g. `-3.5`) used instead of `--start-pad-bias` until the session's first reply, then the usual bias. A lone opening "hello" otherwise waits 6–12 s for an answer; on 13 replayed calls `-3.5` brought the first reply to 2.5–3.1 s without changing later turns (a whole-call `-3.5` tripled the replies of a 70 s call). Side effect: a long pause inside the opening sentence can draw an "ok, go on". |
 | `--yield-window 3 --yield-threshold 0.25` | v3 (v4.1 and the AmphionLive-1.0 release: `3`, `0.005`) | Stop talking (yield) when the combined yield probability of the last 3 frames, 1 − Π(1 − p), reaches the threshold. |
 | `--yield-readout auto` | `null` (V4.1 on), else `real` | V4.1's yield head also has a learned null state for the Thinker's, read in training on dropped frames. On text-writing frames `null` reads it instead of the Thinker state (which hides interruptions while the reply is written) and `either` takes the larger of the two probabilities; other frames always read the Thinker state. Release 9B fine-tune, FDB v1.5, null vs real: interruptions 183/191 vs 187/197, backchannel false yields 2/98 vs 3/97, stop while writing text 1.08 vs 1.14 s. A typed barge-in during text writing has no user audio, so `null` misses it; `either` covers it. |
@@ -650,7 +660,7 @@ tail -n 5 "$session/frames.jsonl"
 - Choose `mode: "qa"` for direct answers or `mode: "delegation"` to make tools available.
 - To correct something the model heard, send typed text with `input.text` and `role: "user"`. It reaches the
   model as `[USER TEXT #n]`.
-- Select the system prompt language with `prompt_language`. Enable the optional memory tool with `--memory-tool`.
+- Select the system prompt language with `prompt_language`. Use `--no-memory-tool` if the client cannot handle memory requests.
 
 ## 9. Troubleshooting
 

@@ -47,6 +47,8 @@ def main() -> None:
     ap.add_argument("--tail-silence-s", type=float, default=3.0)
     ap.add_argument("--max-seconds", type=float, default=None)
     ap.add_argument("--json-out", default=None, help="Optional JSON metrics dump path")
+    ap.add_argument("--memory-tool", action=argparse.BooleanOptionalAction, default=None,
+                    help="Enable saved notes and edits, or omit the tool with --no-memory-tool (training default: definition only)")
     args = ap.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -56,6 +58,7 @@ def main() -> None:
         ode_steps=args.ode_steps,
         lead_trim_ms=args.lead_trim_ms,
         default_voice=args.voice,
+        memory_tool=args.memory_tool,
         mlx_audio_model=args.mlx_audio_model,
     )
     report = engine.run_wav_file(

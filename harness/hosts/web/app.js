@@ -1297,7 +1297,8 @@ function toolOrigin(name, plan) {
 /** A short hash of the parts of a plan that shape the prompt, to keep the server's copy per configuration. */
 function planKey(plan) {
   const text = JSON.stringify([plan.target.kind, plan.target.workspace?.name ?? plan.target.store?.id ?? '', plan.sessionMode,
-    plan.promptLanguage ?? '', plan.tools, plan.memories, plan.instructions, plan.basePrompt, plan.withoutTools]);
+    plan.promptLanguage ?? '', plan.tools, plan.memories, plan.sceneInstructions, plan.instructions, plan.basePrompt,
+    plan.withoutTools]);
   let hash = 5381;
   for (let i = 0; i < text.length; i++) hash = ((hash * 33) ^ text.charCodeAt(i)) >>> 0;
   return hash.toString(36);
@@ -1343,7 +1344,8 @@ function renderConfiguration(container, target, live) {
   else if (promptTemplate()) {
     try {
       prompt = assemblePrompt(promptTemplate(), {mode: plan.sessionMode, language: plan.promptLanguage ?? 'en',
-        memories: plan.memories, sessionTools: plan.tools, withoutTools: plan.withoutTools, instructions: plan.instructions,
+        memories: plan.memories, sceneInstructions: plan.sceneInstructions, sessionTools: plan.tools,
+        withoutTools: plan.withoutTools, instructions: plan.instructions,
         basePrompt: plan.basePrompt});
     } catch (error) {
       problem = tr('config.assembleFailed', {error: error.message});
@@ -2216,7 +2218,8 @@ function startCall({stay = false, plain = false, help = false, retried = false, 
  *   callMode / sessionMode   the mode chosen, and the one session.start carries (tools need the delegation contract)
  *   agent / computer         the workspace the preview shows ({workspace}), and the computer attached, if any
  *   pageToolsOnly            no computer: tools answered by this page or the workspace's own page
- *   tools, memories          session_tools; the voice lines sent as memories
+ *   tools, memories          session_tools and the legacy list of notes
+ *   sceneInstructions        built-in guidance for servers that ignore saved memories
  *   instructions, basePrompt, withoutTools, greeting   a store's call, as its training wrote it
  */
 function sessionPlan(target = selectedTarget()) {
@@ -2289,12 +2292,20 @@ function sessionPlan(target = selectedTarget()) {
       ? '用户要求切换到已有场景（含网站、游戏或普通通话）时，直接调用 change_setting，name 填 scene，value 填场景 ID。'
       : 'When asked to switch to an existing scene, including a website, game or plain call, call change_setting with name scene and the scene ID as value.');
   }
-  plan.memories = [...plan.memories, ...sessionHooks.flatMap(hook => hook(plan)?.memories ?? [])];
+  // Keep the legacy order of notes, but exclude hook-provided memories from scene guidance.
+  const sceneRules = [...plan.memories];
+  let agentRule;
   if (computer && tools.length && methods.local) {
-    plan.memories.push('When a local agent is connected, it can work with the user’s files, projects and authorized apps.');
+    agentRule = 'When a local agent is connected, it can work with the user’s files, projects and authorized apps.';
   } else if (plan.computer?.kind === 'local') {
-    plan.memories.push(localAgentLine(plan.computer));
+    agentRule = localAgentLine(plan.computer);
   }
+  plan.memories = [...plan.memories, ...sessionHooks.flatMap(hook => hook(plan)?.memories ?? [])];
+  if (agentRule) {
+    sceneRules.push(agentRule);
+    plan.memories.push(agentRule);
+  }
+  if (plan.sessionMode === 'delegation') plan.sceneInstructions = sceneRules.join('\n\n');
   return plan;
 }
 
@@ -2479,6 +2490,7 @@ function connect(current, credential) {
   current.cloneSent = cloning || undefined;
   // The agent on this computer keeps its tasks by call, across reconnects (local-agents.mjs); no gateway links it.
   if (current.computer?.kind === 'local') current.localCall ??= crypto.randomUUID();
+  const {sceneInstructions} = current.plan;
   const added = sessionHooks.map(hook => hook(current.plan, current) ?? {});
   if (publicDemo && current.plan.target.kind === 'plain' && current.computer?.kind === 'server') {
     current.requestedProject ??= 'blank-' + crypto.randomUUID().replaceAll('-', '');
@@ -2490,7 +2502,10 @@ function connect(current, credential) {
   if (welcome) current.openingAudio ??= [];
   const session = new DuplexSession({url: url.href, credential, playbackEdits: true, inlineReadHelp: true,
     voice: cloning ? DEFAULT_VOICE : current.voice, mode: current.sessionMode, promptLanguage: current.promptLanguage,
-    extras: Object.assign({decode: INTERRUPTION, ...(publicDemo ? {fourhz_preview_capable: true} : {}), ...(workspace ? {demo_workspace: workspace} : {}), ...aboutGreeting}, ...added.map(part => part.extras ?? {})), query: Object.assign({}, ...added.map(part => part.query ?? {})),
+    extras: Object.assign({decode: INTERRUPTION, ...(publicDemo ? {fourhz_preview_capable: true} : {}),
+      ...(workspace ? {demo_workspace: workspace} : {}), ...aboutGreeting}, ...added.map(part => part.extras ?? {}),
+      {scene_instructions: sceneInstructions}),
+    query: Object.assign({}, ...added.map(part => part.query ?? {})),
     voiceSample: cloning ? cloning.pcm : '',
     agentId: current.computer?.kind === 'local' ? undefined : current.computer?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
     memories: current.plan.memories, tools: current.tools, instructions: current.plan.instructions,

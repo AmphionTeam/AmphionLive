@@ -68,13 +68,14 @@ PROMPTS_PATH = REPO_ROOT / 'config/prompts'
 REPRODUCTION_PROMPT_FIELDS = json.loads((PROMPTS_PATH / 'reproduction.json').read_text(encoding='utf-8'))
 REPRODUCTION_9B_PROMPTS = json.loads((PROMPTS_PATH / '9b_reproduction.json').read_text(encoding='utf-8'))
 SERVING_9B_DEPLOYMENT_PROMPTS = json.loads((PROMPTS_PATH / '9b_deployment.json').read_text(encoding='utf-8'))
+TRAINING_ZH = json.loads((PROMPTS_PATH / 'mlx/system_prompts_zh.json').read_text(encoding='utf-8'))
 LEGACY_ASSISTANT = json.loads((PROMPTS_PATH / 'legacy_assistant.json').read_text(encoding='utf-8'))
 SERVING_QA_PROMPT = SERVING_9B_DEPLOYMENT_PROMPTS['qa']
 
 
 def add_prompt_profile_argument(parser):
     parser.add_argument('--prompt-profile', choices=PROMPT_PROFILES, default='auto',
-                        help='prompt preset (auto selects 9b_reproduction for the released 9B checkpoint)')
+                        help='auto selects training for released 0.6B/1.7B/4B and 9b_reproduction for 9B')
 
 
 def saved_memories_block(notes: list[str]) -> str:
@@ -109,6 +110,10 @@ class SessionTools(list):
     def __init__(self, tools=(), without=()):
         super().__init__(tools)
         self.without = frozenset(without)
+
+    def __bool__(self):
+        # An instruction-only session can exclude memory even without custom tools.
+        return bool(len(self) or self.without)
 
 
 def session_tools(tools, contract: Optional[dict] = None) -> list[dict]:
@@ -154,12 +159,19 @@ def session_context(layout, frame, mode, language, memories, account_instruction
     base_prompt = frame.get('base_prompt', True)
     if not isinstance(base_prompt, bool) or (not base_prompt and not instructions):
         raise ValueError('base_prompt false needs instructions')
-    if instructions:
+    if instructions or getattr(layout, 'memory_disabled', False):
         memories = []
+    scene = ''
+    if mode == 'delegation' and not instructions and getattr(layout, 'memory_disabled', False):
+        scene = frame.get('scene_instructions', '')
+    if not isinstance(scene, str) or len(scene) > 12000:
+        raise ValueError('scene_instructions must be text of at most 12000 characters')
     tools = tools_context(layout, frame)
+    if instructions and getattr(layout, 'default_training_memory', False):
+        tools = SessionTools(tools, tools.without | {'memory'})
     system = layout.system_text(mode, memories, language=language, account_instructions=account_instructions,
                                 instructions=instructions, base_prompt=base_prompt,
-                                without_delegate='delegate' in tools.without)
+                                without_delegate='delegate' in tools.without, scene_instructions=scene)
     return system, tools, memories
 
 
@@ -184,7 +196,7 @@ class MimoSessionLayout:
     """MiMo chat pieces as the model reads them (thinking disabled), for one frontend contract."""
 
     def __init__(self, tokenizer, contract: Optional[dict] = None, *, assistant_instructions: str = '',
-                 qa_assistant_prompt: bool = False, memory_tool: bool = False, training_prompts: bool = False,
+                 qa_assistant_prompt: bool = False, memory_tool: Optional[bool] = None, training_prompts: bool = False,
                  prompt_profile: Optional[str] = None):
         if not isinstance(assistant_instructions, str) or len(assistant_instructions) > 4000:
             raise ValueError('assistant instructions must be at most 4000 characters')
@@ -193,13 +205,21 @@ class MimoSessionLayout:
         self.assistant_instructions = assistant_instructions.strip()
         self.qa_assistant_prompt = bool(qa_assistant_prompt)
         self.training_prompts = (training_prompts if prompt_profile is None
-                                 else prompt_profile in ('reproduction', '9b_reproduction'))
+                                 else prompt_profile in ('training', 'reproduction', '9b_reproduction'))
         self.prompt_profile = prompt_profile
+        # The training contract is hashed before any serving overrides. Use those
+        # original definitions for the training profile, including kind and its description.
+        training = prompt_profile == 'training'
+        # The default training block includes the definition for format parity only.
+        # Saved notes and memory operations require an explicit opt-in.
+        self.memory_disabled = training and memory_tool is not True
+        self.default_training_memory = training and memory_tool is None
         self.frontend_tools = [
-            tool for tool in _frontend_tools(self.contract)
-            if memory_tool or tool['function']['name'] != 'memory'
+            tool for tool in _frontend_tools(self.contract, for_context=not training)
+            if memory_tool or self.default_training_memory or tool['function']['name'] != 'memory'
         ]
-        self.delegate_mode = 'steer' if self.contract.get('delegate_tool_override') else None
+        # Only the short schema makes kind optional. Preserve explicit task/interrupt/cancel.
+        self.delegate_mode = 'steer' if not training and self.contract.get('delegate_tool_override') else None
         rendered = tokenizer.apply_chat_template(
             [{'role': 'user', 'content': 'U'}, {'role': 'assistant', 'content': 'A'}],
             tokenize=False, enable_thinking=False)
@@ -211,15 +231,24 @@ class MimoSessionLayout:
         self.im_end = tokenizer.convert_tokens_to_ids('<|im_end|>')
 
     def ids(self, text: str) -> list[int]:
-        return self.tokenizer(text, add_special_tokens=False).input_ids
+        encoded = self.tokenizer(text, add_special_tokens=False)
+        return encoded['input_ids'] if isinstance(encoded, dict) else encoded.input_ids
 
     def system_text(self, mode: str, memories=(), *, language: str = 'en', account_instructions: str = '',
-                    instructions: str = '', base_prompt: bool = True, without_delegate: bool = False) -> str:
+                    instructions: str = '', base_prompt: bool = True, without_delegate: bool = False,
+                    scene_instructions: str = '') -> str:
         """``instructions``: a session's own operator rules (a service-call store's role, menu and policy). Training
         writes a V1 timeline's ``instructions`` after the English prompt and a blank line, with nothing else, so such
         a session gets exactly that; with ``base_prompt`` False, the instructions alone (the 1123v4 recipe: a store's
         line is not a coding assistant). ``without_delegate`` selects the frontend-only tool prompt for V5.1 calls."""
+        if getattr(self, 'memory_disabled', False):
+            memories = ()
+        else:
+            # Older clients transmit their scene rules in the legacy notes field.
+            scene_instructions = ''
         if instructions:
+            if self.training_prompts and self.prompt_profile == 'training':
+                memories = ()
             return f'{frontend_system_text(memories, self.contract)}\n\n{instructions}' if base_prompt else instructions
         if language not in ('en', 'zh'):
             raise ValueError('prompt_language must be en or zh')
@@ -231,6 +260,8 @@ class MimoSessionLayout:
             field = REPRODUCTION_PROMPT_FIELDS[case]
             prompt = localized[language] if localized else self.contract.get(
                 field, self.contract[REPRODUCTION_PROMPT_FIELDS['qa']])
+            if self.prompt_profile == 'training' and language == 'zh':
+                prompt = TRAINING_ZH.get(prompt, prompt)
             base = prompt if plain_qa else _with_memories(prompt, memories)
         elif plain_qa:
             base = SERVING_QA_PROMPT[language]
@@ -238,7 +269,7 @@ class MimoSessionLayout:
             base = _with_memories(SERVING_9B_DEPLOYMENT_PROMPTS[tool_mode][language], memories)
         else:
             base = _assistant_system_text(self.contract, language, memories)
-        guidelines = '\n\n'.join(text for text in (self.assistant_instructions, account_instructions) if text)
+        guidelines = '\n\n'.join(text for text in (self.assistant_instructions, account_instructions, scene_instructions) if text)
         return base + ('\n\nConversation guidelines:\n' + guidelines if guidelines else '')
 
     def tool_block(self, tools: bool | list = True) -> list | None:
@@ -249,15 +280,19 @@ class MimoSessionLayout:
                 {'type': 'function', 'function': tool} for tool in tools]
         elif tools:
             block = self.frontend_tools
-        elif self.qa_assistant_prompt:
+        elif self.qa_assistant_prompt and not self.default_training_memory:
             block = [tool for tool in self.frontend_tools if tool['function']['name'] == 'memory'] or None
         else:
             block = None
         return block
 
     def system_ids(self, text: str, tools: bool | list = True) -> list[int]:
+        return self.render_system_ids(text, self.tool_block(tools))
+
+    def render_system_ids(self, text: str, block: Optional[list]) -> list[int]:
+        """Render the exact tool block reported to the client, already filtered for this call."""
         rendered = self.tokenizer.apply_chat_template(
-            [{'role': 'system', 'content': text}], tools=self.tool_block(tools), tokenize=False, enable_thinking=False)
+            [{'role': 'system', 'content': text}], tools=block, tokenize=False, enable_thinking=False)
         return self.ids(rendered)
 
     def message_ids(self, role: str, text: str) -> list[int]:

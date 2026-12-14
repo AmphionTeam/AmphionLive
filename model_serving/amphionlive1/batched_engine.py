@@ -53,8 +53,8 @@ from amphionlive1.batched_thinker import BatchedThinker
 from amphionlive1.deferred_listening import advance_yield, speech_grace_frames
 from amphionlive1.encoder import FRAME_SAMPLES
 from amphionlive1.tool_turn import READ_HELP_TIMEOUT, deferred_result
-from amphionlive1.engine import (MODES, InvalidGeneratedToolCall, ReplyTiming, checked_tool_call, speech_at,
-                                 tool_recovery_ids)
+from amphionlive1.engine import (MODES, InvalidGeneratedToolCall, ReplyTiming, checked_session_call, speech_at,
+                                 tool_recovery_ids, tool_rejection_message)
 from amphionlive1.idle import PostReplyIdle, listening
 from amphionlive1.live_encoder import BatchedEncoder, PooledUserEncoder
 from amphionlive1.talker import DEFAULT_REPLY_OVERLAP, mimo_decode, pad_after_yield
@@ -394,7 +394,7 @@ class BatchedSession(ReplyTiming):
                     self.tool = None
             return []
         if token in (self.tok_pad, self.im_start, self.im_end, self.tool_open):
-            return self._reject_tool_call('control_boundary')
+            return self._reject_tool_call('control_boundary', token)
         tool['call'].append(token)
         tool['last'] = token
         if len(tool['call']) == 2:
@@ -407,12 +407,12 @@ class BatchedSession(ReplyTiming):
             return self._reject_tool_call('token_limit')
         text = mimo_decode(self.model, tool['call'], keep_special=True)
         try:
-            parsed = checked_tool_call(text, delegate_mode=getattr(self.layout, 'delegate_mode', None))
+            parsed = checked_session_call(text, self.layout, getattr(self, 'system_tools', False))
         except InvalidGeneratedToolCall as error:
             return self._reject_tool_call(error.reason)
         self.tool = None
-        events = [{'type': 'tool_call', 'frame': tool['f'], 'text': text, **parsed}]
-        if self.inline_read_help and parsed['name'] == 'read_help' and not tool['fires']:
+        events = [] if parsed is None else [{'type': 'tool_call', 'frame': tool['f'], 'text': text, **parsed}]
+        if self.inline_read_help and parsed and parsed['name'] == 'read_help' and not tool['fires']:
             self.pending_read_help = (tool['f'], time.monotonic() + READ_HELP_TIMEOUT)
             # Finish the call in KV before prefilling its result. Forced slots do not advance microphone time
             # or sample a reply token while the result is in flight.
@@ -431,8 +431,10 @@ class BatchedSession(ReplyTiming):
         self.consumed = tool['fires']
         return events
 
-    def _reject_tool_call(self, reason: str) -> list[dict]:
+    def _reject_tool_call(self, reason: str, boundary: Optional[int] = None) -> list[dict]:
         tool, self.tool = self.tool, None
+        warning = tool_rejection_message(self, tool['f'], reason, len(tool['call']), boundary)
+        self.engine.log(f'[engine] WARNING session {self.sid} {warning}')
         # The sampled boundary/closing token has not entered KV yet. Close the partial assistant turn
         # before a normal tool response, without dispatching the malformed call or spending audio frames.
         recovery = tool_recovery_ids(self.layout, self.tool_close, self.im_end)
@@ -444,8 +446,6 @@ class BatchedSession(ReplyTiming):
         self.prev, self.consumed, self.is_open, self.in_header = self.tok_pad, False, False, False
         self.recent = []
         self.engine.rejected_tool_calls += 1
-        self.engine.log(f'[engine] session {self.sid} rejected tool call: {reason}, '
-                        f'frame {tool["f"]}, tokens {len(tool["call"])}; continuing')
         return self._finish_reply('tool_rejected') + [
             {'type': 'tool_call.rejected', 'frame': tool['f'], 'reason': reason, 'tokens': len(tool['call'])}]
 
@@ -678,7 +678,7 @@ class Engine:
                                min_user_speech_frames=d.get('min_user_speech_frames') or 0,
                                account_instructions=account_instructions,
                                yield_speech_grace_frames=d.get('yield_speech_grace_frames', 0))
-            s.memories = list(memories)
+            s.memories = [] if getattr(self.layout, 'memory_disabled', False) else list(memories)
             s.talker_tags = talker_tags
             s.inline_read_help = inline_read_help
             self.sessions[sid] = s

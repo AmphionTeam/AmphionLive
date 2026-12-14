@@ -47,8 +47,8 @@ If AmphionLive already runs on the port, open that page instead.
   --port <port>    Local web port (default: 8790)
   --model <url>    Model WebSocket URL (default: the AmphionLive front end saved in Local setup, else
                    ws://127.0.0.1:8765); its key, if it takes one, in AMPHIONLIVE_MODEL_KEY
-  --prompt-profile <auto|reproduction|9b_reproduction|9b_deployment>
-                   Prompt preview for the native server (default: auto)
+  --prompt-profile <auto|training|reproduction|9b_reproduction|9b_deployment>
+                   Prompt preview for the model server (use training for 1.7B / 4B, default: auto)
   --no-open        Do not open a browser
   -h, --help       Show this help`);
   process.exit(0);
