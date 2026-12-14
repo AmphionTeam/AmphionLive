@@ -264,6 +264,21 @@ Pacing follows the training data:
 - A quiet step is described once, after 12 s. Keep core's `ACTIVITY_FIRST_MS` in sync
   with `ACTIVITY_AFTER_MS` in the training contract.
 
+In delegation mode, the frontend waits 3.2 s after a new ordinary progress note
+before sending it on a one-second boundary with no open reply. This covers the
+3.1 s gap in [#158](https://github.com/AmphionTeam/AmphionLive/issues/158).
+A repeat of the same pending note leaves its deadline alone. A newer note replaces
+it. A result, typed correction or new delegation clears it. Approvals and replies
+to earlier instructions skip this extra wait.
+
+Only the first reply started within 8 s of sending the note can count as its
+spoken update. At each input boundary the frontend checks whether the first
+nonzero sample is estimated to have reached the speaker. If so, it holds a
+successful result until the reply ends or 3 s have passed since the result
+arrived, whichever comes first. The next eligible batch carries the full result
+even when it repeats the update. User speech, a yield or a replacement releases
+this hold. Failures and stops only wait for the usual user silence and batch boundary.
+
 ### The frame protocol
 
 JSON text messages carry control; binary messages carry audio. There is no version field:
@@ -317,6 +332,12 @@ It holds new audio locally while a protected ending plays so a second interrupti
 cannot erase that ending. The microphone stays live. A yield can cross an
 acknowledgement in transit, so the player rechecks the remaining queue at the cut.
 Explicit stop and disconnect still clear speech.
+
+When speech runs dry, the web and Colab player, terminal audio sidecar and
+Mac live player fade out and back in over about 5 ms each. A short output block
+can use the last sample to finish the fade in the gap. The web player still
+buffers 200 ms initially by default and 120 ms on refill. A stall still counts
+even if its edges are quiet.
 
 Relay the marker in order after the last audio packet, including through any codec,
 and return the acknowledgement to the same session. The server ignores stale IDs
