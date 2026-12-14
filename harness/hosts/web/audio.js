@@ -36,6 +36,7 @@ export class AudioIO {
     this.onPcm = () => {};
     this.onLevel = () => {};
     this.onPlayback = () => {};
+    this.onDrained = () => {};
     this.onInterrupted = () => {};
     this.muted = false;
     this.stopped = false;
@@ -99,6 +100,7 @@ export class AudioIO {
     this.playback.connect(ctx.destination);
     this.playback.port.onmessage = event => {
       if (event.data.type === 'status') this.onPlayback(event.data);
+      if (event.data.type === 'playback.drained') this.onDrained(event.data.id);
     };
     this.setMuted(this.muted);
 
@@ -141,8 +143,8 @@ export class AudioIO {
     this.playback?.port.postMessage({type: 'pushf32', pcm: samples.buffer}, [samples.buffer]);
   }
 
-  flush() {
-    this.playback?.port.postMessage({type: 'flush'});
+  flush(options) {
+    this.playback?.port.postMessage({type: 'flush', ...options});
   }
 
   /** A call sound (sounds.js: 'start' or 'end') on this call's output; stop() lets it ring out before closing. */

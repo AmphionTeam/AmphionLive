@@ -274,6 +274,10 @@ to recover the training settings for `header_frames`, `talker_number_words` and
 precedence. Both servers default to `--speech-delay-frames 0`. Use `auto` to follow
 the saved delay.
 
+With `talker_number_words` enabled, the Talker reads English arithmetic signs
+(`+`, `×`, `÷`, `=`) between numbers as words. For example, `2+2=4` stays in the
+transcript and the Talker says “two plus two equals four.”
+
 **Tool calls.** When `fused_call_after_reply` is true in `duplex_config.json`, the Thinker
 writes the call after the reply text while the Talker speaks. Otherwise it writes the
 call before the first word.
@@ -448,7 +452,7 @@ flag has had an output-equivalence and memory smoke on all four release sizes in
 | `--yield-speech-grace-frames 0` | v3 (v4.1: `3`) | Keep confirmed user speech valid within the same reply for up to this many additional 80 ms frames. A fresh score must still cross the yield threshold. Explicit `0` disables the grace period. |
 | `--talker-from`, `--thinker-base` | off | Override the Talker checkpoint directory or the [LoRA base weights](#native-amphionlive-training-checkpoints). |
 | `--talker-initial-silence-patches` | `1` | The talker uses one internal silent patch as soon as stable text is available. Set to `2` for two patches or `0` to disable preroll. Playback starts after preroll. Applies to single-session and batched serving. |
-| `--reply-overlap` | `queue` | A reply that starts while the previous one is still speaking (a tool result arrived, or the model added a second reply) waits: the previous reply says the rest of its text, then the new one speaks. `cut` stops the previous reply at once, as before, which the user hears as a sentence cut off and often said again. A barge-in (yield) still stops everything. Single-session and batched serving.  A reply the user talked over is cut instead, as a barge-in would, since the new reply answers them. |
+| `--reply-overlap` | `queue` | A reply that starts while the previous one is still speaking (a tool result arrived, or the model added a second reply) waits: the previous reply says the rest of its text, then the new one speaks. `cut` stops the previous reply at once, as before, which the user hears as a sentence cut off and often said again. With playback feedback, a barge-in can spare the short final tail described below. Single-session and batched serving.  A reply the user talked over is cut instead, as a barge-in would, since the new reply answers them. |
 | `--reply-gap-ms` | `200` | The silence between a finished reply and the queued one after it. |
 | `--talker-run-ahead-ms` | `1000` | The process or batched Talker may synthesize up to this many milliseconds ahead of the Thinker when text is ready. The player can start after buffering 100 ms, and the engine reports the end of speech on its original frame. Set `0` to pace synthesis on the Thinker clock and use the player’s 200 ms default. |
 | `--talker-trim-lead-ms` | `0` | Limit how much leading quiet the Talker can trim from each reply (`0`: none, the release setting; `160` was the default before 2026-12-06). The trimmer keeps up to 20 ms before the first detected sound in its packet. |
@@ -507,6 +511,18 @@ A client can override these for one session without a restart:
 `start_pad_bias`, `opening_pad_bias` (batched server), `bias_window`, `yield_window`, `yield_threshold`,
 `min_user_speech_frames`; logged and saved in each recording's
 `meta.json`). The table above compares the same recording replayed under several settings.
+
+### Interrupting queued speech
+
+The single and batched servers accept `"playback_feedback": true` on `session.start`.
+The player receives `audio.end` after the last audio packet and replies with
+`playback.drained` and the same string `id` when playback drains or the estimated
+text left in a playing reply fits about three seconds of speech. The marker
+carries `samples` from the first sound of the reply and `finish_samples` computed from normalized
+spoken text. Until then the model can still interrupt the queued reply. A
+missing acknowledgement expires after 30 seconds. See the
+[frame protocol](../docs/architecture/frontends.md#playback-feedback) for relay
+ordering, interruptions and compatibility with older players.
 
 ### Voices
 

@@ -93,6 +93,25 @@ def test_spoken_ends_still_cover_every_character():
     assert len(out) == len(ends) and ends[-1] == len(text)
 
 
+def test_arithmetic_preserves_operand_and_operator_source_offsets():
+    assert talker_text.spoken('2+2=4') == (
+        'two plus two equals four', [1]*3 + [2]*6 + [3]*3 + [4]*8 + [5]*4)
+    assert talker_text.spoken('2 + 2') == ('two plus two', [1]*3 + [2] + [3]*4 + [4] + [5]*3)
+    assert said('2 + 2 equals 4.') == 'two plus two equals four.'
+    assert said('3 × 4 = 12.') == 'three times four equals twelve.'
+    assert said('10÷2 = 5.') == 'ten divided by two equals five.'
+    assert said('C++, A+, +44, v2+3, 2+4K, 2-4.') == 'C++, A+, +forty-four, v2+three, two+4K, two to four.'
+    assert said('答案是2+2。') == '答案是二+二。'
+
+
+def test_streaming_operator_waits_for_a_number_or_end_of_reply():
+    for prefix in ('2 +', '2 + ', '2 + 1,', '2 + $87 mil', '2 + 1s'):
+        assert prefix[:talker_text.stable_length(prefix)] == '2 '
+        assert talker_text.stable_length(prefix, finished=True) == len(prefix)
+    assert said('2 +') == 'two +'
+    assert said('2 + tea') == 'two + tea'
+
+
 def test_dots_pieces_leave_out_spaces_before_chinese_only():
     s = '比如 AmphionLive 讲 二零二六 级'
     assert [s[a:b] for a, b in talker_text.dots_pieces(s)] == ['比如 AmphionLive', '讲', '二零二六', '级']
@@ -119,17 +138,21 @@ def test_last_token_before_a_cut_space_is_final_at_once():
 
 
 def test_streaming_prefixes_push_the_final_tokens():
-    """Every token that is final for a prefix keeps its id in the whole text (what plan_frame relies on)."""
-    text = '他目前有 2 位硕士生，都是 2026 级的。'
+    """Committed tokens keep their id and Thinker frame as the reply grows."""
     tok = CharTokenizer()
-    final_ids, _ = dots_encode(tok, said(text))
-    for n in range(1, len(text) + 1):
-        prefix = text[:n]
-        s = talker_text.spoken(prefix[:talker_text.stable_length(prefix)])[0]
-        ids, ends = dots_encode(tok, s)
-        for j, end in enumerate(ends):
-            if _boundary_after(s, end):
-                assert ids[j] == final_ids[j], (prefix, j)
+    for text in ('他目前有 2 位硕士生，都是 2026 级的。', '2 + 2 equals 4.', '2+2=4.', '3 × 4 = 12.',
+                 '10÷2 = 5.', '1.5 + 1,200.', '2 + $87 million.', '2 + 1st.', '2 + 1stPlace.',
+                 '2 + 1,000th.', '2 + 4K.', 'C++ and +44.'):
+        final, offsets = talker_text.spoken(text)
+        final_ids, final_ends = dots_encode(tok, final)
+        for n in range(1, len(text) + 1):
+            prefix = text[:n]
+            s, sources = talker_text.spoken(prefix[:talker_text.stable_length(prefix)])
+            ids, ends = dots_encode(tok, s)
+            for j, end in enumerate(ends):
+                if _boundary_after(s, end):
+                    assert ids[j] == final_ids[j], (prefix, j)
+                    assert sources[end - 1] == offsets[final_ends[j] - 1], (prefix, j)
 
 
 def test_zh_int_groups_read_from_the_highest():

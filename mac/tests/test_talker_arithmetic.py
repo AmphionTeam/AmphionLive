@@ -1,0 +1,143 @@
+"""Exercise the text sent to both Mac Talkers without loading the TTS weights."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+
+MAC_DIR = Path(__file__).resolve().parents[1]
+if str(MAC_DIR) not in sys.path:
+    sys.path.insert(0, str(MAC_DIR))
+
+from amphionlive_mlx.talker import (
+    DEFAULT_MAX_PATCHES, DotsTalkerMLX, MlxAudioTalkerBackend, TalkerFrameInput, _Qwen3TurnState,
+    spoken_number_words, stable_text_length,
+)
+
+
+@pytest.fixture
+def talker():
+    backend = object.__new__(MlxAudioTalkerBackend)
+    backend.model = Mock()
+    backend.model._prepare_generation_inputs.return_value = (None, None, None)
+    backend.model.generate.return_value = []
+    backend.model_id = "kokoro"
+    backend.lang_code = "a"
+    backend.use_number_words = True
+    return backend
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("2 + 2 equals 4.", "two plus two equals four."),
+    ("2+2=4.", "two plus two equals four."),
+    ("3 × 4 = 12.", "three times four equals twelve."),
+    ("10÷2 = 5.", "ten divided by two equals five."),
+    ("Use C++ and print 5 = 5.", "Use C++ and print five equals five."),
+    ("I write C++.", "I write C++."),
+    ("Grades A+ and B+.", "Grades A+ and B+."),
+    ("Call +44.", "Call +forty-four."),
+    ("Range 2-4.", "Range two to four."),
+    ("答案是2+2。", "答案是2+2。"),
+])
+def test_arithmetic_is_spoken_only_in_english_clauses(talker, text, expected):
+    turn = _Qwen3TurnState(reply_id=1, next_patch_frame=0, voice="serena", text=text)
+    talker._q3_extract_clauses(turn)
+    assert turn.clause_queue == [text]
+    talker._q3_start_clause(turn, turn.clause_queue.pop())
+    assert talker.model._prepare_generation_inputs.call_args.args[0] == expected
+    assert turn.text == text
+    talker._synthesize_clause(text, "serena")
+    assert talker.model.generate.call_args.kwargs["text"] == expected
+
+
+def test_arithmetic_respects_number_words_opt_out(talker):
+    talker.use_number_words = False
+    text = "2 + 2 equals 4."
+    turn = _Qwen3TurnState(reply_id=1, next_patch_frame=0, voice="serena")
+    talker._q3_start_clause(turn, text)
+    assert talker.model._prepare_generation_inputs.call_args.args[0] == text
+    talker._synthesize_clause(text, "serena")
+    assert talker.model.generate.call_args.kwargs["text"] == text
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("2 + 2 equals 4.", "two plus two equals four."),
+    ("2+2=4.", "two plus two equals four."),
+    ("10÷2 = 5.", "ten divided by two equals five."),
+    ("3 × 4 = 12.", "three times four equals twelve."),
+    ("2 + 4K.", "two + 4K."),
+    ("2 + 1stPlace.", "two + 1stPlace."),
+    ("2 +", "two +"),
+])
+def test_dots_does_not_commit_an_unresolved_operator(text, expected):
+    for n in range(1, len(text) + 1):
+        prefix = text[:n]
+        assert expected.startswith(spoken_number_words(prefix[:stable_text_length(prefix)]))
+    dots = object.__new__(DotsTalkerMLX)
+    dots.tokenizer = Mock(return_value={"input_ids": [], "offset_mapping": []})
+    for enabled in (True, False):
+        dots.use_number_words = enabled
+        turn = Mock(text=text, text_finished=True, is_token_cache_dirty=True)
+        dots._refresh_tokens(turn)
+        assert dots.tokenizer.call_args.args[0] == (expected if enabled else text)
+
+
+@pytest.mark.parametrize("capped", [True, False])
+def test_dots_completion_belongs_to_speaking_turn_even_after_new_header(capped):
+    dots = object.__new__(DotsTalkerMLX)
+    dots.use_number_words = True
+    dots.tokenizer = Mock(return_value={"input_ids": [1], "offset_mapping": [(0, 4)]})
+    turn = Mock(reply_id=3, text="2+2.", text_finished=True, is_token_cache_dirty=True, is_done=False,
+                next_patch_frame=0, pushed_tokens=1, tce_pushed=True, patch_count=DEFAULT_MAX_PATCHES if capped else 2)
+    session = {"active_turn": turn, "waiting_replies": []}
+    dots._run_one_patch = Mock(return_value=True)
+    out = dots.step_frame(session, TalkerFrameInput(frame_index=5, reply_id=4, reply_started=True))
+    assert session["waiting_replies"][0].reply_id == 4
+    assert out.audio_reply_id == 3 and out.reply_done_reason == "eos"
+    assert out.spoken_text == ("" if capped else "two plus two.")
+
+
+@pytest.mark.parametrize("capped", [True, False])
+def test_qwen_reports_each_normalized_clause_only_at_natural_end(talker, capped):
+    turn = _Qwen3TurnState(reply_id=7, next_patch_frame=0, voice="ryan",
+                           text="**2+2**. 好。", text_finished=True)
+    session = {"active_turn": turn, "waiting_replies": []}
+    talker._is_qwen3_tts = True
+    talker._q3_tc = Mock()
+    real_patch = talker._q3_run_patch
+
+    def patch(turn, out):
+        turn.clause_step_count = turn.clause_max_steps if capped and turn.clause_queue else 1
+        turn.clause_done = turn.clause_step_count < turn.clause_max_steps
+        turn.patch_count += 1
+        out.pcm_patches.append(bytes(8))
+        return real_patch(turn, out)
+
+    talker._q3_run_patch = patch
+    first = talker.step_frame(session, TalkerFrameInput(frame_index=0))
+    assert first.audio_reply_id == 7 and first.pcm_patches and not first.spoken_text
+    last = talker.step_frame(session, TalkerFrameInput(frame_index=2))
+    assert last.audio_reply_id == 7 and last.reply_done_reason == "eos"
+    assert last.spoken_text == ("" if capped else "two plus two. 好。")
+
+
+@pytest.mark.parametrize("failed", [True, False])
+def test_flash_excludes_a_reply_with_missing_audio(talker, failed):
+    talker._is_qwen3_tts = False
+    talker.source_sr = talker.output_sample_rate_hz = 48000
+    talker.patch_bytes = 4
+    audio = [Mock(audio=[0.5, 0.25])]
+    talker.model.generate.side_effect = [[] if failed else audio, audio]
+    session = talker.new_session("ryan")
+    first = talker.step_frame(session, TalkerFrameInput(
+        frame_index=0, reply_id=8, reply_started=True, reply_text_delta="2+2."
+    ))
+    assert not first.spoken_text
+    last = talker.step_frame(session, TalkerFrameInput(
+        frame_index=1, reply_id=8, reply_text_delta="Yes.", reply_finished=True
+    ))
+    assert last.audio_reply_id == 8 and last.reply_done_reason == "eos"
+    assert last.spoken_text == ("" if failed else "two plus two. Yes.")

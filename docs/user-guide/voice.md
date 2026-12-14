@@ -95,9 +95,14 @@ speak up on its own.
 
 ## Barge-in
 
-Start talking while the voice speaks and it stops at once, drops the rest of that reply
-and answers what you just said. The task keeps running; to change it, say a correction or
-a stop phrase.
+Start talking while the voice speaks to interrupt the reply. With AmphionLive-1.0
+playback feedback, you can still interrupt a long reply after the server finishes
+generating it. When roughly three seconds of text remain in a reply already
+playing, the voice finishes those words while listening to you. That is about
+seven to eight English words or 15 Chinese characters. The estimate uses the
+fraction of the recorded speech still queued, so the actual time varies with
+the voice's pace. The task keeps running. To change it, say a correction or a
+stop phrase.
 
 A result, failure or agent notice you cut off is shown on screen instead ("AmphionLive was
 cut off before reading the result; it is in the chat above."), as is whatever the voice

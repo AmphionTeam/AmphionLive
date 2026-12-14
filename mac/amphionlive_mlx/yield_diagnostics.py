@@ -6,7 +6,7 @@ import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from .perception import TALKING_OVER_RMS_THRESHOLD
+from .perception import LISTENING_RMS_THRESHOLD, TALKING_OVER_RMS_THRESHOLD
 
 if TYPE_CHECKING:
     from .engine import DuplexFrameOutput
@@ -25,9 +25,14 @@ class YieldSnapshot:
     recent: tuple[float, ...]
     pending: bool
     queued_ms: float
+    playback_drained: bool
+    finishing_tail: bool
 
     @classmethod
-    def before_step(cls, state: ThinkerSessionState, queued_ms: float) -> YieldSnapshot:
+    def before_step(
+        cls, state: ThinkerSessionState, queued_ms: float, *, draining_reply_id: int | None = None,
+        finishing_tail: bool = False,
+    ) -> YieldSnapshot:
         reply = state.active_reply
         return cls(
             reply.reply_id if reply else None,
@@ -38,6 +43,8 @@ class YieldSnapshot:
             tuple(state.recent_yield_probs),
             state.yield_pending,
             queued_ms,
+            reply is not None and reply.reply_id == draining_reply_id and queued_ms == 0,
+            finishing_tail,
         )
 
     def record(
@@ -61,6 +68,11 @@ class YieldSnapshot:
             decision = "no_encoder_frame"
         elif out.yield_fired:
             decision = "fired"
+        elif self.finishing_tail:
+            decision = "finishing_tail"
+        elif self.playback_drained:
+            # The engine closed this reply before evaluating the current frame.
+            decision = "playback_drained"
         elif self.consumed:
             decision = "consumed"
         elif self.reply_id is None:
@@ -91,6 +103,11 @@ class YieldSnapshot:
             "min_user_speech_frames": preset.min_user_speech_frames,
             "talk_over_rms_threshold": state.talk_over_rms_threshold or TALKING_OVER_RMS_THRESHOLD,
             "user_run": state.user_speech_run(frame, user_frame_lag, preset.min_user_speech_frames),
+            # Same lag, gap tolerance and cap as the real gate, using the quieter listening mask.
+            "listening_run": state.user_speech_run(
+                frame, user_frame_lag, preset.min_user_speech_frames, over_reply=False,
+            ),
+            "listening_rms_threshold": LISTENING_RMS_THRESHOLD,
             "talking_over": state.is_speech_at(block, over_reply=True),
             "block_rms": round(state.block_rms[block], 6) if 0 <= block < len(state.block_rms) else None,
             "reply_before": self.reply_id,

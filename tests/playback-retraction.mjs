@@ -3,18 +3,25 @@ import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {runInNewContext} from 'node:vm';
 import {DuplexSession, OPUS_PROTOCOL} from '../harness/hosts/web/client.js';
+import {OpusDownlink} from '../harness/hosts/web/opus.js';
+import {AudioIO} from '../harness/hosts/web/audio.js';
 
 const source = readFileSync(new URL('../harness/hosts/web/playback-worklet.js', import.meta.url), 'utf8');
-function player() {
+function player(sampleRate = 48000) {
   let processor;
+  const drained = [];
   runInNewContext(source, {
-    currentTime: 0, sampleRate: 48000,
-    AudioWorkletProcessor: class { port = {postMessage() {}}; },
+    currentTime: 0, sampleRate,
+    AudioWorkletProcessor: class { port = {postMessage(message) {
+      if (message.type === 'playback.drained') drained.push(message.id);
+    }}; },
     registerProcessor: (_, Processor) => { processor = new Processor(); },
   });
   const send = data => processor.port.onmessage({data});
   return {
     send,
+    drained,
+    end: (id, samples, allowance = samples) => send({type: 'audio.end', id, samples, finish_samples: allowance}),
     mark: id => send({type: 'audio.segment', id}),
     retract: id => send({type: 'audio.retract', id}),
     push: (value, size) => send({type: 'push', pcm: new Int16Array(size).fill(value).buffer}),
@@ -25,6 +32,183 @@ function player() {
     },
   };
 }
+
+test('report a confirmed end once within the remaining text allowance, never while priming', () => {
+  const p = player();
+  p.push(4096, 48000 + 128);
+  p.end('one', 48000 + 128, 48000);
+  p.render(127);
+  assert.deepEqual(p.drained, []);
+  p.render(1);
+  assert.deepEqual(p.drained, ['one']);
+  assert.ok(p.render(48000).every(x => x === .125));
+  p.render(300);
+  p.send({type: 'audio.end', id: 'empty'});
+  assert.deepEqual(p.drained, ['one', 'empty']);
+  p.push(8192, 960);
+  p.end('priming', 960);
+  assert.ok(p.render(128).every(x => x === 0));
+  p.send({type: 'flush', audioComplete: true});
+  p.push(4096, 9600);
+  assert.ok(p.render(9600).subarray(0, 9599).every(x => x === .125));
+  assert.deepEqual(p.drained, ['one', 'empty']);
+});
+
+test('the same queued audio can finish slow speech but interrupt denser text', () => {
+  for (const [allowance, keep] of [[192000, true], [48000, false]]) {
+    const p = player();
+    p.push(4096, 240000);
+    p.render(48000);
+    p.end('one', 240000, allowance);
+    p.send({type: 'flush', bargeIn: true, audioComplete: true});
+    assert.equal(p.render(400).at(-1), keep ? .125 : 0);
+    assert.deepEqual(p.drained, keep ? ['one'] : []);
+  }
+});
+
+test('a crossed yield respects the exact allowance in source samples', () => {
+  for (const rate of [44100, 48000]) {
+    for (const [remaining, complete, keep] of [[24000, true, true], [24001, true, false], [9600, false, false]]) {
+      const p = player(rate);
+      p.push(4096, 480 + remaining);
+      if (complete) p.end('one', 480 + remaining, 24000);
+      p.render(rate / 100);
+      p.send({type: 'flush', bargeIn: true, audioComplete: complete});
+      assert.equal(p.render(400).at(-1), keep ? .125 : 0);
+      assert.deepEqual(p.drained, keep ? ['one'] : []);
+    }
+  }
+});
+
+test('a new reply can still be waiting behind PCM received after its header', () => {
+  const p = player();
+  p.push(4096, 9600);
+  p.send({type: 'reply.started'});
+  p.push(4096, 4800);
+  p.push(8192, 9600);
+  p.end('two', 9600);
+  assert.equal(p.render(14400).at(-1), .125);
+  assert.deepEqual(p.drained, []);
+  assert.equal(p.render(1)[0], .25);
+  assert.deepEqual(p.drained, ['two']);
+});
+
+test('missing, invalid or zero text allowances wait for an empty player', () => {
+  for (const allowance of [undefined, 0, -1, 12001, 11999.5, '12000']) {
+    const p = player();
+    p.push(4096, 12000);
+    p.send({type: 'audio.end', id: 'one', samples: 12000, finish_samples: allowance});
+    p.render(11999);
+    assert.deepEqual(p.drained, []);
+    p.render(1);
+    assert.deepEqual(p.drained, ['one']);
+  }
+});
+
+test('a second yield drops only the unplayed replacement, while stop always cuts the tail', () => {
+  const p = player();
+  p.push(4096, 12000);
+  p.render(128);
+  p.end('one', 12000);
+  p.send({type: 'reply.started'});
+  p.push(8192, 1600);
+  p.end('replacement', 1600);
+  p.send({type: 'flush', bargeIn: true, audioComplete: true});
+  const out = p.render(13000);
+  assert.ok(out.subarray(0, 11872).every(x => x === .125));
+  assert.ok(out.subarray(11872).every(x => x === 0));
+  p.send({type: 'reply.started'});
+  p.push(8192, 12000);
+  p.render(128);
+  p.end('two', 12000);
+  p.send({type: 'flush'});
+  assert.ok(p.render(480).subarray(240).every(x => x === 0));
+  assert.deepEqual(p.drained, ['one', 'two']);
+});
+
+test('a fade never reaches PCM arriving during or after a cut, even with only 128 samples left', () => {
+  for (const remaining of [128, 20000]) {
+    for (const immediate of [true, false]) {
+      const p = player();
+      p.push(4096, 9600 + remaining);
+      p.render(9600);
+      if (remaining > 240) p.end('old', 9600 + remaining, 12000);
+      p.send({type: 'flush', bargeIn: true, audioComplete: remaining > 240});
+      const fade = Math.min(remaining, 240);
+      if (!immediate) assert.equal(p.render(fade).at(-1), 0);
+      p.send({type: 'reply.started'});
+      p.push(8192, 9600);
+      if (immediate) assert.equal(p.render(fade).at(-1), 0);
+      assert.ok(p.render(9599).every(x => x === .25));
+      assert.deepEqual(p.drained, []);
+    }
+  }
+});
+
+test('playback feedback is opt-in, correlated and invalidated on replacement, yield or disconnect', () => {
+  for (const protocol of ['', OPUS_PROTOCOL]) for (const playbackFeedback of [true, false]) {
+    const sent = [], ends = [], flushes = [];
+    class Socket {protocol = protocol; readyState = 1; send(msg) {sent.push(JSON.parse(msg));}}
+    const session = new DuplexSession({url: 'ws://localhost', WebSocketImpl: Socket, playbackFeedback});
+    const audio = new AudioIO();
+    audio.playback = {port: {postMessage: msg => flushes.push(msg)}};
+    session.on('flush', options => audio.flush(options));
+    session.on('audio.end', frame => ends.push(frame));
+    session.start(); session.socket.onopen();
+    assert.equal(sent.shift().playback_feedback === true, playbackFeedback);
+    const send = (type, data = {}) => session.handleMessage(JSON.stringify({type, ...data}));
+    send('session.ready');
+    send('audio.end', {id: 'a', samples: 240000, finish_samples: 48000});
+    send('reply.started');
+    assert.equal(session.playbackDrained('a'), false);
+    send('audio.end', {id: 'b'});
+    assert.equal(session.playbackDrained('b'), playbackFeedback);
+    send('audio.end', {id: 'b'});
+    assert.equal(session.playbackDrained('b'), false);
+    send('audio.end', {id: 'c'});
+    send('yield', {audio_complete: true});
+    assert.equal(session.playbackDrained('c'), false);
+    send('audio.end', {id: 'late'});
+    send('reply.started');
+    send('yield', {audio_complete: 'true'});
+    session.finish('ended');
+    assert.deepEqual(ends, playbackFeedback ? [
+      {type: 'audio.end', id: 'a', samples: 240000, finish_samples: 48000},
+      {type: 'audio.end', id: 'b'}, {type: 'audio.end', id: 'c'},
+    ] : []);
+    assert.deepEqual(sent, playbackFeedback ? [{type: 'playback.drained', id: 'b'}] : []);
+    assert.deepEqual(flushes, [{type: 'flush', bargeIn: true, audioComplete: true},
+      {type: 'flush', bargeIn: true, audioComplete: false}, {type: 'flush'}]);
+  }
+});
+
+test('Opus markers wait for previous packets, precede later packets and cancel on reset', async t => {
+  const rendered = [], gates = [];
+  const original = globalThis.EncodedAudioChunk;
+  globalThis.EncodedAudioChunk = class {constructor({data}) {this.data = data;}};
+  t.after(() => {
+    if (original === undefined) delete globalThis.EncodedAudioChunk;
+    else globalThis.EncodedAudioChunk = original;
+  });
+  const down = Object.create(OpusDownlink.prototype);
+  down.timestamp = 0;
+  down.decoder = {state: 'configured', decode: chunk => rendered.push(chunk.data),
+    flush: () => new Promise(resolve => gates.push(resolve)), reset() {}, configure() {}};
+  down.decode('a');
+  down.afterAudio(() => rendered.push('end'));
+  down.decode('b');
+  assert.deepEqual(rendered, ['a']);
+  gates.shift()();
+  await Promise.resolve();
+  assert.deepEqual(rendered, ['a', 'end', 'b']);
+  down.afterAudio(() => rendered.push('stale'));
+  down.decode('stale');
+  down.flush();
+  down.decode('c');
+  gates.shift()();
+  await Promise.resolve();
+  assert.deepEqual(rendered, ['a', 'end', 'b', 'c']);
+});
 
 test('discard only the queued repeat, retain previous tail and next reply', () => {
   const p = player();

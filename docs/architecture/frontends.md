@@ -219,7 +219,8 @@ the [frame protocol](#the-frame-protocol).
   The client drops a repeat of the last delegation
   within 30 seconds if its instructions are still open, comparing text case-insensitively.
   `[USER TEXT #n]` in a delegation is read as `[paste #n]`.
-- Suppresses the speaker on `yield` and restores it on the next `reply.started`.
+- Suppresses interrupted speech until the next `reply.started`. A reply already
+  playing can finish when about three seconds of spoken text remain.
 - Reads `stats` only to log a backlog over 2 frames or an input lag over 300 ms, and only
   when constructed with a logger; `registerLabFrontends` passes none, so hosts log nothing
   from it.
@@ -279,11 +280,48 @@ sends and reads (`AmphionLiveClientFrame`, `AmphionLiveServerFrame`).
 | server to client | binary | Speech, PCM16 LE mono, played at 48 kHz unless `frontend.outputSampleRate` says otherwise |
 | server to client | `user.text` | With `--user-asr`, partial `delta` updates followed by `final: true` and `text` |
 | server to client | `reply.started`, `reply.text`, `reply.done` | `frame`; `delta` (streamed as the model's transcript); `reason` and `text`. A new start or a done settles the model's turn |
-| server to client | `yield` | `frame`, `prob`: the user cut in and the model stopped; queued speech is dropped |
+| server to client | `audio.end` | After the final PCM, send the reply `id`, its PCM `samples` from the first sound and the text-based allowance `finish_samples` |
+| client to server | `playback.drained` | Echo the string `id` once the player is empty or has reached the protected ending |
+| server to client | `yield` | `frame`, `prob`. Drop interrupted speech. With `audio_complete: true`, recheck whether a short ending can finish |
 | server to client | `tool_call` | `frame`, `text` (the raw call), `name` (`delegate`, `memory` or null), `arguments` (strings) |
 | server to client | `stats` | `frame`, `backlog_frames`, `input_lag_ms` (optional), `frame_ms_p50`, `frame_ms_max` |
 | server to client | `input.read` | `role`, `frame`; the client ignores it |
 | client to server | `session.end` | Sent on close |
+
+### Playback feedback
+
+Clients opt in with `"playback_feedback": true` on `session.start`. The server sends
+`audio.end` after natural synthesis completes. Until the client acknowledges this
+marker, a long queue can still be interrupted. A reply can finish generating text
+seconds before its audio ends, and a small buffer mid-sentence can just be a network
+gap. Neither is enough to protect the ending.
+
+The server counts normalized spoken text at synthesis completion. The budget is
+about three seconds of speech at 150 English words per minute or five Chinese
+characters per second. Each word counts as two units and each CJK character as
+one. Punctuation adds no units. Without word timestamps we estimate the remaining
+text from the fraction of the reply's PCM left to play. For a nonempty transcript,
+`finish_samples` is the smaller of `samples` and `floor(samples * 15 / units)`.
+With unknown text the allowance is zero. Exclude leading digital silence and the
+inter-reply gap from `samples`. Only counts go on the wire.
+
+A player can protect an ending once the reply is playing and the remaining queue
+is strictly shorter than `samples` and at most `finish_samples`. This prevents a
+new reply still waiting behind another one from being counted as started. Without
+valid counts, wait for an empty queue. A 15-word reply can finish when half its
+audio remains, whether it took four seconds or eight seconds to speak.
+
+Web and Colab count samples at the player. The terminal frontend estimates the queue
+from received PCM, elapsed time, the device's initial 60 ms of silence and any greeting.
+It holds new audio locally while a protected ending plays so a second interruption
+cannot erase that ending. The microphone stays live. A yield can cross an
+acknowledgement in transit, so the player rechecks the remaining queue at the cut.
+Explicit stop and disconnect still clear speech.
+
+Relay the marker in order after the last audio packet, including through any codec,
+and return the acknowledgement to the same session. The server ignores stale IDs
+and limits the wait for a missing acknowledgement to 30 seconds. Clients that omit
+the option and servers that omit the marker retain the original behavior.
 
 ### Changing the trained contract
 

@@ -84,6 +84,19 @@ def test_two_loud_blocks_then_quiet_speech_can_lose_high_peak(replay):
     assert not state.yield_pending and state.yields_held == 3
 
 
+def test_trace_compares_quiet_speech_with_short_speech_without_relaxing_gate(replay):
+    state, step = replay
+    step(0.03)
+    step(0.015)
+    step(0.03)
+    peak = step(0.0, 0.945)
+    assert peak["decision"] == "speech_gate" and peak["user_run"] == 2
+    assert peak["listening_run"] == 3
+    assert peak["listening_rms_threshold"] == LISTENING_RMS_THRESHOLD
+    assert state.decode_preset.min_user_speech_frames == 3
+    assert not any(step()["yield_fired"] for _ in range(4))
+
+
 def test_short_interrupt_can_be_confirmed_in_two_blocks(replay):
     state, step = replay
     state.decode_preset = state.decode_preset.with_overrides({"min_user_speech_frames": 2})
@@ -92,6 +105,7 @@ def test_short_interrupt_can_be_confirmed_in_two_blocks(replay):
     peak = step(0.0, 0.945)
     assert peak["user_run"] == peak["min_user_speech_frames"] == 2
     assert peak["decision"] == "fired"
+    assert peak["listening_run"] == 2
     assert peak["talk_over_rms_threshold"] == TALKING_OVER_RMS_THRESHOLD
 
 

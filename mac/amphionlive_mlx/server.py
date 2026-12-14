@@ -33,6 +33,7 @@ from starlette.websockets import WebSocketState
 
 from .engine import AmphionLiveMLXEngine, DuplexFrameOutput, DuplexSession, TalkerBackendKind
 from .spec import (
+    DEFAULT_VOICE,
     FRAME_DURATION_MS,
     FRAME_SAMPLES,
     INPUT_SAMPLE_RATE_HZ,
@@ -46,6 +47,7 @@ logger = logging.getLogger(__name__)
 
 FRAME_BYTES = FRAME_SAMPLES * PCM16_BYTES_PER_SAMPLE
 STATS_INTERVAL_FRAMES = 25
+PLAYBACK_TIMEOUT_S = 30.0
 
 
 def _percentile(samples: deque[float], q: float) -> float:
@@ -254,9 +256,35 @@ def create_app(
                 },
             )
 
+            feedback = msg.get("playback_feedback") is True
+            sent_audio = False
+            waiting_id: int | None = None
+            deadline = 0.0
+
+            async def release_playback() -> None:
+                nonlocal waiting_id, sent_audio
+                if waiting_id is None:
+                    return
+                finished = await run_gpu(engine.finish_playback, session, waiting_id)
+                waiting_id = None
+                sent_audio = False
+                if finished is not None:
+                    rid, text = finished
+                    done = DuplexFrameOutput(frame_index=session.frame_counter, reply_id=rid,
+                                             reply_finished=True, reply_done_reason="eos", reply_text=text)
+                    for event in _wire_messages_for_frame(done, s_meta)[0]:
+                        await send_json(websocket, event)
+
             pcm_buf = bytearray()
             while True:
-                incoming = await websocket.receive()
+                if waiting_id is None:
+                    incoming = await websocket.receive()
+                else:
+                    try:
+                        incoming = await asyncio.wait_for(websocket.receive(), deadline - time.monotonic())
+                    except asyncio.TimeoutError:
+                        await release_playback()
+                        continue
                 if incoming["type"] == "websocket.disconnect":
                     break
                 raw_bytes = incoming.get("bytes")
@@ -267,11 +295,19 @@ def create_app(
                     while len(pcm_buf) >= FRAME_BYTES:
                         frame_bytes = bytes(pcm_buf[:FRAME_BYTES])
                         del pcm_buf[:FRAME_BYTES]
-                        out = await run_gpu(engine.step_pcm16_frame, session, frame_bytes, eos=False)
+                        out = await run_gpu(engine.step_pcm16_frame, session, frame_bytes, eos=False,
+                                            playback_pending=sent_audio if feedback else None)
                         s_meta["frame_count"] += 1
                         s_meta["latencies"].append(out.total_ms)
                         recent_frame_ms.append(out.total_ms)
                         events, patches = _wire_messages_for_frame(out, s_meta)
+                        if out.yield_fired and waiting_id is not None and out.reply_id == waiting_id:
+                            for event in events:
+                                if event["type"] == "yield":
+                                    event["audio_complete"] = True
+                        if out.reply_started or out.reply_finished or out.yield_fired:
+                            waiting_id = None
+                            sent_audio = False
                         for ev in events:
                             et = ev.get("type")
                             if et in ("reply.started", "reply.done", "yield", "tool_call"):
@@ -307,6 +343,16 @@ def create_app(
                         for patch in patches:
                             if websocket.application_state == WebSocketState.CONNECTED:
                                 await websocket.send_bytes(patch)
+                        if feedback:
+                            sent_audio = sent_audio or any(patches)
+                            if session.draining_reply_id is not None and waiting_id is None:
+                                # The marker follows the last binary patch, including same-frame EOS.
+                                waiting_id = session.draining_reply_id
+                                await send_json(websocket, {
+                                    "type": "audio.end", "id": str(waiting_id),
+                                    "samples": session.audio_samples, "finish_samples": session.finish_samples,
+                                })
+                                deadline = time.monotonic() + PLAYBACK_TIMEOUT_S
                         if s_meta["frame_count"] % STATS_INTERVAL_FRAMES == 0:
                             await send_json(
                                 websocket,
@@ -327,10 +373,14 @@ def create_app(
                     if ctype == "input.text":
                         role = "tool" if cmsg.get("role") == "tool" else "user"
                         engine.queue_text_insert(session, role, str(cmsg.get("text") or ""))
+                    elif ctype == "playback.drained":
+                        if waiting_id is not None and cmsg.get("id") == str(waiting_id):
+                            await release_playback()
                     elif ctype == "session.end":
                         tail = bytes(pcm_buf) + bytes(FRAME_BYTES - len(pcm_buf)) if pcm_buf else b""
                         pcm_buf.clear()
-                        out = await run_gpu(engine.step_pcm16_frame, session, tail, eos=True)
+                        out = await run_gpu(engine.step_pcm16_frame, session, tail, eos=True,
+                                            playback_pending=False if feedback else None)
                         events, patches = _wire_messages_for_frame(out, s_meta)
                         for ev in events:
                             await send_json(websocket, ev)
@@ -480,7 +530,7 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--talker-backend", choices=("mlx-audio", "dots", "none"), default="mlx-audio")
     ap.add_argument("--ode-steps", type=int, default=4)
-    ap.add_argument("--voice", default="serena")
+    ap.add_argument("--voice", default=DEFAULT_VOICE, help="Speaker voice (default: %(default)s)")
     ap.add_argument(
         "--mlx-audio-model",
         default="mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit",

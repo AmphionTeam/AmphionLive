@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import math
 import sys
 from contextlib import nullcontext
@@ -22,6 +23,7 @@ from amphionlive_mlx.engine import AmphionLiveMLXEngine, DuplexFrameOutput, Dupl
 from amphionlive_mlx.spec import FRAME_SAMPLES, AmphionLiveSpec
 from amphionlive_mlx.talker import TalkerStepOutput
 from amphionlive_mlx.thinker import ActiveReplyState, MLXThinkerStage, ThinkerSessionState
+from amphionlive_mlx.yield_diagnostics import YieldSnapshot
 
 
 @pytest.fixture
@@ -46,7 +48,7 @@ def player():
     )
     session = DuplexSession("test", "qa", "en", "serena", Mock(), state, {})
 
-    def step(queued=False, *, peak=False, end=False, patch=b"", new=False):
+    def step(queued=False, *, peak=False, end=False, patch=b"", new=False, spoken="old", rid=1):
         logits = mx.eye(4)
         stage._forward_last = Mock(side_effect=[(None, logits[t]) for t in ([1, 0, 3] if new else [0])])
         heads.readout_yield_logits.return_value = SimpleNamespace(
@@ -54,6 +56,7 @@ def player():
         )
         engine.talker.step_frame.return_value = TalkerStepOutput(
             reply_done_reason="eos" if end else None, pcm_patches=[patch] if patch else [],
+            audio_reply_id=rid, spoken_text=spoken if end else "",
         )
         return AmphionLiveMLXEngine.step_float32_frame(engine, session, np.zeros(FRAME_SAMPLES), playback_pending=queued)
 
@@ -74,10 +77,15 @@ def test_queued_tail_is_interruptible_without_a_second_completion(player, queued
 
 
 def test_empty_queue_disarms_before_peak_and_completes_once(player):
-    _, step = player
+    session, step = player
     assert not step(end=True, patch=bytes(7680)).reply_finished
+    before = YieldSnapshot.before_step(session.thinker, 0, draining_reply_id=session.draining_reply_id)
     done = step(False, peak=True)
     assert not done.yield_fired
+    record = before.record(
+        session.thinker, done, user_frame_lag=1, queued_ms=0, zero_fill_ms=0, mic_backlog_ms=0,
+    )
+    assert record["decision"] == "playback_drained"
     assert done.reply_finished and done.reply_done_reason == "eos" and done.reply_text == "old"
     assert not step().reply_finished
 
@@ -101,6 +109,92 @@ def test_no_player_feedback_preserves_immediate_completion(player):
     out = step(None, end=True, patch=bytes(7680))
     assert out.reply_finished and out.reply_text == "old" and out.reply_done_reason == "eos"
     assert session.draining_reply_id is None and session.thinker.active_reply is None
+
+
+def test_only_the_current_audio_turn_can_decide_the_allowance(player):
+    session, step = player
+    old = step(True, end=True, patch=bytes(48000), rid=0)
+    assert not old.reply_finished and old.reply_done_reason is None
+    assert session.draining_reply_id is None and session.thinker.active_reply.reply_id == 1
+    step(True, patch=bytes(19200))  # gap before the first sound
+    step(True, patch=bytes(12) + b"\x00\x40" * 400)
+    step(True, end=True, patch=bytes(1200), spoken="word " * 15)
+    assert session.draining_reply_id == 1
+    assert (session.audio_samples, session.finish_samples) == (1000, 500)
+
+
+@pytest.mark.parametrize("spoken,remaining,finished,played,late,decision,kept", [
+    ("word " * 15, 48000, True, 48000, False, "finishing_tail", True),
+    ("word " * 16, 48000, True, 48000, False, "fired", False),
+    ("字" * 30, 48000, True, 48000, False, "finishing_tail", True),
+    ("字" * 30, 48001, True, 47999, False, "fired", False),
+    ("字" * 30, 48001, True, 47999, True, "fired", True),  # crossed during inference
+    ("Just one more.", 160000, True, 960, False, "finishing_tail", True),
+    ("", 960, True, 960, False, "fired", False),            # unknown text
+    ("Yes", 960, False, 960, False, "fired", False),        # synthesis still pending
+    ("Yes", 960, True, 0, False, "fired", False),            # playback has not begun
+    ("Yes", 0, True, 960, False, "playback_drained", False),
+])
+def test_live_finishes_only_short_terminal_audio(
+    player, monkeypatch, tmp_path, spoken, remaining, finished, played, late, decision, kept
+):
+    session, step = player
+    sd = Mock()
+    sd.InputStream.return_value = sd.OutputStream.return_value = nullcontext()
+    monkeypatch.setitem(sys.modules, "sounddevice", sd)
+    spec = importlib.util.spec_from_file_location("live_cli", MAC_DIR / "live.py")
+    live = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(live)
+    trace = tmp_path / "trace.jsonl"
+    monkeypatch.setattr(sys, "argv", ["live.py", "--no-aec", "--yield-trace", str(trace)])
+
+    def play(n):
+        out = np.empty((n, 1), dtype=np.float32)
+        sd.OutputStream.call_args.kwargs["callback"](out, n, None, None)
+        return out[:, 0]
+
+    def microphone():
+        block = np.zeros(320, dtype=np.float32)
+        yield from [block] * 4
+        if played:
+            assert np.all(play(played) == 0.5)
+        yield from [block] * 4
+        if decision == "finishing_tail":
+            yield from [block] * 8
+
+    mic = Mock()
+    mic.get.side_effect = microphone()
+    mic.qsize.return_value = 0
+    queues = iter([live.queue.Queue(), mic])
+    live.queue = SimpleNamespace(Queue=lambda **kw: next(queues))
+    engine = Mock()
+    engine.open_session.return_value = session
+    engine.spec.user_frame_lag = 1
+    monkeypatch.setattr(live, "AmphionLiveMLXEngine", lambda *args, **kwargs: engine)
+
+    def advance(_session, _frame, *, playback_pending):
+        if engine.step_float32_frame.call_count == 1:
+            patch = b"\x00\x40" * (remaining + played)
+            return step(playback_pending, end=finished, patch=patch, spoken=spoken)
+        if engine.step_float32_frame.call_count == 3:
+            # A new reply starts while the last word of the old one is still playing.
+            assert not playback_pending
+            return step(playback_pending, new=True, patch=b"\x00\xc0" * 960)
+        if late:
+            assert np.all(play(960) == 0.5)
+        return step(playback_pending, peak=True)
+
+    engine.step_float32_frame.side_effect = advance
+    with pytest.raises(StopIteration):
+        live.main()
+    rows = [json.loads(line) for line in trace.read_text().splitlines()]
+    assert rows[1]["decision"] == decision
+    assert rows[1]["queued_before_ms"] == 1000 * remaining / 48000
+    if decision == "finishing_tail":
+        assert rows[3]["yield_fired"]  # only the new audio should be cleared
+    expected = remaining - (960 if late else 0) if kept else 0
+    output = play(expected + 1)
+    assert np.all(output[:expected] == 0.5) and output[-1] == 0
 
 
 @pytest.mark.parametrize("backend,reason,first_sample", [
@@ -172,6 +266,7 @@ def test_live_plays_engine_audio_at_48k_without_resampling(monkeypatch):
     ]
     with pytest.raises(StopIteration):
         live.main()
+    assert engine.open_session.call_args.kwargs["voice"] == "ryan"
     kwargs = sd.OutputStream.call_args.kwargs
     assert kwargs["samplerate"] == 48000 and kwargs["blocksize"] == 960
     out = np.empty((960, 1), dtype=np.float32)

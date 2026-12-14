@@ -31,7 +31,7 @@ import numpy as np
 from scipy.signal import resample_poly
 from transformers import AddedToken, AutoTokenizer
 
-from .spec import FRAME_DURATION_MS
+from .spec import DEFAULT_VOICE, FRAME_DURATION_MS
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +64,9 @@ FLASH_CLAUSE_BOUNDARY = re.compile(r"[.!?,;:\u3002\uff01\uff1f\uff0c\uff1b\uff1a
 # ---------------------------------------------------------------------------
 
 _CJK_RE = re.compile(r"[\u3400-\u9fff]")
+_EN_OPERATORS = {"+": "plus", "×": "times", "÷": "divided by", "=": "equals"}
+# Match the native Talker's hold for a pending operator, including ordinals that may grow into identifiers.
+_OPERATOR_TAIL_RE = re.compile(r"(?<=[\w%℃℉])[ \t]*([+×÷=])[ \t]*(?:\d[\d,]*(?:st?|nd?|rd?|th?))?\Z")
 _NUM_RE = re.compile(
     r"(?P<cur>[$\u20ac\u00a3\u00a5])?(?P<num>\d+(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
     r"(?P<scale> (?:thousand|million|billion|trillion)\b)?"
@@ -236,7 +239,13 @@ def spoken_number_words(text: str) -> str:
         gr = m.end() < len(text) and text[m.end()].isalpha() and not is_zh and not m.group("ord")
         if gl or gr:
             continue
-        out.append(text[cur : m.start()])
+        # Only the gap between two accepted numbers is arithmetic.
+        between = text[cur : m.start()]
+        sign = between.strip(" \t") if cur and not is_zh else ""
+        if sign in _EN_OPERATORS:
+            left, _, right = between.partition(sign)
+            between = (left or " ") + _EN_OPERATORS[sign] + (right or " ")
+        out.append(between)
         w = _fmt_match(m, text, is_zh)
         se = m.end()
         nm = matches[i + 1] if i + 1 < len(matches) else None
@@ -255,13 +264,14 @@ def spoken_number_words(text: str) -> str:
 def stable_text_length(text: str, finished: bool = False) -> int:
     if finished:
         return len(text)
-    gm = _GROW_TAIL_RE.search(text)
-    if gm is not None:
-        return gm.start()
-    sm = _SCALE_TAIL_RE.search(text)
-    if sm is not None and any(w.startswith(sm.group(1)) for w in _SCALE_WORDS):
-        return sm.start()
-    return len(text)
+    m = _GROW_TAIL_RE.search(text)
+    if m is None:
+        m = _SCALE_TAIL_RE.search(text)
+        if m is not None and not any(w.startswith(m.group(1)) for w in _SCALE_WORDS):
+            m = None
+    start = m.start() if m is not None else len(text)
+    op = _OPERATOR_TAIL_RE.search(text, 0, start)
+    return op.start(1) if op and not _CJK_RE.search(text) else start
 
 
 def is_cjk_char(ch: str) -> bool:
@@ -1351,6 +1361,9 @@ class TalkerFrameInput:
 class TalkerStepOutput:
     pcm_patches: list[bytes] = field(default_factory=list)
     reply_done_reason: str | None = None
+    # A queued Talker can still be speaking an earlier reply than the Thinker.
+    audio_reply_id: int | None = None
+    spoken_text: str = ""  # Complete, normalized speech only at natural EOS.
     dots_llm_ms: float = 0.0
     dit_ode_ms: float = 0.0
     patch_encoder_ms: float = 0.0
@@ -1409,7 +1422,7 @@ class DotsTalkerMLX:
         *,
         ode_steps: int = DEFAULT_ODE_STEPS,
         output_sample_rate_hz: int = DOTS_SAMPLE_RATE_HZ,
-        default_voice: str = "serena",
+        default_voice: str = DEFAULT_VOICE,
         lead_trim_ms: int = DEFAULT_LEAD_TRIM_MS,
         eos_threshold: float = DEFAULT_EOS_THRESHOLD,
         guidance_scale: float = DEFAULT_GUIDANCE_SCALE,
@@ -1882,6 +1895,7 @@ class DotsTalkerMLX:
                 break
 
             self._refresh_tokens(turn)
+            out.audio_reply_id = turn.reply_id
             idx = turn.pushed_tokens
             has_final = idx < len(turn.cached_token_ends) and (
                 (turn.text_finished and turn.cached_is_whole)
@@ -1923,6 +1937,8 @@ class DotsTalkerMLX:
                     turn.is_done = True
                     session["active_turn"] = None
                     out.reply_done_reason = "eos"
+                    if turn.pushed_tokens and turn.cached_is_whole and turn.patch_count < DEFAULT_MAX_PATCHES:
+                        out.spoken_text = turn.cached_spoken_text
                     break
                 else:
                     turn.next_patch_frame = frame_in.frame_index + FRAMES_PER_PATCH
@@ -2021,6 +2037,7 @@ class _Qwen3TurnState:
     text_finished: bool = False
     consumed_chars: int = 0
     clause_queue: list[str] = field(default_factory=list)
+    spoken_clauses: list[str] | None = field(default_factory=list)
     clause_active: bool = False
     clause_done: bool = False
     is_done: bool = False
@@ -2045,7 +2062,7 @@ class MlxAudioTalkerBackend:
         model_id: str = "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit",
         *,
         output_sample_rate_hz: int = DOTS_SAMPLE_RATE_HZ,
-        default_voice: str = "serena",
+        default_voice: str = DEFAULT_VOICE,
         lang_code: str = "a",
         use_number_words: bool = True,
         temperature: float = 0.7,
@@ -2103,13 +2120,12 @@ class MlxAudioTalkerBackend:
             logger.warning("Qwen3-TTS warmup skipped: %s", exc)
 
     def _q3_resolve_voice(self, voice: str | None) -> str:
-        v = (voice or self.default_voice or "serena").strip().lower()
+        v = (voice or self.default_voice or DEFAULT_VOICE).strip().lower()
         if v in self._q3_speakers:
             return v
-        if "serena" in self._q3_speakers:
-            return "serena"
-        if "vivian" in self._q3_speakers:
-            return "vivian"
+        for fallback in (DEFAULT_VOICE, "serena", "vivian"):
+            if fallback in self._q3_speakers:
+                return fallback
         return next(iter(self._q3_speakers), v)
 
     def _q3_warmup(self) -> None:
@@ -2197,11 +2213,9 @@ class MlxAudioTalkerBackend:
 
     def _q3_start_clause(self, turn: _Qwen3TurnState, clause: str) -> None:
         is_zh = bool(_CJK_RE.search(clause))
-        spoken = (
-            clause
-            if is_zh
-            else (spoken_number_words(clause) if self.use_number_words else clause)
-        )
+        spoken = self._spoken_clause(clause)
+        if turn.spoken_clauses is not None:
+            turn.spoken_clauses.append(spoken)
         lang = "chinese" if is_zh else "english"
         input_embeds, _trailing, tts_pad_embed = self.model._prepare_generation_inputs(
             spoken,
@@ -2326,6 +2340,9 @@ class MlxAudioTalkerBackend:
 
         if turn.clause_done:
             turn.clause_active = False
+            if not turn.clause_step_count or turn.clause_step_count >= turn.clause_max_steps:
+                # A silent or capped clause invalidates the estimate for the entire reply.
+                turn.spoken_clauses = None
 
         return reply_finished_now or turn.patch_count >= DEFAULT_MAX_PATCHES
 
@@ -2418,6 +2435,7 @@ class MlxAudioTalkerBackend:
 
         turn: _Qwen3TurnState | None = session["active_turn"]
         if turn is not None and not turn.is_done and frame_in.frame_index >= turn.next_patch_frame:
+            out.audio_reply_id = turn.reply_id
             self._q3_extract_clauses(turn)
             if not turn.clause_active:
                 if turn.clause_queue:
@@ -2441,6 +2459,8 @@ class MlxAudioTalkerBackend:
                     turn.next_patch_frame = frame_in.frame_index + FRAMES_PER_PATCH
                 else:
                     turn.next_patch_frame = frame_in.frame_index + 1
+            if turn.is_done and turn.text_finished and turn.spoken_clauses and turn.patch_count < DEFAULT_MAX_PATCHES:
+                out.spoken_text = " ".join(turn.spoken_clauses)
 
         out.total_ms = (time.perf_counter() - t0) * 1000.0
         return out
@@ -2480,19 +2500,25 @@ class MlxAudioTalkerBackend:
             "voice": v_en,
             "voice_zh": v_zh,
             "active_reply_id": None,
+            "spoken_clauses": [],
             "buffered_text": "",
             "pending_pcm": bytearray(),
             "text_finished": False,
         }
 
+    def _spoken_clause(self, text: str) -> str:
+        if not self.use_number_words or _CJK_RE.search(text):
+            return text
+        return spoken_number_words(text)
+
     def _synthesize_clause(
         self, text: str, voice: str, *, voice_zh: str | None = None
-    ) -> bytes:
+    ) -> tuple[bytes, str]:
         cleaned = text.strip()
         if not cleaned:
-            return b""
+            return b"", ""
         is_zh = bool(_CJK_RE.search(cleaned))
-        spoken = cleaned if is_zh else (spoken_number_words(cleaned) if self.use_number_words else cleaned)
+        spoken = self._spoken_clause(cleaned)
         chunks: list[np.ndarray] = []
         active_voice = (voice_zh or voice) if is_zh else voice
         kwargs: dict[str, Any] = {"text": spoken, "voice": active_voice}
@@ -2503,11 +2529,11 @@ class MlxAudioTalkerBackend:
             if arr.size > 0:
                 chunks.append(arr)
         if not chunks:
-            return b""
+            return b"", ""
         wave = np.concatenate(chunks)
         return waveform_to_pcm16_bytes(
             wave, source_sr=self.source_sr, target_sr=self.output_sample_rate_hz
-        )
+        ), spoken
 
     def _pop_patches(self, session: dict[str, Any], *, flush_all: bool) -> list[bytes]:
         buf: bytearray = session["pending_pcm"]
@@ -2533,6 +2559,7 @@ class MlxAudioTalkerBackend:
 
         if frame_in.yield_fired:
             session["active_reply_id"] = None
+            session["spoken_clauses"] = []
             session["buffered_text"] = ""
             session["pending_pcm"].clear()
             session["text_finished"] = False
@@ -2542,6 +2569,7 @@ class MlxAudioTalkerBackend:
 
         if frame_in.reply_started and frame_in.reply_id is not None:
             session["active_reply_id"] = frame_in.reply_id
+            session["spoken_clauses"] = []
             session["buffered_text"] = ""
             session["pending_pcm"].clear()
             session["text_finished"] = False
@@ -2551,20 +2579,19 @@ class MlxAudioTalkerBackend:
             session["text_finished"] = True
 
         t_syn = time.perf_counter()
+        out.audio_reply_id = session["active_reply_id"]
         m = FLASH_CLAUSE_BOUNDARY.search(session["buffered_text"])
-        if session["text_finished"] and session["buffered_text"]:
-            pcm = self._synthesize_clause(
-                session["buffered_text"], session["voice"], voice_zh=session.get("voice_zh")
-            )
-            session["pending_pcm"].extend(pcm)
-            session["buffered_text"] = ""
-            out.vocoder_ms = (time.perf_counter() - t_syn) * 1000.0
-        elif m is not None:
-            seg = session["buffered_text"][: m.end()]
-            session["buffered_text"] = session["buffered_text"][m.end() :]
-            pcm = self._synthesize_clause(
+        if session["buffered_text"] and (session["text_finished"] or m is not None):
+            end = len(session["buffered_text"]) if session["text_finished"] else m.end()
+            seg = session["buffered_text"][:end]
+            session["buffered_text"] = session["buffered_text"][end:]
+            pcm, spoken = self._synthesize_clause(
                 seg, session["voice"], voice_zh=session.get("voice_zh")
             )
+            if not pcm and seg.strip():
+                session["spoken_clauses"] = None
+            elif spoken and session["spoken_clauses"] is not None:
+                session["spoken_clauses"].append(spoken)
             session["pending_pcm"].extend(pcm)
             out.vocoder_ms = (time.perf_counter() - t_syn) * 1000.0
 
@@ -2576,6 +2603,8 @@ class MlxAudioTalkerBackend:
             out.reply_done_reason = "session_end"
         elif session["text_finished"] and not session["buffered_text"]:
             out.pcm_patches = self._pop_patches(session, flush_all=True)
+            if out.audio_reply_id is not None and session["spoken_clauses"]:
+                out.spoken_text = " ".join(session["spoken_clauses"])
             session["active_reply_id"] = None
             session["text_finished"] = False
             out.reply_done_reason = "eos"

@@ -262,7 +262,7 @@ class BatchedSession(ReplyTiming):
         if consumed:
             token = self.tok_pad
         reply = self.reply
-        speaking = (reply is not None and reply['rid'] not in self.yielded_rids
+        speaking = (reply is not None and not reply.get('playback_drained') and reply['rid'] not in self.yielded_rids
                     and (self.talker is not None or not reply['text_finished']))
         voice = self._user_run(f) if self.min_user_speech_frames > 0 else 0
         fires, score = advance_yield(self, yprob, speaking=speaking, consumed=consumed, user_run=voice)
@@ -276,7 +276,9 @@ class BatchedSession(ReplyTiming):
                 token = self.tok_pad
         if listening is None and self._talked_over(f, speaking and not consumed) and not fires:
             fires, source = True, 'user_talk_over'
-        if fires and forced_word:
+        playback_only = fires and self._playback_only()
+        if fires and (forced_word or self.playback_feedback):
+            # Honor the interruption before opening a new reply on the same frame.
             token = self.tok_pad
         if token == self.tool_open and reply is not None and not reply['ids']:
             self._tell('next_patch', reply['rid'], f + 1 + self.speech_delay)
@@ -311,7 +313,7 @@ class BatchedSession(ReplyTiming):
             self._tell('next_patch', self.rid, f + 1 + self.speech_delay)
             events.append({'type': 'reply.started', 'frame': f})
         if fires:
-            self.replay = self._barge_frames(f, reply) or None
+            self.replay = None if playback_only else self._barge_frames(f, reply) or None
             self.forced_speech.clear()
             event = {'type': 'yield', 'frame': f, 'prob': 1.0 - keep, 'source': source}
             if listening is not None and listening['fires']:
@@ -322,10 +324,8 @@ class BatchedSession(ReplyTiming):
             if listening is not None and listening['fires']:
                 self.engine.log(f'[native listening] session {self.sid} frame {f} '
                                 f'score {listening["score"]:.6f} threshold {listening["threshold"]}')
-            events.append(event)
             self.yielded_rids.add(reply['rid'])   # its audio still in flight is dropped (the client flushed)
-            self._stop_draining('yield')
-            self._tell('yield', reply['rid'])
+            events += self._interrupt_playback(event)
         if self.reply is not None:
             self._tell('frame', f, time.time())
         events += self.talker_events()
@@ -333,7 +333,7 @@ class BatchedSession(ReplyTiming):
             self.tool = {'call': [token], 'last': token, 'f': f, 'fires': fires}
         else:
             self.prev = pad_after_yield(token, fires, self.tok_pad)
-            self.consumed = fires
+            self.consumed = fires and not playback_only
         ready_at = self.frame_ready_at[f] if f < len(self.frame_ready_at) else None
         if ready_at is not None:
             self.lags.append(time.time() - ready_at)
@@ -461,13 +461,17 @@ class BatchedSession(ReplyTiming):
                     self.playback_turn = rid
                 self.last_reply_start = frame
                 message = (*message, self.playback_turn)
+            elif message[0] == 'finished' and self.playback_feedback:
+                message = (*message, True)
             self.talker.send(message)
 
     def _finish_reply(self, reason: str) -> list[dict]:
         reply, self.reply = self.reply, None
         if reply is None:
             return []
-        if reason == 'next_reply' and self.reply_overlap == 'queue' and reply['ids'] \
+        if 'playback_deadline' in reply:
+            reason = self._close_playback(reply, reason)
+        elif reason == 'next_reply' and self.reply_overlap == 'queue' and reply['ids'] \
                 and reply['rid'] not in self.yielded_rids and not self._user_spoke_since(reply.get('start_f', self.f)):
             # Not cut: the talker says the rest of its text, then the new reply (engine.LiveDuplexSession does the same).
             self._tell('finished', reply['rid'])
@@ -494,6 +498,8 @@ class BatchedSession(ReplyTiming):
                 events.append({'type': '_' + item[0], 'result': item[1]})
                 continue
             current = self.reply is not None and item[1] == self.reply['rid']
+            if current and getattr(self, 'playback_feedback', False) and self._playback_event(item, events):
+                continue
             audible = current or item[1] in self.draining
             if item[0] == 'audio' and audible and item[1] not in self.yielded_rids:
                 if self.playback_edits and self.last_audio_rid != item[1]:
@@ -505,7 +511,7 @@ class BatchedSession(ReplyTiming):
             elif item[0] == 'done':
                 self.draining.discard(item[1])
                 if current:
-                    done = self._finish_reply(item[2])
+                    done = self._finish_reply('yield' if self.reply.get('yield_sent') else item[2])
                     if len(item) > 3 and item[3] == 'repeat':
                         done[0]['audio_suppressed'] = 'repeat'
                     events += done
@@ -705,6 +711,9 @@ class Engine:
     def audio(self, sid: int, pcm: torch.Tensor) -> None:
         self.inbox.put(('audio', sid, pcm, time.time()))
 
+    def ack_playback(self, sid: int, marker: str) -> None:
+        self.inbox.put(('playback.drained', sid, marker))
+
     def insert(self, sid: int, role: str, text: str, spoken: Optional[str] = None,
                tool_call_frame: Optional[int] = None, respond: bool = False,
                progress_cancelled: Optional[threading.Event] = None, *,
@@ -771,6 +780,8 @@ class Engine:
             for s in live:
                 self._stamp_frames(s)
                 s.expire_read_help(time.monotonic())
+                if s.playback_feedback:
+                    self._emit(s, s.release_playback())
             # Back-pressure: talker threads wait between their cycles while any session is behind.
             if self.talker is not None and getattr(self.talker, 'thread', False):
                 self.talker.pause(any(s.ready and s.tool is None and s.pending_read_help is None
@@ -853,6 +864,9 @@ class Engine:
             try:
                 if kind == 'open':
                     self._admit(s)
+                elif kind == 'playback.drained':
+                    if s.ack_playback(item[2]):
+                        self._emit(s, s.release_playback())
                 elif kind == 'audio':
                     if s.encoder is None or s.closed:
                         continue

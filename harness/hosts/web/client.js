@@ -44,8 +44,11 @@
  *   {"type":"reply.started","frame":n}                          a new reply; play its audio again
  *   {"type":"reply.text","frame":n,"delta":"..."}               caption text, appended
  *   {"type":"reply.done","frame":n,"reason":"eos|yield|next_reply|session_end","text":"..."}
- *   {"type":"yield","frame":n,"prob":p}                         user barged in: drop every unplayed sample now,
- *                                                               and ignore audio until the next reply.started
+ *   {"type":"audio.end","id":"...","samples":n,"finish_samples":m}   final packet sent. The player answers
+ *        {"type":"playback.drained","id":"..."} once this reply is playing with at most m of its n samples left,
+ *        or when empty. The server sets m from about three seconds of spoken text.
+ *   {"type":"yield","frame":n,"prob":p}   ignore audio until reply.started. Only audio_complete:true allows
+ *                                            a short, already audible ending to finish.
  *   {"type":"tool_call",...}                                    delegation: shown, never executed on the phone
  *   {"type":"task.update","task_id","status":"running|done|failed|stopped|needs_confirm","title","detail",
  *    optional "steps":[{kind:read|edit|run|search|other,text}],"files":[{path,added,removed}],"output","summary"}
@@ -234,7 +237,7 @@ export async function probeHealth(httpBase, token, fetchImpl = globalThis.fetch,
  *   greeting ArrayBuffer     one connection greeting as 48 kHz PCM16
  *   audio ArrayBuffer        PCM16 48 kHz, or one Opus packet when transport is 'opus', to play
  *                            (never emitted after a yield until the next reply.started)
- *   flush                    drop all unplayed audio now (barge-in)
+ *   flush {bargeIn, audioComplete} on a yield, no payload for an unconditional stop
  *   reply.started / reply.text {delta} / reply.done {reason,text} / yield / stats {...}
  *   user.text {delta, final, text?}   user captions (optional server feature)
  *   focus.state {state, reason} / user.focus {turn, text, final}   voiceprint captions (labs, when started with one)
@@ -247,8 +250,9 @@ export async function probeHealth(httpBase, token, fetchImpl = globalThis.fetch,
 export class DuplexSession {
   constructor({url, token, credential, voice = DEFAULT_VOICE, mode = 'qa', promptLanguage, agentId, voiceprint, memories = [], tools = [],
     instructions = '', basePrompt = true, withoutTools = [], voiceSample = '', greeting = true, showPrompt = true, WebSocketImpl = globalThis.WebSocket, readyTimeoutMs = READY_TIMEOUT_MS, protocols = [],
-    extras = {}, query = {}, playbackEdits = false, inlineReadHelp = false} = {}) {
+    extras = {}, query = {}, playbackEdits = false, playbackFeedback = false, inlineReadHelp = false} = {}) {
     this.playbackEdits = playbackEdits;
+    this.playbackFeedback = playbackFeedback;
     this.inlineReadHelp = inlineReadHelp;
     this.extras = extras; // a deployment's own session.start fields (app.js onSessionStart), never ones set above
     this.query = query; // and its own socket address parameters
@@ -334,6 +338,7 @@ export class DuplexSession {
       const start = {type: 'session.start', mode: this.mode, voice: this.voice === DEFAULT_VOICE ? undefined : this.voice,
         greeting: this.greeting};
       if (this.playbackEdits && this.transport === 'pcm') start.playback_edits = true;
+      if (this.playbackFeedback) start.playback_feedback = true;
       if (this.inlineReadHelp && this.mode === 'delegation') start.inline_read_help = true;
       if (this.mode === 'delegation') start.agent_id = this.agentId;
       if (this.promptLanguage) start.prompt_language = this.promptLanguage;
@@ -413,7 +418,15 @@ export class DuplexSession {
         if (this.playbackEdits && this.transport === 'pcm' && this.ready && !this.suppressed && typeof frame.id === 'string')
           this.emit(frame.type, frame.id);
         return;
+      case 'audio.end':
+        if (this.playbackFeedback && this.ready && !this.suppressed && typeof frame.id === 'string' &&
+            frame.id && frame.id !== this.lastAudioEnd) {
+          this.pendingAudioEnd = this.lastAudioEnd = frame.id;
+          this.emit('audio.end', frame);
+        }
+        return;
       case 'reply.started':
+        this.pendingAudioEnd = undefined;
         this.suppressed = false;
         this.emit('reply.started', frame);
         return;
@@ -424,9 +437,9 @@ export class DuplexSession {
         this.emit('reply.done', frame);
         return;
       case 'yield':
-        // The rest of the interrupted line must not play: drop what is buffered and what is still coming.
+        this.pendingAudioEnd = undefined;
         this.suppressed = true;
-        this.emit('flush');
+        this.emit('flush', {bargeIn: true, audioComplete: frame.audio_complete === true});
         this.emit('yield', frame);
         return;
       case 'stats':
@@ -513,6 +526,12 @@ export class DuplexSession {
     this.emit('flush');
     this.emit('closed', {kind, message: info.message, retryable: info.retryable, code,
       detail: detail ? redact(detail) : undefined});
+  }
+
+  playbackDrained(id) {
+    if (!this.ready || this.state !== 'live' || !id || id !== this.pendingAudioEnd) return false;
+    this.pendingAudioEnd = undefined;
+    return this.sendJson({type: 'playback.drained', id});
   }
 
   /** Microphone PCM16 16 kHz, or one Opus packet when transport is 'opus'. Dropped until the session is ready (the server would replay it as a backlog). */

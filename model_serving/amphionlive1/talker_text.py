@@ -20,6 +20,10 @@ _CJK = re.compile(r'[㐀-鿿]')
 # A C/F suffix can be followed directly by Chinese text, as in 25°C左右.
 _DEGREE = r'\s?(?:[℃℉]|°\s?[CF](?![A-Za-z0-9_]))'
 _MINUS = '-−'
+_EN_OPERATORS = {'+': 'plus', '×': 'times', '÷': 'divided by', '=': 'equals'}
+# After holding a growing number, also hold its operator. An ordinal suffix ("1s", "1st")
+# needs a boundary to distinguish a number from an identifier like "1stPlace".
+_OPERATOR_TAIL = re.compile(r'(?<=[\w%℃℉])[ \t]*([+×÷=])[ \t]*(?:\d[\d,]*(?:st?|nd?|rd?|th?))?\Z')
 # A number with its attached signs: currency, thousands groups, decimals, times, ranges, percent, ordinals, degrees.
 _NUM = re.compile(r'(?P<cur>[$€£¥])?(?P<num>\d+(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)'
                   r'(?P<scale> (?:thousand|million|billion|trillion)\b)?'
@@ -212,8 +216,15 @@ def spoken(text: str) -> tuple[str, list[int]]:
                                 and (start == 1 or not text[start - 2].isdigit()))
         if negative_temperature:
             start -= 1
+        # Only the gap between two accepted numbers is arithmetic. Keep the source offset
+        # of the sign for each generated character so the bridge uses its Thinker frame.
+        sign = text[pos:start].strip(' \t') if pos and not zh else ''
         for i in range(pos, start):
-            out.append(text[i]); ends.append(i + 1)
+            if text[i] == sign and sign in _EN_OPERATORS:
+                word = (' ' if i == pos else '') + _EN_OPERATORS[sign] + (' ' if i + 1 == start else '')
+                out.extend(word); ends.extend([i + 1] * len(word))
+            else:
+                out.append(text[i]); ends.append(i + 1)
         words = _say(m, text, zh)
         if negative_temperature:
             words = ('零下' if zh else 'minus ') + words
@@ -250,10 +261,13 @@ def stable_length(text: str, finished: bool = False) -> int:
     m = _GROW.search(text)
     if m is None:
         m = _SCALE_TAIL.search(text)
-        if m is None or not any(w.startswith(m.group(1)) for w in _SCALE_WORDS):
-            return len(text)
-    start = m.start()
-    return start - 1 if start > 0 and text[start - 1] in _MINUS else start
+        if m is not None and not any(w.startswith(m.group(1)) for w in _SCALE_WORDS):
+            m = None
+    start = m.start() if m is not None else len(text)
+    if m is not None and start > 0 and text[start - 1] in _MINUS:
+        start -= 1
+    op = _OPERATOR_TAIL.search(text, 0, start)
+    return op.start(1) if op and not _CJK.search(text) else start
 
 
 _SPACE_BEFORE_CJK = re.compile(r'[ \t 　]+(?=[㐀-鿿])')

@@ -6,17 +6,19 @@ import base64
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 MAC_DIR = Path(__file__).resolve().parents[1]
 if str(MAC_DIR) not in sys.path:
     sys.path.insert(0, str(MAC_DIR))
 
-from amphionlive_mlx.engine import DuplexFrameOutput
+from amphionlive_mlx.engine import AmphionLiveMLXEngine, DuplexFrameOutput
 from amphionlive_mlx.server import create_app
-from amphionlive_mlx.spec import FRAME_SAMPLES, OUTPUT_SAMPLE_RATE_HZ
+from amphionlive_mlx.spec import DEFAULT_VOICE, FRAME_SAMPLES, OUTPUT_SAMPLE_RATE_HZ
 from amphionlive_mlx.thinker import ParsedToolCall
 
 
@@ -24,7 +26,7 @@ class _StubEngine:
     def __init__(self) -> None:
         self.model_dir = Path("/tmp/stub-amphionlive-mlx")
         self.talker_backend_kind = "dots"
-        self.default_voice = "serena"
+        self.default_voice = DEFAULT_VOICE
         self.output_sample_rate_hz = OUTPUT_SAMPLE_RATE_HZ
         self.voices = ("serena", "ryan")
         self.queued_inserts: list[tuple[str, str]] = []
@@ -36,8 +38,9 @@ class _StubEngine:
         self.queued_inserts.append((role, text))
 
     def step_pcm16_frame(
-        self, session: dict[str, Any], _pcm16_bytes: bytes, *, eos: bool = False
+        self, session: dict[str, Any], _pcm16_bytes: bytes, *, eos: bool = False, playback_pending=None
     ) -> DuplexFrameOutput:
+        assert playback_pending is None
         fi = session["step"]
         session["step"] += 1
         if fi == 0:
@@ -99,6 +102,7 @@ def test_amphionlive_ws_wire_protocol() -> None:
         ready = json.loads(ws.receive_text())
         assert ready["type"] == "session.ready"
         assert ready["mode"] == "delegation"
+        assert ready["voice"] == "serena"
         assert ready["frame_ms"] == 80
 
         # Frame 0: reply.started + reply.text + binary PCM patch
@@ -137,6 +141,55 @@ def test_amphionlive_ws_wire_protocol() -> None:
     assert stub.queued_inserts == [("tool", "26C sunny")]
 
 
+@pytest.mark.parametrize("action", ["drain", "interrupt", "timeout"])
+def test_feedback_orders_final_pcm_and_accepts_only_the_current_ack(action, monkeypatch):
+    class Player(_StubEngine):
+        finish_playback = AmphionLiveMLXEngine.finish_playback
+        thinker = SimpleNamespace(finish_spoken_reply=lambda _: (7, "Hello"))
+
+        def open_session(self, *args, **kwargs):
+            return SimpleNamespace(frame_counter=0, draining_reply_id=None,
+                                   thinker=SimpleNamespace(active_reply=SimpleNamespace(reply_id=7)))
+
+        def step_pcm16_frame(self, session, pcm, *, eos=False, playback_pending=None):
+            session.frame_counter += 1
+            if session.frame_counter == 1:
+                assert playback_pending is False
+                session.draining_reply_id = 7
+                session.audio_samples, session.finish_samples = 5, 4
+                return DuplexFrameOutput(frame_index=0, reply_id=7, reply_started=True, text_delta="Hello",
+                                         pcm_patches=[b"last patch"])
+            assert playback_pending and session.draining_reply_id == 7
+            session.draining_reply_id = None
+            return DuplexFrameOutput(frame_index=1, reply_id=7, yield_fired=True,
+                                     reply_finished=True, reply_done_reason="yield")
+
+    if action == "timeout":
+        monkeypatch.setattr("amphionlive_mlx.server.PLAYBACK_TIMEOUT_S", 0.05)
+    frame = bytes(FRAME_SAMPLES * 2)
+    with TestClient(create_app(Player())).websocket_connect("/ws/amphionlive") as ws:
+        ws.send_json({"type": "session.start", "playback_feedback": True})
+        assert ws.receive_json()["type"] == "session.ready"
+        ws.send_bytes(frame)
+        assert ws.receive_json()["type"] == "reply.started"
+        assert ws.receive_json()["type"] == "reply.text"
+        assert ws.receive_bytes() == b"last patch"
+        assert ws.receive_json() == {"type": "audio.end", "id": "7", "samples": 5, "finish_samples": 4}
+        ws.send_json({"type": "playback.drained", "id": "6"})
+        if action == "interrupt":
+            ws.send_bytes(frame)
+            event = ws.receive_json()
+            assert event["type"] == "yield" and event["audio_complete"]
+        elif action == "drain":
+            ws.send_json({"type": "playback.drained", "id": "7"})
+        done = ws.receive_json()
+        assert done["type"] == "reply.done" and done["text"] == "Hello"
+        assert done["reason"] == ("yield" if action == "interrupt" else "eos")
+        ws.send_json({"type": "playback.drained", "id": "7"})
+        ws.send_json({"type": "probe"})
+        assert ws.receive_json()["type"] == "error"  # no duplicate reply.done
+
+
 def test_openai_realtime_ws_wire_protocol(caplog) -> None:
     stub = _StubEngine()
     app = create_app(stub)  # type: ignore[arg-type]
@@ -144,8 +197,10 @@ def test_openai_realtime_ws_wire_protocol(caplog) -> None:
 
     frame_b64 = base64.b64encode(bytes(FRAME_SAMPLES * 2)).decode("ascii")
     with client.websocket_connect("/v1/realtime") as ws:
-        assert json.loads(ws.receive_text())["type"] == "session.created"
-        ws.send_text(json.dumps({"type": "session.update", "session": {"voice": "ryan"}}))
+        created = json.loads(ws.receive_text())
+        assert created["type"] == "session.created"
+        assert created["session"]["voice"] == "ryan"
+        ws.send_text(json.dumps({"type": "session.update", "session": {"voice": "serena"}}))
         assert json.loads(ws.receive_text())["type"] == "session.updated"
 
         # Frame 0
@@ -210,5 +265,6 @@ def test_session_prompt_options_reach_the_engine_and_effective_tools_are_returne
         ws.send_json({"type": "session.start", "mode": "delegation", "session_tools": [tool],
                       "without_tools": ["delegate", "memory"], "show_prompt": True})
         ready = ws.receive_json()
+        assert ready["voice"] == "ryan"
         assert ready["system_prompt"] == "Use lookup"
         assert ready["tools"] == [tool]

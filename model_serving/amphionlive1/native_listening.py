@@ -36,7 +36,7 @@ class NativeListening:
         for row, (session, kind) in zip(rows, kinds):
             reply, r = session.reply, session.row
             speaking = (kind == 'frame' and not session.consumed and reply is not None
-                        and reply['rid'] not in session.yielded_rids
+                        and not reply.get('playback_drained') and reply['rid'] not in session.yielded_rids
                         and (session.talker is not None or not reply['text_finished']))
             if not speaking:
                 self.invalidate(r)

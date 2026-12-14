@@ -14,13 +14,16 @@ import mlx.core as mx
 import numpy as np
 import soundfile as sf
 
+from .native_prompts import finish_samples, spoken_units
 from .perception import MLXPerceptionStage, PerceptionFrameResult, PerceptionSession
 from .spec import (
+    DEFAULT_VOICE,
     FRAME_DURATION_MS,
     FRAME_SAMPLES,
     INPUT_SAMPLE_RATE_HZ,
     OUTPUT_SAMPLE_RATE_HZ,
     PCM16_AMPLITUDE_SCALE,
+    PCM16_BYTES_PER_SAMPLE,
     AmphionLiveSpec,
     PromptLanguage,
     SessionMode,
@@ -96,6 +99,24 @@ class DuplexSession:
     talker: dict[str, Any] | None
     frame_counter: int = 0
     draining_reply_id: int | None = None
+    audio_reply_id: int | None = None
+    audio_samples: int = 0
+    finish_samples: int = 0
+
+    def count_playback(self, output: TalkerStepOutput) -> None:
+        # A queued Dots turn can still emit PCM after a newer text turn starts.
+        if output.audio_reply_id != self.audio_reply_id:
+            self.audio_reply_id = output.audio_reply_id
+            self.audio_samples = 0
+        for patch in output.pcm_patches:
+            size = len(patch) // PCM16_BYTES_PER_SAMPLE
+            if self.audio_samples:
+                self.audio_samples += size
+            else:
+                # Keep the gap before a queued reply interruptible until its first sound.
+                audible = np.flatnonzero(np.frombuffer(patch, dtype="<i2", count=size))
+                if audible.size:
+                    self.audio_samples = size - int(audible[0])
 
 
 class AmphionLiveMLXEngine:
@@ -108,7 +129,7 @@ class AmphionLiveMLXEngine:
         talker_backend: TalkerBackendKind = "mlx-audio",
         ode_steps: int = DEFAULT_ODE_STEPS,
         lead_trim_ms: int = DEFAULT_LEAD_TRIM_MS,
-        default_voice: str = "serena",
+        default_voice: str = DEFAULT_VOICE,
         output_sample_rate_hz: int = OUTPUT_SAMPLE_RATE_HZ,
         mlx_audio_model: str = "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit",
         talker_dtype: mx.Dtype = mx.float16,
@@ -216,6 +237,7 @@ class AmphionLiveMLXEngine:
         pcm16_bytes: bytes,
         *,
         eos: bool = False,
+        playback_pending: bool | None = None,
     ) -> DuplexFrameOutput:
         if len(pcm16_bytes) == 0:
             pcm_f32: np.ndarray | None = None
@@ -223,7 +245,17 @@ class AmphionLiveMLXEngine:
             pcm_f32 = (
                 np.frombuffer(pcm16_bytes, dtype="<i2").astype(np.float32) / PCM16_AMPLITUDE_SCALE
             )
-        return self.step_float32_frame(session, pcm_f32, eos=eos)
+        return self.step_float32_frame(session, pcm_f32, eos=eos, playback_pending=playback_pending)
+
+    def finish_playback(self, session: DuplexSession, reply_id: int) -> tuple[int, str] | None:
+        """An acknowledgement can arrive between microphone frames, or after a replacement."""
+        if session.draining_reply_id != reply_id:
+            return None
+        session.draining_reply_id = None
+        active = session.thinker.active_reply
+        if active is None or active.reply_id != reply_id:
+            return None
+        return self.thinker.finish_spoken_reply(session.thinker)
 
     def step_float32_frame(
         self,
@@ -233,7 +265,7 @@ class AmphionLiveMLXEngine:
         eos: bool = False,
         playback_pending: bool | None = None,
     ) -> DuplexFrameOutput:
-        """Advance one 80 ms frame. Only a local player can report its remaining speaker queue."""
+        """Advance one 80 ms frame. Players with queue feedback can extend the interruption window."""
         t0 = time.perf_counter()
 
         if pcm_f32 is not None and pcm_f32.size > 0:
@@ -317,8 +349,14 @@ class AmphionLiveMLXEngine:
                 out_reply_done_reason = None
             if playback_pending is not None and (th_res.reply_started or th_res.yield_fired):
                 session.draining_reply_id = None
-            if tk_res.reply_done_reason == "eos":
-                active = session.thinker.active_reply
+            if playback_pending is not None and (tk_res.pcm_patches or tk_res.reply_done_reason == "eos"):
+                session.count_playback(tk_res)
+            active = session.thinker.active_reply
+            if (tk_res.reply_done_reason == "eos" and active is not None
+                    and tk_res.audio_reply_id is not None and tk_res.audio_reply_id != active.reply_id):
+                # An older turn finishing cannot complete the current one.
+                out_reply_done_reason = th_res.reply_done_reason if out_reply_finished else None
+            elif tk_res.reply_done_reason == "eos":
                 # The last patch is queued *after* this step. Keep a text-finished reply
                 # interruptible until the live player reports that its PCM has drained.
                 if (
@@ -326,6 +364,7 @@ class AmphionLiveMLXEngine:
                     and active is not None and active.text_finished
                 ):
                     session.draining_reply_id = active.reply_id
+                    session.finish_samples = finish_samples(session.audio_samples, spoken_units(tk_res.spoken_text))
                     out_reply_finished = False
                     out_reply_done_reason = None
                 else:

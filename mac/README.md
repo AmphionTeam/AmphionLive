@@ -57,21 +57,22 @@ MODEL_DIR="$(hf download --quiet "AmphionLive/AmphionLive-1.0-${SIZE}-MLX-4bit")
 
 ### 3. Run Locally
 
+The Mac live player, WAV runner and WebSocket server use `ryan` by default. Pass `--voice serena` to use Serena, or set `voice` for an individual WebSocket session.
+
 Select `dots` to use the bundled Talker and run offline after downloading. Allow microphone access when macOS prompts for it.
 
 The bundled `dots` Talker needs an M Max/Ultra chip for live calls: on a base M4 (24 GB) it generates speech at RTF ≈ 1.3, so a live call falls behind, while `run_wav.py` is unaffected. There, use `--talker-backend mlx-audio` for live calls (RTF ≈ 0.4 on the same Mac; its public weights download on first use).
 
 ```bash
 # Live full-duplex microphone and speaker conversation
-python mac/live.py --model-dir "$MODEL_DIR" --talker-backend dots --lang zh --voice serena
+python mac/live.py --model-dir "$MODEL_DIR" --talker-backend dots --lang zh
 
 # Local WebSocket server (/ws/amphionlive + /v1/realtime)
 PYTHONPATH=mac python -m amphionlive_mlx.server \
   --model-dir "$MODEL_DIR" \
   --talker-backend dots \
   --host 127.0.0.1 \
-  --port 8080 \
-  --voice serena
+  --port 8080
 
 # Offline full-duplex WAV inference
 python mac/run_wav.py \
@@ -92,16 +93,20 @@ node harness/hosts/web/serve.mjs --port 8790 --model ws://127.0.0.1:8080/ws/amph
 
 Add `--yield-trace /path/to/new-file.jsonl` to `mac/live.py` to record one decision per input frame. Use a new filename for each run. The trace contains timing, speech levels and reply IDs, with no audio or transcript.
 
-A high `yield_prob` alone cannot interrupt a reply. If `decision=speech_gate`, compare `user_run` with `min_user_speech_frames` and check the next few frames for `yield_fired`. The 4B preset requires three qualifying 80 ms blocks. Try one change at a time:
+A high `yield_prob` alone cannot interrupt a reply. If `decision=speech_gate`, check the next few frames for `yield_fired`. If the interruption was missed, compare `user_run` (speech detected over playback) with `listening_run` (the same blocks evaluated at the listening threshold). Both counts stop at `min_user_speech_frames`. The 4B preset requires three qualifying 80 ms blocks.
 
-- If `block_rms` regularly falls between 0.01 and 0.02 during speech with headphones, try `--talk-over-rms 0.01`. This leaves the number of required blocks unchanged.
-- For very short interruptions with only two qualifying blocks, try `--min-user-speech-frames 2`.
+- If `listening_run` reaches three but `user_run` falls short during speech with headphones, try `--talk-over-rms 0.01`. This keeps three-block confirmation.
+- If both counts reach only two during a short interruption, try `--min-user-speech-frames 2`.
 
-Both settings can increase false interruptions from noise or speaker echo. Check quiet and speaker-only audio before keeping either setting.
+Try one change at a time. Both settings can increase false interruptions from noise or speaker echo. Check quiet and speaker-only audio before keeping either setting. A `playback_drained` decision means the last queued audio had already left the player before this frame's decision.
 
-The local player keeps a reply interruptible until its software queue drains, even after synthesis ends. When a new reply supersedes an old one, `mlx-audio` also discards the old queued samples before playing the new reply. It cannot recall samples already sent to the device. For gaps, inspect `patch_ms`, `queued_before_ms`, `queued_after_ms` and `zero_fill_ms` together. Zero filling includes intentional silence between replies.
+The local player keeps a long queue interruptible after synthesis ends. When about three seconds of spoken text remain in a reply already playing, the trace shows `finishing_tail`. The player estimates the remaining words or characters from normalized speech and the fraction of the reply still queued. The [shared policy](../docs/architecture/frontends.md#playback-feedback) allows roughly seven to eight English words or 15 Chinese characters. Those samples play out while the model listens. A short buffer during ongoing synthesis remains interruptible. When a reply supersedes an old one, `mlx-audio` discards any unprotected samples from the old reply. For gaps, inspect `patch_ms`, `queued_before_ms`, `queued_after_ms` and `zero_fill_ms` together. Zero filling includes intentional silence between replies.
+
+The `/ws/amphionlive` endpoint also supports [playback feedback](../docs/architecture/frontends.md#playback-feedback). Offline WAV inference and the OpenAI-compatible endpoint keep their existing completion timing.
 
 ### Talker Backend Options
+
+With number normalization enabled, both `mlx-audio` and `dots` read `+`, `×`, `÷` and `=` as words between numbers in the same English clause. For example, the transcript keeps `2 + 2 equals 4.` while the voice says “two plus two equals four.”
 
 - **Default CLI backend (`Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit` via `mlx-audio`)** downloads its public weights on first use:
   ```bash

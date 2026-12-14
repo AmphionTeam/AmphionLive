@@ -3,13 +3,15 @@
  *
  * idle -> priming when audio arrives; priming -> playing once PRIME_MS is buffered, or once nothing new has
  * arrived for FLUSH_IDLE_MS (the end of a short reply). Running dry goes back to idle (an underrun is counted
- * only if more audio follows). `flush` (barge-in) fades out replies over ~5 ms and keeps the connection greeting.
+ * only if more audio follows). An audible reply can finish if little spoken text remains.
+ * Other cuts fade out over ~5 ms and keep the connection greeting.
  */
 const SOURCE_RATE = 48000;
 const CAPACITY = SOURCE_RATE * 30; // 30 s ring
 const PRIME_MS = 200;
 const REPRIME_MS = 120;
 const FLUSH_IDLE_MS = 300;
+const SAMPLE_EPSILON = 1e-4; // fractional read cursor at 44.1 kHz
 
 class PlaybackProcessor extends AudioWorkletProcessor {
   constructor() {
@@ -23,8 +25,9 @@ class PlaybackProcessor extends AudioWorkletProcessor {
     this.lastPush = 0;
     this.underruns = 0;
     this.dropped = 0;
-    this.fade = 0;
-    this.fadeLength = Math.max(1, Math.round(sampleRate * 0.005));
+    this.replyStart = 0;
+    this.keepUntil = 0;
+    this.final = false;
     this.reportEvery = Math.round(sampleRate / 20); // 50 ms: level for the orb, buffer for stats
     this.levelSum = 0;
     this.sinceReport = 0;
@@ -35,6 +38,14 @@ class PlaybackProcessor extends AudioWorkletProcessor {
       else if (data?.type === 'greeting') {
         this.greeting = new Int16Array(data.pcm);
         this.greetingRead = 0;
+      } else if (data?.type === 'reply.started') {
+        this.replyStart = this.write;
+        this.audioEnd = undefined;
+      } else if (data?.type === 'audio.end') {
+        this.audioEnd = data;
+        this.final = true;
+        if (this.state === 'idle' || this.buffered() <= 0) this.clear();
+        this.reportDrain();
       } else if (data?.type === 'audio.segment') {
         this.segment = {id: data.id, start: this.write, firstSound: Infinity, muted: false};
       } else if (data?.type === 'audio.retract') {
@@ -43,8 +54,9 @@ class PlaybackProcessor extends AudioWorkletProcessor {
         if (segment && data.id === segment.id && Math.ceil(this.read) <= segment.firstSound) {
           this.write = Math.max(segment.start, Math.ceil(this.read));
           segment.muted = true;
+          if (this.final && this.buffered() <= 0) this.clear();
         }
-      } else if (data?.type === 'flush') this.flush();
+      } else if (data?.type === 'flush') this.flush(data);
       else if (data?.type === 'prime' && data.ms > 0) {
         // A server that makes speech faster than real time (session.ready audio_prime_ms) needs less cushion.
         this.primeMs = Math.min(PRIME_MS, data.ms);
@@ -55,6 +67,8 @@ class PlaybackProcessor extends AudioWorkletProcessor {
 
   enqueue(pcm, scale) {
     if (this.segment?.muted) return;
+    this.final = false;
+    this.audioEnd = undefined;
     let n = pcm.length;
     let offset = 0;
     const free = CAPACITY - (this.write - Math.floor(this.read)) - 2;
@@ -77,17 +91,51 @@ class PlaybackProcessor extends AudioWorkletProcessor {
     if (this.state === 'idle') this.state = 'priming';
   }
 
-  flush() {
+  shortTail() {
+    if (!this.audioEnd || this.state !== 'playing' || this.greeting || this.read <= this.replyStart) return false;
+    const {samples, finish_samples} = this.audioEnd;
+    // The next reply can start generating while the previous one still sends PCM.
+    // Until less than this reply's full length remains, none of it has played.
+    const remaining = this.buffered();
+    return Number.isSafeInteger(samples) && Number.isSafeInteger(finish_samples) &&
+      finish_samples > 0 && finish_samples <= samples && remaining + SAMPLE_EPSILON < samples &&
+      remaining <= finish_samples + SAMPLE_EPSILON &&
+      (!this.segment || Math.ceil(this.read) > this.segment.firstSound);
+  }
+
+  reportDrain() {
+    if (!this.audioEnd) return;
+    if (this.shortTail()) this.keepUntil = this.write;
+    else if (this.state !== 'idle') return;
+    this.port.postMessage({type: 'playback.drained', id: this.audioEnd.id});
+    this.audioEnd = undefined;
+  }
+
+  flush({bargeIn, audioComplete} = {}) {
+    if (audioComplete && this.shortTail()) this.keepUntil = this.write;
+    this.audioEnd = undefined;
     this.segment = undefined;
-    if (this.state === 'playing' && !this.greeting) this.fade = this.fadeLength;
-    else this.clear();
+    if (this.state !== 'playing' || this.greeting || this.buffered() <= 0) return this.clear();
+    this.final = true;
+    if ((bargeIn || audioComplete) && this.read < this.keepUntil) {
+      // A replacement may itself be interrupted before this ending has played.
+      this.write = this.keepUntil;
+      return;
+    }
+    this.keepUntil = 0;
+    // Fade only samples already buffered at the cut. A new reply can arrive before the next render.
+    const start = Math.floor(this.read);
+    this.write = Math.min(this.write, start + SOURCE_RATE * 0.005);
+    for (let i = start; i < this.write; i += 1)
+      this.ring[i % CAPACITY] *= (this.write - i - 1) / (this.write - start);
   }
 
   clear() {
     this.read = this.write;
     this.state = 'idle';
     this.dryAt = undefined;
-    this.fade = 0;
+    this.keepUntil = 0;
+    this.final = false;
     this.prime = ((this.primeMs ?? PRIME_MS) * SOURCE_RATE) / 1000;
   }
 
@@ -116,7 +164,7 @@ class PlaybackProcessor extends AudioWorkletProcessor {
         out[i] = 0;
         continue;
       }
-      if (this.buffered() < 1 + this.step) {
+      if (!this.final && this.buffered() < 1 + this.step) {
         // ran dry: wait for a little more before resuming so playback does not stutter patch by patch
         this.state = 'idle';
         this.prime = (REPRIME_MS * SOURCE_RATE) / 1000;
@@ -127,20 +175,12 @@ class PlaybackProcessor extends AudioWorkletProcessor {
       const index = Math.floor(this.read);
       const frac = this.read - index;
       const a = this.ring[index % CAPACITY];
-      const b = this.ring[(index + 1) % CAPACITY];
-      let value = a + (b - a) * frac;
-      if (this.fade > 0) {
-        value *= this.fade / this.fadeLength;
-        this.fade -= 1;
-        if (this.fade === 0) {
-          this.clear();
-          out[i] = value;
-          continue;
-        }
-      }
-      out[i] = value;
+      const b = index + 1 < this.write ? this.ring[(index + 1) % CAPACITY] : 0;
+      out[i] = a + (b - a) * frac;
       this.read += this.step;
+      if (this.final && this.read >= this.write) this.clear();
     }
+    this.reportDrain();
     for (let c = 1; c < output.length; c += 1) output[c].set(out);
     for (let i = 0; i < out.length; i += 1) this.levelSum += out[i] * out[i];
     this.sinceReport += out.length;
