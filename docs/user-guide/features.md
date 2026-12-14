@@ -36,6 +36,7 @@ host page too.
 | Devices kept across restarts | No | No | No | No |
 | Fall back to the system default when a chosen device is gone | Yes | Yes | Yes | Yes |
 | Choose the voice model (`frontend` in the config) | Yes | Yes | Yes | Yes |
+| [Interrupt queued speech and let short endings finish](voice.md#barge-in) with AmphionLive-1.0 playback feedback | Yes | Yes | Yes | Yes |
 | Show or edit the frontend (`/live status`, `/live config`) | Yes | No | Yes | Yes |
 | Sign in to the AmphionLive account of a voice server (`/live login`, `/live logout`) | Yes | Yes | Yes | Yes |
 | Pick a voice (`/live voice`) | The nine `gpt-live-1-codex` voices, or a configured frontend's | The nine `gpt-live-1-codex` voices, any frontend | The nine `gpt-live-1-codex` voices, or a configured frontend's | The nine `gpt-live-1-codex` voices, or a configured frontend's |

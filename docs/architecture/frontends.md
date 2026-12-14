@@ -219,7 +219,8 @@ the [frame protocol](#the-frame-protocol).
   The client drops a repeat of the last delegation
   within 30 seconds if its instructions are still open, comparing text case-insensitively.
   `[USER TEXT #n]` in a delegation is read as `[paste #n]`.
-- Suppresses the speaker on `yield` and restores it on the next `reply.started`.
+- Suppresses interrupted speech until the next `reply.started`. A confirmed final
+  320 ms or less of speech already playing can finish.
 - Reads `stats` only to log a backlog over 2 frames or an input lag over 300 ms, and only
   when constructed with a logger; `registerLabFrontends` passes none, so hosts log nothing
   from it.
@@ -279,11 +280,33 @@ sends and reads (`AmphionLiveClientFrame`, `AmphionLiveServerFrame`).
 | server to client | binary | Speech, PCM16 LE mono, played at 48 kHz unless `frontend.outputSampleRate` says otherwise |
 | server to client | `user.text` | With `--user-asr`, partial `delta` updates followed by `final: true` and `text` |
 | server to client | `reply.started`, `reply.text`, `reply.done` | `frame`; `delta` (streamed as the model's transcript); `reason` and `text`. A new start or a done settles the model's turn |
-| server to client | `yield` | `frame`, `prob`: the user cut in and the model stopped; queued speech is dropped |
+| server to client | `audio.end` | With playback feedback, `id` identifies the reply whose final PCM has been sent |
+| client to server | `playback.drained` | Echo the same string `id` once playback is empty or reaches the protected final 320 ms |
+| server to client | `yield` | `frame`, `prob`. Drop interrupted speech. With `audio_complete: true`, recheck whether a short ending can finish |
 | server to client | `tool_call` | `frame`, `text` (the raw call), `name` (`delegate`, `memory` or null), `arguments` (strings) |
 | server to client | `stats` | `frame`, `backlog_frames`, `input_lag_ms` (optional), `frame_ms_p50`, `frame_ms_max` |
 | server to client | `input.read` | `role`, `frame`; the client ignores it |
 | client to server | `session.end` | Sent on close |
+
+### Playback feedback
+
+Clients opt in with `"playback_feedback": true` on `session.start`. The server sends
+`audio.end` after natural synthesis completes. Until the client acknowledges this
+marker, a long queue can still be interrupted. A reply can finish generating text
+seconds before its audio ends, and a small buffer mid-sentence can just be a network
+gap. Neither is enough to protect the ending.
+
+Web and Colab count samples at the player. The terminal frontend estimates the queue
+from received PCM, elapsed time, the device's initial 60 ms of silence and any greeting.
+Once playback has started, the final 320 ms (two Talker patches) can finish while the
+microphone stays live. An interruption and an acknowledgement can cross in transit.
+The player makes the final decision based on what remains when it receives the cut.
+Explicit stop and disconnect still clear speech.
+
+Relay the marker in order after the last audio packet, including through any codec,
+and return the acknowledgement to the same session. The server ignores stale IDs
+and limits the wait for a missing acknowledgement to 30 seconds. Clients that omit
+the option and servers that omit the marker retain the original behavior.
 
 ### Changing the trained contract
 

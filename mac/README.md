@@ -100,7 +100,9 @@ A high `yield_prob` alone cannot interrupt a reply. If `decision=speech_gate`, c
 
 Try one change at a time. Both settings can increase false interruptions from noise or speaker echo. Check quiet and speaker-only audio before keeping either setting. A `playback_drained` decision means the last queued audio had already left the player before this frame's decision.
 
-The local player keeps a reply interruptible until its software queue drains, even after synthesis ends. When a new reply supersedes an old one, `mlx-audio` also discards the old queued samples before playing the new reply. It cannot recall samples already sent to the device. For gaps, inspect `patch_ms`, `queued_before_ms`, `queued_after_ms` and `zero_fill_ms` together. Zero filling includes intentional silence between replies.
+The local player keeps a long queue interruptible after synthesis ends. Once playback has started and only the last 320 ms (two Talker patches) remain, the trace shows `finishing_tail`. Those samples play out while the model listens. A short buffer during ongoing synthesis remains interruptible. When a reply supersedes an old one, `mlx-audio` discards any unprotected samples from the old reply. For gaps, inspect `patch_ms`, `queued_before_ms`, `queued_after_ms` and `zero_fill_ms` together. Zero filling includes intentional silence between replies.
+
+The `/ws/amphionlive` endpoint also supports [playback feedback](../docs/architecture/frontends.md#playback-feedback). Offline WAV inference and the OpenAI-compatible endpoint keep their existing completion timing.
 
 ### Talker Backend Options
 
