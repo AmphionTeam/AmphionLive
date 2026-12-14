@@ -16,7 +16,7 @@ if str(MAC_DIR) not in sys.path:
 
 from amphionlive_mlx.engine import DuplexFrameOutput
 from amphionlive_mlx.server import create_app
-from amphionlive_mlx.spec import FRAME_SAMPLES, OUTPUT_SAMPLE_RATE_HZ
+from amphionlive_mlx.spec import DEFAULT_VOICE, FRAME_SAMPLES, OUTPUT_SAMPLE_RATE_HZ
 from amphionlive_mlx.thinker import ParsedToolCall
 
 
@@ -24,7 +24,7 @@ class _StubEngine:
     def __init__(self) -> None:
         self.model_dir = Path("/tmp/stub-amphionlive-mlx")
         self.talker_backend_kind = "dots"
-        self.default_voice = "serena"
+        self.default_voice = DEFAULT_VOICE
         self.output_sample_rate_hz = OUTPUT_SAMPLE_RATE_HZ
         self.voices = ("serena", "ryan")
         self.queued_inserts: list[tuple[str, str]] = []
@@ -99,6 +99,7 @@ def test_amphionlive_ws_wire_protocol() -> None:
         ready = json.loads(ws.receive_text())
         assert ready["type"] == "session.ready"
         assert ready["mode"] == "delegation"
+        assert ready["voice"] == "serena"
         assert ready["frame_ms"] == 80
 
         # Frame 0: reply.started + reply.text + binary PCM patch
@@ -144,8 +145,10 @@ def test_openai_realtime_ws_wire_protocol(caplog) -> None:
 
     frame_b64 = base64.b64encode(bytes(FRAME_SAMPLES * 2)).decode("ascii")
     with client.websocket_connect("/v1/realtime") as ws:
-        assert json.loads(ws.receive_text())["type"] == "session.created"
-        ws.send_text(json.dumps({"type": "session.update", "session": {"voice": "ryan"}}))
+        created = json.loads(ws.receive_text())
+        assert created["type"] == "session.created"
+        assert created["session"]["voice"] == "ryan"
+        ws.send_text(json.dumps({"type": "session.update", "session": {"voice": "serena"}}))
         assert json.loads(ws.receive_text())["type"] == "session.updated"
 
         # Frame 0
@@ -210,5 +213,6 @@ def test_session_prompt_options_reach_the_engine_and_effective_tools_are_returne
         ws.send_json({"type": "session.start", "mode": "delegation", "session_tools": [tool],
                       "without_tools": ["delegate", "memory"], "show_prompt": True})
         ready = ws.receive_json()
+        assert ready["voice"] == "ryan"
         assert ready["system_prompt"] == "Use lookup"
         assert ready["tools"] == [tool]

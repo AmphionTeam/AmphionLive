@@ -57,21 +57,22 @@ MODEL_DIR="$(hf download --quiet "AmphionLive/AmphionLive-1.0-${SIZE}-MLX-4bit")
 
 ### 3. Run Locally
 
+The Mac live player, WAV runner and WebSocket server use `ryan` by default. Pass `--voice serena` to use Serena, or set `voice` for an individual WebSocket session.
+
 Select `dots` to use the bundled Talker and run offline after downloading. Allow microphone access when macOS prompts for it.
 
 The bundled `dots` Talker needs an M Max/Ultra chip for live calls: on a base M4 (24 GB) it generates speech at RTF ≈ 1.3, so a live call falls behind, while `run_wav.py` is unaffected. There, use `--talker-backend mlx-audio` for live calls (RTF ≈ 0.4 on the same Mac; its public weights download on first use).
 
 ```bash
 # Live full-duplex microphone and speaker conversation
-python mac/live.py --model-dir "$MODEL_DIR" --talker-backend dots --lang zh --voice serena
+python mac/live.py --model-dir "$MODEL_DIR" --talker-backend dots --lang zh
 
 # Local WebSocket server (/ws/amphionlive + /v1/realtime)
 PYTHONPATH=mac python -m amphionlive_mlx.server \
   --model-dir "$MODEL_DIR" \
   --talker-backend dots \
   --host 127.0.0.1 \
-  --port 8080 \
-  --voice serena
+  --port 8080
 
 # Offline full-duplex WAV inference
 python mac/run_wav.py \

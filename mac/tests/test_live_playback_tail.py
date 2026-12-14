@@ -178,6 +178,7 @@ def test_live_plays_engine_audio_at_48k_without_resampling(monkeypatch):
     ]
     with pytest.raises(StopIteration):
         live.main()
+    assert engine.open_session.call_args.kwargs["voice"] == "ryan"
     kwargs = sd.OutputStream.call_args.kwargs
     assert kwargs["samplerate"] == 48000 and kwargs["blocksize"] == 960
     out = np.empty((960, 1), dtype=np.float32)

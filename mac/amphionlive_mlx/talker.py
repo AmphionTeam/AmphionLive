@@ -31,7 +31,7 @@ import numpy as np
 from scipy.signal import resample_poly
 from transformers import AddedToken, AutoTokenizer
 
-from .spec import FRAME_DURATION_MS
+from .spec import DEFAULT_VOICE, FRAME_DURATION_MS
 
 logger = logging.getLogger(__name__)
 
@@ -1417,7 +1417,7 @@ class DotsTalkerMLX:
         *,
         ode_steps: int = DEFAULT_ODE_STEPS,
         output_sample_rate_hz: int = DOTS_SAMPLE_RATE_HZ,
-        default_voice: str = "serena",
+        default_voice: str = DEFAULT_VOICE,
         lead_trim_ms: int = DEFAULT_LEAD_TRIM_MS,
         eos_threshold: float = DEFAULT_EOS_THRESHOLD,
         guidance_scale: float = DEFAULT_GUIDANCE_SCALE,
@@ -2053,7 +2053,7 @@ class MlxAudioTalkerBackend:
         model_id: str = "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit",
         *,
         output_sample_rate_hz: int = DOTS_SAMPLE_RATE_HZ,
-        default_voice: str = "serena",
+        default_voice: str = DEFAULT_VOICE,
         lang_code: str = "a",
         use_number_words: bool = True,
         temperature: float = 0.7,
@@ -2111,13 +2111,12 @@ class MlxAudioTalkerBackend:
             logger.warning("Qwen3-TTS warmup skipped: %s", exc)
 
     def _q3_resolve_voice(self, voice: str | None) -> str:
-        v = (voice or self.default_voice or "serena").strip().lower()
+        v = (voice or self.default_voice or DEFAULT_VOICE).strip().lower()
         if v in self._q3_speakers:
             return v
-        if "serena" in self._q3_speakers:
-            return "serena"
-        if "vivian" in self._q3_speakers:
-            return "vivian"
+        for fallback in (DEFAULT_VOICE, "serena", "vivian"):
+            if fallback in self._q3_speakers:
+                return fallback
         return next(iter(self._q3_speakers), v)
 
     def _q3_warmup(self) -> None:

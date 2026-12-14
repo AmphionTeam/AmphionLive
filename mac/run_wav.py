@@ -20,6 +20,7 @@ if str(MAC_DIR) not in sys.path:
     sys.path.insert(0, str(MAC_DIR))
 
 from amphionlive_mlx.engine import AmphionLiveMLXEngine
+from amphionlive_mlx.spec import DEFAULT_VOICE
 
 
 def main() -> None:
@@ -36,7 +37,7 @@ def main() -> None:
     ap.add_argument("--stereo", default=None, help="Output stereo duplex WAV path (L=user, R=assistant)")
     ap.add_argument("--mode", choices=("qa", "delegation"), default="qa")
     ap.add_argument("--lang", choices=("en", "zh"), default="en")
-    ap.add_argument("--voice", default="serena")
+    ap.add_argument("--voice", default=DEFAULT_VOICE, help="Speaker voice (default: %(default)s)")
     ap.add_argument("--talker-backend", choices=("mlx-audio", "dots", "none"), default="mlx-audio")
     ap.add_argument("--ode-steps", type=int, default=4)
     ap.add_argument("--lead-trim-ms", type=int, default=160)

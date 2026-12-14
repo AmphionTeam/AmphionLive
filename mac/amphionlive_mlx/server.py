@@ -33,6 +33,7 @@ from starlette.websockets import WebSocketState
 
 from .engine import AmphionLiveMLXEngine, DuplexFrameOutput, DuplexSession, TalkerBackendKind
 from .spec import (
+    DEFAULT_VOICE,
     FRAME_DURATION_MS,
     FRAME_SAMPLES,
     INPUT_SAMPLE_RATE_HZ,
@@ -480,7 +481,7 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--talker-backend", choices=("mlx-audio", "dots", "none"), default="mlx-audio")
     ap.add_argument("--ode-steps", type=int, default=4)
-    ap.add_argument("--voice", default="serena")
+    ap.add_argument("--voice", default=DEFAULT_VOICE, help="Speaker voice (default: %(default)s)")
     ap.add_argument(
         "--mlx-audio-model",
         default="mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit",

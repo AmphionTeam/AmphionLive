@@ -16,6 +16,7 @@ import soundfile as sf
 
 from .perception import MLXPerceptionStage, PerceptionFrameResult, PerceptionSession
 from .spec import (
+    DEFAULT_VOICE,
     FRAME_DURATION_MS,
     FRAME_SAMPLES,
     INPUT_SAMPLE_RATE_HZ,
@@ -108,7 +109,7 @@ class AmphionLiveMLXEngine:
         talker_backend: TalkerBackendKind = "mlx-audio",
         ode_steps: int = DEFAULT_ODE_STEPS,
         lead_trim_ms: int = DEFAULT_LEAD_TRIM_MS,
-        default_voice: str = "serena",
+        default_voice: str = DEFAULT_VOICE,
         output_sample_rate_hz: int = OUTPUT_SAMPLE_RATE_HZ,
         mlx_audio_model: str = "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit",
         talker_dtype: mx.Dtype = mx.float16,

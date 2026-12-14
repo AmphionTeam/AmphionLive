@@ -7,7 +7,7 @@ Matches the sophon-realtime/mac live.py UX:
 - Instant playback clear on model barge-in yield
 
 Usage:
-  python mac/live.py --model-dir ~/.cache/amphionlive-mlx/mlx-v4.3-1.7b [--lang en|zh] [--voice serena]
+  python mac/live.py --model-dir ~/.cache/amphionlive-mlx/mlx-v4.3-1.7b [--lang en|zh] [--voice ryan]
 """
 
 from __future__ import annotations
@@ -34,6 +34,7 @@ if str(MAC_DIR) not in sys.path:
 from amphionlive_mlx.aec import EchoCanceller
 from amphionlive_mlx.engine import AmphionLiveMLXEngine
 from amphionlive_mlx.spec import (
+    DEFAULT_VOICE,
     FRAME_SAMPLES,
     INPUT_SAMPLE_RATE_HZ,
     OUTPUT_SAMPLE_RATE_HZ,
@@ -55,7 +56,7 @@ def main() -> None:
     ap.add_argument("--memory-tool", action=argparse.BooleanOptionalAction, default=None,
                     help="Enable saved notes and edits, or omit the tool with --no-memory-tool (training default: definition only)")
     ap.add_argument("--lang", choices=("en", "zh"), default="en")
-    ap.add_argument("--voice", default="serena")
+    ap.add_argument("--voice", default=DEFAULT_VOICE, help="Speaker voice (default: %(default)s)")
     ap.add_argument("--talker-backend", choices=("mlx-audio", "dots", "none"), default="mlx-audio")
     ap.add_argument("--ode-steps", type=int, default=4)
     ap.add_argument(
