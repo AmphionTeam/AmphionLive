@@ -588,12 +588,14 @@ class ThinkerSessionState:
         b0, b1 = self.decode_preset.bias_window
         return b0 <= since <= b1
 
-    def user_speech_run(self, frame_index: int, user_frame_lag: int, min_frames: int) -> int:
+    def user_speech_run(
+        self, frame_index: int, user_frame_lag: int, min_frames: int, *, over_reply: bool = True
+    ) -> int:
         idx = frame_index - user_frame_lag
         speech_run = 0
         quiet_run = 0
         while 0 <= idx < len(self.block_listening) and speech_run < min_frames:
-            if self.is_speech_at(idx, over_reply=True):
+            if self.is_speech_at(idx, over_reply=over_reply):
                 speech_run += 1
                 quiet_run = 0
             else:

@@ -203,7 +203,9 @@ def main() -> None:
                         queued_samples = len(spk_buf)
                     if trace:
                         queued = 1000 * queued_samples / OUTPUT_SAMPLE_RATE_HZ
-                        before = YieldSnapshot.before_step(session.thinker, queued)
+                        before = YieldSnapshot.before_step(
+                            session.thinker, queued, draining_reply_id=session.draining_reply_id,
+                        )
                     out = engine.step_float32_frame(session, frame, playback_pending=queued_samples > 0)
                     out.warn_undispatched_tools("mac/live.py")
                     if out.reply_started:

@@ -22,6 +22,7 @@ from amphionlive_mlx.engine import AmphionLiveMLXEngine, DuplexFrameOutput, Dupl
 from amphionlive_mlx.spec import FRAME_SAMPLES, AmphionLiveSpec
 from amphionlive_mlx.talker import TalkerStepOutput
 from amphionlive_mlx.thinker import ActiveReplyState, MLXThinkerStage, ThinkerSessionState
+from amphionlive_mlx.yield_diagnostics import YieldSnapshot
 
 
 @pytest.fixture
@@ -74,10 +75,15 @@ def test_queued_tail_is_interruptible_without_a_second_completion(player, queued
 
 
 def test_empty_queue_disarms_before_peak_and_completes_once(player):
-    _, step = player
+    session, step = player
     assert not step(end=True, patch=bytes(7680)).reply_finished
+    before = YieldSnapshot.before_step(session.thinker, 0, draining_reply_id=session.draining_reply_id)
     done = step(False, peak=True)
     assert not done.yield_fired
+    record = before.record(
+        session.thinker, done, user_frame_lag=1, queued_ms=0, zero_fill_ms=0, mic_backlog_ms=0,
+    )
+    assert record["decision"] == "playback_drained"
     assert done.reply_finished and done.reply_done_reason == "eos" and done.reply_text == "old"
     assert not step().reply_finished
 
