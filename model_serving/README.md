@@ -516,8 +516,10 @@ A client can override these for one session without a restart:
 
 The single and batched servers accept `"playback_feedback": true` on `session.start`.
 The player receives `audio.end` after the last audio packet and replies with
-`playback.drained` and the same string `id` when playback drains or reaches its
-final 320 ms. Until then the model can still interrupt the queued reply. A
+`playback.drained` and the same string `id` when playback drains or the estimated
+text left in a playing reply fits about three seconds of speech. The marker
+carries `samples` from the first sound of the reply and `finish_samples` computed from normalized
+spoken text. Until then the model can still interrupt the queued reply. A
 missing acknowledgement expires after 30 seconds. See the
 [frame protocol](../docs/architecture/frontends.md#playback-feedback) for relay
 ordering, interruptions and compatibility with older players.
