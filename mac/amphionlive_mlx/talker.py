@@ -65,6 +65,8 @@ FLASH_CLAUSE_BOUNDARY = re.compile(r"[.!?,;:\u3002\uff01\uff1f\uff0c\uff1b\uff1a
 
 _CJK_RE = re.compile(r"[\u3400-\u9fff]")
 _EN_OPERATORS = {"+": "plus", "×": "times", "÷": "divided by", "=": "equals"}
+# Match the native Talker's hold for a pending operator, including ordinals that may grow into identifiers.
+_OPERATOR_TAIL_RE = re.compile(r"(?<=[\w%℃℉])[ \t]*([+×÷=])[ \t]*(?:\d[\d,]*(?:st?|nd?|rd?|th?))?\Z")
 _NUM_RE = re.compile(
     r"(?P<cur>[$\u20ac\u00a3\u00a5])?(?P<num>\d+(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
     r"(?P<scale> (?:thousand|million|billion|trillion)\b)?"
@@ -225,7 +227,7 @@ def _fmt_match(m: re.Match[str], full: str, is_zh: bool) -> str:
     return w
 
 
-def spoken_number_words(text: str, *, arithmetic: bool = False) -> str:
+def spoken_number_words(text: str) -> str:
     is_zh = bool(_CJK_RE.search(text))
     out: list[str] = []
     cur = 0
@@ -237,13 +239,12 @@ def spoken_number_words(text: str, *, arithmetic: bool = False) -> str:
         gr = m.end() < len(text) and text[m.end()].isalpha() and not is_zh and not m.group("ord")
         if gl or gr:
             continue
-        # Only a complete clause can safely look ahead to the right operand.
-        # The streaming Dots path may already have spoken the prefix.
+        # Only the gap between two accepted numbers is arithmetic.
         between = text[cur : m.start()]
-        if arithmetic and not is_zh and cur > 0:
-            operator = _EN_OPERATORS.get(between.strip())
-            if operator:
-                between = f" {operator} "
+        sign = between.strip(" \t") if cur and not is_zh else ""
+        if sign in _EN_OPERATORS:
+            left, _, right = between.partition(sign)
+            between = (left or " ") + _EN_OPERATORS[sign] + (right or " ")
         out.append(between)
         w = _fmt_match(m, text, is_zh)
         se = m.end()
@@ -263,13 +264,14 @@ def spoken_number_words(text: str, *, arithmetic: bool = False) -> str:
 def stable_text_length(text: str, finished: bool = False) -> int:
     if finished:
         return len(text)
-    gm = _GROW_TAIL_RE.search(text)
-    if gm is not None:
-        return gm.start()
-    sm = _SCALE_TAIL_RE.search(text)
-    if sm is not None and any(w.startswith(sm.group(1)) for w in _SCALE_WORDS):
-        return sm.start()
-    return len(text)
+    m = _GROW_TAIL_RE.search(text)
+    if m is None:
+        m = _SCALE_TAIL_RE.search(text)
+        if m is not None and not any(w.startswith(m.group(1)) for w in _SCALE_WORDS):
+            m = None
+    start = m.start() if m is not None else len(text)
+    op = _OPERATOR_TAIL_RE.search(text, 0, start)
+    return op.start(1) if op and not _CJK_RE.search(text) else start
 
 
 def is_cjk_char(ch: str) -> bool:
@@ -2491,7 +2493,7 @@ class MlxAudioTalkerBackend:
     def _spoken_clause(self, text: str) -> str:
         if not self.use_number_words or _CJK_RE.search(text):
             return text
-        return spoken_number_words(text, arithmetic=True)
+        return spoken_number_words(text)
 
     def _synthesize_clause(
         self, text: str, voice: str, *, voice_zh: str | None = None

@@ -274,6 +274,10 @@ to recover the training settings for `header_frames`, `talker_number_words` and
 precedence. Both servers default to `--speech-delay-frames 0`. Use `auto` to follow
 the saved delay.
 
+With `talker_number_words` enabled, the Talker reads English arithmetic signs
+(`+`, `×`, `÷`, `=`) between numbers as words. For example, `2+2=4` stays in the
+transcript and the Talker says “two plus two equals four.”
+
 **Tool calls.** When `fused_call_after_reply` is true in `duplex_config.json`, the Thinker
 writes the call after the reply text while the Talker speaks. Otherwise it writes the
 call before the first word.
