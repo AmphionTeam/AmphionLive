@@ -88,6 +88,19 @@ To use the official web client with the local server:
 node harness/hosts/web/serve.mjs --port 8790 --model ws://127.0.0.1:8080/ws/amphionlive
 ```
 
+### Diagnosing a missed interruption
+
+Add `--yield-trace /path/to/new-file.jsonl` to `mac/live.py` to record one decision per input frame. Use a new filename for each run. The trace contains timing, speech levels and reply IDs, with no audio or transcript.
+
+A high `yield_prob` alone cannot interrupt a reply. If `decision=speech_gate`, compare `user_run` with `min_user_speech_frames` and check the next few frames for `yield_fired`. The 4B preset requires three qualifying 80 ms blocks. Try one change at a time:
+
+- If `block_rms` regularly falls between 0.01 and 0.02 during speech with headphones, try `--talk-over-rms 0.01`. This leaves the number of required blocks unchanged.
+- For very short interruptions with only two qualifying blocks, try `--min-user-speech-frames 2`.
+
+Both settings can increase false interruptions from noise or speaker echo. Check quiet and speaker-only audio before keeping either setting.
+
+The local player keeps a reply interruptible until its software queue drains, even after synthesis ends. When a new reply supersedes an old one, `mlx-audio` also discards the old queued samples before playing the new reply. It cannot recall samples already sent to the device. For gaps, inspect `patch_ms`, `queued_before_ms`, `queued_after_ms` and `zero_fill_ms` together. Zero filling includes intentional silence between replies.
+
 ### Talker Backend Options
 
 - **Default CLI backend (`Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit` via `mlx-audio`)** downloads its public weights on first use:

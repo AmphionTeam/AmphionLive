@@ -1,0 +1,148 @@
+"""Live playback extends the interruption window without changing offline completion."""
+
+from __future__ import annotations
+
+import importlib.util
+import math
+import sys
+from contextlib import nullcontext
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import mlx.core as mx
+import numpy as np
+import pytest
+
+MAC_DIR = Path(__file__).resolve().parents[1]
+if str(MAC_DIR) not in sys.path:
+    sys.path.insert(0, str(MAC_DIR))
+
+from amphionlive_mlx.engine import AmphionLiveMLXEngine, DuplexFrameOutput, DuplexSession
+from amphionlive_mlx.spec import FRAME_SAMPLES, AmphionLiveSpec
+from amphionlive_mlx.talker import TalkerStepOutput
+from amphionlive_mlx.thinker import ActiveReplyState, MLXThinkerStage, ThinkerSessionState
+
+
+@pytest.fixture
+def player():
+    spec = AmphionLiveSpec(model_dir=MAC_DIR, pad_token_id=0, im_start_token_id=1, im_end_token_id=2, header_frames=0)
+    heads = Mock()
+    heads.audio_proj.norm.weight = mx.zeros((1,))
+    heads.project_user.side_effect = lambda frame: frame
+    heads.fusion.side_effect = lambda text, user, mask, history: (text, user)
+    stage = MLXThinkerStage(spec, Mock(), Mock(), heads, SimpleNamespace(header_ids=[1, 3]))
+    stage._embed_ids = Mock(return_value=mx.zeros((1, 1, 1)))
+    stage._decode_text = lambda ids, **kwargs: "old" if ids == [4] else "new"
+    state = ThinkerSessionState(
+        mode="qa", decode_preset=spec.decode_preset, system_ids=[], prev_token_id=0, kv_cache=[],
+        position_count=5, frame_index=3, block_listening=[True] * 3, block_talking_over=[True] * 3,
+        block_rms=[0.03] * 3, reply_counter=1,
+        active_reply=ActiveReplyState(1, 0, token_ids=[4], speech_pending=False, text_finished=True),
+    )
+    engine = SimpleNamespace(thinker=stage, perception=Mock(), talker=Mock(), output_sample_rate_hz=48000)
+    engine.perception.step_block.return_value = SimpleNamespace(
+        encoder_frame=mx.zeros((1,)), block_rms=0.03, is_listening_speech=True, is_talking_over_speech=True, total_ms=0,
+    )
+    session = DuplexSession("test", "qa", "en", "serena", Mock(), state, {})
+
+    def step(queued=False, *, peak=False, end=False, patch=b"", new=False):
+        logits = mx.eye(4)
+        stage._forward_last = Mock(side_effect=[(None, logits[t]) for t in ([1, 0, 3] if new else [0])])
+        heads.readout_yield_logits.return_value = SimpleNamespace(
+            selected_logits=mx.array(math.log(0.945 / 0.055) if peak else -100.0), audio_history=None,
+        )
+        engine.talker.step_frame.return_value = TalkerStepOutput(
+            reply_done_reason="eos" if end else None, pcm_patches=[patch] if patch else [],
+        )
+        return AmphionLiveMLXEngine.step_float32_frame(engine, session, np.zeros(FRAME_SAMPLES), playback_pending=queued)
+
+    return session, step
+
+
+@pytest.mark.parametrize("queued,patch", [(False, bytes(7680)), (True, b"")])
+def test_queued_tail_is_interruptible_without_a_second_completion(player, queued, patch):
+    session, step = player
+    last = step(queued, end=True, patch=patch)
+    assert not last.reply_finished and last.reply_done_reason is None
+    assert session.draining_reply_id == 1
+    cut = step(True, peak=True)
+    assert cut.yield_fired and cut.yield_prob == pytest.approx(0.945)
+    assert cut.reply_finished and cut.reply_done_reason == "yield" and cut.reply_text == "old"
+    assert session.draining_reply_id is None and not session.thinker.yield_consumed
+    assert not step().reply_finished
+
+
+def test_empty_queue_disarms_before_peak_and_completes_once(player):
+    _, step = player
+    assert not step(end=True, patch=bytes(7680)).reply_finished
+    done = step(False, peak=True)
+    assert not done.yield_fired
+    assert done.reply_finished and done.reply_done_reason == "eos" and done.reply_text == "old"
+    assert not step().reply_finished
+
+
+@pytest.mark.parametrize("queued", [False, True])
+def test_replacement_preserves_new_reply_and_its_audio(player, queued):
+    session, step = player
+    assert not step(end=True, patch=bytes(7680)).reply_finished
+    replacement = step(queued, new=True, patch=b"new audio")
+    assert replacement.previous_reply_finished and replacement.previous_reply_text == "old"
+    assert replacement.previous_reply_done_reason == ("next_reply" if queued else "eos")
+    assert replacement.reply_started and not replacement.reply_finished
+    assert replacement.reply_id == 2 and replacement.text_delta == "new"
+    assert replacement.pcm_patches == [b"new audio"] and session.draining_reply_id is None
+    assert not step().reply_finished
+    assert session.thinker.active_reply.reply_id == 2
+
+
+def test_no_player_feedback_preserves_immediate_completion(player):
+    session, step = player
+    out = step(None, end=True, patch=bytes(7680))
+    assert out.reply_finished and out.reply_text == "old" and out.reply_done_reason == "eos"
+    assert session.draining_reply_id is None and session.thinker.active_reply is None
+
+
+@pytest.mark.parametrize("backend,reason,first_sample", [
+    ("mlx-audio", "next_reply", -1),
+    ("mlx-audio", "yield", 0),
+    ("mlx-audio", "eos", 1),
+    ("dots", "next_reply", 1),
+])
+def test_live_callback_clears_only_interrupted_or_superseded_audio(monkeypatch, backend, reason, first_sample):
+    # Use the real live loop and its output callback without opening a physical device.
+    sd = Mock()
+    sd.InputStream.return_value = sd.OutputStream.return_value = nullcontext()
+    monkeypatch.setitem(sys.modules, "sounddevice", sd)
+    spec = importlib.util.spec_from_file_location("live_cli", MAC_DIR / "live.py")
+    live = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(live)
+    monkeypatch.setattr(sys, "argv", ["live.py", "--no-aec", "--talker-backend", backend])
+
+    def feed(**kwargs):
+        for _ in range(12):
+            kwargs["callback"](np.zeros((320, 1), dtype=np.float32), 320, None, None)
+        return nullcontext()
+
+    sd.InputStream.side_effect = feed
+    engine = Mock()
+    monkeypatch.setattr(live, "AmphionLiveMLXEngine", lambda *args, **kwargs: engine)
+    yielded = reason == "yield"
+    engine.step_float32_frame.side_effect = [
+        DuplexFrameOutput(frame_index=0, output_sample_rate_hz=16000, pcm_patches=[b"\x00\x40" * 320]),
+        DuplexFrameOutput(
+            frame_index=1, output_sample_rate_hz=16000, yield_fired=yielded,
+            reply_started=not yielded, previous_reply_finished=not yielded,
+            previous_reply_done_reason=None if yielded else reason,
+            pcm_patches=[] if yielded else [b"\x00\xc0" * 320],
+        ),
+        StopIteration(),
+    ]
+    with pytest.raises(StopIteration):
+        live.main()
+    assert [c.kwargs["playback_pending"] for c in engine.step_float32_frame.call_args_list] == [
+        False, True, not yielded,
+    ]
+    out = np.empty((320, 1), dtype=np.float32)
+    sd.OutputStream.call_args.kwargs["callback"](out, len(out), None, None)
+    assert np.all(np.sign(out) == first_sample)

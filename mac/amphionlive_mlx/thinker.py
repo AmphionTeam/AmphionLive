@@ -533,6 +533,7 @@ class ThinkerSessionState:
     replay_max_frames: int = DEFAULT_REPLAY_MAX_FRAMES
     max_tool_tokens: int = DEFAULT_MAX_TOOL_TOKENS
     voice_rms_threshold: float = DEFAULT_VOICE_RMS_THRESHOLD
+    talk_over_rms_threshold: float | None = None
     yield_null_logit_penalty: float = 0.0
     force_reply_frames: int = 0
     force_min_speech_blocks: int = 5
@@ -901,6 +902,12 @@ class MLXThinkerStage:
             res.previous_reply_id = state.active_reply.reply_id
             res.previous_reply_done_reason = "next_reply"
             res.previous_reply_text = self._decode_text(state.active_reply.token_ids)
+        # A replacement reply can start without an intervening idle frame.
+        # Do not let an interruption held for the last reply cut off the new one.
+        state.recent_yield_probs.clear()
+        state.yield_pending = False
+        state.last_confirmed_speech = None
+        state.talk_over_run = state.talk_over_quiet = 0
         state.reply_counter += 1
         state.mark_answered()
         reply = ActiveReplyState(reply_id=state.reply_counter, start_frame=res.frame_index)
@@ -978,6 +985,10 @@ class MLXThinkerStage:
         energy_speech = block_rms >= state.voice_rms_threshold
         listening = energy_speech if is_listening_speech is None else is_listening_speech
         talking_over = energy_speech if is_talking_over_speech is None else is_talking_over_speech
+        # Only live clients with a calibrated microphone override the talk-over gate.
+        # Leave the usual listening threshold and the model's yield decision intact.
+        if state.talk_over_rms_threshold is not None:
+            talking_over = block_rms >= state.talk_over_rms_threshold
         state.block_rms.append(float(block_rms))
         state.block_listening.append(bool(listening))
         state.block_talking_over.append(bool(talking_over))

@@ -95,6 +95,7 @@ class DuplexSession:
     thinker: ThinkerSessionState
     talker: dict[str, Any] | None
     frame_counter: int = 0
+    draining_reply_id: int | None = None
 
 
 class AmphionLiveMLXEngine:
@@ -230,8 +231,9 @@ class AmphionLiveMLXEngine:
         pcm_f32: np.ndarray | None,
         *,
         eos: bool = False,
+        playback_pending: bool | None = None,
     ) -> DuplexFrameOutput:
-        """Advance all 3 stages by one 80 ms frame (1280 samples @ 16 kHz)."""
+        """Advance one 80 ms frame. Only a local player can report its remaining speaker queue."""
         t0 = time.perf_counter()
 
         if pcm_f32 is not None and pcm_f32.size > 0:
@@ -253,6 +255,15 @@ class AmphionLiveMLXEngine:
             p_ms = 0.0
 
         has_talker = self.talker is not None and session.talker is not None
+        drained = None
+        if playback_pending is not None and session.draining_reply_id is not None:
+            active = session.thinker.active_reply
+            if active is None or active.reply_id != session.draining_reply_id:
+                session.draining_reply_id = None
+            elif not playback_pending or eos:
+                # Disarm before evaluating this frame, as no interruptible samples remain.
+                drained = self.thinker.finish_spoken_reply(session.thinker)
+                session.draining_reply_id = None
         th_res: ThinkerFrameResult = self.thinker.step_frame(
             session.thinker,
             enc_frame,
@@ -304,14 +315,38 @@ class AmphionLiveMLXEngine:
                 # Keep reply open (and Thinker yield armed) until Talker finishes speaking its audio.
                 out_reply_finished = False
                 out_reply_done_reason = None
+            if playback_pending is not None and (th_res.reply_started or th_res.yield_fired):
+                session.draining_reply_id = None
             if tk_res.reply_done_reason == "eos":
-                cleared = self.thinker.finish_spoken_reply(session.thinker)
-                if cleared is not None:
-                    out_reply_id, out_reply_text = cleared
-                    out_reply_finished = True
-                    out_reply_done_reason = "eos"
+                active = session.thinker.active_reply
+                # The last patch is queued *after* this step. Keep a text-finished reply
+                # interruptible until the live player reports that its PCM has drained.
+                if (
+                    playback_pending is not None and not eos and (playback_pending or any(tk_res.pcm_patches))
+                    and active is not None and active.text_finished
+                ):
+                    session.draining_reply_id = active.reply_id
+                    out_reply_finished = False
+                    out_reply_done_reason = None
+                else:
+                    cleared = self.thinker.finish_spoken_reply(session.thinker)
+                    if cleared is not None:
+                        out_reply_id, out_reply_text = cleared
+                        out_reply_finished = True
+                        out_reply_done_reason = "eos"
             elif tk_res.reply_done_reason in ("yield", "session_end"):
                 self.thinker.finish_spoken_reply(session.thinker)
+
+        if drained is not None:
+            if th_res.reply_started:
+                # Preserve the first text and audio of a reply starting on the drain frame.
+                th_res.previous_reply_finished = True
+                th_res.previous_reply_id, th_res.previous_reply_text = drained
+                th_res.previous_reply_done_reason = "eos"
+            else:
+                out_reply_id, out_reply_text = drained
+                out_reply_finished = True
+                out_reply_done_reason = "eos"
 
         session.frame_counter += 1
         total_ms = (time.perf_counter() - t0) * 1000.0
