@@ -64,6 +64,7 @@ FLASH_CLAUSE_BOUNDARY = re.compile(r"[.!?,;:\u3002\uff01\uff1f\uff0c\uff1b\uff1a
 # ---------------------------------------------------------------------------
 
 _CJK_RE = re.compile(r"[\u3400-\u9fff]")
+_EN_OPERATORS = {"+": "plus", "×": "times", "÷": "divided by", "=": "equals"}
 _NUM_RE = re.compile(
     r"(?P<cur>[$\u20ac\u00a3\u00a5])?(?P<num>\d+(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
     r"(?P<scale> (?:thousand|million|billion|trillion)\b)?"
@@ -224,7 +225,7 @@ def _fmt_match(m: re.Match[str], full: str, is_zh: bool) -> str:
     return w
 
 
-def spoken_number_words(text: str) -> str:
+def spoken_number_words(text: str, *, arithmetic: bool = False) -> str:
     is_zh = bool(_CJK_RE.search(text))
     out: list[str] = []
     cur = 0
@@ -236,7 +237,14 @@ def spoken_number_words(text: str) -> str:
         gr = m.end() < len(text) and text[m.end()].isalpha() and not is_zh and not m.group("ord")
         if gl or gr:
             continue
-        out.append(text[cur : m.start()])
+        # Only a complete clause can safely look ahead to the right operand.
+        # The streaming Dots path may already have spoken the prefix.
+        between = text[cur : m.start()]
+        if arithmetic and not is_zh and cur > 0:
+            operator = _EN_OPERATORS.get(between.strip())
+            if operator:
+                between = f" {operator} "
+        out.append(between)
         w = _fmt_match(m, text, is_zh)
         se = m.end()
         nm = matches[i + 1] if i + 1 < len(matches) else None
@@ -2197,11 +2205,7 @@ class MlxAudioTalkerBackend:
 
     def _q3_start_clause(self, turn: _Qwen3TurnState, clause: str) -> None:
         is_zh = bool(_CJK_RE.search(clause))
-        spoken = (
-            clause
-            if is_zh
-            else (spoken_number_words(clause) if self.use_number_words else clause)
-        )
+        spoken = self._spoken_clause(clause)
         lang = "chinese" if is_zh else "english"
         input_embeds, _trailing, tts_pad_embed = self.model._prepare_generation_inputs(
             spoken,
@@ -2485,6 +2489,11 @@ class MlxAudioTalkerBackend:
             "text_finished": False,
         }
 
+    def _spoken_clause(self, text: str) -> str:
+        if not self.use_number_words or _CJK_RE.search(text):
+            return text
+        return spoken_number_words(text, arithmetic=True)
+
     def _synthesize_clause(
         self, text: str, voice: str, *, voice_zh: str | None = None
     ) -> bytes:
@@ -2492,7 +2501,7 @@ class MlxAudioTalkerBackend:
         if not cleaned:
             return b""
         is_zh = bool(_CJK_RE.search(cleaned))
-        spoken = cleaned if is_zh else (spoken_number_words(cleaned) if self.use_number_words else cleaned)
+        spoken = self._spoken_clause(cleaned)
         chunks: list[np.ndarray] = []
         active_voice = (voice_zh or voice) if is_zh else voice
         kwargs: dict[str, Any] = {"text": spoken, "voice": active_voice}
