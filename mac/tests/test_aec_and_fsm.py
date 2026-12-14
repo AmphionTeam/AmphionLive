@@ -16,6 +16,8 @@ from amphionlive_mlx.spec import DecodePresetSpec
 from amphionlive_mlx.talker import LeadSilenceTrimmer, spoken_number_words, stable_text_length
 from amphionlive_mlx.thinker import (
     ActiveReplyState,
+    MLXThinkerStage,
+    ThinkerFrameResult,
     ThinkerSessionState,
     checked_tool_call,
 )
@@ -92,3 +94,30 @@ def test_talker_number_words_and_lead_trimmer() -> None:
     voiced = np.concatenate([np.zeros(2000, dtype=np.float32), np.ones(4000, dtype=np.float32) * 0.5])
     out = trimmer.trim(voiced)
     assert out is not None and out.size < voiced.size and trimmer.is_voiced
+
+
+def test_pending_yield_cannot_interrupt_a_replacement_reply() -> None:
+    state = ThinkerSessionState(
+        mode="qa", decode_preset=DecodePresetSpec(yield_threshold=0.005, yield_window=3, min_user_speech_frames=3),
+        system_ids=[], prev_token_id=0, kv_cache=[], frame_index=40, reply_counter=1,
+        active_reply=ActiveReplyState(reply_id=1, start_frame=10, speech_pending=False, text_finished=True),
+    )
+    for p, run in [(0.945, 1), (0.0, 2)]:
+        fired, _ = state.advance_yield_decision(p, speaking=True, consumed=False, user_run=run)
+        assert not fired and state.yield_pending
+        state.frame_index += 1
+    assert state.yields_held == 2
+    state.talk_over_run = 2
+    state.talk_over_quiet = 1
+    state.last_confirmed_speech = (1, 24)
+    stage = object.__new__(MLXThinkerStage)
+    frame = ThinkerFrameResult(frame_index=state.frame_index)
+    reply = stage._open_new_reply(frame, state, force_start=False)
+    assert frame.previous_reply_done_reason == "next_reply" and reply.reply_id == 2
+    assert state.last_confirmed_speech is None
+    reply.speech_pending = False
+    state.frame_index += 1
+    fired, score = state.advance_yield_decision(0.0, speaking=True, consumed=False, user_run=3)
+    assert not fired and score == 0.0
+    assert state.yields_held == 2 and not state.yield_pending
+    assert state.talk_over_run == state.talk_over_quiet == 0

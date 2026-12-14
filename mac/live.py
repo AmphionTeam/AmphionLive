@@ -14,11 +14,13 @@ from __future__ import annotations
 
 import argparse
 import collections
+import json
 import os
 import queue
 import sys
 import threading
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -37,6 +39,7 @@ from amphionlive_mlx.spec import (
     PCM16_AMPLITUDE_SCALE,
 )
 from amphionlive_mlx.talker import resample_audio_np
+from amphionlive_mlx.yield_diagnostics import YieldSnapshot
 
 
 def main() -> None:
@@ -64,7 +67,20 @@ def main() -> None:
     ap.add_argument("--in", dest="din", default=None, help="Input audio device")
     ap.add_argument("--out", dest="dout", default=None, help="Output audio device")
     ap.add_argument("--list", action="store_true", help="List audio devices and exit")
+    ap.add_argument("--min-user-speech-frames", type=int, metavar="N",
+                    help="Minimum qualifying 80 ms blocks before interrupting (default: model preset)")
+    ap.add_argument("--talk-over-rms", type=float, metavar="LEVEL",
+                    help="Microphone RMS floor during playback (default: 0.02). Lower only for quiet headset input")
+    ap.add_argument(
+        "--yield-trace", type=Path, metavar="FILE",
+        help="Create a JSONL trace of interruption decisions and playback timing (no audio or transcripts)",
+    )
     args = ap.parse_args()
+
+    if args.min_user_speech_frames is not None and args.min_user_speech_frames < 1:
+        ap.error("--min-user-speech-frames must be at least 1")
+    if args.talk_over_rms is not None and not 0.0 < args.talk_over_rms <= 1.0:
+        ap.error("--talk-over-rms must be in (0, 1]")
 
     if args.list:
         print(sd.query_devices())
@@ -85,13 +101,19 @@ def main() -> None:
         memory_tool=args.memory_tool,
         mlx_audio_model=args.mlx_audio_model,
     )
-    session = engine.open_session("live-mic", mode=args.mode, language=args.lang, voice=args.voice)
+    overrides = {}
+    if args.min_user_speech_frames is not None:
+        overrides["min_user_speech_frames"] = args.min_user_speech_frames
+    session = engine.open_session("live-mic", mode=args.mode, language=args.lang, voice=args.voice,
+                                  decode_overrides=overrides)
+    session.thinker.talk_over_rms_threshold = args.talk_over_rms
     print(f"Ready in {time.perf_counter() - t0:.1f}s. Speak whenever you like; Ctrl+C to quit.", flush=True)
 
     # Audio queues at 16 kHz (320-sample = 20 ms callbacks, 4 callbacks = 80 ms frame)
     cb_frames = 320
     spk_buf: collections.deque[float] = collections.deque()
     spk_lock = threading.Lock()
+    zero_fill_samples = 0
     played_q: queue.Queue[np.ndarray] = queue.Queue(maxsize=500)
     mic_q: queue.Queue[np.ndarray] = queue.Queue(maxsize=500)
 
@@ -105,8 +127,12 @@ def main() -> None:
             spk_buf.extend(arr_16k.tolist())
 
     def out_cb(outdata: np.ndarray, frames: int, _t: object, _status: object) -> None:
+        nonlocal zero_fill_samples
         with spk_lock:
             n = min(frames, len(spk_buf))
+            if args.yield_trace:
+                # Also includes intentional silence between replies.
+                zero_fill_samples += frames - n
             y = (
                 np.fromiter((spk_buf.popleft() for _ in range(n)), dtype=np.float32, count=n)
                 if n
@@ -143,7 +169,9 @@ def main() -> None:
     mic_accum = np.zeros(0, dtype=np.float32)
     far_accum = np.zeros(0, dtype=np.float32)
 
-    with ins, outs:
+    # Line buffering preserves the last decision even on immediate Ctrl+C exit.
+    trace_file = args.yield_trace.open("x", encoding="utf-8", buffering=1) if args.yield_trace else nullcontext()
+    with trace_file as trace, ins, outs:
         try:
             while True:
                 chunk = mic_q.get()
@@ -160,17 +188,42 @@ def main() -> None:
                 while mic_accum.size >= FRAME_SAMPLES:
                     frame = mic_accum[:FRAME_SAMPLES]
                     mic_accum = mic_accum[FRAME_SAMPLES:]
-                    out = engine.step_float32_frame(session, frame, eos=False)
+                    with spk_lock:
+                        queued_samples = len(spk_buf)
+                    if trace:
+                        queued = 1000 * queued_samples / INPUT_SAMPLE_RATE_HZ
+                        before = YieldSnapshot.before_step(session.thinker, queued)
+                    out = engine.step_float32_frame(session, frame, playback_pending=queued_samples > 0)
                     out.warn_undispatched_tools("mac/live.py")
                     if out.reply_started:
                         print("\nAssistant: ", end="", flush=True)
                     if out.text_delta:
                         print(out.text_delta, end="", flush=True)
-                    if out.yield_fired:
+                    # mlx-audio drops old clauses when a new reply supersedes them.
+                    # Drop their queued samples too, before appending the new audio.
+                    # Dots instead finishes its current turn and queues the next one.
+                    superseded = (
+                        args.talker_backend == "mlx-audio"
+                        and out.previous_reply_done_reason == "next_reply"
+                        and out.reply_started and not out.reply_finished
+                    )
+                    if out.yield_fired or superseded:
                         enqueue_playback(None, out.output_sample_rate_hz)
+                    if out.yield_fired:
                         print(" [barge-in yield]", flush=True)
                     for patch in out.pcm_patches:
                         enqueue_playback(patch, out.output_sample_rate_hz)
+                    if trace:
+                        with spk_lock:
+                            queued = 1000 * len(spk_buf) / INPUT_SAMPLE_RATE_HZ
+                            zero_fill_ms = 1000 * zero_fill_samples / INPUT_SAMPLE_RATE_HZ
+                            zero_fill_samples = 0
+                        record = before.record(
+                            session.thinker, out, user_frame_lag=engine.spec.user_frame_lag,
+                            queued_ms=queued, zero_fill_ms=zero_fill_ms,
+                            mic_backlog_ms=1000 * mic_q.qsize() * cb_frames / INPUT_SAMPLE_RATE_HZ,
+                        )
+                        print(json.dumps(record), file=trace)
                     if out.reply_finished and not out.yield_fired:
                         print("", flush=True)
         except KeyboardInterrupt:
