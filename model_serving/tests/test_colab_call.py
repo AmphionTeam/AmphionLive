@@ -16,7 +16,7 @@ def new_call():
         "websockets.sync.client": SimpleNamespace(connect=None),
     }
     with patch.dict(sys.modules, modules):
-        call_type = runpy.run_path(str(Path(__file__).resolve().parents[1] / "call.py"))["Call"]
+        call_type = runpy.run_path(str(Path(__file__).resolve().parents[1] / "colab" / "call.py"))["Call"]
     call = call_type(1234)
     call.socket = Mock()
     call.session = "current"

@@ -12,7 +12,7 @@ def pack(destination):
     manifest = WORKSPACES / "workspaces.json"
     files = {ROOT / "LICENSE", ROOT / "NOTICE", SCENARIOS, manifest}
     for pattern in (
-        "examples/colab/*.py", "examples/colab/*.js", "examples/colab/*.sh",
+        "model_serving/colab/*.py", "model_serving/colab/*.js", "model_serving/colab/*.sh",
         "model_serving/amphionlive1/*.py", "model_serving/conversation/*.py",
         "model_serving/config/*.json", "model_serving/config/prompts/*.json",
         "model_serving/config/prompts/mlx/system_prompts_zh.json",
