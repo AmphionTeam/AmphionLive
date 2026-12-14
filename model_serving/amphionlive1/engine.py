@@ -36,6 +36,7 @@ from amphionlive1 import model as dx
 from amphionlive1.layout import SessionTools
 from amphionlive1.live_encoder import LiveUserEncoder
 from amphionlive1.speech import SpeechBlocks, listening, talking_over
+from amphionlive1.playback import finish_samples
 from amphionlive1.tool_turn import SpokenTurns
 from amphionlive1.talker import (DEFAULT_REPLY_GAP_MS, DEFAULT_REPLY_OVERLAP, LocalTalker, TalkerWorker, mimo_decode,
                                  pad_after_yield)
@@ -230,10 +231,22 @@ class ReplyTiming:
         """The worker can send the last PCM before its EOS frame. Wait for both the frame
         and the player's acknowledgement, in either order, without blocking microphone input."""
         reply = self.reply
+        if item[0] == 'audio':
+            # A queued reply starts with a gap. Exclude everything before its first
+            # nonzero PCM16 sample so playing that gap cannot protect the reply.
+            pcm = item[3]
+            if reply.get('samples'):
+                reply['samples'] += len(pcm)
+            else:
+                audible = (pcm.abs() > 0.5 / 32767).nonzero()
+                if len(audible):
+                    reply['samples'] = len(pcm) - int(audible[0, 0])
         if item[0] == 'audio_complete':
             if 'playback_deadline' not in reply and not reply.get('yield_sent'):
                 reply['playback_deadline'] = time.monotonic() + 30
-                events.append({'type': 'audio.end', 'id': str(reply['rid'])})
+                samples = reply.get('samples', 0)
+                events.append({'type': 'audio.end', 'id': str(reply['rid']), 'samples': samples,
+                               'finish_samples': finish_samples(samples, item[2])})
             return True
         if item[0] == 'done' and item[2] == 'eos' and 'playback_deadline' in reply:
             reply['talker_done'] = True

@@ -23,7 +23,7 @@ the speaking reply and drops the waiting ones. ``overlap='cut'`` keeps the old b
 speaking one at once.
 
 It answers ``('audio', rid, f, pcm48k)`` and ``('done', rid, reason)``. A player requesting feedback on ``finished``
-also gets ``('audio_complete', rid)`` right after the last audio, even if run-ahead delays ``done``.
+also gets ``('audio_complete', rid, units)`` right after the last audio, even if run-ahead delays ``done``.
 ``LocalTalker`` runs it inline in the frame loop. ``ProcessTalker`` runs it in its own process on the same GPU,
 so dots' patches don't add to the Thinker's 80 ms budget (both are bound by kernel launches).
 """
@@ -43,6 +43,7 @@ from amphionlive1.precision import CUDA_DTYPE
 from amphionlive1 import model as dx
 from amphionlive1 import talker_tags, talker_text
 from amphionlive1.greeting import render_cloned_greeting
+from amphionlive1.playback import spoken_units
 from amphionlive1.layout import DOTS_SR, SR
 
 
@@ -672,6 +673,7 @@ class TalkerWorker:
                 stable = talker_text.stable_length(text, reply['text_finished'])
                 said, said_ends = talker_text.spoken(text[:stable])
             if self.tags is not None:
+                reply['untagged'] = said
                 said, said_ends, placed = talker_tags.insert(said, said_ends, rid, reply['text_finished'] and
                                                              stable == len(text), self.tags)
                 if placed != reply.setdefault('tags', []) and self.log is not None:
@@ -741,7 +743,8 @@ class TalkerWorker:
                 if (reply.get('playback_feedback') and plan['args'][2] and reply['pushed']
                         and reply.get('mute_repeat') is False and not reply.get('retracted')
                         and turn.patches < getattr(turn, 'max_patches', 500)):
-                    out.append(('audio_complete', rid))
+                    spoken = reply.get('untagged', reply['dots'][2])
+                    out.append(('audio_complete', rid, spoken_units(spoken)))
                 done = ('done', rid, 'eos')
                 out.append((*done, 'repeat') if reply.get('mute_repeat') else done)
         return out

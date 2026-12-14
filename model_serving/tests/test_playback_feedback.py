@@ -8,6 +8,7 @@ import torch
 
 from amphionlive1 import engine, talker
 from amphionlive1.batched_engine import BatchedSession, Engine
+from amphionlive1.playback import finish_samples, spoken_units
 from test_reply_overlap import worker
 from test_talker_initial_silence import playback_worker
 from test_talker_run_ahead import ahead
@@ -73,7 +74,8 @@ def peak(s, monkeypatch, *, opened=False, start=False):
 def test_final_audio_before_or_after_clock_stays_interruptible(playback, monkeypatch, due):
     s = playback
     audio, end = synthesize(s, due=due)
-    assert audio['type'] == 'audio' and end == {'type': 'audio.end', 'id': '7'}
+    assert audio['type'] == 'audio'
+    assert end == {'type': 'audio.end', 'id': '7', 'samples': 4, 'finish_samples': 4}
     assert s.reply is not None and s.release_playback() == []
     interrupted, done = peak(s, monkeypatch)
     assert interrupted['type'] == 'yield' and interrupted['audio_complete'] is True
@@ -202,3 +204,34 @@ def test_batched_worker_protects_only_a_natural_audible_end(mode):
     else:
         assert 'audio_complete' not in kinds
     assert w.advance_clock(1)[0][:3] == ('done', 7, 'eos')
+
+
+@pytest.mark.parametrize('spoken,units', [
+    ("It’s ready, let's go!", 8),
+    ("你好，world", 4),
+    ("明天上午九点开会。", 8),
+    ("one hundred twenty-five", 8),
+    ("two plus two equals four", 10),
+    ("…?!", 0),
+])
+def test_count_the_spoken_words_and_characters(spoken, units):
+    assert spoken_units(spoken) == units
+
+
+def test_three_seconds_of_text_is_not_a_fixed_duration():
+    samples = 48000 * 6
+    assert finish_samples(samples, spoken_units('word ' * 15)) == samples // 2
+    assert finish_samples(samples, spoken_units('字' * 30)) == samples // 2
+    assert finish_samples(samples, spoken_units('word ' * 30)) == samples // 4
+    assert finish_samples(samples, spoken_units('字' * 15)) == samples
+    assert finish_samples(samples, spoken_units('...')) == 0
+
+
+def test_marker_counts_only_pcm_for_current_reply(playback):
+    s = playback
+    s.draining.add(6)
+    first = torch.cat([torch.full((10,), 1e-8), torch.ones(128)])
+    s.talker.out.extend([('audio', 6, 0, torch.ones(720)), ('audio', 7, 1, torch.zeros(9600)),
+                         ('audio', 7, 2, first), ('audio', 7, 3, torch.zeros(192)), ('audio_complete', 7, 20)])
+    events = s.poll()
+    assert events[-1] == {'type': 'audio.end', 'id': '7', 'samples': 320, 'finish_samples': 240}
