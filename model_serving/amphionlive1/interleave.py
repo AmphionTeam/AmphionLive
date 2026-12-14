@@ -50,18 +50,22 @@ def step_interleaved(session, user_frame):
     # Track user speech during active playback as well as idle listening.
     bias_open = s._bias_open(f)
     reply = s.reply
-    speaking = reply is not None and not reply.get('speech_pending', False) and (s.talker is not None or not reply['text_finished'])
+    speaking = (reply is not None and not reply.get('speech_pending') and not reply.get('playback_drained')
+                and not reply.get('yield_sent') and (s.talker is not None or not reply['text_finished']))
     fires, score = advance_yield(s, yprob, speaking=speaking or getattr(s, 'yield_anywhere', False),
                                  consumed=consumed, user_run=s._user_run(f) if s.min_user_speech_frames else 0)
     s.listening_trace.append({'source_frame': f, 'processed_frame': f, 'delay_frames': 0, 'deferred': False})
     output = s.tok_pad
     if fires:
-        events.append({'type': 'yield', 'frame': f, 'prob': yprob, 'score': score,
-                       'audio_source_frame': f, 'deferred_frames': 0})
-        s._stop_draining('yield')
+        playback_only = reply is not None and s._playback_only()
+        event = {'type': 'yield', 'frame': f, 'prob': yprob, 'score': score,
+                 'audio_source_frame': f, 'deferred_frames': 0}
         if reply is not None:
-            s._tell('yield', reply['rid'])
-        s.is_open, s.consumed = False, True
+            events += s._interrupt_playback(event)
+        else:
+            events.append(event)
+            s._stop_draining('yield')
+        s.is_open, s.consumed = False, not playback_only
     elif not consumed:
         if not s.is_open and s.reply is None:
             logits = s._reply_logits(h).clone()

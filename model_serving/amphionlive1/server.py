@@ -376,6 +376,7 @@ class Server:
             await ws.send(json.dumps({'type': 'error', 'message': str(error)}))
             return
         session = await loop.run_in_executor(None, self.new_session, mode, memories, voice, overrides, tools, system)
+        session.playback_feedback = first.get('playback_feedback') is True
         print(f'[serve] session start: {mode}, voice {Path(voice).name}, {len(memories)} memories, '
               f'decode {self.decode_settings(overrides)}, '
               f'{len(session.system_ids)} prompt tokens',
@@ -456,6 +457,8 @@ class Server:
                 if frame.get('type') == 'input.text' and frame.get('role') in ('user', 'tool') and frame.get('text'):
                     respond = frame['role'] == 'user' and frame.get('respond') is True
                     work.put(('insert', frame['role'], str(frame['text']), tool_origin(frame), respond, agent_event(frame)))
+                elif frame.get('type') == 'playback.drained' and session.playback_feedback:
+                    work.put(('playback.drained', frame.get('id')))
                 elif frame.get('type') == 'session.update':
                     # batched_server changes tools and voice in place; one session here has no such switch. Not fatal.
                     out.put_nowait({'type': 'error', 'code': 'session_update_unsupported',
@@ -532,8 +535,28 @@ class Server:
             self.lags['collect'] = self.talker.delays
             self.talker.delays.clear()
         self.send_delays.clear()
+        playback_feedback = getattr(session, 'playback_feedback', False)
+
+        def release_playback():
+            events = session.release_playback()
+            if events and session.idle:
+                session.idle.observe(events)
+            if events and self.long is not None:
+                self.long.observe(events)
+            for event in events:
+                emit(event)
+
         while True:
-            items = [work.get()]
+            timeout = session.playback_timeout() if playback_feedback else None
+            if timeout == 0:
+                release_playback()
+                continue
+            try:
+                items = [work.get(timeout=timeout)]
+            except queue.Empty:
+                # A client can stop sending the microphone clock without closing the socket.
+                release_playback()
+                continue
             while not work.empty():
                 items.append(work.get_nowait())
             now = time.time()
@@ -560,10 +583,14 @@ class Server:
                 emit(event)
             audio, closing = [], False
             for item in items:
-                if item[0] == 'insert':
-                    if audio:       # audio before the text runs first
+                if item[0] in ('insert', 'playback.drained'):
+                    if audio:       # preserve the order of microphone audio and control messages
                         self._push(session, torch.cat(audio), emit, read_pending)
                         audio = []
+                    if item[0] == 'playback.drained':
+                        if session.ack_playback(item[1]):
+                            release_playback()
+                        continue
                     if session.idle:
                         session.idle.inserted()
                     if item[3] is not None or pending_inputs:

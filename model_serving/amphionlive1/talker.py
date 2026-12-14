@@ -9,7 +9,7 @@ wrote it, through the bridge) and decodes one patch, or stalls until the next to
   interleave prefix and first text token enter the LLM together. A tool-only reply gets ``end`` and makes no sound.
 - ``('start', rid, f[, user_turn])``: a reply opened at frame ``f``; its first patch is due ``SPEECH_DELAY_FRAMES`` later.
 - ``('token', rid, token, hidden)``: one reply text token and the Thinker state that wrote it.
-- ``('finished', rid)``: the reply's ``<|im_end|>``.
+- ``('finished', rid[, playback_feedback])``: the reply's ``<|im_end|>``.
 - ``('next_patch', rid, f)``: a tool call moved the reply's first patch.
 - ``('yield', rid)``: the user cut in; the talker steps ``<|audio_gen_yield|>`` and stops.
 - ``('frame', f)``: frame ``f`` is over; the talker runs if a patch is due.
@@ -22,9 +22,10 @@ the rest of its text, ``gap_ms`` of silence follows, then the next one speaks. A
 the speaking reply and drops the waiting ones. ``overlap='cut'`` keeps the old behaviour: the new reply replaces the
 speaking one at once.
 
-It answers ``('audio', rid, f, pcm48k)`` and ``('done', rid, reason)``. ``LocalTalker`` runs it inline in the frame
-loop; ``ProcessTalker`` runs it in its own process on the same GPU, so dots' patches don't add to the Thinker's
-80 ms budget (both are bound by kernel launches, not by the GPU).
+It answers ``('audio', rid, f, pcm48k)`` and ``('done', rid, reason)``. A player requesting feedback on ``finished``
+also gets ``('audio_complete', rid)`` right after the last audio, even if run-ahead delays ``done``.
+``LocalTalker`` runs it inline in the frame loop. ``ProcessTalker`` runs it in its own process on the same GPU,
+so dots' patches don't add to the Thinker's 80 ms budget (both are bound by kernel launches).
 """
 from __future__ import annotations
 
@@ -493,6 +494,8 @@ class TalkerWorker:
             if self.reply is not None:
                 self.reply['yield'] = True
             return dropped
+        if kind == 'finished' and len(message) > 2:
+            target['playback_feedback'] = message[2]
         if target is not reply:
             # A waiting reply: its text arrives as the Thinker writes it; it speaks after the current one.
             if kind == 'token':
@@ -510,6 +513,7 @@ class TalkerWorker:
             reply['text_finished'] = True
             reply['dots'] = None       # a held-back trailing number is final now
             if reply['text'].strip() in reply.pop('repeat_candidates', ()):
+                reply['retracted'] = True
                 return [('retract', reply['rid'])]
         elif kind == 'next_patch':
             reply['next_patch'] = message[2]
@@ -731,6 +735,13 @@ class TalkerWorker:
                     self.reply = None
                     if self.waiting:
                         self._promote(f)
+                # Only a naturally completed, audible reply has a tail worth protecting. Both
+                # run-ahead paths defer done to the frame clock but deliver this marker with the PCM.
+                turn = reply['talker']
+                if (reply.get('playback_feedback') and plan['args'][2] and reply['pushed']
+                        and reply.get('mute_repeat') is False and not reply.get('retracted')
+                        and turn.patches < getattr(turn, 'max_patches', 500)):
+                    out.append(('audio_complete', rid))
                 done = ('done', rid, 'eos')
                 out.append((*done, 'repeat') if reply.get('mute_repeat') else done)
         return out
@@ -1172,6 +1183,8 @@ def _flush(stepper, outputs: list, round_: list) -> None:
             if audio is not None and not p['preroll']:
                 items.append(('audio', p['rid'], p['f'], audio.reshape(-1).float().cpu()))
             worker = p['worker']
+            if status == 'eos' and audio is None:     # BatchedDotsStep aborts a failed patch this way.
+                p['reply']['playback_feedback'] = False
             finished = worker.finish_frame(p, status, worker._trim_lead(p['reply'], items))
             if p.get('ahead'):
                 worker.deferred.extend((p['f'], item) for item in finished if item[0] == 'done')

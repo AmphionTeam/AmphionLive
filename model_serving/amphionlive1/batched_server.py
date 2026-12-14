@@ -409,6 +409,7 @@ class BatchedServer:
         s = self.engine.sessions.get(sid)
         if s is not None:
             s.playback_edits = first.get('playback_edits') is True
+            s.playback_feedback = first.get('playback_feedback') is True
             s.omit_training_memory = (getattr(self.layout, 'default_training_memory', False) and
                                       bool(first.get('instructions', '').strip()))
             if mode == 'delegation' and not first.get('instructions', '').strip():
@@ -528,6 +529,8 @@ class BatchedServer:
                           + ', '.join(([f'tools {[t["name"] for t in tools]}'] if tools is not None else [])
                                       + ([f'voice {Path(voice[0]).name}'] if voice is not None else [])), flush=True)
                     self.engine.update(sid, tools=tools, voice=voice)
+                elif frame.get('type') == 'playback.drained' and first.get('playback_feedback') is True:
+                    self.engine.ack_playback(sid, frame.get('id'))
                 elif frame.get('type') == 'input.text' and frame.get('role') in ('user', 'tool') and frame.get('text'):
                     self._input_text(sid, frame, hold, inline_read_help, time.monotonic())
                     if hold.log:

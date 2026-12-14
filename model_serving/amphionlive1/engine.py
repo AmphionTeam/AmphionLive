@@ -10,7 +10,8 @@ audio that arrives meanwhile waits and the frames catch up after it.
 - ``reply.started``: the Thinker opened a reply (its audio starts ``SPEECH_DELAY_FRAMES`` later).
 - ``reply.text``: new text of the reply (``delta``).
 - ``audio``: 48 kHz float audio of one dots patch (160 ms).
-- ``yield``: the user cut in; the talker stopped. The frontend drops audio it has not played.
+- ``audio.end``: the last PCM has been sent, for players that requested playback feedback.
+- ``yield``: the user cut in. The player can finish a short, confirmed ending when ``audio_complete`` is true.
 - ``reply.done``: the reply ended (``reason`` eos, yield, next_reply, tool_rejected or session_end) with its ``text``.
 - ``tool_call``: a ``<tool_call>`` (``name``, ``arguments``, raw ``text``).
 - ``tool_call.rejected``: an invalid generated call was discarded (``reason``, ``tokens``).
@@ -223,6 +224,70 @@ class ReplyTiming:
     """Per-call microphone and reply timing shared by the single and batched engines."""
 
     typed_reply_pending = False  # opt-in user submits; consumed by the next reply header
+    playback_feedback = False
+
+    def _playback_event(self, item, events) -> bool:
+        """The worker can send the last PCM before its EOS frame. Wait for both the frame
+        and the player's acknowledgement, in either order, without blocking microphone input."""
+        reply = self.reply
+        if item[0] == 'audio_complete':
+            if 'playback_deadline' not in reply and not reply.get('yield_sent'):
+                reply['playback_deadline'] = time.monotonic() + 30
+                events.append({'type': 'audio.end', 'id': str(reply['rid'])})
+            return True
+        if item[0] == 'done' and item[2] == 'eos' and 'playback_deadline' in reply:
+            reply['talker_done'] = True
+            events.extend(self.release_playback())
+            return True
+        return False
+
+    def ack_playback(self, marker: str) -> bool:
+        """Disarm this reply only. An early acknowledgement must not advance the Talker clock."""
+        reply = self.reply
+        if (reply is None or 'playback_deadline' not in reply or marker != str(reply['rid'])
+                or reply.get('playback_drained')):
+            return False
+        reply['playback_drained'] = True
+        return True
+
+    def playback_timeout(self) -> Optional[float]:
+        """Bound a missing playback acknowledgement even if microphone frames stop arriving."""
+        if self.reply is None or 'playback_deadline' not in self.reply:
+            return None
+        return max(0., self.reply['playback_deadline'] - time.monotonic())
+
+    def release_playback(self) -> list[dict]:
+        reply = self.reply
+        if reply is not None and 'playback_deadline' in reply and (
+                (reply.get('talker_done') and reply.get('playback_drained')) or self.playback_timeout() == 0):
+            return self._finish_reply('eos')
+        return []
+
+    def _close_playback(self, reply: dict, reason: str) -> str:
+        # The worker already released this turn. There is no synthesis to queue or cancel,
+        # and its interruption evidence must not carry into a replacement on the same frame.
+        self.recent = []
+        self.yield_pending = False
+        self.talk_over_run = self.talk_over_quiet = 0
+        return 'eos' if reason == 'next_reply' and reply.get('playback_drained') else reason
+
+    def _playback_only(self) -> bool:
+        """When only the player is speaking, the model is already listening.
+        A yield slot would suppress its next decision and replay already-heard input."""
+        return (self.playback_feedback and self.reply is not None
+                and self.reply.get('text_finished', False) and not self.is_open)
+
+    def _interrupt_playback(self, event: dict) -> list[dict]:
+        """A completed Talker no longer has a turn to stop or a yield response to send."""
+        reply = self.reply
+        self._stop_draining('yield')
+        if 'playback_deadline' in reply:
+            event['audio_complete'] = True
+            return [event, *self._finish_reply('yield')]
+        if self.playback_feedback:
+            reply['yield_sent'] = True    # EOS and an interruption can cross in flight.
+        self._tell('yield', reply['rid'])
+        return [event]
 
     def _init_reply_timing(self, force_reply_after, force_min_speech, force_result_after, force_yield_after):
         # Forced barge-in: this many 80 ms blocks of the user talking over a speaking reply stop it whatever the
@@ -578,13 +643,17 @@ class LiveDuplexSession(ReplyTiming):
         if kind == 'token':
             for held in pending.pop(message[1], ()):
                 self.talker.send(held)
+        if kind == 'finished' and self.playback_feedback:
+            message = (*message, True)
         self.talker.send(message)
 
     def _finish_reply(self, reason: str) -> list[dict]:
         reply, self.reply = self.reply, None
         if reply is None:
             return []
-        if reason == 'next_reply' and self.reply_overlap == 'queue' and reply['ids'] \
+        if 'playback_deadline' in reply:
+            reason = self._close_playback(reply, reason)
+        elif reason == 'next_reply' and self.reply_overlap == 'queue' and reply['ids'] \
                 and not self._user_spoke_since(reply.get('start_f', self.f)):
             # Not cut: the talker says the rest of its text, then the new reply. What the Thinker wrote is what
             # the user hears, so the new reply has no reason to say it again.
@@ -612,12 +681,16 @@ class LiveDuplexSession(ReplyTiming):
         events = []
         for item in self.talker.poll():
             current = self.reply is not None and item[1] == self.reply['rid']
+            if current and getattr(self, 'playback_feedback', False) and self._playback_event(item, events):
+                continue
             if item[0] == 'audio' and (current or item[1] in self.draining):
+                if current and self.reply.get('yield_sent'):
+                    continue
                 events.append({'type': 'audio', 'frame': item[2], 'pcm48k': item[3]})
             elif item[0] == 'done':
                 self.draining.discard(item[1])
                 if current:
-                    events += self._finish_reply(item[2])
+                    events += self._finish_reply('yield' if self.reply.get('yield_sent') else item[2])
         return events
 
     def _reject_tool_call(self, reason: str, tokens: int, boundary: Optional[int] = None) -> list[dict]:
@@ -708,13 +781,18 @@ class LiveDuplexSession(ReplyTiming):
             token = self.tok_pad
         reply = self.reply
         # Evaluate yield while the reply is speaking (without a Talker: until its text ends).
-        speaking = reply is not None and not reply.get('speech_pending', False) and (self.talker is not None or not reply['text_finished'])
+        speaking = (reply is not None and not reply.get('speech_pending') and not reply.get('playback_drained')
+                    and not reply.get('yield_sent') and (self.talker is not None or not reply['text_finished']))
         if self.trace is not None:
             self.trace[-1].update(speaking=speaking, rid=None if reply is None else reply['rid'])
         voice = self._user_run(f) if self.min_user_speech_frames > 0 else 0
         fires, score = advance_yield(self, yprob, speaking=speaking, consumed=consumed, user_run=voice)
         if self._talked_over(f, speaking and not consumed) and not fires:
             fires, score = True, 1.0
+        playback_only = fires and self._playback_only()
+        if fires and self.playback_feedback:
+            # A simultaneous header must not replace the reply before its audio is flushed.
+            token = self.tok_pad
         keep = 1. - score
         if token == self.tool_open and self.tool_open is not None and reply is not None and not reply['ids']:
             self._tell('next_patch', reply['rid'], f + 1 + self.speech_delay)
@@ -787,12 +865,9 @@ class LiveDuplexSession(ReplyTiming):
                 self._tell('next_patch', self.rid, f + 1 + self.speech_delay)
             events.append({'type': 'reply.started', 'frame': f})
         if fires:
-            self.replay = self._barge_frames(f, reply) or None
-            events.append({'type': 'yield', 'frame': f, 'prob': 1.0 - keep,
-                           'audio_source_frame':f,
-                           'deferred_frames':0})
-            self._stop_draining('yield')
-            self._tell('yield', reply['rid'])
+            self.replay = None if playback_only else self._barge_frames(f, reply) or None
+            events += self._interrupt_playback({'type': 'yield', 'frame': f, 'prob': 1.0 - keep,
+                                                'audio_source_frame': f, 'deferred_frames': 0})
         self._tell('frame', f, time.time())
         events += self._talker_events()
         if token == self.tool_open and self.tool_open is not None and not consumed:
@@ -824,7 +899,7 @@ class LiveDuplexSession(ReplyTiming):
                 if self.reply is not None and not self.reply['ids']:
                     self._tell('next_patch', self.reply['rid'], f + 1 + self.speech_delay)
         self.prev = pad_after_yield(token, fires, self.tok_pad)
-        self.consumed = fires
+        self.consumed = fires and not playback_only
         if device.type == 'cuda':
             torch.cuda.synchronize(device)
         self.frame_seconds.append(time.perf_counter() - tick)
