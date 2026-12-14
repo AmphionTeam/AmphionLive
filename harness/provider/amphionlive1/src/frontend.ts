@@ -394,7 +394,9 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
   }
 
   private playPcm(bytes: Buffer): void {
-    this.queuePcm(bytes.length, this.options.outputSampleRate ?? OUTPUT_SAMPLE_RATE);
+    const rate = this.options.outputSampleRate ?? OUTPUT_SAMPLE_RATE;
+    const delay = this.queuePcm(bytes.length, rate);
+    this.runtime.replyAudio(bytes, delay, rate);
     this.audio?.sendData({type: 'audio.play', audio: bytes.toString('base64')});
   }
 
@@ -407,10 +409,11 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
   }
 
   /** The sidecar reports no queue depth. Count PCM16 samples at the configured playout rate. */
-  private queuePcm(bytes: number, rate: number): void {
+  private queuePcm(bytes: number, rate: number): number {
     const now = performance.now();
     const start = this.queuedUntil > now ? this.queuedUntil : now + PLAYOUT_PRIME_MS;
     this.queuedUntil = start + (bytes * 500) / rate;
+    return start - now;
   }
 
   private timeToTail(): number {
@@ -476,6 +479,7 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
         }
         break;
       case 'reply.started':
+        this.runtime.replyStarted();
         clearTimeout(this.drainTimer);
         this.drain = undefined;
         this.replySamples = 0;
@@ -497,11 +501,13 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
         this.emit({type: 'output_transcript.added', transcript: frame.delta});
         break;
       case 'reply.done':
+        this.runtime.replyEnded(frame.reason === 'eos');
         clearTimeout(this.drainTimer);
         this.drain = undefined;
         this.endSpeech();
         break;
       case 'yield':
+        this.runtime.replyEnded(false);
         this.dropAudio = true;
         // A yield may cross our acknowledgement. Recheck the same text allowance.
         if (frame.audio_complete === true && this.timeToTail() <= 0)
@@ -628,6 +634,7 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
       return;
     }
     const delegationId = `amphionlive-delegation-${this.calls + 1}`;
+    this.runtime.newRequest();
     noteDelegation(this.ledger, kind, text, delegationId);
     this.heard = [];
     this.lastDelegation = {text, at: now};
