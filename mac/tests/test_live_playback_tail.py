@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import math
 import sys
 from contextlib import nullcontext
@@ -107,6 +108,76 @@ def test_no_player_feedback_preserves_immediate_completion(player):
     out = step(None, end=True, patch=bytes(7680))
     assert out.reply_finished and out.reply_text == "old" and out.reply_done_reason == "eos"
     assert session.draining_reply_id is None and session.thinker.active_reply is None
+
+
+@pytest.mark.parametrize("remaining,finished,played,late,decision,kept", [
+    (15360, True, True, False, "finishing_tail", True),   # exactly 320 ms at 48 kHz
+    (15361, True, True, False, "fired", False),
+    (15361, True, True, True, "fired", True),             # crossed during inference
+    (960, False, True, False, "fired", False),             # more synthesis is pending
+    (960, True, False, False, "fired", False),             # playback has not begun
+    (0, True, True, False, "playback_drained", False),
+])
+def test_live_finishes_only_short_terminal_audio(
+    player, monkeypatch, tmp_path, remaining, finished, played, late, decision, kept
+):
+    session, step = player
+    sd = Mock()
+    sd.InputStream.return_value = sd.OutputStream.return_value = nullcontext()
+    monkeypatch.setitem(sys.modules, "sounddevice", sd)
+    spec = importlib.util.spec_from_file_location("live_cli", MAC_DIR / "live.py")
+    live = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(live)
+    trace = tmp_path / "trace.jsonl"
+    monkeypatch.setattr(sys, "argv", ["live.py", "--no-aec", "--yield-trace", str(trace)])
+
+    def play(n):
+        out = np.empty((n, 1), dtype=np.float32)
+        sd.OutputStream.call_args.kwargs["callback"](out, n, None, None)
+        return out[:, 0]
+
+    def microphone():
+        block = np.zeros(320, dtype=np.float32)
+        yield from [block] * 4
+        if played:
+            assert np.all(play(960) == 0.5)
+        yield from [block] * 4
+        if decision == "finishing_tail":
+            yield from [block] * 8
+
+    mic = Mock()
+    mic.get.side_effect = microphone()
+    mic.qsize.return_value = 0
+    queues = iter([live.queue.Queue(), mic])
+    live.queue = SimpleNamespace(Queue=lambda **kw: next(queues))
+    engine = Mock()
+    engine.open_session.return_value = session
+    engine.spec.user_frame_lag = 1
+    monkeypatch.setattr(live, "AmphionLiveMLXEngine", lambda *args, **kwargs: engine)
+
+    def advance(_session, _frame, *, playback_pending):
+        if engine.step_float32_frame.call_count == 1:
+            patch = b"\x00\x40" * (remaining + (960 if played else 0))
+            return step(playback_pending, end=finished, patch=patch)
+        if engine.step_float32_frame.call_count == 3:
+            # A new reply starts while the last word of the old one is still playing.
+            assert not playback_pending
+            return step(playback_pending, new=True, patch=b"\x00\xc0" * 960)
+        if late:
+            assert np.all(play(960) == 0.5)
+        return step(playback_pending, peak=True)
+
+    engine.step_float32_frame.side_effect = advance
+    with pytest.raises(StopIteration):
+        live.main()
+    rows = [json.loads(line) for line in trace.read_text().splitlines()]
+    assert rows[1]["decision"] == decision
+    assert rows[1]["queued_before_ms"] == 1000 * remaining / 48000
+    if decision == "finishing_tail":
+        assert rows[3]["yield_fired"]  # only the new audio should be cleared
+    expected = remaining - (960 if late else 0) if kept else 0
+    output = play(expected + 1)
+    assert np.all(output[:expected] == 0.5) and output[-1] == 0
 
 
 @pytest.mark.parametrize("backend,reason,first_sample", [

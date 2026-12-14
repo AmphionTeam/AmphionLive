@@ -217,6 +217,7 @@ class AmphionLiveMLXEngine:
         pcm16_bytes: bytes,
         *,
         eos: bool = False,
+        playback_pending: bool | None = None,
     ) -> DuplexFrameOutput:
         if len(pcm16_bytes) == 0:
             pcm_f32: np.ndarray | None = None
@@ -224,7 +225,17 @@ class AmphionLiveMLXEngine:
             pcm_f32 = (
                 np.frombuffer(pcm16_bytes, dtype="<i2").astype(np.float32) / PCM16_AMPLITUDE_SCALE
             )
-        return self.step_float32_frame(session, pcm_f32, eos=eos)
+        return self.step_float32_frame(session, pcm_f32, eos=eos, playback_pending=playback_pending)
+
+    def finish_playback(self, session: DuplexSession, reply_id: int) -> tuple[int, str] | None:
+        """An acknowledgement can arrive between microphone frames, or after a replacement."""
+        if session.draining_reply_id != reply_id:
+            return None
+        session.draining_reply_id = None
+        active = session.thinker.active_reply
+        if active is None or active.reply_id != reply_id:
+            return None
+        return self.thinker.finish_spoken_reply(session.thinker)
 
     def step_float32_frame(
         self,
@@ -234,7 +245,7 @@ class AmphionLiveMLXEngine:
         eos: bool = False,
         playback_pending: bool | None = None,
     ) -> DuplexFrameOutput:
-        """Advance one 80 ms frame. Only a local player can report its remaining speaker queue."""
+        """Advance one 80 ms frame. Players with queue feedback can extend the interruption window."""
         t0 = time.perf_counter()
 
         if pcm_f32 is not None and pcm_f32.size > 0:

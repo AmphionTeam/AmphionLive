@@ -26,10 +26,12 @@ class YieldSnapshot:
     pending: bool
     queued_ms: float
     playback_drained: bool
+    finishing_tail: bool
 
     @classmethod
     def before_step(
-        cls, state: ThinkerSessionState, queued_ms: float, *, draining_reply_id: int | None = None
+        cls, state: ThinkerSessionState, queued_ms: float, *, draining_reply_id: int | None = None,
+        finishing_tail: bool = False,
     ) -> YieldSnapshot:
         reply = state.active_reply
         return cls(
@@ -42,6 +44,7 @@ class YieldSnapshot:
             state.yield_pending,
             queued_ms,
             reply is not None and reply.reply_id == draining_reply_id and queued_ms == 0,
+            finishing_tail,
         )
 
     def record(
@@ -65,6 +68,8 @@ class YieldSnapshot:
             decision = "no_encoder_frame"
         elif out.yield_fired:
             decision = "fired"
+        elif self.finishing_tail:
+            decision = "finishing_tail"
         elif self.playback_drained:
             # The engine closed this reply before evaluating the current frame.
             decision = "playback_drained"

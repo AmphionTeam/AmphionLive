@@ -4,7 +4,7 @@
 Matches the sophon-realtime/mac live.py UX:
 - Streams 16 kHz microphone audio in 80 ms frames through Perception -> Thinker -> Talker
 - Built-in WebRTC AEC3 echo cancellation so speakers work out-of-the-box (--no-aec for headsets)
-- Instant playback clear on model barge-in yield
+- Barge-in clears unfinished speech and lets a short final tail play out
 
 Usage:
   python mac/live.py --model-dir ~/.cache/amphionlive-mlx/mlx-v4.3-1.7b [--lang en|zh] [--voice ryan]
@@ -41,6 +41,8 @@ from amphionlive_mlx.spec import (
     PCM16_AMPLITUDE_SCALE,
 )
 from amphionlive_mlx.yield_diagnostics import YieldSnapshot
+
+FINISH_TAIL_SAMPLES = OUTPUT_SAMPLE_RATE_HZ * 320 // 1000  # two 160 ms Talker patches
 
 
 def main() -> None:
@@ -119,28 +121,33 @@ def main() -> None:
     ref_taps = firwin(96, 0.9 * INPUT_SAMPLE_RATE_HZ / 2, fs=OUTPUT_SAMPLE_RATE_HZ).astype(np.float32)
     ref_state = np.zeros(ref_taps.size - 1, dtype=np.float32)
     spk_buf: collections.deque[float] = collections.deque()
+    finishing: collections.deque[float] = collections.deque()
+    playback_started = False
     spk_lock = threading.Lock()
     zero_fill_samples = 0
     played_q: queue.Queue[np.ndarray] = queue.Queue(maxsize=500)
     mic_q: queue.Queue[np.ndarray] = queue.Queue(maxsize=500)
 
-    def enqueue_playback(pcm16_bytes: bytes | None) -> None:
-        with spk_lock:
-            if pcm16_bytes is None:
-                spk_buf.clear()
-                return
-            arr = np.frombuffer(pcm16_bytes, dtype="<i2").astype(np.float32) / PCM16_AMPLITUDE_SCALE
-            spk_buf.extend(arr.tolist())
+    def finish_short_tail() -> bool:
+        # Called under spk_lock only after the active Talker's final patch.
+        # A later interruption may clear the next reply without cutting this one.
+        if playback_started and 0 < len(spk_buf) <= FINISH_TAIL_SAMPLES:
+            finishing.extend(spk_buf)
+            spk_buf.clear()
+            return True
+        return False
 
     def out_cb(outdata: np.ndarray, frames: int, _t: object, _status: object) -> None:
-        nonlocal zero_fill_samples, ref_state
+        nonlocal zero_fill_samples, ref_state, playback_started
         with spk_lock:
-            n = min(frames, len(spk_buf))
+            n = min(frames, len(finishing) + len(spk_buf))
+            if n > len(finishing):
+                playback_started = True
             if args.yield_trace:
                 # Also includes intentional silence between replies.
                 zero_fill_samples += frames - n
             y = (
-                np.fromiter((spk_buf.popleft() for _ in range(n)), dtype=np.float32, count=n)
+                np.fromiter(((finishing or spk_buf).popleft() for _ in range(n)), dtype=np.float32, count=n)
                 if n
                 else np.zeros(0, dtype=np.float32)
             )
@@ -200,14 +207,19 @@ def main() -> None:
                 while mic_accum.size >= FRAME_SAMPLES:
                     frame = mic_accum[:FRAME_SAMPLES]
                     mic_accum = mic_accum[FRAME_SAMPLES:]
+                    active = session.thinker.active_reply
+                    draining = active is not None and active.reply_id == session.draining_reply_id
                     with spk_lock:
-                        queued_samples = len(spk_buf)
+                        queued_samples = len(finishing) + len(spk_buf)
+                        finishing_tail = draining and finish_short_tail()
+                        pending = bool(spk_buf)
                     if trace:
                         queued = 1000 * queued_samples / OUTPUT_SAMPLE_RATE_HZ
                         before = YieldSnapshot.before_step(
                             session.thinker, queued, draining_reply_id=session.draining_reply_id,
+                            finishing_tail=finishing_tail,
                         )
-                    out = engine.step_float32_frame(session, frame, playback_pending=queued_samples > 0)
+                    out = engine.step_float32_frame(session, frame, playback_pending=pending)
                     out.warn_undispatched_tools("mac/live.py")
                     if out.reply_started:
                         print("\nAssistant: ", end="", flush=True)
@@ -221,15 +233,23 @@ def main() -> None:
                         and out.previous_reply_done_reason == "next_reply"
                         and out.reply_started and not out.reply_finished
                     )
-                    if out.yield_fired or superseded:
-                        enqueue_playback(None)
+                    if out.yield_fired or out.reply_started:
+                        with spk_lock:
+                            if out.yield_fired or superseded:
+                                # The device may have crossed the cutoff during inference.
+                                if draining:
+                                    finish_short_tail()
+                                spk_buf.clear()
+                            playback_started = False
                     if out.yield_fired:
                         print(" [barge-in yield]", flush=True)
                     for patch in out.pcm_patches:
-                        enqueue_playback(patch)
+                        samples = np.frombuffer(patch, dtype="<i2").astype(np.float32) / PCM16_AMPLITUDE_SCALE
+                        with spk_lock:
+                            spk_buf.extend(samples.tolist())
                     if trace:
                         with spk_lock:
-                            queued = 1000 * len(spk_buf) / OUTPUT_SAMPLE_RATE_HZ
+                            queued = 1000 * (len(finishing) + len(spk_buf)) / OUTPUT_SAMPLE_RATE_HZ
                             zero_fill_ms = 1000 * zero_fill_samples / OUTPUT_SAMPLE_RATE_HZ
                             zero_fill_samples = 0
                         record = before.record(
