@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install the server in its own Python 3.12 environment, separate from Colab's kernel.
 set -euo pipefail
-cd "$(dirname "$0")/../../model_serving"
+cd "$(dirname "$0")/.."
 prefix=/content/amphionlive-env
 uv venv --allow-existing --python 3.12 --seed "$prefix"
 install=(uv pip install --python "$prefix/bin/python")

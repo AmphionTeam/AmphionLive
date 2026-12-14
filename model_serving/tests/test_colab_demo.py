@@ -1,4 +1,4 @@
-"""Check that a notebook and its serving profile agree before downloading weights."""
+"""Check the shared Colab launch profiles, browser modules and tool calls without downloading weights."""
 import io
 import json
 from pathlib import Path, PurePosixPath
@@ -12,7 +12,21 @@ from unittest.mock import Mock
 import pytest
 
 
-DEMO = Path(__file__).resolve().parents[2] / "examples" / "colab"
+ROOT = Path(__file__).resolve().parents[2]
+DEMO = ROOT / "model_serving" / "colab"
+
+
+def test_shared_notebook_links_match_across_entry_points():
+    links = {}
+    for entry in ("README.md", "README.zh-CN.md", "harness/hosts/web/index.html"):
+        rows = [line for line in (ROOT / entry).read_text().splitlines() if "colab.research.google.com/" in line]
+        assert len(rows) == 4
+        for size in ("0.6B", "1.7B", "4B", "9B"):
+            # The description after the link can compare the model with another size.
+            row, = [line for line in rows if size in line.partition("https://colab.research.google.com/")[0]]
+            url, = re.findall(r"https://colab[.]research[.]google[.]com/drive/[A-Za-z0-9_-]+", row)
+            assert links.setdefault(size, url) == url
+    assert len(set(links.values())) == 4
 
 
 def test_notebook_packs_the_preview_modules_and_their_local_imports(monkeypatch):
@@ -32,24 +46,15 @@ def test_notebook_packs_the_preview_modules_and_their_local_imports(monkeypatch)
             assert str(PurePosixPath(name).parent / dependency) in modules, (name, dependency)
 
 
-@pytest.mark.parametrize("size,memory,capability,quantized,slots,patches,precision", [
-    ("0.6B", 14913, "7.5", False, "2048", "32", "float16"),
-    ("1.7B", 14913, "7.5", False, "2048", "32", "float16"),
-    ("4B", 14913, "7.5", True, "2048", "32", "float16"),
-    ("4B", 22500, "8.9", False, "4096", "64", "bfloat16"),
-    ("9B", 40000, "8.0", False, "4096", "64", "bfloat16"),
+@pytest.mark.parametrize("size,fp16,quantized,slots,patches,precision", [
+    ("0.6B", True, False, "2048", "32", "float16"),
+    ("1.7B", True, False, "2048", "32", "float16"),
+    ("4B", True, True, "2048", "32", "float16"),
+    ("4B", False, False, "4096", "64", "bfloat16"),
+    ("9B", False, False, "4096", "64", "bfloat16"),
 ])
 def test_notebook_launches_a_single_local_voice_session(
-        size, memory, capability, quantized, slots, patches, precision, monkeypatch, tmp_path):
-    notebook = json.loads((DEMO / f"AmphionLive-{size}.ipynb").read_text())
-    preflight = next(cell for cell in notebook["cells"] if cell["cell_type"] == "code")
-    monkeypatch.setattr("shutil.which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: f"GPU,{capability},{memory}")
-    settings = {}
-    exec("".join(preflight["source"]), settings)
-    assert settings["quantize_thinker"] is quantized
-    assert settings["size"] == size
-
+        size, fp16, quantized, slots, patches, precision, monkeypatch, tmp_path):
     launch = runpy.run_path(str(DEMO / "server.py"))["launch"]
     process = Mock()
     process.poll.return_value = None
@@ -57,8 +62,9 @@ def test_notebook_launches_a_single_local_voice_session(
     monkeypatch.setattr(subprocess, "Popen", start)
     monkeypatch.setitem(launch.__globals__, "LOG", tmp_path / "server.log")
     monkeypatch.setitem(launch.__globals__, "urlopen", lambda *a, **kw: io.BytesIO(b'{"ready":true}'))
-    proc, port = launch(settings["size"], settings["fp16"], settings["quantize_thinker"])
+    proc, port = launch(size, fp16, quantized)
     assert proc is process
+    assert start.call_args.kwargs["cwd"] == DEMO.parent
     args = start.call_args.args[0]
     for flag, expected in [("--host", "127.0.0.1"), ("--port", str(port)),
                            ("--max-sessions", "1"), ("--max-slots", slots), ("--dit-patches", patches)]:
@@ -67,6 +73,7 @@ def test_notebook_launches_a_single_local_voice_session(
     assert start.call_args.kwargs["env"]["AMPHIONLIVE_THINKER_NF4"] == ("1" if quantized else "0")
     assert ("--no-memory-tool" in args) == (size != "9B")
     assert "--talker-llm-quantization" not in args
+
 
 @pytest.mark.parametrize("name,arguments,outcome,answer", [
     ("get_weather", {"city": "Tokyo"}, "done", "18 degrees"),
