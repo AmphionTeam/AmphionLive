@@ -36,6 +36,8 @@ def main() -> None:
     ap.add_argument("--output", default=None, help="Output assistant-only WAV path")
     ap.add_argument("--stereo", default=None, help="Output stereo duplex WAV path (L=user, R=assistant)")
     ap.add_argument("--mode", choices=("qa", "delegation"), default="qa")
+    ap.add_argument("--pair-listening", action="store_true",
+                    help="Process two available listening frames together on the 9B bundle")
     ap.add_argument("--lang", choices=("en", "zh"), default="en")
     ap.add_argument("--voice", default=DEFAULT_VOICE, help="Speaker voice (default: %(default)s)")
     ap.add_argument("--talker-backend", choices=("mlx-audio", "dots", "none"), default="mlx-audio")
@@ -60,6 +62,7 @@ def main() -> None:
         lead_trim_ms=args.lead_trim_ms,
         default_voice=args.voice,
         memory_tool=args.memory_tool,
+        pair_listening=args.pair_listening,
         mlx_audio_model=args.mlx_audio_model,
     )
     report = engine.run_wav_file(
@@ -73,6 +76,7 @@ def main() -> None:
         max_seconds=args.max_seconds,
     )
     report["load_timings_s"] = engine.load_timings_s
+    report["pair_listening"] = engine.pair_listening
     report["talker_backend"] = args.talker_backend
     report["ode_steps"] = args.ode_steps
     print(json.dumps(report, indent=2, ensure_ascii=False))

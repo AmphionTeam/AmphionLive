@@ -68,6 +68,35 @@ def run_burst(last_token: int, text: str, *, memory_disabled=False):
     return stage.step_frame(state, mx.zeros((1,))), state
 
 
+@pytest.mark.parametrize("scenario", ["verified", "mismatch", "budget", "invalid"])
+def test_verified_xml_keeps_tool_values_and_control_checks(scenario):
+    text = "<tool_call><function=delegate><parameter=text>look up the bus</parameter></function></tool_call>"
+    stage, state = burst_stage(TOOL_CLOSE, text)
+    state.delegate_drafts = ([6, 7], [8], [9])
+    state.max_tool_tokens = 3 if scenario == "budget" else 32
+    stage._verify_tool_draft = Mock(return_value=None)
+    if scenario in ("verified", "invalid"):
+        end = TOOL_CLOSE if scenario == "verified" else IM_START
+        stage._verify_tool_draft.side_effect = [[6, 7, BODY], [8, BODY], [9, end]]
+        stage.tokenizer.decode.side_effect = lambda ids, **kw: ".</" if len(ids) == 1 else text
+        logits = mx.eye(6)
+        stage._forward_last = Mock(side_effect=[(None, logits[TOOL_OPEN]), (None, logits[IM_END])])
+    refills = []
+    out = stage.step_frame(state, mx.zeros((1,)), on_tool_wait=lambda _: refills.append(
+        (stage._verify_tool_draft.call_count, stage._forward_last.call_count)))
+    if scenario == "mismatch":
+        assert refills[:2] == [(0, 1), (1, 1)]
+    if scenario == "invalid":
+        assert not out.tool_calls and out.tool_rejection.reason == "control_boundary"
+        assert state.pending_inserts
+    else:
+        assert len(out.tool_calls) == 1 and out.tool_calls[0].arguments["text"] == "look up the bus"
+    if scenario in ("verified", "invalid"):
+        assert [call.args[2] for call in stage._verify_tool_draft.call_args_list] == [[6, 7], [8], [9]]
+    else:
+        assert stage._verify_tool_draft.call_count == int(scenario == "mismatch")
+
+
 @pytest.mark.parametrize("first", [True, False])
 @pytest.mark.parametrize("mode, tools", [("qa", None), ("delegation", [])])
 def test_session_without_tools_continues_speaking(first, mode, tools):
@@ -257,6 +286,19 @@ def test_rejection_finishes_only_the_failed_message_and_reports_metadata(drainin
         assert events == [{"type": "reply.done", "frame": 23, "reason": "tool_rejected", "text": "Hi"}]
         assert state.active_reply is None
         assert session.talker["active_turn"] is older and not session.talker["waiting_replies"]
+
+
+def test_offline_backlog_counts_overruns_and_recovery(tmp_path):
+    wav = tmp_path / "input.wav"
+    sf.write(wav, np.zeros(4 * FRAME_SAMPLES, dtype=np.float32), INPUT_SAMPLE_RATE_HZ)
+    engine = Mock(output_sample_rate_hz=OUTPUT_SAMPLE_RATE_HZ)
+    engine.step_float32_frame.side_effect = [
+        DuplexFrameOutput(frame_index=i, total_ms=ms) for i, ms in enumerate([10, 150, 120, 20])
+    ]
+    report = AmphionLiveMLXEngine.run_wav_file(engine, wav, tail_silence_s=0)
+    assert report["estimated_peak_backlog_ms"] == 110
+    assert report["estimated_final_backlog_ms"] == 50
+    assert report["session_start_ms"] >= 0
 
 
 def test_valid_call_reaches_offline_report_without_warning(tmp_path, caplog):

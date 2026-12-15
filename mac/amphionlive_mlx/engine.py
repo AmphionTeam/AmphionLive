@@ -252,9 +252,11 @@ class AmphionLiveMLXEngine:
         talker_llm_bits: int | None = None,
         perception_bits: int | None = 8,
         memory_tool: bool | None = None,
+        pair_listening: bool = False,
     ) -> None:
         self.model_dir = Path(model_dir).expanduser().resolve()
         self.spec = AmphionLiveSpec.from_model_dir(self.model_dir)
+        self.pair_listening = pair_listening and self.spec.model_type in ("qwen3_5", "qwen3_5_text")
         self.talker_backend_kind: TalkerBackendKind = talker_backend
         self.ode_steps = int(ode_steps)
         self.default_voice = default_voice
@@ -326,7 +328,7 @@ class AmphionLiveMLXEngine:
         on_input: Callable[[DuplexSession, PerceptionFrameResult], None] | None = None,
     ) -> DuplexSession:
         resolved_voice = voice or self.default_voice
-        return DuplexSession(
+        session = DuplexSession(
             session_id=session_id,
             on_audio=on_audio,
             on_input=on_input,
@@ -347,6 +349,9 @@ class AmphionLiveMLXEngine:
             ),
             talker=self.talker.new_session(resolved_voice) if self.talker is not None else None,
         )
+        if self.pair_listening:
+            self.thinker.prepare_live(session.thinker)
+        return session
 
     def queue_text_insert(self, session: DuplexSession, role: str, text: str, *, respond: bool = False) -> None:
         self.thinker.queue_insert(session.thinker, role, text)
@@ -486,9 +491,12 @@ class AmphionLiveMLXEngine:
                     wait_for_text = True
                     return
 
+        # The encoder emits pairs. Never wait for new microphone samples to fill one.
+        ready = session.perception.ready_frames if getattr(self, "pair_listening", False) else None
         th_res: ThinkerFrameResult = self.thinker.step_frame(
             session.thinker,
             enc_frame,
+            next_encoder_frame=ready[0] if ready else None,
             block_rms=block_rms,
             speech_probability=speech_probability,
             is_listening_speech=is_listening,
@@ -690,6 +698,7 @@ class AmphionLiveMLXEngine:
         padded = np.pad(mono, (0, n_frames * FRAME_SAMPLES - len(mono)))
 
         mx.reset_peak_memory()
+        session_start = time.perf_counter()
         sess = self.open_session(
             session_id="offline-wav",
             mode=mode,
@@ -697,6 +706,7 @@ class AmphionLiveMLXEngine:
             voice=voice,
             decode_overrides=decode_overrides,
         )
+        session_start_ms = (time.perf_counter() - session_start) * 1000.0
 
         # Track frame-aligned output audio timeline at output_sample_rate_hz
         out_samples_per_frame = self.output_sample_rate_hz * FRAME_DURATION_MS // 1000
@@ -721,11 +731,16 @@ class AmphionLiveMLXEngine:
         total_backbone_s = 0.0
         total_audio_samples = 0
         total_talker_compute_s = 0.0
+        backlog_ms = peak_backlog_ms = 0.0
 
         t_run_start = time.perf_counter()
         for fi in range(n_frames):
             block = padded[fi * FRAME_SAMPLES : (fi + 1) * FRAME_SAMPLES]
             out = self.step_float32_frame(sess, block, eos=(fi == n_frames - 1))
+            # Simulate a paced input. Unused time before a slow frame cannot
+            # pay for its overrun, but later fast frames can clear the queue.
+            backlog_ms = max(0.0, backlog_ms + out.total_ms - FRAME_DURATION_MS)
+            peak_backlog_ms = max(peak_backlog_ms, backlog_ms)
             if fi >= 2:  # exclude initial system-prompt prefill + Metal warmup from steady-state avg
                 p_times.append(out.perception_ms)
                 th_times.append(out.thinker_ms)
@@ -824,6 +839,9 @@ class AmphionLiveMLXEngine:
             "input_duration_s": round(n_frames * FRAME_DURATION_MS / 1000.0, 2),
             "output_audio_s": round(audio_out_s, 2),
             "wall_s": round(wall_s, 2),
+            "session_start_ms": round(session_start_ms, 2),
+            "estimated_peak_backlog_ms": round(peak_backlog_ms, 2),
+            "estimated_final_backlog_ms": round(backlog_ms, 2),
             "perception_ms_per_frame": round(float(np.mean(p_times)) if p_times else 0.0, 2),
             "thinker_ms_per_frame": round(float(np.mean(th_times)) if th_times else 0.0, 2),
             "thinker_p95_ms": round(float(np.percentile(th_times, 95)) if th_times else 0.0, 2),

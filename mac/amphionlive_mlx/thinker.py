@@ -15,6 +15,7 @@ import re
 import time
 from collections import deque
 from collections.abc import Callable, Mapping, Sequence
+from copy import copy
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -24,7 +25,7 @@ import mlx.nn as nn
 import mlx_lm.utils as _mlx_lm_utils
 import numpy as np
 from mlx_lm import load as mlx_lm_load
-from mlx_lm.models.cache import make_prompt_cache
+from mlx_lm.models.cache import ArraysCache, KVCache, make_prompt_cache
 
 # Register Qwen3.5 text-only HF model_type -> mlx-lm's native hybrid GatedDeltaNet + Full Attn qwen3_5 model
 _mlx_lm_utils.MODEL_REMAPPING.setdefault("qwen3_5_text", "qwen3_5")
@@ -236,17 +237,21 @@ class UserChannelFusionMLX(nn.Module):
         if self.open_user_norm:
             self.text_rms = mx.zeros(())
 
-    def run_window(self, projected_frames: mx.array) -> mx.array:
+    def run_window(self, projected_frames: mx.array, *, history_len: int = 0) -> mx.array:
         b = projected_frames.shape[0]
-        pad_len = self.window_frames - 1
-        pad_prefix = mx.broadcast_to(
-            self.window_pad.astype(projected_frames.dtype)[None, None, :],
-            (b, pad_len, self.dim),
-        )
-        states = mx.concatenate([pad_prefix, projected_frames], axis=1)
+        # The layer lookbacks sum to window_frames - 1. Older prefix
+        # positions cannot reach any of the requested output frames.
+        pad_len = max(0, self.window_frames - 1 - history_len)
+        states = projected_frames
+        if pad_len:
+            pad_prefix = mx.broadcast_to(
+                self.window_pad.astype(projected_frames.dtype)[None, None, :],
+                (b, pad_len, self.dim),
+            )
+            states = mx.concatenate([pad_prefix, projected_frames], axis=1)
         for layer in self.window_transformer:
             states = layer(states)
-        return states[:, pad_len:, :]
+        return states[:, pad_len + history_len:, :]
 
     def __call__(
         self,
@@ -262,7 +267,7 @@ class UserChannelFusionMLX(nn.Module):
             window_out = self.run_window(projected)
         else:
             combined = mx.concatenate([history.astype(projected.dtype), projected], axis=1)
-            window_out = self.run_window(combined)[:, history.shape[1] :, :]
+            window_out = self.run_window(combined, history_len=history.shape[1])
         open_user = mx.where(closed_mask, mx.zeros_like(user_embeds), user_embeds)
         if self.open_user_norm:
             rms = mx.sqrt(
@@ -318,6 +323,8 @@ class CausalAudioYieldHeadMLX(nn.Module):
         self,
         encoder_frames: mx.array,
         audio_history: mx.array | None = None,
+        *,
+        extra_history: int = 0,
     ) -> tuple[mx.array, mx.array]:
         dtype = self.audio_proj[1].weight.dtype
         proj = self.audio_proj[1](self.audio_proj[0](encoder_frames.astype(dtype)))
@@ -330,7 +337,7 @@ class CausalAudioYieldHeadMLX(nn.Module):
             states = layer(states)
         frame_count = encoder_frames.shape[1]
         audio_ctx = states[:, -frame_count:, :]
-        keep = self.window_frames - 1
+        keep = self.window_frames - 1 + extra_history
         updated_hist = seq[:, -keep:, :] if keep > 0 else seq[:, :0, :]
         return audio_ctx, updated_hist
 
@@ -447,6 +454,7 @@ class DuplexHeadsMLX(nn.Module):
         is_text_frame: bool = False,
         readout: YieldReadoutMode = "null",
         null_logit_penalty: float = 0.0,
+        extra_history: int = 0,
     ) -> YieldReadoutResultMLX:
         if self.audio_yield_head is None:
             legacy = self.control_head(hidden_states.astype(self.control_head.weight.dtype))[
@@ -463,7 +471,9 @@ class DuplexHeadsMLX(nn.Module):
         exp_audio = encoder_frames
         for _ in range(squeeze_dims):
             exp_audio = exp_audio[None]
-        audio_ctx, updated_hist = self.audio_yield_head.encode_audio(exp_audio, audio_history)
+        audio_ctx, updated_hist = self.audio_yield_head.encode_audio(
+            exp_audio, audio_history, extra_history=extra_history,
+        )
         real_logits = self._score_legacy_and_residual(hidden_states, audio_ctx, squeeze_dims)
         if readout == "real" or not is_text_frame:
             return YieldReadoutResultMLX(
@@ -530,6 +540,30 @@ class ThinkerFrameResult:
 
 
 @dataclass
+class _ListeningPreview:
+    encoder_frame: mx.array
+    first: mx.array
+    user: mx.array
+    projection: mx.array
+    hidden: mx.array
+    logits: mx.array
+    cache: list[Any]
+    yield_prob: float | None = None
+    yield_history: mx.array | None = None
+
+
+def _fork_cache(cache: list[Any]) -> list[Any] | None:
+    """Qwen3.5 appends past the KV offset and replaces the recurrent state arrays."""
+    if not cache or any(type(layer) not in (KVCache, ArraysCache) for layer in cache):
+        return None
+    fork = [copy(layer) for layer in cache]
+    for layer in fork:
+        if isinstance(layer, ArraysCache):
+            layer.cache = list(layer.cache)
+    return fork
+
+
+@dataclass
 class ThinkerSessionState:
     """Mutable per-session KV cache, fusion/yield history, and duplex state machine."""
 
@@ -583,6 +617,8 @@ class ThinkerSessionState:
     )
     pending_barge_frames: list[mx.array] | None = None
     pending_replay_users: list[mx.array] | None = None
+    preview: _ListeningPreview | None = None
+    delegate_drafts: tuple[list[int], list[int], list[int]] | None = None
 
     def is_speech_at(self, block_index: int, *, over_reply: bool = False) -> bool:
         if not 0 <= block_index < len(self.block_listening):
@@ -816,15 +852,21 @@ class MLXThinkerStage:
         self, input_embeds: mx.array, cache: list[Any]
     ) -> tuple[mx.array, mx.array]:
         """Run Qwen3 / Qwen3.5 backbone on [1, T, H] embeddings; return (last_hidden [H], last_logits [V])."""
+        h, logits = self._forward_slots(input_embeds, cache, 1)
+        return h[0], logits[0]
+
+    def _forward_slots(
+        self, input_embeds: mx.array, cache: list[Any], count: int
+    ) -> tuple[mx.array, mx.array]:
         h = self.lm.model(None, cache=cache, input_embeddings=input_embeds.astype(self.embed_dtype))
-        last_h = h[:, -1:, :]
+        last_h = h[:, -count:, :]
         text_lm = getattr(self.lm, "language_model", self.lm)
         if text_lm.args.tie_word_embeddings:
             last_logits = self.lm.model.embed_tokens.as_linear(last_h)
         else:
             last_logits = text_lm.lm_head(last_h)
         mx.eval(last_h, last_logits)
-        return last_h[0, 0], last_logits[0, 0]
+        return last_h[0], last_logits[0]
 
     def _append_fusion_history(self, state: ThinkerSessionState, projected: mx.array) -> None:
         max_len = self.fusion_history_len
@@ -904,6 +946,50 @@ class MLXThinkerStage:
         state.pending_inserts.append(self.layout.message_token_ids(role, text))
         if role == "tool" and state.force_result_frames > 0 and text.startswith(("result done", "result failed")):
             state.result_wait_frames = 0
+
+    def _system_embeddings(self, state: ThinkerSessionState) -> mx.array:
+        text = self._embed_ids(state.system_ids).astype(self.heads.audio_proj.norm.weight.dtype)
+        fused, projected = self.heads.fusion(
+            text, mx.zeros_like(text), mx.zeros(text.shape[:2], dtype=mx.bool_), history=None,
+        )
+        self._append_fusion_history(state, projected)
+        return fused
+
+    def prepare_live(self, state: ThinkerSessionState) -> None:
+        """Finish prompt prefill before the microphone starts its 80 ms clock."""
+        if not state.position_count and state.system_ids:
+            prompt = self._system_embeddings(state)
+            hidden = self.lm.model(None, cache=state.kv_cache, input_embeddings=prompt.astype(self.embed_dtype))
+            mx.eval(hidden)
+            state.position_count = len(state.system_ids)
+        if any(t["function"]["name"] == "delegate" for t in state.system_tools or ()):
+            # Propose only known XML syntax. All parameter values are generated.
+            state.delegate_drafts = (
+                self.layout.encode_text("<function=delegate><parameter=text"),
+                self.layout.encode_text("parameter><parameter=kind>"),
+                self.layout.encode_text("</parameter></function>"),
+            )
+
+    def _verify_tool_draft(
+        self, state: ThinkerSessionState, token: int, draft: list[int]
+    ) -> list[int] | None:
+        """Commit a proposed XML fragment only if every greedy prediction agrees."""
+        cache = _fork_cache(state.kv_cache)
+        if cache is None:
+            return None
+        dtype = self.heads.audio_proj.norm.weight.dtype
+        text = self._embed_ids([token, *draft]).astype(dtype)
+        fused, projected = self.heads.fusion(
+            text, mx.zeros_like(text), mx.zeros(text.shape[:2], dtype=mx.bool_), history=state.fusion_history,
+        )
+        _, logits = self._forward_slots(fused, cache, len(draft) + 1)
+        predictions = mx.argmax(logits, axis=-1).tolist()
+        if predictions[:-1] != draft:
+            return None
+        state.kv_cache = cache
+        self._append_fusion_history(state, projected)
+        state.position_count += len(predictions)
+        return predictions
 
     def _fuse_decode_token(self, state: ThinkerSessionState, token_id: int) -> tuple[mx.array, float]:
         t0 = time.perf_counter()
@@ -993,6 +1079,7 @@ class MLXThinkerStage:
         has_talker: bool = False,
         eos: bool = False,
         on_tool_wait: Callable[[ThinkerFrameResult], None] | None = None,
+        next_encoder_frame: mx.array | None = None,
     ) -> ThinkerFrameResult:
         """Advance Thinker by one 80 ms frame (matching AmphionLiveThinkerAdapter + Runner)."""
         t_unit = time.perf_counter()
@@ -1037,17 +1124,22 @@ class MLXThinkerStage:
         yield_ms = 0.0
         tokens_generated = 0
 
+        preview, state.preview = state.preview, None
+        replayed = 0
+        if preview is not None:
+            if encoder_frame is preview.encoder_frame and not state.pending_inserts:
+                state.kv_cache = preview.cache
+            else:
+                # The first slot is already on the frame clock. Replay it
+                # in the same pass as the new input, before any text inserts.
+                prefill_blocks.append(preview.first)
+                replayed = 1
+                preview = None
+
         # 1) System prompt on first frame
         if state.position_count == 0:
             tf = time.perf_counter()
-            sys_emb = self._embed_ids(state.system_ids).astype(heads_dtype)
-            fused_sys, proj_sys = self.heads.fusion(
-                sys_emb,
-                mx.zeros_like(sys_emb),
-                mx.zeros((1, len(state.system_ids)), dtype=mx.bool_),
-                history=None,
-            )
-            self._append_fusion_history(state, proj_sys)
+            fused_sys = self._system_embeddings(state)
             fusion_ms += (time.perf_counter() - tf) * 1000.0
             prefill_blocks.append(fused_sys)
 
@@ -1078,39 +1170,61 @@ class MLXThinkerStage:
         if token_in == spec.im_end_token_id or consumed:
             state.is_open = False
 
-        if consumed:
-            slot_text = self.heads.yield_control_embedding(heads_dtype)[None, None, :]
-        else:
-            slot_text = self._embed_ids([token_in]).astype(heads_dtype)
-
-        tp = time.perf_counter()
+        # Perception already has both frames. Only predict a second closed
+        # slot during listening. All decisions still run on the input clock.
+        fork = None
+        if (next_encoder_frame is not None and preview is None and not prefill_blocks
+                and (state.active_reply is None or state.active_reply.text_finished)
+                and token_in == spec.pad_token_id
+                and not (consumed or state.is_open or state.in_header or eos)):
+            fork = _fork_cache(state.kv_cache)
         enc_1d = encoder_frame.reshape(-1).astype(mx.float32)
-        slot_user = self.heads.project_user(enc_1d[None])[None]  # [1, 1, H]
-        mx.eval(slot_user)
-        audio_proj_ms += (time.perf_counter() - tp) * 1000.0
-
-        tf = time.perf_counter()
-        fused_slot, proj_slot = self.heads.fusion(
-            slot_text,
-            slot_user,
-            mx.array([[is_closed_slot]], dtype=mx.bool_),
-            history=state.fusion_history,
-        )
-        self._append_fusion_history(state, proj_slot)
-        fusion_ms += (time.perf_counter() - tf) * 1000.0
-        prefill_blocks.append(fused_slot)
+        if preview is not None:
+            slot_user = preview.user
+            self._append_fusion_history(state, preview.projection)
+        else:
+            tp = time.perf_counter()
+            frames = enc_1d[None]
+            if fork is not None:
+                frames = mx.stack([enc_1d, next_encoder_frame.reshape(-1).astype(mx.float32)])
+            users = self.heads.project_user(frames)[None]
+            slot_user = users[:, :1]
+            mx.eval(users)
+            audio_proj_ms += (time.perf_counter() - tp) * 1000.0
+            tf = time.perf_counter()
+            if consumed:
+                slot_text = self.heads.yield_control_embedding(heads_dtype)[None, None, :]
+            else:
+                slot_text = self._embed_ids([token_in]).astype(heads_dtype)
+            fused_slot, proj_slot = self.heads.fusion(
+                slot_text, users, mx.array([[is_closed_slot]], dtype=mx.bool_), history=state.fusion_history,
+            )
+            self._append_fusion_history(state, proj_slot[:, :1])
+            fusion_ms += (time.perf_counter() - tf) * 1000.0
+            prefill_blocks.append(fused_slot)
 
         if state.replay_barge_in:
             state.recent_users.append((state.frame_index, slot_user, is_closed_slot))
 
-        step_embeds = (
-            prefill_blocks[0] if len(prefill_blocks) == 1 else mx.concatenate(prefill_blocks, axis=1)
-        )
-        state.position_count += int(step_embeds.shape[1])
-
         # 4) Backbone forward pass on current slot
         tb = time.perf_counter()
-        hidden_state, logits = self._forward_last(step_embeds, state.kv_cache)
+        if preview is not None:
+            hidden_state, logits = preview.hidden, preview.logits
+            state.position_count += 1
+        elif fork is not None:
+            hidden, scores = self._forward_slots(fused_slot, fork, 2)
+            hidden_state, logits = hidden[0], scores[0]
+            state.preview = _ListeningPreview(
+                next_encoder_frame, fused_slot[:, :1], users[:, 1:], proj_slot[:, 1:],
+                hidden[1], scores[1], fork,
+            )
+            state.position_count += 1
+        else:
+            step_embeds = (
+                prefill_blocks[0] if len(prefill_blocks) == 1 else mx.concatenate(prefill_blocks, axis=1)
+            )
+            state.position_count += int(step_embeds.shape[1]) - replayed
+            hidden_state, logits = self._forward_last(step_embeds, state.kv_cache)
         backbone_ms += (time.perf_counter() - tb) * 1000.0
         tokens_generated += 1
 
@@ -1159,20 +1273,34 @@ class MLXThinkerStage:
         )
         if force_start:
             token_id = spec.im_start_token_id
-
         ty = time.perf_counter()
-        yield_res = self.heads.readout_yield_logits(
-            hidden_state,
-            enc_1d,
-            audio_history=state.yield_audio_history,
-            is_text_frame=(not is_closed_slot),
-            readout=state.decode_preset.yield_readout,
-            null_logit_penalty=state.yield_null_logit_penalty,
-        )
-        mx.eval(yield_res.selected_logits)
+        if preview is not None:
+            assert preview.yield_prob is not None
+            yield_prob = preview.yield_prob
+            state.yield_audio_history = preview.yield_history
+        elif state.preview is not None:
+            # Closed-slot scores are causal. Retain one extra projected frame
+            # to form both history windows, advancing just one on this step.
+            pair = self.heads.readout_yield_logits(
+                hidden, frames, audio_history=state.yield_audio_history, extra_history=1,
+            )
+            yield_prob, state.preview.yield_prob = mx.sigmoid(pair.selected_logits).tolist()
+            if pair.audio_history is not None:
+                keep = self.heads.audio_yield_head.window_frames - 1
+                state.yield_audio_history = pair.audio_history[:, :-1]
+                state.preview.yield_history = pair.audio_history[:, -keep:] if keep else pair.audio_history[:, :0]
+        else:
+            yield_res = self.heads.readout_yield_logits(
+                hidden_state,
+                enc_1d,
+                audio_history=state.yield_audio_history,
+                is_text_frame=(not is_closed_slot),
+                readout=state.decode_preset.yield_readout,
+                null_logit_penalty=state.yield_null_logit_penalty,
+            )
+            state.yield_audio_history = yield_res.audio_history
+            yield_prob = float(mx.sigmoid(yield_res.selected_logits).item())
         yield_ms += (time.perf_counter() - ty) * 1000.0
-        state.yield_audio_history = yield_res.audio_history
-        yield_prob = float(mx.sigmoid(yield_res.selected_logits).item())
         res.yield_prob = yield_prob
 
         if consumed:
@@ -1207,6 +1335,18 @@ class MLXThinkerStage:
             # (matching model_serving/amphionlive1/batched_engine.py).
             token_id = spec.pad_token_id
 
+        header_prefix = []
+        if state.preview is not None and token_id != spec.pad_token_id:
+            # A new reply replaces the predicted second slot. Prepend the
+            # accepted first embedding to the header without counting it twice.
+            if token_id == spec.im_start_token_id and self.header_tail:
+                header_prefix.append(state.preview.first)
+            else:
+                tb = time.perf_counter()
+                self._forward_last(state.preview.first, state.kv_cache)
+                backbone_ms += (time.perf_counter() - tb) * 1000.0
+            state.preview = None
+
         if (
             state.active_reply is not None
             and not state.active_reply.text_finished
@@ -1234,6 +1374,8 @@ class MLXThinkerStage:
             nonlocal fusion_ms, backbone_ms, tokens_generated
             tool_tokens = [start_tok]
             next_in = start_tok
+            drafts = state.delegate_drafts
+            part = 0
             forbidden = {
                 spec.pad_token_id: "pad",
                 spec.im_start_token_id: "im_start",
@@ -1270,18 +1412,38 @@ class MLXThinkerStage:
                     state.active_reply = None
                 self._finalize_transition(res, state, spec.pad_token_id, force_start)
 
-            while True:
-                # A tool can take many model steps within this one input frame.
-                # Give already committed speech a chance to reach the player.
+            def refill_audio() -> None:
+                # Give already committed speech a chance between GPU passes.
                 if on_tool_wait is not None and not res.reply_started and not res.previous_reply_finished:
                     on_tool_wait(res)
-                emb, fms = self._fuse_decode_token(state, next_in)
-                fusion_ms += fms
-                tb2 = time.perf_counter()
-                _, lg2 = self._forward_last(emb, state.kv_cache)
-                backbone_ms += (time.perf_counter() - tb2) * 1000.0
-                tokens_generated += 1
-                ntok = int(mx.argmax(lg2).item())
+
+            while True:
+                refill_audio()
+                verified = None
+                if drafts and (part != 1 or self._decode_text([next_in]).endswith("</")):
+                    draft = drafts[part]
+                    if (draft and len(tool_tokens) + len(draft) < state.max_tool_tokens
+                            and not any(t in forbidden or t == spec.tool_close_token_id for t in draft)):
+                        tb2 = time.perf_counter()
+                        verified = self._verify_tool_draft(state, next_in, draft)
+                        backbone_ms += (time.perf_counter() - tb2) * 1000.0
+                        if verified is None:
+                            refill_audio()
+                    part += 1
+                    if verified is None or part == len(drafts):
+                        drafts = None
+                if verified is None:
+                    emb, fms = self._fuse_decode_token(state, next_in)
+                    fusion_ms += fms
+                    tb2 = time.perf_counter()
+                    _, lg2 = self._forward_last(emb, state.kv_cache)
+                    backbone_ms += (time.perf_counter() - tb2) * 1000.0
+                    tokens_generated += 1
+                    ntok = int(mx.argmax(lg2).item())
+                else:
+                    tokens_generated += len(verified)
+                    tool_tokens.extend(verified[:-1])
+                    ntok = verified[-1]
                 if ntok in forbidden:
                     reject("control_boundary", forbidden[ntok])
                     return
@@ -1331,7 +1493,7 @@ class MLXThinkerStage:
             header = [spec.im_start_token_id, *self.header_tail]
             if not self.decision_with_word:
                 header.pop()  # the last token becomes the next frame's input
-            embeddings = []
+            embeddings = header_prefix
             for known in header:
                 emb, fms = self._fuse_decode_token(state, known)
                 fusion_ms += fms

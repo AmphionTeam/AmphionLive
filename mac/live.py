@@ -55,6 +55,8 @@ def main() -> None:
         ),
     )
     ap.add_argument("--mode", choices=("qa", "delegation"), default="qa")
+    ap.add_argument("--pair-listening", action="store_true",
+                    help="Process two available listening frames together on the 9B bundle")
     ap.add_argument("--memory-tool", action=argparse.BooleanOptionalAction, default=None,
                     help="Enable saved notes and edits, or omit the tool with --no-memory-tool (training default: definition only)")
     ap.add_argument("--lang", choices=("en", "zh"), default="en")
@@ -99,6 +101,7 @@ def main() -> None:
     engine = AmphionLiveMLXEngine(
         args.model_dir,
         talker_backend=args.talker_backend,  # type: ignore[arg-type]
+        pair_listening=args.pair_listening,
         ode_steps=args.ode_steps,
         default_voice=args.voice,
         memory_tool=args.memory_tool,

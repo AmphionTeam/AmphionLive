@@ -651,6 +651,8 @@ def main() -> None:
     )
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--pair-listening", action="store_true",
+                    help="Process two available listening frames together on the 9B bundle")
     ap.add_argument("--talker-backend", choices=("mlx-audio", "dots", "none"), default="mlx-audio")
     ap.add_argument("--ode-steps", type=int, default=4)
     ap.add_argument("--voice", default=DEFAULT_VOICE, help="Speaker voice (default: %(default)s)")
@@ -668,6 +670,7 @@ def main() -> None:
         AmphionLiveMLXEngine,
         args.model_dir,
         talker_backend=args.talker_backend,  # type: ignore[arg-type]
+        pair_listening=args.pair_listening,
         ode_steps=args.ode_steps,
         default_voice=args.voice,
         memory_tool=args.memory_tool,

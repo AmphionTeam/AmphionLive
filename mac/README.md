@@ -103,6 +103,23 @@ To use the official web client with the local server:
 node harness/hosts/web/serve.mjs --port 8790 --model ws://127.0.0.1:8080/ws/amphionlive
 ```
 
+### Reducing 9B microphone lag
+
+Try `--pair-listening` with the 9B MLX bundle on a bandwidth-limited Mac. For example, with `MODEL_DIR` set to the downloaded 9B bundle, run either command below.
+
+```bash
+python mac/live.py --model-dir "$MODEL_DIR" --pair-listening --talker-backend mlx-audio
+PYTHONPATH=mac python -m amphionlive_mlx.server --model-dir "$MODEL_DIR" --pair-listening --port 8080
+```
+
+This option moves the system prompt into session startup. The encoder already supplies two 80 ms frames together. When the model is listening, including while a finished answer is playing, it can process the two frames in one pass. It commits the second prediction only when the next frame arrives and the conversation is still consistent. A new reply or intervening text invalidates the prediction. Speech detection and interruption decisions still run every 80 ms.
+
+The same option checks predictable parts of a delegation's XML in groups. The model generates the argument values. If any proposed token differs from the model's greedy choice, decoding resumes one token at a time. Grouped operations can change floating-point rounding. Recheck borderline turn decisions when comparing runs.
+
+For an offline comparison, run `mac/run_wav.py` twice with the same input and enough tail silence for the answer to finish. Add `--pair-listening` on the second run. Compare `session_start_ms` separately from `wall_s`. The estimated peak and final backlog in milliseconds assume an input every 80 ms and exclude setup. Offline rendering follows the input clock and does not simulate a live player.
+
+For a live comparison, give `mac/live.py` a separate `--yield-trace` file for each run. Compare total `compute_ms` over consecutive pairs against 160 ms and watch `mic_backlog_ms` across a full exchange. A long tool call or simultaneous text and audio generation can still delay microphone processing.
+
 ### Live sessions
 
 The Mac server accepts one call at a time across `/ws/amphionlive` and `/v1/realtime`. A second call receives an error and WebSocket close code 1013. Retry after the first call ends.
