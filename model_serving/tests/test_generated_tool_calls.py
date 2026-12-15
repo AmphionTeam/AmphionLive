@@ -36,7 +36,7 @@ def session(monkeypatch, predictions, tool_text, *, frames, mode='delegation'):
                             call_after_reply=True, user_lag=1, project_user=lambda frame: frame,
                             tool_call_ids=(TOOL_OPEN, TOOL_CLOSE),
                             mimo_tokenizer=SimpleNamespace(decode=lambda *_, **__: tool_text))
-    layout = SimpleNamespace(header_ids=[IM_START, HEADER], delegate_mode='steer',
+    layout = SimpleNamespace(header_ids=[IM_START, HEADER],
                              tool_block=lambda enabled: [{'function': {'name': 'delegate'}}] if enabled else None,
                              message_ids=Mock(return_value=[TOOL_RESULT]))
     forwarded = []
@@ -181,7 +181,6 @@ def test_default_memory_is_silent_and_preserves_decode(monkeypatch, caplog, op, 
     assert forwarded == [SYSTEM, PAD, IM_START, HEADER, TOOL_OPEN, BODY, TOOL_CLOSE]
     assert live.prev == IM_END and not caplog.records
     live.layout.message_ids.assert_not_called()
-    assert engine.checked_session_call(text, live.layout, True, interleaved=True) is None
 
 
 @pytest.mark.parametrize('profile', ['training', '9b_reproduction', '9b_deployment', '9b_override'])
@@ -272,24 +271,28 @@ def test_server_logs_do_not_duplicate_rejections_or_expose_memory(capsys, event)
         assert 'private' not in logs and '12345' not in logs
 
 
-@pytest.mark.parametrize('profile', ['9b_deployment', '9b_reproduction', 'training', 'reproduction'])
+@pytest.mark.parametrize('profile', [None, '9b_deployment', '9b_reproduction', 'training', 'reproduction'])
 @pytest.mark.parametrize('interleaved', [False, True])
-def test_generated_kind_does_not_select_the_9b_route(profile, interleaved):
+def test_delegate_always_steers_and_preserves_generated_kind(monkeypatch, profile, interleaved):
     text = VALID_CALL.replace('</function>', '<parameter=kind>cancel</parameter></function>')
-    layout = SimpleNamespace(prompt_profile=profile, delegate_mode=None if profile == 'training' else 'steer')
-    call = engine.checked_session_call(text, layout, True, interleaved=interleaved)
-    assert call['arguments'] == {'text': 'sort the list', 'kind': 'cancel'}
-    typed = profile == 'training' or (interleaved and profile == 'reproduction')
-    assert call.get('delegate_mode') == (None if typed else 'steer')
+    live, _ = session(monkeypatch, [IM_START, TOOL_OPEN, BODY, TOOL_CLOSE, IM_END], text, frames=1)
+    live.layout.prompt_profile = profile
+    if interleaved:
+        live.model.interleave = {'text_tokens': 6, 'audio_frames': 12}
+        live.model.delay = 1
+        monkeypatch.setattr(interleave, 'yield_logits', lambda *args: torch.tensor(-20.0))
+    call, = [e for e in live.push_audio(torch.zeros(1280)) if e['type'] == 'tool_call']
+    assert call['text'] == text and call['arguments'] == {'text': 'sort the list', 'kind': 'cancel'}
+    assert call['delegate_mode'] == 'steer'
 
 
-@pytest.mark.parametrize('interleaved', [False, True])
 @pytest.mark.parametrize('profile', ['training', '9b_reproduction', '9b_deployment', '9b_override'])
-def test_trained_schema_will_not_dispatch_an_excluded_memory_call(interleaved, profile):
+def test_trained_schema_will_not_dispatch_an_excluded_memory_call(profile):
     text = '<tool_call><function=memory><parameter=op>add</parameter><parameter=text>test</parameter></function></tool_call>'
-    layout = SimpleNamespace(prompt_profile=profile, memory_disabled=False, delegate_mode=None, tool_block=lambda tools: tools)
+    layout = SimpleNamespace(prompt_profile=profile, memory_disabled=False, tool_block=lambda tools: tools)
     with pytest.raises(engine.InvalidGeneratedToolCall) as err:
-        engine.checked_session_call(text, layout, [{'function': {'name': 'delegate'}}], interleaved=interleaved)
+        engine.checked_session_call(text, layout, [{'function': {'name': 'delegate'}}])
     assert err.value.reason == 'tool_unavailable'
     memory = [{'function': {'name': 'memory'}}]
-    assert engine.checked_session_call(text, layout, memory, interleaved=interleaved)['name'] == 'memory'
+    assert engine.checked_session_call(text, layout, memory) == {
+        'name': 'memory', 'arguments': {'op': 'add', 'text': 'test'}}

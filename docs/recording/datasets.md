@@ -220,7 +220,7 @@ messages, built the same way in every host (`buildVoiceSample`):
 | --- | --- |
 | `system` messages | The voice instructions, then each initial context item, then `Saved memories:` with one `- ` line per memory when the frontend has a memory tool and memories exist |
 | `user` and `assistant` messages | Both sides' speech, ordered by when each turn started (Codex CLI keeps the log's order) |
-| A delegation | An assistant call to the `delegate` tool with arguments `{text}`, then a `tool` message. Context for that delegation, prefixed `[BACKEND] `, is appended to that `tool` message until the next spoken turn; later context becomes a `system` message. The delegation mode the voice model chose (such as steer or interrupt, or AmphionLive-1.0's `task`, `interrupt`, `cancel`) is not in the voice log |
+| A delegation | An assistant call to the `delegate` tool with arguments `{text}`, then a `tool` message. Context for that delegation, prefixed `[BACKEND] `, is appended to that `tool` message until the next spoken turn. Later context becomes a `system` message. The voice log omits the routing mode and any model-generated `kind` |
 | A memory edit | An assistant call to the `memory` tool with `{op, text}` (`add` or `remove`) and no `tool` message, as the model was trained |
 | `tools` | `delegate`, plus `memory` when the frontend has a memory tool |
 

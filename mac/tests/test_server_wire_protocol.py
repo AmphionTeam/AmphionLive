@@ -415,23 +415,22 @@ def test_openai_realtime_ws_wire_protocol(caplog) -> None:
         assert json.loads(ws.receive_text())["type"] == "input_audio_buffer.committed"
 
 
-def test_websocket_preserves_steer_and_typed_delegations():
+def test_websocket_steers_and_preserves_generated_kind():
     stub = _StubEngine()
-    for mode in ("steer", None):
-        call = ParsedToolCall(name="delegate", arguments={"kind": "cancel", "text": "Stop the task."},
-                              text="<raw>", delegate_mode=mode)
-        stub.step_pcm16_frame = lambda *a, **kw: DuplexFrameOutput(frame_index=0, tool_calls=[call])
-        with TestClient(create_app(stub)).websocket_connect("/ws/amphionlive") as ws:
-            ws.send_json({"type": "session.start", "mode": "delegation"})
-            assert ws.receive_json()["type"] == "session.ready"
-            ws.send_bytes(bytes(FRAME_SAMPLES * 2))
-            assert ws.receive_json() == {"type": "tool_call", "frame": 0, **call.to_payload_dict()}
+    call = ParsedToolCall(name="delegate", arguments={"kind": "cancel", "text": "Stop the task."}, text="<raw>")
+    stub.step_pcm16_frame = lambda *a, **kw: DuplexFrameOutput(frame_index=0, tool_calls=[call])
+    with TestClient(create_app(stub)).websocket_connect("/ws/amphionlive") as ws:
+        ws.send_json({"type": "session.start", "mode": "delegation"})
+        assert ws.receive_json()["type"] == "session.ready"
+        ws.send_bytes(bytes(FRAME_SAMPLES * 2))
+        assert ws.receive_json() == {"type": "tool_call", "frame": 0, "name": "delegate",
+                                     "arguments": call.arguments, "text": call.text, "delegate_mode": "steer"}
 
 
 def test_mlx_keeps_model_task_text_even_if_client_requests_delegation_asr():
     stub = _StubEngine()
     call = ParsedToolCall(name="delegate", arguments={"kind": "task", "text": "Check order W4802."},
-                          text="<raw>", delegate_mode="steer")
+                          text="<raw>")
     stub.step_pcm16_frame = lambda *a, **kw: DuplexFrameOutput(frame_index=0, tool_calls=[call])
     with TestClient(create_app(stub)).websocket_connect("/ws/amphionlive") as ws:
         ws.send_json({"type": "session.start", "mode": "delegation", "delegation_asr": True})
@@ -452,6 +451,7 @@ def test_memory_note_reaches_the_client_without_appearing_in_diagnostics(caplog)
             ws.send_bytes(bytes(FRAME_SAMPLES * 2))
             event = ws.receive_json()
             assert event["arguments"] == call.arguments and event["text"] == call.text
+            assert "delegate_mode" not in event
     assert "memory" in caplog.text and "private note" not in caplog.text
 
 

@@ -58,7 +58,6 @@ def test_training_sessions_share_prompts_and_ordered_tool_definitions(tmp_path, 
     assert native.prompt_profile == mac.native_layout.prompt_profile == "training"
     raw = [{"type": "function", "function": tool} for tool in V51["tool_schemas"]]
     assert native.frontend_tools == mac.frontend_tools == raw
-    assert native.delegate_mode is mac.delegate_mode is None
     assert raw[0]["function"]["parameters"]["required"] == ["text", "kind"]
     zh = json.loads((ROOT / 'model_serving/config/prompts/mlx/system_prompts_zh.json').read_text())
 
@@ -121,13 +120,12 @@ def test_explicit_memory_flag_and_training_schema_are_independent(tmp_path, memo
 
 @pytest.mark.parametrize("mlx_type", ["qwen3_5_text", "qwen3_5"])
 @pytest.mark.parametrize("memory", [None, False, True])
-def test_9b_keeps_localized_text_and_steer_with_trained_delegate(tmp_path, mlx_type, memory):
+def test_9b_keeps_localized_text_with_trained_delegate(tmp_path, mlx_type, memory):
     (tmp_path / "system_prompts_zh.json").write_text(json.dumps({
         V51["qa_system_prompt"]: "qa-zh", V51["qa_unified_system_prompt"]: "tools-zh",
     }))
     native, mac = configs(tmp_path, "9b", memory, mlx_type=mlx_type)
     assert native.prompt_profile == mac.native_layout.prompt_profile == "9b_reproduction"
-    assert native.delegate_mode == mac.delegate_mode == "steer"
     assert mac.native_layout.memory_disabled is (memory is not True)
     assert mac.system_text("delegation", language="zh") == "legacy-zh"
     assert mac.system_text("delegation") == "legacy"
@@ -166,11 +164,10 @@ def test_9b_mlx_qa_assistant_keeps_localized_bundle_text_without_tools(tmp_path,
     assert text == "assistant-zh" + ("\n\nSaved memories:\n- private note" if memory else "")
 
 
-def test_9b_steers_without_optional_override_and_accepts_mlx_manifest_alias(tmp_path):
+def test_9b_keeps_trained_schema_without_optional_override_and_accepts_mlx_manifest_alias(tmp_path):
     contract = {key: value for key, value in V51.items() if key != 'delegate_tool_override'}
     native, mac = configs(tmp_path, "9b", mlx_type="qwen3_5", manifest_type="qwen3_5", contract=contract)
     deployment = MimoSessionLayout(Tokenizer(), contract, prompt_profile='9b_deployment')
-    assert native.delegate_mode == mac.delegate_mode == deployment.delegate_mode == "steer"
     assert native.frontend_tools == mac.frontend_tools == deployment.frontend_tools
 
 

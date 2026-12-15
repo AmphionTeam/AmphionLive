@@ -30,7 +30,7 @@ function defaultFetch(url: string, init: JevInit): Promise<Response> {
 }
 
 /**
- * One JEV question for a kindless delegation. Absent unless
+ * One JEV question for a delegation during an active task. Absent unless
  * `AMPHIONLIVE_DECISION_TRANSPORT=jev` and a key is set. The key is read from the
  * environment AmphionLive already merges, including `~/.config/amphionlive/.env`.
  * A missing key, a timeout, or a low-confidence answer leaves the rules in charge.

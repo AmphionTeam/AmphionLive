@@ -212,9 +212,7 @@ class MimoSessionLayout:
         self.training_prompts = (training_prompts if prompt_profile is None
                                  else prompt_profile in ('training', 'reproduction', '9b_reproduction'))
         self.prompt_profile = prompt_profile
-        training = prompt_profile == 'training'
-        # The 9B profiles use the trained delegate schema but retain steer routing.
-        trained_schema = training or prompt_profile in NINE_B_PROFILES
+        trained_schema = prompt_profile in ('training', *NINE_B_PROFILES)
         # The default training block includes the definition for format parity only.
         # Saved notes and memory operations require an explicit opt-in.
         self.memory_disabled = trained_schema and memory_tool is not True
@@ -223,8 +221,6 @@ class MimoSessionLayout:
             tool for tool in _frontend_tools(self.contract, for_context=not trained_schema)
             if memory_tool or self.default_training_memory or tool['function']['name'] != 'memory'
         ]
-        steer = prompt_profile in NINE_B_PROFILES or (not training and self.contract.get('delegate_tool_override'))
-        self.delegate_mode = 'steer' if steer else None
         rendered = tokenizer.apply_chat_template(
             [{'role': 'user', 'content': 'U'}, {'role': 'assistant', 'content': 'A'}],
             tokenize=False, enable_thinking=False)

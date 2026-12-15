@@ -213,10 +213,11 @@ the [frame protocol](#the-frame-protocol).
   whole start 40 s, so a cold server that needs longer fails the start.
 - Sends `authorization: Bearer <key>` only when a key resolves.
 - Maps `delegate` calls to `delegation.created` and `memory` calls to `memory.requested`.
-  The `training` profile preserves an explicit `kind` (`task`, `interrupt` or `cancel`).
-  The 9B profiles prompt for the same arguments and mark calls with `delegate_mode: steer`.
-  Calls without a `kind` or marked `delegate_mode: steer` use the routing rules and
-  optional decider. The default route steers the current task or opens one.
+  All four model sizes use the same route, including calls from older servers that omit
+  `delegate_mode`. The frontend accepts `task`, `interrupt`, `cancel` or an omitted `kind`
+  and ignores it when routing. By default, a call steers the running task or opens one.
+  An [optional decider](../user-guide/voice-frontends.md#amphionlive-10) can change
+  the route while a task runs.
   When the native GPU server marks a task with `delegate_text_source: "qwen_asr"`, the frontend
   keeps `arguments.text` even if the streaming caption contains a different identifier.
   The client drops a repeat of the last delegation
@@ -301,7 +302,7 @@ sends and reads (`AmphionLiveClientFrame`, `AmphionLiveServerFrame`).
 | server to client | `audio.end` | After the final PCM, send the reply `id`, its PCM `samples` from the first sound and the text-based allowance `finish_samples` |
 | client to server | `playback.drained` | Echo the string `id` once the player is empty or has reached the protected ending |
 | server to client | `yield` | `frame`, `prob`. Drop interrupted speech. With `audio_complete: true`, recheck whether a short ending can finish |
-| server to client | `tool_call` | `frame`, `text` (the raw call), `name` (`delegate`, `memory` or null), `arguments` (strings), optional `delegate_text_source` ([Qwen ASR](../../model_serving/README.md#qwen-asr-for-spoken-delegation-text)) |
+| server to client | `tool_call` | `frame`, `text` (the raw call), `name` (`delegate`, `memory` or null), `arguments` (strings), `delegate_mode: steer` on `delegate`, optional `delegate_text_source` ([Qwen ASR](../../model_serving/README.md#qwen-asr-for-spoken-delegation-text)) |
 | server to client | `stats` | `frame`, `backlog_frames`, `input_lag_ms` (optional), `frame_ms_p50`, `frame_ms_max` |
 | server to client | `input.read` | `role`, `frame`; the client ignores it |
 | client to server | `session.end` | Sent on close |
@@ -519,8 +520,8 @@ What core relies on beyond the types:
   `input_transcript.added` and `turn.done`. A model that sends none must silence the speaker
   itself on a barge-in (`audio.setSpeakerSuppressed`), as AmphionLive-1.0 does.
 - **Delegation modes.** A model that follows the cloud prompt sends `new`, `steer`,
-  `interrupt`, `control` or no mode; one that only passes the user's words sends `task`,
-  `interrupt` or `cancel` ([routing](voice-interaction.md#routing-in-handledelegation)).
+  `interrupt`, `control` or no mode. AmphionLive-1.0 sends a literal `steer` by default
+  ([routing](voice-interaction.md#routing-in-handledelegation)).
 - **Closing.** Emit `closed` once when the server ends the session, never from `close()`.
 - **Pausing.** Without `setInputPaused`, a closed microphone gate only stops capture; a
   server whose clock runs on input audio needs silence instead, as AmphionLive-1.0 sends.

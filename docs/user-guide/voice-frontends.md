@@ -202,12 +202,13 @@ Pi, Claude Code, Codex CLI and DSH use delegation even if your config still says
 `amphionlive-1-qa`. For voice-only Q&A, open the [browser client](../get-started/hosts/web.md#run-it).
 The native server needs no API key.
 
-A V5.1 checkpoint delegates with text only, and each call goes to the agent as a literal
-steer: it continues the running task, or opens one when nothing runs. A stop phrase or an
-unrelated request is steered too, and the agent reads it. To have such a call stop or
-replace the running task, or drop a sentence meant for someone else in the room, add a
-decider in `~/.config/amphionlive/.env` (mode `600`, not the JSON config), for example an
-open model served with vLLM:
+All four model sizes delegate the same way. By default, a request continues the running
+task or starts one when idle. The agent reads even a stop phrase as an instruction.
+Use the host's stop control to stop the task directly.
+
+An optional decider can stop or replace the running task or drop a sentence meant for
+someone else. Configure it in `~/.config/amphionlive/.env` (mode `600`). This example
+uses an open model served with vLLM.
 
 ```bash
 AMPHIONLIVE_DECISION_TRANSPORT=openai

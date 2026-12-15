@@ -1,27 +1,15 @@
-import {interruptRequest} from '@amphionlive/core';
-
-/**
- * Route a delegation that omits `kind` or carries `delegate_mode: steer`.
- * The training profile keeps explicit kinds and routes them directly.
- *
- * `steer` is the trained contract (#26): the words go to the agent as they are, continuing
- * the running task or opening one when nothing runs. `interrupt` replaces the running
- * task's goal, `cancel` stops it, and `drop` sends nothing.
- */
-export type KindlessRoute = 'steer' | 'interrupt' | 'cancel' | 'drop';
+/** Model calls steer by default. Only a configured decider can replace or stop a task. */
+export type DelegationRoute = 'steer' | 'interrupt' | 'cancel' | 'drop';
 
 /** A decider may also answer `task`: new work, which is a steer when nothing runs. */
-export type DeciderChoice = KindlessRoute | 'task';
+export type DeciderChoice = DelegationRoute | 'task';
 
 export interface RouteOpinion {
   choice: DeciderChoice;
   confidence: number;
 }
 
-/**
- * Asked for each kindless delegation the rules leave as a steer. `running` holds the
- * running task's instructions; `previous` is the task that just finished or was replaced.
- */
+/** Receives the running instructions and a summary of the last completed or replaced task. */
 export interface RouteDecider {
   readonly name: string;
   decide(
@@ -43,30 +31,26 @@ export const MIN_CONFIDENCE: Record<DeciderChoice, number> = {
   cancel: 0.75,
 };
 
-/**
- * With no decider every kindless delegation is the literal steer #26 trained for, stop
- * phrases included: the agent reads the words, and the orchestrator already drops a steer
- * that repeats a running instruction. Only an empty body is dropped here.
- */
-export function fallbackRoute(text: string, _running: readonly string[]): KindlessRoute {
-  return interruptRequest(text).text.trim() ? 'steer' : 'drop';
-}
-
-/**
- * A decider is asked while a task runs, about every non-empty kindless delegation, and its
- * answer counts only above {@link MIN_CONFIDENCE}; otherwise the steer stands. With nothing
- * running the delegation opens work as #26 does, so no decider is asked. With nothing running, `interrupt` means new
- * work and `cancel` has nothing to stop.
- */
-export async function routeKindless(
+/** Keep the default path synchronous, including spoken stop requests. */
+export function routeDelegation(
   text: string,
   running: readonly string[],
   decider?: RouteDecider,
   previous?: string,
   log?: (message: string) => void
-): Promise<KindlessRoute> {
-  const fallback = fallbackRoute(text, running);
-  if (fallback !== 'steer' || !decider || running.length === 0) return fallback;
+): DelegationRoute | Promise<DelegationRoute> {
+  if (!text.trim()) return 'drop';
+  if (!decider || running.length === 0) return 'steer';
+  return decide(decider, text, running, previous, log);
+}
+
+async function decide(
+  decider: RouteDecider,
+  text: string,
+  running: readonly string[],
+  previous?: string,
+  log?: (message: string) => void
+): Promise<DelegationRoute> {
   let opinion: RouteOpinion | undefined;
   try {
     opinion = await decider.decide(text, running, previous);
@@ -83,17 +67,9 @@ export async function routeKindless(
     );
     return 'steer';
   }
-  const route = settle(opinion.choice, running);
+  const route = opinion.choice === 'task' ? 'interrupt' : opinion.choice;
   log?.(`${decider.name}: ${opinion.choice} at ${opinion.confidence.toFixed(2)} -> ${route}`);
   return route;
-}
-
-function settle(choice: DeciderChoice, running: readonly string[]): KindlessRoute {
-  if (choice === 'task') return running.length ? 'interrupt' : 'steer';
-  // With nothing running there is nothing to stop or replace, and a sentence the model chose
-  // to delegate costs little to send: dropping it is the one way the user would get nothing.
-  if (running.length === 0) return 'steer';
-  return choice;
 }
 
 /** What a delegation names of the user's typed, pasted or image input, which speech never contains. */
@@ -120,21 +96,6 @@ export function delegationText(modelText: string, heard: readonly string[]): str
   if (invented.length === 0) return modelText;
   const refs = [...new Set(modelText.match(ATTACHMENT_REF) ?? [])];
   return refs.length ? `${transcript}\n\n${refs.join(' ')}` : transcript;
-}
-
-/** Folds case and closing punctuation the way the orchestrator compares instructions. */
-export function sameInstruction(left: string, right: string): boolean {
-  const a = normalize(interruptRequest(left).text);
-  const b = normalize(interruptRequest(right).text);
-  return a === b || (Math.min(a.length, b.length) >= 6 && (a.endsWith(b) || b.endsWith(a)));
-}
-
-function normalize(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .replace(/[\s.!?,;:。！？，；：、]+$/u, '')
-    .trim();
 }
 
 function codes(text: string): Set<string> {

@@ -34,14 +34,14 @@ export function emptyLedger(): Ledger {
   return {closed: []};
 }
 
-/** Records a delegation the frontend accepted. `task` while one is open continues it. */
+/** Steer starts a new task or continues the open one. */
 export function noteDelegation(
   ledger: Ledger,
-  kind: 'task' | 'interrupt' | 'cancel',
+  mode: 'steer' | 'interrupt' | 'cancel',
   text: string,
   id: string
 ): void {
-  if (kind === 'cancel') {
+  if (mode === 'cancel') {
     const task = ledger.current;
     if (!task) return;
     task.ids.push(id);
@@ -49,7 +49,7 @@ export function noteDelegation(
     park(ledger, task);
     return;
   }
-  if (kind === 'interrupt' || !ledger.current) {
+  if (mode === 'interrupt' || !ledger.current) {
     if (ledger.current) {
       ledger.current.outcome = 'stopped';
       park(ledger, ledger.current);

@@ -1,4 +1,5 @@
-import {expect, it} from 'vitest';
+import {expect, it, vi} from 'vitest';
+import * as routing from '../harness/provider/amphionlive1/src/route-decider.js';
 import type {AudioEngine, RealtimeEvent} from '../harness/core/src/types.js';
 import {AmphionLiveDuplexFrontend} from '../harness/provider/amphionlive1/src/frontend.js';
 
@@ -34,24 +35,26 @@ function harness() {
 const delegations = (events: RealtimeEvent[]) =>
   events.filter(event => event.type === 'delegation.created');
 
-it('keeps an explicit delegate kind and drops the same call repeated inside the window', async () => {
+it('steers a typed call and drops its echo inside the repeat window', async () => {
   const {events, frame, connected} = harness();
   await connected;
   const call = {type: 'tool_call', frame: 1, name: 'delegate', arguments: {text: 'Find the bug in main.ts', kind: 'task'}};
   frame(call);
   frame({...call, frame: 2});
-  expect(delegations(events)).toMatchObject([{text: 'Find the bug in main.ts', mode: 'task'}]);
+  expect(delegations(events)).toMatchObject([{text: 'Find the bug in main.ts', mode: 'steer'}]);
 });
 
-it('routes a training-profile interrupt directly and handles a memory call once', async () => {
+it('ignores generated controls, rejects invalid kinds and handles memory once', async () => {
   const {events, frame, connected} = harness();
   await connected;
   frame({type: 'tool_call', frame: 1, name: 'delegate', arguments: {text: 'Review the code.', kind: 'task'}});
   frame({type: 'tool_call', frame: 2, name: 'delegate', arguments: {text: 'Fix it instead.', kind: 'interrupt'}});
-  expect(delegations(events).map(event => event.mode)).toEqual(['task', 'interrupt']);
+  frame({type: 'tool_call', frame: 3, name: 'delegate', arguments: {text: 'Stop.', kind: 'cancel'}});
+  frame({type: 'tool_call', frame: 4, name: 'delegate', arguments: {text: 'Run it.', kind: 'run'}});
+  expect(delegations(events).map(event => event.mode)).toEqual(['steer', 'steer', 'steer']);
   const note = {type: 'tool_call', name: 'memory', arguments: {op: 'add', text: 'I use pnpm.'}};
-  frame({...note, frame: 3});
-  frame({...note, frame: 4});
+  frame({...note, frame: 5});
+  frame({...note, frame: 6});
   expect(events.filter(e => e.type === 'memory.requested')).toEqual([
     {type: 'memory.requested', op: 'add', text: 'I use pnpm.'},
   ]);
@@ -65,6 +68,25 @@ it('sends a delegation marked as a steer at once, without waiting for anything (
   expect(delegations(events)).toMatchObject([{text: 'Book a table for two.', mode: 'steer'}]);
   frame({type: 'tool_call', frame: 4, name: 'delegate', arguments: {text: 'Cancel that, please.'}, delegate_mode: 'steer'});
   expect(delegations(events).at(-1)).toMatchObject({text: 'Cancel that, please.', mode: 'steer'});
+});
+
+it('keeps calls in order when an optional decider overrides the default steer', async () => {
+  const decide = vi.fn(async () => ({choice: 'cancel' as const, confidence: 1}));
+  const config = vi.spyOn(routing, 'deciderFromEnv').mockReturnValue({name: 'test', decide});
+  const {events, frame, connected} = harness();
+  config.mockRestore();
+  await connected;
+  const send = (text: string, kind: string) => frame({type: 'tool_call', name: 'delegate', arguments: {text, kind}});
+  send('Book a table.', 'interrupt');
+  frame({type: 'user.text', final: true, text: 'Cancel reservation A100.'});
+  send('Never mind.', 'task');
+  frame({type: 'user.text', final: true, text: 'Track order A200.'});
+  send('Track order A201.', 'cancel');
+  expect(delegations(events).map(event => event.mode)).toEqual(['steer']);
+  await vi.waitFor(() => expect(delegations(events).map(event => event.mode)).toEqual(['steer', 'cancel', 'steer']));
+  expect(delegations(events).at(-1)?.text).toBe('Track order A200.');
+  expect(decide).toHaveBeenCalledTimes(1);
+  expect(decide).toHaveBeenCalledWith('Never mind.', ['Book a table.'], undefined);
 });
 
 it('passes the heard order number when the model rewrites it', async () => {
@@ -91,6 +113,7 @@ it('passes the heard order number when the model rewrites it', async () => {
 
 it.each([
   {shape: 'kindless', extra: {}, args: {}},
+  {shape: 'legacy', extra: {}, args: {kind: 'interrupt'}},
   {shape: 'steer', extra: {delegate_mode: 'steer'}, args: {kind: 'task'}},
 ])('keeps the Qwen transcript for a $shape call with a conflicting caption', async ({extra, args}) => {
   const {events, frame, connected} = harness();
@@ -116,18 +139,16 @@ it.each([
   expect(delegations(events).at(-1)).toMatchObject({mode: 'steer', text: 'Also track order A110.'});
 });
 
-it('does not speak the result of a task that was replaced, and speaks the current one once', async () => {
+it('keeps a running task open after a generated interrupt and delivers its result once', async () => {
   const {frontend, frame, connected} = harness();
   await connected;
   frame({type: 'tool_call', frame: 1, name: 'delegate', arguments: {text: 'Book a table for two.', kind: 'task'}});
-  frame({type: 'tool_call', frame: 2, name: 'delegate', arguments: {text: "What is Nvidia's stock price?", kind: 'interrupt'}});
-  const result = (delegationId: string, text: string) =>
-    frontend.deliver({type: 'result', outcome: 'done', delegationId, text, openingHeard: false});
-  expect(result('amphionlive-delegation-1', 'Table at 7.').spoken).toBe(false);
-  const current = result('amphionlive-delegation-2', 'The price is 140.');
-  expect(current.context[0]?.text).toContain("What is Nvidia's stock price?");
-  expect(current.context[0]?.text).toContain('The price is 140.');
-  expect(result('amphionlive-delegation-2', 'The price is 140.').spoken).toBe(false);
+  frame({type: 'tool_call', frame: 2, name: 'delegate', arguments: {text: 'Make it four.', kind: 'interrupt'}});
+  const result = (delegationId: string) =>
+    frontend.deliver({type: 'result', outcome: 'done', delegationId, text: 'Table for four at 7.', openingHeard: false});
+  const first = result('amphionlive-delegation-1');
+  expect(first.context[0]?.text).toContain('Table for four at 7.');
+  expect(result('amphionlive-delegation-2').spoken).toBe(false);
 });
 
 it('accepts the same request again once its result has been delivered', async () => {

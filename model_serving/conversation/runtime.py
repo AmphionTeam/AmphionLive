@@ -69,6 +69,13 @@ class ConversationState:
         self.native_input_turn += 1
         self.native_completed_tasks.clear()
 
+    def resume_after_stop(self):
+        if self.cancelled and self.policy_mode == "model_native":
+            # A later Stop must never acknowledge a call from the previous task.
+            self.call_records.clear()
+            self.outstanding = 0
+        self.cancelled = self.cancelled_utterance = False
+
     def close_conversation(self):
         self.stop_waiting()
         self.stop_direct_reply()
@@ -163,7 +170,7 @@ class ConversationRuntime:
     def typed(self, link, text):
         if text.strip():
             link.stop_direct_reply()
-            link.cancelled = link.cancelled_utterance = False
+            link.resume_after_stop()
             link.voice_gate = link.voice_gate_read = False
             link.user_text = text[-8000:]
             link.user_turn += 1
@@ -177,9 +184,7 @@ class ConversationRuntime:
         link.stop_direct_reply()
         link.cancelled_utterance = link.asr_open
         for record in link.call_records.values():
-            if not record["superseded"]:
-                record["cancelled"] = True
-            record["superseded"] = True
+            record["cancelled"] = True
 
     def accept_agent_frame(self, link, frame):
         if link.policy_mode != "model_native" or frame.get("type") == "session.memories":
@@ -200,7 +205,7 @@ class ConversationRuntime:
             return False
         stopped = (frame.get("type") == "input.text" and isinstance(text, str) and text.startswith("result stopped")
                    or frame.get("type") == "task.update" and frame.get("status") == "stopped")
-        if record["superseded"] and not (link.cancelled and record.get("cancelled") and stopped):
+        if record.get("cancelled") and not (link.cancelled and stopped):
             self.log("conversation_stale_result", sid=link.session.id, call_id=context["call_id"])
             return False
         if frame.get("type") == "input.text" and isinstance(text, str) and text.startswith("result "):
@@ -311,17 +316,20 @@ class ConversationRuntime:
         link.close_conversation()
 
     @staticmethod
-    def valid_call(frame):
+    def valid_call(frame, *, legacy=False):
         arguments = frame.get("arguments")
         if not isinstance(arguments, dict):
             return False
-        text = arguments.get("text")
+        # Older unmarked delegates can carry text alone or use the task key.
+        legacy = legacy and frame.get("name") == "delegate" and "delegate_mode" not in frame
+        key = "task" if legacy and "task" in arguments else "text"
+        text = arguments.get(key)
         if not isinstance(text, str) or not text.strip() or len(text) > 8000:
             return False
         if frame.get("name") == "delegate":
-            if frame.get("delegate_mode") == "steer" and set(arguments) == {"text"}:
+            if (legacy or frame.get("delegate_mode") == "steer") and set(arguments) == {key}:
                 return True
-            return set(arguments) == {"kind", "text"} and arguments.get("kind") in ("task", "interrupt", "cancel")
+            return set(arguments) == {"kind", key} and arguments.get("kind") in ("task", "interrupt", "cancel")
         if frame.get("name") == "memory":
             return set(arguments) == {"op", "text"} and arguments.get("op") in ("add", "remove")
         return False
@@ -490,13 +498,13 @@ class ConversationRuntime:
             if not recovered:
                 self.shadow(link, model_call=frame)
             native = link.policy_mode == "model_native"
-            steer = frame.get("name") == "delegate" and frame.get("delegate_mode") == "steer"
-            if (native or steer) and not self.valid_call(frame):
+            delegate = frame.get("name") == "delegate"
+            if (native or delegate) and not self.valid_call(frame, legacy=not native):
                 self.log("conversation_invalid_call", sid=link.session.id)
                 return False
-            if steer:
-                # Keep the raw model frame for diagnostics. A steer can never cancel or replace a task.
-                frame = dict(frame, arguments={**frame["arguments"], "kind": "task"})
+            if delegate and not recovered:
+                # Keep the model frame intact. Older agents read kind, newer ones also read the marker.
+                frame = dict(frame, delegate_mode="steer", arguments={**frame["arguments"], "kind": "task"})
             input_request = None
             if native:
                 model_frame = frame.get("frame")
@@ -508,7 +516,7 @@ class ConversationRuntime:
                     self.log("conversation_duplicate_call", sid=link.session.id, turn=link.user_turn)
                     return False
                 link.model_call_frame = model_frame
-                if frame.get("name") == "delegate" and frame["arguments"]["kind"] == "task":
+                if delegate:
                     if link.native_input_turn:
                         task_text = frame["arguments"]["text"].strip()
                         input_request = (link.native_input_turn, task_text)
@@ -516,16 +524,11 @@ class ConversationRuntime:
                             self.log("conversation_duplicate_call", sid=link.session.id, turn=link.user_turn,
                                      reason="completed_in_same_utterance")
                             return False
-                    if link.cancelled:
-                        for record in link.call_records.values():
-                            if record["delegate"] and not record["result_seen"]:
-                                link.outstanding = max(0, link.outstanding - 1)
-                            record["superseded"] = record["result_seen"] = True
-                    link.cancelled = False
+                    link.resume_after_stop()
                 link.user_turn += 1
-            if frame.get("name") == "delegate":
-                arguments = frame.get("arguments") if isinstance(frame.get("arguments"), dict) else {}
-                cancelling = isinstance(arguments, dict) and arguments.get("kind") == "cancel"
+            if delegate:
+                arguments = frame["arguments"]
+                cancelling = recovered and arguments["kind"] == "cancel"
                 if cancelling:
                     link.cancelled = True
                     link.stop_waiting()
@@ -554,7 +557,7 @@ class ConversationRuntime:
                     return False
                 if not native and not cancelling and (link.outstanding or link.running) and link.agent.credential \
                         and link.agent.credential[0] == "hosted":
-                    texts = [link.user_text, str(arguments.get("text") or arguments.get("task") or "")]
+                    texts = [link.user_text, arguments.get("text") or arguments["task"]]
                     if any(PROGRESS_REQUEST.fullmatch(re.sub(r"[\W_]+", "", text).casefold()) for text in texts):
                         self.log("agent_progress_redelegate_blocked", sid=link.session.id, agent_id=link.agent.agent_id)
                         await link.upstream.send(json.dumps({"type": "input.text", "role": "tool",
@@ -579,16 +582,11 @@ class ConversationRuntime:
                 "origin": "legacy_policy" if recovered else "model", "policy_version": link.policy_version,
             }
             if native:
-                if frame.get("name") == "delegate" and frame["arguments"]["kind"] in ("interrupt", "cancel"):
-                    for record in link.call_records.values():
-                        if record["delegate"] and not record["result_seen"] and not record["superseded"]:
-                            link.outstanding = max(0, link.outstanding - 1)
-                        record["superseded"] = True
                 link.call_records[frame["conversation"]["call_id"]] = {
-                    "context": dict(frame["conversation"]), "superseded": False, "result_seen": False,
-                    "delegate": frame.get("name") == "delegate",
+                    "context": dict(frame["conversation"]), "result_seen": False,
+                    "delegate": delegate,
                     "input_request": input_request,
-                    "model_frame": model_frame if frame.get("name") == "delegate" else None,
+                    "model_frame": model_frame if delegate else None,
                     "task_title": self.transport.clean_text(frame["arguments"]["text"])[:120],
                 }
                 if len(link.call_records) > 512:
