@@ -3,6 +3,7 @@ import {Service, type Context} from '@deepseek-ai/cordis';
 import {bindTypertRemote} from '@deepseek-ai/dsh-typert-protocol';
 import type {DshAgent} from './dsh-types.js';
 import {foldAmphionLiveHistory} from './voice-history.js';
+import {readSessionEvents} from './session-log.js';
 import type {AmphionLiveVoiceRuntime} from './voice-runtime.js';
 import {
   AMPHIONLIVE_VOICE_SERVICE,
@@ -31,8 +32,11 @@ export class AmphionLiveVoiceService extends Service {
     return this.receiveInput?.(agent, input) ?? false;
   }
 
-  history(agent: DshAgent, request: AmphionLiveHistoryRequest): AmphionLiveHistoryPage {
-    return foldAmphionLiveHistory(agent.session.snapshotEvents(), request);
+  async history(
+    agent: DshAgent,
+    request: AmphionLiveHistoryRequest
+  ): Promise<AmphionLiveHistoryPage> {
+    return foldAmphionLiveHistory(await readSessionEvents(agent.session), request);
   }
 
   async *watch(agent: DshAgent, signal: AbortSignal): AsyncIterable<AmphionLiveVoiceFrame> {

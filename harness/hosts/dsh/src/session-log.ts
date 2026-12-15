@@ -8,9 +8,19 @@ import {mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync} from 'node:fs
 import {dirname, join} from 'node:path';
 import type {DshAnyEvent, DshModelMessage, DshSession} from './dsh-types.js';
 
-/** Detaches the exact log prefix so encoding cannot admit later agent work. */
-export function freezeDshSession(session: DshSession, endedAt?: number): DshSession {
-  const events = structuredClone([...session.snapshotEvents()]);
+/** Prefers DSH 0.3 async `readEvents()` when available, falling back to `snapshotEvents()`. */
+export async function readSessionEvents(
+  session: Pick<DshSession, 'snapshotEvents' | 'readEvents'>
+): Promise<readonly DshAnyEvent[]> {
+  return session.readEvents ? await session.readEvents() : session.snapshotEvents();
+}
+
+function freezeDshSessionFromEvents(
+  session: DshSession,
+  rawEvents: readonly DshAnyEvent[],
+  endedAt?: number
+): DshSession {
+  const events = structuredClone([...rawEvents]);
   const header = session.header ? structuredClone(session.header) : undefined;
   // Final log-only notes can land after the audio closes. Keep them, but a live
   // projection is valid for the cutoff only if no later model input changed it.
@@ -50,12 +60,26 @@ export function freezeDshSession(session: DshSession, endedAt?: number): DshSess
       throw new Error('A frozen export session is read-only');
     },
     snapshotEvents: () => events,
+    readEvents: async () => events,
     ...(messages ? {deriveMessages: () => messages} : {}),
     ...(projected.size
       ? {deriveEventMessage: (event: DshAnyEvent) => projected.get(event.seq) ?? null}
       : {}),
     ...(nodes ? {surface: {nodes}} : {}),
   };
+}
+
+/** Detaches the exact log prefix so encoding cannot admit later agent work. */
+export function freezeDshSession(session: DshSession, endedAt?: number): DshSession {
+  return freezeDshSessionFromEvents(session, session.snapshotEvents(), endedAt);
+}
+
+/** Async freeze that prefers DSH 0.3 `readEvents()` before detaching the log snapshot. */
+export async function freezeDshSessionAsync(
+  session: DshSession,
+  endedAt?: number
+): Promise<DshSession> {
+  return freezeDshSessionFromEvents(session, await readSessionEvents(session), endedAt);
 }
 
 /** Writes the session's committed events to `path`; returns the events written. */

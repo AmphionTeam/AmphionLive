@@ -20,6 +20,7 @@ import type {VoiceLogItem} from '@amphionlive/recording/voice-log';
 import type {DshAnyEvent, DshModelMessage, DshSession} from './dsh-types.js';
 import {readExportLogs} from './export-log.js';
 import {decodeAmphionLiveNote, LIVE_NOTE_COMMAND, type AmphionLiveNote} from './notes.js';
+import {readSessionEvents} from './session-log.js';
 
 export interface DshReadExportOptions extends ReadExportOptions {
   /** Identifies the realtime session even when its setup predates the audio clock. */
@@ -644,7 +645,7 @@ export async function writeDshAmphionLiveExport(
   options: DshReadExportOptions = {}
 ): Promise<{path: string; warnings: string[]}> {
   const header = {...session.header};
-  const events = structuredClone([...session.snapshotEvents()]);
+  const events = structuredClone([...(await readSessionEvents(session))]);
   const loaded = readDshAmphionLiveExport(
     {
       id: session.id,
@@ -653,6 +654,7 @@ export async function writeDshAmphionLiveExport(
         throw new Error('Detached export sessions are read-only');
       },
       snapshotEvents: () => events,
+      readEvents: async () => events,
       ...(session.surface ? {surface: {nodes: [...session.surface.nodes]}} : {}),
       ...(session.deriveMessages ? {deriveMessages: () => session.deriveMessages!()} : {}),
       ...(session.deriveEventMessage

@@ -13,7 +13,9 @@ export function showComposerPlaceholder(
 
   const show = () => {
     const hint = placeholder();
-    if (hint && hint.textContent !== text) hint.textContent = text;
+    // DSH 0.3 mounts a React SlotOutlet element inside [data-composer-placeholder];
+    // never wipe element children or React reconciliation can fail.
+    if (hint && hint.children.length === 0 && hint.textContent !== text) hint.textContent = text;
     if (editor.getAttribute('aria-label') !== text) editor.setAttribute('aria-label', text);
   };
   show();
@@ -26,7 +28,8 @@ export function showComposerPlaceholder(
     observer.disconnect();
     const nativeText = editor.getAttribute('data-placeholder') ?? '';
     const hint = placeholder();
-    if (hint?.textContent === text) hint.textContent = nativeText;
+    if (hint && hint.children.length === 0 && hint.textContent === text)
+      hint.textContent = nativeText;
     if (editor.getAttribute('aria-label') === text) editor.setAttribute('aria-label', nativeText);
   };
 }

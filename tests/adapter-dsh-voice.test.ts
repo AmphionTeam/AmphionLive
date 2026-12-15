@@ -730,8 +730,16 @@ describe('AmphionLiveVoiceService', () => {
     );
     const service = new AmphionLiveVoiceService(ctx, runtime);
     const agent = {id: 's1', session, status: 'idle'} as never;
-    const page = service.history(agent, {limit: 10});
+    const page = await service.history(agent, {limit: 10});
     expect(page.records.map(record => record.seq)).toHaveLength(1);
+    const readEvents = vi.fn(async () => session.events);
+    const snapshotSpy = vi.spyOn(session, 'snapshotEvents');
+    (session as {readEvents?: () => Promise<typeof session.events>}).readEvents = readEvents;
+    const asyncPage = await service.history(agent, {limit: 10});
+    expect(readEvents).toHaveBeenCalledTimes(1);
+    expect(snapshotSpy).not.toHaveBeenCalled();
+    expect(asyncPage.records.map(record => record.seq)).toHaveLength(1);
+    delete (session as {readEvents?: unknown}).readEvents;
     const signal = new AbortController();
     const iterator = service.watch(agent, signal.signal)[Symbol.asyncIterator]();
     const first = await iterator.next();

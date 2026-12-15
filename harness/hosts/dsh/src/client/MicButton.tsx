@@ -7,7 +7,7 @@
  * success. There is no toggle fallback; a failed attempt keeps its action so the
  * button stays retryable.
  */
-import {useLayoutEffect, useRef, useState, type ReactElement} from 'react';
+import {useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactElement} from 'react';
 import {showComposerPlaceholder} from './composer-placeholder.js';
 import type {AmphionLiveClientVoice, VoiceClientSnapshot} from './data.js';
 import {pushToTalkHint} from './push-to-talk.js';
@@ -17,11 +17,28 @@ export type VoiceControls = Pick<
   'start' | 'stop' | 'setTalkMode' | 'returnToOwner'
 >;
 
+export interface NativePlaceholderState {
+  getSnapshot(): boolean;
+  subscribe(listener: () => void): () => void;
+}
+
+const NO_NATIVE_PLACEHOLDER: NativePlaceholderState = {
+  getSnapshot: () => false,
+  subscribe: () => () => {},
+};
+
 export interface MicButtonProps {
   /** Composer's session, injected by the session-scoped slot. */
   sessionId?: string;
   /** Owner prop from the input bar: composer is locked while submitting. */
   locked?: boolean;
+  /**
+   * DSH 0.3 activity expansion callback: setting true hides toolbar controls and the context meter.
+   * MicButton stays compact (the voice window/pet owns its own surface), so it never expands.
+   */
+  onActiveChange?: (active: boolean) => void;
+  /** Signals that DSH 0.3's native `conversation.input.placeholder` slot is active. */
+  nativePlaceholderSlot?: NativePlaceholderState;
   useVoice?: <T>(selector: (snapshot: VoiceClientSnapshot) => T) => T;
   controls?: VoiceControls;
   t: (key: string, params?: Record<string, unknown>) => string;
@@ -30,6 +47,7 @@ export interface MicButtonProps {
 export function MicButton({
   sessionId,
   locked,
+  nativePlaceholderSlot,
   useVoice,
   controls,
   t,
@@ -38,10 +56,17 @@ export function MicButton({
   // The failure is shown until voice changes state, with its reason in the tooltip.
   const [failure, setFailure] = useState<{reason: string; lifecycle: string} | null>(null);
   const snapshot = useVoice?.(current => current);
+  const placeholderSource = nativePlaceholderSlot ?? NO_NATIVE_PLACEHOLDER;
+  const usesNativePlaceholder = useSyncExternalStore(
+    placeholderSource.subscribe,
+    placeholderSource.getSnapshot,
+    placeholderSource.getSnapshot
+  );
   const button = useRef<HTMLButtonElement>(null);
   const view = snapshot?.session?.view ?? null;
   const stateKnown = snapshot?.session?.phase === 'ready';
   const placeholder =
+    !usesNativePlaceholder &&
     snapshot?.available &&
     controls &&
     !locked &&

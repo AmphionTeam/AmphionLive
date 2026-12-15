@@ -91,7 +91,11 @@ describe('livecode Trajectory Definition', () => {
           content: [
             {type: 'text', text: 'User: Why is staging red?\nAmphionLive: A stale lock file.'},
           ],
-          source: {kind: 'amphionlive-voice', form: 'notice'},
+          source: {
+            kind: 'amphionlive-voice',
+            form: 'notice',
+            summary: 'User: Why is staging red?',
+          },
           producer: {role: 'inject', label: 'amphionlive-voice'},
           form: 'notice',
         },
