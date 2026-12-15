@@ -33,7 +33,8 @@ def _speech_detector() -> speech.SpeechBlocks:
         return speech.SpeechBlocks()
     except ImportError as exc:
         raise RuntimeError(
-            "Silero speech detection needs the Mac audio dependencies. Run bash mac/install.sh to update them."
+            "Silero speech detection needs the Mac audio dependencies. "
+            "Run SIZE=9B bash mac/install.sh, replacing 9B with your bundle size."
         ) from exc
 
 
@@ -415,6 +416,20 @@ class ConformerAttentionMLX(nn.Module):
         self.relative_k_proj = nn.Linear(cfg.hidden_size, cfg.hidden_size, bias=False)
         self.bias_u = mx.zeros((self.num_heads, self.head_dim))
         self.bias_v = mx.zeros((self.num_heads, self.head_dim))
+        self._relative_cache: tuple[mx.array, mx.array, mx.array] | None = None
+
+    def _relative_keys(self, pos_emb: mx.array) -> mx.array:
+        # The encoder reuses one position table for every fixed-size chunk.
+        # Keep only its most recent projection, independent of microphone state.
+        if self.training:
+            return self.relative_k_proj(pos_emb)
+        cached = self._relative_cache
+        weight = self.relative_k_proj.weight
+        if cached is not None and cached[0] is pos_emb and cached[1] is weight:
+            return cached[2]
+        keys = self.relative_k_proj(pos_emb)
+        self._relative_cache = (pos_emb, weight, keys)
+        return keys
 
     @staticmethod
     def _rel_shift(scores: mx.array) -> mx.array:
@@ -445,7 +460,7 @@ class ConformerAttentionMLX(nn.Module):
         q_u = q + self.bias_u[None, :, None, :]
         q_v = q + self.bias_v[None, :, None, :]
 
-        rel_k = self.relative_k_proj(pos_emb).reshape(b, -1, self.num_heads, self.head_dim)
+        rel_k = self._relative_keys(pos_emb).reshape(b, -1, self.num_heads, self.head_dim)
         # matrix_bd: [B, H, T, 2*L-1] -> rel_shift -> [B, H, T, total_k]
         matrix_bd = mx.matmul(q_v, rel_k.transpose(0, 2, 3, 1))
         matrix_bd = self._rel_shift(matrix_bd)[..., :total_k] * self.scaling
@@ -759,6 +774,7 @@ class MLXPerceptionStage:
         if quantize_bits in (4, 8):
             nn.quantize(encoder, group_size=quantize_group_size, bits=int(quantize_bits))
             mx.eval(encoder.parameters())
+        encoder.eval()
         mel_extractor = StreamingMelExtractor.from_encoder_dir(encoder_dir)
         return cls(
             encoder,

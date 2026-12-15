@@ -7,7 +7,7 @@ Matches the sophon-realtime/mac live.py UX:
 - Barge-in clears unfinished speech and lets a short final tail play out
 
 Usage:
-  python mac/live.py --model-dir ~/.cache/amphionlive-mlx/mlx-v4.3-1.7b [--lang en|zh] [--voice ryan]
+  python mac/live.py --model-dir ~/.cache/amphionlive-mlx/mlx-v4.3-9b --pair-listening [--lang en|zh] [--voice ryan]
 """
 
 from __future__ import annotations
@@ -32,13 +32,15 @@ if str(MAC_DIR) not in sys.path:
     sys.path.insert(0, str(MAC_DIR))
 
 from amphionlive_mlx.aec import EchoCanceller
-from amphionlive_mlx.engine import AmphionLiveMLXEngine
+from amphionlive_mlx.engine import MAX_INPUT_FRAMES, AmphionLiveMLXEngine
 from amphionlive_mlx.spec import (
+    DEFAULT_MLX_AUDIO_MODEL,
     DEFAULT_VOICE,
     FRAME_SAMPLES,
     INPUT_SAMPLE_RATE_HZ,
     OUTPUT_SAMPLE_RATE_HZ,
     PCM16_AMPLITUDE_SCALE,
+    kokoro_model,
 )
 from amphionlive_mlx.yield_diagnostics import YieldSnapshot
 
@@ -55,6 +57,8 @@ def main() -> None:
         ),
     )
     ap.add_argument("--mode", choices=("qa", "delegation"), default="qa")
+    ap.add_argument("--pair-listening", action="store_true",
+                    help="Process two available listening frames together on the 9B bundle")
     ap.add_argument("--memory-tool", action=argparse.BooleanOptionalAction, default=None,
                     help="Enable saved notes and edits, or omit the tool with --no-memory-tool "
                          "(released models default to the definition only)")
@@ -64,7 +68,9 @@ def main() -> None:
     ap.add_argument("--ode-steps", type=int, default=4)
     ap.add_argument(
         "--mlx-audio-model",
-        default="mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit",
+        default=DEFAULT_MLX_AUDIO_MODEL,
+        type=kokoro_model,
+        help="Kokoro weights directory or the default model ID (%(default)s)",
     )
     ap.add_argument("--no-aec", action="store_true", help="Disable WebRTC AEC3 (use with headsets)")
     ap.add_argument("--delay-ms", type=int, default=0, help="Extra speaker->mic delay hint for AEC3")
@@ -100,6 +106,7 @@ def main() -> None:
     engine = AmphionLiveMLXEngine(
         args.model_dir,
         talker_backend=args.talker_backend,  # type: ignore[arg-type]
+        pair_listening=args.pair_listening,
         ode_steps=args.ode_steps,
         default_voice=args.voice,
         memory_tool=args.memory_tool,
@@ -229,23 +236,39 @@ def main() -> None:
 
     mic_accum = np.zeros(0, dtype=np.float32)
     far_accum = np.zeros(0, dtype=np.float32)
+    paired = args.pair_listening and engine.pair_listening
+    input_limit = FRAME_SAMPLES * (MAX_INPUT_FRAMES if paired else 1)
 
     # Line buffering preserves the last decision even on immediate Ctrl+C exit.
     trace_file = args.yield_trace.open("x", encoding="utf-8", buffering=1) if args.yield_trace else nullcontext()
     with trace_file as trace, ins, outs:
         try:
             while True:
-                chunk = mic_q.get()
-                if aec is not None and aec.enabled:
-                    while far_accum.size < chunk.size:
+                while mic_accum.size < input_limit:
+                    if mic_accum.size < FRAME_SAMPLES:
+                        chunk = mic_q.get()
+                    else:
+                        # A full frame is ready. Never wait for more mic samples or
+                        # an echo reference, and leave unmatched input in the queue.
+                        if mic_q.empty():
+                            break
                         try:
-                            far_accum = np.concatenate([far_accum, played_q.get(timeout=0.05)])
+                            if aec is not None and aec.enabled:
+                                while far_accum.size < cb_frames:
+                                    far_accum = np.concatenate([far_accum, played_q.get_nowait()])
+                            chunk = mic_q.get_nowait()
                         except queue.Empty:
-                            far_accum = np.concatenate([far_accum, np.zeros(cb_frames, dtype=np.float32)])
-                    far_seg = far_accum[: chunk.size]
-                    far_accum = far_accum[chunk.size :]
-                    chunk = aec.process(chunk, far_seg)
-                mic_accum = np.concatenate([mic_accum, chunk])
+                            break
+                    if aec is not None and aec.enabled:
+                        while far_accum.size < chunk.size:
+                            try:
+                                far_accum = np.concatenate([far_accum, played_q.get(timeout=0.05)])
+                            except queue.Empty:
+                                far_accum = np.concatenate([far_accum, np.zeros(cb_frames, dtype=np.float32)])
+                        far_seg = far_accum[: chunk.size]
+                        far_accum = far_accum[chunk.size :]
+                        chunk = aec.process(chunk, far_seg)
+                    mic_accum = np.concatenate([mic_accum, chunk])
                 while mic_accum.size >= FRAME_SAMPLES:
                     frame = mic_accum[:FRAME_SAMPLES]
                     mic_accum = mic_accum[FRAME_SAMPLES:]
@@ -264,7 +287,14 @@ def main() -> None:
                             session.thinker, queued, draining_reply_id=session.draining_reply_id,
                             finishing_tail=finishing_tail,
                         )
-                    out = engine.step_float32_frame(session, frame, playback_pending=pending)
+                    # Preview complete frames only. Each still takes its normal turn below.
+                    preview_samples = mic_accum.size // FRAME_SAMPLES * FRAME_SAMPLES
+                    if paired and preview_samples:
+                        out = engine.step_float32_frame(
+                            session, frame, playback_pending=pending, queued_pcm=mic_accum[:preview_samples],
+                        )
+                    else:
+                        out = engine.step_float32_frame(session, frame, playback_pending=pending)
                     out.warn_undispatched_tools("mac/live.py")
                     if out.reply_started:
                         print("\nAssistant: ", end="", flush=True)
@@ -310,7 +340,7 @@ def main() -> None:
                         record = before.record(
                             session.thinker, out, user_frame_lag=engine.spec.user_frame_lag,
                             queued_ms=queued, zero_fill_ms=zero_fill_ms,
-                            mic_backlog_ms=1000 * mic_q.qsize() * cb_frames / INPUT_SAMPLE_RATE_HZ,
+                            mic_backlog_ms=1000 * (mic_q.qsize() * cb_frames + mic_accum.size) / INPUT_SAMPLE_RATE_HZ,
                         )
                         print(json.dumps(record), file=trace)
                     if out.reply_finished and not out.yield_fired:

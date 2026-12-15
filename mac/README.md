@@ -1,12 +1,13 @@
 # AmphionLive-1.0 on Mac (Apple Silicon, MLX)
 
-Run **AmphionLive-1.0** (`1.7B`, `4B`, and `9B`) offline on Apple Silicon. The speech encoder, Thinker and Talker use MLX. The native server and Mac share a CPU Silero voice detector that runs through ONNX Runtime.
+We recommend **AmphionLive-1.0 9B with Kokoro** on Apple Silicon. All three MLX bundles (1.7B, 4B and 9B) use Kokoro by default for English and Mandarin. You can run offline after downloading the weights and language packages.
 
 ## Highlights
 
 - **Stage 0 Perception**: Pure-MLX `Nemotron-3.5-ASR-Streaming-0.6B` FastConformer (`[56, 1]` attention window, 76-frame silence priming), 8-bit quantized by default (~9–10 ms per 80 ms frame, `cos = 0.999989`).
 - **Stage 1 Thinker**: Pure-MLX `Qwen3` (`1.7B` / `4B`) and `Qwen3.5` (`9B`, hybrid GatedDeltaNet + Full Attention) via `mlx-lm`, paired with AmphionLive `DuplexHeads` (`AudioProjector`, `UserChannelFusion`, `CausalAudioYieldHead`, barge-in replay, and `<tool_call>` support).
-- **Stage 2 Talker (`mlx-audio`, default)**: Uses **`Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit`** by default with short-clause streaming, zero-click stateful overlap-save 24 kHz → 48 kHz resampling, native Chinese & English voices (`serena`, `vivian`, `ryan`, `sohee`, `ono_anna`), and instant barge-in `yield` (`RTF ≈ 0.34`, ~55 ms per 160 ms patch). Also supports `Kokoro-82M` and an optional pure-MLX `dots.tts` backend (`--talker-backend dots`, suitable for offline evaluation or M Max/Ultra Macs).
+- **Stage 2 Talker** uses `mlx-community/Kokoro-82M-bf16` through `mlx-audio` and streams 48 kHz audio. The [bundled Dots Talker](#talker-backend-options) is available for evaluation.
+- **Voice activity detection** uses the same CPU Silero model and ONNX Runtime as the native server.
 - **Audio & Protocols**:
   - Built-in WebRTC AEC3 echo cancellation for speaker + mic calls (`--no-aec` for headsets).
   - Local FastAPI WebSocket server exposing `/ws/amphionlive` (compatible with `harness/hosts/web`) and `/v1/realtime` (OpenAI Realtime compatible).
@@ -14,7 +15,7 @@ Run **AmphionLive-1.0** (`1.7B`, `4B`, and `9B`) offline on Apple Silicon. The s
 ## Requirements
 
 - Apple Silicon Mac (M1 or later), macOS 14+
-- **16 GB unified memory minimum.** We recommend the 4B bundle for a 16 GB Mac. A 24–36 GB Mac provides more headroom for 9B.
+- **16 GB unified memory minimum.** We tested 9B on a 24 GB M4. The installer recommends 32 GB for headroom when running other apps. If memory is tight, 4B and 1.7B use less.
 - Allow about 7 GB for the 1.7B bundle, 8 GB for 4B or 11 GB for 9B, plus space for the Python environment and any additional downloads.
 
 ## Session prompts
@@ -44,16 +45,14 @@ The 9B preview uses native wording. Check `session.ready` for the exact localize
 
 ### 1. Install
 
+From the repository root, install the Mac environment and the 9B launchers. Rerun this step for an existing installation to add Kokoro’s English and Mandarin dependencies and the Silero detector.
+
 ```bash
-bash mac/install.sh
+SIZE=9B bash mac/install.sh
 source mac/.venv/bin/activate
 ```
 
-For an existing Mac installation, rerun the installer or add the detector to the current environment from the repository root. The Silero package includes the model weights and depends on PyTorch and torchaudio.
-
-```bash
-uv pip install --python mac/.venv/bin/python 'silero-vad==6.2.1' 'onnxruntime>=1.18'
-```
+The installer requires an explicit `SIZE` on every run. Use `SIZE=4B` or `SIZE=1.7B` for a smaller bundle. If the size is missing or invalid, the installer exits before making changes. Download the weights separately.
 
 ### 2. Download an MLX Bundle
 
@@ -61,48 +60,57 @@ Each bundle contains a 4-bit MLX Thinker, the duplex heads, the streaming audio 
 
 | Size | Download |
 | --- | --- |
-| 1.7B | [AmphionLive-1.0-1.7B-MLX-4bit](https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B-MLX-4bit) |
+| **9B (recommended)** | [AmphionLive-1.0-9B-MLX-4bit](https://huggingface.co/AmphionLive/AmphionLive-1.0-9B-MLX-4bit) |
 | 4B | [AmphionLive-1.0-4B-MLX-4bit](https://huggingface.co/AmphionLive/AmphionLive-1.0-4B-MLX-4bit) |
-| 9B | [AmphionLive-1.0-9B-MLX-4bit](https://huggingface.co/AmphionLive/AmphionLive-1.0-9B-MLX-4bit) |
+| 1.7B | [AmphionLive-1.0-1.7B-MLX-4bit](https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B-MLX-4bit) |
+
+Download the recommended bundle to the 9B launcher's model directory. Kokoro has its own weights and voices. Download them once while online to avoid a first-use download.
 
 ```bash
-SIZE=1.7B  # 1.7B, 4B, or 9B
-MODEL_DIR="$(hf download --quiet "AmphionLive/AmphionLive-1.0-${SIZE}-MLX-4bit")"
+MODEL_DIR="${AMPHION_HOME:-$HOME/.cache/amphionlive-mlx}/mlx-v4.3-9b"
+hf download AmphionLive/AmphionLive-1.0-9B-MLX-4bit --local-dir "$MODEL_DIR"
+hf download mlx-community/Kokoro-82M-bf16
 ```
+
+For a smaller model, use its repository ID from the table and the model directory printed by the installer.
 
 ### 3. Run Locally
 
-The Mac live player, WAV runner and WebSocket server use `ryan` by default. Pass `--voice serena` to use Serena, or set `voice` for an individual WebSocket session.
-
-Select `dots` to use the bundled Talker and run offline after downloading. Allow microphone access when macOS prompts for it.
-
-The bundled `dots` Talker needs an M Max/Ultra chip for live calls: on a base M4 (24 GB) it generates speech at RTF ≈ 1.3, so a live call falls behind, while `run_wav.py` is unaffected. There, use `--talker-backend mlx-audio` for live calls (RTF ≈ 0.4 on the same Mac; its public weights download on first use).
+The live client, WebSocket server and WAV runner use the `ryan` preset by default. Kokoro maps it to `am_michael` for English and `zm_yunxi` for Mandarin. Use `--voice serena` for `af_heart` and `zf_xiaoxiao`, or set `voice` per WebSocket session. Set `--lang zh` for a Mandarin session. Allow microphone access when macOS prompts for it.
 
 ```bash
-# Live full-duplex microphone and speaker conversation
-python mac/live.py --model-dir "$MODEL_DIR" --talker-backend dots --lang zh
+# English or Mandarin microphone and speaker conversation
+python mac/live.py --model-dir "$MODEL_DIR" --pair-listening
+python mac/live.py --model-dir "$MODEL_DIR" --pair-listening --lang zh
 
-# Local WebSocket server (/ws/amphionlive + /v1/realtime)
+# Local WebSocket server (/ws/amphionlive and /v1/realtime)
 PYTHONPATH=mac python -m amphionlive_mlx.server \
-  --model-dir "$MODEL_DIR" \
-  --talker-backend dots \
-  --host 127.0.0.1 \
-  --port 8080
+  --model-dir "$MODEL_DIR" --pair-listening --host 127.0.0.1 --port 8080
 
-# Offline full-duplex WAV inference
-python mac/run_wav.py \
-  --model-dir "$MODEL_DIR" \
-  --talker-backend dots \
-  --input input_16k.wav \
-  --output assistant_48k.wav \
-  --stereo duplex_48k.wav
+# Offline WAV inference
+python mac/run_wav.py --model-dir "$MODEL_DIR" --pair-listening \
+  --input input_16k.wav --output assistant_48k.wav --stereo duplex_48k.wav
 ```
 
-To use the official web client with the local server:
+To use the official web client with the local server, run this command in another terminal.
 
 ```bash
 node harness/hosts/web/serve.mjs --port 8790 --model ws://127.0.0.1:8080/ws/amphionlive
 ```
+
+### Reducing 9B microphone lag
+
+The examples above enable `--pair-listening` for 9B. This option is off by default and has no effect on 1.7B or 4B.
+
+This option moves the system prompt into session startup. The encoder supplies two 80 ms frames together. While listening, including while a finished answer is playing, the model can process both in one pass. If microphone input has backed up, `mac/live.py` and `/ws/amphionlive` can process up to eight already available frames together. Neither waits for more input to fill a batch. Each frame still gets its own speech and interruption checks. A new reply or intervening text invalidates unused predictions.
+
+Kokoro prepares the language pipeline at session startup on every model size. The live client and `/ws/amphionlive` keep later clauses as text while at least 1.28 s of synthesized speech is waiting to be sent. This gives the microphone more processing time and limits wasted synthesis if you interrupt. On a busy Mac, long answers can still delay interruptions.
+
+Paired listening also checks predictable parts of a delegation's XML in groups. The model generates the argument values. If any proposed token differs from the model's greedy choice, decoding resumes one token at a time. Grouped operations can change floating-point rounding. Recheck borderline turn decisions when comparing runs.
+
+For an offline comparison, run `mac/run_wav.py` twice with the same input and enough tail silence for the answer to finish. Add `--pair-listening` on the second run. Compare `session_start_ms` separately from `wall_s`. The estimated peak and final backlog in milliseconds assume an input every 80 ms and exclude setup. Offline rendering follows the input clock and does not simulate a live player.
+
+For a live comparison, give `mac/live.py` a separate `--yield-trace` file for each run. Compare total `compute_ms` over consecutive pairs against 160 ms and watch `mic_backlog_ms` across a full exchange. A long tool call or simultaneous text and audio generation can still delay microphone processing.
 
 ### Live sessions
 
@@ -129,7 +137,7 @@ Try one change at a time. Both settings can increase false interruptions from no
 
 The local player keeps a long queue interruptible after synthesis ends. When about three seconds of spoken text remain in a reply already playing, the trace shows `finishing_tail`. The player estimates the remaining words or characters from normalized speech and the fraction of the reply still queued. The [shared policy](../docs/architecture/frontends.md#playback-feedback) allows roughly seven to eight English words or 15 Chinese characters. Those samples play out while the model listens. A short buffer during ongoing synthesis remains interruptible. When a reply supersedes an old one, `mlx-audio` discards any unprotected samples from the old reply.
 
-During live playback, the streaming Qwen3 and Dots Talkers estimate how much audio remains from the samples sent and elapsed time. When less than 240 ms remains, an already playing reply can produce its next patch early. At the end of a delegation message the Talker can send up to two extra patches before the next header. While the Thinker writes a tool call, the Talker checks the lead after each patch and returns to the tool after at most six patches. The player starts at its usual threshold.
+During live playback, the engine estimates how much audio remains from samples sent and elapsed time. Dots can produce its next patch early when less than 240 ms remains. At the end of a delegation message the Talker can send up to two extra patches before the next header. While the Thinker writes a tool call, the Talker checks the lead after each patch and returns to the tool after at most six patches. The player starts at its usual threshold.
 
 Check both clocks in a trace. A 160 ms patch must arrive every 160 ms on average to sustain speech. Compare cumulative `patch_ms` and `compute_ms` during a continuous utterance and check whether `mic_backlog_ms` grows. A tool frame can send several patches before it finishes. On a busy Mac, prioritizing those patches can delay the tool result and processing of microphone input.
 
@@ -141,35 +149,34 @@ The `/ws/amphionlive` endpoint also supports [playback feedback](../docs/archite
 
 With number normalization enabled, both `mlx-audio` and `dots` read `+`, `×`, `÷` and `=` as words between numbers in the same English clause. For example, the transcript keeps `2 + 2 equals 4.` while the voice says “two plus two equals four.”
 
-- **Default CLI backend (`Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit` via `mlx-audio`)** downloads its public weights on first use:
-  ```bash
-  --talker-backend mlx-audio \
-  --mlx-audio-model mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit
-  ```
-- **Alternative `mlx-audio` model (e.g. `Kokoro-82M`)**:
-  ```bash
-  --talker-backend mlx-audio \
-  --mlx-audio-model mlx-community/Kokoro-82M-bf16
-  ```
-- **Bundled native `dots.tts` (48 kHz)**:
-  ```bash
-  --talker-backend dots --ode-steps 4
-  ```
+| Speech engine | CLI options |
+| --- | --- |
+| Kokoro-82M (default) | No speech flags required |
+| Dots (included in the MLX bundle) | `--talker-backend dots --ode-steps 4` |
+| Text only | `--talker-backend none` |
 
-## Benchmarks (Apple M3 Pro, 36 GB Unified Memory)
+The `mlx-audio` backend runs Kokoro only. Remove any previous `--mlx-audio-model` override to use the default. For an existing local copy of Kokoro, pass `--mlx-audio-model /path/to/Kokoro-82M-bf16`. The directory needs the model configuration, weights and voices.
 
-Measured end-to-end with 8-bit Perception, 4-bit Thinker, and `Qwen3-TTS-12Hz-0.6B-4bit` Talker:
+Dots is useful for offline evaluation. On a base M4 with 24 GB of memory, its measured real-time factor was about 1.3, too slow for sustained live speech.
 
-| Configuration | Cold Load | Perception (ms/80ms) | Thinker (ms/80ms) | Thinker tok/s | Talker (ms/160ms) | Peak Mem |
-|---|---:|---:|---:|---:|---:|---:|
-| **1.7B** + `Qwen3-TTS-0.6B-4bit` | ~3.0 s | 9.0 ms | 17.7 ms | 58.2 | ~54 ms (RTF 0.34) | ~4.2 GB |
-| **4B** + `Qwen3-TTS-0.6B-4bit` | 3.07 s | 9.5 ms | 27–31 ms | 33.4 | ~55 ms (RTF 0.34) | ~5.5 GB |
-| **9B** + `Qwen3-TTS-0.6B-4bit` | 4.55 s | 9.5 ms | 48.9 ms | 21.0 | 56.7 ms (RTF 0.38) | 8.10 GB |
+## Benchmarks (Apple M4, 24 GB unified memory)
 
-Parity vs. PyTorch reference:
+Each 4-bit MLX bundle answered the same two recorded questions, one in English and one in Mandarin. Each answer lasted 2.5 seconds. We used `mac/run_wav.py` with cached weights, the default 8-bit Perception encoder, Kokoro and seven seconds of trailing silence. Paired listening was off. The table shows the higher of the two MLX memory peaks. These short runs do not measure sustained streaming speed.
+
+| Bundle | Peak MLX memory | English synthesis RTF | Mandarin synthesis RTF |
+| --- | ---: | ---: | ---: |
+| 9B | 7.08 GiB | 0.14 | 0.14 |
+| 4B | 4.41 GiB | 0.19 | 0.14 |
+| 1.7B | 3.18 GiB | 0.17 | 0.11 |
+
+The synthesis real-time factor (RTF) measures seconds of speech synthesis per second of audio. It excludes listening and text generation.
+
+In a separate 9B test with `--pair-listening`, a 231-word English readback produced 84.2 seconds of audio. Peak MLX memory was about 8.0 GiB. macOS reported a peak footprint of 11.1 GiB for the whole process, including MLX. Leave additional memory for macOS and other applications. This test used a typed request and simulated microphone input.
+
+### Parity with the PyTorch reference
+
 - **Perception**: fp32 `cos_sim = 1.000000` (`max_diff = 2.68e-7`); default 8-bit `cos_sim = 0.999989` (2.0× faster, -1.7 GB RAM).
 - **DuplexHeads**: `audio_proj max_diff = 7.15e-6`, `fusion max_diff = 7.15e-6`, `p_yield max_diff = 4.19e-9`.
-- **Stateful 24 kHz → 48 kHz resampler**: `max_diff < 1e-5` vs. full-utterance `resample_poly` (zero boundary clicks).
 
 ## Project Layout
 
@@ -185,7 +192,7 @@ mac/
 │   ├── spec.py                   # Manifest, FrontendContract, SessionPromptLayout
 │   ├── perception.py             # Pure-MLX Nemotron-3.5-0.6B FastConformer
 │   ├── thinker.py                # Pure-MLX Qwen3 / Qwen3.5 + DuplexHeads + 80 ms FSM
-│   ├── talker.py                 # mlx-audio Flash TTS (Qwen3-TTS / Kokoro) + optional dots.tts
+│   ├── talker.py                 # Kokoro via mlx-audio + optional dots.tts
 │   ├── engine.py                 # 3-stage AmphionLiveMLXEngine
 │   ├── aec.py                    # WebRTC AEC3 echo canceller
 │   └── server.py                 # FastAPI WebSocket server (/ws/amphionlive & /v1/realtime)

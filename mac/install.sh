@@ -1,24 +1,24 @@
 #!/bin/bash
 # AmphionLive-1.0 for Mac (Apple Silicon, MLX) -- one-command offline installer.
-#   bash mac/install.sh                        # installs venv + CLI launchers for V4.3 1.7B (default)
-#   SIZE=4B bash mac/install.sh                # configures launchers for V4.3 4B (requires >=16 GB RAM)
-#   AMPHION_BUNDLE=/path/to/exported bash mac/install.sh   # also converts a local exported bundle to MLX
-#   AMPHION_HOME=/path bash mac/install.sh     # install launchers/models outside ~/.cache/amphionlive-mlx
+#   SIZE=9B bash mac/install.sh                # recommended Mac configuration
+#   SIZE=4B bash mac/install.sh                # configure the 4B launchers
+#   SIZE=1.7B bash mac/install.sh              # configure the 1.7B launchers
+#   SIZE=9B AMPHION_BUNDLE=/path/to/exported bash mac/install.sh  # convert a local exported bundle
+#   SIZE=9B AMPHION_HOME=/path bash mac/install.sh                # use a custom install location
 set -euo pipefail
+
+case "${SIZE:-}" in
+  1.7B|1.7b|1_7b) SIZE=1.7B; SUB="mlx-v4.3-1.7b"; MIN_GB=16; REC_GB=24; DISK_GB=10; SUFFIX="" ;;
+  4B|4b)          SIZE=4B;   SUB="mlx-v4.3-4b";   MIN_GB=16; REC_GB=24; DISK_GB=12; SUFFIX="-4b" ;;
+  9B|9b)          SIZE=9B;   SUB="mlx-v4.3-9b";   MIN_GB=16; REC_GB=32; DISK_GB=16; SUFFIX="-9b" ;;
+  *) echo "Set SIZE to 9B, 4B, or 1.7B. Try 'SIZE=9B bash mac/install.sh'." >&2; exit 1 ;;
+esac
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 H="${AMPHION_HOME:-$HOME/.cache/amphionlive-mlx}"
 VENV="$HERE/.venv"
-SIZE="${SIZE:-1.7B}"
 BITS="${BITS:-4}"
 TALKER_LLM_BITS="${TALKER_LLM_BITS:-4}"
-
-case "$SIZE" in
-  1.7B|1.7b|1_7b) SIZE=1.7B; SUB="mlx-v4.3-1.7b"; MIN_GB=16; REC_GB=24; DISK_GB=10; SUFFIX="" ;;
-  4B|4b)          SIZE=4B;   SUB="mlx-v4.3-4b";   MIN_GB=16; REC_GB=24; DISK_GB=12; SUFFIX="-4b" ;;
-  9B|9b)          SIZE=9B;   SUB="mlx-v4.3-9b";   MIN_GB=16; REC_GB=32; DISK_GB=16; SUFFIX="-9b" ;;
-  *) echo "SIZE must be 1.7B, 4B, or 9B" >&2; exit 1 ;;
-esac
 MODEL_DIR="$H/$SUB"
 
 say() { printf '\n==> %s\n' "$*"; }
@@ -58,17 +58,17 @@ fi
 [ -x "$VENV/bin/python" ] || "$UV" venv -q --python 3.12 "$VENV"
 "$UV" pip install -q --python "$VENV/bin/python" \
   "mlx>=0.29" "mlx-lm>=0.28" "mlx-audio>=0.2" \
-  "misaki[en]" num2words spacy socksio \
+  "misaki[en,zh]" num2words spacy socksio \
   safetensors numpy scipy soundfile sounddevice librosa \
   "silero-vad==6.2.1" "onnxruntime>=1.18" \
   fastapi "uvicorn[standard]" websockets livekit \
   "transformers>=4.57" huggingface_hub pytest
 
-# Optional spaCy English model for Kokoro-82M (--talker-backend mlx-audio)
+# Install Kokoro's English language model before the first offline session.
 if ! "$VENV/bin/python" -c "import en_core_web_sm" 2>/dev/null; then
   "$UV" pip install -q --python "$VENV/bin/python" \
     "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" \
-    2>/dev/null || echo "Note: en_core_web_sm not installed (only needed for --talker-backend mlx-audio)."
+    || echo "Warning: default Kokoro English speech requires en_core_web_sm. Rerun this installer with network access." >&2
 fi
 
 # --- Convenience launchers --------------------------------------------------

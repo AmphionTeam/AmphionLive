@@ -1,4 +1,4 @@
-"""Pure-MLX Stage 2 Talker: native dots.tts (48 kHz) + pluggable mlx-audio Flash TTS.
+"""Pure-MLX Stage 2 Talker: Kokoro via mlx-audio and bundled dots.tts (48 kHz).
 
 Pure-MLX dots.tts implements the complete continuous flow-matching TTS stack:
 - DotsQwen2MLX (Qwen2-1.5B, fp16/bf16 or 4-bit/8-bit quantized)
@@ -8,9 +8,6 @@ Pure-MLX dots.tts implements the complete continuous flow-matching TTS stack:
 - StreamingVocoderMLX (48 kHz AudioVAE decoder: ResidualLSTM + 6-stage causal HiFi-GAN/SnakeBeta)
 - Voice conditioning cache (precomputed .npy speaker embeddings + runtime fallback)
 - 160 ms LeadSilenceTrimmer, spoken number normalization, and instant yield abort.
-
-Also provides MlxAudioTalkerBackend (--talker-backend mlx-audio) for ultra-low-latency
-pluggable Flash TTS on Apple Silicon via mlx-audio.
 """
 
 from __future__ import annotations
@@ -32,7 +29,7 @@ from scipy.signal import resample_poly
 from transformers import AddedToken, AutoTokenizer
 
 from .native_prompts import talker_text
-from .spec import DEFAULT_VOICE, FRAME_DURATION_MS
+from .spec import DEFAULT_MLX_AUDIO_MODEL, DEFAULT_VOICE, kokoro_model
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +55,8 @@ LEAD_SILENCE_THRESHOLD = 0.002
 LEAD_PREROLL_DIVISOR = 50
 SNAKE_EPS = 1e-9
 
-FLASH_CLAUSE_BOUNDARY = re.compile(r"[.!?,;:\u3002\uff01\uff1f\uff0c\uff1b\uff1a\n]")
+KOKORO_CLAUSE_BOUNDARY = re.compile(r"[.!?,;:\u3002\uff01\uff1f\uff0c\uff1b\uff1a\n]")
+KOKORO_FILES = ["*.json", "*.safetensors"]
 
 # ---------------------------------------------------------------------------
 # Number-to-spoken-words normalization & word boundary helpers
@@ -73,11 +71,9 @@ def spoken_number_words(text: str) -> str:
     return talker_text.spoken(text)[0]
 
 
-def _clause_boundary(
-    pattern: re.Pattern[str], text: str, finished: bool, start: int = 0,
-) -> re.Match[str] | None:
+def _clause_boundary(text: str, finished: bool) -> re.Match[str] | None:
     """Keep decimals, thousands groups and times together across streamed chunks."""
-    for match in pattern.finditer(text, start):
+    for match in KOKORO_CLAUSE_BOUNDARY.finditer(text):
         if match[0] in ".,:" and match.start() and text[match.start() - 1].isdigit():
             # A separator after a digit is ambiguous until the next character or EOS.
             if match.end() == len(text) and not finished:
@@ -1153,8 +1149,11 @@ class AudioVaeDecoderMLX(nn.Module):
 @dataclass(kw_only=True)
 class TalkerFrameInput:
     frame_index: int
+    language: str = "en"
     # Live playback is running low. Only advance an already playing turn.
     catch_up_reply: int | None = None
+    # Only for clause-based backends with PCM already synthesized.
+    ready_patches: int | None = None
     eos: bool = False
     reply_id: int | None = None
     reply_started: bool = False
@@ -1775,124 +1774,46 @@ class DotsTalkerMLX:
 
 
 # ---------------------------------------------------------------------------
-# Pluggable mlx-audio Flash TTS Backend (--talker-backend mlx-audio)
-# Supports:
-#   1. Qwen3-TTS (12Hz, e.g. Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit/8bit):
-#      Short-clause official prefill + 160 ms streaming_step decode +
-#      zero-click stateful overlap-save 24k->48k resampling (native zh/en).
-#   2. Kokoro-82M & generic mlx-audio models:
-#      Clause-buffered synthesis with automatic zh/en language & voice routing.
+# Kokoro speech synthesis via mlx-audio
 # ---------------------------------------------------------------------------
 
-_MARKDOWN_STRIP_RE = re.compile(r"[*`#_~]+")
-_SENTENCE_END_RE = re.compile(r"[.!?\u3002\uff01\uff1f\n]")
-_CLAUSE_PAUSE_RE = re.compile(r"[,;:\uff0c\uff1b\uff1a]")
-_QWEN3_STEPS_PER_PATCH = 2  # 2 * 80 ms (12.5 Hz) = 160 ms
-_QWEN3_MIN_COMMA_CJK = 10
-_QWEN3_MIN_COMMA_EN_WORDS = 6
-_QWEN3_SOFT_CJK_CHARS = 22
-_QWEN3_SOFT_EN_WORDS = 14
-_QWEN3_MAX_CLAUSE_STEPS = 160
+# Stable AmphionLive presets map to a pair of Kokoro speakers (English, Mandarin).
+_KOKORO_VOICES = {
+    "ryan": ("am_michael", "zm_yunxi"),
+    "serena": ("af_heart", "zf_xiaoxiao"),
+    "vivian": ("af_bella", "zf_xiaobei"),
+    "sohee": ("af_nicole", "zf_xiaoni"),
+    "ono_anna": ("af_sky", "zf_xiaoyi"),
+}
 
 
-class _StatefulPolyResampler:
-    """Zero-click overlap-save polyphase resampler for streaming PCM chunks (e.g. 24 kHz -> 48 kHz)."""
-
-    def __init__(self, source_sr: int, target_sr: int, *, pad: int = 16) -> None:
-        self.source_sr = int(source_sr)
-        self.target_sr = int(target_sr)
-        g = math.gcd(self.source_sr, self.target_sr)
-        self.up = self.target_sr // g
-        self.down = self.source_sr // g
-        # Keep pad a multiple of down so slice indices are exact integers
-        self.pad = max(pad, self.down)
-        if self.pad % self.down != 0:
-            self.pad = ((self.pad + self.down - 1) // self.down) * self.down
-        self.reset()
-
-    def reset(self) -> None:
-        self._left = np.zeros(self.pad, dtype=np.float32)
-        self._pending = np.zeros(0, dtype=np.float32)
-        self._started = False
-
-    def push(self, chunk: np.ndarray, *, flush: bool = False) -> np.ndarray:
-        c = np.asarray(chunk, dtype=np.float32).reshape(-1)
-        if self.source_sr == self.target_sr:
-            return c
-        if not self._started and c.size == 0 and not flush:
-            return np.zeros(0, dtype=np.float32)
-        self._started = True
-        data = np.concatenate([self._pending, c]) if self._pending.size else c
-        if not flush:
-            if data.size <= self.pad:
-                self._pending = data
-                return np.zeros(0, dtype=np.float32)
-            emit_n = ((data.size - self.pad) // self.down) * self.down
-            if emit_n <= 0:
-                self._pending = data
-                return np.zeros(0, dtype=np.float32)
-            window = np.concatenate([self._left, data])
-            res = resample_poly(window, self.up, self.down).astype(np.float32)
-            start_out = (self.pad // self.down) * self.up
-            emit_out = (emit_n // self.down) * self.up
-            out = res[start_out : start_out + emit_out]
-            tail_src = np.concatenate([self._left, data[:emit_n]])
-            self._left = tail_src[-self.pad :]
-            self._pending = data[emit_n:]
-            return out
-        if data.size == 0:
-            self.reset()
-            return np.zeros(0, dtype=np.float32)
-        window = np.concatenate([self._left, data])
-        res = resample_poly(window, self.up, self.down).astype(np.float32)
-        start_out = (self.pad // self.down) * self.up
-        out = res[start_out:]
-        self.reset()
-        return out
-
-
-@dataclass
-class _Qwen3TurnState:
-    reply_id: int
-    next_patch_frame: int
-    voice: str
-    text: str = ""
-    text_finished: bool = False
-    consumed_chars: int = 0
-    clause_queue: list[str] = field(default_factory=list)
-    spoken_clauses: list[str] | None = field(default_factory=list)
-    clause_active: bool = False
-    clause_done: bool = False
-    is_done: bool = False
-    cache: Any = None
-    code_cache: Any = None
-    next_input_embeds: mx.array | None = None
-    tts_pad_embed: mx.array | None = None
-    generated_token_ids: list[int] = field(default_factory=list)
-    pending_codes: list[mx.array] = field(default_factory=list)
-    clause_step_count: int = 0
-    clause_max_steps: int = _QWEN3_MAX_CLAUSE_STEPS
-    patch_count: int = 0
-    needs_reply_gap: bool = False
-    resampler: _StatefulPolyResampler | None = None
+def _kokoro_voices(voice: str | None, default: str) -> tuple[str, str]:
+    # Frontends may supply a voice from another provider. Fall back to the
+    # server preset, while allowing Kokoro speaker IDs and blends directly.
+    for name in (voice, default):
+        key = (name or "").strip().lower()
+        if key in _KOKORO_VOICES:
+            return _KOKORO_VOICES[key]
+        if key and all(re.fullmatch(r"[a-z][fm]_[a-z0-9_]+", part) for part in key.split(",")):
+            if key.startswith(("zm_", "zf_")):
+                return ("am_michael" if key.startswith("zm_") else "af_heart"), key
+            return key, ("zm_yunxi" if key[1] == "m" else "zf_xiaoxiao")
+    return _KOKORO_VOICES[DEFAULT_VOICE]
 
 
 class MlxAudioTalkerBackend:
-    """Ultra-low-latency pluggable Flash TTS backend via mlx-audio (Qwen3-TTS / Kokoro-82M)."""
+    """Synthesize English and Mandarin clauses with Kokoro and stream 48 kHz patches."""
 
     def __init__(
         self,
-        model_id: str = "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit",
+        model_id: str = DEFAULT_MLX_AUDIO_MODEL,
         *,
         output_sample_rate_hz: int = DOTS_SAMPLE_RATE_HZ,
         default_voice: str = DEFAULT_VOICE,
         lang_code: str = "a",
         use_number_words: bool = True,
-        temperature: float = 0.7,
-        top_k: int = 50,
-        top_p: float = 0.9,
-        repetition_penalty: float = 1.05,
     ) -> None:
+        model_id = kokoro_model(model_id)
         from mlx_audio.tts.utils import load_model as mlx_tts_load
 
         self.model_id = model_id
@@ -1901,433 +1822,36 @@ class MlxAudioTalkerBackend:
             try:
                 from huggingface_hub import snapshot_download
 
-                resolved_ref = snapshot_download(model_id, local_files_only=True)
+                # mlx-audio caches model files without the rest of the repository.
+                resolved_ref = snapshot_download(model_id, allow_patterns=KOKORO_FILES, local_files_only=True)
             except Exception:
                 resolved_ref = model_id
-        self.model = mlx_tts_load(resolved_ref)
+        # A local snapshot may have an arbitrary directory name. Explicitly
+        # select Kokoro instead of inferring the architecture from the path.
+        self.model = mlx_tts_load(resolved_ref, model_type="kokoro")
         self.source_sr = int(getattr(self.model, "sample_rate", 24000))
         self.output_sample_rate_hz = int(output_sample_rate_hz)
         self.default_voice = default_voice
         self.lang_code = lang_code
         self.use_number_words = use_number_words
-        self.temperature = float(temperature)
-        self.top_k = int(top_k)
-        self.top_p = float(top_p)
-        self.repetition_penalty = float(repetition_penalty)
         self.patch_bytes = self.output_sample_rate_hz * PATCH_DURATION_MS // 1000 * PCM16_SAMPLE_BYTES
-        self.reply_gap_samples = max(0, int(self.source_sr * DEFAULT_REPLY_GAP_MS / 1000))
 
-        self._is_qwen3_tts = (
-            getattr(self.model, "talker", None) is not None
-            and getattr(self.model, "speech_tokenizer", None) is not None
-            and hasattr(self.model, "_prepare_generation_inputs")
-            and hasattr(self.model, "_sample_token")
-        )
-        if self._is_qwen3_tts:
-            self._init_qwen3_tts()
-
-    def _init_qwen3_tts(self) -> None:
-        tc = self.model.config.talker_config
-        self._q3_tc = tc
-        self._q3_eos_id = int(tc.codec_eos_token_id)
-        self._q3_suppress = [
-            i for i in range(int(tc.vocab_size) - 1024, int(tc.vocab_size)) if i != self._q3_eos_id
-        ]
-        self._q3_speakers: dict[str, int] = {
-            k.lower(): int(v) for k, v in (getattr(tc, "spk_id", None) or {}).items()
-        }
-        # Warm up Metal kernels once at startup so first user turn has low TTFA
-        try:
-            self._q3_warmup()
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("Qwen3-TTS warmup skipped: %s", exc)
-
-    def _q3_resolve_voice(self, voice: str | None) -> str:
-        v = (voice or self.default_voice or DEFAULT_VOICE).strip().lower()
-        if v in self._q3_speakers:
-            return v
-        for fallback in (DEFAULT_VOICE, "serena", "vivian"):
-            if fallback in self._q3_speakers:
-                return fallback
-        return next(iter(self._q3_speakers), v)
-
-    def _q3_warmup(self) -> None:
-        turn = _Qwen3TurnState(
-            reply_id=-1,
-            next_patch_frame=0,
-            voice=self._q3_resolve_voice(None),
-            resampler=_StatefulPolyResampler(self.source_sr, self.output_sample_rate_hz),
-        )
-        self._q3_start_clause(turn, "你好。")
-        out = TalkerStepOutput()
-        self._q3_run_patch(turn, out)
-        self.model.speech_tokenizer.decoder.reset_streaming_state()
-
-    @staticmethod
-    def _q3_clean_clause(text: str) -> str:
-        s = _MARKDOWN_STRIP_RE.sub("", text)
-        s = re.sub(r"\s+", " ", s)
-        return s.strip()
-
-    def _q3_extract_clauses(self, turn: _Qwen3TurnState) -> None:
-        """Split ready spoken clauses strictly from turn.consumed_chars without creating tiny comma fragments."""
-        while True:
-            rem = turn.text[turn.consumed_chars :]
-            if not rem:
-                return
-            # 1) Always split on strong sentence-ending punctuation (。！？.!?\n) once >= 2 chars
-            m_end = _clause_boundary(_SENTENCE_END_RE, rem, turn.text_finished)
-            if m_end is not None:
-                cand = self._q3_clean_clause(rem[: m_end.end()])
-                if len(cand) >= 2 or turn.text_finished:
-                    turn.consumed_chars += m_end.end()
-                    if cand:
-                        turn.clause_queue.append(cand)
-                    continue
-            # 2) Split on comma/semicolon only once the clause is long enough to avoid short-clause EOS drift
-            search_pos = 0
-            split_comma = False
-            while True:
-                m_p = _clause_boundary(_CLAUSE_PAUSE_RE, rem, turn.text_finished, search_pos)
-                if m_p is None:
-                    break
-                cand = self._q3_clean_clause(rem[: m_p.end()])
-                is_zh = bool(_CJK_RE.search(cand))
-                long_enough = (
-                    len(cand) >= _QWEN3_MIN_COMMA_CJK
-                    if is_zh
-                    else len(cand.split()) >= _QWEN3_MIN_COMMA_EN_WORDS
-                )
-                if long_enough:
-                    turn.consumed_chars += m_p.end()
-                    if cand:
-                        turn.clause_queue.append(cand)
-                    split_comma = True
-                    break
-                search_pos = m_p.end()
-            if split_comma:
-                continue
-            if turn.text_finished:
-                turn.consumed_chars = len(turn.text)
-                cand = self._q3_clean_clause(rem)
-                if cand:
-                    turn.clause_queue.append(cand)
-                return
-            # 3) Soft split when Thinker streams a long run-on clause without punctuation
-            # Wait if a soft split would separate a number from its unit or scale.
-            if stable_text_length(rem) < len(rem):
-                return
-            cleaned_rem = self._q3_clean_clause(rem)
-            if _CJK_RE.search(cleaned_rem):
-                if len(cleaned_rem) >= _QWEN3_SOFT_CJK_CHARS:
-                    turn.consumed_chars += len(rem)
-                    turn.clause_queue.append(cleaned_rem)
-                    continue
-            else:
-                words = rem.split(" ")
-                if len(words) > _QWEN3_SOFT_EN_WORDS:
-                    last_sp = rem.rfind(" ")
-                    if last_sp > 0:
-                        cand = self._q3_clean_clause(rem[:last_sp])
-                        turn.consumed_chars += last_sp + 1
-                        if cand:
-                            turn.clause_queue.append(cand)
-                        continue
-            return
-
-    def _q3_start_clause(self, turn: _Qwen3TurnState, clause: str) -> None:
-        is_zh = bool(_CJK_RE.search(clause))
-        spoken = self._spoken_clause(clause)
-        if turn.spoken_clauses is not None:
-            turn.spoken_clauses.append(spoken)
-        lang = "chinese" if is_zh else "english"
-        input_embeds, _trailing, tts_pad_embed = self.model._prepare_generation_inputs(
-            spoken,
-            language=lang,
-            speaker=turn.voice,
-        )
-        turn.cache = self.model.talker.make_cache()
-        turn.code_cache = self.model.talker.code_predictor.make_cache()
-        self.model.speech_tokenizer.decoder.reset_streaming_state()
-        turn.next_input_embeds = input_embeds
-        turn.tts_pad_embed = tts_pad_embed
-        turn.generated_token_ids.clear()
-        turn.pending_codes.clear()
-        turn.clause_step_count = 0
-        # Dynamic max-step cap prevents runaway trailing silence/babble if EOS is missed on short clauses.
-        est_steps = int(len(spoken) * (4.0 if is_zh else 1.5)) + 16
-        turn.clause_max_steps = min(_QWEN3_MAX_CLAUSE_STEPS, max(24, est_steps))
-        turn.clause_active = True
-        turn.clause_done = False
-
-    def _q3_emit_wave(self, turn: _Qwen3TurnState, wave: np.ndarray, *, flush_resampler: bool, out: TalkerStepOutput) -> None:
-        if turn.needs_reply_gap and self.reply_gap_samples > 0 and wave.size > 0:
-            wave = np.concatenate([np.zeros(self.reply_gap_samples, dtype=np.float32), wave])
-            turn.needs_reply_gap = False
-        if turn.resampler is not None:
-            wave_out = turn.resampler.push(wave, flush=flush_resampler)
-        else:
-            wave_out = wave
-        if wave_out.size == 0:
-            return
-        clipped = np.clip(wave_out, -1.0, 1.0)
-        pcm = np.rint(clipped * PCM16_OUTPUT_SCALE).astype("<i2").tobytes()
-        if pcm:
-            out.pcm_patches.append(pcm)
-
-    def _q3_run_patch(self, turn: _Qwen3TurnState, out: TalkerStepOutput) -> bool:
-        """Advance active Qwen3-TTS clause by up to 2 codec steps (160 ms) and emit one click-free PCM16 patch."""
-        tc = self._q3_tc
-        t_llm = time.perf_counter()
-
-        for _ in range(_QWEN3_STEPS_PER_PATCH):
-            if turn.clause_done or turn.clause_step_count >= turn.clause_max_steps:
-                turn.clause_done = True
-                break
-            assert turn.next_input_embeds is not None and turn.tts_pad_embed is not None
-            logits, hidden = self.model.talker(turn.next_input_embeds, cache=turn.cache)
-            nxt = self.model._sample_token(
-                logits,
-                temperature=self.temperature,
-                top_k=self.top_k,
-                top_p=self.top_p,
-                repetition_penalty=self.repetition_penalty,
-                generated_tokens=turn.generated_token_ids or None,
-                suppress_tokens=self._q3_suppress,
-            )
-
-            code_tokens = [nxt]
-            code_hidden = hidden[:, -1:, :]
-            for c in turn.code_cache:
-                c.keys = None
-                c.values = None
-                c.offset = 0
-                # This cache starts over every codec step, with at most one entry per group.
-                c.step = int(tc.num_code_groups)
-
-            codec_emb = self.model.talker.get_input_embeddings()(nxt)
-            for ci in range(int(tc.num_code_groups) - 1):
-                if ci == 0:
-                    ci_in = mx.concatenate([code_hidden, codec_emb], axis=1)
-                else:
-                    ci_in = self.model.talker.code_predictor.codec_embedding[ci - 1](
-                        code_tokens[-1]
-                    )
-                code_logits, turn.code_cache, _ = self.model.talker.code_predictor(
-                    ci_in,
-                    cache=turn.code_cache,
-                    generation_step=ci,
-                )
-                code_tokens.append(
-                    self.model._sample_token(
-                        code_logits,
-                        temperature=self.temperature,
-                        top_k=self.top_k,
-                        top_p=self.top_p,
-                    )
-                )
-
-            all_codes = mx.concatenate(code_tokens, axis=1)
-            for i, code in enumerate(code_tokens[1:]):
-                codec_emb = codec_emb + self.model.talker.code_predictor.codec_embedding[i](code)
-
-            turn.next_input_embeds = turn.tts_pad_embed + codec_emb
-            mx.eval(turn.next_input_embeds, nxt, all_codes)
-            token_id = int(nxt.item())
-            if token_id == self._q3_eos_id:
-                turn.clause_done = True
-                break
-
-            turn.generated_token_ids.append(token_id)
-            turn.pending_codes.append(all_codes)
-            turn.clause_step_count += 1
-
-        out.dots_llm_ms += (time.perf_counter() - t_llm) * 1000.0
-
-        reply_finished_now = (
-            turn.clause_done and turn.text_finished and not turn.clause_queue
-        )
-        if len(turn.pending_codes) >= _QWEN3_STEPS_PER_PATCH or (
-            turn.clause_done and turn.pending_codes
-        ):
-            t_voc = time.perf_counter()
-            codes_chunk = mx.transpose(mx.stack(turn.pending_codes, axis=1), (0, 2, 1))
-            wav = self.model.speech_tokenizer.decoder.streaming_step(codes_chunk).squeeze(1)[0]
-            mx.eval(wav)
-            wave = np.asarray(wav, dtype=np.float32).reshape(-1)
-            turn.pending_codes.clear()
-            turn.patch_count += 1
-            self._q3_emit_wave(turn, wave, flush_resampler=reply_finished_now, out=out)
-            out.vocoder_ms += (time.perf_counter() - t_voc) * 1000.0
-        elif reply_finished_now:
-            self._q3_emit_wave(turn, np.zeros(0, dtype=np.float32), flush_resampler=True, out=out)
-
-        if turn.clause_done:
-            turn.clause_active = False
-            if not turn.clause_step_count or turn.clause_step_count >= turn.clause_max_steps:
-                # A silent or capped clause invalidates the estimate for the entire reply.
-                turn.spoken_clauses = None
-
-        return reply_finished_now or turn.patch_count >= DEFAULT_MAX_PATCHES
-
-    def _step_frame_qwen3(
-        self, session: dict[str, Any], frame_in: TalkerFrameInput
-    ) -> TalkerStepOutput:
-        t0 = time.perf_counter()
-        out = TalkerStepOutput()
-
-        if frame_in.yield_fired:
-            session["waiting_replies"].clear()
-            session["active_turn"] = None
-            out.reply_done_reason = "yield"
-            out.total_ms = (time.perf_counter() - t0) * 1000.0
-            return out
-
-        active: _Qwen3TurnState | None = session["active_turn"]
-        if frame_in.previous_reply_finished and active is not None:
-            if frame_in.previous_reply_id is None or active.reply_id == frame_in.previous_reply_id:
-                if frame_in.previous_reply_done_reason == "next_reply":
-                    # A new reply superseded the previous one: drop stale unplayed clauses so we switch cleanly.
-                    active.clause_queue.clear()
-                    active.is_done = True
-                    session["active_turn"] = None
-                    active = None
-                else:
-                    if frame_in.previous_reply_text:
-                        active.text = frame_in.previous_reply_text
-                    active.text_finished = True
-
-        if frame_in.reply_started and frame_in.reply_id is not None:
-            delay = max(0, int(frame_in.speech_delay_frames))
-            first_frame = frame_in.frame_index + 1 + delay
-            is_speaking = (
-                active is not None
-                and not active.is_done
-                and bool(active.text or active.patch_count > 0)
-            )
-            if is_speaking or session["waiting_replies"]:
-                session["waiting_replies"].append(
-                    _QueuedReply(reply_id=frame_in.reply_id, next_patch_frame=first_frame)
-                )
-            else:
-                active = _Qwen3TurnState(
-                    reply_id=frame_in.reply_id,
-                    next_patch_frame=first_frame,
-                    voice=session["voice"],
-                    resampler=_StatefulPolyResampler(self.source_sr, self.output_sample_rate_hz),
-                )
-                session["active_turn"] = active
-
-        if frame_in.reply_id is not None:
-            if active is not None and active.reply_id == frame_in.reply_id:
-                if frame_in.reply_text and frame_in.reply_text != active.text:
-                    active.text = frame_in.reply_text
-                elif frame_in.reply_text_delta:
-                    active.text += frame_in.reply_text_delta
-                if frame_in.reply_finished:
-                    active.text_finished = True
-            else:
-                for q in session["waiting_replies"]:
-                    if q.reply_id == frame_in.reply_id:
-                        if frame_in.reply_text:
-                            q.text = frame_in.reply_text
-                        elif frame_in.reply_text_delta:
-                            q.text += frame_in.reply_text_delta
-                        if frame_in.reply_finished:
-                            q.text_finished = True
-                        break
-
-        if frame_in.eos:
-            session["waiting_replies"].clear()
-            session["active_turn"] = None
-            out.reply_done_reason = "session_end"
-            out.total_ms = (time.perf_counter() - t0) * 1000.0
-            return out
-
-        if session["active_turn"] is None and session["waiting_replies"]:
-            q = session["waiting_replies"].pop(0)
-            t_new = _Qwen3TurnState(
-                reply_id=q.reply_id,
-                next_patch_frame=min(q.next_patch_frame, frame_in.frame_index + 1),
-                voice=session["voice"],
-                text=q.text,
-                text_finished=q.text_finished,
-                needs_reply_gap=self.reply_gap_samples > 0,
-                resampler=_StatefulPolyResampler(self.source_sr, self.output_sample_rate_hz),
-            )
-            session["active_turn"] = t_new
-
-        turn: _Qwen3TurnState | None = session["active_turn"]
-        if turn is not None and not turn.is_done and (
-            frame_in.frame_index >= turn.next_patch_frame or frame_in.catch_up_reply == turn.reply_id
-        ):
-            out.audio_reply_id = turn.reply_id
-            self._q3_extract_clauses(turn)
-            if not turn.clause_active:
-                if turn.clause_queue:
-                    self._q3_start_clause(turn, turn.clause_queue.pop(0))
-                elif turn.text_finished:
-                    self._q3_emit_wave(turn, np.zeros(0, dtype=np.float32), flush_resampler=True, out=out)
-                    turn.is_done = True
-                    session["active_turn"] = None
-                    out.reply_done_reason = "eos"
-                else:
-                    turn.next_patch_frame = frame_in.frame_index + 1
-
-            if turn.clause_active and not turn.is_done:
-                prev_patches = turn.patch_count
-                done = self._q3_run_patch(turn, out)
-                # EOS can be the first codec token of this step. With no
-                # samples to play, use this slot for the next ready clause.
-                if (frame_in.catch_up_reply == turn.reply_id and not done and not out.pcm_patches
-                        and not turn.clause_active and turn.clause_queue):
-                    self._q3_start_clause(turn, turn.clause_queue.pop(0))
-                    done = self._q3_run_patch(turn, out)
-                if done:
-                    turn.is_done = True
-                    session["active_turn"] = None
-                    out.reply_done_reason = "eos"
-                elif turn.patch_count > prev_patches:
-                    turn.next_patch_frame = frame_in.frame_index + FRAMES_PER_PATCH
-                else:
-                    turn.next_patch_frame = frame_in.frame_index + 1
-            if turn.is_done and turn.text_finished and turn.spoken_clauses and turn.patch_count < DEFAULT_MAX_PATCHES:
-                out.spoken_text = " ".join(turn.spoken_clauses)
-
-        out.total_ms = (time.perf_counter() - t0) * 1000.0
-        return out
+    def prepare_language(self, language: str) -> None:
+        """Load the Kokoro text pipeline before starting the live clock."""
+        pipeline = getattr(self.model, "_get_pipeline", None)
+        if pipeline is not None:
+            try:
+                frontend = pipeline("z" if language == "zh" else self.lang_code)
+                # Mandarin word segmentation initializes its dictionary on
+                # first use. Keep that work off the first live speech frame.
+                if language == "zh" and callable(getattr(frontend, "g2p", None)):
+                    frontend.g2p("你好。")
+            except Exception as exc:
+                # Other mlx-audio versions and language packs can load lazily.
+                logger.warning("Kokoro pipeline warmup skipped: %s", exc)
 
     def new_session(self, voice: str | None = None) -> dict[str, Any]:
-        if self._is_qwen3_tts:
-            return {
-                "voice": self._q3_resolve_voice(voice),
-                "active_turn": None,
-                "waiting_replies": [],
-            }
-        # Map AmphionLive voice names cleanly when using Kokoro
-        v_raw = (voice or self.default_voice).strip()
-        kokoro_en_map = {
-            "serena": "af_heart",
-            "vivian": "af_bella",
-            "ryan": "am_michael",
-            "sohee": "af_nicole",
-            "ono_anna": "af_sky",
-        }
-        kokoro_zh_map = {
-            "serena": "zf_xiaoxiao",
-            "vivian": "zf_xiaobei",
-            "ryan": "zm_yunxi",
-            "sohee": "zf_xiaoni",
-            "ono_anna": "zf_xiaoyi",
-        }
-        v_en = v_raw
-        v_zh = v_raw
-        if "kokoro" in self.model_id.lower():
-            v_en = kokoro_en_map.get(v_raw.lower(), v_raw)
-            v_zh = kokoro_zh_map.get(
-                v_raw.lower(),
-                "zm_yunxi" if v_en.startswith(("am_", "bm_")) else "zf_xiaoxiao",
-            )
+        v_en, v_zh = _kokoro_voices(voice, self.default_voice)
         return {
             "voice": v_en,
             "voice_zh": v_zh,
@@ -2348,19 +1872,26 @@ class MlxAudioTalkerBackend:
         return spoken_number_words(text)
 
     def _synthesize_clause(
-        self, text: str, voice: str, *, voice_zh: str | None = None
+        self, text: str, voice: str, *, voice_zh: str | None = None, language: str = "en"
     ) -> tuple[bytes, str]:
         cleaned = text.strip()
         if not cleaned:
             return b"", ""
-        is_zh = bool(_CJK_RE.search(cleaned))
-        spoken = self._spoken_clause(cleaned)
+        # A number or equation alone has no script to identify its language.
+        # Keep Mandarin sessions on Kokoro's Chinese voice and number reader.
+        numeric_zh = (
+            language == "zh" and any(c.isdigit() for c in cleaned) and not any(c.isalpha() for c in cleaned)
+        )
+        is_zh = numeric_zh or bool(_CJK_RE.search(cleaned))
+        spoken = cleaned if numeric_zh else self._spoken_clause(cleaned)
+        if is_zh and self.use_number_words:
+            # Kokoro drops symbols even in mixed answers such as "1+1等于2".
+            operators = {"+": "加", "=": "等于", "×": "乘以", "*": "乘以", "÷": "除以"}
+            spoken = re.sub(r"(?<=\d)\s*([+=×*÷])\s*(?=\d)", lambda m: operators[m[1]], spoken)
         chunks: list[np.ndarray] = []
         active_voice = (voice_zh or voice) if is_zh else voice
-        kwargs: dict[str, Any] = {"text": spoken, "voice": active_voice}
-        if "kokoro" in self.model_id.lower():
-            kwargs["lang_code"] = "z" if is_zh else self.lang_code
-        for res in self.model.generate(**kwargs):
+        lang_code = "z" if is_zh else self.lang_code
+        for res in self.model.generate(text=spoken, voice=active_voice, lang_code=lang_code):
             arr = np.asarray(res.audio, dtype=np.float32).reshape(-1)
             if arr.size > 0:
                 chunks.append(arr)
@@ -2371,25 +1902,18 @@ class MlxAudioTalkerBackend:
             wave, source_sr=self.source_sr, target_sr=self.output_sample_rate_hz
         ), spoken
 
-    def _pop_patches(self, session: dict[str, Any], *, flush_all: bool) -> list[bytes]:
+    def _pop_patches(self, session: dict[str, Any], *, flush_all: bool, limit: int = 1) -> list[bytes]:
         buf: bytearray = session["pending_pcm"]
         patches: list[bytes] = []
-        if flush_all:
-            while len(buf) >= self.patch_bytes:
-                patches.append(bytes(buf[: self.patch_bytes]))
-                del buf[: self.patch_bytes]
-            if buf:
-                patches.append(bytes(buf))
-                buf.clear()
-        elif len(buf) >= self.patch_bytes:
+        while len(buf) >= self.patch_bytes and (flush_all or len(patches) < limit):
             patches.append(bytes(buf[: self.patch_bytes]))
             del buf[: self.patch_bytes]
+        if flush_all and buf:
+            patches.append(bytes(buf))
+            buf.clear()
         return patches
 
     def step_frame(self, session: dict[str, Any], frame_in: TalkerFrameInput) -> TalkerStepOutput:
-        if self._is_qwen3_tts:
-            return self._step_frame_qwen3(session, frame_in)
-
         t0 = time.perf_counter()
         out = TalkerStepOutput()
 
@@ -2416,13 +1940,20 @@ class MlxAudioTalkerBackend:
 
         t_syn = time.perf_counter()
         out.audio_reply_id = session["active_reply_id"]
-        m = _clause_boundary(FLASH_CLAUSE_BOUNDARY, session["buffered_text"], session["text_finished"])
-        if session["buffered_text"] and (session["text_finished"] or m is not None):
-            end = len(session["buffered_text"]) if session["text_finished"] else m.end()
+        # Clause synthesis occupies the same worker as the microphone. Once
+        # there is another 1.28 s in reserve, leave later clauses as text.
+        paced = frame_in.ready_patches is not None and not frame_in.eos
+        ready = not paced or len(session["pending_pcm"]) < 8 * self.patch_bytes
+        m = _clause_boundary(session["buffered_text"], session["text_finished"])
+        if ready and session["buffered_text"] and (session["text_finished"] or m is not None):
+            # Even when all text is available, do one clause per live step.
+            end = len(session["buffered_text"])
+            if m is not None and (paced or not session["text_finished"]):
+                end = m.end()
             seg = session["buffered_text"][:end]
             session["buffered_text"] = session["buffered_text"][end:]
             pcm, spoken = self._synthesize_clause(
-                seg, session["voice"], voice_zh=session.get("voice_zh")
+                seg, session["voice"], voice_zh=session.get("voice_zh"), language=frame_in.language
             )
             if not pcm and seg.strip():
                 session["spoken_clauses"] = None
@@ -2437,7 +1968,10 @@ class MlxAudioTalkerBackend:
             session["buffered_text"] = ""
             session["text_finished"] = False
             out.reply_done_reason = "session_end"
-        elif session["text_finished"] and not session["buffered_text"]:
+        elif (session["text_finished"] and not session["buffered_text"]
+              and (frame_in.ready_patches is None or len(session["pending_pcm"]) <= 24 * self.patch_bytes)):
+            # Stream long completed answers at playback speed. Keep only the
+            # last 3.84 s together so the player can protect the spoken tail.
             out.pcm_patches = self._pop_patches(session, flush_all=True)
             if out.audio_reply_id is not None and session["spoken_clauses"]:
                 out.spoken_text = " ".join(session["spoken_clauses"])
@@ -2445,7 +1979,8 @@ class MlxAudioTalkerBackend:
             session["text_finished"] = False
             out.reply_done_reason = "eos"
         else:
-            out.pcm_patches = self._pop_patches(session, flush_all=False)
+            limit = frame_in.ready_patches if frame_in.ready_patches is not None else 1
+            out.pcm_patches = self._pop_patches(session, flush_all=False, limit=limit)
 
         out.total_ms = (time.perf_counter() - t0) * 1000.0
         return out
