@@ -97,6 +97,26 @@ class _StubEngine:
         return DuplexFrameOutput(frame_index=fi, eos=eos, total_ms=8.0)
 
 
+@pytest.mark.parametrize("first", ["/ws/amphionlive", "/v1/realtime"])
+@pytest.mark.parametrize("second", ["/ws/amphionlive", "/v1/realtime"])
+def test_decoder_has_one_slot_across_protocols_and_releases_on_disconnect(first, second):
+    def open_call(ws, path):
+        if path == "/ws/amphionlive":
+            ws.send_json({"type": "session.start"})
+        return ws.receive_json()
+
+    with TestClient(create_app(_StubEngine())) as client:
+        with client.websocket_connect(first) as active:
+            assert open_call(active, first)["type"] in ("session.ready", "session.created")
+            with client.websocket_connect(second) as other:
+                assert open_call(other, second) == {"type": "error", "message": "another session is running"}
+                assert other.receive()["code"] == 1013
+            assert client.get("/status").json()["active_sessions"] == 1
+        assert client.get("/status").json()["active_sessions"] == 0
+        with client.websocket_connect(second) as next_call:
+            assert open_call(next_call, second)["type"] in ("session.ready", "session.created")
+
+
 def test_amphionlive_ws_wire_protocol() -> None:
     stub = _StubEngine()
     app = create_app(stub)  # type: ignore[arg-type]

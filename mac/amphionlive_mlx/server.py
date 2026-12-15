@@ -1,6 +1,6 @@
 """Local offline full-duplex WebSocket server for AmphionLive-1.0 MLX.
 
-Supports BOTH protocols simultaneously on one local FastAPI/uvicorn process:
+One call at a time across both protocols on one local FastAPI/uvicorn process:
   1. `/ws/amphionlive` : Exact AmphionLive frontend binary/JSON WebSocket protocol
      (session.start -> session.ready, binary 16 kHz PCM16 frames, input.text, session.end
       -> reply.started, reply.text, binary 48 kHz PCM16 patches, tool_call, yield, reply.done, stats)
@@ -207,6 +207,16 @@ def create_app(
         if ws.application_state == WebSocketState.CONNECTED:
             await ws.send_text(json.dumps(payload, ensure_ascii=False))
 
+    async def admit(ws: WebSocket, sid: str, meta: dict[str, Any]) -> bool:
+        # A per-frame GPU lock cannot isolate the shared streaming decoder.
+        # Claim the slot without yielding to another connection.
+        if not active_sessions:
+            active_sessions[sid] = meta
+            return True
+        await send_json(ws, {"type": "error", "message": "another session is running"})
+        await ws.close(code=1013)
+        return False
+
     @app.get("/healthz")
     async def healthz() -> dict[str, Any]:
         return {"ok": True, "backend": "mlx", "talker": engine.talker_backend_kind}
@@ -236,7 +246,6 @@ def create_app(
             "frame_count": 0,
             "latencies": deque(maxlen=256),
         }
-        active_sessions[sid] = s_meta
         try:
             opening = await websocket.receive()
             if opening["type"] == "websocket.disconnect":
@@ -250,6 +259,8 @@ def create_app(
             if msg.get("type") != "session.start":
                 await send_json(websocket, {"type": "error", "message": "expected session.start"})
                 await websocket.close()
+                return
+            if not await admit(websocket, sid, s_meta):
                 return
 
             mode: SessionMode = "delegation" if msg.get("mode") == "delegation" else "qa"
@@ -498,7 +509,8 @@ def create_app(
         await websocket.accept()
         sid = f"mlx-rt-{uuid.uuid4().hex[:12]}"
         s_meta: dict[str, Any] = {"is_speaking": False, "active_text": "", "resp_id": None}
-        active_sessions[sid] = s_meta
+        if not await admit(websocket, sid, s_meta):
+            return
         try:
             session = await run_gpu(engine.open_session, sid)
             await send_json(
