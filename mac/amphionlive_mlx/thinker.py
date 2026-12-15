@@ -14,7 +14,7 @@ import math
 import re
 import time
 from collections import deque
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -964,6 +964,7 @@ class MLXThinkerStage:
         is_talking_over_speech: bool | None = None,
         has_talker: bool = False,
         eos: bool = False,
+        on_tool_wait: Callable[[ThinkerFrameResult], None] | None = None,
     ) -> ThinkerFrameResult:
         """Advance Thinker by one 80 ms frame (matching AmphionLiveThinkerAdapter + Runner)."""
         t_unit = time.perf_counter()
@@ -1216,6 +1217,10 @@ class MLXThinkerStage:
                 self._finalize_transition(res, state, spec.pad_token_id, force_start)
 
             while True:
+                # A tool can take many model steps within this one input frame.
+                # Give already committed speech a chance to reach the player.
+                if on_tool_wait is not None and not res.reply_started and not res.previous_reply_finished:
+                    on_tool_wait(res)
                 emb, fms = self._fuse_decode_token(state, next_in)
                 fusion_ms += fms
                 tb2 = time.perf_counter()
@@ -1266,24 +1271,24 @@ class MLXThinkerStage:
                 next_in = ntok
 
         if self.header_tail and token_id == spec.im_start_token_id and not consumed:
-            next_in = spec.im_start_token_id
-            for forced_tok in self.header_tail:
-                emb, fms = self._fuse_decode_token(state, next_in)
+            # The assistant header is fixed. Fuse in order to preserve the
+            # causal window, then prefill once instead of decoding each known
+            # token against the full model before speech can continue.
+            header = [spec.im_start_token_id, *self.header_tail]
+            if not self.decision_with_word:
+                header.pop()  # the last token becomes the next frame's input
+            embeddings = []
+            for known in header:
+                emb, fms = self._fuse_decode_token(state, known)
                 fusion_ms += fms
-                tb2 = time.perf_counter()
-                self._forward_last(emb, state.kv_cache)
-                backbone_ms += (time.perf_counter() - tb2) * 1000.0
-                tokens_generated += 1
-                next_in = forced_tok
+                embeddings.append(emb)
+            tb2 = time.perf_counter()
+            _, lg_w = self._forward_last(mx.concatenate(embeddings, axis=1), state.kv_cache)
+            backbone_ms += (time.perf_counter() - tb2) * 1000.0
+            tokens_generated += len(header)
             state.is_open = True
             state.in_header = True
             if self.decision_with_word:
-                emb, fms = self._fuse_decode_token(state, self.header_tail[-1])
-                fusion_ms += fms
-                tb2 = time.perf_counter()
-                _, lg_w = self._forward_last(emb, state.kv_cache)
-                backbone_ms += (time.perf_counter() - tb2) * 1000.0
-                tokens_generated += 1
                 w_np = np.array(lg_w.astype(mx.float32))
                 w_np[spec.pad_token_id] = -1e9
                 first_tok = int(np.argmax(w_np))

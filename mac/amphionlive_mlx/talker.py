@@ -1339,6 +1339,8 @@ class AudioVaeDecoderMLX(nn.Module):
 @dataclass(kw_only=True)
 class TalkerFrameInput:
     frame_index: int
+    # Live playback is running low. Only advance an already playing turn.
+    catch_up_reply: int | None = None
     eos: bool = False
     reply_id: int | None = None
     reply_started: bool = False
@@ -1891,7 +1893,9 @@ class DotsTalkerMLX:
                 session["active_turn"] = t_new
 
             turn: _DotsTurnState | None = session["active_turn"]
-            if turn is None or turn.is_done or frame_in.frame_index < turn.next_patch_frame:
+            if turn is None or turn.is_done or (
+                frame_in.frame_index < turn.next_patch_frame and frame_in.catch_up_reply != turn.reply_id
+            ):
                 break
 
             self._refresh_tokens(turn)
@@ -2271,7 +2275,6 @@ class MlxAudioTalkerBackend:
                 generated_tokens=turn.generated_token_ids or None,
                 suppress_tokens=self._q3_suppress,
             )
-            is_eos = nxt[0, 0] == self._q3_eos_id
 
             code_tokens = [nxt]
             code_hidden = hidden[:, -1:, :]
@@ -2279,11 +2282,13 @@ class MlxAudioTalkerBackend:
                 c.keys = None
                 c.values = None
                 c.offset = 0
+                # This cache starts over every codec step, with at most one entry per group.
+                c.step = int(tc.num_code_groups)
 
+            codec_emb = self.model.talker.get_input_embeddings()(nxt)
             for ci in range(int(tc.num_code_groups) - 1):
                 if ci == 0:
-                    code_0_emb = self.model.talker.get_input_embeddings()(nxt)
-                    ci_in = mx.concatenate([code_hidden, code_0_emb], axis=1)
+                    ci_in = mx.concatenate([code_hidden, codec_emb], axis=1)
                 else:
                     ci_in = self.model.talker.code_predictor.codec_embedding[ci - 1](
                         code_tokens[-1]
@@ -2303,18 +2308,17 @@ class MlxAudioTalkerBackend:
                 )
 
             all_codes = mx.concatenate(code_tokens, axis=1)
-            codec_emb = self.model.talker.get_input_embeddings()(nxt)
             for i, code in enumerate(code_tokens[1:]):
                 codec_emb = codec_emb + self.model.talker.code_predictor.codec_embedding[i](code)
 
             turn.next_input_embeds = turn.tts_pad_embed + codec_emb
-            mx.eval(turn.next_input_embeds, is_eos, all_codes)
-
-            if is_eos.item():
+            mx.eval(turn.next_input_embeds, nxt, all_codes)
+            token_id = int(nxt.item())
+            if token_id == self._q3_eos_id:
                 turn.clause_done = True
                 break
 
-            turn.generated_token_ids.append(int(nxt[0, 0]))
+            turn.generated_token_ids.append(token_id)
             turn.pending_codes.append(all_codes)
             turn.clause_step_count += 1
 
@@ -2434,7 +2438,9 @@ class MlxAudioTalkerBackend:
             session["active_turn"] = t_new
 
         turn: _Qwen3TurnState | None = session["active_turn"]
-        if turn is not None and not turn.is_done and frame_in.frame_index >= turn.next_patch_frame:
+        if turn is not None and not turn.is_done and (
+            frame_in.frame_index >= turn.next_patch_frame or frame_in.catch_up_reply == turn.reply_id
+        ):
             out.audio_reply_id = turn.reply_id
             self._q3_extract_clauses(turn)
             if not turn.clause_active:
@@ -2451,6 +2457,12 @@ class MlxAudioTalkerBackend:
             if turn.clause_active and not turn.is_done:
                 prev_patches = turn.patch_count
                 done = self._q3_run_patch(turn, out)
+                # EOS can be the first codec token of this step. With no
+                # samples to play, use this slot for the next ready clause.
+                if (frame_in.catch_up_reply == turn.reply_id and not done and not out.pcm_patches
+                        and not turn.clause_active and turn.clause_queue):
+                    self._q3_start_clause(turn, turn.clause_queue.pop(0))
+                    done = self._q3_run_patch(turn, out)
                 if done:
                     turn.is_done = True
                     session["active_turn"] = None

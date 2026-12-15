@@ -86,15 +86,18 @@ def test_dots_does_not_commit_an_unresolved_operator(text, expected):
 
 
 @pytest.mark.parametrize("capped", [True, False])
-def test_dots_completion_belongs_to_speaking_turn_even_after_new_header(capped):
+@pytest.mark.parametrize("due,catch_up", [(5, None), (6, 3)])
+def test_dots_completion_belongs_to_speaking_turn_even_after_new_header(capped, due, catch_up):
     dots = object.__new__(DotsTalkerMLX)
     dots.use_number_words = True
     dots.tokenizer = Mock(return_value={"input_ids": [1], "offset_mapping": [(0, 4)]})
     turn = Mock(reply_id=3, text="2+2.", text_finished=True, is_token_cache_dirty=True, is_done=False,
-                next_patch_frame=0, pushed_tokens=1, tce_pushed=True, patch_count=DEFAULT_MAX_PATCHES if capped else 2)
+                next_patch_frame=due, pushed_tokens=1, tce_pushed=True, patch_count=DEFAULT_MAX_PATCHES if capped else 2)
     session = {"active_turn": turn, "waiting_replies": []}
     dots._run_one_patch = Mock(return_value=True)
-    out = dots.step_frame(session, TalkerFrameInput(frame_index=5, reply_id=4, reply_started=True))
+    out = dots.step_frame(session, TalkerFrameInput(
+        frame_index=5, reply_id=4, reply_started=True, catch_up_reply=catch_up,
+    ))
     assert session["waiting_replies"][0].reply_id == 4
     assert out.audio_reply_id == 3 and out.reply_done_reason == "eos"
     assert out.spoken_text == ("" if capped else "two plus two.")
@@ -122,6 +125,26 @@ def test_qwen_reports_each_normalized_clause_only_at_natural_end(talker, capped)
     last = talker.step_frame(session, TalkerFrameInput(frame_index=2))
     assert last.audio_reply_id == 7 and last.reply_done_reason == "eos"
     assert last.spoken_text == ("" if capped else "two plus two. 好。")
+
+
+def test_empty_codec_end_can_start_the_next_ready_clause_without_a_gap(talker):
+    turn = _Qwen3TurnState(reply_id=7, next_patch_frame=10, voice="ryan", text_finished=True,
+                           clause_active=True, patch_count=2, clause_queue=["Next."])
+    session = {"active_turn": turn, "waiting_replies": []}
+    talker._is_qwen3_tts = True
+
+    def patch(current, out):
+        if current.clause_queue:
+            current.clause_active = False
+        else:
+            current.patch_count += 1
+            out.pcm_patches.append(b"next")
+        return False
+
+    talker._q3_run_patch = patch
+    out = talker.step_frame(session, TalkerFrameInput(frame_index=9, catch_up_reply=7))
+    assert out.pcm_patches == [b"next"] and turn.next_patch_frame == 11
+    assert not turn.clause_queue and turn.spoken_clauses == ["Next."]
 
 
 @pytest.mark.parametrize("failed", [True, False])

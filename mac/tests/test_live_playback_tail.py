@@ -50,7 +50,7 @@ def player():
 
     def step(queued=False, *, peak=False, end=False, patch=b"", new=False, spoken="old", rid=1):
         logits = mx.eye(4)
-        stage._forward_last = Mock(side_effect=[(None, logits[t]) for t in ([1, 0, 3] if new else [0])])
+        stage._forward_last = Mock(side_effect=[(None, logits[t]) for t in ([1, 3] if new else [0])])
         heads.readout_yield_logits.return_value = SimpleNamespace(
             selected_logits=mx.array(math.log(0.945 / 0.055) if peak else -100.0), audio_history=None,
         )
@@ -197,13 +197,14 @@ def test_live_finishes_only_short_terminal_audio(
     assert np.all(output[:expected] == 0.5) and output[-1] == 0
 
 
+@pytest.mark.parametrize("during_tool", [False, True])
 @pytest.mark.parametrize("backend,reason,first_sample", [
     ("mlx-audio", "next_reply", -1),
     ("mlx-audio", "yield", 0),
     ("mlx-audio", "eos", 1),
     ("dots", "next_reply", 1),
 ])
-def test_live_callback_clears_only_interrupted_or_superseded_audio(monkeypatch, backend, reason, first_sample):
+def test_live_callback_clears_only_interrupted_or_superseded_audio(monkeypatch, backend, reason, first_sample, during_tool):
     # Use the real live loop and its output callback without opening a physical device.
     sd = Mock()
     sd.InputStream.return_value = sd.OutputStream.return_value = nullcontext()
@@ -222,7 +223,7 @@ def test_live_callback_clears_only_interrupted_or_superseded_audio(monkeypatch, 
     engine = Mock()
     monkeypatch.setattr(live, "AmphionLiveMLXEngine", lambda *args, **kwargs: engine)
     yielded = reason == "yield"
-    engine.step_float32_frame.side_effect = [
+    outputs = iter([
         DuplexFrameOutput(frame_index=0, output_sample_rate_hz=16000, pcm_patches=[b"\x00\x40" * 320]),
         DuplexFrameOutput(
             frame_index=1, output_sample_rate_hz=16000, yield_fired=yielded,
@@ -230,8 +231,16 @@ def test_live_callback_clears_only_interrupted_or_superseded_audio(monkeypatch, 
             previous_reply_done_reason=None if yielded else reason,
             pcm_patches=[] if yielded else [b"\x00\xc0" * 320],
         ),
-        StopIteration(),
-    ]
+    ])
+
+    def advance(session, _frame, *, playback_pending):
+        output = next(outputs)
+        if during_tool and output.frame_index == 0:
+            # A patch sent before the frame returns belongs to the same interruptible queue.
+            session.on_audio(output.pcm_patches.pop())
+        return output
+
+    engine.step_float32_frame.side_effect = advance
     with pytest.raises(StopIteration):
         live.main()
     assert [c.kwargs["playback_pending"] for c in engine.step_float32_frame.call_args_list] == [

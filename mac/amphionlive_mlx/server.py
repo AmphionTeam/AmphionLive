@@ -210,6 +210,13 @@ def create_app(
                 decode_overrides,
             )
 
+            loop = asyncio.get_running_loop()
+            streaming: asyncio.Queue[bytes | None] = asyncio.Queue()
+
+            def send_during_tool(patch: bytes) -> None:
+                # Keep network backpressure off the shared Metal worker.
+                loop.call_soon_threadsafe(streaming.put_nowait, patch)
+
             session: DuplexSession = await run_gpu(
                 engine.open_session,
                 sid,
@@ -223,6 +230,7 @@ def create_app(
                 session_tools=msg.get("session_tools"),
                 without_tools=msg.get("without_tools"),
                 decode_overrides=decode_overrides,
+                on_audio=send_during_tool,
             )
 
             await send_json(
@@ -252,6 +260,25 @@ def create_app(
             sent_audio = False
             waiting_id: int | None = None
             deadline = 0.0
+
+            async def compute_frame(pcm: bytes) -> DuplexFrameOutput:
+                try:
+                    return await run_gpu(engine.step_pcm16_frame, session, pcm, eos=False,
+                                         playback_pending=sent_audio if feedback else None)
+                finally:
+                    # All callbacks from the worker were scheduled before its
+                    # result. Drain their PCM before the tool or audio.end.
+                    streaming.put_nowait(None)
+
+            async def live_frame(pcm: bytes) -> DuplexFrameOutput:
+                task = asyncio.create_task(compute_frame(pcm))
+                try:
+                    while (patch := await streaming.get()) is not None:
+                        await websocket.send_bytes(patch)
+                    return await task
+                finally:
+                    if not task.done():
+                        task.cancel()
 
             async def release_playback() -> None:
                 nonlocal waiting_id, sent_audio
@@ -287,8 +314,7 @@ def create_app(
                     while len(pcm_buf) >= FRAME_BYTES:
                         frame_bytes = bytes(pcm_buf[:FRAME_BYTES])
                         del pcm_buf[:FRAME_BYTES]
-                        out = await run_gpu(engine.step_pcm16_frame, session, frame_bytes, eos=False,
-                                            playback_pending=sent_audio if feedback else None)
+                        out = await live_frame(frame_bytes)
                         s_meta["frame_count"] += 1
                         s_meta["latencies"].append(out.total_ms)
                         recent_frame_ms.append(out.total_ms)
@@ -329,14 +355,14 @@ def create_app(
                                 out.talker_ms,
                                 out.dots_llm_ms,
                                 out.vocoder_ms,
-                                len(patches),
+                                len(patches) + out.streamed_patches,
                                 len(pcm_buf) // FRAME_BYTES,
                             )
                         for patch in patches:
                             if websocket.application_state == WebSocketState.CONNECTED:
                                 await websocket.send_bytes(patch)
                         if feedback:
-                            sent_audio = sent_audio or any(patches)
+                            sent_audio = sent_audio or out.streamed_patches > 0 or any(patches)
                             if session.draining_reply_id is not None and waiting_id is None:
                                 # The marker follows the last binary patch, including same-frame EOS.
                                 waiting_id = session.draining_reply_id

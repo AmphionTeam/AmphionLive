@@ -133,6 +133,16 @@ def main() -> None:
     played_q: queue.Queue[np.ndarray] = queue.Queue(maxsize=500)
     mic_q: queue.Queue[np.ndarray] = queue.Queue(maxsize=500)
 
+    def patch_samples(patch: bytes) -> list[float]:
+        return (np.frombuffer(patch, dtype="<i2").astype(np.float32) / PCM16_AMPLITUDE_SCALE).tolist()
+
+    def play_during_tool(patch: bytes) -> None:
+        samples = patch_samples(patch)
+        with spk_lock:
+            spk_buf.extend(samples)
+
+    session.on_audio = play_during_tool
+
     def finish_short_tail(samples: int, allowance: int) -> bool:
         # Called under spk_lock only after the active Talker's final patch.
         # A later interruption may clear the next reply without cutting this one.
@@ -255,10 +265,7 @@ def main() -> None:
                         and out.previous_reply_done_reason == "next_reply"
                         and out.reply_started and not out.reply_finished
                     )
-                    patches = [
-                        (np.frombuffer(patch, dtype="<i2").astype(np.float32) / PCM16_AMPLITUDE_SCALE).tolist()
-                        for patch in out.pcm_patches
-                    ]
+                    patches = [patch_samples(patch) for patch in out.pcm_patches]
                     with spk_lock:
                         if out.yield_fired or superseded:
                             # The device may have crossed the cutoff during inference.

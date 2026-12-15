@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import time
 import wave
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -32,6 +32,7 @@ from .spec import (
 from .talker import (
     DEFAULT_LEAD_TRIM_MS,
     DEFAULT_ODE_STEPS,
+    PATCH_DURATION_MS,
     DotsTalkerMLX,
     MlxAudioTalkerBackend,
     TalkerFrameInput,
@@ -43,6 +44,10 @@ from .thinker import MLXThinkerStage, ParsedToolCall, ThinkerFrameResult, Thinke
 logger = logging.getLogger(__name__)
 
 TalkerBackendKind = Literal["dots", "mlx-audio", "none"]
+
+# Cover one synthesis patch and the next microphone step. This is a deadline
+# for producing PCM, not a requirement for the player to buffer before starting.
+AUDIO_LEAD_S = (PATCH_DURATION_MS + FRAME_DURATION_MS) / 1000
 
 
 @dataclass(kw_only=True)
@@ -66,6 +71,9 @@ class DuplexFrameOutput:
     yield_prob: float = 0.0
     tool_calls: list[ParsedToolCall] = field(default_factory=list)
     pcm_patches: list[bytes] = field(default_factory=list)
+    # Diagnostics only. These chunks have already reached the live player.
+    streamed_bytes: int = 0
+    streamed_patches: int = 0
     output_sample_rate_hz: int = OUTPUT_SAMPLE_RATE_HZ
     perception_ms: float = 0.0
     thinker_ms: float = 0.0
@@ -102,14 +110,27 @@ class DuplexSession:
     audio_reply_id: int | None = None
     audio_samples: int = 0
     finish_samples: int = 0
+    # Set only for a live player. Offline rendering follows the input clock.
+    on_audio: Callable[[bytes], None] | None = None
+    audio_until: float = 0.0
 
-    def count_playback(self, output: TalkerStepOutput) -> None:
+    def catch_up_reply(self) -> int | None:
+        """Only advance an existing reply when its estimated playback lead is low."""
+        if self.on_audio is None or not self.audio_until or self.draining_reply_id is not None:
+            return None
+        if self.audio_until - time.perf_counter() < AUDIO_LEAD_S:
+            return self.audio_reply_id
+        return None
+
+    def count_playback(self, output: TalkerStepOutput, sample_rate: int) -> None:
         # A queued Dots turn can still emit PCM after a newer text turn starts.
         if output.audio_reply_id != self.audio_reply_id:
             self.audio_reply_id = output.audio_reply_id
             self.audio_samples = 0
+            self.audio_until = 0.0
         for patch in output.pcm_patches:
             size = len(patch) // PCM16_BYTES_PER_SAMPLE
+            self.audio_until = max(time.perf_counter(), self.audio_until) + size / sample_rate
             if self.audio_samples:
                 self.audio_samples += size
             else:
@@ -206,10 +227,12 @@ class AmphionLiveMLXEngine:
         session_tools: list[dict[str, Any]] | None = None,
         without_tools: list[str] | None = None,
         decode_overrides: Mapping[str, Any] | None = None,
+        on_audio: Callable[[bytes], None] | None = None,
     ) -> DuplexSession:
         resolved_voice = voice or self.default_voice
         return DuplexSession(
             session_id=session_id,
+            on_audio=on_audio,
             mode=mode,
             language=language,
             voice=resolved_voice,
@@ -296,6 +319,54 @@ class AmphionLiveMLXEngine:
                 # Disarm before evaluating this frame, as no interruptible samples remain.
                 drained = self.thinker.finish_spoken_reply(session.thinker)
                 session.draining_reply_id = None
+        # MLX runs all three stages on one Metal worker. Give speech a
+        # deadline between tool tokens without consuming microphone frames.
+        early: TalkerStepOutput | None = None
+        wait_for_text = False
+        streamed_bytes = streamed_patches = 0
+
+        def stream(patch: TalkerStepOutput) -> None:
+            nonlocal streamed_bytes, streamed_patches
+            assert session.on_audio is not None
+            for chunk in patch.pcm_patches:
+                session.on_audio(chunk)
+                streamed_bytes += len(chunk)
+                streamed_patches += 1
+            patch.pcm_patches = []
+
+        def play_during_tool(frame: ThinkerFrameResult, limit: int = 6) -> None:
+            nonlocal early, wait_for_text
+            if wait_for_text or (early is not None and early.reply_done_reason):
+                return
+            assert self.talker is not None and session.talker is not None and session.on_audio is not None
+            # Recheck the lead after every patch. Even if synthesis cannot
+            # keep up, yield to the tool after at most 960 ms of speech.
+            for _ in range(limit):
+                rid = session.catch_up_reply()
+                active = session.thinker.active_reply
+                if rid is None or active is None or active.reply_id != rid:
+                    return
+                patch = self.talker.step_frame(
+                    session.talker, TalkerFrameInput(frame_index=frame.frame_index, catch_up_reply=rid)
+                )
+                if early is None:
+                    early = TalkerStepOutput()
+                early.total_ms += patch.total_ms
+                early.dots_llm_ms += patch.dots_llm_ms
+                early.vocoder_ms += patch.vocoder_ms
+                early.patch_encoder_ms += patch.patch_encoder_ms
+                early.dit_ode_ms += patch.dit_ode_ms
+                early.audio_reply_id = patch.audio_reply_id
+                early.spoken_text = patch.spoken_text
+                early.reply_done_reason = patch.reply_done_reason
+                if patch.pcm_patches or patch.reply_done_reason == "eos":
+                    session.count_playback(patch, self.output_sample_rate_hz)
+                has_audio = bool(patch.pcm_patches)
+                stream(patch)
+                if not has_audio or patch.reply_done_reason:
+                    wait_for_text = True
+                    return
+
         th_res: ThinkerFrameResult = self.thinker.step_frame(
             session.thinker,
             enc_frame,
@@ -304,12 +375,19 @@ class AmphionLiveMLXEngine:
             is_talking_over_speech=is_talking_over,
             has_talker=has_talker,
             eos=eos,
+            on_tool_wait=play_during_tool if has_talker and session.on_audio is not None and not eos else None,
         )
 
-        if has_talker:
+        thinker_ms = th_res.total_ms - (early.total_ms if early else 0.0)
+        if early is not None:
+            # The player already received these samples. Process EOS below,
+            # exactly once, after the tool has finished.
+            tk_res = early
+        elif has_talker:
             assert self.talker is not None and session.talker is not None
             tk_in = TalkerFrameInput(
                 frame_index=th_res.frame_index,
+                catch_up_reply=session.catch_up_reply(),
                 eos=eos,
                 reply_id=th_res.reply_id,
                 reply_started=th_res.reply_started,
@@ -349,8 +427,20 @@ class AmphionLiveMLXEngine:
                 out_reply_done_reason = None
             if playback_pending is not None and (th_res.reply_started or th_res.yield_fired):
                 session.draining_reply_id = None
-            if playback_pending is not None and (tk_res.pcm_patches or tk_res.reply_done_reason == "eos"):
-                session.count_playback(tk_res)
+            if early is None and (playback_pending is not None or session.on_audio is not None):
+                if tk_res.pcm_patches or tk_res.reply_done_reason == "eos":
+                    session.count_playback(tk_res, self.output_sample_rate_hz)
+                # A delegation header may take several model steps before the
+                # first tool token. Cover that gap only for speech already in flight.
+                if (
+                    session.mode == "delegation" and th_res.reply_done_reason == "eos"
+                    and tk_res.pcm_patches and not tk_res.reply_done_reason
+                    and tk_in.catch_up_reply is not None and tk_in.catch_up_reply == tk_res.audio_reply_id
+                    and session.catch_up_reply() == tk_res.audio_reply_id
+                ):
+                    stream(tk_res)
+                    early = tk_res
+                    play_during_tool(th_res, limit=2)
             active = session.thinker.active_reply
             if (tk_res.reply_done_reason == "eos" and active is not None
                     and tk_res.audio_reply_id is not None and tk_res.audio_reply_id != active.reply_id):
@@ -360,7 +450,7 @@ class AmphionLiveMLXEngine:
                 # The last patch is queued *after* this step. Keep a text-finished reply
                 # interruptible until the live player reports that its PCM has drained.
                 if (
-                    playback_pending is not None and not eos and (playback_pending or any(tk_res.pcm_patches))
+                    playback_pending is not None and not eos and (playback_pending or streamed_bytes or any(tk_res.pcm_patches))
                     and active is not None and active.text_finished
                 ):
                     session.draining_reply_id = active.reply_id
@@ -407,9 +497,11 @@ class AmphionLiveMLXEngine:
             yield_prob=th_res.yield_prob,
             tool_calls=th_res.tool_calls,
             pcm_patches=tk_res.pcm_patches,
+            streamed_bytes=streamed_bytes,
+            streamed_patches=streamed_patches,
             output_sample_rate_hz=self.output_sample_rate_hz,
             perception_ms=p_ms,
-            thinker_ms=th_res.total_ms,
+            thinker_ms=thinker_ms,
             talker_ms=tk_res.total_ms,
             dots_llm_ms=tk_res.dots_llm_ms,
             dit_ode_ms=tk_res.dit_ode_ms,

@@ -17,15 +17,16 @@ MAC_DIR = Path(__file__).resolve().parents[1]
 if str(MAC_DIR) not in sys.path:
     sys.path.insert(0, str(MAC_DIR))
 
-from amphionlive_mlx.engine import AmphionLiveMLXEngine, DuplexFrameOutput
+from amphionlive_mlx.engine import AmphionLiveMLXEngine, DuplexFrameOutput, DuplexSession
 from amphionlive_mlx.spec import FRAME_SAMPLES, INPUT_SAMPLE_RATE_HZ, OUTPUT_SAMPLE_RATE_HZ, AmphionLiveSpec
-from amphionlive_mlx.thinker import MLXThinkerStage, ThinkerSessionState
+from amphionlive_mlx.talker import MlxAudioTalkerBackend, _Qwen3TurnState
+from amphionlive_mlx.thinker import ActiveReplyState, MLXThinkerStage, ThinkerSessionState
 
 PAD, IM_START, IM_END, TOOL_OPEN, TOOL_CLOSE, BODY = range(6)
 
 
-def run_burst(last_token: int, text: str, *, memory_disabled=False):
-    """Run a real frame with scripted backbone predictions and a single-token tool body."""
+def burst_stage(last_token: int, text: str, *, memory_disabled=False):
+    """Script backbone predictions with a single-token tool body."""
     spec = AmphionLiveSpec(
         model_dir=MAC_DIR,
         pad_token_id=PAD,
@@ -57,7 +58,99 @@ def run_burst(last_token: int, text: str, *, memory_disabled=False):
         frame_index=23,
         max_tool_tokens=3,
     )
+    return stage, state
+
+
+def run_burst(last_token: int, text: str, *, memory_disabled=False):
+    stage, state = burst_stage(last_token, text, memory_disabled=memory_disabled)
     return stage.step_frame(state, mx.zeros((1,))), state
+
+
+@pytest.mark.parametrize("with_word", [False, True])
+def test_forced_header_is_one_backbone_pass_with_the_same_token_order(with_word):
+    stage, state = burst_stage(TOOL_CLOSE, "Hello")
+    stage.header_tail = [4, 5, 4]
+    stage.decision_with_word = with_word
+    stage._embed_ids = lambda ids: mx.array(ids, dtype=mx.float32).reshape(1, -1, 1)
+    logits = mx.eye(6)
+    stage._forward_last = Mock(side_effect=[(None, logits[IM_START]), (None, logits[BODY])])
+    result = stage.step_frame(state, mx.zeros((1,)))
+    header = [IM_START, 4, 5] + ([4] if with_word else [])
+    assert stage._forward_last.call_count == 2
+    assert stage._forward_last.call_args.args[0].reshape(-1).tolist() == header
+    assert result.tokens_generated == 1 + len(header)
+    assert state.position_count == 2 + len(header)
+    assert state.in_header == (not with_word)
+    assert state.prev_token_id == (BODY if with_word else 4)
+
+
+@pytest.mark.parametrize("mode", ["live", "slow", "before_header", "offline", "buffered", "replaced"])
+def test_speech_during_tool_decode(monkeypatch, mode):
+    text = "<tool_call><function=delegate><parameter=text>sort the list</parameter></function></tool_call>"
+    stage, state = burst_stage(TOOL_CLOSE, text)
+    state.active_reply = ActiveReplyState(7, 0, token_ids=[BODY], text_finished=True, speech_pending=False)
+    turn = _Qwen3TurnState(reply_id=7, voice="ryan", next_patch_frame=24, patch_count=1,
+                           clause_active=True, text_finished=True, spoken_clauses=["word " * 15])
+    talker = object.__new__(MlxAudioTalkerBackend)
+    talker._is_qwen3_tts = True
+    pieces = [b"\x00\x40" * 7680, b"\x00\xc0" * 3840]
+    if mode == "slow":
+        pieces[1:1] = [b"\x00\x20" * 7680] * 5
+    if mode == "before_header":
+        # The Thinker finishes its text before opening the delegation header.
+        stage._forward_last = Mock(return_value=(None, mx.eye(6)[IM_END]))
+        state.active_reply.text_finished = turn.text_finished = False
+        state.prev_token_id, state.is_open = BODY, True
+        turn.text = text
+    elapsed = 0.0
+
+    def patch(active, output):
+        nonlocal elapsed
+        if mode == "slow":
+            elapsed += 0.180  # Each 160 ms patch takes longer to produce than to play.
+        output.pcm_patches.append(pieces[active.patch_count - 1])
+        active.patch_count += 1
+        return active.patch_count > len(pieces)
+
+    talker._q3_run_patch = patch
+    engine = object.__new__(AmphionLiveMLXEngine)
+    engine.thinker, engine.talker, engine.output_sample_rate_hz = stage, talker, OUTPUT_SAMPLE_RATE_HZ
+    engine.perception = Mock()
+    engine.perception.step_block.return_value = SimpleNamespace(
+        encoder_frame=mx.zeros((1,)), block_rms=0, is_listening_speech=False, is_talking_over_speech=False, total_ms=0,
+    )
+    session = DuplexSession("test", "delegation", "en", "ryan", Mock(), state,
+                            {"active_turn": turn, "waiting_replies": []})
+    # Exactly 100 ms of audio remains when the tool opens. Each tool token takes 160 ms.
+    sent = []
+    if mode != "offline":
+        session.on_audio = lambda pcm: sent.append((stage._forward_last.call_count, pcm))
+    session.audio_reply_id = 6 if mode == "replaced" else 7
+    session.audio_until = {"buffered": 2.0, "before_header": 1.04}.get(mode, 1.1)
+    session.audio_samples = 4800
+    clock = SimpleNamespace(perf_counter=lambda: 1.0 + elapsed + 0.16 * (stage._forward_last.call_count - 1))
+    monkeypatch.setattr("amphionlive_mlx.engine.time", clock)
+
+    out = engine.step_float32_frame(
+        session, np.zeros(FRAME_SAMPLES), playback_pending=None if mode == "offline" else False,
+    )
+    assert out.frame_index == 23 and state.frame_index == 24
+    assert [call.name for call in out.tool_calls] == ([] if mode == "before_header" else ["delegate"])
+    assert not out.pcm_patches and not out.reply_finished
+    if mode not in ("live", "slow", "before_header"):
+        assert not sent and turn.patch_count == 1 and session.draining_reply_id is None
+        return
+    assert [pcm for _, pcm in sent] == pieces
+    assert out.streamed_bytes == sum(map(len, pieces)) and out.streamed_patches == len(pieces)
+    # Leave room for tool tokens even when the Talker cannot keep up.
+    expected = {"live": [1, 2], "slow": [1] * 6 + [2], "before_header": [1, 1]}
+    assert [token for token, _ in sent] == expected[mode]
+    assert session.draining_reply_id == 7
+    samples = 4800 + sum(len(pcm) // 2 for pcm in pieces)
+    assert (session.audio_samples, session.finish_samples) == (samples, samples // 2)
+    assert engine.finish_playback(session, 6) is None
+    assert engine.finish_playback(session, 7)[0] == 7
+    assert engine.finish_playback(session, 7) is None
 
 
 @pytest.mark.parametrize(("last", "diagnostic"), [
