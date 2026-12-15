@@ -23,7 +23,6 @@ from typing import Any, Literal
 import mlx.core as mx
 import mlx.nn as nn
 import mlx_lm.utils as _mlx_lm_utils
-import numpy as np
 from mlx_lm import load as mlx_lm_load
 from mlx_lm.models.cache import ArraysCache, KVCache, make_prompt_cache
 
@@ -181,25 +180,38 @@ class BandedWindowLayerMLX(nn.Module):
         self.linear2 = nn.Linear(ffn_dim, model_dim)
         self.relative_bias = mx.zeros((num_heads, lookback_frames + 1))
 
-    def __call__(self, x: mx.array) -> mx.array:
+    @staticmethod
+    def run_suffix(layers: Sequence[BandedWindowLayerMLX], x: mx.array, count: int) -> mx.array:
+        """Keep just the outputs that can reach the final `count` positions."""
+        if count <= 0:
+            return x[:, :0, :]
+        remaining = sum(layer.lookback for layer in layers)
+        for layer in layers:
+            remaining -= layer.lookback
+            # Later layers can only look back this far from the first requested frame.
+            start = max(0, x.shape[1] - count - remaining)
+            x = layer(x, output_start=start)
+        return x
+
+    def __call__(self, x: mx.array, *, output_start: int = 0) -> mx.array:
         b, t, d = x.shape
         qkv = self.qkv(self.norm1(x)).reshape(b, t, 3, self.num_heads, self.head_dim)
-        q = qkv[:, :, 0].transpose(0, 2, 1, 3)  # [B, H, T, Dh]
+        q = qkv[:, output_start:, 0].transpose(0, 2, 1, 3)
         k = qkv[:, :, 1].transpose(0, 2, 1, 3)
         v = qkv[:, :, 2].transpose(0, 2, 1, 3)
 
         pos = mx.arange(t)
-        dist = pos[:, None] - pos[None, :]  # [T, T]
+        dist = pos[output_start:, None] - pos[None, :]  # [queries, keys]
         clamped = mx.clip(dist, 0, self.lookback)
-        bias = self.relative_bias[:, clamped]  # [H, T, T]
+        bias = self.relative_bias[:, clamped]
         invalid = (dist < 0) | (dist > self.lookback)
         bias = mx.where(invalid[None, :, :], mx.array(-1e9, dtype=bias.dtype), bias)
 
         attn_out = mx.fast.scaled_dot_product_attention(
             q, k, v, scale=self.scale, mask=bias[None, :, :, :].astype(q.dtype)
         )
-        attn_out = attn_out.transpose(0, 2, 1, 3).reshape(b, t, d)
-        x = x + self.out_proj(attn_out)
+        attn_out = attn_out.transpose(0, 2, 1, 3).reshape(b, t - output_start, d)
+        x = x[:, output_start:] + self.out_proj(attn_out)
         return x + self.linear2(nn.gelu(self.linear1(self.norm2(x))))
 
 
@@ -249,9 +261,8 @@ class UserChannelFusionMLX(nn.Module):
                 (b, pad_len, self.dim),
             )
             states = mx.concatenate([pad_prefix, projected_frames], axis=1)
-        for layer in self.window_transformer:
-            states = layer(states)
-        return states[:, pad_len + history_len:, :]
+        count = projected_frames.shape[1] - history_len
+        return BandedWindowLayerMLX.run_suffix(self.window_transformer, states, count)
 
     def __call__(
         self,
@@ -332,11 +343,14 @@ class CausalAudioYieldHeadMLX(nn.Module):
             seq = mx.concatenate([audio_history.astype(proj.dtype), proj], axis=1)
         else:
             seq = proj
-        states = seq
-        for layer in self.layers:
-            states = layer(states)
         frame_count = encoder_frames.shape[1]
-        audio_ctx = states[:, -frame_count:, :]
+        if self.banded and frame_count:
+            audio_ctx = BandedWindowLayerMLX.run_suffix(self.layers, seq, frame_count)
+        else:
+            states = seq
+            for layer in self.layers:
+                states = layer(states)
+            audio_ctx = states[:, -frame_count:, :]
         keep = self.window_frames - 1 + extra_history
         updated_hist = seq[:, -keep:, :] if keep > 0 else seq[:, :0, :]
         return audio_ctx, updated_hist
@@ -890,13 +904,14 @@ class MLXThinkerStage:
             combined = mx.concatenate([state.fusion_history, projected], axis=1)
             state.fusion_history = combined[:, -max_len:, :]
 
-    def _reply_logits(self, state: ThinkerSessionState, logits: mx.array) -> np.ndarray:
+    def _reply_logits(self, state: ThinkerSessionState, logits: mx.array) -> mx.array:
         # Mask the tool marker at both decision points when the rendered
         # prompt has no tool definitions. Mode alone cannot tell us this.
-        scores = np.array(logits.astype(mx.float32))
+        # Keep the full vocabulary on Metal. Copy only the chosen token to Python.
+        scores = mx.array(logits, dtype=mx.float32)
         marker = self.spec.tool_open_token_id
         if not state.system_tools and 0 <= marker < scores.size:
-            scores[marker] = -np.inf
+            scores[marker] = -math.inf
         return scores
 
     def _decode_text(self, token_ids: list[int], *, keep_special: bool = False) -> str:
@@ -1273,7 +1288,7 @@ class MLXThinkerStage:
         )
 
         # 6) Frame phase: start_pad_bias + greedy argmax + yield head
-        logits_np = self._reply_logits(state, logits)
+        scores = self._reply_logits(state, logits)
         bias_open = state.is_bias_open(frame_index, spec.user_frame_lag)
         if (
             state.decode_preset.start_pad_bias != 0.0
@@ -1281,13 +1296,8 @@ class MLXThinkerStage:
             and not state.is_open
             and not state.in_header
         ):
-            logits_np[spec.pad_token_id] += state.decode_preset.start_pad_bias
-        token_id = int(np.argmax(logits_np))
-        force_start = token_id == spec.pad_token_id and state.should_force_reply(
-            frame_index, spec.user_frame_lag
-        )
-        if force_start:
-            token_id = spec.im_start_token_id
+            scores[spec.pad_token_id] += state.decode_preset.start_pad_bias
+        prediction = mx.argmax(scores)
         ty = time.perf_counter()
         if preview is not None:
             yield_prob = preview.yield_probs[index]
@@ -1313,9 +1323,18 @@ class MLXThinkerStage:
                 null_logit_penalty=state.yield_null_logit_penalty,
             )
             state.yield_audio_history = yield_res.audio_history
-            yield_prob = float(mx.sigmoid(yield_res.selected_logits).item())
+            probability = mx.sigmoid(yield_res.selected_logits)
+            mx.eval(prediction, probability)
+            yield_prob = float(probability.item())
         yield_ms += (time.perf_counter() - ty) * 1000.0
         res.yield_prob = yield_prob
+
+        token_id = int(prediction.item())
+        force_start = token_id == spec.pad_token_id and state.should_force_reply(
+            frame_index, spec.user_frame_lag
+        )
+        if force_start:
+            token_id = spec.im_start_token_id
 
         if consumed:
             token_id = spec.pad_token_id
@@ -1520,9 +1539,9 @@ class MLXThinkerStage:
             # A tool-only header can finish without ever opening a speech reply.
             state.typed_reply_pending = False
             if self.decision_with_word:
-                w_np = self._reply_logits(state, lg_w)
-                w_np[spec.pad_token_id] = -np.inf
-                first_tok = int(np.argmax(w_np))
+                word_scores = self._reply_logits(state, lg_w)
+                word_scores[spec.pad_token_id] = -math.inf
+                first_tok = int(mx.argmax(word_scores).item())
                 state.in_header = False
                 if first_tok == spec.tool_open_token_id and spec.fused_call_after_reply:
                     run_tool_burst(first_tok)

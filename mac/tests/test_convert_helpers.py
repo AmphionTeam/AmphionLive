@@ -221,7 +221,7 @@ def test_paired_listening_matches_serial_cache_and_frame_clock(scenario):
         raw = []
         def pick(state, logits):
             raw.append(np.asarray(logits))
-            return np.eye(256, dtype=np.float32)[next(decisions)]
+            return mx.eye(256)[next(decisions)]
 
         stage._reply_logits = pick
         forward = stage._forward_slots
@@ -293,7 +293,7 @@ def test_queued_microphone_frames_commit_only_the_accepted_prefix(scenario):
         predictions = [0] * len(frames)
         if scenario == "forced":
             predictions.insert(7, 2)  # close the forced response at its header
-        stage._reply_logits = Mock(side_effect=[np.eye(256, dtype=np.float32)[t] for t in predictions])
+        stage._reply_logits = Mock(side_effect=[mx.eye(256)[t] for t in predictions])
         events = []
         for i, frame in enumerate(frames):
             if i == 1 and scenario == "interrupt":
