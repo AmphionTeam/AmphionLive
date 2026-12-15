@@ -251,6 +251,7 @@ def create_app(
             "frame_count": 0,
             "latencies": deque(maxlen=256),
         }
+        session = None
         try:
             opening = await websocket.receive()
             if opening["type"] == "websocket.disconnect":
@@ -308,7 +309,7 @@ def create_app(
                 loop.call_soon_threadsafe(streaming.put_nowait, (rid, patch))
 
             inputs = _SessionInputs(engine, decode_overrides)
-            session: DuplexSession = await run_gpu(
+            session = await run_gpu(
                 engine.open_session,
                 sid,
                 mode=mode,
@@ -514,6 +515,9 @@ def create_app(
             logger.exception("WS %s failed", sid)
             await send_json(websocket, {"type": "error", "message": str(exc)})
         finally:
+            if session is not None:
+                # Break the session -> audio callback -> session reference cycle.
+                session.on_audio = None
             active_sessions.pop(sid, None)
 
     @app.websocket("/v1/realtime")

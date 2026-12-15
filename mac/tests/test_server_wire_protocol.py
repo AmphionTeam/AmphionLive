@@ -289,10 +289,13 @@ def test_new_spoken_turn_supersedes_only_older_tagged_results(monkeypatch):
 
 def test_websocket_delivers_audio_before_a_tool_frame_returns():
     received = threading.Event()
+    sessions = []
 
     class SlowTool(_StubEngine):
         def open_session(self, *args, on_audio, **kwargs):
-            return SimpleNamespace(on_audio=on_audio, frame_counter=0, draining_reply_id=None)
+            session = SimpleNamespace(on_audio=on_audio, frame_counter=0, draining_reply_id=None)
+            sessions.append(session)
+            return session
 
         def step_pcm16_frame(self, session, pcm, *, eos=False, playback_pending=None):
             session.frame_counter += 1
@@ -318,6 +321,7 @@ def test_websocket_delivers_audio_before_a_tool_frame_returns():
         assert ws.receive_bytes() == b"last"
         assert ws.receive_json()["type"] == "tool_call"
         assert ws.receive_json() == {"type": "audio.end", "id": "1", "samples": 8, "finish_samples": 4}
+    assert sessions[0].on_audio is None
 
 
 @pytest.mark.parametrize("action", ["drain", "interrupt", "timeout"])

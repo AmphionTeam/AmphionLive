@@ -78,8 +78,11 @@ def test_prefix_keeps_playing_until_the_player_can_check_an_exact_match(final, r
     assert not history.filter_audio(patch(2))  # A player already speaking must have the full line.
 
 
-@pytest.mark.parametrize("live,quiet_user", [(False, False), (True, False), (True, True)])
-def test_engine_suppression_keeps_eos_and_allows_an_answer_after_quiet_speech(live, quiet_user):
+@pytest.mark.parametrize("live,quiet_user,replace", [
+    (False, False, None), (True, False, None), (True, True, None),
+    (True, False, True), (True, False, False),
+])
+def test_engine_suppression_keeps_eos_and_allows_an_answer_after_quiet_speech(live, quiet_user, replace):
     from test_mlx_generated_tool_calls import burst_stage, TOOL_CLOSE
 
     stage, state = burst_stage(TOOL_CLOSE, "I checked.")
@@ -100,14 +103,34 @@ def test_engine_suppression_keeps_eos_and_allows_an_answer_after_quiet_speech(li
         state.frame_index += 1
         if turn:
             state.active_reply = ActiveReplyState(turn, n, token_ids=[5], text_finished=True)
-        stage.step_frame = Mock(return_value=reply(turn, frame=n) if turn else ThinkerFrameResult(frame_index=n))
+        result = reply(turn, frame=n) if turn else ThinkerFrameResult(frame_index=n)
+        if turn == 2 and replace is not None:
+            next_reply = state.active_reply
+            state.active_reply = ActiveReplyState(1, 0, token_ids=[5], text_finished=True)
+            player.draining_reply_id = 1
+            player.drops_superseded_audio = replace
+            result.previous_reply_done_reason = "next_reply"
+            result.previous_reply_id = 1
+            result.previous_reply_finished = True
+            def advance(*args, **kwargs):
+                state.active_reply = next_reply
+                return result
+
+            stage.step_frame = advance
+        else:
+            stage.step_frame = Mock(return_value=result)
         engine.talker.step_frame.return_value = patch(turn) if turn else TalkerStepOutput()
-        return AmphionLiveMLXEngine.step_float32_frame(engine, player, np.zeros(FRAME_SAMPLES))
+        return AmphionLiveMLXEngine.step_float32_frame(
+            engine, player, np.zeros(FRAME_SAMPLES), playback_pending=True if player.draining_reply_id else None,
+        )
 
     assert frame(1).pcm_patches
     for _ in range(4):
         frame()
     out = frame(2)
+    if replace:
+        assert out.pcm_patches and not out.audio_suppressed and player.draining_reply_id == 2
+        return
     assert out.reply_finished and out.reply_done_reason == "eos" and out.reply_text == "I checked."
     assert out.audio_suppressed == (live and not quiet_user)
     events, pcm = _wire_messages_for_frame(out, {"active_text": ""})

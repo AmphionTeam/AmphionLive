@@ -1342,6 +1342,8 @@ class MLXThinkerStage:
             tokens_generated += len(header)
             state.is_open = True
             state.in_header = True
+            # A tool-only header can finish without ever opening a speech reply.
+            state.typed_reply_pending = False
             if self.decision_with_word:
                 w_np = self._reply_logits(state, lg_w)
                 w_np[spec.pad_token_id] = -np.inf

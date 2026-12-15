@@ -20,7 +20,7 @@ if str(MAC_DIR) not in sys.path:
 from amphionlive_mlx.engine import AmphionLiveMLXEngine, DuplexFrameOutput, DuplexSession
 from amphionlive_mlx.server import _wire_messages_for_frame
 from amphionlive_mlx.spec import FRAME_SAMPLES, INPUT_SAMPLE_RATE_HZ, OUTPUT_SAMPLE_RATE_HZ, AmphionLiveSpec
-from amphionlive_mlx.talker import MlxAudioTalkerBackend, _Qwen3TurnState
+from amphionlive_mlx.talker import MlxAudioTalkerBackend, TalkerStepOutput, _Qwen3TurnState
 from amphionlive_mlx.thinker import ActiveReplyState, MLXThinkerStage, ThinkerSessionState
 
 PAD, IM_START, IM_END, TOOL_OPEN, TOOL_CLOSE, BODY = range(6)
@@ -212,6 +212,21 @@ def test_rejected_call_repairs_context_before_next_mic_frame():
     assert stage._forward_last.call_args.args[0].reshape(-1).tolist() == [TOOL_CLOSE, IM_END, BODY, PAD]
 
 
+def test_typed_request_is_consumed_by_a_standalone_tool_call():
+    text = "<tool_call><function=delegate><parameter=text>sort the list</parameter></function></tool_call>"
+    stage, state = burst_stage(TOOL_CLOSE, text)
+    state.typed_reply_pending = True
+    logits = mx.eye(6)
+    stage._forward_last = Mock(side_effect=[
+        (None, logits[t]) for t in (PAD, TOOL_OPEN, BODY, TOOL_CLOSE, IM_END, PAD)
+    ])
+    call = stage.step_frame(state, mx.zeros((1,)))
+    assert len(call.tool_calls) == 1 and not call.reply_started
+    assert not state.typed_reply_pending and not state.is_open
+    quiet = stage.step_frame(state, mx.zeros((1,)))
+    assert not quiet.reply_started and not quiet.tool_calls and state.prev_token_id == PAD
+
+
 @pytest.mark.parametrize("draining", [False, True])
 def test_rejection_finishes_only_the_failed_message_and_reports_metadata(draining):
     stage, state = burst_stage(IM_END, "private tool request")
@@ -225,7 +240,12 @@ def test_rejection_finishes_only_the_failed_message_and_reports_metadata(drainin
         encoder_frame=mx.zeros((1,)), block_rms=0, speech_probability=0.0,
         is_listening_speech=False, is_talking_over_speech=False, total_ms=0,
     )
-    session = DuplexSession("test", "delegation", "en", "ryan", Mock(), state, None,
+    older = SimpleNamespace(reply_id=6)
+    waiting = [] if draining else [SimpleNamespace(reply_id=7)]
+    synthesis = {"active_turn": older, "waiting_replies": waiting}
+    engine.talker = Mock()
+    engine.talker.step_frame.return_value = TalkerStepOutput()
+    session = DuplexSession("test", "delegation", "en", "ryan", Mock(), state, synthesis,
                             draining_reply_id=7 if draining else None)
     out = engine.step_float32_frame(session, np.zeros(FRAME_SAMPLES), playback_pending=draining)
     events, patches = _wire_messages_for_frame(out, {"is_speaking": True, "active_text": "Hi"})
@@ -236,6 +256,7 @@ def test_rejection_finishes_only_the_failed_message_and_reports_metadata(drainin
     else:
         assert events == [{"type": "reply.done", "frame": 23, "reason": "tool_rejected", "text": "Hi"}]
         assert state.active_reply is None
+        assert session.talker["active_turn"] is older and not session.talker["waiting_replies"]
 
 
 def test_valid_call_reaches_offline_report_without_warning(tmp_path, caplog):

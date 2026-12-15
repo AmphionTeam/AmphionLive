@@ -110,6 +110,7 @@ def main() -> None:
     session = engine.open_session("live-mic", mode=args.mode, language=args.lang, voice=args.voice,
                                   decode_overrides=overrides)
     session.thinker.talk_over_rms_threshold = args.talk_over_rms
+    session.drops_superseded_audio = args.talker_backend == "mlx-audio"
     print(f"Ready in {time.perf_counter() - t0:.1f}s. Speak whenever you like; Ctrl+C to quit.", flush=True)
 
     # Mic at 16 kHz, speaker at the engine's 48 kHz, both in 20 ms callbacks (4 mic callbacks = 80 ms frame)

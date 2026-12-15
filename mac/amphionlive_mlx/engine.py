@@ -205,6 +205,7 @@ class DuplexSession:
     finish_samples: int = 0
     # Set only for a live player. Offline rendering follows the input clock.
     on_audio: Callable[[bytes], None] | None = None
+    drops_superseded_audio: bool = False
     audio_until: float = 0.0
     playback_history: _PlaybackHistory = field(default_factory=_PlaybackHistory)
 
@@ -434,16 +435,18 @@ class AmphionLiveMLXEngine:
         early: TalkerStepOutput | None = None
         wait_for_text = False
         streamed_bytes = streamed_patches = 0
-        history = session.playback_history if has_talker and session.on_audio is not None else None
+        # The socket can detach its callback while this worker finishes a frame.
+        on_audio = session.on_audio
+        history = session.playback_history if has_talker and on_audio is not None else None
         was_speaking = session.thinker.active_reply is not None
         muted = False
         retract_audio_id = None
 
         def stream(patch: TalkerStepOutput) -> None:
             nonlocal streamed_bytes, streamed_patches
-            assert session.on_audio is not None
+            assert on_audio is not None
             for chunk in patch.pcm_patches:
-                session.on_audio(chunk)
+                on_audio(chunk)
                 streamed_bytes += len(chunk)
                 streamed_patches += 1
             patch.pcm_patches = []
@@ -452,7 +455,7 @@ class AmphionLiveMLXEngine:
             nonlocal early, wait_for_text, muted
             if wait_for_text or (early is not None and early.reply_done_reason):
                 return
-            assert self.talker is not None and session.talker is not None and session.on_audio is not None
+            assert self.talker is not None and session.talker is not None and on_audio is not None
             # Recheck the lead after every patch. Even if synthesis cannot
             # keep up, yield to the tool after at most 960 ms of speech.
             for _ in range(limit):
@@ -492,12 +495,13 @@ class AmphionLiveMLXEngine:
             is_talking_over_speech=is_talking_over,
             has_talker=has_talker,
             eos=eos,
-            on_tool_wait=play_during_tool if has_talker and session.on_audio is not None and not eos else None,
+            on_tool_wait=play_during_tool if has_talker and on_audio is not None and not eos else None,
         )
 
         thinker_ms = th_res.total_ms - (early.total_ms if early else 0.0)
         if history is not None:
-            if session.draining_reply_id is not None and th_res.previous_reply_done_reason == "next_reply":
+            if (session.drops_superseded_audio and session.draining_reply_id is not None
+                    and th_res.previous_reply_done_reason == "next_reply"):
                 # The local player may discard an unacknowledged ending at replacement.
                 history.forms = ()
             block = th_res.frame_index - self.thinker.spec.user_frame_lag
@@ -506,10 +510,17 @@ class AmphionLiveMLXEngine:
             )
             retract_audio_id = history.observe(th_res, session.typed_turn, voiced)
         if has_talker and th_res.reply_done_reason == "tool_rejected":
-            # An unfinished reply was abandoned. Discard its synthesis state
-            # without generating a user interruption or replaying old audio.
-            assert self.talker is not None
-            session.talker = self.talker.new_session(session.voice)
+            # Dots may still be speaking an earlier, valid turn. Only discard
+            # synthesis belonging to the rejected message.
+            assert self.talker is not None and session.talker is not None
+            if "waiting_replies" in session.talker:
+                waiting = session.talker["waiting_replies"]
+                waiting[:] = [q for q in waiting if q.reply_id != th_res.reply_id]
+                turn = session.talker["active_turn"]
+                if turn is not None and turn.reply_id == th_res.reply_id:
+                    session.talker["active_turn"] = None
+            elif session.talker.get("active_reply_id") == th_res.reply_id:
+                session.talker = self.talker.new_session(session.voice)
             tk_res = early or TalkerStepOutput()
         elif early is not None:
             # The player already received these samples. Process EOS below,
@@ -561,7 +572,7 @@ class AmphionLiveMLXEngine:
                 out_reply_done_reason = None
             if playback_pending is not None and (th_res.reply_started or th_res.yield_fired):
                 session.draining_reply_id = None
-            if early is None and (playback_pending is not None or session.on_audio is not None):
+            if early is None and (playback_pending is not None or on_audio is not None):
                 if tk_res.pcm_patches or tk_res.reply_done_reason == "eos":
                     session.count_playback(tk_res, self.output_sample_rate_hz)
                 # A delegation header may take several model steps before the
