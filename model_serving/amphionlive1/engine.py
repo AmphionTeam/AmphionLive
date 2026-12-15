@@ -561,8 +561,8 @@ class LiveDuplexSession(ReplyTiming):
     def push_audio(self, pcm: torch.Tensor, on_frame=None, before_frames=None) -> list[dict]:
         """16 kHz mono float audio in; events of every frame it completes (and talker audio so far) out.
 
-        With ``on_frame``, each frame's events go to it as soon as that frame is done and nothing is returned:
-        frames that fell behind catch up in one push, and their speech must not wait for the whole backlog."""
+        With ``on_frame``, events go to it as they become available and nothing is returned.
+        Speech can arrive during a long tool call, before the current frame finishes."""
         self._observe_voice(pcm)
         ready = self.encoder.push(pcm)
         events = []
@@ -574,7 +574,7 @@ class LiveDuplexSession(ReplyTiming):
                 self.encoder.frames[self.f] = None      # each frame is read once
                 if on_frame is None:
                     events.extend(self._step(frame))
-                elif done := self._step(frame):
+                elif done := self._step(frame, on_frame=on_frame):
                     on_frame(done)
         if on_frame is None:
             return events + self._talker_events()
@@ -726,7 +726,7 @@ class LiveDuplexSession(ReplyTiming):
             logits[..., self.tool_open] = float('-inf')
         return logits
 
-    def _step(self, user_frame: torch.Tensor) -> list[dict]:
+    def _step(self, user_frame: torch.Tensor, on_frame=None) -> list[dict]:
         if getattr(self.model, 'interleave', None):
             from amphionlive1.interleave import step_interleaved
             return step_interleaved(self, user_frame)
@@ -886,10 +886,23 @@ class LiveDuplexSession(ReplyTiming):
         self._tell('frame', f, time.time())
         events += self._talker_events()
         if token == self.tool_open and self.tool_open is not None and not consumed:
+            # A tool call can take many tokens within this one microphone frame.
+            # Let the worker keep speaking by wall time and forward its audio in order.
+            has_speech = self.draining or (self.reply and self.reply['ids'])
+            send_speech = on_frame if self.talker is not None and has_speech else None
+            if send_speech is not None:
+                self._tell('tool_wait', time.time())
+            if on_frame is not None and events:
+                on_frame(events)
+                events = []
+
             def next_tool_token(last):
                 e = self.embed(torch.tensor([[last]], device=device))
                 h = self._run(e, torch.zeros_like(e), torch.zeros(1, 1, dtype=torch.bool, device=device))
-                return int(self.causal.lm_head(h).argmax())
+                predicted = int(self.causal.lm_head(h).argmax())
+                if send_speech is not None and last != self.tool_close and (speech := self._talker_events()):
+                    send_speech(speech)
+                return predicted
             call = []
             try:
                 call = decode_tool_call_tokens(next_tool_token, open_id=token, close_id=self.tool_close,
