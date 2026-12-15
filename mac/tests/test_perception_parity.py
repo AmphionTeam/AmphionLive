@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 import mlx.core as mx
+import mlx.nn as nn
 import numpy as np
 import pytest
 import soundfile as sf
@@ -17,9 +18,12 @@ if str(MAC_DIR) not in sys.path:
     sys.path.insert(0, str(MAC_DIR))
 
 from amphionlive_mlx.perception import (
+    ConformerAttentionMLX,
     MEL_OVERLAP_FRAMES,
     MLXPerceptionStage,
+    NemotronEncoderConfig,
     NemotronFastConformerMLX,
+    StreamingEncoderCache,
     StreamingMelExtractor,
 )
 from amphionlive_mlx.spec import FRAME_SAMPLES
@@ -28,6 +32,34 @@ CACHE_ROOT = Path(os.environ.get("AMPHION_HOME", Path.home() / ".cache" / "amphi
 ENCODER_DIR = CACHE_ROOT / "raw" / "encoder"
 REF_NEMOTRON_DIR = CACHE_ROOT / "refs"
 SAMPLE_WAV = CACHE_ROOT / "fdbench_samples" / "turn_taking_1" / "input.wav"
+
+
+@pytest.mark.parametrize("quantized", [False, True])
+def test_relative_keys_reused_only_for_the_same_position_table_in_inference(quantized):
+    cfg = NemotronEncoderConfig(hidden_size=64, num_attention_heads=4, sliding_window=5)
+    attention = ConformerAttentionMLX(cfg, layer_idx=0)
+    if quantized:
+        nn.quantize(attention, group_size=64, bits=8)
+    hidden = mx.random.normal((1, 2, cfg.hidden_size))
+    length = cfg.history_frames + hidden.shape[1]
+    positions = mx.random.normal((1, 2 * length - 1, cfg.hidden_size))
+    mask = mx.ones((1, 1, hidden.shape[1], length), dtype=mx.bool_)
+
+    def run():
+        shape = (1, cfg.num_attention_heads, cfg.history_frames, cfg.head_dim)
+        cache = StreamingEncoderCache([mx.zeros(shape)], [mx.zeros(shape)], {})
+        return attention(hidden, positions, mask, cache)
+
+    reference = run()
+    assert attention._relative_cache is None
+    attention.eval()
+    keys = attention._relative_keys(positions)
+    assert mx.array_equal(run(), reference).item()
+    assert attention._relative_keys(positions) is keys
+    assert "_relative_cache" not in attention.parameters()
+    changed = -positions
+    assert mx.array_equal(attention._relative_keys(changed), attention.relative_k_proj(changed)).item()
+    assert attention._relative_keys(positions) is not keys
 
 
 def test_mel_extractor_parity_vs_torch() -> None:
