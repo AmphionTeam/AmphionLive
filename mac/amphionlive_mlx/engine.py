@@ -40,6 +40,7 @@ from .talker import (
     resample_audio_np,
 )
 from .thinker import MLXThinkerStage, ParsedToolCall, RejectedToolCall, ThinkerFrameResult, ThinkerSessionState
+from amphionlive1.tool_turn import SpokenTurns
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +108,9 @@ class DuplexSession:
     thinker: ThinkerSessionState
     talker: dict[str, Any] | None
     frame_counter: int = 0
+    spoken_turns: SpokenTurns = field(default_factory=SpokenTurns)
+    typed_turn: int = 0
+    on_input: Callable[[DuplexSession, PerceptionFrameResult], None] | None = None
     draining_reply_id: int | None = None
     audio_reply_id: int | None = None
     audio_samples: int = 0
@@ -229,11 +233,13 @@ class AmphionLiveMLXEngine:
         without_tools: list[str] | None = None,
         decode_overrides: Mapping[str, Any] | None = None,
         on_audio: Callable[[bytes], None] | None = None,
+        on_input: Callable[[DuplexSession, PerceptionFrameResult], None] | None = None,
     ) -> DuplexSession:
         resolved_voice = voice or self.default_voice
         return DuplexSession(
             session_id=session_id,
             on_audio=on_audio,
+            on_input=on_input,
             mode=mode,
             language=language,
             voice=resolved_voice,
@@ -252,8 +258,11 @@ class AmphionLiveMLXEngine:
             talker=self.talker.new_session(resolved_voice) if self.talker is not None else None,
         )
 
-    def queue_text_insert(self, session: DuplexSession, role: str, text: str) -> None:
+    def queue_text_insert(self, session: DuplexSession, role: str, text: str, *, respond: bool = False) -> None:
         self.thinker.queue_insert(session.thinker, role, text)
+        if role == "user" and respond:
+            session.typed_turn += 1
+            session.thinker.typed_reply_pending = True
 
     def step_pcm16_frame(
         self,
@@ -305,6 +314,15 @@ class AmphionLiveMLXEngine:
             is_listening = p_res.is_listening_speech
             is_talking_over = p_res.is_talking_over_speech
             p_ms = p_res.total_ms
+            # Account for the current microphone block before deciding whether
+            # a pending result still belongs to the spoken turn.
+            session.spoken_turns.observe(
+                [(p_res.speech_probability, block_rms)],
+                session.frame_counter + self.thinker.spec.user_frame_lag,
+                session.thinker.active_reply is not None,
+            )
+            if session.on_input is not None:
+                session.on_input(session, p_res)
         else:
             enc_frame = None
             block_rms = 0.0

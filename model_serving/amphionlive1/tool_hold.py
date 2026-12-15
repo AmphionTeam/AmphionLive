@@ -116,10 +116,14 @@ class ToolHold:
             # Over a playing reply its echo is in the microphone: the stricter floor, as SpokenTurns.
             detect = talking_over if self.reply_active else listening
             voiced = any(detect(p, r) for p, r in self.speech.push(pcm))
+        self.audio_block(voiced, len(pcm) / 16000, now)
+
+    def audio_block(self, voiced: bool, duration: float, now: float) -> None:
+        """Observe a packet already classified by the session's speech detector."""
         if voiced:
             self.last_voice = now
             if self.until_answered and self.dispatched and self.turn_at is None:
-                self.voiced_since_call += len(pcm) / 16000
+                self.voiced_since_call += duration
                 if self.voiced_since_call >= self.min_turn - 1e-9:
                     self.user_turn(now)
 

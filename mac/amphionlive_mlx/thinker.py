@@ -575,6 +575,7 @@ class ThinkerSessionState:
     force_speech_run: int = 0
     force_last_voice_frame: int | None = None
     result_wait_frames: int | None = None
+    typed_reply_pending: bool = False
     talk_over_run: int = 0
     talk_over_quiet: int = 0
     recent_users: deque[tuple[int, mx.array, bool]] = field(
@@ -618,6 +619,10 @@ class ThinkerSessionState:
         return speech_run
 
     def should_force_reply(self, frame_index: int, user_frame_lag: int) -> bool:
+        if (self.typed_reply_pending and self.active_reply is None
+                and not (self.is_open or self.in_header or self.yield_consumed)
+                and not self.is_speech_at(frame_index - user_frame_lag)):
+            return True
         if self.result_wait_frames is not None:
             user_talking = self.is_speech_at(frame_index - user_frame_lag, over_reply=False)
             if (
@@ -666,6 +671,7 @@ class ThinkerSessionState:
 
     def mark_answered(self) -> None:
         self.answered = True
+        self.typed_reply_pending = False
         self.result_wait_frames = None
         self.force_voice_blocks = 0
         self.force_last_voice_frame = None
