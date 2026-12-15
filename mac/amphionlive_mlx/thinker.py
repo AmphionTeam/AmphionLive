@@ -541,15 +541,27 @@ class ThinkerFrameResult:
 
 @dataclass
 class _ListeningPreview:
-    encoder_frame: mx.array
-    first: mx.array
+    """Causal predictions for already captured frames. Only the accepted prefix is real."""
+    following: Sequence[mx.array]
+    embeddings: mx.array
     user: mx.array
     projection: mx.array
     hidden: mx.array
     logits: mx.array
     cache: list[Any]
-    yield_prob: float | None = None
+    accepted: int = 1
+    yield_probs: list[float] = field(default_factory=list)
     yield_history: mx.array | None = None
+
+    @property
+    def prefix(self) -> mx.array:
+        return self.embeddings[:, :self.accepted]
+
+    def history(self, index: int, keep: int) -> mx.array | None:
+        if self.yield_history is None:
+            return None
+        end = self.yield_history.shape[1] - (len(self.following) - index)
+        return self.yield_history[:, max(0, end - keep):end]
 
 
 def _fork_cache(cache: list[Any]) -> list[Any] | None:
@@ -1079,7 +1091,7 @@ class MLXThinkerStage:
         has_talker: bool = False,
         eos: bool = False,
         on_tool_wait: Callable[[ThinkerFrameResult], None] | None = None,
-        next_encoder_frame: mx.array | None = None,
+        following_frames: Sequence[mx.array] = (),
     ) -> ThinkerFrameResult:
         """Advance Thinker by one 80 ms frame (matching AmphionLiveThinkerAdapter + Runner)."""
         t_unit = time.perf_counter()
@@ -1127,13 +1139,18 @@ class MLXThinkerStage:
         preview, state.preview = state.preview, None
         replayed = 0
         if preview is not None:
-            if encoder_frame is preview.encoder_frame and not state.pending_inserts:
-                state.kv_cache = preview.cache
+            index = preview.accepted
+            if encoder_frame is preview.following[index - 1] and not state.pending_inserts:
+                if index == len(preview.following):
+                    state.kv_cache = preview.cache
+                else:
+                    preview.accepted += 1
+                    state.preview = preview
             else:
-                # The first slot is already on the frame clock. Replay it
-                # in the same pass as the new input, before any text inserts.
-                prefill_blocks.append(preview.first)
-                replayed = 1
+                # Replay accepted slots in the same pass as the new input,
+                # before any text inserts and without advancing the clock again.
+                prefill_blocks.append(preview.prefix)
+                replayed = preview.accepted
                 preview = None
 
         # 1) System prompt on first frame
@@ -1170,23 +1187,22 @@ class MLXThinkerStage:
         if token_in == spec.im_end_token_id or consumed:
             state.is_open = False
 
-        # Perception already has both frames. Only predict a second closed
-        # slot during listening. All decisions still run on the input clock.
+        # Only predict closed slots. All decisions still run on the input clock.
         fork = None
-        if (next_encoder_frame is not None and preview is None and not prefill_blocks
+        if (following_frames and preview is None and not prefill_blocks
                 and (state.active_reply is None or state.active_reply.text_finished)
                 and token_in == spec.pad_token_id
                 and not (consumed or state.is_open or state.in_header or eos)):
             fork = _fork_cache(state.kv_cache)
         enc_1d = encoder_frame.reshape(-1).astype(mx.float32)
         if preview is not None:
-            slot_user = preview.user
-            self._append_fusion_history(state, preview.projection)
+            slot_user = preview.user[:, index:index + 1]
+            self._append_fusion_history(state, preview.projection[:, index:index + 1])
         else:
             tp = time.perf_counter()
             frames = enc_1d[None]
             if fork is not None:
-                frames = mx.stack([enc_1d, next_encoder_frame.reshape(-1).astype(mx.float32)])
+                frames = mx.stack([enc_1d, *(x.reshape(-1).astype(mx.float32) for x in following_frames)])
             users = self.heads.project_user(frames)[None]
             slot_user = users[:, :1]
             mx.eval(users)
@@ -1209,14 +1225,13 @@ class MLXThinkerStage:
         # 4) Backbone forward pass on current slot
         tb = time.perf_counter()
         if preview is not None:
-            hidden_state, logits = preview.hidden, preview.logits
+            hidden_state, logits = preview.hidden[index], preview.logits[index]
             state.position_count += 1
         elif fork is not None:
-            hidden, scores = self._forward_slots(fused_slot, fork, 2)
+            hidden, scores = self._forward_slots(fused_slot, fork, len(following_frames) + 1)
             hidden_state, logits = hidden[0], scores[0]
             state.preview = _ListeningPreview(
-                next_encoder_frame, fused_slot[:, :1], users[:, 1:], proj_slot[:, 1:],
-                hidden[1], scores[1], fork,
+                tuple(following_frames), fused_slot, users, proj_slot, hidden, scores, fork,
             )
             state.position_count += 1
         else:
@@ -1275,20 +1290,19 @@ class MLXThinkerStage:
             token_id = spec.im_start_token_id
         ty = time.perf_counter()
         if preview is not None:
-            assert preview.yield_prob is not None
-            yield_prob = preview.yield_prob
-            state.yield_audio_history = preview.yield_history
+            yield_prob = preview.yield_probs[index]
+            if preview.yield_history is not None:
+                state.yield_audio_history = preview.history(index, self.heads.audio_yield_head.window_frames - 1)
         elif state.preview is not None:
-            # Closed-slot scores are causal. Retain one extra projected frame
-            # to form both history windows, advancing just one on this step.
-            pair = self.heads.readout_yield_logits(
-                hidden, frames, audio_history=state.yield_audio_history, extra_history=1,
+            # Keep the union of the causal windows. Only expose the current one.
+            batch = self.heads.readout_yield_logits(
+                hidden, frames, audio_history=state.yield_audio_history, extra_history=len(following_frames),
             )
-            yield_prob, state.preview.yield_prob = mx.sigmoid(pair.selected_logits).tolist()
-            if pair.audio_history is not None:
-                keep = self.heads.audio_yield_head.window_frames - 1
-                state.yield_audio_history = pair.audio_history[:, :-1]
-                state.preview.yield_history = pair.audio_history[:, -keep:] if keep else pair.audio_history[:, :0]
+            state.preview.yield_probs = mx.sigmoid(batch.selected_logits).tolist()
+            yield_prob = state.preview.yield_probs[0]
+            state.preview.yield_history = batch.audio_history
+            if batch.audio_history is not None:
+                state.yield_audio_history = state.preview.history(0, self.heads.audio_yield_head.window_frames - 1)
         else:
             yield_res = self.heads.readout_yield_logits(
                 hidden_state,
@@ -1337,13 +1351,12 @@ class MLXThinkerStage:
 
         header_prefix = []
         if state.preview is not None and token_id != spec.pad_token_id:
-            # A new reply replaces the predicted second slot. Prepend the
-            # accepted first embedding to the header without counting it twice.
+            # A new reply invalidates the remaining slots.
             if token_id == spec.im_start_token_id and self.header_tail:
-                header_prefix.append(state.preview.first)
+                header_prefix.append(state.preview.prefix)
             else:
                 tb = time.perf_counter()
-                self._forward_last(state.preview.first, state.kv_cache)
+                self._forward_last(state.preview.prefix, state.kv_cache)
                 backbone_ms += (time.perf_counter() - tb) * 1000.0
             state.preview = None
 

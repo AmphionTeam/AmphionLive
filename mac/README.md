@@ -112,7 +112,16 @@ python mac/live.py --model-dir "$MODEL_DIR" --pair-listening --talker-backend ml
 PYTHONPATH=mac python -m amphionlive_mlx.server --model-dir "$MODEL_DIR" --pair-listening --port 8080
 ```
 
-This option moves the system prompt into session startup. The encoder already supplies two 80 ms frames together. When the model is listening, including while a finished answer is playing, it can process the two frames in one pass. It commits the second prediction only when the next frame arrives and the conversation is still consistent. A new reply or intervening text invalidates the prediction. Speech detection and interruption decisions still run every 80 ms.
+This option moves the system prompt into session startup. The encoder supplies two 80 ms frames together. While listening, including while a finished answer is playing, the model can process both in one pass. If microphone input has backed up, `mac/live.py` and `/ws/amphionlive` can process up to eight already available frames together. Neither waits for more input to fill a batch. Each frame still gets its own speech and interruption checks. A new reply or intervening text invalidates unused predictions.
+
+For long answers, the live player receives speech as soon as it is available. On quiet input, Qwen3-TTS can generate one extra 160 ms chunk between model steps to build about a second of playback headroom. This can add microphone lag while the model is still writing a reply. Monitor the peak lag, especially on a busy Mac.
+
+For less synthesis work, try the optional Kokoro backend. It uses a different voice. The `ryan` preset maps to `am_michael` for English and `zm_yunxi` for Chinese. With paired listening, the language pipeline loads during session setup and the player receives already synthesized audio in bounded batches.
+
+```bash
+python mac/live.py --model-dir "$MODEL_DIR" --pair-listening \
+  --talker-backend mlx-audio --mlx-audio-model mlx-community/Kokoro-82M-bf16
+```
 
 The same option checks predictable parts of a delegation's XML in groups. The model generates the argument values. If any proposed token differs from the model's greedy choice, decoding resumes one token at a time. Grouped operations can change floating-point rounding. Recheck borderline turn decisions when comparing runs.
 

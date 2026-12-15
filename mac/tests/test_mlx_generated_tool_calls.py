@@ -136,6 +136,37 @@ def test_forced_header_is_one_backbone_pass_with_the_same_token_order(with_word)
     assert state.prev_token_id == (BODY if with_word else 4)
 
 
+def test_queued_pcm_is_encoded_once_and_delivered_in_order_even_after_retry():
+    stage, state = burst_stage(TOOL_CLOSE, "")
+    state.frame_index = 0
+    stage._forward_last = Mock(return_value=(None, mx.eye(6)[PAD]))
+    engine = object.__new__(AmphionLiveMLXEngine)
+    engine.pair_listening = True
+    engine.thinker, engine.talker, engine.output_sample_rate_hz = stage, None, OUTPUT_SAMPLE_RATE_HZ
+    engine.perception = Mock()
+    seen = []
+    session = DuplexSession("test", "qa", "en", "ryan", SimpleNamespace(ready_frames=[]), state, None,
+                            on_input=lambda s, result: seen.append(result.frame_index))
+    engine.perception.step_block.side_effect = [
+        SimpleNamespace(
+            frame_index=i, encoder_frame=mx.zeros((1,)), block_rms=0, speech_probability=0.0,
+            is_listening_speech=i == 2, is_talking_over_speech=False, total_ms=1,
+        ) for i in range(4)
+    ]
+    pcm = [np.full(FRAME_SAMPLES, i, dtype="<i2").tobytes() for i in range(4)]
+    first = engine.step_pcm16_frame(session, pcm[0], queued_pcm=b"".join(pcm[1:]))
+    assert first.perception_ms == 3 and seen == [0]  # Stop prefetch at speech.
+    with pytest.raises(ValueError, match="consumed in order"):
+        engine.step_pcm16_frame(session, pcm[2])
+    assert seen == [0] and state.frame_index == 1
+    for i in range(1, 4):
+        engine.step_pcm16_frame(session, pcm[i])
+        assert seen == list(range(i + 1))
+    assert engine.perception.step_block.call_count == 4
+    assert state.block_listening == [False, False, True, False]
+    assert not session.prefetched
+
+
 @pytest.mark.parametrize("mode", ["live", "slow", "before_header", "offline", "buffered", "replaced"])
 def test_speech_during_tool_decode(monkeypatch, mode):
     text = "<tool_call><function=delegate><parameter=text>sort the list</parameter></function></tool_call>"
@@ -204,6 +235,74 @@ def test_speech_during_tool_decode(monkeypatch, mode):
     assert engine.finish_playback(session, 6) is None
     assert engine.finish_playback(session, 7)[0] == 7
     assert engine.finish_playback(session, 7) is None
+
+
+@pytest.mark.parametrize("mode", [
+    "low", "last", "listening", "talking_over", "buffered", "replenished",
+    "fallback", "disabled", "offline", "superseded", "eos", "first", "subsequent", "queued_speech",
+])
+def test_live_speech_refill_between_thinker_frames(monkeypatch, mode):
+    stage, state = burst_stage(TOOL_CLOSE, "More words")
+    state.mode, state.system_tools = "qa", None
+    closed = mode in ("last", "queued_speech")
+    state.active_reply = ActiveReplyState(7, 0, token_ids=[BODY], text_finished=closed, speech_pending=False)
+    state.prev_token_id, state.is_open = (PAD, False) if closed else (BODY, True)
+    stage._forward_last = Mock(return_value=(None, mx.eye(6)[state.prev_token_id]))
+    engine = object.__new__(AmphionLiveMLXEngine)
+    engine.pair_listening = mode != "disabled"
+    engine.thinker, engine.output_sample_rate_hz = stage, OUTPUT_SAMPLE_RATE_HZ
+    engine.perception = Mock()
+    engine.perception.step_block.return_value = SimpleNamespace(
+        encoder_frame=mx.zeros((1,)), block_rms=0, speech_probability=0.0,
+        is_listening_speech=mode == "listening", is_talking_over_speech=mode == "talking_over", total_ms=0,
+    )
+    first, extra = b"\x00\x40" * 7680, b"\x00\xc0" * 7680
+    talker = engine.talker = Mock(_is_qwen3_tts=mode != "fallback")
+    talker.step_frame.side_effect = [
+        TalkerStepOutput(audio_reply_id=7, pcm_patches=[first], total_ms=10),
+        TalkerStepOutput(audio_reply_id=7, pcm_patches=[extra], total_ms=15,
+                         reply_done_reason="eos" if mode == "last" else None),
+    ]
+    session = DuplexSession("test", "qa", "en", "ryan", SimpleNamespace(ready_frames=[]), state, {})
+    sent = []
+    if mode != "offline":
+        session.on_audio = lambda pcm: sent.append((talker.step_frame.call_count, pcm))
+    session.audio_reply_id = 6 if mode == "superseded" else 7
+    session.audio_until = {"buffered": 2.0, "replenished": 1.12}.get(mode, 1.04)
+    if mode in ("first", "subsequent"):
+        session.audio_reply_id = None if mode == "first" else 6
+        session.audio_until = 0.0 if mode == "first" else 0.8
+    queued = None
+    if mode == "queued_speech":
+        current = engine.perception.step_block.return_value
+        engine.perception.step_block.side_effect = [
+            current, SimpleNamespace(**{**vars(current), "is_listening_speech": True}),
+        ]
+        queued = np.ones(FRAME_SAMPLES)
+    # The low case remains behind even after a second patch. Return to the microphone anyway.
+    delay = 0.18 if mode == "low" else 0
+    clock = SimpleNamespace(perf_counter=lambda: 1.0 + delay * talker.step_frame.call_count)
+    monkeypatch.setattr("amphionlive_mlx.engine.time", clock)
+
+    out = engine.step_float32_frame(
+        session, np.zeros(FRAME_SAMPLES), playback_pending=None if mode == "offline" else True, eos=mode == "eos",
+        queued_pcm=queued,
+    )
+    assert stage._forward_last.call_count == 1 and state.frame_index == 24
+    if mode not in ("low", "last", "first", "subsequent"):
+        assert talker.step_frame.call_count == 1
+        assert not sent and out.pcm_patches == [first] and out.streamed_patches == 0
+        return
+    assert talker.step_frame.call_count == 2 and out.talker_ms == 25
+    refill = talker.step_frame.call_args.args[1]
+    assert (refill.frame_index, refill.catch_up_reply, refill.reply_text_delta) == (23, 7, "")
+    assert sent == [(1, first), (2, extra)] and not out.pcm_patches
+    assert out.streamed_patches == 2 and out.streamed_bytes == len(first) + len(extra)
+    assert session.audio_samples == 15360 and not out.reply_finished
+    assert session.draining_reply_id == (7 if mode == "last" else None)
+    if mode == "last":
+        assert engine.finish_playback(session, 7) == (7, "More words")
+        assert engine.finish_playback(session, 7) is None
 
 
 @pytest.mark.parametrize(("last", "diagnostic"), [

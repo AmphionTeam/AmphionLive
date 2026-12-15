@@ -237,7 +237,7 @@ def test_paired_listening_matches_serial_cache_and_frame_clock(scenario):
             if scenario == "forced" and i == 1:
                 state.typed_reply_pending = True
             lookahead = alternate if scenario == "changed_frame" else frames[2]
-            out = stage.step_frame(state, frame, next_encoder_frame=lookahead if paired and i == 1 else None,
+            out = stage.step_frame(state, frame, following_frames=[lookahead] if paired and i == 1 else (),
                                    has_talker=draining, is_talking_over_speech=scenario == "interrupt" and i == 1)
             if scenario == "interrupt":
                 assert out.yield_fired == out.reply_finished == (i == 2)
@@ -264,6 +264,62 @@ def test_paired_listening_matches_serial_cache_and_frame_clock(scenario):
         np.testing.assert_allclose(x, y, atol=2e-5)
     np.testing.assert_allclose(logits_a, logits_b, rtol=2e-4, atol=2e-4)
     np.testing.assert_allclose(np.asarray(serial.fusion_history), np.asarray(fast.fusion_history), atol=2e-5)
+    for left, right in zip(serial.kv_cache[:-1], fast.kv_cache[:-1]):
+        for x, y in zip(left.cache, right.cache):
+            np.testing.assert_allclose(np.asarray(x), np.asarray(y), rtol=2e-4, atol=2e-4)
+    for x, y in zip(serial.kv_cache[-1].keys_and_values(), fast.kv_cache[-1].keys_and_values()):
+        np.testing.assert_allclose(np.asarray(x), np.asarray(y), rtol=2e-4, atol=2e-4)
+
+
+@pytest.mark.parametrize("scenario", ["quiet", "insert", "changed_frame", "forced", "interrupt"])
+def test_queued_microphone_frames_commit_only_the_accepted_prefix(scenario):
+    from dataclasses import replace
+
+    from mlx_lm.models.cache import make_prompt_cache
+    from amphionlive_mlx.thinker import ActiveReplyState, ThinkerSessionState
+
+    mx.random.seed(82)
+    stage = _tiny_hybrid_thinker()
+    frames = [mx.random.normal((16,)) for _ in range(10)]
+    following = frames[2:9]
+    if scenario == "changed_frame":
+        following[4] = mx.random.normal((16,))
+    results = []
+    for batched in (False, True):
+        state = ThinkerSessionState(
+            mode="qa", decode_preset=replace(stage.spec.decode_preset, min_user_speech_frames=1, yield_threshold=0.0),
+            system_ids=[6, 7], prev_token_id=0, kv_cache=make_prompt_cache(stage.lm),
+        )
+        predictions = [0] * len(frames)
+        if scenario == "forced":
+            predictions.insert(7, 2)  # close the forced response at its header
+        stage._reply_logits = Mock(side_effect=[np.eye(256, dtype=np.float32)[t] for t in predictions])
+        events = []
+        for i, frame in enumerate(frames):
+            if i == 1 and scenario == "interrupt":
+                state.active_reply = ActiveReplyState(1, 0, token_ids=[7], speech_pending=False, text_finished=True)
+            if i == 6:
+                if scenario == "insert":
+                    state.pending_inserts.append([10, 11])
+                elif scenario == "forced":
+                    state.typed_reply_pending = True
+            out = stage.step_frame(
+                state, frame, following_frames=following if batched and i == 1 else (),
+                has_talker=True, is_talking_over_speech=scenario == "interrupt" and i == 5,
+            )
+            assert out.yield_fired == (scenario == "interrupt" and i == 6)
+            assert out.reply_forced == (scenario == "forced" and i == 6)
+            assert state.frame_index == i + 1
+            if batched and i == 4:
+                assert state.preview.accepted == 4
+            events.append((out.yield_prob, np.asarray(state.yield_audio_history), np.asarray(state.fusion_history)))
+        assert state.preview is None
+        assert state.position_count == state.kv_cache[-1].offset
+        results.append((state, events))
+    (serial, a), (fast, b) = results
+    for step, other in zip(a, b):
+        for x, y in zip(step, other):
+            np.testing.assert_allclose(x, y, rtol=2e-4, atol=2e-4)
     for left, right in zip(serial.kv_cache[:-1], fast.kv_cache[:-1]):
         for x, y in zip(left.cache, right.cache):
             np.testing.assert_allclose(np.asarray(x), np.asarray(y), rtol=2e-4, atol=2e-4)

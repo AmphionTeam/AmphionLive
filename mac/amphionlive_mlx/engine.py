@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import time
 import wave
+from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -49,6 +50,7 @@ TalkerBackendKind = Literal["dots", "mlx-audio", "none"]
 # Cover one synthesis patch and the next microphone step. This is a deadline
 # for producing PCM, not a requirement for the player to buffer before starting.
 AUDIO_LEAD_S = (PATCH_DURATION_MS + FRAME_DURATION_MS) / 1000
+MAX_INPUT_FRAMES = 8
 
 
 @dataclass(kw_only=True)
@@ -207,13 +209,15 @@ class DuplexSession:
     on_audio: Callable[[bytes], None] | None = None
     drops_superseded_audio: bool = False
     audio_until: float = 0.0
+    audio_lead_s: float = AUDIO_LEAD_S
     playback_history: _PlaybackHistory = field(default_factory=_PlaybackHistory)
+    prefetched: deque[tuple[np.ndarray, PerceptionFrameResult]] = field(default_factory=deque)
 
     def catch_up_reply(self) -> int | None:
         """Only advance an existing reply when its estimated playback lead is low."""
         if self.on_audio is None or not self.audio_until or self.draining_reply_id is not None:
             return None
-        if self.audio_until - time.perf_counter() < AUDIO_LEAD_S:
+        if self.audio_until - time.perf_counter() < self.audio_lead_s:
             return self.audio_reply_id
         return None
 
@@ -351,6 +355,11 @@ class AmphionLiveMLXEngine:
         )
         if self.pair_listening:
             self.thinker.prepare_live(session.thinker)
+            if isinstance(self.talker, MlxAudioTalkerBackend):
+                self.talker.prepare_language(language)
+                # Several slow passes can run back to back. Aim for a
+                # second of headroom, without delaying the first patch.
+                session.audio_lead_s = (6 * PATCH_DURATION_MS + FRAME_DURATION_MS) / 1000
         return session
 
     def queue_text_insert(self, session: DuplexSession, role: str, text: str, *, respond: bool = False) -> None:
@@ -366,6 +375,7 @@ class AmphionLiveMLXEngine:
         *,
         eos: bool = False,
         playback_pending: bool | None = None,
+        queued_pcm: bytes = b"",
     ) -> DuplexFrameOutput:
         if len(pcm16_bytes) == 0:
             pcm_f32: np.ndarray | None = None
@@ -373,7 +383,10 @@ class AmphionLiveMLXEngine:
             pcm_f32 = (
                 np.frombuffer(pcm16_bytes, dtype="<i2").astype(np.float32) / PCM16_AMPLITUDE_SCALE
             )
-        return self.step_float32_frame(session, pcm_f32, eos=eos, playback_pending=playback_pending)
+        queued = None
+        if queued_pcm and not session.prefetched:
+            queued = np.frombuffer(queued_pcm, dtype="<i2").astype(np.float32) / PCM16_AMPLITUDE_SCALE
+        return self.step_float32_frame(session, pcm_f32, eos=eos, playback_pending=playback_pending, queued_pcm=queued)
 
     def finish_playback(self, session: DuplexSession, reply_id: int) -> tuple[int, str] | None:
         """An acknowledgement can arrive between microphone frames, or after a replacement."""
@@ -392,6 +405,7 @@ class AmphionLiveMLXEngine:
         *,
         eos: bool = False,
         playback_pending: bool | None = None,
+        queued_pcm: np.ndarray | None = None,
     ) -> DuplexFrameOutput:
         """Advance one 80 ms frame. Players with queue feedback can extend the interruption window."""
         t0 = time.perf_counter()
@@ -400,15 +414,20 @@ class AmphionLiveMLXEngine:
         if pcm_f32 is not None and pcm_f32.size > 0:
             if pcm_f32.size < FRAME_SAMPLES:
                 pcm_f32 = np.pad(pcm_f32, (0, FRAME_SAMPLES - pcm_f32.size))
-            p_res: PerceptionFrameResult = self.perception.step_block(
-                session.perception, pcm_f32[:FRAME_SAMPLES]
-            )
+            if session.prefetched:
+                expected, p_res = session.prefetched[0]
+                if not np.array_equal(pcm_f32[:FRAME_SAMPLES], expected, equal_nan=True):
+                    raise ValueError("Queued microphone frames must be consumed in order")
+                session.prefetched.popleft()
+                p_ms = 0.0
+            else:
+                p_res = self.perception.step_block(session.perception, pcm_f32[:FRAME_SAMPLES])
+                p_ms = p_res.total_ms
             enc_frame = p_res.encoder_frame
             block_rms = p_res.block_rms
             speech_probability = p_res.speech_probability
             is_listening = p_res.is_listening_speech
             is_talking_over = p_res.is_talking_over_speech
-            p_ms = p_res.total_ms
             # Account for the current microphone block before deciding whether
             # a pending result still belongs to the spoken turn.
             session.spoken_turns.observe(
@@ -456,20 +475,23 @@ class AmphionLiveMLXEngine:
                 streamed_patches += 1
             patch.pcm_patches = []
 
-        def play_during_tool(frame: ThinkerFrameResult, limit: int = 6) -> None:
+        def refill_audio(frame: ThinkerFrameResult, limit: int = 6) -> None:
             nonlocal early, wait_for_text, muted
             if wait_for_text or (early is not None and early.reply_done_reason):
                 return
             assert self.talker is not None and session.talker is not None and on_audio is not None
-            # Recheck the lead after every patch. Even if synthesis cannot
-            # keep up, yield to the tool after at most 960 ms of speech.
+            # Recheck the lead after every patch. Bound work even when
+            # synthesis takes longer than the audio it produces.
             for _ in range(limit):
                 rid = session.catch_up_reply()
                 active = session.thinker.active_reply
                 if rid is None or active is None or active.reply_id != rid:
                     return
                 patch = self.talker.step_frame(
-                    session.talker, TalkerFrameInput(frame_index=frame.frame_index, catch_up_reply=rid)
+                    session.talker, TalkerFrameInput(
+                        frame_index=frame.frame_index, catch_up_reply=rid,
+                        ready_patches=1 if getattr(self, "pair_listening", False) else None,
+                    )
                 )
                 if history is not None:
                     muted = history.filter_audio(patch)
@@ -491,22 +513,45 @@ class AmphionLiveMLXEngine:
                     wait_for_text = True
                     return
 
-        # The encoder emits pairs. Never wait for new microphone samples to fill one.
-        ready = session.perception.ready_frames if getattr(self, "pair_listening", False) else None
+        # Preview only PCM already captured by the client. The client still
+        # submits each frame in order for speech, interruption and timer checks.
+        following = []
+        if getattr(self, "pair_listening", False) and enc_frame is not None and not eos:
+            state = session.thinker
+            if (queued_pcm is not None and not session.prefetched and state.preview is None
+                    and not (state.is_open or state.in_header or state.pending_inserts)
+                    and (state.active_reply is None or state.active_reply.text_finished)
+                    and not (is_listening or is_talking_over)):
+                count = min(MAX_INPUT_FRAMES - 1, len(queued_pcm) // FRAME_SAMPLES)
+                for i in range(count):
+                    samples = queued_pcm[i * FRAME_SAMPLES:(i + 1) * FRAME_SAMPLES].copy()
+                    result = self.perception.step_block(session.perception, samples)
+                    p_ms += result.total_ms
+                    session.prefetched.append((samples, result))
+                    if result.is_listening_speech or result.is_talking_over_speech:
+                        break
+            for _, result in session.prefetched:
+                if result.encoder_frame is None:
+                    break
+                following.append(result.encoder_frame)
+            if (len(following) == len(session.prefetched) and len(following) < MAX_INPUT_FRAMES - 1
+                    and session.perception.ready_frames):
+                following.append(session.perception.ready_frames[0])
         th_res: ThinkerFrameResult = self.thinker.step_frame(
             session.thinker,
             enc_frame,
-            next_encoder_frame=ready[0] if ready else None,
+            following_frames=following,
             block_rms=block_rms,
             speech_probability=speech_probability,
             is_listening_speech=is_listening,
             is_talking_over_speech=is_talking_over,
             has_talker=has_talker,
             eos=eos,
-            on_tool_wait=play_during_tool if has_talker and on_audio is not None and not eos else None,
+            on_tool_wait=refill_audio if has_talker and on_audio is not None and not eos else None,
         )
 
         thinker_ms = th_res.total_ms - (early.total_ms if early else 0.0)
+        voiced = False
         if history is not None:
             if (session.drops_superseded_audio and session.draining_reply_id is not None
                     and th_res.previous_reply_done_reason == "next_reply"):
@@ -536,9 +581,22 @@ class AmphionLiveMLXEngine:
             tk_res = early
         elif has_talker:
             assert self.talker is not None and session.talker is not None
+            # Clause backends already have this PCM. At startup and when
+            # running low, send enough to cover the next model pass.
+            catch_up = session.catch_up_reply()
+            ready_patches = None
+            if (getattr(self, "pair_listening", False) and on_audio is not None
+                    and "pending_pcm" in session.talker):
+                # Cover a full clause synthesis (~1 s under load), without
+                # waiting to fill that buffer or synthesizing any extra PCM.
+                remaining = max(0.0, session.audio_until - time.perf_counter())
+                if th_res.reply_started or (th_res.reply_id is not None and th_res.reply_id != session.audio_reply_id):
+                    remaining = 0.0
+                ready_patches = max(0, 8 - int(remaining * 1000 / PATCH_DURATION_MS))
             tk_in = TalkerFrameInput(
                 frame_index=th_res.frame_index,
-                catch_up_reply=session.catch_up_reply(),
+                catch_up_reply=catch_up,
+                ready_patches=ready_patches,
                 eos=eos,
                 reply_id=th_res.reply_id,
                 reply_started=th_res.reply_started,
@@ -581,19 +639,27 @@ class AmphionLiveMLXEngine:
             if playback_pending is not None and (th_res.reply_started or th_res.yield_fired):
                 session.draining_reply_id = None
             if early is None and (playback_pending is not None or on_audio is not None):
+                first_audio = (session.audio_reply_id != tk_res.audio_reply_id
+                               and session.audio_until <= time.perf_counter())
                 if tk_res.pcm_patches or tk_res.reply_done_reason == "eos":
                     session.count_playback(tk_res, self.output_sample_rate_hz)
-                # A delegation header may take several model steps before the
-                # first tool token. Cover that gap only for speech already in flight.
-                if (
-                    session.mode == "delegation" and th_res.reply_done_reason == "eos"
-                    and tk_res.pcm_patches and not tk_res.reply_done_reason
-                    and tk_in.catch_up_reply is not None and tk_in.catch_up_reply == tk_res.audio_reply_id
-                    and session.catch_up_reply() == tk_res.audio_reply_id
-                ):
-                    stream(tk_res)
-                    early = tk_res
-                    play_during_tool(th_res, limit=2)
+                if (tk_res.pcm_patches and not tk_res.reply_done_reason and tk_res.audio_reply_id is not None
+                        and session.catch_up_reply() == tk_res.audio_reply_id):
+                    continuing = tk_in.catch_up_reply == tk_res.audio_reply_id
+                    before_tool = continuing and session.mode == "delegation" and th_res.reply_done_reason == "eos"
+                    # One extra Qwen3 patch can cover the next 9B pass. Only
+                    # advance speech already in flight on a quiet mic frame.
+                    behind = (
+                        (first_audio or continuing) and getattr(self, "pair_listening", False)
+                        and getattr(self.talker, "_is_qwen3_tts", False)
+                        and not (is_talking_over or is_listening or voiced or th_res.yield_fired or eos
+                                 or th_res.reply_started or th_res.previous_reply_finished)
+                        and not any(p.is_listening_speech or p.is_talking_over_speech for _, p in session.prefetched)
+                    )
+                    if before_tool or behind:
+                        stream(tk_res)
+                        early = tk_res
+                        refill_audio(th_res, limit=2 if before_tool else 1)
             active = session.thinker.active_reply
             if (tk_res.reply_done_reason == "eos" and active is not None
                     and tk_res.audio_reply_id is not None and tk_res.audio_reply_id != active.reply_id):

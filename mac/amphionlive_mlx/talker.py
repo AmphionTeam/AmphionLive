@@ -1155,6 +1155,8 @@ class TalkerFrameInput:
     frame_index: int
     # Live playback is running low. Only advance an already playing turn.
     catch_up_reply: int | None = None
+    # Only for clause-based backends with PCM already synthesized.
+    ready_patches: int | None = None
     eos: bool = False
     reply_id: int | None = None
     reply_started: bool = False
@@ -1926,6 +1928,18 @@ class MlxAudioTalkerBackend:
         if self._is_qwen3_tts:
             self._init_qwen3_tts()
 
+    def prepare_language(self, language: str) -> None:
+        """Load the optional Kokoro text pipeline before starting the live clock."""
+        if self._is_qwen3_tts or "kokoro" not in self.model_id.lower():
+            return
+        pipeline = getattr(self.model, "_get_pipeline", None)
+        if pipeline is not None:
+            try:
+                pipeline("z" if language == "zh" else self.lang_code)
+            except Exception as exc:
+                # Other mlx-audio versions and language packs can load lazily.
+                logger.warning("Kokoro pipeline warmup skipped: %s", exc)
+
     def _init_qwen3_tts(self) -> None:
         tc = self.model.config.talker_config
         self._q3_tc = tc
@@ -2371,19 +2385,15 @@ class MlxAudioTalkerBackend:
             wave, source_sr=self.source_sr, target_sr=self.output_sample_rate_hz
         ), spoken
 
-    def _pop_patches(self, session: dict[str, Any], *, flush_all: bool) -> list[bytes]:
+    def _pop_patches(self, session: dict[str, Any], *, flush_all: bool, limit: int = 1) -> list[bytes]:
         buf: bytearray = session["pending_pcm"]
         patches: list[bytes] = []
-        if flush_all:
-            while len(buf) >= self.patch_bytes:
-                patches.append(bytes(buf[: self.patch_bytes]))
-                del buf[: self.patch_bytes]
-            if buf:
-                patches.append(bytes(buf))
-                buf.clear()
-        elif len(buf) >= self.patch_bytes:
+        while len(buf) >= self.patch_bytes and (flush_all or len(patches) < limit):
             patches.append(bytes(buf[: self.patch_bytes]))
             del buf[: self.patch_bytes]
+        if flush_all and buf:
+            patches.append(bytes(buf))
+            buf.clear()
         return patches
 
     def step_frame(self, session: dict[str, Any], frame_in: TalkerFrameInput) -> TalkerStepOutput:
@@ -2437,7 +2447,10 @@ class MlxAudioTalkerBackend:
             session["buffered_text"] = ""
             session["text_finished"] = False
             out.reply_done_reason = "session_end"
-        elif session["text_finished"] and not session["buffered_text"]:
+        elif (session["text_finished"] and not session["buffered_text"]
+              and (frame_in.ready_patches is None or len(session["pending_pcm"]) <= 24 * self.patch_bytes)):
+            # Stream long completed answers at playback speed. Keep only the
+            # last 3.84 s together so the player can protect the spoken tail.
             out.pcm_patches = self._pop_patches(session, flush_all=True)
             if out.audio_reply_id is not None and session["spoken_clauses"]:
                 out.spoken_text = " ".join(session["spoken_clauses"])
@@ -2445,7 +2458,8 @@ class MlxAudioTalkerBackend:
             session["text_finished"] = False
             out.reply_done_reason = "eos"
         else:
-            out.pcm_patches = self._pop_patches(session, flush_all=False)
+            limit = frame_in.ready_patches if frame_in.ready_patches is not None else 1
+            out.pcm_patches = self._pop_patches(session, flush_all=False, limit=limit)
 
         out.total_ms = (time.perf_counter() - t0) * 1000.0
         return out

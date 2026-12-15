@@ -32,7 +32,7 @@ import uvicorn
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from starlette.websockets import WebSocketState
 
-from .engine import AmphionLiveMLXEngine, DuplexFrameOutput, DuplexSession, TalkerBackendKind
+from .engine import MAX_INPUT_FRAMES, AmphionLiveMLXEngine, DuplexFrameOutput, DuplexSession, TalkerBackendKind
 from .perception import PerceptionFrameResult
 from .thinker import DEFAULT_FORCE_REPLY_AFTER_S, DEFAULT_FORCE_RESULT_AFTER_S
 from amphionlive1.tool_hold import ToolHold, agent_event
@@ -51,6 +51,7 @@ from .spec import (
 logger = logging.getLogger(__name__)
 
 FRAME_BYTES = FRAME_SAMPLES * PCM16_BYTES_PER_SAMPLE
+LOOKAHEAD_BYTES = (MAX_INPUT_FRAMES - 1) * FRAME_BYTES
 STATS_INTERVAL_FRAMES = 25
 PLAYBACK_TIMEOUT_S = 30.0
 
@@ -88,8 +89,8 @@ class _SessionInputs:
         self.pending.append(_Insert(role, text, origin, role == "user" and msg.get("respond") is True, cancelled))
 
     def before_frame(self, session: DuplexSession, block: PerceptionFrameResult) -> None:
-        # The socket awaits this worker before receiving another packet. Use
-        # the same Silero observation as the Thinker, including the echo floor.
+        # Only the frame loop applies queued messages. Use the same Silero
+        # observation as the Thinker, including the echo floor.
         now = time.monotonic()
         voiced = block.is_talking_over_speech if self.hold.reply_active else block.is_listening_speech
         self.hold.audio_block(voiced, FRAME_DURATION_MS / 1000, now)
@@ -112,6 +113,61 @@ class _SessionInputs:
             else:
                 self.engine.queue_text_insert(session, item.role, item.text, respond=item.respond)
                 self.events.append({"type": "input.read", "role": item.role, "frame": frame})
+
+
+class _QueuedInput:
+    """Read ahead during inference without applying controls or advancing the session."""
+
+    def __init__(self) -> None:
+        self.pending: deque[dict[str, Any] | Exception] = deque()
+        self.ready = asyncio.Event()
+        self.consumed = asyncio.Event()
+        self.size = 0
+
+    async def read(self, ws: WebSocket) -> None:
+        try:
+            while True:
+                msg = await ws.receive()
+                pcm = msg.get("bytes")
+                self.pending.append(msg)
+                self.size += len(pcm or b"")
+                self.ready.set()
+                if msg["type"] == "websocket.disconnect":
+                    return
+                # Pause reads after one window or 32 small packets. A single
+                # large message stays intact, but previews never exceed the
+                # window. Do not read past a control until it is consumed.
+                while (self.size >= FRAME_BYTES + LOOKAHEAD_BYTES or len(self.pending) >= 32
+                       or (pcm is None and self.pending)):
+                    self.consumed.clear()
+                    await self.consumed.wait()
+        except Exception as exc:
+            self.pending.append(exc)
+            self.ready.set()
+
+    async def receive(self) -> dict[str, Any]:
+        await self.ready.wait()
+        msg = self.pending.popleft()
+        if not self.pending:
+            self.ready.clear()
+        self.consumed.set()
+        if isinstance(msg, Exception):
+            raise msg
+        self.size -= len(msg.get("bytes") or b"")
+        return msg
+
+    def preview(self, remaining: bytearray) -> bytes:
+        # Peek only. The normal receive loop still accounts for every packet,
+        # including playback deadlines and odd trailing bytes in each packet.
+        data = remaining[:LOOKAHEAD_BYTES]
+        for msg in self.pending:
+            if len(data) == LOOKAHEAD_BYTES or isinstance(msg, Exception):
+                break
+            pcm = msg.get("bytes")
+            if pcm is None:
+                break
+            data.extend(pcm[:min(len(pcm) // 2 * 2, LOOKAHEAD_BYTES - len(data))])
+        return bytes(data[:len(data) // FRAME_BYTES * FRAME_BYTES])
 
 
 def _percentile(samples: deque[float], q: float) -> float:
@@ -252,6 +308,7 @@ def create_app(
             "latencies": deque(maxlen=256),
         }
         session = None
+        reader = None
         try:
             opening = await websocket.receive()
             if opening["type"] == "websocket.disconnect":
@@ -354,11 +411,19 @@ def create_app(
             sent_audio = False
             waiting_id: int | None = None
             deadline = 0.0
+            inbox = None
+            receive = websocket.receive
+            if getattr(engine, "pair_listening", False) is True:
+                inbox = _QueuedInput()
+                reader = asyncio.create_task(inbox.read(websocket))
+                receive = inbox.receive
 
             async def compute_frame(pcm: bytes) -> DuplexFrameOutput:
                 try:
+                    queued = inbox.preview(pcm_buf) if inbox is not None else b""
                     return await run_gpu(engine.step_pcm16_frame, session, pcm, eos=False,
-                                         playback_pending=sent_audio if feedback else None)
+                                         playback_pending=sent_audio if feedback else None,
+                                         **({"queued_pcm": queued} if queued else {}))
                 finally:
                     # All callbacks from the worker were scheduled before its
                     # result. Drain their PCM before the tool or audio.end.
@@ -392,10 +457,10 @@ def create_app(
             pcm_buf = bytearray()
             while True:
                 if waiting_id is None:
-                    incoming = await websocket.receive()
+                    incoming = await receive()
                 else:
                     try:
-                        incoming = await asyncio.wait_for(websocket.receive(), deadline - time.monotonic())
+                        incoming = await asyncio.wait_for(receive(), deadline - time.monotonic())
                     except asyncio.TimeoutError:
                         await release_playback()
                         continue
@@ -519,6 +584,9 @@ def create_app(
                 # Break the session -> audio callback -> session reference cycle.
                 session.on_audio = None
             active_sessions.pop(sid, None)
+            if reader is not None:
+                reader.cancel()
+                await asyncio.gather(reader, return_exceptions=True)
 
     @app.websocket("/v1/realtime")
     async def ws_openai_realtime(websocket: WebSocket) -> None:

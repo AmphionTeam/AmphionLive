@@ -30,6 +30,34 @@ def talker():
     return backend
 
 
+def test_live_clause_audio_can_fill_the_player_without_flushing_a_long_answer(talker):
+    talker._is_qwen3_tts = False
+    talker.patch_bytes = 4
+    session = talker.new_session("ryan")
+    assert session["voice"] == "am_michael"
+    talker.prepare_language("en")
+    talker.model._get_pipeline.assert_called_once_with("a")
+    pcm = bytes(range(202))
+    talker._synthesize_clause = Mock(return_value=(pcm, "Long answer."))
+    first = talker.step_frame(session, TalkerFrameInput(
+        frame_index=0, reply_id=1, reply_started=True, reply_text_delta="Long answer.",
+        reply_finished=True, ready_patches=8,
+    ))
+    assert len(first.pcm_patches) == 8 and first.reply_done_reason is None
+    pause = talker.step_frame(session, TalkerFrameInput(frame_index=1, ready_patches=0))
+    assert not pause.pcm_patches and pause.reply_done_reason is None
+    audio = list(first.pcm_patches)
+    for i in range(2, 20):
+        chunk = talker.step_frame(session, TalkerFrameInput(frame_index=i, ready_patches=3))
+        audio.extend(chunk.pcm_patches)
+        if chunk.reply_done_reason:
+            break
+        assert len(chunk.pcm_patches) == 3
+    assert chunk.reply_done_reason == "eos" and chunk.spoken_text == "Long answer."
+    assert b"".join(audio) == pcm and not session["pending_pcm"]
+    talker._synthesize_clause.assert_called_once()
+
+
 @pytest.mark.parametrize("text,expected", [
     ("2 + 2 equals 4.", "two plus two equals four."),
     ("2+2=4.", "two plus two equals four."),
