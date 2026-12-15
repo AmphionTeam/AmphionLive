@@ -31,24 +31,29 @@ export async function selectDevices(
  */
 export async function selectVoice(
   userQuestions: DshUserQuestions | undefined,
-  agent: DshAgent
+  agent: DshAgent,
+  voices: readonly string[] = AMPHIONLIVE_VOICES,
+  currentVoice?: string
 ): Promise<string | undefined | null> {
   if (!userQuestions) return undefined;
+  const labelFor = (voice: string) =>
+    currentVoice && voice.toLowerCase() === currentVoice.toLowerCase()
+      ? `${voice} (current)`
+      : voice;
   const answer = await userQuestions.ask({
     agent,
     questions: [
       {
         id: 'voice',
         question: 'Select voice',
-        options: AMPHIONLIVE_VOICES.map(voice => ({label: voice})),
+        options: voices.map(voice => ({label: labelFor(voice)})),
       },
     ],
   });
   const selected = answer.answers.find(item => item.id === 'voice')?.selected[0];
-  return selected !== undefined &&
-    AMPHIONLIVE_VOICES.includes(selected as (typeof AMPHIONLIVE_VOICES)[number])
-    ? selected
-    : null;
+  if (selected === undefined) return null;
+  const matched = voices.find(voice => voice === selected || labelFor(voice) === selected);
+  return matched ?? null;
 }
 
 /** Returns the picked device id, undefined for "system default", or null on decline. */

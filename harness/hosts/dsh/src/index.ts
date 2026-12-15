@@ -45,7 +45,15 @@ export function applyWith(ctx: Context, dependencies: AmphionLivePluginDependenc
       ctx,
       runtime,
       agent => controller.followConversation(agent),
-      (agent, input) => controller.receiveInput(agent, input)
+      (agent, input) => controller.receiveInput(agent, input),
+      {
+        getConfig: () => controller.getConfig(),
+        saveConfig: patch => controller.saveConfig(patch),
+        redeemInvite: request => controller.redeemInvite(request),
+        startLogin: () => controller.startDeviceLoginFlow(),
+        logout: () => controller.logoutFromSettings(),
+        probeServer: () => controller.probeServer(),
+      }
     );
     const unregisters = [
       ctx.commands.register(liveCommand(controller)),
@@ -64,20 +72,40 @@ export function applyWith(ctx: Context, dependencies: AmphionLivePluginDependenc
 
 export {DshHarnessAdapter, VOICE_AGENT_GUIDANCE} from './adapter.js';
 export type {
+  AmphionLiveConfigPatch,
+  AmphionLiveConfigSnapshot,
   AmphionLiveHistoryPage,
   AmphionLiveHistoryRequest,
+  AmphionLiveInviteRequest,
+  AmphionLiveInviteResult,
   AmphionLiveLiveFrame,
+  AmphionLiveLoginStartResult,
   AmphionLiveNoteFrame,
   AmphionLiveNoteRecord,
   AmphionLiveNoteWarning,
+  AmphionLiveProbeResult,
   AmphionLiveResyncFrame,
   AmphionLiveSnapshotFrame,
   AmphionLiveUiMode,
   AmphionLiveVoiceFrame,
   AmphionLiveVoiceFrameBase,
   AmphionLiveVoiceLifecycle,
+  AmphionLiveVoicePresetId,
   AmphionLiveVoiceView,
 } from './voice-protocol.js';
+export {
+  AMPHIONLIVE_1_VOICES,
+  AMPHIONLIVE_HOSTED_APP_URL,
+  AMPHIONLIVE_HOSTED_WS_URL,
+  AMPHIONLIVE_LOCAL_WS_URL,
+  OPENAI_REALTIME_VOICES,
+  QWEN_DEFAULT_WS_URL,
+  QWEN_REALTIME_VOICES,
+  VOICE_MODEL_PRESETS,
+  detectVoicePreset,
+  findVoicePreset,
+  voicesForFrontend,
+} from './voice-config.js';
 export {readCodexCliCredential, extractAccountId} from '@amphionlive/core/codex-auth';
 export {AmphionLiveController} from './controller.js';
 export type {AmphionLiveDshDependencies} from './controller.js';

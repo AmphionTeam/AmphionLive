@@ -1,5 +1,5 @@
 /** Independent presentation only. Microphone, provider, and task ownership stay in DSH. */
-const {app, BrowserWindow, ipcMain, Menu, Tray, dialog, nativeImage, screen} = require('electron');
+const {app, BrowserWindow, ipcMain, Menu, Tray, dialog, nativeImage, screen, shell} = require('electron');
 const {join} = require('node:path');
 const {homedir} = require('node:os');
 const {visiblePosition, loadPosition, savePosition} = require('./position.cjs');
@@ -56,6 +56,7 @@ if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin ?? '') || !token) {
 delete process.env.AMPHIONLIVE_DESKTOP_TOKEN;
 let pet;
 let details;
+let openModelOnReady = false;
 let bubble;
 let bubbleReady = false;
 function syncBubble() {
@@ -86,13 +87,15 @@ async function updateHistory(beforeSeq) {
   } finally { historyBusy = false; }
 }
 let shuttingDown = false;
-async function request(path, body) {
+async function request(path, body, options = {}) {
+  const method = options.method ?? (body !== undefined ? 'POST' : 'GET');
+  const timeoutMs = options.timeoutMs ?? (body !== undefined ? (['devices', 'voice'].includes(body?.action) ? 600000 : 45000) : 10000);
   const response = await fetch(origin + path, {
-    method: body ? 'POST' : 'GET',
-    headers: {authorization: `Bearer ${token}`},
-    ...(body ? {body: JSON.stringify(body)} : {}),
+    method,
+    headers: {authorization: `Bearer ${token}`, ...(body !== undefined ? {'content-type': 'application/json'} : {})},
+    ...(body !== undefined ? {body: JSON.stringify(body)} : {}),
     // Devices and voice wait on a DSH question the user answers in their own time.
-    signal: AbortSignal.timeout(body ? (['devices', 'voice'].includes(body.action) ? 600000 : 45000) : 5000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const value = await response.json();
   if (!response.ok) throw new Error(value.error);
@@ -122,7 +125,16 @@ function openDetails() {
   details.setVisibleOnAllWorkspaces(true, {visibleOnFullScreen: true});
   details.loadFile(join(__dirname, 'pet.html'), {query: {details: '1', lang: language ?? ''}});
   // Inactive: a helper restart must not pull focus, and the talk key, away from DSH.
-  details.once('ready-to-show', () => { historyAt = 0; publish(); if (presentation === 'plain') details.showInactive(); });
+  details.once('ready-to-show', () => {
+    historyAt = 0;
+    publish();
+    if (presentation === 'plain') details.showInactive();
+    if (openModelOnReady) {
+      openModelOnReady = false;
+      details.show();
+      details.webContents.send('open-model-sheet');
+    }
+  });
   details.on('close', event => {
     if (shuttingDown || presentation !== 'plain') return;
     event.preventDefault();
@@ -149,12 +161,35 @@ function report(error) {
   // With an icon of its own: macOS otherwise shows the app's, which is Electron's.
   void dialog.showMessageBox({type: 'error', title: 'AmphionLive', icon: iconPath, message: t('error.title'), detail: error.message});
 }
+function openModelSettings() {
+  if (presentation === 'plain') {
+    if (details && !details.isDestroyed()) {
+      details.show();
+      details.webContents.send('open-model-sheet');
+    } else {
+      openModelOnReady = true;
+      openDetails();
+    }
+    return;
+  }
+  openModelOnReady = true;
+  void command('mode-plain')
+    .then(() => {
+      if (details && !details.isDestroyed() && !details.webContents.isLoading()) {
+        openModelOnReady = false;
+        details.show();
+        details.webContents.send('open-model-sheet');
+      }
+    })
+    .catch(report);
+}
 /** The pet's and the tray's menu: voice actions, then the presentation. */
 function menuTemplate() {
   return [
     ...voiceActions(view, pendingAction(), t).map(item => ({label: item.label, enabled: item.enabled,
       click: () => command(item.action).catch(report)})),
     {type: 'separator'},
+    {label: t('menu.model'), click: () => openModelSettings()},
     ...(presentation === 'pet' && petHidden()
       ? [{label: t('menu.show'), click: () => command('pet-show').catch(report)}]
       : []),
@@ -251,6 +286,37 @@ app.whenReady().then(async () => {
     if (event.sender !== details?.webContents) return;
     if (beforeSeq !== undefined && (!Number.isSafeInteger(beforeSeq) || beforeSeq < 0)) return;
     void updateHistory(beforeSeq).catch(report);
+  });
+  const requireDetails = event => {
+    if (event.sender !== details?.webContents) throw new Error('Forbidden');
+  };
+  ipcMain.handle('voice-config-get', async event => {
+    requireDetails(event);
+    return (await request('/config')).config;
+  });
+  ipcMain.handle('voice-config-save', async (event, patch) => {
+    requireDetails(event);
+    return (await request('/config', patch ?? {})).config;
+  });
+  ipcMain.handle('voice-config-invite', async (event, body) => {
+    requireDetails(event);
+    return request('/config/invite', body ?? {});
+  });
+  ipcMain.handle('voice-config-probe', async event => {
+    requireDetails(event);
+    return request('/config/probe', {}, {method: 'POST', timeoutMs: 15000});
+  });
+  ipcMain.handle('voice-config-login', async event => {
+    requireDetails(event);
+    return request('/config/login', {}, {method: 'POST', timeoutMs: 20000});
+  });
+  ipcMain.handle('voice-config-logout', async event => {
+    requireDetails(event);
+    return (await request('/config/logout', {}, {method: 'POST', timeoutMs: 15000})).config;
+  });
+  ipcMain.on('voice-open-portal', event => {
+    if (event.sender !== details?.webContents) return;
+    void shell.openExternal('https://live.amphiondev.com/app/');
   });
   const talk = () => {
     const primary = primaryVoiceAction(view, pendingAction(), t);

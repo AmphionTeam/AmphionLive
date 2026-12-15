@@ -59,3 +59,73 @@ it('binds desktop commands to the attached session and rejects browser/unauthent
   }
   await expect(fetch(`${origin}/state`, {headers})).rejects.toThrow();
 });
+
+it('serves voice model config, invite redemption, and server probe over the private desktop bridge', async () => {
+  const snapshot = {
+    preset: 'amphionlive' as const,
+    configPath: '/tmp/config.json',
+    voiceActive: false,
+    provider: 'amphionlive-1',
+    websocketUrl: 'wss://live.amphiondev.com/v1/realtime',
+    apiKeyEnv: 'AMPHIONLIVE_HOSTED_API_KEY',
+    hasApiKey: true,
+    account: null,
+    loginPending: null,
+    voices: ['serena', 'vivian'],
+    hostedAppUrl: 'https://live.amphiondev.com/app/',
+    hostedWebsocketUrl: 'wss://live.amphiondev.com/v1/realtime',
+  };
+  const getConfig = vi.fn(async () => snapshot);
+  const saveConfig = vi.fn(async () => snapshot);
+  const redeemInvite = vi.fn(async () => ({
+    server: 'https://live.amphiondev.com',
+    displayName: 'Alice',
+    credentialKind: 'key' as const,
+    config: snapshot,
+  }));
+  const probeServer = vi.fn(async () => ({
+    status: 'ready' as const,
+    latencyMs: 18,
+    detail: 'Connected',
+    models: ['flexislm'],
+  }));
+  const bridge = new DesktopVoiceBridge({
+    snapshot: () => null,
+    command: async () => {},
+    getConfig,
+    saveConfig,
+    redeemInvite,
+    probeServer,
+  });
+  const {origin, token} = await bridge.listen();
+  const headers = {authorization: `Bearer ${token}`, 'content-type': 'application/json'};
+  try {
+    expect((await fetch(`${origin}/config`)).status).toBe(403);
+    expect(await (await fetch(`${origin}/config`, {headers})).json()).toEqual({config: snapshot});
+    expect(
+      (
+        await fetch(`${origin}/config`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({preset: 'codex'}),
+        })
+      ).status
+    ).toBe(200);
+    expect(saveConfig).toHaveBeenCalledWith({preset: 'codex'});
+    expect(
+      (
+        await fetch(`${origin}/config/invite`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({code: 'ABCD-1234', displayName: 'Alice'}),
+        })
+      ).status
+    ).toBe(200);
+    expect(redeemInvite).toHaveBeenCalledWith({code: 'ABCD-1234', displayName: 'Alice'});
+    expect(
+      await (await fetch(`${origin}/config/probe`, {method: 'POST', headers, body: '{}'})).json()
+    ).toMatchObject({status: 'ready', latencyMs: 18});
+  } finally {
+    await bridge.dispose();
+  }
+});

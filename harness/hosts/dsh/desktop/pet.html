@@ -12,7 +12,10 @@
 <section id="details" hidden>
   <header>
     <div class="avatar" aria-hidden="true"><video muted loop playsinline></video></div>
-    <div class="titles"><h1>AmphionLive <span data-i18n="html.titleVoice"></span></h1><p id="session-title"></p></div>
+    <div class="titles">
+      <div class="title-row"><h1>AmphionLive <span data-i18n="html.titleVoice"></span></h1><button id="model-chip" type="button" hidden data-i18n-title="html.modelChipTitle"></button></div>
+      <p id="session-title"></p>
+    </div>
     <button id="pet-mode" data-i18n-title="html.petModeTitle" data-i18n="html.petMode"></button>
   </header>
   <div class="hero">
@@ -31,9 +34,109 @@
     <div class="settings">
       <button id="devices"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/></svg><span class="label" data-i18n="html.devices"></span></button>
       <button id="voice"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg><span class="label" data-i18n="html.voice"></span></button>
+      <button id="model"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9zM9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2"/></svg><span class="label" data-i18n="html.model"></span></button>
       <button id="record"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle class="dot" cx="12" cy="12" r="3.5"/></svg><span class="label" data-i18n="html.record"></span></button>
     </div>
   </footer>
   <p id="setting-hint"></p>
+  <div id="model-sheet" hidden role="dialog" aria-modal="true" data-i18n-aria-label="html.modelSheetTitle">
+    <div class="sheet-head">
+      <h2 data-i18n="html.modelSheetTitle"></h2>
+      <button id="model-close" type="button" data-i18n="html.modelBack"></button>
+    </div>
+    <div class="sheet-body">
+      <div id="m-active-warn" class="m-banner warn" hidden role="status"></div>
+      <div id="m-notice" class="m-banner" hidden role="status"></div>
+      <div class="m-card">
+        <h3 data-i18n="html.modelPresets"></h3>
+        <div id="m-presets" class="m-presets" role="radiogroup"></div>
+      </div>
+      <form id="m-form" class="m-card">
+        <h3 data-i18n="html.modelConnection"></h3>
+        <p id="m-codex-hint" class="m-muted" hidden></p>
+        <div id="m-fields" class="m-fields">
+          <div class="m-field m-full">
+            <label for="m-ws-url" data-i18n="html.modelWsUrl"></label>
+            <input id="m-ws-url" type="text" autocomplete="off">
+          </div>
+          <div class="m-field m-realtime-only">
+            <label for="m-model" data-i18n="html.modelId"></label>
+            <input id="m-model" type="text" autocomplete="off" placeholder="gpt-realtime / qwen-audio-3.1-realtime-plus">
+          </div>
+          <div class="m-field m-realtime-only">
+            <label for="m-protocol" data-i18n="html.modelProtocol"></label>
+            <select id="m-protocol">
+              <option value="openai-realtime">openai-realtime</option>
+              <option value="qwen-audio-realtime">qwen-audio-realtime</option>
+              <option value="azure-openai-realtime">azure-openai-realtime</option>
+            </select>
+          </div>
+          <div class="m-field m-realtime-only">
+            <label for="m-transport" data-i18n="html.modelTransport"></label>
+            <select id="m-transport">
+              <option value="webrtc">webrtc</option>
+              <option value="websocket">websocket</option>
+            </select>
+          </div>
+          <div class="m-field m-realtime-only">
+            <label for="m-base-url" data-i18n="html.modelBaseUrl"></label>
+            <input id="m-base-url" type="text" autocomplete="off" placeholder="https://api.openai.com/v1">
+          </div>
+          <div class="m-field">
+            <label for="m-voice-select" data-i18n="html.modelVoice"></label>
+            <select id="m-voice-select"></select>
+            <input id="m-voice-input" type="text" autocomplete="off" hidden>
+          </div>
+          <div class="m-field m-amphion-only">
+            <label for="m-prompt-lang" data-i18n="html.modelPromptLang"></label>
+            <select id="m-prompt-lang">
+              <option value="" id="m-prompt-auto"></option>
+              <option value="zh">zh</option>
+              <option value="en">en</option>
+            </select>
+          </div>
+          <div class="m-field m-full">
+            <div class="m-label-row">
+              <label for="m-api-key" data-i18n="html.modelApiKey"></label>
+              <span id="m-key-status" class="m-muted"></span>
+            </div>
+            <input id="m-api-key" type="password" autocomplete="off">
+            <label id="m-clear-key-row" class="m-check" hidden>
+              <input id="m-clear-key" type="checkbox"><span data-i18n="html.modelClearKey"></span>
+            </label>
+          </div>
+        </div>
+        <div class="m-actions">
+          <button id="m-save" type="submit" class="primary" data-i18n="html.modelSave"></button>
+          <button id="m-test" type="button" data-i18n="html.modelTest"></button>
+        </div>
+        <div id="m-probe" class="m-banner" hidden role="status"></div>
+        <p id="m-config-path" class="m-muted"></p>
+      </form>
+      <form id="m-hosted-card" class="m-card" hidden>
+        <div class="m-label-row">
+          <h3 data-i18n="html.modelHostedTitle"></h3>
+          <button id="m-portal" type="button" class="m-link-btn" data-i18n="html.modelOpenPortal"></button>
+        </div>
+        <p id="m-auth-status" class="m-muted"></p>
+        <div id="m-login-pending" class="m-banner ok" hidden role="status"></div>
+        <div class="m-fields">
+          <div class="m-field">
+            <label for="m-invite-code" data-i18n="html.modelInviteCode"></label>
+            <input id="m-invite-code" type="text" autocomplete="off">
+          </div>
+          <div class="m-field">
+            <label for="m-display-name" data-i18n="html.modelDisplayName"></label>
+            <input id="m-display-name" type="text" autocomplete="off">
+          </div>
+        </div>
+        <div class="m-actions">
+          <button id="m-redeem" type="submit" class="primary" data-i18n="html.modelRedeem"></button>
+          <button id="m-login" type="button" data-i18n="html.modelLogin"></button>
+          <button id="m-logout" type="button" hidden data-i18n="html.modelLogout"></button>
+        </div>
+      </form>
+    </div>
+  </div>
 </section>
 <script type="module" src="pet.mjs"></script></body></html>

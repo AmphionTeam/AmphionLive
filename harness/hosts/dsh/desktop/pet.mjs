@@ -104,6 +104,398 @@ for (const action of ['devices', 'voice']) element(action).onclick = () => {
   window.amphionlivePet.command(action);
 };
 element('record').onclick = () => window.amphionlivePet.command(currentView.recordingEnabled ? 'record-off' : 'record-on');
+
+// ── Inline voice model switcher & configuration sheet ─────────────────────
+const PRESET_IDS = ['amphionlive', 'codex', 'amphionlive-local', 'openai', 'qwen', 'azure'];
+const HOSTED_WS = 'wss://live.amphiondev.com/v1/realtime';
+const LOCAL_WS = 'ws://127.0.0.1:8765';
+const QWEN_WS = 'wss://dashscope.aliyuncs.com/api-ws/v1/realtime';
+let configSnapshot = null;
+let modelDraft = null;
+let modelBusy = false;
+
+function draftFromConfig(cfg) {
+  return {
+    preset: cfg.preset ?? 'codex',
+    provider: cfg.provider ?? 'codex',
+    websocketUrl: cfg.websocketUrl ?? '',
+    baseUrl: cfg.baseUrl ?? '',
+    model: cfg.model ?? '',
+    voice: cfg.voice ?? '',
+    promptLanguage: cfg.promptLanguage ?? '',
+    protocol: cfg.protocol ?? '',
+    transport: cfg.transport ?? '',
+    apiKey: '',
+    clearApiKey: false,
+  };
+}
+
+function applyPresetToDraft(draft, preset) {
+  switch (preset) {
+    case 'codex':
+      return {...draft, preset, provider: 'codex', websocketUrl: '', baseUrl: '', model: '', protocol: '', transport: '', promptLanguage: ''};
+    case 'amphionlive':
+      return {...draft, preset, provider: 'amphionlive-1', websocketUrl: HOSTED_WS, baseUrl: '', model: '', protocol: '', transport: ''};
+    case 'amphionlive-local':
+      return {...draft, preset, provider: 'amphionlive-1', websocketUrl: LOCAL_WS, baseUrl: '', model: '', protocol: '', transport: ''};
+    case 'openai':
+      return {...draft, preset, provider: 'openai-realtime', protocol: 'openai-realtime', transport: 'webrtc', websocketUrl: '', promptLanguage: ''};
+    case 'qwen':
+      return {...draft, preset, provider: 'openai-realtime', protocol: 'qwen-audio-realtime', transport: 'websocket', websocketUrl: QWEN_WS, baseUrl: '', promptLanguage: ''};
+    case 'azure':
+      return {...draft, preset, provider: 'openai-realtime', protocol: 'azure-openai-realtime', transport: 'websocket', promptLanguage: ''};
+    default:
+      return draft;
+  }
+}
+
+function showModelBanner(id, tone, text) {
+  const node = element(id);
+  if (!node) return;
+  node.hidden = !text;
+  node.className = `m-banner${tone ? ` ${tone}` : ''}`;
+  node.textContent = text ?? '';
+}
+
+function updateModelChip() {
+  const chip = element('model-chip');
+  if (!chip) return;
+  if (!configSnapshot) {
+    chip.hidden = true;
+    return;
+  }
+  chip.hidden = false;
+  chip.textContent = t(`model.short.${configSnapshot.preset}`);
+}
+
+function renderModelSheet() {
+  if (!detailsMode || !configSnapshot || !modelDraft) return;
+  const locked = Boolean(configSnapshot.voiceActive || (currentView && currentView.lifecycle !== 'off'));
+  const isAmphion = modelDraft.provider === 'amphionlive-1' || modelDraft.provider === 'amphionlive-1-qa';
+  const isCodex = modelDraft.provider === 'codex';
+  const isRealtime = !isAmphion && !isCodex;
+  const disabled = locked || modelBusy;
+
+  const warn = element('m-active-warn');
+  warn.hidden = !locked;
+  warn.textContent = t('model.activeWarn');
+
+  const presetsWrap = element('m-presets');
+  presetsWrap.replaceChildren(...PRESET_IDS.map(id => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'm-preset';
+    btn.setAttribute('role', 'radio');
+    btn.setAttribute('aria-checked', String(modelDraft.preset === id));
+    btn.dataset.preset = id;
+    btn.dataset.selected = String(modelDraft.preset === id);
+    btn.disabled = disabled;
+    const name = document.createElement('span');
+    name.className = 'm-preset-name';
+    name.textContent = t(`model.preset.${id}`);
+    const desc = document.createElement('span');
+    desc.className = 'm-preset-desc';
+    desc.textContent = t(`model.preset.${id}.desc`);
+    btn.append(name, desc);
+    btn.onclick = () => {
+      modelDraft = applyPresetToDraft(modelDraft, id);
+      showModelBanner('m-notice', '', '');
+      showModelBanner('m-probe', '', '');
+      renderModelSheet();
+    };
+    return btn;
+  }));
+
+  element('m-codex-hint').hidden = !isCodex;
+  element('m-codex-hint').textContent = t('model.codexHint');
+  element('m-fields').hidden = isCodex;
+
+  for (const node of document.querySelectorAll('.m-realtime-only')) node.hidden = !isRealtime;
+  for (const node of document.querySelectorAll('.m-amphion-only')) node.hidden = !isAmphion;
+
+  const wsInput = element('m-ws-url');
+  wsInput.value = modelDraft.websocketUrl;
+  wsInput.placeholder = isAmphion ? HOSTED_WS : 'wss://…';
+  wsInput.disabled = disabled;
+
+  const modelInput = element('m-model');
+  modelInput.value = modelDraft.model;
+  modelInput.disabled = disabled;
+
+  const protoSelect = element('m-protocol');
+  protoSelect.value = modelDraft.protocol || 'openai-realtime';
+  protoSelect.disabled = disabled;
+
+  const transportSelect = element('m-transport');
+  transportSelect.value = modelDraft.transport || 'webrtc';
+  transportSelect.disabled = disabled;
+
+  const baseInput = element('m-base-url');
+  baseInput.value = modelDraft.baseUrl;
+  baseInput.disabled = disabled;
+
+  const voiceSelect = element('m-voice-select');
+  const voiceInput = element('m-voice-input');
+  if (isAmphion) {
+    voiceSelect.hidden = false;
+    voiceInput.hidden = true;
+    const options = ['', ...(configSnapshot.voices ?? [])];
+    voiceSelect.replaceChildren(...options.map(voice => {
+      const opt = document.createElement('option');
+      opt.value = voice;
+      opt.textContent = voice || t('model.voiceDefault');
+      return opt;
+    }));
+    voiceSelect.value = modelDraft.voice;
+    voiceSelect.disabled = disabled;
+  } else {
+    voiceSelect.hidden = true;
+    voiceInput.hidden = false;
+    voiceInput.value = modelDraft.voice;
+    voiceInput.placeholder = t('model.voiceDefault');
+    voiceInput.disabled = disabled;
+  }
+
+  element('m-prompt-auto').textContent = t('model.promptAuto');
+  const langSelect = element('m-prompt-lang');
+  langSelect.value = modelDraft.promptLanguage;
+  langSelect.disabled = disabled;
+
+  element('m-key-status').textContent = configSnapshot.hasApiKey
+    ? t('model.keySet', {env: configSnapshot.apiKeyEnv})
+    : t('model.keyMissing', {env: configSnapshot.apiKeyEnv});
+  const keyInput = element('m-api-key');
+  keyInput.value = modelDraft.apiKey;
+  keyInput.placeholder = t('model.keyPlaceholder');
+  keyInput.disabled = disabled;
+  element('m-clear-key-row').hidden = !configSnapshot.hasApiKey;
+  element('m-clear-key').checked = modelDraft.clearApiKey;
+  element('m-clear-key').disabled = disabled;
+
+  element('m-save').disabled = disabled;
+  element('m-test').disabled = modelBusy;
+  element('m-config-path').textContent = t('model.configPath', {path: configSnapshot.configPath});
+
+  const hostedCard = element('m-hosted-card');
+  hostedCard.hidden = !isAmphion;
+  if (isAmphion) {
+    element('m-auth-status').textContent = configSnapshot.hasApiKey
+      ? t('model.authKey', {env: configSnapshot.apiKeyEnv})
+      : configSnapshot.account
+        ? t('model.authAccount', {server: configSnapshot.account.server, name: configSnapshot.account.displayName ?? '—'})
+        : t('model.authNone');
+    showModelBanner(
+      'm-login-pending',
+      'ok',
+      configSnapshot.loginPending ? t('model.loginPending', {code: configSnapshot.loginPending.code}) : ''
+    );
+    element('m-invite-code').placeholder = t('model.invitePlaceholder');
+    element('m-display-name').placeholder = t('model.namePlaceholder');
+    element('m-invite-code').disabled = disabled;
+    element('m-display-name').disabled = disabled;
+    element('m-redeem').disabled = disabled || !element('m-invite-code').value.trim();
+    element('m-login').disabled = modelBusy || Boolean(configSnapshot.loginPending);
+    element('m-logout').hidden = !configSnapshot.account;
+    element('m-logout').disabled = modelBusy;
+  }
+}
+
+async function refreshConfig(resetDraft = false) {
+  if (!window.amphionlivePet.getConfig) return;
+  try {
+    configSnapshot = await window.amphionlivePet.getConfig();
+    if (resetDraft || !modelDraft) modelDraft = draftFromConfig(configSnapshot);
+    updateModelChip();
+    if (!element('model-sheet').hidden) renderModelSheet();
+  } catch (error) {
+    if (!element('model-sheet').hidden) {
+      showModelBanner('m-notice', 'error', error instanceof Error ? error.message : String(error));
+    }
+  }
+}
+
+async function openModelSheet() {
+  if (!detailsMode) return;
+  if (!window.amphionlivePet.getConfig) {
+    element('setting-hint').textContent = t('model.unavailable');
+    return;
+  }
+  element('model-sheet').hidden = false;
+  showModelBanner('m-notice', '', '');
+  showModelBanner('m-probe', '', '');
+  await refreshConfig(true);
+  renderModelSheet();
+}
+
+function closeModelSheet() {
+  const sheet = element('model-sheet');
+  if (sheet) sheet.hidden = true;
+}
+
+if (detailsMode) {
+  element('model').onclick = () => void openModelSheet();
+  element('model-chip').onclick = () => void openModelSheet();
+  element('model-close').onclick = () => closeModelSheet();
+  window.amphionlivePet.onOpenModel?.(() => void openModelSheet());
+
+  element('m-ws-url').oninput = e => { if (modelDraft) modelDraft.websocketUrl = e.target.value; };
+  element('m-model').oninput = e => { if (modelDraft) modelDraft.model = e.target.value; };
+  element('m-protocol').onchange = e => { if (modelDraft) modelDraft.protocol = e.target.value; };
+  element('m-transport').onchange = e => { if (modelDraft) modelDraft.transport = e.target.value; };
+  element('m-base-url').oninput = e => { if (modelDraft) modelDraft.baseUrl = e.target.value; };
+  element('m-voice-select').onchange = e => { if (modelDraft) modelDraft.voice = e.target.value; };
+  element('m-voice-input').oninput = e => { if (modelDraft) modelDraft.voice = e.target.value; };
+  element('m-prompt-lang').onchange = e => { if (modelDraft) modelDraft.promptLanguage = e.target.value; };
+  element('m-api-key').oninput = e => {
+    if (!modelDraft) return;
+    modelDraft.apiKey = e.target.value;
+    modelDraft.clearApiKey = false;
+    element('m-clear-key').checked = false;
+  };
+  element('m-clear-key').onchange = e => {
+    if (!modelDraft) return;
+    modelDraft.clearApiKey = e.target.checked;
+    if (modelDraft.clearApiKey) {
+      modelDraft.apiKey = '';
+      element('m-api-key').value = '';
+    }
+  };
+  element('m-invite-code').oninput = () => {
+    const locked = Boolean(configSnapshot?.voiceActive || (currentView && currentView.lifecycle !== 'off'));
+    element('m-redeem').disabled = locked || modelBusy || !element('m-invite-code').value.trim();
+  };
+  element('m-portal').onclick = () => window.amphionlivePet.openPortal?.();
+
+  element('m-form').onsubmit = async event => {
+    event.preventDefault();
+    if (!modelDraft || !window.amphionlivePet.saveConfig) return;
+    modelBusy = true;
+    element('m-save').textContent = t('model.saving');
+    showModelBanner('m-notice', '', '');
+    showModelBanner('m-probe', '', '');
+    renderModelSheet();
+    try {
+      const isCodex = modelDraft.provider === 'codex';
+      const isAmphion = modelDraft.provider === 'amphionlive-1' || modelDraft.provider === 'amphionlive-1-qa';
+      const isRealtime = !isCodex && !isAmphion;
+      const patch = isCodex
+        ? {preset: 'codex'}
+        : {
+            ...(modelDraft.preset !== 'custom' ? {preset: modelDraft.preset} : {}),
+            provider: modelDraft.provider,
+            websocketUrl: modelDraft.websocketUrl.trim() || null,
+            baseUrl: isRealtime ? modelDraft.baseUrl.trim() || null : null,
+            model: isRealtime ? modelDraft.model.trim() || null : null,
+            voice: modelDraft.voice.trim() || null,
+            promptLanguage: isAmphion ? modelDraft.promptLanguage.trim() || null : null,
+            protocol: isRealtime ? modelDraft.protocol.trim() || null : null,
+            transport: isRealtime ? modelDraft.transport.trim() || null : null,
+            ...(modelDraft.clearApiKey
+              ? {apiKey: null}
+              : modelDraft.apiKey.trim()
+                ? {apiKey: modelDraft.apiKey.trim()}
+                : {}),
+          };
+      configSnapshot = await window.amphionlivePet.saveConfig(patch);
+      modelDraft = draftFromConfig(configSnapshot);
+      updateModelChip();
+      showModelBanner('m-notice', 'ok', t('model.saved'));
+    } catch (error) {
+      showModelBanner('m-notice', 'error', error instanceof Error ? error.message : String(error));
+    } finally {
+      modelBusy = false;
+      element('m-save').textContent = t('html.modelSave');
+      renderModelSheet();
+    }
+  };
+
+  element('m-test').onclick = async () => {
+    if (!window.amphionlivePet.probeServer) return;
+    modelBusy = true;
+    element('m-test').textContent = t('model.testing');
+    showModelBanner('m-probe', '', '');
+    renderModelSheet();
+    try {
+      const probe = await window.amphionlivePet.probeServer();
+      const tone = probe.status === 'ready' ? 'ok' : probe.status === 'unauthorized' ? 'warn' : 'error';
+      showModelBanner('m-probe', tone, `${probe.detail} (${probe.latencyMs} ms)`);
+    } catch (error) {
+      showModelBanner('m-probe', 'error', error instanceof Error ? error.message : String(error));
+    } finally {
+      modelBusy = false;
+      element('m-test').textContent = t('html.modelTest');
+      renderModelSheet();
+    }
+  };
+
+  element('m-hosted-card').onsubmit = async event => {
+    event.preventDefault();
+    const code = element('m-invite-code').value.trim();
+    if (!code || !window.amphionlivePet.redeemInvite) return;
+    const displayName = element('m-display-name').value.trim();
+    modelBusy = true;
+    element('m-redeem').textContent = t('model.redeeming');
+    showModelBanner('m-notice', '', '');
+    showModelBanner('m-probe', '', '');
+    renderModelSheet();
+    try {
+      const result = await window.amphionlivePet.redeemInvite({
+        code,
+        ...(displayName ? {displayName} : {}),
+        websocketUrl: modelDraft?.websocketUrl.trim() || configSnapshot?.hostedWebsocketUrl || HOSTED_WS,
+      });
+      configSnapshot = result.config;
+      modelDraft = draftFromConfig(configSnapshot);
+      element('m-invite-code').value = '';
+      updateModelChip();
+      showModelBanner('m-notice', 'ok', t('model.redeemDone', {server: result.server, name: result.displayName}));
+    } catch (error) {
+      showModelBanner('m-notice', 'error', error instanceof Error ? error.message : String(error));
+    } finally {
+      modelBusy = false;
+      element('m-redeem').textContent = t('html.modelRedeem');
+      renderModelSheet();
+    }
+  };
+
+  element('m-login').onclick = async () => {
+    if (!window.amphionlivePet.startLogin) return;
+    modelBusy = true;
+    showModelBanner('m-notice', '', '');
+    renderModelSheet();
+    try {
+      const started = await window.amphionlivePet.startLogin();
+      if (configSnapshot) {
+        configSnapshot = {...configSnapshot, loginPending: {code: started.code, url: started.url}};
+      }
+      showModelBanner('m-notice', 'ok', t('model.loginPending', {code: started.code}));
+    } catch (error) {
+      showModelBanner('m-notice', 'error', error instanceof Error ? error.message : String(error));
+    } finally {
+      modelBusy = false;
+      renderModelSheet();
+    }
+  };
+
+  element('m-logout').onclick = async () => {
+    if (!window.amphionlivePet.logout) return;
+    modelBusy = true;
+    showModelBanner('m-notice', '', '');
+    renderModelSheet();
+    try {
+      configSnapshot = await window.amphionlivePet.logout();
+      modelDraft = draftFromConfig(configSnapshot);
+      updateModelChip();
+    } catch (error) {
+      showModelBanner('m-notice', 'error', error instanceof Error ? error.message : String(error));
+    } finally {
+      modelBusy = false;
+      renderModelSheet();
+    }
+  };
+
+  void refreshConfig(true);
+}
 window.amphionlivePet.history(value => {
   if (!transcript.merge(value)) return;
   element('history-error').textContent = '';
@@ -156,6 +548,7 @@ window.amphionlivePet.subscribe(view => {
     element('notice').classList.toggle('approval', Boolean(view?.approval));
     if (view?.approval) renderApproval(view.approval);
     else element('notice').textContent = view?.historyFailed ? t('history.saveFailed') : view?.status?.reason ?? '';
+    if (!element('model-sheet').hidden && configSnapshot) renderModelSheet();
   }
 });
 const talk = document.getElementById('talk');
