@@ -294,7 +294,7 @@ sends and reads (`AmphionLiveClientFrame`, `AmphionLiveServerFrame`).
 | server to client | `session.ready` | Starts the session. Typed with `mode` and `output_sample_rate`; the client reads neither |
 | server to client | `error` | Before `session.ready`, refuses the session; after it, reported as a frontend error |
 | client to server | binary | Microphone audio, PCM16 LE mono 16 kHz, any packet size (the engine's 20 ms frames, or 80 ms of silence) |
-| client to server | `input.text` | `role`: `user` for typed input or `tool` for backend events; `text` |
+| client to server | `input.text` | Send `text` with role `user` for typed input or `tool` for backend events. Add `respond: true` to request an answer to typed input |
 | server to client | binary | Speech, PCM16 LE mono, played at 48 kHz unless `frontend.outputSampleRate` says otherwise |
 | server to client | `user.text` | With `--user-asr`, partial `delta` updates followed by `final: true` and `text` |
 | server to client | `reply.started`, `reply.text`, `reply.done` | `frame`; `delta` (streamed as the model's transcript); `reason` and `text`. A new start or a done settles the model's turn |
@@ -306,7 +306,22 @@ sends and reads (`AmphionLiveClientFrame`, `AmphionLiveServerFrame`).
 | server to client | `input.read` | `role`, `frame`; the client ignores it |
 | client to server | `session.end` | Sent on close |
 
+The native and MLX servers can advertise `agent_event_queue: true` in `session.ready`.
+For a tool update, send `agent_event` with a stable `call_id` and a `kind` of
+`progress` or `result`. A result cancels unread progress for that call and
+duplicates are ignored. While the user speaks or waits for an answer to a new
+turn, the server can hold an earlier result until the answer finishes or the
+hold times out. The server reports `tool.held` and `tool.released`. A tool
+result tagged with its original `tool_call_frame` can be skipped after a later
+sustained utterance. The server reports that decision as `input.deferred`.
+
 ### Playback feedback
+
+For editable PCM playback, include `playback_edits: true` in `session.start`.
+An `audio.segment` message identifies the following audio by `id`. When
+`audio.retract` names the same segment, discard it only if none of it has
+played. This lets the player remove a duplicate answer without cutting off
+the first words of a reply already playing.
 
 Clients opt in with `"playback_feedback": true` on `session.start`. The server sends
 `audio.end` after natural synthesis completes. Until the client acknowledges this

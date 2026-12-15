@@ -37,6 +37,7 @@ host page too.
 | Fall back to the system default when a chosen device is gone | Yes | Yes | Yes | Yes |
 | Choose the voice model (`frontend` in the config) | Yes | Yes | Yes | Yes |
 | [Interrupt queued speech and let short endings finish](voice.md#barge-in) with AmphionLive-1.0 playback feedback | Yes | Yes | Yes | Yes |
+| [Use Silero speech detection](../../mac/README.md#diagnosing-a-missed-interruption) with native or MLX AmphionLive-1.0 serving | Yes | Yes | Yes | Yes |
 | Receive ongoing speech during tool generation with the [AmphionLive-1.0 live server](../architecture/frontends.md#playback-feedback) | Yes | Yes | Yes | Yes |
 | [Fade out and back in when speech runs dry](voice.md#barge-in) | Yes | Yes | Yes | Yes |
 | Show or edit the frontend (`/live status`, `/live config`) | Yes | No | Yes | Yes |
