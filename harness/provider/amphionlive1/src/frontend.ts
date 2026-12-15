@@ -95,6 +95,9 @@ export type AmphionLiveClientFrame =
       /** A reference voice the server knows by name (`frontend.voice`); others get its default. */
       voice: string;
       greeting?: boolean;
+      /** Evaluation can disable the optional server-side task transcript. */
+      delegation_asr?: false;
+      benchmark?: boolean;
       playback_feedback?: boolean;
       prompt_language?: 'en' | 'zh';
     }
@@ -128,6 +131,8 @@ export type AmphionLiveServerFrame =
       name: string | null;
       arguments: Record<string, string>;
       delegate_mode?: 'steer';
+      /** The server selected a full-utterance transcript for arguments.text. */
+      delegate_text_source?: 'qwen_asr';
     }
   | {
       type: 'stats';
@@ -555,7 +560,10 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
       // The training profile preserves the explicit kind.
       this.acceptDelegation(frame.frame, text, kind);
     } else if (frame.name === 'delegate' && (kind === undefined || DELEGATE_KINDS.includes(kind))) {
-      this.acceptKindless(frame.frame, text);
+      // A streaming caption can still contain the identifier that the server just corrected.
+      const request =
+        frame.delegate_text_source === 'qwen_asr' ? text : delegationText(text, this.heard);
+      this.acceptKindless(frame.frame, request);
     } else if (frame.name === 'memory' && MEMORY_OPS.includes(args.op as MemoryOp)) {
       // Repeated on the next frames like a delegation: a second remove would report a miss.
       const now = Date.now();
@@ -575,8 +583,7 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
    * A kindless delegation defaults to steer unless the rules or a configured decider are sure it
    * stops, replaces or repeats. Without a decider it goes out at once, as before.
    */
-  private acceptKindless(frame: number | undefined, modelText: string): void {
-    const text = delegationText(modelText, this.heard);
+  private acceptKindless(frame: number | undefined, text: string): void {
     const fallback = fallbackRoute(text, this.ledger.current?.instructions ?? []);
     // Nothing is being decided: go out now, exactly when #26 did.
     const asks =

@@ -279,6 +279,18 @@ def test_websocket_preserves_steer_and_typed_delegations():
             assert ws.receive_json() == {"type": "tool_call", "frame": 0, **call.to_payload_dict()}
 
 
+def test_mlx_keeps_model_task_text_even_if_client_requests_delegation_asr():
+    stub = _StubEngine()
+    call = ParsedToolCall(name="delegate", arguments={"kind": "task", "text": "Check order W4802."},
+                          text="<raw>", delegate_mode="steer")
+    stub.step_pcm16_frame = lambda *a, **kw: DuplexFrameOutput(frame_index=0, tool_calls=[call])
+    with TestClient(create_app(stub)).websocket_connect("/ws/amphionlive") as ws:
+        ws.send_json({"type": "session.start", "mode": "delegation", "delegation_asr": True})
+        assert ws.receive_json()["type"] == "session.ready"
+        ws.send_bytes(bytes(FRAME_SAMPLES * 2))
+        assert ws.receive_json() == {"type": "tool_call", "frame": 0, **call.to_payload_dict()}
+
+
 def test_memory_note_reaches_the_client_without_appearing_in_diagnostics(caplog):
     stub = _StubEngine()
     call = ParsedToolCall(name="memory", arguments={"op": "add", "text": "private note"},

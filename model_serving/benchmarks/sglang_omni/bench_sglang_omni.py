@@ -641,6 +641,7 @@ async def run_amphion_ws_sample(
                     {
                         "type": "session.start",
                         "mode": "qa",
+                        "delegation_asr": False,
                         "memories": [],
                         "voice": voice_name,
                         "record_id": record_id,

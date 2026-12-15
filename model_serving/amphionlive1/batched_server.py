@@ -76,6 +76,7 @@ from amphionlive1.long_session import add_long_arguments
 from amphionlive1.pcm_ingress import PcmIngress
 from amphionlive1.recording import CallRecorder, recording_health, record_name, source_commit
 from amphionlive1.tool_hold import add_tool_hold_argument, agent_event, hold_for_session
+from amphionlive1 import delegation_asr as delegate_text
 from amphionlive1.tool_turn import tool_origin
 from amphionlive1.voice_clone import save_voice_sample
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
@@ -449,7 +450,8 @@ class BatchedServer:
             return await asyncio.wait_for(greeting_result, 20)
 
         hold = hold_for_session(self.args, self.decode_settings(overrides))
-        sender = asyncio.create_task(self._send(ws, out, ready, closed, sid, recorder, greeting_result, hold))
+        asr = delegate_text.for_session(self.args, first)
+        sender = asyncio.create_task(self._send(ws, out, ready, closed, sid, recorder, greeting_result, hold, asr))
         try:
             await asyncio.wait({asyncio.ensure_future(ready.wait()), asyncio.ensure_future(closed.wait())},
                                return_when=asyncio.FIRST_COMPLETED)
@@ -499,6 +501,8 @@ class BatchedServer:
                             break
                         pcm = np.frombuffer(packet, dtype='<i2').astype(np.float32) / 32768.0
                         now = time.monotonic()
+                        if asr is not None:
+                            asr.feed(packet)
                         hold.audio(pcm, now)
                         self.engine.audio(sid, torch.from_numpy(pcm))
                         for pending in hold.release(now):
@@ -507,6 +511,8 @@ class BatchedServer:
                             emit(hold.events())
                     continue
                 frame = json.loads(message)
+                if asr is not None:
+                    asr.client(frame)
                 if recorder is not None:
                     record = dict(frame, type='client.' + str(frame.get('type')))
                     if getattr(self.layout, 'memory_disabled', False):
@@ -528,6 +534,8 @@ class BatchedServer:
                     print(f'[serve] session {sid} update: '
                           + ', '.join(([f'tools {[t["name"] for t in tools]}'] if tools is not None else [])
                                       + ([f'voice {Path(voice[0]).name}'] if voice is not None else [])), flush=True)
+                    if asr is not None:
+                        asr.update_tools(tools)
                     self.engine.update(sid, tools=tools, voice=voice)
                 elif frame.get('type') == 'playback.drained' and first.get('playback_feedback') is True:
                     self.engine.ack_playback(sid, frame.get('id'))
@@ -543,6 +551,8 @@ class BatchedServer:
                 await ws.close(code=1011, reason='recording failed')
         finally:
             self.engine.close(sid)
+            if asr is not None:
+                await asr.close()
             try:
                 await asyncio.wait_for(closed.wait(), 10)
                 await asyncio.wait_for(sender, 5)
@@ -627,7 +637,7 @@ class BatchedServer:
         return recorder
 
     async def _send(self, ws, out: asyncio.Queue, ready: asyncio.Event, closed: asyncio.Event, sid: int,
-                    recorder: Optional[CallRecorder] = None, greeting_result=None, hold=None):
+                    recorder: Optional[CallRecorder] = None, greeting_result=None, hold=None, delegation_asr=None):
         try:
             while True:
                 events = await out.get()
@@ -664,7 +674,8 @@ class BatchedServer:
                     if kind == 'tool_call' or (self.args.verbose and kind != 'tool_call.rejected'):
                         print(f'[serve] s{sid} {kind} frame {event.get("frame")}: '
                               f'{event_log_fields(event)}', flush=True)
-                    await ws.send(json.dumps(event, ensure_ascii=False))
+                    outgoing = delegation_asr.outgoing(event) if delegation_asr is not None else event
+                    await ws.send(json.dumps(outgoing, ensure_ascii=False))
                     if hold is not None and kind in ('tool_call', 'reply.started', 'reply.done'):
                         # The turn rule (tool_hold.py): a reply to the user's new turn has finished -> held events go in.
                         now = time.monotonic()
@@ -806,6 +817,7 @@ def main():
     ap.add_argument('--record-min-free-gb', type=float, default=100.0,
                     help='start no recording while the record dir has less than this free')
     add_long_arguments(ap)
+    delegate_text.add_arguments(ap)
     ap.add_argument('--allow-prompt-overrides', action='store_true',
                     help='experiments: a qa session.start may carry "qa_system", its own system prompt (never in production)')
     ap.add_argument('--account-prompt-test', action='store_true',
@@ -813,6 +825,7 @@ def main():
     ap.add_argument('--allow-long-overrides', action='store_true',
                     help='experiments: session.start may carry "long": {continue_at, fmt, method, trim, ...}')
     args = ap.parse_args()
+    delegate_text.validate_arguments(ap, args)
     if args.account_prompt_test and args.host not in ('127.0.0.1', '::1'):
         ap.error('--account-prompt-test requires a loopback listener')
     preset, filled = apply_decode_preset(args)

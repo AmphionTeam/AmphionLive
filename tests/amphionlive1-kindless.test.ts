@@ -89,6 +89,33 @@ it('passes the heard order number when the model rewrites it', async () => {
   ]);
 });
 
+it.each([
+  {shape: 'kindless', extra: {}, args: {}},
+  {shape: 'steer', extra: {delegate_mode: 'steer'}, args: {kind: 'task'}},
+])('keeps the Qwen transcript for a $shape call with a conflicting caption', async ({extra, args}) => {
+  const {events, frame, connected} = harness();
+  await connected;
+  const caption = 'Track my order W4802.';
+  const text = 'Track my order W4082.';
+  frame({type: 'user.text', delta: '', final: true, text: caption});
+  const call = {
+    type: 'tool_call',
+    name: 'delegate',
+    delegate_text_source: 'qwen_asr',
+    arguments: {...args, text},
+    ...extra,
+  };
+  frame({...call, frame: 1});
+  frame({...call, frame: 2});
+  expect(events).toContainEqual({type: 'turn.done', role: 'user', transcript: caption});
+  expect(delegations(events)).toMatchObject([{mode: 'steer', text}]);
+
+  // The source marker applies only to this delegation. An unmarked follow-up keeps the old guard.
+  frame({type: 'user.text', delta: '', final: true, text: 'Also track order A110.'});
+  frame({type: 'tool_call', frame: 3, name: 'delegate', arguments: {text: 'Also track order A101.'}});
+  expect(delegations(events).at(-1)).toMatchObject({mode: 'steer', text: 'Also track order A110.'});
+});
+
 it('does not speak the result of a task that was replaced, and speaks the current one once', async () => {
   const {frontend, frame, connected} = harness();
   await connected;
