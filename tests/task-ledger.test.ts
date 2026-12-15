@@ -12,19 +12,19 @@ const done = (id: string, text: string) =>
 
 it('names the request on a result only when another request is in play', () => {
   const ledger = emptyLedger();
-  noteDelegation(ledger, 'task', 'Book a table for two.', 'amphionlive-delegation-1');
+  noteDelegation(ledger, 'steer', 'Book a table for two.', 'amphionlive-delegation-1');
   const alone = attributeNotice(ledger, done('amphionlive-delegation-1', 'Table at 7.'));
   expect(alone && 'text' in alone && alone.text).toBe('Table at 7.');
 
-  noteDelegation(ledger, 'task', 'Book a table for two.', 'amphionlive-delegation-2');
-  noteDelegation(ledger, 'task', 'add a high chair', 'amphionlive-delegation-3');
+  noteDelegation(ledger, 'steer', 'Book a table for two.', 'amphionlive-delegation-2');
+  noteDelegation(ledger, 'steer', 'add a high chair', 'amphionlive-delegation-3');
   const steered = attributeNotice(ledger, done('amphionlive-delegation-3', 'Added.'));
   expect(steered && 'text' in steered && steered.text).toBe(withRequest('Book a table for two.', 'Added.'));
 });
 
 it('drops a result for a task that was replaced and keeps the new one', () => {
   const ledger = emptyLedger();
-  noteDelegation(ledger, 'task', 'Book a table for two.', 'amphionlive-delegation-1');
+  noteDelegation(ledger, 'steer', 'Book a table for two.', 'amphionlive-delegation-1');
   noteDelegation(ledger, 'interrupt', "What is Nvidia's stock price right now?", 'amphionlive-delegation-2');
   expect(attributeNotice(ledger, done('amphionlive-delegation-1', 'Table at 7.'))).toBeUndefined();
   expect(ledger.current?.instructions).toEqual(["What is Nvidia's stock price right now?"]);
@@ -37,7 +37,7 @@ it('drops a result for a task that was replaced and keeps the new one', () => {
 
 it('speaks a cancel once and does not speak a late answer of the cancelled task', () => {
   const ledger = emptyLedger();
-  noteDelegation(ledger, 'task', 'Set a reminder for Thursday at 3 pm.', 'amphionlive-delegation-1');
+  noteDelegation(ledger, 'steer', 'Set a reminder for Thursday at 3 pm.', 'amphionlive-delegation-1');
   noteDelegation(ledger, 'cancel', 'Cancel that, please.', 'amphionlive-delegation-2');
   expect(ledger.current).toBeUndefined();
   const stopped = attributeNotice(ledger, {

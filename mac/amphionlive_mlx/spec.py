@@ -527,7 +527,6 @@ class SessionPromptLayout:
         self.native_layout = native_layout
         if native_layout is not None:
             self.frontend_tools = native_layout.frontend_tools
-            self.delegate_mode = native_layout.delegate_mode
             self.header_ids = native_layout.header_ids
             self.im_end_token_id = native_layout.im_end
             return
@@ -537,9 +536,6 @@ class SessionPromptLayout:
             for tool in contract.frontend_tools(for_context=not trained_delegate)
             if memory_tool or tool.get("function", {}).get("name") != "memory"
         ]
-        self.delegate_mode: str | None = (
-            "steer" if trained_delegate or contract.delegate_tool_override is not None else None
-        )
         self.chinese_system_prompts = {
             **DEFAULT_CHINESE_SYSTEM_PROMPTS,
             **(dict(chinese_system_prompts) if chinese_system_prompts else {}),

@@ -162,7 +162,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         link.user_speech(frame)
         runtime.observe_user(link, frame)
 
-    async def test_native_never_uses_legacy_routing_or_rewrites_model_arguments(self):
+    async def test_native_preserves_task_text_without_legacy_routing(self):
         runtime, link, agent, _, model, _ = self.make()
         with patch("conversation.runtime.hosted_turn_kind", side_effect=AssertionError("legacy decision")), \
                 patch("conversation.runtime.legacy_tool_payload", side_effect=AssertionError("legacy rewrite")):
@@ -177,30 +177,46 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
     async def test_steer_ignores_generated_kind_without_superseding_running_work(self):
         runtime, link, agent, _, _, _ = self.make()
         first = await runtime.from_model(link, self.call(frame=1))
-        for number, kind in enumerate(("task", "interrupt", "cancel", None), start=2):
-            call = self.call("Follow up", kind=kind, frame=number, delegate_mode="steer")
-            if kind is None:
-                del call["arguments"]["kind"]
+        calls = [self.call("Follow up", kind, **extra)
+                 for extra in ({}, {"delegate_mode": "steer"})
+                 for kind in ("task", "interrupt", "cancel")]
+        calls.append(self.call(arguments={"text": "Follow up"}, delegate_mode="steer"))
+        for number, call in enumerate(calls, start=2):
+            call["frame"] = number
             raw = dict(call["arguments"])
             forwarded = await runtime.from_model(link, call)
             self.assertEqual(call["arguments"], raw)
             self.assertEqual(forwarded["arguments"], {"kind": "task", "text": "Follow up"})
             self.assertEqual(agent[-1]["arguments"], forwarded["arguments"])
+            self.assertEqual(agent[-1]["delegate_mode"], "steer")
             self.assertFalse(link.cancelled)
-        self.assertEqual(link.outstanding, 5)
+        self.assertEqual(link.outstanding, 1 + len(calls))
         self.assertTrue(runtime.accept_agent_frame(link, {"type": "input.text", "text": "result done",
                                                         "conversation": first["conversation"]}))
-        await runtime.from_model(link, self.call("Stop", kind="cancel", frame=6))
-        self.assertTrue(link.cancelled)
-        self.assertEqual(agent[-1]["arguments"]["kind"], "cancel")
 
-    async def test_steer_cannot_cancel_through_the_legacy_adapter(self):
+    async def test_older_unmarked_delegates_still_reach_non_native_agents(self):
+        for mode, credential in (("legacy", ("hosted",)), ("shadow", ("hosted",)), ("model_native", None)):
+            runtime, link, agent, _, _, _ = self.make(mode, credential)
+            link.user_text = "Check the weather online."
+            for key in ("text", "task"):
+                call = self.call(arguments={key: "Check the weather"})
+                await runtime.from_model(link, call)
+                self.assertEqual(agent[-1]["delegate_mode"], "steer")
+                self.assertEqual(agent[-1]["arguments"]["kind"], "task")
+                self.assertIn("Check the weather", agent[-1]["arguments"][key])
+
+    async def test_legacy_only_honors_cancellation_from_its_own_policy(self):
         runtime, link, agent, _, _, _ = self.make(mode="legacy")
         link.user_text = "Check the weather online."
-        forwarded = await runtime.from_model(link, self.call(kind="cancel", delegate_mode="steer"))
+        forwarded = await runtime.from_model(link, self.call(kind="cancel"))
         self.assertFalse(link.cancelled)
         self.assertEqual(forwarded["arguments"]["kind"], "task")
         self.assertEqual(agent[-1]["arguments"]["kind"], "task")
+        self.final(runtime, link, "Stop")
+        await link.recovery_task
+        self.assertTrue(link.cancelled)
+        self.assertEqual(agent[-1]["arguments"]["kind"], "cancel")
+        self.assertEqual(agent[-1]["conversation"]["origin"], "legacy_policy")
 
     async def test_native_dispatches_model_call_without_waiting_for_optional_asr(self):
         runtime, link, agent, phone, _, _ = self.make()
@@ -320,7 +336,7 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(runtime.accept_agent_frame(link, result))
         self.assertEqual(link.outstanding, 0)
 
-    async def test_correlation_rejects_old_or_duplicate_results_after_interrupt(self):
+    async def test_generated_interrupt_keeps_both_results_correlated_once(self):
         runtime, link, agent, _, _, _ = self.make()
         self.final(runtime, link, "查深圳天气")
         await runtime.from_model(link, self.call())
@@ -328,9 +344,10 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         self.final(runtime, link, "改成广州")
         await runtime.from_model(link, self.call("改查广州天气", "interrupt", frame=36))
         current = agent[-1]["conversation"]
-        self.assertEqual(link.outstanding, 1)
+        self.assertEqual(link.outstanding, 2)
         def result(context):
             return {"type": "input.text", "text": "result done\n天气结果", "conversation": context}
+        self.assertTrue(runtime.accept_agent_frame(link, result(old)))
         self.assertFalse(runtime.accept_agent_frame(link, result(old)))
         self.assertFalse(runtime.accept_agent_frame(link, result({"call_id": []})))
         self.assertFalse(runtime.accept_agent_frame(link, result({})))
@@ -358,7 +375,8 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
         runtime, link, agent, _, _, _ = self.make()
         await runtime.from_model(link, self.call())
         old = agent[-1]["conversation"]
-        await runtime.from_model(link, self.call("改查广州天气", "interrupt", frame=36))
+        runtime.cancel(link)
+        await runtime.from_model(link, self.call("改查广州天气", frame=36))
         current = agent[-1]["conversation"]
         runtime.cancel(link)
         for frame in ({"type": "task.update", "status": "stopped", "task_id": "t-1"},

@@ -44,7 +44,7 @@ def burst_stage(last_token: int, text: str, *, memory_disabled=False):
     heads.project_user.side_effect = lambda frame: frame
     heads.fusion.side_effect = lambda text, user, mask, history: (text, user)
     heads.readout_yield_logits.return_value = SimpleNamespace(selected_logits=mx.array(-20.0), audio_history=None)
-    layout = SimpleNamespace(header_ids=[IM_START, BODY], delegate_mode="steer", message_token_ids=Mock(return_value=[BODY]),
+    layout = SimpleNamespace(header_ids=[IM_START, BODY], message_token_ids=Mock(return_value=[BODY]),
                              native_layout=SimpleNamespace(memory_disabled=memory_disabled))
     tokenizer = Mock()
     tokenizer.decode.return_value = text

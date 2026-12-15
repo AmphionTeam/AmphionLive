@@ -38,6 +38,12 @@ reply that opens with one or two plain sentences, code and paths after them.
 
 ## Change or stop a running task
 
+**AmphionLive-1.0** passes corrections and stop phrases to the agent as instructions
+by default. Use the host's stop control to stop work directly, or configure the
+[optional decider](voice-frontends.md#amphionlive-10) for spoken requests.
+
+**Cloud voice models** use the following rules.
+
 | You say | What happens | Example |
 | --- | --- | --- |
 | A follow-up or an added constraint | Steer: the agent takes it up after its current step | "Also add a test." |
@@ -106,8 +112,7 @@ generating it. When roughly three seconds of text remain in a reply already
 playing, the voice finishes those words while listening to you. That is about
 seven to eight English words or 15 Chinese characters. The estimate uses the
 fraction of the recorded speech still queued, so the actual time varies with
-the voice's pace. The task keeps running. To change it, say a correction or a
-stop phrase.
+the voice's pace. The task keeps running. See [Change or stop a running task](#change-or-stop-a-running-task).
 
 If audio runs out mid-sentence, playback fades out and back in over about
 5 ms each way to soften clicks. You may still hear a pause while waiting for audio.

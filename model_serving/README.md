@@ -395,10 +395,10 @@ frontend contract. Use `--prompt-profile <name>` to select a preset explicitly.
 | `9b_reproduction` | Default for the released 9B checkpoint. [9B reproduction](config/prompts/9b_reproduction.json) uses the [archived benchmark Delegation template](https://github.com/AmphionTeam/AmphionLive/blob/ddce3b70938289f53f5b07f434b7c7bac85ba6ea/model_serving/config/serving_delegation_prompts_v5_1.json) and shares the Q&A and frontend-only prompts with `reproduction`. |
 | `9b_deployment` | [9B deployment](config/prompts/9b_deployment.json) supplies the English and Chinese prompts previously used for serving. `9b_override` remains an alias. |
 
-Both 9B profiles show the original `delegate(text, kind)` definition from the
-[training contract](config/frontend_contract_v5_1.json). The model sees `task`, `interrupt` and `cancel`.
-The server marks these calls with `delegate_mode: steer`, so the frontend routes the request from its
-text and ignores the generated kind.
+For all four model sizes, the server marks generated `delegate` calls with `delegate_mode: steer`.
+The [training contract](config/frontend_contract_v5_1.json) defines `kind` as `task`, `interrupt`
+or `cancel`. The server preserves the generated value for diagnostics. The frontend ignores
+it when routing. By default, a request continues the running task or starts one when idle.
 
 In `training` and both 9B profiles, ordinary delegation lists `delegate(text, kind)`, then `memory`,
 then any session tools. By default, `memory` appears only to match the training format.

@@ -98,7 +98,6 @@ class ParsedToolCall:
     name: str
     arguments: dict[str, str]
     text: str
-    delegate_mode: str | None = None
 
     def to_payload_dict(self) -> dict[str, Any]:
         payload: dict[str, Any] = {
@@ -106,12 +105,12 @@ class ParsedToolCall:
             "arguments": dict(self.arguments),
             "text": self.text,
         }
-        if self.delegate_mode is not None:
-            payload["delegate_mode"] = self.delegate_mode
+        if self.name == "delegate":
+            payload["delegate_mode"] = "steer"
         return payload
 
 
-def checked_tool_call(call_text: str, *, delegate_mode: str | None = None) -> ParsedToolCall:
+def checked_tool_call(call_text: str) -> ParsedToolCall:
     open_tag, close_tag = "<tool_call>", "</tool_call>"
     if not call_text.startswith(open_tag) or not call_text.endswith(close_tag):
         raise ValueError("Invalid generated tool call: incomplete envelope")
@@ -132,13 +131,7 @@ def checked_tool_call(call_text: str, *, delegate_mode: str | None = None) -> Pa
         prev_end = pm.end()
     if payload[prev_end:].strip():
         raise ValueError("Invalid generated tool call: malformed parameters")
-    fname = m.group(1).strip()
-    return ParsedToolCall(
-        name=fname,
-        arguments=args,
-        text=call_text,
-        delegate_mode=delegate_mode if fname == "delegate" else None,
-    )
+    return ParsedToolCall(name=m.group(1).strip(), arguments=args, text=call_text)
 
 
 class AudioProjectorMLX(nn.Module):
@@ -1289,7 +1282,7 @@ class MLXThinkerStage:
                 if ntok == spec.tool_close_token_id:
                     raw_txt = self._decode_text(tool_tokens, keep_special=True)
                     try:
-                        parsed = checked_tool_call(raw_txt, delegate_mode=self.layout.delegate_mode)
+                        parsed = checked_tool_call(raw_txt)
                     except ValueError:
                         reject("malformed_envelope")
                         return

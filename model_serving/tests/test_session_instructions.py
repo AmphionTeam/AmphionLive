@@ -181,7 +181,6 @@ def test_released_9b_uses_the_paper_delegation_prompt_by_default():
         selected = resolve_prompt_profile(config, v51, profile=profile)
         assert selected == '9b_reproduction'
         layout = MimoSessionLayout(Template(), v51, prompt_profile=selected)
-        assert layout.delegate_mode == 'steer'
         assert layout.tool_block() == [{'type': 'function', 'function': t} for t in v51['tool_schemas']]
         prompt = layout.system_text('delegation', language='en')
         assert hashlib.sha256(prompt.encode()).hexdigest() == (
@@ -196,18 +195,16 @@ def test_released_9b_uses_the_paper_delegation_prompt_by_default():
         selected = resolve_prompt_profile(config, v51, profile=profile)
         assert selected == '9b_deployment'
         deployment = MimoSessionLayout(Template(), v51, prompt_profile=selected)
-        assert deployment.delegate_mode == 'steer'
         assert deployment.tool_block() == layout.tool_block()
         assert deployment.system_text('delegation', language='en').startswith('You are AmphionLive,')
 
 
-def test_9b_and_training_share_memory_policy_but_keep_their_own_prompts_and_routing():
+def test_9b_and_training_share_memory_policy():
     contract = training_layout().contract
     training = MimoSessionLayout(Template(), contract, prompt_profile='training')
     for profile in ('9b_reproduction', '9b_deployment', '9b_override'):
         s = MimoSessionLayout(Template(), contract, prompt_profile=profile)
         assert s.frontend_tools == training.frontend_tools
-        assert s.delegate_mode == 'steer' and training.delegate_mode is None
         assert s.memory_disabled and s.default_training_memory
         assert s.tool_block(False) is None
         for frame, names in [

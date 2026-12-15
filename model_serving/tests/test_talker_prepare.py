@@ -84,7 +84,7 @@ def batched_session(monkeypatch, call_after_reply):
     s = be.BatchedSession.__new__(be.BatchedSession)
     s.playback_turn = s.last_reply_start = None
     s.model = SimpleNamespace(call_after_reply=call_after_reply)
-    s.layout = SimpleNamespace(delegate_mode='steer')
+    s.layout = SimpleNamespace()
     s.tool_open, s.tool_close, s.im_end, s.tok_pad, s.im_start = 1, 2, 3, 0, 4
     s.forced_speech, s.max_tool_tokens, s.speech_delay, s.rid = [], 64, 1, 9
     s.reply = {'rid': 9, 'ids': [5, 6], 'text_finished': True, 'sent_chars': 2}

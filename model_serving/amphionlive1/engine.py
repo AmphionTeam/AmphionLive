@@ -63,7 +63,7 @@ def parse_tool_call(text: str) -> dict:
     return {'name': match.group(1).strip(), 'arguments': {k.strip(): v for k, v in _PARAMETER.findall(match.group(2))}}
 
 
-def checked_tool_call(text: str, *, delegate_mode: Optional[str] = None) -> dict:
+def checked_tool_call(text: str) -> dict:
     """``parse_tool_call`` for a complete, well-formed envelope only; anything else raises before it is dispatched.
     Values stay strings; checking them against the offered schemas is the client's job."""
     begin, end = '<tool_call>', '</tool_call>'
@@ -88,18 +88,14 @@ def checked_tool_call(text: str, *, delegate_mode: Optional[str] = None) -> dict
         raise InvalidGeneratedToolCall('malformed parameters')
     name = match.group(1).strip()
     call = {'name': name, 'arguments': arguments}
-    if name == 'delegate' and delegate_mode is not None:
-        call['delegate_mode'] = delegate_mode
+    if name == 'delegate':
+        call['delegate_mode'] = 'steer'
     return call
 
 
-def checked_session_call(text: str, layout, tools, *, interleaved=False) -> Optional[dict]:
+def checked_session_call(text: str, layout, tools) -> Optional[dict]:
     """A disabled memory call completes normally in the decoder but emits no event."""
-    # Preserve legacy interleaved routing unless a 9B profile explicitly selects steer.
-    mode = getattr(layout, 'delegate_mode', None)
-    if interleaved and getattr(layout, 'prompt_profile', None) not in NINE_B_PROFILES:
-        mode = None
-    call = checked_tool_call(text, delegate_mode=mode)
+    call = checked_tool_call(text)
     if call['name'] == 'memory' and getattr(layout, 'prompt_profile', None) in ('training', *NINE_B_PROFILES):
         if layout.memory_disabled:
             return None

@@ -108,7 +108,7 @@ text and an optional `DelegationMode`.
 | --- | --- | --- |
 | `gpt-live-1-codex` | Server-side client delegation: an item with `type: 'delegation'`, `target: 'client'`, a non-empty id and a text body | None; core reads the text |
 | `openai-realtime` | The `delegate` function tool (`harness/provider/realtime/src/delegation.ts`); the call id is the delegation id | `new`, `steer`, `interrupt` (an `interrupt:` body) or `control` (a whole-body control word) |
-| AmphionLive-1.0 delegation mode | A `tool_call` frame named `delegate` | `task`, `interrupt` or `cancel`; the text is the user's words |
+| AmphionLive-1.0 delegation mode | A `tool_call` frame named `delegate` | `steer` by default. The [optional decider](../user-guide/voice-frontends.md#amphionlive-10) can interrupt, cancel or drop a request while a task runs. |
 
 An unreadable client-targeted `gpt-live-1-codex` item raises "The voice model sent an
 unreadable delegation."
@@ -120,7 +120,11 @@ item to attach to, so `cloud-notices` sends them as session context prefixed `[B
 
 ### Routing in `handleDelegation`
 
-`handleDelegation` decides in a fixed order:
+For an AmphionLive-1.0 `steer`, core passes control words, stop phrases and slash
+commands to the agent as text. It checks attachments and repeats and skips drafting.
+The submission stays `steer` even when idle, in which case the host starts a task.
+
+For other modes, `handleDelegation` follows these steps.
 
 1. **Literal or parsed.** `task` and `cancel` delegations and drafts sent from the composer
    are the user's words, never read for control words, `interrupt:` or stop phrases. Other
@@ -370,7 +374,7 @@ model are in [switches.md](../user-guide/switches.md#draft-mode).
    `discarded`). A spoken cancel then does not reach a running task; mode `cancel` drops the
    draft and stops the task.
 
-Interrupts, AmphionLive-1.0 `task` delegations and sent drafts skip drafting. The model
+Interrupts, AmphionLive-1.0 steers, `task` delegations and sent drafts skip drafting. The model
 receives no draft notices. Stopping the session preserves the user's edits in the composer.
 
 ## Push-to-talk

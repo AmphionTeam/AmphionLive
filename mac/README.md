@@ -21,7 +21,8 @@ Run **AmphionLive-1.0** (`1.7B`, `4B`, and `9B`) offline on Apple Silicon. The s
 
 MLX uses the [native training profile](../model_serving/README.md#training-prompts-and-benchmark-reproduction) for the 1.7B and 4B bundles.
 For a verified 9B bundle, MLX uses the same tool policy and keeps the bundle's localized system text.
-9B `delegate` calls carry `delegate_mode: steer` over WebSocket, so the frontend ignores the generated kind when routing.
+All three bundles send `delegate_mode: steer` on generated `delegate` calls over WebSocket.
+The frontend ignores the generated `kind` when routing.
 Keep the sibling `model_serving/amphionlive1` and `model_serving/config` directories in the checkout.
 The shared prompt code uses the Python standard library.
 

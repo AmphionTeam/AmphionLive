@@ -117,7 +117,7 @@ def step_interleaved(session, user_frame):
                             raise ValueError('invalid interleaved tool-call boundary')
                     text = dx_text(s.model, call, keep_special=True)
                     try:
-                        parsed = checked_session_call(text, s.layout, s.system_tools, interleaved=True)
+                        parsed = checked_session_call(text, s.layout, s.system_tools)
                     except InvalidGeneratedToolCall as error:
                         logger.warning(tool_rejection_message(s, f, error.reason, len(call)))
                         raise

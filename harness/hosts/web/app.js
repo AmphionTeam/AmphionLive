@@ -3006,7 +3006,7 @@ function swapScene(current, plan) {
     sessionMode: plan.sessionMode, computer: plan.computer, promptLanguage: plan.promptLanguage, tasks: new Map(),
     confirms: [], replyOpen: false, attempt: 0, queuedSince: 0, switchedAt: Date.now(), switchRetries: 0,
     lastClientTool: undefined, appTurnAt: undefined, appCalls: 0, gameTurnAt: undefined, lastDelegate: undefined,
-    localTask: undefined, localTasks: undefined, heldResults: undefined, userSaidAt: undefined, modelTurnAt: undefined, localLive: false, localStep: undefined, localNote: undefined, deliveredTexts: undefined,
+    localTasks: undefined, heldResults: undefined, userSaidAt: undefined, modelTurnAt: undefined, localLive: false, localStep: undefined, localNote: undefined, deliveredTexts: undefined,
     lastSiteQuestion: undefined, lastUserText: undefined, serviceBackend: undefined, openingAudio: undefined});
   current.voiceWait?.settle(false);
   current.pasteWait?.end();
@@ -3738,12 +3738,10 @@ async function runClientTool(current, session, frame) {
     toolCaption(frame, {state: 'skipped', note: tr('tool.switching')});
     return;
   }
-  // A steer-marked call may still contain the training schema's kind. Only typed calls can cancel work.
-  const cancel = frame.name === 'delegate' && frame.delegate_mode !== 'steer' && frame.arguments?.kind === 'cancel';
   // The page has just done it (the voice changed on a pasted clip or by change_setting), and the model hands the same
   // request off as well ("And change your voice please."): dropped with no result, so the model falls quiet. A hand-off
   // the gateway carries to a computer of the account is not the page's to drop.
-  if (frame.name === 'delegate' && !cancel) {
+  if (frame.name === 'delegate') {
     const text = String(frame.arguments?.text ?? '');
     // Not the agent's: the assistant's own voice (only this page changes it: a pasted clip, change_setting), and a
     // hand-off of nothing but the page's own notes (the pasted-audio note came back as "[paste #1]"). Each such
@@ -3758,7 +3756,7 @@ async function runClientTool(current, session, frame) {
   // The page's own tools first: a store's call has change_setting too, so the caller can move on by voice.
   if (current.appTools && APP_TOOL_NAMES.has(frame.name)) return runPageAppTool(current, session, frame);
   if (current.service) return runServiceTool(current, session, frame);
-  if (frame.name === 'delegate' && current.computer?.kind === 'local') return runLocalDelegate(current, session, frame, cancel);
+  if (frame.name === 'delegate' && current.computer?.kind === 'local') return runLocalDelegate(current, session, frame);
   if (demoIsGame(current.agent) && (current.pageToolsOnly
     || demoSessionTools(current.agent).some(tool => tool.name === frame.name))) return runGameTool(current, session, frame);
   // A folder of the person's, or a page built on a call with its own tools.json: its page answers.
@@ -3944,26 +3942,21 @@ function holdPasteResult(current, session, frame, result, started) {
   current.pasteWait = wait;
 }
 
-/** A tool of a folder the person added: its page in the preview answers it (amphion.tool messages). */
 /**
- * The voice model handed work to the agent on this computer (local-agents.mjs): a new task, or the running one steered;
- * `cancel` stops it. Its progress fills a task card like a computer's, and its end goes back to the model the way the
- * gateway sends a computer's (result done / failed / stopped).
+ * The local agent (local-agents.mjs) starts or steers work using the request text.
+ * A model-generated kind never triggers the task card's Stop action.
  */
-async function runLocalDelegate(current, session, frame, cancel) {
-  const request = String(frame.arguments?.text ?? '').trim();
-  // "Are you still there?" while a task runs is a question for the model, not a new instruction for the agent.
-  if (current.localLive && !cancel && isCheckIn(request)) {
-    session.sendToolResult(progressReply(current.localStep, current.localNote));
-    toolCaption(frame, {state: 'answered', note: tr('tool.stillRunning')});
+async function runLocalDelegate(current, session, frame) {
+  const {text, kind} = frame.arguments ?? {};
+  const request = typeof text === 'string' ? text.trim() : '';
+  if (!request || (kind !== undefined && !['task', 'interrupt', 'cancel'].includes(kind))) {
+    toolCaption(frame, {state: 'skipped'});
     return;
   }
-  // Cancel stops the latest task still running (a question asked beside a build is newer than the build).
-  if (cancel) {
-    const live = [...(current.localTasks ?? new Map())].filter(([, task]) => task.live).map(([id]) => id);
-    const target = live.at(-1) ?? current.localTask;
-    if (target) cancelLocalTask(target);
-    toolCaption(frame, {state: 'delegated'});
+  // "Are you still there?" while a task runs is a question for the model, not a new instruction for the agent.
+  if (current.localLive && isCheckIn(request)) {
+    session.sendToolResult(progressReply(current.localStep, current.localNote));
+    toolCaption(frame, {state: 'answered', note: tr('tool.stillRunning')});
     return;
   }
   // The model sometimes repeats a call on the next frames: one task is enough.
@@ -3972,10 +3965,9 @@ async function runLocalDelegate(current, session, frame, cancel) {
   try {
     // The agent cannot see the call: the texts the user typed or pasted go with the task (paste-refs.js).
     const task = withUserTexts(request, session.userTexts ?? [], current.deliveredTexts ??= new Set());
-    const started = await controlApi.call('POST', `/control/agents/${current.computer.host}/tasks`,
+    await controlApi.call('POST', `/control/agents/${current.computer.host}/tasks`,
       {call: current.localCall, text: task, workspace: current.computer.workspace});
     if (call !== current) return;
-    current.localTask = started.task_id;
     toolCaption(frame, {state: 'delegated'});
     followLocalTasks(current);
   } catch (error) {
@@ -4125,12 +4117,13 @@ function progressReply(step, note) {
     + '\nAnswer the user about its progress briefly; do not hand it over again or say it is done.';
 }
 
-/** The card's Stop, or the model's cancel, for a task on this computer. */
+/** The card's Stop action for a task on this computer. */
 function cancelLocalTask(taskId) {
   controlApi.call('POST', `/control/agents/tasks/${encodeURIComponent(taskId)}/cancel`, {}).catch(() => undefined);
   return true;
 }
 
+/** A tool of a folder the person added: its page in the preview answers it (amphion.tool messages). */
 async function runFolderTool(current, session, frame) {
   const key = `${frame.name} ${JSON.stringify(frame.arguments ?? {})}`;
   if (current.lastClientTool?.key === key && Date.now() - current.lastClientTool.at < 3000) return;
@@ -4987,7 +4980,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v144';
+const WEB_VERSION = 'v145';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("AmphionLiveAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

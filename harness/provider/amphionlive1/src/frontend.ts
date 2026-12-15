@@ -16,12 +16,7 @@ import {
   type DelegateKind,
   type MemoryOp,
 } from './contract.js';
-import {
-  delegationText,
-  fallbackRoute,
-  routeKindless,
-  type KindlessRoute,
-} from './delegation-route.js';
+import {delegationText, routeDelegation, type DelegationRoute} from './delegation-route.js';
 import {AmphionLiveRuntime, INPUT_SAMPLE_RATE} from './runtime.js';
 import {deciderFromEnv} from './route-decider.js';
 import {
@@ -181,9 +176,8 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
   private lastMemoryCall: {key: string; at: number} | undefined;
   /** Which request the one task slot holds, and the requests it replaced. */
   private ledger: Ledger = emptyLedger();
-  /** Kindless delegations a decider is reading, kept in the order the model made them. */
-  private kindless: Promise<void> = Promise.resolve();
-  private deciding = 0;
+  /** Preserve arrival order while an optional external decision is pending. */
+  private pendingRoute?: Promise<void>;
   private readonly decider = deciderFromEnv();
   /** Final captions since the last delegation, in arrival order. */
   private heard: string[] = [];
@@ -494,7 +488,6 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
         break;
       case 'user.text':
         if (frame.final) {
-          // The kindless route checks a delegation against what was heard since the last one.
           if (frame.text?.trim()) this.heard.push(frame.text.trim());
           this.emit({type: 'turn.done', role: 'user', transcript: frame.text ?? ''});
         } else if (frame.delta) {
@@ -545,25 +538,21 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
     // Typed text reaches the model as `[USER TEXT #n]`, and a delegation refers to it as `[paste #n]`,
     // which the core expands into what was typed. The model sometimes copies the input header
     // instead; read it as the reference it means, so the agent still gets the typed words.
-    const text = (args.text ?? '').trim().replace(USER_TEXT_REF, '[paste #$1]');
+    const text =
+      typeof args.text === 'string' ? args.text.trim().replace(USER_TEXT_REF, '[paste #$1]') : '';
     if (this.mode !== 'delegation' || !text) {
       this.log(`frame ${frame.frame}: unusable tool call`);
       return;
     }
     const kind = args.kind as DelegateKind | undefined;
-    if (
-      frame.name === 'delegate' &&
-      frame.delegate_mode !== 'steer' &&
-      kind !== undefined &&
-      DELEGATE_KINDS.includes(kind)
-    ) {
-      // The training profile preserves the explicit kind.
-      this.acceptDelegation(frame.frame, text, kind);
-    } else if (frame.name === 'delegate' && (kind === undefined || DELEGATE_KINDS.includes(kind))) {
+    // Validate the training schema without treating a generated kind as a host control.
+    if (frame.name === 'delegate' && (kind === undefined || DELEGATE_KINDS.includes(kind))) {
       // A streaming caption can still contain the identifier that the server just corrected.
       const request =
         frame.delegate_text_source === 'qwen_asr' ? text : delegationText(text, this.heard);
-      this.acceptKindless(frame.frame, request);
+      // Captions arriving during a decision belong to the next request.
+      this.heard = [];
+      this.acceptDelegation(frame.frame, request);
     } else if (frame.name === 'memory' && MEMORY_OPS.includes(args.op as MemoryOp)) {
       // Repeated on the next frames like a delegation: a second remove would report a miss.
       const now = Date.now();
@@ -579,60 +568,40 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
     }
   }
 
-  /**
-   * A kindless delegation defaults to steer unless the rules or a configured decider are sure it
-   * stops, replaces or repeats. Without a decider it goes out at once, as before.
-   */
-  private acceptKindless(frame: number | undefined, text: string): void {
-    const fallback = fallbackRoute(text, this.ledger.current?.instructions ?? []);
-    // Nothing is being decided: go out now, exactly when #26 did.
-    const asks =
-      fallback === 'steer' && !!this.decider && (this.ledger.current?.instructions.length ?? 0) > 0;
-    if (!asks && this.deciding === 0) {
-      this.sendKindless(frame, text, fallback);
+  private acceptDelegation(frame: number | undefined, text: string): void {
+    const route = () => {
+      if (this.closed) return 'drop';
+      return routeDelegation(
+        text,
+        this.ledger.current?.instructions ?? [],
+        this.decider,
+        this.decider ? previousLine(this.ledger) : undefined,
+        this.log
+      );
+    };
+    const decision = this.pendingRoute ? this.pendingRoute.then(route) : route();
+    if (typeof decision === 'string') {
+      this.sendDelegation(frame, text, decision);
       return;
     }
-    this.deciding += 1;
-    const previous = previousLine(this.ledger);
-    this.kindless = this.kindless
-      .then(async () => {
-        const route = !asks
-          ? fallback
-          : await routeKindless(
-              text,
-              this.ledger.current?.instructions ?? [],
-              this.decider,
-              previous,
-              this.log
-            );
-        this.sendKindless(frame, text, route);
-      })
-      .catch(() => this.log(`frame ${frame}: kindless delegation was not routed`))
+    const pending = decision
+      .then(mode => this.sendDelegation(frame, text, mode))
+      .catch(() => this.log('Failed to route delegation at frame ' + frame))
       .finally(() => {
-        this.deciding -= 1;
+        if (this.pendingRoute === pending) this.pendingRoute = undefined;
       });
+    this.pendingRoute = pending;
   }
 
-  private sendKindless(frame: number | undefined, text: string, route: KindlessRoute): void {
+  private sendDelegation(frame: number | undefined, text: string, mode: DelegationRoute): void {
     if (this.closed) return;
-    if (route === 'drop') {
-      this.heard = [];
+    if (mode === 'drop') {
       this.log(`frame ${frame}: dropped a repeated or empty delegation of "${text}"`);
       return;
     }
-    this.acceptDelegation(frame, text, route === 'steer' ? 'task' : route, route === 'steer');
-  }
-
-  /** A repeat of the same text inside the window, while that request is still open, is the model echoing itself. */
-  private acceptDelegation(
-    frame: number | undefined,
-    text: string,
-    kind: DelegateKind,
-    steer = false
-  ): void {
+    // A repeat inside the window is an echo only while the same request is still open.
     const now = Date.now();
     const same = this.lastDelegation?.text.toLowerCase() === text.toLowerCase();
-    // Once that request has finished, the same words are a new request.
     const stillOpen = this.ledger.current?.instructions.some(
       item => item.toLowerCase() === text.toLowerCase()
     );
@@ -642,11 +611,10 @@ export class AmphionLiveDuplexFrontend implements RealtimeFrontend {
     }
     const delegationId = `amphionlive-delegation-${this.calls + 1}`;
     this.runtime.newRequest();
-    noteDelegation(this.ledger, kind, text, delegationId);
-    this.heard = [];
+    noteDelegation(this.ledger, mode, text, delegationId);
     this.lastDelegation = {text, at: now};
     this.calls += 1;
-    this.emit({type: 'delegation.created', delegationId, text, mode: steer ? 'steer' : kind});
+    this.emit({type: 'delegation.created', delegationId, text, mode});
   }
 
   /** Only what was said reaches the transcript; a reply cut by a yield keeps what came before. */

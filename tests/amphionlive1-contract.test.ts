@@ -79,7 +79,7 @@ it.each(['delegation', 'qa'] as const)('names AmphionLive-1.0 in %s setup and re
   expect(socket.close).toHaveBeenCalledOnce();
 });
 
-it('submits model delegations as literal steers with or without a legacy kind', async () => {
+it.each(['steer', undefined])('submits all kinds as literal steers with delegate_mode %s', async delegate_mode => {
   const {provider, send} = testFrontend('delegation');
   const subscription = {dispose: vi.fn()};
   const audio = {
@@ -123,7 +123,7 @@ it('submits model delegations as literal steers with or without a legacy kind', 
         name: 'delegate',
         text: '',
         arguments: args,
-        delegate_mode: 'steer',
+        delegate_mode,
       });
     }
     await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(calls.length));
