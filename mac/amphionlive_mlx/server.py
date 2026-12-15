@@ -47,6 +47,7 @@ from .spec import (
     PCM16_BYTES_PER_SAMPLE,
     PromptLanguage,
     SessionMode,
+    kokoro_model,
 )
 
 logger = logging.getLogger(__name__)
@@ -728,7 +729,8 @@ def main() -> None:
     ap.add_argument(
         "--mlx-audio-model",
         default=DEFAULT_MLX_AUDIO_MODEL,
-        help="Speech model for mlx-audio (default: %(default)s)",
+        type=kokoro_model,
+        help="Kokoro weights directory or the default model ID (%(default)s)",
     )
     ap.add_argument("--memory-tool", action=argparse.BooleanOptionalAction, default=None,
                     help="Enable saved notes and edits, or omit the tool with --no-memory-tool "

@@ -40,6 +40,7 @@ from amphionlive_mlx.spec import (
     INPUT_SAMPLE_RATE_HZ,
     OUTPUT_SAMPLE_RATE_HZ,
     PCM16_AMPLITUDE_SCALE,
+    kokoro_model,
 )
 from amphionlive_mlx.yield_diagnostics import YieldSnapshot
 
@@ -68,7 +69,8 @@ def main() -> None:
     ap.add_argument(
         "--mlx-audio-model",
         default=DEFAULT_MLX_AUDIO_MODEL,
-        help="Speech model for mlx-audio (default: %(default)s)",
+        type=kokoro_model,
+        help="Kokoro weights directory or the default model ID (%(default)s)",
     )
     ap.add_argument("--no-aec", action="store_true", help="Disable WebRTC AEC3 (use with headsets)")
     ap.add_argument("--delay-ms", type=int, default=0, help="Extra speaker->mic delay hint for AEC3")

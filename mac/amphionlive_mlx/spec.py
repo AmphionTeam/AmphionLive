@@ -39,6 +39,22 @@ DEFAULT_VOICE = "ryan"
 DEFAULT_PACKAGED_VOICES: tuple[str, ...] = ("ono_anna", "ryan", "serena", "sohee", "vivian")
 VOICE_FILENAME_SUFFIXES: tuple[str, ...] = ("_en_ref_16k", "_zh_ref_16k", "_ref_16k", "_ref")
 
+
+def kokoro_model(value: str) -> str:
+    """Accept the published Kokoro ID or its local weights before invoking the generic loader."""
+    path = Path(value).expanduser()
+    if value == DEFAULT_MLX_AUDIO_MODEL and not path.exists():
+        return value
+    try:
+        config = json.loads((path / "config.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"Use {DEFAULT_MLX_AUDIO_MODEL} or a local Kokoro directory") from exc
+    # The published Kokoro config has no model_type. Check both architecture sections.
+    if not isinstance(config, dict) or not {"plbert", "istftnet"} <= config.keys():
+        raise ValueError(f"Expected a Kokoro configuration in {path}")
+    return str(path)
+
+
 DEFAULT_V5_1_DELEGATION_PROMPTS: dict[PromptLanguage, str] = {
     "en": (
         "You are a voice agent. You talk with the user; a background coding agent "

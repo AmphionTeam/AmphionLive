@@ -182,15 +182,15 @@ amphionlive                              # 在浏览器中打开本机配置（�
 
 四个尺寸均支持多语言。页首的 **Colab** 笔记本会从本仓库的固定版本获取原生推理代码和示例音频。运行全部单元格即可试听示例。要生成自己的离线对话，可以在第 4 步录制或上传最长 30 秒的语音，句间留出回答的时间。生成的立体声 WAV 左声道是你的声音，右声道是 AmphionLive 的回答。
 
-| 模型 | 基座文本模型 | NVIDIA GPU 峰值显存（BF16 / NF4 Talker） | Mac 权重包与峰值内存 | 适合 |
+| 模型 | 基座文本模型 | NVIDIA GPU 峰值显存（BF16 / NF4 Talker） | Mac 权重包与 MLX 峰值内存 | 适合 |
 | --- | --- | --- | --- | --- |
-| [AmphionLive-1.0-9B][model-9b] | MiMo-V2.6-Distill-Qwen-9B | 28.4 / 26.5 GiB | [MLX 4-bit][mlx-9b]，约 8.1 GB。**Mac 推荐使用 9B。** | 工具调用和编程智能体效果最好 |
-| [AmphionLive-1.0-4B][model-4b] | Qwen3-4B | 19.9 / 18.0 GiB | [MLX 4-bit][mlx-4b]，约 5.5 GB | 对话能力接近 9B，更轻 |
-| [AmphionLive-1.0-1.7B][model-1.7b] | Qwen3-1.7B | 15.2 / 13.3 GiB | [MLX 4-bit][mlx-1.7b]，约 4.2 GB | 在小显卡和 Mac 上做语音聊天 |
+| [AmphionLive-1.0-9B][model-9b] | MiMo-V2.6-Distill-Qwen-9B | 28.4 / 26.5 GiB | [MLX 4-bit][mlx-9b]，约 7.1 GiB。**Mac 推荐使用 9B。** | 工具调用和编程智能体效果最好 |
+| [AmphionLive-1.0-4B][model-4b] | Qwen3-4B | 19.9 / 18.0 GiB | [MLX 4-bit][mlx-4b]，约 4.4 GiB | 对话能力接近 9B，更轻 |
+| [AmphionLive-1.0-1.7B][model-1.7b] | Qwen3-1.7B | 15.2 / 13.3 GiB | [MLX 4-bit][mlx-1.7b]，约 3.2 GiB | 在小显卡和 Mac 上做语音聊天 |
 | [AmphionLive-1.0-0.6B][model-0.6b] | Qwen3-0.6B | 尚未验证 | 仅 GPU | 模型规模与消融研究 |
 
 - **GPU 显存**是在一张 80 GB A100 上，从启动服务到完成一次流式语音回复测得的峰值。两组都使用 BF16 Thinker，后一组将 Talker 的注意力层和 MLP 权重量化为 4-bit NF4。[9B FP8 的 22.83 GiB 峰值](docs/models/amphionlive1/sglang-omni.md#single-gpu-9b-fp8) 来自单独的 SGLang-Omni 单路通话测试。表中未列出原生服务的 FP16 或 FP8 数据。[按空闲显存选配置，含 FP8 选项](model_serving/README.md#choose-settings-for-your-gpu)
-- **Mac** 上的三个 MLX 版本均默认使用 Kokoro 合成语音。表中的峰值内存是在 M3 Pro 上使用 Qwen3-TTS 测得的。安装及离线下载步骤见 [Mac 快速上手](mac/README.md#quick-start)。
+- **Mac** 上的三个 MLX 版本均默认使用 Kokoro 合成语音。表中为 24 GB M4 上短回复的 MLX 峰值内存。使用 9B 生成一段 84 秒的长回复时，整个进程的内存占用峰值约为 11.1 GiB。安装及离线下载步骤见 [Mac 快速上手](mac/README.md#quick-start)。
 - 原生服务的**四个尺寸**共用 [AmphionLive-1.0-Talker][talker-link]。编程插件通过 `amphionlive-1` 将任务委派给你的智能体。只想语音问答时，请使用[网页端](docs/get-started/hosts/web.md#run-it)。
 
 智能体插件也支持云端语音模型：OpenAI Realtime（WebRTC 或 WebSocket）和通义千问 Qwen Audio Realtime（DashScope）。Azure OpenAI

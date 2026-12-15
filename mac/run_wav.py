@@ -20,7 +20,7 @@ if str(MAC_DIR) not in sys.path:
     sys.path.insert(0, str(MAC_DIR))
 
 from amphionlive_mlx.engine import AmphionLiveMLXEngine
-from amphionlive_mlx.spec import DEFAULT_MLX_AUDIO_MODEL, DEFAULT_VOICE
+from amphionlive_mlx.spec import DEFAULT_MLX_AUDIO_MODEL, DEFAULT_VOICE, kokoro_model
 
 
 def main() -> None:
@@ -46,7 +46,8 @@ def main() -> None:
     ap.add_argument(
         "--mlx-audio-model",
         default=DEFAULT_MLX_AUDIO_MODEL,
-        help="Speech model for mlx-audio (default: %(default)s)",
+        type=kokoro_model,
+        help="Kokoro weights directory or the default model ID (%(default)s)",
     )
     ap.add_argument("--tail-silence-s", type=float, default=3.0)
     ap.add_argument("--max-seconds", type=float, default=None)

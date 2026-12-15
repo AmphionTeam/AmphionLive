@@ -295,7 +295,7 @@ class AmphionLiveMLXEngine:
                 quantize_llm_bits=talker_llm_bits,
             )
         elif talker_backend == "mlx-audio":
-            logger.info("Loading mlx-audio Flash Talker (%s)...", mlx_audio_model)
+            logger.info("Loading Kokoro via mlx-audio (%s)...", mlx_audio_model)
             self.talker = MlxAudioTalkerBackend(
                 model_id=mlx_audio_model,
                 output_sample_rate_hz=self.output_sample_rate_hz,
@@ -555,7 +555,6 @@ class AmphionLiveMLXEngine:
         )
 
         thinker_ms = th_res.total_ms - (early.total_ms if early else 0.0)
-        voiced = False
         if history is not None:
             if (session.drops_superseded_audio and session.draining_reply_id is not None
                     and th_res.previous_reply_done_reason == "next_reply"):
@@ -643,27 +642,16 @@ class AmphionLiveMLXEngine:
             if playback_pending is not None and (th_res.reply_started or th_res.yield_fired):
                 session.draining_reply_id = None
             if early is None and (playback_pending is not None or on_audio is not None):
-                first_audio = (session.audio_reply_id != tk_res.audio_reply_id
-                               and session.audio_until <= time.perf_counter())
                 if tk_res.pcm_patches or tk_res.reply_done_reason == "eos":
                     session.count_playback(tk_res, self.output_sample_rate_hz)
-                if (tk_res.pcm_patches and not tk_res.reply_done_reason and tk_res.audio_reply_id is not None
-                        and session.catch_up_reply() == tk_res.audio_reply_id):
-                    continuing = tk_in.catch_up_reply == tk_res.audio_reply_id
-                    before_tool = continuing and session.mode == "delegation" and th_res.reply_done_reason == "eos"
-                    # One extra Qwen3 patch can cover the next 9B pass. Only
-                    # advance speech already in flight on a quiet mic frame.
-                    behind = (
-                        (first_audio or continuing) and getattr(self, "pair_listening", False)
-                        and getattr(self.talker, "_is_qwen3_tts", False)
-                        and not (is_talking_over or is_listening or voiced or th_res.yield_fired or eos
-                                 or th_res.reply_started or th_res.previous_reply_finished)
-                        and not any(p.is_listening_speech or p.is_talking_over_speech for _, p in session.prefetched)
-                    )
-                    if before_tool or behind:
-                        stream(tk_res)
-                        early = tk_res
-                        refill_audio(th_res, limit=2 if before_tool else 1)
+                # Cover the next delegation header when a live reply is running low.
+                if (session.mode == "delegation" and th_res.reply_done_reason == "eos"
+                        and tk_res.pcm_patches and not tk_res.reply_done_reason
+                        and tk_res.audio_reply_id is not None
+                        and tk_in.catch_up_reply == tk_res.audio_reply_id == session.catch_up_reply()):
+                    stream(tk_res)
+                    early = tk_res
+                    refill_audio(th_res, limit=2)
             active = session.thinker.active_reply
             if (tk_res.reply_done_reason == "eos" and active is not None
                     and tk_res.audio_reply_id is not None and tk_res.audio_reply_id != active.reply_id):

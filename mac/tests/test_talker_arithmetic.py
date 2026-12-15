@@ -13,7 +13,7 @@ if str(MAC_DIR) not in sys.path:
     sys.path.insert(0, str(MAC_DIR))
 
 from amphionlive_mlx.talker import (
-    DEFAULT_MAX_PATCHES, DotsTalkerMLX, MlxAudioTalkerBackend, TalkerFrameInput, _Qwen3TurnState,
+    DEFAULT_MAX_PATCHES, DotsTalkerMLX, MlxAudioTalkerBackend, TalkerFrameInput,
     spoken_number_words, stable_text_length,
 )
 
@@ -22,12 +22,12 @@ from amphionlive_mlx.talker import (
 def talker():
     backend = object.__new__(MlxAudioTalkerBackend)
     backend.model = Mock()
-    backend.model._prepare_generation_inputs.return_value = (None, None, None)
     backend.model.generate.return_value = []
     backend.model_id = "kokoro"
     backend.default_voice = "ryan"
     backend.lang_code = "a"
     backend.use_number_words = True
+    backend.patch_bytes = 4
     return backend
 
 
@@ -41,14 +41,12 @@ def talker():
     ("af_bella,af_sky", "ryan", "af_bella,af_sky", "zf_xiaoxiao"),
 ])
 def test_kokoro_voice_selection(talker, voice, default, english, mandarin):
-    talker._is_qwen3_tts = False
     talker.default_voice = default
     session = talker.new_session(voice)
     assert (session["voice"], session["voice_zh"]) == (english, mandarin)
 
 
 def test_kokoro_mandarin_prepares_segmentation_and_selects_chinese_voice(talker):
-    talker._is_qwen3_tts = False
     talker.prepare_language("zh")
     talker.model._get_pipeline.assert_called_once_with("z")
     talker.model._get_pipeline.return_value.g2p.assert_called_once_with("你好。")
@@ -67,8 +65,6 @@ def test_kokoro_mandarin_prepares_segmentation_and_selects_chinese_voice(talker)
     ("en", "1+1=2", "one plus one equals two", "am_michael", "a"),
 ])
 def test_kokoro_numeric_replies_follow_session_language(talker, language, text, expected, voice, lang_code):
-    talker._is_qwen3_tts = False
-    talker.patch_bytes = 4
     talker.step_frame(talker.new_session("ryan"), TalkerFrameInput(
         frame_index=0, language=language, reply_id=1, reply_started=True,
         reply_text_delta=text, reply_finished=True,
@@ -78,8 +74,6 @@ def test_kokoro_numeric_replies_follow_session_language(talker, language, text, 
 
 @pytest.mark.parametrize("interrupt", [False, True])
 def test_live_clause_synthesis_defers_work_while_audio_is_available(talker, interrupt):
-    talker._is_qwen3_tts = False
-    talker.patch_bytes = 4
     talker._synthesize_clause = Mock(side_effect=[
         (b"a" * 64, "First."), (b"b" * 64, "Second."), (b"c" * 3, "Third."),
     ])
@@ -108,13 +102,12 @@ def test_live_clause_synthesis_defers_work_while_audio_is_available(talker, inte
 
 
 def test_live_clause_audio_can_fill_the_player_without_flushing_a_long_answer(talker):
-    talker._is_qwen3_tts = False
-    talker.patch_bytes = 4
     session = talker.new_session("ryan")
     assert session["voice"] == "am_michael"
     talker.prepare_language("en")
     talker.model._get_pipeline.assert_called_once_with("a")
-    pcm = bytes(range(202))
+    # More than 80 seconds of 160 ms patches, including a partial last patch.
+    pcm = bytes(i % 256 for i in range(526 * talker.patch_bytes + 2))
     talker._synthesize_clause = Mock(return_value=(pcm, "Long answer."))
     first = talker.step_frame(session, TalkerFrameInput(
         frame_index=0, reply_id=1, reply_started=True, reply_text_delta="Long answer.",
@@ -124,7 +117,7 @@ def test_live_clause_audio_can_fill_the_player_without_flushing_a_long_answer(ta
     pause = talker.step_frame(session, TalkerFrameInput(frame_index=1, ready_patches=0))
     assert not pause.pcm_patches and pause.reply_done_reason is None
     audio = list(first.pcm_patches)
-    for i in range(2, 20):
+    for i in range(2, 180):
         chunk = talker.step_frame(session, TalkerFrameInput(frame_index=i, ready_patches=3))
         audio.extend(chunk.pcm_patches)
         if chunk.reply_done_reason:
@@ -133,6 +126,28 @@ def test_live_clause_audio_can_fill_the_player_without_flushing_a_long_answer(ta
     assert chunk.reply_done_reason == "eos" and chunk.spoken_text == "Long answer."
     assert b"".join(audio) == pcm and not session["pending_pcm"]
     talker._synthesize_clause.assert_called_once()
+
+
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_kokoro_replacement_discards_pending_audio_and_text(talker, interrupt):
+    talker._synthesize_clause = Mock(side_effect=[(b"old!" * 16, "Old."), (b"new!", "New.")])
+    session = talker.new_session()
+    first = talker.step_frame(session, TalkerFrameInput(
+        frame_index=0, reply_id=1, reply_started=True, reply_text_delta="Old. Unspoken.",
+        reply_finished=True, ready_patches=1,
+    ))
+    assert first.pcm_patches == [b"old!"] and session["pending_pcm"] and session["buffered_text"]
+    if interrupt:
+        stopped = talker.step_frame(session, TalkerFrameInput(frame_index=1, yield_fired=True))
+        assert stopped.reply_done_reason == "yield" and not stopped.pcm_patches
+        assert not session["pending_pcm"] and not session["buffered_text"]
+    new = talker.step_frame(session, TalkerFrameInput(
+        frame_index=2, reply_id=2, reply_started=True, reply_text_delta="New.",
+        reply_finished=True, ready_patches=1,
+    ))
+    assert new.audio_reply_id == 2 and new.reply_done_reason == "eos"
+    assert new.pcm_patches == [b"new!"] and new.spoken_text == "New."
+    assert [call.args[0] for call in talker._synthesize_clause.call_args_list] == ["Old.", "New."]
 
 
 @pytest.mark.parametrize("text,expected", [
@@ -145,42 +160,6 @@ def test_live_clause_audio_can_fill_the_player_without_flushing_a_long_answer(ta
     ("Grades A+ and B+.", "Grades A+ and B+."),
     ("Call +44.", "Call +forty-four."),
     ("Range 2-4.", "Range two to four."),
-])
-def test_english_arithmetic_is_spoken_by_both_backends(talker, text, expected):
-    turn = _Qwen3TurnState(reply_id=1, next_patch_frame=0, voice="serena", text=text)
-    talker._q3_extract_clauses(turn)
-    if text[-2].isdigit() and text.endswith("."):
-        assert not turn.clause_queue and turn.consumed_chars == 0
-        turn.text_finished = True
-        talker._q3_extract_clauses(turn)
-    assert turn.clause_queue == [text]
-    talker._q3_start_clause(turn, turn.clause_queue.pop())
-    assert talker.model._prepare_generation_inputs.call_args.args[0] == expected
-    assert turn.text == text
-    talker._synthesize_clause(text, "serena")
-    assert talker.model.generate.call_args.kwargs["text"] == expected
-
-
-def test_qwen_keeps_chinese_arithmetic_for_its_own_frontend(talker):
-    text = "答案是2+2。"
-    turn = _Qwen3TurnState(reply_id=1, next_patch_frame=0, voice="ryan")
-    talker._q3_start_clause(turn, text)
-    assert talker.model._prepare_generation_inputs.call_args.args[0] == text
-
-
-def test_arithmetic_respects_number_words_opt_out(talker):
-    talker.use_number_words = False
-    text = "2 + 2 equals 4."
-    turn = _Qwen3TurnState(reply_id=1, next_patch_frame=0, voice="serena")
-    talker._q3_start_clause(turn, text)
-    assert talker.model._prepare_generation_inputs.call_args.args[0] == text
-    talker._synthesize_clause(text, "serena")
-    assert talker.model.generate.call_args.kwargs["text"] == text
-    talker._synthesize_clause("1+1等于2。", "ryan", language="zh")
-    assert talker.model.generate.call_args.kwargs["text"] == "1+1等于2。"
-
-
-@pytest.mark.parametrize("text,expected", [
     ("It costs $3.50.", "It costs three dollars and fifty cents."),
     ("The value is 3.14.", "The value is three point one four."),
     ("It is -1 °C.", "It is minus one degree Celsius."),
@@ -191,62 +170,38 @@ def test_arithmetic_respects_number_words_opt_out(talker):
     ("The total we expect is $1,200.50.", "The total we expect is one thousand two hundred dollars and fifty cents."),
     ("It costs $1.5 million.", "It costs one point five million dollars."),
 ])
-def test_streaming_number_reaches_both_mlx_audio_backends_as_one_clause(talker, text, expected):
-    turn = _Qwen3TurnState(reply_id=1, next_patch_frame=0, voice="ryan")
-    for char in text:
-        turn.text += char
-        talker._q3_extract_clauses(turn)
-        if turn.text != text:
-            assert not turn.clause_queue
-    turn.text_finished = True
-    talker._q3_extract_clauses(turn)
-    assert turn.clause_queue == [text]
-    talker._q3_start_clause(turn, turn.clause_queue.pop())
-    assert talker.model._prepare_generation_inputs.call_args.args[0] == expected
-
-    talker._is_qwen3_tts = False
-    talker.patch_bytes = 4
-    session = talker.new_session("ryan")
+def test_kokoro_streams_numbers_and_arithmetic_as_one_clause(talker, text, expected):
+    session = talker.new_session()
     for i, char in enumerate(text):
         talker.step_frame(session, TalkerFrameInput(
             frame_index=i, reply_id=1, reply_started=i == 0, reply_text_delta=char,
         ))
+        if i < len(text) - 1 or (text[-2].isdigit() and text.endswith(".")):
+            talker.model.generate.assert_not_called()
     talker.step_frame(session, TalkerFrameInput(frame_index=len(text), reply_id=1, reply_finished=True))
     talker.model.generate.assert_called_once()
     assert talker.model.generate.call_args.kwargs["text"] == expected
 
 
+@pytest.mark.parametrize("text,language", [("2 + 2 equals 4.", "en"), ("1+1等于2。", "zh")])
+def test_kokoro_arithmetic_respects_number_words_opt_out(talker, text, language):
+    talker.use_number_words = False
+    talker.step_frame(talker.new_session(), TalkerFrameInput(
+        frame_index=0, reply_id=1, reply_started=True, reply_finished=True,
+        reply_text_delta=text, language=language,
+    ))
+    talker.model.generate.assert_called_once()
+    assert talker.model.generate.call_args.kwargs["text"] == text
+
+
 def test_period_after_number_resolves_on_following_space_without_waiting_for_eos(talker):
-    turn = _Qwen3TurnState(reply_id=1, next_patch_frame=0, voice="ryan", text="2+2=4.")
-    talker._q3_extract_clauses(turn)
-    assert not turn.clause_queue
-    turn.text += " "
-    talker._q3_extract_clauses(turn)
-    assert turn.clause_queue == ["2+2=4."]
-    assert turn.consumed_chars == 6
-
-
-@pytest.mark.parametrize("intro,suffix", [
-    ("one " * 13, "$1.5 million."),
-    ("今天的温度" * 4, "−5.5℃。"),
-])
-def test_soft_split_keeps_partial_numbers_with_their_units(talker, intro, suffix):
-    turn = _Qwen3TurnState(reply_id=1, next_patch_frame=0, voice="ryan", text=intro)
-    for char in suffix:
-        turn.text += char
-        talker._q3_extract_clauses(turn)
-    assert turn.clause_queue == [intro + suffix]
-
-
-def test_soft_split_counts_words_after_a_sentence_boundary(talker):
-    turn = _Qwen3TurnState(reply_id=1, next_patch_frame=0, voice="ryan", text="Ready.")
-    sentence = "At the bus stop we shared an apple and watched the stars come out."
-    for char in " " + sentence:
-        turn.text += char
-        talker._q3_extract_clauses(turn)
-    turn.text_finished = True
-    talker._q3_extract_clauses(turn)
-    assert turn.clause_queue == ["Ready.", sentence]
+    session = talker.new_session()
+    talker.step_frame(session, TalkerFrameInput(
+        frame_index=0, reply_id=1, reply_started=True, reply_text_delta="2+2=4.",
+    ))
+    talker.model.generate.assert_not_called()
+    talker.step_frame(session, TalkerFrameInput(frame_index=1, reply_id=1, reply_text_delta=" "))
+    talker.model.generate.assert_called_once_with(text="two plus two equals four.", voice="am_michael", lang_code="a")
 
 
 def test_dots_normalizes_chinese_numbers_and_preserves_token_positions():
@@ -308,84 +263,9 @@ def test_dots_completion_belongs_to_speaking_turn_even_after_new_header(capped, 
     assert out.spoken_text == ("" if capped else "two plus two.")
 
 
-@pytest.mark.parametrize("capped", [True, False])
-def test_qwen_reports_each_normalized_clause_only_at_natural_end(talker, capped):
-    turn = _Qwen3TurnState(reply_id=7, next_patch_frame=0, voice="ryan",
-                           text="**2+2**. 好。", text_finished=True)
-    session = {"active_turn": turn, "waiting_replies": []}
-    talker._is_qwen3_tts = True
-    talker._q3_tc = Mock()
-    real_patch = talker._q3_run_patch
-
-    def patch(turn, out):
-        turn.clause_step_count = turn.clause_max_steps if capped and turn.clause_queue else 1
-        turn.clause_done = turn.clause_step_count < turn.clause_max_steps
-        turn.patch_count += 1
-        out.pcm_patches.append(bytes(8))
-        return real_patch(turn, out)
-
-    talker._q3_run_patch = patch
-    first = talker.step_frame(session, TalkerFrameInput(frame_index=0))
-    assert first.audio_reply_id == 7 and first.pcm_patches and not first.spoken_text
-    last = talker.step_frame(session, TalkerFrameInput(frame_index=2))
-    assert last.audio_reply_id == 7 and last.reply_done_reason == "eos"
-    assert last.spoken_text == ("" if capped else "two plus two. 好。")
-
-
-@pytest.mark.parametrize("text_finished", [False, True])
-def test_qwen_patch_limit_preserves_the_end_of_a_finite_answer(talker, text_finished):
-    turn = _Qwen3TurnState(
-        reply_id=7, next_patch_frame=0, voice="ryan", text_finished=text_finished,
-        patch_count=DEFAULT_MAX_PATCHES - 1, clause_queue=["First.", "Last."],
-    )
-    session = {"active_turn": turn, "waiting_replies": []}
-    talker._is_qwen3_tts = True
-    talker._q3_tc = Mock()
-    real_patch = talker._q3_run_patch
-
-    def patch(turn, out):
-        turn.clause_step_count = 1
-        turn.clause_done = True
-        turn.patch_count += 1
-        out.pcm_patches.append(bytes(8))
-        return real_patch(turn, out)
-
-    talker._q3_run_patch = patch
-    first = talker.step_frame(session, TalkerFrameInput(frame_index=0))
-    if not text_finished:
-        assert first.reply_done_reason == "eos" and not first.spoken_text
-        return
-    assert first.reply_done_reason is None and turn.patch_count == DEFAULT_MAX_PATCHES
-    last = talker.step_frame(session, TalkerFrameInput(frame_index=2))
-    assert last.reply_done_reason == "eos" and last.spoken_text == "First. Last."
-    assert turn.patch_count == DEFAULT_MAX_PATCHES + 1 and session["active_turn"] is None
-
-
-def test_empty_codec_end_can_start_the_next_ready_clause_without_a_gap(talker):
-    turn = _Qwen3TurnState(reply_id=7, next_patch_frame=10, voice="ryan", text_finished=True,
-                           clause_active=True, patch_count=2, clause_queue=["Next."])
-    session = {"active_turn": turn, "waiting_replies": []}
-    talker._is_qwen3_tts = True
-
-    def patch(current, out):
-        if current.clause_queue:
-            current.clause_active = False
-        else:
-            current.patch_count += 1
-            out.pcm_patches.append(b"next")
-        return False
-
-    talker._q3_run_patch = patch
-    out = talker.step_frame(session, TalkerFrameInput(frame_index=9, catch_up_reply=7))
-    assert out.pcm_patches == [b"next"] and turn.next_patch_frame == 11
-    assert not turn.clause_queue and turn.spoken_clauses == ["Next."]
-
-
 @pytest.mark.parametrize("failed", [True, False])
-def test_flash_excludes_a_reply_with_missing_audio(talker, failed):
-    talker._is_qwen3_tts = False
+def test_kokoro_excludes_a_reply_with_missing_audio(talker, failed):
     talker.source_sr = talker.output_sample_rate_hz = 48000
-    talker.patch_bytes = 4
     audio = [Mock(audio=[0.5, 0.25])]
     talker.model.generate.side_effect = [[] if failed else audio, audio]
     session = talker.new_session("ryan")

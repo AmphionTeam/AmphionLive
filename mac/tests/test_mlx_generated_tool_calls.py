@@ -23,7 +23,7 @@ from amphionlive_mlx.engine import AmphionLiveMLXEngine, DuplexFrameOutput, Dupl
 from amphionlive_mlx.server import _wire_messages_for_frame, create_app
 from amphionlive_mlx.spec import (FRAME_SAMPLES, INPUT_SAMPLE_RATE_HZ, OUTPUT_SAMPLE_RATE_HZ,
                                  AmphionLiveSpec, SessionPromptLayout)
-from amphionlive_mlx.talker import MlxAudioTalkerBackend, TalkerStepOutput, _Qwen3TurnState
+from amphionlive_mlx.talker import TalkerStepOutput
 from amphionlive_mlx.thinker import ActiveReplyState, MLXThinkerStage, ThinkerSessionState
 
 PAD, IM_START, IM_END, TOOL_OPEN, TOOL_CLOSE, BODY = range(6)
@@ -175,30 +175,33 @@ def test_speech_during_tool_decode(monkeypatch, mode):
     text = "<tool_call><function=delegate><parameter=text>sort the list</parameter></function></tool_call>"
     stage, state = burst_stage(TOOL_CLOSE, text)
     state.active_reply = ActiveReplyState(7, 0, token_ids=[BODY], text_finished=True, speech_pending=False)
-    turn = _Qwen3TurnState(reply_id=7, voice="ryan", next_patch_frame=24, patch_count=1,
-                           clause_active=True, text_finished=True, spoken_clauses=["word " * 15])
-    talker = object.__new__(MlxAudioTalkerBackend)
-    talker._is_qwen3_tts = True
+    talker = Mock()
     pieces = [b"\x00\x40" * 7680, b"\x00\xc0" * 3840]
     if mode == "slow":
         pieces[1:1] = [b"\x00\x20" * 7680] * 5
     if mode == "before_header":
         # The Thinker finishes its text before opening the delegation header.
         stage._forward_last = Mock(return_value=(None, mx.eye(6)[IM_END]))
-        state.active_reply.text_finished = turn.text_finished = False
+        state.active_reply.text_finished = False
         state.prev_token_id, state.is_open = BODY, True
-        turn.text = text
     elapsed = 0.0
 
-    def patch(active, output):
+    def patch(session, frame):
         nonlocal elapsed
+        # Script a streaming Talker that only produces audio when the
+        # currently playing reply is due for a refill.
+        if frame.catch_up_reply != 7:
+            return TalkerStepOutput()
         if mode == "slow":
-            elapsed += 0.180  # Each 160 ms patch takes longer to produce than to play.
-        output.pcm_patches.append(pieces[active.patch_count - 1])
-        active.patch_count += 1
-        return active.patch_count > len(pieces)
+            elapsed += 0.180
+        index = talker.step_frame.call_count - 1
+        done = index == len(pieces) - 1
+        return TalkerStepOutput(
+            audio_reply_id=7, pcm_patches=[pieces[index]],
+            reply_done_reason="eos" if done else None, spoken_text="word " * 15 if done else "",
+        )
 
-    talker._q3_run_patch = patch
+    talker.step_frame.side_effect = patch
     engine = object.__new__(AmphionLiveMLXEngine)
     engine.thinker, engine.talker, engine.output_sample_rate_hz = stage, talker, OUTPUT_SAMPLE_RATE_HZ
     engine.perception = Mock()
@@ -206,8 +209,7 @@ def test_speech_during_tool_decode(monkeypatch, mode):
         encoder_frame=mx.zeros((1,)), block_rms=0, speech_probability=0.0,
         is_listening_speech=False, is_talking_over_speech=False, total_ms=0,
     )
-    session = DuplexSession("test", "delegation", "en", "ryan", Mock(), state,
-                            {"active_turn": turn, "waiting_replies": []})
+    session = DuplexSession("test", "delegation", "en", "ryan", Mock(), state, {})
     # Exactly 100 ms of audio remains when the tool opens. Each tool token takes 160 ms.
     sent = []
     if mode != "offline":
@@ -225,7 +227,8 @@ def test_speech_during_tool_decode(monkeypatch, mode):
     assert [call.name for call in out.tool_calls] == ([] if mode == "before_header" else ["delegate"])
     assert not out.pcm_patches and not out.reply_finished
     if mode not in ("live", "slow", "before_header"):
-        assert not sent and turn.patch_count == 1 and session.draining_reply_id is None
+        assert not sent and session.draining_reply_id is None
+        assert all(c.args[1].catch_up_reply != 7 for c in talker.step_frame.call_args_list)
         return
     assert [pcm for _, pcm in sent] == pieces
     assert out.streamed_bytes == sum(map(len, pieces)) and out.streamed_patches == len(pieces)
@@ -240,77 +243,38 @@ def test_speech_during_tool_decode(monkeypatch, mode):
     assert engine.finish_playback(session, 7) is None
 
 
-@pytest.mark.parametrize("mode", [
-    "low", "last", "listening", "talking_over", "buffered", "replenished",
-    "fallback", "disabled", "offline", "superseded", "eos", "first", "subsequent", "queued_speech",
-    "kokoro_unpaired",
+@pytest.mark.parametrize("paired", [False, True])
+@pytest.mark.parametrize("mode,lead,expected", [
+    ("live", 0.0, 8), ("live", 0.65, 4), ("live", 1.4, 0),
+    ("superseded", 1.4, 8), ("offline", 0.0, None), ("dots", 0.0, None),
 ])
-def test_live_speech_refill_between_thinker_frames(monkeypatch, mode):
+def test_live_kokoro_pacing(monkeypatch, paired, mode, lead, expected):
     stage, state = burst_stage(TOOL_CLOSE, "More words")
     state.mode, state.system_tools = "qa", None
-    closed = mode in ("last", "queued_speech")
-    state.active_reply = ActiveReplyState(7, 0, token_ids=[BODY], text_finished=closed, speech_pending=False)
-    state.prev_token_id, state.is_open = (PAD, False) if closed else (BODY, True)
-    stage._forward_last = Mock(return_value=(None, mx.eye(6)[state.prev_token_id]))
+    state.active_reply = ActiveReplyState(7, 0, token_ids=[BODY], speech_pending=False)
+    state.prev_token_id, state.is_open = BODY, True
+    stage._forward_last = Mock(return_value=(None, mx.eye(6)[BODY]))
     engine = object.__new__(AmphionLiveMLXEngine)
-    engine.pair_listening = mode not in ("disabled", "kokoro_unpaired")
+    engine.pair_listening = paired
     engine.thinker, engine.output_sample_rate_hz = stage, OUTPUT_SAMPLE_RATE_HZ
     engine.perception = Mock()
     engine.perception.step_block.return_value = SimpleNamespace(
         encoder_frame=mx.zeros((1,)), block_rms=0, speech_probability=0.0,
-        is_listening_speech=mode == "listening", is_talking_over_speech=mode == "talking_over", total_ms=0,
+        is_listening_speech=False, is_talking_over_speech=False, total_ms=0,
     )
-    first, extra = b"\x00\x40" * 7680, b"\x00\xc0" * 7680
-    talker = engine.talker = Mock(_is_qwen3_tts=mode not in ("fallback", "kokoro_unpaired"))
-    talker.step_frame.side_effect = [
-        TalkerStepOutput(audio_reply_id=7, pcm_patches=[first], total_ms=10),
-        TalkerStepOutput(audio_reply_id=7, pcm_patches=[extra], total_ms=15,
-                         reply_done_reason="eos" if mode == "last" else None),
-    ]
-    session = DuplexSession("test", "qa", "en", "ryan", SimpleNamespace(ready_frames=[]), state, {})
-    sent = []
-    if mode == "kokoro_unpaired":
-        session.talker["pending_pcm"] = bytearray()
+    engine.talker = Mock()
+    engine.talker.step_frame.return_value = TalkerStepOutput(audio_reply_id=7)
+    talker_state = {} if mode == "dots" else {"pending_pcm": bytearray()}
+    session = DuplexSession("test", "qa", "en", "ryan", SimpleNamespace(ready_frames=[]), state, talker_state)
     if mode != "offline":
-        session.on_audio = lambda pcm: sent.append((talker.step_frame.call_count, pcm))
+        session.on_audio = Mock()
     session.audio_reply_id = 6 if mode == "superseded" else 7
-    session.audio_until = {"buffered": 2.0, "replenished": 1.12}.get(mode, 1.04)
-    if mode in ("first", "subsequent"):
-        session.audio_reply_id = None if mode == "first" else 6
-        session.audio_until = 0.0 if mode == "first" else 0.8
-    queued = None
-    if mode == "queued_speech":
-        current = engine.perception.step_block.return_value
-        engine.perception.step_block.side_effect = [
-            current, SimpleNamespace(**{**vars(current), "is_listening_speech": True}),
-        ]
-        queued = np.ones(FRAME_SAMPLES)
-    # The low case remains behind even after a second patch. Return to the microphone anyway.
-    delay = 0.18 if mode == "low" else 0
-    clock = SimpleNamespace(perf_counter=lambda: 1.0 + delay * talker.step_frame.call_count)
-    monkeypatch.setattr("amphionlive_mlx.engine.time", clock)
-
-    out = engine.step_float32_frame(
-        session, np.zeros(FRAME_SAMPLES), playback_pending=None if mode == "offline" else True, eos=mode == "eos",
-        queued_pcm=queued,
-    )
+    session.audio_until = 1.0 + lead
+    monkeypatch.setattr("amphionlive_mlx.engine.time", SimpleNamespace(perf_counter=lambda: 1.0))
+    engine.step_float32_frame(session, np.zeros(FRAME_SAMPLES), playback_pending=None if mode == "offline" else True)
     assert stage._forward_last.call_count == 1 and state.frame_index == 24
-    if mode == "kokoro_unpaired":
-        assert talker.step_frame.call_args.args[1].ready_patches == 8
-    if mode not in ("low", "last", "first", "subsequent"):
-        assert talker.step_frame.call_count == 1
-        assert not sent and out.pcm_patches == [first] and out.streamed_patches == 0
-        return
-    assert talker.step_frame.call_count == 2 and out.talker_ms == 25
-    refill = talker.step_frame.call_args.args[1]
-    assert (refill.frame_index, refill.catch_up_reply, refill.reply_text_delta) == (23, 7, "")
-    assert sent == [(1, first), (2, extra)] and not out.pcm_patches
-    assert out.streamed_patches == 2 and out.streamed_bytes == len(first) + len(extra)
-    assert session.audio_samples == 15360 and not out.reply_finished
-    assert session.draining_reply_id == (7 if mode == "last" else None)
-    if mode == "last":
-        assert engine.finish_playback(session, 7) == (7, "More words")
-        assert engine.finish_playback(session, 7) is None
+    assert engine.talker.step_frame.call_count == 1
+    assert engine.talker.step_frame.call_args.args[1].ready_patches == expected
 
 
 @pytest.mark.parametrize(("last", "diagnostic"), [

@@ -208,17 +208,19 @@ def test_dots_talker_yield_instant_abort() -> None:
     assert not out.pcm_patches
 
 
-def test_mlx_audio_flash_talker_backend() -> None:
-    import os
-
-    os.environ["HF_HUB_OFFLINE"] = "1"
-    from amphionlive_mlx.talker import MlxAudioTalkerBackend
+def test_mlx_audio_kokoro_backend(monkeypatch) -> None:
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    pytest.importorskip("mlx_audio")
+    from huggingface_hub import snapshot_download
+    from huggingface_hub.errors import LocalEntryNotFoundError
+    from amphionlive_mlx.talker import KOKORO_FILES, MlxAudioTalkerBackend
 
     try:
-        backend = MlxAudioTalkerBackend(output_sample_rate_hz=48000)
-    except Exception as exc:  # noqa: BLE001
-        pytest.skip(f"Kokoro-82M not cached locally: {exc}")
+        snapshot_download("mlx-community/Kokoro-82M-bf16", allow_patterns=KOKORO_FILES, local_files_only=True)
+    except LocalEntryNotFoundError:
+        pytest.skip("Kokoro-82M not cached locally")
 
+    backend = MlxAudioTalkerBackend(output_sample_rate_hz=48000)
     assert backend.model_id == "mlx-community/Kokoro-82M-bf16"
     sess = backend.new_session()
     assert (sess["voice"], sess["voice_zh"]) == ("am_michael", "zm_yunxi")
@@ -240,22 +242,3 @@ def test_mlx_audio_flash_talker_backend() -> None:
     )
     y_out = backend.step_frame(sess, TalkerFrameInput(frame_index=2, yield_fired=True))
     assert y_out.reply_done_reason == "yield" and not sess["buffered_text"]
-
-
-def test_stateful_poly_resampler_zero_click() -> None:
-    from scipy.signal import resample_poly
-
-    from amphionlive_mlx.talker import _StatefulPolyResampler
-
-    rng = np.random.default_rng(7)
-    t = np.arange(24000, dtype=np.float32) / 24000.0
-    sig = (0.4 * np.sin(2.0 * np.pi * 440.0 * t) + 0.1 * rng.standard_normal(t.size)).astype(np.float32)
-    ref = resample_poly(sig, 2, 1).astype(np.float32)
-
-    rs = _StatefulPolyResampler(24000, 48000, pad=16)
-    parts = [rs.push(sig[i : i + 3840], flush=False) for i in range(0, sig.size, 3840)]
-    parts.append(rs.push(np.zeros(0, dtype=np.float32), flush=True))
-    streamed = np.concatenate(parts)
-
-    assert streamed.shape == ref.shape
-    assert float(np.max(np.abs(streamed - ref))) < 1e-5
