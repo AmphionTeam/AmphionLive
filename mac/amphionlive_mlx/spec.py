@@ -578,12 +578,10 @@ class SessionPromptLayout:
             expected_sha256=spec.frontend_contract_sha256,
         )
         # Match the verified Thinker config, never the directory name or the precision.
-        # Keep the bundle's localized system text for 9B.
-        trained_delegate = False
         config_path = spec.thinker_dir / "config.json"
         if config_path.is_file():
             from types import SimpleNamespace
-            from .native_prompts import MimoSessionLayout, load_contract, resolve_prompt_profile
+            from .native_prompts import MLX9BSessionLayout, MimoSessionLayout, load_contract, resolve_prompt_profile
 
             config = SimpleNamespace(**json.loads(config_path.read_text(encoding="utf-8")))
             # MLX exports the text-only 9B backbone under mlx-lm's qwen3_5 name.
@@ -594,13 +592,21 @@ class SessionPromptLayout:
             matches = (getattr(config, "model_type", None) == family
                        and getattr(config, "hidden_size", None) == spec.hidden_size
                        and getattr(config, "vocab_size", None) == spec.vocab_size)
-            trained_delegate = matches and profile == "9b_reproduction"
-            if matches and profile == "training":
-                native = MimoSessionLayout(
-                    tokenizer, load_contract(spec.frontend_contract_path), assistant_instructions=assistant_instructions,
-                    qa_assistant_prompt=qa_assistant_prompt, memory_tool=memory_tool,
-                    prompt_profile=profile,
+            if matches and profile in ("training", "9b_reproduction"):
+                options = dict(
+                    tokenizer=tokenizer, contract=load_contract(spec.frontend_contract_path), prompt_profile=profile,
+                    assistant_instructions=assistant_instructions, qa_assistant_prompt=qa_assistant_prompt,
+                    memory_tool=memory_tool,
                 )
+                if profile == "9b_reproduction":
+                    native = MLX9BSessionLayout(
+                        **options,
+                        delegation_prompts=_load_optional_str_map(spec.model_dir / DELEGATION_PROMPTS_V5_1_FILENAME),
+                        chinese_prompts={**DEFAULT_CHINESE_SYSTEM_PROMPTS,
+                                         **_load_optional_str_map(spec.model_dir / CHINESE_PROMPTS_FILENAME)},
+                    )
+                else:
+                    native = MimoSessionLayout(**options)
                 return cls(tokenizer=tokenizer, contract=contract, native_layout=native,
                            assistant_instructions=assistant_instructions, qa_assistant_prompt=qa_assistant_prompt)
         zh = _load_optional_str_map(spec.model_dir / CHINESE_PROMPTS_FILENAME)
@@ -616,7 +622,6 @@ class SessionPromptLayout:
             assistant_instructions=assistant_instructions,
             qa_assistant_prompt=qa_assistant_prompt,
             memory_tool=bool(memory_tool),
-            trained_delegate=trained_delegate,
             chinese_system_prompts=zh,
             delegation_prompts_v5_1=del_over,
         )

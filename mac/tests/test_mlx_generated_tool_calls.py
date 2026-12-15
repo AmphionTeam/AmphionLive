@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import sys
 from pathlib import Path
@@ -12,14 +13,16 @@ import mlx.core as mx
 import numpy as np
 import pytest
 import soundfile as sf
+from fastapi.testclient import TestClient
 
 MAC_DIR = Path(__file__).resolve().parents[1]
 if str(MAC_DIR) not in sys.path:
     sys.path.insert(0, str(MAC_DIR))
 
 from amphionlive_mlx.engine import AmphionLiveMLXEngine, DuplexFrameOutput, DuplexSession
-from amphionlive_mlx.server import _wire_messages_for_frame
-from amphionlive_mlx.spec import FRAME_SAMPLES, INPUT_SAMPLE_RATE_HZ, OUTPUT_SAMPLE_RATE_HZ, AmphionLiveSpec
+from amphionlive_mlx.server import _wire_messages_for_frame, create_app
+from amphionlive_mlx.spec import (FRAME_SAMPLES, INPUT_SAMPLE_RATE_HZ, OUTPUT_SAMPLE_RATE_HZ,
+                                 AmphionLiveSpec, SessionPromptLayout)
 from amphionlive_mlx.talker import MlxAudioTalkerBackend, TalkerStepOutput, _Qwen3TurnState
 from amphionlive_mlx.thinker import ActiveReplyState, MLXThinkerStage, ThinkerSessionState
 
@@ -426,6 +429,44 @@ def test_memory_definition_only_finishes_silently(caplog):
     _, normal = run_burst(TOOL_CLOSE, text.replace("=memory>", "=delegate>"))
     assert not result.tool_calls and not caplog.records and not state.pending_inserts and result.tool_rejection is None
     assert (state.frame_index, state.prev_token_id) == (normal.frame_index, normal.prev_token_id)
+
+
+@pytest.mark.parametrize("memory", [None, False, True])
+def test_9b_memory_definition_and_generated_call_follow_session_policy(tmp_path, caplog, memory):
+    contract = MAC_DIR.parent / "model_serving/config/frontend_contract_v5_1.json"
+    (tmp_path / "frontend_contract.json").write_bytes(contract.read_bytes())
+    (tmp_path / "config.json").write_text(json.dumps(dict(
+        model_type="qwen3_5", hidden_size=4096, vocab_size=248320, num_hidden_layers=32, intermediate_size=12288)))
+    spec = AmphionLiveSpec(model_dir=tmp_path, model_type="qwen3_5_text", hidden_size=4096, vocab_size=248320)
+    text = "<tool_call><function=memory><parameter=op>add</parameter><parameter=text>private</parameter></function></tool_call>"
+    stage, state = burst_stage(TOOL_CLOSE, text)
+    stage.tokenizer.apply_chat_template.return_value = (
+        "<|im_start|>user\nU<|im_end|><|im_start|>assistant\nA<|im_end|>")
+    stage.tokenizer.return_value.input_ids = [IM_START, BODY]
+    stage.layout = SessionPromptLayout.from_spec(stage.tokenizer, spec, memory_tool=memory)
+
+    def open_session(sid, **kwargs):
+        assert kwargs["memories"] == (["private"] if memory else [])
+        state.system_text, state.system_tools = stage.layout.session_prompt(
+            kwargs["mode"], kwargs["language"], kwargs["memories"], "", True)
+        return SimpleNamespace(thinker=state)
+
+    engine = SimpleNamespace(thinker=stage, open_session=open_session, model_dir=tmp_path,
+                             default_voice="ryan", output_sample_rate_hz=OUTPUT_SAMPLE_RATE_HZ)
+    caplog.set_level(logging.INFO, logger="amphionlive_mlx")
+    with TestClient(create_app(engine)).websocket_connect("/ws/amphionlive") as ws:
+        ws.send_json({"type": "session.start", "mode": "delegation", "memories": ["private"], "show_prompt": True})
+        ready = ws.receive_json()
+        assert ready["type"] == "session.ready"
+        assert ready.get("memory_enabled", True) is (memory is True)
+        assert ("private" in ready["system_prompt"]) == bool(memory)
+        assert [tool["name"] for tool in ready["tools"]] == (
+            ["delegate"] if memory is False else ["delegate", "memory"])
+
+    result = stage.step_frame(state, mx.zeros((1,)))
+    assert [tool.name for tool in result.tool_calls] == (["memory"] if memory else [])
+    assert not result.tool_rejection and not state.pending_inserts
+    assert "private" not in caplog.text and "memory" not in caplog.text
 
 
 def test_training_profile_rejects_memory_if_not_offered(caplog):

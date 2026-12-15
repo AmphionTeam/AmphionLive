@@ -729,7 +729,8 @@ def main() -> None:
         default="mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit",
     )
     ap.add_argument("--memory-tool", action=argparse.BooleanOptionalAction, default=None,
-                    help="Enable saved notes and edits, or omit the tool with --no-memory-tool (training default: definition only)")
+                    help="Enable saved notes and edits, or omit the tool with --no-memory-tool "
+                         "(released models default to the definition only)")
     args = ap.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")

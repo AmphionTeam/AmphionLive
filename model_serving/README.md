@@ -398,16 +398,25 @@ frontend contract. Use `--prompt-profile <name>` to select a preset explicitly.
 Both 9B profiles show the original `delegate(text, kind)` definition from the
 [training contract](config/frontend_contract_v5_1.json). The model sees `task`, `interrupt` and `cancel`.
 The server marks these calls with `delegate_mode: steer`, so the frontend routes the request from its
-text and ignores the generated kind. The memory tool stays off by default. For archived 9B benchmark
-runs that used the shorter schema, pin the original serving revision as well as the prompt text.
+text and ignores the generated kind.
 
-Ordinary `training` delegation lists `delegate` and `memory` in training order, then any session tools.
-By default the definition of `memory` only preserves the training format. The server discards incoming
-saved notes before building the prompt or recording the session, and consumes generated memory calls
-without dispatching them or adding a tool result. It signals `memory_enabled: false` in `session.ready`
-so the client can omit the notes from its voice log. Clients may still send notes in `session.start`.
+In `training` and both 9B profiles, ordinary delegation lists `delegate(text, kind)`, then `memory`,
+then any session tools. By default, `memory` appears only to match the training format.
+The server discards incoming saved notes before building the prompt or recording the session.
+It silently consumes generated memory calls without dispatching them or adding a tool result.
+It signals `memory_enabled: false` in `session.ready` so the client can omit the notes from its
+voice log. Clients may still send notes in `session.start`.
 The web and notebook clients pass built-in scene rules separately as `scene_instructions`.
-A session with its own `instructions` omits notes and the default memory tool. Plain Q&A has no tools.
+
+Use `--memory-tool` to enable saved notes and let the client handle edits. Delegation sessions with
+custom `instructions` always exclude saved notes and show `memory` only with `--memory-tool`.
+Plain Q&A has no tools.
+
+Use `--no-memory-tool` to omit the definition and restore the 9B tool list from
+[#165](https://github.com/AmphionTeam/AmphionLive/pull/165), with `delegate(text, kind)` alone
+before any session tools. For archived 9B benchmark runs that used the shorter `delegate` schema,
+pin the original serving revision as well as the prompt text.
+
 The training profile uses the archived Chinese text when the client selects `zh`.
 To inspect what the server actually rendered, send `show_prompt: true` in `session.start`.
 To match the local web host's preview before a call, pass it the native server's selected profile.
@@ -503,7 +512,7 @@ flag has had an output-equivalence and memory smoke on all four release sizes in
 | `--start-pad-bias -1.5 --bias-window 6 38` | v3 (v4.1: `-1.5`, `10 38`) | The model sometimes misses the moment to start replying after you stop talking (it wanted to, by a small margin, and stays silent). This lowers the "stay silent" logit by 1.5, only 0.5–3 s after your speech ends and only until a reply starts. `--start-pad-bias 0` turns it off. |
 | `--force-reply-after 1.6` | on | When you have spoken (at least 0.4 s detected by Silero VAD with an energy floor while no reply plays) and 1.6 s of silence follow without a reply, the next token is forced to `<\|im_start\|>`; the model still writes the reply. Forced starts carry `"forced": true` on `reply.started` and in the frame trace. `0` turns it off; `decode` can set it per session. |
 | `--prompt-language zh` | `en` | Select the language for localized serving prompts. A client can set `prompt_language` to `en` or `zh` in `session.start`. The reproduction profile uses the checkpoint's training text verbatim. |
-| `--memory-tool` / `--no-memory-tool` | auto | In the `training` profile, enable saved notes and memory requests with `--memory-tool` or remove the definition with `--no-memory-tool`. Other profiles keep their existing defaults. Explicit `without_tools` exclusions still apply. |
+| `--memory-tool` / `--no-memory-tool` | auto | The `training` and 9B profiles show only the definition by default. Use `--memory-tool` to enable saved notes and memory requests or `--no-memory-tool` to remove the definition. Explicit `without_tools` exclusions still apply. |
 | `--opening-pad-bias` | off | Batched server only. A stronger start bias (e.g. `-3.5`) used instead of `--start-pad-bias` until the session's first reply, then the usual bias. A lone opening "hello" otherwise waits 6–12 s for an answer; on 13 replayed calls `-3.5` brought the first reply to 2.5–3.1 s without changing later turns (a whole-call `-3.5` tripled the replies of a 70 s call). Side effect: a long pause inside the opening sentence can draw an "ok, go on". |
 | `--yield-window 3 --yield-threshold 0.25` | v3 (v4.1 and the AmphionLive-1.0 release: `3`, `0.005`) | Stop talking (yield) when the combined yield probability of the last 3 frames, 1 − Π(1 − p), reaches the threshold. |
 | `--yield-readout auto` | `null` (V4.1 on), else `real` | V4.1's yield head also has a learned null state for the Thinker's, read in training on dropped frames. On text-writing frames `null` reads it instead of the Thinker state (which hides interruptions while the reply is written) and `either` takes the larger of the two probabilities; other frames always read the Thinker state. Release 9B fine-tune, FDB v1.5, null vs real: interruptions 183/191 vs 187/197, backchannel false yields 2/98 vs 3/97, stop while writing text 1.08 vs 1.14 s. A typed barge-in during text writing has no user audio, so `null` misses it; `either` covers it. |
@@ -736,7 +745,8 @@ tail -n 5 "$session/frames.jsonl"
 - Choose `mode: "qa"` for direct answers or `mode: "delegation"` to make tools available.
 - To correct something the model heard, send typed text with `input.text` and `role: "user"`. It reaches the
   model as `[USER TEXT #n]`.
-- Select the system prompt language with `prompt_language`. Use `--no-memory-tool` if the client cannot handle memory requests.
+- Select the system prompt language with `prompt_language`.
+- Use `--memory-tool` only with a client that handles memory requests.
 
 ## 9. Troubleshooting
 

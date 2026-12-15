@@ -58,7 +58,8 @@ def main() -> None:
     ap.add_argument("--pair-listening", action="store_true",
                     help="Process two available listening frames together on the 9B bundle")
     ap.add_argument("--memory-tool", action=argparse.BooleanOptionalAction, default=None,
-                    help="Enable saved notes and edits, or omit the tool with --no-memory-tool (training default: definition only)")
+                    help="Enable saved notes and edits, or omit the tool with --no-memory-tool "
+                         "(released models default to the definition only)")
     ap.add_argument("--lang", choices=("en", "zh"), default="en")
     ap.add_argument("--voice", default=DEFAULT_VOICE, help="Speaker voice (default: %(default)s)")
     ap.add_argument("--talker-backend", choices=("mlx-audio", "dots", "none"), default="mlx-audio")

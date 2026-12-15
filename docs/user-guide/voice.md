@@ -140,14 +140,14 @@ prompt. DSH sends plain text from its composer. Slash commands and submissions w
 ## Saved memories
 
 In delegation mode the host sends saved notes to the server when voice starts.
-The [training profile](../../model_serving/README.md#training-prompts-and-benchmark-reproduction)
-used by the released 0.6B, 1.7B and 4B models keeps the `memory` definition in the
-prompt to match training. By default it leaves out the notes and silently ignores
-requests to save or remove them.
+The [default profiles](../../model_serving/README.md#training-prompts-and-benchmark-reproduction)
+for all four released models, including 9B, show the model the `memory` definition
+after `delegate` to match training. By default the server leaves out the notes
+and silently ignores requests to save or remove them.
 
-Start the server with `--memory-tool` to enable voice edits. Try "Remember that I use
-pnpm" or ask the model to forget it. The host reports what changed or warns when
-nothing matches.
+Start the server with `--memory-tool` to use saved notes and enable voice edits.
+Try "Remember that I use pnpm" or ask the model to forget it. The host reports
+what changed or warns when nothing matches.
 
 The memories are `memories.json` beside your own AmphionLive config file
 (`~/.config/amphionlive/memories.json`, or beside the file `AMPHIONLIVE_CONFIG` names), shared

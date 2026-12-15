@@ -190,7 +190,7 @@ and [recording behavior](../recording/README.md#server-recording).
 
 | Name | Mode | What the model gets |
 | --- | --- | --- |
-| `amphionlive-1` | `delegation` | The delegation prompt, the `delegate` tool and backend events. The [training profile](../../model_serving/README.md#training-prompts-and-benchmark-reproduction) includes the `memory` definition by default for ordinary sessions, omits saved notes and silently drops memory calls before dispatch. Voice edits require `--memory-tool`. |
+| `amphionlive-1` | `delegation` | The delegation prompt, the `delegate` tool and backend events. The [training and 9B profiles](../../model_serving/README.md#training-prompts-and-benchmark-reproduction) include the `memory` definition after `delegate` by default for ordinary sessions, omit saved notes and silently drop memory calls before dispatch. Voice edits require `--memory-tool`. |
 | `amphionlive-1-qa` | `qa` | By default, the spoken Q&A prompt and microphone audio, without tools or backend notices. |
 
 The server builds the prompt and renders the tools for either mode. Coding hosts use
