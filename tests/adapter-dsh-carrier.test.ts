@@ -519,6 +519,19 @@ describe('livecodeVoice over the official rc.2 carrier', () => {
     expect(resolvedAgentIds).toContain(AGENT_ID);
   });
 
+  it('serves root-scoped getConfig over the unary carrier without an agentId', async () => {
+    const voice = client.get('remote.livecodeVoice') as {
+      getConfig(): Promise<{
+        ok: boolean;
+        value?: {provider: string; hostedWebsocketUrl: string; voices: string[]};
+      }>;
+    };
+    const result = await voice.getConfig();
+    expect(result.ok).toBe(true);
+    expect(result.value?.hostedWebsocketUrl).toBe('wss://live.amphiondev.com/v1/realtime');
+    expect(result.value?.voices.length).toBeGreaterThan(0);
+  });
+
   it('propagates stream cancellation through the carrier', async () => {
     const voice = sessionCtx.get('remote.livecodeVoice') as {
       watch(signal?: AbortSignal): AsyncIterable<Json>;

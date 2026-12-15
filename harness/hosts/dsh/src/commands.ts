@@ -8,7 +8,7 @@ export function liveCommand(controller: AmphionLiveController): DshCommandDefini
     name: 'live',
     description: 'Control AmphionLive voice, record sessions, or export model conversations',
     input: {
-      hint: 'start | stop | toggle | mute | unmute | mode [pet|plain] | text [on|off] | record [on|off] | export [current|all|session-id] | ptt [on|off] | remember [on|off] | devices | voice | login | logout | surface [external|builtin]',
+      hint: 'start | stop | toggle | model [preset] | config [field value] | mute | unmute | mode [pet|plain] | text [on|off] | record [on|off] | export [current|all|session-id] | ptt [on|off] | remember [on|off] | devices | voice | login | logout | surface [external|builtin]',
     },
     handler: async invocation => {
       const input = invocation.rawInput.trim();
@@ -39,6 +39,20 @@ export function liveCommand(controller: AmphionLiveController): DshCommandDefini
             match[1]?.trim() ?? '',
             invocation.signal
           );
+        const configMatch = /^config(?:\s+(.*))?$/i.exec(input);
+        if (configMatch) {
+          return {
+            kind: 'success',
+            text: await controller.configure(invocation.agent, configMatch[1]?.trim() ?? ''),
+          };
+        }
+        const modelMatch = /^model(?:\s+(.*))?$/i.exec(input);
+        if (modelMatch) {
+          return {
+            kind: 'success',
+            text: await controller.selectModel(invocation.agent, modelMatch[1]?.trim() ?? ''),
+          };
+        }
         switch (action) {
           case 'surface external':
           case 'surface builtin':
@@ -121,7 +135,7 @@ export function liveCommand(controller: AmphionLiveController): DshCommandDefini
           default:
             return {
               kind: 'error',
-              text: `Unknown /live action "${action}". Use start, stop, toggle, mute, unmute, mode [pet|plain], text [on|off], record [on|off], export [current|all|session-id], ptt [on|off], remember [on|off], devices, voice, login, logout, or surface [external|builtin].`,
+              text: `Unknown /live action "${action}". Use start, stop, toggle, model [preset], config [field value], mute, unmute, mode [pet|plain], text [on|off], record [on|off], export [current|all|session-id], ptt [on|off], remember [on|off], devices, voice, login, logout, or surface [external|builtin].`,
             };
         }
       } catch (error) {

@@ -262,6 +262,7 @@ describe('amphionlive-dsh plugin composition', () => {
       join(codexHome, 'auth.json'),
       JSON.stringify({tokens: {access_token: fakeAccessToken(), account_id: 'acct-test'}})
     );
+    writeFileSync(join(codexHome, 'config.json'), '{}\n');
     process.env.CODEX_HOME = codexHome;
 
     app = new Context();
@@ -287,6 +288,7 @@ describe('amphionlive-dsh plugin composition', () => {
       inject,
       apply: (ctx: Context) =>
         applyWith(ctx, {
+          configPath: join(codexHome, 'config.json'),
           createAudioEngine: () => fakeAudio as never,
           createProvider: () => ({}) as never,
           createSession: (
@@ -800,8 +802,14 @@ describe('amphionlive-dsh plugin composition', () => {
     expect(contribution.package).toBe('amphionlive-dsh');
     expect(contribution.face).toBe('host');
     expect(contribution.invocations.map(entry => entry.id).sort()).toEqual([
+      'amphionlive-dsh#livecodeVoice/getConfig',
       'amphionlive-dsh#livecodeVoice/history',
       'amphionlive-dsh#livecodeVoice/input',
+      'amphionlive-dsh#livecodeVoice/logout',
+      'amphionlive-dsh#livecodeVoice/probeServer',
+      'amphionlive-dsh#livecodeVoice/redeemInvite',
+      'amphionlive-dsh#livecodeVoice/saveConfig',
+      'amphionlive-dsh#livecodeVoice/startLogin',
       'amphionlive-dsh#livecodeVoice/watch',
     ]);
     const watch = contribution.invocations.find(entry => entry.id.endsWith('/watch'));
@@ -1006,6 +1014,14 @@ describe('amphionlive-dsh client composition', () => {
       const mic = registrations.find(spec => spec.name === 'conversation.input.activity');
       expect(mic).toBeDefined();
       expect(mic!.priority).toBe(-10);
+      const settingsSection = registrations.find(
+        spec => spec.name === 'settings.section' && spec.id === 'amphionlive'
+      );
+      expect(settingsSection).toBeDefined();
+      const settingsIcon = registrations.find(
+        spec => spec.name === 'settings.section.icon' && spec.id === 'amphionlive'
+      );
+      expect(settingsIcon).toBeDefined();
       const props = mic!.inject!('session-test') as unknown as {
         sessionId: string;
         hooks: {voice: unknown};

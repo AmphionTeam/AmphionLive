@@ -7,11 +7,26 @@ import {readSessionEvents} from './session-log.js';
 import type {AmphionLiveVoiceRuntime} from './voice-runtime.js';
 import {
   AMPHIONLIVE_VOICE_SERVICE,
+  type AmphionLiveConfigPatch,
+  type AmphionLiveConfigSnapshot,
   type AmphionLiveHistoryPage,
   type AmphionLiveHistoryRequest,
+  type AmphionLiveInviteRequest,
+  type AmphionLiveInviteResult,
+  type AmphionLiveLoginStartResult,
+  type AmphionLiveProbeResult,
   type AmphionLiveVoiceFrame,
   type AmphionLiveTextInput,
 } from './voice-protocol.js';
+
+export interface VoiceConfigHandlers {
+  getConfig(): Promise<AmphionLiveConfigSnapshot>;
+  saveConfig(patch: AmphionLiveConfigPatch): Promise<AmphionLiveConfigSnapshot>;
+  redeemInvite(request: AmphionLiveInviteRequest): Promise<AmphionLiveInviteResult>;
+  startLogin(): Promise<AmphionLiveLoginStartResult>;
+  logout(): Promise<AmphionLiveConfigSnapshot>;
+  probeServer(): Promise<AmphionLiveProbeResult>;
+}
 
 export class AmphionLiveVoiceService extends Service {
   readonly typertRemote;
@@ -21,11 +36,19 @@ export class AmphionLiveVoiceService extends Service {
     ctx: Context,
     runtime: AmphionLiveVoiceRuntime,
     private readonly opened?: (agent: DshAgent) => void,
-    private readonly receiveInput?: (agent: DshAgent, input: AmphionLiveTextInput) => boolean
+    private readonly receiveInput?: (agent: DshAgent, input: AmphionLiveTextInput) => boolean,
+    private readonly configHandlers?: VoiceConfigHandlers
   ) {
     super(ctx, AMPHIONLIVE_VOICE_SERVICE);
     this.runtime = runtime;
     this.typertRemote = bindTypertRemote(this, AMPHIONLIVE_VOICE_SERVICE);
+  }
+
+  private requireConfigHandlers(): VoiceConfigHandlers {
+    if (!this.configHandlers) {
+      throw new Error('AmphionLive configuration service is not mounted.');
+    }
+    return this.configHandlers;
   }
 
   input(agent: DshAgent, input: AmphionLiveTextInput): boolean {
@@ -37,6 +60,30 @@ export class AmphionLiveVoiceService extends Service {
     request: AmphionLiveHistoryRequest
   ): Promise<AmphionLiveHistoryPage> {
     return foldAmphionLiveHistory(await readSessionEvents(agent.session), request);
+  }
+
+  async getConfig(): Promise<AmphionLiveConfigSnapshot> {
+    return this.requireConfigHandlers().getConfig();
+  }
+
+  async saveConfig(patch: AmphionLiveConfigPatch): Promise<AmphionLiveConfigSnapshot> {
+    return this.requireConfigHandlers().saveConfig(patch);
+  }
+
+  async redeemInvite(request: AmphionLiveInviteRequest): Promise<AmphionLiveInviteResult> {
+    return this.requireConfigHandlers().redeemInvite(request);
+  }
+
+  async startLogin(): Promise<AmphionLiveLoginStartResult> {
+    return this.requireConfigHandlers().startLogin();
+  }
+
+  async logout(): Promise<AmphionLiveConfigSnapshot> {
+    return this.requireConfigHandlers().logout();
+  }
+
+  async probeServer(): Promise<AmphionLiveProbeResult> {
+    return this.requireConfigHandlers().probeServer();
   }
 
   async *watch(agent: DshAgent, signal: AbortSignal): AsyncIterable<AmphionLiveVoiceFrame> {

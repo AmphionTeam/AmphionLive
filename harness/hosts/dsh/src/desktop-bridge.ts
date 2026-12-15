@@ -3,7 +3,49 @@ import {randomBytes, timingSafeEqual} from 'node:crypto';
 import {createServer, type Server, type IncomingMessage} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {z} from 'zod';
-import type {AmphionLiveHistoryPage, AmphionLiveVoiceView} from './voice-protocol.js';
+import type {
+  AmphionLiveConfigPatch,
+  AmphionLiveConfigSnapshot,
+  AmphionLiveHistoryPage,
+  AmphionLiveInviteRequest,
+  AmphionLiveInviteResult,
+  AmphionLiveLoginStartResult,
+  AmphionLiveProbeResult,
+  AmphionLiveVoiceView,
+} from './voice-protocol.js';
+
+const presetSchema = z.enum([
+  'amphionlive',
+  'codex',
+  'amphionlive-local',
+  'openai',
+  'qwen',
+  'azure',
+  'custom',
+]);
+
+const optionalNullableString = z.string().nullable().optional();
+
+const configPatchSchema = z.strictObject({
+  preset: presetSchema.optional(),
+  provider: optionalNullableString,
+  model: optionalNullableString,
+  voice: optionalNullableString,
+  protocol: optionalNullableString,
+  transport: optionalNullableString,
+  websocketUrl: optionalNullableString,
+  baseUrl: optionalNullableString,
+  promptLanguage: optionalNullableString,
+  apiKeyEnv: optionalNullableString,
+  authHeader: optionalNullableString,
+  apiKey: optionalNullableString,
+});
+
+const inviteRequestSchema = z.strictObject({
+  code: z.string().min(1),
+  displayName: z.string().optional(),
+  websocketUrl: z.string().optional(),
+});
 
 const commandSchema = z.strictObject({
   sessionId: z.string().min(1),
@@ -39,6 +81,12 @@ export interface DesktopVoiceOwner {
     | null;
   history?(sessionId: string, beforeSeq?: number): AmphionLiveHistoryPage;
   command(command: DesktopVoiceCommand): Promise<void>;
+  getConfig?(): Promise<AmphionLiveConfigSnapshot>;
+  saveConfig?(patch: AmphionLiveConfigPatch): Promise<AmphionLiveConfigSnapshot>;
+  redeemInvite?(request: AmphionLiveInviteRequest): Promise<AmphionLiveInviteResult>;
+  probeServer?(): Promise<AmphionLiveProbeResult>;
+  startLogin?(): Promise<AmphionLiveLoginStartResult>;
+  logout?(): Promise<AmphionLiveConfigSnapshot>;
 }
 
 export interface DesktopBridgeAddress {
@@ -95,6 +143,64 @@ export class DesktopVoiceBridge {
         reply(200, {view: this.owner.snapshot()});
         return;
       }
+      if (request.method === 'GET' && request.url === '/config') {
+        if (!this.owner.getConfig) {
+          reply(404, {error: 'Desktop voice config unavailable'});
+          return;
+        }
+        void this.owner.getConfig().then(
+          config => reply(200, {config}),
+          error => reply(400, {error: error instanceof Error ? error.message : String(error)})
+        );
+        return;
+      }
+      if (request.method === 'POST' && request.url === '/config') {
+        void this.saveConfig(request).then(
+          config => reply(200, {config}),
+          error => reply(400, {error: error instanceof Error ? error.message : String(error)})
+        );
+        return;
+      }
+      if (request.method === 'POST' && request.url === '/config/invite') {
+        void this.redeemInvite(request).then(
+          result => reply(200, result),
+          error => reply(400, {error: error instanceof Error ? error.message : String(error)})
+        );
+        return;
+      }
+      if (request.method === 'POST' && request.url === '/config/probe') {
+        if (!this.owner.probeServer) {
+          reply(404, {error: 'Desktop voice probe unavailable'});
+          return;
+        }
+        void this.owner.probeServer().then(
+          result => reply(200, result),
+          error => reply(400, {error: error instanceof Error ? error.message : String(error)})
+        );
+        return;
+      }
+      if (request.method === 'POST' && request.url === '/config/login') {
+        if (!this.owner.startLogin) {
+          reply(404, {error: 'Desktop voice login unavailable'});
+          return;
+        }
+        void this.owner.startLogin().then(
+          result => reply(200, result),
+          error => reply(400, {error: error instanceof Error ? error.message : String(error)})
+        );
+        return;
+      }
+      if (request.method === 'POST' && request.url === '/config/logout') {
+        if (!this.owner.logout) {
+          reply(404, {error: 'Desktop voice logout unavailable'});
+          return;
+        }
+        void this.owner.logout().then(
+          config => reply(200, {config}),
+          error => reply(400, {error: error instanceof Error ? error.message : String(error)})
+        );
+        return;
+      }
       if (request.method !== 'POST' || request.url !== '/command') {
         reply(404, {error: 'Unknown desktop route'});
         return;
@@ -116,20 +222,36 @@ export class DesktopVoiceBridge {
     return {origin: `http://127.0.0.1:${address.port}`, token: this.token};
   }
 
-  private async execute(request: IncomingMessage): Promise<void> {
+  private async readJsonBody(request: IncomingMessage, limit = 8192): Promise<unknown> {
     const chunks: Buffer[] = [];
     let bytes = 0;
     for await (const chunk of request) {
       bytes += chunk.length;
-      if (bytes > 4096) throw new Error('Desktop command exceeds 4096 bytes');
+      if (bytes > limit) throw new Error(`Desktop request exceeds ${limit} bytes`);
       chunks.push(chunk);
     }
-    const command = commandSchema.parse(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  }
+
+  private async execute(request: IncomingMessage): Promise<void> {
+    const command = commandSchema.parse(await this.readJsonBody(request, 4096));
     const current = this.owner.snapshot();
     if (current === null || current.selectedSessionId !== command.sessionId) {
       throw new Error('Desktop session changed; retry from the current pet');
     }
     await this.owner.command(command);
+  }
+
+  private async saveConfig(request: IncomingMessage): Promise<AmphionLiveConfigSnapshot> {
+    if (!this.owner.saveConfig) throw new Error('Desktop voice config unavailable');
+    const patch = configPatchSchema.parse(await this.readJsonBody(request, 8192));
+    return this.owner.saveConfig(patch);
+  }
+
+  private async redeemInvite(request: IncomingMessage): Promise<AmphionLiveInviteResult> {
+    if (!this.owner.redeemInvite) throw new Error('Desktop invite redemption unavailable');
+    const body = inviteRequestSchema.parse(await this.readJsonBody(request, 4096));
+    return this.owner.redeemInvite(body);
   }
 
   async dispose(): Promise<void> {

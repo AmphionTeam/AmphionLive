@@ -42,7 +42,27 @@ import {deviceLabels, selectDevices, selectVoice} from './devices.js';
 import {DshLiveRecorder} from './recording.js';
 import {foldAmphionLiveHistory} from './voice-history.js';
 import {AmphionLiveVoiceRuntime} from './voice-runtime.js';
-import type {AmphionLiveTextInput, AmphionLiveUiMode} from './voice-protocol.js';
+import type {
+  AmphionLiveConfigPatch,
+  AmphionLiveConfigSnapshot,
+  AmphionLiveInviteRequest,
+  AmphionLiveInviteResult,
+  AmphionLiveLoginStartResult,
+  AmphionLiveProbeResult,
+  AmphionLiveTextInput,
+  AmphionLiveUiMode,
+} from './voice-protocol.js';
+import {
+  findEditableConfigField,
+  findVoicePreset,
+  formatVoiceConfigSummary,
+  probeVoiceFrontend,
+  readVoiceConfigSnapshot,
+  redeemAmphionLiveInvite,
+  saveVoiceConfigPatch,
+  VOICE_MODEL_PRESETS,
+  voicesForFrontend,
+} from './voice-config.js';
 import type {DesktopVoicePet} from './desktop.js';
 
 export interface AmphionLiveDshDependencies {
@@ -67,6 +87,8 @@ export interface AmphionLiveDshDependencies {
   recordDir?: string;
   /** Where `/live export` writes sessions. Defaults to ~/.dsh/amphionlive-exports. */
   exportDir?: string;
+  /** Injectable fetch implementation for invite redemption and server probes in tests. */
+  fetchImpl?: typeof fetch;
 }
 
 interface TalkOperation {
@@ -131,8 +153,8 @@ export class AmphionLiveController {
   private desktopStarting: Promise<void> | undefined;
   private desktopRetry: ReturnType<typeof setTimeout> | undefined;
   private desktopFailures = 0;
-  /** The code a /live login is waiting to have approved. */
-  private loginCode: string | undefined;
+  /** The code and verification URL a /live login is waiting to have approved. */
+  private loginPending: {code: string; url: string} | undefined;
   private disposed = false;
   /** Bumped by each conversation switch, so only the newest one restarts voice. */
   private followGeneration = 0;
@@ -410,6 +432,277 @@ export class AmphionLiveController {
     }
   }
 
+  private get voiceBusy(): boolean {
+    return Boolean(this.session || this.startPromise || this.stopPromise);
+  }
+
+  private configReadOptions() {
+    return {
+      configPath: this.dependencies.configPath,
+      voiceActive: this.voiceBusy,
+      loginPending: this.loginPending ?? null,
+    };
+  }
+
+  /** Secret-free voice model configuration snapshot for DSH Settings and `/live config`. */
+  async getConfig(): Promise<AmphionLiveConfigSnapshot> {
+    return readVoiceConfigSnapshot(this.configReadOptions());
+  }
+
+  /** Saves a preset or field patch from DSH Settings. */
+  async saveConfig(patch: AmphionLiveConfigPatch): Promise<AmphionLiveConfigSnapshot> {
+    const {snapshot} = await saveVoiceConfigPatch({
+      ...this.configReadOptions(),
+      patch,
+    });
+    if (patch.preset !== undefined || patch.provider !== undefined || patch.voice !== undefined) {
+      this.voice = undefined;
+    }
+    return snapshot;
+  }
+
+  /** Redeems an AmphionLive invite code, saves the resulting credential, and activates AmphionLive-1.0. */
+  async redeemInvite(request: AmphionLiveInviteRequest): Promise<AmphionLiveInviteResult> {
+    const result = await redeemAmphionLiveInvite(request, {
+      ...this.configReadOptions(),
+      fetchImpl: this.dependencies.fetchImpl,
+    });
+    this.voice = undefined;
+    return result;
+  }
+
+  /** Tests connectivity and credentials against the configured voice frontend. */
+  async probeServer(): Promise<AmphionLiveProbeResult> {
+    return probeVoiceFrontend({
+      ...this.configReadOptions(),
+      fetchImpl: this.dependencies.fetchImpl,
+    });
+  }
+
+  /**
+   * Starts RFC 8628 device sign-in against the configured AmphionLive server.
+   * Shared by `/live login` (which posts session notices) and DSH Settings (root-scoped).
+   */
+  async startDeviceLoginFlow(agent?: DshAgent): Promise<AmphionLiveLoginStartResult> {
+    const frontend = this.configuredFrontend();
+    if (!frontend?.websocketUrl || !AMPHIONLIVE_FRONTENDS.includes(frontend.provider ?? '')) {
+      throw new Error(accountText('login.noServer', {command: this.userConfigFile()}));
+    }
+    if (this.loginPending) {
+      throw new Error(accountText('login.busy', {code: this.loginPending.code}));
+    }
+    const core = await import('@amphionlive/core');
+    const origin = core.gatewayOrigin(frontend.websocketUrl);
+    const config = this.userConfigFile();
+    const grant = await core.startDeviceLogin(
+      origin,
+      `DSH · ${hostname()}`,
+      this.dependencies.fetchImpl
+    );
+    const link = grant.verification_uri_complete ?? grant.verification_uri;
+    const pending = core.pendingLoginPath(config);
+    await core.writePendingLogin(pending, {
+      server: origin,
+      user_code: grant.user_code,
+      verification_uri: link,
+      client_name: 'DSH',
+      expires: Date.now() + grant.expires_in * 1000,
+      pid: process.pid,
+    });
+    if (amphionLiveEnv('AMPHIONLIVE_LOGIN_BROWSER') !== '0') openInBrowser(link);
+    this.loginPending = {code: grant.user_code, url: link};
+    void core
+      .waitForApproval(origin, grant, {fetchImpl: this.dependencies.fetchImpl})
+      .then(async tokens => {
+        await core.saveAccount(core.accountPath(config), {
+          server: origin,
+          refresh_token: tokens.refresh_token,
+          ...(tokens.user ? {user: tokens.user} : {}),
+          saved: Date.now(),
+        });
+        const name = tokens.user?.display_name ?? tokens.user?.id ?? '—';
+        if (agent) {
+          await this.recordingNotice(agent, accountText('login.done', {server: origin, name}));
+        }
+      })
+      .catch(async error => {
+        const code = error instanceof core.AccountError ? error.code : '';
+        if (agent) {
+          await this.recordingNotice(
+            agent,
+            code === 'access_denied'
+              ? accountText('login.denied')
+              : code === 'expired_token'
+                ? accountText('login.expired', {command: '/live login'})
+                : accountText('login.failed', {reason: failureReason(error)}),
+            'warning'
+          );
+        }
+      })
+      .finally(() => {
+        this.loginPending = undefined;
+        void core.clearPendingLogin(pending);
+      });
+    return {server: origin, code: grant.user_code, url: link};
+  }
+
+  /** Signs out of the saved AmphionLive account from DSH Settings. */
+  async logoutFromSettings(): Promise<AmphionLiveConfigSnapshot> {
+    const {signOut} = await import('@amphionlive/core');
+    await signOut(this.userConfigFile(), this.dependencies.fetchImpl);
+    return this.getConfig();
+  }
+
+  /**
+   * `/live model [preset]` — switches the active voice frontend model via preset name or
+   * interactive picker (`userQuestions`).
+   */
+  async selectModel(agent: DshAgent, rawArgs = ''): Promise<string> {
+    if (this.voiceBusy) {
+      return this.recordingNotice(
+        agent,
+        'Stop AmphionLive voice before changing the voice model.',
+        'warning'
+      );
+    }
+    const target = rawArgs.trim();
+    if (target) {
+      const preset = findVoicePreset(target);
+      if (!preset) {
+        const names = VOICE_MODEL_PRESETS.map(item => item.id).join(', ');
+        return this.recordingNotice(
+          agent,
+          `Unknown voice model preset "${target}". Available presets: ${names}.`,
+          'warning'
+        );
+      }
+      const {snapshot, projectWarning} = await saveVoiceConfigPatch({
+        ...this.configReadOptions(),
+        patch: {preset: preset.id},
+      });
+      this.voice = undefined;
+      const text = [
+        `Voice model set to ${preset.label}. Used from the next voice session.`,
+        ...(projectWarning ? [projectWarning] : []),
+        '',
+        formatVoiceConfigSummary(snapshot),
+      ].join('\n');
+      return this.recordingNotice(agent, text, projectWarning ? 'warning' : 'info');
+    }
+
+    const current = await this.getConfig();
+    const userQuestions = this.ctx.get('userQuestions') as DshUserQuestions | undefined;
+    if (!userQuestions) {
+      return this.recordingNotice(
+        agent,
+        `${formatVoiceConfigSummary(current)}\n\nSwitch with: /live model <${VOICE_MODEL_PRESETS.map(p => p.id).join('|')}>`
+      );
+    }
+    const optionFor = (preset: (typeof VOICE_MODEL_PRESETS)[number]) =>
+      preset.id === current.preset ? `${preset.label} (current)` : preset.label;
+    const answer = await userQuestions.ask({
+      agent,
+      questions: [
+        {
+          id: 'voice-model',
+          question: 'Select voice model frontend',
+          options: VOICE_MODEL_PRESETS.map(preset => ({
+            label: optionFor(preset),
+            description: preset.description,
+          })),
+        },
+      ],
+    });
+    const pickedLabel = answer.answers.find(item => item.id === 'voice-model')?.selected[0];
+    const picked = VOICE_MODEL_PRESETS.find(preset => optionFor(preset) === pickedLabel);
+    if (!picked) return 'No voice model change made.';
+    const {snapshot, projectWarning} = await saveVoiceConfigPatch({
+      ...this.configReadOptions(),
+      patch: {preset: picked.id},
+    });
+    this.voice = undefined;
+    const text = [
+      `Voice model set to ${picked.label}. Used from the next voice session.`,
+      ...(projectWarning ? [projectWarning] : []),
+      '',
+      formatVoiceConfigSummary(snapshot),
+    ].join('\n');
+    return this.recordingNotice(agent, text, projectWarning ? 'warning' : 'info');
+  }
+
+  /**
+   * `/live config [use <preset> | reset | <field> <value>]` — inspects or updates the
+   * AmphionLive voice frontend configuration.
+   */
+  async configure(agent: DshAgent, rawArgs = ''): Promise<string> {
+    const trimmed = rawArgs.trim();
+    if (!trimmed) {
+      const snapshot = await this.getConfig();
+      const summary = formatVoiceConfigSummary(snapshot);
+      return this.recordingNotice(
+        agent,
+        `${summary}\n\nTip: use "/live model" to switch presets, "/live config <field> <value>" to edit fields, or open DSH Settings → AmphionLive.`
+      );
+    }
+
+    const parts = trimmed.split(/\s+/);
+    const first = parts[0].toLowerCase();
+    if (first === 'reset') {
+      return this.selectModel(agent, 'codex');
+    }
+    if (first === 'use' || first === 'preset' || first === 'model-preset') {
+      return this.selectModel(agent, parts.slice(1).join(' '));
+    }
+
+    const field = findEditableConfigField(parts[0]);
+    if (!field) {
+      const preset = findVoicePreset(trimmed);
+      if (preset) return this.selectModel(agent, preset.id);
+      return this.recordingNotice(
+        agent,
+        `Unknown config field "${parts[0]}". Editable fields: provider, model, voice, protocol, transport, websocketUrl, baseUrl, promptLanguage, apiKeyEnv, authHeader — or use "/live model <preset>".`,
+        'warning'
+      );
+    }
+
+    const value = parts.slice(1).join(' ').trim();
+    if (field === 'apiKey') {
+      return this.recordingNotice(
+        agent,
+        'Do not pass API keys in chat commands (they stay in session logs). Set API keys or redeem an invite code in DSH Settings → AmphionLive.',
+        'warning'
+      );
+    }
+    if (!value) {
+      const snapshot = await this.getConfig();
+      const currentValue = (snapshot as unknown as Record<string, unknown>)[field];
+      return this.recordingNotice(
+        agent,
+        `${field} = ${typeof currentValue === 'string' ? currentValue : '(default)'}\nSet with: /live config ${field} <value> (or "clear" to unset)`
+      );
+    }
+    if (this.voiceBusy) {
+      return this.recordingNotice(
+        agent,
+        'Stop AmphionLive voice before changing the voice model configuration.',
+        'warning'
+      );
+    }
+    const nextValue = value.toLowerCase() === 'clear' ? null : value;
+    const {snapshot, projectWarning} = await saveVoiceConfigPatch({
+      ...this.configReadOptions(),
+      patch: {[field]: nextValue} as AmphionLiveConfigPatch,
+    });
+    if (field === 'provider' || field === 'voice') this.voice = undefined;
+    const text = [
+      nextValue === null ? `Cleared ${field}.` : `Set ${field} = ${nextValue}.`,
+      ...(projectWarning ? [projectWarning] : []),
+      '',
+      formatVoiceConfigSummary(snapshot),
+    ].join('\n');
+    return this.recordingNotice(agent, text, projectWarning ? 'warning' : 'info');
+  }
+
   /**
    * /live login: signs this computer in to the account of the server its AmphionLive frontend
    * runs on (RFC 8628). It opens the page to approve the code and waits in the background; the
@@ -424,60 +717,20 @@ export class AmphionLiveController {
         'warning'
       );
     }
-    if (this.loginCode) {
-      return this.recordingNotice(agent, accountText('login.busy', {code: this.loginCode}));
+    if (this.loginPending) {
+      return this.recordingNotice(agent, accountText('login.busy', {code: this.loginPending.code}));
     }
-    const core = await import('@amphionlive/core');
-    const origin = core.gatewayOrigin(frontend.websocketUrl);
-    const config = this.userConfigFile();
-    const grant = await core.startDeviceLogin(origin, `DSH · ${hostname()}`);
-    const link = grant.verification_uri_complete ?? grant.verification_uri;
-    const pending = core.pendingLoginPath(config);
-    await core.writePendingLogin(pending, {
-      server: origin,
-      user_code: grant.user_code,
-      verification_uri: link,
-      client_name: 'DSH',
-      expires: Date.now() + grant.expires_in * 1000,
-      pid: process.pid,
-    });
-    if (amphionLiveEnv('AMPHIONLIVE_LOGIN_BROWSER') !== '0') openInBrowser(link);
-    this.loginCode = grant.user_code;
-    void core
-      .waitForApproval(origin, grant)
-      .then(async tokens => {
-        await core.saveAccount(core.accountPath(config), {
-          server: origin,
-          refresh_token: tokens.refresh_token,
-          ...(tokens.user ? {user: tokens.user} : {}),
-          saved: Date.now(),
-        });
-        const name = tokens.user?.display_name ?? tokens.user?.id ?? '—';
-        await this.recordingNotice(agent, accountText('login.done', {server: origin, name}));
-      })
-      .catch(async error => {
-        const code = error instanceof core.AccountError ? error.code : '';
-        await this.recordingNotice(
-          agent,
-          code === 'access_denied'
-            ? accountText('login.denied')
-            : code === 'expired_token'
-              ? accountText('login.expired', {command: '/live login'})
-              : accountText('login.failed', {reason: failureReason(error)}),
-          'warning'
-        );
-      })
-      .finally(() => {
-        this.loginCode = undefined;
-        void core.clearPendingLogin(pending);
-      });
-    return this.recordingNotice(agent, accountText('login.open', {code: grant.user_code, link}));
+    const started = await this.startDeviceLoginFlow(agent);
+    return this.recordingNotice(
+      agent,
+      accountText('login.open', {code: started.code, link: started.url})
+    );
   }
 
   /** /live logout: the server forgets this computer's sign-in and account.json goes. */
   async logout(agent: DshAgent): Promise<string> {
     const {signOut} = await import('@amphionlive/core');
-    const account = await signOut(this.userConfigFile());
+    const account = await signOut(this.userConfigFile(), this.dependencies.fetchImpl);
     return this.recordingNotice(
       agent,
       account ? accountText('logout.done', {server: account.server}) : accountText('logout.none')
@@ -597,6 +850,12 @@ export class AmphionLiveController {
             this.runtime.setPetHidden(command.action === 'pet-hide');
           else await this.setMode(owner, command.action === 'mode-pet' ? 'pet' : 'plain');
         },
+        getConfig: () => this.getConfig(),
+        saveConfig: patch => this.saveConfig(patch),
+        redeemInvite: request => this.redeemInvite(request),
+        probeServer: () => this.probeServer(),
+        startLogin: () => this.startDeviceLoginFlow(this.desktopAgent),
+        logout: () => this.logoutFromSettings(),
       },
       () => {
         if (this.desktop !== desktop) return;
@@ -842,7 +1101,11 @@ export class AmphionLiveController {
       return 'Stop AmphionLive voice before picking a voice.';
     }
     const userQuestions = this.ctx.get('userQuestions') as DshUserQuestions | undefined;
-    const voice = await selectVoice(userQuestions, agent);
+    const frontend = this.configuredFrontend();
+    const provider = frontend ? frontend.provider ?? 'openai-realtime' : 'codex';
+    const voices = voicesForFrontend(provider, frontend?.protocol);
+    const currentVoice = this.voice ?? (frontend ? frontend.voice : undefined);
+    const voice = await selectVoice(userQuestions, agent, voices, currentVoice);
     if (voice === undefined) {
       return userQuestions
         ? 'No voice selection made.'
@@ -850,6 +1113,12 @@ export class AmphionLiveController {
     }
     if (voice === null) return 'No voice selection made.';
     this.voice = voice;
+    if (frontend) {
+      await saveVoiceConfigPatch({
+        ...this.configReadOptions(),
+        patch: {voice},
+      }).catch(() => undefined);
+    }
     return this.recordingNotice(agent, `Voice set to ${voice}. Used from the next voice session.`);
   }
 

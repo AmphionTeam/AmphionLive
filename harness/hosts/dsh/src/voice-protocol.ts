@@ -112,6 +112,78 @@ export interface AmphionLiveHistoryRequest {
   readonly limit: number;
 }
 
+export type AmphionLiveVoicePresetId =
+  | 'amphionlive'
+  | 'codex'
+  | 'amphionlive-local'
+  | 'openai'
+  | 'qwen'
+  | 'azure'
+  | 'custom';
+
+export interface AmphionLiveConfigSnapshot {
+  readonly preset: AmphionLiveVoicePresetId;
+  readonly configPath: string;
+  readonly voiceActive: boolean;
+  readonly provider: string;
+  readonly model?: string;
+  readonly voice?: string;
+  readonly protocol?: string;
+  readonly transport?: string;
+  readonly websocketUrl?: string;
+  readonly baseUrl?: string;
+  readonly promptLanguage?: string;
+  readonly apiKeyEnv: string;
+  readonly authHeader?: string;
+  readonly hasApiKey: boolean;
+  readonly account: {readonly server: string; readonly displayName: string | null} | null;
+  readonly loginPending: {readonly code: string; readonly url: string} | null;
+  readonly voices: readonly string[];
+  readonly hostedAppUrl: string;
+  readonly hostedWebsocketUrl: string;
+}
+
+export interface AmphionLiveConfigPatch {
+  readonly preset?: AmphionLiveVoicePresetId;
+  readonly provider?: string | null;
+  readonly model?: string | null;
+  readonly voice?: string | null;
+  readonly protocol?: string | null;
+  readonly transport?: string | null;
+  readonly websocketUrl?: string | null;
+  readonly baseUrl?: string | null;
+  readonly promptLanguage?: string | null;
+  readonly apiKeyEnv?: string | null;
+  readonly authHeader?: string | null;
+  readonly apiKey?: string | null;
+}
+
+export interface AmphionLiveInviteRequest {
+  readonly code: string;
+  readonly displayName?: string;
+  readonly websocketUrl?: string;
+}
+
+export interface AmphionLiveInviteResult {
+  readonly server: string;
+  readonly displayName: string;
+  readonly credentialKind: 'account' | 'key';
+  readonly config: AmphionLiveConfigSnapshot;
+}
+
+export interface AmphionLiveLoginStartResult {
+  readonly server: string;
+  readonly code: string;
+  readonly url: string;
+}
+
+export interface AmphionLiveProbeResult {
+  readonly status: 'ready' | 'unauthorized' | 'unavailable' | 'unconfigured';
+  readonly latencyMs: number;
+  readonly detail: string;
+  readonly models?: readonly string[];
+}
+
 const safeSeq = z
   .number()
   .int()
@@ -382,16 +454,199 @@ const inputDescriptor = {
   result: strictCodec('boolean', () => z.boolean()),
 };
 
+const voicePresetSchema = z.enum([
+  'amphionlive',
+  'codex',
+  'amphionlive-local',
+  'openai',
+  'qwen',
+  'azure',
+  'custom',
+]);
+
+const configSnapshotSchema = z
+  .strictObject({
+    preset: voicePresetSchema,
+    configPath: z.string(),
+    voiceActive: z.boolean(),
+    provider: z.string(),
+    model: z.string().optional(),
+    voice: z.string().optional(),
+    protocol: z.string().optional(),
+    transport: z.string().optional(),
+    websocketUrl: z.string().optional(),
+    baseUrl: z.string().optional(),
+    promptLanguage: z.string().optional(),
+    apiKeyEnv: z.string(),
+    authHeader: z.string().optional(),
+    hasApiKey: z.boolean(),
+    account: z
+      .strictObject({
+        server: z.string(),
+        displayName: z.string().nullable(),
+      })
+      .nullable(),
+    loginPending: z
+      .strictObject({
+        code: z.string(),
+        url: z.string(),
+      })
+      .nullable(),
+    voices: z.array(z.string()).readonly(),
+    hostedAppUrl: z.string(),
+    hostedWebsocketUrl: z.string(),
+  })
+  .readonly();
+
+const optionalNullableString = z.string().nullable().optional();
+
+const configPatchSchema = z
+  .strictObject({
+    preset: voicePresetSchema.optional(),
+    provider: optionalNullableString,
+    model: optionalNullableString,
+    voice: optionalNullableString,
+    protocol: optionalNullableString,
+    transport: optionalNullableString,
+    websocketUrl: optionalNullableString,
+    baseUrl: optionalNullableString,
+    promptLanguage: optionalNullableString,
+    apiKeyEnv: optionalNullableString,
+    authHeader: optionalNullableString,
+    apiKey: optionalNullableString,
+  })
+  .readonly();
+
+const inviteRequestSchema = z
+  .strictObject({
+    code: z.string(),
+    displayName: z.string().optional(),
+    websocketUrl: z.string().optional(),
+  })
+  .readonly();
+
+const inviteResultSchema = z
+  .strictObject({
+    server: z.string(),
+    displayName: z.string(),
+    credentialKind: z.enum(['account', 'key']),
+    config: configSnapshotSchema,
+  })
+  .readonly();
+
+const loginStartResultSchema = z
+  .strictObject({
+    server: z.string(),
+    code: z.string(),
+    url: z.string(),
+  })
+  .readonly();
+
+const probeResultSchema = z
+  .strictObject({
+    status: z.enum(['ready', 'unauthorized', 'unavailable', 'unconfigured']),
+    latencyMs: z.number(),
+    detail: z.string(),
+    models: z.array(z.string()).readonly().optional(),
+  })
+  .readonly();
+
+const getConfigDescriptor = {
+  id: 'amphionlive-dsh#livecodeVoice/getConfig',
+  service: AMPHIONLIVE_VOICE_SERVICE,
+  namespace: AMPHIONLIVE_VOICE_SERVICE,
+  method: 'getConfig',
+  invocation: {kind: 'direct' as const},
+  parameters: [],
+  result: strictCodec('amphionlive-dsh#AmphionLiveConfigSnapshot', () => configSnapshotSchema),
+};
+
+const saveConfigDescriptor = {
+  id: 'amphionlive-dsh#livecodeVoice/saveConfig',
+  service: AMPHIONLIVE_VOICE_SERVICE,
+  namespace: AMPHIONLIVE_VOICE_SERVICE,
+  method: 'saveConfig',
+  invocation: {kind: 'direct' as const},
+  parameters: [
+    {
+      name: 'patch',
+      wire: 'patch',
+      source: 'json' as const,
+      codec: strictCodec('amphionlive-dsh#AmphionLiveConfigPatch', () => configPatchSchema),
+    },
+  ],
+  result: strictCodec('amphionlive-dsh#AmphionLiveConfigSnapshot', () => configSnapshotSchema),
+};
+
+const redeemInviteDescriptor = {
+  id: 'amphionlive-dsh#livecodeVoice/redeemInvite',
+  service: AMPHIONLIVE_VOICE_SERVICE,
+  namespace: AMPHIONLIVE_VOICE_SERVICE,
+  method: 'redeemInvite',
+  invocation: {kind: 'direct' as const},
+  parameters: [
+    {
+      name: 'request',
+      wire: 'request',
+      source: 'json' as const,
+      codec: strictCodec('amphionlive-dsh#AmphionLiveInviteRequest', () => inviteRequestSchema),
+    },
+  ],
+  result: strictCodec('amphionlive-dsh#AmphionLiveInviteResult', () => inviteResultSchema),
+};
+
+const startLoginDescriptor = {
+  id: 'amphionlive-dsh#livecodeVoice/startLogin',
+  service: AMPHIONLIVE_VOICE_SERVICE,
+  namespace: AMPHIONLIVE_VOICE_SERVICE,
+  method: 'startLogin',
+  invocation: {kind: 'direct' as const},
+  parameters: [],
+  result: strictCodec('amphionlive-dsh#AmphionLiveLoginStartResult', () => loginStartResultSchema),
+};
+
+const logoutDescriptor = {
+  id: 'amphionlive-dsh#livecodeVoice/logout',
+  service: AMPHIONLIVE_VOICE_SERVICE,
+  namespace: AMPHIONLIVE_VOICE_SERVICE,
+  method: 'logout',
+  invocation: {kind: 'direct' as const},
+  parameters: [],
+  result: strictCodec('amphionlive-dsh#AmphionLiveConfigSnapshot', () => configSnapshotSchema),
+};
+
+const probeServerDescriptor = {
+  id: 'amphionlive-dsh#livecodeVoice/probeServer',
+  service: AMPHIONLIVE_VOICE_SERVICE,
+  namespace: AMPHIONLIVE_VOICE_SERVICE,
+  method: 'probeServer',
+  invocation: {kind: 'direct' as const},
+  parameters: [],
+  result: strictCodec('amphionlive-dsh#AmphionLiveProbeResult', () => probeResultSchema),
+};
+
+const allDescriptors = [
+  watchDescriptor,
+  historyDescriptor,
+  inputDescriptor,
+  getConfigDescriptor,
+  saveConfigDescriptor,
+  redeemInviteDescriptor,
+  startLoginDescriptor,
+  logoutDescriptor,
+  probeServerDescriptor,
+];
+
 export const amphionLiveVoiceHostContribution: DshTypertContribution = {
   package: AMPHIONLIVE_VOICE_PACKAGE,
   face: 'host',
   schemas: [],
-  invocations: [watchDescriptor, historyDescriptor, inputDescriptor],
+  invocations: allDescriptors,
   model: {
     services: [
       {
-        description: 'AmphionLive voice input, state and history.',
-        summary: 'AmphionLive voice input, state and history.',
+        description: 'AmphionLive voice input, state, history and frontend configuration.',
+        summary: 'AmphionLive voice input, state, history and frontend configuration.',
         tags: [],
         key: AMPHIONLIVE_VOICE_SERVICE,
         exportName: 'AmphionLiveVoiceService',
@@ -405,8 +660,30 @@ export const amphionLiveVoiceHostContribution: DshTypertContribution = {
           {
             kind: 'method',
             name: 'history',
-            signature: '(agent, request) => AmphionLiveHistoryPage',
+            signature: '(agent, request) => Promise<AmphionLiveHistoryPage>',
           },
+          {
+            kind: 'method',
+            name: 'getConfig',
+            signature: '() => Promise<AmphionLiveConfigSnapshot>',
+          },
+          {
+            kind: 'method',
+            name: 'saveConfig',
+            signature: '(patch) => Promise<AmphionLiveConfigSnapshot>',
+          },
+          {
+            kind: 'method',
+            name: 'redeemInvite',
+            signature: '(request) => Promise<AmphionLiveInviteResult>',
+          },
+          {
+            kind: 'method',
+            name: 'startLogin',
+            signature: '() => Promise<AmphionLiveLoginStartResult>',
+          },
+          {kind: 'method', name: 'logout', signature: '() => Promise<AmphionLiveConfigSnapshot>'},
+          {kind: 'method', name: 'probeServer', signature: '() => Promise<AmphionLiveProbeResult>'},
         ],
         types: [],
       },
@@ -418,5 +695,5 @@ export const amphionLiveVoiceHostContribution: DshTypertContribution = {
 
 export const amphionLiveVoiceClientContribution: DshTypertRemoteContribution = {
   package: AMPHIONLIVE_VOICE_PACKAGE,
-  descriptors: [watchDescriptor, historyDescriptor, inputDescriptor],
+  descriptors: allDescriptors,
 };

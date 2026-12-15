@@ -40,3 +40,89 @@ it('renders the voice window in Chinese when the host passes zh-CN', async () =>
   expect(el('talk').getAttribute('aria-label')).toBe('x');
   expect(el('session').textContent).toContain('绑定会话：未命名会话');
 });
+
+it('switches voice models and redeems invite codes directly inside the voice window', async () => {
+  vi.resetModules();
+  document.documentElement.innerHTML = html.replace(/^<!doctype html>\s*<html[^>]*>/i, '').replace(/<\/html>\s*$/, '');
+  window.history.replaceState(null, '', '/pet.html?details=1&lang=zh-CN');
+  let push;
+  const initialConfig = {
+    preset: 'codex',
+    configPath: '/tmp/config.json',
+    voiceActive: false,
+    provider: 'codex',
+    apiKeyEnv: 'AMPHIONLIVE_REALTIME_API_KEY',
+    hasApiKey: false,
+    account: null,
+    loginPending: null,
+    voices: ['serena', 'vivian'],
+    hostedAppUrl: 'https://live.amphiondev.com/app/',
+    hostedWebsocketUrl: 'wss://live.amphiondev.com/v1/realtime',
+  };
+  const hostedConfig = {
+    ...initialConfig,
+    preset: 'amphionlive',
+    provider: 'amphionlive-1',
+    websocketUrl: 'wss://live.amphiondev.com/v1/realtime',
+    apiKeyEnv: 'AMPHIONLIVE_HOSTED_API_KEY',
+    hasApiKey: true,
+  };
+  const getConfig = vi.fn(async () => initialConfig);
+  const saveConfig = vi.fn(async () => hostedConfig);
+  const redeemInvite = vi.fn(async () => ({
+    server: 'https://live.amphiondev.com',
+    displayName: 'Tester',
+    credentialKind: 'key',
+    config: hostedConfig,
+  }));
+  const probeServer = vi.fn(async () => ({
+    status: 'ready',
+    latencyMs: 25,
+    detail: 'Connected to https://live.amphiondev.com',
+  }));
+  window.amphionlivePet = {
+    subscribe: callback => (push = callback),
+    history() {},
+    historyError() {},
+    loadHistory() {},
+    menu() {},
+    pointer() {},
+    command() {},
+    talk() {},
+    getConfig,
+    saveConfig,
+    redeemInvite,
+    probeServer,
+  };
+  HTMLMediaElement.prototype.play = () => Promise.resolve();
+  await import('../harness/hosts/dsh/desktop/pet.mjs');
+  push({lifecycle: 'off', selectedSessionId: 's1', sessionTitle: 'Demo', primaryLabel: '开始语音', primaryEnabled: true});
+  await vi.waitFor(() => expect(document.getElementById('model-chip').textContent).toBe('GPT Live'));
+
+  document.getElementById('model').click();
+  await vi.waitFor(() => expect(document.getElementById('model-sheet').hidden).toBe(false));
+  const hostedPreset = document.querySelector('#m-presets [data-preset="amphionlive"]');
+  hostedPreset.click();
+  expect(document.getElementById('m-ws-url').value).toBe('wss://live.amphiondev.com/v1/realtime');
+
+  document.getElementById('m-form').dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+  await vi.waitFor(() => expect(saveConfig).toHaveBeenCalledTimes(1));
+  expect(saveConfig).toHaveBeenCalledWith(expect.objectContaining({
+    preset: 'amphionlive',
+    provider: 'amphionlive-1',
+    websocketUrl: 'wss://live.amphiondev.com/v1/realtime',
+  }));
+  expect(document.getElementById('model-chip').textContent).toBe('AmphionLive-1.0');
+
+  document.getElementById('m-test').click();
+  await vi.waitFor(() => expect(probeServer).toHaveBeenCalledTimes(1));
+  expect(document.getElementById('m-probe').textContent).toContain('25 ms');
+
+  document.getElementById('m-invite-code').value = 'TEST-1234-ABCD';
+  document.getElementById('m-invite-code').dispatchEvent(new Event('input', {bubbles: true}));
+  document.getElementById('m-hosted-card').dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
+  await vi.waitFor(() => expect(redeemInvite).toHaveBeenCalledWith({
+    code: 'TEST-1234-ABCD',
+    websocketUrl: 'wss://live.amphiondev.com/v1/realtime',
+  }));
+});

@@ -1,9 +1,10 @@
 /** DSH composer voice entry, keyboard controls and trajectory integration.
  * Desktop presentation is owned exclusively by desktop/.
  */
-import type {ReactElement} from 'react';
+import {createElement, type ReactElement} from 'react';
 import {en, NS, zh} from './locales.js';
 import {MicButton, type NativePlaceholderState} from './MicButton.js';
+import {AmphionLiveSettingsSection} from './SettingsSection.js';
 import {AmphionLiveClientVoice} from './data.js';
 import {amphionLiveTrajectoryDefinition} from './trajectory.js';
 import {installVoiceStyles} from './styles.js';
@@ -50,6 +51,35 @@ interface ClientContext {
 /** Renders nothing: /live and /live-note rows stay out of the main conversation. */
 function AmphionLiveHiddenCommand(): ReactElement | null {
   return null;
+}
+
+/** 16px microphone glyph for DSH Settings navigation (`settings.section.icon`). */
+function AmphionLiveSettingsIcon(): ReactElement {
+  return createElement(
+    'svg',
+    {
+      width: 16,
+      height: 16,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      'aria-hidden': true,
+    },
+    createElement('rect', {
+      x: 9,
+      y: 2,
+      width: 6,
+      height: 12,
+      rx: 3,
+      stroke: 'currentColor',
+      strokeWidth: 2,
+    }),
+    createElement('path', {
+      d: 'M5 10a7 7 0 0 0 14 0M12 17v4',
+      stroke: 'currentColor',
+      strokeWidth: 2,
+      strokeLinecap: 'round',
+    })
+  );
 }
 
 /** Inline noninteractive placeholder for DSH 0.3's `conversation.input.placeholder` chain slot. */
@@ -208,4 +238,30 @@ export async function apply(ctx: unknown): Promise<void> {
       AmphionLiveHiddenCommand
     );
   });
+
+  if (livecodeVoice) {
+    client.slots.inject('settings.section', () =>
+      client.slots.register(
+        {
+          name: 'settings.section',
+          id: 'amphionlive',
+          order: 65,
+          label: 'AmphionLive',
+          locale: NS,
+          inject: () => ({remote: livecodeVoice}),
+        },
+        AmphionLiveSettingsSection
+      )
+    );
+    client.slots.inject('settings.section.icon', () =>
+      client.slots.register(
+        {
+          name: 'settings.section.icon',
+          id: 'amphionlive',
+          locale: NS,
+        },
+        AmphionLiveSettingsIcon
+      )
+    );
+  }
 }

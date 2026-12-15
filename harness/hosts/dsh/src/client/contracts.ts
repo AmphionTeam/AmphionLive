@@ -1,7 +1,13 @@
 /** Shared contracts for the React-free client data layer and the slot components that consume it. */
 import type {
+  AmphionLiveConfigPatch,
+  AmphionLiveConfigSnapshot,
   AmphionLiveHistoryPage,
   AmphionLiveHistoryRequest,
+  AmphionLiveInviteRequest,
+  AmphionLiveInviteResult,
+  AmphionLiveLoginStartResult,
+  AmphionLiveProbeResult,
   AmphionLiveTextInput,
   AmphionLiveVoiceFrame,
 } from '../voice-protocol.js';
@@ -36,16 +42,21 @@ export interface CommandEnvelope {
   error?: {message?: string};
 }
 
+export type RemoteResult<T> = {ok: true; value: T} | {ok: false; error: {message: string}};
+
 export interface VoiceRemote {
-  input(
-    sessionId: string,
-    input: AmphionLiveTextInput
-  ): Promise<{ok: true; value: boolean} | {ok: false; error: {message: string}}>;
+  input(sessionId: string, input: AmphionLiveTextInput): Promise<RemoteResult<boolean>>;
   watch(sessionId: string, signal: AbortSignal): AsyncIterable<AmphionLiveVoiceFrame>;
   history(
     sessionId: string,
     request: AmphionLiveHistoryRequest
   ): Promise<{ok: boolean; value?: AmphionLiveHistoryPage; error?: {message?: string}}>;
+  getConfig?(): Promise<RemoteResult<AmphionLiveConfigSnapshot>>;
+  saveConfig?(patch: AmphionLiveConfigPatch): Promise<RemoteResult<AmphionLiveConfigSnapshot>>;
+  redeemInvite?(request: AmphionLiveInviteRequest): Promise<RemoteResult<AmphionLiveInviteResult>>;
+  startLogin?(): Promise<RemoteResult<AmphionLiveLoginStartResult>>;
+  logout?(): Promise<RemoteResult<AmphionLiveConfigSnapshot>>;
+  probeServer?(): Promise<RemoteResult<AmphionLiveProbeResult>>;
 }
 
 export interface StreamItem {
