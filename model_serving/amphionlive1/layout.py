@@ -15,6 +15,10 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 CONTRACT_PATH = REPO_ROOT / 'config/frontend_contract.json'
 SR = 16000          # microphone / encoder rate
 DOTS_SR = 48000     # dots speech rate
+INVALID_TOOL_RESULT = (
+    'result failed\nThe generated tool call was invalid and was not executed. '
+    'Continue helping the user. If a tool is needed, generate a complete valid call.'
+)
 
 
 def _frontend_tools(contract: dict, *, for_context: bool = True) -> list[dict]:

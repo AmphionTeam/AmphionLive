@@ -1,6 +1,6 @@
 # AmphionLive-1.0 on Mac (Apple Silicon, MLX)
 
-Run **AmphionLive-1.0** (`1.7B`, `4B`, and `9B`) offline and locally on Apple Silicon using pure MLX.
+Run **AmphionLive-1.0** (`1.7B`, `4B`, and `9B`) offline on Apple Silicon. The speech encoder, Thinker and Talker use MLX. The native server and Mac share a CPU Silero voice detector that runs through ONNX Runtime.
 
 ## Highlights
 
@@ -46,6 +46,12 @@ For the local web preview of small models pass `--prompt-profile training` to `s
 ```bash
 bash mac/install.sh
 source mac/.venv/bin/activate
+```
+
+For an existing Mac installation, rerun the installer or add the detector to the current environment from the repository root. The Silero package includes the model weights and depends on PyTorch and torchaudio.
+
+```bash
+uv pip install --python mac/.venv/bin/python 'silero-vad==6.2.1' 'onnxruntime>=1.18'
 ```
 
 ### 2. Download an MLX Bundle
@@ -97,9 +103,21 @@ To use the official web client with the local server:
 node harness/hosts/web/serve.mjs --port 8790 --model ws://127.0.0.1:8080/ws/amphionlive
 ```
 
+### Live sessions
+
+The Mac server accepts one call at a time across `/ws/amphionlive` and `/v1/realtime`. A second call receives an error and WebSocket close code 1013. Retry after the first call ends.
+
+On `/ws/amphionlive`, send `input.text` with `role: "user"` and `respond: true` to request an answer on the next quiet turn. Omit `respond` for a context note. Keep sending microphone audio or silence to advance the model. The [frame protocol](../docs/architecture/frontends.md#the-frame-protocol) describes how the server queues task results and drops outdated progress.
+
+With no tools in the prompt, the model cannot open a tool call. If a generated call is malformed, the server reports `tool_call.rejected` with a reason and token count and feeds a failure back to the model. Rejection diagnostics omit the generated arguments.
+
+Live playback suppresses a repeated answer within the same user turn when the full text is known before the first audio patch. The transcript stays visible. The local player and clients with `playback_edits` can also discard a streamed repeat while the entire segment is still queued. Once audible, the segment plays through. The Talkers share spoken text rules for decimal amounts, prices and temperatures. Dots also expands Chinese years and classifiers.
+
 ### Diagnosing a missed interruption
 
 Add `--yield-trace /path/to/new-file.jsonl` to `mac/live.py` to record one decision per input frame. Use a new filename for each run. The trace contains timing, speech levels and reply IDs, with no audio or transcript.
+
+Check `speech_probability` for the microphone block used in the decision. Each 80 ms block needs a Silero probability of at least 0.5 and an RMS level of at least 0.01 while listening or 0.02 during playback. Each call starts with fresh detector state. Changing `--talk-over-rms` adjusts only the volume threshold.
 
 A high `yield_prob` alone cannot interrupt a reply. If `decision=speech_gate`, check the next few frames for `yield_fired`. If the interruption was missed, compare `user_run` (speech detected over playback) with `listening_run` (the same blocks evaluated at the listening threshold). Both counts stop at `min_user_speech_frames`. The 4B preset requires three qualifying 80 ms blocks.
 

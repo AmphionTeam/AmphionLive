@@ -46,10 +46,11 @@ def replay():
     engine = SimpleNamespace(thinker=stage, perception=Mock(), talker=Mock(), output_sample_rate_hz=48000)
     session = DuplexSession("test", "qa", "en", "ryan", Mock(), state, {})
 
-    def step(rms=0.0, probability=0.0, *, finish=False, queued=0.0):
+    def step(rms=0.0, probability=0.0, *, finish=False, queued=0.0, speech_p=1.0):
         engine.perception.step_block.return_value = SimpleNamespace(
-            encoder_frame=mx.zeros((1,)), block_rms=rms, is_listening_speech=rms >= LISTENING_RMS_THRESHOLD,
-            is_talking_over_speech=rms >= TALKING_OVER_RMS_THRESHOLD, total_ms=0,
+            encoder_frame=mx.zeros((1,)), block_rms=rms, speech_probability=speech_p,
+            is_listening_speech=speech_p >= 0.5 and rms >= LISTENING_RMS_THRESHOLD,
+            is_talking_over_speech=speech_p >= 0.5 and rms >= TALKING_OVER_RMS_THRESHOLD, total_ms=0,
         )
         logit = math.log(probability / (1 - probability)) if probability else -100.0
         heads.readout_yield_logits.return_value = SimpleNamespace(selected_logits=mx.array(logit), audio_history=None)
@@ -139,6 +140,18 @@ def test_calibration_changes_only_talk_over_detection(replay):
     assert not any(state.block_listening) and all(state.block_talking_over)
     assert rows[-1]["user_run"] == 3
     assert not any(row["yield_fired"] for row in rows)
+
+
+def test_lowering_mic_floor_still_requires_silero_and_trace_uses_aligned_block(replay):
+    state, step = replay
+    state.talk_over_rms_threshold = 0.005
+    assert step(0.05, speech_p=0.0)["speech_probability"] is None
+    assert step(0.05, speech_p=0.4)["speech_probability"] == 0.0
+    step(0.05, speech_p=0.49)
+    peak = step(0.05, 0.945, speech_p=0.0)
+    assert peak["speech_probability"] == 0.49 and peak["decision"] == "speech_gate"
+    assert not any(state.block_talking_over) and not any(state.block_listening)
+    assert not peak["yield_fired"]
 
 
 def test_confirmed_speech_fires_after_raw_peak_falls(replay):

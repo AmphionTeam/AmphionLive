@@ -19,12 +19,22 @@ import mlx.core as mx
 import mlx.nn as nn
 import numpy as np
 
+from .native_prompts import speech
 from .spec import FRAME_SAMPLES, INPUT_SAMPLE_RATE_HZ
 
 MEL_OVERLAP_FRAMES = 4
 LOG_ZERO_GUARD_VALUE = 2.0**-24
-LISTENING_RMS_THRESHOLD = 0.01
-TALKING_OVER_RMS_THRESHOLD = 0.02
+LISTENING_RMS_THRESHOLD = speech.LISTENING_RMS
+TALKING_OVER_RMS_THRESHOLD = speech.TALKING_OVER_RMS
+
+
+def _speech_detector() -> speech.SpeechBlocks:
+    try:
+        return speech.SpeechBlocks()
+    except ImportError as exc:
+        raise RuntimeError(
+            "Silero speech detection needs the Mac audio dependencies. Run bash mac/install.sh to update them."
+        ) from exc
 
 
 def _slaney_mel_filterbank(
@@ -685,6 +695,7 @@ class PerceptionFrameResult:
     encoder_frame: mx.array | None  # [1024] float32 or None while priming/buffering
     frame_index: int  # -1 if no frame emitted
     block_rms: float
+    speech_probability: float
     is_listening_speech: bool
     is_talking_over_speech: bool
     mel_ms: float = 0.0
@@ -702,6 +713,8 @@ class PerceptionSession:
     mel_used_frames: int
     ready_frames: deque[mx.array] = field(default_factory=deque)
     emitted_frame_count: int = 0
+    # Share only the ONNX model. Window tails and recurrent state belong to the call.
+    detector: speech.SpeechBlocks = field(default_factory=_speech_detector)
 
     @property
     def total_samples(self) -> int:
@@ -853,9 +866,9 @@ class MLXPerceptionStage:
         if block.shape[0] != FRAME_SAMPLES:
             raise ValueError(f"Expected {FRAME_SAMPLES} samples (80 ms), got {block.shape[0]}")
 
-        block_rms = float(np.sqrt(np.mean(block * block)))
-        is_listening = block_rms >= LISTENING_RMS_THRESHOLD
-        is_talking_over = block_rms >= TALKING_OVER_RMS_THRESHOLD
+        # Exactly one 80 ms input block. The encoder's silence prime and
+        # alignment padding must never advance the microphone detector.
+        [(probability, block_rms)] = session.detector.push(block)
 
         session.audio_buffer = np.concatenate([session.audio_buffer, block])
         mel_ms = 0.0
@@ -923,8 +936,9 @@ class MLXPerceptionStage:
             encoder_frame=frame,
             frame_index=frame_idx,
             block_rms=block_rms,
-            is_listening_speech=is_listening,
-            is_talking_over_speech=is_talking_over,
+            speech_probability=probability,
+            is_listening_speech=speech.listening(probability, block_rms),
+            is_talking_over_speech=speech.talking_over(probability, block_rms),
             mel_ms=mel_ms,
             conformer_ms=conformer_ms,
             total_ms=total_ms,

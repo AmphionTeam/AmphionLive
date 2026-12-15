@@ -14,7 +14,7 @@ import mlx.core as mx
 import numpy as np
 import soundfile as sf
 
-from .native_prompts import finish_samples, spoken_units
+from .native_prompts import finish_samples, repeat_forms, spoken_units
 from .perception import MLXPerceptionStage, PerceptionFrameResult, PerceptionSession
 from .spec import (
     DEFAULT_VOICE,
@@ -39,7 +39,8 @@ from .talker import (
     TalkerStepOutput,
     resample_audio_np,
 )
-from .thinker import MLXThinkerStage, ParsedToolCall, ThinkerFrameResult, ThinkerSessionState
+from .thinker import MLXThinkerStage, ParsedToolCall, RejectedToolCall, ThinkerFrameResult, ThinkerSessionState
+from amphionlive1.tool_turn import SpokenTurns
 
 logger = logging.getLogger(__name__)
 
@@ -70,7 +71,11 @@ class DuplexFrameOutput:
     yield_fired: bool = False
     yield_prob: float = 0.0
     tool_calls: list[ParsedToolCall] = field(default_factory=list)
+    tool_rejection: RejectedToolCall | None = None
     pcm_patches: list[bytes] = field(default_factory=list)
+    audio_reply_id: int | None = None
+    retract_audio_id: int | None = None
+    audio_suppressed: bool = False
     # Diagnostics only. These chunks have already reached the live player.
     streamed_bytes: int = 0
     streamed_patches: int = 0
@@ -95,6 +100,91 @@ class DuplexFrameOutput:
 
 
 @dataclass
+class _SpokenReply:
+    turn: int
+    text: str = ""
+    complete: bool = False
+    muted: bool | None = None  # Decided at the first patch. Never cut a streaming prefix.
+    candidates: tuple[str, ...] = ()
+
+
+@dataclass
+class _PlaybackHistory:
+    """Only a fully spoken reply can suppress its immediate successor in the same user turn."""
+
+    turn: int = 0
+    typed_turn: int = 0
+    last_start: int | None = None
+    voiced: int = 0
+    last_turn: int | None = None
+    forms: tuple[str, ...] = ()
+    # Dots can still be finishing a reply whose successor has already started.
+    replies: dict[int, _SpokenReply] = field(default_factory=dict)
+
+    def observe(self, frame: ThinkerFrameResult, typed_turn: int, voiced: bool) -> int | None:
+        if frame.yield_fired or frame.eos:
+            self.replies.clear()
+            self.forms = ()
+            return None
+        self.voiced += int(voiced)
+        if frame.previous_reply_finished:
+            old = self.replies.get(frame.previous_reply_id)
+            if old is not None:
+                old.text = frame.previous_reply_text or old.text
+                old.complete = True
+        rid = frame.reply_id
+        if rid is None:
+            return None
+        if frame.reply_started:
+            # Same 30 s horizon and three speech blocks as the native batched player.
+            if (self.last_start is None or frame.frame_index - self.last_start > 375
+                    or self.voiced >= 3 or self.typed_turn != typed_turn):
+                self.turn = rid
+            self.typed_turn = typed_turn
+            self.last_start = frame.frame_index
+            self.voiced = 0
+            self.replies[rid] = _SpokenReply(self.turn)
+        reply = self.replies.get(rid)
+        if reply is not None:
+            reply.text = frame.reply_text or (reply.text + frame.reply_text_delta)
+            if frame.reply_finished:
+                if frame.reply_done_reason != "eos" or not reply.text.strip():
+                    self.replies.pop(rid)
+                    return None
+                reply.complete = True
+                if reply.text.strip() in reply.candidates:
+                    # The player alone knows whether the first sound has played.
+                    reply.candidates = ()
+                    return rid
+        return None
+
+    def filter_audio(self, output: TalkerStepOutput) -> bool:
+        """Keep the synthesis clock and transcript, suppressing only a known duplicate's PCM."""
+        rid = output.audio_reply_id
+        if rid is None or rid not in self.replies:
+            return False
+        reply = self.replies[rid]
+        if output.pcm_patches and reply.muted is None:
+            # Audio is ordered. Discard metadata for replaced or empty answers.
+            self.replies = {k: r for k, r in self.replies.items() if k >= rid}
+            candidates = self.forms if reply.turn == self.last_turn else ()
+            reply.muted = reply.complete and reply.text.strip() in candidates
+            if not reply.muted:
+                if not reply.complete:
+                    reply.candidates = candidates
+                self.forms = ()
+        if reply.muted:
+            output.pcm_patches.clear()
+        if output.reply_done_reason:
+            self.replies.pop(rid)
+            if (output.reply_done_reason == "eos" and output.spoken_text and reply.complete
+                    and reply.text.strip() and reply.muted is False):
+                self.last_turn = reply.turn
+                self.forms = repeat_forms(reply.text)
+        return bool(reply.muted)
+
+
+@dataclass
 class DuplexSession:
     """Per-conversation state spanning Perception, Thinker, and Talker."""
 
@@ -106,13 +196,18 @@ class DuplexSession:
     thinker: ThinkerSessionState
     talker: dict[str, Any] | None
     frame_counter: int = 0
+    spoken_turns: SpokenTurns = field(default_factory=SpokenTurns)
+    typed_turn: int = 0
+    on_input: Callable[[DuplexSession, PerceptionFrameResult], None] | None = None
     draining_reply_id: int | None = None
     audio_reply_id: int | None = None
     audio_samples: int = 0
     finish_samples: int = 0
     # Set only for a live player. Offline rendering follows the input clock.
     on_audio: Callable[[bytes], None] | None = None
+    drops_superseded_audio: bool = False
     audio_until: float = 0.0
+    playback_history: _PlaybackHistory = field(default_factory=_PlaybackHistory)
 
     def catch_up_reply(self) -> int | None:
         """Only advance an existing reply when its estimated playback lead is low."""
@@ -228,11 +323,13 @@ class AmphionLiveMLXEngine:
         without_tools: list[str] | None = None,
         decode_overrides: Mapping[str, Any] | None = None,
         on_audio: Callable[[bytes], None] | None = None,
+        on_input: Callable[[DuplexSession, PerceptionFrameResult], None] | None = None,
     ) -> DuplexSession:
         resolved_voice = voice or self.default_voice
         return DuplexSession(
             session_id=session_id,
             on_audio=on_audio,
+            on_input=on_input,
             mode=mode,
             language=language,
             voice=resolved_voice,
@@ -251,8 +348,11 @@ class AmphionLiveMLXEngine:
             talker=self.talker.new_session(resolved_voice) if self.talker is not None else None,
         )
 
-    def queue_text_insert(self, session: DuplexSession, role: str, text: str) -> None:
+    def queue_text_insert(self, session: DuplexSession, role: str, text: str, *, respond: bool = False) -> None:
         self.thinker.queue_insert(session.thinker, role, text)
+        if role == "user" and respond:
+            session.typed_turn += 1
+            session.thinker.typed_reply_pending = True
 
     def step_pcm16_frame(
         self,
@@ -291,6 +391,7 @@ class AmphionLiveMLXEngine:
         """Advance one 80 ms frame. Players with queue feedback can extend the interruption window."""
         t0 = time.perf_counter()
 
+        speech_probability = None
         if pcm_f32 is not None and pcm_f32.size > 0:
             if pcm_f32.size < FRAME_SAMPLES:
                 pcm_f32 = np.pad(pcm_f32, (0, FRAME_SAMPLES - pcm_f32.size))
@@ -299,9 +400,19 @@ class AmphionLiveMLXEngine:
             )
             enc_frame = p_res.encoder_frame
             block_rms = p_res.block_rms
+            speech_probability = p_res.speech_probability
             is_listening = p_res.is_listening_speech
             is_talking_over = p_res.is_talking_over_speech
             p_ms = p_res.total_ms
+            # Account for the current microphone block before deciding whether
+            # a pending result still belongs to the spoken turn.
+            session.spoken_turns.observe(
+                [(p_res.speech_probability, block_rms)],
+                session.frame_counter + self.thinker.spec.user_frame_lag,
+                session.thinker.active_reply is not None,
+            )
+            if session.on_input is not None:
+                session.on_input(session, p_res)
         else:
             enc_frame = None
             block_rms = 0.0
@@ -324,21 +435,27 @@ class AmphionLiveMLXEngine:
         early: TalkerStepOutput | None = None
         wait_for_text = False
         streamed_bytes = streamed_patches = 0
+        # The socket can detach its callback while this worker finishes a frame.
+        on_audio = session.on_audio
+        history = session.playback_history if has_talker and on_audio is not None else None
+        was_speaking = session.thinker.active_reply is not None
+        muted = False
+        retract_audio_id = None
 
         def stream(patch: TalkerStepOutput) -> None:
             nonlocal streamed_bytes, streamed_patches
-            assert session.on_audio is not None
+            assert on_audio is not None
             for chunk in patch.pcm_patches:
-                session.on_audio(chunk)
+                on_audio(chunk)
                 streamed_bytes += len(chunk)
                 streamed_patches += 1
             patch.pcm_patches = []
 
         def play_during_tool(frame: ThinkerFrameResult, limit: int = 6) -> None:
-            nonlocal early, wait_for_text
+            nonlocal early, wait_for_text, muted
             if wait_for_text or (early is not None and early.reply_done_reason):
                 return
-            assert self.talker is not None and session.talker is not None and session.on_audio is not None
+            assert self.talker is not None and session.talker is not None and on_audio is not None
             # Recheck the lead after every patch. Even if synthesis cannot
             # keep up, yield to the tool after at most 960 ms of speech.
             for _ in range(limit):
@@ -349,6 +466,8 @@ class AmphionLiveMLXEngine:
                 patch = self.talker.step_frame(
                     session.talker, TalkerFrameInput(frame_index=frame.frame_index, catch_up_reply=rid)
                 )
+                if history is not None:
+                    muted = history.filter_audio(patch)
                 if early is None:
                     early = TalkerStepOutput()
                 early.total_ms += patch.total_ms
@@ -371,15 +490,39 @@ class AmphionLiveMLXEngine:
             session.thinker,
             enc_frame,
             block_rms=block_rms,
+            speech_probability=speech_probability,
             is_listening_speech=is_listening,
             is_talking_over_speech=is_talking_over,
             has_talker=has_talker,
             eos=eos,
-            on_tool_wait=play_during_tool if has_talker and session.on_audio is not None and not eos else None,
+            on_tool_wait=play_during_tool if has_talker and on_audio is not None and not eos else None,
         )
 
         thinker_ms = th_res.total_ms - (early.total_ms if early else 0.0)
-        if early is not None:
+        if history is not None:
+            if (session.drops_superseded_audio and session.draining_reply_id is not None
+                    and th_res.previous_reply_done_reason == "next_reply"):
+                # The local player may discard an unacknowledged ending at replacement.
+                history.forms = ()
+            block = th_res.frame_index - self.thinker.spec.user_frame_lag
+            voiced = session.thinker.frame_index > th_res.frame_index and session.thinker.is_speech_at(
+                block, over_reply=was_speaking,
+            )
+            retract_audio_id = history.observe(th_res, session.typed_turn, voiced)
+        if has_talker and th_res.reply_done_reason == "tool_rejected":
+            # Dots may still be speaking an earlier, valid turn. Only discard
+            # synthesis belonging to the rejected message.
+            assert self.talker is not None and session.talker is not None
+            if "waiting_replies" in session.talker:
+                waiting = session.talker["waiting_replies"]
+                waiting[:] = [q for q in waiting if q.reply_id != th_res.reply_id]
+                turn = session.talker["active_turn"]
+                if turn is not None and turn.reply_id == th_res.reply_id:
+                    session.talker["active_turn"] = None
+            elif session.talker.get("active_reply_id") == th_res.reply_id:
+                session.talker = self.talker.new_session(session.voice)
+            tk_res = early or TalkerStepOutput()
+        elif early is not None:
             # The player already received these samples. Process EOS below,
             # exactly once, after the tool has finished.
             tk_res = early
@@ -406,6 +549,8 @@ class AmphionLiveMLXEngine:
                 yield_prob=th_res.yield_prob,
             )
             tk_res: TalkerStepOutput = self.talker.step_frame(session.talker, tk_in)
+            if history is not None:
+                muted = history.filter_audio(tk_res)
         else:
             tk_res = TalkerStepOutput()
 
@@ -427,7 +572,7 @@ class AmphionLiveMLXEngine:
                 out_reply_done_reason = None
             if playback_pending is not None and (th_res.reply_started or th_res.yield_fired):
                 session.draining_reply_id = None
-            if early is None and (playback_pending is not None or session.on_audio is not None):
+            if early is None and (playback_pending is not None or on_audio is not None):
                 if tk_res.pcm_patches or tk_res.reply_done_reason == "eos":
                     session.count_playback(tk_res, self.output_sample_rate_hz)
                 # A delegation header may take several model steps before the
@@ -450,7 +595,8 @@ class AmphionLiveMLXEngine:
                 # The last patch is queued *after* this step. Keep a text-finished reply
                 # interruptible until the live player reports that its PCM has drained.
                 if (
-                    playback_pending is not None and not eos and (playback_pending or streamed_bytes or any(tk_res.pcm_patches))
+                    playback_pending is not None and not eos and not muted
+                    and (playback_pending or streamed_bytes or any(tk_res.pcm_patches))
                     and active is not None and active.text_finished
                 ):
                     session.draining_reply_id = active.reply_id
@@ -496,7 +642,11 @@ class AmphionLiveMLXEngine:
             yield_fired=th_res.yield_fired,
             yield_prob=th_res.yield_prob,
             tool_calls=th_res.tool_calls,
+            tool_rejection=th_res.tool_rejection,
             pcm_patches=tk_res.pcm_patches,
+            audio_reply_id=tk_res.audio_reply_id,
+            retract_audio_id=retract_audio_id,
+            audio_suppressed=muted and out_reply_finished and tk_res.audio_reply_id == out_reply_id,
             streamed_bytes=streamed_bytes,
             streamed_patches=streamed_patches,
             output_sample_rate_hz=self.output_sample_rate_hz,
@@ -613,6 +763,8 @@ class AmphionLiveMLXEngine:
                     }
                 )
                 active_reply_start_frame = None
+            if out.tool_rejection is not None:
+                events.append(out.tool_rejection.event(out.frame_index))
             if out.dots_llm_ms > 0.0 or out.dit_ode_ms > 0.0 or out.vocoder_ms > 0.0 or out.pcm_patches:
                 total_talker_compute_s += out.talker_ms / 1000.0
             if out.pcm_patches:

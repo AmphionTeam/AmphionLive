@@ -1,6 +1,6 @@
 """Local offline full-duplex WebSocket server for AmphionLive-1.0 MLX.
 
-Supports BOTH protocols simultaneously on one local FastAPI/uvicorn process:
+One call at a time across both protocols on one local FastAPI/uvicorn process:
   1. `/ws/amphionlive` : Exact AmphionLive frontend binary/JSON WebSocket protocol
      (session.start -> session.ready, binary 16 kHz PCM16 frames, input.text, session.end
       -> reply.started, reply.text, binary 48 kHz PCM16 patches, tool_call, yield, reply.done, stats)
@@ -25,13 +25,18 @@ import uuid
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any
+from threading import Event
+from typing import Any, NamedTuple
 
 import uvicorn
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from starlette.websockets import WebSocketState
 
 from .engine import AmphionLiveMLXEngine, DuplexFrameOutput, DuplexSession, TalkerBackendKind
+from .perception import PerceptionFrameResult
+from .thinker import DEFAULT_FORCE_REPLY_AFTER_S, DEFAULT_FORCE_RESULT_AFTER_S
+from amphionlive1.tool_hold import ToolHold, agent_event
+from amphionlive1.tool_turn import deferred_result, tool_origin
 from .spec import (
     DEFAULT_VOICE,
     FRAME_DURATION_MS,
@@ -48,6 +53,65 @@ logger = logging.getLogger(__name__)
 FRAME_BYTES = FRAME_SAMPLES * PCM16_BYTES_PER_SAMPLE
 STATS_INTERVAL_FRAMES = 25
 PLAYBACK_TIMEOUT_S = 30.0
+
+
+class _Insert(NamedTuple):
+    role: str
+    text: str
+    origin: int | None
+    respond: bool
+    cancelled: Event | None
+
+
+class _SessionInputs:
+    """Read text once, after the next block's speech decision but before decoding it."""
+
+    def __init__(self, engine: AmphionLiveMLXEngine, decode: dict[str, Any]):
+        self.engine = engine
+        wait = (float(decode.get("force_reply_after", DEFAULT_FORCE_REPLY_AFTER_S))
+                + float(decode.get("force_result_after", DEFAULT_FORCE_RESULT_AFTER_S)))
+        self.hold = ToolHold(until_answered=True, answer_wait_s=wait if wait > 0 else 3.1)
+        self.pending: list[_Insert] = []
+        self.events: list[dict[str, Any]] = []
+
+    def enqueue(self, msg: dict[str, Any]) -> None:
+        role = "tool" if msg.get("role") == "tool" else "user"
+        text = str(msg.get("text") or "")
+        if not text:
+            return
+        origin = tool_origin(msg)
+        accepted, cancelled = self.hold.accept_agent_event(agent_event(msg))
+        if not accepted:
+            return
+        if role == "user":
+            self.hold.user_turn(time.monotonic())
+        self.pending.append(_Insert(role, text, origin, role == "user" and msg.get("respond") is True, cancelled))
+
+    def before_frame(self, session: DuplexSession, block: PerceptionFrameResult) -> None:
+        # The socket awaits this worker before receiving another packet. Use
+        # the same Silero observation as the Thinker, including the echo floor.
+        now = time.monotonic()
+        voiced = block.is_talking_over_speech if self.hold.reply_active else block.is_listening_speech
+        self.hold.audio_block(voiced, FRAME_DURATION_MS / 1000, now)
+        if block.encoder_frame is None or not (self.pending or self.hold.held):
+            return
+        ready = []
+        for item in self.pending:
+            if item.role == "tool" and self.hold.offer(item, now, item.cancelled):
+                continue
+            ready.append(item)
+        self.pending.clear()
+        ready.extend(self.hold.release(now))
+        self.events.extend(self.hold.events())
+        frame = session.thinker.frame_index
+        for item in ready:
+            if item.cancelled is not None and item.cancelled.is_set():
+                self.events.append(deferred_result(item.origin, frame, "agent_progress_superseded"))
+            elif session.spoken_turns.supersedes(item.origin):
+                self.events.append(deferred_result(item.origin, frame))
+            else:
+                self.engine.queue_text_insert(session, item.role, item.text, respond=item.respond)
+                self.events.append({"type": "input.read", "role": item.role, "frame": frame})
 
 
 def _percentile(samples: deque[float], q: float) -> float:
@@ -89,6 +153,10 @@ def _wire_messages_for_frame(
         state["active_text"] += out.text_delta
         events.append({"type": "reply.text", "frame": out.frame_index, "delta": out.text_delta})
 
+    if (out.retract_audio_id is not None and state.get("playback_edits")
+            and state.get("last_audio_id") == out.retract_audio_id):
+        events.append({"type": "audio.retract", "id": str(out.retract_audio_id)})
+
     for tc in out.tool_calls:
         events.append({"type": "tool_call", "frame": out.frame_index, **tc.to_payload_dict()})
 
@@ -112,11 +180,14 @@ def _wire_messages_for_frame(
                 "frame": out.frame_index,
                 "reason": out.reply_done_reason or "eos",
                 "text": out.reply_text or state["active_text"],
+                **({"audio_suppressed": "repeat"} if out.audio_suppressed else {}),
             }
         )
         state["is_speaking"] = False
         state["active_text"] = ""
 
+    if out.tool_rejection is not None:
+        events.append(out.tool_rejection.event(out.frame_index))
     return events, patches
 
 
@@ -140,6 +211,16 @@ def create_app(
     async def send_json(ws: WebSocket, payload: dict[str, Any]) -> None:
         if ws.application_state == WebSocketState.CONNECTED:
             await ws.send_text(json.dumps(payload, ensure_ascii=False))
+
+    async def admit(ws: WebSocket, sid: str, meta: dict[str, Any]) -> bool:
+        # A per-frame GPU lock cannot isolate the shared streaming decoder.
+        # Claim the slot without yielding to another connection.
+        if not active_sessions:
+            active_sessions[sid] = meta
+            return True
+        await send_json(ws, {"type": "error", "message": "another session is running"})
+        await ws.close(code=1013)
+        return False
 
     @app.get("/healthz")
     async def healthz() -> dict[str, Any]:
@@ -170,7 +251,7 @@ def create_app(
             "frame_count": 0,
             "latencies": deque(maxlen=256),
         }
-        active_sessions[sid] = s_meta
+        session = None
         try:
             opening = await websocket.receive()
             if opening["type"] == "websocket.disconnect":
@@ -184,6 +265,8 @@ def create_app(
             if msg.get("type") != "session.start":
                 await send_json(websocket, {"type": "error", "message": "expected session.start"})
                 await websocket.close()
+                return
+            if not await admit(websocket, sid, s_meta):
                 return
 
             mode: SessionMode = "delegation" if msg.get("mode") == "delegation" else "qa"
@@ -211,13 +294,22 @@ def create_app(
             )
 
             loop = asyncio.get_running_loop()
-            streaming: asyncio.Queue[bytes | None] = asyncio.Queue()
+            s_meta["playback_edits"] = msg.get("playback_edits") is True
+            streaming: asyncio.Queue[tuple[int | None, bytes] | None] = asyncio.Queue()
+
+            async def send_patch(rid: int | None, patch: bytes) -> None:
+                if s_meta["playback_edits"] and rid is not None and s_meta.get("last_audio_id") != rid:
+                    s_meta["last_audio_id"] = rid
+                    await send_json(websocket, {"type": "audio.segment", "id": str(rid)})
+                await websocket.send_bytes(patch)
 
             def send_during_tool(patch: bytes) -> None:
                 # Keep network backpressure off the shared Metal worker.
-                loop.call_soon_threadsafe(streaming.put_nowait, patch)
+                rid = session.audio_reply_id if s_meta["playback_edits"] else None
+                loop.call_soon_threadsafe(streaming.put_nowait, (rid, patch))
 
-            session: DuplexSession = await run_gpu(
+            inputs = _SessionInputs(engine, decode_overrides)
+            session = await run_gpu(
                 engine.open_session,
                 sid,
                 mode=mode,
@@ -231,6 +323,7 @@ def create_app(
                 without_tools=msg.get("without_tools"),
                 decode_overrides=decode_overrides,
                 on_audio=send_during_tool,
+                on_input=inputs.before_frame,
             )
 
             await send_json(
@@ -242,6 +335,7 @@ def create_app(
                     "input_sample_rate": INPUT_SAMPLE_RATE_HZ,
                     "output_sample_rate": engine.output_sample_rate_hz,
                     "frame_ms": FRAME_DURATION_MS,
+                    "agent_event_queue": True,
                     "voice": voice,
                     "model": engine.model_dir.name,
                     "idle_pause": False,
@@ -273,8 +367,8 @@ def create_app(
             async def live_frame(pcm: bytes) -> DuplexFrameOutput:
                 task = asyncio.create_task(compute_frame(pcm))
                 try:
-                    while (patch := await streaming.get()) is not None:
-                        await websocket.send_bytes(patch)
+                    while (item := await streaming.get()) is not None:
+                        await send_patch(*item)
                     return await task
                 finally:
                     if not task.done():
@@ -292,6 +386,7 @@ def create_app(
                     done = DuplexFrameOutput(frame_index=session.frame_counter, reply_id=rid,
                                              reply_finished=True, reply_done_reason="eos", reply_text=text)
                     for event in _wire_messages_for_frame(done, s_meta)[0]:
+                        inputs.hold.observe(event, time.monotonic())
                         await send_json(websocket, event)
 
             pcm_buf = bytearray()
@@ -319,6 +414,9 @@ def create_app(
                         s_meta["latencies"].append(out.total_ms)
                         recent_frame_ms.append(out.total_ms)
                         events, patches = _wire_messages_for_frame(out, s_meta)
+                        if inputs.events:
+                            events[:0] = inputs.events
+                            inputs.events.clear()
                         if out.yield_fired and waiting_id is not None and out.reply_id == waiting_id:
                             for event in events:
                                 if event["type"] == "yield":
@@ -327,6 +425,7 @@ def create_app(
                             waiting_id = None
                             sent_audio = False
                         for ev in events:
+                            inputs.hold.observe(ev, time.monotonic())
                             et = ev.get("type")
                             if et in ("reply.started", "reply.done", "yield", "tool_call"):
                                 # A memory call contains the saved note in both arguments and raw XML.
@@ -360,7 +459,7 @@ def create_app(
                             )
                         for patch in patches:
                             if websocket.application_state == WebSocketState.CONNECTED:
-                                await websocket.send_bytes(patch)
+                                await send_patch(out.audio_reply_id, patch)
                         if feedback:
                             sent_audio = sent_audio or out.streamed_patches > 0 or any(patches)
                             if session.draining_reply_id is not None and waiting_id is None:
@@ -389,8 +488,10 @@ def create_app(
                     cmsg = json.loads(txt)
                     ctype = cmsg.get("type")
                     if ctype == "input.text":
-                        role = "tool" if cmsg.get("role") == "tool" else "user"
-                        engine.queue_text_insert(session, role, str(cmsg.get("text") or ""))
+                        try:
+                            inputs.enqueue(cmsg)
+                        except ValueError as error:
+                            await send_json(websocket, {"type": "error", "message": str(error)})
                     elif ctype == "playback.drained":
                         if waiting_id is not None and cmsg.get("id") == str(waiting_id):
                             await release_playback()
@@ -404,7 +505,7 @@ def create_app(
                             await send_json(websocket, ev)
                         for patch in patches:
                             if websocket.application_state == WebSocketState.CONNECTED:
-                                await websocket.send_bytes(patch)
+                                await send_patch(out.audio_reply_id, patch)
                         break
                     else:
                         await send_json(websocket, {"type": "error", "message": f"unknown type {ctype!r}"})
@@ -414,6 +515,9 @@ def create_app(
             logger.exception("WS %s failed", sid)
             await send_json(websocket, {"type": "error", "message": str(exc)})
         finally:
+            if session is not None:
+                # Break the session -> audio callback -> session reference cycle.
+                session.on_audio = None
             active_sessions.pop(sid, None)
 
     @app.websocket("/v1/realtime")
@@ -422,7 +526,8 @@ def create_app(
         await websocket.accept()
         sid = f"mlx-rt-{uuid.uuid4().hex[:12]}"
         s_meta: dict[str, Any] = {"is_speaking": False, "active_text": "", "resp_id": None}
-        active_sessions[sid] = s_meta
+        if not await admit(websocket, sid, s_meta):
+            return
         try:
             session = await run_gpu(engine.open_session, sid)
             await send_json(

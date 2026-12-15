@@ -60,6 +60,7 @@ fi
   "mlx>=0.29" "mlx-lm>=0.28" "mlx-audio>=0.2" \
   "misaki[en]" num2words spacy socksio \
   safetensors numpy scipy soundfile sounddevice librosa \
+  "silero-vad==6.2.1" "onnxruntime>=1.18" \
   fastapi "uvicorn[standard]" websockets livekit \
   "transformers>=4.57" huggingface_hub pytest
 

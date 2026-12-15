@@ -17,10 +17,10 @@ MAC_DIR = Path(__file__).resolve().parents[1]
 if str(MAC_DIR) not in sys.path:
     sys.path.insert(0, str(MAC_DIR))
 
-from amphionlive_mlx.engine import AmphionLiveMLXEngine, DuplexFrameOutput
-from amphionlive_mlx.server import create_app
-from amphionlive_mlx.spec import DEFAULT_VOICE, FRAME_SAMPLES, OUTPUT_SAMPLE_RATE_HZ
-from amphionlive_mlx.thinker import ParsedToolCall
+from amphionlive_mlx.engine import AmphionLiveMLXEngine, DuplexFrameOutput, DuplexSession
+from amphionlive_mlx.server import _SessionInputs, create_app
+from amphionlive_mlx.spec import DEFAULT_VOICE, FRAME_SAMPLES, OUTPUT_SAMPLE_RATE_HZ, DECODE_PRESET_V4_1
+from amphionlive_mlx.thinker import ParsedToolCall, ThinkerFrameResult, ThinkerSessionState
 
 
 class _StubEngine:
@@ -32,18 +32,27 @@ class _StubEngine:
         self.voices = ("serena", "ryan")
         self.queued_inserts: list[tuple[str, str]] = []
 
-    def open_session(self, session_id: str, **_kwargs: Any) -> dict[str, Any]:
-        return {"id": session_id, "step": 0}
+    def open_session(self, session_id: str, **kwargs: Any) -> DuplexSession:
+        state = ThinkerSessionState(mode="delegation", decode_preset=DECODE_PRESET_V4_1,
+                                    system_ids=[], prev_token_id=0, kv_cache=[])
+        return DuplexSession(session_id, "delegation", "en", "ryan", None, state, None,
+                             on_input=kwargs.get("on_input"))
 
-    def queue_text_insert(self, _session: dict[str, Any], role: str, text: str) -> None:
-        self.queued_inserts.append((role, text))
+    queue_text_insert = AmphionLiveMLXEngine.queue_text_insert
+
+    @property
+    def thinker(self):
+        return SimpleNamespace(queue_insert=lambda state, role, text: self.queued_inserts.append((role, text)))
 
     def step_pcm16_frame(
-        self, session: dict[str, Any], _pcm16_bytes: bytes, *, eos: bool = False, playback_pending=None
+        self, session: DuplexSession, _pcm16_bytes: bytes, *, eos: bool = False, playback_pending=None
     ) -> DuplexFrameOutput:
         assert playback_pending is None
-        fi = session["step"]
-        session["step"] += 1
+        fi = session.thinker.frame_index
+        if session.on_input and not eos:
+            session.on_input(session, SimpleNamespace(encoder_frame=fi, is_listening_speech=False,
+                                                      is_talking_over_speech=False))
+        session.thinker.frame_index += 1
         if fi == 0:
             return DuplexFrameOutput(
                 frame_index=fi,
@@ -88,6 +97,26 @@ class _StubEngine:
         return DuplexFrameOutput(frame_index=fi, eos=eos, total_ms=8.0)
 
 
+@pytest.mark.parametrize("first", ["/ws/amphionlive", "/v1/realtime"])
+@pytest.mark.parametrize("second", ["/ws/amphionlive", "/v1/realtime"])
+def test_decoder_has_one_slot_across_protocols_and_releases_on_disconnect(first, second):
+    def open_call(ws, path):
+        if path == "/ws/amphionlive":
+            ws.send_json({"type": "session.start"})
+        return ws.receive_json()
+
+    with TestClient(create_app(_StubEngine())) as client:
+        with client.websocket_connect(first) as active:
+            assert open_call(active, first)["type"] in ("session.ready", "session.created")
+            with client.websocket_connect(second) as other:
+                assert open_call(other, second) == {"type": "error", "message": "another session is running"}
+                assert other.receive()["code"] == 1013
+            assert client.get("/status").json()["active_sessions"] == 1
+        assert client.get("/status").json()["active_sessions"] == 0
+        with client.websocket_connect(second) as next_call:
+            assert open_call(next_call, second)["type"] in ("session.ready", "session.created")
+
+
 def test_amphionlive_ws_wire_protocol() -> None:
     stub = _StubEngine()
     app = create_app(stub)  # type: ignore[arg-type]
@@ -105,6 +134,7 @@ def test_amphionlive_ws_wire_protocol() -> None:
         assert ready["mode"] == "delegation"
         assert ready["voice"] == "serena"
         assert ready["frame_ms"] == 80
+        assert ready["agent_event_queue"] is True
 
         # Frame 0: reply.started + reply.text + binary PCM patch
         ws.send_bytes(frame)
@@ -129,6 +159,7 @@ def test_amphionlive_ws_wire_protocol() -> None:
 
         # Frame 2 & 3: reply.started -> barge-in yield -> reply.done(yield)
         ws.send_bytes(frame)
+        assert ws.receive_json() == {"type": "input.read", "role": "tool", "frame": 2}
         assert json.loads(ws.receive_text())["type"] == "reply.started"
         assert json.loads(ws.receive_text())["type"] == "reply.text"
         ws.send_bytes(frame)
@@ -142,12 +173,129 @@ def test_amphionlive_ws_wire_protocol() -> None:
     assert stub.queued_inserts == [("tool", "26C sunny")]
 
 
+def test_typed_request_waits_for_quiet_and_is_answered_once():
+    engine = _StubEngine()
+    session = engine.open_session("s")
+    inputs = _SessionInputs(engine, {})
+    state = session.thinker
+    quiet = SimpleNamespace(encoder_frame=0, is_listening_speech=False, is_talking_over_speech=False)
+    inputs.enqueue({"role": "user", "text": "context", "respond": False})
+    inputs.before_frame(session, quiet)
+    assert not state.should_force_reply(0, 0) and session.typed_turn == 0
+    inputs.enqueue({"role": "user", "text": "question?", "respond": True})
+    inputs.before_frame(session, quiet)
+    state.block_listening = [True, False, False, False]
+    assert session.typed_turn == 1 and not state.should_force_reply(0, 0)
+    state.is_open = True
+    assert not state.should_force_reply(1, 0)
+    state.is_open = False
+    assert state.should_force_reply(2, 0)
+    state.mark_answered()
+    assert not state.should_force_reply(3, 0)
+
+
+def test_user_correction_precedes_older_result_and_supersedes_held_progress():
+    class TwoAnswers(_StubEngine):
+        def step_pcm16_frame(self, session, *args, **kwargs):
+            out = super().step_pcm16_frame(session, *args, **kwargs)
+            if out.frame_index == 3:
+                out.yield_fired, out.reply_done_reason = False, "eos"
+            return out
+
+    engine = TwoAnswers()
+    frame = bytes(FRAME_SAMPLES * 2)
+    with TestClient(create_app(engine)).websocket_connect("/ws/amphionlive") as ws:
+        ws.send_json({"type": "session.start", "mode": "delegation"})
+        assert ws.receive_json()["type"] == "session.ready"
+        ws.send_bytes(frame * 2)
+        assert ws.receive_json()["type"] == "reply.started"
+        assert ws.receive_json()["type"] == "reply.text"
+        ws.receive_bytes()
+        assert ws.receive_json()["type"] == "reply.text"
+        assert ws.receive_json()["type"] == "tool_call"
+        assert ws.receive_json()["type"] == "reply.done"
+        ws.send_json({"type": "input.text", "role": "user", "text": "correction", "respond": True})
+        progress = {"type": "input.text", "role": "tool", "text": "progress",
+                    "agent_event": {"call_id": "one", "kind": "progress"}}
+        ws.send_json(progress)
+        ws.send_bytes(frame)
+        assert ws.receive_json()["type"] == "tool.held"
+        assert ws.receive_json()["role"] == "user"
+        assert ws.receive_json()["type"] == "reply.started"
+        assert ws.receive_json()["type"] == "reply.text"
+        ws.send_json({**progress, "text": "result", "agent_event": {"call_id": "one", "kind": "result"}})
+        ws.send_bytes(frame)
+        assert ws.receive_json()["type"] == "reply.done"
+        assert engine.queued_inserts == [("user", "correction")]
+        ws.send_bytes(frame)
+        assert ws.receive_json()["type"] == "tool.released"
+        assert ws.receive_json()["role"] == "tool"
+        assert engine.queued_inserts == [("user", "correction"), ("tool", "result")]
+
+
+def test_tool_events_are_correlated_until_the_next_encoder_frame():
+    engine = _StubEngine()
+    inputs = _SessionInputs(engine, {})
+    session = engine.open_session("s")
+    for key, kind, label in (("a", "progress", "old"), ("b", "progress", "other"), ("a", "result", "final"),
+                             ("a", "progress", "late"), ("a", "result", "duplicate")):
+        inputs.enqueue({"role": "tool", "text": label, "agent_event": {"kind": kind, "call_id": key}})
+    block = SimpleNamespace(encoder_frame=None, is_listening_speech=False, is_talking_over_speech=False)
+    inputs.before_frame(session, block)
+    assert not engine.queued_inserts
+    block.encoder_frame = 0
+    inputs.before_frame(session, block)
+    assert engine.queued_inserts == [("tool", "other"), ("tool", "final")]
+    assert inputs.events[0]["reason"] == "agent_progress_superseded"
+
+
+def test_new_spoken_turn_supersedes_only_older_tagged_results(monkeypatch):
+    stub = _StubEngine()
+    engine = object.__new__(AmphionLiveMLXEngine)
+    engine.output_sample_rate_hz = OUTPUT_SAMPLE_RATE_HZ
+    engine.talker = None
+    engine.thinker = stub.thinker
+    engine.thinker.spec = SimpleNamespace(user_frame_lag=1)
+    engine.thinker.step_frame = lambda state, *_a, **_kw: ThinkerFrameResult(frame_index=state.frame_index)
+    inputs = _SessionInputs(engine, {})
+    session = stub.open_session("s", on_input=inputs.before_frame)
+    session.frame_counter = 9
+    now = 0.0
+    monkeypatch.setattr("amphionlive_mlx.server.time", SimpleNamespace(monotonic=lambda: now))
+    inputs.hold.observe({"type": "tool_call"}, now)
+    block = SimpleNamespace(encoder_frame=0, is_listening_speech=True, is_talking_over_speech=False,
+                            speech_probability=1., block_rms=0.015, total_ms=0.)
+    engine.perception = SimpleNamespace(step_block=lambda *_: block)
+    frame = bytes(FRAME_SAMPLES * 2)
+    for _ in range(8):
+        now += 0.08
+        engine.step_pcm16_frame(session, frame)
+    assert session.spoken_turns.latest == 10
+    assert inputs.hold.unanswered() and inputs.hold.speech is None
+    inputs.enqueue({"role": "tool", "text": "old", "tool_call_frame": 9})
+    inputs.enqueue({"role": "tool", "text": "same", "tool_call_frame": 10})
+    inputs.enqueue({"role": "tool", "text": "untagged"})
+    block.is_listening_speech = False
+    block.block_rms = block.speech_probability = 0.
+    now += 1
+    engine.step_pcm16_frame(session, frame)
+    assert not stub.queued_inserts
+    inputs.hold.observe({"type": "reply.started"}, now)
+    inputs.hold.observe({"type": "reply.done", "reason": "eos"}, now)
+    engine.step_pcm16_frame(session, frame)
+    assert stub.queued_inserts == [("tool", "same"), ("tool", "untagged")]
+    assert [e["reason"] for e in inputs.events if e["type"] == "input.deferred"] == ["new_user_turn"]
+
+
 def test_websocket_delivers_audio_before_a_tool_frame_returns():
     received = threading.Event()
+    sessions = []
 
     class SlowTool(_StubEngine):
         def open_session(self, *args, on_audio, **kwargs):
-            return SimpleNamespace(on_audio=on_audio, frame_counter=0, draining_reply_id=None)
+            session = SimpleNamespace(on_audio=on_audio, frame_counter=0, draining_reply_id=None)
+            sessions.append(session)
+            return session
 
         def step_pcm16_frame(self, session, pcm, *, eos=False, playback_pending=None):
             session.frame_counter += 1
@@ -173,6 +321,7 @@ def test_websocket_delivers_audio_before_a_tool_frame_returns():
         assert ws.receive_bytes() == b"last"
         assert ws.receive_json()["type"] == "tool_call"
         assert ws.receive_json() == {"type": "audio.end", "id": "1", "samples": 8, "finish_samples": 4}
+    assert sessions[0].on_audio is None
 
 
 @pytest.mark.parametrize("action", ["drain", "interrupt", "timeout"])

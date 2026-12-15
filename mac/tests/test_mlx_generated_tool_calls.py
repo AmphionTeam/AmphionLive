@@ -18,8 +18,9 @@ if str(MAC_DIR) not in sys.path:
     sys.path.insert(0, str(MAC_DIR))
 
 from amphionlive_mlx.engine import AmphionLiveMLXEngine, DuplexFrameOutput, DuplexSession
+from amphionlive_mlx.server import _wire_messages_for_frame
 from amphionlive_mlx.spec import FRAME_SAMPLES, INPUT_SAMPLE_RATE_HZ, OUTPUT_SAMPLE_RATE_HZ, AmphionLiveSpec
-from amphionlive_mlx.talker import MlxAudioTalkerBackend, _Qwen3TurnState
+from amphionlive_mlx.talker import MlxAudioTalkerBackend, TalkerStepOutput, _Qwen3TurnState
 from amphionlive_mlx.thinker import ActiveReplyState, MLXThinkerStage, ThinkerSessionState
 
 PAD, IM_START, IM_END, TOOL_OPEN, TOOL_CLOSE, BODY = range(6)
@@ -40,7 +41,7 @@ def burst_stage(last_token: int, text: str, *, memory_disabled=False):
     heads.project_user.side_effect = lambda frame: frame
     heads.fusion.side_effect = lambda text, user, mask, history: (text, user)
     heads.readout_yield_logits.return_value = SimpleNamespace(selected_logits=mx.array(-20.0), audio_history=None)
-    layout = SimpleNamespace(header_ids=[IM_START, BODY], delegate_mode="steer",
+    layout = SimpleNamespace(header_ids=[IM_START, BODY], delegate_mode="steer", message_token_ids=Mock(return_value=[BODY]),
                              native_layout=SimpleNamespace(memory_disabled=memory_disabled))
     tokenizer = Mock()
     tokenizer.decode.return_value = text
@@ -52,6 +53,7 @@ def burst_stage(last_token: int, text: str, *, memory_disabled=False):
         mode="delegation",
         decode_preset=spec.decode_preset,
         system_ids=[],
+        system_tools=[{"function": {"name": "delegate"}}],
         prev_token_id=PAD,
         kv_cache=[],
         position_count=1,
@@ -64,6 +66,27 @@ def burst_stage(last_token: int, text: str, *, memory_disabled=False):
 def run_burst(last_token: int, text: str, *, memory_disabled=False):
     stage, state = burst_stage(last_token, text, memory_disabled=memory_disabled)
     return stage.step_frame(state, mx.zeros((1,))), state
+
+
+@pytest.mark.parametrize("first", [True, False])
+@pytest.mark.parametrize("mode, tools", [("qa", None), ("delegation", [])])
+def test_session_without_tools_continues_speaking(first, mode, tools):
+    stage, state = burst_stage(TOOL_CLOSE, "Hi")
+    state.mode, state.system_tools = mode, tools
+    logits = mx.eye(6)
+    # The model prefers a tool. Its best available word should still be emitted.
+    preferred = logits[TOOL_OPEN] + 0.5 * logits[BODY]
+    if first:
+        stage._forward_last = Mock(side_effect=[(None, logits[IM_START]), (None, preferred)])
+    else:
+        state.active_reply = ActiveReplyState(1, 0, token_ids=[BODY], speech_pending=False)
+        state.is_open = True
+        state.prev_token_id = BODY
+        stage._forward_last = Mock(side_effect=[(None, preferred)])
+    result = stage.step_frame(state, mx.zeros((1,)))
+    assert result.reply_started == first and result.reply_token_id == state.prev_token_id == BODY
+    assert not result.tool_calls and result.tool_rejection is None and not state.pending_inserts
+    assert stage._forward_last.call_count == 1 + first
 
 
 @pytest.mark.parametrize("with_word", [False, True])
@@ -117,7 +140,8 @@ def test_speech_during_tool_decode(monkeypatch, mode):
     engine.thinker, engine.talker, engine.output_sample_rate_hz = stage, talker, OUTPUT_SAMPLE_RATE_HZ
     engine.perception = Mock()
     engine.perception.step_block.return_value = SimpleNamespace(
-        encoder_frame=mx.zeros((1,)), block_rms=0, is_listening_speech=False, is_talking_over_speech=False, total_ms=0,
+        encoder_frame=mx.zeros((1,)), block_rms=0, speech_probability=0.0,
+        is_listening_speech=False, is_talking_over_speech=False, total_ms=0,
     )
     session = DuplexSession("test", "delegation", "en", "ryan", Mock(), state,
                             {"active_turn": turn, "waiting_replies": []})
@@ -167,6 +191,72 @@ def test_dropped_call_warns_once_without_content(caplog, last, diagnostic):
     assert len(caplog.records) == 1 and caplog.records[0].levelno == logging.WARNING
     assert caplog.messages == [f"Dropped generated tool call: frame=23 {diagnostic}"]
     assert "private request" not in caplog.text
+    assert out.tool_rejection is not None
+    assert state.pending_inserts == [[TOOL_CLOSE, IM_END, BODY]]
+
+
+def test_rejected_call_repairs_context_before_next_mic_frame():
+    stage, state = burst_stage(TOOL_CLOSE, "invalid envelope")
+    stage._embed_ids = lambda ids: mx.array(ids, dtype=mx.float32).reshape(1, -1, 1)
+    logits = mx.eye(6)
+    stage._forward_last = Mock(side_effect=[
+        (None, logits[t]) for t in (IM_START, TOOL_OPEN, BODY, TOOL_CLOSE, PAD)
+    ])
+    result = stage.step_frame(state, mx.zeros((1,)))
+    assert not result.reply_started and not result.reply_finished
+    assert not state.is_open and not state.in_header and not state.recent_users
+    role, failure = stage.layout.message_token_ids.call_args.args
+    assert role == "tool" and failure.startswith("result failed\n") and "invalid envelope" not in failure
+    clean = stage.step_frame(state, mx.zeros((1,)))
+    assert clean.frame_index == 24 and not state.pending_inserts
+    assert stage._forward_last.call_args.args[0].reshape(-1).tolist() == [TOOL_CLOSE, IM_END, BODY, PAD]
+
+
+def test_typed_request_is_consumed_by_a_standalone_tool_call():
+    text = "<tool_call><function=delegate><parameter=text>sort the list</parameter></function></tool_call>"
+    stage, state = burst_stage(TOOL_CLOSE, text)
+    state.typed_reply_pending = True
+    logits = mx.eye(6)
+    stage._forward_last = Mock(side_effect=[
+        (None, logits[t]) for t in (PAD, TOOL_OPEN, BODY, TOOL_CLOSE, IM_END, PAD)
+    ])
+    call = stage.step_frame(state, mx.zeros((1,)))
+    assert len(call.tool_calls) == 1 and not call.reply_started
+    assert not state.typed_reply_pending and not state.is_open
+    quiet = stage.step_frame(state, mx.zeros((1,)))
+    assert not quiet.reply_started and not quiet.tool_calls and state.prev_token_id == PAD
+
+
+@pytest.mark.parametrize("draining", [False, True])
+def test_rejection_finishes_only_the_failed_message_and_reports_metadata(draining):
+    stage, state = burst_stage(IM_END, "private tool request")
+    state.is_open = True
+    state.active_reply = ActiveReplyState(7, 0, token_ids=[BODY], text_finished=draining, speech_pending=False)
+    stage._decode_text = Mock(return_value="Hi")
+    engine = object.__new__(AmphionLiveMLXEngine)
+    engine.thinker, engine.talker, engine.output_sample_rate_hz = stage, None, OUTPUT_SAMPLE_RATE_HZ
+    engine.perception = Mock()
+    engine.perception.step_block.return_value = SimpleNamespace(
+        encoder_frame=mx.zeros((1,)), block_rms=0, speech_probability=0.0,
+        is_listening_speech=False, is_talking_over_speech=False, total_ms=0,
+    )
+    older = SimpleNamespace(reply_id=6)
+    waiting = [] if draining else [SimpleNamespace(reply_id=7)]
+    synthesis = {"active_turn": older, "waiting_replies": waiting}
+    engine.talker = Mock()
+    engine.talker.step_frame.return_value = TalkerStepOutput()
+    session = DuplexSession("test", "delegation", "en", "ryan", Mock(), state, synthesis,
+                            draining_reply_id=7 if draining else None)
+    out = engine.step_float32_frame(session, np.zeros(FRAME_SAMPLES), playback_pending=draining)
+    events, patches = _wire_messages_for_frame(out, {"is_speaking": True, "active_text": "Hi"})
+    assert not patches
+    assert events.pop() == {"type": "tool_call.rejected", "frame": 23, "reason": "control_boundary", "tokens": 2}
+    if draining:
+        assert not events and engine.finish_playback(session, 7) == (7, "Hi")
+    else:
+        assert events == [{"type": "reply.done", "frame": 23, "reason": "tool_rejected", "text": "Hi"}]
+        assert state.active_reply is None
+        assert session.talker["active_turn"] is older and not session.talker["waiting_replies"]
 
 
 def test_valid_call_reaches_offline_report_without_warning(tmp_path, caplog):
@@ -193,7 +283,7 @@ def test_memory_definition_only_finishes_silently(caplog):
     text = "<tool_call><function=memory><parameter=op>add</parameter><parameter=text>private</parameter></function></tool_call>"
     result, state = run_burst(TOOL_CLOSE, text, memory_disabled=True)
     _, normal = run_burst(TOOL_CLOSE, text.replace("=memory>", "=delegate>"))
-    assert not result.tool_calls and not caplog.records
+    assert not result.tool_calls and not caplog.records and not state.pending_inserts and result.tool_rejection is None
     assert (state.frame_index, state.prev_token_id) == (normal.frame_index, normal.prev_token_id)
 
 

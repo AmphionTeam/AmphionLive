@@ -29,6 +29,7 @@ from mlx_lm.models.cache import make_prompt_cache
 # Register Qwen3.5 text-only HF model_type -> mlx-lm's native hybrid GatedDeltaNet + Full Attn qwen3_5 model
 _mlx_lm_utils.MODEL_REMAPPING.setdefault("qwen3_5_text", "qwen3_5")
 
+from .native_prompts import INVALID_TOOL_RESULT, speech
 from .spec import (
     FRAME_DURATION_MS,
     AmphionLiveSpec,
@@ -65,7 +66,7 @@ FUNCTION_ENVELOPE_PATTERN = re.compile(r"<function=([^>]+)>(.*?)</function>", re
 PARAMETER_PATTERN = re.compile(r"<parameter=([^>]+)>(.*?)</parameter>", re.S)
 IDENTIFIER_PATTERN = re.compile(r"[^\s<>]+")
 
-ReplyDoneReason = Literal["eos", "yield", "next_reply", "session_end"]
+ReplyDoneReason = Literal["eos", "yield", "next_reply", "session_end", "tool_rejected"]
 
 
 def distribute_lookback_frames(total_lookback_frames: int, num_layers: int) -> list[int]:
@@ -81,6 +82,15 @@ def seconds_to_frame_count(duration_seconds: float) -> int:
     if duration_seconds <= 0.0:
         return 0
     return math.ceil(float(duration_seconds) / FRAME_DURATION_SECONDS - FRAME_ROUNDING_EPSILON)
+
+
+@dataclass(frozen=True)
+class RejectedToolCall:
+    reason: str
+    tokens: int
+
+    def event(self, frame: int) -> dict[str, Any]:
+        return {"type": "tool_call.rejected", "frame": frame, "reason": self.reason, "tokens": self.tokens}
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -510,6 +520,7 @@ class ThinkerFrameResult:
     yield_fired: bool = False
     yield_prob: float = 0.0
     tool_calls: list[ParsedToolCall] = field(default_factory=list)
+    tool_rejection: RejectedToolCall | None = None
     audio_proj_ms: float = 0.0
     fusion_window_ms: float = 0.0
     backbone_ms: float = 0.0
@@ -551,6 +562,7 @@ class ThinkerSessionState:
     active_reply: ActiveReplyState | None = None
     pending_inserts: list[list[int]] = field(default_factory=list)
     block_rms: list[float] = field(default_factory=list)
+    block_speech_probability: list[float | None] = field(default_factory=list)
     block_listening: list[bool] = field(default_factory=list)
     block_talking_over: list[bool] = field(default_factory=list)
     last_voice_frame: int | None = None
@@ -563,6 +575,7 @@ class ThinkerSessionState:
     force_speech_run: int = 0
     force_last_voice_frame: int | None = None
     result_wait_frames: int | None = None
+    typed_reply_pending: bool = False
     talk_over_run: int = 0
     talk_over_quiet: int = 0
     recent_users: deque[tuple[int, mx.array, bool]] = field(
@@ -606,6 +619,10 @@ class ThinkerSessionState:
         return speech_run
 
     def should_force_reply(self, frame_index: int, user_frame_lag: int) -> bool:
+        if (self.typed_reply_pending and self.active_reply is None
+                and not (self.is_open or self.in_header or self.yield_consumed)
+                and not self.is_speech_at(frame_index - user_frame_lag)):
+            return True
         if self.result_wait_frames is not None:
             user_talking = self.is_speech_at(frame_index - user_frame_lag, over_reply=False)
             if (
@@ -654,6 +671,7 @@ class ThinkerSessionState:
 
     def mark_answered(self) -> None:
         self.answered = True
+        self.typed_reply_pending = False
         self.result_wait_frames = None
         self.force_voice_blocks = 0
         self.force_last_voice_frame = None
@@ -818,6 +836,15 @@ class MLXThinkerStage:
             combined = mx.concatenate([state.fusion_history, projected], axis=1)
             state.fusion_history = combined[:, -max_len:, :]
 
+    def _reply_logits(self, state: ThinkerSessionState, logits: mx.array) -> np.ndarray:
+        # Mask the tool marker at both decision points when the rendered
+        # prompt has no tool definitions. Mode alone cannot tell us this.
+        scores = np.array(logits.astype(mx.float32))
+        marker = self.spec.tool_open_token_id
+        if not state.system_tools and 0 <= marker < scores.size:
+            scores[marker] = -np.inf
+        return scores
+
     def _decode_text(self, token_ids: list[int], *, keep_special: bool = False) -> str:
         if not token_ids:
             return ""
@@ -960,6 +987,7 @@ class MLXThinkerStage:
         encoder_frame: mx.array | None,
         *,
         block_rms: float = 0.0,
+        speech_probability: float | None = None,
         is_listening_speech: bool | None = None,
         is_talking_over_speech: bool | None = None,
         has_talker: bool = False,
@@ -991,8 +1019,13 @@ class MLXThinkerStage:
         # Only live clients with a calibrated microphone override the talk-over gate.
         # Leave the usual listening threshold and the model's yield decision intact.
         if state.talk_over_rms_threshold is not None:
-            talking_over = block_rms >= state.talk_over_rms_threshold
+            # A quieter headset can lower the RMS floor, never bypass Silero.
+            talking_over = (
+                (speech_probability >= speech.SPEECH_P if speech_probability is not None else talking_over)
+                and block_rms >= state.talk_over_rms_threshold
+            )
         state.block_rms.append(float(block_rms))
+        state.block_speech_probability.append(speech_probability)
         state.block_listening.append(bool(listening))
         state.block_talking_over.append(bool(talking_over))
 
@@ -1111,7 +1144,7 @@ class MLXThinkerStage:
         )
 
         # 6) Frame phase: start_pad_bias + greedy argmax + yield head
-        logits_np = np.array(logits.astype(mx.float32))
+        logits_np = self._reply_logits(state, logits)
         bias_open = state.is_bias_open(frame_index, spec.user_frame_lag)
         if (
             state.decode_preset.start_pad_bias != 0.0
@@ -1214,6 +1247,27 @@ class MLXThinkerStage:
                     "Dropped generated tool call: frame=%d reason=%s tokens=%d%s",
                     res.frame_index, reason, len(tool_tokens), f" boundary={boundary}" if boundary else "",
                 )
+                res.tool_rejection = RejectedToolCall(reason, len(tool_tokens))
+                # The last prediction has not entered the cache. As in the native
+                # tool_recovery_ids, repair the envelope before the next audio slot.
+                failure = self.layout.message_token_ids("tool", INVALID_TOOL_RESULT)
+                state.pending_inserts.append([spec.tool_close_token_id, spec.im_end_token_id, *failure])
+                state.pending_barge_frames = state.pending_replay_users = None
+                state.recent_users.clear()
+                state.recent_yield_probs.clear()
+                state.yield_pending = False
+                state.last_confirmed_speech = None
+                state.talk_over_run = state.talk_over_quiet = 0
+                state.is_open = state.in_header = False
+                # A tool-only message may follow an already finished reply
+                # whose audio is still playing. Leave that reply interruptible.
+                reply = state.active_reply
+                if reply is not None and not reply.text_finished:
+                    res.reply_id = reply.reply_id
+                    res.reply_text = self._decode_text(reply.token_ids)
+                    res.reply_finished = True
+                    res.reply_done_reason = "tool_rejected"
+                    state.active_reply = None
                 self._finalize_transition(res, state, spec.pad_token_id, force_start)
 
             while True:
@@ -1288,9 +1342,11 @@ class MLXThinkerStage:
             tokens_generated += len(header)
             state.is_open = True
             state.in_header = True
+            # A tool-only header can finish without ever opening a speech reply.
+            state.typed_reply_pending = False
             if self.decision_with_word:
-                w_np = np.array(lg_w.astype(mx.float32))
-                w_np[spec.pad_token_id] = -1e9
+                w_np = self._reply_logits(state, lg_w)
+                w_np[spec.pad_token_id] = -np.inf
                 first_tok = int(np.argmax(w_np))
                 state.in_header = False
                 if first_tok == spec.tool_open_token_id and spec.fused_call_after_reply:

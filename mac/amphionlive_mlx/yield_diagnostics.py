@@ -109,6 +109,8 @@ class YieldSnapshot:
             ),
             "listening_rms_threshold": LISTENING_RMS_THRESHOLD,
             "talking_over": state.is_speech_at(block, over_reply=True),
+            "speech_probability": (state.block_speech_probability[block]
+                                   if 0 <= block < len(state.block_speech_probability) else None),
             "block_rms": round(state.block_rms[block], 6) if 0 <= block < len(state.block_rms) else None,
             "reply_before": self.reply_id,
             "speech_pending_before": self.speech_pending,

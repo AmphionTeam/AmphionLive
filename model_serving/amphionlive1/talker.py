@@ -43,7 +43,7 @@ from amphionlive1.precision import CUDA_DTYPE
 from amphionlive1 import model as dx
 from amphionlive1 import talker_tags, talker_text
 from amphionlive1.greeting import render_cloned_greeting
-from amphionlive1.playback import spoken_units
+from amphionlive1.playback import repeat_forms, spoken_units
 from amphionlive1.layout import DOTS_SR, SR
 
 
@@ -376,15 +376,6 @@ def voice_condition(model, wave16: torch.Tensor, device):
     ref48 = speaker_window(ref48, round(xvec.sample_rate * xvec.max_audio_seconds),
                            dots.config.patch_size * dots.hop_size)
     return dots._prepare_prompt_conditioning(ref48.to(device), use_prompt_prefill=False).g_cond
-
-
-def repeat_forms(text: str) -> tuple[str, ...]:
-    """Complete utterances eligible for an exact playback match, including the recorded Mandarin variant."""
-    text = text.strip()
-    for phrase, equivalent in (('，没法查', '，查不了'), ('，查不了', '，没法查')):
-        if text.count(phrase) == 1:
-            return text, text.replace(phrase, equivalent)
-    return (text,)
 
 
 class TalkerWorker:
