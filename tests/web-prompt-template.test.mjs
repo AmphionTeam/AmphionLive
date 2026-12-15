@@ -40,6 +40,16 @@ it('previews the training tools without changing the size-agnostic auto preview'
   expect(original.tools[0].parameters.required).toEqual(['text']);
 });
 
+it.each(['9b_reproduction', '9b_deployment', '9b_override'])('previews the original delegate schema for %s', async profile => {
+  const served = await servingPrompts('frontend_contract_v5_1.json', profile);
+  const [delegate, memory] = served.contracts[served.default].tool_schemas;
+  const plan = {mode: 'delegation', memories: ['Note']};
+  expect(assemblePrompt(served, plan).tools).toEqual([delegate]);
+  expect(assemblePrompt(served, plan).systemPrompt).toContain('Saved memories:\n- Note');
+  expect(assemblePrompt(served, {...plan, memoryTool: true}).tools).toEqual([delegate, memory]);
+  expect(assemblePrompt(served, {mode: 'qa'}).tools).toEqual([]);
+});
+
 it('uses the Chinese training text only for canonical training prompts', async () => {
   const served = await servingPrompts('frontend_contract_v5_1.json', 'training');
   const contract = served.contracts[served.default];

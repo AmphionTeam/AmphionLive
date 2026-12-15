@@ -33,7 +33,7 @@ from amphionlive1.yield_head import default_yield_readout, null_logit_penalty, r
 from amphionlive1.deferred_listening import advance_yield, speech_grace_frames
 
 from amphionlive1 import model as dx
-from amphionlive1.layout import SessionTools
+from amphionlive1.layout import NINE_B_PROFILES, SessionTools
 from amphionlive1.live_encoder import LiveUserEncoder
 from amphionlive1.speech import SpeechBlocks, listening, talking_over
 from amphionlive1.playback import finish_samples
@@ -95,8 +95,10 @@ def checked_tool_call(text: str, *, delegate_mode: Optional[str] = None) -> dict
 
 def checked_session_call(text: str, layout, tools, *, interleaved=False) -> Optional[dict]:
     """A disabled memory call completes normally in the decoder but emits no event."""
-    # Interleaved checkpoints have always emitted typed calls.
-    mode = None if interleaved else getattr(layout, 'delegate_mode', None)
+    # Preserve legacy interleaved routing unless a 9B profile explicitly selects steer.
+    mode = getattr(layout, 'delegate_mode', None)
+    if interleaved and getattr(layout, 'prompt_profile', None) not in NINE_B_PROFILES:
+        mode = None
     call = checked_tool_call(text, delegate_mode=mode)
     if call['name'] == 'memory' and getattr(layout, 'prompt_profile', None) == 'training':
         if layout.memory_disabled:

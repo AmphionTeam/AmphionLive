@@ -3735,10 +3735,12 @@ async function runClientTool(current, session, frame) {
     toolCaption(frame, {state: 'skipped', note: tr('tool.switching')});
     return;
   }
+  // A steer-marked call may still contain the training schema's kind. Only typed calls can cancel work.
+  const cancel = frame.name === 'delegate' && frame.delegate_mode !== 'steer' && frame.arguments?.kind === 'cancel';
   // The page has just done it (the voice changed on a pasted clip or by change_setting), and the model hands the same
   // request off as well ("And change your voice please."): dropped with no result, so the model falls quiet. A hand-off
   // the gateway carries to a computer of the account is not the page's to drop.
-  if (frame.name === 'delegate' && frame.arguments?.kind !== 'cancel') {
+  if (frame.name === 'delegate' && !cancel) {
     const text = String(frame.arguments?.text ?? '');
     // Not the agent's: the assistant's own voice (only this page changes it: a pasted clip, change_setting), and a
     // hand-off of nothing but the page's own notes (the pasted-audio note came back as "[paste #1]"). Each such
@@ -3753,7 +3755,7 @@ async function runClientTool(current, session, frame) {
   // The page's own tools first: a store's call has change_setting too, so the caller can move on by voice.
   if (current.appTools && APP_TOOL_NAMES.has(frame.name)) return runPageAppTool(current, session, frame);
   if (current.service) return runServiceTool(current, session, frame);
-  if (frame.name === 'delegate' && current.computer?.kind === 'local') return runLocalDelegate(current, session, frame);
+  if (frame.name === 'delegate' && current.computer?.kind === 'local') return runLocalDelegate(current, session, frame, cancel);
   if (demoIsGame(current.agent) && (current.pageToolsOnly
     || demoSessionTools(current.agent).some(tool => tool.name === frame.name))) return runGameTool(current, session, frame);
   // A folder of the person's, or a page built on a call with its own tools.json: its page answers.
@@ -3945,17 +3947,16 @@ function holdPasteResult(current, session, frame, result, started) {
  * `cancel` stops it. Its progress fills a task card like a computer's, and its end goes back to the model the way the
  * gateway sends a computer's (result done / failed / stopped).
  */
-async function runLocalDelegate(current, session, frame) {
-  const {kind, text} = frame.arguments ?? {};
-  const request = String(text ?? '').trim();
+async function runLocalDelegate(current, session, frame, cancel) {
+  const request = String(frame.arguments?.text ?? '').trim();
   // "Are you still there?" while a task runs is a question for the model, not a new instruction for the agent.
-  if (current.localLive && kind !== 'cancel' && isCheckIn(request)) {
+  if (current.localLive && !cancel && isCheckIn(request)) {
     session.sendToolResult(progressReply(current.localStep, current.localNote));
     toolCaption(frame, {state: 'answered', note: tr('tool.stillRunning')});
     return;
   }
   // Cancel stops the latest task still running (a question asked beside a build is newer than the build).
-  if (kind === 'cancel') {
+  if (cancel) {
     const live = [...(current.localTasks ?? new Map())].filter(([, task]) => task.live).map(([id]) => id);
     const target = live.at(-1) ?? current.localTask;
     if (target) cancelLocalTask(target);

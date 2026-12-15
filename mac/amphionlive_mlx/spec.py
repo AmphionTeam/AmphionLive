@@ -515,6 +515,7 @@ class SessionPromptLayout:
         assistant_instructions: str = "",
         qa_assistant_prompt: bool = False,
         memory_tool: bool = False,
+        trained_delegate: bool = False,
         native_layout: Any = None,
         chinese_system_prompts: Mapping[str, str] | None = None,
         delegation_prompts_v5_1: Mapping[PromptLanguage, str] | None = None,
@@ -533,11 +534,11 @@ class SessionPromptLayout:
 
         self.frontend_tools: list[dict[str, Any]] = [
             tool
-            for tool in contract.frontend_tools(for_context=True)
+            for tool in contract.frontend_tools(for_context=not trained_delegate)
             if memory_tool or tool.get("function", {}).get("name") != "memory"
         ]
         self.delegate_mode: str | None = (
-            "steer" if contract.delegate_tool_override is not None else None
+            "steer" if trained_delegate or contract.delegate_tool_override is not None else None
         )
         self.chinese_system_prompts = {
             **DEFAULT_CHINESE_SYSTEM_PROMPTS,
@@ -577,16 +578,24 @@ class SessionPromptLayout:
             expected_sha256=spec.frontend_contract_sha256,
         )
         # Match the verified Thinker config, never the directory name or the precision.
-        # Keep old bundles and the 9B localization on their existing defaults.
+        # Keep the bundle's localized system text for 9B.
+        trained_delegate = False
         config_path = spec.thinker_dir / "config.json"
-        if spec.model_type == "qwen3" and config_path.is_file():
+        if config_path.is_file():
             from types import SimpleNamespace
             from .native_prompts import MimoSessionLayout, load_contract, resolve_prompt_profile
 
             config = SimpleNamespace(**json.loads(config_path.read_text(encoding="utf-8")))
+            # MLX exports the text-only 9B backbone under mlx-lm's qwen3_5 name.
+            family = "qwen3_5_text" if spec.model_type == "qwen3_5" else spec.model_type
+            if getattr(config, "model_type", None) == "qwen3_5":
+                config.model_type = "qwen3_5_text"
             profile = resolve_prompt_profile(config, {"sha256": contract.sha256})
-            if (profile == "training" and config.hidden_size == spec.hidden_size
-                    and config.vocab_size == spec.vocab_size):
+            matches = (getattr(config, "model_type", None) == family
+                       and getattr(config, "hidden_size", None) == spec.hidden_size
+                       and getattr(config, "vocab_size", None) == spec.vocab_size)
+            trained_delegate = matches and profile == "9b_reproduction"
+            if matches and profile == "training":
                 native = MimoSessionLayout(
                     tokenizer, load_contract(spec.frontend_contract_path), assistant_instructions=assistant_instructions,
                     qa_assistant_prompt=qa_assistant_prompt, memory_tool=memory_tool,
@@ -607,6 +616,7 @@ class SessionPromptLayout:
             assistant_instructions=assistant_instructions,
             qa_assistant_prompt=qa_assistant_prompt,
             memory_tool=bool(memory_tool),
+            trained_delegate=trained_delegate,
             chinese_system_prompts=zh,
             delegation_prompts_v5_1=del_over,
         )

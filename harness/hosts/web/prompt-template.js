@@ -136,7 +136,8 @@ export function assemblePrompt(served, plan) {
   }
 
   const memoryTool = plan.memoryTool ?? (training && mode === 'delegation' && !instructions);
-  const contractTools = frontendTools(contract, !training).filter(tool => memoryTool || tool.name !== 'memory');
+  const trainedDelegate = training || ['9b_reproduction', '9b_deployment', '9b_override'].includes(served.profile);
+  const contractTools = frontendTools(contract, !trainedDelegate).filter(tool => memoryTool || tool.name !== 'memory');
   let tools = [];
   if (mode === 'delegation') tools = own.length ? [...contractTools.filter(tool => !without.includes(tool.name)), ...own] : contractTools;
   else if (plan.qaAssistantPrompt) tools = contractTools.filter(tool => tool.name === 'memory');

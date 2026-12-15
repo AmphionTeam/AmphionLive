@@ -92,12 +92,13 @@ class Template:
 
 
 def render(case: dict) -> dict:
+    # Match the legacy profile choices in tests/web-prompt-template.test.mjs.
+    profile = case.get('prompt_profile', 'reproduction' if case.get('training_prompts') else '9b_deployment')
     layout = MimoSessionLayout(Template(), load_contract(CONFIG / case['contract']),
                                assistant_instructions=case.get('assistant_instructions', ''),
                                qa_assistant_prompt=case.get('qa_assistant_prompt', False),
                                memory_tool=case.get('memory_tool'),
-                               training_prompts=case.get('training_prompts', False),
-                               prompt_profile=case.get('prompt_profile'))
+                               prompt_profile=profile)
     frame = {key: case[key] for key in ('instructions', 'base_prompt', 'session_tools', 'without_tools', 'scene_instructions') if key in case}
     system, tools, _ = session_context(layout, frame, case['mode'], case['language'], case.get('memories', []),
                                        case.get('account_instructions', ''))

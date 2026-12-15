@@ -71,6 +71,7 @@ SERVING_9B_DEPLOYMENT_PROMPTS = json.loads((PROMPTS_PATH / '9b_deployment.json')
 TRAINING_ZH = json.loads((PROMPTS_PATH / 'mlx/system_prompts_zh.json').read_text(encoding='utf-8'))
 LEGACY_ASSISTANT = json.loads((PROMPTS_PATH / 'legacy_assistant.json').read_text(encoding='utf-8'))
 SERVING_QA_PROMPT = SERVING_9B_DEPLOYMENT_PROMPTS['qa']
+NINE_B_PROFILES = ('9b_reproduction', '9b_deployment', '9b_override')
 
 
 def add_prompt_profile_argument(parser):
@@ -207,19 +208,19 @@ class MimoSessionLayout:
         self.training_prompts = (training_prompts if prompt_profile is None
                                  else prompt_profile in ('training', 'reproduction', '9b_reproduction'))
         self.prompt_profile = prompt_profile
-        # The training contract is hashed before any serving overrides. Use those
-        # original definitions for the training profile, including kind and its description.
         training = prompt_profile == 'training'
+        # The 9B profiles use the trained delegate schema but retain steer routing.
+        trained_schema = training or prompt_profile in NINE_B_PROFILES
         # The default training block includes the definition for format parity only.
         # Saved notes and memory operations require an explicit opt-in.
         self.memory_disabled = training and memory_tool is not True
         self.default_training_memory = training and memory_tool is None
         self.frontend_tools = [
-            tool for tool in _frontend_tools(self.contract, for_context=not training)
+            tool for tool in _frontend_tools(self.contract, for_context=not trained_schema)
             if memory_tool or self.default_training_memory or tool['function']['name'] != 'memory'
         ]
-        # Only the short schema makes kind optional. Preserve explicit task/interrupt/cancel.
-        self.delegate_mode = 'steer' if not training and self.contract.get('delegate_tool_override') else None
+        steer = prompt_profile in NINE_B_PROFILES or (not training and self.contract.get('delegate_tool_override'))
+        self.delegate_mode = 'steer' if steer else None
         rendered = tokenizer.apply_chat_template(
             [{'role': 'user', 'content': 'U'}, {'role': 'assistant', 'content': 'A'}],
             tokenize=False, enable_thinking=False)
