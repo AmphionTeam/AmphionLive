@@ -214,6 +214,7 @@ the [frame protocol](#the-frame-protocol).
 - Sends `authorization: Bearer <key>` only when a key resolves.
 - Maps `delegate` calls to `delegation.created` and `memory` calls to `memory.requested`.
   The `training` profile preserves an explicit `kind` (`task`, `interrupt` or `cancel`).
+  The 9B profiles prompt for the same arguments and mark calls with `delegate_mode: steer`.
   Calls without a `kind` or marked `delegate_mode: steer` use the routing rules and
   optional decider. The default route steers the current task or opens one.
   The client drops a repeat of the last delegation

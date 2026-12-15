@@ -90,15 +90,7 @@ def _wire_messages_for_frame(
         events.append({"type": "reply.text", "frame": out.frame_index, "delta": out.text_delta})
 
     for tc in out.tool_calls:
-        events.append(
-            {
-                "type": "tool_call",
-                "frame": out.frame_index,
-                "name": tc.name,
-                "arguments": dict(tc.arguments),
-                "text": tc.text,
-            }
-        )
+        events.append({"type": "tool_call", "frame": out.frame_index, **tc.to_payload_dict()})
 
     if out.yield_fired:
         events.append({"type": "yield", "frame": out.frame_index, "prob": round(out.yield_prob, 4)})

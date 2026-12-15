@@ -10,12 +10,13 @@
       "tools": [
         {
           "name": "delegate",
-          "description": "Hand the user's request to the background coding agent, which works in the user's workspace and can search the web.",
+          "description": "Hand the user's request to the background coding agent, which works in the user's workspace and can search the web. kind is task for a request or a follow-up, interrupt to correct or replace the goal, cancel to stop the running task. text is the user's own words; typed, pasted and image input appear as [paste #n] and [image #n]. A tool call does not require a spoken acknowledgement; stay silent unless a reply is useful.",
           "parameters": {
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "text"
+              "text",
+              "kind"
             ],
             "properties": {
               "text": {
@@ -74,12 +75,13 @@
       "tools": [
         {
           "name": "delegate",
-          "description": "Hand the user's request to the background coding agent, which works in the user's workspace and can search the web.",
+          "description": "Hand the user's request to the background coding agent, which works in the user's workspace and can search the web. kind is task for a request or a follow-up, interrupt to correct or replace the goal, cancel to stop the running task. text is the user's own words; typed, pasted and image input appear as [paste #n] and [image #n]. A tool call does not require a spoken acknowledgement; stay silent unless a reply is useful.",
           "parameters": {
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "text"
+              "text",
+              "kind"
             ],
             "properties": {
               "text": {
@@ -175,12 +177,13 @@
       "tools": [
         {
           "name": "delegate",
-          "description": "Hand the user's request to the background coding agent, which works in the user's workspace and can search the web.",
+          "description": "Hand the user's request to the background coding agent, which works in the user's workspace and can search the web. kind is task for a request or a follow-up, interrupt to correct or replace the goal, cancel to stop the running task. text is the user's own words; typed, pasted and image input appear as [paste #n] and [image #n]. A tool call does not require a spoken acknowledgement; stay silent unless a reply is useful.",
           "parameters": {
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "text"
+              "text",
+              "kind"
             ],
             "properties": {
               "text": {
@@ -233,12 +236,13 @@
       "tools": [
         {
           "name": "delegate",
-          "description": "Hand the user's request to the background coding agent, which works in the user's workspace and can search the web.",
+          "description": "Hand the user's request to the background coding agent, which works in the user's workspace and can search the web. kind is task for a request or a follow-up, interrupt to correct or replace the goal, cancel to stop the running task. text is the user's own words; typed, pasted and image input appear as [paste #n] and [image #n]. A tool call does not require a spoken acknowledgement; stay silent unless a reply is useful.",
           "parameters": {
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "text"
+              "text",
+              "kind"
             ],
             "properties": {
               "text": {
@@ -770,12 +774,13 @@
       "tools": [
         {
           "name": "delegate",
-          "description": "Hand the user's request to the background coding agent, which works in the user's workspace and can search the web.",
+          "description": "Hand the user's request to the background coding agent, which works in the user's workspace and can search the web. kind is task for a request or a follow-up, interrupt to correct or replace the goal, cancel to stop the running task. text is the user's own words; typed, pasted and image input appear as [paste #n] and [image #n]. A tool call does not require a spoken acknowledgement; stay silent unless a reply is useful.",
           "parameters": {
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "text"
+              "text",
+              "kind"
             ],
             "properties": {
               "text": {
@@ -813,12 +818,13 @@
       "tools": [
         {
           "name": "delegate",
-          "description": "Hand the user's request to the background coding agent, which works in the user's workspace and can search the web.",
+          "description": "Hand the user's request to the background coding agent, which works in the user's workspace and can search the web. kind is task for a request or a follow-up, interrupt to correct or replace the goal, cancel to stop the running task. text is the user's own words; typed, pasted and image input appear as [paste #n] and [image #n]. A tool call does not require a spoken acknowledgement; stay silent unless a reply is useful.",
           "parameters": {
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "text"
+              "text",
+              "kind"
             ],
             "properties": {
               "text": {
@@ -909,12 +915,13 @@
       "tools": [
         {
           "name": "delegate",
-          "description": "Hand the user's request to the background coding agent, which works in the user's workspace and can search the web.",
+          "description": "Hand the user's request to the background coding agent, which works in the user's workspace and can search the web. kind is task for a request or a follow-up, interrupt to correct or replace the goal, cancel to stop the running task. text is the user's own words; typed, pasted and image input appear as [paste #n] and [image #n]. A tool call does not require a spoken acknowledgement; stay silent unless a reply is useful.",
           "parameters": {
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "text"
+              "text",
+              "kind"
             ],
             "properties": {
               "text": {

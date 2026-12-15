@@ -44,6 +44,10 @@ host page too.
 | Switch to voice-only Q&A in the coding host | No | No | No | No |
 | Interface language (English or Chinese) | `language` in the config or `AMPHIONLIVE_LANGUAGE`, else the system locale | The voice controls follow the DSH app's language; the pet and the `/live remember` notices follow `language` | Like Pi; the mod's own buttons follow it once the host has started | Like Pi: notices and MCP forms |
 
+The [9B profiles](../../model_serving/README.md#training-prompts-and-benchmark-reproduction)
+ask for `delegate(text, kind)`. All four hosts route these calls by text, so a generated
+`cancel` or `interrupt` alone cannot stop an active task.
+
 For voice-only Q&A, use the [browser client](../get-started/hosts/web.md#run-it).
 Devices last until the host restarts (in Codex CLI, until the session ends); see
 [switches.md](switches.md#devices).

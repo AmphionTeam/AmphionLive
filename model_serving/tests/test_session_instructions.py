@@ -181,6 +181,8 @@ def test_released_9b_uses_the_paper_delegation_prompt_by_default():
         selected = resolve_prompt_profile(config, v51, profile=profile)
         assert selected == '9b_reproduction'
         layout = MimoSessionLayout(Template(), v51, prompt_profile=selected)
+        assert layout.delegate_mode == 'steer'
+        assert layout.tool_block() == [{'type': 'function', 'function': v51['tool_schemas'][0]}]
         prompt = layout.system_text('delegation', language='en')
         assert hashlib.sha256(prompt.encode()).hexdigest() == (
             '746ecd38da726eaa2b78d60dc72e27e9d347fec8b85e364fbeb1f3432ecebdaf')
@@ -189,8 +191,11 @@ def test_released_9b_uses_the_paper_delegation_prompt_by_default():
         assert layout.system_text('delegation', without_delegate=True) == v51['qa_unified_system_prompt']
     shared = MimoSessionLayout(Template(), v51, prompt_profile=resolve_prompt_profile(config, v51, profile='reproduction'))
     assert shared.system_text('delegation') == v51['system_prompt']
+    assert shared.tool_block()[0]['function']['parameters']['required'] == ['text']
     for profile in ('9b_deployment', '9b_override'):
         selected = resolve_prompt_profile(config, v51, profile=profile)
         assert selected == '9b_deployment'
         deployment = MimoSessionLayout(Template(), v51, prompt_profile=selected)
+        assert deployment.delegate_mode == 'steer'
+        assert deployment.tool_block() == layout.tool_block()
         assert deployment.system_text('delegation', language='en').startswith('You are AmphionLive,')

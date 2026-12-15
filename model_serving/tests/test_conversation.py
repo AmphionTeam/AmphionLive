@@ -174,6 +174,34 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("original_user_text", agent[0])
             self.assertFalse(model)
 
+    async def test_steer_ignores_generated_kind_without_superseding_running_work(self):
+        runtime, link, agent, _, _, _ = self.make()
+        first = await runtime.from_model(link, self.call(frame=1))
+        for number, kind in enumerate(("task", "interrupt", "cancel", None), start=2):
+            call = self.call("Follow up", kind=kind, frame=number, delegate_mode="steer")
+            if kind is None:
+                del call["arguments"]["kind"]
+            raw = dict(call["arguments"])
+            forwarded = await runtime.from_model(link, call)
+            self.assertEqual(call["arguments"], raw)
+            self.assertEqual(forwarded["arguments"], {"kind": "task", "text": "Follow up"})
+            self.assertEqual(agent[-1]["arguments"], forwarded["arguments"])
+            self.assertFalse(link.cancelled)
+        self.assertEqual(link.outstanding, 5)
+        self.assertTrue(runtime.accept_agent_frame(link, {"type": "input.text", "text": "result done",
+                                                        "conversation": first["conversation"]}))
+        await runtime.from_model(link, self.call("Stop", kind="cancel", frame=6))
+        self.assertTrue(link.cancelled)
+        self.assertEqual(agent[-1]["arguments"]["kind"], "cancel")
+
+    async def test_steer_cannot_cancel_through_the_legacy_adapter(self):
+        runtime, link, agent, _, _, _ = self.make(mode="legacy")
+        link.user_text = "Check the weather online."
+        forwarded = await runtime.from_model(link, self.call(kind="cancel", delegate_mode="steer"))
+        self.assertFalse(link.cancelled)
+        self.assertEqual(forwarded["arguments"]["kind"], "task")
+        self.assertEqual(agent[-1]["arguments"]["kind"], "task")
+
     async def test_native_dispatches_model_call_without_waiting_for_optional_asr(self):
         runtime, link, agent, phone, _, _ = self.make()
         link.user_speech({"delta": "请读取", "final": False})
@@ -256,6 +284,9 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
     async def test_invalid_schema_and_synthesized_native_call_never_execute(self):
         runtime, link, agent, _, _, _ = self.make()
         invalid = [self.call(""), self.call(kind="run"), {**self.call(), "name": "bash"},
+                   self.call(arguments={"text": "test"}), self.call(kind="run", delegate_mode="steer"),
+                   self.call(kind=None, delegate_mode="steer"), self.call("", delegate_mode="steer"),
+                   self.call(arguments={"text": "test", "extra": True}, delegate_mode="steer"),
                    {**self.call(), "arguments": {"kind": "task", "text": "test", "extra": True}},
                    *[self.call(frame=frame) for frame in (None, -1, True, 1.5, "12")]]
         for call in invalid:
