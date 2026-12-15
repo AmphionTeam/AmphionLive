@@ -117,7 +117,8 @@ def test_speech_during_tool_decode(monkeypatch, mode):
     engine.thinker, engine.talker, engine.output_sample_rate_hz = stage, talker, OUTPUT_SAMPLE_RATE_HZ
     engine.perception = Mock()
     engine.perception.step_block.return_value = SimpleNamespace(
-        encoder_frame=mx.zeros((1,)), block_rms=0, is_listening_speech=False, is_talking_over_speech=False, total_ms=0,
+        encoder_frame=mx.zeros((1,)), block_rms=0, speech_probability=0.0,
+        is_listening_speech=False, is_talking_over_speech=False, total_ms=0,
     )
     session = DuplexSession("test", "delegation", "en", "ryan", Mock(), state,
                             {"active_turn": turn, "waiting_replies": []})

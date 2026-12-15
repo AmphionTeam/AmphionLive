@@ -44,7 +44,8 @@ def player():
     )
     engine = SimpleNamespace(thinker=stage, perception=Mock(), talker=Mock(), output_sample_rate_hz=48000)
     engine.perception.step_block.return_value = SimpleNamespace(
-        encoder_frame=mx.zeros((1,)), block_rms=0.03, is_listening_speech=True, is_talking_over_speech=True, total_ms=0,
+        encoder_frame=mx.zeros((1,)), block_rms=0.03, speech_probability=1.0,
+        is_listening_speech=True, is_talking_over_speech=True, total_ms=0,
     )
     session = DuplexSession("test", "qa", "en", "serena", Mock(), state, {})
 

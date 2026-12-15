@@ -29,6 +29,7 @@ from mlx_lm.models.cache import make_prompt_cache
 # Register Qwen3.5 text-only HF model_type -> mlx-lm's native hybrid GatedDeltaNet + Full Attn qwen3_5 model
 _mlx_lm_utils.MODEL_REMAPPING.setdefault("qwen3_5_text", "qwen3_5")
 
+from .native_prompts import speech
 from .spec import (
     FRAME_DURATION_MS,
     AmphionLiveSpec,
@@ -551,6 +552,7 @@ class ThinkerSessionState:
     active_reply: ActiveReplyState | None = None
     pending_inserts: list[list[int]] = field(default_factory=list)
     block_rms: list[float] = field(default_factory=list)
+    block_speech_probability: list[float | None] = field(default_factory=list)
     block_listening: list[bool] = field(default_factory=list)
     block_talking_over: list[bool] = field(default_factory=list)
     last_voice_frame: int | None = None
@@ -960,6 +962,7 @@ class MLXThinkerStage:
         encoder_frame: mx.array | None,
         *,
         block_rms: float = 0.0,
+        speech_probability: float | None = None,
         is_listening_speech: bool | None = None,
         is_talking_over_speech: bool | None = None,
         has_talker: bool = False,
@@ -991,8 +994,13 @@ class MLXThinkerStage:
         # Only live clients with a calibrated microphone override the talk-over gate.
         # Leave the usual listening threshold and the model's yield decision intact.
         if state.talk_over_rms_threshold is not None:
-            talking_over = block_rms >= state.talk_over_rms_threshold
+            # A quieter headset can lower the RMS floor, never bypass Silero.
+            talking_over = (
+                (speech_probability >= speech.SPEECH_P if speech_probability is not None else talking_over)
+                and block_rms >= state.talk_over_rms_threshold
+            )
         state.block_rms.append(float(block_rms))
+        state.block_speech_probability.append(speech_probability)
         state.block_listening.append(bool(listening))
         state.block_talking_over.append(bool(talking_over))
 

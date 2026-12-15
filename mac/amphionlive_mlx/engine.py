@@ -291,6 +291,7 @@ class AmphionLiveMLXEngine:
         """Advance one 80 ms frame. Players with queue feedback can extend the interruption window."""
         t0 = time.perf_counter()
 
+        speech_probability = None
         if pcm_f32 is not None and pcm_f32.size > 0:
             if pcm_f32.size < FRAME_SAMPLES:
                 pcm_f32 = np.pad(pcm_f32, (0, FRAME_SAMPLES - pcm_f32.size))
@@ -299,6 +300,7 @@ class AmphionLiveMLXEngine:
             )
             enc_frame = p_res.encoder_frame
             block_rms = p_res.block_rms
+            speech_probability = p_res.speech_probability
             is_listening = p_res.is_listening_speech
             is_talking_over = p_res.is_talking_over_speech
             p_ms = p_res.total_ms
@@ -371,6 +373,7 @@ class AmphionLiveMLXEngine:
             session.thinker,
             enc_frame,
             block_rms=block_rms,
+            speech_probability=speech_probability,
             is_listening_speech=is_listening,
             is_talking_over_speech=is_talking_over,
             has_talker=has_talker,
