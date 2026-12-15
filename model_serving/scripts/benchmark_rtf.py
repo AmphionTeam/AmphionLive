@@ -69,6 +69,7 @@ async def one_session(url: str, idx: int) -> dict:
         async with connect(url, max_size=2 ** 22, open_timeout=10) as ws:
             await ws.send(json.dumps({
                 "type": "session.start", "mode": "qa",
+                "delegation_asr": False,
                 "memories": [], "voice": "serena",
             }))
             ready_raw = await asyncio.wait_for(ws.recv(), timeout=15)

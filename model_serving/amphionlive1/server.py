@@ -73,6 +73,7 @@ from amphionlive1.precision import CUDA_DTYPE
 from amphionlive1.engine import MODES, GraphedThinker, LiveDuplexSession, event_log_fields
 from amphionlive1.greeting import add_greeting_arguments, send_greeting
 from amphionlive1.tool_hold import add_tool_hold_argument, agent_event, hold_for_session
+from amphionlive1 import delegation_asr as delegate_text
 from amphionlive1.tool_turn import deferred_result, tool_origin
 from amphionlive1.idle import PostReplyIdle, listening
 from amphionlive1.voice_clone import save_voice_sample
@@ -401,7 +402,8 @@ class Server:
         session.idle = PostReplyIdle(on_wake=wake) if self.args.idle_pause else None
         worker = threading.Thread(target=self._work, args=(session, work, loop, out), daemon=True)
         worker.start()
-        sender = asyncio.create_task(self._send(ws, out))
+        asr = delegate_text.for_session(self.args, first)
+        sender = asyncio.create_task(self._send(ws, out, asr))
         try:
             await ws.send(json.dumps({'type': 'session.ready', 'mode': mode, 'prompt_language': language, 'input_sample_rate': INPUT_SR,
                                       'output_sample_rate': DOTS_SR, 'frame_ms': 80,
@@ -444,9 +446,13 @@ class Server:
                     if recorder is not None:
                         recorder.audio_in(message[:len(message) // 2 * 2])
                     pcm = np.frombuffer(message[:len(message) // 2 * 2], dtype='<i2').astype(np.float32) / 32768.0
+                    if asr is not None:
+                        asr.feed(message)
                     work.put(('audio', torch.from_numpy(pcm), time.time()))
                     continue
                 frame = json.loads(message)
+                if asr is not None:
+                    asr.client(frame)
                 if recorder is not None:
                     record = dict(frame, type='client.' + str(frame.get('type')))
                     if getattr(self.layout, 'memory_disabled', False):
@@ -472,6 +478,8 @@ class Server:
             work.put(('close',))
             await loop.run_in_executor(None, worker.join)
             sender.cancel()
+            if asr is not None:
+                await asr.close()
             if recorder is not None:
                 try:
                     await loop.run_in_executor(None, recorder.close, session, self.layout.tokenizer)
@@ -660,7 +668,7 @@ class Server:
             emit({'type': 'error', 'message': f'{type(error).__name__}: {error}', '_fatal': True})
             raise _SessionFailed(str(error)) from error
 
-    async def _send(self, ws, out: asyncio.Queue):
+    async def _send(self, ws, out: asyncio.Queue, delegation_asr=None):
         while True:
             event = await out.get()
             fatal = event.pop('_fatal', False)
@@ -669,7 +677,8 @@ class Server:
             if pcm is not None:
                 await ws.send((pcm.clamp(-1, 1) * 32767).round().to(torch.int16).numpy().astype('<i2').tobytes())
             else:
-                await ws.send(json.dumps(event, ensure_ascii=False))
+                outgoing = delegation_asr.outgoing(event) if delegation_asr is not None else event
+                await ws.send(json.dumps(outgoing, ensure_ascii=False))
             if fatal:
                 await ws.close(code=1011, reason='model step failed')
                 return
@@ -764,7 +773,9 @@ def main():
     ap.add_argument('--talker-number-words', choices=['auto', 'on', 'off'], default='auto',
                     help='the talker reads numbers as words; auto resolves the saved run setting')
     add_long_arguments(ap)
+    delegate_text.add_arguments(ap)
     args = ap.parse_args()
+    delegate_text.validate_arguments(ap, args)
     preset, filled = apply_decode_preset(args)
     print(f'[serve] decode preset {preset} for {", ".join(filled) or "nothing (all set by flags)"}', flush=True)
     server = Server(args)

@@ -14,6 +14,10 @@ Both 9B profiles keep their own system text and use the training definition of `
 The server retains `delegate_mode: steer` on the wire. The frontend ignores the generated kind for routing.
 The 9B memory tool stays off by default.
 
+Selecting either reproduction profile explicitly disables [ASR delegation text](../README.md#qwen-asr-for-spoken-delegation-text).
+This optional post-processing step changes only the outgoing task body. It leaves the trained
+tool schema, prompt and model history intact.
+
 | Case | Session | Tools |
 | --- | --- | --- |
 | `qa` | Plain Q&A | Empty tool block |

@@ -331,6 +331,58 @@ python scripts/check_env.py --checkpoint "$CKPT" --config config/model.finetuned
 CKPT="$CKPT" bash scripts/start_server.sh --config config/model.finetuned-talker.yaml
 ```
 
+### Qwen ASR for spoken delegation text
+
+Both native WebSocket servers can use a local Qwen3-ASR-0.6B worker to transcribe the user's
+complete spoken request. The model still decides whether and when to call `delegate`. If the
+transcript is ready and passes the checks below, the server sends it in `arguments.text` with
+`delegate_text_source: "qwen_asr"`. The raw `text` field, native `user.text` captions, tool kind
+and routing stay intact. No model weights are loaded for this feature by default.
+
+Run the worker in a separate Python environment on a CUDA GPU with spare memory.
+The following commands assume you are in `model_serving/`. Set `QWEN_ASR_DIR` to a local
+[Qwen3-ASR-0.6B checkpoint](https://huggingface.co/Qwen/Qwen3-ASR-0.6B). Use a private directory
+visible to the same account running both processes. Keep the worker running.
+
+```bash
+install -d -m 700 runs/delegation-asr
+python -m venv runs/delegation-asr/venv
+runs/delegation-asr/venv/bin/python -m pip install torch==2.8.0 transformers==4.57.6 qwen-asr==0.0.6 \
+  numpy==2.2.6 faster-whisper==1.2.1 ctranslate2==4.9.2 onnxruntime==1.23.2
+runs/delegation-asr/venv/bin/python scripts/delegation_asr_server.py \
+  --model-dir "$QWEN_ASR_DIR" --socket "$PWD/runs/delegation-asr/worker.sock" --device cuda:0
+```
+
+Once the worker prints `ready`, add these flags to your usual single-session or batched server
+command in the original serving environment.
+
+```bash
+python -m amphionlive1.batched_server --checkpoint "$CKPT" \
+  --user-asr --delegation-asr-socket "$PWD/runs/delegation-asr/worker.sock"
+```
+
+The worker receives only local PCM and a sample offset over a private Unix socket.
+It loads Silero VAD from `faster-whisper` and uses Qwen for transcription. The server keeps
+at most 16 seconds of microphone audio per eligible call. Each final native caption starts
+an asynchronous check, even if the model never delegates. A VAD span must cross a split
+caption boundary before two fragments can be joined. The worker accepts up to 14 seconds
+of speech and six in-flight requests.
+
+Only a spoken task with a matching, unconsumed result at most five seconds old can use it.
+The server checks script, length, repetition and attachment references. Typed input, control
+calls, pasted text, images and other tools keep their original arguments. If recognition is
+busy, late, unavailable or ambiguous, the server sends the model's text immediately and
+never reissues a call. A short repeat of the same task keeps the selected wording so the
+client can deduplicate it. Server recordings keep the original model event.
+
+**Evaluation and MLX.** The MLX server and offline decoders never use this worker.
+For benchmarks, start the native server without the socket or add `--no-delegation-asr`.
+The explicit `reproduction` and `9b_reproduction` profiles always disable substitution.
+A normal live server using `auto` can opt in even when the 9B checkpoint selects the same
+prompt internally. On a shared live server, send `"delegation_asr": false` or
+`"benchmark": true` in `session.start` to disable it for that call. A client cannot enable
+a disabled worker. This switch leaves native caption settings alone.
+
 ### Training prompts and benchmark reproduction
 
 With `--prompt-profile auto`, both native servers select a profile from the Thinker architecture and verified
@@ -364,7 +416,8 @@ Explicit session instructions and prompt overrides take precedence. A service ca
 `base_prompt: false` uses its store or domain instructions directly.
 
 For exact benchmark prompts, use the archived checkpoint, tool schemas, decode settings, timing harness
-and scoring protocol for that run.
+and scoring protocol for that run. Keep [Qwen delegation text](#qwen-asr-for-spoken-delegation-text)
+disabled to score the original tool arguments.
 
 | Condition | System prompt and tools |
 | --- | --- |
@@ -472,6 +525,7 @@ flag has had an output-equivalence and memory smoke on all four release sizes in
 | `--talker-cache-prefix` | off | With `--batched-dots`, prefill the fixed streaming TTS prefix into each row before serving. Each reply can process its first text token with the decode graph. |
 | `--talker-llm-quantization` | `none` | `nf4` packs the Talker decoder's attention and MLP weights on GPU load, with BF16 compute. Install `bitsandbytes` in the CUDA serving environment (tested with 0.49.2). Benchmark first audio on the target GPU when choosing this memory-saving mode. |
 | `--voice-ref`, `--voices-dir` | `voices/ts004-reference.wav`, `voices/` | The default voice, and where named voices live. |
+| `--delegation-asr-socket PATH` | off | [Use local Qwen ASR for spoken tasks](#qwen-asr-for-spoken-delegation-text) with `--user-asr`. `--no-delegation-asr` disables it. |
 | `--user-asr` | off | Send live user captions as `user.text` events on either server. |
 | `--record-dir` | `runs/recordings` on the single-session server, off on the batched server | Set a directory to record each session or pass `--record-dir ''` to disable [recording](#7-recordings-and-debugging). |
 | `--eos-threshold 0.8` | | When dots ends a reply's speech. |
@@ -743,7 +797,7 @@ its audio has arrived, so audio must keep flowing (AmphionLive sends silence whi
 | server → client | `user.text` | With `--user-asr`, partial `delta` updates followed by `final: true` and `text` |
 | server → client | `reply.started`, `reply.text` (`delta`), `reply.done` (`reason`, `text`) | the reply being spoken |
 | server → client | `yield` | you cut in and the talker stopped: drop queued speech |
-| server → client | `tool_call` | `name`, `arguments`, `text` (raw `<tool_call>`) |
+| server → client | `tool_call` | `name`, `arguments`, `text` (raw `<tool_call>`), optional `delegate_text_source: "qwen_asr"` for a selected transcript |
 | server → client | `stats` | `frame`, `backlog_frames`, `input_lag_ms`, `frame_ms_p50`, `frame_ms_max`, every 2 s |
 | client → server | `session.end` | |
 

@@ -23,6 +23,10 @@ For the 1.7B and 4B bundles, MLX uses the [native training profile](../model_ser
 Keep the sibling `model_serving/amphionlive1` and `model_serving/config` directories in the checkout.
 The shared prompt code uses the Python standard library.
 
+MLX always sends the model's original delegation text. The optional
+[Qwen ASR delegation worker](../model_serving/README.md#qwen-asr-for-spoken-delegation-text)
+runs only with native GPU serving.
+
 The released 9B bundle keeps its localized system text and uses the original `delegate(text, kind)` schema.
 Its WebSocket calls carry `delegate_mode: steer`, so the frontend ignores the generated kind when routing.
 The 9B memory tool stays off by default.

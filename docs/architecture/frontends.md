@@ -217,6 +217,8 @@ the [frame protocol](#the-frame-protocol).
   The 9B profiles prompt for the same arguments and mark calls with `delegate_mode: steer`.
   Calls without a `kind` or marked `delegate_mode: steer` use the routing rules and
   optional decider. The default route steers the current task or opens one.
+  When the native GPU server marks a task with `delegate_text_source: "qwen_asr"`, the frontend
+  keeps `arguments.text` even if the streaming caption contains a different identifier.
   The client drops a repeat of the last delegation
   within 30 seconds if its instructions are still open, comparing text case-insensitively.
   `[USER TEXT #n]` in a delegation is read as `[paste #n]`.
@@ -299,7 +301,7 @@ sends and reads (`AmphionLiveClientFrame`, `AmphionLiveServerFrame`).
 | server to client | `audio.end` | After the final PCM, send the reply `id`, its PCM `samples` from the first sound and the text-based allowance `finish_samples` |
 | client to server | `playback.drained` | Echo the string `id` once the player is empty or has reached the protected ending |
 | server to client | `yield` | `frame`, `prob`. Drop interrupted speech. With `audio_complete: true`, recheck whether a short ending can finish |
-| server to client | `tool_call` | `frame`, `text` (the raw call), `name` (`delegate`, `memory` or null), `arguments` (strings) |
+| server to client | `tool_call` | `frame`, `text` (the raw call), `name` (`delegate`, `memory` or null), `arguments` (strings), optional `delegate_text_source` ([Qwen ASR](../../model_serving/README.md#qwen-asr-for-spoken-delegation-text)) |
 | server to client | `stats` | `frame`, `backlog_frames`, `input_lag_ms` (optional), `frame_ms_p50`, `frame_ms_max` |
 | server to client | `input.read` | `role`, `frame`; the client ignores it |
 | client to server | `session.end` | Sent on close |
