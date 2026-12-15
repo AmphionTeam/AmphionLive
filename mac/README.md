@@ -116,7 +116,7 @@ This option moves the system prompt into session startup. The encoder supplies t
 
 For long answers, the live player receives speech as soon as it is available. On quiet input, Qwen3-TTS can generate one extra 160 ms chunk between model steps to build about a second of playback headroom. This can add microphone lag while the model is still writing a reply. Monitor the peak lag, especially on a busy Mac.
 
-For less synthesis work, try the optional Kokoro backend. It uses a different voice. The `ryan` preset maps to `am_michael` for English and `zm_yunxi` for Chinese. With paired listening, the language pipeline loads during session setup and the player receives already synthesized audio in bounded batches.
+For long answers on an M4, try the optional Kokoro backend. It uses a different voice. The `ryan` preset maps to `am_michael` for English and `zm_yunxi` for Chinese. With paired listening, the language pipeline loads during session setup. Once at least 1.28 s of synthesized speech is waiting to be sent, later clauses stay as text until the queue drains below that level. This leaves time to process microphone input and avoids generating the rest of an interrupted answer.
 
 ```bash
 python mac/live.py --model-dir "$MODEL_DIR" --pair-listening \

@@ -30,6 +30,37 @@ def talker():
     return backend
 
 
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_live_clause_synthesis_defers_work_while_audio_is_available(talker, interrupt):
+    talker._is_qwen3_tts = False
+    talker.patch_bytes = 4
+    talker._synthesize_clause = Mock(side_effect=[
+        (b"a" * 64, "First."), (b"b" * 64, "Second."), (b"c" * 3, "Third."),
+    ])
+    session = talker.new_session("ryan")
+    first = talker.step_frame(session, TalkerFrameInput(
+        frame_index=0, reply_id=1, reply_started=True, reply_text_delta="First. Second. Third.",
+        reply_finished=True, ready_patches=8,
+    ))
+    second = talker.step_frame(session, TalkerFrameInput(frame_index=1, ready_patches=8))
+    assert talker._synthesize_clause.call_count == 1
+    assert b"".join(first.pcm_patches + second.pcm_patches) == b"a" * 64
+    assert session["buffered_text"].strip() == "Second. Third."
+    third = talker.step_frame(session, TalkerFrameInput(
+        frame_index=2, ready_patches=8, yield_fired=interrupt,
+    ))
+    if interrupt:
+        assert third.reply_done_reason == "yield" and not third.pcm_patches
+        assert not session["buffered_text"] and not session["pending_pcm"]
+        assert talker._synthesize_clause.call_count == 1
+        return
+    assert talker._synthesize_clause.call_count == 2
+    fourth = talker.step_frame(session, TalkerFrameInput(frame_index=3, ready_patches=8))
+    last = talker.step_frame(session, TalkerFrameInput(frame_index=4, ready_patches=8))
+    assert b"".join(third.pcm_patches + fourth.pcm_patches + last.pcm_patches) == b"b" * 64 + b"ccc"
+    assert last.reply_done_reason == "eos" and last.spoken_text == "First. Second. Third."
+
+
 def test_live_clause_audio_can_fill_the_player_without_flushing_a_long_answer(talker):
     talker._is_qwen3_tts = False
     talker.patch_bytes = 4
@@ -153,6 +184,17 @@ def test_soft_split_keeps_partial_numbers_with_their_units(talker, intro, suffix
     assert turn.clause_queue == [intro + suffix]
 
 
+def test_soft_split_counts_words_after_a_sentence_boundary(talker):
+    turn = _Qwen3TurnState(reply_id=1, next_patch_frame=0, voice="ryan", text="Ready.")
+    sentence = "At the bus stop we shared an apple and watched the stars come out."
+    for char in " " + sentence:
+        turn.text += char
+        talker._q3_extract_clauses(turn)
+    turn.text_finished = True
+    talker._q3_extract_clauses(turn)
+    assert turn.clause_queue == ["Ready.", sentence]
+
+
 def test_dots_normalizes_chinese_numbers_and_preserves_token_positions():
     dots = object.__new__(DotsTalkerMLX)
     dots.use_number_words = True
@@ -234,6 +276,35 @@ def test_qwen_reports_each_normalized_clause_only_at_natural_end(talker, capped)
     last = talker.step_frame(session, TalkerFrameInput(frame_index=2))
     assert last.audio_reply_id == 7 and last.reply_done_reason == "eos"
     assert last.spoken_text == ("" if capped else "two plus two. 好。")
+
+
+@pytest.mark.parametrize("text_finished", [False, True])
+def test_qwen_patch_limit_preserves_the_end_of_a_finite_answer(talker, text_finished):
+    turn = _Qwen3TurnState(
+        reply_id=7, next_patch_frame=0, voice="ryan", text_finished=text_finished,
+        patch_count=DEFAULT_MAX_PATCHES - 1, clause_queue=["First.", "Last."],
+    )
+    session = {"active_turn": turn, "waiting_replies": []}
+    talker._is_qwen3_tts = True
+    talker._q3_tc = Mock()
+    real_patch = talker._q3_run_patch
+
+    def patch(turn, out):
+        turn.clause_step_count = 1
+        turn.clause_done = True
+        turn.patch_count += 1
+        out.pcm_patches.append(bytes(8))
+        return real_patch(turn, out)
+
+    talker._q3_run_patch = patch
+    first = talker.step_frame(session, TalkerFrameInput(frame_index=0))
+    if not text_finished:
+        assert first.reply_done_reason == "eos" and not first.spoken_text
+        return
+    assert first.reply_done_reason is None and turn.patch_count == DEFAULT_MAX_PATCHES
+    last = talker.step_frame(session, TalkerFrameInput(frame_index=2))
+    assert last.reply_done_reason == "eos" and last.spoken_text == "First. Last."
+    assert turn.patch_count == DEFAULT_MAX_PATCHES + 1 and session["active_turn"] is None
 
 
 def test_empty_codec_end_can_start_the_next_ready_clause_without_a_gap(talker):

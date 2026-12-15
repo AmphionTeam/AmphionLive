@@ -2038,8 +2038,8 @@ class MlxAudioTalkerBackend:
                     turn.clause_queue.append(cleaned_rem)
                     continue
             else:
-                words = rem.split(" ")
-                if len(words) > _QWEN3_SOFT_EN_WORDS:
+                # A separator after the preceding sentence is not another word.
+                if len(rem.split()) > _QWEN3_SOFT_EN_WORDS:
                     last_sp = rem.rfind(" ")
                     if last_sp > 0:
                         cand = self._q3_clean_clause(rem[:last_sp])
@@ -2182,7 +2182,10 @@ class MlxAudioTalkerBackend:
                 # A silent or capped clause invalidates the estimate for the entire reply.
                 turn.spoken_clauses = None
 
-        return reply_finished_now or turn.patch_count >= DEFAULT_MAX_PATCHES
+        # Keep the runaway-stream guard while text is still arriving. Once
+        # the text is final, the queue is finite and every clause has its
+        # own step limit. A long reply can legitimately exceed 500 patches.
+        return reply_finished_now or (not turn.text_finished and turn.patch_count >= DEFAULT_MAX_PATCHES)
 
     def _step_frame_qwen3(
         self, session: dict[str, Any], frame_in: TalkerFrameInput
@@ -2305,7 +2308,7 @@ class MlxAudioTalkerBackend:
                     turn.next_patch_frame = frame_in.frame_index + FRAMES_PER_PATCH
                 else:
                     turn.next_patch_frame = frame_in.frame_index + 1
-            if turn.is_done and turn.text_finished and turn.spoken_clauses and turn.patch_count < DEFAULT_MAX_PATCHES:
+            if turn.is_done and turn.text_finished and turn.spoken_clauses:
                 out.spoken_text = " ".join(turn.spoken_clauses)
 
         out.total_ms = (time.perf_counter() - t0) * 1000.0
@@ -2426,9 +2429,16 @@ class MlxAudioTalkerBackend:
 
         t_syn = time.perf_counter()
         out.audio_reply_id = session["active_reply_id"]
+        # Clause synthesis occupies the same worker as the microphone. Once
+        # there is another 1.28 s in reserve, leave later clauses as text.
+        paced = frame_in.ready_patches is not None and not frame_in.eos
+        ready = not paced or len(session["pending_pcm"]) < 8 * self.patch_bytes
         m = _clause_boundary(FLASH_CLAUSE_BOUNDARY, session["buffered_text"], session["text_finished"])
-        if session["buffered_text"] and (session["text_finished"] or m is not None):
-            end = len(session["buffered_text"]) if session["text_finished"] else m.end()
+        if ready and session["buffered_text"] and (session["text_finished"] or m is not None):
+            # Even when all text is available, do one clause per live step.
+            end = len(session["buffered_text"])
+            if m is not None and (paced or not session["text_finished"]):
+                end = m.end()
             seg = session["buffered_text"][:end]
             session["buffered_text"] = session["buffered_text"][end:]
             pcm, spoken = self._synthesize_clause(
