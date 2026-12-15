@@ -334,6 +334,15 @@ cannot erase that ending. The microphone stays live. A yield can cross an
 acknowledgement in transit, so the player rechecks the remaining queue at the cut.
 Explicit stop and disconnect still clear speech.
 
+The live server can send speech already in progress while generating tool
+arguments. On MLX the Thinker and Talker share a worker. Between tool tokens
+the worker checks the playback deadline after each patch of committed speech.
+It returns to the tool once the lead reaches 240 ms or after six patches,
+whichever comes first. The WebSocket sends those patches in order before the
+frame's tool event and final playback marker. This can extend tool generation
+on a busy device. The native process and batched Talkers run separately and
+can keep working by wall time while the Thinker writes a call.
+
 When speech runs dry, the web and Colab player, terminal audio sidecar and
 Mac live player fade out and back in over about 5 ms each. A short output block
 can use the last sample to finish the fade in the gap. The web player still
