@@ -153,6 +153,10 @@ def _wire_messages_for_frame(
         state["active_text"] += out.text_delta
         events.append({"type": "reply.text", "frame": out.frame_index, "delta": out.text_delta})
 
+    if (out.retract_audio_id is not None and state.get("playback_edits")
+            and state.get("last_audio_id") == out.retract_audio_id):
+        events.append({"type": "audio.retract", "id": str(out.retract_audio_id)})
+
     for tc in out.tool_calls:
         events.append({"type": "tool_call", "frame": out.frame_index, **tc.to_payload_dict()})
 
@@ -176,6 +180,7 @@ def _wire_messages_for_frame(
                 "frame": out.frame_index,
                 "reason": out.reply_done_reason or "eos",
                 "text": out.reply_text or state["active_text"],
+                **({"audio_suppressed": "repeat"} if out.audio_suppressed else {}),
             }
         )
         state["is_speaking"] = False
@@ -288,11 +293,19 @@ def create_app(
             )
 
             loop = asyncio.get_running_loop()
-            streaming: asyncio.Queue[bytes | None] = asyncio.Queue()
+            s_meta["playback_edits"] = msg.get("playback_edits") is True
+            streaming: asyncio.Queue[tuple[int | None, bytes] | None] = asyncio.Queue()
+
+            async def send_patch(rid: int | None, patch: bytes) -> None:
+                if s_meta["playback_edits"] and rid is not None and s_meta.get("last_audio_id") != rid:
+                    s_meta["last_audio_id"] = rid
+                    await send_json(websocket, {"type": "audio.segment", "id": str(rid)})
+                await websocket.send_bytes(patch)
 
             def send_during_tool(patch: bytes) -> None:
                 # Keep network backpressure off the shared Metal worker.
-                loop.call_soon_threadsafe(streaming.put_nowait, patch)
+                rid = session.audio_reply_id if s_meta["playback_edits"] else None
+                loop.call_soon_threadsafe(streaming.put_nowait, (rid, patch))
 
             inputs = _SessionInputs(engine, decode_overrides)
             session: DuplexSession = await run_gpu(
@@ -353,8 +366,8 @@ def create_app(
             async def live_frame(pcm: bytes) -> DuplexFrameOutput:
                 task = asyncio.create_task(compute_frame(pcm))
                 try:
-                    while (patch := await streaming.get()) is not None:
-                        await websocket.send_bytes(patch)
+                    while (item := await streaming.get()) is not None:
+                        await send_patch(*item)
                     return await task
                 finally:
                     if not task.done():
@@ -445,7 +458,7 @@ def create_app(
                             )
                         for patch in patches:
                             if websocket.application_state == WebSocketState.CONNECTED:
-                                await websocket.send_bytes(patch)
+                                await send_patch(out.audio_reply_id, patch)
                         if feedback:
                             sent_audio = sent_audio or out.streamed_patches > 0 or any(patches)
                             if session.draining_reply_id is not None and waiting_id is None:
@@ -491,7 +504,7 @@ def create_app(
                             await send_json(websocket, ev)
                         for patch in patches:
                             if websocket.application_state == WebSocketState.CONNECTED:
-                                await websocket.send_bytes(patch)
+                                await send_patch(out.audio_reply_id, patch)
                         break
                     else:
                         await send_json(websocket, {"type": "error", "message": f"unknown type {ctype!r}"})

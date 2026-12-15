@@ -122,6 +122,9 @@ def main() -> None:
     ref_state = np.zeros(ref_taps.size - 1, dtype=np.float32)
     spk_buf: collections.deque[float] = collections.deque()
     finishing: collections.deque[float] = collections.deque()
+    segment_id: int | None = None
+    segment_samples = 0
+    segment_muted = False
     playback_started = False
     playback_complete = False
     fade_in = np.linspace(0, 1, UNDERRUN_FADE_SAMPLES, dtype=np.float32)
@@ -136,10 +139,18 @@ def main() -> None:
     def patch_samples(patch: bytes) -> list[float]:
         return (np.frombuffer(patch, dtype="<i2").astype(np.float32) / PCM16_AMPLITUDE_SCALE).tolist()
 
+    def enqueue(rid: int | None, samples: list[float]) -> None:
+        nonlocal segment_id, segment_samples, segment_muted
+        if rid != segment_id:
+            segment_id, segment_samples, segment_muted = rid, 0, False
+        if not segment_muted:
+            spk_buf.extend(samples)
+            segment_samples += len(samples)
+
     def play_during_tool(patch: bytes) -> None:
         samples = patch_samples(patch)
         with spk_lock:
-            spk_buf.extend(samples)
+            enqueue(session.audio_reply_id, samples)
 
     session.on_audio = play_during_tool
 
@@ -276,9 +287,16 @@ def main() -> None:
                             playback_started = False
                             resume_left = 0
                             last_sample = None
+                        # A streaming repeat may be retracted only while its entire
+                        # segment is still queued. Preserve earlier speech and protected tails.
+                        if (out.retract_audio_id is not None and out.retract_audio_id == segment_id
+                                and not segment_muted and len(spk_buf) >= segment_samples):
+                            for _ in range(segment_samples):
+                                spk_buf.pop()
+                            segment_muted = True
                         # Publish the final patch and its completion marker together.
                         for samples in patches:
-                            spk_buf.extend(samples)
+                            enqueue(out.audio_reply_id, samples)
                         playback_complete = session.draining_reply_id is not None or out.reply_finished
                     if out.yield_fired:
                         print(" [barge-in yield]", flush=True)

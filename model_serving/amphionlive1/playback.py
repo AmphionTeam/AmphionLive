@@ -1,4 +1,4 @@
-"""Shared estimate for the last three seconds' worth of spoken text."""
+"""Shared spoken-text policies for short endings and repeated replies."""
 import re
 
 # One unit per CJK character, two per English word. These reference rates
@@ -24,3 +24,12 @@ def finish_samples(samples: int, units: int) -> int:
     if units <= 0:
         return 0
     return min(samples, samples * _FINISH_UNITS // units)
+
+
+def repeat_forms(text: str) -> tuple[str, ...]:
+    """Complete utterances eligible for an exact playback match, including the recorded Mandarin variant."""
+    text = text.strip()
+    for phrase, equivalent in (('，没法查', '，查不了'), ('，查不了', '，没法查')):
+        if text.count(phrase) == 1:
+            return text, text.replace(phrase, equivalent)
+    return (text,)
