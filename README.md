@@ -206,10 +206,6 @@ amphionlive                              # opens Local setup in your browser (--
 
 ## Models
 
-All four models are multilingual. The **Colab** notebooks fetch the native serving code and sample audio from a pinned
-revision of this repository. Run all cells to try an example. In step 4, record or upload up to 30 seconds of
-speech with pauses for replies. The stereo WAV puts your voice on the left and AmphionLive on the right.
-
 | Model | Colab | Base text LLM | NVIDIA GPU peak VRAM (BF16 / NF4 Talker) | Mac bundle and peak memory | Best for |
 | --- | --- | --- | --- | --- | --- |
 | [AmphionLive-1.0-9B][model-9b] | [Open in Colab](https://colab.research.google.com/drive/1Ihn_uanQWoD81HnuVD_qUwmzSpUUW55_) | MiMo-V2.6-Distill-Qwen-9B | 28.4 / 26.5 GiB | [MLX 4-bit][mlx-9b], about 8.1 GB | Strongest for tool calls and coding agents |
@@ -258,10 +254,6 @@ Details: [architecture overview](docs/architecture/overview.md).
 
 AmphionLive is a base for research on full-duplex voice agents. Built something on it? Add your paper to this section
 in the pull request that brings your work in; the [research guide](docs/research/README.md) explains how.
-
-## Community
-
-Come and talk with us on the [Amphion Discord][discord-link].
 
 ## Citation
 
