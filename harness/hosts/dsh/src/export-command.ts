@@ -8,7 +8,7 @@ import type {
 } from './dsh-types.js';
 import type {AmphionLiveExportJournal} from './export-log.js';
 import {hasAmphionLiveSession} from './export-log.js';
-import {freezeDshSession} from './session-log.js';
+import {freezeDshSessionAsync} from './session-log.js';
 
 interface ListedSession {
   id: string;
@@ -42,7 +42,7 @@ export async function runDshExport(
     await options.journal?.flush(id);
     signal.throwIfAborted();
     const live = id === agent.session.id ? agent.session : ctx.sessions.get?.(id);
-    if (live) return freezeDshSession(live);
+    if (live) return freezeDshSessionAsync(live);
     if (!query)
       throw new Error(
         'Saved-session export is unavailable in this DSH host. Use /live export current.'
@@ -50,12 +50,17 @@ export async function runDshExport(
     const observation = await query.observeSession(id, {signal, projectionMode: 'none'});
     try {
       signal.throwIfAborted();
-      const events = structuredClone([...observation.events]);
+      const rawEvents = observation.data?.readEvents
+        ? await observation.data.readEvents()
+        : observation.events;
+      signal.throwIfAborted();
+      const events = structuredClone([...rawEvents]);
       const header = structuredClone(observation.header);
       return {
         id: header.id,
         header,
         snapshotEvents: () => events,
+        readEvents: async () => events,
         append: () => {
           throw new Error('An export snapshot is read-only');
         },

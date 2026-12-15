@@ -554,7 +554,7 @@ describe('DshHarnessAdapter', () => {
     expect(agent.injected[0]).toMatchObject({
       role: 'user',
       content: [{type: 'text', text: 'User: hello\nAmphionLive: hi'}],
-      source: {kind: 'livecode-transcript', form: 'notice'},
+      source: {kind: 'livecode-transcript', form: 'notice', summary: 'Voice transcript'},
     });
     expect(agent.followups).toEqual([]);
     expect(agent.steers).toEqual([]);
@@ -624,6 +624,72 @@ describe('DshHarnessAdapter', () => {
       {role: 'user', content: workspaceLine('/work/AmphionLive')},
     ]);
     expect(workspaceLine('/work/AmphionLive')).toContain('"AmphionLive"');
+  });
+
+  it('tracks DSH 0.3 workspace-root/change events and prefers async readEvents()', async () => {
+    const snapshotEvents = vi.spyOn(agent.session, 'snapshotEvents');
+    (agent.session as {header?: object}).header = {cwd: '/work/old'};
+    const asyncEvents = [
+      makeEvent(1, 'user/message', {content: [{type: 'text', text: 'check repo'}]}),
+      makeEvent(2, 'workspace-root/change', {cwd: '/work/new-root'}),
+    ];
+    (agent.session as {readEvents?: () => Promise<readonly DshAnyEvent[]>}).readEvents = vi.fn(
+      async () => asyncEvents
+    );
+    expect(await adapter.readContext()).toEqual([
+      {role: 'user', content: 'check repo'},
+      {role: 'user', content: workspaceLine('/work/new-root')},
+    ]);
+    expect(snapshotEvents).not.toHaveBeenCalled();
+  });
+
+  it('falls back to DSH 0.3 workingDirectory service when no header or event cwd exists', async () => {
+    root.services.set('workingDirectory', {get: () => '/work/from-service'});
+    agent.session.events.push(makeEvent(1, 'user/message', {content: [{type: 'text', text: 'hi'}]}));
+    expect(await adapter.readContext()).toEqual([
+      {role: 'user', content: 'hi'},
+      {role: 'user', content: workspaceLine('/work/from-service')},
+    ]);
+  });
+
+  it('prefers agent.model.current(), then modelSelection.next, then legacy pending for summarizeText', async () => {
+    const requests: Array<{provider: string; model: string}> = [];
+    root.services.set('llm', {
+      stream(options: {provider: string; model: string}) {
+        requests.push({provider: options.provider, model: options.model});
+        return (async function* () {
+          yield {type: 'text-delta', index: 0, text: 'brief'};
+          yield {type: 'finish', reason: {kind: 'stop'}};
+        })();
+      },
+    });
+    const stateOf = vi.fn(() => ({
+      next: {provider: 'p-next', model: 'm-next'},
+      pending: {provider: 'p-pending', model: 'm-pending'},
+      lastUsed: {provider: 'p-last', model: 'm-last'},
+    }));
+    root.services.set('sessionProjections', {stateOf});
+
+    // 1. DSH 0.3 agent.model.current() avoids calling deprecated sessionProjections.stateOf
+    (agent as {model?: {current(): {provider: string; model: string}}}).model = {
+      current: () => ({provider: 'p-agent', model: 'm-agent'}),
+    };
+    expect(await adapter.summarizeText('code', new AbortController().signal)).toBe('brief');
+    expect(requests.at(-1)).toEqual({provider: 'p-agent', model: 'm-agent'});
+    expect(stateOf).not.toHaveBeenCalled();
+
+    // 2. Falls back to DSH 0.3 modelSelection.next when agent.model is absent
+    delete (agent as {model?: unknown}).model;
+    expect(await adapter.summarizeText('code', new AbortController().signal)).toBe('brief');
+    expect(requests.at(-1)).toEqual({provider: 'p-next', model: 'm-next'});
+
+    // 3. Falls back to legacy DSH 0.2 modelSelection.pending when next is absent
+    stateOf.mockReturnValueOnce({
+      pending: {provider: 'p-legacy', model: 'm-legacy'},
+      lastUsed: {provider: 'p-last', model: 'm-last'},
+    } as never);
+    expect(await adapter.summarizeText('code', new AbortController().signal)).toBe('brief');
+    expect(requests.at(-1)).toEqual({provider: 'p-legacy', model: 'm-legacy'});
   });
 
   it('leaves what DSH injects for the agent out of the voice context', async () => {

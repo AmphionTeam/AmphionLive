@@ -48,6 +48,7 @@ import {
 } from './notes.js';
 import type {AmphionLiveVoiceRuntime} from './voice-runtime.js';
 import {LIVE_EXPORT_COMMAND} from './export-log-protocol.js';
+import {readSessionEvents} from './session-log.js';
 
 /** Appended to the agent's system prompt while a voice session is listening. */
 export const VOICE_AGENT_GUIDANCE = `AmphionLive voice session: the user is talking to you through a voice assistant that speaks your progress and results aloud.
@@ -59,7 +60,11 @@ export const VOICE_AGENT_GUIDANCE = `AmphionLive voice session: the user is talk
 const INTERRUPT_GIVE_UP_MS = 30_000;
 const APPROVAL_VOICE_TIMEOUT_MS = 60_000;
 /** Trajectory labels the injected transcript with this kind and shows it as a notice. */
-const TRANSCRIPT_SOURCE = {kind: 'livecode-transcript', form: 'notice'};
+const TRANSCRIPT_SOURCE = {
+  kind: 'livecode-transcript',
+  form: 'notice',
+  summary: 'Voice transcript',
+};
 /** User-message sources that are the conversation itself, not context DSH injects. */
 const CONTEXT_SOURCES = new Set(['user', TRANSCRIPT_SOURCE.kind]);
 
@@ -165,8 +170,8 @@ export class DshHarnessAdapter implements HarnessAdapter {
     const items: ContextItem[] = [];
     // Each DSH conversation works in its own directory: the header's cwd until a change.
     let directory = this.agent.session.header?.cwd;
-    for (const event of this.agent.session.snapshotEvents()) {
-      if (event.type === 'working-directory/change') {
+    for (const event of await readSessionEvents(this.agent.session)) {
+      if (event.type === 'workspace-root/change' || event.type === 'working-directory/change') {
         directory = (event.data as {cwd?: unknown}).cwd;
         continue;
       }
@@ -183,6 +188,9 @@ export class DshHarnessAdapter implements HarnessAdapter {
         if (content) items.push({role: 'assistant', content});
       }
     }
+    if (typeof directory !== 'string' || !directory) {
+      directory = this.ctx.get('workingDirectory')?.get?.(this.session);
+    }
     // Newest, so it outlasts a long conversation in the context budget.
     if (typeof directory === 'string' && directory)
       items.push({role: 'user', content: workspaceLine(directory)});
@@ -192,11 +200,15 @@ export class DshHarnessAdapter implements HarnessAdapter {
   /** One standalone call on the selected DSH model, outside the agent turn and its history. */
   async summarizeText(text: string, signal: AbortSignal): Promise<string> {
     const llm = this.ctx.get('llm');
-    const selection = this.ctx.get('sessionProjections')?.stateOf(this.session, 'modelSelection');
-    const route =
-      selection?.pending ??
-      selection?.lastUsed ??
-      this.ctx.get('agentDefaultModel')?.currentSelection();
+    let route = this.agent.model?.current?.() ?? undefined;
+    if (!route) {
+      const selection = this.ctx.get('sessionProjections')?.stateOf(this.session, 'modelSelection');
+      route =
+        selection?.next ??
+        selection?.pending ??
+        selection?.lastUsed ??
+        this.ctx.get('agentDefaultModel')?.currentSelection();
+    }
     if (!llm || !route) throw new Error('No DSH model is available for the paste summary.');
     const blocks = new Map<number, string>();
     const stream = llm.stream({

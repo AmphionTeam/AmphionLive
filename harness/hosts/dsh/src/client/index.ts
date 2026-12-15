@@ -3,7 +3,7 @@
  */
 import type {ReactElement} from 'react';
 import {en, NS, zh} from './locales.js';
-import {MicButton} from './MicButton.js';
+import {MicButton, type NativePlaceholderState} from './MicButton.js';
 import {AmphionLiveClientVoice} from './data.js';
 import {amphionLiveTrajectoryDefinition} from './trajectory.js';
 import {installVoiceStyles} from './styles.js';
@@ -52,6 +52,34 @@ function AmphionLiveHiddenCommand(): ReactElement | null {
   return null;
 }
 
+/** Inline noninteractive placeholder for DSH 0.3's `conversation.input.placeholder` chain slot. */
+function VoiceComposerPlaceholder({
+  t,
+}: {
+  t: (key: string, params?: Record<string, unknown>) => string;
+}): string {
+  return t('composer.voicePlaceholder');
+}
+
+function createNativePlaceholderSlot(): NativePlaceholderState & {set(active: boolean): void} {
+  let active = false;
+  const listeners = new Set<() => void>();
+  return {
+    getSnapshot: () => active,
+    subscribe: listener => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    set(next: boolean) {
+      if (active === next) return;
+      active = next;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
 export async function apply(ctx: unknown): Promise<void> {
   const client = ctx as ClientContext;
   client.effect(() => client.locale.register(NS, {en, zh}), 'amphionlive: dictionaries');
@@ -97,16 +125,69 @@ export async function apply(ctx: unknown): Promise<void> {
     client.effect(() => installVoiceShortcuts(voice, document), 'amphionlive: voice shortcuts');
   }
 
+  const nativePlaceholderSlot = createNativePlaceholderSlot();
+
+  // DSH 0.3 declares `conversation.input.placeholder` as a session-scoped inline chain slot.
+  // Chain selectors are pure and only re-run on registration changes, so we sync registration
+  // with the active voice session and disable the legacy DOM fallback while this slot exists.
+  client.slots.inject('conversation.input.placeholder', () => {
+    nativePlaceholderSlot.set(true);
+    let activeSessionId: string | null = null;
+    let disposeEntry: (() => void) | null = null;
+    const sync = () => {
+      const snap = voice.source.getSnapshot();
+      const state = snap.session;
+      const view = state?.view;
+      const nextSessionId =
+        snap.available &&
+        state?.phase === 'ready' &&
+        view?.lifecycle === 'on' &&
+        view.activeSessionId
+          ? view.activeSessionId
+          : null;
+      if (nextSessionId === activeSessionId) return;
+      disposeEntry?.();
+      disposeEntry = null;
+      activeSessionId = nextSessionId;
+      if (nextSessionId !== null) {
+        const targetSessionId = nextSessionId;
+        disposeEntry = client.slots.register(
+          {
+            name: 'conversation.input.placeholder',
+            locale: NS,
+            select: (owner: {sessionId?: string}) =>
+              owner?.sessionId === targetSessionId ? targetSessionId : null,
+          },
+          VoiceComposerPlaceholder
+        );
+      }
+    };
+    sync();
+    const unsubscribe = voice.source.subscribe(sync);
+    return () => {
+      unsubscribe();
+      disposeEntry?.();
+      disposeEntry = null;
+      activeSessionId = null;
+      nativePlaceholderSlot.set(false);
+    };
+  });
+
   client.slots.inject('conversation.input.activity', () =>
     client.slots.register(
       {
         name: 'conversation.input.activity',
+        // Retained for DSH 0.2 where this slot was `kind: 'list'`; DSH 0.3 changed it to
+        // `kind: 'single'`, where `priority: -10` cleanly shadows the official voice-input
+        // bundle (priority 0) instead of throwing on a same-priority collision.
         id: 'amphionlive-mic',
+        priority: -10,
         locale: NS,
         inject: (sessionId: string) => ({
           sessionId,
           hooks: {voice: voice.source},
           controls: voice.controls,
+          nativePlaceholderSlot,
         }),
       },
       MicButton

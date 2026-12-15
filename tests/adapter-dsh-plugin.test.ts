@@ -887,16 +887,29 @@ describe('amphionlive-dsh client composition', () => {
     const follow = vi.fn();
     const registrations: Array<{
       name: string;
+      id?: string;
+      priority?: number;
+      locale?: string;
+      select?: (owner: {sessionId?: string}) => unknown;
+      component?: unknown;
+      disposed?: boolean;
       inject?: (sessionId: string) => {
         command(line: string): Promise<unknown>;
         watchStatus: unknown;
       };
     }> = [];
+    const injectDisposers: Array<() => void> = [];
     app.provide('slots', {
-      inject: (_name: string, register: () => unknown) => register(),
-      register: (spec: (typeof registrations)[number]) => {
-        registrations.push(spec);
-        return () => {};
+      inject: (_name: string, register: () => unknown) => {
+        const result = register();
+        if (typeof result === 'function') injectDisposers.push(result as () => void);
+      },
+      register: (spec: (typeof registrations)[number], component?: unknown) => {
+        const entry = {...spec, component, disposed: false};
+        registrations.push(entry);
+        return () => {
+          entry.disposed = true;
+        };
       },
     });
     app.provide('locale', {register: () => () => {}});
@@ -992,36 +1005,66 @@ describe('amphionlive-dsh client composition', () => {
       ]);
       const mic = registrations.find(spec => spec.name === 'conversation.input.activity');
       expect(mic).toBeDefined();
+      expect(mic!.priority).toBe(-10);
       const props = mic!.inject!('session-test') as unknown as {
         sessionId: string;
         hooks: {voice: unknown};
         controls: {run(sessionId: string, line: string): Promise<unknown>};
+        nativePlaceholderSlot: {getSnapshot(): boolean};
       };
       expect(props.sessionId).toBe('session-test');
       expect(props.hooks.voice).toBeDefined();
+      expect(props.nativePlaceholderSlot.getSnapshot()).toBe(true);
       await new Promise(resolve => setTimeout(resolve, 0));
+      const placeholderEntry = registrations.find(
+        spec => spec.name === 'conversation.input.placeholder' && !spec.disposed
+      );
+      expect(placeholderEntry).toBeDefined();
+      expect(placeholderEntry!.select?.({sessionId: 'session-test'})).toBe('session-test');
+      expect(placeholderEntry!.select?.({sessionId: 'other'})).toBeNull();
+      expect(
+        (placeholderEntry!.component as (props: {t(key: string): string}) => string)({
+          t: key => `translated:${key}`,
+        })
+      ).toBe('translated:composer.voicePlaceholder');
       await props.controls.run('session-test', '/live ptt on');
       expect(execute).toHaveBeenCalledWith('session-test', '/live ptt on', []);
       const session = {sessionId: 'session-test'};
-      await composer.sendSession(session, 'hello', [], 'queue');
+      const acceptVoice = vi.fn();
+      await composer.sendSession(session, 'hello', [], 'queue', undefined, acceptVoice);
       expect(input).toHaveBeenCalledWith(session.sessionId, {
         voiceSessionId: 'voice-test',
         text: 'hello',
       });
+      expect(acceptVoice).toHaveBeenCalledTimes(1);
       expect(nativeSend).not.toHaveBeenCalled();
       input.mockResolvedValueOnce({ok: true, value: false});
       await composer.sendSession(session, 'native steer', [], 'steer');
       expect(nativeSend).toHaveBeenCalledWith(session, 'native steer', [], 'steer', undefined);
-      await composer.sendSession(session, ' with a file', ['file-1'], 'queue');
+      const acceptNative = vi.fn();
+      await composer.sendSession(session, ' with a file', ['file-1'], 'queue', undefined, acceptNative);
+      expect(nativeSend).toHaveBeenLastCalledWith(
+        session,
+        ' with a file',
+        ['file-1'],
+        'queue',
+        undefined,
+        acceptNative
+      );
       await composer.sendSession(session, '  /some-command', [], 'queue');
       await composer.sendSession({sessionId: 'other'}, 'other chat', [], 'queue');
       expect(input).toHaveBeenCalledTimes(2);
       expect(nativeSend).toHaveBeenCalledTimes(4);
       input.mockRejectedValueOnce(new Error('connection lost'));
+      const acceptFailed = vi.fn();
       await expect(
-        composer.sendSession(session, 'lost acknowledgement', [], 'queue')
+        composer.sendSession(session, 'lost acknowledgement', [], 'queue', undefined, acceptFailed)
       ).rejects.toThrow('connection lost');
+      expect(acceptFailed).not.toHaveBeenCalled();
       expect(nativeSend).toHaveBeenCalledTimes(4);
+      for (const dispose of injectDisposers) dispose();
+      expect(placeholderEntry!.disposed).toBe(true);
+      expect(props.nativePlaceholderSlot.getSnapshot()).toBe(false);
     } finally {
       await fiber.dispose();
     }

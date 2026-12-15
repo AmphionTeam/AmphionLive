@@ -40,7 +40,7 @@ export interface TrajectoryContextNode {
   readonly seq: number;
   readonly time: number;
   readonly content: readonly {readonly type: 'text'; readonly text: string}[];
-  readonly source: {readonly kind: string; readonly form: 'notice'};
+  readonly source: {readonly kind: string; readonly form: 'notice'; readonly summary: string};
   readonly producer: {readonly role: 'inject'; readonly label: string};
   readonly form: 'notice';
 }
@@ -108,6 +108,15 @@ export function trajectoryNoteText(note: AmphionLiveNote): string | undefined {
   }
 }
 
+function noticeSummary(text: string): string {
+  const firstLine =
+    text
+      .split('\n')
+      .map(line => line.trim())
+      .find(Boolean) ?? 'AmphionLive voice';
+  return firstLine.length > 120 ? `${firstLine.slice(0, 119)}…` : firstLine;
+}
+
 export const amphionLiveTrajectoryDefinition: AmphionLiveTrajectoryDefinition = {
   kind: 'amphionlive-voice-note',
   target: 'trajectory',
@@ -150,7 +159,11 @@ export const amphionLiveTrajectoryDefinition: AmphionLiveTrajectoryDefinition = 
           seq: note.seq,
           time: note.time,
           content: [{type: 'text', text: note.text}],
-          source: {kind: AMPHIONLIVE_TRAJECTORY_SOURCE, form: 'notice'},
+          source: {
+            kind: AMPHIONLIVE_TRAJECTORY_SOURCE,
+            form: 'notice',
+            summary: noticeSummary(note.text),
+          },
           producer: {role: 'inject', label: AMPHIONLIVE_TRAJECTORY_SOURCE},
           form: 'notice',
         },

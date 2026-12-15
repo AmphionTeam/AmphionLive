@@ -922,6 +922,65 @@ describe('MicButton', () => {
     }
   });
 
+  it('skips DOM placeholder mutation when DSH 0.3 native placeholder slot or React children are present', async () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    const controls = fakeControls();
+    const nativeSlot = {
+      getSnapshot: () => true,
+      subscribe: () => () => {},
+    };
+    try {
+      // 1. Native conversation.input.placeholder slot active: MicButton leaves DOM untouched.
+      await act(async () => {
+        root.render(
+          <div data-composer-card>
+            <div>
+              <div data-composer-input data-placeholder="Send a message" aria-label="Send a message" />
+              <div data-composer-placeholder>
+                <span data-slot="conversation.input.placeholder">Slot managed</span>
+              </div>
+            </div>
+            <MicButton
+              sessionId="sa"
+              nativePlaceholderSlot={nativeSlot}
+              useVoice={select => select(readySnapshot(viewFor('sa', 'on')))}
+              controls={controls}
+              t={key => en[key as keyof typeof en] ?? key}
+            />
+          </div>
+        );
+      });
+      const slotSpan = container.querySelector('[data-slot="conversation.input.placeholder"]');
+      expect(slotSpan?.textContent).toBe('Slot managed');
+
+      // 2. Even in fallback mode, never wipe element children inside [data-composer-placeholder].
+      await act(async () => {
+        root.render(
+          <div data-composer-card>
+            <div>
+              <div data-composer-input data-placeholder="Send a message" aria-label="Send a message" />
+              <div data-composer-placeholder>
+                <span data-slot="conversation.input.placeholder">Slot managed</span>
+              </div>
+            </div>
+            <MicButton
+              sessionId="sa"
+              useVoice={select => select(readySnapshot(viewFor('sa', 'on')))}
+              controls={controls}
+              t={key => en[key as keyof typeof en] ?? key}
+            />
+          </div>
+        );
+      });
+      expect(
+        container.querySelector('[data-slot="conversation.input.placeholder"]')?.textContent
+      ).toBe('Slot managed');
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
   it.each(['open', 'push'] as const)(
     'stops voice on a tap in %s mode, never turning push-to-talk on, and shares the host key',
     async talkMode => {

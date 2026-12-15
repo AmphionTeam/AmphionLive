@@ -7,11 +7,12 @@ export interface ComposerService {
     text: string,
     attachments: readonly string[],
     mode: 'queue' | 'steer',
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    accept?: () => void
   ): Promise<{kind: 'success' | 'error'; text?: string}>;
 }
 
-/** DSH 0.2 sends both Enter and the send button through this method, after resolving editor references. */
+/** DSH 0.2/0.3 sends both Enter and the send button through this method, after resolving editor references. */
 export function installComposerInput(
   composer: ComposerService,
   voice: AmphionLiveClientVoice,
@@ -26,7 +27,8 @@ export function installComposerInput(
     text,
     attachments,
     mode,
-    signal
+    signal,
+    accept
   ) {
     const state = voice.source.getSnapshot().session;
     const view = state?.view;
@@ -48,10 +50,16 @@ export function installComposerInput(
       });
       // An unknown delivery outcome must not start a second run. DSH restores a failed draft.
       if (!reply.ok) throw new Error(reply.error.message);
-      if (reply.value) return {kind: 'success'};
+      if (reply.value) {
+        // DSH 0.3 settles the composer draft inside acceptance before echo renders.
+        accept?.();
+        return {kind: 'success'};
+      }
       signal?.throwIfAborted();
     }
-    return send.call(this, session, text, attachments, mode, signal);
+    return accept === undefined
+      ? send.call(this, session, text, attachments, mode, signal)
+      : send.call(this, session, text, attachments, mode, signal, accept);
   };
   composer.sendSession = route;
   return () => {

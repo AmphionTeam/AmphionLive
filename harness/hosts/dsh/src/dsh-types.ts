@@ -183,6 +183,8 @@ export interface DshSession {
   /** Synchronous append; throws when data is not losslessly JSON-serializable. */
   append(type: string, data: unknown): DshAnyEvent;
   snapshotEvents(): readonly DshAnyEvent[];
+  /** Async event log read introduced in DSH 0.3 (replaces deprecated snapshotEvents). */
+  readEvents?(): Promise<readonly DshAnyEvent[]>;
   /** Current model-visible conversation, with native replacements/projections applied. */
   deriveMessages?(): readonly DshModelMessage[];
   deriveEventMessage?(event: DshAnyEvent): DshModelMessage | null;
@@ -197,6 +199,10 @@ export interface DshSessionRegistry {
 export interface DshSessionObservation extends Disposable {
   readonly header: Readonly<Record<string, unknown>> & {readonly id: string};
   readonly events: readonly DshAnyEvent[];
+  /** DSH 0.3 read-only session data backing this observation (avoids deprecated `events`). */
+  readonly data?: {
+    readonly readEvents?: () => Promise<readonly DshAnyEvent[]>;
+  };
 }
 
 export interface DshSessionQuery {
@@ -228,6 +234,10 @@ export interface DshAgent {
   readonly inbox: DshInbox;
   readonly status: DshAgentStatus;
   readonly ctx: Context;
+  /** First-class model selection surface added in DSH 0.3. */
+  readonly model?: {
+    current(): DshModelRoute | undefined;
+  };
   cancel(cause: DshCancelCause, options?: {keepInbox?: boolean}): void;
   whenIdle(): Promise<void>;
   followup(message: DshUserMessage): void;
@@ -431,8 +441,15 @@ declare module '@deepseek-ai/cordis' {
       stateOf(
         session: DshSession,
         key: 'modelSelection'
-      ): {pending: DshModelRoute | null; lastUsed: DshModelRoute | null} | undefined;
+      ):
+        | {
+            next?: DshModelRoute | null;
+            pending?: DshModelRoute | null;
+            lastUsed: DshModelRoute | null;
+          }
+        | undefined;
     };
+    workingDirectory?: {get(session: DshSession): string};
     agentDefaultModel: {currentSelection(): DshModelRoute};
     agents: DshAgentRegistry;
     sessions: DshSessionRegistry;
