@@ -31,6 +31,7 @@ import numpy as np
 from scipy.signal import resample_poly
 from transformers import AddedToken, AutoTokenizer
 
+from .native_prompts import talker_text
 from .spec import DEFAULT_VOICE, FRAME_DURATION_MS
 
 logger = logging.getLogger(__name__)
@@ -64,214 +65,27 @@ FLASH_CLAUSE_BOUNDARY = re.compile(r"[.!?,;:\u3002\uff01\uff1f\uff0c\uff1b\uff1a
 # ---------------------------------------------------------------------------
 
 _CJK_RE = re.compile(r"[\u3400-\u9fff]")
-_EN_OPERATORS = {"+": "plus", "×": "times", "÷": "divided by", "=": "equals"}
-# Match the native Talker's hold for a pending operator, including ordinals that may grow into identifiers.
-_OPERATOR_TAIL_RE = re.compile(r"(?<=[\w%℃℉])[ \t]*([+×÷=])[ \t]*(?:\d[\d,]*(?:st?|nd?|rd?|th?))?\Z")
-_NUM_RE = re.compile(
-    r"(?P<cur>[$\u20ac\u00a3\u00a5])?(?P<num>\d+(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
-    r"(?P<scale> (?:thousand|million|billion|trillion)\b)?"
-    r"(?:(?P<time>:\d{2})|(?P<ord>st|nd|rd|th)\b|(?P<pct>\s?%)|(?P<deg>\s?\u00b0\s?[CF])\b)?"
-)
-_RANGE_RE = re.compile(r"\s?[-\u2013~]\s?(?=[$\u20ac\u00a3\u00a5]?\d)")
-_GROW_TAIL_RE = re.compile(
-    r"(?:[$\u20ac\u00a3\u00a5]?\d[\d,.:]*(?:\s?[-\u2013~]\s?[$\u20ac\u00a3\u00a5]?[\d,.:]*)?(?:\s?\u00b0\s?[CF]?)?|[$\u20ac\u00a3\u00a5])$"
-)
-_SCALE_TAIL_RE = re.compile(r"[$\u20ac\u00a3\u00a5]?\d[\d,.]* ([a-z]{0,9})$")
-_SCALE_WORDS = ("thousand", "million", "billion", "trillion")
-_EN_ONES = (
-    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
-    "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
-    "seventeen", "eighteen", "nineteen",
-)
-_EN_TENS = ("", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety")
-_EN_SCALES = ((10**12, "trillion"), (10**9, "billion"), (10**6, "million"), (1000, "thousand"))
-_EN_ORD = {"one": "first", "two": "second", "three": "third", "five": "fifth", "eight": "eighth", "nine": "ninth", "twelve": "twelfth"}
-_EN_CUR = {"$": ("dollar", "dollars", "cent", "cents"), "\u20ac": ("euro", "euros", "cent", "cents"), "\u00a3": ("pound", "pounds", "penny", "pence"), "\u00a5": ("yuan", "yuan", "fen", "fen")}
-_ZH_DIGITS = "零一二三四五六七八九"
-_ZH_CUR = {"$": "美元", "\u20ac": "欧元", "\u00a3": "英镑", "\u00a5": "元"}
-_ZH_TWO_CLS = "个只件位条次天年月岁本台张辆"
-
-
-def _en_int(n: int) -> str:
-    if n < 20:
-        return _EN_ONES[n]
-    if n < 100:
-        r = n % 10
-        return _EN_TENS[n // 10] if r == 0 else f"{_EN_TENS[n // 10]}-{_EN_ONES[r]}"
-    if n < 1000:
-        r = n % 100
-        return f"{_EN_ONES[n // 100]} hundred" if r == 0 else f"{_EN_ONES[n // 100]} hundred {_en_int(r)}"
-    for sv, sn in _EN_SCALES:
-        if n >= sv:
-            r = n % sv
-            pref = f"{_en_int(n // sv)} {sn}"
-            return pref if r == 0 else f"{pref} {_en_int(r)}"
-    return str(n)
-
-
-def _en_year(y: int) -> str:
-    if 2000 <= y <= 2009:
-        return "two thousand" if y == 2000 else f"two thousand {_EN_ONES[y - 2000]}"
-    hi, lo = divmod(y, 100)
-    hw = _en_int(hi)
-    if lo == 0:
-        return f"{hw} hundred"
-    if lo < 10:
-        return f"{hw} oh {_EN_ONES[lo]}"
-    return f"{hw} {_en_int(lo)}"
-
-
-def _en_ord(n: int) -> str:
-    w = _en_int(n)
-    head, _, last = w.rpartition(" ")
-    lh, dash, lt = last.rpartition("-")
-    base = lt if dash else last
-    ow = _EN_ORD.get(base, f"{base[:-1]}ieth" if base.endswith("y") else f"{base}th")
-    fl = f"{lh}-{ow}" if dash else ow
-    return f"{head} {fl}" if head else fl
-
-
-def _en_num(raw: str, *, allow_year: bool) -> str:
-    whole, _, frac = raw.replace(",", "").partition(".")
-    if len(whole) > 15:
-        return " ".join(_EN_ONES[int(c)] for c in whole)
-    if allow_year and not frac and "," not in raw and len(whole) == 4 and 1100 <= int(whole) <= 2099:
-        w = _en_year(int(whole))
-    else:
-        w = _en_int(int(whole))
-    return f"{w} point {' '.join(_EN_ONES[int(c)] for c in frac)}" if frac else w
-
-
-def _zh_chunk(chunk: int) -> str:
-    units = ("", "十", "百", "千")
-    out, pz = "", False
-    for p in range(3, -1, -1):
-        d = (chunk // (10**p)) % 10
-        if d != 0:
-            if pz and out:
-                out += "零"
-            out += _ZH_DIGITS[d] + units[p]
-            pz = False
-        else:
-            pz = True
-    return out
-
-
-def _zh_int(n: int) -> str:
-    if n == 0:
-        return "零"
-    parts: list[str] = []
-    big = ("", "万", "亿", "万亿")
-    idx, rem = 0, n
-    while rem > 0:
-        rem, ch = divmod(rem, 10000)
-        if ch != 0:
-            ct = _zh_chunk(ch)
-            if parts and ch < 1000:
-                ct = "零" + ct
-            parts.append(ct + big[idx])
-        elif parts and not parts[-1].startswith("零"):
-            parts.append("零")
-        idx += 1
-    txt = "".join(reversed(parts)).rstrip("零")
-    return txt[1:] if txt.startswith("一十") else txt
-
-
-def _zh_num(raw: str, following: str) -> str:
-    whole, _, frac = raw.replace(",", "").partition(".")
-    if following.startswith("年") and len(whole) == 4 and not frac:
-        return "".join(_ZH_DIGITS[int(c)] for c in whole)
-    if len(whole) > 12 or (len(whole) >= 7 and whole.startswith("1") and not frac and "," not in raw):
-        return "".join(_ZH_DIGITS[int(c)] for c in whole)
-    w = _zh_int(int(whole)) if len(whole) < 16 else "".join(_ZH_DIGITS[int(c)] for c in whole)
-    if whole == "2" and not frac and following[:1] in _ZH_TWO_CLS:
-        w = "两"
-    return f"{w}点{''.join(_ZH_DIGITS[int(c)] for c in frac)}" if frac else w
-
-
-def _fmt_match(m: re.Match[str], full: str, is_zh: bool) -> str:
-    cur, raw = m.group("cur"), m.group("num")
-    foll = full[m.end() : m.end() + 2]
-    if is_zh:
-        w = _zh_num(raw, foll)
-        if m.group("pct"):
-            return f"百分之{w}"
-        if m.group("time"):
-            mins = int(m.group("time")[1:])
-            return f"{w}点" if mins == 0 else (f"{w}点零{_zh_int(mins)}分" if mins < 10 else f"{w}点{_zh_int(mins)}分")
-        if m.group("deg"):
-            return f"{w}{'摄氏度' if m.group('deg').strip().endswith('C') else '华氏度'}"
-        return f"{w}{_ZH_CUR[cur] if cur else ''}"
-    if m.group("time"):
-        hrs = int(raw.replace(",", "").split(".")[0])
-        mins = int(m.group("time")[1:])
-        hw = _en_int(hrs)
-        return hw if mins == 0 else (f"{hw} oh {_EN_ONES[mins]}" if mins < 10 else f"{hw} {_en_int(mins)}")
-    if m.group("ord"):
-        return _en_ord(int(raw.replace(",", "")))
-    sc = m.group("scale") or ""
-    if cur and sc:
-        return f"{_en_num(raw, allow_year=False)}{sc} {_EN_CUR[cur][1]}"
-    if cur:
-        one, many, sone, smany = _EN_CUR[cur]
-        whole, _, frac = raw.replace(",", "").partition(".")
-        w = f"{_en_int(int(whole))} {one if whole == '1' else many}"
-        if frac and len(frac) == 2 and int(frac) != 0:
-            w = f"{w} and {_en_int(int(frac))} {sone if frac == '01' else smany}"
-        return w
-    w = _en_num(raw, allow_year=(not m.group("pct") and not m.group("deg") and not sc)) + sc
-    if m.group("pct"):
-        return f"{w} percent"
-    if m.group("deg"):
-        return f"{w} degrees {'Celsius' if m.group('deg').strip().endswith('C') else 'Fahrenheit'}"
-    return w
+_TEMPERATURE_RE = re.compile(r"\d\s?(?:[℃℉]|°\s?[CF])")
+stable_text_length = talker_text.stable_length
 
 
 def spoken_number_words(text: str) -> str:
-    is_zh = bool(_CJK_RE.search(text))
-    out: list[str] = []
-    cur = 0
-    matches = list(_NUM_RE.finditer(text))
-    for i, m in enumerate(matches):
-        if m.start() < cur:
-            continue
-        gl = m.start() > 0 and text[m.start() - 1].isalpha() and not is_zh
-        gr = m.end() < len(text) and text[m.end()].isalpha() and not is_zh and not m.group("ord")
-        if gl or gr:
-            continue
-        # Only the gap between two accepted numbers is arithmetic.
-        between = text[cur : m.start()]
-        sign = between.strip(" \t") if cur and not is_zh else ""
-        if sign in _EN_OPERATORS:
-            left, _, right = between.partition(sign)
-            between = (left or " ") + _EN_OPERATORS[sign] + (right or " ")
-        out.append(between)
-        w = _fmt_match(m, text, is_zh)
-        se = m.end()
-        nm = matches[i + 1] if i + 1 < len(matches) else None
-        rg = _RANGE_RE.match(text, se)
-        if nm is not None and rg is not None and rg.end() == nm.start():
-            w = f"{w}{'到' if is_zh else ' to '}{_fmt_match(nm, text, is_zh)}"
-            se = nm.end()
-        if not is_zh and out and out[-1] and out[-1][-1].isdigit():
-            w = f" {w}"
-        out.append(w)
-        cur = se
-    out.append(text[cur:])
-    return "".join(out)
+    return talker_text.spoken(text)[0]
 
 
-def stable_text_length(text: str, finished: bool = False) -> int:
-    if finished:
-        return len(text)
-    m = _GROW_TAIL_RE.search(text)
-    if m is None:
-        m = _SCALE_TAIL_RE.search(text)
-        if m is not None and not any(w.startswith(m.group(1)) for w in _SCALE_WORDS):
-            m = None
-    start = m.start() if m is not None else len(text)
-    op = _OPERATOR_TAIL_RE.search(text, 0, start)
-    return op.start(1) if op and not _CJK_RE.search(text) else start
+def _clause_boundary(
+    pattern: re.Pattern[str], text: str, finished: bool, start: int = 0,
+) -> re.Match[str] | None:
+    """Keep decimals, thousands groups and times together across streamed chunks."""
+    for match in pattern.finditer(text, start):
+        if match[0] in ".,:" and match.start() and text[match.start() - 1].isdigit():
+            # A separator after a digit is ambiguous until the next character or EOS.
+            if match.end() == len(text) and not finished:
+                return None
+            if text[match.end():match.end() + 1].isdigit():
+                continue
+        return match
+    return None
 
 
 def is_cjk_char(ch: str) -> bool:
@@ -1707,9 +1521,14 @@ class DotsTalkerMLX:
         else:
             spoken = raw_text
             is_whole = True
-        enc = self.tokenizer(spoken, add_special_tokens=False, return_offsets_mapping=True)
-        turn.cached_token_ids = [int(x) for x in enc["input_ids"]]
-        turn.cached_token_ends = [int(end) for _, end in enc["offset_mapping"]]
+        # As in native Dots, keep a space before Chinese out of the byte-level
+        # tokenizer while preserving each token's position in the spoken text.
+        turn.cached_token_ids = []
+        turn.cached_token_ends = []
+        for start, stop in talker_text.dots_pieces(spoken):
+            enc = self.tokenizer(spoken[start:stop], add_special_tokens=False, return_offsets_mapping=True)
+            turn.cached_token_ids.extend(int(x) for x in enc["input_ids"])
+            turn.cached_token_ends.extend(start + int(end) for _, end in enc["offset_mapping"])
         turn.cached_spoken_text = spoken
         turn.cached_is_whole = is_whole
         turn.is_token_cache_dirty = False
@@ -2147,8 +1966,6 @@ class MlxAudioTalkerBackend:
     @staticmethod
     def _q3_clean_clause(text: str) -> str:
         s = _MARKDOWN_STRIP_RE.sub("", text)
-        if _CJK_RE.search(s):
-            s = s.replace("℃", "摄氏度").replace("°C", "摄氏度").replace("℉", "华氏度")
         s = re.sub(r"\s+", " ", s)
         return s.strip()
 
@@ -2159,7 +1976,7 @@ class MlxAudioTalkerBackend:
             if not rem:
                 return
             # 1) Always split on strong sentence-ending punctuation (。！？.!?\n) once >= 2 chars
-            m_end = _SENTENCE_END_RE.search(rem)
+            m_end = _clause_boundary(_SENTENCE_END_RE, rem, turn.text_finished)
             if m_end is not None:
                 cand = self._q3_clean_clause(rem[: m_end.end()])
                 if len(cand) >= 2 or turn.text_finished:
@@ -2171,7 +1988,7 @@ class MlxAudioTalkerBackend:
             search_pos = 0
             split_comma = False
             while True:
-                m_p = _CLAUSE_PAUSE_RE.search(rem, search_pos)
+                m_p = _clause_boundary(_CLAUSE_PAUSE_RE, rem, turn.text_finished, search_pos)
                 if m_p is None:
                     break
                 cand = self._q3_clean_clause(rem[: m_p.end()])
@@ -2197,6 +2014,9 @@ class MlxAudioTalkerBackend:
                     turn.clause_queue.append(cand)
                 return
             # 3) Soft split when Thinker streams a long run-on clause without punctuation
+            # Wait if a soft split would separate a number from its unit or scale.
+            if stable_text_length(rem) < len(rem):
+                return
             cleaned_rem = self._q3_clean_clause(rem)
             if _CJK_RE.search(cleaned_rem):
                 if len(cleaned_rem) >= _QWEN3_SOFT_CJK_CHARS:
@@ -2519,7 +2339,11 @@ class MlxAudioTalkerBackend:
         }
 
     def _spoken_clause(self, text: str) -> str:
-        if not self.use_number_words or _CJK_RE.search(text):
+        if not self.use_number_words:
+            return text
+        # mlx-audio handles ordinary Chinese numbers itself. Normalize temperatures
+        # before synthesis so that the sign, fractional part and unit stay together.
+        if _CJK_RE.search(text) and not _TEMPERATURE_RE.search(text):
             return text
         return spoken_number_words(text)
 
@@ -2592,7 +2416,7 @@ class MlxAudioTalkerBackend:
 
         t_syn = time.perf_counter()
         out.audio_reply_id = session["active_reply_id"]
-        m = FLASH_CLAUSE_BOUNDARY.search(session["buffered_text"])
+        m = _clause_boundary(FLASH_CLAUSE_BOUNDARY, session["buffered_text"], session["text_finished"])
         if session["buffered_text"] and (session["text_finished"] or m is not None):
             end = len(session["buffered_text"]) if session["text_finished"] else m.end()
             seg = session["buffered_text"][:end]

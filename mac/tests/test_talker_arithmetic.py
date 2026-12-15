@@ -45,6 +45,10 @@ def talker():
 def test_arithmetic_is_spoken_only_in_english_clauses(talker, text, expected):
     turn = _Qwen3TurnState(reply_id=1, next_patch_frame=0, voice="serena", text=text)
     talker._q3_extract_clauses(turn)
+    if text[-2].isdigit() and text.endswith("."):
+        assert not turn.clause_queue and turn.consumed_chars == 0
+        turn.text_finished = True
+        talker._q3_extract_clauses(turn)
     assert turn.clause_queue == [text]
     talker._q3_start_clause(turn, turn.clause_queue.pop())
     assert talker.model._prepare_generation_inputs.call_args.args[0] == expected
@@ -61,6 +65,83 @@ def test_arithmetic_respects_number_words_opt_out(talker):
     assert talker.model._prepare_generation_inputs.call_args.args[0] == text
     talker._synthesize_clause(text, "serena")
     assert talker.model.generate.call_args.kwargs["text"] == text
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("It costs $3.50.", "It costs three dollars and fifty cents."),
+    ("The value is 3.14.", "The value is three point one four."),
+    ("It is -1 °C.", "It is minus one degree Celsius."),
+    ("Expect −5.5℃.", "Expect minus five point five degrees Celsius."),
+    ("最低−5.5℃。", "最低零下五点五摄氏度。"),
+    ("预报18-25 ℃。", "预报十八到二十五摄氏度。"),
+    ("It is time to meet at 10:05.", "It is time to meet at ten oh five."),
+    ("The total we expect is $1,200.50.", "The total we expect is one thousand two hundred dollars and fifty cents."),
+    ("It costs $1.5 million.", "It costs one point five million dollars."),
+])
+def test_streaming_number_reaches_both_mlx_audio_backends_as_one_clause(talker, text, expected):
+    turn = _Qwen3TurnState(reply_id=1, next_patch_frame=0, voice="ryan")
+    for char in text:
+        turn.text += char
+        talker._q3_extract_clauses(turn)
+        if turn.text != text:
+            assert not turn.clause_queue
+    turn.text_finished = True
+    talker._q3_extract_clauses(turn)
+    assert turn.clause_queue == [text]
+    talker._q3_start_clause(turn, turn.clause_queue.pop())
+    assert talker.model._prepare_generation_inputs.call_args.args[0] == expected
+
+    talker._is_qwen3_tts = False
+    talker.patch_bytes = 4
+    session = talker.new_session("ryan")
+    for i, char in enumerate(text):
+        talker.step_frame(session, TalkerFrameInput(
+            frame_index=i, reply_id=1, reply_started=i == 0, reply_text_delta=char,
+        ))
+    talker.step_frame(session, TalkerFrameInput(frame_index=len(text), reply_id=1, reply_finished=True))
+    talker.model.generate.assert_called_once()
+    assert talker.model.generate.call_args.kwargs["text"] == expected
+
+
+def test_period_after_number_resolves_on_following_space_without_waiting_for_eos(talker):
+    turn = _Qwen3TurnState(reply_id=1, next_patch_frame=0, voice="ryan", text="2+2=4.")
+    talker._q3_extract_clauses(turn)
+    assert not turn.clause_queue
+    turn.text += " "
+    talker._q3_extract_clauses(turn)
+    assert turn.clause_queue == ["2+2=4."]
+    assert turn.consumed_chars == 6
+
+
+@pytest.mark.parametrize("intro,suffix", [
+    ("one " * 13, "$1.5 million."),
+    ("今天的温度" * 4, "−5.5℃。"),
+])
+def test_soft_split_keeps_partial_numbers_with_their_units(talker, intro, suffix):
+    turn = _Qwen3TurnState(reply_id=1, next_patch_frame=0, voice="ryan", text=intro)
+    for char in suffix:
+        turn.text += char
+        talker._q3_extract_clauses(turn)
+    assert turn.clause_queue == [intro + suffix]
+
+
+def test_dots_normalizes_chinese_numbers_and_preserves_token_positions():
+    dots = object.__new__(DotsTalkerMLX)
+    dots.use_number_words = True
+    pieces = []
+
+    def tokenizer(piece, **kwargs):
+        pieces.append(piece)
+        return {"input_ids": list(map(ord, piece)), "offset_mapping": [(i, i + 1) for i in range(len(piece))]}
+
+    dots.tokenizer = tokenizer
+    turn = Mock(text="有 2 位 2026 级学生，12000 元。", text_finished=True, is_token_cache_dirty=True)
+    dots._refresh_tokens(turn)
+    assert pieces == ["有", "两", "位", "二零二六", "级学生，一万两千", "元。"]
+    said = turn.cached_spoken_text
+    assert said == "有 两 位 二零二六 级学生，一万两千 元。"
+    assert turn.cached_token_ends == [i + 1 for i, ch in enumerate(said) if ch != " "]
+    assert "".join(map(chr, turn.cached_token_ids)) == said.replace(" ", "")
 
 
 @pytest.mark.parametrize("text,expected", [
@@ -156,7 +237,7 @@ def test_flash_excludes_a_reply_with_missing_audio(talker, failed):
     talker.model.generate.side_effect = [[] if failed else audio, audio]
     session = talker.new_session("ryan")
     first = talker.step_frame(session, TalkerFrameInput(
-        frame_index=0, reply_id=8, reply_started=True, reply_text_delta="2+2."
+        frame_index=0, reply_id=8, reply_started=True, reply_text_delta="2+2. "
     ))
     assert not first.spoken_text
     last = talker.step_frame(session, TalkerFrameInput(
