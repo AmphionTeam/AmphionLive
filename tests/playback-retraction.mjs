@@ -9,18 +9,21 @@ import {AudioIO} from '../harness/hosts/web/audio.js';
 const source = readFileSync(new URL('../harness/hosts/web/playback-worklet.js', import.meta.url), 'utf8');
 function player(sampleRate = 48000) {
   let processor;
-  const drained = [];
-  runInNewContext(source, {
+  const drained = [], status = [];
+  const context = {
     currentTime: 0, sampleRate,
     AudioWorkletProcessor: class { port = {postMessage(message) {
       if (message.type === 'playback.drained') drained.push(message.id);
+      if (message.type === 'status') status.push(message);
     }}; },
     registerProcessor: (_, Processor) => { processor = new Processor(); },
-  });
+  };
+  runInNewContext(source, context);
   const send = data => processor.port.onmessage({data});
   return {
     send,
     drained,
+    status,
     end: (id, samples, allowance = samples) => send({type: 'audio.end', id, samples, finish_samples: allowance}),
     mark: id => send({type: 'audio.segment', id}),
     retract: id => send({type: 'audio.retract', id}),
@@ -28,10 +31,95 @@ function player(sampleRate = 48000) {
     render(size) {
       const output = new Float32Array(size);
       processor.process([], [[output]]);
+      context.currentTime += size / sampleRate;
       return output;
     },
   };
 }
+
+test('a stall fades down and back up across render blocks, with the same reprime threshold', () => {
+  for (const rate of [44100, 48000]) {
+    const p = player(rate);
+    const ramp = rate * .005;
+    const step = .25 / ramp + 1e-6;
+    p.push(8192, 9600); // exactly 200 ms
+    const audio = new Float32Array(Math.ceil(rate * .21 / 128) * 128);
+    for (let i = 0; i < audio.length; i += 128) audio.set(p.render(128), i);
+    const down = audio.findIndex(x => x < .25);
+    const dry = audio.findIndex(x => x === 0);
+    assert.ok(Math.abs(down - rate * .2) <= 128);
+    assert.ok(Math.abs(dry - down - ramp) <= 2);
+    assert.ok(audio.every((x, i) => i === 0 || (x <= audio[i - 1] && audio[i - 1] - x <= step)));
+    assert.ok(audio.subarray(dry).every(x => x === 0));
+
+    p.push(8192, 4800);
+    assert.ok(p.render(128).every(x => x === 0)); // 100 ms is still too little
+    p.push(8192, 960);
+    const up = [...p.render(128), ...p.render(128)];
+    assert.ok(up[0] <= step && Math.abs(up.indexOf(.25) - ramp) <= 1);
+    assert.ok(up.every((x, i) => i === 0 || (x >= up[i - 1] && x - up[i - 1] <= step)));
+    p.render(2400);
+    assert.equal(p.status.at(-1).underruns, 1);
+  }
+});
+
+test('retracting a whole reply during priming cannot replay the last sample of an old reply', () => {
+  const p = player();
+  p.push(16384, 9600);
+  p.render(10240);
+  p.send({type: 'reply.started'});
+  p.mark('new'); p.push(4096, 1000); p.retract('new');
+  for (let i = 0; i < 120; i += 1) assert.ok(p.render(128).every(x => x === 0));
+});
+
+test('a fractional 44.1 kHz cursor never delays a refill of exactly 120 ms', () => {
+  for (const samples of [9601, 9 * 7680]) {
+    const p = player(44100);
+    p.push(8192, samples);
+    for (let i = 0; i < samples + 256; i += 128) p.render(128);
+    p.push(8192, 5760);
+    assert.ok(p.render(128).at(-1) > 0);
+  }
+});
+
+test('just-in-time PCM and decoded Opus packets do not dip at every patch boundary', () => {
+  const p = player();
+  p.push(8192, 15360);
+  assert.ok(p.render(15360 - 128).every(x => x === .25));
+  p.send({type: 'pushf32', pcm: new Float32Array(7680).fill(.25).buffer});
+  assert.ok(p.render(128).every(x => x === .25));
+  for (let i = 0; i < 4; i += 1) {
+    for (let j = 0; j < 7680; j += 128) assert.ok(p.render(128).every(x => x === .25));
+    p.push(8192, 7680);
+  }
+  assert.equal(p.status.at(-1).underruns, 0);
+});
+
+test('an immediate refill crossfades smoothly out of a partial underrun ramp', () => {
+  const p = player();
+  p.push(8192, 9600);
+  assert.equal(p.render(9600).at(-1), .25);
+  const down = p.render(128);
+  assert.ok(down.at(-1) > .11 && down.at(-1) < .12);
+  p.push(-8192, 7680);
+  const refill = [down.at(-1), ...p.render(128), ...p.render(128)];
+  assert.ok(refill.every((x, i) => !i || (x <= refill[i - 1] && refill[i - 1] - x < .0021)));
+  assert.equal(refill.at(-1), -.25);
+});
+
+test('a fresh reply after a stall starts cleanly and an intentional cut never jumps back up', () => {
+  const p = player();
+  p.push(8192, 9600);
+  p.render(9984);
+  p.send({type: 'reply.started'});
+  p.push(4096, 12000);
+  const audio = p.render(11872);
+  assert.equal(audio[0], .125);
+  p.send({type: 'flush', bargeIn: true});
+  const cut = p.render(128);
+  assert.ok(cut[0] <= audio.at(-1));
+  assert.equal(cut.at(-1), 0);
+});
 
 test('report a confirmed end once within the remaining text allowance, never while priming', () => {
   const p = player();

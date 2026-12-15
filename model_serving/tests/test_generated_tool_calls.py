@@ -99,6 +99,60 @@ def test_well_formed_tool_call_is_dispatched(monkeypatch, caplog):
     live.layout.message_ids.assert_not_called()
 
 
+@pytest.mark.parametrize('last,kind', [(TOOL_CLOSE, 'tool_call'), (IM_END, 'tool_call.rejected')])
+def test_live_speech_keeps_flowing_during_tool_decode(monkeypatch, last, kind):
+    live, forwarded = session(monkeypatch, [IM_START, TOOL_OPEN, BODY, last, IM_END], VALID_CALL, frames=1)
+    live.draining.add(7)
+    sent, received = [], []
+
+    def poll():
+        # One patch is ready at frame start. The worker finishes another as
+        # the first tool token is written, along with a stale reply's audio.
+        if forwarded[-1] == HEADER:
+            return [('audio', 7, 3, 'first')]
+        if forwarded[-1] == TOOL_OPEN:
+            return [('audio', 6, 5, 'stale'), ('audio', 7, 5, 'second')]
+        return []
+
+    live.talker = SimpleNamespace(send=sent.append, poll=poll)
+
+    def emit(events):
+        received.append((forwarded[-1], events))
+
+    assert live.push_audio(torch.zeros(1280), on_frame=emit) == []
+    assert [message[0] for message in sent] == ['frame', 'tool_wait']
+    assert received[:2] == [
+        (HEADER, [{'type': 'audio', 'frame': 3, 'pcm48k': 'first'}]),
+        (TOOL_OPEN, [{'type': 'audio', 'frame': 5, 'pcm48k': 'second'}]),
+    ]
+    assert len(received) == 3 and [e['type'] for e in received[2][1]] == [kind]
+    assert live.f == 1
+
+
+def test_live_tool_wait_runs_ahead_without_advancing_reply_end(monkeypatch):
+    from test_reply_overlap import say, worker
+    from test_talker_run_ahead import ahead
+
+    live, forwarded = session(monkeypatch, [IM_START, TOOL_OPEN, BODY, TOOL_CLOSE, IM_END], VALID_CALL, frames=1)
+    live.reply = {'rid': 7, 'ids': [BODY], 'text_finished': True}
+    live.playback_feedback = True
+    w, _ = worker(monkeypatch)
+    w.run_ahead_frames, w.deferred = 3, []
+    say(w, 7, 0, 'ab')
+    w.reply['playback_feedback'] = True
+    # Simulate a worker running between tool tokens. Its initial lead covers
+    # one patch. The tool call then occupies 400 ms of additional wall time.
+    monkeypatch.setattr(w, 'held_frames', lambda: 5 if w.held_since is not None else 0)
+    live.talker = SimpleNamespace(send=w.handle, poll=lambda: ahead(w))
+    sent = []
+    live.push_audio(torch.zeros(1280), on_frame=lambda batch: sent.extend((forwarded[-1], e) for e in batch))
+    assert [(token, e['type']) for token, e in sent] == [
+        (HEADER, 'audio'), (TOOL_OPEN, 'audio'), (TOOL_OPEN, 'audio.end'), (TOOL_CLOSE, 'tool_call')]
+    assert sent[2][1]['samples'] == 8
+    assert live.f == 1 and w.real_f == 0 and live.ack_playback('7')
+    assert live.release_playback() == [] and w.deferred
+
+
 @pytest.mark.parametrize('predictions', [
     (IM_START, (TOOL_OPEN, BODY), IM_END),
     (IM_START, BODY, (TOOL_OPEN, IM_END)),

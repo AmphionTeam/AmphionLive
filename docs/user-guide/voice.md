@@ -86,9 +86,14 @@ and the voice is only told that one is pending.
   file it is editing, and again every 30 s of quiet (AmphionLive-1.0 hears of a quiet step once).
 - A note waits for your turn to end, and for an approval waiting for a spoken answer.
 - Tool names reach the voice model for awareness only; it does not read them out.
-- The result is summed up in one or two sentences that point you to the screen. It
-  replaces any unspoken note, does not repeat an opening already heard as progress, and a
-  cancelled task is reported as stopped.
+- The result is summed up in one or two sentences that point you to the screen.
+  A cancelled task is reported as stopped.
+
+With AmphionLive-1.0, ordinary progress waits 3.2 seconds before it can go to
+the voice model. A quick result replaces the waiting note, even if the two
+arrive in different seconds. If the voice has already started the update, it
+gets up to three seconds to finish before the next batch carries the result.
+The result can still repeat details from an earlier update.
 
 [Agent notices](switches.md#agent-notices) also read out typed work and let the agent
 speak up on its own.
@@ -103,6 +108,9 @@ seven to eight English words or 15 Chinese characters. The estimate uses the
 fraction of the recorded speech still queued, so the actual time varies with
 the voice's pace. The task keeps running. To change it, say a correction or a
 stop phrase.
+
+If audio runs out mid-sentence, playback fades out and back in over about
+5 ms each way to soften clicks. You may still hear a pause while waiting for audio.
 
 A result, failure or agent notice you cut off is shown on screen instead ("AmphionLive was
 cut off before reading the result; it is in the chat above."), as is whatever the voice

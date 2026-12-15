@@ -120,7 +120,7 @@ class YieldSnapshot:
             "queued_before_ms": self.queued_ms,
             "queued_after_ms": queued_ms,
             "zero_fill_ms": zero_fill_ms,
-            "patch_ms": round(500 * sum(map(len, out.pcm_patches)) / out.output_sample_rate_hz, 2),
+            "patch_ms": round(500 * (out.streamed_bytes + sum(map(len, out.pcm_patches))) / out.output_sample_rate_hz, 2),
             "mic_backlog_ms": mic_backlog_ms,
             "compute_ms": round(out.total_ms, 2),
             "talker_ms": round(out.talker_ms, 2),

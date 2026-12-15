@@ -22,6 +22,13 @@ const VAD_THRESHOLD = 0.02;
 /** The user is still talking this long after the last loud frame. */
 const VAD_HANGOVER_MS = 800;
 
+// A final result followed commentary by up to 3.1 s in #158. Give ordinary
+// progress that chance to settle, even across one-second input boundaries.
+const PROGRESS_SETTLE_MS = 3200;
+// Limit how long an already audible progress reply can hold a successful
+// result if playback feedback is slow or missing. Microphone input never waits.
+const RESULT_WAIT_MS = 3000;
+
 /**
  * Not in the training data yet: the runtime's only message while an approval
  * waits on screen, so the model knows why the work paused.
@@ -55,7 +62,15 @@ export class AmphionLiveRuntime {
   /** Events that wait on nothing, such as a paste summary. */
   private immediate: string[] = [];
   /** At most one progress event waits; a newer one replaces it. */
-  private pendingProgress: string | undefined;
+  private pendingProgress?: {event: string; readyAt?: number};
+  private sentProgress?: {
+    at: number;
+    started: boolean;
+    audibleAt?: number;
+    resultDeadline?: number;
+  };
+  private lastUpdate?: string;
+  private replyOpen = false;
   private pendingResults: string[] = [];
   private lastProgressAt = -Infinity;
   private lastVoiceAt = -Infinity;
@@ -72,6 +87,7 @@ export class AmphionLiveRuntime {
       spoken,
       context: [{channel: spoken ? 'speakable' : 'commentary', text}],
     });
+    if (notice.type === 'user.text' || notice.type === 'user.image') this.newRequest();
     switch (notice.type) {
       case 'user.text': {
         const text = userTextMessage(notice.n, notice.text);
@@ -98,7 +114,14 @@ export class AmphionLiveRuntime {
         const text = notice.activity
           ? activityText(notice.activity.tool, notice.activity.seconds)
           : notice.text;
-        return this.progress(progressEvent(text));
+        const event = progressEvent(text);
+        // Repeating a note must not postpone it indefinitely.
+        if (event === this.pendingProgress?.event) return dropped();
+        if (event === this.lastUpdate) {
+          if (this.pendingProgress?.readyAt !== undefined) this.pendingProgress = undefined;
+          return dropped();
+        }
+        return this.progress(event, this.now() + PROGRESS_SETTLE_MS);
       }
       case 'agent.message':
         // The data has no agent-initiated event: every result follows the model's own
@@ -117,7 +140,8 @@ export class AmphionLiveRuntime {
             ? resultDoneEvent(notice.text)
             : notice.outcome === 'failed'
               ? RESULT_FAILED_EVENT
-              : RESULT_STOPPED_EVENT
+              : RESULT_STOPPED_EVENT,
+          notice.outcome === 'done'
         );
       case 'rejected':
         // Nothing reached the agent, so the request failed; the rest is the runtime's own business.
@@ -150,14 +174,55 @@ export class AmphionLiveRuntime {
     return this.now() - this.lastVoiceAt < VAD_HANGOVER_MS;
   }
 
-  private progress(event: string): Delivery {
-    this.pendingProgress = event;
+  /** A new request or steer invalidates commentary about the previous instruction. */
+  newRequest(): void {
+    if (this.pendingProgress?.readyAt !== undefined) this.pendingProgress = undefined;
+    this.endProgress();
+  }
+
+  /** Only the next reply after a dispatched update can be its spoken progress. */
+  replyStarted(): void {
+    this.replyOpen = true;
+    const progress = this.sentProgress;
+    if (!progress) return;
+    if (progress.started || this.now() - progress.at >= PROGRESS_GAP_MS) this.endProgress();
+    else progress.started = true;
+  }
+
+  /** The sidecar may still be playing a greeting or an earlier protected ending. */
+  replyAudio(pcm: Buffer, delayMs: number, rate: number): void {
+    const progress = this.sentProgress;
+    if (!progress?.started || progress.audibleAt !== undefined) return;
+    const first = pcm.findIndex(byte => byte !== 0);
+    if (first >= 0)
+      progress.audibleAt = this.now() + delayMs + (Math.floor(first / 2) * 1000) / rate;
+  }
+
+  replyEnded(completed: boolean): void {
+    this.replyOpen = false;
+    const played = this.sentProgress?.audibleAt;
+    if (completed && played !== undefined && played <= this.now()) this.sentProgress = undefined;
+    else this.endProgress();
+  }
+
+  private endProgress(): void {
+    this.sentProgress = undefined;
+    this.lastUpdate = undefined;
+  }
+
+  private progress(event: string, readyAt?: number): Delivery {
+    this.pendingProgress = {event, readyAt};
     return {spoken: true, context: [{channel: 'speakable', text: event}]};
   }
 
-  /** A result replaces progress that was not sent yet. */
-  private result(event: string): Delivery {
+  /** Always retain the final outcome, even if an earlier update looked identical. */
+  private result(event: string, success = false): Delivery {
     this.pendingProgress = undefined;
+    if (success && this.sentProgress && !this.pendingResults.length) {
+      this.sentProgress.resultDeadline = this.now() + RESULT_WAIT_MS;
+    } else {
+      this.endProgress();
+    }
     this.pendingResults.push(event);
     return {spoken: true, context: [{channel: 'speakable', text: event}]};
   }
@@ -167,13 +232,32 @@ export class AmphionLiveRuntime {
     this.immediate = [];
     // Progress and results wait while the user talks, as in every training session.
     if (!this.userSpeaking) {
-      events.push(...this.pendingResults);
-      this.pendingResults = [];
       const now = this.now();
-      if (this.pendingProgress && now - this.lastProgressAt >= PROGRESS_GAP_MS) {
-        events.push(this.pendingProgress);
+      // Speech can start after a result arrives but before this batch goes out.
+      const {audibleAt, resultDeadline} = this.sentProgress ?? {};
+      const playing = audibleAt !== undefined && audibleAt <= now;
+      if (
+        this.pendingResults.length &&
+        (!playing || resultDeadline === undefined || now >= resultDeadline)
+      ) {
+        events.push(...this.pendingResults);
+        this.pendingResults = [];
+        this.endProgress();
+      }
+      const note = this.pendingProgress;
+      if (
+        note &&
+        now - this.lastProgressAt >= PROGRESS_GAP_MS &&
+        (note.readyAt === undefined ||
+          (!this.replyOpen && events.length === 0 && now >= note.readyAt))
+      ) {
+        events.push(note.event);
         this.pendingProgress = undefined;
         this.lastProgressAt = now;
+        if (note.readyAt !== undefined) {
+          this.sentProgress = {at: now, started: false};
+          this.lastUpdate = note.event;
+        }
       }
     }
     const unit: InputUnit = {userText: this.userText, events};
@@ -192,7 +276,10 @@ export class AmphionLiveRuntime {
         const sample = frame.readInt16LE(offset) / 32768;
         sum += sample * sample;
       }
-      if (Math.sqrt(sum / (frame.length / 2)) >= VAD_THRESHOLD) this.lastVoiceAt = this.now();
+      if (Math.sqrt(sum / (frame.length / 2)) >= VAD_THRESHOLD) {
+        this.lastVoiceAt = this.now();
+        this.endProgress();
+      }
     }
     this.vadCarry = Buffer.from(data);
   }

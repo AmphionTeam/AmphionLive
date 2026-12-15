@@ -42,6 +42,8 @@ from amphionlive_mlx.spec import (
 )
 from amphionlive_mlx.yield_diagnostics import YieldSnapshot
 
+UNDERRUN_FADE_SAMPLES = OUTPUT_SAMPLE_RATE_HZ * 5 // 1000
+
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Talk live to AmphionLive-1.0 locally on Mac (MLX).")
@@ -121,10 +123,25 @@ def main() -> None:
     spk_buf: collections.deque[float] = collections.deque()
     finishing: collections.deque[float] = collections.deque()
     playback_started = False
+    playback_complete = False
+    fade_in = np.linspace(0, 1, UNDERRUN_FADE_SAMPLES, dtype=np.float32)
+    fade_out = fade_in[::-1]
+    resume_left = 0
+    last_sample: float | None = None
     spk_lock = threading.Lock()
     zero_fill_samples = 0
     played_q: queue.Queue[np.ndarray] = queue.Queue(maxsize=500)
     mic_q: queue.Queue[np.ndarray] = queue.Queue(maxsize=500)
+
+    def patch_samples(patch: bytes) -> list[float]:
+        return (np.frombuffer(patch, dtype="<i2").astype(np.float32) / PCM16_AMPLITUDE_SCALE).tolist()
+
+    def play_during_tool(patch: bytes) -> None:
+        samples = patch_samples(patch)
+        with spk_lock:
+            spk_buf.extend(samples)
+
+    session.on_audio = play_during_tool
 
     def finish_short_tail(samples: int, allowance: int) -> bool:
         # Called under spk_lock only after the active Talker's final patch.
@@ -136,22 +153,36 @@ def main() -> None:
         return False
 
     def out_cb(outdata: np.ndarray, frames: int, _t: object, _status: object) -> None:
-        nonlocal zero_fill_samples, ref_state, playback_started
+        nonlocal zero_fill_samples, ref_state, playback_started, resume_left, last_sample
+        y = outdata[:, 0]
         with spk_lock:
-            n = min(frames, len(finishing) + len(spk_buf))
-            if n > len(finishing):
-                playback_started = True
+            protected = min(frames, len(finishing))
+            n = min(frames, protected + len(spk_buf))
             if args.yield_trace:
                 # Also includes intentional silence between replies.
                 zero_fill_samples += frames - n
-            y = (
-                np.fromiter(((finishing or spk_buf).popleft() for _ in range(n)), dtype=np.float32, count=n)
-                if n
-                else np.zeros(0, dtype=np.float32)
-            )
-        if n < frames:
-            y = np.pad(y, (0, frames - n))
-        outdata[:, 0] = y
+            if n:
+                y[:n] = np.fromiter(((finishing or spk_buf).popleft() for _ in range(n)), dtype=np.float32, count=n)
+            y[n:] = 0
+            if resume_left and n:
+                count = min(resume_left, n)
+                y[:count] *= fade_in[-resume_left:][:count]
+                resume_left -= count
+            if n > protected:
+                playback_started = True
+                last_sample = y[n - 1]
+            if playback_complete:
+                last_sample = None
+            elif n < frames and last_sample is not None:
+                # Fade only on a real gap. An exact block boundary becomes a gap only
+                # when the next callback arrives empty, so release the last sample there.
+                count = min(n - protected, UNDERRUN_FADE_SAMPLES)
+                y[n - count:n] *= fade_out[:count]
+                extra = min(frames - n, UNDERRUN_FADE_SAMPLES - count)
+                if extra:
+                    np.multiply(last_sample, fade_out[count:count + extra], out=y[n:n + extra])
+                last_sample = None
+                resume_left = UNDERRUN_FADE_SAMPLES
         ref, ref_state = lfilter(ref_taps, 1.0, y, zi=ref_state)
         try:
             played_q.put_nowait(ref[::out_ratio].astype(np.float32))
@@ -234,20 +265,23 @@ def main() -> None:
                         and out.previous_reply_done_reason == "next_reply"
                         and out.reply_started and not out.reply_finished
                     )
-                    if out.yield_fired or out.reply_started:
-                        with spk_lock:
-                            if out.yield_fired or superseded:
-                                # The device may have crossed the cutoff during inference.
-                                if draining:
-                                    finish_short_tail(samples_sent, allowance)
-                                spk_buf.clear()
+                    patches = [patch_samples(patch) for patch in out.pcm_patches]
+                    with spk_lock:
+                        if out.yield_fired or superseded:
+                            # The device may have crossed the cutoff during inference.
+                            if draining:
+                                finish_short_tail(samples_sent, allowance)
+                            spk_buf.clear()
+                        if out.yield_fired or out.reply_started:
                             playback_started = False
+                            resume_left = 0
+                            last_sample = None
+                        # Publish the final patch and its completion marker together.
+                        for samples in patches:
+                            spk_buf.extend(samples)
+                        playback_complete = session.draining_reply_id is not None or out.reply_finished
                     if out.yield_fired:
                         print(" [barge-in yield]", flush=True)
-                    for patch in out.pcm_patches:
-                        samples = np.frombuffer(patch, dtype="<i2").astype(np.float32) / PCM16_AMPLITUDE_SCALE
-                        with spk_lock:
-                            spk_buf.extend(samples.tolist())
                     if trace:
                         with spk_lock:
                             queued = 1000 * (len(finishing) + len(spk_buf)) / OUTPUT_SAMPLE_RATE_HZ

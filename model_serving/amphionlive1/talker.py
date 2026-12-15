@@ -864,13 +864,15 @@ def _talker_main(cfg: dict, checkpoint: str, voice_ref: str, eos_threshold: floa
                         if item[0] == 'audio':
                             item = item[:3] + (item[3].numpy(), time.time())
                         outbox.put(item)
-                    continue
+                    if ahead:
+                        continue
                 if os.getppid() != parent:      # the server died without closing us: free the GPU
                     return
                 continue
             ahead = True
             if message[0] == 'reset':
                 worker.reply, worker.waiting, worker.deferred, worker.real_f = None, [], [], None
+                worker.held_since = None
                 if len(message) > 1 and message[1]:     # the session's voice: a reference recording
                     if message[1] not in voices:
                         voices[message[1]] = voice_condition(model, load_wave(message[1]), device)

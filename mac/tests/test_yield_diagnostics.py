@@ -17,7 +17,7 @@ MAC_DIR = Path(__file__).resolve().parents[1]
 if str(MAC_DIR) not in sys.path:
     sys.path.insert(0, str(MAC_DIR))
 
-from amphionlive_mlx.engine import AmphionLiveMLXEngine
+from amphionlive_mlx.engine import AmphionLiveMLXEngine, DuplexSession
 from amphionlive_mlx.perception import LISTENING_RMS_THRESHOLD, TALKING_OVER_RMS_THRESHOLD
 from amphionlive_mlx.spec import DECODE_PRESET_V4_1, FRAME_SAMPLES, AmphionLiveSpec
 from amphionlive_mlx.talker import TalkerStepOutput
@@ -44,7 +44,7 @@ def replay():
         active_reply=ActiveReplyState(reply_id=7, start_frame=0, speech_pending=False, text_finished=True),
     )
     engine = SimpleNamespace(thinker=stage, perception=Mock(), talker=Mock(), output_sample_rate_hz=48000)
-    session = SimpleNamespace(thinker=state, perception=Mock(), talker={}, frame_counter=0)
+    session = DuplexSession("test", "qa", "en", "ryan", Mock(), state, {})
 
     def step(rms=0.0, probability=0.0, *, finish=False, queued=0.0):
         engine.perception.step_block.return_value = SimpleNamespace(

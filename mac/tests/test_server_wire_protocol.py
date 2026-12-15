@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import sys
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -139,6 +140,39 @@ def test_amphionlive_ws_wire_protocol() -> None:
         ws.send_text(json.dumps({"type": "session.end"}))
 
     assert stub.queued_inserts == [("tool", "26C sunny")]
+
+
+def test_websocket_delivers_audio_before_a_tool_frame_returns():
+    received = threading.Event()
+
+    class SlowTool(_StubEngine):
+        def open_session(self, *args, on_audio, **kwargs):
+            return SimpleNamespace(on_audio=on_audio, frame_counter=0, draining_reply_id=None)
+
+        def step_pcm16_frame(self, session, pcm, *, eos=False, playback_pending=None):
+            session.frame_counter += 1
+            if session.frame_counter == 1:
+                return DuplexFrameOutput(frame_index=0, reply_started=True, pcm_patches=[b"start!"])
+            assert playback_pending
+            session.on_audio(b"middle")
+            assert received.wait(3), "tool decoding blocked delivery"
+            session.on_audio(b"last")
+            session.draining_reply_id = 1
+            session.audio_samples, session.finish_samples = 8, 4
+            call = ParsedToolCall(name="lookup", arguments={}, text="")
+            return DuplexFrameOutput(frame_index=1, tool_calls=[call])
+
+    with TestClient(create_app(SlowTool())).websocket_connect("/ws/amphionlive") as ws:
+        ws.send_json({"type": "session.start", "mode": "delegation", "playback_feedback": True})
+        assert ws.receive_json()["type"] == "session.ready"
+        ws.send_bytes(bytes(2 * FRAME_SAMPLES * 2))
+        assert ws.receive_json()["type"] == "reply.started"
+        assert ws.receive_bytes() == b"start!"
+        assert ws.receive_bytes() == b"middle"
+        received.set()
+        assert ws.receive_bytes() == b"last"
+        assert ws.receive_json()["type"] == "tool_call"
+        assert ws.receive_json() == {"type": "audio.end", "id": "1", "samples": 8, "finish_samples": 4}
 
 
 @pytest.mark.parametrize("action", ["drain", "interrupt", "timeout"])

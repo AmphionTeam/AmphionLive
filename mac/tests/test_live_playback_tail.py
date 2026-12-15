@@ -50,7 +50,7 @@ def player():
 
     def step(queued=False, *, peak=False, end=False, patch=b"", new=False, spoken="old", rid=1):
         logits = mx.eye(4)
-        stage._forward_last = Mock(side_effect=[(None, logits[t]) for t in ([1, 0, 3] if new else [0])])
+        stage._forward_last = Mock(side_effect=[(None, logits[t]) for t in ([1, 3] if new else [0])])
         heads.readout_yield_logits.return_value = SimpleNamespace(
             selected_logits=mx.array(math.log(0.945 / 0.055) if peak else -100.0), audio_history=None,
         )
@@ -197,13 +197,14 @@ def test_live_finishes_only_short_terminal_audio(
     assert np.all(output[:expected] == 0.5) and output[-1] == 0
 
 
+@pytest.mark.parametrize("during_tool", [False, True])
 @pytest.mark.parametrize("backend,reason,first_sample", [
     ("mlx-audio", "next_reply", -1),
     ("mlx-audio", "yield", 0),
     ("mlx-audio", "eos", 1),
     ("dots", "next_reply", 1),
 ])
-def test_live_callback_clears_only_interrupted_or_superseded_audio(monkeypatch, backend, reason, first_sample):
+def test_live_callback_clears_only_interrupted_or_superseded_audio(monkeypatch, backend, reason, first_sample, during_tool):
     # Use the real live loop and its output callback without opening a physical device.
     sd = Mock()
     sd.InputStream.return_value = sd.OutputStream.return_value = nullcontext()
@@ -222,7 +223,7 @@ def test_live_callback_clears_only_interrupted_or_superseded_audio(monkeypatch, 
     engine = Mock()
     monkeypatch.setattr(live, "AmphionLiveMLXEngine", lambda *args, **kwargs: engine)
     yielded = reason == "yield"
-    engine.step_float32_frame.side_effect = [
+    outputs = iter([
         DuplexFrameOutput(frame_index=0, output_sample_rate_hz=16000, pcm_patches=[b"\x00\x40" * 320]),
         DuplexFrameOutput(
             frame_index=1, output_sample_rate_hz=16000, yield_fired=yielded,
@@ -230,8 +231,16 @@ def test_live_callback_clears_only_interrupted_or_superseded_audio(monkeypatch, 
             previous_reply_done_reason=None if yielded else reason,
             pcm_patches=[] if yielded else [b"\x00\xc0" * 320],
         ),
-        StopIteration(),
-    ]
+    ])
+
+    def advance(session, _frame, *, playback_pending):
+        output = next(outputs)
+        if during_tool and output.frame_index == 0:
+            # A patch sent before the frame returns belongs to the same interruptible queue.
+            session.on_audio(output.pcm_patches.pop())
+        return output
+
+    engine.step_float32_frame.side_effect = advance
     with pytest.raises(StopIteration):
         live.main()
     assert [c.kwargs["playback_pending"] for c in engine.step_float32_frame.call_args_list] == [
@@ -272,3 +281,76 @@ def test_live_plays_engine_audio_at_48k_without_resampling(monkeypatch):
     out = np.empty((960, 1), dtype=np.float32)
     kwargs["callback"](out, len(out), None, None)
     np.testing.assert_allclose(out[:, 0], patch[:960] / 32768, atol=1e-6)
+
+
+@pytest.fixture
+def render_live(monkeypatch):
+    """Step the real callback with mock input. The filter must receive exactly what the speaker played."""
+    sd = Mock()
+    sd.InputStream.return_value = sd.OutputStream.return_value = nullcontext()
+    monkeypatch.setitem(sys.modules, "sounddevice", sd)
+    spec = importlib.util.spec_from_file_location("live_cli", MAC_DIR / "live.py")
+    live = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(live)
+    monkeypatch.setattr(sys, "argv", ["live.py", "--no-aec"])
+    filtered = []
+    original_filter = live.lfilter
+
+    def spy(taps, denominator, audio, zi):
+        filtered.append(audio.copy())
+        return original_filter(taps, denominator, audio, zi=zi)
+
+    monkeypatch.setattr(live, "lfilter", spy)
+    engine = Mock()
+    engine.open_session.return_value.draining_reply_id = None
+    monkeypatch.setattr(live, "AmphionLiveMLXEngine", lambda *args, **kwargs: engine)
+
+    def render(steps):
+        blocks = []
+
+        def mic():
+            block = np.zeros(320, dtype=np.float32)
+            for _, count in steps:
+                yield from [block] * 4
+                for _ in range(count):
+                    out = np.empty((960, 1), dtype=np.float32)
+                    sd.OutputStream.call_args.kwargs["callback"](out, 960, None, None)
+                    blocks.append(out[:, 0])
+
+        inputs = Mock()
+        inputs.get.side_effect = mic()
+        queues = iter([live.queue.Queue(), inputs])
+        live.queue = SimpleNamespace(Queue=lambda **kw: next(queues))
+        engine.step_float32_frame.side_effect = [message for message, _ in steps]
+        with pytest.raises(StopIteration):
+            live.main()
+        np.testing.assert_array_equal(filtered, blocks)
+        return np.concatenate(blocks)
+
+    return render
+
+
+@pytest.mark.parametrize("available", [610, 960, 992])
+def test_live_fades_only_when_pcm_runs_out_and_resumes(render_live, available):
+    # A 20 ms callback has 960 samples. Run dry within a callback, exactly at
+    # the boundary or just after it. Resume on a final patch after two silent blocks.
+    before = DuplexFrameOutput(frame_index=0, pcm_patches=[b"\x00\x40" * available])
+    after = DuplexFrameOutput(frame_index=1, pcm_patches=[b"\x00\xc0" * 660], reply_finished=True)
+    audio = render_live([(before, 4), (after, 1)])
+    edge = 370 if available == 610 else 960
+    assert np.all(audio[:edge] == .5)
+    np.testing.assert_allclose(audio[edge:edge + 240], np.linspace(.5, 0, 240), atol=1e-7)
+    assert np.all(audio[edge + 240:3840] == 0)
+    np.testing.assert_allclose(audio[3840:4080], np.linspace(0, -.5, 240), atol=1e-7)
+    assert np.all(audio[4080:4500] == -.5) and np.all(audio[4500:] == 0)
+
+
+def test_live_never_dips_between_on_time_patches_or_after_a_hard_cut(render_live):
+    first = DuplexFrameOutput(frame_index=0, pcm_patches=[b"\x00\x40" * 960])
+    next_patch = DuplexFrameOutput(frame_index=1, pcm_patches=[b"\x00\x40" * 960])
+    cut = DuplexFrameOutput(frame_index=2, yield_fired=True, reply_finished=True)
+    fresh = DuplexFrameOutput(frame_index=3, reply_started=True, pcm_patches=[b"\x00\xc0" * 960])
+    audio = render_live([(first, 1), (next_patch, 2), (cut, 1), (fresh, 1)])
+    assert np.all(audio[:1920] == .5)
+    assert np.all(audio[2160:3840] == 0)
+    assert np.all(audio[3840:] == -.5)

@@ -20,6 +20,7 @@ const PLAYOUT_QUEUE_MILLIS: usize = 500;
 // Silence queued ahead of audio whenever the playout queue has run dry, so
 // network jitter is absorbed instead of punching gaps into speech.
 const PLAYOUT_PRIME_MILLIS: usize = 60;
+const PLAYOUT_FADE_MILLIS: usize = 5;
 // Played audio copied out for recording, waiting for the capture worker.
 const PLAYED_TAP_MILLIS: usize = 1_000;
 
@@ -122,6 +123,7 @@ impl OpenOutput {
 /// waits on, or loses a period to, the decoder thread.
 pub(crate) fn playout_queue(sample_rate: u32, channels: usize) -> (OutputSink, OutputSource) {
     let frames = |millis: usize| sample_rate as usize * millis / 1_000;
+    let fade_frames = frames(PLAYOUT_FADE_MILLIS).max(1);
     let (producer, consumer) = HeapRb::new(frames(PLAYOUT_QUEUE_MILLIS) * channels).split();
     let (protected, protected_rx) = HeapRb::new(frames(PLAYOUT_QUEUE_MILLIS) * channels).split();
     (
@@ -135,6 +137,9 @@ pub(crate) fn playout_queue(sample_rate: u32, channels: usize) -> (OutputSink, O
         OutputSource {
             consumer,
             protected: protected_rx,
+            channels,
+            fade_frames,
+            level: fade_frames,
         },
     )
 }
@@ -195,6 +200,10 @@ impl OutputSink {
 pub struct OutputSource {
     consumer: HeapCons<f32>,
     protected: HeapCons<f32>,
+    channels: usize,
+    fade_frames: usize,
+    // Gain in steps of 1 / fade_frames, shared by all channels.
+    level: usize,
 }
 
 impl OutputSource {
@@ -202,11 +211,61 @@ impl OutputSource {
     pub fn fill(&mut self, output: &mut [f32], suppressed: bool) {
         let greeting_samples = self.protected.pop_slice(output);
         let reply = &mut output[greeting_samples..];
-        let read = self.consumer.pop_slice(reply);
+        // Snapshot the queue before draining it. If the producer re-primes
+        // while we render, its new packet belongs to the next callback.
+        let queued = self.consumer.occupied_len();
+        let read = queued.min(reply.len());
+        self.consumer.pop_slice(&mut reply[..read]);
         if suppressed {
             reply.fill(0.0);
-        } else {
-            reply[read..].fill(0.0);
+            self.level = self.fade_frames;
+            return;
+        }
+        reply[read..].fill(0.0);
+        // An empty queue guarantees a gap even if the producer refills it
+        // immediately: it inserts priming silence first. Leave a queue with
+        // even one frame still in it alone, as the next packet may be on time.
+        let drained = read == queued;
+        if read == 0 || (self.level == self.fade_frames && !drained) {
+            return;
+        }
+
+        // A few frames may be left at the start of a period. Use the empty
+        // part of this period to finish the ramp without delaying new audio.
+        let frames = read / self.channels;
+        let fade_out = self.fade_frames.min(reply.len() / self.channels + 1);
+        let release = fade_out.saturating_sub(frames + 1);
+        let end = frames + release;
+        // Skip priming silence on resume and carry gain across short callbacks.
+        for (i, frame) in reply[..read].chunks_exact_mut(self.channels).enumerate() {
+            if self.level == 0 && frame.iter().all(|&sample| sample == 0.0) {
+                continue;
+            }
+            self.level = (self.level + 1).min(self.fade_frames);
+            let mut gain = self.level as f32 / self.fade_frames as f32;
+            if drained && end - i < fade_out {
+                gain = gain.min((end - i) as f32 / fade_out as f32);
+            }
+            for sample in frame {
+                *sample *= gain;
+            }
+        }
+        if drained {
+            self.level = 0;
+            if release > 0 {
+                let (audio, silence) = reply.split_at_mut(read);
+                let last = &audio[read - self.channels..];
+                for (i, frame) in silence
+                    .chunks_exact_mut(self.channels)
+                    .take(release)
+                    .enumerate()
+                {
+                    let gain = (release - i) as f32 / (release + 1) as f32;
+                    for (sample, previous) in frame.iter_mut().zip(last) {
+                        *sample = previous * gain;
+                    }
+                }
+            }
         }
     }
 }
@@ -631,18 +690,115 @@ mod tests {
         let (mut sink, mut source) = playout_queue(1_000, 2);
         sink.push_interleaved(&[1.0, 1.0]);
         // A queue that still holds audio is not primed again.
-        sink.push_interleaved(&[2.0, 2.0]);
+        sink.push_interleaved(&[1.5, 1.5]);
         let mut output = vec![9.0; 126];
         source.fill(&mut output, false);
         assert!(output[..120].iter().all(|sample| *sample == 0.0));
-        assert_eq!(&output[120..], &[1.0, 1.0, 2.0, 2.0, 0.0, 0.0]);
+        // The two-frame burst fits entirely within the five-frame fade.
+        assert_eq!(&output[120..], &[0.4, 0.4, 0.3, 0.3, 0.0, 0.0]);
 
         // After an underrun, the next audio is cushioned again.
         sink.push_interleaved(&[3.0, 3.0]);
         let mut output = vec![9.0; 122];
         source.fill(&mut output, false);
         assert!(output[..120].iter().all(|sample| *sample == 0.0));
-        assert_eq!(&output[120..], &[3.0, 3.0]);
+        assert_eq!(&output[120..], &[0.6, 0.6]);
+    }
+
+    #[test]
+    fn underrun_fades_across_periods_then_resumes_after_priming() {
+        for rate in [44_100, 48_000] {
+            let prime = rate as usize * 60 / 1_000;
+            let fade = rate as usize * 5 / 1_000;
+            for padding in [0, 20] {
+                let (mut sink, mut source) = playout_queue(rate, 2);
+                let packet = [1.0, -0.5].repeat(fade * 3);
+                sink.push_interleaved(&packet);
+                let mut output = vec![9.0; (prime + padding) * 2 + packet.len()];
+                // Test both an exact boundary and partial zero filling.
+                let split = (prime + fade) * 2;
+                source.fill(&mut output[..split], false);
+                source.fill(&mut output[split..], false);
+                assert_eq!(
+                    &output[prime * 2..(prime + fade * 2) * 2],
+                    &packet[..fade * 4]
+                );
+                let end = (prime + fade * 3) * 2;
+                assert!(output[end..].iter().all(|&s| s == 0.0));
+                let tail = &output[end - fade * 2..end];
+
+                // The first new packet has an additional silent lead-in.
+                sink.push_interleaved(&[0.0; 6]);
+                sink.push_interleaved(&packet);
+                let mut next = vec![9.0; (prime + 3 + 2 * fade) * 2];
+                let attack_split = (prime + fade / 2) * 2;
+                source.fill(&mut next[..attack_split], false);
+                source.fill(&mut next[attack_split..], false);
+                let onset = (prime + 3) * 2;
+                assert!(next[..onset].iter().all(|&s| s == 0.0));
+                for i in 0..fade {
+                    let gain = (i + 1) as f32 / fade as f32;
+                    let last = (fade - i - 1) * 2;
+                    let first = onset + i * 2;
+                    assert_eq!(&tail[last..last + 2], &[gain, -0.5 * gain]);
+                    assert_eq!(&next[first..first + 2], &[gain, -0.5 * gain]);
+                }
+                assert_eq!(&next[onset + fade * 2..], &packet[..fade * 2]);
+            }
+        }
+    }
+
+    #[test]
+    fn a_sliver_after_a_full_period_releases_into_the_empty_output() {
+        for spare in [1, 10] {
+            for period in [128, 1440] {
+                let (mut sink, mut source) = playout_queue(48_000, 2);
+                sink.push_interleaved(&[1.0, -0.5].repeat(period + spare));
+                source.fill(&mut [0.0; 2880 * 2], false); // priming
+                let mut output = vec![0.0; period * 2];
+                source.fill(&mut output, false);
+                assert_eq!(output, [1.0, -0.5].repeat(period));
+                source.fill(&mut output, false);
+                // At most one gain step between the preceding full-scale
+                // sample, the remaining PCM, the release, and silence.
+                let span = 240.min(period + 1);
+                for (i, frame) in output.chunks_exact(2).enumerate() {
+                    let gain = span.saturating_sub(i + 1) as f32 / span as f32;
+                    assert!((frame[0] - gain).abs() < 1e-6);
+                    assert_eq!(frame[1], -0.5 * frame[0]);
+                }
+                source.fill(&mut output, false);
+                assert!(output.iter().all(|&s| s == 0.0));
+            }
+        }
+    }
+
+    #[test]
+    fn continuous_packets_and_protected_greeting_keep_their_gain() {
+        let (mut sink, mut source) = playout_queue(1_000, 1);
+        // Leave just one frame queued at each boundary.
+        sink.push_interleaved(&[0.5; 1]);
+        source.fill(&mut [0.0; 60], false);
+        for _ in 0..10 {
+            sink.push_interleaved(&[0.5; 10]);
+            let mut output = [0.0; 10];
+            source.fill(&mut output, false);
+            assert_eq!(output, [0.5; 10]);
+        }
+        // Reach the end of the reply, then play the greeting unmodified
+        // through suppression. A discarded reply must not leak on resume.
+        let mut last = [0.0; 1];
+        source.fill(&mut last, false);
+        assert_eq!(last, [0.25]);
+        sink.push_protected_interleaved(&[0.75; 2]);
+        sink.push_interleaved(&[0.25; 8]);
+        let mut output = [9.0; 70];
+        source.fill(&mut output, true);
+        assert_eq!(output[..60], [0.0; 60]);
+        assert_eq!(output[60..62], [0.75; 2]);
+        assert_eq!(output[62..], [0.0; 8]);
+        source.fill(&mut output, false);
+        assert_eq!(output, [0.0; 70]);
     }
 
     #[test]
@@ -652,7 +808,8 @@ mod tests {
         sink.push_interleaved(&vec![0.5; 2_000]);
         let mut output = vec![0.0; 1_002];
         source.fill(&mut output, false);
-        assert_eq!(output.iter().filter(|sample| **sample == 0.5).count(), 880);
+        assert_eq!(output.iter().filter(|sample| **sample > 0.0).count(), 880);
+        assert!(output[120..992].iter().all(|&sample| sample == 0.5));
         assert_eq!(output[1_000..], [0.0, 0.0]);
     }
 
