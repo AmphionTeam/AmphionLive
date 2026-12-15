@@ -123,7 +123,15 @@ python mac/live.py --model-dir "$MODEL_DIR" --pair-listening \
   --talker-backend mlx-audio --mlx-audio-model mlx-community/Kokoro-82M-bf16
 ```
 
-The same option checks predictable parts of a delegation's XML in groups. The model generates the argument values. If any proposed token differs from the model's greedy choice, decoding resumes one token at a time. Grouped operations can change floating-point rounding. Recheck borderline turn decisions when comparing runs.
+For Mandarin with Kokoro, install the optional Chinese pronunciation package in the Mac environment and pass `--lang zh`. Paired listening initializes Mandarin word segmentation before the live clock starts.
+
+```bash
+uv pip install --python mac/.venv/bin/python 'misaki[zh]'
+mac/.venv/bin/python mac/live.py --model-dir "$MODEL_DIR" --pair-listening --lang zh \
+  --mlx-audio-model mlx-community/Kokoro-82M-bf16
+```
+
+Paired listening also checks predictable parts of a delegation's XML in groups. The model generates the argument values. If any proposed token differs from the model's greedy choice, decoding resumes one token at a time. Grouped operations can change floating-point rounding. Recheck borderline turn decisions when comparing runs.
 
 For an offline comparison, run `mac/run_wav.py` twice with the same input and enough tail silence for the answer to finish. Add `--pair-listening` on the second run. Compare `session_start_ms` separately from `wall_s`. The estimated peak and final backlog in milliseconds assume an input every 80 ms and exclude setup. Offline rendering follows the input clock and does not simulate a live player.
 

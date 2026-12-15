@@ -490,6 +490,7 @@ class AmphionLiveMLXEngine:
                 patch = self.talker.step_frame(
                     session.talker, TalkerFrameInput(
                         frame_index=frame.frame_index, catch_up_reply=rid,
+                        language=session.language,
                         ready_patches=1 if getattr(self, "pair_listening", False) else None,
                     )
                 )
@@ -595,6 +596,7 @@ class AmphionLiveMLXEngine:
                 ready_patches = max(0, 8 - int(remaining * 1000 / PATCH_DURATION_MS))
             tk_in = TalkerFrameInput(
                 frame_index=th_res.frame_index,
+                language=session.language,
                 catch_up_reply=catch_up,
                 ready_patches=ready_patches,
                 eos=eos,

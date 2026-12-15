@@ -30,6 +30,33 @@ def talker():
     return backend
 
 
+def test_kokoro_mandarin_prepares_segmentation_and_selects_chinese_voice(talker):
+    talker._is_qwen3_tts = False
+    talker.prepare_language("zh")
+    talker.model._get_pipeline.assert_called_once_with("z")
+    talker.model._get_pipeline.return_value.g2p.assert_called_once_with("你好。")
+    talker.model.generate.assert_not_called()
+    session = talker.new_session("ryan")
+    talker._synthesize_clause("今天下午三点。", session["voice"], voice_zh=session["voice_zh"])
+    talker.model.generate.assert_called_once_with(text="今天下午三点。", voice="zm_yunxi", lang_code="z")
+
+
+@pytest.mark.parametrize("language,text,expected,voice,lang_code", [
+    ("zh", "1+1=2", "1加1等于2", "zm_yunxi", "z"),
+    ("zh", "42", "42", "zm_yunxi", "z"),
+    ("zh", "Hello!", "Hello!", "am_michael", "a"),
+    ("en", "1+1=2", "one plus one equals two", "am_michael", "a"),
+])
+def test_kokoro_numeric_replies_follow_session_language(talker, language, text, expected, voice, lang_code):
+    talker._is_qwen3_tts = False
+    talker.patch_bytes = 4
+    talker.step_frame(talker.new_session("ryan"), TalkerFrameInput(
+        frame_index=0, language=language, reply_id=1, reply_started=True,
+        reply_text_delta=text, reply_finished=True,
+    ))
+    talker.model.generate.assert_called_once_with(text=expected, voice=voice, lang_code=lang_code)
+
+
 @pytest.mark.parametrize("interrupt", [False, True])
 def test_live_clause_synthesis_defers_work_while_audio_is_available(talker, interrupt):
     talker._is_qwen3_tts = False

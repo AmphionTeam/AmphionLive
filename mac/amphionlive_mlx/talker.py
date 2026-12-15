@@ -1153,6 +1153,7 @@ class AudioVaeDecoderMLX(nn.Module):
 @dataclass(kw_only=True)
 class TalkerFrameInput:
     frame_index: int
+    language: str = "en"
     # Live playback is running low. Only advance an already playing turn.
     catch_up_reply: int | None = None
     # Only for clause-based backends with PCM already synthesized.
@@ -1935,7 +1936,11 @@ class MlxAudioTalkerBackend:
         pipeline = getattr(self.model, "_get_pipeline", None)
         if pipeline is not None:
             try:
-                pipeline("z" if language == "zh" else self.lang_code)
+                frontend = pipeline("z" if language == "zh" else self.lang_code)
+                # Mandarin word segmentation initializes its dictionary on
+                # first use. Keep that work off the first live speech frame.
+                if language == "zh" and callable(getattr(frontend, "g2p", None)):
+                    frontend.g2p("你好。")
             except Exception as exc:
                 # Other mlx-audio versions and language packs can load lazily.
                 logger.warning("Kokoro pipeline warmup skipped: %s", exc)
@@ -2365,13 +2370,21 @@ class MlxAudioTalkerBackend:
         return spoken_number_words(text)
 
     def _synthesize_clause(
-        self, text: str, voice: str, *, voice_zh: str | None = None
+        self, text: str, voice: str, *, voice_zh: str | None = None, language: str = "en"
     ) -> tuple[bytes, str]:
         cleaned = text.strip()
         if not cleaned:
             return b"", ""
-        is_zh = bool(_CJK_RE.search(cleaned))
-        spoken = self._spoken_clause(cleaned)
+        # A number or equation alone has no script to identify its language.
+        # Keep Mandarin sessions on Kokoro's Chinese voice and number reader.
+        numeric_zh = (language == "zh" and "kokoro" in self.model_id.lower()
+                      and any(c.isdigit() for c in cleaned) and not any(c.isalpha() for c in cleaned))
+        is_zh = numeric_zh or bool(_CJK_RE.search(cleaned))
+        if numeric_zh and self.use_number_words:
+            operators = {"+": "加", "=": "等于", "×": "乘以", "*": "乘以", "÷": "除以"}
+            spoken = re.sub(r"(?<=\d)\s*([+=×*÷])\s*(?=\d)", lambda m: operators[m[1]], cleaned)
+        else:
+            spoken = self._spoken_clause(cleaned)
         chunks: list[np.ndarray] = []
         active_voice = (voice_zh or voice) if is_zh else voice
         kwargs: dict[str, Any] = {"text": spoken, "voice": active_voice}
@@ -2442,7 +2455,7 @@ class MlxAudioTalkerBackend:
             seg = session["buffered_text"][:end]
             session["buffered_text"] = session["buffered_text"][end:]
             pcm, spoken = self._synthesize_clause(
-                seg, session["voice"], voice_zh=session.get("voice_zh")
+                seg, session["voice"], voice_zh=session.get("voice_zh"), language=frame_in.language
             )
             if not pcm and seg.strip():
                 session["spoken_clauses"] = None
