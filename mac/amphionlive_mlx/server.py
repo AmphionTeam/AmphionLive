@@ -117,6 +117,8 @@ def _wire_messages_for_frame(
         state["is_speaking"] = False
         state["active_text"] = ""
 
+    if out.tool_rejection is not None:
+        events.append(out.tool_rejection.event(out.frame_index))
     return events, patches
 
 

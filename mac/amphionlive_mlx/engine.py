@@ -39,7 +39,7 @@ from .talker import (
     TalkerStepOutput,
     resample_audio_np,
 )
-from .thinker import MLXThinkerStage, ParsedToolCall, ThinkerFrameResult, ThinkerSessionState
+from .thinker import MLXThinkerStage, ParsedToolCall, RejectedToolCall, ThinkerFrameResult, ThinkerSessionState
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +70,7 @@ class DuplexFrameOutput:
     yield_fired: bool = False
     yield_prob: float = 0.0
     tool_calls: list[ParsedToolCall] = field(default_factory=list)
+    tool_rejection: RejectedToolCall | None = None
     pcm_patches: list[bytes] = field(default_factory=list)
     # Diagnostics only. These chunks have already reached the live player.
     streamed_bytes: int = 0
@@ -382,7 +383,13 @@ class AmphionLiveMLXEngine:
         )
 
         thinker_ms = th_res.total_ms - (early.total_ms if early else 0.0)
-        if early is not None:
+        if has_talker and th_res.reply_done_reason == "tool_rejected":
+            # An unfinished reply was abandoned. Discard its synthesis state
+            # without generating a user interruption or replaying old audio.
+            assert self.talker is not None
+            session.talker = self.talker.new_session(session.voice)
+            tk_res = early or TalkerStepOutput()
+        elif early is not None:
             # The player already received these samples. Process EOS below,
             # exactly once, after the tool has finished.
             tk_res = early
@@ -499,6 +506,7 @@ class AmphionLiveMLXEngine:
             yield_fired=th_res.yield_fired,
             yield_prob=th_res.yield_prob,
             tool_calls=th_res.tool_calls,
+            tool_rejection=th_res.tool_rejection,
             pcm_patches=tk_res.pcm_patches,
             streamed_bytes=streamed_bytes,
             streamed_patches=streamed_patches,
@@ -616,6 +624,8 @@ class AmphionLiveMLXEngine:
                     }
                 )
                 active_reply_start_frame = None
+            if out.tool_rejection is not None:
+                events.append(out.tool_rejection.event(out.frame_index))
             if out.dots_llm_ms > 0.0 or out.dit_ode_ms > 0.0 or out.vocoder_ms > 0.0 or out.pcm_patches:
                 total_talker_compute_s += out.talker_ms / 1000.0
             if out.pcm_patches:

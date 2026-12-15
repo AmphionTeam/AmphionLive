@@ -33,7 +33,7 @@ from amphionlive1.yield_head import default_yield_readout, null_logit_penalty, r
 from amphionlive1.deferred_listening import advance_yield, speech_grace_frames
 
 from amphionlive1 import model as dx
-from amphionlive1.layout import NINE_B_PROFILES, SessionTools
+from amphionlive1.layout import INVALID_TOOL_RESULT, NINE_B_PROFILES, SessionTools
 from amphionlive1.live_encoder import LiveUserEncoder
 from amphionlive1.speech import SpeechBlocks, listening, talking_over
 from amphionlive1.playback import finish_samples
@@ -144,9 +144,7 @@ def tool_rejection_message(session, frame: int, reason: str, tokens: int, bounda
 
 def tool_recovery_ids(layout, tool_close: int, im_end: int) -> list[int]:
     """Close the partial assistant message and give the Thinker a tool failure to read."""
-    return [tool_close, im_end] + layout.message_ids(
-        'tool', 'result failed\nThe generated tool call was invalid and was not executed. '
-        'Continue helping the user. If a tool is needed, generate a complete valid call.')
+    return [tool_close, im_end] + layout.message_ids('tool', INVALID_TOOL_RESULT)
 
 
 class GraphedThinker:

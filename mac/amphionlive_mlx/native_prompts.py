@@ -8,8 +8,8 @@ if _SERVING not in sys.path:
 
 from amphionlive1 import speech
 from amphionlive1.checkpoint import resolve_prompt_profile
-from amphionlive1.layout import MimoSessionLayout, load_contract, session_context
+from amphionlive1.layout import INVALID_TOOL_RESULT, MimoSessionLayout, load_contract, session_context
 from amphionlive1.playback import finish_samples, spoken_units
 
-__all__ = ["MimoSessionLayout", "load_contract", "resolve_prompt_profile", "session_context",
+__all__ = ["INVALID_TOOL_RESULT", "MimoSessionLayout", "load_contract", "resolve_prompt_profile", "session_context",
            "finish_samples", "spoken_units", "speech"]
