@@ -25,9 +25,26 @@ def talker():
     backend.model._prepare_generation_inputs.return_value = (None, None, None)
     backend.model.generate.return_value = []
     backend.model_id = "kokoro"
+    backend.default_voice = "ryan"
     backend.lang_code = "a"
     backend.use_number_words = True
     return backend
+
+
+@pytest.mark.parametrize("voice,default,english,mandarin", [
+    (None, "ryan", "am_michael", "zm_yunxi"),
+    ("marin", "serena", "af_heart", "zf_xiaoxiao"),
+    ("cove", "ryan", "am_michael", "zm_yunxi"),
+    ("vivian", "ryan", "af_bella", "zf_xiaobei"),
+    ("zm_yunjian", "ryan", "am_michael", "zm_yunjian"),
+    ("zf_xiaoni", "ryan", "af_heart", "zf_xiaoni"),
+    ("af_bella,af_sky", "ryan", "af_bella,af_sky", "zf_xiaoxiao"),
+])
+def test_kokoro_voice_selection(talker, voice, default, english, mandarin):
+    talker._is_qwen3_tts = False
+    talker.default_voice = default
+    session = talker.new_session(voice)
+    assert (session["voice"], session["voice_zh"]) == (english, mandarin)
 
 
 def test_kokoro_mandarin_prepares_segmentation_and_selects_chinese_voice(talker):
@@ -43,6 +60,8 @@ def test_kokoro_mandarin_prepares_segmentation_and_selects_chinese_voice(talker)
 
 @pytest.mark.parametrize("language,text,expected,voice,lang_code", [
     ("zh", "1+1=2", "1加1等于2", "zm_yunxi", "z"),
+    ("zh", "1+1等于2。", "1加1等于2。", "zm_yunxi", "z"),
+    ("en", "答案是2+2。", "答案是2加2。", "zm_yunxi", "z"),
     ("zh", "42", "42", "zm_yunxi", "z"),
     ("zh", "Hello!", "Hello!", "am_michael", "a"),
     ("en", "1+1=2", "one plus one equals two", "am_michael", "a"),
@@ -126,9 +145,8 @@ def test_live_clause_audio_can_fill_the_player_without_flushing_a_long_answer(ta
     ("Grades A+ and B+.", "Grades A+ and B+."),
     ("Call +44.", "Call +forty-four."),
     ("Range 2-4.", "Range two to four."),
-    ("答案是2+2。", "答案是2+2。"),
 ])
-def test_arithmetic_is_spoken_only_in_english_clauses(talker, text, expected):
+def test_english_arithmetic_is_spoken_by_both_backends(talker, text, expected):
     turn = _Qwen3TurnState(reply_id=1, next_patch_frame=0, voice="serena", text=text)
     talker._q3_extract_clauses(turn)
     if text[-2].isdigit() and text.endswith("."):
@@ -143,6 +161,13 @@ def test_arithmetic_is_spoken_only_in_english_clauses(talker, text, expected):
     assert talker.model.generate.call_args.kwargs["text"] == expected
 
 
+def test_qwen_keeps_chinese_arithmetic_for_its_own_frontend(talker):
+    text = "答案是2+2。"
+    turn = _Qwen3TurnState(reply_id=1, next_patch_frame=0, voice="ryan")
+    talker._q3_start_clause(turn, text)
+    assert talker.model._prepare_generation_inputs.call_args.args[0] == text
+
+
 def test_arithmetic_respects_number_words_opt_out(talker):
     talker.use_number_words = False
     text = "2 + 2 equals 4."
@@ -151,6 +176,8 @@ def test_arithmetic_respects_number_words_opt_out(talker):
     assert talker.model._prepare_generation_inputs.call_args.args[0] == text
     talker._synthesize_clause(text, "serena")
     assert talker.model.generate.call_args.kwargs["text"] == text
+    talker._synthesize_clause("1+1等于2。", "ryan", language="zh")
+    assert talker.model.generate.call_args.kwargs["text"] == "1+1等于2。"
 
 
 @pytest.mark.parametrize("text,expected", [

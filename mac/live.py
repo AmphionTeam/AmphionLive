@@ -7,7 +7,7 @@ Matches the sophon-realtime/mac live.py UX:
 - Barge-in clears unfinished speech and lets a short final tail play out
 
 Usage:
-  python mac/live.py --model-dir ~/.cache/amphionlive-mlx/mlx-v4.3-1.7b [--lang en|zh] [--voice ryan]
+  python mac/live.py --model-dir ~/.cache/amphionlive-mlx/mlx-v4.3-9b --pair-listening [--lang en|zh] [--voice ryan]
 """
 
 from __future__ import annotations
@@ -34,6 +34,7 @@ if str(MAC_DIR) not in sys.path:
 from amphionlive_mlx.aec import EchoCanceller
 from amphionlive_mlx.engine import MAX_INPUT_FRAMES, AmphionLiveMLXEngine
 from amphionlive_mlx.spec import (
+    DEFAULT_MLX_AUDIO_MODEL,
     DEFAULT_VOICE,
     FRAME_SAMPLES,
     INPUT_SAMPLE_RATE_HZ,
@@ -66,7 +67,8 @@ def main() -> None:
     ap.add_argument("--ode-steps", type=int, default=4)
     ap.add_argument(
         "--mlx-audio-model",
-        default="mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit",
+        default=DEFAULT_MLX_AUDIO_MODEL,
+        help="Speech model for mlx-audio (default: %(default)s)",
     )
     ap.add_argument("--no-aec", action="store_true", help="Disable WebRTC AEC3 (use with headsets)")
     ap.add_argument("--delay-ms", type=int, default=0, help="Extra speaker->mic delay hint for AEC3")

@@ -174,7 +174,7 @@ The [full install guide](docs/get-started/from-source.md) has per-host setup and
 | Option | What you need | Guide |
 | --- | --- | --- |
 | AmphionLive-1.0 on your GPU server | Linux, one NVIDIA GPU and SSH access. For one call, start with 1.7B + NF4 Talker at 16 GiB free or 9B BF16 at 32 GiB. At 24 GiB, use the prequantized 9B FP8 Thinker with the AmphionLive SGLang-Omni integration (22.83 GiB peak on A100), or 4B BF16 on the native server (19.9 GiB). | [Settings by free VRAM, including 9B FP8](model_serving/README.md#choose-settings-for-your-gpu) · [Server setup](model_serving/README.md#quick-start) |
-| AmphionLive-1.0 on your Mac | Apple Silicon, macOS 14+ and 16 GB of memory or more; runs offline (1.7B, 4B and 9B) | [Mac](mac/README.md) |
+| AmphionLive-1.0 on your Mac | Apple Silicon, macOS 14+, 16 GB or more. We recommend 9B with Kokoro. | [Mac](mac/README.md) |
 | A hosted AmphionLive server | Its address and a personal key (SK), made on that server under **Settings → Account → API / SK** | [Hosted front end](docs/get-started/hosts/web.md#use-a-hosted-front-end-from-your-own-computer) |
 | A cloud realtime model (agent plugins only) | An OpenAI or DashScope API key, or the ChatGPT voice login | [Voice frontends](docs/user-guide/voice-frontends.md) |
 
@@ -208,15 +208,14 @@ amphionlive                              # opens Local setup in your browser (--
 
 | Model | Colab | Base text LLM | NVIDIA GPU peak VRAM (BF16 / NF4 Talker) | Mac bundle and peak memory | Best for |
 | --- | --- | --- | --- | --- | --- |
-| [AmphionLive-1.0-9B][model-9b] | [Open in Colab](https://colab.research.google.com/drive/1Ihn_uanQWoD81HnuVD_qUwmzSpUUW55_) | MiMo-V2.6-Distill-Qwen-9B | 28.4 / 26.5 GiB | [MLX 4-bit][mlx-9b], about 8.1 GB | Strongest for tool calls and coding agents |
-| [AmphionLive-1.0-4B][model-4b] | [Open in Colab](https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_) | Qwen3-4B | 19.9 / 18.0 GiB | [MLX 4-bit][mlx-4b], about 5.5 GB. **Recommended for 16 GB Macs.** | Close to 9B in conversation, lighter |
+| [AmphionLive-1.0-9B][model-9b] | [Open in Colab](https://colab.research.google.com/drive/1Ihn_uanQWoD81HnuVD_qUwmzSpUUW55_) | MiMo-V2.6-Distill-Qwen-9B | 28.4 / 26.5 GiB | [MLX 4-bit][mlx-9b], about 8.1 GB. **Recommended for Mac.** | Strongest for tool calls and coding agents |
+| [AmphionLive-1.0-4B][model-4b] | [Open in Colab](https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_) | Qwen3-4B | 19.9 / 18.0 GiB | [MLX 4-bit][mlx-4b], about 5.5 GB | Close to 9B in conversation, lighter |
 | [AmphionLive-1.0-1.7B][model-1.7b] | [Open in Colab](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B) | Qwen3-1.7B | 15.2 / 13.3 GiB | [MLX 4-bit][mlx-1.7b], about 4.2 GB | Voice chat on small GPUs and Macs |
 | [AmphionLive-1.0-0.6B][model-0.6b] | [Open in Colab](https://colab.research.google.com/drive/1Ctn2kKpNwNw8SevvAV_IpPmnAfleW3Nd) | Qwen3-0.6B | Unverified | GPU only | Scaling and ablation research |
 
 - **GPU VRAM** was measured from server startup through one streamed reply on an 80 GB A100. Both configurations use a BF16 Thinker. The second figure uses 4-bit NF4 weights for the Talker's attention and MLP layers. The [9B FP8 result](docs/models/amphionlive1/sglang-omni.md#single-gpu-9b-fp8) of 22.83 GiB comes from a separate single-call SGLang-Omni run. The native server table has no FP16 or FP8 measurements. [Settings by free VRAM, including FP8](model_serving/README.md#choose-settings-for-your-gpu)
-- **Mac memory** was measured on an M3 Pro using the Qwen3-TTS backend. To download and run a public MLX bundle, follow the
-  [Mac quick start](mac/README.md#quick-start).
-- **All four sizes** share [AmphionLive-1.0-Talker][talker-link]. The coding plugins use
+- **Mac** uses Kokoro for speech by default on all three MLX bundles. The memory figures above were measured on an M3 Pro with Qwen3-TTS. See the [Mac quick start](mac/README.md#quick-start) for setup and offline downloads.
+- **All four sizes** on the native server share [AmphionLive-1.0-Talker][talker-link]. The coding plugins use
   `amphionlive-1` to delegate tasks to your agent. For voice-only Q&A, use the
   [browser client](docs/get-started/hosts/web.md#run-it).
 

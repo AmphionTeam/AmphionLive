@@ -18,6 +18,7 @@ import soundfile as sf
 from .native_prompts import finish_samples, repeat_forms, spoken_units
 from .perception import MLXPerceptionStage, PerceptionFrameResult, PerceptionSession
 from .spec import (
+    DEFAULT_MLX_AUDIO_MODEL,
     DEFAULT_VOICE,
     FRAME_DURATION_MS,
     FRAME_SAMPLES,
@@ -251,7 +252,7 @@ class AmphionLiveMLXEngine:
         lead_trim_ms: int = DEFAULT_LEAD_TRIM_MS,
         default_voice: str = DEFAULT_VOICE,
         output_sample_rate_hz: int = OUTPUT_SAMPLE_RATE_HZ,
-        mlx_audio_model: str = "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit",
+        mlx_audio_model: str = DEFAULT_MLX_AUDIO_MODEL,
         talker_dtype: mx.Dtype = mx.float16,
         talker_llm_bits: int | None = None,
         perception_bits: int | None = 8,
@@ -355,8 +356,10 @@ class AmphionLiveMLXEngine:
         )
         if self.pair_listening:
             self.thinker.prepare_live(session.thinker)
-            if isinstance(self.talker, MlxAudioTalkerBackend):
-                self.talker.prepare_language(language)
+        if isinstance(self.talker, MlxAudioTalkerBackend):
+            # Kokoro loads a language pipeline on first use, on every bundle size.
+            self.talker.prepare_language(language)
+            if self.pair_listening:
                 # Several slow passes can run back to back. Aim for a
                 # second of headroom, without delaying the first patch.
                 session.audio_lead_s = (6 * PATCH_DURATION_MS + FRAME_DURATION_MS) / 1000
@@ -491,7 +494,7 @@ class AmphionLiveMLXEngine:
                     session.talker, TalkerFrameInput(
                         frame_index=frame.frame_index, catch_up_reply=rid,
                         language=session.language,
-                        ready_patches=1 if getattr(self, "pair_listening", False) else None,
+                        ready_patches=1 if "pending_pcm" in session.talker else None,
                     )
                 )
                 if history is not None:
@@ -586,8 +589,7 @@ class AmphionLiveMLXEngine:
             # running low, send enough to cover the next model pass.
             catch_up = session.catch_up_reply()
             ready_patches = None
-            if (getattr(self, "pair_listening", False) and on_audio is not None
-                    and "pending_pcm" in session.talker):
+            if on_audio is not None and "pending_pcm" in session.talker:
                 # Cover a full clause synthesis (~1 s under load), without
                 # waiting to fill that buffer or synthesizing any extra PCM.
                 remaining = max(0.0, session.audio_until - time.perf_counter())

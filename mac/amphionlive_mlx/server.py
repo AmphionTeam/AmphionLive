@@ -38,6 +38,7 @@ from .thinker import DEFAULT_FORCE_REPLY_AFTER_S, DEFAULT_FORCE_RESULT_AFTER_S
 from amphionlive1.tool_hold import ToolHold, agent_event
 from amphionlive1.tool_turn import deferred_result, tool_origin
 from .spec import (
+    DEFAULT_MLX_AUDIO_MODEL,
     DEFAULT_VOICE,
     FRAME_DURATION_MS,
     FRAME_SAMPLES,
@@ -726,7 +727,8 @@ def main() -> None:
     ap.add_argument("--voice", default=DEFAULT_VOICE, help="Speaker voice (default: %(default)s)")
     ap.add_argument(
         "--mlx-audio-model",
-        default="mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit",
+        default=DEFAULT_MLX_AUDIO_MODEL,
+        help="Speech model for mlx-audio (default: %(default)s)",
     )
     ap.add_argument("--memory-tool", action=argparse.BooleanOptionalAction, default=None,
                     help="Enable saved notes and edits, or omit the tool with --no-memory-tool "

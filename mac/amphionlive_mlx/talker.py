@@ -32,7 +32,7 @@ from scipy.signal import resample_poly
 from transformers import AddedToken, AutoTokenizer
 
 from .native_prompts import talker_text
-from .spec import DEFAULT_VOICE, FRAME_DURATION_MS
+from .spec import DEFAULT_MLX_AUDIO_MODEL, DEFAULT_VOICE, FRAME_DURATION_MS
 
 logger = logging.getLogger(__name__)
 
@@ -1880,12 +1880,36 @@ class _Qwen3TurnState:
     resampler: _StatefulPolyResampler | None = None
 
 
+# Stable AmphionLive presets map to a pair of Kokoro speakers (English, Mandarin).
+_KOKORO_VOICES = {
+    "ryan": ("am_michael", "zm_yunxi"),
+    "serena": ("af_heart", "zf_xiaoxiao"),
+    "vivian": ("af_bella", "zf_xiaobei"),
+    "sohee": ("af_nicole", "zf_xiaoni"),
+    "ono_anna": ("af_sky", "zf_xiaoyi"),
+}
+
+
+def _kokoro_voices(voice: str | None, default: str) -> tuple[str, str]:
+    # Frontends may supply a voice from another provider. Fall back to the
+    # server preset, while allowing Kokoro speaker IDs and blends directly.
+    for name in (voice, default):
+        key = (name or "").strip().lower()
+        if key in _KOKORO_VOICES:
+            return _KOKORO_VOICES[key]
+        if key and all(re.fullmatch(r"[a-z][fm]_[a-z0-9_]+", part) for part in key.split(",")):
+            if key.startswith(("zm_", "zf_")):
+                return ("am_michael" if key.startswith("zm_") else "af_heart"), key
+            return key, ("zm_yunxi" if key[1] == "m" else "zf_xiaoxiao")
+    return _KOKORO_VOICES[DEFAULT_VOICE]
+
+
 class MlxAudioTalkerBackend:
     """Ultra-low-latency pluggable Flash TTS backend via mlx-audio (Qwen3-TTS / Kokoro-82M)."""
 
     def __init__(
         self,
-        model_id: str = "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit",
+        model_id: str = DEFAULT_MLX_AUDIO_MODEL,
         *,
         output_sample_rate_hz: int = DOTS_SAMPLE_RATE_HZ,
         default_voice: str = DEFAULT_VOICE,
@@ -1930,7 +1954,7 @@ class MlxAudioTalkerBackend:
             self._init_qwen3_tts()
 
     def prepare_language(self, language: str) -> None:
-        """Load the optional Kokoro text pipeline before starting the live clock."""
+        """Load the Kokoro text pipeline before starting the live clock."""
         if self._is_qwen3_tts or "kokoro" not in self.model_id.lower():
             return
         pipeline = getattr(self.model, "_get_pipeline", None)
@@ -2326,30 +2350,10 @@ class MlxAudioTalkerBackend:
                 "active_turn": None,
                 "waiting_replies": [],
             }
-        # Map AmphionLive voice names cleanly when using Kokoro
-        v_raw = (voice or self.default_voice).strip()
-        kokoro_en_map = {
-            "serena": "af_heart",
-            "vivian": "af_bella",
-            "ryan": "am_michael",
-            "sohee": "af_nicole",
-            "ono_anna": "af_sky",
-        }
-        kokoro_zh_map = {
-            "serena": "zf_xiaoxiao",
-            "vivian": "zf_xiaobei",
-            "ryan": "zm_yunxi",
-            "sohee": "zf_xiaoni",
-            "ono_anna": "zf_xiaoyi",
-        }
-        v_en = v_raw
-        v_zh = v_raw
         if "kokoro" in self.model_id.lower():
-            v_en = kokoro_en_map.get(v_raw.lower(), v_raw)
-            v_zh = kokoro_zh_map.get(
-                v_raw.lower(),
-                "zm_yunxi" if v_en.startswith(("am_", "bm_")) else "zf_xiaoxiao",
-            )
+            v_en, v_zh = _kokoro_voices(voice, self.default_voice)
+        else:
+            v_en = v_zh = (voice or self.default_voice).strip()
         return {
             "voice": v_en,
             "voice_zh": v_zh,
@@ -2377,18 +2381,19 @@ class MlxAudioTalkerBackend:
             return b"", ""
         # A number or equation alone has no script to identify its language.
         # Keep Mandarin sessions on Kokoro's Chinese voice and number reader.
-        numeric_zh = (language == "zh" and "kokoro" in self.model_id.lower()
+        kokoro = "kokoro" in self.model_id.lower()
+        numeric_zh = (language == "zh" and kokoro
                       and any(c.isdigit() for c in cleaned) and not any(c.isalpha() for c in cleaned))
         is_zh = numeric_zh or bool(_CJK_RE.search(cleaned))
-        if numeric_zh and self.use_number_words:
+        spoken = cleaned if numeric_zh else self._spoken_clause(cleaned)
+        if kokoro and is_zh and self.use_number_words:
+            # Kokoro drops symbols even in mixed answers such as "1+1等于2".
             operators = {"+": "加", "=": "等于", "×": "乘以", "*": "乘以", "÷": "除以"}
-            spoken = re.sub(r"(?<=\d)\s*([+=×*÷])\s*(?=\d)", lambda m: operators[m[1]], cleaned)
-        else:
-            spoken = self._spoken_clause(cleaned)
+            spoken = re.sub(r"(?<=\d)\s*([+=×*÷])\s*(?=\d)", lambda m: operators[m[1]], spoken)
         chunks: list[np.ndarray] = []
         active_voice = (voice_zh or voice) if is_zh else voice
         kwargs: dict[str, Any] = {"text": spoken, "voice": active_voice}
-        if "kokoro" in self.model_id.lower():
+        if kokoro:
             kwargs["lang_code"] = "z" if is_zh else self.lang_code
         for res in self.model.generate(**kwargs):
             arr = np.asarray(res.audio, dtype=np.float32).reshape(-1)

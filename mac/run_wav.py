@@ -2,7 +2,7 @@
 """Offline full-duplex WAV inference & Apple Silicon MLX benchmark CLI.
 
 Usage:
-  python mac/run_wav.py --model-dir ~/.cache/amphionlive-mlx/mlx-v4.3-1.7b \
+  python mac/run_wav.py --model-dir ~/.cache/amphionlive-mlx/mlx-v4.3-9b --pair-listening \
     --input sample.wav --output mac/results/out.wav --stereo mac/results/duplex.wav
 """
 
@@ -20,7 +20,7 @@ if str(MAC_DIR) not in sys.path:
     sys.path.insert(0, str(MAC_DIR))
 
 from amphionlive_mlx.engine import AmphionLiveMLXEngine
-from amphionlive_mlx.spec import DEFAULT_VOICE
+from amphionlive_mlx.spec import DEFAULT_MLX_AUDIO_MODEL, DEFAULT_VOICE
 
 
 def main() -> None:
@@ -45,7 +45,8 @@ def main() -> None:
     ap.add_argument("--lead-trim-ms", type=int, default=160)
     ap.add_argument(
         "--mlx-audio-model",
-        default="mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-4bit",
+        default=DEFAULT_MLX_AUDIO_MODEL,
+        help="Speech model for mlx-audio (default: %(default)s)",
     )
     ap.add_argument("--tail-silence-s", type=float, default=3.0)
     ap.add_argument("--max-seconds", type=float, default=None)
@@ -79,6 +80,8 @@ def main() -> None:
     report["load_timings_s"] = engine.load_timings_s
     report["pair_listening"] = engine.pair_listening
     report["talker_backend"] = args.talker_backend
+    if args.talker_backend == "mlx-audio":
+        report["mlx_audio_model"] = args.mlx_audio_model
     report["ode_steps"] = args.ode_steps
     print(json.dumps(report, indent=2, ensure_ascii=False))
     if args.json_out:

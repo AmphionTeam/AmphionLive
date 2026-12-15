@@ -243,6 +243,7 @@ def test_speech_during_tool_decode(monkeypatch, mode):
 @pytest.mark.parametrize("mode", [
     "low", "last", "listening", "talking_over", "buffered", "replenished",
     "fallback", "disabled", "offline", "superseded", "eos", "first", "subsequent", "queued_speech",
+    "kokoro_unpaired",
 ])
 def test_live_speech_refill_between_thinker_frames(monkeypatch, mode):
     stage, state = burst_stage(TOOL_CLOSE, "More words")
@@ -252,7 +253,7 @@ def test_live_speech_refill_between_thinker_frames(monkeypatch, mode):
     state.prev_token_id, state.is_open = (PAD, False) if closed else (BODY, True)
     stage._forward_last = Mock(return_value=(None, mx.eye(6)[state.prev_token_id]))
     engine = object.__new__(AmphionLiveMLXEngine)
-    engine.pair_listening = mode != "disabled"
+    engine.pair_listening = mode not in ("disabled", "kokoro_unpaired")
     engine.thinker, engine.output_sample_rate_hz = stage, OUTPUT_SAMPLE_RATE_HZ
     engine.perception = Mock()
     engine.perception.step_block.return_value = SimpleNamespace(
@@ -260,7 +261,7 @@ def test_live_speech_refill_between_thinker_frames(monkeypatch, mode):
         is_listening_speech=mode == "listening", is_talking_over_speech=mode == "talking_over", total_ms=0,
     )
     first, extra = b"\x00\x40" * 7680, b"\x00\xc0" * 7680
-    talker = engine.talker = Mock(_is_qwen3_tts=mode != "fallback")
+    talker = engine.talker = Mock(_is_qwen3_tts=mode not in ("fallback", "kokoro_unpaired"))
     talker.step_frame.side_effect = [
         TalkerStepOutput(audio_reply_id=7, pcm_patches=[first], total_ms=10),
         TalkerStepOutput(audio_reply_id=7, pcm_patches=[extra], total_ms=15,
@@ -268,6 +269,8 @@ def test_live_speech_refill_between_thinker_frames(monkeypatch, mode):
     ]
     session = DuplexSession("test", "qa", "en", "ryan", SimpleNamespace(ready_frames=[]), state, {})
     sent = []
+    if mode == "kokoro_unpaired":
+        session.talker["pending_pcm"] = bytearray()
     if mode != "offline":
         session.on_audio = lambda pcm: sent.append((talker.step_frame.call_count, pcm))
     session.audio_reply_id = 6 if mode == "superseded" else 7
@@ -292,6 +295,8 @@ def test_live_speech_refill_between_thinker_frames(monkeypatch, mode):
         queued_pcm=queued,
     )
     assert stage._forward_last.call_count == 1 and state.frame_index == 24
+    if mode == "kokoro_unpaired":
+        assert talker.step_frame.call_args.args[1].ready_patches == 8
     if mode not in ("low", "last", "first", "subsequent"):
         assert talker.step_frame.call_count == 1
         assert not sent and out.pcm_patches == [first] and out.streamed_patches == 0

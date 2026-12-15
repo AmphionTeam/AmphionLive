@@ -215,11 +215,13 @@ def test_mlx_audio_flash_talker_backend() -> None:
     from amphionlive_mlx.talker import MlxAudioTalkerBackend
 
     try:
-        backend = MlxAudioTalkerBackend("mlx-community/Kokoro-82M-bf16", output_sample_rate_hz=48000)
+        backend = MlxAudioTalkerBackend(output_sample_rate_hz=48000)
     except Exception as exc:  # noqa: BLE001
         pytest.skip(f"Kokoro-82M not cached locally: {exc}")
 
-    sess = backend.new_session("serena")
+    assert backend.model_id == "mlx-community/Kokoro-82M-bf16"
+    sess = backend.new_session()
+    assert (sess["voice"], sess["voice_zh"]) == ("am_michael", "zm_yunxi")
     out = backend.step_frame(
         sess,
         TalkerFrameInput(

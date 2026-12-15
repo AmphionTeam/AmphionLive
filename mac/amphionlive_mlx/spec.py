@@ -34,6 +34,7 @@ SUPPORTED_YIELD_READOUT_MODES: tuple[YieldReadoutMode, ...] = ("real", "null", "
 SUPPORTED_SESSION_MODES: tuple[SessionMode, ...] = ("qa", "delegation")
 SUPPORTED_PROMPT_LANGUAGES: tuple[PromptLanguage, ...] = ("en", "zh")
 
+DEFAULT_MLX_AUDIO_MODEL = "mlx-community/Kokoro-82M-bf16"
 DEFAULT_VOICE = "ryan"
 DEFAULT_PACKAGED_VOICES: tuple[str, ...] = ("ono_anna", "ryan", "serena", "sohee", "vivian")
 VOICE_FILENAME_SUFFIXES: tuple[str, ...] = ("_en_ref_16k", "_zh_ref_16k", "_ref_16k", "_ref")
