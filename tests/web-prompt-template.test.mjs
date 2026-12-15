@@ -4,9 +4,11 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {runInNewContext} from 'node:vm';
 import {expect, it} from 'vitest';
-import {SUBMITTED_TEXT_RULE, assemblePrompt} from '../harness/hosts/web/prompt-template.js';
+import {SUBMITTED_TEXT_RULE, assemblePrompt, usesTrainedSchema} from '../harness/hosts/web/prompt-template.js';
 import {servingPrompts} from '../harness/hosts/web/serving-prompts.mjs';
 
+const app = readFileSync(resolve(__dirname, '../harness/hosts/web/app.js'), 'utf8');
+const trainedProfiles = ['training', '9b_reproduction', '9b_deployment', '9b_override'];
 const cases = JSON.parse(readFileSync(resolve(__dirname, 'fixtures/web-prompt-cases.json'), 'utf8'));
 
 it.each(cases.map((entry, index) => [`${index} ${entry.case.contract} ${entry.case.mode} ${entry.case.language}`, entry]))(
@@ -25,29 +27,31 @@ it.each(cases.map((entry, index) => [`${index} ${entry.case.contract} ${entry.ca
     expect(JSON.stringify(got.tools)).toBe(JSON.stringify(expected.tools));
   });
 
-it('previews the training tools without changing the size-agnostic auto preview', async () => {
-  const served = await servingPrompts('frontend_contract_v5_1.json', 'training');
-  const plan = {mode: 'delegation'};
-  const names = extra => assemblePrompt(served, {...plan, ...extra}).tools.map(t => t.name);
-  expect(assemblePrompt(served, plan).tools).toEqual(served.contracts[served.default].tool_schemas);
-  expect(names({instructions: '  '})).toEqual(['delegate', 'memory']);
-  expect(names({instructions: 'Take orders.', memoryTool: true})).toEqual(['delegate', 'memory']);
-  expect(names({sessionTools: [{name: 'order', description: 'Order', parameters: {}}], withoutTools: ['memory']}))
-    .toEqual(['delegate', 'order']);
-  expect(names({mode: 'qa', qaAssistantPrompt: true})).toEqual([]);
-  const original = assemblePrompt(await servingPrompts(), plan);
-  expect(original.tools.map(t => t.name)).toEqual(['delegate']);
-  expect(original.tools[0].parameters.required).toEqual(['text']);
-});
-
-it.each(['9b_reproduction', '9b_deployment', '9b_override'])('previews the original delegate schema for %s', async profile => {
+it.each(trainedProfiles)('previews trained definitions separately from saved notes for %s', async profile => {
   const served = await servingPrompts('frontend_contract_v5_1.json', profile);
   const [delegate, memory] = served.contracts[served.default].tool_schemas;
-  const plan = {mode: 'delegation', memories: ['Note']};
-  expect(assemblePrompt(served, plan).tools).toEqual([delegate]);
-  expect(assemblePrompt(served, plan).systemPrompt).toContain('Saved memories:\n- Note');
-  expect(assemblePrompt(served, {...plan, memoryTool: true}).tools).toEqual([delegate, memory]);
-  expect(assemblePrompt(served, {mode: 'qa'}).tools).toEqual([]);
+  const order = {name: 'order', description: 'Order', parameters: {}};
+  const plan = {mode: 'delegation', memories: ['Personal note']};
+  const preview = extra => assemblePrompt(served, {...plan, ...extra});
+  expect(preview().tools).toEqual([delegate, memory]);
+  expect(preview({instructions: '  '}).tools).toEqual([delegate, memory]);
+  expect(preview({instructions: 'Take orders.'}).tools).toEqual([delegate]);
+  expect(preview({instructions: 'Take orders.', memoryTool: true}).tools).toEqual([delegate, memory]);
+  expect(preview({memoryTool: false}).tools).toEqual([delegate]);
+  expect(preview({memoryTool: true}).tools).toEqual([delegate, memory]);
+  expect(preview({mode: 'qa'}).tools).toEqual([]);
+  expect(preview({mode: 'qa', qaAssistantPrompt: true}).tools).toEqual([]);
+  expect(preview({sessionTools: [order]}).tools).toEqual([delegate, memory, order]);
+  expect(preview({sessionTools: [order], withoutTools: ['delegate']}).tools).toEqual([memory, order]);
+  expect(preview({sessionTools: [order], withoutTools: ['memory']}).tools).toEqual([delegate, order]);
+});
+
+it.each(['auto', 'reproduction'])('preserves the legacy %s prompt preview', async profile => {
+  const served = await servingPrompts('frontend_contract_v5_1.json', profile);
+  const {tools, systemPrompt} = assemblePrompt(served, {mode: 'delegation', memories: ['Personal note']});
+  expect(tools.map(t => t.name)).toEqual(['delegate']);
+  expect(tools[0].parameters.required).toEqual(['text']);
+  expect(systemPrompt).toContain('Saved memories:\n- Personal note');
 });
 
 it('uses the Chinese training text only for canonical training prompts', async () => {
@@ -64,8 +68,7 @@ it('uses the Chinese training text only for canonical training prompts', async (
   expect(assemblePrompt(older, plan).systemPrompt).toBe(contract.system_prompt);
 });
 
-it('keeps hook notes out of scene guidance while preserving legacy notes', async () => {
-  const app = readFileSync(resolve(__dirname, '../harness/hosts/web/app.js'), 'utf8');
+it.each(trainedProfiles)('keeps hook notes out of scene guidance for %s', async profile => {
   const sessionPlan = runInNewContext(app.slice(app.indexOf('function sessionPlan('), app.indexOf('function localAgentLine('))
     + '\nsessionPlan', {
     promptLanguageChoice: () => 'en', publicDemo: false, mode: 'delegation', methods: {local: true},
@@ -76,21 +79,49 @@ it('keeps hook notes out of scene guidance while preserving legacy notes', async
   const {memories, sceneInstructions} = sessionPlan({kind: 'plain', help: true});
   expect(memories).toEqual(['Call read_help.', SUBMITTED_TEXT_RULE.en, 'Personal note', expect.stringContaining('local agent')]);
   expect(sceneInstructions).toBe([memories[0], memories[1], memories[3]].join('\n\n'));
-  const training = await servingPrompts('frontend_contract_v5_1.json', 'training');
+  const served = await servingPrompts('frontend_contract_v5_1.json', profile);
   const plan = {mode: 'delegation', memories, sceneInstructions, assistantInstructions: 'Brief.', accountInstructions: 'English.'};
   for (const memoryTool of [undefined, false]) {
-    const {systemPrompt} = assemblePrompt(training, {...plan, memoryTool});
+    const {systemPrompt} = assemblePrompt(served, {...plan, memoryTool});
     expect(systemPrompt).not.toContain('Personal note');
     expect(systemPrompt).toContain('Conversation guidelines:\nBrief.\n\nEnglish.\n\n' + sceneInstructions);
   }
-  for (const [profile, memoryTool] of [['training', true], ['9b_reproduction'], ['reproduction']]) {
-    const served = await servingPrompts('frontend_contract_v5_1.json', profile);
-    const {systemPrompt} = assemblePrompt(served, {...plan, memoryTool});
-    expect(systemPrompt).toContain('Personal note');
-    expect(systemPrompt.split('Call read_help.')).toHaveLength(2);
-  }
-  expect(assemblePrompt(training, {...plan, mode: 'qa'}).systemPrompt).not.toContain(sceneInstructions);
-  expect(assemblePrompt(training, {...plan, instructions: 'Serve food.'}).systemPrompt).not.toContain(sceneInstructions);
+  const optedIn = assemblePrompt(served, {...plan, memoryTool: true});
+  expect(optedIn.systemPrompt).toContain('Personal note');
+  expect(optedIn.systemPrompt.split('Call read_help.')).toHaveLength(2);
+  expect(assemblePrompt(served, {...plan, mode: 'qa'}).systemPrompt).not.toContain(sceneInstructions);
+  expect(assemblePrompt(served, {...plan, instructions: 'Serve food.'}).systemPrompt).not.toContain(sceneInstructions);
+});
+
+it('previews the right 9B tool count without reusing saved notes from a different profile or opt-in', async () => {
+  const plan = {target: {kind: 'plain'}, sessionMode: 'delegation', tools: [], memories: ['Personal note']};
+  const tab = app.slice(app.indexOf('function toolOrigin('), app.indexOf('function textInput('));
+  let served = await servingPrompts('frontend_contract_v5_1.json', 'reproduction');
+  const counts = [];
+  const prompts = [];
+  const {planKey, keepServerPrompt, renderConfiguration} = runInNewContext(
+    tab + '\n({planKey, keepServerPrompt, renderConfiguration})', {
+      sessionPlan: () => plan, promptTemplate: () => served, assemblePrompt, usesTrainedSchema, pref: new Map(), PREFS: {prompts: 'prompts'},
+      node: () => ({append() {}}), tr: (key, data) => { if (key === 'config.tools') counts.push(data.count); },
+      renderPromptView: (_, prompt) => prompts.push(prompt),
+    });
+  const old = assemblePrompt(served, {mode: plan.sessionMode, memories: plan.memories});
+  keepServerPrompt(planKey(plan), old);
+  served = await servingPrompts('frontend_contract_v5_1.json', '9b_deployment');
+  const container = {replaceChildren() {}};
+  renderConfiguration(container, plan.target);
+  expect(prompts[0].systemPrompt).not.toContain('Personal note');
+  expect(prompts[0].tools.map(tool => tool.name)).toEqual(['delegate', 'memory']);
+  renderConfiguration(container, plan.target, old);
+  expect(prompts[1]).toEqual({systemPrompt: old.systemPrompt, tools: old.tools});
+  const optedIn = assemblePrompt(served, {mode: plan.sessionMode, memories: plan.memories, memoryTool: true});
+  keepServerPrompt(planKey(plan), optedIn);
+  renderConfiguration(container, plan.target);
+  expect(prompts[2]).toEqual(prompts[0]);
+  keepServerPrompt(planKey(plan), {systemPrompt: 'Server rules', tools: []}, false);
+  renderConfiguration(container, plan.target);
+  expect(prompts[3].systemPrompt).toBe('Server rules');
+  expect(counts).toEqual([2, 1, 2, 0]);
 });
 
 it('refuses what the server refuses', async () => {

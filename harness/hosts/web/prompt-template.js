@@ -36,6 +36,10 @@ export function promptTemplate() {
   return template ?? null;
 }
 
+export function usesTrainedSchema(profile) {
+  return ['training', '9b_reproduction', '9b_deployment', '9b_override'].includes(profile);
+}
+
 /** layout._frontend_tools: the contract's tool schemas, with the delegate override in context. */
 export function frontendTools(contract, forContext = true) {
   const override = forContext ? contract.delegate_tool_override : undefined;
@@ -95,7 +99,9 @@ export function assemblePrompt(served, plan) {
   const basePrompt = plan.basePrompt ?? true;
   if (!basePrompt && !instructions) throw new Error('base_prompt false needs instructions');
   const training = served.profile === 'training';
-  const ignoreMemories = training && plan.memoryTool !== true;
+  // These profiles show the trained definitions. Only an explicit opt-in enables saved notes.
+  const trainedSchema = usesTrainedSchema(served.profile);
+  const ignoreMemories = trainedSchema && plan.memoryTool !== true;
   const memories = instructions || ignoreMemories ? [] : (plan.memories ?? []).map(String);
   const own = sessionTools(plan.sessionTools ?? [], contract);
   const without = plan.withoutTools ?? [];
@@ -135,9 +141,8 @@ export function assemblePrompt(served, plan) {
     systemPrompt = base + (guidelines ? `\n\nConversation guidelines:\n${guidelines}` : '');
   }
 
-  const memoryTool = plan.memoryTool ?? (training && mode === 'delegation' && !instructions);
-  const trainedDelegate = training || ['9b_reproduction', '9b_deployment', '9b_override'].includes(served.profile);
-  const contractTools = frontendTools(contract, !trainedDelegate).filter(tool => memoryTool || tool.name !== 'memory');
+  const showMemory = plan.memoryTool ?? (trainedSchema && mode === 'delegation' && !instructions);
+  const contractTools = frontendTools(contract, !trainedSchema).filter(tool => showMemory || tool.name !== 'memory');
   let tools = [];
   if (mode === 'delegation') tools = own.length ? [...contractTools.filter(tool => !without.includes(tool.name)), ...own] : contractTools;
   else if (plan.qaAssistantPrompt) tools = contractTools.filter(tool => tool.name === 'memory');

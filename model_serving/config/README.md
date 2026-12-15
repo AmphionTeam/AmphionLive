@@ -1,7 +1,8 @@
 # Serving configuration
 
 All four released checkpoints name the same [training frontend contract](frontend_contract_v5_1.json).
-Both native servers select a profile from the Thinker architecture and verified contract. MLX uses the same layout for released small-model configurations.
+Both native servers select a profile from the Thinker architecture and verified contract.
+MLX shares the tool policy for verified release bundles and keeps the 9B bundle's localized system text.
 
 | Native serving | Prompt config |
 | --- | --- |
@@ -12,7 +13,6 @@ Both native servers select a profile from the Thinker architecture and verified 
 
 Both 9B profiles keep their own system text and use the training definition of `delegate(text, kind)`.
 The server retains `delegate_mode: steer` on the wire. The frontend ignores the generated kind for routing.
-The 9B memory tool stays off by default.
 
 Selecting either reproduction profile explicitly disables [ASR delegation text](../README.md#qwen-asr-for-spoken-delegation-text).
 This optional post-processing step changes only the outgoing task body. It leaves the trained
@@ -24,9 +24,10 @@ tool schema, prompt and model history intact.
 | `tool_call` | Delegation session with `delegate` excluded through `without_tools` | Available frontend tools |
 | `delegation` | Delegation session with backend assistance | Enabled contract tools and any session tools |
 
-In the training profile, per-session `instructions` suppress saved notes and the default memory tool.
-Ordinary delegation retains the definition and ignores saved notes and memory operations by default.
-Use `--memory-tool` to enable them or `--no-memory-tool` to also omit the definition.
+In `training` and both 9B profiles, ordinary delegation lists `delegate(text, kind)`, then `memory`,
+then any session tools. By default the server discards saved notes and silently consumes memory calls.
+Use `--memory-tool` to enable saved notes and edits or `--no-memory-tool` to omit the definition.
+Sessions with custom `instructions` always omit saved notes and show `memory` only with `--memory-tool`.
 For `zh`, training uses the [archived Chinese templates](prompts/mlx/system_prompts_zh.json).
 
 The server adds session notes and guidelines where applicable. Explicit instructions and prompt

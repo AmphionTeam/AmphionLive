@@ -741,7 +741,7 @@ def main():
     ap.add_argument('--qa-assistant-prompt', action='store_true',
                     help='QA uses the trained assistant prompt and saved memories')
     ap.add_argument('--memory-tool', action=argparse.BooleanOptionalAction, default=None,
-                    help='enable saved notes and edits, or omit the tool with --no-memory-tool (training default: definition only)')
+                    help='enable saved notes and edits, or omit the tool with --no-memory-tool (training and 9B profiles default to the definition only)')
     ap.add_argument('--yield-readout', choices=('auto',) + YIELD_READOUTS, default='auto',
                     help='yield head state on text-writing frames (server.py --yield-readout; auto: null for a null-state head)')
     ap.add_argument('--talker-from', default=None, help="another checkpoint's talker (server.py --talker-from)")

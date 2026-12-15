@@ -170,11 +170,12 @@ def test_session_without_tools_continues_the_reply(monkeypatch, caplog, predicti
 
 
 @pytest.mark.parametrize('op', ['add', 'remove'])
-def test_default_training_memory_is_silent_and_preserves_decode(monkeypatch, caplog, op):
+@pytest.mark.parametrize('profile', ['training', '9b_reproduction', '9b_deployment', '9b_override'])
+def test_default_memory_is_silent_and_preserves_decode(monkeypatch, caplog, op, profile):
     text = (f'<tool_call><function=memory><parameter=op>{op}</parameter>'
             '<parameter=text>private</parameter></function></tool_call>')
     live, forwarded = session(monkeypatch, [IM_START, TOOL_OPEN, BODY, TOOL_CLOSE, IM_END], text, frames=1)
-    live.layout.prompt_profile = 'training'
+    live.layout.prompt_profile = profile
     live.layout.memory_disabled = True
     assert live.push_audio(torch.zeros(1280)) == []
     assert forwarded == [SYSTEM, PAD, IM_START, HEADER, TOOL_OPEN, BODY, TOOL_CLOSE]
@@ -183,13 +184,14 @@ def test_default_training_memory_is_silent_and_preserves_decode(monkeypatch, cap
     assert engine.checked_session_call(text, live.layout, True, interleaved=True) is None
 
 
-def test_batched_training_memory_is_silent_and_closes_tool_message():
+@pytest.mark.parametrize('profile', ['training', '9b_reproduction', '9b_deployment', '9b_override'])
+def test_batched_memory_is_silent_and_closes_tool_message(profile):
     model = SimpleNamespace(pad_id=PAD, im_start=IM_START, im_end=IM_END, tool_call_ids=(TOOL_OPEN, TOOL_CLOSE),
                             mimo_tokenizer=Mock())
     model.mimo_tokenizer.decode.return_value = (
         '<tool_call><function=memory><parameter=op>add</parameter><parameter=text>private</parameter>'
         '</function></tool_call>')
-    layout = Mock(header_ids=[IM_START, HEADER], prompt_profile='training', memory_disabled=True)
+    layout = Mock(header_ids=[IM_START, HEADER], prompt_profile=profile, memory_disabled=True)
     batch = SimpleNamespace(model=model, layout=layout, header_tail=[HEADER], log=Mock(),
                             rejected_tool_calls=0, prefill_chunk=64)
     live = BatchedSession(batch, 7, mode='delegation', max_tool_tokens=3)
@@ -282,9 +284,10 @@ def test_generated_kind_does_not_select_the_9b_route(profile, interleaved):
 
 
 @pytest.mark.parametrize('interleaved', [False, True])
-def test_training_profile_will_not_dispatch_an_excluded_memory_call(interleaved):
+@pytest.mark.parametrize('profile', ['training', '9b_reproduction', '9b_deployment', '9b_override'])
+def test_trained_schema_will_not_dispatch_an_excluded_memory_call(interleaved, profile):
     text = '<tool_call><function=memory><parameter=op>add</parameter><parameter=text>test</parameter></function></tool_call>'
-    layout = SimpleNamespace(prompt_profile='training', memory_disabled=False, delegate_mode=None, tool_block=lambda tools: tools)
+    layout = SimpleNamespace(prompt_profile=profile, memory_disabled=False, delegate_mode=None, tool_block=lambda tools: tools)
     with pytest.raises(engine.InvalidGeneratedToolCall) as err:
         engine.checked_session_call(text, layout, [{'function': {'name': 'delegate'}}], interleaved=interleaved)
     assert err.value.reason == 'tool_unavailable'

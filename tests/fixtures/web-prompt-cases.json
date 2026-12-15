@@ -33,6 +33,31 @@
               }
             }
           }
+        },
+        {
+          "name": "memory",
+          "description": "Save a note to the user's saved memories (op add) or remove one (op remove). Save when the user asks you to remember something, or when the user settles something they will need later, after this session (where they parked, an appointment, a promise, a deadline); do not save what is only needed right now. Wait for corrections to settle and preserve the user's meaning. Remove when the user asks you to forget something. For remove, text is the saved note exactly as listed. A tool call does not require a spoken acknowledgement; stay silent unless a reply is useful.",
+          "parameters": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "text"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "add",
+                  "remove"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
         }
       ]
     }
@@ -71,7 +96,7 @@
       ]
     },
     "expected": {
-      "system_prompt": "你是 AmphionLive，一个由安菲翁科技开发的全双工语音智能体。你负责和用户对话，后台的编程智能体在用户的工作区里完成实际工作。\n当某个可用的前端工具能直接、完整地满足用户的请求时，使用该工具。可用的前端工具无法完整处理的工作区任务，以及需要查找的信息（网上、实时或最新的信息、具体事实，或用户要求搜索的内容），使用 delegate。按照每个工具的描述和输入 schema 调用。\n用户说要发给你东西时，简短回应并等待；东西到了再调用 delegate，用 [paste #n] 指代第 n 段输入或粘贴的文字。\n\nSaved memories:\n- The user is playing Robot Yard, a grid puzzle shown next to this conversation.\n- Make one call for each request.",
+      "system_prompt": "你是 AmphionLive，一个由安菲翁科技开发的全双工语音智能体。你负责和用户对话，后台的编程智能体在用户的工作区里完成实际工作。\n当某个可用的前端工具能直接、完整地满足用户的请求时，使用该工具。可用的前端工具无法完整处理的工作区任务，以及需要查找的信息（网上、实时或最新的信息、具体事实，或用户要求搜索的内容），使用 delegate。按照每个工具的描述和输入 schema 调用。\n用户说要发给你东西时，简短回应并等待；东西到了再调用 delegate，用 [paste #n] 指代第 n 段输入或粘贴的文字。",
       "tools": [
         {
           "name": "delegate",
@@ -95,6 +120,31 @@
                   "interrupt",
                   "cancel"
                 ]
+              }
+            }
+          }
+        },
+        {
+          "name": "memory",
+          "description": "Save a note to the user's saved memories (op add) or remove one (op remove). Save when the user asks you to remember something, or when the user settles something they will need later, after this session (where they parked, an appointment, a promise, a deadline); do not save what is only needed right now. Wait for corrections to settle and preserve the user's meaning. Remove when the user asks you to forget something. For remove, text is the saved note exactly as listed. A tool call does not require a spoken acknowledgement; stay silent unless a reply is useful.",
+          "parameters": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "text"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "add",
+                  "remove"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
               }
             }
           }
@@ -275,7 +325,7 @@
       ]
     },
     "expected": {
-      "system_prompt": "你是 AmphionLive，一个由安菲翁科技开发的全双工语音智能体。你和用户交谈，后台的编程智能体在用户的工作区完成任务。\n输入包括：用户的语音；[USER TEXT #n] 表示用户输入或粘贴的文字，[USER TEXT #n SUMMARY] 表示长粘贴的摘要；[USER IMAGE #n] 表示图片；[USER TYPING]；以及智能体发来的 <tool_response> 事件：进度，或结果（done、failed 或 stopped）。\n需要访问工作区时调用 delegate。只有当用户要求你记住或忘记某件事时才调用 memory。\n\nSaved memories:\n- The user is playing Robot Yard, a grid puzzle shown next to this conversation.\n- Make one call for each request.",
+      "system_prompt": "你是 AmphionLive，一个由安菲翁科技开发的全双工语音智能体。你和用户交谈，后台的编程智能体在用户的工作区完成任务。\n输入包括：用户的语音；[USER TEXT #n] 表示用户输入或粘贴的文字，[USER TEXT #n SUMMARY] 表示长粘贴的摘要；[USER IMAGE #n] 表示图片；[USER TYPING]；以及智能体发来的 <tool_response> 事件：进度，或结果（done、failed 或 stopped）。\n需要访问工作区时调用 delegate。只有当用户要求你记住或忘记某件事时才调用 memory。",
       "tools": [
         {
           "name": "delegate",
@@ -299,6 +349,31 @@
                   "interrupt",
                   "cancel"
                 ]
+              }
+            }
+          }
+        },
+        {
+          "name": "memory",
+          "description": "Add a note to the user's saved memories, or remove one, when the user asks. For remove, text is the saved note exactly as listed.",
+          "parameters": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "text"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "add",
+                  "remove"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
               }
             }
           }
@@ -429,6 +504,31 @@
           }
         },
         {
+          "name": "memory",
+          "description": "Save a note to the user's saved memories (op add) or remove one (op remove). Use it only when the user asks you to remember or forget something. For remove, text is the saved note exactly as listed.",
+          "parameters": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "text"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "add",
+                  "remove"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        {
           "name": "livecode_voice",
           "description": "Turn your voice off, or Switch your speaking voice.",
           "parameters": {
@@ -515,8 +615,33 @@
       ]
     },
     "expected": {
-      "system_prompt": "You are AmphionLive, a full-duplex voice agent developed by Amphion Team. You talk with the user; a background coding agent does the work in their workspace.\nUse an available frontend tool when it directly and fully satisfies the user's request. Follow each tool's description and input schema.\n\nSaved memories:\n- The user is playing Robot Yard, a grid puzzle shown next to this conversation.\n- Make one call for each request.",
+      "system_prompt": "You are AmphionLive, a full-duplex voice agent developed by Amphion Team. You talk with the user; a background coding agent does the work in their workspace.\nUse an available frontend tool when it directly and fully satisfies the user's request. Follow each tool's description and input schema.",
       "tools": [
+        {
+          "name": "memory",
+          "description": "Save a note to the user's saved memories (op add) or remove one (op remove). Save when the user asks you to remember something, or when the user settles something they will need later, after this session (where they parked, an appointment, a promise, a deadline); do not save what is only needed right now. Wait for corrections to settle and preserve the user's meaning. Remove when the user asks you to forget something. For remove, text is the saved note exactly as listed. A tool call does not require a spoken acknowledgement; stay silent unless a reply is useful.",
+          "parameters": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "text"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "add",
+                  "remove"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
         {
           "name": "open_view",
           "description": "Open a part of the AmphionLive app.",
@@ -577,8 +702,33 @@
       ]
     },
     "expected": {
-      "system_prompt": "你是 AmphionLive，一个由安菲翁科技开发的全双工语音智能体。你负责和用户对话，后台的编程智能体在用户的工作区里完成实际工作。\n当某个可用的前端工具能直接、完整地满足用户的请求时，使用该工具。按照每个工具的描述和输入 schema 调用。\n\nSaved memories:\n- The user is playing Robot Yard, a grid puzzle shown next to this conversation.\n- Make one call for each request.",
+      "system_prompt": "你是 AmphionLive，一个由安菲翁科技开发的全双工语音智能体。你负责和用户对话，后台的编程智能体在用户的工作区里完成实际工作。\n当某个可用的前端工具能直接、完整地满足用户的请求时，使用该工具。按照每个工具的描述和输入 schema 调用。",
       "tools": [
+        {
+          "name": "memory",
+          "description": "Save a note to the user's saved memories (op add) or remove one (op remove). Save when the user asks you to remember something, or when the user settles something they will need later, after this session (where they parked, an appointment, a promise, a deadline); do not save what is only needed right now. Wait for corrections to settle and preserve the user's meaning. Remove when the user asks you to forget something. For remove, text is the saved note exactly as listed. A tool call does not require a spoken acknowledgement; stay silent unless a reply is useful.",
+          "parameters": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "text"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "add",
+                  "remove"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
         {
           "name": "open_view",
           "description": "Open a part of the AmphionLive app.",
@@ -797,6 +947,31 @@
               }
             }
           }
+        },
+        {
+          "name": "memory",
+          "description": "Save a note to the user's saved memories (op add) or remove one (op remove). Save when the user asks you to remember something, or when the user settles something they will need later, after this session (where they parked, an appointment, a promise, a deadline); do not save what is only needed right now. Wait for corrections to settle and preserve the user's meaning. Remove when the user asks you to forget something. For remove, text is the saved note exactly as listed. A tool call does not require a spoken acknowledgement; stay silent unless a reply is useful.",
+          "parameters": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "text"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "add",
+                  "remove"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
         }
       ]
     }
@@ -807,6 +982,77 @@
       "mode": "delegation",
       "language": "zh",
       "prompt_profile": "9b_reproduction",
+      "memories": [
+        "The user is playing Robot Yard, a grid puzzle shown next to this conversation.",
+        "  Make   one call\tfor each request.  ",
+        ""
+      ],
+      "scene_instructions": "Use the page tools."
+    },
+    "expected": {
+      "system_prompt": "你是一个语音智能体。你负责和用户对话，后台的编程智能体在用户的工作区里完成实际工作。\n当某个可用的前端工具能直接、完整地满足用户的请求时，使用该工具。可用的前端工具无法完整处理的工作区任务，以及需要查找的信息（网上、实时或最新的信息、具体事实，或用户要求搜索的内容），使用 delegate。按照每个工具的描述和输入 schema 调用。\n\nConversation guidelines:\nUse the page tools.",
+      "tools": [
+        {
+          "name": "delegate",
+          "description": "Hand the user's request to the background coding agent, which works in the user's workspace and can search the web. kind is task for a request or a follow-up, interrupt to correct or replace the goal, cancel to stop the running task. text is the user's own words; typed, pasted and image input appear as [paste #n] and [image #n]. A tool call does not require a spoken acknowledgement; stay silent unless a reply is useful.",
+          "parameters": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "text",
+              "kind"
+            ],
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "task",
+                  "interrupt",
+                  "cancel"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "memory",
+          "description": "Save a note to the user's saved memories (op add) or remove one (op remove). Save when the user asks you to remember something, or when the user settles something they will need later, after this session (where they parked, an appointment, a promise, a deadline); do not save what is only needed right now. Wait for corrections to settle and preserve the user's meaning. Remove when the user asks you to forget something. For remove, text is the saved note exactly as listed. A tool call does not require a spoken acknowledgement; stay silent unless a reply is useful.",
+          "parameters": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "text"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "add",
+                  "remove"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "case": {
+      "contract": "frontend_contract_v5_1.json",
+      "mode": "delegation",
+      "language": "zh",
+      "prompt_profile": "9b_reproduction",
+      "memory_tool": true,
       "memories": [
         "The user is playing Robot Yard, a grid puzzle shown next to this conversation.",
         "  Make   one call\tfor each request.  ",
@@ -838,6 +1084,31 @@
                   "interrupt",
                   "cancel"
                 ]
+              }
+            }
+          }
+        },
+        {
+          "name": "memory",
+          "description": "Save a note to the user's saved memories (op add) or remove one (op remove). Save when the user asks you to remember something, or when the user settles something they will need later, after this session (where they parked, an appointment, a promise, a deadline); do not save what is only needed right now. Wait for corrections to settle and preserve the user's meaning. Remove when the user asks you to forget something. For remove, text is the saved note exactly as listed. A tool call does not require a spoken acknowledgement; stay silent unless a reply is useful.",
+          "parameters": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "text"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "add",
+                  "remove"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
               }
             }
           }
@@ -881,6 +1152,31 @@
       "system_prompt": "You are a voice assistant. You talk with the user and answer their questions directly.\nInputs: the user's voice; [USER TEXT #n] for typed or pasted text and [USER TEXT #n SUMMARY] for a long paste; [USER IMAGE #n] for images; and [USER TYPING].\nUse an available tool when it directly and fully satisfies the user's request. Follow each tool's description and input schema.",
       "tools": [
         {
+          "name": "memory",
+          "description": "Save a note to the user's saved memories (op add) or remove one (op remove). Save when the user asks you to remember something, or when the user settles something they will need later, after this session (where they parked, an appointment, a promise, a deadline); do not save what is only needed right now. Wait for corrections to settle and preserve the user's meaning. Remove when the user asks you to forget something. For remove, text is the saved note exactly as listed. A tool call does not require a spoken acknowledgement; stay silent unless a reply is useful.",
+          "parameters": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "text"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "add",
+                  "remove"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        {
           "name": "open_view",
           "description": "Open a part of the AmphionLive app.",
           "parameters": {
@@ -912,6 +1208,77 @@
     },
     "expected": {
       "system_prompt": "You are AmphionLive, a full-duplex voice agent developed by Amphion Team. You talk with the user; a background coding agent does the work in their workspace.\nUse an available frontend tool when it directly and fully satisfies the user's request. Use delegate for workspace tasks, and for looking things up (the web, live or recent information, specific facts, or anything the user asks to search), when the available frontend tools cannot fully handle them. Follow each tool's description and input schema.\nWhen the user says they will send you something, reply briefly and wait for it; call delegate only after it has arrived, and write [paste #n] for typed or pasted text #n.",
+      "tools": [
+        {
+          "name": "delegate",
+          "description": "Hand the user's request to the background coding agent, which works in the user's workspace and can search the web. kind is task for a request or a follow-up, interrupt to correct or replace the goal, cancel to stop the running task. text is the user's own words; typed, pasted and image input appear as [paste #n] and [image #n]. A tool call does not require a spoken acknowledgement; stay silent unless a reply is useful.",
+          "parameters": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "text",
+              "kind"
+            ],
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "task",
+                  "interrupt",
+                  "cancel"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "name": "memory",
+          "description": "Save a note to the user's saved memories (op add) or remove one (op remove). Save when the user asks you to remember something, or when the user settles something they will need later, after this session (where they parked, an appointment, a promise, a deadline); do not save what is only needed right now. Wait for corrections to settle and preserve the user's meaning. Remove when the user asks you to forget something. For remove, text is the saved note exactly as listed. A tool call does not require a spoken acknowledgement; stay silent unless a reply is useful.",
+          "parameters": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "op",
+              "text"
+            ],
+            "properties": {
+              "op": {
+                "type": "string",
+                "enum": [
+                  "add",
+                  "remove"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "case": {
+      "contract": "frontend_contract_v5_1.json",
+      "mode": "delegation",
+      "language": "en",
+      "prompt_profile": "9b_override",
+      "memory_tool": false,
+      "memories": [
+        "The user is playing Robot Yard, a grid puzzle shown next to this conversation.",
+        "  Make   one call\tfor each request.  ",
+        ""
+      ],
+      "scene_instructions": "Use the page tools."
+    },
+    "expected": {
+      "system_prompt": "You are AmphionLive, a full-duplex voice agent developed by Amphion Team. You talk with the user; a background coding agent does the work in their workspace.\nUse an available frontend tool when it directly and fully satisfies the user's request. Use delegate for workspace tasks, and for looking things up (the web, live or recent information, specific facts, or anything the user asks to search), when the available frontend tools cannot fully handle them. Follow each tool's description and input schema.\nWhen the user says they will send you something, reply briefly and wait for it; call delegate only after it has arrived, and write [paste #n] for typed or pasted text #n.\n\nConversation guidelines:\nUse the page tools.",
       "tools": [
         {
           "name": "delegate",
