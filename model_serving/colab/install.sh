@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the server in its own Python 3.12 environment, separate from Colab's kernel.
+# Install offline inference in its own Python 3.12 environment, separate from Colab's kernel.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 prefix=/content/amphionlive-env

@@ -206,7 +206,9 @@ amphionlive                              # opens Local setup in your browser (--
 
 ## Models
 
-All four models are multilingual.
+All four models are multilingual. In **Colab**, run all cells to try a recorded example. To make your own
+offline conversation, record or upload up to 30 seconds of speech in step 4. Leave pauses for
+replies. The stereo WAV puts your voice on the left and AmphionLive on the right.
 
 | Model | Colab | Base text LLM | NVIDIA GPU peak VRAM (BF16 / NF4 Talker) | Mac bundle and peak memory | Best for |
 | --- | --- | --- | --- | --- | --- |

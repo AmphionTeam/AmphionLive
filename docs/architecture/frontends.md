@@ -312,7 +312,7 @@ new reply still waiting behind another one from being counted as started. Withou
 valid counts, wait for an empty queue. A 15-word reply can finish when half its
 audio remains, whether it took four seconds or eight seconds to speak.
 
-Web and Colab count samples at the player. The terminal frontend estimates the queue
+The web client counts samples at the player. The terminal frontend estimates the queue
 from received PCM, elapsed time, the device's initial 60 ms of silence and any greeting.
 It holds new audio locally while a protected ending plays so a second interruption
 cannot erase that ending. The microphone stays live. A yield can cross an

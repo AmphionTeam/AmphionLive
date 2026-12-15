@@ -1,5 +1,4 @@
-"""Fetch only the three public releases used in a Colab call."""
-import json
+"""Fetch only the three public releases used for offline inference."""
 import sys
 import shutil
 import tarfile
@@ -42,7 +41,3 @@ if not encoder.is_dir():
         if names:
             raise ValueError(f"Encoder archive missing {sorted(names)}")
         staged.rename(encoder)
-
-config = dict(encoder_path=str(encoder),
-              dots_path=str(root / "talker"), att_context_size=[56, 1], talker_bridge=False)
-(root / "server.json").write_text(json.dumps(config))
