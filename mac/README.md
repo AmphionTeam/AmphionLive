@@ -52,7 +52,7 @@ SIZE=9B bash mac/install.sh
 source mac/.venv/bin/activate
 ```
 
-Set `SIZE=4B` or `SIZE=1.7B` for a smaller bundle. Omitting `SIZE` keeps the installer's 1.7B fallback. The installer sets up Python and launchers. Download the weights separately.
+The installer requires an explicit `SIZE` on every run. Use `SIZE=4B` or `SIZE=1.7B` for a smaller bundle. If the size is missing or invalid, the installer exits before making changes. Download the weights separately.
 
 ### 2. Download an MLX Bundle
 

@@ -33,7 +33,8 @@ def _speech_detector() -> speech.SpeechBlocks:
         return speech.SpeechBlocks()
     except ImportError as exc:
         raise RuntimeError(
-            "Silero speech detection needs the Mac audio dependencies. Run bash mac/install.sh to update them."
+            "Silero speech detection needs the Mac audio dependencies. "
+            "Run SIZE=9B bash mac/install.sh, replacing 9B with your bundle size."
         ) from exc
 
 
