@@ -20,7 +20,8 @@ import {MAX_SECONDS as CLONE_MAX_SECONDS, cloneWavUrl, forgetClone, loadClone, p
   from './voice-clone.js';
 import {KIND_TITLE, SERVICE_WITHOUT_TOOLS, ServiceBackend, loadServiceCalls, renderPromptView, renderStoreCard,
   renderStoreDetails, serviceStore, serviceStores} from './service-calls.js';
-import {SERVING_NAME_RULE, SUBMITTED_TEXT_RULE, assemblePrompt, loadPromptTemplate, promptTemplate} from './prompt-template.js';
+import {SERVING_NAME_RULE, SUBMITTED_TEXT_RULE, assemblePrompt, loadPromptTemplate, promptTemplate, usesTrainedSchema}
+  from './prompt-template.js';
 import {rememberMode, restoreMode} from './mode-prefs.js';
 import {language, messages, mountLanguageMenu, translatePage} from './i18n.js';
 import PAGE_TEXT from './locales/page.js';
@@ -1298,7 +1299,7 @@ function toolOrigin(name, plan) {
 function planKey(plan) {
   const text = JSON.stringify([plan.target.kind, plan.target.workspace?.name ?? plan.target.store?.id ?? '', plan.sessionMode,
     plan.promptLanguage ?? '', plan.tools, plan.memories, plan.sceneInstructions, plan.instructions, plan.basePrompt,
-    plan.withoutTools]);
+    plan.withoutTools, promptTemplate()?.profile]);
   let hash = 5381;
   for (let i = 0; i < text.length; i++) hash = ((hash * 33) ^ text.charCodeAt(i)) >>> 0;
   return hash.toString(36);
@@ -1313,7 +1314,9 @@ function savedPrompts() {
 }
 
 /** The server's copy of a prompt, kept for the next time this configuration is looked at (the newest twelve). */
-function keepServerPrompt(key, entry) {
+function keepServerPrompt(key, entry, memoryEnabled) {
+  // A memory opt-in applies to that call. Its notes must not reappear in a default preview.
+  if (usesTrainedSchema(promptTemplate()?.profile) && memoryEnabled !== false) return;
   const all = {...savedPrompts(), [key]: entry};
   const newest = Object.entries(all).sort(([, a], [, b]) => (b.at ?? 0) - (a.at ?? 0)).slice(0, 12);
   pref.set(PREFS.prompts, JSON.stringify(Object.fromEntries(newest)));
@@ -4461,7 +4464,7 @@ function renderCallPrompt(current, info) {
   renderStatusChips();
   if (typeof info.system_prompt === 'string') {
     current.prompt = {systemPrompt: info.system_prompt, tools: Array.isArray(info.tools) ? info.tools : [], model: current.model};
-    keepServerPrompt(current.planKey, {...current.prompt, at: Math.round(Date.now() / 1000)});
+    keepServerPrompt(current.planKey, {...current.prompt, at: Math.round(Date.now() / 1000)}, info.memory_enabled);
     renderConfiguration($('callConfig'), current.plan.target, current.prompt);
   }
   // What the model reads, when the server says (a store's prompt is the point of its call): a detail, kept folded.
@@ -4984,7 +4987,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v143';
+const WEB_VERSION = 'v144';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("AmphionLiveAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

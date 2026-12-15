@@ -122,17 +122,48 @@ def test_explicit_memory_flag_and_training_schema_are_independent(tmp_path, memo
 @pytest.mark.parametrize("mlx_type", ["qwen3_5_text", "qwen3_5"])
 @pytest.mark.parametrize("memory", [None, False, True])
 def test_9b_keeps_localized_text_and_steer_with_trained_delegate(tmp_path, mlx_type, memory):
+    (tmp_path / "system_prompts_zh.json").write_text(json.dumps({
+        V51["qa_system_prompt"]: "qa-zh", V51["qa_unified_system_prompt"]: "tools-zh",
+    }))
     native, mac = configs(tmp_path, "9b", memory, mlx_type=mlx_type)
-    assert native.prompt_profile == "9b_reproduction"
+    assert native.prompt_profile == mac.native_layout.prompt_profile == "9b_reproduction"
     assert native.delegate_mode == mac.delegate_mode == "steer"
-    assert mac.native_layout is None
+    assert mac.native_layout.memory_disabled is (memory is not True)
     assert mac.system_text("delegation", language="zh") == "legacy-zh"
     assert mac.system_text("delegation") == "legacy"
-    tools = V51["tool_schemas"] if memory else V51["tool_schemas"][:1]
+    tools = V51["tool_schemas"] if memory is not False else V51["tool_schemas"][:1]
     assert mac.frontend_tools == native.frontend_tools == [
         {"type": "function", "function": tool} for tool in tools]
     assert native.tool_block(False) is None
-    assert mac.session_prompt("qa", "en", [], "", True)[1] is None
+    notes = ["private note"]
+    assert mac.session_prompt("qa", "zh", notes, "", True) == ("qa-zh", None)
+    for frame, base in [
+        ({"instructions": "Take orders", "base_prompt": False}, "Take orders"),
+        ({"instructions": "Take orders"}, V51["system_prompt"] + "\n\nTake orders"),
+        ({"session_tools": [CUSTOM], "without_tools": ["delegate"]}, "tools-zh"),
+        ({"session_tools": [CUSTOM], "without_tools": ["memory"]}, "legacy-zh"),
+        ({}, "legacy-zh"),
+    ]:
+        frame["scene_instructions"] = "Use lookup."
+        text, block = mac.session_prompt("delegation", "zh", notes, **{
+            "instructions": "", "base_prompt": True, **frame})
+        if "instructions" not in frame:
+            base += "\n\nSaved memories:\n- private note" if memory else "\n\nConversation guidelines:\nUse lookup."
+        assert text == base
+        _, selected, _ = session_context(native, frame, "delegation", "zh", notes)
+        assert block == native.tool_block(selected or True)
+        assert mac.system_token_ids(text, tools=block) == native.system_ids(text, selected or True)
+
+
+@pytest.mark.parametrize("memory", [None, True])
+def test_9b_mlx_qa_assistant_keeps_localized_bundle_text_without_tools(tmp_path, memory):
+    configs(tmp_path, "9b")
+    (tmp_path / "system_prompts_zh.json").write_text(json.dumps({V51["system_prompt"]: "assistant-zh"}))
+    spec = AmphionLiveSpec(model_dir=tmp_path, model_type="qwen3_5", hidden_size=4096, vocab_size=248320)
+    mac = SessionPromptLayout.from_spec(Tokenizer(), spec, qa_assistant_prompt=True, memory_tool=memory)
+    text, tools = mac.session_prompt("qa", "zh", ["private note"], "", True)
+    assert tools is None
+    assert text == "assistant-zh" + ("\n\nSaved memories:\n- private note" if memory else "")
 
 
 def test_9b_steers_without_optional_override_and_accepts_mlx_manifest_alias(tmp_path):
@@ -145,6 +176,7 @@ def test_9b_steers_without_optional_override_and_accepts_mlx_manifest_alias(tmp_
 
 def test_unknown_shape_keeps_short_schema(tmp_path):
     native, mac = configs(tmp_path, "9b", layers=48)
+    assert mac.native_layout is None
     assert mac.frontend_tools == native.frontend_tools
     assert native.frontend_tools[0]["function"]["parameters"]["required"] == ["text"]
     assert native.system_text("delegation").startswith("You are AmphionLive,")

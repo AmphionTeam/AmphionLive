@@ -217,8 +217,8 @@ class MimoSessionLayout:
         trained_schema = training or prompt_profile in NINE_B_PROFILES
         # The default training block includes the definition for format parity only.
         # Saved notes and memory operations require an explicit opt-in.
-        self.memory_disabled = training and memory_tool is not True
-        self.default_training_memory = training and memory_tool is None
+        self.memory_disabled = trained_schema and memory_tool is not True
+        self.default_training_memory = trained_schema and memory_tool is None
         self.frontend_tools = [
             tool for tool in _frontend_tools(self.contract, for_context=not trained_schema)
             if memory_tool or self.default_training_memory or tool['function']['name'] != 'memory'
@@ -239,6 +239,18 @@ class MimoSessionLayout:
         encoded = self.tokenizer(text, add_special_tokens=False)
         return encoded['input_ids'] if isinstance(encoded, dict) else encoded.input_ids
 
+    def _assistant_prompt(self, language: str, memories) -> str:
+        return _assistant_system_text(self.contract, language, memories)
+
+    def _training_prompt(self, case: str, language: str) -> str:
+        localized = REPRODUCTION_9B_PROMPTS.get(case) if self.prompt_profile == '9b_reproduction' else None
+        field = REPRODUCTION_PROMPT_FIELDS[case]
+        prompt = localized[language] if localized else self.contract.get(
+            field, self.contract[REPRODUCTION_PROMPT_FIELDS['qa']])
+        if self.prompt_profile == 'training' and language == 'zh':
+            prompt = TRAINING_ZH.get(prompt, prompt)
+        return prompt
+
     def system_text(self, mode: str, memories=(), *, language: str = 'en', account_instructions: str = '',
                     instructions: str = '', base_prompt: bool = True, without_delegate: bool = False,
                     scene_instructions: str = '') -> str:
@@ -252,7 +264,7 @@ class MimoSessionLayout:
             # Older clients transmit their scene rules in the legacy notes field.
             scene_instructions = ''
         if instructions:
-            if self.training_prompts and self.prompt_profile == 'training':
+            if getattr(self, 'prompt_profile', None) in ('training', *NINE_B_PROFILES):
                 memories = ()
             return f'{frontend_system_text(memories, self.contract)}\n\n{instructions}' if base_prompt else instructions
         if language not in ('en', 'zh'):
@@ -261,19 +273,14 @@ class MimoSessionLayout:
         tool_mode = 'tool_call' if without_delegate else 'delegation'
         if self.training_prompts and (mode == 'delegation' or not self.qa_assistant_prompt):
             case = 'qa' if plain_qa else tool_mode
-            localized = REPRODUCTION_9B_PROMPTS.get(case) if self.prompt_profile == '9b_reproduction' else None
-            field = REPRODUCTION_PROMPT_FIELDS[case]
-            prompt = localized[language] if localized else self.contract.get(
-                field, self.contract[REPRODUCTION_PROMPT_FIELDS['qa']])
-            if self.prompt_profile == 'training' and language == 'zh':
-                prompt = TRAINING_ZH.get(prompt, prompt)
+            prompt = self._training_prompt(case, language)
             base = prompt if plain_qa else _with_memories(prompt, memories)
         elif plain_qa:
             base = SERVING_QA_PROMPT[language]
         elif mode == 'delegation' and self.contract['protocol'] == 'duplex_v5_1':
             base = _with_memories(SERVING_9B_DEPLOYMENT_PROMPTS[tool_mode][language], memories)
         else:
-            base = _assistant_system_text(self.contract, language, memories)
+            base = self._assistant_prompt(language, memories)
         guidelines = '\n\n'.join(text for text in (self.assistant_instructions, account_instructions, scene_instructions) if text)
         return base + ('\n\nConversation guidelines:\n' + guidelines if guidelines else '')
 

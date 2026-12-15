@@ -748,7 +748,7 @@ def main():
                     help="LoRA checkpoints: the base the adapters merge into ('pretrained' or an lm.pt), when the "
                          "checkpoint's training-time base path is not on this machine")
     ap.add_argument('--memory-tool', action=argparse.BooleanOptionalAction, default=None,
-                    help='enable saved notes and edits, or omit the tool with --no-memory-tool (training default: definition only)')
+                    help='enable saved notes and edits, or omit the tool with --no-memory-tool (training and 9B profiles default to the definition only)')
     add_initial_silence_argument(ap)
     add_reply_overlap_arguments(ap)
     add_run_ahead_arguments(ap)

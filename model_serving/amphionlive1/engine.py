@@ -100,7 +100,7 @@ def checked_session_call(text: str, layout, tools, *, interleaved=False) -> Opti
     if interleaved and getattr(layout, 'prompt_profile', None) not in NINE_B_PROFILES:
         mode = None
     call = checked_tool_call(text, delegate_mode=mode)
-    if call['name'] == 'memory' and getattr(layout, 'prompt_profile', None) == 'training':
+    if call['name'] == 'memory' and getattr(layout, 'prompt_profile', None) in ('training', *NINE_B_PROFILES):
         if layout.memory_disabled:
             return None
         if not any(t['function']['name'] == 'memory' for t in layout.tool_block(tools) or []):

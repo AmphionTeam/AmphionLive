@@ -182,7 +182,7 @@ def test_released_9b_uses_the_paper_delegation_prompt_by_default():
         assert selected == '9b_reproduction'
         layout = MimoSessionLayout(Template(), v51, prompt_profile=selected)
         assert layout.delegate_mode == 'steer'
-        assert layout.tool_block() == [{'type': 'function', 'function': v51['tool_schemas'][0]}]
+        assert layout.tool_block() == [{'type': 'function', 'function': t} for t in v51['tool_schemas']]
         prompt = layout.system_text('delegation', language='en')
         assert hashlib.sha256(prompt.encode()).hexdigest() == (
             '746ecd38da726eaa2b78d60dc72e27e9d347fec8b85e364fbeb1f3432ecebdaf')
@@ -199,3 +199,33 @@ def test_released_9b_uses_the_paper_delegation_prompt_by_default():
         assert deployment.delegate_mode == 'steer'
         assert deployment.tool_block() == layout.tool_block()
         assert deployment.system_text('delegation', language='en').startswith('You are AmphionLive,')
+
+
+def test_9b_and_training_share_memory_policy_but_keep_their_own_prompts_and_routing():
+    contract = training_layout().contract
+    training = MimoSessionLayout(Template(), contract, prompt_profile='training')
+    for profile in ('9b_reproduction', '9b_deployment', '9b_override'):
+        s = MimoSessionLayout(Template(), contract, prompt_profile=profile)
+        assert s.frontend_tools == training.frontend_tools
+        assert s.delegate_mode == 'steer' and training.delegate_mode is None
+        assert s.memory_disabled and s.default_training_memory
+        assert s.tool_block(False) is None
+        for frame, names in [
+            ({}, ['delegate', 'memory']),
+            ({'instructions': RULES}, ['delegate']),
+            ({'session_tools': ORDER, 'without_tools': ['memory']}, ['delegate', 'place_order']),
+            ({'session_tools': ORDER, 'without_tools': ['delegate']}, ['memory', 'place_order']),
+            ({'session_tools': ORDER, 'scene_instructions': 'Take orders.'}, ['delegate', 'memory', 'place_order']),
+        ]:
+            text, tools, notes = session_context(s, frame, 'delegation', 'en', ['private note'])
+            assert not notes and 'private note' not in text
+            assert [t['function']['name'] for t in s.tool_block(tools)] == names
+            if 'scene_instructions' in frame:
+                assert text.endswith('Take orders.')
+        for enabled in (False, True):
+            explicit = MimoSessionLayout(Template(), contract, prompt_profile=profile, memory_tool=enabled)
+            assert explicit.memory_disabled is not enabled
+            assert not explicit.default_training_memory
+            assert ('private note' in explicit.system_text('delegation', ['private note'])) == enabled
+            assert 'private note' not in explicit.system_text('delegation', ['private note'], instructions=RULES)
+            assert explicit.tool_block() == (training.frontend_tools if enabled else training.frontend_tools[:1])

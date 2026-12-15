@@ -222,10 +222,11 @@ JSON array of one-line strings:
 ```
 
 - `amphionlive-1` sends the list when a delegation session starts. By default, the
-  `training` profile keeps the `memory` tool definition, excludes the notes from the
-  prompt and silently drops memory calls. Use `--memory-tool` to enable
-  [voice edits](../user-guide/voice.md#saved-memories) or `--no-memory-tool` to omit
-  the definition. Per-session `instructions` always exclude saved notes. Plain Q&A
+  `training` and 9B profiles show the model the `memory` definition after `delegate`,
+  exclude saved notes from the prompt and silently drop memory calls. Use
+  `--memory-tool` to enable saved notes and [voice edits](../user-guide/voice.md#saved-memories)
+  or `--no-memory-tool` to omit the definition. Sessions with custom `instructions`
+  always exclude saved notes and show `memory` only with `--memory-tool`. Plain Q&A
   uses neither notes nor tools.
 - You can edit it by hand: each entry is read as one line with single spaces, empty and
   duplicate entries are dropped, and a byte-order mark is accepted. A file that is not a

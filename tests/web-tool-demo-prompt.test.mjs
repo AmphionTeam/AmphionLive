@@ -31,7 +31,8 @@ function planFor(target, mode, language, appToolsOn = true, methods = {}, public
 const served = await servingPrompts('frontend_contract_v5_1.json');
 const nineBOverride = await servingPrompts('frontend_contract_v5_1.json', '9b_override');
 const render = (p, template = served) => assemblePrompt(template, {mode: p.sessionMode, language: p.promptLanguage, memories: p.memories,
-  instructions: p.instructions, basePrompt: p.basePrompt, sessionTools: p.tools, withoutTools: p.withoutTools});
+  sceneInstructions: p.sceneInstructions, instructions: p.instructions, basePrompt: p.basePrompt,
+  sessionTools: p.tools, withoutTools: p.withoutTools});
 
 it.each(['en', 'zh'])('uses the delegation prompt with either route, without delegate when no computer, in %s', language => {
   for (const name of ['robot-yard', 'snake', 'fourhz', 'plain', 'help']) {
@@ -86,7 +87,9 @@ it.each(['en', 'zh'])('uses the training prompt by default and keeps plain Q&A t
   const overridden = render(plain, nineBOverride);
   expect(overridden.tools).toEqual([]);
   const [body, notes] = overridden.systemPrompt.split('\n\nSaved memories:\n');
-  expect(body).toBe(render(page, nineBOverride).systemPrompt.split('\n\nSaved memories:\n')[0]);
+  const preview = render(page, nineBOverride);
+  expect(preview.tools.map(tool => tool.name)).toEqual(['memory', ...page.tools.map(tool => tool.name)]);
+  expect(preview.systemPrompt).toBe(body + '\n\nConversation guidelines:\n' + page.sceneInstructions);
   expect(notes).toBe(`- ${SERVING_NAME_RULE[language]}\n- ${SUBMITTED_TEXT_RULE[language]}`);
 });
 

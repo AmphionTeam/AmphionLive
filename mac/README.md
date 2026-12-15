@@ -19,7 +19,9 @@ Run **AmphionLive-1.0** (`1.7B`, `4B`, and `9B`) offline on Apple Silicon. The s
 
 ## Session prompts
 
-For the 1.7B and 4B bundles, MLX uses the [native training profile](../model_serving/README.md#training-prompts-and-benchmark-reproduction).
+MLX uses the [native training profile](../model_serving/README.md#training-prompts-and-benchmark-reproduction) for the 1.7B and 4B bundles.
+For a verified 9B bundle, MLX uses the same tool policy and keeps the bundle's localized system text.
+9B `delegate` calls carry `delegate_mode: steer` over WebSocket, so the frontend ignores the generated kind when routing.
 Keep the sibling `model_serving/amphionlive1` and `model_serving/config` directories in the checkout.
 The shared prompt code uses the Python standard library.
 
@@ -27,17 +29,16 @@ MLX always sends the model's original delegation text. The optional
 [Qwen ASR delegation worker](../model_serving/README.md#qwen-asr-for-spoken-delegation-text)
 runs only with native GPU serving.
 
-The released 9B bundle keeps its localized system text and uses the original `delegate(text, kind)` schema.
-Its WebSocket calls carry `delegate_mode: steer`, so the frontend ignores the generated kind when routing.
-The 9B memory tool stays off by default.
+On all three released bundles, ordinary delegation lists `delegate(text, kind)`, then `memory`, then any session tools.
+By default, MLX ignores saved notes and silently consumes memory calls without sending them to the client.
+Use `--memory-tool` to enable saved notes and client edits or `--no-memory-tool` to omit the definition.
+Sessions with custom `instructions` always omit saved notes and show `memory` only with `--memory-tool`.
+Plain Q&A has no tools.
 
-For 1.7B and 4B, ordinary delegation includes `delegate(text, kind)` and `memory` even without saved notes.
-Per-session `instructions` omit saved notes and the default memory tool. Plain Q&A has no tools.
-The training profile ignores saved notes and silently consumes memory requests by default.
-Use `--no-memory-tool` to remove the definition or `--memory-tool` to let a client handle memory.
-Select `zh` to render the archived Chinese prompts.
+Select `zh` for Chinese prompts.
 For `/ws/amphionlive`, send `show_prompt: true` in `session.start` to inspect the effective prompt and tools.
-For the local web preview of small models pass `--prompt-profile training` to `serve.mjs`.
+To preview the tool list locally, run `serve.mjs` with `--prompt-profile training` for 1.7B or 4B and `--prompt-profile 9b_reproduction` for 9B.
+The 9B preview uses native wording. Check `session.ready` for the exact localized text from the MLX bundle.
 
 ## Quick Start
 
