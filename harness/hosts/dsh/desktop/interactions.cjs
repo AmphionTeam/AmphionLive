@@ -34,4 +34,40 @@ class PetGesture {
     return this.moved ? [Math.round(this.position[0] + dx), Math.round(this.position[1] + dy)] : null;
   }
 }
-module.exports = {voiceActions, primaryVoiceAction, PetGesture};
+/** Missing voice credentials or an unusable frontend configuration: the Voice model sheet fixes these. */
+const SETUP_ERROR = new RegExp([
+  /ChatGPT voice login (?:is required|expired)/,
+  /Realtime API key is missing/,
+  /Cannot read AmphionLive JSON configuration/,
+  /Unknown (?:AmphionLive )?configuration field/,
+  /frontend\.(?:provider|websocketUrl|baseUrl|protocol|transport|apiKeyEnv)\b/,
+  /amphionlive-1 needs frontend\.websocketUrl/,
+  /AmphionLive-1\.0 server refused the session/,
+  /\bnot signed in\b/i,
+  /AmphionLive account token/i,
+].map(pattern => pattern.source).join('|'));
+/** @param {unknown} error */
+function isVoiceSetupError(error) {
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return SETUP_ERROR.test(message);
+}
+/**
+ * The dialog for a failed action. A setup error offers the Voice model sheet, unless there is
+ * no session to open it for.
+ * @param {unknown} error @param {(key: string) => string} t @param {{canOpenModelSettings?: boolean}} [options]
+ */
+function errorDialogPlan(error, t, options = {}) {
+  const raw = error instanceof Error ? error.message : String(error ?? '');
+  if (options.canOpenModelSettings !== false && isVoiceSetupError(raw)) {
+    return {
+      openModelSettings: true,
+      messageBox: {
+        type: 'warning', title: 'AmphionLive', message: t('error.setupTitle'),
+        detail: `${t('error.setupHint')}\n\n${raw}`,
+        buttons: [t('error.openModelSettings'), t('error.close')], defaultId: 0, cancelId: 1,
+      },
+    };
+  }
+  return {openModelSettings: false, messageBox: {type: 'error', title: 'AmphionLive', message: t('error.title'), detail: raw}};
+}
+module.exports = {voiceActions, primaryVoiceAction, PetGesture, isVoiceSetupError, errorDialogPlan};

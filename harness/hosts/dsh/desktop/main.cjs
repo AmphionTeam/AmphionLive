@@ -5,7 +5,7 @@ const {homedir} = require('node:os');
 const {visiblePosition, loadPosition, savePosition} = require('./position.cjs');
 const positionFile = join(homedir(), '.dsh', 'amphionlive-desktop', 'position.json');
 const legacyPositionFile = join(homedir(), '.dsh', 'livecode-desktop', 'position.json');
-const {voiceActions, primaryVoiceAction, PetGesture} = require('./interactions.cjs');
+const {voiceActions, primaryVoiceAction, PetGesture, errorDialogPlan} = require('./interactions.cjs');
 const {PetSpeech, bubbleBounds} = require('./bubble.cjs');
 const speech = new PetSpeech();
 const commands = new Set();
@@ -158,8 +158,11 @@ async function command(action) {
 }
 // Not showErrorBox: it blocks the helper, freezing the pet and its polling until dismissed.
 function report(error) {
+  // A setup error offers the Voice model sheet instead of a dead-end OK.
+  const plan = errorDialogPlan(error, t, {canOpenModelSettings: Boolean(view)});
   // With an icon of its own: macOS otherwise shows the app's, which is Electron's.
-  void dialog.showMessageBox({type: 'error', title: 'AmphionLive', icon: iconPath, message: t('error.title'), detail: error.message});
+  void dialog.showMessageBox({...plan.messageBox, icon: iconPath})
+    .then(result => { if (plan.openModelSettings && result.response === 0) openModelSettings(); });
 }
 function openModelSettings() {
   if (presentation === 'plain') {

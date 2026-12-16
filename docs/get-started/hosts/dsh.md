@@ -26,10 +26,16 @@ https://github.com/user-attachments/assets/30846de2-55c7-4b0e-b183-b1f7554a24bd
 
 ## Start a voice session
 
-1. Have a ChatGPT voice login, unless a `frontend` section names another voice model
-   ([voice frontends](../../user-guide/voice-frontends.md)). DSH has no ChatGPT sign-in of
-   its own: AmphionLive reads the Codex CLI login file, never the system keyring, and a
-   DeepSeek login does not replace it
+1. Choose a voice model, or use the default ChatGPT voice login
+   ([voice frontends](../../user-guide/voice-frontends.md)). You can switch and configure
+   voice models directly in **DSH Settings → AmphionLive**, in the pet/voice window's
+   **Voice model** panel, or with `/live model` and `/live config` — including hosted
+   AmphionLive-1.0 (`live.amphiondev.com`), local AmphionLive-1.0, Qwen Audio Realtime,
+   and OpenAI or Azure Realtime. If you keep the default GPT Live (Codex) model, DSH has
+   no ChatGPT sign-in of its own: install the Codex CLI first if needed
+   (`npm install -g @openai/codex`) and sign in with file-backed storage, because
+   AmphionLive reads the Codex CLI login file, never the system keyring, and a DeepSeek
+   login does not replace it
    ([Sign in for Claude Code, Codex CLI and DSH](../install.md#sign-in-for-claude-code-codex-cli-and-dsh)).
 2. Open a conversation. The pet appears on the desktop and a microphone button in the
    message box. Nothing listens until you start voice.
@@ -61,6 +67,8 @@ voice by itself.
 | `/live`, `/live toggle` | Start voice in this conversation; if voice is on in any conversation, stop it |
 | `/live start` | Start voice in this conversation; refused while voice is on in another one |
 | `/live stop` | Stop voice, whichever conversation started it |
+| `/live model`, `/live model <preset>` | Pick or switch the active voice model preset (`amphionlive`, `codex`, `amphionlive-local`, `openai`, `qwen`, `azure`) |
+| `/live config`, `/live config <field> <value>` | Show or update the active voice frontend settings (endpoint, model, voice, API key, and so on) |
 | `/live mode`, `/live mode pet` / `plain` | Show the presentation mode, or switch between the pet and the voice window, which also undoes `/live surface external`; voice keeps running |
 | `/live mute` / `unmute` | Stop or restore the microphone while voice stays on, as in Pi; **Ctrl+Shift+M** toggles it while the DSH window has focus, and so does the pet's menu. Each voice session starts unmuted |
 | `/live ptt`, `/live ptt on` / `off` | Show whether push-to-talk is on and the talk key; turn [push-to-talk](#push-to-talk) on, or go back to the open microphone |
@@ -73,7 +81,7 @@ voice by itself.
 | `/live export` / `current` / `all` / `<session-id>` | Export AmphionLive conversations (internal) |
 | `/live surface external` / `builtin` | Hide AmphionLive's pet and window for an [external pet](../../reference/dsh-pet-api.md), or bring them back |
 
-Any other action, such as `draft`, `notify`, `setup` or `config`, is refused as
+Any other action, such as `draft`, `notify`, `setup` or `status`, is refused as
 unknown.
 
 ### Desktop and message-box controls
@@ -83,15 +91,17 @@ unknown.
 | Click the pet | Off: start voice, with push-to-talk off. Connecting: cancel. On: stop voice |
 | Drag the pet | Move it (a press that moves 6 pixels or more is a drag); the position is kept |
 | Right-click the pet or the voice window | The menu below |
-| Voice window footer | **Start voice** / **Stop voice** (starting turns push-to-talk off). **Audio devices** and **Pick voice** are available while voice is off. **Record** applies from the next session |
+| Voice window footer | **Start voice** / **Stop voice** (starting turns push-to-talk off). **Audio devices** and **Pick voice** are available while voice is off. **Voice model** (also reachable from the header model chip) opens the inline voice model configuration sheet. **Record** applies from the next session |
 | **Back to pet**, or closing the voice window | Back to pet mode; voice keeps running |
 | Microphone button | Off: start voice here, keeping the push-to-talk setting. Connecting: cancel. On: switch between the open microphone and push-to-talk, without stopping voice. While voice moves to this conversation, after you selected it: open the one it is leaving |
 
 The menu offers **Start voice**, **Cancel connecting**, **Switch to continuous listening**
-(which turns push-to-talk off), or **Stop voice** as the state allows. Use **Switch to voice
+(which turns push-to-talk off), or **Stop voice** as the state allows, plus **Voice model…**
+to open the voice model configuration sheet. Use **Switch to voice
 window** or **Switch to pet** to change modes. With voice off, the pet's menu also offers
 **Hide pet**. Bring it back with **Show pet** in the tray icon's menu, `/live mode pet`,
-or by starting voice.
+or by starting voice. If you start voice before a voice model or credential is set up,
+the pet's dialog offers a **Configure voice model…** button that opens the voice model sheet directly.
 
 AmphionLive also puts an icon, the pet's face, in the Windows notification area (the macOS
 menu bar). Clicking it on Windows shows the pet, or the voice window in plain mode; its
@@ -144,14 +154,13 @@ Hold and tap work as in [switches.md](../../user-guide/switches.md#push-to-talk)
   **System default**. While voice is on it answers "Stop AmphionLive voice before picking
   devices." A device gone at start falls back to the system default with a warning, and an
   unreadable device list fails the start.
-- `/live voice` asks "Select voice" with the nine voices `gpt-live-1-codex` accepts
-  (`AMPHIONLIVE_VOICES`; cove without a pick, `DEFAULT_VOICE`, both in
-  `harness/core/src/orchestrator.ts`). The pick applies to later sessions and is refused
-  while voice is on ("Stop AmphionLive voice before picking a voice.").
-- Only the ChatGPT voice login speaks the pick: `openai-realtime` keeps its configured
-  voice, and an AmphionLive-1.0 frontend receives the picked name in place of its own, which its
-  server replaces with its default voice. With a configured frontend, set the voice in the
-  config file and make no pick.
+- `/live voice` asks "Select voice" with the voices matching the active frontend: the
+  AmphionLive-1.0 reference voices (`serena`, `vivian`, `sohee`, `ono_anna`, `ryan`), the
+  nine `gpt-live-1-codex` voices (`AMPHIONLIVE_VOICES`; `cove` without a pick,
+  `DEFAULT_VOICE`, both in `harness/core/src/orchestrator.ts`), or the OpenAI / Qwen
+  Realtime voices. The pick applies to later sessions (and updates the active frontend's
+  voice when a custom frontend is configured) and is refused while voice is on
+  ("Stop AmphionLive voice before picking a voice.").
 
 ### Recording and export (internal)
 
@@ -252,7 +261,7 @@ start it, set it for your user in PowerShell, then quit DSH fully and start it a
 
 ## Known limitations
 
-- No draft mode, agent notices, `/live setup`, `/live status` or `/live config`.
+- No draft mode, agent notices, `/live setup` or `/live status`.
 - AmphionLive-1.0 always uses delegation in DSH. For voice-only Q&A, use the
   [browser client](web.md#run-it).
 - With push-to-talk on, the talk key starts voice.
