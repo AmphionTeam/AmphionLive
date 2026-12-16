@@ -38,7 +38,7 @@ AmphionLive is an open stack for full-duplex voice agents:
 ## News
 
 - **2026-12-16** Inspired by SkyDive and open-source computer-use agents such as
-  [OpenSkydive](https://github.com/obangw/OpenSkydive), we built [AmphionLive-VoiceControl-9B][voicecontrol-9b]
+  [OpenSkydive](https://github.com/obangw/Moss-glide), we built [AmphionLive-VoiceControl-9B][voicecontrol-9b]
   and a [macOS research demo](docs/get-started/hosts/desktop.md) to show how AmphionLive’s full-duplex model
   can control a computer by voice. In the demo, we measured as little as **0.7 seconds** from the end of a
   spoken request to the start of an action.

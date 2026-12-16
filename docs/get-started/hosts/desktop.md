@@ -25,6 +25,7 @@ To build from source, install Apple's Command Line Tools and Python 3. Run
 these commands from the repository root.
 
 ```bash
+git submodule sync -- harness/hosts/desktop/ThirdParty/OpenSkydive
 git submodule update --init --depth 1 -- harness/hosts/desktop/ThirdParty/OpenSkydive
 make -C harness/hosts/desktop run
 ```
@@ -174,7 +175,7 @@ the full tool set.
 
 ## Commands
 
-The default provider uses the pinned [OpenSkydive](https://github.com/obangw/OpenSkydive)
+The default provider uses the pinned [OpenSkydive driver (now Moss-glide)](https://github.com/obangw/Moss-glide/tree/2de93922ace80a3ff21c7ed04f5dfb50992c023f)
 driver and native macOS controls. It targets the running browser, preserving
 its active profile. A direct command needs no screenshot. The model chooses a
 tool. Desktop checks its arguments and the current target before running it.
