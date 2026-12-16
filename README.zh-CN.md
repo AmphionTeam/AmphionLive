@@ -16,11 +16,6 @@
 一款开源的全双工语音交互智能体。它边说边听，你可以随时打断、调整方向或打字补充。它可以聊天、调用工具，像 [SkyDive](https://openai.com/zh-Hans-CN/index/meet-skydive/) 一样操作图形界面，也能把任务交给 DeepSeek Harness、Claude Code、Pi 和 Codex CLI。模型、数据和 Harness 全部开源。
 
 <!--
-[![在 Colab 打开 0.6B 演示](https://img.shields.io/badge/Colab-0.6B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1Ctn2kKpNwNw8SevvAV_IpPmnAfleW3Nd)
-[![在 Colab 打开 1.7B 演示](https://img.shields.io/badge/Colab-1.7B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B)
-[![在 Colab 打开 4B 演示](https://img.shields.io/badge/Colab-4B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_)
-[![在 Colab 打开 9B 演示](https://img.shields.io/badge/Colab-9B-F9AB00?style=flat-square&labelColor=000000&logo=googlecolab&logoColor=F9AB00)](https://colab.research.google.com/drive/1Ihn_uanQWoD81HnuVD_qUwmzSpUUW55_)
-
 AmphionLive 是 [Amphion][amphion-link]（开源音频、音乐与语音生成工具包）的一部分。
 -->
 
@@ -37,7 +32,7 @@ AmphionLive 是一套开源的全双工语音智能体方案：
 ## 动态
 
 - **2026-12-16** 受 [SkyDive](https://openai.com/zh-Hans-CN/index/meet-skydive/) 和 OpenSkydive 等开源项目启发，我们推出了 **[AmphionLive-VoiceControl-9B][voicecontrol-9b]** 和 [macOS 桌面端研究演示](docs/get-started/hosts/desktop.md)。
-  试着说“打开 GitHub”。从说完指令到模型发出完整的工具调用，实测约 [**0.7 秒**](harness/hosts/desktop/Tests/README.md#replay-the-desktop-comparison)。[图解工作原理](docs/architecture/desktop.md)
+  在一次“打开 GitHub”的测试中，从说完指令到收到完整的工具调用只用了约 [**0.7 秒**](harness/hosts/desktop/Tests/README.md#replay-the-desktop-comparison)。[图解工作原理](docs/architecture/desktop.md)
 
 请打开下方视频的声音，听听演示中的语音指令。
 
