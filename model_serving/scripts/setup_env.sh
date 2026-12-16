@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Create the Python environment for the AmphionLive-1.0 server from nothing.
+# Create the Python environment for AmphionLive speech or VoiceControl.
 #
 #   bash scripts/setup_env.sh                 # conda env at ./.env (Python 3.12)
+#   bash scripts/setup_env.sh --voice-control  # native desktop model and encoder, no Talker
 #   bash scripts/setup_env.sh /path/to/env    # somewhere else, e.g. on shared storage
 #   CONDA=/path/to/conda bash scripts/setup_env.sh
 #
@@ -9,6 +10,12 @@
 # toolkit: every package is a prebuilt wheel. About 15 GB and 10-20 minutes.
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+if [[ "${1:-}" == "--voice-control" ]]; then
+  voice_control=1
+  shift
+else
+  voice_control=0
+fi
 PREFIX=${1:-$ROOT/.env}
 CONDA=${CONDA:-conda}
 cd "$ROOT"
@@ -29,6 +36,20 @@ PY="$PREFIX/bin/python"
 # lists them without that pin.
 "$PY" -m pip install --no-deps "nemo_toolkit @ git+https://github.com/NVIDIA-NeMo/Speech.git@097dfe9e2f"
 "$PY" -m pip install -r requirements-nemo.txt -c constraints.txt
+
+if [[ "$voice_control" == 1 ]]; then
+  # Loading a checkpoint manifest alone leaves the encoder and VAD untested.
+  "$PY" - <<'PY'
+from nemo.collections.asr.models import ASRModel
+from nemo.collections.asr.modules import AudioToMelSpectrogramPreprocessor, ConformerEncoder
+from silero_vad import load_silero_vad
+
+load_silero_vad(onnx=True)
+PY
+  "$PY" voice_control/server.py --download-only
+  echo "VoiceControl ready. Set AMPHION_TOKEN and run $PY $ROOT/voice_control/server.py --desktop-prompt --fast-start"
+  exit 0
+fi
 
 # dots.tts, the talker (upstream rednote-hilab/dots.tts, pinned); third_party/ is gitignored. Not pip-installed:
 # the server imports it from third_party/dots.tts/src (its metadata asks for numpy>=2.2.6, NeMo's numba needs <2,

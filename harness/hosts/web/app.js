@@ -14,7 +14,7 @@ import {attachActivity, finishLocalTask, hasSummary, renderActivity} from './tas
 import {withUserTexts} from './paste-refs.js';
 import {icon, mountIcons} from './ui-icons.js';
 import {WorkspacePreview, answerFromSite, canAddWorkspaces, configureWorkspaces, demoAutoApproves, demoHasPageTools, demoIsGame, demoRank, demoReadOnly,
-  demoSessionTools, demoVoiceInstructions, demoWorkspace, demoWorkspaces, loadDemoWorkspaces, localWorkspaces, reloadDemoWorkspaces,
+  demoSessionTools, demoVoiceInstructions, demoWorkspace, demoWorkspaces, isBrowsingTool, loadDemoWorkspaces, localWorkspaces, reloadDemoWorkspaces,
   resolveCallPreview, runDemoTool, siteAnswerAlreadySpoken, siteCaption, workspaceRunsTools, workspacesNeedAccount} from './workspace-preview.js';
 import {MAX_SECONDS as CLONE_MAX_SECONDS, cloneWavUrl, forgetClone, loadClone, prepareSample, recordSample, saveClone}
   from './voice-clone.js';
@@ -25,6 +25,7 @@ import {SERVING_NAME_RULE, SUBMITTED_TEXT_RULE, assemblePrompt, loadPromptTempla
 import {rememberMode, restoreMode} from './mode-prefs.js';
 import {language, messages, mountLanguageMenu, translatePage} from './i18n.js';
 import PAGE_TEXT from './locales/page.js';
+import CONTROL_TEXT from './locales/control.js';
 import APP_TEXT from './locales/app.js';
 import {configurePublicDemo, publicDemo, recordPublicEvent, timedDemo} from './public-demo.js';
 import {mountSceneMenu, mountSceneTips, sceneGuide} from './scene-picker.js';
@@ -34,6 +35,7 @@ import {createTrialLimit, FAREWELL_TIMEOUT_MS, TRIAL_FAREWELL, TRIAL_MS} from '.
 
 const $ = id => document.getElementById(id);
 const tr = messages(APP_TEXT);
+const desktopText = messages(CONTROL_TEXT);
 const VIEWS = ['login', 'ready', 'talking', 'busy', 'workspace', 'tokens', 'help', 'keys', 'admin', 'memory', 'voiceprint', 'calls'];
 // The sidebar entry each view belongs to.
 const NAV_OF = {ready: 'chat', talking: 'chat', busy: 'chat', workspace: 'workspace', tokens: 'settings', keys: 'settings',
@@ -132,6 +134,7 @@ let voiceprintView;
 let controlView; // 本机配置: only with serve.mjs on this computer and its #control=<token> link
 let controlApi; // its requests (control.js), also to the coding agents here that take delegated tasks (local-agents.mjs)
 const controlFresh = /(?:^#|&)control=/.test(location.hash); // opened from the link serve.mjs printed
+const desktopSettings = new URLSearchParams(location.hash.slice(1)).get('settings') === 'desktop';
 const controlToken = publicDemo ? undefined : takeControlToken();
 let preview; // the demo workspace view in a call (workspace-preview.js); shows nothing outside a demo server
 let readyPreview; // the same on the start screen, for the workspace picked there
@@ -387,6 +390,10 @@ async function boot() {
     if (!call) return true;
     toast(messages(PAGE_TEXT)('language.endCallFirst'));
     return false;
+  }, onSwitch: async next => {
+    if (methods?.local && controlOk) {
+      await controlApi.call('PUT', '/control/desktop-language', {language: next}).catch(() => {});
+    }
   }});
   mountIcons();
   sceneMenu = mountSceneMenu($('homeSceneMenu'));
@@ -507,12 +514,21 @@ async function setupControl() {
   controlApi = new ControlApi(controlToken);
   // The blank project's working copy here is reset through Local setup, like the other changes to this computer.
   configureWorkspaces({reset: name => controlApi.call('POST', `/control/workspaces/${encodeURIComponent(name)}/reset`, {})});
-  controlView = new ControlView({alert: $('controlAlert'), hosts: $('controlHosts'), models: $('controlModels'),
+  controlView = new ControlView({alert: $('controlAlert'), hosts: $('controlHosts'), models: $('controlModels'), desktop: $('controlDesktop'),
     language: $('controlLanguage'), updates: $('controlUpdates')}, controlApi, {
     toast, icon, copy: text => copy(text, tr('copy.command')),
     confirm: ({title, body, action, note}) => confirmSheet({title, body, action, note}),
     chosenHost: () => chosenHost()?.id, chooseHost, installGuide,
     canApproveLogin: () => auth.mode === 'account', watchLogin,
+    practice: () => {
+      if (call) return toast(desktopText('desktop.practiceOff'));
+      if (!demoWorkspace({workspace: 'fourhz'})) return toast(desktopText('desktop.noPractice'));
+      pickScene('fourhz');
+      show('workspace');
+      renderWorkspacePage();
+      selectPane($('wsDetail'), 'preview', readyPreview);
+      $('wsDetailActions').scrollIntoView({block: 'nearest'});
+    },
   });
   const ok = await controlView.available();
   controlOk = ok;
@@ -523,7 +539,10 @@ async function setupControl() {
   $('hostSetupGuides').hidden = ok;
   $('controlHint').hidden = ok;
   if (!ok) $('controlHint').textContent = controlView.sessionError?.message ?? tr('control.unavailable');
-  if (ok && controlFresh && !call) openTokens('backend'); // opened from the startup link: straight to the plugins
+  if (ok && desktopSettings && !call) {
+    await openTokens('frontend');
+    requestAnimationFrame(() => $('controlDesktop').scrollIntoView({block: 'center'}));
+  } else if (ok && controlFresh && !call) openTokens('backend'); // opened from the startup link: straight to the plugins
   else if (ok) controlView.open().then(renderBackendSummary);
 }
 
@@ -1226,6 +1245,26 @@ function renderWorkspaceDetail(target = selectedTarget()) {
     badge = tr(`demo.kind.${workspace.source === 'local' ? 'local' : SCENE_DETAILS[workspace.name]?.kind ?? workspace.kind}`);
     description = joinText(workspace.what || tr(`demo.description.${workspace.name}`), workspace.interact);
     panes = PANES.workspace;
+    // Rehearse against the same browsing preview that handles voice requests.
+    // These buttons have no path to the Mac or the model.
+    if (!call && methods.local && workspace.name === 'fourhz') {
+      const practice = async (name, args) => {
+        if (call || readyPreview.workspace?.name !== 'fourhz') return;
+        selectPane(detail, 'preview', readyPreview);
+        const result = await runDemoTool({workspace: 'fourhz'}, {name, arguments: args},
+          language === 'zh-CN' ? '中文' : '', readyPreview.frame,
+          page => { readyPreview.goTo(page); return true; }, direction => readyPreview.navigateHistory(direction));
+        if (result?.error) {
+          const message = {go_back: 'desktop.noBack', go_forward: 'desktop.noForward'}[name];
+          toast(desktopText(message ?? 'desktop.noPractice'));
+        }
+      };
+      button(desktopText('desktop.pricing'), 'globe', () => practice('show_page', {page: '/billing/'}));
+      for (const direction of ['down', 'up'])
+        button(desktopText('desktop.' + direction), 'arrow-' + direction, () => practice('scroll', {direction}));
+      button(desktopText('desktop.back'), 'chevron-left', () => practice('go_back', {}));
+      button(desktopText('desktop.forward'), 'chevron-right', () => practice('go_forward', {}));
+    }
     if (workspace.source === 'local') {
       meta = shortPath(workspace.path);
       button(tr('ws.edit'), 'settings', () => openWorkspaceForm(workspace));
@@ -1291,7 +1330,7 @@ function toolOrigin(name, plan) {
   if (['delegate', 'memory'].includes(name)) return tr('config.originContract');
   if (APP_TOOL_NAMES.has(name)) return tr('config.originApp');
   if (plan.service) return tr('config.originStore');
-  if (['show_page', 'read_page', 'search_site'].includes(name)) return tr('config.originSite');
+  if (PAGE_TOOL_NAMES.has(name) || isBrowsingTool(plan.target.agent, name)) return tr('config.originSite');
   return plan.target.kind === 'local' ? tr('config.originFolder') : tr('config.originGame');
 }
 
@@ -3809,18 +3848,25 @@ async function runClientTool(current, session, frame) {
     return;
   }
   const key = `${frame.name} ${JSON.stringify(frame.arguments ?? {})}`;
-  if (current.lastClientTool?.key === key && Date.now() - current.lastClientTool.at < 3000) return;
+  const browsing = isBrowsingTool(current.agent, frame.name);
+  if (current.lastClientTool?.key === key && Date.now() - current.lastClientTool.at < 3000
+      && !(browsing && current.lastSpokeAt > current.lastClientTool.at)) return;
   current.lastClientTool = {key, at: Date.now()};
   // One page per request: after a result, the model tends to tour the site on its own, each result prompting the
   // next call and reply. A call before the user has spoken again (microphone, noteVoice) is not run and gets no
   // result: any answer, even a refusal, starts another turn, while none lets the model fall quiet.
   // lastSpokeAt, not spokeAt: the caption placeholder (markUnrecognized) clears spokeAt as each reply starts.
-  if (PAGE_TOOL_NAMES.has(frame.name) && current.clientToolAt && !((current.lastSpokeAt ?? 0) > current.clientToolAt)) {
+  if ((browsing || PAGE_TOOL_NAMES.has(frame.name)) && current.clientToolAt && !((current.lastSpokeAt ?? 0) > current.clientToolAt)) {
     toolCaption(frame, {state: 'skipped', note: tr('tool.skipNotAsked')});
     return;
   }
   const started = performance.now();
-  const result = await runDemoTool(current.agent, frame, current.heard ?? '', null, showPage)
+  if (browsing) {
+    if (!previewOn) setPreviewMode(true);
+    preview.showSources(false);
+  }
+  const result = await runDemoTool(current.agent, frame, current.heard ?? '', browsing ? preview.frame : null, showPage,
+    direction => current === call && session === current.session && preview.active && preview.navigateHistory(direction))
     .catch(error => ({error: error.message}));
   if (call !== current || current.session !== session) return;
   if (!result) {
@@ -4980,7 +5026,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v145';
+const WEB_VERSION = 'v147';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("AmphionLiveAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

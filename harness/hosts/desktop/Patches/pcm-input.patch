@@ -1,0 +1,27 @@
+--- a/PCMInput.swift
++++ b/PCMInput.swift
+@@ -12,0 +13 @@
++    private var scratch: AVAudioPCMBuffer?
+@@ -23,0 +25,10 @@
++    // Native 16 kHz can fill a packet directly. When resampling, request
++    // smaller reads to avoid waiting a full packet for converter priming.
++    // At 44.1 kHz, two 480-frame reads cover both 20 ms and the filter tail.
++    // AVAudioEngine may supply a different size, so consume accepts any length.
++    static func tapFrames(at sampleRate: Double) -> AVAudioFrameCount {
++        if sampleRate == 16_000 { return 320 }
++        if sampleRate == 44_100 { return 480 }
++        return AVAudioFrameCount(min(480, max(1, (sampleRate / 100).rounded())))
++    }
++
+@@ -28,2 +39,4 @@
+-        guard let output = AVAudioPCMBuffer(pcmFormat: converter.outputFormat,
+-                                            frameCapacity: AVAudioFrameCount(size)) else {
++        if Double(scratch?.frameCapacity ?? 0) < size {
++            scratch = AVAudioPCMBuffer(pcmFormat: converter.outputFormat, frameCapacity: AVAudioFrameCount(size))
++        }
++        guard let output = scratch else {
+@@ -31,0 +45 @@
++        output.frameLength = 0
+@@ -43 +57 @@
+-        pending.append(Data(bytes: samples, count: Int(output.frameLength) * 2))
++        pending.append(UnsafeBufferPointer(start: samples, count: Int(output.frameLength)))

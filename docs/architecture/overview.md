@@ -1,9 +1,11 @@
 # Architecture overview
 
-AmphionLive is a set of plugins that give a voice to the coding agent in Pi, Claude Code,
-Codex CLI and DSH, with core's `Orchestrator` coupling one voice session to one host. This
-landing page has its layers, packages, seams and surfaces, the constraints that shaped it,
-and where a change starts.
+AmphionLive supports coding agent plugins, a [browser client](../get-started/hosts/web.md)
+and [Desktop for macOS](desktop.md).
+
+This page focuses on the plugins for Pi, Claude Code, Codex CLI and DSH, where
+core's `Orchestrator` couples one voice session to one host. Desktop has a
+[Swift session and local action providers](desktop.md#components-and-alternatives).
 
 Read [vision.md](../project/vision.md) first (what AmphionLive is and will not do; product
 versus lab), then this page, then [voice-interaction.md](voice-interaction.md), the core of
@@ -280,5 +282,6 @@ session ends at the first audio failure instead. The invariants to keep are in
 | Packaging and release | `scripts/stage-release.mjs`, `scripts/package-check.mjs`, `.github/workflows/release.yml` |
 | Startup cost | `scripts/startup-import-check.mjs` |
 | The browser client | `harness/hosts/web/app.js`, `client.js` (the protocol), `serve.mjs` (local mode) |
+| [Desktop voice control](desktop.md) | `harness/hosts/desktop/Sources/` (macOS), `model_serving/voice_control/` (voice server and hosted adapter) |
 | The model server | `model_serving/amphionlive1/` ([code map](../../model_serving/README.md#10-code-map)) |
 | Tests | `tests/`, `model_serving/tests/` ([testing.md](../contributing/testing.md#where-tests-go)) |

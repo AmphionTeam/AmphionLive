@@ -1,7 +1,12 @@
 # AmphionLive-1.0 model server
 
-Serve the AmphionLive-1.0 full-duplex speech model and talk to it through your microphone from any AmphionLive host:
-Pi, Claude Code, Codex CLI, DSH or the browser client.
+Serve the AmphionLive-1.0 full-duplex speech model and talk to it through your microphone
+from Pi, Claude Code, Codex CLI, DSH or the browser client.
+
+For Desktop with on-screen replies and computer control, follow the
+[VoiceControl server guide](voice_control/README.md#start-the-server). From the repository root,
+`bash model_serving/scripts/setup_env.sh --voice-control` prepares the CUDA environment and downloads
+[AmphionLive-VoiceControl-9B](https://huggingface.co/AmphionLive/AmphionLive-VoiceControl-9B) and its streaming encoder.
 
 The model runs as a WebSocket service on a GPU node. The harness runs on your laptop and reaches it through an SSH
 tunnel. You talk and it talks back, at the same time: it listens while it speaks, stops when you interrupt, and in

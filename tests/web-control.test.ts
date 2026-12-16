@@ -9,6 +9,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import {createServer, request as httpRequest, Server} from 'node:http';
@@ -167,6 +168,68 @@ describe('control.mjs', () => {
   afterEach(async () => {
     await new Promise(done => server?.close(done));
     rmSync(root, {recursive: true, force: true});
+  });
+
+  it('registers a private Desktop bridge without exposing or recycling credentials', async () => {
+    await start({}, true);
+    const path = '/control/desktop-model';
+    const apiKey = 'k'.repeat(32);
+    const endpoint = 'ws://127.0.0.1:8768/v1/voice-control';
+    const body = {model: 'AmphionLive-VoiceControl-9B', endpoint, apiKey};
+    const headers = {'x-amphionlive-control': ''};
+    expect((await call('GET', path, {headers})).status).toBe(401);
+    expect((await call('PUT', path, {body, headers})).status).toBe(401);
+    expect((await call('GET', path)).body).toEqual({ok: true, configured: false});
+    const saved = await call('PUT', path, {body});
+    expect(saved.body).toEqual({ok: true, configured: true, model: body.model, endpoint});
+    const file = join(home, '.config', 'amphionlive', '.desktop-connection.json');
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect((await call('GET', path)).body).toEqual(saved.body);
+    const noKey = {endpoint, model: body.model};
+    expect((await call('PUT', path, {body: noKey})).body).toEqual(saved.body);
+    for (const invalid of [{...noKey, endpoint: endpoint.replace('8768', '8769')},
+      {...noKey, model: 'AmphionLive-1.0'}, {...body, model: 'other'}, {...body, apiKey: 'short'},
+      {...body, endpoint: endpoint.replace('127.0.0.1', 'example.org')},
+      {...body, endpoint: endpoint.replace('8768', '65536')}, {...body, endpoint: endpoint + '?key=value'}])
+      expect((await call('PUT', path, {body: invalid})).status).toBe(400);
+    expect((await call('GET', path)).body).toEqual(saved.body);
+    expect((await call('PUT', path, {body: {reset: true}})).body).toEqual({ok: true, configured: false});
+    expect((await call('GET', path)).body).toEqual({ok: true, configured: false});
+  });
+
+  it('keeps desktop language separate from private connection keys and restores the launcher default', async () => {
+    const model = 'AmphionLive-VoiceControl-9B';
+    const endpoint = 'ws://127.0.0.1:28768/v1/voice-control';
+    await start({AMPHIONLIVE_DESKTOP_MODEL: model, AMPHIONLIVE_DESKTOP_ENDPOINT: endpoint}, true);
+    const path = '/control/desktop-language';
+    expect((await call('GET', path)).body.language).toBeNull();
+    expect((await call('PUT', path, {body: {language: 'es'}})).status).toBe(400);
+    expect((await call('PUT', path, {body: {language: 'zh-CN', apiKey: 'no'}})).status).toBe(400);
+    expect((await call('PUT', path, {body: {language: 'zh-CN'}})).status).toBe(200);
+    expect((await call('GET', path)).body.language).toBe('zh-CN');
+    const defaults = {ok: true, configured: true, temporary: true, model, endpoint};
+    expect((await call('GET', '/control/desktop-model')).body).toEqual(defaults);
+    expect((await call('PUT', '/control/desktop-model', {body: {model, endpoint}})).status).toBe(400);
+    expect((await call('PUT', '/control/desktop-model', {body: {model, endpoint, apiKey: 'a'.repeat(32)}})).status).toBe(200);
+    expect((await call('PUT', '/control/desktop-model', {body: {reset: true}})).body).toEqual(defaults);
+    expect((await call('GET', path)).body.language).toBe('zh-CN');
+  });
+
+  it.skipIf(process.platform === 'win32')('rejects a symlink or shared language file in Desktop settings', async () => {
+    await start({}, true);
+    const file = join(home, '.config', 'amphionlive', '.desktop-language.json');
+    const target = join(home, 'unchanged.json');
+    const original = JSON.stringify({language: 'en'});
+    writeFileSync(target, original, {mode: 0o600});
+    const path = '/control/desktop-language';
+    expect((await call('PUT', path, {body: {language: 'en'}})).status).toBe(200);
+    chmodSync(file, 0o644);
+    expect((await call('GET', path)).status).toBe(409);
+    rmSync(file);
+    symlinkSync(target, file);
+    expect((await call('GET', path)).status).toBe(409);
+    expect((await call('PUT', path, {body: {language: 'zh-CN'}})).status).toBe(409);
+    expect(readFileSync(target, 'utf8')).toBe(original);
   });
 
   describe('legacy configuration', () => {

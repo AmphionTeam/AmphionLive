@@ -1,6 +1,10 @@
 # Features by host
 
-What AmphionLive supports in each host: Pi, DSH, Claude Code and Codex CLI.
+These tables compare the agent plugins for Pi, DSH, Claude Code and Codex CLI.
+
+The [browser](../get-started/hosts/web.md) supports voice chat and delegation.
+[Desktop for macOS](../get-started/hosts/desktop.md) has its own controls for on-screen
+replies, direct actions, optional visual tasks and offline practice.
 
 How each feature behaves is described once, in [voice.md](voice.md) and
 [switches.md](switches.md). Each host's commands, screens, files and the versions it was

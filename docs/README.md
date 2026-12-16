@@ -18,6 +18,7 @@ the same pull request.
 | [get-started/hosts/codex-cli.md](get-started/hosts/codex-cli.md) | Codex CLI: the plugin, its hooks and the `$live` skill, files, limitations |
 | [get-started/hosts/dsh.md](get-started/hosts/dsh.md) | DSH: the desktop pet and voice window, push-to-talk, files, limitations |
 | [get-started/hosts/web.md](get-started/hosts/web.md) | Browser Q&A and local delegation to Pi or Codex CLI |
+| [get-started/hosts/desktop.md](get-started/hosts/desktop.md) | Desktop for macOS, Web controls, offline practice, app permissions and voice commands |
 | [user-guide/voice.md](user-guide/voice.md) | Talking to AmphionLive: delegation, steering, stopping, approvals, progress notes, barge-in, typed input, memories, privacy and cost |
 | [user-guide/switches.md](user-guide/switches.md) | Push-to-talk, draft mode, agent notices and every other switch, with per-host differences |
 | [user-guide/features.md](user-guide/features.md) | What each host supports, feature by feature |
@@ -33,6 +34,7 @@ the same pull request.
 | Read | For |
 | --- | --- |
 | [../model_serving/README.md](../model_serving/README.md) | The model server: GPU node, environment, checkpoint, settings, tunnel, recordings, troubleshooting |
+| [../model_serving/voice_control/README.md](../model_serving/voice_control/README.md) | AmphionLive-VoiceControl-9B for Desktop, checkpoint requirements and tool protocol |
 | [models/amphionlive1/batched-engine.md](models/amphionlive1/batched-engine.md) | Several calls on one GPU: the batched engine, hot swap, draining |
 | [models/amphionlive1/sglang-omni.md](models/amphionlive1/sglang-omni.md) | Serving AmphionLive-1.0 on SGLang-Omni (9B, 4B, 1.7B) |
 | [models/amphionlive1/long-session.md](models/amphionlive1/long-session.md) | Calls longer than the context: captions and continuation |
@@ -44,6 +46,7 @@ the same pull request.
 | Read | For |
 | --- | --- |
 | [architecture/overview.md](architecture/overview.md) | Start here as a developer: layers, packages, seams, public surfaces, the state machine, the code map |
+| [architecture/desktop.md](architecture/desktop.md) | How Desktop routes speech to native Mac tools, when it uses a vision model and what leaves the Mac |
 | [architecture/controller.md](architecture/controller.md) | What `/live` does in Pi, Claude Code and Codex CLI, `HostShell`, adding an action |
 | [architecture/hosts.md](architecture/hosts.md) | The `HarnessAdapter` contract, how each host meets it, adding a host |
 | [architecture/voice-interaction.md](architecture/voice-interaction.md) | How the voice model and the coding agent hand work to each other |

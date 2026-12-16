@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleExecutable</key><string>AmphionLive</string>
+    <key>CFBundleName</key><string>AmphionLive</string>
+    <key>CFBundleIdentifier</key><string>io.github.amphionteam.amphionlive.desktop</string>
+    <key>CFBundleVersion</key><string>14</string>
+    <key>CFBundleShortVersionString</key><string>0.4.5</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSUIElement</key><true/>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSMicrophoneUsageDescription</key><string>When enabled, audio streams to your selected AmphionLive-VoiceControl-9B server for voice commands and interruptions.</string>
+    <key>NSScreenCaptureUsageDescription</key><string>Approved visual tasks send the main display to your configured vision endpoint.</string>
+</dict>
+</plist>

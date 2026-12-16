@@ -1,0 +1,251 @@
+--- a/Desktop.swift
++++ b/Desktop.swift
+@@ -1,3 +1,4 @@
++// Adapted from obangw/OpenSkydive d8accde. Copyright (c) 2026 OpenGlide contributors (MIT).
+ import AppKit
+ import ApplicationServices
+ import Carbon.HIToolbox
+@@ -102,6 +103,15 @@
+     private var value = ""
+     private var targetLabel: String?
+     private var resolved: SemanticTarget?
++    private var expectedWindow: DesktopTools.Window?
++    var requestedLabel: String? { targetLabel }
++    var isResolvedLink: Bool { kind == .click && resolved?.isLink == true }
++
++    // AmphionLive-VoiceControl-9B never supplies coordinates or a scroll distance. Resolve against the
++    // active window locally, then bind this operation to that exact window.
++    static func frontScroll(up: Bool) -> DesktopAction {
++        DesktopAction(kind: .scroll, lines: up ? 7 : -7)
++    }
+
+     var actionName: String { kind.rawValue }
+     var isPoint: Bool { kind == .point }
+@@ -269,11 +279,6 @@
+ extension DesktopAction {
+     static var isTrusted: Bool { AXIsProcessTrusted() }
+
+-    @MainActor static func requestAccessibility() {
+-        let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+-        _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
+-    }
+-
+     static func position(_ p: CGPoint, in bounds: CGRect) -> CGPoint {
+         CGPoint(x: bounds.minX + (bounds.width - 1) * p.x / 1000,
+                 y: bounds.minY + (bounds.height - 1) * p.y / 1000)
+@@ -281,7 +286,19 @@
+
+     /// Resolve before replay detection so label and coordinate calls share the same checks.
+     @MainActor func resolvingTarget() async throws -> DesktopAction {
+-        guard let targetLabel else { return self }
++        if opensApplication || (isPoint && targetLabel == nil) { return self }
++        guard let window = DesktopTools.frontWindow() else {
++            throw Refusal("无法确认当前前台窗口，未执行")
++        }
++        var action = self
++        action.expectedWindow = window
++        if kind == .scroll, target == nil {
++            guard let point = window.scrollPoint(in: CGDisplayBounds(CGMainDisplayID())) else {
++                throw Refusal("无法确认主屏幕内的滚动位置")
++            }
++            action.target = point
++        }
++        guard let targetLabel else { return action }
+         guard Self.isTrusted, !IsSecureEventInputEnabled(),
+               let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != getpid(),
+               let id = front.bundleIdentifier, Self.apps.values.contains(id) else {
+@@ -289,13 +306,20 @@
+         }
+         let match = try await SemanticTarget.find(targetLabel, pid: front.processIdentifier)
+         try Task.checkCancellation()
+-        var action = self
+         action.resolved = match
+         action.target = match.normalized
+         return action
+     }
+
++    @MainActor private func checkWindow() throws {
++        try Task.checkCancellation()
++        if let expectedWindow, DesktopTools.frontWindow() != expectedWindow {
++            throw Refusal("前台窗口或位置已改变，已取消操作")
++        }
++    }
++
+     @MainActor func verifyTarget() throws {
++        try checkWindow()
+         guard targetLabel != nil else { return }
+         guard let resolved, let target, Self.isTrusted, !IsSecureEventInputEnabled() else {
+             throw Refusal("无法确认当前控件，未执行")
+@@ -307,7 +331,11 @@
+     }
+
+     @MainActor func perform() async throws -> String {
+-        try Task.checkCancellation()
++        try checkWindow()
++        if kind == .scroll, target == nil {
++            let positioned = try await resolvingTarget()
++            return try await positioned.perform()
++        }
+         if kind == .browse {
+             guard let url = Self.webURL(value) else { throw Refusal("网址不合法") }
+             let ws = NSWorkspace.shared
+@@ -333,7 +361,10 @@
+             Self.showRing(at: Self.position(target, in: bounds))
+             return "已\(summary)"
+         }
+-        guard Self.isTrusted else { throw Refusal("需要在系统设置中允许辅助功能") }
++        // Per-app access is sufficient for a shortcut or scroll bound to the front
++        // process. Global pointer synthesis and text entry retain the broader guard.
++        let scoped = (kind == .scroll || kind == .hotkey) && expectedWindow != nil
++        guard scoped ? AppControl.frontAllowed : Self.isTrusted else { throw Refusal("需要在系统设置中允许辅助功能") }
+         guard !IsSecureEventInputEnabled() else { throw Refusal("安全输入已开启，已阻止操作") }
+         let system = AXUIElementCreateSystemWide()
+         AXUIElementSetMessagingTimeout(system, 0.25)
+@@ -344,16 +375,18 @@
+             if let end, try Self.pointerOwner(at: end, system: system) != pid {
+                 throw Refusal("不允许跨应用拖动")
+             }
++            try checkWindow()
+             try await pointer(at: start, to: end)
+         } else {
+             let focus = try Self.focusedElement(system: system, requiresEditor: kind == .type)
++            try checkWindow()
+             if kind == .type {
+                 if Self.isBrowser(focus), try Self.insertIntoBrowser(focus, text: value, system: system) {
+                     return "已\(summary)，请核对新画面"
+                 }
+                 for (index, chunk) in Self.textChunks(value).enumerated() {
+                     if index > 0 { try await Task.sleep(nanoseconds: 12_000_000) }
+-                    try Task.checkCancellation()
++                    try checkWindow()
+                     guard !IsSecureEventInputEnabled(),
+                           try CFEqual(Self.focusedElement(system: system, requiresEditor: true), focus)
+                     else { throw Refusal("焦点已切换，停止后续输入") }
+@@ -376,7 +409,10 @@
+                           Self.attribute(focus, kAXValueAttribute) as? String == text
+                     else { throw Refusal("回车仅可用于浏览器的安全地址或单行搜索框，建议直接用 open_url") }
+                 }
+-                try Self.press(code: code, flags: flags)
++                try checkWindow()
++                guard !IsSecureEventInputEnabled() else { throw Refusal("安全输入已开启，已阻止操作") }
++                guard let expectedWindow else { throw Refusal("未验证目标窗口") }
++                try Self.press(code: code, flags: flags, pid: expectedWindow.pid)
+             } else {
+                 throw Refusal("无法识别按键")
+             }
+@@ -477,15 +513,19 @@
+         // but ignore mouse events. Our interactive toolbar must still block clicks.
+         while hit > 0, let window = NSApp.window(withWindowNumber: hit) {
+             guard window.ignoresMouseEvents, seen.insert(hit).inserted else {
+-                throw Refusal("目标被 OpenGlide 控制条遮挡，请移开后重试")
++                throw Refusal("目标被控制条遮挡，请移开后重试")
+             }
+             hit = NSWindow.windowNumber(at: local, belowWindowWithWindowNumber: hit)
++        }
++        guard let front = DesktopTools.frontWindow(), front.number == hit, front.bounds.contains(p) else {
++            throw Refusal("该位置不在当前前台窗口内")
+         }
+         var target: AXUIElement?
+         AXUIElementCopyElementAtPosition(system, Float(p.x), Float(p.y), &target)
+         var pid: pid_t = 0
+         if let target, AXUIElementGetPid(target, &pid) == .success, pid != getpid() {
+             let ownerPID = try owner(of: target)
++            guard ownerPID == front.pid else { throw Refusal("前台应用已切换") }
+             try expected?.verify(hit: target, owner: ownerPID)
+             return ownerPID
+         }
+@@ -493,7 +533,7 @@
+         // Resolve only the first non-overlay window, and re-check its AX target.
+         guard hit > 0, let windows = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(hit)) as? [[String:Any]],
+               let ownerPID = windows.first?[kCGWindowOwnerPID as String] as? pid_t,
+-              ownerPID != getpid(), let id = NSRunningApplication(processIdentifier: ownerPID)?.bundleIdentifier,
++              ownerPID == front.pid, let id = NSRunningApplication(processIdentifier: ownerPID)?.bundleIdentifier,
+               apps.values.contains(id) else { throw Refusal("无法确认目标窗口") }
+         let application = AXUIElementCreateApplication(ownerPID)
+         AXUIElementSetMessagingTimeout(application, 0.25)
+@@ -519,18 +559,42 @@
+         return chunks
+     }
+
+-    private static func press(code: Int, flags: CGEventFlags, text: [UniChar]? = nil) throws {
++    // Only the locally validated, app-scoped command table can request a shortcut.
++    @MainActor static func sendShortcut(code: Int, flags: CGEventFlags, expected: DesktopTools.Window,
++                                        avoidEditor: Bool) throws {
++        guard AppControl.frontAllowed, !IsSecureEventInputEnabled() else { throw Refusal("需要控制权限") }
++        let system = AXUIElementCreateSystemWide()
++        AXUIElementSetMessagingTimeout(system, 0.15)
++        let focus = try focusedElement(system: system, requiresEditor: false)
++        if avoidEditor {
++            let role = attribute(focus, kAXRoleAttribute) as? String ?? ""
++            guard ![kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole, "AXSearchField"].contains(role),
++                  attribute(focus, "AXEditable") as? Bool != true else { throw Refusal("请先退出编辑框") }
++        }
++        try Task.checkCancellation()
++        guard DesktopTools.frontWindow() == expected, !IsSecureEventInputEnabled() else { throw Refusal("窗口已改变") }
++        try press(code: code, flags: flags, pid: expected.pid)
++    }
++
++    private static func press(code: Int, flags: CGEventFlags, text: [UniChar]? = nil, pid: pid_t? = nil) throws {
+         guard let down = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: true),
+               let up = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(code), keyDown: false)
+         else { throw Refusal("无法创建键盘事件") }
+         down.flags = flags
+         up.flags = flags
++        down.setIntegerValueField(.eventSourceUserData, value: pointerEventTag)
++        up.setIntegerValueField(.eventSourceUserData, value: pointerEventTag)
+         if let text {
+             down.keyboardSetUnicodeString(stringLength: text.count, unicodeString: text)
+             up.keyboardSetUnicodeString(stringLength: text.count, unicodeString: text)
+         }
+-        down.post(tap: .cghidEventTap)
+-        up.post(tap: .cghidEventTap)
++        if let pid {
++            down.postToPid(pid)
++            up.postToPid(pid)
++        } else {
++            down.post(tap: .cghidEventTap)
++            up.post(tap: .cghidEventTap)
++        }
+     }
+
+     // Mark our own events even when the window server rewrites the source PID.
+@@ -545,7 +609,9 @@
+             event.setIntegerValueField(.mouseEventClickState, value: Int64(count))
+             return event
+         }
+-        try mouse(.mouseMoved, at: p).post(tap: .cghidEventTap)
++        if kind != .scroll {
++            try mouse(.mouseMoved, at: p).post(tap: .cghidEventTap)
++        }
+         switch kind {
+         case .click, .doubleClick:
+             for count in 1...(kind == .click ? 1 : 2) {
+@@ -560,7 +626,9 @@
+             event.flags = []
+             event.setIntegerValueField(.eventSourceUserData, value: Self.pointerEventTag)
+             event.location = p
+-            event.post(tap: .cghidEventTap)
++            try checkWindow()
++            guard let expectedWindow else { throw Refusal("未验证滚动窗口") }
++            event.postToPid(expectedWindow.pid)
+         case .drag:
+             guard let end else { throw Refusal("缺少拖动终点") }
+             let release = try mouse(.leftMouseUp, at: p, count: 1)
+@@ -568,6 +636,7 @@
+             defer { release.post(tap: .cghidEventTap) } // Also release on cancellation.
+             for step in 1...24 {
+                 try await Task.sleep(nanoseconds: 14_000_000)
++                try checkWindow()
+                 let t = CGFloat(step) / 24
+                 let position = CGPoint(x: p.x + (end.x - p.x) * t, y: p.y + (end.y - p.y) * t)
+                 try mouse(.leftMouseDragged, at: position).post(tap: .cghidEventTap)
+--- a/SemanticTarget.swift
++++ b/SemanticTarget.swift
+@@ -44,6 +44,7 @@
+     private let node: AXUIElement
+     private let label: String
+     private let match: Match
++    var isLink: Bool { match.role == "AXLink" }
+     var normalized: CGPoint { match.normalized }
+
+     struct Failure: LocalizedError {
