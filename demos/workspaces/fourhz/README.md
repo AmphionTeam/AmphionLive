@@ -8,5 +8,7 @@ whole origin, so `workspaces.json` marks it `root` and the preview serves it at 
 Browsing works offline. Features that call 4Hz's servers (transcribing, signing in, billing) do not, and a few
 sample recordings on the home page were not fetched.
 
+The browser preview handles “scroll down”, “scroll up” and “go back” locally. Its page history resets when the preview closes and never leaves the scene.
+
 By voice, the web app's `show_page` / `read_page` tools open routes and answer from the texts mapped to them in
 `workspaces.json`; `AGENTS.md` gives the same map to the coding agent for anything delegated.

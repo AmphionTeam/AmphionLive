@@ -6,6 +6,7 @@
  *   GET  /control/config                    -> {ok, path, exists, frontend, apiKey: {env, set}, invalid?}
  *   PUT  /control/config {frontend|null, apiKey?, language?}  writes ~/.config/amphionlive/config.json (and the key to .env;
  *                                           apiKey null removes it)
+ *   GET, PUT /control/desktop-model        Desktop bridge registration. Key is write-only.
  *   PUT  /control/web-model {websocketUrl, apiKey?|null}  the AmphionLive server this page uses (private local settings).
  *                                           Local setup can also update the terminal hosts and their .env.
  *   POST /control/frontend {use: amphionlive|openai|chatgpt, settings?, apiKey?}  the terminal hosts' voice front end
@@ -135,10 +136,13 @@ function tail(text, max = 1200) {
 }
 
 /** Writes through a temporary file and a rename, so a reader never sees half a file. Follows a symlinked target. */
-export async function writeAtomic(path, text, mode) {
+export async function writeAtomic(path, text, mode, {followLinks = true} = {}) {
   let target = path;
   const info = await lstat(path).catch(() => undefined);
-  if (info?.isSymbolicLink()) target = await realpath(path);
+  if (info?.isSymbolicLink()) {
+    if (!followLinks) throw new ControlError(409, 'private_file', 'Check Desktop settings file permissions.');
+    target = await realpath(path);
+  }
   await mkdir(dirname(target), {recursive: true, mode: 0o700});
   const temp = `${target}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
   try {
@@ -192,6 +196,16 @@ export function createControl(options) {
   // section), so the hosts can use OpenAI Realtime or ChatGPT voice while the page keeps AmphionLive.
   const webModelPath = explicit ? join(dirname(explicit), 'web.json') : userSettingsFile('web.json', home, env);
   const browserModelPath = join(dirname(webModelPath), '.web-connection.json');
+  const desktopPath = join(explicit ? dirname(explicit) : configDirs[0], '.desktop-connection.json');
+  const languagePath = join(dirname(desktopPath), '.desktop-language.json');
+  const desktopDefault = () => {
+    const model = env.AMPHIONLIVE_DESKTOP_MODEL;
+    const endpoint = env.AMPHIONLIVE_DESKTOP_ENDPOINT;
+    if (!['AmphionLive-VoiceControl-9B', 'AmphionLive-1.0'].includes(model) || typeof endpoint !== 'string' ||
+        !/^ws:\/\/127\.0\.0\.1:[1-9][0-9]{0,4}\/v1\/voice-control$/.test(endpoint) || !URL.canParse(endpoint))
+      return {ok: true, configured: false};
+    return {ok: true, configured: true, model, endpoint, temporary: true};
+  };
   let busy = false;
 
   const controlToken = request => request.headers[CONTROL_HEADER] ?? request.headers[LEGACY_CONTROL_HEADER];
@@ -391,6 +405,47 @@ export function createControl(options) {
     } else {
       for (const alias of aliases) await removeEnvVariable(envPath, alias);
     }
+  }
+
+  // Desktop is its own protocol. Never copy a web/plugin key to the Desktop
+  // transport or an existing Desktop key to a different endpoint or model.
+  function desktopRegistration(value) {
+    if (!value || !['AmphionLive-VoiceControl-9B', 'AmphionLive-1.0'].includes(value.model)
+        || typeof value.endpoint !== 'string' || typeof value.apiKey !== 'string'
+        || !/^[!-~]{24,256}$/.test(value.apiKey)) return null;
+    const match = /^ws:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})\/v1\/voice-control$/.exec(value.endpoint);
+    if (!match || Number(match[1]) > 65535) return null;
+    return {model: value.model, endpoint: value.endpoint, apiKey: value.apiKey};
+  }
+
+  async function desktopFile(path) {
+    const info = await lstat(path).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (info && (!info.isFile() || info.size > 4096 || (platform !== 'win32' &&
+        ((info.mode & 0o077) !== 0 || info.uid !== process.getuid()))))
+      throw new ControlError(409, 'private_file', 'Check Desktop settings file permissions.');
+    return info;
+  }
+
+  async function desktopModel(body, save = false) {
+    const info = await desktopFile(desktopPath);
+    const prior = info && desktopRegistration(await readJson(desktopPath));
+    let registration = prior;
+    if (save) {
+      if (body?.reset === true && Object.keys(body).length === 1) {
+        if (info) await unlink(desktopPath);
+        return desktopDefault();
+      }
+      if (!body || Object.keys(body).some(key => !['model', 'endpoint', 'apiKey'].includes(key)))
+        throw new ControlError(400, 'bad_body', t('api.badBody'));
+      const keep = prior && body.model === prior.model && body.endpoint === prior.endpoint && body.apiKey === undefined;
+      registration = desktopRegistration({...body, apiKey: keep ? prior.apiKey : body.apiKey});
+      if (!registration) throw new ControlError(400, 'invalid', 'Check the local Desktop model, endpoint and connection key.');
+      await writeAtomic(desktopPath, JSON.stringify(registration) + '\n', 0o600, {followLinks: false});
+    }
+    return registration ? {ok: true, configured: true, model: registration.model, endpoint: registration.endpoint}
+      : desktopDefault();
   }
 
   async function writeWebModel(url, webKey) {
@@ -1299,6 +1354,22 @@ export function createControl(options) {
 
   async function route(request, pathname, webOnly) {
     const {method} = request;
+    if (pathname === '/control/desktop-model' && method === 'GET') return desktopModel();
+    if (pathname === '/control/desktop-language' && method === 'GET') {
+      const lang = await desktopFile(languagePath) && (await readJson(languagePath))?.language;
+      return {ok: true, language: ['en', 'zh-CN'].includes(lang) ? lang : null};
+    }
+    if (pathname === '/control/desktop-language' && method === 'PUT')
+      return exclusive(async () => {
+        const body = await readBody(request);
+        if (!['en', 'zh-CN'].includes(body?.language) || Object.keys(body).length !== 1)
+          throw new ControlError(400, 'bad_body', t('api.badBody'));
+        await desktopFile(languagePath);
+        await writeAtomic(languagePath, JSON.stringify({language: body.language}) + '\n', 0o600, {followLinks: false});
+        return {ok: true, language: body.language};
+      });
+    if (pathname === '/control/desktop-model' && method === 'PUT')
+      return exclusive(async () => desktopModel(await readBody(request), true));
     if (pathname === '/control/session' && method === 'GET') return {ok: true, configPath, platform};
     if (pathname === '/control/config' && method === 'GET') return configView();
     if (pathname === '/control/config' && method === 'PUT') return exclusive(async () => saveConfig(await readBody(request)));

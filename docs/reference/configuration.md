@@ -7,7 +7,10 @@ in [switches.md](../user-guide/switches.md), and error fixes in
 
 ## Config files and lookup order
 
-AmphionLive keeps its settings in one JSON file, read at each voice start and for
+[Desktop for macOS](../get-started/hosts/desktop.md#where-files-go) stores its
+connection and language in private files managed through the local Web portal.
+
+The coding agent plugins read their JSON config at each voice start and for
 `/live status` and `/live config`, so an edit applies to the next session without a host
 restart. The first of these that applies wins:
 

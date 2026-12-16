@@ -211,6 +211,8 @@ export function demoVoiceInstructions(agent, delegating = true) {
     ? workspace.voice.map(line => line.replace(PAGE_ONLY_GAME, '').replace(PAGE_ONLY_SITE, '').trim()).filter(Boolean)
     : [...workspace.voice];
   if (workspace.pages.length) lines.push(SITE_ANSWERS);
+  if (workspace.name === 'fourhz' && workspace.pages.length)
+    lines.push('For scroll up or down use scroll on the current preview. For go back use go_back. Never delegate these commands or reopen the page.');
   if (workspace.kind === 'build') lines.push(BUILT_PAGE_TOOLS);
   return lines;
 }
@@ -244,6 +246,13 @@ export function demoIsGame(agent) {
  * job and to delegate the rest.
  */
 const PAGE_TOOLS = new Set(['show_page', 'read_page', 'search_site']);
+const BROWSE_TOOLS = [
+  {name: 'scroll', description: 'Scroll the current website preview up or down one screen. Keep the same page.',
+    parameters: {type: 'object', properties: {direction: {type: 'string', enum: ['up', 'down']}},
+      required: ['direction'], additionalProperties: false}},
+  {name: 'go_back', description: 'Go back to the previous page in this website preview.',
+    parameters: {type: 'object', properties: {}, required: [], additionalProperties: false}},
+];
 
 export function demoSessionTools(agent) {
   const workspace = demoWorkspace(agent);
@@ -268,6 +277,7 @@ export function demoSessionTools(agent) {
       + 'matching passages to answer from.',
     parameters: {type: 'object', additionalProperties: false, required: ['query'],
       properties: {query: {type: 'string', description: 'the question or its key words, in the user\'s words'}}}},
+    ...(workspace.name === 'fourhz' ? BROWSE_TOOLS : []),
   ];
 }
 
@@ -423,7 +433,7 @@ export async function answerFromSite(agent, request, heard = '', showPage) {
  * words (the user's, and the short line the model says before a call, in the user's language); the model tends to
  * ask for English pages whatever the user speaks, so Chinese words pick the Chinese page.
  */
-export async function runDemoTool(agent, call, heard = '', frame = null, showPage) {
+export async function runDemoTool(agent, call, heard = '', frame = null, showPage, goBack) {
   const workspace = demoWorkspace(agent);
   if (workspace?.game || workspace?.source === 'local' || workspace?.kind === 'build') {
     if (!workspace.tools.some(tool => tool.name === call?.name)) return null;
@@ -435,7 +445,18 @@ export async function runDemoTool(agent, call, heard = '', frame = null, showPag
     }
     return callPage(frame, call);
   }
-  if (!workspace?.pages.length || !PAGE_TOOLS.has(call?.name)) return null;
+  if (!workspace?.pages.length) return null;
+  if (workspace.name === 'fourhz' && BROWSE_TOOLS.some(tool => tool.name === call?.name)) {
+    const args = call.arguments ?? {};
+    if (typeof args !== 'object' || Array.isArray(args)) return {error: 'invalid preview arguments'};
+    if (call.name === 'go_back') {
+      if (Object.keys(args).length) return {error: 'go_back takes no arguments'};
+      return goBack?.() ? {ok: true, back: true} : {error: 'no previous page in this preview'};
+    }
+    if (Object.keys(args).length !== 1 || !['up', 'down'].includes(args.direction)) return {error: 'expected up or down'};
+    return callPage(frame, call);
+  }
+  if (!PAGE_TOOLS.has(call?.name)) return null;
   const {page} = call.arguments ?? {};
   const lang = /[\u4e00-\u9fff]/.test(heard) ? 'zh' : heard.trim() ? 'en' : call.arguments?.lang === 'zh' ? 'zh' : 'en';
   if (call.name === 'search_site') {
@@ -675,6 +696,18 @@ export class WorkspacePreview {
     Object.assign(this, {workspace, version: undefined, pageVersion: undefined, navSeq: undefined, page,
       files: [], texts: new Map(),
       changed: new Map(), unseen: new Set(), file: undefined});
+    // One bounded history per preview. Never traverse the outer browser's history.
+    this.trail = [];
+    if (workspace.name === 'fourhz' && workspace.pages?.length) {
+      this.trackRoute = event => {
+        if (event.source !== this.frame.contentWindow || event.data?.type !== 'amphion.preview.route') return;
+        const route = event.data.page;
+        // Remember a manual navigation only when it is a known scene route.
+        if (typeof route === 'string' && route.startsWith('/') && !route.startsWith('//')
+            && workspace.pages.some(entry => entry.page === route)) this.remember(route.slice(1));
+      };
+      window.addEventListener('message', this.trackRoute);
+    }
     this.root.hidden = false;
     // Starters can be put back where each account has its own copy (live); a person's own folder never is.
     this.resetButton.hidden = (demoReadOnly() && !workspace.live) || workspace.source === 'local' || workspace.source === 'call';
@@ -698,6 +731,9 @@ export class WorkspacePreview {
   }
 
   hide() {
+    if (this.trackRoute) window.removeEventListener('message', this.trackRoute);
+    this.trackRoute = undefined;
+    this.trail = [];
     clearInterval(this.timer);
     this.timer = undefined;
     this.workspace = undefined;
@@ -806,12 +842,32 @@ export class WorkspacePreview {
   }
 
   /** Shows a page of the workspace (a path with optional ?lang= and #anchor) on the 页面 tab. */
-  goTo(page) {
-    this.page = page;
+  goTo(page, back = false) {
+    if (this.workspace?.name === 'fourhz' && !back) this.remember(page);
+    else this.page = page;
     this.showSources(false);
     this.loadPage();
     this.status(t('status.opened', {page: `${page.split('?')[0]}${page.includes('#') ? `#${page.split('#')[1]}` : ''}`}));
     this.onNavigate?.();
+  }
+
+  remember(page) {
+    const route = value => {
+      const url = new URL(value, 'http://localhost/');
+      return url.pathname + url.hash;
+    };
+    if (route(this.page) !== route(page)) {
+      this.trail.push(this.page);
+      if (this.trail.length > 50) this.trail.shift();
+      this.page = page;
+      this.openLink.href = this.pageUrl(page);
+    } else if (page.includes('?')) this.page = page;
+  }
+
+  goBack() {
+    if (this.workspace?.name !== 'fourhz' || !this.trail?.length) return false;
+    this.goTo(this.trail.pop(), true);
+    return true;
   }
 
   showSources(open) {

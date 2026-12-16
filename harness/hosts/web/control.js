@@ -171,7 +171,8 @@ export class ControlView {
   async open() {
     this.slots = undefined;
     this.render();
-    await Promise.all([this.loadHosts(), this.loadModels(), this.loadConfig()]);
+    await Promise.all([this.loadHosts(), this.loadModels(), this.loadConfig(),
+      this.slots.desktop && this.load('desktop', '/control/desktop-model')]);
   }
 
   async load(name, path) {
@@ -207,6 +208,7 @@ export class ControlView {
     this.slots.alert.hidden = !unauthorized;
     if (!part || part === 'hosts') this.slots.hosts.replaceChildren(this.renderHosts());
     if (!part || part === 'models') this.slots.models.replaceChildren(this.renderModels());
+    if (this.slots.desktop && (!part || part === 'desktop')) this.slots.desktop.replaceChildren(this.renderDesktop());
     if (!part || part === 'updates') this.slots.updates.replaceChildren(this.renderUpdates());
     if (!part || part === 'language') this.slots.language.replaceChildren(this.renderLanguage());
   }
@@ -219,6 +221,59 @@ export class ControlView {
     const button = h('button.icon-btn', {type: 'button', 'aria-label': label, title: label, onclick});
     button.append(this.ui.icon('refresh-cw'));
     return button;
+  }
+
+  renderDesktop() {
+    const reload = this.refreshButton(t('desktop.refresh'), () => this.load('desktop', '/control/desktop-model'));
+    if (this.errors.desktop) return this.section(t('desktop.title'), reload,
+      h('div.notice', {'data-level': 'error'}, this.errors.desktop.message));
+    if (!this.desktop) return this.section(t('desktop.title'), reload, h('p.note', {role: 'status'}, t('settings.loading')));
+    const current = this.desktop;
+    const names = ['AmphionLive-VoiceControl-9B', 'AmphionLive-1.0'];
+    const endpointFor = model => 'ws://127.0.0.1:' + (model === names[0] ? '8768' : '8769') + '/v1/voice-control';
+    const model = h('select.input', {id: 'desktopModel'}, names.map(name => h('option', {value: name}, name)));
+    model.value = current.model || names[0];
+    const endpoint = h('input.input', {id: 'desktopEndpoint', type: 'url', required: true, autocomplete: 'off',
+      spellcheck: 'false', value: current.endpoint || endpointFor(model.value)});
+    const key = h('input.input', {id: 'desktopKey', type: 'password', autocomplete: 'new-password', minlength: '24', maxlength: '256'});
+    const status = h('p.note', {role: 'status'}, this.desktopResult || (current.temporary ? t('desktop.temporary') : ''));
+    const update = () => {
+      const same = current.configured && !current.temporary && model.value === current.model && endpoint.value === current.endpoint;
+      key.required = !same;
+      key.placeholder = t(same ? 'desktop.keep' : 'desktop.required');
+    };
+    model.onchange = () => {
+      endpoint.value = current.model === model.value ? current.endpoint : endpointFor(model.value);
+      key.value = '';
+      update();
+    };
+    endpoint.oninput = () => { key.value = ''; update(); };
+    update();
+    const save = h('button.btn.btn-primary.btn-48', {type: 'submit'}, t('desktop.save'));
+    const reset = h('button.btn.btn-quiet.btn-48', {type: 'button', hidden: !current.configured || current.temporary},
+      t('desktop.reset'));
+    const submit = async clear => {
+      if (save.disabled) return;
+      const body = clear ? {reset: true} : {model: model.value, endpoint: endpoint.value, ...(key.value ? {apiKey: key.value} : {})};
+      key.value = '';
+      for (const input of [model, endpoint, key, reset, save]) input.disabled = true;
+      try {
+        this.desktop = await this.api.call('PUT', '/control/desktop-model', body);
+        this.desktopResult = t(clear ? 'desktop.cleared' : 'desktop.saved');
+        this.render('desktop');
+      } catch (error) {
+        status.textContent = error.message;
+        for (const input of [model, endpoint, key, reset, save]) input.disabled = false;
+      }
+    };
+    reset.onclick = () => submit(true);
+    return this.section(t('desktop.title'), reload,
+      h('p.note', t('desktop.info')),
+      h('form.stack-10', {autocomplete: 'off', onsubmit: event => { event.preventDefault(); submit(false); }},
+        ...[[model, 'model'], [endpoint, 'endpoint'], [key, 'key']].map(([field, label]) =>
+          h('label.stack-8', h('span.label', t('desktop.' + label)), field)),
+        h('div.row-10', save, reset), status),
+      this.ui.practice && h('button.btn.btn-quiet.btn-48', {type: 'button', onclick: this.ui.practice}, t('desktop.practice')));
   }
 
   renderHosts() {

@@ -23,18 +23,9 @@ Part of [Amphion][amphion-link], the open-source toolkit for audio, music and sp
 -->
 
 
-Unmute the video below to hear the demo:
-
-
-
-
-
-https://github.com/user-attachments/assets/015eff0a-51cc-449b-afa2-a86dda7dd1e7
-
-
-
 </div>
 
+<!--
 AmphionLive is an open stack for full-duplex voice agents:
 
 - **Researchers** get AmphionLive-1.0, full-duplex speech models from 0.6B to 9B, and EmiliaDuplex, the 55.8k-hour
@@ -42,15 +33,29 @@ AmphionLive is an open stack for full-duplex voice agents:
 - **Developers** get voice for the coding agents they already use: Claude Code, Codex CLI, [Pi][pi-link] (a terminal
   coding agent) and [DSH](docs/get-started/hosts/dsh.md) (DeepSeek Harness, a desktop one). Keep talking while the
   agent works, interrupt any time, and hear a one-sentence summary when it is done.
+-->
 
 ## News
 
+- **2026-12-16** Inspired by SkyDive and open-source computer-use agents such as
+  [OpenSkydive](https://github.com/obangw/OpenSkydive), we built [AmphionLive-VoiceControl-9B][voicecontrol-9b]
+  and a [macOS research demo](docs/get-started/hosts/desktop.md) to show how AmphionLive’s full-duplex model
+  can control a computer by voice. In the demo, we measured as little as **0.7 seconds** from the end of a
+  spoken request to the start of an action.
 - **2026-12-09** Our [AmphionLive technical report][report-link] is now on arXiv. It describes the EmiliaDuplex dataset,
   how we train and evaluate the full-duplex models, and how the voice agent delegates tasks while you speak.
   We also improved the experience of our [live demo][live-link]. You’ll hear more progress updates from the
   model while the coding agent builds, and you can now view the coding UI in **General call**.
 - **2026-12** AmphionLive-1.0 is out on Hugging Face in four sizes: [9B][model-9b], [4B][model-4b], [1.7B][model-1.7b]
   and [0.6B][model-0.6b].
+
+<div align="center">
+
+Unmute the video below to hear the demo:
+
+https://github.com/user-attachments/assets/015eff0a-51cc-449b-afa2-a86dda7dd1e7
+
+</div>
 
 ## Highlights
 
@@ -99,6 +104,12 @@ AmphionLive is an open stack for full-duplex voice agents:
 
 ## Get started
 
+**[Desktop for macOS](docs/get-started/hosts/desktop.md)** is available as a source preview.
+Say “Switch to the YouTube tab” or “Open the Applications folder” and read the reply
+above the floating orb. [How Desktop works](docs/architecture/desktop.md) shows how
+AmphionLive-VoiceControl-9B uses native Mac tools and when it asks to see the screen.
+For the browser and agent plugins, follow the steps below.
+
 **1. Install.** Linux x64 or macOS arm64 (on Windows, a terminal agent in WSL 2 with WSLg), Node.js 22.19+ or 24+.
 
 ```bash
@@ -109,7 +120,7 @@ export PATH="$HOME/.local/bin:$PATH"     # makes amphionlive available in this s
 
 - **One agent only:** `./scripts/install.sh --host pi|claude|codex|dsh|web`
 - **Mainland China:** `./scripts/install.sh --mirror cn`; see [mirrors](docs/get-started/mirrors.md)
-- **Per-agent guides:** [Claude Code](docs/get-started/hosts/claude-code.md) · [Codex CLI](docs/get-started/hosts/codex-cli.md) · [Pi](docs/get-started/hosts/pi.md) · [DSH](docs/get-started/hosts/dsh.md) · [Browser](docs/get-started/hosts/web.md) · [feature comparison](docs/user-guide/features.md)
+- **Client guides:** [Claude Code](docs/get-started/hosts/claude-code.md) · [Codex CLI](docs/get-started/hosts/codex-cli.md) · [Pi](docs/get-started/hosts/pi.md) · [DSH](docs/get-started/hosts/dsh.md) · [Browser](docs/get-started/hosts/web.md) · [Desktop](docs/get-started/hosts/desktop.md) · [feature comparison](docs/user-guide/features.md)
 
 <details>
 <summary><b>Or let your coding agent install it</b></summary>
@@ -185,7 +196,7 @@ In Pi, choose a supported subscription or provider key with `/login`. In DSH, co
 **Settings → Models**. Usage follows the plan or API account you select in the agent. For browser-only voice
 Q&A, skip this step. [Backend setup by host](docs/get-started/install.md#configure-your-coding-agent)
 
-**4. Start talking**, inside your coding agent or in the browser.
+**4. Start talking** in your coding agent, browser or desktop app.
 
 | Where | Set up once (in the checkout) | Start and stop voice |
 | --- | --- | --- |
@@ -194,6 +205,7 @@ Q&A, skip this step. [Backend setup by host](docs/get-started/install.md#configu
 | [Codex CLI](docs/get-started/hosts/codex-cli.md) | `./scripts/install.sh --host codex`, then `amphionlive-codex doctor --test` and trust the hooks it lists | `$live` |
 | [DeepSeek Harness (DSH)](docs/get-started/hosts/dsh.md) | `./scripts/install.sh --host dsh`, then quit and reopen DSH | click the pet, the microphone button, or `/live` |
 | [Browser](docs/get-started/hosts/web.md) | none | `amphionlive`, then start a conversation on the page |
+| [Desktop for macOS](docs/get-started/hosts/desktop.md) | Build the app and [configure a voice connection](docs/get-started/hosts/desktop.md#start-a-voice-session) | **Start voice**, then **Disconnect** |
 
 In an agent, speak once voice is on: the voice model answers, and real work becomes a task for that agent in the same
 conversation. The plugins use the ChatGPT voice login until you choose another voice model: add `--voice amphionlive-1` when
@@ -205,6 +217,12 @@ amphionlive                              # opens Local setup in your browser (--
 ```
 
 ## Models
+
+**[AmphionLive-VoiceControl-9B][voicecontrol-9b]** turns streaming speech into on-screen replies and tool calls for
+[AmphionLive Desktop](docs/get-started/hosts/desktop.md). The [native CUDA server](model_serving/voice_control/README.md)
+downloads the merged BF16 model and its audio encoder from Hugging Face on first use. VoiceControl produces no speech.
+
+### AmphionLive-1.0 speech models
 
 | Model | Colab | Base text LLM | NVIDIA GPU peak VRAM (BF16 / NF4 Talker) | Mac bundle and peak MLX memory | Best for |
 | --- | --- | --- | --- | --- | --- |
@@ -228,14 +246,15 @@ add your own speech model, see [adding a model](docs/models/README.md) and [voic
 
 The repository holds both halves:
 
-- **The harness** ([`harness/`](harness/)): the plugin that loads into your coding agent, the Rust audio engine, the browser client and the setup page. Its core is independent of the agent and the voice model.
-- **Model serving** ([`model_serving/`](model_serving/)): the server for AmphionLive-1.0, which you run on your own GPU. Your computer needs no GPU; it reaches the server through an [SSH tunnel](model_serving/README.md#5-the-ssh-tunnel).
+- **The harness** ([`harness/`](harness/)) includes the coding agent plugins, Rust audio engine, browser client, setup page and macOS app.
+- **Model serving** ([`model_serving/`](model_serving/)) includes servers for AmphionLive-1.0 and [AmphionLive-VoiceControl-9B](model_serving/voice_control/README.md). You can run inference on a remote GPU over an [SSH tunnel](model_serving/README.md#5-the-ssh-tunnel).
 
 | Part | Runs on | Needs |
 | --- | --- | --- |
 | Your coding agent (Claude Code, Codex CLI, Pi or DSH) | Your computer | The agent, with its own model and account |
 | AmphionLive plugin and audio engine | Your computer: Linux x64 or macOS arm64 (Windows: WSL 2) | Node.js 22.19+ and pnpm; Rust to build the audio engine |
 | Browser client and setup page | Your computer | Node.js and a browser |
+| [Desktop voice control](docs/architecture/desktop.md) | Your Mac | macOS 14+, Node.js 22.19+ for Web controls, and a VoiceControl server or [hosted adapter](model_serving/voice_control/HOSTED.md) for live sessions |
 | AmphionLive-1.0 server | GPU server, reached over an [SSH tunnel](model_serving/README.md#5-the-ssh-tunnel) | Linux, an NVIDIA GPU accessible to PyTorch, and [enough free VRAM for the chosen settings](model_serving/README.md#choose-settings-for-your-gpu) |
 | Cloud realtime API (optional) | The provider's servers | An account and API key with that provider |
 
@@ -287,6 +306,7 @@ own license. The Google Sans and Barlow wordmark fonts use the SIL Open Font Lic
 [report-link]: https://arxiv.org/abs/2612.13684
 [report-shield]: https://img.shields.io/badge/arXiv-Tech%20Report-B31B1B?style=flat-square&labelColor=000000&logo=arxiv&logoColor=white
 [model-9b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-9B
+[voicecontrol-9b]: https://huggingface.co/AmphionLive/AmphionLive-VoiceControl-9B
 [model-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B
 [model-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B
 [model-0.6b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-0.6B

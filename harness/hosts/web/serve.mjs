@@ -74,6 +74,13 @@ function option(name, fallback) {
 }
 
 const port = Number(option('--port', process.env.PORT ?? '8790'));
+// Desktop uses the standard web host. Send its launch link only down its
+// private pipe and exit on EOF, including if the desktop parent crashes.
+const desktopParent = process.argv.includes('--desktop-portal');
+if (desktopParent) {
+  if (process.stdout.isTTY || process.stdin.isTTY || !process.argv.includes('--no-open')) process.exit(2);
+  process.stdin.on('end', () => process.exit(0)).resume();
+}
 const promptProfile = option('--prompt-profile', 'auto');
 if (!PROMPT_PROFILES.includes(promptProfile)) {
   console.error('--prompt-profile must be one of ' + PROMPT_PROFILES.join(', '));
@@ -252,6 +259,7 @@ function openBrowser(url, done = () => {}) {
 // Another program there: say so instead of a stack trace.
 server.on('error', error => {
   if (error.code !== 'EADDRINUSE') throw error;
+  if (desktopParent) process.exit(1);
   void portTaken();
 });
 
@@ -274,6 +282,10 @@ async function portTaken() {
 server.listen(port, '127.0.0.1', async () => {
   const at = server.address().port;
   const controlUrl = `http://localhost:${at}/app/#control=${control.token}`;
+  if (desktopParent) {
+    process.stdout.write(JSON.stringify({port: at, control: control.token}) + '\n');
+    return;
+  }
   const model = await pageModel();
   console.log(`AmphionLive web client: http://localhost:${at}/app/  (model ${maskUrl(model.url)}${model.key ? ', with its key' : ''})\n` +
     `${ZH ? '本机配置（仅本次启动有效，请勿分享）' : 'Local setup (this launch only, keep it private)'}: ${controlUrl}`);

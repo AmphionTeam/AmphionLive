@@ -23,25 +23,30 @@
 AmphionLive 是 [Amphion][amphion-link]（开源音频、音乐与语音生成工具包）的一部分。
 -->
 
-你可以打开下方视频的声音，听听演示中的对话。
-
-
-
-https://github.com/user-attachments/assets/874987d0-acb4-4946-89c9-64e7b83bfd75
-
-
 </div>
 
+<!--
 AmphionLive 是一套开源的全双工语音智能体方案：
 
 - **研究者**可以拿到 AmphionLive-1.0：0.6B 到 9B 的全双工语音模型，以及训练它们的 5.58 万小时数据集 EmiliaDuplex。
 - **开发者**可以给已经在用的编程智能体加上语音：Claude Code、Codex CLI、[Pi][pi-link]（终端编程智能体）和 [DSH](docs/get-started/hosts/dsh.md)（DeepSeek Harness，桌面编程智能体）。智能体干活时你可以一直说话、随时打断，做完后听到一句话的总结。
 
+-->
+
 ## 动态
 
+- **2026-12-16** 受 SkyDive 和 [OpenSkydive](https://github.com/obangw/OpenSkydive) 等开源电脑操作智能体的启发，我们开发了 [AmphionLive-VoiceControl-9B][voicecontrol-9b] 和 [macOS 研究演示](docs/get-started/hosts/desktop.md)，展示如何用 AmphionLive 全双工模型语音操控电脑。演示中，从说完指令到电脑开始执行，实测最快只需 **0.7 秒**。
 - **2026-12-09** 我们的 [AmphionLive 技术报告][report-link]已在 arXiv 发布。报告介绍了 EmiliaDuplex 数据集、全双工模型的训练与评测，以及语音智能体如何在对话过程中将任务交给后端智能体。
   我们也改进了[在线演示][live-link]的体验。编程智能体在构建时，你会听到模型更频繁地汇报进度，现在也可以在**普通通话**中查看编程界面。
 - **2026-12** AmphionLive-1.0 在 Hugging Face 发布，共四个尺寸：[9B][model-9b]、[4B][model-4b]、[1.7B][model-1.7b]、[0.6B][model-0.6b]。
+
+<div align="center">
+
+你可以打开下方视频的声音，听听演示中的对话。
+
+https://github.com/user-attachments/assets/874987d0-acb4-4946-89c9-64e7b83bfd75
+
+</div>
 
 ## 亮点
 
@@ -80,6 +85,11 @@ AmphionLive 是一套开源的全双工语音智能体方案：
 
 ## 快速开始
 
+**[Desktop 桌面端](docs/get-started/hosts/desktop.md)** 提供 macOS 源码预览版。
+试着说“切换到 YouTube 标签页”或“打开应用程序文件夹”，回复会显示在悬浮球上方。
+[桌面端架构图解](docs/architecture/desktop.md)介绍了 AmphionLive-VoiceControl-9B 如何调用 Mac 本机工具，
+以及何时会请求共享屏幕。网页端和智能体插件的安装步骤如下。
+
 **1. 安装**：Linux x64 或 macOS arm64（Windows 用户可在启用 WSLg 的 WSL 2 中使用终端智能体），Node.js 22.19+ 或 24+。
 
 ```bash
@@ -90,7 +100,7 @@ export PATH="$HOME/.local/bin:$PATH"     # 让当前 shell 找到 amphionlive �
 
 - **只装一个智能体：** `./scripts/install.sh --host pi|claude|codex|dsh|web`
 - **国内网络：** `./scripts/install.sh --mirror cn`，镜像说明见 [mirrors.md](docs/get-started/mirrors.md)
-- **各智能体指南：** [Claude Code](docs/get-started/hosts/claude-code.md) · [Codex CLI](docs/get-started/hosts/codex-cli.md) · [Pi](docs/get-started/hosts/pi.md) · [DSH](docs/get-started/hosts/dsh.md) · [浏览器](docs/get-started/hosts/web.md) · [功能对照](docs/user-guide/features.md)
+- **各客户端指南：** [Claude Code](docs/get-started/hosts/claude-code.md) · [Codex CLI](docs/get-started/hosts/codex-cli.md) · [Pi](docs/get-started/hosts/pi.md) · [DSH](docs/get-started/hosts/dsh.md) · [浏览器](docs/get-started/hosts/web.md) · [桌面端](docs/get-started/hosts/desktop.md) · [功能对照](docs/user-guide/features.md)
 
 <details>
 <summary><b>或者让编程智能体安装</b></summary>
@@ -160,7 +170,7 @@ Claude Code 可以用你的 Claude 订阅或 Anthropic API key，Codex CLI 可�
 Pi 在 `/login` 中选择支持的订阅或填写服务商的 API key，DSH 在「设置 → 模型」中配置服务商。委派任务的用量计入所选套餐或 API 账户。
 只在浏览器里做语音问答可以跳过这一步。[各客户端的后端配置步骤](docs/get-started/install.md#configure-your-coding-agent)
 
-**4. 开始对话**：直接在编程智能体里，或在浏览器中。
+**4. 开始对话**，可使用编程智能体、浏览器或桌面端。
 
 | 在哪里 | 一次性设置（在仓库目录中） | 开始 / 结束语音 |
 | --- | --- | --- |
@@ -169,6 +179,7 @@ Pi 在 `/login` 中选择支持的订阅或填写服务商的 API key，DSH 在�
 | [Codex CLI](docs/get-started/hosts/codex-cli.md) | `./scripts/install.sh --host codex`，然后运行 `amphionlive-codex doctor --test` 并信任它列出的 hooks | `$live` |
 | [DeepSeek Harness (DSH)](docs/get-started/hosts/dsh.md) | `./scripts/install.sh --host dsh`，然后完全退出并重新打开 DSH | 点击桌宠、麦克风按钮，或 `/live` |
 | [浏览器](docs/get-started/hosts/web.md) | 无需设置 | 运行 `amphionlive`，在页面上开始对话 |
+| [macOS 桌面端](docs/get-started/hosts/desktop.md) | 构建应用并[配置语音连接](docs/get-started/hosts/desktop.md#start-a-voice-session) | 点击「开始语音」，结束时点击「断开连接」 |
 
 在智能体里打开语音后直接说话：语音模型负责回答，真正的工作会作为任务交给同一对话里的智能体。插件默认使用 ChatGPT
 语音登录；要换成其他语音模型，可在安装时加 `--voice amphionlive-1`，或在 `/live setup`、`amphionlive` 页面（**本机配置**）
@@ -179,6 +190,12 @@ amphionlive                              # 在浏览器中打开本机配置（�
 ```
 
 ## 模型
+
+**[AmphionLive-VoiceControl-9B][voicecontrol-9b]** 接收流式语音，输出屏幕文字和工具调用，可用于
+[AmphionLive 桌面端](docs/get-started/hosts/desktop.md)。[原生 CUDA 服务](model_serving/voice_control/README.md)
+首次运行时会从 Hugging Face 下载已合并的 BF16 模型和音频编码器。VoiceControl 不合成语音。
+
+### AmphionLive-1.0 语音模型
 
 四个尺寸均支持多语言。页首的 **Colab** 笔记本会从本仓库的固定版本获取原生推理代码和示例音频。运行全部单元格即可试听示例。要生成自己的离线对话，可以在第 4 步录制或上传最长 30 秒的语音，句间留出回答的时间。生成的立体声 WAV 左声道是你的声音，右声道是 AmphionLive 的回答。
 
@@ -201,14 +218,15 @@ Realtime 已实现，尚未经真实服务验证；其他兼容 Realtime 协议�
 
 仓库包含两个部分：
 
-- **交互框架**（[`harness/`](harness/)）：加载到编程智能体里的插件、Rust 音频引擎、浏览器客户端和本机配置页。会话核心独立于智能体和语音模型。
-- **模型服务**（[`model_serving/`](model_serving/)）：AmphionLive-1.0 的服务端，运行在你自己的 GPU 上。你的电脑不需要 GPU，通过 [SSH 隧道](model_serving/README.md#5-the-ssh-tunnel)连到模型服务。
+- **交互框架**（[`harness/`](harness/)）包含编程智能体插件、Rust 音频引擎、浏览器客户端、本机配置页和 macOS 应用。
+- **模型服务**（[`model_serving/`](model_serving/)）支持 AmphionLive-1.0 和 [AmphionLive-VoiceControl-9B](model_serving/voice_control/README.md)。可以通过 [SSH 隧道](model_serving/README.md#5-the-ssh-tunnel)连接远程 GPU 进行推理。
 
 | 组件 | 运行位置 | 需要 |
 | --- | --- | --- |
 | 编程智能体（Claude Code、Codex CLI、Pi 或 DSH） | 你的电脑 | 智能体本身，以及它自己的模型和账号 |
 | AmphionLive 插件和音频引擎 | 你的电脑：Linux x64 或 macOS arm64（Windows 用 WSL 2） | Node.js 22.19+、pnpm；构建音频引擎需要 Rust |
 | 浏览器客户端和本机配置页 | 你的电脑 | Node.js 和浏览器 |
+| [桌面端语音控制](docs/architecture/desktop.md) | 你的 Mac | macOS 14+，网页控制台需要 Node.js 22.19+，实时对话需要 VoiceControl 服务或[托管模型适配器](model_serving/voice_control/HOSTED.md) |
 | AmphionLive-1.0 服务 | GPU 服务器，通过 [SSH 隧道](model_serving/README.md#5-the-ssh-tunnel)连接 | Linux，一张 PyTorch 能识别的 NVIDIA GPU，按[所选配置](model_serving/README.md#choose-settings-for-your-gpu)预留空闲显存 |
 | 云端 Realtime 接口（可选） | 服务商的服务器 | 该服务商的账号和 API Key |
 
@@ -261,6 +279,7 @@ AmphionLive 的代码和模型权重采用 [Apache License 2.0](LICENSE)。各�
 [report-link]: https://arxiv.org/abs/2612.13684
 [report-shield]: https://img.shields.io/badge/arXiv-Tech%20Report-B31B1B?style=flat-square&labelColor=000000&logo=arxiv&logoColor=white
 [model-9b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-9B
+[voicecontrol-9b]: https://huggingface.co/AmphionLive/AmphionLive-VoiceControl-9B
 [model-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B
 [model-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B
 [model-0.6b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-0.6B

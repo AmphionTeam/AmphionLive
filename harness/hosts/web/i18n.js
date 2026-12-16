@@ -91,7 +91,7 @@ export function translatePage(t, root = document) {
  * The header's "Language" menu: the button opens a list with one item per language, the current one checked.
  * Escape, a click outside or a choice closes it; arrow keys move between the items.
  */
-export function mountLanguageMenu(button, list, {beforeSwitch} = {}) {
+export function mountLanguageMenu(button, list, {beforeSwitch, onSwitch} = {}) {
   const close = (focus = false) => {
     list.hidden = true;
     button.setAttribute('aria-expanded', 'false');
@@ -104,9 +104,10 @@ export function mountLanguageMenu(button, list, {beforeSwitch} = {}) {
     item.setAttribute('role', 'menuitemradio');
     item.setAttribute('aria-checked', String(lang === language));
     item.textContent = LANGUAGE_NAMES[lang];
-    item.addEventListener('click', () => {
+    item.addEventListener('click', async () => {
       close(true);
       if (lang === language || beforeSwitch?.() === false) return;
+      if (onSwitch) await onSwitch(lang);
       chooseLanguage(lang);
     });
     return item;

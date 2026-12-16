@@ -133,16 +133,19 @@ A scene changes at once: the assistant says so, then the call goes on in that sc
 service call picks up as the store; the call's clock and captions carry on). Delegation applies to the next
 conversation.
 
-The page is in English or Chinese. It opens in English, whatever the browser's languages;
-**Language** at the top right switches it and is remembered in this browser. The
+The page defaults to English. Opening **Web controls** from
+[Desktop for macOS](desktop.md) uses the orb's language. The **Language** menu
+at the top right saves your choice in the browser. In the local portal, the
+idle orb also picks up this choice. The
 model's prompt always follows the interface language, and so do the demo pages. Switching
 reloads the page, so it is unavailable during a call. Product and host names (AmphionLive,
 Pi, Claude Code, Codex CLI, DSH) are never translated.
 
-Under **Scenes**, a source checkout includes **fourhz.ai**,
+Under **Scenes**, a source checkout includes **Web browsing** (4Hz),
 **Robot Yard**, **Voice Cloning** and **Blank project**. You can preview all four as soon as the page starts.
 With an AmphionLive model server, you can use voice to open, read and search the browsing scene's
-32 pages of product information, pricing and API documentation, or play Robot Yard. On Voice Cloning, ask for one of
+32 pages of product information, pricing and API documentation. Try “Scroll down”,
+“Scroll up” and “Go back” in the preview. You can also play Robot Yard. On Voice Cloning, ask for one of
 its voices by name or by its place on the list ("use President A's voice", "the first one"): the call speaks in
 it from the next reply, and "go back to your own voice" returns to the default. The blank project is a
 working copy in `~/AmphionLive/blank`, made from the starter the first time it is shown: with Delegation
@@ -259,11 +262,13 @@ plugins and their interface language are; the model server and the hosts' voice 
 | --- | --- |
 | Host plugins | Detects Pi, Claude Code, DSH and Codex CLI (on `PATH`, version) and whether AmphionLive is installed and loaded in each, with its version. Only one host is the agent backend at a time: the radio on a set-up host makes it the active one (Launch does too), and the header shows that one. **Set up** on a row holds every way to install into that host: the one-click install where it is offered, and from source, as a prompt to paste into a coding agent or as the commands to run yourself. A row opens to its details: the program, where AmphionLive loads from, the model its coding agent runs on and where that is set, and the voice front end. For Pi, **Launch** opens it in a new terminal window in a folder with voice already on (`AMPHIONLIVE_AUTOSTART=start`); **Sign in & launch** signs the computer in to the AmphionLive account first (`/live login`, see [Pi](pi.md#signing-in-to-an-amphionlive-account)) |
 | Model server | Probes `GET /healthz` of the model server `serve.mjs` forwards to and of the configured `frontend.websocketUrl`: ready, model not ready (503), needs a key (401) or unreachable, with the round-trip time. The ChatGPT voice login and cloud Realtime APIs are not probed |
+| AmphionLive Desktop | Under **Audio front end → Local setup**, [register the desktop voice connection](desktop.md#start-a-voice-session) or [practice offline in Web browsing](desktop.md#practice-offline). The Mac app uses its own connection and key, separate from the browser's model server. |
 | Interface language | Under **Configure hosts on this computer** (Backend): the top-level `language` of the user config, the interface language of Pi, Claude Code, Codex CLI and the DSH pet (**Follow the system** removes the key) |
 
 ### One config for every host
 
-Settings are written to the user config, `~/.config/amphionlive/config.json` (or the file
+Desktop keeps its [connection and language](desktop.md#where-files-go) beside the
+user config. Plugin settings are written to `~/.config/amphionlive/config.json` (or the file
 `AMPHIONLIVE_CONFIG` names in the environment `serve.mjs` starts with). Pi, Claude Code,
 Codex CLI and DSH read it at each voice start
 ([lookup order](../../reference/configuration.md#config-files-and-lookup-order)), so a

@@ -1,0 +1,6 @@
+[submodule "desktop-OpenSkydive"]
+	path = harness/hosts/desktop/ThirdParty/OpenSkydive
+	url = https://github.com/obangw/OpenSkydive.git
+[submodule "desktop-freefall"]
+	path = harness/hosts/desktop/ThirdParty/freefall
+	url = https://github.com/walidboulanouar/freefall.git
