@@ -4,7 +4,7 @@ import {sceneGuide, SCENE_GUIDES} from '../harness/hosts/web/scene-picker.js';
 
 it('provides the localized tips for every scene offered by the FourHz picker', () => {
   const ids = ['normal', ...STARTER_SCENES, 'order', 'about'];
-  const englishTipCounts = {normal: 11, fourhz: 12, 'robot-yard': 4, 'voice-cloning': 7, blank: 7, order: 5, about: 4};
+  const englishTipCounts = {normal: 11, fourhz: 13, 'robot-yard': 4, 'voice-cloning': 7, blank: 7, order: 5, about: 4};
   const chineseTipCounts = {...englishTipCounts, 'robot-yard': 2};
   expect(Object.keys(SCENE_GUIDES).sort()).toEqual(ids.sort());
   for (const id of ids) {
@@ -16,6 +16,11 @@ it('provides the localized tips for every scene offered by the FourHz picker', (
     expect(zh.tips).toHaveLength(chineseTipCounts[id]);
     for (const tip of zh.tips) expect(tip).toMatch(/\p{Script=Han}/u);
   }
+});
+
+it('shows all four browsing controls after the first page suggestion', () => {
+  expect(sceneGuide('fourhz', 'en').tips.slice(1, 5)).toEqual(['Scroll down.', 'Scroll up.', 'Go back.', 'Go forward.']);
+  expect(sceneGuide('fourhz', 'zh').tips.slice(1, 5)).toEqual(['向下滚动。', '向上滚动。', '返回上一页。', '前进一页。']);
 });
 
 it('keeps the general call openers before the rotating tips and optional coding tips', () => {

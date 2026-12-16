@@ -140,6 +140,31 @@ tool call, including transport. The probe uses 400 ms of initial silence
 and 133 trailing 20 ms packets. The identity score counts replies naming
 AmphionLive without calling tools and is separate from command accuracy.
 
+### Reference results
+
+We replayed the same 78 turns on one A100 80 GB with the merged BF16 model.
+The original role is the default. The third row repeats it after installing
+the public weights and encoder in a new Python environment.
+
+| VoiceControl setting | Single commands | In conversation | Negated closes with no action | Introduced itself as AmphionLive | Median / p90 time to a correct call |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original | 52/56 | 10/10 | 4/4 | 0/8 | 811 / 907 ms |
+| `--identity amphionlive` | 48/56 | 10/10 | 4/4 | 8/8 | 829 / 1,026 ms |
+| Original, fresh environment | 52/56 | 10/10 | 4/4 | 0/8 | 811 / 891 ms |
+
+With the original role, all six voices chose GitHub for “Open GitHub”.
+Daniel's call arrived in 728 ms in the first run. Across the 66 commands,
+the four misses were “Open Issues” twice, “Go back” and “Scroll up”.
+Four of the eight identity questions triggered a tool request. The
+optional identity avoided those requests in this run.
+
+These are model routing results. No browser ran during this replay. Time for
+approval, execution and page loading is extra. The four negative examples
+cover only two phrasings. A longer pause or background speech can still
+trigger unintended actions. Keep Manual approval on in a live session.
+Synthetic voices can change between macOS versions. The input digest was
+`07f42c017dbee1944e9522154ff58d980f0f3b61ef2bb0fc28aaf5e998dd65d5`.
+
 ## Link selection
 
 `make test` also builds `.build/LinkProbe`. Supply one JSON object per line with

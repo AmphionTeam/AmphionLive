@@ -1,11 +1,36 @@
 # AmphionLive Desktop for macOS
 
-Use the floating orb to control your Mac by voice and read replies on screen.
+Say **“Open GitHub”** to the blue orb. Review the website and choose **Allow once**.
+Desktop opens the site in Chrome. You can keep talking while it works and read
+replies above the orb.
 
-Start with [offline practice](#practice-offline) or [connect a voice model](#start-a-voice-session)
-to control an existing Chrome window and other Mac apps. For diagrams and the
-difference between local tools and screen sharing, see
-[How AmphionLive Desktop controls a Mac](../../architecture/desktop.md).
+Start with [offline practice](#practice-offline) to try the interface, or
+[connect a voice model](#start-a-voice-session) to control your Mac.
+Only Chrome has been tested end to end. Keep **Manual approval** on while
+you learn what the model hears.
+
+## What do I need?
+
+The demo uses [AmphionLive-VoiceControl-9B](https://huggingface.co/AmphionLive/AmphionLive-VoiceControl-9B)
+for speech. It picks a tool for the app in front. Your Mac already knows how to
+open a URL, find a tab or scroll, so those commands need no screenshot.
+A question about what is on screen needs an extra step.
+
+```mermaid
+flowchart TD
+    V["VoiceControl-9B hears your request"]
+    V -->|"Open GitHub"| A["Mac checks the website and approval"]
+    A --> B["Chrome opens GitHub"]
+    V -->|"Which headphones cost less?"| C{"Share the screen for this task?"}
+    C -->|Yes| D["Qwen3-VL-4B reads the visible prices"]
+    D --> E["Read the answer in Screen result"]
+    C -->|No| F["Stop without sending an image"]
+```
+
+For the Chrome walkthrough, set up only the voice model and **App control**.
+For [visual tasks](#optional-visual-tasks), the demo also connects to
+Qwen3-VL-4B-Instruct. See [how Desktop chooses a tool](../../architecture/desktop.md)
+for the model design, supported actions and data flow.
 
 ## Install
 
@@ -15,6 +40,8 @@ If you have a local disk image, open **AmphionLive.dmg** and drag **AmphionLive*
 permissions. Opening the app on a read-only image shows the install guide.
 Local builds use an ad hoc signature. Rebuilding or moving an app can require
 a fresh approval.
+
+<p align="center"><img src="../../assets/desktop/install.png" width="338" alt="AmphionLive installation guide with a draggable app icon and Applications folder"></p>
 
 Launching another copy of Desktop brings the running orb forward without
 restarting voice. Quit the old version with its power button before switching
@@ -42,9 +69,11 @@ AmphionLive Desktop**. Keep the private setup link on this Mac. Quitting
 Desktop stops the portal it launched.
 
 Choose **Practice offline in Web browsing**. In the 4Hz preview, try
-**Open pricing**, **Scroll down**, **Scroll up** and **Go back**. These
+**Open pricing**, **Scroll down**, **Scroll up**, **Go back** and **Go forward**. These
 buttons exercise the preview without a voice model, microphone, screenshot
 or control of your other windows. Return to the orb for live control.
+
+<p align="center"><img src="../../assets/desktop/practice-controls.png" width="490" alt="Offline Web browsing practice with controls for pricing, scrolling and going back"></p>
 
 ### Set up app control
 
@@ -54,6 +83,8 @@ request and shows a floating guide. On macOS 27.3, **Open Settings** goes to
 **AmphionLive** under **Recently Requested**. If it is missing, click **Choose App…**
 and drag the app icon from the guide into the file picker. **Show in Finder**
 reveals the running copy. On older systems, use the app list named in the guide.
+
+<p align="center"><img src="../../assets/desktop/control-en.png" width="338" alt="App control guide showing the installed app, Open Settings and Show in Finder"></p>
 
 Review the scope in macOS before approving. [Apple describes app-specific access](https://support.apple.com/en-us/149699).
 Some system-wide shortcuts can be unavailable with limited access. The guide
@@ -102,33 +133,40 @@ uses a smaller, fixed tool list.
    replies and errors. Use **Text only** to test commands with the microphone
    off. Click **Disconnect** to end the session.
 
+<p align="center"><img src="../../assets/desktop/web-connection.png" width="570" alt="Web controls for choosing the Desktop voice model, API endpoint and connection key"></p>
+
 The orb and local Web portal share the Desktop connection and language.
 Opening **Web controls** uses the orb's language. A language change in the
 local portal reaches the idle orb. Changes made during a session apply after
 disconnecting. Approval mode, microphone use and screen sharing stay under
 your control in Desktop.
 
-### Try Chrome and Finder
+### Try Chrome
 
-Use VoiceControl with an existing Chrome profile. Start in a separate test
-window with a YouTube tab open. Give Desktop [app control](#set-up-app-control)
-for Chrome and Finder. Wait for each result unless testing consecutive requests.
+Start in a separate Chrome window with a YouTube tab open. Grant
+[app control](#set-up-app-control) for Chrome. Keep the page visible and
+check what changes after each step.
 
-1. Say “Who are you?” to check that a text reply appears above the orb.
-2. Say “Open Chrome”, then “Search GitHub for Amphion”. Once results are visible,
-   try “Open the first link”, “Scroll down once” and “Go back”.
-3. Say “Switch to the YouTube tab”. With video results in view, say “Click on
-   the first video”. Once the player is visible, try “Pause the video” and
-   “Play the video”.
-4. Say “Open GitHub. And open YouTube.” Start the second request while the
-   first is opening or waiting for approval. Check that both sites open.
-5. Say “Open Finder”, then “Open the Applications folder” and “Switch to
-   list view”. If Finder already has a window, Desktop uses it for the folder.
+| Say | Look for |
+| --- | --- |
+| “Open GitHub” | A new GitHub tab opens. |
+| “Search GitHub for Amphion” | Search results appear. Wait for them to load. |
+| “Open the first link” | The first visible content result opens. |
+| “Scroll down once”, then “Go back” | The page moves, then the search results return. |
+| “Switch to the YouTube tab” | Chrome selects an existing tab. |
+| “Click on the first video”, then “Pause the video” and “Play the video” | With video results in view, the player opens. Check playback after each request. |
 
-Check the app after each request. A dispatch receipt only confirms the
-request was sent.
+To try two requests in a row, say **“Open GitHub”** and then **“Open YouTube”**
+while the first is waiting for approval. Review both destinations. The second
+request should stay queued until the first is handled.
 
 ### Approval modes
+
+| Start with Manual approval | Review the next request |
+| :---: | :---: |
+| <img src="../../assets/desktop/setup-en.png" width="309" alt="Blue orb with Start voice, Web controls and Manual approval selected"> | <img src="../../assets/desktop/queued-sites.png" width="309" alt="Review a GitHub website request with another request queued and Stop available"> |
+
+
 
 | Mode | Native actions | After you approve screen sharing for a task |
 | --- | --- | --- |
@@ -209,6 +247,22 @@ lead to different destinations, say a longer phrase.
 Unfamiliar domains, sensitive-looking searches and cross-site links
 require review. Unsupported or ambiguous targets can be blocked. macOS still
 controls access to each app.
+
+### Customize the prompt
+
+If the model chooses the wrong action, first repeat the command in **Text only**
+with the same app in front. Check the available [tools for that app](../../../harness/hosts/desktop/Sources/DesktopTools.swift).
+A prompt can help the model choose an existing tool. Adding a new capability
+also requires a tool definition and an executor on the Mac.
+
+On the GPU host, edit the English or Chinese entry of `DESKTOP_PROMPT` in
+[`runtime.py`](../../../model_serving/voice_control/runtime.py). For example, if
+“go back” is confused with scrolling, try adding “Use browser_navigation with
+direction back to return to the previous page.” Restart the native server
+with `--desktop-prompt --fast-start` and rerun the
+[spoken comparison](../../../harness/hosts/desktop/Tests/README.md#replay-the-desktop-comparison)
+before trying live actions. Check both the command you changed and unrelated
+commands. Prompt changes can affect either.
 
 ### Finding tabs and videos
 
@@ -301,6 +355,10 @@ Click a long reply to read more. A visual answer opens separately under
 **Screen result**. The voice model receives only a dispatch receipt. Desktop
 hides the corresponding narration to avoid replacing the answer with a guess.
 Review requests and blocked actions reopen the panel.
+
+| On-screen reply | Action in progress |
+| :---: | :---: |
+| <img src="../../assets/desktop/compact.png" width="325" alt="A short text reply next to the blue orb"> | <img src="../../assets/desktop/compact-working.png" width="325" alt="Working status and Stop beside the orb during an action"> |
 Check the target app to confirm an action succeeded.
 
 ## Where files go

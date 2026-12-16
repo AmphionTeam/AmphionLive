@@ -145,7 +145,8 @@ Under **Scenes**, a source checkout includes **Web browsing** (4Hz),
 **Robot Yard**, **Voice Cloning** and **Blank project**. You can preview all four as soon as the page starts.
 With an AmphionLive model server, you can use voice to open, read and search the browsing scene's
 32 pages of product information, pricing and API documentation. Try “Scroll down”,
-“Scroll up” and “Go back” in the preview. You can also play Robot Yard. On Voice Cloning, ask for one of
+“Scroll up”, “Go back” and “Go forward” in the preview. History stays inside
+the browsing scene. You can also play Robot Yard. On Voice Cloning, ask for one of
 its voices by name or by its place on the list ("use President A's voice", "the first one"): the call speaks in
 it from the next reply, and "go back to your own voice" returns to the default. The blank project is a
 working copy in `~/AmphionLive/blank`, made from the starter the first time it is shown: with Delegation

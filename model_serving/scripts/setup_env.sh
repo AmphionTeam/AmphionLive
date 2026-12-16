@@ -38,6 +38,14 @@ PY="$PREFIX/bin/python"
 "$PY" -m pip install -r requirements-nemo.txt -c constraints.txt
 
 if [[ "$voice_control" == 1 ]]; then
+  # Loading a checkpoint manifest alone leaves the encoder and VAD untested.
+  "$PY" - <<'PY'
+from nemo.collections.asr.models import ASRModel
+from nemo.collections.asr.modules import AudioToMelSpectrogramPreprocessor, ConformerEncoder
+from silero_vad import load_silero_vad
+
+load_silero_vad(onnx=True)
+PY
   "$PY" voice_control/server.py --download-only
   echo "VoiceControl ready. Set AMPHION_TOKEN and run $PY $ROOT/voice_control/server.py --desktop-prompt --fast-start"
   exit 0

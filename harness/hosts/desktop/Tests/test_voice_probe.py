@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from websockets.sync.server import serve
 
+import desktop_replay as replay
 import voice_probe as probe
 
 
@@ -22,6 +23,42 @@ PACKETS = 10
 
 def clip(row):
     return row, bytes(probe.PACKET * PACKETS), 0.12
+
+
+class DesktopReplay(unittest.TestCase):
+    def test_reference_plan(self):
+        plan = list(replay.sessions())
+        self.assertEqual(len(plan), 70)
+        rows = [case for _, _, batch in plan for case in batch]
+        self.assertEqual(len(rows), 78)
+        self.assertEqual(sum(name is not None for _, name, _ in rows), 66)
+        self.assertEqual(sum(text.startswith("Don't") for text, _, _ in rows), 4)
+        self.assertEqual(sum(len(batch) for _, _, batch in plan if len(batch) > 1), 10)
+
+    def test_score_requires_one_valid_call_with_the_requested_arguments(self):
+        call = {"name": "open_website", "arguments": {"site": "GitHub"}}
+        row = dict(expected=call["name"], arguments=call["arguments"], rejected=0, unacknowledged_calls=0)
+        self.assertTrue(replay.passed(dict(row, calls=[call])))
+        for calls in ([], [call, call], [{"name": "delegate"}],
+                      [{"name": "open_website", "arguments": {"site": "YouTube"}}]):
+            self.assertFalse(replay.passed(dict(row, calls=calls)))
+        self.assertFalse(replay.passed(dict(row, calls=[call], rejected=1)))
+        self.assertFalse(replay.passed(dict(row, calls=[call], unacknowledged_calls=1)))
+
+    def test_no_action_and_identity_scores_are_separate(self):
+        row = dict(expected=None, condition="fresh", rejected=0, unacknowledged_calls=0, calls=[],
+                   names_amphionlive=False, request="Don't close this tab.")
+        self.assertTrue(replay.passed(row))
+        self.assertFalse(replay.passed(dict(row, calls=[{"name": "close_tab"}])))
+        who = dict(row, request="Who are you?")
+        self.assertFalse(replay.passed(who))
+        self.assertTrue(replay.passed(dict(who, names_amphionlive=True)))
+        delegated = dict(who, names_amphionlive=True, calls=[{"name": "delegate"}])
+        self.assertFalse(replay.passed(delegated))
+        stats = replay.summary([dict(r, matched=replay.passed(r)) for r in (row, who, delegated)])
+        self.assertEqual(stats["negated_close"], [1, 1])
+        self.assertEqual(stats["identity_with_tool"], 1)
+        self.assertIsNone(stats["successful_call_ms"])
 
 
 class VoiceProbe(unittest.TestCase):

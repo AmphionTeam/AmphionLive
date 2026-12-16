@@ -5,7 +5,8 @@ window.FOURHZ_CONFIG = Object.freeze({"region":"global","portalBase":"/api","api
 if (window.parent !== window) {
   let sent;
   const announce = () => {
-    const page = location.pathname;
+    // Hosted previews add a private route prefix. Report only the site path.
+    const page = location.pathname.replace(/^\/demo-preview\/[^/]+\//, '/');
     if (page !== sent) parent.postMessage({type: 'amphion.preview.route', page}, '*');
     sent = page;
   };

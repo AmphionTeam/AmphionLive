@@ -1,18 +1,28 @@
 # How AmphionLive Desktop controls a Mac
 
-Desktop streams audio to a voice model and runs approved tools on the Mac.
+Say “Switch to the YouTube tab.” Chrome already knows the titles of your
+open tabs. All the voice model needs to do is choose **switch to tab** and
+supply **YouTube**. Your Mac can find the tab locally, check it and select it.
+The titles of the other tabs stay on your Mac.
 
-For installation, permissions and a walkthrough, see
-[Desktop for macOS](../get-started/hosts/desktop.md). This page follows the demo
-from a spoken request to the action you see on screen.
+Now ask “Which of these headphones costs less?” The answer depends on the
+prices on screen. Desktop can ask a vision model to compare them, with your
+permission. This distinction shapes the demo. Common commands take the short
+path, and you choose when to share the screen for a specific task.
+
+[Install the macOS app](../get-started/hosts/desktop.md) · [Start the voice server](../../model_serving/voice_control/README.md#start-the-server) · [Try Chrome](../get-started/hosts/desktop.md#try-chrome)
 
 ## Which model handles a request?
 
 **AmphionLive-VoiceControl-9B** takes microphone audio directly. It writes a
 reply, requests a named tool, or delegates a task that needs the screen. There
 is no external speech recognizer or transcript router in the native path.
-**Qwen3-VL-4B-Instruct** is the demo's optional vision model. Ordinary Chrome
-and Finder tools work with screen sharing off.
+**[Qwen3-VL-4B-Instruct](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct)**
+is the demo's optional vision backend. Connect it using an
+[image-capable Chat Completions endpoint](../get-started/hosts/desktop.md#optional-visual-tasks).
+It can read visible content, return an answer or propose the next action.
+The Swift app checks the target and permissions and performs the action.
+Only Chrome has been tested end to end. Other app profiles are experimental.
 
 ```mermaid
 flowchart TD
@@ -47,6 +57,38 @@ produce an incomplete call. **Working…** means a call has started. A
 `tool.result` with `done` can mean the Mac dispatched the action. To verify
 success, check the selected tab, page, player or folder.
 
+## Why the action can start before the reply
+
+[VoiceControl-9B](https://huggingface.co/AmphionLive/AmphionLive-VoiceControl-9B)
+shares the streaming encoder and 9B backbone of AmphionLive-1.0-9B. We
+started a separate Stage 3 run from the final Stage 2 checkpoint. We used
+[EmiliaDuplex-Compact](https://huggingface.co/datasets/AmphionLive/EmiliaDuplex-Compact)
+and additional paired dialogues. On turns with both a tool call and a reply,
+we put the call first. Text goes directly to the screen, so the model can
+write it at decoder speed and skip speech synthesis.
+
+```mermaid
+sequenceDiagram
+    participant U as You
+    participant V as VoiceControl
+    participant M as Mac
+    U->>V: Open GitHub
+    V->>M: Complete open_website call for GitHub
+    M->>M: Validate target and check approval
+    opt Manual approval
+        M-->>U: Open github.com?
+        U->>M: Allow once
+    end
+    M->>M: Send the browser request
+    M-->>V: Tool result
+    V-->>U: Short on-screen reply
+```
+
+In one [replay of “Open GitHub”](../../harness/hosts/desktop/Tests/README.md#replay-the-desktop-comparison),
+the complete call arrived about **0.7 seconds** after speech ended. A person
+reviewing the action, opening a browser and loading the page all add time.
+A visual task also waits for image transfer and a separate model response.
+
 ## From speech to an existing Chrome tab
 
 ```mermaid
@@ -80,7 +122,8 @@ through an SSH tunnel to a CUDA host. Desktop validates the server's model
 and tool list before starting the mic. It streams 20 ms packets of 16 kHz
 mono PCM. **Text only** sends silence and typed input.
 
-The desktop prompt identifies the assistant as AmphionLive. The server uses
+The default prompt keeps the original coding assistant role. Add
+`--identity amphionlive` for the optional introduction. The server uses
 Silero for voice activity and sends audio features directly to the Thinker.
 Each new generation needs recent speech, a typed message or an outstanding
 tool result. A result can elicit a text reply only. Desktop independently drops
@@ -147,5 +190,5 @@ status receipt. It receives neither the screenshot nor the visual answer.
 | Optional Freefall | [Freefall MCP](../get-started/hosts/desktop.md#optional-freefall-mcp) replaces the native provider with reviewed app launches and local stop only. Check Freefall's own screen and provider settings. |
 
 For validation, run the [offline checks and speech probes](../../harness/hosts/desktop/Tests/README.md).
-The probes measure model routing. Use the [live walkthrough](../get-started/hosts/desktop.md#try-chrome-and-finder)
-to verify the actual effects in Chrome and Finder.
+The probes measure model routing. Use the [live walkthrough](../get-started/hosts/desktop.md#try-chrome)
+to verify the actual effects in Chrome.

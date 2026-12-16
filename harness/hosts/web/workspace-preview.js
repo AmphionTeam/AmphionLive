@@ -212,7 +212,7 @@ export function demoVoiceInstructions(agent, delegating = true) {
     : [...workspace.voice];
   if (workspace.pages.length) lines.push(SITE_ANSWERS);
   if (workspace.name === 'fourhz' && workspace.pages.length)
-    lines.push('For scroll up or down use scroll on the current preview. For go back use go_back. Never delegate these commands or reopen the page.');
+    lines.push('Use scroll to move up or down the current preview. Use go_back or go_forward to move through preview history. Never delegate these commands or reopen the page.');
   if (workspace.kind === 'build') lines.push(BUILT_PAGE_TOOLS);
   return lines;
 }
@@ -252,7 +252,14 @@ const BROWSE_TOOLS = [
       required: ['direction'], additionalProperties: false}},
   {name: 'go_back', description: 'Go back to the previous page in this website preview.',
     parameters: {type: 'object', properties: {}, required: [], additionalProperties: false}},
+  {name: 'go_forward', description: 'Go forward to the next page after going back in this website preview.',
+    parameters: {type: 'object', properties: {}, required: [], additionalProperties: false}},
 ];
+
+export function isBrowsingTool(agent, name) {
+  const workspace = demoWorkspace(agent);
+  return workspace?.name === 'fourhz' && Boolean(workspace.pages.length) && BROWSE_TOOLS.some(t => t.name === name);
+}
 
 export function demoSessionTools(agent) {
   const workspace = demoWorkspace(agent);
@@ -433,7 +440,7 @@ export async function answerFromSite(agent, request, heard = '', showPage) {
  * words (the user's, and the short line the model says before a call, in the user's language); the model tends to
  * ask for English pages whatever the user speaks, so Chinese words pick the Chinese page.
  */
-export async function runDemoTool(agent, call, heard = '', frame = null, showPage, goBack) {
+export async function runDemoTool(agent, call, heard = '', frame = null, showPage, navigateHistory) {
   const workspace = demoWorkspace(agent);
   if (workspace?.game || workspace?.source === 'local' || workspace?.kind === 'build') {
     if (!workspace.tools.some(tool => tool.name === call?.name)) return null;
@@ -446,12 +453,14 @@ export async function runDemoTool(agent, call, heard = '', frame = null, showPag
     return callPage(frame, call);
   }
   if (!workspace?.pages.length) return null;
-  if (workspace.name === 'fourhz' && BROWSE_TOOLS.some(tool => tool.name === call?.name)) {
+  if (isBrowsingTool(agent, call?.name)) {
     const args = call.arguments ?? {};
     if (typeof args !== 'object' || Array.isArray(args)) return {error: 'invalid preview arguments'};
-    if (call.name === 'go_back') {
-      if (Object.keys(args).length) return {error: 'go_back takes no arguments'};
-      return goBack?.() ? {ok: true, back: true} : {error: 'no previous page in this preview'};
+    if (call.name === 'go_back' || call.name === 'go_forward') {
+      if (Object.keys(args).length) return {error: `${call.name} takes no arguments`};
+      const direction = call.name === 'go_back' ? 'back' : 'forward';
+      return navigateHistory?.(direction) ? {ok: true, [direction]: true}
+        : {error: direction === 'back' ? 'no previous page in this preview' : 'no next page in this preview'};
     }
     if (Object.keys(args).length !== 1 || !['up', 'down'].includes(args.direction)) return {error: 'expected up or down'};
     return callPage(frame, call);
@@ -698,6 +707,7 @@ export class WorkspacePreview {
       changed: new Map(), unseen: new Set(), file: undefined});
     // One bounded history per preview. Never traverse the outer browser's history.
     this.trail = [];
+    this.forwardTrail = [];
     if (workspace.name === 'fourhz' && workspace.pages?.length) {
       this.trackRoute = event => {
         if (event.source !== this.frame.contentWindow || event.data?.type !== 'amphion.preview.route') return;
@@ -734,6 +744,7 @@ export class WorkspacePreview {
     if (this.trackRoute) window.removeEventListener('message', this.trackRoute);
     this.trackRoute = undefined;
     this.trail = [];
+    this.forwardTrail = [];
     clearInterval(this.timer);
     this.timer = undefined;
     this.workspace = undefined;
@@ -842,8 +853,8 @@ export class WorkspacePreview {
   }
 
   /** Shows a page of the workspace (a path with optional ?lang= and #anchor) on the 页面 tab. */
-  goTo(page, back = false) {
-    if (this.workspace?.name === 'fourhz' && !back) this.remember(page);
+  goTo(page, fromHistory = false) {
+    if (this.workspace?.name === 'fourhz' && !fromHistory) this.remember(page);
     else this.page = page;
     this.showSources(false);
     this.loadPage();
@@ -857,6 +868,7 @@ export class WorkspacePreview {
       return url.pathname + url.hash;
     };
     if (route(this.page) !== route(page)) {
+      this.forwardTrail = [];
       this.trail.push(this.page);
       if (this.trail.length > 50) this.trail.shift();
       this.page = page;
@@ -864,9 +876,12 @@ export class WorkspacePreview {
     } else if (page.includes('?')) this.page = page;
   }
 
-  goBack() {
-    if (this.workspace?.name !== 'fourhz' || !this.trail?.length) return false;
-    this.goTo(this.trail.pop(), true);
+  navigateHistory(direction) {
+    if (this.workspace?.name !== 'fourhz' || !['back', 'forward'].includes(direction)) return false;
+    const [from, to] = direction === 'back' ? [this.trail, this.forwardTrail] : [this.forwardTrail, this.trail];
+    if (!from.length) return false;
+    to.push(this.page);
+    this.goTo(from.pop(), true);
     return true;
   }
 

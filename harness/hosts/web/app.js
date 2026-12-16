@@ -14,7 +14,7 @@ import {attachActivity, finishLocalTask, hasSummary, renderActivity} from './tas
 import {withUserTexts} from './paste-refs.js';
 import {icon, mountIcons} from './ui-icons.js';
 import {WorkspacePreview, answerFromSite, canAddWorkspaces, configureWorkspaces, demoAutoApproves, demoHasPageTools, demoIsGame, demoRank, demoReadOnly,
-  demoSessionTools, demoVoiceInstructions, demoWorkspace, demoWorkspaces, loadDemoWorkspaces, localWorkspaces, reloadDemoWorkspaces,
+  demoSessionTools, demoVoiceInstructions, demoWorkspace, demoWorkspaces, isBrowsingTool, loadDemoWorkspaces, localWorkspaces, reloadDemoWorkspaces,
   resolveCallPreview, runDemoTool, siteAnswerAlreadySpoken, siteCaption, workspaceRunsTools, workspacesNeedAccount} from './workspace-preview.js';
 import {MAX_SECONDS as CLONE_MAX_SECONDS, cloneWavUrl, forgetClone, loadClone, prepareSample, recordSample, saveClone}
   from './voice-clone.js';
@@ -1253,13 +1253,17 @@ function renderWorkspaceDetail(target = selectedTarget()) {
         selectPane(detail, 'preview', readyPreview);
         const result = await runDemoTool({workspace: 'fourhz'}, {name, arguments: args},
           language === 'zh-CN' ? '中文' : '', readyPreview.frame,
-          page => { readyPreview.goTo(page); return true; }, () => readyPreview.goBack());
-        if (result?.error) toast(desktopText(name === 'go_back' ? 'desktop.noBack' : 'desktop.noPractice'));
+          page => { readyPreview.goTo(page); return true; }, direction => readyPreview.navigateHistory(direction));
+        if (result?.error) {
+          const message = {go_back: 'desktop.noBack', go_forward: 'desktop.noForward'}[name];
+          toast(desktopText(message ?? 'desktop.noPractice'));
+        }
       };
       button(desktopText('desktop.pricing'), 'globe', () => practice('show_page', {page: '/billing/'}));
       for (const direction of ['down', 'up'])
         button(desktopText('desktop.' + direction), 'arrow-' + direction, () => practice('scroll', {direction}));
       button(desktopText('desktop.back'), 'chevron-left', () => practice('go_back', {}));
+      button(desktopText('desktop.forward'), 'chevron-right', () => practice('go_forward', {}));
     }
     if (workspace.source === 'local') {
       meta = shortPath(workspace.path);
@@ -1326,7 +1330,7 @@ function toolOrigin(name, plan) {
   if (['delegate', 'memory'].includes(name)) return tr('config.originContract');
   if (APP_TOOL_NAMES.has(name)) return tr('config.originApp');
   if (plan.service) return tr('config.originStore');
-  if (['show_page', 'read_page', 'search_site'].includes(name)) return tr('config.originSite');
+  if (PAGE_TOOL_NAMES.has(name) || isBrowsingTool(plan.target.agent, name)) return tr('config.originSite');
   return plan.target.kind === 'local' ? tr('config.originFolder') : tr('config.originGame');
 }
 
@@ -3844,7 +3848,7 @@ async function runClientTool(current, session, frame) {
     return;
   }
   const key = `${frame.name} ${JSON.stringify(frame.arguments ?? {})}`;
-  const browsing = ['scroll', 'go_back'].includes(frame.name) && demoWorkspace(current.agent)?.name === 'fourhz';
+  const browsing = isBrowsingTool(current.agent, frame.name);
   if (current.lastClientTool?.key === key && Date.now() - current.lastClientTool.at < 3000
       && !(browsing && current.lastSpokeAt > current.lastClientTool.at)) return;
   current.lastClientTool = {key, at: Date.now()};
@@ -3862,7 +3866,7 @@ async function runClientTool(current, session, frame) {
     preview.showSources(false);
   }
   const result = await runDemoTool(current.agent, frame, current.heard ?? '', browsing ? preview.frame : null, showPage,
-    () => current === call && session === current.session && preview.active && preview.goBack())
+    direction => current === call && session === current.session && preview.active && preview.navigateHistory(direction))
     .catch(error => ({error: error.message}));
   if (call !== current || current.session !== session) return;
   if (!result) {
