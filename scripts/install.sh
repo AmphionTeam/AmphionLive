@@ -1078,7 +1078,15 @@ if [[ "$VOICE" == codex ]]; then
       ok "a Codex CLI login file is present (${CODEX_HOME:-~/.codex}/auth.json; its contents are not read)"
       skip "ChatGPT sign-in (login file present)"
     else
-      todo "Sign in for voice: codex -c 'cli_auth_credentials_store=\"file\"' login (Pi: /login openai-codex inside Pi). Never share auth.json"
+      if has codex; then
+        todo "Sign in for voice: codex -c 'cli_auth_credentials_store=\"file\"' login (Pi: /login openai-codex inside Pi). Never share auth.json"
+      else
+        warn "the codex command is not installed; the ChatGPT voice login needs the Codex CLI"
+        todo "Sign in for voice: install the Codex CLI first (npm install -g @openai/codex), then run codex -c 'cli_auth_credentials_store=\"file\"' login (Pi: /login openai-codex inside Pi needs no Codex CLI). Never share auth.json"
+      fi
+      if selected dsh; then
+        todo "DSH: ChatGPT/Codex login is not needed if you prefer another voice model: open DSH Settings -> AmphionLive, the pet's Voice model menu, or run /live model to switch to hosted AmphionLive-1.0, Qwen, OpenAI Realtime or local AmphionLive-1.0"
+      fi
     fi
   fi
 else

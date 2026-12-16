@@ -106,7 +106,7 @@ https://github.com/AmphionTeam/AmphionLive
 为我正在用的客户端安装。如果无法判断，请让我从 Pi、Claude Code、
 Codex CLI、DSH 或浏览器中选择。优先使用已有的仓库副本，否则克隆仓库。
 按 docs/get-started/from-source.md 操作，先对所选客户端运行
-安装脚本的 --dry-run，再完成安装。需要 sudo 或修改 shell
+安装脚本的 --dry-run，再完成安装（国内网络请加 --mirror cn）。需要 sudo 或修改 shell
 启动配置时，先问我。
 
 如果要委派任务，请沿用我的编程智能体当前的模型和账号。如果还没配置，
@@ -114,6 +114,10 @@ Codex CLI、DSH 或浏览器中选择。优先使用已有的仓库副本，否�
 
 检查插件是否已加载，或浏览器页面能否打开。DSH 是桌面程序：请让我
 完全退出并重新打开 DSH，在它的插件页确认，不要去操作它的窗口。
+语音模型方面，如果在 DSH 中使用，可以引导我在「设置 → AmphionLive」、
+桌宠右键菜单或 /live model 中切换托管 AmphionLive-1.0、千问等模型；
+如果要用默认的 ChatGPT 语音登录，请先确认是否已安装 codex CLI
+（未安装需先 npm install -g @openai/codex）。
 需要我登录、批准 hook 或允许麦克风权限时，请说明怎么操作，然后告诉我
 如何开始第一次通话。
 ```

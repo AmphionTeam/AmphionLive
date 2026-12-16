@@ -136,6 +136,11 @@ Skip the coding agent setup for browser-only voice Q&A.
 Verify that the plugin loads or the browser client opens. DSH
 is a desktop app: ask me to quit and reopen it and check its
 Plugins page, rather than operating its window.
+For DSH voice setup, let me know I can switch voice models in
+DSH Settings -> AmphionLive, the pet's Voice model menu, or
+/live model; if using the default ChatGPT voice login, check
+whether the codex CLI is installed first (install @openai/codex
+if needed).
 Walk me through sign-in, hook approval, or microphone permissions
 as needed, then show me how to start my first voice call.
 ```

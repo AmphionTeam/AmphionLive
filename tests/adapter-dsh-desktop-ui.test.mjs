@@ -121,3 +121,58 @@ it('keeps the speech bubble on the pet monitor and flips below at the top edge',
   expect(top).toMatchObject({x:-1200,y:215,below:true});
   expect(top.x+top.width).toBeLessThanOrEqual(0);
 });
+
+it('offers the Voice model sheet for setup errors and a plain error dialog otherwise', () => {
+  const {isVoiceSetupError, errorDialogPlan} = interactions;
+  const setup = [
+    new Error('ChatGPT voice login is required for the default GPT Live (Codex) voice model.'),
+    'ChatGPT voice login expired: sign in again',
+    new Error('Realtime API key is missing. Set OPENAI_API_KEY.'),
+    'Cannot read AmphionLive JSON configuration at /tmp/amphionlive.json',
+    'Unknown AmphionLive configuration field: frontend.foo',
+    'frontend.websocketUrl must be a ws:// or wss:// URL',
+    'amphionlive-1 needs frontend.websocketUrl',
+    'AmphionLive-1.0 server refused the session: bad token',
+    'This computer is not signed in to an AmphionLive account.',
+  ];
+  const runtime = [
+    'Another app holds the microphone: microphone is held',
+    new Error('Audio unavailable'),
+    'Voice start was cancelled',
+    'No attached AmphionLive session',
+    'voice did not start within 40 s',
+    'Failed to initiate call: HTTP 500',
+    undefined,
+  ];
+  for (const error of setup) expect(isVoiceSetupError(error), String(error)).toBe(true);
+  for (const error of runtime) expect(isVoiceSetupError(error), String(error)).toBe(false);
+
+  const raw = 'ChatGPT voice login is required. Run codex login.';
+  for (const [language, buttons, hint] of [
+    ['en', ['Configure voice model…', 'Close'], 'Open Voice model settings'],
+    ['zh-CN', ['配置语音模型…', '关闭'], '语音模型'],
+  ]) {
+    const t = petMessages(language);
+    for (const error of [new Error(raw), raw]) {
+      const plan = errorDialogPlan(error, t);
+      expect(plan.openModelSettings).toBe(true);
+      expect(plan.messageBox).toMatchObject({type: 'warning', title: 'AmphionLive', message: t('error.setupTitle'),
+        buttons, defaultId: 0, cancelId: 1});
+      expect(plan.messageBox.detail).toContain(hint);
+      expect(plan.messageBox.detail).toMatch(new RegExp(`\\n\\n${raw.replace(/\./g, '\\.')}$`));
+    }
+    const apiKey = errorDialogPlan(new Error('Realtime API key is missing'), t);
+    expect(apiKey.openModelSettings).toBe(true);
+    expect(errorDialogPlan('frontend.provider must be one of …', t).openModelSettings).toBe(true);
+
+    expect(errorDialogPlan(new Error(raw), t, {canOpenModelSettings: false})).toEqual({
+      openModelSettings: false,
+      messageBox: {type: 'error', title: 'AmphionLive', message: t('error.title'), detail: raw},
+    });
+    for (const message of ['microphone is held', 'Audio unavailable', 'Voice start was cancelled']) {
+      const plan = errorDialogPlan(new Error(message), t);
+      expect(plan.openModelSettings).toBe(false);
+      expect(plan.messageBox).toEqual({type: 'error', title: 'AmphionLive', message: t('error.title'), detail: message});
+    }
+  }
+});

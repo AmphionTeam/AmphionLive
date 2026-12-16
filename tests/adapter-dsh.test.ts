@@ -4,6 +4,10 @@ import {DelegationTracker} from '@amphionlive/recording';
 import {FakeAudioEngine, FakeProvider} from './support/testkit/index.js';
 import {decodeAmphionLiveNote, DshHarnessAdapter, liveNoteCommand} from '@amphionlive/host-dsh';
 import {workspaceLine} from '../harness/hosts/dsh/src/adapter.js';
+import {CODEX_SIGN_IN_COMMAND} from '@amphionlive/core/codex-auth';
+import {mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import type {
   DshAnyEvent,
   DshApprovalRequestEvent,
@@ -62,6 +66,30 @@ describe('DshHarnessAdapter', () => {
     adapter = new DshHarnessAdapter(root as never, agent as never);
     events = [];
     adapter.onBackendEvent(event => events.push(event));
+  });
+
+  it('explains how to switch voice models or install Codex when the ChatGPT login is missing', async () => {
+    const codexHome = mkdtempSync(join(tmpdir(), 'amphionlive-dsh-codex-'));
+    vi.stubEnv('CODEX_HOME', codexHome);
+    try {
+      const error = await adapter.getCodexCredential().then(
+        () => undefined,
+        (reason: unknown) => reason as Error
+      );
+      expect(error).toBeInstanceOf(Error);
+      for (const text of [
+        'ChatGPT voice login is required',
+        'DSH Settings',
+        '/live model',
+        'npm install -g @openai/codex',
+        CODEX_SIGN_IN_COMMAND,
+      ]) {
+        expect(error?.message).toContain(text);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(codexHome, {recursive: true, force: true});
+    }
   });
 
   it('submits a new instruction as a user followup', async () => {
