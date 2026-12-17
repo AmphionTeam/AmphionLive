@@ -176,8 +176,8 @@ along as `authorization: Bearer <key>`: unset it before you connect to AmphionLi
 ### Server recording
 
 On real devices, the sidecar records WebRTC audio only. AmphionLive-1.0 uses a raw PCM
-WebSocket, so `/live record` can report "Nothing was recorded" even when the server
-saved the call.
+WebSocket, so `/live record` records nothing locally even when the server saved the call:
+DSH says so when the session starts, and the other hosts report "Nothing was recorded".
 
 - The native single-session server records calls under `model_serving/runs/recordings/`
   by default. Start it with `--record-dir ''` to turn recording off.

@@ -168,6 +168,8 @@ body[data-lifecycle="on"] #details #voice-control,body[data-lifecycle="connectin
 #record .dot { fill:none; stroke:none; }
 #record.on { color:var(--danger); border-color:color-mix(in srgb,var(--danger) 40%,var(--border)); }
 #record.on .dot { fill:var(--danger); animation:breathe 1.4s ease-in-out infinite; }
+#record.armed .dot { animation:none; }
+#record.unavailable { color:var(--muted); border-style:dashed; }
 #setting-hint { font-size:11.5px; color:var(--muted); text-align:center; margin-top:-4px; }
 
 /* ── Voice model sheet ───────────────────────────────── */

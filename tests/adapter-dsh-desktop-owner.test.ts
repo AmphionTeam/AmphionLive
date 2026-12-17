@@ -224,3 +224,37 @@ it('turns down a pet command it cannot carry out as a refusal, and a dismissed p
     runtime.dispose();
   }
 });
+
+it('tells the pet when recording is on but the running voice model is not recorded', async () => {
+  vi.stubEnv('DSH_DESKTOP_NODE_EXECUTABLE', 'test-desktop');
+  helper.start.mockResolvedValue();
+  helper.dispose.mockResolvedValue();
+  const ctx = new Context();
+  const runtime = new AmphionLiveVoiceRuntime(ctx);
+  const controller = new AmphionLiveController(
+    ctx,
+    {
+      createAudioEngine: () => new FakeAudioEngine(),
+      realtime: {provider: 'openai-realtime', apiKey: 'test-key'},
+      createFrontendProvider: () =>
+        Object.assign(new FakeProvider(), {
+          configure: () => ({transportMode: 'duplex-websocket' as const}),
+        }),
+    },
+    runtime
+  );
+  const agent = {id: 'a', ctx, session: {id: 'a', snapshotEvents: () => []}} as unknown as DshAgent;
+  await controller.attachDesktop(agent);
+  const owner = helper.owners[0];
+  await owner.command({sessionId: 'a', action: 'record-on'});
+  expect(owner.snapshot()).toMatchObject({recordingEnabled: true, recordingUnavailable: false});
+  await owner.command({sessionId: 'a', action: 'start'});
+  try {
+    expect(owner.snapshot()).toMatchObject({recordingEnabled: true, recordingUnavailable: true});
+  } finally {
+    await controller.stopOwned(agent);
+  }
+  expect(owner.snapshot()).toMatchObject({recordingEnabled: true, recordingUnavailable: false});
+  await controller.dispose();
+  runtime.dispose();
+});
