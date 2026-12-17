@@ -6,8 +6,12 @@ replies above the orb.
 
 Start with [offline practice](#practice-offline) to try the interface, or
 [connect a voice model](#start-a-voice-session) to control your Mac.
-Only Chrome has been tested end to end. Keep **Manual approval** on while
-you learn what the model hears.
+
+Keep **Manual approval** on while you learn what the model hears.
+
+> [!WARNING]
+> This research preview demonstrates low-latency voice control. We’ve tested the end-to-end demo only in Chrome.
+> The model may mishear you.
 
 ## What do I need?
 

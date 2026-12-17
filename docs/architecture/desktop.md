@@ -12,6 +12,10 @@ path, and you choose when to share the screen for a specific task.
 
 [Install the macOS app](../get-started/hosts/desktop.md) · [Start the voice server](../../model_serving/voice_control/README.md#start-the-server) · [Try Chrome](../get-started/hosts/desktop.md#try-chrome)
 
+> [!WARNING]
+> This research preview demonstrates low-latency voice control. We’ve tested the end-to-end demo only in Chrome.
+> The model may mishear you.
+
 ## Which model handles a request?
 
 **AmphionLive-VoiceControl-9B** takes microphone audio directly. It writes a
