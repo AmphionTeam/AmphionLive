@@ -206,6 +206,13 @@ interrupt lands join the same resend, separated by blank lines; the aborted run 
 without `task.finished` or `task.failed`, because the task is still alive; and a new task
 or interrupt clears the "opening already spoken" record (`spokenUpdate`), a steer does not.
 
+The terminal hosts send one message (`voiceDelegationPrompt`): the call transcript, the
+request, or "Handle turn N." when the request repeats the user's last turn, and the
+reply-language rule. DSH splits the same task (`voiceDelegationParts`) into a folded context
+row and the request as the user's message, so its chat shows what the user asked; why, and
+when it falls back to one message, is in the
+[decision log](../project/decisions.md#2026-12-17-dsh-gives-the-agent-the-request-as-the-users-message-and-the-call-as-a-context-row).
+
 ### Typed text, pastes and images
 
 Typed input reaches the voice model only when the frontend declares `protocol.userInput`
