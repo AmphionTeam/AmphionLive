@@ -197,7 +197,7 @@ The server builds the prompt and renders the tools for either mode. Coding hosts
 delegation. In Pi, Claude Code and Codex CLI, `/live mode` reports the mode and `/live qa`
 points to the [browser client](../get-started/hosts/web.md#run-it).
 `/live voice` picks one of the server's reference voices by lowercased name (listed in
-[configuration.md](../reference/configuration.md#frontend)); the fallback to `marin` is in
+[configuration.md](../reference/configuration.md#frontend)); the fallback to `default` is in
 the [frame protocol](#the-frame-protocol).
 
 ### What the frontend does
@@ -291,7 +291,7 @@ sends and reads (`AmphionLiveClientFrame`, `AmphionLiveServerFrame`).
 
 | Direction | Message | Fields and handling |
 | --- | --- | --- |
-| client to server | `session.start` | `mode` (`qa` or `delegation`), `memories` (the saved memories; empty in Q&A), `voice` (a `/live voice` choice, else `frontend.voice`, else `AMPHIONLIVE_REALTIME_VOICE`, else `marin`) |
+| client to server | `session.start` | `mode` (`qa` or `delegation`), `memories` (the saved memories; empty in Q&A), `voice` (a `/live voice` choice, else `frontend.voice`, else `AMPHIONLIVE_REALTIME_VOICE`, else `default`, the server's own voice) |
 | server to client | `session.ready` | Starts the session. Typed with `mode` and `output_sample_rate`; the client reads neither |
 | server to client | `error` | Before `session.ready`, refuses the session; after it, reported as a frontend error |
 | client to server | binary | Microphone audio, PCM16 LE mono 16 kHz, any packet size (the engine's 20 ms frames, or 80 ms of silence) |

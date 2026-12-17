@@ -28,6 +28,15 @@ export const FRONTEND_MODEL_NAMES: Readonly<Record<string, string>> = {
   'amphionlive-1-qa': 'AmphionLive-1.0',
 };
 
+/**
+ * The voice a frontend gets when none is set. AmphionLive-1.0 servers take `default` as their
+ * own reference voice (`--voice-ref`); OpenAI's default (`marin`) is not one of its voices.
+ */
+export const FRONTEND_DEFAULT_VOICES: Readonly<Record<string, string>> = {
+  'amphionlive-1': 'default',
+  'amphionlive-1-qa': 'default',
+};
+
 export const PROTOCOLS: readonly RealtimeProtocol[] = [
   'openai-realtime',
   'azure-openai-realtime',

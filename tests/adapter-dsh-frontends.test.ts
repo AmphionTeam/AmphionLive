@@ -84,17 +84,22 @@ it('sends short composer text and long-paste notices on the AmphionLive-1.0 wire
       }
     },
   };
+  let frontendConfig: {voice?: string} | undefined;
   const controller = new AmphionLiveController(ctx, {
     createAudioEngine: () => audio,
     realtime: {provider: 'amphionlive-1', websocketUrl: 'ws://test/'},
-    createFrontendProvider: () =>
-      new AmphionLiveDuplexFrontend({websocketUrl: 'ws://test/'}, 'delegation', () => socket),
+    createFrontendProvider: config => {
+      frontendConfig = config;
+      return new AmphionLiveDuplexFrontend({websocketUrl: 'ws://test/'}, 'delegation', () => socket);
+    },
   });
   commands.register(liveCommand(controller));
   const run = (command: string) =>
     commands.execute(owner, command, [], new AbortController().signal);
   try {
     await controller.startOwned(owner);
+    // No voice configured: the server's own, never OpenAI's `marin`.
+    expect(frontendConfig?.voice).toBe('default');
     const voiceSessionId = controller.runtime.viewFor(agent.id).voiceSessionId!;
     const input = (text: string) => controller.receiveInput(owner, {voiceSessionId, text});
     expect(controller.runtime.viewFor(agent.id).acceptsText).toBe(true);
