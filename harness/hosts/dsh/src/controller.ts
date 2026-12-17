@@ -39,6 +39,7 @@ import {freezeDshSession} from './session-log.js';
 import {accountText, rememberText} from './messages.js';
 import {noticeNote, publishAmphionLiveNote} from './notes.js';
 import {deviceLabels, selectDevices, selectVoice} from './devices.js';
+import {DesktopCommandRefused} from './desktop-refused.js';
 import {DshLiveRecorder} from './recording.js';
 import {foldAmphionLiveHistory} from './voice-history.js';
 import {AmphionLiveVoiceRuntime} from './voice-runtime.js';
@@ -99,6 +100,16 @@ interface TalkOperation {
 }
 
 class StartCancelled extends Error {}
+
+/** What a voice action says; `refused`: it did nothing, and the text says why. */
+interface Outcome {
+  readonly text: string;
+  readonly refused?: true;
+}
+
+function refused(text: string): Outcome {
+  return {text, refused: true};
+}
 
 /** The AmphionLive frontends a server account (/live login) signs in to, as in the other hosts. */
 const AMPHIONLIVE_FRONTENDS = ['amphionlive-1', 'amphionlive-1-qa'];
@@ -836,14 +847,18 @@ export class AmphionLiveController {
           const owner = this.desktopAgent;
           if (this.disposed || !owner || owner.id !== command.sessionId)
             throw new Error('Desktop session changed');
+          // A refusal reaches the pet as one (409 with its reason), not as a success.
+          const settle = (outcome: Outcome) => {
+            if (outcome.refused) throw new DesktopCommandRefused(outcome.text);
+          };
           if (command.action === 'start') {
             if (this.talkMode !== 'open') await this.setTalkMode(owner, 'open');
-            await this.start(owner);
+            settle(await this.startOutcome(owner));
           } else if (command.action === 'stop') await this.stop();
           else if (command.action === 'listen') {
             if (this.talkMode !== 'open') await this.setTalkMode(owner, 'open');
-          } else if (command.action === 'devices') await this.selectDevices(owner);
-          else if (command.action === 'voice') await this.selectVoice(owner);
+          } else if (command.action === 'devices') settle(await this.selectDevicesOutcome(owner));
+          else if (command.action === 'voice') settle(await this.selectVoiceOutcome(owner));
           else if (command.action === 'ptt-on' || command.action === 'ptt-off')
             await this.setTalkMode(owner, command.action === 'ptt-on' ? 'push' : 'open');
           else if (command.action === 'mute' || command.action === 'unmute')
@@ -886,16 +901,23 @@ export class AmphionLiveController {
   }
 
   async start(agent: DshAgent): Promise<string> {
+    return (await this.startOutcome(agent)).text;
+  }
+
+  /** What start says, and whether it refused: the pet's bridge answers a refusal as one. */
+  private async startOutcome(agent: DshAgent): Promise<Outcome> {
     if (this.disposed) throw new Error('AmphionLive controller is disposed');
     const requestedGeneration = this.runtime.controlGeneration;
     if (this.stopPromise) {
       await this.stopPromise;
       if (requestedGeneration !== this.runtime.controlGeneration)
-        return 'AmphionLive start cancelled.';
+        return {text: 'AmphionLive start cancelled.'};
     }
     if (this.session || this.startPromise) {
-      if (this.agent?.id === agent.id) return 'AmphionLive voice is already on.';
-      return 'AmphionLive voice is already on in another session. Stop it first with /live stop.';
+      if (this.agent?.id === agent.id) return {text: 'AmphionLive voice is already on.'};
+      return refused(
+        'AmphionLive voice is already on in another session. Stop it first with /live stop.'
+      );
     }
     const record = this.recordingEnabled;
     const generation = ++this.startGeneration;
@@ -903,11 +925,13 @@ export class AmphionLiveController {
     this.startPromise = starting;
     try {
       await starting;
-      return record
-        ? 'AmphionLive voice on, recording this session as a dataset.'
-        : 'AmphionLive voice on.';
+      return {
+        text: record
+          ? 'AmphionLive voice on, recording this session as a dataset.'
+          : 'AmphionLive voice on.',
+      };
     } catch (error) {
-      if (error instanceof StartCancelled) return 'AmphionLive start cancelled.';
+      if (error instanceof StartCancelled) return {text: 'AmphionLive start cancelled.'};
       throw error;
     } finally {
       if (this.startPromise === starting) this.startPromise = undefined;
@@ -1072,8 +1096,12 @@ export class AmphionLiveController {
 
   /** Lets the user pick devices through the host question surface. */
   async selectDevices(agent: DshAgent): Promise<string> {
+    return (await this.selectDevicesOutcome(agent)).text;
+  }
+
+  private async selectDevicesOutcome(agent: DshAgent): Promise<Outcome> {
     if (this.session || this.startPromise || this.stopPromise) {
-      return 'Stop AmphionLive voice before picking devices.';
+      return refused('Stop AmphionLive voice before picking devices.');
     }
     let audio: AudioEngine | undefined;
     try {
@@ -1086,8 +1114,8 @@ export class AmphionLiveController {
       const selection = await selectDevices(userQuestions, agent, inputs, outputs);
       if (!selection) {
         return userQuestions
-          ? 'No device selection made.'
-          : 'Device selection is not available in this host.';
+          ? {text: 'No device selection made.'}
+          : refused('Device selection is not available in this host.');
       }
       this.deviceSelection = selection;
       const name = (devices: readonly AudioDevice[], id: string | undefined) =>
@@ -1095,10 +1123,12 @@ export class AmphionLiveController {
           ? 'system default'
           : deviceLabels(devices)[devices.findIndex(device => device.id === id)] ?? id;
       // A notice, so a pick made from the pet or voice window is confirmed too.
-      return this.recordingNotice(
-        agent,
-        `Microphone: ${name(inputs, selection.inputDeviceId)}. Speaker: ${name(outputs, selection.outputDeviceId)}. Used from the next voice session.`
-      );
+      return {
+        text: await this.recordingNotice(
+          agent,
+          `Microphone: ${name(inputs, selection.inputDeviceId)}. Speaker: ${name(outputs, selection.outputDeviceId)}. Used from the next voice session.`
+        ),
+      };
     } finally {
       await audio?.close().catch(() => undefined);
     }
@@ -1106,8 +1136,12 @@ export class AmphionLiveController {
 
   /** Lets the user pick the voice timbre used by the next session. */
   async selectVoice(agent: DshAgent): Promise<string> {
+    return (await this.selectVoiceOutcome(agent)).text;
+  }
+
+  private async selectVoiceOutcome(agent: DshAgent): Promise<Outcome> {
     if (this.session || this.startPromise || this.stopPromise) {
-      return 'Stop AmphionLive voice before picking a voice.';
+      return refused('Stop AmphionLive voice before picking a voice.');
     }
     const userQuestions = this.ctx.get('userQuestions') as DshUserQuestions | undefined;
     const frontend = this.configuredFrontend();
@@ -1117,10 +1151,10 @@ export class AmphionLiveController {
     const voice = await selectVoice(userQuestions, agent, voices, currentVoice);
     if (voice === undefined) {
       return userQuestions
-        ? 'No voice selection made.'
-        : 'Voice selection is not available in this host.';
+        ? {text: 'No voice selection made.'}
+        : refused('Voice selection is not available in this host.');
     }
-    if (voice === null) return 'No voice selection made.';
+    if (voice === null) return {text: 'No voice selection made.'};
     this.voice = voice;
     if (frontend) {
       await saveVoiceConfigPatch({
@@ -1128,7 +1162,12 @@ export class AmphionLiveController {
         patch: {voice},
       }).catch(() => undefined);
     }
-    return this.recordingNotice(agent, `Voice set to ${voice}. Used from the next voice session.`);
+    return {
+      text: await this.recordingNotice(
+        agent,
+        `Voice set to ${voice}. Used from the next voice session.`
+      ),
+    };
   }
 
   private async startInternal(agent: DshAgent, record: boolean, generation: number): Promise<void> {

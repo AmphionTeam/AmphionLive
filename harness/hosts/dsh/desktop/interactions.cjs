@@ -58,6 +58,9 @@ function isVoiceSetupError(error) {
  */
 function errorDialogPlan(error, t, options = {}) {
   const raw = error instanceof Error ? error.message : String(error ?? '');
+  // The host turned the action down (main.cjs marks a 409): nothing failed, it says why.
+  if (error?.refused === true)
+    return {openModelSettings: false, messageBox: {type: 'info', title: 'AmphionLive', message: t('error.refusedTitle'), detail: raw}};
   if (options.canOpenModelSettings !== false && isVoiceSetupError(raw)) {
     return {
       openModelSettings: true,
