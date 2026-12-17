@@ -1,3 +1,5 @@
+import type {PastedRequest} from './types.js';
+
 /**
  * Text and images the user sends while talking. The voice model sees each one numbered as it
  * arrives and refers to it as `[paste #n]` or `[image #n]`; the runtime puts the real text and
@@ -59,7 +61,7 @@ export function attachPastes(
   text: string,
   pastes: ReadonlyMap<number, string>,
   delivered: ReadonlySet<number>
-): {text: string; delivered: number[]} {
+): {text: string; delivered: number[]; pasted?: PastedRequest} {
   const named = [...new Set(pasteRefs(text))].filter(n => pastes.has(n));
   const pending = [...pastes.keys()].filter(n => !delivered.has(n) && !named.includes(n));
   const earlier = pending.map(
@@ -68,5 +70,43 @@ export function attachPastes(
   return {
     text: [expandPastes(text, pastes), ...earlier].join('\n\n'),
     delivered: [...named, ...pending],
+    ...(named.length || earlier.length
+      ? {
+          pasted: {
+            request: inlinePastes(text, pastes),
+            ...(earlier.length ? {earlier: earlier.join('\n\n')} : {}),
+          },
+        }
+      : {}),
   };
+}
+
+/**
+ * The delegation with each known `[paste #n]` replaced by the text itself, the first time it is
+ * named; a multi-line paste goes in its own paragraph. A repeat reference points back to it.
+ */
+export function inlinePastes(text: string, pastes: ReadonlyMap<number, string>): string {
+  const used = new Set<number>();
+  const pieces: string[] = [];
+  let line = '';
+  let last = 0;
+  for (const match of text.matchAll(PASTE_REF)) {
+    const n = Number(match[1]);
+    const paste = pastes.get(n);
+    if (paste === undefined) continue;
+    line += text.slice(last, match.index);
+    last = match.index + match[0].length;
+    if (used.has(n)) {
+      line += '(the pasted text above)';
+    } else if (paste.includes('\n')) {
+      // Keep the paste's own indentation; only the blank lines around it go.
+      pieces.push(line.trim(), paste.replace(/^(?:[ \t]*\n)+/, '').trimEnd());
+      line = '';
+    } else {
+      line += paste;
+    }
+    used.add(n);
+  }
+  pieces.push((line + text.slice(last)).trim());
+  return pieces.filter(Boolean).join('\n\n');
 }

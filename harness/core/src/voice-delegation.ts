@@ -19,30 +19,32 @@ export interface VoiceDelegationParts {
 
 /**
  * The same task split for a host that can hand the model context apart from the user's
- * message (DSH, as a context row): `context` holds the call transcript and the reply-language
- * rule, and `request` is the delegation itself, as the voice model worded it. Without call
- * context, or for a slash command, `context` is absent and `request` is the text.
+ * message (DSH, as a context row): `context` holds the call transcript, the reply-language rule
+ * and any paste the delegation does not name, and `request` is the delegation itself, as the
+ * voice model worded it, with the pastes it names in place and unlabelled. Without any of that
+ * context, or for a slash command, `context` is absent.
  */
 export function voiceDelegationParts({
   text,
   context,
   currentUserTurn,
+  pasted,
 }: Submission): VoiceDelegationParts {
   if (text.trimStart().startsWith('/')) return {request: text};
+  const request = pasted?.request ?? text;
   const call = voiceCallEvents(context ?? [], currentUserTurn);
-  if (!call) return {request: text};
-  const {events, current} = call;
-  return {
-    context: [
-      HEADER,
-      ...events,
-      current
-        ? `The next user message is the delegation, based on turn ${current.number}.`
-        : 'The next user message is the delegation.',
-      languageRule(current),
-    ].join('\n\n'),
-    request: text,
-  };
+  const sections = call
+    ? [
+        HEADER,
+        ...call.events,
+        call.current
+          ? `The next user message is the delegation, based on turn ${call.current.number}.`
+          : 'The next user message is the delegation.',
+        languageRule(call.current),
+      ]
+    : [];
+  if (pasted?.earlier) sections.push(pasted.earlier);
+  return sections.length ? {context: sections.join('\n\n'), request} : {request};
 }
 
 const HEADER =
