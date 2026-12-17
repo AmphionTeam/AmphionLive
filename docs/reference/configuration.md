@@ -273,7 +273,7 @@ Set these in the environment the host starts with. In Codex CLI, only the
 | `CODEX_HOME` | `~/.codex` | all | Where the ChatGPT voice login's `auth.json` is read and renewed; in Codex CLI, also the parent of AmphionLive's data directory |
 | `PI_CODING_AGENT_DIR` | `~/.pi/agent` | Pi | Only where `/live export` looks for Pi sessions (`<dir>/sessions`); recordings and exports do not follow it |
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | Claude Code | Only where exports (`/live export`, and a recording's export) find Claude Code's transcript when the session log does not name it (`<dir>/projects/*/<session-id>.jsonl`); AmphionLive's own data directory does not follow it |
-| `DSH_HOME` | `~/.dsh` | DSH | Parent of the default export directory only; recordings and the pet position stay under `~/.dsh` |
+| `DSH_HOME` | `~/.dsh` | DSH | Parent of the default recording and export directories and of the pet's folder (`amphionlive-desktop/`) |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, in either case | unset | all | Proxy for WebRTC call setup: the ChatGPT voice login, and OpenAI or Azure over WebRTC. WebSocket sessions (Qwen, OpenAI or Azure over WebSocket, AmphionLive-1.0) get no proxy of AmphionLive's own and use the host process's network setup. The JEV call is separate: a direct failure is retried once through `HTTPS_PROXY` or the macOS system proxy |
 | `ALL_PROXY`, in either case | unset | Pi | Fallback proxy for the ChatGPT voice login's call setup, only when Pi forwards it with the credential of its own `/login` |
 
@@ -379,9 +379,9 @@ when `AMPHIONLIVE_CODEX_DIR` is unset.
 | Data | Location | Override |
 | --- | --- | --- |
 | Session records | Inside the DSH session's own event log, as `live-export-log` records. Once a session has used AmphionLive, they include the full model requests of its later turns, whether or not recording is on. | none |
-| Recordings (internal) | `~/.dsh/amphionlive-recordings/`: datasets, `<id>.dsh-session.jsonl`, and `raw/<stamp>_<id>/` until the exports finish | `AMPHIONLIVE_RECORD_DIR`; DSH expands `~` and takes a relative path from your home folder |
-| Exports (internal) | `~/.dsh/amphionlive-exports/`, owner-only | `AMPHIONLIVE_EXPORT_DIR`, expanded as for recordings, or `DSH_HOME` |
-| Desktop pet position | `~/.dsh/amphionlive-desktop/position.json` | none; `DSH_HOME` does not apply |
+| Recordings (internal) | `$DSH_HOME/amphionlive-recordings/`, else `~/.dsh/amphionlive-recordings/`: datasets, `<id>.dsh-session.jsonl`, and `raw/<stamp>_<id>/` until the exports finish | `AMPHIONLIVE_RECORD_DIR`; DSH expands `~` and takes a relative path from your home folder |
+| Exports (internal) | `$DSH_HOME/amphionlive-exports/`, else `~/.dsh/amphionlive-exports/`, owner-only | `AMPHIONLIVE_EXPORT_DIR`, expanded as for recordings |
+| Desktop pet | `$DSH_HOME/amphionlive-desktop/`, else `~/.dsh/amphionlive-desktop/`: `position.json` and the pet's Electron data in `electron/`. While that `position.json` is missing, the pet reads the one under `~/.dsh` that earlier versions wrote, and leaves it in place | none |
 
 To remove everything AmphionLive keeps, delete these paths after uninstalling;
 [install.md](../get-started/install.md) covers uninstalling the packages, and

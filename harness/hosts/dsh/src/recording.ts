@@ -1,8 +1,8 @@
 import {amphionLiveEnv} from '@amphionlive/core/local-config';
 import {randomUUID} from 'node:crypto';
 import {existsSync, readFileSync} from 'node:fs';
-import {homedir} from 'node:os';
 import {join} from 'node:path';
+import {dshHome} from './dsh-home.js';
 import {expandHome} from './export.js';
 import {
   LiveRecording,
@@ -36,10 +36,10 @@ export interface DshRecordingResult {
   exported?: Promise<{path: string; warnings: string[]}>;
 }
 
-/** Where `/live record` writes datasets: `AMPHIONLIVE_RECORD_DIR`, or under the dsh home. */
+/** Where `/live record` writes datasets: `AMPHIONLIVE_RECORD_DIR`, or under the DSH home (`DSH_HOME`, else `~/.dsh`). */
 export function recordingDir(): string {
   const configured = amphionLiveEnv('AMPHIONLIVE_RECORD_DIR');
-  return configured ? expandHome(configured) : join(homedir(), '.dsh', 'amphionlive-recordings');
+  return configured ? expandHome(configured) : join(dshHome(), 'amphionlive-recordings');
 }
 
 /**

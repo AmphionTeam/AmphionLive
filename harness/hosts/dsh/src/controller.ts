@@ -83,9 +83,9 @@ export interface AmphionLiveDshDependencies {
     audio: AudioEngine,
     options: OrchestratorOptions
   ) => LiveSession;
-  /** Where recording (`/live record on`) writes datasets. Defaults to AMPHIONLIVE_RECORD_DIR or ~/.dsh/amphionlive-recordings. */
+  /** Where recording (`/live record on`) writes datasets. Defaults to AMPHIONLIVE_RECORD_DIR or $DSH_HOME (else ~/.dsh)/amphionlive-recordings. */
   recordDir?: string;
-  /** Where `/live export` writes sessions. Defaults to ~/.dsh/amphionlive-exports. */
+  /** Where `/live export` writes sessions. Defaults to $DSH_HOME (else ~/.dsh)/amphionlive-exports. */
   exportDir?: string;
   /** Injectable fetch implementation for invite redemption and server probes in tests. */
   fetchImpl?: typeof fetch;
