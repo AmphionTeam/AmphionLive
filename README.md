@@ -19,6 +19,9 @@ An open-source full-duplex voice interaction agent—it listens while it speaks,
 Part of [Amphion][amphion-link], the open-source toolkit for audio, music and speech generation. 
 -->
 
+Unmute the video below to hear the demo.
+
+https://github.com/user-attachments/assets/015eff0a-51cc-449b-afa2-a86dda7dd1e7
 
 </div>
 
@@ -34,26 +37,17 @@ AmphionLive is an open stack for full-duplex voice agents:
 
 ## News
 
-- **2026-12-16** Inspired by [SkyDive](https://openai.com/index/meet-skydive/) and open-source projects like OpenSkydive, we built **[AmphionLive-VoiceControl-9B][voicecontrol-9b]** and a [macOS research demo](docs/get-started/hosts/desktop.md).
-  In one “Open GitHub” test, it took about [**0.7 seconds**](harness/hosts/desktop/Tests/README.md#replay-the-desktop-comparison) from the end of the request to a complete tool call. [How it works](docs/architecture/desktop.md)
-
-Unmute the video below to hear the demo.
+- **2026-12-16** Inspired by [SkyDive](https://openai.com/index/meet-skydive/) and open-source projects like OpenSkydive, we built **[AmphionLive-VoiceControl-9B][voicecontrol-9b]** and [AmphionLive for macOS Desktop](docs/get-started/hosts/desktop.md).
+  Latency from the end of a request to a complete tool call was as low as **0.7s**. [Setup guide](docs/get-started/hosts/desktop.md) · [How it works](docs/architecture/desktop.md)
 
 https://github.com/user-attachments/assets/a4d69598-b428-4d7f-ab30-f1c5948c143d
-
-> [!WARNING]
-> This research preview demonstrates low-latency voice control. We’ve tested the end-to-end demo only in Chrome.
-> The model may mishear you. Keep **Manual approval** on and review each action.
-> For other apps or workflows, you may need to [customize the prompt](docs/get-started/hosts/desktop.md#customize-the-prompt).
 
 - **2026-12-09** Our [AmphionLive technical report][report-link] is now on arXiv. It describes the EmiliaDuplex dataset,
   how we train and evaluate the full-duplex models, and how the voice agent delegates tasks while you speak.
   We also improved the experience of our [live demo][live-link]. You’ll hear more progress updates from the
   model while the coding agent builds, and you can now view the coding UI in **General call**.
 - **2026-12** AmphionLive-1.0 is out on Hugging Face in four sizes: [9B][model-9b], [4B][model-4b], [1.7B][model-1.7b]
-  and [0.6B][model-0.6b]. Unmute the video below to hear the demo.
-
-https://github.com/user-attachments/assets/015eff0a-51cc-449b-afa2-a86dda7dd1e7
+  and [0.6B][model-0.6b].
 
 ## Highlights
 
@@ -201,11 +195,11 @@ Q&A, skip this step. [Backend setup by host](docs/get-started/install.md#configu
 | Integration | Set up once (in the checkout) | Start and stop voice |
 | --- | --- | --- |
 | [Desktop for macOS](docs/get-started/hosts/desktop.md) | Build the app and [configure a voice connection](docs/get-started/hosts/desktop.md#start-a-voice-session) | **Start voice**, then **Disconnect** |
+| [Web](docs/get-started/hosts/web.md) | none | `amphionlive`, then start a conversation on the page |
 | [Pi](docs/get-started/hosts/pi.md) | `./scripts/install.sh --host pi`, then restart Pi | `/live` or **Ctrl+Shift+L** |
 | [Claude Code](docs/get-started/hosts/claude-code.md) | `./scripts/install.sh --host claude`, then start `claude` | `/live` |
 | [Codex CLI](docs/get-started/hosts/codex-cli.md) | `./scripts/install.sh --host codex`, then `amphionlive-codex doctor --test` and trust the hooks it lists | `$live` |
 | [DeepSeek Harness (DSH)](docs/get-started/hosts/dsh.md) | `./scripts/install.sh --host dsh`, then quit and reopen DSH | click the pet, the microphone button, or `/live` |
-| [Browser](docs/get-started/hosts/web.md) | none | `amphionlive`, then start a conversation on the page |
 
 In an agent, speak once voice is on: the voice model answers, and real work becomes a task for that agent in the same
 conversation. The plugins use the ChatGPT voice login until you choose another voice model: add `--voice amphionlive-1` when
