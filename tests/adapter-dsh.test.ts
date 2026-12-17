@@ -157,7 +157,13 @@ describe('DshHarnessAdapter', () => {
       summary: 'Voice call context',
     };
     // Idle: the context row and the request are claimed together, context first.
-    await adapter.submit({text: request, mode: 'new', context, currentUserTurn: 0, delegationId: 'd1'});
+    await adapter.submit({
+      text: request,
+      mode: 'new',
+      context,
+      currentUserTurn: 0,
+      delegationId: 'd1',
+    });
     expect(agent.followups.at(-1)!.content).toEqual([{type: 'text', text: request}]);
     expect(agent.injected.at(-1)!.source).toEqual(voiceContext);
     expect(agent.injected.at(-1)!.content[0].text).toMatch(
@@ -178,10 +184,49 @@ describe('DshHarnessAdapter', () => {
     expect(agent.injected).toHaveLength(injectedBefore + 1);
   });
 
+  it('splits beside queued transcript notes but not behind another queued turn', async () => {
+    const context = [{role: 'user' as const, content: 'Run the tests'}];
+    const note = {
+      id: 'note',
+      role: 'user' as const,
+      content: [],
+      source: {kind: 'livecode-transcript'},
+    };
+    // Next-step notes are claimed with the next turn, before the context row: still split.
+    Object.assign(agent, {inbox: {nextStep: [note], nextTurn: [], clear() {}}});
+    await adapter.submit({
+      text: 'Run the tests',
+      mode: 'new',
+      context,
+      currentUserTurn: 0,
+      delegationId: 'd1',
+    });
+    expect(agent.injected).toHaveLength(1);
+    expect(agent.followups.at(-1)!.content[0].text).toBe('Run the tests');
+    // Another queued turn would be claimed with the context row instead: one message.
+    await adapter.cancel(events.find(event => event.type === 'task.submitted')!.taskId);
+    Object.assign(agent, {inbox: {nextStep: [], nextTurn: [note], clear() {}}});
+    await adapter.submit({
+      text: 'Run the tests',
+      mode: 'new',
+      context,
+      currentUserTurn: 0,
+      delegationId: 'd2',
+    });
+    expect(agent.injected).toHaveLength(1);
+    expect(agent.followups.at(-1)!.content[0].text).toContain('Handle turn 1.');
+  });
+
   it('keeps the call context in the request when another turn could claim a separate context row first', async () => {
     agent.status = 'running';
     const context = [{role: 'user' as const, content: 'Run the tests'}];
-    await adapter.submit({text: 'Run the tests', mode: 'new', context, currentUserTurn: 0, delegationId: 'd1'});
+    await adapter.submit({
+      text: 'Run the tests',
+      mode: 'new',
+      context,
+      currentUserTurn: 0,
+      delegationId: 'd1',
+    });
     expect(agent.injected).toHaveLength(0);
     const text = agent.followups.at(-1)!.content[0].text!;
     expect(text).toContain('Delegation · Based on turn 1');
@@ -260,7 +305,9 @@ describe('DshHarnessAdapter', () => {
         false
       );
       expect(
-        provider.delegationContexts.some(item => item.delegationId.startsWith('amphionlive-redirect-'))
+        provider.delegationContexts.some(item =>
+          item.delegationId.startsWith('amphionlive-redirect-')
+        )
       ).toBe(false);
     } finally {
       await orchestrator.stop();
@@ -727,7 +774,9 @@ describe('DshHarnessAdapter', () => {
 
   it('falls back to DSH 0.3 workingDirectory service when no header or event cwd exists', async () => {
     root.services.set('workingDirectory', {get: () => '/work/from-service'});
-    agent.session.events.push(makeEvent(1, 'user/message', {content: [{type: 'text', text: 'hi'}]}));
+    agent.session.events.push(
+      makeEvent(1, 'user/message', {content: [{type: 'text', text: 'hi'}]})
+    );
     expect(await adapter.readContext()).toEqual([
       {role: 'user', content: 'hi'},
       {role: 'user', content: workspaceLine('/work/from-service')},

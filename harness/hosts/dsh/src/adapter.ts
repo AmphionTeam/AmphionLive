@@ -327,10 +327,11 @@ export class DshHarnessAdapter implements HarnessAdapter {
   }
 
   /**
-   * Queues a task's instructions as the agent's next turn. An idle agent with nothing queued
-   * claims what is in its inbox together with that turn, so the call context goes first as a
-   * context row and the request as the user's message. Otherwise the context could reach a
-   * turn that is not this task's, so it all goes in the one message, as in the other hosts.
+   * Queues a task's instructions as the agent's next turn. An idle agent with no other turn
+   * queued claims its whole next-step inbox (transcript notes included) with that turn, so the
+   * call context goes just before the request, as a context row, and the request as the user's
+   * message. Otherwise the context could reach a turn that is not this task's, so it all goes
+   * in the one message, as in the other hosts.
    */
   private queueFollowup(
     taskId: TaskId,
@@ -340,11 +341,7 @@ export class DshHarnessAdapter implements HarnessAdapter {
   ): void {
     const contexts = parts.flatMap(part => (part.context ? [part.context] : []));
     const inbox = this.agent.inbox;
-    const split =
-      contexts.length > 0 &&
-      this.agent.status === 'idle' &&
-      !inbox?.nextTurn.length &&
-      !inbox?.nextStep.length;
+    const split = contexts.length > 0 && this.agent.status === 'idle' && !inbox?.nextTurn.length;
     const context = split
       ? createUserMessage(contexts.join('\n\n'), VOICE_CONTEXT_SOURCE)
       : undefined;

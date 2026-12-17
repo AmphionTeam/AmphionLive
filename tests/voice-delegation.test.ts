@@ -46,8 +46,12 @@ describe('delegation voice context', () => {
     expect(parts.context).not.toContain('Handle turn');
     // The one-message prompt the other hosts send is unchanged.
     const prompt = voiceDelegationPrompt(submission);
-    expect(prompt).toContain('Delegation · Based on turn 3\n\nHandle turn 3.\n\nUse the language of turn 3');
-    expect(voiceDelegationParts({text: '/status', mode: 'new', context})).toEqual({request: '/status'});
+    expect(prompt).toContain(
+      'Delegation · Based on turn 3\n\nHandle turn 3.\n\nUse the language of turn 3'
+    );
+    expect(voiceDelegationParts({text: '/status', mode: 'new', context})).toEqual({
+      request: '/status',
+    });
     expect(voiceDelegationParts({text: question, mode: 'new'})).toEqual({request: question});
     expect(voiceDelegationParts({text: 'Find trains', mode: 'steer', context}).context).toContain(
       'The next user message is the delegation.\n\nHonor any explicit reply-language request'
