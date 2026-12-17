@@ -101,7 +101,12 @@ async function request(path, body, options = {}) {
     signal: AbortSignal.timeout(timeoutMs),
   });
   const value = await response.json();
-  if (!response.ok) throw new Error(value.error);
+  if (!response.ok) {
+    // 409: the host refused the action and says why; anything else is a failure.
+    const error = new Error(value?.error ?? `AmphionLive bridge answered ${response.status}`);
+    if (response.status === 409 && value?.refused === true) error.refused = true;
+    throw error;
+  }
   return value;
 }
 // The pet's face, cut from its idle video (assets/pet, LICENSE.dsh-pet): the window, taskbar

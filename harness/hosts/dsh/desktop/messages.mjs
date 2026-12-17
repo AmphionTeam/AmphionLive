@@ -163,6 +163,7 @@ export const MESSAGES = {
     'menu.show': 'Show pet',
     'tray.tooltip': 'AmphionLive voice',
     'error.title': 'AmphionLive action failed',
+    'error.refusedTitle': 'AmphionLive did not do that',
     'error.setupTitle': 'Voice model setup needed',
     'error.setupHint':
       'Open Voice model settings to switch to AmphionLive-1.0, Qwen, OpenAI, or another voice model, or complete sign-in as shown below.',
@@ -326,6 +327,7 @@ export const MESSAGES = {
     'menu.show': '显示桌宠',
     'tray.tooltip': 'AmphionLive 语音',
     'error.title': 'AmphionLive 操作失败',
+    'error.refusedTitle': 'AmphionLive 未执行该操作',
     'error.setupTitle': '需要先配置语音模型',
     'error.setupHint': '你可以点击下方按钮打开“语音模型”设置（切换到托管 AmphionLive-1.0、千问、OpenAI 等），或按下方提示完成登录。',
     'error.openModelSettings': '配置语音模型…',

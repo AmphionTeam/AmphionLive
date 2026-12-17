@@ -183,6 +183,11 @@ it('offers the Voice model sheet for setup errors and a plain error dialog other
       openModelSettings: false,
       messageBox: {type: 'error', title: 'AmphionLive', message: t('error.title'), detail: raw},
     });
+    const refusal = Object.assign(new Error('Stop AmphionLive voice before picking a voice.'), {refused: true});
+    expect(errorDialogPlan(refusal, t)).toEqual({
+      openModelSettings: false,
+      messageBox: {type: 'info', title: 'AmphionLive', message: t('error.refusedTitle'), detail: refusal.message},
+    });
     for (const message of ['microphone is held', 'Audio unavailable', 'Voice start was cancelled']) {
       const plan = errorDialogPlan(new Error(message), t);
       expect(plan.openModelSettings).toBe(false);

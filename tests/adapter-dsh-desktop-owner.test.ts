@@ -3,6 +3,8 @@ import {Context} from '@deepseek-ai/cordis';
 import {AmphionLiveController, DESKTOP_STABLE_MS} from '../harness/hosts/dsh/src/controller.js';
 import {AmphionLiveVoiceRuntime} from '../harness/hosts/dsh/src/voice-runtime.js';
 import type {DesktopVoiceOwner} from '../harness/hosts/dsh/src/desktop-bridge.js';
+import {DesktopCommandRefused} from '../harness/hosts/dsh/src/desktop-refused.js';
+import {FakeAudioEngine, FakeProvider} from './support/testkit/index.js';
 import type {DshAgent} from '../harness/hosts/dsh/src/dsh-types.js';
 
 const helper = vi.hoisted(() => ({
@@ -180,4 +182,45 @@ it('keeps a hidden pet hidden in the host until it is shown, switched to, or voi
 
   await controller.dispose();
   runtime.dispose();
+});
+
+it('turns down a pet command it cannot carry out as a refusal, and a dismissed picker as nothing', async () => {
+  vi.stubEnv('DSH_DESKTOP_NODE_EXECUTABLE', 'test-desktop');
+  helper.start.mockResolvedValue();
+  helper.dispose.mockResolvedValue();
+  const ctx = new Context();
+  const runtime = new AmphionLiveVoiceRuntime(ctx);
+  const controller = new AmphionLiveController(
+    ctx,
+    {
+      createAudioEngine: () => new FakeAudioEngine(),
+      realtime: {provider: 'openai-realtime', apiKey: 'test-key'},
+      createFrontendProvider: () => new FakeProvider(),
+    },
+    runtime
+  );
+  const agent = {id: 'a', ctx, session: {id: 'a', snapshotEvents: () => []}} as unknown as DshAgent;
+  await controller.attachDesktop(agent);
+  const owner = helper.owners[0];
+  // No DSH question surface: the pickers are not available here.
+  await expect(owner.command({sessionId: 'a', action: 'voice'})).rejects.toThrow(
+    new DesktopCommandRefused('Voice selection is not available in this host.')
+  );
+  await owner.command({sessionId: 'a', action: 'start'});
+  try {
+    for (const [action, reason] of [
+      ['devices', 'Stop AmphionLive voice before picking devices.'],
+      ['voice', 'Stop AmphionLive voice before picking a voice.'],
+    ] as const) {
+      const refusal = owner.command({sessionId: 'a', action});
+      await expect(refusal).rejects.toBeInstanceOf(DesktopCommandRefused);
+      await expect(refusal).rejects.toThrow(reason);
+    }
+    // The same session asking again is not refused: voice is simply on.
+    await owner.command({sessionId: 'a', action: 'start'});
+  } finally {
+    await controller.stopOwned(agent);
+    await controller.dispose();
+    runtime.dispose();
+  }
 });
