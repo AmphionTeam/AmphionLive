@@ -195,11 +195,11 @@ Q&A, skip this step. [Backend setup by host](docs/get-started/install.md#configu
 | Integration | Set up once (in the checkout) | Start and stop voice |
 | --- | --- | --- |
 | [Desktop for macOS](docs/get-started/hosts/desktop.md) | Build the app and [configure a voice connection](docs/get-started/hosts/desktop.md#start-a-voice-session) | **Start voice**, then **Disconnect** |
+| [Web](docs/get-started/hosts/web.md) | none | `amphionlive`, then start a conversation on the page |
 | [Pi](docs/get-started/hosts/pi.md) | `./scripts/install.sh --host pi`, then restart Pi | `/live` or **Ctrl+Shift+L** |
 | [Claude Code](docs/get-started/hosts/claude-code.md) | `./scripts/install.sh --host claude`, then start `claude` | `/live` |
 | [Codex CLI](docs/get-started/hosts/codex-cli.md) | `./scripts/install.sh --host codex`, then `amphionlive-codex doctor --test` and trust the hooks it lists | `$live` |
 | [DeepSeek Harness (DSH)](docs/get-started/hosts/dsh.md) | `./scripts/install.sh --host dsh`, then quit and reopen DSH | click the pet, the microphone button, or `/live` |
-| [Browser](docs/get-started/hosts/web.md) | none | `amphionlive`, then start a conversation on the page |
 
 In an agent, speak once voice is on: the voice model answers, and real work becomes a task for that agent in the same
 conversation. The plugins use the ChatGPT voice login until you choose another voice model: add `--voice amphionlive-1` when
