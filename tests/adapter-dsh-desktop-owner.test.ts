@@ -209,8 +209,29 @@ it('turns down a pet command it cannot carry out as a refusal, and a dismissed p
   await expect(owner.command({sessionId: 'a', action: 'voice'})).rejects.toThrow(
     new DesktopCommandRefused('Voice selection is not available in this host.')
   );
+  for (const action of ['mute', 'unmute'] as const) {
+    await expect(owner.command({sessionId: 'a', action})).rejects.toThrow(
+      new DesktopCommandRefused('AmphionLive voice is not on.')
+    );
+  }
+  // Voice on in another DSH session (the pet follows it, so only a racing request gets here).
+  const other = {id: 'b', ctx, session: {id: 'b', snapshotEvents: () => []}} as unknown as DshAgent;
+  await controller.start(other);
+  try {
+    await expect(controller.setTalkMode(agent, 'push')).rejects.toThrow(
+      new DesktopCommandRefused('Voice belongs to another session.')
+    );
+    await expect(controller.setMuted(agent, true)).rejects.toThrow(
+      new DesktopCommandRefused('Voice belongs to another session.')
+    );
+  } finally {
+    await controller.stopOwned(other);
+  }
+  await controller.attachDesktop(agent);
   await owner.command({sessionId: 'a', action: 'start'});
   try {
+    await owner.command({sessionId: 'a', action: 'mute'});
+    await owner.command({sessionId: 'a', action: 'unmute'});
     for (const [action, reason] of [
       ['devices', 'Stop AmphionLive voice before picking devices.'],
       ['voice', 'Stop AmphionLive voice before picking a voice.'],

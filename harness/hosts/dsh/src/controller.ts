@@ -876,7 +876,7 @@ export class AmphionLiveController {
           else if (command.action === 'ptt-on' || command.action === 'ptt-off')
             await this.setTalkMode(owner, command.action === 'ptt-on' ? 'push' : 'open');
           else if (command.action === 'mute' || command.action === 'unmute')
-            await this.setMuted(owner, command.action === 'mute');
+            settle(await this.setMutedOutcome(owner, command.action === 'mute'));
           else if (command.action === 'record-on' || command.action === 'record-off')
             await this.setRecording(owner, command.action === 'record-on');
           else if (command.action === 'pet-hide' || command.action === 'pet-show')
@@ -1035,19 +1035,25 @@ export class AmphionLiveController {
    * reaching the voice model, on top of push-to-talk. Each new voice session starts unmuted.
    */
   async setMuted(agent: DshAgent, muted: boolean): Promise<string> {
+    return (await this.setMutedOutcome(agent, muted)).text;
+  }
+
+  private async setMutedOutcome(agent: DshAgent, muted: boolean): Promise<Outcome> {
     if (this.startPromise) await this.startPromise.catch(() => undefined);
     if (this.stopPromise) await this.stopPromise.catch(() => undefined);
     const session = this.session;
-    if (!session) return 'AmphionLive voice is not on.';
+    if (!session) return refused('AmphionLive voice is not on.');
     if (this.agent && this.agent.id !== agent.id)
-      throw new Error('Voice belongs to another session.');
-    if (!session.setMuted) return 'Microphone mute is not available in this session.';
+      throw new DesktopCommandRefused('Voice belongs to another session.');
+    if (!session.setMuted) return refused('Microphone mute is not available in this session.');
     await session.setMuted(muted);
-    return muted ? 'AmphionLive microphone muted.' : 'AmphionLive microphone unmuted.';
+    return {text: muted ? 'AmphionLive microphone muted.' : 'AmphionLive microphone unmuted.'};
   }
 
   async setTalkMode(agent: DshAgent, mode: TalkMode): Promise<string> {
-    if (this.agent && this.agent !== agent) throw new Error('Voice belongs to another session.');
+    // Thrown, it is an error for /live as before; the pet's bridge answers it as a refusal.
+    if (this.agent && this.agent !== agent)
+      throw new DesktopCommandRefused('Voice belongs to another session.');
     this.talkOperation = undefined;
     this.session?.pushToTalk?.('cancel');
     this.talkMode = mode;
