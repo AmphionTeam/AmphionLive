@@ -237,10 +237,10 @@ AmphionLive-1.0 it stays in DSH's prompt
 | Saved memories | `memories.json` beside your own config file, by default `~/.config/amphionlive/memories.json` | `AMPHIONLIVE_CONFIG` |
 | ChatGPT voice login, read and renewed in place | `~/.codex/auth.json` | `CODEX_HOME` |
 | Each agent model request, with a pointer to its reply, and the voice log, recording on or not | Hidden `/live-export-log` rows in the conversation's own DSH session log | None |
-| Recordings (internal) | `~/.dsh/amphionlive-recordings/` | `AMPHIONLIVE_RECORD_DIR` |
+| Recordings (internal) | `$DSH_HOME/amphionlive-recordings/`, else `~/.dsh/amphionlive-recordings/` | `AMPHIONLIVE_RECORD_DIR` |
 | Raw audio of a recording, until its export succeeds | `raw/<UTC stamp>_<uuid>/` in the recording directory | Follows `AMPHIONLIVE_RECORD_DIR` |
 | Exports (internal) | `$DSH_HOME/amphionlive-exports/`, else `~/.dsh/amphionlive-exports/` | `AMPHIONLIVE_EXPORT_DIR` |
-| Pet position | `~/.dsh/amphionlive-desktop/position.json` | None |
+| Pet position and the pet's Electron data | `$DSH_HOME/amphionlive-desktop/`, else `~/.dsh/amphionlive-desktop/` (`position.json`, `electron/`) | None |
 | Push-to-talk, typed input, recording and mode, after `/live remember on` | The `switches` section of your own config file, by default `~/.config/amphionlive/config.json`, shared with the other hosts | `AMPHIONLIVE_CONFIG` |
 | Devices, voice, surface; the switches above while remember is off | In memory only | None |
 | Diagnostics | Not kept | `AMPHIONLIVE_LOG`, a file path |
@@ -249,8 +249,9 @@ AmphionLive-1.0 it stays in DSH's prompt
 from your home folder, since DSH started from the Dock runs in `/`.
 
 Set variables in the environment DSH starts with: an app started from the desktop does
-not inherit them from your terminal. `DSH_HOME` moves only the exports. The full list is
-in [configuration](../../reference/configuration.md#where-amphionlive-stores-data).
+not inherit them from your terminal. `DSH_HOME` moves the recordings, the exports and the
+pet's folder, so two apps built on DSH, each with its own home, keep them apart. The full
+list is in [configuration](../../reference/configuration.md#where-amphionlive-stores-data).
 
 On Windows, `~` is your user folder (`%USERPROFILE%`). To keep a variable for DSH however you
 start it, set it for your user in PowerShell, then quit DSH fully and start it again:

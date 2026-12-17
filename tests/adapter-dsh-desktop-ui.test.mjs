@@ -25,6 +25,20 @@ it('persists placement and recovers an unplugged monitor without losing negative
   } finally { rmSync(dir, {recursive:true}); }
 });
 
+it('keeps the pet position under the folder the host passes and only reads the files of earlier versions', () => {
+  const home = '/home/me';
+  expect(position.positionFiles(undefined, home)).toEqual({
+    dir: '/home/me/.dsh/amphionlive-desktop',
+    file: '/home/me/.dsh/amphionlive-desktop/position.json',
+    fallbacks: ['/home/me/.dsh/livecode-desktop/position.json'],
+  });
+  expect(position.positionFiles('/home/me/.other-dsh-app/amphionlive-desktop', home)).toEqual({
+    dir: '/home/me/.other-dsh-app/amphionlive-desktop',
+    file: '/home/me/.other-dsh-app/amphionlive-desktop/position.json',
+    fallbacks: ['/home/me/.dsh/amphionlive-desktop/position.json', '/home/me/.dsh/livecode-desktop/position.json'],
+  });
+});
+
 it('offers only lifecycle-appropriate voice actions and blocks repeated pending commands', () => {
   const enabled = (lifecycle, talkMode='open', pending=false) => voiceActions({lifecycle,talkMode},pending).filter(x=>x.enabled).map(x=>x.action);
   expect(enabled('off')).toEqual(['start']);
