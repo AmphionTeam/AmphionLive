@@ -56,6 +56,22 @@ describe('delegation voice context', () => {
     expect(voiceDelegationParts({text: 'Find trains', mode: 'steer', context}).context).toContain(
       'The next user message is the delegation.\n\nHonor any explicit reply-language request'
     );
+    // Pastes: the request carries them in place, the ones it does not name follow the call.
+    const earlier = 'Pasted text #1 (sent earlier in this conversation):\nnotes';
+    const pasted = voiceDelegationParts({
+      text: 'Fix (pasted text #2, below)\n\nPasted text #2:\nKeyError\n\n' + earlier,
+      mode: 'new',
+      context,
+      currentUserTurn: 2,
+      pasted: {request: 'Fix KeyError', earlier},
+    });
+    expect(pasted.request).toBe('Fix KeyError');
+    expect(pasted.context).toMatch(
+      /Use the language of turn 3[^]*\n\nPasted text #1 \(sent earlier/
+    );
+    expect(
+      voiceDelegationParts({text: 'x', mode: 'new', pasted: {request: 'Fix KeyError', earlier}})
+    ).toEqual({context: earlier, request: 'Fix KeyError'});
   });
 
   it('uses the same format in the hosted worker and retains a paraphrased task', () => {

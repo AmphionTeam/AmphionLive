@@ -280,7 +280,7 @@ export class DshHarnessAdapter implements HarnessAdapter {
       const context = parts.context
         ? createUserMessage(parts.context, VOICE_CONTEXT_SOURCE)
         : undefined;
-      const message = createUserMessage(context ? parts.request : text);
+      const message = createUserMessage(parts.request);
       if (delegationId) this.submissions.set(message.id, [delegationId]);
       this.emitSubmission(current, request, mode, delegationId, origin);
       if (context) this.agent.inject(context);
@@ -345,8 +345,11 @@ export class DshHarnessAdapter implements HarnessAdapter {
     const context = split
       ? createUserMessage(contexts.join('\n\n'), VOICE_CONTEXT_SOURCE)
       : undefined;
+    // Without context of its own, a part's request is the whole of it.
     const message = createUserMessage(
-      (split ? parts.map(part => part.request) : texts).join('\n\n')
+      parts
+        .map((part, index) => (split || !part.context ? part.request : texts[index]))
+        .join('\n\n')
     );
     this.pendingTaskId = taskId;
     this.pendingMessageId = message.id;

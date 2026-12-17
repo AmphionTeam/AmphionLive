@@ -37,6 +37,7 @@ import type {
   FrontendProtocol,
   HarnessAdapter,
   ImageInput,
+  PastedRequest,
   AmphionLiveState,
   AmphionLiveStateEvent,
   LiveStatus,
@@ -1287,6 +1288,7 @@ export class Orchestrator {
         delegationId,
         ...(origin ? {origin} : {}),
         ...(attachments.images.length ? {images: attachments.images} : {}),
+        ...(attachments.pasted ? {pasted: attachments.pasted} : {}),
         context: turns.map(turn => ({
           role: turn.role,
           content: turn.text,
@@ -1329,7 +1331,9 @@ export class Orchestrator {
    * The instruction with its `[paste #n]` texts put back, any paste the agent has not been given
    * yet after it, and the images it names; undefined when it names input that never arrived.
    */
-  private attachments(text: string): {text: string; images: ImageInput[]} | undefined {
+  private attachments(
+    text: string
+  ): {text: string; images: ImageInput[]; pasted?: PastedRequest} | undefined {
     if (!this.protocol.userInput) return {text, images: []};
     const images = [...new Set(imageRefs(text))].map(n => this.images.get(n));
     if (pasteRefs(text).some(n => !this.pastes.has(n)) || images.includes(undefined)) {
@@ -1337,7 +1341,11 @@ export class Orchestrator {
     }
     const attached = attachPastes(text, this.pastes, this.deliveredPastes);
     for (const n of attached.delivered) this.deliveredPastes.add(n);
-    return {text: attached.text, images: images as ImageInput[]};
+    return {
+      text: attached.text,
+      images: images as ImageInput[],
+      ...(attached.pasted ? {pasted: attached.pasted} : {}),
+    };
   }
 
   /**

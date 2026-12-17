@@ -184,6 +184,31 @@ describe('DshHarnessAdapter', () => {
     expect(agent.injected).toHaveLength(injectedBefore + 1);
   });
 
+  it('shows a pasted text as the user wrote it and gives the agent the ones it does not name', async () => {
+    const earlier = 'Pasted text #1 (sent earlier in this conversation):\nnotes.md';
+    await adapter.submit({
+      text: '(pasted text #2, below)\n\nPasted text #2:\nTraceback: KeyError\n\n' + earlier,
+      mode: 'new',
+      delegationId: 'd1',
+      pasted: {request: 'Traceback: KeyError', earlier},
+    });
+    expect(agent.followups.at(-1)!.content).toEqual([{type: 'text', text: 'Traceback: KeyError'}]);
+    expect(agent.injected.at(-1)!.content[0].text).toBe(earlier);
+    // Named pastes only: nothing for a context row, the text is in the message.
+    emitSession(makeEvent(1, 'turn/start', {turn: 1}));
+    emitSession(makeEvent(2, 'user/message', agent.followups.at(-1)!));
+    agent.status = 'running';
+    const injectedBefore = agent.injected.length;
+    await adapter.submit({
+      text: 'Fix (pasted text #3, below)\n\nPasted text #3:\nx = 1',
+      mode: 'steer',
+      delegationId: 'd2',
+      pasted: {request: 'Fix x = 1'},
+    });
+    expect(agent.steers.at(-1)!.content).toEqual([{type: 'text', text: 'Fix x = 1'}]);
+    expect(agent.injected).toHaveLength(injectedBefore);
+  });
+
   it('splits beside queued transcript notes but not behind another queued turn', async () => {
     const context = [{role: 'user' as const, content: 'Run the tests'}];
     const note = {

@@ -160,7 +160,13 @@ it('sends short composer text and long-paste notices on the AmphionLive-1.0 wire
       }),
     });
     await vi.waitFor(() => expect(agent.followups).toHaveLength(1));
-    expect(agent.followups[0].content[0].text).toContain('Pasted text #2:\n' + long);
+    // The chat shows the paste as the user sent it; the earlier ones reach the agent as context.
+    const shown = agent.followups[0].content[0].text;
+    expect(shown).toContain(long);
+    expect(shown).not.toContain('Pasted text');
+    expect(agent.injected.at(-1)?.content[0].text).toContain(
+      'Pasted text #3 (sent earlier in this conversation):\nthe stack trace'
+    );
 
     await run('/live text off');
     expect(controller.runtime.viewFor(agent.id).acceptsText).toBeFalsy();

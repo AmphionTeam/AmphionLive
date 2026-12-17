@@ -214,9 +214,10 @@ starts.
 the agent (workspace instructions, runtime context, skill lists), and is told the
 conversation's workspace, the directory you picked for it or its latest change. So "look
 at my code" goes to the agent in that workspace. AmphionLive-1.0 starts each session without either.
-A delegated request appears as your message, worded as the voice model handed it on, and the
-agent works on it as usual. The recent call transcript it is based on goes to the agent just
-before it, as a folded **Voice call context** row; while another turn is running, a new task
+A delegated request appears as your message, worded as the voice model handed it on with the
+text you pasted in place, and the agent works on it as usual. The recent call transcript it is
+based on, and any earlier paste it does not name, go to the agent just before it, as a folded
+**Voice call context** row; while another turn is running, a new task
 carries that transcript in its own message instead, so no other turn reads it. The spoken
 exchange reaches the agent as context (`User: …` and `AmphionLive: …` lines) without starting
 a turn. `/live` rows render as nothing. Other
