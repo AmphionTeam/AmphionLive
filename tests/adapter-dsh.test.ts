@@ -145,6 +145,49 @@ describe('DshHarnessAdapter', () => {
     });
   });
 
+  it('shows the delegation alone in the chat and gives the agent the voice call as a context row just before it', async () => {
+    const context = [
+      {role: 'user' as const, content: '看看这个文件夹里有什么文件'},
+      {role: 'assistant' as const, content: '好，我看看。'},
+    ];
+    const request = '看看这个文件夹里有什么文件';
+    const voiceContext = {
+      kind: 'amphionlive-voice-context',
+      form: 'notice',
+      summary: 'Voice call context',
+    };
+    // Idle: the context row and the request are claimed together, context first.
+    await adapter.submit({text: request, mode: 'new', context, currentUserTurn: 0, delegationId: 'd1'});
+    expect(agent.followups.at(-1)!.content).toEqual([{type: 'text', text: request}]);
+    expect(agent.injected.at(-1)!.source).toEqual(voiceContext);
+    expect(agent.injected.at(-1)!.content[0].text).toMatch(
+      /^Voice call events \(oldest first\)[^]*Turn 1 · User[^]*Turn 2 · Voice assistant replied[^]*The next user message is the delegation, based on turn 1\.\n\nUse the language of turn 1/
+    );
+    // A steer waits for the same step boundary as its context row.
+    emitSession(makeEvent(1, 'turn/start', {turn: 1}));
+    emitSession(makeEvent(2, 'user/message', agent.followups.at(-1)!));
+    agent.status = 'running';
+    const injectedBefore = agent.injected.length;
+    await adapter.submit({text: '再列一下隐藏文件', mode: 'steer', context, delegationId: 'd2'});
+    expect(agent.steers.at(-1)!.content).toEqual([{type: 'text', text: '再列一下隐藏文件'}]);
+    expect(agent.injected).toHaveLength(injectedBefore + 1);
+    expect(agent.injected.at(-1)!.source).toEqual(voiceContext);
+    // A slash command and a delegation without call context go as they are.
+    await adapter.submit({text: 'just this', mode: 'steer', delegationId: 'd3'});
+    expect(agent.steers.at(-1)!.content).toEqual([{type: 'text', text: 'just this'}]);
+    expect(agent.injected).toHaveLength(injectedBefore + 1);
+  });
+
+  it('keeps the call context in the request when another turn could claim a separate context row first', async () => {
+    agent.status = 'running';
+    const context = [{role: 'user' as const, content: 'Run the tests'}];
+    await adapter.submit({text: 'Run the tests', mode: 'new', context, currentUserTurn: 0, delegationId: 'd1'});
+    expect(agent.injected).toHaveLength(0);
+    const text = agent.followups.at(-1)!.content[0].text!;
+    expect(text).toContain('Delegation · Based on turn 1');
+    expect(text).toContain('Handle turn 1.');
+  });
+
   it('recovers an acknowledged correction through the core, DSH adapter, and recorder lifecycle', async () => {
     vi.useFakeTimers();
     const provider = new FakeProvider();
@@ -186,10 +229,21 @@ describe('DshHarnessAdapter', () => {
       agent.status = 'idle';
       agent.ctx.emit('agent/status', {status: 'idle'});
       await vi.advanceTimersByTimeAsync(0);
-      const prompt = agent.followups[1].content[0].text;
-      expect(prompt).toContain('Delegation · Based on turn 1');
-      expect(prompt).toContain('Handle turn 1.');
-      expect(prompt.split(correction)).toHaveLength(2);
+      // The chat shows the correction as the user's message; the call goes before it as a
+      // context row, which DSH folds away.
+      expect(agent.followups[1].content).toEqual([{type: 'text', text: correction}]);
+      expect(agent.followups[1].source).toEqual({kind: 'user'});
+      const context = agent.injected.at(-1)!;
+      expect(context.source).toEqual({
+        kind: 'amphionlive-voice-context',
+        form: 'notice',
+        summary: 'Voice call context',
+      });
+      const call = context.content[0].text!;
+      expect(call).toContain('Turn 1 · User (ASR transcript, may be inaccurate)');
+      expect(call).toContain('The next user message is the delegation, based on turn 1.');
+      expect(call).toContain('Use the language of turn 1');
+      expect(call).not.toContain('Handle turn');
       agent.status = 'running';
       emitSession(makeEvent(5, 'turn/start', {turn: 2}));
       emitSession(makeEvent(6, 'user/message', agent.followups[1]));
