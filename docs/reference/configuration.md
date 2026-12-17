@@ -133,7 +133,7 @@ frontend it names, by default `openai-realtime`, which needs an API key.
 | `authHeader` | `bearer` or `api-key` | `bearer` | `bearer` sends `Authorization: Bearer <key>`; `api-key` an `api-key: <key>` header, as direct Azure access expects. AmphionLive-1.0 always uses Bearer when a key is set. Endpoint field |
 | `deployment` | string | unset | Azure only (`azure-openai-realtime`): sent in place of `model`, as the session's model and the `?model=` value |
 | `model` | string | `$AMPHIONLIVE_REALTIME_MODEL`, then `AmphionLive-1.0` for either local provider ID or `gpt-realtime-2.1-mini` for `openai-realtime` | Local servers select their own model. This setting only changes its label in status and logs for local sessions. |
-| `voice` | string | `$AMPHIONLIVE_REALTIME_VOICE`, else `marin` | Output voice. AmphionLive-1.0 knows `serena`, `vivian`, `sohee`, `ono_anna` and `ryan`; any other name gets the server's default voice |
+| `voice` | string | `$AMPHIONLIVE_REALTIME_VOICE`, else `default` for AmphionLive-1.0 and `marin` for the others | Output voice. AmphionLive-1.0 knows `serena`, `vivian`, `sohee`, `ono_anna` and `ryan`; `default` and any other name get the server's default voice |
 | `outputSampleRate` | positive integer, Hz | The frontend's own rate: `24000` for OpenAI and Qwen, `48000` for AmphionLive-1.0 | Playout rate for raw PCM transports. Set it only when the model returns another rate: a wrong value plays audio at the wrong speed |
 | `transcriptionModel` | string | `gpt-4o-mini-transcribe` | Input transcription in OpenAI and Azure sessions; Qwen does not use it |
 | `safetyIdentifier` | string | `$AMPHIONLIVE_SAFETY_IDENTIFIER`, else unset | Sent as the `openai-safety-identifier` header, on WebRTC call setup only |
@@ -259,7 +259,7 @@ Set these in the environment the host starts with. In Codex CLI, only the
 | The variable `frontend.apiKeyEnv` names, such as `OPENAI_API_KEY`, `AZURE_OPENAI_API_KEY` or `DASHSCOPE_API_KEY` | unset | all | The frontend's key; required unless the frontend is AmphionLive-1.0 |
 | `AMPHIONLIVE_REALTIME_BASE_URL` | `https://api.openai.com/v1` | all | `frontend.baseUrl` when the file leaves it unset; ignored from a `.env` in the working directory of an untrusted project |
 | `AMPHIONLIVE_REALTIME_MODEL` | [Frontend default](#frontend) | all | Sets the model or the local server label when `frontend.model` is unset. |
-| `AMPHIONLIVE_REALTIME_VOICE` | `marin` | all | `frontend.voice` when the file leaves it unset |
+| `AMPHIONLIVE_REALTIME_VOICE` | `default` for AmphionLive-1.0, else `marin` | all | `frontend.voice` when the file leaves it unset |
 | `AMPHIONLIVE_SAFETY_IDENTIFIER` | unset | all (Codex CLI: from a `.env` file only) | `frontend.safetyIdentifier` when the file leaves it unset |
 | `AMPHIONLIVE_LOG` | unset: no log file | Pi, Claude Code, DSH | File diagnostics are appended to, with timestamps; read once when AmphionLive loads, so set it before the host starts. No effect in Codex CLI, whose diagnostics go to the session log as `diagnostic` entries |
 | `AMPHIONLIVE_LANGUAGE` | unset: [`language`](#language) in the user config, else the system locale | Pi, Claude Code, Codex CLI, DSH | The interface language for this process: `en`, `zh-CN` (any `zh` tag) or `auto`. Wins over the config file |
