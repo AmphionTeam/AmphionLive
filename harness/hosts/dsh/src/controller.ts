@@ -5,7 +5,6 @@ import {hostname} from 'node:os';
 import type {
   AudioDevice,
   AudioEngine,
-  AudioTransportMode,
   CodexCredential,
   DeviceSelection,
   HarnessAdapter,
@@ -105,11 +104,6 @@ class StartCancelled extends Error {}
 /** Said when recording is on but the session's voice frontend cannot be recorded. */
 const UNRECORDED_NOTICE =
   'This voice session is not recorded: only a WebRTC voice frontend (the ChatGPT voice login, or openai-realtime over WebRTC) records audio. Recording stays on for later sessions.';
-
-/** Whether a session on this transport records audio on real devices: only WebRTC does. */
-function recordsAudio(transport: AudioTransportMode | undefined): boolean {
-  return transport === undefined || transport === 'webrtc';
-}
 
 /** What a voice action says; `refused`: it did nothing, and the text says why. */
 interface Outcome {
@@ -1208,7 +1202,7 @@ export class AmphionLiveController {
     try {
       // Loaded on the first start, so registering the plugin stays cheap. The lab
       // registers its full-duplex frontends with the registry selectFrontend reads.
-      const [{startLiveSession, memoriesBeside}, {selectFrontend, userConfigPath}] =
+      const [{startLiveSession, memoriesBeside, recordsAudio}, {selectFrontend, userConfigPath}] =
         await Promise.all([
           import('@amphionlive/core'),
           import('@amphionlive/provider-realtime'),
@@ -1221,24 +1215,19 @@ export class AmphionLiveController {
       };
       checkStart();
       const talkMode = this.talkMode;
-      // The transport the chosen frontend asked for; none (the ChatGPT voice login) is WebRTC.
-      let transport: AudioTransportMode | undefined;
       const started = await startLiveSession({
         harness: adapter,
         owner: this.lockToken,
         createAudioEngine: () => this.createAudioEngine(),
-        createFrontend: async () => {
-          const choice = await selectFrontend({
+        createFrontend: async () =>
+          selectFrontend({
             realtime: await this.voiceOverrides(),
             configPath: this.dependencies.configPath,
             createFrontendProvider: this.dependencies.createFrontendProvider,
             codex: async () => this.createProvider(await adapter.getCodexCredential()),
-          });
-          transport = choice.transport?.mode;
-          return choice;
-        },
+          }),
         deviceSelection: this.deviceSelection,
-        observe: (audio, provider) => {
+        observe: (audio, provider, transport) => {
           this.exportJournal.track(agent);
           const logged = withVoiceLog(provider, item =>
             this.exportJournal.recordVoice(agent, voiceSessionId, item)

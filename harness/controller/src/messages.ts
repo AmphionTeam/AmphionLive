@@ -137,6 +137,8 @@ const en = {
   'mute.failed': 'Microphone mute failed: {reason}',
   'unmute.failed': 'Microphone unmute failed: {reason}',
   'record.session': 'Recording this AmphionLive session to {dir}',
+  'record.unrecorded':
+    'This voice session is not recorded: only a WebRTC voice frontend (the ChatGPT voice login, or openai-realtime over WebRTC) records audio. Recording stays on for later sessions.',
   'record.doneOne': 'Recorded 1 dataset session to {dir}. Writing the session export…',
   'record.doneMany': 'Recorded {count} dataset sessions to {dir}. Writing the session export…',
   'record.nothing': 'Nothing was recorded.',
@@ -323,6 +325,8 @@ export const CONTROLLER_MESSAGES: Messages<ControllerMessage> = {
     'mute.failed': '麦克风静音失败：{reason}',
     'unmute.failed': '取消麦克风静音失败：{reason}',
     'record.session': '正在把这次 AmphionLive 会话录制到 {dir}',
+    'record.unrecorded':
+      '这次语音会话不录音：只有 WebRTC 语音前端（ChatGPT 语音登录，或走 WebRTC 的 openai-realtime）会录音。录制开关保持开启，之后的会话照常录制。',
     'record.doneOne': '已把 1 个数据集会话录制到 {dir}，正在写入会话导出…',
     'record.doneMany': '已把 {count} 个数据集会话录制到 {dir}，正在写入会话导出…',
     'record.nothing': '没有录到内容。',

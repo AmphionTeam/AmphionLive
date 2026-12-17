@@ -610,15 +610,19 @@ export class AmphionLiveController {
   private async startInternal(record: boolean): Promise<void> {
     let startLiveSession: typeof import('@amphionlive/core').startLiveSession;
     let memoriesBeside: typeof import('@amphionlive/core').memoriesBeside;
+    let recordsAudio: typeof import('@amphionlive/core').recordsAudio;
     let withVoiceLog: typeof import('@amphionlive/recording/voice-log').withVoiceLog;
     let realtime: RealtimeModule;
     let recorder: SessionRecorder | undefined;
+    // Recording is on but this session's frontend cannot be recorded.
+    let unrecorded = false;
     try {
-      [{startLiveSession, memoriesBeside}, {withVoiceLog}, realtime] = await Promise.all([
-        import('@amphionlive/core'),
-        import('@amphionlive/recording/voice-log'),
-        this.realtime(),
-      ]);
+      [{startLiveSession, memoriesBeside, recordsAudio}, {withVoiceLog}, realtime] =
+        await Promise.all([
+          import('@amphionlive/core'),
+          import('@amphionlive/recording/voice-log'),
+          this.realtime(),
+        ]);
       if (record) recorder = await this.shell.createRecorder();
     } catch (error) {
       // Before the session host runs nothing else reports it, and a start must never fail unseen.
@@ -640,9 +644,15 @@ export class AmphionLiveController {
             codex: async () => this.createProvider(await this.adapter.getCodexCredential()),
           }),
         deviceSelection: this.deviceSelection,
-        observe: (audio, provider) => {
+        observe: (audio, provider, transport) => {
           const logged = withVoiceLog(provider, item => this.adapter.recordVoiceItem(item));
           if (!recorder) return {provider: logged};
+          if (!recordsAudio(transport)) {
+            // Attached, it would end with "Nothing was recorded." after saying it records.
+            recorder.discard();
+            unrecorded = true;
+            return {provider: logged};
+          }
           this.recorder = recorder;
           recorder.attach(audio, logged);
           return {provider: logged, recordDir: recorder.rawDir};
@@ -673,6 +683,8 @@ export class AmphionLiveController {
       this.watchDraft(started.session);
       if (this.recorder) {
         this.notify(text('record.session', {dir: this.recorder.outDir}));
+      } else if (unrecorded) {
+        this.notify(text('record.unrecorded'));
       }
     } catch (error) {
       this.session = undefined;
