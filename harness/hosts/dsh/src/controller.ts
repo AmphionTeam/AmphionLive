@@ -102,6 +102,8 @@ class StartCancelled extends Error {}
 
 /** The AmphionLive frontends a server account (/live login) signs in to, as in the other hosts. */
 const AMPHIONLIVE_FRONTENDS = ['amphionlive-1', 'amphionlive-1-qa'];
+/** A pet that ran this long before exiting restarts after the first, shortest wait again. */
+export const DESKTOP_STABLE_MS = 60_000;
 
 /** Opens a link in the default browser, quietly: where there is none the notice still shows it. */
 function openInBrowser(url: string): void {
@@ -153,6 +155,8 @@ export class AmphionLiveController {
   private desktopStarting: Promise<void> | undefined;
   private desktopRetry: ReturnType<typeof setTimeout> | undefined;
   private desktopFailures = 0;
+  /** When the running pet became ready; a pet that exits soon after keeps the backoff growing. */
+  private desktopReadyAt: number | undefined;
   /** The code and verification URL a /live login is waiting to have approved. */
   private loginPending: {code: string; url: string} | undefined;
   private disposed = false;
@@ -861,6 +865,11 @@ export class AmphionLiveController {
         if (this.desktop !== desktop) return;
         this.desktop = undefined;
         this.runtime.setDesktopConnected(false);
+        // Only a pet that ran a while counts as recovered; one that keeps crashing waits longer each time.
+        const readyAt = this.desktopReadyAt;
+        this.desktopReadyAt = undefined;
+        if (readyAt !== undefined && Date.now() - readyAt >= DESKTOP_STABLE_MS)
+          this.desktopFailures = 0;
         this.retryDesktop();
       }
     );
@@ -868,7 +877,7 @@ export class AmphionLiveController {
     try {
       await desktop.start();
       if (!this.disposed) this.runtime.setDesktopConnected(true);
-      this.desktopFailures = 0;
+      this.desktopReadyAt = Date.now();
     } catch (error) {
       this.desktop = undefined;
       await desktop.dispose();
