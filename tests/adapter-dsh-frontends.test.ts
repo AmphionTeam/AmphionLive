@@ -90,7 +90,11 @@ it('sends short composer text and long-paste notices on the AmphionLive-1.0 wire
     realtime: {provider: 'amphionlive-1', websocketUrl: 'ws://test/'},
     createFrontendProvider: config => {
       frontendConfig = config;
-      return new AmphionLiveDuplexFrontend({websocketUrl: 'ws://test/'}, 'delegation', () => socket);
+      return new AmphionLiveDuplexFrontend(
+        {websocketUrl: 'ws://test/'},
+        'delegation',
+        () => socket
+      );
     },
   });
   commands.register(liveCommand(controller));
@@ -136,7 +140,10 @@ it('sends short composer text and long-paste notices on the AmphionLive-1.0 wire
     expect(input('the stack trace')).toBe(true);
     const talking = Buffer.alloc(32000);
     for (let offset = 0; offset < talking.length; offset += 2) talking.writeInt16LE(8000, offset);
-    audio.emitTransport({type: 'data', message: {type: 'audio.input', audio: talking.toString('base64')}});
+    audio.emitTransport({
+      type: 'data',
+      message: {type: 'audio.input', audio: talking.toString('base64')},
+    });
     expect(sent.filter(item => item.type === 'input.text').at(-1)).toEqual({
       type: 'input.text',
       role: 'user',

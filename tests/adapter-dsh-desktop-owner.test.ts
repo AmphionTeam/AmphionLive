@@ -162,7 +162,10 @@ it('keeps a hidden pet hidden in the host until it is shown, switched to, or voi
   const ctx = new Context();
   const runtime = new AmphionLiveVoiceRuntime(ctx);
   const controller = new AmphionLiveController(ctx, {createAudioEngine: vi.fn()}, runtime);
-  await controller.attachDesktop({id: 'a', session: {snapshotEvents: () => []}} as unknown as DshAgent);
+  await controller.attachDesktop({
+    id: 'a',
+    session: {snapshotEvents: () => []},
+  } as unknown as DshAgent);
   const owner = helper.owners[0];
 
   await owner.command({sessionId: 'a', action: 'pet-hide'});
@@ -250,7 +253,11 @@ it('tells the pet when recording is on but the running voice model is not record
   expect(owner.snapshot()).toMatchObject({recordingEnabled: true, recordingUnavailable: false});
   await owner.command({sessionId: 'a', action: 'start'});
   try {
-    expect(owner.snapshot()).toMatchObject({recordingEnabled: true, recordingUnavailable: true});
+    expect(owner.snapshot()).toMatchObject({
+      recordingEnabled: true,
+      recordingActive: false,
+      recordingUnavailable: true,
+    });
   } finally {
     await controller.stopOwned(agent);
   }

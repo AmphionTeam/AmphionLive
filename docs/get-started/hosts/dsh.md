@@ -167,9 +167,10 @@ Hold and tap work as in [switches.md](../../user-guide/switches.md#push-to-talk)
 Recording and export work as in [switches.md](../../user-guide/switches.md#recording-internal)
 and [datasets.md](../../recording/datasets.md#export-sessions), which also describes the extra
 `<id>.dsh-session.jsonl` native log DSH writes. The voice window's record button sets the
-same switch as `/live record on`, and shows what it does: "Record: on" while voice is off,
-"Recording" for a recorded session, and "Not recorded" for a session whose voice model is not
-recorded (AmphionLive-1.0, any WebSocket frontend), which DSH also says when the session starts. `/live export` asks in a DSH question for
+same switch as `/live record on`, and shows what it does: "Recording" while a session is
+being recorded, "Record: on" when the switch is on for the next session, and "Not recorded"
+for a running session whose voice model is not recorded (AmphionLive-1.0, any WebSocket
+frontend), which DSH also says when the session starts. `/live export` asks in a DSH question for
 "All AmphionLive sessions" or a conversation that used AmphionLive, labeled
 `<working directory> · <session id>`; `current`, `all` or a session id export without
 asking.
