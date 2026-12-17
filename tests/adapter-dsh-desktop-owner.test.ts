@@ -1,6 +1,6 @@
 import {afterEach, expect, it, vi} from 'vitest';
 import {Context} from '@deepseek-ai/cordis';
-import {AmphionLiveController} from '../harness/hosts/dsh/src/controller.js';
+import {AmphionLiveController, DESKTOP_STABLE_MS} from '../harness/hosts/dsh/src/controller.js';
 import {AmphionLiveVoiceRuntime} from '../harness/hosts/dsh/src/voice-runtime.js';
 import type {DesktopVoiceOwner} from '../harness/hosts/dsh/src/desktop-bridge.js';
 import type {DshAgent} from '../harness/hosts/dsh/src/dsh-types.js';
@@ -123,6 +123,33 @@ it('recovers an exited helper without audio, keeps the title current, and cancel
   await controller.dispose();
   await vi.advanceTimersByTimeAsync(30000);
   expect(helper.start).toHaveBeenCalledTimes(2);
+  runtime.dispose();
+});
+
+it('keeps doubling the wait for a pet that crashes soon after it starts, and resets after a stable run', async () => {
+  vi.stubEnv('DSH_DESKTOP_NODE_EXECUTABLE', 'test-desktop');
+  vi.useFakeTimers();
+  helper.start.mockResolvedValue();
+  helper.dispose.mockResolvedValue();
+  const ctx = new Context();
+  const runtime = new AmphionLiveVoiceRuntime(ctx);
+  const controller = new AmphionLiveController(ctx, {}, runtime);
+  const agent = {id: 'a', session: {snapshotEvents: () => []}} as unknown as DshAgent;
+  await controller.attachDesktop(agent);
+  // Each start succeeds, then the pet dies at once: 1 s, 2 s, 4 s, ... up to 30 s.
+  for (const [index, wait] of [1000, 2000, 4000, 8000, 16000, 30000, 30000].entries()) {
+    helper.exits[index]();
+    await vi.advanceTimersByTimeAsync(wait - 1);
+    expect(helper.start).toHaveBeenCalledTimes(index + 1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(helper.start).toHaveBeenCalledTimes(index + 2);
+  }
+  // A pet that ran past DESKTOP_STABLE_MS comes back after the first wait again.
+  await vi.advanceTimersByTimeAsync(DESKTOP_STABLE_MS);
+  helper.exits[7]();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(helper.start).toHaveBeenCalledTimes(9);
+  await controller.dispose();
   runtime.dispose();
 });
 
