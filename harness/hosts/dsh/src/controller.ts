@@ -5,6 +5,7 @@ import {hostname} from 'node:os';
 import type {
   AudioDevice,
   AudioEngine,
+  AudioTransportMode,
   CodexCredential,
   DeviceSelection,
   HarnessAdapter,
@@ -101,6 +102,15 @@ interface TalkOperation {
 
 class StartCancelled extends Error {}
 
+/** Said when recording is on but the session's voice frontend cannot be recorded. */
+const UNRECORDED_NOTICE =
+  'This voice session is not recorded: only a WebRTC voice frontend (the ChatGPT voice login, or openai-realtime over WebRTC) records audio. Recording stays on for later sessions.';
+
+/** Whether a session on this transport records audio on real devices: only WebRTC does. */
+function recordsAudio(transport: AudioTransportMode | undefined): boolean {
+  return transport === undefined || transport === 'webrtc';
+}
+
 /** What a voice action says; `refused`: it did nothing, and the text says why. */
 interface Outcome {
   readonly text: string;
@@ -149,6 +159,12 @@ export class AmphionLiveController {
   private deviceSelection: DeviceSelection | undefined;
   private voice: string | undefined;
   private recorder: DshLiveRecorder | undefined;
+  /**
+   * The voice session recording was asked for but cannot record: its frontend sends audio
+   * over raw PCM (AmphionLive-1.0, a WebSocket transport), and the audio engine records only
+   * the WebRTC path on real devices.
+   */
+  private unrecordedVoiceSession: string | undefined;
   private recordingEnabled = false;
   private talkMode: TalkMode = 'open';
   /** `/live remember on`: ptt, text, record and the mode survive a restart. */
@@ -836,6 +852,9 @@ export class AmphionLiveController {
             ...this.runtime.viewFor(owner.id),
             sessionTitle: title ?? null,
             recordingEnabled: this.recordingEnabled,
+            recordingUnavailable:
+              this.unrecordedVoiceSession !== undefined &&
+              this.unrecordedVoiceSession === this.voiceSessionId,
           };
         },
         history: (sessionId, beforeSeq) => {
@@ -926,9 +945,12 @@ export class AmphionLiveController {
     try {
       await starting;
       return {
-        text: record
-          ? 'AmphionLive voice on, recording this session as a dataset.'
-          : 'AmphionLive voice on.',
+        text: !record
+          ? 'AmphionLive voice on.'
+          : this.unrecordedVoiceSession !== undefined &&
+              this.unrecordedVoiceSession === this.voiceSessionId
+            ? `AmphionLive voice on. ${UNRECORDED_NOTICE}`
+            : 'AmphionLive voice on, recording this session as a dataset.',
       };
     } catch (error) {
       if (error instanceof StartCancelled) return {text: 'AmphionLive start cancelled.'};
@@ -1174,6 +1196,7 @@ export class AmphionLiveController {
     this.desktopAgent = agent;
     const voiceSessionId = this.runtime.begin(agent.id);
     this.voiceSessionId = voiceSessionId;
+    this.unrecordedVoiceSession = undefined;
     const adapter = new DshHarnessAdapter(this.ctx, agent, this.runtime, voiceSessionId);
     this.adapter = adapter;
     this.agent = agent;
@@ -1197,17 +1220,22 @@ export class AmphionLiveController {
       };
       checkStart();
       const talkMode = this.talkMode;
+      // The transport the chosen frontend asked for; none (the ChatGPT voice login) is WebRTC.
+      let transport: AudioTransportMode | undefined;
       const started = await startLiveSession({
         harness: adapter,
         owner: this.lockToken,
         createAudioEngine: () => this.createAudioEngine(),
-        createFrontend: async () =>
-          selectFrontend({
+        createFrontend: async () => {
+          const choice = await selectFrontend({
             realtime: await this.voiceOverrides(),
             configPath: this.dependencies.configPath,
             createFrontendProvider: this.dependencies.createFrontendProvider,
             codex: async () => this.createProvider(await adapter.getCodexCredential()),
-          }),
+          });
+          transport = choice.transport?.mode;
+          return choice;
+        },
         deviceSelection: this.deviceSelection,
         observe: (audio, provider) => {
           this.exportJournal.track(agent);
@@ -1215,6 +1243,11 @@ export class AmphionLiveController {
             this.exportJournal.recordVoice(agent, voiceSessionId, item)
           );
           if (!record) return {provider: logged};
+          if (!recordsAudio(transport)) {
+            // No recorder: it would end with "Nothing was recorded." after saying it records.
+            this.unrecordedVoiceSession = voiceSessionId;
+            return {provider: logged};
+          }
           this.recorder = new DshLiveRecorder(
             this.ctx,
             agent,
@@ -1260,6 +1293,8 @@ export class AmphionLiveController {
       }
       if (this.recorder) {
         adapter.ui.notify(`Recording this AmphionLive session to ${this.recorder.outDir}`, 'info');
+      } else if (this.unrecordedVoiceSession === voiceSessionId) {
+        adapter.ui.notify(UNRECORDED_NOTICE, 'info');
       }
       // Pi probes with an empty draft too. It consumes no paste number or model input.
       const readsText = session.receiveUserInput?.({type: 'draft', typing: false}) === true;

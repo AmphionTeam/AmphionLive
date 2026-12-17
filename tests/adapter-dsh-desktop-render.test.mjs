@@ -17,7 +17,9 @@ async function voiceWindow(lang) {
   HTMLMediaElement.prototype.play = () => Promise.resolve();
   await import('../harness/hosts/dsh/desktop/pet.mjs');
   push({lifecycle: 'off', selectedSessionId: 's1', sessionTitle: null, primaryLabel: 'x', primaryEnabled: true});
-  return id => document.getElementById(id);
+  const el = id => document.getElementById(id);
+  el.push = push;
+  return el;
 }
 
 afterEach(() => delete window.amphionlivePet);
@@ -39,6 +41,25 @@ it('renders the voice window in Chinese when the host passes zh-CN', async () =>
   expect(el('pet-mode').textContent).toBe('回到桌宠');
   expect(el('talk').getAttribute('aria-label')).toBe('x');
   expect(el('session').textContent).toContain('绑定会话：未命名会话');
+});
+
+it('shows the record button as it is: armed for the next session, recording, or not recorded by this model', async () => {
+  for (const [lang, labels] of [
+    ['en', {off: 'Record', armed: 'Record: on', on: 'Recording', unavailable: 'Not recorded'}],
+    ['zh-CN', {off: '开启录制', armed: '录制：开', on: '录制中', unavailable: '此模型不录音'}],
+  ]) {
+    const el = await voiceWindow(lang);
+    const show = view => {
+      el.push({selectedSessionId: 's1', sessionTitle: null, primaryLabel: 'x', primaryEnabled: true, ...view});
+      const button = el('record');
+      return {label: button.querySelector('.label').textContent, classes: [...button.classList].sort()};
+    };
+    expect(show({lifecycle: 'off'})).toEqual({label: labels.off, classes: []});
+    expect(show({lifecycle: 'off', recordingEnabled: true})).toEqual({label: labels.armed, classes: ['armed', 'on']});
+    expect(show({lifecycle: 'on', recordingEnabled: true})).toEqual({label: labels.on, classes: ['on']});
+    expect(show({lifecycle: 'on', recordingEnabled: true, recordingUnavailable: true}))
+      .toEqual({label: labels.unavailable, classes: ['unavailable']});
+  }
 });
 
 it('switches voice models and redeems invite codes directly inside the voice window', async () => {

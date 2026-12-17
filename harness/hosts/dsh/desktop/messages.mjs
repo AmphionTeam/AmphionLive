@@ -134,6 +134,11 @@ export const MESSAGES = {
     'record.off': 'Record',
     'record.onTitle': 'Click to stop recording',
     'record.offTitle': 'Record the next voice session as a dataset',
+    'record.armed': 'Record: on',
+    'record.armedTitle': 'The next voice session is recorded as a dataset. Click to turn recording off',
+    'record.unavailable': 'Not recorded',
+    'record.unavailableTitle':
+      'This voice model does not record its sessions: only a WebRTC voice model records audio. Click to turn recording off',
     'settings.hintOn':
       'Pick devices and voice after stopping voice; recording applies from the next start.',
     'settings.hintOff': 'Recording applies from the next voice start.',
@@ -300,6 +305,10 @@ export const MESSAGES = {
     'record.off': '开启录制',
     'record.onTitle': '点击关闭录制',
     'record.offTitle': '把下次语音会话录制为数据集',
+    'record.armed': '录制：开',
+    'record.armedTitle': '下次语音会话会录制为数据集。点击关闭录制',
+    'record.unavailable': '此模型不录音',
+    'record.unavailableTitle': '当前语音模型的会话不录音：只有 WebRTC 语音模型会录制音频。点击关闭录制',
     'settings.hintOn': '设备和音色请在停止语音后选择；录制设置在下次启动时生效。',
     'settings.hintOff': '录制设置在下次启动语音时生效。',
     'history.saveFailed': '语音记录保存失败，请留意当前转录，历史中可能缺失这一段。',

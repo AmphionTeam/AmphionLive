@@ -27,6 +27,15 @@ function petStatus(view) {
   if (view.status?.muted && clip !== 'speaking') return t('status.muted');
   return STATUS[clip] ?? (view.talkMode === 'push' ? t('status.push', {key: view.pttKey ?? 'F8'}) : t('status.listening'));
 }
+/**
+ * The record button: `off`; `armed`, on for the next session while voice is off; `on`, this
+ * session is being recorded; `unavailable`, on, but this session's voice model is not recorded.
+ */
+function recordState(view) {
+  if (!view?.recordingEnabled) return 'off';
+  if (view.recordingUnavailable) return 'unavailable';
+  return view.lifecycle === 'off' ? 'armed' : 'on';
+}
 function modeHint(view) {
   if (!view) return t('hint.noSession');
   if (view.lifecycle === 'off') return t('hint.off');
@@ -541,9 +550,12 @@ window.amphionlivePet.subscribe(view => {
     element('session-title').textContent = view?.sessionTitle ?? t('session.none');
     for (const id of ['devices', 'voice']) element(id).disabled = !view || view.controlPending || view.lifecycle !== 'off';
     element('record').disabled = !view || view.controlPending;
-    setLabel('record', t(view?.recordingEnabled ? 'record.on' : 'record.off'));
-    element('record').classList.toggle('on', Boolean(view?.recordingEnabled));
-    element('record').title = t(view?.recordingEnabled ? 'record.onTitle' : 'record.offTitle');
+    const recording = recordState(view);
+    setLabel('record', t(`record.${recording}`));
+    element('record').classList.toggle('on', recording === 'on' || recording === 'armed');
+    element('record').classList.toggle('armed', recording === 'armed');
+    element('record').classList.toggle('unavailable', recording === 'unavailable');
+    element('record').title = t(`record.${recording}Title`);
     if (!view?.controlPending) element('setting-hint').textContent = t(view?.lifecycle !== 'off' ? 'settings.hintOn' : 'settings.hintOff');
     element('notice').classList.toggle('approval', Boolean(view?.approval));
     if (view?.approval) renderApproval(view.approval);

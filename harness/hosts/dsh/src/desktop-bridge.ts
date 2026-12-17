@@ -79,6 +79,8 @@ export interface DesktopVoiceOwner {
     | (AmphionLiveVoiceView & {
         readonly sessionTitle?: string | null;
         readonly recordingEnabled?: boolean;
+        /** Recording is on, but the running session's voice frontend cannot be recorded. */
+        readonly recordingUnavailable?: boolean;
       })
     | null;
   history?(sessionId: string, beforeSeq?: number): AmphionLiveHistoryPage;
