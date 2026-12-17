@@ -19,6 +19,29 @@ purpose.
 - Entries are not rewritten: a replaced decision gets a new entry, the old one a
   "Superseded by" line.
 
+## 2026-12-17: DSH gives the agent the request as the user's message and the call as a context row
+
+- **Decision:** In DSH a delegation reaches the coding agent as two messages claimed in the
+  same turn: an `amphionlive-voice-context` context row (`form: 'notice'`, folded in the
+  chat) with the call transcript, "The next user message is the delegation, based on turn
+  N.", the reply-language rule and any earlier paste the request does not name; then the
+  user message, which is the request as the voice model worded it, with the pastes it names
+  in place and unlabelled (`voiceDelegationParts`, `Submission.pasted`). DSH no longer sends
+  "Handle turn N." in place of a request that repeats the user's last turn. When another
+  turn could claim the context row first (the agent is busy, or a turn is already queued),
+  it falls back to the one-message prompt with the shorthand. Pi, Claude Code, Codex CLI
+  and the hosted worker (`formatHostedVoiceDelegation`) keep the one-message prompt.
+- **Why:** DSH shows the user message as the user's bubble, so the chat read "Handle turn
+  3." or the transcript template and "Pasted text #1:" labels instead of what the person
+  asked. The shorthand only saved repeating one turn; the context row keeps the pointer
+  ("based on turn N") without hiding the request, and the transcript stays visible to the
+  model but folded for the person. The cost is that the request text also appears once in
+  the quoted transcript, and the split depends on both messages landing in one turn, which
+  is why it is skipped when another turn is queued.
+- **Evidence:** #180; `voiceDelegationParts` in `harness/core/src/voice-delegation.ts`,
+  `queueFollowup` in `harness/hosts/dsh/src/adapter.ts`; `tests/voice-delegation.test.ts`,
+  `tests/adapter-dsh.test.ts`.
+
 ## 2026-12-05: A short `/live` list, and hints that say how to mute and hang up
 
 - **Decision:** Completion and the usage line offer only `talk`, `mute`, `unmute`, `setup`,
