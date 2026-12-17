@@ -8,9 +8,9 @@ it("gives AmphionLive-1.0 its server's own voice, not OpenAI's default, when non
     expect(resolveFrontendConfig({frontend: {...frontend, voice: 'serena'}}, {}).voice).toBe(
       'serena'
     );
-    expect(
-      resolveFrontendConfig({frontend}, {AMPHIONLIVE_REALTIME_VOICE: 'vivian'}).voice
-    ).toBe('vivian');
+    expect(resolveFrontendConfig({frontend}, {AMPHIONLIVE_REALTIME_VOICE: 'vivian'}).voice).toBe(
+      'vivian'
+    );
   }
   expect(
     resolveFrontendConfig({frontend: {provider: 'openai-realtime'}}, {}, {}, false).voice

@@ -56,7 +56,11 @@ it('shows the record button as it is: armed for the next session, recording, or 
     };
     expect(show({lifecycle: 'off'})).toEqual({label: labels.off, classes: []});
     expect(show({lifecycle: 'off', recordingEnabled: true})).toEqual({label: labels.armed, classes: ['armed', 'on']});
-    expect(show({lifecycle: 'on', recordingEnabled: true})).toEqual({label: labels.on, classes: ['on']});
+    expect(show({lifecycle: 'on', recordingEnabled: true, recordingActive: true})).toEqual({label: labels.on, classes: ['on']});
+    // Switched on during an unrecorded session: from the next one. Off during a recorded one:
+    // this session is still recorded.
+    expect(show({lifecycle: 'on', recordingEnabled: true})).toEqual({label: labels.armed, classes: ['armed', 'on']});
+    expect(show({lifecycle: 'on', recordingActive: true})).toEqual({label: labels.on, classes: ['on']});
     expect(show({lifecycle: 'on', recordingEnabled: true, recordingUnavailable: true}))
       .toEqual({label: labels.unavailable, classes: ['unavailable']});
   }

@@ -852,6 +852,7 @@ export class AmphionLiveController {
             ...this.runtime.viewFor(owner.id),
             sessionTitle: title ?? null,
             recordingEnabled: this.recordingEnabled,
+            recordingActive: Boolean(this.recorder),
             recordingUnavailable:
               this.unrecordedVoiceSession !== undefined &&
               this.unrecordedVoiceSession === this.voiceSessionId,

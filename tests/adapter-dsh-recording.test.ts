@@ -248,7 +248,10 @@ describe('/live record on dsh', () => {
           },
           get createFrontendProvider() {
             return frontendTransport
-              ? () => Object.assign(provider, {configure: () => ({transportMode: frontendTransport})}) as never
+              ? () =>
+                  Object.assign(provider, {
+                    configure: () => ({transportMode: frontendTransport}),
+                  }) as never
               : undefined;
           },
           createSession: (
@@ -500,9 +503,9 @@ describe('/live record on dsh', () => {
       const messages = sessionNotes(agent.session.events)
         .filter(note => note.kind === 'notice')
         .map(note => note.data.message);
-      expect(messages.some(message => message.startsWith('This voice session is not recorded'))).toBe(
-        true
-      );
+      expect(
+        messages.some(message => message.startsWith('This voice session is not recorded'))
+      ).toBe(true);
       expect(messages.some(message => message.startsWith('Recording this'))).toBe(false);
       await execute('/live stop');
       expect(
