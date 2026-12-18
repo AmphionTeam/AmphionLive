@@ -52,7 +52,7 @@ from amphionlive1 import model as dx
 from amphionlive1.batched_thinker import BatchedThinker
 from amphionlive1.deferred_listening import advance_yield, speech_grace_frames
 from amphionlive1.encoder import FRAME_SAMPLES
-from amphionlive1.tool_turn import READ_HELP_TIMEOUT, deferred_result
+from amphionlive1.tool_turn import READ_HELP_GRACE, READ_HELP_TIMEOUT, deferred_result
 from amphionlive1.engine import (MODES, InvalidGeneratedToolCall, ReplyTiming, checked_session_call, speech_at,
                                  tool_recovery_ids, tool_rejection_message)
 from amphionlive1.idle import PostReplyIdle, listening
@@ -81,6 +81,7 @@ class BatchedSession(ReplyTiming):
     last_audio_rid = None
     inline_read_help = False
     pending_read_help: Optional[tuple[int, float]] = None
+    late_read_help: Optional[tuple[int, float]] = None
 
     def __init__(self, engine: 'Engine', sid: int, *, mode: str, memories=(), voice: Optional[str] = None,
                  yield_threshold: float = 0.25, eos_threshold: float = 0.8, start_pad_bias: float = 0.0,
@@ -171,6 +172,25 @@ class BatchedSession(ReplyTiming):
         origin, deadline = self.pending_read_help
         if self.spoken_turns.supersedes(origin) or now >= deadline:
             self.pending_read_help = None
+            # The one-second wait bounds model latency. A slow browser can still
+            # deliver this exact result until a new user turn, tool, or reply.
+            if not self.spoken_turns.supersedes(origin) and self.reply is None:
+                self.late_read_help = (origin, deadline + READ_HELP_GRACE)
+
+    def accept_read_help(self, origin: int, now: float) -> bool:
+        self.expire_read_help(now)
+        if self.pending_read_help is not None:
+            if self.pending_read_help[0] != origin:
+                return False
+            self.pending_read_help = None
+            return True
+        late = self.late_read_help
+        if late is None or late[0] != origin:
+            return False
+        self.late_read_help = None
+        return (now < late[1] and not self.spoken_turns.supersedes(origin)
+                and self.reply is None and self.tool is None and not self.in_header
+                and not self.inserts and not self.prefill_queue)
 
     def _bias_open(self, f: int) -> bool:
         if self.bias_window is None:
@@ -304,6 +324,7 @@ class BatchedSession(ReplyTiming):
         elif self.in_header and token == self.header_last and not self.decision_with_word:
             self.in_header = False
             events += self._finish_reply('next_reply')
+            self.late_read_help = None
             self.rid += 1
             self._mark_answered()
             self.replied = True
@@ -360,6 +381,7 @@ class BatchedSession(ReplyTiming):
                 self._tell('frame', tool['f'], time.time())
                 return self.talker_events()
             events = self._finish_reply('next_reply')
+            self.late_read_help = None
             self.rid += 1
             self._mark_answered()
             self.replied = True
@@ -405,6 +427,7 @@ class BatchedSession(ReplyTiming):
             return self.talker_events()
         if token != self.tool_close:
             return self._reject_tool_call('token_limit')
+        self.late_read_help = None
         text = mimo_decode(self.model, tool['call'], keep_special=True)
         try:
             parsed = checked_session_call(text, self.layout, getattr(self, 'system_tools', False))
@@ -888,13 +911,13 @@ class Engine:
                         self._emit(s, [deferred_result(origin, s.f, 'agent_progress_superseded')])
                         continue
                     if inline:
-                        s.expire_read_help(time.monotonic())
-                        if s.pending_read_help is None or s.pending_read_help[0] != origin:
+                        if not s.accept_read_help(origin, time.monotonic()):
                             reason = 'new_user_turn' if s.spoken_turns.supersedes(origin) else 'no_pending_call'
                             self._emit(s, [deferred_result(origin, s.f, reason)])
                             continue
-                        s.pending_read_help = None
-                    elif item[2] == 'user':
+                    else:
+                        s.late_read_help = None
+                    if item[2] == 'user':
                         s.pending_read_help = None
                         if s.inserts and s.inserts[0][-1]:
                             old = s.inserts.popleft()
@@ -923,6 +946,7 @@ class Engine:
                     if origin is None:
                         self._emit(s, [{'type': 'input.read', 'role': item[2], 'frame': s.f}])
                 elif kind == 'update':
+                    s.late_read_help = None
                     _, _, tools, voice = item
                     if tools is not None and self.long is None:
                         # The prompt is rebuilt by long_session's switch; batched_server always sets engine.long.

@@ -2,7 +2,7 @@
 
 These tables compare the agent plugins for Pi, DSH, Claude Code and Codex CLI.
 
-The [browser](../get-started/hosts/web.md) supports voice chat and delegation.
+The [browser](../get-started/hosts/web.md) supports voice chat, delegation and spoken navigation of the About page.
 [Desktop for macOS](../get-started/hosts/desktop.md) has its own controls for on-screen
 replies, direct actions, optional visual tasks and offline practice.
 

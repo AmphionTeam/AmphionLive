@@ -92,8 +92,10 @@ With the call page focused, press **Ctrl+C** to hang up. On a touchscreen, tap *
 A soft chime plays when you start or end a call. Switching tabs keeps the call connected.
 If your device suspends audio, returning to the page retries it on the same connection.
 
-Help shows each topic in detail. When you ask about one in a call, the assistant's `read_help`
-tool returns a short spoken version of its own, so the answer is not the page read out.
+Open **About** during a call to hear a brief introduction. Ask about training data, models
+or benchmarks to jump to that section and hear the short answer in the language of your
+question. With app tools enabled, plain calls and website and coding scenes can use
+`read_help` from the start. Games and ordering keep their own controls.
 
 **Configuration** shows the system prompt the model reads, word for word with its tools
 message, and each tool with its parameters. In a call it is the copy the model server

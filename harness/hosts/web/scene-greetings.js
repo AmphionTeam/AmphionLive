@@ -1,4 +1,8 @@
 const sceneGreetings = {
+  about: {
+    en: 'Ask me anything about AmphionLive.',
+    zh: '关于 AmphionLive，有什么想知道的都可以问我。',
+  },
   fourhz: {
     en: 'Welcome to Four Hertz. Ask me about the site or tell me which page to find.',
     zh: '欢迎来到四赫兹。你可以问我网站上的内容，或者让我带你找页面。',

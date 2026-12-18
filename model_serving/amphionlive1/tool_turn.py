@@ -6,7 +6,8 @@ from amphionlive1.speech import listening, talking_over
 
 CONFIRM_BLOCKS = 8  # 640 ms of detected speech
 SEPARATE_AFTER_QUIET = 3  # 240 ms between utterances
-READ_HELP_TIMEOUT = 1.0  # seconds for the browser's local lookup before the model resumes
+READ_HELP_TIMEOUT = 1.0  # max time to pause model steps for a browser lookup
+READ_HELP_GRACE = 2.0    # accept a correlated receipt during continued silence, without blocking audio
 
 
 def tool_origin(frame: dict) -> int | None:
