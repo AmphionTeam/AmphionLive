@@ -101,8 +101,17 @@ Use `--voices-dir` and `--output-dir` to generate for a custom set, then point t
 that output. A reference without matching clips connects immediately. `--no-greeting` disables the feature on
 the server. The `session.start` field `greeting: true` advertises the client's support for the
 `session.greeting` JSON frame. Its `audio` is base64-encoded 48 kHz mono PCM16, independent of the reply transport.
-For an About call, the Web host also sends `about_greeting: "en"` or `"zh"`. The Talker renders
+For an About call with a server greeting, the Web host also sends `about_greeting: "en"` or `"zh"`. The Talker renders
 the fixed welcome in the call's voice. The server can use a matching recorded connection greeting when synthesis is unavailable.
+
+The public web demo can instead play a bundled About clip in the default voice. When a
+gateway advertises `fourhz_about: 1`, the page reports changes of view and handles a
+`fourhz_answered` event by focusing the selected section. The gateway owns the answer.
+
+For browser-side lookups, an inline `read_help` call pauses model steps for at most one
+second. After that the worker resumes and will still accept the matching frame for two
+more seconds if the conversation has stayed quiet. A new turn, tool or reply invalidates
+the late receipt. A missing lookup never adds those two seconds to the pause.
 
 ## 1. The GPU node
 

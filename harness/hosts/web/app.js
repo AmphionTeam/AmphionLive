@@ -4,7 +4,7 @@ import {AudioIO, audioSupport} from './audio.js';
 import {OpusDownlink, OpusUplink, opusSupported} from './opus.js';
 import {Auth} from './auth.js';
 import {ORB_LOOKS, Orb} from './orb.js';
-import {APP_TOOL_NAMES, FOURHZ_SCENE_ALIASES, HELP_TOPICS, appSessionTools, guessScene, helpEntry, helpIndex, runAppTool, sceneName} from './app-tools.js';
+import {APP_TOOL_NAMES, FOURHZ_SCENE_ALIASES, HELP_TOPICS, aboutLanguage, appSessionTools, guessScene, helpEntry, helpIndex, runAppTool, sceneName} from './app-tools.js';
 import {AdminView} from './admin.js';
 import {MemoryView} from './memory.js';
 import {CALLS_PATH, callRoute, MyCallsView} from './my-calls.js';
@@ -167,7 +167,7 @@ const params = new URLSearchParams(location.search);
 
 // ---------------------------------------------------------------- views
 
-function show(next) {
+function show(next, {announceAbout = true} = {}) {
   if (publicDemo && NAV_OF[next] === 'settings') return;
   if (next === 'workspace' && homeScenePicker()) return goChat();
   if (next !== 'ready') sceneMenu?.close();
@@ -190,6 +190,9 @@ function show(next) {
     const callViews = ['talking', 'busy'];
     $(`view-${next}`).classList.toggle('call-transition', callViews.includes(view) || callViews.includes(next));
   }
+  if (view !== next && (view === 'help' || next === 'help') && call?.session?.readyInfo?.fourhz_about === 1) {
+    call.session.sendJson({type: 'about.view', open: next === 'help', announce: announceAbout});
+  }
   view = next;
   document.querySelector('.app').dataset.view = next;
   for (const name of VIEWS) $(`view-${name}`).hidden = name !== next;
@@ -205,23 +208,7 @@ function show(next) {
   if (next === 'workspace') renderWorkspacePage();
   requestAnimationFrame(() => updateOrb(true));
   renderSuggestions();
-  if (next === 'help') helpOpenedOnCall();
   if (next === 'ready') renderDelegationCard(); // the scene may have changed on another page
-}
-
-/**
- * Help opened during a call that started elsewhere: the call takes read_help without hanging up (session.update),
- * so what the assistant says about the app opens that topic here. Games and stores keep to their own tools.
- */
-function helpOpenedOnCall() {
-  const current = call;
-  const tools = current?.tools ?? [];
-  if (!current?.session || !tools.some(tool => tool.name === 'open_view') || tools.some(tool => tool.name === 'read_help')) return;
-  const next = [...tools.filter(tool => !APP_TOOL_NAMES.has(tool.name)), ...appSessionTools({...appToolChoices(current.agent), help: true})];
-  // Only the app's own tools change, so the page-tools caption stays out of it.
-  current.quietToolsUpdate = true;
-  if (current.session.update({tools: next, withoutTools: current.plan.withoutTools})) current.tools = next;
-  else current.quietToolsUpdate = false;
 }
 
 /** Chat: the call when there is one (it goes on while other pages are open), else the start screen. */
@@ -2315,7 +2302,7 @@ function sessionPlan(target = selectedTarget()) {
   // The voice model's tools for this page go with every call. A game keeps to its own rules, with change_setting alone
   // of them, so the call can still move on to another scene by voice (as from a store's, above).
   const game = target.kind === 'demo' && demoIsGame(agent);
-  const pageTools = appSessionTools({...appToolChoices(agent), help: Boolean(target.help), canDelegate: Boolean(computer)})
+  const pageTools = appSessionTools({...appToolChoices(agent), help: Boolean(target.help || appToolsOn && !game), canDelegate: Boolean(computer)})
     .filter(tool => tool.name === 'read_help' || appToolsOn && (!game || tool.name === 'change_setting'));
   const appTools = pageTools.length > 0;
   const tools = [...own, ...pageTools];
@@ -2327,7 +2314,7 @@ function sessionPlan(target = selectedTarget()) {
   const plan = {target, callMode, sessionMode: callMode === 'delegation' || tools.length ? 'delegation' : 'qa', service: undefined,
     agent, computer, pageToolsOnly, appTools, tools, memories: [...(offline ? [nameRule(promptLanguage)] : []), ...sceneLines],
     instructions: '', basePrompt: true, withoutTools: offline ? ['delegate'] : [], promptLanguage, greeting: true};
-  if (target.help && tools.some(tool => tool.name === 'read_help')) plan.memories.push(helpContext(promptLanguage));
+  if (pageTools.some(tool => tool.name === 'read_help')) plan.memories.push(helpContext(promptLanguage, target.help));
   if (plan.sessionMode === 'delegation') plan.memories.push(SUBMITTED_TEXT_RULE[promptLanguage]);
   if (tools.some(tool => tool.name === 'change_setting')) {
     plan.memories.push(promptLanguage === 'zh'
@@ -2374,12 +2361,15 @@ function localAgentLine(agent) {
  * For a call started from the Help page: Help's topics, and every answer about the app given through read_help, which
  * opens that topic on the page as it is spoken (as a site is answered by opening its pages).
  */
-function helpContext(language) {
+function helpContext(language, dedicated) {
+  if (!dedicated) return language === 'zh'
+    ? '询问 AmphionLive 或「关于」页的内容时，先静默调用 read_help 打开具体章节。按本轮问题的语言回答。不要委派查网页。只要求打开关于页时用 open_view。外部任务仍可委派。'
+    : 'For questions about AmphionLive or its About page, silently call read_help for the specific topic first. Use the current question’s language. Never delegate these lookups. Use open_view to open About. Delegate external tasks as usual.';
   return language === 'zh'
-    ? `这是中文的 AmphionLive「关于」通话。全程用中文回复，调用 read_help 时用 lang=zh。可以查询的主题：\n${helpIndex('zh')}\n`
+    ? `这是 AmphionLive「关于」通话。按本轮问题选择回复语言和 read_help 的 lang 参数。可以查询的主题：\n${helpIndex('zh')}\n`
       + '先静默调用 read_help 查最具体的主题，再根据回执的 say 简短回答一次，追问时用 details。'
       + '发布信息以回执为准。用户改问时只回答新问题，帮助未覆盖的细节只说能确认的内容。'
-    : `This AmphionLive About call is in English. Speak English throughout and use lang=en for read_help. Available topics:\n${helpIndex('en')}\n`
+    : `For each About question, use the caller’s current language for read_help and your reply. Available topics:\n${helpIndex('en')}\n`
       + 'Call read_help silently with the most specific topic before speaking. Answer briefly once from say, or from details for a follow-up. '
       + 'Use the result for release facts. If the user moves on, answer the new question. For details outside the help, say what you can verify.';
 }
@@ -2538,14 +2528,19 @@ function connect(current, credential) {
     current.requestedProject ??= 'blank-' + crypto.randomUUID().replaceAll('-', '');
   }
   const workspace = publicDemo ? current.plan.target.workspace?.name ?? current.requestedProject : undefined;
-  const aboutGreeting = current.plan.target.help && current.plan.greeting ? {about_greeting: current.promptLanguage} : {};
-  const welcome = current.plan.greeting && sceneGreeting(current.plan.target.workspace?.name, current.promptLanguage);
+  const about = current.plan.target.help;
+  const aboutTools = publicDemo && current.tools.some(tool => tool.name === 'read_help');
+  const welcome = current.plan.greeting && (about && publicDemo && current.voice === DEFAULT_VOICE
+    ? sceneGreeting('about', current.promptLanguage)
+    : sceneGreeting(current.plan.target.workspace?.name, current.promptLanguage));
+  const aboutGreeting = about && current.plan.greeting && !welcome ? {about_greeting: current.promptLanguage} : {};
   const welcomeAudio = welcome && loadGreetingAudio(welcome.file);
-  if (welcome) current.openingAudio ??= [];
+  if (welcome && !about) current.openingAudio ??= [];
   const session = new DuplexSession({url: url.href, credential, playbackEdits: true, inlineReadHelp: true,
     playbackFeedback: Boolean(current.audio.playback),
     voice: cloning ? DEFAULT_VOICE : current.voice, mode: current.sessionMode, promptLanguage: current.promptLanguage,
     extras: Object.assign({decode: INTERRUPTION, ...(publicDemo ? {fourhz_preview_capable: true} : {}),
+      ...(aboutTools ? {fourhz_about: about ? 'open' : 'available'} : {}),
       ...(workspace ? {demo_workspace: workspace} : {}), ...aboutGreeting}, ...added.map(part => part.extras ?? {}),
       {scene_instructions: sceneInstructions}),
     query: Object.assign({}, ...added.map(part => part.query ?? {})),
@@ -2583,6 +2578,7 @@ function connect(current, credential) {
   });
   session.on('ready', info => {
     if (!mine()) return;
+    if (info.fourhz_about === 1 && view === 'help' && !about) session.sendJson({type: 'about.view', open: true});
     current.previewProject = info.fourhz_local_preview === true ? current.requestedProject : undefined;
     if (current.previewProject) void resolveCallPreview(current.previewProject, '').catch(() => {});
     current.userCaptions = info.user_asr !== false;
@@ -2605,7 +2601,11 @@ function connect(current, credential) {
       current.plan.greeting = false;
       const spokeAt = current.lastSpokeAt;
       void welcomeAudio.then(pcm => {
-        if (!pcm || !mine() || current.lastSpokeAt !== spokeAt || current.replyOpen) return;
+        if (!mine() || current.lastSpokeAt !== spokeAt || current.replyOpen || about && view !== 'help') return;
+        if (!pcm) {
+          if (about && info.fourhz_about === 1) session.sendJson({type: 'about.view', open: true});
+          return;
+        }
         current.audio.playGreeting(pcm);
         addCaption('bot', welcome.text);
       });
@@ -2714,8 +2714,7 @@ function connect(current, credential) {
   });
   session.on('session.updated', ({tools, voice: now}) => {
     if (!mine()) return;
-    if (tools && current.quietToolsUpdate) current.quietToolsUpdate = false;
-    else if (tools) {
+    if (tools) {
       const own = tools.filter(name => !APP_TOOL_NAMES.has(name));
       addCaption('system', own.length ? tr('caption.toolsOn', {names: own.join(tr('list.separator'))}) : tr('caption.toolsOff'));
     }
@@ -2897,7 +2896,8 @@ function switchScene(current, before) {
   if (target.workspace) delegateIn(target.workspace);
   const plan = sessionPlan(target);
   const here = current.plan.target;
-  if (!plan.service && !current.service && plan.target.kind === here.kind && plan.target.workspace?.name === here.workspace?.name)
+  if (!plan.service && !current.service && plan.target.kind === here.kind
+      && plan.target.workspace?.name === here.workspace?.name && Boolean(plan.target.help) === Boolean(here.help))
     return {note: 'this call is already in that scene'};
   const blocked = switchBlocked(plan);
   if (blocked) {
@@ -3057,9 +3057,8 @@ function swapScene(current, plan) {
   setPill('connecting', tr('pill.connecting'));
   updateNavCall();
   updateOrb();
-  // The call's screen shows the new scene (its page, the store): from Scenes, Settings or Help the user is taken there,
-  // not left on the page they were on (the model had opened Scenes, then switched).
-  if (NAV_OF[view] !== 'chat') goChat();
+  if (plan.target.help) openHelp(undefined, false);
+  else if (NAV_OF[view] !== 'chat') goChat();
   current.audio.chime('start');
   // The gateway frees the conversation that ended when its socket closes: the new one connects after that.
   let started = false;
@@ -3890,6 +3889,14 @@ const APP_TOOLS_PER_REQUEST = 4;
 /** One of the page's own tools (app-tools.js): open a page, read or change a setting, the preview, Help. */
 async function runPageAppTool(current, session, frame) {
   const readHelp = frame.name === 'read_help';
+  // A gateway lookup has already sent the answer to the model. Only move the view.
+  if (readHelp && session.readyInfo?.fourhz_about === 1 && frame.fourhz_answered === true) {
+    if (HELP_TOPICS.includes(frame.arguments?.topic)) {
+      appToolApi.showHelp(frame.arguments.topic);
+      toolCaption(frame, {state: 'done', result: {ok: true, ...frame.arguments}});
+    }
+    return;
+  }
   const inline = readHelp && session.readyInfo?.inline_read_help === true;
   const key = `${frame.name} ${JSON.stringify(frame.arguments ?? {})}`;
   if (!inline && current.lastClientTool?.key === key && Date.now() - current.lastClientTool.at < 3000) return;
@@ -3903,9 +3910,9 @@ async function runPageAppTool(current, session, frame) {
     return;
   }
   const started = performance.now();
-  // About uses the language chosen for this call.
-  const request = frame.name === 'read_help'
-    ? {...frame, arguments: {...frame.arguments, lang: current.promptLanguage}} : frame;
+  const caption = Date.now() - current.userSaidAt < 5000 ? current.lastUserText : '';
+  const lang = aboutLanguage(caption, frame.arguments?.lang, current.promptLanguage);
+  const request = readHelp ? {...frame, arguments: {...frame.arguments, lang}} : frame;
   let result;
   try {
     if (publicDemo && !publicNeedsAgent(current.plan.target) && frame.name === 'change_setting' && frame.arguments?.name === 'scene') {
@@ -3915,7 +3922,7 @@ async function runPageAppTool(current, session, frame) {
     }
     result = runAppTool(request, appToolApi, {
       settingsLocked: publicDemo, canResetVoice: current.agent?.workspace === 'voice-cloning',
-      language: current.promptLanguage,
+      language: lang,
     });
   } catch (error) {
     result = {ok: false, error: error.message};
@@ -4202,7 +4209,8 @@ function pageToolsChanged(workspace) {
   if (!current?.session || current.service || demoWorkspace(current.agent) !== workspace) return;
   // Names the app's own tools already use would be refused with the whole update.
   const own = demoSessionTools(current.agent).filter(tool => !APP_TOOL_NAMES.has(tool.name));
-  const tools = [...own, ...(current.appTools ? appSessionTools(appToolChoices(current.agent)) : [])];
+  // Keep the exact app tools and restrictions negotiated at startup, including read_help.
+  const tools = [...own, ...current.tools.filter(tool => APP_TOOL_NAMES.has(tool.name))];
   if (current.session.update({tools, withoutTools: current.plan.withoutTools})) current.tools = tools;
   else if (own.length) addCaption('system', tr('caption.toolsNextCall', {names: own.map(tool => tool.name).join(tr('list.separator'))}));
 }
@@ -4327,6 +4335,7 @@ function spokenTitle(workspace) {
 function sceneEntries() {
   const holdsCall = w => !methods.local || w.live || demoHasPageTools({workspace: w.name});
   return [{name: 'plain', title: tr('demo.plainCall'), kind: 'plain'},
+    {name: 'about', title: sceneGuide('about', promptLanguageChoice()).title, kind: 'about', help: true},
     ...(demoReadOnly() ? demoWorkspaces().filter(holdsCall) : []).map(w => ({name: w.name, title: w.title, kind: w.kind, workspace: w})),
     ...localWorkspaces().map(w => ({name: w.name, title: w.title, kind: 'local', workspace: w})),
     ...(serviceStores(serviceLanguage()).length ? [{name: 'service_call', title: tr('ws.serviceTitle'), kind: 'service'}] : [])];
@@ -4345,7 +4354,7 @@ function appToolChoices(agent) {
   };
   const kinds = {site: 'website', game: 'game', build: 'new project', local: 'folder'};
   const holdsCall = w => !methods.local || w.live || demoHasPageTools({workspace: w.name});
-  const scenes = [named('plain', tr('demo.plainCall')),
+  const scenes = [named('plain', tr('demo.plainCall')), named('about', sceneGuide('about', promptLanguageChoice()).title),
     ...(demoReadOnly() ? demoWorkspaces().filter(holdsCall).map(w => named(w.name,
       w.name === 'fourhz' ? FOURHZ_SCENE_ALIASES.join(', ') : spokenTitle(w), kinds[w.kind])) : []),
     ...localWorkspaces().map(w => named(w.name, w.title, kinds.local)),
@@ -4371,7 +4380,7 @@ const appToolApi = {
     if (target === 'chat') goChat();
     else if (target === 'workspace') show('workspace');
     else if (target === 'settings') openTokens(section);
-    else if (target === 'help') openHelp();
+    else if (target === 'help') openHelp(undefined, false);
   },
   settings() {
     const agent = selectedAgent();
@@ -4439,6 +4448,7 @@ const appToolApi = {
       const scene = entry.name;
       const before = sceneChoice();
       if (entry.kind === 'plain') pickScene();
+      else if (entry.kind === 'about') pickScene(ABOUT_SCENE);
       else if (entry.kind === 'service') {
         pickScene();
         pref.set(PREFS.serviceTab, '1');
@@ -4467,7 +4477,8 @@ const appToolApi = {
   scenes() {
     const scene = (id, title, about) => ({scene: id, title, about: about || ''});
     const stores = serviceStores('en').length + serviceStores('zh').length;
-    return [scene('plain', tr('demo.plainCall'), tr('ws.plainWhat')),
+    const about = sceneGuide('about', promptLanguageChoice());
+    return [scene('plain', tr('demo.plainCall'), tr('ws.plainWhat')), scene('about', about.title, about.description),
       ...demoWorkspaces().map(w => scene(w.name, w.title, w.what || w.tagline)),
       ...(stores ? [scene('service_call', tr('ws.serviceTitle'), tr('ws.serviceTagline'))] : []),
       ...localWorkspaces().map(w => scene(w.name, w.title, w.what))];
@@ -5026,7 +5037,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v147';
+const WEB_VERSION = 'v148';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("AmphionLiveAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
@@ -5703,8 +5714,24 @@ function helpBlocks(text) {
 
 let reportSampleLoaded = false;
 
-function openHelp(topic) {
-  if (view !== 'help') show('help');
+function openHelp(topic, announce = !topic) {
+  if (view !== 'help') {
+    show('help', {announceAbout: announce});
+    // Older servers do not speak on manual navigation. A voice command already has its own receipt.
+    const current = call;
+    if (announce && current?.session?.ready && current.session.readyInfo?.fourhz_about !== 1
+        && current.tools.some(tool => tool.name === 'read_help') && !current.replyOpen) {
+      const session = current.session;
+      const spokeAt = current.lastSpokeAt;
+      const welcome = sceneGreeting('about', current.promptLanguage);
+      void loadGreetingAudio(welcome.file).then(pcm => {
+        if (!pcm || call !== current || session !== current.session || view !== 'help'
+            || current.lastSpokeAt !== spokeAt || current.replyOpen) return;
+        current.audio.playGreeting(pcm);
+        addCaption('bot', welcome.text);
+      });
+    }
+  }
   if (!reportSampleLoaded) {
     reportSampleLoaded = true;
     loadReportSample($('infoDatasetSample'), messages(PAGE_TEXT));
