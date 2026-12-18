@@ -191,7 +191,10 @@ function show(next, {announceAbout = true} = {}) {
     $(`view-${next}`).classList.toggle('call-transition', callViews.includes(view) || callViews.includes(next));
   }
   if (view !== next && (view === 'help' || next === 'help') && call?.session?.readyInfo?.fourhz_about === 1) {
-    call.session.sendJson({type: 'about.view', open: next === 'help', announce: announceAbout});
+    // View state follows every transition. Only the first visit can request an introduction.
+    const open = next === 'help';
+    call.session.sendJson({type: 'about.view', open, announce: open && announceAbout && !call.aboutVisited});
+    if (open) call.aboutVisited = true;
   }
   view = next;
   document.querySelector('.app').dataset.view = next;
@@ -2529,6 +2532,7 @@ function connect(current, credential) {
   }
   const workspace = publicDemo ? current.plan.target.workspace?.name ?? current.requestedProject : undefined;
   const about = current.plan.target.help;
+  if (about && current.aboutVisited) current.plan.greeting = false;
   const aboutTools = publicDemo && current.tools.some(tool => tool.name === 'read_help');
   const welcome = current.plan.greeting && (about && publicDemo && current.voice === DEFAULT_VOICE
     ? sceneGreeting('about', current.promptLanguage)
@@ -2578,7 +2582,11 @@ function connect(current, credential) {
   });
   session.on('ready', info => {
     if (!mine()) return;
-    if (info.fourhz_about === 1 && view === 'help' && !about) session.sendJson({type: 'about.view', open: true});
+    if (info.fourhz_about === 1 && view === 'help' && !about) {
+      session.sendJson({type: 'about.view', open: true, announce: !current.aboutVisited});
+      current.aboutVisited = true;
+    }
+    if (about) current.aboutVisited = true;
     current.previewProject = info.fourhz_local_preview === true ? current.requestedProject : undefined;
     if (current.previewProject) void resolveCallPreview(current.previewProject, '').catch(() => {});
     current.userCaptions = info.user_asr !== false;
@@ -5037,7 +5045,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v148';
+const WEB_VERSION = 'v149';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("AmphionLiveAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
@@ -5719,10 +5727,11 @@ function openHelp(topic, announce = !topic) {
     show('help', {announceAbout: announce});
     // Older servers do not speak on manual navigation. A voice command already has its own receipt.
     const current = call;
-    if (announce && current?.session?.ready && current.session.readyInfo?.fourhz_about !== 1
+    if (announce && current?.session?.ready && !current.aboutVisited && current.session.readyInfo?.fourhz_about !== 1
         && current.tools.some(tool => tool.name === 'read_help') && !current.replyOpen) {
       const session = current.session;
       const spokeAt = current.lastSpokeAt;
+      current.aboutVisited = true;
       const welcome = sceneGreeting('about', current.promptLanguage);
       void loadGreetingAudio(welcome.file).then(pcm => {
         if (!pcm || call !== current || session !== current.session || view !== 'help'
