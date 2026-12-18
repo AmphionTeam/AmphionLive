@@ -72,7 +72,9 @@ until its frontend handles it in `renderCloudNotice` or `AmphionLiveRuntime.deli
 | `voiceApproval` | The model answers approvals by voice; otherwise the host's own UI does | `true` | `false` |
 | `repairsCorrections` | Core recovers corrections and stops the model only acknowledged | `true` | `false` |
 | `userInput` | The model reads typed text, pastes and images, and names them `[paste #n]` and `[image #n]` | unset | delegation mode only |
-| `memory` | The frontend can handle memory requests from the server | unset | delegation mode only |
+| `memory` | The frontend can handle memory requests from the server | unset | delegation mode only (disabled when `session.ready` sends `memory_enabled: false`) |
+| `nativeInterruption` | The frontend interrupts playback from server `yield` frames instead of core's transcript-driven suppression | unset | `true` |
+| `alwaysSteerDelegations` | Core routes delegations to the running task as steers by default regardless of generated `kind` | unset | delegation mode only |
 
 ### `RealtimeFrontend` and `FrontendSetup`
 
@@ -269,9 +271,8 @@ Pacing follows the training data:
   with `ACTIVITY_AFTER_MS` in the training contract.
 
 In delegation mode, the frontend waits 3.2 s after a new ordinary progress note
-before sending it on a one-second boundary with no open reply. This covers the
-3.1 s gap in [#158](https://github.com/AmphionTeam/AmphionLive/issues/158).
-A repeat of the same pending note leaves its deadline alone. A newer note replaces
+before sending it on a one-second boundary with no open reply so a quick final result can
+replace it. A repeat of the same pending note leaves its deadline alone. A newer note replaces
 it. A result, typed correction or new delegation clears it. Approvals and replies
 to earlier instructions skip this extra wait.
 
@@ -291,8 +292,9 @@ sends and reads (`AmphionLiveClientFrame`, `AmphionLiveServerFrame`).
 
 | Direction | Message | Fields and handling |
 | --- | --- | --- |
-| client to server | `session.start` | `mode` (`qa` or `delegation`), `memories` (the saved memories; empty in Q&A), `voice` (a `/live voice` choice, else `frontend.voice`, else `AMPHIONLIVE_REALTIME_VOICE`, else `marin`) |
-| server to client | `session.ready` | Starts the session. Typed with `mode` and `output_sample_rate`; the client reads neither |
+| client to server | `session.start` | `mode` (`qa` or `delegation`), `memories` (the saved memories; empty in Q&A), `voice` (a `/live voice` choice, else `frontend.voice`, else `AMPHIONLIVE_REALTIME_VOICE`, else `marin`), optional `greeting`, `about_greeting` (`en` or `zh`), `inline_read_help` (batched server), `playback_feedback`, `prompt_language`, `delegation_asr`, `benchmark` |
+| server to client | `session.ready` | Starts the session. Carries `mode`, `output_sample_rate`, `prompt_language` (client rejects mismatches), `memory_enabled` (false clears `protocol.memory`), and optional capability flags |
+| server to client | `session.greeting` | Optional connection greeting when the client sent `greeting: true`: `text`, `sample_rate` (`48000`), and base64-encoded 48 kHz mono PCM16 `audio` played through the echo-cancelled voice path |
 | server to client | `error` | Before `session.ready`, refuses the session; after it, reported as a frontend error |
 | client to server | binary | Microphone audio, PCM16 LE mono 16 kHz, any packet size (the engine's 20 ms frames, or 80 ms of silence) |
 | client to server | `input.text` | Send `text` with role `user` for typed input or `tool` for backend events. Add `respond: true` to request an answer to typed input |
@@ -315,6 +317,14 @@ turn, the server can hold an earlier result until the answer finishes or the
 hold times out. The server reports `tool.held` and `tool.released`. A tool
 result tagged with its original `tool_call_frame` can be skipped after a later
 sustained utterance. The server reports that decision as `input.deferred`.
+
+For an About call with a server greeting, the Web host sends `about_greeting: "en"` or
+`"zh"` alongside `greeting: true`, and the server renders the fixed welcome in the call's
+voice (falling back to a matching recorded greeting clip when synthesis is unavailable).
+On the batched server, delegation calls that set `inline_read_help: true` pause model
+steps for at most 1 s during a browser-side `read_help` lookup; after that the worker
+resumes and accepts a matching late receipt for 2 s if the conversation stays quiet (any
+new turn, tool, or reply invalidates it).
 
 ### Playback feedback
 
@@ -393,7 +403,7 @@ in this order:
    changes, in the same pull request.
 
 ```bash
-pnpm exec vitest run tests/amphionlive1-contract.test.ts   # expect: every test passes
+pnpm test tests/amphionlive1-contract.test.ts   # expect: every test passes
 python -m pytest model_serving/tests/test_contracts.py
 ```
 
