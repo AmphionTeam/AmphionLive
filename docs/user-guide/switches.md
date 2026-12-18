@@ -184,7 +184,9 @@ export (`<recording-id>.json`) in a second message.
 
 On real devices only a WebRTC frontend records audio: the ChatGPT voice login, or
 `openai-realtime` with `"transport": "webrtc"`. With AmphionLive-1.0 or any
-`"transport": "websocket"` setup, the session ends with "Nothing was recorded."
+`"transport": "websocket"` setup, nothing is recorded: DSH says "This voice session is not
+recorded" when the session starts and its voice window's record button reads "Not recorded";
+the other hosts end the session with "Nothing was recorded."
 ([datasets.md](../recording/datasets.md#what-can-be-recorded)). Recordings go to
 `AMPHIONLIVE_RECORD_DIR`, by default under the host's data directory (each host page's "Where
 files go"). `/live export` (internal) writes a past session to JSON

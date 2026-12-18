@@ -2,9 +2,10 @@
 const {app, BrowserWindow, ipcMain, Menu, Tray, dialog, nativeImage, screen, shell} = require('electron');
 const {join} = require('node:path');
 const {homedir} = require('node:os');
-const {visiblePosition, loadPosition, savePosition} = require('./position.cjs');
-const positionFile = join(homedir(), '.dsh', 'amphionlive-desktop', 'position.json');
-const legacyPositionFile = join(homedir(), '.dsh', 'livecode-desktop', 'position.json');
+const {visiblePosition, loadPosition, savePosition, positionFiles} = require('./position.cjs');
+// The host passes a folder under its DSH_HOME (desktop.ts), so apps on DSH keep separate pets.
+const {dir: dataDir, file: positionFile, fallbacks: legacyPositionFiles} =
+  positionFiles(process.env.AMPHIONLIVE_DESKTOP_DATA_DIR, homedir());
 const {voiceActions, primaryVoiceAction, PetGesture, errorDialogPlan} = require('./interactions.cjs');
 const {PetSpeech, bubbleBounds} = require('./bubble.cjs');
 const speech = new PetSpeech();
@@ -20,9 +21,11 @@ let tray;
 // The host resolves the interface language and passes it here (desktop.ts); messages.mjs loads when the app is ready.
 const language = process.env.AMPHIONLIVE_LANGUAGE;
 let t;
-// Not "Electron": the name macOS and Windows show for the helper, and its own Chromium data
-// folder instead of the one every unnamed Electron app shares. It must be set before ready.
+// Not "Electron": the name macOS and Windows show for the helper. It must be set before ready.
 app.setName('AmphionLive');
+// Its Chromium data beside its position, not the "Electron" folder every unnamed Electron app
+// shares, nor one shared by the pets of two apps on DSH. Also before ready.
+app.setPath('userData', join(dataDir, 'electron'));
 function publish() {
   const nextPresentation = view?.externalSurface ? 'external' : view?.uiMode ?? 'pet';
   if (ready && nextPresentation !== presentation) {
@@ -98,7 +101,12 @@ async function request(path, body, options = {}) {
     signal: AbortSignal.timeout(timeoutMs),
   });
   const value = await response.json();
-  if (!response.ok) throw new Error(value.error);
+  if (!response.ok) {
+    // 409: the host refused the action and says why; anything else is a failure.
+    const error = new Error(value?.error ?? `AmphionLive bridge answered ${response.status}`);
+    if (response.status === 409 && value?.refused === true) error.refused = true;
+    throw error;
+  }
   return value;
 }
 // The pet's face, cut from its idle video (assets/pet, LICENSE.dsh-pet): the window, taskbar
@@ -236,7 +244,13 @@ function placePet(position) {
   return safe;
 }
 function loadSaved() {
-  try { return loadPosition(positionFile) ?? loadPosition(legacyPositionFile); }
+  try {
+    for (const file of [positionFile, ...legacyPositionFiles]) {
+      const position = loadPosition(file);
+      if (position) return position;
+    }
+    return undefined;
+  }
   catch (error) { report(error); return undefined; }
 }
 function rememberPosition() {

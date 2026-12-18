@@ -1,5 +1,8 @@
 import {expect, it, vi} from 'vitest';
-import {DesktopVoiceBridge} from '../harness/hosts/dsh/src/desktop-bridge.js';
+import {
+  DesktopCommandRefused,
+  DesktopVoiceBridge,
+} from '../harness/hosts/dsh/src/desktop-bridge.js';
 import type {AmphionLiveVoiceView} from '../harness/hosts/dsh/src/voice-protocol.js';
 
 it('binds desktop commands to the attached session and rejects browser/unauthenticated callers', async () => {
@@ -54,6 +57,16 @@ it('binds desktop commands to the attached session and rejects browser/unauthent
     expect((await send({sessionId: 'session-a', action: 'listen'})).status).toBe(200);
     expect(command).toHaveBeenCalledTimes(1);
     expect(command).toHaveBeenCalledWith({sessionId: 'session-a', action: 'listen'});
+    // A refusal is not a success: 409 with the owner's reason.
+    command.mockRejectedValueOnce(
+      new DesktopCommandRefused('Stop AmphionLive voice before picking devices.')
+    );
+    const refusal = await send({sessionId: 'session-a', action: 'devices'});
+    expect(refusal.status).toBe(409);
+    expect(await refusal.json()).toEqual({
+      error: 'Stop AmphionLive voice before picking devices.',
+      refused: true,
+    });
   } finally {
     await bridge.dispose();
   }

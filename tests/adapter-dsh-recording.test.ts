@@ -195,6 +195,8 @@ describe('/live record on dsh', () => {
   let audioCreated: number;
   let providerCreated: number;
   let startSession: () => Promise<void>;
+  /** A configured frontend asking for this transport, instead of the ChatGPT voice login. */
+  let frontendTransport: string | undefined;
   let fiber: {dispose(): Promise<void>} | undefined;
   const typert = {register: () => () => {}};
 
@@ -216,6 +218,7 @@ describe('/live record on dsh', () => {
     audioCreated = 0;
     providerCreated = 0;
     startSession = async () => {};
+    frontendTransport = undefined;
 
     app = new Context();
     agent = new FakeAgent();
@@ -237,6 +240,19 @@ describe('/live record on dsh', () => {
           createProvider: () => {
             providerCreated += 1;
             return provider as never;
+          },
+          get realtime() {
+            return frontendTransport
+              ? {provider: 'openai-realtime', apiKey: 'test-key'}
+              : undefined;
+          },
+          get createFrontendProvider() {
+            return frontendTransport
+              ? () =>
+                  Object.assign(provider, {
+                    configure: () => ({transportMode: frontendTransport}),
+                  }) as never
+              : undefined;
           },
           createSession: (
             _harness: unknown,
@@ -472,6 +488,38 @@ describe('/live record on dsh', () => {
     expect(sessionOptions?.deviceSelection?.recordDir).toBeDefined();
     expect(sessionStarted).toBe(2);
   });
+
+  it.each(['duplex-websocket', 'websocket'])(
+    'says at start that a %s voice frontend is not recorded, and records nothing',
+    async transport => {
+      frontendTransport = transport;
+      await execute('/live record on');
+      const started = await execute('/live start');
+      expect(started?.result).toMatchObject({
+        kind: 'success',
+        text: expect.stringContaining('This voice session is not recorded'),
+      });
+      expect(sessionOptions?.deviceSelection?.recordDir).toBeUndefined();
+      const messages = sessionNotes(agent.session.events)
+        .filter(note => note.kind === 'notice')
+        .map(note => note.data.message);
+      expect(
+        messages.some(message => message.startsWith('This voice session is not recorded'))
+      ).toBe(true);
+      expect(messages.some(message => message.startsWith('Recording this'))).toBe(false);
+      await execute('/live stop');
+      expect(
+        sessionNotes(agent.session.events).some(
+          note => note.kind === 'notice' && note.data.message === 'Nothing was recorded.'
+        )
+      ).toBe(false);
+      // The switch stays on: a later WebRTC session records.
+      frontendTransport = 'webrtc';
+      await execute('/live start');
+      expect(sessionOptions?.deviceSelection?.recordDir).toBeDefined();
+      await execute('/live stop');
+    }
+  );
 
   it('rejects unsupported recording actions without changing the switch', async () => {
     const invalid = await execute('/live record yes');

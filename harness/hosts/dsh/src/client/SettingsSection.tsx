@@ -345,6 +345,12 @@ export function AmphionLiveSettingsSection({remote, t}: AmphionLiveSettingsProps
         </div>
       )}
 
+      {snapshot.configError && (
+        <div className="amphionlive-banner amphionlive-banner-warn" role="status">
+          {t('settings.configInvalid', {error: snapshot.configError})}
+        </div>
+      )}
+
       {notice && (
         <div className={`amphionlive-banner amphionlive-banner-${notice.tone}`} role="status">
           {notice.text}

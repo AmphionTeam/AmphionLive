@@ -19,6 +19,7 @@ import {
   saveAmphionLiveConfig,
   setEnvVariable,
   userConfigPath,
+  validateAmphionLiveConfig,
   type AmphionLiveConfig,
   type AmphionLiveFrontendConfig,
 } from '@amphionlive/provider-realtime/config';
@@ -222,6 +223,33 @@ function readConfigOrEmpty(path: string): AmphionLiveConfig {
   return existsSync(path) ? loadAmphionLiveConfig(path) : {};
 }
 
+/**
+ * Reads the config for Settings. A `frontend` that no longer validates (for example a provider id
+ * from an older release) is reported instead of thrown, with the rest of the file kept, so the
+ * person can replace it by choosing a voice model. Anything else wrong with the file still throws.
+ */
+function readEditableConfig(path: string): {config: AmphionLiveConfig; frontendError?: string} {
+  try {
+    return {config: readConfigOrEmpty(path)};
+  } catch (error) {
+    let raw: unknown;
+    try {
+      raw = JSON.parse(readFileSync(path, 'utf8'));
+    } catch {
+      throw error;
+    }
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !('frontend' in raw)) throw error;
+    const rest: Record<string, unknown> = {...raw};
+    delete rest.frontend;
+    try {
+      validateAmphionLiveConfig(rest);
+    } catch {
+      throw error;
+    }
+    return {config: rest, frontendError: error instanceof Error ? error.message : String(error)};
+  }
+}
+
 function setOptionalString<K extends keyof AmphionLiveFrontendConfig>(
   target: AmphionLiveFrontendConfig,
   key: K,
@@ -246,7 +274,7 @@ export async function readVoiceConfigSnapshot(
   options: ReadVoiceConfigOptions
 ): Promise<AmphionLiveConfigSnapshot> {
   const path = resolveEditableConfigPath(options.configPath);
-  const config = readConfigOrEmpty(path);
+  const {config, frontendError} = readEditableConfig(path);
   const frontend = config.frontend;
   const preset = detectVoicePreset(frontend);
   const apiKeyEnv = canonicalEnvName(frontend?.apiKeyEnv ?? DEFAULT_API_KEY_ENV);
@@ -285,6 +313,7 @@ export async function readVoiceConfigSnapshot(
     voices: [...AMPHIONLIVE_1_VOICES],
     hostedAppUrl: AMPHIONLIVE_HOSTED_APP_URL,
     hostedWebsocketUrl: AMPHIONLIVE_HOSTED_WS_URL,
+    ...(frontendError ? {configError: frontendError} : {}),
   };
 }
 
@@ -300,7 +329,7 @@ export async function saveVoiceConfigPatch(
     throw new Error('Stop AmphionLive voice before changing the voice model configuration.');
   }
   const path = resolveEditableConfigPath(options.configPath);
-  const config = readConfigOrEmpty(path);
+  const {config, frontendError} = readEditableConfig(path);
   const {patch} = options;
 
   let nextFrontend: AmphionLiveFrontendConfig | undefined = config.frontend
@@ -337,6 +366,11 @@ export async function saveVoiceConfigPatch(
     patch.promptLanguage !== undefined ||
     patch.apiKeyEnv !== undefined ||
     patch.authHeader !== undefined;
+
+  // An unusable frontend is only dropped when this patch chooses a new model (a preset or a provider).
+  if (frontendError && patch.preset === undefined && patch.provider === undefined) {
+    throw new Error(frontendError);
+  }
 
   if (hasFrontendFieldUpdate) {
     if (patch.provider === 'codex') {
@@ -430,6 +464,8 @@ export async function redeemAmphionLiveInvite(
   }
   const code = request.code.trim().toUpperCase();
   if (!code) throw new Error('Invite code is required.');
+  // A config that cannot be saved must stop us before the code is spent.
+  readEditableConfig(resolveEditableConfigPath(options.configPath));
   const displayName = request.displayName?.trim() || hostname() || 'DSH User';
   const websocketUrl = request.websocketUrl?.trim() || AMPHIONLIVE_HOSTED_WS_URL;
   const core = await import('@amphionlive/core');

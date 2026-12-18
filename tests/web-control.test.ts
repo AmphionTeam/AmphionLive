@@ -771,6 +771,26 @@ describe('control.mjs', () => {
       expect(again.body).toMatchObject({ok: true, changes: []});
     });
 
+    it('installs into the profile under DSH_HOME, as an app built on DSH sets it', async () => {
+      const work = join(home, '.other-dsh-app', 'profiles', 'desktop');
+      mkdirSync(work, {recursive: true});
+      writeFileSync(join(work, 'package.json'), JSON.stringify(ORIGINAL, null, 2));
+      await start({DSH_HOME: '~/.other-dsh-app'});
+      const before = (await call('GET', '/control/hosts')).body.hosts.find(
+        (h: any) => h.id === 'dsh'
+      );
+      expect(before.profile).toBe(join(work, 'package.json'));
+      expect(before.manual).toContain('pnpm --dir ~/.other-dsh-app/profiles/desktop install');
+      const reply = await call('POST', '/control/hosts/dsh/configure', {body: {}});
+      expect(reply.status).toBe(200);
+      const installed = JSON.parse(readFileSync(join(work, 'package.json'), 'utf8'));
+      expect(installed.dependencies['amphionlive-dsh']).toBe(
+        'npm:@amphionteam/amphionlive-dsh@^1.0.0'
+      );
+      // The ~/.dsh profile is another app's and stays as it was.
+      expect(manifest()).toEqual(ORIGINAL);
+    });
+
     it('refuses while DSH is running and leaves the profile alone', async () => {
       await start({FAKE_DSH_RUNNING: '1'});
       const dsh = (await call('GET', '/control/hosts')).body.hosts.find((h: any) => h.id === 'dsh');

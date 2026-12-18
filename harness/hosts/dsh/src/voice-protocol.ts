@@ -141,6 +141,8 @@ export interface AmphionLiveConfigSnapshot {
   readonly voices: readonly string[];
   readonly hostedAppUrl: string;
   readonly hostedWebsocketUrl: string;
+  /** Why the saved voice model can no longer be used; choosing and saving a model replaces it. */
+  readonly configError?: string;
 }
 
 export interface AmphionLiveConfigPatch {
@@ -495,6 +497,7 @@ const configSnapshotSchema = z
     voices: z.array(z.string()).readonly(),
     hostedAppUrl: z.string(),
     hostedWebsocketUrl: z.string(),
+    configError: z.string().optional(),
   })
   .readonly();
 

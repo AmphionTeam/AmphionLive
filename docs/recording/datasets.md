@@ -38,9 +38,10 @@ sessions are `<recording-id>_0000`, `<recording-id>_0001` and so on.
 
 On real devices only WebRTC frontends record: the ChatGPT voice login, and
 `openai-realtime` (OpenAI or Azure protocol) on the default `"transport": "webrtc"`. With a
-raw PCM frontend (any `"transport": "websocket"` setup, and AmphionLive-1.0) the start notice
-still appears, but the session ends with "Nothing was recorded." (`openRawDevices` in
-`harness/audio-io/crate/src/main.rs`). A recorded session does not reopen lost audio
+raw PCM frontend (any `"transport": "websocket"` setup, and AmphionLive-1.0) nothing is
+recorded (`openRawDevices` in `harness/audio-io/crate/src/main.rs`): every host says so when
+the session starts (`recordsAudio` in `harness/core/src/session-host.ts`), and recording stays
+on for later sessions. A recorded session does not reopen lost audio
 devices: unplugging a headset ends it with "Audio unavailable", where an unrecorded session
 would reconnect (`harness/core/src/orchestrator.ts`).
 

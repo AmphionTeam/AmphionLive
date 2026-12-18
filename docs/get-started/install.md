@@ -194,7 +194,8 @@ fully and reopen it; its Plugins page lists AmphionLive.
 
 Without DSH's command (Linux, or a profile outside `~/.dsh/profiles`), quit DSH and merge
 two entries into the profile manifest, `~/.dsh/profiles/desktop/package.json` for the
-default desktop profile. Keep every existing dependency, bundle and setting, and add
+default desktop profile (`$DSH_HOME/profiles/desktop/package.json` when `DSH_HOME` is set, as
+an app built on DSH sets it). Keep every existing dependency, bundle and setting, and add
 `amphionlive-dsh` to the existing `bundles` list once (the two bundles shown stand for yours):
 
 ```json

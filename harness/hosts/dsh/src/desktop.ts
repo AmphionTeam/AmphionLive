@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {createInterface} from 'node:readline';
 import {uiLanguage} from '@amphionlive/provider-realtime/config';
 import {DesktopVoiceBridge, type DesktopVoiceOwner} from './desktop-bridge.js';
+import {desktopDataDir} from './dsh-home.js';
 
 /** Owns the separate Electron surface and tears it down with the host plugin. */
 export class DesktopVoicePet {
@@ -41,6 +42,8 @@ export class DesktopVoicePet {
           AMPHIONLIVE_DESKTOP_TOKEN: address.token,
           // The pet shows the interface language every host resolves, fixed for this helper's life.
           AMPHIONLIVE_LANGUAGE: uiLanguage(),
+          // Under this DSH's home, so two apps on DSH (each its own DSH_HOME) keep separate pets.
+          AMPHIONLIVE_DESKTOP_DATA_DIR: desktopDataDir(),
         },
         stdio: ['ignore', 'pipe', 'inherit'],
       }

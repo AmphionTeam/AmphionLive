@@ -299,6 +299,19 @@ export interface Submission {
   currentUserTurn?: number;
   /** Images the instruction refers to, in the order it names them. */
   images?: ImageInput[];
+  /**
+   * Present when the instruction carries pastes: the same instruction for a host that shows it
+   * as the user's message. `text` stays the agent's labelled copy.
+   */
+  pasted?: PastedRequest;
+}
+
+/** A delegation that carries pastes, split for a host that shows the user's message as such. */
+export interface PastedRequest {
+  /** The delegation as the user reads it: each named paste in place of its reference, unlabelled. */
+  request: string;
+  /** Pastes the delegation does not name, labelled for the agent; absent when there are none. */
+  earlier?: string;
 }
 
 export interface HarnessCommand {

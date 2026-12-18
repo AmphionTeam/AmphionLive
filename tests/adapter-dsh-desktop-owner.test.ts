@@ -1,8 +1,10 @@
 import {afterEach, expect, it, vi} from 'vitest';
 import {Context} from '@deepseek-ai/cordis';
-import {AmphionLiveController} from '../harness/hosts/dsh/src/controller.js';
+import {AmphionLiveController, DESKTOP_STABLE_MS} from '../harness/hosts/dsh/src/controller.js';
 import {AmphionLiveVoiceRuntime} from '../harness/hosts/dsh/src/voice-runtime.js';
 import type {DesktopVoiceOwner} from '../harness/hosts/dsh/src/desktop-bridge.js';
+import {DesktopCommandRefused} from '../harness/hosts/dsh/src/desktop-refused.js';
+import {FakeAudioEngine, FakeProvider} from './support/testkit/index.js';
 import type {DshAgent} from '../harness/hosts/dsh/src/dsh-types.js';
 
 const helper = vi.hoisted(() => ({
@@ -126,6 +128,33 @@ it('recovers an exited helper without audio, keeps the title current, and cancel
   runtime.dispose();
 });
 
+it('keeps doubling the wait for a pet that crashes soon after it starts, and resets after a stable run', async () => {
+  vi.stubEnv('DSH_DESKTOP_NODE_EXECUTABLE', 'test-desktop');
+  vi.useFakeTimers();
+  helper.start.mockResolvedValue();
+  helper.dispose.mockResolvedValue();
+  const ctx = new Context();
+  const runtime = new AmphionLiveVoiceRuntime(ctx);
+  const controller = new AmphionLiveController(ctx, {}, runtime);
+  const agent = {id: 'a', session: {snapshotEvents: () => []}} as unknown as DshAgent;
+  await controller.attachDesktop(agent);
+  // Each start succeeds, then the pet dies at once: 1 s, 2 s, 4 s, ... up to 30 s.
+  for (const [index, wait] of [1000, 2000, 4000, 8000, 16000, 30000, 30000].entries()) {
+    helper.exits[index]();
+    await vi.advanceTimersByTimeAsync(wait - 1);
+    expect(helper.start).toHaveBeenCalledTimes(index + 1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(helper.start).toHaveBeenCalledTimes(index + 2);
+  }
+  // A pet that ran past DESKTOP_STABLE_MS comes back after the first wait again.
+  await vi.advanceTimersByTimeAsync(DESKTOP_STABLE_MS);
+  helper.exits[7]();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(helper.start).toHaveBeenCalledTimes(9);
+  await controller.dispose();
+  runtime.dispose();
+});
+
 it('keeps a hidden pet hidden in the host until it is shown, switched to, or voice starts', async () => {
   vi.stubEnv('DSH_DESKTOP_NODE_EXECUTABLE', 'test-desktop');
   helper.start.mockResolvedValue();
@@ -133,7 +162,10 @@ it('keeps a hidden pet hidden in the host until it is shown, switched to, or voi
   const ctx = new Context();
   const runtime = new AmphionLiveVoiceRuntime(ctx);
   const controller = new AmphionLiveController(ctx, {createAudioEngine: vi.fn()}, runtime);
-  await controller.attachDesktop({id: 'a', session: {snapshotEvents: () => []}} as unknown as DshAgent);
+  await controller.attachDesktop({
+    id: 'a',
+    session: {snapshotEvents: () => []},
+  } as unknown as DshAgent);
   const owner = helper.owners[0];
 
   await owner.command({sessionId: 'a', action: 'pet-hide'});
@@ -151,6 +183,106 @@ it('keeps a hidden pet hidden in the host until it is shown, switched to, or voi
   runtime.begin('a');
   expect(runtime.viewFor('a')).toMatchObject({lifecycle: 'connecting', petHidden: false});
 
+  await controller.dispose();
+  runtime.dispose();
+});
+
+it('turns down a pet command it cannot carry out as a refusal, and a dismissed picker as nothing', async () => {
+  vi.stubEnv('DSH_DESKTOP_NODE_EXECUTABLE', 'test-desktop');
+  helper.start.mockResolvedValue();
+  helper.dispose.mockResolvedValue();
+  const ctx = new Context();
+  const runtime = new AmphionLiveVoiceRuntime(ctx);
+  const controller = new AmphionLiveController(
+    ctx,
+    {
+      createAudioEngine: () => new FakeAudioEngine(),
+      realtime: {provider: 'openai-realtime', apiKey: 'test-key'},
+      createFrontendProvider: () => new FakeProvider(),
+    },
+    runtime
+  );
+  const agent = {id: 'a', ctx, session: {id: 'a', snapshotEvents: () => []}} as unknown as DshAgent;
+  await controller.attachDesktop(agent);
+  const owner = helper.owners[0];
+  // No DSH question surface: the pickers are not available here.
+  await expect(owner.command({sessionId: 'a', action: 'voice'})).rejects.toThrow(
+    new DesktopCommandRefused('Voice selection is not available in this host.')
+  );
+  for (const action of ['mute', 'unmute'] as const) {
+    await expect(owner.command({sessionId: 'a', action})).rejects.toThrow(
+      new DesktopCommandRefused('AmphionLive voice is not on.')
+    );
+  }
+  // Voice on in another DSH session (the pet follows it, so only a racing request gets here).
+  const other = {id: 'b', ctx, session: {id: 'b', snapshotEvents: () => []}} as unknown as DshAgent;
+  await controller.start(other);
+  try {
+    await expect(controller.setTalkMode(agent, 'push')).rejects.toThrow(
+      new DesktopCommandRefused('Voice belongs to another session.')
+    );
+    await expect(controller.setMuted(agent, true)).rejects.toThrow(
+      new DesktopCommandRefused('Voice belongs to another session.')
+    );
+  } finally {
+    await controller.stopOwned(other);
+  }
+  await controller.attachDesktop(agent);
+  await owner.command({sessionId: 'a', action: 'start'});
+  try {
+    await owner.command({sessionId: 'a', action: 'mute'});
+    await owner.command({sessionId: 'a', action: 'unmute'});
+    for (const [action, reason] of [
+      ['devices', 'Stop AmphionLive voice before picking devices.'],
+      ['voice', 'Stop AmphionLive voice before picking a voice.'],
+    ] as const) {
+      const refusal = owner.command({sessionId: 'a', action});
+      await expect(refusal).rejects.toBeInstanceOf(DesktopCommandRefused);
+      await expect(refusal).rejects.toThrow(reason);
+    }
+    // The same session asking again is not refused: voice is simply on.
+    await owner.command({sessionId: 'a', action: 'start'});
+  } finally {
+    await controller.stopOwned(agent);
+    await controller.dispose();
+    runtime.dispose();
+  }
+});
+
+it('tells the pet when recording is on but the running voice model is not recorded', async () => {
+  vi.stubEnv('DSH_DESKTOP_NODE_EXECUTABLE', 'test-desktop');
+  helper.start.mockResolvedValue();
+  helper.dispose.mockResolvedValue();
+  const ctx = new Context();
+  const runtime = new AmphionLiveVoiceRuntime(ctx);
+  const controller = new AmphionLiveController(
+    ctx,
+    {
+      createAudioEngine: () => new FakeAudioEngine(),
+      realtime: {provider: 'openai-realtime', apiKey: 'test-key'},
+      createFrontendProvider: () =>
+        Object.assign(new FakeProvider(), {
+          configure: () => ({transportMode: 'duplex-websocket' as const}),
+        }),
+    },
+    runtime
+  );
+  const agent = {id: 'a', ctx, session: {id: 'a', snapshotEvents: () => []}} as unknown as DshAgent;
+  await controller.attachDesktop(agent);
+  const owner = helper.owners[0];
+  await owner.command({sessionId: 'a', action: 'record-on'});
+  expect(owner.snapshot()).toMatchObject({recordingEnabled: true, recordingUnavailable: false});
+  await owner.command({sessionId: 'a', action: 'start'});
+  try {
+    expect(owner.snapshot()).toMatchObject({
+      recordingEnabled: true,
+      recordingActive: false,
+      recordingUnavailable: true,
+    });
+  } finally {
+    await controller.stopOwned(agent);
+  }
+  expect(owner.snapshot()).toMatchObject({recordingEnabled: true, recordingUnavailable: false});
   await controller.dispose();
   runtime.dispose();
 });

@@ -27,6 +27,16 @@ function petStatus(view) {
   if (view.status?.muted && clip !== 'speaking') return t('status.muted');
   return STATUS[clip] ?? (view.talkMode === 'push' ? t('status.push', {key: view.pttKey ?? 'F8'}) : t('status.listening'));
 }
+/**
+ * The record button: `on`, this session is being recorded; `armed`, the switch is on for the
+ * next session; `unavailable`, the switch is on, but this session's voice model is not
+ * recorded; `off`.
+ */
+function recordState(view) {
+  if (view?.recordingActive) return 'on';
+  if (!view?.recordingEnabled) return 'off';
+  return view.recordingUnavailable ? 'unavailable' : 'armed';
+}
 function modeHint(view) {
   if (!view) return t('hint.noSession');
   if (view.lifecycle === 'off') return t('hint.off');
@@ -325,6 +335,9 @@ async function openModelSheet() {
   showModelBanner('m-probe', '', '');
   await refreshConfig(true);
   renderModelSheet();
+  if (configSnapshot?.configError) {
+    showModelBanner('m-notice', 'warn', t('model.configInvalid', {error: configSnapshot.configError}));
+  }
 }
 
 function closeModelSheet() {
@@ -541,9 +554,13 @@ window.amphionlivePet.subscribe(view => {
     element('session-title').textContent = view?.sessionTitle ?? t('session.none');
     for (const id of ['devices', 'voice']) element(id).disabled = !view || view.controlPending || view.lifecycle !== 'off';
     element('record').disabled = !view || view.controlPending;
-    setLabel('record', t(view?.recordingEnabled ? 'record.on' : 'record.off'));
-    element('record').classList.toggle('on', Boolean(view?.recordingEnabled));
-    element('record').title = t(view?.recordingEnabled ? 'record.onTitle' : 'record.offTitle');
+    const recording = recordState(view);
+    setLabel('record', t(`record.${recording}`));
+    element('record').classList.toggle('on', recording === 'on' || recording === 'armed');
+    element('record').classList.toggle('armed', recording === 'armed');
+    element('record').classList.toggle('unavailable', recording === 'unavailable');
+    // A recording that goes on after the switch went off: a click turns it back on.
+    element('record').title = t(recording === 'on' && !view.recordingEnabled ? 'record.offTitle' : `record.${recording}Title`);
     if (!view?.controlPending) element('setting-hint').textContent = t(view?.lifecycle !== 'off' ? 'settings.hintOn' : 'settings.hintOff');
     element('notice').classList.toggle('approval', Boolean(view?.approval));
     if (view?.approval) renderApproval(view.approval);
