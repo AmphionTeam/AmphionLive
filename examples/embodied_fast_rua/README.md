@@ -68,7 +68,7 @@ python examples/embodied_fast_rua/duplex_fastrua_bridge.py \
 
 ## Model-Facing Wire Protocol
 
-`AmphionFastRuaSession` uses only `AmphionLive-1.0`'s trained `delegation` contract (`session.start` with `mode="delegation"` and `base_prompt=false`, plus `progress\n...` and `result done|stopped|failed` tool notices):
+`AmphionFastRuaSession` uses `AmphionLive-1.0`'s `delegation` wire protocol (`session.start` with `mode="delegation"`, `base_prompt=false`, `greeting=false`, and custom robot `instructions`, plus `progress\n...` and `result done|stopped|failed` tool notices):
 
 - User speaks *"Move the gripper over the wooden cabinet on the left side of the table."* -> model emits `delegate(kind="task", text="Move the gripper over the wooden cabinet on the left side of the table.")` and speaks *"Got it, moving the gripper now."*
 - User overlaps *"Uh-huh, looks steady, keep going."* -> model speaks *"Sure, keeping it steady."* (`0` motion brakes).

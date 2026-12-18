@@ -80,7 +80,7 @@ The version is hard-coded in four places that change together
 | `listDevices` | `kind`: `input` or `output` | `{id, devices: [{id, name}]}` |
 | `offer` | | `{id, sdp}`; creates the peer on the first call |
 | `applyAnswer` | `sdp` | `{id}`; needs an offer first |
-| `sendData` | `message` | `{id}`. WebRTC: sent on the `oai-events` data channel. Raw: only `{type: 'audio.play', audio}`, anything else is an error; a malformed chunk (invalid base64, odd byte length) is dropped and logged |
+| `sendData` | `message` | `{id}`. WebRTC: sent on the `oai-events` data channel. Raw: only `{type: 'audio.play', audio, greeting?}`, anything else is an error; a malformed chunk (invalid base64, odd byte length) is dropped and logged |
 | `openDevices` | `inputDeviceId?`, `outputDeviceId?`, `recordDir?`, `virtual?` | `{id}`, plus `clockEpochMs` when recording or virtual. Needs an offer first; replaces whatever devices were open |
 | `openRawDevices` | `inputSampleRate` and `outputSampleRate` (each 24000 when omitted), `inputDeviceId?`, `outputDeviceId?`, `virtual?`, `recordDir?` (honored only with `virtual`) | `{id}`, plus `clockEpochMs` when virtual. Needs no peer; replaces whatever devices were open |
 | `injectAudio` | `path` (a WAV file) | `{id, start, end}` in session seconds; virtual devices only |
@@ -161,9 +161,9 @@ device timestamps, and the time each captured block waits before processing.
   calibration on known hardware. The sidecar reads it from the host's environment when it
   starts, and an invalid value stops it from starting. Headphones avoid echo altogether.
 
-The hosts create the client without a logger, so the sidecar's stderr, delay lines
-included, never reaches `AMPHIONLIVE_LOG`. `pnpm audio:doctor`
-prints it.
+Pi, Claude Code, and Codex CLI create the client without a logger, so the sidecar's
+stderr, delay lines included, never reaches `AMPHIONLIVE_LOG` there; DSH passes
+`diagnosticLog`, and `pnpm audio:doctor` prints stderr directly.
 
 ## Recording and virtual devices
 
@@ -220,9 +220,9 @@ release binary ([development.md](../contributing/development.md#build)); on Linu
 `PKG_CONFIG` at `/usr/bin/pkg-config` so a conda environment cannot shadow the system ALSA
 metadata. A platform package builds only on its own platform: the staging script refuses
 other targets, and the Opus library (`opusic-sys`, built with CMake) and `ring` compile C
-for the target machine. The two, `linux-x64` and `darwin-arm64`, are workspace packages
-under `harness/audio-io/npm/` that declare the binary under `bin` so npm keeps it
-executable.
+for the target machine. The three platform packages—`linux-x64`, `darwin-arm64`, and
+`win32-x64`—are workspace packages under `harness/audio-io/npm/` that declare the binary
+under `bin` so npm keeps it executable.
 
 A new platform joins `optionalDependencies` only once its workspace package exists or it
 is published: pnpm drops unresolvable entries from the lockfile, and CI's
@@ -247,13 +247,12 @@ is published: pnpm drops unresolvable entries from the lockfile, and CI's
 
 `cargo clippy`, the handshake (`node scripts/audio-engine-handshake.mjs <binary>`) and
 `pnpm package:check`, with what each check needs, are in
-[testing.md](../contributing/testing.md#checks); CI runs none of the Rust checks
+[testing.md](../contributing/testing.md#checks); CI runs `cargo test --locked` on Linux
+but omits `cargo fmt --check`, `cargo clippy`, and real-device checks
 ([what CI does not check](../contributing/testing.md#what-ci-does-not-check)).
 
 To run the doctor, open the printed URL, lower the system volume, and press **Start
 diagnostic**; each check turns green as tone and microphone audio cross the connection. Run
 it first when WSLg devices enumerate but streams or UDP candidates fail: it separates media
 problems from account problems. It exercises only the WebRTC path; the raw transport has
-unit tests but no end-to-end media check. Calibrating echo cancellation on external
-speakers is an open acceptance item on the
-roadmap project.
+unit tests but no end-to-end media check.

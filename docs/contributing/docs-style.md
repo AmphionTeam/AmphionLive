@@ -95,7 +95,7 @@ Name packages by npm name in prose (`@amphionlive/core`) and by folder in file t
 | --- | --- | --- |
 | Front door | `README.md` | What AmphionLive is, hosts, a short install, links by audience |
 | Get started | `docs/get-started/` | Goal sentence; numbered steps, each ending with a check; next steps |
-| Host page | `docs/hosts/<host>.md` | The shape below |
+| Host page | `docs/get-started/hosts/<host>.md` | The shape below |
 | User guide | `docs/user-guide/` | Host-neutral behavior; one table of per-host differences |
 | Reference | `docs/reference/` | Exhaustive tables, one row per key, variable, path or field |
 | Troubleshooting | `docs/get-started/troubleshooting.md` | `Symptom \| Fix` tables; a fix that needs commands gets its own section with **Symptom.**, **Check.**, **Fix.** |
@@ -103,7 +103,7 @@ Name packages by npm name in prose (`@amphionlive/core`) and by folder in file t
 | Contributing | `CONTRIBUTING.md`, `docs/contributing/` | Rules and procedures as lists and tables |
 | Project, design | `docs/project/`, `docs/design/` | Positioning and decisions; proposals with a status ([design/README.md](../design/README.md)) |
 | Lab | `docs/lab/` | Internal research material, marked in its first line |
-| Package README | `harness/hosts/codex-cli/`, `harness/hosts/dsh/` | What it is, absolute links, build and verify; release staging copies it, so it stays at that path |
+| Package README | `harness/hosts/claude-code/`, `harness/hosts/codex-cli/`, `harness/hosts/dsh/` | What it is, absolute links, build and verify; release staging copies it, so it stays at that path |
 
 Every host page has these sections, in order: a goal sentence with links to install and
 the shared guides; `## Install`; `## Start a voice session`; `## Commands`
@@ -168,8 +168,9 @@ repository. Add every new doc to [docs/README.md](../README.md) in the same pull
 ## The docs check
 
 `pnpm docs:check` (`scripts/check-docs.mjs`) runs in CI on every pull request. It reads
-every Markdown file git lists, except the agent skills in `harness/hosts/*/plugin/skills/`, and
-prints `path:line: message` per problem.
+every Markdown file git lists, except the agent skills in `harness/hosts/*/plugin/skills/`
+and copied site Markdown in `demos/workspaces/{fourhz,amphionteam}/` (other than `README.md`
+and `AGENTS.md`), and prints `path:line: message` per problem.
 
 | Rule | Fails on | Fix |
 | --- | --- | --- |

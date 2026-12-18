@@ -52,11 +52,6 @@ Seven packages, under the `@amphionteam` scope on GitHub Packages, all at one ve
   [package visibility separately from inherited access](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility).
   The npm registry requires authentication for public packages too.
 
-The first release using the seven `@amphionteam/amphionlive-*` names is `v0.2.2`.
-The original `v0.2.1` tag used the retired names. Those seven private packages were
-removed. The `v0.2.0` tag was never published. The five `0.1.0` packages shipped
-under `@petrichor20211`. [Release history](https://github.com/AmphionTeam/AmphionLive/issues/74)
-
 ## Check before a release
 
 ```bash
@@ -147,8 +142,8 @@ Pushing a `v*` tag publishes.
   first, then repeat with publishing enabled:
 
   ```bash
-  gh workflow run release.yml --ref main -f release_tag=v0.2.2
-  gh workflow run release.yml --ref main -f release_tag=v0.2.2 -f publish=true
+  gh workflow run release.yml --ref main -f release_tag=v<version>
+  gh workflow run release.yml --ref main -f release_tag=v<version> -f publish=true
   ```
 
 - A manual branch run without a tag can still stage and dry-run the selected commit.
@@ -165,8 +160,8 @@ Rust, the Xcode command line tools and `gh` signed in with `write:packages`
 
 ```bash
 git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
-./scripts/publish-from-mac.sh v0.2.2              # builds, checks, stages and dry-runs every publish
-./scripts/publish-from-mac.sh v0.2.2 --publish    # publishes for real
+./scripts/publish-from-mac.sh v<version>              # builds, checks, stages and dry-runs every publish
+./scripts/publish-from-mac.sh v<version> --publish    # publishes for real
 ```
 
 `scripts/publish-from-mac.sh` checks the tag out in a temporary worktree, builds the

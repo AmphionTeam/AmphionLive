@@ -410,9 +410,10 @@ These rules decide what the user hears and sees, not what the agent receives.
 - **Barge-in.** When user speech starts while the speaker plays, a speakable waits for its
   reply, or a reply is in progress, `Playback` (`harness/core/src/playback.ts`) suppresses
   the speaker and the engine drops queued and arriving audio, until the first speech that
-  answers the new input. This path needs user transcripts. The native
-  AmphionLive-1.0 server sends them with `--user-asr`. The frontend also handles
-  [yield frames](frontends.md#what-the-frontend-does) directly.
+  answers the new input. This path needs user transcripts. Frontends declaring
+  `protocol.nativeInterruption: true` (AmphionLive-1.0) bypass core's transcript-driven
+  `Playback` suppression and handle server [yield frames](frontends.md#what-the-frontend-does)
+  directly.
 - **Cut-off notices.** A result, failure or agent message the user talked over is shown by
   the host instead, as is whatever is unsaid when the session stops
   ([voice.md](../user-guide/voice.md#barge-in) has the wording).
@@ -466,7 +467,7 @@ in [controller.md](controller.md#on-demand-voice-and-standby).
 | A settled caption lingers; the status leaves "speaking" | 1.5 s; 1.5 s after the speaker falls quiet | `CAPTION_LINGER_MS`, `SPEAKER_IDLE_MS`, `harness/core/src/orchestrator.ts` |
 | Correction and stop repair grace | 800 ms | `REDIRECTION_GRACE_MS`, `harness/core/src/orchestrator.ts` |
 | A late server copy of a recovered correction is dropped | within 10 s | `RECOVERED_ECHO_MS`, `harness/core/src/orchestrator.ts` |
-| Voice turns sent with each submission | those no earlier submission carried, at most the last 12 | a literal in `harness/core/src/orchestrator.ts` |
+| Voice turns sent with each submission | those no earlier submission carried, at most the last 12 | `VOICE_CONTEXT_TURNS`, `harness/core/src/voice-delegation.ts` |
 | Startup context | newest messages under 5000 tokens at 3 characters per token, one developer message | `DEFAULT_CONTEXT_BUDGET_TOKENS`, `harness/core/src/orchestrator.ts`; `CHARS_PER_TOKEN`, `harness/core/src/prompt.ts` |
 | Echo marking | the last 6 requests and results; 0.7 similarity, 0.6 containment, filler up to 10 tokens | `MAX_ECHO_SOURCES`, `harness/core/src/orchestrator.ts`; `REQUEST_SIMILARITY`, `RESULT_CONTAINMENT`, `FILLER_MAX_TOKENS`, `harness/core/src/echo.ts` |
 | Audio level poll | every 100 ms | `LEVEL_POLL_INTERVAL_MS`, `harness/core/src/orchestrator.ts` |
