@@ -15,38 +15,14 @@ We recommend **AmphionLive-1.0 9B with Kokoro** on Apple Silicon. All three MLX 
 ## Requirements
 
 - Apple Silicon Mac (M1 or later), macOS 14+
-- **16 GB unified memory minimum.** We tested 9B on a 24 GB M4. The installer recommends 32 GB for headroom when running other apps. If memory is tight, 4B and 1.7B use less.
+- **16 GB unified memory minimum.** Tested 9B on a 24 GB M4. The installer recommends 32 GB for 9B and 24 GB for 4B or 1.7B when running other apps. If memory is tight, 4B and 1.7B use less.
 - Allow about 7 GB for the 1.7B bundle, 8 GB for 4B or 11 GB for 9B, plus space for the Python environment and any additional downloads.
-
-## Session prompts
-
-MLX uses the [native training profile](../model_serving/README.md#training-prompts-and-benchmark-reproduction) for the 1.7B and 4B bundles.
-For a verified 9B bundle, MLX uses the same tool policy and keeps the bundle's localized system text.
-All three bundles send `delegate_mode: steer` on generated `delegate` calls over WebSocket.
-The frontend ignores the generated `kind` when routing.
-Keep the sibling `model_serving/amphionlive1` and `model_serving/config` directories in the checkout.
-The shared prompt code uses the Python standard library.
-
-MLX always sends the model's original delegation text. The optional
-[Qwen ASR delegation worker](../model_serving/README.md#qwen-asr-for-spoken-delegation-text)
-runs only with native GPU serving.
-
-On all three released bundles, ordinary delegation lists `delegate(text, kind)`, then `memory`, then any session tools.
-By default, MLX ignores saved notes and silently consumes memory calls without sending them to the client.
-Use `--memory-tool` to enable saved notes and client edits or `--no-memory-tool` to omit the definition.
-Sessions with custom `instructions` always omit saved notes and show `memory` only with `--memory-tool`.
-Plain Q&A has no tools.
-
-Select `zh` for Chinese prompts.
-For `/ws/amphionlive`, send `show_prompt: true` in `session.start` to inspect the effective prompt and tools.
-To preview the tool list locally, run `serve.mjs` with `--prompt-profile training` for 1.7B or 4B and `--prompt-profile 9b_reproduction` for 9B.
-The 9B preview uses native wording. Check `session.ready` for the exact localized text from the MLX bundle.
 
 ## Quick Start
 
 ### 1. Install
 
-From the repository root, install the Mac environment and the 9B launchers. Rerun this step for an existing installation to add Kokoro’s English and Mandarin dependencies and the Silero detector.
+From the repository root, install the Mac environment (including Kokoro's English and Mandarin dependencies and the Silero speech detector) and the 9B launchers.
 
 ```bash
 SIZE=9B bash mac/install.sh
@@ -99,6 +75,46 @@ To use the official web client with the local server, run this command in anothe
 node harness/hosts/web/serve.mjs --port 8790 --model ws://127.0.0.1:8080/ws/amphionlive
 ```
 
+### Talker Backend Options
+
+With number normalization enabled, both `mlx-audio` and `dots` read `+`, `×`, `÷` and `=` as words between numbers in the same English clause. For example, the transcript keeps `2 + 2 equals 4.` while the voice says “two plus two equals four.”
+
+| Speech engine | CLI options |
+| --- | --- |
+| Kokoro-82M (default) | No speech flags required |
+| Dots (included in the MLX bundle) | `--talker-backend dots --ode-steps 4` |
+| Text only | `--talker-backend none` |
+
+The `mlx-audio` backend runs Kokoro only. Omit `--mlx-audio-model` to use the default Hub snapshot, or pass `--mlx-audio-model /path/to/Kokoro-82M-bf16` for a local copy containing the model configuration, weights and voices.
+
+Dots is useful for offline evaluation. On a base M4 with 24 GB of memory, its measured real-time factor was about 1.3, too slow for sustained live speech.
+
+## Session prompts
+
+MLX uses the [native training profile](../model_serving/README.md#training-prompts-and-benchmark-reproduction) for the 1.7B and 4B bundles.
+For a verified 9B bundle, MLX uses the same tool policy and keeps the bundle's localized system text.
+All three bundles send `delegate_mode: steer` on generated `delegate` calls over WebSocket.
+The frontend ignores the generated `kind` when routing.
+Keep the sibling `model_serving/amphionlive1` and `model_serving/config` directories in the checkout.
+The shared prompt code uses the Python standard library.
+
+MLX always sends the model's original delegation text. The optional
+[Qwen ASR delegation worker](../model_serving/README.md#qwen-asr-for-spoken-delegation-text)
+runs only with native GPU serving.
+
+On all three released bundles, ordinary delegation lists `delegate(text, kind)`, then `memory`, then any session tools.
+By default, MLX ignores saved notes and silently consumes memory calls without sending them to the client.
+Use `--memory-tool` to enable saved notes and client edits or `--no-memory-tool` to omit the definition.
+Sessions with custom `instructions` always omit saved notes and show `memory` only with `--memory-tool`.
+Plain Q&A has no tools.
+
+Select `zh` for Chinese prompts.
+For `/ws/amphionlive`, send `show_prompt: true` in `session.start` to inspect the effective prompt and tools.
+To preview the tool list locally, run `serve.mjs` with `--prompt-profile training` for 1.7B or 4B and `--prompt-profile 9b_reproduction` for 9B.
+The 9B preview uses native wording. Check `session.ready` for the exact localized text from the MLX bundle.
+
+## Tuning and diagnostics
+
 ### Reducing 9B microphone lag
 
 The examples above enable `--pair-listening` for 9B. This option is off by default and has no effect on 1.7B or 4B.
@@ -129,7 +145,7 @@ Add `--yield-trace /path/to/new-file.jsonl` to `mac/live.py` to record one decis
 
 Check `speech_probability` for the microphone block used in the decision. Each 80 ms block needs a Silero probability of at least 0.5 and an RMS level of at least 0.01 while listening or 0.02 during playback. Each call starts with fresh detector state. Changing `--talk-over-rms` adjusts only the volume threshold.
 
-A high `yield_prob` alone cannot interrupt a reply. If `decision=speech_gate`, check the next few frames for `yield_fired`. If the interruption was missed, compare `user_run` (speech detected over playback) with `listening_run` (the same blocks evaluated at the listening threshold). Both counts stop at `min_user_speech_frames`. The 4B preset requires three qualifying 80 ms blocks.
+A high `yield_prob` alone cannot interrupt a reply. If `decision=speech_gate`, check the next few frames for `yield_fired`. If the interruption was missed, compare `user_run` (speech detected over playback) with `listening_run` (the same blocks evaluated at the listening threshold). Both counts stop at `min_user_speech_frames`. The release preset (`1.7B`, `4B`, and `9B`) requires three qualifying 80 ms blocks.
 
 - If `listening_run` reaches three but `user_run` falls short during speech with headphones, try `--talk-over-rms 0.01`. This keeps three-block confirmation.
 - If both counts reach only two during a short interruption, try `--min-user-speech-frames 2`.
@@ -145,20 +161,6 @@ Check both clocks in a trace. A 160 ms patch must arrive every 160 ms on average
 If audio runs out mid-reply, playback fades out and back in over about 5 ms each way. The echo canceller receives the same faded signal. You may still hear a pause if synthesis falls behind. For gaps, inspect `patch_ms`, `queued_before_ms`, `queued_after_ms` and `zero_fill_ms` together. Zero filling includes intentional silence between replies.
 
 The `/ws/amphionlive` endpoint also supports [playback feedback](../docs/architecture/frontends.md#playback-feedback). Offline WAV inference and the OpenAI-compatible endpoint keep their existing completion timing.
-
-### Talker Backend Options
-
-With number normalization enabled, both `mlx-audio` and `dots` read `+`, `×`, `÷` and `=` as words between numbers in the same English clause. For example, the transcript keeps `2 + 2 equals 4.` while the voice says “two plus two equals four.”
-
-| Speech engine | CLI options |
-| --- | --- |
-| Kokoro-82M (default) | No speech flags required |
-| Dots (included in the MLX bundle) | `--talker-backend dots --ode-steps 4` |
-| Text only | `--talker-backend none` |
-
-The `mlx-audio` backend runs Kokoro only. Remove any previous `--mlx-audio-model` override to use the default. For an existing local copy of Kokoro, pass `--mlx-audio-model /path/to/Kokoro-82M-bf16`. The directory needs the model configuration, weights and voices.
-
-Dots is useful for offline evaluation. On a base M4 with 24 GB of memory, its measured real-time factor was about 1.3, too slow for sustained live speech.
 
 ## Benchmarks (Apple M4, 24 GB unified memory)
 
@@ -191,10 +193,12 @@ mac/
 ├── assets/qwen3_amphionlive_tok/ # AmphionLive-1.0 Qwen3 tokenizer config & chat template
 ├── amphionlive_mlx/
 │   ├── spec.py                   # Manifest, FrontendContract, SessionPromptLayout
+│   ├── native_prompts.py         # Native prompt profile resolution and tool schemas
 │   ├── perception.py             # Pure-MLX Nemotron-3.5-0.6B FastConformer
 │   ├── thinker.py                # Pure-MLX Qwen3 / Qwen3.5 + DuplexHeads + 80 ms FSM
 │   ├── talker.py                 # Kokoro via mlx-audio + optional dots.tts
 │   ├── engine.py                 # 3-stage AmphionLiveMLXEngine
+│   ├── yield_diagnostics.py      # Per-frame yield trace recording
 │   ├── aec.py                    # WebRTC AEC3 echo canceller
 │   └── server.py                 # FastAPI WebSocket server (/ws/amphionlive & /v1/realtime)
 └── tests/                        # Unit, parity, and E2E tests

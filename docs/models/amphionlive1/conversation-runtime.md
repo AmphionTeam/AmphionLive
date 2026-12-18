@@ -61,10 +61,10 @@ DUPLEX_DIRECT_REPLY_TIMEOUT=4
 
 模型独立服务默认 `--no-user-asr`，需要用户字幕时启用 `--user-asr`。
 关闭的是 Nemotron RNNT 转写头，语音编码器仍负责给 Thinker 输入音频。
-`session.ready` 和模型 `/status` 上报 `user_asr`、`interruption=model_yield`。
+批处理服务的 `session.ready` 和 `/status` 上报 `user_asr`、`interruption=model_yield`。
 用户字幕关闭后网页不再显示“这句没识别出文字”。声纹字幕为另行主动开启的实验功能。
-打断由模型 yield 预测控制；浏览器音量检测只更新“正在听”指示，不清空播放队列，
-只有收到模型 `yield` 才立即清空播放并等候下一次 `reply.started`。没有额外加载 VAD 模型。
+打断由模型 yield 预测配合原生 Silero 语音门控（`amphionlive1/speech.py`）控制；浏览器音量检测只更新“正在听”指示，不清空播放队列，
+只有收到模型 `yield` 才立即清空播放并等候下一次 `reply.started`。
 
 ## 委派中的通话记录
 
@@ -119,7 +119,7 @@ python -m pytest -q model_serving/tests/test_conversation.py
 服务端 Agent 连接后，原生模式补充其联网能力说明：闲聊、概念和普通计算由模型直接回答，
 实时查询和工作区任务由模型生成 delegate。没有恢复网关 ASR 关键词分流或转写重送，训练契约保持原样。
 
-模型在 `session.ready` 中声明 `result_speech: true` 时，匹配网关可以为服务端 Agent 的终态
+批处理模型服务在 `session.ready` 中声明 `result_speech: true` 时，匹配网关可以为服务端 Agent 的终态
 `input.text(role=tool)` 附加 `spoken`（1–600 字符）。短结论通过原 Thinker/Talker 输出，
 避免已核实结论被再次改写为“看屏幕”或“后台正在处理”；正常 yield 会清除未播完文字。
 仅 done/failed/stopped 终态使用该字段，普通对话和不支持该能力的模型保持原协议。

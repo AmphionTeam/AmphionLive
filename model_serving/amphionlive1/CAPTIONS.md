@@ -14,7 +14,7 @@ python3 -m venv /opt/amphionlive-caption-env
 curl -f http://127.0.0.1:8802/healthz
 ```
 
-从仓库根目录启动。暖机成功后才监听，`ready=true` 才可被网关选用；仅绑定 127.0.0.1，不向公网暴露。建议 systemd 设置 `Nice=10`、`CPUQuota=600%`、`MemoryMax=8G`。如使用 CUDA，须单独核对空闲显存并重新验证对主模型的影响，不占用正在服务的设备。
+从仓库根目录启动。暖机成功后才监听，`ready=true` 才可被网关选用；仅绑定 127.0.0.1，不向公网暴露。建议 systemd 设置 `Nice=10`、`CPUQuota=600%`、`MemoryMax=8G`。`--device` 只接受 `cpu` 或 `cuda:0`；如使用其他 GPU，请通过 `CUDA_VISIBLE_DEVICES` 映射，并单独核对空闲显存、避免占用正在服务的设备。
 
 ## 协议与容量
 

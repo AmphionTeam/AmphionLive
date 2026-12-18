@@ -38,7 +38,7 @@
 用户编码器就是 `nemotron-3.5-asr-streaming-0.6b` 的编码器。这个 `.nemo` 里的完整模型是
 `EncDecRNNTBPEModelWithPrompt`：编码器输出拼一个 128 维语言 one-hot（`auto` = 101），经 `prompt_kernel`
 （1152→2048→1024）投影后接 RNNT（预测网络：嵌入 + 2 层 LSTM 640；joint：640 → 13088 类，blank 为最后一类）。
-双工模型读的是 `prompt_kernel` **之前**的编码器帧，所以转写只需在已经算好的帧上再跑这个小头，编码器零额外开销。
+双工模型读的是 `prompt_kernel` **之前**的编码器帧。关闭编码器预热（`encoder_prime_frames: 0`）时，转写直接复用这些帧；在默认的 76 帧静音预热（`encoder_prime_frames: 76`）下，开启 `--user-asr` 会用相同权重再跑一次冷启动流式编码以保持字幕准确，容量规划时需把这部分开销计入。
 
 - `RnntHead`：纯 torch 重写（one-hot 是常量，折进第一层偏置），权重从 `.nemo` 读。读 2.5 GB 的
   `model_weights.ckpt` 要 ~75 s，所以头的 80 MB 缓存到 `$XDG_CACHE_HOME/amphionlive-serve/rnnt_head_*.pt`，之后 0.6 s。
@@ -168,7 +168,7 @@
   3. 引擎内淘汰保持行为连续，但只记得最近窗口（线性注意力层没有保住窗口外的事实），不适合需要回忆的长通话。
   4. **下一轮要解决的问题：中文身份颠倒**（`typed` 下模型把记录里用户的话当成自己的：「我叫王晓明」）。
      候选做法：记录前加一句说明「以下是本次通话之前的部分，[USER TEXT] 是用户说的话」；用户行加说话人标注；
-     或把事实性内容（名字、偏好）以 `Saved memories` 形式放进系统提示词。需要 GPU 窗口，今晚不做。
+     或把事实性内容（名字、偏好）以 `Saved memories` 形式放进系统提示词。
   5. 续接继续默认关闭；样本仍很小（每格 1 次），上线前需要更多中文样本，以及在问答前先确认基线
      （不续接）本身答得对的问题。
 
@@ -205,5 +205,5 @@ python -m pytest -q model_serving/tests/test_server_flags.py model_serving/tests
 ```
 
 服务端参数：`--user-asr/--no-user-asr`、`--asr-language auto`、`--asr-final-ms 800`、
-`--continuation/--no-continuation`（默认关）、`--continue-at 0.9`、`--continue-format typed|turns|system|none`、`--continue-trim`、`--continue-method reopen|evict`、`--evict-window`、`--allow-long-overrides`（仅批处理，实验用）、`--continue-budget 2000`。
+`--continuation/--no-continuation`（默认关）、`--continue-at 0.9`、`--continue-format typed|turns|system|none`、`--continue-trim/--no-continue-trim`（默认开）、`--continue-method reopen|evict`、`--evict-window`、`--allow-long-overrides`（仅批处理，实验用）、`--continue-budget 2000`。
 `/status` 新增 `long: {continued, user_asr_ms_p50, user_asr_ms_p99}`。

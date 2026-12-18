@@ -31,7 +31,8 @@ WebSocket PCM16 (16 kHz, 80 ms) -> Perception (Nemotron) -> Thinker (SGLang + Fu
 
 ## 1. Export a native training checkpoint
 
-Use the [AmphionLive branch of SGLang-Omni](https://github.com/AmphionTeam/amphionlive-sglang-omni/tree/feat/amphionlive).
+Use the [AmphionLive branch of SGLang-Omni](https://github.com/AmphionTeam/amphionlive-sglang-omni/tree/feat/amphionlive)
+(repository access is currently required).
 
 ```bash
 git clone -b feat/amphionlive https://github.com/AmphionTeam/amphionlive-sglang-omni.git
@@ -132,10 +133,11 @@ stages:
 
 ## 3. Connect an AmphionLive host
 
-The AmphionLive web client uses the binary PCM endpoint `/ws/amphionlive`.
-To expose it from a FastAPI launcher, call
+The AmphionLive web client uses the binary PCM endpoint `/ws/amphionlive` rather than
+`/v1/realtime`. Run a FastAPI launcher that mounts it with
 `sglang_omni.models.amphionlive.amphion_ws.mount_amphion_ws(app, client=client, pipeline_config=pipeline_config)`
-with the running pipeline's client and configuration. From the AmphionLive repository root, start the web host.
+on port `8080` (using the running pipeline's client and configuration), then start the
+web host from the AmphionLive repository root:
 
 ```bash
 node harness/hosts/web/serve.mjs \

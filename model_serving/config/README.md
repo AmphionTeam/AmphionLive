@@ -1,5 +1,8 @@
 # Serving configuration
 
+Prompt profiles, frontend contracts, and tool-list rules shared across AmphionLive-1.0
+native GPU serving and Apple Silicon MLX bundles.
+
 All four released checkpoints name the same [training frontend contract](frontend_contract_v5_1.json).
 Both native servers select a profile from the Thinker architecture and verified contract.
 MLX shares the tool policy for verified release bundles and keeps the 9B bundle's localized system text.
@@ -9,10 +12,12 @@ MLX shares the tool policy for verified release bundles and keeps the 9B bundle'
 | `training` | Default for released 0.6B, 1.7B, and 4B. Uses the [training fields](prompts/reproduction.json) and original schemas. Ordinary delegation includes `delegate(text, kind)` followed by `memory`. |
 | `reproduction` | Same prompt fields, with the shorter serving override for `delegate` and memory off by default. |
 | `9b_reproduction` | [Archived benchmark Delegation prompt](prompts/9b_reproduction.json) layered over shared reproduction. This is the default for the released 9B checkpoint. |
-| `9b_deployment` | [9B deployment prompts](prompts/9b_deployment.json) in English and Chinese. The previous `9b_override` flag remains an alias. |
+| `9b_deployment` | [9B deployment prompts](prompts/9b_deployment.json) in English and Chinese (`9b_override` is an accepted `--prompt-profile` alias). |
 
-Both 9B profiles keep their own system text. Across all profiles, the server marks generated
-`delegate` calls with `delegate_mode: steer`. The frontend ignores the generated `kind` for routing.
+`9b_deployment` defines custom system text for `qa`, `tool_call`, and `delegation`, while
+`9b_reproduction` overrides `delegation` only and falls back to the contract's `qa` and
+`tool_call` prompts. Across all profiles, the server marks generated `delegate` calls with
+`delegate_mode: steer`. The frontend ignores the generated `kind` for routing.
 
 Selecting either reproduction profile explicitly disables [ASR delegation text](../README.md#qwen-asr-for-spoken-delegation-text).
 This optional post-processing step changes only the outgoing task body. It leaves the trained
@@ -37,5 +42,5 @@ overrides take precedence. For exact benchmark conditions, see the
 [`frontend_contract.json`](frontend_contract.json) is the fallback for checkpoints without contract
 metadata. Older checkpoints can also name [v3](frontend_contract_v3.json) or [v5](frontend_contract_v5.json).
 [`prompts/legacy_assistant.json`](prompts/legacy_assistant.json) contains the localized assistant
-prompts for those contracts and for the native `--qa-assistant-prompt` option.
+prompts for those contracts and for the batched server's `--qa-assistant-prompt` option.
 The [MLX bundle templates](prompts/mlx/) supply the prompt files installed by the Mac exporter.

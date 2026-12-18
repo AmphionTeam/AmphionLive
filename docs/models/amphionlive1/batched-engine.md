@@ -3,7 +3,7 @@
 > 文中提到的 `tools/` 基准与检查脚本随基准一起在 EmiliaDuplex 中维护，不在本仓库；本文中的 `tests/test_batched.py` 和 `tests/test_batched_dit.py` 也属于历史验证，未随本仓库发布。
 
 `amphionlive1.batched_server` 是在一张卡上同时服务多路独立全双工会话的服务端。它和单会话的
-`amphionlive1.server` 共用模型代码和 WebSocket 协议，客户端（AmphionLive `amphionlive-1` provider、手机网页）
+`amphionlive1.server` 共用模型代码和 WebSocket 协议，客户端（AmphionLive `amphionlive-1` frontend、手机网页）
 可使用相同协议连接。参见[历史容量测量](../../../model_serving/benchmarks/h20-rtf-baseline.md)。
 
 ## 1. 结构
@@ -15,7 +15,7 @@ WebSocket 连接（asyncio 线程） ──音频 / 文本──▶ Engine.inbox
      └──────────────────────── BatchedSession.emit ◀───────────────│ 3. 一个预填充分块（提示词剩余部分 / 文本插入）
                                                                     │ 4. BatchedThinker：有帧就绪或在写工具调用的会话一起走一步
                                                                     │ 5. 每个会话的状态机消费自己那一行结果
-TalkerPool（K 个进程，可放在其他 GPU）◀── 按会话路由的消息 / 音频 ──┘
+TalkerPool（线程或独立进程，可放在其他 GPU）◀── 按会话路由的消息 / 音频 ──┘
 ```
 
 | 文件 | 作用 |
@@ -95,6 +95,7 @@ python -m amphionlive1.batched_server --checkpoint CKPT --config CFG --host 127.
 | `--max-backlog-frames` | 125 | 过载保护：积压最多的会话超过该帧数时被关闭（0 关闭此功能）。 |
 | `--talker-device` | cuda | talker 所在 GPU，可设为另一张卡，例如 `cuda:1`。 |
 | `--vocoder` | cached | `cached`：逐层缓存流式声码器；`windowed`：dots 原实现。 |
+| `--batched-dots` | 关 | 一个 Talker 工作实例内把多路回复的 LLM 行和声码器合批步进（`batched_dots`）。 |
 | `--batched-dit` | 关 | 需要 `--batched-dots`：DiT ODE 和 patch 编码器也按行批处理（8.1）。默认关闭，关闭时行为与之前完全相同。 |
 | `--dit-rows` | 8 | DiT / patch 编码器池的行数（同时说话、走批处理路径的回复数；其余回复走 dots 逐行路径）。每行约 1.07 GB（`--dit-patches 128`）。 |
 | `--dit-patches` | 128 | DiT 池每行容量（patch，每个 160 ms）；更长的回复在第 129 个 patch 时转到 dots 逐行路径。 |
@@ -142,11 +143,10 @@ H20 时间片把 GPU 平分给三个进程，Thinker 进程只拿到约三分之
 
 结论与处理：
 
-- 只听的一侧单卡 64 路达标；**同卡带 talker 时说话路数受 dots 限制，而且会拖垮所有会话**。
-  部署时 dots 必须放在单独的卡上（`--talker-device cuda:N`），或等跨会话批处理 dots 做完后，
-  改为引擎进程内低优先级 stream 运行。
+- 只听的一侧单卡 64 路达标；**同卡使用独立 Talker 进程（`--talker-mode process`）时，说话路数受 dots 限制且会拖垮所有会话**。
+  同卡部署应使用默认的进程内低优先级线程（`--talker-mode thread`，见 6.1 节），或把 dots 放在单独的卡上（`--talker-device cuda:N`）。
 - 新增过载保护 `--max-backlog-frames`（默认 125 帧 = 10 s）：某会话（不在写工具调用）积压超过该值时，
-  关闭积压最多的那一路（`error: server overloaded ...`），让其他会话恢复。**尚未在压测中验证。**
+  关闭积压最多的那一路（`error: server overloaded ...`），让其他会话恢复。
 - 打断延迟（开始插话到收到 `yield`）在 8 路测试中 p50 917 ms、p99 1012 ms（含模型听出用户说话所需的
   约 0.5–0.8 s 语音；单会话基线未在同条件下测）。16 路失败测试中的数字没有意义。
 
@@ -205,11 +205,10 @@ python -m amphionlive1.batched_server --checkpoint CKPT --config CFG --host 127.
 
   按照这组条件，问答类负载（p≈0.3）可先测试 8 路，长回复负载（p≈0.5）可先测试 6 路。
   根据 `/status` 的 `speaking` 字段和实际负载调整。
-- **提高说话上限的办法**（按投入从小到大）：
-  1. `--ode-steps 4`：单 patch 约快 20%（6 句 CER 未劣化，需更多句子和人工试听确认），约 +1 路。
-  2. 第二张卡放 dots：`--talker-mode process --talker-device cuda:1`（talker 单独占卡时用进程模式没有挤占问题），
+- **提高说话上限的办法**（生产环境保持默认 `--ode-steps 10`，UTMOS 和人工盲测显示降低 `ode_steps` 会明显损伤音质，参见 [sglang-omni.md](sglang-omni.md#keep-ode_steps10)）：
+  1. 第二张卡放 dots：`--talker-mode process --talker-device cuda:1`（talker 单独占卡时用进程模式没有挤占问题），
      该卡约 7 路同时说话（批处理 dots），第一张卡的 Thinker 侧可到 50–64 路在线。
-  3. DiT 和 patch 编码器跨行批处理（第 8.1 节，`--batched-dit`，已实现未上线：dots 单独实测 14 路实时，等价性容差未达到，待决定）。
+  2. DiT 和 patch 编码器跨行批处理（第 8.1 节，`--batched-dit`，默认关闭：dots 单独实测 14 路实时，等价性容差未达到）。
 - `--max-slots 16384` 的会话上下文约对应 21 分钟的音频帧。配置客户端或网关的通话时长时请考虑此限制。
 
 ## 7. 已知限制
@@ -325,7 +324,7 @@ CER 相同）没有达到**，原因是 bf16 舍入经 10 步 CFG ODE 放大，d
 - 批内逐位确定性：要让所有 GEMM 和 inductor kernel 与行数无关，需要按形状逐个补齐或固定 kernel，本轮只验证了原因。
 - 每 patch 剩余约 7 ms 的逐回复小算子（声码器 LSTM 前端等）合批，可再提高路数。
 
-### 8.2 dots 放进引擎进程，用低优先级 CUDA stream（解决同卡失速）
+### 8.2 dots 放进引擎进程，用低优先级 CUDA stream（已实现为默认 `--talker-mode thread`，实测见 6.1）
 
 16 路全栈失败的原因是 H20 在进程之间按时间片平分 GPU。同一进程内的不同 stream 可以按优先级调度：
 高优先级 stream 有待执行的 kernel 时，GPU 优先派发它的线程块，低优先级的工作只填空隙。
@@ -341,5 +340,5 @@ CER 相同）没有达到**，原因是 bf16 舍入经 10 步 CFG ODE 放大，d
   然后重跑 16 路全栈 10 分钟压测，目标输入延迟 p99 < 200 ms、帧 ≤ 80 ms。
 - 显存：dots 约 13 GB 移进引擎进程，Thinker 进程变为约 35–60 GB（取决于 `--max-sessions` 和 `--max-slots`）。
 
-两项可以分开做。8.2 决定同卡部署能不能上线；8.1 决定 dots 的卡数。
+8.2 已落地为默认同卡模式（见 6.1 节）；8.1（`--batched-dit`）作为可选高吞吐路径保持默认关闭。
 
