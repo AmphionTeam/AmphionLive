@@ -260,8 +260,10 @@ Details: [architecture overview](docs/architecture/overview.md).
 
 ## Research built on AmphionLive
 
-AmphionLive is a base for research on full-duplex voice agents. Built something on it? Add your paper to this section
-in the pull request that brings your work in; the [research guide](docs/research/README.md) explains how.
+Built a research project or integration on AmphionLive? Share it as a standalone example in
+`examples/<project>/`. In the same pull request, add a short entry here linking to your example and,
+if available, your paper. The [research guide](docs/research/README.md) also covers changes to the
+harness and model.
 
 ## Citation
 

@@ -13,6 +13,7 @@ Commands run from the repository root unless stated.
 | --- | --- |
 | `harness/` | The pnpm workspace packages: `core`, `controller`, `audio-io`, `recording`, `hosts/*` and `provider/*`; each one's npm name, role and load time is in [overview.md](../architecture/overview.md#packages) |
 | `model_serving/` | The AmphionLive-1.0 server, in Python, with its own tests in `model_serving/tests/` ([model_serving/README.md](../../model_serving/README.md)) |
+| `examples/` | Configuration examples (`amphionlive.json`, `dashscope.json`) and self-contained [research projects and integrations](../research/README.md#standalone-research-examples) in `examples/<project>/` |
 | `tests/` | The Vitest suite ([testing.md](testing.md#where-tests-go)) |
 | `scripts/` | Maintained Node scripts behind the root scripts and CI: sidecar and release staging, the installed-package check, the startup-import check, the docs check, account-free sidecar probes |
 | `docs/` | This documentation; the map is [docs/README.md](../README.md) |

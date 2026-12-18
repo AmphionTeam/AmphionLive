@@ -32,7 +32,11 @@ fix comes with the test that fails without it.
 | --- | --- |
 | Harness code, the browser client, or something both halves of the repository must agree on | `tests/<topic>.test.ts`, importing workspace sources (aliased in `config/vitest.config.ts`), so no build is needed |
 | Model server code that runs on a CPU | `model_serving/tests/test_<topic>.py` |
+| A single [research example](../research/README.md#standalone-research-examples) | `examples/<project>/tests/` |
 | The audio sidecar | Rust unit tests in `harness/audio-io/crate` |
+
+Document the example's test command and optional dependencies in its README. Run those
+tests separately so the harness and model test suites stay independent of the example.
 
 A contract that lives in two languages gets one test that reads both:
 `tests/amphionlive1-contract.test.ts` compares the harness's event wording and tools with
