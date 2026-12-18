@@ -75,6 +75,7 @@ Ask in this order:
 | Translating one host's events or UI | that host's adapter (`harness/hosts/*`) | Text shared by hosts is not copied again; the four copies of `VOICE_AGENT_GUIDANCE` change together ([which](../architecture/voice-interaction.md#what-each-prompt-is-for)) |
 | Recording sessions and exporting them | `harness/recording` | Its root loads only on demand (`/live start`, `/live export`); hosts load only its startup-safe subpaths |
 | Serving AmphionLive-1.0 | `model_serving/` | Changes to what a session is told change the contract on both sides |
+| A standalone research project or integration | `examples/<project>/` | Tests in `examples/<project>/tests/`, no example dependencies in the supported runtime |
 | Training data and benchmarks | EmiliaDuplex | Not in this repository |
 | Something for one business customer, model-facing behavior the training data lacks, a hosted feature loaded at host startup, or server addresses, credentials or account IDs | nowhere in main | Its own repository or deployment |
 
@@ -142,6 +143,10 @@ contracts.
 
 ### Docs and the feature matrix
 
+- [ ] A [research example](../research/README.md#standalone-research-examples) has a README
+  with reproduction steps and captions for visual demos. The
+  [root README](../../README.md#research-built-on-amphionlive) links to the example and
+  its paper, if available.
 - [ ] A feature added, removed or changed in any host updates
   [features.md](../user-guide/features.md) in the same pull request; a host that lacks it
   is marked "No" until ported.

@@ -65,6 +65,10 @@ python -m pytest model_serving/tests   # in the model's environment, or any Pyth
 
 - **Tests** for new logic, where [testing.md](../docs/contributing/testing.md#where-tests-go)
   says; a bug fix adds a test that fails without it.
+- **[Standalone research examples](../docs/research/README.md#standalone-research-examples)**
+  keep dependencies optional and tests in `examples/<project>/tests/`. Add a short entry
+  to the [root README](../README.md#research-built-on-amphionlive) linking to the example
+  and, if available, the paper.
 - **Both halves of the AmphionLive-1.0 contract** when it changes: `model_serving/config/` and
   `harness/provider/amphionlive1` in the same pull request.
 - **The touch points for a new host** in [hosts.md](../docs/architecture/hosts.md).
@@ -86,6 +90,7 @@ python -m pytest model_serving/tests   # in the model's environment, or any Pyth
 | Translating one host's events or UI | that host's adapter, `harness/hosts/*` |
 | Recording sessions and exporting them | `harness/recording` |
 | Serving AmphionLive-1.0: the engine, batching, long calls, server-side conversation handling | `model_serving/` |
+| A standalone research project or integration built on AmphionLive | `examples/<project>/` |
 | Training data and benchmarks | EmiliaDuplex, not this repository |
 | Code for one business customer, model behavior AmphionLive-1.0 was not trained on, hosted features loaded at startup, server addresses or credentials | nowhere in main |
 

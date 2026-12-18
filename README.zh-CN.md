@@ -238,7 +238,7 @@ Realtime 已实现，尚未经真实服务验证；其他兼容 Realtime 协议�
 
 ## 基于 AmphionLive 的研究
 
-AmphionLive 是全双工语音智能体研究的基础平台。基于它做了研究？在合入你工作的 PR 里把论文加到这一节；具体方式见[研究指南](docs/research/README.md)。
+欢迎在 `examples/<project>/` 下分享基于 AmphionLive 的独立研究项目或集成示例。请在同一个 PR 中为本节添加一段简介，附上示例链接和论文链接（如有）。[研究指南](docs/research/README.md)还介绍了如何改进 Harness 和模型。
 
 ## 社区
 
