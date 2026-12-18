@@ -52,7 +52,7 @@ https://github.com/user-attachments/assets/a4d69598-b428-4d7f-ab30-f1c5948c143d
 ## Highlights
 
 - **A general-purpose full-duplex model.** AmphionLive-1.0 listens while it speaks, in 80 ms frames: interrupt it
-  mid-sentence and it stops, hears you out and carries on. It calls tools natively and hands longer work to a backend
+  mid-sentence and it stops, hears you out and carries on. It calls tools natively and hands longer work to a coding
   agent. In our demos it takes a store's customer calls, guides visitors around a website, chats about everyday
   things, and stays on as the voice of your coding agent.
 - **Light to train, open data, ready to deploy.** Each model starts from a public text LLM (Qwen3 or MiMo; see
@@ -99,7 +99,7 @@ https://github.com/user-attachments/assets/a4d69598-b428-4d7f-ab30-f1c5948c143d
 To control Chrome by voice, follow the [illustrated macOS guide](docs/get-started/hosts/desktop.md).
 For the browser and coding agents, start here.
 
-**1. Install.** Linux x64 or macOS arm64 (on Windows, a terminal agent in WSL 2 with WSLg), Node.js 22.19+ or 24+.
+**1. Install.** Linux x64, macOS arm64, or Windows x64 for DSH (for terminal agents on Windows, use WSL 2 with WSLg), Node.js 22.19+ or 24+.
 
 ```bash
 git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
@@ -164,7 +164,7 @@ pnpm audio:package          # builds the audio engine for this machine
 ```
 
 Then load the plugin into your agent as its guide says. To use AmphionLive-1.0, [start its server](model_serving/README.md#quick-start)
-and point the voice config at it:
+and point `~/.config/amphionlive/config.json` at it:
 
 ```json
 {"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765"}}
@@ -242,7 +242,7 @@ The repository holds both halves:
 | Part | Runs on | Needs |
 | --- | --- | --- |
 | Your coding agent (Claude Code, Codex CLI, Pi or DSH) | Your computer | The agent, with its own model and account |
-| AmphionLive plugin and audio engine | Your computer: Linux x64 or macOS arm64 (Windows: WSL 2) | Node.js 22.19+ and pnpm; Rust to build the audio engine |
+| AmphionLive plugin and audio engine | Your computer: Linux x64, macOS arm64, or Windows x64 for DSH (terminal agents on Windows: WSL 2) | Node.js 22.19+ and pnpm; Rust to build the audio engine |
 | Browser client and setup page | Your computer | Node.js and a browser |
 | [Desktop voice control](docs/architecture/desktop.md) | Your Mac | macOS 14+, Node.js 22.19+ for Web controls, and a VoiceControl server or [hosted adapter](model_serving/voice_control/HOSTED.md) for live sessions |
 | AmphionLive-1.0 server | GPU server, reached over an [SSH tunnel](model_serving/README.md#5-the-ssh-tunnel) | Linux, an NVIDIA GPU accessible to PyTorch, and [enough free VRAM for the chosen settings](model_serving/README.md#choose-settings-for-your-gpu) |

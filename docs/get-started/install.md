@@ -1,6 +1,6 @@
 # Install the published packages
 
-Install AmphionLive 1.0.0 into Pi, Claude Code, Codex CLI or DSH. Install the host
+Install AmphionLive 1.0.1 into Pi, Claude Code, Codex CLI or DSH. Install the host
 separately. All four plugins and three audio sidecars are public on GitHub Packages.
 
 GitHub's [npm registry](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages)
@@ -9,9 +9,8 @@ once, or [build from source](from-source.md) without a registry token. See
 [troubleshooting](troubleshooting.md) for install errors and [mirrors](mirrors.md)
 for slow downloads.
 
-Version 1.0.0 uses `~/.config/amphionlive/` and `AMPHIONLIVE_` environment variables.
-Existing installations can keep their previous settings. See the
-[configuration lookup order](../reference/configuration.md#config-files-and-lookup-order).
+Settings live under `~/.config/amphionlive/` and use `AMPHIONLIVE_` environment variables
+(see the [configuration lookup order](../reference/configuration.md#config-files-and-lookup-order)).
 
 | Host | Package | How it loads |
 | --- | --- | --- |
@@ -19,13 +18,6 @@ Existing installations can keep their previous settings. See the
 | [Claude Code](hosts/claude-code.md) | `@amphionteam/amphionlive-claude` | `claude --plugin-dir` |
 | [Codex CLI](hosts/codex-cli.md) | `@amphionteam/amphionlive-codex` | `amphionlive-codex install` (Codex CLI's plugin commands) |
 | [DSH](hosts/dsh.md) (DeepSeek Harness desktop 0.2.0-rc.2 or newer) | `@amphionteam/amphionlive-dsh` | a dependency in the DSH profile |
-
-## What 0.1.0 does not have
-
-If you still use 0.1.0, [update the plugin](#update-and-uninstall) before using
-Codex CLI, draft mode or saved memories. The old release can reject `draft`
-or `switches.draft` in your config and needs a manual Electron download for DSH.
-The four plugins and three platform packages share one version starting with 0.2.2.
 
 ## 1. Let npm read the scope
 
@@ -164,7 +156,7 @@ The package holds the Codex CLI plugin and its three commands. `amphionlive-code
 registers the package folder as the `amphionlive` marketplace with `codex plugin marketplace add`,
 then runs `codex plugin add amphionlive-codex@amphionlive`; Codex CLI copies the plugin into its
 own cache, under `$CODEX_HOME/plugins/cache/amphionlive/`. It needs a Codex CLI with
-`codex plugin` and lifecycle hooks (CI runs 0.166.0).
+`codex plugin` and lifecycle hooks.
 
 ```bash
 npm install -g @amphionteam/amphionlive-codex
@@ -206,17 +198,16 @@ default desktop profile. Keep every existing dependency, bundle and setting, and
 
 Both are needed: the dependency installs the package under the name `amphionlive-dsh`, and the
 bundle entry loads that name. Then run `pnpm --dir "$HOME/.dsh/profiles/desktop" install`.
-Either way, do not edit `cordis.yml`, `cordis.patch.yml` or the DSH app itself. Check (pnpm
-lists the package under its own name, not the alias):
+Either way, do not edit `cordis.yml`, `cordis.patch.yml` or the DSH app itself. Check:
 
 ```bash
 PROFILE="$HOME/.dsh/profiles/desktop"   # or your profile's folder
-pnpm --dir "$PROFILE" list amphionlive-dsh --depth 0   # check the version installed under the alias
+pnpm --dir "$PROFILE" list amphionlive-dsh --depth 0   # shows npm:@amphionteam/amphionlive-dsh@<version>
 ```
 
-The desktop pet runs on Electron. From 0.2.2, the pet's first start downloads Electron's
-runtime, for up to 10 minutes; 0.1.0 never downloads it. To fetch it ahead, or on 0.1.0,
-run Electron's own installer, resolved through the installed package:
+The desktop pet runs on Electron. The pet's first start downloads Electron's runtime
+(up to 10 minutes). To fetch it ahead, run Electron's installer resolved through the
+installed package:
 
 ```bash
 ELECTRON_INSTALLER=$(node -p 'const {createRequire} = require("node:module"); createRequire(createRequire(process.argv[1] + "/").resolve("amphionlive-dsh/package.json")).resolve("electron/install.js")' "$PROFILE")
@@ -264,10 +255,6 @@ does the work on screen. The [DSH pet menu and voice window](hosts/dsh.md) follo
 AmphionLive interface language (English or Chinese).
 
 ## Update and uninstall
-
-If you installed a release before 0.2.2, remove its old plugin registration in
-your host before installing the AmphionLive package in step 4. For Codex CLI,
-review the new plugin’s hooks when prompted.
 
 | Host | Update, then restart | Uninstall |
 | --- | --- | --- |

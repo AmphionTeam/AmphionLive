@@ -40,7 +40,7 @@ https://github.com/user-attachments/assets/a4d69598-b428-4d7f-ab30-f1c5948c143d
 
 > [!WARNING]
 > 这是用于展示低延迟语音操控的研究预览版。我们仅在 Chrome 中测试了完整的演示流程。
-> 模型可能听错指令，建议保留**手动审批**，执行前逐项确认。
+> 模型可能听错指令，建议保留**手动批准**，执行前逐项确认。
 > 在其他应用或场景中使用时，可能需要自行[调整提示词](docs/get-started/hosts/desktop.md#customize-the-prompt)。
 
 - **2026-12-09** 我们的 [AmphionLive 技术报告][report-link]已在 arXiv 发布。报告介绍了 EmiliaDuplex 数据集、全双工模型的训练与评测，以及语音智能体如何在对话过程中将任务交给后端智能体。
@@ -88,7 +88,7 @@ https://github.com/user-attachments/assets/874987d0-acb4-4946-89c9-64e7b83bfd75
 
 用语音操控 Chrome，请先看 [macOS 桌面端图文指南](docs/get-started/hosts/desktop.md)。网页端和智能体插件的安装步骤如下。
 
-**1. 安装**：Linux x64 或 macOS arm64（Windows 用户可在启用 WSLg 的 WSL 2 中使用终端智能体），Node.js 22.19+ 或 24+。
+**1. 安装**：Linux x64、macOS arm64，或 Windows x64（用于 DSH；Windows 下的终端智能体请在启用 WSLg 的 WSL 2 中运行），Node.js 22.19+ 或 24+。
 
 ```bash
 git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
@@ -148,7 +148,7 @@ pnpm install && pnpm build
 pnpm audio:package          # 为本机构建音频引擎
 ```
 
-然后按对应智能体的指南加载插件。使用 AmphionLive-1.0 时，先[启动模型服务](model_serving/README.md#quick-start)，再把语音配置指向它：
+然后按对应智能体的指南加载插件。使用 AmphionLive-1.0 时，先[启动模型服务](model_serving/README.md#quick-start)，再把 `~/.config/amphionlive/config.json` 指向它：
 
 ```json
 {"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765"}}
@@ -220,7 +220,7 @@ Realtime 已实现，尚未经真实服务验证；其他兼容 Realtime 协议�
 | 组件 | 运行位置 | 需要 |
 | --- | --- | --- |
 | 编程智能体（Claude Code、Codex CLI、Pi 或 DSH） | 你的电脑 | 智能体本身，以及它自己的模型和账号 |
-| AmphionLive 插件和音频引擎 | 你的电脑：Linux x64 或 macOS arm64（Windows 用 WSL 2） | Node.js 22.19+、pnpm；构建音频引擎需要 Rust |
+| AmphionLive 插件和音频引擎 | 你的电脑：Linux x64、macOS arm64，或 Windows x64（DSH；Windows 终端智能体用 WSL 2） | Node.js 22.19+、pnpm；构建音频引擎需要 Rust |
 | 浏览器客户端和本机配置页 | 你的电脑 | Node.js 和浏览器 |
 | [桌面端语音控制](docs/architecture/desktop.md) | 你的 Mac | macOS 14+，网页控制台需要 Node.js 22.19+，实时对话需要 VoiceControl 服务或[托管模型适配器](model_serving/voice_control/HOSTED.md) |
 | AmphionLive-1.0 服务 | GPU 服务器，通过 [SSH 隧道](model_serving/README.md#5-the-ssh-tunnel)连接 | Linux，一张 PyTorch 能识别的 NVIDIA GPU，按[所选配置](model_serving/README.md#choose-settings-for-your-gpu)预留空闲显存 |

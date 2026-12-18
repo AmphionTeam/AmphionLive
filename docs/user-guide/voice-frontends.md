@@ -71,9 +71,10 @@ choose the model and voice, but not the endpoint, the key variable or the auth h
 
 ### With `/live config`
 
-`/live config` works in Pi and Claude Code, and as `$live config` in Codex CLI; in DSH,
-edit the file. Stop voice first: while voice is on, it only answers
-`Stop the session before reconfiguring`.
+`/live config` works in Pi, Claude Code, and DSH, and as `$live config` in Codex CLI. Stop
+voice first: while voice is on, it only answers `Stop the session before reconfiguring`
+(in DSH, configure voice models in **DSH Settings → AmphionLive** or with `/live model`
+and `/live config`; DSH refuses API keys in chat commands).
 
 ```text
 /live config                                        # show the settings, then offer a menu
@@ -172,8 +173,6 @@ tries WebRTC call setup at `baseUrl` (by default OpenAI's). `/live status` then 
 `qwen-audio-realtime · qwen-websocket` and the URL. Qwen's audio format and headers are in
 [architecture/frontends.md](../architecture/frontends.md#openai-realtime).
 
-<a id="flexislm-lab"></a>
-
 ### AmphionLive-1.0
 
 The [GPU quick start](../../model_serving/README.md#quick-start) covers the model download
@@ -230,8 +229,9 @@ VLLM_API_KEY="$(cat api.key)" VLLM_USE_DEEP_GEMM=0 vllm serve Qwen/Qwen3-4B-Inst
 Pass the key through `VLLM_API_KEY`, not `--api-key`, which vLLM writes to its startup log.
 
 The decider is asked only while a task runs, and its answer counts only when it is sure
-(0.75 to stop or replace, 0.7 to drop); a slower answer than 1.5 s, an error or a doubt
-leaves the steer as it was. With nothing running, the call opens work without asking.
+(0.75 to stop or replace, 0.7 to drop); a timeout (1.5 s by default for `openai`, 4 s for
+`jev`), an error or a doubt leaves the steer as it was. With nothing running, the call
+opens work without asking.
 `AMPHIONLIVE_DECISION_TRANSPORT=jev` uses OpenRouter System One instead
 (`OPENROUTER_API_KEY`); the words and the running task are then sent to that service. Names,
 defaults and the proxy retry are in [configuration.md](../reference/configuration.md#settings).
@@ -275,15 +275,16 @@ Everything else on this page applies to all four hosts; each host's page has mor
 | Pi | `/live status`, `/live config` | Where Pi runs | Pi loads no `.env` itself; AmphionLive reads [its own](../reference/configuration.md#api-keys-and-env-files), as in every host |
 | Claude Code | The same, with Claude Code's dialogs | Where the Claude Code session runs | |
 | Codex CLI | `$live status`, `$live config` | | Only the [listed variables](../reference/configuration.md#codex-cli-passes-only-listed-variables) pass: keep a key under another name in `~/.config/amphionlive/.env`. No draft mode: a remembered `switches.draft` from another host blocks voice until `$live draft off` |
-| DSH | None: edit the file, then start voice again | The DSH process's working directory, not a session's folder | Below |
+| DSH | `/live model`, `/live config`, **DSH Settings → AmphionLive**, and the voice window (no `/live status`) | The DSH process's working directory, not a session's folder | Below |
 
 ### DSH
 
-Keep DSH settings in `~/.config/amphionlive/config.json`. DSH's `/live voice` picks one of
-the ChatGPT voice login's voices: with a configured frontend, set `frontend.voice` and
-leave `/live voice` alone, since OpenAI, Azure and Qwen ignore the pick and AmphionLive-1.0 does
-not know those voices. DSH's `/live mode` switches between the pet and the plain view.
-Both views use delegation with AmphionLive-1.0.
+Keep DSH settings in `~/.config/amphionlive/config.json`. Switch models with `/live model`,
+edit fields with `/live config` (API keys must be entered in **DSH Settings → AmphionLive**
+or `~/.config/amphionlive/.env`, not in chat), and pick voices with `/live voice` (which
+lists voices for the active frontend and saves `frontend.voice` when a custom frontend is
+configured). DSH's `/live mode` switches between the pet and the plain view. Both views
+use delegation with AmphionLive-1.0.
 
 ## When it does not work
 

@@ -15,7 +15,7 @@ The plugin is an MCP server with four tools, seven lifecycle hooks and the `live
 | Route | Command | Notes |
 | --- | --- | --- |
 | Published package | `npm install -g @amphionteam/amphionlive-codex`, then `amphionlive-codex install` | After the one-time registry setup ([install](../install.md#codex-cli)) |
-| From source | In a built checkout, `pnpm --dir harness/hosts/codex-cli link --global`, then `amphionlive-codex install` | Run `amphionlive-codex install` again after a change under `harness/hosts/codex-cli/plugin/` ([from source](../from-source.md#codex-cli)) |
+| From source | In a built checkout, `pnpm add --global ./harness/hosts/codex-cli` (pnpm 10 and older: `pnpm --dir harness/hosts/codex-cli link --global`), then `amphionlive-codex install` | Run `amphionlive-codex install` again after a change under `harness/hosts/codex-cli/plugin/` ([from source](../from-source.md#codex-cli)) |
 
 ```bash
 npm install -g @amphionteam/amphionlive-codex

@@ -59,7 +59,7 @@ closes the list and opens its own dialog. Escape closes it.
 | AmphionLive account › | Sign this computer in to (or out of) the AmphionLive account of the server the `amphionlive-1` front end runs on. See below |
 | Developer options › | [Record voice sessions](../../user-guide/switches.md#recording-internal); export one past session, or `all`, as JSON; check AmphionLive-1.0's delegation mode; show the voice frontend in use |
 
-Each of these also runs by name, for scripts and habits from earlier versions:
+Each of these also runs directly by name:
 `/live start`, `stop`, `toggle`, `talk`, `unmute`, `status`, `devices`, `voice [name]`,
 `config [field [value]]`, `login`, `logout`, `export`, `mode [qa|delegation]`, `qa`,
 `delegation`, and each switch (`ptt`, `draft`, `text`, `notify`, `remember`, `record`)
@@ -123,7 +123,7 @@ expand it, each with a note saying which it is. Dividers mark each session:
 
 | What | Where | Override |
 | --- | --- | --- |
-| Settings, remembered switches, `draft.model`, saved memories | `~/.config/amphionlive/config.json`, `memories.json` beside it; a project's `.amphionlive.json` can hold the `frontend` | `AMPHIONLIVE_CONFIG` |
+| Settings, remembered switches, `draft.model`, saved memories, account sign-in, API keys | `~/.config/amphionlive/config.json`, `memories.json`, `account.json`, and `.env` beside it; a project's `.amphionlive.json` can hold the `frontend` | `AMPHIONLIVE_CONFIG` |
 | Exchanges, session marks, voice log, agent setup, hidden transcript | The Pi session file | Where Pi keeps its sessions |
 | Recordings (internal) | `~/.pi/agent/amphionlive-recordings/` | `AMPHIONLIVE_RECORD_DIR` |
 | Exports (internal) | `~/.pi/agent/amphionlive-exports/` | None |
