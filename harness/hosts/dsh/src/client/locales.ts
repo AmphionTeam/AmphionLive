@@ -105,6 +105,8 @@ export const en = {
   'settings.saveBtn': 'Save changes',
   'settings.saving': 'Saving…',
   'settings.saved': 'Saved. Changes apply from the next voice session.',
+  'settings.configInvalid':
+    'The saved voice model can no longer be used ({error}). Choose a voice model and save, or activate an invite code, to replace it.',
   'settings.configPath': 'Config file: {path}',
 } as const;
 
@@ -210,5 +212,7 @@ export const zh = {
   'settings.saveBtn': '保存配置',
   'settings.saving': '保存中…',
   'settings.saved': '已保存，将在下次开启语音会话时生效。',
+  'settings.configInvalid':
+    '已保存的语音模型配置无法使用（{error}）。选择一个语音模型并保存，或用邀请码激活，即可替换。',
   'settings.configPath': '配置文件：{path}',
 } as const;

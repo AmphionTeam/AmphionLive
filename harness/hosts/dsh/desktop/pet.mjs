@@ -335,6 +335,9 @@ async function openModelSheet() {
   showModelBanner('m-probe', '', '');
   await refreshConfig(true);
   renderModelSheet();
+  if (configSnapshot?.configError) {
+    showModelBanner('m-notice', 'warn', t('model.configInvalid', {error: configSnapshot.configError}));
+  }
 }
 
 function closeModelSheet() {
