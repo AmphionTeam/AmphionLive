@@ -82,7 +82,10 @@ beforeAll(async () => {
           workspaces: STARTER_SCENES.map(name => ({
             name,
             kind: gameTools[name] ? 'game' : undefined,
-            pages: name === 'fourhz' ? [{page: '/'}, {page: '/billing/'}] : [],
+            pages:
+              name === 'fourhz'
+                ? [{page: '/'}, {page: '/billing/'}, {page: '/docs/start/'}, {page: '/transcribe/'}]
+                : [],
           })),
         });
       const id = path.split('/')[3];
@@ -264,7 +267,7 @@ test('opening About during a call uses the existing tools and announces only on 
     sent.map(m => [m.type, m.open, m.announce]),
     [
       ['about.view', true, true],
-      ['about.view', false, true],
+      ['about.view', false, false],
       ['about.view', true, false],
     ]
   );
@@ -424,4 +427,79 @@ test('About plays its clip once or requests speech on a missing clip, never over
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(played, want);
   }
+});
+
+test('an About call can leave and return three times without repeating its introduction', () => {
+  const show = functionText('show');
+  const nav = show.slice(show.indexOf('  if (view !== next &&'), show.indexOf('  view = next;'));
+  const init = source.slice(
+    source.indexOf("    if (info.fourhz_about === 1 && view === 'help' && !about)"),
+    source.indexOf('    current.previewProject =', source.indexOf("session.on('ready'"))
+  );
+  for (const mode of ['direct', 'topic', 'manual', 'connecting']) {
+    const sent = [];
+    const info = {fourhz_about: 1};
+    const session = {readyInfo: info, sendJson: m => sent.push(m)};
+    const call = {session};
+    const view = mode === 'direct' || mode === 'connecting' ? 'help' : 'talking';
+    const change = runInNewContext(init + '\n(next,announceAbout=true)=>{' + nav + 'view=next}', {
+      about: mode === 'direct',
+      call,
+      current: call,
+      view,
+      session,
+      info,
+    });
+    change('help', mode !== 'topic');
+    for (let i = 0; i < 3; i++) {
+      change('talking');
+      change('help');
+    }
+    assert.equal(
+      sent.filter(m => m.open && m.announce).length,
+      ['manual', 'connecting'].includes(mode) ? 1 : 0
+    );
+    assert.equal(sent.filter(m => !m.open).length, 3);
+    assert.equal(sent.at(-1).open, true);
+    assert.equal(sent.at(-1).announce, false);
+  }
+});
+
+test('named destinations open the requested preview independently of history', async () => {
+  const agent = {workspace: 'fourhz'};
+  const instructions = workspace.demoVoiceInstructions(agent).join(' ');
+  assert(instructions.includes('playground 在线体验 = /transcribe/'));
+  const preview = Object.assign(Object.create(workspace.WorkspacePreview.prototype), {
+    workspace: {name: 'fourhz'},
+    page: '',
+    openLink: {},
+    pageUrl: p => p,
+    trail: [],
+    forwardTrail: [],
+    goTo(page, fromHistory) {
+      assert(fromHistory);
+      this.page = page;
+    },
+  });
+  const run = (name, args) =>
+    workspace.runDemoTool(
+      agent,
+      {name, arguments: args},
+      '打开',
+      null,
+      page => {
+        preview.remember(page);
+        return true;
+      },
+      direction => preview.navigateHistory(direction)
+    );
+  for (const page of ['/billing/', '/docs/start/', '/', '/', '/transcribe/']) {
+    const result = await run('show_page', {page, lang: 'zh'});
+    assert.equal(result.page, page);
+    assert.equal(preview.page, page.slice(1) + '?lang=zh');
+  }
+  assert.equal((await run('go_back', {})).ok, true);
+  assert.equal(preview.page, '?lang=zh');
+  assert.equal((await run('go_forward', {})).ok, true);
+  assert.equal(preview.page, 'transcribe/?lang=zh');
 });

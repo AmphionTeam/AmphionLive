@@ -92,7 +92,7 @@ With the call page focused, press **Ctrl+C** to hang up. On a touchscreen, tap *
 A soft chime plays when you start or end a call. Switching tabs keeps the call connected.
 If your device suspends audio, returning to the page retries it on the same connection.
 
-Open **About** during a call to hear a brief introduction. Ask about training data, models
+The first time you open **About** in a call, you hear a brief introduction. Returning to the page keeps it quiet. Ask about training data, models
 or benchmarks to jump to that section and hear the short answer in the language of your
 question. With app tools enabled, plain calls and website and coding scenes can use
 `read_help` from the start. Games and ordering keep their own controls.

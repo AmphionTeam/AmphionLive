@@ -211,8 +211,13 @@ export function demoVoiceInstructions(agent, delegating = true) {
     ? workspace.voice.map(line => line.replace(PAGE_ONLY_GAME, '').replace(PAGE_ONLY_SITE, '').trim()).filter(Boolean)
     : [...workspace.voice];
   if (workspace.pages.length) lines.push(SITE_ANSWERS);
-  if (workspace.name === 'fourhz' && workspace.pages.length)
-    lines.push('Use scroll to move up or down the current preview. Use go_back or go_forward to move through preview history. Never delegate these commands or reopen the page.');
+  if (workspace.name === 'fourhz' && workspace.pages.length) {
+    lines.push('Use scroll to move up or down the current preview. Use go_back or go_forward only for relative history commands. Never delegate these commands.');
+    const routes = [['/', 'home 首页'], ['/transcribe/', 'playground 在线体验'], ['/docs/start/', 'API docs 文档'], ['/billing/', 'pricing 价格']];
+    const names = routes.filter(([page]) => workspace.pages.some(p => p.page === page));
+    if (names.length) lines.push('For a named destination, even “go back to home”, use show_page to open it or read_page to answer from it. '
+      + names.map(([page, label]) => label + ' = ' + page).join(', ') + '. Confirm navigation only after the tool succeeds.');
+  }
   if (workspace.kind === 'build') lines.push(BUILT_PAGE_TOOLS);
   return lines;
 }
@@ -250,7 +255,7 @@ const BROWSE_TOOLS = [
   {name: 'scroll', description: 'Scroll the current website preview up or down one screen. Keep the same page.',
     parameters: {type: 'object', properties: {direction: {type: 'string', enum: ['up', 'down']}},
       required: ['direction'], additionalProperties: false}},
-  {name: 'go_back', description: 'Go back to the previous page in this website preview.',
+  {name: 'go_back', description: 'Go back one step in preview history. For a named page such as home or the playground, use show_page or read_page.',
     parameters: {type: 'object', properties: {}, required: [], additionalProperties: false}},
   {name: 'go_forward', description: 'Go forward to the next page after going back in this website preview.',
     parameters: {type: 'object', properties: {}, required: [], additionalProperties: false}},
