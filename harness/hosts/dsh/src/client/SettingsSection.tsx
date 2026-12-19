@@ -1,6 +1,6 @@
 /**
  * Native DSH Settings section for AmphionLive voice model selection, endpoint
- * configuration, and AmphionLive-1.0 (live.amphiondev.com) invite/account activation.
+ * configuration, and AmphionLive-1.0 (FourHz) API key / account activation.
  */
 import {useCallback, useEffect, useState, type FormEvent, type ReactElement} from 'react';
 import type {
@@ -25,7 +25,7 @@ const PRESET_IDS: readonly Exclude<AmphionLiveVoicePresetId, 'custom'>[] = [
   'azure',
 ];
 
-const AMPHIONLIVE_HOSTED_WS = 'wss://live.amphiondev.com/v1/realtime';
+const AMPHIONLIVE_HOSTED_WS = 'wss://live.fourhz.ai/api/preview/voice';
 const AMPHIONLIVE_LOCAL_WS = 'ws://127.0.0.1:8765';
 const QWEN_WS = 'wss://dashscope.aliyuncs.com/api-ws/v1/realtime';
 

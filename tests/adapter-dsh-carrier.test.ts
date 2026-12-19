@@ -528,7 +528,7 @@ describe('livecodeVoice over the official rc.2 carrier', () => {
     };
     const result = await voice.getConfig();
     expect(result.ok).toBe(true);
-    expect(result.value?.hostedWebsocketUrl).toBe('wss://live.amphiondev.com/v1/realtime');
+    expect(result.value?.hostedWebsocketUrl).toBe('wss://live.fourhz.ai/api/preview/voice');
     expect(result.value?.voices.length).toBeGreaterThan(0);
   });
 

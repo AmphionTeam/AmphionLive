@@ -66,19 +66,19 @@ it('serves voice model config, invite redemption, and server probe over the priv
     configPath: '/tmp/config.json',
     voiceActive: false,
     provider: 'amphionlive-1',
-    websocketUrl: 'wss://live.amphiondev.com/v1/realtime',
+    websocketUrl: 'wss://live.fourhz.ai/api/preview/voice',
     apiKeyEnv: 'AMPHIONLIVE_HOSTED_API_KEY',
     hasApiKey: true,
     account: null,
     loginPending: null,
     voices: ['serena', 'vivian'],
-    hostedAppUrl: 'https://live.amphiondev.com/app/',
-    hostedWebsocketUrl: 'wss://live.amphiondev.com/v1/realtime',
+    hostedAppUrl: 'https://amphionlive.github.io/',
+    hostedWebsocketUrl: 'wss://live.fourhz.ai/api/preview/voice',
   };
   const getConfig = vi.fn(async () => snapshot);
   const saveConfig = vi.fn(async () => snapshot);
   const redeemInvite = vi.fn(async () => ({
-    server: 'https://live.amphiondev.com',
+    server: 'https://live.fourhz.ai',
     displayName: 'Alice',
     credentialKind: 'key' as const,
     config: snapshot,
