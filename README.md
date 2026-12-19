@@ -214,7 +214,7 @@ amphionlive                              # opens Local setup in your browser (--
 
 | Model | Get started | Base text LLM | NVIDIA GPU memory | Mac weights | Best for |
 | --- | --- | --- | --- | --- | --- |
-| [AmphionLive-VoiceControl-9B][voicecontrol-9b] | [Native server](model_serving/voice_control/README.md) | MiMo-V2.6-Distill-Qwen-9B | ~22.5 GiB BF16, no Talker | [MLX 4-bit][vc-mlx] | [Desktop voice control](docs/get-started/hosts/desktop.md) with on-screen text and tool calls |
+| [AmphionLive-VoiceControl-9B][voicecontrol-9b] | [Native server](model_serving/voice_control/README.md) | MiMo-V2.6-Distill-Qwen-9B | ~22.5 GiB BF16, no Talker | [MLX 4-bit](mac/README.md#amphionlive-voicecontrol-9b-mlx-4bit) | [Desktop voice control](docs/get-started/hosts/desktop.md) with on-screen text and tool calls |
 | [AmphionLive-1.0-9B][model-9b] | [Open in Colab](https://colab.research.google.com/drive/1Ihn_uanQWoD81HnuVD_qUwmzSpUUW55_) | MiMo-V2.6-Distill-Qwen-9B | 28.4 / 26.5 GiB | [MLX 4-bit][mlx-9b], about 7.1 GiB. **Recommended for Mac.** | Strongest for tool calls and coding agents |
 | [AmphionLive-1.0-4B][model-4b] | [Open in Colab](https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_) | Qwen3-4B | 19.9 / 18.0 GiB | [MLX 4-bit][mlx-4b], about 4.4 GiB | Close to 9B in conversation, lighter |
 | [AmphionLive-1.0-1.7B][model-1.7b] | [Open in Colab](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B) | Qwen3-1.7B | 15.2 / 13.3 GiB | [MLX 4-bit][mlx-1.7b], about 3.2 GiB | Voice chat on small GPUs and Macs |
@@ -300,7 +300,6 @@ own license. The Google Sans and Barlow wordmark fonts use the SIL Open Font Lic
 [report-link]: https://arxiv.org/abs/2612.13684
 [report-shield]: https://img.shields.io/badge/arXiv-Tech%20Report-B31B1B?style=flat-square&labelColor=000000&logo=arxiv&logoColor=white
 [model-9b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-9B
-[vc-mlx]: https://huggingface.co/AmphionLive/AmphionLive-VoiceControl-9B-MLX-4bit
 [vc-fp8]: https://huggingface.co/AmphionLive/AmphionLive-VoiceControl-9B-FP8
 [voicecontrol-9b]: https://huggingface.co/AmphionLive/AmphionLive-VoiceControl-9B
 [model-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B
