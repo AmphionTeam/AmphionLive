@@ -1,6 +1,6 @@
 # Install the published packages
 
-Install AmphionLive 1.0.1 into Pi, Claude Code, Codex CLI or DSH. Install the host
+Install AmphionLive 1.0.2 into Pi, Claude Code, Codex CLI or DSH. Install the host
 separately. All four plugins and three audio sidecars are public on GitHub Packages.
 
 GitHub's [npm registry](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages)
