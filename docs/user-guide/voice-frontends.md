@@ -199,7 +199,11 @@ Set `frontend.websocketUrl` to the local end of the connection.
 
 Pi, Claude Code, Codex CLI and DSH use delegation even if your config still says
 `amphionlive-1-qa`. For voice-only Q&A, open the [browser client](../get-started/hosts/web.md#run-it).
-The native server needs no API key.
+The native server needs no API key. To use the hosted FourHz AmphionLive-1.0 preview instead,
+get a free SK and WebSocket address from the [live demo's](https://amphionlive.github.io/)
+**API** tab, set `frontend.websocketUrl` and `frontend.apiKeyEnv`, and save the SK in
+`~/.config/amphionlive/.env`
+([hosted setup](../get-started/hosts/web.md#use-a-hosted-front-end-from-your-own-computer)).
 
 All four model sizes delegate the same way. By default, a request continues the running
 task or starts one when idle. The agent reads even a stop phrase as an instruction.
