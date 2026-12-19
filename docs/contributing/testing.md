@@ -22,7 +22,7 @@ repository root unless a row says otherwise.
 
 ## Write tests
 
-A test checks behaviour through a public surface, needs no account, network service, GPU or
+A test checks behavior through a public surface, needs no account, network service, GPU or
 audio device, and finishes in well under the 10 s `testTimeout` in `config/vitest.config.ts`. A bug
 fix comes with the test that fails without it.
 
@@ -71,7 +71,8 @@ Run these yourself when your change touches what they cover:
 
 ## Docs check
 
-`pnpm docs:check` (`scripts/check-docs.mjs`) reads every Markdown file git lists, except the
-agent skills under `harness/hosts/*/plugin/skills/`, and prints `path:line: message` for a
-broken relative link or anchor, more than one H1, a heading deeper than H3, a code fence
-without a language, or a personal absolute path.
+`pnpm docs:check` (`scripts/check-docs.mjs`) reads every Markdown file git lists, except
+the agent skills under `harness/hosts/*/plugin/skills/` and mirrored site docs under
+`demos/workspaces/{fourhz,amphionteam}/` (other than `README.md` and `AGENTS.md`), and
+prints `path:line: message` for a broken relative link or anchor, more than one H1, a
+heading deeper than H3, a code fence without a language, or a personal absolute path.

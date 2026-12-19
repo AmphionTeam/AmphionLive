@@ -13,7 +13,7 @@ while Azure can route through `frontend.deployment`. Hosts share this interface.
 | Qwen Audio Realtime (DashScope) | WebSocket | Implemented: dedicated protocol handling for audio streaming, server-side VAD and tool delegation |
 | Self-hosted `amphionlive-1` | Custom full-duplex WebSocket | Task delegation in coding hosts and voice Q&A in the browser |
 | Other Realtime-compatible model services | Configurable endpoint, model and authentication | Configurable through the existing adapter; each service still needs compatibility validation |
-| Other custom speech models | Register a frontend provider | Extension interface available; the model's protocol adapter must be implemented |
+| Other custom speech models | Register a frontend | Extension interface available; the model's protocol adapter must be implemented |
 
 The built-in frontend IDs are `openai-realtime`, `amphionlive-1` and `amphionlive-1-qa`.
 They are not a count of supported models. The Realtime frontend selects OpenAI, Azure or
@@ -22,8 +22,6 @@ Realtime events and audio formats; an OpenAI-compatible text chat API alone is i
 
 See [voice frontends](../user-guide/voice-frontends.md) for configuration recipes and
 [configuration](../reference/configuration.md) for endpoint, model and authentication options.
-
-<a id="amphionlive-v1"></a>
 
 ## AmphionLive-1.0
 

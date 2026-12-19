@@ -33,7 +33,7 @@ Use the project's README to help others try the example and reproduce your resul
 
 The harness sits between a voice model and a coding agent, so one change here can be
 measured with every model AmphionLive supports. A claim that a harness change helps is
-strongest when it holds for more than one voice model: our own and at least one hosted
+strongest when it holds for more than one voice model: AmphionLive-1.0 and at least one hosted
 realtime model.
 
 Directions that fit:
@@ -85,7 +85,7 @@ A new model version brings its contract file to `model_serving/config/`, its ser
 ## Sending your work back
 
 1. Open an issue that says what you changed and how you measured it.
-2. Keep the change behind a configuration switch when it alters default behaviour, so
+2. Keep the change behind a configuration switch when it alters default behavior, so
    others can compare with and without it.
 3. Show the result: the metric, the models it was measured with, and how to reproduce it.
 4. In the same pull request, add a short entry under

@@ -173,7 +173,7 @@ separate.
 | Typed text and images | AmphionLive-1.0 in delegation mode, with typed input on; otherwise the coding agent | When you send them |
 | A long paste | The host's own model, for a summary (Pi, DSH, Claude Code) | Over 1500 characters, with a voice model that reads typed input |
 | A drafted request | The draft cleanup model (Pi's session model, Claude Code's `haiku`, or `draft.model`), with about 6000 characters of the conversation and the last eight voice turns | [Draft mode](switches.md#draft-mode) only |
-| Saved memories | The AmphionLive-1.0 server in delegation mode | When voice starts |
+| Saved memories | The AmphionLive-1.0 server in delegation mode (discarded by default unless `--memory-tool` is enabled) | When voice starts |
 | A transcript of the voice session | The coding agent's conversation (Pi, as a hidden message; Claude Code; DSH) | When voice stops |
 | Session logs, recordings and exports | Files on your machine; see each host page's "Where files go" | Logs as AmphionLive runs; recordings and exports only when you ask |
 

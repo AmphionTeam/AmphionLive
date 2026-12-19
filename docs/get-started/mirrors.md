@@ -6,15 +6,16 @@ of your setup than you mean to.
 
 Each section gives a temporary setting (an environment variable or a flag, for one command or
 one shell) and, where it makes sense, a permanent one with how to undo it. Prefer the
-temporary one: a mirror left in a global config keeps applying to every other project. Every
-address here was checked to answer on 2026-11-25; a mirror can lag its upstream by minutes to
-hours, so if a just-published version is missing, retry later or use the upstream.
+temporary one: a mirror left in a global config keeps applying to every other project. A
+mirror can lag its upstream by minutes to hours, so if a just-published version is missing,
+retry later or use the upstream.
 
 `./scripts/install.sh --mirror cn` applies the npm, pnpm, Electron and Rust mirrors below to
 its own run only and leaves your global configuration alone
-([from-source.md](from-source.md#install-with-the-script)). The Python, Hugging Face and
-GitHub sections are for the GPU node that runs the AmphionLive-1.0 model server
-([model_serving/README.md](../../model_serving/README.md)); nothing there runs on the laptop.
+([from-source.md](from-source.md#install-with-the-script)). The Python and Hugging Face
+sections apply to the GPU model server ([model_serving/README.md](../../model_serving/README.md))
+and to offline Apple Silicon installs ([mac/README.md](../../mac/README.md)). The GitHub
+section applies to both laptops and GPU nodes.
 
 | What | Mirror | Used for |
 | --- | --- | --- |
@@ -26,8 +27,6 @@ GitHub sections are for the GPU node that runs the AmphionLive-1.0 model server
 | PyPI | `https://pypi.tuna.tsinghua.edu.cn/simple` or `https://mirrors.aliyun.com/pypi/simple/` | the model server's Python environment |
 | conda-forge | `https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud/conda-forge` | the model server's conda environment |
 | Hugging Face | `https://hf-mirror.com` | AmphionLive checkpoints, encoder and Talker |
-
-<a id="the-private-amphionteam-packages"></a>
 
 ## The @amphionteam packages
 
@@ -79,7 +78,7 @@ COREPACK_NPM_REGISTRY=https://registry.npmmirror.com corepack prepare pnpm@11.28
 ```
 
 Undo: nothing persists apart from the pnpm it downloaded. Node.js 25 and newer no longer ship
-corepack; there, `npm install -g pnpm@9` with the npm mirror above does the same.
+corepack; there, `npm install -g pnpm@11.28.5` with the npm mirror above installs the pinned version.
 
 ## Node.js
 

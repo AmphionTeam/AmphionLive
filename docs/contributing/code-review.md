@@ -60,8 +60,8 @@ approval.
 - [ ] Every callback a host calls catches its own failures; each `catch` reports, falls back
   or retries, or says in one line why it drops the error.
 - [ ] A path that starts voice also stops it: a failed start closes what it opened.
-- [ ] Rust changes pass `cargo fmt --check`, `cargo clippy -- -D warnings` and
-  `cargo test`, which CI does not run.
+- [ ] Rust changes pass `cargo fmt --check`, `cargo clippy -- -D warnings`, and
+  `cargo test` (CI runs `cargo test --locked` on Linux, but not `fmt` or `clippy`).
 
 ### Layering
 
@@ -90,10 +90,10 @@ Two rules apply to every layer:
 ### Public surfaces and versions
 
 A versioned surface changed without a version bump is a block: the sidecar IPC, the
-Claude Code mod and host wire, the DSH pet API, the DSH voice remote, the voice-session
-driver, the AmphionLive-1.0 frames and delegation contract, the Pi confirmation events, and the
-Codex CLI MCP tools with their skill ([overview.md](../architecture/overview.md#public-surfaces)
-has each version and rule). Workspace packages are unpublished; tests, not versions, hold their
+Claude Code mod and host wire, the DSH pet API, the DSH voice remote, the AmphionLive-1.0
+frames and delegation contract, the Pi confirmation events, and the Codex CLI MCP tools
+with their skill ([overview.md](../architecture/overview.md#public-surfaces) has each
+version and rule). Workspace packages are unpublished; tests, not versions, hold their
 contracts.
 
 - [ ] A new config key or environment variable is in

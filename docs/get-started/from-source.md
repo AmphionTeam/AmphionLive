@@ -14,8 +14,8 @@ by host: follow only the part for yours. The published packages are in
 | Host | Version | Sidecar platforms |
 | --- | --- | --- |
 | Pi | 1.1.0 or newer | Linux x64 (including WSL 2 with WSLg), macOS arm64 |
-| Claude Code | a version that loads plugin hook modules (CI runs 2.1.318) | Linux x64, macOS arm64 |
-| Codex CLI | a version with `codex plugin` and lifecycle hooks (CI runs 0.166.0) | Linux x64, macOS arm64 |
+| Claude Code | a version that loads plugin hook modules (CI runs 2.1.337) | Linux x64, macOS arm64 |
+| Codex CLI | a version with `codex plugin` and lifecycle hooks | Linux x64, macOS arm64 |
 | DSH | DeepSeek Harness desktop 0.2.0-rc.2 or newer | macOS arm64, Linux x64, Windows x64 |
 
 ## Install with the script
@@ -48,9 +48,11 @@ git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
 | `--yes` | answer yes to tool installs and host registration |
 
 It ends with what it did, what it skipped and what is left for you: signing in, enabling the
-Codex CLI hooks in `/hooks`, restarting your host and the first voice session (step 8). The
-voice models run remotely either way: `gpt-live-1-codex` on OpenAI's service, AmphionLive-1.0
-on a GPU node you set up from [model_serving/README.md](../../model_serving/README.md).
+Codex CLI hooks in `/hooks`, restarting your host and the first voice session (step 8).
+Voice models can run remotely (`gpt-live-1-codex` on OpenAI's service, another cloud
+realtime API, or AmphionLive-1.0 on a GPU node set up from
+[model_serving/README.md](../../model_serving/README.md)) or locally offline on Apple
+Silicon ([mac/README.md](../../mac/README.md)).
 
 The installer links `~/.local/bin/amphionlive` to the web launcher in your checkout. Add
 `~/.local/bin` to your shell's `PATH` if needed, then run `amphionlive` from any directory.
@@ -144,8 +146,6 @@ On Windows, install rustup with `winget install --source winget Rustlang.Rustup`
 toolchain targets MSVC, `x86_64-pc-windows-msvc`) and open a new Git Bash. The Windows build
 links the C runtime into the sidecar, so it runs without the VC++ redistributable.
 
-<a id="4-your-host-and-a-chatgpt-sign-in"></a>
-
 ## 4. Set up your coding agent and voice model
 
 Install your host if you do not have it yet:
@@ -228,24 +228,24 @@ Do not also pass `--plugin-dir` with the same folder: that loads AmphionLive twi
 
 ### Codex CLI
 
-After registering the plugin, run `amphionlive-codex doctor --test` in your project terminal.
-It checks the hooks, skill and tools, then verifies a real Codex reply with its own AmphionLive session context.
-It prints the next command if a manual step remains. [First call and hook menu](hosts/codex-cli.md#start-a-voice-session)
-
-Put the plugin's commands on your `PATH`, then register the plugin with Codex CLI.
-`amphionlive-codex install` runs `codex plugin marketplace add` with the plugin folder, then
-`codex plugin add amphionlive-codex@amphionlive`; Codex CLI copies the plugin into its own cache,
-under `$CODEX_HOME/plugins/cache/amphionlive/`.
+Put the plugin's commands on your `PATH`, register the plugin with Codex CLI, and run the
+doctor check. `amphionlive-codex install` runs `codex plugin marketplace add` with the
+plugin folder, then `codex plugin add amphionlive-codex@amphionlive`; Codex CLI copies the
+plugin into its own cache, under `$CODEX_HOME/plugins/cache/amphionlive/`.
 
 ```bash
 pnpm add --global ./harness/hosts/codex-cli   # the pinned pnpm 11; run `pnpm setup` first if pnpm asks for PNPM_HOME
 # pnpm 10 and older: pnpm --dir harness/hosts/codex-cli link --global
 amphionlive-codex install
 which amphionlive-codex-host amphionlive-codex-hook     # both resolve
-codex plugin list                                 # lists amphionlive-codex@amphionlive as installed, enabled
+codex plugin list                                       # lists amphionlive-codex@amphionlive as installed, enabled
+amphionlive-codex doctor --test                         # checks hooks, skill, tools, and a live reply
 ```
 
-If the check lists hooks to review, open `/hooks` inside Codex, select each listed event,
+`amphionlive-codex doctor --test` checks the hooks, skill and tools, verifies a real Codex
+reply with its own AmphionLive session context, and prints the next command if a manual
+step remains ([first call and hook menu](hosts/codex-cli.md#start-a-voice-session)). If
+the check lists hooks to review, open `/hooks` inside Codex, select each listed event,
 and review the row whose source is `Plugin - amphionlive-codex@amphionlive`. It may be named
 **Unnamed hook**. After trusting and enabling the reviewed hooks, start or resume Codex.
 Inside Codex, type `$live status` and review the tool permission if prompted. Then type
@@ -320,13 +320,10 @@ Settings, recordings and exports are shared by both routes and stay where they a
 | Codex CLI | `amphionlive-codex uninstall` and `npm uninstall -g @amphionteam/amphionlive-codex`, then step 7 | `amphionlive-codex uninstall` and `pnpm remove --global @amphionlive/host-codex-cli`, then [install.md, step 4](install.md#codex-cli) |
 | DSH | `"$DSH" plugin --profile desktop add "amphionlive-dsh@link:/absolute/path/to/AmphionLive/harness/hosts/dsh"`, then restart DSH | `"$DSH" plugin --profile desktop add "amphionlive-dsh@npm:@amphionteam/amphionlive-dsh@^1.0.0"`, then restart DSH ([install.md](install.md#dsh)) |
 
-An old 0.1.0 plugin may reject draft settings in a newer config file
-([What 0.1.0 does not have](install.md#what-010-does-not-have) has details).
-
 Check: `pi list`, or `claude plugin list` together with the `--plugin-dir` or
-`CLAUDE_CODE_PLUGIN_DIRS` you start Claude Code with, shows only the route you want. For DSH, only one of these lists anything:
-`pnpm --dir "$PROFILE" list amphionlive-dsh --depth 0` (the `link:` of a source install) or
-`pnpm --dir "$PROFILE" list @amphionteam/amphionlive-dsh --depth 0` (the published package).
+`CLAUDE_CODE_PLUGIN_DIRS` you start Claude Code with, shows only the route you want. For
+DSH, `pnpm --dir "$PROFILE" list amphionlive-dsh --depth 0` shows either `link:` (source
+install) or `npm:@amphionteam/amphionlive-dsh@<version>` (published package).
 
 ## Uninstall
 

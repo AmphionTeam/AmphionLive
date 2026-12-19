@@ -27,10 +27,9 @@ edit to an active configuration file preserves its location. Fresh installs use 
 new directory. Web looks up `web.json` the same way and keeps its private connection
 record beside the selected `web.json`.
 
-The names in this guide use the `AMPHIONLIVE_` prefix. Existing `LIVECODE_` names still
-work as aliases for runtime settings. Shell exports take priority over `.env`, and
-within the same source the new name wins. The Web key was renamed to
-`AMPHIONLIVE_WEB_API_KEY`. A custom variable named by `apiKeyEnv` stays valid.
+The names in this guide use the `AMPHIONLIVE_` prefix; `LIVECODE_` names also work as
+aliases for runtime settings. Shell exports take priority over `.env`, and within the same
+source `AMPHIONLIVE_` wins. A custom variable named by `apiKeyEnv` stays valid.
 
 With none, AmphionLive runs on defaults: the ChatGPT voice login and every switch at its
 default. The working directory is the process's: where Pi runs, the Claude Code session's
@@ -84,14 +83,6 @@ ignored.
 | URLs | `baseUrl` an `http:` or `https:` URL, `websocketUrl` a `ws:` or `wss:` URL, neither with a user name or password |
 | Writes | `/live config` and `/live remember` validate the result, keep the other sections and rewrite the whole file as JSON indented by two spaces |
 
-Version note: 0.1.0 does not know `draft` or `switches.draft` and rejects a file with
-them; a later `/live remember on` writes `switches.draft`, so a user config shared with a
-0.1.0 install stops voice there until you remove that key. 0.1.0 keeps no saved memories.
-Neither 0.1.0 nor any build before the interface languages knows the top-level `language`
-key: a user config that sets it stops voice there with
-`Unknown AmphionLive configuration field: language`, so leave it out of a config such an
-install shares.
-
 ## Keys
 
 ### `language`
@@ -132,17 +123,19 @@ frontend it names, by default `openai-realtime`, which needs an API key.
 | `apiKeyEnv` | variable name | `AMPHIONLIVE_REALTIME_API_KEY` | Name of the variable that holds the key, never the key. The variable must hold a key, except with AmphionLive-1.0. Endpoint field |
 | `authHeader` | `bearer` or `api-key` | `bearer` | `bearer` sends `Authorization: Bearer <key>`; `api-key` an `api-key: <key>` header, as direct Azure access expects. AmphionLive-1.0 always uses Bearer when a key is set. Endpoint field |
 | `deployment` | string | unset | Azure only (`azure-openai-realtime`): sent in place of `model`, as the session's model and the `?model=` value |
-| `model` | string | `$AMPHIONLIVE_REALTIME_MODEL`, then `AmphionLive-1.0` for either local provider ID or `gpt-realtime-2.1-mini` for `openai-realtime` | Local servers select their own model. This setting only changes its label in status and logs for local sessions. |
+| `model` | string | `$AMPHIONLIVE_REALTIME_MODEL`, then `AmphionLive-1.0` for either local frontend ID or `gpt-realtime-2.1-mini` for `openai-realtime` | Local servers select their own model. This setting only changes its label in status and logs for local sessions. |
 | `voice` | string | `$AMPHIONLIVE_REALTIME_VOICE`, else `marin` | Output voice. AmphionLive-1.0 knows `serena`, `vivian`, `sohee`, `ono_anna` and `ryan`; any other name gets the server's default voice |
 | `outputSampleRate` | positive integer, Hz | The frontend's own rate: `24000` for OpenAI and Qwen, `48000` for AmphionLive-1.0 | Playout rate for raw PCM transports. Set it only when the model returns another rate: a wrong value plays audio at the wrong speed |
 | `transcriptionModel` | string | `gpt-4o-mini-transcribe` | Input transcription in OpenAI and Azure sessions; Qwen does not use it |
 | `safetyIdentifier` | string | `$AMPHIONLIVE_SAFETY_IDENTIFIER`, else unset | Sent as the `openai-safety-identifier` header, on WebRTC call setup only |
 
-`/live config` edits `provider`, `model`, `voice`, `protocol`, `transport`, `websocketUrl`
-and `baseUrl`, and writes the key to a `.env` file, never the JSON; other keys need a text
-editor. In Pi, Claude Code and Codex CLI, `/live voice` overrides `voice` for any
-configured frontend, or picks the ChatGPT voice login's voice. The choice lasts until
-the host restarts. [DSH](../user-guide/voice-frontends.md#dsh) handles voices separately.
+In Pi, Claude Code, and Codex CLI, `/live config` edits `provider`, `model`, `voice`,
+`protocol`, `transport`, `websocketUrl`, and `baseUrl`, and writes the key to a `.env`
+file, never the JSON. In DSH, `/live config` also edits `promptLanguage`, `apiKeyEnv`,
+and `authHeader`, and refuses API keys in chat commands (enter keys in **DSH Settings →
+AmphionLive** or `.env`). In Pi, Claude Code, and Codex CLI, `/live voice` overrides
+`voice` until the host restarts; in DSH it adapts to the active frontend and saves
+`frontend.voice` when a custom frontend is configured ([DSH](../user-guide/voice-frontends.md#dsh)).
 Defaults live in
 `harness/provider/realtime/src/config.ts`; the output rates come from the audio engine
 for OpenAI (`harness/audio-io/src/sidecar.ts`) and from the frontends for Qwen
@@ -209,7 +202,7 @@ definition of a name:
 | Topic | Rule |
 | --- | --- |
 | Format | `NAME=value` per line, optionally after `export`; matching single or double quotes around a value removed; in an unquoted value, `#` after a space starts a comment; other lines skipped |
-| What a `.env` may set | Only the frontend's variables: the key variable, `AMPHIONLIVE_REALTIME_BASE_URL` ([limits](#what-a-project-file-may-not-set)), `AMPHIONLIVE_REALTIME_MODEL`, `AMPHIONLIVE_REALTIME_VOICE`, `AMPHIONLIVE_SAFETY_IDENTIFIER`. Every other variable here, `AMPHIONLIVE_CONFIG` included, goes in the real environment before the host starts |
+| What a `.env` may set | The frontend's variables (the key variable, `AMPHIONLIVE_WEB_API_KEY`, `AMPHIONLIVE_REALTIME_BASE_URL` ([limits](#what-a-project-file-may-not-set)), `AMPHIONLIVE_REALTIME_MODEL`, `AMPHIONLIVE_REALTIME_VOICE`, `AMPHIONLIVE_SAFETY_IDENTIFIER`) and the optional decider variables (`AMPHIONLIVE_DECISION_*`, `OPENROUTER_API_KEY`). Every other variable here, `AMPHIONLIVE_CONFIG` included, goes in the real environment before the host starts |
 | `/live config apiKey` | Asks in a dialog and writes `<NAME>=<value>` to the `.env` beside the file `/live config` edits, replacing an earlier line for that name; creates it owner-only (`0600`) and resets that mode on every write; sets the variable in the running host; quotes a value with surrounding spaces or a `#` after a space; refuses one with a line break |
 | Permissions | Not checked on read: `chmod 600` a `.env` you create by hand |
 | Codex CLI | Keep a key not in the [listed variables](#codex-cli-passes-only-listed-variables) in `~/.config/amphionlive/.env` |
@@ -250,6 +243,8 @@ Set these in the environment the host starts with. In Codex CLI, only the
 | `AMPHIONLIVE_CONFIG` | unset: the [lookup order](#config-files-and-lookup-order) | all | The config file to use; it must exist when voice starts. Also the user config: remembered switches and `draft.model` are read there, `memories.json` sits beside it, and `/live config` edits it |
 | `AMPHIONLIVE_TRUST_PROJECT_CONFIG` | unset | all | `1` lets a project `.amphionlive.json` set endpoint fields, and a `.env` in the working directory set `AMPHIONLIVE_REALTIME_BASE_URL`. Real environment only |
 | `AMPHIONLIVE_REALTIME_API_KEY` | unset | all | The key when `frontend.apiKeyEnv` is unset; `/live config apiKey` saves under this name. AmphionLive-1.0 sends it as a Bearer token when set |
+| `AMPHIONLIVE_WEB_API_KEY` | unset | all | API key saved by Local setup in `~/.config/amphionlive/.env` for terminal hosts connecting to a hosted AmphionLive server (`apiKeyEnv: "AMPHIONLIVE_WEB_API_KEY"`) |
+| `AMPHIONLIVE_AUTOSTART` | unset | Pi | Runs the given `/live` action (for example `start` or `login start`) automatically when the first interactive Pi session starts |
 | `AMPHIONLIVE_DECISION_TRANSPORT` | unset: no decider | all | Optional decider for AmphionLive-1.0 `delegate` calls while a task runs, regardless of the generated `kind`. Use `openai` for an OpenAI-compatible chat endpoint or `jev` for OpenRouter System One. Read from the shell or from `~/.config/amphionlive/.env` |
 | `AMPHIONLIVE_DECISION_URL` | `openai`: required; `jev`: `https://openrouter.ai/api/v1/systemone` | all | For `openai`, the `/v1` base URL (`/chat/completions` is added). For `jev`, a direct call that answers "Request path cannot be relayed", or does not answer, is retried once through `HTTPS_PROXY` or the macOS system proxy |
 | `AMPHIONLIVE_DECISION_MODEL` | `openai`: required; `jev`: `typesafe/jev-1.14` | all | The decision model's name on that endpoint |
@@ -301,7 +296,7 @@ Do not set these; they are listed for readers of the code.
 | `AMPHIONLIVE_AUDIO_BINARY` | the debug build the script makes | `pnpm audio:doctor` | Audio engine binary to test; a path argument wins. Voice sessions ignore it. |
 | `PKG_CONFIG` | set to `/usr/bin/pkg-config` on Linux when that file exists | `pnpm audio:package`, `pnpm audio:doctor` | `pkg-config` for the Rust build; the scripts override any value you set. |
 | `AMPHIONLIVE_TEST_CODEX` | `codex` | `scripts/codex-cli-host-smoke.mjs` | Codex CLI executable for the package smoke test. |
-| `PORT`, `AMPHIONLIVE_MODEL_URL`, `AMPHIONLIVE_MODEL_KEY` | `8790`, the AmphionLive front end saved in Local setup (else `ws://127.0.0.1:8765`), none | `harness/hosts/web/serve.mjs` | The browser client's local port, the model server it forwards to (`ws://` or `wss://`) and that server's key, which `serve.mjs` sends for the page; `--port` and `--model` win, and `--open` opens the Local setup link in the default browser ([web.md](../get-started/hosts/web.md)). |
+| `PORT`, `AMPHIONLIVE_MODEL_URL`, `AMPHIONLIVE_MODEL_KEY` | `8790`, the AmphionLive front end saved in Local setup (else `ws://127.0.0.1:8765`), none | `harness/hosts/web/serve.mjs` | The browser client's local port, the model server it forwards to (`ws://` or `wss://`) and that server's key, which `serve.mjs` sends for the page; `--port` and `--model` win. `serve.mjs` opens the Local setup link in the default browser unless `--no-open` is passed ([web.md](../get-started/hosts/web.md)). |
 
 ### Codex CLI passes only listed variables
 
@@ -327,7 +322,7 @@ reads. That includes the decider settings `AMPHIONLIVE_DECISION_TRANSPORT`,
 ## Where AmphionLive stores data
 
 Paths are the defaults; the last column names what moves each one. Recording and export
-formats are in [lab/datasets.md](../recording/datasets.md).
+formats are in [recording/datasets.md](../recording/datasets.md).
 
 ### Every host
 

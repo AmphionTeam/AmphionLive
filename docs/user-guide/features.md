@@ -11,10 +11,7 @@ How each feature behaves is described once, in [voice.md](voice.md) and
 verified on are on its page: [Pi](../get-started/hosts/pi.md), [DSH](../get-started/hosts/dsh.md),
 [Claude Code](../get-started/hosts/claude-code.md), [Codex CLI](../get-started/hosts/codex-cli.md).
 
-The tables describe the source on `main`. The published 0.1.0 packages predate several
-rows, among them draft mode, saved memories and the Codex CLI plugin
-([install.md](../get-started/install.md) lists what 0.1.0 lacks); the Codex CLI plugin is
-published from 0.2.2.
+The tables describe the current source and published 1.0.x packages.
 
 "Yes" means supported. "No" means not yet: a feature that lands in one host stays "No" in
 the others until it is ported. "n/a" means it does not apply. Rows marked (internal) are
@@ -59,8 +56,8 @@ For voice-only Q&A, use the [browser client](../get-started/hosts/web.md#run-it)
 Devices last until the host restarts (in Codex CLI, until the session ends); see
 [switches.md](switches.md#devices).
 
-All four hosts use the new configuration path on a fresh install and can read an existing
-configuration at the earlier path. [Configuration lookup order](../reference/configuration.md#config-files-and-lookup-order)
+All four hosts write to `~/.config/amphionlive/config.json` by default and fall back to
+legacy paths when present ([configuration lookup order](../reference/configuration.md#config-files-and-lookup-order)).
 
 The browser client remembers the choice made with its **Language** switch ([configuration.md](../reference/configuration.md#language)
 describes the `language` key the other hosts read).
@@ -93,7 +90,7 @@ describes the `language` key the other hosts read).
 | Voice transcript added to the agent's conversation when voice stops | Yes, as a hidden message | Yes | Yes | No |
 | Recent call transcript attached to each delegated task | Yes | Yes | Yes | Yes |
 
-Voice history includes the turns transcribed by your frontend. AmphionLive-1
+Voice history includes the turns transcribed by your frontend. AmphionLive-1.0
 serving needs user ASR enabled to include what you said.
 
 ## What you see

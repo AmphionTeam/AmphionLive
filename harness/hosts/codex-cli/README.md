@@ -8,12 +8,12 @@ and Claude Code adapters, and never patches, bundles or replaces Codex CLI.
 
 ## Status
 
-- **Published** from 0.2.2 on GitHub Packages, like the other AmphionLive packages:
+- **Published** on GitHub Packages, like the other AmphionLive packages:
   `npm install -g @amphionteam/amphionlive-codex`, then `amphionlive-codex install`
   ([install](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/get-started/install.md#codex-cli)),
   or [from source](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/get-started/from-source.md#codex-cli).
 - **Checked with** Codex CLI 0.165.0, 0.166.0 and 0.167.0-alpha.4.1 (plugin registration, MCP
-  discovery, hook context, status and shutdown in `pnpm package:check`); CI pins 0.166.0.
+  discovery, hook context, status and shutdown in `pnpm package:check`).
 - **Outside the plugin interface:** draft mode, a talk key, terminal captions and spoken
   approvals ([known limitations](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/get-started/hosts/codex-cli.md#known-limitations)).
 
@@ -30,11 +30,11 @@ and the code in `src/`.
 | Part | Role |
 | --- | --- |
 | `.codex-plugin/plugin.json` | The plugin manifest: names the skills, the MCP configuration and the hooks |
-| `.agents/plugins/marketplace.json` | The `livecode` marketplace that `amphionlive-codex install` adds |
+| `.agents/plugins/marketplace.json` | The `amphionlive` marketplace that `amphionlive-codex install` adds |
 | `.mcp.json` | Starts `amphionlive-codex-host` and lists the environment variables Codex CLI passes it |
 | `hooks/hooks.json` | The seven hooks, each running `amphionlive-codex-hook` |
 | `skills/live/SKILL.md` | The `live` skill: how Codex CLI's model drives the tools |
-| `amphionlive-codex` (`src/install.ts`) | `install` runs `codex plugin marketplace add` and `codex plugin add amphionlive-codex@amphionlive`; `uninstall` runs `codex plugin remove amphionlive-codex@amphionlive`. Neither touches hook trust |
+| `amphionlive-codex` (`src/install.ts`) | `install` runs `codex plugin marketplace add` and `codex plugin add amphionlive-codex@amphionlive`; `doctor [--test]` checks the installation and optionally probes MCP discovery and hooks; `uninstall` runs `codex plugin remove amphionlive-codex@amphionlive`. None of them touches hook trust |
 | `amphionlive-codex-host` (`src/host.ts`) | The MCP stdio server, with the tools `live`, `listen`, `task_result` and `say` |
 | `amphionlive-codex-hook` (`src/hook.ts`) | The hook command |
 

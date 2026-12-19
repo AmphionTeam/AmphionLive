@@ -55,9 +55,9 @@ when needed.
 4. **A format change updates its doc.** A new `sessions.jsonl` field goes into
    `DatasetEvent` or `DatasetSession` (`harness/recording/src/dataset.ts`) and
    [datasets.md](datasets.md); a new host name goes into `HarnessName` (`dataset.ts`).
-5. **Research actions stay marked.** `record`, `export`, `mode`, `qa` and `delegation` carry
-   `lab: true` in `harness/controller/src/actions.ts`; `/live` usage lists them after the
-   product actions, and user docs mark them "(internal)".
+5. **Research actions stay marked.** `record`, `export`, `mode`, `qa` and `delegation` sit
+   under Developer options in `/live setup` rather than the top-level completion list, and
+   user docs mark them "(internal)".
 
 ## Data governance
 
@@ -143,8 +143,6 @@ checkout; if you point `AMPHIONLIVE_RECORD_DIR` or a synthetic run's `--out` int
 repository, use `data/` at the root, which `.gitignore` excludes (`/data/`). Never attach
 recordings, exports or session logs to issues, pull requests or chats; share them only with
 people covered by the same consent.
-
-<a id="flexislm"></a>
 
 ## AmphionLive-1.0
 

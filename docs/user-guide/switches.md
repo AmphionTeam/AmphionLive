@@ -156,9 +156,9 @@ Codex CLI, until the session ends). The config file keeps its own `voice`, which
   vale; cove by default), and `/live voice <name>` picks one; either starts a new voice
   session with it, ending the running one or turning voice on. `/live config voice` is
   for a configured frontend: on the login it writes a `frontend` section, which switches
-  to the default configured frontend. DSH's `/live voice` offers the nine voices whatever
-  the frontend, but only the ChatGPT voice login speaks with the pick
-  ([dsh.md](../get-started/hosts/dsh.md#devices-and-voice)).
+  to the default configured frontend. In DSH, `/live voice` lists the voices for the
+  active frontend and saves `frontend.voice` to `config.json` when a custom frontend is
+  configured ([dsh.md](../get-started/hosts/dsh.md#devices-and-voice)).
 - **Configured frontend:** `/live voice <name>` starts a new voice session with that
   voice, ending the running one or turning voice on. A bare `/live voice` lists AmphionLive-1.0's
   voices (serena, vivian, sohee, ono_anna, ryan), or shows the current voice of other
@@ -200,9 +200,9 @@ files go"). `/live export` (internal) writes a past session to JSON
 | Agent notices | `livecode_say` tool | `say` tool | `say` tool; each tool used by typed work is also spoken as `Using tool: <name>` | No |
 | Connect only when needed | Yes, with a standby status line | Yes, with a standby status line above the prompt | Yes, without a status display | No |
 | Typed input | Text and images from the editor | Text from the prompt | Only text and images you ask AmphionLive to pass on | Plain text from the composer |
-| Remember | Yes | Yes | Yes | No: push-to-talk and recording reset when DSH or the plugin restarts |
+| Remember | Yes | Yes | Yes | Yes: push-to-talk, typed input, recording and pet or plain mode |
 | `/live setup` | A list | A list in a pane | A form without draft mode; needs MCP elicitation | No |
 | Devices | `/live devices` | `/live devices`, in a pane | With MCP elicitation; otherwise the system defaults | `/live devices` or the voice window, while voice is off |
-| Voice | Configured frontend only | Configured frontend only | Configured frontend only | The nine `gpt-live-1-codex` voices, whatever the frontend |
+| Voice | ChatGPT voice login (nine voices) or configured frontend | ChatGPT voice login (nine voices) or configured frontend | ChatGPT voice login (nine voices) or configured frontend | Active frontend's voices (`frontend.voice` saved for configured frontends) |
 | Mute | `/live mute`, **Ctrl+Shift+M** | `/live mute` | Ask for `mute` | `/live mute`, **Ctrl+Shift+M**, the pet's menu |
 | Recording (internal) | Yes | Yes | Yes | Yes, also from the voice window |

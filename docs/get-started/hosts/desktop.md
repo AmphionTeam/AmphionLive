@@ -217,8 +217,8 @@ the full tool set.
 
 ## Commands
 
-The default provider uses the pinned [OpenSkydive driver (now Moss-glide)](https://github.com/obangw/Moss-glide/tree/2de93922ace80a3ff21c7ed04f5dfb50992c023f)
-driver and native macOS controls. It targets the running browser, preserving
+The default provider uses the pinned [Moss-glide (formerly OpenSkydive) driver](https://github.com/obangw/Moss-glide/tree/2de93922ace80a3ff21c7ed04f5dfb50992c023f)
+and native macOS controls. It targets the running browser, preserving
 its active profile. A direct command needs no screenshot. The model chooses a
 tool. Desktop checks its arguments and the current target before running it.
 

@@ -22,16 +22,16 @@ is in [development.md](../docs/contributing/development.md).
    [Conventional Commit](https://www.conventionalcommits.org/), `<type>(<scope>): <summary>`.
    Types: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `ci`, `chore`, `style`.
    Optional scopes name the package, host or model part: `core`, `controller`, `recording`,
-   `audio-io`, `provider-realtime`, `provider-amphionlive1`, `pi`, `claude`, `codex`, `dsh`,
-   `web`, `model`, `serve`, `conversation`.
+   `audio-io`, `provider-codex`, `provider-realtime`, `provider-amphionlive1`, `pi`,
+   `claude`, `codex`, `dsh`, `web`, `desktop`, `model`, `serve`, `conversation`.
 4. **Note each user-visible change** in a local `CHANGELOG.md` (it is in `.gitignore`).
 5. **Open a pull request** against `main` with the template filled in. Merge commits are
    disabled; a squash merge makes the title the commit subject on `main` and the
    description its body, so title it as a Conventional Commit and delete the template's
    comments. A rebase merge keeps each commit.
 6. **Pass CI**: lint, build, tests, typecheck and the startup-import check on Node.js 22
-   and 24, the model's tests, and the docs check
-   ([what CI runs](../docs/contributing/testing.md#what-ci-runs)).
+   and 24, the model's tests, the docs check, Claude Code plugin validation/tests, and the
+   Rust sidecar tests ([what CI runs](../docs/contributing/testing.md#what-ci-runs)).
 7. **Get a review** ([code-review.md](../docs/contributing/code-review.md)): each comment is a
    block or a nit, and the change merges once no block is open.
 

@@ -5,7 +5,7 @@ Node.js. The client lives in `harness/hosts/web`; it is plain HTML and JavaScrip
 build step.
 
 For a voice-only Q&A call, connect the browser to the model server. To work on files
-by voice, turn on [local delegation](#delegation-on-this-computer) with Pi or Codex CLI.
+by voice, turn on [local delegation](#delegation-on-this-computer) with Pi, Codex CLI, or DSH.
 
 ## Run it
 
@@ -39,9 +39,9 @@ shows a grey ✕ (**Not configured**).
 | Part | What is there |
 | --- | --- |
 | **Chat** | One stream holds the replies, your captions, the tools the assistant used and the backend's task cards (steps, files, output) as they arrive; the box under it (**Paste code or text while speaking**) sends pasted text without reading it aloud. The **Delegation ability** switch hands tasks to a backend; it is off until one is connected |
-| **Scenes** | **Demos** (a plain call, a site, a game, a blank project), **Service calls** (a store drawn at random from the 80 in the conversation's language; **Draw another** changes it; the description says who you are and who the assistant is) and **My scenes** (folders on this computer). Each has a **Description**, and tabs for its page, its **Configuration** (each tool pretty-printed as the system prompt gives it, then the verbatim system prompt) and its source files |
+| **Scenes** | **Demos** (web browsing, a game, voice cloning, a blank project), **Service calls** (a store drawn at random from the 80 in the conversation's language; **Draw another** changes it; the description says who you are and who the assistant is) and **My scenes** (folders on this computer). Each has a **Description**, and tabs for its page, its **Configuration** (each tool pretty-printed as the system prompt gives it, then the verbatim system prompt) and its source files |
 | **Settings** | **Audio front end** (model, voice, voice clone, voice control, captions, audio; Local setup's model server when it is available; on this computer the Model card also picks the hosts' voice model, with their voice and prompt language) and **Agent backend** (connected computers, the server agent, the hosts on this computer). **Account** (keys, call history, memories, devices) is there only on the online service |
-| **Help** | What each feature does; the voice model reads the same entries |
+| **About** | What AmphionLive and each feature do; the voice model reads the same entries |
 
 The orb is the call. On the Chat page it is large, and you tap it (or **Start conversation**) to
 start. In a call it sits above the conversation and moves with the voice of either side. Mute and
@@ -53,8 +53,8 @@ start. In a call it sits above the conversation and moves with the voice of eith
 
 On every other page the orb glides into the bottom-right corner:
 - With no call, it is grey. On **Scenes**, tapping it starts a call with the picked scene. On
-  **Settings**, **Help** and the other pages it starts a plain voice call (no scene, no
-  delegation) without leaving the page, to ask about the app: settings, Help topics, what a
+  **Settings**, **About** and the other pages it starts a plain voice call (no scene, no
+  delegation) without leaving the page, to ask about the app: settings, About topics, what a
   full-duplex model is, which scenes there are. Settings can be changed by voice while they are in
   sight.
 - In a call, a ring shows what is happening: breathing blue while it listens, green while it
@@ -78,16 +78,6 @@ for returning visitors. The local web host keeps these folders under `~/AmphionL
 
 Calls have no time limit by default, including on self-hosted deployments. The timer shows elapsed time.
 
-For hosted workers with voice delegation already installed, build the progress update from
-the worker image you currently serve. The backend schedules its first activity report after
-three seconds of quiet work and also reports subsequent activity. The conversation runtime
-forwards these reports to the voice model while the task is running.
-
-```sh
-docker build -f model_serving/hosted/Dockerfile --target hosted-progress \
-  --build-arg HOSTED_BASE_IMAGE=your-current-worker-image -t amphionlive-hosted:progress .
-```
-
 With the call page focused, press **Ctrl+C** to hang up. On a touchscreen, tap **End**.
 A soft chime plays when you start or end a call. Switching tabs keeps the call connected.
 If your device suspends audio, returning to the page retries it on the same connection.
@@ -98,35 +88,32 @@ question. With app tools enabled, plain calls and website and coding scenes can 
 `read_help` from the start. Games and ordering keep their own controls.
 
 **Configuration** shows the system prompt the model reads, word for word with its tools
-message, and each tool with its parameters. In a call it is the copy the model server
-reports (`show_prompt`); otherwise the server's last copy for the same configuration, or
-the copy the page assembles from the serving prompt files (`GET /demo/prompt-template`,
-held to the server's own code by `tests/fixtures/web-prompt-cases.json`). The local web
-host cannot infer the remote model size before a call. Its default preview uses `reproduction`
-for the current release contract. Pass `--prompt-profile training` to the web host for released
-0.6B, 1.7B and 4B defaults. Use `--prompt-profile 9b_reproduction` for the native 9B default
-or select the explicit profile in use on the model server.
+message, and each tool with its parameters. During a call it displays the exact copy
+reported by the model server; before a call, the local web host builds a preview from the
+serving prompt templates. Because the local web host cannot infer the remote model size
+before connecting, pass `--prompt-profile training` for released 0.6B, 1.7B, and 4B
+defaults, or `--prompt-profile 9b_reproduction` for the native 9B default (or whichever
+profile the server runs).
 
-**My workspaces** needs the page served on your own computer by `serve.mjs`, opened with the
+**My scenes** needs the page served on your own computer by `serve.mjs`, opened with the
 Local setup link. **Add a local folder** takes the folder, a name, what it is, what you can do
 there, and its tools, each tool and parameter filled in as fields (name, kind of value,
 choices, required, meaning). The voice model calls those tools during a call, and the
-folder's page in the preview answers them: it receives `{type: 'amphion.tool', id, name,
-arguments}` and posts back `{type: 'amphion.tool.result', id, result}` within 4 seconds (the
+folder's page in the preview answers them over `postMessage` within 4 seconds (the
 Configuration tab shows the snippet). The folders are kept in `workspaces.json` beside the
 AmphionLive config; removing one leaves its files alone.
 
 A page built in the **Blank project** gives itself tools the same way, from a `tools.json` beside
 its `index.html` (`demos/workspaces/blank/README.md` shows the coding agent how). The preview
 reads it again whenever the page changes. A call that is on takes the new tools without hanging
-up where the model server can (`session.update`; the conversation says **The page's own tools
+up where the model server supports live updates (the conversation says **The page's own tools
 are on this call**); otherwise the next call starts with them. So "make a small game where a
 robot walks on a grid" builds the game, and "move right three" plays it on the same call. A page
 with its own tools can also be played with no computer attached.
 
 During a call the voice model can also use the page itself (**Settings → Audio front end →
 Voice control of this page**, on by default): open a part, read the settings, change the voice,
-scene or delegation, and read a Help entry. The voice changes on
+scene or delegation, and read an About entry. The voice changes on
 the call itself where the model server can (from the next reply): `default`, the talker's own
 voice, or `clone`. Paste or drop an audio file during a call (up to 6 s of speech is kept): the
 assistant speaks in that voice from its next reply, and the clip becomes the voice clone, as one
@@ -161,6 +148,7 @@ was is kept in `~/AmphionLive/.reset/` (the last five).
 | `--port` (or `PORT`) | `8790` | Where the page is served, on `127.0.0.1` only |
 | `--model` (or `AMPHIONLIVE_MODEL_URL`) | the AmphionLive front end saved in Local setup, else `ws://127.0.0.1:8765` | The model server's WebSocket address (`ws://` or `wss://`); its key, if it takes one, in `AMPHIONLIVE_MODEL_KEY` |
 | `--no-open` | off | Only print the links: by default the Local setup link (below) opens in the default browser, and a launch while AmphionLive already serves the port opens that page instead |
+| `--prompt-profile` | `reproduction` | Prompt profile used for pre-call Configuration previews (`training`, `reproduction`, `9b_reproduction`, `9b_deployment`) |
 
 ## Use a hosted front end from your own computer
 
@@ -217,31 +205,10 @@ lets you set up Pi, DSH, Codex CLI and Claude Code, check the model servers and 
 the voice model all four hosts use, under **Settings → Audio front end → Model**. The hosted page also shows installation and
 first-call guides for each host. On the hosted page, a call delegates to a computer
 connected to the account gateway (Pi or DSH with `/live remote on`); on the page
-`serve.mjs` serves, it delegates to Pi or Codex CLI on the same computer (below).
+`serve.mjs` serves, it delegates to Pi, Codex CLI, or DSH on the same computer (below).
 
 After the source install, start it with `amphionlive`. Saving settings uses the config validator
 built during the install.
-
-### Delegation on this computer
-
-Opened from its Local setup link, the page `serve.mjs` serves hands the voice model's
-delegated tasks to a coding agent on the same computer, with no account gateway: Pi or
-Codex CLI, whichever is installed (Codex CLI also signed in with `codex login`). Turn on
-**Delegation ability** in Chat; Settings › Agent backend picks the agent when both are
-there. Each task shows as a card in the conversation, with its commands and changed
-files, and its Stop button stops it; the agent's final answer is what the voice model
-reads back.
-
-- The agent works in the folder of a workspace you added from this computer, and
-  otherwise in `~/AmphionLive`.
-- Codex CLI runs through `codex app-server` in a workspace-write sandbox (writes only in
-  that folder, no network for its commands), with approvals on request decided by Codex's
-  own auto-review: never full access. Its hooks are off for these runs.
-- Pi runs as `pi --mode rpc` with its extensions off. Pi has no sandbox: it runs with your
-  user's rights, as it does in a terminal.
-- One agent process serves a whole call, so a follow-up continues the same session; a new
-  instruction while a task runs joins that task. After a call ends, a running task gets
-  ten minutes to finish.
 
 ```bash
 amphionlive
@@ -256,6 +223,28 @@ Local setup (this launch only, keep it private): http://localhost:8790/app/#cont
 ```
 
 The second line is in Chinese when `AMPHIONLIVE_LANGUAGE` or the shell's locale is Chinese.
+
+### Delegation on this computer
+
+Opened from its Local setup link, the page `serve.mjs` serves hands the voice model's
+delegated tasks to a coding agent on the same computer, with no account gateway: Pi,
+Codex CLI (signed in with `codex login`), or DSH, whichever is installed. Turn on
+**Delegation ability** in Chat; Settings › Agent backend picks the agent when more than one
+is available. Each task shows as a card in the conversation, with its commands and changed
+files, and its Stop button stops it; the agent's final answer is what the voice model
+reads back.
+
+- The agent works in the folder of a workspace you added from this computer, and
+  otherwise in `~/AmphionLive`.
+- Codex CLI runs through `codex app-server` in a workspace-write sandbox (writes only in
+  that folder, no network for its commands), with approvals on request decided by Codex's
+  own auto-review: never full access. Its hooks are off for these runs.
+- Pi runs as `pi --mode rpc` with its extensions off. Pi has no sandbox: it runs with your
+  user's rights, as it does in a terminal.
+- DSH runs as `dsh --profile headless --json` in the task folder.
+- One agent process serves a whole call, so a follow-up continues the same session; a new
+  instruction while a task runs joins that task. After a call ends, a running task gets
+  ten minutes to finish.
 
 Opened from that link, the page goes straight to **Settings → Agent backend**, where the host
 plugins and their interface language are; the model server and the hosts' voice model are under
@@ -349,7 +338,7 @@ checkout: the page lists the [update steps](../from-source.md#update) instead of
 ## What `serve.mjs` does
 
 - Serves the client at `/app/`.
-- Lists the three bundled workspaces at `/demo/workspaces` and serves their starter pages
+- Lists the four bundled starter scenes at `/demo/workspaces` and serves their starter pages
   on a separate loopback port.
 - Answers `GET /auth/methods` with `{"local": true, "control": true}`. The client then
   skips sign-in and connects without a credential, and offers Local setup.
@@ -370,7 +359,18 @@ open `http://localhost:8790/app/` there.
 
 ## Limitations
 
-- Local delegation requires Pi or Codex CLI on the machine running `serve.mjs`. The bundled demos also have their own browser tools.
+- Local delegation requires Pi, Codex CLI, or DSH on the machine running `serve.mjs`. The bundled demos also have their own browser tools.
 - Raw PCM only: Opus needs the account gateway, which is not part of this repository.
 - One model server serves one call at a time with `amphionlive1.server`; use
   `amphionlive1.batched_server` for several ([batched engine](../../models/amphionlive1/batched-engine.md)).
+
+### Hosted worker progress image
+
+For hosted workers with voice delegation installed, build the progress-reporting overlay
+from your worker image (schedules the first activity report after 3 s of quiet work and
+forwards updates through the conversation runtime):
+
+```bash
+docker build -f model_serving/hosted/Dockerfile --target hosted-progress \
+  --build-arg HOSTED_BASE_IMAGE=your-current-worker-image -t amphionlive-hosted:progress .
+```
