@@ -30,8 +30,9 @@ https://github.com/user-attachments/assets/30846de2-55c7-4b0e-b183-b1f7554a24bd
    ([voice frontends](../../user-guide/voice-frontends.md)). You can switch and configure
    voice models directly in **DSH Settings → AmphionLive**, in the pet/voice window's
    **Voice model** panel, or with `/live model` and `/live config` — including hosted
-   AmphionLive-1.0, local AmphionLive-1.0, Qwen Audio Realtime,
-   and OpenAI or Azure Realtime. If you keep the default GPT Live (Codex) model, DSH has
+   AmphionLive-1.0 (get a free API key from the [live demo's](https://amphionlive.github.io/)
+   **API** tab and paste it in **DSH Settings → AmphionLive**), local AmphionLive-1.0, Qwen
+   Audio Realtime, and OpenAI or Azure Realtime. If you keep the default GPT Live (Codex) model, DSH has
    no ChatGPT sign-in of its own: install the Codex CLI first if needed
    (`npm install -g @openai/codex`) and sign in with file-backed storage, because
    AmphionLive reads the Codex CLI login file, never the system keyring, and a DeepSeek

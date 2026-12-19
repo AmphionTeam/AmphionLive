@@ -36,7 +36,7 @@
  * Workspaces: /demo/workspaces serves the bundled starters read-only (bundled-workspaces.mjs), as serve.mjs does;
  *   MacBook-Pro and the server agent work in "blank". Folders added as workspaces (POST /control/workspaces, same origin)
  *   are kept in a scratch file in the system temp folder. /demo/service-calls serves the repo's 160 stores (as
- *   live.amphiondev.com does; --no-service-calls hides them) and /demo/prompt-template the serving prompt files.
+ *   the hosted demo does; --no-service-calls hides them) and /demo/prompt-template the serving prompt files.
  *   --anonymous-ws accepts a WebSocket without a credential (serve.mjs in front). --invites A,B,C replaces the
  *   preview invite codes. Those never run out: any number of sign-ins, no expiry, and a code always signs in to the
  *   same account, so a code handed to testers keeps working. Invites made in the admin console are single-use.
@@ -1479,7 +1479,7 @@ export async function startMockServer(overrides = {}) {
       return res.writeHead(200, {'Content-Type': 'application/json', 'Cache-Control': 'no-cache'}).end(JSON.stringify(prompts));
     }
     if (url.pathname === '/demo/service-calls' && options.serviceCalls) {
-      // the same stores live.amphiondev.com serves (demos/service-calls/scenarios.json, identical on 2026-11-30)
+      // the same stores the hosted demo serves (demos/service-calls/scenarios.json, identical on 2026-11-30)
       const body = await readFile(serviceCalls).catch(() => undefined);
       if (body) return res.writeHead(200, {'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache'}).end(body);
     }

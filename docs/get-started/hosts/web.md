@@ -152,8 +152,9 @@ was is kept in `~/AmphionLive/.reset/` (the last five).
 
 ## Use a hosted front end from your own computer
 
-A hosted AmphionLive server issues a WebSocket address and a key (SK). For FourHz, copy both
-from its **API** page.
+A hosted AmphionLive server issues a WebSocket address and a key (SK). For FourHz, open the
+[live demo](https://amphionlive.github.io/), switch to the **API** tab, and click **Get your
+free API key** (no sign-in required) to copy both.
 
 1. Start `amphionlive` without `--model`. In the local page, open
    **Settings → Audio front end → AmphionLive-1.0 → Edit**.

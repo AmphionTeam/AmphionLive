@@ -1,6 +1,6 @@
 /**
  * Host-side voice frontend configuration, built-in model presets (including the
- * hosted AmphionLive-1.0 service at live.amphiondev.com), invite redemption,
+ * hosted AmphionLive-1.0 service on FourHz), invite redemption,
  * and server connectivity probes shared by `/live config` and DSH Settings.
  */
 import {chmodSync, existsSync, readFileSync, writeFileSync} from 'node:fs';
@@ -31,8 +31,8 @@ import type {
   AmphionLiveVoicePresetId,
 } from './voice-protocol.js';
 
-export const AMPHIONLIVE_HOSTED_APP_URL = 'https://live.amphiondev.com/app/';
-export const AMPHIONLIVE_HOSTED_WS_URL = 'wss://live.amphiondev.com/v1/realtime';
+export const AMPHIONLIVE_HOSTED_APP_URL = 'https://amphionlive.github.io/';
+export const AMPHIONLIVE_HOSTED_WS_URL = 'wss://live.fourhz.ai/api/preview/voice';
 export const AMPHIONLIVE_LOCAL_WS_URL = 'ws://127.0.0.1:8765';
 export const QWEN_DEFAULT_WS_URL = 'wss://dashscope.aliyuncs.com/api-ws/v1/realtime';
 
@@ -79,9 +79,9 @@ export interface VoiceModelPreset {
 export const VOICE_MODEL_PRESETS: readonly VoiceModelPreset[] = [
   {
     id: 'amphionlive',
-    aliases: ['amphionlive', 'amphionlive-1', 'amphionlive-hosted', 'hosted', '9b'],
-    label: 'AmphionLive-1.0 (live.amphiondev.com)',
-    description: 'Hosted full-duplex voice model at wss://live.amphiondev.com/v1/realtime',
+    aliases: ['amphionlive', 'amphionlive-1', 'amphionlive-hosted', 'hosted', 'fourhz', '9b'],
+    label: 'AmphionLive-1.0 (FourHz)',
+    description: 'Hosted full-duplex voice model at wss://live.fourhz.ai/api/preview/voice',
     frontend: {
       provider: 'amphionlive-1',
       websocketUrl: AMPHIONLIVE_HOSTED_WS_URL,
@@ -179,7 +179,10 @@ export function detectVoicePreset(
   const provider = frontend.provider ?? 'openai-realtime';
   if (AMPHIONLIVE_PROVIDERS.has(provider)) {
     const url = frontend.websocketUrl?.trim() ?? '';
-    if (url === AMPHIONLIVE_HOSTED_WS_URL || /^wss:\/\/live\.amphiondev\.com(?:\/|$)/i.test(url)) {
+    if (
+      url === AMPHIONLIVE_HOSTED_WS_URL ||
+      /^wss:\/\/live\.fourhz\.(?:ai|cn)(?:\/|$)/i.test(url)
+    ) {
       return 'amphionlive';
     }
     if (
@@ -417,7 +420,7 @@ export async function saveVoiceConfigPatch(
 
 /**
  * Redeems an AmphionLive invite code against the configured gateway (defaulting
- * to `wss://live.amphiondev.com/v1/realtime`), creates a personal SK (or saves
+ * to `wss://live.fourhz.ai/api/preview/voice`), creates a personal SK (or saves
  * the account refresh token when returned), stores it privately beside the user
  * config, and selects the hosted `amphionlive-1` frontend.
  */
@@ -574,7 +577,7 @@ export async function probeVoiceFrontend(
       status: 'unconfigured',
       latencyMs: Date.now() - startedAt,
       detail:
-        'AmphionLive-1.0 requires a WebSocket URL (for example wss://live.amphiondev.com/v1/realtime).',
+        'AmphionLive-1.0 requires a WebSocket URL (for example wss://live.fourhz.ai/api/preview/voice).',
     };
   }
 
