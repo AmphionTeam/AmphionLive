@@ -10,6 +10,7 @@ the same pull request.
 
 | Read | For |
 | --- | --- |
+| [Free FourHz API](get-started/fourhz.md) | Get a key and make a first voice call without a GPU |
 | [get-started/install.md](get-started/install.md) | Installing published packages for Pi, Claude Code, Codex CLI and DSH, signing in, checking audio, updating, removing |
 | [get-started/from-source.md](get-started/from-source.md) | Building from source for any host, with a prompt that lets a coding agent do the setup |
 | [get-started/mirrors.md](get-started/mirrors.md) | Package, toolchain, model, and GitHub mirrors for restricted networks |

@@ -9,6 +9,8 @@ by voice, turn on [local delegation](#delegation-on-this-computer) with Pi, Code
 
 ## Run it
 
+For the [free FourHz API](../fourhz.md), skip the steps below. Use these steps for your own GPU server.
+
 1. Start the model server on a GPU node and open the tunnel to it, as in the
    [model guide](../../../model_serving/README.md#quick-start). The server listens on
    `ws://127.0.0.1:8765` by default.
@@ -152,32 +154,16 @@ was is kept in `~/AmphionLive/.reset/` (the last five).
 
 ## Use the free FourHz API
 
-Use the hosted AmphionLive-1.0 model with your local browser client. You can skip the GPU
-setup, model downloads and SSH tunnel.
-
-1. Open the [live demo](https://amphionlive.github.io/) and select **API → Get your free API key**.
-   No sign-in is required. Keep this tab open so you can use **Copy address** and **Copy SK**.
-2. In a terminal on your computer, run `amphionlive` without `--model`. If you have the
-   repository and Node.js, you can also run `node harness/hosts/web/serve.mjs` from the
-   repository root. Open the local URL printed in your terminal.
-3. On the **local** page, open **Settings → Audio front end → AmphionLive-1.0 → Edit**.
-   Select the FourHz preset matching the WebSocket address from step 1. If the address
-   differs, select **Another address…** and paste the full address.
-4. Paste the SK into **Authorization key** and save. Keep the key private.
-5. Open **Chat**, select **Start conversation**, allow microphone access and ask a question.
-   You should hear the answer and see the reply text. If authentication fails, check that
-   the address and SK came from the same demo site and that the SK has not expired.
-
-For Pi, Claude Code, Codex CLI or DSH, open [Local setup](#set-up-every-host-with-local-setup)
-to configure your installed clients. The demo's **API** tab also offers **Manual setup**
-and **Set up with an agent**.
+[Get a free key and make your first call](../fourhz.md). No GPU or model download is required.
 
 ## Use a hosted front end from your own computer
 
-For FourHz, follow the [free API steps](#use-the-free-fourhz-api). For a private server,
-get its address and SK under **Settings → Account → API / SK**. Follow steps 2–5 above,
-choosing **Another address…** for your server. A blank key keeps the saved key for the
-same URL. The standalone server stores the connection in a private local file.
+For a private server, get the address and SK under **Settings → Account → API / SK**.
+Run `amphionlive` without `--model` and open the local link. In **Settings → Audio front end
+→ AmphionLive-1.0 → Edit**, choose **Another address…**, paste the WebSocket address and
+enter the SK in **Authorization key**. Save and start a conversation. A blank key keeps
+the saved key for the same URL. The standalone server stores the connection in a private
+local file.
 
 Use the **Local setup** link to apply the connection to terminal hosts. When those hosts use
 AmphionLive, Local setup stores their key in `~/.config/amphionlive/.env` as
