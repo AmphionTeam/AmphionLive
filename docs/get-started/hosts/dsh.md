@@ -26,7 +26,7 @@ https://github.com/user-attachments/assets/30846de2-55c7-4b0e-b183-b1f7554a24bd
 
 ## Start a voice session
 
-1. AmphionLive-1.0 is the default. Use **Settings → AmphionLive** to [connect FourHz](../fourhz.md) or choose another voice model with `/live model`.
+1. Source installs default to AmphionLive-1.0. Use **Settings → AmphionLive** to [connect FourHz](../fourhz.md) or choose another voice model with `/live model`.
 2. Open a conversation. The pet appears on the desktop and a microphone button in the
    message box. Nothing listens until you start voice.
 3. Optional, while voice is off: pick devices with `/live devices` and a voice with

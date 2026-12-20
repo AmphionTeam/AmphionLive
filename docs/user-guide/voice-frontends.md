@@ -29,6 +29,8 @@ a bare `/live config` does, in its last line, `key set (<variable>)` or `key mis
 
 ```text
 /live status
+# With the source defaults:
+# AmphionLive · amphionlive-1 (configured) · duplex-websocket · ws://127.0.0.1:8765
 # With the ChatGPT login selected:
 # AmphionLive · Codex voice (gpt-live-1-codex) · ChatGPT login
 # With a frontend: name, protocol, transport and endpoint (frontend.websocketUrl when set,
@@ -185,7 +187,7 @@ forward its port first. Replace `user@gpu-host` with your SSH destination.
 ssh -N -L 8765:127.0.0.1:8765 user@gpu-host
 ```
 
-Set `frontend.websocketUrl` to the local end of the connection.
+A source install already uses this address when `frontend` is absent. For the published 1.0.2 plugins or a different endpoint, set the following in `~/.config/amphionlive/config.json`, replacing the URL if needed.
 
 ```json
 {

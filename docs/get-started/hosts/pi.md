@@ -18,7 +18,7 @@ Pi loads the extension at startup, so restart Pi after installing or updating it
 
 ## Start a voice session
 
-1. [Connect AmphionLive-1.0](web.md#connect-a-model), the default voice model, or [choose another](../../user-guide/voice-frontends.md).
+1. [Connect AmphionLive-1.0](web.md#connect-a-model) (default when installed from source) or [choose another](../../user-guide/voice-frontends.md).
 2. Optional, while voice is off: `/live devices` picks the microphone and speaker.
 3. Run `/live` or press **Ctrl+Shift+L**. The status line shows `○ AmphionLive connecting…`,
    then `● AmphionLive` with a level meter and the voice model's name, and the first start of a
@@ -52,7 +52,7 @@ closes the list and opens its own dialog. Escape closes it.
 | Typed input to voice | [Typed input](../../user-guide/switches.md#typed-input), images included |
 | Keep after restart | [Keep the switches](../../user-guide/switches.md#remember) across Pi restarts |
 | Microphone and speaker › | [Pick the devices](../../user-guide/switches.md#devices), while voice is off |
-| Voice › | [Pick the voice](../../user-guide/switches.md#voice): one of the nine `gpt-live-1-codex` voices, or a configured frontend's |
+| Voice › | [Pick the voice](../../user-guide/switches.md#voice) for the active voice model |
 | Voice model › | Show and edit the `frontend` while voice is off ([voice frontends](../../user-guide/voice-frontends.md)) |
 | AmphionLive account › | Sign this computer in to (or out of) the AmphionLive account of the server the `amphionlive-1` front end runs on. See below |
 | Developer options › | [Record voice sessions](../../user-guide/switches.md#recording-internal); export one past session, or `all`, as JSON; check AmphionLive-1.0's delegation mode; show the voice frontend in use |
@@ -90,7 +90,7 @@ AmphionLive also gives Pi's coding agent two tools:
 
 **Status line.** A state mark, a level meter for whichever side is audible, the state and
 the voice model, from the moment voice starts connecting:
-`● AmphionLive ▄ speaking · gpt-live-1-codex · working`.
+`● AmphionLive ▄ speaking · AmphionLive-1.0 · working`.
 
 | Mark and word | Meaning |
 | --- | --- |

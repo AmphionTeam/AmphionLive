@@ -157,7 +157,7 @@ shows the configuration and the `/live status` check.
 
 | Failure | Message |
 | --- | --- |
-| No `frontend.websocketUrl` | `amphionlive-1 needs frontend.websocketUrl` |
+| An explicit AmphionLive `frontend` omits `websocketUrl` | `amphionlive-1 needs frontend.websocketUrl` |
 | The server refuses the start | `AmphionLive-1.0 server refused the session: …` with the server's reason |
 | The server is not ready within the 40 s every host gives a start (`START_TIMEOUT_MS`, `harness/core/src/session-host.ts`) | `voice did not start within 40 s` |
 | The same in a driver that builds the `Orchestrator` directly: the frontend's own 60 s (`READY_TIMEOUT_MS`) runs out | `AmphionLive-1.0 server did not get ready in time` |

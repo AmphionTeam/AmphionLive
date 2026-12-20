@@ -29,10 +29,10 @@ Need an address and key? Follow the [free FourHz API guide](../fourhz.md).
 
 ## Start a conversation
 
-Open **Chat**, click **Start conversation**, and allow microphone access.
+Open **Chat**. For voice only, leave **Delegation ability** off. Click **Start conversation** and allow microphone access.
 
 <p align="center">
-  <img src="../../assets/web/call.png" width="820" alt="Chat with Start conversation below the blue orb.">
+  <img src="../../assets/web/call.png" width="820" alt="Local Chat with the Delegation ability switch and call controls.">
 </p>
 
 Ask “What’s the capital of France?” You should hear “Paris.” Click **End** to hang up.

@@ -25,7 +25,7 @@ that loads hooks modules.
 
 ## Start a voice session
 
-1. [Connect AmphionLive-1.0](web.md#connect-a-model), the default voice model, or [choose another](../../user-guide/voice-frontends.md).
+1. [Connect AmphionLive-1.0](web.md#connect-a-model) (default when installed from source) or [choose another](../../user-guide/voice-frontends.md).
 2. Optional, while voice is off: `/live devices` picks the microphone and speaker.
 3. Run `/live`. The first `/live` of a session starts the host process, and the mod waits
    up to 20 s for it. The status line above the prompt shows `◌ AmphionLive connecting…`, then
@@ -63,7 +63,7 @@ closes the pane and opens its own dialog. **Done** or Escape closes it.
 | Typed input to voice | [Typed input](../../user-guide/switches.md#typed-input), text only |
 | Keep after restart | [Keep the switches](../../user-guide/switches.md#remember); with notify also on, the host starts with every session, so `say` is offered from the start |
 | Microphone and speaker › | [Pick the devices](../../user-guide/switches.md#devices), while voice is off |
-| Voice › | [Pick the voice](../../user-guide/switches.md#voice): one of the nine `gpt-live-1-codex` voices, or a configured frontend's |
+| Voice › | [Pick the voice](../../user-guide/switches.md#voice) for the active voice model |
 | Voice model › | Show and edit the `frontend` while voice is off ([voice frontends](../../user-guide/voice-frontends.md)) |
 | AmphionLive account › | Sign this computer in to (or out of) the AmphionLive account of the server the `amphionlive-1` front end runs on, as in [Pi](pi.md#signing-in-to-an-amphionlive-account) |
 | Developer options › | [Record voice sessions](../../user-guide/switches.md#recording-internal); export one past voice session, or `all`, as JSON with Claude Code's transcript; check AmphionLive-1.0's delegation mode; show the voice frontend in use |

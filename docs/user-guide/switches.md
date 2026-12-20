@@ -154,9 +154,7 @@ Codex CLI, until the session ends). The config file keeps its own `voice`, which
 - **ChatGPT voice login** (`frontend.provider: codex`): a bare `/live voice` lists the nine
   `gpt-live-1-codex` voices (arbor, breeze, cove, ember, juniper, maple, sol, spruce,
   vale; cove by default), and `/live voice <name>` picks one; either starts a new voice
-  session with it, ending the running one or turning voice on. `/live config voice` is
-  for a configured frontend: on the login it writes a `frontend` section, which switches
-  to the default configured frontend. In DSH, `/live voice` lists the voices for the
+  session with it, ending the running one or turning voice on. In DSH, `/live voice` lists the voices for the
   active frontend and saves `frontend.voice` to `config.json` when a custom frontend is
   configured ([dsh.md](../get-started/hosts/dsh.md#devices-and-voice)).
 - **Configured frontend:** `/live voice <name>` starts a new voice session with that
@@ -203,6 +201,6 @@ files go"). `/live export` (internal) writes a past session to JSON
 | Remember | Yes | Yes | Yes | Yes: push-to-talk, typed input, recording and pet or plain mode |
 | `/live setup` | A list | A list in a pane | A form without draft mode; needs MCP elicitation | No |
 | Devices | `/live devices` | `/live devices`, in a pane | With MCP elicitation; otherwise the system defaults | `/live devices` or the voice window, while voice is off |
-| Voice | ChatGPT voice login (nine voices) or configured frontend | ChatGPT voice login (nine voices) or configured frontend | ChatGPT voice login (nine voices) or configured frontend | Active frontend's voices (`frontend.voice` saved for configured frontends) |
+| Voice | Active model’s voices | Active model’s voices | Active model’s voices | Active frontend's voices (`frontend.voice` saved for configured frontends) |
 | Mute | `/live mute`, **Ctrl+Shift+M** | `/live mute` | Ask for `mute` | `/live mute`, **Ctrl+Shift+M**, the pet's menu |
 | Recording (internal) | Yes | Yes | Yes | Yes, also from the voice window |

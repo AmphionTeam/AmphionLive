@@ -574,6 +574,17 @@ describe('control.mjs', () => {
   });
 
   describe('hosts', () => {
+    it('labels the local AmphionLive default and an explicit ChatGPT selection in host details', async () => {
+      await start();
+      const voices = async () =>
+        (await call('GET', '/control/hosts')).body.hosts.map(
+          (host: any) => host.details.find((row: any) => row.label === 'Audio front end')?.value
+        );
+      expect(await voices()).toEqual(Array(4).fill('amphionlive-1 · ws://127.0.0.1:8765'));
+      await call('POST', '/control/frontend', {body: {use: 'chatgpt'}});
+      expect(await voices()).toEqual(Array(4).fill('ChatGPT voice login'));
+    });
+
     it('detects Pi and installs AmphionLive into it', async () => {
       await start();
       const before = (await call('GET', '/control/hosts')).body.hosts.find(

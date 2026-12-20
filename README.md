@@ -96,7 +96,7 @@ https://github.com/user-attachments/assets/a4d69598-b428-4d7f-ab30-f1c5948c143d
 
 ## Get started
 
-**1. Install.** Linux x64, macOS arm64, or Windows x64 for DSH (for terminal agents on Windows, use WSL 2 with WSLg), Node.js 22.19+ or 24+.
+**1. Install.** Use Node.js 22.19+ or 24+ on Linux x64, macOS arm64 or WSL 2 with WSLg. For native Windows x64, follow the [DSH manual setup](docs/get-started/from-source.md#1-system-packages).
 
 ```bash
 git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
@@ -104,7 +104,7 @@ git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
 export PATH="$HOME/.local/bin:$PATH"     # makes amphionlive available in this shell
 ```
 
-- **One agent only:** `./scripts/install.sh --host pi|claude|codex|dsh|web`
+- **One host only** — run `./scripts/install.sh --host pi` or replace `pi` with `claude`, `codex`, `dsh` or `web`.
 - **Mainland China:** `./scripts/install.sh --mirror cn`; see [mirrors](docs/get-started/mirrors.md)
 - **Client guides:** [Claude Code](docs/get-started/hosts/claude-code.md) · [Codex CLI](docs/get-started/hosts/codex-cli.md) · [Pi](docs/get-started/hosts/pi.md) · [DSH](docs/get-started/hosts/dsh.md) · [Browser](docs/get-started/hosts/web.md) · [Desktop](docs/get-started/hosts/desktop.md) · [feature comparison](docs/user-guide/features.md)
 
@@ -171,7 +171,7 @@ The [full install guide](docs/get-started/from-source.md) has per-host setup and
 | AmphionLive-1.0 via the free FourHz API | A free key from the [live demo][live-link]. No GPU required. | [Set up the free API step by step](docs/get-started/fourhz.md) |
 | AmphionLive-1.0 on your GPU server | Linux, one NVIDIA GPU and SSH access. For one call, start with 1.7B + NF4 Talker at 16 GiB free or 9B BF16 at 32 GiB. At 24 GiB, use the prequantized 9B FP8 Thinker with the AmphionLive SGLang-Omni integration (22.83 GiB peak on A100), or 4B BF16 on the native server (19.9 GiB). | [Settings by free VRAM, including 9B FP8](model_serving/README.md#choose-settings-for-your-gpu) · [Server setup](model_serving/README.md#quick-start) |
 | AmphionLive-1.0 on your Mac | Apple Silicon, macOS 14+, 16 GB or more. We recommend 9B with Kokoro. | [Mac](mac/README.md) |
-| A private AmphionLive server | Get the WebSocket address and key from **Settings → Account → API / SK** on your server. | [Connect in AmphionLive Web](docs/get-started/hosts/web.md#connect-a-model) |
+| A private AmphionLive server | Ask your server administrator for the WebSocket address and any required key. | [Connect in AmphionLive Web](docs/get-started/hosts/web.md#connect-a-model) |
 | A cloud realtime model (agent plugins only) | An OpenAI or DashScope API key, or the ChatGPT voice login | [Voice frontends](docs/user-guide/voice-frontends.md) |
 
 **3. Start talking.**

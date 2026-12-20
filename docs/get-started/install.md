@@ -61,7 +61,9 @@ If `pactl info` (from `pulseaudio-utils`) fails, see
 
 ## 3. Sign in for voice
 
-AmphionLive-1.0 is the default. [Connect a model](hosts/web.md#connect-a-model) or use the [free FourHz API](fourhz.md). Skip the sign-in instructions below unless you chose **ChatGPT voice login**.
+The published 1.0.2 plugins use ChatGPT voice when no frontend is configured. To use AmphionLive-1.0, [set the server address](../user-guide/voice-frontends.md#amphionlive-10) or [connect FourHz](fourhz.md). [Source installs](from-source.md) default to AmphionLive-1.0.
+
+Only follow the sign-in steps below for **ChatGPT voice login**.
 
 ### Sign in from Pi
 

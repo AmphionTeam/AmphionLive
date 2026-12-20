@@ -284,22 +284,16 @@ All hosts use the `amphionlive-1` frontend (`harness/provider/amphionlive1`) and
 
 - **Browser client (no build):** `node harness/hosts/web/serve.mjs --model ws://127.0.0.1:8765`
   for Q&A or local delegation ([web.md](../docs/get-started/hosts/web.md)).
-- **Coding hosts (Pi, Claude Code, Codex CLI, DSH):** install per
-  [install.md](../docs/get-started/install.md) or
-  [from-source.md](../docs/get-started/from-source.md), then configure (no API key needed):
-
-  ```json
-  {"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765"}}
-  ```
-
-  Use `AMPHIONLIVE_CONFIG=/path/to/config.json` for an alternate file; remove `frontend` to
-  revert to the default voice login.
+- **Coding hosts** — [Connect your agent](../docs/get-started/coding-agents.md). Source installs
+  already use `ws://127.0.0.1:8765` when `frontend` is absent. For the 1.0.2 packages or a
+  different address, [configure the endpoint](../docs/user-guide/voice-frontends.md#amphionlive-10).
+  The native server needs no API key.
 
 Quick checks after starting voice (`/live`, `$live` in Codex CLI, **Ctrl+Shift+L** in Pi,
 pet/mic in DSH):
 
-- `/live status` should show `amphionlive-1 (configured) ... duplex-websocket · ws://127.0.0.1:8765`.
-- `/live voice <name>` switches voices for the session (`/live config voice <name>` saves it).
+- Check the endpoint with `/live status` in Pi or Claude Code, `$live status` in Codex CLI or `/live model` in DSH.
+- [Choose a voice](../docs/user-guide/switches.md#voice) with `/live voice` (`$live voice` in Codex CLI).
 - Coding hosts always run `delegation` using your agent's configured model/account
   ([backend setup](../docs/get-started/install.md#configure-your-coding-agent)); use the
   browser client for voice-only `qa`.

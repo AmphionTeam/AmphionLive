@@ -311,8 +311,7 @@ Only the project lead can answer these.
    session ask for before it records, and who sets retention?
 4. The Amphion distribution stays separate (settled 2026-11-06). Do the generic fixes on
    `community/next`, the branch it grew from, come to `main`? Will `main` become public?
-5. Is the cloud default `gpt-live-1-codex` a lasting commitment for coding users, given that
-   its endpoint is private and its usage counts against the user's ChatGPT account?
+5. Resolved. The plugins default to AmphionLive-1.0. Users can opt in to ChatGPT voice.
 6. Will AmphionLive-1.0 be trained on delegation outside coding, or on `say` and `ask` semantics?
    Phase 5 and a voice API v2 depend on it.
 7. Carried over from #67: where per-caller consent is stored (user config, session or

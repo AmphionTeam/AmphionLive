@@ -89,8 +89,7 @@ type RealtimeModule = typeof import('@amphionlive/provider-realtime');
 const AMPHIONLIVE_FRONTENDS = ['amphionlive-1', 'amphionlive-1-qa'];
 /** Reference voices the AmphionLive-1.0 server knows by name. */
 const AMPHIONLIVE_VOICES = ['serena', 'vivian', 'sohee', 'ono_anna', 'ryan'];
-/** `/live mode` choices: the mode and what it is for. */
-/** The model the Codex voice login talks to, when no other frontend is configured. */
+/** Model used when the user selects ChatGPT voice. */
 const CODEX_VOICE_MODEL = 'gpt-live-1-codex';
 /** A session voice opened on demand closes after this much quiet. */
 const ON_DEMAND_IDLE_MS = 30_000;

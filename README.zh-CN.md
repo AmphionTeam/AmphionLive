@@ -86,7 +86,7 @@ https://github.com/user-attachments/assets/874987d0-acb4-4946-89c9-64e7b83bfd75
 
 ## 快速开始
 
-**1. 安装**：Linux x64、macOS arm64，或 Windows x64（用于 DSH；Windows 下的终端智能体请在启用 WSLg 的 WSL 2 中运行），Node.js 22.19+ 或 24+。
+**1. 安装**：在 Linux x64、macOS arm64 或启用 WSLg 的 WSL 2 中使用 Node.js 22.19+ 或 24+。原生 Windows x64 请按 [DSH 手动安装指南](docs/get-started/from-source.md#1-system-packages) 操作。
 
 ```bash
 git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
@@ -94,7 +94,7 @@ git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
 export PATH="$HOME/.local/bin:$PATH"     # 让当前 shell 找到 amphionlive 命令
 ```
 
-- **只装一个智能体：** `./scripts/install.sh --host pi|claude|codex|dsh|web`
+- **只装一个客户端：** 运行 `./scripts/install.sh --host pi`，也可将 `pi` 换成 `claude`、`codex`、`dsh` 或 `web`。
 - **国内网络：** `./scripts/install.sh --mirror cn`，镜像说明见 [mirrors.md](docs/get-started/mirrors.md)
 - **各客户端指南：** [Claude Code](docs/get-started/hosts/claude-code.md) · [Codex CLI](docs/get-started/hosts/codex-cli.md) · [Pi](docs/get-started/hosts/pi.md) · [DSH](docs/get-started/hosts/dsh.md) · [浏览器](docs/get-started/hosts/web.md) · [桌面端](docs/get-started/hosts/desktop.md) · [功能对照](docs/user-guide/features.md)
 
@@ -157,7 +157,7 @@ pnpm audio:package          # 为本机构建音频引擎
 | AmphionLive-1.0，使用 FourHz 免费 API | 在[在线演示][live-link]领取免费密钥，无需自备 GPU。 | [分步配置免费 API](docs/get-started/fourhz.md) |
 | AmphionLive-1.0，部署在你的 GPU 服务器 | 可通过 SSH 连接的 Linux 服务器，配一张 NVIDIA GPU。单路通话，空闲 16 GiB 可从 1.7B + NF4 Talker 起步，32 GiB 可选 9B BF16。空闲 24 GiB 时，使用 AmphionLive 的 SGLang-Omni 集成可选预量化的 9B FP8 Thinker（A100 实测峰值 22.83 GiB）。使用原生服务可选 4B BF16（19.9 GiB）。 | [按显存选配置，含 9B FP8](model_serving/README.md#choose-settings-for-your-gpu) · [部署指南](model_serving/README.md#quick-start) |
 | AmphionLive-1.0，跑在你的 Mac 上 | Apple Silicon、macOS 14+、至少 16 GB 统一内存。推荐使用 9B 搭配 Kokoro。 | [Mac](mac/README.md) |
-| 私有 AmphionLive 服务 | 在私有服务的 **设置 → 账号 → API / SK** 中获取密钥和 WebSocket 地址。 | [在本机网页端连接](docs/get-started/hosts/web.md#connect-a-model) |
+| 私有 AmphionLive 服务 | 向服务管理员获取 WebSocket 地址和所需的密钥。 | [在本机网页端连接](docs/get-started/hosts/web.md#connect-a-model) |
 | 云端 Realtime 模型（仅限智能体插件） | OpenAI 或 DashScope 的 API Key，或 ChatGPT 语音登录 | [语音前端](docs/user-guide/voice-frontends.md) |
 
 **3. 开始对话。**
