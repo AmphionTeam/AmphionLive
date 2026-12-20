@@ -1,8 +1,7 @@
 # Contributing to AmphionLive
 
-How to get a change into AmphionLive; the linked pages hold the details. For scope, read
-[vision.md](../docs/project/vision.md); for the code, [overview.md](../docs/architecture/overview.md);
-for research, [docs/research](../docs/research/README.md).
+For the code, start with [the architecture overview](../docs/architecture/overview.md).
+For research, see [docs/research](../docs/research/README.md).
 
 ## Set up a checkout
 
@@ -108,4 +107,3 @@ modifies a host itself ([layering rules](../docs/contributing/code-review.md#lay
 | [docs-style.md](../docs/contributing/docs-style.md) | How docs are written and which docs a change updates |
 | [releasing.md](../docs/contributing/releasing.md) | The published packages, the package check, publishing |
 | [overview.md](../docs/architecture/overview.md) | The architecture, starting point for every layer |
-| [decisions.md](../docs/project/decisions.md) | Decisions already made, and why |

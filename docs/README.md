@@ -26,7 +26,6 @@ the same pull request.
 | [user-guide/voice-frontends.md](user-guide/voice-frontends.md) | Choosing the voice model: ChatGPT voice login, OpenAI, Azure OpenAI, Qwen, AmphionLive-1.0 |
 | [models/README.md](models/README.md) | The voice models side by side: AmphionLive-1.0 and the open realtime APIs, adding a model |
 | [reference/configuration.md](reference/configuration.md) | Config files and lookup order, every key, variable and default, and where each host stores data |
-| [glossary.md](glossary.md) | Every term these docs use, with its name in the code |
 
 ## Serve AmphionLive-1.0
 
@@ -69,12 +68,10 @@ the same pull request.
 | [contributing/docs-style.md](contributing/docs-style.md) | How docs are written, where a doc goes, when to update docs |
 | [contributing/releasing.md](contributing/releasing.md) | The published packages, the package check, publishing |
 
-## Project and design
+## Design
 
 | Read | For |
 | --- | --- |
-| [project/vision.md](project/vision.md) | What the harness is, its two product lines (Voice Coding and HaaS), what it will not do, its direction |
-| [project/decisions.md](project/decisions.md) | The dated decision log: what was decided, why, and the evidence |
 | [design/README.md](design/README.md) | When a change needs a design doc, the template, statuses, the index |
 | [design/interface-language.md](design/interface-language.md) | Interface language rules and localization coverage across hosts |
 | [design/voice-platform.md](design/voice-platform.md) | Proposed: one core for Voice Coding and HaaS, a local voice API, the hosted-service boundary |

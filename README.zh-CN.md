@@ -162,9 +162,10 @@ pnpm audio:package          # 为本机构建音频引擎
 
 | 方式 | 需要 | 指南 |
 | --- | --- | --- |
+| AmphionLive-1.0，使用 FourHz 免费 API | 在[在线演示][live-link]的 **API** 标签页领取密钥（SK）和 WebSocket 地址，无需登录或自备 GPU。 | [分步配置免费 API](docs/get-started/hosts/web.md#use-the-free-fourhz-api) |
 | AmphionLive-1.0，部署在你的 GPU 服务器 | 可通过 SSH 连接的 Linux 服务器，配一张 NVIDIA GPU。单路通话，空闲 16 GiB 可从 1.7B + NF4 Talker 起步，32 GiB 可选 9B BF16。空闲 24 GiB 时，使用 AmphionLive 的 SGLang-Omni 集成可选预量化的 9B FP8 Thinker（A100 实测峰值 22.83 GiB）。使用原生服务可选 4B BF16（19.9 GiB）。 | [按显存选配置，含 9B FP8](model_serving/README.md#choose-settings-for-your-gpu) · [部署指南](model_serving/README.md#quick-start) |
 | AmphionLive-1.0，跑在你的 Mac 上 | Apple Silicon、macOS 14+、至少 16 GB 统一内存。推荐使用 9B 搭配 Kokoro。 | [Mac](mac/README.md) |
-| 托管的 AmphionLive 服务 | 在[在线演示][live-link]的 **API** 标签页免费领取 API Key（SK）与 WebSocket 地址（无需登录），或在私有服务的 **设置 → 账号 → API / SK** 中创建 | [使用托管前端](docs/get-started/hosts/web.md#use-a-hosted-front-end-from-your-own-computer) |
+| 私有 AmphionLive 服务 | 在私有服务的 **设置 → 账号 → API / SK** 中获取密钥和 WebSocket 地址。 | [使用托管前端](docs/get-started/hosts/web.md#use-a-hosted-front-end-from-your-own-computer) |
 | 云端 Realtime 模型（仅限智能体插件） | OpenAI 或 DashScope 的 API Key，或 ChatGPT 语音登录 | [语音前端](docs/user-guide/voice-frontends.md) |
 
 **3. 接入编程智能体（可选）**：如果你的智能体已经能回答文字提问，就可以直接用它接收语音委派的任务。AmphionLive 会沿用它当前的模型和账号。
@@ -234,7 +235,7 @@ Realtime 已实现，尚未经真实服务验证；其他兼容 Realtime 协议�
 - **配置：** [语音前端](docs/user-guide/voice-frontends.md) · [配置参考](docs/reference/configuration.md)
 - **基于它开发：** [架构总览](docs/architecture/overview.md) · [宿主](docs/architecture/hosts.md) · [前端](docs/architecture/frontends.md) · [研究指南](docs/research/README.md)
 - **贡献：** [贡献指南](.github/CONTRIBUTING.md) · [开发指南](docs/contributing/development.md) · [测试](docs/contributing/testing.md)
-- **查找文档和术语：** [文档地图](docs/README.md) · [术语表](docs/glossary.md)
+- **查找文档：** [文档地图](docs/README.md)
 
 ## 基于 AmphionLive 的研究
 

@@ -50,8 +50,7 @@ when needed.
 3. **The trained contract is changed on both sides together.** The export describes memory
    calls with the AmphionLive-1.0 contract, which changes as
    [Changing the trained contract](../architecture/frontends.md#changing-the-trained-contract)
-   describes. Wire up only what the training data has (the `delegate` and `memory` tools;
-   [why](../project/decisions.md#2026-11-04-wire-up-only-what-the-training-data-has-delegate-and-memory)).
+   describes. Wire up only what the training data has (the `delegate` and `memory` tools).
 4. **A format change updates its doc.** A new `sessions.jsonl` field goes into
    `DatasetEvent` or `DatasetSession` (`harness/recording/src/dataset.ts`) and
    [datasets.md](datasets.md); a new host name goes into `HarnessName` (`dataset.ts`).

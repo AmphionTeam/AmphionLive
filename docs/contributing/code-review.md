@@ -129,8 +129,7 @@ contracts.
 ### Model-facing behavior
 
 - [ ] The voice model gets no behavior, tool or wording AmphionLive-1.0's training data lacks; the
-  session tools wired up are the trained ones, delegation and memory
-  ([decisions.md](../project/decisions.md)).
+  session tools wired up are the trained ones, delegation and memory.
 - [ ] Changes to what AmphionLive-1.0 hears start in the training data. Update the
   [server and harness contracts](../architecture/frontends.md#changing-the-trained-contract)
   together.

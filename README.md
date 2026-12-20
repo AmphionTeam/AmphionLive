@@ -178,9 +178,10 @@ The [full install guide](docs/get-started/from-source.md) has per-host setup and
 
 | Option | What you need | Guide |
 | --- | --- | --- |
+| AmphionLive-1.0 via the free FourHz API | Get a key (SK) and WebSocket address from the [live demo][live-link] **API** tab. No GPU or sign-in required. | [Set up the free API step by step](docs/get-started/hosts/web.md#use-the-free-fourhz-api) |
 | AmphionLive-1.0 on your GPU server | Linux, one NVIDIA GPU and SSH access. For one call, start with 1.7B + NF4 Talker at 16 GiB free or 9B BF16 at 32 GiB. At 24 GiB, use the prequantized 9B FP8 Thinker with the AmphionLive SGLang-Omni integration (22.83 GiB peak on A100), or 4B BF16 on the native server (19.9 GiB). | [Settings by free VRAM, including 9B FP8](model_serving/README.md#choose-settings-for-your-gpu) · [Server setup](model_serving/README.md#quick-start) |
 | AmphionLive-1.0 on your Mac | Apple Silicon, macOS 14+, 16 GB or more. We recommend 9B with Kokoro. | [Mac](mac/README.md) |
-| A hosted AmphionLive server | A free API key (SK) and WebSocket address from the [live demo][live-link] (**API** tab, no sign-in required), or from a private server under **Settings → Account → API / SK** | [Hosted front end](docs/get-started/hosts/web.md#use-a-hosted-front-end-from-your-own-computer) |
+| A private AmphionLive server | Get the WebSocket address and key from **Settings → Account → API / SK** on your server. | [Hosted front end](docs/get-started/hosts/web.md#use-a-hosted-front-end-from-your-own-computer) |
 | A cloud realtime model (agent plugins only) | An OpenAI or DashScope API key, or the ChatGPT voice login | [Voice frontends](docs/user-guide/voice-frontends.md) |
 
 **3. Connect your coding agent (optional).** If your agent already answers typed questions, AmphionLive can
@@ -249,7 +250,7 @@ Details: [architecture overview](docs/architecture/overview.md).
 - **Configure it:** [voice frontends](docs/user-guide/voice-frontends.md) · [configuration reference](docs/reference/configuration.md)
 - **Build on it:** [architecture](docs/architecture/overview.md) · [hosts](docs/architecture/hosts.md) · [frontends](docs/architecture/frontends.md) · [research](docs/research/README.md)
 - **Contribute:** [contributing guide](.github/CONTRIBUTING.md) · [development](docs/contributing/development.md) · [testing](docs/contributing/testing.md)
-- **Find anything:** [documentation map](docs/README.md) · [glossary](docs/glossary.md)
+- **Find anything:** [documentation map](docs/README.md)
 
 ## Research built on AmphionLive
 
