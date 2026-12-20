@@ -391,7 +391,7 @@ describe('control.mjs', () => {
       writeFileSync(file(), JSON.stringify({switches: {remember: true, notify: true}}));
       expect((await call('GET', '/control/config')).body).toMatchObject({
         exists: true,
-        frontend: null,
+        frontend: {provider: 'amphionlive-1', websocketUrl: 'ws://127.0.0.1:8765'},
         other: ['switches'],
       });
       const reply = await call('PUT', '/control/config', {
@@ -444,7 +444,7 @@ describe('control.mjs', () => {
       writeFileSync(env, 'AMPHIONLIVE_REALTIME_API_KEY=lck_page\n');
       const chatgpt = await call('POST', '/control/frontend', {body: {use: 'chatgpt'}});
       expect(chatgpt.status).toBe(200);
-      expect(JSON.parse(readFileSync(file(), 'utf8'))).toEqual({});
+      expect(JSON.parse(readFileSync(file(), 'utf8'))).toEqual({frontend: {provider: 'codex'}});
       expect(JSON.parse(readFileSync(join(dir, 'web.json'), 'utf8')).model.websocketUrl).toBe('wss://live.example/v1/realtime');
       expect(readFileSync(env, 'utf8')).toBe('AMPHIONLIVE_WEB_API_KEY=lck_page\n');
       // OpenAI Realtime wants a key of its own, kept apart from the page's.
@@ -487,12 +487,12 @@ describe('control.mjs', () => {
     });
 
     it('saves the interface language for every host and removes it for auto', async () => {
-      const zh = await call('PUT', '/control/config', {body: {frontend: null, language: 'zh-CN'}});
+      const zh = await call('PUT', '/control/config', {body: {language: 'zh-CN'}});
       expect(zh.body).toMatchObject({language: 'zh-CN', other: []});
       expect(JSON.parse(readFileSync(file(), 'utf8'))).toEqual({language: 'zh-CN'});
-      const bad = await call('PUT', '/control/config', {body: {frontend: null, language: 'fr'}});
+      const bad = await call('PUT', '/control/config', {body: {language: 'fr'}});
       expect(bad).toMatchObject({status: 400, body: {error: 'invalid'}});
-      const auto = await call('PUT', '/control/config', {body: {frontend: null, language: 'auto'}});
+      const auto = await call('PUT', '/control/config', {body: {language: 'auto'}});
       expect(auto.body.language).toBe('auto');
       expect(JSON.parse(readFileSync(file(), 'utf8'))).toEqual({});
     });
@@ -553,12 +553,12 @@ describe('control.mjs', () => {
       expect(readFileSync(envFile, 'utf8')).toContain('sk-live-abcdefghijklmnop1234');
     });
 
-    it('goes back to the ChatGPT login by removing frontend', async () => {
+    it('persists the explicit ChatGPT login choice', async () => {
       await call('PUT', '/control/config', {
         body: {frontend: {provider: 'amphionlive-1-qa', websocketUrl: 'ws://h:1/'}},
       });
       await call('PUT', '/control/config', {body: {frontend: null}});
-      expect(JSON.parse(readFileSync(file(), 'utf8'))).toEqual({});
+      expect(JSON.parse(readFileSync(file(), 'utf8'))).toEqual({frontend: {provider: 'codex'}});
     });
 
     it('does not overwrite a file it cannot read', async () => {
@@ -1003,6 +1003,7 @@ describe('control.mjs', () => {
 
     it('does not probe the cloud login', async () => {
       await start();
+      await call('POST', '/control/frontend', {body: {use: 'chatgpt'}});
       const {body} = await call('GET', '/control/models');
       expect(body.targets[1]).toMatchObject({id: 'frontend', url: null, probed: false});
     });

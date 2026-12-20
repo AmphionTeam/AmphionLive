@@ -18,13 +18,13 @@ export interface SelectFrontendOptions {
    * session). What it returns is set up like the registry's own.
    */
   createFrontendProvider?: (config: RealtimeApiOptions) => RealtimeProvider;
-  /** The frontend without a `frontend` section: the Codex voice login. */
+  /** The explicit Codex voice login option. */
   codex(): Promise<RealtimeProvider>;
 }
 
 /**
  * The voice frontend for a session, the same for every host: the one named in
- * the configuration, or the Codex voice login when none is. Every host here is a
+ * the configuration, or AmphionLive-1.0 when none is. Every host here is a
  * coding harness, so it always delegates: AmphionLive's Q&A frontend (voice Q&A)
  * runs as its delegation one; Q&A is the web page's.
  */

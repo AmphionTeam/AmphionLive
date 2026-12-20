@@ -45,7 +45,7 @@ function dsh(dependencies: ConstructorParameters<typeof AmphionLiveController>[1
 
 it('says where to name a server before signing in without one', async () => {
   const configPath = join(home, 'none.json');
-  await writeFile(configPath, '{}');
+  await writeFile(configPath, JSON.stringify({frontend: {provider: 'codex'}}));
   const {controller, run} = dsh({configPath});
   try {
     const reply = await run('/live login');

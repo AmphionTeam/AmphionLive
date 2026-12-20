@@ -12,7 +12,11 @@
  * given for `/live export`, records sessions, and brings the full-duplex
  * frontends.
  */
-import {amphionLiveEnv, canonicalEnvName} from '@amphionlive/core/local-config';
+import {
+  DEFAULT_VOICE_FRONTEND,
+  amphionLiveEnv,
+  canonicalEnvName,
+} from '@amphionlive/core/local-config';
 import {spawn} from 'node:child_process';
 import {existsSync} from 'node:fs';
 import {hostname} from 'node:os';
@@ -1262,8 +1266,11 @@ export class AmphionLiveController {
     const state = text(
       frontend?.frontend.implemented === false ? 'status.reserved' : 'status.configured'
     );
+    const protocol = AMPHIONLIVE_FRONTENDS.includes(name)
+      ? ''
+      : ` · ${realtime.protocol ?? 'openai-realtime'}`;
     this.notify(
-      `AmphionLive · ${name} (${state}) · ${realtime.protocol ?? 'openai-realtime'}` +
+      `AmphionLive · ${name} (${state})${protocol}` +
         `${setup ? ` · ${setup.transportMode}` : ''} · ${endpoint}`
     );
   }
@@ -1290,6 +1297,7 @@ export class AmphionLiveController {
       this.notify(`AmphionLive · ${failureReason(error)}`, 'warning');
       return;
     }
+    config.frontend ??= {...DEFAULT_VOICE_FRONTEND};
     if (!args) {
       this.showConfiguration(config, path);
       if (this.shell.interactive()) await this.editField(config, path);
@@ -1315,9 +1323,9 @@ export class AmphionLiveController {
     const key = amphionLiveEnv(keyName, frontendEnvironment(path));
     const fallback = text('config.default');
     const lines = [
-      `model ${frontend.model ?? fallback}`,
+      `model ${frontend.model ?? frontend.provider ?? fallback}`,
       `voice ${frontend.voice ?? fallback}`,
-      `protocol ${frontend.protocol ?? 'openai-realtime'}`,
+      `protocol ${frontend.protocol ?? (AMPHIONLIVE_FRONTENDS.includes(frontend.provider ?? '') ? 'duplex-websocket' : 'openai-realtime')}`,
       `url ${frontend.websocketUrl ?? frontend.baseUrl ?? fallback}`,
       `key ${key ? text('config.keySet', {env: keyName}) : text('config.keyMissing')}`,
     ];

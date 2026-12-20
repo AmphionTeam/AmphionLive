@@ -84,7 +84,7 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
   }
 
   it('detects built-in voice presets cleanly', () => {
-    expect(detectVoicePreset(undefined)).toBe('codex');
+    expect(detectVoicePreset(undefined)).toBe('amphionlive-local');
     expect(
       detectVoicePreset({provider: 'amphionlive-1', websocketUrl: AMPHIONLIVE_HOSTED_WS_URL})
     ).toBe('amphionlive');
@@ -110,8 +110,8 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
     const {controller, run} = setupHost();
     try {
       const initial = await controller.getConfig();
-      expect(initial.preset).toBe('codex');
-      expect(initial.provider).toBe('codex');
+      expect(initial.preset).toBe('amphionlive-local');
+      expect(initial.provider).toBe('amphionlive-1');
       expect(initial.hostedWebsocketUrl).toBe(AMPHIONLIVE_HOSTED_WS_URL);
       expect(initial.hostedAppUrl).toBe(AMPHIONLIVE_HOSTED_APP_URL);
 
@@ -139,8 +139,8 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
 
       await run('/live config reset');
       const afterReset = await controller.getConfig();
-      expect(afterReset.preset).toBe('codex');
-      expect(afterReset.provider).toBe('codex');
+      expect(afterReset.preset).toBe('amphionlive-local');
+      expect(afterReset.provider).toBe('amphionlive-1');
     } finally {
       await controller.dispose();
     }
@@ -180,7 +180,8 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
     const agent = new FakeAgent();
     const run = async (line: string) => (await commands.execute(agent as never, line)).result;
     try {
-      // 1. Default Codex (GPT Live): shows GPT Live voices
+      // 1. Explicit Codex login shows GPT Live voices
+      await run('/live model codex');
       await run('/live voice');
       expect(askedOptions[0]).toContain('cove');
       expect(askedOptions[0]).toContain('spruce');

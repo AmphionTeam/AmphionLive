@@ -56,7 +56,7 @@ export const en = {
   'settings.preset.amphionlive.desc':
     'Hosted full-duplex voice service at wss://live.fourhz.ai/api/preview/voice',
   'settings.preset.codex.label': 'GPT Live (ChatGPT / Codex)',
-  'settings.preset.codex.desc': 'Default ChatGPT voice login (~/.codex/auth.json)',
+  'settings.preset.codex.desc': 'ChatGPT voice login (~/.codex/auth.json)',
   'settings.preset.amphionlive-local.label': 'AmphionLive-1.0 (Local)',
   'settings.preset.amphionlive-local.desc': 'Self-hosted full-duplex server at ws://127.0.0.1:8765',
   'settings.preset.openai.label': 'OpenAI Realtime API',
@@ -163,7 +163,7 @@ export const zh = {
   'settings.preset.amphionlive.desc':
     '托管全双工实时语音服务 wss://live.fourhz.ai/api/preview/voice',
   'settings.preset.codex.label': 'GPT Live（ChatGPT / Codex 登录）',
-  'settings.preset.codex.desc': '默认 ChatGPT 语音登录态（~/.codex/auth.json）',
+  'settings.preset.codex.desc': 'ChatGPT 语音登录态（~/.codex/auth.json）',
   'settings.preset.amphionlive-local.label': 'AmphionLive-1.0（本地部署）',
   'settings.preset.amphionlive-local.desc': '本机或隧道自建服务 ws://127.0.0.1:8765',
   'settings.preset.openai.label': 'OpenAI Realtime API',

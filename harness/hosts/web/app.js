@@ -5095,7 +5095,7 @@ const ENDPOINTS = [
 let editingFrontend = ''; // the card whose settings are open
 let hostFrontend; // 本机配置's view of the terminal hosts' front end (GET /control/config), on this computer
 
-/** The card the terminal hosts use: amphionlive, openai, or chatgpt (no frontend section); undefined until known. */
+/** The card the terminal hosts use: amphionlive, openai, or chatgpt; undefined until known. */
 function hostsUse() {
   if (!hostFrontend) return undefined;
   const frontend = hostFrontend.frontend;

@@ -4,7 +4,7 @@ import {createPiFake} from './support/pi-host.js';
 import {isolateAmphionLiveConfig} from './support/config.js';
 import {FakeAudioEngine, FakeProvider} from './support/testkit/index.js';
 
-isolateAmphionLiveConfig();
+isolateAmphionLiveConfig('codex');
 
 async function piHost() {
   vi.stubEnv('AMPHIONLIVE_LANGUAGE', 'en');

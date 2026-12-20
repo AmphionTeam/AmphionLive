@@ -116,8 +116,8 @@ let modelBusy = false;
 
 function draftFromConfig(cfg) {
   return {
-    preset: cfg.preset ?? 'codex',
-    provider: cfg.provider ?? 'codex',
+    preset: cfg.preset ?? 'amphionlive-local',
+    provider: cfg.provider ?? 'amphionlive-1',
     websocketUrl: cfg.websocketUrl ?? '',
     baseUrl: cfg.baseUrl ?? '',
     model: cfg.model ?? '',
