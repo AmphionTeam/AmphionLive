@@ -25,10 +25,7 @@ that loads hooks modules.
 
 ## Start a voice session
 
-1. Have a ChatGPT voice login, unless a `frontend` section names another voice model
-   ([voice frontends](../../user-guide/voice-frontends.md)). AmphionLive reads the Codex CLI
-   login file, never the system keyring
-   ([Sign in for Claude Code, Codex CLI and DSH](../install.md#sign-in-for-claude-code-codex-cli-and-dsh)).
+1. [Connect AmphionLive-1.0](web.md#connect-a-model), the default voice model, or [choose another](../../user-guide/voice-frontends.md).
 2. Optional, while voice is off: `/live devices` picks the microphone and speaker.
 3. Run `/live`. The first `/live` of a session starts the host process, and the mod waits
    up to 20 s for it. The status line above the prompt shows `◌ AmphionLive connecting…`, then

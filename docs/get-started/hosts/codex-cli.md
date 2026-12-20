@@ -43,10 +43,7 @@ after every update. [Install](../install.md#update-and-uninstall) and
    - If the skill or tools are missing, run `amphionlive-codex install` **in Terminal**, then retry.
    - After the check passes, type `$live status` **inside Codex** and review the tool approval if Codex asks.
 2. Turn off Codex CLI's built-in voice mode: both want the microphone.
-3. Have a ChatGPT voice login, unless a `frontend` section names another voice model
-   ([voice frontends](../../user-guide/voice-frontends.md)). AmphionLive reads the Codex CLI
-   login file, never the system keyring
-   ([Sign in for Claude Code, Codex CLI and DSH](../install.md#sign-in-for-claude-code-codex-cli-and-dsh)).
+3. [Connect AmphionLive-1.0](web.md#connect-a-model), the default voice model, or [choose another](../../user-guide/voice-frontends.md).
 4. Type `$live` or `$live start`, or pick `live` in `/skills` and ask it to start. Codex CLI calls the
    `live` tool, then `listen`. The microphone opens only on this explicit start.
 5. Speak. Codex CLI does the work in this conversation, with its normal tools and approval

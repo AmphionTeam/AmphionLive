@@ -16,7 +16,7 @@ sits between them.
 
 | | Voice model (frontend) | Coding agent (backend) |
 | --- | --- | --- |
-| What it is | `gpt-live-1-codex` with the ChatGPT voice login by default, or a configured frontend | The agent inside Pi, Claude Code, Codex CLI or DSH |
+| What it is | AmphionLive-1.0 by default, or a configured frontend | The agent inside Pi, Claude Code, Codex CLI or DSH |
 | What it does | Listens, speaks, takes turns, yields when interrupted; decides whether an utterance needs the workspace; compresses results into a sentence or two | Reads and edits code, runs commands, reasons over several steps; the source of truth for results |
 | Prompt | `INSTRUCTIONS` (`harness/core/src/prompt.ts`) on cloud frontends; AmphionLive-1.0's server builds its trained prompt | Its own system prompt, plus `VOICE_AGENT_GUIDANCE` while voice listens (not in Codex CLI) |
 | `[BACKEND]` | Marks background results; core and the frontend add it. The model never says it handed work to a background agent | Never sees it; writes plain assistant text |

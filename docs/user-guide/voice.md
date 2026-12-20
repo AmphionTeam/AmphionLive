@@ -10,7 +10,7 @@ on its page: [Pi](../get-started/hosts/pi.md), [Claude Code](../get-started/host
 
 ## How a conversation works
 
-The voice model (`gpt-live-1-codex` through the ChatGPT voice login by default, or the one
+The voice model (AmphionLive-1.0 by default, or the one
 a frontend configures) talks with you in short spoken replies. It answers small talk and
 questions about the conversation itself, and hands anything that needs the workspace
 (reading or changing code, running commands, looking something up, reasoning over several

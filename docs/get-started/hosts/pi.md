@@ -18,9 +18,7 @@ Pi loads the extension at startup, so restart Pi after installing or updating it
 
 ## Start a voice session
 
-1. Sign in with `/login openai-codex`, unless a `frontend` section names another voice
-   model ([voice frontends](../../user-guide/voice-frontends.md)).
-   [Sign in from Pi](../install.md#sign-in-from-pi) lists every login it tries.
+1. [Connect AmphionLive-1.0](web.md#connect-a-model), the default voice model, or [choose another](../../user-guide/voice-frontends.md).
 2. Optional, while voice is off: `/live devices` picks the microphone and speaker.
 3. Run `/live` or press **Ctrl+Shift+L**. The status line shows `○ AmphionLive connecting…`,
    then `● AmphionLive` with a level meter and the voice model's name, and the first start of a

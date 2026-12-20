@@ -31,8 +31,7 @@ The names in this guide use the `AMPHIONLIVE_` prefix; `LIVECODE_` names also wo
 aliases for runtime settings. Shell exports take priority over `.env`, and within the same
 source `AMPHIONLIVE_` wins. A custom variable named by `apiKeyEnv` stays valid.
 
-With none, AmphionLive runs on defaults: the ChatGPT voice login and every switch at its
-default. The working directory is the process's: where Pi runs, the Claude Code session's
+Without a config file, the voice model is AmphionLive-1.0. The working directory is the process's: where Pi runs, the Claude Code session's
 directory, where Codex CLI starts AmphionLive's MCP server, or the DSH process's own
 directory, not a DSH session's folder.
 
@@ -108,13 +107,11 @@ hosts. Product names, commands, config keys and voice names are never translated
 
 ### `frontend`
 
-The `frontend` section chooses the voice model; without it, AmphionLive uses the ChatGPT
-voice login (`gpt-live-1-codex`). Any `frontend` section, even an empty `{}`, selects the
-frontend it names, by default `openai-realtime`, which needs an API key.
+Without a `frontend` section, plugins use AmphionLive-1.0 at `ws://127.0.0.1:8765` with voice `serena` and an optional key in `AMPHIONLIVE_LOCAL_API_KEY`. For compatibility, an existing section without a provider still selects OpenAI Realtime.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `provider` | string | `openai-realtime` | Choose `openai-realtime` or `amphionlive-1`. Coding hosts also accept `amphionlive-1-qa` and run it in delegation mode. Remove the `frontend` section to use the ChatGPT voice login. |
+| `provider` | string | `openai-realtime` | Choose `openai-realtime` or `amphionlive-1`. Coding hosts also accept `amphionlive-1-qa` and run it in delegation mode. Use `codex` for ChatGPT voice login. |
 | `protocol` | string | `openai-realtime` | Wire protocol of `openai-realtime`: `openai-realtime`, `azure-openai-realtime` or `qwen-audio-realtime`. AmphionLive-1.0 ignores it |
 | `transport` | `webrtc` or `websocket` | `webrtc` | How `openai-realtime` carries audio: WebRTC, or raw PCM over a WebSocket; `qwen-audio-realtime` needs `websocket`. AmphionLive-1.0 ignores it and always uses its own raw PCM WebSocket |
 | `promptLanguage` | `en` or `zh` | server default | AmphionLive system prompt language. The web client's **System prompt language (terminal hosts)** setting applies to the terminal hosts' next voice session. |

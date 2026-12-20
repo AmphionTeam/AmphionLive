@@ -13,7 +13,7 @@ in [voice-interaction.md](voice-interaction.md).
 
 | Frontend (`frontend.provider`) | Class and package | Audio transport | Turn-taking | How it is told things |
 | --- | --- | --- | --- | --- |
-| ChatGPT voice login (no `frontend` section): `gpt-live-1-codex` | `CodexLiveProvider`, `@amphionlive/provider-codex` | WebRTC | The model decides when to speak; server-side client delegation | `cloud-notices`: `[BACKEND]` context, receipts, voice approvals |
+| ChatGPT voice login (`frontend.provider: codex`): `gpt-live-1-codex` | `CodexLiveProvider`, `@amphionlive/provider-codex` | WebRTC | The model decides when to speak; server-side client delegation | `cloud-notices`: `[BACKEND]` context, receipts, voice approvals |
 | `openai-realtime` (OpenAI, Azure, Qwen) | `OpenAIRealtimeProvider`, `@amphionlive/provider-realtime` | WebRTC, or raw PCM over WebSocket (`websocket`, `qwen-websocket`) | Half duplex, server-side turn detection; a `delegate` tool | `cloud-notices` |
 | `amphionlive-1`, `amphionlive-1-qa` | `AmphionLiveDuplexFrontend`, `@amphionlive/provider-amphionlive1` | Raw PCM over WebSocket (`duplex-websocket`) | Full duplex, one model step per 80 ms | Delegation mode: the trained event format (`contract.ts`). Q&A mode: nothing |
 
@@ -97,9 +97,7 @@ of opening a microphone.
 `selectFrontend` (`harness/provider/realtime/src/select.ts`) picks it the same way for
 every host:
 
-1. No `frontend` section and no host override: the host's `codex()` callback, the ChatGPT
-   voice login (`gpt-live-1-codex`, voice `cove`). Even an empty `"frontend": {}` turns
-   this off.
+1. With `frontend.provider` set to `codex`, the host supplies the ChatGPT voice login. A missing section selects AmphionLive-1.0 on the local WebSocket endpoint.
 2. Otherwise `resolveRealtimeOptions` merges the config file, the `.env` files and the
    host's overrides, including `/live voice`, into `RealtimeApiOptions`. Coding hosts
    map `amphionlive-1-qa` to `amphionlive-1` before calling `createFrontend`. An unset

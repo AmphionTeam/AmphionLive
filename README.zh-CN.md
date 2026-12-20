@@ -122,7 +122,7 @@ Codex CLI、DSH 或浏览器中选择。优先使用已有的仓库副本，否�
 完全退出并重新打开 DSH，在它的插件页确认，不要去操作它的窗口。
 语音模型方面，如果在 DSH 中使用，可以引导我在「设置 → AmphionLive」、
 桌宠右键菜单或 /live model 中切换托管 AmphionLive-1.0、千问等模型；
-如果要用默认的 ChatGPT 语音登录，请先确认是否已安装 codex CLI
+如果要用ChatGPT 语音登录，请先确认是否已安装 codex CLI
 （未安装需先 npm install -g @openai/codex）。
 需要我登录、批准 hook 或允许麦克风权限时，请说明怎么操作，然后告诉我
 如何开始第一次通话。
@@ -146,17 +146,11 @@ pnpm install && pnpm build
 pnpm audio:package          # 为本机构建音频引擎
 ```
 
-然后按对应智能体的指南加载插件。使用 AmphionLive-1.0 时，先[启动模型服务](model_serving/README.md#quick-start)，再把 `~/.config/amphionlive/config.json` 指向它：
-
-```json
-{"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765"}}
-```
-
 [源码安装指南](docs/get-started/from-source.md)包含各客户端的配置和验证步骤。
 
 </details>
 
-**2. 选择语音模型**：
+**2. 选择语音模型。** 插件默认使用 AmphionLive-1.0。
 
 | 方式 | 需要 | 指南 |
 | --- | --- | --- |
@@ -166,32 +160,19 @@ pnpm audio:package          # 为本机构建音频引擎
 | 私有 AmphionLive 服务 | 在私有服务的 **设置 → 账号 → API / SK** 中获取密钥和 WebSocket 地址。 | [在本机网页端连接](docs/get-started/hosts/web.md#connect-a-model) |
 | 云端 Realtime 模型（仅限智能体插件） | OpenAI 或 DashScope 的 API Key，或 ChatGPT 语音登录 | [语音前端](docs/user-guide/voice-frontends.md) |
 
-**3. 接入编程智能体（可选）**：如果你的智能体已经能回答文字提问，就可以直接用它接收语音委派的任务。AmphionLive 会沿用它当前的模型和账号。
-Claude Code 可以用你的 Claude 订阅或 Anthropic API key，Codex CLI 可以用你的 ChatGPT 套餐或 OpenAI API key。
-Pi 在 `/login` 中选择支持的订阅或填写服务商的 API key，DSH 在「设置 → 模型」中配置服务商。委派任务的用量计入所选套餐或 API 账户。
-只在浏览器里做语音问答可以跳过这一步。[各客户端的后端配置步骤](docs/get-started/install.md#configure-your-coding-agent)
+**3. 开始对话。**
 
-**4. 开始对话**，可使用编程智能体、浏览器或桌面端。
-
-| 集成方式 | 一次性设置（在仓库目录中） | 开始 / 结束语音 |
+| 集成方式 | 一次性设置 | 开始 / 结束语音 |
 | --- | --- | --- |
-| [浏览器](docs/get-started/hosts/web.md) | 无需设置 | 运行 `amphionlive`，在页面上开始对话 |
+| [浏览器](docs/get-started/hosts/web.md) | [连接语音模型](docs/get-started/hosts/web.md#connect-a-model) | 运行 `amphionlive`，点击「开始对话」或「结束」 |
 | [macOS 桌面端](docs/get-started/hosts/desktop.md) | 构建应用并[配置语音连接](docs/get-started/hosts/desktop.md#start-a-voice-session) | 点击「开始语音」，结束时点击「断开连接」 |
-| [Pi](docs/get-started/hosts/pi.md) | `./scripts/install.sh --host pi`，然后重启 Pi | `/live` 或 **Ctrl+Shift+L** |
-| [Claude Code](docs/get-started/hosts/claude-code.md) | `./scripts/install.sh --host claude`，然后启动 `claude` | `/live` |
-| [Codex CLI](docs/get-started/hosts/codex-cli.md) | `./scripts/install.sh --host codex`，然后运行 `amphionlive-codex doctor --test` 并信任它列出的 hooks | `$live` |
-| [DeepSeek Harness (DSH)](docs/get-started/hosts/dsh.md) | `./scripts/install.sh --host dsh`，然后完全退出并重新打开 DSH | 点击桌宠、麦克风按钮，或 `/live` |
+| [Pi](docs/get-started/hosts/pi.md) | [连接 Pi](docs/get-started/coding-agents.md#pi) | `/live` 或 **Ctrl+Shift+L** |
+| [Claude Code](docs/get-started/hosts/claude-code.md) | [连接 Claude Code](docs/get-started/coding-agents.md#claude-code) | `/live` |
+| [Codex CLI](docs/get-started/hosts/codex-cli.md) | [连接 Codex CLI 并检查 hooks](docs/get-started/coding-agents.md#codex-cli) | `$live` |
+| [DeepSeek Harness (DSH)](docs/get-started/hosts/dsh.md) | [连接 DSH](docs/get-started/coding-agents.md#dsh) | 点击桌宠、麦克风按钮，或 `/live` |
 
 > [!NOTE]
 > macOS 桌面端用于**语音控制研究预览**。如需用语音操控 Chrome，请参阅 [macOS 图文指南](docs/get-started/hosts/desktop.md)。
-
-在智能体里打开语音后直接说话：语音模型负责回答，真正的工作会作为任务交给同一对话里的智能体。插件默认使用 ChatGPT
-语音登录；要换成其他语音模型，可在安装时加 `--voice amphionlive-1`，或在 `/live setup`、`amphionlive` 页面（**本机配置**）
-中选择 AmphionLive-1.0。若第 1 步没有指定智能体，也可在该页面安装插件。各智能体的指南列出了全部命令和排障方法。
-
-```bash
-amphionlive                              # 在浏览器中打开本机配置（加 --no-open 只打印链接）
-```
 
 ## 模型
 
@@ -207,10 +188,6 @@ amphionlive                              # 在浏览器中打开本机配置（�
 - **AmphionLive-1.0** 的两项显存数值分别对应 BF16 和 NF4 Talker。我们在一张 80 GB A100 上记录了从启动服务到完成一次流式语音回复的显存峰值。两组都使用 BF16 Thinker，后一组将 Talker 的注意力层和 MLP 权重量化为 4-bit NF4。[9B FP8 的 22.83 GiB 峰值](docs/models/amphionlive1/sglang-omni.md#single-gpu-9b-fp8) 来自单独的 SGLang-Omni 单路通话测试。表中未列出原生服务的 FP16 或 FP8 数据。[按空闲显存选配置，含 FP8 选项](model_serving/README.md#choose-settings-for-your-gpu)
 - **Mac** 上的三个 AmphionLive-1.0 MLX 版本均默认使用 Kokoro 合成语音。表中为 24 GB M4 上短回复的 MLX 峰值内存。使用 9B 生成一段 84 秒的长回复时，整个进程的内存占用峰值约为 11.1 GiB。安装及离线下载步骤见 [Mac 快速上手](mac/README.md#quick-start)。
 - **AmphionLive-1.0 的四个尺寸**共用 [AmphionLive-1.0-Talker][talker-link]。编程插件通过 `amphionlive-1` 将任务委派给你的智能体。只想语音问答时，请使用[网页端](docs/get-started/hosts/web.md#run-it)。
-
-智能体插件也支持云端语音模型：OpenAI Realtime（WebRTC 或 WebSocket）和通义千问 Qwen Audio Realtime（DashScope）。Azure OpenAI
-Realtime 已实现，尚未经真实服务验证；其他兼容 Realtime 协议的服务需要先做兼容性验证。未配置语音时，插件默认通过 ChatGPT 语音登录使用
-`gpt-live-1-codex`。接入你自己的语音模型，见[接入模型](docs/models/README.md)和[语音前端](docs/user-guide/voice-frontends.md)。
 
 ## 架构
 

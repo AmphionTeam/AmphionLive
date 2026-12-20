@@ -50,7 +50,7 @@ tables (actions, `/live config` fields, `/live setup` rows) are pure data in
 | `@amphionlive/core`, `@amphionlive/recording/voice-log` | The first voice start |
 | `@amphionlive/provider-realtime` and `@amphionlive/provider-amphionlive1`, which registers the AmphionLive-1.0 frontends | The first voice start, or `/live status` or a `/live config` change with a frontend configured |
 | `@amphionlive/audio-io` | The first voice start or `/live devices`, unless the host injects `createAudioEngine` (Codex CLI does) |
-| `@amphionlive/provider-codex` | A voice start with no frontend configured: the ChatGPT voice login |
+| `@amphionlive/provider-codex` | A voice start with ChatGPT voice selected: the ChatGPT voice login |
 | The host's recorder | The start of a session recorded with `/live record on` (`HostShell.createRecorder`) |
 
 ## Actions

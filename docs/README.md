@@ -15,6 +15,7 @@ the same pull request.
 | [get-started/from-source.md](get-started/from-source.md) | Building from source for any host, with a prompt that lets a coding agent do the setup |
 | [get-started/mirrors.md](get-started/mirrors.md) | Package, toolchain, model, and GitHub mirrors for restricted networks |
 | [get-started/troubleshooting.md](get-started/troubleshooting.md) | Symptoms and fixes, and the diagnostic log |
+| [Connect your coding agent](get-started/coding-agents.md) | Connect Pi, Claude Code, Codex CLI or DSH and try a task |
 | [get-started/hosts/pi.md](get-started/hosts/pi.md) | Pi: install, commands, the status line, files, limitations |
 | [get-started/hosts/claude-code.md](get-started/hosts/claude-code.md) | Claude Code: the plugin, `/live`, the status line above the prompt, files, limitations |
 | [get-started/hosts/codex-cli.md](get-started/hosts/codex-cli.md) | Codex CLI: the plugin, its hooks and the `$live` skill, files, limitations |

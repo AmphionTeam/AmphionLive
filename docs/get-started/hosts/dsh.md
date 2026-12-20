@@ -26,18 +26,7 @@ https://github.com/user-attachments/assets/30846de2-55c7-4b0e-b183-b1f7554a24bd
 
 ## Start a voice session
 
-1. Choose a voice model, or use the default ChatGPT voice login
-   ([voice frontends](../../user-guide/voice-frontends.md)). You can switch and configure
-   voice models directly in **DSH Settings → AmphionLive**, in the pet/voice window's
-   **Voice model** panel, or with `/live model` and `/live config` — including hosted
-   AmphionLive-1.0 (get a free API key from the [live demo's](https://amphionlive.github.io/)
-   **API** tab and paste it in **DSH Settings → AmphionLive**), local AmphionLive-1.0, Qwen
-   Audio Realtime, and OpenAI or Azure Realtime. If you keep the default GPT Live (Codex) model, DSH has
-   no ChatGPT sign-in of its own: install the Codex CLI first if needed
-   (`npm install -g @openai/codex`) and sign in with file-backed storage, because
-   AmphionLive reads the Codex CLI login file, never the system keyring, and a DeepSeek
-   login does not replace it
-   ([Sign in for Claude Code, Codex CLI and DSH](../install.md#sign-in-for-claude-code-codex-cli-and-dsh)).
+1. AmphionLive-1.0 is the default. Use **Settings → AmphionLive** to [connect FourHz](../fourhz.md) or choose another voice model with `/live model`.
 2. Open a conversation. The pet appears on the desktop and a microphone button in the
    message box. Nothing listens until you start voice.
 3. Optional, while voice is off: pick devices with `/live devices` and a voice with
@@ -241,7 +230,7 @@ AmphionLive-1.0 it stays in DSH's prompt
 | Exports (internal) | `$DSH_HOME/amphionlive-exports/`, else `~/.dsh/amphionlive-exports/` | `AMPHIONLIVE_EXPORT_DIR` |
 | Pet position | `~/.dsh/amphionlive-desktop/position.json` | None |
 | Push-to-talk, typed input, recording and mode, after `/live remember on` | The `switches` section of your own config file, by default `~/.config/amphionlive/config.json`, shared with the other hosts | `AMPHIONLIVE_CONFIG` |
-| Devices, default ChatGPT voice choice, surface; the switches above while remember is off | In memory only (`frontend.voice` for a configured frontend is saved in `config.json`) | None |
+| Devices, ChatGPT voice choice, surface; the switches above while remember is off | In memory only (`frontend.voice` for a configured frontend is saved in `config.json`) | None |
 | Diagnostics | Not kept | `AMPHIONLIVE_LOG`, a file path |
 
 `AMPHIONLIVE_RECORD_DIR` and `AMPHIONLIVE_EXPORT_DIR` expand `~`, and a relative path is taken
@@ -265,7 +254,7 @@ start it, set it for your user in PowerShell, then quit DSH fully and start it a
   [browser client](web.md#run-it).
 - With push-to-talk on, the talk key starts voice.
 - **F8** does nothing while DSH is minimized or the pet or the voice window has focus.
-- Audio devices, the default ChatGPT voice choice, mute and `/live surface` are lost when
+- Audio devices, the ChatGPT voice choice, mute and `/live surface` are lost when
   DSH or the plugin restarts (`frontend.voice` for a configured frontend is saved in
   `config.json`), and so are push-to-talk, typed input, recording and the mode unless
   `/live remember on` keeps them.

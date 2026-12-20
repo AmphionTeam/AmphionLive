@@ -84,7 +84,7 @@ coding user's default frontend never switches to a service without an explicit s
                                     listCommands, runCommand
                B  RealtimeProvider, FrontendNotice, FrontendProtocol   frontend seam
                C  AudioEngine       WebRTC and raw PCM transports
- Frontends   ChatGPT voice login (default) | OpenAI, Azure, Qwen | AmphionLive-1.0 (lab)
+ Frontends   AmphionLive-1.0 (default) | ChatGPT voice login | OpenAI, Azure, Qwen
  Audio       Rust sidecar over stdio
  Surfaces    D DSH pet API v1 | E voice-session.mjs | F Codex CLI MCP tools
              W AmphionLive-1.0 frames (no version)

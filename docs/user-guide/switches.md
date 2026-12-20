@@ -151,7 +151,7 @@ at once.
 Codex CLI, until the session ends). The config file keeps its own `voice`, which
 `/live config voice` changes ([voice-frontends.md](voice-frontends.md)).
 
-- **ChatGPT voice login** (no `frontend` configured): a bare `/live voice` lists the nine
+- **ChatGPT voice login** (`frontend.provider: codex`): a bare `/live voice` lists the nine
   `gpt-live-1-codex` voices (arbor, breeze, cove, ember, juniper, maple, sol, spruce,
   vale; cove by default), and `/live voice <name>` picks one; either starts a new voice
   session with it, ending the running one or turning voice on. `/live config voice` is

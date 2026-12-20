@@ -135,7 +135,7 @@ is a desktop app: ask me to quit and reopen it and check its
 Plugins page, rather than operating its window.
 For DSH voice setup, let me know I can switch voice models in
 DSH Settings -> AmphionLive, the pet's Voice model menu, or
-/live model; if using the default ChatGPT voice login, check
+/live model; if using ChatGPT voice login, check
 whether the codex CLI is installed first (install @openai/codex
 if needed).
 Walk me through sign-in, hook approval, or microphone permissions
@@ -160,18 +160,11 @@ pnpm install && pnpm build
 pnpm audio:package          # builds the audio engine for this machine
 ```
 
-Then load the plugin into your agent as its guide says. To use AmphionLive-1.0, [start its server](model_serving/README.md#quick-start)
-and point `~/.config/amphionlive/config.json` at it:
-
-```json
-{"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765"}}
-```
-
 The [full install guide](docs/get-started/from-source.md) has per-host setup and verification steps.
 
 </details>
 
-**2. Choose a voice model.**
+**2. Choose a voice model.** The plugins default to AmphionLive-1.0.
 
 | Option | What you need | Guide |
 | --- | --- | --- |
@@ -181,35 +174,19 @@ The [full install guide](docs/get-started/from-source.md) has per-host setup and
 | A private AmphionLive server | Get the WebSocket address and key from **Settings → Account → API / SK** on your server. | [Connect in AmphionLive Web](docs/get-started/hosts/web.md#connect-a-model) |
 | A cloud realtime model (agent plugins only) | An OpenAI or DashScope API key, or the ChatGPT voice login | [Voice frontends](docs/user-guide/voice-frontends.md) |
 
-**3. Connect your coding agent (optional).** If your agent already answers typed questions, AmphionLive can
-delegate tasks to it using its current model and account. Claude Code can use your
-Claude subscription or an Anthropic API key, and Codex CLI can use your ChatGPT plan or an OpenAI API key.
-In Pi, choose a supported subscription or provider key with `/login`. In DSH, configure your provider under
-**Settings → Models**. Usage follows the plan or API account you select in the agent. For browser-only voice
-Q&A, skip this step. [Backend setup by host](docs/get-started/install.md#configure-your-coding-agent)
+**3. Start talking.**
 
-**4. Start talking** in your coding agent, browser or desktop app.
-
-| Integration | Set up once (in the checkout) | Start and stop voice |
+| Integration | Set up once | Start and stop voice |
 | --- | --- | --- |
-| [Web](docs/get-started/hosts/web.md) | none | `amphionlive`, then start a conversation on the page |
+| [Web](docs/get-started/hosts/web.md) | [Connect a model](docs/get-started/hosts/web.md#connect-a-model) | `amphionlive` → **Start conversation** → **End** |
 | [Desktop for macOS](docs/get-started/hosts/desktop.md) | Build the app and [configure a voice connection](docs/get-started/hosts/desktop.md#start-a-voice-session) | **Start voice**, then **Disconnect** |
-| [Pi](docs/get-started/hosts/pi.md) | `./scripts/install.sh --host pi`, then restart Pi | `/live` or **Ctrl+Shift+L** |
-| [Claude Code](docs/get-started/hosts/claude-code.md) | `./scripts/install.sh --host claude`, then start `claude` | `/live` |
-| [Codex CLI](docs/get-started/hosts/codex-cli.md) | `./scripts/install.sh --host codex`, then `amphionlive-codex doctor --test` and trust the hooks it lists | `$live` |
-| [DeepSeek Harness (DSH)](docs/get-started/hosts/dsh.md) | `./scripts/install.sh --host dsh`, then quit and reopen DSH | click the pet, the microphone button, or `/live` |
+| [Pi](docs/get-started/hosts/pi.md) | [Connect Pi](docs/get-started/coding-agents.md#pi) | `/live` or **Ctrl+Shift+L** |
+| [Claude Code](docs/get-started/hosts/claude-code.md) | [Connect Claude Code](docs/get-started/coding-agents.md#claude-code) | `/live` |
+| [Codex CLI](docs/get-started/hosts/codex-cli.md) | [Connect Codex CLI and review hooks](docs/get-started/coding-agents.md#codex-cli) | `$live` |
+| [DeepSeek Harness (DSH)](docs/get-started/hosts/dsh.md) | [Connect DSH](docs/get-started/coding-agents.md#dsh) | click the pet, the microphone button, or `/live` |
 
 > [!NOTE]
 > Desktop for macOS is part of the **Voice Control research preview**. To control Chrome by voice, follow the [illustrated macOS guide](docs/get-started/hosts/desktop.md).
-
-In an agent, speak once voice is on: the voice model answers, and real work becomes a task for that agent in the same
-conversation. The plugins use the ChatGPT voice login until you choose another voice model: add `--voice amphionlive-1` when
-installing, or pick AmphionLive-1.0 in `/live setup` or on the `amphionlive` page (**Local setup**), which also sets up
-the plugins if you skipped step 1's host option. Each agent's guide lists its commands and troubleshooting.
-
-```bash
-amphionlive                              # opens Local setup in your browser (--no-open only prints the links)
-```
 
 ## Models
 
@@ -220,11 +197,6 @@ amphionlive                              # opens Local setup in your browser (--
 | [AmphionLive-1.0-4B][model-4b] | [Open in Colab](https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_) | Qwen3-4B | 19.9 / 18.0 GiB | [MLX 4-bit][mlx-4b], about 4.4 GiB | Close to 9B in conversation, lighter |
 | [AmphionLive-1.0-1.7B][model-1.7b] | [Open in Colab](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B) | Qwen3-1.7B | 15.2 / 13.3 GiB | [MLX 4-bit][mlx-1.7b], about 3.2 GiB | Voice chat on small GPUs and Macs |
 | [AmphionLive-1.0-0.6B][model-0.6b] | [Open in Colab](https://colab.research.google.com/drive/1Ctn2kKpNwNw8SevvAV_IpPmnAfleW3Nd) | Qwen3-0.6B | Unverified | GPU only | Scaling and ablation research |
-
-The agent plugins also work with cloud voice models: OpenAI Realtime (WebRTC or WebSocket) and Qwen Audio Realtime
-(DashScope). Azure OpenAI Realtime is implemented but not yet validated live, and other Realtime-compatible services
-need a compatibility check. With no voice config, the plugins use `gpt-live-1-codex` through the ChatGPT voice login. To
-add your own speech model, see [adding a model](docs/models/README.md) and [voice frontends](docs/user-guide/voice-frontends.md).
 
 ## Architecture
 
