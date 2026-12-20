@@ -154,7 +154,7 @@ was is kept in `~/AmphionLive/.reset/` (the last five).
 
 ## Use the free FourHz API
 
-[Get a free key and make your first call](../fourhz.md). No GPU or model download is required.
+[Ask your agent or fill in the Web settings](../fourhz.md).
 
 ## Use a hosted front end from your own computer
 
