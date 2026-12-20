@@ -4,9 +4,8 @@ Status: Proposed (2026-11-04; updated 2026-11-05 and 2026-11-06)
 
 How one core serves both product lines, Voice Coding and Harness as a Service (HaaS): the
 seams and surfaces to label and version, a first local voice API, the hosted service's
-boundary, interim rules for contributors, and a phased plan. For the project lead,
-maintainers and reviewers; it builds on [vision.md](../project/vision.md), and the code as
-built is in [overview.md](../architecture/overview.md), [hosts.md](../architecture/hosts.md)
+boundary, interim rules for contributors, and a phased plan. For the implementation, see
+[overview.md](../architecture/overview.md), [hosts.md](../architecture/hosts.md)
 and [frontends.md](../architecture/frontends.md). Code references are to `main` at
 `ece5bf7` unless a branch is named. Model names and frontend paths follow the current release.
 
@@ -24,8 +23,7 @@ branches without changing the orchestration model:
   agent (PR #64, branch `feat/remote-delegation`).
 
 The separate Amphion distribution carries its own gateway, executor and
-extension points. It is developed apart from `main` and does not merge back
-([decision log](../project/decisions.md#2026-11-06-the-amphion-distribution-is-developed-apart-from-main)),
+extension points. It is developed apart from `main` and does not merge back,
 so this design does not plan for it.
 
 PR #67 also proposes an open voice API that lets other plugins and scripts speak and
@@ -53,8 +51,7 @@ Concrete defects in `main` that this design addresses:
 
 ### Positioning
 
-Voice Coding and HaaS are built and shipped together, from one core
-([vision.md](../project/vision.md#how-the-two-lines-relate)). Voice Coding is the flagship
+Voice Coding and HaaS are built and shipped together, from one core. Voice Coding is the flagship
 harness: the hardest one to drive by voice, and the source of the sessions AmphionLive-1.0 trains
 on. HaaS is built from three things AmphionLive already has, each behind a clear boundary:
 
@@ -87,7 +84,7 @@ coding user's default frontend never switches to a service without an explicit s
                                     listCommands, runCommand
                B  RealtimeProvider, FrontendNotice, FrontendProtocol   frontend seam
                C  AudioEngine       WebRTC and raw PCM transports
- Frontends   ChatGPT voice login (default) | OpenAI, Azure, Qwen | AmphionLive-1.0 (lab)
+ Frontends   AmphionLive-1.0 (default) | ChatGPT voice login | OpenAI, Azure, Qwen
  Audio       Rust sidecar over stdio
  Surfaces    D DSH pet API v1 | E voice-session.mjs | F Codex CLI MCP tools
              W AmphionLive-1.0 frames (no version)
@@ -174,7 +171,7 @@ and a `amphionlive say` command line on it, come in v1.1, after consent is teste
 
 | Left out | Why |
 | --- | --- |
-| `verbatim` speech and `ask` (a lease on the user's next answer) | Not in AmphionLive-1.0's training data; AmphionLive wires up only `delegate` and `memory` ([decision log](../project/decisions.md)) |
+| `verbatim` speech and `ask` (a lease on the user's next answer) | Not in AmphionLive-1.0's training data; AmphionLive wires up only `delegate` and `memory` |
 | Arbitration across many callers | One queue, each item labeled by its caller, is enough while only the hosting agent calls by default |
 | Answering native approval dialogs by voice | Claude Code and Codex CLI keep their own dialogs |
 | Any network exposure | The voice API controls the user's own session on their machine |
@@ -314,8 +311,7 @@ Only the project lead can answer these.
    session ask for before it records, and who sets retention?
 4. The Amphion distribution stays separate (settled 2026-11-06). Do the generic fixes on
    `community/next`, the branch it grew from, come to `main`? Will `main` become public?
-5. Is the cloud default `gpt-live-1-codex` a lasting commitment for coding users, given that
-   its endpoint is private and its usage counts against the user's ChatGPT account?
+5. Resolved. The plugins default to AmphionLive-1.0. Users can opt in to ChatGPT voice.
 6. Will AmphionLive-1.0 be trained on delegation outside coding, or on `say` and `ask` semantics?
    Phase 5 and a voice API v2 depend on it.
 7. Carried over from #67: where per-caller consent is stored (user config, session or
@@ -332,7 +328,7 @@ runs in parallel with Phases 1 to 3 and is owned by the gateway's owners.
 
 | Phase | Goal | Deliverables | Exit |
 | --- | --- | --- | --- |
-| 0. Documents and labels | Shared understanding | [vision.md](../project/vision.md); the surfaces table in [architecture/overview.md](../architecture/overview.md#surfaces-and-stability); the decision rules in [contributing/code-review.md](../contributing/code-review.md); docs that name four hosts | The docs name four hosts, and the review checklist includes rules 6 and 8 |
+| 0. Documents and labels | Shared understanding | The surfaces table in [architecture/overview.md](../architecture/overview.md#surfaces-and-stability); the decision rules in [contributing/code-review.md](../contributing/code-review.md); docs that name four hosts | The docs name four hosts, and the review checklist includes rules 6 and 8 |
 | 1. Shared debt both lines need | One implementation of each shared behavior | One `say` in the controller; one `VOICE_AGENT_GUIDANCE`; `getCodexCredential` moved into the frontend factory; `listCommands` and `runCommand` optional | A search finds one definition of each; contract tests cover `say` on every host that offers it; `packages/testkit/src/fake-harness.ts` implements neither `getCodexCredential` nor the slash-command methods; `pnpm bench:host-startup` shows no regression |
 | 2. Voice API v1, local | Let a third party use voice safely | `events({since})`; Codex CLI `listen` rebuilt on it; the per-caller consent registry; `say` results | Two concurrent readers see identical events; an unconsented caller gets `unavailable`; tests show no primitive opens the microphone |
 | 3. Version W with the AmphionLive-1.0 server's owners | A stable wire for HaaS | Version and `recording` fields; a JSON fixture shared with the server; an unknown-major-version error | Changing a frame on either side fails a test on both sides |

@@ -48,9 +48,7 @@ Usage: ./scripts/install.sh [options]
   --host <name>    Host to set up; repeat it or list several: pi, claude, codex, dsh, web.
                    Without --host you are asked. web (the browser client and the local
                    settings page) needs no host setup and is always available.
-  --voice <model>  Voice model to prepare: codex (gpt-live-1-codex, the default; needs a
-                   ChatGPT login) or amphionlive-1 (AmphionLive-1.0 on your own GPU node).
-                   Without it you are asked when a terminal is attached.
+  --voice <model>  amphionlive-1 (default) or codex (ChatGPT login).
   --mirror cn      Use mainland China mirrors for this run only (npm, Electron, Rust).
                    Your global npm, pnpm and Cargo configuration is not changed.
   --dry-run        Print what would run and change; change nothing.
@@ -248,11 +246,8 @@ What runs where:
                    typed questions, reuse that setup. For subscription and API key options
                    by host, see docs/get-started/install.md (Configure your coding agent).
                    Browser-only voice Q&A can skip this.
-  Remote, cloud    gpt-live-1-codex, the default voice model: OpenAI's service, signed in with
-                   the ChatGPT account you use for Codex. No GPU needed.
-  Remote, your GPU amphionlive-1 runs on a Linux server with one NVIDIA GPU, reached over SSH.
-                   Choose the checkpoint and precision for your free VRAM in model_serving/README.md
-                   (Choose settings for your GPU). Follow that guide on the GPU server.
+  Voice model      AmphionLive-1.0 (default). Connect your server or use the free FourHz API
+                   (docs/get-started/fourhz.md). Choose --voice codex for ChatGPT voice.
 EOF
 
 if [[ ${#HOSTS[@]} -eq 0 ]]; then
@@ -285,19 +280,12 @@ NEEDS_AGENT_HOST=false
 for h in pi claude codex dsh; do selected "$h" && NEEDS_AGENT_HOST=true; done
 
 if [[ -z "$VOICE" ]]; then
+  VOICE=amphionlive-1
   if $NEEDS_AGENT_HOST && have_tty && ! $YES; then
-    cat <<'EOF'
-
-Which voice model will you talk to? (switch any time later with /live config)
-  1) gpt-live-1-codex  remote, OpenAI; needs the ChatGPT login you use for Codex (default)
-  2) amphionlive-1     remote, your own GPU node running model_serving/ (SSH tunnel)
-EOF
+    say "  1) AmphionLive-1.0 (default)"
+    say "  2) GPT Live (ChatGPT login)"
     ask_line "Voice model [1]: "
-    case "$REPLY" in 2 | amphionlive-1) VOICE=amphionlive-1 ;; *) VOICE=codex ;; esac
-  elif $NEEDS_AGENT_HOST; then
-    VOICE=codex
-  else
-    VOICE=amphionlive-1 # the browser client talks to AmphionLive-1.0 only
+    case "$REPLY" in 2 | codex) VOICE=codex ;; esac
   fi
 fi
 
@@ -1090,50 +1078,27 @@ if [[ "$VOICE" == codex ]]; then
     fi
   fi
 else
-  say "  amphionlive-1 (remote, your GPU node): the model server is set up on that node, not here."
+  say "  AmphionLive-1.0 uses ws://127.0.0.1:8765 unless you saved another connection."
+  todo "Connect your model in AmphionLive Web or use the free FourHz API (docs/get-started/fourhz.md)."
+fi
+if $NEEDS_AGENT_HOST && [[ "$VOICE" == codex ]]; then
+  # Missing frontend means AmphionLive. Persist a deliberate ChatGPT choice.
   CONFIG="$(node --input-type=module -e '
     import {pathToFileURL} from "node:url";
     const config = await import(pathToFileURL(process.argv[1]).href);
     console.log(config.explicitConfigPath() ?? config.userSettingsFile("config.json"));
   ' "$REPO/harness/core/src/local-config.mjs")"
-  current_provider=""
-  if [[ -f "$CONFIG" ]]; then
-    current_provider="$(node -p 'const f = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).frontend; f ? (f.provider || f.protocol || "openai-realtime") : ""' "$CONFIG" 2>/dev/null || echo '?')"
+  if [[ -f "$CONFIG" ]] && node -e 'process.exit(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).frontend ? 0 : 1)' "$CONFIG"; then
+    skip "Keep the voice frontend already saved in $CONFIG. Switch models in AmphionLive Web."
+  elif confirm "Save ChatGPT voice in $CONFIG?"; then
+    run node -e '
+      const fs = require("node:fs"), file = process.argv[1];
+      const config = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
+      config.frontend = {provider: "codex"};
+      fs.mkdirSync(require("node:path").dirname(file), {recursive: true});
+      fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n", {mode: 0o600});
+    ' "$CONFIG"
   fi
-  if $NEEDS_AGENT_HOST; then
-    if [[ "$current_provider" == amphionlive-1* ]]; then
-      ok "$CONFIG already selects $current_provider"
-      skip "voice frontend config (already amphionlive-1)"
-    elif [[ -n "$current_provider" ]]; then
-      warn "$CONFIG already selects frontend '$current_provider'; left as is"
-      todo "To talk to amphionlive-1, set frontend.provider to amphionlive-1 with /live config (docs/user-guide/voice-frontends.md)"
-    else
-      say "  Would set in $CONFIG (other settings kept):"
-      say '    "frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765", "voice": "serena"}'
-      if confirm "Write this frontend section to your AmphionLive config?"; then
-        if $DRY_RUN; then
-          printf '    %s[dry-run]%s merge the frontend section into %s\n' "$DIM" "$RESET" "$CONFIG"
-        else
-          mkdir -p "$(dirname "$CONFIG")"
-          [[ -f "$CONFIG" ]] && cp "$CONFIG" "$CONFIG.bak-$(date +%Y%m%d%H%M%S)"
-          node -e '
-            const fs = require("fs");
-            const file = process.argv[1];
-            const m = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
-            m.frontend = {provider: "amphionlive-1", websocketUrl: "ws://127.0.0.1:8765", voice: "serena"};
-            fs.writeFileSync(file, JSON.stringify(m, null, 2) + "\n", {mode: 0o600});
-          ' "$CONFIG"
-        fi
-        done_ "Selected amphionlive-1 in $CONFIG (ws://127.0.0.1:8765)"
-      else
-        todo "Select amphionlive-1: /live config, or the frontend section in docs/user-guide/voice-frontends.md"
-      fi
-    fi
-  fi
-fi
-# The browser client talks to AmphionLive-1.0 only, whatever the agent hosts use.
-if [[ "$VOICE" != codex ]] || selected web; then
-  todo "GPU node: start the AmphionLive-1.0 server (model_serving/README.md; HF_ENDPOINT and pip mirrors in docs/get-started/mirrors.md), then keep a tunnel open: ssh -N -L 8765:127.0.0.1:8765 <user>@<gpu node>"
 fi
 if $NEEDS_AGENT_HOST; then
   todo "First voice session: use headphones, start voice in your host and say \"What files are in this folder?\" (docs/get-started/install.md#6-first-voice-session)"

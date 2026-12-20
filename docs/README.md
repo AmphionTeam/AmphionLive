@@ -10,23 +10,24 @@ the same pull request.
 
 | Read | For |
 | --- | --- |
+| [Free FourHz API](get-started/fourhz.md) | Set up FourHz with your agent or in AmphionLive Web |
 | [get-started/install.md](get-started/install.md) | Installing published packages for Pi, Claude Code, Codex CLI and DSH, signing in, checking audio, updating, removing |
 | [get-started/from-source.md](get-started/from-source.md) | Building from source for any host, with a prompt that lets a coding agent do the setup |
 | [get-started/mirrors.md](get-started/mirrors.md) | Package, toolchain, model, and GitHub mirrors for restricted networks |
 | [get-started/troubleshooting.md](get-started/troubleshooting.md) | Symptoms and fixes, and the diagnostic log |
+| [Connect your coding agent](get-started/coding-agents.md) | Connect Pi, Claude Code, Codex CLI or DSH and try a task |
 | [get-started/hosts/pi.md](get-started/hosts/pi.md) | Pi: install, commands, the status line, files, limitations |
 | [get-started/hosts/claude-code.md](get-started/hosts/claude-code.md) | Claude Code: the plugin, `/live`, the status line above the prompt, files, limitations |
 | [get-started/hosts/codex-cli.md](get-started/hosts/codex-cli.md) | Codex CLI: the plugin, its hooks and the `$live` skill, files, limitations |
 | [get-started/hosts/dsh.md](get-started/hosts/dsh.md) | DSH: the desktop pet and voice window, push-to-talk, files, limitations |
-| [get-started/hosts/web.md](get-started/hosts/web.md) | Browser Q&A, Local setup, Scenes, and local delegation to Pi, Codex CLI, or DSH |
-| [get-started/hosts/desktop.md](get-started/hosts/desktop.md) | Desktop for macOS, Web controls, offline practice, app permissions and voice commands |
+| [get-started/hosts/web.md](get-started/hosts/web.md) | Open the local Web client, connect a voice model, and make your first call |
+| [get-started/hosts/desktop.md](get-started/hosts/desktop.md) | Desktop for macOS, Web controls, app permissions and voice commands |
 | [user-guide/voice.md](user-guide/voice.md) | Talking to AmphionLive: delegation, steering, stopping, approvals, progress notes, barge-in, typed input, memories, privacy and cost |
 | [user-guide/switches.md](user-guide/switches.md) | Push-to-talk, draft mode, agent notices and every other switch, with per-host differences |
 | [user-guide/features.md](user-guide/features.md) | What each host supports, feature by feature |
 | [user-guide/voice-frontends.md](user-guide/voice-frontends.md) | Choosing the voice model: ChatGPT voice login, OpenAI, Azure OpenAI, Qwen, AmphionLive-1.0 |
 | [models/README.md](models/README.md) | The voice models side by side: AmphionLive-1.0 and the open realtime APIs, adding a model |
 | [reference/configuration.md](reference/configuration.md) | Config files and lookup order, every key, variable and default, and where each host stores data |
-| [glossary.md](glossary.md) | Every term these docs use, with its name in the code |
 
 ## Serve AmphionLive-1.0
 
@@ -39,7 +40,6 @@ the same pull request.
 | [models/amphionlive1/sglang-omni.md](models/amphionlive1/sglang-omni.md) | Serving AmphionLive-1.0 on SGLang-Omni (9B, 4B, 1.7B) |
 | [models/amphionlive1/long-session.md](models/amphionlive1/long-session.md) | Calls longer than the context: captions and continuation |
 | [models/amphionlive1/conversation-runtime.md](models/amphionlive1/conversation-runtime.md) | Server-side conversation handling |
-| [lab/amphionlive_sglang_omni_report.md](lab/amphionlive_sglang_omni_report.md) | (internal) SGLang-Omni accuracy parity, real-time wall-clock latency, and ablations |
 
 ## Build on AmphionLive
 
@@ -70,12 +70,10 @@ the same pull request.
 | [contributing/docs-style.md](contributing/docs-style.md) | How docs are written, where a doc goes, when to update docs |
 | [contributing/releasing.md](contributing/releasing.md) | The published packages, the package check, publishing |
 
-## Project and design
+## Design
 
 | Read | For |
 | --- | --- |
-| [project/vision.md](project/vision.md) | What the harness is, its two product lines (Voice Coding and HaaS), what it will not do, its direction |
-| [project/decisions.md](project/decisions.md) | The dated decision log: what was decided, why, and the evidence |
 | [design/README.md](design/README.md) | When a change needs a design doc, the template, statuses, the index |
 | [design/interface-language.md](design/interface-language.md) | Interface language rules and localization coverage across hosts |
 | [design/voice-platform.md](design/voice-platform.md) | Proposed: one core for Voice Coding and HaaS, a local voice API, the hosted-service boundary |

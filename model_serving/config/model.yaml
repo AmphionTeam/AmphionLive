@@ -1,19 +1,16 @@
 # Base model paths and architecture defaults for native AmphionLive serving.
-# The three paths are Hugging Face downloads (README: Base models); point them at your copies. A relative path is
-# read from model_serving/, where the scripts start the server, so the default layout is model_serving/weights/<name>.
+# Paths are relative to model_serving/. Merged releases include their own Thinker.
 mimo_path: weights/MiMo-V2.6-Distill-Qwen-9B
   # huggingface.co/XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B (the Thinker; the checkpoint's lm.pt replaces its weights)
 encoder_path: weights/nemotron-3.5-asr-streaming-0.6b/nemotron-3.5-asr-streaming-0.6b.nemo
   # huggingface.co/nvidia/nemotron-3.5-asr-streaming-0.6b, the .nemo file (frozen user-audio encoder)
-dots_path: weights/dots.tts-soar
-  # huggingface.co/dots-studio/dots.tts-soar (the talker; the checkpoint's dots_core.pt replaces its weights)
+dots_path: weights/amphionlive-1.0-talker
 
 # Architecture: must match the checkpoint.
 encoder_prime_frames: 76
 att_context_size: [56, 1]      # Nemotron chunked attention: 56 frames back, 1 ahead (160 ms chunks)
 fusion_dim: 1024
 fusion_window_frames: 38       # the user-channel fusion window (38 x 80 ms)
-thinker_hidden_size: 4096
 
 # Fallback run settings for native checkpoints without a train_config.yaml in or beside the checkpoint directory.
 # To match the training run, supply its train_config.yaml or pass the corresponding server flags.

@@ -52,7 +52,7 @@ import {basename, delimiter, dirname, extname, isAbsolute, join, resolve} from '
 import {fileURLToPath} from 'node:url';
 import {AsyncLocalStorage} from 'node:async_hooks';
 import {
-  amphionLiveEnv, amphionLiveEnvNames, canonicalEnvName,
+  DEFAULT_VOICE_FRONTEND, amphionLiveEnv, amphionLiveEnvNames, canonicalEnvName,
   configDirectories, explicitConfigPath, userSettingsFile,
 } from '../../core/src/local-config.mjs';
 import {matchLanguage, messages} from './i18n.js';
@@ -370,16 +370,22 @@ export function createControl(options) {
     return {env: name, set, needed: Boolean(frontend) && !KEYLESS.includes(frontend.provider ?? '')};
   }
 
+  // The Web control API uses null for the ChatGPT login card.
+  function hostFrontend(config) {
+    return config.frontend?.provider === 'codex' ? null : config.frontend ?? DEFAULT_VOICE_FRONTEND;
+  }
+
   async function configView() {
     const lib = await sharedConfig();
     const {exists, config, invalid} = await readConfig();
-    const frontend = config.frontend
-      ? Object.fromEntries(Object.entries(config.frontend).map(([k, v]) =>
+    const active = hostFrontend(config);
+    const frontend = active
+      ? Object.fromEntries(Object.entries(active).map(([k, v]) =>
         [k, k === 'websocketUrl' || k === 'baseUrl' ? maskUrl(v) : v]))
       : null;
     const codexLogin = await stat(join(env.CODEX_HOME || join(home, '.codex'), 'auth.json')).then(() => true, () => false);
     return {ok: true, path: configPath, exists, editable: Boolean(lib) && !invalid, built: Boolean(lib),
-      ...(invalid ? {invalid} : {}), frontend, apiKey: await keyState(config.frontend), language: config.language ?? 'auto',
+      ...(invalid ? {invalid} : {}), frontend, apiKey: await keyState(active), language: config.language ?? 'auto',
       codexLogin, other: Object.keys(config).filter(key => key !== 'frontend' && key !== 'language')};
   }
 
@@ -511,8 +517,8 @@ export function createControl(options) {
     const browserConnection = (await readJson(webModelPath))?.browserConnection === true;
     await writeWebModel(url, browserConnection ? apiKey : undefined);
     const {config, invalid} = await readConfig();
-    if (!invalid && KEYLESS.includes(config.frontend?.provider ?? ''))
-      await writeConfigFile({...config, frontend: {...config.frontend, websocketUrl: url, apiKeyEnv: AMPHIONLIVE_KEY_ENV}});
+    if (!invalid && KEYLESS.includes(hostFrontend(config)?.provider ?? ''))
+      await writeConfigFile({...config, frontend: {...hostFrontend(config), websocketUrl: url, apiKeyEnv: AMPHIONLIVE_KEY_ENV}});
     return {ok: true, model: {url: maskUrl(url), key: Boolean(await envValue(AMPHIONLIVE_KEY_ENV))}};
   }
 
@@ -520,7 +526,7 @@ export function createControl(options) {
    * POST /control/frontend: the voice front end the terminal hosts use. amphionlive: the page's own server, delegating
    * (a coding host always does; voice Q&A is this page's), with the hosts' voice and prompt language ('' for the
    * server's); openai: OpenAI Realtime (baseUrl, model, voice; its key in AMPHIONLIVE_REALTIME_API_KEY); chatgpt: ChatGPT
-   * voice with the Codex CLI sign-in, which is what the hosts use with no frontend section. The page keeps AmphionLive
+   * voice with the Codex CLI sign-in. The page keeps AmphionLive
    * either way, and a setting left out keeps its saved value.
    */
   async function useFrontend(body) {
@@ -557,7 +563,7 @@ export function createControl(options) {
       if (!apiKey && !(await envValue('AMPHIONLIVE_REALTIME_API_KEY')))
         throw new ControlError(400, 'key_required', t('api.openaiKeyRequired'));
       next.frontend = frontend;
-    } else delete next.frontend;
+    } else next.frontend = {provider: 'codex'};
     try {
       lib.validateAmphionLiveConfig(next);
       if (next.frontend) lib.resolveFrontendConfig(next, {}, {}, false);
@@ -578,7 +584,7 @@ export function createControl(options) {
       throw new ControlError(409, 'invalid_existing', t('api.invalidExisting', {reason: current.invalid}));
     if (body === null || typeof body !== 'object' || Array.isArray(body)) throw new ControlError(400, 'bad_body', t('api.badBody'));
     const next = {...current.config};
-    if (body.frontend === null) delete next.frontend;
+    if (body.frontend === null) next.frontend = {provider: 'codex'};
     else if (body.frontend !== undefined) {
       if (typeof body.frontend !== 'object' || Array.isArray(body.frontend)) throw new ControlError(400, 'bad_body', t('api.frontendObject'));
       const saved = current.config.frontend ?? {};
@@ -647,7 +653,7 @@ export function createControl(options) {
 
   async function models() {
     const {config} = await readConfig();
-    const frontend = config.frontend;
+    const frontend = hostFrontend(config);
     const targets = [];
     const page = options.pageModel ? await options.pageModel()
       : options.modelUrl ? {url: options.modelUrl, source: 'serve.mjs --model'} : undefined;
@@ -882,7 +888,7 @@ export function createControl(options) {
   /** The voice model every host reads (the shared frontend), as one line. */
   async function voiceLine() {
     const {config} = await readConfig();
-    const frontend = config.frontend;
+    const frontend = hostFrontend(config);
     if (!frontend) return t('api.voiceChatgpt');
     const where = frontend.websocketUrl ?? frontend.baseUrl;
     return [frontend.provider ?? 'openai-realtime', frontend.model, where ? maskUrl(where) : null].filter(Boolean).join(' · ');
@@ -1152,7 +1158,7 @@ export function createControl(options) {
   async function codexVoiceSetup() {
     const {config, invalid} = await readConfig();
     if (invalid) return {state: 'settings'};
-    const frontend = config.frontend;
+    const frontend = hostFrontend(config);
     if (!frontend) {
       const login = join(env.CODEX_HOME || join(home, '.codex'), 'auth.json');
       return {state: await stat(login).then(() => 'firstCall', () => 'voiceLogin')};

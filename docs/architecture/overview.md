@@ -7,12 +7,10 @@ This page focuses on the plugins for Pi, Claude Code, Codex CLI and DSH, where
 core's `Orchestrator` couples one voice session to one host. Desktop has a
 [Swift session and local action providers](desktop.md#components-and-alternatives).
 
-Read [vision.md](../project/vision.md) first (what AmphionLive is and will not do; product
-versus lab), then this page, then [voice-interaction.md](voice-interaction.md), the core of
-the product, then the page of the layer you change. Before the first pull request, read
+Next, read [voice-interaction.md](voice-interaction.md) and the page for the layer you change.
+Before the first pull request, read
 [development.md](../contributing/development.md), [testing.md](../contributing/testing.md)
-and [code-review.md](../contributing/code-review.md). The [glossary](../glossary.md)
-defines the terms, and the proposed direction is in
+and [code-review.md](../contributing/code-review.md). For the proposed direction, see
 [voice-platform.md](../design/voice-platform.md).
 
 ## System overview
@@ -49,7 +47,7 @@ plugins and the three sidecar packages are published, with the workspace package
 | --- | --- | --- | --- |
 | `@amphionlive/core` | `harness/core` | The contracts (`src/types.ts`), the `Orchestrator`, `startLiveSession`, the cloud models' prompt and notice wording, `TaskReporter`, the Codex CLI login reader, account sign-in (`account.ts`), the saved-memories file. No runtime dependencies | Pure subpaths (`task-reporter`, `cloud-notices`, `user-input`, `host-support`, `codex-auth`, `locale`, `voice-delegation`, `local-config`) may load with the host plugin; the root on the first voice start, except in DSH, whose plugin loads it at startup |
 | `@amphionlive/controller` | `harness/controller` | `/live` for Pi, Claude Code and Codex CLI | With the Pi extension, the Claude Code host process and the Codex CLI MCP server. DSH imports only its transport factories and diagnostic log |
-| `@amphionlive/provider-codex` | `harness/provider/codex` | `CodexLiveProvider`, the ChatGPT voice login: `gpt-live-1-codex` over WebRTC | The first voice start with no frontend configured |
+| `@amphionlive/provider-codex` | `harness/provider/codex` | `CodexLiveProvider`, the ChatGPT voice login: `gpt-live-1-codex` over WebRTC | The first voice start with ChatGPT voice selected |
 | `@amphionlive/provider-realtime` | `harness/provider/realtime` | The config file (`/config` subpath), the frontend registry and `selectFrontend`, `OpenAIRealtimeProvider` for OpenAI, Azure OpenAI and Qwen | `/config` with the host plugin; the root on the first voice start, `/live status` or a `/live config` change |
 | `@amphionlive/audio-io` | `harness/audio-io` | `SidecarAudioEngine`, the TypeScript client of the sidecar `amphionlive-voice` (`crate/`) | The first voice start or `/live devices`; the Codex CLI MCP server imports the client at launch. The sidecar spawns on the client's first request |
 | `@amphionteam/amphionlive-voice-linux-x64`, `darwin-arm64`, `win32-x64` | `harness/audio-io/npm/*` | The prebuilt sidecar binary for one platform | Installed as optional dependencies; resolved when the sidecar spawns |
@@ -172,8 +170,7 @@ The host versions last verified are in each host's guide under
    lists the copies that remain.
 
 Prior art: Codex CLI's `realtime_conversation.rs`, `pi-live-codex` and
-`@howaboua/pi-gippity-control`. The dated reasons are in
-[decisions.md](../project/decisions.md).
+`@howaboua/pi-gippity-control`.
 
 ## State machine
 
@@ -230,7 +227,7 @@ session ends at the first audio failure instead. The invariants to keep are in
 - **The Claude Code host runs only when voice is wanted**
   ([hosts.md](hosts.md#host-lifecycle)).
 - **The Codex CLI package has no `plugin.json` at its root**, which would hide the hooks
-  from Codex CLI ([decisions.md](../project/decisions.md#2026-11-04-the-codex-cli-plugin-carries-only-its-codex-manifest)).
+  from Codex CLI.
 - **Packages ship what `files` lists, never sources.** The shared packages list only `dist`;
   the adapters add their plugin folders (`plugin` for Claude Code and Codex CLI; `lib`,
   `assets`, `desktop` and `cordis.patch.yml` for DSH), the platform packages declare the

@@ -1,7 +1,6 @@
 # Voice frontends
 
-Talk through a voice model other than the default ChatGPT voice login, check which one is
-active, and switch back.
+AmphionLive-1.0 is the default. [Connect your model](../get-started/hosts/web.md#connect-a-model) or [use the free FourHz API](../get-started/fourhz.md).
 
 Every key and variable named here is defined, with its default, in
 [configuration.md](../reference/configuration.md). Installing is in
@@ -16,11 +15,11 @@ applies to the next session without restarting the host.
 
 | Voice model | `frontend` section | Transport | Credential |
 | --- | --- | --- | --- |
-| `gpt-live-1-codex`, the default | none | WebRTC | The ChatGPT account you use for Codex (ChatGPT voice login) |
+| `gpt-live-1-codex`, optional | `provider` `codex` | WebRTC | The ChatGPT account you use for Codex (ChatGPT voice login) |
 | OpenAI Realtime (`gpt-realtime-2.1-mini` unless you name another) | `provider` `openai-realtime`, `protocol` `openai-realtime` | WebRTC, or raw PCM over WebSocket | API key |
 | Azure OpenAI Realtime | `protocol` `azure-openai-realtime` | WebRTC, or raw PCM over WebSocket | API key, usually in an `api-key` header |
 | Qwen Audio Realtime (DashScope) | `protocol` `qwen-audio-realtime` | Raw PCM over WebSocket: 16 kHz up, 24 kHz down | API key |
-| AmphionLive-1.0 | `provider` `amphionlive-1` | Its own raw PCM WebSocket: 16 kHz up, 48 kHz down | None |
+| AmphionLive-1.0 (default) | Omit the section for localhost or set `provider` to `amphionlive-1` and supply `websocketUrl` | Its own raw PCM WebSocket: 16 kHz up, 48 kHz down | None |
 
 ## Check which voice model is active
 
@@ -30,17 +29,19 @@ a bare `/live config` does, in its last line, `key set (<variable>)` or `key mis
 
 ```text
 /live status
-# With no frontend section:
-# AmphionLive · Codex voice (gpt-live-1-codex) · ChatGPT login · no frontend configured
+# With the source defaults:
+# AmphionLive · amphionlive-1 (configured) · duplex-websocket · ws://127.0.0.1:8765
+# With the ChatGPT login selected:
+# AmphionLive · Codex voice (gpt-live-1-codex) · ChatGPT login
 # With a frontend: name, protocol, transport and endpoint (frontend.websocketUrl when set,
 # else the base URL), for example
 # AmphionLive · openai-realtime (configured) · openai-realtime · webrtc · https://api.openai.com/v1
 # With a broken file: AmphionLive · Frontend configuration is invalid: <reason>
 ```
 
-## The default: ChatGPT voice login
+## ChatGPT voice login
 
-Without a `frontend` section, AmphionLive signs in with the ChatGPT account you use for Codex
+With `frontend.provider` set to `codex`, AmphionLive signs in with the ChatGPT account you use for Codex
 and talks to `gpt-live-1-codex` with the voice `cove`; `/live voice` picks another of its
 nine voices ([switches.md](switches.md#voice)). The account's usage limits apply: when the voice service ends a session after
 reporting a usage-limit status, AmphionLive's message names it.
@@ -186,7 +187,7 @@ forward its port first. Replace `user@gpu-host` with your SSH destination.
 ssh -N -L 8765:127.0.0.1:8765 user@gpu-host
 ```
 
-Set `frontend.websocketUrl` to the local end of the connection.
+A source install already uses this address when `frontend` is absent. For the published 1.0.2 plugins or a different endpoint, set the following in `~/.config/amphionlive/config.json`, replacing the URL if needed.
 
 ```json
 {
@@ -203,7 +204,7 @@ The native server needs no API key. To use the hosted FourHz AmphionLive-1.0 pre
 get a free SK and WebSocket address from the [live demo's](https://amphionlive.github.io/)
 **API** tab, set `frontend.websocketUrl` and `frontend.apiKeyEnv`, and save the SK in
 `~/.config/amphionlive/.env`
-([hosted setup](../get-started/hosts/web.md#use-a-hosted-front-end-from-your-own-computer)).
+([hosted setup](../get-started/fourhz.md)).
 
 All four model sizes delegate the same way. By default, a request continues the running
 task or starts one when idle. The agent reads even a stop phrase as an instruction.
@@ -243,22 +244,12 @@ Voices and ignored fields are in [configuration.md](../reference/configuration.m
 
 Whether or not a decider is set, the answer of a task that was replaced is not spoken, and
 an answer that could be heard as another request's carries the request it answers.
-Check: `/live status` answers without opening the microphone or connecting, and shows the
-unused default protocol:
-`amphionlive-1 (configured) · openai-realtime · duplex-websocket · ws://127.0.0.1:8765`.
+
+Run `/live status` to check the model and endpoint without opening the microphone.
 
 ## Switch back to the ChatGPT voice login
 
-AmphionLive uses the ChatGPT voice login whenever the config file it reads has no `frontend`
-section.
-
-1. Remove the `frontend` section from that file, or move the file away. Only the first
-   file found counts, so check that no other file in the
-   [lookup order](../reference/configuration.md#config-files-and-lookup-order) has one.
-2. Make sure the [ChatGPT voice login](#the-default-chatgpt-voice-login) exists for this
-   host.
-3. Start voice again; no host restart is needed. `/live status` reports
-   `no frontend configured`.
+Set `"frontend": {"provider": "codex"}` in your config, then follow the [sign-in steps](../get-started/install.md#3-sign-in-for-voice). Restart voice to apply the change. Removing the section restores AmphionLive-1.0.
 
 ## Keep several setups
 

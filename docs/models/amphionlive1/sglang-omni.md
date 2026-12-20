@@ -167,9 +167,6 @@ PYTHONPATH=model_serving/benchmarks/sglang_omni python model_serving/benchmarks/
   --report-json ./bench_report.json
 ```
 
-See [the SGLang-Omni benchmark report](../../lab/amphionlive_sglang_omni_report.md) for full
-accuracy parity, wall-clock latency, concurrency scaling, and ablation results.
-
 ## Known limitations
 
 - On a single A100-80GB GPU sharing Perception, Thinker, and Talker, 9B sustains real-time

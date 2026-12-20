@@ -57,16 +57,10 @@ for 16–28 GiB GPUs, pick a smaller checkpoint or quantization under
    hf download AmphionLive/AmphionLive-1.0-Talker --local-dir weights/amphionlive-1.0-talker
    ```
 
-2. Point [`config/model.yaml`](config/model.yaml) at the shared Talker and disable the
-   Thinker-to-Talker bridge:
+   The default [configuration](config/model.yaml) uses these paths. The Talker reads
+   reply text directly. No configuration edit is needed for the downloaded models.
 
-   ```yaml
-   encoder_path: weights/nemotron-3.5-asr-streaming-0.6b/nemotron-3.5-asr-streaming-0.6b.nemo
-   dots_path: weights/amphionlive-1.0-talker
-   talker_bridge: false
-   ```
-
-3. Build the Python environment once (10–20 min) and start the server:
+2. Build the Python environment once (10–20 min) and start the server:
 
    ```bash
    export CKPT=weights/amphionlive-9b
@@ -76,7 +70,7 @@ for 16–28 GiB GPUs, pick a smaller checkpoint or quantization under
    tail -f runs/server_$(hostname)_8765.log        # ready at "listening on ws://127.0.0.1:8765" (5-15 min)
    ```
 
-4. On your laptop, open an [SSH tunnel](#5-the-ssh-tunnel) and start the
+3. On your laptop, open an [SSH tunnel](#5-the-ssh-tunnel) and start the
    [browser client](../docs/get-started/hosts/web.md#run-it) in a second terminal:
 
    ```bash
@@ -174,16 +168,14 @@ checkpoints.
   `mimo_template_tokenizer` to a local MiMo tokenizer directory. Both Hub formats default to
   the [V5.1 contract](config/frontend_contract_v5_1.json).
 - **Native `.pt` training directories:** require `lm.pt` or `lora.pt` (`lm.pt` wins if both
-  exist), `audio_proj.pt`, `heads.pt`, and `duplex_config.json` (for LoRA), with optional
-  `bridge.pt` + `dots_core.pt`. Set `mimo_path` even for `lm.pt` (9B defaults:
-  `weights/MiMo-V2.6-Distill-Qwen-9B` and `weights/dots.tts-soar`). Use
-  `--thinker-base pretrained|/path/to/lm.pt` if `init_from` is absent on this machine, and
-  `--talker-from /path/to/dir` to load a Talker donor. Keep `train_config.yaml` beside the
+  exist), `audio_proj.pt`, `heads.pt`, and `duplex_config.json` (for LoRA).
+  Set `mimo_path` even for `lm.pt`. Use `--thinker-base pretrained|/path/to/lm.pt`
+  if `init_from` is absent on this machine. Keep `train_config.yaml` beside the
   checkpoint to auto-resolve `header_frames`, `talker_number_words`, and
   `speech_delay_frames`.
-- **Legacy YAML presets (`--config`):**
-  [`config/model.finetuned-talker.yaml`](config/model.finetuned-talker.yaml) (LoRA +
-  `talker-v2-14000/` donor), [`config/model.text-talker.yaml`](config/model.text-talker.yaml)
+- **Custom text-conditioned Talkers:** supply a standalone Talker directory via
+  `dots_path`. The server no longer loads bridge weights or accepts `--talker-from`.
+  Examples for `--config` include [`config/model.text-talker.yaml`](config/model.text-talker.yaml)
   (text-only Talker in `weights/paralinguistic-talker/`), and
   [`config/model.paralinguistic.yaml`](config/model.paralinguistic.yaml) (same with
   paralinguistic tags).
@@ -292,22 +284,16 @@ All hosts use the `amphionlive-1` frontend (`harness/provider/amphionlive1`) and
 
 - **Browser client (no build):** `node harness/hosts/web/serve.mjs --model ws://127.0.0.1:8765`
   for Q&A or local delegation ([web.md](../docs/get-started/hosts/web.md)).
-- **Coding hosts (Pi, Claude Code, Codex CLI, DSH):** install per
-  [install.md](../docs/get-started/install.md) or
-  [from-source.md](../docs/get-started/from-source.md), then configure (no API key needed):
-
-  ```json
-  {"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765"}}
-  ```
-
-  Use `AMPHIONLIVE_CONFIG=/path/to/config.json` for an alternate file; remove `frontend` to
-  revert to the default voice login.
+- **Coding hosts** — [Connect your agent](../docs/get-started/coding-agents.md). Source installs
+  already use `ws://127.0.0.1:8765` when `frontend` is absent. For the 1.0.2 packages or a
+  different address, [configure the endpoint](../docs/user-guide/voice-frontends.md#amphionlive-10).
+  The native server needs no API key.
 
 Quick checks after starting voice (`/live`, `$live` in Codex CLI, **Ctrl+Shift+L** in Pi,
 pet/mic in DSH):
 
-- `/live status` should show `amphionlive-1 (configured) ... duplex-websocket · ws://127.0.0.1:8765`.
-- `/live voice <name>` switches voices for the session (`/live config voice <name>` saves it).
+- Check the endpoint with `/live status` in Pi or Claude Code, `$live status` in Codex CLI or `/live model` in DSH.
+- [Choose a voice](../docs/user-guide/switches.md#voice) with `/live voice` (`$live voice` in Codex CLI).
 - Coding hosts always run `delegation` using your agent's configured model/account
   ([backend setup](../docs/get-started/install.md#configure-your-coding-agent)); use the
   browser client for voice-only `qa`.

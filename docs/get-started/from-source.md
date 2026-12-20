@@ -42,7 +42,7 @@ git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
 | Option | |
 | --- | --- |
 | `--host pi\|claude\|codex\|dsh\|web` | the hosts to set up, repeatable; asked when left out. `web`, the browser client, needs no host and is always available |
-| `--voice codex\|amphionlive-1` | the voice model: `gpt-live-1-codex` (OpenAI, the default) or AmphionLive-1.0 on your own GPU node; asked when left out |
+| `--voice codex\|amphionlive-1` | AmphionLive-1.0 (default) or ChatGPT voice login (`codex`) |
 | `--mirror cn` | mainland China mirrors for npm, Electron and Rust, for this run only ([mirrors.md](mirrors.md)) |
 | `--dry-run` | print what would run and change, change nothing |
 | `--yes` | answer yes to tool installs and host registration |
@@ -158,10 +158,10 @@ Install your host if you do not have it yet:
 | DSH | install the desktop app and launch it once so it creates its profile | `ls ~/.dsh/profiles/desktop/package.json` finds the manifest |
 
 For delegated tasks, try a typed question in the host. If it already answers, use its current
-model and account. Otherwise follow [the backend setup for your host](install.md#configure-your-coding-agent)
+model and account. Otherwise follow [the backend setup for your host](coding-agents.md)
 to choose a subscription or configure a provider API key. Browser-only voice Q&A can skip host setup.
 
-For the default ChatGPT voice model, follow the [voice sign-in steps](install.md#3-sign-in-for-voice).
+If you select ChatGPT voice, follow the [voice sign-in steps](install.md#3-sign-in-for-voice).
 For self-hosted AmphionLive or a cloud realtime API, [configure that voice frontend](../user-guide/voice-frontends.md).
 
 ## 5. Build AmphionLive
@@ -201,7 +201,7 @@ the browser check as in [install.md, step 5](install.md#5-check-your-audio-optio
 
 Run these from the AmphionLive folder. Each host then runs AmphionLive from the checkout, so a
 rebuild needs no reinstall ([Update](#update)). In Pi or Claude Code, `/live status` prints
-`AmphionLive · Codex voice (gpt-live-1-codex) · ChatGPT login · no frontend configured`.
+the active voice model and connection details.
 
 ### Pi
 

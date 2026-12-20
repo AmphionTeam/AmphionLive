@@ -56,7 +56,7 @@ Hosted realtime speech models, reached with your own account:
 
 | Frontend | Model |
 | --- | --- |
-| `openai-realtime` with the ChatGPT voice login | `gpt-live-1-codex`, the default |
+| `openai-realtime` with the ChatGPT voice login | `gpt-live-1-codex` |
 | `openai-realtime`, protocol `openai-realtime`, with an API key | OpenAI realtime models |
 | `openai-realtime`, protocol `azure-openai-realtime` | Azure OpenAI realtime models |
 | `openai-realtime`, protocol `qwen-audio-realtime`, with a DashScope key | Qwen Audio Realtime |

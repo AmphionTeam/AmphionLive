@@ -17,7 +17,7 @@ class FakeTurn:
         self.initial_silence, self.pending, self.chunks = (), [], []
         self.released = self.yielded = False
 
-    def step(self, token, hidden, finished):
+    def step(self, token, finished):
         if finished:
             self.done = True
             return 'eos'
@@ -45,7 +45,7 @@ def worker(monkeypatch, overlap='queue'):
     model = SimpleNamespace(dots=SimpleNamespace(tokenizer=lambda text, **kwargs: CharTokens(text)))
     w = tk.TalkerWorker.__new__(tk.TalkerWorker)
     w.model, w.g_cond, w.eos_threshold, w.number_words, w.batched = model, None, 0.8, False, None
-    w.device, w.reply, w.waiting, w.log = torch.device('cpu'), None, [], None
+    w.reply, w.waiting, w.log = None, [], None
     w.tags = None
     w.overlap, w.gap_samples = overlap, int(DOTS_SR * 0.2)
     turns = []
@@ -61,7 +61,7 @@ def worker(monkeypatch, overlap='queue'):
 
 
 def say(w, rid, f, text, *turn):
-    for message in [('prepare', rid), ('start', rid, f, *turn), *[('token', rid, c, torch.zeros(2)) for c in text],
+    for message in [('prepare', rid), ('start', rid, f, *turn), *[('token', rid, c) for c in text],
                     ('finished', rid)]:
         w.handle(message)
 
@@ -221,14 +221,14 @@ def test_streaming_prefix_and_yield_have_identical_audio_frames_with_the_guard(m
         run(w, range(40))
         w.handle(('start', 2, 40, 1 if guard else 2))
         for c in '今天是十':
-            w.handle(('token', 2, c, torch.zeros(2)))
+            w.handle(('token', 2, c))
         early = run(w, range(40, 50))
         assert any(item[:2] == ('audio', 2) for item in early)
         if interrupt:
             w.handle(('yield', 2))
         else:
             for c in second[4:]:
-                w.handle(('token', 2, c, torch.zeros(2)))
+                w.handle(('token', 2, c))
             w.handle(('finished', 2))
         events = early + run(w, range(50, 100))
         return [(item[:3], item[3].tolist() if item[0] == 'audio' else item[3:]) for item in events]
@@ -286,11 +286,11 @@ def test_complete_duplicate_already_sent_can_be_retracted_only_by_an_opted_in_pl
     run(w, range(30))
     w.handle(('start', 2, 30, 1))
     for c in '确认收':
-        w.handle(('token', 2, c, torch.zeros(2)))
+        w.handle(('token', 2, c))
     early = run(w, range(30, 40))
     assert any(item[:2] == ('audio', 2) for item in early)
     for c in '到。':
-        w.handle(('token', 2, c, torch.zeros(2)))
+        w.handle(('token', 2, c))
     assert w.handle(('finished', 2)) == [('retract', 2)]
     assert w.handle(('finished', 2)) == []
     assert ('done', 2, 'eos') in run(w, range(40, 80))

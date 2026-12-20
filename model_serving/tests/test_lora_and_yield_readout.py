@@ -1,4 +1,4 @@
-"""LoRA checkpoints (merged at load), the talker fallback, and the yield readout on text-writing frames."""
+"""LoRA checkpoints (merged at load), and the yield readout on text-writing frames."""
 import json
 from types import SimpleNamespace
 
@@ -6,7 +6,7 @@ import pytest
 import torch
 from torch import nn
 
-from amphionlive1.model import merge_lora, talker_weights, thinker_lora_base
+from amphionlive1.model import merge_lora, thinker_lora_base
 from amphionlive1.yield_head import CausalAudioYieldHead, default_yield_readout, readout_yield_logits
 
 
@@ -44,17 +44,6 @@ def test_lora_base_follows_asr_checkpoint(tmp_path):
     assert thinker_lora_base({'init_from': '/missing'}, dict(cfg, thinker_base='pretrained')) is None
     with pytest.raises(FileNotFoundError):
         thinker_lora_base({'init_from': '/missing'}, cfg)
-
-
-def test_talker_weights_fall_back_to_released_dots(tmp_path):
-    assert talker_weights(tmp_path) is None
-    donor = tmp_path / 'donor'
-    donor.mkdir()
-    for name in ('bridge.pt', 'dots_core.pt'):
-        (donor / name).write_bytes(b'')
-    assert talker_weights(tmp_path, str(donor)) == donor
-    with pytest.raises(FileNotFoundError):
-        talker_weights(tmp_path, str(tmp_path))
 
 
 def _model(null_hidden: bool):

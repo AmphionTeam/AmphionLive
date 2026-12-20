@@ -125,7 +125,7 @@ it('keeps the speech bubble on the pet monitor and flips below at the top edge',
 it('offers the Voice model sheet for setup errors and a plain error dialog otherwise', () => {
   const {isVoiceSetupError, errorDialogPlan} = interactions;
   const setup = [
-    new Error('ChatGPT voice login is required for the default GPT Live (Codex) voice model.'),
+    new Error('ChatGPT voice login is required for the GPT Live (Codex) voice model.'),
     'ChatGPT voice login expired: sign in again',
     new Error('Realtime API key is missing. Set OPENAI_API_KEY.'),
     'Cannot read AmphionLive JSON configuration at /tmp/amphionlive.json',

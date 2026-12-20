@@ -40,14 +40,14 @@ microphone. A failed retry shows the retry's reason. The code side is in
 
 ## Sign-in
 
-For the default frontend, the ChatGPT voice login
+For the optional ChatGPT voice login
 ([install.md, step 3](install.md#3-sign-in-for-voice)).
 
 | Symptom | Fix |
 | --- | --- |
 | Pi: `ChatGPT voice login is required. /login openai works when the token includes a ChatGPT account id; otherwise run /login openai-codex.` | Run `/login openai-codex` in Pi and sign in with your ChatGPT account; `pi auth check --provider openai-codex` then prints `ready`. |
 | Claude Code or Codex CLI: `ChatGPT voice login is required: run codex -c 'cli_auth_credentials_store="file"' login (AmphionLive reads … not the keyring), or configure another voice frontend with …` | No usable login in `auth.json` under `CODEX_HOME` (by default `~/.codex`); run the command it names. A keyring login, an API-key login or an OpenAI API key does not count. |
-| DSH: `ChatGPT voice login is required for the default GPT Live (Codex) voice model. …` (or `zsh: command not found: codex`) | Either click **Configure voice model…** in the pet dialog (or open **DSH Settings → AmphionLive**, the pet's **Voice model** menu, or `/live model`) to switch to hosted AmphionLive-1.0, Qwen, OpenAI Realtime or local AmphionLive-1.0; or, to use the default ChatGPT voice login, install Codex CLI first if `codex` is not installed (`npm install -g @openai/codex`) and then run `codex -c 'cli_auth_credentials_store="file"' login --device-auth`. |
+| DSH: `ChatGPT voice login is required for the GPT Live (Codex) voice model. …` (or `zsh: command not found: codex`) | Either click **Configure voice model…** in the pet dialog (or open **DSH Settings → AmphionLive**, the pet's **Voice model** menu, or `/live model`) to switch to hosted AmphionLive-1.0, Qwen, OpenAI Realtime or local AmphionLive-1.0; or, to use the ChatGPT voice login, install Codex CLI first if `codex` is not installed (`npm install -g @openai/codex`) and then run `codex -c 'cli_auth_credentials_store="file"' login --device-auth`. |
 | `ChatGPT voice login expired and could not be renewed (<reason>). Sign in again: …` | The stored refresh token was refused, for example because another program used it first: each refresh token works once. Run the sign-in command it names. |
 | `ChatGPT voice login expired and could not be renewed (another process is renewing the sign-in) …` | Another AmphionLive process held the renewal lock, `auth.json.livecode.lock`, for 15 s. Start voice again; a lock older than 60 s is treated as left over and removed. |
 | `Failed to initiate call: HTTP 401` or `HTTP 403` | The voice service refused the login. Sign in again. |
@@ -171,7 +171,7 @@ key and the lookup order are in [configuration.md](../reference/configuration.md
 | No AmphionLive microphone button in the message box and no `/live` | See [AmphionLive does not load in DSH](#amphionlive-does-not-load-in-dsh). |
 | No desktop pet, with `Electron runtime missing and its download failed (<code>); run: node <path>/install.js` | The first-start download of Electron's runtime failed. Run the printed command with network access, then restart DSH. In a checkout, `pnpm --filter @amphionlive/host-dsh exec install-electron` does the same. |
 | `Stop AmphionLive voice before picking devices.` | Stop voice, pick the devices, then start voice again. |
-| The device or voice choice is gone after a restart | DSH keeps audio device choices and the default ChatGPT voice login's voice in memory only; `/live voice` for a configured frontend is saved to `config.json`. |
+| The device or voice choice is gone after a restart | DSH keeps audio device choices and the ChatGPT voice login's voice in memory only; `/live voice` for a configured frontend is saved to `config.json`. |
 | `CODEX_HOME`, `AMPHIONLIVE_LOG` or `AMPHIONLIVE_AEC_DELAY_MS` has no effect | DSH reads them from its own environment, which lacks your terminal's when DSH starts from Finder or a launcher. Make them visible to the DSH app. |
 
 ### AmphionLive does not load in DSH

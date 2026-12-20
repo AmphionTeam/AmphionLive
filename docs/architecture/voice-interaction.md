@@ -16,7 +16,7 @@ sits between them.
 
 | | Voice model (frontend) | Coding agent (backend) |
 | --- | --- | --- |
-| What it is | `gpt-live-1-codex` with the ChatGPT voice login by default, or a configured frontend | The agent inside Pi, Claude Code, Codex CLI or DSH |
+| What it is | AmphionLive-1.0 by default, or a configured frontend | The agent inside Pi, Claude Code, Codex CLI or DSH |
 | What it does | Listens, speaks, takes turns, yields when interrupted; decides whether an utterance needs the workspace; compresses results into a sentence or two | Reads and edits code, runs commands, reasons over several steps; the source of truth for results |
 | Prompt | `INSTRUCTIONS` (`harness/core/src/prompt.ts`) on cloud frontends; AmphionLive-1.0's server builds its trained prompt | Its own system prompt, plus `VOICE_AGENT_GUIDANCE` while voice listens (not in Codex CLI) |
 | `[BACKEND]` | Marks background results; core and the frontend add it. The model never says it handed work to a background agent | Never sees it; writes plain assistant text |
@@ -39,8 +39,8 @@ Core decides what the voice model must learn; the frontend words it (cloud front
   message. A result that sounds incomplete is for the user to judge. Typed or pasted text
   goes in as `[paste #n]`, never copied.
 - While a task runs, delegate follow-ups normally (they steer). On a corrected or replaced
-  goal ("I meant X", `不是这个，换成 X`), delegate `interrupt:` plus the corrected
-  instruction at once, even after acknowledging it; after a bare "wrong" or `不是`, ask
+  goal ("I meant X"), delegate `interrupt:` plus the corrected
+  instruction at once, even after acknowledging it; after a bare "wrong", ask
   what to change. To stop with nothing in its place, delegate exactly `cancel`.
 - Answer small talk and questions about the conversation itself.
 - Treat `[BACKEND]` commentary as awareness only. Progress gets one short sentence (from
@@ -176,11 +176,11 @@ For other modes, `handleDelegation` follows these steps.
 Control words (`cancel`, `approve`, `deny`) match only the whole delegation, ignoring case
 and a trailing `.`, `!` or `?`. A stop-only utterance (`stopRequest`) is at most 60
 characters after punctuation is stripped, holds a stop phrase, and is otherwise filler
-("cancel that, stop", `算了，取消吧，别做了`; not `cancel the deploy`). An explicit
+("cancel that, stop"). An explicit
 correction (`taskRedirection`) is a replacement instruction ("I meant X", "instead, use
-X", `不对，帮我找 X`), not bare disagreement ("wrong", `不是`). `STOP_EN`, `STOP_ZH`, the
+X"), not bare disagreement ("wrong"). `STOP_EN`, `STOP_ZH`, the
 filler words and the correction patterns are in `harness/core/src/prompt.ts`;
-[voice.md](../user-guide/voice.md#change-or-stop-a-running-task) lists them for users.
+[voice.md](../user-guide/voice.md#change-or-stop-a-running-task) gives English examples.
 
 ### Correction and stop repair
 

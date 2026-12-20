@@ -4,7 +4,7 @@ import {createPiFake} from './support/pi-host.js';
 import {isolateAmphionLiveConfig} from './support/config.js';
 import {FakeAudioEngine, FakeProvider} from './support/testkit/index.js';
 
-isolateAmphionLiveConfig();
+isolateAmphionLiveConfig('codex');
 
 it.each(['\x03', '\x1b[99;5u'])('hangs up on Ctrl+C only during a call (%j)', async chord => {
   const host = createPiFake();

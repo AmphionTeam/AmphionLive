@@ -19,7 +19,7 @@ optional members switch features off where a host lacks them.
 
 | Member | What core expects | When it is called |
 | --- | --- | --- |
-| `getCodexCredential()` | The ChatGPT voice login token | Only by the controller (and DSH's controller), for a voice start with no frontend configured |
+| `getCodexCredential()` | The ChatGPT voice login token | Only by the controller (and DSH's controller), for a voice start with ChatGPT voice selected |
 | `readContext()` | Recent conversation, oldest first, untrimmed: core fits it into 5000 tokens for the voice model and 6000 characters for a draft cleanup | At session start, and when draft mode cleans up a draft |
 | `submit(submission)` | Hand one instruction to the coding agent and resolve to the task id that will report it. `mode` is `new`, `steer` (picked up after the current step) or `interrupt` (stop the step now and redirect); `context` holds the voice turns no earlier delegation carried (at most the last 12), `images` the images it names | For every delegation that is not a stop phrase, control word, command or draft |
 | `listCommands()` | The host's slash commands | Nothing in core or the controller calls it |
@@ -300,7 +300,7 @@ DSH.
 | `mute`, `unmute` | The microphone, while voice is on, as in Pi |
 | `ptt [on\|off]` | Push-to-talk; the key is `AMPHIONLIVE_PTT_KEY`, **F1** to **F12**, by default **F8** |
 | `remember [on\|off]` | Keeps `ptt`, `text`, `record` and the mode (as `plain`) in the shared `switches` section, read once when the controller is built; writes keep the keys other hosts wrote |
-| `devices`, `voice` | Pickers while voice is off; devices and default ChatGPT voice stay in memory, while `frontend.voice` is saved to `config.json` for configured frontends |
+| `devices`, `voice` | Pickers while voice is off; devices and ChatGPT voice stay in memory, while `frontend.voice` is saved to `config.json` for configured frontends |
 | `surface [external\|builtin]` | Switch between DSH's built-in pet/window and an external pet |
 | `start-owned`, `stop-owned`, `ptt down\|up\|tap\|cancel …` | Hidden: used by the client, the voice window and the pet API |
 

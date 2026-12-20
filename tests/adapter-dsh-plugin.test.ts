@@ -22,7 +22,7 @@ import type {ComposerService} from '../harness/hosts/dsh/src/client/composer-inp
 import type {AmphionLiveVoiceService} from '../harness/hosts/dsh/src/voice-service.js';
 import {isolateAmphionLiveConfig} from './support/config.js';
 
-isolateAmphionLiveConfig();
+isolateAmphionLiveConfig('codex');
 
 type Listener = (...args: never[]) => unknown;
 
@@ -262,7 +262,7 @@ describe('amphionlive-dsh plugin composition', () => {
       join(codexHome, 'auth.json'),
       JSON.stringify({tokens: {access_token: fakeAccessToken(), account_id: 'acct-test'}})
     );
-    writeFileSync(join(codexHome, 'config.json'), '{}\n');
+    writeFileSync(join(codexHome, 'config.json'), JSON.stringify({frontend: {provider: 'codex'}}));
     process.env.CODEX_HOME = codexHome;
 
     app = new Context();

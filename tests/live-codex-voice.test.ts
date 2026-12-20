@@ -4,7 +4,7 @@ import {createPiFake} from './support/pi-host.js';
 import {isolateAmphionLiveConfig} from './support/config.js';
 import {FakeAudioEngine, FakeProvider} from './support/testkit/index.js';
 
-isolateAmphionLiveConfig();
+isolateAmphionLiveConfig('codex');
 
 it('picks a voice of the ChatGPT voice login and starts a session with it', async () => {
   vi.stubEnv('AMPHIONLIVE_LANGUAGE', 'en');

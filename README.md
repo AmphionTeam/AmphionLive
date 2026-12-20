@@ -2,7 +2,7 @@
 
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/amphionlive-wordmark-white.svg"><img src="docs/assets/amphionlive-wordmark-ink.svg" width="380" alt="AmphionLive"></picture>
 
-**English** · [中文](./README.zh-CN.md)
+**English** · [Chinese](./README.zh-CN.md)
 
 [![AmphionLive Tech Report on arXiv][report-shield]][report-link]
 [![EmiliaDuplex dataset][dataset-shield]][dataset-link]
@@ -96,10 +96,7 @@ https://github.com/user-attachments/assets/a4d69598-b428-4d7f-ab30-f1c5948c143d
 
 ## Get started
 
-To control Chrome by voice, follow the [illustrated macOS guide](docs/get-started/hosts/desktop.md).
-For the browser and coding agents, start here.
-
-**1. Install.** Linux x64, macOS arm64, or Windows x64 for DSH (for terminal agents on Windows, use WSL 2 with WSLg), Node.js 22.19+ or 24+.
+**1. Install.** Use Node.js 22.19+ or 24+ on Linux x64, macOS arm64 or WSL 2 with WSLg. For native Windows x64, follow the [DSH manual setup](docs/get-started/from-source.md#1-system-packages).
 
 ```bash
 git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
@@ -107,7 +104,7 @@ git clone https://github.com/AmphionTeam/AmphionLive.git && cd AmphionLive
 export PATH="$HOME/.local/bin:$PATH"     # makes amphionlive available in this shell
 ```
 
-- **One agent only:** `./scripts/install.sh --host pi|claude|codex|dsh|web`
+- **One host only** — run `./scripts/install.sh --host pi` or replace `pi` with `claude`, `codex`, `dsh` or `web`.
 - **Mainland China:** `./scripts/install.sh --mirror cn`; see [mirrors](docs/get-started/mirrors.md)
 - **Client guides:** [Claude Code](docs/get-started/hosts/claude-code.md) · [Codex CLI](docs/get-started/hosts/codex-cli.md) · [Pi](docs/get-started/hosts/pi.md) · [DSH](docs/get-started/hosts/dsh.md) · [Browser](docs/get-started/hosts/web.md) · [Desktop](docs/get-started/hosts/desktop.md) · [feature comparison](docs/user-guide/features.md)
 
@@ -138,7 +135,7 @@ is a desktop app: ask me to quit and reopen it and check its
 Plugins page, rather than operating its window.
 For DSH voice setup, let me know I can switch voice models in
 DSH Settings -> AmphionLive, the pet's Voice model menu, or
-/live model; if using the default ChatGPT voice login, check
+/live model; if using ChatGPT voice login, check
 whether the codex CLI is installed first (install @openai/codex
 if needed).
 Walk me through sign-in, hook approval, or microphone permissions
@@ -163,52 +160,33 @@ pnpm install && pnpm build
 pnpm audio:package          # builds the audio engine for this machine
 ```
 
-Then load the plugin into your agent as its guide says. To use AmphionLive-1.0, [start its server](model_serving/README.md#quick-start)
-and point `~/.config/amphionlive/config.json` at it:
-
-```json
-{"frontend": {"provider": "amphionlive-1", "websocketUrl": "ws://127.0.0.1:8765"}}
-```
-
 The [full install guide](docs/get-started/from-source.md) has per-host setup and verification steps.
 
 </details>
 
-**2. Choose a voice model.**
+**2. Choose a voice model.** The plugins default to AmphionLive-1.0.
 
 | Option | What you need | Guide |
 | --- | --- | --- |
+| AmphionLive-1.0 via the free FourHz API | A free key from the [live demo][live-link]. No GPU required. | [Set up the free API step by step](docs/get-started/fourhz.md) |
 | AmphionLive-1.0 on your GPU server | Linux, one NVIDIA GPU and SSH access. For one call, start with 1.7B + NF4 Talker at 16 GiB free or 9B BF16 at 32 GiB. At 24 GiB, use the prequantized 9B FP8 Thinker with the AmphionLive SGLang-Omni integration (22.83 GiB peak on A100), or 4B BF16 on the native server (19.9 GiB). | [Settings by free VRAM, including 9B FP8](model_serving/README.md#choose-settings-for-your-gpu) · [Server setup](model_serving/README.md#quick-start) |
 | AmphionLive-1.0 on your Mac | Apple Silicon, macOS 14+, 16 GB or more. We recommend 9B with Kokoro. | [Mac](mac/README.md) |
-| A hosted AmphionLive server | A free API key (SK) and WebSocket address from the [live demo][live-link] (**API** tab, no sign-in required), or from a private server under **Settings → Account → API / SK** | [Hosted front end](docs/get-started/hosts/web.md#use-a-hosted-front-end-from-your-own-computer) |
+| A private AmphionLive server | Ask your server administrator for the WebSocket address and any required key. | [Connect in AmphionLive Web](docs/get-started/hosts/web.md#connect-a-model) |
 | A cloud realtime model (agent plugins only) | An OpenAI or DashScope API key, or the ChatGPT voice login | [Voice frontends](docs/user-guide/voice-frontends.md) |
 
-**3. Connect your coding agent (optional).** If your agent already answers typed questions, AmphionLive can
-delegate tasks to it using its current model and account. Claude Code can use your
-Claude subscription or an Anthropic API key, and Codex CLI can use your ChatGPT plan or an OpenAI API key.
-In Pi, choose a supported subscription or provider key with `/login`. In DSH, configure your provider under
-**Settings → Models**. Usage follows the plan or API account you select in the agent. For browser-only voice
-Q&A, skip this step. [Backend setup by host](docs/get-started/install.md#configure-your-coding-agent)
+**3. Start talking.**
 
-**4. Start talking** in your coding agent, browser or desktop app.
-
-| Integration | Set up once (in the checkout) | Start and stop voice |
+| Integration | Set up once | Start and stop voice |
 | --- | --- | --- |
+| [Web](docs/get-started/hosts/web.md) | [Connect a model](docs/get-started/hosts/web.md#connect-a-model) | `amphionlive` → **Start conversation** → **End** |
 | [Desktop for macOS](docs/get-started/hosts/desktop.md) | Build the app and [configure a voice connection](docs/get-started/hosts/desktop.md#start-a-voice-session) | **Start voice**, then **Disconnect** |
-| [Web](docs/get-started/hosts/web.md) | none | `amphionlive`, then start a conversation on the page |
-| [Pi](docs/get-started/hosts/pi.md) | `./scripts/install.sh --host pi`, then restart Pi | `/live` or **Ctrl+Shift+L** |
-| [Claude Code](docs/get-started/hosts/claude-code.md) | `./scripts/install.sh --host claude`, then start `claude` | `/live` |
-| [Codex CLI](docs/get-started/hosts/codex-cli.md) | `./scripts/install.sh --host codex`, then `amphionlive-codex doctor --test` and trust the hooks it lists | `$live` |
-| [DeepSeek Harness (DSH)](docs/get-started/hosts/dsh.md) | `./scripts/install.sh --host dsh`, then quit and reopen DSH | click the pet, the microphone button, or `/live` |
+| [Pi](docs/get-started/hosts/pi.md) | [Connect Pi](docs/get-started/coding-agents.md#pi) | `/live` or **Ctrl+Shift+L** |
+| [Claude Code](docs/get-started/hosts/claude-code.md) | [Connect Claude Code](docs/get-started/coding-agents.md#claude-code) | `/live` |
+| [Codex CLI](docs/get-started/hosts/codex-cli.md) | [Connect Codex CLI and review hooks](docs/get-started/coding-agents.md#codex-cli) | `$live` |
+| [DeepSeek Harness (DSH)](docs/get-started/hosts/dsh.md) | [Connect DSH](docs/get-started/coding-agents.md#dsh) | click the pet, the microphone button, or `/live` |
 
-In an agent, speak once voice is on: the voice model answers, and real work becomes a task for that agent in the same
-conversation. The plugins use the ChatGPT voice login until you choose another voice model: add `--voice amphionlive-1` when
-installing, or pick AmphionLive-1.0 in `/live setup` or on the `amphionlive` page (**Local setup**), which also sets up
-the plugins if you skipped step 1's host option. Each agent's guide lists its commands and troubleshooting.
-
-```bash
-amphionlive                              # opens Local setup in your browser (--no-open only prints the links)
-```
+> [!NOTE]
+> Desktop for macOS is part of the **Voice Control research preview**. To control Chrome by voice, follow the [illustrated macOS guide](docs/get-started/hosts/desktop.md).
 
 ## Models
 
@@ -219,11 +197,6 @@ amphionlive                              # opens Local setup in your browser (--
 | [AmphionLive-1.0-4B][model-4b] | [Open in Colab](https://colab.research.google.com/drive/1fzNZduHP3t6Z640t57lbKBrcDPOoqgi_) | Qwen3-4B | 19.9 / 18.0 GiB | [MLX 4-bit][mlx-4b], about 4.4 GiB | Close to 9B in conversation, lighter |
 | [AmphionLive-1.0-1.7B][model-1.7b] | [Open in Colab](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B) | Qwen3-1.7B | 15.2 / 13.3 GiB | [MLX 4-bit][mlx-1.7b], about 3.2 GiB | Voice chat on small GPUs and Macs |
 | [AmphionLive-1.0-0.6B][model-0.6b] | [Open in Colab](https://colab.research.google.com/drive/1Ctn2kKpNwNw8SevvAV_IpPmnAfleW3Nd) | Qwen3-0.6B | Unverified | GPU only | Scaling and ablation research |
-
-The agent plugins also work with cloud voice models: OpenAI Realtime (WebRTC or WebSocket) and Qwen Audio Realtime
-(DashScope). Azure OpenAI Realtime is implemented but not yet validated live, and other Realtime-compatible services
-need a compatibility check. With no voice config, the plugins use `gpt-live-1-codex` through the ChatGPT voice login. To
-add your own speech model, see [adding a model](docs/models/README.md) and [voice frontends](docs/user-guide/voice-frontends.md).
 
 ## Architecture
 
@@ -249,7 +222,7 @@ Details: [architecture overview](docs/architecture/overview.md).
 - **Configure it:** [voice frontends](docs/user-guide/voice-frontends.md) · [configuration reference](docs/reference/configuration.md)
 - **Build on it:** [architecture](docs/architecture/overview.md) · [hosts](docs/architecture/hosts.md) · [frontends](docs/architecture/frontends.md) · [research](docs/research/README.md)
 - **Contribute:** [contributing guide](.github/CONTRIBUTING.md) · [development](docs/contributing/development.md) · [testing](docs/contributing/testing.md)
-- **Find anything:** [documentation map](docs/README.md) · [glossary](docs/glossary.md)
+- **Find anything:** [documentation map](docs/README.md)
 
 ## Research built on AmphionLive
 

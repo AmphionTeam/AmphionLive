@@ -50,8 +50,7 @@ when needed.
 3. **The trained contract is changed on both sides together.** The export describes memory
    calls with the AmphionLive-1.0 contract, which changes as
    [Changing the trained contract](../architecture/frontends.md#changing-the-trained-contract)
-   describes. Wire up only what the training data has (the `delegate` and `memory` tools;
-   [why](../project/decisions.md#2026-11-04-wire-up-only-what-the-training-data-has-delegate-and-memory)).
+   describes. Wire up only what the training data has (the `delegate` and `memory` tools).
 4. **A format change updates its doc.** A new `sessions.jsonl` field goes into
    `DatasetEvent` or `DatasetSession` (`harness/recording/src/dataset.ts`) and
    [datasets.md](datasets.md); a new host name goes into `HarnessName` (`dataset.ts`).
@@ -158,7 +157,7 @@ shows the configuration and the `/live status` check.
 
 | Failure | Message |
 | --- | --- |
-| No `frontend.websocketUrl` | `amphionlive-1 needs frontend.websocketUrl` |
+| An explicit AmphionLive `frontend` omits `websocketUrl` | `amphionlive-1 needs frontend.websocketUrl` |
 | The server refuses the start | `AmphionLive-1.0 server refused the session: …` with the server's reason |
 | The server is not ready within the 40 s every host gives a start (`START_TIMEOUT_MS`, `harness/core/src/session-host.ts`) | `voice did not start within 40 s` |
 | The same in a driver that builds the `Orchestrator` directly: the frontend's own 60 s (`READY_TIMEOUT_MS`) runs out | `AmphionLive-1.0 server did not get ready in time` |

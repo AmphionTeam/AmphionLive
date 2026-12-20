@@ -1,7 +1,7 @@
 # Design docs
 
 Proposals that need agreement before code: when to write one, the template, and the
-index. Settled decisions are in the [decision log](../project/decisions.md).
+index.
 
 ## When a change needs a design doc
 
@@ -19,7 +19,7 @@ No design doc is needed for a bug fix that restores documented behavior, a chang
 one host's UI, a refactor that keeps every contract, or a docs change; when in doubt, open
 an issue and ask. Before any design: a new seam or optional capability names its second
 implementation (a design with only one waits), and an AmphionLive-1.0 model-facing change starts
-in the training data ([vision.md](../project/vision.md)).
+in the training data.
 
 ## How a design moves
 
@@ -27,7 +27,7 @@ in the training data ([vision.md](../project/vision.md)).
    open a pull request that adds only that file, `Status: Proposed`; discussion happens
    there.
 2. When the project lead accepts it, set `Status: Accepted`, add a line to its decision
-   history, add an entry to the [decision log](../project/decisions.md), and merge.
+   history and merge.
 3. Implementing pull requests link the design. When the plan is done, set
    `Status: Implemented`; the architecture docs then describe the result, and the design
    stays as the record of why.
@@ -42,7 +42,7 @@ in the training data ([vision.md](../project/vision.md)).
 | Superseded | Replaced by another design, which it links |
 | Rejected | Considered and turned down; the reason is recorded |
 
-Besides the decision log, design docs are the one place for history: dates, pull request
+Design docs can include dates, pull request
 numbers and branch names, with unmerged work named by branch or pull request. Like every
 doc, they carry no server addresses, hostnames, IPs, tokens, account names or links to
 private chats.

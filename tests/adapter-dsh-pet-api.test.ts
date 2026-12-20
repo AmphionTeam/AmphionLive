@@ -36,10 +36,10 @@ it('host rejects another pet session during connection and lets only the owner c
   });
   const closeAudio = vi.fn(async () => {});
   const createAudioEngine = vi.fn(() => ({close: closeAudio}) as unknown as AudioEngine);
-  // An empty config keeps the default Codex frontend, whatever the developer's own config selects.
+  // Explicitly select the Codex frontend, whatever the developer's own config selects.
   const directory = mkdtempSync(join(tmpdir(), 'amphionlive-pet-api-'));
   const configPath = join(directory, 'config.json');
-  writeFileSync(configPath, '{}');
+  writeFileSync(configPath, JSON.stringify({frontend: {provider: 'codex'}}));
   const controller = new AmphionLiveController(ctx, {createAudioEngine, configPath}, runtime);
   const credential = vi
     .spyOn(DshHarnessAdapter.prototype, 'getCodexCredential')

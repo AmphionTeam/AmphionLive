@@ -18,9 +18,9 @@ All additions are backward-compatible (older clients ignore unknown event types)
 
 ```jsonc
 // Streaming user captions: deltas assemble a line; final closes it with the full text
-{"type": "user.text", "delta": "帮我看一下", "final": false}
-{"type": "user.text", "delta": "这个函数", "final": false}
-{"type": "user.text", "delta": "", "final": true, "text": "帮我看一下这个函数为什么会返回空列表"}
+{"type": "user.text", "delta": "Check why ", "final": false}
+{"type": "user.text", "delta": "this function ", "final": false}
+{"type": "user.text", "delta": "", "final": true, "text": "Check why this function returns an empty list."}
 
 // In-place continuation (frame keeps incrementing; context_tokens is history prefilled)
 {"type": "session.continued", "reason": "context_limit", "frame": 897, "context_tokens": 258}
@@ -72,8 +72,7 @@ code-switching were not measured):
 
 Standard voices (Tingting, Samantha) scored 0–4% error; errors concentrated on novelty
 voices dropping the opening clause (reproduced in NeMo offline `transcribe`, inherent to the
-`[56, 1]` 80 ms lookahead) and Chinese homophones (for example `缩进` → `缩紧`,
-`制表符` → `治表服`).
+`[56, 1]` 80 ms lookahead) and Chinese homophones.
 
 ## Continuation design (`amphionlive1/long_session.py`)
 
@@ -112,7 +111,7 @@ questions after handoff):
 | --- | --- | --- |
 | `turns` (quiet handoff) | 6/6 correct | Silent (0/3) |
 | `turns` + forced handoff + `--continue-trim` | 2/2 correct (0/1 untrimmed) | Spoke old reply, then silent |
-| `typed` (`[USER TEXT #n]`, default format) | 2/2 correct | Spoke using history, but swapped user/assistant identity (for example *"我叫王晓明，喜欢绿色..."*) |
+| `typed` (`[USER TEXT #n]`, default format) | 2/2 correct | Spoke using history, but swapped user/assistant identity |
 | `none` (reset without history) | Spoke, no memory | Spoke, no memory |
 | `evict` (327-slot ≈ 26 s window) | Lost earlier facts | Lost earlier facts |
 

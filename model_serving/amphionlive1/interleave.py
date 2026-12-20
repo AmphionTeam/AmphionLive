@@ -132,7 +132,7 @@ def step_interleaved(session, user_frame):
                 s.reply['ids'].append(token)
                 emitted += 1
                 # h produced this token; each token in a burst gets its own state.
-                s._tell('token', s.reply['rid'], token, h.detach())
+                s._tell('token', s.reply['rid'], token)
                 text = dx_text(s.model, s.reply['ids'])
                 if len(text) > s.reply['sent_chars'] and not text.endswith('\ufffd'):
                     events.append({'type': 'reply.text', 'frame': f, 'delta': text[s.reply['sent_chars']:]})

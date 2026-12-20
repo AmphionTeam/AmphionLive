@@ -107,9 +107,8 @@ class BatchedServer:
         cfg = yaml.safe_load(Path(args.config).read_text())
         # Which TTS chain this server speaks with, for the gateway's routing by user setting (/status talker_line).
         self.talker_line = cfg.get('talker_line', 'standard')
-        for key in ('talker_from', 'thinker_base'):
-            if getattr(args, key, None):
-                cfg[key] = getattr(args, key)
+        if getattr(args, 'thinker_base', None):
+            cfg['thinker_base'] = args.thinker_base
         cfg['talker_run_ahead_ms'] = args.talker_run_ahead_ms
         cfg['talker_trim_lead_ms'] = args.talker_trim_lead_ms
         cfg['talker_initial_silence_patches'] = args.talker_initial_silence_patches
@@ -744,7 +743,6 @@ def main():
                     help='enable saved notes and edits, or omit the tool with --no-memory-tool (training and 9B profiles default to the definition only)')
     ap.add_argument('--yield-readout', choices=('auto',) + YIELD_READOUTS, default='auto',
                     help='yield head state on text-writing frames (server.py --yield-readout; auto: null for a null-state head)')
-    ap.add_argument('--talker-from', default=None, help="another checkpoint's talker (server.py --talker-from)")
     ap.add_argument('--thinker-base', default=None, help='LoRA checkpoints: the base (server.py --thinker-base)')
     ap.add_argument('--eos-threshold', type=float, default=0.8)
     ap.add_argument('--start-pad-bias', type=float, default=None, help='default: --decode-preset')

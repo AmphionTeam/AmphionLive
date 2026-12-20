@@ -101,7 +101,7 @@ def test_caption_sessions_keep_cold_features(encoder):
         transcriber.run.reset_mock()
         mic = LiveUserEncoder(encoder) if mode == 'single' else PooledUserEncoder(pool)
         session = SimpleNamespace(encoder=mic, model=model, thinker=None, system_ids=[], emit=lambda _: None,
-                                  caption_encoder=None, closed=False)
+                                  caption_encoder=None, closed=False, layout=SimpleNamespace(memory_disabled=False))
         if mode == 'single':
             listener = SingleLongSession(session, transcriber=transcriber)
         else:

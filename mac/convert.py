@@ -410,7 +410,7 @@ def main() -> None:
         choices=(4, 8, 16),
         help="dots.tts LLM quantization bits (default: 4)",
     )
-    ap.add_argument("--dots-base", default=None, help="Optional override path to dots.tts-soar base dir")
+    ap.add_argument("--dots-base", default=None, help="Optional override path to the standalone Talker directory")
     ap.add_argument("--skip-thinker", action="store_true")
     ap.add_argument("--skip-encoder", action="store_true")
     ap.add_argument("--skip-talker", action="store_true")

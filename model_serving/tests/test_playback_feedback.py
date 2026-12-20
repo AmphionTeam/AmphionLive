@@ -29,7 +29,7 @@ def playback(monkeypatch, request):
     s.talker = talker.LocalTalker(w)
     s.poll = s.talker_events if isinstance(s, BatchedSession) else s._talker_events
     s._tell('start', 7, 0)
-    s._tell('token', 7, 'A', torch.zeros(2))
+    s._tell('token', 7, 'A')
     s._tell('frame', 0)
     return s
 
@@ -58,7 +58,7 @@ def peak(s, monkeypatch, *, opened=False, start=False):
     if isinstance(s, BatchedSession):
         s.engine = SimpleNamespace(log=lambda line: None)
         s.frame_ready_at, s.forced_speech = [], []
-        return s.frame_output(0, 0, 0, .945, torch.zeros(1), .01)
+        return s.frame_output(0, 0, 0, .945, .01)
     s.device, s.embed = torch.device('cpu'), torch.nn.Embedding(1, 1)
     s.pending, s.listening_trace = [], []
     s.model.project_user = lambda x: x
