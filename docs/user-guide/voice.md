@@ -29,8 +29,8 @@ reply that opens with one or two plain sentences, code and paths after them.
 | --- | --- |
 | Start work | "Add a retry to the upload function." |
 | Add to the running task | "Also keep the old timeout." |
-| Replace the running task | "I meant the download function." / "不对，帮我改下载函数" |
-| Stop the task | "Cancel.", "Stop.", "Never mind." / "算了，别做了" |
+| Replace the running task | "I meant the download function." |
+| Stop the task | "Cancel.", "Stop.", "Never mind." |
 | Answer an approval (Pi and DSH, cloud voice models) | "Approve." / "Deny." |
 | Check progress | "What are you doing right now?" |
 | Cut the voice off | Start talking; it stops as soon as it hears you. |
@@ -54,17 +54,16 @@ An instruction the task already has is not sent again. In Codex CLI these reach 
 between tool calls, after a running tool finishes. In DSH, a task fails if its turn has
 not stopped 30 s after an interrupt. AmphionLive also recognizes these forms itself:
 
-| Kind | English | Chinese |
-| --- | --- | --- |
-| Correction | "I meant …", "I mean …", "I wanted …"; "instead, use …" (or do, find, look, search, check, run, show, make, switch); "no, I want …", "no, I meant …", "no, use …" (or find, search, check, switch, do); each optionally after "actually", "wait" or "sorry" | "我说错了，…", "说错了，…", "错了，…", "不是这个，…", "不是这样，…" or "不对，…" plus a new instruction ("帮我…", "我想…", "找…", "换…", "改…"); "我的意思是…", "我要的是…", "我指的是…" |
-| Stop phrase | "cancel", "stop", "abort", "halt", each optionally followed by "it", "that", "this", "now", "the task", "the job", "everything", "all of it", "working" or "please"; "never mind"; "forget it", "forget that", "forget about it"; "don't do it", "don't do that" | 取消, 取消掉, 取消一下; 停, 停下, 停下来, 停一下, 停止; 别了, 别做了 (also 干, 弄, 搞, 写, 改, 跑), 先别做了; 不要了, 不用了, 不要做了, 不用改了 and the like; 不做了; 算了 |
-| Filler allowed around stop phrases | ok, okay, please, actually, just, wait, hey, sorry, no, right, then, and, so | 好的, 好吧, 好, 那就, 那, 先, 嗯, 啊, 吧, 了, 呀, 哦 |
+| Kind | English |
+| --- | --- |
+| Correction | "I meant …", "I mean …", "I wanted …"; "instead, use …" (or do, find, look, search, check, run, show, make, switch); "no, I want …", "no, I meant …", "no, use …" (or find, search, check, switch, do); each optionally after "actually", "wait" or "sorry" |
+| Stop phrase | "cancel", "stop", "abort", "halt", each optionally followed by "it", "that", "this", "now", "the task", "the job", "everything", "all of it", "working" or "please"; "never mind"; "forget it", "forget that", "forget about it"; "don't do it", "don't do that" |
+| Filler allowed around stop phrases | ok, okay, please, actually, just, wait, hey, sorry, no, right, then, and, so |
 
-A bare "no", "wrong" or "不是" is not a correction; the cloud voice models are told to ask
-what you want changed. An utterance of only stop phrases and filler, at most 60
-characters, case and punctuation ignored, is a cancel even when the voice model passes it
-on as a request: "Okay, just stop.", "No, never mind.", "Wait, cancel that, stop." and
-"好吧，取消吧" cancel; "Cancel the deploy" does not. With nothing running, the voice says so.
+If you just say “no” or “wrong”, the voice model should ask what to change.
+AmphionLive recognizes stop phrases in English and Chinese. It ignores case and punctuation
+and checks up to 60 characters. “Okay, just stop” cancels the current task. “Cancel the deploy”
+is a separate instruction. If nothing is running, the voice model says so.
 
 With a cloud voice model (the ChatGPT voice login or an `openai-realtime` frontend),
 AmphionLive repairs what the voice only acknowledges while a task runs: 800 ms later it sends

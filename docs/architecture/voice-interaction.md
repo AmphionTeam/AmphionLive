@@ -39,8 +39,8 @@ Core decides what the voice model must learn; the frontend words it (cloud front
   message. A result that sounds incomplete is for the user to judge. Typed or pasted text
   goes in as `[paste #n]`, never copied.
 - While a task runs, delegate follow-ups normally (they steer). On a corrected or replaced
-  goal ("I meant X", `不是这个，换成 X`), delegate `interrupt:` plus the corrected
-  instruction at once, even after acknowledging it; after a bare "wrong" or `不是`, ask
+  goal ("I meant X"), delegate `interrupt:` plus the corrected
+  instruction at once, even after acknowledging it; after a bare "wrong", ask
   what to change. To stop with nothing in its place, delegate exactly `cancel`.
 - Answer small talk and questions about the conversation itself.
 - Treat `[BACKEND]` commentary as awareness only. Progress gets one short sentence (from
@@ -176,11 +176,11 @@ For other modes, `handleDelegation` follows these steps.
 Control words (`cancel`, `approve`, `deny`) match only the whole delegation, ignoring case
 and a trailing `.`, `!` or `?`. A stop-only utterance (`stopRequest`) is at most 60
 characters after punctuation is stripped, holds a stop phrase, and is otherwise filler
-("cancel that, stop", `算了，取消吧，别做了`; not `cancel the deploy`). An explicit
+("cancel that, stop"). An explicit
 correction (`taskRedirection`) is a replacement instruction ("I meant X", "instead, use
-X", `不对，帮我找 X`), not bare disagreement ("wrong", `不是`). `STOP_EN`, `STOP_ZH`, the
+X"), not bare disagreement ("wrong"). `STOP_EN`, `STOP_ZH`, the
 filler words and the correction patterns are in `harness/core/src/prompt.ts`;
-[voice.md](../user-guide/voice.md#change-or-stop-a-running-task) lists them for users.
+[voice.md](../user-guide/voice.md#change-or-stop-a-running-task) gives English examples.
 
 ### Correction and stop repair
 

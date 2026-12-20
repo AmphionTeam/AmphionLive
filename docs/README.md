@@ -19,8 +19,8 @@ the same pull request.
 | [get-started/hosts/claude-code.md](get-started/hosts/claude-code.md) | Claude Code: the plugin, `/live`, the status line above the prompt, files, limitations |
 | [get-started/hosts/codex-cli.md](get-started/hosts/codex-cli.md) | Codex CLI: the plugin, its hooks and the `$live` skill, files, limitations |
 | [get-started/hosts/dsh.md](get-started/hosts/dsh.md) | DSH: the desktop pet and voice window, push-to-talk, files, limitations |
-| [get-started/hosts/web.md](get-started/hosts/web.md) | Browser Q&A, Local setup, Scenes, and local delegation to Pi, Codex CLI, or DSH |
-| [get-started/hosts/desktop.md](get-started/hosts/desktop.md) | Desktop for macOS, Web controls, offline practice, app permissions and voice commands |
+| [get-started/hosts/web.md](get-started/hosts/web.md) | Open the local Web client, connect a voice model, and make your first call |
+| [get-started/hosts/desktop.md](get-started/hosts/desktop.md) | Desktop for macOS, Web controls, app permissions and voice commands |
 | [user-guide/voice.md](user-guide/voice.md) | Talking to AmphionLive: delegation, steering, stopping, approvals, progress notes, barge-in, typed input, memories, privacy and cost |
 | [user-guide/switches.md](user-guide/switches.md) | Push-to-talk, draft mode, agent notices and every other switch, with per-host differences |
 | [user-guide/features.md](user-guide/features.md) | What each host supports, feature by feature |

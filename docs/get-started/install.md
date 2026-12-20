@@ -118,7 +118,7 @@ variables. A browser sign-in that cannot reach its local callback port is under
 From a checkout of this repository, the browser client's Local setup page can do this step
 for Pi, Claude Code and DSH with one click (Codex CLI from the checkout), check for
 updates, and set the voice model for all hosts at once: run `node harness/hosts/web/serve.mjs`
-([Local setup](hosts/web.md#set-up-every-host-with-local-setup)).
+([Local setup](hosts/web.md#run-it)).
 
 Follow only your host's part. Then, in Pi or a Claude Code session with AmphionLive
 loaded, `/live status` (Codex CLI: `$live status`) prints

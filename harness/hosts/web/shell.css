@@ -49,10 +49,8 @@
 button.wordmark:hover { background: var(--raised); }
 .wordmark-amphion { font-family: 'Google Sans', 'Product Sans', var(--sans); font-weight: 500; }
 .wordmark-live { font-family: 'Barlow', var(--sans); font-weight: 300; letter-spacing: .01em; }
-.wordmark-workspace { margin-left: .3em; }
-/* Phones: a smaller wordmark keeps the status chips in the header; the narrowest drop "Workspace". */
+/* Phones: a smaller wordmark keeps the status chips in the header. */
 @media (max-width: 480px) { .app-header .wordmark { font-size: 17px; } }
-@media (max-width: 400px) { .wordmark-workspace { display: none; } }
 .wordmark-hero { margin: 0; padding: 0; font-size: clamp(40px, 6vw, 60px); }
 
 .app-header-end { gap: 10px; min-width: 0; }
@@ -92,7 +90,7 @@ button.wordmark:hover { background: var(--raised); }
 
 /* The audio front end and the agent backend, each a chip that opens its part of Settings. A part that is missing or not
    working shows a cross where the dot would be: red when it should be there and is not, grey when none is set up. */
-html[data-fourhz-public] :is(.wordmark-workspace, [data-nav="settings"], #accountChip, #delegationCard, #demoDelegateRow, #agentCard, #agentReadyStatus, .status-chips),
+html[data-fourhz-public] :is([data-nav="settings"], #accountChip, #delegationCard, #demoDelegateRow, #agentCard, #agentReadyStatus, .status-chips),
 html[data-hide-connection-badges] .status-chips { display: none !important; }
 .status-chips { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .status-chip { display: inline-flex; align-items: center; gap: 7px; min-width: 0; height: 36px; padding: 0 12px;

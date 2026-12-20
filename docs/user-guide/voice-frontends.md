@@ -203,7 +203,7 @@ The native server needs no API key. To use the hosted FourHz AmphionLive-1.0 pre
 get a free SK and WebSocket address from the [live demo's](https://amphionlive.github.io/)
 **API** tab, set `frontend.websocketUrl` and `frontend.apiKeyEnv`, and save the SK in
 `~/.config/amphionlive/.env`
-([hosted setup](../get-started/hosts/web.md#use-a-hosted-front-end-from-your-own-computer)).
+([hosted setup](../get-started/fourhz.md)).
 
 All four model sizes delegate the same way. By default, a request continues the running
 task or starts one when idle. The agent reads even a stop phrase as an instruction.

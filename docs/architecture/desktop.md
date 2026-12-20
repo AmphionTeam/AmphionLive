@@ -184,7 +184,7 @@ status receipt. It receives neither the screenshot nor the visual answer.
 
 | Component | Implementation |
 | --- | --- |
-| Web controls | [WebControls.swift](../../harness/hosts/desktop/Sources/WebControls.swift) opens the bundled [Web host](../../harness/hosts/web/serve.mjs) for [connection settings and practice](../get-started/hosts/desktop.md#practice-offline). Live microphone packets go directly from Desktop to the voice endpoint. |
+| Web controls | [WebControls.swift](../../harness/hosts/desktop/Sources/WebControls.swift) opens the bundled [Web host](../../harness/hosts/web/serve.mjs) for [connection settings](../get-started/hosts/desktop.md#start-a-voice-session). Live microphone packets go directly from Desktop to the voice endpoint. |
 | Native voice server | [VoiceControl setup and protocol](../../model_serving/voice_control/README.md) covers the Hugging Face release, streaming encoder, local WebSocket and SSH tunnel. |
 | Hosted voice option | The [AmphionLive-1.0 adapter](../../model_serving/voice_control/HOSTED.md) forwards audio to a trusted service, discards speech output and uses a fixed tool list. The Mac still checks each target. |
 | Local routing | [Session.swift](../../harness/hosts/desktop/Sources/Session.swift) handles events and reviews. [AppProfile.swift](../../harness/hosts/desktop/Sources/AppProfile.swift) filters [tool definitions](../../harness/hosts/desktop/Sources/DesktopTools.swift). |

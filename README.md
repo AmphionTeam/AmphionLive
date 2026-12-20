@@ -2,7 +2,7 @@
 
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/amphionlive-wordmark-white.svg"><img src="docs/assets/amphionlive-wordmark-ink.svg" width="380" alt="AmphionLive"></picture>
 
-**English** · [中文](./README.zh-CN.md)
+**English** · [Chinese](./README.zh-CN.md)
 
 [![AmphionLive Tech Report on arXiv][report-shield]][report-link]
 [![EmiliaDuplex dataset][dataset-shield]][dataset-link]
@@ -96,9 +96,6 @@ https://github.com/user-attachments/assets/a4d69598-b428-4d7f-ab30-f1c5948c143d
 
 ## Get started
 
-To control Chrome by voice, follow the [illustrated macOS guide](docs/get-started/hosts/desktop.md).
-For the browser and coding agents, start here.
-
 **1. Install.** Linux x64, macOS arm64, or Windows x64 for DSH (for terminal agents on Windows, use WSL 2 with WSLg), Node.js 22.19+ or 24+.
 
 ```bash
@@ -181,7 +178,7 @@ The [full install guide](docs/get-started/from-source.md) has per-host setup and
 | AmphionLive-1.0 via the free FourHz API | A free key from the [live demo][live-link]. No GPU required. | [Set up the free API step by step](docs/get-started/fourhz.md) |
 | AmphionLive-1.0 on your GPU server | Linux, one NVIDIA GPU and SSH access. For one call, start with 1.7B + NF4 Talker at 16 GiB free or 9B BF16 at 32 GiB. At 24 GiB, use the prequantized 9B FP8 Thinker with the AmphionLive SGLang-Omni integration (22.83 GiB peak on A100), or 4B BF16 on the native server (19.9 GiB). | [Settings by free VRAM, including 9B FP8](model_serving/README.md#choose-settings-for-your-gpu) · [Server setup](model_serving/README.md#quick-start) |
 | AmphionLive-1.0 on your Mac | Apple Silicon, macOS 14+, 16 GB or more. We recommend 9B with Kokoro. | [Mac](mac/README.md) |
-| A private AmphionLive server | Get the WebSocket address and key from **Settings → Account → API / SK** on your server. | [Hosted front end](docs/get-started/hosts/web.md#use-a-hosted-front-end-from-your-own-computer) |
+| A private AmphionLive server | Get the WebSocket address and key from **Settings → Account → API / SK** on your server. | [Connect in AmphionLive Web](docs/get-started/hosts/web.md#connect-a-model) |
 | A cloud realtime model (agent plugins only) | An OpenAI or DashScope API key, or the ChatGPT voice login | [Voice frontends](docs/user-guide/voice-frontends.md) |
 
 **3. Connect your coding agent (optional).** If your agent already answers typed questions, AmphionLive can
@@ -195,12 +192,15 @@ Q&A, skip this step. [Backend setup by host](docs/get-started/install.md#configu
 
 | Integration | Set up once (in the checkout) | Start and stop voice |
 | --- | --- | --- |
-| [Desktop for macOS](docs/get-started/hosts/desktop.md) | Build the app and [configure a voice connection](docs/get-started/hosts/desktop.md#start-a-voice-session) | **Start voice**, then **Disconnect** |
 | [Web](docs/get-started/hosts/web.md) | none | `amphionlive`, then start a conversation on the page |
+| [Desktop for macOS](docs/get-started/hosts/desktop.md) | Build the app and [configure a voice connection](docs/get-started/hosts/desktop.md#start-a-voice-session) | **Start voice**, then **Disconnect** |
 | [Pi](docs/get-started/hosts/pi.md) | `./scripts/install.sh --host pi`, then restart Pi | `/live` or **Ctrl+Shift+L** |
 | [Claude Code](docs/get-started/hosts/claude-code.md) | `./scripts/install.sh --host claude`, then start `claude` | `/live` |
 | [Codex CLI](docs/get-started/hosts/codex-cli.md) | `./scripts/install.sh --host codex`, then `amphionlive-codex doctor --test` and trust the hooks it lists | `$live` |
 | [DeepSeek Harness (DSH)](docs/get-started/hosts/dsh.md) | `./scripts/install.sh --host dsh`, then quit and reopen DSH | click the pet, the microphone button, or `/live` |
+
+> [!NOTE]
+> Desktop for macOS is part of the **Voice Control research preview**. To control Chrome by voice, follow the [illustrated macOS guide](docs/get-started/hosts/desktop.md).
 
 In an agent, speak once voice is on: the voice model answers, and real work becomes a task for that agent in the same
 conversation. The plugins use the ChatGPT voice login until you choose another voice model: add `--voice amphionlive-1` when

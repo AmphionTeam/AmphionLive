@@ -86,8 +86,6 @@ https://github.com/user-attachments/assets/874987d0-acb4-4946-89c9-64e7b83bfd75
 
 ## 快速开始
 
-用语音操控 Chrome，请先看 [macOS 桌面端图文指南](docs/get-started/hosts/desktop.md)。网页端和智能体插件的安装步骤如下。
-
 **1. 安装**：Linux x64、macOS arm64，或 Windows x64（用于 DSH；Windows 下的终端智能体请在启用 WSLg 的 WSL 2 中运行），Node.js 22.19+ 或 24+。
 
 ```bash
@@ -165,7 +163,7 @@ pnpm audio:package          # 为本机构建音频引擎
 | AmphionLive-1.0，使用 FourHz 免费 API | 在[在线演示][live-link]领取免费密钥，无需自备 GPU。 | [分步配置免费 API](docs/get-started/fourhz.md) |
 | AmphionLive-1.0，部署在你的 GPU 服务器 | 可通过 SSH 连接的 Linux 服务器，配一张 NVIDIA GPU。单路通话，空闲 16 GiB 可从 1.7B + NF4 Talker 起步，32 GiB 可选 9B BF16。空闲 24 GiB 时，使用 AmphionLive 的 SGLang-Omni 集成可选预量化的 9B FP8 Thinker（A100 实测峰值 22.83 GiB）。使用原生服务可选 4B BF16（19.9 GiB）。 | [按显存选配置，含 9B FP8](model_serving/README.md#choose-settings-for-your-gpu) · [部署指南](model_serving/README.md#quick-start) |
 | AmphionLive-1.0，跑在你的 Mac 上 | Apple Silicon、macOS 14+、至少 16 GB 统一内存。推荐使用 9B 搭配 Kokoro。 | [Mac](mac/README.md) |
-| 私有 AmphionLive 服务 | 在私有服务的 **设置 → 账号 → API / SK** 中获取密钥和 WebSocket 地址。 | [使用托管前端](docs/get-started/hosts/web.md#use-a-hosted-front-end-from-your-own-computer) |
+| 私有 AmphionLive 服务 | 在私有服务的 **设置 → 账号 → API / SK** 中获取密钥和 WebSocket 地址。 | [在本机网页端连接](docs/get-started/hosts/web.md#connect-a-model) |
 | 云端 Realtime 模型（仅限智能体插件） | OpenAI 或 DashScope 的 API Key，或 ChatGPT 语音登录 | [语音前端](docs/user-guide/voice-frontends.md) |
 
 **3. 接入编程智能体（可选）**：如果你的智能体已经能回答文字提问，就可以直接用它接收语音委派的任务。AmphionLive 会沿用它当前的模型和账号。
@@ -177,12 +175,15 @@ Pi 在 `/login` 中选择支持的订阅或填写服务商的 API key，DSH 在�
 
 | 集成方式 | 一次性设置（在仓库目录中） | 开始 / 结束语音 |
 | --- | --- | --- |
+| [浏览器](docs/get-started/hosts/web.md) | 无需设置 | 运行 `amphionlive`，在页面上开始对话 |
 | [macOS 桌面端](docs/get-started/hosts/desktop.md) | 构建应用并[配置语音连接](docs/get-started/hosts/desktop.md#start-a-voice-session) | 点击「开始语音」，结束时点击「断开连接」 |
 | [Pi](docs/get-started/hosts/pi.md) | `./scripts/install.sh --host pi`，然后重启 Pi | `/live` 或 **Ctrl+Shift+L** |
 | [Claude Code](docs/get-started/hosts/claude-code.md) | `./scripts/install.sh --host claude`，然后启动 `claude` | `/live` |
 | [Codex CLI](docs/get-started/hosts/codex-cli.md) | `./scripts/install.sh --host codex`，然后运行 `amphionlive-codex doctor --test` 并信任它列出的 hooks | `$live` |
 | [DeepSeek Harness (DSH)](docs/get-started/hosts/dsh.md) | `./scripts/install.sh --host dsh`，然后完全退出并重新打开 DSH | 点击桌宠、麦克风按钮，或 `/live` |
-| [浏览器](docs/get-started/hosts/web.md) | 无需设置 | 运行 `amphionlive`，在页面上开始对话 |
+
+> [!NOTE]
+> macOS 桌面端用于**语音控制研究预览**。如需用语音操控 Chrome，请参阅 [macOS 图文指南](docs/get-started/hosts/desktop.md)。
 
 在智能体里打开语音后直接说话：语音模型负责回答，真正的工作会作为任务交给同一对话里的智能体。插件默认使用 ChatGPT
 语音登录；要换成其他语音模型，可在安装时加 `--voice amphionlive-1`，或在 `/live setup`、`amphionlive` 页面（**本机配置**）
