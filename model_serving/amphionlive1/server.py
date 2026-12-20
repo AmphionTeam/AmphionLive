@@ -58,6 +58,7 @@ from __future__ import annotations
 import argparse
 from typing import Optional
 import asyncio
+import http
 import json
 import queue
 import statistics
@@ -337,6 +338,14 @@ class Server:
                                  force_result_after=d['force_result_after'], replay_barge_in=d['replay_barge_in'],
                                  reply_overlap=a.reply_overlap, reply_gap_ms=a.reply_gap_ms,
                                  bias_window=None if d['bias_window'] is None else tuple(d['bias_window']))
+
+    def process_request(self, connection, request):
+        # The Web client probes before opening a call. We bind only after warm-up.
+        if request.path.split('?', 1)[0] != '/healthz':
+            return None
+        if self.talker is not None and not self.talker.process.is_alive():
+            return connection.respond(http.HTTPStatus.SERVICE_UNAVAILABLE, 'talker unavailable\n')
+        return connection.respond(http.HTTPStatus.OK, 'ready\n')
 
     async def handle(self, ws):
         if not self.busy.acquire(blocking=False):
@@ -778,7 +787,8 @@ def main():
 
     async def run():
         from websockets.asyncio.server import serve
-        async with serve(server.handle, args.host, args.port, max_size=2 ** 22, ping_interval=20):
+        async with serve(server.handle, args.host, args.port, max_size=2 ** 22, ping_interval=20,
+                         process_request=server.process_request):
             print(f'[serve] listening on ws://{args.host}:{args.port}', flush=True)
             await asyncio.Future()
 
