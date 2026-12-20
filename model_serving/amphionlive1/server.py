@@ -684,12 +684,49 @@ class Server:
                 return
 
 
+@torch.no_grad()
+def replay_fdb(server, source: Path, output: Path, files):
+    """Replay on the input frame clock. A yield cancels only speech still queued at that frame."""
+    import soundfile as sf
+    from dots_tts.utils.audio import high_quality_resample
+
+    for path in files:
+        wave = load_wave(str(path))
+        session = server.new_session('qa', [], system_text=server.args.fdb_prompt)
+        stream = torch.nn.functional.pad(wave, (0, 1280 * (server.speech_delay + 3)))
+        events = []
+        for block in stream.split(1280):
+            events.extend(session.push_audio(block))
+        audio = torch.zeros(len(stream) * 3)
+        cursor = 0
+        for event in events + session.close():
+            if event['type'] == 'yield':
+                stop = event['frame'] * 3840  # 80 ms at 48 kHz
+                audio[stop:cursor] = 0
+                cursor = min(cursor, stop)
+            elif event['type'] == 'audio':
+                at = max(cursor, event['frame'] * 3840)
+                pcm = event['pcm48k'].reshape(-1)
+                audio[at:at + len(pcm)] = pcm[:max(0, len(audio) - at)]
+                cursor = at + len(pcm)
+        samples = high_quality_resample(audio[None, :max(cursor, len(wave) * 3)], orig_sr=DOTS_SR, target_sr=24000)
+        if not torch.isfinite(samples).all():
+            raise ValueError(f'nonfinite audio for {path}')
+        dest = output / path.relative_to(source).with_name(path.name.replace('input', 'output'))
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        sf.write(dest, samples[0, :round(len(wave) * 1.5)].clamp(-1, 1).numpy(), 24000, subtype='PCM_16')
+        print(dest, flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--prompt-language', choices=('en', 'zh'), default='en', help='default system prompt language')
     add_prompt_profile_argument(ap)
     ap.add_argument('--checkpoint', required=True, help='local native checkpoint or Hugging Face download directory')
     ap.add_argument('--config', default=str(DEFAULT_CONFIG), help='base model paths and architecture (config/model.yaml)')
+    ap.add_argument('--fdb', nargs=2, type=Path, metavar=('INPUT', 'OUTPUT'),
+                    help='replay FD-Bench WAVs offline with the inline Talker and exit without listening')
+    ap.add_argument('--fdb-prompt', help='override the standalone English QA prompt for FD-Bench')
     ap.add_argument('--host', default='127.0.0.1')
     ap.add_argument('--port', type=int, default=8765)
     ap.add_argument('--voice-ref', default=str(VOICES_DIR / 'ts004-reference.wav'),
@@ -778,6 +815,17 @@ def main():
     delegate_text.validate_arguments(ap, args)
     preset, filled = apply_decode_preset(args)
     print(f'[serve] decode preset {preset} for {", ".join(filled) or "nothing (all set by flags)"}', flush=True)
+    if args.fdb:
+        from amphionlive1.layout import QA_SYSTEM_PROMPT
+        source, output = args.fdb
+        files = sorted(p for p in source.rglob('*input.wav') if p.name in ('input.wav', 'clean_input.wav') and p.is_file())
+        if not files:
+            ap.error(f'no FD-Bench input WAVs under {source}')
+        if output.exists():
+            ap.error(f'use a new output directory: {output}')
+        args.talker = 'inline'
+        args.fdb_prompt = args.fdb_prompt or QA_SYSTEM_PROMPT
+        return replay_fdb(Server(args), source, output, files)
     server = Server(args)
 
     async def run():

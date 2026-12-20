@@ -31,6 +31,7 @@ Contents: [Quick start](#quick-start) · [1. GPU sizing](#1-gpu-requirements-and
 [2. Environment](#2-python-environment) · [3. Models](#3-models-and-checkpoints) ·
 [4. Server](#4-run-the-server) · [5. Tunnel](#5-the-ssh-tunnel) ·
 [6. Client](#6-connect-a-client) · [7. Optional features](#7-optional-features-and-evaluation) ·
+[FD-Bench replay](#replay-prerecorded-fd-bench-audio) ·
 [8. Recordings](#8-recordings-and-debugging) · [9. Troubleshooting](#9-troubleshooting) ·
 [10. Code map](#10-code-map)
 
@@ -404,6 +405,28 @@ Start `batched_server` with `--allow-prompt-overrides` to pass this text as `qa_
 `session.start` (`prompt_language: "en"`).
 
 </details>
+
+### Replay prerecorded FD-Bench audio
+
+For FD-Bench v1.0 or v1.5, complete the [environment](#2-python-environment) and
+[checkpoint](#3-models-and-checkpoints) setup, then run from `model_serving/` on the GPU node:
+
+```bash
+python -m amphionlive1.server --checkpoint weights/amphionlive-9b \
+  --fdb /path/to/FD-Bench-v1.5 runs/fdb-v15 \
+  --speech-delay-frames auto --force-reply-after 0
+```
+
+`--fdb INPUT OUTPUT` loads the model once, runs the Talker inline and exits without opening
+a socket. It replays each recording in 80 ms blocks without waiting for wall time. When
+the model yields, queued speech is cut at the yield frame.
+
+Point `INPUT` at a dataset, subset or single sample directory. Choose a new `OUTPUT`
+directory. Each `input.wav` and `clean_input.wav` becomes `output.wav` and `clean_output.wav`,
+respectively, under the same relative path. Use these duration-matched 24 kHz mono
+WAVs with your FD-Bench scorer. The default is the standalone English Q&A prompt above.
+For v1.0 timing, pass the prompt from the reproduction table with `--fdb-prompt`.
+Frame timing excludes server and network latency.
 
 ## 8. Recordings and debugging
 
