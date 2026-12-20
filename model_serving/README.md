@@ -31,6 +31,7 @@ Contents: [Quick start](#quick-start) · [1. GPU sizing](#1-gpu-requirements-and
 [2. Environment](#2-python-environment) · [3. Models](#3-models-and-checkpoints) ·
 [4. Server](#4-run-the-server) · [5. Tunnel](#5-the-ssh-tunnel) ·
 [6. Client](#6-connect-a-client) · [7. Optional features](#7-optional-features-and-evaluation) ·
+[Prerecorded audio](#evaluate-prerecorded-audio) ·
 [8. Recordings](#8-recordings-and-debugging) · [9. Troubleshooting](#9-troubleshooting) ·
 [10. Code map](#10-code-map)
 
@@ -404,6 +405,51 @@ Start `batched_server` with `--allow-prompt-overrides` to pass this text as `qa_
 `session.start` (`prompt_language: "en"`).
 
 </details>
+
+### Evaluate prerecorded audio
+
+[Start the server](#4-run-the-server) once. For each spoken question, open a fresh
+WebSocket session to reset conversation history while keeping the model loaded.
+This example uses the serving environment and a mono 16 kHz PCM16 WAV.
+
+```python
+import json, time, wave
+from websockets.sync.client import connect
+
+def evaluate(source, output):
+    with wave.open(source, "rb") as mic, connect("ws://127.0.0.1:8765") as ws:
+        assert mic.getparams()[:3] == (1, 2, 16000)
+        ws.send(json.dumps({"type": "session.start", "mode": "qa"}))
+        ready = json.loads(ws.recv(timeout=30))
+        if ready["type"] != "session.ready":
+            raise RuntimeError(ready)
+        with wave.open(output, "wb") as reply:
+            reply.setparams((1, 2, ready["output_sample_rate"], 0, "NONE", ""))
+            deadline = time.monotonic()
+            for _ in range(0, mic.getnframes() + 30 * 16000, 1280):
+                ws.send(mic.readframes(1280).ljust(2560, b"\0"))  # 80 ms, then silence
+                deadline += 0.08
+                while (remaining := deadline - time.monotonic()) > 0:
+                    try:
+                        msg = ws.recv(timeout=remaining)
+                    except TimeoutError:
+                        break
+                    if isinstance(msg, bytes):
+                        reply.writeframesraw(msg)
+                    else:
+                        event = json.loads(msg)
+                        if event["type"] == "error":
+                            raise RuntimeError(event)
+                        if event["type"] == "reply.done":
+                            return event["text"]
+            raise TimeoutError("No completed reply within 30 seconds of the input ending")
+
+print(evaluate("question.wav", "reply.wav"))
+```
+
+Compare the returned text with your reference answer. The WAV contains the first
+reply's audio chunks concatenated without timing gaps. For FD-Bench timing, preserve
+the input timeline and yield events instead of scoring this concatenated WAV.
 
 ## 8. Recordings and debugging
 

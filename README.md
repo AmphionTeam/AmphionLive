@@ -220,13 +220,6 @@ amphionlive                              # opens Local setup in your browser (--
 | [AmphionLive-1.0-1.7B][model-1.7b] | [Open in Colab](https://colab.research.google.com/drive/12WR3Sp4XUrDkDps-bx4hMyFxkatzjX2B) | Qwen3-1.7B | 15.2 / 13.3 GiB | [MLX 4-bit][mlx-1.7b], about 3.2 GiB | Voice chat on small GPUs and Macs |
 | [AmphionLive-1.0-0.6B][model-0.6b] | [Open in Colab](https://colab.research.google.com/drive/1Ctn2kKpNwNw8SevvAV_IpPmnAfleW3Nd) | Qwen3-0.6B | Unverified | GPU only | Scaling and ablation research |
 
-- **VoiceControl** used BF16 weights in the demo. We sampled GPU memory every 0.5 s during the [spoken replay](harness/hosts/desktop/Tests/README.md#replay-the-desktop-comparison) on one A100. [FP8 weights][vc-fp8] are also available.
-- **AmphionLive-1.0** figures show peak GPU memory with a BF16 or NF4 Talker, respectively. We measured from server startup through one streamed reply on an 80 GB A100. Both configurations use a BF16 Thinker. The second figure uses 4-bit NF4 weights for the Talker's attention and MLP layers. The [9B FP8 result](docs/models/amphionlive1/sglang-omni.md#single-gpu-9b-fp8) of 22.83 GiB comes from a separate single-call SGLang-Omni run. The native server table has no FP16 or FP8 measurements. [Settings by free VRAM, including FP8](model_serving/README.md#choose-settings-for-your-gpu)
-- **Mac** uses Kokoro for speech by default on the three AmphionLive-1.0 MLX bundles. The table shows peak MLX allocations for short replies on a 24 GB M4. For an 84-second 9B reply, the whole process peaked at about 11.1 GiB. See the [Mac quick start](mac/README.md#quick-start) for setup and offline downloads.
-- **All four AmphionLive-1.0 sizes** on the native server share [AmphionLive-1.0-Talker][talker-link]. The coding plugins use
-  `amphionlive-1` to delegate tasks to your agent. For voice-only Q&A, use the
-  [browser client](docs/get-started/hosts/web.md#run-it).
-
 The agent plugins also work with cloud voice models: OpenAI Realtime (WebRTC or WebSocket) and Qwen Audio Realtime
 (DashScope). Azure OpenAI Realtime is implemented but not yet validated live, and other Realtime-compatible services
 need a compatibility check. With no voice config, the plugins use `gpt-live-1-codex` through the ChatGPT voice login. To
@@ -300,7 +293,6 @@ own license. The Google Sans and Barlow wordmark fonts use the SIL Open Font Lic
 [report-link]: https://arxiv.org/abs/2612.13684
 [report-shield]: https://img.shields.io/badge/arXiv-Tech%20Report-B31B1B?style=flat-square&labelColor=000000&logo=arxiv&logoColor=white
 [model-9b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-9B
-[vc-fp8]: https://huggingface.co/AmphionLive/AmphionLive-VoiceControl-9B-FP8
 [voicecontrol-9b]: https://huggingface.co/AmphionLive/AmphionLive-VoiceControl-9B
 [model-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B
 [model-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B
@@ -308,4 +300,3 @@ own license. The Google Sans and Barlow wordmark fonts use the SIL Open Font Lic
 [mlx-9b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-9B-MLX-4bit
 [mlx-4b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-4B-MLX-4bit
 [mlx-1.7b]: https://huggingface.co/AmphionLive/AmphionLive-1.0-1.7B-MLX-4bit
-[talker-link]: https://huggingface.co/AmphionLive/AmphionLive-1.0-Talker
